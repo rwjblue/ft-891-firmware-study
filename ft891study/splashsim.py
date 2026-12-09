@@ -5,12 +5,13 @@ import hashlib
 import os
 import struct
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
-from . import stock
+from . import splashproof, stock
 from .h8cc import ROOT, binutils, compile_c
 from .voltmeter import pinned_file
 
@@ -116,7 +117,41 @@ def safe_temp():
     return tempfile.TemporaryDirectory(prefix="ft891-splash-", dir=parent)
 
 
-def private_panel(folder, checkout, stock_zip):
+# fventuri/ft891-internals at 156933cc63c55f244a45c2d22953d5cfb19d82d6.
+REFERENCE_DECODER_SHA256 = (
+    "1caf2c7af9c506218fe08c13c27c0b2a85d6f4568c779bc68097e1684769ab9d"
+)
+
+
+def corroborate_panel(folder, reference_decoder, authenticated):
+    with reference_decoder.open("rb") as source:
+        body = source.read(4836 + 1)
+    require(
+        splashproof.digest(body) == REFERENCE_DECODER_SHA256,
+        "expected the pinned FT-891 Internals read-only decoder",
+    )
+    # Execute precisely the authenticated snapshot, never the supplied pathname.
+    snapshot = folder / "reference-decoder.py"
+    out = folder / "reference-panel.bin"
+    require(not os.path.lexists(out), "unexpected existing reference result")
+    with snapshot.open("xb") as saved:
+        saved.write(body)
+    check = subprocess.run(
+        [sys.executable, "-I", "-B", snapshot, folder / "panel.SFL", out],
+        cwd=folder,
+        capture_output=True,
+        timeout=20,
+        check=False,
+    )
+    require(check.returncode == 0, "reference PANEL decode failed")
+    with out.open("rb") as stream:
+        require(
+            stream.read(len(authenticated) + 1) == authenticated,
+            "reference PANEL decode disagrees with authenticated image",
+        )
+
+
+def private_panel(folder, checkout, stock_zip, reference_decoder=None):
     reference = stock.profile()
     with stock_zip.open("rb") as src:
         body = src.read(reference["archive"]["bytes"] + 1)
@@ -174,6 +209,8 @@ def private_panel(folder, checkout, stock_zip):
         and hashlib.sha256(image).hexdigest() == entry["decoded_sha256"],
         "wrong decoded PANEL",
     )
+    if reference_decoder is not None:
+        corroborate_panel(folder, reference_decoder, image)
     return image[0x9AE8 : 0x9AE8 + 184]
 
 
@@ -190,13 +227,45 @@ class Fixture:
             / "bin/h8300-elf-run"
         )
         self.assemble(FIXTURE / "observe.s", "observe.o")
+        self.stock_image = None
         if private:
+            panel = next(
+                c for c in stock.profile()["component"] if c["board"] == "PANEL"
+            )
+            data = (folder / "panel.bin").read_bytes()
+            require(
+                len(data) == panel["decoded_bytes"]
+                and splashproof.digest(data) == panel["decoded_sha256"],
+                "stock oracle requires the exact decoded PANEL",
+            )
+            self.stock_image = data  # immutable reference for every later ELF check
             self.assemble(FIXTURE / "stock.s", "stock.o")
+        snapshot = folder / "model-source"
+        self.sources = {}
+        self.objects = {}
+        self.model_ranges = None
+        for path in ("c/panel_splash.c", "c/panel_splash.h", "tests/h8/splash/model.c"):
+            body = (ROOT / path).read_bytes()
+            dest = snapshot / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(body)
+            self.sources[path] = splashproof.digest(body)
         for path, obj in (
             ("c/panel_splash.c", "display.o"),
             ("tests/h8/splash/model.c", "model.o"),
         ):
-            compile_c(path, folder / obj, self.b, docker, headers=("c/panel_splash.h",))
+            compile_c(
+                path,
+                folder / obj,
+                self.b,
+                docker,
+                root=snapshot,
+                headers=("c/panel_splash.h",),
+            )
+            self.objects[obj] = splashproof.digest((folder / obj).read_bytes())
+        self.display_parts = splashproof.sections(
+            self.b, folder / "display.o", executable=False
+        )
 
     def assemble(self, source, obj):
         # The three simulator-only write traps use an odd magic address, which
@@ -273,6 +342,16 @@ class Fixture:
         objects = ["stock.o"] if private else ["display.o", "model.o"]
         layout = "stock.x" if private else "model.x"
         elf = t / "fixture.elf"
+        link_map = t / "model.map"
+        if not private:
+            require(
+                all(
+                    splashproof.digest((t / obj).read_bytes()) == self.objects[obj]
+                    for obj in objects
+                ),
+                "model object differs from source snapshot build",
+            )
+            link_map.unlink(missing_ok=True)
         subprocess.run(
             [
                 self.b / "h8300-elf-ld",
@@ -282,6 +361,7 @@ class Fixture:
                 FIXTURE / layout,
                 "-e",
                 "_start",
+                *([] if private else ["-Map", link_map]),
                 "-o",
                 elf,
                 "observe.o",
@@ -291,6 +371,22 @@ class Fixture:
             cwd=t,
             check=True,
         )
+        loaded = splashproof.sections(self.b, elf)
+        if private:
+            require(
+                self.stock_image is not None,
+                "stock fixture requires an authenticated input",
+            )
+            splashproof.compare_stock(loaded, self.stock_image)
+        else:
+            ranges = splashproof.model_contributions(
+                link_map.read_text(), loaded, self.display_parts
+            )
+            require(
+                self.model_ranges is None or self.model_ranges == ranges,
+                "model renderer changed between test links",
+            )
+            self.model_ranges = ranges
         # Never send the framebuffer/trace to the terminal, including on failure.
         p = subprocess.run(
             [self.sim, "--h8300sx", "--watch-cycles-int", "4000000", elf],
@@ -419,7 +515,14 @@ def main():
         "--gcc-image",
         help="local H8 GCC container, run offline with only original C inputs",
     )
+    p.add_argument(
+        "--reference-decoder",
+        type=Path,
+        help="also compare the stock Go decode with pinned ft891-internals/decode_sfl.py (offline)",
+    )
     args = p.parse_args()
+    if args.reference_decoder and not args.stock_zip:
+        p.error("--reference-decoder requires --stock-zip and --tools")
     if bool(args.tools) != bool(args.stock_zip):
         p.error(
             "supply --tools and --stock-zip together, or omit both for synthetic inputs"
@@ -429,7 +532,7 @@ def main():
             t = Path(folder)
             private = args.stock_zip is not None
             art = (
-                private_panel(t, args.tools, args.stock_zip)
+                private_panel(t, args.tools, args.stock_zip, args.reference_decoder)
                 if private
                 else bytes((i * 37 + 13) % 256 for i in range(184))
             )
@@ -455,7 +558,19 @@ def main():
             print(
                 "H8: baseline, callsign and redraw passed; one-pixel control rejected; exit 37, stack and ER4–6 checked"
             )
+            print(
+                f"Test ELF: renderer {runner.model_ranges['.text']['bytes']} bytes, "
+                f"SHA-256 {runner.model_ranges['.text']['sha256']}; "
+                f"source SHA-256 {runner.sources['c/panel_splash.c']}"
+            )
             if private:
+                print(
+                    f"Stock oracle: all {len(splashproof.STOCK_INPUTS)} imported slices matched the authenticated PANEL before execution"
+                )
+                if args.reference_decoder:
+                    print(
+                        "FT-891 Internals and 891flash decoded the entire stock PANEL identically"
+                    )
                 print(
                     "Stock vs C: full startup frame matched; 37 seeded ready-handler calls; other logo caller and alternate fill passed"
                 )
