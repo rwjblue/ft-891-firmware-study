@@ -1,6 +1,6 @@
 # Contributing
 
-Use [mise](https://mise.jdx.dev/) for the pinned Python and Ruff toolchain. The command-line reader and tests use only Python's standard library.
+Use [mise](https://mise.jdx.dev/) for pinned Python and Ruff, plus a host C compiler for the portable C tests. The Python tools use only the standard library.
 
 ```sh
 mise trust
@@ -33,6 +33,25 @@ mise -E h8 run study cw-width "$MAIN" --assembly
 ```
 
 The output goes to your terminal. Nothing opens a serial port, changes an image or starts a flasher.
+
+## Ghidra for the receive DSP
+
+The [default mise toolchain](mise.toml) pins [Ghidra 12.2](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build), [ghidra-c6000 v1.3.0](https://github.com/geepot/ghidra-c6000/releases/tag/v1.3.0) built for that exact release, and Temurin JDK 25. The archives are checksum-verified; the extension is installed into a dedicated mise copy of Ghidra. No system JDK, manual plugin install, or TI software is needed.
+
+After `mise install` on macOS or Linux:
+
+```sh
+mise exec -- ghidraRun    # launch the GUI
+mise run test-ghidra      # run the headless smoke test
+```
+
+For headless jobs, `mise where http:ft891-ghidra` prints the installation directory containing `support/analyzeHeadless`. Keep any real Ghidra projects outside Git.
+
+The [smoke test](tests/ghidra/C674xFirSmoke.java) assembles a two-tap floating-point filter in Ghidra and steps the C6000 instructions in its emulator. It checks the impulse response and two overlapping nonzero samples. It uses a temporary project with synthetic input, not Yaesu code or a cross-compiled C program. Passing verifies these instructions, **not** cycle timing or the radio’s receive passband. `mise run check` does not run this smoke test.
+
+## Target C and local image reproduction
+
+See [the C build and evidence guide](docs/c-source.md) for the 891flash mise toolchain, optional GDB simulator, H8 differential tests and local-only voltmeter image reproduction. Do not commit the output pair. `mise run check` includes host C checks for CW and every two-byte voltmeter input. The optional H8 display integration needs public upstream source but no vendor input. Only the stock CW comparison and final update-file reproduction need private inputs.
 
 ## Add a finding
 

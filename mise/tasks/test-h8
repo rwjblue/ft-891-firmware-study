@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Execute the C reconstruction in GNU sim, with an optional stock oracle"
+#MISE raw_args=true
+set -euo pipefail
+exec python -m ft891study.h8sim "$@"
