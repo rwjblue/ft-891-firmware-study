@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Build an 891flash JSON patch from a TOML spec; no device access"
+#MISE raw_args=true
+set -euo pipefail
+exec python -m ft891study.patchbuild "$@"

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Check the H8 patch builder with a fictional image or pinned 891flash sources"
+#MISE raw_args=true
+set -euo pipefail
+exec python -m tests.h8.patch.verify "$@"

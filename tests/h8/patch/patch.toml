@@ -1,0 +1,34 @@
+name = "Synthetic linker fixture"
+version = "0.1"
+note = "Fictional 512-byte image. Do not apply to a radio."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x40
+sources = ["entry.s"]
+over = "stock"
+size = 8
+
+[[target.main.place]]
+address = 0x80
+sources = ["fixture.c"]
+headers = ["fixture.h"]
+
+[[target.main.hook]]
+address = 0x20
+insn = "jsr"
+symbol = "_fixture_asm"
+
+[[target.main.hook]]
+address = 0x28
+insn = "jmp"
+symbol = "_fixture_c"
+
+[[target.main.bytes]]
+address = 0x180
+hex = "d0c0"
+
+[target.main.symbols]
+_fictional_service = 0x120

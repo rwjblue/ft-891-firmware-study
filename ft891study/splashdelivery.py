@@ -4,43 +4,19 @@ import ctypes
 import errno
 import json
 import os
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 from . import splashbaseline as baseline
 from . import splashcallsign as callsign
+from .localfiles import private_parent
 from .splashproof import digest
 
 HASHES = {
     "baseline": (baseline.DECODED, baseline.PACKED),
     "callsign": (callsign.DECODED, callsign.PACKED),
 }
-
-
-def private_parent(path):
-    parent = path.resolve(strict=True)
-    if not parent.is_dir() or any(
-        os.path.lexists(p / k)
-        for p in (parent, *parent.parents)
-        for k in (".git", ".jj")
-    ):
-        raise ValueError("private files must be outside Git/jj")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    probe = subprocess.run(
-        ["git", "-C", parent, "rev-parse", "--git-dir"],
-        env={**env, "LC_ALL": "C", "GIT_DISCOVERY_ACROSS_FILESYSTEM": "1"},
-        capture_output=True,
-        check=False,
-    )
-    if (
-        probe.returncode != 128
-        or probe.stderr.rstrip(b"\n")
-        != b"fatal: not a git repository (or any of the parent directories): .git"
-    ):
-        raise ValueError("could not confirm private directory is outside Git")
-    return parent
 
 
 def destination(path):

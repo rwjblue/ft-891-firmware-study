@@ -39,6 +39,61 @@ docker build -t ft891-h8-cc:16.2.1 - < tools/h8cc.Containerfile
 
 Fedora 44's GCC 16.2.1 emits H8 assembly; the PR's **native Binutils 2.47** assemble and link it. Compiler containers run offline with no host mount and no radio or vendor inputs. Omit `--gcc-image` below if using an installed H8 GCC. H8 is not on [Rust's supported target list](https://doc.rust-lang.org/rustc/platform-support.html); a Rust host build isn't an alternative target build.
 
+## Build a patch from a spec
+
+Put `patch.toml` beside your original sources. The stock [release profile](../data/stock-2022-12.toml) supplies the decoded filename, size and digest for each `target.main` or `target.panel`. A spec can include either or both. This is a layout example, not a radio patch:
+
+```toml
+name = "FT-891 example"
+version = "0.1"
+note = "What the change does."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x80
+sources = ["entry.s", "feature.c"]
+headers = ["feature.h"]
+over = "erased"
+# size = 86  # Require an exact size, including any alignment padding.
+
+[[target.main.hook]]
+address = 0x20
+insn = "jsr"
+symbol = "_feature"
+
+[[target.main.bytes]]
+address = 0x180
+hex = "d0c0"
+
+[target.main.symbols]
+_stock_routine = 0x120
+```
+
+- `address` is a decoded image offset. A `place` or `hook` starts on an even address; literal `bytes` can start at any offset. Writes must fit the image and not overlap.
+- `sources` lists `.s` and `.c` files relative to the spec directory, without symlinks. `headers` is optional; list the local `.h` files the C sources need, including headers included by other headers. Only the declared source and headers are passed to the optional compiler container.
+- The builder links all places and hooks for a board together. Each place carries its text followed by read-only data, with linker alignment. No code initializes RAM, so `.data`, `.bss` and common symbols are rejected. Stock symbols are explicit 24-bit addresses. A `jsr` or `jmp` hook occupies four bytes and names an exported symbol at an even address in a place. Match the exact linker spelling: GCC builds can differ on the leading underscore. The [C fixture](../tests/h8/patch/fixture.c) uses an explicit assembly label.
+- `over = "erased"` is the default. Use `"stock"` for a deliberate in-place replacement. The erased-byte check only runs when a decoded image is provided.
+
+Use the [891flash binutils and H8 GCC setup above](#toolchain-use-the-891flash-mise-setup); assembly needs only binutils, and literal edits need neither tool. Omit `--gcc-image` when using H8 GCC on PATH.
+
+```sh
+mise run build-patch patches/example/patch.toml --out example.patch.json \
+  --gcc-image ft891-h8-cc:16.2.1
+```
+
+By default, the [891flash JSON](https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/CREATING_A_PATCH.md) contains replacement bytes and stock fingerprints only. For a private verification build, add `--image "$MAIN"` and choose a new output file in an existing directory **outside any Git or jj checkout**. Repeat `--image` once per target in any order. Each decoded image must match a target by size and SHA-256, not by filename. The builder checks erased placements and adds `expect` (the overwritten bytes) and `result_sha256` (the digest after those writes). That JSON contains stock bytes; do not share or commit it. The builder never updates an image file or opens a device. Applying, stacking, packing and flashing stay with 891flash.
+
+`mise run check` covers spec validation and both JSON modes with fictional data, no H8 tools. With the optional tools installed:
+
+```sh
+mise run test-patch --gcc-image ft891-h8-cc:16.2.1
+mise run test-patch --upstream "$TOOLS"
+```
+
+The first command links C and assembly, checks both hook opcodes and destinations against the link map, then checks the placements and full synthetic apply against `objcopy`. The second is assembly-only: it matches the 86-byte MAIN placement at `0x2f540` and both hooks at `0x3202` and `0x323c` to the [published IF-shift patch](https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patches/ft891_ifshift_preserve.patch.json). The checkout must contain that revision; the [source manifest](../data/ifshift-source.sha256) pins both input files. Neither test runs the patch on a CPU or uses Yaesu firmware.
+
 ## Compile the display code first
 
 This is the shortest path from the C file to a verified link. It checks both voltmeter implementations and prints their sizes and fingerprints without any Yaesu input, Go packager, simulator or radio:

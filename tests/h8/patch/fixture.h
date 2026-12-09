@@ -1,0 +1,1 @@
+#define FIXTURE_INDEX_MASK 3u

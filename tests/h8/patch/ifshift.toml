@@ -1,0 +1,21 @@
+name = "IF-shift compatibility check"
+version = "0.1"
+note = "Link-layout fixture for pinned 891flash source, supplied separately."
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 0x2f540
+sources = ["ifshift_preserve.s"]
+size = 86
+
+[[target.main.hook]]
+address = 0x3202
+insn = "jsr"
+symbol = "_ifs_keep"
+
+[[target.main.hook]]
+address = 0x323c
+insn = "jsr"
+symbol = "_ifs_keep"
