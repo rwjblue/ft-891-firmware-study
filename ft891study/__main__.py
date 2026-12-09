@@ -1,0 +1,128 @@
+"""Command-line interface for the study; all inputs are opened read-only."""
+
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from zipfile import BadZipFile
+
+from . import cw, panel_ui, stock
+
+
+def parser():
+    cli = argparse.ArgumentParser(description=__doc__)
+    commands = cli.add_subparsers(dest="command", required=True)
+    inventory = commands.add_parser(
+        "inventory", help="check the stock update ZIP and its three images"
+    )
+    inventory.add_argument("zip", type=Path)
+    for key, label in (
+        ("menus", "numbered menu"),
+        ("functions", "front-panel function"),
+    ):
+        sub = commands.add_parser(key, help=f"list stock MAIN's {label} records")
+        sub.add_argument("main", type=Path, help="decoded stock MAIN 01-10 binary")
+        sub.add_argument(
+            "--id",
+            type=int if key == "functions" else str,
+            help="one record; e.g. 18-03 for menus, 10 for functions",
+        )
+        if key == "menus":
+            sub.add_argument(
+                "--manual-text",
+                type=Path,
+                help="check all menu IDs against a page-preserving text export of the Operating Manual",
+            )
+    widths = commands.add_parser(
+        "cw-width", help="cross-check the two CW width lookups"
+    )
+    widths.add_argument("main", type=Path, help="decoded stock MAIN 01-10 binary")
+    widths.add_argument(
+        "--assembly",
+        action="store_true",
+        help="also show the selector and index helper using h8300-elf-objdump",
+    )
+    return cli
+
+
+def run(args):
+    if args.command == "inventory":
+        results = list(stock.inventory(args.zip, stock.profile()))
+        for _, report in results:
+            print(report)
+        return 0 if all(match for match, _ in results) else 1
+
+    image = stock.read_main(args.main)
+    if args.command == "cw-width":
+        bias, widths, normal, narrow = cw.width_readings(image)
+        print(f"{len(widths)} CW widths agree; display index = CW code + {bias}")
+        print("Code  Width (Hz)  WDH-off fallback")
+        for i, hz in enumerate(widths):
+            role = {normal: "normal", narrow: "narrow"}.get(i, "")
+            print(f"{i:4}  {hz:10}  {role}".rstrip())
+        if args.assembly:
+            tool = shutil.which("h8300-elf-objdump")
+            if not tool:
+                raise ValueError(
+                    "install the optional toolchain with 'mise -E h8 install'"
+                )
+            sys.stdout.flush()
+            for start, end in cw.CODE_RANGES:
+                subprocess.run(
+                    [
+                        tool,
+                        "-D",
+                        "-b",
+                        "binary",
+                        "-m",
+                        "h8300sx",
+                        "--no-show-raw-insn",
+                        f"--start-address={start}",
+                        f"--stop-address={end}",
+                        str(args.main.resolve()),
+                    ],
+                    check=True,
+                )
+        return 0
+
+    if args.command == "menus":
+        rows = panel_ui.menus(image)
+        if args.manual_text is not None:
+            panel_ui.check_manual(rows, args.manual_text.read_text(encoding="utf-8"))
+            print(f"{len(rows)} menu IDs match OM pp. 51–55", file=sys.stderr)
+        lines = [
+            f"{r.number}  {r.group:10}  {r.label:20}  MAIN {r.offset:#07x}  OM p. {r.manual_page}"
+            for r in rows
+            if args.id is None or args.id == r.number
+        ]
+    else:
+        rows = panel_ui.functions(image)
+        lines = [
+            f"{r.index:2}  {r.label:12}  MAIN {r.offset:#07x}"
+            for r in rows
+            if args.id is None or args.id == r.index
+        ]
+    if not lines:
+        raise ValueError(f"no {args.command} record with ID {args.id!r}")
+    print("\n".join(lines))
+    return 0
+
+
+def main():
+    args = parser().parse_args()
+    try:
+        return run(args)
+    except (
+        ValueError,
+        OSError,
+        BadZipFile,
+        RuntimeError,
+        subprocess.CalledProcessError,
+    ) as error:
+        print(f"study: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

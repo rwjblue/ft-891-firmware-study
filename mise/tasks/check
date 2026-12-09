@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Lint, test and check the public file inventory"
+#MISE depends=["test"]
+set -euo pipefail
+ruff check .
+ruff format --check .
+python tools/check_public_files.py

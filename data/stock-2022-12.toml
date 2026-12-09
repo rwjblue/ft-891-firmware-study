@@ -1,0 +1,33 @@
+# Measurements of the stock FT-891 December 2022 download; not vendor signatures.
+[archive]
+name = "FT-891_Firmware_Update_2022_12.zip"
+bytes = 2359023
+sha256 = "24086acc014696e8641467b49657729b04eba60d59e05c4b37e23984a9bdaebc"
+
+[[component]]
+board = "MAIN"
+version = "01-10"
+menu = "18-01"
+name = "AH065_M_V0110.SFL"
+bytes = 546612
+sha256 = "0937aeaa9742c17f8063e96f7268748a7ad0e7669a527c53b900b64e47761d39"
+decoded_bytes = 393216
+decoded_sha256 = "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3"
+
+[[component]]
+board = "DSP"
+version = "02-05"
+menu = "18-02"
+name = "AH065_V0205.dat"
+bytes = 124260
+sha256 = "c5ca7361d8baa5891994c54baf94b1f879a7e504bc2a3f8f3e4181c7f7d53600"
+
+[[component]]
+board = "PANEL"
+version = "01-01"
+menu = "18-03"
+name = "AH065_P_V0101.SFL"
+bytes = 140014
+sha256 = "a2241ec7178e01c031302bf040e26281b0fd5cf0697c6512a4924abed9691a72"
+decoded_bytes = 393216
+decoded_sha256 = "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef"

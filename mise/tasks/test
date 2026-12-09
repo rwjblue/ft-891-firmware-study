@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run the offline study tests (synthetic inputs only)"
+set -euo pipefail
+exec python -m unittest discover -s tests -v

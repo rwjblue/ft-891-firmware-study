@@ -1,0 +1,20 @@
+# Research inputs and generated listings stay on the contributor's machine.
+/private/
+/work/
+/build/
+*.[zZ][iI][pP]
+*.[sS][fF][lL]
+*.[dD][aA][tT]
+*.[bB][iI][nN]
+*.[eE][xX][eE]
+*.[pP][dD][fF]
+*.lst
+*.elf
+*.gpr
+*.rep/
+*.gzf
+*.srec
+__pycache__/
+.ruff_cache/
+.venv/
+.DS_Store
