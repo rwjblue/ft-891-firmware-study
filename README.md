@@ -42,7 +42,7 @@ mise run study cw-width "$MAIN"
 
 Omit `--id` for a complete local index. The offsets in those lines locate **labels**, not routines. Image commands require the decoded MAIN SHA-256, not just the right filename. See [inputs and sources](docs/sources.md) for the distinction between the ZIP, SFL and decoded image; [contributing](CONTRIBUTING.md) covers the optional H8 disassembler and manual cross-check.
 
-On macOS and Linux, `mise install` includes [Ghidra for the receive DSP](CONTRIBUTING.md#ghidra-for-the-receive-dsp), its C6000 processor extension, and a JDK. Launch it with `mise exec -- ghidraRun` or verify it without firmware using `mise run test-ghidra`.
+On macOS and Linux, `mise install` includes [Ghidra for MAIN, DSP and PANEL](CONTRIBUTING.md#ghidra-for-main-dsp-and-panel) and a JDK. Run `mise run test-ghidra` without firmware, or use `mise run ghidra-project` to prepare a private MAIN or PANEL project for `mise exec -- ghidraRun`.
 
 ## Related work and license
 
