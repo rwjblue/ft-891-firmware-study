@@ -48,6 +48,8 @@ Omit `--id` for a complete local index. The offsets in those lines locate **labe
 
 On macOS and Linux, `mise install` includes [Ghidra for MAIN, DSP and PANEL](CONTRIBUTING.md#ghidra-for-main-dsp-and-panel) and a JDK. Run `mise run test-ghidra` without firmware, or use `mise run ghidra-project` to prepare a private MAIN or PANEL project for `mise exec -- ghidraRun`.
 
+To build an original MAIN or PANEL change, [write a patch spec](docs/c-source.md#build-a-patch-from-a-spec) and run `mise run build-patch`. The output is 891flash JSON, not a radio update.
+
 ## Related work and license
 
 - [FT-891 Internals](https://github.com/fventuri/ft891-internals) documents earlier hardware and firmware research. [891flash](https://github.com/fventuri/891flash) owns community patch and update tooling; this repo doesn't duplicate that work.

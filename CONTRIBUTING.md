@@ -60,6 +60,8 @@ Omit `--convention` to keep the module's GCC default (`__stdcall`). Set it to `_
 
 See [the C build and evidence guide](docs/c-source.md) for the 891flash mise toolchain, optional GDB simulator, H8 differential tests and local-only voltmeter image reproduction. Do not commit the output pair. `mise run check` includes host C checks for CW and every two-byte voltmeter input. The optional H8 display integration needs public upstream source but no vendor input. Only the stock CW comparison and final update-file reproduction need private inputs.
 
+For [spec-based patches](docs/c-source.md#build-a-patch-from-a-spec), `mise run test-patch` checks the optional H8 link without firmware. Never commit image-backed JSON; its `expect` fields contain stock bytes.
+
 ## Add a finding
 
 For an address or range, see [how to add a firmware map row](docs/firmware-map.md#add-a-row).
