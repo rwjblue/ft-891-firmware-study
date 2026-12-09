@@ -1,0 +1,26 @@
+# Half-open file ranges in the hash-identified decoded stock image.
+# Shared ranges are counted once per board; bytes studied are not bytes replaced.
+[[subsystem]]
+board = "PANEL"
+version = "01-01"
+decoded_sha256 = "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef"
+name = "startup display"
+startup_draw_call = 0x11be
+other_draw_call = 0x8f9a
+stock_dependencies = ["logo asset", "watchdog", "hardware flush", "scheduler"]
+source = "c/panel_splash.c"
+synthetic_test = "mise run test-panel-splash"
+status = "stock CPU probe and independent host pixel test; no installed replacement verified"
+stock_executable_bytes_studied = 76
+stock_executable_bytes_verified_replaced = 0
+
+[[subsystem.routines]]
+role = "place the two logo pages"
+ranges = [[0x219c, 0x21c4]]
+stock_bytes = 40
+
+[[subsystem.routines]]
+role = "clear display state and all six framebuffer pages"
+ranges = [[0x5b88, 0x5b98], [0x5ba6, 0x5bba]]
+stock_bytes = 36
+shared_tail = true
