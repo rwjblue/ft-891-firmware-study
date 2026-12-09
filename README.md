@@ -6,6 +6,8 @@ Start with the [operator's map](docs/operator-map.md). It connects the English O
 
 **Looking for C that goes into a firmware update?** [Our voltmeter renderer](c/voltmeter_display.c) compiles to the 206 display-code bytes in a byte-identical reproduction of the community PANEL update. [Build and verify the MAIN/PANEL pair](docs/c-source.md) privately; this repo never writes to a device. The separate [CW width reconstruction](c/cw_width.c) is tested in H8 simulation and isn't installed by the voltmeter update.
 
+The [PANEL startup display study](docs/panel-splash.md) compares an H8 C renderer with the stock splash and tests adding `N1RWJ` beneath the logo. It runs in simulation, not in an update file.
+
 ## Try it
 
 Install [mise](https://mise.jdx.dev/), Git and a host C compiler. From a checkout:

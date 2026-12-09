@@ -4,6 +4,7 @@
 
 ### Added
 
+- Compare the PANEL startup display with target C and test a callsign beneath the stock logo in an offline CPU fixture. No splash update file is generated.
 - `mise install` now includes Ghidra and its C6000 extension on macOS and Linux. Run `mise run test-ghidra` to verify C674x floating-point emulation without radio firmware. [#1](https://github.com/rwjblue/ft-891-firmware-study/pull/1)
 - Reproduce the voltmeter MAIN/PANEL update files with the 891flash mise toolchain and this checkout's C display renderer. Verify both the complete update files and the linked PANEL display code in simulation.
 - Run the original CW width C reconstruction on an H8 simulator and compare its selector and request decision with stock MAIN.

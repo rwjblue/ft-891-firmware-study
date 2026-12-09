@@ -10,17 +10,24 @@ other_draw_call = 0x8f9a
 stock_dependencies = ["logo asset", "watchdog", "hardware flush", "scheduler"]
 source = "c/panel_splash.c"
 synthetic_test = "mise run test-panel-splash"
-status = "stock CPU probe and independent host pixel test; no installed replacement verified"
+private_test = "mise -E sim run panel-splash --tools <891flash> --stock-zip <zip> [--gcc-image <image>]"
+status = "separate H8 stock and model fixtures; no installed replacement verified"
+model_gcc = "16.2.1"
+model_executable_bytes = 180
+original_lettering_bytes = 25
+remaining_gate = "source link into both PANEL candidates and execution of their packaged bytes"
 stock_executable_bytes_studied = 76
 stock_executable_bytes_verified_replaced = 0
 
 [[subsystem.routines]]
 role = "place the two logo pages"
+model_function = "panel_splash_draw"
 ranges = [[0x219c, 0x21c4]]
 stock_bytes = 40
 
 [[subsystem.routines]]
 role = "clear display state and all six framebuffer pages"
+model_function = "panel_splash_clear"
 ranges = [[0x5b88, 0x5b98], [0x5ba6, 0x5bba]]
 stock_bytes = 36
 shared_tail = true
