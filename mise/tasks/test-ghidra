@@ -1,22 +1,32 @@
 #!/usr/bin/env bash
-#MISE description="Verify C674x floating-point emulation in Ghidra"
+#MISE description="Smoke-test Ghidra's C674x emulation and H8SX analysis"
 set -euo pipefail
 
 if ! ghidra=$(mise where http:ft891-ghidra) || [[ ! -x "$ghidra/support/analyzeHeadless" ]]; then
   echo 'Run mise install from the study checkout, then mise run test-ghidra.' >&2
   exit 1
 fi
-scripts="$(cd "$(dirname "$0")/../../tests/ghidra" && pwd -P)"
+root="$(cd "$(dirname "$0")/../.." && pwd -P)"
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 export XDG_CONFIG_HOME="$scratch/config" XDG_CACHE_HOME="$scratch/cache"
 mkdir -p "$scratch/project" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
-dd if=/dev/zero of="$scratch/blank" bs=64 count=1 2>/dev/null
-if ! "$ghidra/support/analyzeHeadless" "$scratch/project" smoke \
-    -import "$scratch/blank" -loader BinaryLoader -processor C6000:LE:32:default \
-    -noanalysis -scriptPath "$scripts" -postScript C674xFirSmoke.java "$scratch/result" \
-    -deleteProject >"$scratch/headless.log" 2>&1 || ! grep -qx PASS "$scratch/result" 2>/dev/null; then
-  tail -n 60 "$scratch/headless.log" >&2
-  exit 1
-fi
+
+smoke() {
+  local script=$1 language=$2 size=$3
+  local input="$scratch/$script.blank" result="$scratch/$script.result"
+  dd if=/dev/zero of="$input" bs="$size" count=1 2>/dev/null
+  if ! "$ghidra/support/analyzeHeadless" "$scratch/project" "$script" \
+      -import "$input" -loader BinaryLoader -processor "$language" \
+      -noanalysis -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
+      -postScript "$script.java" "$result" -deleteProject >"$scratch/headless.log" 2>&1 ||
+      ! grep -qx PASS "$result" 2>/dev/null; then
+    tail -n 60 "$scratch/headless.log" >&2
+    exit 1
+  fi
+}
+
+smoke C674xFirSmoke C6000:LE:32:default 64
 echo 'C674x FIR smoke passed: [1, 0, 0, 2, 2] -> [0.5, -0.25, 0, 1, 0.5]'
+smoke H8sxSmoke h8sx:BE:32:advanced 1280
+echo 'H8SX smoke passed: vectors, disassembly, both emulated branches and decompilation'

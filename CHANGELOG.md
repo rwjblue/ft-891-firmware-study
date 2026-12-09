@@ -6,6 +6,7 @@
 
 - Build and verify two private PANEL 01-01 display updates: the stock splash and `N1RWJ` beneath the unchanged logo. The offline test executes both finished files; `panel-splash --out` saves the pair and its receipt together, never a partial update.
 - `mise install` now includes Ghidra and its C6000 extension on macOS and Linux. Run `mise run test-ghidra` to verify C674x floating-point emulation without radio firmware. [#1](https://github.com/rwjblue/ft-891-firmware-study/pull/1)
+- Decompile MAIN and PANEL with the pinned Ghidra H8SX extension. Use `mise run ghidra-project` to import a verified decoded image into a private project. [#4](https://github.com/rwjblue/ft-891-firmware-study/issues/4)
 - Reproduce the voltmeter MAIN/PANEL update files with the 891flash mise toolchain and this checkout's C display renderer. Verify both the complete update files and the linked PANEL display code in simulation.
 - Run the original CW width C reconstruction on an H8 simulator and compare its selector and request decision with stock MAIN.
 - Identify the December 2022 factory update and look up the manual's numbered menus and front-panel function labels in stock MAIN.

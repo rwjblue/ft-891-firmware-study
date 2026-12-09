@@ -5,6 +5,8 @@ import tomllib
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
+DECODED_BOARDS = ("MAIN", "PANEL")
+
 
 def profile():
     path = Path(__file__).resolve().parents[1] / "data" / "stock-2022-12.toml"
@@ -41,16 +43,22 @@ def inventory(path, reference):
                 yield match, f"{prefix}: {'match' if match else 'different'}  {got}"
 
 
-def read_main(path):
-    """Only the decoded stock MAIN image is meaningful to these studies."""
-    main = next(c for c in profile()["component"] if c["board"] == "MAIN")
+def read_decoded(path, board):
+    """Read an image only if its size and digest match the selected stock board."""
+    if board not in DECODED_BOARDS:
+        raise ValueError(f"no decoded stock image fingerprint for {board!r}")
+    entry = next(c for c in profile()["component"] if c["board"] == board)
     with path.open("rb") as stream:
-        data = stream.read(main["decoded_bytes"] + 1)
+        data = stream.read(entry["decoded_bytes"] + 1)
     if (
-        len(data) != main["decoded_bytes"]
-        or hashlib.sha256(data).hexdigest() != main["decoded_sha256"]
+        len(data) != entry["decoded_bytes"]
+        or hashlib.sha256(data).hexdigest() != entry["decoded_sha256"]
     ):
         raise ValueError(
-            "expected decoded stock MAIN 01-10, not an SFL, PANEL, or modified image"
+            f"expected decoded stock {board} (size and SHA-256 must match)"
         )
     return data
+
+
+def read_main(path):
+    return read_decoded(path, "MAIN")
