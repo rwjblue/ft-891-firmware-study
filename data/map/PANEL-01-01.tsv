@@ -1,0 +1,54 @@
+address	size	kind	name	evidence	source	note
+0x11be	4	code	startup_draw_call	stock-binary	data/reconstruction.toml	Unchanged stock call before the startup flush.
+0x1a00		code	render_fixture_window	stock-binary	ft891study/splashproof.py	Start of the copied render window, not a single routine extent.
+0x1fca	12	data	indicator_on_descriptor	stock-binary	ft891study/splashcallsign.py	Descriptor for the lit indicator.
+0x1fd6	12	data	indicator_off_descriptor	stock-binary	ft891study/splashcallsign.py	Descriptor for the blank indicator.
+0x1fdc	4	data	indicator_off_pointer	stock-binary	ft891study/splashcallsign.py	Source pointer within the off descriptor; changed by the callsign build.
+0x219c	40	code	startup_logo_draw	stock-binary	data/reconstruction.toml	Stock entry and span for drawing both logo pages.
+0x21c4	222	code	message_text_draw	stock-binary	data/reconstruction.toml	Stock span for the name and voltage through the final font call.
+0x21c4	206	code	legend_preparation_window	cpu	data/reconstruction.toml	Earlier CPU-only replacement window ending at 0x2292.
+0x2292		code	legend_font_continuation	cpu	c/panel_legend_h8.x	Stock continuation in the earlier CPU checkpoint.
+0x22a2		code	message_hold_selection	cpu	docs/panel-splash.md	Stock continuation after the combined name and voltage path.
+0x22dc	36	code	indicator_show	stock-binary	data/reconstruction.toml	Stock visible phase.
+0x2300	36	code	indicator_hide	stock-binary	data/reconstruction.toml	Stock blank phase, ending before 0x2324.
+0x5062		code	load_text_descriptor	cpu	c/panel_callsign_h8.x	Resident loader used before the font call.
+0x5084		code	load_sprite_descriptor	cpu	c/panel_callsign_h8.x	Resident loader used by both indicator phases.
+0x5828		code	render_font	cpu	docs/panel-splash.md	Resident text renderer reused by the legend.
+0x58ea		code	render_indicator_sprite	cpu	c/panel_callsign_h8.x	Resident sprite renderer used by both phases.
+0x5a72	4	code	voltmeter_flush_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Watchdog call at the flush entry redirected by the voltmeter patch.
+0x5a72		code	lcd_flush	cpu	docs/panel-splash.md	Entry used by stock callers and observed by the display tests.
+0x5b88	16	code	clear_display	stock-binary	data/reconstruction.toml	Black entry of the clear path; the broader fixture also copies later bytes.
+0x5b98		code	white_fill_entry	cpu	docs/panel-splash.md	Separate all-ones entry to the shared fill loop.
+0x5ba6	20	code	fill_framebuffer	stock-binary	data/reconstruction.toml	Loop shared by the black and white entries.
+0x6262		data	wide_glyph_bank	stock-binary	ft891study/splashcallsign.py	Base of the seven-column font; the full size is unknown.
+0x7c72	12	code	main_loop_fixture_prefix	stock-binary	ft891study/splashproof.py	Stock prefix only; excludes the fixture jump.
+0x7e22	36	code	display_copy_helper	stock-binary	ft891study/splashproof.py	Stock span used by the display fixture.
+0x7e46		code	ready_tick	cpu	tests/h8/splash/stock.x	Tick entry replaced by a stand-in during the splash fixture.
+0x7f1c		code	indicator_hide_call	cpu	data/reconstruction.toml	Stock call site for the blank phase.
+0x7f22		code	indicator_show_call	cpu	data/reconstruction.toml	Stock call site for the visible phase.
+0x83c6		code	splash_watchdog_service	cpu	c/panel_boot_h8.x	Watchdog service at the stock call target.
+0x8e22		code	display_transport_entry	cpu	tests/h8/splash/stock.x	Transport site replaced by a stand-in during the splash fixture.
+0x8f92	12	code	second_draw_caller_prefix	stock-binary	ft891study/splashproof.py	Stock code through the caller's request assignment and draw call.
+0x8f9a		code	message_draw_call	stock-binary	data/reconstruction.toml	Second stock call into the logo path.
+0x90da	40	code	operating_display_prefix	stock-binary	ft891study/splashproof.py	Stock operating-display handler slice used by the fixture.
+0x932e		code	key_input_entry	cpu	tests/h8/splash/stock.x	Key input site stubbed by the splash fixture.
+0x95e8		code	display_service_entry	cpu	tests/h8/splash/stock.x	Service site stubbed by the splash fixture.
+0x96a0		data	artwork_fixture_window	stock-binary	ft891study/splashproof.py	Start of the copied artwork window; not an individual asset extent.
+0x9ae8	184	data	startup_logo_columns	stock-binary	ft891study/splashsim.py	92 pairs of page bytes retained by both display builds.
+0x9f46	41	data	indicator_on_columns	stock-binary	ft891study/splashcallsign.py	Stock columns for the visible phase.
+0x9f70	41	data	indicator_off_columns	stock-binary	ft891study/splashcallsign.py	Stock blank columns; not erased flash.
+0x9f70	11	data	callsign_voltage_descriptor	cpu	c/panel_callsign_h8.x	New descriptor placed in part of the stock blank resource by the tested callsign build.
+0x9f7c	25	data	callsign_title_columns	cpu	c/panel_callsign_h8.x	Title columns placed in part of the stock blank resource by the tested callsign build.
+0x9f99		data	indicator_off_resource_end	stock-binary	ft891study/splashcallsign.py	Exclusive resource end, also bound to the consumed source pointer.
+0xc637	342473	free	stock_erased_tail	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_panel.tsv	Reported erased span to the end of stock PANEL.
+0xc640	254	code	voltmeter_panel_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_panel.tsv	Voltmeter renderer and trampoline in erased stock space.
+0xff2345	1	ram	operating_message_tag	cpu	c/voltmeter_display.c	Gates the voltmeter rendering on the operating screen.
+0xff24f5	1	ram	framebuffer_leading_neighbor	cpu	docs/panel-splash.md	Neighbor checked as a guard in the CPU fixture.
+0xff24f6	960	ram	lcd_framebuffer	cpu	docs/panel-splash.md	Six pages of 160 bytes each.
+0xff28ba	1	ram	text_horizontal_origin	cpu	c/panel_legend_h8.c	Horizontal origin and the base used to reach nearby text state.
+0xff28c1	1	ram	logo_request	cpu	ft891study/splashrequest.py	Observed request byte at the stock draw entry.
+0xff28e8	1	ram	indicator_countdown	cpu	c/panel_indicator_h8.c	Time remaining in the current phase in scheduler ticks.
+0xff28eb	10	ram	registered_name	cpu	c/panel_legend_h8.c	Ten source characters examined by the legend renderer.
+0xff2a0f	2	ram	voltage_digits	cpu	c/voltmeter_display.c	Two packed-decimal input bytes read by the voltmeter.
+0xff2d59	1	ram	display_state	cpu	c/panel_boot_h8.c	The clear entry clears bit 0 without changing the others.
+0xff2d5a	1	ram	indicator_flags	cpu	c/panel_indicator_h8.c	Bit 5 tracks the current phase.

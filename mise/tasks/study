@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Inspect a local FT-891 update or look up stock MAIN controls"
+#MISE description="Inspect the firmware map, update fingerprints, or stock MAIN controls"
 #MISE raw_args=true
 set -euo pipefail
 exec python -m ft891study "$@"

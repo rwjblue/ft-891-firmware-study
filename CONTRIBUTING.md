@@ -55,4 +55,6 @@ See [the C build and evidence guide](docs/c-source.md) for the 891flash mise too
 
 ## Add a finding
 
+For an address or range, see [how to add a firmware map row](docs/firmware-map.md#add-a-row).
+
 State the board, version, operator gesture and evidence category. Keep source links and precise, reproducible observations near the finding. If a model, simulated input or another project's bench result is involved, say which parts did **not** run. Add a small synthetic counterexample when introducing a new parser or inference. The research and tools ship from the checkout; there is no package or tagged release process.

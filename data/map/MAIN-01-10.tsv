@@ -1,0 +1,117 @@
+address	size	kind	name	evidence	source	note
+0x15b6		code	main_task_loop	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Reported loop boundary at 0x15f6; exact extent unspecified.
+0x15ee	4	code	mode_change_call	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Soft-key patch redirects the mode task call here.
+0x3156		code	vfo_apply	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Applies the selected VFO record.
+0x3202	4	code	filter_reset_call_first	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	First filter-reset call site.
+0x323c	4	code	filter_reset_call_second	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Second filter-reset call site.
+0x324a		code	filter_reset	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Stock filter-default reset entry.
+0x3290		code	filter_reset_body	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Destination reached from the reset entry.
+0x5b38	264	data	function_labels	stock-binary	ft891study/panel_ui.py	44 six-byte records in MAIN, not PANEL.
+0x7004		code	fast_key_handler	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Stock FAST action.
+0xab9a		code	band_step	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Shared worker for band up and down.
+0xb51e		code	display_task	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Display task called by the MAIN loop.
+0xce82	8	code	key_dispatch_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Two calls at the stock key-processing entry.
+0xce8a		code	key_dispatch_resume	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Stock continuation after the entry calls.
+0xd014		code	key_debounce	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	First call from the key-processing entry.
+0xd0bc		code	key_edge_scan	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Second call from the key-processing entry.
+0x100da	18	data	menu_section_counts	stock-binary	ft891study/panel_ui.py	One count for each numbered menu group.
+0x100ec	18	data	menu_section_bases	stock-binary	ft891study/panel_ui.py	One cumulative row index for each menu group.
+0x1075e	4	code	quick_dial_increment_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Menu 14-01 increment redirect.
+0x112e8	4	code	quick_dial_decrement_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Menu 14-01 decrement redirect.
+0x11d0c	4	code	quick_dial_bounds_edit	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Mask and maximum check for menu 14-01.
+0x13576	4	data	quick_dial_label_pointer	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Pointer field changed to select the patch's labels.
+0x1357a	4	code	quick_dial_label_branch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Branch in the menu label path.
+0x135ce		code	quick_dial_label_mask	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Destination of the patched label branch.
+0x138f0	5565	data	menu_labels	stock-binary	ft891study/panel_ui.py	159 records of 35 bytes each.
+0x16c84	4	code	quick_dial_cat_write_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	EX1401 write redirect.
+0x178bc	4	code	quick_dial_cat_read_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	EX1401 read redirect.
+0x17bba		code	frequency_tx_task	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Frequency and TX task called by the MAIN loop.
+0x192da		code	scope_command_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	CAT parser site redirected by the scope patch.
+0x1c883	1	code	meter_index_limit_edit	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited byte in the RM range check.
+0x1c88a	2	code	meter_read_redirect	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited bytes for the RM8 handler redirect.
+0x1ef56		code	scope_poll_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	Scope sender hook in the stock image.
+0x1f3f8	30	code	cw_request_decision	cpu	ft891study/h8sim.py	Only the stock slice used by the CPU request test.
+0x1f560	62	code	cw_width_selector	stock-binary	ft891study/cw.py	Selection window immediately before the CW words.
+0x1f58f	1	data	cw_default_normal	stock-binary	ft891study/cw.py	Normal fallback code in the selector.
+0x1f59b	1	data	cw_default_narrow	stock-binary	ft891study/cw.py	Narrow fallback code in the selector.
+0x1f59e	34	data	cw_width_words	stock-binary	ft891study/cw.py	17 big-endian width values.
+0x1f66c		code	width_display_lookup	stock-binary	docs/cw-width.md	Entry of the general width-to-Hz lookup.
+0x1f6ca	8	code	cw_display_index	stock-binary	ft891study/cw.py	CW branch of the display lookup.
+0x1f6cf	1	data	cw_display_bias	stock-binary	ft891study/cw.py	Immediate index adjustment.
+0x1f6d2		code	cw_index_window_end	stock-binary	ft891study/cw.py	Exclusive stop for the reader's index-helper disassembly.
+0x1f6f2		data	display_width_words	stock-binary	ft891study/cw.py	Base of the general table; full extent unknown.
+0x1f724	34	data	display_cw_width_words	stock-binary	ft891study/cw.py	The 17 entries checked at the general table base plus 25 words.
+0x2031e		code	scope_receive_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	Receive interrupt redirect site.
+0x22282	2	code	voltage_message_redirect	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited bytes in the operating-message builder.
+0x242b0		code	status_overlay_builder	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Prepares text shown over the frequency.
+0x242c2		code	high_swr_test	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Stock overlay test outside the WAIT patch.
+0x242d4		code	tuner_active_test	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Tests whether the tuner is active.
+0x242dc		code	tuner_inactive_branch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Branches away before the WAIT decision.
+0x242de	8	code	wait_decision_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	First bytes of the WAIT decision replaced by the redirect.
+0x24302		code	status_overlay_draw_tail	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Stock text copy reached from WAIT handling.
+0x2430a		code	status_overlay_alternate_tail	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Second stock continuation used by the patch.
+0x24312		code	status_overlay_no_tuner	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Target when the tuner test is false.
+0x27734	4	code	quick_dial_selector_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Stock step selector entry redirected by the patch.
+0x2935a		code	mode_change_task	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Original task invoked by the soft-key patch.
+0x2c7e8		code	dial_shadow_reference	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Reported flash location of the stock dial-shadow reference, not a RAM location.
+0x2e5b8		code	wait_timer_start	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Site reported to arm the WAIT timer.
+0x2eeb4		code	band_step_ready_check	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Stock readiness check used before a band step.
+0x2f12e	200402	free	stock_erased_tail	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Reported erased span to the end of stock MAIN.
+0x2f130	42	code	voltmeter_main_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Operating message and CAT additions in erased stock space.
+0x2f14a		code	voltmeter_rm8_entry	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Internal entry in the voltmeter patch.
+0x2f160	24	code	quick_dial_increment_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Increment code in erased stock space.
+0x2f180	18	code	quick_dial_decrement_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Decrement code in erased stock space.
+0x2f1a0	140	code	quick_dial_selector_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Tuning-step selection in erased stock space.
+0x2f200		code	scope_receive_old_placement	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	Historical placement only; not a current scope allocation.
+0x2f240	90	data	quick_dial_labels_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Six labels in erased stock space.
+0x2f2a0	44	code	quick_dial_cat_write_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	EX1401 write code in erased stock space.
+0x2f2d0	8	code	quick_dial_cat_read_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	EX1401 read code in erased stock space.
+0x2f2e0	96	code	wait_defer_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Alternate WAIT display decision in erased stock space.
+0x2f2f7	1	data	wait_defer_holdoff_operand	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Immediate byte inside the patch, not stock data.
+0x2f300		code	scope_dispatch_old_placement	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	Historical placement only; not a current scope allocation.
+0x2f480	178	code	band_key_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Band key handling in erased stock space.
+0x2f540	86	code	filter_preserve_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Filter-state wrapper in erased stock space.
+0x2f600	320	code	mode_keys_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Soft-key class switching in erased stock space; separate FRAM holds a marker at 0x5600 and sets at 0x5602 through 0x560d.
+0x2f860	200	code	scope_poll_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Scope poll sender in erased stock space.
+0x2fa00	68	code	scope_command_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	ZS command pre-check in erased stock space.
+0x2fb00	416	code	scope_capture_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Spectrum capture in erased stock space.
+0x2fd00	98	code	scope_receive_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Receive-interrupt code in erased stock space.
+0x2fe00	726	code	scope_dispatch_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	ZS dispatch and reply path in erased stock space.
+0xff200d	1	ram	dial_motion_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Bit 3 was examined as a motion signal.
+0xff2011	1	ram	wait_display_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Bit 0 contributes to the WAIT decision.
+0xff2013	1	ram	swr_display_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Bit 4 contributes to the Hi-SWR overlay decision.
+0xff2016	1	ram	band_step_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Bit 2 carries the direction to the band stepper.
+0xff201c	1	ram	quick_dial_rounding_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Status bits for the selected tuning-step tier.
+0xff2027	1	ram	wait_tuner_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Bit 2 contributes to the WAIT decision.
+0xff2029	1	ram	wait_timer_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Bit 6 is used by the WAIT decision.
+0xff202b	1	ram	tuner_active_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Bit 0 gates the WAIT path.
+0xff202d	1	ram	cw_force_request_flags	cpu	tests/h8/oracle.s	Seeded input to the isolated request decision.
+0xff204b	1	ram	cw_selector_status	cpu	tests/h8/oracle.s	Selector status byte observed by the differential test.
+0xff2070	1	ram	operating_mode	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Low nibble is used to classify the mode.
+0xff2075	1	ram	cw_narrow_flags	cpu	tests/h8/oracle.s	NAR input to the isolated selector.
+0xff207b	11	ram	active_filter_record	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Record copied around the filter reset.
+0xff207b	1	ram	active_filter_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Engagement flags within the record.
+0xff2081	1	ram	active_filter_width	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Width code within the record.
+0xff2082	2	ram	active_filter_shift	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Shift word within the record.
+0xff2085	1	ram	cw_width_enable_flags	cpu	tests/h8/oracle.s	WDH input to the isolated selector.
+0xff208a	1	ram	cw_narrow_width_code	cpu	tests/h8/oracle.s	Saved narrow width read by the selector.
+0xff208b	1	ram	cw_normal_width_code	cpu	tests/h8/oracle.s	Saved normal width read by the selector.
+0xff23c4	1	ram	main_dial_counter	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Raw counter used by the WAIT patch.
+0xff2410	4	ram	debounced_key_matrix	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Four-byte stable key state.
+0xff2477	1	ram	band_fast_key_bits	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	BAND and FAST occupy different bits here.
+0xff249b	1	ram	status_overlay_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Bit 1 signals frequency-text override.
+0xff2d4c	1	ram	cw_last_queued_width	cpu	tests/h8/oracle.s	Not a DSP acknowledgment.
+0xff6200		ram	scope_frame_buffers	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Start of the patch's double-buffered capture storage.
+0xff8cee	3	ram	soft_key_assignments	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Live assignments for the three soft keys.
+0xff8cee	1	ram	soft_key_a	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	First assignment byte.
+0xff8cef	1	ram	soft_key_b	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Second assignment byte.
+0xff8cf0	1	ram	soft_key_c	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Third assignment byte.
+0xff8daa	1	ram	quick_dial_step_setting	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Settings byte containing the tuning-step field.
+0xff8e37		ram	reported_ram_usage_limit	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Approximate bound only, not a free RAM interval.
+0xff8f00	1	ram	wait_defer_holdoff	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Patch countdown byte.
+0xff8f01	1	ram	wait_defer_dial_shadow	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Patch copy of the preceding dial counter.
+0xff8f02	1	ram	band_key_state	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Patch state for a pending key action.
+0xff8f08	6	ram	mode_keys_scratch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Patch work area for mode-class changes.
+0xff8f0a	2	ram	mode_keys_boot_signature	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Cold-boot marker within patch scratch RAM.
+0xff8f20	11	ram	filter_snapshot	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/ifshift/README.md	Patch scratch copy of the filter record.
+0xffc000		ram	reported_stack_top	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Reported initial limit for the descending stack.
