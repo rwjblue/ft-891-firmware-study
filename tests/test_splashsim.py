@@ -70,6 +70,21 @@ class SplashTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pixel specification"):
             sim.check_model(wrongly_drawn, start, 255, art, True)
 
+    def test_sprite_control_cannot_accept_an_inert_vertical_shift(self):
+        art = bytes(184)
+
+        class InertShift:
+            def run(self, case, seed, state, art):
+                # Positive frames are right, but the zero-shift request is ignored.
+                frame = sim.expected(art, case != "sprite_logo")
+                return [
+                    sim.Event(sim.WATCH, (), 0, state, sim.GUARDS, seed),
+                    sim.Event(sim.END, (), 0, state & 0xFE, sim.GUARDS, frame),
+                ]
+
+        with self.assertRaisesRegex(ValueError, "did not draw at row 32"):
+            sim.check_native_sprite(InertShift(), art)
+
     def test_stock_ordinary_boundary_does_not_self_certify(self):
         base = sim.expected(bytes(184), False)
         lettered = sim.expected(bytes(184), True)

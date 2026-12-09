@@ -45,14 +45,14 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def expected(art, custom):
+def expected(art, custom, *, glyph_y=34):
     require(len(art) == 184, "expected 92 two-byte columns")
     frame = bytearray(960)
     frame[354:446] = art[1::2]
     frame[514:606] = art[0::2]
     if custom:
         for n, letter in enumerate(LETTERS):
-            for row, line in enumerate(letter, 34):
+            for row, line in enumerate(letter, glyph_y):
                 for x, dot in enumerate(line, 65 + 6 * n):
                     if dot == "#":
                         frame[row // 8 * 160 + x] |= 1 << (row % 8)
@@ -253,6 +253,7 @@ class Fixture:
             )
             self.stock_image = data  # immutable reference for every later ELF check
             self.assemble(FIXTURE / "stock.s", "stock.o")
+            self.assemble(FIXTURE / "tiles.s", "tiles.o")
             self.assemble(FIXTURE / "observe.s", "observe-alt.o", alt_abi=True)
         snapshot = folder / "model-source"
         self.sources = {}
@@ -339,6 +340,7 @@ class Fixture:
     ):
         require(len(fb) == 960 and len(art) == 184, "invalid fixture data")
         private = name not in {"model", "wrong_pixel"}
+        sprite = name in {"sprite_logo", "sprite_caption", "sprite_wrong_shift"}
         starts = {
             "boot": "jmp @0x11be:24",
             "other": "jmp @0x8f9a:24",
@@ -372,7 +374,8 @@ class Fixture:
             )
             src += "".join(f"mov.l @handoff+{4 * i}:32,er{i}\n" for i in range(7))
             src += "ldc.w @handoff+28:32,ccr\n"
-        src += starts[name] + "\njmp @_finish\n"
+        start = "jsr @_test_resident_sprite" if sprite else starts[name]
+        src += start + "\njmp @_finish\n"
         if name == "postdraw":
             src += '.balign 2\nhandoff:\n.incbin "handoff.bin"\n'
         src += (
@@ -382,6 +385,23 @@ class Fixture:
         )
         if not private:
             src += '.section .test_asset,"a"\n.incbin "asset.bin"\n'
+        if sprite:
+            # Take the independent original columns from the compiled C's data.
+            # Only gaps and an empty lower page are supplied; the stock renderer
+            # performs the vertical shift. No composite or substitute logo.
+            glyphs = self.display_parts[".rodata"].data
+            require(len(glyphs) == 25, "unexpected model lettering")
+            columns = b"\0".join(glyphs[n : n + 5] for n in range(0, 25, 5))
+            (t / "tiles.bin").write_bytes(b"".join(bytes((0, v)) for v in columns))
+            # These few immutable bytes live in the test fixture section.
+            src += (
+                '.section .fixture,"ax"\n.global _test_tiles, _test_with_tiles, _test_tile_shift\n'
+                '_test_tiles: .incbin "tiles.bin"\n_test_with_tiles: .byte '
+                + str(int(name != "sprite_logo"))
+                + "\n_test_tile_shift: .byte "
+                + str(0 if name == "sprite_wrong_shift" else 2)
+                + "\n"
+            )
         (t / "scenario.s").write_text(src)
         self.assemble(t / "scenario.s", "scenario.o")
         image = self.stock_image
@@ -395,6 +415,8 @@ class Fixture:
             objects = [obj]  # Only .incbin data from the finished SFL. No C objects.
         else:
             objects = ["stock.o"] if private else ["display.o", "model.o"]
+            if sprite:
+                objects.append("tiles.o")
         layout = "stock.x" if private else "model.x"
         elf = t / "fixture.elf"
         link_map = t / "model.map"
@@ -590,6 +612,34 @@ def check_private(run, initial, state, art, baseline, custom):
     return ordinary.guards
 
 
+def check_native_sprite(runner, art):
+    """Read-only interface experiment, not execution of an installed composition."""
+    seed = bytes((n * 17 + 73) % 256 for n in range(960))
+    for case in ("sprite_logo", "sprite_caption", "sprite_wrong_shift"):
+        observed = runner.run(case, seed, 255, art)
+        require(
+            [e.kind for e in observed] == [WATCH, END]
+            and observed[0].frame == seed
+            and observed[0].state == 255
+            and observed[0].guards == observed[-1].guards == GUARDS
+            and observed[-1].state == 254,
+            "native sprite probe changed its clear/guard boundary",
+        )
+        want = expected(art, case != "sprite_logo")
+        distance = sum(
+            (a ^ b).bit_count() for a, b in zip(observed[-1].frame, want, strict=True)
+        )
+        if case == "sprite_wrong_shift":
+            require(
+                observed[-1].frame == expected(art, True, glyph_y=32),
+                "unshifted sprite control did not draw at row 32",
+            )
+        require(
+            distance == (82 if case == "sprite_wrong_shift" else 0),
+            "native sprite pixel contract differs",
+        )
+
+
 def check_installed_baseline(runner, art):
     comparisons = 0
     seeds = ((bytes(960), 0), (bytes((j * 17 + 73) % 256 for j in range(960)), 255))
@@ -708,6 +758,10 @@ def main():
                 )
                 print(
                     f"Stock continuation replay: callsign survived the seeded hold; both ordinary frames and neighbors {guards} matched"
+                )
+                check_native_sprite(runner, art)
+                print(
+                    "Resident sprite probe: exact stock and N1RWJ frames; unshifted negative differed at 82 pixels (test composition only)"
                 )
                 audit, report = splashbaseline.prepare(
                     t, runner.b, args.gcc_image, runner.stock_image
