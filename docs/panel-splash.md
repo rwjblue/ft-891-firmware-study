@@ -15,7 +15,9 @@ mise -E sim run panel-splash --gcc-image ft891-h8-cc:16.2.1 \
   --reference-decoder "$INTERNALS/decode_sfl.py" --out "$NEW_PRIVATE_DIR"
 ```
 
-Private verification, even without output, requires the local Git/jj study checkout. It checks ancestry from `8869cd0e` and audits Robert Jackson’s local display commits. Delivery additionally requires a clean working copy and the recorded independent final-chain review. Choose a trusted parent directory you control: the Git/jj checks and exclusive rename are not a permissions check on that parent.
+Private verification, even without output, requires the local Git/jj study checkout. It checks ancestry from [`8869cd0e`](https://github.com/rwjblue/ft-891-firmware-study/commit/8869cd0e1a87b7feae0f274afb23ba271cf6a32d) and audits only commits that change a path matching the globs used for the receipt’s source fingerprints. Those commits must be authored by Robert Jackson, and their matching paths must have numeric Git `--numstat` counts (text changes). Merge commits are compared to their first parent. The receipt lists all other commits with `"audited": false`.
+
+Delivery additionally requires a clean working copy and the recorded independent final-chain review. Choose a trusted parent directory you control: the Git/jj checks and exclusive rename are not a permissions check on that parent.
 
 Omit `--out` to run the same verification and discard all temporary files. The optional [second decoder](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/decode_sfl.py) is hash-pinned; it was used for this study. The destination must be new, under an existing directory outside Git/jj. After both fresh builds and all checks pass, an exclusive directory rename exposes `baseline/AH065_P_V0101.SFL`, `callsign/AH065_P_V0101.SFL` and `receipt.json` together. No updater, MAIN file or DSP file is emitted. Only original source and declared headers enter the offline compiler containers. No firmware, artwork, listings, CPU executables or private frames belong in the checkout or a review.
 
