@@ -46,7 +46,7 @@ mise run study cw-width "$MAIN"
 
 Omit `--id` for a complete local index. The offsets in those lines locate **labels**, not routines. Image commands require the decoded MAIN SHA-256, not just the right filename. See [inputs and sources](docs/sources.md) for the distinction between the ZIP, SFL and decoded image; [contributing](CONTRIBUTING.md) covers the optional H8 disassembler and manual cross-check.
 
-On macOS and Linux, `mise install` includes [Ghidra for MAIN, DSP and PANEL](CONTRIBUTING.md#ghidra-for-main-dsp-and-panel) and a JDK. Run `mise run test-ghidra` without firmware, or use `mise run ghidra-project` to prepare a private MAIN or PANEL project for `mise exec -- ghidraRun`.
+On macOS and Linux, `mise install` includes [Ghidra for MAIN, DSP and PANEL](CONTRIBUTING.md#ghidra-for-main-dsp-and-panel) and a JDK. Run `mise run test-ghidra` without firmware, or use `mise run ghidra-project` to prepare a private MAIN or PANEL project for `mise exec -- ghidraRun`. For one C file per function, see [private decompilation export](CONTRIBUTING.md#export-decompiled-c-privately).
 
 To build an original MAIN or PANEL change, [write a patch spec](docs/c-source.md#build-a-patch-from-a-spec) and run `mise run build-patch`. The output is 891flash JSON, not a radio update.
 

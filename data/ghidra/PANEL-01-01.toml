@@ -1,0 +1,5 @@
+language = "h8sx:BE:32:advanced"
+image_base = 0
+setup_script = "SetupH8sx.java"
+calling_convention = "__stdcall"
+module = "http:ft891-h8"

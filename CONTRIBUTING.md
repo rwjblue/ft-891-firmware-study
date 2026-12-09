@@ -43,7 +43,7 @@ mise exec -- ghidraRun    # launch the GUI
 mise run test-ghidra      # run the headless smoke tests
 ```
 
-The [DSP smoke test](tests/ghidra/C674xFirSmoke.java) checks floating-point emulation of a two-tap filter. The [H8SX smoke test](tests/ghidra/H8sxSmoke.java) checks vector setup, disassembly, two emulated branches and decompilation. Both use synthetic code and data, not Yaesu firmware. Neither runs in `mise run check`.
+The [DSP smoke test](tests/ghidra/C674xFirSmoke.java) checks floating-point emulation of a two-tap filter. The [H8SX smoke test](tests/ghidra/H8sxSmoke.java) checks vector setup, disassembly, two emulated branches and decompilation. The export smoke test checks map labels, data ranges, entries and the function index. All three use synthetic inputs, not Yaesu firmware, and run only in `test-ghidra`.
 
 To prepare a project from a decoded image you are permitted to study:
 
@@ -54,7 +54,21 @@ mise run ghidra-project PANEL "$PANEL" "$HOME/ft891-panel" --convention __regpar
 
 The board's size and SHA-256 must match the [stock profile](data/stock-2022-12.toml). Choose a new directory with an existing parent outside Git and jj. Ghidra doesn't accept dot-prefixed path components. The task imports at address zero, types the 256 vector slots as pointers, and seeds functions for in-image targets beyond the vector table. It adds uninitialized RAM and I/O using the [H8SX/1653 hardware manual](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual) (§3.4, §4.2 and Figure 2.4), then runs auto-analysis. Open the reported `.gpr` with the pinned Ghidra. Don't commit the project or export its decompiled code here.
 
-Omit `--convention` to keep the module's GCC default (`__stdcall`). Set it to `__regparam2` or `__regparam3` to make that Renesas convention the program default; the task doesn't infer a convention from the board. For other headless jobs, `mise where http:ft891-ghidra` locates `support/analyzeHeadless`.
+The [per-board settings](data/ghidra/) select the language, setup script and default calling convention. Use `--convention` on an interactive project to try a different convention. For other headless jobs, `mise where http:ft891-ghidra` locates `support/analyzeHeadless`.
+
+### Export decompiled C privately
+
+Run this from a clean Git or colocated jj checkout. Use a private destination outside the study repo and its other workspaces; the task will create the destination if needed.
+
+```sh
+mise run decomp-export MAIN "$MAIN" "$OUT"
+mise run decomp-export PANEL "$PANEL" "$OUT"
+```
+
+Each run starts with a fresh project, applies the [map](docs/firmware-map.md), then replaces one complete board directory under `$OUT/decomp/`. `MANIFEST.toml` pins the study commit, decoded image and map digests, tools and settings. `functions.tsv` indexes one file per function by address, with its body size, name source, distinct calling functions and decompilation status. A failed or timed-out function has a placeholder file. Rename entries in the map, not the output. Don't commit the project or export its decompiled code here.
+
+On the [pinned stock images](data/stock-2022-12.toml), both boards use the module's `__stdcall` default for export. In MAIN 01-10, the routine at `0x20ee` returns without restoring ER3; the one at `0x27256` does the same with ER2. In PANEL 01-01, the caller at `0x585a` saves ER1–ER3 around its indirect call and restores them at `0x587a`–`0x5882`; the entry at `0x5828` supplies ER3 to that shared path without saving its incoming value. The Renesas presets would treat ER3 as preserved across calls. The default is an analysis choice, not a claim that every routine follows GCC's convention (PANEL `0x348e` also clobbers ER4).
+
 
 ## Target C and local image reproduction
 

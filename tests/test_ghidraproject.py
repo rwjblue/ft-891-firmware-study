@@ -22,6 +22,7 @@ class GhidraProjectTests(unittest.TestCase):
             "component": [
                 {
                     "board": board,
+                    "version": {"MAIN": "01-10", "PANEL": "01-01"}[board],
                     "decoded_bytes": len(data),
                     "decoded_sha256": hashlib.sha256(data).hexdigest(),
                 }

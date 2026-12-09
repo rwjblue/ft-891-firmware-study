@@ -15,7 +15,7 @@ address	size	kind	name	evidence	source	note
 0x5084		code	load_sprite_descriptor	cpu	c/panel_callsign_h8.x	Resident loader used by both indicator phases.
 0x5828		code	render_font	cpu	docs/panel-splash.md	Resident text renderer reused by the legend.
 0x58ea		code	render_indicator_sprite	cpu	c/panel_callsign_h8.x	Resident sprite renderer used by both phases.
-0x5a72	4	code	voltmeter_flush_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Watchdog call at the flush entry redirected by the voltmeter patch.
+0x5a72	4	label	voltmeter_flush_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Watchdog call at the flush entry redirected by the voltmeter patch.
 0x5a72		code	lcd_flush	cpu	docs/panel-splash.md	Entry used by stock callers and observed by the display tests.
 0x5b88	16	code	clear_display	stock-binary	data/reconstruction.toml	Black entry of the clear path; the broader fixture also copies later bytes.
 0x5b98		code	white_fill_entry	cpu	docs/panel-splash.md	Separate all-ones entry to the shared fill loop.

@@ -1,7 +1,10 @@
 """Keep stock-bearing output out of source control."""
 
+import ctypes
+import errno
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -42,3 +45,27 @@ def private_parent(path):
     ):
         raise ValueError("could not confirm private directory is outside Git")
     return parent
+
+
+def rename_directory(fd, source, target, *, exchange=False):
+    """Publish a whole directory without a partial or clobbered output."""
+    lib = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin" and hasattr(lib, "renameatx_np"):
+        call, flag = lib.renameatx_np, 2 if exchange else 4  # RENAME_SWAP / EXCL
+    elif sys.platform.startswith("linux") and hasattr(lib, "renameat2"):
+        call, flag = lib.renameat2, 2 if exchange else 1  # RENAME_EXCHANGE / NOREPLACE
+    else:
+        raise OSError("atomic directory rename unavailable; no output delivered")
+    call.argtypes = [
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_uint,
+    ]
+    call.restype = ctypes.c_int
+    if call(fd, os.fsencode(source), fd, os.fsencode(target), flag):
+        number = ctypes.get_errno()
+        if number in (errno.EEXIST, errno.ENOTEMPTY):
+            raise FileExistsError("refusing an existing output")
+        raise OSError(number, os.strerror(number))

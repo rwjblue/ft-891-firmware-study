@@ -41,6 +41,8 @@ public class SetupH8sx extends GhidraScript {
                 targets.add(target);
             }
         }
+        var args = getScriptArgs();
+        if (args.length > 1) runScript("ExportDecomp.java", new String[] {"map", args[1]});
         var code = new AddressSet(toAddr(TABLE_BYTES), image.getEnd());
         for (var target : targets) {
             monitor.checkCancelled();
@@ -53,8 +55,7 @@ public class SetupH8sx extends GhidraScript {
         }
 
         // analyzeHeadless can log a script exception and still exit successfully.
-        var args = getScriptArgs();
-        if (args.length == 1) Files.writeString(Path.of(args[0]), "PASS\n");
+        if (args.length > 0) Files.writeString(Path.of(args[0]), "PASS\n");
     }
 
     private void map(String name, long first, long last, boolean io) throws Exception {

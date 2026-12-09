@@ -1,16 +1,14 @@
 """Private no-clobber delivery of the complete, pinned PANEL pair only."""
 
-import ctypes
-import errno
 import json
 import os
-import sys
 import tempfile
 from pathlib import Path
 
 from . import splashbaseline as baseline
 from . import splashcallsign as callsign
 from .localfiles import private_parent
+from .localfiles import rename_directory as rename_new
 from .splashproof import digest
 
 HASHES = {
@@ -25,31 +23,6 @@ def destination(path):
             "choose a new private output directory; refusing an existing path"
         )
     return private_parent(path.parent) / path.name
-
-
-def rename_new(fd, source, target):
-    # POSIX rename() can replace an empty directory that appeared after our
-    # initial check. Request exclusion at the kernel operation itself.
-    lib = ctypes.CDLL(None, use_errno=True)
-    if sys.platform == "darwin" and hasattr(lib, "renameatx_np"):
-        call, flag = lib.renameatx_np, 4  # RENAME_EXCL
-    elif sys.platform.startswith("linux") and hasattr(lib, "renameat2"):
-        call, flag = lib.renameat2, 1  # RENAME_NOREPLACE
-    else:
-        raise OSError("exclusive directory rename unavailable; no pair delivered")
-    call.argtypes = [
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_int,
-        ctypes.c_char_p,
-        ctypes.c_uint,
-    ]
-    call.restype = ctypes.c_int
-    if call(fd, os.fsencode(source), fd, os.fsencode(target), flag):
-        number = ctypes.get_errno()
-        if number in (errno.EEXIST, errno.ENOTEMPTY):
-            raise FileExistsError("refusing an existing output")
-        raise OSError(number, os.strerror(number))
 
 
 def deliver(path, files, receipt):
