@@ -24,8 +24,13 @@ class ProofTests(unittest.TestCase):
     def test_uses_each_section_file_offset_not_its_runtime_address(self):
         report = HEADER + row(".a", 0x1234, 1, 3) + row(".b", 0x2000, 2, 0)
         got = proof.loadable(report, b"ABCDEFGH")
+        flags = frozenset({"CONTENTS", "ALLOC", "LOAD", "CODE"})
         self.assertEqual(
-            got, {".a": proof.Section(0x1234, b"D"), ".b": proof.Section(0x2000, b"AB")}
+            got,
+            {
+                ".a": proof.Section(0x1234, b"D", flags),
+                ".b": proof.Section(0x2000, b"AB", flags),
+            },
         )
 
     def test_overlapping_truncated_or_unsupported_image_fails(self):

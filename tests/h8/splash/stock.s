@@ -10,7 +10,7 @@
     .section .copy_helper,"ax"
     .incbin "panel.bin",0x7e22,0x7e46-0x7e22
     .section .other_caller,"ax"
-    .incbin "panel.bin",0x8f9a,4
+    .incbin "panel.bin",0x8f92,0x8f9e-0x8f92  ; include its request assignment
     jmp @_finish
     .section .operating,"ax"
     .incbin "panel.bin",0x90da,0x9102-0x90da

@@ -13,7 +13,7 @@ STOCK_INPUTS = {
     ".render_tables": (0x5B88, 0x7C72, 0),
     ".main_loop": (0x7C72, 0x7C7E, 4),
     ".copy_helper": (0x7E22, 0x7E46, 0),
-    ".other_caller": (0x8F9A, 0x8F9E, 4),
+    ".other_caller": (0x8F92, 0x8F9E, 4),
     ".operating": (0x90DA, 0x9102, 0),
     ".art_tables": (0x96A0, 0xC630, 0),
 }
@@ -27,6 +27,7 @@ def digest(data):
 class Section:
     address: int
     data: bytes
+    flags: frozenset = frozenset()
 
 
 def loadable(report, data, *, executable=True):
@@ -61,7 +62,7 @@ def loadable(report, data, *, executable=True):
             for s in found.values()
         ):
             raise ValueError("overlapping fixture sections")
-        found[name] = Section(vma, data[offset : offset + size])
+        found[name] = Section(vma, data[offset : offset + size], frozenset(flags))
     if not found:
         raise ValueError("no loadable sections")
     return found

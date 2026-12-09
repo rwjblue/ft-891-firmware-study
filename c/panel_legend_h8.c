@@ -1,6 +1,6 @@
-/* The second PANEL logo caller also draws a registered name and voltage.
- * Reconstruct only its text preparation. The final font call, flush, hold
- * and message return are original ROM. This is not a callsign update. */
+/* The second logo caller also draws a name and voltage. The original
+ * measured stage stops just before the last font call. The combined build
+ * shares both voltage draws, then rejoins the same stock hold selection. */
 #include "panel_splash.h"
 
 typedef unsigned char Byte;
@@ -28,7 +28,23 @@ static inline void draw(DisplayByte *text, DisplayByte *page)
                      : : "r0", "r3", "r4", "r5", "r6", "memory", "cc");
 }
 
+#ifdef PANEL_SPLASH_CALLSIGN
+extern const struct FontCall voltage_record;
+static void voltage_pair(Byte x) __attribute__((section(".volts"), OS_Task, used, noinline));
+static void voltage_pair(Byte x)
+{
+    /* The resident descriptor loader consumes ER5. Preserve its value for
+     * the font call; the loader leaves ER3 alone and supplies ER1/ER2. */
+    __asm__ volatile("mov.l er5,er3\n\tmov.l %0,er5\n\tjsr @_load_text\n\tmov.l er3,er5"
+                     : : "i"(&voltage_record) : "r1", "r2", "r3", "cc", "memory");
+    panel_geometry[X] = x;
+    __asm__ volatile("jmp @_panel_font" : : : "memory");
+}
+
+void panel_legend(void) __attribute__((section(".legend"), OS_Task));
+#else
 void panel_legend(void) __attribute__((section(".legend")));
+#endif
 void panel_legend(void)
 {
     Byte length = 10, x = 51;
@@ -47,11 +63,30 @@ void panel_legend(void)
     }
 
     DisplayByte *g = base(panel_geometry);
-    DisplayByte *line = base(g + LINE);
+    DisplayByte *line = g + LINE;
+#ifndef PANEL_SPLASH_CALLSIGN
+    line = base(line);
+#endif
     Byte tens = g[BCD] & 15u, digits = g[BCD + 1];
     line[0] = tens ? '0' + tens : 0;
     line[TENTH - LINE] = '0' + (digits & 15u);
     line[1] = '0' + (digits >> 4);
+#ifdef PANEL_SPLASH_CALLSIGN
+    /* With two characters, the resident font returns ER1 pointing at the
+     * second character (not one beyond it) and ER2 at the same page. */
+    register Byte x0 __asm__("r0") = 133;
+    register DisplayByte *last __asm__("r1"), *page __asm__("r2");
+    __asm__ volatile("jsr @_voltage_pair" : "+r"(x0), "=r"(last), "=r"(page)
+                     : : "r3", "r4", "r5", "r6", "cc", "memory");
+    page[145] = 0x20;
+    last[-1] = last[TENTH - LINE - 1];
+    last[0] = 'V';
+    x0 = 147;
+    __asm__ volatile("jsr @_voltage_pair" : "+r"(x0)
+                     : : "r1", "r2", "r3", "r4", "r5", "r6", "cc", "memory");
+    __asm__ volatile("jmp @_panel_legend_finish" : : : "memory");
+    __builtin_unreachable();
+#else
     g[X] = 133;
     g[SHIFT] = 0;
     g[LENGTH] = 2;
@@ -65,4 +100,5 @@ void panel_legend(void)
     g[SHIFT] = 0;
     g[LENGTH] = 2; /* set again: the resident renderer consumes its parameters */
     panel_legend_finish();
+#endif
 }

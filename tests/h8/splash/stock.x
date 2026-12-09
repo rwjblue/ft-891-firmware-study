@@ -9,7 +9,7 @@ SECTIONS {
     .tick 0x7e46 : { *(.tick) }
     .watchdog 0x83c6 : { *(.watchdog) }
     .transport 0x8e22 : { *(.transport) }
-    .other_caller 0x8f9a : { *(.other_caller) }
+    .other_caller 0x8f92 : { *(.other_caller) }
     .operating 0x90da : { *(.operating) }
     .keys 0x932e : { *(.keys) }
     .service 0x95e8 : { *(.service) }

@@ -37,7 +37,13 @@ legend_c_linked_bytes = 184
 legend_c_linked_sha256 = "94d1effcc4432e8a430750074c5d8891a46bb52ca1ee84aa34bc41d89c57d01d"
 legend_full_message_comparisons = 70
 legend_installed_bytes = 0
-remaining_gate = "fit the callsign in a verified display-owned source link, execute its finished update and deliver a verified output pair"
+callsign_linker = "c/panel_callsign_h8.x"
+callsign_cpu_link_executable_bytes = 364
+callsign_cpu_link_data_bytes = 40
+callsign_cpu_link_boot_records = 356
+callsign_cpu_link_full_messages = 70
+callsign_cpu_link_200_poll_cases = 4
+remaining_gate = "execute the complete pair from freshly decoded updates, audit and deliver together"
 stock_executable_bytes_studied = 76
 stock_executable_bytes_verified_replaced = 76 # baseline only, including byte-identical output
 

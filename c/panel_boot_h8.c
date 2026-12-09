@@ -44,7 +44,16 @@ Column panel_logo(void)
     const unsigned left = (SPLASH_WIDTH - SPLASH_COLS) / 2;
     panel_black();
 
+#ifdef PANEL_SPLASH_CALLSIGN
+    /* The stock loop consumes its asset in ER1. A GCC pointer return in ER0
+     * would destroy its live upper word. Both paths use an ordinary call
+     * and return, never the caller's return address as a selector. */
+    register const Column *src __asm__("r1");
+    __asm__ volatile("jsr @_panel_title_source" : "=r"(src)
+                     : : "r0", "r2", "r3", "r6", "memory", "cc");
+#else
     register const Column *src __asm__("r1") = panel_columns;
+#endif
     register volatile Byte *upper __asm__("r2") = panel_frame + 2 * SPLASH_WIDTH + left;
     register volatile Byte *lower __asm__("r3") = panel_frame + 3 * SPLASH_WIDTH + left;
     register Byte remaining __asm__("r6") = SPLASH_COLS;

@@ -7,12 +7,19 @@ import struct
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
-from . import splashbaseline, splashlegend, splashproof, splashrequest, stock
+from . import (
+    splashbaseline,
+    splashcallsign,
+    splashlegend,
+    splashproof,
+    splashrequest,
+    stock,
+)
 from .h8cc import ROOT, binutils, compile_c
 from .voltmeter import pinned_file
 
@@ -240,7 +247,7 @@ class Fixture:
         )
         self.assemble(FIXTURE / "observe.s", "observe.o")
         self.stock_image = None
-        self.packaged_baseline = None
+        self.installed = {}
         if private:
             panel = next(
                 c for c in stock.profile()["component"] if c["board"] == "PANEL"
@@ -259,7 +266,12 @@ class Fixture:
         self.sources = {}
         self.objects = {}
         self.model_ranges = None
-        for path in ("c/panel_splash.c", "c/panel_splash.h", "tests/h8/splash/model.c"):
+        for path in (
+            "c/panel_splash.c",
+            "c/panel_splash.h",
+            "c/panel_letters.h",
+            "tests/h8/splash/model.c",
+        ):
             body = (ROOT / path).read_bytes()
             dest = snapshot / path
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -275,23 +287,24 @@ class Fixture:
                 self.b,
                 docker,
                 root=snapshot,
-                headers=("c/panel_splash.h",),
+                headers=("c/panel_splash.h", "c/panel_letters.h"),
             )
             self.objects[obj] = splashproof.digest((folder / obj).read_bytes())
         self.display_parts = splashproof.sections(
             self.b, folder / "display.o", executable=False
         )
 
-    def attach_baseline(self, audit):
-        """Only admit the exact baseline decoded from the finished wrapper."""
+    def attach(self, variant, audit):
+        """Accept only a pinned fresh decode; import it, never its build objects."""
+        digest = {
+            "baseline": splashbaseline.DECODED,
+            "callsign": splashcallsign.DECODED,
+        }[variant]
         image = (audit / "panel.bin").read_bytes()
-        require(
-            splashproof.digest(image) == splashbaseline.DECODED,
-            "wrong bounded baseline decode",
-        )
-        obj = audit / "baseline.o"
+        require(splashproof.digest(image) == digest, "wrong finished PANEL decode")
+        obj = audit / "installed.o"
         self.assemble(FIXTURE / "stock.s", obj, cwd=audit)
-        self.packaged_baseline = (obj, image)
+        self.installed[variant] = (obj, image)
 
     def assemble(self, source, obj, *, cwd=None, alt_abi=False):
         # The three simulator-only write traps use an odd magic address, which
@@ -343,7 +356,7 @@ class Fixture:
         sprite = name in {"sprite_logo", "sprite_caption", "sprite_wrong_shift"}
         starts = {
             "boot": "jmp @0x11be:24",
-            "other": "jmp @0x8f9a:24",
+            "other": "jmp @0x8f92:24",
             # A preceding draw in the same CPU run; then enter the untouched stock caller.
             "redraw": "jsr @0x219c:24\njmp @0x11be:24",
             "fill": "jsr @0x5b98:24",
@@ -407,11 +420,11 @@ class Fixture:
         image = self.stock_image
         if packaged:
             require(
-                self.packaged_baseline is not None
+                packaged in self.installed
                 and name in {"boot", "redraw", "other", "fill"},
                 "packaged run must enter a real stock path",
             )
-            obj, image = self.packaged_baseline
+            obj, image = self.installed[packaged]
             objects = [obj]  # Only .incbin data from the finished SFL. No C objects.
         else:
             objects = ["stock.o"] if private else ["display.o", "model.o"]
@@ -476,16 +489,17 @@ class Fixture:
             require(
                 packaged and name == "boot", "PC probes require a packaged startup run"
             )
-            self.check_pcs(elf, p.stdout)
+            self.check_pcs(elf, p.stdout, callsign=packaged == "callsign")
         return seen
 
-    def check_pcs(self, elf, full):
+    def check_pcs(self, elf, full, *, callsign=False):
         # Separate processes, same unmodified ELF. A PC trap before and after the
         # first watchdog is distinguishable by the complete emitted output prefix.
         for address, prefix_events in (
             (0x219C, 2),
             (0x5B88, 2),
             (0x5BA6, 3),
+            *([(splashcallsign.LAYOUT[".caption"][0], 3)] if callsign else []),
             (0x91000, None),
         ):
             probe = subprocess.run(
@@ -640,7 +654,8 @@ def check_native_sprite(runner, art):
         )
 
 
-def check_installed_baseline(runner, art):
+def check_installed(runner, art, variant):
+    baseline, custom = expected(art, False), expected(art, True)
     comparisons = 0
     seeds = ((bytes(960), 0), (bytes((j * 17 + 73) % 256 for j in range(960)), 255))
     for (initial, state), alt_abi in product(seeds, (False, True)):
@@ -651,27 +666,37 @@ def check_installed_baseline(runner, art):
                 initial,
                 state,
                 art,
-                packaged=True,
+                packaged=variant,
                 pc_checks=(state == 0 and not alt_abi and case == "boot"),
                 alt_abi=alt_abi,
             )
+            want = reference.copy()
+            if case in {"boot", "redraw"}:
+                again = int(case == "redraw")
+                require(
+                    [e.kind for e in reference]
+                    == [WATCH] * (1 + again)
+                    + [FLUSH]
+                    + [TICK] * 37
+                    + [WATCH, WATCH, FLUSH, END],
+                    "wrong stock display/hold service order",
+                )
+                for i in range(1, 40 + again):
+                    require(reference[i].frame == baseline, "wrong stock logo on hold")
+                    if variant == "callsign":
+                        want[i] = replace(reference[i], frame=custom)
+                check_ordinary(actual[-2], baseline, custom)
+            else:
+                require(
+                    [e.kind for e in reference] == [WATCH, END]
+                    and reference[-1].frame
+                    == (baseline if case == "other" else b"\xff" * 960),
+                    "wrong second caller or shared white fill",
+                )
             require(
-                actual == reference, f"packaged baseline differs from stock: {case}"
+                actual == want,
+                f"packaged {variant} differs at a stock boundary: {case}",
             )
-            if case == "boot":
-                require(
-                    actual[1].kind == FLUSH
-                    and actual[1].frame == expected(art, False)
-                    and actual[-2].kind == FLUSH,
-                    "packaged startup or ordinary boundary missing",
-                )
-                check_ordinary(actual[-2], actual[1].frame, expected(art, True))
-            if case == "redraw":
-                require(
-                    [x.kind for x in actual[:3]] == [WATCH, WATCH, FLUSH]
-                    and actual[1].frame == actual[2].frame == expected(art, False),
-                    "repeated draw did not execute in one CPU run",
-                )
             comparisons += len(actual)
     return comparisons
 
@@ -717,6 +742,12 @@ def main():
                 build_dir = t / "bounded-public"
                 build_dir.mkdir()
                 splashbaseline.build(build_dir, runner.b, args.gcc_image)
+                callsign_dir = t / "callsign-public"
+                callsign_dir.mkdir()
+                splashcallsign.build(callsign_dir, runner.b, args.gcc_image)
+                print(
+                    "Fixed callsign C: all 13 section and object bindings matched (no vendor input)"
+                )
                 print(
                     "Bounded C source link: all three stock-behavior section fingerprints matched (no vendor input)"
                 )
@@ -785,8 +816,8 @@ def main():
                         (audit / "panel.bin").read_bytes(),
                         packed=audit.parent / splashbaseline.FILENAME,
                     )
-                runner.attach_baseline(audit)
-                count = check_installed_baseline(runner, art)
+                runner.attach("baseline", audit)
+                count = check_installed(runner, art, "baseline")
                 print(
                     f"Bounded baseline decoded from finished SFL: {count} full event records matched; "
                     "PC probes reached all three original spans through the unchanged startup caller"

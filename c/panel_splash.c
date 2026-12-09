@@ -1,13 +1,9 @@
 #include "panel_splash.h"
 
-/* Original 5x7 lettering: top pixel in bit 0. No stock artwork here. */
-static const unsigned char lettering[5][5] = {
-    { 0x7f, 0x06, 0x08, 0x30, 0x7f }, /* N */
-    { 0x00, 0x42, 0x7f, 0x40, 0x00 }, /* 1 */
-    { 0x7f, 0x09, 0x19, 0x29, 0x46 }, /* R */
-    { 0x3f, 0x40, 0x38, 0x40, 0x3f }, /* W */
-    { 0x20, 0x40, 0x41, 0x3f, 0x01 }, /* J */
-};
+#include "panel_letters.h"
+
+#define CELL(a, b, c, d, e) { a, b, c, d, e }
+static const unsigned char lettering[5][5] = { PANEL_N1RWJ(CELL) };
 
 void panel_splash_clear(volatile unsigned char fb[SPLASH_FB], volatile unsigned char *state)
 {
