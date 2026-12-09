@@ -60,6 +60,9 @@ capture:
     emit 0x78000,35
     emit 0xff24f5,962
     emit 0xff2d59,1
+    .ifdef LEGEND_RAM
+    emit 0xff2002,0x9fde       ; entire stock application RAM clear interval
+    .endif
     mov.l @0x78000:32,er0
     mov.l @0x78004:32,er1
     mov.l @0x78008:32,er2

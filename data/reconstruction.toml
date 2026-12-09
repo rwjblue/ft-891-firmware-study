@@ -29,6 +29,14 @@ stock_fixture_spans_compared_before_execution = 8
 original_lettering_bytes = 25
 request_observation = "At stock draw entry: startup 0 after RAM, LCD initialization and real ready work; message 1 after its assignment. Six startup, three message and four control CPU cases."
 request_probe = "ft891study/splashrequest.py"
+# Additional preparation for the second caller. This is a CPU link, NOT part
+# of the 76 verified installed bytes in the baseline or a callsign update.
+legend_stock_preparation_range = [0x21c4, 0x2292]
+legend_source = "c/panel_legend_h8.c"
+legend_c_linked_bytes = 184
+legend_c_linked_sha256 = "94d1effcc4432e8a430750074c5d8891a46bb52ca1ee84aa34bc41d89c57d01d"
+legend_full_message_comparisons = 70
+legend_installed_bytes = 0
 remaining_gate = "fit the callsign in a verified display-owned source link, execute its finished update and deliver a verified output pair"
 stock_executable_bytes_studied = 76
 stock_executable_bytes_verified_replaced = 76 # baseline only, including byte-identical output

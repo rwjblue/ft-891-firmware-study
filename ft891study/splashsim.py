@@ -12,7 +12,7 @@ from itertools import product
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
-from . import splashbaseline, splashproof, splashrequest, stock
+from . import splashbaseline, splashlegend, splashproof, splashrequest, stock
 from .h8cc import ROOT, binutils, compile_c
 from .voltmeter import pinned_file
 
@@ -712,6 +712,7 @@ def main():
                 else bytes((i * 37 + 13) % 256 for i in range(184))
             )
             runner = Fixture(t, args.gcc_image, private)
+            text_stage, _ = splashlegend.build(t, runner.b, args.gcc_image)
             if not private:
                 build_dir = t / "bounded-public"
                 build_dir.mkdir()
@@ -758,6 +759,13 @@ def main():
                 )
                 print(
                     f"Stock continuation replay: callsign survived the seeded hold; both ordinary frames and neighbors {guards} matched"
+                )
+                messages = splashlegend.compare(
+                    runner, text_stage, baseline, events, MARKER
+                )
+                print(
+                    f"Second logo presentation: {messages} full stock/C message comparisons; "
+                    f"{len(text_stage.data)} linked text-preparation bytes (CPU fixture only)"
                 )
                 request_cases = splashrequest.check(runner)
                 print(
