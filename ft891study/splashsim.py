@@ -12,7 +12,7 @@ from itertools import product
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
-from . import splashbaseline, splashproof, stock
+from . import splashbaseline, splashproof, splashrequest, stock
 from .h8cc import ROOT, binutils, compile_c
 from .voltmeter import pinned_file
 
@@ -758,6 +758,10 @@ def main():
                 )
                 print(
                     f"Stock continuation replay: callsign survived the seeded hold; both ordinary frames and neighbors {guards} matched"
+                )
+                request_cases = splashrequest.check(runner)
+                print(
+                    f"Stock request: tag 0 at startup, 1 at the message draw; {request_cases} CPU cases including countdown and late-entry controls"
                 )
                 check_native_sprite(runner, art)
                 print(

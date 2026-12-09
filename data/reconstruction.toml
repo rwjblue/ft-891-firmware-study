@@ -27,7 +27,9 @@ model_executable_bytes = 180
 model_test_elf_text_sha256 = "7e618826ead8770c204186a7e7f7709a431645792bf76ab95621837f4fb59d88"
 stock_fixture_spans_compared_before_execution = 8
 original_lettering_bytes = 25
-remaining_gate = "startup-only callsign composition, packaged execution and a verified output pair"
+request_observation = "At stock draw entry: startup 0 after RAM, LCD initialization and real ready work; message 1 after its assignment. Six startup, three message and four control CPU cases."
+request_probe = "ft891study/splashrequest.py"
+remaining_gate = "fit the callsign in a verified display-owned source link, execute its finished update and deliver a verified output pair"
 stock_executable_bytes_studied = 76
 stock_executable_bytes_verified_replaced = 76 # baseline only, including byte-identical output
 
