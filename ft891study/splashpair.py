@@ -1,9 +1,11 @@
 """Two fresh fixed display builds, installed execution, receipt, then local delivery."""
 
 import json
+import os
 import subprocess
 import tomllib
-from pathlib import Path
+from itertools import batched
+from pathlib import Path, PurePosixPath
 
 from . import splashbaseline as baseline
 from . import splashdelivery as delivery
@@ -17,33 +19,70 @@ from .h8cc import FLAGS, ROOT, binutils
 from .voltmeter import PIN, pinned_file
 
 BASE = "8869cd0e1a87b7feae0f274afb23ba271cf6a32d"
+SOURCE_GLOBS = (
+    "c/*",
+    "ft891study/*.py",
+    "tests/h8/splash/*",
+    "mise*.toml",
+    "mise*.lock",
+    "mise/tasks/panel-splash",
+    "data/reconstruction.toml",
+    "data/stock-2022-12.toml",
+    "data/voltmeter-source.sha256",
+)
 
 
 def original_sources():
-    paths = {
-        p
-        for pattern in (
-            "c/*",
-            "ft891study/*.py",
-            "tests/h8/splash/*",
-            "mise*.toml",
-            "mise*.lock",
-            "mise/tasks/panel-splash",
-            "data/reconstruction.toml",
-            "data/stock-2022-12.toml",
-            "data/voltmeter-source.sha256",
-        )
-        for p in ROOT.glob(pattern)
-        if p.is_file()
-    }
+    paths = {p for pattern in SOURCE_GLOBS for p in ROOT.glob(pattern) if p.is_file()}
     return {
         p.relative_to(ROOT).as_posix(): proof.digest(p.read_bytes())
         for p in sorted(paths)
     }
 
 
+def audit_commit(revision, author, subject, numstat):
+    """Make a receipt entry, validating only changes to fingerprinted inputs."""
+    inputs = []
+    for add, remove, name in numstat:
+        path = PurePosixPath(name)
+        if any(path.full_match(pattern) for pattern in SOURCE_GLOBS):
+            inputs.append((add, remove))
+    if inputs:
+        if author != "Robert Jackson":
+            raise ValueError("unexpected author in splash input history")
+        if any(not (add.isdecimal() and remove.isdecimal()) for add, remove in inputs):
+            raise ValueError("unexpected non-text change in splash input history")
+    return {
+        "id": revision,
+        "author": author,
+        "subject": subject,
+        "changed_paths": len(numstat),
+        "audited": bool(inputs),
+    }
+
+
 def command(args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
+
+
+def commit_numstat(revision):
+    # Use literal paths and represent renames as two changes so neither path is lost.
+    raw = subprocess.check_output(
+        [
+            "git",
+            "diff-tree",
+            "--no-commit-id",
+            "--root",
+            "--diff-merges=first-parent",
+            "--numstat",
+            "--no-renames",
+            "-r",
+            "-z",
+            revision,
+        ],
+        cwd=ROOT,
+    )
+    return [os.fsdecode(row).split("\t", 2) for row in raw.split(b"\0") if row]
 
 
 def history(*, shipping):
@@ -55,7 +94,7 @@ def history(*, shipping):
     dirty = bool(command(["jj", "diff", "--name-only"]))
     if shipping and dirty:
         raise ValueError("commit the reviewed source before delivering the pair")
-    rows = command(
+    fields = command(
         [
             "jj",
             "log",
@@ -63,39 +102,13 @@ def history(*, shipping):
             "-r",
             f"{BASE}..@-",
             "-T",
-            'commit_id ++ "\\t" ++ author.name() ++ "\\t" ++ description.first_line() ++ "\\n"',
+            r'commit_id ++ "\0" ++ author.name() ++ "\0" ++ description.first_line() ++ "\0"',
         ]
-    ).splitlines()
-    commits = []
-    for row in rows:
-        revision, author, subject = row.split("\t", 2)
-        if author != "Robert Jackson":
-            raise ValueError("unexpected author in local display history")
-        files = command(
-            ["git", "diff-tree", "--no-commit-id", "--numstat", "-r", revision]
-        ).splitlines()
-        for line in files:
-            add, remove, name = line.split("\t", 2)
-            if (
-                not add.isdecimal()
-                or not remove.isdecimal()
-                or not (
-                    Path(name).suffix in {".c", ".h", ".s", ".x", ".py", ".md", ".toml"}
-                    or name == ".gitignore"
-                    or name.startswith("mise/tasks/")
-                )
-            ):
-                raise ValueError(
-                    "unexpected non-source content in display commit inventory"
-                )
-        commits.append(
-            {
-                "id": revision,
-                "author": author,
-                "subject": subject,
-                "changed_paths": len(files),
-            }
-        )
+    ).split("\0")
+    commits = [
+        audit_commit(revision, author, subject, commit_numstat(revision))
+        for revision, author, subject in batched(fields[:-1], 3, strict=True)
+    ]
     return {"base": BASE, "working_copy_dirty": dirty, "local_commits": commits}
 
 
