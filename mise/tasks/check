@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Lint, test and check the public file inventory"
-#MISE depends=["test", "test-c"]
+#MISE depends=["test", "test-c", "test-panel-splash"]
 set -euo pipefail
 ruff check .
 ruff format --check .

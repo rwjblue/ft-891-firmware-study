@@ -14,6 +14,7 @@ PRIVATE_EXTENSIONS = {
     ".pdf",
     ".lst",
     ".elf",
+    ".o",
     ".gpr",
     ".gzf",
     ".srec",

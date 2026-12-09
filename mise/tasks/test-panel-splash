@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Check PANEL splash pixels, redraw, service order and bounds on the host"
+set -euo pipefail
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/panel_splash.c tests/panel_splash_test.c -o "$out/splash"
+"$out/splash"

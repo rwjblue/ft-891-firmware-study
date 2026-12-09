@@ -1,0 +1,13 @@
+#ifndef PANEL_LETTERS_H
+#define PANEL_LETTERS_H
+
+/* Five original 5×7 glyphs, one column per argument, top pixel in bit 0.
+ * Each consumer supplies its own column storage; spacing is not font ink. */
+#define PANEL_N1RWJ(CELL) \
+    CELL(0x7f, 0x06, 0x08, 0x30, 0x7f), /* N */ \
+    CELL(0x00, 0x42, 0x7f, 0x40, 0x00), /* 1 */ \
+    CELL(0x7f, 0x09, 0x19, 0x29, 0x46), /* R */ \
+    CELL(0x3f, 0x40, 0x38, 0x40, 0x3f), /* W */ \
+    CELL(0x20, 0x40, 0x41, 0x3f, 0x01)  /* J */
+
+#endif

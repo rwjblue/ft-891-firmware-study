@@ -17,9 +17,18 @@ FLAGS = [
 ]
 
 
-def compile_c(source, obj, bindir, docker_image, *, root=ROOT, headers=()):
+def compile_c(source, obj, bindir, docker_image, *, root=ROOT, headers=(), defines=()):
     assembler = obj.with_suffix(".s")
-    command = ["h8300-linux-gnu-gcc", *FLAGS, "-Ic", "-S", source, "-o", "-"]
+    command = [
+        "h8300-linux-gnu-gcc",
+        *FLAGS,
+        *[f"-D{d}" for d in defines],
+        "-Ic",
+        "-S",
+        source,
+        "-o",
+        "-",
+    ]
     if docker_image:
         # Whitelist files: a compiler container never receives the stock image,
         # the fixture slice, local traces, or the checkout as a mounted volume.

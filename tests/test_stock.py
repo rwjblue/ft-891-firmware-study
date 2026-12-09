@@ -116,6 +116,11 @@ class StockTests(unittest.TestCase):
             "decompile/MAIN.rep/idata",
             "private/file.md",
             "sample.bin",
+            "stock.o",
+            "scenario.O",
+            "frame.bin",
+            "handoff.bin",
+            "asset.bin",
         ]:
             self.assertTrue(private_path(name), name)
         for name in [

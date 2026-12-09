@@ -10,6 +10,7 @@
 *.[pP][dD][fF]
 *.lst
 *.elf
+*.[oO]
 *.gpr
 *.rep/
 *.gzf
