@@ -151,14 +151,17 @@ def bounds(layout, image_size):
     return edges
 
 
-def validate_image(pristine, decoded, parts):
+def validate_image(pristine, decoded, parts, *, callsign=False):
+    from . import splashcallsign
+
+    layout = splashcallsign.LAYOUT if callsign else LAYOUT
     must(
-        len(pristine) == len(decoded) and set(parts) == set(LAYOUT),
+        len(pristine) == len(decoded) and set(parts) == set(layout),
         "wrong bounded PANEL extent or length",
     )
     records = []
     cursor = 0
-    for start, end, name in bounds(LAYOUT, len(pristine)):
+    for start, end, name in bounds(layout, len(pristine)):
         p = parts[name]
         must(
             pristine[cursor:start] == decoded[cursor:start],
@@ -167,7 +170,7 @@ def validate_image(pristine, decoded, parts):
         must(
             p.address == start
             and len(p.data) == end - start
-            and proof.digest(p.data) == LAYOUT[name][2]
+            and proof.digest(p.data) == layout[name][2]
             and decoded[start:end] == p.data,
             f"finished PANEL differs from bounded C link: {name}",
         )
@@ -217,15 +220,18 @@ def metadata(packed):
     return header, values
 
 
-def prepare(t, bindir, docker, pristine):
-    """Only a temporary, baseline science artifact. Never publish a partial pair."""
+def prepare(t, bindir, docker, pristine, *, callsign=False):
+    """Encode one fixed source link in temporary storage. Never deliver it here."""
+    from . import splashcallsign
+
+    layout = splashcallsign.LAYOUT if callsign else LAYOUT
     board = panel_profile()
     must(
         len(pristine) == board["decoded_bytes"]
         and proof.digest(pristine) == board["decoded_sha256"],
         "baseline requires the exact stock PANEL image",
     )
-    work = t / "bounded-baseline"
+    work = t / ("bounded-callsign" if callsign else "bounded-baseline")
     work.mkdir(mode=0o700)
     packed = (t / "panel.SFL").read_bytes()
     must(
@@ -233,15 +239,34 @@ def prepare(t, bindir, docker, pristine):
         "expected the exact stock PANEL wrapper",
     )
     header, meta = metadata(packed)
-    parts, report = build(work, bindir, docker)
+    if callsign:
+        assets = splashcallsign.audit_assets(pristine)
+        parts, report = splashcallsign.build(work, bindir, docker)
+        report["data_ownership"] = assets
+    else:
+        parts, report = build(work, bindir, docker)
+    from .splashmeasure import measure
+
+    objects = tuple(splashcallsign.UNITS) if callsign else ("boot.o",)
+    executable = [
+        n for n in layout if not callsign or splashcallsign.OWNERS[n] != "tiles.o"
+    ]
+    report["source_bytes"] = measure(
+        work,
+        bindir,
+        parts,
+        objects,
+        work / "source" / report["linker_script"],
+        executable,
+    )
     # Compose from fixed function contributions, not a user-provided patch.
     pieces = []
     cursor = 0
-    for start, end, name in bounds(LAYOUT, len(pristine)):
+    for start, end, name in bounds(layout, len(pristine)):
         pieces.extend((pristine[cursor:start], parts[name].data))
         cursor = end
     image = b"".join((*pieces, pristine[cursor:]))
-    validate_image(pristine, image, parts)
+    validate_image(pristine, image, parts, callsign=callsign)
     linker_image = work / "link.bin"
     linker_image.write_bytes(image)
     sfl = work / FILENAME
@@ -282,14 +307,23 @@ def prepare(t, bindir, docker, pristine):
     must(not os.path.lexists(path), "unexpected preexisting decoded result")
     codec("decode", "-in", sfl, "-out", path)
     data = path.read_bytes()
-    report["installed_ranges"] = validate_image(pristine, data, parts)
+    report["installed_ranges"] = validate_image(
+        pristine, data, parts, callsign=callsign
+    )
     report["decoded_sha256"] = proof.digest(data)
     report["sfl_sha256"] = proof.digest(finished)
     report["stock_panel_sha256"] = board["decoded_sha256"]
     report["stock_sfl_sha256"] = board["sha256"]
     must(
-        (report["decoded_sha256"], report["sfl_sha256"]) == (DECODED, PACKED),
-        "complete bounded baseline fingerprints differ",
+        (report["decoded_sha256"], report["sfl_sha256"])
+        == (
+            (splashcallsign.DECODED, splashcallsign.PACKED)
+            if callsign
+            else (DECODED, PACKED)
+        ),
+        "complete bounded display fingerprints differ",
     )
     report["metadata_preserved_except_checksum"] = True
+    report["wrapper_fields"] = meta
+    report["wrapper_name"] = FILENAME
     return audit, report

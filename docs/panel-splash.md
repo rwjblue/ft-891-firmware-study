@@ -1,86 +1,78 @@
-# PANEL startup display
+# PANEL 01-01 startup display
 
-**Stock-behavior baseline:** H8 C for both drawing responsibilities runs from a decoded, privately rebuilt PANEL 01-01 update, through the unchanged stock startup caller. **Callsign:** the C draws `N1RWJ` correctly in a separate fixture; that variant is **not** in a verified update. The private command discards its temporary baseline rather than delivering half a pair. There is no hardware or updater observation.
+Both private update candidates execute from their **finished SFL decodes** through the unchanged stock caller in H8 simulation. The baseline reproduces stock. The other build draws `N1RWJ` beneath the original logo during startup, then reaches the same operating screen with no residual pixels. Neither file was sent to an updater or radio. MAIN 01-10 and DSP 02-05 remain stock.
 
-## Reproduce the comparisons
+## Reproduce it
 
-Use the [891flash mise toolchain and GCC prerequisites](c-source.md#toolchain-use-the-891flash-mise-setup). The first two commands need no vendor files. The public H8 run also builds the bounded C and checks its three final section fingerprints, without an encoder or update. The third authenticates your local [December 2022 ZIP](../data/stock-2022-12.toml):
+Use the [891flash mise tools and H8 GCC setup](c-source.md#toolchain-use-the-891flash-mise-setup). The public checks work with no vendor input. The private command requires your authorized copy of the [December 2022 factory ZIP](sources.md); it never obtains firmware for you.
 
 ```sh
-mise run test-panel-splash
+mise run check
 mise -E sim run panel-splash --gcc-image ft891-h8-cc:16.2.1
+
 mise -E sim run panel-splash --gcc-image ft891-h8-cc:16.2.1 \
-  --tools "$TOOLS" --stock-zip "$STOCK_ZIP"
+  --tools "$TOOLS" --stock-zip "$STOCK_ZIP" \
+  --reference-decoder "$INTERNALS/decode_sfl.py" --out "$NEW_PRIVATE_DIR"
 ```
 
-Add `--reference-decoder /path/to/ft891-internals/decode_sfl.py` for a second decode of stock and the finished baseline. The optional script must match [the pinned Internals source](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/decode_sfl.py). Both decoders produced the same 393,216-byte stock PANEL, SHA-256 `c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef`. Neither the verifier nor CI downloads firmware. Only original C and its declared header go into the compiler container; no host mounts. Wrapper, artwork, traces and simulator executables stay in a private temporary directory outside checkouts.
+Private verification, even without output, requires the local Git/jj study checkout. It checks ancestry from `8869cd0e` and audits Robert Jackson’s local display commits. Delivery additionally requires a clean working copy and the recorded independent final-chain review. Choose a trusted parent directory you control: the Git/jj checks and exclusive rename are not a permissions check on that parent.
 
-## What stock does
+Omit `--out` to run the same verification and discard all temporary files. The optional [second decoder](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/decode_sfl.py) is hash-pinned; it was used for this study. The destination must be new, under an existing directory outside Git/jj. After both fresh builds and all checks pass, an exclusive directory rename exposes `baseline/AH065_P_V0101.SFL`, `callsign/AH065_P_V0101.SFL` and `receipt.json` together. No updater, MAIN file or DSP file is emitted. Only original source and declared headers enter the offline compiler containers. No firmware, artwork, listings, CPU executables or private frames belong in the checkout or a review.
 
-The [891flash logo tool](https://github.com/fventuri/891flash/tree/80c6c2838abe86ac4e0b9ad85d46b2265f705943/cmd/ft891customlogo) identifies a 92×16 bitmap. The two reconstructed responsibilities, their half-open ranges, and remaining dependencies are in the [ledger](../data/reconstruction.toml).
+| PANEL file | Decoded SHA-256 | Complete SFL SHA-256 |
+| --- | --- | --- |
+| Factory | `c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef` | `a2241ec7178e01c031302bf040e26281b0fd5cf0697c6512a4924abed9691a72` |
+| Baseline | `8ed905896709beaaf9071207400e406d35ef091f039203b28d6d81d7c4de962a` | `454a2de8595a57842e9e68d9134e52cb7287764e13c11f18f93ff56e3d40f549` |
+| Callsign | `2fe8713a0da94c18aa50aad01cb1eb2396bb5cc30394131a91f407ad62973a03` | `ede9d8293547aebe79f3599bb0e92ffab922e6ed6e22817a17f9e836e42e7872` |
 
-1. **Clear:** call the watchdog, clear bit 0 of the display state byte without changing the others, and zero the entire 960-byte framebuffer. An alternate all-ones fill enters the same loop. The alternate entry itself remains stock.
-2. **Draw:** place the first byte of each source column on the lower page and the second on the upper page. The unchanged logo occupies x=34–125, y=16–31 on the 160×48 screen. There is a second stock caller outside the initial startup; a change affecting both callers is not startup-only.
+## What is rebuilt
 
-The stock caller then flushes. The test substitutes the hardware flush, watchdog, ready handler/flags, a startup service, inbound MAIN transport and key input. The seeded hold has 37 ready-handler calls, not 37 measured LCD frames. A neutral synthetic operating message reaches the stock handler and produces a distinct ordinary display. No physical timing or device acceptance follows from that run.
+1. **Clear.** Service the watchdog, clear bit 0 of the display state without changing the others, and clear all six pages (960 bytes). The alternate, all-ones entry still uses the shared fill loop. Its caller and entry remain stock.
+2. **Draw.** Copy both pages of the existing 92×16 logo to x=34–125, y=16–31 on the 160×48 screen. On the startup request only, the callsign build also typesets five original 5×7 glyphs at x=65–93, y=34–40. The stock rectangle is empty. There are four one-column gaps and two clear rows below the logo. The artwork is never changed.
 
-## Baseline: source to finished wrapper to execution
+Both builds compile the [same freestanding C for these responsibilities](../c/panel_boot_h8.c). The [callsign link](../c/panel_callsign_h8.x) fits within the existing display subsystem, retaining both logo call sites and the original display lifetime, watchdog, LCD service and scheduler. Its [title writer](../c/panel_title_h8.c) uses 25 original glyph columns, not a replacement bitmap. It returns the original logo pointer in ER1 and preserves the incoming CCR. The site's live partial registers matter: a draft with correct pixels but the wrong carry failed.
 
-The [bounded C unit](../c/panel_boot_h8.c) and [linker script](../c/panel_boot_h8.x) fit the **existing function entries**. Neither caller changes; no executable space is added. With GCC 16.2.1 and the pinned binutils, the three intervals are:
+**Why the second caller stays stock-equivalent:** the [request test](../ft891study/splashrequest.py) stops at the shared draw entry. Starting before application RAM initialization, after the real ready work and pre-draw LCD flush, the startup tag was zero for three dirty/clean seeds and two raw clock increments. The full message caller set one for all three seeds. Entering too late preserved the dirty tag; countdown controls distinguished an armed transition from an inert one. These 13 stock cases are not based on assuming RAM starts zero.
 
-| Responsibility | Final linked bytes | Bytes different from stock |
-| --- | ---: | ---: |
-| Draw both pages | 40 | 21 |
-| Watchdog/state/black entry | 16 | 0 |
-| Shared framebuffer fill loop | 20 | 4 |
+The second caller also presents a registered name, a voltage and, when requested, a flashing indicator. The [text code](../c/panel_legend_h8.c) trims trailing spaces/zeros, centers the name, and shares the two fixed voltage draws. With two characters the stock font returns a pointer to the **second character**, not past it. The original hold selection starts at `0x22a2`. The earlier 184/206-byte text-preparation experiment is a separate CPU checkpoint, not the installed text stage.
 
-Of the 76 linked bytes, 66 are compiler-generated and 10 implement the return and carry-preserving loop ABI in inline assembly. There are no extra artwork, data or padding bytes. The 16 identical bytes come from the C link too. This measures **two responsibilities and 76 stock executable bytes**, not 76 different bytes or a percentage of the radio. The other fill entry, both callers, ordinary renderer, logo, scheduling and device services are unchanged in the decoded image.
+The indicator's two typed 41-column graphics are the visible indicator and its blank erasure, not free flash. Its [new off pointer](../c/panel_tiles_h8.c) selects 41 byte-identical columns inside six existing seven-column blank font glyphs. The old blank resource holds 11 bytes of voltage descriptor and 25 glyph columns; the intervening and trailing bytes remain stock. The font, visible indicator and logo are unchanged. The [phase functions](../c/panel_indicator_h8.c) keep their 70/30 counts and original renderer/flush calls; the off path restores the consumed ER1 **and** loop-exit Z. The asset audit checks descriptor extents, character mapping and literal references to the full interval. It does not claim to rule out every conceivable computed pointer or on-device state.
 
-The [baseline verifier](../ft891study/splashbaseline.py) fingerprints the exact source snapshots and object, checks the GNU link map against the ELF's three named loadable sections, and requires pinned addresses, lengths and relocated fingerprints. The 891flash encoder consumes the linked image with stock metadata. Only the wrapper checksum field may change in the header. A fresh decode must match the complete link, including every untouched byte, and the full fingerprints:
+## From source to observed pixels
 
-| Temporary stock-behavior baseline | SHA-256 |
+The [fixed layouts](../ft891study/splashcallsign.py) bind source snapshots and objects to the GNU map, final load addresses, sizes and relocated section hashes. The [offline packager check](../ft891study/splashbaseline.py) requires the exact factory ZIP/member/board/revision identities, stock wrapper metadata except for its checksum, and the **whole** decoded image: every byte outside the declared contributions must equal stock. The complete output fingerprints above are required. There is no arbitrary patch input. Both fresh builds agreed on sources, objects, installed regions, decoded images and wrappers. The independent decoder agreed on all 393,216 bytes of each image.
+
+The [installed tests](../ft891study/splashinstalled.py) link the fresh decodes with a test harness, **never with independently compiled renderer objects**. The admitted ROM sections in every CPU ELF are checked before execution. The boot/hold fixture imports eight spans with two declared test exits. PC probes, deliberate simulator exit 37, record counts, terminal markers and an off-path control detect an inert simulator.
+
+| Per fresh build | What was checked |
 | --- | --- |
-| Complete decoded image | `8ed905896709beaaf9071207400e406d35ef091f039203b28d6d81d7c4de962a` |
-| Complete AH065_P_V0101.SFL | `454a2de8595a57842e9e68d9134e52cb7287764e13c11f18f93ff56e3d40f549` |
+| 364 service records **per variant** | Clean/dirty frames and two GPR/CCR seeds; startup, two draws in one CPU run, the other caller including its assignment, and alternate white fill. All eight registers including SP, CCR, display state, both neighbors, all 960 frame bytes and call order are compared. Only the expected 75 ink pixels differ during splash. |
+| 37 simulated ready-handler calls | The caption survives the seeded hold, then the neutral operating message reaches the original renderer. The ordinary frame matches stock in full, including its nonblank content and neighbors `(0x91, 0x00)`. The 43 lit caption positions also lit in that frame are ordinary stock content. This is not measured LCD timing. |
+| Two initialized startups **per variant** | From before application RAM initialization (not reset) through the real pre-draw flush and **return** from draw. Dirty tags, differing clock steps, 16 stack guard bytes, registers/CCR/SP and the full 40,926-byte application RAM interval match stock except the caption. A CPU-only one-bit fault in the decoded glyph changed exactly pixel `(65,34)`. |
+| 70 complete secondary messages **per variant** | All name lengths, both padding styles, every BCD nibble and both hold branches, with two ABI seeds. Watchdog/flush/return records and the entire application RAM interval match stock. Changing only name, then only voltage, gives three different frames. |
+| Four additional 200-poll sequences **per variant** | The actual secondary phase dispatcher produces one flush when disabled, five alternating between two frames when enabled. Exactly 251 indicator pixels change; the following on phase restores them. A one-bit fault in the test-only blank font view changes pixel `(2,38)` at the off flush. |
 
-The H8 executable for the packaged test imports **only bytes decoded from that SFL** plus the test harness. It never links the C object alongside them. All eight imported image spans are compared at their load addresses before every run; two declared fixture exits are not stock bytes. PC watchpoints at each original entry interrupt the unchanged stock caller's execution at the expected observer prefix; an off-path control completes normally with the deliberate exit 37 and terminal marker.
+The physical LCD transfer, watchdog, elapsed time/ADC completion, inbound MAIN transport and key input are stubbed or modeled as appropriate to each fixture. The initialized-startup test runs the actual pre-draw LCD code with simulated hardware readiness; the boot/hold fixture instead observes LCD calls and supplies ready events. The tests compare SP at service boundaries and guard regions in the initialized startup, not every byte in inactive stack slots.
 
-Across clean/dirty frames and two register/CCR seeds, 364 complete service records agreed between the stock and packaged baseline ELFs. Each record includes all eight registers, CCR, display-state byte, both neighboring bytes and all 960 framebuffer bytes (7,680 pixels). This includes boot, two draws in one CPU run, the second caller and alternate fill. A draft that got the pixels and stack right but changed carry failed with the second ABI seed. Outside startup, the ordinary redraw changes the upper neighboring byte from 0x69 to 0x00 in both runs. Its fixed frame fingerprint is checked; it is not a blank screen.
+## How much stock code does that cover?
 
-## Callsign: separate evidence, not packaged
+PC probes at **individual stock instruction starts** reached 370 unique bytes in six display spans: logo 40, black entry 16, shared fill 20, message text through its last font call 222, indicator on 36 and off 36. This counts the two initial responsibilities and their required secondary presentation, not the entire font library or radio. See the [range ledger](../data/reconstruction.toml).
 
-The [portable C renderer](../c/panel_splash.c) and its independent pixel oracle check 768 complete host frames: baseline → callsign → baseline across all 256 initial state bytes. The lettering is 29×7 at x=65–93, y=34–40: one-column gaps, two completely blank rows beneath the logo, and the last glyph row on page 5. That entire rectangle is clear in the stock splash. A one-pixel defect fails the H8 frame check. The model's linked 180-byte executable section has SHA-256 `7e618826ead8770c204186a7e7f7709a431645792bf76ab95621837f4fb59d88`; its 25 glyph bytes are original.
+| Installed contribution | Baseline | Callsign |
+| --- | ---: | ---: |
+| Stock executable byte positions supplied by the source link | 76 | 364 |
+| Compiler-generated executable bytes | 66 | 296 |
+| Inline assembly bytes for target call/return and flag contracts | 10 | 68 |
+| Read-only data (includes a four-byte descriptor pointer in the callsign build) | 0 | 40 |
+| Added padding or new executable allocation | 0 | 0 |
+| Decoded bytes actually different from stock (code + data) | 25 | 342 |
 
-At the stock caller's first flush, substituting the C callsign frame **and replaying the recorded stock register state** shows the expected hold and ordinary redraw. Both replays reach the same ordinary frame, including the neighbors (0x91, 0x00). Only 43 of the 75 lit callsign positions are lit on the ordinary frame; those are stock content, not residual lettering. This substitution does not show a return from a packaged callsign renderer.
+The two variants overlap: **366**, not 440, distinct stock executable byte positions are supplied by at least one link. Inline-assembly counts come from a separately labeled assembly/link whose complete relocated sections must remain identical; they are not estimated from source lines. The private receipt records the section-level accounting, tool/input/output hashes, commit inventory, controls and limitations.
 
-A second route was tested against the actual PANEL: the [Internals display analysis](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/PANEL_FIRMWARE_ANALYSIS.md) names a two-page sprite operation. With a [CPU-only caller](../tests/h8/splash/tiles.s), it draws the existing logo from its original address, then the C unit's five original tile columns per letter with four blank separators. The observed result matches all 960 expected bytes. Asking the stock operation for zero vertical shift instead of two draws at row 32 rather than 34; exactly 82 pixels differ. These are calls from test code with seeded graphics parameters, **not** a source-linked startup caller. The immediate startup sequence has the draw followed directly by its flush. Under the fixture's identical starting inputs, the two callers produce identical observed input state at the first watchdog; that experiment supplies no startup selector.
+Earlier evidence is still independently reproducible: 768 complete synthetic host frames, the separate 180-byte H8 model, stock-frame continuation replay and the resident-sprite test (wrong row: 82 pixels). Those tests helped find the contracts; none substitutes for running the finished files. The [891flash logo tool](https://github.com/fventuri/891flash/tree/80c6c2838abe86ac4e0b9ad85d46b2265f705943/cmd/ft891customlogo) and [FT-891 Internals](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/PANEL_FIRMWARE_ANALYSIS.md) supplied leads, not the installed-execution evidence.
 
-For scale, ordinary C trials using that native sprite operation in a synthetic link measured 38 bytes for the lettering draw alone, 74 for an always-lettered clear and two draws, and 90 with an explicit caller-provided choice. A two-record loop measured 100 executable bytes plus 16 bytes of descriptors. These trials omit the stock return ABI and restoration of graphics parameters. They are not sizes of linked candidates and not lower bounds.
+An independent reviewer approved the combined source checkpoint and a second reviewer approved the final image-to-execution and delivery chain **with notes**. The notes clarified the checkout and output-parent prerequisites and strengthened the synthetic test for rejecting a bad second build. The reviewers inspected original source and test evidence; they did not receive or run the private images.
 
-### Which draw is this?
+## Operator card — no bench authorization
 
-A [separate read-only CPU test](../ft891study/splashrequest.py) now stops **at the shared draw entry**, before its first instruction. The normal application call to RAM initialization, intervening ready work, LCD initialization/flush and the first draw call all come from the authenticated stock decode. This test does not start from reset. It substitutes the hardware ADC completion, watchdog and elapsed-time wait; it advances the raw timer sample, **not** the ready flags or the display tag. No device is attached.
-
-With initial tags `0`, `1` and `0xa5`, a nonzero countdown and the ready-handler gate initially set, the **startup** tag was `0` at entry at both clock steps. The **message** caller set it to `1` for all three seeds. Starting at just the message's final call instead preserved `0xa5`: that truncated path is not a valid selector test. A PC probe reached the pre-draw LCD flush's tag reset; another at the later conditional writer did not fire. As a positive control the same stock writer left the tag alone with countdown 0 or 2 but selected tag 1 and dispatched its action at 1. These 13 observations distinguish the two stock requests in this model; they are not evidence that a callsign renderer has been packaged.
-
-### What the second caller must keep
-
-After drawing the logo, the message caller renders a registered name (up to ten characters) and a voltage. The [second C unit](../c/panel_legend_h8.c) trims trailing spaces and zero bytes, centers the name on a six-column pitch, and prepares the voltage digits, decimal point and unit. Its [CPU-only link](../ft891study/splashlegend.py) takes **184 bytes of the 206-byte text-preparation span**. Its final font call, hold selection, flush and return stay in stock code. No part of this experiment is in the packaged baseline.
-
-The test now runs that **complete message caller** against stock and the C stage: 35 message cases with two register/CCR seeds. At the watchdog, flush and return it compares all registers (including the stack pointer), CCR, display state, neighbors, full frame and the **40,926-byte application RAM initialization interval**. It does not compare bytes on the simulated stack. All 70 comparisons matched, including the countdown of 500 on the flagged path and 0–1,500 on the low-nibble path. Changing only the registered name, then only the voltage, yielded three distinct final frames. PC probes reached the C entry and original continuation. A probe at the first address of the 22-byte remainder did not fire in the probed case; it does not cover interior addresses. This is measured room in a source reconstruction, **not** an installed callsign or proof the combined source fits.
-
-Two smaller shortcuts failed. Treating the resident font renderer as a GCC-convention call corrupted live registers. Omitting its second parameter setup changed display scratch even on frames whose pixels happened to match. Calling the real registered-name renderer with `N1RWJ` at the requested origin also gave **34 wrong pixels**: five ASCII bytes and a stock font call cannot stand in for these original glyphs.
-
-The factory ZIP is the starting input; an operator SDK is not a prerequisite. The open question is how to compile this selection and its pixels without disturbing the second caller, the shared fill or service behavior. Changing the bitmap data alone cannot draw on pages 4 and 5, and changes the logo. Neither the 180-byte model nor a 150-byte constant-callsign test build establishes a minimum possible size. The [FT-710 display reconstruction](https://github.com/Reid-n0rc/FT-710_Firmware/blob/6552747ba9bc7f0c8e30b1081195963296e175e2/src/display/README.md) is a differential-test precedent, not a compatible ABI (Cortex-A9).
-
-### Combined source fit
-
-The [fixed callsign link](../c/panel_callsign_h8.x) now fits both presentations: 364 executable bytes in existing display functions and 40 non-executable bytes in identified display data. Both stock call sites retain their original targets. On a zero request the [title writer](../c/panel_title_h8.c) lays out five original glyphs at runtime. It returns the unchanged source for the stock-style two-page copy. The message request skips lettering and uses the same copy. The name/voltage code shares both voltage calls and leaves the original hold selection in place.
-
-The secondary message also has a flashing indicator. Its two 41-column graphics are the visible indicator and a blank erasure. Both are live, not padding. The [read-only source data](../c/panel_tiles_h8.c) binds its off descriptor to 41 identical blank columns inside six existing seven-column font glyphs. It uses 36 bytes of the formerly separate blank image for the two-character voltage record and five glyph cells; the stock font, visible indicator and power-on art stay intact. The [phase entries](../c/panel_indicator_h8.c) keep their 70/30 counts, restore the consumed ER1 and loop-exit Z, and call the same renderer and flush. The asset audit checks the whole pointer value and interior literals. This does not rule out every possible computed pointer on hardware.
-
-In the combined CPU link, 356 stock-vs-study startup, hold, redraw and alternate-fill event records matched except for the specified splash pixels. All 70 full message comparisons and four further 200-poll comparisons matched, including both ABI seeds. With the indicator enabled, five flushes alternated between two frames; with it disabled there was one. These are simulated polls, not physical timing. An independent source review approved this **combined source checkpoint**, not the finished-update chain.
-
-## Operator handoff — no bench authorization
-
-Keep the factory archive untouched. No MAIN or DSP update is generated. No callsign pair is available for a bench session. Before any separately authorized hardware work, require both verified hashes, matching board/version, a record of stock behavior and a credible documented recovery route. No recovery route means no flash. Only an operator can establish actual startup appearance, disappearance of the callsign, normal keys/tuning and receive display/audio across cold boots, updater acceptance and recovery.
+Leave the radio and factory ZIP untouched. Before any **separately authorized** bench work, verify board/revision and both file hashes, record stock startup and ordinary receive behavior, and establish a credible, documented recovery route for that hardware. **No recovery route means no flash.** Only operator observations could establish updater acceptance, physical rendering/timing, disappearance of the caption, normal keys/tuning and receive display/audio on a second cold boot. A passing splash alone would not establish general radio usability.

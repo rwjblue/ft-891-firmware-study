@@ -17,7 +17,6 @@ from . import (
     splashcallsign,
     splashlegend,
     splashproof,
-    splashrequest,
     stock,
 )
 from .h8cc import ROOT, binutils, compile_c
@@ -701,133 +700,88 @@ def check_installed(runner, art, variant):
     return comparisons
 
 
+def check_models(runner, art, *, private):
+    try:
+        check_model(runner.run, bytes(960), 255, art, True, wrong_pixel=True)
+    except ValueError as error:
+        if str(error) != "C framebuffer differs from pixel specification":
+            raise
+    else:
+        raise ValueError("undetected H8 one-pixel mutation")
+    for initial, state in (
+        (bytes(960), 0),
+        (bytes((j * 17 + 73) % 256 for j in range(960)), 255),
+    ):
+        plain = check_model(runner.run, initial, state, art, False)
+        custom = check_model(runner.run, plain, state, art, True)
+        check_model(runner.run, custom, state, art, False)
+        if private:
+            check_private(runner.run, initial, state, art, plain, custom)
+    return runner.model_ranges
+
+
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
+    from . import splashpair
+
+    p = argparse.ArgumentParser(
+        description="Verify the fixed PANEL 01-01 display pair offline. No device access."
+    )
     p.add_argument(
         "--tools",
         type=Path,
-        help="891flash checkout containing the pinned host decoder",
+        help="891flash checkout containing the pinned offline packager",
     )
     p.add_argument(
-        "--stock-zip", type=Path, help="authorized private December 2022 stock ZIP"
+        "--stock-zip",
+        type=Path,
+        help="private official December 2022 ZIP, outside checkouts",
     )
     p.add_argument(
         "--gcc-image",
-        help="local H8 GCC container, run offline with only original C inputs",
+        help="local H8 GCC image, run offline with only original compiler inputs",
     )
     p.add_argument(
         "--reference-decoder",
         type=Path,
-        help="also compare the stock Go decode with pinned ft891-internals/decode_sfl.py (offline)",
+        help="also verify each complete decode with pinned FT-891 Internals",
+    )
+    p.add_argument(
+        "--out",
+        type=Path,
+        help="deliver both verified updates and receipt to a new private directory",
     )
     args = p.parse_args()
-    if args.reference_decoder and not args.stock_zip:
-        p.error("--reference-decoder requires --stock-zip and --tools")
-    if bool(args.tools) != bool(args.stock_zip):
+    if (
+        bool(args.tools) != bool(args.stock_zip)
+        or (args.out or args.reference_decoder)
+        and not args.stock_zip
+    ):
         p.error(
-            "supply --tools and --stock-zip together, or omit both for synthetic inputs"
+            "supply --tools and --stock-zip together; --out and --reference-decoder need both"
         )
     try:
-        with safe_temp() as folder:
-            t = Path(folder)
-            private = args.stock_zip is not None
-            art = (
-                private_panel(t, args.tools, args.stock_zip, args.reference_decoder)
-                if private
-                else bytes((i * 37 + 13) % 256 for i in range(184))
-            )
-            runner = Fixture(t, args.gcc_image, private)
-            text_stage, _ = splashlegend.build(t, runner.b, args.gcc_image)
-            if not private:
-                build_dir = t / "bounded-public"
-                build_dir.mkdir()
-                splashbaseline.build(build_dir, runner.b, args.gcc_image)
-                callsign_dir = t / "callsign-public"
-                callsign_dir.mkdir()
-                splashcallsign.build(callsign_dir, runner.b, args.gcc_image)
-                print(
-                    "Fixed callsign C: all 13 section and object bindings matched (no vendor input)"
+        if args.stock_zip:
+            splashpair.verify(args)
+        else:
+            with safe_temp() as folder:
+                t = Path(folder)
+                runner = Fixture(t, args.gcc_image, False)
+                for name, build in (
+                    ("baseline", splashbaseline.build),
+                    ("callsign", splashcallsign.build),
+                ):
+                    dest = t / name
+                    dest.mkdir()
+                    build(dest, runner.b, args.gcc_image)
+                splashlegend.build(t, runner.b, args.gcc_image)
+                check_models(
+                    runner,
+                    bytes((n * 37 + 13) % 256 for n in range(184)),
+                    private=False,
                 )
                 print(
-                    "Bounded C source link: all three stock-behavior section fingerprints matched (no vendor input)"
+                    "Synthetic H8 frames, redraw and one-pixel control passed; both fixed C links verified. No firmware input or output."
                 )
-            try:
-                check_model(runner.run, bytes(960), 0xFF, art, True, wrong_pixel=True)
-            except ValueError as error:
-                if str(error) != "C framebuffer differs from pixel specification":
-                    raise
-            else:
-                raise ValueError("undetected H8 one-pixel mutation")
-            for initial, state in (
-                (bytes(960), 0),
-                (bytes((i * 17 + 73) % 256 for i in range(960)), 255),
-            ):
-                baseline = check_model(runner.run, initial, state, art, False)
-                custom = check_model(runner.run, baseline, state, art, True)
-                check_model(runner.run, custom, state, art, False)
-                if private:
-                    guards = check_private(
-                        runner.run, initial, state, art, baseline, custom
-                    )
-            print(
-                "H8: baseline, callsign and redraw passed; one-pixel control rejected; exit 37, stack and ER4–6 checked"
-            )
-            print(
-                f"Test ELF: renderer {runner.model_ranges['.text']['bytes']} bytes, "
-                f"SHA-256 {runner.model_ranges['.text']['sha256']}; "
-                f"source SHA-256 {runner.sources['c/panel_splash.c']}"
-            )
-            if private:
-                print(
-                    f"Stock oracle: all {len(splashproof.STOCK_INPUTS)} imported slices matched the authenticated PANEL before execution"
-                )
-                if args.reference_decoder:
-                    print(
-                        "FT-891 Internals and 891flash decoded the entire stock PANEL identically"
-                    )
-                print(
-                    "Stock vs C: full startup frame matched; 37 seeded ready-handler calls; other logo caller and alternate fill passed"
-                )
-                print(
-                    f"Stock continuation replay: callsign survived the seeded hold; both ordinary frames and neighbors {guards} matched"
-                )
-                messages = splashlegend.compare(
-                    runner, text_stage, baseline, events, MARKER
-                )
-                print(
-                    f"Second logo presentation: {messages} full stock/C message comparisons; "
-                    f"{len(text_stage.data)} linked text-preparation bytes (CPU fixture only)"
-                )
-                request_cases = splashrequest.check(runner)
-                print(
-                    f"Stock request: tag 0 at startup, 1 at the message draw; {request_cases} CPU cases including countdown and late-entry controls"
-                )
-                check_native_sprite(runner, art)
-                print(
-                    "Resident sprite probe: exact stock and N1RWJ frames; unshifted negative differed at 82 pixels (test composition only)"
-                )
-                audit, report = splashbaseline.prepare(
-                    t, runner.b, args.gcc_image, runner.stock_image
-                )
-                if args.reference_decoder:
-                    corroborate_panel(
-                        audit,
-                        args.reference_decoder,
-                        (audit / "panel.bin").read_bytes(),
-                        packed=audit.parent / splashbaseline.FILENAME,
-                    )
-                runner.attach("baseline", audit)
-                count = check_installed(runner, art, "baseline")
-                print(
-                    f"Bounded baseline decoded from finished SFL: {count} full event records matched; "
-                    "PC probes reached all three original spans through the unchanged startup caller"
-                )
-                print(
-                    f"Temporary baseline: decoded SHA-256 {report['decoded_sha256']}; SFL SHA-256 {report['sfl_sha256']}"
-                )
-            print(
-                "No finished callsign pair, published output, updater or hardware test"
-            )
     except (
         ValueError,
         OSError,

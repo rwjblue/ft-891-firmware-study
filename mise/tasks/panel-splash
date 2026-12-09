@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Test the PANEL startup C; with private stock inputs verify a temporary stock-behavior baseline update"
+#MISE description="Verify two fixed PANEL display updates offline; --out delivers only the complete private pair"
 #MISE raw_args=true
 set -euo pipefail
 exec python -m ft891study.splashsim "$@"

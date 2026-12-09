@@ -6,7 +6,7 @@ Start with the [operator's map](docs/operator-map.md). It connects the English O
 
 **Looking for C that goes into a firmware update?** [Our voltmeter renderer](c/voltmeter_display.c) compiles to the 206 display-code bytes in a byte-identical reproduction of the community PANEL update. [Build and verify the MAIN/PANEL pair](docs/c-source.md) privately; this repo never writes to a device. The separate [CW width reconstruction](c/cw_width.c) is tested in H8 simulation and isn't installed by the voltmeter update.
 
-The [PANEL startup display study](docs/panel-splash.md) rebuilds two stock graphics responsibilities in H8 C. Its private test runs the unchanged stock caller against bytes decoded from a finished stock-behavior PANEL update. The `N1RWJ` variant is still a separate CPU experiment; no pair is ready to use.
+The [PANEL startup display study](docs/panel-splash.md) rebuilds two stock graphics responsibilities in H8 C. Its offline test executes two finished PANEL updates through the unchanged caller: one reproduces stock, the other draws `N1RWJ` until the operating display takes over. The pair can be saved privately after verification; neither file has been tested on a radio.
 
 ## Try it
 

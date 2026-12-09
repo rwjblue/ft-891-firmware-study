@@ -9,6 +9,16 @@
     .global _scenario
 _scenario:
     jsr @0x8f92:24
+    .ifdef POLL_INDICATOR
+    mov.b #200,r0l
+    mov.b r0l,@0x78110:32
+next_poll:
+    jsr @0x7ef8:24            ; real stock show/hide dispatcher
+    mov.b @0x78110:32,r0l
+    dec.b r0l
+    mov.b r0l,@0x78110:32
+    bne next_poll
+    .endif
     jmp @_finish
     .section .seed,"aw"
     .incbin "frame.bin"
