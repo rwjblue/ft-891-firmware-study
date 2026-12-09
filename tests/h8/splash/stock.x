@@ -1,4 +1,4 @@
-/* Private stock fixture only; no reset vectors and no replacement code. */
+/* Both private decoded-image fixtures. No reset vectors or extra renderer object. */
 SECTIONS {
     .startup 0x11be : { *(.startup) }
     .render 0x1a00 : { *(.render) }

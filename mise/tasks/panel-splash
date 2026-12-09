@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Compare the target C startup display with an optional read-only stock PANEL CPU fixture"
+#MISE description="Test the PANEL startup C; with private stock inputs verify a temporary stock-behavior baseline update"
 #MISE raw_args=true
 set -euo pipefail
 exec python -m ft891study.splashsim "$@"

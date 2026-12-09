@@ -1,4 +1,4 @@
-"""Read-only PANEL display comparisons. Neither fixture is a radio image."""
+"""Compare PANEL graphics in H8 simulation. No device access or final output pair."""
 
 import argparse
 import hashlib
@@ -8,10 +8,11 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from itertools import product
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
-from . import splashproof, stock
+from . import splashbaseline, splashproof, stock
 from .h8cc import ROOT, binutils, compile_c
 from .voltmeter import pinned_file
 
@@ -20,6 +21,15 @@ CONTROL, WATCH, FLUSH, TICK, END = range(1, 6)
 MARKER = b"SPLASH-DONE\n"
 GUARDS = (0x91, 0x69)
 SEEDED = tuple(0x11111111 * i for i in range(1, 8))
+ALTERNATE = (
+    0x817392AF,
+    0xAB7813CC,
+    0x31BC7051,
+    0x983FCF0B,
+    0x52AB2991,
+    0xE0273D61,
+    0xAC1E513B,
+)
 # Independent pixel-space specification. The target renderer uses column masks.
 LETTERS = (
     ("#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"),
@@ -59,7 +69,7 @@ class Event:
     frame: bytes
 
 
-def events(rc, stdout):
+def events(rc, stdout, *, alt_abi=False):
     size = 998
     require(rc == 37 and stdout.endswith(MARKER), "missing H8 exit 37 or end marker")
     data = stdout[: -len(MARKER)]
@@ -77,12 +87,13 @@ def events(rc, stdout):
                 row[36:996],
             )
         )
+    seeded = ALTERNATE if alt_abi else SEEDED
     require(
         len(result) >= 3
         and result[0] == result[1]
         and result[0].kind == CONTROL
-        and result[0].ccr == 0x84
-        and result[0].regs == (*SEEDED, 0x7FFFC)
+        and result[0].ccr == (0xA1 if alt_abi else 0x84)
+        and result[0].regs == (*seeded, 0x7FFFC)
         and result[-1].kind == END
         and result[-1].regs[7] == 0x7FFFC,
         "observer register/flags/stack control failed",
@@ -123,7 +134,7 @@ REFERENCE_DECODER_SHA256 = (
 )
 
 
-def corroborate_panel(folder, reference_decoder, authenticated):
+def corroborate_panel(folder, reference_decoder, authenticated, *, packed=None):
     with reference_decoder.open("rb") as source:
         body = source.read(4836 + 1)
     require(
@@ -137,7 +148,7 @@ def corroborate_panel(folder, reference_decoder, authenticated):
     with snapshot.open("xb") as saved:
         saved.write(body)
     check = subprocess.run(
-        [sys.executable, "-I", "-B", snapshot, folder / "panel.SFL", out],
+        [sys.executable, "-I", "-B", snapshot, packed or folder / "panel.SFL", out],
         cwd=folder,
         capture_output=True,
         timeout=20,
@@ -198,11 +209,12 @@ def private_panel(folder, checkout, stock_zip, reference_decoder=None):
         check=True,
     )
     panel = folder / "panel.bin"
-    subprocess.run(
+    decoded = subprocess.run(
         [decoder, "decode", "-in", packed, "-out", panel],
-        stdout=subprocess.DEVNULL,
-        check=True,
+        capture_output=True,
+        check=False,
     )
+    require(decoded.returncode == 0, "could not decode authenticated stock PANEL")
     image = panel.read_bytes()
     require(
         len(image) == entry["decoded_bytes"]
@@ -228,6 +240,7 @@ class Fixture:
         )
         self.assemble(FIXTURE / "observe.s", "observe.o")
         self.stock_image = None
+        self.packaged_baseline = None
         if private:
             panel = next(
                 c for c in stock.profile()["component"] if c["board"] == "PANEL"
@@ -240,6 +253,7 @@ class Fixture:
             )
             self.stock_image = data  # immutable reference for every later ELF check
             self.assemble(FIXTURE / "stock.s", "stock.o")
+            self.assemble(FIXTURE / "observe.s", "observe-alt.o", alt_abi=True)
         snapshot = folder / "model-source"
         self.sources = {}
         self.objects = {}
@@ -267,12 +281,29 @@ class Fixture:
             self.b, folder / "display.o", executable=False
         )
 
-    def assemble(self, source, obj):
+    def attach_baseline(self, audit):
+        """Only admit the exact baseline decoded from the finished wrapper."""
+        image = (audit / "panel.bin").read_bytes()
+        require(
+            splashproof.digest(image) == splashbaseline.DECODED,
+            "wrong bounded baseline decode",
+        )
+        obj = audit / "baseline.o"
+        self.assemble(FIXTURE / "stock.s", obj, cwd=audit)
+        self.packaged_baseline = (obj, image)
+
+    def assemble(self, source, obj, *, cwd=None, alt_abi=False):
         # The three simulator-only write traps use an odd magic address, which
         # binutils warns about. Do not suppress unexpected assembler diagnostics.
         p = subprocess.run(
-            [self.b / "h8300-elf-as", "-o", obj, source],
-            cwd=self.folder,
+            [
+                self.b / "h8300-elf-as",
+                *(["--defsym", "ALT_ABI=1"] if alt_abi else []),
+                "-o",
+                obj,
+                source,
+            ],
+            cwd=cwd or self.folder,
             capture_output=True,
             check=False,
         )
@@ -293,12 +324,26 @@ class Fixture:
             not unexpected, f"unexpected assembler diagnostics: {Path(source).name}"
         )
 
-    def run(self, name, fb, state, art, callsign=False, *, at_first_flush=None):
+    def run(
+        self,
+        name,
+        fb,
+        state,
+        art,
+        callsign=False,
+        *,
+        at_first_flush=None,
+        packaged=False,
+        pc_checks=False,
+        alt_abi=False,
+    ):
         require(len(fb) == 960 and len(art) == 184, "invalid fixture data")
         private = name not in {"model", "wrong_pixel"}
         starts = {
             "boot": "jmp @0x11be:24",
             "other": "jmp @0x8f9a:24",
+            # A preceding draw in the same CPU run; then enter the untouched stock caller.
+            "redraw": "jsr @0x219c:24\njmp @0x11be:24",
             "fill": "jsr @0x5b98:24",
             "postdraw": "jmp @0x11c2:24",  # resume the unmodified caller before its flush
             "model": "jsr @_run_model",
@@ -339,7 +384,17 @@ class Fixture:
             src += '.section .test_asset,"a"\n.incbin "asset.bin"\n'
         (t / "scenario.s").write_text(src)
         self.assemble(t / "scenario.s", "scenario.o")
-        objects = ["stock.o"] if private else ["display.o", "model.o"]
+        image = self.stock_image
+        if packaged:
+            require(
+                self.packaged_baseline is not None
+                and name in {"boot", "redraw", "other", "fill"},
+                "packaged run must enter a real stock path",
+            )
+            obj, image = self.packaged_baseline
+            objects = [obj]  # Only .incbin data from the finished SFL. No C objects.
+        else:
+            objects = ["stock.o"] if private else ["display.o", "model.o"]
         layout = "stock.x" if private else "model.x"
         elf = t / "fixture.elf"
         link_map = t / "model.map"
@@ -364,7 +419,7 @@ class Fixture:
                 *([] if private else ["-Map", link_map]),
                 "-o",
                 elf,
-                "observe.o",
+                "observe-alt.o" if alt_abi else "observe.o",
                 "scenario.o",
                 *objects,
             ],
@@ -374,10 +429,9 @@ class Fixture:
         loaded = splashproof.sections(self.b, elf)
         if private:
             require(
-                self.stock_image is not None,
-                "stock fixture requires an authenticated input",
+                image is not None, "display fixture requires an authenticated decode"
             )
-            splashproof.compare_stock(loaded, self.stock_image)
+            splashproof.compare_stock(loaded, image)
         else:
             ranges = splashproof.model_contributions(
                 link_map.read_text(), loaded, self.display_parts
@@ -395,7 +449,42 @@ class Fixture:
             timeout=10,
             check=False,
         )
-        return events(p.returncode, p.stdout)
+        seen = events(p.returncode, p.stdout, alt_abi=alt_abi)
+        if pc_checks:
+            require(
+                packaged and name == "boot", "PC probes require a packaged startup run"
+            )
+            self.check_pcs(elf, p.stdout)
+        return seen
+
+    def check_pcs(self, elf, full):
+        # Separate processes, same unmodified ELF. A PC trap before and after the
+        # first watchdog is distinguishable by the complete emitted output prefix.
+        for address, prefix_events in (
+            (0x219C, 2),
+            (0x5B88, 2),
+            (0x5BA6, 3),
+            (0x91000, None),
+        ):
+            probe = subprocess.run(
+                [self.sim, "--h8300sx", "--watch-pc-int", hex(address), elf],
+                check=False,
+                cwd=self.folder,
+                capture_output=True,
+                timeout=10,
+            )
+            if prefix_events is None:  # Off-path control must run to the real marker.
+                require(
+                    probe.returncode == 37 and probe.stdout == full,
+                    "off-path PC probe did not finish normally",
+                )
+            else:
+                require(
+                    probe.returncode == 5
+                    and b"signal 5" in probe.stderr
+                    and probe.stdout == full[: prefix_events * 998],
+                    "missing installed display PC observation",
+                )
 
 
 def check_model(run, initial, state, art, custom, *, wrong_pixel=False):
@@ -501,6 +590,42 @@ def check_private(run, initial, state, art, baseline, custom):
     return ordinary.guards
 
 
+def check_installed_baseline(runner, art):
+    comparisons = 0
+    seeds = ((bytes(960), 0), (bytes((j * 17 + 73) % 256 for j in range(960)), 255))
+    for (initial, state), alt_abi in product(seeds, (False, True)):
+        for case in ("boot", "redraw", "other", "fill"):
+            reference = runner.run(case, initial, state, art, alt_abi=alt_abi)
+            actual = runner.run(
+                case,
+                initial,
+                state,
+                art,
+                packaged=True,
+                pc_checks=(state == 0 and not alt_abi and case == "boot"),
+                alt_abi=alt_abi,
+            )
+            require(
+                actual == reference, f"packaged baseline differs from stock: {case}"
+            )
+            if case == "boot":
+                require(
+                    actual[1].kind == FLUSH
+                    and actual[1].frame == expected(art, False)
+                    and actual[-2].kind == FLUSH,
+                    "packaged startup or ordinary boundary missing",
+                )
+                check_ordinary(actual[-2], actual[1].frame, expected(art, True))
+            if case == "redraw":
+                require(
+                    [x.kind for x in actual[:3]] == [WATCH, WATCH, FLUSH]
+                    and actual[1].frame == actual[2].frame == expected(art, False),
+                    "repeated draw did not execute in one CPU run",
+                )
+            comparisons += len(actual)
+    return comparisons
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
@@ -537,6 +662,13 @@ def main():
                 else bytes((i * 37 + 13) % 256 for i in range(184))
             )
             runner = Fixture(t, args.gcc_image, private)
+            if not private:
+                build_dir = t / "bounded-public"
+                build_dir.mkdir()
+                splashbaseline.build(build_dir, runner.b, args.gcc_image)
+                print(
+                    "Bounded C source link: all three stock-behavior section fingerprints matched (no vendor input)"
+                )
             try:
                 check_model(runner.run, bytes(960), 0xFF, art, True, wrong_pixel=True)
             except ValueError as error:
@@ -577,8 +709,27 @@ def main():
                 print(
                     f"Stock continuation replay: callsign survived the seeded hold; both ordinary frames and neighbors {guards} matched"
                 )
+                audit, report = splashbaseline.prepare(
+                    t, runner.b, args.gcc_image, runner.stock_image
+                )
+                if args.reference_decoder:
+                    corroborate_panel(
+                        audit,
+                        args.reference_decoder,
+                        (audit / "panel.bin").read_bytes(),
+                        packed=audit.parent / splashbaseline.FILENAME,
+                    )
+                runner.attach_baseline(audit)
+                count = check_installed_baseline(runner, art)
+                print(
+                    f"Bounded baseline decoded from finished SFL: {count} full event records matched; "
+                    "PC probes reached all three original spans through the unchanged startup caller"
+                )
+                print(
+                    f"Temporary baseline: decoded SHA-256 {report['decoded_sha256']}; SFL SHA-256 {report['sfl_sha256']}"
+                )
             print(
-                "Separate CPU fixtures only; no installed replacement, update output or hardware test"
+                "No finished callsign pair, published output, updater or hardware test"
             )
     except (
         ValueError,

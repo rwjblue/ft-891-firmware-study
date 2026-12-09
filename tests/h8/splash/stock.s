@@ -1,5 +1,5 @@
-; Exact, read-only slices of the authenticated PRIVATE input. Only for a CPU
-; fixture. No reset vector, no complete firmware image, no flashable output.
+; Read-only slices of the selected private decode: stock or finished baseline.
+; A CPU fixture, not a complete image. No renderer object is linked here.
     .h8300sx
     .section .startup,"ax"
     .incbin "panel.bin",0x11be,0x1212-0x11be
@@ -20,8 +20,8 @@
     .incbin "panel.bin",0x7c72,12
     jmp @_finish
 
-; Only the stock ELF links these external service stand-ins. No C renderer
-; is linked with these sections. The stock display routines run unchanged.
+; Both decoded-image fixtures use these test-only service stand-ins. Any
+; rebuilt display routines must already be in the selected input bytes.
     .section .watchdog,"ax"
     jmp @_observe_watch
     .section .lcd,"ax"

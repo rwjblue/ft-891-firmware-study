@@ -7,6 +7,16 @@
     .global _observe_end, _observe_control
 _start:
     mov.l #0x80000,er7
+    .ifdef ALT_ABI
+    mov.l #0x817392af,er0
+    mov.l #0xab7813cc,er1
+    mov.l #0x31bc7051,er2
+    mov.l #0x983fcf0b,er3
+    mov.l #0x52ab2991,er4
+    mov.l #0xe0273d61,er5
+    mov.l #0xac1e513b,er6
+    ldc #0xa1,ccr
+    .else
     mov.l #0x11111111,er0
     mov.l #0x22222222,er1
     mov.l #0x33333333,er2
@@ -15,6 +25,7 @@ _start:
     mov.l #0x66666666,er5
     mov.l #0x77777777,er6
     ldc #0x84,ccr
+    .endif
     jsr @_observe_control
     jsr @_observe_control
     jmp @_scenario
