@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import cw, panel_ui, stock
+from . import cw, firmware_map, panel_ui, stock
 
 
 def parser():
@@ -43,10 +43,51 @@ def parser():
         action="store_true",
         help="also show the selector and index helper using h8300-elf-objdump",
     )
+    address_map = commands.add_parser(
+        "map", help="list the checked-in firmware addresses or report coverage"
+    )
+    address_map.add_argument(
+        "--board", choices=firmware_map.BOARDS, help="show one board"
+    )
+    view = address_map.add_mutually_exclusive_group()
+    view.add_argument(
+        "--evidence", choices=firmware_map.EVIDENCE, help="show rows with this evidence"
+    )
+    view.add_argument(
+        "--coverage",
+        action="store_true",
+        help="summarize evidence counts and non-erased flash coverage",
+    )
     return cli
 
 
+def print_map(args):
+    tables = [
+        table
+        for table in firmware_map.load_all()
+        if args.board is None or table.board == args.board
+    ]
+    if args.coverage:
+        for table in tables:
+            counts, mapped, available = firmware_map.coverage(table)
+            percent = f" ({mapped / available:.2%})" if available else ""
+            print(
+                f"{table.board} {table.version}: {mapped}/{available} flash bytes mapped{percent}"
+            )
+            print("  " + "  ".join(f"{evidence}={n}" for evidence, n in counts.items()))
+    else:
+        print("\t".join(("board", "version", *firmware_map.COLUMNS)))
+        for table in tables:
+            for row in table.rows:
+                if args.evidence is None or row.evidence == args.evidence:
+                    print("\t".join((table.board, table.version, *row.fields())))
+    return 0
+
+
 def run(args):
+    if args.command == "map":
+        return print_map(args)
+
     if args.command == "inventory":
         results = list(stock.inventory(args.zip, stock.profile()))
         for _, report in results:

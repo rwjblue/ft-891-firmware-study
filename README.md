@@ -18,7 +18,11 @@ mise install
 mise run check
 ```
 
-This runs the same checks as CI with synthetic inputs. No radio, vendor downloads, emulator, or serial port needed. For a private copy of [Yaesu's December 2022 ZIP](docs/sources.md):
+This runs the same checks as CI with synthetic inputs. No radio, vendor downloads, emulator, or serial port needed.
+
+Browse the checked-in [MAIN and PANEL firmware map](docs/firmware-map.md) or run `mise run study map --coverage` without an image.
+
+For a private copy of [Yaesu's December 2022 ZIP](docs/sources.md):
 
 ```sh
 mise run study inventory ~/Downloads/FT-891_Firmware_Update_2022_12.zip
