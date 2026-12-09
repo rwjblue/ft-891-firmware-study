@@ -1,0 +1,2 @@
+# Unified source patches contain literal context prefixes.
+*.patch -whitespace

@@ -14,6 +14,8 @@ Run `mise run study cw-width "$MAIN"` on the [identified image](sources.md). The
 
 The [reader](../ft891study/cw.py) reads the index adjustment and both fallback codes from the image. [Optional assembly output](../CONTRIBUTING.md#read-the-cw-selector) shows just the selector and the short CW index helper. No firmware bytes or listing are required in this repo.
 
+The [C reconstruction](../c/cw_width.c) is now executable on H8SX. [Differential tests](c-source.md) check both the selector's result and a set-only status bit, not just the nominal widths.
+
 ## What a CPU-only mode-switch run observed
 
 These are **observations from earlier offline runs**, not outcomes synthesized by the table reader or rerun by CI. The runs started after boot with distinct VFO data, selected a mode with the stock picker, and let MAIN's refresh run. Timer and ADC-ready inputs were simulated; the physical panel, DSP and audio path were absent.
@@ -31,4 +33,6 @@ The selected VFO's saved values survived in those runs. MAIN compares against it
 
 On stock firmware, note all three installed versions and hold band, VFO and frequency context fixed. Start in CW with a clearly nondefault WDH setting. Record the numeric width, whether WDH is highlighted, the NAR state and (if observable) the passband against a steady received signal. Change to SSB and back to CW without a band change. **Read before toggling WDH or NAR.** Record the same four observations, or mark one “not observed.” No transmission, firmware change, or reset is needed.
 
-If the number changes, the saved-width and fallback paths are worth distinguishing. If only the audio changes, investigate DSP state separately; don't call it an erased setting.
+A steady tone can reveal an audible difference; it can't measure a filter width on its own. To compare passbands, sweep the same receive stimulus at fixed level and settings before and after the mode change. Run a **positive control**: deliberately select a substantially different CW width and verify that the sweep resolves the difference. Without that control, an unchanged sweep is inconclusive.
+
+If the number changes, distinguish the saved-width and fallback paths. If only the audio changes, investigate DSP state separately; don't call it an erased setting. The [public DSP analysis](https://github.com/fventuri/ft891-internals/blob/main/DSP_FIRMWARE_ANALYSIS.md) describes filter banks, but this project has no verified execution model that connects the WIDTH request to active DSP coefficients. A digital replay, even if established, would still not be a physical passband measurement.

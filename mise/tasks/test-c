@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+#MISE description="Run the CW width and voltmeter display tests with the host C compiler"
+set -euo pipefail
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/cw_width.c tests/cw_width_test.c -o "$out/cw-width"
+"$out/cw-width"
+echo 'CW selector: 20,480 cases passed'
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 tests/voltmeter_display_test.c -o "$out/display"
+"$out/display"

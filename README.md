@@ -1,12 +1,14 @@
 # FT-891 firmware study
 
-Which processor owns a control on the Yaesu FT-891? When its display changes, did the stored setting change too? This is a read-only study of **stock MAIN 01-10, DSP 02-05 and PANEL (LCD) 01-01**. It is not a flasher or a collection of patched images.
+Which processor owns a control on the Yaesu FT-891? When its display changes, did the stored setting change too? This is a study of **stock MAIN 01-10, DSP 02-05 and PANEL (LCD) 01-01**. It is not a flasher or a collection of patched images.
 
 Start with the [operator's map](docs/operator-map.md). It connects the English Operating Manual to 159 numbered settings and 44 front-panel function records in MAIN. The [first case study](docs/cw-width.md) follows CW WIDTH from the WDH and NAR controls to the numbers MAIN can report. Two firmware tables agree on all 17 widths. That does **not** establish what bandwidth the physical DSP applies.
 
+**Looking for C that goes into a firmware update?** [Our voltmeter renderer](c/voltmeter_display.c) compiles to the 206 display-code bytes in a byte-identical reproduction of the community PANEL update. [Build and verify the MAIN/PANEL pair](docs/c-source.md) privately; this repo never writes to a device. The separate [CW width reconstruction](c/cw_width.c) is tested in H8 simulation and isn't installed by the voltmeter update.
+
 ## Try it
 
-Install [mise](https://mise.jdx.dev/) and Git. From a checkout:
+Install [mise](https://mise.jdx.dev/), Git and a host C compiler. From a checkout:
 
 ```sh
 mise trust
@@ -38,8 +40,10 @@ mise run study cw-width "$MAIN"
 
 Omit `--id` for a complete local index. The offsets in those lines locate **labels**, not routines. Image commands require the decoded MAIN SHA-256, not just the right filename. See [inputs and sources](docs/sources.md) for the distinction between the ZIP, SFL and decoded image; [contributing](CONTRIBUTING.md) covers the optional H8 disassembler and manual cross-check.
 
+On macOS and Linux, `mise install` includes [Ghidra for the receive DSP](CONTRIBUTING.md#ghidra-for-the-receive-dsp), its C6000 processor extension, and a JDK. Launch it with `mise exec -- ghidraRun` or verify it without firmware using `mise run test-ghidra`.
+
 ## Related work and license
 
 - [FT-891 Internals](https://github.com/fventuri/ft891-internals) documents earlier hardware and firmware research. [891flash](https://github.com/fventuri/891flash) owns community patch and update tooling; this repo doesn't duplicate that work.
 - The [FT-710 firmware study](https://github.com/Reid-n0rc/FT-710_Firmware) is a useful precedent, not a source of addresses or processor assumptions for this radio.
-- [Changelog](CHANGELOG.md) · [MIT license](LICENSE) for the original code and notes here. Not affiliated with Yaesu. No Yaesu firmware, manual, graphics, or disassembly is distributed here.
+- [Changelog](CHANGELOG.md) · [MIT license](LICENSE) for the original study code and notes. The [local GNU simulator patch](mise/sim-single-register.patch) is GPL-3.0-or-later. Not affiliated with Yaesu. No Yaesu firmware, manual, graphics, or disassembly is distributed here.
