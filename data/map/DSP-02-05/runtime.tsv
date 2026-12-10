@@ -5,9 +5,13 @@ address	size	kind	name	evidence	source	note
 0x1180f810		code	dsp_mcasp0_psc_init	stock-binary	docs/dsp.md	Enables PSC0/PSC1 clocks and resets McASP0/EDMA3 peripherals during boot.
 0x1180f9c0		code	dsp_mcasp0_edma_start	stock-binary	docs/dsp.md	Configures McASP0, AFIFO, and EDMA3CC audio DMA channels and starts streaming.
 0x11811aa8		code	dsp_biquad_iir_section	stock-binary	docs/dsp.md	High-fan-in (24 callers, 139 sites) floating-point 2nd-order biquad IIR filter kernel shared across RX/TX filters.
+0x11812780		code	dsp_codec_spi_delay	stock-binary	docs/dsp.md	Busy-wait delay helper called by dsp_codec_spi_init between bit-banged 3-wire GPIO clock/data edges.
+0x11812a0c		code	dsp_codec_spi_init	stock-binary	docs/dsp.md	Bit-bangs seven 24-bit audio codec configuration words from 0x1181eb08 over GPIO0/1 bits 5..7 (CLK/DATA/CS) during dsp_main boot.
 0x11812d68		code	dsp_timer2_init	stock-binary	docs/dsp.md	Configures Timer64P2 (0x01f0c000), maps INTC event 0x19 (T64P2_ALL) to INT4, and initializes watchdog counters.
 0x1181306c		code	dsp_spi1_init	stock-binary	docs/dsp.md	Enables PSC1 clock and configures SPI1 (0x01f0e000) and INT7 (event 0x2b).
 0x11814258		code	dsp_pllc0_init	stock-binary	docs/dsp.md	Configures PLLC0 multiplier (PLLM=0x27), pre/post dividers, and SYSCLK1..7 dividers.
+0x11814b20		code	dsp_fir_init	stock-binary	docs/dsp.md	Initializes a 4-word floating-point circular-buffer FIR filter descriptor (buf, coeffs, num_taps, index=0) and zeroes its buffer.
+0x11814b50		code	dsp_fir_step	stock-binary	docs/dsp.md	Runs one per-sample floating-point circular-buffer FIR convolution step.
 0x11814e60		code	dsp_epwm1_set_duty	stock-binary	docs/dsp.md	Updates ePWM1 compare/duty cycle at 0x01f02000.
 0x11814e84		code	dsp_epwm1_init	stock-binary	docs/dsp.md	Enables PSC1 LPSC 17, configures PINMUX5/CFGCHIP1, and initializes ePWM1 at 0x01f02000.
 0x11815000		code	dsp_main	stock-binary	docs/dsp.md	Primary DSP application entry: initializes PLL, GPIO/PINMUX, EMIFA, peripherals, DSP modules, then loops on dsp_uart0_cmd_task and dsp_main_process_task.

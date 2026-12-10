@@ -36,7 +36,7 @@ All 3-byte commands stream `[opcode, arg_lo, arg_hi]` via `vector_txi2` (`0x202b
 | `0x70` | 3 B | `dsp_queue_scope_gain` (`0x20280`) | `dsp_last_queued_70` (`0xff2e96`, 2 B) | Spectrum scope gain/attenuation (`0`, `0x1000`, or `0x1100`). |
 | `0x71`, `0x72` | 3 B | `dsp_queue_nb` (`0x1f252`) | `dsp_last_nb_cfg` (`0xff2e8e`, 2 B), `dsp_last_nb_level` (`0xff2e90`) | Noise Blanker: `0x71` enable (`0x1000`) + width/rejection bits from `nb_level_setting`, `0x72` level `(nb_level_setting & 0x0f) \| 0x1000`. |
 | `0xa1` | 1 B poll | `dsp_poll_rx_level_a1` (`0x1f2c6`) | `dsp_rx_smeter_avg` (`0xff2d44`) | Every 30 base ticks in RX; 2-byte reply averaged into `dsp_rx_smeter_avg`. |
-| `0xa2` | 1 B poll | `dsp_poll_status_a2` (`0x1f308`) | `dsp_rx_a2_status` (`0xff2d46`, 2 B) | Every 50 base ticks in RX; 2-byte reply stored as a 16-bit status word by `dsp_store_a2_status` (`0x1f358`). |
+| `0xa2` | 1 B poll | `dsp_poll_status_a2` (`0x1f308`) | `dsp_rx_a2_status` (`0xff2d46`, 2 B) | Every 50 base ticks in RX; 2-byte reply stored by `dsp_store_a2_status` (`0x1f358`) — populated on DSP `02-05` by CW zero-beat FFT analyzer `dsp_cw_zerobeat_fft_run` (`0x1180e560`, `dsp_reg_a2_status` `0x11832050`). |
 | `0xa5` | 1 B poll | `dsp_poll_tx_proc_a5` (`0x1fb3e`) | `dsp_rx_tx_meter_raw` (`0xff2d49`) | Every 30 base ticks in TX when processor active; reply byte 0 feeds `meter_calc_comp` (`0x2b79a`). |
 | `0xf0` | 1 B poll | `dsp_link_init` (`0x1f158`) | `dsp_version_major`/`minor` (`0xff2004`–`0xff2005`) | Boot version query; sets DSP-ready bit 7 of `dsp_link_flags`. |
 

@@ -143,11 +143,18 @@ public class SyntheticC674xDecomp extends GhidraScript {
             "B.S2 IRP",
             "NOP 5"
         });
-        // 0x118000a0: caller initializing unique constant B14 = 0x118000e0 and calling A3 helper
+        // 0x118000a0: caller initializing unique constant B14 = 0x118000f0, calling A3
+        // prolog helper, and tail-returning via CALLP to out-of-line pop_rts helper
+        // immediately before an adjacent function at 0x118000b0.
         asm.assemble(toAddr(0x118000a0L), new String[] {
-            "MVK.S2 0x00e0,B14",
+            "MVK.S2 0x00f0,B14",
             "MVKH.S2 0x1180,B14",
             "CALLP.S1 0x118000c0,A3",
+            "CALLP.S2 0x118000d0,B3"
+        });
+        // 0x118000b0: adjacent function right after CALLP pop_rts (must not bleed into 0x118000a0)
+        asm.assemble(toAddr(0x118000b0L), new String[] {
+            "MVK.S1 0x2a,A4",
             "B.S2 B3",
             "NOP 5"
         });
@@ -156,14 +163,22 @@ public class SyntheticC674xDecomp extends GhidraScript {
             "B.S2 A3",
             "NOP 5"
         });
-        currentProgram.getListing().clearCodeUnits(toAddr(0x11800040L), toAddr(0x118000dfL), false, monitor);
+        // 0x118000d0: out-of-line pop_rts epilog helper restoring B3 from B15 and returning via B3
+        asm.assemble(toAddr(0x118000d0L), new String[] {
+            "LDW.D2 *++B15[1],B3",
+            "NOP 4",
+            "B.S2 B3",
+            "NOP 5"
+        });
+        currentProgram.getListing().clearCodeUnits(toAddr(0x11800040L), toAddr(0x118000efL), false, monitor);
         Files.writeString(mapPath, String.join("\n",
             "0x11800000\t64\tfree\tsynth_l2_low\tUnloaded synthetic L2 gap.",
             "0x11800040\t\tcode\tsynth_trampoline\tSynthetic constant B0 trampoline.",
             "0x11800080\t\tcode\tsynth_isr\tSynthetic B IRP interrupt handler.",
-            "0x118000a0\t\tcode\tsynth_a3_caller\tSynthetic CALLP A3 caller.",
-            "0x118000e0\t32\tfree\tsynth_l2_dp\tSynthetic near-data BSS span.",
-            "0x118000e4\t4\tram\tsynth_dp_word\tSynthetic near-data B14 global."
+            "0x118000a0\t\tcode\tsynth_a3_caller\tSynthetic CALLP A3 + pop_rts caller.",
+            "0x118000b0\t\tcode\tsynth_after_pop_rts\tAdjacent function after pop_rts tail return.",
+            "0x118000f0\t16\tfree\tsynth_l2_dp\tSynthetic near-data BSS span.",
+            "0x118000f4\t4\tram\tsynth_dp_word\tSynthetic near-data B14 global."
         ) + "\n");
     }
 
@@ -173,7 +188,9 @@ public class SyntheticC674xDecomp extends GhidraScript {
             "0x1180/0x11800060.c",
             "0x1180/0x11800080.c",
             "0x1180/0x118000a0.c",
-            "0x1180/0x118000c0.c"
+            "0x1180/0x118000b0.c",
+            "0x1180/0x118000c0.c",
+            "0x1180/0x118000d0.c"
         };
         for (String rel : files) {
             var path = exportDir.resolve(rel);
@@ -185,12 +202,16 @@ public class SyntheticC674xDecomp extends GhidraScript {
                 throw new IllegalStateException("Unexpected C674x warning/B14 in " + rel + ":\n" + text);
             }
         }
+        var callerC = Files.readString(exportDir.resolve("0x1180/0x118000a0.c"));
+        if (callerC.contains("0x2a")) {
+            throw new IllegalStateException("CALLP pop_rts bled into adjacent function:\n" + callerC);
+        }
         var isrC = Files.readString(exportDir.resolve("0x1180/0x11800080.c"));
         if (!isrC.contains("synth_dp_word")) {
             throw new IllegalStateException("Expected resolved B14 symbol in synth_isr:\n" + isrC);
         }
         var dataRefs = Files.readString(exportDir.resolve("data-refs.tsv"));
-        if (!dataRefs.contains("\t0x118000e4\tread\tram\tsynth_dp_word\tmap")) {
+        if (!dataRefs.contains("\t0x118000f4\tread\tram\tsynth_dp_word\tmap")) {
             throw new IllegalStateException("Expected resolved B14 data ref in data-refs.tsv:\n" + dataRefs);
         }
         Files.writeString(resultPath, "PASS\n");
