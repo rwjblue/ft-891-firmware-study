@@ -1,0 +1,52 @@
+address	size	kind	name	evidence	source	note
+0x1f252		code	dsp_queue_nb	stock-binary	docs/main-dsp-protocol.md	Queues DSP Noise Blanker opcodes 0x71 (enable/width) and 0x72 (level) from vfo_rx_option_flags and nb_level_setting.
+0x1f358		code	dsp_store_a2_status	stock-binary	docs/main-dsp-protocol.md	Stores the 16-bit DSP 0xa2 poll reply word into dsp_rx_a2_status (0xff2d46).
+0x1f752		code	dsp_queue_dnr	stock-binary	docs/main-dsp-protocol.md	Queues DSP DNR opcode 0x45 (0=off or level 1..15) from noise_reduction_state when changed.
+0x1f78a		code	dsp_queue_apf	stock-binary	docs/main-dsp-protocol.md	Queues DSP CW APF opcode 0x69 (width code | pitch+30+apf_freq_offset) when changed.
+0x1f7fc		code	dsp_queue_contour	stock-binary	docs/main-dsp-protocol.md	Queues DSP Contour opcodes 0x4a (freq/enable), 0x4b (level), 0x4c (width) and falls through to TX EQ sync.
+0x1f932		code	dsp_queue_tx_eq	stock-binary	docs/main-dsp-protocol.md	Queues DSP 3-band TX parametric EQ opcodes 0x5c..0x64 from eq*/peq* settings (or zeroes 0x5c/0x5f/0x62 when off).
+0x1fc4e		code	dsp_queue_rx_hcut_freq	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX High-Cut frequency opcode 0x65 (+0x0d when nonzero) for the active mode.
+0x1fcb8		code	dsp_queue_rx_lcut_freq	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX Low-Cut frequency opcode 0x67 (+1 when nonzero) for the active mode.
+0x1fd22		code	dsp_queue_rx_hcut_slope	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX High-Cut slope opcode 0x66 (6 or 18 dB/oct) for the active mode.
+0x1fd62		code	dsp_queue_rx_lcut_slope	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX Low-Cut slope opcode 0x68 (6 or 18 dB/oct) for the active mode.
+0x1fda2		code	dsp_queue_if_shift	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX (0x41) or TX (0x59) IF shift/BFO offset (0xff2358 / 10) when changed.
+0x1fde0		code	dsp_queue_if_shift_forced	stock-binary	docs/main-dsp-protocol.md	Unconditionally queues DSP 0x41 or 0x59 when cw_force_request_flags bits 7..6 are set.
+0x1fe32		code	dsp_queue_mode	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX (0x31) or TX (0x51) operating mode code via 0x1fea6 and calls dsp_queue_mode_sync.
+0x1fecc		code	dsp_queue_tx_passband	stock-binary	docs/main-dsp-protocol.md	Queues DSP TX passband opcode 0x55 (SSB menu 0xff8d8f, AM=2, CW/RTTY/DATA=3).
+0x1ff3c		code	dsp_queue_mode_sync	stock-binary	docs/main-dsp-protocol.md	Queues fixed post-mode-change DSP pair (0x3a, 0) and (0x39, 1).
+0x1ff52		code	dsp_queue_cw_wave_shape	stock-binary	docs/main-dsp-protocol.md	Queues DSP CW wave-shape opcode 0x5a from Menu 07-10 bits (0xff8d6e bits 3..2).
+0x1ff8e		code	dsp_queue_cmd_49	stock-binary	docs/main-dsp-protocol.md	Queues DSP opcode (0x49, 0) on forced refresh.
+0x1ffbe		code	dsp_queue_band_gain	stock-binary	docs/main-dsp-protocol.md	Queues DSP band alignment opcode 0x3e from 0xff8bb1[band] when changed.
+0x1fff4		code	dsp_queue_agc	stock-binary	docs/main-dsp-protocol.md	Queues DSP AGC opcodes 0x3c (enable), 0x3f (mode=1), and 0x40 (delay from Menus 01-01..01-03).
+0x20162		code	dsp_queue_auto_notch	stock-binary	docs/main-dsp-protocol.md	Queues DSP Auto Notch (DNF) opcode 0x46 (0/1) from auto_notch_is_enabled.
+0x20192		code	dsp_queue_manual_notch	stock-binary	docs/main-dsp-protocol.md	Queues DSP Manual Notch opcode 0x3b when dsp_get_manual_notch_param changes.
+0x201ae		code	dsp_get_manual_notch_param	stock-binary	docs/main-dsp-protocol.md	Returns active mode's manual notch frequency (or 0 when FM/disabled) for dsp_queue_manual_notch.
+0x201d4		code	dsp_queue_cw_pitch	stock-binary	docs/main-dsp-protocol.md	Queues DSP CW pitch opcode 0x42 (active_cw_pitch_code + 30) in CW modes.
+0x20206		code	dsp_queue_tx_tone	stock-binary	docs/main-dsp-protocol.md	Queues DSP TX tone opcode 0x5b when changed.
+0x2023e		code	dsp_queue_cmd_52	stock-binary	docs/main-dsp-protocol.md	Queues DSP opcode (0x52, 0x32) when cw_force_request_flags bit 5 is set.
+0x20254		code	dsp_queue_dvs_start	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with (channel | 0x10) << 8 to start DVS playback/recording.
+0x20268		code	dsp_queue_dvs_cmd_20	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with ((channel | 0x20) << 8) | 0x64 (via 0x20262 tail jump).
+0x2026e		code	dsp_queue_dvs_cmd_30	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with (channel | 0x30) << 8 (via 0x20262 tail jump).
+0x20274		code	dsp_queue_dvs_init	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with 0x3f00 during dsp_link_init.
+0x2027a		code	dsp_queue_dvs_stop	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with channel << 8 to stop DVS playback/recording.
+0xff2d32	2	ram	dsp_last_manual_notch	stock-binary	docs/main-dsp-protocol.md	Last 16-bit manual notch value queued for DSP opcode 0x3b.
+0xff2d34	2	ram	dsp_last_agc_delay	stock-binary	docs/main-dsp-protocol.md	Last 16-bit AGC delay value queued for DSP opcode 0x40.
+0xff2d36	2	ram	dsp_last_agc_slope	stock-binary	docs/main-dsp-protocol.md	Last 16-bit AGC parameter cached alongside dsp_last_agc_delay in dsp_queue_agc.
+0xff2d3b	1	ram	dsp_last_rx_mode	stock-binary	docs/main-dsp-protocol.md	Last RX mode byte queued for DSP opcode 0x31.
+0xff2d3c	1	ram	dsp_last_tx_mode	stock-binary	docs/main-dsp-protocol.md	Last TX mode byte queued for DSP opcode 0x51.
+0xff2d3d	1	ram	dsp_last_cmd_49	stock-binary	docs/main-dsp-protocol.md	Shadow cache for DSP opcode 0x49.
+0xff2d3e	1	ram	dsp_last_band_gain	stock-binary	docs/main-dsp-protocol.md	Last band alignment byte queued for DSP opcode 0x3e.
+0xff2d3f	1	ram	dsp_last_agc_mode	stock-binary	docs/main-dsp-protocol.md	Last AGC mode (0=off, 1=fast, 2=mid, 3=slow) queued by dsp_queue_agc.
+0xff2d40	1	ram	dsp_last_auto_notch	stock-binary	docs/main-dsp-protocol.md	Last Auto Notch enable byte queued for DSP opcode 0x46.
+0xff2d41	1	ram	dsp_last_cw_pitch	stock-binary	docs/main-dsp-protocol.md	Last CW pitch code queued for DSP opcode 0x42.
+0xff2d42	1	ram	dsp_last_tx_tone	stock-binary	docs/main-dsp-protocol.md	Last TX tone byte queued for DSP opcode 0x5b.
+0xff2d46	2	ram	dsp_rx_a2_status	stock-binary	docs/main-dsp-protocol.md	Last 16-bit status word received from DSP 0xa2 poll (stored by dsp_store_a2_status).
+0xff2d51	1	ram	dsp_last_dnr_level	stock-binary	docs/main-dsp-protocol.md	Last DNR level (0..15) queued for DSP opcode 0x45.
+0xff2e89	1	ram	dsp_last_hcut_freq	stock-binary	docs/main-dsp-protocol.md	Last RX High-Cut frequency queued for DSP opcode 0x65.
+0xff2e8a	1	ram	dsp_last_lcut_freq	stock-binary	docs/main-dsp-protocol.md	Last RX Low-Cut frequency queued for DSP opcode 0x67.
+0xff2e8b	1	ram	dsp_last_hcut_slope	stock-binary	docs/main-dsp-protocol.md	Last RX High-Cut slope queued for DSP opcode 0x66.
+0xff2e8c	1	ram	dsp_last_lcut_slope	stock-binary	docs/main-dsp-protocol.md	Last RX Low-Cut slope queued for DSP opcode 0x68.
+0xff2e8e	2	ram	dsp_last_nb_cfg	stock-binary	docs/main-dsp-protocol.md	Last 16-bit NB enable/width value queued for DSP opcode 0x71.
+0xff2e90	1	ram	dsp_last_nb_level	stock-binary	docs/main-dsp-protocol.md	Last NB level byte queued for DSP opcode 0x72.
+0xff2e92	2	ram	dsp_last_contour_freq	stock-binary	docs/main-dsp-protocol.md	Last 16-bit Contour frequency (0 when disabled) queued for DSP opcode 0x4a.
+0xff2e94	2	ram	dsp_last_apf	stock-binary	docs/main-dsp-protocol.md	Last 16-bit CW APF value queued for DSP opcode 0x69.

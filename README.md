@@ -20,7 +20,7 @@ The FT-891 runs **three separate processors** ([architecture overview](docs/arch
 
 | Board | Menu `18-0x` | Processor | Mechanical decompile | Functions named | Hardware `bench` verified |
 | --- | --- | --- | ---: | ---: | ---: |
-| **MAIN `01-10`** | `18-01 MAIN` | Renesas H8SX/1653 (384 KiB) | 1,352 / 1,352 ok (100%) | 216 / 1,352 (16.0%) ([architecture](docs/main-architecture.md) · [VFO/FRAM](docs/main-vfo-memory.md) · [controls](docs/main-controls.md) · [CAT](docs/cat.md)) | None yet |
+| **MAIN `01-10`** | `18-01 MAIN` | Renesas H8SX/1653 (384 KiB) | 1,352 / 1,352 ok (100%) | 286 / 1,352 (21.2%) ([architecture](docs/main-architecture.md) · [DSP/CW](docs/main-dsp-protocol.md) · [VFO/FRAM](docs/main-vfo-memory.md) · [controls](docs/main-controls.md) · [CAT](docs/cat.md)) | None yet |
 | **PANEL `01-01`** | `18-03 LCD` | Renesas H8SX/1653 (384 KiB) | 169 / 169 ok (100%) | **169 / 169 (100%)** ([docs/panel.md](docs/panel.md)) | None yet |
 | **DSP `02-05`** | `18-02 DSP` | TI TMS320C674x (C6000) | Not started (not decoded) | 0 | None yet |
 
