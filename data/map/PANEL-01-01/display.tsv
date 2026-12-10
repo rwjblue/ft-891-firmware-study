@@ -65,8 +65,8 @@ address	size	kind	name	evidence	source	note
 0x4d84		code	draw_lower_status_badges	stock-binary	docs/panel.md	Draws the two lower left/right status badges on page 4 from op_status_badge_l4 and op_status_badge_r4.
 0x4df6		code	draw_lock_icon	stock-binary	docs/panel.md	Draws the bottom-left 27x8 LOCK icon when op_lock_icon_flag bit 7 is set.
 0x4e18		code	draw_sub_display_area	stock-binary	docs/panel.md	Draws page-4 sub area: 15-char op_sub_text_line, 10-char alpha tag, or sub-VFO icon, mode, and frequency.
-0x4ee2		code	draw_meter_and_scale	stock-binary	docs/panel.md	Draws S/PO/ALC/SWR/COMP/ID meter scale bitmap and updates damped bar and peak hold.
-0x4fa4		code	draw_meter_bar_and_peak	stock-binary	docs/panel.md	Draws damped 98-column meter bar and held peak marker into page 3 starting at 0xff26ff.
+0x4ee2		code	draw_meter_and_scale	cpu	docs/studies/tx-meters.md	Draws S/PO/ALC/SWR/COMP/ID meter scale bitmap and updates damped bar and peak hold.
+0x4fa4		code	draw_meter_bar_and_peak	cpu	docs/studies/tx-meters.md	Draws damped 98-column meter bar and held peak marker into page 3 starting at 0xff26ff.
 0x50ae		code	glyph_render_4px	stock-binary	docs/panel.md	Indirect 3-column tiny glyph renderer invoked via er3 from render_text_4px.
 0x50e0		code	glyph_render_small_6px	stock-binary	docs/panel.md	Indirect small-font glyph renderer invoked via er3 from render_text_small_6px and render_text_badge_6px.
 0x523a		code	glyph_render_standard_6px	stock-binary	docs/panel.md	Indirect standard-font glyph renderer invoked via er3 from render_font.

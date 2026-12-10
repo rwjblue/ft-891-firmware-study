@@ -11,12 +11,12 @@ address	size	kind	name	evidence	source	note
 0x7e8c		code	tick_startup_hold	stock-binary	docs/panel.md	Decrements startup_hold_countdown each slow tick and transitions to scope or operating screen on expiry.
 0x7ec8		code	tick_dsp_write_blink	stock-binary	docs/panel.md	Alternates DSP WRITE MODE visible and blank phases when indicator_flags bit 0 is set.
 0x7ef8		code	tick_startup_indicator_blink	stock-binary	docs/panel.md	Alternates startup indicator visible and blank phases when indicator_flags bit 4 is set.
-0x7f28		code	tick_meter_decay	stock-binary	docs/panel.md	Steps damped meter bar down toward meter_target_cols, redraws overlays, and flushes the LCD.
-0x7f8a		code	meter_peak_hold_update	stock-binary	docs/panel.md	Updates meter_peak_value and reloads peak-hold timer when op_meter_value exceeds the held peak.
-0x8078		code	tick_meter_peak_hold	stock-binary	docs/panel.md	Decrements meter peak-hold countdown and clears the held peak bar on expiry.
-0x80fe		code	meter_peak_timer_reload	stock-binary	docs/panel.md	Reloads meter_peak_subtimer to 50 slow ticks and meter_peak_timer from meter_peak_duration_cfg.
-0x8114		code	meter_state_reset	stock-binary	docs/panel.md	Clears meter_current_cols and all meter peak-hold state.
-0x811c		code	meter_peak_reset	stock-binary	docs/panel.md	Clears meter_peak_value and peak-hold countdown timers.
+0x7f28		code	tick_meter_decay	cpu	docs/studies/tx-meters.md	Steps damped meter bar down toward meter_target_cols, redraws overlays, and flushes the LCD.
+0x7f8a		code	meter_peak_hold_update	cpu	docs/studies/tx-meters.md	Updates meter_peak_value and reloads peak-hold timer when op_meter_value exceeds the held peak.
+0x8078		code	tick_meter_peak_hold	cpu	docs/studies/tx-meters.md	Decrements meter peak-hold countdown and clears the held peak bar on expiry.
+0x80fe		code	meter_peak_timer_reload	cpu	docs/studies/tx-meters.md	Reloads meter_peak_subtimer to 50 slow ticks and meter_peak_timer from meter_peak_duration_cfg.
+0x8114		code	meter_state_reset	cpu	docs/studies/tx-meters.md	Clears meter_current_cols and all meter peak-hold state.
+0x811c		code	meter_peak_reset	cpu	docs/studies/tx-meters.md	Clears meter_peak_value and peak-hold countdown timers.
 0x8132		code	tick_softkey_blink	stock-binary	docs/panel.md	Toggles blinking operating, scope, or fourth softkey boxes based on softkey_blink_flags.
 0x81c8		code	tick_edit_cursor_blink	stock-binary	docs/panel.md	Toggles the text-edit underline cursor based on softkey_blink_flags bits 2 and 3.
 0x8200		code	tick_lcd_init_delay	stock-binary	docs/panel.md	Decrements lcd_init_delay by tick_elapsed_delta and invokes lcd_hardware_init on expiry.
