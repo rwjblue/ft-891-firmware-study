@@ -20,7 +20,7 @@ address	size	kind	name	evidence	source	note
 0x1180da0c		code	dsp_dnr_update	stock-binary	docs/dsp.md	Updates Digital Noise Reduction (DNR) state from opcode 0x45 (dsp_reg_dnr_level).
 0x1180e0d0		code	dsp_scope_gain_update	stock-binary	docs/dsp.md	Updates spectrum scope gain/attenuation from opcode 0x70 (dsp_reg_scope_gain).
 0x11810b00		code	dsp_rx_lcut_update	stock-binary	docs/dsp.md	Updates RX Low-Cut filter from opcodes 0x67 (freq) and 0x68 (slope).
-0x118112c4		code	dsp_rx_hcut_update	stock-binary	docs/dsp.md	Updates RX High-Cut filter from opcodes 0x65 (freq) and 0x66 (slope).
+0x118112c4		code	dsp_tx_eq_run	stock-binary	docs/dsp.md	Runs the 3-band TX parametric equalizer (opcodes 0x5c..0x64) inside dsp_tx_baseband_run via dsp_tx_eq_band_update and dsp_biquad_iir_section.
 0x11811d60		code	dsp_contour_update	stock-binary	docs/dsp.md	Updates RX Contour filter from opcodes 0x4a (freq), 0x4b (level), and 0x4c (width).
 0x11813164		code	dsp_tx_passband_update	stock-binary	docs/dsp.md	Updates TX passband filter from opcodes 0x51 (TX mode) and 0x55 (TX passband).
 0x1182db8c	2	ram	dsp_rx_filter_active_mode	stock-binary	docs/dsp.md	Last RX operating mode latched by dsp_rx_if_filter_mode_change (0..9).

@@ -46,9 +46,20 @@ address	size	kind	name	evidence	source	note
 0x118320b0	2	ram	dsp_reg_cmd_52	stock-binary	docs/dsp.md	Opcode 0x52 register: write-enabled parameter accepted from MAIN (0x52, 0x32).
 0x118320b6	2	ram	dsp_reg_tx_passband	stock-binary	docs/dsp.md	Opcode 0x55 register: TX passband selector.
 0x118320b8	2	ram	dsp_reg_tx_proc_level	stock-binary	docs/dsp.md	Opcode 0x56 register: TX speech processor level.
+0x118320ba	2	ram	dsp_reg_fm_tx_ctcss	stock-binary	docs/dsp.md	Opcode 0x57 register: FM TX CTCSS subtone selector read by dsp_fm_tx_ctcss_gen (0x11816014).
+0x118320bc	2	ram	dsp_reg_fm_tx_dev	stock-binary	docs/dsp.md	Opcode 0x58 register: FM TX deviation scale read by dsp_tx_mod_fm_run (0x118120cc).
 0x118320be	2	ram	dsp_reg_tx_if_shift	stock-binary	docs/dsp.md	Opcode 0x59 register: TX IF shift / BFO offset.
 0x118320c0	2	ram	dsp_reg_cw_wave_shape	stock-binary	docs/dsp.md	Opcode 0x5a register: CW TX wave shape (1..4) read by dsp_cw_tx_wave_shape_update.
 0x118320c2	2	ram	dsp_reg_tx_tone	stock-binary	docs/dsp.md	Opcode 0x5b register: TX tone parameter.
+0x118320c4	2	ram	dsp_reg_tx_eq1_freq	stock-binary	docs/dsp.md	Opcode 0x5c register: TX parametric EQ band 1 frequency / enable.
+0x118320c6	2	ram	dsp_reg_tx_eq1_level	stock-binary	docs/dsp.md	Opcode 0x5d register: TX parametric EQ band 1 gain level.
+0x118320c8	2	ram	dsp_reg_tx_eq1_bw	stock-binary	docs/dsp.md	Opcode 0x5e register: TX parametric EQ band 1 bandwidth.
+0x118320ca	2	ram	dsp_reg_tx_eq2_freq	stock-binary	docs/dsp.md	Opcode 0x5f register: TX parametric EQ band 2 frequency / enable.
+0x118320cc	2	ram	dsp_reg_tx_eq2_level	stock-binary	docs/dsp.md	Opcode 0x60 register: TX parametric EQ band 2 gain level.
+0x118320ce	2	ram	dsp_reg_tx_eq2_bw	stock-binary	docs/dsp.md	Opcode 0x61 register: TX parametric EQ band 2 bandwidth.
+0x118320d0	2	ram	dsp_reg_tx_eq3_freq	stock-binary	docs/dsp.md	Opcode 0x62 register: TX parametric EQ band 3 frequency / enable.
+0x118320d2	2	ram	dsp_reg_tx_eq3_level	stock-binary	docs/dsp.md	Opcode 0x63 register: TX parametric EQ band 3 gain level.
+0x118320d4	2	ram	dsp_reg_tx_eq3_bw	stock-binary	docs/dsp.md	Opcode 0x64 register: TX parametric EQ band 3 bandwidth.
 0x118320d6	2	ram	dsp_reg_rx_hcut_freq	stock-binary	docs/dsp.md	Opcode 0x65 register: RX High-Cut frequency code.
 0x118320d8	2	ram	dsp_reg_rx_hcut_slope	stock-binary	docs/dsp.md	Opcode 0x66 register: RX High-Cut slope (0=6 dB/oct, 1=18 dB/oct).
 0x118320da	2	ram	dsp_reg_rx_lcut_freq	stock-binary	docs/dsp.md	Opcode 0x67 register: RX Low-Cut frequency code.

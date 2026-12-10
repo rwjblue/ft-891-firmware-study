@@ -1,0 +1,41 @@
+address	size	kind	name	evidence	source	note
+0x1180a044		code	dsp_tx_proc_init	stock-binary	docs/dsp.md	Initializes TX speech processor state at 0x11832b58 and refreshes parameters via dsp_tx_proc_update.
+0x1180a0c4		code	dsp_tx_proc_compress	stock-binary	docs/dsp.md	Core TX speech processor gain-compression stage called by dsp_tx_proc_run_ssb and dsp_tx_proc_run_am.
+0x1180a3ac		code	dsp_tx_proc_run_am	stock-binary	docs/dsp.md	TX speech processor runner (path A) called by dsp_tx_baseband_run from dsp_reg_tx_proc_level (0x56).
+0x1180a544		code	dsp_tx_proc_run_ssb	stock-binary	docs/dsp.md	TX speech processor runner (path B) called by dsp_tx_baseband_run from dsp_reg_tx_proc_level (0x56).
+0x1180a804		code	dsp_dvs_cmd_parse	stock-binary	docs/dsp.md	Parses dsp_reg_dvs_cmd (opcode 0x47) command nibble and channel (0..4), updating DVS state and 0xc7 notification flags.
+0x1180aa78		code	dsp_dvs_flash_read	stock-binary	docs/dsp.md	Reads recorded voice-memory audio words from EMIFA CS2 parallel NOR flash (0x60000000).
+0x1180ab28		code	dsp_dvs_flash_write	stock-binary	docs/dsp.md	Buffers 16-sample blocks and programs DVS voice audio into EMIFA CS2 NOR flash via 0x60000555/0x60000aaa unlock sequences.
+0x1180ac34		code	dsp_dvs_flash_erase	stock-binary	docs/dsp.md	Issues EMIFA CS2 NOR flash erase/completion commands (0x60000555/0x60000aaa) and clears dsp_reg_dvs_cmd.
+0x1180ad00		code	dsp_dvs_tx_state_step	stock-binary	docs/dsp.md	Dispatches active DVS TX state (0x11833310) to dsp_dvs_flash_read, dsp_dvs_flash_write, or dsp_dvs_flash_erase.
+0x1180ad50		code	dsp_dvs_tx_run	stock-binary	docs/dsp.md	TX-side DVS voice-memory hook called by dsp_tx_baseband_run: scales float samples to int16 and invokes dsp_dvs_tx_state_step.
+0x1180ae68		code	dsp_dvs_rx_run	stock-binary	docs/dsp.md	RX/monitor DVS voice-memory playback hook called by dsp_af_filter_chain_run: scales int16 samples back to float.
+0x1180af30		code	dsp_dvs_is_active	stock-binary	docs/dsp.md	Returns nonzero while DVS voice-memory playback/recording is active (0x11833310 == 2).
+0x1180af44		code	dsp_dvs_init	stock-binary	docs/dsp.md	Boot-time DVS voice-memory state initializer called by dsp_main (0x11833304..0x11833320).
+0x1180b840		code	dsp_tx_baseband_init	stock-binary	docs/dsp.md	Resets TX baseband filter/tone state on boot and TX/RX transitions.
+0x1180b8b0		code	dsp_tx_baseband_run	stock-binary	docs/dsp.md	Main TX baseband processing chain called by dsp_isr_int5: runs speech processor, TX 3-band EQ, TX passband, DVS TX, FM pre-emphasis/CTCSS, and TX tone generator.
+0x1180c100		code	dsp_cw_tx_env_init	stock-binary	docs/dsp.md	Initializes CW TX keying envelope state (0x11831a80) and rise/fall time (2/4/6 ms) from dsp_reg_cw_wave_shape (0x5a).
+0x1180c1d0		code	dsp_cw_tx_key_down	stock-binary	docs/dsp.md	Starts the CW TX key-down attack ramp inside dsp_isr_int5.
+0x1180c208		code	dsp_cw_tx_key_up	stock-binary	docs/dsp.md	Starts the CW TX key-up decay ramp inside dsp_isr_int5.
+0x11810f60		code	dsp_tx_eq_coeff_calc	stock-binary	docs/dsp.md	Computes biquad coefficients for one band of the TX 3-band parametric equalizer.
+0x118110b0		code	dsp_tx_eq_band_update	stock-binary	docs/dsp.md	Checks cached TX EQ band parameters (opcodes 0x5c..0x64) and rebuilds coefficients via dsp_tx_eq_coeff_calc on change.
+0x118111c4		code	dsp_tx_eq_init	stock-binary	docs/dsp.md	Initializes all three TX parametric equalizer bands (0x5c, 0x5f, 0x62) on boot and TX/RX switch.
+0x11812058		code	dsp_fm_tx_preemph_run	stock-binary	docs/dsp.md	FM TX pre-emphasis / splatter biquad filter and CTCSS subtone mixer (calls dsp_fm_tx_ctcss_gen) inside dsp_tx_baseband_run.
+0x118120cc		code	dsp_tx_mod_fm_run	stock-binary	docs/dsp.md	FM TX phase/frequency modulator NCO reading dsp_reg_fm_tx_dev (opcode 0x58) via dsp_nco_cos_step.
+0x1181226c		code	dsp_tx_mod_fm_init	stock-binary	docs/dsp.md	Initializes FM TX modulator NCO state on mode switch to FM.
+0x118123e0		code	dsp_tx_mod_ssb_run	stock-binary	docs/dsp.md	SSB/CW-L/RTTY/DATA quadrature TX modulator using dsp_nco_cos_step, dsp_nco_sin_step, Hilbert biquads, and dsp_reg_tx_if_shift (0x59).
+0x118126c8		code	dsp_tx_mod_ssb_init	stock-binary	docs/dsp.md	Initializes SSB/DATA quadrature TX modulator state from dsp_reg_tx_if_shift (0x59).
+0x11813200		code	dsp_tx_passband_apply	stock-binary	docs/dsp.md	Applies the active TX passband biquad filter cascade called by dsp_tx_passband_run.
+0x118132cc		code	dsp_tx_passband_run	stock-binary	docs/dsp.md	Top-level TX passband filter runner called by dsp_tx_baseband_run from dsp_reg_tx_mode (0x51) and dsp_reg_tx_passband (0x55).
+0x11814980		code	dsp_tx_mod_am_run	stock-binary	docs/dsp.md	AM TX carrier and envelope modulator called by dsp_tx_mod_run for TX mode 5.
+0x11814ae8		code	dsp_tx_mod_am_init	stock-binary	docs/dsp.md	Initializes AM TX modulator carrier phase and DC blocker state (0x11833428, 0x11835ed0).
+0x11815b80		code	dsp_tx_mod_reset	stock-binary	docs/dsp.md	Marks TX modulator dirty (0x11835ecc) and resets SSB modulator state on boot and TX/RX switch.
+0x11815b94		code	dsp_tx_mod_run	stock-binary	docs/dsp.md	Mode-dispatched TX IF modulator runner called by dsp_isr_int5: selects AM, FM, SSB/DATA, or CW carrier modulator from dsp_reg_tx_mode (0x51).
+0x11816014		code	dsp_fm_tx_ctcss_gen	stock-binary	docs/dsp.md	Generates FM TX CTCSS subtone via dsp_nco_cos_step from dsp_reg_fm_tx_ctcss (opcode 0x57).
+0x11816400		code	dsp_tx_mod_cw_init	stock-binary	docs/dsp.md	Initializes CW TX carrier NCO frequency from dsp_reg_tx_if_shift (opcode 0x59, 10 Hz units).
+0x11816470		code	dsp_tx_mod_cw_run	stock-binary	docs/dsp.md	CW TX carrier NCO generator called by dsp_tx_mod_run via dsp_nco_cos_step.
+0x11831a80	32	ram	dsp_cw_tx_env_state	stock-binary	docs/dsp.md	CW TX keying envelope generator state (0x11831a80..0x11831a9f) used by dsp_cw_tx_env_init/key_down/key_up.
+0x11832b58	52	ram	dsp_tx_proc_state	stock-binary	docs/dsp.md	TX speech processor state block (0x11832b58..0x11832b8b) initialized by dsp_tx_proc_init.
+0x11833300	40	ram	dsp_dvs_state	stock-binary	docs/dsp.md	DVS voice-memory state block (0x11833300..0x11833327; +0x10 = active state word checked by dsp_dvs_is_active).
+0x11835ecc	2	ram	dsp_tx_mod_dirty	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a4) TX modulator re-init flag set on boot, TX/RX switch, or TX mode change.
+0x11835ece	2	ram	dsp_tx_mod_last_mode	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a6) cached TX mode tracked by dsp_tx_mod_run.
