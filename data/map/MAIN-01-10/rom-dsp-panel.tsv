@@ -1,0 +1,21 @@
+address	size	kind	name	evidence	source	note
+0x1ec32	24	data	beep_key_click_ptr_table	stock-binary	docs/main-dsp-protocol.md	6 x 4-byte pointer table to key-click/error beep scripts (0x01ecfc..0x01ed0a) indexed by beep_key_click.
+0x1ec4a	389	data	beep_tone_sequence_tables	stock-binary	docs/main-dsp-protocol.md	0xff-terminated beep and alert tone sequence scripts read by beep_key_click, beep_sequence_step_next, and alert helpers.
+0x1edcf	76	data	cw_sidetone_pitch_index_table	stock-binary	docs/main-dsp-protocol.md	76-entry CW sidetone pitch index table (300..1050 Hz in 10 Hz steps) indexed by active_cw_pitch_code in sidetone_pitch_track_tick.
+0x1ee1b	9	data	rtty_sidetone_index_table	stock-binary	docs/main-dsp-protocol.md	9-byte RTTY mark/space tone index table read by sidetone_start_rtty_tone (preceding 1750 Hz tone index at 0x1ee25).
+0x1ee24	276	data	sidetone_phase_step_table	stock-binary	docs/main-dsp-protocol.md	138-entry uint16 TPU sidetone phase-step table indexed as (base + index * 2) in beep_sequence_step_next, sidetone_pitch_track_tick, and sidetone_start_rtty_tone (byte +1 holds 1750 Hz index).
+0x1f1f6	8	data	dsp_link_init_width_defaults	stock-binary	docs/main-dsp-protocol.md	8-byte default cached filter-width block copied into lsb_last_queued_width.. by dsp_link_init.
+0x1fbe8	102	data	dsp_tx_comp_meter_scale_table	stock-binary	docs/main-dsp-protocol.md	102-byte TX speech-processor COMP meter scaling curve indexed in dsp_poll_tx_proc_a5.
+0x1fc8c	44	data	dsp_rx_hcut_menu_ptrs	stock-binary	docs/main-dsp-protocol.md	11 x 4-byte pointer table to per-mode RX HCUT menu configuration bytes used by dsp_queue_rx_hcut_freq and dsp_queue_rx_hcut_slope.
+0x1fcf6	44	data	dsp_rx_lcut_menu_ptrs	stock-binary	docs/main-dsp-protocol.md	11 x 4-byte pointer table to per-mode RX LCUT menu configuration bytes used by dsp_queue_rx_lcut_freq and dsp_queue_rx_lcut_slope.
+0x1fea6	12	data	dsp_mode_code_table	stock-binary	docs/main-dsp-protocol.md	12-byte MAIN operating-mode to DSP mode-code translation table read by dsp_queue_mode.
+0x20ab2	4	data	cw_qsk_delay_table	stock-binary	docs/main-dsp-protocol.md	4-byte CW QSK break-in delay lookup table indexed by (menu_cw_qsk_delay >> 6) in cw_get_qsk_delay.
+0x21c7c	512	data	cw_morse_code_table	stock-binary	docs/main-dsp-protocol.md	256 x 2-byte ASCII-to-Morse (element_count, bit_pattern) lookup table indexed by cw_text_parse_next_char and cw_text_start_morse_digit.
+0x230b8	70	data	panel_operating_indicator_labels	stock-binary	docs/main-architecture.md	3-byte fixed-width operating-screen status and softkey indicator label table read by panel_build_operating_payload.
+0x24314	10	data	panel_status_overlay_hi_swr	stock-binary	docs/main-architecture.md	10-byte high-SWR warning banner string copied by status_overlay_builder.
+0x2431e	10	data	panel_status_overlay_wait	stock-binary	docs/main-architecture.md	10-byte wait-state banner string copied by status_overlay_builder.
+0x250c8	16	data	panel_band_select_title	stock-binary	docs/main-architecture.md	16-byte Band Select screen header template copied by panel_build_band_select_screen.
+0x251f6	16	data	panel_mode_select_title	stock-binary	docs/main-architecture.md	16-byte Mode Select screen header template copied by panel_build_mode_select_screen.
+0x252e8	16	data	panel_factory_reset_title	stock-binary	docs/main-architecture.md	16-byte Factory Reset screen header template copied by panel_build_factory_reset_screen.
+0x25944	33	data	panel_mem_mode_labels	stock-binary	docs/main-architecture.md	11 x 3-byte memory-channel operating-mode label table indexed by panel_format_mem_mode_str.
+0x25f9e	100	data	panel_version_screen_template	stock-binary	docs/main-architecture.md	100-byte Version Info screen template copied into PANEL payload buffer by panel_build_version_info_screen.
