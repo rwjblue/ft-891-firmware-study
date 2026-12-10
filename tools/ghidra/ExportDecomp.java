@@ -27,6 +27,9 @@ public class ExportDecomp extends GhidraScript {
             applyMap(readMap(Path.of(args[1])));
             return;
         }
+        if (args.length > 4) {
+            runScript("InlineH8sx.java", new String[] {"recover", args[4], args[5], args[2], args[6]});
+        }
         var named = nameFunctions(readMap(Path.of(args[0])));
         writeExport(Path.of(args[1]), Integer.parseInt(args[2]), named);
         Files.writeString(Path.of(args[3]), Application.getApplicationVersion() + "\n");

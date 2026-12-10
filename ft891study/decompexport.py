@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 from . import firmware_map, ghidraproject, stock
@@ -162,9 +163,33 @@ def read_functions(stage):
     return counts
 
 
+def read_inline_report(path, expected):
+    with path.open("rb") as file:
+        counts = tomllib.load(file)
+    if (
+        set(counts)
+        != {"inline_call_sites", "inline_handler_entries", "inline_switch_sites"}
+        or any(type(n) is not int or n < 0 for n in counts.values())
+        or counts["inline_call_sites"] != expected
+        or counts["inline_handler_entries"] == 0
+        or counts["inline_switch_sites"] > expected
+    ):
+        raise ValueError("incomplete inline table recovery report")
+    return counts
+
+
 def manifest(
     settings, commit, image_digest, map_digest, version, module_version, counts
 ):
+    inline = settings.inline_dispatcher
+    dispatch = (
+        (
+            ("inline_dispatcher", inline.address),
+            ("inline_out_of_range", inline.out_of_range),
+        )
+        if inline
+        else ()
+    )
     return "\n".join(
         f"{name} = {json.dumps(value)}" if name else value
         for name, value in (
@@ -183,6 +208,7 @@ def manifest(
             ("setup_script", settings.setup_script),
             ("calling_convention", settings.calling_convention),
             ("decompile_timeout_seconds", TIMEOUT_SECONDS),
+            *dispatch,
             (None, "\n[counts]"),
             *sorted(counts.items()),
             (None, ""),
@@ -227,18 +253,30 @@ def export(board, image, output):
         map_file = work / "map.tsv"
         stage_map(table.rows, map_file)
         version_file = work / "export.result"
+        inline = settings.inline_dispatcher
+        report = work / "inline-result.toml"
+        extra = (*inline.args()[:2], report) if inline else ()
         ghidraproject.run_headless(
             settings,
             work / "project",
             work,
             data,
             map_file=map_file,
-            post=("ExportDecomp.java", map_file, stage, TIMEOUT_SECONDS, version_file),
+            post=(
+                "ExportDecomp.java",
+                map_file,
+                stage,
+                TIMEOUT_SECONDS,
+                version_file,
+                *extra,
+            ),
         )
         if not version_file.is_file():
             raise RuntimeError("Ghidra export did not complete")
         version = version_file.read_text().strip()
         counts = read_functions(stage)
+        if inline:
+            counts.update(read_inline_report(report, inline.call_sites))
         (stage / "MANIFEST.toml").write_text(
             manifest(
                 settings,
@@ -277,6 +315,12 @@ def main(argv=None):
         f"{target}: {counts['functions']} functions, {counts['map_named']} map names, "
         f"{counts['failed']} failed, {counts['timeout']} timed out"
     )
+    if "inline_call_sites" in counts:
+        print(
+            f"{counts['inline_call_sites']} inline calls resolved, "
+            f"{counts['inline_handler_entries']} handler entries, "
+            f"{counts['inline_switch_sites']} switches recognized"
+        )
     return 0
 
 

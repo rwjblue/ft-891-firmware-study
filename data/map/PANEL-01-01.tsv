@@ -27,6 +27,7 @@ address	size	kind	name	evidence	source	note
 0x7f1c		code	indicator_hide_call	cpu	data/reconstruction.toml	Stock call site for the blank phase.
 0x7f22		code	indicator_show_call	cpu	data/reconstruction.toml	Stock call site for the visible phase.
 0x83c6		code	splash_watchdog_service	cpu	c/panel_boot_h8.x	Watchdog service at the stock call target.
+0x8e00		code	inline_switch_dispatch	stock-binary	docs/inline-jump-tables.md	Dispatcher for inline switch tables in PANEL.
 0x8e22		code	display_transport_entry	cpu	tests/h8/splash/stock.x	Transport site replaced by a stand-in during the splash fixture.
 0x8f92	12	code	second_draw_caller_prefix	stock-binary	ft891study/splashproof.py	Stock code through the caller's request assignment and draw call.
 0x8f9a		code	message_draw_call	stock-binary	data/reconstruction.toml	Second stock call into the logo path.

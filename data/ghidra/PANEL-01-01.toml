@@ -3,3 +3,8 @@ image_base = 0
 setup_script = "SetupH8sx.java"
 calling_convention = "__stdcall"
 module = "http:ft891-h8"
+
+[inline_dispatcher]
+address = 0x8e00
+call_sites = 3
+out_of_range = "last-entry"
