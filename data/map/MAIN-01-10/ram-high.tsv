@@ -132,9 +132,9 @@ address	size	kind	name	evidence	source	note
 0xff8ce6	1	ram	monitor_level_voice	stock-binary	docs/main-controls.md	Persisted voice/non-CW audio monitor level (0..100)
 0xff8ce7	1	ram	monitor_level_cw	stock-binary	docs/main-controls.md	Persisted CW audio monitor level (0..100)
 0xff8cec	1	ram	func_selected_row_id	stock-binary	docs/main-controls.md	Selected front-panel function ID / active row in function grid
-0xff8ced	1	ram	softkey_and_scope_flags	stock-binary	docs/main-controls.md	Persisted soft-key focus flags (bits 7..6) and scope/UI active flags
-0xff8cf1	1	ram	func_grid_page_index	stock-binary	docs/main-controls.md	Active F-list function grid page index (0..5)
-0xff8cf2	6	ram	func_grid_page_cursors	stock-binary	docs/main-controls.md	6 per-page cursor positions in the front-panel function grid
+0xff8ced	1	ram	softkey_and_scope_flags	cpu	docs/studies/multi-knob.md	Persisted soft-key focus flags (bits 7..6) and scope/UI active flags
+0xff8cf1	1	ram	func_grid_page_index	cpu	docs/studies/multi-knob.md	Active F-list function grid page index (0..5)
+0xff8cf2	6	ram	func_grid_page_cursors	cpu	docs/studies/multi-knob.md	6 per-page cursor positions in the front-panel function grid
 0xff8cf8	1	ram	mode_select_cursor	stock-binary	docs/main-controls.md	Selected cursor index on the PANEL mode-select popup screen
 0xff8cf9	1	ram	band_select_cursor	stock-binary	docs/main-controls.md	Selected cursor index on the PANEL band-select popup screen
 0xff8cfd	1	ram	atas_persisted_flags	stock-binary	docs/main-rf-tx.md	Persisted ATAS-120A tuned/active flag byte (FRAM 0x017c)

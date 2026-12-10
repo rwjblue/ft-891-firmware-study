@@ -164,14 +164,14 @@ address	size	kind	name	evidence	source	note
 0xff2017	1	ram	rx_busy_flags	stock-binary	docs/cat.md	Bit 0 reports RX BUSY (squelch open) status read by BY (CAT 1909-C p. 5).
 0xff2018	1	ram	mox_flags	stock-binary	docs/cat.md	Bit 6 controls MOX on/off state read and written by MX (CAT 1909-C p. 13).
 0xff2019	1	ram	cw_spot_flags	stock-binary	docs/cat.md	Bit 2 reports CW SPOT on/off status read by CS (CAT 1909-C p. 6).
-0xff2023	1	ram	radio_mode_flags	stock-binary	docs/cat.md	Bit 3 reports Normal (0) vs Menu (1) mode read by RS (CAT 1909-C p. 16); bit 7 gates SP alignment subcommands.
+0xff2023	1	ram	radio_mode_flags	cpu	docs/studies/multi-knob.md	Bit 3 reports Normal (0) vs Menu (1) mode read by RS (CAT 1909-C p. 16); bit 7 gates SP alignment subcommands.
 0xff2026	1	ram	scan_status_flags	stock-binary	docs/cat.md	Bit 7=Scan on/off and bit 6=Scan direction (0=up, 1=down) read and written by SC (CAT 1909-C p. 16).
 0xff2034	1	ram	cat_control_flags	stock-binary	docs/cat.md	Bit 0=MT tag-read, bit 3=AI Auto Information (CAT p. 4), bit 5=CAT TX busy, bit 6=in dispatch, bit 7=CAT TX (TX, CAT p. 18).
 0xff2035	1	ram	cat_af_gain_override_flags	stock-binary	docs/cat.md	Bit 7 selects cat_af_gain_value override when set by AG (CAT 1909-C p. 4).
 0xff2036	1	ram	cat_rg_sq_override_flags	stock-binary	docs/cat.md	Bit 7 selects CAT RF gain override (RG, CAT p. 15); bit 3 selects CAT squelch override (SQ, CAT p. 17).
 0xff2037	1	ram	radio_led_status_flags	stock-binary	docs/cat.md	Bit 7=TX LED (RI A) and bit 6=RX LED (RI B) read by RI (CAT 1909-C p. 16).
 0xff2040	1	ram	dvs_status_flags	stock-binary	docs/cat.md	Bit 1=REC (RI 3) and bit 0=PLAY (RI 4) read by RI (CAT p. 16) and updated by LM/PB (CAT pp. 11, 14).
-0xff2072	1	ram	clarifier_flags	stock-binary	docs/cat.md	Bit 7=Clarifier on/off read and written by CF (CAT p. 5) and reported by IF/OI (CAT pp. 10, 14).
+0xff2072	1	ram	clarifier_flags	cpu	docs/studies/multi-knob.md	Bit 7=Clarifier on/off read and written by CF (CAT p. 5) and reported by IF/OI (CAT pp. 10, 14).
 0xff2073	1	ram	vfo_rx_option_flags	stock-binary	docs/cat.md	Bit 1=NB (NB, CAT p. 13), bits 3..2=repeater shift (OS, CAT p. 14), bits 6..4=CTCSS/DCS mode (CT, CAT p. 6).
 0xff2074	1	ram	rf_attenuator_flags	stock-binary	docs/cat.md	Bit 0=RF Attenuator on/off read and written by RA (CAT 1909-C p. 15).
 0xff2076	1	ram	preamp_and_tag_flags	stock-binary	docs/cat.md	Bit 1=Pre-amp IPO/AMP (PA, CAT p. 14); bit 7=memory alpha-tag active (MT, CAT p. 12).
@@ -191,7 +191,7 @@ address	size	kind	name	evidence	source	note
 0xff2376	4	ram	vfo_b_freq_bcd	stock-binary	docs/cat.md	4-byte packed BCD VFO-B frequency read by FB (CAT 1909-C p. 9).
 0xff23e0	2	ram	active_vox_delay_ms	stock-binary	docs/cat.md	Active VOX delay time in ms (30..3000) read by VD (CAT 1909-C p. 18).
 0xff241d	1	ram	cat_main_dial_steps	stock-binary	docs/cat.md	Step count (1..99) written by ED/EU with P1=0 for MAIN encoder (CAT 1909-C p. 7).
-0xff2420	1	ram	cat_multi_knob_steps	stock-binary	docs/cat.md	Step count (1..99) written by ED/EU with P1=8 for MULTI knob (CAT 1909-C p. 7).
+0xff2420	1	ram	cat_multi_knob_steps	cpu	docs/studies/multi-knob.md	Step count (1..99) written by ED/EU with P1=8 for MULTI knob (CAT 1909-C p. 7).
 0xff2441	1	ram	active_cw_pitch_code	stock-binary	docs/cat.md	Active CW pitch code (0..75 for 300..1050 Hz) read by KP (CAT 1909-C p. 10).
 0xff2442	2	ram	active_cw_bkin_delay_ms	stock-binary	docs/cat.md	Active CW break-in delay in ms (30..3000) read by SD (CAT 1909-C p. 16).
 0xff244d	1	ram	active_af_gain_value	stock-binary	docs/cat.md	Current AF gain (0..255) returned by AG when CAT override is inactive (CAT 1909-C p. 4).
@@ -213,9 +213,9 @@ address	size	kind	name	evidence	source	note
 0xff893c	1	ram	s_meter_value	stock-binary	docs/cat.md	S-meter reading (0..255) read by SM0 (CAT 1909-C p. 17).
 0xff8a29	1	ram	cw_keyer_playback_ch	stock-binary	docs/cat.md	0-based keyer/message playback channel (0..4) written by KY (CAT 1909-C p. 11).
 0xff8b8e	4	ram	cat_freq_bcd_scratch	stock-binary	docs/cat.md	4-byte packed BCD frequency scratch buffer used by FA/FB/IF/OI (CAT pp. 9-10, 14).
-0xff8cd0	1	ram	vfo_memory_mode_flags	stock-binary	docs/cat.md	VFO/Memory/MT/QMB/QMB-MT/PMS/HOME state bits read by IF/OI (CAT 1909-C pp. 10, 14).
+0xff8cd0	1	ram	vfo_memory_mode_flags	cpu	docs/studies/multi-knob.md	VFO/Memory/MT/QMB/QMB-MT/PMS/HOME state bits read by IF/OI (CAT 1909-C pp. 10, 14).
 0xff8cd2	1	ram	fast_and_lock_flags	stock-binary	docs/cat.md	Bit 7=FAST step (FS, CAT p. 10); bit 5=VFO Dial Lock (LK, CAT p. 11).
-0xff8cd3	1	ram	proc_eq_and_split_flags	stock-binary	docs/cat.md	Bit 0=Parametric Mic EQ (PR1, CAT p. 14), bit 2=Speech Processor (PR0, CAT p. 14), bit 4=SPLIT (ST, CAT p. 17; RI C).
+0xff8cd3	1	ram	proc_eq_and_split_flags	cpu	docs/studies/multi-knob.md	Bit 0=Parametric Mic EQ (PR1, CAT p. 14), bit 2=Speech Processor (PR0, CAT p. 14), bit 4=SPLIT (ST, CAT p. 17; RI C).
 0xff8cd4	1	ram	vox_and_keyer_flags	stock-binary	docs/cat.md	Bit 7=VOX on/off (VX, CAT p. 18); bit 6=CW Keyer on/off (KR, CAT p. 11).
 0xff8ce8	1	ram	cw_pitch_setting	stock-binary	docs/cat.md	Saved CW pitch code (0..75 for 300..1050 Hz) written by KP (CAT 1909-C p. 10).
 0xff8d12	1	ram	apf_freq_offset	stock-binary	docs/cat.md	Signed APF frequency offset (-25..+25 for -250..+250 Hz) read and written by CO03 (CAT 1909-C p. 6).

@@ -167,7 +167,9 @@ class MapAgreementTests(unittest.TestCase):
 
     def test_main_linker_addresses_have_rows(self):
         root = firmware_map.ROOT
-        paths = sorted(root.glob("tests/h8/key_dispatch/*.x"))
+        paths = sorted(root.glob("tests/h8/key_dispatch/*.x")) + sorted(
+            root.glob("tests/h8/multi_knob/*.x")
+        )
         for path in paths:
             with self.subTest(file=path.relative_to(root)):
                 addresses = list(linker_addresses(path.read_text(encoding="utf-8")))
