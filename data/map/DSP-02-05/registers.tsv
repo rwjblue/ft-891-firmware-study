@@ -1,0 +1,53 @@
+address	size	kind	name	evidence	source	note
+0x01800040	4	io	io_intc_evtclr0	manual	https://www.ti.com/lit/ug/sprufe8b/sprufe8b.pdf	C64x+ INTC event clear register 0 (base for EVTCLR0..3 indexed by event >> 5).
+0x01800100	4	io	io_intc_intmux_base	manual	https://www.ti.com/lit/ug/sprufe8b/sprufe8b.pdf	C64x+ INTC interrupt mux base (INTMUX1..3 at +0x04..+0x0c map events to INT4..15).
+0x01c00000	4	io	io_edma3cc_pid	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	EDMA3 channel controller peripheral ID and register block base.
+0x01c02268	4	io	io_edma3cc_ipr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	EDMA3CC shadow region 1 interrupt pending register (IPR).
+0x01c02270	4	io	io_edma3cc_icr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	EDMA3CC shadow region 1 interrupt clear register (ICR).
+0x01c0400c	4	io	io_edma3cc_param0_dst	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	EDMA3CC PaRAM entry 0 destination address register (DST).
+0x01c10000	4	io	io_psc0_revid	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	Power and Sleep Controller 0 (PSC0) revision ID and register base.
+0x01c11100	4	io	io_pllc0_pllctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	PLL Controller 0 control register (PLLCTL) and divider base.
+0x01c1113c	4	io	io_pllc0_pllstat	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	PLL Controller 0 status register (PLLSTAT; bit 0 = GOSTAT).
+0x01c11160	4	io	io_pllc0_plldiv4	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	PLL Controller 0 divider 4 register (PLLDIV4 / SYSCLK4).
+0x01c14120	4	io	io_syscfg_pinmux0	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 0 (PINMUX0).
+0x01c14124	4	io	io_syscfg_pinmux1	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 1 (PINMUX1).
+0x01c14128	4	io	io_syscfg_pinmux2	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 2 (PINMUX2).
+0x01c1412c	4	io	io_syscfg_pinmux3	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 3 (PINMUX3; UART0 pins).
+0x01c14130	4	io	io_syscfg_pinmux4	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 4 (PINMUX4).
+0x01c14134	4	io	io_syscfg_pinmux5	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 5 (PINMUX5; SPI1/ePWM1 pins).
+0x01c1413c	4	io	io_syscfg_pinmux7	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 7 (PINMUX7).
+0x01c14160	4	io	io_syscfg_pinmux16	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 16 (PINMUX16).
+0x01c14164	4	io	io_syscfg_pinmux17	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG pin multiplexing control register 17 (PINMUX17).
+0x01c1417c	4	io	io_syscfg_cfgchip0	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG chip configuration register 0 (CFGCHIP0; PLL_MASTER_LOCK).
+0x01c14180	4	io	io_syscfg_cfgchip1	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SYSCFG chip configuration register 1 (CFGCHIP1; ePWM TBCLKSYNC).
+0x01c42000	4	io	io_uart0_rbr_thr	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 receiver buffer / transmitter holding register (MAIN <-> DSP serial link).
+0x01c42004	4	io	io_uart0_ier	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 interrupt enable register (IER: bit 0=ERBI, bit 1=ETBEI).
+0x01c42008	4	io	io_uart0_iir_fcr	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 interrupt identification (read) / FIFO control (write) register.
+0x01c4200c	4	io	io_uart0_lcr	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 line control register (LCR; 0x03 = 8N1).
+0x01c42014	4	io	io_uart0_lsr	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 line status register (LSR; bit 5 = THRE).
+0x01c42020	4	io	io_uart0_dll	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 divisor LSB latch (DLL = 0x2c).
+0x01c42024	4	io	io_uart0_dlh	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 divisor MSB latch (DLH = 0x01; 16-bit divisor 0x012c = 300).
+0x01c42030	4	io	io_uart0_pwremu_mgmt	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 power and emulation management register (0x6001 enables TX/RX + FREE).
+0x01c42034	4	io	io_uart0_mdr	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	UART0 mode definition register (MDR; 0 = 16x oversampling).
+0x01d00000	4	io	io_mcasp0_rev	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	McASP0 revision ID and register base (audio codec serial interface).
+0x01d000b0	4	io	io_mcasp0_aclkxctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	McASP0 transmit bit clock control register (ACLKXCTL).
+0x01d000b4	4	io	io_mcasp0_ahclkxctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	McASP0 transmit high-frequency clock control register (AHCLKXCTL).
+0x01d01000	4	io	io_mcasp0_afiforev	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	McASP0 audio FIFO (AFIFO) revision ID and register base.
+0x01e26010	4	io	io_gpio_dir01	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	GPIO banks 0 and 1 direction register (DIR01).
+0x01e26018	4	io	io_gpio_set_data01	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	GPIO banks 0 and 1 set output data register (SET_DATA01).
+0x01e2601c	4	io	io_gpio_clr_data01	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	GPIO banks 0 and 1 clear output data register (CLR_DATA01).
+0x01e26020	4	io	io_gpio_in_data01	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	GPIO banks 0 and 1 input data register (IN_DATA01).
+0x01e26088	4	io	io_gpio_dir67	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	GPIO banks 6 and 7 direction register (DIR67).
+0x01e26090	4	io	io_gpio_set_data67	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	GPIO banks 6 and 7 set output data register (SET_DATA67).
+0x01e26094	4	io	io_gpio_clr_data67	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	GPIO banks 6 and 7 clear output data register (CLR_DATA67).
+0x01e27000	4	io	io_psc1_revid	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	Power and Sleep Controller 1 (PSC1) revision ID and register base.
+0x01f02000	4	io	io_epwm1_tbctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	Enhanced PWM 1 time-base control register (TBCTL) and register base.
+0x01f0c000	4	io	io_timer2_revid	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	Timer64P2 revision ID and register base (periodic heartbeat / EDMA watchdog).
+0x01f0e000	4	io	io_spi1_spigcr0	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SPI1 global control register 0 (SPIGCR0) and register base.
+0x01f0e004	4	io	io_spi1_spigcr1	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SPI1 global control register 1 (SPIGCR1).
+0x01f0e00c	4	io	io_spi1_spiint0	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SPI1 interrupt register (SPIINT0).
+0x01f0e014	4	io	io_spi1_spipc0	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SPI1 pin control register 0 (SPIPC0).
+0x01f0e038	4	io	io_spi1_spidat0	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SPI1 shift register 0 (SPIDAT0).
+0x01f0e04c	4	io	io_spi1_spifmt0	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SPI1 data format register 0 (SPIFMT0).
+0x01f0e050	4	io	io_spi1_spifmt1	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SPI1 data format register 1 (SPIFMT1).
+0x01f0e064	4	io	io_spi1_spiintvec1	manual	https://www.ti.com/lit/ds/symlink/tms320c6747.pdf	SPI1 interrupt vector register 1 (SPIINTVEC1; 0x12 = RX full).

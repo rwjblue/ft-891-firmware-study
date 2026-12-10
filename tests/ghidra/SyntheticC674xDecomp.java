@@ -23,6 +23,8 @@ public class SyntheticC674xDecomp extends GhidraScript {
             case "check" -> check(Path.of(args[1]), Path.of(args[2]));
             case "prepare-nomap" -> prepareNoMap();
             case "check-nomap" -> checkNoMap(Path.of(args[1]));
+            case "prepare-flow" -> prepareFlow(Path.of(args[1]));
+            case "check-flow" -> checkFlow(Path.of(args[1]), Path.of(args[2]));
             default -> throw new IllegalArgumentException("Unknown mode: " + args[0]);
         }
     }
@@ -117,6 +119,79 @@ public class SyntheticC674xDecomp extends GhidraScript {
         }
         if (!symbols.isExternalEntryPoint(entry) || getFunctionAt(entry) == null) {
             throw new IllegalStateException("Expected ISTP slot 15 target 0x11802200 to be seeded under --no-map");
+        }
+        Files.writeString(resultPath, "PASS\n");
+    }
+
+    private void prepareFlow(Path mapPath) throws Exception {
+        var memory = currentProgram.getMemory();
+        var asm = Assemblers.getAssembler(currentProgram);
+        // 0x11800040: constant MVK/MVKH + B.S2 B0 trampoline to 0x11800060
+        writeIstpTrampoline(memory, 0x11800040L, 0x11800060L);
+        memory.setInt(toAddr(0x11800050L), 0x00008000); // NOP 5
+        // 0x11800060: saved-B3 leaf return via OR.L2 0x0,B3,B8 -> B.S2 B8
+        asm.assemble(toAddr(0x11800060L), new String[] {
+            "OR.L2 0x0,B3,B8",
+            "MVK.S1 1,A4",
+            "B.S2 B8",
+            "NOP 5"
+        });
+        // 0x11800080: interrupt return via B.S2 IRP reading near-data *+B14[0x1]
+        asm.assemble(toAddr(0x11800080L), new String[] {
+            "LDW.D2 *+B14[0x1],A4",
+            "NOP 4",
+            "B.S2 IRP",
+            "NOP 5"
+        });
+        // 0x118000a0: caller initializing unique constant B14 = 0x118000e0 and calling A3 helper
+        asm.assemble(toAddr(0x118000a0L), new String[] {
+            "MVK.S2 0x00e0,B14",
+            "MVKH.S2 0x1180,B14",
+            "CALLP.S1 0x118000c0,A3",
+            "B.S2 B3",
+            "NOP 5"
+        });
+        // 0x118000c0: A3-link prolog helper returning via B.S2 A3
+        asm.assemble(toAddr(0x118000c0L), new String[] {
+            "B.S2 A3",
+            "NOP 5"
+        });
+        currentProgram.getListing().clearCodeUnits(toAddr(0x11800040L), toAddr(0x118000dfL), false, monitor);
+        Files.writeString(mapPath, String.join("\n",
+            "0x11800000\t64\tfree\tsynth_l2_low\tUnloaded synthetic L2 gap.",
+            "0x11800040\t\tcode\tsynth_trampoline\tSynthetic constant B0 trampoline.",
+            "0x11800080\t\tcode\tsynth_isr\tSynthetic B IRP interrupt handler.",
+            "0x118000a0\t\tcode\tsynth_a3_caller\tSynthetic CALLP A3 caller.",
+            "0x118000e0\t32\tfree\tsynth_l2_dp\tSynthetic near-data BSS span.",
+            "0x118000e4\t4\tram\tsynth_dp_word\tSynthetic near-data B14 global."
+        ) + "\n");
+    }
+
+    private void checkFlow(Path exportDir, Path resultPath) throws Exception {
+        String[] files = {
+            "0x1180/0x11800040.c",
+            "0x1180/0x11800060.c",
+            "0x1180/0x11800080.c",
+            "0x1180/0x118000a0.c",
+            "0x1180/0x118000c0.c"
+        };
+        for (String rel : files) {
+            var path = exportDir.resolve(rel);
+            if (!Files.isRegularFile(path)) {
+                throw new IllegalStateException("Missing expected C674x flow export: " + rel);
+            }
+            var text = Files.readString(path);
+            if (text.contains("jumptable") || text.contains("indirect jump") || text.contains("unaff_B14")) {
+                throw new IllegalStateException("Unexpected C674x warning/B14 in " + rel + ":\n" + text);
+            }
+        }
+        var isrC = Files.readString(exportDir.resolve("0x1180/0x11800080.c"));
+        if (!isrC.contains("synth_dp_word")) {
+            throw new IllegalStateException("Expected resolved B14 symbol in synth_isr:\n" + isrC);
+        }
+        var dataRefs = Files.readString(exportDir.resolve("data-refs.tsv"));
+        if (!dataRefs.contains("\t0x118000e4\tread\tram\tsynth_dp_word\tmap")) {
+            throw new IllegalStateException("Expected resolved B14 data ref in data-refs.tsv:\n" + dataRefs);
         }
         Files.writeString(resultPath, "PASS\n");
     }

@@ -158,3 +158,23 @@ if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticC674xNoMap \
   exit 1
 fi
 echo 'C674x --no-map smoke passed: ISTP roots seeded without promoting unloaded low-L2 reset target'
+
+c674x_flow="$scratch/c674x-flow"
+mkdir -p "$c674x_flow/export"
+dd if=/dev/zero of="$c674x_flow/l2.blank" bs=256 count=1 2>/dev/null
+if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticC674xFlow \
+    -import "$c674x_flow/l2.blank" -loader BinaryLoader -loader-baseAddr 0x11800000 \
+    -processor C6000:LE:32:default -cspec default -max-cpu 1 \
+    -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
+    -preScript SyntheticC674xDecomp.java prepare-flow "$c674x_flow/map.tsv" \
+    -preScript SetupC674x.java "$c674x_flow/setup.result" "$c674x_flow/map.tsv" \
+    -postScript ExportDecomp.java "$c674x_flow/map.tsv" "$c674x_flow/export" 15 \
+      "$c674x_flow/export.result" "--bytes-report=$c674x_flow/bytes.toml" \
+    -postScript SyntheticC674xDecomp.java check-flow "$c674x_flow/export" "$c674x_flow/check.result" \
+    -deleteProject >"$scratch/headless.log" 2>&1 ||
+    ! grep -qx PASS "$c674x_flow/setup.result" || [[ ! -s "$c674x_flow/export.result" ]] ||
+    ! grep -qx PASS "$c674x_flow/check.result"; then
+  tail -n 60 "$scratch/headless.log" >&2
+  exit 1
+fi
+echo 'C674x flow smoke passed: B IRP, saved-B3, A3-link and constant B0 trampolines resolved cleanly'
