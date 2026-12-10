@@ -1,0 +1,58 @@
+address	size	kind	name	evidence	source	note
+0x2b034		code	ui_blink_timer_tick	stock-binary	docs/main-architecture.md	Toggle wait_display_flags bit 0 blink state on 0xff23cf countdown expiry (45 ticks on / 25 ticks off)
+0x2b05c		code	ui_blink_set_on_45	stock-binary	docs/main-architecture.md	Set wait_display_flags bit 0 (blink ON) and reload 0xff23cf to 45 ticks
+0x2b06e		code	ui_blink_set_off_25	stock-binary	docs/main-architecture.md	Clear wait_display_flags bit 0 (blink OFF) and reload 0xff23cf to 25 ticks
+0x2b080		code	vfo_direct_freq_timeout_tick	stock-binary	docs/main-controls.md	Decrement direct-frequency keypad entry timeout 0xff8a34 and call vfo_direct_freq_cancel on expiry
+0x2b0a0		code	memory_temp_channel_timeout_tick	stock-binary	docs/main-vfo-memory.md	Decrement temp-memory preview timer 0xff23d8 and restore original channel on expiry
+0x2b0c0		code	memory_temp_channel_arm	stock-binary	docs/main-vfo-memory.md	Save active channel into 0xff23c2, load preview memory, and arm 10s temp timer (0xff201a bit 6)
+0x2b10a		code	memory_temp_channel_commit	stock-binary	docs/main-vfo-memory.md	Clear temp-memory active bit (0xff201a bit 6) without restoring old channel
+0x2b114		code	memory_temp_channel_rearm_10s	stock-binary	docs/main-vfo-memory.md	Reload 0xff23d8 temp-memory timeout to 1000 ticks (10s) if active
+0x2b122		code	memory_step_holdoff_tick	stock-binary	docs/main-vfo-memory.md	Decrement 16-bit memory-step holdoff timer 0xff23da
+0x2b136		code	memory_step_holdoff_arm_1s	stock-binary	docs/main-vfo-memory.md	Load 100-tick (1s) memory-step holdoff timer 0xff23da
+0x2b142		code	dvs_record_ready_timeout_tick	stock-binary	docs/main-dsp-protocol.md	Decrement 500-tick DVS arming timeout 0xff23dc and clear dvs_status_flags bit 6 on expiry
+0x2b170		code	dvs_record_ready_timeout_arm	stock-binary	docs/main-dsp-protocol.md	Load 500-tick (5s) DVS arming timeout 0xff23dc
+0x2b17c		code	boot_dsp_panel_ready_timer_tick	stock-binary	docs/main-architecture.md	Count down boot-up DSP/PANEL handshake timers 0xff23cc/0xff23cd and latch 0xff200e ready bits
+0x2b1ce		code	boot_ready_timers_init	stock-binary	docs/main-architecture.md	Initialize boot ready timers 0xff23cc and 0xff23cd to 0xff at reset
+0x2b206		code	panel_splash_hold_timer_tick	stock-binary	docs/main-architecture.md	Decrement panel_special_mode_flags bit 1/2 startup hold timer 0xff23fa
+0x2b33c		code	adc_trigger_and_wait_done	stock-binary	docs/main-controls.md	Clear ADCSR ADF, set ADST, poll until conversion completes, and clear ADST
+0x2b572		code	meter_scale_cat_helper	stock-binary	docs/main-controls.md	Scale raw meter byte to CAT 0..255 readout range
+0x2b58c		code	meter_get_rx_smeter_cat	stock-binary	docs/main-controls.md	Return RX S-meter value for CAT AI/SM when not transmitting
+0x2b598		code	meter_get_active_tx_cat	stock-binary	docs/main-controls.md	Dispatch tx_meter_select (0..4) to read active TX meter value for CAT RM0
+0x2b806		code	meter_calc_comp_display	stock-binary	docs/main-controls.md	Compute speech-processor COMP meter reading gated by monitor_refresh_if_enabled
+0x2b88a		code	meter_calc_id_scaled	stock-binary	docs/main-controls.md	Scale PA drain current ID reading for CAT/meter output
+0x2b8e2		code	meter_calc_alc_scaled	stock-binary	docs/main-controls.md	Scale ALC voltage reading for TX meter display and CAT RM4
+0x2bab4		code	meter_tx_power_loop_update	stock-binary	docs/main-controls.md	Capture forward power in alignment mode or update TX power targets/bar every main-loop pass
+0x2bba8		code	tx_power_setting_ptr_for_mode	stock-binary	docs/main-controls.md	Return pointer and limit index for active TX mode/band power setting (HF vs 50 MHz)
+0x2bbd8		code	tx_power_clamp_passthrough	stock-binary	docs/main-controls.md	Small helper clamping/returning TX power value for tx_power_get_effective
+0x2bbda		code	tx_power_get_effective	stock-binary	docs/main-controls.md	Return effective TX power setting in watts (or 100W/mode default in Service Alignment Mode)
+0x2bc2e		code	tx_power_interp_cal_curve	stock-binary	docs/main-controls.md	Interpolate 5-point per-band TX power/ALC calibration curve (5/10/20/50/100W) at 0xff8be3 + band*15
+0x2bce8		code	tx_power_interp_segment_entry	stock-binary	docs/main-controls.md	Entry thunk into tx_power_interp_segment_calc for linear segment interpolation
+0x2bcec		code	tx_power_interp_segment_calc	stock-binary	docs/main-controls.md	Linearly interpolate between two adjacent TX power calibration points
+0x2bd0e		code	tx_power_clamp_min_cal_floor	stock-binary	docs/main-controls.md	Enforce per-band minimum TX power/ALC calibration floor from 0xff8be0/0xff8be2
+0x2bd4c		code	tx_power_cap_10w_for_tuner	stock-binary	docs/main-controls.md	Cap requested TX power to 10 W while ATAS or external tuner is actively tuning
+0x2bd72		code	audio_dac_update_all	stock-binary	docs/main-rf-tx.md	Refresh all 8 Port-A CS5 audio DAC channels (mic/VOX/FM-dev/DATA/beep/monitor levels)
+0x2bd94		code	audio_dac_ch1_tx_gain	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 1 (per-mode TX audio gain via pointer table 0x2bdd0)
+0x2be50		code	audio_dac_ch2_vox_antitrip	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 2 (mic/data anti-trip or auxiliary gain from 0xff8e01/0xff8db1)
+0x2be8c		code	audio_dac_ch3_fm_deviation	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 3 (FM wide/narrow deviation 0xff8c72/0xff8c73, 0.9x with CTCSS/DCS)
+0x2beda		code	audio_dac_ch4_mode_gain	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 4 (secondary per-mode gain via pointer table 0x2bf18)
+0x2bf98		code	audio_dac_ch5_vox_gain	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 5 (mic_vox_gain or data_vox_gain)
+0x2c016		code	audio_dac_ch6_data_out_level	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 6 (DATA/RTTY output level 0xff8d7d)
+0x2c042		code	audio_dac_ch7_aux_out_level	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 7 (auxiliary/AF out level 0xff8d7c)
+0x2c06e		code	audio_dac_ch8_beep_moni_vol	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 8 (beep volume 0xff8dc1, sidetone, or active monitor level)
+0x2c104		code	dac_scale_af_gain_byte	stock-binary	docs/main-rf-tx.md	Scale AF gain byte for af_gain_dac_update
+0x2c10e		code	dac_scale_rf_gain_byte	stock-binary	docs/main-rf-tx.md	Scale RF gain / TX level byte for rf_dac_ch9_rf_gain
+0x2c116		code	dac_scale_menu_level_byte	stock-binary	docs/main-rf-tx.md	Map 0..100 menu/pot level byte to 8-bit DAC code
+0x2c1f6		code	rf_dac_update_all	stock-binary	docs/main-rf-tx.md	Refresh all 10 Port-A latch-4 RF DAC channels via rf_bus_write_16
+0x2c220		code	rf_dac_ch1_band_gain	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 1 (per-band alignment byte 0xff8bab[0xff23ae])
+0x2c254		code	rf_dac_ch2_if_ref	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 2 (inverted sum ~(0xff8ba3 + 0xff8d84))
+0x2c286		code	rf_dac_ch3_carrier_bal	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 3 (alignment byte 0xff8ba4)
+0x2c2ae		code	rf_dac_ch4_if_agc_gain	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 4 (TX 0xff8c6a/0xff8c6b or RX mode-selected gain via rf_dac_if_gain_mode_select)
+0x2c30a		code	rf_dac_if_gain_mode_select	stock-binary	docs/main-rf-tx.md	Select RX IF gain code by operating mode (or scope override when sweeping)
+0x2c356		code	rf_dac_ch5_tx_alc_target	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 5 (alignment override or interpolated TX ALC power target 0xff2403)
+0x2c386		code	rf_dac_ch6_tx_band_drive	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 6 (alignment override or per-band TX drive byte 0xff8bca[0xff23b0])
+0x2c3c2		code	rf_dac_ch7_tx_bias_a	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 7 (alignment override or TX PA bias/control calibration byte)
+0x2c3fe		code	rf_dac_ch8_tx_bias_b	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 8 (alignment override or secondary TX PA bias/control calibration byte)
+0x2c440		code	rf_dac_ch9_rf_gain	stock-binary	docs/main-rf-tx.md	Write RF DAC channel 9 (TX/RX RF gain or carrier level selected by rf_dac_ch9_mode_dispatch)
+0x2c4ca		code	rf_dac_ch9_tx_mode_entry	stock-binary	docs/main-rf-tx.md	Load TX VFO and fall through into rf_dac_ch9_mode_dispatch
+0x2c4ce		code	rf_dac_ch9_mode_dispatch	stock-binary	docs/main-rf-tx.md	Inline jump-table lookup selecting RF DAC channel 9 value for active operating mode
+0x2c52c		code	rf_dac_ch10_init_zero	stock-binary	docs/main-rf-tx.md	Write 0 to RF DAC channel 10 on full synth refresh (vfo_synth_flags bit 2)

@@ -1,0 +1,56 @@
+address	size	kind	name	evidence	source	note
+0x2c66c		code	rx_tx_mode_poll_sync	stock-binary	docs/main-rf-tx.md	Periodic scheduler hook syncing operating-mode dependent hardware/status flags
+0x2c6fe		code	cw_bkin_delay_sync_tick	stock-binary	docs/main-dsp-protocol.md	Copy cw_bkin_delay_setting_ms into active_cw_bkin_delay_ms on 2-tick cadence when changed
+0x2c722		code	cw_pitch_sync_tick	stock-binary	docs/main-dsp-protocol.md	Copy cw_pitch_setting into active_cw_pitch_code, mark VFO dirty, and update CW pitch sidetone
+0x2c758		code	cw_key_speed_sync_tick	stock-binary	docs/main-dsp-protocol.md	Copy cw_key_speed_wpm into active speed cache 0xff8a28 on 2-tick cadence when changed
+0x2c87e		code	tick_accum_10x_reset	stock-binary	docs/main-architecture.md	Zero tick_accum_10x during memory channel step
+0x2c8d2		code	ctcss_dcs_boot_init	stock-binary	docs/main-rf-tx.md	Assert RX audio mute at boot and fall through into ctcss_dcs_sync_mode
+0x2cc4c		code	ctcss_tx_tpu4_start	stock-binary	docs/main-rf-tx.md	Configure TPU4 (io_tpu_tcr_4=0x21, io_tgra_4=0x1ff, io_tier_4=1) for CTCSS TX sine-wave DAC ISR
+0x2cc90		code	ctcss_load_dds_step	stock-binary	docs/main-rf-tx.md	Load 16-bit CTCSS phase increment ctcss_dds_step from table 0x2ccae[ctcss_tone_index]
+0x2cd12		code	ctcss_rx_load_filter_coeffs	stock-binary	docs/main-rf-tx.md	Load 10-byte CTCSS RX Goertzel/filter parameters from 0x2cdae[ctcss_tone_index] and configure TPU4
+0x2cfa2		code	ctcss_rx_clear_state_buf	stock-binary	docs/main-rf-tx.md	Zero 22-byte CTCSS RX tone-detector state buffer at 0xff8b25
+0x2d2ba		code	dcs_lookup_23bit_codeword	stock-binary	docs/main-rf-tx.md	Look up 3-byte (23-bit Golay) DCS codeword from table 0x2d410[dcs_code_index * 3]
+0x2d2e2		code	dcs_rx_load_codeword	stock-binary	docs/main-rf-tx.md	Load active DCS codeword via dcs_lookup_23bit_codeword into RX decoder match registers
+0x2d320		code	dcs_tx_reload_shift_reg	stock-binary	docs/main-rf-tx.md	Reload 23-bit DCS TX shift register (0xff8b5a..0xff8b5c, bit count 0x17) from dcs_lookup_23bit_codeword
+0x2d340		code	dcs_rx_clear_state_buf	stock-binary	docs/main-rf-tx.md	Zero 23-byte DCS RX shift/correlator buffer at 0xff8b43
+0x2d354		code	dcs_rx_tpu4_start	stock-binary	docs/main-rf-tx.md	Configure TPU4 (io_tgra_4=0x50a6, io_tpu_tcr_4=0x20) for DCS RX sampling ISR
+0x2d3a0		code	dcs_tx_tpu4_start_normal	stock-binary	docs/main-rf-tx.md	Clear DCS turn-off bits, init sample counter, and start TPU4 (io_tgra_4=0x2853) for DCS TX
+0x2d3b8		code	dcs_tx_tpu4_start_common	stock-binary	docs/main-rf-tx.md	Configure TPU4 (io_tgra_4=0x2853, io_tpu_tcr_4=0x20) and enable DCS TX DAC ISR
+0x2d3ec		code	dcs_tx_start_turnoff_code	stock-binary	docs/main-rf-tx.md	Set DCS 134.4 Hz turn-off code flags (dcs_isr_flags |= 0x30) and start TPU4 via dcs_tx_tpu4_start_common
+0x2d3fe		code	ctcss_dcs_tpu4_stop_and_center_dac	stock-binary	docs/main-rf-tx.md	Disable TPU4 interrupt (io_tier_4 &= 0xfe) and write mid-scale 0x7f to DAC1 (io_dadr1)
+0x2d648		code	ext_tuner_presence_poll_tick	stock-binary	docs/main-rf-tx.md	Debounce io_porti bit 2 external tuner presence sense and abort tuner if unplugged
+0x2d690		code	tuner_enable_flag_set_and_save	stock-binary	docs/main-rf-tx.md	Set tuner_active_flags bit 0 and VFO clarifier_flags bit 3 (tuner-in-circuit) on TX VFO
+0x2d6a6		code	tuner_enable_flag_clear_and_save	stock-binary	docs/main-rf-tx.md	Clear tuner_active_flags bit 0 and VFO clarifier_flags bit 3 on TX VFO and save to FRAM
+0x2d6c4		code	tuner_is_in_circuit_check	stock-binary	docs/main-rf-tx.md	Check whether external tuner is enabled/in-circuit for active TX VFO
+0x2d6f6		code	ext_tuner_boot_detect	stock-binary	docs/main-rf-tx.md	Detect external tuner via io_porti bit 2 at reset, init SCI6, and start state-6 handshake
+0x2d746		code	ext_tuner_boot_flag_set	stock-binary	docs/main-rf-tx.md	Set 0xff2028 bit 5 during boot key check when external tuner is present and selected
+0x2d778		code	ext_tuner_sync_tx_freq_bcd	stock-binary	docs/main-rf-tx.md	Update TX band check and cache TX frequency BCD in 0xff8940 to detect tuner retune needs
+0x2d7c0		code	ext_tuner_get_state	stock-binary	docs/main-rf-tx.md	Return ext_tuner_state byte
+0x2d7c8		code	ext_tuner_is_idle_or_ready	stock-binary	docs/main-rf-tx.md	Return ext_tuner_state (or ext_tuner_substate when state == 1)
+0x2d81c		code	ext_tuner_is_present_and_ready	stock-binary	docs/main-rf-tx.md	Test wait_timer_flags bits 0 and 5 (external tuner connected and detected)
+0x2d9e2		code	ext_tuner_request_synth_refresh	stock-binary	docs/main-rf-tx.md	Set vfo_synth_flags bit 7 to force synth update after external tuner state change
+0x2db32		code	ext_tuner_finish_and_flush	stock-binary	docs/main-rf-tx.md	Clear wait_tuner_flags bits 5/7, reset ext_tuner_state=0, request synth refresh, and flush VFO
+0x2dbba		code	ext_tuner_start_tune_cycle	stock-binary	docs/main-rf-tx.md	Enter ext_tuner_state=2 substate=0 and transmit SCI6 wakeup frame
+0x2dd42		code	ext_tuner_enter_bypass_state4	stock-binary	docs/main-rf-tx.md	Transition active external tuner into state 4 (bypass) or start detect handshake
+0x2e0b4		code	ext_tuner_handle_abort_request	stock-binary	docs/main-rf-tx.md	Handle external tuner abort during active tune or call ext_tuner_abort_cleanup
+0x2e0f2		code	ext_tuner_abort_cleanup	stock-binary	docs/main-rf-tx.md	Finish external tuner if bit 5 set and clear active wait_tuner_flags
+0x2e128		code	ext_tuner_start_boot_handshake	stock-binary	docs/main-rf-tx.md	Enter ext_tuner_state=6, clear 0xff2028 bits 2..3, and arm 5000-tick SCI6 RX wait
+0x2e28e		code	ext_tuner_wait_timer_tick	stock-binary	docs/main-rf-tx.md	Tick tuner_sci6_timer and return status inside external_tuner_task
+0x2e2ae		code	ext_tuner_wait_rx_or_timeout	stock-binary	docs/main-rf-tx.md	Tick tuner_sci6_timer while waiting for wait_tuner_flags bit 3 RX completion
+0x2e2ca		code	ext_tuner_reset_sci6_and_state	stock-binary	docs/main-rf-tx.md	Reinitialize SCI6, clear wait_tuner_flags bits, and reset ext_tuner_state/substate to 0
+0x2e2fe		code	tuner_sci6_send_cmd_zero_args	stock-binary	docs/main-rf-tx.md	Zero payload bytes 0xff8949/0xff894a and call tuner_sci6_send_3byte
+0x2e396		code	tuner_sci6_set_timer_10	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 10 ticks
+0x2e39c		code	tuner_sci6_set_timer_30	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 30 ticks (0x1e)
+0x2e3a2		code	tuner_sci6_set_timer_50	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 50 ticks (0x32)
+0x2e3a8		code	tuner_sci6_set_timer_100	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 100 ticks
+0x2e3ae		code	tuner_sci6_set_timer_400	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 400 ticks
+0x2e3b4		code	tuner_sci6_set_timer_3000	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 3000 ticks
+0x2e3ba		code	tuner_sci6_set_timer_5000	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 5000 ticks
+0x2e3c0		code	tuner_sci6_set_timer_10000	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 10000 ticks
+0x2e3c6		code	tuner_sci6_set_timer_60000	stock-binary	docs/main-rf-tx.md	Set tuner_sci6_timer to 60000 ticks
+0x2e424		code	tuner_sci6_init_thunk	stock-binary	docs/main-rf-tx.md	Tail-call wrapper forwarding to tuner_sci6_init
+0x2e8dc		code	tx_rx_set_boot_state_11	stock-binary	docs/main-rf-tx.md	Set tx_rx_seq_state to 11 (0x0b) during boot key mode check
+0x2ed64		code	tx_carrier_gate_arm_on_mode_change	stock-binary	docs/main-rf-tx.md	Arm 100-tick TX carrier blanking timer (0xff23fe, cw_spot_flags bit 6) when mode/synth changes
+0x2ed94		code	tx_carrier_gate_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement 0xff23fe TX carrier blanking timer and update tx_carrier_gate_update on expiry
+0x2ee8e		code	tx_rx_get_seq_state_byte	stock-binary	docs/main-rf-tx.md	Return raw tx_rx_seq_state byte
+0x2eebe		code	tx_rx_is_idle_or_rx_check	stock-binary	docs/main-rf-tx.md	Check whether TX/RX sequencer permits front-panel key/dial/playback actions
