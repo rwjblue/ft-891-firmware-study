@@ -1,0 +1,57 @@
+address	size	kind	name	evidence	source	note
+0x11804d48		code	edma3_set_param	stock-binary	docs/dsp.md	TI StarterWare EDMA3SetPaRAM: writes a 32-byte PaRAM entry at base + 0x4000 + param_id * 0x20.
+0x11804e64		code	edma3_request_channel	stock-binary	docs/dsp.md	TI StarterWare EDMA3RequestChannel: enables an EDMA3CC DMA/QDMA channel in DRAE and channel maps.
+0x11805100		code	edma3_init	stock-binary	docs/dsp.md	TI StarterWare EDMA3Init: clears EDMA3CC event, secondary-event, and missed-event registers across all 64 channels.
+0x11805260		code	edma3_enable_transfer	stock-binary	docs/dsp.md	TI StarterWare EDMA3EnableTransfer: sets EESR/EESRH (+0x2240/+0x2244) and clears event error flags (called by dsp_mcasp0_edma_start and dsp_isr_int4).
+0x118055e4		code	edma3_enable_evt_intr	stock-binary	docs/dsp.md	TI StarterWare EDMA3EnableEvtIntr: enables channel completion interrupt in IESR/IESRH (+0x2230/+0x2234).
+0x11809500		code	mcasp_write_fifo_enable	stock-binary	docs/dsp.md	TI StarterWare McASPWriteFifoEnable: configures AFIFO WFIFOCTL (+0x10) on McASP0 FIFO base 0x01d01000.
+0x11809520		code	mcasp_tx_slot_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxTimeSlotSet: writes McASP0 XTDM (+0xb8).
+0x11809548		code	mcasp_tx_status_clear	stock-binary	docs/dsp.md	TI StarterWare McASPTxStatusClear: clears McASP0 XSTAT (+0xc0 = 0xffff).
+0x11809560		code	mcasp_tx_ser_activate	stock-binary	docs/dsp.md	TI StarterWare McASPTxSerActivate: clears XSTAT and releases XSRCLR (GBLCTL bit 10) with status poll.
+0x118095c8		code	mcasp_tx_reset	stock-binary	docs/dsp.md	TI StarterWare McASPTxReset: resets McASP0 TX section via XGBLCTL (+0xa0 = 0).
+0x118095e8		code	mcasp_tx_int_disable	stock-binary	docs/dsp.md	TI StarterWare McASPTxIntDisable: clears interrupt mask bits in XINTCTL (+0xbc).
+0x11809614		code	mcasp_tx_frame_sync_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPTxFrameSyncCfg: writes McASP0 AFSXCTL (+0xac).
+0x1180962c		code	mcasp_tx_fmt_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxFmtSet: writes McASP0 XFMT (+0xa8).
+0x11809638		code	mcasp_tx_fmt_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxFmtMaskSet: writes McASP0 XMASK (+0xa4).
+0x11809680		code	mcasp_tx_enable	stock-binary	docs/dsp.md	TI StarterWare McASPTxEnable: releases TX state machine and frame sync (GBLCTL XSMRST/XFRST) with poll.
+0x118096ec		code	mcasp_tx_clk_start	stock-binary	docs/dsp.md	TI StarterWare McASPTxClkStart: releases TX high-frequency and bit clocks (GBLCTL XHCLKRST/XCLKRST) with poll.
+0x11809784		code	mcasp_tx_clk_polarity_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxClkPolaritySet: sets CLKXP bit 7 in McASP0 ACLKXCTL (+0xb0).
+0x118097a0		code	mcasp_tx_clk_check_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPTxClkCheckConfig: configures McASP0 TX clock-check register XCLKCHK.
+0x11809824		code	mcasp_ser_tx_set	stock-binary	docs/dsp.md	TI StarterWare McASPSerializerTxSet: sets SRCTL[n] (+0x180 + n*4) to transmit mode.
+0x1180984c		code	mcasp_ser_rx_set	stock-binary	docs/dsp.md	TI StarterWare McASPSerializerRxSet: sets SRCTL[n] (+0x180 + n*4) to receive mode.
+0x11809894		code	mcasp_rx_slot_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxTimeSlotSet: writes McASP0 RTDM (+0x78).
+0x118098a8		code	mcasp_rx_status_clear	stock-binary	docs/dsp.md	TI StarterWare McASPRxStatusClear: clears McASP0 RSTAT (+0x80 = 0xffff).
+0x118098c0		code	mcasp_rx_ser_activate	stock-binary	docs/dsp.md	TI StarterWare McASPRxSerActivate: clears RSTAT and releases RSRCLR (GBLCTL bit 2) with status poll.
+0x1180990c		code	mcasp_rx_reset	stock-binary	docs/dsp.md	TI StarterWare McASPRxReset: resets McASP0 RX section via RGBLCTL (+0x60 = 0).
+0x11809928		code	mcasp_rx_int_disable	stock-binary	docs/dsp.md	TI StarterWare McASPRxIntDisable: clears interrupt mask bits in RINTCTL (+0x7c).
+0x11809958		code	mcasp_rx_frame_sync_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPRxFrameSyncCfg: writes McASP0 AFSRCTL (+0x6c).
+0x11809970		code	mcasp_rx_fmt_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxFmtSet: writes McASP0 RFMT (+0x68).
+0x11809978		code	mcasp_rx_fmt_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxFmtMaskSet: writes McASP0 RMASK (+0x64).
+0x118099c0		code	mcasp_rx_enable	stock-binary	docs/dsp.md	TI StarterWare McASPRxEnable: releases RX state machine and frame sync (GBLCTL RSMRST/RFRST) with poll.
+0x11809a38		code	mcasp_rx_clk_start	stock-binary	docs/dsp.md	TI StarterWare McASPRxClkStart: releases RX high-frequency and bit clocks (GBLCTL RHCLKRST/RCLKRST) with poll.
+0x11809ac0		code	mcasp_rx_clk_polarity_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxClkPolaritySet: sets CLKRP bit 7 in McASP0 ACLKRCTL (+0x70).
+0x11809ad8		code	mcasp_rx_clk_check_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPRxClkCheckConfig: configures McASP0 RX clock-check register RCLKCHK.
+0x11809af4		code	mcasp_rx_clk_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPRxClkCfg: configures McASP0 ACLKRCTL (+0x70) and AHCLKRCTL (+0x74) dividers and clock source.
+0x11809b54		code	mcasp_read_fifo_enable	stock-binary	docs/dsp.md	TI StarterWare McASPReadFifoEnable: configures AFIFO RFIFOCTL (+0x18) on McASP0 FIFO base 0x01d01000.
+0x11809b74		code	mcasp_pin_mcasp_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinMcASPSet: clears pin bits in PFUNC (+0x10) to select McASP function.
+0x11809ba0		code	mcasp_pin_dir_output_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinDirOutputSet: sets output direction bits in PDIR (+0x14).
+0x11809bb0		code	mcasp_pin_dir_input_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinDirInputSet: clears output direction bits in PDIR (+0x14) for input pins.
+0x1180f868		code	dsp_edma3_audio_setup	stock-binary	docs/dsp.md	Requests EDMA3CC audio RX/TX DMA channels and programs PaRAM sets (called by dsp_mcasp0_edma_start).
+0x118136e0		code	epwm_tb_sync_disable	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTimebaseSyncDisable: clears PHSEN bit 2 in ePWM TBCTL (+0x00).
+0x118136e8		code	epwm_tb_pwm_freq_cfg	stock-binary	docs/dsp.md	TI StarterWare EHRPWMPWMOpFreqSet: sets ePWM TBPRD and counter mode from clock/PWM frequencies.
+0x11813774		code	epwm_tz_trip_disable	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTZTripEventDisable: clears CBC/OSHT trip bits in ePWM TZSEL (+0x24).
+0x118137a8		code	epwm_tb_emulation_mode_set	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTBEmulationModeSet: sets FREE_SOFT bits 15:14 in ePWM TBCTL (+0x00).
+0x118137c0		code	epwm_tb_sync_out_mode_set	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTimebaseSyncOutModeSet: sets SYNCOSEL bits 5:4 in ePWM TBCTL (+0x00).
+0x118137d4		code	epwm_tb_clk_freq_cfg	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTimebaseClkConfig: computes and sets ePWM TBCTL clock prescalers.
+0x11813824		code	epwm_load_cmpa	stock-binary	docs/dsp.md	TI StarterWare EHRPWMLoadCMPA: writes ePWM CMPA (+0x12) with shadow/immediate load control (called by dsp_epwm1_set_duty).
+0x11813874		code	epwm_load_cmpb	stock-binary	docs/dsp.md	TI StarterWare EHRPWMLoadCMPB: writes ePWM CMPB (+0x14) with shadow/immediate load control.
+0x118138c8		code	epwm_db_noop	stock-binary	docs/dsp.md	Empty ePWM dead-band helper stub (single B B3 return) called during dsp_epwm1_init.
+0x118138cc		code	epwm_db_output_mode_set	stock-binary	docs/dsp.md	TI StarterWare EHRPWMDBOutput: sets OUT_MODE bits 1:0 in ePWM DBCTL (+0x1e).
+0x118138f0		code	epwm_aq_action_on_a_cfg	stock-binary	docs/dsp.md	TI StarterWare EHRPWMConfigureAQActionOnA: writes ePWM AQCTLA (+0x16) action-qualifier events.
+0x11813950		code	epwm_chopper_disable	stock-binary	docs/dsp.md	TI StarterWare EHRPWMChopperDisable: clears CHPEN bit 0 in ePWM PCCTL (+0x3c).
+0x11814200		code	dsp_pllc0_delay	stock-binary	docs/dsp.md	Busy-wait settling delay loop called during PLLC0 configuration in dsp_pllc0_init.
+0x11816300		code	timer_period_set	stock-binary	docs/dsp.md	TI StarterWare TimerPeriodSet: writes Timer64P PRD12 (+0x18) / PRD34 (+0x1c).
+0x11816324		code	timer_int_status_clear	stock-binary	docs/dsp.md	TI StarterWare TimerIntStatusClear: clears pending Timer64P status bits in INTCTLSTAT (+0x44, called by dsp_isr_int4).
+0x11816354		code	timer_int_enable	stock-binary	docs/dsp.md	TI StarterWare TimerIntEnable: enables Timer64P interrupt bits in INTCTLSTAT (+0x44).
+0x11816380		code	timer_enable	stock-binary	docs/dsp.md	TI StarterWare TimerEnable: sets ENAMODE bits in Timer64P TCR (+0x20).
+0x118163b0		code	timer_configure	stock-binary	docs/dsp.md	TI StarterWare TimerConfigure: resets TIM12/TIM34 and configures Timer64P TCR (+0x20) / TGCR (+0x24).

@@ -1,0 +1,42 @@
+address	size	kind	name	evidence	source	note
+0x11802320		code	dsp_rx_if_filter_stage_load	stock-binary	docs/dsp.md	Loads active RX IF filter stage pointer and biquad metadata into the filter descriptor (called by dsp_rx_if_filter_ssb_build and dsp_rx_if_filter_fm_width).
+0x1180cfe0		code	c6xabi_divd	stock-binary	docs/dsp.md	Double-precision IEEE division helper called by c6xabi_math_log_d.
+0x1180fc40		code	dsp_ctcss_init	stock-binary	docs/dsp.md	Zeroes the 1024-sample CTCSS buffer (0x1182e578), biquad history (0x1182e540), and detector state (called by dsp_rx_if_filter_run).
+0x11810660		code	c6xabi_divf_soft	stock-binary	docs/dsp.md	TI C6000 IEEE single-precision software division helper (called by tanf, CW envelope, TX baseband, and RX HCUT/LCUT).
+0x11811a70		code	dsp_dc_blocker_step	stock-binary	docs/dsp.md	1-pole floating-point DC-blocking high-pass filter (pole 0.999) shared by AM demodulator, TX baseband, and AM/SSB modulators.
+0x11813960		code	c6xabi_sinf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision sinf() (1/pi range reduction + polynomial) called by Notch, Contour, and TX EQ coefficient builders.
+0x11813ba0		code	c6xabi_math_log_d	stock-binary	docs/dsp.md	Double-precision transcendental log helper called by c6xabi_log10_d (uses c6xabi_frexp_d, c6xabi_ldexp_d, and c6xabi_divd).
+0x11813dc0		code	c6xabi_cosf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision cosf() (pi/2 shift + polynomial) called by dsp_apf_coeff_calc.
+0x11813fe0		code	c6xabi_tanf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision tanf() (2/pi range reduction) called by APF, Manual Notch, and filter coefficient builders.
+0x118141e0		code	c6xabi_delay_loop	stock-binary	docs/dsp.md	Short SPLOOPW delay helper called by c6xabi_tanf.
+0x11814420		code	c6xabi_atanf_poly	stock-binary	docs/dsp.md	Single-precision arctangent polynomial helper (Cody-Waite coefficients) called by c6xabi_divd.
+0x11814620		code	c6xabi_atan2f	stock-binary	docs/dsp.md	Single-precision atan2f() phase discriminator called by dsp_rx_demod_fm_run.
+0x118147e0		code	dsp_nco_sin_step	stock-binary	docs/dsp.md	Advances a floating-point NCO phase accumulator and returns sin(phase) via dsp_math_sinf.
+0x118148b0		code	dsp_nco_cos_step	stock-binary	docs/dsp.md	Advances a floating-point NCO phase accumulator and returns cos(phase) via dsp_math_cosf (6 callers across RX/TX NCOs).
+0x11814c10		code	dsp_fir_step_mod	stock-binary	docs/dsp.md	Circular-buffer floating-point FIR convolution step using c6xabi_remi wrap (called by dsp_apf_coeff_calc).
+0x11814cc0		code	c6xabi_sqrtf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision sqrtf() (frexpf/sqrt(0.5)/ldexpf) called by AGC, TX speech processor, AF chain, and scope gain.
+0x118151ac		code	c6xabi_pow10f	stock-binary	docs/dsp.md	Single-precision 10^x (16/log10(2) scaling) dB-to-linear helper called by AGC and TX speech processor.
+0x11815360		code	c6xabi_expf	stock-binary	docs/dsp.md	Single-precision expf() (16/ln(2) scaling) called by dsp_agc_update.
+0x118154a0		code	c6xabi_log10f	stock-binary	docs/dsp.md	Single-precision log10f() (log10(e) scaling) called by AGC, TX COMP meter, and scope gain.
+0x118158c0		code	c6xabi_ldexp_d	stock-binary	docs/dsp.md	TI C6000 RTS double-precision ldexp() exponent scaler called by c6xabi_math_log_d.
+0x11815dc0		code	dsp_math_cosf	stock-binary	docs/dsp.md	Fast single-precision cosine approximation (pi/2 folding) called by dsp_nco_cos_step.
+0x11815ef4		code	dsp_math_sinf	stock-binary	docs/dsp.md	Fast single-precision sine approximation (1/pi folding) called by dsp_nco_sin_step.
+0x11816100		code	c6xabi_ldexpf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision ldexpf() exponent scaler called by c6xabi_sqrtf.
+0x11816200		code	dsp_fft_radix2	stock-binary	docs/dsp.md	Radix-2 complex FFT butterfly engine shared by dsp_cw_zerobeat_fft_run and dsp_ctcss_detect.
+0x118166a0		code	c6xabi_frexpf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision frexpf() mantissa/exponent splitter called by c6xabi_sqrtf.
+0x11816940		code	c6xabi_divu	stock-binary	docs/dsp.md	TI C6000 RTS unsigned 32-bit integer division (__c6xabi_divu) called by ePWM clock/period config helpers.
+0x11816a00		code	c6xabi_remi	stock-binary	docs/dsp.md	TI C6000 RTS signed 32-bit integer remainder (__c6xabi_remi) called by dsp_fir_step_mod.
+0x11816ac0		code	dsp_fft_bitrev	stock-binary	docs/dsp.md	Complex FFT bit-reversal permutation pass shared by dsp_cw_zerobeat_fft_run and dsp_ctcss_detect.
+0x11816b80		code	c6xabi_mpy32_hi	stock-binary	docs/dsp.md	32x32-bit fixed-point high-word multiply helper called by c6xabi_divf_soft.
+0x11816c20		code	dsp_memcpy	stock-binary	docs/dsp.md	TI C6000 C runtime memcpy(dst, src, len) called by dsp_auto_init, dsp_auto_notch_run, and dsp_rx_if_filter_am_fm_apply.
+0x11816cc0		code	c6xabi_frexp_d	stock-binary	docs/dsp.md	TI C6000 RTS double-precision frexp() mantissa/exponent splitter called by c6xabi_math_log_d.
+0x11816d60		code	dsp_fast_sqrtf	stock-binary	docs/dsp.md	Fast single-precision square-root helper called by dsp_rx_demod_am_run.
+0x11816e80		code	c6xabi_roundf	stock-binary	docs/dsp.md	Single-precision rounding helper (+/-0.5 + c6xabi_modff) called by sinf, cosf, and tanf.
+0x11817040		code	dsp_fft_buf_clear	stock-binary	docs/dsp.md	Zeroes the shared FFT working buffer at 0x118288a0 during dsp_audio_pipeline_init.
+0x11817080		code	c6xabi_is_zero_d	stock-binary	docs/dsp.md	Double-precision zero/denormal/NaN classifier called by c6xabi_divd.
+0x118170c0		code	c6xabi_is_zero_f	stock-binary	docs/dsp.md	Single-precision zero/denormal/NaN classifier called by c6xabi_divf_soft.
+0x11817180		code	dsp_copy_float_block	stock-binary	docs/dsp.md	Copies a 32-bit float block (called by dsp_rx_if_filter_am_fm_apply).
+0x118171c0		code	c6xabi_log10_d	stock-binary	docs/dsp.md	Double-precision base-10 log scaling (ln(10)) helper called by dsp_scope_gain_update.
+0x118173c0		code	c6xabi_truncf	stock-binary	docs/dsp.md	Single-precision truncation wrapper calling c6xabi_modff (used by sinf, cosf, and tanf).
+0x118173e0		code	c6xabi_abort	stock-binary	docs/dsp.md	TI C6000 C runtime abort() thunk branching to c6xabi_halt (called by dsp_exit).
+0x118173e4		code	c6xabi_halt	stock-binary	docs/dsp.md	TI C6000 C runtime C$$EXIT infinite halt loop at end of .text.
