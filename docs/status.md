@@ -19,7 +19,7 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 ## Board-by-board summary
 
-*Static analysis snapshot baselines: MAIN at commit `2ccdb23b` (100% MAIN function, RAM & ROM lookup-table naming milestone; matches current MAIN map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), PANEL at commit `2ccdb23b` (100% PANEL function, RAM & genuine ROM table/font/artwork naming milestone; matches current PANEL map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `b14fd0ee` (100% DSP function, genuine RAM & flash-ref naming milestone; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
+*Static analysis snapshot baselines: MAIN at commit `2ccdb23b` (100% MAIN function, RAM & ROM lookup-table naming milestone; evidence-only map edit since, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), PANEL at commit `2ccdb23b` (100% PANEL function, RAM & genuine ROM table/font/artwork naming milestone; matches current PANEL map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `b14fd0ee` (100% DSP function, genuine RAM & flash-ref naming milestone; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
@@ -59,11 +59,11 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 
 | Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **MAIN 01-10** | 373 | 2,406 | 8 | 0 | 28\* | 2,815 |
+| **MAIN 01-10** | 373 | 2,399 | 8 | 0 | 35\* | 2,815 |
 | **PANEL 01-01** | 373 | 437 | 28 | 0 | 1\* | 839 |
 | **DSP 02-05** | 52 | 683 | 0 | 0 | 0 | 735 |
 
-*\*Every stock firmware symbol previously imported from `fventuri/891flash` has been independently verified against the decoded stock images and promoted to `stock-binary`. The remaining `upstream` rows are solely community patch allocations outside stock firmware: 20 patch-cave placements in MAIN erased flash (`0x2f130`–`0x2fe00`), 7 MAIN patch-scratch RAM buffers (`0xff6200`, `0xff8f00`–`0xff8f20`), 1 MAIN heuristic RAM bound (`0xff8e37`), and 1 PANEL patch-cave placement (`0xc640`).*
+*\*Every verified stock symbol previously imported from `fventuri/891flash` has been promoted to `stock-binary`. The remaining `upstream` rows are 28 MAIN community patch allocations/bounds outside stock firmware (20 patch caves in erased flash `0x2f130`–`0x2fe00`, 7 patch-scratch RAM buffers `0xff6200`/`0xff8f00`–`0xff8f20`, 1 heuristic RAM bound `0xff8e37`), 7 inherited MAIN `upstream`-named rows (`display_task`, `mode_change_task`/`mode_change_call`, `frequency_tx_task`, `dial_motion_flags`, `main_dial_counter`/`dial_shadow_reference`) whose upstream labels differ from verified stock behavior documented in [MAIN core architecture](main-architecture.md), and 1 PANEL patch-cave placement (`0xc640`).*
 
 ## Subsystem comprehension matrix
 
