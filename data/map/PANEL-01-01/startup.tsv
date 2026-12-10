@@ -1,0 +1,7 @@
+address	size	kind	name	evidence	source	note
+0x1212		code	panel_hardware_init	stock-binary	docs/panel.md	Applies the 317-entry register init table at 0x12b0, configures TPU3 base tick (TGRA=0x56b7), clears io_isr, and arms the watchdog.
+0x12b0	951	data	panel_register_init_table	stock-binary	docs/panel.md	317 three-byte (addr_hi, addr_lo, value) register initialization tuples applied by panel_hardware_init.
+0x1668		code	panel_ram_clear	stock-binary	docs/panel.md	Zeroes 40,926 bytes of application RAM from 0xff2002 through 0xffbfdf at boot.
+0x1686		code	wait_five_ticks	stock-binary	docs/panel.md	Services watchdog, resets tick_isr_counter, and waits for 5 TGI3A base ticks.
+0x16aa		code	delay_short_nested	stock-binary	docs/panel.md	Nested 10x14 busy-wait loop used after SCI4 bit-rate setup.
+0x16bc		code	delay_40_iters	stock-binary	docs/panel.md	40-iteration busy-wait loop used for the LCD hardware reset pulse.

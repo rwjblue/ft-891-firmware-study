@@ -1,0 +1,161 @@
+address	size	kind	name	evidence	source	note
+0xff2000	1	ram	input_scan_divider	stock-binary	docs/panel.md	10-tick divider decremented in vector_tgi3a to pace scan_key_ports and encoders_poll.
+0xff2002	4	ram	rx_ring_read_ptr	stock-binary	docs/panel.md	Read pointer into rx_ring_buffer consumed by link_rx_dispatch.
+0xff2006	4	ram	rx_ring_write_ptr	stock-binary	docs/panel.md	Write pointer into rx_ring_buffer advanced by vector_rxi4.
+0xff200a	400	ram	rx_ring_buffer	stock-binary	docs/panel.md	400-byte circular queue holding length-prefixed verified MAIN-to-PANEL frames (0xff200a..0xff2199).
+0xff219a	20	ram	tx_frame_buffer	stock-binary	docs/panel.md	Outbound PANEL-to-MAIN frame buffer holding [cmd][payload][sum8] streamed by vector_txi4.
+0xff21ae	1	ram	tx_frame_length	stock-binary	docs/panel.md	Total byte length of the active frame in tx_frame_buffer.
+0xff21af	1	ram	tx_frame_index	stock-binary	docs/panel.md	Current byte index transmitted by vector_txi4.
+0xff21b0	400	ram	rx_staging_buffer	stock-binary	docs/panel.md	Staging buffer assembling one inbound SCI4 command and payload before checksum verification.
+0xff2340	2	ram	rx_expected_length	stock-binary	docs/panel.md	Expected payload byte count of the frame currently being received by vector_rxi4.
+0xff2342	2	ram	rx_received_count	stock-binary	docs/panel.md	Payload bytes received so far for the current SCI4 frame.
+0xff2344	1	ram	rx_running_checksum	stock-binary	docs/panel.md	Running 8-bit modular sum of command and payload bytes computed by vector_rxi4.
+0xff2346	182	ram	rx_dispatch_base_payload	stock-binary	docs/panel.md	First 182 payload bytes of the frame popped by link_rx_dispatch.
+0xff23fc	202	ram	rx_dispatch_ext_payload	stock-binary	docs/panel.md	Extended payload bytes (starting at offset 182) popped by link_rx_dispatch.
+0xff24d6	2	ram	rx_ring_write_snapshot	stock-binary	docs/panel.md	Low 16 bits of rx_ring_write_ptr captured when popping a frame in link_rx_dispatch.
+0xff24d8	6	ram	tx_boot_version_header	stock-binary	docs/panel.md	6-byte version prefix (0x01, 0x01, 0, 0, 0, 0) for the 14-byte 0xf0 ready packet.
+0xff24de	6	ram	tx_last_control_report	stock-binary	docs/panel.md	Last transmitted 6-byte 0xe0 control payload (also bytes 6..11 of 0xf0).
+0xff24e4	2	ram	tx_last_encoder_report	stock-binary	docs/panel.md	Last transmitted 2-byte 0xe1 encoder payload (also bytes 12..13 of 0xf0).
+0xff24e6	1	ram	tx_pending_keys_port0	stock-binary	docs/panel.md	Pending key port 0 byte queued for comparison before sending 0xe0.
+0xff24e7	1	ram	tx_pending_keys_port1	stock-binary	docs/panel.md	Pending key port 1 byte queued for comparison before sending 0xe0.
+0xff24e8	1	ram	tx_pending_adc_an0	stock-binary	docs/panel.md	Hysteresis-filtered AN0 high byte queued for 0xe0.
+0xff24e9	1	ram	tx_pending_encoder3	stock-binary	docs/panel.md	Pending 3rd rotary encoder low byte queued for 0xe0.
+0xff24ea	1	ram	tx_pending_fffba2_bit4	stock-binary	docs/panel.md	Pending bit 0 sampled from 0xfffba2 bit 4 queued for 0xe0.
+0xff24eb	1	ram	tx_pending_control_pad	stock-binary	docs/panel.md	Zero-initialized 6th byte of the 0xe0 control payload.
+0xff24ec	1	ram	tx_pending_encoder1	stock-binary	docs/panel.md	Pending encoder 1 low byte queued for 0xe1.
+0xff24ed	1	ram	tx_pending_encoder2	stock-binary	docs/panel.md	Pending encoder 2 low byte queued for 0xe1.
+0xff24ee	1	ram	rx_frame_state	stock-binary	docs/panel.md	SCI4 RX parser state (0=idle, 1=payload, 2=checksum, 3=discard).
+0xff24ef	1	ram	rx_frame_timeout	stock-binary	docs/panel.md	Inter-byte RX timeout counter decremented by link_rx_timeout_tick.
+0xff24f0	1	ram	tx_pacing_timer	stock-binary	docs/panel.md	Post-TX pacing and inter-retry delay counter decremented in link_tx_service.
+0xff24f1	1	ram	tx_ack_timeout	stock-binary	docs/panel.md	ACK wait timeout counter decremented by link_tx_ack_timeout_tick.
+0xff24f2	1	ram	tx_retry_subcounter	stock-binary	docs/panel.md	Sub-counter pacing 3x10-tick wait intervals before retransmitting 0xe0.
+0xff24f4	1	ram	tx_retry_remaining	stock-binary	docs/panel.md	Remaining transmit attempts for 0xe0 (initialized to 3 in link_tx_frame: 1 initial send plus up to 2 retries).
+0xff28b6	4	ram	sprite_page_ptr	stock-binary	docs/panel.md	Active framebuffer page base pointer saved during blit_sprite_masked.
+0xff28bb	1	ram	freq_digit_stride	stock-binary	docs/panel.md	Horizontal pixel stride between frequency digits in render_frequency_digits.
+0xff28bc	1	ram	freq_dot_stride	stock-binary	docs/panel.md	Horizontal pixel stride after decimal points in render_frequency_digits.
+0xff28bd	1	ram	render_bit_offset	stock-binary	docs/panel.md	Vertical bit offset (0..7) within an LCD page for text and sprite blitters.
+0xff28be	1	ram	render_char_count	stock-binary	docs/panel.md	Character count consumed by render_text_loop and render_frequency_digits.
+0xff28bf	1	ram	render_sprite_width	stock-binary	docs/panel.md	Sprite column width in pixels consumed by blit_sprite_masked and blit_sprite_9px.
+0xff28c0	1	ram	render_sprite_height	stock-binary	docs/panel.md	Sprite height byte loaded by load_sprite_descriptor.
+0xff28c2	1	ram	lcd_init_delay	stock-binary	docs/panel.md	5-base-tick startup countdown before tick_lcd_init_delay calls lcd_hardware_init.
+0xff28c4	1	ram	blink_active_slot	stock-binary	docs/panel.md	Active blinking softkey bitmask (1/2/4) or text-edit cursor position.
+0xff28c5	10	ram	render_scratch_text	stock-binary	docs/panel.md	10-byte scratch string buffer for formatted frequencies, voltages, popup numbers, and softkeys.
+0xff28d1	4	ram	freq_bcd_scratch	stock-binary	docs/panel.md	4-byte BCD staging buffer used by format_main_frequency and format_sub_frequency.
+0xff28df	1	ram	render_current_x	stock-binary	docs/panel.md	Advancing horizontal column coordinate inside render_text_loop.
+0xff28e0	1	ram	grid_row_item_count	stock-binary	docs/panel.md	Number of items in the current function-grid row.
+0xff28e1	1	ram	list_selected_row	stock-binary	docs/panel.md	Selected row index on menu, edit, and quick-list screens.
+0xff28e2	1	ram	render_char_stride	stock-binary	docs/panel.md	Horizontal character pitch in pixels inside render_text_loop.
+0xff28e3	1	ram	grid_box_pitch	stock-binary	docs/panel.md	Horizontal pixel spacing between function-grid boxes.
+0xff28e4	1	ram	grid_or_scope_param	stock-binary	docs/panel.md	Cursor step in function-grid screens or span index 0..4 on the scope screen.
+0xff28e6	1	ram	popup_width_half_span	stock-binary	docs/panel.md	Half-width offset in pixels computed for the DSP WIDTH popup bar.
+0xff28e9	1	ram	dsp_write_sync_count	stock-binary	docs/panel.md	Count of 0x5a sync bytes received before entering DSP WRITE MODE.
+0xff28ea	1	ram	startup_message_flags	stock-binary	docs/panel.md	Command 0x70 flags: low nibble is hold seconds; bit 7 enables flashing indicator and 5 s hold.
+0xff28f5	2	ram	startup_voltage_bcd	stock-binary	docs/panel.md	Two packed-BCD voltage bytes received in command 0x70 for message_text_draw.
+0xff28f7	100	ram	four_line_message_buf	stock-binary	docs/panel.md	Command 0x71 text buffer (17-char header at +0; three 20-char lines at +20, +40, +60).
+0xff295b	1	ram	op_vfo_mem_kind	stock-binary	docs/panel.md	Operating base byte 0: 0=blank, 1=VFO icon, >=2=memory channel.
+0xff295c	1	ram	op_vfoa_mode	stock-binary	docs/panel.md	Operating base byte 1: VFO-A mode index into mode_label_table.
+0xff295d	1	ram	op_vfob_mode	stock-binary	docs/panel.md	Operating base byte 2: VFO-B mode index into mode_label_table.
+0xff295e	1	ram	op_vfo_flags	stock-binary	docs/panel.md	Operating base byte 3: bit 7 selects VFO-B, bit 6 enables sub alpha tag, bits 1..0 set memory digit count.
+0xff295f	1	ram	op_contrast_and_pwm3	stock-binary	docs/panel.md	Operating base byte 4: high nibble sets LCD contrast, low nibble sets third PWM channel.
+0xff2960	1	ram	op_pwm_tmr0_tmr1	stock-binary	docs/panel.md	Operating base byte 5: high nibble sets TMR0 PWM, low nibble sets TMR1 PWM.
+0xff2961	1	ram	op_display_attr	stock-binary	docs/panel.md	Operating base byte 6: softkey page marker, memory-box invert (bit 6), and sub-VFO icon bit 5.
+0xff2962	1	ram	op_overlay_flags	stock-binary	docs/panel.md	Operating base byte 7: QMB, DSP popup, and toast overlay enable/position bits.
+0xff2963	1	ram	op_dsp_popup_kind	stock-binary	docs/panel.md	Operating base byte 8: DSP/SQL popup selector 0..7.
+0xff2964	1	ram	op_dsp_popup_val_hi	stock-binary	docs/panel.md	Operating base byte 9: high byte of DSP popup value.
+0xff2965	1	ram	op_dsp_popup_val_lo	stock-binary	docs/panel.md	Operating base byte 10: low byte of DSP popup value (or 8-bit DNR/SQL level).
+0xff2966	1	ram	op_qmb_index	stock-binary	docs/panel.md	Operating base byte 11: QMB overlay index 0..5.
+0xff2967	1	ram	op_meter_mode	stock-binary	docs/panel.md	Operating base byte 12: peak-hold bits 7..6, TX/RX select bit 4, TX scale bits 2..0.
+0xff2968	1	ram	op_meter_value	stock-binary	docs/panel.md	Operating base byte 13: raw meter level 0..255 scaled to 0..98 columns.
+0xff2969	1	ram	op_screen_mode_flags	stock-binary	docs/panel.md	Operating base byte 14: bit 7 selects scope after startup hold; bit 0 drives io_p1dr bit 3 in lcd_flush.
+0xff296b	3	ram	op_mem_channel_text	stock-binary	docs/panel.md	Operating base bytes 16..18: 3-character memory channel number.
+0xff296e	1	ram	op_main_freq_flags	stock-binary	docs/panel.md	Operating base byte 19: decimal dots, leading-zero blanking, 10 Hz display, and alpha-tag select.
+0xff296f	4	ram	op_main_freq_bcd	stock-binary	docs/panel.md	Operating base bytes 20..23: 8 packed BCD digits for main VFO frequency.
+0xff2973	12	ram	op_alpha_tag_text	stock-binary	docs/panel.md	Operating base bytes 24..35: 12-character memory alpha tag.
+0xff297f	1	ram	op_sub_freq_flags	stock-binary	docs/panel.md	Operating base byte 36: sub frequency format bits plus alpha-tag (bit 1) and text-line (bit 0) selects.
+0xff2980	4	ram	op_sub_freq_bcd	stock-binary	docs/panel.md	Operating base bytes 37..40: 8 packed BCD digits for sub VFO frequency.
+0xff2984	15	ram	op_sub_text_line	stock-binary	docs/panel.md	Operating base bytes 41..55: 15-character sub-display text line.
+0xff2993	4	ram	op_status_badge_l0	stock-binary	docs/panel.md	Left status badge slot 0 (page 0): [flags, c0, c1, c2].
+0xff2997	4	ram	op_status_badge_l1	stock-binary	docs/panel.md	Left status badge slot 1 (page 1): [flags, c0, c1, c2].
+0xff299b	4	ram	op_status_badge_l2	stock-binary	docs/panel.md	Left status badge slot 2 (page 2): [flags, c0, c1, c2].
+0xff299f	4	ram	op_status_badge_l3	stock-binary	docs/panel.md	Left status badge slot 3 (page 3): [flags, c0, c1, c2].
+0xff29a3	4	ram	op_status_badge_l4	stock-binary	docs/panel.md	Left status badge slot 4 (page 4): [flags, c0, c1, c2].
+0xff29a7	1	ram	op_lock_icon_flag	stock-binary	docs/panel.md	Operating base byte 76: bit 7 enables bottom-left LOCK icon.
+0xff29ab	4	ram	op_status_badge_r0	stock-binary	docs/panel.md	Right status badge slot 0 (page 0): [flags, c0, c1, c2].
+0xff29af	4	ram	op_status_badge_r1	stock-binary	docs/panel.md	Right status badge slot 1 (page 1): [flags, c0, c1, c2].
+0xff29b3	4	ram	op_status_badge_r2	stock-binary	docs/panel.md	Right status badge slot 2 (page 2): [flags, c0, c1, c2].
+0xff29b7	4	ram	op_status_badge_r3	stock-binary	docs/panel.md	Right status badge slot 3 (page 3): [flags, c0, c1, c2].
+0xff29bb	4	ram	op_status_badge_r4	stock-binary	docs/panel.md	Right status badge slot 4 (page 4): [flags, c0, c1, c2].
+0xff29bf	6	ram	op_softkey_0	stock-binary	docs/panel.md	First bottom softkey slot [attr, c0..c4].
+0xff29c5	6	ram	op_softkey_1	stock-binary	docs/panel.md	Second bottom softkey slot [attr, c0..c4].
+0xff29cb	6	ram	op_softkey_2	stock-binary	docs/panel.md	Third bottom softkey slot [attr, c0..c4].
+0xff29d1	6	ram	op_softkey_3	stock-binary	docs/panel.md	Fourth (rightmost) bottom softkey slot [attr, c0..c4].
+0xff29d7	14	ram	op_toast_center_line1	stock-binary	docs/panel.md	Top 14-character line of the center toast overlay.
+0xff29e5	14	ram	op_toast_center_line2	stock-binary	docs/panel.md	Bottom 14-character line of the center toast overlay.
+0xff29f3	10	ram	op_toast_top_center	stock-binary	docs/panel.md	10-character top-center toast overlay text.
+0xff29fd	6	ram	op_toast_top_right	stock-binary	docs/panel.md	5- or 6-character top-right toast overlay text.
+0xff2a19	1	ram	fgrid_selected_index	stock-binary	docs/panel.md	Command 0x43 selected cell index.
+0xff2a1a	1	ram	fgrid_layout_id	stock-binary	docs/panel.md	Command 0x43 grid layout variant 0..10.
+0xff2a1c	16	ram	fgrid_header_text	stock-binary	docs/panel.md	Command 0x43 16-character header line.
+0xff2a2c	90	ram	fgrid_items	stock-binary	docs/panel.md	Command 0x43 array of fifteen 6-byte grid button slots.
+0xff2a86	4	ram	fgrid_label_fb_ptr	stock-binary	docs/panel.md	Saved framebuffer page pointer during draw_function_grid_labels.
+0xff2a8a	1	ram	menu_list_flags	stock-binary	docs/panel.md	Command 0x40 flags: selected row bits 1..0 and invert bit 3.
+0xff2b54	1	ram	quick_list_flags	stock-binary	docs/panel.md	Command 0x72 flags: selected row bit 0 and invert bit 3.
+0xff2b8f	1	ram	scope_level_offset	stock-binary	docs/panel.md	Spectrum scope vertical level attenuation mode (0=0 px, 1=-8 px, >=2=-16 px).
+0xff2b90	2	ram	scope_span_code	stock-binary	docs/panel.md	Big-endian spectrum scope span code mapped by select_scope_span_index.
+0xff2b92	4	ram	scope_rx_freq	stock-binary	docs/panel.md	32-bit RX marker frequency for the spectrum scope.
+0xff2b96	4	ram	scope_tx_freq	stock-binary	docs/panel.md	32-bit TX marker frequency for the spectrum scope.
+0xff2b9a	4	ram	scope_center_freq	stock-binary	docs/panel.md	32-bit center frequency of the spectrum scope.
+0xff2b9e	151	ram	scope_trace_bins	stock-binary	docs/panel.md	151 unsigned spectrum bin amplitudes drawn across the scope grid.
+0xff2c35	6	ram	scope_softkey_0	stock-binary	docs/panel.md	First scope-screen bottom softkey slot [attr, c0..c4].
+0xff2c3b	6	ram	scope_softkey_1	stock-binary	docs/panel.md	Second scope-screen bottom softkey slot [attr, c0..c4].
+0xff2c41	6	ram	scope_softkey_2	stock-binary	docs/panel.md	Third scope-screen bottom softkey slot [attr, c0..c4].
+0xff2c4e	4	ram	scope_span_hz	stock-binary	docs/panel.md	Loaded total scope span value from load_scope_span_params.
+0xff2c52	2	ram	scope_hz_per_pixel	stock-binary	docs/panel.md	Frequency step per horizontal pixel used to place RX and TX scope markers.
+0xff2c54	1	ram	edit_cursor_pos	stock-binary	docs/panel.md	Command 0x42 edit cursor index (0..49 across two 25-char lines).
+0xff2c55	1	ram	edit_screen_flags	stock-binary	docs/panel.md	Command 0x42 flags: selected row bits 1..0, edit mode bit 3, cursor blink bit 4.
+0xff2d18	1	ram	tick_prev_isr_count	stock-binary	docs/panel.md	Previous tick_isr_counter value observed by scheduler_update_ticks.
+0xff2d19	1	ram	tick_accum_2x	stock-binary	docs/panel.md	2-base-tick accumulator driving scheduler_tick_flags bit 5.
+0xff2d1a	1	ram	tick_accum_5x	stock-binary	docs/panel.md	5-base-tick accumulator driving scheduler_tick_flags bit 6.
+0xff2d1b	1	ram	tick_accum_10x	stock-binary	docs/panel.md	10-base-tick accumulator driving scheduler_tick_flags bit 7.
+0xff2d1c	1	ram	tick_isr_counter	stock-binary	docs/panel.md	Free-running base tick counter incremented by vector_tgi3a.
+0xff2d1d	1	ram	tick_elapsed_delta	stock-binary	docs/panel.md	Base ticks elapsed since the previous scheduler_update_ticks call.
+0xff2d1e	2	ram	startup_hold_countdown	stock-binary	docs/panel.md	Slow-tick countdown holding the 0x70 startup message before switching to operating/scope screen.
+0xff2d22	1	ram	pwm_ch3_cached_level	stock-binary	docs/panel.md	Last applied third PWM channel level.
+0xff2d23	1	ram	pwm_tmr1_cached_level	stock-binary	docs/panel.md	Last applied TMR1 PWM level.
+0xff2d24	1	ram	pwm_tmr0_cached_level	stock-binary	docs/panel.md	Last applied TMR0 PWM level.
+0xff2d25	1	ram	lcd_contrast_cached_level	stock-binary	docs/panel.md	Last applied LCD electronic-volume level.
+0xff2d28	2	ram	adc_an0_filtered	stock-binary	docs/panel.md	Exponentially averaged 16-bit ADC AN0 sample (high byte reported in 0xe0).
+0xff2d2c	2	ram	enc1_prev_count	stock-binary	docs/panel.md	Previous snapshot of io_tpu_tcnt_1.
+0xff2d2e	2	ram	enc1_curr_count	stock-binary	docs/panel.md	Latest snapshot of io_tpu_tcnt_1.
+0xff2d30	2	ram	enc2_prev_count	stock-binary	docs/panel.md	Previous snapshot of io_tpu_tcnt_2.
+0xff2d32	2	ram	enc2_curr_count	stock-binary	docs/panel.md	Latest snapshot of io_tpu_tcnt_2.
+0xff2d34	2	ram	enc3_prev_count	stock-binary	docs/panel.md	Previous snapshot of 0xfffb26.
+0xff2d36	2	ram	enc3_curr_count	stock-binary	docs/panel.md	Latest snapshot of 0xfffb26.
+0xff2d38	1	ram	enc1_reported_byte	stock-binary	docs/panel.md	Low byte of encoder 1 counter reported in 0xe1 byte 0.
+0xff2d39	1	ram	enc2_reported_byte	stock-binary	docs/panel.md	Low byte of encoder 2 counter reported in 0xe1 byte 1.
+0xff2d3a	1	ram	enc3_reported_byte	stock-binary	docs/panel.md	Low byte of encoder 3 counter reported in 0xe0 byte 3.
+0xff2d3c	1	ram	keys_port0_sample0	stock-binary	docs/panel.md	Most recent raw sample of key port 0xfffba3.
+0xff2d3d	1	ram	keys_port1_sample0	stock-binary	docs/panel.md	Most recent raw sample of key port io_portf | 0xe0.
+0xff2d3e	1	ram	keys_port0_sample1	stock-binary	docs/panel.md	Second-stage debounce sample of key port 0.
+0xff2d3f	1	ram	keys_port1_sample1	stock-binary	docs/panel.md	Second-stage debounce sample of key port 1.
+0xff2d40	1	ram	keys_port0_debounced	stock-binary	docs/panel.md	Debounced key port 0 byte sent in 0xe0 byte 0.
+0xff2d41	1	ram	keys_port1_debounced	stock-binary	docs/panel.md	Debounced key port 1 byte sent in 0xe0 byte 1.
+0xff2d46	1	ram	keys_startup_scan_count	stock-binary	docs/panel.md	Startup debounce scan counter forcing key settle after 10 scans.
+0xff2d47	1	ram	meter_peak_subtimer	stock-binary	docs/panel.md	50-slow-tick inner timer for meter peak hold.
+0xff2d48	1	ram	meter_peak_timer	stock-binary	docs/panel.md	Outer peak-hold countdown in 50-slow-tick units.
+0xff2d49	1	ram	meter_peak_duration_cfg	stock-binary	docs/panel.md	Decoded peak-hold duration count (0, 1, 2, or 4).
+0xff2d4b	1	ram	meter_tx_scale_cached	stock-binary	docs/panel.md	Last seen TX meter scale index (op_meter_mode bits 2..0).
+0xff2d4c	1	ram	meter_peak_value	stock-binary	docs/panel.md	Held maximum op_meter_value for peak bar rendering.
+0xff2d50	1	ram	meter_target_cols	stock-binary	docs/panel.md	Target meter bar width in columns (0..98) scaled from op_meter_value.
+0xff2d51	1	ram	meter_current_cols	stock-binary	docs/panel.md	Displayed damped meter bar width in columns (0..98).
+0xff2d52	1	ram	meter_decay_timer	stock-binary	docs/panel.md	2-base-tick step counter pacing downward meter decay.
+0xff2d53	1	ram	led_state_cached	stock-binary	docs/panel.md	Cached LED bits 7..5 from commands 0x31 and 0x76.
+0xff2d55	1	ram	link_rx_seen_valid	stock-binary	docs/panel.md	Bit 0 set once any valid command or control byte has been received on SCI4.
+0xff2d56	1	ram	scheduler_tick_flags	stock-binary	docs/panel.md	Timebase pulse bits refreshed by scheduler_update_ticks: bit 4=1x, bit 5=2x, bit 6=5x, bit 7=10x base ticks.
+0xff2d57	1	ram	panel_boot_flags	stock-binary	docs/panel.md	Bit 0=enable input scan, bit 1=meter active, bit 3=test mode, bit 5=LCD ready, bit 6=keys settled, bit 7=boot done.
+0xff2d58	1	ram	link_status_flags	stock-binary	docs/panel.md	Bit 0=0x55, bit 1=0x5a5a, bit 3=TX busy, bit 4=send NAK, bit 5=send ACK, bit 6=TX retry, bit 7=awaiting ACK.
+0xff2d5b	1	ram	softkey_blink_flags	stock-binary	docs/panel.md	Blink enable/phase bits for operating softkeys (0..1), edit cursor (2..3), 4th softkey (4..5), and scope softkeys (6..7).
+0xff2d5c	1	ram	panel_mode_flags	stock-binary	docs/panel.md	Bit 0=WRITE MODE lock, bit 3=function-grid cursor drawn, bit 4=4-column vs 3-column grid layout.
+0xff2d5d	1	ram	meter_and_bcd_flags	stock-binary	docs/panel.md	Bit 0=BCD leading-zero state, bit 1=cached TX/RX meter mode, bit 2=suppress peak draw during clear.
+0xff2d69	1	ram	startup_splash_ticks	stock-binary	docs/panel.md	35-slow-tick countdown holding the power-on logo before key scan and 0xf0 ready packet.
+0xffbffc	4	ram	stack_top_slot	stock-binary	docs/panel.md	Top stack word below initial SP 0xffc000.

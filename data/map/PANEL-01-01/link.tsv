@@ -1,0 +1,14 @@
+address	size	kind	name	evidence	source	note
+0x8960		code	link_sci4_init	stock-binary	docs/panel.md	Initializes RX ring pointers, RX parser state, and SCI4 UART (SMR=0x08, BRR=5, SCR=0x70).
+0x8b7a	11	data	rx_cmd_ids	stock-binary	docs/panel.md	Eleven valid MAIN-to-PANEL command bytes recognized by vector_rxi4.
+0x8b86	22	data	rx_cmd_lengths	stock-binary	docs/panel.md	Eleven big-endian 16-bit payload lengths paired with rx_cmd_ids.
+0x8e30		code	link_rx_dispatch	stock-binary	docs/panel.md	Handles DSP WRITE MODE flags or pops one complete frame from rx_ring_buffer and dispatches to its screen renderer.
+0x92b4		code	softkey_blink_clear	stock-binary	docs/panel.md	Clears softkey and edit-cursor blink state bits 0..5 in softkey_blink_flags.
+0x9300		code	link_rx_timeout_tick	stock-binary	docs/panel.md	Decrements rx_frame_timeout and resets rx_frame_state to idle on timeout.
+0x9346		code	link_send_ack_nak_if_idle	stock-binary	docs/panel.md	Sends pending single-byte ACK (0x06) or NAK (0x15) immediately when TX is idle and TDRE is set.
+0x936a		code	link_tx_service	stock-binary	docs/panel.md	Prioritizes pending ACK/NAK, manages TX pacing and retries, filters input changes, and sends 0xe0 or 0xe1 frames.
+0x967e		code	link_tx_raw_byte	stock-binary	docs/panel.md	Writes one raw control byte (ACK or NAK) to io_tdr_4 and clears TDRE.
+0x968e		code	link_tx_frame	stock-binary	docs/panel.md	Frames [cmd][payload][sum8] into tx_frame_buffer, sets tx_retry_remaining to 3 (3 attempts total), and enables SCI4 TXI4.
+0x96ba		code	link_tx_retransmit	stock-binary	docs/panel.md	Resets tx_frame_index to 0 and re-enables SCI4 TXI4 to resend tx_frame_buffer.
+0x96d4		code	link_tx_ack_timeout_tick	stock-binary	docs/panel.md	Decrements tx_ack_timeout while RX is idle; clears awaiting-ACK and flags retry on expiry.
+0x9726	2	data	panel_version_bytes	stock-binary	docs/panel.md	Two-byte firmware version header (0x01, 0x01) copied into the 0xf0 startup ready packet.
