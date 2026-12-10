@@ -1,0 +1,90 @@
+address	size	kind	name	evidence	source	note
+0x06090		code	qmb_reset_active_slot_and_save	stock-binary	docs/main-controls.md	Set QMB active slot to count, reset browse index, and persist 0xff8ce5 to FRAM
+0x060c2		code	qmb_init_active_slot_at_boot	stock-binary	docs/main-controls.md	Initialize QMB active slot (count-1 if non-zero) and pack high nibble of 0xff8ce5
+0x060e8		code	qmb_sync_active_slot_to_count	stock-binary	docs/main-controls.md	Set qmb_active_slot equal to qmb_slot_count
+0x061b6		code	memory_list_open_for_m_to_a	stock-binary	docs/main-controls.md	Flush VFO-A, restore temp memory channel, and open memory list screen for M->A
+0x06212		code	cat_memory_to_vfo_a_entry	stock-binary	docs/main-controls.md	CAT MA wrapper clearing vfo_synth_flags bit 3 before memory_to_vfo_a_action
+0x0627c		code	memory_to_vfo_a_from_rx	stock-binary	docs/main-controls.md	Load RX VFO then fall through into memory_to_vfo_a_commit
+0x06280		code	memory_to_vfo_a_commit	stock-binary	docs/main-controls.md	Copy active occupied memory channel into VFO-A, clear alpha tag, save band, and refresh
+0x063a0		code	memory_list_open_for_a_to_m	stock-binary	docs/main-controls.md	Flush VFO-A, restore temp memory channel, and open memory list screen for A->M
+0x0641c		code	vfo_a_to_memory_from_rx	stock-binary	docs/main-controls.md	Load RX VFO then fall through into vfo_a_to_memory_commit
+0x06420		code	vfo_a_to_memory_commit	stock-binary	docs/main-controls.md	Write active VFO to selected memory channel, mark occupied, refresh, and start 2s write banner
+0x06492		code	memory_clear_alpha_tag	stock-binary	docs/main-controls.md	Clear alpha-tag flag bit 7 and fill 12-byte memory_alpha_tag with ASCII spaces
+0x064ae		code	memory_write_banner_timer_tick	stock-binary	docs/main-controls.md	Decrement 0xff23d2 banner timer and clear memory-list write banner on expiry
+0x064cc		code	memory_write_banner_clear	stock-binary	docs/main-controls.md	Clear memory-write banner active bit (0xff2025 bit 0) and zero 0xff23d2 timer
+0x064de		code	memory_write_banner_clear_if_active	stock-binary	docs/main-controls.md	Call memory_write_banner_clear if 0xff2025 bit 0 is set
+0x065a8		code	vfo_mem_toggle_apply	stock-binary	docs/main-controls.md	Transition vfo_memory_mode_flags between VFO, Memory, MT, QMB, and HOME states and refresh
+0x06866		code	vfo_band_stack_reload_both	stock-binary	docs/main-controls.md	Flush VFO-A/B, reload both band-stack records, restore active/inactive shadow, and refresh
+0x069c2		code	mode_popup_arm_3s_timer	stock-binary	docs/main-controls.md	Arm 300-tick (3s) mode-selection popup timeout counter 0xff23d4
+0x069ce		code	mode_popup_arm_short_timer	stock-binary	docs/main-controls.md	Arm 50-tick (0.5s) mode-selection popup timeout counter 0xff23d4 after dial movement
+0x069da		code	mode_popup_timeout_tick	stock-binary	docs/main-controls.md	Tick mode-popup timer 0xff23d4 and commit/close popup selection on expiry
+0x06a64		code	mode_popup_close_primary	stock-binary	docs/main-controls.md	Clear panel_popup_screen_flags bit 6 and set 0xff204d bit 5 refresh flag
+0x06aea		code	mode_popup_close_secondary	stock-binary	docs/main-controls.md	Clear panel_popup_screen_flags bit 5 and set 0xff204d bit 5 refresh flag
+0x06b40		code	vfo_select_mode_usb	stock-binary	docs/main-controls.md	Thunk calling vfo_select_mode_with_beep(1) for USB
+0x06b44		code	vfo_select_mode_am	stock-binary	docs/main-controls.md	Thunk calling vfo_select_mode_with_beep(4) for AM
+0x06b48		code	vfo_select_mode_cw_u	stock-binary	docs/main-controls.md	Thunk calling vfo_select_mode_with_beep(2) for CW-U
+0x06b50		code	vfo_select_mode_fm	stock-binary	docs/main-controls.md	Thunk calling vfo_select_mode_with_beep(5) for FM
+0x06b58		code	vfo_select_mode_rtty_u	stock-binary	docs/main-controls.md	Thunk calling vfo_select_mode_with_beep(7) for RTTY-U
+0x06b60		code	vfo_select_mode_data_u	stock-binary	docs/main-controls.md	Thunk calling vfo_select_mode_with_beep(9) for DATA-U
+0x06b7a		code	vfo_mode_change_prepare	stock-binary	docs/main-controls.md	Validate radio state, stop scan, enter MT if in Memory/QMB/HOME, and prepare mode switch
+0x06c5e		code	vfo_apply_mode_lsb	stock-binary	docs/main-controls.md	Clear 0xff2071 bit 7 and call vfo_apply_mode_change(0) for LSB
+0x06c6c		code	vfo_apply_mode_usb	stock-binary	docs/main-controls.md	Set 0xff2071 bit 7 and call vfo_apply_mode_change(1) for USB
+0x06c7a		code	vfo_apply_mode_cw_u	stock-binary	docs/main-controls.md	Set 0xff2071 bit 6 and call vfo_apply_mode_change(2) for CW-U
+0x06c88		code	vfo_apply_mode_cw_l	stock-binary	docs/main-controls.md	Clear 0xff2071 bit 6 and call vfo_apply_mode_change(3) for CW-L
+0x06c96		code	vfo_apply_mode_fm_wide	stock-binary	docs/main-controls.md	Clear FM narrow bit (cw_narrow_flags bit 4) and call vfo_apply_mode_fm
+0x06ca0		code	vfo_apply_mode_fm_narrow	stock-binary	docs/main-controls.md	Set FM narrow bit (cw_narrow_flags bit 4) and fall through to vfo_apply_mode_fm
+0x06ca8		code	vfo_apply_mode_fm	stock-binary	docs/main-controls.md	Set 0xff2071 bit 5 and call vfo_apply_mode_change(5) for FM
+0x06cb4		code	vfo_apply_mode_am_wide	stock-binary	docs/main-controls.md	Clear AM narrow bit (cw_narrow_flags bit 1) and call vfo_apply_mode_am
+0x06cbe		code	vfo_apply_mode_am_narrow	stock-binary	docs/main-controls.md	Set AM narrow bit (cw_narrow_flags bit 1) and fall through to vfo_apply_mode_am
+0x06cc6		code	vfo_apply_mode_am	stock-binary	docs/main-controls.md	Clear 0xff2071 bit 5 and call vfo_apply_mode_change(4) for AM
+0x06cd2		code	vfo_apply_mode_rtty_l	stock-binary	docs/main-controls.md	Clear 0xff2071 bit 4 and call vfo_apply_mode_change(6) for RTTY-L
+0x06cde		code	vfo_apply_mode_rtty_u	stock-binary	docs/main-controls.md	Set 0xff2071 bit 4 and call vfo_apply_mode_change(7) for RTTY-U
+0x06cea		code	vfo_apply_mode_data_l	stock-binary	docs/main-controls.md	Clear 0xff2071 bits 3..2 and call vfo_apply_mode_change(8) for DATA-L
+0x06cfe		code	vfo_apply_mode_data_u	stock-binary	docs/main-controls.md	Set 0xff2071 bit 2 (clear bit 3) and call vfo_apply_mode_change(9) for DATA-U
+0x06d2a		code	tx_rx_apply_cw_auto_mode	stock-binary	docs/main-controls.md	During CW-in-SSB auto-mode TX, switch TX VFO to CW-U or CW-L
+0x06d5e		code	tx_rx_restore_ssb_auto_mode	stock-binary	docs/main-controls.md	Restore TX VFO from CW-in-SSB auto-mode back to LSB or USB
+0x06d82		code	vfo_apply_mode_by_id	stock-binary	docs/main-controls.md	Inline jump-table dispatch selecting per-mode vfo_apply_mode_* helper for mode 0..12
+0x06e60		code	key_press_noop_stub	stock-binary	docs/main-controls.md	Empty RTS stub used as no-op handler in key_press_dispatch
+0x06e64		code	vfo_apply_cw_shift_on_mode_change	stock-binary	docs/main-controls.md	Apply CW pitch frequency offset when switching between SSB and CW if menu CW FREQ DISPLAY enabled
+0x06fec		code	cw_pitch_code_to_hz	stock-binary	docs/main-controls.md	Convert active_cw_pitch_code to CW pitch in Hz (code * 10 + 300)
+0x0714e		code	vfo_copy_a_to_b_commit	stock-binary	docs/main-controls.md	Flush VFO-A, copy active VFO-A record into VFO-B FRAM/RAM, and refresh
+0x07186		code	vfo_refresh_after_copy_a_to_b	stock-binary	docs/main-controls.md	Reapply VFO-B or reset inactive filters depending on active VFO after A->B copy
+0x071fa		code	vfo_copy_b_to_a_commit	stock-binary	docs/main-controls.md	Copy active VFO-B record into VFO-A FRAM/RAM, refresh, and sync tuner enable
+0x0722a		code	vfo_refresh_after_copy_b_to_a	stock-binary	docs/main-controls.md	Reapply VFO-A or reset inactive filters depending on active VFO after B->A copy
+0x07258		code	key_up_press_dispatch	stock-binary	docs/main-controls.md	Handle mic/panel UP key press (dismiss popups, control scan, or step VFO/memory up)
+0x07368		code	key_up_step_vfo_or_mem	stock-binary	docs/main-controls.md	Step active VFO/memory/QMB/HOME frequency or channel upward
+0x073e2		code	vfo_exit_home_to_vfo	stock-binary	docs/main-controls.md	Exit HOME mode back to plain VFO, clear REV, mark dirty, and persist vfo_memory_mode_flags
+0x07410		code	key_up_mark_consumed	stock-binary	docs/main-controls.md	Set key_event_flags bit 0 to suppress release action after UP key step
+0x0741a		code	key_up_repeat_step_with_beep	stock-binary	docs/main-controls.md	Step up once, reload repeat timer, and play key-click beep
+0x07428		code	key_up_repeat_tick	stock-binary	docs/main-controls.md	Tick UP key auto-repeat timer and call key_up_step_vfo_or_mem on expiry
+0x0743e		code	key_up_hold_start_scan	stock-binary	docs/main-controls.md	Start upward scan on UP key hold when quick_dial_rounding_flags bit 4 is set
+0x07454		code	key_down_press_dispatch	stock-binary	docs/main-controls.md	Handle mic/panel DOWN key press (dismiss popups, control scan, or step VFO/memory down)
+0x07564		code	key_down_step_vfo_or_mem	stock-binary	docs/main-controls.md	Step active VFO/memory/QMB/HOME frequency or channel downward
+0x075de		code	key_down_mark_consumed	stock-binary	docs/main-controls.md	Set key_event_flags bit 0 to suppress release action after DOWN key step
+0x075e8		code	key_down_repeat_step_with_beep	stock-binary	docs/main-controls.md	Step down once, reload repeat timer, and play key-click beep
+0x075f6		code	key_down_repeat_tick	stock-binary	docs/main-controls.md	Tick DOWN key auto-repeat timer and call key_down_step_vfo_or_mem on expiry
+0x0760c		code	key_step_repeat_timer_tick	stock-binary	docs/main-controls.md	Decrement 0xff23d0 UP/DOWN auto-repeat timer and reload when reaching zero
+0x07632		code	key_step_repeat_timer_reload	stock-binary	docs/main-controls.md	Reload 0xff23d0 repeat timer (40 ticks in memory mode, 2 or mode-dependent in VFO)
+0x07660		code	key_down_hold_start_scan	stock-binary	docs/main-controls.md	Start downward scan on DOWN key hold when quick_dial_rounding_flags bit 4 is set
+0x076f6		code	memory_keyer_or_dvs_play_action	stock-binary	docs/main-controls.md	Start or stop CW memory keyer or DVS voice memory playback for channel param_1
+0x07804		code	cw_or_dvs_playback_is_active	stock-binary	docs/main-controls.md	Return C=1 if CW keyer playback (0xff202e bits 5..6) or DVS rec/play (dvs_status_flags bits 6..7) is active
+0x07834		code	cw_keyer_play_edit_slot	stock-binary	docs/main-controls.md	Start or toggle CW keyer playback for cw_text_edit_slot
+0x0783c		code	cw_keyer_play_selected_slot	stock-binary	docs/main-controls.md	Start or stop CW keyer playback for selected channel 0xff242f
+0x07890		code	cw_keyer_start_slot_playback	stock-binary	docs/main-controls.md	Select text vs paddle CW keyer memory mode for channel and fall through to loader
+0x078dc		code	cw_keyer_load_and_start_playback	stock-binary	docs/main-controls.md	Stop any active CW memory playback, load selected text or paddle slot, and start playback
+0x07bc2		code	dvs_stop_if_playing	stock-binary	docs/main-controls.md	Clear dvs_status_flags bit 6 and stop DVS playback if currently active
+0x07be4		code	cw_text_edit_toggle_char_mode	stock-binary	docs/main-controls.md	Toggle bit 6 of 0xff2024 between CW text slot-list and character-edit mode
+0x07bf8		code	cw_text_edit_commit_or_exit	stock-binary	docs/main-controls.md	Save all CW text slots if editing characters, or exit CW text editor screen
+0x07c8c		code	dial_step_down_with_beep	stock-binary	docs/main-controls.md	Play key-click beep and call dial_step_down_prepare
+0x07cba		code	cw_text_edit_cursor_left_action	stock-binary	docs/main-controls.md	Move CW text edit cursor left, playing error beep at left boundary
+0x07cd8		code	mem_tag_edit_cursor_left_action	stock-binary	docs/main-controls.md	Move memory alpha-tag edit cursor left, playing error beep at column 0
+0x07d4c		code	text_edit_repeat_timer_tick	stock-binary	docs/main-controls.md	Decrement 0xff2430 text-editor repeat timer and reload when reaching zero
+0x07d72		code	text_edit_repeat_timer_reload	stock-binary	docs/main-controls.md	Reload 0xff2430 text-editor repeat timer to 40 ticks
+0x07e08		code	cw_text_edit_prev_row_or_char_action	stock-binary	docs/main-controls.md	Step CW text editor backward by slot or character with boundary error beep
+0x07e1c		code	mem_list_step_prev_action	stock-binary	docs/main-controls.md	Wrapper calling mem_list_step_prev
+0x07f34		code	dial_step_up_with_beep	stock-binary	docs/main-controls.md	Play key-click beep and call dial_step_up_prepare
+0x07f62		code	cw_text_edit_cursor_right_action	stock-binary	docs/main-controls.md	Move CW text edit cursor right, playing error beep at right boundary
+0x07f80		code	mem_tag_edit_cursor_right_action	stock-binary	docs/main-controls.md	Move memory alpha-tag edit cursor right, playing error beep at max column
+0x07f88		code	dial_step_up_prepare	stock-binary	docs/main-controls.md	Clear band_step_flags bit 2 (upward) and call dial_step_apply_one
+0x07f92		code	dial_step_down_prepare	stock-binary	docs/main-controls.md	Set band_step_flags bit 2 (downward) and fall through into dial_step_apply_one
+0x07f9a		code	dial_step_apply_one	stock-binary	docs/main-controls.md	Apply one main-dial step (stopping scan and entering MT if in Memory/QMB)
