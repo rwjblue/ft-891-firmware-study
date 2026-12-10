@@ -1,4 +1,22 @@
 address	size	kind	name	evidence	source	note
+0x1648		code	fram_load_boot_tables	stock-binary	docs/main-vfo-memory.md	Loads alignment table (0x000a, 302 B), runtime flags (0x0150), menu settings (0x01e6), QMB metadata (0x24be), and memory header (0x273b) at boot.
+0x167a		code	fram_load_memory_header	stock-binary	docs/main-vfo-memory.md	Reads the 33-byte (0x21) memory directory header from FRAM 0x273b..0x275b.
+0x1822		code	fram_save_all_settings	stock-binary	docs/main-vfo-memory.md	Writes the 350-byte (0x15e) runtime flags plus menu settings block to FRAM 0x0150..0x02ad.
+0x2470		code	fram_write_signature	stock-binary	docs/main-vfo-memory.md	Writes the 2-byte initialized signature (0xa5, 0x5a) to FRAM 0x0004..0x0005.
+0x2488		code	fram_erase_signature	stock-binary	docs/main-vfo-memory.md	Invalidates the FRAM signature at 0x0004..0x0005 by writing 0xff, 0xff.
+0x24a0		code	fram_read_signature	stock-binary	docs/main-vfo-memory.md	Reads and confirms the 2-byte FRAM signature at 0x0004..0x0005 against 0xa55a.
+0x24d4		code	fram_save_alignment_table	stock-binary	docs/main-vfo-memory.md	Writes the 302-byte (0x12e) alignment/calibration table to FRAM 0x000a..0x0137.
+0x24f0		code	fram_read_jumper_config	stock-binary	docs/main-vfo-memory.md	Reads 2-byte hardware jumper/region config from FRAM 0x0006..0x0007.
+0x2502		code	fram_save_jumper_config	stock-binary	docs/main-vfo-memory.md	Writes jumper_config_hi and jumper_config_lo to FRAM 0x0006..0x0007 (CAT JP0891).
+0x251c		code	fram_read_hw_config	stock-binary	docs/main-vfo-memory.md	Reads hardware/reset flag byte 0xff2008 twice until consistent from FRAM 0x0008.
+0x253e		code	fram_save_hw_config	stock-binary	docs/main-vfo-memory.md	Writes hardware/reset flag byte 0xff2008 to FRAM 0x0008.
+0x2562		code	fram_load_runtime_flags	stock-binary	docs/main-vfo-memory.md	Reads the 150-byte (0x96) runtime state/flags block from FRAM 0x0150..0x01e5.
+0x2576		code	fram_save_menu_settings	stock-binary	docs/main-vfo-memory.md	Writes the 200-byte menu settings block (0xff8d66..0xff8e2d) to FRAM 0x01e6..0x02ad.
+0x258a		code	fram_load_menu_settings	stock-binary	docs/main-vfo-memory.md	Reads the 200-byte menu settings block from FRAM 0x01e6..0x02ad.
+0x25b4		code	fram_load_cw_keyer_slot	stock-binary	docs/main-vfo-memory.md	Reads one 52-byte (0x34) CW text keyer memory from FRAM 0x05a6 + slot*0x34 (CAT KM).
+0x25d0		code	fram_load_all_cw_keyer_slots	stock-binary	docs/main-vfo-memory.md	Loads all five CW text keyer memories from FRAM 0x05a6..0x06a9 into cw_keyer_memory_buf.
+0x261e		code	fram_save_cw_keyer_slot	stock-binary	docs/main-vfo-memory.md	Writes one CW text keyer memory (length + 50 bytes) to FRAM 0x05a6 + slot*0x34 (CAT KM).
+0x2636		code	fram_save_all_cw_keyer_slots	stock-binary	docs/main-vfo-memory.md	Writes all five CW text keyer memories to FRAM 0x05a6..0x06a9.
 0x266e		code	fram_save_vfo_mode_flags	stock-binary	docs/main-architecture.md	Saves 2 bytes (vfo_memory_mode_flags and 0xff8cd1) to SPI FRAM address 0x150 via fram_write_block.
 0x2682		code	fram_save_fast_lock_flags	stock-binary	docs/main-architecture.md	Saves 2 bytes (fast_and_lock_flags and proc_eq_and_split_flags) to SPI FRAM address 0x152 via fram_write_block.
 0x2728		code	fram_save_setting_16c	stock-binary	docs/main-architecture.md	Saves 2 bytes to SPI FRAM address 0x16c via fram_write_block.
@@ -11,3 +29,5 @@ address	size	kind	name	evidence	source	note
 0x387c		code	fram_write_block	stock-binary	docs/main-architecture.md	Services watchdog, unprotects SPI FRAM, writes r2 bytes from er3 (opcode 0x02), and re-protects with IRQ2 masked.
 0x391c		code	fram_spi_write_byte	stock-binary	docs/main-architecture.md	Bit-bangs one MSB-first SPI byte out on Port F (io_pfdr bit 1=MOSI, bit 3=SCK).
 0x3954		code	fram_spi_read_byte	stock-binary	docs/main-architecture.md	Bit-bangs one MSB-first SPI byte in from Port F (io_portf bit 4=MISO, io_pfdr bit 3=SCK).
+0x214ba		code	fram_addr_cw_paddle_slot	stock-binary	docs/main-vfo-memory.md	Computes FRAM offset 0x02ae + slot * 0x98 for the five CW paddle-recorded message slots.
+0x214c4		code	fram_addr_cw_text_slot	stock-binary	docs/main-vfo-memory.md	Computes FRAM offset 0x05a6 + slot * 0x34 for the five CW text keyer memories.

@@ -19,7 +19,7 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 ## Board-by-board summary
 
-*Static analysis snapshot baselines: MAIN at commit `90912212` (core runtime spine milestone; map updated further since), PANEL at commit `57eecd00` (Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml) and [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml).*
+*Static analysis snapshot baselines: MAIN at commit `7aae27c1` (menus/controls/meters milestone; map updated further since), PANEL at commit `57eecd00` (Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml) and [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml).*
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
@@ -28,13 +28,13 @@ A single "percent complete" number would be misleading in firmware reverse engin
 | **Mechanical decompile health** | **1,352 / 1,352 ok (100%)** | **169 / 169 ok (100%)** | Not started |
 | Inline jump-table dispatchers | 143 call sites checked (141 switches) | 3 call sites checked (3 switches) | N/A |
 | Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | N/A |
-| **Functions named in `data/map/`** | **163 / 1,352 (12.1%)** | **169 / 169 (100.0%)** | **0** |
-| Named function bytes | 37,836 / 145,820 B (25.9%) | 20,974 / 20,974 B (100.0%) | 0 |
+| **Functions named in `data/map/`** | **216 / 1,352 (16.0%)** | **169 / 169 (100.0%)** | **0** |
+| Named function bytes | 71,832 / 145,820 B (49.3%) | 20,974 / 20,974 B (100.0%) | 0 |
 | High-fan-in functions (≥10 callers) named | **45 / 47 (95.7%)** | **6 / 6 (100.0%)** | 0 |
-| Call-graph edges to named callees | 2,077 / 5,395 (38.5%) | 585 / 585 (100.0%) | 0 |
+| Call-graph edges to named callees | 2,158 / 5,395 (40.0%) | 585 / 585 (100.0%) | 0 |
 | Undefined bytes in used flash (Ghidra) | 28,395 B (14.7%; 325 ranges) | 24,830 B (48.9%; 90 ranges) | Unknown |
 | Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | 0 |
-| Unique RAM addresses referenced (named) | **273 / 930 (29.4%)** | **314 / 314 (100.0%)** | 0 |
+| Unique RAM addresses referenced (named) | **312 / 930 (33.5%)** | **314 / 314 (100.0%)** | 0 |
 | Public `study map --coverage` (sized flash rows) | 8,787 / 192,814 B (4.6%) | 3,654 / 50,743 B (7.2%) | 0% |
 | On-radio `bench` rows | **0** | **0** | **0** |
 
@@ -53,11 +53,11 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 
 | Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **MAIN 01-10** | 373 | 545 | 8 | 0 | 94\* | 1,020 |
+| **MAIN 01-10** | 373 | 650 | 8 | 0 | 94\* | 1,125 |
 | **PANEL 01-01** | 373 | 358 | 28 | 0 | 3 | 762 |
 | **DSP 02-05** | 0 | 0 | 0 | 0 | 0 | 0 |
 
-*\*In MAIN `01-10`, 94 of the 626 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
+*\*In MAIN `01-10`, 94 of the 731 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
 
 ## Subsystem comprehension matrix
 
@@ -76,7 +76,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 | CAT command parser & handlers | `MAIN-01-10/cat.tsv` | Mapped | `stock-binary` / `manual` | [MAIN CAT commands](cat.md), [`cat.py`](../ft891study/cat.py) | Per-item menu handlers behind `EX` (`0x15a84`/`0x17036`) and runtime/hardware effects beyond direct CAT state. |
 | MAIN ↔ PANEL serial link (SCI5) | `MAIN-01-10/panel-link.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [PANEL firmware](panel.md) | Remaining screen-builder sub-routines beyond operating (`0x225b0`), menu (`0x252f8`), and startup (`0x25e90`). |
 | MAIN ↔ DSP command queue (SCI2) | `MAIN-01-10/dsp-link.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [CW WIDTH](studies/cw-width.md) | Full catalog of DSP command opcodes beyond filter width (`0x32`–`0x38`), TX/RX (`0x10`), polls (`0xa1`/`0xa2`/`0xa5`/`0xf0`), and DSP-side handling. |
-| Persistent SPI FRAM storage | `MAIN-01-10/storage.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md) | Complete FRAM address map across all 32 KiB beyond VFO/memory/flags/CAT settings. |
+| Persistent SPI FRAM storage, VFO records, memories, QMB & scan | `MAIN-01-10/storage.tsv`, `vfo.tsv`, `memory.tsv`, `scan.tsv` | Mapped | `stock-binary` | [MAIN VFO, memories & FRAM](main-vfo-memory.md), [MAIN core architecture](main-architecture.md) | 3 unknown bytes (`+0x01`, `+0x08..+0x09`) inside the 90-byte VFO record and unreferenced FRAM space above `0x5569`. |
 | Front-panel keys, encoders & 44 function actions | `MAIN-01-10/controls.tsv` | Mapped | `stock-binary` | [MAIN menus, controls & meters](main-controls.md) | Individual leaf handlers for each of the 44 function IDs and 32 physical key bits. |
 | TX/RX meters & supply voltage (`VDD`) | `MAIN-01-10/meters.tsv` | Mapped | `stock-binary` | [MAIN menus, controls & meters](main-controls.md), [Voltmeter C](studies/voltmeter-c.md) | Calibration curve units and on-radio meter/SWR linearity verification. |
 | RF frontend, PLL/VCO, TX/RX hardware, CW keyer, tuner | `MAIN-01-10.tsv` | Anchored / Unmapped | `upstream` | [MAIN core architecture](main-architecture.md) | Hardware shift-register buses (`0x2c544`), PLL/DDS synthesis, CW keyer engine, and ATAS/FC-50 protocol frames. |

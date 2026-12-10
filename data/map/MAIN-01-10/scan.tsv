@@ -1,0 +1,9 @@
+address	size	kind	name	evidence	source	note
+0x7448		code	scan_start_up	stock-binary	docs/main-vfo-memory.md	Starts upward frequency/memory scan when operating guards pass (CAT SC1).
+0x766a		code	scan_start_down	stock-binary	docs/main-vfo-memory.md	Starts downward frequency/memory scan when operating guards pass (CAT SC2).
+0x29d92		code	scan_check_squelch_stop	stock-binary	docs/main-vfo-memory.md	Tests whether squelch/busy status should pause scan_task.
+0x29f5c		code	scan_step_next	stock-binary	docs/main-vfo-memory.md	Advances scan frequency or memory channel up or down by scan_status_flags bit 6.
+0x2a008		code	scan_arm_dwell_timer	stock-binary	docs/main-vfo-memory.md	Arms scan_dwell_timer to 5, 50, or 150 ticks depending on scan mode.
+0x2a052		code	scan_dwell_timer_tick	stock-binary	docs/main-vfo-memory.md	Decrements 16-bit scan_dwell_timer by tick_elapsed_delta.
+0xff23e4	2	ram	scan_dwell_timer	stock-binary	docs/main-vfo-memory.md	16-bit per-step dwell / CTCSS decode countdown timer in scan_task.
+0xff23e6	2	ram	scan_resume_timer	stock-binary	docs/main-vfo-memory.md	16-bit carrier-drop resume countdown (1,500 ticks) in scan_task states 5 and 7.

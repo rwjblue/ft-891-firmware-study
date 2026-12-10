@@ -1,0 +1,34 @@
+address	size	kind	name	evidence	source	note
+0x2a56		code	fram_save_mt_mode_and_freq	stock-binary	docs/main-vfo-memory.md	Writes operating_mode (0x26e1) and 4-byte frequency (0x272b) of the Memory Tune record to FRAM.
+0x2ee0		code	fram_save_mt_record	stock-binary	docs/main-vfo-memory.md	Saves 90-byte Memory Tune / PMS-MT working record to FRAM offset 0x26e1.
+0x2f1c		code	fram_addr_home_record	stock-binary	docs/main-vfo-memory.md	Returns FRAM offset 0x240a for the 90-byte HOME channel record.
+0x2f28		code	fram_save_memory_and_mark	stock-binary	docs/main-vfo-memory.md	Writes active 90-byte memory record to FRAM and sets its occupied and skip/mask bitmap bits.
+0x2f54		code	fram_addr_memory_channel	stock-binary	docs/main-vfo-memory.md	Computes FRAM offset 0x275c + active_memory_channel * 0x5a.
+0x2f7c		code	fram_save_qmb_mask	stock-binary	docs/main-vfo-memory.md	Writes qmb_occupied_mask (0xff8e2e) to FRAM 0x24be.
+0x2f8c		code	fram_save_qmb_count	stock-binary	docs/main-vfo-memory.md	Writes qmb_slot_count (0xff8e2f) to FRAM 0x24bf.
+0x2f9c		code	fram_save_qmb_ring	stock-binary	docs/main-vfo-memory.md	Writes 5-byte qmb_slot_ring to FRAM 0x24c0..0x24c4.
+0x3000		code	memory_toggle_channel_skip	stock-binary	docs/main-vfo-memory.md	Toggles a memory channel's occupancy/skip bitmap bit in FRAM 0x273c..0x275b.
+0x3088		code	memory_active_skip_bit	stock-binary	docs/main-vfo-memory.md	Resolves byte pointer and bit index in the memory skip bitmap for active memory channel 0xff8e37.
+0x308e		code	memory_slot_skip_bit	stock-binary	docs/main-vfo-memory.md	Resolves byte pointer and bit index in the memory skip bitmap for channel index param_1.
+0x309a		code	memory_active_occupied_bit	stock-binary	docs/main-vfo-memory.md	Resolves occupancy bitmap byte and bit index for active memory channel 0xff8e37.
+0x30a0		code	memory_slot_occupied_bit	stock-binary	docs/main-vfo-memory.md	Resolves occupancy bitmap byte and bit index for channel index param_1.
+0x3144		code	fram_read_memory_byte1	stock-binary	docs/main-vfo-memory.md	Reads byte +1 (0x275d + ch*0x5a, mirroring VFO byte +0x01) of a stored memory channel from SPI FRAM.
+0x35bc		code	fram_load_home_record	stock-binary	docs/main-vfo-memory.md	Loads the 90-byte HOME channel record from FRAM 0x240a.
+0x35c2		code	fram_load_mt_mode_and_freq	stock-binary	docs/main-vfo-memory.md	Reads operating_mode (0x26e1) and 4-byte frequency (0x272b) of the Memory Tune record from FRAM.
+0x35e4		code	fram_load_mt_record	stock-binary	docs/main-vfo-memory.md	Loads the 90-byte Memory Tune / PMS-MT record from FRAM 0x26e1.
+0x35ee		code	fram_load_active_memory	stock-binary	docs/main-vfo-memory.md	Loads active memory channel 0xff8e37 from FRAM 0x275c if occupied, else sets empty bit 0 of 0xff201a.
+0x35fa		code	fram_load_memory_by_index	stock-binary	docs/main-vfo-memory.md	Reads 90-byte memory channel param_1 from FRAM 0x275c + param_1 * 0x5a.
+0x361e		code	fram_load_memory_checked	stock-binary	docs/main-vfo-memory.md	Loads active memory channel if occupied, else sets bit 1 of 0xff201a.
+0x36fc		code	fram_read_memory_freq	stock-binary	docs/main-vfo-memory.md	Reads 4-byte binary frequency (offset +0x4a = 0x27a6 + ch*0x5a) of a stored memory channel from FRAM.
+0x371c		code	fram_load_qmb_slot	stock-binary	docs/main-vfo-memory.md	Loads 90-byte QMB channel record from FRAM 0x24c5 + slot*0x5a and validates band limits.
+0x5dbc		code	qmb_store_action	stock-binary	docs/main-vfo-memory.md	Stores active frequency/mode into the QMB ring (CAT QI).
+0x5dc4		code	qmb_recall_action	stock-binary	docs/main-vfo-memory.md	Recalls the next QMB channel slot (CAT QR).
+0x6224		code	memory_to_vfo_a_action	stock-binary	docs/main-vfo-memory.md	Copies active memory channel into VFO-A (CAT MA).
+0x63e2		code	vfo_a_to_memory_action	stock-binary	docs/main-vfo-memory.md	Writes VFO-A into the active memory channel (CAT AM).
+0x64ee		code	vfo_mem_toggle_action	stock-binary	docs/main-vfo-memory.md	Toggles between VFO and Memory operating modes (CAT VM).
+0xb9f0		code	memory_channel_step	stock-binary	docs/main-vfo-memory.md	Steps memory channel up or down based on band_step_flags bit 2 (CAT CH).
+0xff8e2e	1	ram	qmb_occupied_mask	stock-binary	docs/main-vfo-memory.md	5-bit occupancy bitmask for QMB slots 0..4 (persisted at FRAM 0x24be).
+0xff8e2f	1	ram	qmb_slot_count	stock-binary	docs/main-vfo-memory.md	Count of active QMB entries (persisted at FRAM 0x24bf).
+0xff8e30	5	ram	qmb_slot_ring	stock-binary	docs/main-vfo-memory.md	5-byte QMB slot order ring (persisted at FRAM 0x24c0..0x24c4).
+0xff8e35	1	ram	qmb_active_slot	stock-binary	docs/main-vfo-memory.md	Currently active QMB slot index.
+0xff8e36	1	ram	qmb_browse_index	stock-binary	docs/main-vfo-memory.md	Index into qmb_slot_ring used by fram_load_qmb_slot.
