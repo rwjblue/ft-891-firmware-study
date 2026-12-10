@@ -1,0 +1,52 @@
+address	size	kind	name	evidence	source	note
+0x2080a		code	cw_breakin_state_machine	stock-binary	docs/main-dsp-protocol.md	4-state CW break-in / TX-delay state machine driven by 0xff8960 and cw_breakin_timers_tick
+0x208ea		code	cw_breakin_reset_state	stock-binary	docs/main-dsp-protocol.md	Clear CW break-in MOX/spot flags (0xff201f high nibble) and reset state 0xff8960 to 0
+0x20924		code	cw_breakin_force_boot_state	stock-binary	docs/main-dsp-protocol.md	Set CW break-in state 0xff8960 to 3 during boot key mode check
+0x2092e		code	cw_breakin_timers_tick	stock-binary	docs/main-dsp-protocol.md	Decrement CW break-in key-down delay (0xff8961) and hang timers by tick_elapsed_delta
+0x20a10		code	cw_breakin_abort_if_active	stock-binary	docs/main-dsp-protocol.md	Stop CW sidetone and reset CW break-in state if 0xff8960 is non-zero
+0x20a2a		code	cw_auto_mode_and_apf_check	stock-binary	docs/main-dsp-protocol.md	Return active when in CW/CW-auto mode and RX VFO APF bit is enabled
+0x20a7c		code	cw_rise_time_table_lookup	stock-binary	docs/main-dsp-protocol.md	Return CW rise/delay code (12 ms if full-QSK bit set, else lookup 0x20ab2 by menu 0xff8d6b)
+0x20acc		code	cw_tx_hang_timer_tick	stock-binary	docs/main-dsp-protocol.md	Decrement 16-bit CW TX hang counter 0xff23de by tick_elapsed_delta, saturating at 0
+0x20cd6		code	cw_paddle_abort_mem_playback	stock-binary	docs/main-dsp-protocol.md	Stop active CW paddle/text memory playback and beacon timer when live paddle keying starts
+0x20ddc		code	cw_keyer_stop_element	stock-binary	docs/main-dsp-protocol.md	Clear key-down bit (0xff2020 bit 0) and reset cw_keyer_state to 0
+0x20e1e		code	cw_element_timer_tick	stock-binary	docs/main-dsp-protocol.md	Decrement 16-bit CW element duration timer 0xff8966 by tick_elapsed_delta
+0x20e36		code	cw_keyer_load_dit_for_mode	stock-binary	docs/main-dsp-protocol.md	Load dot or dash duration into 0xff8966 respecting paddle reverse and keyer type
+0x20e5a		code	cw_keyer_load_dot_ticks	stock-binary	docs/main-dsp-protocol.md	Store cw_calc_dot_ticks() into element timer 0xff8966
+0x20e66		code	cw_keyer_load_dah_for_mode	stock-binary	docs/main-dsp-protocol.md	Load dash or dot duration into 0xff8966 respecting paddle reverse and keyer type
+0x20e8a		code	cw_keyer_load_dash_ticks	stock-binary	docs/main-dsp-protocol.md	Load weighted dash ticks into 0xff8966 and arm ACS dot-space timer 0xff8968 if keyer type == 4
+0x20eb4		code	cw_calc_dash_ticks	stock-binary	docs/main-dsp-protocol.md	Compute dash duration = dot_ticks * (cw_weight_field + 25) / 10
+0x20ee6		code	cw_paddle_sample_and_debounce	stock-binary	docs/main-dsp-protocol.md	Read dot and dash paddle GPIO inputs and update debounced press flags in 0xff2020
+0x20f78		code	cw_paddle_clear_press_flags	stock-binary	docs/main-dsp-protocol.md	Clear debounced dot/dash paddle active bits (0xff2020 &= 0x3f)
+0x20f8a		code	cw_paddle_read_dot_gpio	stock-binary	docs/main-dsp-protocol.md	Sample raw dot paddle input from io_port2 (masked during CW SPOT)
+0x20fc6		code	cw_paddle_read_dash_gpio	stock-binary	docs/main-dsp-protocol.md	Sample raw dash paddle input from io_port2 (masked during CW SPOT)
+0x21000		code	cw_keyer_update_iambic_memory	stock-binary	docs/main-dsp-protocol.md	Latch iambic squeeze dot/dash memory bits (0xff2020 bits 1..2) during active elements
+0x2107a		code	cw_keyer_clear_iambic_memory	stock-binary	docs/main-dsp-protocol.md	Clear iambic dot/dash memory latch bits (0xff2020 &= 0xf9)
+0x2108c		code	cw_keyer_latch_next_paddle	stock-binary	docs/main-dsp-protocol.md	Latch pending dot/dash paddle request into 0xff2021 bits 2..3 when iambic memory is empty
+0x210ee		code	cw_memory_stop_all	stock-binary	docs/main-dsp-protocol.md	Stop CW paddle/text playback or finish and save an active CW paddle recording
+0x211ea		code	cw_paddle_bit_in_byte_mask	stock-binary	docs/main-dsp-protocol.md	Compute byte offset via cw_paddle_shift_bit_to_byte_offset and return bit-in-byte index (r1 & 7)
+0x21230		code	cw_paddle_playback_stop	stock-binary	docs/main-dsp-protocol.md	Clear paddle playback flags (0xff202e, 0xff2020 bit 0) and reset cw_paddle_play_state to 0
+0x21444		code	cw_paddle_record_start	stock-binary	docs/main-dsp-protocol.md	Initialize CW paddle memory recording counters, dot sample timer 0xff8970, and enter state 1
+0x2148a		code	cw_paddle_bit_index_to_byte_offset	stock-binary	docs/main-dsp-protocol.md	Load paddle bit index 0xff896e into r1 and fall through into cw_paddle_shift_bit_to_byte_offset
+0x21490		code	cw_paddle_shift_bit_to_byte_offset	stock-binary	docs/main-dsp-protocol.md	Shift 16-bit bit index r1 right by 3 into er2 to obtain packed paddle buffer byte offset
+0x2149a		code	cw_paddle_sample_timer_tick	stock-binary	docs/main-dsp-protocol.md	Decrement 16-bit paddle record/playback sample timer 0xff8970 by tick_elapsed_delta
+0x214e2		code	cw_memory_can_start_check	stock-binary	docs/main-dsp-protocol.md	Return ready if CW SPOT is off and both cw_keyer_state and cw_paddle_rec_state are idle
+0x21604		code	cw_text_parse_next_char	stock-binary	docs/main-dsp-protocol.md	Fetch next character from 0xff8988 CW text buffer, handling '#' contest serial, '<'/'>' prosigns, and spaces
+0x21764		code	cw_text_save_play_context	stock-binary	docs/main-dsp-protocol.md	Save active CW text playback cursor/buffer (0xff8988 -> 0xff89ba) for nested expansion
+0x217be		code	cw_text_restore_play_context	stock-binary	docs/main-dsp-protocol.md	Restore saved CW text playback cursor/buffer (0xff89ba -> 0xff8988)
+0x21812		code	cw_text_shift_next_element	stock-binary	docs/main-dsp-protocol.md	Shift MSB out of Morse pattern byte 0xff8978 and load dash (1) or dot (0) duration
+0x219a4		code	cw_text_playback_stop	stock-binary	docs/main-dsp-protocol.md	Clear CW text playback flags (0xff202e, 0xff2020 bit 0, 0xff2022) and reset cw_text_play_state
+0x219d6		code	cw_text_start_morse_digit	stock-binary	docs/main-dsp-protocol.md	Look up Morse pattern/length from 0x21c7c table for current contest digit and enter state 5
+0x21a1c		code	cw_contest_num_format_digits	stock-binary	docs/main-dsp-protocol.md	Format BCD contest serial number (0xff8d02) into 0xff897c digit buffer applying menu cut-number rules
+0x21ae8		code	cw_contest_num_apply_cut	stock-binary	docs/main-dsp-protocol.md	Map contest number digit 0..9 to cut-number character according to menu setting (0xff8d97 & 7)
+0x21bd0		code	cw_contest_num_increment	stock-binary	docs/main-dsp-protocol.md	BCD-increment contest serial number 0xff8d02 (clamped at 999 or 9999 per menu)
+0x21c12		code	cw_contest_num_decrement	stock-binary	docs/main-dsp-protocol.md	BCD-decrement contest serial number 0xff8d02 down to 0 and mark dirty (0xff2022 bit 0)
+0x21c34		code	cw_timer_load_2_dots	stock-binary	docs/main-dsp-protocol.md	Load 2 * dot_ticks into element timer 0xff8966
+0x21c42		code	cw_timer_load_3_dots	stock-binary	docs/main-dsp-protocol.md	Load 3 * dot_ticks (inter-character space) into element timer 0xff8966
+0x21c54		code	cw_timer_load_4_dots	stock-binary	docs/main-dsp-protocol.md	Load 4 * dot_ticks (word-space remainder) into element timer 0xff8966
+0x21c6e		code	cw_calc_7_dots	stock-binary	docs/main-dsp-protocol.md	Return 7 * dot_ticks (full word space) for cw_paddle_mem_load
+0x21e7c		code	cw_paddle_debounce_timers_tick	stock-binary	docs/main-dsp-protocol.md	Run both dot and dash paddle debounce release timers
+0x21e86		code	cw_paddle_dot_debounce_arm	stock-binary	docs/main-dsp-protocol.md	Arm 7-tick dot paddle debounce hold timer 0xff8972 (0xff2020 bit 4)
+0x21eb4		code	cw_paddle_dot_debounce_tick	stock-binary	docs/main-dsp-protocol.md	Decrement dot paddle debounce timer 0xff8972 and clear hold bit on expiry
+0x21ef2		code	cw_paddle_dash_debounce_arm	stock-binary	docs/main-dsp-protocol.md	Arm 7-tick dash paddle debounce hold timer 0xff8973 (0xff2020 bit 3)
+0x21f04		code	cw_paddle_dash_debounce_tick	stock-binary	docs/main-dsp-protocol.md	Decrement dash paddle debounce timer 0xff8973 and clear hold bit on expiry
+0x21f38		code	cw_acs_space_timer_tick	stock-binary	docs/main-dsp-protocol.md	Decrement 16-bit ACS inter-character holdoff timer 0xff8968 and clear 0xff2021 bit 1 on underflow
