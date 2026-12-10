@@ -4,6 +4,7 @@
 
 ### Added
 
+- Document MAIN 01-10's 159-item numbered menu dispatchers, 6-phase front-panel key/encoder/44-function action engine, and RX/TX/VDD meter sampling pipeline in `docs/main-controls.md`, and name 53 functions and 32 RAM symbols across `menus.tsv`, `controls.tsv`, and `meters.tsv`. [#26](https://github.com/rwjblue/ft-891-firmware-study/issues/26)
 - Document MAIN 01-10's boot sequence, 16-task main loop, interrupts, VFO working-buffer model, SCI5 PANEL link, SCI2 DSP command queue, and SPI FRAM storage in `docs/main-architecture.md`, and name 98 core functions, 2 tables, and 72 RAM entries across `runtime.tsv`, `utils.tsv`, `panel-link.tsv`, `dsp-link.tsv`, and `storage.tsv`. [#23](https://github.com/rwjblue/ft-891-firmware-study/issues/23)
 - Add `mise run study cat` to validate and list stock MAIN 01-10's 121 CAT commands and handler addresses, document all commands and manual divergences in `docs/cat.md`, and name CAT tables, handlers, helpers, and radio state RAM in `data/map/MAIN-01-10/cat.tsv`. [#17](https://github.com/rwjblue/ft-891-firmware-study/issues/17)
 - Add offline decompilation progress tracking (`mise run study progress`), aggregate milestone snapshots in `data/progress/`, and a living progress/confidence dashboard (`docs/status.md`) across MAIN, PANEL and DSP.

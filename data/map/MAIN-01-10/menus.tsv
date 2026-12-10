@@ -1,0 +1,13 @@
+address	size	kind	name	evidence	source	note
+0xfdcc		code	menu_scroll_item	stock-binary	docs/main-controls.md	Steps menu_selected_index (0..158) and visible menu_cursor_row (0..3) on MULTI knob rotation in menu browse mode.
+0xfe20		code	menu_edit_step	stock-binary	docs/main-controls.md	Dispatches MULTI knob menu value edits to menu_item_increment or menu_item_decrement by band_step_flags bit 2.
+0xfe36		code	menu_item_increment	stock-binary	docs/main-controls.md	159-way inline switch incrementing the selected numbered menu item (01-01..18-03; contains quick_dial_increment_hook).
+0x10a20		code	menu_item_decrement	stock-binary	docs/main-controls.md	159-way inline switch decrementing the selected numbered menu item (01-01..18-03; contains quick_dial_decrement_hook).
+0x11598		code	menu_item_is_default	stock-binary	docs/main-controls.md	159-way inline switch checking whether numbered menu item 0..158 equals its factory default (contains quick_dial_bounds_edit).
+0x11fca		code	menu_item_reset_default	stock-binary	docs/main-controls.md	159-way inline switch resetting the selected numbered menu item to its factory default value.
+0x129fe		code	menu_item_format_value	stock-binary	docs/main-controls.md	159-way inline switch formatting a menu item's value into the 15-byte (0x0f) space-padded ASCII field for PANEL command 0x40 (first 10 chars rendered; contains quick_dial_label_branch).
+0x15a84		code	menu_cat_ex_write	stock-binary	docs/main-controls.md	159-way inline switch parsing and writing numbered menu items for CAT EX Set (contains quick_dial_cat_write_hook).
+0x17036		code	menu_cat_ex_read	stock-binary	docs/main-controls.md	159-way inline switch formatting numbered menu items for CAT EX Read (contains quick_dial_cat_read_hook).
+0x252f8		code	panel_build_menu_screen	stock-binary	docs/main-controls.md	Builds the 386-byte PANEL command 0x40 menu list screen using menu_labels, menu_item_is_default, and menu_item_format_value.
+0xff8cd6	1	ram	menu_selected_index	stock-binary	docs/main-controls.md	Active zero-based numbered menu index (0..158 for 01-01..18-03).
+0xff8cd7	1	ram	menu_cursor_row	stock-binary	docs/main-controls.md	Highlighted row offset (0..3) inside the 4-row PANEL command 0x40 menu list.
