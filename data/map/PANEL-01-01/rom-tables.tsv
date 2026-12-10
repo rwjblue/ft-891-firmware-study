@@ -1,0 +1,78 @@
+address	size	kind	name	evidence	source	note
+0x016e0	660	data	op_screen_descriptors	stock-binary	docs/panel.md	55 x 12-byte operating-screen text and badge descriptors loaded by 0x47fc..0x4e62.
+0x01974	4	data	service_adj_badge_str	stock-binary	docs/panel.md	4-byte NUL-terminated Service Alignment Mode header badge string referenced by descriptor 0x01968.
+0x01978	132	data	op_screen_indicator_descriptors	stock-binary	docs/panel.md	11 x 12-byte operating-screen indicator, softkey arrow, and title descriptors preceding render_fixture_window (0x01a00).
+0x01a14	156	data	fgrid_cursor_descriptors	stock-binary	docs/panel.md	13 x 12-byte function-grid cursor and page-indicator sprite descriptors loaded by draw_function_grid_layout.
+0x01ab0	11	data	fgrid_row_item_counts	stock-binary	docs/panel.md	11-byte per-layout row item count table indexed by fgrid_layout_id in load_function_grid_metrics.
+0x01abb	11	data	fgrid_box_pitch_table	stock-binary	docs/panel.md	11-byte per-layout horizontal box pitch table indexed by fgrid_layout_id in load_function_grid_metrics.
+0x01ac6	11	data	fgrid_cursor_step_table	stock-binary	docs/panel.md	11-byte per-layout cursor advance step table indexed by fgrid_layout_id in load_function_grid_metrics.
+0x01b18	24	data	fgrid_6slot_item_ptrs	stock-binary	docs/panel.md	6 x 4-byte RAM pointer table to 6-slot function-grid item payloads in draw_function_grid_layout.
+0x01b30	48	data	fgrid_12slot_item_ptrs	stock-binary	docs/panel.md	12 x 4-byte RAM pointer table to 12-slot function-grid item payloads in draw_function_grid_layout.
+0x01b60	20	data	fgrid_5slot_item_ptrs	stock-binary	docs/panel.md	5 x 4-byte RAM pointer table to 5-slot function-grid item payloads in draw_function_grid_layout.
+0x01b74	16	data	fgrid_4slot_item_ptrs	stock-binary	docs/panel.md	4 x 4-byte RAM pointer table to 4-slot function-grid item payloads in draw_function_grid_layout.
+0x01b84	76	data	fgrid_alt_layout_item_ptrs	stock-binary	docs/panel.md	19 x 4-byte RAM pointer tables for alternate 3/6/7-slot function-grid layouts in draw_function_grid_layout.
+0x01bd0	96	data	fgrid_narrow_icon_ptrs	stock-binary	docs/panel.md	24 x 4-byte pointer table (3 rows x 4 normal + 4 inverted) to narrow function-grid icon bitmaps (0x0c068..0x0c636).
+0x01c30	48	data	fgrid_wide_icon_ptrs	stock-binary	docs/panel.md	12 x 4-byte pointer table (2 rows x 3 normal + 3 inverted) to wide function-grid icon bitmaps (0x0ae02..0x0b1d9).
+0x01c60	44	data	fgrid_col_x_ptrs	stock-binary	docs/panel.md	11 x 4-byte pointer table to per-layout label column x-origin arrays (0x01c8c..0x01caf) indexed by draw_function_grid_labels_from.
+0x01c8c	36	data	fgrid_col_x_tables	stock-binary	docs/panel.md	Per-layout function-grid column x-origin byte arrays referenced by fgrid_col_x_ptrs.
+0x01cb0	44	data	fgrid_label_pad_ptrs	stock-binary	docs/panel.md	11 x 4-byte pointer table to per-layout label centering pad arrays (0x01cdc..0x01cf7) indexed by draw_function_grid_labels_from.
+0x01cdc	28	data	fgrid_label_pad_tables	stock-binary	docs/panel.md	Per-layout function-grid label centering pad byte arrays referenced by fgrid_label_pad_ptrs.
+0x01d10	20	data	meter_badge_desc_ptrs	stock-binary	docs/panel.md	5 x 4-byte pointer table to meter-type badge descriptors (0x01d24..0x01d5f) indexed by draw_meter_and_scale.
+0x01d24	60	data	meter_badge_descriptors	stock-binary	docs/panel.md	5 x 12-byte PO/ALC/SWR/COMP/ID meter badge sprite descriptors referenced by meter_badge_desc_ptrs.
+0x01d60	36	data	menu_header_descriptors	stock-binary	docs/panel.md	3 x 12-byte menu-screen header, number, and group text descriptors loaded by draw_menu_list_screen.
+0x01d88	96	data	menu_row_text_descriptors	stock-binary	docs/panel.md	8 x 12-byte menu list row title and value text descriptors (4 rows x 2 columns) loaded by draw_menu_list_screen.
+0x01de8	24	data	list_row_invert_upper_table	stock-binary	docs/panel.md	4 x 6-byte upper-row highlight descriptors (fb_ptr, set_mask, clear_mask) used by draw_menu_list_screen and draw_text_edit_screen.
+0x01e00	32	data	list_row_invert_lower_table	stock-binary	docs/panel.md	4 x 8-byte lower-row highlight descriptors (fb_ptr, upper_mask, lower_mask) used by draw_menu_list_screen and draw_text_edit_screen.
+0x01e20	72	data	text_edit_row_descriptors	stock-binary	docs/panel.md	6 x 12-byte header, list-row, and text-editor descriptors loaded by draw_text_edit_screen.
+0x01e68	48	data	text_edit_cursor_descriptors	stock-binary	docs/panel.md	4 x 12-byte blinking underline cursor draw/erase descriptors loaded by draw_edit_cursor and erase_edit_cursor.
+0x01e98	3	data	softkey_slot_x_origins	stock-binary	docs/panel.md	3-byte bottom softkey slot base x-origin table read by draw_softkey_row.
+0x01e9b	5	data	softkey_label_pad_offsets	stock-binary	docs/panel.md	5-byte softkey text centering pad offset table indexed in draw_softkey_row.
+0x01ea0	12	data	softkey_page_arrow_descriptor	stock-binary	docs/panel.md	12-byte sprite descriptor for the softkey bar page-turn arrow (0x0a04a) loaded by draw_softkey_row.
+0x01eac	4	data	softkey_attr_x_offsets	stock-binary	docs/panel.md	4-byte x-offset adjustment table indexed by op_display_attr & 7 in draw_softkey_row.
+0x01eb0	4	data	fourth_softkey_x_pads	stock-binary	docs/panel.md	4-byte rightmost softkey label centering pad table indexed in draw_fourth_softkey.
+0x01eb4	72	data	quick_list_text_descriptors	stock-binary	docs/panel.md	6 x 12-byte two-row quick-adjustment text column descriptors loaded by draw_quick_list_screen.
+0x01efc	30	data	scope_left_edge_glyphs	stock-binary	docs/panel.md	5 x 6-byte 4px glyph code table for spectrum-scope left-edge labels copied by load_scope_span_params.
+0x01f1a	30	data	scope_right_edge_glyphs	stock-binary	docs/panel.md	5 x 6-byte 4px glyph code table for spectrum-scope right-edge labels copied by load_scope_span_params.
+0x01f38	20	data	scope_span_hz_table	stock-binary	docs/panel.md	5 x uint32 big-endian spectrum-scope half-span Hz values (18.75 kHz..375 kHz) loaded by load_scope_span_params.
+0x01f4c	10	data	scope_hz_per_pixel_table	stock-binary	docs/panel.md	5 x uint16 big-endian spectrum-scope Hz-per-pixel step values (250..5000) loaded by load_scope_span_params.
+0x01f6a	96	data	scope_marker_descriptors	stock-binary	docs/panel.md	8 x 12-byte spectrum-scope corner, arrow, and marker sprite descriptors pointing into ui_arrow_cursor_bitmaps (0x0ad3a..0x0ad5c).
+0x01fe2	48	data	dsp_popup_frame_descriptors	stock-binary	docs/panel.md	4 x 12-byte DSP popup frame and value text descriptors loaded by draw_dsp_popup.
+0x02032	180	data	dsp_popup_element_descriptors	stock-binary	docs/panel.md	15 x 12-byte DSP popup filter-curve, notch, contour, bar, and unit-label sprite descriptors loaded by draw_dsp_popup.
+0x05c12	16	data	sprite_mask_2px	stock-binary	docs/panel.md	8 x uint16 bitmask table for 2-pixel-tall vertical sprite shifts referenced by the unused 2-px sprite wrapper at 0x58ba.
+0x05c42	139	data	font_ascii_to_glyph_table	stock-binary	docs/panel.md	139-byte character-to-glyph index lookup table (0x00..0x8a -> glyph 0..106) shared by PANEL variable-character font renderers.
+0x05d00	642	data	font_small_6px_glyphs	stock-binary	docs/panel.md	107 x 6-byte 5-pixel-tall small bitmap font read by glyph_render_small_6px.
+0x05fa2	45	data	font_4px_glyphs	stock-binary	docs/panel.md	15 x 3-byte tiny 4-pixel bitmap font (digits and symbols) read by glyph_render_4px.
+0x05fe0	642	data	font_standard_6px_glyphs	stock-binary	docs/panel.md	107 x 6-byte 6-pixel-tall standard bitmap font read by glyph_render_standard_6px.
+0x06550	2247	data	font_tall_8px_glyphs	stock-binary	docs/panel.md	107 x 21-byte (3 pages x 7 columns) tall bitmap font read by glyph_render_tall_8px.
+0x06e18	856	data	font_wide_8px_glyphs	stock-binary	docs/panel.md	107 x 8-byte 6-pixel-tall 8-column bitmap font referenced by the unused font renderer at 0x5420.
+0x07170	84	data	font_sub_freq_digits	stock-binary	docs/panel.md	10 x 8-byte sub-frequency digits (0..9) plus 4-byte decimal point read by glyph_render_sub_freq.
+0x071c4	8	data	font_large_upper_masks	stock-binary	docs/panel.md	8-byte upper-page shift mask table read by glyph_render_large_9px and glyph_render_main_freq_10hz.
+0x071cc	16	data	font_large_lower_masks	stock-binary	docs/panel.md	8 x uint16 lower-page shift mask table read by glyph_render_large_9px and glyph_render_main_freq_10hz.
+0x071dc	208	data	font_main_freq_10hz_digits	stock-binary	docs/panel.md	13 x 16-byte (2 pages x 8 columns) 10 Hz frequency digit glyphs read by glyph_render_main_freq_10hz.
+0x072ac	1712	data	font_large_9px_glyphs	stock-binary	docs/panel.md	107 x 16-byte (2 pages x 8 columns) large text bitmap font read by glyph_render_large_9px.
+0x0795c	288	data	font_main_freq_digits	stock-binary	docs/panel.md	10 x 27-byte main frequency digits (0..9) plus 18-byte decimal point read by glyph_render_main_freq.
+0x09728	960	data	fullscreen_test_bitmap	stock-binary	docs/panel.md	960-byte (6 pages x 160 columns) full-screen LCD bitmap copied to lcd_framebuffer by the helper at 0x02174.
+0x09d70	10	data	text_edit_cursor_bitmaps	stock-binary	docs/panel.md	2 x 5-byte text-editor underline cursor visible/blank sprites (0x09d70/0x09d75) referenced by text_edit_cursor_descriptors.
+0x09d7a	460	data	op_screen_badge_bitmaps	stock-binary	docs/panel.md	Operating-screen status badge and VFO/memory icon bitmaps referenced by op_screen_descriptors.
+0x09fac	104	data	op_screen_aux_badge_bitmaps	stock-binary	docs/panel.md	Auxiliary operating-screen badge sprites referenced by descriptor 0x01944.
+0x0a014	54	data	softkey_box_bitmaps	stock-binary	docs/panel.md	2 x 27-byte normal (0x0a014) and inverted (0x0a02f) softkey frame bitmaps read by draw_softkey_row and softkey_erase_blinking.
+0x0a04a	4	data	softkey_page_arrow_bitmap	stock-binary	docs/panel.md	4-byte softkey page-turn arrow sprite referenced by softkey_page_arrow_descriptor.
+0x0a04e	428	data	toast_center_box_bitmap	stock-binary	docs/panel.md	Center toast overlay box frame bitmap (107 x 4 bytes) blitted by draw_screen_overlays.
+0x0a1fa	154	data	toast_top_box_bitmap	stock-binary	docs/panel.md	Top-center toast overlay box frame bitmap (77 x 2 bytes) blitted by draw_screen_overlays.
+0x0a294	98	data	toast_bottom_box_bitmap	stock-binary	docs/panel.md	Bottom-center toast overlay box frame bitmap (49 x 2 bytes) blitted by draw_screen_overlays.
+0x0a2f6	78	data	fourth_softkey_box_bitmaps	stock-binary	docs/panel.md	Normal (0x0a2f6) and inverted (0x0a311) rightmost softkey frame bitmaps read by draw_fourth_softkey and fourth_softkey_erase.
+0x0a344	236	data	meter_scale_0_bitmap	stock-binary	docs/panel.md	236-byte RX S-meter scale bitmap pointed to by meter_scale_ptrs[0].
+0x0a430	96	data	meter_badge_bitmaps	stock-binary	docs/panel.md	5 x 19-byte (+1 pad) PO/ALC/SWR/COMP/ID meter badge bitmaps pointed to by meter_badge_descriptors.
+0x0a490	1180	data	meter_scale_1_5_bitmaps	stock-binary	docs/panel.md	5 x 236-byte PO/ALC/SWR/COMP/ID TX meter scale bitmaps pointed to by meter_scale_ptrs[1..5].
+0x0a92c	930	data	scope_grid_bitmap	stock-binary	docs/panel.md	Spectrum-scope background grid bitmap blitted by draw_scope_screen.
+0x0acce	104	data	scope_bar_mask_table	stock-binary	docs/panel.md	26 x 4-byte vertical bar bitmask table indexed by trace bin height in draw_scope_screen.
+0x0ad36	4	data	scope_marker_tick_bitmap	stock-binary	docs/panel.md	4-byte spectrum-scope RX/TX frequency marker sprite read by draw_scope_screen.
+0x0ad3a	184	data	ui_arrow_cursor_bitmaps	stock-binary	docs/panel.md	Small scope, softkey, and function-grid corner, arrow, and cursor sprites (0x0ad3a..0x0adf1) preceding sprite_mask_9px.
+0x0ae02	1068	data	fgrid_wide_icon_bitmaps	stock-binary	docs/panel.md	12 wide function-grid icon bitmaps (normal/inverted pairs at 82-byte stride plus trailing blank/fill frames) pointed to by fgrid_wide_icon_ptrs.
+0x0b22e	856	data	fgrid_button_outline_bitmaps	stock-binary	docs/panel.md	Normal and inverted function-grid button outline bitmaps across 2/3/4/5-column layouts read by draw_function_grid_boxes.
+0x0b5a2	472	data	dsp_popup_frame_bitmap	stock-binary	docs/panel.md	472-byte (118 x 4 bytes) DSP popup background frame bitmap blitted by draw_dsp_popup.
+0x0b77a	162	data	dsp_popup_header_icons	stock-binary	docs/panel.md	7 x 23-byte (+1 pad) DSP popup header icon bitmaps pointed to by dsp_popup_icon_ptrs.
+0x0b81c	20	data	dsp_popup_center_ticks	stock-binary	docs/panel.md	Center (0x0b81c, 10 B) and contour (0x0b826, 10 B) triangular tick bitmaps read by draw_popup_center_tick and draw_popup_contour_tick.
+0x0b830	500	data	dsp_popup_curve_bitmaps	stock-binary	docs/panel.md	DSP popup passband, notch, contour, vertical bar (0x0ba16), and Hz-unit (0x0ba1a) sprites referenced by dsp_popup_element_descriptors and draw_dsp_popup.
+0x0bb28	1344	data	qmb_overlay_bitmaps	stock-binary	docs/panel.md	6 x 224-byte (0xe0) QMB overlay frame bitmaps pointed to by qmb_overlay_ptrs.
+0x0c068	1487	data	fgrid_narrow_icon_bitmaps	stock-binary	docs/panel.md	24 x 62-byte narrow function-grid icon bitmaps (normal/inverted pairs; final 0xff column byte at 0x0c637 coincides with stock_erased_tail) pointed to by fgrid_narrow_icon_ptrs.
