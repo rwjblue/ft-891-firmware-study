@@ -1,0 +1,45 @@
+address	size	kind	name	evidence	source	note
+0x2d1c		code	vfo_update_band_and_save	stock-binary	docs/main-vfo-memory.md	Resolves active VFO band index from frequency and saves the 90-byte working record to FRAM.
+0x2d28		code	vfo_resolve_band_index	stock-binary	docs/main-vfo-memory.md	Calls vfo_lookup_band_from_freq and updates vfo_band_indices nibble for VFO-A or VFO-B.
+0x2d64		code	vfo_lookup_band_from_freq	stock-binary	docs/main-vfo-memory.md	Maps active_vfo_freq_hz against band-edge table 0x2dd0..0x2e37 to band index 0..12.
+0x2e38		code	vfo_save_band_record	stock-binary	docs/main-vfo-memory.md	Computes active VFO band FRAM offset via vfo_calc_band_fram_addr and writes 90 bytes via vfo_write_working_to_fram.
+0x2e40		code	vfo_calc_band_fram_addr	stock-binary	docs/main-vfo-memory.md	Extracts 2-bit per-band stack slot into r0h then computes bank-0 FRAM offset (0x089e + band*0x5a for VFO-A, 0x1654 + band*0x5a for VFO-B; 3x13x90 B banks initialized by 0x1ac2).
+0x2ee4		code	vfo_write_working_to_fram	stock-binary	docs/main-vfo-memory.md	Normalizes operating_mode via get_effective_rx_mode_id and writes 90 bytes from operating_mode to FRAM r4.
+0x3470		code	vfo_validate_band_limits	stock-binary	docs/main-vfo-memory.md	Checks active VFO frequency against band limits and restores defaults on out-of-range record.
+0x357c		code	vfo_load_band_or_qmb	stock-binary	docs/main-vfo-memory.md	Loads active QMB slot when QMB mode is active on VFO-A, otherwise loads VFO-A/VFO-B band record from FRAM.
+0x3604		code	vfo_read_90b_from_fram	stock-binary	docs/main-vfo-memory.md	Reads one 90-byte (0x5a) VFO/memory/QMB/HOME record from SPI FRAM into the working buffer.
+0x7046		code	vfo_swap_a_b	stock-binary	docs/main-vfo-memory.md	Swaps VFO-A and VFO-B records, persists both to FRAM, and refreshes synthesis (CAT SV).
+0x7100		code	vfo_copy_a_to_b	stock-binary	docs/main-vfo-memory.md	Copies VFO-A into VFO-B when operating guards permit (CAT AB).
+0x71b4		code	vfo_copy_b_to_a	stock-binary	docs/main-vfo-memory.md	Copies VFO-B into VFO-A when operating guards permit (CAT BA).
+0xb004		code	vfo_select_band	stock-binary	docs/main-vfo-memory.md	Switches active VFO to a target band index 0..12 (CAT BS).
+0xb2ee		code	vfo_enter_direct_freq	stock-binary	docs/main-vfo-memory.md	Enters direct frequency entry mode preloaded with active VFO-A or VFO-B BCD frequency.
+0xb370		code	vfo_validate_bcd_freq	stock-binary	docs/main-vfo-memory.md	Converts and validates a 9-digit BCD frequency into 0xff8a30 (CAT FA/FB).
+0xb3a2		code	vfo_apply_direct_freq	stock-binary	docs/main-vfo-memory.md	Commits validated direct frequency 0xff8a30 to active_vfo_freq_hz, clears clarifier, and saves to FRAM (CAT FA/FB).
+0xff207a	1	ram	ssb_mode_option_flags	stock-binary	docs/main-vfo-memory.md	SSB filter block +0: mode option, monitor, and manual-notch enable flags.
+0xff207c	2	ram	ssb_contour_freq	stock-binary	docs/main-vfo-memory.md	SSB filter block +2: 16-bit contour frequency (default 0x001e = 300 Hz in filter_reset).
+0xff207e	2	ram	ssb_notch_freq	stock-binary	docs/main-vfo-memory.md	SSB filter block +4: 16-bit manual notch frequency (default 0x0096 = 1500 Hz in filter_reset).
+0xff2086	2	ram	cw_contour_freq	stock-binary	docs/main-vfo-memory.md	CW filter block +2: 16-bit contour frequency (default 0x001e = 300 Hz).
+0xff2088	2	ram	cw_notch_freq	stock-binary	docs/main-vfo-memory.md	CW filter block +4: 16-bit manual notch frequency (default 0x0096 = 1500 Hz).
+0xff208c	2	ram	cw_if_shift	stock-binary	docs/main-vfo-memory.md	CW filter block +8: signed 16-bit IF-shift offset.
+0xff208e	1	ram	rtty_mode_option_flags	stock-binary	docs/main-vfo-memory.md	RTTY filter block +0: mode option, monitor, and manual-notch enable flags.
+0xff208f	1	ram	rtty_filter_flags	stock-binary	docs/main-vfo-memory.md	RTTY filter block +1: AGC, WDH, SHIFT, and contour enable flags.
+0xff2090	2	ram	rtty_contour_freq	stock-binary	docs/main-vfo-memory.md	RTTY filter block +2: 16-bit contour frequency.
+0xff2092	2	ram	rtty_notch_freq	stock-binary	docs/main-vfo-memory.md	RTTY filter block +4: 16-bit manual notch frequency.
+0xff2096	2	ram	rtty_if_shift	stock-binary	docs/main-vfo-memory.md	RTTY filter block +8: signed 16-bit IF-shift offset.
+0xff2098	1	ram	data_mode_option_flags	stock-binary	docs/main-vfo-memory.md	DATA filter block +0: mode option, monitor, and manual-notch enable flags.
+0xff2099	1	ram	data_filter_flags	stock-binary	docs/main-vfo-memory.md	DATA filter block +1: AGC, WDH, SHIFT, and contour enable flags.
+0xff209a	2	ram	data_contour_freq	stock-binary	docs/main-vfo-memory.md	DATA filter block +2: 16-bit contour frequency.
+0xff209c	2	ram	data_notch_freq	stock-binary	docs/main-vfo-memory.md	DATA filter block +4: 16-bit manual notch frequency.
+0xff20a0	2	ram	data_if_shift	stock-binary	docs/main-vfo-memory.md	DATA filter block +8: signed 16-bit IF-shift offset.
+0xff20a2	1	ram	am_mode_option_flags	stock-binary	docs/main-vfo-memory.md	AM filter block +0: mode option, monitor, and manual-notch enable flags.
+0xff20a3	1	ram	am_filter_flags	stock-binary	docs/main-vfo-memory.md	AM filter block +1: AGC and contour enable flags.
+0xff20a4	2	ram	am_contour_freq	stock-binary	docs/main-vfo-memory.md	AM filter block +2: 16-bit contour frequency.
+0xff20a6	2	ram	am_notch_freq	stock-binary	docs/main-vfo-memory.md	AM filter block +4: 16-bit manual notch frequency.
+0xff20ac	1	ram	fm_mode_option_flags	stock-binary	docs/main-vfo-memory.md	FM filter block +0: mode option and monitor flags.
+0xff20ad	1	ram	fm_filter_flags	stock-binary	docs/main-vfo-memory.md	FM filter block +1: filter/AGC flags.
+0xff20ae	2	ram	fm_contour_freq	stock-binary	docs/main-vfo-memory.md	FM filter block +2: 16-bit contour frequency.
+0xff20b0	2	ram	fm_notch_freq	stock-binary	docs/main-vfo-memory.md	FM filter block +4: 16-bit manual notch frequency.
+0xff8cda	1	ram	vfo_band_indices	stock-binary	docs/main-vfo-memory.md	Low nibble = VFO-A band index (0..12); high nibble = VFO-B band index (0..12).
+0xff8cdb	1	ram	vfo_band_stack_flags	stock-binary	docs/main-vfo-memory.md	Secondary band index nibble updated by vfo_lookup_band_from_freq.
+0xff8cdc	4	ram	vfo_a_band_stack_slots	stock-binary	docs/main-vfo-memory.md	Packed 2-bit per-band stack indices for VFO-A read by vfo_calc_band_fram_addr.
+0xff8ce0	4	ram	vfo_b_band_stack_slots	stock-binary	docs/main-vfo-memory.md	Packed 2-bit per-band stack indices for VFO-B read by vfo_calc_band_fram_addr.
