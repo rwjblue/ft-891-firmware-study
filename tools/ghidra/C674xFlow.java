@@ -89,8 +89,9 @@ public class C674xFlow extends GhidraScript {
 
         fixupAllFunctionBodies(fm);
 
-        // 4 & 5. Interleave saved-B3 / A3-link return classification, function-body
-        //        fixup, and creation of newly detached call/resolved-branch targets.
+        // 4 & 5. Interleave saved-B3 / A3-link return classification, out-of-line
+        //        epilog-helper (pop_rts) CALL_RETURN overrides, function-body fixup,
+        //        and creation of newly detached call/resolved-branch targets.
         for (int pass = 0; pass < 4; pass++) {
             int changed = 0;
             it = listing.getInstructions(true);
@@ -106,6 +107,22 @@ public class C674xFlow extends GhidraScript {
                 if (isSavedB3Return(fn, insn, reg) || (reg.equals("A3") && isA3LinkHelper(fn))) {
                     insn.setFlowOverride(FlowOverride.RETURN);
                     changed++;
+                }
+            }
+            var fIt = fm.getFunctions(true);
+            while (fIt.hasNext()) {
+                monitor.checkCancelled();
+                var fn = fIt.next();
+                if (!isEpilogPopRtsHelper(fn)) continue;
+                for (var ref : refs.getReferencesTo(fn.getEntryPoint())) {
+                    if (!ref.getReferenceType().isCall() && !ref.getReferenceType().isJump()) {
+                        continue;
+                    }
+                    var caller = listing.getInstructionAt(ref.getFromAddress());
+                    if (caller != null && caller.getFlowOverride() == FlowOverride.NONE) {
+                        caller.setFlowOverride(FlowOverride.CALL_RETURN);
+                        changed++;
+                    }
                 }
             }
             if (changed > 0) {
@@ -353,5 +370,40 @@ public class C674xFlow extends GhidraScript {
             }
         }
         return totalCallers > 0 && a3Callers == totalCallers;
+    }
+
+    private boolean isEpilogPopRtsHelper(Function fn) {
+        var listing = currentProgram.getListing();
+        boolean popsB3 = false;
+        boolean returnsViaB3 = false;
+        var it = listing.getInstructions(fn.getBody(), true);
+        while (it.hasNext()) {
+            var insn = it.next();
+            if (insn.getFlowType().isCall()) return false;
+            String m = insn.getMnemonicString();
+            String s = insn.toString();
+            boolean isLoadB15 = (m.contains("LDW.") || m.contains("LDDW.")) && s.contains("B15");
+            boolean isStore = m.contains("STW.") || m.contains("STDW.");
+            if (isLoadB15) {
+                for (var obj : insn.getResultObjects()) {
+                    String r = obj.toString();
+                    if (r.equals("B3") || r.equals("B3_B2") || r.equals("B3:B2")) {
+                        popsB3 = true;
+                    }
+                }
+            }
+            if (isStore) {
+                for (var obj : insn.getInputObjects()) {
+                    String r = obj.toString();
+                    if (r.equals("B3") || r.equals("B3_B2") || r.equals("B3:B2")) {
+                        return false;
+                    }
+                }
+            }
+            if (isBranchReg(insn) && insn.getDefaultOperandRepresentation(0).equals("B3")) {
+                returnsViaB3 = true;
+            }
+        }
+        return popsB3 && returnsViaB3;
     }
 }

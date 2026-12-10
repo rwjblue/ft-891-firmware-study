@@ -16,7 +16,8 @@ address	size	kind	name	evidence	source	note
 0x1183200c	2	ram	dsp_reg_table	stock-binary	docs/dsp.md	Base of the 128-entry uint16_t MAIN <-> DSP parameter register bank (address = 0x1183200c + 2 * (opcode & 0x7f)).
 0x1183202c	2	ram	dsp_reg_tx_rx_state	stock-binary	docs/dsp.md	Opcode 0x10 register: TX/RX state (0=RX, 1=TX).
 0x1183204e	2	ram	dsp_reg_smeter	stock-binary	docs/dsp.md	Opcode 0x21 (poll 0xa1) register: RX S-meter level updated by dsp_smeter_update.
-0x11832050	2	ram	dsp_reg_a2_status	stock-binary	docs/dsp.md	Opcode 0x22 (poll 0xa2) register: 16-bit DSP status word returned to MAIN.
+0x11832050	2	ram	dsp_reg_a2_status	stock-binary	docs/dsp.md	Opcode 0x22 (poll 0xa2) register: CW zero-beat / tuning status word updated by dsp_cw_zerobeat_fft_run (0x1180e560) and returned to MAIN.
+0x11832052	2	ram	dsp_reg_ctcss_status	stock-binary	docs/dsp.md	Opcode 0x23 register: CTCSS tone-match status written by dsp_ctcss_detect (0x1180fca4).
 0x11832056	2	ram	dsp_reg_tx_comp_meter	stock-binary	docs/dsp.md	Opcode 0x25 (poll 0xa5) register: TX speech processor compression meter updated by dsp_tx_proc_meter_update.
 0x1183206e	2	ram	dsp_reg_rx_mode	stock-binary	docs/dsp.md	Opcode 0x31 register: RX operating mode code (0..9).
 0x11832070	2	ram	dsp_reg_lsb_width	stock-binary	docs/dsp.md	Opcode 0x32 register: LSB receive filter width code.
@@ -33,6 +34,8 @@ address	size	kind	name	evidence	source	note
 0x1183208c	2	ram	dsp_reg_agc_delay	stock-binary	docs/dsp.md	Opcode 0x40 register: AGC decay delay.
 0x1183208e	2	ram	dsp_reg_rx_if_shift	stock-binary	docs/dsp.md	Opcode 0x41 register: RX IF shift / BFO offset (10 Hz units).
 0x11832090	2	ram	dsp_reg_cw_pitch	stock-binary	docs/dsp.md	Opcode 0x42 register: CW pitch (10 Hz steps, 30..105).
+0x11832092	2	ram	dsp_reg_fm_narrow	stock-binary	docs/dsp.md	Opcode 0x43 register: FM deviation gain selector (0=wide 2.4x, nonzero=narrow 4.8x) read by dsp_rx_demod_fm_init (0x118101a0).
+0x11832094	2	ram	dsp_reg_ctcss_tone	stock-binary	docs/dsp.md	Opcode 0x44 register: CTCSS tone index (0=off, 1..50=EIA tone table entry) read by dsp_ctcss_tap_run (0x1180ffa0) and dsp_fm_af_process (0x11810510).
 0x11832096	2	ram	dsp_reg_dnr_level	stock-binary	docs/dsp.md	Opcode 0x45 register: DNR level (0..15).
 0x11832098	2	ram	dsp_reg_auto_notch	stock-binary	docs/dsp.md	Opcode 0x46 register: Auto Notch (DNF) enable.
 0x1183209a	2	ram	dsp_reg_dvs_cmd	stock-binary	docs/dsp.md	Opcode 0x47 register: DVS voice memory command word.

@@ -1,0 +1,64 @@
+address	size	kind	name	evidence	source	note
+0x11802fa8		code	dsp_rx_if_filter_biquad_cascade	stock-binary	docs/dsp.md	Multi-section floating-point biquad cascade called by dsp_rx_if_filter_apply.
+0x118036e4		code	dsp_rx_if_filter_am_fm_apply	stock-binary	docs/dsp.md	Applies AM/FM RX IF filter stages inside dsp_rx_if_filter_run.
+0x11803a80		code	dsp_tx_rx_switch_check	stock-binary	docs/dsp.md	Polls GPIO0/1 bit 28 (active-low TX/RX control) inside dsp_isr_int5 and resets RX or TX module state on transitions.
+0x11804800		code	dsp_audio_pipeline_init	stock-binary	docs/dsp.md	Boot-time audio pipeline initializer called by dsp_main: zeroes DMA buffers and initializes TX/RX filter and modulator state.
+0x118061a4		code	dsp_apf_init	stock-binary	docs/dsp.md	Initializes CW Audio Peak Filter (APF) state and FIR filter buffers.
+0x118062d4		code	dsp_apf_coeff_calc	stock-binary	docs/dsp.md	Computes CW APF filter coefficients from configured width and pitch frequency.
+0x11806570		code	dsp_apf_process	stock-binary	docs/dsp.md	Applies active CW APF filtering stages to the baseband audio block.
+0x1180692c		code	dsp_apf_run	stock-binary	docs/dsp.md	Top-level CW APF runner called by dsp_af_filter_chain_run: refreshes parameters via dsp_apf_update and invokes dsp_apf_process.
+0x11806b74		code	dsp_auto_notch_adapt	stock-binary	docs/dsp.md	Adaptive weight update helper for Auto Notch (DNF).
+0x11806f20		code	dsp_auto_notch_filter	stock-binary	docs/dsp.md	Applies adaptive Auto Notch (DNF) filtering across the baseband sample block.
+0x11807240		code	dsp_auto_notch_init	stock-binary	docs/dsp.md	Zeroes the two 0xe1c-byte Auto Notch (DNF) state buffers at 0x11822000.
+0x118072c0		code	dsp_auto_notch_run	stock-binary	docs/dsp.md	Top-level Auto Notch (DNF) runner called by dsp_af_filter_chain_run.
+0x118077a0		code	dsp_agc_pwm_output	stock-binary	docs/dsp.md	Converts computed RX AGC control level to an integer duty cycle and drives hardware ePWM1 via dsp_epwm1_set_duty.
+0x11807884		code	dsp_agc_state_reset	stock-binary	docs/dsp.md	Resets RX AGC integrator/envelope state variables (0x11832faa, 0x11832fc4, 0x11832fd0, 0x11835e68).
+0x11808194		code	dsp_agc_init	stock-binary	docs/dsp.md	Zeroes the 0x88-byte RX AGC state struct at 0x11832fa8 and sets cached parameter sentinels to 999.
+0x11808500		code	dsp_nb_process	stock-binary	docs/dsp.md	Impulse detection and blanking pass for the IF Noise Blanker.
+0x11808860		code	dsp_nb_run	stock-binary	docs/dsp.md	Top-level IF Noise Blanker runner called by dsp_isr_int5.
+0x11808a34		code	dsp_nb_init	stock-binary	docs/dsp.md	Initializes IF Noise Blanker state buffers (0x118303dc..0x11830f28).
+0x11808ba0		code	dsp_nb_history_init	stock-binary	docs/dsp.md	Zeroes IF Noise Blanker delay/history buffers (0x11831de8..0x11832000) and B14 NB state words.
+0x11808c20		code	dsp_af_filter_chain_run	stock-binary	docs/dsp.md	Main-loop baseband AF processing chain: dispatches CW zero-beat FFT, FM CTCSS/de-emphasis, AM/FM manual notch, DNF, DNR, Contour, APF, HCUT, LCUT, and DVS audio tap.
+0x1180b28c		code	dsp_manual_notch_run	stock-binary	docs/dsp.md	IF-domain Manual Notch runner called by dsp_isr_int5 for SSB/CW/RTTY/DATA modes.
+0x1180b694		code	dsp_manual_notch_init	stock-binary	docs/dsp.md	Zeroes the two 0xe8-byte IF Manual Notch state buffers at 0x11832430.
+0x1180ca2c		code	dsp_af_manual_notch_init	stock-binary	docs/dsp.md	Zeroes the two 0x74-byte AM/FM baseband manual notch state structs at 0x11832c78 and sets cached sentinels to 999.
+0x1180ca8c		code	dsp_af_manual_notch_run	stock-binary	docs/dsp.md	AM/FM baseband Manual Notch filter called by dsp_af_filter_chain_run from dsp_reg_manual_notch (0x3b).
+0x1180d800		code	dsp_dnr_init	stock-binary	docs/dsp.md	Zeroes Digital Noise Reduction (DNR) working buffers (0x1182f578..0x1182fdd8).
+0x1180d900		code	dsp_dnr_spectral_step	stock-binary	docs/dsp.md	Per-block spectral noise-estimation and attenuation helper called inside dsp_dnr_update.
+0x1180e08c		code	dsp_scope_is_active	stock-binary	docs/dsp.md	Returns nonzero (dsp_scope_active_flag) while spectrum scope sweep mode is active (polled by dsp_main_process_task, dsp_smeter_update, and dsp_isr_int7).
+0x1180e0a0		code	dsp_scope_sample_read	stock-binary	docs/dsp.md	Reads the latest spectrum scope sample (0x11832a26) when spectrum scope sweep mode is active.
+0x1180e500		code	dsp_scope_state_init	stock-binary	docs/dsp.md	Zeroes the 0x68-byte spectrum scope state struct at 0x118329d0.
+0x1180e520		code	dsp_cw_zerobeat_init	stock-binary	docs/dsp.md	Zeroes the 0x24-byte CW zero-beat FFT state struct at 0x11832eb0, biquad history 0x11832ed8, and dsp_cw_zerobeat_busy.
+0x1180e560		code	dsp_cw_zerobeat_fft_run	stock-binary	docs/dsp.md	CW-mode FFT peak-frequency analyzer comparing received tone against dsp_reg_cw_pitch (0x42) and updating dsp_reg_a2_status (poll 0xa2).
+0x1180fca4		code	dsp_ctcss_detect	stock-binary	docs/dsp.md	FFT-based 50-tone EIA CTCSS decoder updating dsp_reg_ctcss_status (0x11832052, slot 0x23).
+0x1180ffa0		code	dsp_ctcss_tap_run	stock-binary	docs/dsp.md	Sub-audible low-pass decimation and 1024-sample buffer collector feeding dsp_ctcss_detect (gated by dsp_reg_ctcss_tone 0x44).
+0x118101a0		code	dsp_rx_demod_fm_init	stock-binary	docs/dsp.md	Initializes FM quadrature discriminator state (0x11832600..0x118326b8) and selects wide/narrow deviation gain from dsp_reg_fm_narrow (0x43).
+0x11810270		code	dsp_rx_demod_fm_run	stock-binary	docs/dsp.md	FM quadrature I/Q low-pass filter and arctangent phase discriminator demodulator.
+0x11810510		code	dsp_fm_af_process	stock-binary	docs/dsp.md	FM baseband post-demodulator running dsp_ctcss_tap_run and FM de-emphasis / 300 Hz HPF biquad stages.
+0x11810cf8		code	dsp_rx_lcut_init	stock-binary	docs/dsp.md	Zeroes the 0x60-byte RX Low-Cut filter struct at 0x118330a8 and sets cached sentinels to 999.
+0x11810d38		code	dsp_rx_lcut_run	stock-binary	docs/dsp.md	Top-level RX Low-Cut filter runner called by dsp_af_filter_chain_run.
+0x118113a0		code	dsp_rx_hcut_coeff_calc	stock-binary	docs/dsp.md	Computes RX High-Cut biquad filter coefficients from frequency (0x65) and slope (0x66).
+0x11811588		code	dsp_rx_hcut_init	stock-binary	docs/dsp.md	Zeroes the 0x60-byte RX High-Cut filter struct at 0x11833108 and sets cached sentinels to 999.
+0x118115c8		code	dsp_rx_hcut_run	stock-binary	docs/dsp.md	Top-level RX High-Cut filter runner called by dsp_af_filter_chain_run.
+0x1181180c		code	dsp_af_fir_resampler_reset	stock-binary	docs/dsp.md	Resets the two 71-tap AF chain FIR filters (0x1183141c/0x1183142c) and intermediate AF delay buffers (0x11831020..0x1183158f).
+0x1181190c		code	dsp_af_output_biquad_reset	stock-binary	docs/dsp.md	Zeroes the five AF output biquad delay arrays (0x118310b0..0x11831137).
+0x11811958		code	dsp_af_delay_ring_reset	stock-binary	docs/dsp.md	Resets the 512-sample AF ring delay-line pointers (0x11835e98..0x11835e9f).
+0x118119a0		code	dsp_af_chain_init	stock-binary	docs/dsp.md	Boot-time AF filter-chain initializer called by dsp_main (invokes dsp_af_fir_resampler_reset).
+0x11811c00		code	dsp_contour_coeff_calc	stock-binary	docs/dsp.md	Computes RX Contour peaking/dipping biquad coefficients from frequency, level, and width (0x4a..0x4c).
+0x11811e6c		code	dsp_contour_init	stock-binary	docs/dsp.md	Initializes RX Contour filter state.
+0x11811e8c		code	dsp_contour_run	stock-binary	docs/dsp.md	Top-level RX Contour runner called by dsp_af_filter_chain_run.
+0x11813140		code	dsp_af_stage_buf_clear	stock-binary	docs/dsp.md	Zeroes the 16-byte AF stage state buffer at 0x11831580 (called by dsp_af_fir_resampler_reset).
+0x11813440		code	dsp_rx_demod_init	stock-binary	docs/dsp.md	Boot-time RX demodulator initializer: sets dsp_rx_demod_last_mode = 0xff and dsp_rx_demod_dirty = 1.
+0x11813450		code	dsp_rx_demod_mark_dirty	stock-binary	docs/dsp.md	Sets dsp_rx_demod_dirty = 1 on TX -> RX transition so the next dsp_rx_demod_run re-initializes demodulator state.
+0x11813460		code	dsp_rx_demod_run	stock-binary	docs/dsp.md	Mode-dispatched RX demodulator runner called by dsp_main_process_task: selects AM, FM, or SSB/CW/RTTY/DATA demodulator and applies mode gain.
+0x11815600		code	dsp_rx_demod_am_init	stock-binary	docs/dsp.md	Initializes AM demodulator state (0x118333b8).
+0x1181562c		code	dsp_rx_demod_am_run	stock-binary	docs/dsp.md	AM envelope/quadrature demodulator called by dsp_rx_demod_run for mode 5.
+0x11815760		code	dsp_rx_demod_ssb_init	stock-binary	docs/dsp.md	Initializes SSB/CW/RTTY/DATA quadrature product demodulator state (0x11833168) for upper or lower sideband.
+0x11815784		code	dsp_rx_demod_ssb_run	stock-binary	docs/dsp.md	SSB/CW/RTTY/DATA quadrature product demodulator (4-phase NCO + biquad LPF).
+0x11825c86	2	ram	dsp_tx_active_flag	stock-binary	docs/dsp.md	Current active TX state (0=RX, 1=TX) latched from GPIO0/1 bit 28 inside dsp_tx_rx_switch_check.
+0x11825c9c	2	ram	dsp_audio_frame_ready	stock-binary	docs/dsp.md	Audio block ready flag set by dsp_isr_int5 and cleared by dsp_main_process_task.
+0x118329d2	2	ram	dsp_scope_active_flag	stock-binary	docs/dsp.md	Nonzero while spectrum scope sweep is active (returned by dsp_scope_is_active).
+0x11832fa8	136	ram	dsp_agc_state	stock-binary	docs/dsp.md	0x88-byte RX AGC state struct zeroed by dsp_agc_init.
+0x11835e0a	2	ram	dsp_cw_zerobeat_busy	stock-binary	docs/dsp.md	Near-data (B14 + 0xe2) busy flag set while dsp_cw_zerobeat_fft_run executes (checked by dsp_rx_if_filter_run).
+0x11835ec8	2	ram	dsp_rx_demod_last_mode	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a0) cached RX mode tracked by dsp_rx_demod_run.
+0x11835eca	2	ram	dsp_rx_demod_dirty	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a2) re-init flag set on boot, TX -> RX switch, or RX mode change.
