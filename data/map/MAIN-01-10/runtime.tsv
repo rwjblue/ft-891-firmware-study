@@ -1,0 +1,39 @@
+address	size	kind	name	evidence	source	note
+0x9e4		code	main_ram_clear	stock-binary	docs/main-architecture.md	Zeroes 40,920 bytes of RAM (0xff2008..0xffbfdf), preserving 0xff2000..0xff2007, and fills 0xff244e..0xff245f with 0xff.
+0xb86		code	main_hardware_init	stock-binary	docs/main-architecture.md	Applies the 288-entry register init table at 0xc62, configures TPU0 base tick (TGRA=0x56b7) and TPU3 sidetone PWM, clears io_isr, and arms the watchdog.
+0xc62	864	data	main_register_init_table	stock-binary	docs/main-architecture.md	288 three-byte (addr_hi, addr_lo, value) register initialization tuples applied by main_hardware_init.
+0xfc2		code	power_button_task	stock-binary	docs/main-architecture.md	Main-loop task #1: monitors Port 1 bit 3 power button hold (100 slow ticks) to save state and enter standby sleep.
+0x1e6d0	256	data	sidetone_sine_table	stock-binary	docs/main-architecture.md	256-entry sine lookup table streamed to TPU3 PWM (io_tgrb_3) by vector_tgi3a for sidetone and keypad beeps.
+0x1e7f4		code	beep_key_click	stock-binary	docs/main-architecture.md	Starts keypad confirmation beep via vector_tgi3a PWM (suppressed while cat_control_flags bit 6 is set).
+0x1e86c		code	beep_error_tone	stock-binary	docs/main-architecture.md	Starts error/invalid-action beep via vector_tgi3a PWM (suppressed while cat_control_flags bit 6 is set).
+0x1e89e		code	beep_alert_tone	stock-binary	docs/main-architecture.md	Starts third beep pattern (0x1ed31) via vector_tgi3a PWM.
+0x26484		code	vfo_frequency_synth_task	stock-binary	docs/main-architecture.md	Main-loop task #5: recomputes VFO-A/VFO-B BCD frequencies, updates band/PLL/DDS hardware, and calls dsp_queue_filter_width.
+0x295e0		code	af_rf_sql_control_task	stock-binary	docs/main-architecture.md	Main-loop task #6: updates AF gain, RF gain, squelch, and audio routing state.
+0x29afc		code	pll_lock_debounce_task	stock-binary	docs/main-architecture.md	Main-loop task #11: debounces PLL unlock bit (swr_display_flags bit 6) into scan_status_flags bits 3..4.
+0x29b86		code	scan_task	stock-binary	docs/main-architecture.md	Main-loop task #12: 8-state frequency and memory scan state machine driven by scan_state_id.
+0x29ee6		code	scan_stop	stock-binary	docs/main-architecture.md	Clears active scan flags in scan_status_flags, stops scan beep, and marks VFO dirty.
+0x2a0b2		code	scope_sweep_task	stock-binary	docs/main-architecture.md	Main-loop task #7: 5-state spectrum scope sweep state machine populating 151 bins at 0xff8a59.
+0x2a86c		code	scheduler_and_timers_task	stock-binary	docs/main-architecture.md	Main-loop task #2: runs scheduler_update_ticks and periodic 1x/10x base-tick workers (ADC, meters, timers, APO, RF supervision).
+0x2afd8		code	apo_timer_reset	stock-binary	docs/main-architecture.md	Reloads Auto Power Off countdown from menu 05-19 setting (0xff8d8a low nibble).
+0x2c7a6		code	scheduler_reset_ticks	stock-binary	docs/main-architecture.md	Zeroes main_dial_counter (TGI0A tick counter), tick_prev_isr_count, and tick_elapsed_delta.
+0x2c7bc		code	scheduler_update_ticks	stock-binary	docs/main-architecture.md	Services watchdog and derives 1x, 2x, 5x, and 10x base-tick pulse bits in dial_motion_flags bits 3..0 from main_dial_counter.
+0x2c888		code	watchdog_service	stock-binary	docs/main-architecture.md	Writes 0x5a00 to io_wdt_tcnt_tcsr_write to reset the H8SX watchdog timer.
+0x2d7dc		code	external_tuner_task	stock-binary	docs/main-architecture.md	Main-loop task #9: 8-state external antenna tuner (SCI6) state machine driven by ext_tuner_state.
+0x2e64e		code	tx_rx_sequencer_task	stock-binary	docs/main-architecture.md	Main-loop task #4: 12-state TX/RX transmit sequencer (PTT/MOX/CAT/CW/tuner arbitration, QSK/break-in hang, TX/RX teardown) driven by tx_rx_seq_state.
+0xff2000	1	ram	boot_control_flags	stock-binary	docs/main-architecture.md	Boot/standby flags preserved across main_ram_clear (bit 2=IRQ9 CAT wake, bit 5=init complete, bit 7=standby wake).
+0xff2012	1	ram	vfo_synth_flags	stock-binary	docs/main-architecture.md	Bit 3=working buffer holds VFO-B (1) vs VFO-A (0); bits 5 and 7 trigger vfo_frequency_synth_task refresh.
+0xff23c5	1	ram	tick_prev_isr_count	stock-binary	docs/main-architecture.md	Previous TGI0A base tick counter observed by scheduler_update_ticks.
+0xff23c6	1	ram	tick_elapsed_delta	stock-binary	docs/main-architecture.md	Base ticks elapsed since the previous scheduler_update_ticks call.
+0xff23c7	1	ram	tick_accum_2x	stock-binary	docs/main-architecture.md	2-base-tick accumulator driving dial_motion_flags bit 2.
+0xff23c8	1	ram	tick_accum_5x	stock-binary	docs/main-architecture.md	5-base-tick accumulator driving dial_motion_flags bit 1.
+0xff23c9	1	ram	tick_accum_10x	stock-binary	docs/main-architecture.md	10-base-tick accumulator driving dial_motion_flags bit 0.
+0xff23cb	1	ram	tick_obfuscation_seed	stock-binary	docs/main-architecture.md	Free-running byte incremented by vector_tgi0a and used as the obfuscation seed in E0/E8 dumps.
+0xff23fc	1	ram	tx_rx_seq_state	stock-binary	docs/main-architecture.md	Current state index (0..11) of tx_rx_sequencer_task.
+0xff2406	1	ram	scan_state_id	stock-binary	docs/main-architecture.md	Current state index (0..7) of scan_task.
+0xff2460	2	ram	sidetone_phase_accum	stock-binary	docs/main-architecture.md	16-bit phase accumulator advanced by vector_tgi3a to index sidetone_sine_table.
+0xff2462	2	ram	sidetone_phase_step	stock-binary	docs/main-architecture.md	16-bit phase increment setting sidetone/beep frequency in vector_tgi3a.
+0xff2471	1	ram	sidetone_env_state	stock-binary	docs/main-architecture.md	Envelope phase (0=attack, 1=sustain, 2=decay) in vector_tgi3a.
+0xff2472	1	ram	sidetone_env_step	stock-binary	docs/main-architecture.md	45-step attack/decay amplitude ramp counter in vector_tgi3a.
+0xff2473	1	ram	sidetone_pwm_sample	stock-binary	docs/main-architecture.md	Next 6-bit PWM compare value written to io_tgrb_3 by vector_tgi3a.
+0xff8944	1	ram	ext_tuner_state	stock-binary	docs/main-architecture.md	Current state index (0..7) of external_tuner_task.
+0xff8a57	1	ram	scope_sweep_state	stock-binary	docs/main-architecture.md	Current state index (0..4) of scope_sweep_task.

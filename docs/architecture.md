@@ -6,7 +6,7 @@ The **Yaesu FT-891** is a compact HF / 50 MHz amateur radio transceiver. Inside,
 
 | Board | Menu `18-0x` label | Stock version (Dec 2022) | Processor | Decoded flash | Role in the radio |
 | --- | --- | --- | --- | ---: | --- |
-| **MAIN** | `18-01 MAIN` | `01-10` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Holds radio state, menus, VFOs (tuning registers), CAT (computer-aided transceiver) control ([MAIN CAT commands](cat.md)), and queues settings for DSP. |
+| **MAIN** | `18-01 MAIN` | `01-10` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Runs the 16-task main loop, VFO/FRAM state, PANEL SCI5 link, DSP SCI2 queue ([MAIN core architecture](main-architecture.md)), and CAT control ([MAIN CAT commands](cat.md)). |
 | **PANEL** | `18-03 LCD` | `01-01` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Scans front-panel buttons, rotary encoders, and ADC channel `AN0`, drives LEDs/backlight PWM, and renders MAIN's payloads to the 160×48 monochrome LCD ([PANEL 01-01 firmware](panel.md)). |
 | **DSP** | `18-02 DSP` | `02-05` | Texas Instruments TMS320C674x (C6000, little-endian) | Not yet decoded here (`124,260 B` `.dat`) | Performs audio and IF (intermediate-frequency) digital signal processing (filtering, noise reduction, etc.). |
 
@@ -16,7 +16,7 @@ Front-panel keys / dials                Serial link                 Outbound req
                                        (H8SX/1653)                   (H8SX/1653)                (TI C674x)
 ```
 
-*Evidence note:* **PANEL `01-01`** is now mapped end-to-end from the verified decoded image (`stock-binary`) in [PANEL 01-01 firmware](panel.md), including its exact SCI4 serial wire protocol with MAIN. MAIN's and DSP's overall division of labor still comes from [upstream analysis](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/MAIN_FIRMWARE_ANALYSIS.md), not yet a full board inspection here.
+*Evidence note:* **PANEL `01-01`** is mapped end-to-end (`stock-binary`) in [PANEL 01-01 firmware](panel.md), and **MAIN `01-10`**'s boot sequence, 16-task main loop, interrupt table, CAT protocol ([MAIN CAT commands](cat.md)), SCI5 PANEL link, SCI2 DSP command queue, and SPI FRAM storage are now independently verified (`stock-binary`) in [MAIN core architecture](main-architecture.md). DSP `02-05`'s internal behavior still comes from [upstream analysis](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/MAIN_FIRMWARE_ANALYSIS.md), not yet a DSP binary inspection here.
 
 MAIN and PANEL share the same Renesas H8SX/1653 chip family and memory map (`0x000000`–`0x05ffff` flash, `0xff2000`–`0xffbfff` RAM, `0xffea00`–`0xfffeff` and `0xffff20`–`0xffffff` I/O registers), but they have **completely separate address spaces** — address `0x5a72` in MAIN and `0x5a72` in PANEL are unrelated code.
 

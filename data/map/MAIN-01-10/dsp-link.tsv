@@ -1,0 +1,48 @@
+address	size	kind	name	evidence	source	note
+0x1ef38		code	dsp_link_task	stock-binary	docs/main-architecture.md	Main-loop task #3: services DSP SCI2 polls (0xa1/0xa2/0xa5), outbound queue dequeue, and timeouts.
+0x1ef5c		code	dsp_tx_dequeue_and_send	stock-binary	docs/main-architecture.md	Dequeues one 3-byte entry from dsp_tx_queue_buf and sends 1-byte poll or 3-byte command over SCI2.
+0x1f05c		code	dsp_link_timeout_tick	stock-binary	docs/main-architecture.md	Decrements DSP RX/TX timeouts; sets retry bit 6 on timeout and resets via vector_wovi on post-ready 0x15 NAK.
+0x1f0ec		code	dsp_queue_push	stock-binary	docs/main-architecture.md	Pushes a 3-byte [cmd, arg_lo, arg_hi] request into the 100-slot circular queue at dsp_tx_queue_buf.
+0x1f158		code	dsp_link_init	stock-binary	docs/main-architecture.md	Initializes SCI2 and DSP shadow caches, then queues initial 0xf0 DSP version query via dsp_queue_push.
+0x1f1fe		code	dsp_sci2_enable_rx	stock-binary	docs/main-architecture.md	Calls dsp_sci2_init and enables SCI2 RX and RXI2 interrupt.
+0x1f214		code	dsp_sci2_init	stock-binary	docs/main-architecture.md	Configures SCI2 UART (SMR=0x00 8N1, BRR=0x11, SCR=0x20, SCMR=0xf2) for DSP link.
+0x1f2c6		code	dsp_poll_rx_level_a1	stock-binary	docs/main-architecture.md	Queues 0xa1 DSP RX level poll every 30 base ticks while receiving.
+0x1f308		code	dsp_poll_status_a2	stock-binary	docs/main-architecture.md	Queues 0xa2 DSP status poll every 50 base ticks while receiving.
+0x1f360		code	dsp_queue_filter_width	stock-binary	docs/main-architecture.md	Selects active mode's bandwidth code, compares against 0xff2d4a..0xff2d50 (contains cw_request_decision at 0x1f3f8), and queues DSP commands 0x32..0x38.
+0x1f4b2		code	lsb_width_selector	stock-binary	docs/main-architecture.md	Selects LSB bandwidth code for dsp_queue_filter_width (DSP cmd 0x32) and CAT SH.
+0x1f4f0		code	usb_width_selector	stock-binary	docs/main-architecture.md	Selects USB bandwidth code for dsp_queue_filter_width (DSP cmd 0x33) and CAT SH.
+0x1f5c0		code	rtty_width_selector	stock-binary	docs/main-architecture.md	Selects RTTY bandwidth code for dsp_queue_filter_width (DSP cmd 0x35) and CAT SH.
+0x1f5fe		code	data_width_selector	stock-binary	docs/main-architecture.md	Selects DATA bandwidth code for dsp_queue_filter_width (DSP cmd 0x36) and CAT SH.
+0x1f63c		code	am_width_selector	stock-binary	docs/main-architecture.md	Selects AM bandwidth code for dsp_queue_filter_width (DSP cmd 0x37) and CAT SH.
+0x1f654		code	fm_width_selector	stock-binary	docs/main-architecture.md	Selects FM bandwidth code for dsp_queue_filter_width (DSP cmd 0x38) and CAT SH.
+0x1fb14		code	dsp_sync_cmd_3d	stock-binary	docs/main-architecture.md	Queues DSP command 0x3d when 0x299f4 output differs from dsp_last_queued_3d.
+0x1fb3e		code	dsp_poll_tx_proc_a5	stock-binary	docs/main-architecture.md	Every 30 base ticks during TX, queues 0xa5 poll and updates DSP speech-processor command 0x56.
+0x1fe18		code	dsp_queue_tx_rx_state	stock-binary	docs/main-architecture.md	Queues DSP command 0x10 with current TX/RX state from wait_display_flags bit 6.
+0x20280		code	dsp_queue_scope_gain	stock-binary	docs/main-architecture.md	Queues DSP command 0x70 when scope gain parameter differs from dsp_last_queued_70.
+0x203de		code	dsp_rx_dispatch	stock-binary	docs/main-architecture.md	Processes 2-byte DSP replies (0xa1 RX level, 0xa2 status, 0xa5 TX meter, 0xf0 DSP version) from vector_rxi2.
+0xff202c	1	ram	dsp_link_flags	stock-binary	docs/main-architecture.md	SCI2 DSP link flags: bit 3=awaiting ACK, bit 4=2nd RX byte pending, bit 5=TX active, bit 6=retry, bit 7=DSP ready.
+0xff2d38	1	ram	dsp_poll_a1_accum	stock-binary	docs/main-architecture.md	30-base-tick accumulator pacing 0xa1 DSP RX level polls.
+0xff2d39	1	ram	dsp_poll_a2_accum	stock-binary	docs/main-architecture.md	50-base-tick accumulator pacing 0xa2 DSP status polls.
+0xff2d3a	1	ram	dsp_poll_a5_accum	stock-binary	docs/main-architecture.md	30-base-tick accumulator pacing 0xa5/0x56 TX DSP polls.
+0xff2d43	1	ram	dsp_rx_expect_mode	stock-binary	docs/main-architecture.md	Expected 2-byte DSP reply mode (0=ACK, 1=0xa1, 3=0xa2, 5=0xa5, 6=0xf0 version).
+0xff2d44	1	ram	dsp_rx_smeter_avg	stock-binary	docs/main-architecture.md	Averaged RX signal level from DSP 0xa1 replies (capped at 0xfe).
+0xff2d48	1	ram	dsp_last_queued_3d	stock-binary	docs/main-architecture.md	Last value queued for DSP command 0x3d.
+0xff2d49	1	ram	dsp_rx_tx_meter_raw	stock-binary	docs/main-architecture.md	TX meter/processor reading stored from DSP 0xa5 replies.
+0xff2d4a	1	ram	lsb_last_queued_width	stock-binary	docs/main-architecture.md	Last LSB bandwidth code queued for DSP command 0x32.
+0xff2d4b	1	ram	usb_last_queued_width	stock-binary	docs/main-architecture.md	Last USB bandwidth code queued for DSP command 0x33.
+0xff2d4d	1	ram	rtty_last_queued_width	stock-binary	docs/main-architecture.md	Last RTTY bandwidth code queued for DSP command 0x35.
+0xff2d4e	1	ram	data_last_queued_width	stock-binary	docs/main-architecture.md	Last DATA bandwidth code queued for DSP command 0x36.
+0xff2d4f	1	ram	am_last_queued_width	stock-binary	docs/main-architecture.md	Last AM bandwidth code queued for DSP command 0x37.
+0xff2d50	1	ram	fm_last_queued_width	stock-binary	docs/main-architecture.md	Last FM bandwidth code queued for DSP command 0x38.
+0xff2d52	1	ram	dsp_tx_queue_count	stock-binary	docs/main-architecture.md	Number of pending 3-byte entries (0..100) in dsp_tx_queue_buf.
+0xff2d53	1	ram	dsp_tx_queue_head	stock-binary	docs/main-architecture.md	Read slot index (0..99) into dsp_tx_queue_buf.
+0xff2d54	300	ram	dsp_tx_queue_buf	stock-binary	docs/main-architecture.md	100-slot x 3-byte circular outbound DSP command queue (0xff2d54..0xff2e7f).
+0xff2e80	1	ram	dsp_tx_retry_remaining	stock-binary	docs/main-architecture.md	Remaining transmit attempts (initialized to 3) for current DSP command.
+0xff2e81	1	ram	dsp_tx_ack_timeout	stock-binary	docs/main-architecture.md	15-base-tick ACK/reply timeout decremented by dsp_link_timeout_tick.
+0xff2e82	1	ram	dsp_rx_byte_timeout	stock-binary	docs/main-architecture.md	5-base-tick inter-byte timeout for 2-byte DSP replies.
+0xff2e83	1	ram	dsp_rx_byte0	stock-binary	docs/main-architecture.md	First byte of an inbound 2-byte DSP reply received by vector_rxi2.
+0xff2e84	1	ram	dsp_rx_byte1	stock-binary	docs/main-architecture.md	Second byte of an inbound 2-byte DSP reply received by vector_rxi2.
+0xff2e85	1	ram	dsp_tx_byte_index	stock-binary	docs/main-architecture.md	Current byte index (0..3) into dsp_tx_frame_buf streamed by vector_txi2.
+0xff2e86	3	ram	dsp_tx_frame_buf	stock-binary	docs/main-architecture.md	Active 3-byte [cmd, arg_lo, arg_hi] DSP command buffer streamed by vector_txi2.
+0xff2e96	2	ram	dsp_last_queued_70	stock-binary	docs/main-architecture.md	Last 16-bit parameter queued for DSP command 0x70.
+0xff2e98	1	ram	dsp_last_queued_56	stock-binary	docs/main-architecture.md	Last speech-processor level queued for DSP command 0x56.
