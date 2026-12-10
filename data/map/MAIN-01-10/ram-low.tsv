@@ -4,13 +4,13 @@ address	size	kind	name	evidence	source	note
 0xff2008	1	ram	fram_hw_power_state	stock-binary	docs/main-architecture.md	Persisted power-state marker (0xa5 armed / 0xff off) synced with FRAM 0x0008
 0xff2009	1	ram	power_button_debounce_cnt	stock-binary	docs/main-architecture.md	Power-button / boot power-hold debounce countdown byte
 0xff200c	1	ram	region_band_config_flags	stock-binary	docs/main-architecture.md	Region jumper-derived band/memory-group capability flags set by boot_apply_region_limits
-0xff200e	1	ram	boot_link_ready_flags	stock-binary	docs/main-architecture.md	Boot handshake & main-loop ready flags (bits 0..6: scheduler, DSP/PANEL ready timers)
+0xff200e	1	ram	boot_link_ready_flags	cpu	docs/studies/key-dispatch.md	Boot handshake & main-loop ready flags (bit 3 key-dispatch ready gate verified in H8SX sim)
 0xff2010	1	ram	vfo_write_inhibit_flags	stock-binary	docs/main-vfo-memory.md	Transient VFO/memory write-in-progress and hardware power-off mute flags
 0xff2014	1	ram	synth_change_flags	stock-binary	docs/main-rf-tx.md	Synth change-detection flags (bit 7 mute-timer, bit 6 mode/NAR changed, bit 4 band changed)
-0xff2015	1	ram	rx_audio_mute_flags	stock-binary	docs/main-rf-tx.md	RX audio mute / squelch gate flags controlling io_phdr bit 4
+0xff2015	1	ram	rx_audio_mute_flags	cpu	docs/studies/key-dispatch.md	RX audio mute / squelch gate flags (bits 3..2 cleared on key-dispatch teardown verified in H8SX sim)
 0xff201a	1	ram	vfo_temp_and_tx_flags	stock-binary	docs/main-vfo-memory.md	Temp-memory preview (bit 6), CW auto-mode (bits 5..4), and TX-active shadow (bit 0) flags
-0xff201b	1	ram	tx_band_and_1750_flags	stock-binary	docs/main-rf-tx.md	TX out-of-band inhibit (bit 7) and 1750 Hz tone burst active (bit 1) flags
-0xff201d	1	ram	cw_beacon_and_ui_flags	stock-binary	docs/main-dsp-protocol.md	CW beacon repeat active (bit 1), CW playback active (bit 0), and UI dirty/toast flags
+0xff201b	1	ram	tx_band_and_1750_flags	cpu	docs/studies/key-dispatch.md	TX out-of-band inhibit (bit 7) and 1750 Hz tone burst active (bit 1, cleared on key-dispatch teardown verified in H8SX sim)
+0xff201d	1	ram	cw_beacon_and_ui_flags	cpu	docs/studies/key-dispatch.md	CW beacon repeat active (bit 1 latched into bit 0 on key press verified in H8SX sim), CW playback active (bit 0), and UI dirty/toast flags
 0xff201e	1	ram	tuning_step_mode_flags	stock-binary	docs/main-controls.md	Fine/quick tuning step and memory-step option flags
 0xff201f	1	ram	cw_breakin_timer_flags	stock-binary	docs/main-dsp-protocol.md	CW break-in key-down delay and hang-timer active flags (high nibble)
 0xff2020	1	ram	cw_keyer_ctrl_flags	stock-binary	docs/main-dsp-protocol.md	CW keyer live key-down (bit 0), iambic memory (bits 1..2), paddle debounce/press flags

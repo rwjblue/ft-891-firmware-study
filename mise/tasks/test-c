@@ -8,3 +8,5 @@ trap 'rm -rf "$out"' EXIT
 echo 'CW selector: 20,480 cases passed'
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 tests/voltmeter_display_test.c -o "$out/display"
 "$out/display"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/key_dispatch.c tests/key_dispatch_test.c -o "$out/key-dispatch"
+"$out/key-dispatch"
