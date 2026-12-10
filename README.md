@@ -4,6 +4,8 @@ An open-source, reproducible reverse-engineering study of the **Yaesu FT-891** a
 
 *Public/private boundary:* No Yaesu firmware, manuals, graphics, disassembly, or decompiled C are distributed here, and this repo never flashes a radio. Want ready-to-flash mods (voltmeter, custom startup logo, IF-shift, etc.)? Go straight to **[fventuri/891flash](https://github.com/fventuri/891flash)**.
 
+*How this project feeds radio patches:* The plan across three repositories is to **map and verify stock firmware here** (`ft-891-firmware-study`), **develop and test original C/assembly patches (and track the wishlist) in [rwjblue/ft-891-patches](https://github.com/rwjblue/ft-891-patches)**, and **upstream hardware-verified general-interest patches via pull request to [fventuri/891flash](https://github.com/fventuri/891flash)** so FT-891 owners can flash and stack mods from one place (see [Patch development workflow](docs/patch-workflow.md)).
+
 ## Choose your path
 
 | Who you are | Start here |
@@ -11,7 +13,7 @@ An open-source, reproducible reverse-engineering study of the **Yaesu FT-891** a
 | **Curious FT-891 owner** | [Radio architecture](docs/architecture.md) · [Front-panel & menu map](docs/studies/operator-map.md) · [Open receive-only bench test](docs/status.md#open-bench-questions-how-ft-891-owners-can-help) |
 | **Software developer / newcomer** | [Radio & repo architecture](docs/architecture.md) · [Decompilation progress & confidence](docs/status.md) · [Inputs, evidence & glossary](docs/sources.md) |
 | **Reverse engineer (Ghidra & maps)** | [Decompilation progress](docs/status.md) · [Firmware address map](docs/firmware-map.md) · [Ghidra & private decompilation](docs/ghidra-decomp.md) |
-| **Firmware patch author (H8 C / asm)** | [Patch development workflow](docs/patch-workflow.md) · [H8SX toolchain & CPU sim](docs/h8-toolchain.md) · [Patch specs (`patch.toml` → 891flash JSON)](docs/patch-specs.md) |
+| **Firmware patch author (H8 C / asm)** | [Patch development workflow](docs/patch-workflow.md) · [ft-891-patches (source & wishlist)](https://github.com/rwjblue/ft-891-patches) · [H8SX toolchain & CPU sim](docs/h8-toolchain.md) · [Patch specs (`patch.toml` → 891flash JSON)](docs/patch-specs.md) |
 | **Contributor / AI agent** | [Contributing & task matrix](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) |
 
 ## Hardware & decompilation status at a glance
@@ -79,6 +81,7 @@ To open MAIN or PANEL in Ghidra with the checked-in map, typed I/O registers, an
 ## Ecosystem & license
 
 - **[ft891-internals](https://github.com/fventuri/ft891-internals)** — foundational hardware/firmware notes and `decode_sfl.py`.
+- **[ft-891-patches](https://github.com/rwjblue/ft-891-patches)** — companion repository for original C/assembly patch sources, tests, and the operator [wishlist](https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist), targeting upstream PRs to `891flash` once hardware-verified.
 - **[891flash](https://github.com/fventuri/891flash)** — community patching, `.SFL` packing, custom logos, and radio flashing (not duplicated here).
 - **Private decompilation export** (separate private repo, never public) — deterministic Ghidra C output generated from this repo's maps via `mise run decomp-export`.
 - **[FT-710 firmware study](https://github.com/Reid-n0rc/FT-710_Firmware)** — methodological precedent, not a source of FT-891 addresses or processor assumptions.
