@@ -20,3 +20,8 @@ commit-message-default: auto
 - Treat the companion private decomp export (`ft-891-firmware-decomp`) as generated, read-only output: edit symbol names in `data/map/` here, commit, then regenerate with `mise run decomp-export` into the private repo. Never copy exported C, disassembly, or `strings.tsv` back into this public repo or commit/PR text.
 - Refresh [`data/progress/*.toml`](data/progress/) (`mise run study progress --update-from "$OUT"`) only at **significant reverse-engineering milestones** (e.g., completing a subsystem or large naming batch), not on every small map PR, to avoid merge conflicts across concurrent PRs.
 - Use `891flash` PR #1's mise H8 binutils (`http:h8300-elf@2.47`) for H8 compilation/linking (note this repo's `mise -E h8` installs only `h8300-elf-objdump`). Follow [Contributing](CONTRIBUTING.md) and [H8SX toolchain](docs/h8-toolchain.md).
+
+## Changelog
+
+- This repository does not cut versioned releases and does **not** use an `[Unreleased]` section in [`CHANGELOG.md`](CHANGELOG.md).
+- Add entries directly under today's `## YYYY-MM-DD` heading (`### Added`, `### Changed`, `### Fixed`), creating the date heading at the top of `CHANGELOG.md` if it does not exist yet. Keep entries concise and scoped to meaningful findings, map additions, tooling changes, or docs updates.
