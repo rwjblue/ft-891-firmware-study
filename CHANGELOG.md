@@ -33,6 +33,7 @@
 
 ### Changed
 
+- Refresh public milestone progress snapshots (`data/progress/DSP-02-05.toml`, `data/progress/PANEL-01-01.toml`), `docs/status.md`, and `README.md` to reflect 277/277 (100%) DSP `02-05` function naming, 5/5 high-fan-in routines, 757/758 (99.9%) call-edge naming, 22/23 (95.7%) I/O register naming, and elimination of C674x jump-table/indirect-call warnings.
 - Reorganize `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `docs/` around reader personas, with dedicated architecture, Ghidra/decomp, H8 toolchain, patch-spec, and `docs/studies/` pages.
 - Apply the checked-in firmware map, typed H8SX I/O registers, inline jump-table recovery, and non-returning allowlist by default in `mise run ghidra-project` (pass `--no-map` for a bare project).
 
