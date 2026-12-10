@@ -11,7 +11,7 @@ An open-source, reproducible reverse-engineering study of the **Yaesu FT-891** a
 | **Curious FT-891 owner** | [Radio architecture](docs/architecture.md) · [Front-panel & menu map](docs/studies/operator-map.md) · [Open receive-only bench test](docs/status.md#open-bench-questions-how-ft-891-owners-can-help) |
 | **Software developer / newcomer** | [Radio & repo architecture](docs/architecture.md) · [Decompilation progress & confidence](docs/status.md) · [Inputs, evidence & glossary](docs/sources.md) |
 | **Reverse engineer (Ghidra & maps)** | [Decompilation progress](docs/status.md) · [Firmware address map](docs/firmware-map.md) · [Ghidra & private decompilation](docs/ghidra-decomp.md) |
-| **Firmware patch author (H8 C / asm)** | [H8SX toolchain & CPU sim](docs/h8-toolchain.md) · [Patch specs (`patch.toml` → 891flash JSON)](docs/patch-specs.md) |
+| **Firmware patch author (H8 C / asm)** | [Patch development workflow](docs/patch-workflow.md) · [H8SX toolchain & CPU sim](docs/h8-toolchain.md) · [Patch specs (`patch.toml` → 891flash JSON)](docs/patch-specs.md) |
 | **Contributor / AI agent** | [Contributing & task matrix](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) |
 
 ## Hardware & decompilation status at a glance

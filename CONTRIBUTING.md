@@ -6,6 +6,7 @@ This guide covers developer setup, the complete `mise` task matrix, public vs. p
 - [Firmware address map & contributing symbols](docs/firmware-map.md)
 - [Ghidra setup & private decompilation](docs/ghidra-decomp.md)
 - [H8SX toolchain & CPU simulation](docs/h8-toolchain.md)
+- [Patch development workflow](docs/patch-workflow.md)
 - [Building patches from `patch.toml`](docs/patch-specs.md)
 
 ## Setup

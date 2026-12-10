@@ -2,7 +2,7 @@
 
 `mise run build-patch` compiles original H8SX assembly and freestanding C from a declarative `patch.toml` spec and emits an [891flash JSON](https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/CREATING_A_PATCH.md) patch file. It never modifies a firmware image file or opens a serial port — applying, stacking, packing, and flashing belong to `891flash`.
 
-For working reference specs in this repo, see [`tests/h8/patch/patch.toml`](../tests/h8/patch/patch.toml) (C + assembly) and [`tests/h8/patch/ifshift.toml`](../tests/h8/patch/ifshift.toml) (assembly-only).
+For the end-to-end lifecycle from firmware mapping and simulation to flashing, see [Patch development workflow](patch-workflow.md). For working reference specs in this repo, see [`tests/h8/patch/patch.toml`](../tests/h8/patch/patch.toml) (C + assembly) and [`tests/h8/patch/ifshift.toml`](../tests/h8/patch/ifshift.toml) (assembly-only).
 
 ## Prerequisites
 
