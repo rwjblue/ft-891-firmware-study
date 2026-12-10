@@ -1,10 +1,15 @@
 address	size	kind	name	evidence	source	note
 0x016f4	302	data	factory_alignment_defaults_table	stock-binary	docs/main-controls.md	302-byte (0x12e) factory alignment/calibration default table copied into alignment_table_ram (0xff8ba2) by cat_ram_clear_alignment_buf.
+0x01964	350	data	factory_menu_settings_defaults	stock-binary	docs/main-vfo-memory.md	350-byte (0x15e) factory-default persisted runtime flags and numbered menu settings written to FRAM 0x0150..0x02ad by fram_save_all_settings.
 0x01e50	64	data	factory_vfo_filter_defaults	stock-binary	docs/main-vfo-memory.md	Default per-mode filter block and VFO tail bytes copied during factory reset by cat_reset_or_init_table and factory_reset_write_vfo_record.
 0x01e90	14	data	factory_blank_alpha_tag	stock-binary	docs/main-vfo-memory.md	Default blank 12-space memory alpha-tag template (with framing bytes) used by memory_clear_alpha_tag and factory reset.
 0x01e9e	18	data	factory_vfo_header_default	stock-binary	docs/main-vfo-memory.md	Default VFO-A/HOME record header (7.000 MHz) used by cat_reset_or_init_table and vfo_validate_band_limits.
 0x01eb0	392	data	factory_5m_channel_presets	stock-binary	docs/main-vfo-memory.md	28 x 14-byte 5 MHz (60 m) and emergency channel preset records copied into FRAM on factory reset.
 0x02038	182	data	factory_band_vfo_defaults	stock-binary	docs/main-vfo-memory.md	13 x 14-byte per-band default VFO header records indexed by (band & 0xf) * 14 in vfo_validate_band_limits.
+0x0210c	224	data	factory_region_home_defaults	stock-binary	docs/main-vfo-memory.md	8 x 28-byte (0x1c) region-specific default VFO/HOME record pairs indexed by (jumper_config_lo & 7) * 0x1c in jumper_region_table_offset during factory_reset_init_vfo_bands.
+0x02206	152	data	factory_cw_paddle_slot_default	stock-binary	docs/main-vfo-memory.md	152-byte (0x98) blank CW paddle-memory slot template written 5x to FRAM 0x02ae by factory_reset_init_cw_paddles.
+0x022c6	156	data	factory_cw_text_slot_defaults	stock-binary	docs/main-vfo-memory.md	3 x 52-byte (0x34) default CW text-memory slot templates (blank slot plus slots 4 and 5) written to FRAM 0x05a6 by factory_reset_init_cw_texts.
+0x0238e	150	data	factory_cw_aux_slot_defaults	stock-binary	docs/main-vfo-memory.md	3 x 50-byte (0x32) default auxiliary 0xfe-terminated CW text slot templates written to FRAM 0x06aa by factory_reset_write_misc_3x and factory_reset_init_misc_blocks.
 0x02dd0	88	data	amateur_band_freq_bounds	stock-binary	docs/main-vfo-memory.md	11 x 8-byte big-endian (min_hz, max_hz) amateur band frequency windows (160 m through 6 m) scanned by vfo_lookup_band_from_freq.
 0x02e28	8	data	gen_mw_band_freq_bounds	stock-binary	docs/main-vfo-memory.md	8-byte big-endian (30 kHz, 1.799999 MHz) general-coverage LW/MW frequency window checked by vfo_lookup_band_from_freq.
 0x02e30	8	data	gen_hf_band_freq_bounds	stock-binary	docs/main-vfo-memory.md	8-byte big-endian (2.0 MHz, 56.0 MHz) general-coverage HF/6 m frequency window checked by vfo_lookup_band_from_freq.
@@ -15,6 +20,7 @@ address	size	kind	name	evidence	source	note
 0x0d1dc	24	data	mic_adc_ladder_thresholds	stock-binary	docs/main-controls.md	6 x 4-byte microphone resistor-ladder ADC threshold table scanned by mic_adc_key_scan_tick.
 0x0d234	8	data	mic_key_bitmask_table	stock-binary	docs/main-controls.md	8-byte single-bit lookup table (1 << (key & 7)) used by mic_key_matrix_decode.
 0x0deb2	2260	data	alignment_item_setup_table	stock-binary	docs/main-controls.md	226 x 10-byte Service Alignment Mode setup records (flags, band, mode, meter select, big-endian test frequency Hz) indexed by alignment_item_apply_setup.
+0x0e7ba	5650	data	alignment_item_label_table	stock-binary	docs/main-controls.md	226 x 25-byte Service Alignment Mode item label table copied by panel_build_service_adj_screen.
 0x14ead	105	data	menu_opt_str_peak_hold_timer	stock-binary	docs/main-controls.md	7 x 15-byte option label table for meter peak-hold/factory menu choices in menu_item_format_value.
 0x14f16	60	data	menu_opt_str_popup_time	stock-binary	docs/main-controls.md	4 x 15-byte option label table for popup/delay time choices in menu_item_format_value.
 0x14f52	30	data	menu_opt_str_upper_lower	stock-binary	docs/main-controls.md	2 x 15-byte option label table for upper/lower sideband choice in menu_item_format_value.
@@ -61,3 +67,4 @@ address	size	kind	name	evidence	source	note
 0x15966	90	data	menu_opt_str_am_step	stock-binary	docs/main-controls.md	6 x 15-byte option label table for AM channel step choices (Menu 15-03) in menu_item_format_value.
 0x159c0	105	data	menu_opt_str_fm_step	stock-binary	docs/main-controls.md	7 x 15-byte option label table for FM channel step choices (Menu 15-04) in menu_item_format_value.
 0x15a29	90	data	menu_opt_str_tuner_select	stock-binary	docs/main-controls.md	6 x 15-byte option label table for tuner/linear/lamp port selection (Menu 16-15) in menu_item_format_value.
+0x15d20	160	data	menu_cat_ex_param_lengths	stock-binary	docs/main-controls.md	160-byte CAT EX menu parameter-length lookup table indexed by menu number in menu_cat_ex_write.
