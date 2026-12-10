@@ -2,7 +2,9 @@
 // @category FT891Study
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.script.GhidraScript;
@@ -13,6 +15,10 @@ import ghidra.program.model.data.PointerTypedefBuilder;
 public class SetupH8sx extends GhidraScript {
     private static final int VECTOR_BYTES = 4;
     private static final int TABLE_BYTES = 256 * VECTOR_BYTES;
+    private static final String[] DISABLED_ANALYZERS = {
+        "Non-Returning Functions - Discovered",
+        "Non-Returning Functions - Known",
+    };
 
     @Override
     protected void run() throws Exception {
@@ -23,6 +29,14 @@ public class SetupH8sx extends GhidraScript {
             throw new IllegalStateException("Expected a base-zero H8SX image with a full vector table");
         }
         image.setPermissions(true, false, true);
+
+        // Only functions explicitly listed in board settings may be non-returning.
+        var analysisOptions = getCurrentAnalysisOptionsAndValues(currentProgram);
+        for (var analyzer : DISABLED_ANALYZERS) {
+            if (analysisOptions.containsKey(analyzer)) {
+                setAnalysisOption(currentProgram, analyzer, "false");
+            }
+        }
 
         // H8SX/1653 Group Hardware Manual §3.4.1, Figure 3.1 (2), modes 6/7.
         map("RAM", 0xff2000, 0xffbfff, false);
@@ -41,9 +55,23 @@ public class SetupH8sx extends GhidraScript {
                 targets.add(target);
             }
         }
-        var args = getScriptArgs();
-        if (args.length > 1) runScript("ExportDecomp.java", new String[] {"map", args[1]});
-        if (args.length > 2) runScript("InlineH8sx.java", new String[] {"protect", args[2], args[3], args[4]});
+        var positional = new ArrayList<String>();
+        var configuredNoReturn = new LinkedHashSet<Address>();
+        for (var arg : getScriptArgs()) {
+            if (arg.startsWith("--non-returning=")) {
+                parseAddresses(arg.substring("--non-returning=".length()), configuredNoReturn);
+            } else {
+                positional.add(arg);
+            }
+        }
+        if (positional.size() > 1) {
+            runScript("ExportDecomp.java", new String[] {"map", positional.get(1)});
+        }
+        if (positional.size() > 2) {
+            runScript("InlineH8sx.java", new String[] {
+                "protect", positional.get(2), positional.get(3), positional.get(4)
+            });
+        }
         var code = new AddressSet(toAddr(TABLE_BYTES), image.getEnd());
         for (var target : targets) {
             monitor.checkCancelled();
@@ -54,9 +82,31 @@ public class SetupH8sx extends GhidraScript {
                 throw new IllegalStateException("Could not create function for vector target " + target);
             }
         }
+        for (var target : configuredNoReturn) {
+            monitor.checkCancelled();
+            if (!code.contains(target)) {
+                throw new IllegalStateException("Non-returning address outside code: " + target);
+            }
+            if (getInstructionAt(target) == null) {
+                new DisassembleCommand(target, code, true).applyTo(currentProgram, monitor);
+            }
+            var function = getFunctionAt(target);
+            if (function == null) function = createFunction(target, null);
+            if (function == null) {
+                throw new IllegalStateException("Could not create non-returning function at " + target);
+            }
+            function.setNoReturn(true);
+        }
 
         // analyzeHeadless can log a script exception and still exit successfully.
-        if (args.length > 0) Files.writeString(Path.of(args[0]), "PASS\n");
+        if (!positional.isEmpty()) Files.writeString(Path.of(positional.get(0)), "PASS\n");
+    }
+
+    private void parseAddresses(String spec, LinkedHashSet<Address> out) {
+        if (spec.isEmpty()) return;
+        for (var token : spec.split(",")) {
+            if (!token.isEmpty()) out.add(toAddr(Long.decode(token)));
+        }
     }
 
     private void map(String name, long first, long last, boolean io) throws Exception {

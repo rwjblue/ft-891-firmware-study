@@ -39,10 +39,24 @@ class BoardSettings:
     calling_convention: str
     module: str
     inline_dispatcher: InlineDispatcher | None = None
+    non_returning: tuple[int, ...] = ()
 
     @property
     def key(self):
         return f"{self.board}-{self.version}"
+
+    def allowed_non_returning(self):
+        addrs = set(self.non_returning)
+        if self.inline_dispatcher is not None:
+            addrs.add(self.inline_dispatcher.address)
+        return tuple(sorted(addrs))
+
+    def non_returning_arg(self):
+        if not self.non_returning:
+            return None
+        return "--non-returning=" + ",".join(
+            f"{addr:#x}" for addr in self.non_returning
+        )
 
 
 def settings_for(board, version=None):
@@ -55,6 +69,15 @@ def settings_for(board, version=None):
         values = tomllib.load(file)
     if "inline_dispatcher" in values:
         values["inline_dispatcher"] = InlineDispatcher(**values["inline_dispatcher"])
+    if "non_returning" in values:
+        raw = values["non_returning"]
+        if not isinstance(raw, list) or any(
+            type(addr) is not int or addr < 0 for addr in raw
+        ):
+            raise ValueError(f"{path}: non_returning must be a list of addresses")
+        if len(set(raw)) != len(raw):
+            raise ValueError(f"{path}: duplicate address in non_returning")
+        values["non_returning"] = tuple(sorted(raw))
     return BoardSettings(board, version, **values)
 
 
@@ -111,6 +134,8 @@ def run_headless(
         argv.append(str(map_file))
         if settings.inline_dispatcher is not None:
             argv.extend(settings.inline_dispatcher.args())
+    if (nr_arg := settings.non_returning_arg()) is not None:
+        argv.append(nr_arg)
     if post:
         argv.extend(["-postScript", *map(str, post), "-max-cpu", "1", "-deleteProject"])
     argv.extend(["-log", str(log)])

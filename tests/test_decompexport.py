@@ -90,24 +90,26 @@ class ExportTests(unittest.TestCase):
         self,
     ):
         rows = [
-            firmware_map.Row(0x10, 4, "code", "entry", "cpu", "note.md", "test"),
-            firmware_map.Row(0x11, 1, "label", "operand", "cpu", "note.md", "test"),
-            firmware_map.Row(0x14, 2, "data", "values", "cpu", "note.md", "test"),
-            firmware_map.Row(0x20, 32, "free", "erased", "cpu", "note.md", "test"),
-            firmware_map.Row(0x22, 4, "code", "patch", "cpu", "note.md", "test"),
-            firmware_map.Row(0x26, 4, "data", "patch_data", "cpu", "note.md", "test"),
+            firmware_map.Row(0x10, 4, "code", "entry", "cpu", "note.md", "Entry note"),
+            firmware_map.Row(0x11, 1, "label", "operand", "cpu", "note.md", ""),
+            firmware_map.Row(0x14, 2, "data", "values", "cpu", "note.md", "Table"),
+            firmware_map.Row(0x20, 32, "free", "erased", "cpu", "note.md", "Free span"),
+            firmware_map.Row(0x22, 4, "code", "patch", "cpu", "note.md", "Patch code"),
+            firmware_map.Row(
+                0x26, 4, "data", "patch_data", "cpu", "note.md", "Patch data"
+            ),
         ]
         path = self.folder / "map.tsv"
         decompexport.stage_map(rows, path)
         self.assertEqual(
             path.read_text().splitlines(),
             [
-                "0x10	4	code	entry",
-                "0x11	1	label	operand",
-                "0x14	2	data	values",
-                "0x20	32	label	erased",
-                "0x22	4	label	patch",
-                "0x26	4	label	patch_data",
+                "0x10\t4\tcode\tentry\tEntry note",
+                "0x11\t1\tlabel\toperand\t",
+                "0x14\t2\tdata\tvalues\tTable",
+                "0x20\t32\tfree\terased\tFree span",
+                "0x22\t4\tlabel\tpatch\tPatch code",
+                "0x26\t4\tlabel\tpatch_data\tPatch data",
             ],
         )
 
@@ -115,25 +117,67 @@ class ExportTests(unittest.TestCase):
         settings = ghidraproject.settings_for("MAIN", "01-10")
         stage = self.folder / "stage"
         stage.mkdir()
-        for path in ("0x00/0x000400.c", "0x1180/0x11802200.c", "0x1180/0x11802300.c"):
-            file = stage / path
-            file.parent.mkdir(exist_ok=True)
-            file.write_text("/* test */\n")
+        (stage / "0x00").mkdir()
+        (stage / "0x00/0x000400.c").write_text(
+            "/* Map note: WARNING: synthetic note text must not count. */\n\n"
+            "/* WARNING: Removing unreachable block (ram,0x00000404) */\n"
+            "/* WARNING: Removing unreachable block (ram,0x00000408) */\n"
+            "void ent(void) {}\n"
+        )
+        (stage / "0x1180").mkdir()
+        (stage / "0x1180/0x11802200.c").write_text(
+            "/* WARNING: This function may have set the stack pointer */\n"
+        )
+        (stage / "0x1180/0x11802300.c").write_text("/* failed */\n")
         functions = stage / "functions.tsv"
         functions.write_text(
-            "address	size	name	name_source	callers	status	file\n"
-            "0x000400	4	ent	map	1	ok	0x00/0x000400.c\n"
-            "0x11802200	8	FUN_11802200	ghidra	0	timeout	0x1180/0x11802200.c\n"
-            "0x11802300	2	FUN_11802300	ghidra	0	failed	0x1180/0x11802300.c\n"
+            "address\tsize\tname\tname_source\tcallers\tstatus\tfile\n"
+            "0x000400\t4\tent\tmap\t1\tok\t0x00/0x000400.c\n"
+            "0x11802200\t8\tFUN_11802200\tghidra\t0\ttimeout\t0x1180/0x11802200.c\n"
+            "0x11802300\t2\tFUN_11802300\tghidra\t0\tfailed\t0x1180/0x11802300.c\n"
         )
-        counts = decompexport.read_functions(stage)
+        counts, _, warnings = decompexport.read_functions(stage)
+        self.assertEqual(
+            warnings,
+            {
+                "removing_unreachable_block": 2,
+                "stack_pointer_modified": 1,
+            },
+        )
+        byte_counts = {
+            "defined_data": 1024,
+            "free": 64,
+            "functions": 14,
+            "other_code": 0,
+            "total": 1280,
+            "undefined": 178,
+            "used": 1216,
+        }
+        references = {
+            "data_named": 1,
+            "data_named_share": 0.5,
+            "data_total": 2,
+            "function_named": 1,
+            "function_named_share": 0.25,
+            "function_total": 4,
+        }
         sha = self.git("rev-parse", "HEAD")
         image_digest = hashlib.sha256(b"test image").hexdigest()
         map_digest = hashlib.sha256(b"test map").hexdigest()
         manifest = decompexport.manifest(
-            settings, sha, image_digest, map_digest, "12.2", "1.1.0-test", counts
+            settings,
+            sha,
+            image_digest,
+            map_digest,
+            "12.2",
+            "1.1.0-test",
+            counts,
+            byte_counts,
+            references,
+            warnings,
         )
         receipt = tomllib.loads(manifest)
+        self.assertEqual(receipt["format_version"], 2)
         self.assertEqual(receipt["study_commit"], sha)
         self.assertEqual(receipt["image_sha256"], image_digest)
         self.assertEqual(receipt["map_sha256"], map_digest)
@@ -143,7 +187,11 @@ class ExportTests(unittest.TestCase):
             receipt["counts"],
             {"functions": 3, "map_named": 1, "ok": 1, "timeout": 1, "failed": 1},
         )
+        self.assertEqual(receipt["bytes"], byte_counts)
+        self.assertEqual(receipt["references"], references)
+        self.assertEqual(receipt["warnings"], warnings)
         self.assertIn("decompile_timeout_seconds", receipt["settings"])
+        self.assertEqual(receipt["settings"]["non_returning"], [])
         self.assertEqual(receipt["settings"]["inline_dispatcher"], 0x2A6AA)
         self.assertEqual(receipt["settings"]["inline_out_of_range"], "return-to-parent")
         (stage / "MANIFEST.toml").write_text(manifest)
@@ -163,6 +211,204 @@ class ExportTests(unittest.TestCase):
         (stage / "0x00/0x000400.c").unlink()
         with self.assertRaisesRegex(ValueError, "missing function file"):
             decompexport.read_functions(stage)
+
+    def test_warning_classification_strips_site_specifics(self):
+        self.assertEqual(
+            decompexport.classify_warning("Subroutine does not return"),
+            "subroutine_does_not_return",
+        )
+        self.assertEqual(
+            decompexport.classify_warning(
+                "Function: inline_switch_dispatch replaced with injection: ft891_inline_dispatch"
+            ),
+            "call_fixup_injection",
+        )
+        self.assertEqual(
+            decompexport.classify_warning(
+                "Heritage AFTER dead removal. Example location: er0 : 0x0002236a"
+            ),
+            "heritage_after_dead_removal",
+        )
+        self.assertEqual(
+            decompexport.classify_warning(
+                "Switch with 1 destination removed at 0x0002b5aa : 5 cases all go to same destination"
+            ),
+            "switch_single_destination_removed",
+        )
+        self.assertEqual(
+            decompexport.classify_warning(
+                "Could not recover jumptable at 0x0002a6c4. Too many branches"
+            ),
+            "jumptable_not_recovered",
+        )
+        self.assertEqual(
+            decompexport.classify_warning("Novel warning at 0x00001234 (ram,0x000044)"),
+            "novel_warning",
+        )
+
+    def test_noreturn_validation(self):
+        stage = self.folder / "stage-nr"
+        stage.mkdir()
+        (stage / "noreturn.tsv").write_text(
+            "address\tname\tname_source\treason\n"
+            "0x000420\thalt_thunk\tmap\tthunk:0x0004a0\n"
+            "0x0004a0\tconfigured_halt\tmap\tsettings\n"
+            "0x02a6aa\tinline_switch_dispatch\tmap\tinline_dispatcher\n"
+        )
+        rows = decompexport.read_noreturn(stage, (0x4A0, 0x2A6AA))
+        self.assertEqual(len(rows), 3)
+
+        # Reject an unconfigured non-returning function.
+        (stage / "noreturn.tsv").write_text(
+            "address\tname\tname_source\treason\n"
+            "0x003a52\tFUN_00003a52\tghidra\tsettings\n"
+        )
+        with self.assertRaisesRegex(ValueError, "invalid noreturn.tsv"):
+            decompexport.read_noreturn(stage, (0x2A6AA,))
+
+        # Reject a thunk to an unconfigured address.
+        (stage / "noreturn.tsv").write_text(
+            "address\tname\tname_source\treason\n"
+            "0x000420\tbad_thunk\tghidra\tthunk:0x003a52\n"
+        )
+        with self.assertRaisesRegex(ValueError, "invalid noreturn.tsv"):
+            decompexport.read_noreturn(stage, (0x2A6AA,))
+
+    def test_undefined_and_bytes_report_validation(self):
+        stage = self.folder / "stage-bytes"
+        stage.mkdir()
+        (stage / "undefined.tsv").write_text(
+            "address\tend\tsize\n0x000410\t0x000420\t16\n0x000430\t0x000440\t16\n"
+        )
+        ranges, total = decompexport.read_undefined(stage)
+        self.assertEqual(len(ranges), 2)
+        self.assertEqual(total, 32)
+
+        report = self.folder / "bytes.toml"
+        report.write_text(
+            "defined_data = 100\nfree = 68\nfunctions = 200\n"
+            "other_code = 0\ntotal = 400\nundefined = 32\nused = 332\n"
+        )
+        parsed = decompexport.read_bytes_report(report, 400, 332, 32)
+        self.assertEqual(parsed["functions"], 200)
+
+        # Mismatched undefined total fails.
+        with self.assertRaisesRegex(ValueError, "inconsistent byte accounting"):
+            decompexport.read_bytes_report(report, 400, 332, 30)
+
+        # Overlapping undefined range fails.
+        (stage / "undefined.tsv").write_text(
+            "address\tend\tsize\n0x000410\t0x000420\t16\n0x000418\t0x000428\t16\n"
+        )
+        with self.assertRaisesRegex(ValueError, "invalid undefined.tsv"):
+            decompexport.read_undefined(stage)
+
+    def test_calls_data_refs_strings_priority_and_shares(self):
+        stage = self.folder / "stage-xrefs"
+        stage.mkdir()
+        functions = [
+            {
+                "address": "0x000400",
+                "offset": 0x400,
+                "size": 16,
+                "name": "mapped_fn",
+                "name_source": "map",
+                "callers": 5,
+                "status": "ok",
+                "file": "0x00/0x000400.c",
+            },
+            {
+                "address": "0x000500",
+                "offset": 0x500,
+                "size": 12,
+                "name": "FUN_00000500",
+                "name_source": "ghidra",
+                "callers": 2,
+                "status": "ok",
+                "file": "0x00/0x000500.c",
+            },
+            {
+                "address": "0x000600",
+                "offset": 0x600,
+                "size": 8,
+                "name": "FUN_00000600",
+                "name_source": "ghidra",
+                "callers": 3,
+                "status": "ok",
+                "file": "0x00/0x000600.c",
+            },
+            {
+                "address": "0x000700",
+                "offset": 0x700,
+                "size": 8,
+                "name": "FUN_00000700",
+                "name_source": "ghidra",
+                "callers": 0,
+                "status": "ok",
+                "file": "0x00/0x000700.c",
+            },
+        ]
+        (stage / "calls.tsv").write_text(
+            "caller\tsite\tcallee\tcaller_name\tcallee_name\tcallee_source\n"
+            "0x000400\t0x000402\t0x000400\tmapped_fn\tmapped_fn\tmap\n"
+            "0x000400\t0x000406\t0x000500\tmapped_fn\tFUN_00000500\tghidra\n"
+            "0x000400\t0x00040a\t0x000600\tmapped_fn\tFUN_00000600\tghidra\n"
+            "0x000500\t0x000502\t0x000600\tFUN_00000500\tFUN_00000600\tghidra\n"
+        )
+        (stage / "data-refs.tsv").write_text(
+            "function\tsite\taddress\taccess\tregion\tname\tname_source\n"
+            "0x000400\t0x000400\t0x000900\tread\tflash\tmenu_labels\tmap\n"
+            "0x000400\t0x000404\t0xff2000\tread\tram\tflag\tmap\n"
+            "0x000400\t0x000408\t0xff2100\twrite\tram\t\tunnamed\n"
+            "0x000500\t0x000500\t0xff2100\tread_write\tram\t\tunnamed\n"
+            "0x000500\t0x000504\t0xffea00\twrite\tio\t\tunnamed\n"
+        )
+        (stage / "strings.tsv").write_text(
+            "address\tsize\trefs\tname\tname_source\tvalue\n"
+            "0x000900\t8\t1\tmenu_labels\tmap\tTEST_STR\n"
+        )
+
+        calls = decompexport.read_calls(stage)
+        data_refs = decompexport.read_data_refs(stage)
+        strings = decompexport.read_strings(stage)
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(data_refs), 5)
+        self.assertEqual(len(strings), 1)
+
+        shares = decompexport.reference_shares(calls, data_refs)
+        self.assertEqual(
+            shares,
+            {
+                "data_named": 2,
+                "data_named_share": 0.4,
+                "data_total": 5,
+                "function_named": 1,
+                "function_named_share": 0.25,
+                "function_total": 4,
+            },
+        )
+
+        count = decompexport.write_priority(stage, functions, calls, data_refs)
+        self.assertEqual(count, 4)
+        self.assertEqual(
+            (stage / "priority.tsv").read_text().splitlines(),
+            [
+                "kind\taddress\tname\tpriority\treferences\tfunctions",
+                "function\t0x000600\tFUN_00000600\t3\t2\t3",
+                "function\t0x000500\tFUN_00000500\t2\t1\t2",
+                "ram\t0xff2100\t\t2\t2\t2",
+                "io\t0xffea00\t\t1\t1\t1",
+            ],
+        )
+
+        # Unsorted calls.tsv is rejected.
+        (stage / "calls.tsv").write_text(
+            "caller\tsite\tcallee\tcaller_name\tcallee_name\tcallee_source\n"
+            "0x000500\t0x000502\t0x000600\tFUN_00000500\tFUN_00000600\tghidra\n"
+            "0x000400\t0x000402\t0x000400\tmapped_fn\tmapped_fn\tmap\n"
+        )
+        with self.assertRaisesRegex(ValueError, "invalid calls.tsv"):
+            decompexport.read_calls(stage)
 
     def test_inline_report_requires_expected_call_count(self):
         report = self.folder / "inline-result.toml"

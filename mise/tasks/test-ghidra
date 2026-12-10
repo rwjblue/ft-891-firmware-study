@@ -39,14 +39,38 @@ if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticDecomp \
     -preScript SyntheticDecomp.java prepare "$scratch/export-map.tsv" \
     -preScript SetupH8sx.java "$scratch/setup.result" "$scratch/export-map.tsv" \
     -postScript ExportDecomp.java "$scratch/export-map.tsv" "$scratch/export" 15 "$scratch/export.result" \
+      "--bytes-report=$scratch/bytes.toml" \
     -postScript SyntheticDecomp.java check "$scratch/export" "$scratch/check.result" \
     -deleteProject >"$scratch/headless.log" 2>&1 ||
     ! grep -qx PASS "$scratch/setup.result" || [[ ! -s "$scratch/export.result" ]] ||
+    ! grep -qx 'used = 1216' "$scratch/bytes.toml" ||
+    ! grep -qx 'functions = 36' "$scratch/bytes.toml" ||
+    ! grep -qx 'defined_data = 1041' "$scratch/bytes.toml" ||
+    ! grep -qx 'undefined = 139' "$scratch/bytes.toml" ||
     ! grep -qx PASS "$scratch/check.result"; then
   tail -n 60 "$scratch/headless.log" >&2
   exit 1
 fi
-echo 'Decomp export smoke passed: data, label-only rows, function names and callers'
+echo 'Decomp export smoke passed: notes, byte accounting, calls, data-refs and strings'
+
+mkdir "$scratch/noreturn-export"
+if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticNoReturn \
+    -import "$scratch/export.blank" -loader BinaryLoader -processor h8sx:BE:32:advanced \
+    -cspec __regparam3 -max-cpu 1 -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
+    -preScript SyntheticNoReturn.java prepare "$scratch/noreturn-map.tsv" \
+    -preScript SetupH8sx.java "$scratch/noreturn-setup.result" "$scratch/noreturn-map.tsv" \
+      --non-returning=0x4a0 \
+    -postScript SyntheticNoReturn.java poison \
+    -postScript ExportDecomp.java "$scratch/noreturn-map.tsv" "$scratch/noreturn-export" 15 \
+      "$scratch/noreturn-export.result" --non-returning=0x4a0 \
+    -postScript SyntheticNoReturn.java check "$scratch/noreturn-export" "$scratch/noreturn-check.result" \
+    -deleteProject >"$scratch/headless.log" 2>&1 ||
+    ! grep -qx PASS "$scratch/noreturn-setup.result" || [[ ! -s "$scratch/noreturn-export.result" ]] ||
+    ! grep -qx PASS "$scratch/noreturn-check.result"; then
+  tail -n 60 "$scratch/headless.log" >&2
+  exit 1
+fi
+echo 'Non-returning smoke passed: settings allowlist enforced, poisoned caller recovered'
 
 for bounds in last-entry return-to-parent; do
   case_dir="$scratch/$bounds"
@@ -64,6 +88,7 @@ for bounds in last-entry return-to-parent; do
       ! grep -qx 'inline_call_sites = 2' "$case_dir/counts.toml" ||
       ! grep -qx 'inline_handler_entries = 4' "$case_dir/counts.toml" ||
       ! grep -qx 'inline_switch_sites = 2' "$case_dir/counts.toml" ||
+      ! grep -q $'^0x0004a0\t.*\tinline_dispatcher$' "$case_dir/export/noreturn.tsv" ||
       ! grep -qx PASS "$case_dir/check.result"; then
     tail -n 60 "$scratch/headless.log" >&2
     exit 1
