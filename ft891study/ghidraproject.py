@@ -20,6 +20,16 @@ COMPILER_SPECS = {
 
 
 @dataclass(frozen=True)
+class InlineDispatcher:
+    address: int
+    call_sites: int
+    out_of_range: str
+
+    def args(self):
+        return f"{self.address:#x}", str(self.call_sites), self.out_of_range
+
+
+@dataclass(frozen=True)
 class BoardSettings:
     board: str
     version: str
@@ -28,6 +38,7 @@ class BoardSettings:
     setup_script: str
     calling_convention: str
     module: str
+    inline_dispatcher: InlineDispatcher | None = None
 
     @property
     def key(self):
@@ -41,7 +52,10 @@ def settings_for(board, version=None):
         )
     path = ROOT / "data" / "ghidra" / f"{board}-{version}.toml"
     with path.open("rb") as file:
-        return BoardSettings(board, version, **tomllib.load(file))
+        values = tomllib.load(file)
+    if "inline_dispatcher" in values:
+        values["inline_dispatcher"] = InlineDispatcher(**values["inline_dispatcher"])
+    return BoardSettings(board, version, **values)
 
 
 def headless():
@@ -95,6 +109,8 @@ def run_headless(
     ]
     if map_file is not None:
         argv.append(str(map_file))
+        if settings.inline_dispatcher is not None:
+            argv.extend(settings.inline_dispatcher.args())
     if post:
         argv.extend(["-postScript", *map(str, post), "-max-cpu", "1", "-deleteProject"])
     argv.extend(["-log", str(log)])

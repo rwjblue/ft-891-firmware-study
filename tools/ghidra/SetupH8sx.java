@@ -43,6 +43,7 @@ public class SetupH8sx extends GhidraScript {
         }
         var args = getScriptArgs();
         if (args.length > 1) runScript("ExportDecomp.java", new String[] {"map", args[1]});
+        if (args.length > 2) runScript("InlineH8sx.java", new String[] {"protect", args[2], args[3], args[4]});
         var code = new AddressSet(toAddr(TABLE_BYTES), image.getEnd());
         for (var target : targets) {
             monitor.checkCancelled();

@@ -144,6 +144,8 @@ class ExportTests(unittest.TestCase):
             {"functions": 3, "map_named": 1, "ok": 1, "timeout": 1, "failed": 1},
         )
         self.assertIn("decompile_timeout_seconds", receipt["settings"])
+        self.assertEqual(receipt["settings"]["inline_dispatcher"], 0x2A6AA)
+        self.assertEqual(receipt["settings"]["inline_out_of_range"], "return-to-parent")
         (stage / "MANIFEST.toml").write_text(manifest)
         out = self.folder / "new output" / "decomp" / "MAIN-01-10"
         out.mkdir(parents=True)
@@ -161,6 +163,17 @@ class ExportTests(unittest.TestCase):
         (stage / "0x00/0x000400.c").unlink()
         with self.assertRaisesRegex(ValueError, "missing function file"):
             decompexport.read_functions(stage)
+
+    def test_inline_report_requires_expected_call_count(self):
+        report = self.folder / "inline-result.toml"
+        report.write_text(
+            "inline_call_sites = 2\ninline_handler_entries = 4\ninline_switch_sites = 2\n"
+        )
+        self.assertEqual(
+            decompexport.read_inline_report(report, 2)["inline_handler_entries"], 4
+        )
+        with self.assertRaisesRegex(ValueError, "incomplete inline table"):
+            decompexport.read_inline_report(report, 3)
 
     def test_dirty_checkout_stops_before_launch(self):
         with patch.object(
