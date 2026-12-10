@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Smoke-test Ghidra's C674x emulation and H8SX analysis"
+#MISE description="Smoke-test Ghidra's C674x emulation, H8SX analysis and decompilation export"
 set -euo pipefail
 
 if ! ghidra=$(mise where http:ft891-ghidra) || [[ ! -x "$ghidra/support/analyzeHeadless" ]]; then
@@ -30,3 +30,20 @@ smoke C674xFirSmoke C6000:LE:32:default 64
 echo 'C674x FIR smoke passed: [1, 0, 0, 2, 2] -> [0.5, -0.25, 0, 1, 0.5]'
 smoke H8sxSmoke h8sx:BE:32:advanced 1280
 echo 'H8SX smoke passed: vectors, disassembly, both emulated branches and decompilation'
+
+mkdir "$scratch/export"
+dd if=/dev/zero of="$scratch/export.blank" bs=1280 count=1 2>/dev/null
+if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticDecomp \
+    -import "$scratch/export.blank" -loader BinaryLoader -processor h8sx:BE:32:advanced \
+    -cspec __regparam3 -max-cpu 1 -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
+    -preScript SyntheticDecomp.java prepare "$scratch/export-map.tsv" \
+    -preScript SetupH8sx.java "$scratch/setup.result" "$scratch/export-map.tsv" \
+    -postScript ExportDecomp.java "$scratch/export-map.tsv" "$scratch/export" 15 "$scratch/export.result" \
+    -postScript SyntheticDecomp.java check "$scratch/export" "$scratch/check.result" \
+    -deleteProject >"$scratch/headless.log" 2>&1 ||
+    ! grep -qx PASS "$scratch/setup.result" || [[ ! -s "$scratch/export.result" ]] ||
+    ! grep -qx PASS "$scratch/check.result"; then
+  tail -n 60 "$scratch/headless.log" >&2
+  exit 1
+fi
+echo 'Decomp export smoke passed: data, label-only rows, function names and callers'

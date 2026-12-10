@@ -25,6 +25,7 @@ def private_path(name):
     path = PurePosixPath(name.lower())
     return (
         path.parts[0] in {"private", "work", "build"}
+        or "decomp" in path.parts[:-1]
         or any(part.endswith(".rep") for part in path.parts)
         or path.suffix in PRIVATE_EXTENSIONS
     )

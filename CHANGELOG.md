@@ -4,6 +4,7 @@
 
 ### Added
 
+- Export MAIN and PANEL decompilation to a private directory with one C file per function, a function index and a receipt that pins the study commit.
 - Build 891flash MAIN and PANEL patches from TOML specs. Check placements, hooks and literal edits; decoded stock inputs are optional and any output containing stock bytes stays outside Git/jj.
 - Build and verify two private PANEL 01-01 display updates: the stock splash and `N1RWJ` beneath the unchanged logo. The offline test executes both finished files; `panel-splash --out` saves the pair and its receipt together, never a partial update.
 - `mise install` now includes Ghidra and its C6000 extension on macOS and Linux. Run `mise run test-ghidra` to verify C674x floating-point emulation without radio firmware. [#1](https://github.com/rwjblue/ft-891-firmware-study/pull/1)

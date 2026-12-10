@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BOARDS = ("MAIN", "PANEL")
 COLUMNS = ("address", "size", "kind", "name", "evidence", "source", "note")
 EVIDENCE = ("manual", "stock-binary", "cpu", "bench", "upstream")
-FLASH_KINDS = {"code", "data", "free"}
+FLASH_KINDS = {"code", "data", "free", "label"}
 CPU_KINDS = {"ram", "io"}
 
 
@@ -193,7 +193,7 @@ def coverage(table):
     mapped = erased = top_end = free_end = 0
     for row in table.rows:
         counts[row.evidence] += 1
-        if row.size is None or row.kind not in FLASH_KINDS:
+        if row.size is None or row.kind not in {"code", "data", "free"}:
             continue
         end = row.address + row.size
         if row.kind == "free" and row.address >= free_end:

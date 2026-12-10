@@ -21,7 +21,7 @@ The listing is tab-separated, with board and version before the map columns. Cov
 | --- | --- |
 | `address` | `0x` followed by lower-case hex. |
 | `size` | Positive decimal byte count, or blank for an unknown extent. |
-| `kind` | `code`, `data`, or `free` (erased flash) inside the image; `ram` or `io` outside it. |
+| `kind` | `code`, `data`, `free` (erased flash), or `label` inside the image; `ram` or `io` outside it. A `label` names an address, such as an instruction operand or a range boundary, without defining data or identifying a function. Its size, if known, is not counted as coverage. |
 | `name` | Unique within the board: a lower-case letter, then lower-case letters, digits or underscores. |
 | `evidence` | `manual`, `stock-binary`, `cpu`, `bench`, or `upstream`. |
 | `source` | An existing path relative to the repository root, or an HTTPS URL. Pin GitHub links to the full 40-character commit. |

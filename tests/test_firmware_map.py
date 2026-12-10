@@ -107,7 +107,7 @@ class MapLintTests(unittest.TestCase):
 
     def test_flash_and_cpu_address_spaces(self):
         self.load(row("0x78"), row("0x80", kind="io", name="register"))
-        for kind in ("code", "data", "free"):
+        for kind in ("code", "data", "free", "label"):
             for address, size in (("0x79", "8"), ("0x80", "")):
                 with (
                     self.subTest(kind=kind, address=address),
@@ -135,6 +135,15 @@ class MapLintTests(unittest.TestCase):
             table.rows[2].fields(),
             ("0x17", "", "code", "entry", "cpu", "example.md", ""),
         )
+
+    def test_label_retains_span_but_does_not_count_as_code_or_data(self):
+        table = self.load(
+            row("0x8", "8", "code", "routine"),
+            row("0x9", "1", "label", "operand"),
+            row("0x10", "4", "label", "landmark"),
+        )
+        self.assertEqual(table.rows[1].size, 1)
+        self.assertEqual(firmware_map.coverage(table)[1:], (8, 128))
 
     def test_partial_overlap_even_within_an_outer_range(self):
         outer = row("0x10", "32", name="outer")

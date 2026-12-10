@@ -114,6 +114,7 @@ class StockTests(unittest.TestCase):
             "doc/Notes.PdF",
             "work/file",
             "decompile/MAIN.rep/idata",
+            "decomp/MAIN-01-10/0x00/0x000400.c",
             "private/file.md",
             "sample.bin",
             "stock.o",

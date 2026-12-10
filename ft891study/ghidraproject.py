@@ -5,6 +5,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 
 from . import splashdelivery, stock
@@ -15,6 +17,31 @@ COMPILER_SPECS = {
     "__regparam2": "__regparam2",
     "__regparam3": "__regparam3",
 }
+
+
+@dataclass(frozen=True)
+class BoardSettings:
+    board: str
+    version: str
+    language: str
+    image_base: int
+    setup_script: str
+    calling_convention: str
+    module: str
+
+    @property
+    def key(self):
+        return f"{self.board}-{self.version}"
+
+
+def settings_for(board, version=None):
+    if version is None:
+        version = next(
+            c["version"] for c in stock.profile()["component"] if c["board"] == board
+        )
+    path = ROOT / "data" / "ghidra" / f"{board}-{version}.toml"
+    with path.open("rb") as file:
+        return BoardSettings(board, version, **tomllib.load(file))
 
 
 def headless():
@@ -30,68 +57,80 @@ def headless():
     return launcher
 
 
+def run_headless(
+    settings, project, work, data, *, convention=None, map_file=None, post=()
+):
+    launcher = headless()
+    board = settings.board
+    convention = convention or settings.calling_convention
+    spec = COMPILER_SPECS.get(convention, convention)
+    project.mkdir(mode=0o700, parents=True)
+    checked = work / f"{board}.bin"
+    # Import the checked bytes, not a second read of the input path.
+    checked.write_bytes(data)
+    setup = work / "setup.result"
+    log = work / "headless.log"
+    config, cache = work / "config", work / "cache"
+    config.mkdir()
+    cache.mkdir()
+    argv = [
+        str(launcher),
+        str(project),
+        board,
+        "-import",
+        str(checked),
+        "-loader",
+        "BinaryLoader",
+        "-loader-baseAddr",
+        f"{settings.image_base:#x}",
+        "-processor",
+        settings.language,
+        "-cspec",
+        spec,
+        "-scriptPath",
+        str(ROOT / "tools" / "ghidra"),
+        "-preScript",
+        settings.setup_script,
+        str(setup),
+    ]
+    if map_file is not None:
+        argv.append(str(map_file))
+    if post:
+        argv.extend(["-postScript", *map(str, post), "-max-cpu", "1", "-deleteProject"])
+    argv.extend(["-log", str(log)])
+    env = {**os.environ, "XDG_CONFIG_HOME": str(config), "XDG_CACHE_HOME": str(cache)}
+    if post:
+        # Do not echo model warnings or firmware-derived text to the terminal.
+        with (work / "console.log").open("wb") as console:
+            subprocess.check_call(
+                argv, env=env, stdout=console, stderr=subprocess.STDOUT
+            )
+    else:
+        subprocess.check_call(argv, env=env)
+    # Headless reports some failures in its log without returning nonzero.
+    if not setup.is_file() or setup.read_text() != "PASS\n":
+        raise RuntimeError("Ghidra setup did not complete")
+    report = log.read_text(errors="replace") if log.is_file() else ""
+    if "REPORT: Analysis succeeded for file:" not in report:
+        raise RuntimeError("Ghidra did not report analysis success")
+    if not post and (
+        "REPORT: Save succeeded for:" not in report
+        or not (project / f"{board}.gpr").is_file()
+        or not (project / f"{board}.rep").is_dir()
+    ):
+        raise RuntimeError("Ghidra did not save the project")
+
+
 def create_project(board, image, path, convention=None):
     data = stock.read_decoded(image, board)
     out = splashdelivery.destination(path)
-    spec = "default" if convention is None else COMPILER_SPECS[convention]
-    launcher = headless()
-
-    # Ghidra rejects project paths with dot-prefixed components.
+    settings = settings_for(board)
+    # Ghidra rejects project paths with dot-prefixed components. Use the final
+    # name so Ghidra validates it before delivery.
     with tempfile.TemporaryDirectory(prefix="ft891-ghidra-", dir=out.parent) as tmp:
         work = Path(tmp)
-        checked = work / f"{board}.bin"
-        # Import the checked bytes, not a second read of the input path.
-        checked.write_bytes(data)
-        setup = work / "setup.result"
-        log = work / "headless.log"
-        # Use the final name so Ghidra validates it before delivery.
         stage = work / "staging" / out.name
-        stage.mkdir(mode=0o700, parents=True)
-        config, cache = work / "config", work / "cache"
-        config.mkdir()
-        cache.mkdir()
-        subprocess.check_call(
-            [
-                str(launcher),
-                str(stage),
-                board,
-                "-import",
-                str(checked),
-                "-loader",
-                "BinaryLoader",
-                "-loader-baseAddr",
-                "0x0",
-                "-processor",
-                "h8sx:BE:32:advanced",
-                "-cspec",
-                spec,
-                "-scriptPath",
-                str(ROOT / "tools" / "ghidra"),
-                "-preScript",
-                "SetupH8sx.java",
-                str(setup),
-                "-log",
-                str(log),
-            ],
-            env={
-                **os.environ,
-                "XDG_CONFIG_HOME": str(config),
-                "XDG_CACHE_HOME": str(cache),
-            },
-        )
-        # Headless reports some failures in its log without returning nonzero.
-        if not setup.is_file() or setup.read_text() != "PASS\n":
-            raise RuntimeError("Ghidra setup did not complete")
-        report = log.read_text(errors="replace") if log.is_file() else ""
-        if "REPORT: Analysis succeeded for file:" not in report:
-            raise RuntimeError("Ghidra did not report analysis success")
-        if (
-            "REPORT: Save succeeded for:" not in report
-            or not (stage / f"{board}.gpr").is_file()
-            or not (stage / f"{board}.rep").is_dir()
-        ):
-            raise RuntimeError("Ghidra did not save the project")
-
+        run_headless(settings, stage, work, data, convention=convention)
         splashdelivery.destination(out)
         fd = os.open(out.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -111,7 +150,7 @@ def main(argv=None):
     cli.add_argument(
         "--convention",
         choices=COMPILER_SPECS,
-        help="program's default calling convention (omit for the module default)",
+        help="override the board's default calling convention",
     )
     args = cli.parse_args(argv)
     try:

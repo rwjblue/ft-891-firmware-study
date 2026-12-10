@@ -19,7 +19,7 @@ address	size	kind	name	evidence	source	note
 0x1075e	4	code	quick_dial_increment_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Menu 14-01 increment redirect.
 0x112e8	4	code	quick_dial_decrement_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Menu 14-01 decrement redirect.
 0x11d0c	4	code	quick_dial_bounds_edit	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Mask and maximum check for menu 14-01.
-0x13576	4	data	quick_dial_label_pointer	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Pointer field changed to select the patch's labels.
+0x13576	4	label	quick_dial_label_pointer	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Pointer operand changed to select the patch's labels.
 0x1357a	4	code	quick_dial_label_branch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Branch in the menu label path.
 0x135ce		code	quick_dial_label_mask	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Destination of the patched label branch.
 0x138f0	5565	data	menu_labels	stock-binary	ft891study/panel_ui.py	159 records of 35 bytes each.
@@ -27,22 +27,22 @@ address	size	kind	name	evidence	source	note
 0x178bc	4	code	quick_dial_cat_read_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	EX1401 read redirect.
 0x17bba		code	frequency_tx_task	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Frequency and TX task called by the MAIN loop.
 0x192da		code	scope_command_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	CAT parser site redirected by the scope patch.
-0x1c883	1	code	meter_index_limit_edit	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited byte in the RM range check.
-0x1c88a	2	code	meter_read_redirect	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited bytes for the RM8 handler redirect.
+0x1c883	1	label	meter_index_limit_edit	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited byte in the RM range check.
+0x1c88a	2	label	meter_read_redirect	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited bytes for the RM8 handler redirect.
 0x1ef56		code	scope_poll_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	Scope sender hook in the stock image.
 0x1f3f8	30	code	cw_request_decision	cpu	ft891study/h8sim.py	Only the stock slice used by the CPU request test.
 0x1f560	62	code	cw_width_selector	stock-binary	ft891study/cw.py	Selection window immediately before the CW words.
-0x1f58f	1	data	cw_default_normal	stock-binary	ft891study/cw.py	Normal fallback code in the selector.
-0x1f59b	1	data	cw_default_narrow	stock-binary	ft891study/cw.py	Narrow fallback code in the selector.
+0x1f58f	1	label	cw_default_normal	stock-binary	ft891study/cw.py	Normal fallback code in the selector.
+0x1f59b	1	label	cw_default_narrow	stock-binary	ft891study/cw.py	Narrow fallback code in the selector.
 0x1f59e	34	data	cw_width_words	stock-binary	ft891study/cw.py	17 big-endian width values.
 0x1f66c		code	width_display_lookup	stock-binary	docs/cw-width.md	Entry of the general width-to-Hz lookup.
 0x1f6ca	8	code	cw_display_index	stock-binary	ft891study/cw.py	CW branch of the display lookup.
-0x1f6cf	1	data	cw_display_bias	stock-binary	ft891study/cw.py	Immediate index adjustment.
-0x1f6d2		code	cw_index_window_end	stock-binary	ft891study/cw.py	Exclusive stop for the reader's index-helper disassembly.
+0x1f6cf	1	label	cw_display_bias	stock-binary	ft891study/cw.py	Immediate index adjustment.
+0x1f6d2		label	cw_index_window_end	stock-binary	ft891study/cw.py	Exclusive stop for the reader's index-helper disassembly.
 0x1f6f2		data	display_width_words	stock-binary	ft891study/cw.py	Base of the general table; full extent unknown.
 0x1f724	34	data	display_cw_width_words	stock-binary	ft891study/cw.py	The 17 entries checked at the general table base plus 25 words.
 0x2031e		code	scope_receive_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	Receive interrupt redirect site.
-0x22282	2	code	voltage_message_redirect	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited bytes in the operating-message builder.
+0x22282	2	label	voltage_message_redirect	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/voltmeter/README.md	Edited bytes in the operating-message builder.
 0x242b0		code	status_overlay_builder	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Prepares text shown over the frequency.
 0x242c2		code	high_swr_test	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Stock overlay test outside the WAIT patch.
 0x242d4		code	tuner_active_test	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Tests whether the tuner is active.
@@ -67,7 +67,7 @@ address	size	kind	name	evidence	source	note
 0x2f2a0	44	code	quick_dial_cat_write_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	EX1401 write code in erased stock space.
 0x2f2d0	8	code	quick_dial_cat_read_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	EX1401 read code in erased stock space.
 0x2f2e0	96	code	wait_defer_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Alternate WAIT display decision in erased stock space.
-0x2f2f7	1	data	wait_defer_holdoff_operand	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Immediate byte inside the patch, not stock data.
+0x2f2f7	1	label	wait_defer_holdoff_operand	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Immediate byte inside the patch, not stock data.
 0x2f300		code	scope_dispatch_old_placement	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/scope/README.md	Historical placement only; not a current scope allocation.
 0x2f480	178	code	band_key_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Band key handling in erased stock space.
 0x2f540	86	code	filter_preserve_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Filter-state wrapper in erased stock space.
