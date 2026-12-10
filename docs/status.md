@@ -19,7 +19,7 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 ## Board-by-board summary
 
-*Static analysis snapshot baselines: MAIN at commit `afeb52a7` (100% MAIN function & RAM naming milestone; matches current MAIN map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), PANEL at commit `345a05b2` (matches current PANEL map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `b14fd0ee` (100% DSP function, genuine RAM & flash-ref naming milestone; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
+*Static analysis snapshot baselines: MAIN at commit `635cc9b7` (100% MAIN function, RAM & ROM lookup-table naming milestone; matches current MAIN map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), PANEL at commit `345a05b2` (matches current PANEL map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `b14fd0ee` (100% DSP function, genuine RAM & flash-ref naming milestone; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
@@ -32,16 +32,18 @@ A single "percent complete" number would be misleading in firmware reverse engin
 | Named function bytes | 145,820 / 145,820 B (100.0%) | 20,974 / 20,974 B (100.0%) | 67,178 / 67,178 B (100.0%) |
 | High-fan-in functions (≥10 callers) named | **47 / 47 (100.0%)** | **6 / 6 (100.0%)** | **5 / 5 (100.0%)** |
 | Call-graph edges to named callees | **5,395 / 5,395 (100.0%)** | **585 / 585 (100.0%)** | 757 / 758 (99.9%) |
-| Undefined bytes in used image (Ghidra) | 28,395 B (14.7%; 325 ranges) | 24,830 B (48.9%; 90 ranges) | 44,162 B (35.6%; 142 ranges) |
+| Undefined bytes in used image (Ghidra) | 15,865 B (8.2%; 247 ranges) | 24,830 B (48.9%; 90 ranges) | 44,162 B (35.6%; 142 ranges) |
 | Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | **22 / 23 (95.7%)**§ |
 | Unique RAM addresses referenced (named) | **930 / 930 (100.0%)** | **314 / 314 (100.0%)** | **693 / 698 (99.3%)**§ |
-| Public `study map --coverage` (sized flash/L2 rows) | 8,787 / 192,814 B (4.6%) | 3,654 / 50,743 B (7.2%) | 348 / 124,180 B (0.3%) |
+| Unique flash/ROM data addresses referenced (named) | **302 / 473 (63.8%)**‖ | **34 / 186 (18.3%)** | **36 / 36 (100.0%)** |
+| Public `study map --coverage` (sized flash/L2 rows) | 21,960 / 192,814 B (11.4%) | 3,654 / 50,743 B (7.2%) | 348 / 124,180 B (0.3%) |
 | On-radio `bench` rows | **0** | **0** | **0** |
 
 *\*`call-fixups` are Ghidra's expected injection notices where our inline switch-dispatcher hook replaces the stock jump-table call.*
 *†The 10 unnamed PANEL I/O addresses (`0xfffb00`–`0xfffb26`, `0xfffba2`/`0xfffba3`/`0xfffba6`) lie outside the H8SX/1653 Rev. 1.00 manual's register table and are intentionally left unnamed (see [PANEL 01-01 firmware](panel.md)).*
 *‡On C674x, `C674xFlow.java` eliminated all `jumptable_not_recovered` (34→0) and `indirect_jump_as_call` (34→0) warnings and cut `treating_indirect_jump_as_return` (29→1); 2,240 of the remaining 2,392 warnings are benign `removing_unreachable_block` notices where Ghidra prunes provably-false predicated delay-slot and `AMR = 0` circular-addressing branches.*
 *§On DSP `02-05`, the single unnamed I/O address (`0x01f04134`) and the five unnamed RAM addresses (`0x11835570`, `0x1183d70a`, `0x1183ffff`, `0x80000000`, `0x80000003`) are spurious Ghidra `MVK`/`MVKH` constant-pairing artifacts (such as IEEE-754 float sign-bit mask `0x80000000` and `0.01f` low-half `0xd70a`); 100% of genuine referenced DSP I/O registers (22/22), L2 RAM addresses (693/693), and flash constants (36/36) are mapped.*
+*‖On MAIN `01-10`, the remaining 171 unnamed flash addresses in `data-refs.tsv` are predominantly inline switch jump tables inside function bodies (already recovered automatically by `InlineH8sx.java`) and immediate constants (such as `0x2020`, `0xf448`, `0xfb50`), leaving 10,773 / 10,947 (98.4%) total MAIN data reference sites named.*
 
 **Bottom line in plain English:**
 - **PANEL `01-01` is completely mapped in static analysis:** All 169 functions (including the 9 indirect glyph renderers), all 585 call edges, and all 314 referenced RAM addresses are named and documented end-to-end in [PANEL 01-01 firmware](panel.md). The remaining ~24.8 KB of undefined flash is largely font/bitmap artwork tables.
@@ -56,11 +58,11 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 
 | Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **MAIN 01-10** | 373 | 2,195 | 8 | 0 | 94\* | 2,670 |
+| **MAIN 01-10** | 373 | 2,330 | 8 | 0 | 94\* | 2,805 |
 | **PANEL 01-01** | 373 | 358 | 28 | 0 | 3 | 762 |
 | **DSP 02-05** | 52 | 683 | 0 | 0 | 0 | 735 |
 
-*\*In MAIN `01-10`, 94 of the 2,276 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
+*\*In MAIN `01-10`, 94 of the 2,411 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
 
 ## Subsystem comprehension matrix
 
@@ -74,15 +76,15 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 | Inline switch dispatcher (`0x2a6aa`) | `MAIN-01-10.tsv` | Modeled | `cpu` | [Ghidra & decomp](ghidra-decomp.md#inline-jump-tables) | Semantics of the 143 call sites (141 recovered switches) that use it. |
 | Numbered menus & front-panel labels | `MAIN-01-10.tsv`, `menus.tsv` | Mapped | `stock-binary` | [Operator map](studies/operator-map.md), [MAIN menus, controls & meters](main-controls.md), [`panel_ui.py`](../ft891study/panel_ui.py) | Individual per-item cases inside the seven 159-way menu dispatchers (`0x00fe36`–`0x017036`). |
 | CW WIDTH selection & request cache | `MAIN-01-10.tsv` | Modeled | `cpu` | [CW WIDTH](studies/cw-width.md), [`c/cw_width.c`](../c/cw_width.c) | Whether physical DSP preserves audio passband on `CW → SSB → CW`; meaning of bit 7 on the selector's status byte. |
-| Boot, scheduler, interrupts & top-level tasks | `MAIN-01-10/runtime.tsv`, `boot-reset.tsv`, `ram-low.tsv`, `ram-high.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [MAIN RF & TX](main-rf-tx.md) | Remaining unnamed static ROM lookup tables (`438` flash refs) and on-radio timing (`bench`). |
-| Core utilities & VFO working-buffer spine | `MAIN-01-10/utils.tsv`, `vfo-popups.tsv`, `ram-low.tsv`, `ram-high.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [MAIN RF & TX](main-rf-tx.md) | Remaining static ROM lookup tables (`35 / 473` flash refs named) and on-radio verification (`bench`). |
+| Boot, scheduler, interrupts & top-level tasks | `MAIN-01-10/runtime.tsv`, `boot-reset.tsv`, `ram-low.tsv`, `ram-high.tsv`, `rom-core-ui.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [MAIN RF & TX](main-rf-tx.md) | On-radio timing & hardware verification (`bench`). |
+| Core utilities & VFO working-buffer spine | `MAIN-01-10/utils.tsv`, `vfo-popups.tsv`, `ram-low.tsv`, `ram-high.tsv`, `rom-core-ui.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [MAIN RF & TX](main-rf-tx.md) | On-radio verification (`bench`). |
 | CAT command parser, AI diff engine & handlers | `MAIN-01-10/cat.tsv`, `cat-ai-atas-dsp.tsv` | Mapped | `stock-binary` / `manual` | [MAIN CAT commands](cat.md), [`cat.py`](../ft891study/cat.py) | Individual per-item cases inside `EX` (`0x15a84`/`0x17036`) and on-radio CAT verification (`bench`). |
 | MAIN ↔ PANEL serial link (SCI5) & screen builders | `MAIN-01-10/panel-link.tsv`, `panel-screens.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [PANEL firmware](panel.md) | Exact per-byte bitfields of auxiliary popup/toast payload bytes not yet exercised in simulation. |
 | MAIN ↔ DSP command catalog, filters, update bridge & CW keyer | `MAIN-01-10/dsp-link.tsv`, `dsp-opcodes.tsv`, `filters.tsv`, `cw-keyer.tsv`, `cw-keyer-helpers.tsv`, `cat-ai-atas-dsp.tsv` | Mapped | `stock-binary` | [MAIN DSP protocol & CW keyer](main-dsp-protocol.md), [DSP 02-05](dsp.md), [CW WIDTH](studies/cw-width.md) | DSP consumer of write-enabled opcode `0x52` and on-radio hardware (`bench`) confirmation. |
 | Persistent SPI FRAM storage, VFO records, memories, QMB & scan | `MAIN-01-10/storage.tsv`, `fram-fields.tsv`, `vfo.tsv`, `memory.tsv`, `scan.tsv` | Mapped | `stock-binary` | [MAIN VFO, memories & FRAM](main-vfo-memory.md), [MAIN core architecture](main-architecture.md) | 3 unknown bytes (`+0x01`, `+0x08..+0x09`) inside the 90-byte VFO record and unreferenced FRAM space above `0x5569`. |
 | Front-panel keys, encoders, editors, service alignment & 44 actions | `MAIN-01-10/controls.tsv`, `ui-actions.tsv`, `alignment.tsv`, `vfo-mode-actions.tsv`, `editor-filter-actions.tsv` | Mapped | `stock-binary` | [MAIN menus, controls & meters](main-controls.md) | Exact service-alignment item unit conversions and on-radio key-timing verification (`bench`). |
 | TX/RX meters, DAC banks & supply voltage (`VDD`) | `MAIN-01-10/meters.tsv`, `meters-dac-helpers.tsv` | Mapped | `stock-binary` | [MAIN menus, controls & meters](main-controls.md), [Voltmeter C](studies/voltmeter-c.md) | Calibration curve units and on-radio meter/SWR linearity verification (`bench`). |
-| RF frontend, PLL/DDS, TX/RX sequencer, CTCSS/DCS, tuners & scope | `MAIN-01-10/tx-rx.tsv`, `rf-synth.tsv`, `synth-math.tsv`, `rf-scan-timers.tsv`, `tuner.tsv`, `scope.tsv`, `ctcss-tuner-tx-helpers.tsv` | Mapped | `stock-binary` | [MAIN RF & TX](main-rf-tx.md) | Exact band-table calibration coefficients, ~28.4 KB of static ROM tables, and on-radio verification (`bench`). |
+| RF frontend, PLL/DDS, TX/RX sequencer, CTCSS/DCS, tuners & scope | `MAIN-01-10/tx-rx.tsv`, `rf-synth.tsv`, `synth-math.tsv`, `rf-scan-timers.tsv`, `tuner.tsv`, `scope.tsv`, `ctcss-tuner-tx-helpers.tsv`, `rom-rf-ctcss.tsv` | Mapped | `stock-binary` | [MAIN RF & TX](main-rf-tx.md) | Remaining ~15.9 KB of unreferenced/auxiliary ROM bytes and on-radio verification (`bench`). |
 
 ### PANEL 01-01
 
