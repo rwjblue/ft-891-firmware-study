@@ -32,7 +32,7 @@ address	size	kind	name	evidence	source	note
 0x02992		code	vfo_flush_mode_and_freq_a	stock-binary	docs/main-vfo-memory.md	Clears dial dirty bits 5..4 of dial_motion_flags and calls vfo_save_mode_and_freq_to_fram.
 0x029a4		code	vfo_flush_mode_and_freq_b	stock-binary	docs/main-vfo-memory.md	Clears dial dirty bits 7..6 of dial_motion_flags and saves VFO-A/B mode and frequency to FRAM.
 0x029b4		code	vfo_save_mode_and_freq_to_fram	stock-binary	docs/main-vfo-memory.md	Writes operating_mode and 4-byte binary frequency of the active VFO/band/MT/PMS record to SPI FRAM.
-0x02a50		code	fram_save_pms_mt_mode_and_freq	stock-binary	docs/main-vfo-memory.md	Writes operating_mode (FRAM 0x2687) and 4-byte frequency (+0x4a) of the PMS-MT record.
+0x02a50		code	fram_save_qmb_mt_mode_and_freq	stock-binary	docs/main-vfo-memory.md	Writes operating_mode (FRAM 0x2687) and 4-byte frequency (+0x4a) of the QMB-MT record.
 0x02a7a		code	vfo_save_operating_mode	stock-binary	docs/main-vfo-memory.md	Persists operating_mode (VFO offset +0x00) to SPI FRAM via vfo_save_active_to_fram.
 0x02a86		code	vfo_save_byte1	stock-binary	docs/main-vfo-memory.md	Persists VFO record byte +0x01 (0xff2071) to SPI FRAM via vfo_save_active_to_fram.
 0x02a92		code	vfo_save_clarifier_flags	stock-binary	docs/main-vfo-memory.md	Persists clarifier_flags (VFO offset +0x02) to SPI FRAM via vfo_save_active_to_fram.
@@ -55,7 +55,7 @@ address	size	kind	name	evidence	source	note
 0x02b6a		code	vfo_save_fm_filter_flags	stock-binary	docs/main-vfo-memory.md	Persists fm_filter_flags (VFO offset +0x3d) to SPI FRAM via vfo_save_active_to_fram.
 0x02f12		code	fram_save_home_record	stock-binary	docs/main-vfo-memory.md	Saves the active 90-byte working buffer to the HOME channel FRAM slot (0x240a).
 0x02f5a		code	fram_addr_memory_base	stock-binary	docs/main-vfo-memory.md	Computes FRAM address 0x275c + channel * 0x5a for memory_toggle_channel_skip.
-0x02f66		code	fram_save_pms_mt_record	stock-binary	docs/main-vfo-memory.md	Saves the active 90-byte working buffer to the PMS-MT FRAM slot.
+0x02f66		code	fram_save_qmb_mt_record	stock-binary	docs/main-vfo-memory.md	Saves the active 90-byte working buffer to the QMB-MT FRAM slot (0x2687).
 0x02f6e		code	fram_save_qmb_slot	stock-binary	docs/main-vfo-memory.md	Saves the active 90-byte working buffer to a QMB FRAM slot at 0x24c5 + slot * 0x5a.
 0x030ce		code	memory_5m_channel_is_valid	stock-binary	docs/main-vfo-memory.md	Checks whether a 5 MHz (60m) channel index (0x75..0x81) is enabled for the active hardware region.
 0x030f6		code	memory_5m_channel_count	stock-binary	docs/main-vfo-memory.md	Counts/maps active 5 MHz (60m) channels in range 0x75..0x81 for operating payload and list label formatting.
@@ -65,5 +65,5 @@ address	size	kind	name	evidence	source	note
 0x031fa		code	vfo_apply_band_record	stock-binary	docs/main-vfo-memory.md	Loads a band/QMB record via vfo_load_band_or_qmb, validates limits, resets filters if flagged, and stores working VFO.
 0x03656		code	boot_restore_mt_mode_check	stock-binary	docs/main-vfo-memory.md	Boot check restoring Memory Tune state from vfo_memory_mode_flags inside vector_reset.
 0x0366e		code	memory_init_pms_limits	stock-binary	docs/main-vfo-memory.md	Initializes PMS lower/upper frequency limits when entering Memory Tune from a PMS channel (99..116).
-0x03716		code	fram_load_pms_mt_record	stock-binary	docs/main-vfo-memory.md	Reads the 90-byte PMS-MT record from FRAM 0x2687 and validates band limits.
+0x03716		code	fram_load_qmb_mt_record	stock-binary	docs/main-vfo-memory.md	Reads the 90-byte QMB-MT record from FRAM 0x2687 and validates band limits.
 0x0373a		code	fram_load_qmb_slot_checked	stock-binary	docs/main-vfo-memory.md	Checks qmb_occupied_mask bit for a QMB slot before loading from FRAM (sets empty flag bit 0 of 0xff201a if vacant).

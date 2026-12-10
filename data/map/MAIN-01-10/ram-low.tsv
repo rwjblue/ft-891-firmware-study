@@ -185,6 +185,6 @@ address	size	kind	name	evidence	source	note
 0xff2ec0	2	ram	cat_rx_dump_index	stock-binary	docs/cat.md	Byte index for bulk CAT E0/E8 payload receive in vector_rxi4
 0xff2ec6	2	ram	cat_rx_staging_len	stock-binary	docs/cat.md	Received byte count in cat_rx_staging_buf passed to cat_rx_queue_push_isr
 0xff2ec9	1	ram	cat_rx_parser_state	stock-binary	docs/cat.md	SCI4 RX command framing state machine (0..11) in vector_rxi4
-0xff2eca	10	ram	cat_rx_staging_buf	stock-binary	docs/cat.md	SCI4 RX command staging buffer (and E0/E8 obfuscated dump header at +2..+9)
+0xff2eca	10570	ram	cat_rx_staging_buf	stock-binary	docs/cat.md	SCI4 RX command and bulk dump staging buffer (0xff2eca..0xff5813, 0x294a bytes: 60-byte commands, 309-byte SPAWR, 227-byte E0, and 10,570-byte E8 dumps in vector_rxi4)
 0xff5848	1	ram	cat_tx_buffer_base_minus1	stock-binary	docs/cat.md	1-based index base (cat_tx_buffer - 1) indexed by cat_tx_index in vector_txi4
 0xffbffc	4	ram	main_stack_top	stock-binary	docs/main-architecture.md	Initial H8SX/1653 stack pointer top word (0x00ffbffc) loaded on reset/IRQ3/IRQ9

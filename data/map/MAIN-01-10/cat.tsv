@@ -200,7 +200,7 @@ address	size	kind	name	evidence	source	note
 0xff2ec2	2	ram	cat_tx_index	stock-binary	docs/cat.md	Current byte index into cat_tx_buffer streamed by SCI4 TXI4.
 0xff2ec4	2	ram	cat_tx_length	stock-binary	docs/cat.md	Total byte length of the outbound CAT reply in cat_tx_buffer.
 0xff2ec8	1	ram	cat_cmd_index	stock-binary	docs/cat.md	Matched CAT command index (0..120) stored by cat_command_poll for cat_command_dispatch.
-0xff5849	64	ram	cat_tx_buffer	stock-binary	docs/cat.md	Outbound CAT reply buffer streamed by SCI4 TXI4 (holds short replies and bulk SPARD/E0/E8 dumps).
+0xff5849	10570	ram	cat_tx_buffer	stock-binary	docs/cat.md	Outbound CAT reply buffer streamed by SCI4 TXI4 (0xff5849..0xff8192, 0x294a bytes: short replies, 227-byte E0, 309-byte SPARD, and 10,570-byte E8 dumps).
 0xff81c8	60	ram	cat_cmd_buffer	stock-binary	docs/cat.md	Active 60-byte CAT command and reply staging buffer (0xff81c8..0xff8203).
 0xff8204	1	ram	cat_cmd_param_len	stock-binary	docs/cat.md	Parameter byte count of the active CAT command (excluding 2-char opcode and semicolon).
 0xff8205	1	ram	cat_rx_queue_count	stock-binary	docs/cat.md	Number of pending CAT commands queued in cat_rx_queue.

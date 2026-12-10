@@ -40,6 +40,10 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Refresh public milestone progress snapshot (`data/progress/MAIN-01-10.toml`), `docs/status.md`, and `README.md` to reflect 1,352/1,352 (100.0%) MAIN `01-10` function naming (145,820/145,820 function bytes, 5,395/5,395 call edges, 47/47 high-fan-in routines, 109/110 I/O registers, 437/930 RAM refs), completing 1,798/1,798 (100.0%) discovered function naming across MAIN, PANEL, and DSP. [#49](https://github.com/rwjblue/ft-891-firmware-study/pull/49)
 - Refresh public milestone progress snapshots (`data/progress/DSP-02-05.toml`, `data/progress/PANEL-01-01.toml`), `docs/status.md`, and `README.md` to reflect 277/277 (100%) DSP `02-05` function naming, 5/5 high-fan-in routines, 757/758 (99.9%) call-edge naming, 22/23 (95.7%) I/O register naming, and elimination of C674x jump-table/indirect-call warnings. [#40](https://github.com/rwjblue/ft-891-firmware-study/pull/40)
 
+### Fixed
+
+- Address three Codex review findings from PRs #43 and #50 in `MAIN-01-10`: rename FRAM `0x2687` helpers (`0x02a50`, `0x02f66`, `0x03716`) from `pms_mt` to `qmb_mt` in `fram-fields.tsv`, and update `cat_tx_buffer` (`0xff5849`, `cat.tsv`) and `cat_rx_staging_buf` (`0xff2eca`, `ram-low.tsv`) sizes from 64 / 10 bytes to their verified 10,570-byte (`0x294a`) bulk `E8` dump extents.
+
 ## 2026-12-09
 
 ### Added
