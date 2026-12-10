@@ -1,0 +1,102 @@
+address	size	kind	name	evidence	source	note
+0x11835d2a	2	ram	dsp_tx_baseband_ring_idx	stock-binary	docs/dsp.md	64-sample circular ring index (& 0x3f) into 0x11832330 used in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x02).
+0x11835d2c	4	ram	dsp_tx_baseband_rms_acc_a	stock-binary	docs/dsp.md	Running float TX baseband level accumulator A updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x04).
+0x11835d30	4	ram	dsp_tx_baseband_rms_acc_b	stock-binary	docs/dsp.md	Running float TX baseband level accumulator B updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x08).
+0x11835d34	4	ram	dsp_tx_baseband_level_prev	stock-binary	docs/dsp.md	Latched previous float TX baseband level copied from dsp_tx_baseband_rms_acc_a in dsp_tx_baseband_run (B14 + 0x0c).
+0x11835d38	4	ram	dsp_tx_baseband_gain_cur	stock-binary	docs/dsp.md	Current float TX baseband gain updated in dsp_tx_baseband_run (B14 + 0x10).
+0x11835d3c	4	ram	dsp_tx_baseband_gain_ratio	stock-binary	docs/dsp.md	Float TX baseband gain ratio computed via c6xabi_divf_soft in dsp_tx_baseband_run (B14 + 0x14).
+0x11835d40	4	ram	dsp_tx_baseband_env_fast	stock-binary	docs/dsp.md	Fast float TX baseband envelope tracker updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x18).
+0x11835d44	4	ram	dsp_tx_baseband_rms_fast	stock-binary	docs/dsp.md	Fast float TX baseband RMS computed via c6xabi_sqrtf in dsp_tx_baseband_run (B14 + 0x1c).
+0x11835d48	4	ram	dsp_tx_baseband_env_slow	stock-binary	docs/dsp.md	Slow float TX baseband envelope tracker updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x20).
+0x11835d4c	4	ram	dsp_tx_baseband_rms_slow	stock-binary	docs/dsp.md	Slow float TX baseband RMS computed via c6xabi_sqrtf in dsp_tx_baseband_run (B14 + 0x24).
+0x11835d50	4	ram	dsp_tx_baseband_alc_gain	stock-binary	docs/dsp.md	Smoothed float TX baseband output ALC gain updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x28).
+0x11835d54	4	ram	dsp_edma_rx_dma_ptr	stock-binary	docs/dsp.md	Active McASP0 RX DMA ping-pong half-buffer pointer (0x11825ca0 / 0x11825da0) toggled in dsp_isr_int5 (B14 + 0x2c).
+0x11835d58	4	ram	dsp_edma_tx_dma_ptr	stock-binary	docs/dsp.md	Active McASP0 TX DMA ping-pong half-buffer pointer (0x118260a0 / 0x118262a0) toggled in dsp_isr_int5 (B14 + 0x30).
+0x11835d5c	4	ram	dsp_if_rx_stage_base_ptr	stock-binary	docs/dsp.md	Active IF RX staging half-buffer base pointer (0x118264a0 / 0x11826aa0) in dsp_isr_int5 (B14 + 0x34).
+0x11835d60	4	ram	dsp_if_rx_stage_write_ptr	stock-binary	docs/dsp.md	Current IF RX staging write cursor advanced per 32-sample DMA tick in dsp_isr_int5 (B14 + 0x38).
+0x11835d64	4	ram	dsp_if_rx_ready_buf_ptr	stock-binary	docs/dsp.md	Completed IF RX frame buffer pointer handed from dsp_isr_int5 to dsp_main_process_task and dsp_rx_demod_run (B14 + 0x3c).
+0x11835d68	4	ram	dsp_if_tx_stage_base_ptr	stock-binary	docs/dsp.md	Active IF TX staging half-buffer base pointer (0x11827ca0 / 0x118282a0) in dsp_isr_int5 (B14 + 0x40).
+0x11835d6c	4	ram	dsp_if_tx_stage_read_ptr	stock-binary	docs/dsp.md	Current IF TX staging read cursor advanced per DMA tick in dsp_isr_int5 (B14 + 0x44).
+0x11835d70	4	ram	dsp_if_tx_ready_buf_ptr	stock-binary	docs/dsp.md	Active IF TX frame buffer pointer handed between dsp_isr_int5 and dsp_main_process_task (B14 + 0x48).
+0x11835d74	4	ram	dsp_isr_if_scale_gain	stock-binary	docs/dsp.md	Float IF scaling factor (initialized to 0x404a62c2 ~3.1623 = +10 dB in dsp_audio_pipeline_init) applied in dsp_isr_int5 (B14 + 0x4c).
+0x11835d78	4	ram	dsp_edma_rx_isr_count	stock-binary	docs/dsp.md	Monotonic McASP0 RX EDMA completion counter incremented in dsp_isr_int5 and checked against dsp_edma_rx_last_count in dsp_isr_int4 (B14 + 0x50).
+0x11835d7c	4	ram	dsp_edma_tx_isr_count	stock-binary	docs/dsp.md	Monotonic McASP0 TX EDMA completion counter incremented in dsp_isr_int5 and checked against dsp_edma_tx_last_count in dsp_isr_int4 (B14 + 0x54).
+0x11835d80	4	ram	dsp_agc_gain_scale	stock-binary	docs/dsp.md	Float RX AGC gain multiplier shared by dsp_agc_update and dsp_agc_pwm_output (B14 + 0x58).
+0x11835d84	4	ram	dsp_agc_pwm_scale	stock-binary	docs/dsp.md	Float ePWM1 AGC duty-cycle scaling constant read by dsp_agc_pwm_output (B14 + 0x5c).
+0x11835d88	4	ram	dsp_agc_thresh_level	stock-binary	docs/dsp.md	Float RX AGC threshold level read by dsp_agc_update (B14 + 0x60).
+0x11835d8c	2	ram	dsp_agc_mode_index	stock-binary	docs/dsp.md	16-bit RX AGC mode/decay selector written by dsp_agc_update (B14 + 0x64).
+0x11835d8e	2	ram	dsp_agc_pwm_duty_last	stock-binary	docs/dsp.md	16-bit quantized ePWM1 duty word computed in dsp_agc_pwm_output and mirrored into dsp_agc_state + 0x2c (B14 + 0x66).
+0x11835d90	4	ram	dsp_agc_pwm_flag_last	stock-binary	docs/dsp.md	32-bit masked AGC control byte copied from dsp_agc_state + 0x30 in dsp_agc_pwm_output (B14 + 0x68).
+0x11835d94	4	ram	dsp_agc_pwm_filtered	stock-binary	docs/dsp.md	Float smoothed AGC control value computed in dsp_agc_pwm_output (B14 + 0x6c).
+0x11835d98	4	ram	dsp_agc_attack_coeff	stock-binary	docs/dsp.md	Float RX AGC attack time-constant coefficient updated in dsp_agc_update (B14 + 0x70).
+0x11835d9c	4	ram	dsp_agc_decay_coeff	stock-binary	docs/dsp.md	Float RX AGC decay time-constant coefficient updated in dsp_agc_update (B14 + 0x74).
+0x11835da0	2	ram	dsp_smeter_last_value	stock-binary	docs/dsp.md	16-bit cached S-meter value latched from dsp_reg_smeter in dsp_smeter_update (B14 + 0x78).
+0x11835da2	2	ram	dsp_tx_comp_meter_avg_cnt	stock-binary	docs/dsp.md	16-bit TX speech-processor COMP meter sample counter in dsp_tx_proc_meter_update (B14 + 0x7a).
+0x11835dc4	4	ram	dsp_tx_mod_fm_aux_state	stock-binary	docs/dsp.md	32-bit FM TX modulator auxiliary state word zeroed in dsp_tx_mod_fm_init (B14 + 0x9c).
+0x11835dcc	4	ram	dsp_tx_mod_fm_cached_dev	stock-binary	docs/dsp.md	Cached dsp_reg_fm_tx_dev value checked in dsp_tx_mod_fm_run (zeroed in dsp_tx_mod_fm_init; B14 + 0xa4).
+0x11835dd0	4	ram	dsp_tx_mod_fm_dev_gain	stock-binary	docs/dsp.md	Float FM TX deviation gain updated in dsp_tx_mod_fm_run (zeroed in dsp_tx_mod_fm_init; B14 + 0xa8).
+0x11835dd4	4	ram	dsp_tx_mod_fm_phase_inc	stock-binary	docs/dsp.md	Float FM TX NCO carrier phase increment updated in dsp_tx_mod_fm_run (zeroed in dsp_tx_mod_fm_init; B14 + 0xac).
+0x11835dd8	4	ram	dsp_tx_mod_fm_nco_phase	stock-binary	docs/dsp.md	Float FM TX NCO phase accumulator passed to dsp_nco_cos_step in dsp_tx_mod_fm_run (B14 + 0xb0).
+0x11835ddc	4	ram	dsp_tx_mod_ssb_cached_shift	stock-binary	docs/dsp.md	Cached dsp_reg_tx_if_shift value checked in dsp_tx_mod_ssb_run and updated in dsp_tx_mod_ssb_init (B14 + 0xb4).
+0x11835de0	4	ram	dsp_tx_mod_ssb_carrier_hz	stock-binary	docs/dsp.md	Float SSB TX carrier frequency computed in dsp_tx_mod_ssb_init and dsp_tx_mod_ssb_run (B14 + 0xb8).
+0x11835de4	4	ram	dsp_tx_mod_ssb_phase_inc	stock-binary	docs/dsp.md	Float SSB TX NCO carrier phase increment updated in dsp_tx_mod_ssb_init and dsp_tx_mod_ssb_run (B14 + 0xbc).
+0x11835de8	4	ram	dsp_tx_mod_ssb_nco_cos_phase	stock-binary	docs/dsp.md	Float SSB TX cosine NCO phase accumulator passed to dsp_nco_cos_step in dsp_tx_mod_ssb_run (B14 + 0xc0).
+0x11835dec	4	ram	dsp_tx_mod_ssb_nco_sin_phase	stock-binary	docs/dsp.md	Float SSB TX quadrature sine NCO phase accumulator zeroed in dsp_tx_mod_ssb_init and used in dsp_tx_mod_ssb_run (B14 + 0xc4).
+0x11835df0	4	ram	dsp_tx_mod_ssb_sideband_sign	stock-binary	docs/dsp.md	Float SSB TX sideband sign/gain factor set in dsp_tx_mod_ssb_init and applied in dsp_tx_mod_ssb_run (B14 + 0xc8).
+0x11835df4	4	ram	dsp_rx_if_filter_desc_ptr	stock-binary	docs/dsp.md	Active RX IF filter descriptor pointer (0x1182d0e8 SSB or 0x1182d1d0 CW/RTTY/DATA) read by dsp_rx_if_filter_apply (B14 + 0xcc).
+0x11835df8	4	ram	dsp_rx_if_filter_coeff_ptr	stock-binary	docs/dsp.md	Active RX IF filter coefficient bank pointer (0x1182d218 LSB, 0x1182d270 USB, or 0x1182d2c8 CW/RTTY/DATA; B14 + 0xd0).
+0x11835dfc	4	ram	dsp_rx_if_filter_cached_shift	stock-binary	docs/dsp.md	Cached dsp_reg_rx_if_shift value compared in dsp_rx_if_filter_apply (reset in dsp_rx_if_filter_init; B14 + 0xd4).
+0x11835e00	4	ram	dsp_rx_if_filter_shift_hz	stock-binary	docs/dsp.md	Float RX IF shift frequency offset computed in dsp_rx_if_filter_ssb_build, cw_rtty_data_build, and apply (B14 + 0xd8).
+0x11835e04	2	ram	dsp_rx_if_filter_width_sel	stock-binary	docs/dsp.md	16-bit active RX IF width index latched by LSB/USB/CW/FM/AM width builders (B14 + 0xdc).
+0x11835e06	2	ram	dsp_rx_if_filter_ready_flag	stock-binary	docs/dsp.md	16-bit non-zero filter-ready flag set by width builders and tested by dsp_rx_if_filter_apply and dsp_rx_if_filter_run (B14 + 0xde).
+0x11835e08	2	ram	dsp_rx_if_filter_last_cmd_mode	stock-binary	docs/dsp.md	16-bit last RX mode word latched in dsp_rx_if_filter_run (B14 + 0xe0).
+0x11835e0c	4	ram	dsp_nb_ring_idx	stock-binary	docs/dsp.md	64-sample IF noise-blanker circular ring index (& 0x3f) reset in dsp_nb_history_init and stepped in dsp_af_filter_chain_run (B14 + 0xe4).
+0x11835e10	4	ram	dsp_nb_blank_hold_cnt	stock-binary	docs/dsp.md	IF noise-blanker gate hold counter reset in dsp_nb_history_init and updated in dsp_af_filter_chain_run (B14 + 0xe8).
+0x11835e14	4	ram	dsp_nb_delay_idx	stock-binary	docs/dsp.md	IF noise-blanker delay-line index into 0x11831ee8 reset in dsp_nb_history_init and stepped in dsp_af_filter_chain_run (B14 + 0xec).
+0x11835e18	4	ram	dsp_nb_env_avg	stock-binary	docs/dsp.md	Float IF noise-blanker average envelope estimate reset in dsp_nb_history_init and updated in dsp_af_filter_chain_run (B14 + 0xf0).
+0x11835e1c	4	ram	dsp_nb_threshold	stock-binary	docs/dsp.md	Float IF noise-blanker impulse threshold reset in dsp_nb_history_init and updated in dsp_af_filter_chain_run (B14 + 0xf4).
+0x11835e20	4	ram	dsp_rx_demod_fm_delay_idx	stock-binary	docs/dsp.md	FM quadrature discriminator circular buffer index reset in dsp_rx_demod_fm_init and stepped in dsp_rx_demod_fm_run (B14 + 0xf8).
+0x11835e24	4	ram	dsp_rx_demod_fm_prev_i	stock-binary	docs/dsp.md	Previous I sample float (initialized to 1.0f = 0x3f800000 in dsp_rx_demod_fm_init) for FM discriminator (B14 + 0xfc).
+0x11835e28	4	ram	dsp_rx_demod_fm_prev_q	stock-binary	docs/dsp.md	Previous Q sample float (initialized to 0.0f in dsp_rx_demod_fm_init) for FM discriminator (B14 + 0x100).
+0x11835e2c	4	ram	dsp_rx_demod_fm_dev_scale	stock-binary	docs/dsp.md	Float FM discriminator deviation gain (2.4f wide / 4.8f narrow from dsp_reg_fm_narrow) set in dsp_rx_demod_fm_init (B14 + 0x104).
+0x11835e30	4	ram	dsp_rx_demod_fm_dc_state	stock-binary	docs/dsp.md	Float FM discriminator output smoothing/DC state reset in dsp_rx_demod_fm_init and updated in dsp_rx_demod_fm_run (B14 + 0x108).
+0x11835e34	4	ram	dsp_manual_notch_bank_idx	stock-binary	docs/dsp.md	Active IF manual-notch double-buffer bank index (0/1, toggled via ^ 1 in dsp_manual_notch_update; B14 + 0x10c).
+0x11835e38	4	ram	dsp_manual_notch_xfade_cnt	stock-binary	docs/dsp.md	IF manual-notch crossfade sample counter (0..0xb40, stepped by 0x20 per frame in dsp_manual_notch_run; B14 + 0x110).
+0x11835e3c	4	ram	dsp_manual_notch_xfade_gain	stock-binary	docs/dsp.md	Float IF manual-notch crossfade blend factor updated in dsp_manual_notch_run (B14 + 0x114).
+0x11835e40	4	ram	dsp_manual_notch_q_wide	stock-binary	docs/dsp.md	Float IF manual-notch primary Q/bandwidth parameter read in dsp_manual_notch_update (B14 + 0x118).
+0x11835e44	4	ram	dsp_manual_notch_q_narrow	stock-binary	docs/dsp.md	Float IF manual-notch secondary Q/bandwidth parameter read in dsp_manual_notch_update (B14 + 0x11c).
+0x11835e5c	4	ram	dsp_spi1_intvec_last	stock-binary	docs/dsp.md	SPI1 SPIINTVEC1 interrupt vector value latched and shifted in dsp_isr_int7 (B14 + 0x134).
+0x11835e60	2	ram	dsp_spi1_rx_word_a	stock-binary	docs/dsp.md	16-bit SPI1 sample word A latched in dsp_isr_int7 (B14 + 0x138).
+0x11835e62	2	ram	dsp_spi1_rx_word_b	stock-binary	docs/dsp.md	16-bit SPI1 sample word B latched in dsp_isr_int7 (B14 + 0x13a).
+0x11835e64	4	ram	dsp_spi1_sample_idx	stock-binary	docs/dsp.md	16-slot SPI1 sample ring index (+1 & 0xf) reset in dsp_spi1_init and stepped in dsp_isr_int7 (B14 + 0x13c).
+0x11835e68	4	ram	dsp_spi1_agc_level_float	stock-binary	docs/dsp.md	Float AGC/RSSI level updated in dsp_isr_int7, cleared in dsp_spi1_init/dsp_agc_state_reset, and read in dsp_agc_update (B14 + 0x140).
+0x11835e6c	2	ram	dsp_spi1_sample_ready	stock-binary	docs/dsp.md	16-bit SPI1 sample-ready flag toggled in dsp_isr_int7 and polled by dsp_smeter_update (B14 + 0x144).
+0x11835e6e	2	ram	dsp_rx_demod_am_delay_idx	stock-binary	docs/dsp.md	16-bit AM RX demodulator circular buffer index reset in dsp_rx_demod_am_init and stepped in dsp_rx_demod_am_run (B14 + 0x146).
+0x11835e70	4	ram	dsp_auto_notch_leak_factor	stock-binary	docs/dsp.md	Float Auto Notch (DNF) LMS leakage factor (0x3f7ffff8 or 0x3dcccccd) shared by dsp_auto_notch_adapt/filter/run/update (B14 + 0x148).
+0x11835e74	2	ram	dsp_auto_notch_frame_cnt	stock-binary	docs/dsp.md	16-bit Auto Notch (DNF) adaptation frame counter incremented in dsp_auto_notch_run (B14 + 0x14c).
+0x11835e76	2	ram	dsp_auto_notch_adapt_flag	stock-binary	docs/dsp.md	16-bit Auto Notch (DNF) adaptation state flag used across dsp_auto_notch_* (B14 + 0x14e).
+0x11835e78	4	ram	dsp_auto_notch_step_mu	stock-binary	docs/dsp.md	Float Auto Notch (DNF) normalized LMS step-size/power accumulator updated in dsp_auto_notch_run (B14 + 0x150).
+0x11835e7c	4	ram	dsp_auto_notch_ring_idx	stock-binary	docs/dsp.md	2048-sample Auto Notch (DNF) circular delay-line index (& 0x7ff) into 0x11823c78 in dsp_auto_notch_run (B14 + 0x154).
+0x11835e80	4	ram	dsp_tx_mod_cw_cached_shift	stock-binary	docs/dsp.md	Cached dsp_reg_tx_if_shift value checked in dsp_tx_mod_cw_run (B14 + 0x158).
+0x11835e84	4	ram	dsp_tx_mod_cw_carrier_hz	stock-binary	docs/dsp.md	Float CW TX carrier frequency computed in dsp_tx_mod_cw_init (B14 + 0x15c).
+0x11835e88	4	ram	dsp_tx_mod_cw_phase_inc	stock-binary	docs/dsp.md	Float CW TX NCO phase increment computed in dsp_tx_mod_cw_init and read in dsp_tx_mod_cw_run (B14 + 0x160).
+0x11835e8c	4	ram	dsp_tx_mod_cw_nco_phase	stock-binary	docs/dsp.md	Float CW TX NCO phase accumulator passed to dsp_nco_cos_step in dsp_tx_mod_cw_run (B14 + 0x164).
+0x11835e90	4	ram	dsp_cw_zerobeat_in_ptr	stock-binary	docs/dsp.md	Input sample buffer pointer used by dsp_cw_zerobeat_fft_run (B14 + 0x168).
+0x11835e94	4	ram	dsp_cw_zerobeat_fft_ptr	stock-binary	docs/dsp.md	FFT working buffer pointer used by dsp_cw_zerobeat_fft_run (B14 + 0x16c).
+0x11835e98	2	ram	dsp_af_delay_ring_mode	stock-binary	docs/dsp.md	16-bit AF ring active mode / latched dsp_reg_tx_tone selector reset in dsp_af_delay_ring_reset and dsp_af_chain_init (B14 + 0x170).
+0x11835e9a	2	ram	dsp_af_delay_ring_wr_idx	stock-binary	docs/dsp.md	16-bit write index into the 512-sample AF ring buffer (0x1182a8a0) updated in dsp_tx_baseband_run (B14 + 0x172).
+0x11835e9c	2	ram	dsp_af_delay_ring_rd_idx	stock-binary	docs/dsp.md	16-bit read index into the 512-sample AF ring buffer (0x1182a8a0) updated in dsp_af_filter_chain_run (B14 + 0x174).
+0x11835e9e	2	ram	dsp_af_delay_ring_count	stock-binary	docs/dsp.md	16-bit occupancy counter (<= 0x60 watermark) of the AF ring buffer shared by dsp_tx_baseband_run and dsp_af_filter_chain_run (B14 + 0x176).
+0x11835ea0	4	ram	dsp_af_manual_notch_bank_idx	stock-binary	docs/dsp.md	Active bank selector for the AM/FM baseband manual notch (0x11832c78) in dsp_af_manual_notch_init/run (B14 + 0x178).
+0x11835ea4	4	ram	dsp_af_manual_notch_xfade_cur	stock-binary	docs/dsp.md	Float current crossfade gain in dsp_af_manual_notch_run (B14 + 0x17c).
+0x11835ea8	4	ram	dsp_af_manual_notch_xfade_prev	stock-binary	docs/dsp.md	Float previous crossfade gain in dsp_af_manual_notch_run (B14 + 0x180).
+0x11835eac	4	ram	dsp_af_fir_tx_handle	stock-binary	docs/dsp.md	Handle to 71-tap TX baseband FIR resampler (0x1183141c) returned by dsp_fir_init in dsp_af_fir_resampler_reset and stepped in dsp_tx_baseband_run (B14 + 0x184).
+0x11835eb0	4	ram	dsp_af_fir_rx_handle	stock-binary	docs/dsp.md	Handle to 71-tap RX AF FIR resampler (0x1183142c) returned by dsp_fir_init in dsp_af_fir_resampler_reset and stepped in dsp_af_filter_chain_run (B14 + 0x188).
+0x11835eb4	2	ram	dsp_af_fir_ring_wr_idx	stock-binary	docs/dsp.md	16-bit write index into the AF FIR staging ring (0x11831440) updated in dsp_tx_baseband_run (B14 + 0x18c).
+0x11835eb6	2	ram	dsp_af_fir_ring_rd_idx	stock-binary	docs/dsp.md	16-bit read index into the AF FIR staging ring (0x11831440) updated in dsp_af_filter_chain_run (B14 + 0x18e).
+0x11835eb8	4	ram	dsp_dnr_alpha_coeff	stock-binary	docs/dsp.md	Float DNR spectral smoothing factor (default 0x3f7fbe77 ~0.999f, updated from 0x1181e9c8 table in dsp_dnr_update; B14 + 0x190).
+0x11835ebc	4	ram	dsp_dnr_gain_floor	stock-binary	docs/dsp.md	Float DNR attenuation floor read in dsp_dnr_spectral_step (B14 + 0x194).
+0x11835ec4	4	ram	dsp_cw_tx_env_table_ptr	stock-binary	docs/dsp.md	Active CW TX keying rise/fall ramp table pointer (0x11831aa0) set in dsp_cw_tx_env_init and read in dsp_isr_int5 / dsp_cw_tx_wave_shape_update (B14 + 0x19c).
+0x11835ed0	4	ram	dsp_tx_mod_am_nco_phase	stock-binary	docs/dsp.md	Float AM TX carrier NCO phase accumulator zeroed in dsp_tx_mod_am_init and passed to dsp_nco_cos_step in dsp_tx_mod_am_run (B14 + 0x1a8).
+0x11835ed8	4	ram	dsp_codec_spi_delay_cnt	stock-binary	docs/dsp.md	Volatile spin-wait counter incremented 91 times in dsp_codec_spi_delay and twice in dsp_codec_spi_init (B14 + 0x1b0).
+0x11835edc	2	ram	dsp_rx_demod_ssb_phase_idx	stock-binary	docs/dsp.md	16-bit 4-phase quadrature decimation index (+1 & 3) in dsp_rx_demod_ssb_run (B14 + 0x1b4).
