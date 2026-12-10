@@ -84,3 +84,4 @@ Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --
 - If a model, simulated input, or upstream result is involved, state explicitly which parts did **not** run.
 - Add a small synthetic counterexample test when introducing a new parser, schema rule, or inference.
 - Run `mise run check` before opening a PR (and `mise run test-ghidra` if touching `tools/ghidra/` or `ghidraproject.py`/`decompexport.py`). The study ships directly from `main`; there is no separate package release process.
+- Update [`CHANGELOG.md`](CHANGELOG.md) directly under today's `## YYYY-MM-DD` heading (`### Added` / `### Changed` / `### Fixed`) rather than an `[Unreleased]` section.
