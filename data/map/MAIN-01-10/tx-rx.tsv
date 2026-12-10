@@ -1,0 +1,34 @@
+address	size	kind	name	evidence	source	note
+0x3e2e		code	tx_mode_is_cw	stock-binary	docs/main-rf-tx.md	Loads cached synth_tx_mode_id (0xff23ab) and tests whether TX mode is CW-USB (2) or CW-LSB (3) via mode_id_is_cw.
+0x3e42		code	mode_id_is_cw	stock-binary	docs/main-rf-tx.md	Compares r6l against CW mode IDs 2 (CW-USB) and 3 (CW-LSB), setting Z when CW.
+0x20ece		code	cw_calc_dot_ticks	stock-binary	docs/main-rf-tx.md	Computes CW dot duration in ms via 1200 (0x4b0) / WPM (0xff8a28).
+0x20ee0		code	cw_calc_dot_ticks_wrapper	stock-binary	docs/main-rf-tx.md	Wrapper calling cw_calc_dot_ticks (0x20ece).
+0x2c898		code	tone_1750_sync	stock-binary	docs/main-rf-tx.md	Starts or stops 1750 Hz repeater-access tone (0x1e8cc / sidetone_stop) from 0xff201b bit 1.
+0x2c8ba		code	tone_1750_stop	stock-binary	docs/main-rf-tx.md	Clears active 1750 Hz tone flag (0xff201b bit 0) and calls sidetone_stop.
+0x2c8d6		code	ctcss_dcs_sync_mode	stock-binary	docs/main-rf-tx.md	Dispatches RX/TX FM CTCSS/DCS setup from vfo_rx_option_flags bits 5..4 (ENC/TSQL/DCS).
+0x2c9dc		code	ctcss_tx_dac_isr	stock-binary	docs/main-rf-tx.md	TGI4A CTCSS TX sub-task: advances ctcss_dds_phase by ctcss_dds_step and writes sidetone_sine_table to io_dadr1.
+0x2ca18		code	ctcss_rx_decode_isr	stock-binary	docs/main-rf-tx.md	TGI4A CTCSS RX sub-task: shifts io_portb bit 0 through 22-byte window to assert/clear ctcss_isr_flags bit 5.
+0x2cfb6		code	dcs_tx_dac_isr	stock-binary	docs/main-rf-tx.md	TGI4A DCS TX sub-task: shifts 23-bit Golay codeword through shaped edge tables onto io_dadr1.
+0x2d112		code	dcs_rx_decode_isr	stock-binary	docs/main-rf-tx.md	TGI4A DCS RX sub-task: oversamples io_portb bit 0 across 23 bytes and checks Hamming distance to update dcs_isr_flags bit 2.
+0x2e8d2		code	tx_rx_enter_lockout	stock-binary	docs/main-rf-tx.md	Sets tx_rx_seq_state = 10 (wait until all TX/PTT/key inputs release).
+0x2ec9e		code	tx_boot_interlock_check	stock-binary	docs/main-rf-tx.md	Boot-time TX interlock polling io_port2 PTT/key pins before releasing tx_rx_seq_state to 0.
+0x2edc6		code	tx_carrier_gate_update	stock-binary	docs/main-rf-tx.md	Asserts or clears TX RF/carrier key pin (io_phdr bit 2) based on TX band/inhibit and key sources.
+0x2ee96		code	tx_rx_get_state	stock-binary	docs/main-rf-tx.md	Returns current tx_rx_seq_state (0..11).
+0x2eeaa		code	tx_rx_get_state_alt	stock-binary	docs/main-rf-tx.md	Returns current tx_rx_seq_state (0..11) for pre-init check in tx_rx_sequencer_task.
+0x2eed2		code	tx_band_check_update	stock-binary	docs/main-rf-tx.md	Loads TX VFO, checks TX band limits (0x26b9c), and sets/clears rx_busy_flags bit 5.
+0x2eef4		code	tx_rx_delay_tick	stock-binary	docs/main-rf-tx.md	Decrements tx_rx_delay_timer (0xff23fd) by tick_elapsed_delta, saturating at 0.
+0x2ef0e		code	tx_rtty_shift_update	stock-binary	docs/main-rf-tx.md	Updates RTTY FSK shift pin (io_phdr bit 3) from io_port2 bit 5 with Menu polarity (0xff8da2 bit 2).
+0x2ef72		code	tx_req_arbitrate	stock-binary	docs/main-rf-tx.md	Arbitrates TX-REQ (mox_flags bit 3) including CW sidetone start/stop and panel dirty notification.
+0x2efe8		code	tx_req_clear_active	stock-binary	docs/main-rf-tx.md	Clears active TX-REQ latch (mox_flags bit 2) and marks VFO dirty.
+0x2f008		code	tx_vox_arbitrate	stock-binary	docs/main-rf-tx.md	Latches VOX/panel TX request (mox_flags bit 1 -> bit 0) and marks VFO dirty.
+0x2f038		code	tx_vox_clear_active	stock-binary	docs/main-rf-tx.md	Clears active VOX/panel TX latch (mox_flags bit 0) and marks VFO dirty.
+0x2f058		code	rx_enable_pin_set	stock-binary	docs/main-rf-tx.md	Sets io_phdr bit 0 (RX-enable hardware gate) on RX recovery.
+0x2f062		code	rx_enable_pin_clear	stock-binary	docs/main-rf-tx.md	Clears io_phdr bit 0 (RX-enable hardware gate) on TX entry.
+0x2f06c		code	tx_poll_mic_ptt	stock-binary	docs/main-rf-tx.md	Samples active-low MIC PTT on io_port2 bit 7 into mox_flags bit 7.
+0x2f0a6		code	tx_poll_data_ptt	stock-binary	docs/main-rf-tx.md	Samples active-low DATA/RTTY PTT on io_port2 bit 4 into cw_spot_flags bit 1.
+0x2f0e0		code	tx_poll_tx_req	stock-binary	docs/main-rf-tx.md	Samples active-low TX-REQ on io_port2 bit 6 into mox_flags bit 3.
+0xff2052	1	ram	ctcss_isr_flags	stock-binary	docs/main-rf-tx.md	TGI4A CTCSS/DCS mode selector (bit 7=DCS, bit 6=CTCSS TX, bit 5=CTCSS RX detect).
+0xff2053	1	ram	dcs_isr_flags	stock-binary	docs/main-rf-tx.md	TGI4A DCS ISR flags (bit 7=reentry lock, bit 6=DCS TX, bit 5=turn-off code, bit 2=DCS RX detect).
+0xff23fd	1	ram	tx_rx_delay_timer	stock-binary	docs/main-rf-tx.md	State transition countdown timer in tx_rx_sequencer_task (decremented by tx_rx_delay_tick).
+0xff8b18	2	ram	ctcss_dds_phase	stock-binary	docs/main-rf-tx.md	16-bit phase accumulator for ctcss_tx_dac_isr.
+0xff8b1a	2	ram	ctcss_dds_step	stock-binary	docs/main-rf-tx.md	16-bit phase increment for ctcss_tx_dac_isr.

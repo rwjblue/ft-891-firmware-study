@@ -1,0 +1,21 @@
+address	size	kind	name	evidence	source	note
+0x25daa		code	panel_build_scope_payload	stock-binary	docs/main-rf-tx.md	Builds PANEL spectrum scope frame copying a 151-bin (0x97) window at scope_bins_buf + 20 + scope_window_offset.
+0x2a160		code	scope_init_sweep_freq	stock-binary	docs/main-rf-tx.md	Initializes scope_cur_freq_hz = scope_start_freq_hz + 2 * scope_step_hz.
+0x2a2a0		code	scope_set_bin_settle_delay	stock-binary	docs/main-rf-tx.md	Sets scope_delay_timer to 1 tick (or 20 ticks on band/PLL switch) between bins.
+0x2a2f0		code	scope_should_sweep	stock-binary	docs/main-rf-tx.md	Checks scope active/auto/manual trigger flags to start a new 191-bin sweep.
+0x2a3b4		code	scope_update_center_freq	stock-binary	docs/main-rf-tx.md	Tracks active RX frequency into scope_center_freq_hz when center-mode scope is active.
+0x2a3e4		code	scope_delay_tick	stock-binary	docs/main-rf-tx.md	Decrements 16-bit scope_delay_timer by tick_elapsed_delta, saturating at 0.
+0x2a490		code	scope_calc_span_params	stock-binary	docs/main-rf-tx.md	Computes scope_step_hz and scope_start_freq_hz = center - 95 * scope_step_hz.
+0x2a520		code	scope_timers_tick	stock-binary	docs/main-rf-tx.md	Runs scope_dial_excursion_tick and scope_auto_resweep_tick every pass of scope_sweep_task.
+0x2a55c		code	scope_dial_excursion_tick	stock-binary	docs/main-rf-tx.md	Accumulates dial steps (0xff8a50 -> 0xff8a4e) across a 20-slow-tick window (0xff8a54), resetting 0xff8a4e on expiry or span threshold 0x02a5e6.
+0x2a5f0		code	scope_auto_resweep_tick	stock-binary	docs/main-rf-tx.md	Counts down auto-sweep interval timer (0xff8a52) and triggers re-sweep (0xff204d bit 6).
+0xff8a38	4	ram	scope_start_freq_hz	stock-binary	docs/main-rf-tx.md	32-bit start frequency (center - 95 * scope_step_hz) for 191-bin scope sweep.
+0xff8a3c	4	ram	scope_cur_freq_hz	stock-binary	docs/main-rf-tx.md	Current 32-bit frequency stepped across 30 kHz..56 MHz during scope_sweep_task.
+0xff8a40	2	ram	scope_step_hz	stock-binary	docs/main-rf-tx.md	16-bit per-bin frequency step in Hz computed by scope_calc_span_params.
+0xff8a44	2	ram	scope_delay_timer	stock-binary	docs/main-rf-tx.md	16-bit settle/hold countdown timer in scope_sweep_task.
+0xff8a46	4	ram	scope_center_freq_hz	stock-binary	docs/main-rf-tx.md	32-bit current center frequency reported in panel_build_scope_payload.
+0xff8a4a	4	ram	scope_fixed_center_hz	stock-binary	docs/main-rf-tx.md	32-bit fixed-mode scope center frequency anchor.
+0xff8a55	1	ram	scope_bins_remaining	stock-binary	docs/main-rf-tx.md	Remaining bin counter initialized to 191 (0xbf) in scope_sweep_task.
+0xff8a56	1	ram	scope_bin_index	stock-binary	docs/main-rf-tx.md	Current destination index (0..190) into scope_bins_buf.
+0xff8a58	1	ram	scope_window_offset	stock-binary	docs/main-rf-tx.md	Byte offset zeroed at sweep start (0x2a0d6) and added to base +20 when panel_build_scope_payload slices 151 bins.
+0xff8a59	191	ram	scope_bins_buf	stock-binary	docs/main-rf-tx.md	191-byte swept spectrum level buffer (0xff8a59..0xff8b17) sampled from adc_scope_level_raw.

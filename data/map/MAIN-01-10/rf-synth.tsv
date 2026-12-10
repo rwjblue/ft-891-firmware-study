@@ -1,0 +1,40 @@
+address	size	kind	name	evidence	source	note
+0x3220		code	vfo_reset_inactive_filters	stock-binary	docs/main-rf-tx.md	Loads opposite VFO, runs filter_reset, stores working VFO, and syncs tuner enable state.
+0x3b9e		code	vfo_is_plain_vfo_mode	stock-binary	docs/main-rf-tx.md	Tests whether vfo_memory_mode_flags bits 6..1 are all clear (plain VFO mode).
+0x3e04		code	vfo_enter_memory_tune_mode	stock-binary	docs/main-rf-tx.md	Sets vfo_memory_mode_flags bit 1 (MTQ/memory-tune), flushes working VFO and mode flags to FRAM.
+0x6b66		code	vfo_select_mode_with_beep	stock-binary	docs/main-rf-tx.md	Validates mode change (0x6b7a), calls vfo_set_operating_mode, and clicks key beep.
+0x27aa0		code	freq_hz_to_bcd	stock-binary	docs/main-rf-tx.md	Converts 32-bit frequency in 0xff236e to 4-byte BCD in cat_freq_bcd_scratch.
+0x28366		code	pll_program_1st_lo	stock-binary	docs/main-rf-tx.md	Programs 1st-LO integer-N PLL registers (0xff2382..0xff2386) over Port A PLL bus.
+0x28454		code	dds_program_1st_lo_ref	stock-binary	docs/main-rf-tx.md	Programs 1st-LO reference AD9834-format 28-bit DDS (control 0x2200 + FREQ0 0x40xx) over Port A DDS bus.
+0x28526		code	dds_program_2nd_3rd_lo	stock-binary	docs/main-rf-tx.md	Programs second AD9834-format 28-bit DDS (FREQ0 0xff2348 + FREQ1 0xff234c) over Port A DDS bus.
+0x28648		code	synth_tune_scope_freq	stock-binary	docs/main-rf-tx.md	Tunes PLL and dual-DDS hardware directly to scope_cur_freq_hz during scope_sweep_task.
+0x286c8		code	pll_calc_dividers	stock-binary	docs/main-rf-tx.md	Computes 1st-LO PLL divider bytes (0xff2382..0xff2388) for active RX or TX band.
+0x28ba8		code	dds_calc_1st_lo_word	stock-binary	docs/main-rf-tx.md	Computes 28-bit 1st-LO DDS tuning word referenced to 69.450 MHz (0x0423b910) 1st IF.
+0x28c3e		code	dds_calc_2nd_3rd_lo_words	stock-binary	docs/main-rf-tx.md	Computes 28-bit tuning words for second AD9834 DDS (FREQ0/FREQ1).
+0x28cbc		code	synth_calc_lo_targets	stock-binary	docs/main-rf-tx.md	Loads active VFO and computes LO/IF frequency targets (0xff2344..0xff2358).
+0x29204		code	port_a_select_pll_bus	stock-binary	docs/main-rf-tx.md	Selects 1st-LO PLL serial bus on io_padr bits 4..3 = 00.
+0x29218		code	port_a_select_dds_bus	stock-binary	docs/main-rf-tx.md	Selects AD9834 DDS serial bus on io_padr bits 4..3 = 01.
+0x2922e		code	port_a_select_rf_bus	stock-binary	docs/main-rf-tx.md	Selects RF/DAC shift-register bus on io_padr bits 4..3 = 10.
+0x29288		code	port_a_latch_strobe	stock-binary	docs/main-rf-tx.md	Pulses 3-bit chip-select latch on io_padr bits 2..0 with delay_bus_pulse.
+0x292a8		code	port_a_cs_assert	stock-binary	docs/main-rf-tx.md	Asserts 3-bit chip-select on io_padr bits 2..0 for multi-byte DDS SPI transfer.
+0x292ba		code	port_a_cs_release	stock-binary	docs/main-rf-tx.md	Clears io_padr chip-select bits 2..0 after DDS SPI transfer.
+0x292ee		code	port_a_shift_byte_thunk	stock-binary	docs/main-rf-tx.md	Branch thunk to port_a_shift_byte_msb (0x2930c).
+0x2930c		code	port_a_shift_byte_msb	stock-binary	docs/main-rf-tx.md	Clears LSB-first flag (wait_display_flags bit 3) and shifts 8 bits onto io_padr DATA (bit 6) / CLK (bit 5).
+0x29314		code	port_a_shift_byte	stock-binary	docs/main-rf-tx.md	Shifts 8 bits onto io_padr DATA (bit 6) / CLK (bit 5) using wait_display_flags bit 3 bit-order.
+0x29616		code	rx_mute_gate_update	stock-binary	docs/main-rf-tx.md	Updates RX audio mute gate and 100-tick rx_mute_timer on band/synth/scope transitions.
+0x2968a		code	rx_mute_arm_timer	stock-binary	docs/main-rf-tx.md	Arms rx_mute_timer (0xff23bd) for param_1 ticks and asserts RX audio mute.
+0x296e2		code	rx_squelch_gate_update	stock-binary	docs/main-rf-tx.md	Evaluates squelch/tone-squelch/mute timers and drives RX audio mute pin (io_phdr bit 4).
+0x29776		code	rx_audio_mute_assert	stock-binary	docs/main-rf-tx.md	Clears sql_hang_timer and asserts hardware RX audio mute (io_phdr bit 4).
+0x298a0		code	rf_sql_encoder_update	stock-binary	docs/main-rf-tx.md	Integrates panel_enc3_raw deltas into RF gain (0..30) or squelch (0..100 step 5).
+0x299aa		code	rf_gain_sync_override	stock-binary	docs/main-rf-tx.md	Synchronizes front-panel RF/SQL setting with CAT RF/SQL override flags.
+0x29aa2		code	rx_busy_flag_update	stock-binary	docs/main-rf-tx.md	Updates rx_busy_flags bit 0 (BUSY indicator / CAT BY) from RX mute/squelch state.
+0x2a844		code	delay_short_loop	stock-binary	docs/main-rf-tx.md	10x14-iteration busy-wait delay loop for hardware bus setup timing.
+0x2a856		code	delay_bus_pulse	stock-binary	docs/main-rf-tx.md	5-iteration busy-wait pulse delay used inside Port A bit-bang clock/latch helpers.
+0x2c544		code	rf_bus_write_16	stock-binary	docs/main-rf-tx.md	Acquires Port A RF bus, clocks out 2 bytes via port_a_shift_byte, and pulses port_a_latch_strobe (10 callers).
+0x2c560		code	af_gain_dac_update	stock-binary	docs/main-rf-tx.md	Filters panel_adc_an0_raw (deadband >3), arbitrates CAT AF gain / TX monitor, and writes io_dadr0.
+0xff23aa	1	ram	synth_rx_mode_id	stock-binary	docs/main-rf-tx.md	Cached active RX operating mode ID updated by vfo_frequency_synth_task.
+0xff23ab	1	ram	synth_tx_mode_id	stock-binary	docs/main-rf-tx.md	Cached effective TX operating mode ID updated by vfo_frequency_synth_task.
+0xff23bc	1	ram	sql_hang_timer	stock-binary	docs/main-rf-tx.md	RX squelch open hang timer (loaded with 50 in rx_squelch_gate_update).
+0xff23bd	1	ram	rx_mute_timer	stock-binary	docs/main-rf-tx.md	RX audio blanking/mute timer armed by rx_mute_gate_update / rx_mute_arm_timer.
+0xff2424	1	ram	rf_sql_enc_prev	stock-binary	docs/main-rf-tx.md	Previous panel_enc3_raw sample for delta integration in rf_sql_encoder_update.
+0xff244c	1	ram	af_dac_last_value	stock-binary	docs/main-rf-tx.md	Last AF gain DAC byte written to io_dadr0 by af_gain_dac_update.
