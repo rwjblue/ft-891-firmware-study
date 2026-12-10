@@ -20,7 +20,7 @@ address	size	kind	name	evidence	source	note
 0x5b88	16	code	clear_display	stock-binary	data/reconstruction.toml	Black entry of the clear path; the broader fixture also copies later bytes.
 0x5b98		code	white_fill_entry	cpu	docs/studies/panel-splash.md	Separate all-ones entry to the shared fill loop.
 0x5ba6	20	code	fill_framebuffer	stock-binary	data/reconstruction.toml	Loop shared by the black and white entries.
-0x6262		data	wide_glyph_bank	stock-binary	ft891study/splashcallsign.py	Base of the seven-column font; the full size is unknown.
+0x6262	749	data	wide_glyph_bank	stock-binary	ft891study/splashcallsign.py	107 x 7-byte (0x06262..0x0654e, plus 1 pad byte) seven-column bitmap font read by glyph_render_medium_8px.
 0x7c72	12	code	main_loop_fixture_prefix	stock-binary	ft891study/splashproof.py	Stock prefix only; excludes the fixture jump.
 0x7e22	36	code	display_copy_helper	stock-binary	ft891study/splashproof.py	Stock span used by the display fixture.
 0x7e46		code	ready_tick	cpu	tests/h8/splash/stock.x	Tick entry replaced by a stand-in during the splash fixture.

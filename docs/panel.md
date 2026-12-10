@@ -184,6 +184,14 @@ Commands `0x20`, `0x21`, `0x40`, `0x42`, `0x43`, `0x70`, and `0x72` all begin wi
    - `lcd_write_command` (`0x5ad6`, Carry=0 → `A0=0`) and `lcd_write_data` (`0x5ada`, Carry=1 → `A0=1`) share `lcd_bus_write` (`0x5ade`), which writes Carry to `io_p2dr` bit 3 (`A0`), toggles `io_p2dr` bus-control bits 0, 1, 4, and 5 around the transfer, and places the byte on Port H (`io_phdr`, `0xfffba4`).
    - After streaming all 960 bytes, `lcd_flush` calls `lcd_update_contrast`, `pwm_update_ch3`, `pwm_update_tmr1`, `pwm_update_tmr0`, and updates `io_p1dr` bit 3.
 
+## ROM descriptors, bitmap fonts, and LCD artwork
+
+All referenced PANEL display lookup tables, descriptors, bitmap fonts, and LCD artwork are mapped in `data/map/PANEL-01-01/rom-tables.tsv` alongside the base splash resources in `data/map/PANEL-01-01.tsv` and `data/map/PANEL-01-01/display.tsv`:
+
+- **Display descriptors and layout tables (`0x016e0`–`0x020e5`):** Operating-screen badge/text descriptors (`0x016e0`–`0x019fb`), function-grid cursor/metric/pointer/column-x/pad tables (`0x01a14`–`0x01cf7`), meter badge descriptors (`0x01d10`–`0x01d5f`), menu list and text-edit descriptors plus row-inversion mask tables (`0x01d60`–`0x01e97`), softkey layout and quick-list descriptors (`0x01e98`–`0x01efb`), spectrum-scope span/Hz-per-pixel/edge-glyph/marker tables (`0x01efc`–`0x01fc9`), and DSP popup frame/element descriptors (`0x01fe2`–`0x020e5`).
+- **Bitmap fonts and shift masks (`0x05c12`–`0x07a7b`):** Shared 139-byte ASCII-to-glyph lookup table (`0x05c42`, mapping `0x00..0x8a` to 107 glyphs `0..106`), vertical sprite shift mask `sprite_mask_2px` (`0x05c12`) and large-font shift masks (`0x071c4`/`0x071cc`), and all ten bitmap font banks (`4px` at `0x05fa2`, `small_6px` at `0x05d00`, `standard_6px` at `0x05fe0`, 7-column `wide_glyph_bank` at `0x06262` [749 B], `tall_8px` at `0x06550`, unused 8-column `wide_8px` at `0x06e18`, `sub_freq` digits at `0x07170`, `main_freq_10hz` digits at `0x071dc`, `large_9px` at `0x072ac`, and `main_freq` digits at `0x0795c`).
+- **LCD bitmaps and overlay sprites (`0x09728`–`0x0c636`):** Full-screen bitmap (`0x09728`), edit cursor and operating badge bitmaps (`0x09d70`–`0x0a013`), softkey and toast overlay frames (`0x0a014`–`0x0a343`), all six S/TX meter scales and five meter badges (`0x0a344`–`0x0a92b`), spectrum-scope grid/bar-mask/marker/UI arrow sprites (`0x0a92c`–`0x0adf1`), wide and narrow function-grid icons and button outlines (`0x0ae02`–`0x0b585`, `0x0c068`–`0x0c636`), DSP popup frame/header-icon/tick/curve sprites (`0x0b5a2`–`0x0ba23`), and all six QMB overlay frames (`0x0bb28`–`0x0c067`).
+
 ## Open / unnamed functions
 
 Every one of the **169** functions in `decomp/PANEL-01-01/functions.tsv` (the 160 baseline functions plus the 9 called indirect glyph renderers listed below) is named in the PANEL map (`data/map/PANEL-01-01.tsv` plus the topic tables under `data/map/PANEL-01-01/`). **0 functions in `functions.tsv` remain unnamed.**
