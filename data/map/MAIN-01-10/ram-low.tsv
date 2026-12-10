@@ -127,7 +127,7 @@ address	size	kind	name	evidence	source	note
 0xff2407	1	ram	pll_lock_debounce_timer	stock-binary	docs/main-rf-tx.md	PLL unlock debounce countdown timer in pll_lock_debounce_task
 0xff2423	1	ram	rf_sql_enc_delta	stock-binary	docs/main-controls.md	Signed RF/SQL encoder delta computed by rf_sql_encoder_update
 0xff2426	1	ram	softkey_temp_func_id	cpu	docs/studies/multi-knob.md	Temporary/active function ID returned by softkey_get_temp_func_id
-0xff2427	1	ram	softkey_saved_slot_idx	stock-binary	docs/main-controls.md	Saved A/B/C soft-key slot index (0..2) restored by softkey_select_saved_slot
+0xff2427	1	ram	softkey_saved_slot_idx	cpu	docs/studies/key-softkey.md	Saved A/B/C soft-key slot index (0..2) restored by softkey_select_saved_slot
 0xff2428	1	ram	softkey_focused_func_id	cpu	docs/studies/multi-knob.md	Function ID focused by soft-key selection for MULTI knob adjustment
 0xff242a	2	ram	main_dial_signed_delta	stock-binary	docs/main-controls.md	Signed 16-bit main-dial delta accumulated into scope dial excursion
 0xff242c	1	ram	mic_adc_key_debounced	stock-binary	docs/main-controls.md	Debounced microphone resistor-ladder key code read by mic_key_matrix_decode
