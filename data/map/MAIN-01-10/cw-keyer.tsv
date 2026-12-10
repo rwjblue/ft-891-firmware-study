@@ -1,0 +1,24 @@
+address	size	kind	name	evidence	source	note
+0x1e8ee		code	sidetone_start_cw_pitch	stock-binary	docs/main-dsp-protocol.md	Starts CW sidetone PWM at active_cw_pitch_code via pitch lookup table 0x1edcf and sidetone_tone_load.
+0x1ea0c		code	sidetone_tone_load	stock-binary	docs/main-dsp-protocol.md	Arms TPU3 sidetone/beep tone sequence from pointer param_1 and starts playback via 0x1ebb6.
+0x1ea62		code	sidetone_stop	stock-binary	docs/main-dsp-protocol.md	Triggers 45-step decay ramp (sidetone_env_state=2, sidetone_env_step=45) to cleanly silence TPU3 PWM.
+0x1eaa4		code	beep_delay_tick	stock-binary	docs/main-dsp-protocol.md	Decrements beep inter-note delay timer (0xff246f) and starts next queued beep sequence.
+0x1eb28		code	sidetone_pitch_track_tick	stock-binary	docs/main-dsp-protocol.md	Advances beep note duration or tracks live active_cw_pitch_code changes into sidetone_phase_step.
+0x20760		code	cw_keying_task	stock-binary	docs/main-dsp-protocol.md	2-state CW keying supervisor updating mox_flags bit 5 and cw_spot_flags bit 4.
+0x20a3e		code	cw_mode_and_auto_check	stock-binary	docs/main-dsp-protocol.md	Tests whether TX mode is CW or SSB with CW AUTO MODE (Menu 07-06) enabled.
+0x20a8a		code	cw_get_qsk_delay	stock-binary	docs/main-dsp-protocol.md	Returns CW TX key-up delay (12 in full QSK, or table 0x20ab2 for Menu 07-13).
+0x20ab6		code	cw_get_bkin_delay	stock-binary	docs/main-dsp-protocol.md	Returns CW break-in hang delay (0 in full QSK, or active_cw_bkin_delay_ms for semi-break-in).
+0x20aee		code	cw_paddle_keyer_task	stock-binary	docs/main-dsp-protocol.md	9-state (0..8) electronic CW keyer engine driven by cw_keyer_state and vox_and_keyer_flags bit 6.
+0x21136		code	cw_paddle_playback_task	stock-binary	docs/main-dsp-protocol.md	3-state playback engine for paddle-recorded CW keyer messages driven by cw_paddle_play_state.
+0x21252		code	cw_paddle_record_task	stock-binary	docs/main-dsp-protocol.md	3-state recorder for paddle CW keyer messages (1,000-tick timeout cw_paddle_rec_timer).
+0x213e2		code	cw_paddle_record_save	stock-binary	docs/main-dsp-protocol.md	Writes a recorded CW paddle message to FRAM via fram_addr_cw_paddle_slot (0x02ae + slot*0x98).
+0x214fe		code	cw_text_mem_load	stock-binary	docs/main-dsp-protocol.md	Loads one CW text memory from FRAM via fram_addr_cw_text_slot (0x05a6 + slot*0x34) and starts cw_text_playback_task.
+0x21550		code	cw_paddle_mem_load	stock-binary	docs/main-dsp-protocol.md	Loads one paddle-recorded CW message from FRAM via fram_addr_cw_paddle_slot and starts cw_paddle_playback_task.
+0x215d6		code	cw_text_playback_task	stock-binary	docs/main-dsp-protocol.md	8-state (0..7) Morse text encoder/playback engine driven by cw_text_play_state (CAT KY).
+0xff2470	1	ram	sidetone_cached_pitch	stock-binary	docs/main-dsp-protocol.md	Last active_cw_pitch_code applied to sidetone_phase_step in sidetone_pitch_track_tick.
+0xff895f	1	ram	cw_keying_state	stock-binary	docs/main-dsp-protocol.md	2-state index (0..1) of cw_keying_task.
+0xff896a	2	ram	cw_paddle_rec_timer	stock-binary	docs/main-dsp-protocol.md	1,000-slow-tick inactivity timeout counter in cw_paddle_record_task.
+0xff8974	1	ram	cw_keyer_state	stock-binary	docs/main-dsp-protocol.md	9-state index (0..8) of cw_paddle_keyer_task.
+0xff8975	1	ram	cw_text_play_state	stock-binary	docs/main-dsp-protocol.md	8-state index (0..7) of cw_text_playback_task.
+0xff8980	1	ram	cw_paddle_play_state	stock-binary	docs/main-dsp-protocol.md	3-state index (0..2) of cw_paddle_playback_task.
+0xff8982	1	ram	cw_paddle_rec_state	stock-binary	docs/main-dsp-protocol.md	3-state index (0..2) of cw_paddle_record_task.

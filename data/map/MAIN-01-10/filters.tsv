@@ -1,0 +1,26 @@
+address	size	kind	name	evidence	source	note
+0x6c1c		code	vfo_set_operating_mode	stock-binary	docs/main-dsp-protocol.md	Updates operating_mode low nibble, adjusts frequency offset, commits to VFO/FRAM, and triggers vfo_mark_full_refresh without calling filter_reset.
+0x6d24		code	vfo_apply_mode_change	stock-binary	docs/main-dsp-protocol.md	Wrapper into vfo_set_operating_mode called across CAT MD and front-panel mode changes (10 callers).
+0x8f2c		code	preamp_apply_and_save	stock-binary	docs/main-dsp-protocol.md	Persists preamp_and_tag_flags change to FRAM, commits working VFO, marks dirty, and clicks beep (CAT PA).
+0x8f7c		code	attenuator_apply_and_save	stock-binary	docs/main-dsp-protocol.md	Persists rf_attenuator_flags change to FRAM, commits working VFO, marks dirty, and clicks beep (CAT RA).
+0x8f96		code	narrow_toggle	stock-binary	docs/main-dsp-protocol.md	Toggles active operating mode's Narrow (NAR) bit in cw_narrow_flags and saves to FRAM (CAT NA).
+0x9088		code	narrow_is_enabled	stock-binary	docs/main-dsp-protocol.md	11-way mode switch testing whether Narrow (NAR) is enabled for the active mode (CAT NA).
+0x91da		code	nb_enable_and_save	stock-binary	docs/main-dsp-protocol.md	Sets vfo_rx_option_flags bit 1 (NB on), persists to FRAM, and marks VFO dirty (CAT NB).
+0x91e2		code	nb_save_and_refresh	stock-binary	docs/main-dsp-protocol.md	Persists NB change to FRAM, commits working VFO, and marks VFO dirty (CAT NB).
+0x92dc		code	if_shift_toggle	stock-binary	docs/main-dsp-protocol.md	11-way mode switch toggling IF-shift enable bit 0 in the active mode's filter flags (CAT IS).
+0x9350		code	if_shift_is_enabled	stock-binary	docs/main-dsp-protocol.md	11-way mode switch testing IF-shift enable bit 0 in the active mode's filter flags (CAT IS).
+0x94a2		code	width_toggle	stock-binary	docs/main-dsp-protocol.md	11-way mode switch toggling WDH enable bit 1 in the active mode's filter flags (CAT SH).
+0x9516		code	width_is_enabled	stock-binary	docs/main-dsp-protocol.md	11-way mode switch testing WDH enable bit 1 in the active mode's filter flags (CAT SH).
+0x968e		code	manual_notch_is_enabled	stock-binary	docs/main-dsp-protocol.md	11-way mode switch testing manual-notch enable bit in the active mode's option flags (CAT BP).
+0x96fa		code	manual_notch_get_freq	stock-binary	docs/main-dsp-protocol.md	11-way mode switch returning active mode's 16-bit *_notch_freq (CAT BP).
+0x9788		code	manual_notch_set_freq	stock-binary	docs/main-dsp-protocol.md	11-way mode switch storing active mode's 16-bit *_notch_freq (CAT BP).
+0x9814		code	manual_notch_toggle	stock-binary	docs/main-dsp-protocol.md	Toggles manual notch when operating guards pass and marks VFO dirty (CAT BP).
+0x9ad0		code	agc_set_mode_state	stock-binary	docs/main-dsp-protocol.md	11-way mode switch writing AGC bits 6..4 in the active mode's filter flags and saving to FRAM (CAT GT).
+0x9caa		code	auto_notch_toggle	stock-binary	docs/main-dsp-protocol.md	11-way mode switch toggling Auto Notch (DNF) bit 7 in the active mode's filter flags (CAT BC).
+0x9d90		code	auto_notch_is_enabled	stock-binary	docs/main-dsp-protocol.md	11-way mode switch testing Auto Notch (DNF) bit 7 in the active mode's filter flags (CAT BC).
+0x9e98		code	contour_toggle	stock-binary	docs/main-dsp-protocol.md	11-way mode switch toggling Contour enable bit 6 in the active mode's option flags (CAT CO00).
+0x9f18		code	contour_is_enabled	stock-binary	docs/main-dsp-protocol.md	11-way mode switch testing Contour enable bit 6 in the active mode's option flags (CAT CO00).
+0x9f86		code	contour_get_freq	stock-binary	docs/main-dsp-protocol.md	11-way mode switch returning active mode's 16-bit *_contour_freq (CAT CO01).
+0xa014		code	contour_set_freq	stock-binary	docs/main-dsp-protocol.md	11-way mode switch storing active mode's 16-bit *_contour_freq (CAT CO01).
+0x29126		code	if_shift_get_value	stock-binary	docs/main-dsp-protocol.md	11-way mode switch returning active mode's signed 16-bit IF shift when enabled (CAT IS).
+0x291ac		code	if_shift_set_value	stock-binary	docs/main-dsp-protocol.md	11-way mode switch storing active mode's signed 16-bit IF shift (CAT IS).
