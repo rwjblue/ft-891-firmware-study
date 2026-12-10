@@ -1,8 +1,8 @@
 # Firmware address map
 
-The checked-in maps record known addresses, ranges, original names, and evidence for **MAIN `01-10`** ([base table](../data/map/MAIN-01-10.tsv), [topic tables](../data/map/MAIN-01-10/)) and **PANEL `01-01`** ([base table](../data/map/PANEL-01-01.tsv), [topic tables](../data/map/PANEL-01-01/)). **DSP `02-05`** does not have a checked-in map yet (see [Progress & status](status.md)).
+The checked-in maps record known addresses, ranges, original names, and evidence for **MAIN `01-10`** ([base table](../data/map/MAIN-01-10.tsv), [topic tables](../data/map/MAIN-01-10/)), **PANEL `01-01`** ([base table](../data/map/PANEL-01-01.tsv), [topic tables](../data/map/PANEL-01-01/)), and **DSP `02-05`** ([base table](../data/map/DSP-02-05.tsv), [topic tables](../data/map/DSP-02-05/)).
 
-Each board's map combines `data/map/<BOARD>-<VERSION>.tsv` and every `*.tsv` directly inside `data/map/<BOARD>-<VERSION>/`. The board and version select the decoded image size and SHA-256 from [`data/stock-2022-12.toml`](../data/stock-2022-12.toml). MAIN and PANEL have **separate address spaces**, even when a hex number is the same. No firmware image is needed to read or query the maps.
+Each board's map combines `data/map/<BOARD>-<VERSION>.tsv` and every `*.tsv` directly inside `data/map/<BOARD>-<VERSION>/`. The board and version select the decoded image base, size, and SHA-256 from [`data/stock-2022-12.toml`](../data/stock-2022-12.toml). MAIN, PANEL, and DSP have **separate address spaces**, even when a hex number is the same. No firmware image is needed to read or query the maps.
 
 ```sh
 mise run study map
@@ -19,9 +19,9 @@ Each TSV file has seven tab-separated columns:
 
 | Column | Content |
 | --- | --- |
-| `address` | `0x` followed by lower-case hex (decoded flash file offset for flash kinds; CPU address for `ram`/`io`). |
+| `address` | `0x` followed by lower-case hex (decoded image address for image kinds; CPU address for `ram`/`io`). |
 | `size` | Positive decimal byte count, or blank when only the location is known. Do not infer an extent from the next row. |
-| `kind` | `code`, `data`, `free` (erased flash), or `label` inside the 393,216-byte image; `ram` or `io` outside it. A `label` names an address (such as an operand or range boundary) without defining data or a function, and is excluded from flash coverage. |
+| `kind` | `code`, `data`, `free` (erased flash or unloaded L2 RAM), or `label` inside the board's decoded image `[image_base, image_base + decoded_bytes)` (`393,216 B` at `0` for MAIN/PANEL; `262,144 B` at `0x11800000` for DSP); `io` outside it; `ram` outside it (or nested inside a `free` span on writable RAM images such as DSP L2 SRAM where `image_writable = true`). A `label` names an address (such as an operand or range boundary) without defining data or a function, and is excluded from coverage. |
 | `name` | Unique within the board: lower-case letter followed by lower-case letters, digits, or underscores (`[a-z][a-z0-9_]*`). |
 | `evidence` | One of the five canonical [evidence levels](sources.md#evidence-levels): `manual`, `stock-binary`, `cpu`, `bench`, or `upstream`. |
 | `source` | An existing repository-relative file path, or an `https://` URL. GitHub links must pin a full 40-character commit SHA. |
@@ -48,15 +48,15 @@ To add newly analyzed functions, RAM globals, or data tables from a private Ghid
 
 ### How map rows drive Ghidra (`ghidra-project` and `decomp-export`)
 
-Both [`ghidra-project`](ghidra-decomp.md#create-an-interactive-ghidra-project-ghidra-project) (default mapped mode) and [`decomp-export`](ghidra-decomp.md#export-decompiled-c-privately-decomp-export) stage the merged map via `firmware_map.stage_map()` and apply it in `SetupH8sx.java` + `ExportDecomp.java`:
+Both [`ghidra-project`](ghidra-decomp.md#create-an-interactive-ghidra-project-ghidra-project) (default mapped mode) and [`decomp-export`](ghidra-decomp.md#export-decompiled-c-privately-decomp-export) stage the merged map via `firmware_map.stage_map()` and apply it in `SetupH8sx.java` (or `SetupC674x.java` for DSP) + `ExportDecomp.java`:
 
 | Map `kind` | Behavior in Ghidra / `decomp-export` |
 | --- | --- |
 | `code` | Outside `free` spans: after auto-analysis, creates a function if none exists at that entry point and renames it to `name` (`name_source = map`), attaching `note` as a leading comment in exported `.c`. Interior `code` rows (inside an existing function body) remain labels. |
 | `data` | Outside `free` spans: top-level sized rows become Ghidra `byte[size]` arrays before auto-analysis (protecting tables from being disassembled as code) and receive global labels. Nested rows add labels without overlapping Ghidra data items. |
-| `io` | Named globally; 1-, 2-, and 4-byte rows in volatile I/O blocks (`0xffea00`–`0xfffeff`, `0xffff20`–`0xffffff`) are typed as unsigned integers so interior byte accesses resolve to the containing register. |
-| `ram` | Named in the global namespace (`ram` references in `data-refs.tsv` resolve against these names). |
-| `label` / `free` | Placed in Ghidra's `MapLabels` namespace so landmarks or patch caves in erased flash never accidentally rename an auto-created function. Any non-`free` row inside a `free` span is automatically demoted to `label` before Ghidra runs. |
+| `io` | Named globally; 1-, 2-, and 4-byte rows in volatile I/O blocks are typed as unsigned integers so interior byte accesses resolve to the containing register. |
+| `ram` | Named in the global namespace (preserved even when nested inside a writable `free` L2 span on DSP; `ram` references in `data-refs.tsv` resolve against these names). |
+| `label` / `free` | Placed in Ghidra's `MapLabels` namespace so landmarks or patch caves in erased flash never accidentally rename an auto-created function. Non-`free`, non-`ram` rows inside a `free` span are automatically demoted to `label` before Ghidra runs. |
 
 ## Chip registers and vectors
 

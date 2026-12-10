@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import cat, cw, firmware_map, panel_ui, progress, stock
+from . import cat, cw, dsp_image, firmware_map, panel_ui, progress, stock
 
 
 def parser():
@@ -42,6 +42,16 @@ def parser():
         "--code",
         type=str,
         help="one two-character CAT opcode; e.g. FA",
+    )
+    dsp_cmd = commands.add_parser(
+        "dsp",
+        help="inspect or decode the stock DSP 02-05 TI C674x boot table (.dat)",
+    )
+    dsp_cmd.add_argument("dat", type=Path, help="stock AH065_V0205.dat file")
+    dsp_cmd.add_argument(
+        "--decode",
+        type=Path,
+        help="write the decoded 256 KiB flat L2 RAM image to a new path outside any checkout",
     )
     widths = commands.add_parser(
         "cw-width", help="cross-check the two CW width lookups"
@@ -126,6 +136,17 @@ def run(args):
         for _, report in results:
             print(report)
         return 0 if all(match for match, _ in results) else 1
+
+    if args.command == "dsp":
+        raw = dsp_image.read_stock_dat(args.dat)
+        if args.decode is not None:
+            table, l2_image, target = dsp_image.write_decoded_l2(raw, args.decode)
+            print(dsp_image.format_summary(table, l2_image))
+            print(f"Wrote {len(l2_image):,} B decoded L2 RAM image to {target}")
+        else:
+            table, l2_image = dsp_image.decode_l2_image(raw)
+            print(dsp_image.format_summary(table, l2_image))
+        return 0
 
     image = stock.read_main(args.main)
     if args.command == "cw-width":

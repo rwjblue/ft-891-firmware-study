@@ -19,23 +19,23 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 ## Board-by-board summary
 
-*Static analysis snapshot baselines: MAIN at commit `aa89c56a` (DSP opcodes/filters/CW keyer milestone; map updated further since), PANEL at commit `57eecd00` (Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml) and [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml).*
+*Static analysis snapshot baselines: MAIN at commit `cbe958cc` (RF/TX/CTCSS-DCS/tuners/scope milestone; matches current MAIN map), PANEL at commit `57eecd00` (Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml) and [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml); DSP `02-05` decoded and C674x export pipeline ready (checked-in snapshot pending first merged export).*
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
 | Stock archive member | `AH065_M_V0110.SFL` (546,612 B) | `AH065_P_V0101.SFL` (140,014 B) | `AH065_V0205.dat` (124,260 B) |
-| Decoded flash / Used flash | 393,216 B / 192,814 B (49.0%) | 393,216 B / 50,743 B (12.9%) | Not decoded (0%) |
-| **Mechanical decompile health** | **1,352 / 1,352 ok (100%)** | **169 / 169 ok (100%)** | Not started |
+| Decoded image / Used bytes | 393,216 B / 192,814 B (49.0%) | 393,216 B / 50,743 B (12.9%) | 262,144 B L2 / 124,180 B (47.4%) |
+| **Mechanical decompile health** | **1,352 / 1,352 ok (100%)** | **169 / 169 ok (100%)** | Pipeline ready (pending merged snapshot) |
 | Inline jump-table dispatchers | 143 call sites checked (141 switches) | 3 call sites checked (3 switches) | N/A |
-| Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | N/A |
-| **Functions named in `data/map/`** | **357 / 1,352 (26.4%)** | **169 / 169 (100.0%)** | **0** |
-| Named function bytes | 82,212 / 145,820 B (56.4%) | 20,974 / 20,974 B (100.0%) | 0 |
-| High-fan-in functions (≥10 callers) named | **46 / 47 (97.9%)** | **6 / 6 (100.0%)** | 0 |
-| Call-graph edges to named callees | 2,522 / 5,395 (46.7%) | 585 / 585 (100.0%) | 0 |
-| Undefined bytes in used flash (Ghidra) | 28,395 B (14.7%; 325 ranges) | 24,830 B (48.9%; 90 ranges) | Unknown |
-| Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | 0 |
-| Unique RAM addresses referenced (named) | **396 / 930 (42.6%)** | **314 / 314 (100.0%)** | 0 |
-| Public `study map --coverage` (sized flash rows) | 8,787 / 192,814 B (4.6%) | 3,654 / 50,743 B (7.2%) | 0% |
+| Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | Pending merged snapshot |
+| **Functions named in `data/map/`** | **455 / 1,352 (33.7%)** | **169 / 169 (100.0%)** | **22** (16 ISTP slots + 5 ISRs + entry) |
+| Named function bytes | 89,344 / 145,820 B (61.3%) | 20,974 / 20,974 B (100.0%) | Pending merged snapshot |
+| High-fan-in functions (≥10 callers) named | **47 / 47 (100.0%)** | **6 / 6 (100.0%)** | Pending merged snapshot |
+| Call-graph edges to named callees | 2,979 / 5,395 (55.2%) | 585 / 585 (100.0%) | Pending merged snapshot |
+| Undefined bytes in used image (Ghidra) | 28,395 B (14.7%; 325 ranges) | 24,830 B (48.9%; 90 ranges) | Pending merged snapshot |
+| Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | Pending merged snapshot |
+| Unique RAM addresses referenced (named) | **427 / 930 (45.9%)** | **314 / 314 (100.0%)** | Pending merged snapshot |
+| Public `study map --coverage` (sized flash/L2 rows) | 8,787 / 192,814 B (4.6%) | 3,654 / 50,743 B (7.2%) | 0 / 124,180 B (0.0%) |
 | On-radio `bench` rows | **0** | **0** | **0** |
 
 *\*`call-fixups` are Ghidra's expected injection notices where our inline switch-dispatcher hook replaces the stock jump-table call.*
@@ -44,7 +44,7 @@ A single "percent complete" number would be misleading in firmware reverse engin
 **Bottom line in plain English:**
 - **PANEL `01-01` is completely mapped in static analysis:** All 169 functions (including the 9 indirect glyph renderers), all 585 call edges, and all 314 referenced RAM addresses are named and documented end-to-end in [PANEL 01-01 firmware](panel.md). The remaining ~24.8 KB of undefined flash is largely font/bitmap artwork tables.
 - **MAIN `01-10` is mechanically healthy (1,352/1,352 functions decompile cleanly); all 16 top-level main-loop tasks, all 4 SCI peripherals (CAT, PANEL, DSP, external tuner), all 47 high-fan-in (≥ 10 callers) functions, and every major radio subsystem (CAT, PANEL link, 54-opcode DSP protocol, filters, CW keyer, VFO/memory/scan/FRAM, menus, controls, meters, TX/RX sequencer, CTCSS/DCS, PLL/dual-DDS synthesis, ATAS-120A, FC-50 tuner, and 191-bin scope sweep) are now mapped (`stock-binary`).**
-- **DSP `02-05` is 0% reverse-engineered**, and **0 rows across all three boards are bench-verified on real hardware**.
+- **DSP `02-05` boot-table decoding and C674x Ghidra export automation are now live (`mise run study dsp`, `data/ghidra/DSP-02-05.toml`, `SetupC674x.java`, `data/map/DSP-02-05/{boot,vectors}.tsv`)**, while internal DSP routine comprehension has just begun and **0 rows across all three boards are bench-verified on real hardware**.
 - **Note on `study map --coverage`:** Because unsized map rows contribute 0 bytes to `study map --coverage`, that metric measures explicitly sized flash spans (mostly static data tables) rather than named code. Use `mise run study progress` to see both public map bytes and static function/call-graph naming shares together.
 
 ## Evidence breakdown across checked-in map rows
@@ -55,7 +55,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **MAIN 01-10** | 373 | 879 | 8 | 0 | 94\* | 1,354 |
 | **PANEL 01-01** | 373 | 358 | 28 | 0 | 3 | 762 |
-| **DSP 02-05** | 0 | 0 | 0 | 0 | 0 | 0 |
+| **DSP 02-05** | 0 | 35 | 0 | 0 | 0 | 35 |
 
 *\*In MAIN `01-10`, 94 of the 960 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
 
@@ -97,7 +97,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 
 | Subsystem | Map files | Stage | Highest evidence | Study / C source | What is still unknown |
 | --- | --- | --- | --- | --- | --- |
-| Entire DSP image (`AH065_V0205.dat`) | None | Unmapped | `manual` / archive hash | [Inputs & provenance](sources.md) | Image container/decoding, memory layout, Ghidra board profile, symbols, and filter/audio control paths. Only a synthetic C674x Ghidra smoke test exists today. |
+| Boot table, L2 memory map & ISTP vectors (`AH065_V0205.dat`) | `DSP-02-05/boot.tsv`, `DSP-02-05/vectors.tsv` | Anchored / Decoded | `stock-binary` | [Ghidra & decomp](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup), [`dsp_image.py`](../ft891study/dsp_image.py) | Internal DSP functions (UART command dispatcher for MAIN's 54 opcodes, IF filter bank, DNR/NB/APF/Contour/Notch, DVS, and peripheral MMR map). |
 
 ## C reconstruction ledger
 

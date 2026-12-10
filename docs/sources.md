@@ -13,13 +13,13 @@ This study never redistributes Yaesu firmware, manuals, graphics, disassembly, o
 | [Renesas H8SX/1653 Group Hardware Manual, Rev. 1.00](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual) | Memory map, vector table layout, and 370 peripheral I/O register definitions shared by MAIN and PANEL. |
 | [fventuri/ft891-internals](https://github.com/fventuri/ft891-internals/tree/156933cc63c55f244a45c2d22953d5cfb19d82d6) · [fventuri/891flash](https://github.com/fventuri/891flash/tree/80c6c2838abe86ac4e0b9ad85d46b2265f705943) | Prior MAIN/PANEL/DSP research, `.SFL` decoding, and community patching/flashing tools. No code or firmware from either project is vendored here. |
 
-## Decoding local MAIN and PANEL images
+## Decoding local MAIN, PANEL, and DSP images
 
 Yaesu's December 2022 ZIP contains three firmware members:
 
 - `AH065_M_V0110.SFL` — encoded MAIN update wrapper
 - `AH065_P_V0101.SFL` — encoded PANEL update wrapper
-- `AH065_V0205.dat` — DSP firmware image (not decoded by this repo yet)
+- `AH065_V0205.dat` — unencrypted TI C674x boot table for DSP (decoded into a 256 KiB L2 RAM image via `mise run study dsp --decode`)
 
 An `.SFL` file is Yaesu's encoded update wrapper, not raw flash bytes. Commands that inspect MAIN or PANEL code expect a **decoded 393,216-byte raw flash image (`.bin`)**, stored **outside** this repository.
 
@@ -56,7 +56,8 @@ Because MAIN and PANEL decoded images have the exact same 393,216-byte length, e
 | `mise run check`, `test`, `test-c`, `test-ghidra`, `test-patch`, `test-panel-splash`, `study map`, `study progress` | **None** | Fully offline using checked-in tables and synthetic fixtures. |
 | `mise run study inventory <zip>` | Factory ZIP | Read-only hash and member verification. |
 | `mise run study menus`, `functions`, `cat`, `cw-width` | Decoded `MAIN` `.bin` | Verified by decoded SHA-256; read-only. |
-| `mise run ghidra-project`, `decomp-export` | Decoded `MAIN` or `PANEL` `.bin` | Outputs stay strictly outside the study repo. |
+| `mise run study dsp <dat>` | Stock `DSP` `.dat` | Verifies size, SHA-256, boot-table checksum, and 8 sections; optional `--decode <bin>` writes flat 256 KiB L2 RAM outside any checkout. |
+| `mise run ghidra-project`, `decomp-export` | Decoded `MAIN`, `PANEL`, or `DSP` `.bin` | Outputs stay strictly outside the study repo. |
 | `mise run build-patch` | None (default) or `--image` decoded `.bin` | Image-backed JSON adds stock `expect` bytes and must stay outside this repository (Git/jj). |
 | `mise -E sim run test-h8` | None (self-tests) or optional `--main` decoded `.bin` | Stock CW differential checks require `--main`. |
 | `mise run reproduce-voltmeter`, `mise -E sim run panel-splash` | None (source-only / public tests) or Factory ZIP | Full local reproduction accepts the Factory ZIP directly. |
@@ -80,7 +81,7 @@ Every claim in the docs and every row in [`data/map/`](../data/map/) uses one of
 - **Base table / Topic tables:** Each board's firmware map merges a base file (`data/map/<BOARD>-<VERSION>.tsv`) with modular topic files (`data/map/<BOARD>-<VERSION>/*.tsv`, such as `registers.tsv`, `vectors.tsv`, and subsystem files).
 - **Candidate SFL:** A locally built, un-flashed `.SFL` update file verified offline in simulation and kept privately outside Git.
 - **CPU simulation (`h8300-elf-run`):** Executing compiled H8SX machine code in a software CPU emulator (GNU GDB's H8 simulator, installed via `mise -E sim install`) with explicit initial memory and stubbed hardware, without touching a radio.
-- **Decoded image:** A raw 393,216-byte flash image (`.bin`) decoded from a MAIN or PANEL `.SFL` wrapper.
+- **Decoded image:** A raw 393,216-byte flash image (`.bin`) decoded from a MAIN or PANEL `.SFL` wrapper, or a flat 262,144-byte C674x L2 RAM image decoded from DSP's `AH065_V0205.dat`.
 - **`expect` bytes:** The original stock firmware bytes recorded alongside a patch write in image-backed `891flash` JSON so `ft891patch` can verify it is patching the exact expected stock bytes before overwriting them. Because `expect` fields contain stock Yaesu bytes, image-backed JSON stays private.
 - **Factory ZIP:** Yaesu's official `FT-891_Firmware_Update_2022_12.zip` archive.
 - **Ghidra:** Open-source reverse-engineering suite (disassembler and decompiler) pinned by `mise.toml` to analyze MAIN, PANEL, and DSP firmware privately.

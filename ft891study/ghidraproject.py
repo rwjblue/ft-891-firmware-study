@@ -1,4 +1,4 @@
-"""Import a verified decoded MAIN or PANEL image into a new private Ghidra project."""
+"""Import a verified decoded MAIN, PANEL, or DSP image into a new private Ghidra project."""
 
 import argparse
 import os

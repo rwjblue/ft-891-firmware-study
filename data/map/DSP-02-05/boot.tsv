@@ -1,0 +1,14 @@
+address	size	kind	name	evidence	source	note
+0x11800000	8192	free	l2_unloaded_low	stock-binary	docs/ghidra-decomp.md	Unloaded L2 RAM below the ISTP interrupt table (0x11800000..0x11801fff).
+0x11802200	86528	label	dsp_boot_sec1_text	stock-binary	docs/ghidra-decomp.md	Boot-table section 1 (0x11802200..0x118173ff): primary C674x code section containing entry point 0x11816f00.
+0x11816f00		code	dsp_entry_c_int00	stock-binary	docs/ghidra-decomp.md	TI boot-table entry point (0x11816f00) from AH065_V0205.dat header offset 0x08.
+0x11817400	13836	label	dsp_boot_sec5	stock-binary	docs/ghidra-decomp.md	Boot-table section 5 (0x11817400..0x1181aa0b).
+0x1181aa0c	4	free	l2_unloaded_gap1	stock-binary	docs/ghidra-decomp.md	4-byte unloaded alignment gap between boot-table sections 5 and 6.
+0x1181aa10	9856	label	dsp_boot_sec6	stock-binary	docs/ghidra-decomp.md	Boot-table section 6 (0x1181aa10..0x1181d08f).
+0x1181d090	6856	label	dsp_boot_sec2	stock-binary	docs/ghidra-decomp.md	Boot-table section 2 (0x1181d090..0x1181eb57).
+0x1181eb58	8	free	l2_unloaded_gap2	stock-binary	docs/ghidra-decomp.md	8-byte unloaded alignment gap between boot-table sections 2 and 3.
+0x1181eb60	132	label	dsp_boot_sec3	stock-binary	docs/ghidra-decomp.md	Boot-table section 3 (0x1181eb60..0x1181ebe3).
+0x1181ebe4	96	label	dsp_boot_sec4	stock-binary	docs/ghidra-decomp.md	Boot-table section 4 (0x1181ebe4..0x1181ec43).
+0x1181ec44	83972	free	l2_unloaded_mid_bss	stock-binary	docs/ghidra-decomp.md	Unloaded L2 RAM between boot-table sections 4 and 7 (0x1181ec44..0x11833447).
+0x11833448	6364	label	dsp_boot_sec7	stock-binary	docs/ghidra-decomp.md	Boot-table section 7 (0x11833448..0x11834d23).
+0x11834d24	45788	free	l2_unloaded_high	stock-binary	docs/ghidra-decomp.md	Unloaded upper L2 RAM above boot-table section 7 (0x11834d24..0x1183ffff).

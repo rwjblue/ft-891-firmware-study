@@ -129,7 +129,7 @@ public class ExportDecomp extends GhidraScript {
         writeExport(dir, Integer.parseInt(positional.get(2)), named);
         var usedAndCode = writeByteAccounting(dir, rows, bytesReport);
         writeCalls(dir, named);
-        var flashRefCounts = writeDataRefs(dir, rows);
+        var flashRefCounts = writeDataRefs(dir, rows, usedAndCode[2]);
         writeStrings(dir, rows, usedAndCode[0], usedAndCode[1], flashRefCounts);
         Files.writeString(Path.of(positional.get(3)), Application.getApplicationVersion() + "\n");
     }
@@ -175,9 +175,25 @@ public class ExportDecomp extends GhidraScript {
         }
     }
 
+    private ghidra.program.model.mem.MemoryBlock primaryImageBlock() {
+        ghidra.program.model.mem.MemoryBlock found = null;
+        for (var block : currentProgram.getMemory().getBlocks()) {
+            if (!block.isInitialized()) continue;
+            if (found != null) {
+                throw new IllegalStateException("Expected a single initialized image block");
+            }
+            found = block;
+        }
+        if (found == null) {
+            throw new IllegalStateException("Missing initialized image block");
+        }
+        return found;
+    }
+
     private void enforceNoReturn(Set<Address> allowedNoReturn) throws Exception {
-        var rom = currentProgram.getMemory().getBlock(toAddr(0));
-        var romCode = new AddressSet(toAddr(0x400), rom.getEnd());
+        var rom = primaryImageBlock();
+        var codeStart = rom.getStart().getOffset() == 0L ? toAddr(0x400) : rom.getStart();
+        var romCode = new AddressSet(codeStart, rom.getEnd());
         var listing = currentProgram.getListing();
         var repairCallers = new TreeSet<Address>();
 
@@ -350,7 +366,7 @@ public class ExportDecomp extends GhidraScript {
     }
 
     private AddressSet[] writeByteAccounting(Path dir, List<Row> rows, Path bytesReport) throws Exception {
-        var rom = currentProgram.getMemory().getBlock(toAddr(0));
+        var rom = primaryImageBlock();
         var romSet = new AddressSet(rom.getStart(), rom.getEnd());
         var freeSet = new AddressSet();
         for (var row : rows) {
@@ -411,7 +427,7 @@ public class ExportDecomp extends GhidraScript {
                 undefinedSet.getNumAddresses(),
                 usedSet.getNumAddresses()));
         }
-        return new AddressSet[] {usedSet, insnSet};
+        return new AddressSet[] {usedSet, insnSet, freeSet};
     }
 
     private void writeCalls(Path dir, Map<Address, Row> named) throws Exception {
@@ -463,10 +479,10 @@ public class ExportDecomp extends GhidraScript {
         }
     }
 
-    private Map<Long, Integer> writeDataRefs(Path dir, List<Row> rows) throws Exception {
+    private Map<Long, Integer> writeDataRefs(Path dir, List<Row> rows, AddressSet freeSet) throws Exception {
         var listing = currentProgram.getListing();
         var memory = currentProgram.getMemory();
-        var rom = memory.getBlock(toAddr(0));
+        var rom = primaryImageBlock();
         var refs = currentProgram.getReferenceManager();
         var dataRefs = new TreeMap<DataRefKey, DataAccess>();
         var flashRefCounts = new HashMap<Long, Integer>();
@@ -484,7 +500,7 @@ public class ExportDecomp extends GhidraScript {
                     if (!ref.isMemoryReference()) continue;
                     var rt = ref.getReferenceType();
                     if (rt.isFlow()) continue;
-                    recordDataRef(dataRefs, memory, rom, listing, funcOff, siteOff,
+                    recordDataRef(dataRefs, memory, rom, freeSet, listing, funcOff, siteOff,
                         ref.getToAddress(), rt.isRead() || (!rt.isWrite() && rt.isData()), rt.isWrite());
                 }
                 // H8SX absolute stores (such as mov.b Rs,@aa:32) carry direct RAM
@@ -496,12 +512,12 @@ public class ExportDecomp extends GhidraScript {
                     }
                     var out = op.getOutput();
                     if (out != null && out.isAddress()) {
-                        recordDataRef(dataRefs, memory, rom, listing, funcOff, siteOff,
+                        recordDataRef(dataRefs, memory, rom, freeSet, listing, funcOff, siteOff,
                             out.getAddress(), false, true);
                     }
                     for (var in : op.getInputs()) {
                         if (in != null && in.isAddress()) {
-                            recordDataRef(dataRefs, memory, rom, listing, funcOff, siteOff,
+                            recordDataRef(dataRefs, memory, rom, freeSet, listing, funcOff, siteOff,
                                 in.getAddress(), true, false);
                         }
                     }
@@ -530,6 +546,7 @@ public class ExportDecomp extends GhidraScript {
         Map<DataRefKey, DataAccess> dataRefs,
         ghidra.program.model.mem.Memory memory,
         ghidra.program.model.mem.MemoryBlock rom,
+        AddressSet freeSet,
         ghidra.program.model.listing.Listing listing,
         long funcOff,
         long siteOff,
@@ -543,13 +560,11 @@ public class ExportDecomp extends GhidraScript {
         String region;
         if (block.equals(rom)) {
             if (listing.getInstructionContaining(to) != null) return;
-            region = "flash";
-        } else if (block.getName().equals("RAM")) {
-            region = "ram";
-        } else if (block.getName().equals("IO") || block.getName().equals("IO_HIGH")) {
+            region = (block.isWrite() && freeSet.contains(to)) ? "ram" : "flash";
+        } else if (block.isVolatile()) {
             region = "io";
         } else {
-            return;
+            region = "ram";
         }
         var key = new DataRefKey(funcOff, siteOff, to.getOffset());
         var acc = dataRefs.computeIfAbsent(key, ignored -> {
@@ -645,7 +660,8 @@ public class ExportDecomp extends GhidraScript {
                 case "flash" -> row.kind().equals("data");
                 default -> false;
             };
-            boolean labelKind = region.equals("flash") && row.kind().equals("label");
+            boolean labelKind = (region.equals("flash") || region.equals("ram")) &&
+                row.kind().equals("label");
             if (!primaryKind && !labelKind) continue;
 
             long start = row.address().getOffset();
@@ -658,7 +674,8 @@ public class ExportDecomp extends GhidraScript {
                 } else if (exactLabel == null) {
                     exactLabel = row;
                 }
-            } else if (primaryKind && row.size() > 0 && start < address && address < start + row.size()) {
+            } else if ((primaryKind || (region.equals("ram") && labelKind)) &&
+                row.size() > 0 && start < address && address < start + row.size()) {
                 if (enclosing == null || row.size() < enclosing.size()) {
                     enclosing = row;
                 }
@@ -692,6 +709,8 @@ public class ExportDecomp extends GhidraScript {
     }
 
     private static String hex(long offset) {
-        return String.format(Locale.ROOT, "0x%06x", offset);
+        return offset > 0xffffffL
+            ? String.format(Locale.ROOT, "0x%08x", offset)
+            : String.format(Locale.ROOT, "0x%06x", offset);
     }
 }

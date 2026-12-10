@@ -1,6 +1,6 @@
 # Ghidra setup and private decompilation
 
-This guide covers installing and running Ghidra for FT-891 reverse engineering, preparing interactive MAIN/PANEL projects, exporting deterministic per-function C privately, inline jump-table recovery, and refreshing public progress snapshots.
+This guide covers installing and running Ghidra for FT-891 reverse engineering, preparing interactive MAIN/PANEL/DSP projects, exporting deterministic per-function C privately, inline jump-table recovery, and refreshing public progress snapshots.
 
 ## Pinned Ghidra toolchain
 
@@ -17,56 +17,93 @@ mise exec -- ghidraRun    # launch the Ghidra GUI
 mise run test-ghidra      # run headless smoke tests (no firmware needed)
 ```
 
-`mise run test-ghidra` runs six synthetic headless smoke checks across five Java test scripts (zero Yaesu firmware):
+`mise run test-ghidra` runs nine synthetic headless smoke checks across six Java test scripts (zero Yaesu firmware):
 
 - [`C674xFirSmoke.java`](../tests/ghidra/C674xFirSmoke.java) — TI C674x floating-point emulation of a two-tap FIR filter.
 - [`H8sxSmoke.java`](../tests/ghidra/H8sxSmoke.java) — H8SX vector setup, disassembly, two emulated branches, and decompilation.
 - [`SyntheticDecomp.java`](../tests/ghidra/SyntheticDecomp.java) — map labels, notes, byte accounting, cross-references, and strings.
 - [`SyntheticNoReturn.java`](../tests/ghidra/SyntheticNoReturn.java) — non-returning allowlist enforcement and caller instruction recovery.
 - [`SyntheticInlineTables.java`](../tests/ghidra/SyntheticInlineTables.java) — inline jump-table protection and switch recovery for both `last-entry` and `return-to-parent` dispatchers, plus a saved interactive-project check exercising `ExportDecomp.java apply`.
+- [`SyntheticC674xDecomp.java`](../tests/ghidra/SyntheticC674xDecomp.java) — TI C674x `SetupC674x.java` + `ExportDecomp.java` export at 32-bit L2 base `0x11800000` (verifying `0x1180/0x11800040.c`, byte accounting, and named L2 BSS `ram` symbol resolution inside a `free` span) plus a `--no-map` ISTP check confirming loaded targets are seeded without promoting unloaded low-L2 reset targets.
 
 For custom headless scripts, `mise where http:ft891-ghidra` locates `support/analyzeHeadless`.
 
 ## Create an interactive Ghidra project (`ghidra-project`)
 
-With a [decoded MAIN or PANEL image](sources.md#decoding-local-main-and-panel-images) kept outside this repository:
+With a [decoded MAIN, PANEL, or DSP image](sources.md#decoding-local-main-panel-and-dsp-images) kept outside this repository:
 
 ```sh
 mise run ghidra-project MAIN "$MAIN" "$HOME/ft891-main"
 mise run ghidra-project PANEL "$PANEL" "$HOME/ft891-panel" --convention __regparam2
+mise run ghidra-project DSP "$DSP" "$HOME/ft891-dsp"
 ```
 
 By default, `ghidra-project`:
 
 1. Verifies the image's exact byte size and SHA-256 against [`data/stock-2022-12.toml`](../data/stock-2022-12.toml).
-2. Imports the binary at address `0x0`, adds uninitialized RAM (`0xff2000`–`0xffbfff`) and volatile I/O blocks (`0xffea00`–`0xfffeff`, `0xffff20`–`0xffffff`) from the H8SX/1653 manual, types the 256 vector slots as 24-bit pointers, seeds vector targets, and disables Ghidra's built-in non-returning analyzers so only configured addresses stay non-returning.
-3. **Applies the checked-in [firmware map](firmware-map.md)** (labels, data arrays, and 370 typed volatile H8SX I/O registers) and **protects/recovers inline jump tables** before and after auto-analysis, then enforces the non-returning allowlist and names all mapped functions — matching `decomp-export`.
+2. Imports the binary at the board's `image_base` (`0x0` for MAIN/PANEL flash; `0x11800000` for DSP C674x L2 RAM) and runs the board's pre-analysis setup script, disabling Ghidra's built-in non-returning analyzers so only configured addresses stay non-returning:
+   - **MAIN & PANEL (`SetupH8sx.java`):** Adds uninitialized RAM (`0xff2000`–`0xffbfff`) and volatile I/O blocks (`0xffea00`–`0xfffeff`, `0xffff20`–`0xffffff`) from the H8SX/1653 manual, types the 256 vector slots as 24-bit pointers, and seeds vector targets.
+   - **DSP (`SetupC674x.java`):** Marks the 256 KiB L2 block `rwx`, maps `L1P_RAM`, `L1D_RAM`, `SHARED_RAM`, `IO_C64P`, and `IO_PERIPH`, primes C64x+ 16-bit compact fetch-packet context via `C6000PacketContext.prime`, and seeds the 16 ISTP slots and their loaded L2 targets.
+3. **Applies the checked-in [firmware map](firmware-map.md)** (labels, data arrays, and typed volatile I/O registers) — and on MAIN/PANEL **protects/recovers inline jump tables** before and after auto-analysis — then enforces the non-returning allowlist and names all mapped functions, matching `decomp-export`.
 4. Delivers the finished `.gpr`/`.rep` into a new directory with an existing parent outside Git and jj. (Ghidra rejects dot-prefixed path components.)
 
 Useful flags:
 
-- `--convention {__stdcall,__regparam2,__regparam3}` — override the board's default calling convention (`__stdcall`). See [Observed H8SX calling conventions](architecture.md#observed-h8sx-calling-conventions-and-abi) for why both boards default to `__stdcall`.
-- `--no-map` — create a bare project without applying `data/map/`, typed I/O registers, or inline jump-table recovery (useful when testing raw Ghidra behavior).
+- `--convention {__stdcall,__regparam2,__regparam3}` — override an H8SX board's default calling convention (`__stdcall`; DSP uses `default`). See [Observed H8SX calling conventions](architecture.md#observed-h8sx-calling-conventions-and-abi) for why both H8SX boards default to `__stdcall`.
+- `--no-map` — create a bare project without applying `data/map/`, typed I/O registers, or H8SX inline jump-table recovery (useful when testing raw Ghidra behavior).
 
 Open the printed `.gpr` with `mise exec -- ghidraRun`. Never commit a Ghidra project (`.gpr`/`.rep`) to any Git repo.
 
 ### Board settings schema (`data/ghidra/*.toml`)
 
-Per-board Ghidra settings live in [`data/ghidra/MAIN-01-10.toml`](../data/ghidra/MAIN-01-10.toml) and [`data/ghidra/PANEL-01-01.toml`](../data/ghidra/PANEL-01-01.toml):
+Per-board Ghidra settings live in [`data/ghidra/MAIN-01-10.toml`](../data/ghidra/MAIN-01-10.toml), [`data/ghidra/PANEL-01-01.toml`](../data/ghidra/PANEL-01-01.toml), and [`data/ghidra/DSP-02-05.toml`](../data/ghidra/DSP-02-05.toml):
 
 | Key | Purpose |
 | --- | --- |
-| `language` | Ghidra processor/language ID (`h8sx:BE:32:advanced`). |
-| `image_base` | Load base address (`0`). |
-| `setup_script` | Pre-analysis Ghidra script (`SetupH8sx.java`). |
-| `calling_convention` | Default convention (`__stdcall`, `__regparam2`, or `__regparam3`). |
-| `module` | Mise processor-module tool key (`http:ft891-h8`). |
+| `language` | Ghidra processor/language ID (`h8sx:BE:32:advanced` for MAIN/PANEL, `C6000:LE:32:default` for DSP). |
+| `image_base` | Load base address (`0` for MAIN/PANEL flash, `0x11800000` for DSP C674x L2 RAM). |
+| `setup_script` | Pre-analysis Ghidra script (`SetupH8sx.java` or `SetupC674x.java`). |
+| `calling_convention` | Default convention (`__stdcall`, `__regparam2`, `__regparam3`, or `default`). |
+| `module` | Mise processor-module tool key (`http:ft891-h8` or `http:ft891-c6000`). |
 | `non_returning` *(optional)* | List of hex addresses explicitly allowed to be non-returning (in addition to `inline_dispatcher.address`). |
 | `[inline_dispatcher]` *(optional)* | `address`, expected `call_sites` count, and `out_of_range` policy (`"return-to-parent"` or `"last-entry"`). |
 
-### DSP 02-05 status
+### DSP 02-05 boot table and C674x setup
 
-`mise install` includes `ghidra-c6000` and `mise run test-ghidra` exercises the TI C674x processor module (`C6000:LE:32:default`), **but DSP 02-05 is not yet automated**. There is no decoder for `AH065_V0205.dat`, no `data/ghidra/DSP-02-05.toml`, no checked-in DSP address map, and no `ghidra-project` or `decomp-export` support for DSP yet. Anyone investigating `AH065_V0205.dat` today must import it manually in the Ghidra GUI (`C6000:LE:32:default`).
+Stock `AH065_V0205.dat` (`124,260 B`) is an unencrypted little-endian TI C674x boot table targeting internal 256 KiB L2 RAM (`0x11800000`–`0x1183ffff`):
+
+- **12-byte header:** `[file_length: u32 (124,260), byte_checksum: u32 (0x00a65595 = sum(data[8:]) & 0xffffffff), entry_point: u32 (0x11816f00)]`.
+- **8 loadable sections** (`124,180 B` total, all 4-byte aligned and non-overlapping inside L2 RAM) followed by a `0x00000000` terminator at EOF (`0x01e560`), leaving **5 unloaded L2 gaps** (`137,964 B` total, mapped in [`data/map/DSP-02-05/boot.tsv`](../data/map/DSP-02-05/boot.tsv)):
+
+| L2 Range | Size (B) | Boot-table / Map entry | Role |
+| --- | ---: | --- | --- |
+| `0x11800000`–`0x11801fff` | 8,192 | `l2_unloaded_low` (`free`) | Unloaded L2 RAM below ISTP. |
+| `0x11802000`–`0x118021ff` | 512 | Section 0 (`dsp_istp_table`) | 16-slot C674x ISTP vector table (file offset `0x000014`). |
+| `0x11802200`–`0x118173ff` | 86,528 | Section 1 (`dsp_boot_sec1_text`) | Primary C674x code section containing entry `0x11816f00` (file offset `0x00021c`). |
+| `0x11817400`–`0x1181aa0b` | 13,836 | Section 5 (`dsp_boot_sec5`) | Initialized data/tables (file offset `0x016fe8`). |
+| `0x1181aa0c`–`0x1181aa0f` | 4 | `l2_unloaded_gap1` (`free`) | 4-byte alignment gap between sections 5 and 6. |
+| `0x1181aa10`–`0x1181d08f` | 9,856 | Section 6 (`dsp_boot_sec6`) | Loaded section (file offset `0x01a5fc`). |
+| `0x1181d090`–`0x1181eb57` | 6,856 | Section 2 (`dsp_boot_sec2`) | Loaded section (file offset `0x015424`). |
+| `0x1181eb58`–`0x1181eb5f` | 8 | `l2_unloaded_gap2` (`free`) | 8-byte alignment gap between sections 2 and 3. |
+| `0x1181eb60`–`0x1181ebe3` | 132 | Section 3 (`dsp_boot_sec3`) | Loaded section (file offset `0x016ef4`). |
+| `0x1181ebe4`–`0x1181ec43` | 96 | Section 4 (`dsp_boot_sec4`) | Loaded section (file offset `0x016f80`). |
+| `0x1181ec44`–`0x11833447` | 83,972 | `l2_unloaded_mid_bss` (`free`) | Unloaded L2 BSS/scratch RAM between sections 4 and 7. |
+| `0x11833448`–`0x11834d23` | 6,364 | Section 7 (`dsp_boot_sec7`) | Loaded section (file offset `0x01cc84`). |
+| `0x11834d24`–`0x1183ffff` | 45,788 | `l2_unloaded_high` (`free`) | Unloaded upper L2 RAM above section 7. |
+
+- **16-slot ISTP vector table (`data/map/DSP-02-05/vectors.tsv`, `0x11802000`–`0x118021ff`):** Every 32-byte slot runs an `STW`/`MVKL`/`MVKH`/`B B0` trampoline:
+  - Slot 0 (`0x11802000`, `dsp_vec_reset`) → `0x11800020` (inside `l2_unloaded_low`).
+  - Slot 1 (`0x11802020`, `dsp_vec_nmi_stub`) → `0x11802020` (self-branch loop); unused slots 2–3 (`0x11802040`–`0x11802060`) and 9–14 (`0x11802120`–`0x118021c0`) all branch to `0x11802020`.
+  - Active ISRs: slot 4 (`0x11802080`) → `dsp_isr_int4` (`0x11812ae0`), slot 5 (`0x118020a0`) → `dsp_isr_int5` (`0x11803b98`), slot 6 (`0x118020c0`) → `dsp_isr_int6` (`0x1180f454`), slot 7 (`0x118020e0`) → `dsp_isr_int7` (`0x11812e20`), slot 8 (`0x11802100`) → `dsp_isr_int8` (`0x1180f6c0`).
+  - Slot 15 (`0x118021e0`, `dsp_vec_int15`) → `dsp_entry_c_int00` (`0x11816f00`).
+- Inspect or decode locally (writing the flat 256 KiB L2 RAM image outside any checkout) with:
+
+  ```sh
+  mise run study dsp /path/to/AH065_V0205.dat
+  mise run study dsp /path/to/AH065_V0205.dat --decode /path/outside/repo/AH065_V0205.bin
+  ```
+
+- [`SetupC674x.java`](../tools/ghidra/SetupC674x.java) configures the L2 image block as `rwx`, maps C674x `L1P_RAM`, `L1D_RAM`, `SHARED_RAM`, `IO_C64P`, and `IO_PERIPH`, primes C64x+ 16-bit compact fetch-packet context via `C6000PacketContext.prime`, and automatically seeds all 16 ISTP slots and their loaded L2 targets (including `0x11816f00` and `INT4`–`INT8`, while excluding the unloaded low-L2 reset target `0x11800020` and zero-filled gaps) even when run with `--no-map`.
 
 ## Export decompiled C privately (`decomp-export`)
 
@@ -75,19 +112,20 @@ To generate one C file per function plus sorted navigation indexes into a privat
 ```sh
 mise run decomp-export MAIN "$MAIN" "$OUT"
 mise run decomp-export PANEL "$PANEL" "$OUT"
+mise run decomp-export DSP "$DSP" "$OUT"
 ```
 
 Prerequisites and destination rules:
 
 - Run from a **clean** study checkout — `decomp-export` checks `git status --porcelain=v1 --untracked-files=all`, so **any modified, staged, or untracked file** in this checkout aborts the export.
 - `$OUT` must be outside this study repo and all of its Git worktrees / jj workspaces (and outside any other clone whose remote points to `rwjblue/ft-891-firmware-study`). Unlike `ghidra-project`, `$OUT` **may** be a separate private Git repository — that lets you `git diff` decompiled C before and after renaming symbols in `data/map/`.
-- Each run starts from a temporary Ghidra project (deleted afterward), applies the [firmware map](firmware-map.md), recovers inline jump tables, enforces the non-returning allowlist, and atomically replaces `$OUT/decomp/<BOARD>-<VERSION>/` (for example `$OUT/decomp/MAIN-01-10/`).
+- Each run starts from a temporary Ghidra project (deleted afterward), applies the [firmware map](firmware-map.md), recovers inline jump tables (on MAIN/PANEL), enforces the non-returning allowlist, and atomically replaces `$OUT/decomp/<BOARD>-<VERSION>/` (for example `$OUT/decomp/MAIN-01-10/`).
 
 ### Generated files under `$OUT/decomp/<BOARD>-<VERSION>/`
 
 All files are sorted and free of timestamps so repeated exports from the same study commit are byte-identical:
 
-- `0xXX/0xXXXXXX.c` — one decompiled C file per discovered function (mapped functions carry their map `note` as a leading comment; failed or timed-out functions get a placeholder).
+- `0xXX/0xXXXXXX.c` (or `0xXXXX/0xXXXXXXXX.c` for 32-bit addresses such as DSP `0x1180/0x11802200.c`) — one decompiled C file per discovered function (mapped functions carry their map `note` as a leading comment; failed or timed-out functions get a placeholder).
 - `MANIFEST.toml` — pins the study commit, decoded image and map digests, tool versions, settings, `[counts]`, used-flash `[bytes]` accounting, `[references]` naming shares, and decompiler `[warnings]` grouped by kind.
 - `functions.tsv` — index of every function by address, size, name, `name_source` (`map` or `ghidra`), distinct callers, status (`ok`/`timeout`/`failed`), and relative `.c` path.
 - `noreturn.tsv` — every function treated as non-returning (`inline_dispatcher`, `settings`, or `thunk:0x...`).
