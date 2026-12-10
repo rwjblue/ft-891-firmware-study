@@ -1,0 +1,74 @@
+address	size	kind	name	evidence	source	note
+0x05234		code	ui_clear_toast_and_refresh	stock-binary	docs/main-controls.md	Clears active toast overlay, refreshes filter/UI state via 0x099a4, triggers 0x20 PANEL redraw, and clicks beep.
+0x0526c		code	cw_text_edit_exit_or_load	stock-binary	docs/main-controls.md	Exits CW TEXT editor mode or reloads CW keyer slots from FRAM on key press.
+0x0533c		code	memory_list_cancel_and_refresh	stock-binary	docs/main-controls.md	Restores active memory channel index from qmb_list_top_slot, closes memory list, refreshes VFO, and clicks beep.
+0x05406		code	memory_list_close_if_open	stock-binary	docs/main-controls.md	Restores active memory channel and clears memory-list flags if panel_list_screen_flags bit 7 is set.
+0x05410		code	memory_list_restore_and_close	stock-binary	docs/main-controls.md	Restores active memory channel from qmb_list_top_slot and clears panel_list_screen_flags bits 7..5.
+0x0541c		code	memory_list_clear_flags	stock-binary	docs/main-controls.md	Clears panel_list_screen_flags bits 7..5 without restoring channel index.
+0x05454		code	memory_list_select_channel	stock-binary	docs/main-controls.md	Commits selected channel in the memory list screen, loading from FRAM and flushing VFO state.
+0x054c0		code	qmb_list_close_with_beep	stock-binary	docs/main-controls.md	Clears panel_list_screen_flags bit 4 (QMB list), clicks beep, and suppresses follow-up key events.
+0x05506		code	qmb_delete_selected_slot	stock-binary	docs/main-controls.md	Deletes the selected QMB slot from qmb_occupied_mask/qmb_slot_ring, compacts the ring, and saves to FRAM.
+0x0569e		code	function_grid_page_bounds	stock-binary	docs/main-controls.md	Computes start and end item indices for the active FUNCTION grid page (0xff8cf1) from table 0x056ca.
+0x05db2		code	cat_qmb_recall_wrapper	stock-binary	docs/main-controls.md	Clears bit 0 of 0xff2038 and invokes qmb_recall_action for CAT QR.
+0x05f66		code	qmb_exit_mode_check	stock-binary	docs/main-controls.md	Exits QMB active mode and persists QMB state flag to FRAM when VFO changes.
+0x05f7a		code	qmb_recall_step_refresh	stock-binary	docs/main-controls.md	Steps qmb_browse_index via qmb_browse_index_advance and marks full VFO refresh.
+0x05f94		code	qmb_browse_index_advance	stock-binary	docs/main-controls.md	Increments qmb_browse_index modulo qmb_slot_count.
+0x05fb0		code	qmb_banner_show_recall	stock-binary	docs/main-controls.md	Displays the QMB recall slot number banner for 100 ticks (0xff2480).
+0x05fc8		code	qmb_banner_show_store	stock-binary	docs/main-controls.md	Sets panel_popup_screen_flags bit 0 to show the QMB store banner for 100 ticks.
+0x05fdc		code	qmb_banner_clear	stock-binary	docs/main-controls.md	Zeroes the QMB banner countdown timer (0xff2480).
+0x05fe8		code	qmb_banner_timer_tick	stock-binary	docs/main-controls.md	Decrements the QMB banner countdown timer (0xff2480) inside scheduler_and_timers_task.
+0x05ffa		code	qmb_push_active_record	stock-binary	docs/main-controls.md	Pushes the current VFO/memory record into the 5-slot QMB ring and persists mask, count, and ring to FRAM.
+0x0b194		code	vfo_band_limit_noop_check	stock-binary	docs/main-controls.md	Band-selection helper called by vfo_select_band.
+0x0b248		code	vfo_direct_freq_key_handle	stock-binary	docs/main-controls.md	Handles digit and ENT (0x0f) key presses during direct frequency entry, committing via vfo_direct_freq_commit.
+0x0b35a		code	vfo_direct_freq_cancel	stock-binary	docs/main-controls.md	Clears direct frequency entry mode bit 6 of quick_dial_rounding_flags.
+0x0b364		code	vfo_direct_freq_timeout_reload	stock-binary	docs/main-controls.md	Reloads the 1000-tick direct frequency entry timeout counter at 0xff8a34.
+0x0b3b0		code	vfo_direct_freq_commit	stock-binary	docs/main-controls.md	Converts entered BCD digits to binary Hz, validates band limits, updates VFO/memory frequency, and flushes to FRAM.
+0x0b4b4		code	vfo_tuning_step_helper	stock-binary	docs/main-controls.md	Small frequency tuning helper called by synthesizer step routines 0x27266 and 0x275d6.
+0x0b4be		code	dial_debounce_timer_tick	stock-binary	docs/main-controls.md	Decrements dial/UI countdown timer 0xff23d1 inside scheduler_and_timers_task.
+0x0b592		code	main_dial_step_dispatch	stock-binary	docs/main-controls.md	Processes cat_main_dial_steps for VFO tuning, popup dismissal, Memory Tune entry, and list scrolling.
+0x0b6ca		code	vfo_enter_mt_if_memory	stock-binary	docs/main-controls.md	Transitions from Memory mode to Memory Tune (MT) mode and persists vfo_memory_mode_flags when tuning a memory channel.
+0x0b940		code	multi_knob_route_dispatch	stock-binary	docs/main-controls.md	Routes MULTI knob steps by active screen: alignment, menu, CW text edit, memory list, QMB list, popup, or operating adjustment.
+0x0ba52		code	multi_knob_step_0_to_2	stock-binary	docs/main-controls.md	Wraps a 0..2 selector byte (0xff2002) up or down according to band_step_flags bit 2.
+0x0ba7c		code	softkey_get_active_func_id	stock-binary	docs/main-controls.md	Returns the currently focused function ID (from F-LIST cursor, active toast, or selected A/B/C soft key).
+0x0ba8c		code	softkey_get_focused_func_id	stock-binary	docs/main-controls.md	Returns the focused A/B/C soft-key function ID for toast overlay rendering in panel_build_toast_overlay.
+0x0baa0		code	softkey_slot_func_lookup	stock-binary	docs/main-controls.md	4-way inline switch returning the function ID bound to active soft-key slot 0..2 (0xff8ced bits 1..0).
+0x0bae4		code	softkey_get_temp_func_id	stock-binary	docs/main-controls.md	Returns the temporary active function ID at 0xff2426.
+0x0bb00		code	softkey_focus_or_clear_toast	stock-binary	docs/main-controls.md	Clears toast overlay when zero flag set, otherwise commits soft-key focus via softkey_focus_commit.
+0x0bb08		code	softkey_focus_commit	stock-binary	docs/main-controls.md	Arms soft-key focus timer and selects matching A/B/C slot in 0xff8ced, persisting via fram_save_setting_16c.
+0x0bb1e		code	softkey_select_saved_slot	stock-binary	docs/main-controls.md	Selects slot 0xff2427 via softkey_select_slot, sets bit 5 of 0xff8ced, and saves to FRAM.
+0x0bb36		code	softkey_assign_and_save	stock-binary	docs/main-controls.md	Focuses or assigns a function ID to soft-key slot A/B/C and saves setting 0xff8ced to FRAM.
+0x0bbb8		code	softkey_select_slot	stock-binary	docs/main-controls.md	Writes active soft-key slot index (0..2) into 0xff8ced bits 1..0 and calls fram_save_setting_16c.
+0x0bbd6		code	softkey_validate_active_slot	stock-binary	docs/main-controls.md	Validates the active A/B/C soft-key function for the current operating mode inside vfo_frequency_synth_task.
+0x0bbf2		code	softkey_sync_func_selection	stock-binary	docs/main-controls.md	Updates soft-key slot focus when an F-LIST function outside A/B/C is activated.
+0x0bc1c		code	softkey_cycle_valid_slot	stock-binary	docs/main-controls.md	Cycles through soft-key slots A/B/C to find a function valid for the current mode and saves 0xff8ced.
+0x0bcb6		code	softkey_clear_temp_and_arm	stock-binary	docs/main-controls.md	Clears temporary function flag bit 1 of 0xff2024 and arms the 200-tick focus timer.
+0x0bcbe		code	softkey_focus_timer_arm	stock-binary	docs/main-controls.md	Arms the 200-tick soft-key/toast focus timer (0xff247a) unless suppressed by CAT flag bit 6.
+0x0bcf0		code	softkey_focus_timer_tick	stock-binary	docs/main-controls.md	Decrements the 200-tick soft-key focus timer (0xff247a) inside scheduler_and_timers_task.
+0x0be0a		code	multi_knob_clear_temp_toast	stock-binary	docs/main-controls.md	Clears temporary toast overlay when toast ID 0xff2c2d == 7 on MULTI knob or key activity.
+0x0bf8c		code	knob_step_u8_wrap	stock-binary	docs/main-controls.md	Steps an 8-bit parameter up or down with wrap-around according to band_step_flags bit 2.
+0x0c82e		code	knob_step_u8_min0_a	stock-binary	docs/main-controls.md	Thunk invoking knob_step_u8_clamped with minimum bound 0 from multi_knob_adjust_dispatch.
+0x0c834		code	knob_step_u8_min0_b	stock-binary	docs/main-controls.md	Thunk invoking knob_step_u8_clamped with minimum bound 0 from multi_knob_adjust_dispatch.
+0x0c83a		code	knob_step_u8_min0_c	stock-binary	docs/main-controls.md	Thunk invoking knob_step_u8_clamped with minimum bound 0 from multi_knob_adjust_dispatch.
+0x0c840		code	knob_step_u8_min1	stock-binary	docs/main-controls.md	Thunk invoking knob_step_u8_clamped with minimum bound 1 from multi_knob_adjust_dispatch.
+0x0c846		code	knob_step_nibble_0_to_15	stock-binary	docs/main-controls.md	Steps a low-nibble parameter clamped to 0..15 according to band_step_flags bit 2.
+0x0c84e		code	knob_step_nibble_0_to_10	stock-binary	docs/main-controls.md	Steps a low-nibble parameter clamped to 0..10 according to band_step_flags bit 2.
+0x0c856		code	knob_step_u8_min0_d	stock-binary	docs/main-controls.md	Thunk invoking knob_step_u8_clamped with minimum bound 0 from multi_knob_adjust_dispatch.
+0x0c85c		code	knob_step_u8_clamped	stock-binary	docs/main-controls.md	Steps an unsigned 8-bit value up or down clamped between min and max bounds.
+0x0c88e		code	knob_step_u16_clamped	stock-binary	docs/main-controls.md	Steps an unsigned 16-bit value up or down clamped to upper bound.
+0x0c8ac		code	knob_step_signed_i8	stock-binary	docs/main-controls.md	Steps a signed 8-bit offset (such as APF/Contour) clamped to symmetric bounds.
+0x0c8e2		code	knob_step_if_shift_20hz	stock-binary	docs/main-controls.md	Steps signed 16-bit IF shift by +/-20 Hz clamped to +/-1200 Hz (0xfb4f..0x04b0).
+0x0c926		code	cat_tx_power_limit_apply	stock-binary	docs/main-controls.md	Loads active VFO and clamps TX power limit for CAT command dispatch via tx_power_limit_clamp.
+0x0c934		code	tx_power_limit_clamp	stock-binary	docs/main-controls.md	Clamps TX power setting by hardware jumper_config_lo region/power variant.
+0x0c98c		code	tx_power_default_for_region	stock-binary	docs/main-controls.md	Returns factory default TX power limit for hardware jumper_config_lo region variant (used by menu_item_is_default/reset_default).
+0x0c9c0		code	band_step_up	stock-binary	docs/main-controls.md	Steps active VFO up to the next amateur band, saving current VFO to FRAM and updating band index.
+0x0ca7a		code	band_step_down	stock-binary	docs/main-controls.md	Steps active VFO down to the previous amateur band, saving current VFO to FRAM and updating band index.
+0x0cb48		code	memory_channel_step_n	stock-binary	docs/main-controls.md	Repeats memory_channel_step_up or memory_channel_step_down N times based on band_step_flags bit 2.
+0x0cb66		code	memory_channel_step_up	stock-binary	docs/main-controls.md	Advances active memory channel to the next occupied slot within the active group or full bank.
+0x0cbec		code	memory_channel_step_down	stock-binary	docs/main-controls.md	Decrements active memory channel to the previous occupied slot within the active group or full bank.
+0x0cca8		code	memory_group_get_bounds	stock-binary	docs/main-controls.md	Computes [start, end] channel bounds for the current memory group (or full bank when group mode is off).
+0x0cd2e		code	memory_group_from_channel	stock-binary	docs/main-controls.md	Maps active memory channel index (0..98, PMS 99..116, 5 MHz 117..129, EMG 130+) to memory group ID (1..8).
+0x0cd6c		code	memory_group_step_n	stock-binary	docs/main-controls.md	Repeats memory_group_step_up or memory_group_step_down N times based on band_step_flags bit 2.
+0x0cd8a		code	memory_group_step_up	stock-binary	docs/main-controls.md	Advances to the first occupied channel in the next memory group.
+0x0cdee		code	memory_group_step_down	stock-binary	docs/main-controls.md	Moves to the first occupied channel in the previous memory group.
+0x0ce6a		code	memory_group_offset_sum	stock-binary	docs/main-controls.md	Sums group sizes from 0xff8d66 to locate the starting channel index of a memory group.
+0x0d174		code	mic_adc_key_scan_tick	stock-binary	docs/main-controls.md	Decodes microphone keypad/UP-DWN/FAST resistor ladder ADC reading (0xff243a) via threshold table 0x0d1dc.

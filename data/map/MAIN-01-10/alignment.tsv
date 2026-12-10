@@ -1,0 +1,17 @@
+address	size	kind	name	evidence	source	note
+0x0d5e4		code	alignment_item_setup_thunk	stock-binary	docs/main-controls.md	Thunk invoking alignment_item_apply_setup from alignment_item_scroll and CAT command dispatch.
+0x0d5ea		code	alignment_value_adjust_thunk	stock-binary	docs/main-controls.md	Thunk invoking alignment_value_adjust_dispatch from multi_knob_route_dispatch and rf_sql_encoder_update.
+0x0d5f0		code	alignment_store_fwd_power_sample	stock-binary	docs/main-controls.md	Captures adc_fwd_power_raw into alignment table 0xff8c92 when TX gate is active on power calibration items.
+0x0d62e		code	alignment_commit_current_item	stock-binary	docs/main-controls.md	Commits live ADC/meter readings (VDD, S-meter, TX power, etc.) for the active service alignment item.
+0x0d6f6		code	alignment_tx_led_check	stock-binary	docs/main-controls.md	Service alignment status check called by panel_update_led_status, tx_rx_sequencer_task, and tx_carrier_gate_update.
+0x0d700		code	alignment_capture_rf_gain	stock-binary	docs/main-controls.md	Captures calibration sample via alignment_meter_capture_raw for alignment items 0x24..0x25.
+0x0d726		code	alignment_capture_id_meter	stock-binary	docs/main-controls.md	Captures PA drain current ID calibration sample for alignment item 0xde inside meter_update_id.
+0x0d744		code	alignment_capture_comp_meter	stock-binary	docs/main-controls.md	Captures TX speech processor COMP calibration sample for alignment items 0xdf..0xe1 inside meter_calc_comp.
+0x0d76e		code	alignment_capture_type_15	stock-binary	docs/main-controls.md	Captures calibration reading via alignment_meter_capture_raw when alignment item class == 0x15.
+0x0d78c		code	alignment_capture_type_09	stock-binary	docs/main-controls.md	Captures calibration reading via alignment_meter_capture_raw when alignment item class == 0x09.
+0x0d7a6		code	alignment_meter_capture_raw	stock-binary	docs/main-controls.md	Shared calibration sample latch called by alignment_capture_* hooks when radio_mode_flags bit 7 (service mode) is set.
+0x0d7ae		code	alignment_capture_smeter_low	stock-binary	docs/main-controls.md	Captures S-meter low-level calibration sample (item class 0x01) inside meter_calc_rx_smeter.
+0x0d7d6		code	alignment_capture_smeter_high	stock-binary	docs/main-controls.md	Captures S-meter high-level calibration sample (item class 0x02) inside meter_calc_rx_smeter.
+0x0d7fe		code	alignment_item_lookup_meta	stock-binary	docs/main-controls.md	Looks up service alignment item metadata and calibration class from alignment_item_number (7 callers).
+0x0d996		code	alignment_value_adjust_dispatch	stock-binary	docs/main-controls.md	Dispatches MULTI/RF-SQL encoder adjustments for alignment_item_number via inline switch dispatcher 0x2a6ac.
+0x0dd7c		code	alignment_item_apply_setup	stock-binary	docs/main-controls.md	Applies per-item 10-byte service alignment setup record from table 0x0deb0 (band, VFO-A/B, mode, and synthesis refresh).
