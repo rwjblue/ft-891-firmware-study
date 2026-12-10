@@ -32,7 +32,7 @@ address	size	kind	name	evidence	source	note
 0x11817280		code	dsp_pinmux_spi1_init	stock-binary	docs/dsp.md	Configures SYSCFG PINMUX5 for SPI1 pins.
 0x11817360		code	c6xabi_pop_rts	stock-binary	docs/dsp.md	TI CGT -ms out-of-line epilog helper (43 callers): restores B3:B2, A11:A10, B11:B10, A13:A12, B13:B12, A15:A14, B14 and returns via B3.
 0x11817380		code	c6xabi_push_rts	stock-binary	docs/dsp.md	TI CGT -ms out-of-line prolog helper (44 callers via CALLP ..., A3): saves B14, A15:A14, B13:B12, A13:A12, B11:B10, A11:A10, B3:B2 and returns via B.S2 A3.
-0x11835d28	4	ram	dsp_near_data_base	stock-binary	docs/dsp.md	TI C6000 near-data pointer (DP / B14) initialized once in dsp_entry_c_int00 (0x11816f0c..0x11816f10).
+0x11835d28	2	ram	dsp_near_data_base	stock-binary	docs/dsp.md	TI C6000 near-data pointer (DP / B14) initialized once in dsp_entry_c_int00 (0x11816f0c..0x11816f10); also holds a 16-bit TX baseband state slot cleared in dsp_tx_baseband_init.
 0x11835db0	4	ram	dsp_mcasp0_err_count	stock-binary	docs/dsp.md	McASP0 error counter incremented in dsp_isr_int8 (B14 + 0x88).
 0x11835db4	4	ram	dsp_mcasp0_rx_stat_last	stock-binary	docs/dsp.md	Last McASP0 RX status word latched in dsp_isr_int8 (B14 + 0x8c).
 0x11835db8	4	ram	dsp_mcasp0_tx_stat_last	stock-binary	docs/dsp.md	Last McASP0 TX status word latched in dsp_isr_int8 (B14 + 0x90).
