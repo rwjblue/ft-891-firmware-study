@@ -1,0 +1,67 @@
+address	size	kind	name	evidence	source	note
+0x11820000	8192	ram	dsp_auto_notch_work_buf	stock-binary	docs/dsp.md	2048-float Auto Notch (DNF) working buffer (0x11820000..0x11821fff; +0x1c used by dsp_auto_notch_adapt).
+0x11822000	3612	ram	dsp_auto_notch_bank0	stock-binary	docs/dsp.md	Auto Notch (DNF) primary 0xe1c-byte state/filter bank zeroed by dsp_memset in dsp_auto_notch_init.
+0x11822e1c	3612	ram	dsp_auto_notch_bank1	stock-binary	docs/dsp.md	Auto Notch (DNF) secondary 0xe1c-byte state/filter bank zeroed by dsp_memset in dsp_auto_notch_init.
+0x11823c38	64	ram	dsp_auto_notch_adapt_head	stock-binary	docs/dsp.md	64-byte Auto Notch (DNF) LMS adaptation header zeroed in dsp_auto_notch_init ahead of delay ring.
+0x11823c78	8192	ram	dsp_auto_notch_delay_ring	stock-binary	docs/dsp.md	2048-float Auto Notch (DNF) circular delay line indexed by dsp_auto_notch_ring_idx (& 0x7ff).
+0x11825c78	14	ram	dsp_tx_rx_switch_state	stock-binary	docs/dsp.md	TX/RX GPIO debounce and previous-state fields inside the 0x28-byte 0x11825c78 block (before dsp_tx_active_flag).
+0x11825c88	20	ram	dsp_audio_pipeline_sync_state	stock-binary	docs/dsp.md	Audio pipeline frame-sync, mute, and fade state fields between dsp_tx_active_flag and dsp_audio_frame_ready.
+0x11825c9e	2	ram	dsp_tx_rx_mute_countdown	stock-binary	docs/dsp.md	16-bit TX/RX transition mute countdown initialized to 0x1e0 (480) in dsp_tx_rx_switch_check.
+0x11825ca0	512	ram	dsp_edma_rx_dma_buf	stock-binary	docs/dsp.md	Two 256-byte McASP0 RX EDMA ping-pong half-buffers (0x11825ca0 and 0x11825da0) zeroed in dsp_audio_pipeline_init.
+0x11825ea0	512	ram	dsp_edma_rx_scratch_buf	stock-binary	docs/dsp.md	Four 128-byte RX DMA unpack/scratch blocks (0x11825ea0..0x1182609f) used by dsp_isr_int5.
+0x118260a0	1024	ram	dsp_edma_tx_dma_buf	stock-binary	docs/dsp.md	Two 512-byte McASP0 TX EDMA ping-pong half-buffers (0x118260a0 and 0x118262a0) initialized in dsp_audio_pipeline_init.
+0x118264a0	3072	ram	dsp_if_rx_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte IF RX ping-pong staging buffers (0x118264a0 and 0x11826aa0) filled by dsp_isr_int5.
+0x118270a0	3072	ram	dsp_af_work_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte baseband RX/demod working buffers (0x118270a0 and 0x118276a0) used by dsp_main_process_task and dsp_rx_demod_ssb_run.
+0x11827ca0	3072	ram	dsp_if_tx_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte IF TX ping-pong staging buffers (0x11827ca0 and 0x118282a0) drained by dsp_isr_int5.
+0x118288a0	8192	ram	dsp_fft_work_buf	stock-binary	docs/dsp.md	2048-float shared radix-2 FFT buffer cleared by dsp_fft_buf_clear and used by dsp_ctcss_detect and dsp_cw_zerobeat_fft_run.
+0x1182a8a0	2048	ram	dsp_af_delay_ring_buf	stock-binary	docs/dsp.md	512-float circular AF delay ring indexed by dsp_af_delay_ring_wr_idx and dsp_af_delay_ring_rd_idx.
+0x1182b0a0	112	ram	dsp_apf_control_state	stock-binary	docs/dsp.md	112-byte CW APF cached parameter and control struct used by dsp_apf_init/update/process.
+0x1182c4bc	2848	ram	dsp_apf_filter_state	stock-binary	docs/dsp.md	0xb20-byte CW APF biquad coefficient and history block zeroed by dsp_memset in dsp_apf_init.
+0x1182dba2	1994	ram	dsp_rx_if_filter_state_buf	stock-binary	docs/dsp.md	Remainder of the 0x7e0-byte RX IF filter state block (0x1182db8c..0x1182e36b) after dsp_rx_filter_cached_widths.
+0x1182e370	384	ram	dsp_rx_if_filter_stage_table	stock-binary	docs/dsp.md	384-byte active RX IF filter stage/history array updated by dsp_rx_if_filter_mode_change, ssb_build, and fm_width.
+0x1182e540	56	ram	dsp_ctcss_state	stock-binary	docs/dsp.md	CTCSS 4-section biquad history (0x1182e540..0x1182e55f) and tone detector state (0x1182e560..0x1182e577).
+0x1182e578	4096	ram	dsp_ctcss_sample_buf	stock-binary	docs/dsp.md	1024-float CTCSS sample accumulation buffer zeroed in dsp_ctcss_init and filled by dsp_ctcss_tap_run.
+0x1182f578	96	ram	dsp_dnr_state	stock-binary	docs/dsp.md	96-byte Digital Noise Reduction (DNR) biquad history and parameter state zeroed in dsp_dnr_init.
+0x1182f5d8	1024	ram	dsp_dnr_frame_buf	stock-binary	docs/dsp.md	256-float DNR time-domain frame buffer (0x1182f5d8..0x1182f9d7).
+0x1182f9d8	512	ram	dsp_dnr_noise_est_buf	stock-binary	docs/dsp.md	128-float DNR noise-floor spectrum estimate buffer zeroed in dsp_dnr_init.
+0x1182fbd8	512	ram	dsp_dnr_gain_buf	stock-binary	docs/dsp.md	128-float DNR spectral attenuation gain buffer zeroed in dsp_dnr_init.
+0x1182fdd8	512	ram	dsp_dnr_overlap_buf	stock-binary	docs/dsp.md	128-float DNR overlap-add buffer zeroed in dsp_dnr_init.
+0x1182ffd8	512	ram	dsp_dnr_window_buf	stock-binary	docs/dsp.md	128-float DNR spectral analysis buffer updated in dsp_dnr_update.
+0x118301d8	512	ram	dsp_dnr_scratch_buf	stock-binary	docs/dsp.md	128-float DNR auxiliary spectrum buffer updated in dsp_dnr_update.
+0x118303d8	2864	ram	dsp_nb_state_buf	stock-binary	docs/dsp.md	IF Noise Blanker state struct and working/history buffers (0x118303d8..0x11830f07) initialized in dsp_nb_init.
+0x11830f20	72	ram	dsp_nb_biquad_hist	stock-binary	docs/dsp.md	IF Noise Blanker biquad history tail cleared in dsp_nb_init ahead of dsp_rx_if_post_biquad_b.
+0x11831020	304	ram	dsp_af_biquad_hist_buf	stock-binary	docs/dsp.md	AF chain output biquad history and resampler scratch cleared in dsp_af_fir_resampler_reset and dsp_af_output_biquad_reset.
+0x118311e0	288	ram	dsp_af_fir_tx_delay_buf	stock-binary	docs/dsp.md	72-float TX baseband 71-tap FIR delay line passed to dsp_fir_init in dsp_af_fir_resampler_reset.
+0x11831300	284	ram	dsp_af_fir_rx_delay_buf	stock-binary	docs/dsp.md	71-float RX AF 71-tap FIR delay line passed to dsp_fir_init in dsp_af_fir_resampler_reset.
+0x1183141c	16	ram	dsp_af_fir_tx_desc	stock-binary	docs/dsp.md	16-byte TX baseband FIR descriptor initialized by dsp_fir_init and stored in dsp_af_fir_tx_handle.
+0x1183142c	20	ram	dsp_af_fir_rx_desc	stock-binary	docs/dsp.md	RX AF FIR descriptor initialized by dsp_fir_init and stored in dsp_af_fir_rx_handle (with 4-byte alignment pad).
+0x11831440	310	ram	dsp_af_fir_ring_buf	stock-binary	docs/dsp.md	AF FIR staging ring indexed by dsp_af_fir_ring_wr_idx and dsp_af_fir_ring_rd_idx.
+0x11831576	10	ram	dsp_tx_passband_state	stock-binary	docs/dsp.md	10-byte TX passband cached mode/width state used by dsp_tx_passband_run.
+0x11831580	128	ram	dsp_af_stage_clear_buf	stock-binary	docs/dsp.md	128-byte AF/TX passband biquad history buffer cleared by dsp_af_stage_buf_clear.
+0x11831de8	544	ram	dsp_nb_history_buf	stock-binary	docs/dsp.md	544-byte IF Noise Blanker delay/history ring (0x11831de8..0x11832007) zeroed by dsp_nb_history_init.
+0x1183220e	20	ram	dsp_dvs_uart_notify_state	stock-binary	docs/dsp.md	20-byte DVS async 0xc7 notification flag/counter block shared by dsp_dvs_*, dsp_isr_int5, and dsp_uart0_cmd_task.
+0x11832228	8	ram	dsp_tx_baseband_fir_state	stock-binary	docs/dsp.md	8-byte TX baseband / AF FIR scratch state used by dsp_af_fir_resampler_reset and dsp_tx_baseband_run.
+0x11832230	256	ram	dsp_tx_baseband_buf_a	stock-binary	docs/dsp.md	64-float TX baseband working buffer A zeroed by dsp_tx_baseband_init.
+0x11832330	256	ram	dsp_tx_baseband_ring_buf	stock-binary	docs/dsp.md	64-float TX baseband energy ring indexed by dsp_tx_baseband_ring_idx (& 0x3f).
+0x11832430	232	ram	dsp_manual_notch_bank0	stock-binary	docs/dsp.md	Primary 0xe8-byte IF Manual Notch biquad bank zeroed by dsp_memset in dsp_manual_notch_init.
+0x11832518	232	ram	dsp_manual_notch_bank1	stock-binary	docs/dsp.md	Secondary 0xe8-byte IF Manual Notch biquad bank zeroed by dsp_memset in dsp_manual_notch_init.
+0x11832600	208	ram	dsp_rx_demod_fm_state_buf	stock-binary	docs/dsp.md	208-byte FM quadrature discriminator delay and biquad history zeroed in dsp_rx_demod_fm_init.
+0x118329d0	2	ram	dsp_scope_state_hdr	stock-binary	docs/dsp.md	First 2 bytes of the 0x68-byte scope state block cleared in dsp_scope_state_init (before dsp_scope_active_flag).
+0x118329d4	100	ram	dsp_scope_filter_state	stock-binary	docs/dsp.md	Remaining 100 bytes of the 0x68-byte scope state block (0x118329d4..0x11832a37) cleared in dsp_scope_state_init.
+0x11832b8c	28	ram	dsp_tx_proc_compress_hist	stock-binary	docs/dsp.md	28-byte TX speech-processor compression history immediately following dsp_tx_proc_state.
+0x11832c78	116	ram	dsp_af_manual_notch_bank0	stock-binary	docs/dsp.md	Primary 0x74-byte AM/FM baseband manual notch bank zeroed by dsp_memset in dsp_af_manual_notch_init.
+0x11832cec	116	ram	dsp_af_manual_notch_bank1	stock-binary	docs/dsp.md	Secondary 0x74-byte AM/FM baseband manual notch bank zeroed by dsp_memset in dsp_af_manual_notch_init.
+0x11832d60	216	ram	dsp_tx_eq_state	stock-binary	docs/dsp.md	216-byte 3-band TX parametric EQ state and biquad history initialized in dsp_tx_eq_init.
+0x11832eb0	36	ram	dsp_cw_zerobeat_state	stock-binary	docs/dsp.md	0x24-byte CW zero-beat FFT control struct zeroed by dsp_memset in dsp_cw_zerobeat_init.
+0x11832ed8	48	ram	dsp_cw_zerobeat_biquad_hist	stock-binary	docs/dsp.md	48-byte CW zero-beat 6-section biquad history zeroed in dsp_cw_zerobeat_init and stepped in dsp_cw_zerobeat_fft_run.
+0x118330a8	96	ram	dsp_rx_lcut_state	stock-binary	docs/dsp.md	0x60-byte RX Low-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_lcut_init.
+0x11833108	96	ram	dsp_rx_hcut_state	stock-binary	docs/dsp.md	0x60-byte RX High-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_hcut_init.
+0x11833168	64	ram	dsp_rx_demod_ssb_state	stock-binary	docs/dsp.md	64-byte SSB/CW/RTTY/DATA quadrature product demodulator state initialized in dsp_rx_demod_ssb_init.
+0x11833208	16	ram	dsp_fm_tx_preemph_hist	stock-binary	docs/dsp.md	16-byte FM TX pre-emphasis biquad history zeroed in dsp_tx_mod_fm_init and stepped in dsp_fm_tx_preemph_run.
+0x118332b8	72	ram	dsp_contour_state	stock-binary	docs/dsp.md	72-byte RX Contour cached parameters, coefficients, and biquad history initialized in dsp_contour_init.
+0x11833328	32	ram	dsp_dvs_flash_io_buf	stock-binary	docs/dsp.md	32-byte DVS NOR flash read/write staging buffer used by dsp_dvs_flash_read and dsp_dvs_flash_write.
+0x11833348	64	ram	dsp_spi1_rssi_ring_buf	stock-binary	docs/dsp.md	16-word SPI1 RSSI sample ring buffer written by dsp_isr_int7.
+0x118333b8	24	ram	dsp_rx_demod_am_state	stock-binary	docs/dsp.md	24-byte AM RX demodulator state zeroed in dsp_rx_demod_am_init.
+0x118333d0	16	ram	dsp_tx_mod_ssb_state	stock-binary	docs/dsp.md	16-byte SSB TX modulator working state used by dsp_tx_mod_ssb_init/run.
+0x11833410	12	ram	dsp_fm_tx_ctcss_state	stock-binary	docs/dsp.md	12-byte FM TX CTCSS subtone generator state used by dsp_fm_tx_ctcss_gen.
+0x11833428	8	ram	dsp_tx_mod_am_dc_blocker_state	stock-binary	docs/dsp.md	8-byte AM TX modulator DC blocker state zeroed in dsp_tx_mod_am_init and passed to dsp_dc_blocker_step.
