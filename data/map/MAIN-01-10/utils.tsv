@@ -1,0 +1,35 @@
+address	size	kind	name	evidence	source	note
+0x3988		code	vfo_mark_fram_dirty	stock-binary	docs/main-architecture.md	Marks active VFO-A (bit 7) or VFO-B (bit 5) dirty in dial_motion_flags for deferred FRAM persistence.
+0x3a1a		code	vfo_load_active	stock-binary	docs/main-architecture.md	Loads TX VFO when transmitting in split mode, otherwise RX VFO, into the 90-byte working buffer at operating_mode.
+0x3a24		code	vfo_load_tx	stock-binary	docs/main-architecture.md	Loads opposite VFO when split (proc_eq_and_split_flags bit 4) is active, otherwise RX VFO, into the working buffer.
+0x3a52		code	vfo_load_rx	stock-binary	docs/main-architecture.md	Loads VFO-A or VFO-B into the 90-byte working buffer based on proc_eq_and_split_flags bit 7.
+0x3a5e		code	vfo_load_opposite	stock-binary	docs/main-architecture.md	Loads the non-active VFO (VFO-B if VFO-A is active, or VFO-A if VFO-B is active) into the working buffer.
+0x3a74		code	vfo_load_a	stock-binary	docs/main-architecture.md	Copies 90 bytes from vfo_a_record (0xff20ca) to operating_mode (0xff2070) and clears vfo_synth_flags bit 3.
+0x3a84		code	vfo_load_b	stock-binary	docs/main-architecture.md	Copies 90 bytes from vfo_b_record (0xff2124) to operating_mode (0xff2070) and sets vfo_synth_flags bit 3.
+0x3aa6		code	vfo_store_working	stock-binary	docs/main-architecture.md	Copies 90 bytes from operating_mode (0xff2070) back to vfo_a_record or vfo_b_record based on vfo_synth_flags bit 3.
+0x3b7e		code	vfo_mark_dirty	stock-binary	docs/main-architecture.md	Sets vfo_synth_flags bit 5 to trigger vfo_frequency_synth_task on the next main-loop pass.
+0x3b8c		code	vfo_apply_and_refresh	stock-binary	docs/main-architecture.md	Calls vfo_apply and falls through into vfo_mark_full_refresh.
+0x3b90		code	vfo_mark_full_refresh	stock-binary	docs/main-architecture.md	Sets vfo_synth_flags bit 7 and triggers hardware refresh helper 0x2c8d6.
+0x3bea		code	mode_is_memory_only	stock-binary	docs/main-architecture.md	Tests whether vfo_memory_mode_flags indicates plain memory mode (bit 6 set, bits 1..5 clear).
+0x3eea		code	mode_is_fm	stock-binary	docs/main-architecture.md	Tests whether the active operating mode class is FM (5).
+0x3fdc		code	popup_clear_if_active	stock-binary	docs/main-architecture.md	Dismisses the active popup dialog via 0x4024 when 0xff2031 bit 3 is set.
+0x6e5a		code	get_active_memory_channel	stock-binary	docs/main-architecture.md	Returns the current memory channel index byte at 0xff8e37.
+0x8816		code	tuner_sync_enable_state	stock-binary	docs/main-architecture.md	Synchronizes tuner_active_flags bit 0 and external tuner request bits with tuner readiness.
+0x8bec		code	monitor_is_enabled	stock-binary	docs/main-architecture.md	Returns whether TX monitor is enabled for the active operating mode (11-way mode switch).
+0x9a64		code	agc_get_mode_state	stock-binary	docs/main-architecture.md	Returns the active operating mode's AGC/filter status byte (11-way mode switch).
+0xbc9e		code	toast_overlay_clear_if_active	stock-binary	docs/main-architecture.md	Calls toast_overlay_clear when toast countdown 0xff247a is nonzero.
+0xbcdc		code	toast_overlay_clear	stock-binary	docs/main-architecture.md	Clears toast active bit 1 of 0xff2024 and zeroes toast countdown 0xff247a.
+0x24024		code	copy_toast_text_entry	stock-binary	docs/main-architecture.md	Copies one 14-byte toast string entry from the table at 0x2403a using memcpy_bytes.
+0x26952		code	get_operating_mode_id	stock-binary	docs/main-architecture.md	Returns operating_mode & 0x0f (highest-fan-in utility in MAIN, 58 callers).
+0x2695c		code	get_effective_tx_mode_id	stock-binary	docs/main-architecture.md	Forces effective mode code to CW (2) during tune/spot/carrier TX conditions.
+0x269d6		code	get_effective_rx_mode_id	stock-binary	docs/main-architecture.md	Resolves effective RX mode code accounting for BFO/sideband inversion settings.
+0x27c5e		code	bcd2_to_bin	stock-binary	docs/main-architecture.md	2-digit packed BCD to binary entry into bcd_to_bin.
+0x27c62		code	bcd4_to_bin	stock-binary	docs/main-architecture.md	4-digit packed BCD to binary entry into bcd_to_bin.
+0x27c68		code	bcd_to_bin	stock-binary	docs/main-architecture.md	Converts packed BCD digits to unsigned binary integer.
+0x2a6c8		code	bin16_to_bcd	stock-binary	docs/main-architecture.md	Converts 16-bit unsigned integer in r0 to packed BCD in r1/r4 using daa and table 0x2a70c.
+0x2a6cc		code	bin8_to_bcd	stock-binary	docs/main-architecture.md	Converts 8-bit unsigned integer in r0 to packed BCD in r1 sharing the daa loop with bin16_to_bcd.
+0x2a7d6		code	memcpy_bytes	stock-binary	docs/main-architecture.md	Copies r0h bytes from er1 to er2 (37 callers across MAIN).
+0x2a7fa		code	memcmp_and_copy	stock-binary	docs/main-architecture.md	Compares r3 bytes between er1 and er2; copies er1 to er2 if any byte differs.
+0x2b0e4		code	memory_channel_restore_temp	stock-binary	docs/main-architecture.md	Clears temporary memory-view flag (0xff201a bit 6), restores memory channel index from 0xff23c2, and saves to FRAM.
+0xff20ca	90	ram	vfo_a_record	stock-binary	docs/main-architecture.md	90-byte VFO-A state record copied to and from operating_mode (0xff2070) by vfo_load_a and vfo_store_working.
+0xff2124	90	ram	vfo_b_record	stock-binary	docs/main-architecture.md	90-byte VFO-B state record copied to and from operating_mode (0xff2070) by vfo_load_b and vfo_store_working.

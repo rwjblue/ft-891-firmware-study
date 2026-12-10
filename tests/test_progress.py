@@ -1,5 +1,6 @@
 """Verify clean-room progress snapshots and the offline progress CLI."""
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -139,7 +140,7 @@ call_fixup_injection = 1
                 (
                     "bad_bytes_sum",
                     "MAIN-01-10.toml",
-                    good.replace("undefined = 29849", "undefined = 29850"),
+                    re.sub(r"undefined = \d+", "undefined = 1", good, count=1),
                     "does not sum to bytes.used",
                 ),
                 (

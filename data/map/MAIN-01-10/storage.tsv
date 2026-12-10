@@ -1,0 +1,13 @@
+address	size	kind	name	evidence	source	note
+0x266e		code	fram_save_vfo_mode_flags	stock-binary	docs/main-architecture.md	Saves 2 bytes (vfo_memory_mode_flags and 0xff8cd1) to SPI FRAM address 0x150 via fram_write_block.
+0x2682		code	fram_save_fast_lock_flags	stock-binary	docs/main-architecture.md	Saves 2 bytes (fast_and_lock_flags and proc_eq_and_split_flags) to SPI FRAM address 0x152 via fram_write_block.
+0x2728		code	fram_save_setting_16c	stock-binary	docs/main-architecture.md	Saves 2 bytes to SPI FRAM address 0x16c via fram_write_block.
+0x2b72		code	vfo_save_active_to_fram	stock-binary	docs/main-architecture.md	Persists the active VFO, memory, QMB, PMS, or HOME record to its backing SPI FRAM offset.
+0x2c2c		code	vfo_flush_to_fram	stock-binary	docs/main-architecture.md	Flushes dirty VFO-A, VFO-B, or memory state flagged in dial_motion_flags bits 7..4 to SPI FRAM.
+0x312e		code	fram_save_memory_channel	stock-binary	docs/main-architecture.md	Writes active memory channel index (0xff8e37) to SPI FRAM address 0x273b via fram_write_byte.
+0x3762		code	fram_read_byte	stock-binary	docs/main-architecture.md	Reads 1 byte from SPI FRAM (16-bit address, SPI opcode 0x03) with IRQ2 masked.
+0x379c		code	fram_read_block	stock-binary	docs/main-architecture.md	Services watchdog and reads r2 bytes from SPI FRAM (opcode 0x03) into er3 with IRQ2 masked.
+0x37e2		code	fram_write_byte	stock-binary	docs/main-architecture.md	Unprotects SPI FRAM (WREN/WRSR 0x02), writes 1 byte (opcode 0x02), re-protects (WRSR 0x0e/WRDI) with IRQ2 masked.
+0x387c		code	fram_write_block	stock-binary	docs/main-architecture.md	Services watchdog, unprotects SPI FRAM, writes r2 bytes from er3 (opcode 0x02), and re-protects with IRQ2 masked.
+0x391c		code	fram_spi_write_byte	stock-binary	docs/main-architecture.md	Bit-bangs one MSB-first SPI byte out on Port F (io_pfdr bit 1=MOSI, bit 3=SCK).
+0x3954		code	fram_spi_read_byte	stock-binary	docs/main-architecture.md	Bit-bangs one MSB-first SPI byte in from Port F (io_portf bit 4=MISO, io_pfdr bit 3=SCK).
