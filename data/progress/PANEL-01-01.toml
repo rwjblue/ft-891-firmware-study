@@ -1,0 +1,67 @@
+# Aggregate, clean-room static-analysis milestone snapshot for PANEL 01-01.
+# Generated from a private decomp-export board directory with:
+#   mise run study progress --update-from "$DECOMP/decomp"
+# Contains integer counts, tool versions and digests only — no code or strings.
+
+format_version = 1
+board = "PANEL"
+version = "01-01"
+image_sha256 = "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef"
+study_commit = "57eecd00d9683f42b4f81182325b4c5391de0f2f"
+map_sha256 = "19ef519dfc77c65105584b853871e725839494b633f001d5d1f654d705122055"
+ghidra_version = "12.2"
+processor_module = "http:ft891-h8"
+processor_module_version = "1.1.0-ghidra12.2"
+
+[counts]
+calls = 585
+data_refs = 1870
+failed = 0
+functions = 169
+inline_call_sites = 3
+inline_handler_entries = 23
+inline_switch_sites = 3
+map_named = 169
+noreturn = 1
+ok = 169
+strings = 255
+timeout = 0
+top_called_min_callers = 10
+top_called_named = 6
+top_called_total = 6
+undefined_ranges = 90
+warnings = 25
+
+[bytes]
+defined_data = 4915
+free = 342473
+functions = 20974
+map_named_functions = 20974
+other_code = 24
+total = 393216
+undefined = 24830
+used = 50743
+
+[references]
+data_named = 1653
+data_total = 1870
+flash_named = 34
+flash_total = 186
+function_named = 585
+function_total = 585
+io_named = 48
+io_total = 58
+ram_named = 314
+ram_total = 314
+
+[warnings]
+bad_instruction_data = 1
+bad_instruction_truncated = 1
+call_fixup_injection = 3
+indirect_jump_as_call = 1
+inlined_function = 1
+jumptable_not_recovered = 1
+jumptable_switch_variable_missing = 3
+overlapping_globals = 5
+removing_unreachable_block = 6
+stack_pointer_modified = 3

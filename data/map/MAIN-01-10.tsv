@@ -35,7 +35,7 @@ address	size	kind	name	evidence	source	note
 0x1f58f	1	label	cw_default_normal	stock-binary	ft891study/cw.py	Normal fallback code in the selector.
 0x1f59b	1	label	cw_default_narrow	stock-binary	ft891study/cw.py	Narrow fallback code in the selector.
 0x1f59e	34	data	cw_width_words	stock-binary	ft891study/cw.py	17 big-endian width values.
-0x1f66c		code	width_display_lookup	stock-binary	docs/cw-width.md	Entry of the general width-to-Hz lookup.
+0x1f66c		code	width_display_lookup	stock-binary	docs/studies/cw-width.md	Entry of the general width-to-Hz lookup.
 0x1f6ca	8	code	cw_display_index	stock-binary	ft891study/cw.py	CW branch of the display lookup.
 0x1f6cf	1	label	cw_display_bias	stock-binary	ft891study/cw.py	Immediate index adjustment.
 0x1f6d2		label	cw_index_window_end	stock-binary	ft891study/cw.py	Exclusive stop for the reader's index-helper disassembly.
@@ -53,7 +53,7 @@ address	size	kind	name	evidence	source	note
 0x24312		code	status_overlay_no_tuner	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Target when the tuner test is false.
 0x27734	4	code	quick_dial_selector_hook	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/quickdial/README.md	Stock step selector entry redirected by the patch.
 0x2935a		code	mode_change_task	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Original task invoked by the soft-key patch.
-0x2a6aa		code	inline_switch_dispatch	stock-binary	docs/inline-jump-tables.md	Dispatcher for inline switch tables in MAIN.
+0x2a6aa		code	inline_switch_dispatch	stock-binary	docs/ghidra-decomp.md	Dispatcher for inline switch tables in MAIN.
 0x2c7e8		code	dial_shadow_reference	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Reported flash location of the stock dial-shadow reference, not a RAM location.
 0x2e5b8		code	wait_timer_start	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Site reported to arm the WAIT timer.
 0x2eeb4		code	band_step_ready_check	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/bandupdown/README.md	Stock readiness check used before a band step.

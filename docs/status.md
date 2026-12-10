@@ -1,0 +1,116 @@
+# Decompilation progress, coverage and confidence
+
+This page gives an honest accounting of how far the study has come across **MAIN 01-10**, **PANEL 01-01**, and **DSP 02-05** — what has been decompiled, what is named, what is understood and simulated, what is still unknown, and what has (or has not) been tested on real hardware.
+
+Run the live offline report at any time without firmware:
+
+```sh
+mise run study progress
+```
+
+## Four separate kinds of progress
+
+A single "percent complete" number would be misleading in firmware reverse engineering. This study tracks four distinct dimensions and never conflates them:
+
+1. **Mechanical decompilation** — Can Ghidra disassemble every function and decompile it to C without failures or timeouts, with inline jump tables resolved? *(Snapshot counts from private `MANIFEST.toml`, checked in under [`data/progress/`](../data/progress/).)*
+2. **Symbol mapping & naming** — How many functions, RAM variables, I/O registers, and data tables have original names recorded in [`data/map/`](../data/map/)? *(Measured live by `mise run study map --coverage` and milestone snapshots in `data/progress/`.)*
+3. **Behavioral reconstruction & CPU simulation** — Which routines have been reimplemented in original H8 C and verified against stock code in the H8SX simulator? *(Tracked in [`data/reconstruction.toml`](../data/reconstruction.toml) and the case studies.)*
+4. **On-radio bench verification (`bench`)** — What has actually been observed on a physical FT-891? *(Currently **0 map rows** across all three boards.)*
+
+## Board-by-board summary
+
+*Static analysis snapshot baselines: MAIN at commit `c4fee50d`, PANEL at commit `57eecd00` (Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml) and [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml).*
+
+| Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
+| --- | ---: | ---: | ---: |
+| Stock archive member | `AH065_M_V0110.SFL` (546,612 B) | `AH065_P_V0101.SFL` (140,014 B) | `AH065_V0205.dat` (124,260 B) |
+| Decoded flash / Used flash | 393,216 B / 192,814 B (49.0%) | 393,216 B / 50,743 B (12.9%) | Not decoded (0%) |
+| **Mechanical decompile health** | **1,352 / 1,352 ok (100%)** | **169 / 169 ok (100%)** | Not started |
+| Inline jump-table dispatchers | 143 call sites checked (141 switches) | 3 call sites checked (3 switches) | N/A |
+| Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | N/A |
+| **Functions named in `data/map/`** | **38 / 1,352 (2.8%)** | **169 / 169 (100.0%)** | **0** |
+| Named function bytes | 5,858 / 145,820 B (4.0%) | 20,974 / 20,974 B (100.0%) | 0 |
+| High-fan-in functions (≥10 callers) named | **3 / 47 (6.4%)** | **6 / 6 (100.0%)** | 0 |
+| Call-graph edges to named callees | 235 / 5,395 (4.4%) | 585 / 585 (100.0%) | 0 |
+| Undefined bytes in used flash (Ghidra) | 29,849 B (15.5%; 329 ranges) | 24,830 B (48.9%; 90 ranges) | Unknown |
+| Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | 0 |
+| Unique RAM addresses referenced (named) | **36 / 930 (3.9%)** | **314 / 314 (100.0%)** | 0 |
+| Public `study map --coverage` (sized flash rows) | 7,305 / 192,814 B (3.8%) | 3,654 / 50,743 B (7.2%) | 0% |
+| On-radio `bench` rows | **0** | **0** | **0** |
+
+*\*`call-fixups` are Ghidra's expected injection notices where our inline switch-dispatcher hook replaces the stock jump-table call.*
+*†The 10 unnamed PANEL I/O addresses (`0xfffb00`–`0xfffb26`, `0xfffba2`/`0xfffba3`/`0xfffba6`) lie outside the H8SX/1653 Rev. 1.00 manual's register table and are intentionally left unnamed (see [PANEL 01-01 firmware](panel.md)).*
+
+**Bottom line in plain English:**
+- **PANEL `01-01` is completely mapped in static analysis:** All 169 functions (including the 9 indirect glyph renderers), all 585 call edges, and all 314 referenced RAM addresses are named and documented end-to-end in [PANEL 01-01 firmware](panel.md). The remaining ~24.8 KB of undefined flash is largely font/bitmap artwork tables.
+- **MAIN `01-10` is mechanically healthy (1,352/1,352 functions decompile cleanly), but human understanding is still early (~3% of functions named).**
+- **DSP `02-05` is 0% reverse-engineered**, and **0 rows across all three boards are bench-verified on real hardware**.
+- **Note on `study map --coverage`:** Because unsized map rows contribute 0 bytes to `study map --coverage`, that metric measures explicitly sized flash spans (mostly static data tables) rather than named code. Use `mise run study progress` to see both public map bytes and static function/call-graph naming shares together.
+
+## Evidence breakdown across checked-in map rows
+
+Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](sources.md#evidence-levels):
+
+| Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **MAIN 01-10** | 373 | 36 | 8 | 0 | 94\* | 511 |
+| **PANEL 01-01** | 373 | 358 | 28 | 0 | 3 | 762 |
+| **DSP 02-05** | 0 | 0 | 0 | 0 | 0 | 0 |
+
+*\*In MAIN `01-10`, 94 of the 117 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
+
+## Subsystem comprehension matrix
+
+Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Mapped (`stock-binary`)** → **Modeled (`cpu`)** → **Rebuilt in C (`cpu`)** → **Bench-Verified (`bench`)**.
+
+### MAIN 01-10
+
+| Subsystem | Map files | Stage | Highest evidence | Study / C source | What is still unknown |
+| --- | --- | --- | --- | --- | --- |
+| H8SX/1653 I/O registers & vectors | `MAIN-01-10/registers.tsv`, `vectors.tsv` | Mapped | `manual` / `stock-binary` | [Firmware map](firmware-map.md) | Interrupt handler semantics beyond vector target addresses. |
+| Inline switch dispatcher (`0x2a6aa`) | `MAIN-01-10.tsv` | Modeled | `cpu` | [Ghidra & decomp](ghidra-decomp.md#inline-jump-tables) | Semantics of the 143 call sites (141 recovered switches) that use it. |
+| Numbered menus & front-panel labels | `MAIN-01-10.tsv` | Mapped | `stock-binary` | [Operator map](studies/operator-map.md), [`panel_ui.py`](../ft891study/panel_ui.py) | Code that reads/edits most individual menu settings. |
+| CW WIDTH selection & request cache | `MAIN-01-10.tsv` | Modeled | `cpu` | [CW WIDTH](studies/cw-width.md), [`c/cw_width.c`](../c/cw_width.c) | Whether physical DSP preserves audio passband on `CW → SSB → CW`; meaning of bit 7 on the selector's status byte. |
+| Main task loop, mode keys, IF-shift, band/quick-dial, WAIT, voltmeter, scope hooks | `MAIN-01-10.tsv` | Anchored | `upstream` | [Voltmeter C](studies/voltmeter-c.md) (42 B MAIN asm) | Full control flow and independent verification of upstream hook/RAM notes. |
+| Core utilities (44 of 47 high-fan-in functions) | — | Unmapped | — | — | Shared memcpy/string/math/queue/locking primitives called across MAIN. |
+| CAT command parser & handlers | — | Unmapped | — | — | Full command table, parsing, and reply formatting (only 3 upstream hook addresses anchored). |
+| DSP serial/control protocol | — | Unmapped | — | — | Wire framing, queueing, acknowledgment, and filter/mode command set. |
+| RF frontend, PLL/VCO, TX/RX, ADC/ALC/SWR, EEPROM/FRAM, CW keyer, tuner | — | Unmapped | — | — | ~96% of MAIN code and ~96% of referenced RAM. |
+
+### PANEL 01-01
+
+| Subsystem | Map files | Stage | Highest evidence | Study / C source | What is still unknown |
+| --- | --- | --- | --- | --- | --- |
+| H8SX/1653 I/O registers & vectors | `PANEL-01-01/registers.tsv`, `vectors.tsv` | Mapped | `manual` / `stock-binary` | [PANEL 01-01 firmware](panel.md) | 10 board-specific I/O addresses outside the H8SX/1653 Rev. 1.00 manual. |
+| Boot, hardware init, interrupts & main-loop scheduler | `PANEL-01-01/startup.tsv`, `tasks.tsv`, `ram.tsv` | Mapped | `stock-binary` | [PANEL 01-01 firmware](panel.md) | Physical clock crystal / exact hardware timing on bench. |
+| Key scan, rotary encoders, ADC `AN0`, LEDs & PWM dimming | `PANEL-01-01/input.tsv`, `ram.tsv` | Mapped | `stock-binary` | [PANEL 01-01 firmware](panel.md) | Electrical mapping of individual key-port bits to physical buttons. |
+| MAIN ↔ PANEL SCI4 serial link (`0xf0`/`0xe0`/`0xe1` & 11 RX cmds) | `PANEL-01-01/link.tsv`, `ram.tsv` | Mapped | `stock-binary` | [PANEL 01-01 firmware](panel.md) | MAIN-side producer/consumer code (not yet mapped in MAIN). |
+| Display pipeline, screens, overlays & LCD hardware transfer | `PANEL-01-01/display.tsv`, `ram.tsv` | Mapped | `stock-binary` | [PANEL 01-01 firmware](panel.md) | ~24.8 KB of undefined font/icon/artwork tables in flash. |
+| Startup splash, legend & indicator | `PANEL-01-01.tsv` | Rebuilt in C | `cpu` | [PANEL startup](studies/panel-splash.md), [`data/reconstruction.toml`](../data/reconstruction.toml) | Physical radio acceptance, visual rendering/timing, cold-boot recovery. |
+| Voltmeter display overlay | `PANEL-01-01.tsv` | Rebuilt in C | `cpu` | [Voltmeter C](studies/voltmeter-c.md), [`c/voltmeter_display.c`](../c/voltmeter_display.c) | Independent on-radio verification (upstream community mod exists in `891flash`). |
+
+### DSP 02-05
+
+| Subsystem | Map files | Stage | Highest evidence | Study / C source | What is still unknown |
+| --- | --- | --- | --- | --- | --- |
+| Entire DSP image (`AH065_V0205.dat`) | None | Unmapped | `manual` / archive hash | [Inputs & provenance](sources.md) | Image container/decoding, memory layout, Ghidra board profile, symbols, and filter/audio control paths. Only a synthetic C674x Ghidra smoke test exists today. |
+
+## C reconstruction ledger
+
+| Feature / Study | Board | Original C source | Installed vs. stock bytes | Simulation proof | Hardware bench status |
+| --- | --- | --- | --- | --- | --- |
+| **Voltmeter display** | PANEL 01-01 | [`c/voltmeter_display.c`](../c/voltmeter_display.c) | 206 C bytes + 36 B upstream font + 12 B asm entry (254 B total, byte-identical to community patch) | Host exhaustive (65,536 pairs) + H8 sim at release address | Untested here (community mod exists in `891flash`) |
+| **CW WIDTH model** | MAIN 01-10 | [`c/cw_width.c`](../c/cw_width.c) | Not installed (behavioral model only) | 20,480 selector + 16,384 request-decision H8 comparisons | Untested on hardware |
+| **PANEL startup display (baseline + `N1RWJ`)** | PANEL 01-01 | [`c/panel_boot_h8.c`](../c/panel_boot_h8.c), [`panel_title_h8.c`](../c/panel_title_h8.c), [`panel_legend_h8.c`](../c/panel_legend_h8.c), [`panel_tiles_h8.c`](../c/panel_tiles_h8.c), [`panel_indicator_h8.c`](../c/panel_indicator_h8.c) | 366 distinct stock executable byte positions replaced across baseline (76 B) + callsign (364 B); 0 added allocation ([`data/reconstruction.toml`](../data/reconstruction.toml)) | Installed execution from finished `.SFL` decodes in H8 sim (364 service records, 70 secondary messages, 2 initialized startups per variant) | Untested on hardware |
+
+## Open bench questions (how FT-891 owners can help)
+
+No firmware modification is needed for our highest-value hardware question:
+
+1. **CW WIDTH across a mode change (receive-only, stock firmware):** Does changing `CW → SSB → CW` on the same band and VFO keep both the displayed CW WIDTH number *and* the actual received audio passband? Follow the 2-minute [receive-only bench card](studies/cw-width.md#receive-only-bench-card--still-open) and share your observations in a GitHub issue.
+2. **PANEL startup display (requires hardware recovery plan — not yet tested):** See [Before any hardware testing](studies/panel-splash.md#before-any-hardware-testing--untested-on-a-radio) for what physical observations would be required before considering any custom PANEL build verified on a radio.
+
+## Keeping this page and `data/progress/` honest
+
+- `data/progress/*.toml` snapshots are refreshed at **significant milestones** (such as completing a subsystem or a large naming batch), not on every small map PR, so concurrent PRs do not conflict on snapshot files.
+- `mise run study progress` automatically tells you whether each snapshot matches the current map digest or comes from an earlier milestone. See [Refreshing public progress snapshots](ghidra-decomp.md#refreshing-public-progress-snapshots) for the one-line update command.

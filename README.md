@@ -1,39 +1,69 @@
 # FT-891 firmware study
 
-Which processor owns a control on the Yaesu FT-891? When its display changes, did the stored setting change too? This is a study of **stock MAIN 01-10, DSP 02-05 and PANEL (LCD) 01-01**. It is not a flasher or a collection of patched images.
+An open-source, clean-room reverse-engineering study of the **Yaesu FT-891** amateur radio transceiver's stock firmware (December 2022 release: **MAIN `01-10`**, **PANEL/LCD `01-01`**, and **DSP `02-05`**). It maps front-panel controls to firmware internals, builds checked-in address maps and Ghidra tooling, reconstructs selected firmware routines in original freestanding C verified in CPU simulation, and builds declarative [`891flash`](https://github.com/fventuri/891flash) patches.
 
-Start with the [operator's map](docs/operator-map.md). It connects the English Operating Manual to 159 numbered settings and 44 front-panel function records in MAIN. The [first case study](docs/cw-width.md) follows CW WIDTH from the WDH and NAR controls to the numbers MAIN can report. Two firmware tables agree on all 17 widths. That does **not** establish what bandwidth the physical DSP applies.
+*Clean-room boundary:* No Yaesu firmware, manuals, graphics, disassembly, or decompiled C are distributed here, and this repo never flashes a radio. Want ready-to-flash mods (voltmeter, custom startup logo, IF-shift, etc.)? Go straight to **[fventuri/891flash](https://github.com/fventuri/891flash)**.
 
-**Looking for C that goes into a firmware update?** [Our voltmeter renderer](c/voltmeter_display.c) compiles to the 206 display-code bytes in a byte-identical reproduction of the community PANEL update. [Build and verify the MAIN/PANEL pair](docs/c-source.md) privately; this repo never writes to a device. The separate [CW width reconstruction](c/cw_width.c) is tested in H8 simulation and isn't installed by the voltmeter update.
+## Choose your path
 
-The [PANEL startup display study](docs/panel-splash.md) rebuilds two stock graphics responsibilities in H8 C. Its offline test executes two finished PANEL updates through the unchanged caller: one reproduces stock, the other draws `N1RWJ` until the operating display takes over. The pair can be saved privately after verification; neither file has been tested on a radio.
+| Who you are | Start here |
+| --- | --- |
+| **Curious FT-891 owner** | [Radio architecture](docs/architecture.md) · [Front-panel & menu map](docs/studies/operator-map.md) · [Open receive-only bench test](docs/status.md#open-bench-questions-how-ft-891-owners-can-help) |
+| **Software developer / newcomer** | [Radio & repo architecture](docs/architecture.md) · [Decompilation progress & confidence](docs/status.md) · [Inputs, evidence & glossary](docs/sources.md) |
+| **Reverse engineer (Ghidra & maps)** | [Decompilation progress](docs/status.md) · [Firmware address map](docs/firmware-map.md) · [Ghidra & private decompilation](docs/ghidra-decomp.md) |
+| **Firmware patch author (H8 C / asm)** | [H8SX toolchain & CPU sim](docs/h8-toolchain.md) · [Patch specs (`patch.toml` → 891flash JSON)](docs/patch-specs.md) |
+| **Contributor / AI agent** | [Contributing & task matrix](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) |
+
+## Hardware & decompilation status at a glance
+
+The FT-891 runs **three separate processors** ([architecture overview](docs/architecture.md)). Run `mise run study progress` without firmware to inspect live map counts and milestone metrics; see **[Decompilation progress, coverage & confidence](docs/status.md)** for subsystem details.
+
+| Board | Menu `18-0x` | Processor | Mechanical decompile | Functions named | Hardware `bench` verified |
+| --- | --- | --- | ---: | ---: | ---: |
+| **MAIN `01-10`** | `18-01 MAIN` | Renesas H8SX/1653 (384 KiB) | 1,352 / 1,352 ok (100%) | 38 / 1,352 (2.8%) | None yet |
+| **PANEL `01-01`** | `18-03 LCD` | Renesas H8SX/1653 (384 KiB) | 169 / 169 ok (100%) | **169 / 169 (100%)** ([docs/panel.md](docs/panel.md)) | None yet |
+| **DSP `02-05`** | `18-02 DSP` | TI TMS320C674x (C6000) | Not started (not decoded) | 0 | None yet |
+
+## Case studies & evidence status
+
+Every claim carries an explicit [evidence level](docs/sources.md#evidence-levels) (`upstream`, `manual`, `stock-binary`, `cpu`, or `bench`):
+
+| Study | What it explores (plain English) | Strongest evidence | Usable on a radio today? |
+| --- | --- | --- | --- |
+| **[Operator map](docs/studies/operator-map.md)** | Connects the English Operating Manual to all 159 numbered menu settings and 44 front-panel functions in MAIN. | `stock-binary` / `manual` | Read-only reference |
+| **[CW WIDTH across mode switches](docs/studies/cw-width.md)** | Checks whether Morse receive filter width (`WDH`/`NAR`) survives `CW → SSB → CW` via stock tables and a C behavioral model ([`c/cw_width.c`](c/cw_width.c)). | `cpu` (H8SX simulator) | Open 2-minute receive-only bench test on stock radios |
+| **[Voltmeter display in C](docs/studies/voltmeter-c.md)** | Compiles original freestanding C ([`c/voltmeter_display.c`](c/voltmeter_display.c)) to the exact 206 display-code bytes of the community PANEL voltmeter mod. | `cpu` (H8SX simulator) | Use [891flash](https://github.com/fventuri/891flash) to flash |
+| **[PANEL startup display](docs/studies/panel-splash.md)** | Rebuilds stock 160×48 LCD startup/legend routines in freestanding H8 C (`baseline` + `N1RWJ` callsign) and runs finished `.SFL` decodes in simulation. | `cpu` (H8SX simulator) | Untested on hardware; use `891flash`'s `ft891customlogo` for custom logos |
 
 ## Try it
 
-Install [mise](https://mise.jdx.dev/), Git and a host C compiler. From a checkout:
+### 1. Without firmware or a radio (offline CI checks)
+
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS). `mise install` also fetches Ghidra 12.2 + JDK 25 (~500+ MB) and builds Ghidra's native decompiler on macOS / Linux ARM64.
 
 ```sh
 mise trust
 mise install
-mise run check
+mise run check             # tests, lint, format, public-file check (synthetic inputs)
+mise run study progress    # offline progress report across MAIN, PANEL and DSP
+mise run study map --coverage
+mise run test-ghidra       # synthetic headless Ghidra smoke tests (H8SX + C674x)
 ```
 
-This runs the same checks as CI with synthetic inputs. No radio, vendor downloads, emulator, or serial port needed.
+### 2. With your own private copy of Yaesu's December 2022 firmware
 
-Browse the checked-in [MAIN and PANEL firmware map](docs/firmware-map.md) or run `mise run study map --coverage` without an image.
-
-For a private copy of [Yaesu's December 2022 ZIP](docs/sources.md):
+Keep all Yaesu files **outside** this repository. First verify your ZIP without extracting it:
 
 ```sh
 mise run study inventory ~/Downloads/FT-891_Firmware_Update_2022_12.zip
 ```
 
-The report checks the ZIP fingerprint and the three firmware members separately. It does not extract the archive or run the Windows updater.
-
-If you have a decoded stock MAIN image you are permitted to study, keep it outside the checkout:
+Commands that read MAIN or PANEL internals expect **decoded 393,216-byte `.bin` images** unpacked from Yaesu's `.SFL` wrappers (see [Decoding local MAIN and PANEL images](docs/sources.md#decoding-local-main-and-panel-images) for the one-line offline decode command):
 
 ```sh
 MAIN=/path/to/AH065_M_V0110.bin
+PANEL=/path/to/AH065_P_V0101.bin
+
 mise run study menus "$MAIN" --id 07-11
 mise run study functions "$MAIN" --id 10
 mise run study cw-width "$MAIN"
@@ -44,14 +74,12 @@ mise run study cw-width "$MAIN"
 10  WDH           MAIN 0x05b74
 ```
 
-Omit `--id` for a complete local index. The offsets in those lines locate **labels**, not routines. Image commands require the decoded MAIN SHA-256, not just the right filename. See [inputs and sources](docs/sources.md) for the distinction between the ZIP, SFL and decoded image; [contributing](CONTRIBUTING.md) covers the optional H8 disassembler and manual cross-check.
+To open MAIN or PANEL in Ghidra with the checked-in map, typed I/O registers, and inline jump tables already applied, run `mise run ghidra-project MAIN "$MAIN" "$HOME/ft891-main"` (or see [Ghidra & private decompilation](docs/ghidra-decomp.md) for per-function C export). To build an original patch spec into `891flash` JSON, see [Patch specs](docs/patch-specs.md).
 
-On macOS and Linux, `mise install` includes [Ghidra for MAIN, DSP and PANEL](CONTRIBUTING.md#ghidra-for-main-dsp-and-panel) and a JDK. Run `mise run test-ghidra` without firmware, or use `mise run ghidra-project` to prepare a private MAIN or PANEL project for `mise exec -- ghidraRun`. For one C file per function, see [private decompilation export](CONTRIBUTING.md#export-decompiled-c-privately).
+## Ecosystem & license
 
-To build an original MAIN or PANEL change, [write a patch spec](docs/c-source.md#build-a-patch-from-a-spec) and run `mise run build-patch`. The output is 891flash JSON, not a radio update.
-
-## Related work and license
-
-- [FT-891 Internals](https://github.com/fventuri/ft891-internals) documents earlier hardware and firmware research. [891flash](https://github.com/fventuri/891flash) owns community patch and update tooling; this repo doesn't duplicate that work.
-- The [FT-710 firmware study](https://github.com/Reid-n0rc/FT-710_Firmware) is a useful precedent, not a source of addresses or processor assumptions for this radio.
-- [Changelog](CHANGELOG.md) · [MIT license](LICENSE) for the original study code and notes. The [local GNU simulator patch](mise/sim-single-register.patch) is GPL-3.0-or-later. Not affiliated with Yaesu. No Yaesu firmware, manual, graphics, or disassembly is distributed here.
+- **[ft891-internals](https://github.com/fventuri/ft891-internals)** — foundational hardware/firmware notes and `decode_sfl.py`.
+- **[891flash](https://github.com/fventuri/891flash)** — community patching, `.SFL` packing, custom logos, and radio flashing (not duplicated here).
+- **Private decompilation export** (separate private repo, never public) — deterministic Ghidra C output generated from this repo's maps via `mise run decomp-export`.
+- **[FT-710 firmware study](https://github.com/Reid-n0rc/FT-710_Firmware)** — methodological precedent, not a source of FT-891 addresses or processor assumptions.
+- [Changelog](CHANGELOG.md) · [MIT license](LICENSE) for original study code and notes (`mise/sim-single-register.patch` is GPL-3.0-or-later). Not affiliated with Yaesu.

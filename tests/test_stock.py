@@ -125,7 +125,9 @@ class StockTests(unittest.TestCase):
         ]:
             self.assertTrue(private_path(name), name)
         for name in [
-            "docs/cw-width.md",
+            "docs/studies/cw-width.md",
+            "docs/ghidra-decomp.md",
+            "data/progress/MAIN-01-10.toml",
             "tests/test_stock.py",
             "data/stock-2022-12.toml",
         ]:

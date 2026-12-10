@@ -4,6 +4,7 @@
 
 ### Added
 
+- Add offline decompilation progress tracking (`mise run study progress`), clean-room aggregate milestone snapshots in `data/progress/`, and a living progress/confidence dashboard (`docs/status.md`) across MAIN, PANEL and DSP.
 - Document PANEL 01-01 end to end (`docs/panel.md`) and name its startup, scheduler, input, serial-link, display, and shared RAM entries in topic tables under `data/map/PANEL-01-01/`. [#16](https://github.com/rwjblue/ft-891-firmware-study/issues/16)
 - Split new firmware map entries into topic tables, and name the documented H8SX/1653 I/O registers and stock vector targets for MAIN and PANEL. [#19](https://github.com/rwjblue/ft-891-firmware-study/pull/19)
 - Add navigation indexes (`noreturn.tsv`, `undefined.tsv`, `calls.tsv`, `data-refs.tsv`, `strings.tsv`, `priority.tsv`), used-flash byte accounting, resolved-reference shares, warning counts by kind, and leading map-note comments to the private Ghidra decompilation export. [#14](https://github.com/rwjblue/ft-891-firmware-study/issues/14)
@@ -18,6 +19,11 @@
 - Identify the December 2022 factory update and look up the manual's numbered menus and front-panel function labels in stock MAIN.
 - Cross-check CW filter widths between two stock lookups and inspect the selector with optional H8 disassembly.
 - Browse the checked-in MAIN and PANEL address maps and summarize flash coverage by board with `mise run study map`. [#9](https://github.com/rwjblue/ft-891-firmware-study/pull/9)
+
+### Changed
+
+- Reorganize `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `docs/` around reader personas, with dedicated architecture, Ghidra/decomp, H8 toolchain, patch-spec, and `docs/studies/` pages.
+- Apply the checked-in firmware map, typed H8SX I/O registers, inline jump-table recovery, and non-returning allowlist by default in `mise run ghidra-project` (pass `--no-map` for a bare project).
 
 ### Fixed
 

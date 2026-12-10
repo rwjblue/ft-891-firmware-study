@@ -196,23 +196,7 @@ def destination(output, key, root):
     return board
 
 
-def stage_map(rows, path):
-    free = [
-        (r.address, r.address + r.size) for r in rows if r.kind == "free" and r.size
-    ]
-    with path.open("w", encoding="utf-8", newline="\n") as file:
-        for row in rows:
-            # Keep free spans as "free" for byte accounting, while demoting
-            # patch allocations inside free space to labels.
-            kind = row.kind
-            if kind != "free" and any(
-                start <= row.address < end for start, end in free
-            ):
-                kind = "label"
-            note = " ".join(row.note.split())
-            file.write(
-                f"{row.address:#x}\t{row.size or ''}\t{kind}\t{row.name}\t{note}\n"
-            )
+stage_map = firmware_map.stage_map
 
 
 def classify_warning(message):
@@ -540,19 +524,7 @@ def write_priority(stage, functions, calls, data_refs):
     return len(fn_rows) + len(region_rows["ram"]) + len(region_rows["io"])
 
 
-def read_inline_report(path, expected):
-    with path.open("rb") as file:
-        counts = tomllib.load(file)
-    if (
-        set(counts)
-        != {"inline_call_sites", "inline_handler_entries", "inline_switch_sites"}
-        or any(type(n) is not int or n < 0 for n in counts.values())
-        or counts["inline_call_sites"] != expected
-        or counts["inline_handler_entries"] == 0
-        or counts["inline_switch_sites"] > expected
-    ):
-        raise ValueError("incomplete inline table recovery report")
-    return counts
+read_inline_report = ghidraproject.read_inline_report
 
 
 def manifest(
@@ -666,6 +638,7 @@ def export(board, image, output):
             data,
             map_file=map_file,
             post=tuple(post),
+            delete_project=True,
         )
         if not version_file.is_file():
             raise RuntimeError("Ghidra export did not complete")

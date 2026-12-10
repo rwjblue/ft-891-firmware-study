@@ -2,7 +2,21 @@
 
 commit-message-default: auto
 
-- Run `mise run check`. CI and tests must work without firmware or a radio.
-- Publish original notes, code and fingerprints only. Keep vendor files, listings, private traces and radio settings out of Git.
-- Tie findings to a board and digest; separate manual, stock-binary, CPU-only and on-radio evidence. Follow [Contributing](CONTRIBUTING.md) and [Sources](docs/sources.md).
-- Keep C models, H8 simulator observations, verified candidate files and hardware results distinct. Use the 891flash PR's mise H8 binutils. Candidate preparation is local-only and never updates a radio.
+## Verification and CI
+
+- Run `mise run check` before committing or opening a PR. CI and default tests must pass offline without Yaesu firmware, Ghidra projects, or a radio.
+- Also run `mise run test-ghidra` when changing `tools/ghidra/`, `ft891study/ghidraproject.py`, or `ft891study/decompexport.py`. Optional H8/sim checks live in `test-patch`, `mise -E sim run test-h8`, and `mise -E sim run panel-splash`.
+
+## Clean-room and public-file rules
+
+- Publish original notes, code, maps, and aggregate fingerprints/counts only. Never commit Yaesu firmware (`.zip`, `.sfl`, `.dat`, `.bin`), manual PDFs or verbatim manual text, disassembly listings, Ghidra projects (`.gpr`/`.rep`), decompiled C, `strings.tsv`, image-backed `build-patch --image` JSON (contains stock `expect` bytes), private traces, or radio settings.
+- `tools/check_public_files.py` scans both tracked and untracked files and rejects top-level `private/`, `work/`, `build/`, **any subdirectory named `decomp/` anywhere in the repo**, `*.rep`, and vendor/binary extensions. Never create a `decomp/` folder inside this checkout.
+- Candidate preparation is strictly local-only and never contacts or updates a radio. Keep C models, H8 simulator observations, verified candidate files, and on-radio hardware results clearly distinct.
+
+## Maps, evidence, and private decomp loop
+
+- Tie every finding to a board, version, and decoded SHA-256 (`data/stock-2022-12.toml`). Use the five canonical evidence tags (`upstream`, `manual`, `stock-binary`, `cpu`, `bench`) defined in [Sources & evidence](docs/sources.md#evidence-levels); never auto-promote without new evidence.
+- Add new symbol findings in modular topic tables under `data/map/<BOARD>-<VERSION>/<topic>.tsv` (keep registers in `registers.tsv` and vectors in `vectors.tsv`; leave existing base rows in place). Follow [Firmware address map](docs/firmware-map.md).
+- Treat the companion private decomp export (`ft-891-firmware-decomp`) as generated, read-only output: edit symbol names in `data/map/` here, commit, then regenerate with `mise run decomp-export` into the private repo. Never copy exported C, disassembly, or `strings.tsv` back into this public repo or commit/PR text.
+- Refresh [`data/progress/*.toml`](data/progress/) (`mise run study progress --update-from "$OUT"`) only at **significant reverse-engineering milestones** (e.g., completing a subsystem or large naming batch), not on every small map PR, to avoid merge conflicts across concurrent PRs.
+- Use `891flash` PR #1's mise H8 binutils (`http:h8300-elf@2.47`) for H8 compilation/linking (note this repo's `mise -E h8` installs only `h8300-elf-objdump`). Follow [Contributing](CONTRIBUTING.md) and [H8SX toolchain](docs/h8-toolchain.md).

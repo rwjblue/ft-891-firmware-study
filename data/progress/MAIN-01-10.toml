@@ -1,0 +1,72 @@
+# Aggregate, clean-room static-analysis milestone snapshot for MAIN 01-10.
+# Generated from a private decomp-export board directory with:
+#   mise run study progress --update-from "$DECOMP/decomp"
+# Contains integer counts, tool versions and digests only — no code or strings.
+
+format_version = 1
+board = "MAIN"
+version = "01-10"
+image_sha256 = "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3"
+study_commit = "c4fee50de6e3ee1a317c25eb78ec90cd6ab5cadf"
+map_sha256 = "59e1c1a4bcaa0e9fc1bfb78491690354356c674117df61b1234c4eacd30c5e1b"
+ghidra_version = "12.2"
+processor_module = "http:ft891-h8"
+processor_module_version = "1.1.0-ghidra12.2"
+
+[counts]
+calls = 5395
+data_refs = 10947
+failed = 0
+functions = 1352
+inline_call_sites = 143
+inline_handler_entries = 2090
+inline_switch_sites = 141
+map_named = 38
+noreturn = 1
+ok = 1352
+strings = 156
+timeout = 0
+top_called_min_callers = 10
+top_called_named = 3
+top_called_total = 47
+undefined_ranges = 329
+warnings = 352
+
+[bytes]
+defined_data = 16775
+free = 200402
+functions = 145820
+map_named_functions = 5858
+other_code = 370
+total = 393216
+undefined = 29849
+used = 192814
+
+[references]
+data_named = 1494
+data_total = 10947
+flash_named = 12
+flash_total = 473
+function_named = 235
+function_total = 5395
+io_named = 109
+io_total = 110
+ram_named = 36
+ram_total = 930
+
+[warnings]
+bad_instruction_data = 1
+bad_instruction_truncated = 1
+call_fixup_injection = 113
+heritage_after_dead_removal = 8
+indirect_jump_as_call = 2
+infinite_loop_empty_block = 1
+inlined_function = 1
+jumptable_not_recovered = 2
+overlapping_globals = 19
+removing_unreachable_block = 180
+restarted_deadcode_elimination = 8
+stack_pointer_modified = 7
+switch_manually_overridden = 2
+switch_single_destination_removed = 3
+type_propagation_not_settling = 4
