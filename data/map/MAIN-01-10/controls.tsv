@@ -6,8 +6,8 @@ address	size	kind	name	evidence	source	note
 0x59d4		code	function_multi_press_dispatch	stock-binary	docs/main-controls.md	43-entry inline switch dispatching chorded front-panel function actions from key_multi_press_dispatch.
 0x5a86		code	function_release_dispatch	stock-binary	docs/main-controls.md	43-entry inline switch dispatching final-release cleanup for front-panel function actions from key_final_release_dispatch.
 0xb532		code	main_dial_handler	stock-binary	docs/main-controls.md	Diffs panel_enc1_raw, updates cat_main_dial_steps and band_step_flags bit 2, and tunes VFO or scrolls lists.
-0xb902		code	multi_knob_handler	stock-binary	docs/main-controls.md	Diffs panel_enc2_raw, updates cat_multi_knob_steps, and routes MULTI knob turns by active screen mode.
-0xbd20		code	multi_knob_adjust_dispatch	stock-binary	docs/main-controls.md	Routes MULTI knob rotation to active operating-screen parameter adjustments (WDH, SHIFT, NB, DNR, etc.).
+0xb902		code	multi_knob_handler	cpu	docs/studies/multi-knob.md	Diffs panel_enc2_raw, updates cat_multi_knob_steps, and routes MULTI knob turns by active screen mode.
+0xbd20		code	multi_knob_adjust_dispatch	cpu	docs/studies/multi-knob.md	Routes MULTI knob rotation to active operating-screen parameter adjustments (WDH, SHIFT, NB, DNR, etc.).
 0xd1f4		code	mic_key_matrix_decode	stock-binary	docs/main-controls.md	Decodes mic/keypad scan code (0xff242c) into bits inside the 4-byte raw key matrix at 0xff241a..0xff241b.
 0xd23c		code	key_press_dispatch	stock-binary	docs/main-controls.md	32-way inline switch handling initial key-down events for active_key_code (0..31).
 0xd2c8		code	key_short_release_dispatch	stock-binary	docs/main-controls.md	32-way inline switch handling short-press key releases before key_hold_timer expires.
@@ -28,4 +28,4 @@ address	size	kind	name	evidence	source	note
 0xff2418	4	ram	key_raw_sample_buf	stock-binary	docs/main-controls.md	Current 4-byte combined PANEL/mic/Port B raw key sample in key_debounce.
 0xff241c	1	ram	active_function_id	stock-binary	docs/main-controls.md	Latched front-panel function ID (0..42 dispatched through function_*_dispatch; ID 43 CLAR is handled directly in key_press_dispatch).
 0xff241e	1	ram	main_dial_prev_raw	stock-binary	docs/main-controls.md	Previous panel_enc1_raw byte used by main_dial_handler to compute signed step delta.
-0xff2421	1	ram	multi_knob_prev_raw	stock-binary	docs/main-controls.md	Previous panel_enc2_raw byte used by multi_knob_handler to compute signed step delta.
+0xff2421	1	ram	multi_knob_prev_raw	cpu	docs/studies/multi-knob.md	Previous panel_enc2_raw byte used by multi_knob_handler to compute signed step delta.

@@ -79,13 +79,13 @@ address	size	kind	name	evidence	source	note
 0x2fd00	98	code	scope_receive_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Receive-interrupt code in erased stock space.
 0x2fe00	726	code	scope_dispatch_patch	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	ZS dispatch and reply path in erased stock space.
 0xff200d	1	ram	dial_motion_flags	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Bit 3 was examined as a motion signal.
-0xff2011	1	ram	wait_display_flags	stock-binary	docs/main-architecture.md	Bit 0 contributes to the WAIT decision.
+0xff2011	1	ram	wait_display_flags	cpu	docs/studies/multi-knob.md	Bit 0 contributes to the WAIT decision.
 0xff2013	1	ram	swr_display_flags	stock-binary	docs/main-architecture.md	Bit 4 contributes to the Hi-SWR overlay decision.
-0xff2016	1	ram	band_step_flags	stock-binary	docs/main-controls.md	Bit 2 carries the direction to the band stepper.
+0xff2016	1	ram	band_step_flags	cpu	docs/studies/multi-knob.md	Bit 2 carries the direction to the band stepper.
 0xff201c	1	ram	quick_dial_rounding_flags	cpu	docs/studies/key-dispatch.md	Status bits for the selected tuning-step tier (bit 7 lockout and bit 4 teardown verified in H8SX sim).
 0xff2027	1	ram	wait_tuner_flags	stock-binary	docs/main-architecture.md	Bit 2 contributes to the WAIT decision.
 0xff2029	1	ram	wait_timer_flags	stock-binary	docs/main-architecture.md	Bit 6 is used by the WAIT decision.
-0xff202b	1	ram	tuner_active_flags	stock-binary	docs/main-architecture.md	Bit 0 gates the WAIT path.
+0xff202b	1	ram	tuner_active_flags	cpu	docs/studies/multi-knob.md	Bit 0 gates the WAIT path.
 0xff202d	1	ram	cw_force_request_flags	cpu	tests/h8/oracle.s	Seeded input to the isolated request decision.
 0xff204b	1	ram	cw_selector_status	cpu	tests/h8/oracle.s	Selector status byte observed by the differential test.
 0xff2070	1	ram	operating_mode	stock-binary	docs/main-vfo-memory.md	Low nibble is used to classify the mode.
@@ -103,10 +103,10 @@ address	size	kind	name	evidence	source	note
 0xff249b	1	ram	status_overlay_flags	stock-binary	docs/main-architecture.md	Bit 1 signals frequency-text override.
 0xff2d4c	1	ram	cw_last_queued_width	cpu	tests/h8/oracle.s	Not a DSP acknowledgment.
 0xff6200		ram	scope_frame_buffers	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/docs/cave_main.tsv	Start of the patch's double-buffered capture storage.
-0xff8cee	3	ram	soft_key_assignments	stock-binary	docs/main-controls.md	Live assignments for the three soft keys.
-0xff8cee	1	ram	soft_key_a	stock-binary	docs/main-controls.md	First assignment byte.
-0xff8cef	1	ram	soft_key_b	stock-binary	docs/main-controls.md	Second assignment byte.
-0xff8cf0	1	ram	soft_key_c	stock-binary	docs/main-controls.md	Third assignment byte.
+0xff8cee	3	ram	soft_key_assignments	cpu	docs/studies/multi-knob.md	Live assignments for the three soft keys.
+0xff8cee	1	ram	soft_key_a	cpu	docs/studies/multi-knob.md	First assignment byte.
+0xff8cef	1	ram	soft_key_b	cpu	docs/studies/multi-knob.md	Second assignment byte.
+0xff8cf0	1	ram	soft_key_c	cpu	docs/studies/multi-knob.md	Third assignment byte.
 0xff8daa	1	ram	quick_dial_step_setting	stock-binary	docs/main-controls.md	Settings byte containing the tuning-step field.
 0xff8e37		ram	reported_ram_usage_limit	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Approximate bound only, not a free RAM interval.
 0xff8f00	1	ram	wait_defer_holdoff	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Patch countdown byte.

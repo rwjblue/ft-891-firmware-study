@@ -28,12 +28,12 @@ address	size	kind	name	evidence	source	note
 0x2a806		code	memcmp_and_copy_short	stock-binary	docs/main-architecture.md	Compares up to 255 bytes and copies on mismatch (used by panel_tx_send_operating to suppress unchanged 0x20 frames).
 0xff202f	1	ram	panel_link_flags	stock-binary	docs/main-architecture.md	SCI5 PANEL link flags: bit 3=awaiting ACK, bit 4=retry, bit 5=send ACK, bit 6=TX busy, bit 7=PANEL ready.
 0xff2030	1	ram	panel_tx_trigger_flags	stock-binary	docs/main-architecture.md	Bit 0=force 0x20 send, bit 1=force 0x21 send, bit 2=force 0x43 send, bit 6=0x70 sent, bit 7=send 0x70 startup message.
-0xff2031	1	ram	panel_popup_screen_flags	stock-binary	docs/main-architecture.md	Active 0x43 popup screen selector: bit 7=Function grid, bit 6=Band select, bit 5=Mode select, bit 4=Meter/AGC select.
-0xff2032	1	ram	panel_list_screen_flags	stock-binary	docs/main-architecture.md	Active 0x42 list screen selector: bit 7=Memory list, bit 4=QMB channel list.
+0xff2031	1	ram	panel_popup_screen_flags	cpu	docs/studies/multi-knob.md	Active 0x43 popup screen selector: bit 7=Function grid, bit 6=Band select, bit 5=Mode select, bit 4=Meter/AGC select.
+0xff2032	1	ram	panel_list_screen_flags	cpu	docs/studies/multi-knob.md	Active 0x42 list screen selector: bit 7=Memory list, bit 4=QMB channel list.
 0xff2033	1	ram	panel_test_mode_flags	stock-binary	docs/main-architecture.md	LCD/LED test mode flags (command 0x74): bit 3=active, bit 2=target white/black, bit 1=last sent state.
 0xff2045	1	ram	panel_special_mode_flags	stock-binary	docs/main-architecture.md	Special screen flags: bit 7=write-mode active, bit 6=send 0x76 write-mode frame, bit 1=Version Info 0x71 active.
 0xff241f	1	ram	panel_enc1_raw	stock-binary	docs/main-architecture.md	Encoder 1 low byte received in PANEL 0xe1 byte 0.
-0xff2422	1	ram	panel_enc2_raw	stock-binary	docs/main-architecture.md	Encoder 2 low byte received in PANEL 0xe1 byte 1.
+0xff2422	1	ram	panel_enc2_raw	cpu	docs/studies/multi-knob.md	Encoder 2 low byte received in PANEL 0xe1 byte 1.
 0xff2425	1	ram	panel_enc3_raw	stock-binary	docs/main-architecture.md	Encoder 3 low byte received in PANEL 0xe0 byte 3.
 0xff2474	1	ram	panel_adc_an0_raw	stock-binary	docs/main-architecture.md	Hysteresis-filtered ADC AN0 byte received in PANEL 0xe0 byte 2.
 0xff2475	1	ram	panel_input_bit4_raw	stock-binary	docs/main-architecture.md	Digital input byte received in PANEL 0xe0 byte 4.

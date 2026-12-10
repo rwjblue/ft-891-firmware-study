@@ -8,7 +8,7 @@ address	size	kind	name	evidence	source	note
 0xff2010	1	ram	vfo_write_inhibit_flags	stock-binary	docs/main-vfo-memory.md	Transient VFO/memory write-in-progress and hardware power-off mute flags
 0xff2014	1	ram	synth_change_flags	stock-binary	docs/main-rf-tx.md	Synth change-detection flags (bit 7 mute-timer, bit 6 mode/NAR changed, bit 4 band changed)
 0xff2015	1	ram	rx_audio_mute_flags	cpu	docs/studies/key-dispatch.md	RX audio mute / squelch gate flags (bits 3..2 cleared on key-dispatch teardown verified in H8SX sim)
-0xff201a	1	ram	vfo_temp_and_tx_flags	stock-binary	docs/main-vfo-memory.md	Temp-memory preview (bit 6), CW auto-mode (bits 5..4), and TX-active shadow (bit 0) flags
+0xff201a	1	ram	vfo_temp_and_tx_flags	cpu	docs/studies/multi-knob.md	Temp-memory preview (bit 6), CW auto-mode (bits 5..4), and TX-active shadow (bit 0) flags
 0xff201b	1	ram	tx_band_and_1750_flags	cpu	docs/studies/key-dispatch.md	TX out-of-band inhibit (bit 7) and 1750 Hz tone burst active (bit 1, cleared on key-dispatch teardown verified in H8SX sim)
 0xff201d	1	ram	cw_beacon_and_ui_flags	cpu	docs/studies/key-dispatch.md	CW beacon repeat active (bit 1 latched into bit 0 on key press verified in H8SX sim), CW playback active (bit 0), and UI dirty/toast flags
 0xff201e	1	ram	tuning_step_mode_flags	stock-binary	docs/main-controls.md	Fine/quick tuning step and memory-step option flags
@@ -16,7 +16,7 @@ address	size	kind	name	evidence	source	note
 0xff2020	1	ram	cw_keyer_ctrl_flags	stock-binary	docs/main-dsp-protocol.md	CW keyer live key-down (bit 0), iambic memory (bits 1..2), paddle debounce/press flags
 0xff2021	1	ram	cw_paddle_state_flags	stock-binary	docs/main-dsp-protocol.md	CW paddle ACS holdoff (bit 1), pending latch (bits 2..3), and GPIO active flags
 0xff2022	1	ram	cw_text_and_fram_flags	stock-binary	docs/main-dsp-protocol.md	CW text playback nested/contest-number flags and FRAM setting-182 dirty flag (bit 0)
-0xff2024	1	ram	cw_edit_and_list_flags	stock-binary	docs/main-controls.md	CW text editor open (bit 7), char-edit submode (bit 6), and memory-list helper flags
+0xff2024	1	ram	cw_edit_and_list_flags	cpu	docs/studies/multi-knob.md	CW text editor open (bit 7), char-edit submode (bit 6), and memory-list helper flags
 0xff2025	1	ram	apo_and_mem_banner_flags	stock-binary	docs/main-vfo-memory.md	APO active flag (bit 7) and memory-write 2s banner active flag (bit 0)
 0xff2028	1	ram	ext_tuner_status_flags	stock-binary	docs/main-rf-tx.md	External FC-50 tuner state, boot-detect, and SCI6 reply flags
 0xff202a	1	ram	repeater_rev_flags	stock-binary	docs/main-rf-tx.md	FM repeater shift reverse-preview active flag (bit 3) and shift-applied flag (bit 1)
@@ -36,7 +36,7 @@ address	size	kind	name	evidence	source	note
 0xff2049	1	ram	key_dial_action_flags	stock-binary	docs/main-controls.md	Key/dial step and dispatch gate flags (bit 4 dial step active)
 0xff204a	1	ram	cat_ai_and_agc_flags	stock-binary	docs/cat.md	CAT AI cached AGC/mode flags and DSP AGC update flags
 0xff204c	1	ram	boot_update_bridge_flags	stock-binary	docs/main-architecture.md	Boot-mode DSP/PANEL firmware-update bridge status flags
-0xff204d	1	ram	panel_refresh_req_flags	stock-binary	docs/main-architecture.md	PANEL screen/scope refresh request flags (bit 5 redraw, bit 6 auto-resweep)
+0xff204d	1	ram	panel_refresh_req_flags	cpu	docs/studies/multi-knob.md	PANEL screen/scope refresh request flags (bit 5 redraw, bit 6 auto-resweep)
 0xff204e	1	ram	rf_frontend_ph7_flag	stock-binary	docs/main-rf-tx.md	RF frontend Port H bit 7 output state flag set by rf_shift_reg_build_tx_rx_byte
 0xff2054	1	ram	atas_active_and_tx_flags	stock-binary	docs/main-rf-tx.md	ATAS-120A tune-active (bit 5), TX-request (bit 4), and start/motor flags
 0xff2055	1	ram	atas_manual_ctrl_flags	stock-binary	docs/main-rf-tx.md	ATAS-120A manual UP/DOWN direction (bit 5), hold (bit 6), and active (bit 7) flags
@@ -126,9 +126,9 @@ address	size	kind	name	evidence	source	note
 0xff2405	1	ram	swr_high_debounce_cnt	stock-binary	docs/main-controls.md	Consecutive high-SWR sample counter (threshold 5) in meter_update_swr
 0xff2407	1	ram	pll_lock_debounce_timer	stock-binary	docs/main-rf-tx.md	PLL unlock debounce countdown timer in pll_lock_debounce_task
 0xff2423	1	ram	rf_sql_enc_delta	stock-binary	docs/main-controls.md	Signed RF/SQL encoder delta computed by rf_sql_encoder_update
-0xff2426	1	ram	softkey_temp_func_id	stock-binary	docs/main-controls.md	Temporary/active function ID returned by softkey_get_temp_func_id
+0xff2426	1	ram	softkey_temp_func_id	cpu	docs/studies/multi-knob.md	Temporary/active function ID returned by softkey_get_temp_func_id
 0xff2427	1	ram	softkey_saved_slot_idx	stock-binary	docs/main-controls.md	Saved A/B/C soft-key slot index (0..2) restored by softkey_select_saved_slot
-0xff2428	1	ram	softkey_focused_func_id	stock-binary	docs/main-controls.md	Function ID focused by soft-key selection for MULTI knob adjustment
+0xff2428	1	ram	softkey_focused_func_id	cpu	docs/studies/multi-knob.md	Function ID focused by soft-key selection for MULTI knob adjustment
 0xff242a	2	ram	main_dial_signed_delta	stock-binary	docs/main-controls.md	Signed 16-bit main-dial delta accumulated into scope dial excursion
 0xff242c	1	ram	mic_adc_key_debounced	stock-binary	docs/main-controls.md	Debounced microphone resistor-ladder key code read by mic_key_matrix_decode
 0xff242d	1	ram	mic_adc_key_candidate	stock-binary	docs/main-controls.md	Candidate mic ADC key code awaiting 2 consecutive matches
@@ -165,7 +165,7 @@ address	size	kind	name	evidence	source	note
 0xff246c	1	ram	beep_seq_index	stock-binary	docs/main-dsp-protocol.md	Current byte index into beep_seq_table_ptr
 0xff246e	1	ram	beep_pause_ticks	stock-binary	docs/main-dsp-protocol.md	Inter-tone pause countdown in beep_sequence_step_next
 0xff246f	1	ram	beep_delay_timer	stock-binary	docs/main-dsp-protocol.md	Beep duration / delay tick countdown decremented by beep_delay_tick
-0xff247a	2	ram	softkey_focus_timer	stock-binary	docs/main-controls.md	200-tick soft-key focus and toast overlay countdown timer
+0xff247a	2	ram	softkey_focus_timer	cpu	docs/studies/multi-knob.md	200-tick soft-key focus and toast overlay countdown timer
 0xff247c	2	ram	panel_meter_agc_popup_timer	stock-binary	docs/main-controls.md	200-tick METER/AGC selection popup timeout counter
 0xff247e	2	ram	panel_aux_popup_timer	stock-binary	docs/main-controls.md	200-tick auxiliary popup timeout counter
 0xff2480	2	ram	qmb_banner_timer	stock-binary	docs/main-controls.md	100-tick QMB store/recall banner countdown timer
@@ -174,8 +174,8 @@ address	size	kind	name	evidence	source	note
 0xff28b5	1	ram	panel_scope_last_sent_buf	stock-binary	docs/main-architecture.md	Shadow copy of last transmitted PANEL scope frame compared via memcmp_and_copy
 0xff2a25	1	ram	panel_tx_frame_payload0	stock-binary	docs/main-architecture.md	First payload byte of panel_tx_frame_buf (0xff2a24) written by panel_tx_build_frame
 0xff2a26	1	ram	panel_tx_frame_checksum	stock-binary	docs/main-architecture.md	Checksum byte for short 3-byte frames in panel_tx_frame_buf
-0xff2c2c	1	ram	panel_meter_agc_popup_type	stock-binary	docs/main-controls.md	Active METER/AGC popup type ID (0=METER, 1=AGC)
-0xff2c2d	1	ram	panel_toast_feature_id	stock-binary	docs/main-controls.md	Active operating-screen toast / DSP bar feature ID
+0xff2c2c	1	ram	panel_meter_agc_popup_type	cpu	docs/studies/multi-knob.md	Active METER/AGC popup type ID (0=METER, 1=AGC)
+0xff2c2d	1	ram	panel_toast_feature_id	cpu	docs/studies/multi-knob.md	Active operating-screen toast / DSP bar feature ID
 0xff2c2f	1	ram	panel_meter_mode_last	stock-binary	docs/main-controls.md	Cached last panel_meter_mode_byte used to bypass meter hysteresis on mode switch
 0xff2c30	1	ram	qmb_banner_slot_num	stock-binary	docs/main-controls.md	1-based QMB slot number displayed in the QMB recall banner
 0xff2e9a	2	ram	dvs_ack_timeout_timer	stock-binary	docs/main-dsp-protocol.md	500-tick DSP DVS acknowledgement timeout counter

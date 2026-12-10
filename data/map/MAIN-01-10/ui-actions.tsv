@@ -32,7 +32,7 @@ address	size	kind	name	evidence	source	note
 0x0ba7c		code	softkey_get_active_func_id	stock-binary	docs/main-controls.md	Returns the currently focused function ID (from F-LIST cursor, active toast, or selected A/B/C soft key).
 0x0ba8c		code	softkey_get_focused_func_id	stock-binary	docs/main-controls.md	Returns the focused A/B/C soft-key function ID for toast overlay rendering in panel_build_toast_overlay.
 0x0baa0		code	softkey_slot_func_lookup	stock-binary	docs/main-controls.md	4-way inline switch returning the function ID bound to active soft-key slot 0..2 (0xff8ced bits 1..0).
-0x0bae4		code	softkey_get_temp_func_id	stock-binary	docs/main-controls.md	Returns the temporary active function ID at 0xff2426.
+0x0bae4		code	softkey_get_temp_func_id	cpu	docs/studies/multi-knob.md	Returns the temporary active function ID at 0xff2426.
 0x0bb00		code	softkey_focus_or_clear_toast	stock-binary	docs/main-controls.md	Clears toast overlay when zero flag set, otherwise commits soft-key focus via softkey_focus_commit.
 0x0bb08		code	softkey_focus_commit	stock-binary	docs/main-controls.md	Arms soft-key focus timer and selects matching A/B/C slot in 0xff8ced, persisting via fram_save_setting_16c.
 0x0bb1e		code	softkey_select_saved_slot	stock-binary	docs/main-controls.md	Selects slot 0xff2427 via softkey_select_slot, sets bit 5 of 0xff8ced, and saves to FRAM.
@@ -44,8 +44,8 @@ address	size	kind	name	evidence	source	note
 0x0bcb6		code	softkey_clear_temp_and_arm	stock-binary	docs/main-controls.md	Clears temporary function flag bit 1 of 0xff2024 and arms the 200-tick focus timer.
 0x0bcbe		code	softkey_focus_timer_arm	stock-binary	docs/main-controls.md	Arms the 200-tick soft-key/toast focus timer (0xff247a) unless suppressed by CAT flag bit 6.
 0x0bcf0		code	softkey_focus_timer_tick	stock-binary	docs/main-controls.md	Decrements the 200-tick soft-key focus timer (0xff247a) inside scheduler_and_timers_task.
-0x0be0a		code	multi_knob_clear_temp_toast	stock-binary	docs/main-controls.md	Clears temporary toast overlay when toast ID 0xff2c2d == 7 on MULTI knob or key activity.
-0x0bf8c		code	knob_step_u8_wrap	stock-binary	docs/main-controls.md	Steps an 8-bit parameter up or down with wrap-around according to band_step_flags bit 2.
+0x0be0a		code	multi_knob_clear_temp_toast	cpu	docs/studies/multi-knob.md	Clears temporary toast overlay when toast ID 0xff2c2d == 7 on MULTI knob or key activity.
+0x0bf8c		code	knob_step_u8_wrap	cpu	docs/studies/multi-knob.md	Steps an 8-bit parameter up or down with wrap-around according to band_step_flags bit 2.
 0x0c82e		code	knob_step_u8_min0_a	stock-binary	docs/main-controls.md	Thunk invoking knob_step_u8_clamped with minimum bound 0 from multi_knob_adjust_dispatch.
 0x0c834		code	knob_step_u8_min0_b	stock-binary	docs/main-controls.md	Thunk invoking knob_step_u8_clamped with minimum bound 0 from multi_knob_adjust_dispatch.
 0x0c83a		code	knob_step_u8_min0_c	stock-binary	docs/main-controls.md	Thunk invoking knob_step_u8_clamped with minimum bound 0 from multi_knob_adjust_dispatch.
