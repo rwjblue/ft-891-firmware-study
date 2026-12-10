@@ -9,7 +9,7 @@ When an FT-891 powers on, the front panel (`PANEL 01-01`) briefly displays the Y
 
 **Key engineering constraint:** Flash space inside PANEL's display routines is tightly packed. To add the `N1RWJ` glyphs without growing into new flash allocations or altering stock logo art, the study also models the secondary startup screen (registered name, voltage, and flashing indicator) and safely reclaims duplicate blank glyph space inside existing font data.
 
-**Looking to put *your* callsign on your FT-891?** This study is a fixed, hash-pinned proof of concept for clean-room C replacement and CPU-level verification (there is no arbitrary callsign input here). For a ready-to-use custom startup logo tool, see `891flash`'s [`ft891customlogo`](https://github.com/fventuri/891flash/tree/80c6c2838abe86ac4e0b9ad85d46b2265f705943/cmd/ft891customlogo).
+**Looking to put *your* callsign on your FT-891?** This study is a fixed, hash-pinned proof of concept for original freestanding C replacement and CPU-level verification (there is no arbitrary callsign input here). For a ready-to-use custom startup logo tool, see `891flash`'s [`ft891customlogo`](https://github.com/fventuri/891flash/tree/80c6c2838abe86ac4e0b9ad85d46b2265f705943/cmd/ft891customlogo).
 
 **Hardware status:** **Untested on a physical FT-891.** Neither build has been sent to an updater or flashed to a radio. MAIN `01-10` and DSP `02-05` remain stock.
 
@@ -96,7 +96,7 @@ The two variants overlap: **366** distinct stock executable byte positions (not 
 
 ## Provenance and audit checks
 
-For clean-room receipt verification of the published hashes above, private verification (`panel-splash --stock-zip ...`) inspects local Git/jj ancestry from commit [`8869cd0e`](https://github.com/rwjblue/ft-891-firmware-study/commit/8869cd0e1a87b7feae0f274afb23ba271cf6a32d) and audits commits touching fingerprinted splash inputs (`c/*`, `ft891study/*.py`, `tests/h8/splash/*`, `mise*.toml`, `mise*.lock`, `mise/tasks/panel-splash`, `data/reconstruction.toml`, `data/stock-2022-12.toml`, `data/voltmeter-source.sha256`). Those commits must be text-only changes authored by Robert Jackson; unrelated commits are recorded with `"audited": false` and do not block verification. Delivery (`--out`) additionally requires a clean working tree and the independent final-chain review recorded in `data/reconstruction.toml`.
+For provenance receipt verification of the published hashes above, private verification (`panel-splash --stock-zip ...`) inspects local Git/jj ancestry from commit [`8869cd0e`](https://github.com/rwjblue/ft-891-firmware-study/commit/8869cd0e1a87b7feae0f274afb23ba271cf6a32d) and audits commits touching fingerprinted splash inputs (`c/*`, `ft891study/*.py`, `tests/h8/splash/*`, `mise*.toml`, `mise*.lock`, `mise/tasks/panel-splash`, `data/reconstruction.toml`, `data/stock-2022-12.toml`, `data/voltmeter-source.sha256`). Those commits must be text-only changes authored by Robert Jackson; unrelated commits are recorded with `"audited": false` and do not block verification. Delivery (`--out`) additionally requires a clean working tree and the independent final-chain review recorded in `data/reconstruction.toml`.
 
 ## Before any hardware testing — untested on a radio
 

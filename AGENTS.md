@@ -7,7 +7,7 @@ commit-message-default: auto
 - Run `mise run check` before committing or opening a PR. CI and default tests must pass offline without Yaesu firmware, Ghidra projects, or a radio.
 - Also run `mise run test-ghidra` when changing `tools/ghidra/`, `ft891study/ghidraproject.py`, or `ft891study/decompexport.py`. Optional H8/sim checks live in `test-patch`, `mise -E sim run test-h8`, and `mise -E sim run panel-splash`.
 
-## Clean-room and public-file rules
+## Public-file and non-redistribution rules
 
 - Publish original notes, code, maps, and aggregate fingerprints/counts only. Never commit Yaesu firmware (`.zip`, `.sfl`, `.dat`, `.bin`), manual PDFs or verbatim manual text, disassembly listings, Ghidra projects (`.gpr`/`.rep`), decompiled C, `strings.tsv`, image-backed `build-patch --image` JSON (contains stock `expect` bytes), private traces, or radio settings.
 - `tools/check_public_files.py` scans both tracked and untracked files and rejects top-level `private/`, `work/`, `build/`, **any subdirectory named `decomp/` anywhere in the repo**, `*.rep`, and vendor/binary extensions. Never create a `decomp/` folder inside this checkout.
