@@ -59,20 +59,30 @@ MAIN stores VFO-A and VFO-B as two 90-byte (`0x5a`) records at `vfo_a_record` (`
 - **Commit & refresh helpers:** `vfo_store_working` (`0x3aa6`, 40 callers) copies the working buffer back to VFO-A or VFO-B; `vfo_mark_dirty` (`0x3b7e`, 46 callers) and `vfo_mark_full_refresh` (`0x3b90`, 22 callers) schedule hardware synthesis; `vfo_mark_fram_dirty` (`0x3988`) and `vfo_flush_to_fram` (`0x2c2c`, 25 callers) persist modified records to FRAM.
 - **Core utilities (`data/map/MAIN-01-10/utils.tsv`):** `get_operating_mode_id` (`0x26952`, 58 callers, highest fan-in in MAIN), `memcpy_bytes` (`0x2a7d6`, 37 callers), `memcmp_and_copy` (`0x2a7fa`), `bin16_to_bcd`/`bin8_to_bcd` (`0x2a6c8`/`0x2a6cc`), `bcd2_to_bin`/`bcd4_to_bin`/`bcd_to_bin` (`0x27c5e`/`0x27c62`/`0x27c68`), `watchdog_service` (`0x2c888`), `beep_key_click`/`beep_error_tone` (`0x1e7f4`/`0x1e86c`, both suppressed when `cat_control_flags` bit 6 is set), `scan_stop` (`0x29ee6`), and `apo_timer_reset` (`0x2afd8`).
 
-## MAIN ↔ PANEL serial link (SCI5)
+## MAIN ↔ PANEL serial link and screen builders (`panel-link.tsv`, `panel-screens.tsv`)
 
-MAIN's SCI5 link is the exact mirror of PANEL's SCI4 protocol documented in [PANEL 01-01 firmware](panel.md#serial-link-protocol-main--panel):
+MAIN's SCI5 link (`0x21f64`–`0x26480`) is the exact mirror of PANEL's SCI4 protocol documented in [PANEL 01-01 firmware](panel.md#serial-link-protocol-main--panel), and all 59 functions in MAIN's PANEL-interaction layer are now mapped:
 
-- **UART setup (`panel_sci5_init`, `0x26002`):** `io_smr_5 = 0x08` (8N2), `io_brr_5 = 5`, `io_scr_5 = 0x70`, `io_scmr_5 = 0xf2` — identical to PANEL's `link_sci4_init` (`0x8960`).
+- **Power, hardware reset & UART setup (`panel_power_and_reset_init` `0x00992`, `panel_sci5_init` `0x26002`):** Enables front-panel power (`io_phdr |= 0x40`), configures SCI5 (`io_smr_5 = 0x08` 8N2, `io_brr_5 = 5`, `io_scr_5 = 0x70`, `io_scmr_5 = 0xf2`, identical to PANEL's `link_sci4_init` `0x8960`), and pulses PANEL hardware reset on `io_pidr` bit 7.
 - **Inbound (`vector_rxi5` `0x2605a`, `panel_rx_dispatch` `0x261be`):**
   - Handles `0x06` (`ACK`, clears awaiting-ACK bit 3 of `panel_link_flags` `0xff202f` and startup trigger bits 7..6 of `panel_tx_trigger_flags` `0xff2030`) and `0x15` (`NAK`, sets retry bit 4 of `panel_link_flags`).
   - Assembles `0xf0` (14 B), `0xe0` (6 B), and `0xe1` (2 B) in `panel_rx_frame_buf` (`0xff2c18`), verifies the 8-bit sum checksum (`panel_rx_checksum` `0xff2492`), and dispatches:
-    - `0xf0`: stores `panel_version_major`/`panel_version_minor` (`0xff2006`–`0xff2007`), marks PANEL ready (`panel_link_flags |= 0xa0`), and arms the `0x70` power-on message (`panel_tx_trigger_flags |= 0x80`).
+    - `0xf0`: validates BCD version bytes (`panel_rx_validate_bcd_ver` `0x26228`), stores `panel_version_major`/`panel_version_minor` (`0xff2006`–`0xff2007`), marks PANEL ready (`panel_link_flags |= 0xa0`), arms the `0x70` power-on message (`panel_tx_trigger_flags |= 0x80`), unpacks initial inputs (`panel_rx_unpack_e0_inputs` `0x2624e`, `panel_rx_unpack_e1_encoders` `0x2628a`), and syncs encoder baselines (`panel_encoders_sync_baseline` `0x0b4e4`).
     - `0xe0`: inverts the two active-low key bytes (`^ 0xff`) into `panel_keys_port0_raw` (`0xff2476`) and `band_fast_key_bits` (`0xff2477`), stores `panel_adc_an0_raw` (`0xff2474`), `panel_enc3_raw` (`0xff2425`), and `panel_input_bit4_raw` (`0xff2475`), and flags pending ACK (`panel_link_flags |= 0x20`).
     - `0xe1`: stores `panel_enc1_raw` (`0xff241f`) and `panel_enc2_raw` (`0xff2422`) without ACK.
-- **Outbound (`panel_link_tx_task` `0x21f64`, `panel_tx_build_frame` `0x2200c`, `panel_tx_led_poll` `0x22150`):**
-  - Prioritizes single-byte `0x06` ACKs (`panel_tx_send_ack` `0x2212c`), then checks LED changes every 10 base ticks (`panel_tx_led_poll`, emitting 3-byte `0x31` frames), then builds screen frames every 50 base ticks (`panel_tx_build_frame`) using `panel_build_operating_payload` (`0x225b0`) and `memcmp_and_copy` (`0x2a7fa`) to suppress unchanged redraws.
-  - Emits all 11 PANEL command types with exact wire lengths matching `docs/panel.md`: `0x76` (3 B), `0x74` (3 B), `0x31` (3 B), `0x71` (102 B), `0x20` (184 B via `0x2226c`), `0x72` (242 B), `0x43` (293 B), `0x21` (368 B via `0x22354`), `0x42` (380 B), `0x70` (381 B), and `0x40` (386 B), appending the 8-bit sum checksum (`panel_tx_checksum_sum` `0x222ee`) and allowing up to 3 transmit attempts (`panel_tx_retry_remaining` `0xff248a`).
+- **Outbound & screen builders (`panel_link_tx_task` `0x21f64`, `panel_tx_build_frame` `0x2200c`, `panel_tx_led_poll` `0x22150`):**
+  - Prioritizes single-byte `0x06` ACKs (`panel_tx_send_ack` `0x2212c`), then checks LED changes every 10 base ticks (`panel_tx_led_poll` → `panel_update_led_status` `0x22fb0`, emitting 3-byte `0x31` frames), then builds screen frames every 50 base ticks (`panel_tx_build_frame`) using `panel_build_operating_payload` (`0x225b0`), `memcmp_and_copy` (`0x2a7fa`), and `memcmp_and_copy_short` (`0x2a806`) to suppress unchanged redraws.
+  - Emits all 11 PANEL command types with exact wire lengths matching `docs/panel.md`, appending the 8-bit sum checksum (`panel_tx_checksum_sum` `0x222ee`) with up to 3 attempts (`panel_tx_retry_remaining` `0xff248a`):
+    - `0x20` (184 B): operating screen (`panel_tx_send_operating` `0x2226c` → `panel_stage_operating_frame` `0x225a2` → `panel_build_operating_payload` `0x225b0`, with DSP bar `0x22804`, softkeys `0x2308e`/`0x23098`, popup toast overlay `panel_build_toast_overlay` `0x234c8` + 15 per-feature toast formatters `0x23946`–`0x23fec`, and 6-char status/VDD badge `panel_format_status_badge` `0x24328`).
+    - `0x21` (368 B): spectrum scope (`panel_tx_send_scope` `0x22354` → `panel_build_scope_frame` `0x25d96` / `panel_scope_buf_clear_367` `0x22582`).
+    - `0x40` (386 B): numbered menu list (`panel_build_menu_screen` `0x252f8`).
+    - `0x42` (380 B): list & text editor (`panel_build_cw_text_screen` `0x253c0`, `panel_build_memory_list_screen` `0x255b4` + row/channel formatters `0x25910`–`0x25b50`, and `panel_build_qmb_list_screen` `0x25b68`, selected by `panel_list_screen_flags` `0xff2032`).
+    - `0x43` (293 B): popup icon grids (`panel_build_meter_agc_select_screen` `0x2447e`, `panel_build_function_grid_screen` `0x24690`, `panel_build_band_select_screen` `0x24f54`, `panel_build_mode_select_screen` `0x250d8`, `panel_build_factory_reset_screen` `0x25206`, selected by `panel_popup_screen_flags` `0xff2031`).
+    - `0x70` (381 B): power-on message (`panel_build_startup_message` `0x25e90` / `panel_tx_frame_buf_clear_380` `0x2258e`).
+    - `0x71` (102 B): Version Info 4-line screen (`panel_build_version_info_screen` `0x25ee4` + BCD formatters `0x25f7e`/`0x25f86`, gated by `panel_special_mode_flags` `0xff2045` bit 1).
+    - `0x72` (242 B): service alignment `ADJ` quick-list (`panel_build_service_adj_screen` `0x25cfa`).
+    - `0x74` / `0x76` (3 B): LCD/LED hardware test (`panel_test_mode_flags` `0xff2033`) and `WRITE MODE` (`panel_special_mode_flags` `0xff2045`).
+- **PANEL firmware-update passthrough bridge (`panel_firmware_passthrough_bridge` `0x26310`):** Reconfigures SCI5 (`panel_sci5_passthrough_init` `0x26410`) and SCI4 (`cat_sci4_passthrough_init` `0x2644a`) to polled 8N2 (`BRR = 0x23`) and bidirectionally forwards raw bytes between the PC USB/CAT port and PANEL while servicing power/watchdog ticks.
 
 ## MAIN ↔ DSP command queue (SCI2)
 
