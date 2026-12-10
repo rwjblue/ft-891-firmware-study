@@ -1,0 +1,54 @@
+address	size	kind	name	evidence	source	note
+0x26ce8	32	data	tx_band_region_ptrs	stock-binary	docs/main-rf-tx.md	8 x 4-byte pointer table to regional TX band-limit tables (0x26d76..0x26fcc) indexed by vfo_match_tx_band_table.
+0x26d08	10	data	tx_band_limits_wide_1	stock-binary	docs/main-rf-tx.md	1-range wide TX limit record (count=1, 1.800..55.999999 MHz) used by vfo_match_tx_band_table.
+0x26d12	18	data	tx_band_limits_wide_2	stock-binary	docs/main-rf-tx.md	2-range wide TX limit table (count=2, HF 1.8..30 MHz + 6 m 50..54 MHz) used by vfo_match_tx_band_table.
+0x26d24	82	data	tx_band_limits_region_default	stock-binary	docs/main-rf-tx.md	10-range default regional TX band-limit table (u16 count + 10 x 8-byte min/max Hz pairs) used by vfo_match_tx_band_table.
+0x26d76	82	data	tx_band_limits_region_0	stock-binary	docs/main-rf-tx.md	10-range regional TX band-limit table 0 pointed to by tx_band_region_ptrs[0].
+0x26dc8	82	data	tx_band_limits_region_1	stock-binary	docs/main-rf-tx.md	10-range regional TX band-limit table 1 pointed to by tx_band_region_ptrs[1].
+0x26e1a	90	data	tx_band_limits_region_2	stock-binary	docs/main-rf-tx.md	11-range regional TX band-limit table 2 pointed to by tx_band_region_ptrs[2].
+0x26e74	90	data	tx_band_limits_region_3	stock-binary	docs/main-rf-tx.md	11-range regional TX band-limit table 3 pointed to by tx_band_region_ptrs[3].
+0x26ece	90	data	tx_band_limits_region_7	stock-binary	docs/main-rf-tx.md	11-range regional TX band-limit table 7 pointed to by tx_band_region_ptrs[7].
+0x26f28	82	data	tx_band_limits_region_4	stock-binary	docs/main-rf-tx.md	10-range regional TX band-limit table 4 pointed to by tx_band_region_ptrs[4].
+0x26f7a	82	data	tx_band_limits_region_5	stock-binary	docs/main-rf-tx.md	10-range regional TX band-limit table 5 pointed to by tx_band_region_ptrs[5].
+0x26fcc	82	data	tx_band_limits_region_6	stock-binary	docs/main-rf-tx.md	10-range regional TX band-limit table 6 pointed to by tx_band_region_ptrs[6].
+0x2725e	8	data	scope_freq_bounds	stock-binary	docs/main-rf-tx.md	8-byte big-endian (30 kHz, 56.0 MHz) frequency bounds checked by scope_sweep_task.
+0x277dc	6	data	tuning_step_fast_hz_table	stock-binary	docs/main-rf-tx.md	3 x uint16 fast-tuning step table (1000, 2500, 5000 Hz) used by vfo_get_tuning_step_hz.
+0x277e2	12	data	tuning_step_am_hz_table	stock-binary	docs/main-rf-tx.md	6 x uint16 AM channel step table (2.5, 5, 9, 10, 12.5, 25 kHz) read by vfo_get_tuning_step_hz.
+0x277ee	16	data	tuning_step_fm_hz_table	stock-binary	docs/main-rf-tx.md	8 x uint16 FM channel step table (5, 6.25, 10, 12.5, 15, 20, 25, 50 kHz) read by vfo_get_tuning_step_hz.
+0x27b4e	108	data	bcd_decimal_weights_table	stock-binary	docs/main-rf-tx.md	27 x uint32 binary-to-BCD decimal extraction weights read by freq_hz_to_bcd and signed_u16_to_bcd_digits.
+0x27c9a	144	data	bcd_digit_place_values_table	stock-binary	docs/main-rf-tx.md	36 x uint32 BCD-to-Hz decimal place-value weights read by bcd_to_bin and bcd_to_freq_hz.
+0x27d4e	92	data	synth_rx_band_cutoffs_hz	stock-binary	docs/main-rf-tx.md	23 x uint32 big-endian RX BPF band cutoff frequencies (500 kHz..56 MHz) scanned by synth_lookup_rx_band_index.
+0x27de4	20	data	synth_tx_pa_band_cutoffs_hz	stock-binary	docs/main-rf-tx.md	5 x uint32 big-endian TX PA band cutoff frequencies scanned by synth_lookup_tx_band_index.
+0x27df8	36	data	synth_tx_lpf_band_cutoffs_hz	stock-binary	docs/main-rf-tx.md	9 x uint32 big-endian TX LPF band cutoff frequencies scanned by synth_lookup_tx_band_index.
+0x27f5a	24	data	rf_shift_reg_tx_lpf_masks	stock-binary	docs/main-rf-tx.md	24-byte TX LPF shift-register byte0 bitmask table indexed by synth_tx_lpf_band_index in rf_shift_reg_update.
+0x27f72	24	data	rf_shift_reg_rx_bpf_masks	stock-binary	docs/main-rf-tx.md	24-byte RX BPF shift-register byte1 bitmask table indexed in rf_shift_reg_update.
+0x27f8a	24	data	rf_shift_reg_band_map	stock-binary	docs/main-rf-tx.md	24-byte band-index translation table indexed by synth_tx_lpf_band_index in rf_shift_reg_update.
+0x28098	12	data	rf_shift_reg_mode_offsets	stock-binary	docs/main-rf-tx.md	12-byte operating-mode offset table indexed in rf_shift_reg_build_tx_rx_byte.
+0x280a4	28	data	rf_shift_reg_tx_rx_bits_a	stock-binary	docs/main-rf-tx.md	28-byte TX/RX path routing byte table A read by rf_shift_reg_build_tx_rx_byte.
+0x280c0	28	data	rf_shift_reg_tx_rx_bits_b	stock-binary	docs/main-rf-tx.md	28-byte TX/RX path routing byte table B read by rf_shift_reg_build_tx_rx_byte.
+0x28342	12	data	rf_frontend_gpio_mode_flags	stock-binary	docs/main-rf-tx.md	12-byte mode-indexed front-end GPIO control flag table read by rf_frontend_gpio_update.
+0x28736	230	data	pll_vco_band_index_table	stock-binary	docs/main-rf-tx.md	23 x 10-byte PLL VCO band descriptor table (cutoff_ptr, vco_word_ptr, count) indexed by pll_lookup_vco_band_entry.
+0x2881c	908	data	pll_vco_band_entries_data	stock-binary	docs/main-rf-tx.md	Per-band PLL frequency cutoff and VCO control-word sub-tables referenced by pll_vco_band_index_table.
+0x29a06	32	data	rx_dsp_rf_gain_code_table	stock-binary	docs/main-rf-tx.md	32-byte DSP RF-gain control code lookup table indexed by rx_get_dsp_rf_gain_code.
+0x2a50c	10	data	scope_span_hf_step_table	stock-binary	docs/main-rf-tx.md	5 x uint16 HF scope span step table (250, 500, 1000, 2500, 5000) read by scope_get_span_index.
+0x2a516	10	data	scope_span_50m_step_table	stock-binary	docs/main-rf-tx.md	5 x uint16 50 MHz scope span step table (375, 750, 1500, 3750, 7500) read by scope_get_span_index.
+0x2a5e6	10	data	scope_dial_excursion_thresholds	stock-binary	docs/main-rf-tx.md	5 x uint16 dial excursion step thresholds (10, 20, 40, 80, 160) read by scope_dial_excursion_tick.
+0x2a674	8	data	scope_resweep_timer_table	stock-binary	docs/main-rf-tx.md	4 x uint16 scope resweep timer reload table (1, 300, 500, 1000) read by scope_reload_resweep_timer.
+0x2a70c	180	data	bin8_to_bcd_weight_table	stock-binary	docs/main-rf-tx.md	Packed-BCD bit-weight conversion table read by bin8_to_bcd and bin16_to_bcd.
+0x2b02c	8	data	apo_timeout_hours_table	stock-binary	docs/main-rf-tx.md	8-byte APO timeout hours lookup table (1, 2, 4, 6, 8, 10, 12, 0 h) read by apo_timer_reset.
+0x2bdd0	128	data	audio_dac_ch1_menu_ptrs	stock-binary	docs/main-rf-tx.md	32 x 4-byte menu level pointer table indexed by audio_path_mode_index in audio_dac_ch1_tx_gain.
+0x2bf18	128	data	audio_dac_ch4_menu_ptrs	stock-binary	docs/main-rf-tx.md	32 x 4-byte menu level pointer table indexed by audio_path_mode_index in audio_dac_ch4_mode_gain.
+0x2bff6	32	data	audio_dac_ch5_vox_enable_table	stock-binary	docs/main-rf-tx.md	32-byte audio-path VOX gain enable flag table indexed by audio_path_mode_index in audio_dac_ch5_vox_gain.
+0x2c12c	202	data	dac_menu_level_scale_table	stock-binary	docs/main-rf-tx.md	101 x uint16 0..100% menu-level-to-DAC scaling curve read by dac_scale_menu_level_byte.
+0x2c436	10	data	rf_dac_ch8_tx_bias_table	stock-binary	docs/main-rf-tx.md	10-byte TX bias lookup table read by rf_dac_ch8_tx_bias_b.
+0x2c6e2	28	data	af_gain_mode_enable_table	stock-binary	docs/main-rf-tx.md	28-byte audio-path mode flag table indexed by audio_path_mode_index in af_gain_dac_update.
+0x2cb4c	256	data	ctcss_rx_decode_lut	stock-binary	docs/main-rf-tx.md	256-byte CTCSS RX tone-detector lookup table indexed in ctcss_rx_decode_isr.
+0x2ccae	100	data	ctcss_dds_phase_step_table	stock-binary	docs/main-rf-tx.md	50 x uint16 CTCSS subtone DDS phase-step table indexed by ctcss_tone_index in ctcss_load_dds_step.
+0x2cdae	500	data	ctcss_rx_filter_coeff_table	stock-binary	docs/main-rf-tx.md	50 x 10-byte CTCSS RX filter coefficients and TPU4 TGRA reload records indexed by ctcss_rx_load_filter_coeffs.
+0x2d100	9	data	dcs_tx_edge_rise_table	stock-binary	docs/main-rf-tx.md	9-byte DCS TX DAC rising-edge shaping waveform table read by dcs_tx_dac_isr.
+0x2d109	9	data	dcs_tx_edge_fall_table	stock-binary	docs/main-rf-tx.md	9-byte DCS TX DAC falling-edge shaping waveform table read by dcs_tx_dac_isr.
+0x2d410	312	data	dcs_23bit_golay_codewords	stock-binary	docs/main-rf-tx.md	104 x 3-byte 23-bit Golay DCS codeword table indexed by dcs_lookup_23bit_codeword.
+0x2d548	256	data	dcs_rx_byte_popcount_table	stock-binary	docs/main-rf-tx.md	256-byte byte popcount lookup table used for Hamming-distance matching in dcs_rx_decode_isr.
+0x2e4d4	22	data	fc50_rx_frame_lengths	stock-binary	docs/main-rf-tx.md	22-byte expected SCI6 RX frame-length table for FC-50 tuner opcodes 0xa0..0xb5 read in vector_rxi6.
+0x2e4ea	84	data	fc50_rx_handler_table	stock-binary	docs/main-rf-tx.md	21 x 4-byte SCI6 RX opcode handler pointer table dispatched in vector_rxi6.
+0x2f11a	20	data	main_firmware_version_block	stock-binary	docs/main-architecture.md	20-byte MAIN 01-10 firmware version and build-date string block read by boot, CAT ID/version, and Version Info screen.
