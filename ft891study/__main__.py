@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import cw, firmware_map, panel_ui, stock
+from . import cw, firmware_map, panel_ui, progress, stock
 
 
 def parser():
@@ -58,6 +58,20 @@ def parser():
         action="store_true",
         help="summarize evidence counts and non-erased flash coverage",
     )
+    prog = commands.add_parser(
+        "progress",
+        help="summarize map coverage and static decompilation milestones across all boards",
+    )
+    prog.add_argument(
+        "--board",
+        choices=("MAIN", "DSP", "PANEL"),
+        help="show or update one board",
+    )
+    prog.add_argument(
+        "--update-from",
+        type=Path,
+        help="refresh data/progress/*.toml from a private decomp-export directory",
+    )
     return cli
 
 
@@ -87,6 +101,16 @@ def print_map(args):
 def run(args):
     if args.command == "map":
         return print_map(args)
+
+    if args.command == "progress":
+        if args.update_from is not None:
+            boards = {args.board} if args.board else None
+            written = progress.update_from_export(args.update_from, boards=boards)
+            for path in written:
+                print(f"Updated {path.relative_to(progress.ROOT)}")
+            return 0
+        print(progress.format_report(board=args.board))
+        return 0
 
     if args.command == "inventory":
         results = list(stock.inventory(args.zip, stock.profile()))

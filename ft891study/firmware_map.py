@@ -232,6 +232,26 @@ def load_all():
     return tuple(load(path) for path in sorted((ROOT / "data" / "map").glob("*.tsv")))
 
 
+def stage_map(rows, path):
+    """Write a flat tab-separated map for Ghidra scripts, demoting patch caves."""
+    free = [
+        (r.address, r.address + r.size) for r in rows if r.kind == "free" and r.size
+    ]
+    with path.open("w", encoding="utf-8", newline="\n") as file:
+        for row in rows:
+            # Keep free spans as "free" for byte accounting, while demoting
+            # patch allocations inside free space to labels.
+            kind = row.kind
+            if kind != "free" and any(
+                start <= row.address < end for start, end in free
+            ):
+                kind = "label"
+            note = " ".join(row.note.split())
+            file.write(
+                f"{row.address:#x}\t{row.size or ''}\t{kind}\t{row.name}\t{note}\n"
+            )
+
+
 def coverage(table):
     """Count every row, and count only top-level, non-erased flash spans."""
     counts = dict.fromkeys(EVIDENCE, 0)

@@ -1,6 +1,6 @@
 # PANEL 01-01 firmware
 
-This page documents stock **PANEL 01-01** (`AH065_P_V0101.SFL`, decoded SHA-256 `c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef`, 393,216 bytes, of which 50,743 bytes precede the erased tail at `0xc637`). Every address, table size, register value, and protocol rule below comes from inspecting the verified decoded image and its private decompilation export (`stock-binary`), combined with the CPU-verified display results in [PANEL 01-01 startup display](panel-splash.md).
+This page documents stock **PANEL 01-01** (`AH065_P_V0101.SFL`, decoded SHA-256 `c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef`, 393,216 bytes, of which 50,743 bytes precede the erased tail at `0xc637`). Every address, table size, register value, and protocol rule below comes from inspecting the verified decoded image and its private decompilation export (`stock-binary`), combined with the CPU-verified display results in [PANEL 01-01 startup display](studies/panel-splash.md).
 
 PANEL runs on an H8SX/165x MCU. Most I/O registers match the [H8SX/1653 Group Hardware Manual](firmware-map.md#chip-registers-and-vectors); the firmware also accesses board I/O addresses at `0xfffb00`–`0xfffb26` and `0xfffba2`/`0xfffba3`/`0xfffba6` that lie outside the H8SX/1653 Rev. 1.00 manual's table and therefore remain unnamed in the register table.
 

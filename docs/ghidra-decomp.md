@@ -1,0 +1,137 @@
+# Ghidra setup and private decompilation
+
+This guide covers installing and running Ghidra for FT-891 reverse engineering, preparing interactive MAIN/PANEL projects, exporting deterministic per-function C privately, inline jump-table recovery, and refreshing public progress snapshots.
+
+## Pinned Ghidra toolchain
+
+The [default mise toolchain](../mise.toml) pins:
+
+- [Ghidra 12.2](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build) + Temurin JDK 25
+- [Ghidra-Rare H8 v1.1.0](https://github.com/aleph-void/Ghidra-Rare/releases/tag/v1.1.0) (`http:ft891-h8`) for **MAIN** and **PANEL** (Renesas H8SX/1653)
+- [ghidra-c6000 v1.3.0](https://github.com/geepot/ghidra-c6000/releases/tag/v1.3.0) for **DSP** (TI TMS320C674x / C6000)
+
+On macOS and Linux ARM64, `mise install` builds the native Ghidra decompiler from the pinned release using `make` and a host C++ compiler (Xcode Command Line Tools on macOS). No H8 cross-compiler is needed.
+
+```sh
+mise exec -- ghidraRun    # launch the Ghidra GUI
+mise run test-ghidra      # run headless smoke tests (no firmware needed)
+```
+
+`mise run test-ghidra` runs six synthetic headless smoke checks across five Java test scripts (zero Yaesu firmware):
+
+- [`C674xFirSmoke.java`](../tests/ghidra/C674xFirSmoke.java) — TI C674x floating-point emulation of a two-tap FIR filter.
+- [`H8sxSmoke.java`](../tests/ghidra/H8sxSmoke.java) — H8SX vector setup, disassembly, two emulated branches, and decompilation.
+- [`SyntheticDecomp.java`](../tests/ghidra/SyntheticDecomp.java) — map labels, notes, byte accounting, cross-references, and strings.
+- [`SyntheticNoReturn.java`](../tests/ghidra/SyntheticNoReturn.java) — non-returning allowlist enforcement and caller instruction recovery.
+- [`SyntheticInlineTables.java`](../tests/ghidra/SyntheticInlineTables.java) — inline jump-table protection and switch recovery for both `last-entry` and `return-to-parent` dispatchers, plus a saved interactive-project check exercising `ExportDecomp.java apply`.
+
+For custom headless scripts, `mise where http:ft891-ghidra` locates `support/analyzeHeadless`.
+
+## Create an interactive Ghidra project (`ghidra-project`)
+
+With a [decoded MAIN or PANEL image](sources.md#decoding-local-main-and-panel-images) kept outside this repository:
+
+```sh
+mise run ghidra-project MAIN "$MAIN" "$HOME/ft891-main"
+mise run ghidra-project PANEL "$PANEL" "$HOME/ft891-panel" --convention __regparam2
+```
+
+By default, `ghidra-project`:
+
+1. Verifies the image's exact byte size and SHA-256 against [`data/stock-2022-12.toml`](../data/stock-2022-12.toml).
+2. Imports the binary at address `0x0`, adds uninitialized RAM (`0xff2000`–`0xffbfff`) and volatile I/O blocks (`0xffea00`–`0xfffeff`, `0xffff20`–`0xffffff`) from the H8SX/1653 manual, types the 256 vector slots as 24-bit pointers, seeds vector targets, and disables Ghidra's built-in non-returning analyzers so only configured addresses stay non-returning.
+3. **Applies the checked-in [firmware map](firmware-map.md)** (labels, data arrays, and 370 typed volatile H8SX I/O registers) and **protects/recovers inline jump tables** before and after auto-analysis, then enforces the non-returning allowlist and names all mapped functions — matching `decomp-export`.
+4. Delivers the finished `.gpr`/`.rep` into a new directory with an existing parent outside Git and jj. (Ghidra rejects dot-prefixed path components.)
+
+Useful flags:
+
+- `--convention {__stdcall,__regparam2,__regparam3}` — override the board's default calling convention (`__stdcall`). See [Observed H8SX calling conventions](architecture.md#observed-h8sx-calling-conventions-and-abi) for why both boards default to `__stdcall`.
+- `--no-map` — create a bare project without applying `data/map/`, typed I/O registers, or inline jump-table recovery (useful when testing raw Ghidra behavior).
+
+Open the printed `.gpr` with `mise exec -- ghidraRun`. Never commit a Ghidra project (`.gpr`/`.rep`) to any Git repo.
+
+### Board settings schema (`data/ghidra/*.toml`)
+
+Per-board Ghidra settings live in [`data/ghidra/MAIN-01-10.toml`](../data/ghidra/MAIN-01-10.toml) and [`data/ghidra/PANEL-01-01.toml`](../data/ghidra/PANEL-01-01.toml):
+
+| Key | Purpose |
+| --- | --- |
+| `language` | Ghidra processor/language ID (`h8sx:BE:32:advanced`). |
+| `image_base` | Load base address (`0`). |
+| `setup_script` | Pre-analysis Ghidra script (`SetupH8sx.java`). |
+| `calling_convention` | Default convention (`__stdcall`, `__regparam2`, or `__regparam3`). |
+| `module` | Mise processor-module tool key (`http:ft891-h8`). |
+| `non_returning` *(optional)* | List of hex addresses explicitly allowed to be non-returning (in addition to `inline_dispatcher.address`). |
+| `[inline_dispatcher]` *(optional)* | `address`, expected `call_sites` count, and `out_of_range` policy (`"return-to-parent"` or `"last-entry"`). |
+
+### DSP 02-05 status
+
+`mise install` includes `ghidra-c6000` and `mise run test-ghidra` exercises the TI C674x processor module (`C6000:LE:32:default`), **but DSP 02-05 is not yet automated**. There is no decoder for `AH065_V0205.dat`, no `data/ghidra/DSP-02-05.toml`, no checked-in DSP address map, and no `ghidra-project` or `decomp-export` support for DSP yet. Anyone investigating `AH065_V0205.dat` today must import it manually in the Ghidra GUI (`C6000:LE:32:default`).
+
+## Export decompiled C privately (`decomp-export`)
+
+To generate one C file per function plus sorted navigation indexes into a private directory (or a separate private Git companion repo such as `ft-891-firmware-decomp`):
+
+```sh
+mise run decomp-export MAIN "$MAIN" "$OUT"
+mise run decomp-export PANEL "$PANEL" "$OUT"
+```
+
+Prerequisites and destination rules:
+
+- Run from a **clean** study checkout — `decomp-export` checks `git status --porcelain=v1 --untracked-files=all`, so **any modified, staged, or untracked file** in this checkout aborts the export.
+- `$OUT` must be outside this study repo and all of its Git worktrees / jj workspaces (and outside any other clone whose remote points to `rwjblue/ft-891-firmware-study`). Unlike `ghidra-project`, `$OUT` **may** be a separate private Git repository — that lets you `git diff` decompiled C before and after renaming symbols in `data/map/`.
+- Each run starts from a temporary Ghidra project (deleted afterward), applies the [firmware map](firmware-map.md), recovers inline jump tables, enforces the non-returning allowlist, and atomically replaces `$OUT/decomp/<BOARD>-<VERSION>/` (for example `$OUT/decomp/MAIN-01-10/`).
+
+### Generated files under `$OUT/decomp/<BOARD>-<VERSION>/`
+
+All files are sorted and free of timestamps so repeated exports from the same study commit are byte-identical:
+
+- `0xXX/0xXXXXXX.c` — one decompiled C file per discovered function (mapped functions carry their map `note` as a leading comment; failed or timed-out functions get a placeholder).
+- `MANIFEST.toml` — pins the study commit, decoded image and map digests, tool versions, settings, `[counts]`, used-flash `[bytes]` accounting, `[references]` naming shares, and decompiler `[warnings]` grouped by kind.
+- `functions.tsv` — index of every function by address, size, name, `name_source` (`map` or `ghidra`), distinct callers, status (`ok`/`timeout`/`failed`), and relative `.c` path.
+- `noreturn.tsv` — every function treated as non-returning (`inline_dispatcher`, `settings`, or `thunk:0x...`).
+- `undefined.tsv` — contiguous undefined byte ranges inside used flash (`decoded_bytes - free`).
+- `calls.tsv` — resolved calls and inter-function tail jumps with caller/callee names and `callee_source`.
+- `data-refs.tsv` — `read`, `write`, and `read_write` references from functions to `ram`, `io`, and non-code `flash` addresses, with map symbol resolution.
+- `strings.tsv` — defined strings and 4+ byte printable ASCII runs in non-code used flash with incoming reference counts. *(Never copy `strings.tsv` into the public study repo.)*
+- `priority.tsv` — ranks unnamed functions by distinct callers and unnamed `ram`/`io` addresses by reference count to guide reverse-engineering effort.
+
+### The two-repo naming loop
+
+Treat `$OUT/decomp/` as **generated, read-only output**:
+
+1. Inspect `priority.tsv`, `functions.tsv`, `calls.tsv`, `data-refs.tsv`, and the private `.c` files in `$OUT`.
+2. Add or refine names in this public repo's [`data/map/`](firmware-map.md#contributing-analyzed-symbols), run `mise run check`, and commit/land the change.
+3. Re-run `mise run decomp-export` from the clean study commit into `$OUT` and inspect `git diff` in your private decomp repo to verify how the new names propagated through callers and data references.
+
+Never commit decompiled C, disassembly, `strings.tsv`, or Ghidra projects to this public repo.
+
+## Inline jump tables
+
+Stock MAIN and PANEL firmware both use a helper routine to dispatch computed switches from an inline address table placed immediately after a `jsr` instruction. Without special handling, Ghidra tries to disassemble table bytes as instructions or loses the switch edges.
+
+| Stock board | Dispatcher | Direct calls with checked inline tables | Selector above the last entry |
+| --- | ---: | ---: | --- |
+| MAIN `01-10` | `0x2a6aa` | 143 (2,090 handler entries; 141 switches recovered) | Returns to the caller's caller (`return-to-parent`) |
+| PANEL `01-01` | `0x8e00` | 3 (23 handler entries; 3 switches recovered) | Takes the final table entry (`last-entry`) |
+
+[fventuri's MAIN notes](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/MAIN_FIRMWARE_ANALYSIS.md#L720) and [PANEL notes](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/PANEL_FIRMWARE_ANALYSIS.md) gave the entry addresses. Pinned stock-binary inspection confirmed both formats use the same maximum-index and 32-bit address fields, and CPU-only runs at MAIN `0xd242` and PANEL `0x2916` confirmed the different out-of-range behavior.
+
+During both `ghidra-project` (default mapped mode) and `decomp-export`:
+
+- `InlineH8sx.java` marks every checked table as integer data before auto-analysis, marks the dispatcher non-returning, attaches a Ghidra call fixup (`ft891_inline_dispatch`), and adds explicit computed edges to every verified handler.
+- After auto-analysis, `InlineH8sx.java recover` adds explicit jump-table overrides for switches the decompiler did not recover automatically. (A one-destination table need not render as a C `switch`.)
+- An address immediately after an inline table is **not** assumed to belong to the caller — for example, MAIN's table for `0xd242` ends at `0xd2c8`, which is the separate target of `0xcfa2`. Only checked case edges and normal instruction flow are followed.
+
+## Refreshing public progress snapshots
+
+After a significant reverse-engineering milestone (for example, naming a subsystem or a large batch of high-fan-in functions) and regenerating your private decomp export, you can refresh the clean-room aggregate counts in [`data/progress/`](../data/progress/):
+
+```sh
+mise run study progress --update-from "$OUT"
+mise run study progress
+mise run check
+```
+
+This reads only aggregate integer counts, tool versions, and SHA-256 digests from `$OUT/decomp/<BOARD>-<VERSION>/MANIFEST.toml`, `functions.tsv`, and `data-refs.tsv` (`--update-from` accepts `$OUT`, `$OUT/decomp`, or a single board directory `$OUT/decomp/<BOARD>-<VERSION>`) — zero C code, disassembly, strings, or symbol names enter the public repo. Update snapshots at milestones rather than every small map PR to avoid unnecessary merge conflicts across concurrent branches.

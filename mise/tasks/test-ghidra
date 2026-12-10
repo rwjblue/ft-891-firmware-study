@@ -95,3 +95,25 @@ for bounds in last-entry return-to-parent; do
   fi
   echo "Inline table smoke passed ($bounds): switches, handler coverage and no false fall-through"
 done
+
+apply_dir="$scratch/apply-project"
+mkdir -p "$apply_dir/proj"
+if ! "$ghidra/support/analyzeHeadless" "$apply_dir/proj" SyntheticApply \
+    -import "$scratch/export.blank" -loader BinaryLoader -processor h8sx:BE:32:advanced \
+    -max-cpu 1 -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
+    -preScript SyntheticInlineTables.java prepare "$apply_dir/map.tsv" \
+    -preScript SetupH8sx.java "$apply_dir/setup.result" "$apply_dir/map.tsv" 0x4a0 2 last-entry \
+    -postScript ExportDecomp.java apply "$apply_dir/map.tsv" 15 "$apply_dir/apply.result" \
+      0x4a0 2 "$apply_dir/counts.toml" \
+    >"$scratch/headless.log" 2>&1 ||
+    ! grep -qx PASS "$apply_dir/setup.result" ||
+    ! grep -qx PASS "$apply_dir/apply.result" ||
+    ! grep -qx 'inline_call_sites = 2' "$apply_dir/counts.toml" ||
+    ! grep -qx 'inline_handler_entries = 4' "$apply_dir/counts.toml" ||
+    ! grep -qx 'inline_switch_sites = 2' "$apply_dir/counts.toml" ||
+    [[ ! -f "$apply_dir/proj/SyntheticApply.gpr" ]] ||
+    [[ ! -d "$apply_dir/proj/SyntheticApply.rep" ]]; then
+  tail -n 60 "$scratch/headless.log" >&2
+  exit 1
+fi
+echo 'Interactive project apply smoke passed: map, inline tables and saved .gpr/.rep'

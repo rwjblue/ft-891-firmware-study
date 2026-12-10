@@ -90,6 +90,27 @@ public class ExportDecomp extends GhidraScript {
             applyMap(readMap(Path.of(positional.get(1))));
             return;
         }
+        if (!positional.isEmpty() && positional.get(0).equals("apply")) {
+            if (positional.size() != 4 && positional.size() != 7) {
+                throw new IllegalArgumentException(
+                    "apply mode expects 4 or 7 positional arguments, got " + positional.size()
+                );
+            }
+            Address inlineDispatcher = null;
+            if (positional.size() == 7) {
+                inlineDispatcher = toAddr(Long.decode(positional.get(4)));
+                runScript("InlineH8sx.java", new String[] {
+                    "recover", positional.get(4), positional.get(5), positional.get(2), positional.get(6)
+                });
+            }
+            var allowedNoReturn = new LinkedHashSet<Address>(configuredNoReturn);
+            if (inlineDispatcher != null) allowedNoReturn.add(inlineDispatcher);
+            var rows = readMap(Path.of(positional.get(1)));
+            enforceNoReturn(allowedNoReturn);
+            nameFunctions(rows);
+            Files.writeString(Path.of(positional.get(3)), "PASS\n");
+            return;
+        }
         Address inlineDispatcher = null;
         if (positional.size() > 4) {
             inlineDispatcher = toAddr(Long.decode(positional.get(4)));

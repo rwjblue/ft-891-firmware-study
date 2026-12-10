@@ -1,17 +1,93 @@
-# Inputs, provenance and evidence
+# Inputs, provenance, evidence and glossary
+
+This study never redistributes Yaesu firmware, manuals, graphics, disassembly, or Ghidra databases. Every finding is tied to public reference documents, SHA-256 digests in [`data/stock-2022-12.toml`](../data/stock-2022-12.toml), and explicit evidence levels.
+
+## External references
 
 | Source | Used for |
 | --- | --- |
-| [FT-891 Firmware Update Information, 2022-12-26](https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891%20Update%20Firmware%20Information%2012-26-22.pdf) | YAESU's version numbers and release dates. MAIN and DSP are dated 2022-12-26; PANEL 01-01 is dated 2017-09-06 and was carried in the later bundle. |
-| [FT-891 product/download page](https://www.yaesu.com/product-detail.aspx?Model=FT-891) · [December 2022 ZIP at Yaesu](https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip) | Source for the operator's own local archive. Nothing in CI fetches it. |
+| [FT-891 Firmware Update Information, 2022-12-26](https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891%20Update%20Firmware%20Information%2012-26-22.pdf) | Yaesu's version numbers and release dates. MAIN (`01-10`) and DSP (`02-05`) are dated 2022-12-26; PANEL (`01-01`) is dated 2017-09-06 and was carried in the later bundle. |
+| [FT-891 product/download page](https://www.yaesu.com/product-detail.aspx?Model=FT-891) · [December 2022 ZIP at Yaesu](https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip) | Source for your own local archive. Nothing in CI fetches it. |
 | [Firmware Upgrade Manual, 2212-C](https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Ver_Up_Manual_ENG_2212-C.pdf) | Important Notes (p. 1), version displays and distribution filenames (p. 2). Yaesu's notes prohibit modification, reverse engineering, decompiling and redistribution of its software. Consult the terms applicable to your copy. This project's MIT license grants no rights to Yaesu material. |
 | [English Operating Manual, EH065H201 1611A-BO](https://www.yaesu.com/Files/4CB893D7-1018-01AF-FA97E9E9AD48B50C/FT-891_OM_ENG_EH065H201_1611A-BO-2.pdf) · [Advance Manual, 1806-F](https://www.yaesu.com/Files/4CB893D7-1018-01AF-FA97E9E9AD48B50C/FT-891_Advance_Manual_ENG_1806-F.pdf) | Operator controls, labels and printed page numbers. We reference the manuals rather than hosting them. |
-| [fventuri/ft891-internals](https://github.com/fventuri/ft891-internals/tree/156933cc63c55f244a45c2d22953d5cfb19d82d6) · [fventuri/891flash](https://github.com/fventuri/891flash/tree/80c6c2838abe86ac4e0b9ad85d46b2265f705943) | Prior MAIN/PANEL research and the distinction between distribution files and decoded images. No code or firmware from either project is vendored here. |
+| [Renesas H8SX/1653 Group Hardware Manual, Rev. 1.00](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual) | Memory map, vector table layout, and 370 peripheral I/O register definitions shared by MAIN and PANEL. |
+| [fventuri/ft891-internals](https://github.com/fventuri/ft891-internals/tree/156933cc63c55f244a45c2d22953d5cfb19d82d6) · [fventuri/891flash](https://github.com/fventuri/891flash/tree/80c6c2838abe86ac4e0b9ad85d46b2265f705943) | Prior MAIN/PANEL/DSP research, `.SFL` decoding, and community patching/flashing tools. No code or firmware from either project is vendored here. |
 
-## What the commands accept
+## Decoding local MAIN and PANEL images
 
-`inventory` reads the ZIP as-is. It checks the outer SHA-256, then independently checks each of the three named firmware members without extracting them. It reports size/hash mismatches, missing and duplicate members. A repacked ZIP can contain three identical images while not being the same archive; the command reports those facts separately and returns nonzero. Measured hashes are in the [release profile](../data/stock-2022-12.toml); they are **not** a vendor signature.
+Yaesu's December 2022 ZIP contains three firmware members:
 
-The UI and CW studies expect a **decoded 393,216-byte MAIN image**, not the ZIP, the update wrapper (`.SFL`), the DSP `.dat`, PANEL, or an already modified image. If you already use 891flash, this is its offline `ft891patch decode` MAIN output. The PANEL image is the same size, so the file's name or length alone is not enough. All study commands are offline and read-only.
+- `AH065_M_V0110.SFL` — encoded MAIN update wrapper
+- `AH065_P_V0101.SFL` — encoded PANEL update wrapper
+- `AH065_V0205.dat` — DSP firmware image (not decoded by this repo yet)
 
-Evidence in this study is identified as **manual** (what the manufacturer documents), **stock binary** (a value or path that can be checked against this exact image), **CPU observation** (what happened with a specified starting state), or **bench** (what someone measured on hardware). In the [firmware map](firmware-map.md), **upstream** means a claim from another project that has not been independently checked here. Do not promote one category to another without new evidence.
+An `.SFL` file is Yaesu's encoded update wrapper, not raw flash bytes. Commands that inspect MAIN or PANEL code expect a **decoded 393,216-byte raw flash image (`.bin`)**, stored **outside** this repository.
+
+To check your local ZIP first (without extracting it):
+
+```sh
+mise run study inventory ~/Downloads/FT-891_Firmware_Update_2022_12.zip
+```
+
+`inventory` checks the outer ZIP SHA-256 and each of the three firmware members independently, reporting size/hash mismatches, missing members, or duplicates. Measured hashes live in [`data/stock-2022-12.toml`](../data/stock-2022-12.toml); they are local fingerprints, **not** a vendor signature.
+
+To decode the MAIN and PANEL `.SFL` wrappers offline into a private directory outside this repository (Git/jj), for example `$HOME/ft891-private`:
+
+```sh
+# Extract the .SFL wrappers into your private directory
+unzip -j ~/Downloads/FT-891_Firmware_Update_2022_12.zip \
+  '*AH065_M_V0110.SFL' '*AH065_P_V0101.SFL' -d "$HOME/ft891-private"
+
+# Option A: decode with 891flash's offline ft891patch tool
+ft891patch decode -in "$HOME/ft891-private/AH065_M_V0110.SFL" -out "$HOME/ft891-private/AH065_M_V0110.bin"
+ft891patch decode -in "$HOME/ft891-private/AH065_P_V0101.SFL" -out "$HOME/ft891-private/AH065_P_V0101.bin"
+
+# Option B: decode with ft891-internals' reference script
+python3 /path/to/ft891-internals/decode_sfl.py "$HOME/ft891-private/AH065_M_V0110.SFL" "$HOME/ft891-private/AH065_M_V0110.bin"
+python3 /path/to/ft891-internals/decode_sfl.py "$HOME/ft891-private/AH065_P_V0101.SFL" "$HOME/ft891-private/AH065_P_V0101.bin"
+```
+
+Because MAIN and PANEL decoded images have the exact same 393,216-byte length, every image-reading command verifies the decoded SHA-256 against [`data/stock-2022-12.toml`](../data/stock-2022-12.toml) before reading any bytes.
+
+### Which commands accept which inputs
+
+| Command | Input required | Notes |
+| --- | --- | --- |
+| `mise run check`, `test`, `test-c`, `test-ghidra`, `test-patch`, `test-panel-splash`, `study map`, `study progress` | **None** | Fully offline using checked-in tables and synthetic fixtures. |
+| `mise run study inventory <zip>` | Factory ZIP | Read-only hash and member verification. |
+| `mise run study menus`, `functions`, `cw-width` | Decoded `MAIN` `.bin` | Verified by decoded SHA-256; read-only. |
+| `mise run ghidra-project`, `decomp-export` | Decoded `MAIN` or `PANEL` `.bin` | Outputs stay strictly outside the study repo. |
+| `mise run build-patch` | None (default) or `--image` decoded `.bin` | Image-backed JSON adds stock `expect` bytes and must stay outside this repository (Git/jj). |
+| `mise -E sim run test-h8` | None (self-tests) or optional `--main` decoded `.bin` | Stock CW differential checks require `--main`. |
+| `mise run reproduce-voltmeter`, `mise -E sim run panel-splash` | None (source-only / public tests) or Factory ZIP | Full local reproduction accepts the Factory ZIP directly. |
+
+*Toolchain note:* `build-patch` (for C/asm), `test-patch`, `reproduce-voltmeter`, `test-h8`, and `panel-splash` require optional H8 cross-compilation and/or CPU simulation tools in addition to `mise install` (see [H8SX toolchain & CPU simulation](h8-toolchain.md)).
+
+## Evidence levels
+
+Every claim in the docs and every row in [`data/map/`](../data/map/) uses one of five canonical evidence tags. Never promote a finding to a stronger tag without new evidence.
+
+| Tag | Meaning | Examples & boundaries |
+| --- | --- | --- |
+| `upstream` | Claim reported by another project (`891flash`, `ft891-internals`) that has **not** been independently verified in this repo — even if upstream tested it on a radio. | Hook addresses and RAM flags imported from `891flash` patch notes; upstream patch-cave allocations in erased stock flash. |
+| `manual` | Documented directly by the manufacturer (Yaesu Operating/Upgrade Manual or Renesas H8SX/1653 Hardware Manual). | Menu page numbers, version display menus (`18-01`–`18-03`), the 370 H8SX/1653 I/O register addresses and widths. |
+| `stock-binary` | Checked directly against the verified decoded stock image (either via an automated reader/test in `ft891study/` or static disassembly/Ghidra analysis of the exact pinned image). | Menu/function label tables, CW width tables, vector target addresses, inline dispatcher entry points, and Ghidra-analyzed function/RAM identifications. *Static reading of a function establishes its address and control flow, not runtime behavior on a radio.* |
+| `cpu` | Observed by executing code in the H8SX CPU simulator (`h8300-elf-run`) with explicit initial memory, register, and stubbed peripheral state. | `cw_request_decision` comparisons, `PANEL` startup display and callsign execution from finished `.SFL` decodes. Does **not** prove physical LCD timing, DSP filtering, or RF behavior. |
+| `bench` | Measured directly on a physical FT-891 with recorded firmware versions, settings, and controls. | Currently **0 rows** across all boards. |
+
+## Glossary
+
+- **Base table / Topic tables:** Each board's firmware map merges a base file (`data/map/<BOARD>-<VERSION>.tsv`) with modular topic files (`data/map/<BOARD>-<VERSION>/*.tsv`, such as `registers.tsv`, `vectors.tsv`, and subsystem files).
+- **Candidate SFL:** A locally built, un-flashed `.SFL` update file verified offline in simulation and kept privately outside Git.
+- **CPU simulation (`h8300-elf-run`):** Executing compiled H8SX machine code in a software CPU emulator (GNU GDB's H8 simulator, installed via `mise -E sim install`) with explicit initial memory and stubbed hardware, without touching a radio.
+- **Decoded image:** A raw 393,216-byte flash image (`.bin`) decoded from a MAIN or PANEL `.SFL` wrapper.
+- **`expect` bytes:** The original stock firmware bytes recorded alongside a patch write in image-backed `891flash` JSON so `ft891patch` can verify it is patching the exact expected stock bytes before overwriting them. Because `expect` fields contain stock Yaesu bytes, image-backed JSON stays private.
+- **Factory ZIP:** Yaesu's official `FT-891_Firmware_Update_2022_12.zip` archive.
+- **Ghidra:** Open-source reverse-engineering suite (disassembler and decompiler) pinned by `mise.toml` to analyze MAIN, PANEL, and DSP firmware privately.
+- **H8SX (Renesas H8SX/1653):** The 32-bit big-endian microcontroller family used on both the FT-891 MAIN and PANEL boards (384 KiB internal flash).
+- **891flash JSON:** Declarative patch format consumed by `891flash`'s `ft891patch` tool. Public mode holds replacement bytes and stock digests only; image-backed mode adds stock `expect` bytes and stays private.
+- **PANEL / LCD:** The front-panel board running `PANEL 01-01` (`AH065_P_V0101.SFL`). On the radio's own `18-03` menu it is labeled `LCD`.
+- **Private decomp export:** Deterministic Ghidra C files and TSV navigation indexes emitted by `mise run decomp-export` into a separate private directory or private companion repository.
+- **Radio terms (`VFO`, `CAT`, `IF`, `CW`, `SSB`):** **VFO** = Variable-Frequency Oscillator (a tuning register, e.g., VFO-A / VFO-B); **CAT** = Computer-Aided Transceiver (serial remote-control protocol); **IF** = Intermediate Frequency (internal receiver signal path where filtering happens); **CW** = Continuous Wave (Morse code); **SSB** = Single Sideband (voice modes LSB/USB).
+- **Receipt:** A local JSON or TOML verification summary (`MANIFEST.toml`, `receipt.json`) pinning input/output SHA-256 digests, tool versions, and study commit hashes for reproducibility.
+- **SFL wrapper:** Yaesu's encoded update container format (`.SFL`) distributed inside the Factory ZIP.

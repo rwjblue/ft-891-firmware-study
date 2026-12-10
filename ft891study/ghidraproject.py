@@ -9,9 +9,10 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import splashdelivery, stock
+from . import firmware_map, splashdelivery, stock
 
 ROOT = Path(__file__).resolve().parents[1]
+TIMEOUT_SECONDS = 60
 COMPILER_SPECS = {
     "__stdcall": "default",
     "__regparam2": "__regparam2",
@@ -95,7 +96,15 @@ def headless():
 
 
 def run_headless(
-    settings, project, work, data, *, convention=None, map_file=None, post=()
+    settings,
+    project,
+    work,
+    data,
+    *,
+    convention=None,
+    map_file=None,
+    post=(),
+    delete_project=False,
 ):
     launcher = headless()
     board = settings.board
@@ -137,10 +146,12 @@ def run_headless(
     if (nr_arg := settings.non_returning_arg()) is not None:
         argv.append(nr_arg)
     if post:
-        argv.extend(["-postScript", *map(str, post), "-max-cpu", "1", "-deleteProject"])
+        argv.extend(["-postScript", *map(str, post)])
+    if delete_project:
+        argv.extend(["-max-cpu", "1", "-deleteProject"])
     argv.extend(["-log", str(log)])
     env = {**os.environ, "XDG_CONFIG_HOME": str(config), "XDG_CACHE_HOME": str(cache)}
-    if post:
+    if delete_project:
         # Do not echo model warnings or firmware-derived text to the terminal.
         with (work / "console.log").open("wb") as console:
             subprocess.check_call(
@@ -154,7 +165,7 @@ def run_headless(
     report = log.read_text(errors="replace") if log.is_file() else ""
     if "REPORT: Analysis succeeded for file:" not in report:
         raise RuntimeError("Ghidra did not report analysis success")
-    if not post and (
+    if not delete_project and (
         "REPORT: Save succeeded for:" not in report
         or not (project / f"{board}.gpr").is_file()
         or not (project / f"{board}.rep").is_dir()
@@ -162,16 +173,78 @@ def run_headless(
         raise RuntimeError("Ghidra did not save the project")
 
 
-def create_project(board, image, path, convention=None):
+def read_inline_report(path, expected):
+    if not Path(path).is_file():
+        raise ValueError("incomplete inline table recovery report")
+    with Path(path).open("rb") as file:
+        counts = tomllib.load(file)
+    if (
+        set(counts)
+        != {"inline_call_sites", "inline_handler_entries", "inline_switch_sites"}
+        or any(type(n) is not int or n < 0 for n in counts.values())
+        or counts["inline_call_sites"] != expected
+        or counts["inline_handler_entries"] == 0
+        or counts["inline_switch_sites"] > expected
+    ):
+        raise ValueError("incomplete inline table recovery report")
+    return counts
+
+
+def create_project(board, image, path, convention=None, *, apply_map=True):
     data = stock.read_decoded(image, board)
     out = splashdelivery.destination(path)
     settings = settings_for(board)
+    table = (
+        firmware_map.load(ROOT / "data" / "map" / f"{settings.key}.tsv", root=ROOT)
+        if apply_map
+        else None
+    )
     # Ghidra rejects project paths with dot-prefixed components. Use the final
     # name so Ghidra validates it before delivery.
     with tempfile.TemporaryDirectory(prefix="ft891-ghidra-", dir=out.parent) as tmp:
         work = Path(tmp)
         stage = work / "staging" / out.name
-        run_headless(settings, stage, work, data, convention=convention)
+        map_file = None
+        apply_result = None
+        inline_report = None
+        post = ()
+        if table is not None:
+            map_file = work / "map.tsv"
+            firmware_map.stage_map(table.rows, map_file)
+            apply_result = work / "apply.result"
+            inline = settings.inline_dispatcher
+            if inline is not None:
+                inline_report = work / "inline-result.toml"
+                extra = (*inline.args()[:2], inline_report)
+            else:
+                extra = ()
+            post_args = [
+                "ExportDecomp.java",
+                "apply",
+                map_file,
+                TIMEOUT_SECONDS,
+                apply_result,
+                *extra,
+            ]
+            if (nr_arg := settings.non_returning_arg()) is not None:
+                post_args.append(nr_arg)
+            post = tuple(post_args)
+        run_headless(
+            settings,
+            stage,
+            work,
+            data,
+            convention=convention,
+            map_file=map_file,
+            post=post,
+            delete_project=False,
+        )
+        if apply_result is not None and (
+            not apply_result.is_file() or apply_result.read_text() != "PASS\n"
+        ):
+            raise RuntimeError("Ghidra map apply did not complete")
+        if inline_report is not None:
+            read_inline_report(inline_report, settings.inline_dispatcher.call_sites)
         splashdelivery.destination(out)
         fd = os.open(out.parent, os.O_RDONLY | os.O_DIRECTORY)
         try:
@@ -193,10 +266,19 @@ def main(argv=None):
         choices=COMPILER_SPECS,
         help="override the board's default calling convention",
     )
+    cli.add_argument(
+        "--no-map",
+        action="store_true",
+        help="skip the firmware map, typed I/O registers and inline jump-table recovery",
+    )
     args = cli.parse_args(argv)
     try:
         path = create_project(
-            args.board, args.decoded_image, args.project_dir, args.convention
+            args.board,
+            args.decoded_image,
+            args.project_dir,
+            args.convention,
+            apply_map=not args.no_map,
         )
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as error:
         print(f"ghidra-project: {error}", file=sys.stderr)

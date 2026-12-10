@@ -1,94 +1,85 @@
 # Contributing
 
-Use [mise](https://mise.jdx.dev/) for pinned Python and Ruff, plus a host C compiler for the portable C tests. The Python tools use only the standard library.
+This guide covers developer setup, the complete `mise` task matrix, public vs. private artifact rules, the `c/` module layout, and PR expectations. For hands-on workflows, see:
+
+- [Radio architecture & ecosystem](docs/architecture.md)
+- [Firmware address map & contributing symbols](docs/firmware-map.md)
+- [Ghidra setup & private decompilation](docs/ghidra-decomp.md)
+- [H8SX toolchain & CPU simulation](docs/h8-toolchain.md)
+- [Building patches from `patch.toml`](docs/patch-specs.md)
+
+## Setup
+
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for both host C tests and Ghidra's native decompiler build on macOS/Linux ARM64). Python tools use the standard library only.
 
 ```sh
 mise trust
 mise install
-mise run study --help
-mise run test
 mise run check
 ```
 
-`check` runs the tests, lint, format and a public-file inventory. Both macOS and Linux CI run it without vendor files, radio access or credentials. Keep local research inputs **outside** the checkout. Do not commit firmware, PDFs, disassembly, device settings, captures with personal data, or Ghidra databases. Tests construct fictional records in memory; don't replace them with slices from real images.
+`mise run check` runs the same verification as CI on macOS and Linux (Python unit tests, portable host C tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
 
-## Check the Operating Manual
+## Mise tasks and environments
 
-With Poppler's optional `pdftotext` and the [cited English edition](docs/sources.md), keep page breaks enabled:
+All 13 tasks live under [`mise/tasks/`](mise/tasks/). See [H8SX toolchain](docs/h8-toolchain.md#mise-environments-at-a-glance) for the four mise environments (including the distinction between this repo's `-E h8` objdump environment and `891flash` PR #1's `-E h8` binutils environment).
 
-```sh
-pdftotext -layout "/path/to/FT-891 Operating Manual.pdf" "/tmp/ft891-manual.txt"
-mise run study menus "$MAIN" --manual-text /tmp/ft891-manual.txt --id 18-03
-```
+| Task | Mise env | Firmware needed? | What it does |
+| --- | --- | --- | --- |
+| `mise run check` | default | No | Full CI gate: `test`, `test-c`, `test-panel-splash`, Ruff lint/format, `check_public_files.py`. |
+| `mise run test` | default | No | Python `unittest` suite (`tests/test_*.py`). |
+| `mise run test-c` | default | No | Portable host C tests (`cw_width_test.c`, `voltmeter_display_test.c`). |
+| `mise run test-ghidra` | default | No | Synthetic headless Ghidra smoke tests (TI C674x, H8SX, export, non-returning, inline tables, interactive `apply`). |
+| `mise run study` | default (or `-E h8` for `--assembly`) | Varies | CLI: `map`, `progress` (offline); `inventory` (ZIP); `menus`, `functions`, `cw-width` (decoded MAIN). |
+| `mise run ghidra-project` | default | Decoded MAIN/PANEL | Creates an interactive private `.gpr`/`.rep` (mapped + inline jump tables by default; `--no-map` for bare). |
+| `mise run decomp-export` | default | Decoded MAIN/PANEL | Exports deterministic C + 8 TSV/TOML indexes to a private directory/repo (`$OUT/decomp/<BOARD>-<VER>/`). |
+| `mise run build-patch` | default (+ `891flash -E h8`) | Optional `--image` | Compiles `patch.toml` into `891flash` JSON (public without `--image`; private with `--image`). |
+| `mise run test-patch` | default (+ `891flash -E h8`) | No | Verifies H8 C/asm patch linking and upstream IF-shift reproduction without firmware. |
+| `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
+| `mise run reproduce-voltmeter` | default (+ `891flash -E h8`) | Optional ZIP | `--source-only` checks C link without firmware; with ZIP reproduces local MAIN/PANEL `.SFL` pair. |
+| `mise -E sim run test-h8` | `-E sim` (+ `891flash -E h8`) | Optional `--main` | Runs H8SX simulator gate + CW/voltmeter differential tests. |
+| `mise -E sim run panel-splash` | `-E sim` (+ `891flash -E h8`) | Optional `--stock-zip` | Runs PANEL startup display H8SX simulator checks and optional private `.SFL` delivery. |
 
-This checks **all 159 IDs on the corresponding printed pages** even when only one output row is requested. It compares sets because some rows are printed out of numeric order. Comparing IDs doesn't establish that titles or default values are identical.
+## Public vs. private artifacts
 
-## Read the CW selector
+Keep all local research inputs and vendor-derived outputs **outside** this checkout. `tools/check_public_files.py` runs in `mise run check` and scans **both tracked and untracked** files (`git ls-files --cached --others --exclude-standard`). It fails on:
 
-The base toolchain is enough to cross-check both width tables. For the two short assembly ranges in the CW study, install the opt-in build of GNU Binutils. It needs a native C/C++ build toolchain and make; on macOS use the Command Line Tools. The mise lock pins the source archive. This builds an H8 reader for the host, not firmware for a radio.
+- Top-level directories `private/`, `work/`, or `build/`
+- Any directory named `decomp/` anywhere in the repository path
+- Any `*.rep` directory component (Ghidra repositories)
+- Extensions `.zip`, `.sfl`, `.dat`, `.bin`, `.exe`, `.pdf`, `.lst`, `.elf`, `.o`, `.gpr`, `.gzf`, `.srec`
 
-```sh
-mise -E h8 install
-mise -E h8 run study cw-width "$MAIN" --assembly
-```
+| Public (safe to commit here) | Private (keep strictly outside this repo) |
+| --- | --- |
+| Original notes, diagrams, and Python/Java/C/asm code | Yaesu ZIP, `.SFL`, `.dat`, decoded `.bin`, manual PDFs or verbatim manual text |
+| Checked-in address maps (`data/map/`), SHA-256 digests, and aggregate milestone snapshots (`data/progress/`) | Ghidra projects (`.gpr`/`.rep`), private `decomp-export` `.c` files, `strings.tsv`, disassembly listings |
+| `patch.toml` specs and `build-patch` JSON **without** `--image` | `build-patch --image` JSON (contains stock `expect` bytes — not auto-caught by extension check!), built `.SFL` candidates |
+| Synthetic in-memory test fixtures | Private traces, framebuffers, radio settings, or personal captures |
 
-The output goes to your terminal. Nothing opens a serial port, changes an image or starts a flasher.
+Note the difference between private destinations: `ghidra-project`, `build-patch --image`, `reproduce-voltmeter`, and `panel-splash --out` refuse *any* Git or jj checkout, whereas `decomp-export` allows a separate private Git repo (such as `ft-891-firmware-decomp`) so you can diff decompiled C across map changes.
 
-## Ghidra for MAIN, DSP and PANEL
+## Layout of `c/` and test invariants
 
-The [default mise toolchain](mise.toml) pins [Ghidra 12.2](https://github.com/NationalSecurityAgency/ghidra/releases/tag/Ghidra_12.2_build), [ghidra-c6000 v1.3.0](https://github.com/geepot/ghidra-c6000/releases/tag/v1.3.0) for DSP, [Ghidra-Rare H8 v1.1.0](https://github.com/aleph-void/Ghidra-Rare/releases/tag/v1.1.0) for MAIN and PANEL, and Temurin JDK 25. The checksum-verified extensions go into a dedicated mise install. On macOS and Linux ARM64, mise builds the native decompiler from the pinned release with `make` and a host C++ compiler (the Xcode Command Line Tools on macOS). No H8 toolchain is needed.
+| Files in `c/` | Purpose |
+| --- | --- |
+| `cw_width.c`, `cw_width.h` | Behavioral C model for MAIN CW WIDTH selector & request decision (H8 simulated, not flashed). |
+| `voltmeter_display.c` | Freestanding H8 C renderer reproducing the 206 display-code bytes of the community PANEL voltmeter mod. |
+| `panel_splash.c`, `panel_splash.h`, `panel_letters.h` | Portable PANEL startup display model and original 5×7 glyph data. |
+| `panel_boot_h8.c`, `panel_boot_h8.x`, `panel_title_h8.c`, `panel_legend_h8.c`, `panel_legend_h8.x`, `panel_tiles_h8.c`, `panel_indicator_h8.c`, `panel_callsign_h8.x` | Freestanding H8 C + linker scripts for the [PANEL startup display study](docs/studies/panel-splash.md), accounted for in [`data/reconstruction.toml`](data/reconstruction.toml). |
 
-```sh
-mise exec -- ghidraRun    # launch the GUI
-mise run test-ghidra      # run the headless smoke tests
-```
+Two test invariants to know before editing `c/` or `ft891study/`:
 
-The [DSP smoke test](tests/ghidra/C674xFirSmoke.java) checks floating-point emulation of a two-tap filter. The [H8SX smoke test](tests/ghidra/H8sxSmoke.java) checks vector setup, disassembly, two emulated branches and decompilation. The [export smoke test](tests/ghidra/SyntheticDecomp.java) checks map labels, notes, byte accounting, cross-references and strings. The [non-returning smoke test](tests/ghidra/SyntheticNoReturn.java) checks that only configured addresses stay non-returning and that callers recover instructions after cleared calls. All use synthetic inputs, not Yaesu firmware, and run only in `test-ghidra`.
+- `tests/test_firmware_map_agreement.py` checks every `c/*.x` linker script against `PANEL`'s address map (`data/map/PANEL-01-01.tsv`). Keep standalone MAIN patch specs and linker scripts outside `c/` (or update the agreement test if adding a MAIN linker script under `c/`).
+- `ft891study/splashpair.py` audits Git history of fingerprinted splash inputs (including `c/*` and `ft891study/*.py`) during private `panel-splash` verification; see [Provenance and audit checks](docs/studies/panel-splash.md#provenance-and-audit-checks).
 
-To prepare a project from a decoded image you are permitted to study:
+## Progress snapshot policy (`data/progress/`)
 
-```sh
-mise run ghidra-project MAIN "$MAIN" "$HOME/ft891-main"
-mise run ghidra-project PANEL "$PANEL" "$HOME/ft891-panel" --convention __regparam2
-```
+Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --update-from "$OUT"`) only at **significant reverse-engineering milestones** (such as completing a subsystem or a batch of high-fan-in renames), **not** on every small map PR. Keeping snapshot updates milestone-scoped avoids merge conflicts across concurrent PRs while `mise run study progress` still shows live map counts plus snapshot freshness.
 
-The board's size and SHA-256 must match the [stock profile](data/stock-2022-12.toml). Choose a new directory with an existing parent outside Git and jj. Ghidra doesn't accept dot-prefixed path components. The task imports at address zero, types the 256 vector slots as pointers, seeds functions for in-image targets beyond the vector table, and disables Ghidra's discovered/known non-returning analyzers so only addresses listed in the board's settings are marked non-returning. It adds uninitialized RAM and I/O using the [H8SX/1653 hardware manual](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual) (§3.4, §4.2 and Figure 2.4), then runs auto-analysis. Open the reported `.gpr` with the pinned Ghidra. Don't commit the project or export its decompiled code here.
+## Adding a finding or PR
 
-The [per-board settings](data/ghidra/) select the language, setup script, default calling convention, optional inline dispatcher and optional `non_returning` addresses. Use `--convention` on an interactive project to try a different convention. For other headless jobs, `mise where http:ft891-ghidra` locates `support/analyzeHeadless`.
-
-### Export decompiled C privately
-
-Run this from a clean Git or colocated jj checkout. Use a private destination outside the study repo and its other workspaces; the task will create the destination if needed.
-
-```sh
-mise run decomp-export MAIN "$MAIN" "$OUT"
-mise run decomp-export PANEL "$PANEL" "$OUT"
-```
-
-Each run starts with a fresh project, applies the [map](docs/firmware-map.md), enforces the board settings' non-returning allowlist, then replaces one complete board directory under `$OUT/decomp/`. Every index file is sorted and free of timestamps so repeated exports stay identical:
-
-- `MANIFEST.toml` pins the study commit, decoded image and map digests, tool versions, settings, counts, used-flash `[bytes]` accounting (functions, non-function instructions, defined data, undefined bytes and `free` flash), `[references]` resolution shares, and decompiler `[warnings]` grouped by kind.
-- `functions.tsv` indexes one file per function by address (`0xXX/0xXXXXXX.c`), with its body size, name source, distinct calling functions and decompilation status. Mapped functions with a `note` carry it as a leading comment; failed or timed-out functions get a placeholder file.
-- `noreturn.tsv` lists every function the export treats as non-returning (`inline_dispatcher`, `settings`, or a `thunk:0x...` to one).
-- `undefined.tsv` lists contiguous undefined byte ranges (`address`, exclusive `end`, `size`) inside used flash (decoded size minus mapped `free` spans).
-- `calls.tsv` lists resolved calls and inter-function tail jumps (`caller`, `site`, `callee`, names and `callee_source`).
-- `data-refs.tsv` lists `read`, `write` and `read_write` references from functions to `ram`, `io` and non-code `flash` addresses, with map symbol resolution.
-- `strings.tsv` lists defined strings and printable ASCII runs (4+ bytes) in non-code used flash, with incoming flash reference counts and map names.
-- `priority.tsv` ranks unnamed functions by distinct callers and unnamed `ram` and `io` addresses by reference count.
-
-Rename entries in the map, not the output. See [inline jump tables](docs/inline-jump-tables.md) for how the export recovers the stock dispatcher targets. Don't commit the project or export its decompiled code here.
-
-On the [pinned stock images](data/stock-2022-12.toml), both boards use the module's `__stdcall` default for export. In MAIN 01-10, the routine at `0x20ee` returns without restoring ER3; the one at `0x27256` does the same with ER2. In PANEL 01-01, the caller at `0x585a` saves ER1–ER3 around its indirect call and restores them at `0x587a`–`0x5882`; the entry at `0x5828` supplies ER3 to that shared path without saving its incoming value. The Renesas presets would treat ER3 as preserved across calls. The default is an analysis choice, not a claim that every routine follows GCC's convention (PANEL `0x348e` also clobbers ER4).
-
-
-## Target C and local image reproduction
-
-See [the C build and evidence guide](docs/c-source.md) for the 891flash mise toolchain, optional GDB simulator, H8 differential tests and local-only voltmeter image reproduction. Do not commit the output pair. `mise run check` includes host C checks for CW and every two-byte voltmeter input. The optional H8 display integration needs public upstream source but no vendor input. Only the stock CW comparison and final update-file reproduction need private inputs.
-
-For [spec-based patches](docs/c-source.md#build-a-patch-from-a-spec), `mise run test-patch` checks the optional H8 link without firmware. Never commit image-backed JSON; its `expect` fields contain stock bytes.
-
-## Add a finding
-
-For an address or range, see [how to add a firmware map row](docs/firmware-map.md#add-a-row).
-
-State the board, version, operator gesture and evidence category. Keep source links and precise, reproducible observations near the finding. If a model, simulated input or another project's bench result is involved, say which parts did **not** run. Add a small synthetic counterexample when introducing a new parser or inference. The research and tools ship from the checkout; there is no package or tagged release process.
+- For an address, function, register, or RAM symbol, follow [Contributing analyzed symbols](docs/firmware-map.md#contributing-analyzed-symbols).
+- State the exact board, version, operator gesture (if applicable), and canonical [evidence level](docs/sources.md#evidence-levels) (`upstream`, `manual`, `stock-binary`, `cpu`, or `bench`).
+- If a model, simulated input, or upstream result is involved, state explicitly which parts did **not** run.
+- Add a small synthetic counterexample test when introducing a new parser, schema rule, or inference.
+- Run `mise run check` before opening a PR (and `mise run test-ghidra` if touching `tools/ghidra/` or `ghidraproject.py`/`decompexport.py`). The study ships directly from `main`; there is no separate package release process.
