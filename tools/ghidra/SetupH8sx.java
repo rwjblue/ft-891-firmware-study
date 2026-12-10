@@ -10,6 +10,7 @@ import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.data.AbstractIntegerDataType;
 import ghidra.program.model.data.PointerTypedefBuilder;
 
 public class SetupH8sx extends GhidraScript {
@@ -43,18 +44,6 @@ public class SetupH8sx extends GhidraScript {
         map("IO", 0xffea00, 0xfffeff, true);
         map("IO_HIGH", 0xffff20, 0xffffff, true);
 
-        // §4.2 and Figure 2.4: slots are longwords, but the CPU ignores the top byte.
-        var pointer = new PointerTypedefBuilder(null, VECTOR_BYTES,
-            currentProgram.getDataTypeManager()).bitMask(0xffffff).build();
-        var targets = new LinkedHashSet<Address>();
-        for (int offset = 0; offset < TABLE_BYTES; offset += VECTOR_BYTES) {
-            monitor.checkCancelled();
-            var entry = createData(toAddr(offset), pointer);
-            if (entry.getValue() instanceof Address target && image.contains(target) &&
-                target.compareTo(toAddr(TABLE_BYTES)) >= 0) {
-                targets.add(target);
-            }
-        }
         var positional = new ArrayList<String>();
         var configuredNoReturn = new LinkedHashSet<Address>();
         for (var arg : getScriptArgs()) {
@@ -66,6 +55,23 @@ public class SetupH8sx extends GhidraScript {
         }
         if (positional.size() > 1) {
             runScript("ExportDecomp.java", new String[] {"map", positional.get(1)});
+            typeRegisters(Path.of(positional.get(1)));
+            // Keep the table's map label, but replace any generic map data in
+            // this range with the CPU's individual vector pointers.
+            currentProgram.getListing().clearCodeUnits(toAddr(0), toAddr(TABLE_BYTES - 1), false, monitor);
+        }
+
+        // §4.2 and Figure 2.4: slots are longwords, but the CPU ignores the top byte.
+        var pointer = new PointerTypedefBuilder(null, VECTOR_BYTES,
+            currentProgram.getDataTypeManager()).bitMask(0xffffff).build();
+        var targets = new LinkedHashSet<Address>();
+        for (int offset = 0; offset < TABLE_BYTES; offset += VECTOR_BYTES) {
+            monitor.checkCancelled();
+            var entry = createData(toAddr(offset), pointer);
+            if (entry.getValue() instanceof Address target && image.contains(target) &&
+                target.compareTo(toAddr(TABLE_BYTES)) >= 0) {
+                targets.add(target);
+            }
         }
         if (positional.size() > 2) {
             runScript("InlineH8sx.java", new String[] {
@@ -106,6 +112,28 @@ public class SetupH8sx extends GhidraScript {
         if (spec.isEmpty()) return;
         for (var token : spec.split(",")) {
             if (!token.isEmpty()) out.add(toAddr(Long.decode(token)));
+        }
+    }
+
+    private void typeRegisters(Path map) throws Exception {
+        var memory = currentProgram.getMemory();
+        var listing = currentProgram.getListing();
+        var types = currentProgram.getDataTypeManager();
+        for (var line : Files.readAllLines(map)) {
+            monitor.checkCancelled();
+            if (line.isEmpty()) continue;
+            var fields = line.split("\t", 4);
+            if (!fields[2].equals("io") || fields[1].isEmpty()) continue;
+            int size = Integer.parseInt(fields[1]);
+            if (size != 1 && size != 2 && size != 4) continue;
+            var address = toAddr(Long.decode(fields[0]));
+            var block = memory.getBlock(address);
+            // Model the width in the volatile peripheral blocks. A byte
+            // access inside a wider register can then use the base symbol.
+            if (block != null && block.isVolatile() && block.contains(address.add(size - 1)) &&
+                listing.getDefinedDataContaining(address) == null) {
+                createData(address, AbstractIntegerDataType.getUnsignedDataType(size, types));
+            }
         }
     }
 

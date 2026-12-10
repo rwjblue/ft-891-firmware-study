@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import hashlib
 import json
 import os
 import re
@@ -632,8 +631,8 @@ def export(board, image, output):
     target = destination(output, settings.key, ROOT)
     data = stock.read_decoded(image, board)
     path = ROOT / "data" / "map" / f"{settings.key}.tsv"
-    map_bytes = path.read_bytes()
-    map_digest = hashlib.sha256(map_bytes).hexdigest()
+    table = firmware_map.load(path, root=ROOT)
+    map_digest = table.map_sha256
     module_version = subprocess.check_output(
         ["mise", "current", settings.module], cwd=ROOT, text=True
     ).strip()
@@ -641,9 +640,6 @@ def export(board, image, output):
         work = Path(tmp).resolve()
         stage = work / "export"
         stage.mkdir(mode=0o700)
-        snapshot = work / path.name
-        snapshot.write_bytes(map_bytes)
-        table = firmware_map.load(snapshot, root=ROOT)
         _, _, expected_used = firmware_map.coverage(table)
         map_file = work / "map.tsv"
         stage_map(table.rows, map_file)
@@ -714,7 +710,7 @@ def export(board, image, output):
         )
         if (
             study_commit(ROOT) != commit
-            or hashlib.sha256(path.read_bytes()).hexdigest() != map_digest
+            or firmware_map.table_digest(firmware_map.read_tables(path)) != map_digest
         ):
             raise ValueError("the study checkout changed during export")
         replace_board(stage, destination(target.parent.parent, settings.key, ROOT))
