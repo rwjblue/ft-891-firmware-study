@@ -19,22 +19,22 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 ## Board-by-board summary
 
-*Static analysis snapshot baselines: MAIN at commit `cbe958cc` (RF/TX/CTCSS-DCS/tuners/scope milestone; matches current MAIN map), PANEL at commit `57eecd00` (Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml) and [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml); DSP `02-05` decoded and C674x export pipeline ready (checked-in snapshot pending first merged export).*
+*Static analysis snapshot baselines: MAIN at commit `cbe958cc` (RF/TX/CTCSS-DCS/tuners/scope milestone; matches current MAIN map), PANEL at commit `57eecd00` (Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `ad209328` (first C674x export; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
 | Stock archive member | `AH065_M_V0110.SFL` (546,612 B) | `AH065_P_V0101.SFL` (140,014 B) | `AH065_V0205.dat` (124,260 B) |
 | Decoded image / Used bytes | 393,216 B / 192,814 B (49.0%) | 393,216 B / 50,743 B (12.9%) | 262,144 B L2 / 124,180 B (47.4%) |
-| **Mechanical decompile health** | **1,352 / 1,352 ok (100%)** | **169 / 169 ok (100%)** | Pipeline ready (pending merged snapshot) |
+| **Mechanical decompile health** | **1,352 / 1,352 ok (100%)** | **169 / 169 ok (100%)** | **268 / 268 ok (100%)** |
 | Inline jump-table dispatchers | 143 call sites checked (141 switches) | 3 call sites checked (3 switches) | N/A |
-| Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | Pending merged snapshot |
-| **Functions named in `data/map/`** | **455 / 1,352 (33.7%)** | **169 / 169 (100.0%)** | **22** (16 ISTP slots + 5 ISRs + entry) |
-| Named function bytes | 89,344 / 145,820 B (61.3%) | 20,974 / 20,974 B (100.0%) | Pending merged snapshot |
-| High-fan-in functions (≥10 callers) named | **47 / 47 (100.0%)** | **6 / 6 (100.0%)** | Pending merged snapshot |
-| Call-graph edges to named callees | 2,979 / 5,395 (55.2%) | 585 / 585 (100.0%) | Pending merged snapshot |
-| Undefined bytes in used image (Ghidra) | 28,395 B (14.7%; 325 ranges) | 24,830 B (48.9%; 90 ranges) | Pending merged snapshot |
-| Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | Pending merged snapshot |
-| Unique RAM addresses referenced (named) | **427 / 930 (45.9%)** | **314 / 314 (100.0%)** | Pending merged snapshot |
+| Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | 1,862 / 0 |
+| **Functions named in `data/map/`** | **455 / 1,352 (33.7%)** | **169 / 169 (100.0%)** | **22 / 268 (8.2%)** |
+| Named function bytes | 89,344 / 145,820 B (61.3%) | 20,974 / 20,974 B (100.0%) | 5,378 / 71,724 B (7.5%) |
+| High-fan-in functions (≥10 callers) named | **47 / 47 (100.0%)** | **6 / 6 (100.0%)** | **0 / 5 (0.0%)** |
+| Call-graph edges to named callees | 2,979 / 5,395 (55.2%) | 585 / 585 (100.0%) | 14 / 744 (1.9%) |
+| Undefined bytes in used image (Ghidra) | 28,395 B (14.7%; 325 ranges) | 24,830 B (48.9%; 90 ranges) | 44,430 B (35.8%; 140 ranges) |
+| Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | **0 / 24 (0.0%)** |
+| Unique RAM addresses referenced (named) | **427 / 930 (45.9%)** | **314 / 314 (100.0%)** | **0 / 533 (0.0%)** |
 | Public `study map --coverage` (sized flash/L2 rows) | 8,787 / 192,814 B (4.6%) | 3,654 / 50,743 B (7.2%) | 0 / 124,180 B (0.0%) |
 | On-radio `bench` rows | **0** | **0** | **0** |
 
@@ -75,7 +75,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 | Core utilities & VFO working-buffer spine | `MAIN-01-10/utils.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [MAIN RF & TX](main-rf-tx.md) | All 47 functions with ≥ 10 callers named; remaining unnamed routines are medium/low-fan-in helpers. |
 | CAT command parser & handlers | `MAIN-01-10/cat.tsv` | Mapped | `stock-binary` / `manual` | [MAIN CAT commands](cat.md), [`cat.py`](../ft891study/cat.py) | Per-item menu handlers behind `EX` (`0x15a84`/`0x17036`) and runtime/hardware effects beyond direct CAT state. |
 | MAIN ↔ PANEL serial link (SCI5) | `MAIN-01-10/panel-link.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [PANEL firmware](panel.md) | Remaining screen-builder sub-routines beyond operating (`0x225b0`), menu (`0x252f8`), and startup (`0x25e90`). |
-| MAIN ↔ DSP command catalog, filters & CW keyer | `MAIN-01-10/dsp-link.tsv`, `dsp-opcodes.tsv`, `filters.tsv`, `cw-keyer.tsv` | Mapped | `stock-binary` | [MAIN DSP protocol & CW keyer](main-dsp-protocol.md), [CW WIDTH](studies/cw-width.md) | DSP-side execution of the 54 cataloged opcodes (pending DSP `02-05` decompilation) and exact DSP role of opcodes `0x3d`, `0x49`, and `0x52`. |
+| MAIN ↔ DSP command catalog, filters & CW keyer | `MAIN-01-10/dsp-link.tsv`, `dsp-opcodes.tsv`, `filters.tsv`, `cw-keyer.tsv` | Mapped | `stock-binary` | [MAIN DSP protocol & CW keyer](main-dsp-protocol.md), [CW WIDTH](studies/cw-width.md) | DSP-side execution of the 54 cataloged opcodes (pending DSP `02-05` handler mapping) and exact DSP role of opcodes `0x3d`, `0x49`, and `0x52`. |
 | Persistent SPI FRAM storage, VFO records, memories, QMB & scan | `MAIN-01-10/storage.tsv`, `vfo.tsv`, `memory.tsv`, `scan.tsv` | Mapped | `stock-binary` | [MAIN VFO, memories & FRAM](main-vfo-memory.md), [MAIN core architecture](main-architecture.md) | 3 unknown bytes (`+0x01`, `+0x08..+0x09`) inside the 90-byte VFO record and unreferenced FRAM space above `0x5569`. |
 | Front-panel keys, encoders & 44 function actions | `MAIN-01-10/controls.tsv` | Mapped | `stock-binary` | [MAIN menus, controls & meters](main-controls.md) | Individual leaf handlers for each of the 44 function IDs and 32 physical key bits. |
 | TX/RX meters & supply voltage (`VDD`) | `MAIN-01-10/meters.tsv` | Mapped | `stock-binary` | [MAIN menus, controls & meters](main-controls.md), [Voltmeter C](studies/voltmeter-c.md) | Calibration curve units and on-radio meter/SWR linearity verification. |

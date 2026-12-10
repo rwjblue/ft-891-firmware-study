@@ -22,7 +22,7 @@ The FT-891 runs **three separate processors** ([architecture overview](docs/arch
 | --- | --- | --- | ---: | ---: | ---: |
 | **MAIN `01-10`** | `18-01 MAIN` | Renesas H8SX/1653 (384 KiB) | 1,352 / 1,352 ok (100%) | 455 / 1,352 (33.7%) ([architecture](docs/main-architecture.md) · [RF/TX/tuners](docs/main-rf-tx.md) · [DSP/CW](docs/main-dsp-protocol.md) · [VFO/FRAM](docs/main-vfo-memory.md) · [controls](docs/main-controls.md) · [CAT](docs/cat.md)) | None yet |
 | **PANEL `01-01`** | `18-03 LCD` | Renesas H8SX/1653 (384 KiB) | 169 / 169 ok (100%) | **169 / 169 (100%)** ([docs/panel.md](docs/panel.md)) | None yet |
-| **DSP `02-05`** | `18-02 DSP` | TI TMS320C674x (256 KiB L2) | Pipeline ready ([Ghidra & decomp](docs/ghidra-decomp.md)) | 22 boot/ISTP entries (`data/map/DSP-02-05/`) | None yet |
+| **DSP `02-05`** | `18-02 DSP` | TI TMS320C674x (256 KiB L2) | 268 / 268 ok (100%) | 22 / 268 (8.2%) ([Ghidra & decomp](docs/ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup)) | None yet |
 
 ## Case studies & evidence status
 

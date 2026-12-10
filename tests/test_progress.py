@@ -13,7 +13,7 @@ from ft891study import progress, stock
 class ProgressTests(unittest.TestCase):
     def test_checked_in_snapshots_validate_against_stock_profile(self):
         snapshots = progress.load_all()
-        self.assertEqual(sorted(snapshots), ["MAIN", "PANEL"])
+        self.assertEqual(sorted(snapshots), ["DSP", "MAIN", "PANEL"])
         for board, snap in snapshots.items():
             with self.subTest(board=board):
                 self.assertEqual(snap.counts["failed"], 0)
@@ -177,7 +177,7 @@ call_fixup_injection = 1
             "DSP 02-05",
             "decompile health:",
             "functions named:",
-            "static snapshot:",
+            "static snapshot (",
         ):
             self.assertIn(expected, proc.stdout)
 
@@ -189,4 +189,5 @@ call_fixup_injection = 1
         )
         self.assertEqual(dsp.returncode, 0, dsp.stderr)
         self.assertIn("DSP 02-05", dsp.stdout)
+        self.assertIn("static snapshot (", dsp.stdout)
         self.assertNotIn("MAIN 01-10", dsp.stdout)
