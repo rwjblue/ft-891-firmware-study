@@ -1,0 +1,221 @@
+address	size	kind	name	evidence	source	note
+0xff890f	1	ram	cat_ai_periodic_state	stock-binary	docs/cat.md	Five-state periodic CAT AI check index (0..4) in cat_ai_diff_periodic_state
+0xff8910	1	ram	cat_ai_last_af_gain	stock-binary	docs/cat.md	CAT AI cached AF gain byte
+0xff8911	1	ram	cat_ai_last_ctcss_idx	stock-binary	docs/cat.md	CAT AI cached ctcss_tone_index byte
+0xff8912	1	ram	cat_ai_last_dcs_idx	stock-binary	docs/cat.md	CAT AI cached dcs_code_index byte
+0xff8913	1	ram	cat_ai_last_agc_mode	stock-binary	docs/cat.md	CAT AI cached AGC mode byte
+0xff8914	1	ram	cat_ai_last_apf_offset	stock-binary	docs/cat.md	CAT AI cached apf_freq_offset byte
+0xff8915	1	ram	cat_ai_last_vfo_mem_flags	stock-binary	docs/cat.md	CAT AI cached vfo_memory_mode_flags byte
+0xff8916	1	ram	cat_ai_last_cw_pitch	stock-binary	docs/cat.md	CAT AI cached active_cw_pitch_code byte
+0xff8917	1	ram	cat_ai_last_cw_speed	stock-binary	docs/cat.md	CAT AI cached active CW key speed (WPM)
+0xff8918	1	ram	cat_ai_last_mic_gain	stock-binary	docs/cat.md	CAT AI cached per-mode mic gain byte
+0xff8919	1	ram	cat_ai_last_moni_level	stock-binary	docs/cat.md	CAT AI cached monitor level byte
+0xff891a	1	ram	cat_ai_last_tx_meter_sel	stock-binary	docs/cat.md	CAT AI cached tx_meter_select byte
+0xff891b	1	ram	cat_ai_last_nb_level	stock-binary	docs/cat.md	CAT AI cached NB level low nibble
+0xff891c	1	ram	cat_ai_last_tx_power	stock-binary	docs/cat.md	CAT AI cached effective TX power (W)
+0xff891d	1	ram	cat_ai_last_dnr_level	stock-binary	docs/cat.md	CAT AI cached DNR level low nibble
+0xff891e	1	ram	cat_ai_last_proc_level	stock-binary	docs/cat.md	CAT AI cached speech_proc_level byte
+0xff891f	1	ram	cat_ai_last_rf_gain	stock-binary	docs/cat.md	CAT AI cached effective RF gain byte
+0xff8920	1	ram	cat_ai_last_rx_smeter	stock-binary	docs/cat.md	CAT AI cached RX S-meter CAT byte
+0xff8921	1	ram	cat_ai_last_tx_meter	stock-binary	docs/cat.md	CAT AI cached active TX meter CAT byte
+0xff8922	1	ram	cat_ai_last_rx_width	stock-binary	docs/cat.md	CAT AI cached RX DSP width selector code
+0xff8923	1	ram	cat_ai_last_squelch	stock-binary	docs/cat.md	CAT AI cached effective squelch byte
+0xff8924	1	ram	cat_ai_last_vox_gain	stock-binary	docs/cat.md	CAT AI cached VOX gain byte
+0xff8926	2	ram	cat_ai_last_contour_or_notch	stock-binary	docs/cat.md	CAT AI cached 16-bit notch/contour frequency
+0xff8930	2	ram	cat_ai_last_bkin_delay	stock-binary	docs/cat.md	CAT AI cached 16-bit CW break-in delay (ms)
+0xff8932	2	ram	cat_ai_last_vox_delay	stock-binary	docs/cat.md	CAT AI cached 16-bit active_vox_delay_ms
+0xff8934	2	ram	cat_ai_last_if_shift	stock-binary	docs/cat.md	CAT AI cached 16-bit IF shift value
+0xff8940	2	ram	ext_tuner_tx_freq_bcd	stock-binary	docs/main-rf-tx.md	2-byte BCD TX frequency cached by ext_tuner_sync_tx_freq_bcd for FC-50 frames
+0xff8948	3	ram	tuner_sci6_tx_buf	stock-binary	docs/main-rf-tx.md	3-byte outbound FC-50 command frame streamed by vector_txi6 (cmd, arg0, arg1)
+0xff894d	16	ram	tuner_sci6_rx_buf	stock-binary	docs/main-rf-tx.md	Inbound FC-50 SCI6 receive frame buffer populated by vector_rxi6
+0xff895e	1	ram	ext_tuner_unplug_debounce	stock-binary	docs/main-rf-tx.md	External tuner unplug debounce counter (0..10) in ext_tuner_presence_poll_tick
+0xff8960	1	ram	cw_breakin_state	stock-binary	docs/main-dsp-protocol.md	4-state CW break-in state machine variable (0..3)
+0xff8961	1	ram	cw_breakin_delay_timer0	stock-binary	docs/main-dsp-protocol.md	CW break-in key-down delay countdown timer 0
+0xff8962	1	ram	cw_breakin_delay_timer1	stock-binary	docs/main-dsp-protocol.md	CW break-in delay countdown timer 1
+0xff8963	1	ram	cw_breakin_delay_timer2	stock-binary	docs/main-dsp-protocol.md	CW break-in delay countdown timer 2
+0xff8964	1	ram	cw_breakin_delay_timer3	stock-binary	docs/main-dsp-protocol.md	CW break-in delay countdown timer 3
+0xff8966	2	ram	cw_element_timer	stock-binary	docs/main-dsp-protocol.md	16-bit active CW dot/dash/space element countdown timer
+0xff8968	2	ram	cw_acs_space_timer	stock-binary	docs/main-dsp-protocol.md	16-bit ACS inter-character holdoff timer
+0xff896c	2	ram	cw_mem_play_index	stock-binary	docs/main-dsp-protocol.md	Current character/bit cursor during CW text or paddle memory playback
+0xff896e	2	ram	cw_paddle_bit_index	stock-binary	docs/main-dsp-protocol.md	16-bit packed bitstream index during CW paddle memory record/playback
+0xff8970	2	ram	cw_paddle_sample_timer	stock-binary	docs/main-dsp-protocol.md	16-bit dot-interval sample timer for CW paddle memory record/playback
+0xff8972	1	ram	cw_paddle_dot_debounce	stock-binary	docs/main-dsp-protocol.md	7-tick dot paddle debounce release timer
+0xff8973	1	ram	cw_paddle_dash_debounce	stock-binary	docs/main-dsp-protocol.md	7-tick dash paddle debounce release timer
+0xff8976	1	ram	cw_text_play_slot	stock-binary	docs/main-dsp-protocol.md	Active CW text memory slot index (0..4) during playback
+0xff8977	1	ram	cw_text_play_len	stock-binary	docs/main-dsp-protocol.md	Length of active CW text memory message
+0xff8978	1	ram	cw_morse_shift_pattern	stock-binary	docs/main-dsp-protocol.md	Left-shifted Morse element bitmap (MSB: 1=dash, 0=dot)
+0xff8979	1	ram	cw_morse_elems_remaining	stock-binary	docs/main-dsp-protocol.md	Remaining Morse elements in cw_morse_shift_pattern
+0xff897a	1	ram	cw_contest_digits_remaining	stock-binary	docs/main-dsp-protocol.md	Remaining digits to send from cw_contest_digit_buf
+0xff897b	1	ram	cw_contest_digit_index	stock-binary	docs/main-dsp-protocol.md	Current index into cw_contest_digit_buf
+0xff897c	4	ram	cw_contest_digit_buf	stock-binary	docs/main-dsp-protocol.md	4-byte formatted contest serial number digit buffer with cut-number substitution
+0xff8981	1	ram	cw_paddle_play_slot	stock-binary	docs/main-dsp-protocol.md	Active CW paddle memory slot index loaded by cw_paddle_mem_load
+0xff8983	1	ram	cw_paddle_rec_slot	stock-binary	docs/main-dsp-protocol.md	Target CW paddle memory slot index during recording
+0xff8984	1	ram	cw_paddle_rec_started	stock-binary	docs/main-dsp-protocol.md	Flag/counter indicating first paddle closure captured during CW paddle recording
+0xff8985	1	ram	cw_text_saved_index	stock-binary	docs/main-dsp-protocol.md	Saved cw_mem_play_index during nested CW text playback expansion
+0xff8986	1	ram	cw_text_saved_len	stock-binary	docs/main-dsp-protocol.md	Saved cw_text_play_len during nested CW text playback expansion
+0xff8987	1	ram	cw_text_saved_slot	stock-binary	docs/main-dsp-protocol.md	Saved cw_text_play_slot during nested CW text playback expansion
+0xff8988	50	ram	cw_text_play_buf	stock-binary	docs/main-dsp-protocol.md	50-byte CW text playback / packed paddle memory working buffer
+0xff89ba	50	ram	cw_text_saved_buf	stock-binary	docs/main-dsp-protocol.md	50-byte saved CW text playback buffer for nested expansion
+0xff8a28	1	ram	active_cw_speed_wpm	stock-binary	docs/main-dsp-protocol.md	Active synced CW keyer speed in WPM (copied from cw_key_speed_wpm)
+0xff8a2a	1	ram	cw_last_played_slot	stock-binary	docs/main-dsp-protocol.md	Last started CW memory keyer slot index for toggle-to-stop detection
+0xff8a2c	4	ram	vfo_direct_freq_digits	stock-binary	docs/main-controls.md	4-byte BCD scratch buffer holding keypad digits during direct frequency entry
+0xff8a30	4	ram	vfo_direct_freq_hz_buf	stock-binary	docs/main-controls.md	32-bit frequency buffer validated by vfo_direct_freq_commit and CAT memory parser
+0xff8a34	2	ram	vfo_direct_freq_timer	stock-binary	docs/main-controls.md	1000-tick (10s) direct frequency entry timeout counter
+0xff8a36	1	ram	vfo_direct_freq_cursor	stock-binary	docs/main-controls.md	Active digit cursor position during direct keypad frequency entry
+0xff8a42	2	ram	scope_span_mode_param	stock-binary	docs/main-rf-tx.md	Scope span/gain mode word set by scope_calc_span_params
+0xff8a4e	2	ram	scope_dial_excursion	stock-binary	docs/main-rf-tx.md	Signed accumulated main-dial excursion triggering spectrum scope recenter
+0xff8a50	2	ram	scope_dial_delta_pending	stock-binary	docs/main-rf-tx.md	Pending main-dial delta folded into scope_dial_excursion
+0xff8a52	2	ram	scope_auto_resweep_timer	stock-binary	docs/main-rf-tx.md	Auto-resweep countdown reloaded from 0x2a674 table
+0xff8a54	1	ram	scope_excursion_tick_cnt	stock-binary	docs/main-rf-tx.md	20-slow-tick countdown for scope_dial_excursion_tick
+0xff8b1c	2	ram	ctcss_rx_period_cnt	stock-binary	docs/main-rf-tx.md	CTCSS RX TPU4 period countdown reloaded from ctcss_rx_period_reload
+0xff8b1e	2	ram	ctcss_rx_period_reload	stock-binary	docs/main-rf-tx.md	CTCSS RX TPU4 period reload loaded by ctcss_rx_load_filter_coeffs
+0xff8b20	1	ram	ctcss_rx_coeff_len	stock-binary	docs/main-rf-tx.md	CTCSS RX window length parameter loaded from 0x2cdae table
+0xff8b21	1	ram	ctcss_rx_coeff_b1	stock-binary	docs/main-rf-tx.md	CTCSS RX filter parameter byte 1 loaded from 0x2cdae table
+0xff8b22	1	ram	ctcss_rx_coeff_b2	stock-binary	docs/main-rf-tx.md	CTCSS RX filter parameter byte 2 loaded from 0x2cdae table
+0xff8b23	1	ram	ctcss_rx_coeff_b3	stock-binary	docs/main-rf-tx.md	CTCSS RX filter parameter byte 3 loaded from 0x2cdae table
+0xff8b24	1	ram	ctcss_rx_coeff_b4	stock-binary	docs/main-rf-tx.md	CTCSS RX filter parameter byte 4 loaded from 0x2cdae table
+0xff8b25	22	ram	ctcss_rx_window_buf	stock-binary	docs/main-rf-tx.md	22-byte CTCSS RX tone-detector shift window cleared by ctcss_rx_clear_state_buf
+0xff8b3c	4	ram	dcs_tx_edge_table_ptr	stock-binary	docs/main-rf-tx.md	Pointer into shaped DCS TX DAC edge table advanced in dcs_tx_dac_isr
+0xff8b40	2	ram	dcs_rx_match_timeout	stock-binary	docs/main-rf-tx.md	DCS RX decode match/loss timeout counter in dcs_rx_decode_isr
+0xff8b42	1	ram	dcs_tx_sample_cnt	stock-binary	docs/main-rf-tx.md	DCS TX per-bit DAC sample countdown in dcs_tx_dac_isr
+0xff8b43	23	ram	dcs_rx_sample_buf	stock-binary	docs/main-rf-tx.md	23-byte DCS RX oversampled bit correlator buffer cleared by dcs_rx_clear_state_buf
+0xff8b5a	3	ram	dcs_codeword_shift_reg	stock-binary	docs/main-rf-tx.md	3-byte (23-bit) DCS TX/RX shift register loaded by dcs_tx_reload_shift_reg
+0xff8b5d	33	ram	dcs_rx_rotations_buf	stock-binary	docs/main-rf-tx.md	11 precomputed 3-byte rotations of target 23-bit DCS codeword for RX correlation
+0xff8b7e	1	ram	dcs_tx_bits_remaining	stock-binary	docs/main-rf-tx.md	Remaining bits (0x17..0) in active 23-bit DCS TX codeword
+0xff8b80	1	ram	atas_retry_or_dir_state	stock-binary	docs/main-rf-tx.md	ATAS-120A sequencer direction/retry byte
+0xff8b88	1	ram	atas_swr_pass_cnt	stock-binary	docs/main-rf-tx.md	ATAS-120A consecutive match/pass counter in atas_sequencer_step
+0xff8b89	1	ram	panel_led_test_mode_a	stock-binary	docs/main-architecture.md	Panel LED/LCD test mode pattern index A
+0xff8b8a	1	ram	panel_led_test_mode_b	stock-binary	docs/main-architecture.md	Panel LED/LCD test mode pattern index B
+0xff8b8b	1	ram	panel_led_test_payload	stock-binary	docs/main-architecture.md	Panel LED/LCD test payload byte sent in panel_tx_build_frame
+0xff8b8c	1	ram	panel_led_test_timer	stock-binary	docs/main-architecture.md	Panel LED/LCD test auto-step countdown timer
+0xff8b92	4	ram	freq_bcd_work_buf	stock-binary	docs/main-rf-tx.md	4-byte BCD working output buffer populated by freq_hz_to_bcd
+0xff8ba2	1	ram	cal_table_base	stock-binary	docs/main-controls.md	Start of 302-byte (0x12e) factory alignment/calibration RAM table (FRAM 0x000a..0x0137)
+0xff8ba3	1	ram	cal_ref_freq_base	stock-binary	docs/main-rf-tx.md	Factory reference oscillator calibration base byte summed with menu 05-17 for rf_dac_ch2
+0xff8ba4	1	ram	cal_carrier_bal	stock-binary	docs/main-rf-tx.md	Factory carrier balance DAC calibration byte written by rf_dac_ch3_carrier_bal
+0xff8ba5	6	ram	cal_tx_led_and_misc	stock-binary	docs/main-controls.md	Alignment table bytes 0xff8ba5..0xff8baa (includes alignment_tx_led_check flag)
+0xff8bab	6	ram	cal_rf_band_gain_table	stock-binary	docs/main-rf-tx.md	Per-band RF DAC channel 1 gain calibration table indexed by synth_rx_gain_band_index
+0xff8bb1	5	ram	cal_dsp_band_gain_table	stock-binary	docs/main-dsp-protocol.md	Per-band DSP RX gain alignment table sent via DSP opcode 0x3e
+0xff8bb6	11	ram	cal_smeter_low_table	stock-binary	docs/main-controls.md	RX S-meter low-range alignment table populated by alignment_capture_smeter_low
+0xff8bc1	1	ram	cal_if_agc_gain_a	stock-binary	docs/main-rf-tx.md	RX IF/AGC gain calibration byte A read by rf_dac_ch4_if_agc_gain
+0xff8bc2	1	ram	cal_if_agc_gain_b	stock-binary	docs/main-rf-tx.md	RX IF/AGC gain calibration byte B read by rf_dac_ch4_if_agc_gain
+0xff8bc3	1	ram	cal_fm_smeter_s1	stock-binary	docs/main-controls.md	FM S-meter / high-range alignment calibration byte 0 (alignment_capture_smeter_high)
+0xff8bc4	1	ram	cal_fm_smeter_s9	stock-binary	docs/main-controls.md	FM S-meter mid-point calibration byte read by meter_calc_fm_smeter
+0xff8bc5	1	ram	cal_fm_smeter_full	stock-binary	docs/main-controls.md	FM S-meter full-scale calibration byte read by meter_calc_fm_smeter
+0xff8bc6	1	ram	cal_fm_sql_tight	stock-binary	docs/main-rf-tx.md	FM squelch tight threshold calibration byte
+0xff8bc7	1	ram	cal_fm_sql_open	stock-binary	docs/main-rf-tx.md	FM squelch open threshold calibration byte
+0xff8bc8	1	ram	cal_fm_disc_low	stock-binary	docs/main-rf-tx.md	FM scan discriminator lower threshold calibration byte
+0xff8bc9	1	ram	cal_fm_disc_high	stock-binary	docs/main-rf-tx.md	FM scan discriminator upper threshold calibration byte
+0xff8bca	22	ram	cal_tx_band_drive_table	stock-binary	docs/main-rf-tx.md	Per-band TX drive calibration table written to rf_dac_ch6_tx_band_drive
+0xff8be0	138	ram	cal_tx_power_curves_table	stock-binary	docs/main-controls.md	Per-band 15-byte TX power/bias/ALC calibration curves (floors at +0/+2, 5-pt curve at +3)
+0xff8c6a	1	ram	cal_tx_if_gain_ssb	stock-binary	docs/main-rf-tx.md	TX IF gain calibration byte (non-FM) for rf_dac_ch4_if_agc_gain
+0xff8c6b	1	ram	cal_tx_if_gain_fm	stock-binary	docs/main-rf-tx.md	TX IF gain calibration byte (FM) for rf_dac_ch4_if_agc_gain
+0xff8c6c	5	ram	cal_tx_bias_a_table	stock-binary	docs/main-rf-tx.md	5-band TX bias-A calibration table indexed by synth_tx_pwr_band_group for rf_dac_ch7
+0xff8c71	1	ram	cal_alc_gain_scale	stock-binary	docs/main-controls.md	ALC meter scaling factor read by meter_update_alc and meter_calc_alc_scaled
+0xff8c72	1	ram	cal_fm_dev_wide	stock-binary	docs/main-rf-tx.md	FM wide deviation DAC calibration byte for audio_dac_ch3_fm_deviation
+0xff8c73	1	ram	cal_fm_dev_narrow	stock-binary	docs/main-rf-tx.md	FM narrow deviation DAC calibration byte for audio_dac_ch3_fm_deviation
+0xff8c77	4	ram	cal_rev_pwr_hf_scale	stock-binary	docs/main-controls.md	HF reflected-power calibration bytes read by meter_update_rev_power
+0xff8c7b	1	ram	cal_rev_pwr_50m_scale	stock-binary	docs/main-controls.md	50 MHz reflected-power calibration byte read by meter_update_rev_power
+0xff8c7c	3	ram	cal_swr_thresholds	stock-binary	docs/main-controls.md	3-byte SWR meter threshold table read by meter_update_swr
+0xff8c7f	1	ram	cal_rev_pwr_offset	stock-binary	docs/main-controls.md	Reflected-power calibration offset read by meter_update_rev_power
+0xff8c80	1	ram	cal_id_gain_scale	stock-binary	docs/main-controls.md	PA drain current (ID) meter scaling factor read by meter_update_id
+0xff8c81	3	ram	cal_comp_curve	stock-binary	docs/main-controls.md	3-byte speech-processor COMP meter calibration points read by meter_calc_comp
+0xff8c84	1	ram	cal_smeter_ref_floor	stock-binary	docs/main-controls.md	RX S-meter floor calibration byte checked in alignment_commit_current_item
+0xff8c85	10	ram	cal_rx_smeter_curve	stock-binary	docs/main-controls.md	10-point RX S-meter interpolation table passed to meter_interp_smeter
+0xff8c8f	3	ram	cal_fm_smeter_curve	stock-binary	docs/main-controls.md	3-point FM S-meter curve bytes read by meter_calc_fm_smeter
+0xff8c92	50	ram	cal_tx_fwd_pwr_table	stock-binary	docs/main-controls.md	Per-band TX forward-power ADC calibration points stored by alignment_store_fwd_power_sample
+0xff8cc4	1	ram	cal_vdd_ref_adc	stock-binary	docs/main-controls.md	Supply voltage (13.8V) reference ADC reading latched in Service Alignment Mode
+0xff8cc5	1	ram	cal_alc_ref_adc	stock-binary	docs/main-controls.md	ALC reference ADC reading latched in Service Alignment Mode
+0xff8cc6	1	ram	cal_id_ref_adc	stock-binary	docs/main-controls.md	PA ID current reference ADC reading latched in Service Alignment Mode
+0xff8cd1	1	ram	vfo_home_and_mt_flags	stock-binary	docs/main-vfo-memory.md	Persisted HOME/MT/memory auxiliary flags paired with vfo_memory_mode_flags
+0xff8ce4	1	ram	qmb_mode_active_flags	stock-binary	docs/main-vfo-memory.md	Persisted QMB active/recall flags (bit 0 = QMB active)
+0xff8ce5	1	ram	qmb_active_slot_packed	stock-binary	docs/main-vfo-memory.md	Persisted high-nibble packed qmb_active_slot byte
+0xff8ce6	1	ram	monitor_level_voice	stock-binary	docs/main-controls.md	Persisted voice/non-CW audio monitor level (0..100)
+0xff8ce7	1	ram	monitor_level_cw	stock-binary	docs/main-controls.md	Persisted CW audio monitor level (0..100)
+0xff8cec	1	ram	func_selected_row_id	stock-binary	docs/main-controls.md	Selected front-panel function ID / active row in function grid
+0xff8ced	1	ram	softkey_and_scope_flags	stock-binary	docs/main-controls.md	Persisted soft-key focus flags (bits 7..6) and scope/UI active flags
+0xff8cf1	1	ram	func_grid_page_index	stock-binary	docs/main-controls.md	Active F-list function grid page index (0..5)
+0xff8cf2	6	ram	func_grid_page_cursors	stock-binary	docs/main-controls.md	6 per-page cursor positions in the front-panel function grid
+0xff8cf8	1	ram	mode_select_cursor	stock-binary	docs/main-controls.md	Selected cursor index on the PANEL mode-select popup screen
+0xff8cf9	1	ram	band_select_cursor	stock-binary	docs/main-controls.md	Selected cursor index on the PANEL band-select popup screen
+0xff8cfd	1	ram	atas_persisted_flags	stock-binary	docs/main-rf-tx.md	Persisted ATAS-120A tuned/active flag byte (FRAM 0x017c)
+0xff8d02	2	ram	cw_contest_number_bcd	stock-binary	docs/main-dsp-protocol.md	Menu 04-06 KEYER CONTEST NUMBER (4-digit BCD 0001..9999)
+0xff8d04	1	ram	scope_and_panel_flags	stock-binary	docs/main-rf-tx.md	Persisted scope-enable (bit 2) and panel UI flags
+0xff8d05	1	ram	runtime_misc_setting_05	stock-binary	docs/main-controls.md	Persisted runtime setting byte referenced by menu_item_format_value
+0xff8d16	1	ram	alignment_cursor_row	stock-binary	docs/main-controls.md	Visible row cursor on the Service Alignment Mode PANEL screen
+0xff8d1c	1	ram	squelch_level_fm	stock-binary	docs/main-rf-tx.md	Persisted FM squelch knob setting (0..100)
+0xff8d1d	1	ram	squelch_level_ssb	stock-binary	docs/main-rf-tx.md	Persisted SSB/CW/AM squelch knob setting (0..100)
+0xff8d1e	1	ram	rf_gain_knob_setting	stock-binary	docs/main-rf-tx.md	Persisted RF gain encoder setting (0..30)
+0xff8d64	1	ram	runtime_misc_setting_64	stock-binary	docs/main-controls.md	Persisted runtime setting byte at end of 0x0150..0x01e5 block
+0xff8d66	5	ram	menu_mem_group_counts	stock-binary	docs/main-vfo-memory.md	Memory group channel-count table at start of FRAM 0x01e6 block
+0xff8d6b	1	ram	menu_cw_qsk_delay	stock-binary	docs/main-controls.md	Menu 07-13 MODE CW QSK DELAY TIME (bits 7..6)
+0xff8d6c	1	ram	menu_bfo_polarity_flags	stock-binary	docs/main-controls.md	Menus 08-12 DATA BFO, 10-11 RTTY BFO, 11-07 SSB BFO, and RTTY/DATA reverse bits
+0xff8d6d	1	ram	menu_cw_keyer_type	stock-binary	docs/main-controls.md	Menu 04-01 KEYER TYPE (bits 6..4)
+0xff8d6e	1	ram	menu_cw_mode_and_shape	stock-binary	docs/main-controls.md	Menus 04-02 KEYER DOT/DASH, 07-06 CW AUTO MODE, 07-07 CW BFO, 07-10 CW WAVE SHAPE
+0xff8d6f	1	ram	menu_cw_weight_bkin_disp	stock-binary	docs/main-controls.md	Menus 04-03 CW WEIGHT (bits 4..0), 07-08 CW BK-IN TYPE, 07-11 CW FREQ DISPLAY
+0xff8d70	2	ram	menu_agc_fast_delay	stock-binary	docs/main-controls.md	Menu 01-01 AGC FAST DELAY (ms)
+0xff8d72	2	ram	menu_agc_fast_slope	stock-binary	docs/main-controls.md	AGC FAST slope parameter read by dsp_queue_agc
+0xff8d74	2	ram	menu_agc_mid_delay	stock-binary	docs/main-controls.md	Menu 01-02 AGC MID DELAY (ms)
+0xff8d76	2	ram	menu_agc_mid_slope	stock-binary	docs/main-controls.md	AGC MID slope parameter read by dsp_queue_agc
+0xff8d78	2	ram	menu_agc_slow_delay	stock-binary	docs/main-controls.md	Menu 01-03 AGC SLOW DELAY (ms)
+0xff8d7a	2	ram	menu_agc_slow_slope	stock-binary	docs/main-controls.md	AGC SLOW slope parameter read by dsp_queue_agc
+0xff8d7c	1	ram	menu_dvs_rx_out_lvl	stock-binary	docs/main-controls.md	Menu 03-01 DVS RX OUT LVL
+0xff8d7d	1	ram	menu_dvs_tx_out_lvl	stock-binary	docs/main-controls.md	Menu 03-02 DVS TX OUT LVL
+0xff8d7e	1	ram	menu_cat_tot_and_rts	stock-binary	docs/main-controls.md	Menus 05-07 CAT TOT and 05-08 CAT RTS
+0xff8d80	1	ram	menu_clar_select	stock-binary	docs/main-controls.md	Menu 05-18 GENERAL CLAR SELECT (RX/TX/TRX)
+0xff8d81	1	ram	menu_rtty_out_level	stock-binary	docs/main-controls.md	Menu 10-08 MODE RTY RTTY OUT LEVEL
+0xff8d82	1	ram	menu_ssb_out_level	stock-binary	docs/main-controls.md	Menu 11-06 MODE SSB SSB OUT LEVEL
+0xff8d83	1	ram	menu_cw_out_level	stock-binary	docs/main-controls.md	Menu 07-05 MODE CW CW OUT LEVEL
+0xff8d84	1	ram	menu_ref_freq_adj	stock-binary	docs/main-controls.md	Menu 05-17 GENERAL REF FREQ ADJ
+0xff8d85	1	ram	menu_data_out_level	stock-binary	docs/main-controls.md	Menu 08-11 MODE DAT DATA OUT LEVEL
+0xff8d86	1	ram	menu_am_out_level	stock-binary	docs/main-controls.md	Menu 06-06 MODE AM AM OUT LEVEL
+0xff8d87	1	ram	menu_fm_out_level	stock-binary	docs/main-controls.md	Menu 09-02 MODE FM FM OUT LEVEL
+0xff8d89	1	ram	menu_if_notch_width	stock-binary	docs/main-controls.md	Menu 12-04 RX DSP IF NOTCH WIDTH
+0xff8d8a	1	ram	menu_display_apo_fan_flags	stock-binary	docs/main-controls.md	Menus 02-06 ZIN LED, 05-05 RF/SQL VR, 05-19 APO, 05-20 FAN CONTROL
+0xff8d8d	1	ram	menu_peak_hold_and_popup	stock-binary	docs/main-controls.md	Menus 02-05 DISPLAY PEAK HOLD and 02-07 DISPLAY POP-UP MENU
+0xff8d8f	1	ram	menu_dcs_pol_and_ssb_bpf	stock-binary	docs/main-controls.md	Menus 09-06 FM DCS POLARITY (bits 7..6) and 11-09 SSB TX BPF (bits 2..0)
+0xff8d91	1	ram	menu_mic_in_select_flags	stock-binary	docs/main-controls.md	Menus 06-05 AM MIC, 08-09 DATA IN, 09-01 FM MIC, 11-05 SSB MIC SELECT
+0xff8d92	2	ram	menu_fm_rpt_shift_28m	stock-binary	docs/main-controls.md	Menu 09-04 FM 28 MHz repeater shift offset
+0xff8d94	2	ram	menu_fm_rpt_shift_50m	stock-binary	docs/main-controls.md	Menu 09-05 FM 50 MHz repeater shift offset
+0xff8d97	1	ram	menu_cw_number_style	stock-binary	docs/main-controls.md	Menu 04-05 KEYER NUMBER STYLE (cut-number mode bits 2..0)
+0xff8d99	1	ram	menu_quick_split_freq	stock-binary	docs/main-controls.md	Menu 05-13 GENERAL QUICK SPL FREQ (kHz offset)
+0xff8d9a	1	ram	menu_cw_mem_type_flags	stock-binary	docs/main-controls.md	Menus 04-07..04-11 CW MEMORY 1..5 text vs paddle select bits
+0xff8d9c	1	ram	menu_tx_tot_minutes	stock-binary	docs/main-controls.md	Menu 05-14 GENERAL TX TOT (minutes bits 4..0)
+0xff8d9e	1	ram	menu_am_fm_ptt_select	stock-binary	docs/main-controls.md	Menus 06-07 AM PTT SELECT and 09-03 FM PKT PTT SELECT
+0xff8d9f	1	ram	menu_cw_data_rtty_ssb_ptt	stock-binary	docs/main-controls.md	Menus 07-12 CW PC KEYING, 08-10 DATA PTT, 10-05 RTTY SHIFT PORT, 11-08 SSB PTT
+0xff8da0	1	ram	menu_fm_rec_atas_flags	stock-binary	docs/main-controls.md	Menus 05-10 FM SETTING, 05-11 REC SETTING, 05-12 ATAS SETTING
+0xff8da2	1	ram	menu_scan_and_rtty_flags	stock-binary	docs/main-controls.md	Menus 05-15/16 MIC SCAN/RESUME and 10-06..10-10 RTTY polarity/shift/tone flags
+0xff8dab	1	ram	menu_dial_step_flags	stock-binary	docs/main-controls.md	Menus 14-02..14-05 SSB/AM/FM/general dial step flags
+0xff8dac	1	ram	menu_am_fm_ch_step_flags	stock-binary	docs/main-controls.md	Menus 14-06 AM CH STEP and 14-07 FM CH STEP
+0xff8db1	1	ram	menu_anti_dvox_gain	stock-binary	docs/main-controls.md	Menu 16-22 TX GNRL ANTI DVOX GAIN
+0xff8db2	1	ram	menu_contour_width	stock-binary	docs/main-controls.md	Menu 12-03 RX DSP CONTOUR WIDTH (bits 3..0)
+0xff8db6	1	ram	menu_contour_level	stock-binary	docs/main-controls.md	Menu 12-02 RX DSP CONTOUR LEVEL (signed dB)
+0xff8dc1	1	ram	menu_beep_level	stock-binary	docs/main-controls.md	Menu 05-04 GENERAL BEEP LEVEL
+0xff8dc2	1	ram	menu_beacon_interval	stock-binary	docs/main-controls.md	Menu 04-04 KEYER BEACON INTERVAL
+0xff8dcc	1	ram	menu_hf_ssb_pwr	stock-binary	docs/main-controls.md	Menu 16-01 TX GNRL HF SSB PWR (W)
+0xff8dcd	1	ram	menu_hf_am_pwr	stock-binary	docs/main-controls.md	Menu 16-02 TX GNRL HF AM PWR (W)
+0xff8dce	1	ram	menu_hf_other_pwr	stock-binary	docs/main-controls.md	Menu 16-03 TX GNRL HF PWR (CW/FM/RTTY/DATA, W)
+0xff8dcf	1	ram	menu_50m_ssb_pwr	stock-binary	docs/main-controls.md	Menu 16-04 TX GNRL 50M SSB PWR (W)
+0xff8dd0	1	ram	menu_50m_am_pwr	stock-binary	docs/main-controls.md	Menu 16-05 TX GNRL 50M AM PWR (W)
+0xff8dd1	1	ram	menu_50m_other_pwr	stock-binary	docs/main-controls.md	Menu 16-06 TX GNRL 50M PWR (CW/FM/RTTY/DATA, W)
+0xff8dd8	1	ram	menu_ssb_data_gain	stock-binary	docs/main-controls.md	Menu 16-11 TX GNRL SSB DATA GAIN
+0xff8dd9	1	ram	menu_data_data_gain	stock-binary	docs/main-controls.md	Menu 16-14 TX GNRL DATA DATA GAIN
+0xff8dda	1	ram	menu_am_data_gain	stock-binary	docs/main-controls.md	Menu 16-12 TX GNRL AM DATA GAIN
+0xff8ddb	1	ram	menu_fm_data_gain	stock-binary	docs/main-controls.md	Menu 16-13 TX GNRL FM DATA GAIN
+0xff8df6	1	ram	menu_cw_contest_flags	stock-binary	docs/main-dsp-protocol.md	CW contest serial number digit-count / leading-zero flags
+0xff8e01	1	ram	menu_anti_vox_gain	stock-binary	docs/main-controls.md	Menu 16-19 TX GNRL ANTI VOX GAIN
+0xff8e05	1	ram	menu_scope_start_cycle	stock-binary	docs/main-controls.md	Menu 13-01 SCOPE SCP START CYCLE (bits 1..0)
+0xff8e07	1	ram	menu_data_mode_and_apf_width	stock-binary	docs/main-controls.md	Menus 08-01 DATA MODE, 08-02 PSK TONE, and 12-01 APF WIDTH
+0xff8e08	1	ram	menu_scope_span_freq	stock-binary	docs/main-controls.md	Menu 13-02 SCOPE SCP SPAN FREQ
+0xff8e09	1	ram	menu_tuner_select	stock-binary	docs/main-controls.md	Menu 16-15 TX GNRL TUNER SELECT (bits 2..0: OFF/EXT/ATAS/LAMP)
+0xff8e0c	2	ram	menu_data_other_disp	stock-binary	docs/main-controls.md	Menu 08-03 MODE DAT OTHER DISP (Hz)
+0xff8e0e	2	ram	menu_data_other_shift	stock-binary	docs/main-controls.md	Menu 08-04 MODE DAT OTHER SHIFT (Hz)
+0xff8e13	1	ram	menu_am_lcut_cfg	stock-binary	docs/main-controls.md	Menus 06-01 AM LCUT FREQ and 06-02 AM LCUT SLOPE
+0xff8e14	1	ram	menu_am_hcut_cfg	stock-binary	docs/main-controls.md	Menus 06-03 AM HCUT FREQ and 06-04 AM HCUT SLOPE
+0xff8e15	1	ram	menu_cw_lcut_cfg	stock-binary	docs/main-controls.md	Menus 07-01 CW LCUT FREQ and 07-02 CW LCUT SLOPE
+0xff8e16	1	ram	menu_cw_hcut_cfg	stock-binary	docs/main-controls.md	Menus 07-03 CW HCUT FREQ and 07-04 CW HCUT SLOPE
+0xff8e19	1	ram	menu_data_lcut_cfg	stock-binary	docs/main-controls.md	Menus 08-05 DATA LCUT FREQ and 08-06 DATA LCUT SLOPE
+0xff8e1a	1	ram	menu_data_hcut_cfg	stock-binary	docs/main-controls.md	Menus 08-07 DATA HCUT FREQ and 08-08 DATA HCUT SLOPE
+0xff8e1b	1	ram	menu_rtty_lcut_cfg	stock-binary	docs/main-controls.md	Menus 10-01 RTTY LCUT FREQ and 10-02 RTTY LCUT SLOPE
+0xff8e1c	1	ram	menu_rtty_hcut_cfg	stock-binary	docs/main-controls.md	Menus 10-03 RTTY HCUT FREQ and 10-04 RTTY HCUT SLOPE
+0xff8e1d	1	ram	menu_ssb_lcut_cfg	stock-binary	docs/main-controls.md	Menus 11-01 SSB LCUT FREQ and 11-02 SSB LCUT SLOPE
+0xff8e1e	1	ram	menu_ssb_hcut_cfg	stock-binary	docs/main-controls.md	Menus 11-03 SSB HCUT FREQ and 11-04 SSB HCUT SLOPE
