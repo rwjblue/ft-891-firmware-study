@@ -1,0 +1,79 @@
+address	size	kind	name	evidence	source	note
+0x08162		code	cw_text_edit_next_row_or_char_action	stock-binary	docs/main-controls.md	Step CW text editor forward by slot or character with boundary error beep
+0x08176		code	mem_list_step_next_action	stock-binary	docs/main-controls.md	Wrapper calling mem_list_step_next
+0x08376		code	cw_text_edit_init_buffer	stock-binary	docs/main-controls.md	Zero CW text edit cursor, load all 5 CW text slots from FRAM, and set initial display row
+0x083a2		code	cw_text_edit_char_offset	stock-binary	docs/main-controls.md	Compute byte offset cw_text_edit_slot * 0x32 + cw_text_edit_cursor in er1
+0x083ba		code	cw_text_edit_step_direction_dispatch	stock-binary	docs/main-controls.md	Dispatch CW text editor step forward or backward based on band_step_flags bit 2
+0x083c6		code	cw_text_edit_step_next	stock-binary	docs/main-controls.md	Advance CW text editor slot (0..4) or cycle current character forward
+0x083de		code	cw_text_edit_step_prev	stock-binary	docs/main-controls.md	Decrement CW text editor slot (0..4) or cycle current character backward
+0x08480		code	cw_text_edit_insert_char	stock-binary	docs/main-controls.md	Shift CW text slot tail right by 1 byte at cursor to insert a character
+0x084a2		code	cw_text_edit_char_ptr	stock-binary	docs/main-controls.md	Compute pointer to current character in 0xff2c67 CW text edit buffer
+0x084c6		code	cw_text_edit_delete_char	stock-binary	docs/main-controls.md	Shift CW text slot tail left by 1 byte at cursor to delete a character
+0x084da		code	cw_text_edit_delete_ptrs	stock-binary	docs/main-controls.md	Compute destination (er2) and source (er1 = er2+1) pointers for CW text character delete
+0x08500		code	cw_text_edit_cursor_right	stock-binary	docs/main-controls.md	Increment cw_text_edit_cursor up to 49 (0x31)
+0x0851a		code	cw_text_edit_cursor_left	stock-binary	docs/main-controls.md	Decrement cw_text_edit_cursor down to 0
+0x08532		code	mem_tag_copy_to_edit_buf	stock-binary	docs/main-controls.md	Copy 12-byte memory_alpha_tag into cw_keyer_memory_buf for tag editing
+0x08546		code	mem_tag_copy_from_edit_buf	stock-binary	docs/main-controls.md	Copy 12-byte edited tag from cw_keyer_memory_buf back into memory_alpha_tag
+0x0855a		code	mem_list_or_group_step_dispatch	stock-binary	docs/main-controls.md	Step memory group or memory list channel according to panel_list_screen_flags and direction
+0x0858a		code	mem_list_step_next	stock-binary	docs/main-controls.md	Advance memory-list selection to next channel in active memory group
+0x085a4		code	mem_list_step_prev	stock-binary	docs/main-controls.md	Move memory-list selection to previous channel in active memory group
+0x0862c		code	mem_group_next_channel	stock-binary	docs/main-controls.md	Increment channel index within current memory group bounds with wraparound
+0x0865c		code	mem_group_prev_channel	stock-binary	docs/main-controls.md	Decrement channel index within current memory group bounds with wraparound
+0x086d0		code	mem_tag_cursor_right	stock-binary	docs/main-controls.md	Increment memory alpha-tag edit cursor (qmb_list_scroll_pos) up to 11
+0x086ea		code	mem_tag_cursor_left	stock-binary	docs/main-controls.md	Decrement memory alpha-tag edit cursor (qmb_list_scroll_pos) down to 0
+0x08702		code	qmb_list_step_cursor	stock-binary	docs/main-controls.md	Move QMB 5-slot list cursor row (0..2) and top slot (0..2) up or down
+0x087a0		code	tuner_can_start_check	stock-binary	docs/main-controls.md	Check tuner menu selection, band readiness, and non-TX state before starting tune
+0x087be		code	tuner_stop_if_active_and_ready	stock-binary	docs/main-controls.md	Abort active tuner cycle if tuner mode is enabled and idle/ready check passes
+0x087d6		code	tuner_get_mode_setting	stock-binary	docs/main-controls.md	Return 3-bit tuner type setting (0xff8e09 & 7: OFF/EXT/ATAS/LAMP)
+0x087e2		code	tuner_abort_and_clear_state	stock-binary	docs/main-controls.md	Clear wait_tuner_flags and 0xff2028 and reset FC-50 or ATAS tuner state
+0x0887c		code	tuner_key_press_action	stock-binary	docs/main-controls.md	Handle front-panel TUNE press (stop scan, toggle tuner bypass, or start ATAS/FC-50 tune)
+0x088ec		code	vox_toggle_action	stock-binary	docs/main-controls.md	Validate VOX availability, toggle vox_and_keyer_flags bit 7, save to FRAM, and mark dirty
+0x089b0		code	monitor_refresh_if_enabled	stock-binary	docs/main-controls.md	Check proc_eq_and_split_flags bit 2 (MONI) and fall through into monitor_check_tx_mode
+0x089ba		code	monitor_check_tx_mode	stock-binary	docs/main-controls.md	Load TX VFO (A or B) and test whether current TX mode supports audio monitor
+0x089e6		code	monitor_toggle_action	stock-binary	docs/main-controls.md	Toggle MONI bit (proc_eq_and_split_flags bit 2), save flags, update toast/dirty, and apply
+0x08a1c		code	monitor_mode_toggle_action	stock-binary	docs/main-controls.md	Handle MONI/BK-IN/mode-option toggle for TX VFO with CAT vs front-panel popup handling
+0x08a9c		code	monitor_mode_commit_and_refresh	stock-binary	docs/main-controls.md	Toggle per-mode option bit 0 on TX VFO, stop sidetone if disabled, and mark VFO dirty
+0x08ade		code	tx_mode_classify_monitor_group	stock-binary	docs/main-controls.md	Classify TX mode into monitor group (1=CW, 2=RTTY, 3=FM/DATA, 0=other)
+0x08b10		code	monitor_sync_ph4_mute_gpio	stock-binary	docs/main-controls.md	Drive H8SX Port H bit 4 (io_phdr bit 4) according to monitor enable and TX mode state
+0x08b52		code	vfo_toggle_mode_opt0_and_store	stock-binary	docs/main-controls.md	Call vfo_toggle_mode_opt0_for_tx and store working buffer back to VFO record
+0x08b5c		code	vfo_toggle_mode_opt0_for_tx	stock-binary	docs/main-controls.md	Toggle bit 0 of the active TX mode's option flags byte and persist to FRAM
+0x08c5e		code	monitor_fm_enabled_on_tx_vfo	stock-binary	docs/main-controls.md	Test FM mode option bit 0 on active TX VFO (0xff2106 or 0xff2160)
+0x08c7c		code	monitor_cw_enabled_on_tx_vfo	stock-binary	docs/main-controls.md	Test CW mode option bit 0 on active TX VFO (0xff20de or 0xff2138)
+0x08c9a		code	monitor_rtty_enabled_on_working	stock-binary	docs/main-controls.md	Test RTTY mode option bit 0 on working buffer (0xff208e)
+0x08cb8		code	monitor_level_get_for_mode	stock-binary	docs/main-controls.md	Return monitor level byte (0xff8ce7 for CW, 0xff8ce6 for other modes)
+0x08d00		code	monitor_level_set_for_mode	stock-binary	docs/main-controls.md	Store monitor level byte (0xff8ce7 for CW, 0xff8ce6 for other modes)
+0x08d54		code	split_toggle_or_cat_action	stock-binary	docs/main-controls.md	Handle front-panel/CAT split toggle (ST0/ST1/ST2 quick split +5 kHz offset)
+0x08df2		code	quick_split_apply_offset	stock-binary	docs/main-controls.md	Copy RX frequency plus menu quick-split offset (0xff8d99 * 1 kHz) to opposite VFO and enable split
+0x08fe8		code	narrow_toggle_mode_bit	stock-binary	docs/main-controls.md	Toggle the per-mode NAR bit in cw_narrow_flags for the active RX operating mode
+0x091d0		code	cat_nb_disable_and_refresh	stock-binary	docs/main-controls.md	Clear NB flag (vfo_rx_option_flags bit 1) and call nb_save_and_refresh
+0x09296		code	if_shift_toggle_action	stock-binary	docs/main-controls.md	Toggle IF SHIFT enable for SSB/CW/RTTY/DATA modes, store VFO, and mark dirty
+0x0945c		code	width_toggle_action	stock-binary	docs/main-controls.md	Toggle DSP WIDTH enable for SSB/CW/RTTY/DATA modes, store VFO, and mark dirty
+0x09600		code	manual_notch_toggle_action	stock-binary	docs/main-controls.md	Toggle manual notch for active mode, store working VFO, and mark dirty
+0x0960e		code	manual_notch_toggle_for_mode	stock-binary	docs/main-controls.md	Flip bit 7 of the active mode's option flags (SSB/CW/AM/RTTY/DATA) and persist to FRAM
+0x09786		code	manual_notch_freq_write_for_mode	stock-binary	docs/main-controls.md	Write 16-bit notch frequency parameter into the active mode's VFO filter block
+0x099a4		code	scope_clear_active_state	stock-binary	docs/main-controls.md	Clear scope active/hold flags (tuner_active_flags bit 1, 0xff8d04 bit 2, 0xff8ced bit 7) and persist
+0x09c5c		code	dnr_toggle_action	stock-binary	docs/main-controls.md	Toggle DNR enable (noise_reduction_state bit 4) for non-FM modes, persist to FRAM, and mark dirty
+0x09e8a		code	contour_toggle_action	stock-binary	docs/main-controls.md	Call contour_toggle, store working VFO, and mark dirty
+0x0a012		code	contour_freq_write_for_mode	stock-binary	docs/main-controls.md	Write 16-bit contour frequency parameter into the active mode's VFO filter block
+0x0a0ca		code	txw_press_action	stock-binary	docs/main-controls.md	Activate TXW (transmit watch) when SPLIT is enabled, swapping synth to TX VFO while held
+0x0a16e		code	txw_release_with_beep	stock-binary	docs/main-controls.md	Clear TXW if active (quick_dial_rounding_flags bit 7) and play key-click beep
+0x0a182		code	txw_clear_if_active	stock-binary	docs/main-controls.md	Clear TXW active bit (quick_dial_rounding_flags bit 7), restore RX VFO, and re-arm synth
+0x0a1b4		code	proc_toggle_cat_action	stock-binary	docs/main-controls.md	Toggle speech processor PROC (proc_eq_and_split_flags bit 0), persist, trigger DSP, and beep
+0x0a1e8		code	proc_is_supported_for_tx_mode	stock-binary	docs/main-controls.md	Return true if TX VFO mode supports speech processor (SSB or AM)
+0x0a2d2		code	mic_eq_toggle_for_mode	stock-binary	docs/main-controls.md	Toggle TX parametric EQ bit 1 in active mode's option flags (SSB/AM/FM) and persist to FRAM
+0x0a33a		code	mic_eq_is_enabled_for_tx_mode	stock-binary	docs/main-controls.md	Return whether TX parametric EQ bit 1 is enabled on the TX VFO's operating mode
+0x0a42e		code	cw_zin_panel_entry	stock-binary	docs/main-controls.md	Clear 0xff2038 bit 0 (front-panel source) and call cw_zin_auto_tune_action
+0x0a438		code	cw_zin_cat_entry	stock-binary	docs/main-controls.md	Set 0xff2038 bit 0 (CAT ZI source) and fall through into cw_zin_auto_tune_action
+0x0a440		code	cw_zin_auto_tune_action	stock-binary	docs/main-controls.md	Execute CW zero-in (ZIN) auto-tune using DSP 0xa2 zero-beat offset on active CW VFO
+0x0a5a2		code	cw_zin_indicator_is_active	stock-binary	docs/main-controls.md	Check if CW ZIN zero-beat indicator should light (menu enable, CW mode, dsp_rx_a2_status)
+0x0a5c6		code	cw_spot_start_action	stock-binary	docs/main-controls.md	Clear toast overlay, verify CW mode, set cw_spot_flags bit 2, and start CW pitch sidetone
+0x0a5e6		code	cw_spot_stop_if_active	stock-binary	docs/main-controls.md	Clear cw_spot_flags bit 2 and stop CW spot sidetone if active
+0x0a680		code	cw_bkin_toggle_action	stock-binary	docs/main-controls.md	Toggle CW break-in bit 5 in cw_bkin_and_apf_flags, persist to FRAM, store VFO, and mark dirty
+0x0a76a		code	cw_apf_toggle_cat_action	stock-binary	docs/main-controls.md	Toggle CW APF bit 1 in cw_bkin_and_apf_flags, persist to FRAM, store VFO, mark dirty, and beep
+0x0a79a		code	cw_apf_is_enabled_on_rx_vfo	stock-binary	docs/main-controls.md	Test CW APF bit 1 on active RX VFO record (0xff20de or 0xff2138)
+0x0a862		code	ctcss_dcs_toggle_mode_action	stock-binary	docs/main-controls.md	Toggle CTCSS/DCS bit 6 in vfo_rx_option_flags, persist to FRAM, store VFO, and sync codec
+0x0aab2		code	repeater_rev_clear_if_active	stock-binary	docs/main-controls.md	Clear repeater reverse-shift bit (0xff202a bit 3) and mark VFO dirty if set
+0x0aaca		code	repeater_rev_toggle_action	stock-binary	docs/main-controls.md	Enable repeater reverse-shift preview (0xff202a bit 3) when non-split and shift active
+0x0ab58		code	panel_lock_toggle_action	stock-binary	docs/main-controls.md	Dismiss active popups or toggle dial LOCK bit (fast_and_lock_flags bit 5), persist, and beep
+0x0af6e		code	cat_band_or_alignment_step_entry	stock-binary	docs/main-controls.md	Commit service alignment item if in alignment mode, else invoke band_or_direct_freq_select_action
+0x0afbe		code	band_or_direct_freq_select_action	stock-binary	docs/main-controls.md	Stop scan, flush RX VFO, and dispatch direct-frequency entry (0x0f) or band selection
