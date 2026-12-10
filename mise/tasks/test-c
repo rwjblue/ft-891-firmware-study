@@ -12,3 +12,5 @@ echo 'CW selector: 20,480 cases passed'
 "$out/key-dispatch"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/multi_knob.c tests/multi_knob_test.c -o "$out/multi-knob"
 "$out/multi-knob"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/fram_io.c tests/fram_io_test.c -o "$out/fram-io"
+"$out/fram-io"
