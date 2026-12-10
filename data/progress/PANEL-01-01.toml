@@ -1,4 +1,4 @@
-# Aggregate, clean-room static-analysis milestone snapshot for PANEL 01-01.
+# Aggregate, public-safe static-analysis milestone snapshot for PANEL 01-01.
 # Generated from a private decomp-export board directory with:
 #   mise run study progress --update-from "$DECOMP/decomp"
 # Contains integer counts, tool versions and digests only — no code or strings.

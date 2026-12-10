@@ -1,6 +1,6 @@
 # Voltmeter display — freestanding C reproduction
 
-**Plain-English summary:** The `891flash` community maintains a popular **voltmeter mod** for the FT-891 that shows your supply voltage (for example `13.8V`) on the operating screen. This case study proves that an original, clean-room freestanding C renderer in this repo ([`c/voltmeter_display.c`](../../c/voltmeter_display.c)) compiles with H8SX GCC to the exact **206 display-code bytes** of a byte-identical local reproduction of that community PANEL update — verified in both host tests and H8SX CPU simulation, without distributing Yaesu firmware or flashing a radio.
+**Plain-English summary:** The `891flash` community maintains a popular **voltmeter mod** for the FT-891 that shows your supply voltage (for example `13.8V`) on the operating screen. This case study proves that an original freestanding C renderer in this repo ([`c/voltmeter_display.c`](../../c/voltmeter_display.c)) compiles with H8SX GCC to the exact **206 display-code bytes** of a byte-identical local reproduction of that community PANEL update — verified in both host tests and H8SX CPU simulation, without distributing Yaesu firmware or flashing a radio.
 
 *Want to install the voltmeter mod on your own FT-891?* Use [fventuri/891flash](https://github.com/fventuri/891flash) directly. This study implements the existing feature to prove end-to-end C compilation and verification, not a new radio feature.
 

@@ -1,4 +1,4 @@
-"""Load, validate and report clean-room decompilation progress snapshots."""
+"""Load, validate and report public-safe decompilation progress snapshots."""
 
 import csv
 import json
@@ -206,9 +206,9 @@ def load_all(*, root=ROOT, profile=None):
 
 
 def format_toml(snapshot):
-    """Render a deterministic, clean-room TOML snapshot with zero firmware text."""
+    """Render a deterministic, public-safe TOML snapshot with zero firmware text."""
     lines = [
-        f"# Aggregate, clean-room static-analysis milestone snapshot for {snapshot.board} {snapshot.version}.",
+        f"# Aggregate, public-safe static-analysis milestone snapshot for {snapshot.board} {snapshot.version}.",
         "# Generated from a private decomp-export board directory with:",
         '#   mise run study progress --update-from "$DECOMP/decomp"',
         "# Contains integer counts, tool versions and digests only — no code or strings.",

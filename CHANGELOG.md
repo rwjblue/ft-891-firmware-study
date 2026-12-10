@@ -5,7 +5,7 @@
 ### Added
 
 - Add `mise run study cat` to validate and list stock MAIN 01-10's 121 CAT commands and handler addresses, document all commands and manual divergences in `docs/cat.md`, and name CAT tables, handlers, helpers, and radio state RAM in `data/map/MAIN-01-10/cat.tsv`. [#17](https://github.com/rwjblue/ft-891-firmware-study/issues/17)
-- Add offline decompilation progress tracking (`mise run study progress`), clean-room aggregate milestone snapshots in `data/progress/`, and a living progress/confidence dashboard (`docs/status.md`) across MAIN, PANEL and DSP.
+- Add offline decompilation progress tracking (`mise run study progress`), aggregate milestone snapshots in `data/progress/`, and a living progress/confidence dashboard (`docs/status.md`) across MAIN, PANEL and DSP.
 - Document PANEL 01-01 end to end (`docs/panel.md`) and name its startup, scheduler, input, serial-link, display, and shared RAM entries in topic tables under `data/map/PANEL-01-01/`. [#16](https://github.com/rwjblue/ft-891-firmware-study/issues/16)
 - Split new firmware map entries into topic tables, and name the documented H8SX/1653 I/O registers and stock vector targets for MAIN and PANEL. [#19](https://github.com/rwjblue/ft-891-firmware-study/pull/19)
 - Add navigation indexes (`noreturn.tsv`, `undefined.tsv`, `calls.tsv`, `data-refs.tsv`, `strings.tsv`, `priority.tsv`), used-flash byte accounting, resolved-reference shares, warning counts by kind, and leading map-note comments to the private Ghidra decompilation export. [#14](https://github.com/rwjblue/ft-891-firmware-study/issues/14)

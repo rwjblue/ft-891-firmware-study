@@ -1,4 +1,4 @@
-"""Verify clean-room progress snapshots and the offline progress CLI."""
+"""Verify public-safe progress snapshots and the offline progress CLI."""
 
 import subprocess
 import sys

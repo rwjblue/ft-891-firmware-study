@@ -126,7 +126,7 @@ During both `ghidra-project` (default mapped mode) and `decomp-export`:
 
 ## Refreshing public progress snapshots
 
-After a significant reverse-engineering milestone (for example, naming a subsystem or a large batch of high-fan-in functions) and regenerating your private decomp export, you can refresh the clean-room aggregate counts in [`data/progress/`](../data/progress/):
+After a significant reverse-engineering milestone (for example, naming a subsystem or a large batch of high-fan-in functions) and regenerating your private decomp export, you can refresh the aggregate counts in [`data/progress/`](../data/progress/):
 
 ```sh
 mise run study progress --update-from "$OUT"
