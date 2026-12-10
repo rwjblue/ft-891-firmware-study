@@ -1,0 +1,47 @@
+address	size	kind	name	evidence	source	note
+0x0068e		code	soft_reset_keep_panel_a	stock-binary	docs/main-architecture.md	Soft-reboots MAIN after preserving panel_enc1..3_raw, clearing RAM via main_ram_clear, and re-syncing encoders (called by long-hold reset and CAT EX).
+0x00726		code	soft_reset_keep_panel_b	stock-binary	docs/main-architecture.md	Soft-reboots MAIN (alternate entry preserving panel_enc1..3_raw and re-syncing encoders, called by long-hold reset and CAT).
+0x00928		code	boot_power_state_check	stock-binary	docs/main-architecture.md	Reads FRAM hardware power-state config at boot, handles standby/watchdog waits, and clears power-latch flag.
+0x0096c		code	boot_power_state_arm	stock-binary	docs/main-architecture.md	Reads FRAM hardware power-state config and writes 0xa5 armed marker via boot_fram_mark_armed.
+0x00976		code	boot_fram_mark_off	stock-binary	docs/main-architecture.md	Writes 0xff power-off marker to 0xff2008 and persists via fram_save_hw_config.
+0x00984		code	boot_fram_mark_armed	stock-binary	docs/main-architecture.md	Writes 0xa5 power-on marker to 0xff2008 and persists via fram_save_hw_config.
+0x00a2c		code	boot_watchdog_delay_short	stock-binary	docs/main-architecture.md	Services watchdog and runs a short busy-wait delay loop during IRQ3/boot power sequencing.
+0x00a34		code	boot_watchdog_delay_step	stock-binary	docs/main-architecture.md	Services watchdog and runs a parameterized busy-wait delay step (5 callers across boot, power-off, and PANEL reset).
+0x00a54		code	boot_delay_loop_inner	stock-binary	docs/main-architecture.md	Inner busy-wait delay loop called by panel_power_and_reset_init and DSP init.
+0x00a6a		code	boot_watchdog_delay_10x	stock-binary	docs/main-architecture.md	Services watchdog and runs a 10-iteration delay loop during IRQ9 power-fail shutdown.
+0x00a88		code	boot_read_jumper_config	stock-binary	docs/main-architecture.md	Samples hardware region/band jumper matrix via jumper_matrix_scan into jumper_config_hi and jumper_config_lo.
+0x00a9a		code	factory_reset_check_jumpers	stock-binary	docs/main-architecture.md	Re-scans hardware jumpers and masks jumper_config_hi/lo during factory reset initialization.
+0x00ac2		code	jumper_matrix_scan	stock-binary	docs/main-architecture.md	Scans hardware region/option jumper pins on Port E via jumper_port_e_read.
+0x00ad8		code	jumper_port_e_read	stock-binary	docs/main-architecture.md	Reads raw hardware jumper byte from io_porte.
+0x00ae4		code	boot_apply_region_limits	stock-binary	docs/main-architecture.md	Sets region/band capability bits in 0xff200c from jumper_config_lo bits 2..0.
+0x00b34		code	power_fail_halt_peripherals	stock-binary	docs/main-architecture.md	Disables H8SX peripheral module clocks (io_mstpcra/b) during IRQ3/IRQ9 power-fail shutdown.
+0x01094		code	power_off_sequence	stock-binary	docs/main-architecture.md	Graceful power-off routine called by CAT PS0 and APO: drops power rail bit, flushes FRAM, marks power-off, and shuts down.
+0x010ce		code	power_fail_irq9_shutdown	stock-binary	docs/main-architecture.md	Emergency power-fail shutdown handler called by vector_irq9: closes memory list, flushes state, and cuts outputs.
+0x0120e		code	power_off_hardware_mute	stock-binary	docs/main-architecture.md	Mutes audio/RF outputs, clears control ports, and sets shutdown flag bit 6 of 0xff2010 during power-off.
+0x012f0		code	power_button_release_wait	stock-binary	docs/main-architecture.md	Disables TPU0 interrupt and waits while servicing watchdog until power button releases.
+0x01344		code	vfo_flush_both_to_fram	stock-binary	docs/main-architecture.md	Flushes both VFO-A and VFO-B records to FRAM via vfo_load_a/b and vfo_flush_to_fram during power-off.
+0x01356		code	fram_flush_pending_setting	stock-binary	docs/main-architecture.md	Writes pending setting block 0x182 to FRAM when dirty bit 0 of 0xff2022 is set.
+0x01366		code	boot_panel_key_mode_check	stock-binary	docs/main-architecture.md	Waits up to 500 ticks for PANEL 0xf0 ready at boot and dispatches power-on key chords (factory reset, alignment, version info, or PANEL firmware passthrough).
+0x015f8		code	boot_load_or_reset_fram	stock-binary	docs/main-architecture.md	Checks FRAM signature at boot; triggers full factory reset if invalid, otherwise loads boot tables via boot_load_state_and_apply.
+0x01636		code	boot_load_state_and_apply	stock-binary	docs/main-architecture.md	Applies region limits, loads all FRAM boot tables via fram_load_boot_tables, and initializes VFO-A/B via vfo_apply.
+0x016a2		code	factory_reset_full_init	stock-binary	docs/main-architecture.md	Performs full factory reset: saves jumper config, resets all VFO/band/memory/CW/menu FRAM tables, and reloads state.
+0x016c4		code	cat_ram_clear_alignment_buf	stock-binary	docs/main-architecture.md	Zeroes the 0x12e-byte working buffer at 0xff8ba2 for CAT command dispatch.
+0x01856		code	menu_region_default_lookup	stock-binary	docs/main-architecture.md	Returns region-specific menu default value for menu_item_is_default and menu_item_reset_default.
+0x0186a		code	factory_reset_init_region_flags	stock-binary	docs/main-architecture.md	Initializes region-dependent menu flags at 0xff8d9c and writes them to FRAM during fram_save_all_settings.
+0x01896		code	factory_reset_init_tx_power	stock-binary	docs/main-architecture.md	Initializes region-dependent TX power defaults in FRAM based on jumper_config_lo bits 4..3 during fram_save_all_settings.
+0x01ac2		code	factory_reset_init_vfo_bands	stock-binary	docs/main-architecture.md	Initializes all VFO band-stack and HOME FRAM records during full factory reset.
+0x01b4a		code	factory_reset_init_memories	stock-binary	docs/main-architecture.md	Clears and initializes the FRAM memory channel bank (0x273b..0x5569) during memory/full reset.
+0x01bd0		code	factory_reset_init_13_bands	stock-binary	docs/main-architecture.md	Loops 13 times writing default band VFO records to FRAM via factory_reset_write_vfo_record.
+0x01be2		code	factory_reset_write_vfo_record	stock-binary	docs/main-architecture.md	Writes one default 90-byte VFO/memory record (frequency, mode, filter defaults) into SPI FRAM.
+0x01ddc		code	cat_reset_or_init_table	stock-binary	docs/main-architecture.md	Copies default block via 0x2a7e2 for CAT command dispatch.
+0x020ee		code	jumper_region_table_offset	stock-binary	docs/main-architecture.md	Computes region table stride (jumper_config_lo & 7) * 0x1c used by factory reset and vfo_validate_band_limits.
+0x021ec		code	factory_reset_init_cw_paddles	stock-binary	docs/main-architecture.md	Clears the 5 CW paddle-memory FRAM slots starting at 0x02ae during factory reset.
+0x0229e		code	factory_reset_init_cw_texts	stock-binary	docs/main-architecture.md	Clears the CW text-memory FRAM slots starting at 0x05a6 during factory reset.
+0x02362		code	factory_reset_init_misc_blocks	stock-binary	docs/main-architecture.md	Entry wrapper initializing auxiliary FRAM blocks via factory_reset_write_misc_3x during factory reset.
+0x0236a		code	factory_reset_write_misc_3x	stock-binary	docs/main-architecture.md	Writes 3 default auxiliary FRAM blocks via fram_write_block during factory reset.
+0x02424		code	factory_reset_all_entry	stock-binary	docs/main-architecture.md	Power-on full factory reset: erases FRAM signature, re-checks jumpers, and runs factory_reset_full_init.
+0x02430		code	factory_reset_menu_only_entry	stock-binary	docs/main-architecture.md	Power-on menu/CW/settings reset: erases FRAM signature, re-checks jumpers, resets settings and CW memories without wiping band memories.
+0x0245e		code	factory_reset_memory_only_entry	stock-binary	docs/main-architecture.md	Power-on memory-clear reset: erases FRAM signature, calls factory_reset_init_memories, rewrites signature, and reloads state.
+0x0246a		code	fram_write_align_sig	stock-binary	docs/main-architecture.md	Writes 0xa5 0x5a alignment-table validity marker to FRAM offsets 2..3 (called by fram_save_alignment_table).
+0x02482		code	fram_erase_align_sig	stock-binary	docs/main-architecture.md	Writes 0xff 0xff to FRAM offsets 2..3 to invalidate alignment table before rewriting.
+0x0249a		code	fram_verify_boot_sig	stock-binary	docs/main-architecture.md	Reads FRAM boot signature bytes to determine whether factory reset is required on startup.
