@@ -29,6 +29,7 @@ This repository is designed to complement — not replace — earlier FT-891 rev
 | **[ft891-internals](https://github.com/fventuri/ft891-internals)** | Public (upstream) | Foundational MAIN, PANEL and DSP research notes and the reference `decode_sfl.py` decoder. |
 | **[891flash](https://github.com/fventuri/891flash)** | Public (upstream) | End-user patching, stacking, `.SFL` decoding/packing (`ft891patch`), custom logo tools (`ft891customlogo`), community mods (such as the voltmeter display), and radio flashing. |
 | **`ft-891-firmware-study` (this repo)** | Public | Original study scripts, checked-in address maps (`data/map/`), aggregate progress snapshots (`data/progress/`), Ghidra setup/export automation, freestanding H8 C models and reconstructions verified in CPU simulation, and declarative `patch.toml` → `891flash` JSON patch building. Never distributes Yaesu files or flashes a radio. |
+| **Patch-source repository** (separate repo, optional) | Public | Checked-in original C/assembly patch source, `patch.toml` specs, host unit tests, and H8SX simulator tests that compile to `891flash` JSON (see [Patch development workflow](patch-workflow.md)). |
 | **Private decompilation export** (e.g., a separate private Git repo such as `ft-891-firmware-decomp`) | **Private** | Deterministic, generated Ghidra C output (`decomp/<BOARD>-<VERSION>/`), function indexes, call graphs, and string lists produced by `mise run decomp-export`. Never hand-edited and never published. |
 
 ## Public/private firmware pipeline
