@@ -1,0 +1,90 @@
+address	size	kind	name	evidence	source	note
+0x2676a		code	vfo_freq_to_bcd_with_5mhz_usb_offset	stock-binary	docs/main-rf-tx.md	Add +1500 Hz display offset for 5 MHz USB channels before calling freq_hz_to_bcd
+0x267a4		code	vfo_apply_rx_clarifier_offset	stock-binary	docs/main-rf-tx.md	Add signed clarifier_offset_hz to synth frequency 0xff236e when RX clarifier is active
+0x267b0		code	vfo_apply_tx_clarifier_offset	stock-binary	docs/main-rf-tx.md	Add signed clarifier_offset_hz to synth frequency 0xff236e when TX clarifier is active
+0x267fe		code	vfo_apply_repeater_shift_if_not_rev	stock-binary	docs/main-rf-tx.md	Apply FM repeater shift offset when repeater REV flag (0xff202a bit 3) is clear
+0x2680c		code	vfo_apply_repeater_shift_if_rev	stock-binary	docs/main-rf-tx.md	Apply FM repeater shift offset when repeater REV flag (0xff202a bit 3) is set
+0x26818		code	vfo_apply_fm_repeater_shift	stock-binary	docs/main-rf-tx.md	Apply FM 10m (28-29.7 MHz) or 6m (>=50 MHz) menu repeater shift offset to 0xff236e
+0x26908		code	fram_load_memory_checked_thunk	stock-binary	docs/main-vfo-memory.md	Tail-call wrapper forwarding to fram_load_memory_checked
+0x2690e		code	mode_get_operating_id_preserve	stock-binary	docs/main-rf-tx.md	Call get_operating_mode_id while preserving param_1
+0x2691e		code	vfo_get_tx_mode_id	stock-binary	docs/main-rf-tx.md	Return low-nibble operating mode ID from active TX VFO (vfo_a_record or vfo_b_record)
+0x26996		code	vfo_can_use_auto_mode_check	stock-binary	docs/main-rf-tx.md	Check whether plain VFO/list/flags allow auto-mode selection inside get_effective_rx_mode_id
+0x26a88		code	mode_check_cw_auto_sideband	stock-binary	docs/main-rf-tx.md	Evaluate CW/SSB auto-sideband threshold (5-5.5 MHz and 10 MHz) from 0xff8d6c
+0x26ad0		code	mode_check_data_auto_sideband	stock-binary	docs/main-rf-tx.md	Evaluate DATA/RTTY auto-sideband threshold (10 MHz) from 0xff8d6e
+0x26b00		code	mode_is_rtty_reverse_enabled	stock-binary	docs/main-rf-tx.md	Test RTTY reverse polarity bit (0xff8d6c bit 2)
+0x26b0c		code	mode_is_data_reverse_enabled	stock-binary	docs/main-rf-tx.md	Test DATA reverse polarity bit (0xff8d6c bit 3)
+0x26b18		code	synth_detect_mode_or_nar_change	stock-binary	docs/main-rf-tx.md	Compare operating_mode and cw_narrow_flags against cached 0xff23be/0xff23bf and set 0xff2014 bit 6
+0x26b5c		code	synth_detect_band_change_and_pulse	stock-binary	docs/main-rf-tx.md	Detect RF band index change (0xff23ac != 0xff23c0), flag DSP/synth update, and pulse io_pmdr bit 2
+0x26b9c		code	tx_freq_check_band_inhibit	stock-binary	docs/main-rf-tx.md	Temporarily assert TX flag, validate TX frequency against allowed TX bands, and restore flag
+0x26baa		code	tx_flag_save_and_set_bit5	stock-binary	docs/main-rf-tx.md	Save wait_display_flags bit 6 into bit 5 and set bit 6 for TX band check
+0x26bce		code	tx_flag_restore_from_bit5	stock-binary	docs/main-rf-tx.md	Clear wait_display_flags bit 6 if saved bit 5 is clear
+0x26be2		code	tx_flag_save_and_set_bit4	stock-binary	docs/main-rf-tx.md	Save wait_display_flags bit 6 into bit 4 and set bit 6 for opposite-VFO tuning
+0x26c06		code	tx_flag_restore_from_bit4	stock-binary	docs/main-rf-tx.md	Clear wait_display_flags bit 6 if saved bit 4 is clear
+0x26c1a		code	vfo_check_tx_freq_allowed	stock-binary	docs/main-rf-tx.md	Verify active/memory/PMS TX frequency falls inside permitted TX band table and update 0xff201b bit 7
+0x26c8a		code	vfo_match_tx_band_table	stock-binary	docs/main-rf-tx.md	Scan region-selected TX band limit table against target frequency
+0x2701e		code	vfo_clamp_and_wrap_freq	stock-binary	docs/main-rf-tx.md	Validate and clamp/wrap active_vfo_freq_hz against band/PMS/general-coverage limits
+0x271ac		code	vfo_band_edge_add_1mhz_if_am_bc	stock-binary	docs/main-rf-tx.md	Add 1 MHz to lower frequency wrap boundary when menu band-edge flag 0xff8da2 bit 7 is set
+0x271d0		code	vfo_band_edge_sub_1mhz_if_am_bc	stock-binary	docs/main-rf-tx.md	Subtract 1 MHz from upper frequency wrap boundary when menu band-edge flag 0xff8da2 bit 7 is set
+0x2723a		code	vfo_mark_freq_out_of_range	stock-binary	docs/main-rf-tx.md	Set band_step_flags bit 7 indicating frequency clamping/out-of-range
+0x27256		code	vfo_freq_range_check_noop	stock-binary	docs/main-rf-tx.md	Small helper returning boundary status inside vfo_clamp_and_wrap_freq
+0x27266		code	vfo_round_freq_to_step_boundary	stock-binary	docs/main-rf-tx.md	Round target VFO frequency to current tuning-step grid via BCD conversion
+0x27342		code	vfo_opposite_step_single	stock-binary	docs/main-rf-tx.md	Load opposite VFO, apply 1 tuning step via vfo_step_n_times, and mark FRAM dirty
+0x2735a		code	vfo_rx_step_by_dial	stock-binary	docs/main-rf-tx.md	Load RX VFO and step by cat_main_dial_steps
+0x2736c		code	vfo_step_n_times	stock-binary	docs/main-rf-tx.md	Apply param_1 up or down tuning steps to working VFO and store back
+0x2739e		code	vfo_rx_step_tx_context	stock-binary	docs/main-rf-tx.md	Load RX VFO in saved TX-flag context and step by cat_main_dial_steps
+0x273b6		code	vfo_opposite_step_tx_context	stock-binary	docs/main-rf-tx.md	Load opposite VFO in saved TX-flag context, step, store, and restore TX flag
+0x273fe		code	clarifier_step_by_knob	stock-binary	docs/main-rf-tx.md	Load VFO-A and adjust clarifier_offset_hz by param_1 steps using mode-appropriate step size
+0x27436		code	clarifier_step_up_clamped	stock-binary	docs/main-rf-tx.md	Increment clarifier_offset_hz clamped to +9999 Hz
+0x27448		code	clarifier_step_down_clamped	stock-binary	docs/main-rf-tx.md	Decrement clarifier_offset_hz clamped to -9999 Hz and mark FRAM/VFO dirty
+0x2746a		code	clarifier_calc_delta_hz	stock-binary	docs/main-rf-tx.md	Compute clarifier step delta relative to clarifier_offset_hz
+0x27480		code	vfo_step_freq_up_one	stock-binary	docs/main-rf-tx.md	Step working VFO frequency upward by one mode/FAST/quick-step increment
+0x274e4		code	vfo_step_freq_down_one	stock-binary	docs/main-rf-tx.md	Step working VFO frequency downward by one mode/FAST/quick-step increment and clamp
+0x275d6		code	vfo_get_tuning_step_hz	stock-binary	docs/main-rf-tx.md	Return active tuning step in Hz based on operating mode, FAST, quick-dial, and menu step tables
+0x2769a		code	vfo_get_ssb_cw_step_code	stock-binary	docs/main-rf-tx.md	Read SSB/CW fine tuning step setting from menu byte 0xff8dab
+0x276e0		code	vfo_apply_fast_step_multiplier	stock-binary	docs/main-rf-tx.md	Scale base tuning step when FAST or menu high-step multiplier is active
+0x276e6		code	vfo_check_am_step_bit3	stock-binary	docs/main-rf-tx.md	Check 0xff8dab bit 3 before applying vfo_apply_fast_step_multiplier
+0x276f2		code	vfo_check_fm_step_bit2	stock-binary	docs/main-rf-tx.md	Check 0xff8dab bit 2 before applying vfo_apply_fast_step_multiplier
+0x2782c		code	vfo_apply_quick_dial_rounding	stock-binary	docs/main-rf-tx.md	Align stepped frequency to coarse step boundary via freq_hz_to_bcd and bcd_to_freq_hz
+0x279b0		code	freq_check_within_bounds	stock-binary	docs/main-rf-tx.md	Load target frequency via synth_load_check_freq and test whether it lies within [min, max]
+0x279ee		code	synth_load_check_freq	stock-binary	docs/main-rf-tx.md	Copy active_vfo_freq_hz (or 0xff8a30) to 0xff236e and apply TX clarifier and repeater shift
+0x27a2a		code	freq_compare_u32_be	stock-binary	docs/main-rf-tx.md	Compare two 4-byte big-endian frequencies at param_2 and param_3
+0x27a5a		code	clarifier_offset_to_bcd	stock-binary	docs/main-rf-tx.md	Call signed_u16_to_bcd_digits on clarifier_offset_hz
+0x27a66		code	signed_u16_to_bcd_digits	stock-binary	docs/main-rf-tx.md	Convert signed 16-bit value *param_3 (e.g. clarifier offset) to sign + BCD digits
+0x27afa		code	bcd_div_digit_loop_u32	stock-binary	docs/main-rf-tx.md	Entry thunk into bcd_extract_decimal_digits for 32-bit frequency conversion
+0x27afe		code	bcd_div_digit_loop_u16	stock-binary	docs/main-rf-tx.md	Entry thunk into bcd_extract_decimal_digits for 16-bit signed offset conversion
+0x27b02		code	bcd_extract_decimal_digits	stock-binary	docs/main-rf-tx.md	Repeatedly subtract powers of 10 to extract decimal/BCD digits into scratch buffer
+0x27bba		code	bcd_validate_and_to_hz	stock-binary	docs/main-rf-tx.md	Validate BCD frequency digits and fall through into bcd_to_freq_hz
+0x27bca		code	bcd_to_freq_hz	stock-binary	docs/main-rf-tx.md	Convert 8-digit BCD frequency buffer into 32-bit binary Hz
+0x27d2a		code	synth_lookup_rx_band_index	stock-binary	docs/main-rf-tx.md	Look up RX front-end band index (0xff23ac) from frequency table using freq_compare_u32_be
+0x27daa		code	synth_lookup_tx_band_index	stock-binary	docs/main-rf-tx.md	Look up TX LPF/PA band index (0xff23ad) via synth_scan_band_table
+0x27dc8		code	synth_scan_band_table	stock-binary	docs/main-rf-tx.md	Linear-scan a table of 4-byte big-endian frequency thresholds against 0xff236e
+0x27e1c		code	rf_shift_reg_update	stock-binary	docs/main-rf-tx.md	Assemble RF BPF/LPF/IF/relay shift-register bytes and shift out via Port A latch 6
+0x27f3e		code	rf_shift_reg_init_zero	stock-binary	docs/main-rf-tx.md	Reset RF shift register to zero at boot via Port A latch 6
+0x27fa2		code	rf_shift_reg_build_tx_rx_byte	stock-binary	docs/main-rf-tx.md	Compute TX/RX/DVS/VOX audio-path and relay control byte for rf_shift_reg_update
+0x280dc		code	rf_frontend_gpio_update	stock-binary	docs/main-rf-tx.md	Update io_phdr/io_pddr ATT/IPO/PREAMP and RX/TX front-end GPIO lines
+0x28244		code	rf_frontend_mode_bits_lookup	stock-binary	docs/main-rf-tx.md	Select mode-dependent front-end control bits from menu bytes by operating mode
+0x2834e		code	pll_init_1st_lo_control	stock-binary	docs/main-rf-tx.md	Write initial 24-bit PLL control word (0x000698) to 1st LO PLL via Port A latch 1
+0x28416		code	dds_init_1st_lo_ref	stock-binary	docs/main-rf-tx.md	Reset and initialize 1st LO reference AD9834 DDS via Port A CS 2
+0x284e8		code	dds_init_2nd_3rd_lo	stock-binary	docs/main-rf-tx.md	Reset and initialize 2nd/3rd LO AD9834 DDS via Port A CS 3
+0x286fc		code	pll_lookup_vco_band_entry	stock-binary	docs/main-rf-tx.md	Look up VCO band/divider entry from 10-byte descriptor table at 0x28736 for target LO frequency
+0x28bce		code	dds_calc_1st_lo_tuning_word	stock-binary	docs/main-rf-tx.md	Compute 40-bit fractional phase-increment tuning word for 1st LO reference DDS
+0x28c9a		code	dds_div_34p5mhz_word	stock-binary	docs/main-rf-tx.md	29-bit binary long-division by 34.5 MHz AD9834 clock to compute 2nd/3rd LO tuning word
+0x28cee		code	synth_calc_lo_offsets_by_mode	stock-binary	docs/main-rf-tx.md	Compute 1st/2nd/3rd LO carrier and BFO offsets across all 11 RX/TX operating modes
+0x2907a		code	synth_calc_bfo_shift_helper	stock-binary	docs/main-rf-tx.md	Compute BFO/IF shift offset adjustment inside synth_calc_lo_offsets_by_mode
+0x2910c		code	synth_update_cached_if_shift	stock-binary	docs/main-rf-tx.md	Update cached RX IF shift variable from if_shift_get_value when not transmitting
+0x291aa		code	if_shift_write_for_mode	stock-binary	docs/main-rf-tx.md	Write 16-bit IF shift value into the active mode's VFO filter block
+0x29244		code	port_a_select_rf_shift_reg	stock-binary	docs/main-rf-tx.md	Set Port A bits 4..3 high to select RF shift-register bus
+0x2925a		code	port_a_latch_pll_1st_lo	stock-binary	docs/main-rf-tx.md	Strobe Port A latch 1 (1st LO PLL)
+0x2925e		code	port_a_cs_assert_dds1	stock-binary	docs/main-rf-tx.md	Set Port A bit 5 high and assert CS 2 (1st LO ref AD9834 DDS)
+0x2926c		code	port_a_cs_assert_dds2	stock-binary	docs/main-rf-tx.md	Set Port A bit 5 high and assert CS 3 (2nd/3rd LO AD9834 DDS)
+0x2927a		code	port_a_latch_rf_dac	stock-binary	docs/main-rf-tx.md	Strobe Port A latch 4 (10-channel RF DAC)
+0x2927e		code	port_a_cs_assert_audio_dac	stock-binary	docs/main-rf-tx.md	Assert Port A CS 5 (8-channel audio DAC)
+0x29284		code	port_a_latch_rf_shift_reg	stock-binary	docs/main-rf-tx.md	Strobe Port A latch 6 (RF relay/BPF/LPF shift register)
+0x292ca		code	port_a_shift_byte_rf_dac_hi	stock-binary	docs/main-rf-tx.md	Shift high byte out on Port A with wait_display_flags bit 3 (rf_bus_write_16)
+0x292d2		code	port_a_shift_byte_rf_dac_lo	stock-binary	docs/main-rf-tx.md	Shift low byte out on Port A with wait_display_flags bit 3 (rf_bus_write_16)
+0x292d6		code	port_a_shift_byte_audio_dac	stock-binary	docs/main-rf-tx.md	Shift byte out on Port A for 8-channel audio DAC
+0x292e4		code	port_a_shift_byte_flagged	stock-binary	docs/main-rf-tx.md	Set wait_display_flags bit 3 and call port_a_shift_byte
+0x292f2		code	port_a_shift_pll_byte0	stock-binary	docs/main-rf-tx.md	Shift PLL MSB byte via port_a_shift_byte_msb
+0x292f6		code	port_a_shift_pll_byte1	stock-binary	docs/main-rf-tx.md	Shift PLL middle byte via port_a_shift_byte_msb
+0x292fa		code	port_a_shift_pll_byte2	stock-binary	docs/main-rf-tx.md	Shift PLL low byte via port_a_shift_byte_msb
+0x29306		code	port_a_shift_pll_ctrl	stock-binary	docs/main-rf-tx.md	Shift PLL control byte via port_a_shift_byte_msb

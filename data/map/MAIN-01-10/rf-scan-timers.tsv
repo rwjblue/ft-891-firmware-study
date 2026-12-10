@@ -1,0 +1,90 @@
+address	size	kind	name	evidence	source	note
+0x29392		code	dvs_ack_timeout_tick	stock-binary	docs/main-dsp-protocol.md	Decrement 0xff2e9a DVS DSP ack timeout timer and abort DVS via dvs_stop_and_clear on expiry
+0x293d0		code	dvs_stop_and_clear	stock-binary	docs/main-dsp-protocol.md	Queue DSP DVS stop command and fall through into dvs_clear_state_and_relays
+0x293d4		code	dvs_clear_state_and_relays	stock-binary	docs/main-dsp-protocol.md	Reset dvs_channel_state, clear MOX/DVS status flags, and refresh RF shift register
+0x29440		code	dvs_start_record_cmd	stock-binary	docs/main-dsp-protocol.md	Set DVS record pending flags, arm 500-tick ack timeout, and queue DSP DVS command 0x30
+0x29460		code	dvs_stop_if_active	stock-binary	docs/main-dsp-protocol.md	Call dvs_stop_and_clear if 0xff2041 bit 7 is set
+0x29474		code	dvs_is_rec_or_play_active	stock-binary	docs/main-dsp-protocol.md	Test whether DVS playback or recording is active in dvs_status_flags bits 6..7
+0x29490		code	dvs_tx_start_playback_hook	stock-binary	docs/main-dsp-protocol.md	Called by tx_rx_sequencer_task to engage TX/audio path and queue dsp_queue_dvs_start
+0x2950c		code	dvs_channel_play_or_toggle	stock-binary	docs/main-dsp-protocol.md	Start or toggle DVS voice memory playback for channel param_1 (setting MOX for TX modes)
+0x29570		code	dvs_get_channel_state	stock-binary	docs/main-dsp-protocol.md	Return dvs_channel_state byte
+0x2957a		code	dvs_tx_mode_is_voice_check	stock-binary	docs/main-dsp-protocol.md	Load TX VFO and test whether mode supports DVS voice playback
+0x29584		code	dvs_mode_needs_mox_check	stock-binary	docs/main-dsp-protocol.md	Inline jump-table check determining whether active mode keys TX for DVS playback
+0x2960c		code	rx_mute_arm_short_27	stock-binary	docs/main-rf-tx.md	Arm RX audio mute timer for 27 ticks (0x1b) during TX/RX turnaround
+0x29612		code	rx_mute_arm_long_35	stock-binary	docs/main-rf-tx.md	Arm RX audio mute timer for 35 ticks (0x23) during TX/RX turnaround
+0x296ac		code	rx_mute_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement rx_mute_timer by tick_elapsed_delta and set vfo_synth_flags bit 5 on expiry
+0x2975c		code	rx_audio_unmute_ph4	stock-binary	docs/main-rf-tx.md	Clear RX mute flags in 0xff2015 and deassert io_phdr bit 4 mute pin
+0x29798		code	sql_hang_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement sql_hang_timer by tick_elapsed_delta, saturating at 0
+0x297b4		code	rx_squelch_scan_threshold_check	stock-binary	docs/main-rf-tx.md	Compute scan-mode FM/S-meter squelch threshold from calibration bytes 0xff8bc8/0xff8bc9
+0x297f0		code	rx_squelch_is_vfo_fm_scan	stock-binary	docs/main-rf-tx.md	Return true when scanning in VFO FM mode
+0x2980a		code	rx_squelch_and_rf_gain_update	stock-binary	docs/main-rf-tx.md	Compute active squelch level and RF gain DAC setting from panel pot or CAT override
+0x2996e		code	rx_get_effective_squelch	stock-binary	docs/main-rf-tx.md	Return effective squelch level from cat_squelch_level, FM/SSB menu, or front-panel SQL pot
+0x299dc		code	rx_get_effective_rf_gain	stock-binary	docs/main-rf-tx.md	Return effective RF gain (CAT RG override if cat_rg_sq_override_flags bit 7 set, else pot 0xff2440)
+0x299f4		code	rx_get_dsp_rf_gain_code	stock-binary	docs/main-rf-tx.md	Map effective RF gain via lookup table 0x29a06 for DSP opcode 0x3d
+0x29a26		code	rx_ctcss_dcs_squelch_open_check	stock-binary	docs/main-rf-tx.md	Check whether FM tone/DCS squelch permits RX audio unmute
+0x29a54		code	rx_ctcss_dcs_busy_led_check	stock-binary	docs/main-rf-tx.md	Check whether FM tone/DCS squelch state should illuminate the BUSY LED
+0x29dc4		code	scan_carrier_active_check	stock-binary	docs/main-vfo-memory.md	Check whether RX carrier/busy condition holds scan paused in state 4
+0x29df6		code	scan_can_start_check	stock-binary	docs/main-vfo-memory.md	Verify scope idle, scan enabled, and valid memory/VFO mode before starting scan
+0x29ea0		code	scan_start_direction_up	stock-binary	docs/main-vfo-memory.md	Clear scan direction bit (0x40 = UP) and call scan_arm_state0
+0x29eaa		code	scan_start_direction_down	stock-binary	docs/main-vfo-memory.md	Set scan direction bit (0x40 = DOWN) and fall through into scan_arm_state0
+0x29eb2		code	scan_arm_state0	stock-binary	docs/main-vfo-memory.md	Reset scan_state_id to 0, set scan active flag, and snapshot VFO A/B via scan_snapshot_vfo_flag
+0x29f00		code	scan_snapshot_vfo_flag	stock-binary	docs/main-vfo-memory.md	Copy active VFO bit (proc_eq_and_split_flags bit 7) into scan_status_flags bit 0
+0x29f22		code	scan_reverse_or_step_by_dial	stock-binary	docs/main-vfo-memory.md	Change scan direction to match main-dial rotation direction while scanning
+0x29f48		code	scan_is_paused_or_busy_check	stock-binary	docs/main-vfo-memory.md	Check whether active scan is currently paused on a channel
+0x29f86		code	scan_step_up_dispatch	stock-binary	docs/main-vfo-memory.md	Step frequency or memory channel upward during scan
+0x29fb4		code	scan_step_down_dispatch	stock-binary	docs/main-vfo-memory.md	Step frequency or memory channel downward during scan
+0x29fe2		code	scan_clear_swr_flags_thunk	stock-binary	docs/main-vfo-memory.md	Tail-call wrapper forwarding to swr_alarm_clear_flags
+0x29fe8		code	scan_clear_home_flag_if_set	stock-binary	docs/main-vfo-memory.md	Clear 0xff8cd1 bits 7..6 and persist vfo_memory_mode_flags when stepping out of HOME during scan
+0x2a034		code	scan_arm_dwell_25	stock-binary	docs/main-vfo-memory.md	Arm scan_dwell_timer to 25 ticks (0x19)
+0x2a03e		code	scan_set_dwell_timer	stock-binary	docs/main-vfo-memory.md	Store param_1 into scan_dwell_timer
+0x2a046		code	scan_arm_timed_resume_5s	stock-binary	docs/main-vfo-memory.md	Load 5000-tick (5s) timed-resume hold counter 0xff23e8
+0x2a072		code	scan_resume_timer_tick	stock-binary	docs/main-vfo-memory.md	Decrement 16-bit scan_resume_timer by tick_elapsed_delta
+0x2a092		code	scan_timed_resume_timer_tick	stock-binary	docs/main-vfo-memory.md	Decrement 16-bit timed-resume hold counter 0xff23e8 by tick_elapsed_delta
+0x2a0d6		code	scope_sweep_idle_tick	stock-binary	docs/main-rf-tx.md	Wait for scope_should_sweep when idle, compute span parameters, and launch a 191-bin sweep
+0x2a176		code	scope_sweep_state_noop	stock-binary	docs/main-rf-tx.md	Small helper returning scope state status inside scope_sweep_task
+0x2a33e		code	scope_is_display_allowed	stock-binary	docs/main-rf-tx.md	Verify scope flag, non-alignment, non-TX, and screen mode allow spectrum scope operation
+0x2a3a8		code	scope_clear_delay_timer	stock-binary	docs/main-rf-tx.md	Zero scope_delay_timer to trigger immediate resweep
+0x2a406		code	scope_is_sweeping_check	stock-binary	docs/main-rf-tx.md	Return active if scope_sweep_state is non-zero
+0x2a416		code	scope_get_gain_index	stock-binary	docs/main-rf-tx.md	Return scope gain/attenuation parameter for dsp_queue_scope_gain
+0x2a422		code	scope_get_if_gain_override	stock-binary	docs/main-rf-tx.md	Return scope-mode IF gain override for rf_dac_if_gain_mode_select
+0x2a4ec		code	scope_get_span_index	stock-binary	docs/main-rf-tx.md	Return active scope span index from menu setting for span/payload calculations
+0x2a530		code	scope_reset_dial_excursion	stock-binary	docs/main-rf-tx.md	Zero scope dial excursion accumulator 0xff8a4e
+0x2a53c		code	scope_accum_dial_excursion	stock-binary	docs/main-rf-tx.md	Fold pending dial delta 0xff8a50 into 0xff8a4e and zero 0xff8a50
+0x2a62c		code	scope_init_center_at_boot	stock-binary	docs/main-rf-tx.md	Initialize scope_center_freq_hz from 0xff23a2 and reset scope resweep state at boot
+0x2a644		code	scope_reset_auto_resweep	stock-binary	docs/main-rf-tx.md	Zero scope resweep counter 0xff8a54, reload interval via scope_reload_resweep_timer, and reset excursion
+0x2a656		code	scope_reload_resweep_timer	stock-binary	docs/main-rf-tx.md	Reload scope auto-resweep interval 0xff8a52 from lookup table 0x2a674 using menu 0xff8e05
+0x2a67c		code	scope_led_is_active	stock-binary	docs/main-rf-tx.md	Return whether scope active indicator should light in panel_update_led_status
+0x2a6ac		code	inline_switch_dispatch_u16	stock-binary	docs/main-architecture.md	Inline jump-table helper used by alignment_value_adjust_dispatch with 16-bit range bound
+0x2a7c0		code	memcpy_bytes_thunk	stock-binary	docs/main-architecture.md	Tail-call wrapper forwarding to memcpy_bytes (used by dsp_link_init)
+0x2a7e2		code	memcpy_bytes_alt_copy	stock-binary	docs/main-architecture.md	Copy r0h bytes from *param_2 to *param_3 (used by cat_reset_or_init_table)
+0x2a7ee		code	memcpy_bytes_to_er3	stock-binary	docs/main-architecture.md	Copy r0h bytes from *param_2 to *in_er3 (used by panel_build_meter_agc_select_screen)
+0x2a862		code	fram_spi_short_delay	stock-binary	docs/main-vfo-memory.md	Short spin/nop delay between SPI FRAM bus transactions
+0x2a866		code	scheduler_tick_and_run_tasks	stock-binary	docs/main-architecture.md	Call scheduler_update_ticks and fall through into scheduler_and_timers_task
+0x2a982		code	panel_led_test_mode_tick	stock-binary	docs/main-architecture.md	Tick panel special/LED test mode state machine (0xff8b8c) when panel_special_mode_flags bit 7 set
+0x2a9f0		code	panel_led_test_update_pattern	stock-binary	docs/main-architecture.md	Update panel test pattern byte 0xff8b8b from panel_special_mode_flags
+0x2aa28		code	panel_led_test_step_pattern	stock-binary	docs/main-architecture.md	Cycle panel LED/LCD test mode pattern bytes 0xff8b89/0xff8b8a on key press
+0x2aa7a		code	band_change_pulse_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement 0xff23d3 band-change pulse timer and clear io_pmdr bit 2 on expiry
+0x2aa96		code	panel_power_gpio_pm4_sync	stock-binary	docs/main-architecture.md	Mirror panel_input_bit4_raw bit 0 (inverted) onto H8SX Port M bit 4 (io_pmdr bit 4)
+0x2aac8		code	menu_gpio_pi3_sync	stock-binary	docs/main-architecture.md	Drive H8SX Port I bit 3 (io_pidr bit 3) from menu flag 0xff8d8a bit 6
+0x2aafa		code	rx_if_gpio_pi5_sync	stock-binary	docs/main-rf-tx.md	Drive H8SX Port I bit 5 (io_pidr bit 5) during RX according to rf_dac_if_gain_mode_select
+0x2ab36		code	dsp_boot_mute_timer_tick	stock-binary	docs/main-architecture.md	Decrement 300-tick boot audio-mute timer 0xff23f8 and release via dsp_boot_mute_gpio_sync
+0x2ab68		code	dsp_boot_mute_timer_start	stock-binary	docs/main-architecture.md	Arm 300-tick boot audio-mute holdoff (0xff2046 bit 7, 0xff23f8=300) at reset
+0x2ab80		code	dsp_boot_mute_gpio_sync	stock-binary	docs/main-architecture.md	Drive io_phdr bit 5 (audio amplifier enable) once DSP link is ready and boot mute expires
+0x2abbc		code	cw_beacon_interval_tick	stock-binary	docs/main-dsp-protocol.md	Count down 100-tick sub-timer 0xff23f6 and beacon interval 0xff23f4 to re-trigger CW memory playback
+0x2ac0a		code	cw_beacon_start_if_enabled	stock-binary	docs/main-dsp-protocol.md	Start CW beacon repeat timer (0xff201d bit 1) if menu beacon interval 0xff8dc2 is non-zero
+0x2ac1a		code	cw_beacon_reload_seconds	stock-binary	docs/main-dsp-protocol.md	Reload CW beacon interval counter 0xff23f4 from menu byte 0xff8dc2
+0x2ac38		code	cw_beacon_reload_1s_subtimer	stock-binary	docs/main-dsp-protocol.md	Reload 100-tick (1 second) beacon sub-timer 0xff23f6
+0x2ac44		code	cw_beacon_stop	stock-binary	docs/main-dsp-protocol.md	Clear CW beacon repeat active flag (0xff201d bit 1)
+0x2ac4e		code	vox_monitor_tick	stock-binary	docs/main-rf-tx.md	Poll hardware VOX input (io_porti bit 1), key MOX bit 1, and manage active_vox_delay_ms hang timer
+0x2acb6		code	vox_select_active_delay	stock-binary	docs/main-rf-tx.md	Copy mic or data VOX delay ms into active_vox_delay_ms based on vox_select_flags bit 6
+0x2acd4		code	vox_is_enabled_and_valid	stock-binary	docs/main-rf-tx.md	Check vox_and_keyer_flags bit 7 and fall through into vox_is_supported_for_tx_mode
+0x2ace0		code	vox_is_supported_for_tx_mode	stock-binary	docs/main-rf-tx.md	Return whether current TX VFO mode supports MIC/DATA VOX
+0x2adae		code	swr_alarm_clear_flags	stock-binary	docs/main-rf-tx.md	Clear SWR alarm latch bits (swr_display_flags &= 0x9f)
+0x2adc0		code	cooling_fan_and_swr_alarm_tick	stock-binary	docs/main-rf-tx.md	Monitor hardware fault/SWR input (io_porti bit 0), debounce 250-tick timer 0xff23ce, and mute/flag alarm
+0x2ae9c		code	swr_debounce_timer_arm	stock-binary	docs/main-rf-tx.md	Load 250-tick (0xfa) SWR/fault debounce timer 0xff23ce
+0x2aea6		code	swr_debounce_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement 0xff23ce debounce timer by tick_elapsed_delta, saturating at 0
+0x2aec0		code	tx_tot_timer_tick	stock-binary	docs/main-rf-tx.md	Decrement TX Time-Out Timer (6000-tick minutes in 0xff23f0/0xff23f2), set warning/expire bits, and beep
+0x2af22		code	tx_tot_timer_arm	stock-binary	docs/main-rf-tx.md	Arm TX Time-Out Timer from menu 0xff8d9c (minutes 1..30) when TX starts
+0x2af46		code	tx_tot_timer_stop	stock-binary	docs/main-rf-tx.md	Clear TOT running/warning flags (rx_busy_flags &= 0xf9) when TX stops
+0x2af58		code	tx_tot_clear_expired_flags	stock-binary	docs/main-rf-tx.md	Clear TOT warning/expired flags (rx_busy_flags &= 0xf3)
+0x2af6a		code	apo_power_off_timer_tick	stock-binary	docs/main-architecture.md	Decrement Auto Power Off (APO) countdown (0xff23ea/0xff23ec/0xff23ee) and invoke power_off_sequence at zero
