@@ -7,8 +7,8 @@ format_version = 1
 board = "MAIN"
 version = "01-10"
 image_sha256 = "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3"
-study_commit = "b45bcbe771cc9258fe69f4b4852318090bb07d81"
-map_sha256 = "8fb5484154e0d7f4fa1f44bc82309a4eba80f519974d88ec8ffdc9376ac33704"
+study_commit = "afeb52a790d8340b0ae4e812f6036a77910ccf73"
+map_sha256 = "b69f499d6f4bcbad9a656473e78824887c69dfe727876ea9018c72152042ec27"
 ghidra_version = "12.2"
 processor_module = "http:ft891-h8"
 processor_module_version = "1.1.0-ghidra12.2"
@@ -43,7 +43,7 @@ undefined = 28395
 used = 192814
 
 [references]
-data_named = 6552
+data_named = 10425
 data_total = 10947
 flash_named = 35
 flash_total = 473
@@ -51,7 +51,7 @@ function_named = 5395
 function_total = 5395
 io_named = 109
 io_total = 110
-ram_named = 437
+ram_named = 930
 ram_total = 930
 
 [warnings]
