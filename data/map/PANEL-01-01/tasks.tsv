@@ -1,0 +1,23 @@
+address	size	kind	name	evidence	source	note
+0x7c80		code	bin12_to_bcd	stock-binary	docs/panel.md	Converts a 12-bit unsigned integer in r0 to 4-digit packed BCD in r1 using daa and bcd_pow2_table.
+0x7c84		code	bin8_to_bcd	stock-binary	docs/panel.md	Converts an 8-bit unsigned integer in r0 to packed BCD in r1, sharing the daa loop with bin12_to_bcd.
+0x7cb4	60	data	bcd_pow2_table	stock-binary	docs/panel.md	Twelve 5-byte-stride packed BCD powers of two (1..2048) used by bin12_to_bcd and bin8_to_bcd.
+0x7d4a		code	format_sub_frequency	stock-binary	docs/panel.md	Unpacks 4-byte BCD sub-VFO frequency at 0xff2980 with op_sub_freq_flags into render_scratch_text.
+0x7d58		code	format_main_frequency	stock-binary	docs/panel.md	Unpacks 4-byte BCD main-VFO frequency at 0xff296f with op_main_freq_flags into render_scratch_text.
+0x7e06		code	memzero_bytes	stock-binary	docs/panel.md	Zeroes r0h bytes starting at er2.
+0x7e16		code	memcpy_2_bytes	stock-binary	docs/panel.md	2-byte copy thunk setting r0h=2 and branching to memcpy_bytes.
+0x7e1e		code	memcpy_4_bytes	stock-binary	docs/panel.md	4-byte copy thunk setting r0h=4 and branching to memcpy_bytes.
+0x7e3a		code	memcpy_bytes	stock-binary	docs/panel.md	Copies r0h bytes from er1 to er2.
+0x7e8c		code	tick_startup_hold	stock-binary	docs/panel.md	Decrements startup_hold_countdown each slow tick and transitions to scope or operating screen on expiry.
+0x7ec8		code	tick_dsp_write_blink	stock-binary	docs/panel.md	Alternates DSP WRITE MODE visible and blank phases when indicator_flags bit 0 is set.
+0x7ef8		code	tick_startup_indicator_blink	stock-binary	docs/panel.md	Alternates startup indicator visible and blank phases when indicator_flags bit 4 is set.
+0x7f28		code	tick_meter_decay	stock-binary	docs/panel.md	Steps damped meter bar down toward meter_target_cols, redraws overlays, and flushes the LCD.
+0x7f8a		code	meter_peak_hold_update	stock-binary	docs/panel.md	Updates meter_peak_value and reloads peak-hold timer when op_meter_value exceeds the held peak.
+0x8078		code	tick_meter_peak_hold	stock-binary	docs/panel.md	Decrements meter peak-hold countdown and clears the held peak bar on expiry.
+0x80fe		code	meter_peak_timer_reload	stock-binary	docs/panel.md	Reloads meter_peak_subtimer to 50 slow ticks and meter_peak_timer from meter_peak_duration_cfg.
+0x8114		code	meter_state_reset	stock-binary	docs/panel.md	Clears meter_current_cols and all meter peak-hold state.
+0x811c		code	meter_peak_reset	stock-binary	docs/panel.md	Clears meter_peak_value and peak-hold countdown timers.
+0x8132		code	tick_softkey_blink	stock-binary	docs/panel.md	Toggles blinking operating, scope, or fourth softkey boxes based on softkey_blink_flags.
+0x81c8		code	tick_edit_cursor_blink	stock-binary	docs/panel.md	Toggles the text-edit underline cursor based on softkey_blink_flags bits 2 and 3.
+0x8200		code	tick_lcd_init_delay	stock-binary	docs/panel.md	Decrements lcd_init_delay by tick_elapsed_delta and invokes lcd_hardware_init on expiry.
+0x8310		code	scheduler_update_ticks	stock-binary	docs/panel.md	Derives 1-, 2-, 5-, and 10-base-tick flags in scheduler_tick_flags from tick_isr_counter.

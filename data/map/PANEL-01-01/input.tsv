@@ -1,0 +1,16 @@
+address	size	kind	name	evidence	source	note
+0x7a7c		code	scan_key_ports	stock-binary	docs/panel.md	Samples active-low key ports 0xfffba3 and io_portf with 3-sample debounce and startup settle timeout.
+0x7bb4		code	encoders_init	stock-binary	docs/panel.md	Zeroes reported encoder bytes and snapshots initial TPU phase-counting registers.
+0x7bf2		code	encoders_read_counters	stock-binary	docs/panel.md	Reads io_tpu_tcnt_1, io_tpu_tcnt_2, and 0xfffb26 into current encoder count slots.
+0x7c18		code	encoders_poll	stock-binary	docs/panel.md	Polls all three rotary encoder counters and updates reported low bytes on change.
+0x8222		code	adc_init_sample	stock-binary	docs/panel.md	Takes initial AN0 sample at boot and shifts left by 1 to cancel zero-initialized averaging bias.
+0x8236		code	adc_poll_tick	stock-binary	docs/panel.md	Triggers adc_sample_an0 when scheduler_tick_flags bit 5 (2-base-tick cadence) is set.
+0x8240		code	adc_sample_an0	stock-binary	docs/panel.md	Converts ADC channel AN0, reads io_addra, and averages into adc_an0_filtered.
+0x825e		code	adc_convert_channel	stock-binary	docs/panel.md	Runs a blocking single-channel A/D conversion via io_adcsr for channel r0l.
+0x8298		code	adc_average_high_byte	stock-binary	docs/panel.md	Computes rounded, saturating 50/50 average of two upper-byte-masked 16-bit values.
+0x83d6		code	pwm_update_tmr0	stock-binary	docs/panel.md	Updates TMR0 PWM compare value from op_pwm_tmr0_tmr1 high nibble via pwm_tmr0_table.
+0x843e	16	data	pwm_tmr0_table	stock-binary	docs/panel.md	15-level PWM duty table (plus trailing zero) for TMR0 backlight/illumination channel.
+0x844e		code	pwm_update_tmr1	stock-binary	docs/panel.md	Updates TMR1 PWM compare value from op_pwm_tmr0_tmr1 low nibble via pwm_tmr1_table.
+0x84b2	16	data	pwm_tmr1_table	stock-binary	docs/panel.md	15-level PWM duty table (plus trailing zero) for TMR1 backlight/illumination channel.
+0x84c2		code	pwm_update_ch3	stock-binary	docs/panel.md	Updates timer at 0xfffb00..0xfffb1a PWM compare value from op_contrast_and_pwm3 low nibble via pwm_ch3_table.
+0x852e	16	data	pwm_ch3_table	stock-binary	docs/panel.md	15-level PWM duty table (plus trailing zero) for the third PWM illumination channel.

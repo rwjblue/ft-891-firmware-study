@@ -1,0 +1,112 @@
+address	size	kind	name	evidence	source	note
+0x1cf8	24	data	meter_scale_ptrs	stock-binary	docs/panel.md	Six 32-bit pointers to 118-column S/PO/ALC/SWR/COMP/ID meter scale bitmaps.
+0x1d84	4	data	menu_header_str	stock-binary	docs/panel.md	Four-byte ASCII header "MENU" drawn on the numbered menu list screen.
+0x1f56	20	data	scope_span_labels	stock-binary	docs/panel.md	Five 4-character spectrum scope span labels (5k, 10k, 20k, 50k, 100k).
+0x2012	32	data	dsp_popup_icon_ptrs	stock-binary	docs/panel.md	Eight 32-bit pointers to 23x7 header icon bitmaps for SHIFT, WIDTH, NOTCH, DNR, CONT, APF, and SQL popups.
+0x215c	24	data	qmb_overlay_ptrs	stock-binary	docs/panel.md	Six 32-bit pointers to 56x24 overlay bitmaps for QMB and QMB-1 through QMB-5.
+0x22d4		code	indicator_start	stock-binary	docs/panel.md	Arms the startup flashing indicator (70-tick visible phase), draws it, and flushes the LCD.
+0x2324		code	draw_four_line_message	stock-binary	docs/panel.md	Renders command 0x71 four-line text screen (17-char large header and three 20-char body lines).
+0x23ce		code	draw_write_mode_screen	stock-binary	docs/panel.md	Renders command 0x76 83x24 WRITE MODE bitmap and flushes the LCD.
+0x240a		code	draw_dsp_write_mode_screen	stock-binary	docs/panel.md	Renders 116x24 DSP WRITE MODE bitmap triggered by 0x5a 0x5a and flushes the LCD.
+0x2446		code	dsp_write_blink_start	stock-binary	docs/panel.md	Starts blinking DSP WRITE MODE on 0x55 with a 30-tick blank phase and clears the LCD.
+0x2466		code	dsp_write_blink_hide	stock-binary	docs/panel.md	Blank phase of DSP WRITE MODE blink (30 slow ticks) clearing and flushing the LCD.
+0x2480		code	dsp_write_blink_show	stock-binary	docs/panel.md	Visible phase of DSP WRITE MODE blink (70 slow ticks) invoking draw_dsp_write_mode_screen.
+0x2496		code	draw_operating_screen	stock-binary	docs/panel.md	Renders command 0x20 main operating screen (badges, VFO/mem, mode, frequency/tag, meter, sub row, softkeys, overlays) and flushes.
+0x24e4		code	draw_operating_softkeys	stock-binary	docs/panel.md	Draws the three operating-screen bottom softkeys from op_softkey_0 and manages their blink state.
+0x25a4		code	draw_softkey_row	stock-binary	docs/panel.md	Draws three 6-byte softkey boxes/labels/arrow sprites starting at er3 plus optional page marker.
+0x2726		code	softkey_blink_hide	stock-binary	docs/panel.md	Blanks blinking softkey slot(s), clears blink visible bits 1 and 7, and sets 25-tick countdown.
+0x273e		code	softkey_erase_blinking	stock-binary	docs/panel.md	Overwrites blinking softkey slot(s) with blank frame bitmap without resetting countdown.
+0x2784		code	softkey_blink_show_operating	stock-binary	docs/panel.md	Visible phase of operating-screen softkey blink (45 slow ticks) redrawing operating softkeys.
+0x279a		code	softkey_blink_show_scope	stock-binary	docs/panel.md	Visible phase of scope-screen softkey blink (45 slow ticks) redrawing scope screen.
+0x27b0		code	draw_fourth_softkey	stock-binary	docs/panel.md	Draws rightmost bottom softkey from op_softkey_3 and manages its blink state in softkey_blink_flags bits 4..5.
+0x2890		code	fourth_softkey_blink_hide	stock-binary	docs/panel.md	Blanks fourth softkey box, clears softkey_blink_flags bit 5, and sets 25-tick countdown.
+0x28a0		code	fourth_softkey_erase	stock-binary	docs/panel.md	Overwrites fourth softkey box with blank frame bitmap without resetting countdown.
+0x28c0		code	fourth_softkey_blink_show	stock-binary	docs/panel.md	Visible phase of fourth softkey blink (45 slow ticks) redrawing fourth softkey.
+0x28d6		code	draw_function_grid_screen	stock-binary	docs/panel.md	Renders command 0x43 function-menu screen (header, layout switch, optional softkeys and overlays) and flushes.
+0x2910		code	draw_function_grid_layout	stock-binary	docs/panel.md	Eleven-way inline switch on fgrid_layout_id drawing function-grid boxes, icons, labels, and cursor.
+0x3262		code	draw_function_grid_boxes	stock-binary	docs/panel.md	Draws one row of normal or inverted function-grid button outlines using blit_sprite_9px.
+0x3326		code	draw_function_grid_labels	stock-binary	docs/panel.md	Draws one row of centered function-grid button labels starting at column index 0.
+0x332c		code	draw_function_grid_labels_from	stock-binary	docs/panel.md	Secondary entry into function-grid label loop keeping caller column index in er5.
+0x3434		code	draw_function_grid_cursor	stock-binary	docs/panel.md	Draws selection cursor sprite on the active function-grid cell fgrid_selected_index.
+0x348e		code	load_function_grid_metrics	stock-binary	docs/panel.md	Loads row item count, box pitch, and cursor step for fgrid_layout_id.
+0x34c6		code	draw_screen_overlays	stock-binary	docs/panel.md	Composites QMB overlay, DSP/SQL popup, and up to three text toast boxes selected by op_overlay_flags.
+0x36b6		code	draw_qmb_overlay	stock-binary	docs/panel.md	Draws one of six 56x24 QMB overlay bitmaps selected by op_qmb_index.
+0x3708		code	draw_dsp_popup	stock-binary	docs/panel.md	Eight-way inline switch on op_dsp_popup_kind rendering SHIFT, WIDTH, NOTCH, DNR, CONT, APF, and SQL popups.
+0x3bce		code	draw_popup_signed_number	stock-binary	docs/panel.md	Converts 12-bit value via bin12_to_bcd and draws decimal value, unit sprite, and optional sign inside a DSP popup.
+0x3cc2		code	draw_popup_center_tick	stock-binary	docs/panel.md	Draws centered triangular marker at columns 57..61 inside DSP filter popups.
+0x3d24		code	draw_popup_contour_tick	stock-binary	docs/panel.md	Draws contour-specific center marker at columns 57..61 inside the DSP contour popup.
+0x3d86		code	draw_menu_list_screen	stock-binary	docs/panel.md	Renders command 0x40 numbered menu list (MENU header, current item, 4 rows, selection box, overlays) and flushes.
+0x3f4a		code	fill_header_bar	stock-binary	docs/panel.md	Fills the top 10 pixel rows across all 160 columns for an inverted screen header bar.
+0x3f5e		code	set_menu_row_invert	stock-binary	docs/panel.md	Applies reverse video for the selected menu-list row when menu_list_flags bit 3 is set.
+0x3f6a		code	set_edit_row_invert	stock-binary	docs/panel.md	Applies reverse video for the selected edit-screen row when edit_screen_flags bit 3 is set.
+0x3f78		code	apply_row_invert	stock-binary	docs/panel.md	Sets display_state bit 0 when list_selected_row matches param_1 and invert flag is set.
+0x3fa2		code	draw_text_edit_screen	stock-binary	docs/panel.md	Renders command 0x42 three-row list or two-line 25-char alpha-tag editor with blinking cursor and softkeys.
+0x417e		code	draw_edit_cursor	stock-binary	docs/panel.md	Draws underline cursor at edit_cursor_pos across the two 25-char edit lines.
+0x41c2		code	edit_cursor_blink_hide	stock-binary	docs/panel.md	Erases edit cursor, clears softkey_blink_flags bit 3, and sets 25-tick countdown.
+0x41d2		code	erase_edit_cursor	stock-binary	docs/panel.md	Erases edit cursor at edit_cursor_pos without modifying blink countdown.
+0x420e		code	edit_cursor_blink_show	stock-binary	docs/panel.md	Visible phase of edit cursor blink (45 slow ticks) invoking draw_edit_cursor.
+0x4224		code	draw_scope_screen	stock-binary	docs/panel.md	Renders command 0x21 spectrum scope (mode, freq, softkeys, span, grid, 151 bars, RX/TX markers, overlays) and flushes.
+0x464e		code	select_scope_span_index	stock-binary	docs/panel.md	Maps scope_span_code (0x177/0x2ee/0x5dc/0xea6/other) to span index 0..4 in grid_or_scope_param.
+0x4682		code	load_scope_span_params	stock-binary	docs/panel.md	Copies left/right scope edge labels and loads scope_span_hz and scope_hz_per_pixel.
+0x46f0		code	draw_quick_list_screen	stock-binary	docs/panel.md	Renders command 0x72 two-row quick-adjustment screen with upper operating badges, ADJ tag, frequency, meter, and overlays.
+0x47cc		code	set_quick_row_invert	stock-binary	docs/panel.md	Sets display_state bit 0 when list_selected_row matches param_1 and quick_list_flags bit 3 is set.
+0x47fa		code	draw_adj_badge	stock-binary	docs/panel.md	Draws inverted ADJ box at x=21, page 0 on the quick-adjustment screen.
+0x4820		code	draw_vfo_or_mem_badge	stock-binary	docs/panel.md	Draws VFO-A/VFO-B icon or 1-to-3-digit memory channel number at x=21, page 0.
+0x4956		code	draw_scope_mode_label	stock-binary	docs/panel.md	Draws active VFO mode string at x=5, page 0 on the spectrum scope screen.
+0x4982		code	draw_sub_mode_label	stock-binary	docs/panel.md	Draws sub-VFO mode string at x=34, page 4 on the operating screen.
+0x49c8		code	draw_main_mode_label	stock-binary	docs/panel.md	Draws active VFO mode string at x=22, page 1 on the operating and quick screens.
+0x4a0e		code	draw_main_alpha_tag	stock-binary	docs/panel.md	Draws 12-character memory alpha tag from op_alpha_tag_text in the main frequency area.
+0x4a38		code	draw_sub_frequency	stock-binary	docs/panel.md	Formats and draws sub-VFO frequency from op_sub_freq_bcd at x=58, page 4.
+0x4a6e		code	draw_scope_frequency	stock-binary	docs/panel.md	Formats and draws main VFO frequency from op_main_freq_bcd at x=31, page 0 for the scope screen.
+0x4aa4		code	draw_main_frequency	stock-binary	docs/panel.md	Formats and draws large main VFO frequency at x=44, page 0 plus optional 10 Hz digit at x=128.
+0x4b04		code	render_frequency_digits	stock-binary	docs/panel.md	Loops over formatted frequency characters calling glyph renderer er3 with narrowed stride after decimal points.
+0x4b9c		code	draw_upper_status_badges	stock-binary	docs/panel.md	Draws the eight upper left/right status badges on pages 0..3 from op_status_badge_l0..r3.
+0x4d5e		code	draw_status_badge_text	stock-binary	docs/panel.md	Draws 3-char or centered 2-char status badge text depending on flag bit 5.
+0x4d84		code	draw_lower_status_badges	stock-binary	docs/panel.md	Draws the two lower left/right status badges on page 4 from op_status_badge_l4 and op_status_badge_r4.
+0x4df6		code	draw_lock_icon	stock-binary	docs/panel.md	Draws the bottom-left 27x8 LOCK icon when op_lock_icon_flag bit 7 is set.
+0x4e18		code	draw_sub_display_area	stock-binary	docs/panel.md	Draws page-4 sub area: 15-char op_sub_text_line, 10-char alpha tag, or sub-VFO icon, mode, and frequency.
+0x4ee2		code	draw_meter_and_scale	stock-binary	docs/panel.md	Draws S/PO/ALC/SWR/COMP/ID meter scale bitmap and updates damped bar and peak hold.
+0x4fa4		code	draw_meter_bar_and_peak	stock-binary	docs/panel.md	Draws damped 98-column meter bar and held peak marker into page 3 starting at 0xff26ff.
+0x50ae		code	glyph_render_4px	stock-binary	docs/panel.md	Indirect 3-column tiny glyph renderer invoked via er3 from render_text_4px.
+0x50e0		code	glyph_render_small_6px	stock-binary	docs/panel.md	Indirect small-font glyph renderer invoked via er3 from render_text_small_6px and render_text_badge_6px.
+0x523a		code	glyph_render_standard_6px	stock-binary	docs/panel.md	Indirect standard-font glyph renderer invoked via er3 from render_font.
+0x52ea		code	glyph_render_medium_8px	stock-binary	docs/panel.md	Indirect medium-font glyph renderer invoked via er3 from render_text_medium_8px.
+0x539a		code	glyph_render_tall_8px	stock-binary	docs/panel.md	Indirect tall-font glyph renderer invoked via er3 from render_text_tall_8px.
+0x54d0		code	glyph_render_sub_freq	stock-binary	docs/panel.md	Indirect frequency-digit glyph renderer invoked via er3 from draw_sub_frequency and draw_scope_frequency.
+0x557a		code	glyph_render_large_9px	stock-binary	docs/panel.md	Indirect large-font glyph renderer invoked via er3 from render_text_large_9px.
+0x5670		code	glyph_render_main_freq_10hz	stock-binary	docs/panel.md	Indirect 10 Hz digit glyph renderer invoked via er3 from draw_main_frequency.
+0x5764		code	glyph_render_main_freq	stock-binary	docs/panel.md	Indirect main-frequency digit glyph renderer invoked via er3 from draw_main_frequency.
+0x580a		code	render_text_4px	stock-binary	docs/panel.md	4-px pitch text wrapper selecting glyph_render_4px and branching to render_text_loop.
+0x5814		code	render_text_small_6px	stock-binary	docs/panel.md	6-px pitch small-font wrapper selecting glyph_render_small_6px and branching to render_text_loop.
+0x581e		code	render_text_badge_6px	stock-binary	docs/panel.md	Second 6-px pitch entry selecting glyph_render_small_6px for 2-char status badges.
+0x5832		code	render_text_medium_8px	stock-binary	docs/panel.md	8-px pitch medium-font wrapper selecting glyph_render_medium_8px and branching to render_text_loop.
+0x5846		code	render_text_large_9px	stock-binary	docs/panel.md	9-px pitch large-font wrapper selecting glyph_render_large_9px and branching to render_text_loop.
+0x5850		code	render_text_tall_8px	stock-binary	docs/panel.md	8-px pitch tall-font wrapper selecting glyph_render_tall_8px and branching to render_text_loop.
+0x585a		code	render_text_loop	stock-binary	docs/panel.md	Shared text loop calling glyph renderer in er3, advancing x by render_char_stride, and clearing display_state bit 0.
+0x58b2		code	blit_sprite_1px	stock-binary	docs/panel.md	1-px tall masked sprite wrapper selecting sprite_mask_1px and branching to blit_sprite_masked.
+0x58c2		code	blit_sprite_3px	stock-binary	docs/panel.md	3-px tall masked sprite wrapper selecting sprite_mask_3px and branching to blit_sprite_masked.
+0x58ca		code	blit_sprite_4px	stock-binary	docs/panel.md	4-px tall masked sprite wrapper selecting sprite_mask_4px and branching to blit_sprite_masked.
+0x58d2		code	blit_sprite_5px	stock-binary	docs/panel.md	5-px tall masked sprite wrapper selecting sprite_mask_5px and branching to blit_sprite_masked.
+0x58da		code	blit_sprite_6px	stock-binary	docs/panel.md	6-px tall masked sprite wrapper selecting sprite_mask_6px and branching to blit_sprite_masked.
+0x58e2		code	blit_sprite_7px	stock-binary	docs/panel.md	7-px tall masked sprite wrapper selecting sprite_mask_7px and branching to blit_sprite_masked.
+0x58f2		code	blit_sprite_masked	stock-binary	docs/panel.md	1-to-8-px tall sprite blitter handling arbitrary vertical bit-shifts across adjacent LCD pages.
+0x5976		code	blit_sprite_9px	stock-binary	docs/panel.md	9-px tall 16-bit-column sprite blitter using sprite_mask_9px across adjacent LCD pages.
+0x59ea		code	lcd_init_arm_delay	stock-binary	docs/panel.md	Arms lcd_init_delay to 5 base ticks to defer LCD hardware initialization after reset.
+0x59f4		code	lcd_hardware_init	stock-binary	docs/panel.md	Pulses LCD reset, sends controller setup commands, clears and flushes display, turns display on, and sets panel_boot_flags bit 5.
+0x5ad6		code	lcd_write_command	stock-binary	docs/panel.md	Clears Carry (A0=0) and branches to lcd_bus_write to send an LCD controller command byte.
+0x5ada		code	lcd_write_data	stock-binary	docs/panel.md	Sets Carry (A0=1) and branches to lcd_bus_write to send an LCD display data byte.
+0x5ade		code	lcd_bus_write	stock-binary	docs/panel.md	Toggles io_p2dr bus-control bits (0, 1, 4, 5) with Carry written to bit 3 (A0) while placing the byte on Port H (io_phdr, 0xfffba4).
+0x5bba		code	lcd_update_contrast	stock-binary	docs/panel.md	Sends LCD electronic-volume command 0x81 from op_contrast_and_pwm3 high nibble via lcd_contrast_table.
+0x5bf2	16	data	lcd_contrast_table	stock-binary	docs/panel.md	15-level LCD contrast table (120..255 plus trailing zero) indexed by lcd_update_contrast.
+0x5c02	16	data	sprite_mask_1px	stock-binary	docs/panel.md	Eight 16-bit shift masks for 1-px tall sprites.
+0x5c22	16	data	sprite_mask_3px	stock-binary	docs/panel.md	Eight 16-bit shift masks for 3-px tall sprites.
+0x5c32	16	data	sprite_mask_4px	stock-binary	docs/panel.md	Eight 16-bit shift masks for 4-px tall sprites.
+0x5cce	33	data	mode_label_table	stock-binary	docs/panel.md	Eleven 3-character operating mode strings (LSB, USB, CWU, CWL, AM, FM, R-L, R-U, D-L, D-U, blank).
+0x5cf0	16	data	sprite_mask_5px	stock-binary	docs/panel.md	Eight 16-bit shift masks for 5-px tall sprites.
+0x5f82	16	data	sprite_mask_7px	stock-binary	docs/panel.md	Eight 16-bit shift masks for 7-px tall sprites.
+0x5f92	16	data	sprite_mask_8px	stock-binary	docs/panel.md	Eight 16-bit shift masks for 8-px tall sprites.
+0x5fd0	16	data	sprite_mask_6px	stock-binary	docs/panel.md	Eight 16-bit shift masks for 6-px tall sprites.
+0x9ba0	464	data	dsp_write_mode_bitmap	stock-binary	docs/panel.md	116x24 DSP WRITE MODE bitmap (33-column DSP prefix followed by shared write_mode_bitmap).
+0x9c24	332	data	write_mode_bitmap	stock-binary	docs/panel.md	83x24 WRITE MODE bitmap drawn by draw_write_mode_screen and shared as tail of dsp_write_mode_bitmap.
+0xadf2	16	data	sprite_mask_9px	stock-binary	docs/panel.md	Eight 16-bit shift masks for 9-px tall sprites in blit_sprite_9px.
+0xb586	27	data	lock_icon_bitmap	stock-binary	docs/panel.md	27x8 inverted LOCK icon bitmap drawn by draw_lock_icon.
