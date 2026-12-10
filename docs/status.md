@@ -19,7 +19,7 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 ## Board-by-board summary
 
-*Static analysis snapshot baselines: MAIN at commit `afeb52a7` (100% MAIN function & RAM naming milestone; matches current MAIN map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), PANEL at commit `345a05b2` (matches current PANEL map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `49e80b47` (100% DSP function naming milestone; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
+*Static analysis snapshot baselines: MAIN at commit `afeb52a7` (100% MAIN function & RAM naming milestone; matches current MAIN map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), PANEL at commit `345a05b2` (matches current PANEL map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `b14fd0ee` (100% DSP function, genuine RAM & flash-ref naming milestone; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
@@ -27,26 +27,26 @@ A single "percent complete" number would be misleading in firmware reverse engin
 | Decoded image / Used bytes | 393,216 B / 192,814 B (49.0%) | 393,216 B / 50,743 B (12.9%) | 262,144 B L2 / 124,180 B (47.4%) |
 | **Mechanical decompile health** | **1,352 / 1,352 ok (100%)** | **169 / 169 ok (100%)** | **277 / 277 ok (100%)** |
 | Inline jump-table dispatchers | 143 call sites checked (141 switches) | 3 call sites checked (3 switches) | N/A |
-| Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | 2,393‡ / 0 |
+| Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | 2,392‡ / 0 |
 | **Functions named in `data/map/`** | **1,352 / 1,352 (100.0%)** | **169 / 169 (100.0%)** | **277 / 277 (100.0%)** |
 | Named function bytes | 145,820 / 145,820 B (100.0%) | 20,974 / 20,974 B (100.0%) | 67,178 / 67,178 B (100.0%) |
 | High-fan-in functions (≥10 callers) named | **47 / 47 (100.0%)** | **6 / 6 (100.0%)** | **5 / 5 (100.0%)** |
 | Call-graph edges to named callees | **5,395 / 5,395 (100.0%)** | **585 / 585 (100.0%)** | 757 / 758 (99.9%) |
-| Undefined bytes in used image (Ghidra) | 28,395 B (14.7%; 325 ranges) | 24,830 B (48.9%; 90 ranges) | 44,424 B (35.8%; 142 ranges) |
+| Undefined bytes in used image (Ghidra) | 28,395 B (14.7%; 325 ranges) | 24,830 B (48.9%; 90 ranges) | 44,162 B (35.6%; 142 ranges) |
 | Unique I/O registers referenced (named) | **109 / 110 (99.1%)** | **48 / 58 (82.8%)**† | **22 / 23 (95.7%)**§ |
-| Unique RAM addresses referenced (named) | **930 / 930 (100.0%)** | **314 / 314 (100.0%)** | **79 / 698 (11.3%)** |
-| Public `study map --coverage` (sized flash/L2 rows) | 8,787 / 192,814 B (4.6%) | 3,654 / 50,743 B (7.2%) | 0 / 124,180 B (0.0%) |
+| Unique RAM addresses referenced (named) | **930 / 930 (100.0%)** | **314 / 314 (100.0%)** | **693 / 698 (99.3%)**§ |
+| Public `study map --coverage` (sized flash/L2 rows) | 8,787 / 192,814 B (4.6%) | 3,654 / 50,743 B (7.2%) | 348 / 124,180 B (0.3%) |
 | On-radio `bench` rows | **0** | **0** | **0** |
 
 *\*`call-fixups` are Ghidra's expected injection notices where our inline switch-dispatcher hook replaces the stock jump-table call.*
 *†The 10 unnamed PANEL I/O addresses (`0xfffb00`–`0xfffb26`, `0xfffba2`/`0xfffba3`/`0xfffba6`) lie outside the H8SX/1653 Rev. 1.00 manual's register table and are intentionally left unnamed (see [PANEL 01-01 firmware](panel.md)).*
-*‡On C674x, `C674xFlow.java` eliminated all `jumptable_not_recovered` (34→0) and `indirect_jump_as_call` (34→0) warnings and cut `treating_indirect_jump_as_return` (29→1); 2,240 of the remaining 2,393 warnings are benign `removing_unreachable_block` notices where Ghidra prunes provably-false predicated delay-slot and `AMR = 0` circular-addressing branches.*
-*§The single unnamed DSP I/O address (`0x01f04134`) is a spurious Ghidra cross-pair artifact inside `dsp_epwm1_init`; all 22 genuine referenced TMS320C6745/C6747 peripheral MMRs are mapped in `data/map/DSP-02-05/registers.tsv`.*
+*‡On C674x, `C674xFlow.java` eliminated all `jumptable_not_recovered` (34→0) and `indirect_jump_as_call` (34→0) warnings and cut `treating_indirect_jump_as_return` (29→1); 2,240 of the remaining 2,392 warnings are benign `removing_unreachable_block` notices where Ghidra prunes provably-false predicated delay-slot and `AMR = 0` circular-addressing branches.*
+*§On DSP `02-05`, the single unnamed I/O address (`0x01f04134`) and the five unnamed RAM addresses (`0x11835570`, `0x1183d70a`, `0x1183ffff`, `0x80000000`, `0x80000003`) are spurious Ghidra `MVK`/`MVKH` constant-pairing artifacts (such as IEEE-754 float sign-bit mask `0x80000000` and `0.01f` low-half `0xd70a`); 100% of genuine referenced DSP I/O registers (22/22), L2 RAM addresses (693/693), and flash constants (36/36) are mapped.*
 
 **Bottom line in plain English:**
 - **PANEL `01-01` is completely mapped in static analysis:** All 169 functions (including the 9 indirect glyph renderers), all 585 call edges, and all 314 referenced RAM addresses are named and documented end-to-end in [PANEL 01-01 firmware](panel.md). The remaining ~24.8 KB of undefined flash is largely font/bitmap artwork tables.
-- **DSP `02-05` is now completely mapped at the function level in static analysis:** All **277 / 277 functions** (67,178 B, 100.0%), all 5/5 high-fan-in routines, 757/758 call edges (99.9%; the sole unnamed edge is `dsp_vec_reset → 0x11800020` in unloaded low L2), and all 22 genuine referenced TI C6745/C6747 peripheral MMRs are mapped and documented in [DSP 02-05 firmware](dsp.md) (covering boot/runtime, UART0 protocol and 128-entry opcode bank, two-tier RX pipeline, CW WIDTH mode-change cache invalidation, TX chain, CW keying, DVS EMIFA NOR flash voice memory, TI StarterWare drivers, and math/RTS).
-- **MAIN `01-10` is completely mapped at both the function and RAM levels in static analysis:** All **1,352 / 1,352 functions** (145,820 B, 100.0%), all 47/47 high-fan-in routines, all **5,395 / 5,395 call edges (100.0%)**, and all **930 / 930 referenced RAM addresses (100.0%)** are mapped (`stock-binary`) across boot/reset, FRAM/VFO/memories/scan, all 11 MAIN ↔ PANEL screen builders and the SCI4↔SCI5 PANEL update bridge, UI/encoders/soft-keys/alignment, CAT + CAT Auto-Information (`AI`), ATAS-120A, SCI4↔SCI2 DSP update bridge, 54-opcode DSP protocol, filters, CW keyer, RF synthesis/PLL/dual-DDS, 8-channel audio DAC + 10-channel RF DAC, meters, TX/RX sequencer, CTCSS/DCS, FC-50 tuner, 191-bin scope sweep, the 302-byte Factory Alignment / Calibration table, and all referenced Numbered Menu settings (`01-01`–`16-22`). Together with PANEL (`169/169` functions, `314/314` RAM) and DSP (`277/277` functions), **1,798 / 1,798 (100.0%)** discovered functions across all three FT-891 processors and **100%** of referenced RAM on both H8SX processors are named.
+- **DSP `02-05` is completely mapped across functions, genuine RAM, and flash constants in static analysis:** All **277 / 277 functions** (67,178 B, 100.0%), all 5/5 high-fan-in routines, 757/758 call edges (99.9%; the sole unnamed edge is `dsp_vec_reset → 0x11800020` in unloaded low L2), all 22 genuine referenced TI C6745/C6747 peripheral MMRs, all **693 / 693 genuine referenced L2 RAM addresses** (99.3% raw; all 115 `B14`-relative near-data `.bss` scalars, all 123 `.cinit`-initialized filter/RTS tables, and 66 `.far`/`.bss` module state/audio buffers), and all **36 / 36 referenced flash constants (100.0%)** are mapped and documented in [DSP 02-05 firmware](dsp.md) (1,544 / 1,553 total data reference sites = 99.4%).
+- **MAIN `01-10` is completely mapped at both the function and RAM levels in static analysis:** All **1,352 / 1,352 functions** (145,820 B, 100.0%), all 47/47 high-fan-in routines, all **5,395 / 5,395 call edges (100.0%)**, and all **930 / 930 referenced RAM addresses (100.0%)** are mapped (`stock-binary`) across boot/reset, FRAM/VFO/memories/scan, all 11 MAIN ↔ PANEL screen builders and the SCI4↔SCI5 PANEL update bridge, UI/encoders/soft-keys/alignment, CAT + CAT Auto-Information (`AI`), ATAS-120A, SCI4↔SCI2 DSP update bridge, 54-opcode DSP protocol, filters, CW keyer, RF synthesis/PLL/dual-DDS, 8-channel audio DAC + 10-channel RF DAC, meters, TX/RX sequencer, CTCSS/DCS, FC-50 tuner, 191-bin scope sweep, the 302-byte Factory Alignment / Calibration table, and all referenced Numbered Menu settings (`01-01`–`16-22`). Together with PANEL (`169/169` functions, `314/314` RAM) and DSP (`277/277` functions, `693/693` genuine RAM), **1,798 / 1,798 (100.0%)** discovered functions and **1,937 / 1,937 (100.0%)** genuine referenced RAM addresses across all three FT-891 processors are named.
 - **0 rows across all three boards are bench-verified on real hardware (`bench = 0`).**
 - **Note on `study map --coverage`:** Because unsized map rows contribute 0 bytes to `study map --coverage`, that metric measures explicitly sized flash spans (mostly static data tables) rather than named code. Use `mise run study progress` to see both public map bytes and static function/call-graph naming shares together.
 
@@ -58,7 +58,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **MAIN 01-10** | 373 | 2,195 | 8 | 0 | 94\* | 2,670 |
 | **PANEL 01-01** | 373 | 358 | 28 | 0 | 3 | 762 |
-| **DSP 02-05** | 52 | 384 | 0 | 0 | 0 | 436 |
+| **DSP 02-05** | 52 | 683 | 0 | 0 | 0 | 735 |
 
 *\*In MAIN `01-10`, 94 of the 2,276 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
 
@@ -100,11 +100,11 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 
 | Subsystem | Map files | Stage | Highest evidence | Study / C source | What is still unknown |
 | --- | --- | --- | --- | --- | --- |
-| Boot table, L2 memory map, ISTP vectors & C674x MMRs | `DSP-02-05/boot.tsv`, `vectors.tsv`, `registers.tsv` | Mapped | `manual` / `stock-binary` | [DSP 02-05](dsp.md), [Ghidra & decomp](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup), [`dsp_image.py`](../ft891study/dsp_image.py) | ~44.4 KB of coefficient tables and `.cinit` data in `dsp_boot_sec2..7`; on-radio hardware timing (`bench`). |
-| C runtime, ABI helpers, main loop & codec SPI init | `DSP-02-05/runtime.tsv`, `math-rts.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md) | Exact audio codec part number / register bitfields behind the seven 24-bit init words at `0x1181eb08`. |
-| MAIN ↔ DSP UART0 protocol & 128-entry register bank | `DSP-02-05/uart-link.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md), [MAIN DSP protocol](main-dsp-protocol.md) | DSP consumer of write-enabled opcode `0x52` (`dsp_reg_cmd_52`). |
-| Two-tier RX audio pipeline, IF filters & demodulators | `DSP-02-05/filters.tsv`, `audio-rx.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md), [CW WIDTH](studies/cw-width.md) | Detailed filter coefficient table layouts in L2 data sections; on-radio `CW → SSB → CW` bench verification. |
-| TX baseband, CW keying, modulators & DVS NOR flash | `DSP-02-05/tx-cw-dvs.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md) | Remaining internal scratch RAM layout beyond primary module structs; on-radio TX/DVS verification (`bench`). |
+| Boot table, L2 memory map, ISTP vectors & C674x MMRs | `DSP-02-05/boot.tsv`, `vectors.tsv`, `registers.tsv`, `const-tables.tsv` | Mapped | `manual` / `stock-binary` | [DSP 02-05](dsp.md), [Ghidra & decomp](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup), [`dsp_image.py`](../ft891study/dsp_image.py) | Unreferenced `.cinit` / data padding bytes in `dsp_boot_sec2..7`; on-radio hardware timing (`bench`). |
+| C runtime, ABI helpers, main loop & codec SPI init | `DSP-02-05/runtime.tsv`, `math-rts.tsv`, `ram-bss.tsv`, `const-tables.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md) | Exact audio codec part number / register bitfields behind the seven 24-bit init words at `0x1181eb04` (`dsp_codec_spi_init_table`). |
+| MAIN ↔ DSP UART0 protocol & 128-entry register bank | `DSP-02-05/uart-link.tsv`, `ram-buffers.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md), [MAIN DSP protocol](main-dsp-protocol.md) | DSP consumer of write-enabled opcode `0x52` (`dsp_reg_cmd_52`). |
+| Two-tier RX audio pipeline, IF filters & demodulators | `DSP-02-05/filters.tsv`, `audio-rx.tsv`, `ram-bss.tsv`, `ram-cinit.tsv`, `ram-buffers.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md), [CW WIDTH](studies/cw-width.md) | On-radio `CW → SSB → CW` bench verification (`bench`). |
+| TX baseband, CW keying, modulators & DVS NOR flash | `DSP-02-05/tx-cw-dvs.tsv`, `ram-bss.tsv`, `ram-cinit.tsv`, `ram-buffers.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md) | On-radio TX/DVS hardware verification (`bench`). |
 | TI StarterWare peripheral drivers (EDMA3, McASP0, ePWM1, Timer2) | `DSP-02-05/drivers.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md) | Exact physical audio sample rate / clock divider ratios on hardware (`bench`). |
 
 ## C reconstruction ledger
