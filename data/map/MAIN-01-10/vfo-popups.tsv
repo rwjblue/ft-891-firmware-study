@@ -1,0 +1,62 @@
+address	size	kind	name	evidence	source	note
+0x039aa		code	vfo_mark_freq_dirty_quick	stock-binary	docs/main-vfo-memory.md	Sets dial_motion_flags dirty bits or triggers QMB exit when active VFO frequency changes.
+0x039e8		code	vfo_check_dirty_flags	stock-binary	docs/main-vfo-memory.md	Checks whether the active VFO-A or VFO-B has pending unsaved FRAM changes.
+0x03a30		code	vfo_load_entry_target	stock-binary	docs/main-vfo-memory.md	Selects the target VFO working buffer during vfo_direct_freq_commit.
+0x03a6a		code	vfo_load_scan_target	stock-binary	docs/main-vfo-memory.md	Loads VFO-A or VFO-B into the working buffer according to scan_status_flags bit 0.
+0x03ac4		code	vfo_copy_record_a_to_b	stock-binary	docs/main-vfo-memory.md	Raw 90-byte copy of vfo_a_record into vfo_b_record.
+0x03ad2		code	vfo_copy_record_b_to_a	stock-binary	docs/main-vfo-memory.md	Raw 90-byte copy of vfo_b_record into vfo_a_record.
+0x03ae0		code	vfo_swap_records_raw	stock-binary	docs/main-vfo-memory.md	In-place 90-byte swap of vfo_a_record and vfo_b_record.
+0x03b00		code	vfo_shadow_load_active	stock-binary	docs/main-vfo-memory.md	Loads the active TX/RX shadow VFO record (0xff228c/0xff22e6) for frequency_tx_task.
+0x03b16		code	vfo_shadow_load_a	stock-binary	docs/main-vfo-memory.md	Loads shadow VFO-A/B record into the frequency_tx_task working buffer based on split flag.
+0x03b22		code	vfo_shadow_load_b	stock-binary	docs/main-vfo-memory.md	Loads opposite shadow VFO-A/B record into the frequency_tx_task working buffer based on split flag.
+0x03b60		code	vfo_shadow_store_working	stock-binary	docs/main-vfo-memory.md	Copies the 90-byte frequency_tx_task shadow buffer back to 0xff228c (A) or 0xff22e6 (B).
+0x03b88		code	vfo_save_mode_and_apply	stock-binary	docs/main-vfo-memory.md	Saves vfo_memory_mode_flags to FRAM, invokes vfo_apply, and marks full synthesis refresh.
+0x03c36		code	mode_is_vfo_plain	stock-binary	docs/main-vfo-memory.md	Tests whether radio is in plain VFO mode (none of Memory/MT/HOME/PMS/QMB bits set in vfo_memory_mode_flags).
+0x03cce		code	mode_is_memory_or_pms_mt	stock-binary	docs/main-vfo-memory.md	Tests whether radio is in Memory, Memory Tune, or PMS-MT mode.
+0x03d0c		code	mode_is_home_or_mt	stock-binary	docs/main-vfo-memory.md	Tests whether radio is in HOME or Memory Tune mode (multi_knob_adjust_dispatch).
+0x03d52		code	vfo_clear_all_memory_modes	stock-binary	docs/main-vfo-memory.md	Clears Memory, MT, HOME, PMS, and QMB mode flags to return to plain VFO mode.
+0x03d90		code	vfo_enter_home_mode_flags	stock-binary	docs/main-vfo-memory.md	Sets HOME mode bit 5 of vfo_memory_mode_flags and clears operating_mode bit 7.
+0x03da6		code	vfo_enter_home_and_save	stock-binary	docs/main-vfo-memory.md	Sets HOME mode flags via vfo_enter_home_mode_flags and persists vfo_memory_mode_flags to FRAM.
+0x03dc0		code	vfo_clear_home_and_mt_flags	stock-binary	docs/main-vfo-memory.md	Clears HOME and MT bits in vfo_memory_mode_flags and 0xff8cd1.
+0x03dda		code	vfo_mark_vfo_b_band_flag	stock-binary	docs/main-vfo-memory.md	Sets bit 5 of 0xff8cd1 and persists vfo_memory_mode_flags when stepping bands.
+0x03df2		code	vfo_clear_memory_bit1	stock-binary	docs/main-vfo-memory.md	Clears Memory mode bit 1 of vfo_memory_mode_flags and bit 5 of 0xff8cd1.
+0x03e1a		code	mode_id_is_ssb_stub	stock-binary	docs/main-vfo-memory.md	Small mode predicate helper called by 0x1f890 and 0x2bba8.
+0x03e22		code	mode_is_tx_narrow_eligible	stock-binary	docs/main-vfo-memory.md	Queries effective mode via 0x2690e to test mode eligibility.
+0x03e36		code	mode_is_cw_active	stock-binary	docs/main-vfo-memory.md	Tests whether active operating mode is CW-U or CW-L via mode_id_is_cw (called by dsp_queue_apf and CAT).
+0x03e3e		code	mode_is_cw_u	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID == 2 (CW-U).
+0x03e4a		code	mode_is_fm_tx_check	stock-binary	docs/main-vfo-memory.md	Wrapper invoking mode_predicate_3e5e for TX power/meter checks.
+0x03e5a		code	mode_get_effective_check	stock-binary	docs/main-vfo-memory.md	Calls 0x2690e to classify active mode for frequency tuning and VFO checks.
+0x03e5e		code	mode_predicate_3e5e	stock-binary	docs/main-vfo-memory.md	Leaf mode check helper called by mode_is_fm_tx_check.
+0x03e62		code	synth_tx_mode_is_rtty_l	stock-binary	docs/main-vfo-memory.md	Tests whether synth_tx_mode_id == 6 (RTTY-L) for tx_rtty_shift_update.
+0x03e76		code	mode_is_ssb_or_cw_u	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is LSB (0), USB (1), or CW-U (2) for scan_task.
+0x03e8a		code	mode_is_ssb	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is LSB (0) or USB (1).
+0x03e9a		code	mode_is_ssb_or_am	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is LSB (0), USB (1), or AM (4).
+0x03ee2		code	synth_rx_mode_is_fm	stock-binary	docs/main-vfo-memory.md	Tests whether synth_rx_mode_id == 5 (FM) (5 callers including meter_calc_rx_smeter and panel_format_dsp_param_bar).
+0x03ef8		code	mode_is_am_or_fm	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is AM (4) or FM (5).
+0x03f0c		code	mode_is_cw_or_rtty	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is CW-U (2), CW-L (3), or RTTY-L (6) (called by dsp_queue_tx_tone).
+0x03f3c		code	softkey_clear_focus_flags	stock-binary	docs/main-controls.md	Clears bits 7..6 of soft-key state 0xff8ced and saves via fram_save_setting_16c.
+0x03f52		code	softkey_set_focus_bit7	stock-binary	docs/main-controls.md	Sets bit 7 and clears bit 6 of 0xff8ced and saves via fram_save_setting_16c on short release.
+0x03f68		code	panel_popup_meter_agc_close_if_open	stock-binary	docs/main-controls.md	Dismisses the METER/AGC SELECT 0x43 popup if panel_popup_screen_flags bit 4 is set (7 callers).
+0x03f7e		code	panel_popup_meter_agc_open	stock-binary	docs/main-controls.md	Opens METER/AGC SELECT 0x43 popup (panel_popup_screen_flags bit 4), clears toast, and arms popup timer 0xff247c.
+0x03fa0		code	panel_popup_meter_agc_close	stock-binary	docs/main-controls.md	Clears METER/AGC SELECT popup bit 4 and forces 0x20 PANEL operating redraw (8 callers).
+0x03fbc		code	panel_popup_meter_agc_timer_tick	stock-binary	docs/main-controls.md	Decrements METER/AGC popup timeout 0xff247c inside scheduler_and_timers_task and closes popup at 0.
+0x03ff2		code	panel_popup_func_select_arm	stock-binary	docs/main-controls.md	Latches active F-LIST selection into 0xff2428 and opens popup timeout via panel_popup_aux_open.
+0x04008		code	panel_popup_aux_open	stock-binary	docs/main-controls.md	Sets panel_popup_screen_flags bit 3, closes METER/AGC popup, clears toast, and arms timer 0xff247e.
+0x04024		code	panel_popup_aux_close	stock-binary	docs/main-controls.md	Clears panel_popup_screen_flags bit 3 and forces 0x20 PANEL redraw (8 callers).
+0x04040		code	panel_popup_aux_timer_noop	stock-binary	docs/main-controls.md	No-op timer hook called by scheduler_and_timers_task.
+0x04064		code	ui_exit_scope_or_cw_edit	stock-binary	docs/main-controls.md	Closes active scope, CW TEXT editor, or list screen on key press.
+0x04084		code	ui_close_open_list_screens	stock-binary	docs/main-controls.md	Cancels open memory list or QMB list screens before VFO/mode/QMB transitions.
+0x040a4		code	ui_close_memory_list_check	stock-binary	docs/main-controls.md	Cancels open memory list screen when panel_list_screen_flags bit 7 is set.
+0x040c2		code	ui_exit_scope_clear_toast	stock-binary	docs/main-controls.md	Calls ui_clear_toast_and_refresh when spectrum scope (tuner_active_flags bit 1) is active.
+0x040ea		code	panel_popup_any_is_open	stock-binary	docs/main-controls.md	Checks whether any 0x43 popup (Function grid, Band, Mode, Meter/AGC) is active in panel_popup_screen_flags (7 callers).
+0x040f4		code	panel_popup_close_all_and_save	stock-binary	docs/main-controls.md	Closes open Band/Mode/Factory-Reset popups and saves setting 0x156 to FRAM on key press.
+0x04164		code	factory_reset_popup_timer_arm	stock-binary	docs/main-controls.md	Reloads the 200-tick FACTORY RESET popup countdown timer at 0xff23d6.
+0x04170		code	factory_reset_popup_close	stock-binary	docs/main-controls.md	Clears radio_mode_flags bit 0 (FACTORY RESET popup) and forces 0x20 PANEL redraw.
+0x0418c		code	factory_reset_popup_timer_tick	stock-binary	docs/main-controls.md	Decrements FACTORY RESET popup timer 0xff23d6 inside scheduler_and_timers_task and closes popup at 0.
+0x042e0		code	function_grid_cursor_to_func_id	stock-binary	docs/main-controls.md	6-way inline switch mapping active FUNCTION grid page (0xff8cf1) and cursor position to a 0..43 function ID.
+0x043d0		code	menu_exit_edit_mode	stock-binary	docs/main-controls.md	Clears menu edit bit 2 of radio_mode_flags and saves modified menu settings via menu_save_if_dirty.
+0x04646		code	function_reset_to_default	stock-binary	docs/main-controls.md	Resets the selected front-panel function setting (IDs 0..43) to its default value on long press.
+0x04b4c		code	function_is_valid_for_mode	stock-binary	docs/main-controls.md	Tests whether a front-panel function ID (0..43) is applicable in the current RX operating mode.
+0x04e38		code	menu_save_if_dirty	stock-binary	docs/main-controls.md	Saves FRAM menu settings and marks full synthesis refresh when menu dirty bit 1 of radio_mode_flags is set.
+0x04f78		code	alignment_exit_save_and_reload	stock-binary	docs/main-controls.md	Saves alignment table and settings to FRAM, clears service alignment mode, and reloads radio state via boot_load_state_and_apply.
+0x04f9a		code	alignment_wait_tx_idle	stock-binary	docs/main-controls.md	Loops servicing scheduler_and_timers_task until alignment TX busy bit 5 of 0xff2043 clears.

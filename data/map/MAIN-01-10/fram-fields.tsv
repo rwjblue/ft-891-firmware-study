@@ -1,0 +1,69 @@
+address	size	kind	name	evidence	source	note
+0x0259e		code	fram_save_setting_182	stock-binary	docs/main-vfo-memory.md	Clears dirty bit 0 of 0xff2022 and writes 2-byte setting block to FRAM offset 0x182.
+0x0268e		code	fram_save_setting_154	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x154.
+0x0269a		code	fram_save_setting_156	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x156 (called on menu/popup exit).
+0x026b2		code	fram_save_setting_15a	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x15a (band index state).
+0x026be		code	fram_save_setting_15c	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x15c (called by vfo_select_band).
+0x026ca		code	fram_save_setting_15e	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x15e (called by vfo_select_band).
+0x026d6		code	fram_save_setting_160	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x160 (called by vfo_select_band).
+0x026e2		code	fram_save_setting_162	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x162 (called by vfo_select_band).
+0x026f0		code	fram_save_setting_164	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x164 (QMB/mode flags).
+0x026fe		code	fram_save_setting_166	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x166.
+0x0270c		code	fram_save_setting_168	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x168.
+0x02736		code	fram_save_setting_16e	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x16e (soft-key assignment A/B).
+0x02744		code	fram_save_setting_170	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x170 (soft-key assignment C / F-LIST page).
+0x02752		code	fram_save_setting_172	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x172.
+0x02760		code	fram_save_setting_174	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x174.
+0x0276e		code	fram_save_setting_176	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x176.
+0x0277c		code	fram_save_setting_178	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x178.
+0x02798		code	fram_save_setting_17c	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x17c (ATAS/tuner state).
+0x027d0		code	fram_save_setting_184	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x184.
+0x02832		code	fram_save_setting_192	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x192.
+0x02840		code	fram_save_setting_194	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x194.
+0x0284e		code	fram_save_setting_196	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x196.
+0x0285c		code	fram_save_setting_198	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x198.
+0x0286a		code	fram_save_setting_19a	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x19a.
+0x02878		code	fram_save_setting_19c	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x19c (RF/SQL setting).
+0x02886		code	fram_save_setting_19e	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x19e.
+0x0294a		code	fram_save_setting_27c	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x27c (CAT command dispatch).
+0x02958		code	fram_save_setting_282	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x282 (CAT command dispatch).
+0x02966		code	fram_save_setting_22e	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x22e (CAT command dispatch).
+0x02974		code	vfo_irq2_flush_dirty	stock-binary	docs/main-vfo-memory.md	Called by vector_irq2 to flush modified VFO-A/B frequency and mode to FRAM on power-down interrupt.
+0x02992		code	vfo_flush_mode_and_freq_a	stock-binary	docs/main-vfo-memory.md	Clears dial dirty bits 5..4 of dial_motion_flags and calls vfo_save_mode_and_freq_to_fram.
+0x029a4		code	vfo_flush_mode_and_freq_b	stock-binary	docs/main-vfo-memory.md	Clears dial dirty bits 7..6 of dial_motion_flags and saves VFO-A/B mode and frequency to FRAM.
+0x029b4		code	vfo_save_mode_and_freq_to_fram	stock-binary	docs/main-vfo-memory.md	Writes operating_mode and 4-byte binary frequency of the active VFO/band/MT/PMS record to SPI FRAM.
+0x02a50		code	fram_save_pms_mt_mode_and_freq	stock-binary	docs/main-vfo-memory.md	Writes operating_mode (FRAM 0x2687) and 4-byte frequency (+0x4a) of the PMS-MT record.
+0x02a7a		code	vfo_save_operating_mode	stock-binary	docs/main-vfo-memory.md	Persists operating_mode (VFO offset +0x00) to SPI FRAM via vfo_save_active_to_fram.
+0x02a86		code	vfo_save_byte1	stock-binary	docs/main-vfo-memory.md	Persists VFO record byte +0x01 (0xff2071) to SPI FRAM via vfo_save_active_to_fram.
+0x02a92		code	vfo_save_clarifier_flags	stock-binary	docs/main-vfo-memory.md	Persists clarifier_flags (VFO offset +0x02) to SPI FRAM via vfo_save_active_to_fram.
+0x02a9e		code	vfo_save_rx_option_flags	stock-binary	docs/main-vfo-memory.md	Persists vfo_rx_option_flags (VFO offset +0x03) to SPI FRAM via vfo_save_active_to_fram.
+0x02aaa		code	vfo_save_attenuator_flags	stock-binary	docs/main-vfo-memory.md	Persists rf_attenuator_flags (VFO offset +0x04) to SPI FRAM via vfo_save_active_to_fram.
+0x02ab6		code	vfo_save_narrow_flags	stock-binary	docs/main-vfo-memory.md	Persists cw_narrow_flags (VFO offset +0x05) to SPI FRAM via vfo_save_active_to_fram.
+0x02ac2		code	vfo_save_preamp_tag_flags	stock-binary	docs/main-vfo-memory.md	Persists preamp_and_tag_flags (VFO offset +0x06) to SPI FRAM via vfo_save_active_to_fram.
+0x02ace		code	vfo_save_dnr_state	stock-binary	docs/main-vfo-memory.md	Persists noise_reduction_state (VFO offset +0x07) to SPI FRAM via vfo_save_active_to_fram.
+0x02af2		code	vfo_save_ssb_option_flags	stock-binary	docs/main-vfo-memory.md	Persists ssb_mode_option_flags (VFO offset +0x0a) to SPI FRAM via vfo_save_active_to_fram.
+0x02afe		code	vfo_save_ssb_filter_flags	stock-binary	docs/main-vfo-memory.md	Persists active_filter_record (SSB filter flags, VFO offset +0x0b) to SPI FRAM via vfo_save_active_to_fram.
+0x02b0a		code	vfo_save_cw_bkin_apf_flags	stock-binary	docs/main-vfo-memory.md	Persists cw_bkin_and_apf_flags (VFO offset +0x14) to SPI FRAM via vfo_save_active_to_fram.
+0x02b16		code	vfo_save_cw_width_flags	stock-binary	docs/main-vfo-memory.md	Persists cw_width_enable_flags (VFO offset +0x15) to SPI FRAM via vfo_save_active_to_fram.
+0x02b22		code	vfo_save_rtty_option_flags	stock-binary	docs/main-vfo-memory.md	Persists rtty_mode_option_flags (VFO offset +0x1e) to SPI FRAM via vfo_save_active_to_fram.
+0x02b2e		code	vfo_save_rtty_filter_flags	stock-binary	docs/main-vfo-memory.md	Persists rtty_filter_flags (VFO offset +0x1f) to SPI FRAM via vfo_save_active_to_fram.
+0x02b38		code	vfo_save_data_option_flags	stock-binary	docs/main-vfo-memory.md	Persists data_mode_option_flags (VFO offset +0x28) to SPI FRAM via vfo_save_active_to_fram.
+0x02b42		code	vfo_save_data_filter_flags	stock-binary	docs/main-vfo-memory.md	Persists data_filter_flags (VFO offset +0x29) to SPI FRAM via vfo_save_active_to_fram.
+0x02b4c		code	vfo_save_am_option_flags	stock-binary	docs/main-vfo-memory.md	Persists am_mode_option_flags (VFO offset +0x32) to SPI FRAM via vfo_save_active_to_fram.
+0x02b56		code	vfo_save_am_filter_flags	stock-binary	docs/main-vfo-memory.md	Persists am_filter_flags (VFO offset +0x33) to SPI FRAM via vfo_save_active_to_fram.
+0x02b60		code	vfo_save_fm_option_flags	stock-binary	docs/main-vfo-memory.md	Persists fm_mode_option_flags (VFO offset +0x3c) to SPI FRAM via vfo_save_active_to_fram.
+0x02b6a		code	vfo_save_fm_filter_flags	stock-binary	docs/main-vfo-memory.md	Persists fm_filter_flags (VFO offset +0x3d) to SPI FRAM via vfo_save_active_to_fram.
+0x02f12		code	fram_save_home_record	stock-binary	docs/main-vfo-memory.md	Saves the active 90-byte working buffer to the HOME channel FRAM slot (0x240a).
+0x02f5a		code	fram_addr_memory_base	stock-binary	docs/main-vfo-memory.md	Computes FRAM address 0x275c + channel * 0x5a for memory_toggle_channel_skip.
+0x02f66		code	fram_save_pms_mt_record	stock-binary	docs/main-vfo-memory.md	Saves the active 90-byte working buffer to the PMS-MT FRAM slot.
+0x02f6e		code	fram_save_qmb_slot	stock-binary	docs/main-vfo-memory.md	Saves the active 90-byte working buffer to a QMB FRAM slot at 0x24c5 + slot * 0x5a.
+0x030ce		code	memory_5m_channel_is_valid	stock-binary	docs/main-vfo-memory.md	Checks whether a 5 MHz (60m) channel index (0x75..0x81) is enabled for the active hardware region.
+0x030f6		code	memory_5m_channel_count	stock-binary	docs/main-vfo-memory.md	Counts/maps active 5 MHz (60m) channels in range 0x75..0x81 for operating payload and list label formatting.
+0x0311a		code	memory_5m_channel_check_bounds	stock-binary	docs/main-vfo-memory.md	Validates 5 MHz channel availability during memory_group_step_up and memory_group_step_down.
+0x0313e		code	fram_read_active_memory_byte1	stock-binary	docs/main-vfo-memory.md	Reads byte +1 (FRAM 0x275d + active_ch * 0x5a) of the active memory channel.
+0x031c4		code	vfo_apply_qmb_slot	stock-binary	docs/main-vfo-memory.md	Loads a QMB record via fram_load_qmb_slot, validates band limits, resets filters if flagged, and stores working VFO.
+0x031fa		code	vfo_apply_band_record	stock-binary	docs/main-vfo-memory.md	Loads a band/QMB record via vfo_load_band_or_qmb, validates limits, resets filters if flagged, and stores working VFO.
+0x03656		code	boot_restore_mt_mode_check	stock-binary	docs/main-vfo-memory.md	Boot check restoring Memory Tune state from vfo_memory_mode_flags inside vector_reset.
+0x0366e		code	memory_init_pms_limits	stock-binary	docs/main-vfo-memory.md	Initializes PMS lower/upper frequency limits when entering Memory Tune from a PMS channel (99..116).
+0x03716		code	fram_load_pms_mt_record	stock-binary	docs/main-vfo-memory.md	Reads the 90-byte PMS-MT record from FRAM 0x2687 and validates band limits.
+0x0373a		code	fram_load_qmb_slot_checked	stock-binary	docs/main-vfo-memory.md	Checks qmb_occupied_mask bit for a QMB slot before loading from FRAM (sets empty flag bit 0 of 0xff201a if vacant).
