@@ -44,6 +44,7 @@
 
 ### Changed
 
+- Refresh public milestone progress snapshot (`data/progress/DSP-02-05.toml`) and `docs/status.md` to reflect 693/698 (99.3%; 100% genuine) DSP `02-05` RAM naming, 36/36 (100.0%) DSP flash-constant naming, and 1,544/1,553 (99.4%) DSP data reference sites (735 total DSP map rows), completing 100% naming of all 1,798 discovered functions and 1,937 genuine referenced RAM addresses across MAIN, PANEL, and DSP.
 - Refresh public milestone progress snapshot (`data/progress/MAIN-01-10.toml`) and `docs/status.md` to reflect 930/930 (100.0%) MAIN `01-10` RAM reference naming (10,425/10,947 total data reference sites = 95.2%, 2,670 total MAIN map rows, completing 100% RAM naming across both H8SX boards).
 - Refresh public milestone progress snapshot (`data/progress/MAIN-01-10.toml`), `docs/status.md`, and `README.md` to reflect 1,352/1,352 (100.0%) MAIN `01-10` function naming (145,820/145,820 function bytes, 5,395/5,395 call edges, 47/47 high-fan-in routines, 109/110 I/O registers, 437/930 RAM refs), completing 1,798/1,798 (100.0%) discovered function naming across MAIN, PANEL, and DSP.
 - Refresh public milestone progress snapshots (`data/progress/DSP-02-05.toml`, `data/progress/PANEL-01-01.toml`), `docs/status.md`, and `README.md` to reflect 277/277 (100%) DSP `02-05` function naming, 5/5 high-fan-in routines, 757/758 (99.9%) call-edge naming, 22/23 (95.7%) I/O register naming, and elimination of C674x jump-table/indirect-call warnings.
