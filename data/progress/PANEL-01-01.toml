@@ -7,8 +7,8 @@ format_version = 1
 board = "PANEL"
 version = "01-01"
 image_sha256 = "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef"
-study_commit = "345a05b2c564a750ef05362c6dbb53a3954169b3"
-map_sha256 = "432a51ef4c621ac9a871bee74dd31a8ba274db42435920537ca0f332448ac3ea"
+study_commit = "2ccdb23b501bbd86a47e9f0f57476ac0eddf4de8"
+map_sha256 = "ea11e0964f0632c5d2fc97d8e1f702cb0b40b93da3fd586d24433cd34d62d0e8"
 ghidra_version = "12.2"
 processor_module = "http:ft891-h8"
 processor_module_version = "1.1.0-ghidra12.2"
@@ -24,28 +24,28 @@ inline_switch_sites = 3
 map_named = 169
 noreturn = 1
 ok = 169
-strings = 255
+strings = 256
 timeout = 0
 top_called_min_callers = 10
 top_called_named = 6
 top_called_total = 6
-undefined_ranges = 90
+undefined_ranges = 39
 warnings = 25
 
 [bytes]
-defined_data = 4915
+defined_data = 24326
 free = 342473
 functions = 20974
 map_named_functions = 20974
-other_code = 24
+other_code = 0
 total = 393216
-undefined = 24830
+undefined = 5443
 used = 50743
 
 [references]
-data_named = 1653
+data_named = 1822
 data_total = 1870
-flash_named = 34
+flash_named = 178
 flash_total = 186
 function_named = 585
 function_total = 585
