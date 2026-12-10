@@ -1,0 +1,23 @@
+address	size	kind	name	evidence	source	note
+0x11802000	512	label	dsp_istp_table	stock-binary	docs/ghidra-decomp.md	Boot-table section 0: 16-slot C674x Interrupt Service Table (32 bytes per slot).
+0x11802000		code	dsp_vec_reset	stock-binary	docs/ghidra-decomp.md	ISTP slot 0 (RESET): branches to 0x11800020.
+0x11802020		code	dsp_vec_nmi_stub	stock-binary	docs/ghidra-decomp.md	ISTP slot 1 (NMI): self-branch loop targeted by unused slots 2..3 and 9..14.
+0x11802040		code	dsp_vec_rsvd2	stock-binary	docs/ghidra-decomp.md	ISTP slot 2 (reserved): branches to dsp_vec_nmi_stub (0x11802020).
+0x11802060		code	dsp_vec_rsvd3	stock-binary	docs/ghidra-decomp.md	ISTP slot 3 (reserved): branches to dsp_vec_nmi_stub (0x11802020).
+0x11802080		code	dsp_vec_int4	stock-binary	docs/ghidra-decomp.md	ISTP slot 4 (INT4): branches to dsp_isr_int4 (0x11812ae0).
+0x118020a0		code	dsp_vec_int5	stock-binary	docs/ghidra-decomp.md	ISTP slot 5 (INT5): branches to dsp_isr_int5 (0x11803b98).
+0x118020c0		code	dsp_vec_int6	stock-binary	docs/ghidra-decomp.md	ISTP slot 6 (INT6): branches to dsp_isr_int6 (0x1180f454).
+0x118020e0		code	dsp_vec_int7	stock-binary	docs/ghidra-decomp.md	ISTP slot 7 (INT7): branches to dsp_isr_int7 (0x11812e20).
+0x11802100		code	dsp_vec_int8	stock-binary	docs/ghidra-decomp.md	ISTP slot 8 (INT8): branches to dsp_isr_int8 (0x1180f6c0).
+0x11802120		code	dsp_vec_int9	stock-binary	docs/ghidra-decomp.md	ISTP slot 9 (INT9): branches to dsp_vec_nmi_stub (0x11802020).
+0x11802140		code	dsp_vec_int10	stock-binary	docs/ghidra-decomp.md	ISTP slot 10 (INT10): branches to dsp_vec_nmi_stub (0x11802020).
+0x11802160		code	dsp_vec_int11	stock-binary	docs/ghidra-decomp.md	ISTP slot 11 (INT11): branches to dsp_vec_nmi_stub (0x11802020).
+0x11802180		code	dsp_vec_int12	stock-binary	docs/ghidra-decomp.md	ISTP slot 12 (INT12): branches to dsp_vec_nmi_stub (0x11802020).
+0x118021a0		code	dsp_vec_int13	stock-binary	docs/ghidra-decomp.md	ISTP slot 13 (INT13): branches to dsp_vec_nmi_stub (0x11802020).
+0x118021c0		code	dsp_vec_int14	stock-binary	docs/ghidra-decomp.md	ISTP slot 14 (INT14): branches to dsp_vec_nmi_stub (0x11802020).
+0x118021e0		code	dsp_vec_int15	stock-binary	docs/ghidra-decomp.md	ISTP slot 15 (INT15): branches to dsp_entry_c_int00 (0x11816f00).
+0x11803b98		code	dsp_isr_int5	stock-binary	docs/ghidra-decomp.md	Interrupt service routine targeted by ISTP slot 5 (INT5).
+0x1180f454		code	dsp_isr_int6	stock-binary	docs/ghidra-decomp.md	Interrupt service routine targeted by ISTP slot 6 (INT6).
+0x1180f6c0		code	dsp_isr_int8	stock-binary	docs/ghidra-decomp.md	Interrupt service routine targeted by ISTP slot 8 (INT8).
+0x11812ae0		code	dsp_isr_int4	stock-binary	docs/ghidra-decomp.md	Interrupt service routine targeted by ISTP slot 4 (INT4).
+0x11812e20		code	dsp_isr_int7	stock-binary	docs/ghidra-decomp.md	Interrupt service routine targeted by ISTP slot 7 (INT7).

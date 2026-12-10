@@ -20,9 +20,9 @@ The FT-891 runs **three separate processors** ([architecture overview](docs/arch
 
 | Board | Menu `18-0x` | Processor | Mechanical decompile | Functions named | Hardware `bench` verified |
 | --- | --- | --- | ---: | ---: | ---: |
-| **MAIN `01-10`** | `18-01 MAIN` | Renesas H8SX/1653 (384 KiB) | 1,352 / 1,352 ok (100%) | 357 / 1,352 (26.4%) ([architecture](docs/main-architecture.md) · [RF/TX/tuners](docs/main-rf-tx.md) · [DSP/CW](docs/main-dsp-protocol.md) · [VFO/FRAM](docs/main-vfo-memory.md) · [controls](docs/main-controls.md) · [CAT](docs/cat.md)) | None yet |
+| **MAIN `01-10`** | `18-01 MAIN` | Renesas H8SX/1653 (384 KiB) | 1,352 / 1,352 ok (100%) | 455 / 1,352 (33.7%) ([architecture](docs/main-architecture.md) · [RF/TX/tuners](docs/main-rf-tx.md) · [DSP/CW](docs/main-dsp-protocol.md) · [VFO/FRAM](docs/main-vfo-memory.md) · [controls](docs/main-controls.md) · [CAT](docs/cat.md)) | None yet |
 | **PANEL `01-01`** | `18-03 LCD` | Renesas H8SX/1653 (384 KiB) | 169 / 169 ok (100%) | **169 / 169 (100%)** ([docs/panel.md](docs/panel.md)) | None yet |
-| **DSP `02-05`** | `18-02 DSP` | TI TMS320C674x (C6000) | Not started (not decoded) | 0 | None yet |
+| **DSP `02-05`** | `18-02 DSP` | TI TMS320C674x (256 KiB L2) | Pipeline ready ([Ghidra & decomp](docs/ghidra-decomp.md)) | 22 boot/ISTP entries (`data/map/DSP-02-05/`) | None yet |
 
 ## Case studies & evidence status
 
@@ -58,7 +58,7 @@ Keep all Yaesu files **outside** this repository. First verify your ZIP without 
 mise run study inventory ~/Downloads/FT-891_Firmware_Update_2022_12.zip
 ```
 
-Commands that read MAIN or PANEL internals expect **decoded 393,216-byte `.bin` images** unpacked from Yaesu's `.SFL` wrappers (see [Decoding local MAIN and PANEL images](docs/sources.md#decoding-local-main-and-panel-images) for the one-line offline decode command):
+Commands that read MAIN or PANEL internals expect **decoded 393,216-byte `.bin` images** unpacked from Yaesu's `.SFL` wrappers (see [Decoding local MAIN, PANEL, and DSP images](docs/sources.md#decoding-local-main-panel-and-dsp-images) for the offline decode commands):
 
 ```sh
 MAIN=/path/to/AH065_M_V0110.bin

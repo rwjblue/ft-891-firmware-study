@@ -117,3 +117,44 @@ if ! "$ghidra/support/analyzeHeadless" "$apply_dir/proj" SyntheticApply \
   exit 1
 fi
 echo 'Interactive project apply smoke passed: map, inline tables and saved .gpr/.rep'
+
+c674x_dir="$scratch/c674x-export"
+mkdir -p "$c674x_dir/export"
+dd if=/dev/zero of="$c674x_dir/l2.blank" bs=256 count=1 2>/dev/null
+if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticC674xDecomp \
+    -import "$c674x_dir/l2.blank" -loader BinaryLoader -loader-baseAddr 0x11800000 \
+    -processor C6000:LE:32:default -cspec default -max-cpu 1 \
+    -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
+    -preScript SyntheticC674xDecomp.java prepare "$c674x_dir/map.tsv" \
+    -preScript SetupC674x.java "$c674x_dir/setup.result" "$c674x_dir/map.tsv" \
+    -postScript ExportDecomp.java "$c674x_dir/map.tsv" "$c674x_dir/export" 15 \
+      "$c674x_dir/export.result" "--bytes-report=$c674x_dir/bytes.toml" \
+    -postScript SyntheticC674xDecomp.java check "$c674x_dir/export" "$c674x_dir/check.result" \
+    -deleteProject >"$scratch/headless.log" 2>&1 ||
+    ! grep -qx PASS "$c674x_dir/setup.result" || [[ ! -s "$c674x_dir/export.result" ]] ||
+    ! grep -qx 'total = 256' "$c674x_dir/bytes.toml" ||
+    ! grep -qx 'used = 64' "$c674x_dir/bytes.toml" ||
+    ! grep -qx 'free = 192' "$c674x_dir/bytes.toml" ||
+    ! grep -qx PASS "$c674x_dir/check.result"; then
+  tail -n 60 "$scratch/headless.log" >&2
+  exit 1
+fi
+echo 'C674x decomp export smoke passed: 32-bit L2 base, SetupC674x, 0x1180/0x11800040.c and byte accounting'
+
+c674x_nomap="$scratch/c674x-nomap"
+mkdir -p "$c674x_nomap"
+dd if=/dev/zero of="$c674x_nomap/l2.blank" bs=9216 count=1 2>/dev/null
+if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticC674xNoMap \
+    -import "$c674x_nomap/l2.blank" -loader BinaryLoader -loader-baseAddr 0x11800000 \
+    -processor C6000:LE:32:default -cspec default -max-cpu 1 \
+    -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
+    -preScript SyntheticC674xDecomp.java prepare-nomap \
+    -preScript SetupC674x.java "$c674x_nomap/setup.result" \
+    -postScript SyntheticC674xDecomp.java check-nomap "$c674x_nomap/check.result" \
+    -deleteProject >"$scratch/headless.log" 2>&1 ||
+    ! grep -qx PASS "$c674x_nomap/setup.result" ||
+    ! grep -qx PASS "$c674x_nomap/check.result"; then
+  tail -n 60 "$scratch/headless.log" >&2
+  exit 1
+fi
+echo 'C674x --no-map smoke passed: ISTP roots seeded without promoting unloaded low-L2 reset target'

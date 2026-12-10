@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path, PurePosixPath
 from zipfile import ZipFile
 
-DECODED_BOARDS = ("MAIN", "PANEL")
+DECODED_BOARDS = ("MAIN", "PANEL", "DSP")
 
 
 def profile():

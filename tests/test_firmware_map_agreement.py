@@ -133,7 +133,7 @@ class MapAgreementTests(unittest.TestCase):
     def test_checked_in_tables_pass_lint(self):
         self.assertEqual(
             [(table.board, table.version) for table in self.tables],
-            [("MAIN", "01-10"), ("PANEL", "01-01")],
+            [("DSP", "02-05"), ("MAIN", "01-10"), ("PANEL", "01-01")],
         )
         release = {
             component["board"]: component for component in stock.profile()["component"]

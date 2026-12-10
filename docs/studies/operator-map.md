@@ -21,7 +21,7 @@ Page numbers below are **printed pages** in the [English Operating Manual](../so
 
 ## Reconstruct the menu and function tables locally
 
-With your own [decoded MAIN `01-10` image](../sources.md#decoding-local-main-and-panel-images) kept outside this repo:
+With your own [decoded MAIN `01-10` image](../sources.md#decoding-local-main-panel-and-dsp-images) kept outside this repo:
 
 ```sh
 MAIN=/path/to/AH065_M_V0110.bin

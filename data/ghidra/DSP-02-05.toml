@@ -1,0 +1,5 @@
+language = "C6000:LE:32:default"
+image_base = 0x11800000
+setup_script = "SetupC674x.java"
+calling_convention = "default"
+module = "http:ft891-c6000"

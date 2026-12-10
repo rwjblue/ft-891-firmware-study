@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="Export a verified stock board to one private C file per function"
 #USAGE arg "<board>" help="Board to export" {
-#USAGE   choices "MAIN" "PANEL"
+#USAGE   choices "MAIN" "PANEL" "DSP"
 #USAGE }
 #USAGE arg "<decoded-image>" help="Locally decoded stock image"
 #USAGE arg "<output-dir>" help="Directory outside the study repo and its workspaces"

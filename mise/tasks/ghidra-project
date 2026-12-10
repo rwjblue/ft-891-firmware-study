@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Import a verified decoded MAIN or PANEL image into a private Ghidra project"
+#MISE description="Import a verified decoded MAIN, PANEL, or DSP image into a private Ghidra project"
 #MISE raw_args=true
 set -euo pipefail
 exec python -m ft891study.ghidraproject "$@"

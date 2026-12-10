@@ -27,6 +27,7 @@ class MapCliTests(unittest.TestCase):
         self.assertEqual(
             {(row["board"], row["version"]) for row in all_rows},
             {
+                ("DSP", "02-05"),
                 ("MAIN", "01-10"),
                 ("PANEL", "01-01"),
             },

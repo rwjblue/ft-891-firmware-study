@@ -21,6 +21,10 @@ menu = "18-02"
 name = "AH065_V0205.dat"
 bytes = 124260
 sha256 = "c5ca7361d8baa5891994c54baf94b1f879a7e504bc2a3f8f3e4181c7f7d53600"
+image_base = 0x11800000
+image_writable = true
+decoded_bytes = 262144
+decoded_sha256 = "158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba"
 
 [[component]]
 board = "PANEL"

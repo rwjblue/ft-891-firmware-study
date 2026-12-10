@@ -177,7 +177,7 @@ call_fixup_injection = 1
             "DSP 02-05",
             "decompile health:",
             "functions named:",
-            "not decoded yet",
+            "static snapshot:",
         ):
             self.assertIn(expected, proc.stdout)
 

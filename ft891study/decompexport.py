@@ -234,6 +234,8 @@ def read_functions(stage):
         offset = int(address, 16)
         size_val = int(size)
         callers_val = int(callers)
+        expected_addr = f"0x{offset:08x}" if offset > 0xFFFFFF else f"0x{offset:06x}"
+        expected_file = f"0x{offset >> 16:02x}/{expected_addr}.c"
         if (
             offset <= last
             or size_val <= 0
@@ -241,7 +243,8 @@ def read_functions(stage):
             or not name
             or source not in {"map", "ghidra"}
             or status not in {"ok", "timeout", "failed"}
-            or filename != f"0x{offset >> 16:02x}/0x{offset:06x}.c"
+            or address != expected_addr
+            or filename != expected_file
         ):
             raise ValueError(f"invalid functions.tsv row at {address}")
         source_file = stage / filename

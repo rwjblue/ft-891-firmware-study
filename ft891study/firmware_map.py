@@ -1,4 +1,4 @@
-"""Read and validate the checked-in MAIN and PANEL address maps."""
+"""Read and validate the checked-in MAIN, PANEL, and DSP address maps."""
 
 import hashlib
 import io
@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from . import stock
 
 ROOT = Path(__file__).resolve().parents[1]
-BOARDS = ("MAIN", "PANEL")
+BOARDS = ("MAIN", "PANEL", "DSP")
 COLUMNS = ("address", "size", "kind", "name", "evidence", "source", "note")
 EVIDENCE = ("manual", "stock-binary", "cpu", "bench", "upstream")
 FLASH_KINDS = {"code", "data", "free", "label"}
@@ -47,6 +47,7 @@ class FirmwareMap:
     decoded_sha256: str
     map_sha256: str
     rows: tuple[Row, ...]
+    image_base: int = 0
 
 
 def check_source(source, root):
@@ -144,10 +145,11 @@ def row_key(row):
     return row.address, -(row.size or 0)
 
 
-def read_rows(path, data, root, image_size):
+def read_rows(path, data, root, image_size, *, image_base=0, image_writable=False):
     file = io.StringIO(data.decode("utf-8"), newline=None)
     if tuple(file.readline().removesuffix("\n").split("\t")) != COLUMNS:
         raise ValueError(f"{path}:1: expected header: {' '.join(COLUMNS)}")
+    image_end = image_base + image_size
     previous = None
     for number, line in enumerate(file, start=2):
         try:
@@ -156,10 +158,19 @@ def read_rows(path, data, root, image_size):
             if previous is not None and key < previous:
                 raise ValueError("sort by address, then largest size first")
             end = row.address + (row.size or 0)
+            in_image = image_base <= row.address < image_end and end <= image_end
+            overlaps_image = row.address < image_end and (
+                row.address >= image_base or end > image_base
+            )
             if row.kind in FLASH_KINDS:
-                if row.address >= image_size or end > image_size:
+                if not in_image:
                     raise ValueError(f"{row.kind} must lie inside the decoded image")
-            elif row.address < image_size:
+            elif row.kind == "ram" and image_writable:
+                if overlaps_image and not in_image:
+                    raise ValueError(
+                        "ram must lie completely inside a free span or outside the decoded image"
+                    )
+            elif overlaps_image:
                 raise ValueError(f"{row.kind} must lie outside the decoded image")
         except ValueError as error:
             raise ValueError(f"{path}:{number}: {error}") from error
@@ -179,14 +190,24 @@ def load(path, *, root=ROOT):
     )
     if component is None:
         raise ValueError(f"{path}: no decoded stock component for this filename")
+    image_base = component.get("image_base", 0)
+    image_writable = bool(component.get("image_writable", False))
     image_size = component["decoded_bytes"]
+    image_end = image_base + image_size
     root = root.resolve()
     tables = read_tables(path)
     ordered = sorted(
         (
             entry
             for name, data in tables.items()
-            for entry in read_rows(path.parent / name, data, root, image_size)
+            for entry in read_rows(
+                path.parent / name,
+                data,
+                root,
+                image_size,
+                image_base=image_base,
+                image_writable=image_writable,
+            )
         ),
         key=lambda entry: row_key(entry[0]),
     )
@@ -203,18 +224,27 @@ def load(path, *, root=ROOT):
             raise ValueError(
                 f"{location}: duplicate address and size (also at {spans[key]})"
             )
+        while enclosing and row.address >= enclosing[-1][0]:
+            enclosing.pop()
+        if (
+            row.kind == "ram"
+            and image_writable
+            and image_base <= row.address < image_end
+            and not any(outer_kind == "free" for _, _, _, outer_kind in enclosing)
+        ):
+            raise ValueError(
+                f"{location}: ram inside a writable image must nest inside a free span"
+            )
         if row.size is not None:
             # Only ranges participate. The innermost open range must
             # contain this one; a sibling that ended here is disjoint.
             end = row.address + row.size
-            while enclosing and row.address >= enclosing[-1][0]:
-                enclosing.pop()
             if enclosing and end > enclosing[-1][0]:
-                _, outer, outer_location = enclosing[-1]
+                _, outer, outer_location, _ = enclosing[-1]
                 raise ValueError(
                     f"{location}: {row.name} overlaps {outer} without nesting ({outer_location})"
                 )
-            enclosing.append((end, row.name, location))
+            enclosing.append((end, row.name, location, row.kind))
         names[row.name] = location
         spans[key] = location
 
@@ -225,6 +255,7 @@ def load(path, *, root=ROOT):
         component["decoded_sha256"],
         table_digest(tables),
         tuple(row for row, _ in ordered),
+        image_base=image_base,
     )
 
 
@@ -239,10 +270,11 @@ def stage_map(rows, path):
     ]
     with path.open("w", encoding="utf-8", newline="\n") as file:
         for row in rows:
-            # Keep free spans as "free" for byte accounting, while demoting
-            # patch allocations inside free space to labels.
+            # Keep free spans as "free" for byte accounting and preserve ram
+            # globals inside writable free spans (such as DSP L2 BSS), while
+            # demoting patch allocations (code/data) inside free space to labels.
             kind = row.kind
-            if kind != "free" and any(
+            if kind not in {"free", "ram"} and any(
                 start <= row.address < end for start, end in free
             ):
                 kind = "label"
