@@ -18,11 +18,11 @@ address	size	kind	name	evidence	source	note
 0xd584		code	alignment_item_scroll	stock-binary	docs/main-controls.md	Steps alignment_item_number (0..225) on MULTI knob rotation in service alignment mode.
 0x230fe		code	panel_format_function_label	stock-binary	docs/main-controls.md	Copies one 6-byte record from function_labels (0x5b38) and sets invert bit 7 using function_is_active.
 0x23138		code	function_is_active	stock-binary	docs/main-controls.md	44-way inline switch (IDs 0..43) testing live radio state to highlight active front-panel function buttons.
-0xff200f	1	ram	key_event_flags	stock-binary	docs/main-controls.md	Key scan flags: bit 0=suppress follow-up, bit 1=multi-key, bit 2=all released, bit 3=change detected, bit 4=debounced.
-0xff2408	1	ram	key_dispatch_state	stock-binary	docs/main-controls.md	3-state key press/hold/release state machine index (0..2) in key_dispatch_hook.
-0xff2409	1	ram	active_key_code	stock-binary	docs/main-controls.md	Latched key ID (0..31) currently tracked by key_dispatch_hook.
-0xff240a	1	ram	key_scan_code	stock-binary	docs/main-controls.md	Most recent active key bit index (0..31) decoded by key_edge_scan.
-0xff240b	1	ram	key_hold_timer	stock-binary	docs/main-controls.md	200-step long-press countdown armed on key-down in key_dispatch_hook.
+0xff200f	1	ram	key_event_flags	cpu	docs/studies/key-dispatch.md	Key scan flags: bit 0=suppress follow-up, bit 1=multi-key, bit 2=all released, bit 3=change detected, bit 4=debounced, bit 6/7=teardown/release flags.
+0xff2408	1	ram	key_dispatch_state	cpu	docs/studies/key-dispatch.md	3-state key press/hold/release state machine index (0..2) in key_dispatch_hook.
+0xff2409	1	ram	active_key_code	cpu	docs/studies/key-dispatch.md	Latched key ID (0..31) currently tracked by key_dispatch_hook.
+0xff240a	1	ram	key_scan_code	cpu	docs/studies/key-dispatch.md	Most recent active key bit index (0..31) decoded by key_edge_scan.
+0xff240b	1	ram	key_hold_timer	cpu	docs/studies/key-dispatch.md	200-step long-press countdown armed on key-down in key_dispatch_hook.
 0xff240c	4	ram	prev_debounced_key_matrix	stock-binary	docs/main-controls.md	Prior 4-byte debounced key snapshot compared by key_edge_scan.
 0xff2414	4	ram	key_debounce_stage_buf	stock-binary	docs/main-controls.md	Intermediate 4-byte debounce buffer matched across consecutive scans in key_debounce.
 0xff2418	4	ram	key_raw_sample_buf	stock-binary	docs/main-controls.md	Current 4-byte combined PANEL/mic/Port B raw key sample in key_debounce.

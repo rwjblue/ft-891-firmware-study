@@ -59,7 +59,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 
 | Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **MAIN 01-10** | 373 | 2,399 | 8 | 0 | 35\* | 2,815 |
+| **MAIN 01-10** | 373 | 2,386 | 21 | 0 | 35\* | 2,815 |
 | **PANEL 01-01** | 373 | 437 | 28 | 0 | 1\* | 839 |
 | **DSP 02-05** | 52 | 683 | 0 | 0 | 0 | 735 |
 
@@ -83,7 +83,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 | MAIN ↔ PANEL serial link (SCI5) & screen builders | `MAIN-01-10/panel-link.tsv`, `panel-screens.tsv` | Mapped | `stock-binary` | [MAIN core architecture](main-architecture.md), [PANEL firmware](panel.md) | Exact per-byte bitfields of auxiliary popup/toast payload bytes not yet exercised in simulation. |
 | MAIN ↔ DSP command catalog, filters, update bridge & CW keyer | `MAIN-01-10/dsp-link.tsv`, `dsp-opcodes.tsv`, `filters.tsv`, `cw-keyer.tsv`, `cw-keyer-helpers.tsv`, `cat-ai-atas-dsp.tsv` | Mapped | `stock-binary` | [MAIN DSP protocol & CW keyer](main-dsp-protocol.md), [DSP 02-05](dsp.md), [CW WIDTH](studies/cw-width.md) | DSP consumer of write-enabled opcode `0x52` and on-radio hardware (`bench`) confirmation. |
 | Persistent SPI FRAM storage, VFO records, memories, QMB & scan | `MAIN-01-10/storage.tsv`, `fram-fields.tsv`, `vfo.tsv`, `memory.tsv`, `scan.tsv` | Mapped | `stock-binary` | [MAIN VFO, memories & FRAM](main-vfo-memory.md), [MAIN core architecture](main-architecture.md) | 3 unknown bytes (`+0x01`, `+0x08..+0x09`) inside the 90-byte VFO record and unreferenced FRAM space above `0x5569`. |
-| Front-panel keys, encoders, editors, service alignment & 44 actions | `MAIN-01-10/controls.tsv`, `ui-actions.tsv`, `alignment.tsv`, `vfo-mode-actions.tsv`, `editor-filter-actions.tsv` | Mapped | `stock-binary` | [MAIN menus, controls & meters](main-controls.md) | Exact service-alignment item unit conversions and on-radio key-timing verification (`bench`). |
+| Front-panel keys, encoders, editors, service alignment & 44 actions | `MAIN-01-10/controls.tsv`, `ui-actions.tsv`, `alignment.tsv`, `vfo-mode-actions.tsv`, `editor-filter-actions.tsv` | Modeled | `cpu` | [Key dispatcher](studies/key-dispatch.md), [`c/key_dispatch.c`](../c/key_dispatch.c), [MAIN menus, controls & meters](main-controls.md) | `key_dispatch_hook` (`0x00ce82`) is CPU-verified across 1,091 vectors; `multi_knob_handler` routing and on-radio key-timing verification (`bench`) remain open. |
 | TX/RX meters, DAC banks & supply voltage (`VDD`) | `MAIN-01-10/meters.tsv`, `meters-dac-helpers.tsv` | Mapped | `stock-binary` | [MAIN menus, controls & meters](main-controls.md), [Voltmeter C](studies/voltmeter-c.md) | Calibration curve units and on-radio meter/SWR linearity verification (`bench`). |
 | RF frontend, PLL/DDS, TX/RX sequencer, CTCSS/DCS, tuners & scope | `MAIN-01-10/tx-rx.tsv`, `rf-synth.tsv`, `synth-math.tsv`, `rf-scan-timers.tsv`, `tuner.tsv`, `scope.tsv`, `ctcss-tuner-tx-helpers.tsv`, `rom-rf-ctcss.tsv` | Mapped | `stock-binary` | [MAIN RF & TX](main-rf-tx.md) | Remaining 7.8 KB of unreferenced/auxiliary ROM bytes (4.0% of used flash) and on-radio verification (`bench`). |
 
@@ -116,6 +116,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 | --- | --- | --- | --- | --- | --- |
 | **Voltmeter display** | PANEL 01-01 | [`c/voltmeter_display.c`](../c/voltmeter_display.c) | 206 C bytes + 36 B upstream font + 12 B asm entry (254 B total, byte-identical to community patch) | Host exhaustive (65,536 pairs) + H8 sim at release address | Untested here (community mod exists in `891flash`) |
 | **CW WIDTH model** | MAIN 01-10 | [`c/cw_width.c`](../c/cw_width.c) | Not installed (behavioral model only) | 20,480 selector + 16,384 request-decision H8 comparisons | Untested on hardware |
+| **Front-panel key dispatcher model** | MAIN 01-10 | [`c/key_dispatch.c`](../c/key_dispatch.c) | Not installed (behavioral model only) | 1,091 differential H8SX stock-binary vectors (11 RAM bytes + ordered 14-callee trace) | Untested on hardware |
 | **PANEL startup display (baseline + `N1RWJ`)** | PANEL 01-01 | [`c/panel_boot_h8.c`](../c/panel_boot_h8.c), [`panel_title_h8.c`](../c/panel_title_h8.c), [`panel_legend_h8.c`](../c/panel_legend_h8.c), [`panel_tiles_h8.c`](../c/panel_tiles_h8.c), [`panel_indicator_h8.c`](../c/panel_indicator_h8.c) | 366 distinct stock executable byte positions replaced across baseline (76 B) + callsign (364 B); 0 added allocation ([`data/reconstruction.toml`](../data/reconstruction.toml)) | Installed execution from finished `.SFL` decodes in H8 sim (364 service records, 70 secondary messages, 2 initialized startups per variant) | Untested on hardware |
 
 ## Open bench questions (how FT-891 owners can help)

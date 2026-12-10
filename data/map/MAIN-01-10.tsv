@@ -10,8 +10,8 @@ address	size	kind	name	evidence	source	note
 0x7004		code	fast_key_handler	stock-binary	docs/main-controls.md	Stock FAST action.
 0xab9a		code	band_step	stock-binary	docs/main-controls.md	Shared worker for band up and down.
 0xb51e		code	display_task	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Display task called by the MAIN loop.
-0xce82	8	code	key_dispatch_hook	stock-binary	docs/main-controls.md	Two calls at the stock key-processing entry.
-0xce8a		code	key_dispatch_resume	stock-binary	docs/main-controls.md	Stock continuation after the entry calls.
+0xce82	8	code	key_dispatch_hook	cpu	docs/studies/key-dispatch.md	Two calls at the stock key-processing entry.
+0xce8a		code	key_dispatch_resume	cpu	docs/studies/key-dispatch.md	Stock continuation after the entry calls.
 0xd014		code	key_debounce	stock-binary	docs/main-controls.md	First call from the key-processing entry.
 0xd0bc		code	key_edge_scan	stock-binary	docs/main-controls.md	Second call from the key-processing entry.
 0x100da	18	data	menu_section_counts	stock-binary	ft891study/panel_ui.py	One count for each numbered menu group.
@@ -53,7 +53,7 @@ address	size	kind	name	evidence	source	note
 0x24312		code	status_overlay_no_tuner	stock-binary	docs/main-architecture.md	Target when the tuner test is false.
 0x27734	4	code	quick_dial_selector_hook	stock-binary	docs/main-rf-tx.md	Stock step selector entry redirected by the patch.
 0x2935a		code	mode_change_task	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/modekeys/README.md	Original task invoked by the soft-key patch.
-0x2a6aa		code	inline_switch_dispatch	stock-binary	docs/ghidra-decomp.md	Dispatcher for inline switch tables in MAIN.
+0x2a6aa		code	inline_switch_dispatch	cpu	docs/studies/key-dispatch.md	Dispatcher for inline switch tables in MAIN.
 0x2c7e8		code	dial_shadow_reference	upstream	https://github.com/fventuri/891flash/blob/80c6c2838abe86ac4e0b9ad85d46b2265f705943/patch-src/waitdefer/README.md	Reported flash location of the stock dial-shadow reference, not a RAM location.
 0x2e5b8		code	wait_timer_start	stock-binary	docs/main-rf-tx.md	Site reported to arm the WAIT timer.
 0x2eeb4		code	band_step_ready_check	stock-binary	docs/main-rf-tx.md	Stock readiness check used before a band step.
@@ -82,7 +82,7 @@ address	size	kind	name	evidence	source	note
 0xff2011	1	ram	wait_display_flags	stock-binary	docs/main-architecture.md	Bit 0 contributes to the WAIT decision.
 0xff2013	1	ram	swr_display_flags	stock-binary	docs/main-architecture.md	Bit 4 contributes to the Hi-SWR overlay decision.
 0xff2016	1	ram	band_step_flags	stock-binary	docs/main-controls.md	Bit 2 carries the direction to the band stepper.
-0xff201c	1	ram	quick_dial_rounding_flags	stock-binary	docs/main-controls.md	Status bits for the selected tuning-step tier.
+0xff201c	1	ram	quick_dial_rounding_flags	cpu	docs/studies/key-dispatch.md	Status bits for the selected tuning-step tier (bit 7 lockout and bit 4 teardown verified in H8SX sim).
 0xff2027	1	ram	wait_tuner_flags	stock-binary	docs/main-architecture.md	Bit 2 contributes to the WAIT decision.
 0xff2029	1	ram	wait_timer_flags	stock-binary	docs/main-architecture.md	Bit 6 is used by the WAIT decision.
 0xff202b	1	ram	tuner_active_flags	stock-binary	docs/main-architecture.md	Bit 0 gates the WAIT path.
