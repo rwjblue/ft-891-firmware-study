@@ -57,6 +57,6 @@ address	size	kind	name	evidence	source	note
 0x043d0		code	menu_exit_edit_mode	stock-binary	docs/main-controls.md	Clears menu edit bit 2 of radio_mode_flags and saves modified menu settings via menu_save_if_dirty.
 0x04646		code	function_reset_to_default	stock-binary	docs/main-controls.md	Resets the selected front-panel function setting (IDs 0..43) to its default value on long press.
 0x04b4c		code	function_is_valid_for_mode	stock-binary	docs/main-controls.md	Tests whether a front-panel function ID (0..43) is applicable in the current RX operating mode.
-0x04e38		code	menu_save_if_dirty	stock-binary	docs/main-controls.md	Saves FRAM menu settings and marks full synthesis refresh when menu dirty bit 1 of radio_mode_flags is set.
+0x04e38		code	menu_save_if_dirty	cpu	docs/studies/toast-menu.md	Saves FRAM menu settings and marks full synthesis refresh when menu dirty bit 1 of radio_mode_flags is set.
 0x04f78		code	alignment_exit_save_and_reload	stock-binary	docs/main-controls.md	Saves alignment table and settings to FRAM, clears service alignment mode, and reloads radio state via boot_load_state_and_apply.
 0x04f9a		code	alignment_wait_tx_idle	stock-binary	docs/main-controls.md	Loops servicing scheduler_and_timers_task until alignment TX busy bit 5 of 0xff2043 clears.

@@ -1,6 +1,6 @@
 address	size	kind	name	evidence	source	note
 0xfdcc		code	menu_scroll_item	stock-binary	docs/main-controls.md	Steps menu_selected_index (0..158) and visible menu_cursor_row (0..3) on MULTI knob rotation in menu browse mode.
-0xfe20		code	menu_edit_step	stock-binary	docs/main-controls.md	Dispatches MULTI knob menu value edits to menu_item_increment or menu_item_decrement by band_step_flags bit 2.
+0xfe20		code	menu_edit_step	cpu	docs/studies/toast-menu.md	Dispatches MULTI knob menu value edits to menu_item_increment or menu_item_decrement by band_step_flags bit 2.
 0xfe36		code	menu_item_increment	stock-binary	docs/main-controls.md	159-way inline switch incrementing the selected numbered menu item (01-01..18-03; contains quick_dial_increment_hook).
 0x10a20		code	menu_item_decrement	stock-binary	docs/main-controls.md	159-way inline switch decrementing the selected numbered menu item (01-01..18-03; contains quick_dial_decrement_hook).
 0x11598		code	menu_item_is_default	stock-binary	docs/main-controls.md	159-way inline switch checking whether numbered menu item 0..158 equals its factory default (contains quick_dial_bounds_edit).

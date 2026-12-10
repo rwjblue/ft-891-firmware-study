@@ -1,0 +1,13 @@
+    .h8300sx
+    .section .menu_save_if_dirty,"ax"
+    .incbin "menu_save_if_dirty.local"
+    .section .softkey_focused,"ax"
+    .incbin "softkey_focused.local"
+    .section .menu_edit_step,"ax"
+    .incbin "menu_edit_step.local"
+    .section .payload_tail,"ax"
+    .incbin "payload_tail.local"
+    .section .toast_overlay,"ax"
+    .incbin "toast_overlay.local"
+    .section .inline_switch,"ax"
+    .incbin "inline_switch.local"

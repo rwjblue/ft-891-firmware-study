@@ -19,7 +19,7 @@ address	size	kind	name	evidence	source	note
 0x9a64		code	agc_get_mode_state	stock-binary	docs/main-architecture.md	Returns the active operating mode's AGC/filter status byte (11-way mode switch).
 0xbc9e		code	toast_overlay_clear_if_active	stock-binary	docs/main-architecture.md	Calls toast_overlay_clear when toast countdown 0xff247a is nonzero.
 0xbcdc		code	toast_overlay_clear	stock-binary	docs/main-architecture.md	Clears toast active bit 1 of 0xff2024 and zeroes toast countdown 0xff247a.
-0x24024		code	copy_toast_text_entry	stock-binary	docs/main-architecture.md	Copies one 14-byte toast string entry from the table at 0x2403a using memcpy_bytes.
+0x24024		code	copy_toast_text_entry	cpu	docs/studies/toast-menu.md	Copies one 14-byte toast string entry from the table at 0x2403a using memcpy_bytes.
 0x26952		code	get_operating_mode_id	stock-binary	docs/main-architecture.md	Returns operating_mode & 0x0f (highest-fan-in utility in MAIN, 58 callers).
 0x2695c		code	get_effective_tx_mode_id	stock-binary	docs/main-architecture.md	Forces effective mode code to CW (2) during tune/spot/carrier TX conditions.
 0x269d6		code	get_effective_rx_mode_id	stock-binary	docs/main-architecture.md	Resolves effective RX mode code accounting for BFO/sideband inversion settings.
