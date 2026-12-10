@@ -257,6 +257,7 @@ public class InlineH8sx extends GhidraScript {
                 var caller = getFunctionAt(entry);
                 var sites = byOwner.get(entry);
                 var result = decompiler.decompileFunction(caller, timeout, monitor);
+                check(!result.isTimedOut(), "Inline switch verification timed out at " + entry);
                 boolean overridden = false;
                 for (var site : sites) {
                     var targets = site.targets();
@@ -268,6 +269,7 @@ public class InlineH8sx extends GhidraScript {
                 if (overridden) {
                     decompiler.flushCache();
                     result = decompiler.decompileFunction(caller, timeout, monitor);
+                    check(!result.isTimedOut(), "Inline switch override verification timed out at " + entry);
                 }
                 for (var site : sites) if (covers(result, site)) found++;
                 monitor.checkCancelled();

@@ -137,6 +137,30 @@ class GhidraProjectTests(unittest.TestCase):
                     ghidraproject.create_project("MAIN", self.image, self.out)
                 self.assertEqual(list(self.root.iterdir()), [self.image])
 
+    def test_passes_configured_non_returning_addresses_to_setup(self):
+        settings = ghidraproject.BoardSettings(
+            "MAIN",
+            "01-10",
+            "h8sx:BE:32:advanced",
+            0,
+            "SetupH8sx.java",
+            "__stdcall",
+            "http:ft891-h8",
+            non_returning=(0x4A0, 0x520),
+        )
+        self.assertEqual(settings.allowed_non_returning(), (0x4A0, 0x520))
+        self.assertEqual(settings.non_returning_arg(), "--non-returning=0x4a0,0x520")
+        seen = []
+
+        def record(argv, *, env):
+            seen.append(argv)
+            self.save_project(argv)
+
+        self.launch.side_effect = record
+        with patch.object(ghidraproject, "settings_for", return_value=settings):
+            ghidraproject.create_project("MAIN", self.image, self.out)
+        self.assertIn("--non-returning=0x4a0,0x520", seen[0])
+
     @staticmethod
     def save_project(argv, missing=None):
         stage, board = Path(argv[1]), argv[2]

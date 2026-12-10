@@ -4,6 +4,7 @@
 
 ### Added
 
+- Add navigation indexes (`noreturn.tsv`, `undefined.tsv`, `calls.tsv`, `data-refs.tsv`, `strings.tsv`, `priority.tsv`), used-flash byte accounting, resolved-reference shares, warning counts by kind, and leading map-note comments to the private Ghidra decompilation export. [#14](https://github.com/rwjblue/ft-891-firmware-study/issues/14)
 - Recover the handlers of MAIN and PANEL inline jump tables during private Ghidra export. Keep the table bytes as data and follow verified handler targets instead of falling through the table.
 - Export MAIN and PANEL decompilation to a private directory with one C file per function, a function index and a receipt that pins the study commit.
 - Build 891flash MAIN and PANEL patches from TOML specs. Check placements, hooks and literal edits; decoded stock inputs are optional and any output containing stock bytes stays outside Git/jj.
@@ -18,6 +19,7 @@
 
 ### Fixed
 
+- Restrict non-returning functions in `ghidra-project` and `decomp-export` to addresses configured in the board's Ghidra settings, preventing Ghidra's non-returning discovery from truncating callers after calls to returning routines. [#14](https://github.com/rwjblue/ft-891-firmware-study/issues/14)
 - Unrelated commits no longer block private PANEL splash verification. The history audit now checks only changes to fingerprinted splash inputs. [#7](https://github.com/rwjblue/ft-891-firmware-study/pull/7)
 
 [Unreleased]: https://github.com/rwjblue/ft-891-firmware-study/commits/main/
