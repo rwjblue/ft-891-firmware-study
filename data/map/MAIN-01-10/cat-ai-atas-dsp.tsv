@@ -1,0 +1,67 @@
+address	size	kind	name	evidence	source	note
+0x0e786		code	alignment_format_value_bcd	stock-binary	docs/main-controls.md	Format 8-bit alignment item value from 0xff8ba2 table as 3 ASCII decimal digits for PANEL
+0x10186		code	menu_inc_2bit_field	stock-binary	docs/main-controls.md	Increment 2-bit menu field (*param_2 & 3) clamped at 3
+0x10d52		code	menu_dec_2bit_field	stock-binary	docs/main-controls.md	Decrement 2-bit menu field (*param_2 & 3) clamped at 0
+0x1182c		code	menu_cmp_z_to_carry	stock-binary	docs/main-controls.md	Convert Z flag comparison result into carry flag C for menu_item_is_default
+0x122e6		code	menu_reset_2bit_field	stock-binary	docs/main-controls.md	Clear low 2 bits (*param_2 &= 0xfc) when resetting a 2-bit menu item to default
+0x12ca4		code	menu_format_u16_ptr	stock-binary	docs/main-controls.md	Dereference 16-bit menu value *param_2 and fall through into menu_format_u16_ascii
+0x12ca6		code	menu_format_u16_ascii	stock-binary	docs/main-controls.md	Convert 16-bit unsigned value via bin16_to_bcd into left-aligned ASCII digits without leading zeros
+0x12d04		code	menu_copy_bool_label	stock-binary	docs/main-controls.md	Copy one of two 15-byte menu option labels depending on Z flag
+0x131f6		code	menu_format_s16_ptr	stock-binary	docs/main-controls.md	Format signed 16-bit menu value *param_2 with '-' prefix and stripped leading zeros
+0x134dc		code	menu_format_s8_ptr	stock-binary	docs/main-controls.md	Format signed 8-bit menu value *param_2 with '-' prefix and stripped leading zeros
+0x13506		code	menu_format_u8_ascii	stock-binary	docs/main-controls.md	Convert 8-bit unsigned value via bin8_to_bcd into 1-or-2-digit ASCII string
+0x15a9a		code	cat_ex_return_ok	stock-binary	docs/cat.md	Set carry flag C=1 and return success from menu_cat_ex_write helpers
+0x15df8		code	cat_ex_parse_4digits_at_ce	stock-binary	docs/cat.md	Validate and parse 4 ASCII digits at 0xff81ce..0xff81d1 via bcd4_to_bin
+0x15e80		code	cat_ex_parse_2digits_at_ce	stock-binary	docs/cat.md	Validate and parse 2 ASCII digits at 0xff81ce..0xff81cf via bcd2_to_bin
+0x15ef4		code	cat_ex_parse_2bit_at_ce	stock-binary	docs/cat.md	Parse 1 ASCII digit 0..3 at 0xff81ce into low 2 bits of *er5
+0x15f88		code	cat_ex_parse_3digits_at_ce	stock-binary	docs/cat.md	Validate and parse 3 ASCII digits at 0xff81ce..0xff81d0 via bcd4_to_bin
+0x16362		code	cat_ex_parse_2digits_at_cf	stock-binary	docs/cat.md	Validate and parse 2 ASCII digits at 0xff81cf..0xff81d0 (after sign) via bcd2_to_bin
+0x167e2		code	cat_ex_parse_4digits_at_cf	stock-binary	docs/cat.md	Validate and parse 4 ASCII digits at 0xff81cf..0xff81d2 (after sign) via bcd4_to_bin
+0x172ce		code	cat_ex_format_u16_ptr	stock-binary	docs/cat.md	Dereference 16-bit menu word *er5 and fall through into cat_ex_format_u16_bcd
+0x172d0		code	cat_ex_format_u16_bcd	stock-binary	docs/cat.md	Format 16-bit value as 4 zero-padded ASCII digits plus ';' terminator for CAT EX read
+0x17c06		code	cat_ai_poll_and_diff	stock-binary	docs/cat.md	When CAT AI is enabled (cat_control_flags bit 3), diff active/RX/opposite VFO and global state
+0x17c54		code	cat_ai_snapshot_state	stock-binary	docs/cat.md	Snapshot all live VFO, mode, filter, meter, and control settings into CAT AI shadow RAM
+0x1802e		code	cat_ai_enqueue_synthetic_cmd	stock-binary	docs/cat.md	Mark synthetic AI command (cat_cmd_buffer |= 0x80) and push it into the CAT RX queue
+0x18040		code	cat_ai_diff_global_settings	stock-binary	docs/cat.md	Compare global radio settings (AF/RF/SQL/power/NB/VOX/etc.) against AI shadow and enqueue updates
+0x18942		code	cat_ai_diff_active_vfo	stock-binary	docs/cat.md	Compare active VFO frequency, mode, filter, and tone settings against AI shadow and enqueue updates
+0x18f88		code	cat_ai_diff_shift_and_width	stock-binary	docs/cat.md	Compare RX IF-shift and DSP width against AI shadow and enqueue synthetic IS0/SH0 commands
+0x19000		code	cat_ai_diff_opposite_vfo	stock-binary	docs/cat.md	Compare opposite VFO freq, split, memory mode, and clarifier against AI shadow and enqueue OI
+0x1909a		code	cat_ai_diff_periodic_state	stock-binary	docs/cat.md	Five-state periodic AI state machine checking TX/busy/status transitions
+0x191c4		code	cat_ai_clear_shadow_flags	stock-binary	docs/cat.md	Zero 30-byte CAT AI change-tracking buffer at 0xff2e9f
+0x19236		code	cat_rx_queue_has_space	stock-binary	docs/cat.md	Return C=1 when cat_rx_queue_count (0xff8205) is below 28 (0x1c)
+0x1de32		code	cat_rx_queue_push_atomic	stock-binary	docs/cat.md	Mask SCI4 IRQ via io_iprl, enqueue cat_cmd_buffer via cat_rx_queue_push_buf, and restore IRQ
+0x1de4e		code	cat_rx_queue_push_isr	stock-binary	docs/cat.md	Enqueue completed SCI4 RX command buffer (0xff2eca) into 30-slot cat_rx_queue from vector_rxi4
+0x1de64		code	cat_rx_queue_push_buf	stock-binary	docs/cat.md	Copy 60-byte command buffer into cat_rx_queue tail, increment count, and update RTS/CTS
+0x1dea6		code	cat_is_ascii_upper	stock-binary	docs/cat.md	Return C=1 if r3l is an uppercase ASCII letter 'A'..'Z'
+0x1deb6		code	cat_rx_upper_unless_mt_tag	stock-binary	docs/cat.md	Convert lowercase 'a'..'z' to uppercase except inside CAT MT alpha-tag payload bytes >= 26
+0x1df56		code	atas_tune_key_toggle	stock-binary	docs/main-rf-tx.md	Start or abort ATAS-120A auto-tune cycle on TUNE function press
+0x1e2d8		code	atas_abort_to_stop_state	stock-binary	docs/main-rf-tx.md	Clear ATAS-active FRAM flag, stop motor DAC, and enter ATAS sequencer stop state 8
+0x1e33e		code	atas_check_swr_threshold	stock-binary	docs/main-rf-tx.md	Evaluate forward vs reflected power ratio against ATAS-120A SWR match threshold
+0x1e38a		code	atas_motor_stop_voltage	stock-binary	docs/main-rf-tx.md	Set 0xff2054 bit 0 and write idle voltage (0x60) to ATAS motor DAC
+0x1e3a0		code	atas_motor_dac_write_thunk	stock-binary	docs/main-rf-tx.md	Tail-call wrapper forwarding to atas_motor_dac_write
+0x1e3ea		code	atas_delay_timer_dec	stock-binary	docs/main-rf-tx.md	Decrement atas_delay_timer by 1
+0x1e502		code	atas_manual_up_if_idle	stock-binary	docs/main-rf-tx.md	Check tx_rx_get_state idle and invoke atas_manual_up_start
+0x1e50c		code	atas_manual_down_if_idle	stock-binary	docs/main-rf-tx.md	Check tx_rx_get_state idle and invoke atas_manual_down_start
+0x1e514		code	atas_manual_up_start	stock-binary	docs/main-rf-tx.md	Set ATAS manual direction bit (0xff2055 bit 5 = UP) and call atas_manual_drive_start
+0x1e51e		code	atas_manual_down_start	stock-binary	docs/main-rf-tx.md	Clear ATAS manual direction bit (0xff2055 bit 5 = DOWN) and fall through into atas_manual_drive_start
+0x1e526		code	atas_manual_drive_start	stock-binary	docs/main-rf-tx.md	Verify ATAS tuner mode, set manual-drive bit (0xff2055 bit 6), and enter sequencer state 9
+0x1e566		code	atas_manual_drive_stop	stock-binary	docs/main-rf-tx.md	Clear ATAS manual-drive hold bit (0xff2055 bit 6) on key release
+0x1e570		code	atas_manual_drive_is_active	stock-binary	docs/main-rf-tx.md	Test whether ATAS manual drive is active without SWR fault
+0x1e83a		code	beep_long_hold_confirm	stock-binary	docs/main-dsp-protocol.md	Play long-hold confirmation beep (table entry 1 at 0x1ec3e) unless muted or CAT-triggered
+0x1e862		code	beep_scan_stop_tone	stock-binary	docs/main-dsp-protocol.md	Play scan-stop beep sequence from 0x1ed0e
+0x1e880		code	beep_panel_update_tone	stock-binary	docs/main-dsp-protocol.md	Play PANEL firmware-update confirmation beep from 0x1ed16
+0x1e88a		code	beep_qmb_store_tone	stock-binary	docs/main-dsp-protocol.md	Play QMB store beep sequence from 0x1ed2b
+0x1e894		code	beep_atas_complete_tone	stock-binary	docs/main-dsp-protocol.md	Play ATAS tune-complete beep sequence from 0x1ed2f
+0x1e8cc		code	sidetone_start_1750hz	stock-binary	docs/main-dsp-protocol.md	Check FM monitor enable and start 1750 Hz tone burst sidetone from 0x1ee25
+0x1e932		code	sidetone_start_rtty_tone	stock-binary	docs/main-dsp-protocol.md	Check RTTY monitor enable and load RTTY mark/space sidetone period from 0x1ee1b/0x1ee20
+0x1ea30		code	sidetone_pwm_enable	stock-binary	docs/main-dsp-protocol.md	Reset sidetone envelope state to attack, arm TPU3 interrupt (io_tier_3 bit 0), and mark active
+0x1ea92		code	sidetone_env_start_release	stock-binary	docs/main-dsp-protocol.md	Set sidetone envelope state to release (2) with 45-step ramp
+0x1ebb6		code	beep_sequence_step_next	stock-binary	docs/main-dsp-protocol.md	Advance beep sequence pointer (0xff2464 + 0xff246c), handling pause (0x00) and end (0xff) markers
+0x1f680		code	rx_width_selector_dispatch	stock-binary	docs/main-dsp-protocol.md	Dispatch effective RX mode to per-mode DSP width lookup (lsb/usb/cw/rtty/data)
+0x1f890		code	tx_eq_is_active_for_ssb	stock-binary	docs/main-dsp-protocol.md	Check whether SSB mode and MONI/EQ gate allow TX parametric EQ
+0x1feb2		code	dsp_apply_rtty_polarity_swap	stock-binary	docs/main-dsp-protocol.md	Swap RTTY-L (6) and RTTY-U (7) mode IDs when RTTY reverse polarity bit (0xff8da2 bit 3) is set
+0x2046c		code	dsp_rx_dvs_reply_handler	stock-binary	docs/main-dsp-protocol.md	Handle DSP DVS status reply byte (0x10/0x20/0x30/0x40 + channel) and latch 0xff2041 ack flags
+0x204ea		code	dsp_firmware_passthrough_bridge	stock-binary	docs/main-dsp-protocol.md	Boot-mode DSP firmware-update bridge: signal PANEL 0x5a, pulse DSP reset on io_pidr, and bridge SCI4<->SCI2
+0x2066e		code	dsp_update_panel_send_byte	stock-binary	docs/main-dsp-protocol.md	Wait for SCI5 TDRE while servicing watchdog and transmit one byte to PANEL during DSP update
+0x206a4		code	dsp_update_sci4_init	stock-binary	docs/main-dsp-protocol.md	Configure SCI4 (io_smr_4=8, io_brr_4=0x11) for PC-side DSP firmware update passthrough
+0x2072a		code	dsp_update_sci5_init	stock-binary	docs/main-dsp-protocol.md	Configure SCI5 (io_smr_5=8, io_brr_5=5) to send update status bytes to PANEL
