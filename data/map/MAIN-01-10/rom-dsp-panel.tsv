@@ -12,6 +12,9 @@ address	size	kind	name	evidence	source	note
 0x20ab2	4	data	cw_qsk_delay_table	stock-binary	docs/main-dsp-protocol.md	4-byte CW QSK break-in delay lookup table indexed by (menu_cw_qsk_delay >> 6) in cw_get_qsk_delay.
 0x21c7c	512	data	cw_morse_code_table	stock-binary	docs/main-dsp-protocol.md	256 x 2-byte ASCII-to-Morse (element_count, bit_pattern) lookup table indexed by cw_text_parse_next_char and cw_text_start_morse_digit.
 0x230b8	70	data	panel_operating_indicator_labels	stock-binary	docs/main-architecture.md	3-byte fixed-width operating-screen status and softkey indicator label table read by panel_build_operating_payload.
+0x23c8c	350	data	panel_ctcss_tone_labels	stock-binary	docs/main-architecture.md	50 x 7-byte CTCSS tone frequency label strings copied by panel_toast_format_ctcss_freq.
+0x23e14	312	data	panel_dcs_code_labels	stock-binary	docs/main-architecture.md	104 x 3-byte DCS octal code label strings copied by panel_toast_format_dcs_code.
+0x2403a	630	data	panel_toast_banner_labels	stock-binary	docs/main-architecture.md	45 x 14-byte operating-screen toast banner label strings copied by copy_toast_text_entry.
 0x24314	10	data	panel_status_overlay_hi_swr	stock-binary	docs/main-architecture.md	10-byte high-SWR warning banner string copied by status_overlay_builder.
 0x2431e	10	data	panel_status_overlay_wait	stock-binary	docs/main-architecture.md	10-byte wait-state banner string copied by status_overlay_builder.
 0x250c8	16	data	panel_band_select_title	stock-binary	docs/main-architecture.md	16-byte Band Select screen header template copied by panel_build_band_select_screen.
