@@ -53,7 +53,7 @@ address	size	kind	name	evidence	source	note
 0x04164		code	factory_reset_popup_timer_arm	stock-binary	docs/main-controls.md	Reloads the 200-tick FACTORY RESET popup countdown timer at 0xff23d6.
 0x04170		code	factory_reset_popup_close	stock-binary	docs/main-controls.md	Clears radio_mode_flags bit 0 (FACTORY RESET popup) and forces 0x20 PANEL redraw.
 0x0418c		code	factory_reset_popup_timer_tick	stock-binary	docs/main-controls.md	Decrements FACTORY RESET popup timer 0xff23d6 inside scheduler_and_timers_task and closes popup at 0.
-0x042e0		code	function_grid_cursor_to_func_id	stock-binary	docs/main-controls.md	6-way inline switch mapping active FUNCTION grid page (0xff8cf1) and cursor position to a 0..43 function ID.
+0x042e0		code	function_grid_cursor_to_func_id	cpu	docs/studies/key-softkey.md	6-way inline switch mapping active FUNCTION grid page (0xff8cf1) and cursor position to a 0..43 function ID.
 0x043d0		code	menu_exit_edit_mode	stock-binary	docs/main-controls.md	Clears menu edit bit 2 of radio_mode_flags and saves modified menu settings via menu_save_if_dirty.
 0x04646		code	function_reset_to_default	stock-binary	docs/main-controls.md	Resets the selected front-panel function setting (IDs 0..43) to its default value on long press.
 0x04b4c		code	function_is_valid_for_mode	stock-binary	docs/main-controls.md	Tests whether a front-panel function ID (0..43) is applicable in the current RX operating mode.

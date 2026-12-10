@@ -8,7 +8,7 @@ address	size	kind	name	evidence	source	note
 0x05454		code	memory_list_select_channel	stock-binary	docs/main-controls.md	Commits selected channel in the memory list screen, loading from FRAM and flushing VFO state.
 0x054c0		code	qmb_list_close_with_beep	stock-binary	docs/main-controls.md	Clears panel_list_screen_flags bit 4 (QMB list), clicks beep, and suppresses follow-up key events.
 0x05506		code	qmb_delete_selected_slot	stock-binary	docs/main-controls.md	Deletes the selected QMB slot from qmb_occupied_mask/qmb_slot_ring, compacts the ring, and saves to FRAM.
-0x0569e		code	function_grid_page_bounds	stock-binary	docs/main-controls.md	Computes start and end item indices for the active FUNCTION grid page (0xff8cf1) from table 0x056ca.
+0x0569e		code	function_grid_page_bounds	cpu	docs/studies/key-softkey.md	Computes start and end item indices for the active FUNCTION grid page (0xff8cf1) from table 0x056ca.
 0x05db2		code	cat_qmb_recall_wrapper	stock-binary	docs/main-controls.md	Clears bit 0 of 0xff2038 and invokes qmb_recall_action for CAT QR.
 0x05f66		code	qmb_exit_mode_check	stock-binary	docs/main-controls.md	Exits QMB active mode and persists QMB state flag to FRAM when VFO changes.
 0x05f7a		code	qmb_recall_step_refresh	stock-binary	docs/main-controls.md	Steps qmb_browse_index via qmb_browse_index_advance and marks full VFO refresh.

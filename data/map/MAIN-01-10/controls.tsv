@@ -26,6 +26,6 @@ address	size	kind	name	evidence	source	note
 0xff240c	4	ram	prev_debounced_key_matrix	stock-binary	docs/main-controls.md	Prior 4-byte debounced key snapshot compared by key_edge_scan.
 0xff2414	4	ram	key_debounce_stage_buf	stock-binary	docs/main-controls.md	Intermediate 4-byte debounce buffer matched across consecutive scans in key_debounce.
 0xff2418	4	ram	key_raw_sample_buf	stock-binary	docs/main-controls.md	Current 4-byte combined PANEL/mic/Port B raw key sample in key_debounce.
-0xff241c	1	ram	active_function_id	stock-binary	docs/main-controls.md	Latched front-panel function ID (0..42 dispatched through function_*_dispatch; ID 43 CLAR is handled directly in key_press_dispatch).
+0xff241c	1	ram	active_function_id	cpu	docs/studies/key-softkey.md	Latched front-panel function ID (0..42 dispatched through function_*_dispatch; ID 43 CLAR is handled directly in key_press_dispatch).
 0xff241e	1	ram	main_dial_prev_raw	stock-binary	docs/main-controls.md	Previous panel_enc1_raw byte used by main_dial_handler to compute signed step delta.
 0xff2421	1	ram	multi_knob_prev_raw	cpu	docs/studies/multi-knob.md	Previous panel_enc2_raw byte used by multi_knob_handler to compute signed step delta.
