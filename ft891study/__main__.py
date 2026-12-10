@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import cw, firmware_map, panel_ui, progress, stock
+from . import cat, cw, firmware_map, panel_ui, progress, stock
 
 
 def parser():
@@ -34,6 +34,15 @@ def parser():
                 type=Path,
                 help="check all menu IDs against a page-preserving text export of the Operating Manual",
             )
+    cat_cmd = commands.add_parser(
+        "cat", help="list stock MAIN's CAT commands and handler addresses"
+    )
+    cat_cmd.add_argument("main", type=Path, help="decoded stock MAIN 01-10 binary")
+    cat_cmd.add_argument(
+        "--code",
+        type=str,
+        help="one two-character CAT opcode; e.g. FA",
+    )
     widths = commands.add_parser(
         "cw-width", help="cross-check the two CW width lookups"
     )
@@ -149,6 +158,20 @@ def run(args):
                     ],
                     check=True,
                 )
+        return 0
+
+    if args.command == "cat":
+        rows = cat.commands(image)
+        want = args.code.upper() if args.code is not None else None
+        lines = [
+            f"{r.index:3}  {r.code}  MAIN {r.handler:#08x}"
+            + ("  stub" if r.stub else "")
+            for r in rows
+            if want is None or r.code == want
+        ]
+        if not lines:
+            raise ValueError(f"no cat command {args.code!r}")
+        print("\n".join(lines))
         return 0
 
     if args.command == "menus":

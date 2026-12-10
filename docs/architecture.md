@@ -6,7 +6,7 @@ The **Yaesu FT-891** is a compact HF / 50 MHz amateur radio transceiver. Inside,
 
 | Board | Menu `18-0x` label | Stock version (Dec 2022) | Processor | Decoded flash | Role in the radio |
 | --- | --- | --- | --- | ---: | --- |
-| **MAIN** | `18-01 MAIN` | `01-10` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Holds radio state, menus, VFOs (tuning registers), CAT (computer-aided transceiver) control, and queues settings for DSP. |
+| **MAIN** | `18-01 MAIN` | `01-10` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Holds radio state, menus, VFOs (tuning registers), CAT (computer-aided transceiver) control ([MAIN CAT commands](cat.md)), and queues settings for DSP. |
 | **PANEL** | `18-03 LCD` | `01-01` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Scans front-panel buttons, rotary encoders, and ADC channel `AN0`, drives LEDs/backlight PWM, and renders MAIN's payloads to the 160×48 monochrome LCD ([PANEL 01-01 firmware](panel.md)). |
 | **DSP** | `18-02 DSP` | `02-05` | Texas Instruments TMS320C674x (C6000, little-endian) | Not yet decoded here (`124,260 B` `.dat`) | Performs audio and IF (intermediate-frequency) digital signal processing (filtering, noise reduction, etc.). |
 
@@ -45,7 +45,7 @@ Encoded .SFL wrappers (MAIN / PANEL) + DSP .dat
    │  offline decode (ft891patch decode / decode_sfl.py)
    ▼
 Decoded 393,216-byte .bin images (MAIN / PANEL)
-   ├──► mise run study menus / functions / cw-width
+   ├──► mise run study menus / functions / cat / cw-width
    ├──► mise run ghidra-project  ──► private .gpr/.rep (for interactive Ghidra)
    ├──► mise run decomp-export   ──► private decomp repo ──(aggregate counts only)──► data/progress/*.toml
    └──► mise run build-patch --image  ──► private 891flash JSON (adds stock expect bytes)

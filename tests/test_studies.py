@@ -7,7 +7,7 @@ from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from ft891study import __main__ as cli
-from ft891study import cw
+from ft891study import cat, cw
 from ft891study import panel_ui as ui
 
 
@@ -31,6 +31,22 @@ def fictional_image():
     words = [90 + 7 * i for i in range(17)]
     for start in (cw.CW_WORDS, cw.DISPLAY_WORDS + 14):
         struct.pack_into(">17H", b, start, *words)
+    # Fictional 121-entry CAT table with distinct synthetic opcodes and handlers.
+    struct.pack_into(">H", b, cat.TABLE_MAX_INDEX, cat.COMMAND_COUNT - 1)
+    for i in range(cat.COMMAND_COUNT):
+        code = f"{chr(ord('A') + i // 26)}{chr(ord('A') + i % 26)}".encode("ascii")
+        b[cat.COMMAND_TABLE + i * 2 : cat.COMMAND_TABLE + (i + 1) * 2] = code
+        handler = 0x1A000 + i * 8
+        struct.pack_into(">I", b, cat.HANDLER_TABLE + i * 4, handler)
+        if i == 5:
+            # 4-byte bra to ERROR_HANDLER (stub)
+            disp = cat.ERROR_HANDLER - (handler + 4)
+            struct.pack_into(">2sh", b, handler, b"\x58\x00", disp)
+        elif i == 6:
+            # 4-byte bra to a different address (not an error stub)
+            struct.pack_into(">2sh", b, handler, b"\x58\x00", 16)
+        else:
+            b[handler : handler + 2] = b"\x54\x70"  # rts
     return b
 
 
@@ -111,3 +127,63 @@ class StudyTests(unittest.TestCase):
             self.assertEqual(len(out.getvalue().splitlines()), 1)
             with self.assertRaisesRegex(ValueError, "no menus"):
                 cli.run(cli.parser().parse_args(["menus", "file", "--id", "99-99"]))
+
+    def test_cat_reads_commands_and_identifies_error_stubs(self):
+        rows = cat.commands(self.image)
+        self.assertEqual(len(rows), cat.COMMAND_COUNT)
+        self.assertEqual(
+            (rows[0].code, rows[0].handler, rows[0].stub), ("AA", 0x1A000, False)
+        )
+        self.assertEqual(
+            (rows[5].code, rows[5].handler, rows[5].stub), ("AF", 0x1A028, True)
+        )
+        self.assertEqual(
+            (rows[6].code, rows[6].handler, rows[6].stub), ("AG", 0x1A030, False)
+        )
+
+    def test_cat_rejects_malformed_tables(self):
+        # Wrong count
+        bad = self.image.copy()
+        struct.pack_into(">H", bad, cat.TABLE_MAX_INDEX, cat.COMMAND_COUNT)
+        with self.assertRaisesRegex(ValueError, "count"):
+            cat.commands(bad)
+        # Duplicate code
+        bad = self.image.copy()
+        bad[cat.COMMAND_TABLE + 2 : cat.COMMAND_TABLE + 4] = b"AA"
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            cat.commands(bad)
+        # Invalid ASCII code
+        bad = self.image.copy()
+        bad[cat.COMMAND_TABLE : cat.COMMAND_TABLE + 2] = b"a1"
+        with self.assertRaisesRegex(ValueError, "invalid CAT command code"):
+            cat.commands(bad)
+        # Non-ASCII byte
+        bad = self.image.copy()
+        bad[cat.COMMAND_TABLE] = 0xFF
+        with self.assertRaisesRegex(ValueError, "non-ASCII"):
+            cat.commands(bad)
+        # Odd (unaligned) handler address
+        bad = self.image.copy()
+        struct.pack_into(">I", bad, cat.HANDLER_TABLE, 0x1A001)
+        with self.assertRaisesRegex(ValueError, "invalid handler"):
+            cat.commands(bad)
+        # Out-of-bounds handler address
+        bad = self.image.copy()
+        struct.pack_into(">I", bad, cat.HANDLER_TABLE, len(bad) + 4)
+        with self.assertRaisesRegex(ValueError, "invalid handler"):
+            cat.commands(bad)
+        # Truncated image
+        with self.assertRaisesRegex(ValueError, "too small"):
+            cat.commands(self.image[: cat.COMMAND_TABLE])
+
+    def test_cat_cli_filter_and_no_match(self):
+        with patch("ft891study.stock.read_main", return_value=self.image):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(
+                    cli.run(cli.parser().parse_args(["cat", "file", "--code", "af"])),
+                    0,
+                )
+            self.assertEqual(out.getvalue().strip(), "5  AF  MAIN 0x01a028  stub")
+            with self.assertRaisesRegex(ValueError, "no cat command"):
+                cli.run(cli.parser().parse_args(["cat", "file", "--code", "ZZ"]))

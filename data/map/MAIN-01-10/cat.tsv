@@ -1,0 +1,253 @@
+address	size	kind	name	evidence	source	note
+0x191d8		code	cat_ai_flag_set	stock-binary	docs/cat.md	Sets Auto Information dirty bit in 0xff2e9f when AI (cat_control_flags bit 3) is enabled.
+0x19208		code	cat_rts_cts_update	stock-binary	docs/cat.md	Updates SCI4 flow-control output pin (io_p1dr bit 6) based on CAT queue readiness.
+0x19240		code	cat_rx_timeout_tick	stock-binary	docs/cat.md	Decrements CAT receive timeout counter and resets partial RX state on expiry.
+0x1926c		code	cat_command_poll	stock-binary	docs/cat.md	Dequeues one CAT command from cat_rx_queue, matches against cat_command_table, and calls cat_command_dispatch.
+0x19354		code	cat_send_ack	stock-binary	docs/cat.md	Queues two-byte A; acknowledgement reply on SCI4 (used by SP service writes).
+0x19358		label	cat_send_error	stock-binary	ft891study/cat.py	Secondary entry inside cat_send_ack queuing the two-byte ?; CAT error reply.
+0x193a0		code	cat_command_dispatch	stock-binary	docs/cat.md	121-way inline switch dispatcher for all CAT commands via cat_handler_table.
+0x193b2	2	label	cat_handler_table_max	stock-binary	ft891study/cat.py	Inline switch maximum index (120, giving 121 entries) preceding cat_handler_table; typed by InlineH8sx.
+0x193b4	484	label	cat_handler_table	stock-binary	ft891study/cat.py	121 big-endian 32-bit handler addresses paired with cat_command_table; typed by InlineH8sx.
+0x19598	242	data	cat_command_table	stock-binary	ft891study/cat.py	121 two-character ASCII CAT opcodes scanned by cat_command_poll.
+0x1968a		label	cat_cmd_zz	stock-binary	docs/cat.md	CAT command ZZ (index 118): Undocumented CAT command: ZZPE0891 service trigger.
+0x19716		code	cat_is_ascii_digit	stock-binary	docs/cat.md	Checks whether a CAT parameter byte is an ASCII decimal digit 0..9.
+0x19728		label	cat_cmd_jp	stock-binary	docs/cat.md	CAT command JP (index 117): Undocumented CAT command: JP0891 hardware jumper/configuration bytes.
+0x198d0		code	cat_is_ascii_hex	stock-binary	docs/cat.md	Checks whether a CAT parameter byte is an uppercase ASCII hex digit 0..9 or A..F.
+0x198ea		code	cat_hex_to_nibble	stock-binary	docs/cat.md	Converts one uppercase ASCII hex digit to a 4-bit value (used by JP).
+0x198f6		code	cat_nibble_to_hex	stock-binary	docs/cat.md	Converts a 4-bit nibble to an uppercase ASCII hex digit (used by JP).
+0x19902		label	cat_cmd_ab	stock-binary	docs/cat.md	CAT command AB (index 0): CAT 1909-C p. 4 (VFO-A to VFO-B).
+0x1990e		label	cat_cmd_ac	stock-binary	docs/cat.md	CAT command AC (index 1): CAT 1909-C p. 4 (Antenna Tuner Control).
+0x1999c		label	cat_cmd_ag	stock-binary	docs/cat.md	CAT command AG (index 2): CAT 1909-C p. 4 (AF Gain).
+0x19a38		code	cat_get_af_gain	stock-binary	docs/cat.md	Returns cat_af_gain_value when CAT override bit 7 is set, else active_af_gain_value (AG, CAT p. 4).
+0x19a50		label	cat_cmd_ai	stock-binary	docs/cat.md	CAT command AI (index 3): CAT 1909-C p. 4 (Auto Information).
+0x19aa6		label	cat_cmd_am	stock-binary	docs/cat.md	CAT command AM (index 4): CAT 1909-C p. 4 (VFO-A to Memory Channel).
+0x19ab2		label	cat_cmd_an	stock-binary	docs/cat.md	CAT command AN (index 5): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x19ab6		label	cat_cmd_ba	stock-binary	docs/cat.md	CAT command BA (index 6): CAT 1909-C p. 4 (VFO-B to VFO-A).
+0x19ac2		label	cat_cmd_bc	stock-binary	docs/cat.md	CAT command BC (index 7): CAT 1909-C p. 4 (Auto Notch).
+0x19b28		label	cat_cmd_bd	stock-binary	docs/cat.md	CAT command BD (index 8): CAT 1909-C p. 4 (Band Down).
+0x19b52		label	cat_cmd_bg	stock-binary	docs/cat.md	CAT command BG (index 9): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x19b56		label	cat_cmd_bi	stock-binary	docs/cat.md	CAT command BI (index 10): CAT 1909-C p. 5 (Break-In).
+0x19bfa		label	cat_cmd_bm	stock-binary	docs/cat.md	CAT command BM (index 11): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x19bfe		label	cat_cmd_bp	stock-binary	docs/cat.md	CAT command BP (index 12): CAT 1909-C p. 5 (Manual Notch).
+0x19d14		label	cat_cmd_bs	stock-binary	docs/cat.md	CAT command BS (index 13): CAT 1909-C p. 5 (Band Select).
+0x19d8a		label	cat_cmd_bu	stock-binary	docs/cat.md	CAT command BU (index 14): CAT 1909-C p. 5 (Band Up).
+0x19db4		label	cat_cmd_by	stock-binary	docs/cat.md	CAT command BY (index 15): CAT 1909-C p. 5 (Busy).
+0x19de4		label	cat_cmd_cf	stock-binary	docs/cat.md	CAT command CF (index 16): CAT 1909-C p. 5 (Clarifier).
+0x19e80		label	cat_cmd_ch	stock-binary	docs/cat.md	CAT command CH (index 17): CAT 1909-C p. 5 (Channel Up/Down).
+0x19ec0		label	cat_cmd_cn	stock-binary	docs/cat.md	CAT command CN (index 18): CAT 1909-C pp. 5-6 (CTCSS/DCS Number).
+0x19fae		label	cat_cmd_co	stock-binary	docs/cat.md	CAT command CO (index 19): CAT 1909-C p. 6 (Contour / APF).
+0x1a180		code	cat_apf_apply	stock-binary	docs/cat.md	Applies APF enable state change from CO02 (CAT p. 6).
+0x1a194		code	cat_contour_apply	stock-binary	docs/cat.md	Applies Contour enable/frequency change from CO00/CO01 (CAT p. 6).
+0x1a19e		label	cat_cmd_cs	stock-binary	docs/cat.md	CAT command CS (index 20): CAT 1909-C p. 6 (CW Spot).
+0x1a1e8		label	cat_cmd_ct	stock-binary	docs/cat.md	CAT command CT (index 21): CAT 1909-C p. 6 (CTCSS Mode).
+0x1a2a2		code	cat_encode_ctcss_mode	stock-binary	docs/cat.md	Encodes vfo_rx_option_flags bits 6..4 as ASCII 0..3 for CT/IF/OI (CAT pp. 6, 10, 14).
+0x1a2cc		label	cat_cmd_da	stock-binary	docs/cat.md	CAT command DA (index 22): CAT 1909-C p. 6 (Dimmer).
+0x1a476		label	cat_cmd_dn	stock-binary	docs/cat.md	CAT command DN (index 23): CAT 1909-C p. 7 (Mic Down).
+0x1a49a		label	cat_cmd_dp	stock-binary	docs/cat.md	CAT command DP (index 24): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a49e		label	cat_cmd_ds	stock-binary	docs/cat.md	CAT command DS (index 25): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a4a2		label	cat_cmd_dt	stock-binary	docs/cat.md	CAT command DT (index 26): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a4a6		label	cat_cmd_ed	stock-binary	docs/cat.md	CAT command ED (index 27): CAT 1909-C p. 7 (Encoder Down).
+0x1a532		label	cat_cmd_ek	stock-binary	docs/cat.md	CAT command EK (index 28): CAT 1909-C p. 7 (ENT Key).
+0x1a53e		label	cat_cmd_em	stock-binary	docs/cat.md	CAT command EM (index 29): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a542		label	cat_cmd_en	stock-binary	docs/cat.md	CAT command EN (index 30): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a546		label	cat_cmd_eu	stock-binary	docs/cat.md	CAT command EU (index 31): CAT 1909-C p. 7 (Encoder Up).
+0x1a558		label	cat_cmd_ex	stock-binary	docs/cat.md	CAT command EX (index 32): CAT 1909-C pp. 7-9 (Menu).
+0x1a5fe		label	cat_cmd_fa	stock-binary	docs/cat.md	CAT command FA (index 33): CAT 1909-C p. 9 (Frequency VFO-A).
+0x1a6f4		code	cat_format_active_freq	stock-binary	docs/cat.md	Converts active_vfo_freq_hz to 9 ASCII digits for IF/OI/MR/MT (CAT pp. 10, 12, 14).
+0x1a72c		code	cat_format_bcd_freq	stock-binary	docs/cat.md	Formats 4-byte BCD cat_freq_bcd_scratch as 0 plus 8 ASCII digits for FA/FB (CAT p. 9).
+0x1a754		label	cat_cmd_fb	stock-binary	docs/cat.md	CAT command FB (index 34): CAT 1909-C p. 9 (Frequency VFO-B).
+0x1a770		label	cat_cmd_fi	stock-binary	docs/cat.md	CAT command FI (index 35): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a774		label	cat_cmd_fk	stock-binary	docs/cat.md	CAT command FK (index 36): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a778		label	cat_cmd_fo	stock-binary	docs/cat.md	CAT command FO (index 37): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a77c		label	cat_cmd_fr	stock-binary	docs/cat.md	CAT command FR (index 38): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a780		label	cat_cmd_fs	stock-binary	docs/cat.md	CAT command FS (index 39): CAT 1909-C p. 10 (Fast Step).
+0x1a7d8		label	cat_cmd_ft	stock-binary	docs/cat.md	CAT command FT (index 40): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a7dc		label	cat_cmd_gt	stock-binary	docs/cat.md	CAT command GT (index 41): CAT 1909-C p. 10 (AGC Function).
+0x1a89a		label	cat_cmd_hr	stock-binary	docs/cat.md	CAT command HR (index 42): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a89e		label	cat_cmd_hw	stock-binary	docs/cat.md	CAT command HW (index 43): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1a8a2		label	cat_cmd_id	stock-binary	docs/cat.md	CAT command ID (index 44): CAT 1909-C p. 10 (Identification; also undocumented ID0891).
+0x1a99c		label	cat_cmd_if	stock-binary	docs/cat.md	CAT command IF (index 45): CAT 1909-C p. 10 (Information).
+0x1aada		label	cat_cmd_is	stock-binary	docs/cat.md	CAT command IS (index 46): CAT 1909-C p. 10 (IF-Shift).
+0x1ac1c		label	cat_cmd_kc	stock-binary	docs/cat.md	CAT command KC (index 47): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1ac20		label	cat_cmd_km	stock-binary	docs/cat.md	CAT command KM (index 48): CAT 1909-C p. 10 (Keyer Memory).
+0x1acd4		label	cat_cmd_kp	stock-binary	docs/cat.md	CAT command KP (index 49): CAT 1909-C p. 10 (Key Pitch).
+0x1ad54		label	cat_cmd_kr	stock-binary	docs/cat.md	CAT command KR (index 50): CAT 1909-C p. 11 (Keyer).
+0x1add4		label	cat_cmd_ks	stock-binary	docs/cat.md	CAT command KS (index 51): CAT 1909-C p. 11 (Key Speed).
+0x1ae66		label	cat_cmd_ky	stock-binary	docs/cat.md	CAT command KY (index 52): CAT 1909-C p. 11 (CW Keying).
+0x1aeda		label	cat_cmd_lk	stock-binary	docs/cat.md	CAT command LK (index 53): CAT 1909-C p. 11 (Lock).
+0x1af36		label	cat_cmd_lm	stock-binary	docs/cat.md	CAT command LM (index 54): CAT 1909-C p. 11 (Load Message).
+0x1b014		label	cat_cmd_ma	stock-binary	docs/cat.md	CAT command MA (index 55): CAT 1909-C p. 11 (Memory Channel to VFO-A).
+0x1b024		label	cat_cmd_mb	stock-binary	docs/cat.md	CAT command MB (index 56): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1b028		label	cat_cmd_mc	stock-binary	docs/cat.md	CAT command MC (index 57): CAT 1909-C p. 11 (Memory Channel).
+0x1b16e		code	cat_format_memory_channel	stock-binary	docs/cat.md	Formats active memory channel (001..099 or cat_special_memory_names) for MC/IF/OI/MR (CAT pp. 10-12, 14).
+0x1b1c8	96	data	cat_special_memory_names	stock-binary	docs/cat.md	32 three-character special memory names (P1L-P9U, 501-513, EMG) used by MC/MR/MW/MT.
+0x1b228		label	cat_cmd_md	stock-binary	docs/cat.md	CAT command MD (index 58): CAT 1909-C p. 11 (Operating Mode).
+0x1b2c8		code	cat_encode_mode_char	stock-binary	docs/cat.md	Encodes operating_mode and cw_narrow_flags as CAT MD mode character (CAT pp. 10-11, 14).
+0x1b2f8	12	data	cat_mode_chars	stock-binary	docs/cat.md	Operating-mode index to CAT MD character table (123754698CA).
+0x1b304		label	cat_cmd_mg	stock-binary	docs/cat.md	CAT command MG (index 59): CAT 1909-C p. 12 (Mic Gain).
+0x1b472		code	cat_get_mode_mic_gain	stock-binary	docs/cat.md	Selects active mode's mic gain byte (ssb/data/am/fm_mic_gain) by operating_mode (MG, CAT p. 12).
+0x1b4d0		label	cat_cmd_mk	stock-binary	docs/cat.md	CAT command MK (index 60): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1b4d4		label	cat_cmd_ml	stock-binary	docs/cat.md	CAT command ML (index 61): CAT 1909-C p. 12 (Monitor Level).
+0x1b5be		label	cat_cmd_mr	stock-binary	docs/cat.md	CAT command MR (index 62): CAT 1909-C p. 12 (Memory Channel Read).
+0x1b69a		label	cat_cmd_ms	stock-binary	docs/cat.md	CAT command MS (index 63): CAT 1909-C p. 12 (Meter Switch).
+0x1b6fc	6	data	cat_ms_to_internal_meter	stock-binary	docs/cat.md	CAT MS meter code (0..4) to internal TX meter selector index table.
+0x1b702	6	data	cat_internal_to_ms_meter	stock-binary	docs/cat.md	Internal TX meter selector index to CAT MS meter code table.
+0x1b708		label	cat_cmd_mt	stock-binary	docs/cat.md	CAT command MT (index 64): CAT 1909-C p. 12 (Memory Write & Tag; implements Read/Answer per p. 12 despite p. 3 summary table).
+0x1b772		label	cat_cmd_mw	stock-binary	docs/cat.md	CAT command MW (index 65): CAT 1909-C p. 13 (Memory Channel Write).
+0x1b850		code	cat_parse_memory_record	stock-binary	docs/cat.md	Validates and unpacks the 25-character MW/MT memory record payload (CAT pp. 12-13).
+0x1ba52		label	cat_cmd_mx	stock-binary	docs/cat.md	CAT command MX (index 66): CAT 1909-C p. 13 (MOX Set).
+0x1baa4		label	cat_cmd_na	stock-binary	docs/cat.md	CAT command NA (index 67): CAT 1909-C p. 13 (Narrow).
+0x1bb0a		label	cat_cmd_nb	stock-binary	docs/cat.md	CAT command NB (index 68): CAT 1909-C p. 13 (Noise Blanker Status).
+0x1bb70		label	cat_cmd_nl	stock-binary	docs/cat.md	CAT command NL (index 69): CAT 1909-C p. 13 (Noise Blanker Level).
+0x1bc1c		label	cat_cmd_nr	stock-binary	docs/cat.md	CAT command NR (index 70): CAT 1909-C p. 13 (Noise Reduction).
+0x1bca6		label	cat_cmd_oi	stock-binary	docs/cat.md	CAT command OI (index 71): CAT 1909-C p. 14 (Opposite Band Information).
+0x1bcb4		label	cat_cmd_os	stock-binary	docs/cat.md	CAT command OS (index 72): CAT 1909-C p. 14 (Offset / Repeater Shift).
+0x1bd54		label	cat_cmd_pa	stock-binary	docs/cat.md	CAT command PA (index 73): CAT 1909-C p. 14 (Pre-Amp / IPO).
+0x1bdbe		label	cat_cmd_pb	stock-binary	docs/cat.md	CAT command PB (index 74): CAT 1909-C p. 14 (Play Back).
+0x1be6e		label	cat_cmd_pc	stock-binary	docs/cat.md	CAT command PC (index 75): CAT 1909-C p. 14 (Power Control).
+0x1bf1e		label	cat_cmd_pe	stock-binary	docs/cat.md	CAT command PE (index 76): Undocumented CAT command: parametric microphone EQ (Menus 15-01..15-18).
+0x1c3b8		label	cat_cmd_pl	stock-binary	docs/cat.md	CAT command PL (index 77): CAT 1909-C p. 14 (Speech Processor Level).
+0x1c446		label	cat_cmd_pr	stock-binary	docs/cat.md	CAT command PR (index 78): CAT 1909-C p. 14 (Speech Processor / Parametric EQ).
+0x1c51c		label	cat_cmd_ps	stock-binary	docs/cat.md	CAT command PS (index 79): CAT 1909-C p. 15 (Power Switch).
+0x1c54c		label	cat_cmd_qi	stock-binary	docs/cat.md	CAT command QI (index 80): CAT 1909-C p. 15 (QMB Store).
+0x1c558		label	cat_cmd_qr	stock-binary	docs/cat.md	CAT command QR (index 81): CAT 1909-C p. 15 (QMB Recall).
+0x1c564		label	cat_cmd_qs	stock-binary	docs/cat.md	CAT command QS (index 82): CAT 1909-C p. 15 (Quick Split).
+0x1c570		label	cat_cmd_ra	stock-binary	docs/cat.md	CAT command RA (index 83): CAT 1909-C p. 15 (RF Attenuator).
+0x1c5e2		label	cat_cmd_rc	stock-binary	docs/cat.md	CAT command RC (index 84): CAT 1909-C p. 15 (Clarifier Clear).
+0x1c604		label	cat_cmd_rd	stock-binary	docs/cat.md	CAT command RD (index 85): CAT 1909-C p. 15 (Clarifier Down).
+0x1c686		label	cat_cmd_rf	stock-binary	docs/cat.md	CAT command RF (index 86): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1c68a		label	cat_cmd_rg	stock-binary	docs/cat.md	CAT command RG (index 87): CAT 1909-C p. 15 (RF Gain).
+0x1c736		label	cat_cmd_ri	stock-binary	docs/cat.md	CAT command RI (index 88): CAT 1909-C p. 16 (Radio Information; also undocumented P1=C).
+0x1c7c0		label	cat_cmd_rl	stock-binary	docs/cat.md	CAT command RL (index 89): CAT 1909-C p. 16 (Noise Reduction Level).
+0x1c866		label	cat_cmd_rm	stock-binary	docs/cat.md	CAT command RM (index 90): CAT 1909-C p. 16 (Read Meter).
+0x1c8c2		label	cat_cmd_ro	stock-binary	docs/cat.md	CAT command RO (index 91): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1c8c6		label	cat_cmd_rs	stock-binary	docs/cat.md	CAT command RS (index 92): CAT 1909-C p. 16 (Radio Status).
+0x1c8ee		label	cat_cmd_rt	stock-binary	docs/cat.md	CAT command RT (index 93): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1c8f2		label	cat_cmd_ru	stock-binary	docs/cat.md	CAT command RU (index 94): CAT 1909-C p. 16 (Clarifier Up).
+0x1c974		label	cat_cmd_sc	stock-binary	docs/cat.md	CAT command SC (index 95): CAT 1909-C p. 16 (Scan).
+0x1ca0e		label	cat_cmd_sd	stock-binary	docs/cat.md	CAT command SD (index 96): CAT 1909-C p. 16 (CW Break-In Delay Time).
+0x1cac8		label	cat_cmd_sf	stock-binary	docs/cat.md	CAT command SF (index 97): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1cacc		label	cat_cmd_sh	stock-binary	docs/cat.md	CAT command SH (index 98): CAT 1909-C pp. 16-17 (Width).
+0x1cdb6		label	cat_cmd_sm	stock-binary	docs/cat.md	CAT command SM (index 99): CAT 1909-C p. 17 (S-Meter Reading).
+0x1ce02		label	cat_cmd_sq	stock-binary	docs/cat.md	CAT command SQ (index 100): CAT 1909-C p. 17 (Squelch Level).
+0x1ce9c		label	cat_cmd_st	stock-binary	docs/cat.md	CAT command ST (index 101): CAT 1909-C p. 17 (Split).
+0x1cee2		label	cat_cmd_sv	stock-binary	docs/cat.md	CAT command SV (index 102): CAT 1909-C p. 17 (Swap VFO).
+0x1ceee		label	cat_cmd_ts	stock-binary	docs/cat.md	CAT command TS (index 103): CAT 1909-C p. 17 (TXW).
+0x1cf4c		label	cat_cmd_tx	stock-binary	docs/cat.md	CAT command TX (index 104): CAT 1909-C p. 18 (TX Set).
+0x1cfaa		label	cat_cmd_ul	stock-binary	docs/cat.md	CAT command UL (index 105): CAT 1909-C p. 18 (PLL Unlock Status).
+0x1cfd2		label	cat_cmd_up	stock-binary	docs/cat.md	CAT command UP (index 106): CAT 1909-C p. 18 (Mic Up).
+0x1cff6		label	cat_cmd_vd	stock-binary	docs/cat.md	CAT command VD (index 107): CAT 1909-C p. 18 (VOX Delay Time).
+0x1d0c8		label	cat_cmd_vf	stock-binary	docs/cat.md	CAT command VF (index 108): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1d0cc		label	cat_cmd_vg	stock-binary	docs/cat.md	CAT command VG (index 109): CAT 1909-C p. 18 (VOX Gain).
+0x1d178		code	cat_get_vox_gain	stock-binary	docs/cat.md	Returns mic_vox_gain or data_vox_gain based on vox_select_flags bit 6 (VG, CAT p. 18).
+0x1d190		label	cat_cmd_vm	stock-binary	docs/cat.md	CAT command VM (index 110): CAT 1909-C pp. 3, 18 (VFO/Mem Toggle).
+0x1d19c		label	cat_cmd_vs	stock-binary	docs/cat.md	CAT command VS (index 111): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1d1a0		label	cat_cmd_vx	stock-binary	docs/cat.md	CAT command VX (index 112): CAT 1909-C p. 18 (VOX Status).
+0x1d204		label	cat_cmd_xt	stock-binary	docs/cat.md	CAT command XT (index 113): undocumented 4-byte stub branching to cat_send_error (0x19358).
+0x1d208		label	cat_cmd_zi	stock-binary	docs/cat.md	CAT command ZI (index 114): CAT 1909-C p. 18 (Zero In).
+0x1d214		label	cat_cmd_sp	stock-binary	docs/cat.md	CAT command SP (index 115): Undocumented CAT command: checksummed service/alignment/FRAM protocol.
+0x1d642		label	cat_cmd_ve	stock-binary	docs/cat.md	CAT command VE (index 116): Undocumented CAT command: VERAH065H firmware version query.
+0x1d830		label	cat_cmd_e0	stock-binary	docs/cat.md	CAT command E0 (index 119): Undocumented CAT command: 227-byte obfuscated settings dump.
+0x1d854		code	cat_encode_e0_dump	stock-binary	docs/cat.md	Encodes 200 settings bytes from 0xff8d66 into 227-byte obfuscated E0 reply.
+0x1d8a8		code	cat_decode_e0_dump	stock-binary	docs/cat.md	Verifies checksums and decodes an obfuscated E0 settings payload back into 0xff8d66.
+0x1d912		label	cat_cmd_e8	stock-binary	docs/cat.md	CAT command E8 (index 120): Undocumented CAT command: 10,570-byte obfuscated FRAM dump.
+0x1d93e		code	cat_encode_e8_dump	stock-binary	docs/cat.md	Reads 10,563 bytes from FRAM 0x273b and encodes the 10,570-byte obfuscated E8 reply.
+0x1d996		code	cat_decode_e8_dump	stock-binary	docs/cat.md	De-obfuscates and verifies checksum of an E8 FRAM dump payload.
+0x1d9d2		code	cat_init_from_fram	stock-binary	docs/cat.md	Loads cat_rate_and_emg_flags from FRAM 0x21b and initializes SCI4 for CAT.
+0x1d9ee		code	cat_sci4_init	stock-binary	docs/cat.md	Configures SCI4 (8N2, BRR from cat_rate_and_emg_flags bits 1..0) for CAT serial I/O.
+0xff2004	1	ram	dsp_version_major	stock-binary	docs/cat.md	DSP firmware major version formatted by undocumented VE (VERAH065H;).
+0xff2005	1	ram	dsp_version_minor	stock-binary	docs/cat.md	DSP firmware minor version formatted by undocumented VE (VERAH065H;).
+0xff2006	1	ram	panel_version_major	stock-binary	docs/cat.md	PANEL/LCD firmware major version formatted by undocumented VE (VERAH065H;).
+0xff2007	1	ram	panel_version_minor	stock-binary	docs/cat.md	PANEL/LCD firmware minor version formatted by undocumented VE (VERAH065H;).
+0xff200a	1	ram	jumper_config_hi	stock-binary	docs/cat.md	High hardware jumper/configuration byte read by undocumented JP0891;.
+0xff200b	1	ram	jumper_config_lo	stock-binary	docs/cat.md	Low hardware jumper/configuration byte (bits 4..0 writable) accessed by undocumented JP0891.
+0xff2017	1	ram	rx_busy_flags	stock-binary	docs/cat.md	Bit 0 reports RX BUSY (squelch open) status read by BY (CAT 1909-C p. 5).
+0xff2018	1	ram	mox_flags	stock-binary	docs/cat.md	Bit 6 controls MOX on/off state read and written by MX (CAT 1909-C p. 13).
+0xff2019	1	ram	cw_spot_flags	stock-binary	docs/cat.md	Bit 2 reports CW SPOT on/off status read by CS (CAT 1909-C p. 6).
+0xff2023	1	ram	radio_mode_flags	stock-binary	docs/cat.md	Bit 3 reports Normal (0) vs Menu (1) mode read by RS (CAT 1909-C p. 16); bit 7 gates SP alignment subcommands.
+0xff2026	1	ram	scan_status_flags	stock-binary	docs/cat.md	Bit 7=Scan on/off and bit 6=Scan direction (0=up, 1=down) read and written by SC (CAT 1909-C p. 16).
+0xff2034	1	ram	cat_control_flags	stock-binary	docs/cat.md	Bit 0=MT tag-read, bit 3=AI Auto Information (CAT p. 4), bit 5=CAT TX busy, bit 6=in dispatch, bit 7=CAT TX (TX, CAT p. 18).
+0xff2035	1	ram	cat_af_gain_override_flags	stock-binary	docs/cat.md	Bit 7 selects cat_af_gain_value override when set by AG (CAT 1909-C p. 4).
+0xff2036	1	ram	cat_rg_sq_override_flags	stock-binary	docs/cat.md	Bit 7 selects CAT RF gain override (RG, CAT p. 15); bit 3 selects CAT squelch override (SQ, CAT p. 17).
+0xff2037	1	ram	radio_led_status_flags	stock-binary	docs/cat.md	Bit 7=TX LED (RI A) and bit 6=RX LED (RI B) read by RI (CAT 1909-C p. 16).
+0xff2040	1	ram	dvs_status_flags	stock-binary	docs/cat.md	Bit 1=REC (RI 3) and bit 0=PLAY (RI 4) read by RI (CAT p. 16) and updated by LM/PB (CAT pp. 11, 14).
+0xff2072	1	ram	clarifier_flags	stock-binary	docs/cat.md	Bit 7=Clarifier on/off read and written by CF (CAT p. 5) and reported by IF/OI (CAT pp. 10, 14).
+0xff2073	1	ram	vfo_rx_option_flags	stock-binary	docs/cat.md	Bit 1=NB (NB, CAT p. 13), bits 3..2=repeater shift (OS, CAT p. 14), bits 6..4=CTCSS/DCS mode (CT, CAT p. 6).
+0xff2074	1	ram	rf_attenuator_flags	stock-binary	docs/cat.md	Bit 0=RF Attenuator on/off read and written by RA (CAT 1909-C p. 15).
+0xff2076	1	ram	preamp_and_tag_flags	stock-binary	docs/cat.md	Bit 1=Pre-amp IPO/AMP (PA, CAT p. 14); bit 7=memory alpha-tag active (MT, CAT p. 12).
+0xff2077	1	ram	noise_reduction_state	stock-binary	docs/cat.md	Bit 4=NR on/off (NR, CAT p. 13); bits 3..0=NR level 1..15 (RL, CAT p. 16).
+0xff2080	1	ram	ssb_narrow_width_code	stock-binary	docs/cat.md	SSB narrow bandwidth code written by SH (CAT 1909-C pp. 16-17).
+0xff2084	1	ram	cw_bkin_and_apf_flags	stock-binary	docs/cat.md	Bit 1=CW Break-In (BI, CAT p. 5); bit 5=APF on/off (CO02, CAT p. 6).
+0xff2094	1	ram	rtty_narrow_width_code	stock-binary	docs/cat.md	RTTY narrow bandwidth code written by SH (CAT 1909-C pp. 16-17).
+0xff2095	1	ram	rtty_normal_width_code	stock-binary	docs/cat.md	RTTY wide/normal bandwidth code written by SH (CAT 1909-C pp. 16-17).
+0xff209e	1	ram	data_narrow_width_code	stock-binary	docs/cat.md	DATA narrow bandwidth code written by SH (CAT 1909-C pp. 16-17).
+0xff209f	1	ram	data_normal_width_code	stock-binary	docs/cat.md	DATA wide/normal bandwidth code written by SH (CAT 1909-C pp. 16-17).
+0xff20b6	1	ram	ctcss_tone_index	stock-binary	docs/cat.md	CTCSS tone chart index 0..49 read and written by CN00 (CAT 1909-C pp. 5-6).
+0xff20b7	1	ram	dcs_code_index	stock-binary	docs/cat.md	DCS code chart index 0..103 read and written by CN01 (CAT 1909-C pp. 5-6).
+0xff20b8	2	ram	clarifier_offset_hz	stock-binary	docs/cat.md	Signed 16-bit clarifier offset (-9999..+9999 Hz) updated by RC/RD/RU and read by IF/OI (CAT pp. 10, 14-16).
+0xff20ba	4	ram	active_vfo_freq_hz	stock-binary	docs/cat.md	Active VFO binary frequency in Hz formatted by cat_format_active_freq for IF/OI/MR/MT (CAT pp. 10, 12, 14).
+0xff20be	12	ram	memory_alpha_tag	stock-binary	docs/cat.md	12-character ASCII memory tag written by MT and returned on MT read (CAT 1909-C p. 12).
+0xff2372	4	ram	vfo_a_freq_bcd	stock-binary	docs/cat.md	4-byte packed BCD VFO-A frequency read by FA (CAT 1909-C p. 9).
+0xff2376	4	ram	vfo_b_freq_bcd	stock-binary	docs/cat.md	4-byte packed BCD VFO-B frequency read by FB (CAT 1909-C p. 9).
+0xff23e0	2	ram	active_vox_delay_ms	stock-binary	docs/cat.md	Active VOX delay time in ms (30..3000) read by VD (CAT 1909-C p. 18).
+0xff241d	1	ram	cat_main_dial_steps	stock-binary	docs/cat.md	Step count (1..99) written by ED/EU with P1=0 for MAIN encoder (CAT 1909-C p. 7).
+0xff2420	1	ram	cat_multi_knob_steps	stock-binary	docs/cat.md	Step count (1..99) written by ED/EU with P1=8 for MULTI knob (CAT 1909-C p. 7).
+0xff2441	1	ram	active_cw_pitch_code	stock-binary	docs/cat.md	Active CW pitch code (0..75 for 300..1050 Hz) read by KP (CAT 1909-C p. 10).
+0xff2442	2	ram	active_cw_bkin_delay_ms	stock-binary	docs/cat.md	Active CW break-in delay in ms (30..3000) read by SD (CAT 1909-C p. 16).
+0xff244d	1	ram	active_af_gain_value	stock-binary	docs/cat.md	Current AF gain (0..255) returned by AG when CAT override is inactive (CAT 1909-C p. 4).
+0xff2c37	50	ram	cw_keyer_memory_buf	stock-binary	docs/cat.md	50-character CW keyer memory text buffer read and written by KM (CAT 1909-C p. 10).
+0xff2e9c	1	ram	dvs_channel_state	stock-binary	docs/cat.md	DVS voice recorder/playback channel index read by LM (0..5, CAT p. 11) and PB (6..11, CAT p. 14).
+0xff2ec2	2	ram	cat_tx_index	stock-binary	docs/cat.md	Current byte index into cat_tx_buffer streamed by SCI4 TXI4.
+0xff2ec4	2	ram	cat_tx_length	stock-binary	docs/cat.md	Total byte length of the outbound CAT reply in cat_tx_buffer.
+0xff2ec8	1	ram	cat_cmd_index	stock-binary	docs/cat.md	Matched CAT command index (0..120) stored by cat_command_poll for cat_command_dispatch.
+0xff5849		ram	cat_tx_buffer	stock-binary	docs/cat.md	Outbound CAT reply buffer streamed by SCI4 TXI4 (holds short replies and bulk SPARD/E0/E8 dumps).
+0xff81c8	60	ram	cat_cmd_buffer	stock-binary	docs/cat.md	Active 60-byte CAT command and reply staging buffer (0xff81c8..0xff8203).
+0xff8204	1	ram	cat_cmd_param_len	stock-binary	docs/cat.md	Parameter byte count of the active CAT command (excluding 2-char opcode and semicolon).
+0xff8205	1	ram	cat_rx_queue_count	stock-binary	docs/cat.md	Number of pending CAT commands queued in cat_rx_queue.
+0xff8206	1	ram	cat_rx_queue_head	stock-binary	docs/cat.md	Read slot index (0..29) into the 30-slot circular cat_rx_queue.
+0xff8207	1800	ram	cat_rx_queue	stock-binary	docs/cat.md	30-slot x 60-byte circular CAT command receive queue (0xff8207..0xff890e).
+0xff8938	1	ram	cat_af_gain_value	stock-binary	docs/cat.md	CAT-set AF gain (0..255) written by AG (CAT 1909-C p. 4).
+0xff8939	1	ram	cat_rf_gain_value	stock-binary	docs/cat.md	CAT-set RF gain (0..30) written by RG (CAT 1909-C p. 15).
+0xff893a	1	ram	cat_squelch_level	stock-binary	docs/cat.md	CAT-set squelch level (0..100) written by SQ (CAT 1909-C p. 17).
+0xff893b	1	ram	cat_memory_channel_req	stock-binary	docs/cat.md	0-based memory channel index parsed by MC/MR/MW/MT (CAT 1909-C pp. 11-13).
+0xff893c	1	ram	s_meter_value	stock-binary	docs/cat.md	S-meter reading (0..255) read by SM0 (CAT 1909-C p. 17).
+0xff8a29	1	ram	cw_keyer_playback_ch	stock-binary	docs/cat.md	0-based keyer/message playback channel (0..4) written by KY (CAT 1909-C p. 11).
+0xff8b8e	4	ram	cat_freq_bcd_scratch	stock-binary	docs/cat.md	4-byte packed BCD frequency scratch buffer used by FA/FB/IF/OI (CAT pp. 9-10, 14).
+0xff8cd0	1	ram	vfo_memory_mode_flags	stock-binary	docs/cat.md	VFO/Memory/MT/QMB/QMB-MT/PMS/HOME state bits read by IF/OI (CAT 1909-C pp. 10, 14).
+0xff8cd2	1	ram	fast_and_lock_flags	stock-binary	docs/cat.md	Bit 7=FAST step (FS, CAT p. 10); bit 5=VFO Dial Lock (LK, CAT p. 11).
+0xff8cd3	1	ram	proc_eq_and_split_flags	stock-binary	docs/cat.md	Bit 0=Parametric Mic EQ (PR1, CAT p. 14), bit 2=Speech Processor (PR0, CAT p. 14), bit 4=SPLIT (ST, CAT p. 17; RI C).
+0xff8cd4	1	ram	vox_and_keyer_flags	stock-binary	docs/cat.md	Bit 7=VOX on/off (VX, CAT p. 18); bit 6=CW Keyer on/off (KR, CAT p. 11).
+0xff8ce8	1	ram	cw_pitch_setting	stock-binary	docs/cat.md	Saved CW pitch code (0..75 for 300..1050 Hz) written by KP (CAT 1909-C p. 10).
+0xff8d12	1	ram	apf_freq_offset	stock-binary	docs/cat.md	Signed APF frequency offset (-25..+25 for -250..+250 Hz) read and written by CO03 (CAT 1909-C p. 6).
+0xff8d14	2	ram	alignment_item_number	stock-binary	docs/cat.md	16-bit alignment item number (< 226) read and written by undocumented SPN.
+0xff8d18	1	ram	cw_key_speed_wpm	stock-binary	docs/cat.md	CW keyer speed (4..60 WPM) written by KS (CAT 1909-C p. 11).
+0xff8d1a	1	ram	speech_proc_level	stock-binary	docs/cat.md	Speech processor compression level (0..100) read and written by PL (CAT 1909-C p. 14).
+0xff8d1f	1	ram	tx_meter_select	stock-binary	docs/cat.md	Low nibble selects TX meter (PO/ALC/SWR/COMP/ID) read and written by MS (CAT 1909-C p. 12).
+0xff8d8b	1	ram	dimmer_tx_and_backlit	stock-binary	docs/cat.md	High nibble=TX/BUSY dimmer (1..15), low nibble=backlight dimmer (1..15) accessed by DA (CAT 1909-C p. 6).
+0xff8d8c	1	ram	contrast_and_lcd_dimmer	stock-binary	docs/cat.md	High nibble=LCD contrast (1..15), low nibble=LCD dimmer (1..15) accessed by DA (CAT 1909-C p. 6).
+0xff8d9b	1	ram	cat_rate_and_emg_flags	stock-binary	docs/cat.md	Bits 1..0=CAT baud rate (Menu 05-06, CAT p. 7); bit 2=Emergency channel enable (MC/MR, Menu 16-23, CAT p. 9).
+0xff8dad	1	ram	vox_select_flags	stock-binary	docs/cat.md	Bit 6=VOX select (0=MIC, 1=DATA, Menu 16-16, CAT p. 9) tested by VD and VG (CAT p. 18).
+0xff8dae	2	ram	data_vox_delay_ms	stock-binary	docs/cat.md	DATA VOX delay time in ms (30..3000) written by VD when VOX select is DATA (CAT 1909-C p. 18).
+0xff8db0	1	ram	data_vox_gain	stock-binary	docs/cat.md	DATA VOX gain (0..100) read and written by VG when VOX select is DATA (CAT 1909-C p. 18).
+0xff8db3	1	ram	eq1_freq_and_bwth	stock-binary	docs/cat.md	EQ1 frequency (low nibble) and bandwidth (high nibble) accessed by PE (Menus 15-01/15-03, CAT p. 9).
+0xff8db4	1	ram	eq2_freq_and_bwth	stock-binary	docs/cat.md	EQ2 frequency (low nibble) and bandwidth (high nibble) accessed by PE (Menus 15-04/15-06, CAT p. 9).
+0xff8db5	1	ram	eq3_bwth_setting	stock-binary	docs/cat.md	EQ3 bandwidth (high nibble) accessed by PE (Menu 15-09, CAT p. 9).
+0xff8db8	1	ram	eq1_level_db	stock-binary	docs/cat.md	Signed EQ1 level (-20..+10 dB) accessed by PE (Menu 15-02, CAT p. 9).
+0xff8db9	1	ram	eq2_level_db	stock-binary	docs/cat.md	Signed EQ2 level (-20..+10 dB) accessed by PE (Menu 15-05, CAT p. 9).
+0xff8dba	1	ram	eq3_level_db	stock-binary	docs/cat.md	Signed EQ3 level (-20..+10 dB) accessed by PE (Menu 15-08, CAT p. 9).
+0xff8dbb	1	ram	peq1_freq_and_bwth	stock-binary	docs/cat.md	P-EQ1 frequency (low nibble) and bandwidth (high nibble) accessed by PE (Menus 15-10/15-12, CAT p. 9).
+0xff8dbc	1	ram	peq2_freq_and_bwth	stock-binary	docs/cat.md	P-EQ2 frequency (low nibble) and bandwidth (high nibble) accessed by PE (Menus 15-13/15-15, CAT p. 9).
+0xff8dbd	1	ram	peq3_bwth_setting	stock-binary	docs/cat.md	P-EQ3 bandwidth (high nibble) accessed by PE (Menu 15-18, CAT p. 9).
+0xff8dbe	1	ram	peq1_level_db	stock-binary	docs/cat.md	Signed P-EQ1 level (-20..+10 dB) accessed by PE (Menu 15-11, CAT p. 9).
+0xff8dbf	1	ram	peq2_level_db	stock-binary	docs/cat.md	Signed P-EQ2 level (-20..+10 dB) accessed by PE (Menu 15-14, CAT p. 9).
+0xff8dc0	1	ram	peq3_level_db	stock-binary	docs/cat.md	Signed P-EQ3 level (-20..+10 dB) accessed by PE (Menu 15-17, CAT p. 9).
+0xff8dc3	1	ram	eq3_freq_setting	stock-binary	docs/cat.md	EQ3 frequency (bits 4..0, 0..18) accessed by PE (Menu 15-07, CAT p. 9).
+0xff8dc4	1	ram	peq3_freq_setting	stock-binary	docs/cat.md	P-EQ3 frequency (bits 4..0, 0..18) accessed by PE (Menu 15-16, CAT p. 9).
+0xff8dc5	1	ram	nb_level_setting	stock-binary	docs/cat.md	Low nibble holds Noise Blanker level (0..10) read and written by NL (CAT 1909-C p. 13).
+0xff8dd4	1	ram	ssb_mic_gain	stock-binary	docs/cat.md	SSB microphone gain (0..100) read and written by MG (CAT p. 12; Menu 16-07, p. 9).
+0xff8dd5	1	ram	data_mic_gain	stock-binary	docs/cat.md	DATA microphone gain (0..100) read and written by MG (CAT p. 12; Menu 16-10, p. 9).
+0xff8dd6	1	ram	am_mic_gain	stock-binary	docs/cat.md	AM microphone gain (0..100) read and written by MG (CAT p. 12; Menu 16-08, p. 9).
+0xff8dd7	1	ram	fm_mic_gain	stock-binary	docs/cat.md	FM microphone gain (0..100) read and written by MG (CAT p. 12; Menu 16-09, p. 9).
+0xff8dfc	2	ram	cw_bkin_delay_setting_ms	stock-binary	docs/cat.md	CW break-in delay setting in ms (30..3000) written by SD (CAT 1909-C p. 16).
+0xff8e02	2	ram	mic_vox_delay_ms	stock-binary	docs/cat.md	MIC VOX delay time in ms (30..3000) written by VD when VOX select is MIC (CAT 1909-C p. 18).
+0xff8e04	1	ram	mic_vox_gain	stock-binary	docs/cat.md	MIC VOX gain (0..100) read and written by VG when VOX select is MIC (CAT 1909-C p. 18).
