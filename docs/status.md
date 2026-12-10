@@ -53,11 +53,11 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 
 | Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **MAIN 01-10** | 373 | 36 | 8 | 0 | 94\* | 511 |
+| **MAIN 01-10** | 373 | 288 | 8 | 0 | 94\* | 763 |
 | **PANEL 01-01** | 373 | 358 | 28 | 0 | 3 | 762 |
 | **DSP 02-05** | 0 | 0 | 0 | 0 | 0 | 0 |
 
-*\*In MAIN `01-10`, 94 of the 117 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
+*\*In MAIN `01-10`, 94 of the 369 non-register/vector rows come from `fventuri/891flash` patch documentation and have not yet been independently verified here — including 19+ patch-cave placement records (unused erased `0xFF` flash space allocated to community patches at `0x2f130`–`0x2fe00`) and patch scratch RAM (`0xff8f00`–`0xff8f20`).*
 
 ## Subsystem comprehension matrix
 
@@ -73,7 +73,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 | CW WIDTH selection & request cache | `MAIN-01-10.tsv` | Modeled | `cpu` | [CW WIDTH](studies/cw-width.md), [`c/cw_width.c`](../c/cw_width.c) | Whether physical DSP preserves audio passband on `CW → SSB → CW`; meaning of bit 7 on the selector's status byte. |
 | Main task loop, mode keys, IF-shift, band/quick-dial, WAIT, voltmeter, scope hooks | `MAIN-01-10.tsv` | Anchored | `upstream` | [Voltmeter C](studies/voltmeter-c.md) (42 B MAIN asm) | Full control flow and independent verification of upstream hook/RAM notes. |
 | Core utilities (44 of 47 high-fan-in functions) | — | Unmapped | — | — | Shared memcpy/string/math/queue/locking primitives called across MAIN. |
-| CAT command parser & handlers | — | Unmapped | — | — | Full command table, parsing, and reply formatting (only 3 upstream hook addresses anchored). |
+| CAT command parser & handlers | `MAIN-01-10/cat.tsv` | Mapped | `stock-binary` / `manual` | [MAIN CAT commands](cat.md), [`cat.py`](../ft891study/cat.py) | Per-item menu handlers behind `EX` (`0x15a84`/`0x17036`) and runtime/hardware effects beyond direct CAT state. |
 | DSP serial/control protocol | — | Unmapped | — | — | Wire framing, queueing, acknowledgment, and filter/mode command set. |
 | RF frontend, PLL/VCO, TX/RX, ADC/ALC/SWR, EEPROM/FRAM, CW keyer, tuner | — | Unmapped | — | — | ~96% of MAIN code and ~96% of referenced RAM. |
 
