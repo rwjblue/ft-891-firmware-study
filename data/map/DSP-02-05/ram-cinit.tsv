@@ -1,0 +1,124 @@
+address	size	kind	name	evidence	source	note
+0x1182b110	1164	ram	dsp_apf_table_0	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 0 (1164 B) used by dsp_apf_init.
+0x1182b5a0	1164	ram	dsp_apf_table_1	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 1 (1164 B) used by dsp_apf_init.
+0x1182ba30	756	ram	dsp_apf_table_2	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 2 (756 B) used by dsp_apf_init.
+0x1182bd28	756	ram	dsp_apf_table_3	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 3 (756 B) used by dsp_apf_init.
+0x1182c020	404	ram	dsp_apf_table_4	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 4 (404 B) used by dsp_apf_init.
+0x1182c1b8	404	ram	dsp_apf_table_5	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 5 (404 B) used by dsp_apf_init.
+0x1182c350	364	ram	dsp_apf_table_6	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 6 (364 B) used by dsp_apf_init.
+0x1182cfdc	4	ram	c6xabi_errno	stock-binary	docs/dsp.md	TI C6000 RTS math errno variable written on domain/range errors in c6xabi math routines.
+0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	stock-binary	docs/dsp.md	21-entry float LSB RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_lsb_width.
+0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	stock-binary	docs/dsp.md	21-entry float USB RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_usb_width.
+0x1182d090	84	ram	dsp_rx_if_ssb_hi_edge_hz_table	stock-binary	docs/dsp.md	21-entry float SSB RX IF upper-edge frequency table (Hz) indexed by dsp_rx_if_filter_ssb_build.
+0x1182d0e8	84	ram	dsp_rx_if_ssb_lo_edge_hz_table	stock-binary	docs/dsp.md	21-entry float SSB RX IF lower-edge/reference frequency table (Hz) loaded into dsp_rx_if_filter_desc_ptr.
+0x1182d140	68	ram	dsp_rx_if_cw_center_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
+0x1182d188	68	ram	dsp_rx_if_cw_hi_edge_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF upper-edge frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
+0x1182d1d0	68	ram	dsp_rx_if_cw_lo_edge_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF lower-edge frequency table (Hz) loaded into dsp_rx_if_filter_desc_ptr.
+0x1182d218	84	ram	dsp_rx_if_lsb_bw_table	stock-binary	docs/dsp.md	21-entry float LSB RX IF bandwidth/scale table loaded into dsp_rx_if_filter_coeff_ptr by dsp_rx_if_filter_lsb_width.
+0x1182d270	84	ram	dsp_rx_if_usb_bw_table	stock-binary	docs/dsp.md	21-entry float USB RX IF bandwidth/scale table loaded into dsp_rx_if_filter_coeff_ptr by dsp_rx_if_filter_usb_width.
+0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	stock-binary	docs/dsp.md	21-entry float CW/RTTY/DATA RX IF bandwidth/scale table loaded into dsp_rx_if_filter_coeff_ptr.
+0x1182d320	104	ram	dsp_rx_if_cw_proto0_b	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad numerator coefficients (.cinit 104 B).
+0x1182d388	192	ram	dsp_rx_if_cw_proto0_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad denominator coefficients (.cinit 192 B).
+0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 0 biquad numerator coefficients (.cinit 56 B).
+0x1182d480	96	ram	dsp_rx_if_ssb_proto0_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 0 biquad denominator coefficients (.cinit 96 B).
+0x1182d4e0	104	ram	dsp_rx_if_cw_proto1_b	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad numerator coefficients (.cinit 104 B).
+0x1182d548	192	ram	dsp_rx_if_cw_proto1_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad denominator coefficients (.cinit 192 B).
+0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad numerator coefficients (.cinit 56 B).
+0x1182d640	96	ram	dsp_rx_if_ssb_proto1_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad denominator coefficients (.cinit 96 B).
+0x1182d6a0	104	ram	dsp_rx_if_am_filt0_b	stock-binary	docs/dsp.md	AM RX IF filter 0 (24-section) biquad numerator coefficients pointed to by dsp_rx_if_am_b_ptrs[0].
+0x1182d708	192	ram	dsp_rx_if_am_filt0_a	stock-binary	docs/dsp.md	AM RX IF filter 0 (24-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[0].
+0x1182d7c8	68	ram	dsp_rx_if_am_filt1_b	stock-binary	docs/dsp.md	AM RX IF filter 1 (15-section) biquad numerator coefficients pointed to by dsp_rx_if_am_b_ptrs[1].
+0x1182d810	120	ram	dsp_rx_if_am_filt1_a	stock-binary	docs/dsp.md	AM RX IF filter 1 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[1].
+0x1182d888	68	ram	dsp_rx_if_am_filt2_b	stock-binary	docs/dsp.md	AM RX IF filter 2 (15-section) biquad numerator coefficients pointed to by dsp_rx_if_am_b_ptrs[2].
+0x1182d8d0	120	ram	dsp_rx_if_am_filt2_a	stock-binary	docs/dsp.md	AM RX IF filter 2 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[2].
+0x1182d948	68	ram	dsp_rx_if_am_filt3_b	stock-binary	docs/dsp.md	AM RX IF filter 3 (15-section) biquad numerator coefficients pointed to by dsp_rx_if_am_b_ptrs[3].
+0x1182d990	120	ram	dsp_rx_if_am_filt3_a	stock-binary	docs/dsp.md	AM RX IF filter 3 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[3].
+0x1182da08	8	ram	dsp_rx_if_am_stage_counts	stock-binary	docs/dsp.md	4-entry uint16 AM RX IF biquad section-count table (24, 15, 15, 15) read by dsp_rx_if_filter_am_width.
+0x1182da10	16	ram	dsp_rx_if_am_b_ptrs	stock-binary	docs/dsp.md	4-entry pointer table to AM RX IF biquad numerator tables read by dsp_rx_if_filter_am_width.
+0x1182da20	16	ram	dsp_rx_if_am_a_ptrs	stock-binary	docs/dsp.md	4-entry pointer table to AM RX IF biquad denominator tables read by dsp_rx_if_filter_am_width.
+0x1182da30	36	ram	dsp_rx_if_fm_filt0_b	stock-binary	docs/dsp.md	FM RX IF filter 0 (7-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[0].
+0x1182da58	56	ram	dsp_rx_if_fm_filt0_a	stock-binary	docs/dsp.md	FM RX IF filter 0 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[0].
+0x1182da90	36	ram	dsp_rx_if_fm_filt1_b	stock-binary	docs/dsp.md	FM RX IF filter 1 (7-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[1].
+0x1182dab8	56	ram	dsp_rx_if_fm_filt1_a	stock-binary	docs/dsp.md	FM RX IF filter 1 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[1].
+0x1182daf0	44	ram	dsp_rx_if_fm_filt2_b	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[2].
+0x1182db20	72	ram	dsp_rx_if_fm_filt2_a	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[2].
+0x1182db68	6	ram	dsp_rx_if_fm_stage_counts	stock-binary	docs/dsp.md	3-entry uint16 FM RX IF biquad section-count table (7, 7, 9) read by dsp_rx_if_filter_fm_width.
+0x1182db70	12	ram	dsp_rx_if_fm_b_ptrs	stock-binary	docs/dsp.md	3-entry pointer table to FM RX IF biquad numerator tables read by dsp_rx_if_filter_fm_width.
+0x1182db80	12	ram	dsp_rx_if_fm_a_ptrs	stock-binary	docs/dsp.md	3-entry pointer table to FM RX IF biquad denominator tables read by dsp_rx_if_filter_fm_width.
+0x1182e4f0	48	ram	dsp_ctcss_biquad_b	stock-binary	docs/dsp.md	CTCSS 4-section biquad numerator coefficients (12 floats) used by dsp_ctcss_tap_run.
+0x1182e520	32	ram	dsp_ctcss_biquad_a	stock-binary	docs/dsp.md	CTCSS 4-section biquad denominator coefficients (8 floats) used by dsp_ctcss_tap_run.
+0x11830f08	12	ram	dsp_nb_biquad_b	stock-binary	docs/dsp.md	IF Noise Blanker 1-section biquad numerator coefficients (3 floats) used by dsp_nb_run.
+0x11830f18	8	ram	dsp_nb_biquad_a	stock-binary	docs/dsp.md	IF Noise Blanker 1-section biquad denominator coefficients (2 floats) used by dsp_nb_run.
+0x11830f68	108	ram	dsp_rx_if_post_biquad_b	stock-binary	docs/dsp.md	RX IF 9-section biquad numerator coefficients (27 floats) used by dsp_rx_if_filter_apply.
+0x11830fd8	72	ram	dsp_rx_if_post_biquad_a	stock-binary	docs/dsp.md	RX IF 9-section biquad denominator coefficients (18 floats) used by dsp_rx_if_filter_apply.
+0x11831150	144	ram	dsp_af_fir_71tap_coeffs	stock-binary	docs/dsp.md	71-tap AF resampler FIR coefficient table (.cinit 144 B) passed to dsp_fir_init in dsp_af_fir_resampler_reset.
+0x11831600	96	ram	dsp_tx_passband_filt0_b	stock-binary	docs/dsp.md	TX passband filter 0 (8-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[0].
+0x11831660	64	ram	dsp_tx_passband_filt0_a	stock-binary	docs/dsp.md	TX passband filter 0 (8-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[0].
+0x118316a0	96	ram	dsp_tx_passband_filt1_b	stock-binary	docs/dsp.md	TX passband filter 1 (8-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[1].
+0x11831700	64	ram	dsp_tx_passband_filt1_a	stock-binary	docs/dsp.md	TX passband filter 1 (8-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[1].
+0x11831740	108	ram	dsp_tx_passband_filt2_b	stock-binary	docs/dsp.md	TX passband filter 2 (9-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[2].
+0x118317b0	72	ram	dsp_tx_passband_filt2_a	stock-binary	docs/dsp.md	TX passband filter 2 (9-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[2].
+0x118317f8	108	ram	dsp_tx_passband_filt3_b	stock-binary	docs/dsp.md	TX passband filter 3 (9-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[3].
+0x11831868	72	ram	dsp_tx_passband_filt3_a	stock-binary	docs/dsp.md	TX passband filter 3 (9-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[3].
+0x118318b0	132	ram	dsp_tx_passband_filt4_b	stock-binary	docs/dsp.md	TX passband filter 4 (11-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[4].
+0x11831938	88	ram	dsp_tx_passband_filt4_a	stock-binary	docs/dsp.md	TX passband filter 4 (11-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[4].
+0x11831990	48	ram	dsp_tx_passband_filt5_b	stock-binary	docs/dsp.md	TX passband filter 5 (4-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[5].
+0x118319c0	32	ram	dsp_tx_passband_filt5_a	stock-binary	docs/dsp.md	TX passband filter 5 (4-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[5].
+0x118319e0	48	ram	dsp_tx_passband_filt6_b	stock-binary	docs/dsp.md	TX passband filter 6 (4-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[6].
+0x11831a10	32	ram	dsp_tx_passband_filt6_a	stock-binary	docs/dsp.md	TX passband filter 6 (4-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[6].
+0x11831a30	28	ram	dsp_tx_passband_b_ptrs	stock-binary	docs/dsp.md	7-entry pointer table to TX passband biquad numerator tables read by dsp_tx_passband_update/run.
+0x11831a50	28	ram	dsp_tx_passband_a_ptrs	stock-binary	docs/dsp.md	7-entry pointer table to TX passband biquad denominator tables read by dsp_tx_passband_update/run.
+0x11831a70	14	ram	dsp_tx_passband_stage_counts	stock-binary	docs/dsp.md	7-entry uint16 TX passband biquad section-count table (8, 8, 9, 9, 11, 4, 4).
+0x11831aa0	396	ram	dsp_cw_tx_env_rise_table	stock-binary	docs/dsp.md	99-float CW TX keying envelope ramp table A (.cinit 396 B) loaded into dsp_cw_tx_env_table_ptr by dsp_cw_tx_env_init.
+0x11831c30	396	ram	dsp_cw_tx_env_fall_table	stock-binary	docs/dsp.md	99-float CW TX keying envelope ramp table B (.cinit 396 B) adjacent to dsp_cw_tx_env_rise_table.
+0x11831dc0	24	ram	dsp_af_chain_biquad_b	stock-binary	docs/dsp.md	AF chain 2-section biquad numerator coefficients (6 floats) used by dsp_af_filter_chain_run.
+0x11831dd8	16	ram	dsp_af_chain_biquad_a	stock-binary	docs/dsp.md	AF chain 2-section biquad denominator coefficients (4 floats) used by dsp_af_filter_chain_run.
+0x118326d0	36	ram	dsp_rx_demod_fm_biquad_b	stock-binary	docs/dsp.md	FM RX discriminator 3-section biquad numerator coefficients (9 floats) used by dsp_rx_demod_fm_run.
+0x118326f8	24	ram	dsp_rx_demod_fm_biquad_a	stock-binary	docs/dsp.md	FM RX discriminator 3-section biquad denominator coefficients (6 floats) used by dsp_rx_demod_fm_run.
+0x11832720	12	ram	dsp_fm_af_stage0_b	stock-binary	docs/dsp.md	FM AF stage 0 1-section biquad numerator coefficients (3 floats) used by dsp_fm_af_process.
+0x11832730	8	ram	dsp_fm_af_stage0_a	stock-binary	docs/dsp.md	FM AF stage 0 1-section biquad denominator coefficients (2 floats) used by dsp_fm_af_process.
+0x11832740	12	ram	dsp_fm_af_stage1_b	stock-binary	docs/dsp.md	FM AF stage 1 1-section biquad numerator coefficients (3 floats) used by dsp_fm_af_process.
+0x11832750	8	ram	dsp_fm_af_stage1_a	stock-binary	docs/dsp.md	FM AF stage 1 1-section biquad denominator coefficients (2 floats) used by dsp_fm_af_process.
+0x11832760	12	ram	dsp_fm_af_stage2_b	stock-binary	docs/dsp.md	FM AF stage 2 1-section biquad numerator coefficients (3 floats) used by dsp_fm_af_process.
+0x11832770	8	ram	dsp_fm_af_stage2_a	stock-binary	docs/dsp.md	FM AF stage 2 1-section biquad denominator coefficients (2 floats) used by dsp_fm_af_process.
+0x11832780	36	ram	dsp_fm_af_stage3_b	stock-binary	docs/dsp.md	FM AF stage 3 3-section biquad numerator coefficients (9 floats) used by dsp_fm_af_process.
+0x118327a8	24	ram	dsp_fm_af_stage3_a	stock-binary	docs/dsp.md	FM AF stage 3 3-section biquad denominator coefficients (6 floats) paired with dsp_fm_af_stage3_b.
+0x118327d0	324	ram	dsp_eq_contour_db_table	stock-binary	docs/dsp.md	81-float gain/dB lookup table (.cinit 324 B) shared by dsp_contour_coeff_calc and dsp_tx_eq_coeff_calc.
+0x11832918	48	ram	dsp_scope_biquad0_b	stock-binary	docs/dsp.md	Scope 4-section biquad 0 numerator coefficients (12 floats) used by dsp_scope_gain_update.
+0x11832948	32	ram	dsp_scope_biquad0_a	stock-binary	docs/dsp.md	Scope 4-section biquad 0 denominator coefficients (8 floats) used by dsp_scope_gain_update.
+0x11832968	60	ram	dsp_scope_biquad1_b	stock-binary	docs/dsp.md	Scope 5-section biquad 1 numerator coefficients (15 floats) used by dsp_scope_gain_update.
+0x118329a8	40	ram	dsp_scope_biquad1_a	stock-binary	docs/dsp.md	Scope 5-section biquad 1 denominator coefficients (10 floats) used by dsp_scope_gain_update.
+0x11832a38	108	ram	dsp_tx_mod_ssb_hilbert_b	stock-binary	docs/dsp.md	SSB TX Hilbert 9-section biquad numerator coefficients (27 floats) used by dsp_tx_mod_ssb_run.
+0x11832aa8	72	ram	dsp_tx_mod_ssb_hilbert_a	stock-binary	docs/dsp.md	SSB TX Hilbert 9-section biquad denominator coefficients (18 floats) used by dsp_tx_mod_ssb_run.
+0x11832af0	60	ram	dsp_tx_mod_am_biquad_b	stock-binary	docs/dsp.md	AM TX 5-section biquad numerator coefficients (15 floats) used by dsp_tx_mod_am_run.
+0x11832b30	40	ram	dsp_tx_mod_am_biquad_a	stock-binary	docs/dsp.md	AM TX 5-section biquad denominator coefficients (10 floats) used by dsp_tx_mod_am_run.
+0x11832ba8	202	ram	dsp_tx_proc_gain_table	stock-binary	docs/dsp.md	101-entry uint16 TX speech-processor compression gain table (.cinit 202 B) used by dsp_tx_proc_update/run.
+0x11832e38	72	ram	dsp_cw_zerobeat_biquad_b	stock-binary	docs/dsp.md	CW zero-beat 6-section bandpass biquad numerator coefficients (18 floats) used by dsp_cw_zerobeat_fft_run.
+0x11832e80	48	ram	dsp_cw_zerobeat_biquad_a	stock-binary	docs/dsp.md	CW zero-beat 6-section bandpass biquad denominator coefficients (12 floats) used by dsp_cw_zerobeat_fft_run.
+0x11832f08	48	ram	dsp_agc_aux_biquad0_b	stock-binary	docs/dsp.md	4-section biquad numerator table (.cinit 48 B) adjacent to dsp_cw_zerobeat and dsp_agc_state.
+0x11832f38	32	ram	dsp_agc_aux_biquad0_a	stock-binary	docs/dsp.md	4-section biquad denominator table (.cinit 32 B) paired with dsp_agc_aux_biquad0_b.
+0x11832f58	48	ram	dsp_agc_aux_biquad1_b	stock-binary	docs/dsp.md	4-section biquad numerator table (.cinit 48 B) adjacent to dsp_agc_state.
+0x11832f88	32	ram	dsp_agc_aux_biquad1_a	stock-binary	docs/dsp.md	4-section biquad denominator table (.cinit 32 B) paired with dsp_agc_aux_biquad1_b.
+0x11833030	72	ram	dsp_dnr_biquad_b	stock-binary	docs/dsp.md	DNR 6-section biquad numerator coefficients (18 floats) used by dsp_dnr_update.
+0x11833078	48	ram	dsp_dnr_biquad_a	stock-binary	docs/dsp.md	DNR 6-section biquad denominator coefficients (12 floats) used by dsp_dnr_update.
+0x118331a8	16	ram	dsp_rx_demod_ssb_quad_cos	stock-binary	docs/dsp.md	4-float quadrature cosine table (.cinit 16 B) used by dsp_rx_demod_ssb_run.
+0x118331b8	16	ram	dsp_rx_demod_ssb_quad_sin	stock-binary	docs/dsp.md	4-float quadrature sine table (.cinit 16 B) used by dsp_rx_demod_ssb_run.
+0x118331c8	12	ram	dsp_fm_tx_preemph0_b	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 0 biquad numerator coefficients (3 floats) used by dsp_fm_tx_preemph_run.
+0x118331d8	8	ram	dsp_fm_tx_preemph0_a	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 0 biquad denominator coefficients (2 floats) used by dsp_fm_tx_preemph_run.
+0x118331e8	12	ram	dsp_fm_tx_preemph1_b	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 1 biquad numerator coefficients (3 floats) used by dsp_fm_tx_preemph_run.
+0x118331f8	8	ram	dsp_fm_tx_preemph1_a	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 1 biquad denominator coefficients (2 floats) used by dsp_fm_tx_preemph_run.
+0x11833268	48	ram	dsp_shared_af_biquad_b	stock-binary	docs/dsp.md	Shared 4-section AF/SSB/TX biquad numerator coefficients (12 floats) used by dsp_af_filter_chain_run, dsp_rx_demod_ssb_run, and dsp_tx_baseband_run.
+0x11833298	32	ram	dsp_shared_af_biquad_a	stock-binary	docs/dsp.md	Shared 4-section AF/SSB/TX biquad denominator coefficients (8 floats) paired with dsp_shared_af_biquad_b.
+0x11833388	24	ram	c6xabi_log_d_poly_num	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial numerator coefficients (.cinit 24 B).
+0x118333a0	24	ram	c6xabi_log_d_poly_den	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial denominator coefficients (.cinit 24 B).
+0x118333e0	16	ram	c6xabi_sinf_poly_coeffs	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_sinf minimax polynomial coefficients (.cinit 16 B).
+0x118333f0	16	ram	c6xabi_cosf_poly_coeffs	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_cosf minimax polynomial coefficients (.cinit 16 B).
+0x11833400	4	ram	c6xabi_tanf_const_a	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_tanf range/polynomial constant A (.cinit 4 B).
+0x11833408	8	ram	c6xabi_tanf_const_b	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_tanf range/polynomial constant B (.cinit 8 B).
+0x1183341c	4	ram	c6xabi_cleanup_ptr	stock-binary	docs/dsp.md	TI C6000 RTS _cleanup_ptr function pointer invoked by dsp_exit.
+0x11833420	4	ram	c6xabi_dtors_ptr	stock-binary	docs/dsp.md	TI C6000 RTS _dtors_ptr destructor function pointer invoked by dsp_exit.
+0x11833424	4	ram	c6xabi_atexit_head	stock-binary	docs/dsp.md	TI C6000 RTS atexit hook pointer (.cinit 4 B) adjacent to c6xabi_dtors_ptr.
+0x11833430	4	ram	c6xabi_lock_fn	stock-binary	docs/dsp.md	TI C6000 RTS _lock function pointer invoked by dsp_exit.
+0x11833434	4	ram	c6xabi_unlock_fn	stock-binary	docs/dsp.md	TI C6000 RTS _unlock function pointer invoked by dsp_exit.
+0x11833438	8	ram	c6xabi_rts_const_3438	stock-binary	docs/dsp.md	TI C6000 RTS .cinit 8-byte constant slot adjacent to c6xabi_rts_const_3440.
+0x11833440	8	ram	c6xabi_divf_tanf_const	stock-binary	docs/dsp.md	TI C6000 RTS .cinit 8-byte constant used by c6xabi_divf_soft and c6xabi_tanf.
