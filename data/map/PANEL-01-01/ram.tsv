@@ -64,8 +64,8 @@ address	size	kind	name	evidence	source	note
 0xff2964	1	ram	op_dsp_popup_val_hi	stock-binary	docs/panel.md	Operating base byte 9: high byte of DSP popup value.
 0xff2965	1	ram	op_dsp_popup_val_lo	stock-binary	docs/panel.md	Operating base byte 10: low byte of DSP popup value (or 8-bit DNR/SQL level).
 0xff2966	1	ram	op_qmb_index	stock-binary	docs/panel.md	Operating base byte 11: QMB overlay index 0..5.
-0xff2967	1	ram	op_meter_mode	stock-binary	docs/panel.md	Operating base byte 12: peak-hold bits 7..6, TX/RX select bit 4, TX scale bits 2..0.
-0xff2968	1	ram	op_meter_value	stock-binary	docs/panel.md	Operating base byte 13: raw meter level 0..255 scaled to 0..98 columns.
+0xff2967	1	ram	op_meter_mode	cpu	docs/studies/tx-meters.md	Operating base byte 12: peak-hold bits 7..6, TX/RX select bit 4, TX scale bits 2..0.
+0xff2968	1	ram	op_meter_value	cpu	docs/studies/tx-meters.md	Operating base byte 13: raw meter level 0..255 scaled to 0..98 columns.
 0xff2969	1	ram	op_screen_mode_flags	stock-binary	docs/panel.md	Operating base byte 14: bit 7 selects scope after startup hold; bit 0 drives io_p1dr bit 3 in lcd_flush.
 0xff296b	3	ram	op_mem_channel_text	stock-binary	docs/panel.md	Operating base bytes 16..18: 3-character memory channel number.
 0xff296e	1	ram	op_main_freq_flags	stock-binary	docs/panel.md	Operating base byte 19: decimal dots, leading-zero blanking, 10 Hz display, and alpha-tag select.
@@ -141,14 +141,14 @@ address	size	kind	name	evidence	source	note
 0xff2d40	1	ram	keys_port0_debounced	stock-binary	docs/panel.md	Debounced key port 0 byte sent in 0xe0 byte 0.
 0xff2d41	1	ram	keys_port1_debounced	stock-binary	docs/panel.md	Debounced key port 1 byte sent in 0xe0 byte 1.
 0xff2d46	1	ram	keys_startup_scan_count	stock-binary	docs/panel.md	Startup debounce scan counter forcing key settle after 10 scans.
-0xff2d47	1	ram	meter_peak_subtimer	stock-binary	docs/panel.md	50-slow-tick inner timer for meter peak hold.
-0xff2d48	1	ram	meter_peak_timer	stock-binary	docs/panel.md	Outer peak-hold countdown in 50-slow-tick units.
-0xff2d49	1	ram	meter_peak_duration_cfg	stock-binary	docs/panel.md	Decoded peak-hold duration count (0, 1, 2, or 4).
-0xff2d4b	1	ram	meter_tx_scale_cached	stock-binary	docs/panel.md	Last seen TX meter scale index (op_meter_mode bits 2..0).
-0xff2d4c	1	ram	meter_peak_value	stock-binary	docs/panel.md	Held maximum op_meter_value for peak bar rendering.
-0xff2d50	1	ram	meter_target_cols	stock-binary	docs/panel.md	Target meter bar width in columns (0..98) scaled from op_meter_value.
-0xff2d51	1	ram	meter_current_cols	stock-binary	docs/panel.md	Displayed damped meter bar width in columns (0..98).
-0xff2d52	1	ram	meter_decay_timer	stock-binary	docs/panel.md	2-base-tick step counter pacing downward meter decay.
+0xff2d47	1	ram	meter_peak_subtimer	cpu	docs/studies/tx-meters.md	50-slow-tick inner timer for meter peak hold.
+0xff2d48	1	ram	meter_peak_timer	cpu	docs/studies/tx-meters.md	Outer peak-hold countdown in 50-slow-tick units.
+0xff2d49	1	ram	meter_peak_duration_cfg	cpu	docs/studies/tx-meters.md	Decoded peak-hold duration count (0, 1, 2, or 4).
+0xff2d4b	1	ram	meter_tx_scale_cached	cpu	docs/studies/tx-meters.md	Last seen TX meter scale index (op_meter_mode bits 2..0).
+0xff2d4c	1	ram	meter_peak_value	cpu	docs/studies/tx-meters.md	Held maximum op_meter_value for peak bar rendering.
+0xff2d50	1	ram	meter_target_cols	cpu	docs/studies/tx-meters.md	Target meter bar width in columns (0..98) scaled from op_meter_value.
+0xff2d51	1	ram	meter_current_cols	cpu	docs/studies/tx-meters.md	Displayed damped meter bar width in columns (0..98).
+0xff2d52	1	ram	meter_decay_timer	cpu	docs/studies/tx-meters.md	2-base-tick step counter pacing downward meter decay.
 0xff2d53	1	ram	led_state_cached	stock-binary	docs/panel.md	Cached LED bits 7..5 from commands 0x31 and 0x76.
 0xff2d55	1	ram	link_rx_seen_valid	stock-binary	docs/panel.md	Bit 0 set once any valid command or control byte has been received on SCI4.
 0xff2d56	1	ram	scheduler_tick_flags	stock-binary	docs/panel.md	Timebase pulse bits refreshed by scheduler_update_ticks: bit 4=1x, bit 5=2x, bit 6=5x, bit 7=10x base ticks.
@@ -156,6 +156,6 @@ address	size	kind	name	evidence	source	note
 0xff2d58	1	ram	link_status_flags	stock-binary	docs/panel.md	Bit 0=0x55, bit 1=0x5a5a, bit 3=TX busy, bit 4=send NAK, bit 5=send ACK, bit 6=TX retry, bit 7=awaiting ACK.
 0xff2d5b	1	ram	softkey_blink_flags	stock-binary	docs/panel.md	Blink enable/phase bits for operating softkeys (0..1), edit cursor (2..3), 4th softkey (4..5), and scope softkeys (6..7).
 0xff2d5c	1	ram	panel_mode_flags	stock-binary	docs/panel.md	Bit 0=WRITE MODE lock, bit 3=function-grid cursor drawn, bit 4=4-column vs 3-column grid layout.
-0xff2d5d	1	ram	meter_and_bcd_flags	stock-binary	docs/panel.md	Bit 0=BCD leading-zero state, bit 1=cached TX/RX meter mode, bit 2=suppress peak draw during clear.
+0xff2d5d	1	ram	meter_and_bcd_flags	cpu	docs/studies/tx-meters.md	Bit 0=BCD leading-zero state, bit 1=cached TX/RX meter mode, bit 2=suppress peak draw during clear.
 0xff2d69	1	ram	startup_splash_ticks	stock-binary	docs/panel.md	35-slow-tick countdown holding the power-on logo before key scan and 0xf0 ready packet.
 0xffbffc	4	ram	stack_top_slot	stock-binary	docs/panel.md	Top stack word below initial SP 0xffc000.

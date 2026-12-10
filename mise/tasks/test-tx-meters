@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run cross-board MAIN & PANEL tx_meters differential test against stock H8SX bytes (needs mise -E h8 -E sim and --main/--panel)"
+set -euo pipefail
+exec python3 -m ft891study.txmeterssim "$@"

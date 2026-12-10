@@ -3,11 +3,11 @@ address	size	kind	name	evidence	source	note
 0x2b24a		code	adc_sample_all_channels	stock-binary	docs/main-controls.md	Samples H8SX ADC channels AN0..AN5 for scope, forward/reverse power, ALC, ID, FM S-meter, and VDD.
 0x2b32c		code	adc_convert_channel	stock-binary	docs/main-controls.md	Runs one blocking single-channel A/D conversion on io_adcsr for channel r0l.
 0x2b360		code	meter_sample_vdd_decivolts	stock-binary	docs/main-controls.md	Samples ADC AN4 (io_addre) and converts to supply voltage in decivolts via meter_scale_vdd.
-0x2b37e		code	meter_update_task	stock-binary	docs/main-controls.md	10-base-tick meter updater computing VDD, ID, ALC, SWR, and RX/TX display bar value panel_meter_value.
-0x2b410		code	meter_select_alignment_display	stock-binary	docs/main-controls.md	Selects alignment-mode meter bar value by 0xff2e9d (S/PO, ALC, SWR, COMP, ID, VDD).
-0x2b458		code	meter_select_tx_display	stock-binary	docs/main-controls.md	Selects TX meter bar (r0l) and CAT value (r1l) by tx_meter_select (0=PO, 1=ALC, 2=SWR, 3=COMP, 4=ID, 5=VDD).
-0x2b492		code	meter_get_po_bar	stock-binary	docs/main-controls.md	Returns tx_meter_po_bar (0xff2402) for TX PO display.
-0x2b4cc		code	meter_get_id_cat	stock-binary	docs/main-controls.md	Returns scaled TX PA current (tx_meter_id) for CAT RM7.
+0x2b37e		code	meter_update_task	cpu	docs/studies/tx-meters.md	10-base-tick meter updater computing VDD, ID, ALC, SWR, and RX/TX display bar value panel_meter_value.
+0x2b410		code	meter_select_alignment_display	cpu	docs/studies/tx-meters.md	Selects alignment-mode meter bar value by 0xff2e9d (S/PO, ALC, SWR, COMP, ID, VDD).
+0x2b458		code	meter_select_tx_display	cpu	docs/studies/tx-meters.md	Selects TX meter bar (r0l) and CAT value (r1l) by tx_meter_select (0=PO, 1=ALC, 2=SWR, 3=COMP, 4=ID, 5=VDD).
+0x2b492		code	meter_get_po_bar	cpu	docs/studies/tx-meters.md	Returns tx_meter_po_bar (0xff2402) for TX PO display.
+0x2b4cc		code	meter_get_id_cat	cpu	docs/studies/tx-meters.md	Returns scaled TX PA current (tx_meter_id) for CAT RM7.
 0x2b4ea		code	meter_update_rx_smeter	stock-binary	docs/main-controls.md	Computes RX S-meter bar via meter_calc_rx_smeter and updates CAT s_meter_value.
 0x2b504		code	cat_read_meter_value	stock-binary	docs/main-controls.md	Dispatches CAT RM0..RM7 meter reads across S, PO, COMP, ALC, SWR, and ID.
 0x2b5de		code	sp_fill_meter_snapshot	stock-binary	docs/main-controls.md	Populates the undocumented SPMTR reply buffer with live S or TX PO/SWR/COMP/ALC readings.

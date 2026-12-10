@@ -18,3 +18,5 @@ echo 'CW selector: 20,480 cases passed'
 "$out/toast-menu"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/key_softkey.c tests/key_softkey_test.c -o "$out/key-softkey"
 "$out/key-softkey"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/tx_meters.c tests/tx_meters_test.c -o "$out/tx-meters"
+"$out/tx-meters"
