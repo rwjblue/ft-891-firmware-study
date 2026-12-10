@@ -1,0 +1,31 @@
+address	size	kind	name	evidence	source	note
+0x570c		code	function_press_dispatch	stock-binary	docs/main-controls.md	43-entry inline switch dispatching initial front-panel function actions (IDs 0..42) from key_press_dispatch.
+0x57be		code	function_short_release_dispatch	stock-binary	docs/main-controls.md	43-entry inline switch dispatching short-release front-panel function actions from key_short_release_dispatch.
+0x5870		code	function_long_hold_dispatch	stock-binary	docs/main-controls.md	43-entry inline switch dispatching long-hold front-panel function actions from key_long_hold_dispatch.
+0x5922		code	function_repeat_hold_dispatch	stock-binary	docs/main-controls.md	43-entry inline switch dispatching continuous-hold front-panel function actions from key_repeat_hold_dispatch.
+0x59d4		code	function_multi_press_dispatch	stock-binary	docs/main-controls.md	43-entry inline switch dispatching chorded front-panel function actions from key_multi_press_dispatch.
+0x5a86		code	function_release_dispatch	stock-binary	docs/main-controls.md	43-entry inline switch dispatching final-release cleanup for front-panel function actions from key_final_release_dispatch.
+0xb532		code	main_dial_handler	stock-binary	docs/main-controls.md	Diffs panel_enc1_raw, updates cat_main_dial_steps and band_step_flags bit 2, and tunes VFO or scrolls lists.
+0xb902		code	multi_knob_handler	stock-binary	docs/main-controls.md	Diffs panel_enc2_raw, updates cat_multi_knob_steps, and routes MULTI knob turns by active screen mode.
+0xbd20		code	multi_knob_adjust_dispatch	stock-binary	docs/main-controls.md	Routes MULTI knob rotation to active operating-screen parameter adjustments (WDH, SHIFT, NB, DNR, etc.).
+0xd1f4		code	mic_key_matrix_decode	stock-binary	docs/main-controls.md	Decodes mic/keypad scan code (0xff242c) into bits inside the 4-byte raw key matrix at 0xff241a..0xff241b.
+0xd23c		code	key_press_dispatch	stock-binary	docs/main-controls.md	32-way inline switch handling initial key-down events for active_key_code (0..31).
+0xd2c8		code	key_short_release_dispatch	stock-binary	docs/main-controls.md	32-way inline switch handling short-press key releases before key_hold_timer expires.
+0xd354		code	key_long_hold_dispatch	stock-binary	docs/main-controls.md	32-way inline switch handling long-press key events when key_hold_timer reaches 0.
+0xd3e0		code	key_repeat_hold_dispatch	stock-binary	docs/main-controls.md	32-way inline switch handling continuous-hold repeat key events.
+0xd46c		code	key_multi_press_dispatch	stock-binary	docs/main-controls.md	32-way inline switch handling second-key chord presses while holding a key.
+0xd4f8		code	key_final_release_dispatch	stock-binary	docs/main-controls.md	32-way inline switch handling final all-keys-released cleanup.
+0xd584		code	alignment_item_scroll	stock-binary	docs/main-controls.md	Steps alignment_item_number (0..225) on MULTI knob rotation in service alignment mode.
+0x230fe		code	panel_format_function_label	stock-binary	docs/main-controls.md	Copies one 6-byte record from function_labels (0x5b38) and sets invert bit 7 using function_is_active.
+0x23138		code	function_is_active	stock-binary	docs/main-controls.md	44-way inline switch (IDs 0..43) testing live radio state to highlight active front-panel function buttons.
+0xff200f	1	ram	key_event_flags	stock-binary	docs/main-controls.md	Key scan flags: bit 0=suppress follow-up, bit 1=multi-key, bit 2=all released, bit 3=change detected, bit 4=debounced.
+0xff2408	1	ram	key_dispatch_state	stock-binary	docs/main-controls.md	3-state key press/hold/release state machine index (0..2) in key_dispatch_hook.
+0xff2409	1	ram	active_key_code	stock-binary	docs/main-controls.md	Latched key ID (0..31) currently tracked by key_dispatch_hook.
+0xff240a	1	ram	key_scan_code	stock-binary	docs/main-controls.md	Most recent active key bit index (0..31) decoded by key_edge_scan.
+0xff240b	1	ram	key_hold_timer	stock-binary	docs/main-controls.md	200-step long-press countdown armed on key-down in key_dispatch_hook.
+0xff240c	4	ram	prev_debounced_key_matrix	stock-binary	docs/main-controls.md	Prior 4-byte debounced key snapshot compared by key_edge_scan.
+0xff2414	4	ram	key_debounce_stage_buf	stock-binary	docs/main-controls.md	Intermediate 4-byte debounce buffer matched across consecutive scans in key_debounce.
+0xff2418	4	ram	key_raw_sample_buf	stock-binary	docs/main-controls.md	Current 4-byte combined PANEL/mic/Port B raw key sample in key_debounce.
+0xff241c	1	ram	active_function_id	stock-binary	docs/main-controls.md	Latched front-panel function ID (0..42 dispatched through function_*_dispatch; ID 43 CLAR is handled directly in key_press_dispatch).
+0xff241e	1	ram	main_dial_prev_raw	stock-binary	docs/main-controls.md	Previous panel_enc1_raw byte used by main_dial_handler to compute signed step delta.
+0xff2421	1	ram	multi_knob_prev_raw	stock-binary	docs/main-controls.md	Previous panel_enc2_raw byte used by multi_knob_handler to compute signed step delta.

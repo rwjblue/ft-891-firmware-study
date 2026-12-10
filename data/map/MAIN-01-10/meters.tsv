@@ -1,0 +1,44 @@
+address	size	kind	name	evidence	source	note
+0x25e90		code	panel_build_startup_message	stock-binary	docs/main-controls.md	Builds the 381-byte PANEL command 0x70 startup message including BCD VDD voltage from meter_sample_vdd_decivolts.
+0x2b24a		code	adc_sample_all_channels	stock-binary	docs/main-controls.md	Samples H8SX ADC channels AN0..AN5 for scope, forward/reverse power, ALC, ID, FM S-meter, and VDD.
+0x2b32c		code	adc_convert_channel	stock-binary	docs/main-controls.md	Runs one blocking single-channel A/D conversion on io_adcsr for channel r0l.
+0x2b360		code	meter_sample_vdd_decivolts	stock-binary	docs/main-controls.md	Samples ADC AN4 (io_addre) and converts to supply voltage in decivolts via meter_scale_vdd.
+0x2b37e		code	meter_update_task	stock-binary	docs/main-controls.md	10-base-tick meter updater computing VDD, ID, ALC, SWR, and RX/TX display bar value panel_meter_value.
+0x2b410		code	meter_select_alignment_display	stock-binary	docs/main-controls.md	Selects alignment-mode meter bar value by 0xff2e9d (S/PO, ALC, SWR, COMP, ID, VDD).
+0x2b458		code	meter_select_tx_display	stock-binary	docs/main-controls.md	Selects TX meter bar (r0l) and CAT value (r1l) by tx_meter_select (0=PO, 1=ALC, 2=SWR, 3=COMP, 4=ID, 5=VDD).
+0x2b492		code	meter_get_po_bar	stock-binary	docs/main-controls.md	Returns tx_meter_po_bar (0xff2402) for TX PO display.
+0x2b4cc		code	meter_get_id_cat	stock-binary	docs/main-controls.md	Returns scaled TX PA current (tx_meter_id) for CAT RM7.
+0x2b4ea		code	meter_update_rx_smeter	stock-binary	docs/main-controls.md	Computes RX S-meter bar via meter_calc_rx_smeter and updates CAT s_meter_value.
+0x2b504		code	cat_read_meter_value	stock-binary	docs/main-controls.md	Dispatches CAT RM0..RM7 meter reads across S, PO, COMP, ALC, SWR, and ID.
+0x2b5de		code	sp_fill_meter_snapshot	stock-binary	docs/main-controls.md	Populates the undocumented SPMTR reply buffer with live S or TX PO/SWR/COMP/ALC readings.
+0x2b66c		code	meter_calc_rx_smeter	stock-binary	docs/main-controls.md	Computes RX S-meter display byte from dsp_rx_smeter_avg (non-FM) or meter_calc_fm_smeter (FM).
+0x2b6a2		code	meter_calc_cat_smeter	stock-binary	docs/main-controls.md	Interpolates dsp_rx_smeter_avg into CAT s_meter_value via meter_interp_smeter.
+0x2b6c6		code	meter_interp_smeter	stock-binary	docs/main-controls.md	Piecewise-linear 10-segment calibration interpolator for S-meter readings.
+0x2b70c		code	meter_calc_fm_smeter	stock-binary	docs/main-controls.md	Hysteresis-filters adc_fm_smeter_raw and interpolates FM S-meter reading.
+0x2b79a		code	meter_calc_comp	stock-binary	docs/main-controls.md	Piecewise-linearly scales DSP dsp_rx_tx_meter_raw (0..30) into COMP meter bar reading.
+0x2b852		code	meter_update_id	stock-binary	docs/main-controls.md	Scales adc_id_current_raw by calibration constants (0xff8c80/0xff8cc6) into tx_meter_id.
+0x2b8ac		code	meter_update_alc	stock-binary	docs/main-controls.md	Scales adc_alc_raw by calibration constants (0xff8c71/0xff8cc5) into tx_meter_alc during TX.
+0x2b904		code	meter_update_swr	stock-binary	docs/main-controls.md	Computes VSWR from adc_fwd_power_raw and tx_rev_power_cal, flags high SWR in swr_display_flags bit 3, and writes tx_meter_swr.
+0x2ba44		code	meter_update_rev_power	stock-binary	docs/main-controls.md	Scales adc_rev_power_raw by band calibration factor into tx_rev_power_cal.
+0x2ba78		code	meter_update_vdd	stock-binary	docs/main-controls.md	Updates vdd_decivolts (0xff2449) and vdd_meter_scaled (0xff893e) from adc_vdd_raw via meter_scale_vdd.
+0x2ba96		code	meter_scale_vdd	stock-binary	docs/main-controls.md	Scales adc_vdd_raw by factor r1l / calibration divisor 0xff8cc4 (saturating at 0xff).
+0x2bad6		code	meter_update_po	stock-binary	docs/main-controls.md	Interpolates adc_fwd_power_raw against band power table 0xff8c97 into tx_meter_po and tx_meter_po_bar.
+0xff2402	1	ram	tx_meter_po_bar	stock-binary	docs/main-controls.md	Forward-power TX bar value returned by meter_select_tx_display for PO.
+0xff2433	1	ram	adc_fm_smeter_raw	stock-binary	docs/main-controls.md	Raw ADC AN2 byte sampled during RX for FM S-meter calculation.
+0xff2434	1	ram	adc_scope_level_raw	stock-binary	docs/main-controls.md	Raw ADC AN3 byte sampled while scope_sweep_state is active.
+0xff2435	1	ram	adc_alc_raw	stock-binary	docs/main-controls.md	Raw ADC AN0 byte sampled every 5 base ticks during TX for ALC meter.
+0xff2438	1	ram	adc_id_current_raw	stock-binary	docs/main-controls.md	Raw ADC AN3 byte sampled every 5 base ticks during TX for PA current (ID) meter.
+0xff2439	1	ram	adc_vdd_raw	stock-binary	docs/main-controls.md	Raw ADC AN4 byte sampled every 5 base ticks for DC supply voltage (VDD).
+0xff243b	1	ram	adc_fwd_power_raw	stock-binary	docs/main-controls.md	Raw ADC AN2 byte sampled every loop pass during TX for forward power (PO) and SWR.
+0xff243c	1	ram	adc_rev_power_raw	stock-binary	docs/main-controls.md	Raw ADC AN1 byte sampled every loop pass during TX for reflected power and SWR.
+0xff2444	1	ram	panel_meter_value	stock-binary	docs/main-controls.md	Selected RX or TX meter reading (0..255) gated and hysteresis-filtered through 0xff2445 into PANEL operating payload byte 13.
+0xff2446	1	ram	rx_smeter_bar	stock-binary	docs/main-controls.md	RX S-meter display bar value computed by meter_calc_rx_smeter.
+0xff2447	1	ram	tx_meter_alc	stock-binary	docs/main-controls.md	Scaled TX ALC meter reading computed by meter_update_alc.
+0xff2448	1	ram	tx_meter_swr_bar	stock-binary	docs/main-controls.md	TX SWR bar reading returned by meter_select_tx_display.
+0xff2449	1	ram	vdd_decivolts	stock-binary	docs/main-controls.md	Scaled DC supply voltage in decivolts computed by meter_update_vdd.
+0xff244a	1	ram	tx_meter_id	stock-binary	docs/main-controls.md	Scaled TX PA drain current (ID) reading computed by meter_update_id.
+0xff2c2e	1	ram	panel_meter_mode_byte	stock-binary	docs/main-controls.md	Packed PANEL op_meter_mode byte (peak hold, TX/RX bit 4, TX scale bits 2..0) built in panel_build_operating_payload.
+0xff2e9e	1	ram	tx_rev_power_cal	stock-binary	docs/main-controls.md	Band-calibrated reflected power byte computed by meter_update_rev_power for meter_update_swr.
+0xff893d	1	ram	tx_meter_swr	stock-binary	docs/main-controls.md	Scaled TX SWR reading computed by meter_update_swr and read by CAT RM6 / SPMTR.
+0xff893e	1	ram	vdd_meter_scaled	stock-binary	docs/main-controls.md	Scaled VDD meter reading computed by meter_update_vdd.
+0xff893f	1	ram	tx_meter_po	stock-binary	docs/main-controls.md	Scaled TX forward power (PO) reading computed by meter_update_po and read by CAT RM5 / SPMTR.
