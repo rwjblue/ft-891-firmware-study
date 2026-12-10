@@ -2,23 +2,23 @@ address	size	kind	name	evidence	source	note
 0x22804		code	panel_format_dsp_param_bar	stock-binary	docs/main-architecture.md	Formats the operating-screen DSP filter/notch/contour/APF/width bar payload inside panel_build_operating_payload.
 0x2308e		code	panel_format_softkey_active	stock-binary	docs/main-architecture.md	Writes a 4-byte highlighted operating-screen softkey slot (0xe0 attribute + 3-char label).
 0x23098		code	panel_format_softkey_normal	stock-binary	docs/main-architecture.md	Writes a 4-byte normal operating-screen softkey slot (0xc0 attribute + 3-char label).
-0x234c8		code	panel_build_toast_overlay	stock-binary	docs/main-architecture.md	Builds the operating-screen popup toast / adjustment value overlay inside panel_build_operating_payload.
-0x23946		code	panel_toast_write_off	stock-binary	docs/main-architecture.md	Writes ASCII OFF at toast buffer offset +0x19..+0x1b.
-0x23a18		code	panel_toast_format_dnf	stock-binary	docs/main-architecture.md	Formats the DNF (Auto Notch) ON/OFF toast overlay by active operating mode.
-0x23a88		code	panel_toast_format_contour	stock-binary	docs/main-architecture.md	Loads toast header 0x11 (CONTOUR) and dispatches by active operating mode into panel_toast_format_contour_by_mode.
-0x23a92		code	panel_toast_format_contour_by_mode	stock-binary	docs/main-architecture.md	Formats the per-mode CONTOUR frequency/OFF toast value.
-0x23b48		code	panel_toast_format_mic_eq	stock-binary	docs/main-architecture.md	Formats the MIC-EQ (toast 0x14) ON/OFF overlay from proc_eq_and_split_flags bit 0.
-0x23b5a		code	panel_toast_format_cw_speed	stock-binary	docs/main-architecture.md	Formats the CW SPEED (toast 0x1e) WPM value from cw_key_speed_wpm.
-0x23b9e		code	panel_toast_format_apf	stock-binary	docs/main-architecture.md	Formats the CW APF (toast 0x20) offset/OFF value from cw_bkin_and_apf_flags and apf_freq_offset.
-0x23bc0		code	panel_toast_format_cw_pitch	stock-binary	docs/main-architecture.md	Formats the CW PITCH (toast 0x21) Hz value from cw_pitch_setting * 10 + 300.
-0x23bd8		code	panel_toast_format_keyer	stock-binary	docs/main-architecture.md	Formats the CW KEYER (toast 0x22) ON/OFF overlay from vox_and_keyer_flags bit 6.
-0x23bea		code	panel_toast_format_tone_dcs_mode	stock-binary	docs/main-architecture.md	Formats the TONE/DCS squelch mode (toast 0x24) from vfo_rx_option_flags bits 6..4.
-0x23c62		code	panel_toast_format_ctcss_freq	stock-binary	docs/main-architecture.md	Formats the CTCSS TONE frequency (toast 0x25) from ctcss_tone_index via table at 0x23c8c.
-0x23dea		code	panel_toast_format_dcs_code	stock-binary	docs/main-architecture.md	Formats the DCS code (toast 0x26) from dcs_code_index via table at 0x23e14.
-0x23f4c		code	panel_toast_format_rpt_shift	stock-binary	docs/main-architecture.md	Formats the repeater shift RPT (toast 0x27) from TX vfo_rx_option_flags bits 3..2.
-0x23f7e		code	panel_toast_format_rev	stock-binary	docs/main-architecture.md	Formats the repeater reverse REV (toast 0x28) ON/OFF overlay.
-0x23f90		code	panel_toast_format_scope_span	stock-binary	docs/main-architecture.md	Formats the spectrum scope SPAN (toast 0x2c) from 0xff8e08 low nibble via table at 0x23fc4.
-0x23fec		code	panel_toast_format_uint8_3d	stock-binary	docs/main-architecture.md	Formats an 8-bit unsigned toast value as 3 right-aligned ASCII digits via bin8_to_bcd.
+0x234c8		code	panel_build_toast_overlay	cpu	docs/studies/toast-menu.md	Builds the operating-screen popup toast / adjustment value overlay inside panel_build_operating_payload.
+0x23946		code	panel_toast_write_off	cpu	docs/studies/toast-menu.md	Writes ASCII OFF at toast buffer offset +0x19..+0x1b.
+0x23a18		code	panel_toast_format_dnf	cpu	docs/studies/toast-menu.md	Formats the DNF (Auto Notch) ON/OFF toast overlay by active operating mode.
+0x23a88		code	panel_toast_format_contour	cpu	docs/studies/toast-menu.md	Loads toast header 0x11 (CONTOUR) and dispatches by active operating mode into panel_toast_format_contour_by_mode.
+0x23a92		code	panel_toast_format_contour_by_mode	cpu	docs/studies/toast-menu.md	Formats the per-mode CONTOUR frequency/OFF toast value.
+0x23b48		code	panel_toast_format_mic_eq	cpu	docs/studies/toast-menu.md	Formats the MIC-EQ (toast 0x14) ON/OFF overlay from proc_eq_and_split_flags bit 0.
+0x23b5a		code	panel_toast_format_cw_speed	cpu	docs/studies/toast-menu.md	Formats the CW SPEED (toast 0x1e) WPM value from cw_key_speed_wpm.
+0x23b9e		code	panel_toast_format_apf	cpu	docs/studies/toast-menu.md	Formats the CW APF (toast 0x20) offset/OFF value from cw_bkin_and_apf_flags and apf_freq_offset.
+0x23bc0		code	panel_toast_format_cw_pitch	cpu	docs/studies/toast-menu.md	Formats the CW PITCH (toast 0x21) Hz value from cw_pitch_setting * 10 + 300.
+0x23bd8		code	panel_toast_format_keyer	cpu	docs/studies/toast-menu.md	Formats the CW KEYER (toast 0x22) ON/OFF overlay from vox_and_keyer_flags bit 6.
+0x23bea		code	panel_toast_format_tone_dcs_mode	cpu	docs/studies/toast-menu.md	Formats the TONE/DCS squelch mode (toast 0x24) from vfo_rx_option_flags bits 6..4.
+0x23c62		code	panel_toast_format_ctcss_freq	cpu	docs/studies/toast-menu.md	Formats the CTCSS TONE frequency (toast 0x25) from ctcss_tone_index via table at 0x23c8c.
+0x23dea		code	panel_toast_format_dcs_code	cpu	docs/studies/toast-menu.md	Formats the DCS code (toast 0x26) from dcs_code_index via table at 0x23e14.
+0x23f4c		code	panel_toast_format_rpt_shift	cpu	docs/studies/toast-menu.md	Formats the repeater shift RPT (toast 0x27) from TX vfo_rx_option_flags bits 3..2.
+0x23f7e		code	panel_toast_format_rev	cpu	docs/studies/toast-menu.md	Formats the repeater reverse REV (toast 0x28) ON/OFF overlay.
+0x23f90		code	panel_toast_format_scope_span	cpu	docs/studies/toast-menu.md	Formats the spectrum scope SPAN (toast 0x2c) from 0xff8e08 low nibble via table at 0x23fc4.
+0x23fec		code	panel_toast_format_uint8_3d	cpu	docs/studies/toast-menu.md	Formats an 8-bit unsigned toast value as 3 right-aligned ASCII digits via bin8_to_bcd.
 0x24328		code	panel_format_status_badge	stock-binary	docs/main-architecture.md	Formats the 6-char operating-screen status/voltage badge (VDD voltage in alignment item 01-01, or REC/PLAY/TOT/APO).
 0x2447e		code	panel_build_meter_agc_select_screen	stock-binary	docs/main-architecture.md	Builds the 293-byte 0x43 popup grid frame for METER SELECT and AGC SELECT.
 0x24690		code	panel_build_function_grid_screen	stock-binary	docs/main-architecture.md	Builds the 293-byte 0x43 popup grid frame for FUNCTION-1, FUNCTION-2, and CW SETTING menus.

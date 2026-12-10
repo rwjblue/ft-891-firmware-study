@@ -30,7 +30,7 @@ address	size	kind	name	evidence	source	note
 0x0b940		code	multi_knob_route_dispatch	stock-binary	docs/main-controls.md	Routes MULTI knob steps by active screen: alignment, menu, CW text edit, memory list, QMB list, popup, or operating adjustment.
 0x0ba52		code	multi_knob_step_0_to_2	stock-binary	docs/main-controls.md	Wraps a 0..2 selector byte (0xff2002) up or down according to band_step_flags bit 2.
 0x0ba7c		code	softkey_get_active_func_id	stock-binary	docs/main-controls.md	Returns the currently focused function ID (from F-LIST cursor, active toast, or selected A/B/C soft key).
-0x0ba8c		code	softkey_get_focused_func_id	stock-binary	docs/main-controls.md	Returns the focused A/B/C soft-key function ID for toast overlay rendering in panel_build_toast_overlay.
+0x0ba8c		code	softkey_get_focused_func_id	cpu	docs/studies/toast-menu.md	Returns the focused A/B/C soft-key function ID for toast overlay rendering in panel_build_toast_overlay.
 0x0baa0		code	softkey_slot_func_lookup	stock-binary	docs/main-controls.md	4-way inline switch returning the function ID bound to active soft-key slot 0..2 (0xff8ced bits 1..0).
 0x0bae4		code	softkey_get_temp_func_id	cpu	docs/studies/multi-knob.md	Returns the temporary active function ID at 0xff2426.
 0x0bb00		code	softkey_focus_or_clear_toast	stock-binary	docs/main-controls.md	Clears toast overlay when zero flag set, otherwise commits soft-key focus via softkey_focus_commit.
