@@ -2,7 +2,7 @@
 
 **Why this matters:** On the FT-891, **CW WIDTH** is the Morse-code receive filter bandwidth controlled by the front-panel `WDH` (Width) and `NAR` (Narrow) functions. When you switch from CW to SSB and back to CW on the same band and VFO (`CW → SSB → CW`), two things need to stay in sync: the width **number MAIN remembers and shows on screen**, and the actual **audio filter passband the DSP applies**. Because MAIN skips sending a new WIDTH command to DSP when it thinks the width code hasn't changed, the screen and the DSP filter could theoretically diverge if DSP resets on a mode change.
 
-**Current answer:** **In a MAIN-only CPU simulation (`cpu`), MAIN preserves the saved width. On a physical FT-891 (`bench`), we do not yet know** whether the DSP keeps the audio passband. Changing bands, recalling a memory, or manually toggling `WDH` are separate questions.
+**Current answer:** **In a MAIN-only CPU simulation (`cpu`) and static inspection of stock MAIN `01-10` + DSP `02-05` (`stock-binary`), both processors preserve the saved CW width** (MAIN keeps its saved code and skips resending `0x34` when unchanged; DSP `02-05` keeps `dsp_reg_cw_width` at `0x11832074` and invalidates its per-mode cached width to `999` on every `0x31` mode change in `0x11802f04`, forcing a CW filter rebuild — see [DSP 02-05](../dsp.md#rx-if-filter-bank-and-cw--ssb--cw-mode-switching-filterstsv)). **On a physical FT-891 (`bench`), this is still untested.** Changing bands, recalling a memory, or manually toggling `WDH` are separate questions.
 
 ## What can be reproduced from stock MAIN `01-10` (`stock-binary`)
 

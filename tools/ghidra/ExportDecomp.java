@@ -105,6 +105,9 @@ public class ExportDecomp extends GhidraScript {
             }
             var allowedNoReturn = new LinkedHashSet<Address>(configuredNoReturn);
             if (inlineDispatcher != null) allowedNoReturn.add(inlineDispatcher);
+            if (currentProgram.getLanguageID().toString().startsWith("C6000:")) {
+                runScript("C674xFlow.java", new String[] { positional.get(1) });
+            }
             var rows = readMap(Path.of(positional.get(1)));
             enforceNoReturn(allowedNoReturn);
             nameFunctions(rows);
@@ -120,6 +123,9 @@ public class ExportDecomp extends GhidraScript {
         }
         var allowedNoReturn = new LinkedHashSet<Address>(configuredNoReturn);
         if (inlineDispatcher != null) allowedNoReturn.add(inlineDispatcher);
+        if (currentProgram.getLanguageID().toString().startsWith("C6000:")) {
+            runScript("C674xFlow.java", new String[] { positional.get(0) });
+        }
 
         var rows = readMap(Path.of(positional.get(0)));
         enforceNoReturn(allowedNoReturn);

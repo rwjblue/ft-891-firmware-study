@@ -1,0 +1,68 @@
+address	size	kind	name	evidence	source	note
+0x118080a8		code	dsp_smeter_update	stock-binary	docs/dsp.md	Computes RX S-meter value into dsp_reg_smeter (0x1183204e) when MAIN polls opcode 0xa1.
+0x11809f80		code	dsp_tx_proc_meter_update	stock-binary	docs/dsp.md	Computes TX speech-processor COMP meter into dsp_reg_tx_comp_meter (0x11832056) when MAIN polls opcode 0xa5.
+0x1180eb20		code	dsp_uart0_cmd_task	stock-binary	docs/dsp.md	Main-loop UART0 protocol parser: handles 1-byte polls (0xa1/0xa2/0xa5/0xf0 -> [5,2]), 3-byte writes into dsp_reg_table with 0x06 ACK, and async 0xc7 DVS notifications.
+0x1180ef84		code	dsp_cmd_table_init	stock-binary	docs/dsp.md	Zeroes 0x11832008..0x11832221 and populates default register values and the 128-entry dsp_reg_valid_mask write-enable table.
+0x1180f100		code	dsp_uart0_tx_drain	stock-binary	docs/dsp.md	Drains queued TX bytes from dsp_uart0_tx_buf into io_uart0_rbr_thr during THRE interrupts.
+0x1180f1e0		code	dsp_uart0_init	stock-binary	docs/dsp.md	Enables PSC0 LPSC 9, routes PINMUX3, and configures UART0 (0x01c42000) for 8N1 with divisor 0x012c.
+0x1180f254		code	dsp_uart0_ring_init	stock-binary	docs/dsp.md	Initializes 32-byte UART0 TX and RX ring buffers (filled with 0x5a) and enables UART0 RDA interrupt (IER=1).
+0x1180f2e0		code	dsp_uart0_tx_push	stock-binary	docs/dsp.md	Pushes one reply/ACK byte into the 32-byte UART0 TX ring buffer and enables THRE transmit interrupts.
+0x1180f3f4		code	dsp_uart0_rx_pop	stock-binary	docs/dsp.md	Pops one received byte from the 32-byte UART0 RX ring buffer (returns -1 when empty).
+0x11817200		code	dsp_uart0_setup	stock-binary	docs/dsp.md	Initializes UART0 hardware, maps INTC event 0x26 (UART0_INT) to INT6, enables INT6, and initializes the TX/RX rings.
+0x11832008	1	ram	dsp_cmd_parser_state	stock-binary	docs/dsp.md	UART0 command parser state: 0=await opcode, 1=await arg_lo, 2=await arg_hi.
+0x11832009	1	ram	dsp_cmd_rx_opcode	stock-binary	docs/dsp.md	Latched opcode byte of the in-flight UART0 command or poll.
+0x1183200a	1	ram	dsp_cmd_rx_arg_lo	stock-binary	docs/dsp.md	Latched low payload byte of a 3-byte MAIN -> DSP command.
+0x1183200b	1	ram	dsp_cmd_rx_arg_hi	stock-binary	docs/dsp.md	Latched high payload byte of a 3-byte MAIN -> DSP command.
+0x1183200c	2	ram	dsp_reg_table	stock-binary	docs/dsp.md	Base of the 128-entry uint16_t MAIN <-> DSP parameter register bank (address = 0x1183200c + 2 * (opcode & 0x7f)).
+0x1183202c	2	ram	dsp_reg_tx_rx_state	stock-binary	docs/dsp.md	Opcode 0x10 register: TX/RX state (0=RX, 1=TX).
+0x1183204e	2	ram	dsp_reg_smeter	stock-binary	docs/dsp.md	Opcode 0x21 (poll 0xa1) register: RX S-meter level updated by dsp_smeter_update.
+0x11832050	2	ram	dsp_reg_a2_status	stock-binary	docs/dsp.md	Opcode 0x22 (poll 0xa2) register: 16-bit DSP status word returned to MAIN.
+0x11832056	2	ram	dsp_reg_tx_comp_meter	stock-binary	docs/dsp.md	Opcode 0x25 (poll 0xa5) register: TX speech processor compression meter updated by dsp_tx_proc_meter_update.
+0x1183206e	2	ram	dsp_reg_rx_mode	stock-binary	docs/dsp.md	Opcode 0x31 register: RX operating mode code (0..9).
+0x11832070	2	ram	dsp_reg_lsb_width	stock-binary	docs/dsp.md	Opcode 0x32 register: LSB receive filter width code.
+0x11832072	2	ram	dsp_reg_usb_width	stock-binary	docs/dsp.md	Opcode 0x33 register: USB receive filter width code.
+0x11832074	2	ram	dsp_reg_cw_width	stock-binary	docs/dsp.md	Opcode 0x34 register: CW receive filter width code (preserved across 0x31 mode switches).
+0x11832076	2	ram	dsp_reg_rtty_width	stock-binary	docs/dsp.md	Opcode 0x35 register: RTTY receive filter width code.
+0x11832078	2	ram	dsp_reg_data_width	stock-binary	docs/dsp.md	Opcode 0x36 register: DATA receive filter width code.
+0x1183207a	2	ram	dsp_reg_am_width	stock-binary	docs/dsp.md	Opcode 0x37 register: AM receive filter width code.
+0x1183207c	2	ram	dsp_reg_fm_width	stock-binary	docs/dsp.md	Opcode 0x38 register: FM receive filter width code.
+0x11832082	2	ram	dsp_reg_manual_notch	stock-binary	docs/dsp.md	Opcode 0x3b register: manual notch enable/frequency.
+0x11832084	2	ram	dsp_reg_agc_enable	stock-binary	docs/dsp.md	Opcode 0x3c register: AGC enable (0/1).
+0x11832086	2	ram	dsp_reg_agc_atten	stock-binary	docs/dsp.md	Opcode 0x3d register: AGC gain/attenuation parameter consumed by dsp_agc_update (0x11807a48).
+0x11832088	2	ram	dsp_reg_band_gain	stock-binary	docs/dsp.md	Opcode 0x3e register: band-dependent RX alignment gain consumed by dsp_agc_update.
+0x1183208c	2	ram	dsp_reg_agc_delay	stock-binary	docs/dsp.md	Opcode 0x40 register: AGC decay delay.
+0x1183208e	2	ram	dsp_reg_rx_if_shift	stock-binary	docs/dsp.md	Opcode 0x41 register: RX IF shift / BFO offset (10 Hz units).
+0x11832090	2	ram	dsp_reg_cw_pitch	stock-binary	docs/dsp.md	Opcode 0x42 register: CW pitch (10 Hz steps, 30..105).
+0x11832096	2	ram	dsp_reg_dnr_level	stock-binary	docs/dsp.md	Opcode 0x45 register: DNR level (0..15).
+0x11832098	2	ram	dsp_reg_auto_notch	stock-binary	docs/dsp.md	Opcode 0x46 register: Auto Notch (DNF) enable.
+0x1183209a	2	ram	dsp_reg_dvs_cmd	stock-binary	docs/dsp.md	Opcode 0x47 register: DVS voice memory command word.
+0x118320a0	2	ram	dsp_reg_contour_freq	stock-binary	docs/dsp.md	Opcode 0x4a register: Contour filter center frequency / enable.
+0x118320a2	2	ram	dsp_reg_contour_level	stock-binary	docs/dsp.md	Opcode 0x4b register: Contour filter level.
+0x118320a4	2	ram	dsp_reg_contour_width	stock-binary	docs/dsp.md	Opcode 0x4c register: Contour filter width.
+0x118320ae	2	ram	dsp_reg_tx_mode	stock-binary	docs/dsp.md	Opcode 0x51 register: TX operating mode code.
+0x118320b0	2	ram	dsp_reg_cmd_52	stock-binary	docs/dsp.md	Opcode 0x52 register: write-enabled parameter accepted from MAIN (0x52, 0x32).
+0x118320b6	2	ram	dsp_reg_tx_passband	stock-binary	docs/dsp.md	Opcode 0x55 register: TX passband selector.
+0x118320b8	2	ram	dsp_reg_tx_proc_level	stock-binary	docs/dsp.md	Opcode 0x56 register: TX speech processor level.
+0x118320be	2	ram	dsp_reg_tx_if_shift	stock-binary	docs/dsp.md	Opcode 0x59 register: TX IF shift / BFO offset.
+0x118320c0	2	ram	dsp_reg_cw_wave_shape	stock-binary	docs/dsp.md	Opcode 0x5a register: CW TX wave shape (1..4) read by dsp_cw_tx_wave_shape_update.
+0x118320c2	2	ram	dsp_reg_tx_tone	stock-binary	docs/dsp.md	Opcode 0x5b register: TX tone parameter.
+0x118320d6	2	ram	dsp_reg_rx_hcut_freq	stock-binary	docs/dsp.md	Opcode 0x65 register: RX High-Cut frequency code.
+0x118320d8	2	ram	dsp_reg_rx_hcut_slope	stock-binary	docs/dsp.md	Opcode 0x66 register: RX High-Cut slope (0=6 dB/oct, 1=18 dB/oct).
+0x118320da	2	ram	dsp_reg_rx_lcut_freq	stock-binary	docs/dsp.md	Opcode 0x67 register: RX Low-Cut frequency code.
+0x118320dc	2	ram	dsp_reg_rx_lcut_slope	stock-binary	docs/dsp.md	Opcode 0x68 register: RX Low-Cut slope (0=6 dB/oct, 1=18 dB/oct).
+0x118320de	2	ram	dsp_reg_cw_apf	stock-binary	docs/dsp.md	Opcode 0x69 register: CW APF width/frequency word.
+0x118320ec	2	ram	dsp_reg_scope_gain	stock-binary	docs/dsp.md	Opcode 0x70 register: spectrum scope gain/attenuation.
+0x118320ee	2	ram	dsp_reg_nb_cfg	stock-binary	docs/dsp.md	Opcode 0x71 register: Noise Blanker enable/width config.
+0x118320f0	2	ram	dsp_reg_nb_level	stock-binary	docs/dsp.md	Opcode 0x72 register: Noise Blanker level.
+0x1183210c	256	ram	dsp_reg_valid_mask	stock-binary	docs/dsp.md	128-entry uint16_t write-enable mask (1=store payload to dsp_reg_table, 0=ACK and ignore; 54 opcodes enabled).
+0x1183220c	2	ram	dsp_link_ready	stock-binary	docs/dsp.md	Set to 1 after startup countdown or first 0xf0 version poll; gates non-0xf0 UART0 replies.
+0x11833218	2	ram	dsp_uart0_ier_shadow	stock-binary	docs/dsp.md	Shadow copy of io_uart0_ier (1=RX only, 3=RX+TX).
+0x1183321a	2	ram	dsp_uart0_tx_head	stock-binary	docs/dsp.md	UART0 TX ring buffer read index (0..31).
+0x1183321c	2	ram	dsp_uart0_tx_tail	stock-binary	docs/dsp.md	UART0 TX ring buffer write index (0..31).
+0x1183321e	2	ram	dsp_uart0_tx_count	stock-binary	docs/dsp.md	Number of bytes queued in dsp_uart0_tx_buf.
+0x11833220	2	ram	dsp_uart0_tx_busy	stock-binary	docs/dsp.md	Nonzero while UART0 TX interrupt draining is active.
+0x11833222	32	ram	dsp_uart0_tx_buf	stock-binary	docs/dsp.md	32-byte circular UART0 TX buffer (filled with 0x5a at init).
+0x11833242	2	ram	dsp_uart0_rx_head	stock-binary	docs/dsp.md	UART0 RX ring buffer read index (0..31).
+0x11833244	2	ram	dsp_uart0_rx_tail	stock-binary	docs/dsp.md	UART0 RX ring buffer write index (0..31).
+0x11833246	2	ram	dsp_uart0_rx_count	stock-binary	docs/dsp.md	Number of unread bytes queued in dsp_uart0_rx_buf.
+0x11833248	32	ram	dsp_uart0_rx_buf	stock-binary	docs/dsp.md	32-byte circular UART0 RX buffer (filled with 0x5a at init).
