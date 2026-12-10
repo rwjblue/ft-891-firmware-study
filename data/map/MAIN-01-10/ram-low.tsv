@@ -1,0 +1,190 @@
+address	size	kind	name	evidence	source	note
+0xff2001	1	ram	boot_key_mode_id	stock-binary	docs/main-architecture.md	Boot key-combination mode code selected by boot_panel_key_mode_check and CAT/long-hold reset
+0xff2002	1	ram	factory_reset_mode_index	stock-binary	docs/main-architecture.md	Selected factory reset screen mode (0..2: menu/memory/full) stepped by multi_knob_step_0_to_2
+0xff2008	1	ram	fram_hw_power_state	stock-binary	docs/main-architecture.md	Persisted power-state marker (0xa5 armed / 0xff off) synced with FRAM 0x0008
+0xff2009	1	ram	power_button_debounce_cnt	stock-binary	docs/main-architecture.md	Power-button / boot power-hold debounce countdown byte
+0xff200c	1	ram	region_band_config_flags	stock-binary	docs/main-architecture.md	Region jumper-derived band/memory-group capability flags set by boot_apply_region_limits
+0xff200e	1	ram	boot_link_ready_flags	stock-binary	docs/main-architecture.md	Boot handshake & main-loop ready flags (bits 0..6: scheduler, DSP/PANEL ready timers)
+0xff2010	1	ram	vfo_write_inhibit_flags	stock-binary	docs/main-vfo-memory.md	Transient VFO/memory write-in-progress and hardware power-off mute flags
+0xff2014	1	ram	synth_change_flags	stock-binary	docs/main-rf-tx.md	Synth change-detection flags (bit 7 mute-timer, bit 6 mode/NAR changed, bit 4 band changed)
+0xff2015	1	ram	rx_audio_mute_flags	stock-binary	docs/main-rf-tx.md	RX audio mute / squelch gate flags controlling io_phdr bit 4
+0xff201a	1	ram	vfo_temp_and_tx_flags	stock-binary	docs/main-vfo-memory.md	Temp-memory preview (bit 6), CW auto-mode (bits 5..4), and TX-active shadow (bit 0) flags
+0xff201b	1	ram	tx_band_and_1750_flags	stock-binary	docs/main-rf-tx.md	TX out-of-band inhibit (bit 7) and 1750 Hz tone burst active (bit 1) flags
+0xff201d	1	ram	cw_beacon_and_ui_flags	stock-binary	docs/main-dsp-protocol.md	CW beacon repeat active (bit 1), CW playback active (bit 0), and UI dirty/toast flags
+0xff201e	1	ram	tuning_step_mode_flags	stock-binary	docs/main-controls.md	Fine/quick tuning step and memory-step option flags
+0xff201f	1	ram	cw_breakin_timer_flags	stock-binary	docs/main-dsp-protocol.md	CW break-in key-down delay and hang-timer active flags (high nibble)
+0xff2020	1	ram	cw_keyer_ctrl_flags	stock-binary	docs/main-dsp-protocol.md	CW keyer live key-down (bit 0), iambic memory (bits 1..2), paddle debounce/press flags
+0xff2021	1	ram	cw_paddle_state_flags	stock-binary	docs/main-dsp-protocol.md	CW paddle ACS holdoff (bit 1), pending latch (bits 2..3), and GPIO active flags
+0xff2022	1	ram	cw_text_and_fram_flags	stock-binary	docs/main-dsp-protocol.md	CW text playback nested/contest-number flags and FRAM setting-182 dirty flag (bit 0)
+0xff2024	1	ram	cw_edit_and_list_flags	stock-binary	docs/main-controls.md	CW text editor open (bit 7), char-edit submode (bit 6), and memory-list helper flags
+0xff2025	1	ram	apo_and_mem_banner_flags	stock-binary	docs/main-vfo-memory.md	APO active flag (bit 7) and memory-write 2s banner active flag (bit 0)
+0xff2028	1	ram	ext_tuner_status_flags	stock-binary	docs/main-rf-tx.md	External FC-50 tuner state, boot-detect, and SCI6 reply flags
+0xff202a	1	ram	repeater_rev_flags	stock-binary	docs/main-rf-tx.md	FM repeater shift reverse-preview active flag (bit 3) and shift-applied flag (bit 1)
+0xff202e	1	ram	cw_mem_play_rec_flags	stock-binary	docs/main-dsp-protocol.md	CW memory keyer paddle-play (bit 5), text-play (bit 6), and record (bits 7/4) flags
+0xff2038	1	ram	cat_action_source_flags	stock-binary	docs/cat.md	Transient CAT vs front-panel trigger source flags for QMB and CW ZIN
+0xff2039	1	ram	cat_ai_shadow_flags_0	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 0 (tuner/etc.)
+0xff203a	1	ram	cat_ai_shadow_flags_1	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 1 (CW spot/FAST/etc.)
+0xff203b	1	ram	cat_ai_shadow_flags_2	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 2 (LOCK/etc.)
+0xff203c	1	ram	cat_ai_shadow_flags_3	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 3 (SWR/etc.)
+0xff203d	1	ram	cat_ai_shadow_flags_4	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 4 (scan/TXW/etc.)
+0xff203e	1	ram	cat_ai_shadow_flags_5	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 5 (VFO A/B, contour/etc.)
+0xff2041	1	ram	dvs_dsp_ack_flags	stock-binary	docs/main-dsp-protocol.md	DVS playback/record active and DSP ack state flags (bits 0..7)
+0xff2042	1	ram	sidetone_active_flags	stock-binary	docs/main-dsp-protocol.md	Sidetone / beep TPU3 PWM active and source-select flags
+0xff2043	1	ram	beep_playback_flags	stock-binary	docs/main-dsp-protocol.md	Beep sequence stepping, mute, and TX-wait busy flags
+0xff2044	1	ram	sidetone_1750_flags	stock-binary	docs/main-dsp-protocol.md	1750 Hz tone burst sidetone active flags (bits 6..7)
+0xff2046	1	ram	dsp_boot_mute_flags	stock-binary	docs/main-architecture.md	Boot audio-amp mute holdoff active flag (bit 7)
+0xff2049	1	ram	key_dial_action_flags	stock-binary	docs/main-controls.md	Key/dial step and dispatch gate flags (bit 4 dial step active)
+0xff204a	1	ram	cat_ai_and_agc_flags	stock-binary	docs/cat.md	CAT AI cached AGC/mode flags and DSP AGC update flags
+0xff204c	1	ram	boot_update_bridge_flags	stock-binary	docs/main-architecture.md	Boot-mode DSP/PANEL firmware-update bridge status flags
+0xff204d	1	ram	panel_refresh_req_flags	stock-binary	docs/main-architecture.md	PANEL screen/scope refresh request flags (bit 5 redraw, bit 6 auto-resweep)
+0xff204e	1	ram	rf_frontend_ph7_flag	stock-binary	docs/main-rf-tx.md	RF frontend Port H bit 7 output state flag set by rf_shift_reg_build_tx_rx_byte
+0xff2054	1	ram	atas_active_and_tx_flags	stock-binary	docs/main-rf-tx.md	ATAS-120A tune-active (bit 5), TX-request (bit 4), and start/motor flags
+0xff2055	1	ram	atas_manual_ctrl_flags	stock-binary	docs/main-rf-tx.md	ATAS-120A manual UP/DOWN direction (bit 5), hold (bit 6), and active (bit 7) flags
+0xff205c	1	ram	memory_group_nav_flags	stock-binary	docs/main-vfo-memory.md	Memory-group list navigation filter flag (bit 0)
+0xff2071	1	ram	vfo_mode_sideband_flags	stock-binary	docs/main-vfo-memory.md	VFO working-buffer byte +1: per-mode sideband/submode memory bits (SSB/CW/FM-AM/RTTY/DATA)
+0xff2078	1	ram	vfo_reserved_byte8	stock-binary	docs/main-vfo-memory.md	VFO working-buffer byte +8 initialized in vfo_validate_band_limits
+0xff2079	1	ram	vfo_reserved_byte9	stock-binary	docs/main-vfo-memory.md	VFO working-buffer byte +9 initialized in vfo_validate_band_limits
+0xff2232	90	ram	vfo_shadow_work_buf	stock-binary	docs/cat.md	90-byte working VFO shadow record used by vfo_shadow_* and CAT AI diffing
+0xff228c	90	ram	vfo_shadow_a_buf	stock-binary	docs/cat.md	90-byte VFO-A shadow record snapshotted by cat_ai_snapshot_state
+0xff22e6	90	ram	vfo_shadow_b_buf	stock-binary	docs/cat.md	90-byte VFO-B shadow record snapshotted by cat_ai_snapshot_state
+0xff2340	4	ram	dds_1st_lo_last_word	stock-binary	docs/main-rf-tx.md	Cached last-written 1st LO reference AD9834 DDS tuning word
+0xff2344	4	ram	dds_1st_lo_word	stock-binary	docs/main-rf-tx.md	Computed 28-bit 1st LO reference AD9834 DDS tuning word
+0xff2348	4	ram	dds_2nd_lo_word	stock-binary	docs/main-rf-tx.md	Computed 28-bit 2nd LO (FREQ0) AD9834 DDS tuning word
+0xff234c	4	ram	dds_3rd_lo_word	stock-binary	docs/main-rf-tx.md	Computed 28-bit 3rd LO (FREQ1) AD9834 DDS tuning word
+0xff2350	4	ram	dds_2nd_lo_last_word	stock-binary	docs/main-rf-tx.md	Cached last-written 2nd LO AD9834 DDS tuning word
+0xff2354	4	ram	dds_3rd_lo_last_word	stock-binary	docs/main-rf-tx.md	Cached last-written 3rd LO AD9834 DDS tuning word
+0xff2358	4	ram	synth_if_shift_hz	stock-binary	docs/main-dsp-protocol.md	Signed IF shift / BFO offset in Hz divided by 10 for DSP opcodes 0x41/0x59
+0xff235c	2	ram	dsp_last_if_shift_10hz	stock-binary	docs/main-dsp-protocol.md	Cached last-queued DSP IF shift value in 10 Hz units
+0xff2366	4	ram	pms_lower_limit_hz	stock-binary	docs/main-vfo-memory.md	Active PMS lower frequency bound in Hz loaded by memory_init_pms_limits
+0xff236a	4	ram	pms_upper_limit_hz	stock-binary	docs/main-vfo-memory.md	Active PMS upper frequency bound in Hz loaded by memory_init_pms_limits
+0xff236e	4	ram	synth_work_freq_hz	stock-binary	docs/main-rf-tx.md	32-bit working frequency in Hz used across synth, BCD conversion, and band checks
+0xff237a	4	ram	vfo_active_freq_bcd	stock-binary	docs/main-rf-tx.md	4-byte BCD active display frequency copied into PANEL operating payload and CAT
+0xff237e	2	ram	clarifier_rx_bcd	stock-binary	docs/main-rf-tx.md	2-byte signed BCD RX clarifier offset formatted for PANEL operating payload
+0xff2380	2	ram	clarifier_tx_bcd	stock-binary	docs/main-rf-tx.md	2-byte signed BCD TX clarifier offset formatted for PANEL operating payload
+0xff2382	1	ram	pll_1st_lo_reg0	stock-binary	docs/main-rf-tx.md	Target 1st-LO PLL divider byte 0 written by pll_calc_dividers
+0xff2383	1	ram	pll_1st_lo_last0	stock-binary	docs/main-rf-tx.md	Cached last-written 1st-LO PLL divider byte 0
+0xff2384	1	ram	pll_1st_lo_reg1	stock-binary	docs/main-rf-tx.md	Target 1st-LO PLL divider byte 1 written by pll_calc_dividers
+0xff2385	1	ram	pll_1st_lo_last1	stock-binary	docs/main-rf-tx.md	Cached last-written 1st-LO PLL divider byte 1
+0xff2386	1	ram	pll_1st_lo_reg2	stock-binary	docs/main-rf-tx.md	Target 1st-LO PLL divider byte 2 written by pll_calc_dividers
+0xff2387	1	ram	pll_1st_lo_last2	stock-binary	docs/main-rf-tx.md	Cached last-written 1st-LO PLL divider byte 2
+0xff2388	1	ram	pll_vco_band_sel	stock-binary	docs/main-rf-tx.md	Active 1st-LO VCO band selector (1..4) shifted into RF shift register
+0xff238a	4	ram	synth_target_lo_hz	stock-binary	docs/main-rf-tx.md	Active 1st-LO / synth working frequency passed to pll_lookup_vco_band_entry
+0xff238e	4	ram	synth_vfo_a_rx_hz	stock-binary	docs/main-rf-tx.md	Cached VFO-A RX frequency in Hz updated by vfo_frequency_synth_task
+0xff2392	4	ram	synth_vfo_a_tx_hz	stock-binary	docs/main-rf-tx.md	Cached VFO-A TX frequency in Hz updated by vfo_frequency_synth_task
+0xff2396	4	ram	synth_vfo_b_rx_hz	stock-binary	docs/main-rf-tx.md	Cached VFO-B RX frequency in Hz updated by vfo_frequency_synth_task
+0xff239a	4	ram	synth_vfo_b_tx_hz	stock-binary	docs/main-rf-tx.md	Cached VFO-B TX frequency in Hz updated by vfo_frequency_synth_task
+0xff239e	4	ram	synth_active_alt_hz	stock-binary	docs/main-rf-tx.md	Cached alternate VFO frequency in Hz updated by vfo_frequency_synth_task
+0xff23a2	4	ram	synth_rx_display_hz	stock-binary	docs/main-rf-tx.md	Effective RX frequency in Hz feeding spectrum scope center and PANEL scope payload
+0xff23a6	4	ram	synth_tx_effective_hz	stock-binary	docs/main-rf-tx.md	Effective TX frequency in Hz feeding ATAS target and external tuner BCD sync
+0xff23ac	1	ram	synth_rx_band_index	stock-binary	docs/main-rf-tx.md	Active RX front-end BPF band index looked up by synth_lookup_rx_band_index
+0xff23ad	1	ram	synth_tx_lpf_band_index	stock-binary	docs/main-rf-tx.md	Active TX LPF/PA band index looked up by synth_lookup_tx_band_index
+0xff23ae	1	ram	synth_rx_gain_band_index	stock-binary	docs/main-rf-tx.md	Active RX gain alignment band index used by dsp_queue_band_gain and rf_dac_ch1
+0xff23af	1	ram	synth_tx_pwr_band_group	stock-binary	docs/main-rf-tx.md	TX power/SWR band group index (0..3 HF, 4 = 50 MHz)
+0xff23b0	1	ram	synth_tx_cal_band_index	stock-binary	docs/main-rf-tx.md	Per-band TX power/ALC calibration table index (stride 15 at 0xff8be0)
+0xff23b1	1	ram	rf_shift_reg_byte0	stock-binary	docs/main-rf-tx.md	RF shift-register staging byte 0 (TX LPF + BPF bit)
+0xff23b2	1	ram	rf_shift_reg_byte1	stock-binary	docs/main-rf-tx.md	RF shift-register staging byte 1 (VCO band + BPF nibble)
+0xff23b3	1	ram	rf_shift_reg_byte2	stock-binary	docs/main-rf-tx.md	RF shift-register staging byte 2 (TX/RX/DVS audio path relays)
+0xff23b4	3	ram	rf_shift_reg_last_bytes	stock-binary	docs/main-rf-tx.md	3-byte cached last-written RF shift-register image compared via memcmp_and_copy_short
+0xff23b8	4	ram	synth_cached_if_shift_hz	stock-binary	docs/main-rf-tx.md	Cached RX IF shift in Hz consumed by synth_calc_lo_targets
+0xff23be	1	ram	synth_last_operating_mode	stock-binary	docs/main-rf-tx.md	Cached operating_mode byte for synth_detect_mode_or_nar_change
+0xff23bf	1	ram	synth_last_narrow_flags	stock-binary	docs/main-rf-tx.md	Cached cw_narrow_flags byte for synth_detect_mode_or_nar_change
+0xff23c0	1	ram	synth_last_rx_band_index	stock-binary	docs/main-rf-tx.md	Cached RX band index for synth_detect_band_change_and_pulse
+0xff23c1	1	ram	pms_pair_base_channel	stock-binary	docs/main-vfo-memory.md	Base channel index of active PMS lower/upper pair
+0xff23c2	1	ram	memory_temp_saved_channel	stock-binary	docs/main-vfo-memory.md	Original memory channel saved during 10s temporary memory preview
+0xff23c3	1	ram	audio_path_mode_index	stock-binary	docs/main-rf-tx.md	Active audio/DAC mode index set by rf_shift_reg_build_tx_rx_byte for audio DAC channels
+0xff23cc	1	ram	boot_dsp_ready_timer	stock-binary	docs/main-architecture.md	Boot countdown timer waiting for DSP ready handshake
+0xff23cd	1	ram	boot_panel_ready_timer	stock-binary	docs/main-architecture.md	Boot countdown timer waiting for PANEL ready handshake
+0xff23ce	1	ram	swr_alarm_debounce_timer	stock-binary	docs/main-rf-tx.md	250-tick hardware SWR/fault debounce countdown timer
+0xff23cf	1	ram	ui_blink_timer	stock-binary	docs/main-architecture.md	UI blink phase countdown timer (45 ticks ON / 25 ticks OFF)
+0xff23d0	1	ram	key_step_repeat_timer	stock-binary	docs/main-controls.md	Mic/panel UP/DOWN auto-repeat countdown timer
+0xff23d1	1	ram	dial_debounce_timer	stock-binary	docs/main-controls.md	Main dial / encoder debounce countdown timer
+0xff23d2	1	ram	memory_write_banner_timer	stock-binary	docs/main-vfo-memory.md	200-tick (2s) memory-write confirmation banner countdown timer
+0xff23d3	1	ram	band_change_pulse_timer	stock-binary	docs/main-rf-tx.md	RF band-change blanking pulse countdown driving io_pmdr bit 2
+0xff23d4	2	ram	mode_popup_timer	stock-binary	docs/main-controls.md	Mode-selection popup timeout counter (300 ticks / 50 ticks on dial)
+0xff23d6	2	ram	factory_reset_popup_timer	stock-binary	docs/main-architecture.md	200-tick factory-reset popup countdown timer
+0xff23d8	2	ram	memory_temp_channel_timer	stock-binary	docs/main-vfo-memory.md	1000-tick (10s) temporary memory preview restore timer
+0xff23da	2	ram	memory_step_holdoff_timer	stock-binary	docs/main-vfo-memory.md	100-tick (1s) memory-step holdoff timer
+0xff23dc	2	ram	dvs_record_ready_timer	stock-binary	docs/main-dsp-protocol.md	500-tick (5s) DVS recording arming timeout counter
+0xff23de	2	ram	cw_tx_hang_timer	stock-binary	docs/main-dsp-protocol.md	16-bit CW semi-break-in TX hang countdown timer
+0xff23e2	2	ram	vox_hang_timer	stock-binary	docs/main-rf-tx.md	16-bit VOX TX hang countdown loaded from active_vox_delay_ms
+0xff23e8	2	ram	scan_timed_resume_timer	stock-binary	docs/main-vfo-memory.md	5000-tick (5s) scan timed-resume hold countdown timer
+0xff23ea	2	ram	apo_minute_tick_timer	stock-binary	docs/main-architecture.md	6000-tick (1-minute) Auto Power Off sub-counter
+0xff23ec	1	ram	apo_minutes_remaining	stock-binary	docs/main-architecture.md	Auto Power Off minutes-in-hour countdown (0..60)
+0xff23ee	1	ram	apo_hours_remaining	stock-binary	docs/main-architecture.md	Auto Power Off hours countdown triggering power_off_sequence at 0
+0xff23f0	2	ram	tx_tot_minute_tick_timer	stock-binary	docs/main-rf-tx.md	6000-tick (1-minute) TX Time-Out Timer sub-counter
+0xff23f2	1	ram	tx_tot_minutes_remaining	stock-binary	docs/main-rf-tx.md	TX Time-Out Timer remaining minutes counter
+0xff23f4	2	ram	cw_beacon_seconds_timer	stock-binary	docs/main-dsp-protocol.md	CW beacon repeat interval countdown in seconds
+0xff23f6	1	ram	cw_beacon_1s_subtimer	stock-binary	docs/main-dsp-protocol.md	100-tick (1s) CW beacon sub-timer
+0xff23f8	2	ram	dsp_boot_mute_timer	stock-binary	docs/main-architecture.md	300-tick boot audio-amp mute holdoff counter
+0xff23fa	2	ram	panel_splash_hold_timer	stock-binary	docs/main-architecture.md	1000-tick startup/special-mode hold timer
+0xff23fe	1	ram	tx_carrier_blank_timer	stock-binary	docs/main-rf-tx.md	100-tick TX carrier blanking countdown on mode/synth switch
+0xff23ff	1	ram	af_gain_ramp_state	stock-binary	docs/main-rf-tx.md	AF gain DAC ramp/mute transition state byte
+0xff2400	1	ram	af_gain_ramp_timer	stock-binary	docs/main-rf-tx.md	10-tick AF gain DAC ramp countdown timer
+0xff2401	1	ram	tx_power_bias_b_target	stock-binary	docs/main-controls.md	Interpolated TX power bias-B target fed to rf_dac_ch8_tx_bias_b
+0xff2403	1	ram	tx_power_alc_target	stock-binary	docs/main-controls.md	Interpolated TX ALC power target fed to rf_dac_ch5_tx_alc_target
+0xff2404	1	ram	panel_tx_rate_limit_timer	stock-binary	docs/main-architecture.md	20-tick PANEL operating-frame rate-limit countdown
+0xff2405	1	ram	swr_high_debounce_cnt	stock-binary	docs/main-controls.md	Consecutive high-SWR sample counter (threshold 5) in meter_update_swr
+0xff2407	1	ram	pll_lock_debounce_timer	stock-binary	docs/main-rf-tx.md	PLL unlock debounce countdown timer in pll_lock_debounce_task
+0xff2423	1	ram	rf_sql_enc_delta	stock-binary	docs/main-controls.md	Signed RF/SQL encoder delta computed by rf_sql_encoder_update
+0xff2426	1	ram	softkey_temp_func_id	stock-binary	docs/main-controls.md	Temporary/active function ID returned by softkey_get_temp_func_id
+0xff2427	1	ram	softkey_saved_slot_idx	stock-binary	docs/main-controls.md	Saved A/B/C soft-key slot index (0..2) restored by softkey_select_saved_slot
+0xff2428	1	ram	softkey_focused_func_id	stock-binary	docs/main-controls.md	Function ID focused by soft-key selection for MULTI knob adjustment
+0xff242a	2	ram	main_dial_signed_delta	stock-binary	docs/main-controls.md	Signed 16-bit main-dial delta accumulated into scope dial excursion
+0xff242c	1	ram	mic_adc_key_debounced	stock-binary	docs/main-controls.md	Debounced microphone resistor-ladder key code read by mic_key_matrix_decode
+0xff242d	1	ram	mic_adc_key_candidate	stock-binary	docs/main-controls.md	Candidate mic ADC key code awaiting 2 consecutive matches
+0xff242e	1	ram	mic_adc_debounce_cnt	stock-binary	docs/main-controls.md	Consecutive-match debounce counter (0..2) in mic_adc_key_scan_tick
+0xff242f	1	ram	keyer_or_dvs_sel_ch	stock-binary	docs/main-dsp-protocol.md	Selected CW memory keyer or DVS voice-memory channel index (0..4)
+0xff2430	1	ram	text_edit_repeat_timer	stock-binary	docs/main-controls.md	40-tick CW text / memory-tag editor auto-repeat timer
+0xff2431	1	ram	adc_fm_sql_noise_raw	stock-binary	docs/main-controls.md	Raw ADC channel sample for FM squelch noise detector
+0xff2432	1	ram	adc_fm_disc_raw	stock-binary	docs/main-controls.md	Raw ADC channel sample for FM discriminator/center-tune window
+0xff243a	1	ram	adc_mic_ladder_raw	stock-binary	docs/main-controls.md	Raw AN5 (io_addrf) ADC reading for microphone key resistor ladder
+0xff243f	1	ram	fm_smeter_smoothed	stock-binary	docs/main-controls.md	Smoothed FM S-meter reading updated by meter_calc_fm_smeter
+0xff2440	1	ram	rf_gain_pot_scaled	stock-binary	docs/main-rf-tx.md	Scaled front-panel RF gain value used by rx_get_effective_rf_gain
+0xff2445	1	ram	panel_meter_hyst_cache	stock-binary	docs/main-controls.md	Hysteresis-cached PANEL bar-meter value (+/-2 deadband in panel_build_operating_payload)
+0xff244b	1	ram	rf_dac_ch9_work_val	stock-binary	docs/main-rf-tx.md	Working scaled value staged inside rf_dac_ch9_rf_gain
+0xff244e	1	ram	audio_dac_ch1_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 1 (TX gain)
+0xff244f	1	ram	audio_dac_ch2_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 2 (VOX anti-trip)
+0xff2450	1	ram	audio_dac_ch3_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 3 (FM deviation)
+0xff2451	1	ram	audio_dac_ch4_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 4 (mode gain)
+0xff2452	1	ram	audio_dac_ch5_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 5 (VOX gain)
+0xff2453	1	ram	audio_dac_ch6_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 6 (DATA out level)
+0xff2454	1	ram	audio_dac_ch7_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 7 (AUX out level)
+0xff2455	1	ram	audio_dac_ch8_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 8 (beep/monitor volume)
+0xff2456	1	ram	rf_dac_ch1_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 1 (band gain)
+0xff2457	1	ram	rf_dac_ch2_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 2 (IF ref)
+0xff2458	1	ram	rf_dac_ch3_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 3 (carrier balance)
+0xff2459	1	ram	rf_dac_ch4_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 4 (IF/AGC gain)
+0xff245a	1	ram	rf_dac_ch5_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 5 (TX ALC target)
+0xff245b	1	ram	rf_dac_ch6_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 6 (TX band drive)
+0xff245c	1	ram	rf_dac_ch7_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 7 (TX bias A)
+0xff245d	1	ram	rf_dac_ch8_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 8 (TX bias B)
+0xff245e	1	ram	rf_dac_ch9_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 9 (RF gain / carrier)
+0xff245f	1	ram	rf_dac_ch10_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for RF DAC channel 10 (ATAS motor voltage)
+0xff2464	4	ram	beep_seq_table_ptr	stock-binary	docs/main-dsp-protocol.md	Pointer to active beep/sidetone sequence table
+0xff2468	4	ram	beep_next_tone_ptr	stock-binary	docs/main-dsp-protocol.md	Pointer to queued follow-up beep/tone sequence
+0xff246c	1	ram	beep_seq_index	stock-binary	docs/main-dsp-protocol.md	Current byte index into beep_seq_table_ptr
+0xff246e	1	ram	beep_pause_ticks	stock-binary	docs/main-dsp-protocol.md	Inter-tone pause countdown in beep_sequence_step_next
+0xff246f	1	ram	beep_delay_timer	stock-binary	docs/main-dsp-protocol.md	Beep duration / delay tick countdown decremented by beep_delay_tick
+0xff247a	2	ram	softkey_focus_timer	stock-binary	docs/main-controls.md	200-tick soft-key focus and toast overlay countdown timer
+0xff247c	2	ram	panel_meter_agc_popup_timer	stock-binary	docs/main-controls.md	200-tick METER/AGC selection popup timeout counter
+0xff247e	2	ram	panel_aux_popup_timer	stock-binary	docs/main-controls.md	200-tick auxiliary popup timeout counter
+0xff2480	2	ram	qmb_banner_timer	stock-binary	docs/main-controls.md	100-tick QMB store/recall banner countdown timer
+0xff2494	1	ram	panel_operating_stage_payload	stock-binary	docs/main-architecture.md	First payload byte of panel_operating_stage_buf (0xff2493) written by all 11 PANEL screen builders
+0xff2746	1	ram	panel_scope_tx_payload	stock-binary	docs/main-architecture.md	First payload byte of panel_scope_tx_buf (0xff2745) copied by panel_tx_send_scope
+0xff28b5	1	ram	panel_scope_last_sent_buf	stock-binary	docs/main-architecture.md	Shadow copy of last transmitted PANEL scope frame compared via memcmp_and_copy
+0xff2a25	1	ram	panel_tx_frame_payload0	stock-binary	docs/main-architecture.md	First payload byte of panel_tx_frame_buf (0xff2a24) written by panel_tx_build_frame
+0xff2a26	1	ram	panel_tx_frame_checksum	stock-binary	docs/main-architecture.md	Checksum byte for short 3-byte frames in panel_tx_frame_buf
+0xff2c2c	1	ram	panel_meter_agc_popup_type	stock-binary	docs/main-controls.md	Active METER/AGC popup type ID (0=METER, 1=AGC)
+0xff2c2d	1	ram	panel_toast_feature_id	stock-binary	docs/main-controls.md	Active operating-screen toast / DSP bar feature ID
+0xff2c2f	1	ram	panel_meter_mode_last	stock-binary	docs/main-controls.md	Cached last panel_meter_mode_byte used to bypass meter hysteresis on mode switch
+0xff2c30	1	ram	qmb_banner_slot_num	stock-binary	docs/main-controls.md	1-based QMB slot number displayed in the QMB recall banner
+0xff2e9a	2	ram	dvs_ack_timeout_timer	stock-binary	docs/main-dsp-protocol.md	500-tick DSP DVS acknowledgement timeout counter
+0xff2e9d	1	ram	alignment_meter_select	stock-binary	docs/main-controls.md	Meter mode code loaded from service alignment table 0x0deb7
+0xff2e9f	30	ram	cat_ai_change_bitmap	stock-binary	docs/cat.md	30-byte CAT Auto-Information change bitmap cleared by cat_ai_clear_shadow_flags
+0xff2ebe	2	ram	cat_rx_idle_timer	stock-binary	docs/cat.md	CAT SCI4 inter-byte receive timeout counter
+0xff2ec0	2	ram	cat_rx_dump_index	stock-binary	docs/cat.md	Byte index for bulk CAT E0/E8 payload receive in vector_rxi4
+0xff2ec6	2	ram	cat_rx_staging_len	stock-binary	docs/cat.md	Received byte count in cat_rx_staging_buf passed to cat_rx_queue_push_isr
+0xff2ec9	1	ram	cat_rx_parser_state	stock-binary	docs/cat.md	SCI4 RX command framing state machine (0..11) in vector_rxi4
+0xff2eca	10	ram	cat_rx_staging_buf	stock-binary	docs/cat.md	SCI4 RX command staging buffer (and E0/E8 obfuscated dump header at +2..+9)
+0xff5848	1	ram	cat_tx_buffer_base_minus1	stock-binary	docs/cat.md	1-based index base (cat_tx_buffer - 1) indexed by cat_tx_index in vector_txi4
+0xffbffc	4	ram	main_stack_top	stock-binary	docs/main-architecture.md	Initial H8SX/1653 stack pointer top word (0x00ffbffc) loaded on reset/IRQ3/IRQ9
