@@ -12,7 +12,7 @@ address	size	kind	name	evidence	source	note
 0x29afc		code	pll_lock_debounce_task	stock-binary	docs/main-architecture.md	Main-loop task #11: debounces PLL unlock bit (swr_display_flags bit 6) into scan_status_flags bits 3..4.
 0x29b86		code	scan_task	stock-binary	docs/main-architecture.md	Main-loop task #12: 8-state frequency and memory scan state machine driven by scan_state_id.
 0x29ee6		code	scan_stop	stock-binary	docs/main-architecture.md	Clears active scan flags in scan_status_flags, stops scan beep, and marks VFO dirty.
-0x2a0b2		code	scope_sweep_task	stock-binary	docs/main-architecture.md	Main-loop task #7: 5-state spectrum scope sweep state machine populating 151 bins at 0xff8a59.
+0x2a0b2		code	scope_sweep_task	stock-binary	docs/main-rf-tx.md	Main-loop task #7: 5-state spectrum scope sweep populating 191 bins at 0xff8a59 (151-bin window sent to PANEL).
 0x2a86c		code	scheduler_and_timers_task	stock-binary	docs/main-architecture.md	Main-loop task #2: runs scheduler_update_ticks and periodic 1x/10x base-tick workers (ADC, meters, timers, APO, RF supervision).
 0x2afd8		code	apo_timer_reset	stock-binary	docs/main-architecture.md	Reloads Auto Power Off countdown from menu 05-19 setting (0xff8d8a low nibble).
 0x2c7a6		code	scheduler_reset_ticks	stock-binary	docs/main-architecture.md	Zeroes main_dial_counter (TGI0A tick counter), tick_prev_isr_count, and tick_elapsed_delta.

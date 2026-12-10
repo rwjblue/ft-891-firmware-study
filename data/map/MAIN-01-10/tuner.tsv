@@ -1,0 +1,39 @@
+address	size	kind	name	evidence	source	note
+0x1df40		code	atas_tuner_task	stock-binary	docs/main-rf-tx.md	Main-loop task #10: ATAS-120A active tuning antenna supervisor (gated on dial_motion_flags bit 0).
+0x1df98		code	atas_get_tuner_select	stock-binary	docs/main-rf-tx.md	Returns Menu 16-15 TUNER SELECT value (0xff8e09 & 7).
+0x1dfa4		code	atas_overcurrent_check	stock-binary	docs/main-rf-tx.md	Monitors io_porta bit 7 ATAS current/limit input and triggers atas_abort_error on fault.
+0x1e00a		code	atas_tx_finish_cleanup	stock-binary	docs/main-rf-tx.md	Saves tuned frequency, stops ATAS motor, and resets atas_seq_state to 0 on TX finish.
+0x1e042		code	atas_sequencer_step	stock-binary	docs/main-rf-tx.md	16-state (0..15) ATAS-120A tuning sequencer driven by atas_seq_state.
+0x1e2d4		code	atas_abort_error	stock-binary	docs/main-rf-tx.md	Beeps error, stops ATAS motor, clears TX request, and enters error state 8.
+0x1e372		code	atas_motor_start	stock-binary	docs/main-rf-tx.md	Drives ATAS-120A motor UP (0xff) or DOWN (0x51) via atas_motor_dac_write.
+0x1e396		code	atas_motor_stop	stock-binary	docs/main-rf-tx.md	Clears ATAS motor drive (0x00) via atas_motor_dac_write.
+0x1e3a6		code	atas_load_target_freq	stock-binary	docs/main-rf-tx.md	Copies TX frequency (0xff23a6) into atas_target_freq_hz, clamping >55,999,999 Hz to 60 MHz.
+0x1e3c6		code	atas_save_tuned_freq	stock-binary	docs/main-rf-tx.md	Stores atas_target_freq_hz to atas_last_tuned_freq_hz and persists 4 bytes to FRAM 0x017e.
+0x2c53a		code	atas_motor_dac_write	stock-binary	docs/main-rf-tx.md	Writes ATAS motor voltage byte (0xff/0x51/0x00) to rf_bus_write_16 channel 10.
+0x2d8e8		code	ext_tuner_start_tune	stock-binary	docs/main-rf-tx.md	Enters external_tuner_task state 1 (active tune), sets wait_tuner_flags, and sends SCI6 wake byte.
+0x2dc76		code	ext_tuner_start_bypass	stock-binary	docs/main-rf-tx.md	Enters external_tuner_task state 3 (bypass/freq sync) and sends SCI6 wake byte.
+0x2dd78		code	ext_tuner_start_detect	stock-binary	docs/main-rf-tx.md	Enters external_tuner_task state 4 (tuner detect/status) and sends SCI6 wake byte.
+0x2de22		code	ext_tuner_start_init	stock-binary	docs/main-rf-tx.md	Enters external_tuner_task state 7 (boot/reset handshake) and sends SCI6 wake byte.
+0x2e30e		code	tuner_sci6_send_freq_cmd	stock-binary	docs/main-rf-tx.md	Starts 3-byte SCI6 TX frame [cmd, freq_hi, freq_lo] from 0xff8940 with 100-tick timeout.
+0x2e326		code	tuner_sci6_send_3byte	stock-binary	docs/main-rf-tx.md	Starts 3-byte SCI6 TX frame from buffer 0xff8948 with 100-tick timeout.
+0x2e352		code	tuner_sci6_send_wakeup	stock-binary	docs/main-rf-tx.md	Writes 0xff wake byte directly to io_tdr_6 and arms 50-tick tuner_sci6_timer.
+0x2e368		code	tuner_sci6_arm_rx_50	stock-binary	docs/main-rf-tx.md	Arms 50-tick SCI6 RX wait, resets tuner_rx_idx, and clears wait_tuner_flags error bit 3.
+0x2e36e		code	tuner_sci6_arm_rx_3000	stock-binary	docs/main-rf-tx.md	Arms 3000-tick SCI6 RX wait, resets tuner_rx_idx, and clears wait_tuner_flags error bit 3.
+0x2e374		code	tuner_sci6_arm_rx_5000	stock-binary	docs/main-rf-tx.md	Arms 5000-tick SCI6 RX wait, resets tuner_rx_idx, and clears wait_tuner_flags error bit 3.
+0x2e37a		code	tuner_sci6_arm_rx_10000	stock-binary	docs/main-rf-tx.md	Arms 10000-tick SCI6 RX wait, resets tuner_rx_idx, and clears wait_tuner_flags error bit 3.
+0x2e380		code	tuner_sci6_arm_rx_60000	stock-binary	docs/main-rf-tx.md	Arms 60000-tick SCI6 RX wait, resets tuner_rx_idx, and clears wait_tuner_flags error bit 3.
+0x2e3d2		code	tuner_sci6_timer_tick	stock-binary	docs/main-rf-tx.md	Decrements 16-bit tuner_sci6_timer by tick_elapsed_delta, saturating at 0.
+0x2e3f2		code	tuner_sci6_init	stock-binary	docs/main-rf-tx.md	Initializes SCI6 for external tuner link (4800 baud 8N2: SMR=8, BRR=0x8e, SCR=0x70).
+0x2e58a		code	tuner_wait_hold_tick	stock-binary	docs/main-rf-tx.md	Decrements tuner_wait_hold_timer on slow ticks and clears wait_timer_flags bit 6.
+0x2e5ca		code	tuner_rx_timeout_tick	stock-binary	docs/main-rf-tx.md	Decrements tuner_rx_timeout on slow ticks and resets tuner_rx_idx on inter-byte timeout.
+0xff8942	2	ram	tuner_sci6_timer	stock-binary	docs/main-rf-tx.md	16-bit SCI6 protocol timeout countdown in external_tuner_task.
+0xff8945	1	ram	ext_tuner_substate	stock-binary	docs/main-rf-tx.md	Sub-state index inside external_tuner_task states 1..7.
+0xff8946	1	ram	tuner_tx_idx	stock-binary	docs/main-rf-tx.md	Current SCI6 TX byte index streamed by vector_txi6.
+0xff8947	1	ram	tuner_tx_len	stock-binary	docs/main-rf-tx.md	SCI6 TX frame length (3 bytes) for vector_txi6.
+0xff894b	1	ram	tuner_rx_timeout	stock-binary	docs/main-rf-tx.md	SCI6 RX inter-byte timeout counter (reloaded to 100 in vector_rxi6).
+0xff894c	1	ram	tuner_rx_idx	stock-binary	docs/main-rf-tx.md	Current SCI6 RX frame byte index into 0xff894d.
+0xff895d	1	ram	tuner_wait_hold_timer	stock-binary	docs/main-rf-tx.md	Slow-tick countdown clearing wait_timer_flags bit 6 in tuner_wait_hold_tick.
+0xff8b7f	1	ram	atas_seq_state	stock-binary	docs/main-rf-tx.md	16-state index (0..15) of atas_sequencer_step.
+0xff8b82	4	ram	atas_target_freq_hz	stock-binary	docs/main-rf-tx.md	32-bit ATAS target TX frequency in Hz (clamped <=60 MHz by atas_load_target_freq).
+0xff8b86	2	ram	atas_delay_timer	stock-binary	docs/main-rf-tx.md	16-bit state delay/timeout timer in atas_sequencer_step.
+0xff8cfe	4	ram	atas_last_tuned_freq_hz	stock-binary	docs/main-rf-tx.md	Last tuned ATAS frequency in Hz persisted to FRAM 0x017e by atas_save_tuned_freq.

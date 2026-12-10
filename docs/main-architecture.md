@@ -25,10 +25,10 @@ MAIN exposes two power-on paths (`vector_reset` at `0x07c8` and front-panel powe
 | 4 | `0x02e64e` | `tx_rx_sequencer_task` | 12-state TX/RX transmit sequencer (`tx_rx_seq_state` at `0xff23fc`) arbitrating PTT/MOX/CAT/CW/tuner carrier requests, CW break-in hang, and TX/RX teardown. |
 | 5 | `0x026484` | `vfo_frequency_synth_task` | Recomputes `vfo_a_freq_bcd`/`vfo_b_freq_bcd`, updates band/PLL/DDS hardware, and calls `dsp_queue_filter_width` (`0x1f360`) when `vfo_synth_flags` (`0xff2012`) bits 7 or 5 are set. |
 | 6 | `0x0295e0` | `af_rf_sql_control_task` | Updates AF gain, RF gain, squelch, and audio routing state. |
-| 7 | `0x02a0b2` | `scope_sweep_task` | 5-state spectrum scope sweep state machine (`scope_sweep_state` at `0xff8a57`), populating 151 bins at `0xff8a59`. |
+| 7 | `0x02a0b2` | `scope_sweep_task` | 5-state spectrum scope sweep state machine (`scope_sweep_state` at `0xff8a57`), populating 191 bins at `0xff8a59` (151-bin window sent to PANEL; see [MAIN RF & TX](main-rf-tx.md)). |
 | 8 | `0x021f64` | `panel_link_tx_task` | Services MAIN ↔ PANEL SCI5 outbound frames (`0x2200c`), LED updates (`0x22150`), ACKs (`0x2212c`), retries, and timeouts (`0x220d4`). |
 | 9 | `0x02d7dc` | `external_tuner_task` | 8-state external tuner (SCI6) state machine (`ext_tuner_state` at `0xff8944`). |
-| 10 | `0x01df40` | *(unnamed)* | Polls `0x1dfa4`/`0x1e042` every slow tick (16-state auxiliary sequencer; exact operator feature not yet established). |
+| 10 | `0x01df40` | `atas_tuner_task` | ATAS-120A active tuning antenna supervisor (`atas_overcurrent_check` / 16-state `atas_sequencer_step`; see [MAIN RF & TX](main-rf-tx.md)). |
 | 11 | `0x029afc` | `pll_lock_debounce_task` | Debounces PLL unlock bit (`swr_display_flags` bit 6) into `scan_status_flags` bits 3–4. |
 | 12 | `0x029b86` | `scan_task` | 8-state frequency/memory scan state machine (`scan_state_id` at `0xff2406`). |
 | 13 | `0x00b51e` | `display_task` *(base `upstream` name)* | Actually runs rotary-encoder handlers (`0xb532` MAIN dial, `0xb902` MULTI knob) every 2 base ticks on `dial_motion_flags` bit 2. |
@@ -45,7 +45,7 @@ MAIN exposes two power-on paths (`vector_reset` at `0x07c8` and front-panel powe
 | IRQ3 / IRQ9 | `0x05f8` / `0x0404` | Power key / CAT | Software-standby wake handlers (front-panel power button and standby `PS1;` / `PS;` polling). |
 | TGI0A | `0x2c77c` | TPU0 (`TGRA=0x56b7`) | Base system tick. Increments `main_dial_counter` (`0xff23c4`, MAIN's actual tick counter) and `tick_obfuscation_seed` (`0xff23cb`). `scheduler_update_ticks` (`0x2c7bc`) derives 1×, 2×, 5×, and 10× pulse bits in `dial_motion_flags` (`0xff200d` bits 3..0) and delta `tick_elapsed_delta` (`0xff23c6`). |
 | TGI3A | `0x1e58c` | TPU3 (`TGRA=0x3f`) | Sidetone / keypad beep sine-wave PWM generator using the 256-byte `sidetone_sine_table` (`0x1e6d0`) with 45-step attack/decay envelope. |
-| TGI4A | `0x2c97c` | TPU4 | High-rate sub-task timer dispatching `0x2ca18`/`0x2c9dc`/`0x2d112`/`0x2cfb6`. |
+| TGI4A | `0x2c97c` | TPU4 | FM CTCSS/DCS encoder & decoder ISR dispatching `ctcss_rx_decode_isr` (`0x2ca18`), `ctcss_tx_dac_isr` (`0x2c9dc`), `dcs_rx_decode_isr` (`0x2d112`), and `dcs_tx_dac_isr` (`0x2cfb6`; see [MAIN RF & TX](main-rf-tx.md)). |
 | ERI2 / RXI2 / TXI2 | `0x202fc` / `0x2031e` / `0x202b2` | SCI2 | **DSP `02-05` link:** 3-byte TX commands and `0x06` ACK / 2-byte status replies. |
 | ERI4 / RXI4 / TXI4 | `0x1daa2` / `0x1dac8` / `0x1deec` | SCI4 | **CAT USB link:** ASCII command queue (`cat_rx_queue`) and reply streaming (`cat_tx_buffer`). |
 | ERI5 / RXI5 / TXI5 | `0x26038` / `0x2605a` / `0x2629c` | SCI5 | **PANEL `01-01` link:** framed display/LED TX and `0xf0`/`0xe0`/`0xe1` RX. |
@@ -94,17 +94,6 @@ MAIN stores persistent settings, VFO/band records, memories, and alignment data 
 - **Write primitives:** `fram_write_byte` (`0x37e2`, 21 callers) and `fram_write_block` (`0x387c`, 15 callers) mask IRQ2, send `WREN` (`0x06`), release `/WP`, unprotect via `WRSR` (`0x01 0x02`), send `WRITE` (`0x02`) + 16-bit address + payload, re-protect (`WRSR 0x01 0x0e`), pull `/WP` low, send `WRDI` (`0x04`), and restore `/CS` and IRQ2.
 - **Settings & VFO persistence:** `vfo_save_active_to_fram` (`0x2b72`), `vfo_flush_to_fram` (`0x2c2c`), `fram_save_memory_channel` (`0x312e`, FRAM `0x273b`), `fram_save_vfo_mode_flags` (`0x266e`, FRAM `0x150`), `fram_save_fast_lock_flags` (`0x2682`, FRAM `0x152`), and `fram_save_setting_16c` (`0x2728`, FRAM `0x16c`).
 
-## Top remaining unnamed high-priority routines
+## Remaining unnamed high-priority routines
 
-After naming the runtime, utility, PANEL-link, DSP-queue, and storage spine, the highest-fan-in unnamed functions remaining in MAIN's `priority.tsv` are focused in specific feature subsystems (front-panel controls, RF/hardware shift-register buses, and mode/filter helpers) and are intentionally left unnamed until those subsystems are traced:
-
-- `0x006d24` (10 callers): thin wrapper into `0x006c1c` (front-panel/key UI state helper).
-- `0x02c544` (10 callers): Port A bit-banged serial/shift-register bus write (`0x2922e`/`0x29314`/`0x29288`, RF/PLL/expander control).
-- `0x0292ee` (9 callers): thunk to `0x02930c` (serial bus helper paired with `0x2c544`).
-- `0x00968e` (9 callers), `0x009f18` (9 callers): manual-notch and contour status query helpers.
-- `0x00309a` (9 callers): memory-slot helper paired with `0x0030a0`.
-- `0x003e04` (9 callers), `0x003e2e` (8 callers, thunk to `0x003e42`), `0x003fa0` (8 callers): mode/operating-condition predicate helpers.
-- `0x004024` (8 callers): popup/dialog dismissal worker called by `popup_clear_if_active` (`0x3fdc`).
-- `0x00357c` (8 callers), `0x002d1c` (8 callers): FRAM/VFO band-stack helpers.
-- `0x01ea62` (8 callers), `0x02ee96` (8 callers): beep/CW and TX-sequencer state helper (`tx_rx_seq_state`).
-- `0x01df40` (top-level main-loop task #10): auxiliary 16-state sequencer (`0x1dfa4`/`0x1e042`).
+All 16 top-level main-loop tasks and all 47 functions with ≥ 10 callers in MAIN `01-10` are now named across `data/map/MAIN-01-10/*.tsv`. See [MAIN RF & TX — Remaining unnamed high-priority routines](main-rf-tx.md#remaining-unnamed-high-priority-routines) for the largest remaining unnamed medium-fan-in clusters (6–9 callers in `priority.tsv`).
