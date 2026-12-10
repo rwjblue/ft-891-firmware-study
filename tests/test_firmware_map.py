@@ -42,10 +42,16 @@ class MapLintTests(unittest.TestCase):
         profile.start()
         self.addCleanup(profile.stop)
 
-    def load(self, *rows, header=HEADER, name="MAIN-00-01.tsv"):
+    def write_table(self, name, *rows, header=HEADER):
         table = self.root / name
+        table.parent.mkdir(exist_ok=True)
         table.write_text("\n".join((header, *rows)) + "\n", encoding="utf-8")
-        return firmware_map.load(table, root=self.root)
+        return table
+
+    def load(self, *rows, header=HEADER, name="MAIN-00-01.tsv"):
+        return firmware_map.load(
+            self.write_table(name, *rows, header=header), root=self.root
+        )
 
     def test_filename_selects_decoded_component(self):
         table = self.load(row())
@@ -104,6 +110,67 @@ class MapLintTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "duplicate address and size"),
             ):
                 self.load(row(size=size), row(size=size, name="other"))
+
+    def test_merges_independently_sorted_board_tables_in_address_order(self):
+        self.write_table(
+            "MAIN-00-01/routines.tsv",
+            row("0x8", "2", name="first"),
+            row("0x10", "16", name="outer"),
+        )
+        self.write_table("MAIN-00-01/data.tsv", row("0x20", "4", name="next"))
+        self.write_table("MAIN-00-01/ignore.txt", "irrelevant")
+        table = self.load(row("0x10", "4", name="inner"))
+        self.assertEqual(
+            [r.name for r in table.rows], ["first", "outer", "inner", "next"]
+        )
+        self.assertEqual(firmware_map.coverage(table)[1:], (22, 128))
+
+    def test_checks_sort_order_inside_each_shard(self):
+        self.write_table(
+            "MAIN-00-01/unsorted.tsv", row("0x30"), row("0x20", name="earlier")
+        )
+        with self.assertRaisesRegex(ValueError, r"unsorted\.tsv:3: .*sort"):
+            self.load()
+
+    def test_rejects_duplicate_name_between_base_and_shard(self):
+        self.write_table("MAIN-00-01/extra.tsv", row("0x20"))
+        with self.assertRaisesRegex(
+            ValueError, r"extra\.tsv:2: duplicate name.*MAIN-00-01\.tsv:2"
+        ):
+            self.load(row())
+
+    def test_rejects_duplicate_span_between_shards(self):
+        self.write_table("MAIN-00-01/a.tsv", row())
+        self.write_table("MAIN-00-01/b.tsv", row(name="other"))
+        with self.assertRaisesRegex(
+            ValueError, r"b\.tsv:2: duplicate address and size.*a\.tsv:2"
+        ):
+            self.load()
+
+    def test_rejects_partial_overlap_between_shards(self):
+        self.write_table("MAIN-00-01/a.tsv", row("0x14", "8", name="a"))
+        self.write_table("MAIN-00-01/b.tsv", row("0x18", "8", name="b"))
+        with self.assertRaisesRegex(
+            ValueError, r"b\.tsv:2: .*overlaps a without nesting.*a\.tsv:2"
+        ):
+            self.load(row("0x10", "32", name="outer"))
+
+    def test_digest_tracks_base_and_shard_bytes_and_paths(self):
+        base = self.load(row()).map_sha256
+        path = self.write_table("MAIN-00-01/z.tsv", row("0x30", name="later"))
+        shard = self.load(row()).map_sha256
+        self.assertNotEqual(shard, base)
+        self.assertNotEqual(shard, self.load(row(note="different")).map_sha256)
+        self.write_table(
+            "MAIN-00-01/z.tsv", row("0x30", name="later", note="different")
+        )
+        self.assertNotEqual(shard, self.load(row()).map_sha256)
+        self.write_table("MAIN-00-01/z.tsv", row("0x30", name="later"))
+        self.assertEqual(shard, self.load(row()).map_sha256)
+        path = path.rename(path.with_name("a.tsv"))
+        self.assertNotEqual(shard, self.load(row()).map_sha256)
+        path.unlink()
+        self.assertEqual(base, self.load(row()).map_sha256)
 
     def test_flash_and_cpu_address_spaces(self):
         self.load(row("0x78"), row("0x80", kind="io", name="register"))

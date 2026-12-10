@@ -44,9 +44,9 @@ if ! "$ghidra/support/analyzeHeadless" "$scratch/project" SyntheticDecomp \
     -deleteProject >"$scratch/headless.log" 2>&1 ||
     ! grep -qx PASS "$scratch/setup.result" || [[ ! -s "$scratch/export.result" ]] ||
     ! grep -qx 'used = 1216' "$scratch/bytes.toml" ||
-    ! grep -qx 'functions = 36' "$scratch/bytes.toml" ||
+    ! grep -qx 'functions = 40' "$scratch/bytes.toml" ||
     ! grep -qx 'defined_data = 1041' "$scratch/bytes.toml" ||
-    ! grep -qx 'undefined = 139' "$scratch/bytes.toml" ||
+    ! grep -qx 'undefined = 135' "$scratch/bytes.toml" ||
     ! grep -qx PASS "$scratch/check.result"; then
   tail -n 60 "$scratch/headless.log" >&2
   exit 1

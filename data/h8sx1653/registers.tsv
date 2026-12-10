@@ -1,0 +1,371 @@
+address	bits	abbreviation	module	register
+0xffea40	8	TCR_4	TMR_4	Timer control register_4
+0xffea41	8	TCR_5	TMR_5	Timer control register_5
+0xffea42	8	TCSR_4	TMR_4	Timer control/status register_4
+0xffea43	8	TCSR_5	TMR_5	Timer control/status register_5
+0xffea44	8	TCORA_4	TMR_4	Time constant registerA_4
+0xffea45	8	TCORA_5	TMR_5	Time constant registerA_5
+0xffea46	8	TCORB_4	TMR_4	Time constant registerB_4
+0xffea47	8	TCORB_5	TMR_5	Time constant registerB_5
+0xffea48	8	TCNT_4	TMR_4	Timer counter_4
+0xffea49	8	TCNT_5	TMR_5	Timer counter_5
+0xffea4a	8	TCCR_4	TMR_4	Timer counter control register_4
+0xffea4b	8	TCCR_5	TMR_5	Timer counter control register_5
+0xffea4c	8	CRCCR	CRC	CRC control register
+0xffea4d	8	CRCDIR	CRC	CRC data input register
+0xffea4e	16	CRCDOR	CRC	CRC data output register
+0xffea50	8	TCR_6	TMR_6	Timer control register_6
+0xffea51	8	TCR_7	TMR_7	Timer control register_7
+0xffea52	8	TCSR_6	TMR_6	Timer control/status register_6
+0xffea53	8	TCSR_7	TMR_7	Timer control/status register_7
+0xffea54	8	TCORA_6	TMR_6	Time constant registerA_6
+0xffea55	8	TCORA_7	TMR_7	Time constant registerA_7
+0xffea56	8	TCORB_6	TMR_6	Time constant registerB_6
+0xffea57	8	TCORB_7	TMR_7	Time constant registerB_7
+0xffea58	8	TCNT_6	TMR_6	Timer counter_6
+0xffea59	8	TCNT_7	TMR_7	Timer counter_7
+0xffea5a	8	TCCR_6	TMR_6	Timer counter control register_6
+0xffea5b	8	TCCR_7	TMR_7	Timer counter control register_7
+0xffee00	8	IFR0	USB	Interrupt flag register 0
+0xffee01	8	IFR1	USB	Interrupt flag register 1
+0xffee02	8	IFR2	USB	Interrupt flag register 2
+0xffee04	8	IER0	USB	Interrupt enable register 0
+0xffee05	8	IER1	USB	Interrupt enable register 1
+0xffee06	8	IER2	USB	Interrupt enable register 2
+0xffee08	8	ISR0	USB	Interrupt select register 0
+0xffee09	8	ISR1	USB	Interrupt select register 1
+0xffee0a	8	ISR2	USB	Interrupt select register 2
+0xffee0c	8	EPDR0i	USB	EP0i data register
+0xffee0d	8	EPDR0o	USB	EP0o data register
+0xffee0e	8	EPDR0s	USB	EP0s data register
+0xffee10	8	EPDR1	USB	EP1 data register
+0xffee14	8	EPDR2	USB	EP2 data register
+0xffee18	8	EPDR3	USB	EP3 data register
+0xffee24	8	EPSZ0o	USB	EP0o receive data size register
+0xffee25	8	EPSZ1	USB	EP1 receive data size register
+0xffee27	8	DASTS	USB	Data status register
+0xffee28	8	FCLR	USB	FIFO clear register
+0xffee2a	8	EPSTL	USB	Endpoint stall register
+0xffee2c	8	TRG	USB	Trigger register
+0xffee2d	8	DMA	USB	DMA transfer setting register
+0xffee2e	8	CVR	USB	Configuration value register
+0xffee2f	8	CTLR	USB	Control register
+0xffee32	8	EPIR	USB	Endpoint information register
+0xffee44	8	TRNTREG00	USB	Transceiver testregister0
+0xffee45	8	TRNTREG1	USB	Transceiver testregister1
+0xffee50	8	PMDDR	I/O port	Port M data direction register
+0xffee51	8	PMDR	I/O port	Port M data register
+0xffee52	8	PORTM	I/O port	Port M register
+0xffee53	8	PMICR	I/O port	Port M input buffer control register
+0xfff600	8	SMR_5	SCI_5	Serial mode register_5
+0xfff601	8	BRR_5	SCI_5	Bit rate register_5
+0xfff602	8	SCR_5	SCI_5	Serial control register_5
+0xfff603	8	TDR_5	SCI_5	Transmit data register_5
+0xfff604	8	SSR_5	SCI_5	Serial status register_5
+0xfff605	8	RDR_5	SCI_5	Receive data register_5
+0xfff606	8	SCMR_5	SCI_5	Smart card mode register_5
+0xfff608	8	SEMR_5	SCI_5	Serial extended mode register_5
+0xfff60c	8	IrCR	SCI_5	IrDA control register
+0xfff610	8	SMR_6	SCI_6	Serial mode register_6
+0xfff611	8	BRR_6	SCI_6	Bit rate register_6
+0xfff612	8	SCR_6	SCI_6	Serial control register_6
+0xfff613	8	TDR_6	SCI_6	Transmit data register_6
+0xfff614	8	SSR_6	SCI_6	Serial status register_6
+0xfff615	8	RDR_6	SCI_6	Receive data register_6
+0xfff616	8	SCMR_6	SCI_6	Smart card mode register_6
+0xfff618	8	SEMR_6	SCI_6	Serial extended mode register_6
+0xfffb80	8	P1DDR	I/O port	Port 1 data direction register
+0xfffb81	8	P2DDR	I/O port	Port 2 data direction register
+0xfffb85	8	P6DDR	I/O port	Port 6 data direction register
+0xfffb89	8	PADDR	I/O port	Port A data direction register
+0xfffb8a	8	PBDDR	I/O port	Port B data direction register
+0xfffb8c	8	PDDDR	I/O port	Port D data direction register
+0xfffb8d	8	PEDDR	I/O port	Port E data direction register
+0xfffb8e	8	PFDDR	I/O port	Port F data direction register
+0xfffb90	8	P1ICR	I/O port	Port 1 input buffer control register
+0xfffb91	8	P2ICR	I/O port	Port 2 input buffer control register
+0xfffb94	8	P5ICR	I/O port	Port 5 input buffer control register
+0xfffb95	8	P6ICR	I/O port	Port 6 input buffer control register
+0xfffb99	8	PAICR	I/O port	Port A input buffer control register
+0xfffb9a	8	PBICR	I/O port	Port B input buffer control register
+0xfffb9c	8	PDICR	I/O port	Port D input buffer control register
+0xfffb9d	8	PEICR	I/O port	Port E input buffer control register
+0xfffb9e	8	PFICR	I/O port	Port F input buffer control register
+0xfffba0	8	PORTH	I/O port	Port H register
+0xfffba1	8	PORTI	I/O port	Port I register
+0xfffba4	8	PHDR	I/O port	Port H data register
+0xfffba5	8	PIDR	I/O port	Port I data register
+0xfffba8	8	PHDDR	I/O port	Port H data direction register
+0xfffba9	8	PIDDR	I/O port	Port I data direction register
+0xfffbac	8	PHICR	I/O port	Port H input buffer control register
+0xfffbad	8	PIICR	I/O port	Port I input buffer control register
+0xfffbb4	8	PDPCR	I/O port	Port D pull-up MOS control register
+0xfffbb5	8	PEPCR	I/O port	Port E pull-up MOS control register
+0xfffbb6	8	PFPCR	I/O port	Port F pull-up MOS control register
+0xfffbb8	8	PHPCR	I/O port	Port H pull-up MOS control register
+0xfffbb9	8	PIPCR	I/O port	Port I pull-up MOS control register
+0xfffbbc	8	P2ODR	I/O port	Port 2 open-drain control register
+0xfffbbd	8	PFODR	I/O port	Port F open-drain control register
+0xfffbc0	8	PFCR0	I/O port	Port function control register 0
+0xfffbc1	8	PFCR1	I/O port	Port function control register 1
+0xfffbc2	8	PFCR2	I/O port	Port function control register 2
+0xfffbc4	8	PFCR4	I/O port	Port function control register 4
+0xfffbc6	8	PFCR6	I/O port	Port function control register 6
+0xfffbc7	8	PFCR7	I/O port	Port function control register 7
+0xfffbc9	8	PFCR9	I/O port	Port function control register 9
+0xfffbcb	8	PFCRB	I/O port	Port function control register B
+0xfffbcc	8	PFCRC	I/O port	Port function control register C
+0xfffbce	16	SSIER	INTC	Software standby release IRQ enable register
+0xfffc00	32	DSAR_0	DMAC_0	DMA source address register_0
+0xfffc04	32	DDAR_0	DMAC_0	DMA destination address register_0
+0xfffc08	32	DOFR_0	DMAC_0	DMA offset register_0
+0xfffc0c	32	DTCR_0	DMAC_0	DMA transfer count register_0
+0xfffc10	32	DBSR_0	DMAC_0	DMA block size register_0
+0xfffc14	32	DMDR_0	DMAC_0	DMA mode control register_0
+0xfffc18	32	DACR_0	DMAC_0	DMA address control register_0
+0xfffc20	32	DSAR_1	DMAC_1	DMA source address register_1
+0xfffc24	32	DDAR_1	DMAC_1	DMA destination address register_1
+0xfffc28	32	DOFR_1	DMAC_1	DMA offset register_1
+0xfffc2c	32	DTCR_1	DMAC_1	DMA transfer count register_1
+0xfffc30	32	DBSR_1	DMAC_1	DMA block size register_1
+0xfffc34	32	DMDR_1	DMAC_1	DMA mode control register_1
+0xfffc38	32	DACR_1	DMAC_1	DMA address control register_1
+0xfffc40	32	DSAR_2	DMAC_2	DMA source address register_2
+0xfffc44	32	DDAR_2	DMAC_2	DMA destination address register_2
+0xfffc48	32	DOFR_2	DMAC_2	DMA offset register_2
+0xfffc4c	32	DTCR_2	DMAC_2	DMA transfer count register_2
+0xfffc50	32	DBSR_2	DMAC_2	DMA block size register_2
+0xfffc54	32	DMDR_2	DMAC_2	DMA mode control register_2
+0xfffc58	32	DACR_2	DMAC_2	DMA address control register_2
+0xfffc60	32	DSAR_3	DMAC_3	DMA source address register_3
+0xfffc64	32	DDAR_3	DMAC_3	DMA destination address register_3
+0xfffc68	32	DOFR_3	DMAC_3	DMA offset register_3
+0xfffc6c	32	DTCR_3	DMAC_3	DMA transfer count register_3
+0xfffc70	32	DBSR_3	DMAC_3	DMA block size register_3
+0xfffc74	32	DMDR_3	DMAC_3	DMA mode control register_3
+0xfffc78	32	DACR_3	DMAC_3	DMA address control register_3
+0xfffd20	8	DMRSR_0	DMAC_0	DMA module request select register_0
+0xfffd21	8	DMRSR_1	DMAC_1	DMA module request select register_1
+0xfffd22	8	DMRSR_2	DMAC_2	DMA module request select register_2
+0xfffd23	8	DMRSR_3	DMAC_3	DMA module request select register_3
+0xfffd40	16	IPRA	INTC	Interrupt priority register A
+0xfffd42	16	IPRB	INTC	Interrupt priority register B
+0xfffd44	16	IPRC	INTC	Interrupt priority register C
+0xfffd48	16	IPRE	INTC	Interrupt priority register E
+0xfffd4a	16	IPRF	INTC	Interrupt priority register F
+0xfffd4c	16	IPRG	INTC	Interrupt priority register G
+0xfffd4e	16	IPRH	INTC	Interrupt priority register H
+0xfffd50	16	IPRI	INTC	Interrupt priority register I
+0xfffd54	16	IPRK	INTC	Interrupt priority register K
+0xfffd56	16	IPRL	INTC	Interrupt priority register L
+0xfffd60	16	IPRQ	INTC	Interrupt priority register Q
+0xfffd62	16	IPRR	INTC	Interrupt priority register R
+0xfffd68	16	ISCRH	INTC	IRQ sense control register H
+0xfffd6a	16	ISCRL	INTC	IRQ sense control register L
+0xfffd80	32	DTCVBR	BSC	DTC vector base register
+0xfffd84	16	ABWCR	BSC	Bus width control register
+0xfffd86	16	ASTCR	BSC	Access state control register
+0xfffd88	16	WTCRA	BSC	Wait control register A
+0xfffd8a	16	WTCRB	BSC	Wait control register B
+0xfffd8c	16	RDNCR	BSC	Read strobe timing control register
+0xfffd8e	16	CSACR	BSC	CS assertion period control register
+0xfffd90	16	IDLCR	BSC	Idle control register
+0xfffd92	16	BCR1	BSC	Bus control register1
+0xfffd94	8	BCR2	BSC	Bus control register2
+0xfffd95	8	ENDIANCR	BSC	Endian control register
+0xfffd98	16	SRAMCR	BSC	SRAM mode control register
+0xfffd9a	16	BROMCR	BSC	Burst ROM interface control register
+0xfffd9c	16	MPXCR	BSC	Address/data multiplexed I/O control register
+0xfffd9e	8	RAMER	BSC	RAM emulation register
+0xfffdc0	16	MDCR	SYSTEM	Mode control register
+0xfffdc2	16	SYSCR	SYSTEM	System control register
+0xfffdc4	16	SCKCR	SYSTEM	System clock control register
+0xfffdc6	16	SBYCR	SYSTEM	Standby control register
+0xfffdc8	16	MSTPCRA	SYSTEM	Module stop control register A
+0xfffdca	16	MSTPCRB	SYSTEM	Module stop control register B
+0xfffdcc	16	MSTPCRC	SYSTEM	Module stop control register C
+0xfffde8	8	FCCS	FLASH	Flash code control/status register
+0xfffde9	8	FPCS	FLASH	Flash program code select register
+0xfffdea	8	FECS	FLASH	Flash erase code select register
+0xfffdec	8	FKEY	FLASH	Flash key code register
+0xfffdee	8	FTDAR	FLASH	Flash transfer destination address register
+0xfffe84	8	SEMR_2	SCI_2	Serial extended mode register_2
+0xfffe90	8	SMR_4	SCI_4	Serial mode register_4
+0xfffe91	8	BRR_4	SCI_4	Bit rate register_4
+0xfffe92	8	SCR_4	SCI_4	Serial control register_4
+0xfffe93	8	TDR_4	SCI_4	Transmit data register_4
+0xfffe94	8	SSR_4	SCI_4	Serial status register_4
+0xfffe95	8	RDR_4	SCI_4	Receive data register_4
+0xfffe96	8	SCMR_4	SCI_4	Smart card mode register_4
+0xfffeb0	8	ICCRA_0	IIC2_0	I 2C bus control register A_0
+0xfffeb1	8	ICCRB_0	IIC2_0	I 2C bus control register B_0
+0xfffeb2	8	ICMR_0	IIC2_0	I 2C bus mode register_0
+0xfffeb3	8	ICIER_0	IIC2_0	I 2C bus interrupt enable register_0
+0xfffeb4	8	ICSR_0	IIC2_0	I 2C bus status register_0
+0xfffeb5	8	SAR_0	IIC2_0	Slave address register_0
+0xfffeb6	8	ICDRT_0	IIC2_0	I 2C bus transmit data register_0
+0xfffeb7	8	ICDRR_0	IIC2_0	I 2C bus receive data register_0
+0xfffeb8	8	ICCRA_1	IIC2_1	I 2C bus control register A_1
+0xfffeb9	8	ICCRB_1	IIC2_1	I 2C bus control register B_1
+0xfffeba	8	ICMR_1	IIC2_1	I 2C bus mode register_1
+0xfffebb	8	ICIER_1	IIC2_1	I 2C bus interrupt enable register_1
+0xfffebc	8	ICSR_1	IIC2_1	I 2C bus status register_1
+0xfffebd	8	SAR_1	IIC2_1	Slave address register_1
+0xfffebe	8	ICDRT_1	IIC2_1	I 2C bus transmit data register_1
+0xfffebf	8	ICDRR_1	IIC2_1	I 2C bus receive data register_1
+0xfffec0	8	TCR_2	TMR_2	Timer control register_2
+0xfffec1	8	TCR_3	TMR_3	Timer control register_3
+0xfffec2	8	TCSR_2	TMR_2	Timer control/status register_2
+0xfffec3	8	TCSR_3	TMR_3	Timer control/status register_3
+0xfffec4	8	TCORA_2	TMR_2	Time constant register A_2
+0xfffec5	8	TCORA_3	TMR_3	Time constant register A_3
+0xfffec6	8	TCORB_2	TMR_2	Time constant register B_2
+0xfffec7	8	TCORB_3	TMR_3	Time constant register B_3
+0xfffec8	8	TCNT_2	TMR_2	Timer counter_2
+0xfffec9	8	TCNT_3	TMR_3	Timer counter_3
+0xfffeca	8	TCCR_2	TMR_2	Timer counter control register_2
+0xfffecb	8	TCCR_3	TMR_3	Timer counter control register_3
+0xfffee0	8	TCR_4	TPU_4	Timer control register_4
+0xfffee1	8	TMDR_4	TPU_4	Timer mode register_4
+0xfffee2	8	TIOR_4	TPU_4	Timer I/O control register_4
+0xfffee4	8	TIER_4	TPU_4	Timer interrupt enable register_4
+0xfffee5	8	TSR_4	TPU_4	Timer status register_4
+0xfffee6	16	TCNT_4	TPU_4	Timer counter_4
+0xfffee8	16	TGRA_4	TPU_4	Timer general register A_4
+0xfffeea	16	TGRB_4	TPU_4	Timer general register B_4
+0xfffef0	8	TCR_5	TPU_5	Timer control register_5
+0xfffef1	8	TMDR_5	TPU_5	Timer mode register_5
+0xfffef2	8	TIOR_5	TPU_5	Timer I/O control register_5
+0xfffef4	8	TIER_5	TPU_5	Timer interrupt enable register_5
+0xfffef5	8	TSR_5	TPU_5	Timer status register_5
+0xfffef6	16	TCNT_5	TPU_5	Timer counter_5
+0xfffef8	16	TGRA_5	TPU_5	Timer general register A_5
+0xfffefa	16	TGRB_5	TPU_5	Timer general register B_5
+0xffff20	16	DTCERA	INTC	DTC enable register A
+0xffff22	16	DTCERB	INTC	DTC enable register B
+0xffff24	16	DTCERC	INTC	DTC enable register C
+0xffff26	16	DTCERD	INTC	DTC enable register D
+0xffff28	16	DTCERE	INTC	DTC enable register E
+0xffff2c	16	DTCERG	INTC	DTC enable register G
+0xffff2e	16	DTCERH	INTC	DTC enable register H
+0xffff30	8	DTCCR	INTC	DTC control register
+0xffff32	8	INTCR	INTC	Interrupt control register
+0xffff33	8	CPUPCR	INTC	CPU priority control register
+0xffff34	16	IER	INTC	IRQ enable register
+0xffff36	16	ISR	INTC	IRQ status register
+0xffff40	8	PORT1	I/O port	Port 1 register
+0xffff41	8	PORT2	I/O port	Port 2 register
+0xffff44	8	PORT5	I/O port	Port 5 register
+0xffff45	8	PORT6	I/O port	Port 6 register
+0xffff49	8	PORTA	I/O port	Port A register
+0xffff4a	8	PORTB	I/O port	Port B register
+0xffff4c	8	PORTD	I/O port	Port D register
+0xffff4d	8	PORTE	I/O port	Port E register
+0xffff4e	8	PORTF	I/O port	Port F register
+0xffff50	8	P1DR	I/O port	Port 1 data register
+0xffff51	8	P2DR	I/O port	Port 2 data register
+0xffff55	8	P6DR	I/O port	Port 6 data register
+0xffff59	8	PADR	I/O port	Port A data register
+0xffff5a	8	PBDR	I/O port	Port B data register
+0xffff5c	8	PDDR	I/O port	Port D data register
+0xffff5d	8	PEDR	I/O port	Port E data register
+0xffff5e	8	PFDR	I/O port	Port F data register
+0xffff60	8	SMR_2	SCI_2	Serial mode register_2
+0xffff61	8	BRR_2	SCI_2	Bit rate register_2
+0xffff62	8	SCR_2	SCI_2	Serial control register_2
+0xffff63	8	TDR_2	SCI_2	Transmit data register_2
+0xffff64	8	SSR_2	SCI_2	Serial status register_2
+0xffff65	8	RDR_2	SCI_2	Receive data register_2
+0xffff66	8	SCMR_2	SCI_2	Smart card mode register_2
+0xffff68	8	DADR0	D/A	D/A data register 0
+0xffff69	8	DADR1	D/A	D/A data register 1
+0xffff6a	8	DACR01	D/A	D/A control register 01
+0xffff76	8	PCR	PPG	PPG output control register
+0xffff77	8	PMR	PPG	PPG output mode register
+0xffff78	8	NDERH	PPG	Next data enable register H
+0xffff79	8	NDERL	PPG	Next data enable register L
+0xffff7a	8	PODRH	PPG	Output data register H
+0xffff7b	8	PODRL	PPG	Output data register L
+0xffff7c	8	NDRH	PPG	Next data register H
+0xffff7d	8	NDRL	PPG	Next data register L
+0xffff7e	8	NDRH	PPG	Next data register H
+0xffff7f	8	NDRL	PPG	Next data register L
+0xffff80	8	SMR_0	SCI_0	Serial mode register_0
+0xffff81	8	BRR_0	SCI_0	Bit rate register_0
+0xffff82	8	SCR_0	SCI_0	Serial control register_0
+0xffff83	8	TDR_0	SCI_0	Transmit data register_0
+0xffff84	8	SSR_0	SCI_0	Serial status register_0
+0xffff85	8	RDR_0	SCI_0	Receive data register_0
+0xffff86	8	SCMR_0	SCI_0	Smart card mode register_0
+0xffff88	8	SMR_1	SCI_1	Serial mode register_1
+0xffff89	8	BRR_1	SCI_1	Bit rate register_1
+0xffff8a	8	SCR_1	SCI_1	Serial control register_1
+0xffff8b	8	TDR_1	SCI_1	Transmit data register_1
+0xffff8c	8	SSR_1	SCI_1	Serial status register_1
+0xffff8d	8	RDR_1	SCI_1	Receive data register_1
+0xffff8e	8	SCMR_1	SCI_1	Smart card mode register_1
+0xffff90	16	ADDRA	A/D	A/D data register A
+0xffff92	16	ADDRB	A/D	A/D data register B
+0xffff94	16	ADDRC	A/D	A/D data register C
+0xffff96	16	ADDRD	A/D	A/D data register D
+0xffff98	16	ADDRE	A/D	A/D data register E
+0xffff9a	16	ADDRF	A/D	A/D data register F
+0xffff9c	16	ADDRG	A/D	A/D data register G
+0xffff9e	16	ADDRH	A/D	A/D data register H
+0xffffa0	8	ADCSR	A/D	A/D control/status register
+0xffffa1	8	ADCR	A/D	A/D control register
+0xffffa4	8	TCSR	WDT	Timer control/status register
+0xffffa5	8	TCNT	WDT	Timer counter
+0xffffa7	8	RSTCSR	WDT	Reset control/status register
+0xffffb0	8	TCR_0	TMR_0	Timer control register_0
+0xffffb1	8	TCR_1	TMR_1	Timer control register_1
+0xffffb2	8	TCSR_0	TMR_0	Timer control/status register_0
+0xffffb3	8	TCSR_1	TMR_1	Timer control/status register_1
+0xffffb4	8	TCORA_0	TMR_0	Time constant register A_0
+0xffffb5	8	TCORA_1	TMR_1	Time constant register A_1
+0xffffb6	8	TCORB_0	TMR_0	Time constant register B_0
+0xffffb7	8	TCORB_1	TMR_1	Time constant register B_1
+0xffffb8	8	TCNT_0	TMR_0	Timer counter_0
+0xffffb9	8	TCNT_1	TMR_1	Timer counter_1
+0xffffba	8	TCCR_0	TMR_0	Timer counter control register_0
+0xffffbb	8	TCCR_1	TMR_1	Timer counter control register_1
+0xffffbc	8	TSTR	TPU	Timer start register
+0xffffbd	8	TSYR	TPU	Timer synchronous register
+0xffffc0	8	TCR_0	TPU_0	Timer control register_0
+0xffffc1	8	TMDR_0	TPU_0	Timer mode register_0
+0xffffc2	8	TIORH_0	TPU_0	Timer I/O control register H_0
+0xffffc3	8	TIORL_0	TPU_0	Timer I/O control register L_0
+0xffffc4	8	TIER_0	TPU_0	Timer interrupt enable register_0
+0xffffc5	8	TSR_0	TPU_0	Timer status register_0
+0xffffc6	16	TCNT_0	TPU_0	Timer counter_0
+0xffffc8	16	TGRA_0	TPU_0	Timer general register A_0
+0xffffca	16	TGRB_0	TPU_0	Timer general register B_0
+0xffffcc	16	TGRC_0	TPU_0	Timer general register C_0
+0xffffce	16	TGRD_0	TPU_0	Timer general register D_0
+0xffffd0	8	TCR_1	TPU_1	Timer control register_1
+0xffffd1	8	TMDR_1	TPU_1	Timer mode register_1
+0xffffd2	8	TIOR_1	TPU_1	Timer I/O control register_1
+0xffffd4	8	TIER_1	TPU_1	Timer interrupt enable register_1
+0xffffd5	8	TSR_1	TPU_1	Timer status register_1
+0xffffd6	16	TCNT_1	TPU_1	Timer counter_1
+0xffffd8	16	TGRA_1	TPU_1	Timer general register A_1
+0xffffda	16	TGRB_1	TPU_1	Timer general register B_1
+0xffffe0	8	TCR_2	TPU_2	Timer control register_2
+0xffffe1	8	TMDR_2	TPU_2	Timer mode register_2
+0xffffe2	8	TIOR_2	TPU_2	Timer I/O control register_2
+0xffffe4	8	TIER_2	TPU_2	Timer interrupt enable register_2
+0xffffe5	8	TSR_2	TPU_2	Timer status register_2
+0xffffe6	16	TCNT_2	TPU_2	Timer counter_2
+0xffffe8	16	TGRA_2	TPU_2	Timer general register A_2
+0xffffea	16	TGRB_2	TPU_2	Timer general register B_2
+0xfffff0	8	TCR_3	TPU_3	Timer control register_3
+0xfffff1	8	TMDR_3	TPU_3	Timer mode register_3
+0xfffff2	8	TIORH_3	TPU_3	Timer I/O control register H_3
+0xfffff3	8	TIORL_3	TPU_3	Timer I/O control register L_3
+0xfffff4	8	TIER_3	TPU_3	Timer interrupt enable register_3
+0xfffff5	8	TSR_3	TPU_3	Timer status register_3
+0xfffff6	16	TCNT_3	TPU_3	Timer counter_3
+0xfffff8	16	TGRA_3	TPU_3	Timer general register A_3
+0xfffffa	16	TGRB_3	TPU_3	Timer general register B_3
+0xfffffc	16	TGRC_3	TPU_3	Timer general register C_3
+0xfffffe	16	TGRD_3	TPU_3	Timer general register D_3

@@ -22,11 +22,12 @@ public class SyntheticDecomp extends GhidraScript {
             // 0x440: mov.b @0xff2000:32,r0l; mov.b r0l,@0xffea00:32; mov.b @0x480:32,r0l; rts (20 bytes)
             memory.setBytes(toAddr(0x440), hex.parseHex(
                 "6a2800ff2000" + "6aa800ffea00" + "6a2800000480" + "5470"));
-            // 0x460: unreferenced entry (4 bytes)
-            memory.setBytes(toAddr(0x460), hex.parseHex("f8055470"));
+            // 0x460: read a byte from inside a word register, then return (8 bytes)
+            memory.setBytes(toAddr(0x460), hex.parseHex("6a2800ffea035470"));
             // 0x480: ASCII string in flash data (9 bytes including NUL)
             memory.setBytes(toAddr(0x480), "DEMO_STR\0".getBytes(StandardCharsets.US_ASCII));
             Files.writeString(Path.of(args[1]), """
+                0x0\t1024\tdata\tvector_table\t
                 0x400\t12\tcode\tentry\tMain synthetic entry point.
                 0x400\t\tlabel\tentry_alias\t
                 0x401\t1\tlabel\timmediate\t
@@ -39,11 +40,23 @@ public class SyntheticDecomp extends GhidraScript {
                 0x4c0\t64\tfree\terased_tail\tSynthetic free flash.
                 0xff2000\t1\tram\tflag\tSynthetic RAM flag.
                 0xffc000\t\tram\tstack_limit\t
+                0xffea02\t2\tio\tio_example_word\t
+                0xffea02\t1\tio\tio_example_byte\t
+                0xffff20\t4\tio\tio_example_long\t
                 """);
             return;
         }
         var listing = currentProgram.getListing();
+        check(toAddr(0x400).equals(listing.getDataAt(toAddr(0)).getValue()), "vector pointer lost");
+        check(currentProgram.getSymbolTable().getGlobalSymbol("vector_table", toAddr(0)) != null,
+            "vector table label lost");
         check(listing.getDataAt(toAddr(0x420)).getLength() == 8, "sized data range");
+        var word = listing.getDefinedDataContaining(toAddr(0xffea03));
+        check(word != null && word.getAddress().equals(toAddr(0xffea02)) && word.getLength() == 2,
+            "register byte not contained by the word-sized register");
+        var longword = listing.getDefinedDataContaining(toAddr(0xffff23));
+        check(longword != null && longword.getAddress().equals(toAddr(0xffff20)) && longword.getLength() == 4,
+            "missing longword-sized register in the high I/O block");
         check(getInstructionContaining(toAddr(0x420)) == null, "table disassembled as code");
         check(getInstructionContaining(toAddr(0x401)).getAddress().equals(toAddr(0x400)), "operand broke instruction");
         check(getFunctionAt(toAddr(0x402)) == null && getFunctionContaining(toAddr(0x402)) != null,
@@ -69,6 +82,7 @@ public class SyntheticDecomp extends GhidraScript {
             "missing map note header on entry");
         var seededC = Files.readString(dir.resolve("0x00/0x000460.c"));
         check(!seededC.startsWith("/* Map note:"), "unexpected map note header on seeded");
+        check(seededC.contains("io_example_word"), "interior byte did not resolve to the register name");
 
         // Check noreturn.tsv has only header when no non-returning addresses are configured.
         var noreturnLines = Files.readAllLines(dir.resolve("noreturn.tsv"));
@@ -83,15 +97,17 @@ public class SyntheticDecomp extends GhidraScript {
         check(callLines.get(2).equals("0x000400\t0x000406\t0x000440\tentry\tcalled\tmap"),
             "unexpected second call row: " + callLines.get(2));
 
-        // Check data-refs.tsv records RAM read (mapped), I/O write (unnamed), and flash data read (mapped).
+        // Check RAM and flash reads, an unnamed I/O write, and a read inside the mapped word register.
         var refLines = Files.readAllLines(dir.resolve("data-refs.tsv"));
-        check(refLines.size() == 4, "expected 3 data-ref rows, got " + (refLines.size() - 1) + ": " + refLines);
+        check(refLines.size() == 5, "expected 4 data-ref rows, got " + (refLines.size() - 1) + ": " + refLines);
         check(refLines.get(1).equals("0x000440\t0x000440\t0xff2000\tread\tram\tflag\tmap"),
             "unexpected RAM ref: " + refLines.get(1));
         check(refLines.get(2).equals("0x000440\t0x000446\t0xffea00\twrite\tio\t\tunnamed"),
             "unexpected I/O ref: " + refLines.get(2));
         check(refLines.get(3).equals("0x000440\t0x00044c\t0x000480\tread\tflash\tbanner_text\tmap"),
             "unexpected flash ref: " + refLines.get(3));
+        check(refLines.get(4).equals("0x000460\t0x000460\t0xffea03\tread\tio\tio_example_word\tmap"),
+            "unexpected interior I/O ref: " + refLines.get(4));
 
         // Check strings.tsv finds both printable non-code runs (0x420 "TpTpTpTp" and 0x480 "DEMO_STR").
         var strLines = Files.readAllLines(dir.resolve("strings.tsv"));
@@ -115,10 +131,9 @@ public class SyntheticDecomp extends GhidraScript {
             check(end <= 0x4c0 || start >= 0x500, "free range leaked into undefined.tsv: " + undefLines.get(i));
             undefSum += size;
         }
-        // Total 1280, free 64 -> used 1216. Functions: 12 + 20 + 4 = 36. Defined data: 1024 (vectors) + 8 + 9 = 1041.
-        // Undefined = 1216 - 36 - 1041 = 139.
-        check(undefSum == 139, "expected 139 undefined bytes, got " + undefSum);
-
+        // Total 1280, free 64 -> used 1216. Functions: 12 + 20 + 8 = 40. Defined data: 1024 (vectors) + 8 + 9 = 1041.
+        // Undefined = 1216 - 40 - 1041 = 135.
+        check(undefSum == 135, "expected 135 undefined bytes, got " + undefSum);
         Files.writeString(Path.of(args[2]), "PASS\n");
     }
 

@@ -1,5 +1,7 @@
 """Read and validate the checked-in MAIN and PANEL address maps."""
 
+import hashlib
+import io
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +45,7 @@ class FirmwareMap:
     version: str
     decoded_bytes: int
     decoded_sha256: str
+    map_sha256: str
     rows: tuple[Row, ...]
 
 
@@ -117,8 +120,55 @@ def parse_row(line, root):
     )
 
 
+def read_tables(path):
+    """Read the base table and any shards, keyed by paths relative to its parent."""
+    tables = {Path(path.name): path.read_bytes()}
+    for shard in sorted(path.with_suffix("").glob("*.tsv")):
+        if shard.is_file():
+            tables[shard.relative_to(path.parent)] = shard.read_bytes()
+    return tables
+
+
+def table_digest(tables):
+    """Fingerprint table paths and raw bytes, independently of the checkout path."""
+    digest = hashlib.sha256()
+    entries = ((path.as_posix().encode("utf-8"), data) for path, data in tables.items())
+    for name, data in sorted(entries):
+        for field in (name, data):
+            digest.update(len(field).to_bytes(8, "big"))
+            digest.update(field)
+    return digest.hexdigest()
+
+
+def row_key(row):
+    return row.address, -(row.size or 0)
+
+
+def read_rows(path, data, root, image_size):
+    file = io.StringIO(data.decode("utf-8"), newline=None)
+    if tuple(file.readline().removesuffix("\n").split("\t")) != COLUMNS:
+        raise ValueError(f"{path}:1: expected header: {' '.join(COLUMNS)}")
+    previous = None
+    for number, line in enumerate(file, start=2):
+        try:
+            row = parse_row(line, root)
+            key = row_key(row)
+            if previous is not None and key < previous:
+                raise ValueError("sort by address, then largest size first")
+            end = row.address + (row.size or 0)
+            if row.kind in FLASH_KINDS:
+                if row.address >= image_size or end > image_size:
+                    raise ValueError(f"{row.kind} must lie inside the decoded image")
+            elif row.address < image_size:
+                raise ValueError(f"{row.kind} must lie outside the decoded image")
+        except ValueError as error:
+            raise ValueError(f"{path}:{number}: {error}") from error
+        yield row, f"{path}:{number}"
+        previous = key
+
+
 def load(path, *, root=ROOT):
-    """Use the table's filename to bind its rows to the decoded stock digest."""
+    """Bind the board's tables to its stock digest and validate them together."""
     component = next(
         (
             c
@@ -131,55 +181,50 @@ def load(path, *, root=ROOT):
         raise ValueError(f"{path}: no decoded stock component for this filename")
     image_size = component["decoded_bytes"]
     root = root.resolve()
-    rows = []
-    names = set()
-    spans = set()
+    tables = read_tables(path)
+    ordered = sorted(
+        (
+            entry
+            for name, data in tables.items()
+            for entry in read_rows(path.parent / name, data, root, image_size)
+        ),
+        key=lambda entry: row_key(entry[0]),
+    )
+    names = {}
+    spans = {}
     enclosing = []
-    previous = None
-    with path.open(encoding="utf-8") as file:
-        if tuple(file.readline().removesuffix("\n").split("\t")) != COLUMNS:
-            raise ValueError(f"{path}:1: expected header: {' '.join(COLUMNS)}")
-        for number, line in enumerate(file, start=2):
-            try:
-                row = parse_row(line, root)
-                key = (row.address, -(row.size or 0))
-                if row.name in names:
-                    raise ValueError(f"duplicate name {row.name!r}")
-                if key in spans:
-                    raise ValueError("duplicate address and size")
-                if previous is not None and key < previous:
-                    raise ValueError("sort by address, then largest size first")
-                end = row.address + (row.size or 0)
-                if row.kind in FLASH_KINDS:
-                    if row.address >= image_size or end > image_size:
-                        raise ValueError(
-                            f"{row.kind} must lie inside the decoded image"
-                        )
-                elif row.address < image_size:
-                    raise ValueError(f"{row.kind} must lie outside the decoded image")
-                if row.size is not None:
-                    # Only ranges participate. The innermost open range must
-                    # contain this one; a sibling that ended here is disjoint.
-                    while enclosing and row.address >= enclosing[-1][0]:
-                        enclosing.pop()
-                    if enclosing and end > enclosing[-1][0]:
-                        raise ValueError(
-                            f"{row.name} overlaps {enclosing[-1][1]} without nesting"
-                        )
-                    enclosing.append((end, row.name))
-            except ValueError as error:
-                raise ValueError(f"{path}:{number}: {error}") from error
-            rows.append(row)
-            names.add(row.name)
-            spans.add(key)
-            previous = key
+    for row, location in ordered:
+        key = row_key(row)
+        if row.name in names:
+            raise ValueError(
+                f"{location}: duplicate name {row.name!r} (also at {names[row.name]})"
+            )
+        if key in spans:
+            raise ValueError(
+                f"{location}: duplicate address and size (also at {spans[key]})"
+            )
+        if row.size is not None:
+            # Only ranges participate. The innermost open range must
+            # contain this one; a sibling that ended here is disjoint.
+            end = row.address + row.size
+            while enclosing and row.address >= enclosing[-1][0]:
+                enclosing.pop()
+            if enclosing and end > enclosing[-1][0]:
+                _, outer, outer_location = enclosing[-1]
+                raise ValueError(
+                    f"{location}: {row.name} overlaps {outer} without nesting ({outer_location})"
+                )
+            enclosing.append((end, row.name, location))
+        names[row.name] = location
+        spans[key] = location
 
     return FirmwareMap(
         component["board"],
         component["version"],
         image_size,
         component["decoded_sha256"],
-        tuple(rows),
+        table_digest(tables),
+        tuple(row for row, _ in ordered),
     )
 
 

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Split new firmware map entries into topic tables, and name the documented H8SX/1653 I/O registers and stock vector targets for MAIN and PANEL. [#19](https://github.com/rwjblue/ft-891-firmware-study/pull/19)
 - Add navigation indexes (`noreturn.tsv`, `undefined.tsv`, `calls.tsv`, `data-refs.tsv`, `strings.tsv`, `priority.tsv`), used-flash byte accounting, resolved-reference shares, warning counts by kind, and leading map-note comments to the private Ghidra decompilation export. [#14](https://github.com/rwjblue/ft-891-firmware-study/issues/14)
 - Recover the handlers of MAIN and PANEL inline jump tables during private Ghidra export. Keep the table bytes as data and follow verified handler targets instead of falling through the table.
 - Export MAIN and PANEL decompilation to a private directory with one C file per function, a function index and a receipt that pins the study commit.

@@ -1,0 +1,10 @@
+address	size	kind	name	evidence	source	note
+0x0	1024	data	vector_table	manual	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=124	256 four-byte slots; each target uses the low 24 bits.
+0x1000		code	vector_default	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=124	Shared default target for vectors 1-63, 65-80, 82-100, 102-159, 163-255.
+0x1004		code	vector_irq0	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=155	Vector 64 (IRQ0).
+0x10ec		code	vector_wovi	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=155	Vector 81 (WOVI).
+0x10f6		code	vector_reset	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=124	Vector 0 (Reset).
+0x82b0		code	vector_tgi3a	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=156	Vector 101 (TGI3A).
+0x89da		code	vector_rxi4	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 161 (RXI4).
+0x8d30		code	vector_eri4	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 160 (ERI4).
+0x8d68		code	vector_txi4	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 162 (TXI4).

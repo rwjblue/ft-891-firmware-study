@@ -1,0 +1,23 @@
+address	size	kind	name	evidence	source	note
+0x0	1024	data	vector_table	manual	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=124	256 four-byte slots; each target uses the low 24 bits.
+0x400		code	vector_default	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=124	Shared default target for vectors 1-65, 68-72, 74-80, 82-87, 89-100, 102-105, 107-151, 155-159, 163-219, 223, 227-255.
+0x404		code	vector_irq9	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=155	Vector 73 (IRQ9).
+0x5f8		code	vector_irq3	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=155	Vector 67 (IRQ3).
+0x7be		code	vector_wovi	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=155	Vector 81 (WOVI).
+0x7c8		code	vector_reset	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=124	Vector 0 (Reset).
+0x1102		code	vector_irq2	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=155	Vector 66 (IRQ2).
+0x1daa2		code	vector_eri4	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 160 (ERI4).
+0x1dac8		code	vector_rxi4	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 161 (RXI4).
+0x1deec		code	vector_txi4	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 162 (TXI4).
+0x1e58c		code	vector_tgi3a	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=156	Vector 101 (TGI3A).
+0x202b2		code	vector_txi2	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 154 (TXI2).
+0x202fc		code	vector_eri2	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 152 (ERI2).
+0x2031e	192	code	vector_rxi2	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=158	Vector 153 (RXI2). Contiguous body at the existing scope receive hook.
+0x26038		code	vector_eri5	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 222 (ERI5).
+0x2605a		code	vector_rxi5	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 220 (RXI5).
+0x2629c		code	vector_txi5	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 221 (TXI5).
+0x2c77c		code	vector_tgi0a	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=156	Vector 88 (TGI0A).
+0x2c97c		code	vector_tgi4a	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=156	Vector 106 (TGI4A).
+0x2e42a		code	vector_eri6	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 226 (ERI6).
+0x2e458		code	vector_rxi6	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 224 (RXI6).
+0x2e5f6		code	vector_txi6	stock-binary	https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=159	Vector 225 (TXI6).
