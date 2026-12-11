@@ -93,6 +93,13 @@ code {
   gap: 16px;
 }
 
+.brand-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .brand {
   display: inline-flex;
   align-items: center;
@@ -100,10 +107,80 @@ code {
   color: var(--text);
   font-size: 1.02rem;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .brand:hover {
   text-decoration: none;
+}
+
+.collab-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(16, 23, 35, 0.92);
+  border: 1px solid var(--border-hi);
+  color: var(--text);
+  white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+a.collab-badge:hover {
+  text-decoration: none;
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(21, 31, 47, 0.98);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
+}
+
+.collab-badge-sm {
+  font-size: 0.68rem;
+  padding: 3px 7px;
+}
+
+.collab-k4vz {
+  color: #fcd34d;
+}
+
+.collab-x {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.collab-n1rwj {
+  color: #7dd3fc;
+}
+
+.callsign-tag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  padding: 2px 6px;
+  border-radius: 999px;
+  vertical-align: middle;
+}
+
+.callsign-k4vz {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.34);
+}
+
+.callsign-n1rwj {
+  background: rgba(56, 189, 248, 0.13);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.32);
 }
 
 .brand-dot {
@@ -223,10 +300,41 @@ code {
 }
 
 .hero h1 {
-  margin: 0 0 16px;
+  margin: 0 0 12px;
   font-size: clamp(2.1rem, 4.1vw, 3.35rem);
   line-height: 1.07;
   letter-spacing: -0.03em;
+}
+
+.hero-byline {
+  margin: 0 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.hero-byline a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.hero-byline a:hover {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.hero-byline a:hover strong {
+  text-decoration: underline;
+}
+
+.byline-sep {
+  color: var(--muted);
 }
 
 .accent-gradient {
@@ -853,6 +961,9 @@ code {
 }
 
 .mod-author {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 0.78rem;
   color: var(--muted);
 }
@@ -1580,6 +1691,13 @@ select {
   transform: translateY(-2px);
 }
 
+.repo-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
 .repo-step {
   font-family: var(--font-mono);
   font-size: 0.72rem;
@@ -1692,6 +1810,13 @@ select {
   margin-bottom: 10px;
 }
 
+.footer-brand {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .footer-links {
   display: flex;
   flex-wrap: wrap;
@@ -1700,6 +1825,14 @@ select {
 
 .footer-fine {
   line-height: 1.55;
+}
+
+.footer-fine a {
+  color: var(--text);
+}
+
+.footer-fine a:hover {
+  color: var(--accent);
 }
 
 /* ── Bento Feature Showcase ────────────────────────────────────────────── */
@@ -1756,7 +1889,15 @@ select {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.bento-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .bento-meta {
@@ -3287,6 +3428,32 @@ select {
   .cheat-grid-compact .cheat-row {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+  .nav-inner {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .brand-group {
+    gap: 8px;
+  }
+  .collab-badge {
+    font-size: 0.68rem;
+    padding: 3px 7px;
+  }
+  .hero-byline {
+    font-size: 0.78rem;
+    gap: 5px 6px;
+  }
+  .hero-byline .callsign-tag {
+    font-size: 0.63rem;
+    padding: 1px 5px;
+  }
+  .byline-prefix,
+  .byline-dot {
+    display: none;
+  }
+  .byline-repos {
+    flex-basis: 100%;
   }
   .nav-links {
     gap: 12px;
