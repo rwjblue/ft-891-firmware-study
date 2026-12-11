@@ -449,6 +449,8 @@ static void test_vbr_sbr_mem_alu_and_h8sx_muldiv(void)
         0x01, 0xcc, 0x50, 0xa4,                         /* mulxu.b #10, r4 */
         0x01, 0xca, 0x52, 0x56,                         /* mulu.l er5, er6 */
         0x01, 0xde, 0x53, 0x56,                         /* divu.l #5, er6 */
+        0x6a, 0xf5, 0x00, 0x00, 0x02, 0x10,             /* mov.b #5, @0x210:32 */
+        0x6b, 0xfa, 0x00, 0x00, 0x02, 0x12,             /* mov.w #10, @0x212:32 */
         0x01, 0x80                                      /* sleep */
     };
     setup(&c, &m, 0x0100u);
@@ -469,6 +471,8 @@ static void test_vbr_sbr_mem_alu_and_h8sx_muldiv(void)
     CHECK(h8sx_read8(&c, 0x0201u) == 0x35u);
     CHECK((c.er[4] & 0xffffu) == 70u);
     CHECK(c.er[6] == 500000u);
+    CHECK(h8sx_read8(&c, 0x0210u) == 5u);
+    CHECK(h8sx_read16(&c, 0x0212u) == 10u);
 }
 
 int main(void)

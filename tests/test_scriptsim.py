@@ -1,0 +1,182 @@
+"""Offline unit tests for ft891study.scriptsim (declarative .sim.toml runner).
+
+Uses synthetic H8SX dual-MCU images (zero Yaesu firmware required).
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from ft891study.radiosim import RadioSim  # noqa: E402
+from ft891study.scriptsim import load_script, main, run_script  # noqa: E402
+from tests.test_radiosim import _build_synthetic_pair  # noqa: E402
+
+
+class ScriptSimTests(unittest.TestCase):
+    def test_synthetic_end_to_end_script_actions_and_assertions(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        script = {
+            "name": "synthetic full coverage",
+            "step": [
+                {"action": "boot", "timeout_ms": 200, "poll_ms": 10},
+                {"action": "assert_dsp", "link_ready": True, "tx_active": False},
+                {"action": "assert_leds", "rx": True, "tx": False, "raw": 0x80},
+                {
+                    "action": "assert_main_ram",
+                    "addr": 0xFF2449,
+                    "equals": 138,
+                    "min": 130,
+                    "max": 145,
+                },
+                {"action": "assert_fram", "addr": 0x0008, "equals": 0xA5},
+                {
+                    "action": "assert_lcd_region",
+                    "rect": [0, 0, 1, 8],
+                    "equals_pixels": 4,
+                },
+                {"action": "snapshot_lcd", "name": "boot_lcd"},
+                {"action": "assert_lcd_unchanged", "against": "boot_lcd"},
+                {"action": "save_fram", "name": "initial_fram"},
+                {"action": "assert_cat", "cmd": "A;", "equals": "B<"},
+                {"action": "cat", "cmd": "X"},
+                {"action": "key_down", "key": "F"},
+                {"action": "step_ms", "ms": 5},
+                {"action": "assert_panel_ram", "addr": 0xFF2101, "equals": 0xFD},
+                {"action": "key_up", "key": "F"},
+                {"action": "step_ms", "ms": 5},
+                {"action": "assert_panel_ram", "addr": 0xFF2101, "equals": 0xFF},
+                {"action": "key_tap", "key": "A", "hold_ms": 10, "settle_ms": 10},
+                {"action": "key_hold", "key": "B", "hold_ms": 20, "settle_ms": 10},
+                {
+                    "action": "key_chord",
+                    "held_key": "F",
+                    "second_key": "CLAR",
+                    "pre_hold_ms": 10,
+                    "chord_ms": 10,
+                    "settle_ms": 10,
+                },
+                {"action": "turn_main_dial", "steps": 6, "step_ms": 5},
+                {"action": "assert_panel_ram", "addr": 0xFF2102, "equals": 6},
+                {"action": "turn_multi", "detents": 2, "step_ms": 5},
+                {"action": "assert_panel_ram", "addr": 0xFF2103, "equals": 0xF8},
+                {"action": "set_meters", "smeter": 0x55, "vdd_adc": 0x90},
+                {"action": "set_ptt", "mic": True},
+                {"action": "set_ptt", "mic": False},
+                {"action": "load_fram", "name": "initial_fram"},
+                {"action": "power_cycle"},
+                {"action": "boot", "timeout_ms": 200, "poll_ms": 10},
+                {
+                    "action": "assert_main_ram",
+                    "addr": 0xFF2449,
+                    "mask": 0xFF,
+                    "not_equals": 0,
+                },
+            ],
+        }
+
+        with RadioSim(main_img, panel_img) as sim:
+            res = run_script(sim, script)
+        self.assertTrue(res.passed, res.error)
+        self.assertEqual(res.steps_run, len(script["step"]))
+        self.assertIsNone(res.error)
+
+    def test_assertion_failure_reports_clear_error(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        script = {
+            "name": "expected fail",
+            "step": [
+                {"action": "boot", "timeout_ms": 200, "poll_ms": 10},
+                {
+                    "label": "check wrong VDD",
+                    "action": "assert_main_ram",
+                    "addr": 0xFF2449,
+                    "equals": 99,
+                },
+            ],
+        }
+        with RadioSim(main_img, panel_img) as sim:
+            res = run_script(sim, script)
+        self.assertFalse(res.passed)
+        self.assertEqual(res.steps_run, 1)
+        assert res.error is not None
+        self.assertIn("check wrong VDD", res.error)
+        self.assertIn("expected 0x63", res.error)
+
+    def test_boot_timeout_fails_when_readiness_not_reached(self) -> None:
+        import struct
+
+        # Minimal synthetic images that sleep at reset without initializing DSP or LCD
+        idle_rom = bytearray(b"\xff" * 0x1000)
+        struct.pack_into(">I", idle_rom, 0, 0x000400)
+        idle_rom[0x0400:0x0406] = bytes([0x01, 0x80, 0x5A, 0x00, 0x04, 0x00])
+        script = {
+            "name": "boot timeout",
+            "step": [{"action": "boot", "timeout_ms": 20, "poll_ms": 5}],
+        }
+        with RadioSim(bytes(idle_rom), bytes(idle_rom)) as sim:
+            res = run_script(sim, script)
+        self.assertFalse(res.passed)
+        assert res.error is not None
+        self.assertIn("timed out", res.error)
+
+        bad_poll = {
+            "name": "bad poll",
+            "step": [{"action": "boot", "timeout_ms": 20, "poll_ms": 0}],
+        }
+        with RadioSim(bytes(idle_rom), bytes(idle_rom)) as sim:
+            res2 = run_script(sim, bad_poll)
+        self.assertFalse(res2.passed)
+        assert res2.error is not None
+        self.assertIn("poll_ms must be > 0", res2.error)
+
+    def test_cli_json_output_and_example_scripts_parse(self) -> None:
+        # Ensure checked-in example scripts parse cleanly
+        for p in sorted((REPO_ROOT / "sim" / "script" / "examples").glob("*.sim.toml")):
+            parsed = load_script(p)
+            self.assertGreater(len(parsed["step"]), 0)
+
+        main_img, panel_img = _build_synthetic_pair()
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            mp = td / "main.bin"
+            pp = td / "panel.bin"
+            sp = td / "tiny.sim.toml"
+            mp.write_bytes(main_img)
+            pp.write_bytes(panel_img)
+            sp.write_text(
+                'name = "cli smoke"\n'
+                '[[step]]\naction = "boot"\ntimeout_ms = 200\npoll_ms = 10\n'
+                '[[step]]\naction = "assert_cat"\ncmd = "A;"\nstartswith = "B"\n',
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc = main(
+                    [
+                        "--main",
+                        str(mp),
+                        "--panel",
+                        str(pp),
+                        "--script",
+                        str(sp),
+                        "--json",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            payload = json.loads(buf.getvalue())
+            self.assertTrue(payload["passed"])
+            self.assertEqual(payload["scripts"][0]["name"], "cli smoke")
+
+
+if __name__ == "__main__":
+    unittest.main()

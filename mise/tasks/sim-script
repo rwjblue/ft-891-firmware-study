@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Run declarative .sim.toml multi-tick test scripts on the virtual FT-891"
+set -euo pipefail
+exec python3 -m ft891study.scriptsim "$@"

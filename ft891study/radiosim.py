@@ -448,6 +448,10 @@ class RadioSim:
     def boot_to_operating(self, *, timeout_ms: int = 4500, poll_ms: int = 100) -> int:
         """Step from reset until MAIN exits boot interlock (tx_rx_seq_state == 0)
         and DSP handshake is complete, returning elapsed ms."""
+        if poll_ms <= 0:
+            raise ValueError("poll_ms must be > 0")
+        if timeout_ms < 0:
+            raise ValueError("timeout_ms must be >= 0")
         elapsed = 0
         while elapsed < timeout_ms:
             chunk = min(poll_ms, timeout_ms - elapsed)

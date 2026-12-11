@@ -11,20 +11,21 @@ Clean-room MIT-licensed C99 H8SX/1653 simulator core and frontends for running u
   - [`core/ft891_board.h`](core/ft891_board.h), [`core/ft891_board.c`](core/ft891_board.c): Dual-MCU virtual FT-891 board wiring MAIN + PANEL H8SX/1653 cores, 1 ms TPU0/TPU3 tick timers, MAIN SCI5 ↔ PANEL SCI4 wire link, MAIN SCI2 ↔ DSP, MAIN SCI4 ↔ CAT UART, instant virtual ADC channels, front-panel keys/encoders/LEDs/PTT, and PANEL's 160×48 monochrome LCD framebuffer (`0xff24f6`–`0xff28b5`).
   - [`core/ft891_api.h`](core/ft891_api.h), [`core/ft891_api.c`](core/ft891_api.c): Flat C ABI handle wrapper compiled into `libft891sim.{dylib,so}` for Python `ctypes` and native frontends.
 - [`tui/ft891_tui.py`](tui/ft891_tui.py) + [`ft891study/radiosim.py`](../ft891study/radiosim.py) — Interactive terminal FT-891 simulator (`mise run sim-tui`) rendering PANEL's 160×48 monochrome LCD with Unicode half-blocks (160×24) or compact Braille (80×12), live RX/TX LEDs, DSP `02-05` state inspector, adjustable S-meter/VDD/FWD/REV sliders, CAT command prompt, FRAM persistence, and latchable hold keys for chorded combos (`[F]+[A]`, `[F]+[CLAR]`, `[F]+MULTI`).
+- [`script/examples/`](script/examples/) + [`ft891study/scriptsim.py`](../ft891study/scriptsim.py) — Declarative `.sim.toml` multi-tick test runner (`mise run sim-script`) so any patch repo can script boot, key taps/holds/chords, dial/MULTI turns, PTT TX, meter changes, CAT queries, power-cycles, FRAM/LCD snapshots, and RAM/FRAM/DSP/LED/LCD region assertions.
 - [`tools/h8sx_elf_run.c`](tools/h8sx_elf_run.c) — Drop-in `h8300-elf-run --h8300sx`-compatible ELF runner built on `sim/core/h8sx.c`, allowing every existing H8SX differential harness in this repo to validate the MIT C99 CPU core directly against real stock firmware slices.
-- [`tests/h8sx_test.c`](tests/h8sx_test.c), [`tests/board_test.c`](tests/board_test.c), [`tests/test_radiosim.py`](../tests/test_radiosim.py) — Offline host unit tests (run automatically in `mise run check`, zero firmware required).
+- [`tests/h8sx_test.c`](tests/h8sx_test.c), [`tests/board_test.c`](tests/board_test.c), [`tests/test_radiosim.py`](../tests/test_radiosim.py), [`tests/test_scriptsim.py`](../tests/test_scriptsim.py) — Offline host unit tests (run automatically in `mise run check`, zero firmware required).
 
-## Quick start (interactive TUI)
+## Quick start (interactive TUI & scripted tests)
 
 With your own decoded local MAIN `01-10` and PANEL `01-01` `.bin` images (never stored inside this repo):
 
 ```sh
-# Stock radio
+# Interactive stock radio TUI
 mise run sim-tui -- \
   --main /path/to/AH065_M_V0110.bin \
   --panel /path/to/AH065_P_V0101.bin
 
-# Patched stack with persistent FRAM across runs
+# Interactive patched stack with persistent FRAM across runs
 mise -E h8 run sim-tui -- \
   --main /path/to/AH065_M_V0110.bin \
   --panel /path/to/AH065_P_V0101.bin \
@@ -32,6 +33,12 @@ mise -E h8 run sim-tui -- \
   --patch /path/to/menu-favorites \
   --patch /path/to/ft891_voltmeter.patch.json \
   --fram /tmp/ft891-fram.bin
+
+# Automated multi-tick scripted test runner (.sim.toml)
+mise run sim-script -- \
+  --main /path/to/AH065_M_V0110.bin \
+  --panel /path/to/AH065_P_V0101.bin \
+  --script sim/script/examples/stock_smoke.sim.toml
 ```
 
 ## Verification status

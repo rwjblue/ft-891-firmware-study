@@ -1,0 +1,595 @@
+"""Declarative multi-tick scripted test runner for the virtual FT-891 simulator.
+
+Executes `.sim.toml` operator-flow scripts (boot, key taps/holds/chords,
+VFO/MULTI encoder turns, PTT, virtual meters, CAT commands, power-cycles,
+FRAM/LCD snapshots, and RAM/FRAM/DSP/LED/LCD region assertions) against
+user-supplied stock or patched MAIN + PANEL firmware images.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from ft891study.radiosim import (
+    FRAM_SIZE,
+    LCD_HEIGHT,
+    LCD_WIDTH,
+    RadioSim,
+    lcd_pixel,
+    lcd_region_popcount,
+    load_radio_images,
+)
+
+
+class ScriptAssertionError(AssertionError):
+    """Raised when a declarative `.sim.toml` assertion step fails."""
+
+
+@dataclass(frozen=True)
+class StepRecord:
+    index: int
+    action: str
+    label: str
+    sim_ms: int
+    detail: str = ""
+
+
+@dataclass
+class ScriptResult:
+    name: str
+    passed: bool
+    sim_ms: int
+    steps_run: int
+    records: list[StepRecord] = field(default_factory=list)
+    error: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "name": self.name,
+            "passed": self.passed,
+            "sim_ms": self.sim_ms,
+            "steps_run": self.steps_run,
+            "error": self.error,
+            "records": [
+                {
+                    "index": r.index,
+                    "action": r.action,
+                    "label": r.label,
+                    "sim_ms": r.sim_ms,
+                    "detail": r.detail,
+                }
+                for r in self.records
+            ],
+        }
+
+
+def _require_int(step: Mapping[str, Any], key: str, where: str) -> int:
+    val = step.get(key)
+    if not isinstance(val, int) or isinstance(val, bool):
+        raise ValueError(f"{where}: expected integer for {key!r}")
+    return val
+
+
+def _optional_int(step: Mapping[str, Any], key: str, default: int, where: str) -> int:
+    if key not in step:
+        return default
+    return _require_int(step, key, where)
+
+
+def _require_str(step: Mapping[str, Any], key: str, where: str) -> str:
+    val = step.get(key)
+    if not isinstance(val, str) or not val:
+        raise ValueError(f"{where}: expected non-empty string for {key!r}")
+    return val
+
+
+def _parse_rect(
+    raw: Any, where: str, *, allow_none: bool = False
+) -> tuple[int, int, int, int] | None:
+    if raw is None and allow_none:
+        return None
+    if (
+        not isinstance(raw, list)
+        or len(raw) != 4
+        or not all(isinstance(x, int) and not isinstance(x, bool) for x in raw)
+    ):
+        raise ValueError(f"{where}: rect must be [x0, y0, x1, y1] ints")
+    x0, y0, x1, y1 = raw
+    if not (0 <= x0 < x1 <= LCD_WIDTH and 0 <= y0 < y1 <= LCD_HEIGHT):
+        raise ValueError(
+            f"{where}: rect {raw!r} out of bounds for {LCD_WIDTH}x{LCD_HEIGHT} LCD"
+        )
+    return (x0, y0, x1, y1)
+
+
+def _lcd_rect_diff(
+    a: bytes, b: bytes, rect: tuple[int, int, int, int] | None = None
+) -> int:
+    if rect is None:
+        return sum(1 for x, y in zip(a, b, strict=True) if x != y)
+    x0, y0, x1, y1 = rect
+    diffs = 0
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            if lcd_pixel(a, x, y) != lcd_pixel(b, x, y):
+                diffs += 1
+    return diffs
+
+
+def _check_byte_predicates(
+    val: int, step: Mapping[str, Any], target_desc: str, where: str
+) -> str:
+    masked = val
+    if "mask" in step:
+        mask = _require_int(step, "mask", where)
+        masked = val & mask
+    checks: list[str] = []
+    if "equals" in step:
+        exp = _require_int(step, "equals", where)
+        if masked != exp:
+            raise ScriptAssertionError(
+                f"{where}: {target_desc} = 0x{masked:02x} ({masked}), expected 0x{exp:02x} ({exp})"
+            )
+        checks.append(f"==0x{exp:02x}")
+    if "not_equals" in step:
+        bad = _require_int(step, "not_equals", where)
+        if masked == bad:
+            raise ScriptAssertionError(
+                f"{where}: {target_desc} = 0x{masked:02x}, expected != 0x{bad:02x}"
+            )
+        checks.append(f"!=0x{bad:02x}")
+    if "min" in step:
+        lo = _require_int(step, "min", where)
+        if masked < lo:
+            raise ScriptAssertionError(
+                f"{where}: {target_desc} = {masked}, expected >= {lo}"
+            )
+        checks.append(f">={lo}")
+    if "max" in step:
+        hi = _require_int(step, "max", where)
+        if masked > hi:
+            raise ScriptAssertionError(
+                f"{where}: {target_desc} = {masked}, expected <= {hi}"
+            )
+        checks.append(f"<={hi}")
+    if not checks:
+        raise ValueError(
+            f"{where}: byte assertion requires at least one of equals/not_equals/min/max"
+        )
+    return f"{target_desc}=0x{masked:02x} ({', '.join(checks)})"
+
+
+def load_script(path: Path) -> dict[str, Any]:
+    with Path(path).open("rb") as fh:
+        data = tomllib.load(fh)
+    if not isinstance(data.get("step"), list) or not data["step"]:
+        raise ValueError(f"{path}: script must define at least one [[step]]")
+    return data
+
+
+def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
+    """Run a parsed `.sim.toml` script dict against an already-initialized RadioSim."""
+    name = str(script.get("name", "unnamed"))
+    steps = script.get("step")
+    if not isinstance(steps, list):
+        raise ValueError("script must contain a 'step' list")
+
+    lcd_snaps: dict[str, bytes] = {}
+    fram_snaps: dict[str, bytes] = {}
+    meter_state: dict[str, int] = {
+        "smeter": 0x20,
+        "vdd_adc": 0x8A,
+        "fwd_power": 0x80,
+        "rev_power": 0x08,
+        "alc": 0x40,
+        "id_current": 0x50,
+        "tx_comp": 0x00,
+    }
+    records: list[StepRecord] = []
+
+    try:
+        for idx, raw_step in enumerate(steps):
+            if not isinstance(raw_step, Mapping):
+                raise ValueError(f"step[{idx}]: expected table")
+            action = _require_str(raw_step, "action", f"step[{idx}]")
+            label = str(raw_step.get("label", action))
+            where = f"step[{idx}] ({label})"
+            detail = ""
+
+            if action == "boot":
+                timeout = _optional_int(raw_step, "timeout_ms", 4500, where)
+                poll = _optional_int(raw_step, "poll_ms", 100, where)
+                if timeout < 0:
+                    raise ValueError(f"{where}: timeout_ms must be >= 0")
+                if poll <= 0:
+                    raise ValueError(f"{where}: poll_ms must be > 0")
+                elapsed = sim.boot_to_operating(timeout_ms=timeout, poll_ms=poll)
+                dsp = sim.dsp_summary()
+                st = sim.status()
+                tx_seq = sim.read_main_ram(0xFF23FC)
+                if not (dsp.link_ready and st.lcd_write_count > 0 and tx_seq == 0):
+                    raise ScriptAssertionError(
+                        f"{where}: boot timed out after {elapsed} ms "
+                        f"(dsp.link_ready={dsp.link_ready}, "
+                        f"lcd_write_count={st.lcd_write_count}, "
+                        f"tx_rx_seq_state={tx_seq})"
+                    )
+                detail = f"booted in {elapsed} ms"
+            elif action == "step_ms":
+                ms = _require_int(raw_step, "ms", where)
+                if ms < 0:
+                    raise ValueError(f"{where}: ms must be >= 0")
+                sim.step_ms(ms)
+                detail = f"+{ms} ms"
+            elif action == "key_down":
+                key = _require_str(raw_step, "key", where)
+                sim.key_down(key)
+                detail = f"down {key}"
+            elif action == "key_up":
+                key = _require_str(raw_step, "key", where)
+                sim.key_up(key)
+                detail = f"up {key}"
+            elif action == "key_tap":
+                key = _require_str(raw_step, "key", where)
+                hold_ms = _optional_int(raw_step, "hold_ms", 80, where)
+                settle_ms = _optional_int(raw_step, "settle_ms", 100, where)
+                sim.key_tap(key, hold_ms=hold_ms, settle_ms=settle_ms)
+                detail = f"tap {key} ({hold_ms}+{settle_ms} ms)"
+            elif action == "key_hold":
+                key = _require_str(raw_step, "key", where)
+                hold_ms = _optional_int(raw_step, "hold_ms", 1200, where)
+                settle_ms = _optional_int(raw_step, "settle_ms", 120, where)
+                sim.key_hold(key, hold_ms=hold_ms, settle_ms=settle_ms)
+                detail = f"hold {key} ({hold_ms}+{settle_ms} ms)"
+            elif action == "key_chord":
+                held_key = _require_str(raw_step, "held_key", where)
+                second_key = _require_str(raw_step, "second_key", where)
+                pre_ms = _optional_int(raw_step, "pre_hold_ms", 300, where)
+                chord_ms = _optional_int(raw_step, "chord_ms", 100, where)
+                settle_ms = _optional_int(raw_step, "settle_ms", 120, where)
+                sim.key_chord(
+                    held_key,
+                    second_key,
+                    pre_hold_ms=pre_ms,
+                    chord_ms=chord_ms,
+                    settle_ms=settle_ms,
+                )
+                detail = f"chord {held_key}+{second_key}"
+            elif action == "turn_main_dial":
+                steps_n = _require_int(raw_step, "steps", where)
+                step_ms = _optional_int(raw_step, "step_ms", 15, where)
+                sim.turn_main_dial(steps_n, step_ms=step_ms)
+                detail = f"dial {steps_n:+d}"
+            elif action == "turn_multi":
+                detents = _require_int(raw_step, "detents", where)
+                step_ms = _optional_int(raw_step, "step_ms", 35, where)
+                sim.turn_multi(detents, step_ms=step_ms)
+                detail = f"multi {detents:+d}"
+            elif action == "set_ptt":
+                mic = bool(raw_step.get("mic", False))
+                data = bool(raw_step.get("data", False))
+                sim.set_ptt(mic=mic, data=data)
+                detail = f"ptt mic={int(mic)} data={int(data)}"
+            elif action == "set_meters":
+                for mk in tuple(meter_state.keys()):
+                    if mk in raw_step:
+                        meter_state[mk] = _require_int(raw_step, mk, where)
+                sim.set_meters(**meter_state)
+                detail = "meters updated"
+            elif action == "cat":
+                cmd = _require_str(raw_step, "cmd", where)
+                wait_ms = _optional_int(raw_step, "wait_ms", 80, where)
+                reply = sim.cat(cmd, wait_ms=wait_ms)
+                detail = f"{cmd} -> {reply!r}"
+            elif action == "power_cycle":
+                seed = bool(raw_step.get("seed_power_on", True))
+                sim.power_cycle(seed_power_on=seed)
+                detail = "power-cycled"
+            elif action == "snapshot_lcd":
+                snap_name = _require_str(raw_step, "name", where)
+                lcd_snaps[snap_name] = sim.lcd_bytes()
+                detail = f"saved lcd snapshot {snap_name!r}"
+            elif action == "save_fram":
+                snap_name = _require_str(raw_step, "name", where)
+                fram_snaps[snap_name] = sim.fram_bytes()
+                detail = f"saved fram snapshot {snap_name!r}"
+            elif action == "load_fram":
+                snap_name = _require_str(raw_step, "name", where)
+                if snap_name not in fram_snaps:
+                    raise ValueError(f"{where}: unknown fram snapshot {snap_name!r}")
+                sim.load_fram(fram_snaps[snap_name])
+                detail = f"loaded fram snapshot {snap_name!r}"
+            elif action == "assert_cat":
+                cmd = _require_str(raw_step, "cmd", where)
+                wait_ms = _optional_int(raw_step, "wait_ms", 80, where)
+                reply = sim.cat(cmd, wait_ms=wait_ms)
+                checked = False
+                if "equals" in raw_step:
+                    exp = _require_str(raw_step, "equals", where)
+                    if reply != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: CAT {cmd!r} replied {reply!r}, expected {exp!r}"
+                        )
+                    checked = True
+                if "startswith" in raw_step:
+                    pref = _require_str(raw_step, "startswith", where)
+                    if not reply.startswith(pref):
+                        raise ScriptAssertionError(
+                            f"{where}: CAT {cmd!r} replied {reply!r}, expected prefix {pref!r}"
+                        )
+                    checked = True
+                if "contains" in raw_step:
+                    sub = _require_str(raw_step, "contains", where)
+                    if sub not in reply:
+                        raise ScriptAssertionError(
+                            f"{where}: CAT {cmd!r} replied {reply!r}, expected substring {sub!r}"
+                        )
+                    checked = True
+                if not checked:
+                    raise ValueError(
+                        f"{where}: assert_cat requires equals, startswith, or contains"
+                    )
+                detail = f"{cmd} -> {reply!r}"
+            elif action == "assert_main_ram":
+                addr = _require_int(raw_step, "addr", where)
+                if not (0xFF0000 <= addr < 0xFFC000):
+                    raise ValueError(
+                        f"{where}: MAIN RAM addr 0x{addr:x} out of range 0xff0000..0xffbfff"
+                    )
+                val = sim.read_main_ram(addr)
+                detail = _check_byte_predicates(
+                    val, raw_step, f"MAIN[0x{addr:06x}]", where
+                )
+            elif action == "assert_panel_ram":
+                addr = _require_int(raw_step, "addr", where)
+                if not (0xFF0000 <= addr < 0xFFC000):
+                    raise ValueError(
+                        f"{where}: PANEL RAM addr 0x{addr:x} out of range 0xff0000..0xffbfff"
+                    )
+                val = sim.read_panel_ram(addr)
+                detail = _check_byte_predicates(
+                    val, raw_step, f"PANEL[0x{addr:06x}]", where
+                )
+            elif action == "assert_fram":
+                addr = _require_int(raw_step, "addr", where)
+                if not (0 <= addr < FRAM_SIZE):
+                    raise ValueError(f"{where}: FRAM addr 0x{addr:x} out of range")
+                val = sim.fram_bytes()[addr]
+                detail = _check_byte_predicates(
+                    val, raw_step, f"FRAM[0x{addr:04x}]", where
+                )
+            elif action == "assert_dsp":
+                dsp = sim.dsp_summary()
+                checked_fields: list[str] = []
+                for fld in (
+                    "link_ready",
+                    "tx_active",
+                    "rx_mode",
+                    "rx_mode_name",
+                    "tx_mode",
+                    "tx_mode_name",
+                    "cw_pitch_10hz",
+                    "dnr_level",
+                    "auto_notch",
+                    "manual_notch",
+                ):
+                    if fld in raw_step:
+                        got = getattr(dsp, fld)
+                        exp = raw_step[fld]
+                        if got != exp:
+                            raise ScriptAssertionError(
+                                f"{where}: dsp.{fld} = {got!r}, expected {exp!r}"
+                            )
+                        checked_fields.append(f"{fld}={got!r}")
+                if "min_cmd_count" in raw_step:
+                    min_c = _require_int(raw_step, "min_cmd_count", where)
+                    if dsp.cmd_count < min_c:
+                        raise ScriptAssertionError(
+                            f"{where}: dsp.cmd_count = {dsp.cmd_count}, expected >= {min_c}"
+                        )
+                    checked_fields.append(f"cmds={dsp.cmd_count}>={min_c}")
+                if "saw_op" in raw_step:
+                    want_op = _require_int(raw_step, "saw_op", where)
+                    ops = {e.op for e in sim.dsp_log()}
+                    if want_op not in ops:
+                        raise ScriptAssertionError(
+                            f"{where}: DSP opcode 0x{want_op:02x} not found in recent log"
+                        )
+                    checked_fields.append(f"saw_op=0x{want_op:02x}")
+                if not checked_fields:
+                    raise ValueError(
+                        f"{where}: assert_dsp requires at least one DSP field predicate"
+                    )
+                detail = ", ".join(checked_fields)
+            elif action == "assert_leds":
+                st = sim.status()
+                checked_leds: list[str] = []
+                if "tx" in raw_step:
+                    exp_tx = bool(raw_step["tx"])
+                    if st.tx_led != exp_tx:
+                        raise ScriptAssertionError(
+                            f"{where}: tx_led = {st.tx_led}, expected {exp_tx}"
+                        )
+                    checked_leds.append(f"tx={st.tx_led}")
+                if "rx" in raw_step:
+                    exp_rx = bool(raw_step["rx"])
+                    if st.rx_led != exp_rx:
+                        raise ScriptAssertionError(
+                            f"{where}: rx_led = {st.rx_led}, expected {exp_rx}"
+                        )
+                    checked_leds.append(f"rx={st.rx_led}")
+                if "raw" in raw_step:
+                    exp_raw = _require_int(raw_step, "raw", where)
+                    if st.panel_leds != exp_raw:
+                        raise ScriptAssertionError(
+                            f"{where}: panel_leds = 0x{st.panel_leds:02x}, expected 0x{exp_raw:02x}"
+                        )
+                    checked_leds.append(f"raw=0x{st.panel_leds:02x}")
+                if not checked_leds:
+                    raise ValueError(
+                        f"{where}: assert_leds requires tx, rx, or raw predicate"
+                    )
+                detail = ", ".join(checked_leds)
+            elif action == "assert_lcd_region":
+                rect = _parse_rect(raw_step.get("rect"), where)
+                assert rect is not None
+                fb = sim.lcd_bytes()
+                px = lcd_region_popcount(fb, *rect)
+                checked = False
+                if "equals_pixels" in raw_step:
+                    exp = _require_int(raw_step, "equals_pixels", where)
+                    if px != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: LCD rect {list(rect)} popcount={px}, expected {exp}"
+                        )
+                    checked = True
+                if "min_pixels" in raw_step:
+                    lo = _require_int(raw_step, "min_pixels", where)
+                    if px < lo:
+                        raise ScriptAssertionError(
+                            f"{where}: LCD rect {list(rect)} popcount={px}, expected >= {lo}"
+                        )
+                    checked = True
+                if "max_pixels" in raw_step:
+                    hi = _require_int(raw_step, "max_pixels", where)
+                    if px > hi:
+                        raise ScriptAssertionError(
+                            f"{where}: LCD rect {list(rect)} popcount={px}, expected <= {hi}"
+                        )
+                    checked = True
+                if not checked:
+                    raise ValueError(
+                        f"{where}: assert_lcd_region requires equals_pixels, min_pixels, or max_pixels"
+                    )
+                detail = f"rect {list(rect)} px={px}"
+            elif action in ("assert_lcd_changed", "assert_lcd_unchanged"):
+                snap_name = _require_str(raw_step, "against", where)
+                if snap_name not in lcd_snaps:
+                    raise ValueError(f"{where}: unknown lcd snapshot {snap_name!r}")
+                rect = _parse_rect(raw_step.get("rect"), where, allow_none=True)
+                diffs = _lcd_rect_diff(lcd_snaps[snap_name], sim.lcd_bytes(), rect)
+                if action == "assert_lcd_changed" and diffs == 0:
+                    raise ScriptAssertionError(
+                        f"{where}: LCD did not change relative to {snap_name!r} (rect={rect})"
+                    )
+                if action == "assert_lcd_unchanged" and diffs != 0:
+                    raise ScriptAssertionError(
+                        f"{where}: LCD changed by {diffs} pixels/bytes relative to {snap_name!r} (rect={rect})"
+                    )
+                detail = f"diff vs {snap_name!r} = {diffs}"
+            else:
+                raise ValueError(f"{where}: unknown script action {action!r}")
+
+            records.append(
+                StepRecord(
+                    index=idx,
+                    action=action,
+                    label=label,
+                    sim_ms=sim.status().sim_ms,
+                    detail=detail,
+                )
+            )
+    except Exception as exc:
+        return ScriptResult(
+            name=name,
+            passed=False,
+            sim_ms=sim.status().sim_ms,
+            steps_run=len(records),
+            records=records,
+            error=str(exc),
+        )
+
+    return ScriptResult(
+        name=name,
+        passed=True,
+        sim_ms=sim.status().sim_ms,
+        steps_run=len(records),
+        records=records,
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        description="Run declarative .sim.toml multi-tick test scripts on the virtual FT-891."
+    )
+    p.add_argument(
+        "--main",
+        required=True,
+        type=Path,
+        help="Decoded MAIN 01-10 .bin image (user-supplied).",
+    )
+    p.add_argument(
+        "--panel",
+        required=True,
+        type=Path,
+        help="Decoded PANEL 01-01 .bin image (user-supplied).",
+    )
+    p.add_argument(
+        "--patch",
+        action="append",
+        default=[],
+        type=Path,
+        help="Optional patch.toml directory/file or 891flash .patch.json (repeatable).",
+    )
+    p.add_argument(
+        "--profile",
+        type=Path,
+        default=None,
+        help="Optional stock profile TOML file (defaults to data/stock-2022-12.toml).",
+    )
+    p.add_argument(
+        "--script",
+        action="append",
+        required=True,
+        type=Path,
+        help="Path to a .sim.toml multi-tick test script (repeatable).",
+    )
+    p.add_argument(
+        "--json",
+        action="store_true",
+        help="Emit machine-readable JSON summary.",
+    )
+    return p
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    main_img, panel_img, applied = load_radio_images(
+        args.main, args.panel, args.patch, profile=args.profile
+    )
+
+    results: list[ScriptResult] = []
+    for script_path in args.script:
+        script_data = load_script(script_path)
+        with RadioSim(main_img, panel_img) as sim:
+            results.append(run_script(sim, script_data))
+
+    all_passed = all(r.passed for r in results)
+    if args.json:
+        payload = {
+            "passed": all_passed,
+            "patches": applied,
+            "scripts": [r.to_dict() for r in results],
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        tag = f"patched ({', '.join(applied)})" if applied else "stock"
+        for r in results:
+            status = "PASS" if r.passed else "FAIL"
+            print(
+                f"[{status}] {r.name} ({tag}): {r.steps_run} steps, {r.sim_ms} virtual ms"
+            )
+            if r.error:
+                print(f"  ERROR: {r.error}", file=sys.stderr)
+
+    return 0 if all_passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
