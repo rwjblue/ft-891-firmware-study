@@ -11,7 +11,7 @@ address	size	kind	name	evidence	source	note
 0x2446		code	dsp_write_blink_start	stock-binary	docs/panel.md	Starts blinking DSP WRITE MODE on 0x55 with a 30-tick blank phase and clears the LCD.
 0x2466		code	dsp_write_blink_hide	stock-binary	docs/panel.md	Blank phase of DSP WRITE MODE blink (30 slow ticks) clearing and flushing the LCD.
 0x2480		code	dsp_write_blink_show	stock-binary	docs/panel.md	Visible phase of DSP WRITE MODE blink (70 slow ticks) invoking draw_dsp_write_mode_screen.
-0x2496		code	draw_operating_screen	stock-binary	docs/panel.md	Renders command 0x20 main operating screen (badges, VFO/mem, mode, frequency/tag, meter, sub row, softkeys, overlays) and flushes.
+0x2496		code	draw_operating_screen	cpu	docs/studies/panel-frame20.md	Renders command 0x20 main operating screen (badges, VFO/mem, mode, frequency/tag, meter, sub row, softkeys, overlays) and flushes.
 0x24e4		code	draw_operating_softkeys	stock-binary	docs/panel.md	Draws the three operating-screen bottom softkeys from op_softkey_0 and manages their blink state.
 0x25a4		code	draw_softkey_row	stock-binary	docs/panel.md	Draws three 6-byte softkey boxes/labels/arrow sprites starting at er3 plus optional page marker.
 0x2726		code	softkey_blink_hide	stock-binary	docs/panel.md	Blanks blinking softkey slot(s), clears blink visible bits 1 and 7, and sets 25-tick countdown.

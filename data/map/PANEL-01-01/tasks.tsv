@@ -7,7 +7,7 @@ address	size	kind	name	evidence	source	note
 0x7e06		code	memzero_bytes	stock-binary	docs/panel.md	Zeroes r0h bytes starting at er2.
 0x7e16		code	memcpy_2_bytes	stock-binary	docs/panel.md	2-byte copy thunk setting r0h=2 and branching to memcpy_bytes.
 0x7e1e		code	memcpy_4_bytes	stock-binary	docs/panel.md	4-byte copy thunk setting r0h=4 and branching to memcpy_bytes.
-0x7e3a		code	memcpy_bytes	stock-binary	docs/panel.md	Copies r0h bytes from er1 to er2.
+0x7e3a		code	memcpy_bytes	cpu	docs/studies/panel-frame20.md	Copies r0h bytes from er1 to er2.
 0x7e8c		code	tick_startup_hold	stock-binary	docs/panel.md	Decrements startup_hold_countdown each slow tick and transitions to scope or operating screen on expiry.
 0x7ec8		code	tick_dsp_write_blink	stock-binary	docs/panel.md	Alternates DSP WRITE MODE visible and blank phases when indicator_flags bit 0 is set.
 0x7ef8		code	tick_startup_indicator_blink	stock-binary	docs/panel.md	Alternates startup indicator visible and blank phases when indicator_flags bit 4 is set.
