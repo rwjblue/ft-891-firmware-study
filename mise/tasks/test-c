@@ -32,4 +32,5 @@ echo 'CW selector: 20,480 cases passed'
 "$out/h8sx-core"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/h8sx.c sim/core/fram.c sim/core/dsp_mock.c sim/core/ft891_board.c sim/tests/board_test.c -o "$out/ft891-board"
 "$out/ft891-board"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -fPIC -shared -Isim/core sim/core/h8sx.c sim/core/fram.c sim/core/dsp_mock.c sim/core/ft891_board.c sim/core/ft891_api.c -o "$out/libft891sim.so"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/h8sx.c sim/tools/h8sx_elf_run.c -o "$out/h8sx-elf-run"

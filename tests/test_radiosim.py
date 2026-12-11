@@ -1,0 +1,462 @@
+"""Offline unit tests for ft891study.radiosim and sim/tui/ft891_tui.py.
+
+Uses only synthetic H8SX test images (zero Yaesu firmware required).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from ft891study.radiosim import (  # noqa: E402
+    FRAM_SIZE,
+    LCD_FB_SIZE,
+    Key,
+    RadioSim,
+    lcd_pixel,
+    lcd_region_popcount,
+    load_radio_images,
+    render_lcd_braille,
+    render_lcd_halfblocks,
+    resolve_key,
+)
+from sim.tui.ft891_tui import TuiController  # noqa: E402
+
+
+def _build_synthetic_pair() -> tuple[bytes, bytes]:
+    """Build minimal synthetic MAIN + PANEL flash images for offline CI testing."""
+    main_rom = bytearray(b"\xff" * 0x1000)
+    panel_rom = bytearray(b"\xff" * 0x1000)
+
+    # Reset and TPU timer vectors
+    struct.pack_into(">I", main_rom, 0, 0x000400)
+    struct.pack_into(">I", main_rom, 88 * 4, 0x000500)
+    struct.pack_into(">I", panel_rom, 0, 0x000400)
+    struct.pack_into(">I", panel_rom, 101 * 4, 0x000500)
+
+    # MAIN: setup Mode 2 + TPU0 + SCI2/4/5, poll DSP 0xf0, echo CAT bytes +1
+    mcode = bytes(
+        [
+            0x7A,
+            0x07,
+            0x00,
+            0xFF,
+            0xBF,
+            0x00,  # mov.l #0xffbf00, er7
+            0x01,
+            0x7D,
+            0x48,
+            0x20,
+            0x00,
+            0xFF,
+            0xFF,
+            0x32,  # io_intcr = 0x20
+            0x01,
+            0x7D,
+            0x48,
+            0x50,
+            0x00,
+            0xFF,
+            0xFD,
+            0x4B,  # io_iprf = 0x50
+            0x01,
+            0x7D,
+            0x48,
+            0x01,
+            0x00,
+            0xFF,
+            0xFF,
+            0xC4,  # io_tier_0 = 1
+            0x01,
+            0x7D,
+            0x48,
+            0x01,
+            0x00,
+            0xFF,
+            0xFF,
+            0xBC,  # io_tstr = 1
+            0x01,
+            0x7D,
+            0x48,
+            0x30,
+            0x00,
+            0xFF,
+            0xFF,
+            0x62,  # io_scr_2 = 0x30
+            0x01,
+            0x7D,
+            0x48,
+            0x30,
+            0x00,
+            0xFF,
+            0xFE,
+            0x92,  # io_scr_4 = 0x30
+            # Send 0xf0 to DSP on SCI2
+            0x01,
+            0x7D,
+            0x48,
+            0xF0,
+            0x00,
+            0xFF,
+            0xFF,
+            0x63,
+            0x01,
+            0x7D,
+            0x48,
+            0x00,
+            0x00,
+            0xFF,
+            0xFF,
+            0x64,
+            # Store synthetic vdd_decivolts = 138 (0x8a)
+            0x01,
+            0x7D,
+            0x48,
+            0x8A,
+            0x00,
+            0xFF,
+            0x24,
+            0x49,
+            # Clear tx_rx_seq_state (0xff23fc) = 0
+            0x01,
+            0x7D,
+            0x48,
+            0x00,
+            0x00,
+            0xFF,
+            0x23,
+            0xFC,
+            0x01,
+            0x41,
+            0x07,
+            0x00,  # ldc #0, exr
+            # loop_top (offset 6 + 8*10 + 4 = 90 = 0x5a -> 0x045a):
+            0x6A,
+            0x28,
+            0x00,
+            0xFF,
+            0xFE,
+            0x94,  # mov.b @io_ssr_4:32, r0l
+            0x73,
+            0x68,  # btst #6, r0l
+            0x47,
+            0x1E,  # beq +30
+            0x6A,
+            0x28,
+            0x00,
+            0xFF,
+            0xFE,
+            0x95,  # mov.b @io_rdr_4:32, r0l
+            0x01,
+            0x7D,
+            0x48,
+            0x80,
+            0x00,
+            0xFF,
+            0xFE,
+            0x94,  # clear RDRF
+            0x0A,
+            0x08,  # inc.b r0l
+            0x6A,
+            0xA8,
+            0x00,
+            0xFF,
+            0xFE,
+            0x93,  # mov.b r0l, @io_tdr_4:32
+            0x01,
+            0x7D,
+            0x48,
+            0x00,
+            0x00,
+            0xFF,
+            0xFE,
+            0x94,  # clear TDRE
+            0x01,
+            0x80,  # sleep
+            0x5A,
+            0x00,
+            0x04,
+            0x5A,  # jmp @0x045a
+        ]
+    )
+    misr = bytes([0x56, 0x70])  # rte
+    main_rom[0x0400 : 0x0400 + len(mcode)] = mcode
+    main_rom[0x0500 : 0x0500 + len(misr)] = misr
+
+    # PANEL: setup Mode 2 + TPU3, draw 0x55 at LCD FB[0], copy keys 0xfffba3 -> 0xff2101
+    pcode = bytes(
+        [
+            0x7A,
+            0x07,
+            0x00,
+            0xFF,
+            0xBF,
+            0x00,
+            0x01,
+            0x7D,
+            0x48,
+            0x20,
+            0x00,
+            0xFF,
+            0xFF,
+            0x32,
+            0x01,
+            0x7D,
+            0x48,
+            0x03,
+            0x00,
+            0xFF,
+            0xFD,
+            0x4C,
+            0x01,
+            0x7D,
+            0x48,
+            0x01,
+            0x00,
+            0xFF,
+            0xFF,
+            0xF4,
+            0x01,
+            0x7D,
+            0x48,
+            0x08,
+            0x00,
+            0xFF,
+            0xFF,
+            0xBC,
+            0x01,
+            0x7D,
+            0x48,
+            0x55,
+            0x00,
+            0xFF,
+            0x24,
+            0xF6,  # LCD FB[0] = 0x55
+            0x01,
+            0x7D,
+            0x48,
+            0x80,
+            0x00,
+            0xFF,
+            0xFB,
+            0xA6,  # RX LED on
+            0x01,
+            0x41,
+            0x07,
+            0x00,
+            # loop_top (offset 6 + 8*6 + 4 = 58 = 0x3a -> 0x043a):
+            0x6A,
+            0x28,
+            0x00,
+            0xFF,
+            0xFB,
+            0xA3,  # keys0
+            0x6A,
+            0xA8,
+            0x00,
+            0xFF,
+            0x21,
+            0x01,
+            0x6A,
+            0x28,
+            0x00,
+            0xFF,
+            0xFF,
+            0xD7,  # enc1_lo
+            0x6A,
+            0xA8,
+            0x00,
+            0xFF,
+            0x21,
+            0x02,
+            0x6A,
+            0x28,
+            0x00,
+            0xFF,
+            0xFF,
+            0xE7,  # enc2_lo
+            0x6A,
+            0xA8,
+            0x00,
+            0xFF,
+            0x21,
+            0x03,
+            0x01,
+            0x80,
+            0x5A,
+            0x00,
+            0x04,
+            0x3A,
+        ]
+    )
+    panel_rom[0x0400 : 0x0400 + len(pcode)] = pcode
+    panel_rom[0x0500 : 0x0500 + len(misr)] = misr
+    return bytes(main_rom), bytes(panel_rom)
+
+
+class RadioSimTests(unittest.TestCase):
+    def test_lcd_renderers_halfblock_and_braille(self) -> None:
+        fb = bytearray(LCD_FB_SIZE)
+        # Column 0: bits 0, 2, 3 set (rows 0, 2, 3)
+        fb[0] = 0b00001101
+        # Column 1: bit 1 set (row 1)
+        fb[1] = 0b00000010
+        raw = bytes(fb)
+
+        self.assertTrue(lcd_pixel(raw, 0, 0))
+        self.assertFalse(lcd_pixel(raw, 0, 1))
+        self.assertTrue(lcd_pixel(raw, 1, 1))
+        self.assertEqual(lcd_region_popcount(raw, 0, 0, 2, 4), 4)
+
+        hb = render_lcd_halfblocks(raw)
+        self.assertEqual(len(hb), 24)
+        self.assertEqual(len(hb[0]), 160)
+        self.assertEqual(hb[0][0], "▀")  # (0,0)=1, (0,1)=0
+        self.assertEqual(hb[0][1], "▄")  # (1,0)=0, (1,1)=1
+        self.assertEqual(hb[1][0], "█")  # (0,2)=1, (0,3)=1
+
+        br = render_lcd_braille(raw)
+        self.assertEqual(len(br), 12)
+        self.assertEqual(len(br[0]), 80)
+        # (0,0)=0x01 | (0,2)=0x04 | (0,3)=0x40 | (1,1)=0x10 -> 0x55
+        self.assertEqual(ord(br[0][0]), 0x2800 | 0x55)
+
+    def test_key_name_resolution(self) -> None:
+        from ft891study.radiosim import DSP_MODE_NAMES
+
+        self.assertEqual(resolve_key("f"), Key.F)
+        self.assertEqual(resolve_key("V/M"), Key.VM)
+        self.assertEqual(resolve_key("A/B"), Key.AB)
+        self.assertEqual(resolve_key("mode"), Key.BAND)
+        self.assertEqual(
+            [DSP_MODE_NAMES[i] for i in range(10)],
+            [
+                "USB",
+                "LSB",
+                "CW-L",
+                "RTTY-L",
+                "DATA-L",
+                "AM",
+                "FM",
+                "CW-U",
+                "RTTY-U",
+                "DATA-U",
+            ],
+        )
+        with self.assertRaises(ValueError):
+            resolve_key("not-a-key")
+
+    def test_synthetic_dual_mcu_runtime_and_tui_controller(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        with RadioSim(main_img, panel_img) as sim:
+            elapsed = sim.boot_to_operating(timeout_ms=200, poll_ms=10)
+            self.assertLessEqual(elapsed, 50)
+
+            st = sim.status()
+            self.assertTrue(st.rx_led)
+            self.assertFalse(st.tx_led)
+            self.assertEqual(st.vdd_decivolts, 138)
+
+            dsp = sim.dsp_summary()
+            self.assertTrue(dsp.link_ready)
+            self.assertEqual((dsp.version_major, dsp.version_minor), (2, 5))
+
+            # LCD framebuffer check
+            fb = sim.lcd_bytes()
+            self.assertEqual(len(fb), LCD_FB_SIZE)
+            self.assertEqual(fb[0], 0x55)
+
+            # CAT echo check ('A' -> 'B', ';' -> '<')
+            self.assertEqual(sim.cat("A;", wait_ms=20), "B<")
+
+            # FRAM persistence across power_cycle
+            fram = bytearray(sim.fram_bytes())
+            self.assertEqual(len(fram), FRAM_SIZE)
+            fram[0x1234] = 0xAB
+            sim.load_fram(bytes(fram))
+            sim.power_cycle()
+            self.assertEqual(sim.fram_bytes()[0x1234], 0xAB)
+            sim.boot_to_operating(timeout_ms=200, poll_ms=10)
+
+            # TUI controller interactions (no curses TTY required)
+            ctrl = TuiController(sim=sim, label="SYNTH")
+            ctrl.apply_meters()
+            self.assertTrue(ctrl.handle_key("F"))  # latch [F] down
+            sim.step_ms(5)
+            self.assertIn(Key.F, ctrl.held_keys)
+            # Active-low bit 1 cleared -> 0xfd
+            self.assertEqual(sim.read_panel_ram(0xFF2101), 0xFD)
+            self.assertTrue(ctrl.handle_key("F"))  # release [F]
+            sim.step_ms(5)
+            self.assertEqual(sim.read_panel_ram(0xFF2101), 0xFF)
+
+            # Dial and MULTI turns
+            self.assertTrue(ctrl.handle_key("."))
+            self.assertEqual(sim.read_panel_ram(0xFF2102), 4)
+            self.assertTrue(ctrl.handle_key("="))
+            # CW MULTI decrements TPU2 by 4 counts -> 0xfc
+            self.assertEqual(sim.read_panel_ram(0xFF2103), 0xFC)
+
+            # Meter controls & LCD layout formatting
+            self.assertTrue(ctrl.handle_key("]"))
+            self.assertTrue(ctrl.handle_key(" "))
+            self.assertTrue(ctrl.ptt_active)
+            self.assertEqual(len(ctrl.format_lcd_lines(180)), 24)
+            self.assertEqual(len(ctrl.format_lcd_lines(80)), 12)
+            self.assertEqual(len(ctrl.format_dsp_lines()), 3)
+            self.assertEqual(ctrl.send_cat("A"), "B<")
+            self.assertTrue(ctrl.handle_key("Q"))
+            self.assertTrue(ctrl.quit_requested)
+
+    def test_load_radio_images_with_profile_path_and_patch_toml(self) -> None:
+        main_img = bytearray(b"\xff" * 0x100)
+        panel_img = bytearray(b"\xff" * 0x100)
+        main_img[0x10] = 0x11
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            mp = td / "main.bin"
+            pp = td / "panel.bin"
+            mp.write_bytes(main_img)
+            pp.write_bytes(panel_img)
+
+            m_sha = hashlib.sha256(main_img).hexdigest()
+            p_sha = hashlib.sha256(panel_img).hexdigest()
+            prof = td / "profile.toml"
+            prof.write_text(
+                f'[[component]]\nboard = "MAIN"\nversion = "test"\n'
+                f'name = "AH065_M_TEST.SFL"\n'
+                f'decoded_bytes = {len(main_img)}\ndecoded_sha256 = "{m_sha}"\n\n'
+                f'[[component]]\nboard = "PANEL"\nversion = "test"\n'
+                f'name = "AH065_P_TEST.SFL"\n'
+                f'decoded_bytes = {len(panel_img)}\ndecoded_sha256 = "{p_sha}"\n',
+                encoding="utf-8",
+            )
+            patch_dir = td / "tiny-toml"
+            patch_dir.mkdir()
+            (patch_dir / "patch.toml").write_text(
+                'name = "Tiny TOML"\n'
+                'version = "1.0"\n'
+                'note = "synthetic test patch"\n\n'
+                "[target.main]\n"
+                'release = "test"\n\n'
+                "[[target.main.bytes]]\n"
+                "address = 0x10\n"
+                'hex = "22"\n',
+                encoding="utf-8",
+            )
+            out_m, out_p, applied = load_radio_images(mp, pp, [patch_dir], profile=prof)
+            self.assertEqual(applied, ["tiny-toml"])
+            self.assertEqual(out_m[0x10], 0x22)
+            self.assertEqual(out_p, bytes(panel_img))
+
+
+if __name__ == "__main__":
+    unittest.main()
