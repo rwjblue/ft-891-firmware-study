@@ -109,26 +109,43 @@
         </p>
       </div>
 
-      <!-- Interactive Hero Faceplate Preview -->
+      <!-- Live Simulator Walkthrough Bezel -->
       <div class="hero-visual">
-        <div class="rig-bezel" aria-label="Interactive FT-891 mod preview">
+        <div class="rig-bezel walkthrough-bezel" aria-label="Looping walkthrough of the live FT-891 simulator">
           <div class="rig-bezel-top">
-            <span class="rig-model">YAESU <strong>FT-891</strong> · OPEN MOD PREVIEW</span>
-            <span class="rig-leds">
-              <span class="mini-led rx-lit"></span>RX
-              <span id="hero-tx-led" class="mini-led"></span>TX
-            </span>
+            <span class="rig-model">YAESU <strong>FT-891</strong> · LIVE SIMULATOR WALKTHROUGH</span>
+            <button
+              type="button"
+              id="btn-hero-play"
+              class="btn-wt-toggle"
+              aria-label="Pause walkthrough video"
+              aria-pressed="false"
+            >Pause</button>
           </div>
-          <div class="hero-lcd-frame">
-            <div id="hero-lcd-screen" class="hero-lcd" role="img" aria-label="Preview of patched FT-891 LCD"></div>
+          <div class="walkthrough-frame">
+            <video
+              id="hero-video"
+              class="walkthrough-video"
+              autoplay
+              loop
+              muted
+              playsinline
+              preload="auto"
+              poster="./demo-walkthrough-poster.jpg"
+              aria-label="Recorded walkthrough of the FT-891 WebAssembly simulator showing Hold [F] shift preview, Menu Favorites, Dual TX meters, and Compare vs. Stock"
+            >
+              <source src="./demo-walkthrough.webm" type="video/webm" />
+              <source src="./demo-walkthrough.mp4" type="video/mp4" />
+            </video>
           </div>
-          <div id="hero-lcd-caption" class="hero-lcd-caption"></div>
-          <div class="hero-preview-tabs" role="tablist" aria-label="Feature previews">
-            <button type="button" class="preview-tab active" data-scene="rx" role="tab" aria-selected="true">Voltmeter + RX</button>
-            <button type="button" class="preview-tab" data-scene="shift" role="tab" aria-selected="false">[F]-Shift Layer</button>
-            <button type="button" class="preview-tab" data-scene="tx" role="tab" aria-selected="false">Dual TX Meters</button>
-            <button type="button" class="preview-tab" data-scene="power" role="tab" aria-selected="false">Live Power Dial</button>
+          <div class="walkthrough-progress-track" aria-hidden="true">
+            <div id="hero-wt-progress" class="walkthrough-progress-bar"></div>
           </div>
+          <div class="walkthrough-caption-row">
+            <span id="hero-wt-action" class="walkthrough-action-badge"></span>
+            <span id="hero-lcd-caption" class="walkthrough-caption-text"></span>
+          </div>
+          <div id="hero-preview-tabs" class="hero-preview-tabs walkthrough-tabs" role="tablist" aria-label="Walkthrough chapters"></div>
         </div>
       </div>
     </div>

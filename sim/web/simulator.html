@@ -173,17 +173,22 @@
                   <div class="yaesu-get-row">
                     <a
                       class="btn btn-primary btn-sm"
-                      href="https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip"
+                      href="https://web.archive.org/web/20250531074125id_/https://yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip"
                       target="_blank"
                       rel="noopener"
-                    >Direct .ZIP Download ↗</a>
+                    >Download Official .ZIP (Internet Archive Mirror) ↗</a>
                     <a
                       class="btn btn-secondary btn-sm"
                       href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&amp;CatName=HF+Transceivers%2FAmplifiers"
                       target="_blank"
                       rel="noopener"
-                    >Yaesu Files Tab ↗</a>
+                    >Yaesu FT-891 Page (Files Tab) ↗</a>
                   </div>
+                  <p class="yaesu-aside">
+                    Yaesu’s download server intermittently returns 500 errors, so the Internet
+                    Archive mirror is usually faster — your browser verifies the exact official
+                    firmware locally.
+                  </p>
                 </div>
               </div>
 
@@ -216,19 +221,41 @@
           </div>
 
           <div class="onboarding-preview">
-            <div class="rig-bezel" aria-label="Preview of patched FT-891 features">
+            <div class="rig-bezel walkthrough-bezel" aria-label="Looping walkthrough of the live FT-891 simulator">
               <div class="rig-bezel-top">
-                <span class="rig-model">YAESU <strong>FT-891</strong> · WHAT YOU’LL BOOT</span>
-                <span class="rig-leds">
-                  <span class="mini-led rx-lit"></span>RX
-                  <span id="onboarding-tx-led" class="mini-led"></span>TX
-                </span>
+                <span class="rig-model">YAESU <strong>FT-891</strong> · LIVE SIMULATOR WALKTHROUGH</span>
+                <button
+                  type="button"
+                  id="btn-onboarding-play"
+                  class="btn-wt-toggle"
+                  aria-label="Pause walkthrough video"
+                  aria-pressed="false"
+                >Pause</button>
               </div>
-              <div class="hero-lcd-frame">
-                <div id="onboarding-lcd-screen" class="hero-lcd" role="img" aria-label="Animated preview of patched FT-891 LCD"></div>
+              <div class="walkthrough-frame">
+                <video
+                  id="onboarding-video"
+                  class="walkthrough-video"
+                  autoplay
+                  loop
+                  muted
+                  playsinline
+                  preload="auto"
+                  poster="./demo-walkthrough-poster.jpg"
+                  aria-label="Recorded walkthrough of the FT-891 WebAssembly simulator showing Hold [F] shift preview, Menu Favorites, Dual TX meters, and Compare vs. Stock"
+                >
+                  <source src="./demo-walkthrough.webm" type="video/webm" />
+                  <source src="./demo-walkthrough.mp4" type="video/mp4" />
+                </video>
               </div>
-              <div id="onboarding-lcd-caption" class="hero-lcd-caption"></div>
-              <div id="onboarding-preview-tabs" class="hero-preview-tabs" role="tablist" aria-label="Simulator preview scenes"></div>
+              <div class="walkthrough-progress-track" aria-hidden="true">
+                <div id="onboarding-wt-progress" class="walkthrough-progress-bar"></div>
+              </div>
+              <div class="walkthrough-caption-row">
+                <span id="onboarding-wt-action" class="walkthrough-action-badge"></span>
+                <span id="onboarding-lcd-caption" class="walkthrough-caption-text"></span>
+              </div>
+              <div id="onboarding-preview-tabs" class="hero-preview-tabs walkthrough-tabs" role="tablist" aria-label="Walkthrough chapters"></div>
             </div>
           </div>
         </div>
@@ -252,18 +279,22 @@
 
             <div class="yaesu-get-row">
               <a
+                class="btn btn-primary btn-sm"
+                href="https://web.archive.org/web/20250531074125id_/https://yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip"
+                target="_blank"
+                rel="noopener"
+              >Download Official .ZIP (Internet Archive Mirror) ↗</a>
+              <a
                 class="btn btn-secondary btn-sm"
                 href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&amp;CatName=HF+Transceivers%2FAmplifiers"
                 target="_blank"
                 rel="noopener"
-              >Download from Yaesu (Files Tab) ↗</a>
-              <a
-                class="yaesu-direct-link small"
-                href="https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip"
-                target="_blank"
-                rel="noopener"
-              >Direct .ZIP link ↗</a>
+              >Yaesu FT-891 Page (Files Tab) ↗</a>
             </div>
+            <p class="yaesu-aside">
+              Yaesu’s download server intermittently returns 500 errors, so the Internet Archive
+              mirror is usually faster — your browser verifies the exact official firmware locally.
+            </p>
 
             <label id="zip-dropzone" class="zip-dropzone" for="file-yaesu-zip">
               <input id="file-yaesu-zip" type="file" accept=".zip" />

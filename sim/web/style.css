@@ -270,8 +270,8 @@ a.collab-badge:hover {
 .hero-grid {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
-  gap: 36px;
+  grid-template-columns: minmax(0, 0.98fr) minmax(0, 1.18fr);
+  gap: 32px;
   align-items: center;
 }
 
@@ -549,6 +549,132 @@ a.collab-badge:hover {
   background: rgba(56, 189, 248, 0.16);
   border-color: var(--accent);
   color: #e0f2fe;
+}
+
+/* Synchronized Real-Simulator Walkthrough Video Bezel */
+.walkthrough-bezel {
+  padding: 14px;
+}
+
+.btn-wt-toggle {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.8);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.btn-wt-toggle:hover {
+  color: var(--text);
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.walkthrough-frame {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #1e324a;
+  background: #060a12;
+  box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.08);
+  aspect-ratio: 960 / 510;
+}
+
+.walkthrough-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  cursor: pointer;
+}
+
+.walkthrough-progress-track {
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: rgba(34, 49, 73, 0.85);
+  overflow: hidden;
+}
+
+.walkthrough-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #2dd4bf);
+  border-radius: 999px;
+}
+
+.walkthrough-caption-row {
+  margin-top: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 2.8em;
+}
+
+.walkthrough-action-badge {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  padding: 2px 7px;
+  border-radius: 6px;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.walkthrough-caption-text {
+  font-size: 0.8rem;
+  line-height: 1.42;
+  color: #cbd5e1;
+}
+
+.walkthrough-tabs {
+  margin-top: 9px;
+}
+
+.walkthrough-tab {
+  position: relative;
+  overflow: hidden;
+  padding: 7px 6px 9px;
+}
+
+.wt-tab-label {
+  position: relative;
+  z-index: 1;
+}
+
+.wt-tab-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: var(--wt-progress, 0%);
+  background: var(--accent);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.walkthrough-tab:not(.active) .wt-tab-fill {
+  opacity: 0.25;
+}
+
+.yaesu-aside {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: #7d8da6;
+}
+
+#setup-workbench .yaesu-aside {
+  margin-top: 6px;
 }
 
 /* Metrics Strip */
@@ -3129,8 +3255,8 @@ select {
 
 .onboarding-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
-  gap: 28px;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.32fr);
+  gap: 24px;
   align-items: center;
 }
 
@@ -3469,5 +3595,12 @@ select {
   .fw-verify-row,
   .hero-preview-tabs {
     grid-template-columns: 1fr;
+  }
+  .walkthrough-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .walkthrough-caption-row {
+    flex-direction: column;
+    gap: 5px;
   }
 }
