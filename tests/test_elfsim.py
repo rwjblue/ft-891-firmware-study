@@ -123,9 +123,29 @@ class ElfSimTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="ft891-test-elfsim-env-") as tmp:
             custom = Path(tmp) / "custom-sim"
             custom.write_text("#!/bin/sh\n", encoding="utf-8")
+            custom.chmod(0o755)
             self.assertEqual(resolve_sim(custom), custom.resolve())
             with patch.dict(os.environ, {"H8_SIM": str(custom)}):
                 self.assertEqual(resolve_sim(None), custom.resolve())
+            # Bare executable name in H8_SIM must resolve via PATH, not CWD
+            with patch.dict(
+                os.environ,
+                {
+                    "H8_SIM": "custom-sim",
+                    "PATH": f"{tmp}{os.pathsep}{os.environ.get('PATH', '')}",
+                },
+            ):
+                self.assertEqual(resolve_sim(None), custom.resolve())
+            with patch.dict(os.environ, {"H8_SIM": "nonexistent-sim-bin"}):
+                self.assertEqual(resolve_sim(None), Path("nonexistent-sim-bin"))
+            # Explicit relative --sim ./custom-sim (normalized by Path to "custom-sim")
+            # must resolve the local file even when tmp is not on PATH.
+            old_cwd = Path.cwd()
+            try:
+                os.chdir(tmp)
+                self.assertEqual(resolve_sim(Path("./custom-sim")), custom.resolve())
+            finally:
+                os.chdir(old_cwd)
 
 
 if __name__ == "__main__":

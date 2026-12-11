@@ -6,7 +6,7 @@ commit-message-default: auto
 
 - Run `mise run check` before committing or opening a PR. CI and default tests must pass offline without Yaesu firmware, Ghidra projects, or a radio.
 - Also run `mise run test-ghidra` when changing `tools/ghidra/`, `ft891study/ghidraproject.py`, or `ft891study/decompexport.py`. Optional H8/sim checks live in `test-patch`, `test-patch-sim`, `test-h8`, and `panel-splash` (all using the built-in MIT `h8sx_elf_run` simulator automatically).
-- Note on cross-repo patch testing: `ft891study/patchsim.py` and `tests/h8/patch_sim/` currently include behavioral assertions coupled to the companion `ft-891-patches` stack (`key-bus`, `menu-favorites`, `idle-multi`, `softkey-pages`, `dual-tx-meter`); keep those aligned when modifying patches until the generic multi-tick simulator under `sim/` owns per-patch test scripts.
+- Per-patch behavioral acceptance tests live in declarative `.sim.toml` scripts (`sim/script/examples/bundled_stack_smoke.sim.toml`, run in CI `sim-acceptance`) and in `ft-891-patches`'s dual-MCU acceptance suites; `ft891study/patchsim.py` asserts generic stack composition, ABI, and hook invariants only.
 
 ## Public-file and non-redistribution rules
 

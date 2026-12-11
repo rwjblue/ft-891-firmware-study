@@ -1,0 +1,253 @@
+# End-to-end behavioral smoke test for the bundled 7-patch stack
+# (key-bus, menu-favorites, softkey-pages, idle-multi, profiles, dual-tx-meter, band-filters)
+name = "Bundled 7-patch stack ([F]-Shift, favorites, softkey pages, idle MULTI, profiles, band-filters, dual TX meter)"
+
+[[step]]
+label = "cold boot patched dual-MCU radio"
+action = "boot"
+timeout_ms = 4500
+
+[[step]]
+label = "wait past YAESU startup splash banner to settled operating screen"
+action = "step_ms"
+ms = 3000
+
+[[step]]
+label = "verify DSP link ready and CAT ID0650"
+action = "assert_cat"
+cmd = "ID;"
+equals = "ID0650;"
+
+[[step]]
+label = "snapshot normal operating screen LCD"
+action = "snapshot_lcd"
+name = "normal_rx"
+
+[[step]]
+label = "hold [F] for 500 ms to activate live [F]-Shift preview"
+action = "key_down"
+key = "F"
+
+[[step]]
+action = "step_ms"
+ms = 500
+
+[[step]]
+label = "verify Shift preview updated bottom soft-key row"
+action = "assert_lcd_changed"
+against = "normal_rx"
+rect = [0, 40, 160, 48]
+
+[[step]]
+label = "verify idle-multi Shift preview updated Page 4 sub-line"
+action = "assert_lcd_changed"
+against = "normal_rx"
+rect = [0, 32, 160, 40]
+
+[[step]]
+label = "release [F] between 250 ms and 2.0 s to peek-and-cancel"
+action = "key_up"
+key = "F"
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+label = "verify peek-and-cancel stayed out of numbered menu"
+action = "assert_main_ram"
+addr = 0xff2023
+mask = 0x08
+equals = 0x00
+
+[[step]]
+label = "press [F]+[A] to jump to Menu Favorite 1 (04-01)"
+action = "key_chord"
+held_key = "F"
+second_key = "A"
+pre_hold_ms = 350
+chord_ms = 120
+settle_ms = 200
+
+[[step]]
+label = "verify numbered menu opened (radio_mode_flags bit 3)"
+action = "assert_main_ram"
+addr = 0xff2023
+mask = 0x08
+equals = 0x08
+
+[[step]]
+label = "exit menu cleanly with [F] tap"
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+label = "verify returned to operating screen"
+action = "assert_main_ram"
+addr = 0xff2023
+mask = 0x08
+equals = 0x00
+
+[[step]]
+label = "press [F]+[CLAR] to flip softkey-pages to Page 2"
+action = "key_chord"
+held_key = "F"
+second_key = "CLAR"
+pre_hold_ms = 350
+chord_ms = 120
+settle_ms = 200
+
+[[step]]
+label = "verify soft-key row changed for Page 2 (WDH/DNR/MON)"
+action = "assert_lcd_changed"
+against = "normal_rx"
+rect = [0, 40, 120, 48]
+
+[[step]]
+label = "hold [F] + turn MULTI to adjust HF SSB TX power live"
+action = "key_down"
+key = "F"
+
+[[step]]
+action = "step_ms"
+ms = 350
+
+[[step]]
+action = "turn_multi"
+detents = -2
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 150
+
+[[step]]
+action = "key_up"
+key = "F"
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+label = "dismiss active live power toast cleanly"
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+label = "snapshot LCD before opening Operating Profiles picker"
+action = "snapshot_lcd"
+name = "before_profiles"
+
+[[step]]
+label = "press [F]+[QMB] to open Operating Profiles picker on Page 4"
+action = "key_chord"
+held_key = "F"
+second_key = "QMB"
+pre_hold_ms = 350
+chord_ms = 120
+settle_ms = 200
+
+[[step]]
+label = "verify Page 4 changed for Operating Profiles bar"
+action = "assert_lcd_changed"
+against = "before_profiles"
+rect = [0, 32, 160, 40]
+
+[[step]]
+label = "close Operating Profiles picker cleanly with [F] tap"
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+label = "enable DNR on 40m (BS02), switch to 20m (BS05), and return to verify band-filters"
+action = "cat"
+cmd = "BS02;NR01;BS05;"
+wait_ms = 200
+
+[[step]]
+action = "assert_cat"
+cmd = "NR0;"
+equals = "NR00;"
+
+[[step]]
+action = "cat"
+cmd = "BS02;"
+wait_ms = 150
+
+[[step]]
+label = "verify 40m DNR survived band switch intact"
+action = "assert_cat"
+cmd = "NR0;"
+equals = "NR01;"
+
+[[step]]
+label = "tune to 14.200 MHz and snapshot RX LCD before PTT"
+action = "cat"
+cmd = "FA014200000;"
+wait_ms = 150
+
+[[step]]
+action = "snapshot_lcd"
+name = "before_tx"
+
+[[step]]
+label = "set TX meters and key MIC PTT to verify dual-tx-meter on Page 4"
+action = "set_meters"
+fwd_power = 0xc0
+rev_power = 0x10
+
+[[step]]
+action = "set_ptt"
+mic = true
+
+[[step]]
+action = "step_ms"
+ms = 350
+
+[[step]]
+action = "assert_dsp"
+tx_active = true
+
+[[step]]
+label = "verify dual TX meter bar rendered on Page 4"
+action = "assert_lcd_changed"
+against = "before_tx"
+rect = [20, 32, 140, 40]
+
+[[step]]
+label = "release MIC PTT and confirm clean return to RX"
+action = "set_ptt"
+mic = false
+
+[[step]]
+action = "step_ms"
+ms = 350
+
+[[step]]
+action = "assert_dsp"
+tx_active = false
+
+[[step]]
+label = "power-cycle preserving FRAM and verify patched radio boots cleanly"
+action = "power_cycle"
+
+[[step]]
+action = "boot"
+timeout_ms = 4500
+
+[[step]]
+action = "step_ms"
+ms = 3000
+
+[[step]]
+label = "verify 14.200 MHz survived reboot in FRAM"
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014200000;"

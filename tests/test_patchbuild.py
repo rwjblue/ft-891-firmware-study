@@ -232,26 +232,25 @@ class PatchTests(unittest.TestCase):
     def test_json_without_an_image_matches_891flash_shape(self):
         spec = self.spec()
         result = p.patch_document(spec, self.linked(spec), {})
-        self.assertEqual(
-            result,
-            {
-                "name": "Fictional patch",
-                "version": "0.1",
-                "note": "Not for a radio.",
-                "targets": {
-                    "main": {
-                        "base_name": "fictional-main.bin",
-                        "base_size": 16,
-                        "base_sha256": hashlib.sha256(MAIN).hexdigest(),
-                        "regions": [
-                            {"offset": "0x2", "hex": "636f6465"},
-                            {"offset": "0x8", "hex": "686f6f6b"},
-                            {"offset": "0xf", "hex": "ab"},
-                        ],
-                    }
-                },
+        expected = {
+            **({"id": spec.root.name} if p.PATCH_ID.fullmatch(spec.root.name) else {}),
+            "name": "Fictional patch",
+            "version": "0.1",
+            "note": "Not for a radio.",
+            "targets": {
+                "main": {
+                    "base_name": "fictional-main.bin",
+                    "base_size": 16,
+                    "base_sha256": hashlib.sha256(MAIN).hexdigest(),
+                    "regions": [
+                        {"offset": "0x2", "hex": "636f6465"},
+                        {"offset": "0x8", "hex": "686f6f6b"},
+                        {"offset": "0xf", "hex": "ab"},
+                    ],
+                }
             },
-        )
+        }
+        self.assertEqual(result, expected)
 
     def test_image_matches_by_fingerprint_not_name_order_or_size_alone(self):
         spec = self.spec(
@@ -361,3 +360,80 @@ class PatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside Git/jj"):
                 p.write_patch(out, doc, private=True)
         self.assertFalse(out.exists())
+
+    def test_reads_ptrs_allocations_dependencies_and_stackable_document(self):
+        v2_spec = """
+name = "Stackable v2 patch"
+version = "0.2"
+note = "Tests ptrs, allocations, requires, conflicts, and expect."
+requires = ["key-bus"]
+conflicts = ["modekeys"]
+
+[allocations]
+main_ram = [{ start = 0xff9020, end = 0xff9024, note = "state" }]
+fram = [{ start = 0x5800, end = 0x5810, note = "persist" }]
+main_slots = [{ start = 0x40000, end = 0x40010, note = "table" }]
+
+[target.main]
+release = "01-10"
+
+[[target.main.place]]
+address = 2
+sources = ["helper.s"]
+size = 4
+
+[[target.main.hook]]
+address = 8
+insn = "jsr"
+symbol = "_feature"
+expect = "08090a0b"
+
+[[target.main.ptr]]
+address = 12
+symbol = "_feature"
+over = "erased"
+
+[target.main.symbols]
+_stock = 0xff0200
+"""
+        spec = self.spec(v2_spec)
+        self.assertEqual(spec.requires, ("key-bus",))
+        self.assertEqual(spec.conflicts, ("modekeys",))
+        self.assertEqual(spec.allocations.main_ram[0].start, 0xFF9020)
+        self.assertEqual(spec.allocations.fram[0].end, 0x5810)
+        self.assertEqual(spec.allocations.main_slots[0].end, 0x40010)
+        target = spec.targets["main"]
+        self.assertEqual(len(target.ptrs), 1)
+        self.assertEqual(target.ptrs[0].resolved_expect(), b"\xff\xff\xff\xff")
+
+        script = p.linker_script(target, [("helper.o",)], ["hook.o"], ["ptr.o"])
+        self.assertIn("__place0_text_end = .;", script)
+        self.assertIn(".ptr0 0xc : { ptr.o(.text) }", script)
+
+        linked = {
+            "main": [
+                target.places[0].region(b"code"),
+                p.Region(8, b"hook", expect=b"\x08\x09\x0a\x0b"),
+                p.Region(
+                    12, b"\x00\x00\x00\x02", erased=True, expect=b"\xff\xff\xff\xff"
+                ),
+            ]
+        }
+        doc = p.patch_document(spec, linked, {}, stackable=True)
+        self.assertEqual(doc["requires"], ["key-bus"])
+        self.assertEqual(doc["conflicts"], ["modekeys"])
+        self.assertNotIn("result_sha256", doc["targets"]["main"])
+        self.assertEqual(
+            [r["expect"] for r in doc["targets"]["main"]["regions"]],
+            ["ffffffff", "08090a0b", "ffffffff"],
+        )
+
+        # Expect mismatch against an image must fail closed
+        bad_linked = {
+            "main": [
+                target.places[0].region(b"code"),
+                p.Region(8, b"hook", expect=b"\xde\xad\xbe\xef"),
+            ]
+        }
+        with self.assertRaisesRegex(ValueError, "expect mismatch"):
+            p.patch_document(spec, bad_linked, p.read_images([self.main], spec))
