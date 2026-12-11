@@ -1,6 +1,7 @@
 [tools]
 python = "3.14.10"
 ruff = "0.17.6"
+zig = "0.17.1"
 java = { version = "temurin-25.0.5.1+2.0.LTS", os = ["linux", "macos"] }
 
 [tools."http:ft891-c6000"]

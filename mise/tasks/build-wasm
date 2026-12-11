@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#MISE description="Build sim/web/ft891sim.wasm from sim/core/*.c and sim/web/wasm_api.c"
+set -euo pipefail
+
+FORCE=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --force) FORCE=1; shift ;;
+    *) echo "usage: mise run build-wasm [--force]" >&2; exit 2 ;;
+  esac
+done
+
+OUT="sim/web/ft891sim.wasm"
+if [[ "$FORCE" -eq 0 && -f "$OUT" ]]; then
+  NEEDS_BUILD=0
+  for src in sim/core/*.c sim/core/*.h sim/web/wasm_api.c sim/web/build_wasm.sh; do
+    if [[ "$src" -nt "$OUT" ]]; then
+      NEEDS_BUILD=1
+      break
+    fi
+  done
+  if [[ "$NEEDS_BUILD" -eq 0 ]]; then
+    exit 0
+  fi
+fi
+
+exec sim/web/build_wasm.sh "$OUT"

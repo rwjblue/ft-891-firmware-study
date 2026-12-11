@@ -22,6 +22,21 @@ BUNDLED_PATCHES = (
 
 
 class WasmWebTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        build_task = REPO_ROOT / "mise" / "tasks" / "build-wasm"
+        proc = subprocess.run(
+            [str(build_task)],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"build-wasm failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+            )
+
     def test_web_assets_and_wasm_binary_present(self) -> None:
         for name in (
             "index.html",
@@ -50,6 +65,38 @@ class WasmWebTests(unittest.TestCase):
 
         pages_wf = REPO_ROOT / ".github" / "workflows" / "pages.yml"
         self.assertTrue(pages_wf.is_file(), f"missing {pages_wf}")
+        pages_text = pages_wf.read_text(encoding="utf-8")
+        self.assertIn("sim/core/**", pages_text)
+        self.assertIn("mise run build-wasm", pages_text)
+
+        if (REPO_ROOT / ".jj").is_dir() and shutil.which("jj"):
+            proc = subprocess.run(
+                ["jj", "--no-pager", "file", "list", "--", "sim/web/ft891sim.wasm"],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            tracked = proc.stdout.strip()
+        else:
+            tracked = subprocess.check_output(
+                ["git", "ls-files", "--", "sim/web/ft891sim.wasm"],
+                cwd=REPO_ROOT,
+                text=True,
+            ).strip()
+        self.assertEqual(
+            tracked,
+            "",
+            "sim/web/ft891sim.wasm must be built via mise run build-wasm, not committed",
+        )
+        ign = subprocess.run(
+            ["git", "check-ignore", "--no-index", "-q", "sim/web/ft891sim.wasm"],
+            cwd=REPO_ROOT,
+            check=False,
+        )
+        self.assertEqual(
+            ign.returncode, 0, "sim/web/ft891sim.wasm should be gitignored"
+        )
 
     def test_multipage_html_entry_points_and_wasm_isolation(self) -> None:
         index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")

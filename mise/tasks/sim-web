@@ -13,7 +13,9 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$REBUILD" -eq 1 ]]; then
-  sim/web/build_wasm.sh
+  mise/tasks/build-wasm --force
+else
+  mise/tasks/build-wasm
 fi
 
 echo "Serving FT-891 WebAssembly simulator at http://127.0.0.1:${PORT}/ (Ctrl-C to stop)"
