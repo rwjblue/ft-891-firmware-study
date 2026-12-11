@@ -49,6 +49,12 @@ onboarding preview stay in sync with the live UI. Follow
 from scratch, update `site/web/walkthrough.js` if chapter timings or copy
 change, and keep Yaesu firmware strictly outside this checkout.
 
+## Website and simulator UI PRs
+
+- Whenever changing the website or browser simulator UI under `site/src/` or `site/web/`, capture screenshots of the affected pages and states — ideally **before and after** — and include them in the PR body (include both desktop and mobile viewports when layout or responsive styling changes).
+- Render and inspect the live local site (for example, serving `site/dist` via `mise run sim-web` and inspecting with `agent-browser` following [Check a prepared site](tests/site.md)) rather than relying on static HTML/CSS inspection alone, and verify zero browser console errors.
+- Keep temporary review screenshots outside the repository checkout — never commit throwaway screenshots into `site/web/` or the Git tree. If the PR creation environment cannot upload image attachments directly to GitHub, call that out in your handoff and provide the captured before/after files so the reviewer can paste them into the PR body.
+
 ## Verification and CI
 
 - Run `mise run check` before committing or opening a PR. CI and default tests must pass offline without Yaesu firmware, Ghidra projects, or a radio.
