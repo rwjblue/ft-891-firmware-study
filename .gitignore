@@ -2,6 +2,7 @@
 /private/
 /work/
 /build/
+/sim/web/ft891sim.wasm
 decomp/
 *.[zZ][iI][pP]
 *.[sS][fF][lL]

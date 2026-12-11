@@ -70,6 +70,7 @@ jobs:
               raise SystemExit(f"stock archive SHA-256 mismatch: got {got}, expected {want}")
           print(f"Verified stock archive SHA-256 ({got[:12]}...)")
           PY
+          mise run build-wasm --force
           node sim/tests/verify_stock_wasm.mjs \
             "$RUNNER_TEMP/ft891-stock.zip" \
             --out-dir "$RUNNER_TEMP/decoded"

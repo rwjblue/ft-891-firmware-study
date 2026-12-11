@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Run the offline study tests (synthetic inputs only)"
+#MISE depends=["build-wasm"]
 set -euo pipefail
 exec python -m unittest discover -s tests -v

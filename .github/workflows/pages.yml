@@ -5,7 +5,11 @@ on:
     branches:
       - main
     paths:
+      - "sim/core/**"
       - "sim/web/**"
+      - "mise.toml"
+      - "mise.lock"
+      - "mise/tasks/build-wasm"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -23,6 +27,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          version: 2026.12.2
+          install_args: zig
+      - run: mise run build-wasm --force
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
