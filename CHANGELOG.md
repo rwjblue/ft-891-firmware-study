@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Add a clean-room, freestanding MIT C99 H8SX/1653 CPU core (`sim/core/h8sx.{h,c}`, `sim/tests/h8sx_test.c`, `sim/tools/h8sx_elf_run.c`, `sim/README.md`) wired into `mise/tasks/test-c` as Phase 1a of the virtual FT-891 simulator. Zero OS/libc runtime dependencies (builds natively and compiles cleanly to `wasm32`), verified by offline host unit tests (including all 10,000 `DAA` BCD pairs and Mode 0/Mode 2 interrupts) and cross-checked bit-for-bit across all 12 existing H8SX simulation suites (6,022 real-stock differential vectors plus the 6-patch `patch_sim` stack).
 - Add a patched-image H8SX stack simulation harness (`ft891study/patchsim.py`, `tests/h8/patch_sim/`, `mise/tasks/test-patch-sim`, `tests/test_patch_sim.py`, `docs/studies/patch-sim.md`) that composes one or more `patch.toml` patches (`place`, `hook`, `ptr`, `bytes`, `requires`, `conflicts`, `[allocations]`), verifies zero flash/RAM/FRAM/erased-byte collisions, and executes full patched stock MAIN `01-10` / PANEL `01-01` images (or a self-contained 3-patch synthetic H8SX stack) at their true flash addresses in `h8300-elf-run`. [#79](https://github.com/rwjblue/ft-891-firmware-study/pull/79)
 
 ### Changed

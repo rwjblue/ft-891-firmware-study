@@ -28,3 +28,6 @@ echo 'CW selector: 20,480 cases passed'
 "$out/panel-frame20"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/vfo_band_copy.c tests/vfo_band_copy_test.c -o "$out/vfo-band-copy"
 "$out/vfo-band-copy"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/h8sx.c sim/tests/h8sx_test.c -o "$out/h8sx-core"
+"$out/h8sx-core"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Isim/core sim/core/h8sx.c sim/tools/h8sx_elf_run.c -o "$out/h8sx-elf-run"
