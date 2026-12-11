@@ -23,7 +23,7 @@ export const KEY_IDS = Object.freeze({
 });
 
 export const ONE_SHOT_F_TARGETS = Object.freeze(
-  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.QMB, KEY_IDS.AB])
+  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.QMB, KEY_IDS.VM, KEY_IDS.AB])
 );
 
 export const ONE_SHOT_FAST_TARGETS = Object.freeze(new Set([KEY_IDS.BAND]));
@@ -46,6 +46,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasIdleMulti = hasPatch(selectedPatchIds, "idle-multi");
   const hasProfiles = hasPatch(selectedPatchIds, "profiles");
   const hasQuickTune = hasPatch(selectedPatchIds, "quick-tune");
+  const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
   const hasIfShift = hasPatch(selectedPatchIds, "ifshift_preserve");
@@ -214,12 +215,16 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: KEY_IDS.VM,
         label: "V/M",
         keycap: "V",
-        sublabel: "",
-        shiftSublabel: "",
+        sublabel: hasAtasTune ? "[F]=ATAS" : "",
+        shiftSublabel: hasAtasTune ? "ATAS" : "",
         stock: "Switches between VFO tuning mode and Memory channel recall.",
-        patched: "Same as Stock VFO / Memory toggle.",
-        gesture: "Click V/M or press keyboard V.",
-        modEnhanced: false,
+        patched: hasAtasTune
+          ? "Plain tap still toggles VFO / Memory · [F]+[V/M] cycles the persisted ATAS-120A SWR stop target (1.5 / 1.8 / 2.0 / MIN DIP / 1.3:1) with a live banner."
+          : "Same as Stock VFO / Memory toggle (enable Smart ATAS Tune for [F]+[V/M] SWR target presets).",
+        gesture: hasAtasTune
+          ? "Click V/M (or press V) to toggle VFO/Mem · Hold [F] + V/M to cycle ATAS SWR target."
+          : "Click V/M or press keyboard V.",
+        modEnhanced: hasAtasTune,
       };
 
     case "ab": {
@@ -437,12 +442,16 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: null,
         label: "Virtual ATAS-120A Motorized Antenna",
         keycap: "",
-        sublabel: "40m–6m WHIP",
+        sublabel: hasAtasTune ? "SOFT LAND" : "40m–6m WHIP",
         shiftSublabel: "",
         stock: "Models the ATAS-120A leadscrew whip (0–500 mm) driven by MAIN RF DAC ch10 (UP/DOWN/STOP) with sharp 40 m vs. broad 20 m SWR valleys and mechanical coast-down inertia.",
-        patched: "Select Menu 16-15 ATAS (EX16152;), then open [F] -> TNR to watch live whip extension and dynamic TX SWR in Bench & Developer Tools.",
-        gesture: "Check Virtual ATAS-120A, send EX16152;, and press [F] -> MULTI on TNR to run a live ATAS tune cycle.",
-        modEnhanced: false,
+        patched: hasAtasTune
+          ? "Smart ATAS Tune widens capture to < 2.8:1, pulses 20 ms on 40 m with 1-tap reverse step-back (landing at 1.2:1–1.5:1 instead of stock 3.1:1 overshoot), and cycles SWR targets on [F]+[V/M]."
+          : "Select Menu 16-15 ATAS (EX16152;), then open [F] -> TNR to watch live whip extension and dynamic TX SWR in Bench & Developer Tools.",
+        gesture: hasAtasTune
+          ? "Check Virtual ATAS-120A + click Demo 10 (or Hold [F] + V/M) to cycle SWR targets; send EX16152; + [F] -> TNR to tune."
+          : "Check Virtual ATAS-120A, send EX16152;, and press [F] -> MULTI on TNR to run a live ATAS tune cycle.",
+        modEnhanced: hasAtasTune,
       };
 
     case "audio":

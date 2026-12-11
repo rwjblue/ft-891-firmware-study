@@ -160,6 +160,15 @@ export const HANDS_ON_MISSIONS = Object.freeze([
     inspectControl: "ab",
     demoId: "quick-tune",
   },
+  {
+    id: "atas-tune",
+    title: "Cycle ATAS SWR Target",
+    instruction: "Click Hold [F] then V/M (or press F + V) to cycle ATAS SWR stop targets (1.5 / 1.8 / 2.0 / MIN DIP / 1.3:1).",
+    requiresPatch: "atas-tune",
+    spotlightControls: ["hold-f", "vm"],
+    inspectControl: "vm",
+    demoId: "atas-tune",
+  },
 ]);
 
 /**
@@ -205,6 +214,8 @@ export function matchMissionsForInteraction(event, selectedPatchIds, completedId
     } else if (m.id === "open-profiles" && event.type === "key-press" && event.keyId === 6 && event.fHeld) {
       matched = true;
     } else if (m.id === "quick-tune" && event.type === "key-press" && event.keyId === 10 && event.fHeld) {
+      matched = true;
+    } else if (m.id === "atas-tune" && event.type === "key-press" && event.keyId === 9 && event.fHeld) {
       matched = true;
     }
     if (matched) newlyCompleted.push(m.id);

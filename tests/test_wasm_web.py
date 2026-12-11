@@ -19,6 +19,7 @@ BUNDLED_PATCHES = (
     "idle-multi.patch.json",
     "profiles.patch.json",
     "quick-tune.patch.json",
+    "atas-tune.patch.json",
     "dual-tx-meter.patch.json",
     "band-filters.patch.json",
     "data-wide-default.patch.json",
