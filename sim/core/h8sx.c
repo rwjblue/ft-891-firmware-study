@@ -2624,6 +2624,9 @@ uint64_t h8sx_run(struct h8sx_cpu *c, uint64_t max_insns)
 
 int h8sx_irq(struct h8sx_cpu *c, uint8_t vector_num, uint8_t priority)
 {
+    if (c->status != H8SX_OK && c->status != H8SX_SLEEP) {
+        return 0;
+    }
     if (priority < 8u) {
         if (c->intm == 2u) {
             if (priority <= (c->exr & H8SX_EXR_I_MASK)) {

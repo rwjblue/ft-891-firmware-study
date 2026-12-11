@@ -423,12 +423,76 @@ static void test_tx_adc_select_and_masked_timer_latch(void)
     free(b);
 }
 
+/*
+ * Regression test for stroboscopic IRQ starvation: a tight 4-instruction
+ * polling loop with a 1-instruction `ldc #0x7f, exr; ...; ldc #0x78, exr`
+ * critical section and a slice length divisible by 4 (e.g., 2000) must still
+ * deliver TPU3 1 ms ticks instead of phase-locking on the masked instruction.
+ */
+static void test_critical_section_loop_cannot_starve_timer_irq(void)
+{
+    struct ft891_board *b = (struct ft891_board *)calloc(1, sizeof(*b));
+    uint8_t main_rom[0x1000];
+    uint8_t panel_rom[0x1000];
+
+    CHECK(b != NULL);
+    memset(main_rom, 0xff, sizeof(main_rom));
+    memset(panel_rom, 0xff, sizeof(panel_rom));
+
+    put_be32(main_rom, 0u, 0x000400u);
+    put_be32(panel_rom, 0u, 0x000400u);
+    put_be32(panel_rom, 101u * 4u, 0x000500u);
+
+    {
+        static const uint8_t mcode[] = { 0x01, 0x80 }; /* sleep */
+        /* 7 setup insns, then 4-insn loop where insn 1 runs with EXR=7 */
+        static const uint8_t pcode[] = {
+            0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00,             /* mov.l #0xffbf00, er7 */
+            0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0x32, /* io_intcr = 0x20 (Mode 2) */
+            0x01, 0x7d, 0x48, 0x03, 0x00, 0xff, 0xfd, 0x4c, /* io_iprg = 0x03 (TPU3 prio 3) */
+            0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xf4, /* io_tier_3 = 1 */
+            0x01, 0x7d, 0x48, 0x08, 0x00, 0xff, 0xff, 0xbc, /* io_tstr = 0x08 (TPU3) */
+            0x01, 0x41, 0x07, 0x00,                         /* ldc #0, exr */
+            0x00, 0x00,                                     /* nop (align phase) */
+            /* loop at 0x042c (4 instructions): */
+            0x01, 0x41, 0x07, 0x7f,                         /* ldc #0x7f, exr */
+            0x00, 0x00,                                     /* nop (masked!) */
+            0x01, 0x41, 0x07, 0x78,                         /* ldc #0x78, exr */
+            0x40, 0xf4                                      /* bra -12 (0x042c) */
+        };
+        static const uint8_t pisr[] = {
+            0x01, 0x00, 0x6d, 0xf0,                         /* mov.l er0, @-sp */
+            0x6a, 0x28, 0x00, 0xff, 0x21, 0x20,             /* mov.b @0xff2120:32, r0l */
+            0x0a, 0x08,                                     /* inc.b r0l */
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x20,             /* mov.b r0l, @0xff2120:32 */
+            0x01, 0x00, 0x6d, 0x70,                         /* mov.l @sp+, er0 */
+            0x56, 0x70                                      /* rte */
+        };
+        memcpy(main_rom + 0x0400u, mcode, sizeof(mcode));
+        memcpy(panel_rom + 0x0400u, pcode, sizeof(pcode));
+        memcpy(panel_rom + 0x0500u, pisr, sizeof(pisr));
+    }
+
+    ft891_board_init(b);
+    ft891_board_load_main_flash(b, main_rom, sizeof(main_rom));
+    ft891_board_load_panel_flash(b, panel_rom, sizeof(panel_rom));
+    ft891_board_reset(b);
+
+    /* Force slice length divisible by 4 to stress phase-locking on the masked insn */
+    b->panel_insns_per_slice = 2000u;
+    CHECK(ft891_board_step_ms(b, 5u) == 0);
+    CHECK(ft891_board_read_panel_ram(b, 0xff2120u) >= 4u);
+
+    free(b);
+}
+
 int main(void)
 {
     test_fram_spi();
     test_dsp_mock();
     test_synthetic_dual_mcu_board();
     test_tx_adc_select_and_masked_timer_latch();
+    test_critical_section_loop_cannot_starve_timer_irq();
     puts("FT-891 virtual board: FRAM, DSP mock, and dual-MCU integration tests passed");
     return 0;
 }

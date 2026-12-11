@@ -516,6 +516,12 @@ static void test_h8sx_0104_mem32_alu(void)
     CHECK(c.er[3] == 0x0234u);
     CHECK(h8sx_read32(&c, 0x0230u) == 1100u);
     CHECK(h8sx_read32(&c, 0x0234u) == 475u);
+
+    /* Faulted CPU must refuse IRQ delivery and preserve its fault status */
+    c.status = H8SX_FAULT_UNIMPL;
+    c.exr = 0u;
+    CHECK(h8sx_irq(&c, 88u, 7u) == 0);
+    CHECK(c.status == H8SX_FAULT_UNIMPL);
 }
 
 int main(void)
