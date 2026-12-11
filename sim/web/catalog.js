@@ -34,6 +34,7 @@ export const PATCH_CATALOG = Object.freeze([
     painPoint: "The FT-891 has no always-on battery voltage display — portable and POTA operators have to dig through menus or wire up an external meter.",
     solution: "Shows live DC supply voltage (e.g. 13.8V) in the top-right corner of the screen on RX and TX, plus adds a new RM8; CAT command.",
     gesture: "Always visible top-right; try dragging the Battery Voltage slider or querying RM8;.",
+    demoId: "volt-sag",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_voltmeter.patch.json` },
   },
   {
@@ -55,6 +56,7 @@ export const PATCH_CATALOG = Object.freeze([
     painPoint: "Pressing [BAND] opens a popup where you have to spin MULTI and confirm just to hop up or down a band.",
     solution: "TS-480-style instant band changes: tap [BAND] to step up, or hold [FAST] + [BAND] to step down — automatically blocked while transmitting.",
     gesture: "Tap [BAND/MODE] to step 40m → 30m → 20m; hold [FAST] + [BAND/MODE] to step down.",
+    demoId: "band-up",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_bandupdown.patch.json` },
   },
   {
@@ -186,6 +188,7 @@ export const PATCH_CATALOG = Object.freeze([
     painPoint: "Holding [F] opens the Menu after just 1 second, leaving no room for button combos or on-screen shortcut hints.",
     solution: "Turns [F] into a comfortable shift key: quick tap still opens F-LIST, holding 0.25–2.0 s previews your shortcuts on screen, and holding 2.0 s opens the Menu.",
     gesture: "Hold [F] briefly to peek at your Shift labels; let go to cancel without opening F-LIST.",
+    demoId: "shift-preview",
     source: { type: "local", url: "./patches/key-bus.patch.json" },
   },
   {
@@ -207,6 +210,7 @@ export const PATCH_CATALOG = Object.freeze([
     painPoint: "Frequently changed deep settings (Keyer Type, TX Power, SSB BFO) force you to scroll through 159 menu items every time.",
     solution: "Adds 3 on-radio programmable shortcuts on [F]+[A]/[B]/[C] that jump straight to any Menu item or F-LIST action, with unique 3-letter inverted labels while [F] is held.",
     gesture: "Hold [F] to preview KEY / PWR / BFO, then tap [A], [B], or [C] to jump right there.",
+    demoId: "shift-preview",
     source: { type: "local", url: "./patches/menu-favorites.patch.json" },
   },
   {
@@ -228,6 +232,7 @@ export const PATCH_CATALOG = Object.freeze([
     painPoint: "The big MULTI knob often sits idle on the main screen, and dialing RF power up or down mid-QSO pulls you out into the Menu.",
     solution: "Gives MULTI two on-radio programmable jobs: an idle fallback (default IF Width) and an always-ready [F]+turn dial (default HF SSB Power) with a live on-screen readout.",
     gesture: "Hold [F] (shows MLT:HF SSB PWR) and turn MULTI to adjust TX power live on screen.",
+    demoId: "multi-power",
     source: { type: "local", url: "./patches/idle-multi.patch.json" },
   },
   {
@@ -249,6 +254,7 @@ export const PATCH_CATALOG = Object.freeze([
     painPoint: "Stock FT-891 only displays one transmit meter at a time — you can’t watch Power Output and SWR (or ALC and Power) together.",
     solution: "Automatically adds a second live bar meter while transmitting (PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO) and restores VFO-B or Clarifier the moment you unkey.",
     gesture: "Key PTT TX to watch SWR appear right beneath PO; drag the FWD/REV sliders to test.",
+    demoId: "dual-tx",
     source: { type: "local", url: "./patches/dual-tx-meter.patch.json" },
   },
   {
@@ -292,6 +298,7 @@ export const PATCH_CATALOG = Object.freeze([
     painPoint: "Three front-panel soft keys fill up fast when you want quick access to tuning, filters, DNR, monitor, split, and narrow.",
     solution: "Doubles [A]/[B]/[C] from 3 to 6 customizable keys flipped anytime with [F]+[CLAR] (showing PG2/PG1 preview), while leaving plain [CLAR] untouched.",
     gesture: "Hold [F] (shows PG2 above CLAR) and tap [CLAR] to flip to Page 2 (WDH / DNR / MON).",
+    demoId: "softkey-flip",
     source: { type: "local", url: "./patches/softkey-pages.patch.json" },
   },
   {
@@ -313,6 +320,7 @@ export const PATCH_CATALOG = Object.freeze([
     painPoint: "Switching between SSB voice, CW, and FT8/digital requires digging through a dozen menus for TX power, audio routing, PTT select, keyer, and EQ.",
     solution: "Adds 4 on-radio user-recordable profiles (P1:SSB, P2:CW, P3:FT8, P4:USR) that save and restore power, mode, audio/PTT routing, keyer, and EQ together while protecting calibration & CAT settings.",
     gesture: "Press [F]+[QMB] to open the profile bar, turn MULTI to pick P1–P4, long-hold MULTI (~1 s) to save, or short-tap MULTI to load.",
+    demoId: "profiles",
     source: { type: "local", url: "./patches/profiles.patch.json" },
   },
 ]);
@@ -450,17 +458,28 @@ export function canonicalOrderPatchIds(selectedIds) {
 
 const VALID_VIEWS = new Set(["both", "stock", "patched"]);
 const VALID_THEMES = new Set(["cyan", "amber", "ice", "classic"]);
+const VALID_DEMOS = new Set([
+  "shift-preview",
+  "dual-tx",
+  "band-up",
+  "multi-power",
+  "softkey-flip",
+  "volt-sag",
+  "profiles",
+]);
 
 /**
- * Parse simulator URL query parameters (`?preset=...`, `?mods=...`, `?view=...`, `?theme=...`)
- * into an initial patch selection and display preferences.
+ * Parse simulator URL query parameters (`?preset=...`, `?mods=...`, `?view=...`, `?theme=...`, `?demo=...`)
+ * into an initial patch selection, display preferences, and optional auto-cued demo.
  */
 export function resolveSelectionFromQuery(search = "") {
   const params = new URLSearchParams(search || "");
   const viewParam = (params.get("view") || "").trim().toLowerCase();
   const themeParam = (params.get("theme") || "").trim().toLowerCase();
+  const demoParam = (params.get("demo") || "").trim().toLowerCase();
   const view = VALID_VIEWS.has(viewParam) ? viewParam : null;
   const theme = VALID_THEMES.has(themeParam) ? themeParam : null;
+  const demo = VALID_DEMOS.has(demoParam) ? demoParam : null;
 
   const modsParam = (params.get("mods") || "").trim();
   if (modsParam) {
@@ -486,6 +505,7 @@ export function resolveSelectionFromQuery(search = "") {
         patchIds: nextIds,
         view,
         theme,
+        demo,
         note: notes.length > 0 ? `${summary} (${notes.join(" · ")})` : summary,
         hasExplicitSelection: true,
       };
@@ -498,6 +518,7 @@ export function resolveSelectionFromQuery(search = "") {
       patchIds: new Set(),
       view,
       theme,
+      demo,
       note: "Selected Stock Only from link.",
       hasExplicitSelection: true,
     };
@@ -509,6 +530,7 @@ export function resolveSelectionFromQuery(search = "") {
         patchIds: new Set(preset.patchIds),
         view,
         theme,
+        demo,
         note: `Selected ${preset.name} from link.`,
         hasExplicitSelection: true,
       };
@@ -519,6 +541,7 @@ export function resolveSelectionFromQuery(search = "") {
     patchIds: new Set(DISTRIBUTION_PRESETS[0].patchIds),
     view,
     theme,
+    demo,
     note: "",
     hasExplicitSelection: false,
   };

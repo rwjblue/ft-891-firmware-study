@@ -33,6 +33,15 @@
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body class="sim-page">
+  <!-- Whole-Page Drag-and-Drop Overlay -->
+  <div id="page-drop-overlay" class="page-drop-overlay hidden" aria-hidden="true">
+    <div class="page-drop-card">
+      <div class="drop-icon" aria-hidden="true">📦</div>
+      <div class="page-drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> anywhere</div>
+      <div class="muted small">Unpacked, verified, and booted 100% locally in WebAssembly — never uploaded.</div>
+    </div>
+  </div>
+
   <!-- Sticky Navigation -->
   <nav class="site-nav" aria-label="Primary">
     <div class="nav-inner">
@@ -66,9 +75,9 @@
             type="button"
             id="btn-toggle-setup"
             class="btn btn-secondary btn-sm"
-            aria-expanded="true"
+            aria-expanded="false"
             aria-controls="setup-workbench"
-          >Hide Setup &amp; Mods</button>
+          >Configure Setup &amp; Mods ▾</button>
           <button
             type="button"
             id="btn-toggle-cheat"
@@ -128,19 +137,104 @@
         </div>
       </section>
 
-      <!-- Step 1 & Step 2 Collapsible Setup Panel -->
-      <section id="setup-workbench" class="panel setup-workbench">
+      <!-- Focused Pre-Boot Onboarding Stage (Shown Before Firmware Loads) -->
+      <section id="onboarding-stage" class="panel onboarding-stage" aria-label="Simulator quick start">
+        <div class="onboarding-grid">
+          <div class="onboarding-copy">
+            <div class="eyebrow">
+              <span class="eyebrow-pulse" aria-hidden="true"></span>
+              100% Local in Your Browser · Zero Uploads · Zero Radio Risk
+            </div>
+            <h2>Boot a Virtual FT-891 in Two Steps</h2>
+            <p class="muted">
+              No Yaesu firmware is hosted here. Grab the official December 2022 <code>.ZIP</code>
+              from Yaesu once and drop it anywhere on this page — it unpacks in memory, caches
+              locally in your browser, and boots straight into the patched radio.
+            </p>
+
+            <div id="onboarding-cue" class="onboarding-cue hidden" role="status"></div>
+
+            <div class="onboarding-steps">
+              <div class="onboarding-step-row">
+                <span class="step-num">1</span>
+                <div class="onboarding-step-body">
+                  <strong>Download Yaesu’s December 2022 update</strong>
+                  <div class="yaesu-get-row">
+                    <a
+                      class="btn btn-primary btn-sm"
+                      href="https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip"
+                      target="_blank"
+                      rel="noopener"
+                    >Direct .ZIP Download ↗</a>
+                    <a
+                      class="btn btn-secondary btn-sm"
+                      href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&amp;CatName=HF+Transceivers%2FAmplifiers"
+                      target="_blank"
+                      rel="noopener"
+                    >Yaesu Files Tab ↗</a>
+                  </div>
+                </div>
+              </div>
+
+              <div class="onboarding-step-row">
+                <span class="step-num">2</span>
+                <div class="onboarding-step-body">
+                  <strong>Drop the <code>.ZIP</code> anywhere on this page (or click below)</strong>
+                  <button type="button" id="onboarding-dropzone" class="zip-dropzone onboarding-dropzone">
+                    <div class="drop-icon" aria-hidden="true">📦</div>
+                    <div class="drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> here</div>
+                    <div class="drop-sub">or click to choose file · auto-boots immediately &amp; saves locally</div>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div id="onboarding-status" class="status-line">Loading WebAssembly simulator…</div>
+
+            <div class="onboarding-footer-row">
+              <span id="onboarding-pack-summary" class="small muted mono"></span>
+              <div class="onboarding-footer-actions">
+                <button type="button" id="btn-onboarding-boot" class="btn btn-primary btn-sm hidden" disabled>
+                  Boot Radio
+                </button>
+                <button type="button" id="btn-onboarding-customize" class="btn btn-ghost btn-sm">
+                  Customize mods or load .SFL / .bin ▾
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="onboarding-preview">
+            <div class="rig-bezel" aria-label="Preview of patched FT-891 features">
+              <div class="rig-bezel-top">
+                <span class="rig-model">YAESU <strong>FT-891</strong> · WHAT YOU’LL BOOT</span>
+                <span class="rig-leds">
+                  <span class="mini-led rx-lit"></span>RX
+                  <span id="onboarding-tx-led" class="mini-led"></span>TX
+                </span>
+              </div>
+              <div class="hero-lcd-frame">
+                <div id="onboarding-lcd-screen" class="hero-lcd" role="img" aria-label="Animated preview of patched FT-891 LCD"></div>
+              </div>
+              <div id="onboarding-lcd-caption" class="hero-lcd-caption"></div>
+              <div id="onboarding-preview-tabs" class="hero-preview-tabs" role="tablist" aria-label="Simulator preview scenes"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 1 & Step 2 Collapsible Setup & Mod Picker Drawer -->
+      <section id="setup-workbench" class="panel setup-workbench hidden">
         <div class="setup-columns">
           <!-- Step 1: Drop Official Yaesu Firmware ZIP -->
           <div class="setup-step">
             <div class="step-label">
               <span class="step-num">1</span>
               <div>
-                <h3>Get &amp; Drop Yaesu’s Official Firmware</h3>
+                <h3>Firmware Source</h3>
                 <p class="muted small">
-                  Yaesu blocks browsers from fetching their files automatically, so grab the
-                  December 2022 <code>.ZIP</code> from Yaesu once and drop it right below —
-                  unpacked &amp; auto-booted locally in your browser.
+                  Drop the official December 2022 <code>.ZIP</code> from Yaesu (or load individual
+                  <code>.SFL</code> / <code>.bin</code> files below).
                 </p>
               </div>
             </div>
@@ -222,313 +316,341 @@
             <p id="preset-desc" class="preset-desc muted small"></p>
 
             <div id="patch-checklist" class="patch-checklist"></div>
-            <div id="patch-selection-note" class="status-line"></div>
+            <div class="setup-boot-row">
+              <div id="patch-selection-note" class="status-line"></div>
+              <button type="button" id="btn-setup-boot" class="btn btn-primary btn-sm" disabled>
+                Boot Selected Pack
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Always-Visible Mode Switch & Runtime Bar -->
-      <section class="panel workbench-bar" aria-label="Simulator controls">
-        <div class="mode-toolbar">
-          <div class="mode-segmented" id="mode-segmented" role="group" aria-label="View mode">
-            <button type="button" class="mode-seg active" data-view="patched" aria-pressed="true">
-              Patched Radio
-            </button>
-            <button type="button" class="mode-seg" data-view="both" aria-pressed="false">
-              Compare vs. Stock
-            </button>
-            <button type="button" class="mode-seg" data-view="stock" aria-pressed="false">
-              Stock Only
-            </button>
-          </div>
+      <!-- Live Simulator Workbench (Revealed Automatically Once Firmware Loads) -->
+      <div id="live-workbench" class="live-workbench hidden">
+        <!-- Always-Visible Mode Switch & Runtime Bar -->
+        <section class="panel workbench-bar" aria-label="Simulator controls">
+          <div class="mode-toolbar">
+            <div class="mode-segmented" id="mode-segmented" role="group" aria-label="View mode">
+              <button type="button" class="mode-seg active" data-view="patched" aria-pressed="true">
+                Patched Radio
+              </button>
+              <button type="button" class="mode-seg" data-view="both" aria-pressed="false">
+                Compare vs. Stock
+              </button>
+              <button type="button" class="mode-seg" data-view="stock" aria-pressed="false">
+                Stock Only
+              </button>
+            </div>
 
-          <label class="select-wrap">
-            Pack
-            <select id="select-quick-pack" aria-label="Quick mod pack selector"></select>
-          </label>
-
-          <div id="compare-options" class="compare-options hidden">
-            <label class="toggle">
-              <input id="chk-sync" type="checkbox" checked />
-              Shared faceplate
-            </label>
-            <label class="toggle">
-              <input id="chk-diff" type="checkbox" checked />
-              Highlight changes
-            </label>
-          </div>
-
-          <div class="toolbar-spacer"></div>
-
-          <div class="runtime-actions">
-            <button id="btn-boot" class="btn btn-primary btn-sm" disabled>Boot Radio</button>
-            <button id="btn-pause" class="btn btn-secondary btn-sm" disabled>Pause</button>
-            <button id="btn-power-cycle" class="btn btn-secondary btn-sm" disabled title="Warm reboot preserving saved settings">
-              Power Cycle
-            </button>
             <label class="select-wrap">
-              LCD
-              <select id="select-theme" aria-label="LCD color theme">
-                <option value="cyan" selected>FT-891 Cyan</option>
-                <option value="amber">Amber Field</option>
-                <option value="ice">Ice Blue</option>
-                <option value="classic">Classic Mono</option>
-              </select>
+              Pack
+              <select id="select-quick-pack" aria-label="Quick mod pack selector"></select>
             </label>
-          </div>
-        </div>
-        <div class="workbench-status-row">
-          <div id="status-global" class="status-line">Loading WebAssembly simulator…</div>
-          <div id="setup-summary" class="setup-summary mono"></div>
-        </div>
-      </section>
 
-      <!-- Radio Stage: LCD Unit(s) + Unified FT-891 Faceplate -->
-      <section id="radio-stage" class="radio-stage" aria-label="Virtual FT-891 radio">
-        <div id="radios-grid" class="radios-grid single">
-          <!-- Slot 0: Stock -->
-          <article id="unit-0" class="radio-unit panel hidden">
-            <div class="unit-header">
-              <div>
-                <span class="badge badge-stock">STOCK</span>
-                <strong>Factory Firmware (Dec 2022)</strong>
-              </div>
-              <div class="unit-meta">
-                <span id="led-rx-0" class="led" title="RX / Busy LED">RX</span>
-                <span id="led-tx-0" class="led" title="TX LED">TX</span>
-                <span id="meta-vdd-0" class="mono">13.8V</span>
-                <span id="meta-time-0" class="mono">0.00s</span>
-              </div>
+            <div id="compare-options" class="compare-options hidden">
+              <label class="toggle">
+                <input id="chk-sync" type="checkbox" checked />
+                Shared faceplate
+              </label>
+              <label class="toggle">
+                <input id="chk-diff" type="checkbox" checked />
+                Highlight changes
+              </label>
             </div>
 
-            <div class="lcd-bezel">
-              <div class="lcd-canvas-wrap">
-                <canvas id="lcd-0" width="480" height="144" aria-label="Stock FT-891 160x48 LCD"></canvas>
-                <div class="lcd-softkey-hotspots" data-slot="0" aria-label="Clickable LCD soft keys">
-                  <button type="button" class="lcd-hotspot" data-key-id="2" data-control-id="a" title="Click to press [A]"><span>[A]</span></button>
-                  <button type="button" class="lcd-hotspot" data-key-id="3" data-control-id="b" title="Click to press [B]"><span>[B]</span></button>
-                  <button type="button" class="lcd-hotspot" data-key-id="5" data-control-id="c" title="Click to press [C]"><span>[C]</span></button>
-                  <button type="button" class="lcd-hotspot" data-key-id="4" data-control-id="clar" title="Click to press [CLAR]"><span>CLAR</span></button>
-                </div>
-              </div>
-            </div>
+            <div class="toolbar-spacer"></div>
 
-            <div class="front-panel per-unit-controls hidden" id="controls-0"></div>
-          </article>
-
-          <!-- Slot 1: Patched -->
-          <article id="unit-1" class="radio-unit panel">
-            <div class="unit-header">
-              <div>
-                <span id="badge-1" class="badge badge-patched">RECOMMENDED</span>
-                <strong>Patched FT-891</strong>
-              </div>
-              <div class="unit-meta">
-                <span id="led-rx-1" class="led" title="RX / Busy LED">RX</span>
-                <span id="led-tx-1" class="led" title="TX LED">TX</span>
-                <span id="meta-vdd-1" class="mono">13.8V</span>
-                <span id="meta-time-1" class="mono">0.00s</span>
-              </div>
-            </div>
-
-            <div class="lcd-bezel">
-              <div class="lcd-canvas-wrap">
-                <canvas id="lcd-1" width="480" height="144" aria-label="Patched FT-891 160x48 LCD"></canvas>
-                <div class="lcd-softkey-hotspots" data-slot="1" aria-label="Clickable LCD soft keys">
-                  <button type="button" class="lcd-hotspot" data-key-id="2" data-control-id="a" title="Click to press [A]"><span>[A]</span></button>
-                  <button type="button" class="lcd-hotspot" data-key-id="3" data-control-id="b" title="Click to press [B]"><span>[B]</span></button>
-                  <button type="button" class="lcd-hotspot" data-key-id="5" data-control-id="c" title="Click to press [C]"><span>[C]</span></button>
-                  <button type="button" class="lcd-hotspot" data-key-id="4" data-control-id="clar" title="Click to press [CLAR]"><span>CLAR</span></button>
-                </div>
-              </div>
-            </div>
-
-            <div class="front-panel per-unit-controls hidden" id="controls-1"></div>
-          </article>
-        </div>
-
-        <!-- Unified Shared FT-891 Faceplate (Single mode + Synced Compare mode) -->
-        <section id="shared-deck" class="panel shared-deck" aria-label="FT-891 front panel controls">
-          <div id="chord-banner" class="chord-banner hidden" role="status" aria-live="polite">
-            <span id="chord-banner-text"></span>
-            <button type="button" id="btn-release-chord" class="btn btn-tiny">Release (Esc)</button>
-          </div>
-
-          <div id="controls-shared" class="front-panel"></div>
-
-          <!-- Instant Stock vs. Patched Control Inspector -->
-          <div id="control-inspector" class="control-inspector" aria-live="polite">
-            <div class="inspector-head">
-              <strong id="inspector-name">FT-891 Controls</strong>
-              <span id="inspector-keycap" class="keycap-badge hidden"></span>
-              <span id="inspector-gesture" class="inspector-gesture muted small"></span>
-            </div>
-            <div class="inspector-compare">
-              <div class="inspector-col">
-                <span class="inspector-tag tag-stock">Stock</span>
-                <span id="inspector-stock">Hover any button or rotary knob to inspect Stock vs. Patched behavior.</span>
-              </div>
-              <div class="inspector-col">
-                <span class="inspector-tag tag-patched">Patched</span>
-                <span id="inspector-patched">Use Hold [F] (or keyboard F) for combos, drag/scroll knobs, or click LCD soft keys directly.</span>
-              </div>
+            <div class="runtime-actions">
+              <button id="btn-boot" class="btn btn-primary btn-sm" disabled>Boot Radio</button>
+              <button id="btn-pause" class="btn btn-secondary btn-sm" disabled>Pause</button>
+              <button id="btn-power-cycle" class="btn btn-secondary btn-sm" disabled title="Warm reboot preserving saved settings">
+                Power Cycle
+              </button>
+              <label class="select-wrap">
+                LCD
+                <select id="select-theme" aria-label="LCD color theme">
+                  <option value="cyan" selected>FT-891 Cyan</option>
+                  <option value="amber">Amber Field</option>
+                  <option value="ice">Ice Blue</option>
+                  <option value="classic">Classic Mono</option>
+                </select>
+              </label>
             </div>
           </div>
-
-          <div class="kbd-hint-strip">
-            <span><strong>Keyboard:</strong></span>
-            <span><kbd>F</kbd> hold Shift</span>
-            <span><kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> soft keys</span>
-            <span><kbd>R</kbd> CLAR</span>
-            <span><kbd>Q</kbd> QMB</span>
-            <span><kbd>D</kbd> Band (<kbd>S</kbd>+<kbd>D</kbd> ↓)</span>
-            <span><kbd>←</kbd><kbd>→</kbd> VFO</span>
-            <span><kbd>↑</kbd><kbd>↓</kbd> MULTI (<kbd>Enter</kbd> push)</span>
-            <span><kbd>Space</kbd> PTT</span>
-            <span><kbd>Esc</kbd> release</span>
+          <div class="workbench-status-row">
+            <div id="status-global" class="status-line">Loading WebAssembly simulator…</div>
+            <div id="setup-summary" class="setup-summary mono"></div>
           </div>
         </section>
-      </section>
 
-      <!-- Guided Demo Strip (Unlocked After Boot) -->
-      <section id="guided-bar" class="panel guided-bar" aria-label="Guided feature demonstrations">
-        <div class="guided-head">
-          <div>
-            <strong>Try the Mods Live</strong>
-            <span id="guided-subtitle" class="muted small">One-click animated demos — watch the buttons and knobs move as each mod runs:</span>
-          </div>
-          <button type="button" id="btn-nudge-compare" class="btn btn-tiny">Compare vs. Stock →</button>
-        </div>
-        <div class="guided-actions">
-          <button type="button" class="btn btn-demo" data-demo="shift-preview" disabled>
-            1. Hold [F] Shift Preview
-          </button>
-          <button type="button" class="btn btn-demo" data-demo="dual-tx" disabled>
-            2. Dual TX Meters (PO + SWR)
-          </button>
-          <button type="button" class="btn btn-demo" data-demo="band-up" disabled>
-            3. One-Press Band Up
-          </button>
-          <button type="button" class="btn btn-demo" data-demo="multi-power" disabled>
-            4. Live RF Power ([F] + MULTI)
-          </button>
-          <button type="button" class="btn btn-demo" data-demo="softkey-flip" disabled>
-            5. Flip Soft-Key Page
-          </button>
-          <button type="button" class="btn btn-demo" data-demo="volt-sag" disabled>
-            6. Battery Sag (11.2V) + RM8;
-          </button>
-          <button type="button" class="btn btn-demo" data-demo="profiles" disabled>
-            7. Operating Profiles ([F] + [QMB])
-          </button>
-        </div>
-        <div id="guided-note" class="status-line">
-          Drop Yaesu’s <code>FT-891_Firmware_Update_2022_12.zip</code> above to auto-boot and unlock live demos.
-        </div>
-      </section>
-
-      <!-- Simulated Signals & Power Strip -->
-      <section class="panel signals-panel" aria-label="Simulated RF signals and battery">
-        <div class="signals-head">
-          <h3>Simulated Signals &amp; Power</h3>
-          <span class="muted small">Drag live during RX or TX to test Voltmeter, S-Meter, Dual TX Meters, CW Key, RF/SQL, and Virtual FC-50.</span>
-        </div>
-        <div class="sliders sliders-grid">
-          <label>
-            <span>S-Meter Signal</span>
-            <input id="sl-smeter" type="range" min="0" max="255" value="53" />
-            <code id="val-smeter">21%</code>
-          </label>
-          <label>
-            <span>Battery Voltage</span>
-            <input id="sl-vdd" type="range" min="90" max="155" value="138" />
-            <code id="val-vdd">13.8 V</code>
-          </label>
-          <label>
-            <span>TX Forward Power</span>
-            <input id="sl-fwd" type="range" min="0" max="255" value="128" />
-            <code id="val-fwd">50%</code>
-          </label>
-          <label>
-            <span>TX Reflected / SWR</span>
-            <input id="sl-rev" type="range" min="0" max="255" value="32" />
-            <code id="val-rev">13%</code>
-          </label>
-          <label>
-            <span>AF Gain Pot</span>
-            <input id="sl-af" type="range" min="0" max="255" value="128" />
-            <code id="val-af">50%</code>
-          </label>
-        </div>
-        <div class="periph-row">
-          <button type="button" id="btn-cw-dot" class="fp-btn" disabled title="Hold to key CW Dot / straight key (IO_PORT2 bit 3; Shift+Click to latch)">
-            CW Dot
-          </button>
-          <button type="button" id="btn-cw-dash" class="fp-btn" disabled title="Hold to key CW Dash paddle (IO_PORT2 bit 2; Shift+Click to latch)">
-            CW Dash
-          </button>
-          <div class="dial-box" title="RF/SQL Encoder (PANEL 0xfffb26)">
-            <button type="button" id="btn-rfsql-down" class="fp-btn" disabled>−</button>
-            <span>RF/SQL</span>
-            <button type="button" id="btn-rfsql-up" class="fp-btn" disabled>+</button>
-          </div>
-          <label class="toggle small" title="Attach virtual FC-50 external tuner on MAIN SCI6 (emits WAIT banner on band/tune commands)">
-            <input id="chk-fc50" type="checkbox" />
-            Virtual FC-50 Tuner
-          </label>
-        </div>
-      </section>
-
-      <!-- Collapsible Bench & Dev Tools (DSP Telemetry, CAT Console, FRAM Settings) -->
-      <details id="bench-tools-drawer" class="panel bench-drawer">
-        <summary class="bench-summary">
-          <span><strong>Bench &amp; Developer Tools</strong> <span class="muted small">· CAT Console (38400 8N1) · Live DSP Telemetry · FRAM Settings Export</span></span>
-        </summary>
-        <div class="bench-body">
-          <div class="bench-dsp-grid">
-            <div class="bench-dsp-block">
-              <div class="bench-dsp-title"><span class="badge badge-stock">STOCK</span> DSP State</div>
-              <div class="dsp-strip" id="dsp-0"></div>
-            </div>
-            <div class="bench-dsp-block">
-              <div class="bench-dsp-title"><span class="badge badge-patched">PATCHED</span> DSP State</div>
-              <div class="dsp-strip" id="dsp-1"></div>
-            </div>
-          </div>
-
-          <div class="bench-tools-row">
-            <div class="tool-block">
-              <h3>CAT Control Console (38400 8N1)</h3>
-              <div class="cat-row">
-                <input id="cat-input" type="text" placeholder="e.g. FA; MD0; RM8; EX1401; RM5;" />
-                <button id="btn-cat-send" class="btn btn-secondary btn-sm" disabled>Send</button>
+        <!-- Radio Stage: LCD Unit(s) + Unified FT-891 Faceplate -->
+        <section id="radio-stage" class="radio-stage" aria-label="Virtual FT-891 radio">
+          <div id="radios-grid" class="radios-grid single">
+            <!-- Slot 0: Stock -->
+            <article id="unit-0" class="radio-unit panel hidden">
+              <div class="unit-header">
+                <div>
+                  <span class="badge badge-stock">STOCK</span>
+                  <strong>Factory Firmware (Dec 2022)</strong>
+                </div>
+                <div class="unit-meta">
+                  <span id="led-rx-0" class="led" title="RX / Busy LED">RX</span>
+                  <span id="led-tx-0" class="led" title="TX LED">TX</span>
+                  <span id="meta-vdd-0" class="mono">13.8V</span>
+                  <span id="meta-time-0" class="mono">0.00s</span>
+                </div>
               </div>
-              <div class="cat-presets">
-                <button type="button" class="btn btn-tiny cat-preset" data-cmd="FA;" disabled>FA; Freq</button>
-                <button type="button" class="btn btn-tiny cat-preset" data-cmd="MD0;" disabled>MD0; Mode</button>
-                <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM8;" disabled>RM8; Volt</button>
-                <button type="button" class="btn btn-tiny cat-preset" data-cmd="EX1401;" disabled>EX1401;</button>
-                <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM5;" disabled>RM5; PO</button>
-                <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM6;" disabled>RM6; SWR</button>
+
+              <div class="lcd-bezel">
+                <div class="lcd-canvas-wrap">
+                  <canvas id="lcd-0" width="480" height="144" aria-label="Stock FT-891 160x48 LCD"></canvas>
+                  <div class="lcd-softkey-hotspots" data-slot="0" aria-label="Clickable LCD soft keys">
+                    <button type="button" class="lcd-hotspot" data-key-id="2" data-control-id="a" title="Click to press [A]"><span>[A]</span></button>
+                    <button type="button" class="lcd-hotspot" data-key-id="3" data-control-id="b" title="Click to press [B]"><span>[B]</span></button>
+                    <button type="button" class="lcd-hotspot" data-key-id="5" data-control-id="c" title="Click to press [C]"><span>[C]</span></button>
+                    <button type="button" class="lcd-hotspot" data-key-id="4" data-control-id="clar" title="Click to press [CLAR]"><span>CLAR</span></button>
+                  </div>
+                </div>
               </div>
-              <pre id="cat-log" class="cat-log"></pre>
+
+              <div class="front-panel per-unit-controls hidden" id="controls-0"></div>
+            </article>
+
+            <!-- Slot 1: Patched -->
+            <article id="unit-1" class="radio-unit panel">
+              <div class="unit-header">
+                <div>
+                  <span id="badge-1" class="badge badge-patched">RECOMMENDED</span>
+                  <strong>Patched FT-891</strong>
+                </div>
+                <div class="unit-meta">
+                  <span id="led-rx-1" class="led" title="RX / Busy LED">RX</span>
+                  <span id="led-tx-1" class="led" title="TX LED">TX</span>
+                  <span id="meta-vdd-1" class="mono">13.8V</span>
+                  <span id="meta-time-1" class="mono">0.00s</span>
+                </div>
+              </div>
+
+              <div class="lcd-bezel">
+                <div class="lcd-canvas-wrap">
+                  <canvas id="lcd-1" width="480" height="144" aria-label="Patched FT-891 160x48 LCD"></canvas>
+                  <div class="lcd-softkey-hotspots" data-slot="1" aria-label="Clickable LCD soft keys">
+                    <button type="button" class="lcd-hotspot" data-key-id="2" data-control-id="a" title="Click to press [A]"><span>[A]</span></button>
+                    <button type="button" class="lcd-hotspot" data-key-id="3" data-control-id="b" title="Click to press [B]"><span>[B]</span></button>
+                    <button type="button" class="lcd-hotspot" data-key-id="5" data-control-id="c" title="Click to press [C]"><span>[C]</span></button>
+                    <button type="button" class="lcd-hotspot" data-key-id="4" data-control-id="clar" title="Click to press [CLAR]"><span>CLAR</span></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="front-panel per-unit-controls hidden" id="controls-1"></div>
+            </article>
+          </div>
+
+          <!-- Unified Shared FT-891 Faceplate (Single mode + Synced Compare mode) -->
+          <section id="shared-deck" class="panel shared-deck" aria-label="FT-891 front panel controls">
+            <div id="chord-banner" class="chord-banner hidden" role="status" aria-live="polite">
+              <span id="chord-banner-text"></span>
+              <button type="button" id="btn-release-chord" class="btn btn-tiny">Release (Esc)</button>
             </div>
 
-            <div class="tool-block">
-              <h3>Saved Settings (32 KiB FRAM)</h3>
-              <div class="fram-buttons">
-                <button id="btn-fram-save" class="btn btn-secondary btn-sm" disabled>Export Settings (.bin)</button>
-                <button id="btn-fram-copy" class="btn btn-secondary btn-sm" disabled>Copy Stock Settings → Patched</button>
+            <div id="controls-shared" class="front-panel"></div>
+
+            <!-- Instant Stock vs. Patched Control Inspector -->
+            <div id="control-inspector" class="control-inspector" aria-live="polite">
+              <div class="inspector-head">
+                <strong id="inspector-name">FT-891 Controls</strong>
+                <span id="inspector-keycap" class="keycap-badge hidden"></span>
+                <span id="inspector-gesture" class="inspector-gesture muted small"></span>
               </div>
-              <ul class="hint-list">
-                <li><strong>Power Cycle</strong> preserves FRAM so you can verify favorites, soft-key pages, profiles, and per-band filters survive reboot.</li>
-                <li>Pink pixels in <strong>Compare vs. Stock</strong> highlight everything drawn differently on the Patched LCD.</li>
-                <li>Hold <code>Shift</code> while clicking any button to persistently latch it, or use the one-shot <code>Hold [F]</code> / <code>Hold [FAST]</code> buttons.</li>
-              </ul>
+              <div class="inspector-compare">
+                <div class="inspector-col">
+                  <span class="inspector-tag tag-stock">Stock</span>
+                  <span id="inspector-stock">Hover any button or rotary knob to inspect Stock vs. Patched behavior.</span>
+                </div>
+                <div class="inspector-col">
+                  <span class="inspector-tag tag-patched">Patched</span>
+                  <span id="inspector-patched">Use Hold [F] (or keyboard F) for combos, drag/scroll knobs, or click LCD soft keys directly.</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="kbd-hint-strip">
+              <span><strong>Keyboard:</strong></span>
+              <span><kbd>F</kbd> hold Shift</span>
+              <span><kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> soft keys</span>
+              <span><kbd>R</kbd> CLAR</span>
+              <span><kbd>Q</kbd> QMB</span>
+              <span><kbd>D</kbd> Band (<kbd>S</kbd>+<kbd>D</kbd> ↓)</span>
+              <span><kbd>←</kbd><kbd>→</kbd> VFO</span>
+              <span><kbd>↑</kbd><kbd>↓</kbd> MULTI (<kbd>Enter</kbd> push)</span>
+              <span><kbd>Space</kbd> PTT</span>
+              <span><kbd>Esc</kbd> release</span>
+            </div>
+          </section>
+        </section>
+
+        <!-- Guided Demos & Interactive "Try It Yourself" Missions -->
+        <section id="guided-bar" class="panel guided-bar" aria-label="Guided feature demonstrations and hands-on missions">
+          <div class="guided-head">
+            <div class="guided-head-left">
+              <div class="guided-tabs" role="tablist" aria-label="Demos or hands-on missions">
+                <button type="button" class="guided-tab active" data-guided-tab="demos" role="tab" aria-selected="true">
+                  Watch Demos
+                </button>
+                <button type="button" class="guided-tab" data-guided-tab="missions" role="tab" aria-selected="false">
+                  Try It Yourself <span id="mission-count-badge" class="mission-badge">0/6</span>
+                </button>
+              </div>
+              <span id="guided-subtitle" class="muted small">One-click animated demos — watch the buttons and knobs move as each mod runs:</span>
+            </div>
+            <button type="button" id="btn-nudge-compare" class="btn btn-tiny">Compare vs. Stock →</button>
+          </div>
+
+          <!-- Panel 1: 1-Click Animated Demos -->
+          <div id="panel-demos">
+            <div class="guided-actions">
+              <button type="button" class="btn btn-demo" data-demo="shift-preview" disabled>
+                1. Hold [F] Shift Preview
+              </button>
+              <button type="button" class="btn btn-demo" data-demo="dual-tx" disabled>
+                2. Dual TX Meters (PO + SWR)
+              </button>
+              <button type="button" class="btn btn-demo" data-demo="band-up" disabled>
+                3. One-Press Band Up
+              </button>
+              <button type="button" class="btn btn-demo" data-demo="multi-power" disabled>
+                4. Live RF Power ([F] + MULTI)
+              </button>
+              <button type="button" class="btn btn-demo" data-demo="softkey-flip" disabled>
+                5. Flip Soft-Key Page
+              </button>
+              <button type="button" class="btn btn-demo" data-demo="volt-sag" disabled>
+                6. Battery Sag (11.2V) + RM8;
+              </button>
+              <button type="button" class="btn btn-demo" data-demo="profiles" disabled>
+                7. Operating Profiles ([F] + [QMB])
+              </button>
+            </div>
+            <div id="guided-note" class="status-line">
+              Ready! Click any demo above to watch the controls animate live.
             </div>
           </div>
-        </div>
-      </details>
+
+          <!-- Panel 2: Interactive Hands-On Mini-Missions -->
+          <div id="panel-missions" class="hidden">
+            <div id="missions-grid" class="missions-grid"></div>
+            <div id="missions-status" class="status-line"></div>
+          </div>
+        </section>
+
+        <!-- Simulated Signals & Power Strip (Ham Units + Quick Scenarios) -->
+        <section class="panel signals-panel" aria-label="Simulated RF signals and battery">
+          <div class="signals-head">
+            <div>
+              <h3>Simulated Signals &amp; Power</h3>
+              <span class="muted small">Drag live during RX or TX — or pick a quick shack/field preset:</span>
+            </div>
+            <div id="signal-presets" class="signal-presets" role="group" aria-label="Signal presets"></div>
+          </div>
+          <div class="sliders sliders-grid">
+            <label>
+              <span>S-Meter Signal</span>
+              <input id="sl-smeter" type="range" min="0" max="255" value="53" />
+              <code id="val-smeter">S3 (21%)</code>
+            </label>
+            <label>
+              <span>Battery Voltage</span>
+              <input id="sl-vdd" type="range" min="90" max="155" value="138" />
+              <code id="val-vdd">13.8 V</code>
+            </label>
+            <label>
+              <span>TX Forward Power</span>
+              <input id="sl-fwd" type="range" min="0" max="255" value="128" />
+              <code id="val-fwd">50W (50%)</code>
+            </label>
+            <label>
+              <span>TX Reflected / SWR</span>
+              <input id="sl-rev" type="range" min="0" max="255" value="32" />
+              <code id="val-rev">1.5:1 (13%)</code>
+            </label>
+            <label>
+              <span>AF Gain Pot</span>
+              <input id="sl-af" type="range" min="0" max="255" value="128" />
+              <code id="val-af">50%</code>
+            </label>
+          </div>
+          <div class="periph-row">
+            <button type="button" id="btn-cw-dot" class="fp-btn" disabled title="Hold to key CW Dot / straight key (IO_PORT2 bit 3; Shift+Click to latch)">
+              CW Dot
+            </button>
+            <button type="button" id="btn-cw-dash" class="fp-btn" disabled title="Hold to key CW Dash paddle (IO_PORT2 bit 2; Shift+Click to latch)">
+              CW Dash
+            </button>
+            <div class="dial-box" title="RF/SQL Encoder (PANEL 0xfffb26)">
+              <button type="button" id="btn-rfsql-down" class="fp-btn" disabled>−</button>
+              <span>RF/SQL</span>
+              <button type="button" id="btn-rfsql-up" class="fp-btn" disabled>+</button>
+            </div>
+            <label class="toggle small" title="Attach virtual FC-50 external tuner on MAIN SCI6 (emits WAIT banner on band/tune commands)">
+              <input id="chk-fc50" type="checkbox" />
+              Virtual FC-50 Tuner
+            </label>
+          </div>
+        </section>
+
+        <!-- Collapsible Bench & Dev Tools (DSP Telemetry, CAT Console, FRAM Settings) -->
+        <details id="bench-tools-drawer" class="panel bench-drawer">
+          <summary class="bench-summary">
+            <span><strong>Bench &amp; Developer Tools</strong> <span class="muted small">· CAT Console (38400 8N1) · Live DSP Telemetry · FRAM Settings Export</span></span>
+          </summary>
+          <div class="bench-body">
+            <div class="bench-dsp-grid">
+              <div class="bench-dsp-block">
+                <div class="bench-dsp-title"><span class="badge badge-stock">STOCK</span> DSP State</div>
+                <div class="dsp-strip" id="dsp-0"></div>
+              </div>
+              <div class="bench-dsp-block">
+                <div class="bench-dsp-title"><span class="badge badge-patched">PATCHED</span> DSP State</div>
+                <div class="dsp-strip" id="dsp-1"></div>
+              </div>
+            </div>
+
+            <div class="bench-tools-row">
+              <div class="tool-block">
+                <h3>CAT Control Console (38400 8N1)</h3>
+                <div class="cat-row">
+                  <input id="cat-input" type="text" placeholder="e.g. FA; MD0; RM8; EX1401; RM5;" />
+                  <button id="btn-cat-send" class="btn btn-secondary btn-sm" disabled>Send</button>
+                </div>
+                <div class="cat-presets">
+                  <button type="button" class="btn btn-tiny cat-preset" data-cmd="FA;" disabled>FA; Freq</button>
+                  <button type="button" class="btn btn-tiny cat-preset" data-cmd="MD0;" disabled>MD0; Mode</button>
+                  <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM8;" disabled>RM8; Volt</button>
+                  <button type="button" class="btn btn-tiny cat-preset" data-cmd="EX1401;" disabled>EX1401;</button>
+                  <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM5;" disabled>RM5; PO</button>
+                  <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM6;" disabled>RM6; SWR</button>
+                </div>
+                <pre id="cat-log" class="cat-log"></pre>
+              </div>
+
+              <div class="tool-block">
+                <h3>Saved Settings (32 KiB FRAM)</h3>
+                <div class="fram-buttons">
+                  <button id="btn-fram-save" class="btn btn-secondary btn-sm" disabled>Export Settings (.bin)</button>
+                  <button id="btn-fram-copy" class="btn btn-secondary btn-sm" disabled>Copy Stock Settings → Patched</button>
+                </div>
+                <ul class="hint-list">
+                  <li><strong>Power Cycle</strong> preserves FRAM so you can verify favorites, soft-key pages, profiles, and per-band filters survive reboot.</li>
+                  <li>Pink pixels in <strong>Compare vs. Stock</strong> highlight everything drawn differently on the Patched LCD.</li>
+                  <li>Hold <code>Shift</code> while clicking any button to persistently latch it, or use the one-shot <code>Hold [F]</code> / <code>Hold [FAST]</code> buttons.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
     </div>
   </main>
 
