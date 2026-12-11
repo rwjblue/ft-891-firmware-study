@@ -296,6 +296,37 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                 wait_ms = _optional_int(raw_step, "wait_ms", 250, where)
                 sim.set_fc50(attached=attached, wait_ms=wait_ms)
                 detail = f"fc50 attached={int(attached)} wait_ms={wait_ms}"
+            elif action == "set_fc50_load":
+                ant_swr = _optional_int(raw_step, "antenna_swr10", 32, where)
+                match_swr = _optional_int(raw_step, "matched_swr10", 11, where)
+                tune_ms = _optional_int(raw_step, "tune_ms", 800, where)
+                sim.set_fc50_load(
+                    antenna_swr10=ant_swr,
+                    matched_swr10=match_swr,
+                    tune_ms=tune_ms,
+                )
+                detail = (
+                    f"fc50 load ant={ant_swr / 10:.1f}:1 "
+                    f"matched={match_swr / 10:.1f}:1 tune_ms={tune_ms}"
+                )
+            elif action == "set_atas":
+                attached = bool(raw_step.get("attached", True))
+                pos_um = _optional_int(raw_step, "pos_um", -1, where)
+                min_swr10 = _optional_int(raw_step, "min_swr10", 12, where)
+                coast_ms = _optional_int(raw_step, "coast_ms", 45, where)
+                overcurrent = bool(raw_step.get("overcurrent", False))
+                sim.set_atas(
+                    attached=attached,
+                    pos_um=pos_um,
+                    min_swr10=min_swr10,
+                    coast_ms=coast_ms,
+                    overcurrent=overcurrent,
+                )
+                detail = (
+                    f"atas attached={int(attached)} pos_um={pos_um} "
+                    f"min_swr={min_swr10 / 10:.1f}:1 coast_ms={coast_ms} "
+                    f"oc={int(overcurrent)}"
+                )
             elif action == "set_wdt_timeout":
                 main_ms = _optional_int(raw_step, "main_ms", 0, where)
                 panel_ms = _optional_int(raw_step, "panel_ms", 0, where)
@@ -549,11 +580,96 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                             f"{where}: fc50_cmd_count = {st.fc50_cmd_count}, expected >= {lo}"
                         )
                     checked_fc.append(f"cmds={st.fc50_cmd_count}>={lo}")
+                if "matched" in raw_step:
+                    exp = bool(raw_step["matched"])
+                    if st.fc50_matched != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: fc50_matched = {st.fc50_matched}, expected {exp}"
+                        )
+                    checked_fc.append(f"matched={st.fc50_matched}")
+                if "bypassed" in raw_step:
+                    exp = bool(raw_step["bypassed"])
+                    if st.fc50_bypassed != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: fc50_bypassed = {st.fc50_bypassed}, expected {exp}"
+                        )
+                    checked_fc.append(f"bypassed={st.fc50_bypassed}")
+                if "min_tune_count" in raw_step:
+                    lo = _require_int(raw_step, "min_tune_count", where)
+                    if st.fc50_tune_count < lo:
+                        raise ScriptAssertionError(
+                            f"{where}: fc50_tune_count = {st.fc50_tune_count}, expected >= {lo}"
+                        )
+                    checked_fc.append(f"tunes={st.fc50_tune_count}>={lo}")
+                if "min_mem_count" in raw_step:
+                    lo = _require_int(raw_step, "min_mem_count", where)
+                    if st.fc50_mem_count < lo:
+                        raise ScriptAssertionError(
+                            f"{where}: fc50_mem_count = {st.fc50_mem_count}, expected >= {lo}"
+                        )
+                    checked_fc.append(f"mem={st.fc50_mem_count}>={lo}")
+                if "max_swr10" in raw_step:
+                    hi = _require_int(raw_step, "max_swr10", where)
+                    if st.fc50_swr10 > hi:
+                        raise ScriptAssertionError(
+                            f"{where}: fc50_swr10 = {st.fc50_swr10}, expected <= {hi}"
+                        )
+                    checked_fc.append(f"swr10={st.fc50_swr10}<={hi}")
                 if not checked_fc:
                     raise ValueError(
                         f"{where}: assert_fc50 requires at least one FC-50 predicate"
                     )
                 detail = ", ".join(checked_fc)
+            elif action == "assert_atas":
+                st = sim.status()
+                checked_at: list[str] = []
+                if "attached" in raw_step:
+                    exp = bool(raw_step["attached"])
+                    if st.atas_attached != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: atas_attached = {st.atas_attached}, expected {exp}"
+                        )
+                    checked_at.append(f"attached={st.atas_attached}")
+                if "motor_dir" in raw_step:
+                    exp = _require_int(raw_step, "motor_dir", where)
+                    if st.atas_motor_dir != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: atas_motor_dir = {st.atas_motor_dir}, expected {exp}"
+                        )
+                    checked_at.append(f"dir={st.atas_motor_dir}")
+                if "max_swr10" in raw_step:
+                    hi = _require_int(raw_step, "max_swr10", where)
+                    if st.atas_swr10 > hi:
+                        raise ScriptAssertionError(
+                            f"{where}: atas_swr10 = {st.atas_swr10}, expected <= {hi}"
+                        )
+                    checked_at.append(f"swr10={st.atas_swr10}<={hi}")
+                if "min_swr10" in raw_step:
+                    lo = _require_int(raw_step, "min_swr10", where)
+                    if st.atas_swr10 < lo:
+                        raise ScriptAssertionError(
+                            f"{where}: atas_swr10 = {st.atas_swr10}, expected >= {lo}"
+                        )
+                    checked_at.append(f"swr10={st.atas_swr10}>={lo}")
+                if "min_move_ms" in raw_step:
+                    lo = _require_int(raw_step, "min_move_ms", where)
+                    if st.atas_move_ms < lo:
+                        raise ScriptAssertionError(
+                            f"{where}: atas_move_ms = {st.atas_move_ms}, expected >= {lo}"
+                        )
+                    checked_at.append(f"move_ms={st.atas_move_ms}>={lo}")
+                if "overcurrent" in raw_step:
+                    exp = bool(raw_step["overcurrent"])
+                    if st.atas_overcurrent != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: atas_overcurrent = {st.atas_overcurrent}, expected {exp}"
+                        )
+                    checked_at.append(f"oc={st.atas_overcurrent}")
+                if not checked_at:
+                    raise ValueError(
+                        f"{where}: assert_atas requires at least one ATAS predicate"
+                    )
+                detail = ", ".join(checked_at)
             elif action == "assert_lcd_region":
                 rect = _parse_rect(raw_step.get("rect"), where)
                 assert rect is not None

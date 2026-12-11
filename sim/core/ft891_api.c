@@ -124,6 +124,30 @@ void ft891_sim_set_fc50(struct ft891_sim *sim, int attached, uint32_t wait_ms)
     ft891_board_set_fc50(&sim->board, attached, wait_ms);
 }
 
+void ft891_sim_set_fc50_load(struct ft891_sim *sim,
+                             uint8_t antenna_swr10,
+                             uint8_t matched_swr10,
+                             uint32_t tune_ms)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_fc50_load(&sim->board, antenna_swr10, matched_swr10, tune_ms);
+}
+
+void ft891_sim_set_atas(struct ft891_sim *sim,
+                        int attached,
+                        int32_t pos_um,
+                        uint8_t min_swr10,
+                        uint32_t coast_ms,
+                        int overcurrent)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_atas(&sim->board, attached, pos_um, min_swr10, coast_ms, overcurrent);
+}
+
 void ft891_sim_set_rf_scope(struct ft891_sim *sim, int enabled)
 {
     if (sim == NULL) {
@@ -267,6 +291,18 @@ void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *
     out->fc50_wait_active = b->fc50.wait_active;
     out->sidetone_hz = ft891_board_sidetone_hz(b);
     out->rf_scope_enabled = b->rf_scope_enabled;
+    out->fc50_matched = b->fc50.matched;
+    out->fc50_bypassed = b->fc50.bypassed;
+    out->fc50_swr10 = b->fc50.swr10;
+    out->fc50_mem_count = b->fc50.mem_count;
+    out->fc50_tune_count = b->fc50.tune_count;
+    out->atas_attached = b->atas.attached;
+    out->atas_motor_dir = b->atas.motor_dir;
+    out->atas_swr10 = b->atas.swr10;
+    out->atas_overcurrent = b->atas.overcurrent;
+    out->atas_pos_um = b->atas.pos_um;
+    out->atas_target_um = b->atas.target_um;
+    out->atas_move_ms = b->atas.move_ms;
 }
 
 void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out)

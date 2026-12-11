@@ -458,6 +458,11 @@ function applyMetersToActiveSlots() {
   const rev = Number($("sl-rev").value) & 0xff;
   const afPot = Number($("sl-af").value) & 0xff;
   const fc50Attached = Boolean($("chk-fc50")?.checked);
+  const atasAttached = Boolean($("chk-atas")?.checked);
+  const rawSwr10 =
+    fwd > rev
+      ? Math.max(10, Math.min(99, Math.round((10 * (fwd + rev)) / (fwd - rev))))
+      : 99;
 
   $("val-smeter").textContent = formatSMeter(smeter);
   $("val-vdd").textContent = formatVoltage(vddDv);
@@ -473,6 +478,8 @@ function applyMetersToActiveSlots() {
       state.wasm.wasm_set_meters(s, smeter, vddAdc, fwd, rev, 0x40, 0x55, 0x30);
       state.wasm.wasm_set_af_pot(s, afPot);
       state.wasm.wasm_set_fc50(s, fc50Attached ? 1 : 0, 800);
+      state.wasm.wasm_set_fc50_load(s, fc50Attached ? rawSwr10 : 0, 11, 600);
+      state.wasm.wasm_set_atas(s, atasAttached ? 1 : 0, -1, 12, 45, 0);
     }
   }
   if (state.running && !state.booting) {
@@ -1457,6 +1464,27 @@ function renderSlotTelemetry(slot) {
   const fcAttached = w.wasm_get_board_field(slot, 8) !== 0;
   const fcWait = w.wasm_get_board_field(slot, 9) !== 0;
   const fcCmds = w.wasm_get_board_field(slot, 10);
+  const fcMatched = w.wasm_get_board_field(slot, 16) !== 0;
+  const fcBypassed = w.wasm_get_board_field(slot, 17) !== 0;
+  const fcSwr10 = w.wasm_get_board_field(slot, 18);
+  const fcMem = w.wasm_get_board_field(slot, 19);
+  const atasAttached = w.wasm_get_board_field(slot, 21) !== 0;
+  const atasDir = w.wasm_get_board_field(slot, 22);
+  const atasPosUm = w.wasm_get_board_field(slot, 23);
+  const atasSwr10 = w.wasm_get_board_field(slot, 25);
+  const fcLabel = !fcAttached
+    ? "OFF"
+    : fcWait
+      ? `WAIT (${fcSwr10 >= 10 ? `${(fcSwr10 / 10).toFixed(1)}:1` : fcCmds})`
+      : fcMatched
+        ? `MATCH ${(fcSwr10 / 10).toFixed(1)}:1 (${fcMem}m)`
+        : fcBypassed && fcSwr10 >= 10
+          ? `BYP ${(fcSwr10 / 10).toFixed(1)}:1`
+          : `ON (${fcCmds})`;
+  const atasDirTag = atasDir === 1 ? "UP" : atasDir === 2 ? "DN" : "IDLE";
+  const atasLabel = !atasAttached
+    ? "OFF"
+    : `${(atasPosUm / 1000).toFixed(1)}mm ${atasDirTag} ${(atasSwr10 / 10).toFixed(1)}:1`;
 
   const dspEl = $(`dsp-${slot}`);
   dspEl.innerHTML =
@@ -1469,7 +1497,8 @@ function renderSlotTelemetry(slot) {
     `<div class="dsp-kv"><strong>NOTCH</strong> DNF:${dnf} M:${notch}</div>` +
     `<div class="dsp-kv"><strong>DSP CMDS</strong> ${cmds}</div>` +
     `<div class="dsp-kv" title="Watchdog kicks (MAIN / PANEL) · peak gap ${wdtMainGap}/${wdtPanelGap} ms"><strong>WDT</strong> ${wdtMain}/${wdtPanel}</div>` +
-    `<div class="dsp-kv" title="Virtual FC-50 external tuner on MAIN SCI6"><strong>FC-50</strong> ${fcAttached ? (fcWait ? "WAIT" : `ON (${fcCmds})`) : "OFF"}</div>`;
+    `<div class="dsp-kv" title="Virtual FC-50 external tuner on MAIN SCI6"><strong>FC-50</strong> ${fcLabel}</div>` +
+    `<div class="dsp-kv" title="Virtual ATAS-120A motorized antenna (0–500 mm whip extension & live SWR)"><strong>ATAS</strong> ${atasLabel}</div>`;
 }
 
 function setViewMode(mode) {
@@ -2294,6 +2323,10 @@ async function runGuidedDemo(demoId) {
       setViewMode("both");
     }
     const fc50Chk = $("chk-fc50");
+    const atasChk = $("chk-atas");
+    if (atasChk && atasChk.checked) {
+      atasChk.checked = false;
+    }
     if (fc50Chk && !fc50Chk.checked) {
       fc50Chk.checked = true;
       applyMetersToActiveSlots();
@@ -2975,6 +3008,9 @@ async function init() {
     $(id).addEventListener("input", applyMetersToActiveSlots);
   }
   $("chk-fc50").addEventListener("change", () => {
+    if ($("chk-fc50").checked && $("chk-atas")?.checked) {
+      $("chk-atas").checked = false;
+    }
     applyMetersToActiveSlots();
     if (state.running && !state.booting) {
       if ($("chk-fc50").checked && !state.fc50Booted) {
@@ -2985,6 +3021,23 @@ async function init() {
       } else if (!$("chk-fc50").checked && state.fc50Booted) {
         state.fc50Booted = false;
         setGlobalStatus("Virtual FC-50 detached.", "ok");
+      }
+    }
+  });
+  $("chk-atas").addEventListener("change", () => {
+    if ($("chk-atas").checked && $("chk-fc50")?.checked) {
+      $("chk-fc50").checked = false;
+      state.fc50Booted = false;
+    }
+    applyMetersToActiveSlots();
+    if (state.running && !state.booting) {
+      if ($("chk-atas").checked) {
+        setGlobalStatus(
+          "Virtual ATAS-120A attached — select Menu 16-15 ATAS (EX16152;) and press [F] → TNR to tune.",
+          "ok"
+        );
+      } else {
+        setGlobalStatus("Virtual ATAS-120A detached.", "ok");
       }
     }
   });
@@ -3001,6 +3054,7 @@ async function init() {
   bindPeripheralInspector("btn-rfsql-up", "rfsql");
   bindPeripheralInspector("sl-af", "af");
   bindPeripheralInspector("chk-fc50", "fc50");
+  bindPeripheralInspector("chk-atas", "atas");
   bindPeripheralInspector("btn-audio", "audio");
 
   const stepRfSql = (delta) => {

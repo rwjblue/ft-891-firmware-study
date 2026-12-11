@@ -39,6 +39,13 @@ extern "C" {
 #define FT891_SCI_FIFO_SIZE   512u
 #define FT891_CAT_FIFO_SIZE   512u
 #define FT891_FC50_FIFO_SIZE  32u
+#define FT891_FC50_MEM_SLOTS  32u
+
+#define FT891_ATAS_POS_MAX_UM     500000
+#define FT891_ATAS_SPEED_UM_MS    13
+#define FT891_ATAS_MOTOR_STOP     0u
+#define FT891_ATAS_MOTOR_UP       1u
+#define FT891_ATAS_MOTOR_DOWN     2u
 
 /* Front-panel key IDs matching PANEL 01-01 / MAIN 01-10 key matrix (0..12) */
 enum ft891_key_id {
@@ -108,19 +115,48 @@ struct ft891_wdt {
 /* Virtual FC-50 external antenna tuner on MAIN SCI6 (0xfff610..0xfff616) */
 struct ft891_fc50 {
     uint8_t attached;        /* 1 = FC-50 present (clears MAIN IO_PORTI bit 2) */
-    uint8_t wait_active;     /* 1 = WAIT in progress between 0xa0 and 0xa1 */
+    uint8_t wait_active;     /* 1 = WAIT/tune in progress between 0xa0 and 0xa1 */
     uint8_t rx_len;          /* Accumulated bytes in current 3-byte frame */
     uint8_t last_cmd;        /* Last completed command opcode (0xe0/0xf0..0xf5) */
     uint8_t rx_buf[3];
     uint8_t announced;       /* 1 = power-on 0xa1 ready byte queued after SCI6 RE */
-    uint32_t wait_ms;        /* Delay in ms between 0xa0 (busy) and 0xa1 (done) */
+    uint8_t bypassed;        /* 1 = relays bypassed (0xf1), raw antenna SWR exposed */
+    uint8_t matched;         /* 1 = current frequency matched by LC relays */
+    uint8_t tuning;          /* 1 = 0xf2 full relay tune cycle in progress */
+    uint8_t antenna_swr10;   /* Raw untuned antenna VSWR * 10 (0 = passthrough to manual ADC) */
+    uint8_t matched_swr10;   /* Post-tune matched VSWR * 10 (default 11 = 1.1:1) */
+    uint8_t swr10;           /* Current effective VSWR * 10 (0 when antenna_swr10 == 0) */
+    uint8_t mem_count;       /* Number of populated frequency buckets in mem_keys */
+    uint8_t mem_write_idx;   /* Circular write index into mem_keys */
+    uint32_t wait_ms;        /* Delay in ms between 0xa0 and 0xa1 for recall (0xf0/0xf4/0xf5) */
+    uint32_t tune_ms;        /* Delay in ms between 0xa0 and 0xa1 for full 0xf2 relay tune */
     uint32_t pending_done_ms;/* Remaining ms before queuing 0xa1 */
     uint32_t cmd_count;      /* Total completed 3-byte FC-50 commands received */
+    uint32_t tune_count;     /* Total completed 0xf2 full relay tune cycles */
+    uint16_t cur_freq_key;   /* Last (rx_buf[1] << 8) | rx_buf[2] BCD key */
+    uint16_t mem_keys[FT891_FC50_MEM_SLOTS];
     uint8_t tx_fifo[FT891_FC50_FIFO_SIZE];
     uint16_t tx_head;
     uint16_t tx_tail;
     uint16_t tx_count;
     uint16_t _pad2;
+};
+
+/* Virtual ATAS-120A motorized whip antenna driven by MAIN rf_dac_ch10 (0xff245f),
+ * with overcurrent feedback on MAIN IO_PORTA (0xffff49) bit 7 and live band-Q
+ * Lorentzian SWR feedback on MAIN TX ADC AN1/AN2. */
+struct ft891_atas {
+    uint8_t attached;        /* 1 = ATAS-120A physical model active */
+    uint8_t motor_dir;       /* 0=STOP, 1=UP (extend), 2=DOWN (retract) */
+    uint8_t overcurrent;     /* 1 = assert MAIN IO_PORTA bit 7 overcurrent fault */
+    uint8_t min_swr10;       /* Minimum achievable VSWR * 10 at exact null (default 12 = 1.2:1) */
+    uint8_t swr10;           /* Live VSWR * 10 (10..99) at current position & TX freq */
+    uint8_t _pad[3];
+    int32_t pos_um;          /* Current whip extension in micrometers (0..500000) */
+    int32_t target_um;       /* Ideal resonant extension for current TX freq */
+    int32_t vel_nm_ms;       /* Current signed velocity in nm/ms (models spin-up/coast-down) */
+    uint32_t coast_ms;       /* Mechanical coast-down ramp duration in ms (default 45 ms) */
+    uint32_t move_ms;        /* Total ms motor has spent moving (telemetry) */
 };
 
 struct ft891_mcu {
@@ -139,6 +175,7 @@ struct ft891_board {
     struct ft891_fram fram;
     struct ft891_dsp_mock dsp;
     struct ft891_fc50 fc50;
+    struct ft891_atas atas;
 
     struct ft891_sci main_sci5;  /* MAIN <-> PANEL */
     struct ft891_sci panel_sci4; /* PANEL <-> MAIN */
@@ -213,6 +250,18 @@ void ft891_board_set_af_pot(struct ft891_board *b, uint8_t val);
 void ft891_board_set_ptt(struct ft891_board *b, int mic_ptt, int data_ptt);
 void ft891_board_set_cw_key(struct ft891_board *b, int dot, int dash, int tx_req);
 void ft891_board_set_fc50(struct ft891_board *b, int attached, uint32_t wait_ms);
+void ft891_board_set_fc50_load(struct ft891_board *b,
+                               uint8_t antenna_swr10,
+                               uint8_t matched_swr10,
+                               uint32_t tune_ms);
+void ft891_board_set_atas(struct ft891_board *b,
+                          int attached,
+                          int32_t pos_um,
+                          uint8_t min_swr10,
+                          uint32_t coast_ms,
+                          int overcurrent);
+int32_t ft891_atas_resonant_pos_um(uint32_t freq_hz);
+uint8_t ft891_atas_compute_swr10(int32_t pos_um, uint32_t freq_hz, uint8_t min_swr10);
 void ft891_board_set_rf_scope(struct ft891_board *b, int enabled);
 void ft891_board_set_wdt_timeout(struct ft891_board *b,
                                  uint32_t main_timeout_ms,

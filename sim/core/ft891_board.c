@@ -8,6 +8,7 @@
 #define IO_INTCR       0xffff32u
 #define IO_PORT1       0xffff40u
 #define IO_PORT2       0xffff41u
+#define IO_PORTA       0xffff49u
 #define IO_PORTB       0xffff4au
 #define IO_PORTF       0xffff4eu
 #define IO_PFDR        0xffff5eu
@@ -143,13 +144,88 @@ static int wdt_tick_ms(struct ft891_mcu *m)
     return 0;
 }
 
+static void fc50_update_swr(struct ft891_fc50 *f)
+{
+    if (f->antenna_swr10 < 10u) {
+        f->swr10 = 0u;
+        return;
+    }
+    if (f->bypassed) {
+        f->swr10 = f->antenna_swr10;
+        return;
+    }
+    if (f->tuning && f->tune_ms > 0u) {
+        uint32_t elapsed = (f->pending_done_ms <= f->tune_ms)
+                               ? (f->tune_ms - f->pending_done_ms)
+                               : 0u;
+        uint32_t hi = f->antenna_swr10;
+        uint32_t lo = (f->matched_swr10 >= 10u && f->matched_swr10 < hi) ? f->matched_swr10 : hi;
+        if (hi < 50u) {
+            uint32_t cur = hi - ((hi - lo) * elapsed) / f->tune_ms;
+            f->swr10 = (uint8_t)cur;
+        } else {
+            f->swr10 = f->antenna_swr10;
+        }
+        return;
+    }
+    if (f->matched && f->matched_swr10 >= 10u) {
+        f->swr10 = f->matched_swr10;
+    } else {
+        f->swr10 = f->antenna_swr10;
+    }
+}
+
+static int fc50_mem_contains(const struct ft891_fc50 *f, uint16_t key)
+{
+    uint8_t i;
+    for (i = 0u; i < f->mem_count; ++i) {
+        if (f->mem_keys[i] == key) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void fc50_mem_store(struct ft891_fc50 *f, uint16_t key)
+{
+    if (fc50_mem_contains(f, key)) {
+        return;
+    }
+    f->mem_keys[f->mem_write_idx] = key;
+    f->mem_write_idx = (uint8_t)((f->mem_write_idx + 1u) % FT891_FC50_MEM_SLOTS);
+    if (f->mem_count < FT891_FC50_MEM_SLOTS) {
+        f->mem_count++;
+    }
+}
+
 static void fc50_reset_runtime(struct ft891_fc50 *f)
 {
     uint8_t attached = f->attached;
+    uint8_t antenna_swr10 = f->antenna_swr10;
+    uint8_t matched_swr10 = f->matched_swr10;
+    uint8_t mem_count = f->mem_count;
+    uint8_t mem_write_idx = f->mem_write_idx;
     uint32_t wait_ms = f->wait_ms;
+    uint32_t tune_ms = f->tune_ms;
+    uint32_t tune_count = f->tune_count;
+    uint16_t saved_keys[FT891_FC50_MEM_SLOTS];
+    uint8_t i;
+    for (i = 0u; i < FT891_FC50_MEM_SLOTS; ++i) {
+        saved_keys[i] = f->mem_keys[i];
+    }
     zero_mem(f, sizeof(*f));
     f->attached = attached;
+    f->antenna_swr10 = antenna_swr10;
+    f->matched_swr10 = matched_swr10;
+    f->mem_count = mem_count;
+    f->mem_write_idx = mem_write_idx;
     f->wait_ms = wait_ms;
+    f->tune_ms = tune_ms;
+    f->tune_count = tune_count;
+    for (i = 0u; i < FT891_FC50_MEM_SLOTS; ++i) {
+        f->mem_keys[i] = saved_keys[i];
+    }
+    fc50_update_swr(f);
 }
 
 static void fc50_push_tx(struct ft891_fc50 *f, uint8_t b)
@@ -175,6 +251,8 @@ static int fc50_pop_tx(struct ft891_fc50 *f, uint8_t *out)
 
 static void fc50_rx_byte(struct ft891_fc50 *f, uint8_t b)
 {
+    uint16_t freq_key;
+    uint32_t delay_ms;
     if (!f->attached) {
         return;
     }
@@ -194,13 +272,42 @@ static void fc50_rx_byte(struct ft891_fc50 *f, uint8_t b)
     f->rx_len = 0u;
     f->last_cmd = f->rx_buf[0];
     f->cmd_count++;
+    freq_key = (uint16_t)(((uint16_t)f->rx_buf[1] << 8) | (uint16_t)f->rx_buf[2]);
 
     switch (f->last_cmd) {
-    case 0xf0u:
     case 0xf2u:
+        /* Full relay tune cycle for freq_key */
+        f->cur_freq_key = freq_key;
+        f->bypassed = 0u;
+        f->tuning = 1u;
+        delay_ms = (f->antenna_swr10 >= 10u && f->tune_ms > 0u) ? f->tune_ms : f->wait_ms;
+        fc50_push_tx(f, 0xa0u);
+        if (delay_ms == 0u) {
+            f->wait_active = 0u;
+            f->tuning = 0u;
+            f->pending_done_ms = 0u;
+            if (f->antenna_swr10 == 0u || f->antenna_swr10 < 50u) {
+                f->matched = 1u;
+                fc50_mem_store(f, f->cur_freq_key);
+                f->tune_count++;
+            } else {
+                f->matched = 0u;
+            }
+            fc50_push_tx(f, 0xa1u);
+        } else {
+            f->wait_active = 1u;
+            f->pending_done_ms = delay_ms;
+        }
+        fc50_update_swr(f);
+        break;
+    case 0xf0u:
     case 0xf4u:
     case 0xf5u:
-        /* Busy / WAIT ack (0xa0) followed after wait_ms by ready/done (0xa1) */
+        /* Memory recall / band sync (0xa0 busy -> wait_ms -> 0xa1 ready) */
+        f->cur_freq_key = freq_key;
+        f->bypassed = 0u;
+        f->tuning = 0u;
+        f->matched = fc50_mem_contains(f, freq_key) ? 1u : 0u;
         fc50_push_tx(f, 0xa0u);
         if (f->wait_ms == 0u) {
             f->wait_active = 0u;
@@ -210,12 +317,34 @@ static void fc50_rx_byte(struct ft891_fc50 *f, uint8_t b)
             f->wait_active = 1u;
             f->pending_done_ms = f->wait_ms;
         }
+        fc50_update_swr(f);
         break;
     case 0xf1u:
-    case 0xf3u:
+        /* Bypass / thru relays */
         f->wait_active = 0u;
-        f->pending_done_ms = 0u;
-        fc50_push_tx(f, 0xa1u);
+        f->tuning = 0u;
+        f->bypassed = 1u;
+        f->matched = 0u;
+        if (f->wait_ms == 0u) {
+            f->pending_done_ms = 0u;
+            fc50_push_tx(f, 0xa1u);
+        } else {
+            /* Brief turnaround delay so MAIN finishes TX-complete & arms SCI6 RX. */
+            f->pending_done_ms = 10u;
+        }
+        fc50_update_swr(f);
+        break;
+    case 0xf3u:
+        /* Abort active tune */
+        f->wait_active = 0u;
+        f->tuning = 0u;
+        if (f->wait_ms == 0u) {
+            f->pending_done_ms = 0u;
+            fc50_push_tx(f, 0xa1u);
+        } else {
+            f->pending_done_ms = 10u;
+        }
+        fc50_update_swr(f);
         break;
     case 0xe0u:
         /* Boot handshake config frame (MAIN state 6 does not expect a reply) */
@@ -227,16 +356,219 @@ static void fc50_rx_byte(struct ft891_fc50 *f, uint8_t b)
 
 static void fc50_tick_ms(struct ft891_fc50 *f)
 {
-    if (!f->attached || !f->wait_active) {
+    if (!f->attached || f->pending_done_ms == 0u) {
         return;
     }
-    if (f->pending_done_ms > 0u) {
-        f->pending_done_ms--;
-    }
+    f->pending_done_ms--;
     if (f->pending_done_ms == 0u) {
         f->wait_active = 0u;
+        if (f->tuning) {
+            f->tuning = 0u;
+            if (f->antenna_swr10 == 0u || f->antenna_swr10 < 50u) {
+                f->matched = 1u;
+                fc50_mem_store(f, f->cur_freq_key);
+                f->tune_count++;
+            } else {
+                f->matched = 0u;
+            }
+        }
         fc50_push_tx(f, 0xa1u);
     }
+    fc50_update_swr(f);
+}
+
+/*
+ * Virtual ATAS-120A physical resonance & motor model.
+ * Maps TX frequency (7..54 MHz) monotonically to whip extension in micrometers
+ * (0 = 6 m retracted stop, 500,000 um = 40 m extended stop), with band-dependent
+ * Lorentzian valley half-width (sharp ~600 um null on 40 m vs. broad ~3,500 um on 20 m).
+ */
+int32_t ft891_atas_resonant_pos_um(uint32_t freq_hz)
+{
+    static const uint32_t freq_pts[9] = {
+        7000000u, 7300000u, 10100000u, 14200000u,
+        18100000u, 21200000u, 24900000u, 28400000u, 50100000u
+    };
+    static const int32_t pos_pts[9] = {
+        475000, 457000, 380000, 290000,
+        230000, 185000, 140000, 100000, 25000
+    };
+    unsigned i;
+    if (freq_hz <= freq_pts[0]) {
+        return pos_pts[0];
+    }
+    if (freq_hz >= freq_pts[8]) {
+        return pos_pts[8];
+    }
+    for (i = 0u; i < 8u; ++i) {
+        if (freq_hz <= freq_pts[i + 1u]) {
+            uint64_t span_f = (uint64_t)(freq_pts[i + 1u] - freq_pts[i]);
+            uint64_t df = (uint64_t)(freq_hz - freq_pts[i]);
+            int64_t dp = (int64_t)(pos_pts[i + 1u] - pos_pts[i]);
+            return pos_pts[i] + (int32_t)((dp * (int64_t)df) / (int64_t)span_f);
+        }
+    }
+    return pos_pts[8];
+}
+
+static uint32_t atas_valley_halfwidth_um(uint32_t freq_hz)
+{
+    if (freq_hz < 9000000u) {
+        return 600u;  /* 40 m: razor-sharp ~15-30 kHz high-Q null */
+    }
+    if (freq_hz < 12000000u) {
+        return 1500u; /* 30 m */
+    }
+    if (freq_hz < 16000000u) {
+        return 3500u; /* 20 m: broad, forgiving */
+    }
+    return 5500u;     /* 17 m - 6 m: very broad */
+}
+
+uint8_t ft891_atas_compute_swr10(int32_t pos_um, uint32_t freq_hz, uint8_t min_swr10)
+{
+    int32_t target = ft891_atas_resonant_pos_um(freq_hz);
+    int64_t diff = (int64_t)pos_um - (int64_t)target;
+    uint64_t adiff = (diff < 0) ? (uint64_t)(-diff) : (uint64_t)diff;
+    uint64_t hw = (uint64_t)atas_valley_halfwidth_um(freq_hz);
+    uint64_t floor_swr = (min_swr10 >= 10u) ? (uint64_t)min_swr10 : 12u;
+    uint64_t add;
+    if (adiff > hw * 10u) {
+        return 99u;
+    }
+    add = (10u * adiff * adiff) / (hw * hw);
+    if (floor_swr + add > 99u) {
+        return 99u;
+    }
+    return (uint8_t)(floor_swr + add);
+}
+
+static uint32_t board_active_tx_freq_hz(const struct ft891_board *b)
+{
+    const uint8_t *ram = b->main_mcu.ram;
+    uint32_t f = ((uint32_t)ram[0x23a6u] << 24)
+                 | ((uint32_t)ram[0x23a7u] << 16)
+                 | ((uint32_t)ram[0x23a8u] << 8)
+                 | (uint32_t)ram[0x23a9u];
+    if (f >= 100000u && f <= 60000000u) {
+        return f;
+    }
+    f = ((uint32_t)ram[0x8b82u] << 24)
+        | ((uint32_t)ram[0x8b83u] << 16)
+        | ((uint32_t)ram[0x8b84u] << 8)
+        | (uint32_t)ram[0x8b85u];
+    if (f >= 100000u && f <= 60000000u) {
+        return f;
+    }
+    return 14200000u;
+}
+
+static void atas_reset_runtime(struct ft891_atas *a)
+{
+    a->motor_dir = FT891_ATAS_MOTOR_STOP;
+    a->vel_nm_ms = 0;
+    a->move_ms = 0u;
+}
+
+static void atas_tick_ms(struct ft891_board *b)
+{
+    struct ft891_atas *a = &b->atas;
+    uint8_t dac;
+    int32_t target_vel_nm;
+    uint32_t freq_hz;
+
+    if (!a->attached) {
+        return;
+    }
+
+    dac = b->main_mcu.ram[0x245fu]; /* rf_dac_ch10_cache */
+    if ((b->main_mcu.ram[0x2054u] & 0x01u) == 0u) {
+        /* Coax bias-T motor drive is unpowered (also ignores early boot 0xff cache fill). */
+        a->motor_dir = FT891_ATAS_MOTOR_STOP;
+        target_vel_nm = 0;
+    } else if (dac >= 0xb0u) {
+        /* 0xff (~12 V): extend whip (lowers resonant frequency). */
+        a->motor_dir = FT891_ATAS_MOTOR_UP;
+        target_vel_nm = FT891_ATAS_SPEED_UM_MS * 1000;
+    } else if (dac >= 0x38u && dac <= 0x58u) {
+        /* 0x51 (~8 V): retract whip (raises resonant frequency). */
+        a->motor_dir = FT891_ATAS_MOTOR_DOWN;
+        target_vel_nm = -(FT891_ATAS_SPEED_UM_MS * 1000);
+    } else {
+        /* 0x60 (idle stop voltage) or 0x00 (off): brake/stop. */
+        a->motor_dir = FT891_ATAS_MOTOR_STOP;
+        target_vel_nm = 0;
+    }
+
+    if (a->coast_ms == 0u) {
+        a->vel_nm_ms = target_vel_nm;
+    } else {
+        int32_t step = (int32_t)(((uint32_t)(FT891_ATAS_SPEED_UM_MS * 1000) + a->coast_ms / 2u)
+                                 / a->coast_ms);
+        if (step < 1) {
+            step = 1;
+        }
+        if (a->vel_nm_ms < target_vel_nm) {
+            a->vel_nm_ms += step;
+            if (a->vel_nm_ms > target_vel_nm) {
+                a->vel_nm_ms = target_vel_nm;
+            }
+        } else if (a->vel_nm_ms > target_vel_nm) {
+            a->vel_nm_ms -= step;
+            if (a->vel_nm_ms < target_vel_nm) {
+                a->vel_nm_ms = target_vel_nm;
+            }
+        }
+    }
+
+    if (a->vel_nm_ms != 0) {
+        int32_t next_pos = a->pos_um + (a->vel_nm_ms / 1000);
+        if (next_pos < 0) {
+            next_pos = 0;
+            a->vel_nm_ms = 0;
+        } else if (next_pos > FT891_ATAS_POS_MAX_UM) {
+            next_pos = FT891_ATAS_POS_MAX_UM;
+            a->vel_nm_ms = 0;
+        }
+        a->pos_um = next_pos;
+        a->move_ms++;
+    }
+
+    freq_hz = board_active_tx_freq_hz(b);
+    a->target_um = ft891_atas_resonant_pos_um(freq_hz);
+    a->swr10 = ft891_atas_compute_swr10(a->pos_um, freq_hz, a->min_swr10);
+}
+
+/* Invert MAIN's meter_update_rev_power scaling so tx_rev_power_cal matches swr10. */
+static uint8_t rev_adc_for_swr10(const struct ft891_mcu *m, uint8_t fwd_adc, uint8_t swr10)
+{
+    uint32_t s = (swr10 >= 10u) ? (uint32_t)swr10 : 10u;
+    uint32_t r_cal;
+    uint8_t grp = m->ram[0x23afu]; /* synth_tx_pwr_band_group */
+    uint32_t scale;
+    uint32_t raw;
+
+    if (s <= 10u || fwd_adc == 0u) {
+        return 0u;
+    }
+    r_cal = ((uint32_t)fwd_adc * (s - 10u) + ((s + 10u) / 2u)) / (s + 10u);
+    if (r_cal >= (uint32_t)fwd_adc) {
+        r_cal = (uint32_t)fwd_adc - 1u;
+    }
+    /* Matches meter_update_rev_power (0x02ba44): tx_rev_power_cal = (scale * adc_raw) / 128,
+     * selecting 0xff8c77 (grp == 0), 0xff8c7b (grp 1..3), or 0xff8c7f (grp > 3). */
+    if (grp == 0u) {
+        scale = m->ram[0x8c77u];
+    } else if (grp <= 3u) {
+        scale = m->ram[0x8c7bu];
+    } else {
+        scale = m->ram[0x8c7fu];
+    }
+    if (scale == 0u) {
+        scale = 128u;
+    }
+    raw = (r_cal * 128u + scale / 2u) / scale;
+    return (raw > 255u) ? 255u : (uint8_t)raw;
 }
 
 static void sci_init(struct ft891_sci *s, uint32_t base_addr,
@@ -576,8 +908,18 @@ static void handle_adc_start(struct ft891_board *b, struct ft891_mcu *m, uint8_t
         uint8_t tx_active = (m->ram[0x2011u] & 0x80u) ? 1u : 0u; /* wait_display_flags */
         uint8_t scope_active = m->ram[0x8a57u];                  /* scope_sweep_state */
         ch[0] = b->adc_alc;
-        ch[1] = b->adc_rev_power;
-        ch[2] = tx_active ? b->adc_fwd_power : b->adc_fm_smeter;
+        if (tx_active && b->atas.attached) {
+            uint8_t fwd = (b->adc_fwd_power >= 32u) ? b->adc_fwd_power : 180u;
+            ch[2] = fwd;
+            ch[1] = rev_adc_for_swr10(m, fwd, b->atas.swr10);
+        } else if (tx_active && b->fc50.attached && b->fc50.antenna_swr10 >= 10u) {
+            uint8_t fwd = (b->adc_fwd_power >= 32u) ? b->adc_fwd_power : 180u;
+            ch[2] = fwd;
+            ch[1] = rev_adc_for_swr10(m, fwd, b->fc50.swr10);
+        } else {
+            ch[1] = b->adc_rev_power;
+            ch[2] = tx_active ? b->adc_fwd_power : b->adc_fm_smeter;
+        }
         if (b->rf_scope_enabled && !tx_active && scope_active != 0u) {
             uint32_t freq_hz = ((uint32_t)m->ram[0x8a3cu] << 24)
                                | ((uint32_t)m->ram[0x8a3du] << 16)
@@ -652,6 +994,9 @@ static uint8_t main_read8(void *ctx, uint32_t addr)
             }
             return v;
         }
+        case IO_PORTA:
+            /* Bit 7 = ATAS-120A overcurrent / fault input (1 = fault, 0 = normal). */
+            return (b->atas.attached && b->atas.overcurrent) ? 0x80u : 0x00u;
         case IO_PORTB:
             return 0xffu; /* active-low keypad/strap bits idle high */
         case IO_PORTI:
@@ -878,6 +1223,17 @@ void ft891_board_init(struct ft891_board *b)
 
     b->fc50.attached = 0u;
     b->fc50.wait_ms = 250u;
+    b->fc50.tune_ms = 800u;
+    b->fc50.antenna_swr10 = 0u;
+    b->fc50.matched_swr10 = 11u;
+
+    b->atas.attached = 0u;
+    b->atas.pos_um = 290000; /* ~20 m default extension */
+    b->atas.target_um = 290000;
+    b->atas.min_swr10 = 12u; /* 1.2:1 ideal match */
+    b->atas.swr10 = 12u;
+    b->atas.coast_ms = 45u;
+    b->atas.overcurrent = 0u;
     b->rf_scope_enabled = 1u;
 
     b->dc_power_good = 1u;
@@ -975,6 +1331,7 @@ void ft891_board_reset(struct ft891_board *b)
     wdt_reset_runtime(&b->main_mcu.wdt);
     wdt_reset_runtime(&b->panel_mcu.wdt);
     fc50_reset_runtime(&b->fc50);
+    atas_reset_runtime(&b->atas);
 
     b->cat_out_head = 0u;
     b->cat_out_tail = 0u;
@@ -1159,6 +1516,7 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
 
         b->sim_ms++;
         fc50_tick_ms(&b->fc50);
+        atas_tick_ms(b);
         {
             int main_wdt_fault = wdt_tick_ms(&b->main_mcu);
             int panel_wdt_fault = wdt_tick_ms(&b->panel_mcu);
@@ -1226,6 +1584,7 @@ void ft891_board_set_fc50(struct ft891_board *b, int attached, uint32_t wait_ms)
     if (!b->fc50.attached) {
         b->fc50.rx_len = 0u;
         b->fc50.wait_active = 0u;
+        b->fc50.tuning = 0u;
         b->fc50.announced = 0u;
         b->fc50.pending_done_ms = 0u;
         b->fc50.tx_head = 0u;
@@ -1234,6 +1593,47 @@ void ft891_board_set_fc50(struct ft891_board *b, int attached, uint32_t wait_ms)
     } else if (!prev) {
         b->fc50.announced = 0u;
     }
+    fc50_update_swr(&b->fc50);
+}
+
+void ft891_board_set_fc50_load(struct ft891_board *b,
+                               uint8_t antenna_swr10,
+                               uint8_t matched_swr10,
+                               uint32_t tune_ms)
+{
+    b->fc50.antenna_swr10 = antenna_swr10;
+    b->fc50.matched_swr10 = (matched_swr10 >= 10u) ? matched_swr10 : 11u;
+    b->fc50.tune_ms = tune_ms;
+    fc50_update_swr(&b->fc50);
+}
+
+void ft891_board_set_atas(struct ft891_board *b,
+                          int attached,
+                          int32_t pos_um,
+                          uint8_t min_swr10,
+                          uint32_t coast_ms,
+                          int overcurrent)
+{
+    uint32_t freq_hz;
+    b->atas.attached = attached ? 1u : 0u;
+    if (pos_um >= 0) {
+        if (pos_um > FT891_ATAS_POS_MAX_UM) {
+            pos_um = FT891_ATAS_POS_MAX_UM;
+        }
+        b->atas.pos_um = pos_um;
+    }
+    if (min_swr10 >= 10u) {
+        b->atas.min_swr10 = (min_swr10 > 99u) ? 99u : min_swr10;
+    }
+    b->atas.coast_ms = coast_ms;
+    b->atas.overcurrent = overcurrent ? 1u : 0u;
+    if (!b->atas.attached) {
+        b->atas.motor_dir = FT891_ATAS_MOTOR_STOP;
+        b->atas.vel_nm_ms = 0;
+    }
+    freq_hz = board_active_tx_freq_hz(b);
+    b->atas.target_um = ft891_atas_resonant_pos_um(freq_hz);
+    b->atas.swr10 = ft891_atas_compute_swr10(b->atas.pos_um, freq_hz, b->atas.min_swr10);
 }
 
 void ft891_board_set_rf_scope(struct ft891_board *b, int enabled)

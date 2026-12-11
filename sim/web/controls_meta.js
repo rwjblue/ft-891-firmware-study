@@ -423,12 +423,26 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keycap: "",
         sublabel: hasWaitDefer ? "WAIT DEFER" : "SCI6 ATU",
         shiftSublabel: "",
-        stock: "Detected at power-on (Menu 16-15 EXT + AC001;). Spinning VFO across 10 kHz segments paints WAIT over the frequency.",
+        stock: "Detected at power-on (Menu 16-15 EXT + AC001;). Matches antenna SWR (< 5:1) down to ~1.1:1 on TUNE, remembers tuned frequencies, and paints WAIT across the digits when spinning VFO.",
         patched: hasWaitDefer
           ? "FC-50 WAIT Defer hides the WAIT banner while the VFO dial is moving so frequency digits stay crisp, then restores WAIT once idle."
           : "Same as Stock FC-50 external tuner (enable FC-50 WAIT Defer to keep frequency readable while tuning).",
-        gesture: "Check Virtual FC-50 + Power Cycle (or click Demo 8) to watch Stock WAIT vs. Patched live.",
+        gesture: "Check Virtual FC-50 + Power Cycle (or click Demo 8) to watch Stock WAIT vs. Patched live; drag TX SWR slider and tune to test relay matching or HI-SWR abort.",
         modEnhanced: hasWaitDefer,
+      };
+
+    case "atas":
+      return {
+        id: "atas",
+        keyId: null,
+        label: "Virtual ATAS-120A Motorized Antenna",
+        keycap: "",
+        sublabel: "40m–6m WHIP",
+        shiftSublabel: "",
+        stock: "Models the ATAS-120A leadscrew whip (0–500 mm) driven by MAIN RF DAC ch10 (UP/DOWN/STOP) with sharp 40 m vs. broad 20 m SWR valleys and mechanical coast-down inertia.",
+        patched: "Select Menu 16-15 ATAS (EX16152;), then open [F] -> TNR to watch live whip extension and dynamic TX SWR in Bench & Developer Tools.",
+        gesture: "Check Virtual ATAS-120A, send EX16152;, and press [F] -> MULTI on TNR to run a live ATAS tune cycle.",
+        modEnhanced: false,
       };
 
     case "audio":
