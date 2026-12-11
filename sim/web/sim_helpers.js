@@ -171,6 +171,13 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   },
 ]);
 
+// A custom MAIN image has no manifest. PANEL-only overrides leave MAIN
+// stock and bypass JSON patches, so an empty set still means known stock.
+export function bootedMainPatchIds(prebuiltMain, appliedPatches) {
+  if (prebuiltMain) return null;
+  return new Set(appliedPatches.map(({ id }) => id.trim().replaceAll("_", "-")));
+}
+
 /**
  * Return the subset of hands-on missions applicable to the currently selected mod pack.
  */
@@ -222,115 +229,6 @@ export function matchMissionsForInteraction(event, selectedPatchIds, completedId
   }
   return newlyCompleted;
 }
-
-export const ONBOARDING_SCENES = Object.freeze([
-  {
-    key: "rx",
-    tabLabel: "Voltmeter + RX",
-    tx: false,
-    caption:
-      "Always-on battery voltage (13.8V) top-right, plus per-band filter, DNR, and Clarifier memory that survives band hops.",
-    html: `
-      <div class="hlcd-row">
-        <span>VFO-A · CW-U · WDH 500Hz · DNR 4</span>
-        <span class="hlcd-volt">13.8V</span>
-      </div>
-      <div class="hlcd-freq">7.032.00</div>
-      <div class="hlcd-bar-row">
-        <span>S</span>
-        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:52%"></div></div>
-        <span>S7</span>
-      </div>
-      <div class="hlcd-sub">VFO-B 14.062.00 · Per-band filters &amp; DNR preserved</div>
-      <div class="hlcd-softkeys">
-        <div class="hlcd-sk">NAR</div>
-        <div class="hlcd-sk">ZIN</div>
-        <div class="hlcd-sk">SPD</div>
-        <div class="hlcd-sk">CLA</div>
-      </div>
-    `,
-  },
-  {
-    key: "shift",
-    tabLabel: "[F]-Shift Layer",
-    tx: false,
-    caption:
-      "Hold [F] to preview KEY / PWR / BFO favorites, PG2 soft keys, and live RF power on MULTI — release to cancel cleanly.",
-    html: `
-      <div class="hlcd-row">
-        <span>VFO-A · USB · [F]-SHIFT LAYER</span>
-        <span class="hlcd-volt">13.8V</span>
-      </div>
-      <div class="hlcd-freq">14.285.00</div>
-      <div class="hlcd-row">
-        <span class="hlcd-mod-highlight">MLT: HF SSB PWR</span>
-        <span class="hlcd-sub">Release [F] to cancel</span>
-      </div>
-      <div class="hlcd-softkeys">
-        <div class="hlcd-sk inv">KEY</div>
-        <div class="hlcd-sk inv">PWR</div>
-        <div class="hlcd-sk inv">BFO</div>
-        <div class="hlcd-sk inv">PG2</div>
-      </div>
-    `,
-  },
-  {
-    key: "tx",
-    tabLabel: "Dual TX Meters",
-    tx: true,
-    caption:
-      "Key PTT to see live PO + SWR meters simultaneously alongside supply voltage — automatically restoring VFO-B on RX.",
-    html: `
-      <div class="hlcd-row">
-        <span>TX · USB · DUAL TX METER</span>
-        <span class="hlcd-volt">13.2V</span>
-      </div>
-      <div class="hlcd-freq">14.285.00</div>
-      <div class="hlcd-bar-row">
-        <span>PO </span>
-        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:76%"></div></div>
-        <span>75W</span>
-      </div>
-      <div class="hlcd-bar-row" style="color:#fda4af">
-        <span>SWR</span>
-        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:24%"></div></div>
-        <span>1.3:1</span>
-      </div>
-      <div class="hlcd-softkeys">
-        <div class="hlcd-sk">MTR</div>
-        <div class="hlcd-sk">TNR</div>
-        <div class="hlcd-sk">MON</div>
-        <div class="hlcd-sk">CLA</div>
-      </div>
-    `,
-  },
-  {
-    key: "power",
-    tabLabel: "Live Power Dial",
-    tx: false,
-    caption:
-      "Hold [F] + turn MULTI anywhere on the operating screen to dial HF SSB TX power live with automatic FRAM save.",
-    html: `
-      <div class="hlcd-row">
-        <span>VFO-A · USB · SHIFTED MULTI</span>
-        <span class="hlcd-volt">13.8V</span>
-      </div>
-      <div class="hlcd-freq">14.285.00</div>
-      <div class="hlcd-row">
-        <span class="hlcd-mod-highlight" style="width:100%;display:flex;justify-content:space-between">
-          <span>HF SSB PWR</span>
-          <span>50W</span>
-        </span>
-      </div>
-      <div class="hlcd-softkeys">
-        <div class="hlcd-sk">WDH</div>
-        <div class="hlcd-sk">DNR</div>
-        <div class="hlcd-sk">MON</div>
-        <div class="hlcd-sk">CLA</div>
-      </div>
-    `,
-  },
-]);
 
 /* ── Live RX S-Meter Flicker & Synthetic HF Audio Helpers ──────────────── */
 

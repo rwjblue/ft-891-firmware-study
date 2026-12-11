@@ -24,7 +24,7 @@ export const WALKTHROUGH_CHAPTERS = Object.freeze([
     tabLabel: "2. [F]+[B] Power",
     actionBadge: "Hold [F] + [B] → MULTI",
     caption:
-      "Jump straight into MENU 16-01 HF SSB PWR in one chord, push MULTI, and dial TX power live without scrolling through 110 menu items.",
+      "Jump straight into MENU 16-01 HF SSB PWR in one chord, push MULTI, and dial TX power live without scrolling through 159 menu items.",
   },
   {
     id: "dual-tx",

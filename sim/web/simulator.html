@@ -147,6 +147,18 @@
             <div class="cheat-desc">Flips <code>[A]</code>/<code>[B]</code>/<code>[C]</code> between Page 1 &amp; Page 2 (2-Page Soft Keys).</div>
           </div>
           <div class="cheat-row">
+            <div class="cheat-key"><code>[F] + [A/B]</code> (F + X)</div>
+            <div class="cheat-desc">Start a simulated 5 W CW Quick Tune carrier. Tap any key to stop.</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[F] + [V/M]</code> (F + V)</div>
+            <div class="cheat-desc">Cycle the Smart ATAS Tune SWR target for the virtual antenna.</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>DATA-U / DATA-L</code></div>
+            <div class="cheat-desc">DATA Wide Default opens the normal filter to 3 kHz. NAR stays narrow.</div>
+          </div>
+          <div class="cheat-row">
             <div class="cheat-key"><code>[F] + [QMB]</code></div>
             <div class="cheat-desc">Opens the <strong>Operating Profiles</strong> bar (<code>P1:SSB</code>–<code>P4:USR</code>); turn MULTI, hold MULTI to save, tap MULTI to load.</div>
           </div>
@@ -548,6 +560,8 @@
               <span><kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> soft keys</span>
               <span><kbd>R</kbd> CLAR</span>
               <span><kbd>Q</kbd> QMB</span>
+              <span><kbd>X</kbd> A/B</span>
+              <span><kbd>V</kbd> V/M</span>
               <span><kbd>D</kbd> Band (<kbd>S</kbd>+<kbd>D</kbd> ↓)</span>
               <span><kbd>←</kbd><kbd>→</kbd> VFO</span>
               <span><kbd>↑</kbd><kbd>↓</kbd> MULTI (<kbd>Enter</kbd> push)</span>
@@ -566,7 +580,7 @@
                   Watch Demos
                 </button>
                 <button type="button" class="guided-tab" data-guided-tab="missions" role="tab" aria-selected="false">
-                  Try It Yourself <span id="mission-count-badge" class="mission-badge">0/6</span>
+                  Try It Yourself <span id="mission-count-badge" class="mission-badge">0/8</span>
                 </button>
               </div>
               <span id="guided-subtitle" class="muted small">One-click animated demos — watch the buttons and knobs move as each mod runs:</span>
@@ -608,7 +622,7 @@
                 10. ATAS SWR Target ([F] + [V/M])
               </button>
             </div>
-            <div id="guided-note" class="status-line">
+            <div id="guided-note" class="status-line" role="status">
               Ready! Click any demo above to watch the controls animate live.
             </div>
           </div>
@@ -752,6 +766,7 @@
         <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash ↗</a>
         <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo ↗</a>
         <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo ↗</a>
+        <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist ↗</a>
       </div>
     </div>
     <div class="container footer-fine muted small">

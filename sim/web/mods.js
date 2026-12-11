@@ -152,14 +152,23 @@ function renderCatalog(filter = "all") {
 }
 
 renderCatalog("all");
-for (const pill of document.querySelectorAll(".filter-pill")) {
+const filters = [...document.querySelectorAll(".filter-pill")];
+filters.forEach((pill, index) => {
   pill.addEventListener("click", () => {
-    for (const other of document.querySelectorAll(".filter-pill")) {
-      other.classList.remove("active");
-      other.setAttribute("aria-selected", "false");
+    for (const other of filters) {
+      other.classList.toggle("active", other === pill);
+      other.setAttribute("aria-selected", String(other === pill));
+      other.tabIndex = other === pill ? 0 : -1;
     }
-    pill.classList.add("active");
-    pill.setAttribute("aria-selected", "true");
+    document.getElementById("catalog-grid").setAttribute("aria-labelledby", pill.id);
     renderCatalog(pill.dataset.filter);
   });
-}
+  pill.addEventListener("keydown", (ev) => {
+    const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: filters.length - 1 }[ev.key];
+    if (next === undefined) return;
+    ev.preventDefault();
+    const target = filters[(next + filters.length) % filters.length];
+    target.focus();
+    target.click();
+  });
+});

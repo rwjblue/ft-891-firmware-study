@@ -1279,6 +1279,10 @@ a.collab-badge:hover {
   margin-bottom: 6px;
 }
 
+.drop-title code {
+  overflow-wrap: anywhere;
+}
+
 .drop-title {
   font-weight: 700;
   font-size: 0.96rem;
@@ -3535,7 +3539,7 @@ select {
 @media (max-width: 1080px) {
   .onboarding-grid,
   .missions-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .fp-deck-main {
     grid-template-columns: 1fr;
