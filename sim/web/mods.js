@@ -53,7 +53,14 @@ function renderCatalog(filter = "all") {
 
     const author = document.createElement("div");
     author.className = "mod-author";
-    author.textContent = `${p.author} · ${p.repo}` + (p.recommendedNote ? ` · ${p.recommendedNote}` : "");
+    const isK4VZ = p.repo.startsWith("fventuri/");
+    const csTag = document.createElement("span");
+    csTag.className = `callsign-tag ${isK4VZ ? "callsign-k4vz" : "callsign-n1rwj"}`;
+    csTag.textContent = isK4VZ ? "K4VZ" : "N1RWJ";
+    const authorName = p.author.replace(/\s*\([^)]+\)$/, "");
+    const authorText = document.createElement("span");
+    authorText.textContent = `${authorName} · ${p.repo}` + (p.recommendedNote ? ` · ${p.recommendedNote}` : "");
+    author.append(csTag, authorText);
 
     const compare = document.createElement("div");
     compare.className = "mod-compare";

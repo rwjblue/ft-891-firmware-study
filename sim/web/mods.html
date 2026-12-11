@@ -36,10 +36,21 @@
   <!-- Sticky Navigation -->
   <nav class="site-nav" aria-label="Primary">
     <div class="nav-inner">
-      <a href="./index.html" class="brand">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
-      </a>
+      <div class="brand-group">
+        <a href="./index.html" class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
+        </a>
+        <a
+          href="./index.html#ecosystem"
+          class="collab-badge"
+          title="Open-source effort bringing together Franco Venturi (K4VZ) and Robert Jackson (N1RWJ)"
+        >
+          <span class="collab-call collab-k4vz">K4VZ</span>
+          <span class="collab-x" aria-hidden="true">×</span>
+          <span class="collab-call collab-n1rwj">N1RWJ</span>
+        </a>
+      </div>
       <div class="nav-links">
         <a href="./index.html">Overview</a>
         <a href="./mods.html" class="active" aria-current="page">All 14 Mods</a>
@@ -57,8 +68,9 @@
         <span class="section-tag">Mod-by-Mod Deep Dive &amp; Reference</span>
         <h1>All 14 Community Mods</h1>
         <p class="section-sub">
-          Compare what’s frustrating on stock December 2022 firmware against what each open-source
-          mod changes — with testing status, button gestures, source links, and one-click simulator launch.
+          Compare stock December 2022 firmware against open-source mods from
+          <strong>Franco Venturi (K4VZ)</strong> and <strong>Robert Jackson (N1RWJ)</strong> — with
+          testing status, button gestures, source links, and one-click simulator launch.
         </p>
       </div>
       <div class="page-header-cta">
@@ -146,24 +158,35 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div>
-        <strong>FT-891 Open Firmware</strong> · MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.
+      <div class="footer-brand">
+        <strong>FT-891 Open Firmware</strong>
+        <span class="collab-badge collab-badge-sm" aria-label="K4VZ and N1RWJ">
+          <span class="collab-call collab-k4vz">K4VZ</span>
+          <span class="collab-x" aria-hidden="true">×</span>
+          <span class="collab-call collab-n1rwj">N1RWJ</span>
+        </span>
+        <span class="muted">· MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.</span>
       </div>
       <div class="footer-links">
         <a href="./index.html">Overview</a>
         <a href="./mods.html">All 14 Mods</a>
         <a href="./simulator.html">Live Simulator</a>
-        <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo</a>
-        <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo</a>
-        <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist</a>
-        <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash</a>
+        <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
+        <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash ↗</a>
+        <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo ↗</a>
+        <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo ↗</a>
+        <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist ↗</a>
       </div>
     </div>
     <div class="container footer-fine muted small">
-      Huge thanks to <strong>Franco Venturi</strong> (<code>891flash</code> &amp; <code>ft891-internals</code>),
-      community testers &amp; idea contributors (M5TEA, VK2XB, HB9PJT, N9PUZ), and the broader open-source
-      amateur radio firmware community. No Yaesu firmware, manuals, or graphics are hosted on this
-      site; any firmware you load stays strictly inside your local browser.
+      Open-source community effort bringing together
+      <a href="https://github.com/fventuri" target="_blank" rel="noopener"><strong>Franco Venturi (K4VZ)</strong></a>
+      (<code>ft891-internals</code> &amp; <code>891flash</code>) and
+      <a href="https://github.com/rwjblue" target="_blank" rel="noopener"><strong>Robert Jackson (N1RWJ)</strong></a>
+      (<code>ft-891-firmware-study</code> &amp; <code>ft-891-patches</code>), with testing and ideas
+      from community contributors (M5TEA, VK2XB, HB9PJT, N9PUZ). Hosted at <code>ft891.n1rwj.com</code>.
+      No Yaesu firmware, manuals, or graphics are hosted on this site; any firmware you load stays
+      strictly inside your local browser.
     </div>
   </footer>
 

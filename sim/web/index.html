@@ -36,10 +36,21 @@
   <!-- Sticky Navigation -->
   <nav class="site-nav" aria-label="Primary">
     <div class="nav-inner">
-      <a href="./index.html" class="brand">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
-      </a>
+      <div class="brand-group">
+        <a href="./index.html" class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
+        </a>
+        <a
+          href="#ecosystem"
+          class="collab-badge"
+          title="Open-source effort bringing together Franco Venturi (K4VZ) and Robert Jackson (N1RWJ)"
+        >
+          <span class="collab-call collab-k4vz">K4VZ</span>
+          <span class="collab-x" aria-hidden="true">×</span>
+          <span class="collab-call collab-n1rwj">N1RWJ</span>
+        </a>
+      </div>
       <div class="nav-links">
         <a href="./index.html" class="active" aria-current="page">Overview</a>
         <a href="./mods.html">All 14 Mods</a>
@@ -60,6 +71,20 @@
           Open-Source FT-891 Mods · Live Browser Simulator
         </div>
         <h1>The FT-891 Firmware<br /><span class="accent-gradient">You Always Wished Shipped.</span></h1>
+        <p class="hero-byline">
+          <span class="byline-prefix">Featuring</span>
+          <a href="https://github.com/fventuri" target="_blank" rel="noopener">
+            <strong>Franco Venturi</strong>
+            <span class="callsign-tag callsign-k4vz">K4VZ</span>
+          </a>
+          <span class="byline-sep" aria-hidden="true">&amp;</span>
+          <a href="https://github.com/rwjblue" target="_blank" rel="noopener">
+            <strong>Robert Jackson</strong>
+            <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
+          </a>
+          <span class="byline-sep byline-dot" aria-hidden="true">·</span>
+          <span class="byline-repos"><code>891flash</code> + <code>ft-891-patches</code></span>
+        </p>
         <p class="hero-lead">
           Live battery voltage on screen. Simultaneous <code>PO + SWR</code> transmit meters.
           One-press band changes. Live RF power on the <strong>MULTI</strong> knob. Filters that
@@ -142,8 +167,8 @@
             <span class="section-tag">Recommended Pack · At a Glance</span>
             <h2>Everything Fixed in One Everyday Pack</h2>
             <p class="section-sub">
-              Eleven compatible upgrades from <strong>Franco Venturi’s <code>891flash</code></strong>
-              and <strong>Robert Jackson’s <code>ft-891-patches</code></strong> (plus an optional
+              Eleven compatible upgrades from <strong>Franco Venturi’s (K4VZ) <code>891flash</code></strong>
+              and <strong>Robert Jackson’s (N1RWJ) <code>ft-891-patches</code></strong> (plus an optional
               live panadapter on real hardware). No hardware changes—runs on any stock FT-891.
             </p>
           </div>
@@ -162,7 +187,10 @@
           <!-- 1. Simultaneous Dual TX Meters -->
           <article class="bento-card bento-wide">
             <div class="bento-top">
-              <span class="status-badge badge-cpu">Simulator Tested</span>
+              <div class="bento-badges">
+                <span class="status-badge badge-cpu">Simulator Tested</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
               <span class="bento-meta">Main + Panel · Auto-Pairs on TX</span>
             </div>
             <div class="bento-visual bento-lcd">
@@ -188,7 +216,10 @@
           <!-- 2. Live Supply Voltage -->
           <article class="bento-card bento-wide">
             <div class="bento-top">
-              <span class="status-badge badge-bench">Radio Tested</span>
+              <div class="bento-badges">
+                <span class="status-badge badge-bench">Radio Tested</span>
+                <span class="callsign-tag callsign-k4vz" title="Franco Venturi (K4VZ) · fventuri/891flash">K4VZ</span>
+              </div>
               <span class="bento-meta">Main + Panel · Adds RM8; CAT</span>
             </div>
             <div class="bento-visual bento-lcd bento-volt-scene">
@@ -209,7 +240,10 @@
           <!-- 3. [F]-Shift Layer + 3 Menu Favorites -->
           <article class="bento-card bento-med">
             <div class="bento-top">
-              <span class="status-badge badge-cpu">Simulator Tested</span>
+              <div class="bento-badges">
+                <span class="status-badge badge-cpu">Simulator Tested</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
               <span class="bento-meta">On-Radio Programmable</span>
             </div>
             <div class="bento-visual bento-lcd">
@@ -231,7 +265,10 @@
           <!-- 4. Live RF Power on MULTI -->
           <article class="bento-card bento-med">
             <div class="bento-top">
-              <span class="status-badge badge-cpu">Simulator Tested</span>
+              <div class="bento-badges">
+                <span class="status-badge badge-cpu">Simulator Tested</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
               <span class="bento-meta">Two Custom MULTI Dials</span>
             </div>
             <div class="bento-visual bento-lcd">
@@ -251,7 +288,10 @@
           <!-- 5. Per-Band Filter & DSP Memory -->
           <article class="bento-card bento-med">
             <div class="bento-top">
-              <span class="status-badge badge-cpu">Simulator Tested</span>
+              <div class="bento-badges">
+                <span class="status-badge badge-cpu">Simulator Tested</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
               <span class="bento-meta">All 6 Modes · 2-Byte Fix</span>
             </div>
             <div class="bento-visual bento-chips">
@@ -274,7 +314,10 @@
           <!-- 6. One-Press Band Up/Down + Fine Quick Dial -->
           <article class="bento-card bento-med">
             <div class="bento-top">
-              <span class="status-badge badge-bench">Radio Tested</span>
+              <div class="bento-badges">
+                <span class="status-badge badge-bench">Radio Tested</span>
+                <span class="callsign-tag callsign-k4vz" title="Franco Venturi (K4VZ) · fventuri/891flash">K4VZ</span>
+              </div>
               <span class="bento-meta">2 Fast-Tuning Mods</span>
             </div>
             <div class="bento-visual bento-type">
@@ -292,6 +335,10 @@
           <article class="bento-card bento-med">
             <div class="bento-top">
               <span class="pill pill-cyan">Slot #10 · Operator Choice</span>
+              <div class="bento-badges">
+                <span class="callsign-tag callsign-k4vz" title="Per-Mode Soft Keys by Franco Venturi (K4VZ)">K4VZ</span>
+                <span class="callsign-tag callsign-n1rwj" title="2-Page Soft Keys by Robert Jackson (N1RWJ)">N1RWJ</span>
+              </div>
             </div>
             <div class="bento-visual bento-choice">
               <div class="bv-choice-opt">
@@ -315,7 +362,10 @@
           <!-- 8. FC-50 WAIT Defer + DSP-FFT Panadapter Bonus -->
           <article class="bento-card bento-med">
             <div class="bento-top">
-              <span class="status-badge badge-bench">Radio Tested</span>
+              <div class="bento-badges">
+                <span class="status-badge badge-bench">Radio Tested</span>
+                <span class="callsign-tag callsign-k4vz" title="Franco Venturi (K4VZ) · fventuri/891flash">K4VZ</span>
+              </div>
               <span class="bento-meta">ATU Polish + DSP Bonus</span>
             </div>
             <div class="bento-visual bento-scope" aria-hidden="true">
@@ -413,34 +463,20 @@
         <div class="repo-grid">
           <a
             class="repo-card"
-            href="https://github.com/rwjblue/ft-891-firmware-study"
+            href="https://github.com/fventuri/ft891-internals"
             target="_blank"
             rel="noopener"
           >
-            <div class="repo-step">01 · Map &amp; Simulate</div>
-            <h3>rwjblue/ft-891-firmware-study</h3>
+            <div class="repo-head">
+              <div class="repo-step">01 · Hardware Internals</div>
+              <span class="callsign-tag callsign-k4vz">K4VZ</span>
+            </div>
+            <h3>fventuri/ft891-internals</h3>
             <p>
-              Complete firmware maps across all three processors (Main, Front Panel, and DSP),
-              operator &amp; menu guides, terminal TUI, scripted test runner, and this WebAssembly
-              browser simulator.
+              Franco Venturi’s foundational FT-891 hardware documentation, serial protocol research,
+              and firmware-package decoding work that kicked off the entire open FT-891 community.
             </p>
-            <span class="repo-link">Explore Study &amp; Docs →</span>
-          </a>
-
-          <a
-            class="repo-card"
-            href="https://github.com/rwjblue/ft-891-patches"
-            target="_blank"
-            rel="noopener"
-          >
-            <div class="repo-step">02 · Build &amp; Test Mods</div>
-            <h3>rwjblue/ft-891-patches</h3>
-            <p>
-              Open-source code, automated tests, on-radio test checklists, and the community
-              wishlist for <code>[F]</code>-Shift Favorites, Live Power MULTI, Dual TX Meters,
-              Per-Band Filters, and 2-Page Soft Keys.
-            </p>
-            <span class="repo-link">Browse Mods &amp; Wishlist →</span>
+            <span class="repo-link">Read Hardware Internals →</span>
           </a>
 
           <a
@@ -449,7 +485,10 @@
             target="_blank"
             rel="noopener"
           >
-            <div class="repo-step">03 · Flash Your Radio</div>
+            <div class="repo-head">
+              <div class="repo-step">02 · Flash &amp; Radio Mods</div>
+              <span class="callsign-tag callsign-k4vz">K4VZ</span>
+            </div>
             <h3>fventuri/891flash</h3>
             <p>
               Franco Venturi’s browser-based WebSerial flasher, headless Raspberry Pi CLI, custom
@@ -461,17 +500,40 @@
 
           <a
             class="repo-card"
-            href="https://github.com/fventuri/ft891-internals"
+            href="https://github.com/rwjblue/ft-891-firmware-study"
             target="_blank"
             rel="noopener"
           >
-            <div class="repo-step">04 · Hardware Notes</div>
-            <h3>fventuri/ft891-internals</h3>
+            <div class="repo-head">
+              <div class="repo-step">03 · Map &amp; Simulate</div>
+              <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
+            </div>
+            <h3>rwjblue/ft-891-firmware-study</h3>
             <p>
-              Franco Venturi’s foundational FT-891 hardware documentation, serial protocol research,
-              and firmware-package decoding work that kicked off the entire open FT-891 community.
+              Robert Jackson’s complete firmware maps across all three processors (Main, Front Panel,
+              and DSP), operator &amp; menu guides, terminal TUI, scripted test runner, and this
+              WebAssembly browser simulator.
             </p>
-            <span class="repo-link">Read Hardware Internals →</span>
+            <span class="repo-link">Explore Study &amp; Docs →</span>
+          </a>
+
+          <a
+            class="repo-card"
+            href="https://github.com/rwjblue/ft-891-patches"
+            target="_blank"
+            rel="noopener"
+          >
+            <div class="repo-head">
+              <div class="repo-step">04 · Build &amp; Test Mods</div>
+              <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
+            </div>
+            <h3>rwjblue/ft-891-patches</h3>
+            <p>
+              Open-source code, automated tests, on-radio test checklists, and the community
+              wishlist for <code>[F]</code>-Shift Favorites, Live Power MULTI, Operating Profiles,
+              Dual TX Meters, Per-Band Filters, and 2-Page Soft Keys.
+            </p>
+            <span class="repo-link">Browse Mods &amp; Wishlist →</span>
           </a>
         </div>
 
@@ -512,24 +574,35 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <div>
-        <strong>FT-891 Open Firmware</strong> · MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.
+      <div class="footer-brand">
+        <strong>FT-891 Open Firmware</strong>
+        <span class="collab-badge collab-badge-sm" aria-label="K4VZ and N1RWJ">
+          <span class="collab-call collab-k4vz">K4VZ</span>
+          <span class="collab-x" aria-hidden="true">×</span>
+          <span class="collab-call collab-n1rwj">N1RWJ</span>
+        </span>
+        <span class="muted">· MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.</span>
       </div>
       <div class="footer-links">
         <a href="./index.html">Overview</a>
         <a href="./mods.html">All 14 Mods</a>
         <a href="./simulator.html">Live Simulator</a>
-        <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo</a>
-        <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo</a>
-        <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist</a>
-        <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash</a>
+        <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
+        <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash ↗</a>
+        <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo ↗</a>
+        <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo ↗</a>
+        <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist ↗</a>
       </div>
     </div>
     <div class="container footer-fine muted small">
-      Huge thanks to <strong>Franco Venturi</strong> (<code>891flash</code> &amp; <code>ft891-internals</code>),
-      community testers &amp; idea contributors (M5TEA, VK2XB, HB9PJT, N9PUZ), and the broader open-source
-      amateur radio firmware community. No Yaesu firmware, manuals, or graphics are hosted on this
-      site; any firmware you load stays strictly inside your local browser.
+      Open-source community effort bringing together
+      <a href="https://github.com/fventuri" target="_blank" rel="noopener"><strong>Franco Venturi (K4VZ)</strong></a>
+      (<code>ft891-internals</code> &amp; <code>891flash</code>) and
+      <a href="https://github.com/rwjblue" target="_blank" rel="noopener"><strong>Robert Jackson (N1RWJ)</strong></a>
+      (<code>ft-891-firmware-study</code> &amp; <code>ft-891-patches</code>), with testing and ideas
+      from community contributors (M5TEA, VK2XB, HB9PJT, N9PUZ). Hosted at <code>ft891.n1rwj.com</code>.
+      No Yaesu firmware, manuals, or graphics are hosted on this site; any firmware you load stays
+      strictly inside your local browser.
     </div>
   </footer>
 
