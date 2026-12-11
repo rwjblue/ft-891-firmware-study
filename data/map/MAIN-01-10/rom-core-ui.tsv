@@ -15,8 +15,8 @@ address	size	kind	name	evidence	source	note
 0x02e30	8	data	gen_hf_band_freq_bounds	stock-binary	docs/main-vfo-memory.md	8-byte big-endian (2.0 MHz, 56.0 MHz) general-coverage HF/6 m frequency window checked by vfo_lookup_band_from_freq.
 0x056ca	36	data	function_grid_page_table	cpu	docs/studies/key-softkey.md	6 x 6-byte FUNCTION grid page descriptor table (cursor pointer, start index, item count) read by function_grid_page_bounds.
 0x0839c	6	data	cw_text_edit_slot_rows	stock-binary	docs/main-controls.md	6-byte CW memory text-editor slot-to-row lookup table indexed by cw_text_edit_slot in cw_text_edit_init_buffer.
-0x0c968	36	data	tx_power_region_limits	stock-binary	docs/main-controls.md	18 x 2-byte (min, max) TX power clamping table indexed by region/band in tx_power_limit_clamp.
-0x0c9ae	18	data	tx_power_region_defaults	stock-binary	docs/main-controls.md	18-byte default TX power table indexed by region/band in tx_power_default_for_region.
+0x0c968	36	data	tx_power_region_limits	cpu	docs/studies/menu-items.md	18 x 2-byte (min, max) TX power clamping table indexed by region/band in tx_power_limit_clamp.
+0x0c9ae	18	data	tx_power_region_defaults	cpu	docs/studies/menu-items.md	18-byte default TX power table indexed by region/band in tx_power_default_for_region.
 0x0d1dc	24	data	mic_adc_ladder_thresholds	stock-binary	docs/main-controls.md	6 x 4-byte microphone resistor-ladder ADC threshold table scanned by mic_adc_key_scan_tick.
 0x0d234	8	data	mic_key_bitmask_table	stock-binary	docs/main-controls.md	8-byte single-bit lookup table (1 << (key & 7)) used by mic_key_matrix_decode.
 0x0deb2	2260	data	alignment_item_setup_table	stock-binary	docs/main-controls.md	226 x 10-byte Service Alignment Mode setup records (flags, band, mode, meter select, big-endian test frequency Hz) indexed by alignment_item_apply_setup.

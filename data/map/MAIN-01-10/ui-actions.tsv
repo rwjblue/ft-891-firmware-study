@@ -57,9 +57,9 @@ address	size	kind	name	evidence	source	note
 0x0c88e		code	knob_step_u16_clamped	stock-binary	docs/main-controls.md	Steps an unsigned 16-bit value up or down clamped to upper bound.
 0x0c8ac		code	knob_step_signed_i8	stock-binary	docs/main-controls.md	Steps a signed 8-bit offset (such as APF/Contour) clamped to symmetric bounds.
 0x0c8e2		code	knob_step_if_shift_20hz	stock-binary	docs/main-controls.md	Steps signed 16-bit IF shift by +/-20 Hz clamped to +/-1200 Hz (0xfb4f..0x04b0).
-0x0c926		code	cat_tx_power_limit_apply	stock-binary	docs/main-controls.md	Loads active VFO and clamps TX power limit for CAT command dispatch via tx_power_limit_clamp.
-0x0c934		code	tx_power_limit_clamp	stock-binary	docs/main-controls.md	Clamps TX power setting by hardware jumper_config_lo region/power variant.
-0x0c98c		code	tx_power_default_for_region	stock-binary	docs/main-controls.md	Returns factory default TX power limit for hardware jumper_config_lo region variant (used by menu_item_is_default/reset_default).
+0x0c926		code	cat_tx_power_limit_apply	cpu	docs/studies/menu-items.md	Loads active VFO and clamps TX power limit for CAT command dispatch via tx_power_limit_clamp.
+0x0c934		code	tx_power_limit_clamp	cpu	docs/studies/menu-items.md	Clamps TX power setting by hardware jumper_config_lo region/power variant.
+0x0c98c		code	tx_power_default_for_region	cpu	docs/studies/menu-items.md	Returns factory default TX power limit for hardware jumper_config_lo region variant (used by menu_item_is_default/reset_default).
 0x0c9c0		code	band_step_up	stock-binary	docs/main-controls.md	Steps active VFO up to the next amateur band, saving current VFO to FRAM and updating band index.
 0x0ca7a		code	band_step_down	stock-binary	docs/main-controls.md	Steps active VFO down to the previous amateur band, saving current VFO to FRAM and updating band index.
 0x0cb48		code	memory_channel_step_n	stock-binary	docs/main-controls.md	Repeats memory_channel_step_up or memory_channel_step_down N times based on band_step_flags bit 2.
