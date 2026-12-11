@@ -346,7 +346,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: (() => {
           const notes = [];
           if (hasQuickDial) notes.push("Fine Quick Dial adds 1 / 5 / 10 kHz steps in Menu 14-01.");
-          if (hasWaitDefer) notes.push("FC-50 WAIT Defer hides the tuner banner while spinning the dial.");
+          if (hasWaitDefer) notes.push("WAIT Defer uses the simulator-only encoder fix.");
           return notes.length > 0 ? notes.join(" ") : "Same as Stock VFO tuning.";
         })(),
         gesture: "Drag the dial, scroll mouse wheel, hold ◄ / ►, or press ← / → (Shift+arrows for fast).",
@@ -430,8 +430,8 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "",
         stock: "Detected at power-on (Menu 16-15 EXT + AC001;). Matches antenna SWR (< 5:1) down to ~1.1:1 on TUNE, remembers tuned frequencies, and paints WAIT across the digits when spinning VFO.",
         patched: hasWaitDefer
-          ? "FC-50 WAIT Defer hides the WAIT banner while the VFO dial is moving so frequency digits stay crisp, then restores WAIT once idle."
-          : "Same as Stock FC-50 external tuner (enable FC-50 WAIT Defer to keep frequency readable while tuning).",
+          ? "The simulator-only fix defers WAIT during dial motion."
+          : "Same as Stock FC-50 external tuner.",
         gesture: "Check Virtual FC-50 + Power Cycle (or click Demo 8) to watch Stock WAIT vs. Patched live; drag TX SWR slider and tune to test relay matching or HI-SWR abort.",
         modEnhanced: hasWaitDefer,
       };

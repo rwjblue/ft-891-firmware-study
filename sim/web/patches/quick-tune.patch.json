@@ -42,5 +42,14 @@
         }
       ]
     }
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748592,
+        "end": 16748598,
+        "note": "6 B Quick Tune state (2 B cold-boot magic + 2 B 10 ms timeout counter + active flag + VFO dial snapshot)"
+      }
+    ]
   }
 }

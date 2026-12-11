@@ -42,7 +42,7 @@ function buildModCard(p) {
 
   const author = document.createElement("div");
   author.className = "mod-author";
-  const isK4VZ = p.repo.startsWith("fventuri/");
+  const isK4VZ = p.author.includes("(K4VZ)");
   const csTag = document.createElement("span");
   csTag.className = `callsign-tag ${isK4VZ ? "callsign-k4vz" : "callsign-n1rwj"}`;
   csTag.textContent = isK4VZ ? "K4VZ" : "N1RWJ";

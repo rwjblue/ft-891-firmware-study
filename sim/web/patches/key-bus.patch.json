@@ -35,5 +35,21 @@
         }
       ]
     }
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748566,
+        "end": 16748567,
+        "note": "1 B [F] 2-second hold extension state (0 = first 1 s, 1 = second 1 s)"
+      }
+    ],
+    "main_slots": [
+      {
+        "start": 262144,
+        "end": 262832,
+        "note": "Five 32x4 B key tables (press 0x40000, short_release 0x40080, long_hold 0x40100, multi_press 0x40180, f_chord 0x40200) + 8x4 B f_preview table (0x40280) + 4x4 B modal_key table (0x402a0)"
+      }
+    ]
   }
 }

@@ -29,5 +29,21 @@
         }
       ]
     }
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748556,
+        "end": 16748566,
+        "note": "2 B RAM cache magic ('PG' 0x5047) + 8 B FRAM mirror ('P' + active page + Page 0/1 [A,B,C])"
+      }
+    ],
+    "fram": [
+      {
+        "start": 22535,
+        "end": 22543,
+        "note": "Magic byte 'P' (0x50) + active page (0/1) + 3 B Page 0 [A,B,C] + 3 B Page 1 [A,B,C]"
+      }
+    ]
   }
 }

@@ -12,6 +12,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -95,7 +96,15 @@ def build_public_patch_json(patches_dir: Path, patch_id: str) -> dict:
                 f"build-patch failed for {patch_id} (rc={proc.returncode}):\n"
                 f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
             )
-        return json.loads(out_path.read_text(encoding="utf-8"))
+        doc = json.loads(out_path.read_text(encoding="utf-8"))
+        # Older builders validate allocation claims but omit them from JSON.
+        # Preserve the public ranges from the very spec used for this build.
+        if "allocations" not in doc:
+            spec = tomllib.loads(spec_path.read_text(encoding="utf-8"))
+            claims = {k: v for k, v in spec.get("allocations", {}).items() if v}
+            if claims:
+                doc["allocations"] = claims
+        return doc
 
 
 def format_patch_json(doc: dict) -> str:

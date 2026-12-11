@@ -129,12 +129,10 @@ export function decodeSfl(rawBytes) {
     if (parsed.kind === "data") {
       dataRecords++;
       const { addr, data } = parsed;
-      for (let i = 0; i < data.length; i++) {
-        const dst = addr + i;
-        if (dst >= 0 && dst < FLASH_SIZE) {
-          image[dst] = data[i];
-        }
+      if (addr >= FLASH_SIZE || data.length > FLASH_SIZE - addr) {
+        throw new Error(`S-record outside flash at 0x${addr.toString(16)}`);
       }
+      image.set(data, addr);
     }
   }
 

@@ -778,8 +778,8 @@ function renderPresetAndChecklist(noteMsg = "") {
     left.append(cb, txt);
 
     const tag = document.createElement("span");
-    tag.className = "patch-check-tag " + (p.source.type === "remote" ? "tag-franco" : "tag-rwj");
-    tag.textContent = p.source.type === "remote" ? "891flash" : "lab";
+    tag.className = "patch-check-tag " + (p.status === "bench" ? "tag-franco" : "tag-rwj");
+    tag.textContent = p.status === "bench" ? "Radio Tested" : "Sim Only";
 
     lbl.append(left, tag);
     list.appendChild(lbl);
@@ -1705,12 +1705,11 @@ async function bootRadios() {
         setGlobalStatus(`Loading ${orderedIds.length} patch definition(s)…`);
         for (const id of orderedIds) {
           const raw = await fetchCatalogPatchJson(id);
-          patchObjects.push(raw.id ? raw : { id, ...raw });
+          patchObjects.push({ ...raw, id });
         }
       }
-      for (const extra of extraPatches) {
-        patchObjects.push(extra);
-      }
+      // The patcher identifies legacy uploads before checking the combined stack.
+      patchObjects.push(...extraPatches);
 
       if (patchObjects.length > 0) {
         setGlobalStatus(`Applying & verifying ${patchObjects.length} patch(es) in memory…`);
@@ -2398,7 +2397,7 @@ async function runGuidedDemo(demoId) {
       }
     }
     setGuidedNote(
-      "Virtual FC-50 engaged (Menu 16-15 EXT + AC001;) and spinning VFO across 7.010 MHz: Stock paints WAIT across the frequency digits while Patched (FC-50 WAIT Defer) stays crisp until the dial stops!",
+      "Virtual FC-50 engaged. WAIT Defer is opt-in only. The simulator fork uses encoder motion instead of the upstream timer.",
       "ok"
     );
   }

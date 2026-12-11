@@ -50,5 +50,21 @@
         }
       ]
     }
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748550,
+        "end": 16748556,
+        "note": "2 B RAM cache magic (0x1D1E) + 3 B FRAM mirror ('M' + Dial 1/2) + 1 B sentinel toast entry"
+      }
+    ],
+    "fram": [
+      {
+        "start": 22532,
+        "end": 22535,
+        "note": "Magic byte 'M' (0x4D) + Dial 1 (plain idle MULTI) + Dial 2 ([F] + turn MULTI)"
+      }
+    ]
   }
 }

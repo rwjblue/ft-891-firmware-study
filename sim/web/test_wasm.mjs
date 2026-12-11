@@ -432,6 +432,10 @@ async function testSflAndZip() {
     buildSrec("2", 0x020004, [0x12, 0x34]),
     buildSrec("9", 0x0000, []),
   ]);
+  for (const addr of [FLASH_SIZE - 1, FLASH_SIZE, FLASH_SIZE + 1]) {
+    const bad = encodeSyntheticSfl([buildSrec("0", 0, []), buildSrec("2", addr, [1, 2]), buildSrec("9", 0, [])]);
+    assert.throws(() => decodeSfl(bad), /outside flash/);
+  }
   const img = decodeSfl(sfl);
   assert.equal(img.length, FLASH_SIZE);
   assert.equal(img[0x0000], 0xff);
@@ -534,12 +538,29 @@ function testCatalogAndBundledPatches() {
     }
   }
   validatePatchStackMetadata(localPatchObjs);
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 14);
+  const checkExtra = (extra) => validatePatchStackMetadata([...localPatchObjs, extra]);
+  for (const id of ["ifshift_preserve", "ifshift-preserve"]) {
+    assert.throws(() => checkExtra({ id }), /band-filters: conflicts/);
+  }
+  assert.throws(() => checkExtra({ name: "FT-891 Per-Mode Soft Keys" }), /softkey-pages: conflicts/);
+  const renamed = { targets: { MAIN: { regions: [{ offset: "0x15ee" }, { offset: 0x2f600 }] } } };
+  assert.throws(() => checkExtra(renamed), /softkey-pages: conflicts/);
+  assert.throws(() => checkExtra({ ...renamed, id: "other" }), /Conflicting upstream/);
+  validatePatchStackMetadata([{ id: "my_mod" }, { id: "dep", requires: ["my-mod"] }]);
+  for (const bucket of ["main_ram", "fram", "main_slots"]) {
+    const owner = localPatchObjs.find((p) => p.allocations?.[bucket]?.length);
+    const allocations = { [bucket]: owner.allocations[bucket] };
+    assert.throws(() => checkExtra({ id: "extra", allocations }), /overlaps/);
+  }
+  for (const preset of DISTRIBUTION_PRESETS) assert.ok(!preset.patchIds.includes("waitdefer"));
+  const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
+  assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
 
   // URL query parameter resolution for deep links into simulator.html
   const qDefault = resolveSelectionFromQuery("");
   assert.equal(qDefault.hasExplicitSelection, false);
-  assert.equal(qDefault.patchIds.size, 14);
+  assert.equal(qDefault.patchIds.size, 13);
   assert.equal(qDefault.view, null);
   assert.equal(qDefault.theme, null);
 
@@ -563,7 +584,7 @@ function testCatalogAndBundledPatches() {
 
   const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus&demo=bogus");
   assert.equal(qUnknown.hasExplicitSelection, false);
-  assert.equal(qUnknown.patchIds.size, 14);
+  assert.equal(qUnknown.patchIds.size, 13);
   assert.equal(qUnknown.view, null);
   assert.equal(qUnknown.theme, null);
   assert.equal(qUnknown.demo, null);
@@ -693,7 +714,8 @@ function testControlsMetaAndKeyboard() {
   assert.equal(getControlInfo("c", rec).shiftSublabel, "BFO");
 
   // Peripheral control inspector metadata (CW, RF/SQL, AF, FC-50, Audio)
-  const fc50Patched = getControlInfo("fc50", rec);
+  assert.equal(getControlInfo("fc50", rec).modEnhanced, false);
+  const fc50Patched = getControlInfo("fc50", new Set(["waitdefer"]));
   assert.equal(fc50Patched.modEnhanced, true);
   assert.equal(fc50Patched.sublabel, "WAIT DEFER");
   assert.match(fc50Patched.patched, /WAIT/);
