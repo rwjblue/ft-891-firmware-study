@@ -24,6 +24,7 @@ import {
   DISTRIBUTION_PRESETS,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
+  resolveSelectionFromQuery,
   togglePatchSelection,
 } from "./catalog.js";
 import {
@@ -373,6 +374,37 @@ function testCatalogAndBundledPatches() {
     }
   }
   assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 10);
+
+  // URL query parameter resolution for deep links into simulator.html
+  const qDefault = resolveSelectionFromQuery("");
+  assert.equal(qDefault.hasExplicitSelection, false);
+  assert.equal(qDefault.patchIds.size, 10);
+  assert.equal(qDefault.view, null);
+  assert.equal(qDefault.theme, null);
+
+  const qPreset = resolveSelectionFromQuery("?preset=recommended-modekeys&view=patched&theme=amber");
+  assert.equal(qPreset.hasExplicitSelection, true);
+  assert.equal(qPreset.patchIds.has("modekeys"), true);
+  assert.equal(qPreset.patchIds.has("softkey-pages"), false);
+  assert.equal(qPreset.view, "patched");
+  assert.equal(qPreset.theme, "amber");
+
+  const qStock = resolveSelectionFromQuery("?preset=stock");
+  assert.equal(qStock.hasExplicitSelection, true);
+  assert.equal(qStock.patchIds.size, 0);
+
+  const qMods = resolveSelectionFromQuery("?mods=menu-favorites,voltmeter");
+  assert.equal(qMods.hasExplicitSelection, true);
+  assert.equal(qMods.patchIds.has("key-bus"), true);
+  assert.equal(qMods.patchIds.has("menu-favorites"), true);
+  assert.equal(qMods.patchIds.has("voltmeter"), true);
+  assert.equal(qMods.patchIds.size, 3);
+
+  const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus");
+  assert.equal(qUnknown.hasExplicitSelection, false);
+  assert.equal(qUnknown.patchIds.size, 10);
+  assert.equal(qUnknown.view, null);
+  assert.equal(qUnknown.theme, null);
 }
 
 function makeMockIndexedDb() {

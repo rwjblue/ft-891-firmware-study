@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>All 13 Community Mods &amp; Controls — FT-891 Open Firmware</title>
+  <meta
+    name="description"
+    content="Browse all 13 open-source Yaesu FT-891 firmware mods from 891flash and ft-891-patches, plus the One-Page Operator Button Cheat Sheet."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Sticky Navigation -->
+  <nav class="site-nav" aria-label="Primary">
+    <div class="nav-inner">
+      <a href="./index.html" class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
+      </a>
+      <div class="nav-links">
+        <a href="./index.html">Overview</a>
+        <a href="./mods.html" class="active" aria-current="page">All 13 Mods</a>
+        <a href="#controls-guide" class="nav-secondary">Buttons</a>
+        <a href="./index.html#ecosystem" class="nav-secondary">Install &amp; Repos</a>
+        <a href="./simulator.html" class="nav-pill">Live Simulator</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Subpage Header -->
+  <header class="page-header">
+    <div class="container page-header-row">
+      <div>
+        <span class="section-tag">Mod-by-Mod Deep Dive &amp; Reference</span>
+        <h1>All 13 Community Mods</h1>
+        <p class="section-sub">
+          Compare what’s frustrating on stock December 2022 firmware against what each open-source
+          mod changes — with testing status, button gestures, source links, and one-click simulator launch.
+        </p>
+      </div>
+      <div class="page-header-cta">
+        <a href="./simulator.html?preset=recommended" class="btn btn-primary">Try Recommended Pack →</a>
+        <a href="#controls-guide" class="btn btn-secondary">Button Cheat Sheet ↓</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Section 1: Interactive Mod Catalog -->
+    <section id="mods" class="section section-compact">
+      <div class="container">
+        <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter mods by category">
+          <button type="button" class="filter-pill active" data-filter="all">All (13)</button>
+          <button type="button" class="filter-pill" data-filter="recommended">★ Recommended Pack (11)</button>
+          <button type="button" class="filter-pill" data-filter="Display & Metering">Display &amp; Metering</button>
+          <button type="button" class="filter-pill" data-filter="Front-Panel Controls">Front-Panel Controls</button>
+          <button type="button" class="filter-pill" data-filter="Tuning & Filters">Tuning &amp; Filters</button>
+          <button type="button" class="filter-pill" data-filter="Panadapter">Panadapter</button>
+        </div>
+
+        <div id="catalog-grid" class="catalog-grid"></div>
+      </div>
+    </section>
+
+    <!-- Section 2: Buttons & Operation Cheat Sheet -->
+    <section id="controls-guide" class="section section-alt">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <span class="section-tag">Buttons &amp; Operation</span>
+            <h2>One-Page Operator Cheat Sheet</h2>
+            <p class="section-sub">
+              Every stock control keeps working naturally—the Recommended Pack layers comfortable
+              shortcuts right where your fingers already rest.
+            </p>
+          </div>
+          <div class="section-head-cta">
+            <a href="./simulator.html?preset=recommended" class="btn btn-primary">Test These Combos Live →</a>
+          </div>
+        </div>
+
+        <div class="cheat-grid">
+          <div class="cheat-row">
+            <div class="cheat-key"><code>Quick tap [F]</code></div>
+            <div class="cheat-desc">Opens <strong>F-LIST</strong> (100% stock behavior).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>Hold [F] (0.25–2s)</code></div>
+            <div class="cheat-desc">Shows live Shift labels (<code>KEY</code>, <code>PWR</code>, <code>BFO</code>, <code>PG2</code>, <code>MLT:HF SSB PWR</code>). Release without pressing another key to cancel cleanly.</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>Hold [F] (2.0s)</code></div>
+            <div class="cheat-desc">Opens the numbered <strong>Menu</strong> (relaxed from 1.0 s so you have time to read your shortcuts).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[F] + [A] / [B] / [C]</code></div>
+            <div class="cheat-desc">Jumps straight to your 3 custom <strong>Menu or F-LIST Favorites</strong> (defaults: Keyer Type, HF SSB Power, SSB BFO; rebindable right on the radio).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[F] + turn MULTI</code></div>
+            <div class="cheat-desc">Adjusts <strong>HF SSB TX Power</strong> live with an on-screen bar and auto-save (rebindable to any Menu item or adjustable function).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>Turn MULTI (idle)</code></div>
+            <div class="cheat-desc">Adjusts <strong>IF Width</strong> whenever MULTI would otherwise do nothing on stock firmware (Quick Dial, VFO-B, Clarifier, and menus still win).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[F] + [CLAR]</code></div>
+            <div class="cheat-desc">Flips <code>[A]</code>/<code>[B]</code>/<code>[C]</code> between <strong>Page 1 &amp; Page 2</strong> (2-Page Soft Keys). Plain <code>[CLAR]</code> stays normal RIT/XIT.</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[BAND] / [FAST]+[BAND]</code></div>
+            <div class="cheat-desc">Steps <strong>up / down one band</strong> in one press—and keeps every band’s Width, Shift, DNR, Contour, Notch, CW APF, and Clarifier intact.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>FT-891 Open Firmware</strong> · MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.
+      </div>
+      <div class="footer-links">
+        <a href="./index.html">Overview</a>
+        <a href="./mods.html">All 13 Mods</a>
+        <a href="./simulator.html">Live Simulator</a>
+        <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo</a>
+        <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo</a>
+        <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist</a>
+        <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash</a>
+      </div>
+    </div>
+    <div class="container footer-fine muted small">
+      Huge thanks to <strong>Franco Venturi</strong> (<code>891flash</code> &amp; <code>ft891-internals</code>),
+      community testers &amp; idea contributors (M5TEA, VK2XB, HB9PJT, N9PUZ), and the broader open-source
+      amateur radio firmware community. No Yaesu firmware, manuals, or graphics are hosted on this
+      site; any firmware you load stays strictly inside your local browser.
+    </div>
+  </footer>
+
+  <script type="module" src="./mods.js"></script>
+</body>
+</html>

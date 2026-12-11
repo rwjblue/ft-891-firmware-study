@@ -20,16 +20,16 @@
   <!-- Sticky Navigation -->
   <nav class="site-nav" aria-label="Primary">
     <div class="nav-inner">
-      <a href="#top" class="brand">
+      <a href="./index.html" class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
         <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
       </a>
       <div class="nav-links">
-        <a href="#highlights">Features</a>
-        <a href="#controls-guide">Buttons</a>
-        <a href="#simulator" class="nav-pill">Live Simulator</a>
-        <a href="#mods">All 13 Mods</a>
-        <a href="#ecosystem">Install &amp; Repos</a>
+        <a href="./index.html" class="active" aria-current="page">Overview</a>
+        <a href="./mods.html">All 13 Mods</a>
+        <a href="./mods.html#controls-guide" class="nav-secondary">Buttons</a>
+        <a href="#ecosystem" class="nav-secondary">Install &amp; Repos</a>
+        <a href="./simulator.html" class="nav-pill">Live Simulator</a>
       </div>
     </div>
   </nav>
@@ -52,8 +52,8 @@
           with zero risk to your radio.
         </p>
         <div class="hero-cta">
-          <a href="#simulator" class="btn btn-primary btn-lg">Launch Live Simulator ↓</a>
-          <a href="#highlights" class="btn btn-secondary btn-lg">See What’s Included</a>
+          <a href="./simulator.html" class="btn btn-primary btn-lg">Launch Live Simulator →</a>
+          <a href="./mods.html" class="btn btn-secondary btn-lg">Browse All 13 Mods</a>
           <a
             href="https://github.com/fventuri/891flash"
             target="_blank"
@@ -106,7 +106,7 @@
       <div class="metric-card">
         <div class="metric-val">2 Live Radios</div>
         <div class="metric-lbl">Real Firmware in WebAssembly</div>
-        <div class="metric-sub">Compare Stock vs. Patched live in 44 KB</div>
+        <div class="metric-sub">Compare Stock vs. Patched live in 46 KB</div>
       </div>
       <div class="metric-card">
         <div class="metric-val">100% Private</div>
@@ -131,12 +131,12 @@
             </p>
           </div>
           <div class="section-head-cta">
-            <button type="button" id="btn-jump-rec-pages" class="btn btn-primary">
-              Try Recommended Pack Live ↓
-            </button>
-            <button type="button" id="btn-jump-rec-mode" class="btn btn-secondary">
-              Try Per-Mode Soft Keys Alt ↓
-            </button>
+            <a href="./simulator.html?preset=recommended" class="btn btn-primary">
+              Try Recommended Pack Live →
+            </a>
+            <a href="./simulator.html?preset=recommended-modekeys" class="btn btn-secondary">
+              Try Per-Mode Soft Keys Alt →
+            </a>
           </div>
         </div>
 
@@ -291,7 +291,7 @@
             <p>
               Choose manual <strong>2-Page Soft Keys</strong> (Simulator Tested) or Franco’s
               automatic <strong>Per-Mode Soft Keys</strong> (Radio Tested). Both work cleanly with
-              the rest of the pack—try both below.
+              the rest of the pack—try both in the live simulator.
             </p>
           </article>
 
@@ -330,378 +330,26 @@
             hardware.
           </div>
         </div>
-      </div>
-    </section>
 
-    <!-- Section 2: Buttons & Operation Cheat Sheet -->
-    <section id="controls-guide" class="section section-alt">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Buttons &amp; Operation</span>
-          <h2>One-Page Operator Cheat Sheet</h2>
-          <p class="section-sub">
-            Every stock control keeps working naturally—the Recommended Pack layers comfortable
-            shortcuts right where your fingers already rest.
-          </p>
-        </div>
-
-        <div class="cheat-grid">
-          <div class="cheat-row">
-            <div class="cheat-key"><code>Quick tap [F]</code></div>
-            <div class="cheat-desc">Opens <strong>F-LIST</strong> (100% stock behavior).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>Hold [F] (0.25–2s)</code></div>
-            <div class="cheat-desc">Shows live Shift labels (<code>KEY</code>, <code>PWR</code>, <code>BFO</code>, <code>PG2</code>, <code>MLT:HF SSB PWR</code>). Release without pressing another key to cancel cleanly.</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>Hold [F] (2.0s)</code></div>
-            <div class="cheat-desc">Opens the numbered <strong>Menu</strong> (relaxed from 1.0 s so you have time to read your shortcuts).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + [A] / [B] / [C]</code></div>
-            <div class="cheat-desc">Jumps straight to your 3 custom <strong>Menu or F-LIST Favorites</strong> (defaults: Keyer Type, HF SSB Power, SSB BFO; rebindable right on the radio).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + turn MULTI</code></div>
-            <div class="cheat-desc">Adjusts <strong>HF SSB TX Power</strong> live with an on-screen bar and auto-save (rebindable to any Menu item or adjustable function).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>Turn MULTI (idle)</code></div>
-            <div class="cheat-desc">Adjusts <strong>IF Width</strong> whenever MULTI would otherwise do nothing on stock firmware (Quick Dial, VFO-B, Clarifier, and menus still win).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + [CLAR]</code></div>
-            <div class="cheat-desc">Flips <code>[A]</code>/<code>[B]</code>/<code>[C]</code> between <strong>Page 1 &amp; Page 2</strong> (2-Page Soft Keys). Plain <code>[CLAR]</code> stays normal RIT/XIT.</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[BAND] / [FAST]+[BAND]</code></div>
-            <div class="cheat-desc">Steps <strong>up / down one band</strong> in one press—and keeps every band’s Width, Shift, DNR, Contour, Notch, CW APF, and Clarifier intact.</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section 3: Live Browser Simulator -->
-    <section id="simulator" class="section sim-section">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Interactive Browser Workbench</span>
-          <h2>Try Stock vs. Patched Live in Your Browser</h2>
-          <p class="section-sub">
-            Two complete virtual FT-891 radios running side-by-side in WebAssembly — Stock on the
-            left, Patched on the right. Drop your own official Yaesu firmware <code>.ZIP</code> and
-            try every button, knob, meter, and CAT command live before ever touching a real radio.
-          </p>
-        </div>
-
-        <!-- Step 1 & Step 2 Setup Panel -->
-        <section class="panel setup-workbench">
-          <div class="setup-columns">
-            <!-- Step 1: Drop Official Yaesu Firmware ZIP -->
-            <div class="setup-step">
-              <div class="step-label">
-                <span class="step-num">1</span>
-                <div>
-                  <h3>Get &amp; Drop Yaesu’s Official Firmware</h3>
-                  <p class="muted small">
-                    Yaesu blocks browsers from fetching their files automatically, so grab the
-                    December 2022 <code>.ZIP</code> from Yaesu once and drop it right below —
-                    unpacked &amp; simulated locally in your browser.
-                  </p>
-                </div>
-              </div>
-
-              <div class="yaesu-get-row">
-                <a
-                  class="btn btn-secondary btn-sm"
-                  href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&amp;CatName=HF+Transceivers%2FAmplifiers"
-                  target="_blank"
-                  rel="noopener"
-                >Download from Yaesu (Files Tab) ↗</a>
-                <a
-                  class="yaesu-direct-link small"
-                  href="https://www.yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip"
-                  target="_blank"
-                  rel="noopener"
-                >Direct .ZIP link ↗</a>
-              </div>
-
-              <label id="zip-dropzone" class="zip-dropzone" for="file-yaesu-zip">
-                <input id="file-yaesu-zip" type="file" accept=".zip" />
-                <div class="drop-icon" aria-hidden="true">📦</div>
-                <div class="drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> here</div>
-                <div class="drop-sub">or click to browse · cached locally in your browser so you only drop it once</div>
-              </label>
-
-              <div class="fw-verify-row">
-                <div id="status-main" class="fw-pill">Main firmware: waiting</div>
-                <div id="status-panel" class="fw-pill">Panel firmware: waiting</div>
-              </div>
-
-              <div id="fw-cache-bar" class="fw-cache-bar hidden">
-                <span id="fw-cache-text" class="small muted">Saved locally in this browser — ready on future visits.</span>
-                <button id="btn-fw-forget" type="button" class="btn btn-tiny">Forget saved firmware</button>
-              </div>
-
-              <details class="advanced-drawer">
-                <summary>Advanced: load individual <code>.SFL</code> / <code>.bin</code> files or your own <code>.patch.json</code></summary>
-                <div class="drawer-grid">
-                  <div class="mini-upload" id="box-main">
-                    <label for="file-main"><strong>Stock Main</strong> (<code>.SFL</code> or <code>.bin</code>)</label>
-                    <input id="file-main" type="file" accept=".bin,.sfl,.SFL" />
-                  </div>
-                  <div class="mini-upload" id="box-panel">
-                    <label for="file-panel"><strong>Stock Panel</strong> (<code>.SFL</code> or <code>.bin</code>)</label>
-                    <input id="file-panel" type="file" accept=".bin,.sfl,.SFL" />
-                  </div>
-                  <div class="mini-upload" id="box-patches">
-                    <label for="file-patches"><strong>Extra local <code>.patch.json</code></strong> (added to pack)</label>
-                    <input id="file-patches" type="file" accept=".json" multiple />
-                    <div id="status-patches" class="status-line">None selected</div>
-                  </div>
-                  <div class="mini-upload">
-                    <label><strong>Pre-patched image</strong> (replaces preset pack)</label>
-                    <div class="mini-pair">
-                      <label>Main: <input id="file-patched-main" type="file" accept=".bin,.sfl,.SFL" /></label>
-                      <label>Panel: <input id="file-patched-panel" type="file" accept=".bin,.sfl,.SFL" /></label>
-                    </div>
-                    <div id="status-prebuilt" class="status-line">None (using selected pack)</div>
-                  </div>
-                </div>
-              </details>
-            </div>
-
-            <!-- Step 2: Choose Preset Pack & Customize Mods -->
-            <div class="setup-step">
-              <div class="step-label">
-                <span class="step-num">2</span>
-                <div>
-                  <h3>Choose Mods for Radio #2</h3>
-                  <p class="muted small">
-                    Pick a curated pack or toggle individual mods. Required base layers and
-                    swappable alternatives update automatically.
-                  </p>
-                </div>
-              </div>
-
-              <div id="preset-bar" class="preset-bar" role="group" aria-label="Mod pack presets"></div>
-              <p id="preset-desc" class="preset-desc muted small"></p>
-
-              <div id="patch-checklist" class="patch-checklist"></div>
-              <div id="patch-selection-note" class="status-line"></div>
-            </div>
-          </div>
-
-          <!-- Action Bar -->
-          <div class="action-bar">
-            <button id="btn-boot" class="btn btn-primary" disabled>Boot Stock vs. Patched</button>
-            <button id="btn-pause" class="btn btn-secondary" disabled>Pause</button>
-            <button id="btn-power-cycle" class="btn btn-secondary" disabled title="Warm reboot preserving saved settings">
-              Power Cycle
-            </button>
-            <label class="toggle">
-              <input id="chk-sync" type="checkbox" checked />
-              Sync controls to both radios
-            </label>
-            <label class="toggle">
-              <input id="chk-diff" type="checkbox" checked />
-              Highlight changes on Patched
-            </label>
-            <label class="select-wrap">
-              View
-              <select id="select-view">
-                <option value="both" selected>Side-by-side</option>
-                <option value="stock">Stock only</option>
-                <option value="patched">Patched only</option>
-              </select>
-            </label>
-            <label class="select-wrap">
-              LCD Color
-              <select id="select-theme">
-                <option value="cyan" selected>FT-891 Cyan</option>
-                <option value="amber">Amber Field</option>
-                <option value="ice">Ice Blue</option>
-                <option value="classic">Classic Mono</option>
-              </select>
-            </label>
-          </div>
-          <div id="status-global" class="status-line global-status">Loading WebAssembly simulator…</div>
-        </section>
-
-        <!-- Guided Demo Strip (Unlocked After Boot) -->
-        <section id="guided-bar" class="panel guided-bar" aria-label="Guided feature demonstrations">
-          <div class="guided-head">
-            <strong>Try the Mods Live</strong>
-            <span class="muted small">One-click synchronized demos comparing Stock (left) vs. Patched (right):</span>
-          </div>
-          <div class="guided-actions">
-            <button type="button" class="btn btn-demo" data-demo="shift-preview" disabled>
-              1. Hold [F] Shift Preview
-            </button>
-            <button type="button" class="btn btn-demo" data-demo="dual-tx" disabled>
-              2. Dual TX Meters (PO + SWR)
-            </button>
-            <button type="button" class="btn btn-demo" data-demo="band-up" disabled>
-              3. One-Press Band Up
-            </button>
-            <button type="button" class="btn btn-demo" data-demo="multi-power" disabled>
-              4. Live RF Power ([F] + MULTI)
-            </button>
-            <button type="button" class="btn btn-demo" data-demo="softkey-flip" disabled>
-              5. Flip Soft-Key Page
-            </button>
-            <button type="button" class="btn btn-demo" data-demo="volt-sag" disabled>
-              6. Battery Sag (11.2V) + RM8;
-            </button>
-          </div>
-          <div id="guided-note" class="status-line">
-            Drop Yaesu’s <code>FT-891_Firmware_Update_2022_12.zip</code> above and click <strong>Boot Stock vs. Patched</strong> to unlock live demos.
-          </div>
-        </section>
-
-        <!-- Dual Radio Units -->
-        <section id="radios-grid" class="radios-grid">
-          <!-- Slot 0: Stock -->
-          <article id="unit-0" class="radio-unit panel">
-            <div class="unit-header">
-              <div>
-                <span class="badge badge-stock">STOCK</span>
-                <strong>Factory Firmware (Dec 2022)</strong>
-              </div>
-              <div class="unit-meta">
-                <span id="led-rx-0" class="led" title="RX / Busy LED">RX</span>
-                <span id="led-tx-0" class="led" title="TX LED">TX</span>
-                <span id="meta-vdd-0" class="mono">13.8V</span>
-                <span id="meta-time-0" class="mono">0.00s</span>
-              </div>
-            </div>
-
-            <div class="lcd-bezel">
-              <canvas id="lcd-0" width="480" height="144" aria-label="Stock FT-891 160x48 LCD"></canvas>
-            </div>
-
-            <div class="front-panel" id="controls-0"></div>
-            <div class="dsp-strip" id="dsp-0"></div>
-          </article>
-
-          <!-- Slot 1: Patched -->
-          <article id="unit-1" class="radio-unit panel">
-            <div class="unit-header">
-              <div>
-                <span id="badge-1" class="badge badge-patched">RECOMMENDED</span>
-                <strong>Stock + Selected Mods</strong>
-              </div>
-              <div class="unit-meta">
-                <span id="led-rx-1" class="led" title="RX / Busy LED">RX</span>
-                <span id="led-tx-1" class="led" title="TX LED">TX</span>
-                <span id="meta-vdd-1" class="mono">13.8V</span>
-                <span id="meta-time-1" class="mono">0.00s</span>
-              </div>
-            </div>
-
-            <div class="lcd-bezel">
-              <canvas id="lcd-1" width="480" height="144" aria-label="Patched FT-891 160x48 LCD"></canvas>
-            </div>
-
-            <div class="front-panel" id="controls-1"></div>
-            <div class="dsp-strip" id="dsp-1"></div>
-          </article>
-        </section>
-
-        <!-- Shared Signals, CAT Console & Saved Settings -->
-        <section class="panel tools-grid">
-          <div class="tool-block">
-            <h3>Simulated Signals &amp; Power</h3>
-            <div class="sliders">
-              <label>
-                <span>S-Meter Signal</span>
-                <input id="sl-smeter" type="range" min="0" max="255" value="53" />
-                <code id="val-smeter">21%</code>
-              </label>
-              <label>
-                <span>Battery Voltage</span>
-                <input id="sl-vdd" type="range" min="90" max="155" value="138" />
-                <code id="val-vdd">13.8 V</code>
-              </label>
-              <label>
-                <span>TX Forward Power</span>
-                <input id="sl-fwd" type="range" min="0" max="255" value="128" />
-                <code id="val-fwd">50%</code>
-              </label>
-              <label>
-                <span>TX Reflected / SWR</span>
-                <input id="sl-rev" type="range" min="0" max="255" value="32" />
-                <code id="val-rev">13%</code>
-              </label>
-            </div>
+        <!-- Cross-page Next Steps Banner -->
+        <div class="next-steps-banner">
+          <div>
+            <h3>Want every detail, or ready to spin the dials?</h3>
             <p class="muted small">
-              Tip: <strong>Shift + Click</strong> any button to hold it down for two-button combos
-              (e.g., Shift+Click <code>[F]</code>, then tap <code>[A]</code>/<code>[B]</code>/<code>[C]</code>
-              or scroll the <strong>MULTI</strong> wheel).
+              Inspect stock-vs-patched behavior for all 13 mods with the One-Page Button Cheat Sheet,
+              or jump straight into the dual-radio WebAssembly workbench.
             </p>
           </div>
-
-          <div class="tool-block">
-            <h3>CAT Control Console (38400 8N1)</h3>
-            <div class="cat-row">
-              <input id="cat-input" type="text" placeholder="e.g. FA; MD0; RM8; EX1401; RM5;" />
-              <button id="btn-cat-send" class="btn btn-secondary" disabled>Send</button>
-            </div>
-            <div class="cat-presets">
-              <button type="button" class="btn btn-tiny cat-preset" data-cmd="FA;" disabled>FA; Freq</button>
-              <button type="button" class="btn btn-tiny cat-preset" data-cmd="MD0;" disabled>MD0; Mode</button>
-              <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM8;" disabled>RM8; Volt</button>
-              <button type="button" class="btn btn-tiny cat-preset" data-cmd="EX1401;" disabled>EX1401;</button>
-              <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM5;" disabled>RM5; PO</button>
-              <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM6;" disabled>RM6; SWR</button>
-            </div>
-            <pre id="cat-log" class="cat-log"></pre>
+          <div class="next-steps-actions">
+            <a href="./mods.html" class="btn btn-secondary">All 13 Mods &amp; Cheat Sheet →</a>
+            <a href="./simulator.html" class="btn btn-primary">Open Live Simulator →</a>
           </div>
-
-          <div class="tool-block">
-            <h3>Saved Settings &amp; Quick Tips</h3>
-            <div class="fram-buttons">
-              <button id="btn-fram-save" class="btn btn-secondary" disabled>Export Settings (.bin)</button>
-              <button id="btn-fram-copy" class="btn btn-secondary" disabled>Copy Stock Settings → Patched</button>
-            </div>
-            <ul class="hint-list">
-              <li>Scroll your mouse wheel over <strong>VFO</strong> to tune, or over <strong>MULTI</strong> to adjust menus, filters, or live RF power.</li>
-              <li><strong>Power Cycle</strong> keeps saved radio memory so you can verify favorites, soft-key pages, and per-band filters survive reboot.</li>
-              <li>Pink pixels on the Patched LCD highlight everything new compared to Stock in real time.</li>
-            </ul>
-          </div>
-        </section>
+        </div>
       </div>
     </section>
 
-    <!-- Section 4: Interactive Mod Catalog -->
-    <section id="mods" class="section section-alt">
-      <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Mod-by-Mod Deep Dive</span>
-          <h2>All 13 Community Mods</h2>
-          <p class="section-sub">
-            Compare what’s frustrating on stock December 2022 firmware against what each open-source
-            mod changes — with testing status, how to use it, and links straight to the source.
-          </p>
-        </div>
-
-        <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter mods by category">
-          <button type="button" class="filter-pill active" data-filter="all">All (13)</button>
-          <button type="button" class="filter-pill" data-filter="recommended">★ Recommended Pack (11)</button>
-          <button type="button" class="filter-pill" data-filter="Display & Metering">Display &amp; Metering</button>
-          <button type="button" class="filter-pill" data-filter="Front-Panel Controls">Front-Panel Controls</button>
-          <button type="button" class="filter-pill" data-filter="Tuning & Filters">Tuning &amp; Filters</button>
-          <button type="button" class="filter-pill" data-filter="Panadapter">Panadapter</button>
-        </div>
-
-        <div id="catalog-grid" class="catalog-grid"></div>
-      </div>
-    </section>
-
-    <!-- Section 5: Install Safely, Revert & Open-Source Ecosystem -->
-    <section id="ecosystem" class="section">
+    <!-- Section 2: Install Safely, Revert & Open-Source Ecosystem -->
+    <section id="ecosystem" class="section section-alt">
       <div class="container">
         <!-- Read This First / Install / Revert -->
         <div class="install-strip">
@@ -851,6 +499,9 @@
         <strong>FT-891 Open Firmware</strong> · MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.
       </div>
       <div class="footer-links">
+        <a href="./index.html">Overview</a>
+        <a href="./mods.html">All 13 Mods</a>
+        <a href="./simulator.html">Live Simulator</a>
         <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo</a>
         <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo</a>
         <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist</a>
@@ -865,6 +516,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./home.js"></script>
 </body>
 </html>
