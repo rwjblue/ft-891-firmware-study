@@ -9,10 +9,10 @@ import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
 import {
   PATCH_CATALOG,
-  PATCH_BY_ID,
   DISTRIBUTION_PRESETS,
   togglePatchSelection,
   canonicalOrderPatchIds,
+  resolveSelectionFromQuery,
   fetchCatalogPatchJson,
 } from "./catalog.js";
 
@@ -60,107 +60,6 @@ const KEY_LAYOUT = [
   ],
 ];
 
-const HERO_SCENES = {
-  rx: {
-    tx: false,
-    caption:
-      "Always-on battery voltage (13.8V) in the top-right corner, plus per-band filter, DNR, and Clarifier memory that survives every band change.",
-    html: `
-      <div class="hlcd-row">
-        <span>VFO-A · CW-U · WDH 500Hz · DNR 4</span>
-        <span class="hlcd-volt">13.8V</span>
-      </div>
-      <div class="hlcd-freq">7.032.00</div>
-      <div class="hlcd-bar-row">
-        <span>S</span>
-        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:52%"></div></div>
-        <span>S7</span>
-      </div>
-      <div class="hlcd-sub">VFO-B 14.062.00 · Per-band filters &amp; DNR preserved</div>
-      <div class="hlcd-softkeys">
-        <div class="hlcd-sk">NAR</div>
-        <div class="hlcd-sk">ZIN</div>
-        <div class="hlcd-sk">SPD</div>
-        <div class="hlcd-sk">CLA</div>
-      </div>
-    `,
-  },
-  shift: {
-    tx: false,
-    caption:
-      "Hold [F] briefly to preview your Shift layer on screen: 3 custom Menu Favorites (KEY / PWR / BFO), Page 2 soft keys (PG2), and your live RF power dial (MLT:HF SSB PWR).",
-    html: `
-      <div class="hlcd-row">
-        <span>VFO-A · USB · [F]-SHIFT LAYER ACTIVE</span>
-        <span class="hlcd-volt">13.8V</span>
-      </div>
-      <div class="hlcd-freq">14.285.00</div>
-      <div class="hlcd-row">
-        <span class="hlcd-mod-highlight">MLT: HF SSB PWR</span>
-        <span class="hlcd-sub">Release [F] to cancel</span>
-      </div>
-      <div class="hlcd-softkeys">
-        <div class="hlcd-sk inv">KEY</div>
-        <div class="hlcd-sk inv">PWR</div>
-        <div class="hlcd-sk inv">BFO</div>
-        <div class="hlcd-sk inv">PG2</div>
-      </div>
-    `,
-  },
-  tx: {
-    tx: true,
-    caption:
-      "Key PTT to watch two live TX meters at once (PO + SWR, ALC + PO, COMP + ALC, or ID + PO) alongside battery voltage — automatically restoring VFO-B when you return to receive.",
-    html: `
-      <div class="hlcd-row">
-        <span>TX · USB · DUAL TX METER ACTIVE</span>
-        <span class="hlcd-volt">13.2V</span>
-      </div>
-      <div class="hlcd-freq">14.285.00</div>
-      <div class="hlcd-bar-row">
-        <span>PO </span>
-        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:76%"></div></div>
-        <span>75W</span>
-      </div>
-      <div class="hlcd-bar-row" style="color:#fda4af">
-        <span>SWR</span>
-        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:24%"></div></div>
-        <span>1.3:1</span>
-      </div>
-      <div class="hlcd-softkeys">
-        <div class="hlcd-sk">MTR</div>
-        <div class="hlcd-sk">TNR</div>
-        <div class="hlcd-sk">MON</div>
-        <div class="hlcd-sk">CLA</div>
-      </div>
-    `,
-  },
-  power: {
-    tx: false,
-    caption:
-      "Hold [F] and turn MULTI anywhere on the operating screen to dial transmit power up or down with a live on-screen readout — without ever leaving your QSO.",
-    html: `
-      <div class="hlcd-row">
-        <span>VFO-A · USB · SHIFTED MULTI DIAL</span>
-        <span class="hlcd-volt">13.8V</span>
-      </div>
-      <div class="hlcd-freq">14.285.00</div>
-      <div class="hlcd-row">
-        <span class="hlcd-mod-highlight" style="width:100%;display:flex;justify-content:space-between">
-          <span>HF SSB PWR</span>
-          <span>50W</span>
-        </span>
-      </div>
-      <div class="hlcd-softkeys">
-        <div class="hlcd-sk">WDH</div>
-        <div class="hlcd-sk">DNR</div>
-        <div class="hlcd-sk">MON</div>
-        <div class="hlcd-sk">CLA</div>
-      </div>
-    `,
-  },
-};
-
 const state = {
   wasm: null,
   memory: null,
@@ -197,7 +96,50 @@ const $ = (id) => document.getElementById(id);
 function setGlobalStatus(msg, cls = "") {
   const el = $("status-global");
   el.textContent = msg;
-  el.className = "status-line global-status" + (cls ? ` ${cls}` : "");
+  el.className = "status-line" + (cls ? ` ${cls}` : "");
+}
+
+function setSetupOpen(open) {
+  const panel = $("setup-workbench");
+  const btn = $("btn-toggle-setup");
+  if (!panel || !btn) return;
+  panel.classList.toggle("hidden", !open);
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  btn.textContent = open ? "Hide Setup & Mods" : "Configure Setup & Mods ▾";
+}
+
+function setCheatOpen(open) {
+  const drawer = $("sim-cheat-drawer");
+  const btn = $("btn-toggle-cheat");
+  if (!drawer || !btn) return;
+  drawer.classList.toggle("hidden", !open);
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  btn.textContent = open ? "Hide Cheat Sheet" : "Button Cheat Sheet";
+}
+
+function updateSetupSummary() {
+  const el = $("setup-summary");
+  if (!el) return;
+  const fwText =
+    state.stockMain && state.stockPanel
+      ? state.hasCachedFirmware
+        ? "Firmware: cached"
+        : "Firmware: ready"
+      : "Firmware: waiting";
+  let packText;
+  if (state.prebuiltMain || state.prebuiltPanel) {
+    packText = "Custom .bin/.SFL";
+  } else {
+    const activePreset = DISTRIBUTION_PRESETS.find((p) => p.id === state.selectedPresetId);
+    if (activePreset && state.extraPatchJsonFiles.length === 0) {
+      packText = activePreset.shortLabel.replace(/^★\s*/, "");
+    } else if (state.selectedPatchIds.size + state.extraPatchJsonFiles.length === 0) {
+      packText = "Stock Only";
+    } else {
+      packText = `Custom (${state.selectedPatchIds.size + state.extraPatchJsonFiles.length} mods)`;
+    }
+  }
+  el.textContent = `${fwText} · Pack: ${packText}`;
 }
 
 function setGuidedNote(msg, cls = "") {
@@ -266,100 +208,6 @@ function applyMetersToActiveSlots() {
     if (state.slots[s].active) {
       state.wasm.wasm_set_meters(s, smeter, vddAdc, fwd, rev, 0x40, 0x55, 0x30);
     }
-  }
-}
-
-/* ── Hero Preview & Mod Catalog ────────────────────────────────────────── */
-
-function renderHeroPreview(sceneKey) {
-  const scene = HERO_SCENES[sceneKey] || HERO_SCENES.rx;
-  $("hero-lcd-screen").innerHTML = scene.html;
-  $("hero-lcd-caption").textContent = scene.caption;
-  $("hero-tx-led").classList.toggle("tx-lit", scene.tx);
-  for (const tab of document.querySelectorAll(".preview-tab")) {
-    const active = tab.dataset.scene === sceneKey;
-    tab.classList.toggle("active", active);
-    tab.setAttribute("aria-selected", active ? "true" : "false");
-  }
-}
-
-function renderCatalog(filter = "all") {
-  const grid = $("catalog-grid");
-  grid.innerHTML = "";
-  const items = PATCH_CATALOG.filter((p) => {
-    if (filter === "all") return true;
-    if (filter === "recommended") return p.inRecommended;
-    return p.category === filter;
-  });
-
-  for (const p of items) {
-    const card = document.createElement("article");
-    card.className = "mod-card" + (p.inRecommended ? " in-rec" : "");
-
-    const top = document.createElement("div");
-    top.className = "mod-top";
-
-    const badges = document.createElement("div");
-    badges.className = "mod-badges";
-
-    const stBadge = document.createElement("span");
-    stBadge.className = `status-badge ${p.status === "bench" ? "badge-bench" : "badge-cpu"}`;
-    stBadge.textContent = p.statusLabel;
-    badges.appendChild(stBadge);
-
-    for (const b of p.boards) {
-      const bb = document.createElement("span");
-      bb.className = "status-badge badge-board";
-      bb.textContent = b;
-      badges.appendChild(bb);
-    }
-
-    if (p.inRecommended) {
-      const rb = document.createElement("span");
-      rb.className = "pill pill-cyan";
-      rb.textContent = p.simulatable ? "★ Recommended" : "★ Radio Bonus";
-      badges.appendChild(rb);
-    }
-
-    top.appendChild(badges);
-
-    const title = document.createElement("h3");
-    title.textContent = p.name;
-
-    const author = document.createElement("div");
-    author.className = "mod-author";
-    author.textContent = `${p.author} · ${p.repo}` + (p.recommendedNote ? ` · ${p.recommendedNote}` : "");
-
-    const compare = document.createElement("div");
-    compare.className = "mod-compare";
-    const pain = document.createElement("div");
-    pain.className = "mod-pain";
-    pain.innerHTML = `<strong>Stock:</strong> `;
-    pain.appendChild(document.createTextNode(p.painPoint));
-    const fix = document.createElement("div");
-    fix.className = "mod-fix";
-    fix.innerHTML = `<strong>Patched:</strong> `;
-    fix.appendChild(document.createTextNode(p.solution));
-    compare.append(pain, fix);
-
-    const gesture = document.createElement("div");
-    gesture.className = "mod-gesture";
-    gesture.textContent = p.gesture;
-
-    const footer = document.createElement("div");
-    footer.className = "mod-footer";
-    const fp = document.createElement("span");
-    fp.className = "mono";
-    fp.textContent = p.footprint;
-    const link = document.createElement("a");
-    link.href = p.docUrl;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = "Details & Source ↗";
-    footer.append(fp, link);
-
-    card.append(top, title, author, compare, gesture, footer);
-    grid.appendChild(card);
   }
 }
 
@@ -439,6 +287,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   $("patch-selection-note").textContent =
     noteMsg || (state.running ? "Selection updated — click Boot Stock vs. Patched to reload Radio #2." : "");
   $("patch-selection-note").className = "status-line" + (noteMsg || state.running ? " ok" : "");
+  updateSetupSummary();
 }
 
 function selectPreset(presetId) {
@@ -890,11 +739,13 @@ async function bootRadios() {
   state.pendingSimMs = 0;
   $("btn-pause").textContent = "Pause";
   syncControlButtons();
+  updateSetupSummary();
+  setSetupOpen(false);
 
   setGlobalStatus(
     state.hasPatched
       ? "Running Stock vs. Patched live in WebAssembly! Try the guided demo buttons below."
-      : "Running Stock live on both slots — select a preset above to compare against patched firmware.",
+      : "Running Stock live on both slots — open Configure Setup & Mods to select a pack.",
     "ok"
   );
   setGuidedNote("Ready! Click any numbered demo button above to compare Stock vs. Patched side-by-side.", "ok");
@@ -1106,6 +957,7 @@ function updateCacheBar(visible, text = "Saved locally in this browser — ready
   state.hasCachedFirmware = visible;
   $("fw-cache-bar").classList.toggle("hidden", !visible);
   $("fw-cache-text").textContent = text;
+  updateSetupSummary();
 }
 
 function persistVerifiedFirmwareInBackground(payload, cacheSeq, successMsg) {
@@ -1150,6 +1002,7 @@ async function loadFirmwareZipFile(file) {
       "ok"
     );
     syncControlButtons();
+    updateSetupSummary();
 
     persistVerifiedFirmwareInBackground(
       {
@@ -1176,6 +1029,7 @@ async function loadFirmwareZipFile(file) {
       updateCacheBar(true, "Previously saved firmware is still in this browser’s cache (reload to restore, or click Forget).");
     }
     syncControlButtons();
+    updateSetupSummary();
     setGlobalStatus(`ZIP load failed: ${err.message}`, "err");
   }
 }
@@ -1206,6 +1060,7 @@ async function handleStockImageFile(file, board) {
         $("zip-dropzone").classList.add("loaded");
         setGlobalStatus(`Ready! Click "Boot Stock vs. Patched" to run live in WebAssembly.`, "ok");
         syncControlButtons();
+        updateSetupSummary();
         if (state.stockMainIsVerified && state.stockPanelIsVerified) {
           const cacheSeq = ++state.cacheSeq;
           persistVerifiedFirmwareInBackground(
@@ -1231,6 +1086,7 @@ async function handleStockImageFile(file, board) {
       }
     }
     syncControlButtons();
+    updateSetupSummary();
   } catch (err) {
     if (state.firmwareSeq[board] !== boardSeq) return;
     statusEl.textContent = `${board.toUpperCase()}: ${err.message}`;
@@ -1243,6 +1099,7 @@ async function handleStockImageFile(file, board) {
       state.stockPanelIsVerified = false;
     }
     syncControlButtons();
+    updateSetupSummary();
   }
 }
 
@@ -1272,34 +1129,31 @@ async function handlePrebuiltImageFile(file, board) {
       ? `Override MAIN: ${state.prebuiltMain ? state.prebuiltMain.length + " B" : "stock"} | PANEL: ${state.prebuiltPanel ? state.prebuiltPanel.length + " B" : "stock"}`
       : "None (using selected patches)";
   $("status-prebuilt").className = "status-line" + (state.prebuiltMain || state.prebuiltPanel ? " ok" : "");
+  updateSetupSummary();
 }
 
 /* ── Initialization ────────────────────────────────────────────────────── */
 
 async function init() {
-  renderHeroPreview("rx");
-  for (const tab of document.querySelectorAll(".preview-tab")) {
-    tab.addEventListener("click", () => renderHeroPreview(tab.dataset.scene));
+  const initialQuery = resolveSelectionFromQuery(window.location.search);
+  state.selectedPatchIds = initialQuery.patchIds;
+  if (initialQuery.view) {
+    $("select-view").value = initialQuery.view;
+    updateViewLayout();
+  }
+  if (initialQuery.theme) {
+    $("select-theme").value = initialQuery.theme;
   }
 
-  renderCatalog("all");
-  for (const pill of document.querySelectorAll(".filter-pill")) {
-    pill.addEventListener("click", () => {
-      for (const other of document.querySelectorAll(".filter-pill")) other.classList.remove("active");
-      pill.classList.add("active");
-      renderCatalog(pill.dataset.filter);
-    });
-  }
+  renderPresetAndChecklist(initialQuery.note);
 
-  renderPresetAndChecklist();
-
-  $("btn-jump-rec-pages").addEventListener("click", () => {
-    selectPreset("recommended");
-    $("simulator").scrollIntoView({ behavior: "smooth" });
+  $("btn-toggle-setup").addEventListener("click", () => {
+    const isHidden = $("setup-workbench").classList.contains("hidden");
+    setSetupOpen(isHidden);
   });
-  $("btn-jump-rec-mode").addEventListener("click", () => {
-    selectPreset("recommended-modekeys");
-    $("simulator").scrollIntoView({ behavior: "smooth" });
+  $("btn-toggle-cheat").addEventListener("click", () => {
+    const isHidden = $("sim-cheat-drawer").classList.contains("hidden");
+    setCheatOpen(isHidden);
   });
 
   buildControlsForSlot(0);
@@ -1342,6 +1196,7 @@ async function init() {
     $("status-panel").className = "fw-pill";
     $("zip-dropzone").classList.remove("loaded");
     updateCacheBar(false);
+    setSetupOpen(true);
     syncControlButtons();
     setGlobalStatus("Cleared locally cached firmware from this browser.", "ok");
   });
@@ -1383,10 +1238,12 @@ async function init() {
           ? `${parsed.length} extra file(s): ${parsed.map((p) => p.id || p.name || "?").join(", ")}`
           : "None selected";
       $("status-patches").className = "status-line" + (parsed.length > 0 ? " ok" : "");
+      updateSetupSummary();
     } catch (err) {
       state.extraPatchJsonFiles = [];
       $("status-patches").textContent = `Invalid JSON: ${err.message}`;
       $("status-patches").className = "status-line err";
+      updateSetupSummary();
     }
   });
 

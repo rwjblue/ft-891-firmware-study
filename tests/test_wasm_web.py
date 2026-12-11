@@ -25,7 +25,11 @@ class WasmWebTests(unittest.TestCase):
     def test_web_assets_and_wasm_binary_present(self) -> None:
         for name in (
             "index.html",
+            "mods.html",
+            "simulator.html",
             "style.css",
+            "home.js",
+            "mods.js",
             "app.js",
             "patcher.js",
             "sfl_zip.js",
@@ -45,6 +49,31 @@ class WasmWebTests(unittest.TestCase):
 
         pages_wf = REPO_ROOT / ".github" / "workflows" / "pages.yml"
         self.assertTrue(pages_wf.is_file(), f"missing {pages_wf}")
+
+    def test_multipage_html_entry_points_and_wasm_isolation(self) -> None:
+        index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        mods_html = (WEB_DIR / "mods.html").read_text(encoding="utf-8")
+        sim_html = (WEB_DIR / "simulator.html").read_text(encoding="utf-8")
+        home_js = (WEB_DIR / "home.js").read_text(encoding="utf-8")
+        mods_js = (WEB_DIR / "mods.js").read_text(encoding="utf-8")
+
+        self.assertIn('src="./home.js"', index_html)
+        self.assertNotIn('src="./app.js"', index_html)
+        self.assertIn("./mods.html", index_html)
+        self.assertIn("./simulator.html", index_html)
+
+        self.assertIn('src="./mods.js"', mods_html)
+        self.assertNotIn('src="./app.js"', mods_html)
+        self.assertIn("./index.html", mods_html)
+        self.assertIn("./simulator.html", mods_html)
+
+        self.assertIn('src="./app.js"', sim_html)
+        self.assertIn("./index.html", sim_html)
+        self.assertIn("./mods.html", sim_html)
+
+        for script_text in (home_js, mods_js):
+            self.assertNotIn("ft891sim.wasm", script_text)
+            self.assertNotIn("app.js", script_text)
 
     def test_bundled_public_patches_have_no_stock_expect_bytes(self) -> None:
         patches_dir = WEB_DIR / "patches"

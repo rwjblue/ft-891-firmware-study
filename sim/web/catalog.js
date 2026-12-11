@@ -424,6 +424,82 @@ export function canonicalOrderPatchIds(selectedIds) {
   return PATCH_CATALOG.filter((p) => p.simulatable && set.has(p.id)).map((p) => p.id);
 }
 
+const VALID_VIEWS = new Set(["both", "stock", "patched"]);
+const VALID_THEMES = new Set(["cyan", "amber", "ice", "classic"]);
+
+/**
+ * Parse simulator URL query parameters (`?preset=...`, `?mods=...`, `?view=...`, `?theme=...`)
+ * into an initial patch selection and display preferences.
+ */
+export function resolveSelectionFromQuery(search = "") {
+  const params = new URLSearchParams(search || "");
+  const viewParam = (params.get("view") || "").trim().toLowerCase();
+  const themeParam = (params.get("theme") || "").trim().toLowerCase();
+  const view = VALID_VIEWS.has(viewParam) ? viewParam : null;
+  const theme = VALID_THEMES.has(themeParam) ? themeParam : null;
+
+  const modsParam = (params.get("mods") || "").trim();
+  if (modsParam) {
+    const requested = modsParam
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    let nextIds = new Set();
+    const notes = [];
+    let matchedCount = 0;
+    for (const rawId of requested) {
+      const entry = PATCH_BY_ID[rawId];
+      if (!entry || !entry.simulatable) continue;
+      matchedCount += 1;
+      const res = togglePatchSelection(nextIds, rawId, true);
+      nextIds = res.nextIds;
+      notes.push(...res.notes);
+    }
+    if (matchedCount > 0) {
+      const names = canonicalOrderPatchIds(nextIds).map((id) => PATCH_BY_ID[id]?.shortName || id);
+      const summary = `Selected ${names.join(" + ")} from link.`;
+      return {
+        patchIds: nextIds,
+        view,
+        theme,
+        note: notes.length > 0 ? `${summary} (${notes.join(" · ")})` : summary,
+        hasExplicitSelection: true,
+      };
+    }
+  }
+
+  const presetParam = (params.get("preset") || "").trim().toLowerCase();
+  if (presetParam === "stock" || presetParam === "none") {
+    return {
+      patchIds: new Set(),
+      view,
+      theme,
+      note: "Selected Stock Only from link.",
+      hasExplicitSelection: true,
+    };
+  }
+  if (presetParam) {
+    const preset = DISTRIBUTION_PRESETS.find((p) => p.id.toLowerCase() === presetParam);
+    if (preset) {
+      return {
+        patchIds: new Set(preset.patchIds),
+        view,
+        theme,
+        note: `Selected ${preset.name} from link.`,
+        hasExplicitSelection: true,
+      };
+    }
+  }
+
+  return {
+    patchIds: new Set(DISTRIBUTION_PRESETS[0].patchIds),
+    view,
+    theme,
+    note: "",
+    hasExplicitSelection: false,
+  };
+}
+
 const patchJsonCache = new Map();
 
 /**
