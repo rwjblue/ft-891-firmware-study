@@ -20,8 +20,8 @@ address	size	kind	name	evidence	source	note
 0x266e		code	fram_save_vfo_mode_flags	stock-binary	docs/main-architecture.md	Saves 2 bytes (vfo_memory_mode_flags and 0xff8cd1) to SPI FRAM address 0x150 via fram_write_block.
 0x2682		code	fram_save_fast_lock_flags	stock-binary	docs/main-architecture.md	Saves 2 bytes (fast_and_lock_flags and proc_eq_and_split_flags) to SPI FRAM address 0x152 via fram_write_block.
 0x2728		code	fram_save_setting_16c	stock-binary	docs/main-architecture.md	Saves 2 bytes to SPI FRAM address 0x16c via fram_write_block.
-0x2b72		code	vfo_save_active_to_fram	stock-binary	docs/main-architecture.md	Persists the active VFO, memory, QMB, PMS, or HOME record to its backing SPI FRAM offset.
-0x2c2c		code	vfo_flush_to_fram	stock-binary	docs/main-architecture.md	Flushes dirty VFO-A, VFO-B, or memory state flagged in dial_motion_flags bits 7..4 to SPI FRAM.
+0x2b72		code	vfo_save_active_to_fram	cpu	docs/studies/vfo-swap.md	Persists the active VFO, memory, QMB, PMS, or HOME record to its backing SPI FRAM offset.
+0x2c2c		code	vfo_flush_to_fram	cpu	docs/studies/vfo-swap.md	Flushes dirty VFO-A, VFO-B, or memory state flagged in dial_motion_flags bits 7..4 to SPI FRAM.
 0x312e		code	fram_save_memory_channel	stock-binary	docs/main-architecture.md	Writes active memory channel index (0xff8e37) to SPI FRAM address 0x273b via fram_write_byte.
 0x3762		code	fram_read_byte	cpu	docs/studies/fram-io.md	Reads 1 byte from SPI FRAM (16-bit address, SPI opcode 0x03) with IRQ2 masked.
 0x379c		code	fram_read_block	cpu	docs/studies/fram-io.md	Services watchdog and reads r2 bytes from SPI FRAM (opcode 0x03) into er3 with IRQ2 masked.

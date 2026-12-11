@@ -29,9 +29,9 @@ address	size	kind	name	evidence	source	note
 0x02958		code	fram_save_setting_282	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x282 (CAT command dispatch).
 0x02966		code	fram_save_setting_22e	stock-binary	docs/main-vfo-memory.md	Writes 2-byte setting block to FRAM offset 0x22e (CAT command dispatch).
 0x02974		code	vfo_irq2_flush_dirty	stock-binary	docs/main-vfo-memory.md	Called by vector_irq2 to flush modified VFO-A/B frequency and mode to FRAM on power-down interrupt.
-0x02992		code	vfo_flush_mode_and_freq_a	stock-binary	docs/main-vfo-memory.md	Clears dial dirty bits 5..4 of dial_motion_flags and calls vfo_save_mode_and_freq_to_fram.
-0x029a4		code	vfo_flush_mode_and_freq_b	stock-binary	docs/main-vfo-memory.md	Clears dial dirty bits 7..6 of dial_motion_flags and saves VFO-A/B mode and frequency to FRAM.
-0x029b4		code	vfo_save_mode_and_freq_to_fram	stock-binary	docs/main-vfo-memory.md	Writes operating_mode and 4-byte binary frequency of the active VFO/band/MT/PMS record to SPI FRAM.
+0x02992		code	vfo_flush_mode_and_freq_a	cpu	docs/studies/vfo-swap.md	Clears dial dirty bits 5..4 of dial_motion_flags and calls vfo_save_mode_and_freq_to_fram.
+0x029a4		code	vfo_flush_mode_and_freq_b	cpu	docs/studies/vfo-swap.md	Clears dial dirty bits 7..6 of dial_motion_flags and saves VFO-A/B mode and frequency to FRAM.
+0x029b4		code	vfo_save_mode_and_freq_to_fram	cpu	docs/studies/vfo-swap.md	Writes operating_mode and 4-byte binary frequency of the active VFO/band/MT/PMS record to SPI FRAM.
 0x02a50		code	fram_save_qmb_mt_mode_and_freq	stock-binary	docs/main-vfo-memory.md	Writes operating_mode (FRAM 0x2687) and 4-byte frequency (+0x4a) of the QMB-MT record.
 0x02a7a		code	vfo_save_operating_mode	stock-binary	docs/main-vfo-memory.md	Persists operating_mode (VFO offset +0x00) to SPI FRAM via vfo_save_active_to_fram.
 0x02a86		code	vfo_save_byte1	stock-binary	docs/main-vfo-memory.md	Persists VFO record byte +0x01 (0xff2071) to SPI FRAM via vfo_save_active_to_fram.

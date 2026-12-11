@@ -3,12 +3,12 @@ address	size	kind	name	evidence	source	note
 0x2d28		code	vfo_resolve_band_index	stock-binary	docs/main-vfo-memory.md	Calls vfo_lookup_band_from_freq and updates vfo_band_indices nibble for VFO-A or VFO-B.
 0x2d64		code	vfo_lookup_band_from_freq	stock-binary	docs/main-vfo-memory.md	Maps active_vfo_freq_hz against band-edge table 0x2dd0..0x2e37 to band index 0..12.
 0x2e38		code	vfo_save_band_record	stock-binary	docs/main-vfo-memory.md	Computes active VFO band FRAM offset via vfo_calc_band_fram_addr and writes 90 bytes via vfo_write_working_to_fram.
-0x2e40		code	vfo_calc_band_fram_addr	stock-binary	docs/main-vfo-memory.md	Extracts 2-bit per-band stack slot into r0h then computes bank-0 FRAM offset (0x089e + band*0x5a for VFO-A, 0x1654 + band*0x5a for VFO-B; 3x13x90 B banks initialized by 0x1ac2).
+0x2e40		code	vfo_calc_band_fram_addr	cpu	docs/studies/vfo-swap.md	Extracts 2-bit per-band stack slot into r0h then computes bank-0 FRAM offset (0x089e + band*0x5a for VFO-A, 0x1654 + band*0x5a for VFO-B; 3x13x90 B banks initialized by 0x1ac2).
 0x2ee4		code	vfo_write_working_to_fram	stock-binary	docs/main-vfo-memory.md	Normalizes operating_mode via get_effective_rx_mode_id and writes 90 bytes from operating_mode to FRAM r4.
 0x3470		code	vfo_validate_band_limits	stock-binary	docs/main-vfo-memory.md	Checks active VFO frequency against band limits and restores defaults on out-of-range record.
 0x357c		code	vfo_load_band_or_qmb	stock-binary	docs/main-vfo-memory.md	Loads active QMB slot when QMB mode is active on VFO-A, otherwise loads VFO-A/VFO-B band record from FRAM.
 0x3604		code	vfo_read_90b_from_fram	stock-binary	docs/main-vfo-memory.md	Reads one 90-byte (0x5a) VFO/memory/QMB/HOME record from SPI FRAM into the working buffer.
-0x7046		code	vfo_swap_a_b	stock-binary	docs/main-vfo-memory.md	Swaps VFO-A and VFO-B records, persists both to FRAM, and refreshes synthesis (CAT SV).
+0x7046		code	vfo_swap_a_b	cpu	docs/studies/vfo-swap.md	Swaps VFO-A and VFO-B records, persists both to FRAM, and refreshes synthesis (CAT SV).
 0x7100		code	vfo_copy_a_to_b	stock-binary	docs/main-vfo-memory.md	Copies VFO-A into VFO-B when operating guards permit (CAT AB).
 0x71b4		code	vfo_copy_b_to_a	stock-binary	docs/main-vfo-memory.md	Copies VFO-B into VFO-A when operating guards permit (CAT BA).
 0xb004		code	vfo_select_band	stock-binary	docs/main-vfo-memory.md	Switches active VFO to a target band index 0..12 (CAT BS).
