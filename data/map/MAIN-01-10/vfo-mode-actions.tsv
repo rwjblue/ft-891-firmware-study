@@ -47,10 +47,10 @@ address	size	kind	name	evidence	source	note
 0x06e60		code	key_press_noop_stub	stock-binary	docs/main-controls.md	Empty RTS stub used as no-op handler in key_press_dispatch
 0x06e64		code	vfo_apply_cw_shift_on_mode_change	stock-binary	docs/main-controls.md	Apply CW pitch frequency offset when switching between SSB and CW if menu CW FREQ DISPLAY enabled
 0x06fec		code	cw_pitch_code_to_hz	stock-binary	docs/main-controls.md	Convert active_cw_pitch_code to CW pitch in Hz (code * 10 + 300)
-0x0714e		code	vfo_copy_a_to_b_commit	stock-binary	docs/main-controls.md	Flush VFO-A, copy active VFO-A record into VFO-B FRAM/RAM, and refresh
-0x07186		code	vfo_refresh_after_copy_a_to_b	stock-binary	docs/main-controls.md	Reapply VFO-B or reset inactive filters depending on active VFO after A->B copy
-0x071fa		code	vfo_copy_b_to_a_commit	stock-binary	docs/main-controls.md	Copy active VFO-B record into VFO-A FRAM/RAM, refresh, and sync tuner enable
-0x0722a		code	vfo_refresh_after_copy_b_to_a	stock-binary	docs/main-controls.md	Reapply VFO-A or reset inactive filters depending on active VFO after B->A copy
+0x0714e		code	vfo_copy_a_to_b_commit	cpu	docs/studies/vfo-band-copy.md	Flush VFO-A, copy active VFO-A record into VFO-B FRAM/RAM, and refresh
+0x07186		code	vfo_refresh_after_copy_a_to_b	cpu	docs/studies/vfo-band-copy.md	Reapply VFO-B or reset inactive filters depending on active VFO after A->B copy
+0x071fa		code	vfo_copy_b_to_a_commit	cpu	docs/studies/vfo-band-copy.md	Copy active VFO-B record into VFO-A FRAM/RAM, refresh, and sync tuner enable
+0x0722a		code	vfo_refresh_after_copy_b_to_a	cpu	docs/studies/vfo-band-copy.md	Reapply VFO-A or reset inactive filters depending on active VFO after B->A copy
 0x07258		code	key_up_press_dispatch	stock-binary	docs/main-controls.md	Handle mic/panel UP key press (dismiss popups, control scan, or step VFO/memory up)
 0x07368		code	key_up_step_vfo_or_mem	stock-binary	docs/main-controls.md	Step active VFO/memory/QMB/HOME frequency or channel upward
 0x073e2		code	vfo_exit_home_to_vfo	stock-binary	docs/main-controls.md	Exit HOME mode back to plain VFO, clear REV, mark dirty, and persist vfo_memory_mode_flags

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify the C VFO loader/copy & band-select model against stock MAIN 01-10 in H8SX sim"
+set -euo pipefail
+exec python3 -m ft891study.vfobandcopysim "$@"

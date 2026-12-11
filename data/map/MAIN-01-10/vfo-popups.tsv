@@ -3,8 +3,8 @@ address	size	kind	name	evidence	source	note
 0x039e8		code	vfo_check_dirty_flags	stock-binary	docs/main-vfo-memory.md	Checks whether the active VFO-A or VFO-B has pending unsaved FRAM changes.
 0x03a30		code	vfo_load_entry_target	stock-binary	docs/main-vfo-memory.md	Selects the target VFO working buffer during vfo_direct_freq_commit.
 0x03a6a		code	vfo_load_scan_target	stock-binary	docs/main-vfo-memory.md	Loads VFO-A or VFO-B into the working buffer according to scan_status_flags bit 0.
-0x03ac4		code	vfo_copy_record_a_to_b	stock-binary	docs/main-vfo-memory.md	Raw 90-byte copy of vfo_a_record into vfo_b_record.
-0x03ad2		code	vfo_copy_record_b_to_a	stock-binary	docs/main-vfo-memory.md	Raw 90-byte copy of vfo_b_record into vfo_a_record.
+0x03ac4		code	vfo_copy_record_a_to_b	cpu	docs/studies/vfo-band-copy.md	Raw 90-byte copy of vfo_a_record into vfo_b_record.
+0x03ad2		code	vfo_copy_record_b_to_a	cpu	docs/studies/vfo-band-copy.md	Raw 90-byte copy of vfo_b_record into vfo_a_record.
 0x03ae0		code	vfo_swap_records_raw	cpu	docs/studies/vfo-swap.md	In-place 90-byte swap of vfo_a_record and vfo_b_record.
 0x03b00		code	vfo_shadow_load_active	stock-binary	docs/main-vfo-memory.md	Loads the active TX/RX shadow VFO record (0xff228c/0xff22e6) for frequency_tx_task.
 0x03b16		code	vfo_shadow_load_a	stock-binary	docs/main-vfo-memory.md	Loads shadow VFO-A/B record into the frequency_tx_task working buffer based on split flag.
