@@ -21,19 +21,22 @@ public class SyntheticInlineTables extends GhidraScript {
             memory.setInt(toAddr(0x40a), 0x412);
             memory.setBytes(toAddr(0x40e), hex.parseHex("f80d5470f8115470")); // two return values
 
-            memory.setBytes(toAddr(0x440), hex.parseHex("5e0004a0")); // second switch call
+            memory.setBytes(toAddr(0x440), hex.parseHex("5e0004a2")); // second switch call
             memory.setShort(toAddr(0x444), (short) 1);
             memory.setInt(toAddr(0x446), 0x480);
             memory.setInt(toAddr(0x44a), 0x484);
             memory.setBytes(toAddr(0x44e), hex.parseHex("f8135470")); // independent entry, not a case
             memory.setBytes(toAddr(0x460), hex.parseHex("5e0004405e00044e5470"));
             memory.setBytes(toAddr(0x480), hex.parseHex("f8175470f81d5470"));
-            memory.setBytes(toAddr(0x4a0), hex.parseHex("5470")); // stand-in for the modeled dispatcher
+            memory.setBytes(toAddr(0x4a0), hex.parseHex("00005470")); // shared word entry after prefix
+            memory.setBytes(toAddr(0x4fc), hex.parseHex("f801")); // fall into undefined tail
             Files.writeString(Path.of(args[1]), """
                 0x400		code	first_switch
                 0x440		code	second_switch
                 0x44e		code	independent
                 0x4a0		code	dispatch_fixture
+                0x4a2		code	dispatch_word_fixture
+                0x4fc		code	broken_fixture
                 """);
             return;
         }
@@ -47,9 +50,15 @@ public class SyntheticInlineTables extends GhidraScript {
             var listing = currentProgram.getListing();
             check(!listing.getInstructions(new AddressSet(toAddr(call + 4), toAddr(call + 13)), true).hasNext(),
                 "table bytes decoded as code");
+            check(listing.getDefinedDataAt(toAddr(call + 6)).getLength() == 8,
+                "table slots must each occupy four bytes even on a 16-bit int ABI");
             check(getInstructionAt(toAddr(call)).getFallThrough() == null, "invented fall-through");
         }
+        check("ft891_inline_dispatch_u16".equals(getFunctionAt(toAddr(0x4a2)).getCallFixup()),
+            "missing wide fixup");
         var dir = Path.of(args[1]);
+        check(Files.readAllLines(dir.resolve("functions.tsv")).stream().anyMatch(line ->
+            line.startsWith("0x0004fc\t") && line.contains("\ttruncated\t")), "lost truncated status");
         for (String file : new String[] {"0x000400.c", "0x000440.c"}) {
             check(Files.readString(dir.resolve("0x00").resolve(file)).contains("switch"), "not decompiled as a switch");
         }

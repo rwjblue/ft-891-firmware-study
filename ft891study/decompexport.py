@@ -224,7 +224,9 @@ def _read_tsv(path, expected_columns):
 
 
 def read_functions(stage):
-    counts = dict.fromkeys(("functions", "map_named", "ok", "timeout", "failed"), 0)
+    counts = dict.fromkeys(
+        ("functions", "map_named", "ok", "truncated", "timeout", "failed"), 0
+    )
     functions = []
     warnings = Counter()
     last = -1
@@ -242,7 +244,7 @@ def read_functions(stage):
             or callers_val < 0
             or not name
             or source not in {"map", "ghidra"}
-            or status not in {"ok", "timeout", "failed"}
+            or status not in {"ok", "truncated", "timeout", "failed"}
             or address != expected_addr
             or filename != expected_file
         ):
@@ -546,6 +548,11 @@ def manifest(
     dispatch = (
         (
             ("inline_dispatcher", inline.address),
+            *(
+                (("inline_word_dispatcher", inline.word_address),)
+                if inline.word_address is not None
+                else ()
+            ),
             ("inline_out_of_range", inline.out_of_range),
         )
         if inline
@@ -708,7 +715,7 @@ def main(argv=None):
         return 1
     print(
         f"{target}: {counts['functions']} functions, {counts['map_named']} map names, "
-        f"{counts['failed']} failed, {counts['timeout']} timed out, "
+        f"{counts['truncated']} truncated, {counts['failed']} failed, {counts['timeout']} timed out, "
         f"{counts['warnings']} warnings"
     )
     if "inline_call_sites" in counts:

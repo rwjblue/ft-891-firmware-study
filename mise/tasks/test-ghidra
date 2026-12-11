@@ -79,9 +79,9 @@ for bounds in last-entry return-to-parent; do
       -import "$scratch/export.blank" -loader BinaryLoader -processor h8sx:BE:32:advanced \
       -max-cpu 1 -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
       -preScript SyntheticInlineTables.java prepare "$case_dir/map.tsv" \
-      -preScript SetupH8sx.java "$case_dir/setup.result" "$case_dir/map.tsv" 0x4a0 2 "$bounds" \
+      -preScript SetupH8sx.java "$case_dir/setup.result" "$case_dir/map.tsv" 0x4a0,0x4a2 2 "$bounds" \
       -postScript ExportDecomp.java "$case_dir/map.tsv" "$case_dir/export" 15 "$case_dir/export.result" \
-        0x4a0 2 "$case_dir/counts.toml" \
+        0x4a0,0x4a2 2 "$case_dir/counts.toml" \
       -postScript SyntheticInlineTables.java check "$case_dir/export" "$case_dir/check.result" \
       -deleteProject >"$scratch/headless.log" 2>&1 ||
       ! grep -qx PASS "$case_dir/setup.result" || [[ ! -s "$case_dir/export.result" ]] ||
@@ -102,9 +102,9 @@ if ! "$ghidra/support/analyzeHeadless" "$apply_dir/proj" SyntheticApply \
     -import "$scratch/export.blank" -loader BinaryLoader -processor h8sx:BE:32:advanced \
     -max-cpu 1 -scriptPath "$root/tests/ghidra;$root/tools/ghidra" \
     -preScript SyntheticInlineTables.java prepare "$apply_dir/map.tsv" \
-    -preScript SetupH8sx.java "$apply_dir/setup.result" "$apply_dir/map.tsv" 0x4a0 2 last-entry \
+    -preScript SetupH8sx.java "$apply_dir/setup.result" "$apply_dir/map.tsv" 0x4a0,0x4a2 2 last-entry \
     -postScript ExportDecomp.java apply "$apply_dir/map.tsv" 15 "$apply_dir/apply.result" \
-      0x4a0 2 "$apply_dir/counts.toml" \
+      0x4a0,0x4a2 2 "$apply_dir/counts.toml" \
     >"$scratch/headless.log" 2>&1 ||
     ! grep -qx PASS "$apply_dir/setup.result" ||
     ! grep -qx PASS "$apply_dir/apply.result" ||

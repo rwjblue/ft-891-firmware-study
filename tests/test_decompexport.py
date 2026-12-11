@@ -185,7 +185,14 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(receipt["processor_module_version"], "1.1.0-test")
         self.assertEqual(
             receipt["counts"],
-            {"functions": 3, "map_named": 1, "ok": 1, "timeout": 1, "failed": 1},
+            {
+                "functions": 3,
+                "map_named": 1,
+                "ok": 1,
+                "truncated": 0,
+                "timeout": 1,
+                "failed": 1,
+            },
         )
         self.assertEqual(receipt["bytes"], byte_counts)
         self.assertEqual(receipt["references"], references)

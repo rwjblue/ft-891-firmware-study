@@ -90,10 +90,15 @@ class GhidraProjectTests(unittest.TestCase):
 
     def test_main_and_panel_mapped_import_commands_by_default(self):
         for board, convention, spec, inline_args in (
-            ("MAIN", None, "default", ("0x2a6aa", "143", "return-to-parent")),
+            ("MAIN", None, "default", ("0x2a6aa,0x2a6ac", "144", "return-to-parent")),
             ("PANEL", "__regparam2", "__regparam2", ("0x8e00", "3", "last-entry")),
             ("PANEL", "__regparam3", "__regparam3", ("0x8e00", "3", "last-entry")),
-            ("MAIN", "__stdcall", "default", ("0x2a6aa", "143", "return-to-parent")),
+            (
+                "MAIN",
+                "__stdcall",
+                "default",
+                ("0x2a6aa,0x2a6ac", "144", "return-to-parent"),
+            ),
         ):
             with self.subTest(board=board, convention=convention):
                 data = self.boards[board]
