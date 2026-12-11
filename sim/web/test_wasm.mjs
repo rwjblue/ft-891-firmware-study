@@ -51,6 +51,11 @@ import {
   getActiveMissions,
   matchMissionsForInteraction,
 } from "./sim_helpers.js";
+import {
+  WALKTHROUGH_CHAPTERS,
+  WALKTHROUGH_DURATION_SEC,
+  findWalkthroughChapter,
+} from "./walkthrough.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -684,6 +689,37 @@ function testSimHelpersMissionsAndSignals() {
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 6, fHeld: true }, rec, completed), ["open-profiles"]);
 }
 
+function testWalkthroughChapters() {
+  assert.equal(WALKTHROUGH_CHAPTERS.length, 4);
+  assert.equal(WALKTHROUGH_CHAPTERS[0].startSec, 0);
+  for (let i = 1; i < WALKTHROUGH_CHAPTERS.length; i++) {
+    assert.equal(WALKTHROUGH_CHAPTERS[i].startSec, WALKTHROUGH_CHAPTERS[i - 1].endSec);
+  }
+  assert.equal(WALKTHROUGH_CHAPTERS[WALKTHROUGH_CHAPTERS.length - 1].endSec, WALKTHROUGH_DURATION_SEC);
+
+  const c0 = findWalkthroughChapter(0);
+  assert.equal(c0.index, 0);
+  assert.equal(c0.chapter.id, "shift-pg2");
+  assert.equal(c0.progress, 0);
+
+  const c1 = findWalkthroughChapter(8.0);
+  assert.equal(c1.index, 1);
+  assert.equal(c1.chapter.id, "menu-favorite");
+  assert.ok(c1.progress > 0 && c1.progress < 1);
+
+  const c2 = findWalkthroughChapter(15.0);
+  assert.equal(c2.index, 2);
+  assert.equal(c2.chapter.id, "dual-tx");
+
+  const c3 = findWalkthroughChapter(21.0);
+  assert.equal(c3.index, 3);
+  assert.equal(c3.chapter.id, "compare-stock");
+
+  const clamped = findWalkthroughChapter(999);
+  assert.equal(clamped.index, 3);
+  assert.equal(clamped.progress, 1);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
@@ -691,4 +727,5 @@ testCatalogAndBundledPatches();
 await testFwCache();
 testControlsMetaAndKeyboard();
 testSimHelpersMissionsAndSignals();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, and sim_helpers tests passed");
+testWalkthroughChapters();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, and walkthrough tests passed");

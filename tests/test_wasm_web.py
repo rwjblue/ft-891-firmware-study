@@ -53,6 +53,10 @@ class WasmWebTests(unittest.TestCase):
             "catalog.js",
             "controls_meta.js",
             "sim_helpers.js",
+            "walkthrough.js",
+            "demo-walkthrough.mp4",
+            "demo-walkthrough.webm",
+            "demo-walkthrough-poster.jpg",
             "fw_cache.js",
             "wasm_api.c",
             "build_wasm.sh",
@@ -110,6 +114,9 @@ class WasmWebTests(unittest.TestCase):
 
         self.assertIn('src="./home.js"', index_html)
         self.assertNotIn('src="./app.js"', index_html)
+        self.assertIn('id="hero-video"', index_html)
+        self.assertIn("./demo-walkthrough.webm", index_html)
+        self.assertIn("./demo-walkthrough.mp4", index_html)
         self.assertIn("./mods.html", index_html)
         self.assertIn("./simulator.html", index_html)
 
@@ -128,6 +135,12 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn('id="bench-tools-drawer"', sim_html)
         self.assertIn("lcd-softkey-hotspots", sim_html)
         self.assertIn('id="onboarding-stage"', sim_html)
+        self.assertIn('id="onboarding-video"', sim_html)
+        self.assertIn("./demo-walkthrough.webm", sim_html)
+        self.assertIn("./demo-walkthrough.mp4", sim_html)
+        self.assertIn("web.archive.org/web/20250531074125id_", sim_html)
+        self.assertIn("Yaesu FT-891 Page (Files Tab)", sim_html)
+        self.assertIn('class="yaesu-aside"', sim_html)
         self.assertIn('id="btn-onboarding-boot"', sim_html)
         self.assertIn('id="btn-setup-boot"', sim_html)
         self.assertIn('id="page-drop-overlay"', sim_html)

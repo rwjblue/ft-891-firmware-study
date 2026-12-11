@@ -31,8 +31,8 @@ import {
   formatVoltage,
   getActiveMissions,
   matchMissionsForInteraction,
-  ONBOARDING_SCENES,
 } from "./sim_helpers.js";
+import { mountWalkthroughPlayer } from "./walkthrough.js";
 
 const LCD_W = 160;
 const LCD_H = 48;
@@ -81,9 +81,7 @@ const state = {
   pendingAutoReboot: false,
   pendingDemo: null,
   pendingDemoTimer: null,
-  onboardingSceneIdx: 0,
-  onboardingTimer: null,
-  onboardingUserPicked: false,
+  walkthroughPlayer: null,
   guidedTab: "demos", // "demos" | "missions"
   completedMissions: new Set(),
   spotlightTimer: null,
@@ -154,42 +152,11 @@ function setGlobalStatus(msg, cls = "") {
 }
 
 function stopOnboardingPreview() {
-  if (state.onboardingTimer !== null) {
-    clearInterval(state.onboardingTimer);
-    state.onboardingTimer = null;
-  }
-}
-
-function renderOnboardingScene(idx) {
-  const scene = ONBOARDING_SCENES[idx % ONBOARDING_SCENES.length];
-  if (!scene) return;
-  state.onboardingSceneIdx = idx % ONBOARDING_SCENES.length;
-  const screen = $("onboarding-lcd-screen");
-  const caption = $("onboarding-lcd-caption");
-  const txLed = $("onboarding-tx-led");
-  if (!screen || !caption || !txLed) return;
-  screen.innerHTML = scene.html;
-  caption.textContent = scene.caption;
-  txLed.classList.toggle("tx-lit", Boolean(scene.tx));
-  for (const tab of document.querySelectorAll("#onboarding-preview-tabs .preview-tab")) {
-    const active = Number(tab.dataset.sceneIdx) === state.onboardingSceneIdx;
-    tab.classList.toggle("active", active);
-    tab.setAttribute("aria-selected", active ? "true" : "false");
-  }
+  state.walkthroughPlayer?.pause();
 }
 
 function startOnboardingPreview() {
-  stopOnboardingPreview();
-  renderOnboardingScene(state.onboardingSceneIdx);
-  if (!state.onboardingUserPicked) {
-    state.onboardingTimer = setInterval(() => {
-      if ($("onboarding-stage")?.classList.contains("hidden")) {
-        stopOnboardingPreview();
-        return;
-      }
-      renderOnboardingScene((state.onboardingSceneIdx + 1) % ONBOARDING_SCENES.length);
-    }, 4500);
-  }
+  state.walkthroughPlayer?.play();
 }
 
 function setStageMode(live) {
@@ -2416,25 +2383,17 @@ async function handlePrebuiltImageFile(file, board) {
 }
 
 function setupOnboardingPreview() {
-  const tabsHost = $("onboarding-preview-tabs");
-  if (!tabsHost) return;
-  tabsHost.innerHTML = "";
-  ONBOARDING_SCENES.forEach((scene, idx) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "preview-tab" + (idx === 0 ? " active" : "");
-    btn.dataset.sceneIdx = String(idx);
-    btn.setAttribute("role", "tab");
-    btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
-    btn.textContent = scene.tabLabel;
-    btn.addEventListener("click", () => {
-      state.onboardingUserPicked = true;
-      stopOnboardingPreview();
-      renderOnboardingScene(idx);
-    });
-    tabsHost.appendChild(btn);
+  const videoEl = $("onboarding-video");
+  const tabsEl = $("onboarding-preview-tabs");
+  if (!videoEl || !tabsEl) return;
+  state.walkthroughPlayer = mountWalkthroughPlayer({
+    videoEl,
+    tabsEl,
+    actionEl: $("onboarding-wt-action"),
+    captionEl: $("onboarding-lcd-caption"),
+    progressEl: $("onboarding-wt-progress"),
+    toggleBtnEl: $("btn-onboarding-play"),
   });
-  startOnboardingPreview();
 }
 
 function setupWholePageDrop() {
