@@ -82,5 +82,21 @@
         }
       ]
     }
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748544,
+        "end": 16748550,
+        "note": "2-byte RAM cache magic (0xFA55) + 4-byte FRAM mirror ('F' + 3 favorite slots A/B/C)"
+      }
+    ],
+    "fram": [
+      {
+        "start": 22528,
+        "end": 22532,
+        "note": "Magic byte 'F' (0x46) + 3 customizable favorite slots (0x00..0x9e menu, 0xc0..0xea F-LIST)"
+      }
+    ]
   }
 }

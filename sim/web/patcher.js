@@ -101,6 +101,40 @@ function parseAllocSpan(raw, where) {
   return { start, end };
 }
 
+// The pinned upstream patches predate machine-readable IDs. Recognize
+// unlabelled uploads by name or a pair of MAIN offsets, not the filename.
+const UPSTREAM_PATCHES = [
+  ["modekeys", "FT-891 Per-Mode Soft Keys", 0x15ee, 0x2f600],
+  ["ifshift_preserve", "FT-891 IF-SHIFT/WIDTH preserve across band change", 0x3202, 0x323c],
+  ["voltmeter", "FT-891 Live Supply-Voltage Mod", 0x22282, 0x2f130],
+  ["bandupdown", "FT-891 Band Up/Down (one-press [BAND]/[FAST]+[BAND])", 0xce82, 0x2f480],
+  ["quickdial_fine", "FT-891 QUICK DIAL Fine Steps", 0x1075e, 0x112e8],
+  ["waitdefer", "FT-891 WAIT Defer (FC-50 scanning)", 0x242de, 0x2f2e0],
+  ["scope", "FT-891 DSP-FFT Scope (ZS CAT)", 0x192db, 0x1ef57],
+];
+
+const idKey = (id) => id.trim().replaceAll("_", "-");
+
+function identifyPatch(patch, idx) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    throw new Error(`patch[${idx}]: expected JSON object`);
+  }
+  const offsets = new Set();
+  for (const [board, target] of Object.entries(patch.targets ?? {})) {
+    if (board.toLowerCase() !== "main") continue;
+    for (const region of target.regions ?? []) offsets.add(parseOffset(region.offset, "MAIN offset"));
+  }
+  const matches = UPSTREAM_PATCHES.filter(([, name, a, b]) =>
+    (offsets.has(a) && offsets.has(b)) || name === patch.name?.trim()
+  );
+  if (!matches.length) return patch;
+  const id = matches[0][0];
+  if (matches.length > 1 || (patch.id && idKey(patch.id) !== idKey(id))) {
+    throw new Error("Conflicting upstream patch identity");
+  }
+  return { ...patch, id };
+}
+
 /**
  * Validate cross-patch metadata (requires, conflicts, and optional allocations
  * for main_ram, fram, main_slots, panel_slots) before applying flash writes.
@@ -109,12 +143,10 @@ export function validatePatchStackMetadata(patchObjects) {
   if (!Array.isArray(patchObjects)) {
     throw new Error("patchObjects must be an array");
   }
-  const entries = patchObjects.map((patch, idx) => {
-    if (!patch || typeof patch !== "object") {
-      throw new Error(`patch[${idx}]: expected JSON object`);
-    }
-    const id = String(patch.id || patch.name || `patch-${idx + 1}`).trim();
-    return { idx, id, patch };
+  const identified = patchObjects.map(identifyPatch);
+  const entries = identified.map((patch, idx) => {
+    const id = idKey(String(patch.id || patch.name || `patch-${idx + 1}`));
+    return { id, patch };
   });
 
   const presentIds = new Set();
@@ -135,10 +167,10 @@ export function validatePatchStackMetadata(patchObjects) {
         if (typeof req !== "string" || !req.trim()) {
           throw new Error(`${id}: "requires" entries must be non-empty strings`);
         }
-        if (req.trim() === id) {
+        if (idKey(req) === id) {
           throw new Error(`${id}: cannot require itself`);
         }
-        if (!presentIds.has(req.trim())) {
+        if (!presentIds.has(idKey(req))) {
           throw new Error(`${id}: requires missing patch "${req.trim()}"`);
         }
       }
@@ -152,10 +184,10 @@ export function validatePatchStackMetadata(patchObjects) {
         if (typeof conf !== "string" || !conf.trim()) {
           throw new Error(`${id}: "conflicts" entries must be non-empty strings`);
         }
-        if (conf.trim() === id) {
+        if (idKey(conf) === id) {
           throw new Error(`${id}: cannot conflict with itself`);
         }
-        if (presentIds.has(conf.trim())) {
+        if (presentIds.has(idKey(conf))) {
           throw new Error(`${id}: conflicts with patch "${conf.trim()}"`);
         }
       }
@@ -186,6 +218,7 @@ export function validatePatchStackMetadata(patchObjects) {
       }
     }
   }
+  return identified;
 }
 
 /**
@@ -194,7 +227,7 @@ export function validatePatchStackMetadata(patchObjects) {
  * expect bytes, and rejects overlapping flash writes across patches in the stack.
  */
 export async function applyPatchJsonStack(stockMain, stockPanel, patchObjects) {
-  validatePatchStackMetadata(patchObjects);
+  patchObjects = validatePatchStackMetadata(patchObjects);
 
   const mainOut = new Uint8Array(stockMain);
   const panelOut = new Uint8Array(stockPanel);

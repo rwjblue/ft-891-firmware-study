@@ -113,9 +113,11 @@
             target="_blank"
             rel="noopener"
             class="btn btn-ghost btn-lg"
-          >Flash with 891flash ↗</a>
+          >Radio-tested mods at 891flash ↗</a>
         </div>
         <p class="hero-trust">
+          891flash ships upstream mods tested on radios. Lab mods from <code>ft-891-patches</code>
+          are simulator-only and await bench tests. The Recommended Pack is not a flash list.
           No Yaesu firmware is hosted here. Drop the official Yaesu <code>.ZIP</code> update from
           your computer — everything runs privately in your browser and never touches your radio.
         </p>
@@ -167,7 +169,7 @@
       <div class="metric-card">
         <div class="metric-val">Everyday Pack</div>
         <div class="metric-lbl">Recommended Mod Bundle</div>
-        <div class="metric-sub">Operating mods + live ±24 kHz panadapter</div>
+        <div class="metric-sub">Compare two simulator presets</div>
       </div>
       <div class="metric-card">
         <div class="metric-val">100% Mapped</div>
@@ -194,11 +196,9 @@
         <div class="section-head section-head-row">
           <div>
             <span class="section-tag">Recommended Pack · At a Glance</span>
-            <h2>Everything Fixed in One Everyday Pack</h2>
+            <h2>Try the everyday pack in the simulator</h2>
             <p class="section-sub">
-              Compatible upgrades from <strong>Franco Venturi’s (K4VZ) <code>891flash</code></strong>
-              and <strong>Robert Jackson’s (N1RWJ) <code>ft-891-patches</code></strong> (plus an optional
-              live panadapter on real hardware). No hardware changes—runs on any stock FT-891.
+              Compare upstream mods from K4VZ with simulator-only experiments from N1RWJ.
             </p>
           </div>
           <div class="section-head-cta">
@@ -344,7 +344,8 @@
           <article class="bento-card bento-med">
             <div class="bento-top">
               <div class="bento-badges">
-                <span class="status-badge badge-bench">Radio Tested</span>
+                <span class="status-badge badge-bench">Band: Radio Tested</span>
+                <span class="status-badge badge-cpu">Dial: Sim Only</span>
                 <span class="callsign-tag callsign-k4vz" title="Franco Venturi (K4VZ) · fventuri/891flash">K4VZ</span>
               </div>
               <span class="bento-meta">2 Fast-Tuning Mods</span>
@@ -388,29 +389,12 @@
             </p>
           </article>
 
-          <!-- 8. FC-50 WAIT Defer + DSP-FFT Panadapter Bonus -->
           <article class="bento-card bento-med">
-            <div class="bento-top">
-              <div class="bento-badges">
-                <span class="status-badge badge-bench">Radio Tested</span>
-                <span class="callsign-tag callsign-k4vz" title="Franco Venturi (K4VZ) · fventuri/891flash">K4VZ</span>
-              </div>
-              <span class="bento-meta">ATU Polish + DSP Bonus</span>
-            </div>
-            <div class="bento-visual bento-scope" aria-hidden="true">
-              <span style="height:26%"></span><span style="height:34%"></span><span style="height:28%"></span>
-              <span style="height:55%"></span><span style="height:82%"></span><span style="height:42%"></span>
-              <span style="height:25%"></span><span style="height:30%"></span><span style="height:68%"></span>
-              <span style="height:96%"></span><span style="height:64%"></span><span style="height:32%"></span>
-              <span style="height:24%"></span><span style="height:48%"></span><span style="height:30%"></span>
-              <span style="height:22%"></span>
-            </div>
-            <h3>FC-50 Clean Tuning + ±24 kHz Scope</h3>
-            <p>
-              Hides the FC-50 <code>WAIT</code> banner while spinning the VFO so you can read your
-              frequency, and pairs cleanly on real radios with Franco’s live <strong>±24 kHz DSP-FFT
-              Panadapter</strong> over USB CAT.
-            </p>
+            <span class="section-tag">Excluded from the pack</span>
+            <h3>FC-50 WAIT Defer and DSP scope</h3>
+            <p>Upstream <a href="https://github.com/fventuri/891flash/issues/6">WAIT Defer</a>
+              can hide tuner status permanently, and the <a href="https://github.com/fventuri/891flash/issues/7">scope</a>
+              overlaps live MAIN RAM. The fork fixes still need bench tests.</p>
           </article>
         </div>
 
@@ -421,9 +405,8 @@
             installs alongside the others with no overlapping edits, and the full combo boots
             and runs together in our simulator. <strong>Radio Tested</strong> mods from
             <code>fventuri/891flash</code> are already proven on real FT-891 radios;
-            <strong>Simulator Tested</strong> mods from <code>rwjblue/ft-891-patches</code> have
-            only been verified in simulation so far and have not yet been bench-tested on physical
-            hardware.
+            <strong>Sim Only</strong> covers the fork’s Quick Dial and WAIT fixes and the lab
+            mods from <code>rwjblue/ft-891-patches</code>. These await physical bench tests.
           </div>
         </div>
 
@@ -521,8 +504,7 @@
             <h3>fventuri/891flash</h3>
             <p>
               Franco Venturi’s browser-based WebSerial flasher, headless Raspberry Pi CLI, custom
-              boot-logo tool, and 7 radio-tested community mods including Voltmeter and the ±24 kHz
-              DSP-FFT Panadapter.
+              boot-logo tool, and community mods including Voltmeter and Band Up/Down.
             </p>
             <span class="repo-link">Download 891flash Releases →</span>
           </a>

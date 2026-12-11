@@ -34,5 +34,21 @@
         }
       ]
     }
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748568,
+        "end": 16748586,
+        "note": "2 B RAM cache magic ('PR' 0x5052) + 4 B picker state (ui_mode, cursor, timer, populated_mask) + 12 B FRAM header scratch"
+      }
+    ],
+    "fram": [
+      {
+        "start": 22544,
+        "end": 23392,
+        "note": "4 operating profile slots x 212 B (12 B header/toggles + 200 B numbered menu snapshot)"
+      }
+    ]
   }
 }

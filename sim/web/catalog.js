@@ -2,19 +2,19 @@
  * Curated catalog of open-source Yaesu FT-891 firmware mods and
  * Recommended Pack presets spanning fventuri/891flash and rwjblue/ft-891-patches.
  *
- * Clean-room MIT metadata. Upstream fventuri/891flash patches are fetched
- * directly from GitHub Raw at a pinned release commit in the user's browser;
+ * Clean-room MIT metadata. 891flash patches are fetched
+ * directly from GitHub Raw at the pinned combined-fixes commit in the user's browser;
  * rwjblue/ft-891-patches public-mode JSONs (zero stock expect bytes) are
  * bundled under ./patches/.
  */
 
-export const FLASH_891_COMMIT = "80c6c2838abe86ac4e0b9ad85d46b2265f705943";
-export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/fventuri/891flash/${FLASH_891_COMMIT}/patches`;
-export const FLASH_891_TREE_BASE = `https://github.com/fventuri/891flash/tree/${FLASH_891_COMMIT}`;
+export const FLASH_891_COMMIT = "8f1286cfaae28bccdd0a60c2910ee3d6443c0dd6";
+export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_COMMIT}/patches`;
+export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_COMMIT}`;
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/main";
 
 export const PATCH_CATALOG = Object.freeze([
-  // ── fventuri/891flash (radio-tested community mods) ───────────────────────
+  // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
   {
     id: "voltmeter",
     name: "Live Supply Voltage",
@@ -64,11 +64,11 @@ export const PATCH_CATALOG = Object.freeze([
     name: "Fine Quick-Dial Steps",
     shortName: "Fine Quick Dial",
     author: "Franco Venturi (K4VZ)",
-    repo: "fventuri/891flash",
+    repo: "rwjblue/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/quickdial`,
     boards: ["Main"],
-    status: "bench",
-    statusLabel: "Radio Tested",
+    status: "cpu",
+    statusLabel: "Sim Only",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
@@ -83,22 +83,23 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "waitdefer",
     name: "FC-50 WAIT Defer",
-    shortName: "FC-50 WAIT Defer",
+    shortName: "WAIT Defer (opt-in)",
     author: "Franco Venturi (K4VZ)",
-    repo: "fventuri/891flash",
+    repo: "rwjblue/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/waitdefer`,
     boards: ["Main"],
-    status: "bench",
-    statusLabel: "Radio Tested",
+    status: "cpu",
+    statusLabel: "Sim Only",
     category: "Display & Metering",
     simulatable: true,
-    inRecommended: true,
+    inRecommended: false,
+    recommendedNote: "Fork fix for upstream #6 · not bench-tested",
     requires: [],
     conflicts: [],
     footprint: "Main · Inert if no FC-50 attached",
     painPoint: "With an FC-50 antenna tuner connected, the WAIT banner covers the main frequency digits the entire time you spin the dial.",
-    solution: "Hides WAIT while the VFO dial is moving and brings it back once you stop tuning — keeping HI-SWR and TX protection untouched.",
-    gesture: "Attach Virtual FC-50 (or click Demo 8) and spin the VFO dial — Stock paints WAIT across the frequency while Patched stays readable.",
+    solution: "The upstream timer bug can permanently hide WAIT. This simulator uses the fork’s encoder fix; it is excluded from presets pending bench tests.",
+    gesture: "Demo 8 compares tuner behavior. WAIT Defer is opt-in for diagnosis only.",
     demoId: "fc50-waitdefer",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_waitdefer.patch.json` },
   },
@@ -151,21 +152,21 @@ export const PATCH_CATALOG = Object.freeze([
     name: "Live ±24 kHz Panadapter (DSP-FFT)",
     shortName: "DSP-FFT Panadapter",
     author: "Franco Venturi (K4VZ)",
-    repo: "fventuri/891flash",
+    repo: "rwjblue/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/scope`,
     boards: ["Main", "DSP"],
-    status: "bench",
-    statusLabel: "Radio Tested",
+    status: "untested",
+    statusLabel: "Not bench-tested",
     category: "Panadapter",
     simulatable: false,
-    inRecommended: true,
-    recommendedNote: "Real-radio DSP bonus — works alongside the full pack",
+    inRecommended: false,
+    recommendedNote: "Fork relocation for upstream #7 · excluded from presets",
     requires: [],
     conflicts: [],
     footprint: "Main + DSP · 512-bin spectrum over USB (~5–6 fps)",
     painPoint: "Stock FT-891 has no live waterfall or spectrum output over its USB CAT cable.",
     solution: "Adds a live 1024-point FFT inside the radio’s DSP (with built-in 3 kHz comb-noise cleanup) and a new ZS CAT command for a ±24 kHz panadapter.",
-    gesture: "Real hardware only (not simulated in browser): install via 891flash and run the companion scope viewer.",
+    gesture: "DSP is not simulated here. The relocation off live MAIN RAM still needs bench verification.",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_scope.patch.json` },
   },
 
@@ -402,12 +403,11 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     shortLabel: "★ Recommended (2-Page)",
     badge: "Best All-Around",
     description:
-      "Our favorite everyday combo: Franco’s radio-tested Voltmeter, Band Up/Down, Fine Quick Dial, and FC-50 WAIT Defer paired with [F]-Shift Favorites, Live Power MULTI, Operating Profiles, 5 W Quick Tune, Smart ATAS Tune, Dual TX Meters, Per-Band Filters, DATA 3 kHz Default, and 2-Page Soft Keys.",
+      "Our favorite everyday combo: Franco’s radio-tested Voltmeter and Band Up/Down plus the simulator-only Fine Quick Dial fix paired with [F]-Shift Favorites, Live Power MULTI, Operating Profiles, 5 W Quick Tune, Smart ATAS Tune, Dual TX Meters, Per-Band Filters, DATA 3 kHz Default, and 2-Page Soft Keys.",
     patchIds: [
       "voltmeter",
       "bandupdown",
       "quickdial_fine",
-      "waitdefer",
       "key-bus",
       "menu-favorites",
       "softkey-pages",
@@ -431,7 +431,6 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
       "voltmeter",
       "bandupdown",
       "quickdial_fine",
-      "waitdefer",
       "modekeys",
       "key-bus",
       "menu-favorites",
@@ -454,8 +453,6 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     patchIds: [
       "voltmeter",
       "bandupdown",
-      "quickdial_fine",
-      "waitdefer",
       "modekeys",
       "ifshift_preserve",
     ],

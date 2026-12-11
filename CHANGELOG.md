@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Check uploaded patch identities and allocation conflicts, reject out-of-flash S-records, pin the 891flash fork fixes, remove WAIT Defer from presets and label simulator-only mods.
 - Separate receive, load and antenna bench tests, document update and recovery checks, and retain allocation claims in `build-patch` with opt-in `--overwrite`.
 - Recover the MAIN word-selector switch, distinguish truncated Ghidra output, and correct PANEL fixture, SWR calibration, tick and DSP reset annotations.
 - Correct H8SX immediate and indexed decoding, signed division flags, RAM bounds, watchdog timing, FRAM protection and low-power tuner feedback. Add optional ELF write and stack guards.
