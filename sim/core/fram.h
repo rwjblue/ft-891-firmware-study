@@ -25,8 +25,10 @@ extern "C" {
 #define FT891_FRAM_PIN_MISO 0x10u /* PF4: master in, slave out */
 
 /* Well-known power-state marker checked by MAIN boot_power_state_check (0x000928). */
-#define FT891_FRAM_ADDR_POWER_STATE 0x0008u
-#define FT891_FRAM_POWER_ON_MAGIC   0xa5u
+#define FT891_FRAM_ADDR_POWER_STATE  0x0008u
+#define FT891_FRAM_POWER_ON_MAGIC    0xa5u
+/* Alignment flag loaded into cal_tx_led_and_misc (0xff8ba5); 0xff inhibits TX carrier/meters. */
+#define FT891_FRAM_ADDR_CAL_TX_READY 0x000du
 
 enum ft891_fram_state {
     FT891_FRAM_IDLE = 0,

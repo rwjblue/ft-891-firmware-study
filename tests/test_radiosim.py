@@ -377,13 +377,17 @@ class RadioSimTests(unittest.TestCase):
             # CAT echo check ('A' -> 'B', ';' -> '<')
             self.assertEqual(sim.cat("A;", wait_ms=20), "B<")
 
-            # FRAM persistence across power_cycle
+            # FRAM persistence across power_cycle (and TX-ready calibration seed at 0x000d)
             fram = bytearray(sim.fram_bytes())
             self.assertEqual(len(fram), FRAM_SIZE)
+            self.assertEqual(fram[0x0008], 0xA5)
+            self.assertEqual(fram[0x000D], 0x00)
             fram[0x1234] = 0xAB
+            fram[0x000D] = 0x42
             sim.load_fram(bytes(fram))
             sim.power_cycle()
             self.assertEqual(sim.fram_bytes()[0x1234], 0xAB)
+            self.assertEqual(sim.fram_bytes()[0x000D], 0x42)
             sim.boot_to_operating(timeout_ms=200, poll_ms=10)
 
             # TUI controller interactions (no curses TTY required)
