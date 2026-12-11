@@ -2317,6 +2317,32 @@ async function runGuidedDemo(demoId) {
       "Pressed [F] + [A/B]: Patched keys a clean 5 W CW tune carrier with live SWR + PO meters (0 V DC coax bias, 10 s auto-stop) while Stock ignores the chord — tapping any key stops TX cleanly!",
       "ok"
     );
+  } else if (demoId === "atas-tune") {
+    showInspector("vm");
+    if (state.hasPatched && state.viewMode !== "both") {
+      setViewMode("both");
+    }
+    const atasChk = $("chk-atas");
+    const fc50Chk = $("chk-fc50");
+    if (fc50Chk && fc50Chk.checked) {
+      fc50Chk.checked = false;
+      state.fc50Booted = false;
+    }
+    if (atasChk && !atasChk.checked) {
+      atasChk.checked = true;
+      applyMetersToActiveSlots();
+    }
+    const demoSlots = targetSlots("shared");
+    for (const s of demoSlots) {
+      scheduleHold(s, KEY_IDS.F, 0, 750);
+      scheduleHold(s, KEY_IDS.VM, 320, 150);
+      scheduleHold(s, KEY_IDS.F, 1200, 750);
+      scheduleHold(s, KEY_IDS.VM, 1520, 150);
+    }
+    setGuidedNote(
+      "Attached Virtual ATAS-120A and pressed [F] + [V/M] twice: Patched cycles persisted ATAS SWR stop targets (ATAS SWR<=1.8 → ATAS SWR<=2.0) live on screen for 40 m soft-landing, while Stock ignores the chord!",
+      "ok"
+    );
   } else if (demoId === "fc50-waitdefer") {
     showInspector("fc50");
     if (state.hasPatched && state.viewMode !== "both") {
@@ -2783,6 +2809,7 @@ async function init() {
       profiles: "Operating Profiles ([F] + QMB)",
       "fc50-waitdefer": "FC-50 WAIT Defer",
       "quick-tune": "5 W Quick Tune ([F] + A/B)",
+      "atas-tune": "ATAS SWR Target ([F] + V/M)",
     };
     const parts = [];
     if (initialQuery.note) parts.push(initialQuery.note);

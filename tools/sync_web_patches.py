@@ -18,6 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 WEB_PATCHES_DIR = REPO_ROOT / "sim" / "web" / "patches"
 
 BUNDLED_PATCH_IDS: tuple[str, ...] = (
+    "atas-tune",
     "band-filters",
     "data-wide-default",
     "dual-tx-meter",

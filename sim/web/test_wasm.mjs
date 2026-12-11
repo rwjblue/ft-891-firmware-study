@@ -495,6 +495,9 @@ function testCatalogAndBundledPatches() {
   const rQt = togglePatchSelection(new Set(), "quick-tune", true);
   assert.equal(rQt.nextIds.has("key-bus"), true);
   assert.equal(rQt.nextIds.has("quick-tune"), true);
+  const rAt = togglePatchSelection(new Set(), "atas-tune", true);
+  assert.equal(rAt.nextIds.has("key-bus"), true);
+  assert.equal(rAt.nextIds.has("atas-tune"), true);
 
   // Enabling modekeys must swap out softkey-pages
   const r2 = togglePatchSelection(new Set(["key-bus", "softkey-pages"]), "modekeys", true);
@@ -510,7 +513,7 @@ function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = PATCH_CATALOG.filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 9);
+  assert.equal(localPatches.length, 10);
   const seenOffsets = { main: new Set(), panel: new Set() };
   const localPatchObjs = [];
   for (const p of localPatches) {
@@ -531,12 +534,12 @@ function testCatalogAndBundledPatches() {
     }
   }
   validatePatchStackMetadata(localPatchObjs);
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 14);
 
   // URL query parameter resolution for deep links into simulator.html
   const qDefault = resolveSelectionFromQuery("");
   assert.equal(qDefault.hasExplicitSelection, false);
-  assert.equal(qDefault.patchIds.size, 13);
+  assert.equal(qDefault.patchIds.size, 14);
   assert.equal(qDefault.view, null);
   assert.equal(qDefault.theme, null);
 
@@ -560,7 +563,7 @@ function testCatalogAndBundledPatches() {
 
   const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus&demo=bogus");
   assert.equal(qUnknown.hasExplicitSelection, false);
-  assert.equal(qUnknown.patchIds.size, 13);
+  assert.equal(qUnknown.patchIds.size, 14);
   assert.equal(qUnknown.view, null);
   assert.equal(qUnknown.theme, null);
   assert.equal(qUnknown.demo, null);
@@ -581,6 +584,11 @@ function testCatalogAndBundledPatches() {
   assert.equal(qQuickTune.patchIds.has("quick-tune"), true);
   assert.equal(qQuickTune.patchIds.has("data-wide-default"), true);
   assert.equal(qQuickTune.demo, "quick-tune");
+  const qAtas = resolveSelectionFromQuery("?mods=atas-tune&demo=atas-tune");
+  assert.equal(qAtas.hasExplicitSelection, true);
+  assert.equal(qAtas.patchIds.has("key-bus"), true);
+  assert.equal(qAtas.patchIds.has("atas-tune"), true);
+  assert.equal(qAtas.demo, "atas-tune");
 }
 
 function makeMockIndexedDb() {
@@ -690,7 +698,9 @@ function testControlsMetaAndKeyboard() {
   assert.equal(fc50Patched.sublabel, "WAIT DEFER");
   assert.match(fc50Patched.patched, /WAIT/);
   assert.equal(getControlInfo("fc50", empty).modEnhanced, false);
-  assert.equal(getControlInfo("atas", rec).sublabel, "40m–6m WHIP");
+  assert.equal(getControlInfo("atas", rec).sublabel, "SOFT LAND");
+  assert.equal(getControlInfo("atas", empty).sublabel, "40m–6m WHIP");
+  assert.equal(getControlInfo("vm", rec).shiftSublabel, "ATAS");
   assert.equal(getControlInfo("cw-dot", rec).sublabel, "IO_PORT2");
   assert.equal(getControlInfo("cw-dash", rec).label, "CW Dash Paddle");
   assert.equal(getControlInfo("rfsql", rec).sublabel, "ENC3");
@@ -735,7 +745,7 @@ function testControlsMetaAndKeyboard() {
 function testSimHelpersMissionsAndSignals() {
   assert.ok(SIGNAL_PRESETS.length >= 5);
   assert.equal(ONBOARDING_SCENES.length, 4);
-  assert.equal(HANDS_ON_MISSIONS.length, 7);
+  assert.equal(HANDS_ON_MISSIONS.length, 8);
 
   // Ham-unit signal formatters
   assert.equal(formatSMeter(0), "S0 (0%)");
@@ -749,7 +759,7 @@ function testSimHelpersMissionsAndSignals() {
 
   // Mission filtering by active mod pack
   const rec = new Set(DISTRIBUTION_PRESETS[0].patchIds);
-  assert.equal(getActiveMissions(rec).length, 7);
+  assert.equal(getActiveMissions(rec).length, 8);
   assert.equal(getActiveMissions(new Set()).length, 0);
   assert.equal(getActiveMissions(new Set(["dual-tx-meter"])).length, 1);
 
@@ -833,6 +843,7 @@ function testSimHelpersMissionsAndSignals() {
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 4, fHeld: true }, rec, completed), ["flip-softkeys"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 6, fHeld: true }, rec, completed), ["open-profiles"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 10, fHeld: true }, rec, completed), ["quick-tune"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 9, fHeld: true }, rec, completed), ["atas-tune"]);
 }
 
 function testWalkthroughChapters() {

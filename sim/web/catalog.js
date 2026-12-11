@@ -367,6 +367,28 @@ export const PATCH_CATALOG = Object.freeze([
     demoId: "quick-tune",
     source: { type: "local", url: "./patches/quick-tune.patch.json" },
   },
+  {
+    id: "atas-tune",
+    name: "Smart ATAS-120A Tuning (40 m Soft-Landing)",
+    shortName: "Smart ATAS Tune",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/atas-tune/README.md`,
+    boards: ["Main"],
+    status: "cpu",
+    statusLabel: "Simulator Tested",
+    category: "Front-Panel Controls",
+    simulatable: true,
+    inRecommended: true,
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "Main · < 2.8:1 capture · pulsed 40 m landing · 2 B FRAM",
+    painPoint: "Stock ATAS-120A tuning runs full-speed past the sharp 40 m SWR valley (overshooting to 3:1) and blows past marginal ~2.2:1 ground planes into a 2-minute runaway cycle.",
+    solution: "Widens coarse capture to < 2.8:1, brakes immediately, crawls in band-aware pulsed micro-steps (20 ms on 40 m / 40 ms on 30 m–6 m) with 1-tap reverse step-back, and lets you cycle a FRAM-saved SWR target on [F]+[V/M] (1.5 / 1.8 / 2.0 / MIN / 1.3:1) with stock overcurrent safety untouched.",
+    gesture: "Hold [F] and tap [V/M] to cycle the ATAS SWR target (1.5 / 1.8 / 2.0 / MIN / 1.3:1) with a live operating-screen banner.",
+    demoId: "atas-tune",
+    source: { type: "local", url: "./patches/atas-tune.patch.json" },
+  },
 ]);
 
 export const PATCH_BY_ID = Object.freeze(
@@ -380,7 +402,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     shortLabel: "★ Recommended (2-Page)",
     badge: "Best All-Around",
     description:
-      "Our favorite everyday combo: Franco’s radio-tested Voltmeter, Band Up/Down, Fine Quick Dial, and FC-50 WAIT Defer paired with [F]-Shift Favorites, Live Power MULTI, Operating Profiles, 5 W Quick Tune, Dual TX Meters, Per-Band Filters, DATA 3 kHz Default, and 2-Page Soft Keys.",
+      "Our favorite everyday combo: Franco’s radio-tested Voltmeter, Band Up/Down, Fine Quick Dial, and FC-50 WAIT Defer paired with [F]-Shift Favorites, Live Power MULTI, Operating Profiles, 5 W Quick Tune, Smart ATAS Tune, Dual TX Meters, Per-Band Filters, DATA 3 kHz Default, and 2-Page Soft Keys.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -392,6 +414,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
       "idle-multi",
       "profiles",
       "quick-tune",
+      "atas-tune",
       "dual-tx-meter",
       "band-filters",
       "data-wide-default",
@@ -415,6 +438,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
       "idle-multi",
       "profiles",
       "quick-tune",
+      "atas-tune",
       "dual-tx-meter",
       "band-filters",
       "data-wide-default",
@@ -450,6 +474,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
       "idle-multi",
       "profiles",
       "quick-tune",
+      "atas-tune",
       "dual-tx-meter",
       "band-filters",
       "data-wide-default",
@@ -518,6 +543,7 @@ const VALID_DEMOS = new Set([
   "profiles",
   "fc50-waitdefer",
   "quick-tune",
+  "atas-tune",
 ]);
 
 /**
