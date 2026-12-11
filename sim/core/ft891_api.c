@@ -84,12 +84,54 @@ void ft891_sim_turn_multi(struct ft891_sim *sim, int32_t delta)
     ft891_board_turn_multi(&sim->board, delta);
 }
 
+void ft891_sim_turn_enc3(struct ft891_sim *sim, int32_t delta)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_turn_enc3(&sim->board, delta);
+}
+
+void ft891_sim_set_af_pot(struct ft891_sim *sim, uint8_t val)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_af_pot(&sim->board, val);
+}
+
 void ft891_sim_set_ptt(struct ft891_sim *sim, int mic_ptt, int data_ptt)
 {
     if (sim == NULL) {
         return;
     }
     ft891_board_set_ptt(&sim->board, mic_ptt, data_ptt);
+}
+
+void ft891_sim_set_cw_key(struct ft891_sim *sim, int dot, int dash, int tx_req)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_cw_key(&sim->board, dot, dash, tx_req);
+}
+
+void ft891_sim_set_fc50(struct ft891_sim *sim, int attached, uint32_t wait_ms)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_fc50(&sim->board, attached, wait_ms);
+}
+
+void ft891_sim_set_wdt_timeout(struct ft891_sim *sim,
+                               uint32_t main_timeout_ms,
+                               uint32_t panel_timeout_ms)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_wdt_timeout(&sim->board, main_timeout_ms, panel_timeout_ms);
 }
 
 void ft891_sim_set_meters(struct ft891_sim *sim,
@@ -202,6 +244,19 @@ void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *
     out->fram_write_count = b->fram.write_count;
     out->sci5_tx_total = b->main_sci5.tx_total;
     out->sci4_panel_tx_total = b->panel_sci4.tx_total;
+    out->main_insns = b->main_mcu.cpu.insns;
+    out->panel_insns = b->panel_mcu.cpu.insns;
+    out->main_wdt_kicks = b->main_mcu.wdt.kick_count;
+    out->panel_wdt_kicks = b->panel_mcu.wdt.kick_count;
+    out->main_wdt_max_gap_ms = b->main_mcu.wdt.max_gap_ms;
+    out->panel_wdt_max_gap_ms = b->panel_mcu.wdt.max_gap_ms;
+    out->main_wdt_overflows = b->main_mcu.wdt.overflow_count;
+    out->panel_wdt_overflows = b->panel_mcu.wdt.overflow_count;
+    out->fc50_cmd_count = b->fc50.cmd_count;
+    out->main_wdt_enabled = (b->main_mcu.wdt.tcsr & 0x20u) ? 1u : 0u;
+    out->panel_wdt_enabled = (b->panel_mcu.wdt.tcsr & 0x20u) ? 1u : 0u;
+    out->fc50_attached = b->fc50.attached;
+    out->fc50_wait_active = b->fc50.wait_active;
 }
 
 void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out)

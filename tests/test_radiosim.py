@@ -485,6 +485,327 @@ class RadioSimTests(unittest.TestCase):
             self.assertEqual(sim2.cat("C;", wait_ms=20), "D<")
             self.assertEqual(sim2.status().sim_ms, 30)
 
+    def test_wdt_cw_enc3_af_pot_and_fc50_api(self) -> None:
+        # Synthetic MAIN + PANEL images exercising WDT, CW key (IO_PORT2),
+        # FC-50 (IO_PORTI + SCI6), enc3 (0xfffb26), and PANEL AN0.
+        main_rom = bytearray(b"\xff" * 0x1000)
+        panel_rom = bytearray(b"\xff" * 0x1000)
+        struct.pack_into(">I", main_rom, 0, 0x000400)
+        struct.pack_into(">I", main_rom, 88 * 4, 0x000500)
+        struct.pack_into(">I", panel_rom, 0, 0x000400)
+        struct.pack_into(">I", panel_rom, 101 * 4, 0x000500)
+
+        mcode = bytes(
+            [
+                0x7A,
+                0x07,
+                0x00,
+                0xFF,
+                0xBF,
+                0x00,
+                0x01,
+                0x7D,
+                0x48,
+                0x20,
+                0x00,
+                0xFF,
+                0xFF,
+                0x32,
+                0x01,
+                0x7D,
+                0x48,
+                0x50,
+                0x00,
+                0xFF,
+                0xFD,
+                0x4B,
+                0x01,
+                0x7D,
+                0x48,
+                0x01,
+                0x00,
+                0xFF,
+                0xFF,
+                0xC4,
+                0x01,
+                0x7D,
+                0x48,
+                0x01,
+                0x00,
+                0xFF,
+                0xFF,
+                0xBC,
+                # Arm WDT (TCSR=0x26) + enable SCI6 TX/RX + send 0xff, 0xf0, 0x01, 0x02
+                0x79,
+                0x00,
+                0xA5,
+                0x26,
+                0x6B,
+                0xA0,
+                0x00,
+                0xFF,
+                0xFF,
+                0xA4,
+                0x01,
+                0x7D,
+                0x48,
+                0x30,
+                0x00,
+                0xFF,
+                0xF6,
+                0x12,
+                0x01,
+                0x7D,
+                0x48,
+                0xFF,
+                0x00,
+                0xFF,
+                0xF6,
+                0x13,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xF6,
+                0x14,
+                0x01,
+                0x7D,
+                0x48,
+                0xF0,
+                0x00,
+                0xFF,
+                0xF6,
+                0x13,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xF6,
+                0x14,
+                0x01,
+                0x7D,
+                0x48,
+                0x01,
+                0x00,
+                0xFF,
+                0xF6,
+                0x13,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xF6,
+                0x14,
+                0x01,
+                0x7D,
+                0x48,
+                0x02,
+                0x00,
+                0xFF,
+                0xF6,
+                0x13,
+                0x01,
+                0x7D,
+                0x48,
+                0x00,
+                0x00,
+                0xFF,
+                0xF6,
+                0x14,
+                0x01,
+                0x41,
+                0x07,
+                0x00,
+                # loop at 0x0400 + 6 + 32 + 10 + 72 + 4 = 0x047c:
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0xFF,
+                0x41,  # io_port2 -> 0xff2100
+                0x6A,
+                0xA8,
+                0x00,
+                0xFF,
+                0x21,
+                0x00,
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0xFB,
+                0xA1,  # io_porti -> 0xff2101
+                0x6A,
+                0xA8,
+                0x00,
+                0xFF,
+                0x21,
+                0x01,
+                0x01,
+                0x80,  # sleep (no kick in loop -> tests WDT timeout!)
+                0x5A,
+                0x00,
+                0x04,
+                0x7C,
+            ]
+        )
+        pcode = bytes(
+            [
+                0x7A,
+                0x07,
+                0x00,
+                0xFF,
+                0xBF,
+                0x00,
+                0x01,
+                0x7D,
+                0x48,
+                0x20,
+                0x00,
+                0xFF,
+                0xFF,
+                0x32,
+                0x01,
+                0x7D,
+                0x48,
+                0x03,
+                0x00,
+                0xFF,
+                0xFD,
+                0x4C,
+                0x01,
+                0x7D,
+                0x48,
+                0x01,
+                0x00,
+                0xFF,
+                0xFF,
+                0xF4,
+                0x01,
+                0x7D,
+                0x48,
+                0x08,
+                0x00,
+                0xFF,
+                0xFF,
+                0xBC,
+                0x79,
+                0x00,
+                0xA5,
+                0x26,
+                0x6B,
+                0xA0,
+                0x00,
+                0xFF,
+                0xFF,
+                0xA4,
+                0x01,
+                0x41,
+                0x07,
+                0x00,
+                # loop at 0x0434:
+                0x79,
+                0x00,
+                0x5A,
+                0x00,
+                0x6B,
+                0xA0,
+                0x00,
+                0xFF,
+                0xFF,
+                0xA4,  # kick PANEL WDT
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0xFB,
+                0x27,  # enc3 low -> 0xff2100
+                0x6A,
+                0xA8,
+                0x00,
+                0xFF,
+                0x21,
+                0x00,
+                0x01,
+                0x7D,
+                0x48,
+                0x20,
+                0x00,
+                0xFF,
+                0xFF,
+                0xA0,  # ADC AN0
+                0x6A,
+                0x28,
+                0x00,
+                0xFF,
+                0xFF,
+                0x90,  # ADDRA hi -> 0xff2101
+                0x6A,
+                0xA8,
+                0x00,
+                0xFF,
+                0x21,
+                0x01,
+                0x01,
+                0x80,
+                0x5A,
+                0x00,
+                0x04,
+                0x34,
+            ]
+        )
+        main_rom[0x0400 : 0x0400 + len(mcode)] = mcode
+        main_rom[0x0500:0x0502] = bytes([0x56, 0x70])
+        panel_rom[0x0400 : 0x0400 + len(pcode)] = pcode
+        panel_rom[0x0500:0x0502] = bytes([0x56, 0x70])
+
+        from ft891study.radiosim import SimFaultError
+
+        with RadioSim(bytes(main_rom), bytes(panel_rom)) as sim:
+            with self.assertRaises(ValueError):
+                sim.set_af_pot(256)
+            with self.assertRaises(ValueError):
+                sim.set_fc50(attached=True, wait_ms=-1)
+            with self.assertRaises(ValueError):
+                sim.set_wdt_timeout(main_ms=-1)
+
+            sim.set_fc50(attached=True, wait_ms=20)
+            sim.reset()
+            sim.set_cw_key(dot=True, dash=False, tx_req=True)
+            sim.set_af_pot(0xA4)
+            sim.turn_enc3(3, step_ms=2)
+
+            st = sim.status()
+            self.assertGreater(st.main_insns, 0)
+            self.assertGreater(st.panel_insns, 0)
+            self.assertTrue(st.main_wdt_enabled)
+            self.assertTrue(st.panel_wdt_enabled)
+            self.assertGreaterEqual(st.panel_wdt_kicks, 3)
+            self.assertTrue(st.fc50_attached)
+            self.assertTrue(st.fc50_wait_active)
+            self.assertEqual(st.fc50_cmd_count, 1)
+            self.assertEqual(sim.read_main_ram(0xFF2100), (~(0x08 | 0x40)) & 0xFF)
+            self.assertEqual(sim.read_main_ram(0xFF2101), 0xF9)
+            self.assertEqual(sim.read_panel_ram(0xFF2100), 3)
+            self.assertEqual(sim.read_panel_ram(0xFF2101), 0xA4)
+
+            # Finish FC-50 wait
+            sim.step_ms(20)
+            self.assertFalse(sim.status().fc50_wait_active)
+
+            # Enable strict MAIN WDT timeout -> must raise SimFaultError with status=5
+            sim.set_wdt_timeout(main_ms=5, panel_ms=0)
+            with self.assertRaises(SimFaultError) as ctx:
+                sim.step_ms(20)
+            self.assertEqual(ctx.exception.status.main_status, 5)
+            self.assertEqual(ctx.exception.status.main_wdt_overflows, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

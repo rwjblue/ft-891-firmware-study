@@ -38,6 +38,7 @@ extern "C" {
 
 #define FT891_SCI_FIFO_SIZE   512u
 #define FT891_CAT_FIFO_SIZE   512u
+#define FT891_FC50_FIFO_SIZE  32u
 
 /* Front-panel key IDs matching PANEL 01-01 / MAIN 01-10 key matrix (0..12) */
 enum ft891_key_id {
@@ -91,8 +92,40 @@ struct ft891_sci {
     uint32_t rx_total;
 };
 
+/* Per-MCU H8SX/1653 Watchdog Timer (WDT: 0xffffa4..0xffffa7) */
+struct ft891_wdt {
+    uint8_t tcsr;            /* Bit 5 (0x20) = TME (timer enable) */
+    uint8_t tcnt;            /* Counter written via 0x5axx password */
+    uint8_t rstcsr;          /* Reset control/status register */
+    uint8_t _pad;
+    uint32_t kick_count;     /* Number of 0x5axx TCNT reload writes */
+    uint32_t ms_since_kick;  /* Elapsed ms while TME=1 since last kick/enable */
+    uint32_t max_gap_ms;     /* Peak ms_since_kick observed while TME=1 */
+    uint32_t overflow_count; /* Number of times timeout_ms was exceeded */
+    uint32_t timeout_ms;     /* 0 = passive telemetry only; >0 = fault on expiry */
+};
+
+/* Virtual FC-50 external antenna tuner on MAIN SCI6 (0xfff610..0xfff616) */
+struct ft891_fc50 {
+    uint8_t attached;        /* 1 = FC-50 present (clears MAIN IO_PORTI bit 2) */
+    uint8_t wait_active;     /* 1 = WAIT in progress between 0xa0 and 0xa1 */
+    uint8_t rx_len;          /* Accumulated bytes in current 3-byte frame */
+    uint8_t last_cmd;        /* Last completed command opcode (0xf0..0xf3) */
+    uint8_t rx_buf[3];
+    uint8_t _pad;
+    uint32_t wait_ms;        /* Delay in ms between 0xa0 (busy) and 0xa1 (done) */
+    uint32_t pending_done_ms;/* Remaining ms before queuing 0xa1 */
+    uint32_t cmd_count;      /* Total completed 3-byte FC-50 commands received */
+    uint8_t tx_fifo[FT891_FC50_FIFO_SIZE];
+    uint16_t tx_head;
+    uint16_t tx_tail;
+    uint16_t tx_count;
+    uint16_t _pad2;
+};
+
 struct ft891_mcu {
     struct h8sx_cpu cpu;
+    struct ft891_wdt wdt;
     uint8_t flash[FT891_FLASH_SIZE];
     uint8_t ram[FT891_RAM_SIZE];
     uint8_t io_ext[FT891_IO_EXT_SIZE];
@@ -105,11 +138,13 @@ struct ft891_board {
     struct ft891_mcu panel_mcu;
     struct ft891_fram fram;
     struct ft891_dsp_mock dsp;
+    struct ft891_fc50 fc50;
 
     struct ft891_sci main_sci5;  /* MAIN <-> PANEL */
     struct ft891_sci panel_sci4; /* PANEL <-> MAIN */
     struct ft891_sci main_sci2;  /* MAIN <-> DSP */
     struct ft891_sci main_sci4;  /* MAIN <-> CAT */
+    struct ft891_sci main_sci6;  /* MAIN <-> FC-50 external tuner */
 
     /* Host-side CAT RX/TX rings (host -> MAIN, MAIN -> host) */
     uint8_t cat_out[FT891_CAT_FIFO_SIZE];
@@ -121,6 +156,9 @@ struct ft891_board {
     uint32_t key_mask;       /* bit k = 1 when key k is pressed */
     uint8_t mic_ptt;         /* 1 = keyed (MAIN io_port2 bit 7 active-low) */
     uint8_t data_ptt;        /* 1 = keyed (MAIN io_port2 bit 4 active-low) */
+    uint8_t cw_dot;          /* 1 = keyed (MAIN io_port2 bit 3 active-low) */
+    uint8_t cw_dash;         /* 1 = keyed (MAIN io_port2 bit 2 active-low) */
+    uint8_t tx_req;          /* 1 = keyed (MAIN io_port2 bit 6 active-low) */
     uint8_t dc_power_good;   /* 1 = 13.8V present (default 1) */
 
     uint16_t enc1_count;     /* Main VFO dial counter (PANEL io_tpu_tcnt_1) */
@@ -169,7 +207,14 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms);
 void ft891_board_set_key(struct ft891_board *b, uint32_t key_id, int pressed);
 void ft891_board_turn_main_dial(struct ft891_board *b, int32_t delta);
 void ft891_board_turn_multi(struct ft891_board *b, int32_t delta);
+void ft891_board_turn_enc3(struct ft891_board *b, int32_t delta);
+void ft891_board_set_af_pot(struct ft891_board *b, uint8_t val);
 void ft891_board_set_ptt(struct ft891_board *b, int mic_ptt, int data_ptt);
+void ft891_board_set_cw_key(struct ft891_board *b, int dot, int dash, int tx_req);
+void ft891_board_set_fc50(struct ft891_board *b, int attached, uint32_t wait_ms);
+void ft891_board_set_wdt_timeout(struct ft891_board *b,
+                                 uint32_t main_timeout_ms,
+                                 uint32_t panel_timeout_ms);
 void ft891_board_set_meters(struct ft891_board *b,
                             uint8_t smeter_raw,
                             uint8_t vdd_adc,

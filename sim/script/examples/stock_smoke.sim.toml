@@ -15,6 +15,16 @@ rx_mode_name = "LSB"
 min_cmd_count = 15
 
 [[step]]
+label = "verify MAIN and PANEL watchdog timers are active and being serviced"
+action = "assert_wdt"
+main_enabled = true
+panel_enabled = true
+min_main_kicks = 10
+min_panel_kicks = 10
+main_overflows = 0
+panel_overflows = 0
+
+[[step]]
 label = "verify CAT ID0650"
 action = "assert_cat"
 cmd = "ID;"

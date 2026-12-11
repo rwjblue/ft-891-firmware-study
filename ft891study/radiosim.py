@@ -118,6 +118,19 @@ class _CStatus(ctypes.Structure):
         ("fram_write_count", ctypes.c_uint32),
         ("sci5_tx_total", ctypes.c_uint32),
         ("sci4_panel_tx_total", ctypes.c_uint32),
+        ("main_insns", ctypes.c_uint64),
+        ("panel_insns", ctypes.c_uint64),
+        ("main_wdt_kicks", ctypes.c_uint32),
+        ("panel_wdt_kicks", ctypes.c_uint32),
+        ("main_wdt_max_gap_ms", ctypes.c_uint32),
+        ("panel_wdt_max_gap_ms", ctypes.c_uint32),
+        ("main_wdt_overflows", ctypes.c_uint32),
+        ("panel_wdt_overflows", ctypes.c_uint32),
+        ("fc50_cmd_count", ctypes.c_uint32),
+        ("main_wdt_enabled", ctypes.c_uint8),
+        ("panel_wdt_enabled", ctypes.c_uint8),
+        ("fc50_attached", ctypes.c_uint8),
+        ("fc50_wait_active", ctypes.c_uint8),
     ]
 
 
@@ -179,6 +192,19 @@ class SimStatus:
     fram_write_count: int
     sci5_tx_total: int
     sci4_panel_tx_total: int
+    main_insns: int = 0
+    panel_insns: int = 0
+    main_wdt_kicks: int = 0
+    panel_wdt_kicks: int = 0
+    main_wdt_max_gap_ms: int = 0
+    panel_wdt_max_gap_ms: int = 0
+    main_wdt_overflows: int = 0
+    panel_wdt_overflows: int = 0
+    fc50_cmd_count: int = 0
+    main_wdt_enabled: bool = False
+    panel_wdt_enabled: bool = False
+    fc50_attached: bool = False
+    fc50_wait_active: bool = False
 
     @property
     def tx_led(self) -> bool:
@@ -316,8 +342,18 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_turn_main_dial.restype = None
     lib.ft891_sim_turn_multi.argtypes = [vp, ctypes.c_int32]
     lib.ft891_sim_turn_multi.restype = None
+    lib.ft891_sim_turn_enc3.argtypes = [vp, ctypes.c_int32]
+    lib.ft891_sim_turn_enc3.restype = None
+    lib.ft891_sim_set_af_pot.argtypes = [vp, ctypes.c_uint8]
+    lib.ft891_sim_set_af_pot.restype = None
     lib.ft891_sim_set_ptt.argtypes = [vp, ctypes.c_int, ctypes.c_int]
     lib.ft891_sim_set_ptt.restype = None
+    lib.ft891_sim_set_cw_key.argtypes = [vp, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+    lib.ft891_sim_set_cw_key.restype = None
+    lib.ft891_sim_set_fc50.argtypes = [vp, ctypes.c_int, ctypes.c_uint32]
+    lib.ft891_sim_set_fc50.restype = None
+    lib.ft891_sim_set_wdt_timeout.argtypes = [vp, ctypes.c_uint32, ctypes.c_uint32]
+    lib.ft891_sim_set_wdt_timeout.restype = None
     lib.ft891_sim_set_meters.argtypes = [
         vp,
         ctypes.c_uint8,
@@ -537,8 +573,51 @@ class RadioSim:
             self._lib.ft891_sim_turn_multi(h, sign)
             self.step_ms(step_ms)
 
+    def turn_enc3(self, steps: int, *, step_ms: int = 35) -> None:
+        """Turn RF/SQL secondary encoder (`steps > 0` = CW)."""
+        h = self._check_open()
+        if steps == 0:
+            return
+        sign = 1 if steps > 0 else -1
+        for _ in range(abs(steps)):
+            self._lib.ft891_sim_turn_enc3(h, sign)
+            self.step_ms(step_ms)
+
+    def set_af_pot(self, value: int) -> None:
+        """Set PANEL AN0 AF gain potentiometer value (0..255)."""
+        if not (0 <= value <= 255):
+            raise ValueError(f"AF pot value {value} out of range 0..255")
+        self._lib.ft891_sim_set_af_pot(self._check_open(), int(value))
+
     def set_ptt(self, *, mic: bool = False, data: bool = False) -> None:
         self._lib.ft891_sim_set_ptt(self._check_open(), int(bool(mic)), int(bool(data)))
+
+    def set_cw_key(
+        self, *, dot: bool = False, dash: bool = False, tx_req: bool = False
+    ) -> None:
+        """Set active-low CW dot/dash paddle and TX-REQ inputs on MAIN IO_PORT2."""
+        self._lib.ft891_sim_set_cw_key(
+            self._check_open(),
+            int(bool(dot)),
+            int(bool(dash)),
+            int(bool(tx_req)),
+        )
+
+    def set_fc50(self, *, attached: bool = True, wait_ms: int = 250) -> None:
+        """Attach/detach the virtual FC-50 external tuner on MAIN SCI6."""
+        if wait_ms < 0:
+            raise ValueError(f"FC-50 wait_ms {wait_ms} must be >= 0")
+        self._lib.ft891_sim_set_fc50(
+            self._check_open(), int(bool(attached)), int(wait_ms)
+        )
+
+    def set_wdt_timeout(self, *, main_ms: int = 0, panel_ms: int = 0) -> None:
+        """Configure optional WDT timeout in ms (0 = passive telemetry only)."""
+        if main_ms < 0 or panel_ms < 0:
+            raise ValueError("WDT timeout_ms must be >= 0")
+        self._lib.ft891_sim_set_wdt_timeout(
+            self._check_open(), int(main_ms), int(panel_ms)
+        )
 
     def set_meters(
         self,
@@ -650,6 +729,19 @@ class RadioSim:
             fram_write_count=raw.fram_write_count,
             sci5_tx_total=raw.sci5_tx_total,
             sci4_panel_tx_total=raw.sci4_panel_tx_total,
+            main_insns=raw.main_insns,
+            panel_insns=raw.panel_insns,
+            main_wdt_kicks=raw.main_wdt_kicks,
+            panel_wdt_kicks=raw.panel_wdt_kicks,
+            main_wdt_max_gap_ms=raw.main_wdt_max_gap_ms,
+            panel_wdt_max_gap_ms=raw.panel_wdt_max_gap_ms,
+            main_wdt_overflows=raw.main_wdt_overflows,
+            panel_wdt_overflows=raw.panel_wdt_overflows,
+            fc50_cmd_count=raw.fc50_cmd_count,
+            main_wdt_enabled=bool(raw.main_wdt_enabled),
+            panel_wdt_enabled=bool(raw.panel_wdt_enabled),
+            fc50_attached=bool(raw.fc50_attached),
+            fc50_wait_active=bool(raw.fc50_wait_active),
         )
 
     def dsp_summary(self) -> DspSummary:

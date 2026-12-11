@@ -33,7 +33,8 @@ enum h8sx_status {
     H8SX_SLEEP = 1,
     H8SX_TRAPA = 2,
     H8SX_FAULT_UNIMPL = 3,
-    H8SX_FAULT_BUS = 4
+    H8SX_FAULT_BUS = 4,
+    H8SX_FAULT_WDT = 5
 };
 
 struct h8sx_cpu;

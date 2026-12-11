@@ -486,6 +486,176 @@ static void test_critical_section_loop_cannot_starve_timer_irq(void)
     free(b);
 }
 
+/*
+ * Offline unit test for Phase 4 peripherals:
+ *  1) H8SX WDT 16-bit password writes (0xa526 enable, 0x5a00 kick), max_gap_ms,
+ *     and H8SX_FAULT_WDT when timeout_ms > 0 expires.
+ *  2) Active-low CW paddle DOT (bit 3), DASH (bit 2), and TX-REQ (bit 6) on
+ *     MAIN IO_PORT2 (0xffff41).
+ *  3) PANEL enc3 (0xfffb26) and AF gain pot (PANEL AN0 / 0xffff90).
+ *  4) Virtual FC-50 external tuner on MAIN IO_PORTI bit 2 and SCI6 (0xfff610):
+ *     0xff wake + 0xf0 3-byte command -> immediate 0xa0 (WAIT) followed after
+ *     wait_ms by 0xa1 (ready/done).
+ */
+static void test_wdt_cw_enc3_and_fc50(void)
+{
+    struct ft891_board *b = (struct ft891_board *)calloc(1, sizeof(*b));
+    uint8_t main_rom[0x1000];
+    uint8_t panel_rom[0x1000];
+
+    CHECK(b != NULL);
+    memset(main_rom, 0xff, sizeof(main_rom));
+    memset(panel_rom, 0xff, sizeof(panel_rom));
+
+    put_be32(main_rom, 0u, 0x000400u);
+    put_be32(main_rom, 88u * 4u, 0x000500u);
+    put_be32(panel_rom, 0u, 0x000400u);
+    put_be32(panel_rom, 101u * 4u, 0x000500u);
+
+    /* MAIN:
+     *  - Setup TPU0 1ms IRQ, SCI6 polled TX/RX (SCR=0x30)
+     *  - Arm WDT (0xa526) and perform 1 initial kick (0x5a00)
+     *  - Send FC-50 wake (0xff) + 3-byte tune frame (0xf0, 0x12, 0x34) on SCI6
+     *  - Loop: copy IO_PORT2 -> 0xff2130, IO_PORTI -> 0xff2131; if SCI6 RDRF,
+     *    append received byte to 0xff2140+[0xff2132] and increment count;
+     *    if RAM[0xff2133] == 0, kick WDT (0x5a00); sleep.
+     */
+    {
+        static const uint8_t mcode[] = {
+            0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00,             /* mov.l #0xffbf00, er7 */
+            0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0x32, /* io_intcr = 0x20 */
+            0x01, 0x7d, 0x48, 0x50, 0x00, 0xff, 0xfd, 0x4b, /* io_iprf = 0x50 */
+            0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xc4, /* io_tier_0 = 1 */
+            0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xbc, /* io_tstr = 1 */
+            /* Arm WDT: TCSR = 0x26 (TME=1), TCNT = 0x00 (kick #1) */
+            0x79, 0x00, 0xa5, 0x26,                         /* mov.w #0xa526, r0 */
+            0x6b, 0xa0, 0x00, 0xff, 0xff, 0xa4,             /* mov.w r0, @0xffffa4:32 */
+            0x79, 0x00, 0x5a, 0x00,                         /* mov.w #0x5a00, r0 */
+            0x6b, 0xa0, 0x00, 0xff, 0xff, 0xa4,             /* mov.w r0, @0xffffa4:32 */
+            /* Enable SCI6 TX+RX (polled: SCR6 = 0x30) */
+            0x01, 0x7d, 0x48, 0x30, 0x00, 0xff, 0xf6, 0x12,
+            /* Send 0xff, 0xf0, 0x12, 0x34 on SCI6 */
+            0x01, 0x7d, 0x48, 0xff, 0x00, 0xff, 0xf6, 0x13,
+            0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0xf6, 0x14,
+            0x01, 0x7d, 0x48, 0xf0, 0x00, 0xff, 0xf6, 0x13,
+            0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0xf6, 0x14,
+            0x01, 0x7d, 0x48, 0x12, 0x00, 0xff, 0xf6, 0x13,
+            0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0xf6, 0x14,
+            0x01, 0x7d, 0x48, 0x34, 0x00, 0xff, 0xf6, 0x13,
+            0x01, 0x7d, 0x48, 0x00, 0x00, 0xff, 0xf6, 0x14,
+            0x01, 0x41, 0x07, 0x00,                         /* ldc #0, exr */
+            /* loop_top at 0x0400 + 6 + 4*8 + 20 + 9*8 + 4 = 0x0486 */
+            0x6a, 0x28, 0x00, 0xff, 0xff, 0x41,             /* mov.b @io_port2:32, r0l */
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x30,             /* -> 0xff2130 */
+            0x6a, 0x28, 0x00, 0xff, 0xfb, 0xa1,             /* mov.b @io_porti:32, r0l */
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x31,             /* -> 0xff2131 */
+            /* Poll SCI6 RDRF */
+            0x6a, 0x28, 0x00, 0xff, 0xf6, 0x14,             /* mov.b @io_ssr_6:32, r0l */
+            0x73, 0x68,                                     /* btst #6, r0l */
+            0x47, 0x20,                                     /* beq skip_rx (+32) */
+            0x6a, 0x28, 0x00, 0xff, 0xf6, 0x15,             /* mov.b @io_rdr_6:32, r0l */
+            0x01, 0x7d, 0x48, 0x80, 0x00, 0xff, 0xf6, 0x14, /* clear RDRF */
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x34,             /* last_rx -> 0xff2134 */
+            0x6a, 0x28, 0x00, 0xff, 0x21, 0x32,             /* rx_count */
+            0x0a, 0x08,                                     /* inc.b r0l */
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x32,             /* store rx_count */
+            /* skip_rx: check kick_inhibit flag at 0xff2133 */
+            0x6a, 0x28, 0x00, 0xff, 0x21, 0x33,             /* mov.b @0xff2133:32, r0l */
+            0x46, 0x0a,                                     /* bne skip_kick (+10) */
+            0x79, 0x00, 0x5a, 0x00,                         /* mov.w #0x5a00, r0 */
+            0x6b, 0xa0, 0x00, 0xff, 0xff, 0xa4,             /* kick WDT */
+            /* skip_kick: */
+            0x01, 0x80,                                     /* sleep */
+            0x5a, 0x00, 0x04, 0x86                          /* jmp @0x0486 */
+        };
+        static const uint8_t misr[] = { 0x56, 0x70 }; /* rte */
+        memcpy(main_rom + 0x0400u, mcode, sizeof(mcode));
+        memcpy(main_rom + 0x0500u, misr, sizeof(misr));
+    }
+
+    /* PANEL: setup TPU3 1ms IRQ, arm+kick WDT once, sample enc3 + AN0 each tick */
+    {
+        static const uint8_t pcode[] = {
+            0x7a, 0x07, 0x00, 0xff, 0xbf, 0x00,
+            0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0x32,
+            0x01, 0x7d, 0x48, 0x03, 0x00, 0xff, 0xfd, 0x4c,
+            0x01, 0x7d, 0x48, 0x01, 0x00, 0xff, 0xff, 0xf4,
+            0x01, 0x7d, 0x48, 0x08, 0x00, 0xff, 0xff, 0xbc,
+            0x79, 0x00, 0xa5, 0x26,
+            0x6b, 0xa0, 0x00, 0xff, 0xff, 0xa4,
+            0x01, 0x41, 0x07, 0x00,
+            /* loop_top at 0x0400 + 6 + 4*8 + 10 + 4 = 0x0434 */
+            0x79, 0x00, 0x5a, 0x00,
+            0x6b, 0xa0, 0x00, 0xff, 0xff, 0xa4,             /* kick PANEL WDT */
+            0x6a, 0x28, 0x00, 0xff, 0xfb, 0x27,             /* enc3 low byte */
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x30,             /* -> 0xff2130 */
+            0x01, 0x7d, 0x48, 0x20, 0x00, 0xff, 0xff, 0xa0, /* ADCSR = ADST|AN0 */
+            0x6a, 0x28, 0x00, 0xff, 0xff, 0x90,             /* ADDRA high byte (AN0) */
+            0x6a, 0xa8, 0x00, 0xff, 0x21, 0x31,             /* -> 0xff2131 */
+            0x01, 0x80,
+            0x5a, 0x00, 0x04, 0x34
+        };
+        static const uint8_t pisr[] = { 0x56, 0x70 };
+        memcpy(panel_rom + 0x0400u, pcode, sizeof(pcode));
+        memcpy(panel_rom + 0x0500u, pisr, sizeof(pisr));
+    }
+
+    ft891_board_init(b);
+    ft891_board_load_main_flash(b, main_rom, sizeof(main_rom));
+    ft891_board_load_panel_flash(b, panel_rom, sizeof(panel_rom));
+    ft891_board_set_fc50(b, 1, 10u);
+    ft891_board_set_wdt_timeout(b, 5u, 5u);
+    ft891_board_reset(b);
+
+    /* Step 3 ms: both WDTs kicked every ms, FC-50 received 0xf0 and sent 0xa0 (WAIT) */
+    CHECK(ft891_board_step_ms(b, 3u) == 0);
+    CHECK(b->main_mcu.wdt.kick_count >= 3u);
+    CHECK(b->panel_mcu.wdt.kick_count >= 3u);
+    CHECK(b->main_mcu.wdt.max_gap_ms <= 1u);
+    CHECK(b->main_mcu.wdt.overflow_count == 0u);
+    CHECK(ft891_board_read_main_ram(b, 0xff2131u) == 0xf9u); /* IO_PORTI bit 2 = 0 (FC-50) */
+    CHECK(b->fc50.cmd_count == 1u);
+    CHECK(b->fc50.wait_active == 1u);
+    CHECK(ft891_board_read_main_ram(b, 0xff2132u) == 1u);
+    CHECK(ft891_board_read_main_ram(b, 0xff2134u) == 0xa0u);
+
+    /* CW key inputs on IO_PORT2: dot (bit 3), dash (bit 2), tx_req (bit 6) */
+    ft891_board_set_cw_key(b, 1, 0, 0);
+    CHECK(ft891_board_step_ms(b, 2u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2130u) == (uint8_t)~0x08u);
+
+    ft891_board_set_cw_key(b, 0, 1, 1);
+    CHECK(ft891_board_step_ms(b, 2u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2130u) == (uint8_t)~(0x04u | 0x40u));
+
+    /* PANEL enc3 and AF gain pot */
+    ft891_board_turn_enc3(b, 7);
+    ft891_board_set_af_pot(b, 0xc3u);
+    CHECK(ft891_board_step_ms(b, 2u) == 0);
+    CHECK(ft891_board_read_panel_ram(b, 0xff2130u) == 7u);
+    CHECK(ft891_board_read_panel_ram(b, 0xff2131u) == 0xc3u);
+
+    /* Step past FC-50 wait_ms (10 ms total from command) -> 0xa1 ready/done */
+    CHECK(ft891_board_step_ms(b, 6u) == 0);
+    CHECK(b->fc50.wait_active == 0u);
+    CHECK(ft891_board_read_main_ram(b, 0xff2132u) == 2u);
+    CHECK(ft891_board_read_main_ram(b, 0xff2134u) == 0xa1u);
+
+    /* Detach FC-50 -> IO_PORTI bit 2 returns high (0xfd) */
+    ft891_board_set_fc50(b, 0, 0u);
+    CHECK(ft891_board_step_ms(b, 2u) == 0);
+    CHECK(ft891_board_read_main_ram(b, 0xff2131u) == 0xfdu);
+
+    /* Inhibit MAIN WDT kicks and verify H8SX_FAULT_WDT fires at timeout_ms = 5 */
+    b->main_mcu.ram[0x2133u] = 1u;
+    CHECK(ft891_board_step_ms(b, 10u) != 0);
+    CHECK(b->main_mcu.cpu.status == H8SX_FAULT_WDT);
+    CHECK(b->main_mcu.wdt.overflow_count == 1u);
+    CHECK(b->main_mcu.wdt.max_gap_ms >= 5u);
+
+    free(b);
+}
+
 int main(void)
 {
     test_fram_spi();
@@ -493,6 +663,7 @@ int main(void)
     test_synthetic_dual_mcu_board();
     test_tx_adc_select_and_masked_timer_latch();
     test_critical_section_loop_cannot_starve_timer_irq();
-    puts("FT-891 virtual board: FRAM, DSP mock, and dual-MCU integration tests passed");
+    test_wdt_cw_enc3_and_fc50();
+    puts("FT-891 virtual board: FRAM, DSP mock, peripherals, and dual-MCU integration tests passed");
     return 0;
 }
