@@ -1,0 +1,297 @@
+/*
+ * Freestanding WebAssembly (wasm32) entry points for the client-side FT-891
+ * virtual radio simulator web demo.
+ *
+ * Hosts 2 independent dual-MCU radio slots (0 = Stock, 1 = Patched) in static
+ * linear memory with zero libc runtime dependencies.
+ *
+ * Clean-room MIT C99 implementation.
+ */
+#include <stddef.h>
+#include <stdint.h>
+
+#include "ft891_board.h"
+
+#if defined(__wasm__)
+#  define WASM_EXPORT __attribute__((visibility("default")))
+#else
+#  define WASM_EXPORT
+#endif
+
+#define WASM_NUM_SLOTS 2u
+
+static struct ft891_board g_boards[WASM_NUM_SLOTS];
+
+static struct ft891_board *slot_board(uint32_t slot)
+{
+    if (slot >= WASM_NUM_SLOTS) {
+        return NULL;
+    }
+    return &g_boards[slot];
+}
+
+WASM_EXPORT uint32_t wasm_slot_count(void)
+{
+    return WASM_NUM_SLOTS;
+}
+
+WASM_EXPORT void wasm_init(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_init(b);
+    }
+}
+
+WASM_EXPORT uint8_t *wasm_main_flash_ptr(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? b->main_mcu.flash : NULL;
+}
+
+WASM_EXPORT uint8_t *wasm_panel_flash_ptr(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? b->panel_mcu.flash : NULL;
+}
+
+WASM_EXPORT uint8_t *wasm_fram_ptr(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? b->fram.data : NULL;
+}
+
+WASM_EXPORT const uint8_t *wasm_lcd_ptr(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? ft891_board_lcd_framebuffer(b) : NULL;
+}
+
+WASM_EXPORT uint32_t wasm_flash_size(void)
+{
+    return FT891_FLASH_SIZE;
+}
+
+WASM_EXPORT uint32_t wasm_fram_size(void)
+{
+    return FT891_FRAM_SIZE;
+}
+
+WASM_EXPORT uint32_t wasm_lcd_size(void)
+{
+    return FT891_LCD_FB_SIZE;
+}
+
+WASM_EXPORT void wasm_reset(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_reset(b);
+    }
+}
+
+WASM_EXPORT void wasm_power_cycle(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_fram_seed_power_on(&b->fram);
+        ft891_board_reset(b);
+    }
+}
+
+WASM_EXPORT void wasm_seed_fram_power_on(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_fram_seed_power_on(&b->fram);
+    }
+}
+
+WASM_EXPORT int32_t wasm_step_ms(uint32_t slot, uint32_t ms)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b == NULL) {
+        return -1;
+    }
+    return (int32_t)ft891_board_step_ms(b, ms);
+}
+
+WASM_EXPORT void wasm_set_key(uint32_t slot, uint32_t key_id, int32_t pressed)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_key(b, key_id, pressed ? 1 : 0);
+    }
+}
+
+WASM_EXPORT void wasm_turn_main_dial(uint32_t slot, int32_t delta)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_turn_main_dial(b, delta);
+    }
+}
+
+WASM_EXPORT void wasm_turn_multi(uint32_t slot, int32_t delta)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_turn_multi(b, delta);
+    }
+}
+
+WASM_EXPORT void wasm_set_ptt(uint32_t slot, int32_t mic_ptt, int32_t data_ptt)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_ptt(b, mic_ptt ? 1 : 0, data_ptt ? 1 : 0);
+    }
+}
+
+WASM_EXPORT void wasm_set_meters(uint32_t slot,
+                                 uint32_t smeter,
+                                 uint32_t vdd_adc,
+                                 uint32_t fwd_power,
+                                 uint32_t rev_power,
+                                 uint32_t alc,
+                                 uint32_t id_cur,
+                                 uint32_t tx_comp)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_meters(b,
+                               (uint8_t)smeter,
+                               (uint8_t)vdd_adc,
+                               (uint8_t)fwd_power,
+                               (uint8_t)rev_power,
+                               (uint8_t)alc,
+                               (uint8_t)id_cur,
+                               (uint8_t)tx_comp);
+    }
+}
+
+WASM_EXPORT int32_t wasm_cat_write_byte(uint32_t slot, uint32_t byte_val)
+{
+    struct ft891_board *b = slot_board(slot);
+    uint8_t c = (uint8_t)(byte_val & 0xffu);
+    if (b == NULL) {
+        return 0;
+    }
+    return (int32_t)ft891_board_cat_write(b, &c, 1u);
+}
+
+WASM_EXPORT int32_t wasm_cat_read_byte(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    uint8_t c = 0u;
+    if (b == NULL) {
+        return -1;
+    }
+    if (ft891_board_cat_read(b, &c, 1u) == 0u) {
+        return -1;
+    }
+    return (int32_t)c;
+}
+
+WASM_EXPORT uint32_t wasm_get_sim_ms(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? (uint32_t)b->sim_ms : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_get_leds(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? (uint32_t)ft891_board_panel_leds(b) : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_get_vdd_dv(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? (uint32_t)ft891_board_read_main_ram(b, 0xff2449u) : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_get_lcd_writes(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? b->lcd_write_count : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_get_main_status(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? (uint32_t)b->main_mcu.cpu.status : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_get_panel_status(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? (uint32_t)b->panel_mcu.cpu.status : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_get_main_fault_pc(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? b->main_mcu.cpu.fault_pc : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_get_panel_fault_pc(uint32_t slot)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? b->panel_mcu.cpu.fault_pc : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_read_main_ram(uint32_t slot, uint32_t addr)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? (uint32_t)ft891_board_read_main_ram(b, addr) : 0u;
+}
+
+WASM_EXPORT uint32_t wasm_read_panel_ram(uint32_t slot, uint32_t addr)
+{
+    struct ft891_board *b = slot_board(slot);
+    return (b != NULL) ? (uint32_t)ft891_board_read_panel_ram(b, addr) : 0u;
+}
+
+/*
+ * Compact DSP state field getter for JS telemetry:
+ *  0=ver_major, 1=ver_minor, 2=link_ready, 3=tx_active, 4=rx_mode, 5=tx_mode,
+ *  6=agc_enable, 7=agc_mode, 8=rx_if_shift, 9=cw_pitch_10hz, 10=dnr_level,
+ *  11=auto_notch, 12=manual_notch, 13=contour_freq, 14=apf, 15=nb_cfg,
+ *  16=nb_level, 17=cmd_count, 18=poll_count, 20..26=width_code[0..6]
+ */
+WASM_EXPORT uint32_t wasm_get_dsp_field(uint32_t slot, uint32_t field_id)
+{
+    struct ft891_board *b = slot_board(slot);
+    const struct ft891_dsp_state *s;
+    if (b == NULL) {
+        return 0u;
+    }
+    s = &b->dsp.state;
+    switch (field_id) {
+    case 0u:  return s->version_major;
+    case 1u:  return s->version_minor;
+    case 2u:  return s->link_ready;
+    case 3u:  return s->tx_active;
+    case 4u:  return s->rx_mode;
+    case 5u:  return s->tx_mode;
+    case 6u:  return s->agc_enable;
+    case 7u:  return s->agc_mode;
+    case 8u:  return s->rx_if_shift;
+    case 9u:  return s->cw_pitch_10hz;
+    case 10u: return s->dnr_level;
+    case 11u: return s->auto_notch;
+    case 12u: return s->manual_notch;
+    case 13u: return s->contour_freq;
+    case 14u: return s->apf;
+    case 15u: return s->nb_cfg;
+    case 16u: return s->nb_level;
+    case 17u: return s->cmd_count;
+    case 18u: return s->poll_count;
+    default:
+        if (field_id >= 20u && field_id <= 26u) {
+            return s->width_code[field_id - 20u];
+        }
+        return 0u;
+    }
+}

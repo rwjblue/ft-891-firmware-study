@@ -12,10 +12,11 @@ Clean-room MIT-licensed C99 H8SX/1653 simulator core and frontends for running u
   - [`core/ft891_api.h`](core/ft891_api.h), [`core/ft891_api.c`](core/ft891_api.c): Flat C ABI handle wrapper compiled into `libft891sim.{dylib,so}` for Python `ctypes` and native frontends.
 - [`tui/ft891_tui.py`](tui/ft891_tui.py) + [`ft891study/radiosim.py`](../ft891study/radiosim.py) — Interactive terminal FT-891 simulator (`mise run sim-tui`) rendering PANEL's 160×48 monochrome LCD with Unicode half-blocks (160×24) or compact Braille (80×12), live RX/TX LEDs, DSP `02-05` state inspector, adjustable S-meter/VDD/FWD/REV sliders, CAT command prompt, FRAM persistence, and latchable hold keys for chorded combos (`[F]+[A]`, `[F]+[CLAR]`, `[F]+MULTI`).
 - [`script/examples/`](script/examples/) + [`ft891study/scriptsim.py`](../ft891study/scriptsim.py) — Declarative `.sim.toml` multi-tick test runner (`mise run sim-script`) so any patch repo can script boot, key taps/holds/chords, dial/MULTI turns, PTT TX, meter changes, CAT queries, power-cycles, FRAM/LCD snapshots, and RAM/FRAM/DSP/LED/LCD region assertions.
+- [`web/`](web/) — Self-contained client-side WebAssembly demo (`sim/web/ft891sim.wasm`, `index.html`, `app.js`, `patcher.js`, `style.css`, built from `sim/core/*.c` + `sim/web/wasm_api.c` via `sim/web/build_wasm.sh` and served locally with `mise run sim-web`). Runs **two independent dual-MCU FT-891 instances side-by-side (Stock vs. Patched)** 100% locally in the browser on user-supplied decoded `.bin` images + optional `891flash` `.patch.json` files (never bundles or uploads Yaesu firmware), with synchronized controls, LCD pixel-diff highlighting, DSP inspector, meter sliders, CAT terminal, and FRAM export/copy.
 - [`tools/h8sx_elf_run.c`](tools/h8sx_elf_run.c) — Drop-in `h8300-elf-run --h8300sx`-compatible ELF runner built on `sim/core/h8sx.c`, allowing every existing H8SX differential harness in this repo to validate the MIT C99 CPU core directly against real stock firmware slices.
-- [`tests/h8sx_test.c`](tests/h8sx_test.c), [`tests/board_test.c`](tests/board_test.c), [`tests/test_radiosim.py`](../tests/test_radiosim.py), [`tests/test_scriptsim.py`](../tests/test_scriptsim.py) — Offline host unit tests (run automatically in `mise run check`, zero firmware required).
+- [`tests/h8sx_test.c`](tests/h8sx_test.c), [`tests/board_test.c`](tests/board_test.c), [`tests/test_radiosim.py`](../tests/test_radiosim.py), [`tests/test_scriptsim.py`](../tests/test_scriptsim.py), [`tests/test_wasm_web.py`](../tests/test_wasm_web.py), [`web/test_wasm.mjs`](web/test_wasm.mjs) — Offline host & Node.js WASM unit tests (run automatically in `mise run check`, zero firmware required).
 
-## Quick start (interactive TUI & scripted tests)
+## Quick start (interactive TUI, scripted tests & WASM web demo)
 
 With your own decoded local MAIN `01-10` and PANEL `01-01` `.bin` images (never stored inside this repo):
 
@@ -39,6 +40,9 @@ mise run sim-script -- \
   --main /path/to/AH065_M_V0110.bin \
   --panel /path/to/AH065_P_V0101.bin \
   --script sim/script/examples/stock_smoke.sim.toml
+
+# Interactive Stock vs. Patched WebAssembly browser demo (http://127.0.0.1:8892/)
+mise run sim-web
 ```
 
 ## Verification status
