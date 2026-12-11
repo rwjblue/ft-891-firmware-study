@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Seed the factory alignment validity signature (`0x0002..0x0003 = 0xa5, 0x5a`) when erased (`0xff, 0xff`) in `ft891_fram_seed_power_on` (`sim/core/fram.{h,c}`, tested in `sim/tests/board_test.c`, documented in `docs/main-vfo-memory.md`) so fresh virtual FT-891 boards boot cleanly without flashing `ADJ Err` on the YAESU splash screen.
 - Split `.github/workflows/pages.yml` into separate `build` and `deploy` (`needs: build`) jobs so `actions/deploy-pages@v4` does not race GitHub's artifact metadata index immediately after `actions/upload-pages-artifact@v3`.
 - Prevent stroboscopic timer/SCI IRQ starvation in `sim/core/ft891_board.c` (rebuilding `sim/web/ft891sim.wasm`, regression-tested in `sim/tests/board_test.c`): when a slice boundary lands inside a short atomic critical section (such as PANEL `01-01`'s 8-instruction `ldc #0x7f, exr; mov.l @tick, er0; ldc #0x78, exr` wait loop), `service_pending_timers` and `sci_service` now step up to 8 instructions re-checking live enable/flag bits so pending IRQs fire as soon as interrupts unmask, and default slice budgets use prime `2003` instructions instead of `2000`.
 

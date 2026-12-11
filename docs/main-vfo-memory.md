@@ -61,7 +61,8 @@ Derived from all 50 callers of `fram_read_byte` (`0x3762`), `fram_read_block` (`
 
 | FRAM range | Size | Backing RAM / Role | Verified callers |
 | --- | ---: | --- | --- |
-| `0x0000`–`0x0003` | 4 B | Unreferenced leading gap | — |
+| `0x0000`–`0x0001` | 2 B | Unreferenced leading gap | — |
+| `0x0002`–`0x0003` | 2 B | Factory alignment validity signature `0xa5, 0x5a` (missing triggers boot `ADJ Err`) | `fram_write_align_sig` (`0x246a`), `fram_erase_align_sig` (`0x2482`), `fram_verify_boot_sig` (`0x249a`) |
 | `0x0004`–`0x0005` | 2 B | Initialization signature `0xa5, 0x5a` | `fram_write_signature` (`0x2470`), `fram_erase_signature` (`0x2488`), `fram_read_signature` (`0x24a0`) |
 | `0x0006`–`0x0007` | 2 B | `jumper_config_hi`, `jumper_config_lo` (`0xff200a`–`0xff200b`) | `fram_read_jumper_config` (`0x24f0`), `fram_save_jumper_config` (`0x2502`) |
 | `0x0008` | 1 B | Hardware/reset flag byte (`0xff2008`) | `fram_read_hw_config` (`0x251c`), `fram_save_hw_config` (`0x253e`) |
