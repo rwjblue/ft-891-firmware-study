@@ -26,3 +26,5 @@ echo 'CW selector: 20,480 cases passed'
 "$out/menu-items"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/panel_frame20.c tests/panel_frame20_test.c -o "$out/panel-frame20"
 "$out/panel-frame20"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/vfo_band_copy.c tests/vfo_band_copy_test.c -o "$out/vfo-band-copy"
+"$out/vfo-band-copy"

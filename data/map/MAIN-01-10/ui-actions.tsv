@@ -18,7 +18,7 @@ address	size	kind	name	evidence	source	note
 0x05fdc		code	qmb_banner_clear	stock-binary	docs/main-controls.md	Zeroes the QMB banner countdown timer (0xff2480).
 0x05fe8		code	qmb_banner_timer_tick	stock-binary	docs/main-controls.md	Decrements the QMB banner countdown timer (0xff2480) inside scheduler_and_timers_task.
 0x05ffa		code	qmb_push_active_record	stock-binary	docs/main-controls.md	Pushes the current VFO/memory record into the 5-slot QMB ring and persists mask, count, and ring to FRAM.
-0x0b194		code	vfo_band_limit_noop_check	stock-binary	docs/main-controls.md	Band-selection helper called by vfo_select_band.
+0x0b194		code	vfo_band_limit_noop_check	cpu	docs/studies/vfo-band-copy.md	Cycles a 2-bit per-band stack slot (0->1->2->0) inside 0xff8cdc..0xff8ce3 when vfo_select_band re-selects the active band.
 0x0b248		code	vfo_direct_freq_key_handle	stock-binary	docs/main-controls.md	Handles digit and ENT (0x0f) key presses during direct frequency entry, committing via vfo_direct_freq_commit.
 0x0b35a		code	vfo_direct_freq_cancel	stock-binary	docs/main-controls.md	Clears direct frequency entry mode bit 6 of quick_dial_rounding_flags.
 0x0b364		code	vfo_direct_freq_timeout_reload	stock-binary	docs/main-controls.md	Reloads the 1000-tick direct frequency entry timeout counter at 0xff8a34.

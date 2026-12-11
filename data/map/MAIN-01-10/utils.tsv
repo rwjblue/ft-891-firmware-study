@@ -2,10 +2,10 @@ address	size	kind	name	evidence	source	note
 0x3988		code	vfo_mark_fram_dirty	stock-binary	docs/main-architecture.md	Marks active VFO-A (bit 7) or VFO-B (bit 5) dirty in dial_motion_flags for deferred FRAM persistence.
 0x3a1a		code	vfo_load_active	stock-binary	docs/main-architecture.md	Loads TX VFO when transmitting in split mode, otherwise RX VFO, into the 90-byte working buffer at operating_mode.
 0x3a24		code	vfo_load_tx	stock-binary	docs/main-architecture.md	Loads opposite VFO when split (proc_eq_and_split_flags bit 4) is active, otherwise RX VFO, into the working buffer.
-0x3a52		code	vfo_load_rx	stock-binary	docs/main-architecture.md	Loads VFO-A or VFO-B into the 90-byte working buffer based on proc_eq_and_split_flags bit 7.
-0x3a5e		code	vfo_load_opposite	stock-binary	docs/main-architecture.md	Loads the non-active VFO (VFO-B if VFO-A is active, or VFO-A if VFO-B is active) into the working buffer.
-0x3a74		code	vfo_load_a	stock-binary	docs/main-architecture.md	Copies 90 bytes from vfo_a_record (0xff20ca) to operating_mode (0xff2070) and clears vfo_synth_flags bit 3.
-0x3a84		code	vfo_load_b	stock-binary	docs/main-architecture.md	Copies 90 bytes from vfo_b_record (0xff2124) to operating_mode (0xff2070) and sets vfo_synth_flags bit 3.
+0x3a52		code	vfo_load_rx	cpu	docs/studies/vfo-band-copy.md	Loads VFO-A or VFO-B into the 90-byte working buffer based on proc_eq_and_split_flags bit 7.
+0x3a5e		code	vfo_load_opposite	cpu	docs/studies/vfo-band-copy.md	Loads the non-active VFO (VFO-B if VFO-A is active, or VFO-A if VFO-B is active) into the working buffer.
+0x3a74		code	vfo_load_a	cpu	docs/studies/vfo-band-copy.md	Copies 90 bytes from vfo_a_record (0xff20ca) to operating_mode (0xff2070) and clears vfo_synth_flags bit 3.
+0x3a84		code	vfo_load_b	cpu	docs/studies/vfo-band-copy.md	Copies 90 bytes from vfo_b_record (0xff2124) to operating_mode (0xff2070) and sets vfo_synth_flags bit 3.
 0x3aa6		code	vfo_store_working	stock-binary	docs/main-architecture.md	Copies 90 bytes from operating_mode (0xff2070) back to vfo_a_record or vfo_b_record based on vfo_synth_flags bit 3.
 0x3b7e		code	vfo_mark_dirty	stock-binary	docs/main-architecture.md	Sets vfo_synth_flags bit 5 to trigger vfo_frequency_synth_task on the next main-loop pass.
 0x3b8c		code	vfo_apply_and_refresh	stock-binary	docs/main-architecture.md	Calls vfo_apply and falls through into vfo_mark_full_refresh.
