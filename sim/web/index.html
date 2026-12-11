@@ -25,10 +25,11 @@
         <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
       </a>
       <div class="nav-links">
-        <a href="#distribution">Recommended Pack</a>
-        <a href="#mods">All 13 Mods</a>
+        <a href="#highlights">Features</a>
+        <a href="#controls-guide">Buttons</a>
         <a href="#simulator" class="nav-pill">Live Simulator</a>
-        <a href="#ecosystem">Ecosystem</a>
+        <a href="#mods">All 13 Mods</a>
+        <a href="#ecosystem">Install &amp; Repos</a>
       </div>
     </div>
   </nav>
@@ -52,7 +53,7 @@
         </p>
         <div class="hero-cta">
           <a href="#simulator" class="btn btn-primary btn-lg">Launch Live Simulator ↓</a>
-          <a href="#distribution" class="btn btn-secondary btn-lg">See Recommended Pack</a>
+          <a href="#highlights" class="btn btn-secondary btn-lg">See What’s Included</a>
           <a
             href="https://github.com/fventuri/891flash"
             target="_blank"
@@ -93,14 +94,14 @@
     <!-- Metric Strip -->
     <div class="container metrics-strip">
       <div class="metric-card">
-        <div class="metric-val">100% Mapped</div>
-        <div class="metric-lbl">All 3 Radio Processors</div>
-        <div class="metric-sub">Main, Front Panel &amp; DSP fully documented</div>
-      </div>
-      <div class="metric-card">
         <div class="metric-val">10 + 1 Mods</div>
         <div class="metric-lbl">Recommended Everyday Pack</div>
         <div class="metric-sub">10 operating mods + live ±24 kHz panadapter</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-val">100% Mapped</div>
+        <div class="metric-lbl">All 3 Radio Processors</div>
+        <div class="metric-sub">Main, Front Panel &amp; DSP fully documented</div>
       </div>
       <div class="metric-card">
         <div class="metric-val">2 Live Radios</div>
@@ -116,147 +117,268 @@
   </header>
 
   <main>
-    <!-- Section 1: Recommended Pack -->
-    <section id="distribution" class="section">
+    <!-- Section 1: High-Level Recommended Pack Feature Bento -->
+    <section id="highlights" class="section">
       <div class="container">
-        <div class="section-head">
-          <span class="section-tag">Curated Everyday Combo</span>
-          <h2>The Recommended Pack</h2>
-          <p class="section-sub">
-            We tested every community mod across <strong>Franco Venturi’s <code>891flash</code></strong>
-            and <strong>Robert Jackson’s <code>ft-891-patches</code></strong> together to assemble
-            one clean, compatible combo that fixes the FT-891’s biggest everyday annoyances in a
-            single install.
-          </p>
+        <div class="section-head section-head-row">
+          <div>
+            <span class="section-tag">Recommended Pack · At a Glance</span>
+            <h2>Everything Fixed in One Everyday Pack</h2>
+            <p class="section-sub">
+              Ten compatible upgrades from <strong>Franco Venturi’s <code>891flash</code></strong>
+              and <strong>Robert Jackson’s <code>ft-891-patches</code></strong> (plus an optional
+              live panadapter on real hardware). No hardware changes—runs on any stock FT-891.
+            </p>
+          </div>
+          <div class="section-head-cta">
+            <button type="button" id="btn-jump-rec-pages" class="btn btn-primary">
+              Try Recommended Pack Live ↓
+            </button>
+            <button type="button" id="btn-jump-rec-mode" class="btn btn-secondary">
+              Try Per-Mode Soft Keys Alt ↓
+            </button>
+          </div>
         </div>
 
-        <div class="dist-card">
-          <div class="dist-header">
-            <div>
-              <div class="dist-badges">
-                <span class="pill pill-amber">★ Recommended Everyday Pack</span>
-                <span class="pill pill-cyan">10 Compatible Operating Mods</span>
-                <span class="pill pill-emerald">+ Optional ±24 kHz Panadapter</span>
+        <!-- Bento Feature Grid -->
+        <div class="bento-grid">
+          <!-- 1. Simultaneous Dual TX Meters -->
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <span class="status-badge badge-cpu">Simulator Tested</span>
+              <span class="bento-meta">Main + Panel · Auto-Pairs on TX</span>
+            </div>
+            <div class="bento-visual bento-lcd">
+              <div class="bv-meter-row">
+                <span class="bv-tag">PO</span>
+                <div class="bv-track"><div class="bv-fill" style="width:74%"></div></div>
+                <span class="bv-val">75W</span>
               </div>
-              <h3>Best of Both Repos, Working Together</h3>
-              <p class="muted">
-                Every mod in this pack installs alongside the others with no overlapping edits, and
-                the full 10-mod combo boots and runs together in our simulator. We keep hardware
-                status clear: <strong>Radio Tested</strong> mods are already proven on real FT-891
-                radios; <strong>Simulator Tested</strong> mods have only been verified in simulation
-                so far and have not yet been bench-tested on physical hardware.
-              </p>
-            </div>
-            <div class="dist-cta-col">
-              <button type="button" id="btn-jump-rec-pages" class="btn btn-primary">
-                Try in Simulator (2-Page Soft Keys) ↓
-              </button>
-              <button type="button" id="btn-jump-rec-mode" class="btn btn-secondary">
-                Try Alt (Per-Mode Soft Keys) ↓
-              </button>
-            </div>
-          </div>
-
-          <div class="dist-columns">
-            <div class="dist-col">
-              <div class="dist-col-head">
-                <h4>From <code>fventuri/891flash</code></h4>
-                <span class="status-badge badge-bench">Radio Tested</span>
+              <div class="bv-meter-row bv-hi">
+                <span class="bv-tag">SWR</span>
+                <div class="bv-track"><div class="bv-fill" style="width:22%"></div></div>
+                <span class="bv-val">1.3:1</span>
               </div>
-              <ul class="dist-list">
-                <li>
-                  <strong>Live Supply Voltage</strong> — Always-on battery readout (<code>13.8V</code>)
-                  in the top-right corner of the screen + <code>RM8;</code> CAT query.
-                </li>
-                <li>
-                  <strong>One-Press Band Up / Down</strong> — Tap <code>[BAND]</code> to step up a
-                  band, or <code>[FAST]+[BAND]</code> to step down — no more band popup.
-                </li>
-                <li>
-                  <strong>Fine Quick-Dial Steps</strong> — Adds 1 / 5 / 10 kHz MULTI tuning steps
-                  (default 10 kHz) instead of jumping 50 kHz at a time.
-                </li>
-                <li>
-                  <strong>FC-50 <code>WAIT</code> Defer</strong> — Keeps your frequency readable
-                  while spinning the VFO dial with an FC-50 tuner attached.
-                </li>
-                <li class="dist-bonus">
-                  <strong>+ Real-Radio Bonus: Live ±24 kHz Panadapter</strong> — Streams a real-time
-                  DSP waterfall over USB CAT to your PC or Raspberry Pi. Works alongside the whole pack!
-                </li>
-              </ul>
             </div>
+            <h3>Simultaneous Dual TX Meters</h3>
+            <p>
+              Watch <strong>PO + SWR</strong>, <strong>ALC + PO</strong>, <strong>COMP + ALC</strong>,
+              or <strong>ID + PO</strong> at the same time while transmitting. Unkey PTT and VFO-B
+              or Clarifier returns immediately.
+            </p>
+          </article>
 
-            <div class="dist-col">
-              <div class="dist-col-head">
-                <h4>From <code>rwjblue/ft-891-patches</code></h4>
-                <span class="status-badge badge-cpu">Simulator Tested · Bench Next</span>
+          <!-- 2. Live Supply Voltage -->
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <span class="status-badge badge-bench">Radio Tested</span>
+              <span class="bento-meta">Main + Panel · Adds RM8; CAT</span>
+            </div>
+            <div class="bento-visual bento-lcd bento-volt-scene">
+              <div class="bv-top-row">
+                <span class="bv-freq-sm">7.032.00</span>
+                <span class="bv-volt-badge">13.2V</span>
               </div>
-              <ul class="dist-list">
-                <li>
-                  <strong><code>[F]</code>-Shift Layer</strong> — Gives <code>[F]</code> a relaxed
-                  2-second hold for Menu and live on-screen shortcut hints while held.
-                </li>
-                <li>
-                  <strong>3 Programmable Menu Favorites</strong> — Jump straight to your 3 most-used
-                  Menus or functions with <code>[F]+[A]/[B]/[C]</code> and 3-letter on-screen labels.
-                </li>
-                <li>
-                  <strong>Two-Dial MULTI Knob</strong> — Turn <strong>MULTI</strong> when idle for
-                  IF Width, or hold <code>[F]</code> + turn <strong>MULTI</strong> anytime to dial
-                  RF power live with an on-screen bar.
-                </li>
-                <li>
-                  <strong>Simultaneous Dual TX Meters</strong> — Watch <code>PO + SWR</code> (or
-                  <code>ALC + PO</code>, <code>COMP + ALC</code>, <code>ID + PO</code>) at the same
-                  time on TX, right alongside the Voltmeter.
-                </li>
-                <li>
-                  <strong>Per-Band Filter &amp; DSP Memory</strong> — Stops the radio from wiping
-                  Width, Shift, DNR, Contour, Notch, CW APF, and Clarifier whenever you change bands
-                  or press <code>[A/B]</code>.
-                </li>
-              </ul>
+              <div class="bv-cat-line">CAT &gt; RM8; &nbsp;→&nbsp; <strong>RM8132;</strong></div>
             </div>
-          </div>
+            <h3>Always-On Battery Voltage</h3>
+            <p>
+              Keep an eye on your LiFePO4 pack right in the top-right corner on RX and TX—essential
+              for POTA, SOTA, and mobile setups—plus read voltage from logging software via
+              <code>RM8;</code>.
+            </p>
+          </article>
 
-          <div class="dist-choice-banner">
-            <div class="choice-icon" aria-hidden="true">⇄</div>
-            <div>
-              <strong>Pick Your Soft-Key Style (Slot #10):</strong> Choose either
-              <strong>2-Page Soft Keys</strong> (doubles <code>[A]/[B]/[C]</code> to 6 manual keys
-              toggled with <code>[F]+[CLAR]</code>, keeping plain <code>[CLAR]</code> normal)
-              <em>or</em> Franco’s radio-tested <strong>Per-Mode Soft Keys</strong> (automatically
-              switches <code>[A]/[B]/[C]</code> whenever you change between SSB, CW, DATA/RTTY, and
-              FM/AM). Try both right below in the simulator!
+          <!-- 3. [F]-Shift Layer + 3 Menu Favorites -->
+          <article class="bento-card bento-med">
+            <div class="bento-top">
+              <span class="status-badge badge-cpu">Simulator Tested</span>
+              <span class="bento-meta">On-Radio Programmable</span>
             </div>
+            <div class="bento-visual bento-lcd">
+              <div class="bv-sk-row">
+                <span class="bv-sk inv">KEY</span>
+                <span class="bv-sk inv">PWR</span>
+                <span class="bv-sk inv">BFO</span>
+                <span class="bv-sk inv">PG2</span>
+              </div>
+            </div>
+            <h3>[F]-Shift Layer &amp; 3 Menu Favorites</h3>
+            <p>
+              Hold <code>[F]</code> briefly to preview inverted 3-letter labels, then tap
+              <code>[A]</code>, <code>[B]</code>, or <code>[C]</code> to jump straight to any of
+              159 Menus or F-LIST items. Release to peek and cancel.
+            </p>
+          </article>
+
+          <!-- 4. Live RF Power on MULTI -->
+          <article class="bento-card bento-med">
+            <div class="bento-top">
+              <span class="status-badge badge-cpu">Simulator Tested</span>
+              <span class="bento-meta">Two Custom MULTI Dials</span>
+            </div>
+            <div class="bento-visual bento-lcd">
+              <div class="bv-toast">
+                <span>HF SSB PWR</span>
+                <strong>50W</strong>
+              </div>
+            </div>
+            <h3>Live RF Power on the MULTI Knob</h3>
+            <p>
+              Turn <strong>MULTI</strong> when idle to adjust IF Width instead of doing nothing, or
+              hold <code>[F]</code> + turn <strong>MULTI</strong> anytime to dial TX power live on
+              screen without ever leaving your QSO.
+            </p>
+          </article>
+
+          <!-- 5. Per-Band Filter & DSP Memory -->
+          <article class="bento-card bento-med">
+            <div class="bento-top">
+              <span class="status-badge badge-cpu">Simulator Tested</span>
+              <span class="bento-meta">All 6 Modes · 2-Byte Fix</span>
+            </div>
+            <div class="bento-visual bento-chips">
+              <span class="bv-chip">WIDTH</span>
+              <span class="bv-chip">SHIFT</span>
+              <span class="bv-chip">DNR</span>
+              <span class="bv-chip">CONTOUR</span>
+              <span class="bv-chip">NOTCH</span>
+              <span class="bv-chip">CW APF</span>
+              <span class="bv-chip">CLAR</span>
+            </div>
+            <h3>Per-Band Filter &amp; DSP Memory</h3>
+            <p>
+              Stops the FT-891 from resetting your filters, DNR, CW APF, and Clarifier back to
+              defaults every time you change bands or press <code>[A/B]</code>. Every band keeps its
+              own receive setup.
+            </p>
+          </article>
+
+          <!-- 6. One-Press Band Up/Down + Fine Quick Dial -->
+          <article class="bento-card bento-med">
+            <div class="bento-top">
+              <span class="status-badge badge-bench">Radio Tested</span>
+              <span class="bento-meta">2 Fast-Tuning Mods</span>
+            </div>
+            <div class="bento-visual bento-type">
+              <div class="bv-big-type">1 · 5 · 10 <span>kHz</span></div>
+              <div class="bv-sub-type">[BAND] → 40m → 30m → 20m</div>
+            </div>
+            <h3>Instant Band Hop &amp; Fine Quick Dial</h3>
+            <p>
+              Tap <code>[BAND]</code> to step up a band or <code>[FAST]+[BAND]</code> to step down
+              with no popup, and sweep sub-bands smoothly with 1 / 5 / 10 kHz Quick-Dial steps.
+            </p>
+          </article>
+
+          <!-- 7. Pick Your Soft-Key Style (Slot #10) -->
+          <article class="bento-card bento-med">
+            <div class="bento-top">
+              <span class="pill pill-cyan">Slot #10 · Operator Choice</span>
+            </div>
+            <div class="bento-visual bento-choice">
+              <div class="bv-choice-opt">
+                <strong>2-Page Soft Keys</strong>
+                <span>6 manual keys via <code>[F]+[CLAR]</code></span>
+              </div>
+              <div class="bv-choice-or">or</div>
+              <div class="bv-choice-opt">
+                <strong>Per-Mode Soft Keys</strong>
+                <span>Auto sets for SSB · CW · DATA · FM</span>
+              </div>
+            </div>
+            <h3>Double Your Front-Panel Soft Keys</h3>
+            <p>
+              Choose manual <strong>2-Page Soft Keys</strong> (Simulator Tested) or Franco’s
+              automatic <strong>Per-Mode Soft Keys</strong> (Radio Tested). Both work cleanly with
+              the rest of the pack—try both below.
+            </p>
+          </article>
+
+          <!-- 8. FC-50 WAIT Defer + DSP-FFT Panadapter Bonus -->
+          <article class="bento-card bento-med">
+            <div class="bento-top">
+              <span class="status-badge badge-bench">Radio Tested</span>
+              <span class="bento-meta">ATU Polish + DSP Bonus</span>
+            </div>
+            <div class="bento-visual bento-scope" aria-hidden="true">
+              <span style="height:26%"></span><span style="height:34%"></span><span style="height:28%"></span>
+              <span style="height:55%"></span><span style="height:82%"></span><span style="height:42%"></span>
+              <span style="height:25%"></span><span style="height:30%"></span><span style="height:68%"></span>
+              <span style="height:96%"></span><span style="height:64%"></span><span style="height:32%"></span>
+              <span style="height:24%"></span><span style="height:48%"></span><span style="height:30%"></span>
+              <span style="height:22%"></span>
+            </div>
+            <h3>FC-50 Clean Tuning + ±24 kHz Scope</h3>
+            <p>
+              Hides the FC-50 <code>WAIT</code> banner while spinning the VFO so you can read your
+              frequency, and pairs cleanly on real radios with Franco’s live <strong>±24 kHz DSP-FFT
+              Panadapter</strong> over USB CAT.
+            </p>
+          </article>
+        </div>
+
+        <!-- Honest Testing Status Note -->
+        <div id="distribution" class="pack-status-strip">
+          <div class="pack-status-note">
+            <strong>Compatibility &amp; Testing Status:</strong> Every mod in this 10-mod pack
+            installs alongside the others with no overlapping edits, and the full 10-mod combo boots
+            and runs together in our simulator. <strong>Radio Tested</strong> mods from
+            <code>fventuri/891flash</code> are already proven on real FT-891 radios;
+            <strong>Simulator Tested</strong> mods from <code>rwjblue/ft-891-patches</code> have
+            only been verified in simulation so far and have not yet been bench-tested on physical
+            hardware.
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Section 2: Interactive Mod Catalog -->
-    <section id="mods" class="section section-alt">
+    <!-- Section 2: Buttons & Operation Cheat Sheet -->
+    <section id="controls-guide" class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <span class="section-tag">Every Frustration Fixed</span>
-          <h2>All 13 Community Mods</h2>
+          <span class="section-tag">Buttons &amp; Operation</span>
+          <h2>One-Page Operator Cheat Sheet</h2>
           <p class="section-sub">
-            Compare what’s frustrating on stock December 2022 firmware against what each open-source
-            mod changes — with testing status, how to use it, and links straight to the source.
+            Every stock control keeps working naturally—the Recommended Pack layers comfortable
+            shortcuts right where your fingers already rest.
           </p>
         </div>
 
-        <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter mods by category">
-          <button type="button" class="filter-pill active" data-filter="all">All (13)</button>
-          <button type="button" class="filter-pill" data-filter="recommended">★ Recommended Pack (11)</button>
-          <button type="button" class="filter-pill" data-filter="Display & Metering">Display &amp; Metering</button>
-          <button type="button" class="filter-pill" data-filter="Front-Panel Controls">Front-Panel Controls</button>
-          <button type="button" class="filter-pill" data-filter="Tuning & Filters">Tuning &amp; Filters</button>
-          <button type="button" class="filter-pill" data-filter="Panadapter">Panadapter</button>
+        <div class="cheat-grid">
+          <div class="cheat-row">
+            <div class="cheat-key"><code>Quick tap [F]</code></div>
+            <div class="cheat-desc">Opens <strong>F-LIST</strong> (100% stock behavior).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>Hold [F] (0.25–2s)</code></div>
+            <div class="cheat-desc">Shows live Shift labels (<code>KEY</code>, <code>PWR</code>, <code>BFO</code>, <code>PG2</code>, <code>MLT:HF SSB PWR</code>). Release without pressing another key to cancel cleanly.</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>Hold [F] (2.0s)</code></div>
+            <div class="cheat-desc">Opens the numbered <strong>Menu</strong> (relaxed from 1.0 s so you have time to read your shortcuts).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[F] + [A] / [B] / [C]</code></div>
+            <div class="cheat-desc">Jumps straight to your 3 custom <strong>Menu or F-LIST Favorites</strong> (defaults: Keyer Type, HF SSB Power, SSB BFO; rebindable right on the radio).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[F] + turn MULTI</code></div>
+            <div class="cheat-desc">Adjusts <strong>HF SSB TX Power</strong> live with an on-screen bar and auto-save (rebindable to any Menu item or adjustable function).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>Turn MULTI (idle)</code></div>
+            <div class="cheat-desc">Adjusts <strong>IF Width</strong> whenever MULTI would otherwise do nothing on stock firmware (Quick Dial, VFO-B, Clarifier, and menus still win).</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[F] + [CLAR]</code></div>
+            <div class="cheat-desc">Flips <code>[A]</code>/<code>[B]</code>/<code>[C]</code> between <strong>Page 1 &amp; Page 2</strong> (2-Page Soft Keys). Plain <code>[CLAR]</code> stays normal RIT/XIT.</div>
+          </div>
+          <div class="cheat-row">
+            <div class="cheat-key"><code>[BAND] / [FAST]+[BAND]</code></div>
+            <div class="cheat-desc">Steps <strong>up / down one band</strong> in one press—and keeps every band’s Width, Shift, DNR, Contour, Notch, CW APF, and Clarifier intact.</div>
+          </div>
         </div>
-
-        <div id="catalog-grid" class="catalog-grid"></div>
       </div>
     </section>
 
@@ -553,9 +675,67 @@
       </div>
     </section>
 
-    <!-- Section 4: The Open-Source FT-891 Ecosystem -->
-    <section id="ecosystem" class="section section-alt">
+    <!-- Section 4: Interactive Mod Catalog -->
+    <section id="mods" class="section section-alt">
       <div class="container">
+        <div class="section-head">
+          <span class="section-tag">Mod-by-Mod Deep Dive</span>
+          <h2>All 13 Community Mods</h2>
+          <p class="section-sub">
+            Compare what’s frustrating on stock December 2022 firmware against what each open-source
+            mod changes — with testing status, how to use it, and links straight to the source.
+          </p>
+        </div>
+
+        <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter mods by category">
+          <button type="button" class="filter-pill active" data-filter="all">All (13)</button>
+          <button type="button" class="filter-pill" data-filter="recommended">★ Recommended Pack (11)</button>
+          <button type="button" class="filter-pill" data-filter="Display & Metering">Display &amp; Metering</button>
+          <button type="button" class="filter-pill" data-filter="Front-Panel Controls">Front-Panel Controls</button>
+          <button type="button" class="filter-pill" data-filter="Tuning & Filters">Tuning &amp; Filters</button>
+          <button type="button" class="filter-pill" data-filter="Panadapter">Panadapter</button>
+        </div>
+
+        <div id="catalog-grid" class="catalog-grid"></div>
+      </div>
+    </section>
+
+    <!-- Section 5: Install Safely, Revert & Open-Source Ecosystem -->
+    <section id="ecosystem" class="section">
+      <div class="container">
+        <!-- Read This First / Install / Revert -->
+        <div class="install-strip">
+          <div class="install-step">
+            <span class="install-num">Read This First</span>
+            <h3>Unofficial &amp; At Your Own Risk</h3>
+            <p>
+              These mods are unofficial community software and are not supported by Yaesu. Always
+              check each mod’s badge—<strong>Radio Tested</strong> mods are proven on physical
+              FT-891 hardware, while <strong>Simulator Tested</strong> mods are still awaiting
+              on-radio bench verification.
+            </p>
+          </div>
+          <div class="install-step">
+            <span class="install-num">Install on a Radio</span>
+            <h3>Use <code>fventuri/891flash</code></h3>
+            <p>
+              This webpage never talks to your radio. When you’re ready to flash radio-tested mods,
+              use <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><strong>891flash</strong></a>
+              (browser WebSerial app or headless Raspberry Pi CLI) with your official Yaesu firmware
+              over the standard USB cable.
+            </p>
+          </div>
+          <div class="install-step">
+            <span class="install-num">Back to Stock Anytime</span>
+            <h3>100% Reversible</h3>
+            <p>
+              Want factory behavior back? Simply re-flash the original unmodified December 2022
+              Yaesu firmware files with <code>891flash</code> (or Yaesu’s official updater) and do a
+              menu reset if desired. No hardware modification is ever needed.
+            </p>
+          </div>
+        </div>
+
         <div class="section-head">
           <span class="section-tag">Four Open-Source Repositories</span>
           <h2>How the Ecosystem Fits Together</h2>
@@ -678,10 +858,10 @@
       </div>
     </div>
     <div class="container footer-fine muted small">
-      No Yaesu firmware, manuals, or graphics are hosted on this site. Any firmware file you load is
-      unpacked, patched, and simulated strictly inside your local browser tab and never leaves your
-      device. Flashing modified firmware onto a physical transceiver always carries risk — check
-      each mod’s on-radio test status before flashing.
+      Huge thanks to <strong>Franco Venturi</strong> (<code>891flash</code> &amp; <code>ft891-internals</code>),
+      community testers &amp; idea contributors (M5TEA, VK2XB, HB9PJT, N9PUZ), and the broader open-source
+      amateur radio firmware community. No Yaesu firmware, manuals, or graphics are hosted on this
+      site; any firmware you load stays strictly inside your local browser.
     </div>
   </footer>
 
