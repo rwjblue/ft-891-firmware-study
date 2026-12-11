@@ -16,6 +16,7 @@ BUNDLED_PATCHES = (
     "menu-favorites.patch.json",
     "softkey-pages.patch.json",
     "idle-multi.patch.json",
+    "profiles.patch.json",
     "dual-tx-meter.patch.json",
     "band-filters.patch.json",
 )
@@ -135,7 +136,10 @@ class WasmWebTests(unittest.TestCase):
             self.assertIn('href="./favicon.svg"', html_text)
 
     def test_bundled_public_patches_have_no_stock_expect_bytes(self) -> None:
+        from tools.sync_web_patches import validate_public_bundle
+
         patches_dir = WEB_DIR / "patches"
+        docs: dict[str, dict] = {}
         for name in BUNDLED_PATCHES:
             path = patches_dir / name
             self.assertTrue(path.is_file(), f"missing bundled public patch {path}")
@@ -148,6 +152,45 @@ class WasmWebTests(unittest.TestCase):
                         region,
                         f"{name} ({board}) must not embed stock expect bytes",
                     )
+            docs[name.removesuffix(".patch.json")] = data
+        validate_public_bundle(docs)
+
+    def test_sync_web_patches_validator_rejects_expect_and_collision(self) -> None:
+        from tools.sync_web_patches import validate_public_bundle
+
+        with self.assertRaisesRegex(ValueError, "expect"):
+            validate_public_bundle(
+                {
+                    "bad": {
+                        "targets": {
+                            "main": {
+                                "regions": [
+                                    {
+                                        "offset": "0x1000",
+                                        "hex": "0000",
+                                        "expect": "ffff",
+                                    }
+                                ]
+                            }
+                        }
+                    }
+                }
+            )
+        with self.assertRaisesRegex(ValueError, "collision"):
+            validate_public_bundle(
+                {
+                    "p1": {
+                        "targets": {
+                            "main": {"regions": [{"offset": "0x40000", "hex": "1122"}]}
+                        }
+                    },
+                    "p2": {
+                        "targets": {
+                            "main": {"regions": [{"offset": "0x40001", "hex": "3344"}]}
+                        }
+                    },
+                }
+            )
 
     def test_node_wasm_dual_slot_and_patcher(self) -> None:
         node = shutil.which("node")

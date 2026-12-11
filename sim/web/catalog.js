@@ -294,6 +294,27 @@ export const PATCH_CATALOG = Object.freeze([
     gesture: "Hold [F] (shows PG2 above CLAR) and tap [CLAR] to flip to Page 2 (WDH / DNR / MON).",
     source: { type: "local", url: "./patches/softkey-pages.patch.json" },
   },
+  {
+    id: "profiles",
+    name: "Operating Profiles (P1:SSB / P2:CW / P3:FT8 / P4:USR)",
+    shortName: "Operating Profiles",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/profiles/README.md`,
+    boards: ["Main"],
+    status: "cpu",
+    statusLabel: "Simulator Tested",
+    category: "Front-Panel Controls",
+    simulatable: true,
+    inRecommended: true,
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "Main · 4 user-recordable slots saved across power-off",
+    painPoint: "Switching between SSB voice, CW, and FT8/digital requires digging through a dozen menus for TX power, audio routing, PTT select, keyer, and EQ.",
+    solution: "Adds 4 on-radio user-recordable profiles (P1:SSB, P2:CW, P3:FT8, P4:USR) that save and restore power, mode, audio/PTT routing, keyer, and EQ together while protecting calibration & CAT settings.",
+    gesture: "Press [F]+[QMB] to open the profile bar, turn MULTI to pick P1–P4, long-hold MULTI (~1 s) to save, or short-tap MULTI to load.",
+    source: { type: "local", url: "./patches/profiles.patch.json" },
+  },
 ]);
 
 export const PATCH_BY_ID = Object.freeze(
@@ -303,11 +324,11 @@ export const PATCH_BY_ID = Object.freeze(
 export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
-    name: "Recommended Pack (10 Mods · 2-Page Soft Keys)",
+    name: "Recommended Pack (11 Mods · 2-Page Soft Keys)",
     shortLabel: "★ Recommended (2-Page)",
     badge: "Best All-Around",
     description:
-      "Our favorite everyday combo: Franco’s radio-tested Voltmeter, Band Up/Down, Fine Quick Dial, and FC-50 WAIT Defer paired with [F]-Shift Favorites, Live Power MULTI, Dual TX Meters, Per-Band Filters, and 2-Page Soft Keys.",
+      "Our favorite everyday combo: Franco’s radio-tested Voltmeter, Band Up/Down, Fine Quick Dial, and FC-50 WAIT Defer paired with [F]-Shift Favorites, Live Power MULTI, Operating Profiles, Dual TX Meters, Per-Band Filters, and 2-Page Soft Keys.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -317,17 +338,18 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
       "menu-favorites",
       "softkey-pages",
       "idle-multi",
+      "profiles",
       "dual-tx-meter",
       "band-filters",
     ],
   },
   {
     id: "recommended-modekeys",
-    name: "Recommended Alt (10 Mods · Per-Mode Soft Keys)",
+    name: "Recommended Alt (11 Mods · Per-Mode Soft Keys)",
     shortLabel: "Recommended (Per-Mode)",
     badge: "Auto Mode Keys",
     description:
-      "Same 10-mod everyday combo, using Franco’s radio-tested Per-Mode Soft Keys (separate [A]/[B]/[C] sets for SSB, CW, DATA/RTTY, and FM/AM) instead of manual 2-Page Soft Keys.",
+      "Same 11-mod everyday combo, using Franco’s radio-tested Per-Mode Soft Keys (separate [A]/[B]/[C] sets for SSB, CW, DATA/RTTY, and FM/AM) instead of manual 2-Page Soft Keys.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -337,6 +359,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
       "key-bus",
       "menu-favorites",
       "idle-multi",
+      "profiles",
       "dual-tx-meter",
       "band-filters",
     ],
@@ -359,16 +382,17 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "rwjblue-suite",
-    name: "Lab Pack — Offline (6 Mods · ft-891-patches)",
-    shortLabel: "Lab Pack (Offline, 6)",
+    name: "Lab Pack — Offline (7 Mods · ft-891-patches)",
+    shortLabel: "Lab Pack (Offline, 7)",
     badge: "Works Offline",
     description:
-      "All 6 mods from rwjblue/ft-891-patches — bundled right in the page so it loads even with no internet connection.",
+      "All 7 mods from rwjblue/ft-891-patches — bundled right in the page so it loads even with no internet connection.",
     patchIds: [
       "key-bus",
       "menu-favorites",
       "softkey-pages",
       "idle-multi",
+      "profiles",
       "dual-tx-meter",
       "band-filters",
     ],

@@ -705,7 +705,7 @@ async function bootRadios() {
     state.pendingSimMs = 0;
     syncControlButtons();
     setGlobalStatus(
-      `Patch load/apply error: ${err.message} (Tip: if offline, try the "Lab Pack (Offline, 6)" preset.)`,
+      `Patch load/apply error: ${err.message} (Tip: if offline, try the "Lab Pack (Offline, 7)" preset.)`,
       "err"
     );
     return;
@@ -946,6 +946,15 @@ function runGuidedDemo(demoId) {
     sendCatCommand("RM8;");
     setGuidedNote(
       `Set battery voltage to ${(next / 10).toFixed(1)} V and queried RM8; over CAT — Stock returns ?;, while Patched updates the top-right voltmeter and replies RM8${next};!`,
+      "ok"
+    );
+  } else if (demoId === "profiles") {
+    for (const s of activeSlots) {
+      scheduleHold(s, 1, 0, 700);
+      scheduleHold(s, 6, 320, 140);
+    }
+    setGuidedNote(
+      "Pressed [F] + [QMB]: Patched opens the Page 4 Operating Profiles bar (P1:SSB / P2:CW / P3:FT8 / P4:USR) — turn MULTI to pick a slot, hold MULTI to save, or tap MULTI to load!",
       "ok"
     );
   }
