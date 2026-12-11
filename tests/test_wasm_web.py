@@ -52,6 +52,7 @@ class WasmWebTests(unittest.TestCase):
             "sfl_zip.js",
             "catalog.js",
             "controls_meta.js",
+            "sim_helpers.js",
             "fw_cache.js",
             "wasm_api.c",
             "build_wasm.sh",
@@ -126,6 +127,13 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn('id="control-inspector"', sim_html)
         self.assertIn('id="bench-tools-drawer"', sim_html)
         self.assertIn("lcd-softkey-hotspots", sim_html)
+        self.assertIn('id="onboarding-stage"', sim_html)
+        self.assertIn('id="btn-onboarding-boot"', sim_html)
+        self.assertIn('id="btn-setup-boot"', sim_html)
+        self.assertIn('id="page-drop-overlay"', sim_html)
+        self.assertIn('id="live-workbench"', sim_html)
+        self.assertIn('id="missions-grid"', sim_html)
+        self.assertIn('id="signal-presets"', sim_html)
 
         for script_text in (home_js, mods_js):
             self.assertNotIn("ft891sim.wasm", script_text)

@@ -23,6 +23,16 @@ import {
   getControlInfo,
   mapKeyboardEvent,
 } from "./controls_meta.js";
+import {
+  SIGNAL_PRESETS,
+  formatSMeter,
+  formatTxPower,
+  formatSwr,
+  formatVoltage,
+  getActiveMissions,
+  matchMissionsForInteraction,
+  ONBOARDING_SCENES,
+} from "./sim_helpers.js";
 
 const LCD_W = 160;
 const LCD_H = 48;
@@ -69,6 +79,16 @@ const state = {
   hasPatched: false,
   viewMode: "patched", // "patched" | "both" | "stock"
   pendingAutoReboot: false,
+  pendingDemo: null,
+  pendingDemoTimer: null,
+  onboardingSceneIdx: 0,
+  onboardingTimer: null,
+  onboardingUserPicked: false,
+  guidedTab: "demos", // "demos" | "missions"
+  completedMissions: new Set(),
+  spotlightTimer: null,
+  fHoldMissionTimer: null,
+  pageDragDepth: 0,
   inspectedControlId: null,
   dialAngles: {
     shared: { vfo: 0, multi: 0 },
@@ -117,8 +137,80 @@ const $ = (id) => document.getElementById(id);
 
 function setGlobalStatus(msg, cls = "") {
   const el = $("status-global");
-  el.textContent = msg;
-  el.className = "status-line" + (cls ? ` ${cls}` : "");
+  if (el) {
+    el.textContent = msg;
+    el.className = "status-line" + (cls ? ` ${cls}` : "");
+  }
+  const onb = $("onboarding-status");
+  if (onb) {
+    onb.textContent = msg;
+    onb.className = "status-line" + (cls ? ` ${cls}` : "");
+  }
+}
+
+function stopOnboardingPreview() {
+  if (state.onboardingTimer !== null) {
+    clearInterval(state.onboardingTimer);
+    state.onboardingTimer = null;
+  }
+}
+
+function renderOnboardingScene(idx) {
+  const scene = ONBOARDING_SCENES[idx % ONBOARDING_SCENES.length];
+  if (!scene) return;
+  state.onboardingSceneIdx = idx % ONBOARDING_SCENES.length;
+  const screen = $("onboarding-lcd-screen");
+  const caption = $("onboarding-lcd-caption");
+  const txLed = $("onboarding-tx-led");
+  if (!screen || !caption || !txLed) return;
+  screen.innerHTML = scene.html;
+  caption.textContent = scene.caption;
+  txLed.classList.toggle("tx-lit", Boolean(scene.tx));
+  for (const tab of document.querySelectorAll("#onboarding-preview-tabs .preview-tab")) {
+    const active = Number(tab.dataset.sceneIdx) === state.onboardingSceneIdx;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", active ? "true" : "false");
+  }
+}
+
+function startOnboardingPreview() {
+  stopOnboardingPreview();
+  renderOnboardingScene(state.onboardingSceneIdx);
+  if (!state.onboardingUserPicked) {
+    state.onboardingTimer = setInterval(() => {
+      if ($("onboarding-stage")?.classList.contains("hidden")) {
+        stopOnboardingPreview();
+        return;
+      }
+      renderOnboardingScene((state.onboardingSceneIdx + 1) % ONBOARDING_SCENES.length);
+    }, 4500);
+  }
+}
+
+function setStageMode(live) {
+  const onb = $("onboarding-stage");
+  const wb = $("live-workbench");
+  if (onb) onb.classList.toggle("hidden", live);
+  if (wb) wb.classList.toggle("hidden", !live);
+  if (live) {
+    stopOnboardingPreview();
+  } else {
+    startOnboardingPreview();
+  }
+}
+
+function cancelPendingAutoDemo() {
+  if (state.pendingDemoTimer !== null) {
+    clearTimeout(state.pendingDemoTimer);
+    state.pendingDemoTimer = null;
+  }
+}
+
+function cancelFHoldMissionTimer() {
+  if (state.fHoldMissionTimer !== null) {
+    clearTimeout(state.fHoldMissionTimer);
+    state.fHoldMissionTimer = null;
+  }
 }
 
 function setSetupOpen(open) {
@@ -162,6 +254,10 @@ function updateSetupSummary() {
     }
   }
   el.textContent = `${fwText} · Pack: ${packText}`;
+  const onbPack = $("onboarding-pack-summary");
+  if (onbPack) {
+    onbPack.textContent = `Selected pack: ${packText}`;
+  }
 }
 
 function setGuidedNote(msg, cls = "") {
@@ -338,6 +434,9 @@ function armOneShotShift(scope, keyId) {
     st.latched.add(keyId);
     syncKeyState(s, keyId);
   }
+  if (keyId === KEY_IDS.F && slots.includes(1)) {
+    recordUserInteraction({ type: "f-shift" });
+  }
   refreshButtonHighlights();
 }
 
@@ -369,7 +468,6 @@ function maybeReleaseOneShotAfterKey(targetKeyId, releasedSlots) {
 }
 
 function applyMetersToActiveSlots() {
-  if (!state.wasm) return;
   const smeter = Number($("sl-smeter").value) & 0xff;
   const vddDv = Number($("sl-vdd").value);
   const vddAdc = Math.max(0, Math.min(255, vddDv));
@@ -378,14 +476,15 @@ function applyMetersToActiveSlots() {
   const afPot = Number($("sl-af").value) & 0xff;
   const fc50Attached = Boolean($("chk-fc50")?.checked);
 
-  $("val-smeter").textContent = `${Math.round((smeter / 255) * 100)}%`;
-  $("val-vdd").textContent = `${(vddDv / 10).toFixed(1)} V`;
-  $("val-fwd").textContent = `${Math.round((fwd / 255) * 100)}%`;
-  $("val-rev").textContent = `${Math.round((rev / 255) * 100)}%`;
+  $("val-smeter").textContent = formatSMeter(smeter);
+  $("val-vdd").textContent = formatVoltage(vddDv);
+  $("val-fwd").textContent = formatTxPower(fwd);
+  $("val-rev").textContent = formatSwr(fwd, rev);
   if ($("val-af")) {
     $("val-af").textContent = `${Math.round((afPot / 255) * 100)}%`;
   }
 
+  if (!state.wasm) return;
   for (let s = 0; s < 2; s++) {
     if (state.slots[s].active) {
       state.wasm.wasm_set_meters(s, smeter, vddAdc, fwd, rev, 0x40, 0x55, 0x30);
@@ -393,6 +492,156 @@ function applyMetersToActiveSlots() {
       state.wasm.wasm_set_fc50(s, fc50Attached ? 1 : 0, 800);
     }
   }
+}
+
+function renderSignalPresets() {
+  const host = $("signal-presets");
+  if (!host) return;
+  host.innerHTML = "";
+  for (const preset of SIGNAL_PRESETS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-tiny signal-preset-btn";
+    btn.textContent = preset.label;
+    btn.title = preset.description;
+    btn.addEventListener("click", () => {
+      if (preset.values.smeter !== undefined) $("sl-smeter").value = String(preset.values.smeter);
+      if (preset.values.vdd !== undefined) $("sl-vdd").value = String(preset.values.vdd);
+      if (preset.values.fwd !== undefined) $("sl-fwd").value = String(preset.values.fwd);
+      if (preset.values.rev !== undefined) $("sl-rev").value = String(preset.values.rev);
+      applyMetersToActiveSlots();
+    });
+    host.appendChild(btn);
+  }
+}
+
+/* ── Interactive "Try It Yourself" Hands-On Mini-Missions ──────────────── */
+
+function setGuidedTab(tabName) {
+  state.guidedTab = tabName === "missions" ? "missions" : "demos";
+  const panelDemos = $("panel-demos");
+  const panelMissions = $("panel-missions");
+  if (panelDemos) panelDemos.classList.toggle("hidden", state.guidedTab !== "demos");
+  if (panelMissions) panelMissions.classList.toggle("hidden", state.guidedTab !== "missions");
+  for (const btn of document.querySelectorAll(".guided-tab")) {
+    const active = btn.dataset.guidedTab === state.guidedTab;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  }
+}
+
+function spotlightControls(controlIds, inspectControl) {
+  if (state.spotlightTimer !== null) {
+    clearTimeout(state.spotlightTimer);
+    state.spotlightTimer = null;
+  }
+  for (const el of document.querySelectorAll(".mission-spotlight")) {
+    el.classList.remove("mission-spotlight");
+  }
+  const deckSelector = usingSharedDeck() ? "#controls-shared" : "#controls-1";
+  const deck = document.querySelector(deckSelector);
+  if (deck) {
+    for (const cid of controlIds) {
+      const target = deck.querySelector(`[data-control-id="${cid}"]`);
+      if (target) target.classList.add("mission-spotlight");
+    }
+  }
+  if (inspectControl) {
+    showInspector(inspectControl);
+  }
+  state.spotlightTimer = setTimeout(() => {
+    state.spotlightTimer = null;
+    for (const el of document.querySelectorAll(".mission-spotlight")) {
+      el.classList.remove("mission-spotlight");
+    }
+  }, 3200);
+}
+
+function renderMissions(justCompletedTitle = "") {
+  const grid = $("missions-grid");
+  const badge = $("mission-count-badge");
+  const statusEl = $("missions-status");
+  if (!grid || !badge || !statusEl) return;
+
+  const active = getActiveMissions(state.selectedPatchIds);
+  const doneCount = active.filter((m) => state.completedMissions.has(m.id)).length;
+  badge.textContent = `${doneCount}/${active.length}`;
+  badge.classList.toggle("all-done", active.length > 0 && doneCount === active.length);
+
+  grid.innerHTML = "";
+  if (active.length === 0) {
+    statusEl.textContent =
+      "No patched-mod missions apply to the current pack — pick Recommended Pack above to try them!";
+    statusEl.className = "status-line";
+    return;
+  }
+
+  for (const m of active) {
+    const done = state.completedMissions.has(m.id);
+    const card = document.createElement("div");
+    card.className = "mission-card" + (done ? " done" : "");
+
+    const top = document.createElement("div");
+    top.className = "mission-top";
+    const check = document.createElement("span");
+    check.className = "mission-check";
+    check.textContent = done ? "✓" : "○";
+    check.setAttribute("aria-hidden", "true");
+    const title = document.createElement("strong");
+    title.textContent = m.title;
+    top.append(check, title);
+
+    const desc = document.createElement("p");
+    desc.className = "mission-desc muted small";
+    desc.textContent = m.instruction;
+
+    const actions = document.createElement("div");
+    actions.className = "mission-actions";
+    const showBtn = document.createElement("button");
+    showBtn.type = "button";
+    showBtn.className = "btn btn-tiny";
+    showBtn.textContent = "Show me where";
+    showBtn.addEventListener("click", () => {
+      spotlightControls(m.spotlightControls, m.inspectControl);
+    });
+    const watchBtn = document.createElement("button");
+    watchBtn.type = "button";
+    watchBtn.className = "btn btn-tiny";
+    watchBtn.textContent = "Watch demo";
+    watchBtn.disabled = !state.running || state.booting;
+    watchBtn.addEventListener("click", () => {
+      runGuidedDemo(m.demoId);
+    });
+    actions.append(showBtn, watchBtn);
+
+    card.append(top, desc, actions);
+    grid.appendChild(card);
+  }
+
+  if (doneCount === active.length) {
+    statusEl.textContent =
+      "All hands-on missions complete! Try Compare vs. Stock, or click Menu to explore all 159 FT-891 settings.";
+    statusEl.className = "status-line ok";
+  } else if (justCompletedTitle) {
+    statusEl.textContent = `Nice! Completed: ${justCompletedTitle} (${doneCount}/${active.length})`;
+    statusEl.className = "status-line ok";
+  } else {
+    statusEl.textContent =
+      "Operate the radio directly (click controls or use your keyboard) — missions check off automatically.";
+    statusEl.className = "status-line";
+  }
+}
+
+function recordUserInteraction(event) {
+  if (!state.running || state.booting || state.viewMode === "stock") return;
+  const newly = matchMissionsForInteraction(event, state.selectedPatchIds, state.completedMissions);
+  if (newly.length === 0) return;
+  for (const id of newly) {
+    state.completedMissions.add(id);
+  }
+  const active = getActiveMissions(state.selectedPatchIds);
+  const lastTitle = active.find((m) => m.id === newly[newly.length - 1])?.title || "";
+  renderMissions(lastTitle);
 }
 
 /* ── Control Inspector Strip & Dynamic Silkscreen Labels ───────────────── */
@@ -549,6 +798,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   syncQuickPackSelect();
   updateSetupSummary();
   updateFaceplateLegends();
+  renderMissions();
 }
 
 function selectPreset(presetId, { autoReboot = false } = {}) {
@@ -603,6 +853,12 @@ function stepMultiForScope(scope, detent) {
     state.wasm.wasm_turn_multi(s, detent);
   }
   rotateKnobVisual(scope, "multi", detent);
+  if (slots.includes(1)) {
+    recordUserInteraction({
+      type: "multi-turn",
+      fHeld: isKeyPressedOnSlot(1, KEY_IDS.F),
+    });
+  }
   // If user is turning MULTI while one-shot [F] is active, update banner to confirm live power adjustment
   if (slots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.F)) {
     refreshChordBanner(true);
@@ -673,10 +929,24 @@ function bindHoldableKeyButton(btn, scope, keyId, controlId) {
     if (activePointerId !== null) return;
     activePointerId = ev.pointerId;
     pressedSlots = targets;
+    const fHeldOnPatched = targets.includes(1) && isKeyPressedOnSlot(1, KEY_IDS.F);
     for (const s of targets) {
       const st = state.slots[s];
       st.pointerCounts.set(keyId, (st.pointerCounts.get(keyId) || 0) + 1);
       syncKeyState(s, keyId);
+    }
+    if (targets.includes(1)) {
+      if (keyId === KEY_IDS.F) {
+        cancelFHoldMissionTimer();
+        state.fHoldMissionTimer = setTimeout(() => {
+          state.fHoldMissionTimer = null;
+          if (isKeyPressedOnSlot(1, KEY_IDS.F)) {
+            recordUserInteraction({ type: "f-shift" });
+          }
+        }, 300);
+      } else {
+        recordUserInteraction({ type: "key-press", keyId, fHeld: fHeldOnPatched });
+      }
     }
     refreshButtonHighlights();
   };
@@ -687,6 +957,7 @@ function bindHoldableKeyButton(btn, scope, keyId, controlId) {
     const released = pressedSlots;
     activePointerId = null;
     pressedSlots = null;
+    if (keyId === KEY_IDS.F) cancelFHoldMissionTimer();
     for (const s of released) {
       const st = state.slots[s];
       const prev = st.pointerCounts.get(keyId) || 0;
@@ -975,6 +1246,9 @@ function buildControlsForScope(scope, rootEl) {
     for (const s of targets) {
       state.slots[s].pttLatched = next;
       syncPttState(s);
+    }
+    if (next && targets.includes(1)) {
+      recordUserInteraction({ type: "ptt-on" });
     }
     refreshButtonHighlights();
   });
@@ -1309,6 +1583,16 @@ function syncControlButtons() {
     : state.viewMode === "both"
       ? "Boot Stock vs. Patched"
       : "Boot Radio";
+  const onbBoot = $("btn-onboarding-boot");
+  if (onbBoot) {
+    onbBoot.disabled = !readyToBoot;
+    onbBoot.classList.toggle("hidden", !(state.stockMain && state.stockPanel));
+  }
+  const setupBoot = $("btn-setup-boot");
+  if (setupBoot) {
+    setupBoot.disabled = !readyToBoot;
+    setupBoot.textContent = state.running ? "Reboot with Selected Pack" : "Boot Selected Pack";
+  }
   $("btn-pause").disabled = !interactive;
   $("btn-power-cycle").disabled = !interactive;
   $("btn-cat-send").disabled = !interactive;
@@ -1364,6 +1648,8 @@ function loadSlotFlash(slot, mainBytes, panelBytes) {
 async function bootRadios() {
   if (state.booting || !state.wasm || !state.stockMain || !state.stockPanel) return;
 
+  cancelPendingAutoDemo();
+  cancelFHoldMissionTimer();
   state.booting = true;
   state.pendingAutoReboot = false;
   syncControlButtons();
@@ -1427,9 +1713,12 @@ async function bootRadios() {
     state.booting = false;
     state.lastFrameTs = performance.now();
     state.pendingSimMs = 0;
+    if (!state.running) {
+      setSetupOpen(true);
+    }
     syncControlButtons();
     setGlobalStatus(
-      `Patch load/apply error: ${err.message} (Tip: if offline, try the "Lab Pack (Offline, 7)" preset.)`,
+      `Patch load/apply error: ${err.message} (Tip: if offline, select "Lab Pack (Offline, 7)" below and click Boot Selected Pack.)`,
       "err"
     );
     return;
@@ -1441,6 +1730,7 @@ async function bootRadios() {
     state.rafId = null;
   }
 
+  setStageMode(true);
   loadSlotFlash(0, stockMain, stockPanel);
   loadSlotFlash(1, patchedMain, patchedPanel);
   state.cwDot = false;
@@ -1483,10 +1773,22 @@ async function bootRadios() {
     "ok"
   );
   refreshButtonHighlights();
+  renderMissions();
   state.rafId = requestAnimationFrame(tickLoop);
   if (state.pendingAutoReboot) {
     state.pendingAutoReboot = false;
     bootRadios();
+    return;
+  }
+  if (state.pendingDemo) {
+    const demoToRun = state.pendingDemo;
+    state.pendingDemo = null;
+    state.pendingDemoTimer = setTimeout(() => {
+      state.pendingDemoTimer = null;
+      if (state.running && !state.booting && !state.paused) {
+        runGuidedDemo(demoToRun);
+      }
+    }, 350);
   }
 }
 
@@ -1591,6 +1893,7 @@ function sendCatCommand(rawCmd) {
 
 function runGuidedDemo(demoId) {
   if (!state.running || state.booting) return;
+  cancelPendingAutoDemo();
   if (state.paused) {
     state.paused = false;
     state.lastFrameTs = performance.now();
@@ -1744,9 +2047,13 @@ function setupKeyboardShortcuts() {
     if (action.type === "ptt") {
       if (ev.repeat) return;
       showInspector("ptt");
-      for (const s of targetSlots("shared")) {
+      const targets = targetSlots("shared");
+      for (const s of targets) {
         state.slots[s].keyboardPtt = true;
         syncPttState(s);
+      }
+      if (targets.includes(1)) {
+        recordUserInteraction({ type: "ptt-on" });
       }
       refreshButtonHighlights();
       return;
@@ -1755,9 +2062,24 @@ function setupKeyboardShortcuts() {
     if (action.type === "key") {
       if (ev.repeat) return;
       showInspector(action.controlId);
-      for (const s of targetSlots("shared")) {
+      const targets = targetSlots("shared");
+      const fHeldOnPatched = targets.includes(1) && isKeyPressedOnSlot(1, KEY_IDS.F);
+      for (const s of targets) {
         state.slots[s].keyboardHeld.add(action.keyId);
         syncKeyState(s, action.keyId);
+      }
+      if (targets.includes(1)) {
+        if (action.keyId === KEY_IDS.F) {
+          cancelFHoldMissionTimer();
+          state.fHoldMissionTimer = setTimeout(() => {
+            state.fHoldMissionTimer = null;
+            if (isKeyPressedOnSlot(1, KEY_IDS.F)) {
+              recordUserInteraction({ type: "f-shift" });
+            }
+          }, 300);
+        } else {
+          recordUserInteraction({ type: "key-press", keyId: action.keyId, fHeld: fHeldOnPatched });
+        }
       }
       refreshButtonHighlights();
     }
@@ -1780,6 +2102,7 @@ function setupKeyboardShortcuts() {
     }
 
     if (action.type === "key") {
+      if (action.keyId === KEY_IDS.F) cancelFHoldMissionTimer();
       const releasedSlots = [];
       for (let s = 0; s < 2; s++) {
         if (state.slots[s].keyboardHeld.delete(action.keyId)) {
@@ -1796,6 +2119,7 @@ function setupKeyboardShortcuts() {
 
   window.addEventListener("blur", () => {
     // Prevent stuck keys if user switches tabs/windows while holding F or Space
+    cancelFHoldMissionTimer();
     let changed = false;
     for (let s = 0; s < 2; s++) {
       if (state.slots[s].active && state.slots[s].keyboardPtt) {
@@ -2004,14 +2328,115 @@ async function handlePrebuiltImageFile(file, board) {
   updateSetupSummary();
 }
 
+function setupOnboardingPreview() {
+  const tabsHost = $("onboarding-preview-tabs");
+  if (!tabsHost) return;
+  tabsHost.innerHTML = "";
+  ONBOARDING_SCENES.forEach((scene, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "preview-tab" + (idx === 0 ? " active" : "");
+    btn.dataset.sceneIdx = String(idx);
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+    btn.textContent = scene.tabLabel;
+    btn.addEventListener("click", () => {
+      state.onboardingUserPicked = true;
+      stopOnboardingPreview();
+      renderOnboardingScene(idx);
+    });
+    tabsHost.appendChild(btn);
+  });
+  startOnboardingPreview();
+}
+
+function setupWholePageDrop() {
+  const overlay = $("page-drop-overlay");
+  const isFileDrag = (ev) => {
+    const types = ev.dataTransfer?.types;
+    return Boolean(types && Array.from(types).includes("Files"));
+  };
+  const hideOverlay = () => {
+    state.pageDragDepth = 0;
+    if (overlay) {
+      overlay.classList.add("hidden");
+      overlay.setAttribute("aria-hidden", "true");
+    }
+  };
+
+  window.addEventListener("dragenter", (ev) => {
+    if (!isFileDrag(ev)) return;
+    ev.preventDefault();
+    state.pageDragDepth += 1;
+    if (overlay) {
+      overlay.classList.remove("hidden");
+      overlay.setAttribute("aria-hidden", "false");
+    }
+  });
+  window.addEventListener("dragover", (ev) => {
+    if (!isFileDrag(ev)) return;
+    ev.preventDefault();
+  });
+  window.addEventListener("dragleave", (ev) => {
+    if (!isFileDrag(ev)) return;
+    state.pageDragDepth = Math.max(0, state.pageDragDepth - 1);
+    if (state.pageDragDepth === 0) {
+      hideOverlay();
+    }
+  });
+  window.addEventListener("drop", (ev) => {
+    if (!isFileDrag(ev)) return;
+    hideOverlay();
+    // Allow native file drops directly onto advanced .SFL/.bin/.json file inputs
+    if (
+      ev.target instanceof HTMLInputElement &&
+      ev.target.type === "file" &&
+      ev.target.id !== "file-yaesu-zip"
+    ) {
+      return;
+    }
+    ev.preventDefault();
+    const file = ev.dataTransfer?.files?.[0];
+    if (file) {
+      loadFirmwareZipFile(file);
+    }
+  });
+  window.addEventListener("dragend", hideOverlay);
+  window.addEventListener("blur", hideOverlay);
+}
+
 /* ── Initialization ────────────────────────────────────────────────────── */
 
 async function init() {
   const initialQuery = resolveSelectionFromQuery(window.location.search);
   state.selectedPatchIds = initialQuery.patchIds;
   state.viewMode = initialQuery.view || "patched";
+  state.pendingDemo = initialQuery.demo || null;
   if (initialQuery.theme) {
     $("select-theme").value = initialQuery.theme;
+  }
+
+  // Show a deep-link cue on the onboarding launchpad if user clicked a specific mod/demo
+  const cueEl = $("onboarding-cue");
+  if (cueEl && (initialQuery.demo || initialQuery.hasExplicitSelection)) {
+    const demoNames = {
+      "shift-preview": "Hold [F] Shift Preview",
+      "dual-tx": "Dual TX Meters (PO + SWR)",
+      "band-up": "One-Press Band Up",
+      "multi-power": "Live RF Power ([F] + MULTI)",
+      "softkey-flip": "Flip Soft-Key Page",
+      "volt-sag": "Battery Sag + RM8;",
+      profiles: "Operating Profiles ([F] + QMB)",
+    };
+    const parts = [];
+    if (initialQuery.note) parts.push(initialQuery.note);
+    if (initialQuery.demo && demoNames[initialQuery.demo]) {
+      parts.push(`Auto-demo queued: ${demoNames[initialQuery.demo]}`);
+    }
+    if (parts.length > 0) {
+      cueEl.textContent = parts.join(" · ");
+      cueEl.classList.remove("hidden");
+    }
   }
 
   buildControlsForScope("shared", $("controls-shared"));
@@ -2019,15 +2444,34 @@ async function init() {
   buildControlsForScope(1, $("controls-1"));
   wireLcdHotspots();
   setupKeyboardShortcuts();
+  setupOnboardingPreview();
+  setupWholePageDrop();
+  renderSignalPresets();
+  applyMetersToActiveSlots();
 
   renderPresetAndChecklist(initialQuery.note);
   updateViewLayout();
+  setGuidedTab("demos");
   showInspector("default");
+  setStageMode(false);
 
   $("btn-toggle-setup").addEventListener("click", () => {
     const isHidden = $("setup-workbench").classList.contains("hidden");
     setSetupOpen(isHidden);
   });
+  $("btn-onboarding-customize").addEventListener("click", () => {
+    const isHidden = $("setup-workbench").classList.contains("hidden");
+    setSetupOpen(isHidden);
+    if (isHidden) {
+      $("setup-workbench").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  });
+  $("onboarding-dropzone").addEventListener("click", () => {
+    $("file-yaesu-zip").click();
+  });
+  for (const tabBtn of document.querySelectorAll(".guided-tab")) {
+    tabBtn.addEventListener("click", () => setGuidedTab(tabBtn.dataset.guidedTab));
+  }
   $("btn-toggle-cheat").addEventListener("click", () => {
     const isHidden = $("sim-cheat-drawer").classList.contains("hidden");
     setCheatOpen(isHidden);
@@ -2095,6 +2539,21 @@ async function init() {
       setGlobalStatus("Failed to delete locally cached firmware from this browser.", "err");
       return;
     }
+    cancelPendingAutoDemo();
+    cancelFHoldMissionTimer();
+    state.pendingDemo = null;
+    state.pendingAutoReboot = false;
+    state.running = false;
+    state.paused = false;
+    if (state.rafId !== null) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = null;
+    }
+    for (let s = 0; s < 2; s++) {
+      clearSlotInputs(s);
+      state.slots[s].active = false;
+    }
+    state.completedMissions.clear();
     state.stockMain = null;
     state.stockPanel = null;
     state.stockMainIsVerified = false;
@@ -2108,9 +2567,11 @@ async function init() {
     $("status-panel").className = "fw-pill";
     $("zip-dropzone").classList.remove("loaded");
     updateCacheBar(false);
-    setSetupOpen(true);
+    setSetupOpen(false);
+    setStageMode(false);
+    renderMissions();
     syncControlButtons();
-    setGlobalStatus("Cleared locally cached firmware from this browser.", "ok");
+    setGlobalStatus("Cleared locally cached firmware from this browser. Drop Yaesu’s .ZIP anytime to boot again.", "ok");
   });
 
   // Primary .ZIP dropzone (click + drag-and-drop)
@@ -2124,11 +2585,8 @@ async function init() {
     dz.classList.add("drag-over");
   });
   dz.addEventListener("dragleave", () => dz.classList.remove("drag-over"));
-  dz.addEventListener("drop", (ev) => {
-    ev.preventDefault();
+  dz.addEventListener("drop", () => {
     dz.classList.remove("drag-over");
-    const f = ev.dataTransfer?.files?.[0];
-    if (f) loadFirmwareZipFile(f);
   });
 
   // Power-user individual .SFL / .bin + extra .patch.json inputs
@@ -2161,10 +2619,13 @@ async function init() {
     }
   });
 
-  // Runtime toolbar
+  // Runtime toolbar & onboarding/setup boot recovery buttons
   $("btn-boot").addEventListener("click", bootRadios);
+  $("btn-onboarding-boot")?.addEventListener("click", bootRadios);
+  $("btn-setup-boot")?.addEventListener("click", bootRadios);
   $("btn-pause").addEventListener("click", () => {
     if (!state.running || state.booting) return;
+    cancelPendingAutoDemo();
     state.paused = !state.paused;
     if (!state.paused) {
       state.lastFrameTs = performance.now();
@@ -2175,6 +2636,8 @@ async function init() {
 
   $("btn-power-cycle").addEventListener("click", async () => {
     if (!state.running || state.booting) return;
+    cancelPendingAutoDemo();
+    cancelFHoldMissionTimer();
     state.booting = true;
     const prevPaused = state.paused;
     state.paused = true;

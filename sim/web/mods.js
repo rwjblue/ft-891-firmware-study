@@ -82,7 +82,8 @@ function renderCatalog(filter = "all") {
     if (p.simulatable) {
       const simLink = document.createElement("a");
       simLink.className = "mod-sim-link";
-      simLink.href = `./simulator.html?mods=${encodeURIComponent(p.id)}`;
+      const demoQuery = p.demoId ? `&demo=${encodeURIComponent(p.demoId)}` : "";
+      simLink.href = `./simulator.html?mods=${encodeURIComponent(p.id)}${demoQuery}`;
       simLink.textContent = "Try in Sim →";
       actions.appendChild(simLink);
     }

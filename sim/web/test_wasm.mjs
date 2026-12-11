@@ -40,6 +40,17 @@ import {
   getControlInfo,
   mapKeyboardEvent,
 } from "./controls_meta.js";
+import {
+  SIGNAL_PRESETS,
+  HANDS_ON_MISSIONS,
+  ONBOARDING_SCENES,
+  formatSMeter,
+  formatTxPower,
+  formatSwr,
+  formatVoltage,
+  getActiveMissions,
+  matchMissionsForInteraction,
+} from "./sim_helpers.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -484,11 +495,17 @@ function testCatalogAndBundledPatches() {
   assert.equal(qMods.patchIds.has("voltmeter"), true);
   assert.equal(qMods.patchIds.size, 3);
 
-  const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus");
+  const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus&demo=bogus");
   assert.equal(qUnknown.hasExplicitSelection, false);
   assert.equal(qUnknown.patchIds.size, 11);
   assert.equal(qUnknown.view, null);
   assert.equal(qUnknown.theme, null);
+  assert.equal(qUnknown.demo, null);
+
+  const qDemo = resolveSelectionFromQuery("?mods=dual-tx-meter&demo=dual-tx");
+  assert.equal(qDemo.hasExplicitSelection, true);
+  assert.equal(qDemo.patchIds.has("dual-tx-meter"), true);
+  assert.equal(qDemo.demo, "dual-tx");
 }
 
 function makeMockIndexedDb() {
@@ -627,10 +644,45 @@ function testControlsMetaAndKeyboard() {
   );
 }
 
+function testSimHelpersMissionsAndSignals() {
+  assert.ok(SIGNAL_PRESETS.length >= 5);
+  assert.equal(ONBOARDING_SCENES.length, 4);
+  assert.equal(HANDS_ON_MISSIONS.length, 6);
+
+  // Ham-unit signal formatters
+  assert.equal(formatSMeter(0), "S0 (0%)");
+  assert.match(formatSMeter(156), /^S9 /);
+  assert.match(formatSMeter(205), /^S9\+\d+ /);
+  assert.equal(formatTxPower(128), "50W (50%)");
+  assert.equal(formatSwr(128, 0), "1.0:1 (0%)");
+  assert.match(formatSwr(150, 76), /^2\.\d:1 /);
+  assert.match(formatSwr(100, 100), /^>5\.0:1 /);
+  assert.equal(formatVoltage(138), "13.8 V");
+
+  // Mission filtering by active mod pack
+  const rec = new Set(DISTRIBUTION_PRESETS[0].patchIds);
+  assert.equal(getActiveMissions(rec).length, 6);
+  assert.equal(getActiveMissions(new Set()).length, 0);
+  assert.equal(getActiveMissions(new Set(["dual-tx-meter"])).length, 1);
+
+  // Mission completion matching
+  const completed = new Set();
+  assert.deepEqual(matchMissionsForInteraction({ type: "f-shift" }, rec, completed), ["peek-shift"]);
+  completed.add("peek-shift");
+  assert.deepEqual(matchMissionsForInteraction({ type: "f-shift" }, rec, completed), []);
+  assert.deepEqual(matchMissionsForInteraction({ type: "multi-turn", fHeld: false }, rec, completed), []);
+  assert.deepEqual(matchMissionsForInteraction({ type: "multi-turn", fHeld: true }, rec, completed), ["dial-power"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "ptt-on" }, rec, completed), ["dual-tx"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 11, fHeld: false }, rec, completed), ["band-hop"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 4, fHeld: true }, rec, completed), ["flip-softkeys"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 6, fHeld: true }, rec, completed), ["open-profiles"]);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
 testCatalogAndBundledPatches();
 await testFwCache();
 testControlsMetaAndKeyboard();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, and controls_meta tests passed");
+testSimHelpersMissionsAndSignals();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, and sim_helpers tests passed");
