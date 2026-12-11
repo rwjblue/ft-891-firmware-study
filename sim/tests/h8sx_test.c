@@ -524,8 +524,50 @@ static void test_h8sx_0104_mem32_alu(void)
     CHECK(c.status == H8SX_FAULT_UNIMPL);
 }
 
+static void test_extended_alu(void)
+{
+    struct flat_mem m;
+    struct h8sx_cpu c;
+    static const uint8_t prog[] = {
+        1, 14, 0xd1, 0x10, 0x02, 0x00, 0xff, 0xff,
+        1, 14, 0xe1, 0x20, 0xfe, 0x00, 0xff, 0xff,
+        1, 14, 0xd9, 0x38, 0, 0, 2, 0, 0, 0, 0xff, 0xfe,
+        1, 14, 0x02, 0x30, 0, 1,
+    };
+    setup(&c, &m, 0x100);
+    load_code(&m, c.pc, prog, sizeof(prog));
+    c.er[1] = 0xabcd0102u;
+    c.er[2] = 0x208u;
+    CHECK(h8sx_step(&c) == H8SX_OK && c.pc == 0x108u);
+    CHECK(h8sx_read32(&c, 0x208) == 65535u);
+    CHECK(h8sx_step(&c) == H8SX_OK && c.pc == 0x110u && (c.ccr & H8SX_CCR_Z));
+    CHECK(h8sx_step(&c) == H8SX_OK && c.pc == 0x11cu);
+    CHECK(h8sx_read32(&c, 0x208) == 1u);
+    CHECK(h8sx_step(&c) == H8SX_OK && c.pc == 0x122u);
+    CHECK(h8sx_read32(&c, 0x208) == 0u);
+
+    static const uint8_t indexed[] = {
+        0x01, 0x71, 0x68, 0xa9, /* byte store at ER2 + 1 */
+        0x78, 0x11, 0x6b, 0x20, 0, 0, 2, 4, /* word load at 0x204 + R1L * 2 */
+    };
+    load_code(&m, c.pc, indexed, sizeof(indexed));
+    CHECK(h8sx_step(&c) == H8SX_OK && h8sx_read8(&c, 0x209) == 2);
+    CHECK(h8sx_step(&c) == H8SX_OK && h8sx_get_r16(&c, 0) == 2);
+
+    for (unsigned i = 0; i < 4; ++i) {
+        uint8_t div[] = {1, (i & 1) ? 0xd2 : 0xd0, (i & 2) ? 0x53 : 0x51, 0x10};
+        setup(&c, &m, 0x100);
+        load_code(&m, c.pc, div, sizeof(div));
+        c.er[0] = 0xffffffffu;
+        c.er[1] = i ? 2u : 0x200u;
+        CHECK(h8sx_step(&c) == H8SX_OK && (c.er[0] & 0xffu) == 0u);
+        CHECK((c.ccr & (H8SX_CCR_N | H8SX_CCR_Z)) == H8SX_CCR_N);
+    }
+}
+
 int main(void)
 {
+    test_extended_alu();
     test_alu_and_flags();
     test_daa_all_bcd_pairs();
     test_mul_div_shifts_and_bitops();
