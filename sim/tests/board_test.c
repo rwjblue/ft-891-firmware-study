@@ -62,14 +62,23 @@ static void test_fram_spi(void)
     CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_LO] == FT891_FRAM_ALIGN_SIG_LO);
     CHECK(f.data[FT891_FRAM_ADDR_CAL_TX_READY] == 0x00u);
 
-    /* Explicit non-erased alignment markers must not be overwritten. */
+    /* Explicit non-erased alignment markers and S-meter curves must not be overwritten. */
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_RX_SMETER] == 254u);
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_RX_SMETER + 10u] == 4u);
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_FM_SMETER] == 0x08u);
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_FM_SMETER_OUT + 2u] == 0xffu);
+
     f.data[FT891_FRAM_ADDR_ALIGN_SIG_HI] = 0x00u;
     f.data[FT891_FRAM_ADDR_ALIGN_SIG_LO] = 0x00u;
     f.data[FT891_FRAM_ADDR_CAL_TX_READY] = 0x01u;
+    f.data[FT891_FRAM_ADDR_CAL_RX_SMETER] = 200u;
+    f.data[FT891_FRAM_ADDR_CAL_FM_SMETER] = 0x12u;
     ft891_fram_seed_power_on(&f);
     CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_HI] == 0x00u);
     CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_LO] == 0x00u);
     CHECK(f.data[FT891_FRAM_ADDR_CAL_TX_READY] == 0x01u);
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_RX_SMETER] == 200u);
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_FM_SMETER] == 0x12u);
 
     /* Exact 3-phase MAIN fram_write_block sequence (back-to-back WREN+WRSR) */
     (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 0u);

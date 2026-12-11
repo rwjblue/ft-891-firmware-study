@@ -333,7 +333,7 @@ export const PATCH_BY_ID = Object.freeze(
 export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
-    name: "Recommended Pack (11 Mods · 2-Page Soft Keys)",
+    name: "Recommended Pack (2-Page Soft Keys)",
     shortLabel: "★ Recommended (2-Page)",
     badge: "Best All-Around",
     description:
@@ -354,11 +354,11 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "recommended-modekeys",
-    name: "Recommended Alt (11 Mods · Per-Mode Soft Keys)",
+    name: "Recommended Alt (Per-Mode Soft Keys)",
     shortLabel: "Recommended (Per-Mode)",
     badge: "Auto Mode Keys",
     description:
-      "Same 11-mod everyday combo, using Franco’s radio-tested Per-Mode Soft Keys (separate [A]/[B]/[C] sets for SSB, CW, DATA/RTTY, and FM/AM) instead of manual 2-Page Soft Keys.",
+      "Same everyday combo, using Franco’s radio-tested Per-Mode Soft Keys (separate [A]/[B]/[C] sets for SSB, CW, DATA/RTTY, and FM/AM) instead of manual 2-Page Soft Keys.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -375,11 +375,11 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "franco-proven",
-    name: "Radio-Tested Only (6 Mods · fventuri/891flash)",
-    shortLabel: "Radio-Tested Only (6)",
+    name: "Radio-Tested Only (fventuri/891flash)",
+    shortLabel: "Radio-Tested Only",
     badge: "100% On-Air Proven",
     description:
-      "All 6 front-panel and main-board mods from fventuri/891flash — every single one already confirmed working on physical FT-891 radios.",
+      "Front-panel and main-board mods from fventuri/891flash — every single one already confirmed working on physical FT-891 radios.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -391,11 +391,11 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "rwjblue-suite",
-    name: "Lab Pack — Offline (7 Mods · ft-891-patches)",
-    shortLabel: "Lab Pack (Offline, 7)",
+    name: "Lab Pack — Offline (ft-891-patches)",
+    shortLabel: "Lab Pack (Offline)",
     badge: "Works Offline",
     description:
-      "All 7 mods from rwjblue/ft-891-patches — bundled right in the page so it loads even with no internet connection.",
+      "All mods from rwjblue/ft-891-patches — bundled right in the page so it loads even with no internet connection.",
     patchIds: [
       "key-bus",
       "menu-favorites",

@@ -6,7 +6,7 @@
   <title>FT-891 Open Firmware — Recommended Mods &amp; Live Browser Simulator</title>
   <meta
     name="description"
-    content="Explore open-source Yaesu FT-891 firmware mods, our 11-mod Recommended Pack combining 891flash and ft-891-patches, and compare Stock vs. Patched live in your browser."
+    content="Explore open-source Yaesu FT-891 firmware mods, our Recommended Mod Pack combining 891flash and ft-891-patches, and compare Stock vs. Patched live in your browser."
   />
   <link rel="canonical" href="https://ft891.n1rwj.com/" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -15,14 +15,28 @@
   <meta property="og:title" content="FT-891 Open Firmware — Recommended Mods &amp; Live Browser Simulator" />
   <meta
     property="og:description"
-    content="Explore open-source Yaesu FT-891 firmware mods, our 11-mod Recommended Pack combining 891flash and ft-891-patches, and compare Stock vs. Patched live in your browser."
+    content="Explore open-source Yaesu FT-891 firmware mods, our Recommended Mod Pack combining 891flash and ft-891-patches, and compare Stock vs. Patched live in your browser."
   />
+  <meta name="theme-color" content="#070a10" />
   <meta property="og:url" content="https://ft891.n1rwj.com/" />
-  <meta name="twitter:card" content="summary" />
+  <meta property="og:image" content="https://ft891.n1rwj.com/og-card.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta
+    property="og:image:alt"
+    content="FT-891 Open Firmware (K4VZ × N1RWJ) — open-source Yaesu FT-891 mods and live WebAssembly browser simulator"
+  />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="FT-891 Open Firmware — Recommended Mods &amp; Live Browser Simulator" />
   <meta
     name="twitter:description"
     content="Explore open-source Yaesu FT-891 firmware mods and compare Stock vs. Patched live in your browser with WebAssembly."
+  />
+  <meta name="twitter:image" content="https://ft891.n1rwj.com/og-card.png" />
+  <meta
+    name="twitter:image:alt"
+    content="FT-891 Open Firmware (K4VZ × N1RWJ) — open-source Yaesu FT-891 mods and live WebAssembly browser simulator"
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -53,8 +67,7 @@
       </div>
       <div class="nav-links">
         <a href="./index.html" class="active" aria-current="page">Overview</a>
-        <a href="./mods.html">All 14 Mods</a>
-        <a href="./mods.html#controls-guide" class="nav-secondary">Buttons</a>
+        <a href="./mods.html">Mods</a>
         <a href="#ecosystem" class="nav-secondary">Install &amp; Repos</a>
         <a href="./simulator.html" class="nav-pill">Live Simulator</a>
       </div>
@@ -82,20 +95,18 @@
             <strong>Robert Jackson</strong>
             <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
           </a>
-          <span class="byline-sep byline-dot" aria-hidden="true">·</span>
-          <span class="byline-repos"><code>891flash</code> + <code>ft-891-patches</code></span>
         </p>
         <p class="hero-lead">
           Live battery voltage on screen. Simultaneous <code>PO + SWR</code> transmit meters.
           One-press band changes. Live RF power on the <strong>MULTI</strong> knob. Filters that
           actually stay put when you change bands, plus 4 instant SSB/CW/FT8 operating profiles.
-          Test our <strong>11-mod Recommended Pack</strong>
+          Test our <strong>Recommended Mod Pack</strong>
           side-by-side against factory firmware — running real FT-891 code right in your browser,
           with zero risk to your radio.
         </p>
         <div class="hero-cta">
           <a href="./simulator.html" class="btn btn-primary btn-lg">Launch Live Simulator →</a>
-          <a href="./mods.html" class="btn btn-secondary btn-lg">Browse All 14 Mods</a>
+          <a href="./mods.html" class="btn btn-secondary btn-lg">Browse All Mods</a>
           <a
             href="https://github.com/fventuri/891flash"
             target="_blank"
@@ -153,9 +164,9 @@
     <!-- Metric Strip -->
     <div class="container metrics-strip">
       <div class="metric-card">
-        <div class="metric-val">11 + 1 Mods</div>
-        <div class="metric-lbl">Recommended Everyday Pack</div>
-        <div class="metric-sub">11 operating mods + live ±24 kHz panadapter</div>
+        <div class="metric-val">Everyday Pack</div>
+        <div class="metric-lbl">Recommended Mod Bundle</div>
+        <div class="metric-sub">Operating mods + live ±24 kHz panadapter</div>
       </div>
       <div class="metric-card">
         <div class="metric-val">100% Mapped</div>
@@ -184,7 +195,7 @@
             <span class="section-tag">Recommended Pack · At a Glance</span>
             <h2>Everything Fixed in One Everyday Pack</h2>
             <p class="section-sub">
-              Eleven compatible upgrades from <strong>Franco Venturi’s (K4VZ) <code>891flash</code></strong>
+              Compatible upgrades from <strong>Franco Venturi’s (K4VZ) <code>891flash</code></strong>
               and <strong>Robert Jackson’s (N1RWJ) <code>ft-891-patches</code></strong> (plus an optional
               live panadapter on real hardware). No hardware changes—runs on any stock FT-891.
             </p>
@@ -405,8 +416,8 @@
         <!-- Honest Testing Status Note -->
         <div id="distribution" class="pack-status-strip">
           <div class="pack-status-note">
-            <strong>Compatibility &amp; Testing Status:</strong> Every mod in this 11-mod pack
-            installs alongside the others with no overlapping edits, and the full 11-mod combo boots
+            <strong>Compatibility &amp; Testing Status:</strong> Every mod in the Recommended Pack
+            installs alongside the others with no overlapping edits, and the full combo boots
             and runs together in our simulator. <strong>Radio Tested</strong> mods from
             <code>fventuri/891flash</code> are already proven on real FT-891 radios;
             <strong>Simulator Tested</strong> mods from <code>rwjblue/ft-891-patches</code> have
@@ -420,12 +431,12 @@
           <div>
             <h3>Want every detail, or ready to spin the dials?</h3>
             <p class="muted small">
-              Inspect stock-vs-patched behavior for all 14 mods with the One-Page Button Cheat Sheet,
+              Inspect stock-vs-patched behavior for every community mod with the One-Page Button Cheat Sheet,
               or jump straight into the dual-radio WebAssembly workbench.
             </p>
           </div>
           <div class="next-steps-actions">
-            <a href="./mods.html" class="btn btn-secondary">All 14 Mods &amp; Cheat Sheet →</a>
+            <a href="./mods.html" class="btn btn-secondary">Browse Mods &amp; Cheat Sheet →</a>
             <a href="./simulator.html" class="btn btn-primary">Open Live Simulator →</a>
           </div>
         </div>
@@ -602,7 +613,7 @@
       </div>
       <div class="footer-links">
         <a href="./index.html">Overview</a>
-        <a href="./mods.html">All 14 Mods</a>
+        <a href="./mods.html">Mods</a>
         <a href="./simulator.html">Live Simulator</a>
         <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
         <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash ↗</a>

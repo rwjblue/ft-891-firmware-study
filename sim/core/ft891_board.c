@@ -487,6 +487,12 @@ struct rf_beacon {
     uint8_t strength;
 };
 
+static uint8_t smeter_strength_to_dsp_raw(uint8_t strength)
+{
+    /* MAIN meter_interp_smeter uses a descending curve (254=S0 .. 4=S9+60). */
+    return (uint8_t)(254u - ((uint32_t)strength * 250u) / 255u);
+}
+
 static uint8_t synthetic_rf_scope_adc(uint32_t freq_hz, uint64_t sim_ms)
 {
     static const struct rf_beacon beacons[] = {
@@ -880,7 +886,8 @@ void ft891_board_init(struct ft891_board *b)
     b->adc_rev_power = 0x08u; /* low reflected power (~1.1:1 SWR) */
     b->adc_alc = 0x40u;
     b->adc_id_current = 0x50u;
-    b->adc_fm_smeter = 0x20u;
+    b->adc_fm_smeter = 53u; /* ~S3 idle noise floor */
+    b->dsp.state.smeter_raw = smeter_strength_to_dsp_raw(53u);
     b->panel_adc_an0 = 0x80u;
 
     b->slices_per_ms = 16u;
@@ -1251,7 +1258,7 @@ void ft891_board_set_meters(struct ft891_board *b,
                             uint8_t id_adc,
                             uint8_t tx_comp_raw)
 {
-    b->dsp.state.smeter_raw = smeter_raw;
+    b->dsp.state.smeter_raw = smeter_strength_to_dsp_raw(smeter_raw);
     b->dsp.state.tx_comp_raw = tx_comp_raw;
     b->adc_fm_smeter = smeter_raw;
     b->adc_vdd = vdd_adc;

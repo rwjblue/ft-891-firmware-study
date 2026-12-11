@@ -31,6 +31,8 @@ import {
   formatVoltage,
   getActiveMissions,
   matchMissionsForInteraction,
+  computeLiveRxSignal,
+  computeRxAudioParams,
 } from "./sim_helpers.js";
 import { mountWalkthroughPlayer } from "./walkthrough.js";
 
@@ -106,6 +108,14 @@ const state = {
   audioOsc: null,
   audioGain: null,
   audioLastHz: 0,
+  rxNoiseSource: null,
+  rxNoiseFilter: null,
+  rxNoiseGain: null,
+  rxToneOsc: null,
+  rxToneGain: null,
+  rxToneLastHz: 0,
+  lastRxFlickerMs: 0,
+  lastLiveRxSignal: null,
   fc50Booted: false,
   slots: [
     {
@@ -464,6 +474,9 @@ function applyMetersToActiveSlots() {
       state.wasm.wasm_set_af_pot(s, afPot);
       state.wasm.wasm_set_fc50(s, fc50Attached ? 1 : 0, 800);
     }
+  }
+  if (state.running && !state.booting) {
+    updateLiveRxMeters(true);
   }
 }
 
@@ -1768,11 +1781,68 @@ async function bootRadios() {
   }
 }
 
+function readSlotVfoFreqHz(slot) {
+  if (!state.wasm) return 7000000;
+  const b0 = state.wasm.wasm_read_main_ram(slot, 0xff20ba);
+  const b1 = state.wasm.wasm_read_main_ram(slot, 0xff20bb);
+  const b2 = state.wasm.wasm_read_main_ram(slot, 0xff20bc);
+  const b3 = state.wasm.wasm_read_main_ram(slot, 0xff20bd);
+  const hz = ((b0 << 24) | (b1 << 16) | (b2 << 8) | b3) >>> 0;
+  return hz >= 30000 && hz <= 56000000 ? hz : 7000000;
+}
+
+function activeWidthCodeForMode(slot, rxMode) {
+  if (!state.wasm || state.wasm.wasm_get_dsp_field(slot, 2) === 0) return null;
+  if (rxMode === 1) return state.wasm.wasm_get_dsp_field(slot, 20); // LSB
+  if (rxMode === 0) return state.wasm.wasm_get_dsp_field(slot, 21); // USB
+  if (rxMode === 2 || rxMode === 7) return state.wasm.wasm_get_dsp_field(slot, 22); // CW
+  if (rxMode === 3 || rxMode === 8) return state.wasm.wasm_get_dsp_field(slot, 23); // RTTY
+  if (rxMode === 4 || rxMode === 9) return state.wasm.wasm_get_dsp_field(slot, 24); // DATA
+  return null;
+}
+
+function updateLiveRxMeters(force = false) {
+  if (!state.wasm || !state.running || state.booting) return;
+  const now = performance.now();
+  if (!force && now - state.lastRxFlickerMs < 65) return;
+  state.lastRxFlickerMs = now;
+
+  const baseSmeter = Number($("sl-smeter")?.value ?? 53) & 0xff;
+  const vddDv = Number($("sl-vdd")?.value ?? 138);
+  const vddAdc = Math.max(0, Math.min(255, vddDv));
+  const fwd = Number($("sl-fwd")?.value ?? 128) & 0xff;
+  const rev = Number($("sl-rev")?.value ?? 32) & 0xff;
+
+  const audioSlot = state.viewMode === "stock" ? 0 : state.slots[1].active ? 1 : 0;
+  for (let s = 0; s < 2; s++) {
+    if (!state.slots[s].active) continue;
+    const txActive = state.wasm.wasm_get_dsp_field(s, 3) !== 0;
+    const rxMode = state.wasm.wasm_get_dsp_field(s, 4);
+    const cwPitchHz = state.wasm.wasm_get_dsp_field(s, 9) * 10 || 700;
+    const simMs = state.wasm.wasm_get_sim_ms(s);
+    const freqHz = readSlotVfoFreqHz(s);
+    const sig = computeLiveRxSignal({
+      baseSmeter,
+      freqHz,
+      mode: rxMode,
+      simMs,
+      txActive,
+      cwPitchHz,
+    });
+    state.wasm.wasm_set_meters(s, sig.smeter, vddAdc, fwd, rev, 0x40, 0x55, 0x30);
+    if (s === audioSlot) {
+      state.lastLiveRxSignal = sig;
+    }
+  }
+}
+
 function ensureAudioEngine() {
   if (state.audioCtx) return true;
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return false;
   const ctx = new AudioCtx();
+
+  // Key beep / CW sidetone oscillator
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "sine";
@@ -1781,18 +1851,73 @@ function ensureAudioEngine() {
   osc.connect(gain);
   gain.connect(ctx.destination);
   osc.start();
+
+  // Procedural pink-ish HF band noise buffer routed through a live DSP bandpass filter
+  const bufLen = Math.max(4096, Math.floor(ctx.sampleRate * 2));
+  const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+  const data = noiseBuf.getChannelData(0);
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  for (let i = 0; i < bufLen; i++) {
+    const white = Math.random() * 2 - 1;
+    b0 = 0.997 * b0 + white * 0.029;
+    b1 = 0.985 * b1 + white * 0.032;
+    b2 = 0.950 * b2 + white * 0.048;
+    data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.14) * 1.4));
+  }
+  const rxNoiseSource = ctx.createBufferSource();
+  rxNoiseSource.buffer = noiseBuf;
+  rxNoiseSource.loop = true;
+  const rxNoiseFilter = ctx.createBiquadFilter();
+  rxNoiseFilter.type = "bandpass";
+  rxNoiseFilter.frequency.value = 1150;
+  rxNoiseFilter.Q.value = 1.1;
+  const rxNoiseGain = ctx.createGain();
+  rxNoiseGain.gain.value = 0;
+  rxNoiseSource.connect(rxNoiseGain);
+  rxNoiseGain.connect(rxNoiseFilter);
+  rxNoiseFilter.connect(ctx.destination);
+  rxNoiseSource.start();
+
+  // Synthetic tunable RX CW / FT8 beacon tone oscillator routed through the RX passband filter
+  const rxToneOsc = ctx.createOscillator();
+  const rxToneGain = ctx.createGain();
+  rxToneOsc.type = "sine";
+  rxToneOsc.frequency.value = 700;
+  rxToneGain.gain.value = 0;
+  rxToneOsc.connect(rxToneGain);
+  rxToneGain.connect(rxNoiseFilter);
+  rxToneOsc.start();
+
   state.audioCtx = ctx;
   state.audioOsc = osc;
   state.audioGain = gain;
+  state.rxNoiseSource = rxNoiseSource;
+  state.rxNoiseFilter = rxNoiseFilter;
+  state.rxNoiseGain = rxNoiseGain;
+  state.rxToneOsc = rxToneOsc;
+  state.rxToneGain = rxToneGain;
   return true;
 }
 
 function silenceSidetoneAudio() {
-  if (!state.audioCtx || !state.audioGain) return;
+  if (!state.audioCtx) return;
   const now = state.audioCtx.currentTime;
-  state.audioGain.gain.cancelScheduledValues(now);
-  state.audioGain.gain.setTargetAtTime(0, now, 0.004);
+  if (state.audioGain) {
+    state.audioGain.gain.cancelScheduledValues(now);
+    state.audioGain.gain.setTargetAtTime(0, now, 0.004);
+  }
+  if (state.rxNoiseGain) {
+    state.rxNoiseGain.gain.cancelScheduledValues(now);
+    state.rxNoiseGain.gain.setTargetAtTime(0, now, 0.01);
+  }
+  if (state.rxToneGain) {
+    state.rxToneGain.gain.cancelScheduledValues(now);
+    state.rxToneGain.gain.setTargetAtTime(0, now, 0.006);
+  }
   state.audioLastHz = 0;
+  state.rxToneLastHz = 0;
 }
 
 function updateSidetoneAudio() {
@@ -1808,18 +1933,54 @@ function updateSidetoneAudio() {
     return;
   }
   const hz = state.wasm.wasm_get_board_field(audioSlot, 14);
+  const afRaw = Number($("sl-af")?.value ?? 128);
   const now = state.audioCtx.currentTime;
   if (hz >= 100 && hz <= 4000) {
     if (hz !== state.audioLastHz) {
       state.audioOsc.frequency.setTargetAtTime(hz, now, 0.002);
       state.audioLastHz = hz;
     }
-    const afRaw = Number($("sl-af")?.value ?? 128);
     const level = afRaw > 0 ? Math.max(0.02, (afRaw / 255) * 0.14) : 0;
     state.audioGain.gain.setTargetAtTime(level, now, 0.004);
   } else {
     state.audioGain.gain.setTargetAtTime(0, now, 0.004);
     state.audioLastHz = 0;
+  }
+
+  // Synthesize live RX band noise + tunable beacon audio shaped by DSP Width/Shift/DNR
+  if (state.rxNoiseFilter && state.rxNoiseGain && state.rxToneOsc && state.rxToneGain) {
+    const txActive = state.wasm.wasm_get_dsp_field(audioSlot, 3) !== 0;
+    const rxMode = state.wasm.wasm_get_dsp_field(audioSlot, 4);
+    let ifShift10Hz = state.wasm.wasm_get_dsp_field(audioSlot, 8);
+    if (ifShift10Hz & 0x8000) ifShift10Hz -= 1 << 16;
+    const ifShiftHz = ifShift10Hz * 10;
+    const cwPitchHz = state.wasm.wasm_get_dsp_field(audioSlot, 9) * 10 || 700;
+    const dnrLevel = state.wasm.wasm_get_dsp_field(audioSlot, 10) & 0x0f;
+    const widthCode = activeWidthCodeForMode(audioSlot, rxMode);
+    const rxAudio = computeRxAudioParams({
+      rxSignal: state.lastLiveRxSignal,
+      mode: rxMode,
+      widthCode,
+      ifShift: ifShiftHz,
+      dnrLevel,
+      afRaw,
+      cwPitchHz,
+      txActive,
+      sidetoneHz: hz >= 100 && hz <= 4000 ? hz : 0,
+    });
+    state.rxNoiseFilter.frequency.setTargetAtTime(rxAudio.filterFreqHz, now, 0.015);
+    state.rxNoiseFilter.Q.setTargetAtTime(rxAudio.filterQ, now, 0.015);
+    state.rxNoiseGain.gain.setTargetAtTime(rxAudio.noiseGain, now, 0.015);
+    if (rxAudio.toneHz > 0 && rxAudio.toneGain > 0) {
+      if (rxAudio.toneHz !== state.rxToneLastHz) {
+        state.rxToneOsc.frequency.setTargetAtTime(rxAudio.toneHz, now, 0.005);
+        state.rxToneLastHz = rxAudio.toneHz;
+      }
+      state.rxToneGain.gain.setTargetAtTime(rxAudio.toneGain, now, 0.006);
+    } else {
+      state.rxToneGain.gain.setTargetAtTime(0, now, 0.008);
+      state.rxToneLastHz = 0;
+    }
   }
 }
 
@@ -1834,6 +1995,7 @@ function setAudioEnabled(enabled) {
       state.audioCtx.resume().catch(() => {});
     }
     state.audioEnabled = true;
+    updateLiveRxMeters(true);
   } else {
     state.audioEnabled = false;
     silenceSidetoneAudio();
@@ -1918,6 +2080,7 @@ function tickLoop(now) {
       }
 
       if (!faulted) {
+        updateLiveRxMeters(false);
         drainCatReplies();
         renderVisibleNow();
         updateSidetoneAudio();
