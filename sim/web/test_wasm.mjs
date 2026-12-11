@@ -512,6 +512,11 @@ function testCatalogAndBundledPatches() {
   assert.equal(qDemo.hasExplicitSelection, true);
   assert.equal(qDemo.patchIds.has("dual-tx-meter"), true);
   assert.equal(qDemo.demo, "dual-tx");
+
+  const qFc50 = resolveSelectionFromQuery("?mods=waitdefer&demo=fc50-waitdefer");
+  assert.equal(qFc50.hasExplicitSelection, true);
+  assert.equal(qFc50.patchIds.has("waitdefer"), true);
+  assert.equal(qFc50.demo, "fc50-waitdefer");
 }
 
 function makeMockIndexedDb() {
@@ -614,6 +619,18 @@ function testControlsMetaAndKeyboard() {
   assert.equal(getControlInfo("a", rec).shiftSublabel, "KEY");
   assert.equal(getControlInfo("b", rec).shiftSublabel, "PWR");
   assert.equal(getControlInfo("c", rec).shiftSublabel, "BFO");
+
+  // Peripheral control inspector metadata (CW, RF/SQL, AF, FC-50, Audio)
+  const fc50Patched = getControlInfo("fc50", rec);
+  assert.equal(fc50Patched.modEnhanced, true);
+  assert.equal(fc50Patched.sublabel, "WAIT DEFER");
+  assert.match(fc50Patched.patched, /WAIT/);
+  assert.equal(getControlInfo("fc50", empty).modEnhanced, false);
+  assert.equal(getControlInfo("cw-dot", rec).sublabel, "IO_PORT2");
+  assert.equal(getControlInfo("cw-dash", rec).label, "CW Dash Paddle");
+  assert.equal(getControlInfo("rfsql", rec).sublabel, "ENC3");
+  assert.equal(getControlInfo("af", rec).sublabel, "PANEL AN0");
+  assert.equal(getControlInfo("audio", rec).sublabel, "BEEP + CW");
 
   // One-shot chord target sets
   assert.equal(ONE_SHOT_F_TARGETS.has(KEY_IDS.A), true);

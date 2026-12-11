@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -149,6 +150,33 @@ class WasmWebTests(unittest.TestCase):
                 f'<meta property="og:url" content="{expected_url}" />', html_text
             )
             self.assertIn('href="./favicon.svg"', html_text)
+
+    def test_html_js_dom_id_integrity(self) -> None:
+        id_attr_re = re.compile(r'\bid="([^"]+)"')
+        js_id_re = re.compile(
+            r'(?:\$|document\.getElementById)\(\s*["\']([a-zA-Z0-9_-]+)["\']\s*\)'
+        )
+        pairs = (
+            ("index.html", "home.js"),
+            ("mods.html", "mods.js"),
+            ("simulator.html", "app.js"),
+        )
+        for html_name, js_name in pairs:
+            html_ids = set(
+                id_attr_re.findall((WEB_DIR / html_name).read_text(encoding="utf-8"))
+            )
+            js_text = (WEB_DIR / js_name).read_text(encoding="utf-8")
+            referenced_ids = set(js_id_re.findall(js_text))
+            self.assertTrue(
+                referenced_ids,
+                f"expected at least one DOM ID lookup in {js_name}",
+            )
+            missing = sorted(referenced_ids - html_ids)
+            self.assertEqual(
+                missing,
+                [],
+                f"{js_name} references DOM ID(s) missing from {html_name}: {missing}",
+            )
 
     def test_bundled_public_patches_have_no_stock_expect_bytes(self) -> None:
         from tools.sync_web_patches import validate_public_bundle
