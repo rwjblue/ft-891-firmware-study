@@ -20,7 +20,7 @@ address	size	kind	name	evidence	source	note
 0x20f8a		code	cw_paddle_read_dot_gpio	stock-binary	docs/main-dsp-protocol.md	Sample raw dot paddle input from io_port2 (masked during CW SPOT)
 0x20fc6		code	cw_paddle_read_dash_gpio	stock-binary	docs/main-dsp-protocol.md	Sample raw dash paddle input from io_port2 (masked during CW SPOT)
 0x21000		code	cw_keyer_update_iambic_memory	stock-binary	docs/main-dsp-protocol.md	Latch iambic squeeze dot/dash memory bits (0xff2020 bits 1..2) during active elements
-0x2107a		code	cw_keyer_clear_iambic_memory	stock-binary	docs/main-dsp-protocol.md	Clear iambic dot/dash memory latch bits (0xff2020 &= 0xf9)
+0x2107a		code	cw_keyer_clear_iambic_memory	cpu	docs/studies/menu-items.md	Clear iambic dot/dash memory latch bits (0xff2020 &= 0xf9)
 0x2108c		code	cw_keyer_latch_next_paddle	stock-binary	docs/main-dsp-protocol.md	Latch pending dot/dash paddle request into 0xff2021 bits 2..3 when iambic memory is empty
 0x210ee		code	cw_memory_stop_all	stock-binary	docs/main-dsp-protocol.md	Stop CW paddle/text playback or finish and save an active CW paddle recording
 0x211ea		code	cw_paddle_bit_in_byte_mask	stock-binary	docs/main-dsp-protocol.md	Compute byte offset via cw_paddle_shift_bit_to_byte_offset and return bit-in-byte index (r1 & 7)

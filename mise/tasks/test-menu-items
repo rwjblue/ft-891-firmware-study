@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Verify the C menu-item (04-01/11-07/16-xx) & TX power model against stock MAIN 01-10 in H8SX sim"
+set -euo pipefail
+exec python3 -m ft891study.menuitemssim "$@"

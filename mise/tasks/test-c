@@ -22,3 +22,5 @@ echo 'CW selector: 20,480 cases passed'
 "$out/tx-meters"
 "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/vfo_swap.c tests/vfo_swap_test.c -o "$out/vfo-swap"
 "$out/vfo-swap"
+"${CC:-cc}" -std=c99 -Wall -Wextra -Werror -pedantic -O2 -Ic c/menu_items.c tests/menu_items_test.c -o "$out/menu-items"
+"$out/menu-items"

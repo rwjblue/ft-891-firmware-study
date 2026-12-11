@@ -22,14 +22,14 @@ address	size	kind	name	evidence	source	note
 0x2b88a		code	meter_calc_id_scaled	stock-binary	docs/main-controls.md	Scale PA drain current ID reading for CAT/meter output
 0x2b8e2		code	meter_calc_alc_scaled	stock-binary	docs/main-controls.md	Scale ALC voltage reading for TX meter display and CAT RM4
 0x2bab4		code	meter_tx_power_loop_update	stock-binary	docs/main-controls.md	Capture forward power in alignment mode or update TX power targets/bar every main-loop pass
-0x2bba8		code	tx_power_setting_ptr_for_mode	stock-binary	docs/main-controls.md	Return pointer and limit index for active TX mode/band power setting (HF vs 50 MHz)
-0x2bbd8		code	tx_power_clamp_passthrough	stock-binary	docs/main-controls.md	Small helper clamping/returning TX power value for tx_power_get_effective
-0x2bbda		code	tx_power_get_effective	stock-binary	docs/main-controls.md	Return effective TX power setting in watts (or 100W/mode default in Service Alignment Mode)
+0x2bba8		code	tx_power_setting_ptr_for_mode	cpu	docs/studies/menu-items.md	Return pointer and limit index for active TX mode/band power setting (HF vs 50 MHz)
+0x2bbd8		code	tx_power_clamp_passthrough	cpu	docs/studies/menu-items.md	Small helper clamping/returning TX power value for tx_power_get_effective
+0x2bbda		code	tx_power_get_effective	cpu	docs/studies/menu-items.md	Return effective TX power setting in watts (or 100W/mode default in Service Alignment Mode)
 0x2bc2e		code	tx_power_interp_cal_curve	stock-binary	docs/main-controls.md	Interpolate 5-point per-band TX power/ALC calibration curve (5/10/20/50/100W) at 0xff8be3 + band*15
 0x2bce8		code	tx_power_interp_segment_entry	stock-binary	docs/main-controls.md	Entry thunk into tx_power_interp_segment_calc for linear segment interpolation
 0x2bcec		code	tx_power_interp_segment_calc	stock-binary	docs/main-controls.md	Linearly interpolate between two adjacent TX power calibration points
 0x2bd0e		code	tx_power_clamp_min_cal_floor	stock-binary	docs/main-controls.md	Enforce per-band minimum TX power/ALC calibration floor from 0xff8be0/0xff8be2
-0x2bd4c		code	tx_power_cap_10w_for_tuner	stock-binary	docs/main-controls.md	Cap requested TX power to 10 W while ATAS or external tuner is actively tuning
+0x2bd4c		code	tx_power_cap_10w_for_tuner	cpu	docs/studies/menu-items.md	Cap requested TX power to 10 W while ATAS or external tuner is actively tuning
 0x2bd72		code	audio_dac_update_all	stock-binary	docs/main-rf-tx.md	Refresh all 8 Port-A CS5 audio DAC channels (mic/VOX/FM-dev/DATA/beep/monitor levels)
 0x2bd94		code	audio_dac_ch1_tx_gain	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 1 (per-mode TX audio gain via pointer table 0x2bdd0)
 0x2be50		code	audio_dac_ch2_vox_antitrip	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 2 (mic/data anti-trip or auxiliary gain from 0xff8e01/0xff8db1)

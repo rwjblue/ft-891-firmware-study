@@ -20,13 +20,13 @@ address	size	kind	name	evidence	source	note
 0x03dc0		code	vfo_clear_home_and_mt_flags	stock-binary	docs/main-vfo-memory.md	Clears HOME and MT bits in vfo_memory_mode_flags and 0xff8cd1.
 0x03dda		code	vfo_mark_vfo_b_band_flag	stock-binary	docs/main-vfo-memory.md	Sets bit 5 of 0xff8cd1 and persists vfo_memory_mode_flags when stepping bands.
 0x03df2		code	vfo_clear_memory_bit1	stock-binary	docs/main-vfo-memory.md	Clears Memory mode bit 1 of vfo_memory_mode_flags and bit 5 of 0xff8cd1.
-0x03e1a		code	mode_id_is_ssb_stub	stock-binary	docs/main-vfo-memory.md	Small mode predicate helper called by 0x1f890 and 0x2bba8.
+0x03e1a		code	mode_id_is_ssb_stub	cpu	docs/studies/menu-items.md	Small mode predicate helper called by 0x1f890 and 0x2bba8.
 0x03e22		code	mode_is_tx_narrow_eligible	stock-binary	docs/main-vfo-memory.md	Queries effective mode via 0x2690e to test mode eligibility.
 0x03e36		code	mode_is_cw_active	stock-binary	docs/main-vfo-memory.md	Tests whether active operating mode is CW-U or CW-L via mode_id_is_cw (called by dsp_queue_apf and CAT).
 0x03e3e		code	mode_is_cw_u	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID == 2 (CW-U).
-0x03e4a		code	mode_is_fm_tx_check	stock-binary	docs/main-vfo-memory.md	Wrapper invoking mode_predicate_3e5e for TX power/meter checks.
+0x03e4a		code	mode_is_fm_tx_check	cpu	docs/studies/menu-items.md	Wrapper invoking mode_predicate_3e5e for TX power/meter checks.
 0x03e5a		code	mode_get_effective_check	stock-binary	docs/main-vfo-memory.md	Calls 0x2690e to classify active mode for frequency tuning and VFO checks.
-0x03e5e		code	mode_predicate_3e5e	stock-binary	docs/main-vfo-memory.md	Leaf mode check helper called by mode_is_fm_tx_check.
+0x03e5e		code	mode_predicate_3e5e	cpu	docs/studies/menu-items.md	Leaf mode check helper called by mode_is_fm_tx_check.
 0x03e62		code	synth_tx_mode_is_rtty_l	stock-binary	docs/main-vfo-memory.md	Tests whether synth_tx_mode_id == 6 (RTTY-L) for tx_rtty_shift_update.
 0x03e76		code	mode_is_ssb_or_cw_u	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is LSB (0), USB (1), or CW-U (2) for scan_task.
 0x03e8a		code	mode_is_ssb	stock-binary	docs/main-vfo-memory.md	Tests whether effective mode ID is LSB (0) or USB (1).
