@@ -6,7 +6,11 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
-- Add a patched-image H8SX stack simulation harness (`ft891study/patchsim.py`, `tests/h8/patch_sim/`, `mise/tasks/test-patch-sim`, `tests/test_patch_sim.py`, `docs/studies/patch-sim.md`) that composes one or more `patch.toml` patches (`place`, `hook`, `ptr`, `bytes`, `requires`, `conflicts`, `[allocations]`), verifies zero flash/RAM/FRAM/erased-byte collisions, and executes full patched stock MAIN `01-10` / PANEL `01-01` images (or a self-contained 3-patch synthetic H8SX stack) at their true flash addresses in `h8300-elf-run`.
+- Add a patched-image H8SX stack simulation harness (`ft891study/patchsim.py`, `tests/h8/patch_sim/`, `mise/tasks/test-patch-sim`, `tests/test_patch_sim.py`, `docs/studies/patch-sim.md`) that composes one or more `patch.toml` patches (`place`, `hook`, `ptr`, `bytes`, `requires`, `conflicts`, `[allocations]`), verifies zero flash/RAM/FRAM/erased-byte collisions, and executes full patched stock MAIN `01-10` / PANEL `01-01` images (or a self-contained 3-patch synthetic H8SX stack) at their true flash addresses in `h8300-elf-run`. [#79](https://github.com/rwjblue/ft-891-firmware-study/pull/79)
+
+### Changed
+
+- Refresh public milestone progress snapshots (`data/progress/{MAIN-01-10,PANEL-01-01}.toml`) and `docs/status.md` after PRs #71–#79: MAIN `01-10` reaches **129 `cpu`**-verified symbols (`stock-binary=2,278`), PANEL `01-01` reaches **49 `cpu`**-verified symbols (`stock-binary=416`), all three board snapshots match current map digests, and the subsystem comprehension matrix and C reconstruction ledger include all 10 behavioral C models plus the patched-image H8SX stack simulator.
 
 ## 2026-12-10
 
