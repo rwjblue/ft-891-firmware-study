@@ -19,11 +19,13 @@ WEB_PATCHES_DIR = REPO_ROOT / "sim" / "web" / "patches"
 
 BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "band-filters",
+    "data-wide-default",
     "dual-tx-meter",
     "idle-multi",
     "key-bus",
     "menu-favorites",
     "profiles",
+    "quick-tune",
     "softkey-pages",
 )
 

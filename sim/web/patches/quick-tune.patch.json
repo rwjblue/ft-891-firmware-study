@@ -1,0 +1,46 @@
+{
+  "id": "quick-tune",
+  "name": "FT-891 One-Button 5 W CW Quick Tune Carrier",
+  "version": "0.1",
+  "note": "Adds a one-button [F]+[A/B] toggle emitting a clean 5 W CW tune carrier from any operating mode (SSB/CW/DATA/AM/FM) with live SWR display (auto-paired SWR+PO with dual-tx-meter), a hard 10-second auto-stop timer, and instant abort on any front-panel key (including BAND/FAST with ft891_bandupdown), VFO dial spin, PTT/MOX/CW/CAT TX, Hi-SWR alarm, or out-of-band frequency. Never modifies FRAM, operating mode, power, or meter settings, and never touches ATAS bias flags or rf_dac_ch10 (0 V DC on SO-239 coax). Requires key-bus; uses 6 B RAM (0xFF9030..0xFF9035) and 0 B FRAM. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "requires": [
+    "key-bus"
+  ],
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x22f5a",
+          "hex": "5e0427b2"
+        },
+        {
+          "offset": "0x2b3fa",
+          "hex": "5e042790"
+        },
+        {
+          "offset": "0x2bc42",
+          "hex": "5e04276a"
+        },
+        {
+          "offset": "0x2e670",
+          "hex": "5e04267a"
+        },
+        {
+          "offset": "0x40228",
+          "hex": "00042530"
+        },
+        {
+          "offset": "0x402a4",
+          "hex": "0004263c"
+        },
+        {
+          "offset": "0x42500",
+          "hex": "6b2000ff9030792051545870002018886aa800ff90346aa800ff903519006ba000ff9032790051546ba000ff903054705e0425006a2800ff9034a8005870001418886aa800ff903419006ba000ff9032f80154706a2800ff23fca800586000d86a2800ff2045e880586000cc6a2800ff2023e889586000c06a2800ff2024e880586000b46a2800ff2032e890586000a86a2800ff2031e8f05860009c6a2800ff2011e880586000906a2800ff2054e870586000846a2800ff2027e880586000786a2800ff2026e8805860006c6a2800ff201ce880586000606a2800ff201ae801586000546a2800ff2018e8f8586000486a2800ff2019e8025860003c6a2800ff2034e880586000305e02eed2584000206a2800ff241f6aa800ff9035790003e86ba000ff9032f8016aa800ff903454705e01e86cf8015470188854700c015e0425006a2800ff9034a80058700028a1005860001e18886aa800ff903419006ba000ff90326a2800ff200fc8016aa800ff200ff8015470188854705e02f0a601006df001006df15e0425006a2800ff9034a800587000ca6a2800ff2019e802586000ae6a2800ff2018e8f8586000a26a2800ff2034e880586000966a2800ff2411e8185860008a6a2800ff241f6a2900ff90351c98586000786a2800ff2013e8505860006c6a2800ff2054e870586000606a2800ff2027e880586000546a2800ff2023e880586000486a2800ff23fca80a5840003c6a2800ff200de8015870001e6b2000ff903279200000587000221b506ba000ff903279200000587000126a2800ff2019c8026aa800ff20195800001018886aa800ff903419006ba000ff903201006d7101006d7054705e02bd4c6df05e0425006a2800ff9034a8005870000c6d70a80558300006f80554706d7054705e0425006a2800ff9034a8005870000e6a2800ff24486a2900ff893d54705a02b4585e0230fe01006df001006df25e0425006a2800ff9034a800587000226a2800ff2011e880587000166a2800ff2c2ee8f0c8026aa800ff2c2e7a3a006c68a801006d7201006d7054700000"
+        }
+      ]
+    }
+  }
+}
