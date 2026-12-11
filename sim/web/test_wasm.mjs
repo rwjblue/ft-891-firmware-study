@@ -185,6 +185,12 @@ async function testWasmDualSlot() {
   assert.equal(w.wasm_step_ms(0, 2), 0);
   assert.ok(w.wasm_get_board_field(0, 11) >= 0); // main_kinsns
   assert.ok(w.wasm_get_board_field(0, 12) >= 0); // panel_kinsns
+  assert.equal(w.wasm_get_board_field(0, 14), 0); // sidetone_hz (off)
+  assert.equal(w.wasm_get_board_field(0, 15), 1); // rf_scope_enabled (default on)
+  w.wasm_set_rf_scope(0, 0);
+  assert.equal(w.wasm_get_board_field(0, 15), 0);
+  w.wasm_set_rf_scope(0, 1);
+  assert.equal(w.wasm_get_board_field(0, 15), 1);
 }
 
 async function testPatcher() {

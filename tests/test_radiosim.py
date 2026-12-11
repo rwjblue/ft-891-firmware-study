@@ -810,9 +810,16 @@ class RadioSimTests(unittest.TestCase):
             self.assertEqual(sim.read_panel_ram(0xFF2100), 3)
             self.assertEqual(sim.read_panel_ram(0xFF2101), 0xA4)
 
-            # Finish FC-50 wait
+            # Finish FC-50 wait and verify sidetone + RF scope controls
             sim.step_ms(20)
-            self.assertFalse(sim.status().fc50_wait_active)
+            st2 = sim.status()
+            self.assertFalse(st2.fc50_wait_active)
+            self.assertEqual(st2.sidetone_hz, 0)
+            self.assertTrue(st2.rf_scope_enabled)
+            sim.set_rf_scope(False)
+            self.assertFalse(sim.status().rf_scope_enabled)
+            sim.set_rf_scope(True)
+            self.assertTrue(sim.status().rf_scope_enabled)
 
             # Enable strict MAIN WDT timeout -> must raise SimFaultError with status=5
             sim.set_wdt_timeout(main_ms=5, panel_ms=0)

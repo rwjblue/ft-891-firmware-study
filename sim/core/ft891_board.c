@@ -182,7 +182,7 @@ static void fc50_rx_byte(struct ft891_fc50 *f, uint8_t b)
         if (b == 0xffu) {
             return; /* wake byte */
         }
-        if ((b & 0xf0u) != 0xf0u) {
+        if (b != 0xe0u && (b & 0xf0u) != 0xf0u) {
             return;
         }
     }
@@ -198,6 +198,8 @@ static void fc50_rx_byte(struct ft891_fc50 *f, uint8_t b)
     switch (f->last_cmd) {
     case 0xf0u:
     case 0xf2u:
+    case 0xf4u:
+    case 0xf5u:
         /* Busy / WAIT ack (0xa0) followed after wait_ms by ready/done (0xa1) */
         fc50_push_tx(f, 0xa0u);
         if (f->wait_ms == 0u) {
@@ -214,6 +216,9 @@ static void fc50_rx_byte(struct ft891_fc50 *f, uint8_t b)
         f->wait_active = 0u;
         f->pending_done_ms = 0u;
         fc50_push_tx(f, 0xa1u);
+        break;
+    case 0xe0u:
+        /* Boot handshake config frame (MAIN state 6 does not expect a reply) */
         break;
     default:
         break;
@@ -476,6 +481,80 @@ static struct ft891_sci *find_panel_sci(struct ft891_board *b, uint32_t addr, ui
     return NULL;
 }
 
+struct rf_beacon {
+    uint32_t freq_hz;
+    uint32_t half_width_hz;
+    uint8_t strength;
+};
+
+static uint8_t synthetic_rf_scope_adc(uint32_t freq_hz, uint64_t sim_ms)
+{
+    static const struct rf_beacon beacons[] = {
+        /* 80m */
+        {  3530000u,  800u, 150u },
+        {  3573000u, 2200u, 195u },
+        {  3850000u, 2600u, 145u },
+        /* 40m */
+        {  7000000u,  900u, 165u },
+        {  7028000u,  700u, 185u },
+        {  7040000u,  650u, 140u },
+        {  7074000u, 2400u, 215u },
+        {  7185000u, 2800u, 175u },
+        {  7200000u, 2600u, 160u },
+        /* 30m */
+        { 10106000u,  700u, 155u },
+        { 10136000u, 2200u, 200u },
+        /* 20m */
+        { 14028000u,  700u, 180u },
+        { 14060000u,  650u, 190u },
+        { 14074000u, 2500u, 225u },
+        { 14200000u, 2800u, 175u },
+        { 14230000u, 2600u, 155u },
+        { 14285000u, 2800u, 195u },
+        /* 17m */
+        { 18080000u,  700u, 150u },
+        { 18100000u, 2200u, 185u },
+        { 18130000u, 2500u, 145u },
+        /* 15m */
+        { 21028000u,  700u, 165u },
+        { 21074000u, 2400u, 205u },
+        { 21300000u, 2800u, 165u },
+        /* 10m & 6m */
+        { 28028000u,  700u, 155u },
+        { 28074000u, 2400u, 195u },
+        { 28400000u, 2800u, 180u },
+        { 50125000u, 2600u, 150u },
+        { 50313000u, 2400u, 200u },
+    };
+    uint32_t hash = (freq_hz >> 7) ^ (uint32_t)(sim_ms >> 6);
+    uint32_t level;
+    size_t i;
+
+    hash ^= hash >> 16;
+    hash *= 0x45d9f3bu;
+    hash ^= hash >> 16;
+    level = 26u + (hash & 0x0fu);
+
+    for (i = 0; i < sizeof(beacons) / sizeof(beacons[0]); ++i) {
+        uint32_t dist = (freq_hz >= beacons[i].freq_hz)
+                            ? (freq_hz - beacons[i].freq_hz)
+                            : (beacons[i].freq_hz - freq_hz);
+        uint32_t w = beacons[i].half_width_hz;
+        if (dist < w) {
+            /* Smooth triangular peak + subtle QSB shimmer */
+            uint32_t sig = ((uint32_t)beacons[i].strength * (w - dist)) / w;
+            uint32_t qsb = ((uint32_t)(sim_ms >> 7) + (uint32_t)i * 7u) & 0x0fu;
+            if (sig > qsb) {
+                sig -= qsb;
+            }
+            if (sig > level) {
+                level = sig;
+            }
+        }
+    }
+    return (level > 255u) ? 255u : (uint8_t)level;
+}
+
 static void handle_adc_start(struct ft891_board *b, struct ft891_mcu *m, uint8_t adcsr)
 {
     /* Instant conversion: populate ADDRA..ADDRH (high byte = 8-bit sample),
@@ -489,10 +568,19 @@ static void handle_adc_start(struct ft891_board *b, struct ft891_mcu *m, uint8_t
         ch[0] = b->panel_adc_an0;
     } else {
         uint8_t tx_active = (m->ram[0x2011u] & 0x80u) ? 1u : 0u; /* wait_display_flags */
+        uint8_t scope_active = m->ram[0x8a57u];                  /* scope_sweep_state */
         ch[0] = b->adc_alc;
         ch[1] = b->adc_rev_power;
         ch[2] = tx_active ? b->adc_fwd_power : b->adc_fm_smeter;
-        ch[3] = b->adc_id_current;
+        if (b->rf_scope_enabled && !tx_active && scope_active != 0u) {
+            uint32_t freq_hz = ((uint32_t)m->ram[0x8a3cu] << 24)
+                               | ((uint32_t)m->ram[0x8a3du] << 16)
+                               | ((uint32_t)m->ram[0x8a3eu] << 8)
+                               | (uint32_t)m->ram[0x8a3fu];
+            ch[3] = synthetic_rf_scope_adc(freq_hz, b->sim_ms);
+        } else {
+            ch[3] = b->adc_id_current;
+        }
         ch[4] = b->adc_vdd;
     }
     for (i = 0; i < 8u; ++i) {
@@ -784,6 +872,7 @@ void ft891_board_init(struct ft891_board *b)
 
     b->fc50.attached = 0u;
     b->fc50.wait_ms = 250u;
+    b->rf_scope_enabled = 1u;
 
     b->dc_power_good = 1u;
     b->adc_vdd = 0x8au;       /* ~13.8V with factory default calibration */
@@ -936,6 +1025,10 @@ static void pump_wires(struct ft891_board *b)
         }
     }
     /* MAIN SCI6 <-> Virtual FC-50 external tuner */
+    if (b->fc50.attached && !b->fc50.announced && (b->main_sci6.scr & SCI_SCR_RE) != 0u) {
+        b->fc50.announced = 1u;
+        fc50_push_tx(&b->fc50, 0xa1u);
+    }
     while (sci_pop_tx(&b->main_sci6, &byte_val)) {
         fc50_rx_byte(&b->fc50, byte_val);
     }
@@ -1120,16 +1213,25 @@ void ft891_board_set_cw_key(struct ft891_board *b, int dot, int dash, int tx_req
 
 void ft891_board_set_fc50(struct ft891_board *b, int attached, uint32_t wait_ms)
 {
+    uint8_t prev = b->fc50.attached;
     b->fc50.attached = attached ? 1u : 0u;
     b->fc50.wait_ms = wait_ms;
     if (!b->fc50.attached) {
         b->fc50.rx_len = 0u;
         b->fc50.wait_active = 0u;
+        b->fc50.announced = 0u;
         b->fc50.pending_done_ms = 0u;
         b->fc50.tx_head = 0u;
         b->fc50.tx_tail = 0u;
         b->fc50.tx_count = 0u;
+    } else if (!prev) {
+        b->fc50.announced = 0u;
     }
+}
+
+void ft891_board_set_rf_scope(struct ft891_board *b, int enabled)
+{
+    b->rf_scope_enabled = enabled ? 1u : 0u;
 }
 
 void ft891_board_set_wdt_timeout(struct ft891_board *b,
@@ -1195,6 +1297,23 @@ const uint8_t *ft891_board_lcd_framebuffer(const struct ft891_board *b)
 uint8_t ft891_board_panel_leds(const struct ft891_board *b)
 {
     return b->panel_mcu.io[IO_PANEL_LEDS - FT891_IO_BASE];
+}
+
+uint16_t ft891_board_sidetone_hz(const struct ft891_board *b)
+{
+    const struct ft891_mcu *m = &b->main_mcu;
+    uint16_t step;
+    if ((m->io[IO_TIER_3 - FT891_IO_BASE] & 0x01u) == 0u) {
+        return 0u;
+    }
+    if (m->ram[0x2471u] == 2u) { /* sidetone_env_state == decay/stopped */
+        return 0u;
+    }
+    step = (uint16_t)(((uint16_t)m->ram[0x2462u] << 8) | m->ram[0x2463u]);
+    if (step == 0u) {
+        return 0u;
+    }
+    return (uint16_t)(((uint32_t)step * 10840u + 32768u) >> 16);
 }
 
 uint8_t ft891_board_read_main_ram(const struct ft891_board *b, uint32_t addr)

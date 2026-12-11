@@ -103,6 +103,11 @@ const state = {
   pendingSimMs: 0,
   cwDot: false,
   cwDash: false,
+  audioEnabled: false,
+  audioCtx: null,
+  audioOsc: null,
+  audioGain: null,
+  audioLastHz: 0,
   slots: [
     {
       active: false,
@@ -1595,6 +1600,7 @@ function syncControlButtons() {
   }
   $("btn-pause").disabled = !interactive;
   $("btn-power-cycle").disabled = !interactive;
+  if ($("btn-audio")) $("btn-audio").disabled = !interactive;
   $("btn-cat-send").disabled = !interactive;
   $("btn-fram-save").disabled = !interactive;
   $("btn-fram-copy").disabled = !interactive;
@@ -1725,6 +1731,7 @@ async function bootRadios() {
   }
 
   state.running = false;
+  silenceSidetoneAudio();
   if (state.rafId !== null) {
     cancelAnimationFrame(state.rafId);
     state.rafId = null;
@@ -1792,6 +1799,83 @@ async function bootRadios() {
   }
 }
 
+function ensureAudioEngine() {
+  if (state.audioCtx) return true;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return false;
+  const ctx = new AudioCtx();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.value = 700;
+  gain.gain.value = 0;
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start();
+  state.audioCtx = ctx;
+  state.audioOsc = osc;
+  state.audioGain = gain;
+  return true;
+}
+
+function silenceSidetoneAudio() {
+  if (!state.audioCtx || !state.audioGain) return;
+  const now = state.audioCtx.currentTime;
+  state.audioGain.gain.cancelScheduledValues(now);
+  state.audioGain.gain.setTargetAtTime(0, now, 0.004);
+  state.audioLastHz = 0;
+}
+
+function updateSidetoneAudio() {
+  if (!state.audioEnabled || !state.audioCtx || !state.audioGain || !state.audioOsc) return;
+  if (!state.running || state.paused || state.booting || document.hidden || !state.wasm) {
+    silenceSidetoneAudio();
+    return;
+  }
+  const audioSlot =
+    state.viewMode === "stock" ? 0 : state.slots[1].active ? 1 : 0;
+  if (!state.slots[audioSlot].active) {
+    silenceSidetoneAudio();
+    return;
+  }
+  const hz = state.wasm.wasm_get_board_field(audioSlot, 14);
+  const now = state.audioCtx.currentTime;
+  if (hz >= 100 && hz <= 4000) {
+    if (hz !== state.audioLastHz) {
+      state.audioOsc.frequency.setTargetAtTime(hz, now, 0.002);
+      state.audioLastHz = hz;
+    }
+    const afRaw = Number($("sl-af")?.value ?? 128);
+    const level = afRaw > 0 ? Math.max(0.02, (afRaw / 255) * 0.14) : 0;
+    state.audioGain.gain.setTargetAtTime(level, now, 0.004);
+  } else {
+    state.audioGain.gain.setTargetAtTime(0, now, 0.004);
+    state.audioLastHz = 0;
+  }
+}
+
+function setAudioEnabled(enabled) {
+  const btn = $("btn-audio");
+  if (enabled) {
+    if (!ensureAudioEngine()) {
+      setGlobalStatus("WebAudio is not supported in this browser.", "err");
+      return;
+    }
+    if (state.audioCtx.state === "suspended") {
+      state.audioCtx.resume().catch(() => {});
+    }
+    state.audioEnabled = true;
+  } else {
+    state.audioEnabled = false;
+    silenceSidetoneAudio();
+  }
+  if (btn) {
+    btn.textContent = state.audioEnabled ? "Audio: On" : "Audio: Off";
+    btn.setAttribute("aria-pressed", state.audioEnabled ? "true" : "false");
+    btn.classList.toggle("active", state.audioEnabled);
+  }
+}
+
 function drainCatReplies() {
   for (let s = 0; s < 2; s++) {
     if (!state.slots[s].active) continue;
@@ -1831,6 +1915,7 @@ function tickLoop(now) {
           const pPc = state.wasm.wasm_get_panel_fault_pc(s).toString(16);
           const kind = mStatus === 5 || pStatus === 5 ? "Watchdog timeout" : "CPU fault";
           state.paused = true;
+          silenceSidetoneAudio();
           $("btn-pause").textContent = "Resume";
           setGlobalStatus(`${kind} on slot ${s} (MAIN 0x${mPc}, PANEL 0x${pPc})`, "err");
           faulted = true;
@@ -1866,9 +1951,11 @@ function tickLoop(now) {
       if (!faulted) {
         drainCatReplies();
         renderVisibleNow();
+        updateSidetoneAudio();
       }
     }
   } else {
+    silenceSidetoneAudio();
     state.lastFrameTs = now;
     state.pendingSimMs = 0;
   }
@@ -2545,6 +2632,7 @@ async function init() {
     state.pendingAutoReboot = false;
     state.running = false;
     state.paused = false;
+    silenceSidetoneAudio();
     if (state.rafId !== null) {
       cancelAnimationFrame(state.rafId);
       state.rafId = null;
@@ -2627,11 +2715,20 @@ async function init() {
     if (!state.running || state.booting) return;
     cancelPendingAutoDemo();
     state.paused = !state.paused;
-    if (!state.paused) {
+    if (state.paused) {
+      silenceSidetoneAudio();
+    } else {
       state.lastFrameTs = performance.now();
       state.pendingSimMs = 0;
     }
     $("btn-pause").textContent = state.paused ? "Resume" : "Pause";
+  });
+
+  $("btn-audio")?.addEventListener("click", () => {
+    setAudioEnabled(!state.audioEnabled);
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) silenceSidetoneAudio();
   });
 
   $("btn-power-cycle").addEventListener("click", async () => {
@@ -2641,6 +2738,7 @@ async function init() {
     state.booting = true;
     const prevPaused = state.paused;
     state.paused = true;
+    silenceSidetoneAudio();
     syncControlButtons();
     const active = [0, 1].filter((s) => state.slots[s].active);
     state.cwDot = false;
@@ -2749,6 +2847,7 @@ async function init() {
     state.booting = true;
     const prevPaused = state.paused;
     state.paused = true;
+    silenceSidetoneAudio();
     syncControlButtons();
     const len = state.wasm.wasm_fram_size();
     const src = new Uint8Array(state.memory.buffer, state.wasm.wasm_fram_ptr(0), len);

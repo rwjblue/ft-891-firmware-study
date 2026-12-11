@@ -607,16 +607,19 @@ static void test_wdt_cw_enc3_and_fc50(void)
     ft891_board_set_wdt_timeout(b, 5u, 5u);
     ft891_board_reset(b);
 
-    /* Step 3 ms: both WDTs kicked every ms, FC-50 received 0xf0 and sent 0xa0 (WAIT) */
+    /* Step 3 ms: both WDTs kicked every ms, FC-50 emitted power-on 0xa1
+     * announcement on SCI6 RE=1, then received 0xf0 and sent 0xa0 (WAIT).
+     */
     CHECK(ft891_board_step_ms(b, 3u) == 0);
     CHECK(b->main_mcu.wdt.kick_count >= 3u);
     CHECK(b->panel_mcu.wdt.kick_count >= 3u);
     CHECK(b->main_mcu.wdt.max_gap_ms <= 1u);
     CHECK(b->main_mcu.wdt.overflow_count == 0u);
     CHECK(ft891_board_read_main_ram(b, 0xff2131u) == 0xf9u); /* IO_PORTI bit 2 = 0 (FC-50) */
+    CHECK(b->fc50.announced == 1u);
     CHECK(b->fc50.cmd_count == 1u);
     CHECK(b->fc50.wait_active == 1u);
-    CHECK(ft891_board_read_main_ram(b, 0xff2132u) == 1u);
+    CHECK(ft891_board_read_main_ram(b, 0xff2132u) == 2u);
     CHECK(ft891_board_read_main_ram(b, 0xff2134u) == 0xa0u);
 
     /* CW key inputs on IO_PORT2: dot (bit 3), dash (bit 2), tx_req (bit 6) */
@@ -638,8 +641,38 @@ static void test_wdt_cw_enc3_and_fc50(void)
     /* Step past FC-50 wait_ms (10 ms total from command) -> 0xa1 ready/done */
     CHECK(ft891_board_step_ms(b, 6u) == 0);
     CHECK(b->fc50.wait_active == 0u);
-    CHECK(ft891_board_read_main_ram(b, 0xff2132u) == 2u);
+    CHECK(ft891_board_read_main_ram(b, 0xff2132u) == 3u);
     CHECK(ft891_board_read_main_ram(b, 0xff2134u) == 0xa1u);
+
+    /* Sidetone / key-beep frequency decoding from MAIN RAM + IO_TIER_3 (0xfffff4) */
+    CHECK(ft891_board_sidetone_hz(b) == 0u);
+    b->main_mcu.io[0x0ff4u] = 0x01u;
+    b->main_mcu.ram[0x2462u] = 0x14u; /* 5320 = 0x14c8 -> 880 Hz key beep */
+    b->main_mcu.ram[0x2463u] = 0xc8u;
+    b->main_mcu.ram[0x2471u] = 0x00u; /* attack/sustain */
+    CHECK(ft891_board_sidetone_hz(b) == 880u);
+    b->main_mcu.ram[0x2462u] = 0x10u; /* 4232 = 0x1088 -> 700 Hz CW sidetone */
+    b->main_mcu.ram[0x2463u] = 0x88u;
+    CHECK(ft891_board_sidetone_hz(b) == 700u);
+    b->main_mcu.ram[0x2471u] = 0x02u; /* decay/off */
+    CHECK(ft891_board_sidetone_hz(b) == 0u);
+    b->main_mcu.io[0x0ff4u] = 0x00u;
+
+    /* Synthetic HF RF spectrum scope on MAIN AN3 (ADDRD @ 0xffff96) when scope_sweep_state != 0 */
+    CHECK(b->rf_scope_enabled == 1u);
+    b->main_mcu.ram[0x8a57u] = 0x01u; /* scope_sweep_state active */
+    put_be32(b->main_mcu.ram, 0x8a3cu, 14074000u); /* 20m FT8 peak */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x23u); /* ADST | AN3 */
+    CHECK(b->main_mcu.io[0x0f96u] > 0x70u);
+    put_be32(b->main_mcu.ram, 0x8a3cu, 14115000u); /* quiet gap away from beacons */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x23u);
+    CHECK(b->main_mcu.io[0x0f96u] < 0x30u);
+    ft891_board_set_rf_scope(b, 0);
+    CHECK(b->rf_scope_enabled == 0u);
+    put_be32(b->main_mcu.ram, 0x8a3cu, 14074000u);
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x23u);
+    CHECK(b->main_mcu.io[0x0f96u] == b->adc_id_current);
+    b->main_mcu.ram[0x8a57u] = 0x00u;
 
     /* Detach FC-50 -> IO_PORTI bit 2 returns high (0xfd) */
     ft891_board_set_fc50(b, 0, 0u);

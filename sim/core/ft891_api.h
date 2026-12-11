@@ -55,6 +55,9 @@ struct ft891_sim_status {
     uint8_t panel_wdt_enabled;
     uint8_t fc50_attached;
     uint8_t fc50_wait_active;
+    uint16_t sidetone_hz;
+    uint8_t rf_scope_enabled;
+    uint8_t _pad_tail;
 };
 
 struct ft891_sim_dsp_summary {
@@ -109,6 +112,7 @@ FT891_API void ft891_sim_set_af_pot(struct ft891_sim *sim, uint8_t val);
 FT891_API void ft891_sim_set_ptt(struct ft891_sim *sim, int mic_ptt, int data_ptt);
 FT891_API void ft891_sim_set_cw_key(struct ft891_sim *sim, int dot, int dash, int tx_req);
 FT891_API void ft891_sim_set_fc50(struct ft891_sim *sim, int attached, uint32_t wait_ms);
+FT891_API void ft891_sim_set_rf_scope(struct ft891_sim *sim, int enabled);
 FT891_API void ft891_sim_set_wdt_timeout(struct ft891_sim *sim,
                                          uint32_t main_timeout_ms,
                                          uint32_t panel_timeout_ms);
