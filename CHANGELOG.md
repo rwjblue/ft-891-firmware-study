@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Split `.github/workflows/pages.yml` into separate `build` and `deploy` (`needs: build`) jobs so `actions/deploy-pages@v4` does not race GitHub's artifact metadata index immediately after `actions/upload-pages-artifact@v3`.
 - Prevent stroboscopic timer/SCI IRQ starvation in `sim/core/ft891_board.c` (rebuilding `sim/web/ft891sim.wasm`, regression-tested in `sim/tests/board_test.c`): when a slice boundary lands inside a short atomic critical section (such as PANEL `01-01`'s 8-instruction `ldc #0x7f, exr; mov.l @tick, er0; ldc #0x78, exr` wait loop), `service_pending_timers` and `sci_service` now step up to 8 instructions re-checking live enable/flag bits so pending IRQs fire as soon as interrupts unmask, and default slice budgets use prime `2003` instructions instead of `2000`.
 
 ### Added
