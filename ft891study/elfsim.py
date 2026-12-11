@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -68,15 +69,27 @@ def build_elf_sim(*, cc: str | None = None, force: bool = False) -> Path:
     return exe
 
 
+def _resolve_sim_path(raw: str | Path) -> Path:
+    text = str(raw)
+    candidate = Path(text)
+    if candidate.is_file():
+        return candidate.resolve()
+    if os.sep not in text and (os.altsep is None or os.altsep not in text):
+        if found := shutil.which(text):
+            return Path(found).resolve()
+        return candidate
+    return candidate.resolve()
+
+
 def default_sim() -> Path:
     """Return `$H8_SIM` if set, otherwise the cached MIT `h8sx_elf_run` binary."""
     if env_sim := os.environ.get("H8_SIM"):
-        return Path(env_sim).resolve()
+        return _resolve_sim_path(env_sim)
     return build_elf_sim()
 
 
 def resolve_sim(explicit: Path | None = None) -> Path:
     """Resolve an explicit `--sim` override or fall back to `default_sim()`."""
     if explicit is not None:
-        return explicit.resolve()
+        return _resolve_sim_path(explicit)
     return default_sim()

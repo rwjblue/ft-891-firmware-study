@@ -78,6 +78,17 @@ jobs:
             --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
             --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
             --script sim/script/examples/stock_smoke.sim.toml
+          mise run sim-script \
+            --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
+            --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
+            --patch sim/web/patches/key-bus.patch.json \
+            --patch sim/web/patches/menu-favorites.patch.json \
+            --patch sim/web/patches/softkey-pages.patch.json \
+            --patch sim/web/patches/idle-multi.patch.json \
+            --patch sim/web/patches/profiles.patch.json \
+            --patch sim/web/patches/dual-tx-meter.patch.json \
+            --patch sim/web/patches/band-filters.patch.json \
+            --script sim/script/examples/bundled_stack_smoke.sim.toml
 
       - name: Clean up stock firmware files
         if: always() && steps.gate.outputs.enabled == 'true'

@@ -15,8 +15,11 @@ from . import h8cc, stock
 from .localfiles import private_parent
 
 HOOK_SIZE = 4
+PTR_SIZE = 4
 ROM_SECTIONS = (".text", ".rodata")
 SYMBOL = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
+PATCH_ID = re.compile(r"[a-z][a-z0-9_-]{1,39}")
+HEX_BYTES = re.compile(r"(?:[0-9a-fA-F]{2})+")
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,7 @@ class Region:
     address: int
     data: bytes
     erased: bool = False
+    expect: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -39,7 +43,8 @@ class Place:
             raise ValueError(
                 f"place {self.address:#x}: expected {self.size} bytes, got {len(data)}"
             )
-        return Region(self.address, data, self.over == "erased")
+        expect = b"\xff" * len(data) if self.over == "erased" else None
+        return Region(self.address, data, self.over == "erased", expect)
 
 
 @dataclass(frozen=True)
@@ -47,6 +52,35 @@ class Hook:
     address: int
     insn: str
     symbol: str
+    expect: bytes | None = None
+
+
+@dataclass(frozen=True)
+class Ptr:
+    address: int
+    symbol: str
+    over: str = "stock"
+    expect: bytes | None = None
+
+    def resolved_expect(self):
+        if self.expect is not None:
+            return self.expect
+        return b"\xff" * PTR_SIZE if self.over == "erased" else None
+
+
+@dataclass(frozen=True)
+class SpanClaim:
+    start: int
+    end: int
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class Allocations:
+    main_ram: tuple[SpanClaim, ...] = ()
+    fram: tuple[SpanClaim, ...] = ()
+    main_slots: tuple[SpanClaim, ...] = ()
+    panel_slots: tuple[SpanClaim, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -58,6 +92,7 @@ class Target:
     hooks: tuple[Hook, ...]
     edits: tuple[Region, ...]
     symbols: dict[str, int]
+    ptrs: tuple[Ptr, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -67,6 +102,9 @@ class Spec:
     version: str
     note: str
     targets: dict[str, Target]
+    allocations: Allocations = Allocations()
+    requires: tuple[str, ...] = ()
+    conflicts: tuple[str, ...] = ()
 
 
 def _table(value, keys, where):
@@ -151,29 +189,108 @@ def _symbol(value, where):
     return value
 
 
+def _optional_expect(value, where, expected_len=None):
+    if value is None:
+        return None
+    if not isinstance(value, str) or not HEX_BYTES.fullmatch(value):
+        raise ValueError(f"{where}: expect must be nonempty pairs of hex digits")
+    raw = bytes.fromhex(value)
+    if expected_len is not None and len(raw) != expected_len:
+        raise ValueError(
+            f"{where}: expect must be {expected_len} bytes, got {len(raw)}"
+        )
+    return raw
+
+
 def _hook(value, where):
-    _table(value, "address insn symbol", where)
+    _table(value, "address insn symbol expect", where)
     address = _address(value.get("address"), where, even=True)
     insn = value.get("insn")
     if insn not in ("jsr", "jmp"):
         raise ValueError(f"{where}: insn must be jsr or jmp")
-    return Hook(address, insn, _symbol(value.get("symbol"), where))
+    expect = _optional_expect(
+        value.get("expect"), f"{where}.expect", expected_len=HOOK_SIZE
+    )
+    return Hook(address, insn, _symbol(value.get("symbol"), where), expect)
+
+
+def _ptr(value, where):
+    _table(value, "address symbol over expect", where)
+    address = _address(value.get("address"), where, even=True)
+    over = value.get("over", "stock")
+    if over not in ("erased", "stock"):
+        raise ValueError(f'{where}: over must be "erased" or "stock"')
+    expect = _optional_expect(
+        value.get("expect"), f"{where}.expect", expected_len=PTR_SIZE
+    )
+    if over == "erased" and expect is not None and expect != b"\xff" * PTR_SIZE:
+        raise ValueError(f'{where}: over = "erased" conflicts with non-ff expect')
+    return Ptr(address, _symbol(value.get("symbol"), where), over, expect)
+
+
+def _patch_ids(value, where):
+    if value is None:
+        return ()
+    seen = set()
+    items = []
+    for entry in _array(value, where):
+        if not isinstance(entry, str) or not PATCH_ID.fullmatch(entry):
+            raise ValueError(
+                f"{where}: expected lowercase patch id (e.g. key-bus), got {entry!r}"
+            )
+        if entry in seen:
+            raise ValueError(f"{where}: duplicate patch id {entry!r}")
+        seen.add(entry)
+        items.append(entry)
+    return tuple(items)
+
+
+def _claims(value, where):
+    claims = []
+    for i, entry in enumerate(_array(value, where)):
+        item_where = f"{where}[{i}]"
+        _table(entry, "start end note", item_where)
+        start = _address(entry.get("start"), f"{item_where}.start")
+        end = _address(entry.get("end"), f"{item_where}.end")
+        if end <= start:
+            raise ValueError(f"{item_where}: end must be greater than start")
+        note = entry.get("note", "")
+        if not isinstance(note, str):
+            raise ValueError(f"{item_where}.note: expected a string")
+        claims.append(SpanClaim(start, end, note))
+    return tuple(claims)
+
+
+def _allocations(value):
+    if value is None:
+        return Allocations()
+    _table(value, "main_ram fram main_slots panel_slots", "allocations")
+    return Allocations(
+        main_ram=_claims(value.get("main_ram", []), "allocations.main_ram"),
+        fram=_claims(value.get("fram", []), "allocations.fram"),
+        main_slots=_claims(value.get("main_slots", []), "allocations.main_slots"),
+        panel_slots=_claims(value.get("panel_slots", []), "allocations.panel_slots"),
+    )
 
 
 def _edit(value, where):
-    _table(value, "address hex", where)
+    _table(value, "address hex expect", where)
     address = _address(value.get("address"), where)
     raw = value.get("hex")
-    if not isinstance(raw, str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2})+", raw):
+    if not isinstance(raw, str) or not HEX_BYTES.fullmatch(raw):
         raise ValueError(f"{where}: hex must be nonempty pairs of hex digits")
-    return Region(address, bytes.fromhex(raw))
+    data = bytes.fromhex(raw)
+    expect = _optional_expect(
+        value.get("expect"), f"{where}.expect", expected_len=len(data)
+    )
+    return Region(address, data, expect=expect)
 
 
 def _target(root, board, value, profile):
     where = f"target.{board}"
     if board not in ("main", "panel"):
         raise ValueError(f"{where}: unsupported target; use main or panel")
-    _table(value, "release place hook bytes symbols", where)
+    _table(value, "release place hook ptr bytes symbols", where)
     release = _text(value.get("release"), f"{where}.release")
     component = next(
         (
@@ -193,10 +310,11 @@ def _target(root, board, value, profile):
         _place(root, v, f"{where}.place[{i}]") for i, v in enumerate(entries("place"))
     )
     hooks = tuple(_hook(v, f"{where}.hook[{i}]") for i, v in enumerate(entries("hook")))
+    ptrs = tuple(_ptr(v, f"{where}.ptr[{i}]") for i, v in enumerate(entries("ptr")))
     edits = tuple(
         _edit(v, f"{where}.bytes[{i}]") for i, v in enumerate(entries("bytes"))
     )
-    if not (places or hooks or edits):
+    if not (places or hooks or ptrs or edits):
         raise ValueError(f"{where}: no regions")
     symbols = value.get("symbols", {})
     if not isinstance(symbols, dict):
@@ -208,11 +326,15 @@ def _target(root, board, value, profile):
     for hook in hooks:
         if not places or hook.symbol in symbols:
             raise ValueError(f"{where}.hook: {hook.symbol} must be a placed symbol")
+    for ptr in ptrs:
+        if not places or ptr.symbol in symbols:
+            raise ValueError(f"{where}.ptr: {ptr.symbol} must be a placed symbol")
     limit = component["decoded_bytes"]
     _check_spans(
         [
             *((p.address, p.size or 1) for p in places),
             *((h.address, HOOK_SIZE) for h in hooks),
+            *((pt.address, PTR_SIZE) for pt in ptrs),
             *((e.address, len(e.data)) for e in edits),
         ],
         limit,
@@ -226,23 +348,42 @@ def _target(root, board, value, profile):
         hooks,
         edits,
         symbols,
+        ptrs=ptrs,
     )
 
 
 def read_spec(path, *, profile=None):
-    path = path.resolve(strict=True)
+    path = Path(path).resolve(strict=True)
     with path.open("rb") as f:
         value = tomllib.load(f)
-    _table(value, "name version note target", "spec")
+    _table(
+        value,
+        "name version note target allocations requires conflicts",
+        "spec",
+    )
     targets = value.get("target")
     if not isinstance(targets, dict) or not targets:
         raise ValueError("spec: expected at least one target table")
+    requires = _patch_ids(value.get("requires"), "spec.requires")
+    conflicts = _patch_ids(value.get("conflicts"), "spec.conflicts")
+    slug = path.parent.name
+    if slug in requires:
+        raise ValueError(f"spec.requires: patch {slug!r} cannot require itself")
+    if slug in conflicts:
+        raise ValueError(f"spec.conflicts: patch {slug!r} cannot conflict with itself")
+    if overlap := set(requires) & set(conflicts):
+        raise ValueError(
+            f"spec: patches cannot be in both requires and conflicts: {', '.join(sorted(overlap))}"
+        )
     if profile is None:
         profile = stock.profile()
     return Spec(
         path.parent,
         *(_text(value.get(k), k) for k in ("name", "version", "note")),
         {k: _target(path.parent, k, v, profile) for k, v in targets.items()},
+        allocations=_allocations(value.get("allocations")),
+        requires=requires,
+        conflicts=conflicts,
     )
 
 
@@ -273,7 +414,7 @@ def read_images(paths, spec):
     return images
 
 
-def patch_document(spec, linked, images):
+def patch_document(spec, linked, images, *, stackable=False):
     """Turn linked sections and literal edits into 891flash's JSON fields."""
     targets = {}
     for board, target in spec.targets.items():
@@ -300,28 +441,54 @@ def patch_document(spec, linked, images):
                     raise ValueError(
                         f"{board}: place {region.address:#x} is not erased (0xff)"
                     )
+                if region.expect is not None and region.expect != original:
+                    raise ValueError(
+                        f"{board}: expect mismatch at {region.address:#x}: "
+                        f"spec has {region.expect.hex()}, image has {original.hex()}"
+                    )
                 row["expect"] = original.hex()
                 result[span] = region.data
+            elif stackable:
+                if region.expect is None:
+                    raise ValueError(
+                        f"{board}: region {region.address:#x} needs expect bytes for --stackable"
+                    )
+                row["expect"] = region.expect.hex()
             rows.append(row)
-        if images:
+        if images and not stackable:
             out["result_sha256"] = hashlib.sha256(result).hexdigest()
-    return {
-        "name": spec.name,
-        "version": spec.version,
-        "note": spec.note,
-        "targets": targets,
-    }
+    doc = {}
+    if PATCH_ID.fullmatch(spec.root.name):
+        doc["id"] = spec.root.name
+    doc["name"] = spec.name
+    doc["version"] = spec.version
+    doc["note"] = spec.note
+    if spec.requires:
+        doc["requires"] = list(spec.requires)
+    if spec.conflicts:
+        doc["conflicts"] = list(spec.conflicts)
+    doc["targets"] = targets
+    return doc
 
 
-def linker_script(target, place_objects, hook_objects):
+def linker_script(target, place_objects, hook_objects, ptr_objects=()):
     sections = []
     for i, (place, objects) in enumerate(
         zip(target.places, place_objects, strict=True)
     ):
-        inputs = [f"{obj}({kind} {kind}.*)" for kind in ROM_SECTIONS for obj in objects]
-        sections.append((place.address, f".place{i}", inputs))
+        text_inputs = [f"{obj}(.text .text.*)" for obj in objects]
+        rodata_inputs = [f"{obj}(.rodata .rodata.*)" for obj in objects]
+        sections.append(
+            (
+                place.address,
+                f".place{i}",
+                [*text_inputs, f"__place{i}_text_end = .;", *rodata_inputs],
+            )
+        )
     for i, (hook, obj) in enumerate(zip(target.hooks, hook_objects, strict=True)):
         sections.append((hook.address, f".hook{i}", [f"{obj}(.text)"]))
+    for i, (ptr, obj) in enumerate(zip(target.ptrs, ptr_objects, strict=True)):
+        sections.append((ptr.address, f".ptr{i}", [f"{obj}(.text)"]))
 
     lines = ['OUTPUT_FORMAT("elf32-h8300")', "OUTPUT_ARCH(h8300sx)"]
     lines.extend(
@@ -441,8 +608,16 @@ def link_target(target, root, bindir, gcc_image, work):
         assemble(source, obj)
         hooks.append(obj.name)
 
+    ptrs = []
+    for i, ptr in enumerate(target.ptrs):
+        source = work / f"ptr{i}.s"
+        obj = source.with_suffix(".o")
+        source.write_text(f".h8300sx\n.text\n\t.long {ptr.symbol}\n", encoding="ascii")
+        assemble(source, obj)
+        ptrs.append(obj.name)
+
     (work / "patch.x").write_text(
-        linker_script(target, places, hooks), encoding="ascii"
+        linker_script(target, places, hooks, ptrs), encoding="ascii"
     )
     subprocess.run(
         [
@@ -459,6 +634,7 @@ def link_target(target, root, bindir, gcc_image, work):
             "linked.elf",
             *(obj for group in places for obj in group),
             *hooks,
+            *ptrs,
         ],
         cwd=work,
         check=True,
@@ -474,18 +650,32 @@ def link_target(target, root, bindir, gcc_image, work):
         return raw.read_bytes()
 
     regions = [p.region(extract(f".place{i}")) for i, p in enumerate(target.places)]
-    if target.hooks:
+    if target.hooks or target.ptrs:
         listing = subprocess.check_output(
             [tool("objdump"), "-t", work / "linked.elf"], text=True
         )
-        check_hook_symbols(target.hooks, regions, listing)
+        check_hook_symbols((*target.hooks, *target.ptrs), regions, listing)
     for i, hook in enumerate(target.hooks):
         data = extract(f".hook{i}")
         if len(data) != HOOK_SIZE:
             raise ValueError(
                 f"hook {hook.address:#x}: expected {HOOK_SIZE} bytes, got {len(data)}"
             )
-        regions.append(Region(hook.address, data))
+        regions.append(Region(hook.address, data, expect=hook.expect))
+    for i, ptr in enumerate(target.ptrs):
+        data = extract(f".ptr{i}")
+        if len(data) != PTR_SIZE:
+            raise ValueError(
+                f"ptr {ptr.address:#x}: expected {PTR_SIZE} bytes, got {len(data)}"
+            )
+        regions.append(
+            Region(
+                ptr.address,
+                data,
+                erased=ptr.over == "erased",
+                expect=ptr.resolved_expect(),
+            )
+        )
     return regions
 
 
@@ -512,9 +702,9 @@ def write_patch(path, document, *, private):
     return out
 
 
-def build_patch(spec_path, path, *, images=(), gcc_image=None):
+def build_patch(spec_path, path, *, images=(), gcc_image=None, stackable=False):
     # Refuse unsafe destinations before reading any image or invoking tools.
-    private = bool(images)
+    private = bool(images) or bool(stackable)
     out = _output_path(path, private)
     spec = read_spec(spec_path)
     matched = read_images(images, spec)
@@ -527,7 +717,11 @@ def build_patch(spec_path, path, *, images=(), gcc_image=None):
                     linked[board] = link_target(
                         target, spec.root, bindir, gcc_image, Path(temp) / board
                     )
-    return write_patch(out, patch_document(spec, linked, matched), private=private)
+    return write_patch(
+        out,
+        patch_document(spec, linked, matched, stackable=stackable),
+        private=private,
+    )
 
 
 def main():
@@ -542,13 +736,22 @@ def main():
         help="decoded stock image (once per target); requires output outside Git/jj",
     )
     cli.add_argument(
+        "--stackable",
+        action="store_true",
+        help="emit expect bytes without result_sha256 for 891flash stacking (output outside Git/jj)",
+    )
+    cli.add_argument(
         "--gcc-image", help="local H8 GCC Docker image; otherwise use GCC on PATH"
     )
     args = cli.parse_args()
     try:
         print(
             build_patch(
-                args.spec, args.out, images=args.image, gcc_image=args.gcc_image
+                args.spec,
+                args.out,
+                images=args.image,
+                gcc_image=args.gcc_image,
+                stackable=args.stackable,
             )
         )
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

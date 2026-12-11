@@ -27,6 +27,7 @@ class PtrEntry:
     address: int
     symbol: str
     erased: bool
+    expect: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -123,13 +124,10 @@ def _parse_allocations(value, patch_id):
 
 
 def _parse_ptr(value, where):
-    patchbuild._table(value, "address symbol over", where)
-    address = patchbuild._address(value.get("address"), where, even=True)
-    symbol = patchbuild._symbol(value.get("symbol"), where)
-    over = value.get("over", "erased")
-    if over not in ("erased", "stock"):
-        raise ValueError(f'{where}: over must be "erased" or "stock"')
-    return PtrEntry(address, symbol, over == "erased")
+    ptr = patchbuild._ptr(value, where)
+    return PtrEntry(
+        ptr.address, ptr.symbol, ptr.over == "erased", ptr.resolved_expect()
+    )
 
 
 def _parse_hex_field(value, where):
@@ -297,7 +295,7 @@ def read_stack_spec(path, *, profile=None):
             _parse_ptr(v, f"{where}.ptr[{i}]") for i, v in enumerate(entries("ptr"))
         )
         edits = tuple(
-            PatchEdit(reg.address, reg.data)
+            PatchEdit(reg.address, reg.data, reg.expect)
             for i, v in enumerate(entries("bytes"))
             for reg in (patchbuild._edit(v, f"{where}.bytes[{i}]"),)
         )
@@ -425,7 +423,14 @@ def link_stack_target(target, patch_id, root, bindir, gcc_image, work):
             )
         for region in pb_regions[n_places:]:
             applied.append(
-                AppliedRegion(patch_id, "hook", region.address, region.data, False)
+                AppliedRegion(
+                    patch_id,
+                    "hook",
+                    region.address,
+                    region.data,
+                    False,
+                    region.expect,
+                )
             )
 
         if target.ptrs:
@@ -443,7 +448,9 @@ def link_stack_target(target, patch_id, root, bindir, gcc_image, work):
                 addr = sym_addrs[pt.symbol]
                 data = struct.pack(">I", addr)
                 applied.append(
-                    AppliedRegion(patch_id, "ptr", pt.address, data, pt.erased)
+                    AppliedRegion(
+                        patch_id, "ptr", pt.address, data, pt.erased, pt.expect
+                    )
                 )
 
     for edit in target.edits:
@@ -1086,8 +1093,6 @@ def run_stock_patch_sim(
         images["panel"] = stock.read_decoded(panel_bin, "PANEL")
 
     result = compose_stack(patch_dirs, images, bindir=bindir, gcc_image=gcc_image)
-    patch_ids = {s.id for s in result.specs}
-    has_main_volt = _touches_address(result.regions["main"], 0x022282)
     has_panel_volt = "panel" in result.regions and _touches_address(
         result.regions["panel"], 0x005A72
     )
@@ -1113,10 +1118,6 @@ def run_stock_patch_sim(
     f_rel_cancel_flag = main_body[5]
     f_rel_cancel_stock_sr = main_body[6]
     f_2s_stock_lh = main_body[7]
-    f_preview_sk3 = main_body[8:12]
-    f_preview_sub = main_body[12:16]
-    fav_fram_magic = main_body[16]
-    fav_fram_slot0 = main_body[17]
     fav_recalled_menu = main_body[18]
     fav_recalled_mode = main_body[19]
     skp_page1 = tuple(main_body[20:23])
@@ -1144,76 +1145,9 @@ def run_stock_patch_sim(
             f"patched MAIN 0x022280 hook failed to invoke panel_stage_operating_frame: {main_body.hex()}"
         )
 
-    # Behavioral assertions conditioned on which patches are stacked.
-    if "key-bus" in patch_ids:
-        if (f_hold_ext_flag, f_hold_ext_timer, f_hold_ext_stock_lh) != (1, 200, 0):
-            raise AssertionError(
-                f"key-bus [F] 1.0 s hold extension failed: flag={f_hold_ext_flag} "
-                f"timer={f_hold_ext_timer} stock_lh={f_hold_ext_stock_lh}"
-            )
-        if (f_rel_cancel_flag, f_rel_cancel_stock_sr) != (0, 0):
-            raise AssertionError(
-                f"key-bus [F] preview release cancel failed: flag={f_rel_cancel_flag} "
-                f"stock_sr={f_rel_cancel_stock_sr}"
-            )
-        if f_2s_stock_lh != 1:
-            raise AssertionError(
-                f"key-bus [F] 2.0 s long-hold pass-through failed: stock_lh={f_2s_stock_lh}"
-            )
-
-    if "menu-favorites" in patch_ids:
-        if (fav_fram_magic, fav_fram_slot0) != (0x46, 0x42):
-            raise AssertionError(
-                f"menu-favorites FRAM save failed: magic={fav_fram_magic:#x} slot0={fav_fram_slot0:#x}"
-            )
-        if (fav_recalled_menu, fav_recalled_mode) != (0x42, 0x08):
-            raise AssertionError(
-                f"menu-favorites reboot+recall failed: menu={fav_recalled_menu:#x} mode={fav_recalled_mode:#x}"
-            )
-
-    if "softkey-pages" in patch_ids:
-        if skp_page1 != (10, 12, 3):
-            raise AssertionError(
-                f"softkey-pages Page 1 swap failed: got {skp_page1}, expected (10, 12, 3)"
-            )
-        if skp_page0_restored != (1, 2, 3):
-            raise AssertionError(
-                f"softkey-pages FRAM reboot round-trip failed: got {skp_page0_restored}, expected (1, 2, 3)"
-            )
-        if "key-bus" in patch_ids and f_preview_sk3 != bytes([0x83, 0x50, 0x47, 0x32]):
-            raise AssertionError(
-                f"softkey-pages [F]-preview label mismatch: got {f_preview_sk3.hex()}"
-            )
-
-    if "idle-multi" in patch_ids:
-        if idle_multi_d1_adj != 1:
-            raise AssertionError(
-                f"idle-multi Dial 1 (plain idle MULTI) failed: adj_calls={idle_multi_d1_adj}"
-            )
-        if (idle_multi_d2_edit, idle_multi_d2_fmt, idle_multi_d2_suppress) != (1, 1, 1):
-            raise AssertionError(
-                f"idle-multi Dial 2 ([F]+MULTI menu edit+toast) failed: "
-                f"edit={idle_multi_d2_edit} fmt={idle_multi_d2_fmt} suppress={idle_multi_d2_suppress}"
-            )
-        if "key-bus" in patch_ids and f_preview_sub != b"MLT:":
-            raise AssertionError(
-                f"idle-multi [F]-preview sub-line mismatch: got {f_preview_sub!r}"
-            )
-
-    if "dual-tx-meter" in patch_ids:
-        if (rx_aux168, rx_aux169) != (0x00, 0x00):
-            raise AssertionError(
-                f"dual-tx-meter RX aux bytes not cleared: ({rx_aux168:#x}, {rx_aux169:#x})"
-            )
-        if (tx_aux168, tx_aux169) != (0x82, 0x77):
-            raise AssertionError(
-                f"dual-tx-meter TX aux bytes mismatch: ({tx_aux168:#x}, {tx_aux169:#x})"
-            )
-
-    if has_main_volt and (volt180, volt181) != (0x01, 0x38):
-        raise AssertionError(
-            f"voltmeter MAIN 0x022280 BCD mismatch for 13.8 V: ({volt180:#x}, {volt181:#x})"
-        )
+    # Per-patch behavioral acceptance tests live in declarative .sim.toml scripts
+    # (sim/script/examples/bundled_stack_smoke.sim.toml) and ft-891-patches' dual-MCU
+    # acceptance suites; patchsim.py asserts generic stack/ABI/hook invariants only.
 
     summary = {
         "patches": [s.id for s in result.specs],

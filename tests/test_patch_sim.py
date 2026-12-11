@@ -239,6 +239,35 @@ class PatchSimTests(unittest.TestCase):
                 profile=self.profile,
             )
 
+    def test_toml_bytes_expect_enforced_in_compose_stack(self):
+        bad_toml = self._make_patch(
+            "bad_toml_expect",
+            'name = "Bad TOML expect"\nversion = "0.1"\nnote = "Test"\n'
+            '[target.main]\nrelease = "01-10"\n'
+            '[[target.main.bytes]]\naddress = 0x20\nhex = "5470"\nexpect = "ffff"\n',
+        )
+        with self.assertRaisesRegex(ValueError, "do not match expect"):
+            ps.compose_stack(
+                [bad_toml],
+                {"main": self.base},
+                bindir=Path("/nonexistent-bindir"),
+                profile=self.profile,
+            )
+
+        good_toml = self._make_patch(
+            "good_toml_expect",
+            'name = "Good TOML expect"\nversion = "0.1"\nnote = "Test"\n'
+            '[target.main]\nrelease = "01-10"\n'
+            '[[target.main.bytes]]\naddress = 0x20\nhex = "5470"\nexpect = "0000"\n',
+        )
+        res = ps.compose_stack(
+            [good_toml],
+            {"main": self.base},
+            bindir=Path("/nonexistent-bindir"),
+            profile=self.profile,
+        )
+        self.assertEqual(res.images["main"][0x20:0x22], b"\x54\x70")
+
 
 if __name__ == "__main__":
     unittest.main()
