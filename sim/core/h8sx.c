@@ -865,67 +865,233 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
         return fault_unimpl(c, insn_pc, w0);
     }
 
-    /* 01 c0: MULXS.B / MULXS.W */
-    if (b1 == 0xc0u) {
-        uint16_t w1 = fetch16(c);
-        uint8_t op = (uint8_t)(w1 >> 8);
-        uint8_t arg = (uint8_t)(w1 & 0xffu);
-        if (op == 0x50u) {
-            int8_t s = (int8_t)h8sx_get_r8(c, arg >> 4);
-            int8_t d = (int8_t)(h8sx_get_r16(c, arg & 0x0fu) & 0xffu);
-            uint16_t r = (uint16_t)(int16_t)((int16_t)d * (int16_t)s);
-            h8sx_set_r16(c, arg & 0x0fu, r);
-            c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
-                               | ((r & 0x8000u) ? H8SX_CCR_N : 0u)
-                               | ((r == 0u) ? H8SX_CCR_Z : 0u));
-            return H8SX_OK;
+    /* 01 c0..01 cf: H8SX multiply family (MULXS/MULS/MULXU/MULU, reg or #imm4, /u) */
+    if ((b1 & 0xf0u) == 0xc0u) {
+        int is_unsigned = (b1 & 0x08u) != 0u;
+        int is_imm4 = (b1 & 0x04u) != 0u;
+        int is_same_w = (b1 & 0x02u) != 0u;
+        int is_upper = (b1 & 0x01u) != 0u;
+        uint16_t w1;
+        uint8_t op;
+        uint8_t arg;
+        unsigned src_f;
+        unsigned dst_f;
+        /* Reject unallocated 01 c8/c9 (unsigned reg-reg mulxu uses unprefixed 50/52)
+         * and 01 c1/c5/cd (/u only valid with same-width 32-bit multiply). */
+        if ((is_unsigned && !is_imm4 && !is_same_w) || (is_upper && !is_same_w)) {
+            return fault_unimpl(c, insn_pc, w0);
+        }
+        w1 = fetch16(c);
+        op = (uint8_t)(w1 >> 8);
+        arg = (uint8_t)(w1 & 0xffu);
+        src_f = (arg >> 4) & 0x0fu;
+        dst_f = arg & 0x0fu;
+
+        if (op == 0x50u && !is_upper) {
+            if (!is_same_w) {
+                /* MULXS.B / MULXU.B */
+                uint16_t r;
+                if (is_unsigned) {
+                    uint16_t s = is_imm4 ? (uint16_t)src_f : (uint16_t)h8sx_get_r8(c, src_f);
+                    uint16_t d = (uint16_t)(h8sx_get_r16(c, dst_f) & 0xffu);
+                    r = (uint16_t)(d * s);
+                } else {
+                    int16_t s = is_imm4 ? (int16_t)src_f : (int16_t)(int8_t)h8sx_get_r8(c, src_f);
+                    int16_t d = (int16_t)(int8_t)(h8sx_get_r16(c, dst_f) & 0xffu);
+                    r = (uint16_t)(int16_t)(d * s);
+                    c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                       | ((r & 0x8000u) ? H8SX_CCR_N : 0u)
+                                       | ((r == 0u) ? H8SX_CCR_Z : 0u));
+                }
+                h8sx_set_r16(c, dst_f, r);
+                return H8SX_OK;
+            } else {
+                /* MULS.W / MULU.W (16x16 -> 16) */
+                uint16_t s = is_imm4 ? (uint16_t)src_f : h8sx_get_r16(c, src_f);
+                uint16_t d = h8sx_get_r16(c, dst_f);
+                uint16_t r = (uint16_t)((uint32_t)d * (uint32_t)s);
+                h8sx_set_r16(c, dst_f, r);
+                if (!is_unsigned) {
+                    c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                       | ((r & 0x8000u) ? H8SX_CCR_N : 0u)
+                                       | ((r == 0u) ? H8SX_CCR_Z : 0u));
+                }
+                return H8SX_OK;
+            }
         }
         if (op == 0x52u) {
-            int16_t s = (int16_t)h8sx_get_r16(c, arg >> 4);
-            int16_t d = (int16_t)(c->er[arg & 7u] & 0xffffu);
-            uint32_t r = (uint32_t)((int32_t)d * (int32_t)s);
-            c->er[arg & 7u] = r;
-            c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
-                               | ((r & 0x80000000u) ? H8SX_CCR_N : 0u)
-                               | ((r == 0u) ? H8SX_CCR_Z : 0u));
-            return H8SX_OK;
+            unsigned rd = dst_f & 7u;
+            if (!is_same_w && !is_upper) {
+                /* MULXS.W / MULXU.W (16x16 -> 32) */
+                uint32_t r;
+                if (is_unsigned) {
+                    uint32_t s = is_imm4 ? (uint32_t)src_f : (uint32_t)h8sx_get_r16(c, src_f);
+                    uint32_t d = c->er[rd] & 0xffffu;
+                    r = d * s;
+                } else {
+                    int32_t s = is_imm4 ? (int32_t)src_f : (int32_t)(int16_t)h8sx_get_r16(c, src_f);
+                    int32_t d = (int32_t)(int16_t)(c->er[rd] & 0xffffu);
+                    r = (uint32_t)(d * s);
+                    c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                       | ((r & 0x80000000u) ? H8SX_CCR_N : 0u)
+                                       | ((r == 0u) ? H8SX_CCR_Z : 0u));
+                }
+                c->er[rd] = r;
+                return H8SX_OK;
+            }
+            if (is_same_w) {
+                /* MULS.L / MULU.L / MULS/U.L / MULU/U.L (32x32 -> low or high 32) */
+                uint32_t r;
+                if (is_unsigned) {
+                    uint64_t s = is_imm4 ? (uint64_t)src_f : (uint64_t)c->er[src_f & 7u];
+                    uint64_t d = (uint64_t)c->er[rd];
+                    uint64_t p = d * s;
+                    r = is_upper ? (uint32_t)(p >> 32) : (uint32_t)p;
+                } else {
+                    int64_t s = is_imm4 ? (int64_t)src_f : (int64_t)(int32_t)c->er[src_f & 7u];
+                    int64_t d = (int64_t)(int32_t)c->er[rd];
+                    uint64_t p = (uint64_t)(d * s);
+                    r = is_upper ? (uint32_t)(p >> 32) : (uint32_t)p;
+                    c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                       | ((r & 0x80000000u) ? H8SX_CCR_N : 0u)
+                                       | ((r == 0u) ? H8SX_CCR_Z : 0u));
+                }
+                c->er[rd] = r;
+                return H8SX_OK;
+            }
         }
         return fault_unimpl(c, insn_pc, w0);
     }
 
-    /* 01 d0: DIVXS.B / DIVXS.W */
-    if (b1 == 0xd0u) {
-        uint16_t w1 = fetch16(c);
-        uint8_t op = (uint8_t)(w1 >> 8);
-        uint8_t arg = (uint8_t)(w1 & 0xffu);
+    /* 01 d0..01 df: H8SX divide family (DIVXS/DIVS/DIVXU/DIVU, reg or #imm4) */
+    if ((b1 & 0xf0u) == 0xd0u && (b1 & 0x01u) == 0u) {
+        int is_unsigned = (b1 & 0x08u) != 0u;
+        int is_imm4 = (b1 & 0x04u) != 0u;
+        int is_same_w = (b1 & 0x02u) != 0u;
+        uint16_t w1;
+        uint8_t op;
+        uint8_t arg;
+        unsigned src_f;
+        unsigned dst_f;
+        /* Reject unallocated 01 d8 (unsigned reg-reg divxu uses unprefixed 51/53). */
+        if (is_unsigned && !is_imm4 && !is_same_w) {
+            return fault_unimpl(c, insn_pc, w0);
+        }
+        w1 = fetch16(c);
+        op = (uint8_t)(w1 >> 8);
+        arg = (uint8_t)(w1 & 0xffu);
+        src_f = (arg >> 4) & 0x0fu;
+        dst_f = arg & 0x0fu;
+
         if (op == 0x51u) {
-            int8_t s = (int8_t)h8sx_get_r8(c, arg >> 4);
-            int32_t d = (int32_t)(int16_t)h8sx_get_r16(c, arg & 0x0fu);
-            if (s == 0) {
-                c->ccr = (uint8_t)((c->ccr & (uint8_t)~H8SX_CCR_N) | H8SX_CCR_Z);
+            if (!is_same_w) {
+                /* DIVXS.B / DIVXU.B (16 / 8 -> rem8:q8) */
+                if (is_unsigned) {
+                    uint8_t s = is_imm4 ? (uint8_t)src_f : h8sx_get_r8(c, src_f);
+                    uint16_t d = h8sx_get_r16(c, dst_f);
+                    c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                       | ((s & 0x80u) ? H8SX_CCR_N : 0u)
+                                       | ((s == 0u) ? H8SX_CCR_Z : 0u));
+                    if (s != 0u) {
+                        uint16_t q = d / (uint16_t)s;
+                        uint16_t rem = d % (uint16_t)s;
+                        h8sx_set_r16(c, dst_f, (uint16_t)((rem << 8) | (q & 0xffu)));
+                    }
+                } else {
+                    int8_t s = is_imm4 ? (int8_t)src_f : (int8_t)h8sx_get_r8(c, src_f);
+                    int32_t d = (int32_t)(int16_t)h8sx_get_r16(c, dst_f);
+                    if (s == 0) {
+                        c->ccr = (uint8_t)((c->ccr & (uint8_t)~H8SX_CCR_N) | H8SX_CCR_Z);
+                    } else {
+                        int32_t q = d / (int32_t)s;
+                        int32_t rem = d % (int32_t)s;
+                        c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                           | ((q < 0) ? H8SX_CCR_N : 0u));
+                        h8sx_set_r16(c, dst_f,
+                                     (uint16_t)(((uint16_t)(uint8_t)rem << 8) | (uint8_t)q));
+                    }
+                }
+                return H8SX_OK;
             } else {
-                int32_t q = d / (int32_t)s;
-                int32_t rem = d % (int32_t)s;
-                c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
-                                   | ((q < 0) ? H8SX_CCR_N : 0u));
-                h8sx_set_r16(c, arg & 0x0fu,
-                             (uint16_t)(((uint16_t)(uint8_t)rem << 8) | (uint8_t)q));
+                /* DIVS.W / DIVU.W (16 / 16 -> q16) */
+                if (is_unsigned) {
+                    uint16_t s = is_imm4 ? (uint16_t)src_f : h8sx_get_r16(c, src_f);
+                    uint16_t d = h8sx_get_r16(c, dst_f);
+                    c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                       | ((s & 0x8000u) ? H8SX_CCR_N : 0u)
+                                       | ((s == 0u) ? H8SX_CCR_Z : 0u));
+                    if (s != 0u) {
+                        h8sx_set_r16(c, dst_f, (uint16_t)(d / s));
+                    }
+                } else {
+                    int16_t s = is_imm4 ? (int16_t)src_f : (int16_t)h8sx_get_r16(c, src_f);
+                    int32_t d = (int32_t)(int16_t)h8sx_get_r16(c, dst_f);
+                    if (s == 0) {
+                        c->ccr = (uint8_t)((c->ccr & (uint8_t)~H8SX_CCR_N) | H8SX_CCR_Z);
+                    } else {
+                        int32_t q = d / (int32_t)s;
+                        c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                           | ((q < 0) ? H8SX_CCR_N : 0u));
+                        h8sx_set_r16(c, dst_f, (uint16_t)q);
+                    }
+                }
+                return H8SX_OK;
             }
-            return H8SX_OK;
         }
         if (op == 0x53u) {
-            int16_t s = (int16_t)h8sx_get_r16(c, arg >> 4);
-            int64_t d = (int64_t)(int32_t)c->er[arg & 7u];
-            if (s == 0) {
-                c->ccr = (uint8_t)((c->ccr & (uint8_t)~H8SX_CCR_N) | H8SX_CCR_Z);
+            unsigned rd = dst_f & 7u;
+            if (!is_same_w) {
+                /* DIVXS.W / DIVXU.W (32 / 16 -> rem16:q16) */
+                if (is_unsigned) {
+                    uint16_t s = is_imm4 ? (uint16_t)src_f : h8sx_get_r16(c, src_f);
+                    uint32_t d = c->er[rd];
+                    c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                       | ((s & 0x8000u) ? H8SX_CCR_N : 0u)
+                                       | ((s == 0u) ? H8SX_CCR_Z : 0u));
+                    if (s != 0u) {
+                        uint32_t q = d / (uint32_t)s;
+                        uint32_t rem = d % (uint32_t)s;
+                        c->er[rd] = ((rem & 0xffffu) << 16) | (q & 0xffffu);
+                    }
+                } else {
+                    int16_t s = is_imm4 ? (int16_t)src_f : (int16_t)h8sx_get_r16(c, src_f);
+                    int64_t d = (int64_t)(int32_t)c->er[rd];
+                    if (s == 0) {
+                        c->ccr = (uint8_t)((c->ccr & (uint8_t)~H8SX_CCR_N) | H8SX_CCR_Z);
+                    } else {
+                        int64_t q = d / (int64_t)s;
+                        int64_t rem = d % (int64_t)s;
+                        c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                           | ((q < 0) ? H8SX_CCR_N : 0u));
+                        c->er[rd] = (((uint32_t)(uint16_t)rem) << 16) | (uint16_t)q;
+                    }
+                }
+                return H8SX_OK;
             } else {
-                int64_t q = d / (int64_t)s;
-                int64_t rem = d % (int64_t)s;
-                c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
-                                   | ((q < 0) ? H8SX_CCR_N : 0u));
-                c->er[arg & 7u] = (((uint32_t)(uint16_t)rem) << 16) | (uint16_t)q;
+                /* DIVS.L / DIVU.L (32 / 32 -> q32) */
+                if (is_unsigned) {
+                    uint32_t s = is_imm4 ? (uint32_t)src_f : c->er[src_f & 7u];
+                    uint32_t d = c->er[rd];
+                    c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                       | ((s & 0x80000000u) ? H8SX_CCR_N : 0u)
+                                       | ((s == 0u) ? H8SX_CCR_Z : 0u));
+                    if (s != 0u) {
+                        c->er[rd] = d / s;
+                    }
+                } else {
+                    int64_t s = is_imm4 ? (int64_t)src_f : (int64_t)(int32_t)c->er[src_f & 7u];
+                    int64_t d = (int64_t)(int32_t)c->er[rd];
+                    if (s == 0) {
+                        c->ccr = (uint8_t)((c->ccr & (uint8_t)~H8SX_CCR_N) | H8SX_CCR_Z);
+                    } else {
+                        int64_t q = d / s;
+                        c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
+                                           | ((q < 0) ? H8SX_CCR_N : 0u));
+                        c->er[rd] = (uint32_t)q;
+                    }
+                }
+                return H8SX_OK;
             }
-            return H8SX_OK;
         }
         return fault_unimpl(c, insn_pc, w0);
     }
@@ -1236,9 +1402,17 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
             c->er[lo & 7u] = c->macl;
             return H8SX_OK;
         }
+        if (hi == 0x6u) { /* STC VBR, ERd */
+            c->er[lo & 7u] = c->vbr;
+            return H8SX_OK;
+        }
+        if (hi == 0x7u) { /* STC SBR, ERd */
+            c->er[lo & 7u] = c->sbr;
+            return H8SX_OK;
+        }
         return fault_unimpl(c, insn_pc, w0);
 
-    case 0x03: /* LDC Rs, CCR/EXR, LDMAC, or H8SX 03 80..9f multi-bit shift prefix */
+    case 0x03: /* LDC Rs, CCR/EXR/VBR/SBR, LDMAC, or H8SX 03 80..9f multi-bit shift prefix */
         if (hi == 0x0u) {
             c->ccr = h8sx_get_r8(c, lo);
             return H8SX_OK;
@@ -1253,6 +1427,14 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
         }
         if (hi == 0x3u) { /* LDMAC ERs, MACL */
             c->macl = c->er[lo & 7u];
+            return H8SX_OK;
+        }
+        if (hi == 0x6u) { /* LDC ERs, VBR */
+            c->vbr = c->er[lo & 7u];
+            return H8SX_OK;
+        }
+        if (hi == 0x7u) { /* LDC ERs, SBR */
+            c->sbr = c->er[lo & 7u];
             return H8SX_OK;
         }
         if (b1 >= 0x80u && b1 <= 0x9fu) {
@@ -1889,7 +2071,34 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
         return H8SX_OK;
     }
 
-    case 0x6a: { /* MOV.B @aa:16/@aa:32, MOVFPE/MOVTPE, H8SX 6a 10/18/30/38 mem bit/ALU */
+    case 0x6a: { /* MOV.B @aa:16/@aa:32, MOVFPE/MOVTPE, H8SX 6a 10/18/30/38/15/35 mem ops */
+        if (b1 == 0x15u || b1 == 0x35u) {
+            uint32_t saddr = (b1 & 0x20u) ? (fetch32(c) & ADDR_MASK)
+                                          : sext16_addr(fetch16(c));
+            uint16_t w1 = fetch16(c);
+            uint8_t dst_desc = (uint8_t)(w1 >> 8);
+            uint8_t alu_op = (uint8_t)(w1 & 0xffu);
+            uint32_t daddr = 0;
+            int dpreg = -1;
+            int32_t dpdelta = 0;
+            uint8_t sv = h8sx_read8(c, saddr);
+            uint8_t dv;
+            if (!decode_h8sx_ea(c, dst_desc, 1u, &daddr, &dpreg, &dpdelta)) {
+                return fault_unimpl(c, insn_pc, w0);
+            }
+            dv = h8sx_read8(c, daddr);
+            switch (alu_op) {
+            case 0x10u: h8sx_write8(c, daddr, alu_add8(c, dv, sv, 0u, 0)); break;
+            case 0x20u: (void)alu_sub8(c, dv, sv, 0u, 0); break;
+            case 0x30u: h8sx_write8(c, daddr, alu_sub8(c, dv, sv, 0u, 0)); break;
+            case 0x40u: dv |= sv; set_nz_v0_8(c, dv); h8sx_write8(c, daddr, dv); break;
+            case 0x50u: dv ^= sv; set_nz_v0_8(c, dv); h8sx_write8(c, daddr, dv); break;
+            case 0x60u: dv &= sv; set_nz_v0_8(c, dv); h8sx_write8(c, daddr, dv); break;
+            default: return fault_unimpl(c, insn_pc, w0);
+            }
+            apply_post(c, dpreg, dpdelta);
+            return H8SX_OK;
+        }
         if (b1 == 0x10u || b1 == 0x18u || b1 == 0x30u || b1 == 0x38u) {
             uint32_t addr = (b1 & 0x20u) ? (fetch32(c) & ADDR_MASK)
                                          : sext16_addr(fetch16(c));
@@ -1920,7 +2129,34 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
         return fault_unimpl(c, insn_pc, w0);
     }
 
-    case 0x6b: { /* MOV.W @aa:16/@aa:32 <-> Rd */
+    case 0x6b: { /* MOV.W @aa:16/@aa:32 <-> Rd, H8SX 6b 15/35 mem-to-mem word ALU */
+        if (b1 == 0x15u || b1 == 0x35u) {
+            uint32_t saddr = (b1 & 0x20u) ? (fetch32(c) & ADDR_MASK)
+                                          : sext16_addr(fetch16(c));
+            uint16_t w1 = fetch16(c);
+            uint8_t dst_desc = (uint8_t)(w1 >> 8);
+            uint8_t alu_op = (uint8_t)(w1 & 0xffu);
+            uint32_t daddr = 0;
+            int dpreg = -1;
+            int32_t dpdelta = 0;
+            uint16_t sv = h8sx_read16(c, saddr);
+            uint16_t dv;
+            if (!decode_h8sx_ea(c, dst_desc, 2u, &daddr, &dpreg, &dpdelta)) {
+                return fault_unimpl(c, insn_pc, w0);
+            }
+            dv = h8sx_read16(c, daddr);
+            switch (alu_op) {
+            case 0x10u: h8sx_write16(c, daddr, alu_add16(c, dv, sv, 0u, 0)); break;
+            case 0x20u: (void)alu_sub16(c, dv, sv, 0u, 0); break;
+            case 0x30u: h8sx_write16(c, daddr, alu_sub16(c, dv, sv, 0u, 0)); break;
+            case 0x40u: dv |= sv; set_nz_v0_16(c, dv); h8sx_write16(c, daddr, dv); break;
+            case 0x50u: dv ^= sv; set_nz_v0_16(c, dv); h8sx_write16(c, daddr, dv); break;
+            case 0x60u: dv &= sv; set_nz_v0_16(c, dv); h8sx_write16(c, daddr, dv); break;
+            default: return fault_unimpl(c, insn_pc, w0);
+            }
+            apply_post(c, dpreg, dpdelta);
+            return H8SX_OK;
+        }
         if (hi == 0x0u || hi == 0x2u) {
             uint32_t addr = (hi == 0x2u) ? (fetch32(c) & ADDR_MASK)
                                          : sext16_addr(fetch16(c));

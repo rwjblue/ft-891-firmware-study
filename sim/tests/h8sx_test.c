@@ -431,6 +431,46 @@ static void test_overlapping_ea_and_post_updates(void)
     }
 }
 
+static void test_vbr_sbr_mem_alu_and_h8sx_muldiv(void)
+{
+    struct h8sx_cpu c;
+    struct flat_mem m;
+
+    /* LDC/STC VBR/SBR + 6a 35 cmp.b/add.b @aa:32, @aa:32 + 01 cc mulxu.b #imm4 + 01 ca mulu.l + 01 da divu.l */
+    static const uint8_t code[] = {
+        0x03, 0x60,                                     /* ldc er0, vbr */
+        0x03, 0x71,                                     /* ldc er1, sbr */
+        0x02, 0x62,                                     /* stc vbr, er2 */
+        0x02, 0x73,                                     /* stc sbr, er3 */
+        0x6a, 0x35, 0x00, 0x00, 0x02, 0x00, 0x48, 0x10, /* add.b @0x200:32, @0x201:32 */
+        0x00, 0x00, 0x02, 0x01,
+        0x6a, 0x35, 0x00, 0x00, 0x02, 0x00, 0x48, 0x20, /* cmp.b @0x200:32, @0x202:32 */
+        0x00, 0x00, 0x02, 0x02,
+        0x01, 0xcc, 0x50, 0xa4,                         /* mulxu.b #10, r4 */
+        0x01, 0xca, 0x52, 0x56,                         /* mulu.l er5, er6 */
+        0x01, 0xde, 0x53, 0x56,                         /* divu.l #5, er6 */
+        0x01, 0x80                                      /* sleep */
+    };
+    setup(&c, &m, 0x0100u);
+    load_code(&m, 0x0100u, code, sizeof(code));
+    c.er[0] = 0x00010000u;
+    c.er[1] = 0x00ff0000u;
+    h8sx_write8(&c, 0x0200u, 0x12u);
+    h8sx_write8(&c, 0x0201u, 0x23u);
+    h8sx_write8(&c, 0x0202u, 0x12u);
+    c.er[4] = 0x00000007u;
+    c.er[5] = 1000u;
+    c.er[6] = 2500u;
+
+    h8sx_run(&c, 30u);
+    CHECK(c.status == H8SX_SLEEP);
+    CHECK(c.vbr == 0x00010000u && c.er[2] == 0x00010000u);
+    CHECK(c.sbr == 0x00ff0000u && c.er[3] == 0x00ff0000u);
+    CHECK(h8sx_read8(&c, 0x0201u) == 0x35u);
+    CHECK((c.er[4] & 0xffffu) == 70u);
+    CHECK(c.er[6] == 500000u);
+}
+
 int main(void)
 {
     test_alu_and_flags();
@@ -440,6 +480,7 @@ int main(void)
     test_h8sx_short_imms_shifts_and_disp32();
     test_irq_mode0_and_mode2();
     test_overlapping_ea_and_post_updates();
+    test_vbr_sbr_mem_alu_and_h8sx_muldiv();
     puts("H8SX CPU core: host unit tests passed (incl. 10,000 DAA BCD pairs)");
     return 0;
 }

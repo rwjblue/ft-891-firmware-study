@@ -1,0 +1,846 @@
+/*
+ * Dual-MCU virtual Yaesu FT-891 board (MAIN 01-10 + PANEL 01-01).
+ * Clean-room freestanding MIT C99 implementation.
+ */
+#include "ft891_board.h"
+
+/* H8SX/1653 I/O register addresses */
+#define IO_INTCR       0xffff32u
+#define IO_PORT1       0xffff40u
+#define IO_PORT2       0xffff41u
+#define IO_PORTB       0xffff4au
+#define IO_PORTF       0xffff4eu
+#define IO_PFDR        0xffff5eu
+#define IO_PORTI       0xfffba1u
+#define IO_ADDRA       0xffff90u
+#define IO_ADDRH_LO    0xffff9fu
+#define IO_ADCSR       0xffffa0u
+#define IO_TSTR        0xffffbcu
+#define IO_TIER_0      0xffffc4u
+#define IO_TPU_TCNT_1  0xffffd6u
+#define IO_TPU_TCNT_2  0xffffe6u
+#define IO_TIER_3      0xfffff4u
+
+#define IO_PANEL_ENC3  0xfffb26u
+#define IO_PANEL_P2    0xfffba2u
+#define IO_PANEL_KEYS0 0xfffba3u
+#define IO_PANEL_LEDS  0xfffba6u
+
+/* Interrupt vectors & IPR offsets (relative to 0xfff000) */
+#define VEC_TGI0A      88u
+#define VEC_TGI3A      101u
+#define VEC_ERI2       152u
+#define VEC_RXI2       153u
+#define VEC_TXI2       154u
+#define VEC_ERI4       160u
+#define VEC_RXI4       161u
+#define VEC_TXI4       162u
+#define VEC_ERI5       222u
+#define VEC_RXI5       220u
+#define VEC_TXI5       221u
+
+#define IPR_OFF_TPU0   0x0d4bu /* 0xfffd4b high nibble */
+#define IPR_OFF_TPU3   0x0d4cu /* 0xfffd4c low nibble */
+#define IPR_OFF_SCI2   0x0d56u /* 0xfffd56 high nibble */
+#define IPR_OFF_SCI4   0x0d57u /* 0xfffd57 high nibble */
+#define IPR_OFF_SCI5   0x0d61u /* 0xfffd61 low nibble */
+
+/* SCI register offsets from base */
+#define SCI_SMR        0u
+#define SCI_BRR        1u
+#define SCI_SCR        2u
+#define SCI_TDR        3u
+#define SCI_SSR        4u
+#define SCI_RDR        5u
+#define SCI_SCMR       6u
+
+#define SCI_SCR_TIE    0x80u
+#define SCI_SCR_RIE    0x40u
+#define SCI_SCR_TE     0x20u
+#define SCI_SCR_RE     0x10u
+
+#define SCI_SSR_TDRE   0x80u
+#define SCI_SSR_RDRF   0x40u
+#define SCI_SSR_TEND   0x04u
+
+static void zero_mem(void *p, size_t n)
+{
+    uint8_t *b = (uint8_t *)p;
+    size_t i;
+    for (i = 0; i < n; ++i) {
+        b[i] = 0u;
+    }
+}
+
+static void sci_init(struct ft891_sci *s, uint32_t base_addr,
+                     uint8_t vec_eri, uint8_t vec_rxi, uint8_t vec_txi,
+                     uint16_t ipr_offset, uint8_t ipr_shift)
+{
+    zero_mem(s, sizeof(*s));
+    s->base_addr = base_addr;
+    s->vec_eri = vec_eri;
+    s->vec_rxi = vec_rxi;
+    s->vec_txi = vec_txi;
+    s->ipr_offset = ipr_offset;
+    s->ipr_shift = ipr_shift;
+    s->ssr = (uint8_t)(SCI_SSR_TDRE | SCI_SSR_TEND);
+    s->tdr = 0xffu;
+    s->scmr = 0xf2u;
+}
+
+static void sci_reset(struct ft891_sci *s)
+{
+    uint32_t base = s->base_addr;
+    uint8_t ve = s->vec_eri, vr = s->vec_rxi, vt = s->vec_txi;
+    uint16_t ioff = s->ipr_offset;
+    uint8_t ishift = s->ipr_shift;
+    sci_init(s, base, ve, vr, vt, ioff, ishift);
+}
+
+static int sci_push_rx(struct ft891_sci *s, uint8_t b)
+{
+    if (s->rx_count >= FT891_SCI_FIFO_SIZE) {
+        return 0;
+    }
+    s->rx_fifo[s->rx_tail] = b;
+    s->rx_tail = (uint16_t)((s->rx_tail + 1u) % FT891_SCI_FIFO_SIZE);
+    s->rx_count++;
+    return 1;
+}
+
+static int sci_pop_tx(struct ft891_sci *s, uint8_t *out)
+{
+    if (s->tx_count == 0u) {
+        return 0;
+    }
+    *out = s->tx_fifo[s->tx_head];
+    s->tx_head = (uint16_t)((s->tx_head + 1u) % FT891_SCI_FIFO_SIZE);
+    s->tx_count--;
+    return 1;
+}
+
+static void sci_push_tx(struct ft891_sci *s, uint8_t b)
+{
+    if (s->tx_count >= FT891_SCI_FIFO_SIZE) {
+        return;
+    }
+    s->tx_fifo[s->tx_tail] = b;
+    s->tx_tail = (uint16_t)((s->tx_tail + 1u) % FT891_SCI_FIFO_SIZE);
+    s->tx_count++;
+    s->tx_total++;
+}
+
+static uint8_t sci_read(struct ft891_sci *s, uint32_t off)
+{
+    switch (off) {
+    case SCI_SMR:  return s->smr;
+    case SCI_BRR:  return s->brr;
+    case SCI_SCR:  return s->scr;
+    case SCI_TDR:  return s->tdr;
+    case SCI_SSR:  return s->ssr;
+    case SCI_RDR:  return s->rdr;
+    case SCI_SCMR: return s->scmr;
+    default:       return 0u;
+    }
+}
+
+static void sci_write(struct ft891_sci *s, uint32_t off, uint8_t val)
+{
+    switch (off) {
+    case SCI_SMR:
+        s->smr = val;
+        break;
+    case SCI_BRR:
+        s->brr = val;
+        break;
+    case SCI_SCR:
+        s->scr = val;
+        if ((val & SCI_SCR_TE) == 0u) {
+            s->ssr |= (uint8_t)(SCI_SSR_TDRE | SCI_SSR_TEND);
+            s->tdr_written = 0u;
+            s->tx_busy = 0u;
+        }
+        break;
+    case SCI_TDR:
+        s->tdr = val;
+        s->tdr_written = 1u;
+        break;
+    case SCI_SSR:
+        /* H8SX hardware rules:
+         * - TDRE (bit 7) is only cleared to 0 after TDR was written; an init
+         *   write of `io_ssr = 0` leaves TDRE=1 so enabling TIE triggers TXI.
+         * - RDRF (bit 6) and error flags (bits 5..3) clear when written as 0.
+         */
+        if ((val & SCI_SSR_TDRE) == 0u && s->tdr_written != 0u) {
+            s->tdr_written = 0u;
+            s->ssr &= (uint8_t)~(SCI_SSR_TDRE | SCI_SSR_TEND);
+            s->tx_busy = 1u;
+            if ((s->scr & SCI_SCR_TE) != 0u) {
+                sci_push_tx(s, s->tdr);
+            }
+        }
+        if ((val & SCI_SSR_RDRF) == 0u) {
+            s->ssr &= (uint8_t)~SCI_SSR_RDRF;
+        }
+        /* Clear ORER/FER/PER (bits 5..3) if written 0 */
+        s->ssr &= (uint8_t)(val | 0xc7u);
+        break;
+    case SCI_SCMR:
+        s->scmr = val;
+        break;
+    default:
+        break;
+    }
+}
+
+static uint8_t mcu_irq_prio(const struct ft891_mcu *m, uint16_t ipr_off, uint8_t shift)
+{
+    uint8_t p = (uint8_t)((m->io[ipr_off & 0x0fffu] >> shift) & 0x07u);
+    if (m->cpu.intm != 2u) {
+        return 1u;
+    }
+    return p;
+}
+
+static void sci_service(struct ft891_mcu *m, struct ft891_sci *s)
+{
+    uint8_t prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
+
+    /* Complete in-flight TX byte shift-out -> set TDRE=1 and TEND=1 */
+    if (s->tx_busy != 0u) {
+        s->tx_busy = 0u;
+        s->ssr |= (uint8_t)(SCI_SSR_TDRE | SCI_SSR_TEND);
+    }
+
+    /* Pull next incoming byte into RDR if RDRF is clear and RE is enabled */
+    if ((s->scr & SCI_SCR_RE) != 0u
+        && (s->ssr & SCI_SSR_RDRF) == 0u
+        && s->rx_count > 0u) {
+        s->rdr = s->rx_fifo[s->rx_head];
+        s->rx_head = (uint16_t)((s->rx_head + 1u) % FT891_SCI_FIFO_SIZE);
+        s->rx_count--;
+        s->rx_total++;
+        s->ssr |= SCI_SSR_RDRF;
+    }
+
+    /* Raise RXI if enabled and RDRF is set */
+    if ((s->scr & SCI_SCR_RIE) != 0u && (s->ssr & SCI_SSR_RDRF) != 0u) {
+        if (h8sx_irq(&m->cpu, s->vec_rxi, prio)) {
+            return;
+        }
+    }
+
+    /* Raise TXI if enabled and TDRE is set */
+    if ((s->scr & SCI_SCR_TIE) != 0u && (s->ssr & SCI_SSR_TDRE) != 0u) {
+        (void)h8sx_irq(&m->cpu, s->vec_txi, prio);
+    }
+}
+
+static struct ft891_sci *find_main_sci(struct ft891_board *b, uint32_t addr, uint32_t *off)
+{
+    if (addr >= b->main_sci5.base_addr && addr < b->main_sci5.base_addr + 7u) {
+        *off = addr - b->main_sci5.base_addr;
+        return &b->main_sci5;
+    }
+    if (addr >= b->main_sci2.base_addr && addr < b->main_sci2.base_addr + 7u) {
+        *off = addr - b->main_sci2.base_addr;
+        return &b->main_sci2;
+    }
+    if (addr >= b->main_sci4.base_addr && addr < b->main_sci4.base_addr + 7u) {
+        *off = addr - b->main_sci4.base_addr;
+        return &b->main_sci4;
+    }
+    return NULL;
+}
+
+static struct ft891_sci *find_panel_sci(struct ft891_board *b, uint32_t addr, uint32_t *off)
+{
+    if (addr >= b->panel_sci4.base_addr && addr < b->panel_sci4.base_addr + 7u) {
+        *off = addr - b->panel_sci4.base_addr;
+        return &b->panel_sci4;
+    }
+    return NULL;
+}
+
+static void handle_adc_start(struct ft891_board *b, struct ft891_mcu *m, uint8_t adcsr)
+{
+    /* Instant conversion: populate ADDRA..ADDRH (high byte = 8-bit sample),
+     * clear ADST (bit 5), and set ADF (bit 7). */
+    uint8_t ch[8];
+    unsigned i;
+    for (i = 0; i < 8u; ++i) {
+        ch[i] = 0u;
+    }
+    if (m->is_panel) {
+        ch[0] = b->panel_adc_an0;
+    } else {
+        uint8_t tx_active = (m->ram[0x2011u] & 0x80u) ? 1u : 0u; /* wait_display_flags */
+        ch[0] = b->adc_alc;
+        ch[1] = b->adc_rev_power;
+        ch[2] = tx_active ? b->adc_fwd_power : b->adc_fm_smeter;
+        ch[3] = b->adc_id_current;
+        ch[4] = b->adc_vdd;
+    }
+    for (i = 0; i < 8u; ++i) {
+        uint32_t reg_off = (IO_ADDRA - FT891_IO_BASE) + i * 2u;
+        m->io[reg_off] = ch[i];
+        m->io[reg_off + 1u] = 0u;
+    }
+    m->io[IO_ADCSR - FT891_IO_BASE] = (uint8_t)((adcsr & 0xdfu) | 0x80u);
+}
+
+static uint8_t main_read8(void *ctx, uint32_t addr)
+{
+    struct ft891_board *b = (struct ft891_board *)ctx;
+    struct ft891_mcu *m = &b->main_mcu;
+    addr &= 0x00ffffffu;
+
+    if (addr < FT891_FLASH_SIZE) {
+        return m->flash[addr];
+    }
+    if (addr >= FT891_RAM_BASE && addr < FT891_RAM_BASE + FT891_RAM_SIZE) {
+        return m->ram[addr - FT891_RAM_BASE];
+    }
+    if (addr >= FT891_IO_EXT_BASE && addr < FT891_IO_EXT_BASE + FT891_IO_EXT_SIZE) {
+        return m->io_ext[addr - FT891_IO_EXT_BASE];
+    }
+    if (addr >= FT891_IO_BASE) {
+        uint32_t sci_off = 0;
+        struct ft891_sci *sci = find_main_sci(b, addr, &sci_off);
+        if (sci != NULL) {
+            return sci_read(sci, sci_off);
+        }
+        switch (addr) {
+        case IO_PORT1: {
+            /* Bit 7 = CAT RTS input (active-low: 0 = host ready to receive),
+             * Bit 2 = DC power good (1), bit 3 = PWR/LOCK button (active-low). */
+            uint8_t v = 0x7fu;
+            if (!b->dc_power_good) {
+                v &= (uint8_t)~0x04u;
+            }
+            if ((b->key_mask & (1u << FT891_KEY_POWER)) != 0u) {
+                v &= (uint8_t)~0x08u;
+            }
+            return v;
+        }
+        case IO_PORT2: {
+            /* Active-low MIC PTT (bit 7), DATA PTT (bit 4), CW key (bits 2,3,6) */
+            uint8_t v = 0xffu;
+            if (b->mic_ptt) {
+                v &= (uint8_t)~0x80u;
+            }
+            if (b->data_ptt) {
+                v &= (uint8_t)~0x10u;
+            }
+            return v;
+        }
+        case IO_PORTB:
+            return 0xffu; /* active-low keypad/strap bits idle high */
+        case IO_PORTI:
+            /* Bit 0=1 (no SWR/thermal fault), bit 1=0 (VOX idle), bit 2=1 (no ext tuner) */
+            return 0xfdu;
+        case IO_PORTF: {
+            uint8_t pfdr = m->io[IO_PFDR - FT891_IO_BASE];
+            uint8_t v = (uint8_t)((pfdr & (uint8_t)~FT891_FRAM_PIN_MISO)
+                                  | (b->fram.miso ? FT891_FRAM_PIN_MISO : 0u));
+            return v;
+        }
+        default:
+            return m->io[addr - FT891_IO_BASE];
+        }
+    }
+    return 0xffu;
+}
+
+static void main_write8(void *ctx, uint32_t addr, uint8_t val)
+{
+    struct ft891_board *b = (struct ft891_board *)ctx;
+    struct ft891_mcu *m = &b->main_mcu;
+    addr &= 0x00ffffffu;
+
+    if (addr < FT891_FLASH_SIZE) {
+        return; /* Flash is read-only */
+    }
+    if (addr >= FT891_RAM_BASE && addr < FT891_RAM_BASE + FT891_RAM_SIZE) {
+        m->ram[addr - FT891_RAM_BASE] = val;
+        return;
+    }
+    if (addr >= FT891_IO_EXT_BASE && addr < FT891_IO_EXT_BASE + FT891_IO_EXT_SIZE) {
+        m->io_ext[addr - FT891_IO_EXT_BASE] = val;
+        return;
+    }
+    if (addr >= FT891_IO_BASE) {
+        uint32_t sci_off = 0;
+        struct ft891_sci *sci = find_main_sci(b, addr, &sci_off);
+        if (sci != NULL) {
+            sci_write(sci, sci_off, val);
+            return;
+        }
+        m->io[addr - FT891_IO_BASE] = val;
+        switch (addr) {
+        case IO_INTCR:
+            m->cpu.intm = (uint8_t)((val >> 4) & 0x03u);
+            break;
+        case IO_PFDR:
+            (void)ft891_fram_update_pins(
+                &b->fram,
+                (uint8_t)((val & FT891_FRAM_PIN_CS) != 0u),
+                (uint8_t)((val & FT891_FRAM_PIN_SCK) != 0u),
+                (uint8_t)((val & FT891_FRAM_PIN_MOSI) != 0u),
+                (uint8_t)((val & FT891_FRAM_PIN_WP) != 0u));
+            break;
+        case IO_ADCSR:
+            if ((val & 0x20u) != 0u) {
+                handle_adc_start(b, m, val);
+            }
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+static uint8_t panel_read8(void *ctx, uint32_t addr)
+{
+    struct ft891_board *b = (struct ft891_board *)ctx;
+    struct ft891_mcu *m = &b->panel_mcu;
+    addr &= 0x00ffffffu;
+
+    if (addr < FT891_FLASH_SIZE) {
+        return m->flash[addr];
+    }
+    if (addr >= FT891_RAM_BASE && addr < FT891_RAM_BASE + FT891_RAM_SIZE) {
+        return m->ram[addr - FT891_RAM_BASE];
+    }
+    if (addr >= FT891_IO_EXT_BASE && addr < FT891_IO_EXT_BASE + FT891_IO_EXT_SIZE) {
+        return m->io_ext[addr - FT891_IO_EXT_BASE];
+    }
+    if (addr >= FT891_IO_BASE) {
+        uint32_t sci_off = 0;
+        struct ft891_sci *sci = find_panel_sci(b, addr, &sci_off);
+        if (sci != NULL) {
+            return sci_read(sci, sci_off);
+        }
+        switch (addr) {
+        case IO_PORT1:
+            /* Bit 0 = power-good (high = powered; low triggers IRQ0 shutdown) */
+            return b->dc_power_good ? 0xffu : 0xfeu;
+        case IO_PANEL_KEYS0:
+            /* Active-low keys 0..7 */
+            return (uint8_t)(~(b->key_mask & 0xffu));
+        case IO_PORTF:
+            /* Active-low keys 8..12 in bits 0..4; bits 5..7 idle high */
+            return (uint8_t)(~((b->key_mask >> 8) & 0x1fu));
+        case IO_PANEL_P2:
+            return 0xffu; /* bit 4 idle high */
+        case IO_TPU_TCNT_1:
+            return (uint8_t)(b->enc1_count >> 8);
+        case IO_TPU_TCNT_1 + 1u:
+            return (uint8_t)(b->enc1_count & 0xffu);
+        case IO_TPU_TCNT_2:
+            return (uint8_t)(b->enc2_count >> 8);
+        case IO_TPU_TCNT_2 + 1u:
+            return (uint8_t)(b->enc2_count & 0xffu);
+        case IO_PANEL_ENC3:
+            return (uint8_t)(b->enc3_count >> 8);
+        case IO_PANEL_ENC3 + 1u:
+            return (uint8_t)(b->enc3_count & 0xffu);
+        default:
+            return m->io[addr - FT891_IO_BASE];
+        }
+    }
+    return 0xffu;
+}
+
+static void panel_write8(void *ctx, uint32_t addr, uint8_t val)
+{
+    struct ft891_board *b = (struct ft891_board *)ctx;
+    struct ft891_mcu *m = &b->panel_mcu;
+    addr &= 0x00ffffffu;
+
+    if (addr < FT891_FLASH_SIZE) {
+        return; /* Flash is read-only */
+    }
+    if (addr >= FT891_RAM_BASE && addr < FT891_RAM_BASE + FT891_RAM_SIZE) {
+        m->ram[addr - FT891_RAM_BASE] = val;
+        if (addr >= FT891_LCD_FB_ADDR && addr < FT891_LCD_FB_ADDR + FT891_LCD_FB_SIZE) {
+            b->lcd_write_count++;
+        }
+        return;
+    }
+    if (addr >= FT891_IO_EXT_BASE && addr < FT891_IO_EXT_BASE + FT891_IO_EXT_SIZE) {
+        m->io_ext[addr - FT891_IO_EXT_BASE] = val;
+        return;
+    }
+    if (addr >= FT891_IO_BASE) {
+        uint32_t sci_off = 0;
+        struct ft891_sci *sci = find_panel_sci(b, addr, &sci_off);
+        if (sci != NULL) {
+            sci_write(sci, sci_off, val);
+            return;
+        }
+        m->io[addr - FT891_IO_BASE] = val;
+        switch (addr) {
+        case IO_INTCR:
+            m->cpu.intm = (uint8_t)((val >> 4) & 0x03u);
+            break;
+        case IO_ADCSR:
+            if ((val & 0x20u) != 0u) {
+                handle_adc_start(b, m, val);
+            }
+            break;
+        case IO_TPU_TCNT_1:
+            b->enc1_count = (uint16_t)((b->enc1_count & 0x00ffu) | ((uint16_t)val << 8));
+            break;
+        case IO_TPU_TCNT_1 + 1u:
+            b->enc1_count = (uint16_t)((b->enc1_count & 0xff00u) | val);
+            break;
+        case IO_TPU_TCNT_2:
+            b->enc2_count = (uint16_t)((b->enc2_count & 0x00ffu) | ((uint16_t)val << 8));
+            break;
+        case IO_TPU_TCNT_2 + 1u:
+            b->enc2_count = (uint16_t)((b->enc2_count & 0xff00u) | val);
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+void ft891_board_init(struct ft891_board *b)
+{
+    size_t i;
+    zero_mem(b, sizeof(*b));
+
+    for (i = 0; i < FT891_FLASH_SIZE; ++i) {
+        b->main_mcu.flash[i] = 0xffu;
+        b->panel_mcu.flash[i] = 0xffu;
+    }
+    b->main_mcu.is_panel = 0u;
+    b->panel_mcu.is_panel = 1u;
+
+    ft891_fram_init(&b->fram);
+    ft891_fram_seed_power_on(&b->fram);
+    ft891_dsp_init(&b->dsp);
+
+    sci_init(&b->main_sci5, 0xfff600u, VEC_ERI5, VEC_RXI5, VEC_TXI5, IPR_OFF_SCI5, 0u);
+    sci_init(&b->panel_sci4, 0xfffe90u, VEC_ERI4, VEC_RXI4, VEC_TXI4, IPR_OFF_SCI4, 4u);
+    sci_init(&b->main_sci2, 0xffff60u, VEC_ERI2, VEC_RXI2, VEC_TXI2, IPR_OFF_SCI2, 4u);
+    sci_init(&b->main_sci4, 0xfffe90u, VEC_ERI4, VEC_RXI4, VEC_TXI4, IPR_OFF_SCI4, 4u);
+
+    b->dc_power_good = 1u;
+    b->adc_vdd = 0x8au;       /* ~13.8V with factory default calibration */
+    b->adc_fwd_power = 0x80u; /* moderate TX forward power */
+    b->adc_rev_power = 0x08u; /* low reflected power (~1.1:1 SWR) */
+    b->adc_alc = 0x40u;
+    b->adc_id_current = 0x50u;
+    b->adc_fm_smeter = 0x20u;
+    b->panel_adc_an0 = 0x80u;
+
+    b->slices_per_ms = 16u;
+    b->main_insns_per_slice = 2000u;
+    b->panel_insns_per_slice = 2000u;
+
+    {
+        struct h8sx_bus mbus;
+        struct h8sx_bus pbus;
+        zero_mem(&mbus, sizeof(mbus));
+        zero_mem(&pbus, sizeof(pbus));
+        mbus.ctx = b;
+        mbus.read8 = main_read8;
+        mbus.write8 = main_write8;
+        pbus.ctx = b;
+        pbus.read8 = panel_read8;
+        pbus.write8 = panel_write8;
+        h8sx_init(&b->main_mcu.cpu, mbus);
+        h8sx_init(&b->panel_mcu.cpu, pbus);
+    }
+}
+
+void ft891_board_load_main_flash(struct ft891_board *b, const uint8_t *buf, size_t len)
+{
+    size_t i;
+    size_t n = (buf != NULL && len < FT891_FLASH_SIZE) ? len : (buf != NULL ? FT891_FLASH_SIZE : 0u);
+    for (i = 0; i < n; ++i) {
+        b->main_mcu.flash[i] = buf[i];
+    }
+    for (; i < FT891_FLASH_SIZE; ++i) {
+        b->main_mcu.flash[i] = 0xffu;
+    }
+}
+
+void ft891_board_load_panel_flash(struct ft891_board *b, const uint8_t *buf, size_t len)
+{
+    size_t i;
+    size_t n = (buf != NULL && len < FT891_FLASH_SIZE) ? len : (buf != NULL ? FT891_FLASH_SIZE : 0u);
+    for (i = 0; i < n; ++i) {
+        b->panel_mcu.flash[i] = buf[i];
+    }
+    for (; i < FT891_FLASH_SIZE; ++i) {
+        b->panel_mcu.flash[i] = 0xffu;
+    }
+}
+
+void ft891_board_reset(struct ft891_board *b)
+{
+    zero_mem(b->main_mcu.ram, sizeof(b->main_mcu.ram));
+    zero_mem(b->main_mcu.io_ext, sizeof(b->main_mcu.io_ext));
+    zero_mem(b->main_mcu.io, sizeof(b->main_mcu.io));
+    zero_mem(b->panel_mcu.ram, sizeof(b->panel_mcu.ram));
+    zero_mem(b->panel_mcu.io_ext, sizeof(b->panel_mcu.io_ext));
+    zero_mem(b->panel_mcu.io, sizeof(b->panel_mcu.io));
+
+    /* Idle SPI Port F lines high (CS=1, SCK=1) */
+    b->main_mcu.io[IO_PFDR - FT891_IO_BASE] = (uint8_t)(FT891_FRAM_PIN_CS | FT891_FRAM_PIN_SCK);
+    ft891_fram_reset_bus(&b->fram);
+    ft891_dsp_init(&b->dsp);
+
+    sci_reset(&b->main_sci5);
+    sci_reset(&b->panel_sci4);
+    sci_reset(&b->main_sci2);
+    sci_reset(&b->main_sci4);
+
+    b->cat_out_head = 0u;
+    b->cat_out_tail = 0u;
+    b->cat_out_count = 0u;
+    b->sim_ms = 0u;
+    b->lcd_write_count = 0u;
+    b->main_tpu0_pending = 0u;
+    b->panel_tpu3_pending = 0u;
+
+    {
+        struct h8sx_bus mbus;
+        struct h8sx_bus pbus;
+        zero_mem(&mbus, sizeof(mbus));
+        zero_mem(&pbus, sizeof(pbus));
+        mbus.ctx = b;
+        mbus.read8 = main_read8;
+        mbus.write8 = main_write8;
+        pbus.ctx = b;
+        pbus.read8 = panel_read8;
+        pbus.write8 = panel_write8;
+        h8sx_init(&b->main_mcu.cpu, mbus);
+        h8sx_init(&b->panel_mcu.cpu, pbus);
+    }
+    h8sx_reset(&b->main_mcu.cpu);
+    h8sx_reset(&b->panel_mcu.cpu);
+}
+
+static void pump_wires(struct ft891_board *b)
+{
+    uint8_t byte_val = 0u;
+
+    /* MAIN SCI5 -> PANEL SCI4 */
+    while (sci_pop_tx(&b->main_sci5, &byte_val)) {
+        (void)sci_push_rx(&b->panel_sci4, byte_val);
+    }
+    /* PANEL SCI4 -> MAIN SCI5 */
+    while (sci_pop_tx(&b->panel_sci4, &byte_val)) {
+        (void)sci_push_rx(&b->main_sci5, byte_val);
+    }
+    /* MAIN SCI2 <-> DSP mock */
+    while (sci_pop_tx(&b->main_sci2, &byte_val)) {
+        ft891_dsp_rx_byte(&b->dsp, byte_val);
+    }
+    while (ft891_dsp_pop_tx(&b->dsp, &byte_val)) {
+        (void)sci_push_rx(&b->main_sci2, byte_val);
+    }
+    /* MAIN SCI4 -> Host CAT ring */
+    while (sci_pop_tx(&b->main_sci4, &byte_val)) {
+        if (b->cat_out_count < FT891_CAT_FIFO_SIZE) {
+            b->cat_out[b->cat_out_tail] = byte_val;
+            b->cat_out_tail = (uint16_t)((b->cat_out_tail + 1u) % FT891_CAT_FIFO_SIZE);
+            b->cat_out_count++;
+        }
+    }
+}
+
+static void latch_1ms_timers(struct ft891_board *b)
+{
+    /* MAIN TPU0 TGI0A (vector 88) */
+    if ((b->main_mcu.io[IO_TSTR - FT891_IO_BASE] & 0x01u) != 0u
+        && (b->main_mcu.io[IO_TIER_0 - FT891_IO_BASE] & 0x01u) != 0u) {
+        b->main_tpu0_pending = 1u;
+    } else {
+        b->main_tpu0_pending = 0u;
+    }
+
+    /* PANEL TPU3 TGI3A (vector 101) */
+    if ((b->panel_mcu.io[IO_TSTR - FT891_IO_BASE] & 0x08u) != 0u
+        && (b->panel_mcu.io[IO_TIER_3 - FT891_IO_BASE] & 0x01u) != 0u) {
+        b->panel_tpu3_pending = 1u;
+    } else {
+        b->panel_tpu3_pending = 0u;
+    }
+}
+
+static void service_pending_timers(struct ft891_board *b)
+{
+    if (b->main_tpu0_pending != 0u) {
+        if ((b->main_mcu.io[IO_TSTR - FT891_IO_BASE] & 0x01u) == 0u
+            || (b->main_mcu.io[IO_TIER_0 - FT891_IO_BASE] & 0x01u) == 0u) {
+            b->main_tpu0_pending = 0u;
+        } else {
+            uint8_t prio = mcu_irq_prio(&b->main_mcu, IPR_OFF_TPU0, 4u);
+            if (h8sx_irq(&b->main_mcu.cpu, VEC_TGI0A, prio)) {
+                b->main_tpu0_pending = 0u;
+            }
+        }
+    }
+
+    if (b->panel_tpu3_pending != 0u) {
+        if ((b->panel_mcu.io[IO_TSTR - FT891_IO_BASE] & 0x08u) == 0u
+            || (b->panel_mcu.io[IO_TIER_3 - FT891_IO_BASE] & 0x01u) == 0u) {
+            b->panel_tpu3_pending = 0u;
+        } else {
+            uint8_t prio = mcu_irq_prio(&b->panel_mcu, IPR_OFF_TPU3, 0u);
+            if (h8sx_irq(&b->panel_mcu.cpu, VEC_TGI3A, prio)) {
+                b->panel_tpu3_pending = 0u;
+            }
+        }
+    }
+}
+
+static int cpu_faulted(const struct h8sx_cpu *c)
+{
+    return (c->status != H8SX_OK && c->status != H8SX_SLEEP) ? 1 : 0;
+}
+
+int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
+{
+    uint32_t t;
+    uint32_t slices = b->slices_per_ms ? b->slices_per_ms : 16u;
+    uint32_t m_insns = b->main_insns_per_slice ? b->main_insns_per_slice : 2000u;
+    uint32_t p_insns = b->panel_insns_per_slice ? b->panel_insns_per_slice : 2000u;
+
+    for (t = 0; t < ms; ++t) {
+        uint32_t s;
+        latch_1ms_timers(b);
+
+        for (s = 0; s < slices; ++s) {
+            service_pending_timers(b);
+            if (!cpu_faulted(&b->main_mcu.cpu)) {
+                (void)h8sx_run(&b->main_mcu.cpu, m_insns);
+            }
+            if (!cpu_faulted(&b->panel_mcu.cpu)) {
+                (void)h8sx_run(&b->panel_mcu.cpu, p_insns);
+            }
+            if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
+                return -1;
+            }
+
+            pump_wires(b);
+            sci_service(&b->main_mcu, &b->main_sci5);
+            sci_service(&b->main_mcu, &b->main_sci2);
+            sci_service(&b->main_mcu, &b->main_sci4);
+            sci_service(&b->panel_mcu, &b->panel_sci4);
+        }
+
+        b->sim_ms++;
+    }
+
+    return 0;
+}
+
+void ft891_board_set_key(struct ft891_board *b, uint32_t key_id, int pressed)
+{
+    if (key_id >= FT891_KEY_COUNT) {
+        return;
+    }
+    if (pressed) {
+        b->key_mask |= (1u << key_id);
+    } else {
+        b->key_mask &= ~(1u << key_id);
+    }
+}
+
+void ft891_board_turn_main_dial(struct ft891_board *b, int32_t delta)
+{
+    b->enc1_count = (uint16_t)(b->enc1_count + (uint16_t)(uint32_t)delta);
+}
+
+void ft891_board_turn_multi(struct ft891_board *b, int32_t delta)
+{
+    /* On PANEL 01-01, clockwise MULTI rotation decrements TPU2 TCNT (4 counts/detent);
+     * expose positive delta = clockwise / increment / scroll-down. */
+    b->enc2_count = (uint16_t)(b->enc2_count - (uint16_t)((uint32_t)delta * 4u));
+}
+
+void ft891_board_set_ptt(struct ft891_board *b, int mic_ptt, int data_ptt)
+{
+    b->mic_ptt = mic_ptt ? 1u : 0u;
+    b->data_ptt = data_ptt ? 1u : 0u;
+}
+
+void ft891_board_set_meters(struct ft891_board *b,
+                            uint8_t smeter_raw,
+                            uint8_t vdd_adc,
+                            uint8_t fwd_power_adc,
+                            uint8_t rev_power_adc,
+                            uint8_t alc_adc,
+                            uint8_t id_adc,
+                            uint8_t tx_comp_raw)
+{
+    b->dsp.state.smeter_raw = smeter_raw;
+    b->dsp.state.tx_comp_raw = tx_comp_raw;
+    b->adc_fm_smeter = smeter_raw;
+    b->adc_vdd = vdd_adc;
+    b->adc_fwd_power = fwd_power_adc;
+    b->adc_rev_power = rev_power_adc;
+    b->adc_alc = alc_adc;
+    b->adc_id_current = id_adc;
+}
+
+size_t ft891_board_cat_write(struct ft891_board *b, const uint8_t *data, size_t len)
+{
+    size_t i;
+    if (data == NULL) {
+        return 0u;
+    }
+    for (i = 0; i < len; ++i) {
+        if (!sci_push_rx(&b->main_sci4, data[i])) {
+            break;
+        }
+    }
+    return i;
+}
+
+size_t ft891_board_cat_read(struct ft891_board *b, uint8_t *out, size_t max_len)
+{
+    size_t n = 0;
+    if (out == NULL) {
+        return 0u;
+    }
+    while (n < max_len && b->cat_out_count > 0u) {
+        out[n++] = b->cat_out[b->cat_out_head];
+        b->cat_out_head = (uint16_t)((b->cat_out_head + 1u) % FT891_CAT_FIFO_SIZE);
+        b->cat_out_count--;
+    }
+    return n;
+}
+
+const uint8_t *ft891_board_lcd_framebuffer(const struct ft891_board *b)
+{
+    return &b->panel_mcu.ram[FT891_LCD_FB_ADDR - FT891_RAM_BASE];
+}
+
+uint8_t ft891_board_panel_leds(const struct ft891_board *b)
+{
+    return b->panel_mcu.io[IO_PANEL_LEDS - FT891_IO_BASE];
+}
+
+uint8_t ft891_board_read_main_ram(const struct ft891_board *b, uint32_t addr)
+{
+    if (addr < FT891_RAM_BASE || addr >= FT891_RAM_BASE + FT891_RAM_SIZE) {
+        return 0u;
+    }
+    return b->main_mcu.ram[addr - FT891_RAM_BASE];
+}
+
+uint8_t ft891_board_read_panel_ram(const struct ft891_board *b, uint32_t addr)
+{
+    if (addr < FT891_RAM_BASE || addr >= FT891_RAM_BASE + FT891_RAM_SIZE) {
+        return 0u;
+    }
+    return b->panel_mcu.ram[addr - FT891_RAM_BASE];
+}
