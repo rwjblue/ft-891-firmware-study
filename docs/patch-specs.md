@@ -20,6 +20,12 @@ Place `patch.toml` beside your original sources. The [stock release profile](../
 name = "FT-891 example"
 version = "0.1"
 note = "What the change does."
+requires = ["key-bus"]
+conflicts = ["modekeys"]
+
+[allocations]
+main_ram = [{ start = 0xff9020, end = 0xff9024, note = "example state" }]
+fram = [{ start = 0x5800, end = 0x5810 }]
 
 [target.main]
 release = "01-10"
@@ -36,6 +42,12 @@ address = 0x20
 insn = "jsr"
 symbol = "_feature"
 
+[[target.main.ptr]]
+address = 0x30
+symbol = "_feature"
+over = "erased"
+expect = "ffffffff"
+
 [[target.main.bytes]]
 address = 0x180
 hex = "d0c0"
@@ -47,10 +59,13 @@ _stock_routine = 0x120
 ### Schema and validation rules
 
 - **Required top-level metadata:** `name`, `version`, and `note` are all required non-empty strings.
+- **Stack metadata:** A valid lowercase spec directory name becomes the patch ID. Optional top-level `requires` and `conflicts` list unique patch IDs; do not list the patch itself or put an ID in both lists. The builder records these constraints; the stacker checks the full selection.
+- **Allocation claims:** Under `[allocations]`, `main_ram`, `fram`, `main_slots` and `panel_slots` are arrays of nonempty half-open ranges (`start` inclusive, `end` exclusive, optional string `note`). Nonempty claims travel in the JSON; they neither allocate storage nor authorize a write.
+- **Pointers and expectations:** Each `[[target.<board>.ptr]]` writes a four-byte big-endian linked symbol address at an even offset. Unlike a place, its `over` defaults to `"stock"`. A hook, pointer or bytes edit may declare `expect` as hex matching its exact length. Only use synthetic or erased examples in public specs; keep stock bytes private.
 - **Addresses and overlap:** `address` is a decoded flash file offset. Every `place` and `hook` must start on an even address; literal `bytes` may start at any offset. All writes must fit inside the 393,216-byte image and must not overlap.
 - **Source and header lists:** `sources` lists `.s` and `.c` files relative to the spec directory (no symlinks, and filenames cannot start with `-` or `@`). `headers` is optional; list every local `.h` file needed by C sources (including transitive local includes), because only declared sources and headers enter the offline compiler container.
 - **Symbols and hooks:** Stock symbols in `[target.<board>.symbols]` are explicit 24-bit addresses. A `jsr` or `jmp` hook occupies 4 bytes and must name a unique global or weak symbol defined at an even address in a `place` section. Placed objects cannot redefine a `[target.<board>.symbols]` name, and hook symbols cannot point directly to `[target.<board>.symbols]`.
-- **`over` policy:** `over = "erased"` is the default and asserts that target bytes are `0xff` when `--image` is provided. Use `over = "stock"` for deliberate in-place replacements.
+- **`over` policy:** `over = "erased"` is the default for places and asserts that target bytes are `0xff` when `--image` is provided. Use `over = "stock"` for deliberate in-place replacements.
 
 ## Compiler, linker and ABI constraints
 
@@ -70,10 +85,12 @@ mise run build-patch tests/h8/patch/patch.toml --out /tmp/example.patch.json \
   --gcc-image ft891-h8-cc:16.2.1
 ```
 
-Omit `--gcc-image` when using `h8300-linux-gnu-gcc` on `PATH` (or for assembly-only / literal-byte specs). `--out` always refuses to overwrite an existing file.
+Omit `--gcc-image` when using `h8300-linux-gnu-gcc` on `PATH` (or for assembly-only / literal-byte specs). By default `--out` requires a new path. Use `--overwrite` only to atomically replace a regular output file, never a symlink or input. The parent directory must already exist. Neither flag relaxes private-path checks.
 
 - **Default (public) JSON:** Contains only your original replacement bytes and stock image fingerprints. Safe to share or commit.
 - **Private verification build (`--image`):** Pass `--image "$MAIN"` (and/or `--image "$PANEL"`, in any order) and choose a new output path in an existing directory **outside any Git or jj checkout**. Each image is matched by size and SHA-256 (not filename). The builder checks `over = "erased"` spans and populates `expect` (the overwritten stock bytes) and `result_sha256`. **Because `expect` contains stock Yaesu bytes, never commit or publish image-backed JSON.**
+
+- **Private stackable build (`--stackable`):** Include `expect` but omit the standalone `result_sha256`, which would not describe a combined image. With `--image`, verify declared expectations against stock. Without it, every region needs an expectation (erased placements and pointers infer all-ff); the output must still be outside every checkout.
 
 ## Verifying the builder (`test-patch`)
 

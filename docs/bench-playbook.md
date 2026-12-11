@@ -49,7 +49,15 @@ No firmware modification is needed here; completing Stage 0 alone promotes the f
 
 ## Stage 1 — Verify `891flash` flash & stock-revert loop
 
-Before testing any `cpu`-only prototype, prove the round-trip recovery path on known-good software:
+**No verified Stage 0 pair, no flash.** Follow the current Yaesu Firmware Upgrade Manual for your hardware. The following is a preflight cross-check, not a substitute. Close CAT clients. Change only one board at a time and do not interrupt a write.
+
+- Power down, switch the external supply **off**, unplug DC and disconnect all other cables. Connect USB and set the rear PGM switch with power removed. Reconnect DC to the still-off supply; follow the board-specific entry below.
+- **MAIN:** PGM **left**. Switch on the supply; leave `[PWR/LOCK]` alone. A blank display is expected.
+- **PANEL:** PGM **right** (also the normal and DSP position; do not select a DSP update). With supply on, hold `[BAND]` and `[FAST]` while pressing `[PWR/LOCK]`. Expect a blank screen and orange TX/BUSY LED; use 19200 baud, 8N2. Stop on unexpected indications.
+- Independently compare the candidate's decoded byte sum modulo 2³² with the flasher's `0x4B` result and check vector 0: MAIN `0x000007c8`, PANEL `0x000010f6`. Do not rely on automatic checks alone ([891flash #5](https://github.com/fventuri/891flash/issues/5)). Missing or mismatched verification means stop; follow the documented recovery procedure with the matching unmodified image, not another patch.
+- After completion, switch the supply off and remove DC before returning PGM to **right**. Restore normal cabling and check all versions. Yaesu's upgrade procedure calls for `17-01 ALL`; this clears user settings and cannot repair alignment. A same-version patch test that retains settings to assess persistence is a separate experiment, not Yaesu's upgrade procedure. Never assume a stock reflash also restores FRAM.
+
+Before testing a simulator-only prototype, prove the recovery path on known-good software:
 
 1. Use `891flash` (CLI or WebSerial) to flash Franco's radio-tested **`ft891_voltmeter.patch.json`** onto MAIN + PANEL (or re-flash unmodified stock `AH065_M_V0110.SFL` once).
 2. Confirm clean cold boot, live top-right voltage readout vs. your external DMM (note any ±0.1 V offset), and `RM8;` CAT reply.
@@ -62,10 +70,11 @@ Before testing any `cpu`-only prototype, prove the round-trip recovery path on k
 Test patches in ascending order of complexity and hook surface so any hardware surprise is immediately isolated. Keep a local decoded `$MAIN` (`AH065_M_V0110.bin`) and `$PANEL` (`AH065_P_V0101.bin`) outside all Git checkouts, and build stackable JSONs from `ft-891-patches`:
 
 ```sh
-OUT=/tmp/ft891-bench-patches
-mkdir -p "$OUT"
+set -eu
+umask 077
+OUT=$(mktemp -d)
 cd /path/to/ft-891-patches
-for p in band-filters key-bus menu-favorites idle-multi softkey-pages profiles; do
+for p in band-filters data-wide-default key-bus menu-favorites idle-multi softkey-pages profiles quick-tune atas-tune; do
   mise -E h8 run build-patch "patches/$p/patch.toml" \
     --image "$MAIN" --stackable --overwrite --out "$OUT/$p.patch.json"
 done
@@ -73,12 +82,14 @@ mise -E h8 run build-patch patches/dual-tx-meter/patch.toml \
   --image "$MAIN" --image "$PANEL" --stackable --overwrite --out "$OUT/dual-tx-meter.patch.json"
 ```
 
-### Step 2A — `band-filters` (MAIN only, 2 bytes)
+### Step 2A — `band-filters` then `data-wide-default` (MAIN only)
 - **Why first:** Single 2-byte `rts` at `0x00324a` (0 B cave, 0 B RAM, 0 B FRAM; do **not** stack with upstream `ifshift_preserve`).
 - Walk through [`patches/band-filters/bench-card.md`](https://github.com/rwjblue/ft-891-patches/blob/main/patches/band-filters/bench-card.md): verify per-band `WDH`/`SFT`/`DNR`/`APF`/`CONTOUR`/`NOTCH`/`CLAR` survive `[BAND]` hops, `[A/B]` swaps, and CAT `BS` commands across SSB, CW, and DATA.
 
-### Step 2B — `key-bus` v0.3 + front-panel plugins (MAIN only)
-- Stack `key-bus` + `menu-favorites` + `idle-multi` + `softkey-pages` (or upstream `modekeys`) + `profiles` (plus `band-filters` from 2A).
+- In a separate build, check `data-wide-default`: enter DATA-U and DATA-L with WIDTH disabled and verify the 3000 Hz default, then check explicit narrow widths and return to SSB. Confirm the receive passband, not just the label.
+
+### Step 2B — `key-bus` + front-panel plugins (MAIN only)
+- Stack `key-bus` + `menu-favorites` + `idle-multi` + `softkey-pages` (or upstream `modekeys`) + `profiles` (plus qualified Step 2A mods). Add one at a time, checking the corresponding [open patch issues](https://github.com/rwjblue/ft-891-patches/issues) first. Do not proceed with a build affected by a TX, memory or persistence defect.
 - Focus specifically on **physical ergonomics and real-time timing** that simulation cannot fully judge:
   - **`key-bus`:** Does quick-tap `< 250 ms` feel snappy for `F-LIST`? Is the `250 ms – 2.0 s` Shift preview window comfortable, and does releasing without tapping a second key cancel cleanly without flickering? Does holding `2.0 s` enter Menu reliably?
   - **`menu-favorites`:** `[F]+[A]`/`[B]`/`[C]` jump + on-radio rebind + persistence across power-off ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/bench-card.md)).
@@ -92,9 +103,21 @@ mise -E h8 run build-patch patches/dual-tx-meter/patch.toml \
   - Confirm simultaneous Page 0 `13.8V` + Page 4 dual meter bar with zero flicker or pixel bleed.
   - Confirm VFO-B / Clarifier / memory tag restores cleanly on unkey ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/dual-tx-meter/bench-card.md)).
 
-### Step 2D — Full 11-mod Recommended Pack
-- Combine radio-tested `891flash` mods (`voltmeter`, `bandupdown`, `quickdial_fine`, `waitdefer`) with all verified Step 2A–2C mods (plus optional DSP `scope`).
+### Step 2D — Qualified receive and display stack
+
+Combine only individually verified Step 2A–2C mods with `voltmeter`, `bandupdown` and `quickdial_fine`. A simulator preset is not a flash list. Exclude [WAIT defer](https://github.com/fventuri/891flash/issues/6) (hides tuner WAIT) and [scope](https://github.com/fventuri/891flash/issues/7) (MAIN RAM collisions) pending verified fixes.
+
 - Verify CAT logging software (`ID;`, `FA;`, `MD0;`, `PC;`, `RM8;`), CW keying, PTT TX/RX transitions, and cold power-cycle persistence together.
+
+---
+
+### Step 2E — Quick Tune (separate TX test)
+
+**Blocked until the [RF spike fix](https://github.com/rwjblue/ft-891-patches/issues/43) is verified for the exact build.** Start with just `key-bus` and `quick-tune`, a rated 50 Ω dummy load and an external peak-reading wattmeter. Check the `[F]+[A/B]` 5 W CW carrier through key-up and return to RX, including abort and restoration of mode and power. Stop on overshoot, stuck TX or unexpected power changes.
+
+### Step 2F — ATAS (separate live-antenna test)
+
+Only after hardening and simulator abort tests, use `key-bus` and `atas-tune` with a real grounded ATAS-120A, suitable direct DC path and current-limited supply. Remove the dummy load and any instruments that block or short coax bias. Observe licensing and RF exposure limits. Check `[F]+[V/M]` target selection before tuning; monitor the 10 W tune cycle and motor current. Verify operator abort stops both carrier and motor drive before attempting convergence. Stop on sustained high SWR, excessive current, unexpected motion or failure to unkey. Do not combine the TX tests until each passes independently.
 
 ---
 
