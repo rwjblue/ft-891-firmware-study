@@ -1,0 +1,149 @@
+/*
+ * Virtual DSP 02-05 control-plane responder on MAIN SCI2.
+ * Clean-room freestanding MIT C99 implementation.
+ */
+#include "dsp_mock.h"
+
+static void zero_bytes(void *p, size_t n)
+{
+    uint8_t *b = (uint8_t *)p;
+    size_t i;
+    for (i = 0; i < n; ++i) {
+        b[i] = 0u;
+    }
+}
+
+static void push_tx(struct ft891_dsp_mock *d, uint8_t b)
+{
+    if (d->tx_count >= FT891_DSP_TX_QUEUE_SIZE) {
+        return;
+    }
+    d->tx_q[d->tx_tail] = b;
+    d->tx_tail = (uint8_t)((d->tx_tail + 1u) % FT891_DSP_TX_QUEUE_SIZE);
+    d->tx_count++;
+}
+
+void ft891_dsp_init(struct ft891_dsp_mock *d)
+{
+    zero_bytes(d, sizeof(*d));
+    d->state.version_major = 0x02u;
+    d->state.version_minor = 0x05u;
+    d->state.smeter_raw = 0x20u; /* quiet S3-ish idle noise floor */
+    d->state.tx_comp_raw = 0x00u;
+    d->state.zerobeat_status = 0x0000u;
+}
+
+static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, uint8_t hi)
+{
+    uint16_t arg = (uint16_t)((uint16_t)lo | ((uint16_t)hi << 8));
+    struct ft891_dsp_state *s = &d->state;
+    struct ft891_dsp_cmd_entry *ent = &d->log[d->log_head % FT891_DSP_LOG_SIZE];
+
+    ent->op = op;
+    ent->lo = lo;
+    ent->hi = hi;
+    ent->_pad = 0u;
+    ent->arg = arg;
+    ent->_pad2 = 0u;
+    d->log_head = (d->log_head + 1u) % FT891_DSP_LOG_SIZE;
+    d->log_total++;
+
+    s->regs[op & 0x7fu] = arg;
+    s->cmd_count++;
+
+    switch (op) {
+    case 0x10u: s->tx_active = (uint8_t)(arg & 0xffu); break;
+    case 0x31u: s->rx_mode = (uint8_t)(arg & 0xffu); break;
+    case 0x32u: case 0x33u: case 0x34u: case 0x35u:
+    case 0x36u: case 0x37u: case 0x38u:
+        s->width_code[op - 0x32u] = arg;
+        break;
+    case 0x3bu: s->manual_notch = arg; break;
+    case 0x3cu: s->agc_enable = (uint8_t)(arg & 0xffu); break;
+    case 0x3du: s->agc_atten = arg; break;
+    case 0x3eu: s->band_gain = arg; break;
+    case 0x3fu: s->agc_mode = (uint8_t)(arg & 0xffu); break;
+    case 0x40u: s->agc_delay = arg; break;
+    case 0x41u: s->rx_if_shift = arg; break;
+    case 0x42u: s->cw_pitch_10hz = arg; break;
+    case 0x45u: s->dnr_level = arg; break;
+    case 0x46u: s->auto_notch = arg; break;
+    case 0x4au: s->contour_freq = arg; break;
+    case 0x4bu: s->contour_level = arg; break;
+    case 0x4cu: s->contour_width = arg; break;
+    case 0x51u: s->tx_mode = (uint8_t)(arg & 0xffu); break;
+    case 0x55u: s->tx_passband = arg; break;
+    case 0x56u: s->tx_proc_level = arg; break;
+    case 0x59u: s->tx_if_shift = arg; break;
+    case 0x5au: s->cw_wave_shape = arg; break;
+    case 0x5bu: s->tx_tone = arg; break;
+    case 0x5cu: case 0x5du: case 0x5eu:
+    case 0x5fu: case 0x60u: case 0x61u:
+    case 0x62u: case 0x63u: case 0x64u:
+        s->tx_eq[op - 0x5cu] = arg;
+        break;
+    case 0x65u: s->rx_hcut_freq = arg; break;
+    case 0x66u: s->rx_hcut_slope = arg; break;
+    case 0x67u: s->rx_lcut_freq = arg; break;
+    case 0x68u: s->rx_lcut_slope = arg; break;
+    case 0x69u: s->apf = arg; break;
+    case 0x70u: s->scope_gain = arg; break;
+    case 0x71u: s->nb_cfg = arg; break;
+    case 0x72u: s->nb_level = arg; break;
+    default:
+        break;
+    }
+
+    push_tx(d, 0x06u); /* ACK */
+}
+
+void ft891_dsp_rx_byte(struct ft891_dsp_mock *d, uint8_t b)
+{
+    /* One-byte polls (high bit set: 0xf0, 0xa1, 0xa2, 0xa5, or generic 0x80+ poll). */
+    if (d->rx_pos == 0u && (b & 0x80u) != 0u) {
+        d->state.poll_count++;
+        switch (b) {
+        case 0xf0u:
+            d->state.link_ready = 1u;
+            /* dsp_rx_dispatch: byte0 = minor (0x05), byte1 = major (0x02) -> DSP 02-05 */
+            push_tx(d, d->state.version_minor);
+            push_tx(d, d->state.version_major);
+            return;
+        case 0xa1u:
+            push_tx(d, d->state.smeter_raw);
+            push_tx(d, 0x00u);
+            return;
+        case 0xa2u:
+            push_tx(d, (uint8_t)(d->state.zerobeat_status & 0xffu));
+            push_tx(d, (uint8_t)((d->state.zerobeat_status >> 8) & 0xffu));
+            return;
+        case 0xa5u:
+            push_tx(d, d->state.tx_comp_raw);
+            push_tx(d, 0x00u);
+            return;
+        default: {
+            uint16_t v = d->state.regs[b & 0x7fu];
+            push_tx(d, (uint8_t)(v & 0xffu));
+            push_tx(d, (uint8_t)((v >> 8) & 0xffu));
+            return;
+        }
+        }
+    }
+
+    d->rx_buf[d->rx_pos++] = b;
+    if (d->rx_pos == 3u) {
+        d->rx_pos = 0u;
+        apply_3byte_cmd(d, d->rx_buf[0], d->rx_buf[1], d->rx_buf[2]);
+    }
+}
+
+int ft891_dsp_pop_tx(struct ft891_dsp_mock *d, uint8_t *out)
+{
+    if (d->tx_count == 0u) {
+        return 0;
+    }
+    *out = d->tx_q[d->tx_head];
+    d->tx_head = (uint8_t)((d->tx_head + 1u) % FT891_DSP_TX_QUEUE_SIZE);
+    d->tx_count--;
+    return 1;
+}

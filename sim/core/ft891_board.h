@@ -1,0 +1,195 @@
+/*
+ * Dual-MCU virtual Yaesu FT-891 board (MAIN 01-10 + PANEL 01-01).
+ *
+ * Wires two H8SX/1653 CPUs, 32 KiB Port F SPI FRAM, virtual DSP 02-05 on
+ * MAIN SCI2, MAIN SCI5 <-> PANEL SCI4 wire link, virtual CAT on MAIN SCI4,
+ * 1 ms TPU0/TPU3 tick interrupts, instant virtual ADC channels, front-panel
+ * keys/encoders/LEDs, PTT/power pins, and PANEL's 160x48 LCD framebuffer.
+ *
+ * Clean-room MIT freestanding C99 implementation (no libc runtime dependencies;
+ * compiles natively and to WebAssembly).
+ */
+#ifndef FT891_SIM_BOARD_H
+#define FT891_SIM_BOARD_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "dsp_mock.h"
+#include "fram.h"
+#include "h8sx.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define FT891_FLASH_SIZE      393216u /* 384 KiB per H8SX/1653 MCU */
+#define FT891_RAM_BASE        0xff0000u
+#define FT891_RAM_SIZE        49152u  /* 48 KiB covering 0xff0000..0xffbfff */
+#define FT891_IO_EXT_BASE     0xffe000u
+#define FT891_IO_EXT_SIZE     4096u
+#define FT891_IO_BASE         0xfff000u
+#define FT891_IO_SIZE         4096u
+
+#define FT891_LCD_WIDTH       160u
+#define FT891_LCD_HEIGHT      48u
+#define FT891_LCD_FB_ADDR     0xff24f6u /* PANEL RAM offset 0x24f6..0x28b5 */
+#define FT891_LCD_FB_SIZE     960u      /* 6 pages x 160 columns, LSB at top */
+
+#define FT891_SCI_FIFO_SIZE   512u
+#define FT891_CAT_FIFO_SIZE   512u
+
+/* Front-panel key IDs matching PANEL 01-01 / MAIN 01-10 key matrix (0..12) */
+enum ft891_key_id {
+    FT891_KEY_MULTI = 0,     /* MULTI knob push (0xfffba3 bit 0) */
+    FT891_KEY_F     = 1,     /* [F] (0xfffba3 bit 1) */
+    FT891_KEY_A     = 2,     /* [A] (0xfffba3 bit 2) */
+    FT891_KEY_B     = 3,     /* [B] (0xfffba3 bit 3) */
+    FT891_KEY_CLAR  = 4,     /* [CLAR] (0xfffba3 bit 4) */
+    FT891_KEY_C     = 5,     /* [C] (0xfffba3 bit 5) */
+    FT891_KEY_QMB   = 6,     /* [QMB] (0xfffba3 bit 6) */
+    FT891_KEY_M_TO_A = 7,    /* [M->A] (0xfffba3 bit 7) */
+    FT891_KEY_A_TO_M = 8,    /* [A->M] (PANEL io_portf bit 0) */
+    FT891_KEY_VM    = 9,     /* [V/M] (PANEL io_portf bit 1) */
+    FT891_KEY_AB    = 10,    /* [A/B] (PANEL io_portf bit 2) */
+    FT891_KEY_BAND  = 11,    /* [BAND/MODE] (PANEL io_portf bit 3) */
+    FT891_KEY_FAST  = 12,    /* [FAST] (PANEL io_portf bit 4) */
+    FT891_KEY_POWER = 13,    /* [PWR/LOCK] (MAIN io_port1 bit 3) */
+    FT891_KEY_COUNT = 14
+};
+
+/* Virtual SCI UART channel (standard H8SX SMR/BRR/SCR/TDR/SSR/RDR/SCMR block) */
+struct ft891_sci {
+    uint32_t base_addr;
+    uint8_t vec_eri;
+    uint8_t vec_rxi;
+    uint8_t vec_txi;
+    uint8_t ipr_shift;  /* 0 or 4 */
+    uint16_t ipr_offset; /* offset in MCU io[] (0..4095) */
+
+    uint8_t smr;
+    uint8_t brr;
+    uint8_t scr;
+    uint8_t tdr;
+    uint8_t ssr;
+    uint8_t rdr;
+    uint8_t scmr;
+    uint8_t tdr_written; /* 1 once TDR written; allows software clearing TDRE */
+    uint8_t tx_busy;     /* 1 while shift-out is pending before TDRE returns to 1 */
+
+    uint8_t rx_fifo[FT891_SCI_FIFO_SIZE];
+    uint16_t rx_head;
+    uint16_t rx_tail;
+    uint16_t rx_count;
+
+    uint8_t tx_fifo[FT891_SCI_FIFO_SIZE];
+    uint16_t tx_head;
+    uint16_t tx_tail;
+    uint16_t tx_count;
+
+    uint32_t tx_total;
+    uint32_t rx_total;
+};
+
+struct ft891_mcu {
+    struct h8sx_cpu cpu;
+    uint8_t flash[FT891_FLASH_SIZE];
+    uint8_t ram[FT891_RAM_SIZE];
+    uint8_t io_ext[FT891_IO_EXT_SIZE];
+    uint8_t io[FT891_IO_SIZE];
+    uint8_t is_panel;
+};
+
+struct ft891_board {
+    struct ft891_mcu main_mcu;
+    struct ft891_mcu panel_mcu;
+    struct ft891_fram fram;
+    struct ft891_dsp_mock dsp;
+
+    struct ft891_sci main_sci5;  /* MAIN <-> PANEL */
+    struct ft891_sci panel_sci4; /* PANEL <-> MAIN */
+    struct ft891_sci main_sci2;  /* MAIN <-> DSP */
+    struct ft891_sci main_sci4;  /* MAIN <-> CAT */
+
+    /* Host-side CAT RX/TX rings (host -> MAIN, MAIN -> host) */
+    uint8_t cat_out[FT891_CAT_FIFO_SIZE];
+    uint16_t cat_out_head;
+    uint16_t cat_out_tail;
+    uint16_t cat_out_count;
+
+    /* Front-panel & external hardware inputs */
+    uint32_t key_mask;       /* bit k = 1 when key k is pressed */
+    uint8_t mic_ptt;         /* 1 = keyed (MAIN io_port2 bit 7 active-low) */
+    uint8_t data_ptt;        /* 1 = keyed (MAIN io_port2 bit 4 active-low) */
+    uint8_t dc_power_good;   /* 1 = 13.8V present (default 1) */
+
+    uint16_t enc1_count;     /* Main VFO dial counter (PANEL io_tpu_tcnt_1) */
+    uint16_t enc2_count;     /* MULTI knob counter (PANEL io_tpu_tcnt_2) */
+    uint16_t enc3_count;     /* Secondary encoder (PANEL 0xfffb26) */
+
+    /* Virtual 8-bit ADC inputs (stored in high byte of ADDRA..ADDRH) */
+    uint8_t adc_alc;         /* MAIN AN0 */
+    uint8_t adc_rev_power;   /* MAIN AN1 */
+    uint8_t adc_fwd_power;   /* MAIN AN2 (TX) */
+    uint8_t adc_fm_smeter;   /* MAIN AN2 (RX) */
+    uint8_t adc_id_current;  /* MAIN AN3 */
+    uint8_t adc_vdd;         /* MAIN AN4 (default ~13.8V calibrated) */
+    uint8_t panel_adc_an0;   /* PANEL AN0 (AF/RF/SQL pot) */
+
+    /* Telemetry & timing */
+    uint64_t sim_ms;
+    uint32_t main_insns_per_slice;
+    uint32_t panel_insns_per_slice;
+    uint32_t slices_per_ms;
+    uint32_t lcd_write_count;
+    uint8_t main_tpu0_pending;
+    uint8_t panel_tpu3_pending;
+};
+
+/* Zero-initialize board, load erased FRAM (seeded with power-on marker 0xa5),
+ * wire bus callbacks, and set realistic default analog inputs (~13.8V VDD). */
+void ft891_board_init(struct ft891_board *b);
+
+/* Load raw decoded firmware binaries into MAIN and/or PANEL flash (up to 384 KiB). */
+void ft891_board_load_main_flash(struct ft891_board *b, const uint8_t *buf, size_t len);
+void ft891_board_load_panel_flash(struct ft891_board *b, const uint8_t *buf, size_t len);
+
+/* Reset both CPUs from their reset vectors (preserving flash & FRAM contents). */
+void ft891_board_reset(struct ft891_board *b);
+
+/* Advance the dual-MCU simulation by `ms` virtual milliseconds.
+ * Returns 0 if both CPUs remained healthy (OK/SLEEP), or nonzero if either
+ * CPU faulted (check main_mcu.cpu.status / panel_mcu.cpu.status). */
+int ft891_board_step_ms(struct ft891_board *b, uint32_t ms);
+
+/* Front-panel & radio control inputs */
+void ft891_board_set_key(struct ft891_board *b, uint32_t key_id, int pressed);
+void ft891_board_turn_main_dial(struct ft891_board *b, int32_t delta);
+void ft891_board_turn_multi(struct ft891_board *b, int32_t delta);
+void ft891_board_set_ptt(struct ft891_board *b, int mic_ptt, int data_ptt);
+void ft891_board_set_meters(struct ft891_board *b,
+                            uint8_t smeter_raw,
+                            uint8_t vdd_adc,
+                            uint8_t fwd_power_adc,
+                            uint8_t rev_power_adc,
+                            uint8_t alc_adc,
+                            uint8_t id_adc,
+                            uint8_t tx_comp_raw);
+
+/* Virtual CAT UART (MAIN SCI4) */
+size_t ft891_board_cat_write(struct ft891_board *b, const uint8_t *data, size_t len);
+size_t ft891_board_cat_read(struct ft891_board *b, uint8_t *out, size_t max_len);
+
+/* Live PANEL outputs */
+const uint8_t *ft891_board_lcd_framebuffer(const struct ft891_board *b);
+uint8_t ft891_board_panel_leds(const struct ft891_board *b);
+
+/* Direct memory inspection helpers for tests / scripting */
+uint8_t ft891_board_read_main_ram(const struct ft891_board *b, uint32_t addr);
+uint8_t ft891_board_read_panel_ram(const struct ft891_board *b, uint32_t addr);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* FT891_SIM_BOARD_H */
