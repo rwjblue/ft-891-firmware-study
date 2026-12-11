@@ -1,5 +1,8 @@
 name: Check
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -15,3 +18,66 @@ jobs:
         with:
           version: 2026.12.2
       - run: mise run check
+
+  sim-acceptance:
+    name: Sim Acceptance (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check whether private stock fixture token is available
+        id: gate
+        env:
+          HAS_STOCK_TOKEN: ${{ secrets.FT891_STOCK_TOKEN != '' }}
+        run: |
+          if [ "$HAS_STOCK_TOKEN" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping real-firmware simulator acceptance tests (FT891_STOCK_TOKEN not configured — expected on fork PRs)."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        if: steps.gate.outputs.enabled == 'true'
+        with:
+          version: 2026.12.2
+
+      - name: Download private stock firmware archive into RUNNER_TEMP
+        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
+        run: |
+          gh release download stock-2022-12 \
+            --repo rwjblue/ft-891-private-fixtures \
+            --pattern "FT-891_Firmware_Update_2022_12.zip" \
+            --output "$RUNNER_TEMP/ft891-stock.zip"
+
+      - name: Verify stock archive SHA-256 and run native + WASM simulator acceptance checks
+        if: steps.gate.outputs.enabled == 'true'
+        run: |
+          python - <<'PY'
+          import hashlib, os, tomllib
+          from pathlib import Path
+          profile = tomllib.loads(Path("data/stock-2022-12.toml").read_text("utf-8"))
+          zip_path = Path(os.environ["RUNNER_TEMP"]) / "ft891-stock.zip"
+          got = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+          want = profile["archive"]["sha256"]
+          if got != want:
+              raise SystemExit(f"stock archive SHA-256 mismatch: got {got}, expected {want}")
+          print(f"Verified stock archive SHA-256 ({got[:12]}...)")
+          PY
+          node sim/tests/verify_stock_wasm.mjs \
+            "$RUNNER_TEMP/ft891-stock.zip" \
+            --out-dir "$RUNNER_TEMP/decoded"
+          mise run sim-script \
+            --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
+            --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
+            --script sim/script/examples/stock_smoke.sim.toml
+
+      - name: Clean up stock firmware files
+        if: always() && steps.gate.outputs.enabled == 'true'
+        run: rm -rf "$RUNNER_TEMP/ft891-stock.zip" "$RUNNER_TEMP/decoded"
