@@ -98,7 +98,8 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Inert if no FC-50 attached",
     painPoint: "With an FC-50 antenna tuner connected, the WAIT banner covers the main frequency digits the entire time you spin the dial.",
     solution: "Hides WAIT while the VFO dial is moving and brings it back once you stop tuning — keeping HI-SWR and TX protection untouched.",
-    gesture: "Works automatically whenever you spin the VFO dial with an FC-50 tuner connected.",
+    gesture: "Attach Virtual FC-50 (or click Demo 8) and spin the VFO dial — Stock paints WAIT across the frequency while Patched stays readable.",
+    demoId: "fc50-waitdefer",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_waitdefer.patch.json` },
   },
   {
@@ -466,6 +467,7 @@ const VALID_DEMOS = new Set([
   "softkey-flip",
   "volt-sag",
   "profiles",
+  "fc50-waitdefer",
 ]);
 
 /**

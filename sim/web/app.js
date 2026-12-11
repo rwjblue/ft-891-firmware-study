@@ -106,6 +106,7 @@ const state = {
   audioOsc: null,
   audioGain: null,
   audioLastHz: 0,
+  fc50Booted: false,
   slots: [
     {
       active: false,
@@ -1710,6 +1711,7 @@ async function bootRadios() {
   state.cwDot = false;
   state.cwDash = false;
   state.hasPatched = hasPatched;
+  state.fc50Booted = Boolean($("chk-fc50")?.checked);
   $("badge-1").textContent = patchedBadge;
   applyMetersToActiveSlots();
   syncCwKeyToActiveSlots();
@@ -1945,7 +1947,47 @@ function sendCatCommand(rawCmd) {
 
 /* ── Guided Interactive Demo Macros (With Live Faceplate Animation) ────── */
 
-function runGuidedDemo(demoId) {
+async function powerCycleRadios(
+  doneMessage = "Power-cycled radio (saved FRAM settings preserved)."
+) {
+  if (!state.running || state.booting) return false;
+  cancelPendingAutoDemo();
+  cancelFHoldMissionTimer();
+  state.booting = true;
+  const prevPaused = state.paused;
+  state.paused = true;
+  silenceSidetoneAudio();
+  syncControlButtons();
+  const active = [0, 1].filter((s) => state.slots[s].active);
+  state.cwDot = false;
+  state.cwDash = false;
+  applyMetersToActiveSlots();
+  for (const s of active) {
+    clearSlotInputs(s);
+    state.wasm.wasm_power_cycle(s);
+  }
+  state.fc50Booted = Boolean($("chk-fc50")?.checked);
+  applyMetersToActiveSlots();
+  syncCwKeyToActiveSlots();
+  let ok = true;
+  try {
+    await stepBootAnimated(active, 6200);
+    setGlobalStatus(doneMessage, "ok");
+  } catch (err) {
+    ok = false;
+    setGlobalStatus(err.message, "err");
+  }
+  state.booting = false;
+  state.lastFrameTs = performance.now();
+  state.pendingSimMs = 0;
+  state.paused = prevPaused;
+  syncControlButtons();
+  refreshButtonHighlights();
+  renderVisibleNow();
+  return ok;
+}
+
+async function runGuidedDemo(demoId) {
   if (!state.running || state.booting) return;
   cancelPendingAutoDemo();
   if (state.paused) {
@@ -2065,6 +2107,60 @@ function runGuidedDemo(demoId) {
     }
     setGuidedNote(
       "Pressed [F] + [QMB]: opens the Operating Profiles bar (P1:SSB / P2:CW / P3:FT8 / P4:USR) — spin MULTI to pick a slot, hold PUSH ~1s to save, or tap PUSH to load!",
+      "ok"
+    );
+  } else if (demoId === "fc50-waitdefer") {
+    showInspector("fc50");
+    if (state.hasPatched && state.viewMode !== "both") {
+      setViewMode("both");
+    }
+    const fc50Chk = $("chk-fc50");
+    if (fc50Chk && !fc50Chk.checked) {
+      fc50Chk.checked = true;
+      applyMetersToActiveSlots();
+    }
+    if (!state.fc50Booted) {
+      setGuidedNote(
+        "Power-cycling with Virtual FC-50 attached so the radio detects the external tuner at boot…",
+        ""
+      );
+      const ok = await powerCycleRadios(
+        "Power-cycled with Virtual FC-50 attached — running WAIT Defer demo…"
+      );
+      if (!ok || !state.running) return;
+      if (state.paused) {
+        state.paused = false;
+        state.lastFrameTs = performance.now();
+        state.pendingSimMs = 0;
+        $("btn-pause").textContent = "Pause";
+      }
+    }
+    const demoSlots = targetSlots("shared");
+    if (demoSlots.length === 0) return;
+    const writeCat = (slot, cmd) => {
+      for (let i = 0; i < cmd.length; i++) {
+        state.wasm.wasm_cat_write_byte(slot, cmd.charCodeAt(i) & 0x7f);
+      }
+    };
+    for (const s of demoSlots) {
+      writeCat(s, "EX16151;AC001;");
+      const baseMs = state.wasm.wasm_get_sim_ms(s);
+      state.slots[s].scheduledActions.push({
+        atMs: baseMs + 550,
+        run: (slot) => writeCat(slot, "FA007009900;"),
+      });
+      for (let step = 0; step < 20; step++) {
+        state.slots[s].scheduledActions.push({
+          atMs: baseMs + 700 + step * 50,
+          run: (slot) => {
+            state.wasm.wasm_turn_main_dial(slot, 4);
+            if (slot === demoSlots[0]) rotateKnobVisual("shared", "vfo", 4);
+          },
+        });
+      }
+    }
+    setGuidedNote(
+      "Virtual FC-50 engaged (Menu 16-15 EXT + AC001;) and spinning VFO across 7.010 MHz: Stock paints WAIT across the frequency digits while Patched (FC-50 WAIT Defer) stays crisp until the dial stops!",
       "ok"
     );
   }
@@ -2473,6 +2569,7 @@ async function init() {
       "softkey-flip": "Flip Soft-Key Page",
       "volt-sag": "Battery Sag + RM8;",
       profiles: "Operating Profiles ([F] + QMB)",
+      "fc50-waitdefer": "FC-50 WAIT Defer",
     };
     const parts = [];
     if (initialQuery.note) parts.push(initialQuery.note);
@@ -2690,43 +2787,41 @@ async function init() {
     if (document.hidden) silenceSidetoneAudio();
   });
 
-  $("btn-power-cycle").addEventListener("click", async () => {
-    if (!state.running || state.booting) return;
-    cancelPendingAutoDemo();
-    cancelFHoldMissionTimer();
-    state.booting = true;
-    const prevPaused = state.paused;
-    state.paused = true;
-    silenceSidetoneAudio();
-    syncControlButtons();
-    const active = [0, 1].filter((s) => state.slots[s].active);
-    state.cwDot = false;
-    state.cwDash = false;
-    for (const s of active) {
-      clearSlotInputs(s);
-      state.wasm.wasm_power_cycle(s);
-    }
-    applyMetersToActiveSlots();
-    syncCwKeyToActiveSlots();
-    try {
-      await stepBootAnimated(active, 6200);
-      setGlobalStatus("Power-cycled radio (saved FRAM settings preserved).", "ok");
-    } catch (err) {
-      setGlobalStatus(err.message, "err");
-    }
-    state.booting = false;
-    state.lastFrameTs = performance.now();
-    state.pendingSimMs = 0;
-    state.paused = prevPaused;
-    syncControlButtons();
-    refreshButtonHighlights();
-    renderVisibleNow();
+  $("btn-power-cycle").addEventListener("click", () => {
+    powerCycleRadios();
   });
 
   for (const id of ["sl-smeter", "sl-vdd", "sl-fwd", "sl-rev", "sl-af"]) {
     $(id).addEventListener("input", applyMetersToActiveSlots);
   }
-  $("chk-fc50").addEventListener("change", applyMetersToActiveSlots);
+  $("chk-fc50").addEventListener("change", () => {
+    applyMetersToActiveSlots();
+    if (state.running && !state.booting) {
+      if ($("chk-fc50").checked && !state.fc50Booted) {
+        setGlobalStatus(
+          "Virtual FC-50 attached — click Power Cycle (or Demo 8) so the FT-891 detects it at power-on.",
+          "ok"
+        );
+      } else if (!$("chk-fc50").checked && state.fc50Booted) {
+        state.fc50Booted = false;
+        setGlobalStatus("Virtual FC-50 detached.", "ok");
+      }
+    }
+  });
+
+  const bindPeripheralInspector = (elId, controlId) => {
+    const el = $(elId);
+    if (!el) return;
+    el.addEventListener("pointerenter", () => showInspector(controlId));
+    el.addEventListener("focus", () => showInspector(controlId));
+  };
+  bindPeripheralInspector("btn-cw-dot", "cw-dot");
+  bindPeripheralInspector("btn-cw-dash", "cw-dash");
+  bindPeripheralInspector("btn-rfsql-down", "rfsql");
+  bindPeripheralInspector("btn-rfsql-up", "rfsql");
+  bindPeripheralInspector("sl-af", "af");
+  bindPeripheralInspector("chk-fc50", "fc50");
+  bindPeripheralInspector("btn-audio", "audio");
 
   const stepRfSql = (delta) => {
     if (!state.running || state.booting) return;

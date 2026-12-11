@@ -363,6 +363,79 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         modEnhanced: hasIdleMulti || hasProfiles,
       };
 
+    case "cw-dot":
+    case "cw-dash":
+      return {
+        id: controlId,
+        keyId: null,
+        label: controlId === "cw-dot" ? "CW Dot / Straight Key" : "CW Dash Paddle",
+        keycap: "",
+        sublabel: "IO_PORT2",
+        shiftSublabel: "",
+        stock: "Keys the internal CW keyer (enable CW mode + Break-In BI1; to transmit and hear 700 Hz sidetone).",
+        patched: "Same real-firmware CW keyer input · Turn on Audio: On above to hear live 700 Hz CW sidetone.",
+        gesture: "Press & hold to send CW elements, or Shift+Click to latch.",
+        modEnhanced: false,
+      };
+
+    case "rfsql":
+      return {
+        id: "rfsql",
+        keyId: null,
+        label: "RF/SQL Control",
+        keycap: "",
+        sublabel: "ENC3",
+        shiftSublabel: "",
+        stock: "Adjusts RF Gain or Squelch depending on Menu 16-09 (RF/SQL VR).",
+        patched: "Same as Stock RF/SQL secondary rotary encoder.",
+        gesture: "Click − / + to step the RF/SQL encoder.",
+        modEnhanced: false,
+      };
+
+    case "af":
+      return {
+        id: "af",
+        keyId: null,
+        label: "AF Gain Potentiometer",
+        keycap: "",
+        sublabel: "PANEL AN0",
+        shiftSublabel: "",
+        stock: "Sets front-panel AF audio gain voltage sampled by PANEL AN0.",
+        patched: "Feeds PANEL AN0 and scales the browser WebAudio key-beep / CW sidetone volume when Audio is On.",
+        gesture: "Drag slider (0–100%) to adjust AF level.",
+        modEnhanced: false,
+      };
+
+    case "fc50":
+      return {
+        id: "fc50",
+        keyId: null,
+        label: "Virtual FC-50 External Tuner",
+        keycap: "",
+        sublabel: hasWaitDefer ? "WAIT DEFER" : "SCI6 ATU",
+        shiftSublabel: "",
+        stock: "Detected at power-on (Menu 16-15 EXT + AC001;). Spinning VFO across 10 kHz segments paints WAIT over the frequency.",
+        patched: hasWaitDefer
+          ? "FC-50 WAIT Defer hides the WAIT banner while the VFO dial is moving so frequency digits stay crisp, then restores WAIT once idle."
+          : "Same as Stock FC-50 external tuner (enable FC-50 WAIT Defer to keep frequency readable while tuning).",
+        gesture: "Check Virtual FC-50 + Power Cycle (or click Demo 8) to watch Stock WAIT vs. Patched live.",
+        modEnhanced: hasWaitDefer,
+      };
+
+    case "audio":
+      return {
+        id: "audio",
+        keyId: null,
+        label: "Live Radio Audio (WebAudio)",
+        keycap: "",
+        sublabel: "BEEP + CW",
+        shiftSublabel: "",
+        stock: "Plays real-time 880 Hz key beeps and 700 Hz CW sidetone decoded directly from MAIN's DDS tone generator.",
+        patched: "Muted by default. Click Audio: Off to enable live key beeps and CW sidetone scaled by the AF Gain slider.",
+        gesture: "Click to toggle WebAudio sound On/Off.",
+        modEnhanced: false,
+      };
+
     default:
       return {
         id: controlId,
