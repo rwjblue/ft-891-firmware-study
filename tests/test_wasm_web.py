@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -76,6 +77,54 @@ class WasmWebTests(unittest.TestCase):
             f"test_wasm.mjs failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}",
         )
         self.assertIn("tests passed", proc.stdout)
+
+    def test_verify_stock_wasm_out_dir_guard_blocks_dotdot_prefix_and_symlinks(
+        self,
+    ) -> None:
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("node not available on PATH")
+        script = REPO_ROOT / "sim" / "tests" / "verify_stock_wasm.mjs"
+        self.assertTrue(script.is_file(), f"missing {script}")
+        with tempfile.TemporaryDirectory(prefix="ft891-outguard-") as tmp:
+            tmp_path = Path(tmp)
+            link_into_repo = tmp_path / "repo-link"
+            link_into_repo.symlink_to(REPO_ROOT)
+            dangling_link = tmp_path / "dangling-repo-link"
+            dangling_link.symlink_to(REPO_ROOT / "nonexistent-subdir")
+            out_dir = tmp_path / "out"
+            out_dir.mkdir()
+            bridge = out_dir / "bridge"
+            bridge.symlink_to(REPO_ROOT / "sim")
+            sneaky_file = out_dir / "AH065_M_V0110.bin"
+            sneaky_file.symlink_to(str(bridge) + "/../leaked.bin")
+            js = f"""
+import assert from "node:assert/strict";
+import path from "node:path";
+import {{ pathToFileURL }} from "node:url";
+const mod = await import(pathToFileURL({json.dumps(str(script))}).href);
+const root = {json.dumps(str(REPO_ROOT))};
+assert.throws(() => mod.assertSafeOutDir(root, root), /Refusing/);
+assert.throws(() => mod.assertSafeOutDir(path.join(root, "..decoded"), root), /Refusing/);
+assert.throws(() => mod.assertSafeOutDir(path.join({json.dumps(str(link_into_repo))}, "sub"), root), /Refusing/);
+assert.throws(() => mod.assertSafeOutDir(path.join({json.dumps(str(dangling_link))}, "leaf"), root), /Refusing/);
+assert.throws(() => mod.writeDecodedBinarySafe({json.dumps(str(out_dir))}, "AH065_M_V0110.bin", new Uint8Array([1]), root), /Refusing/);
+const safe = mod.assertSafeOutDir(path.join({json.dumps(str(tmp_path))}, "decoded"), root);
+assert.ok(safe.endsWith("decoded"));
+console.log("out-dir guard ok");
+"""
+            proc = subprocess.run(
+                [node, "--input-type=module", "-e", js],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"out-dir guard test failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}",
+            )
+            self.assertIn("out-dir guard ok", proc.stdout)
 
 
 if __name__ == "__main__":
