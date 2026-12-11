@@ -43,7 +43,7 @@ MAIN exposes two power-on paths (`vector_reset` at `0x07c8` and front-panel powe
 | Reset / WOVI | `0x07c8` / `0x07be` | CPU / WDT | Cold boot and watchdog overflow recovery. |
 | IRQ2 | `0x1102` | Port 1 bit 2 | Power-loss / power-off handler: persists state to FRAM (`0x2974`, `0x312e`), disables peripherals, enters `sleep`. |
 | IRQ3 / IRQ9 | `0x05f8` / `0x0404` | Power key / CAT | Software-standby wake handlers (front-panel power button and standby `PS1;` / `PS;` polling). |
-| TGI0A | `0x2c77c` | TPU0 (`TGRA=0x56b7`) | Base system tick. Increments `main_dial_counter` (`0xff23c4`, MAIN's actual tick counter) and `tick_obfuscation_seed` (`0xff23cb`). `scheduler_update_ticks` (`0x2c7bc`) derives 1×, 2×, 5×, and 10× pulse bits in `dial_motion_flags` (`0xff200d` bits 3..0) and delta `tick_elapsed_delta` (`0xff23c6`). |
+| TGI0A | `0x2c77c` | TPU0 (`TGRA=0x56b7`) | Base system tick. Increments `main_dial_counter` (`0xff23c4`, 1 ms tick, **not** the VFO encoder at `0xff241f`) and `tick_obfuscation_seed` (`0xff23cb`). `scheduler_update_ticks` (`0x2c7bc`) derives 1×, 2×, 5×, and 10× pulse bits in `dial_motion_flags` (`0xff200d` bits 3..0) and delta `tick_elapsed_delta` (`0xff23c6`). |
 | TGI3A | `0x1e58c` | TPU3 (`TGRA=0x3f`) | Sidetone / keypad beep sine-wave PWM generator using the 256-byte `sidetone_sine_table` (`0x1e6d0`) with 45-step attack/decay envelope. |
 | TGI4A | `0x2c97c` | TPU4 | FM CTCSS/DCS encoder & decoder ISR dispatching `ctcss_rx_decode_isr` (`0x2ca18`), `ctcss_tx_dac_isr` (`0x2c9dc`), `dcs_rx_decode_isr` (`0x2d112`), and `dcs_tx_dac_isr` (`0x2cfb6`; see [MAIN RF & TX](main-rf-tx.md)). |
 | ERI2 / RXI2 / TXI2 | `0x202fc` / `0x2031e` / `0x202b2` | SCI2 | **DSP `02-05` link:** 3-byte TX commands and `0x06` ACK / 2-byte status replies. |
@@ -63,7 +63,7 @@ MAIN stores VFO-A and VFO-B as two 90-byte (`0x5a`) records at `vfo_a_record` (`
 
 MAIN's SCI5 link (`0x21f64`–`0x26480`) is the exact mirror of PANEL's SCI4 protocol documented in [PANEL 01-01 firmware](panel.md#serial-link-protocol-main--panel), and all 59 functions in MAIN's PANEL-interaction layer are now mapped:
 
-- **Power, hardware reset & UART setup (`panel_power_and_reset_init` `0x00992`, `panel_sci5_init` `0x26002`):** Enables front-panel power (`io_phdr |= 0x40`), configures SCI5 (`io_smr_5 = 0x08` 8N2, `io_brr_5 = 5`, `io_scr_5 = 0x70`, `io_scmr_5 = 0xf2`, identical to PANEL's `link_sci4_init` `0x8960`), and pulses PANEL hardware reset on `io_pidr` bit 7.
+- **Power, hardware reset & UART setup (`panel_power_and_reset_init` `0x00992`, `panel_sci5_init` `0x26002`):** Enables front-panel power (`io_phdr |= 0x40`), configures SCI5 (`io_smr_5 = 0x08` 8N2, `io_brr_5 = 5`, `io_scr_5 = 0x70`, `io_scmr_5 = 0xf2`, identical to PANEL's `link_sci4_init` `0x8960`), and pulses DSP_RESET# on `io_pidr` bit 7. PANEL resets at power-up. The DSP update bridge (`0x0204ea`) keeps PANEL displaying update mode while pulsing bit 7 twice with bit 6 (DSP update strap) low. This pin assignment is inferred from MAIN behavior, not a bench measurement.
 - **Inbound (`vector_rxi5` `0x2605a`, `panel_rx_dispatch` `0x261be`):**
   - Handles `0x06` (`ACK`, clears awaiting-ACK bit 3 of `panel_link_flags` `0xff202f` and startup trigger bits 7..6 of `panel_tx_trigger_flags` `0xff2030`) and `0x15` (`NAK`, sets retry bit 4 of `panel_link_flags`).
   - Assembles `0xf0` (14 B), `0xe0` (6 B), and `0xe1` (2 B) in `panel_rx_frame_buf` (`0xff2c18`), verifies the 8-bit sum checksum (`panel_rx_checksum` `0xff2492`), and dispatches:

@@ -96,15 +96,15 @@ public class ExportDecomp extends GhidraScript {
                     "apply mode expects 4 or 7 positional arguments, got " + positional.size()
                 );
             }
-            Address inlineDispatcher = null;
+            var inlineDispatchers = new LinkedHashSet<Address>();
             if (positional.size() == 7) {
-                inlineDispatcher = toAddr(Long.decode(positional.get(4)));
+                parseAddresses(positional.get(4), inlineDispatchers);
                 runScript("InlineH8sx.java", new String[] {
                     "recover", positional.get(4), positional.get(5), positional.get(2), positional.get(6)
                 });
             }
             var allowedNoReturn = new LinkedHashSet<Address>(configuredNoReturn);
-            if (inlineDispatcher != null) allowedNoReturn.add(inlineDispatcher);
+            allowedNoReturn.addAll(inlineDispatchers);
             if (currentProgram.getLanguageID().toString().startsWith("C6000:")) {
                 runScript("C674xFlow.java", new String[] { positional.get(1) });
             }
@@ -114,15 +114,15 @@ public class ExportDecomp extends GhidraScript {
             Files.writeString(Path.of(positional.get(3)), "PASS\n");
             return;
         }
-        Address inlineDispatcher = null;
+        var inlineDispatchers = new LinkedHashSet<Address>();
         if (positional.size() > 4) {
-            inlineDispatcher = toAddr(Long.decode(positional.get(4)));
+            parseAddresses(positional.get(4), inlineDispatchers);
             runScript("InlineH8sx.java", new String[] {
                 "recover", positional.get(4), positional.get(5), positional.get(2), positional.get(6)
             });
         }
         var allowedNoReturn = new LinkedHashSet<Address>(configuredNoReturn);
-        if (inlineDispatcher != null) allowedNoReturn.add(inlineDispatcher);
+        allowedNoReturn.addAll(inlineDispatchers);
         if (currentProgram.getLanguageID().toString().startsWith("C6000:")) {
             runScript("C674xFlow.java", new String[] { positional.get(0) });
         }
@@ -131,7 +131,7 @@ public class ExportDecomp extends GhidraScript {
         enforceNoReturn(allowedNoReturn);
         var named = nameFunctions(rows);
         var dir = Path.of(positional.get(1));
-        writeNoReturn(dir, named, allowedNoReturn, inlineDispatcher);
+        writeNoReturn(dir, named, allowedNoReturn, inlineDispatchers);
         writeExport(dir, Integer.parseInt(positional.get(2)), named);
         var usedAndCode = writeByteAccounting(dir, rows, bytesReport);
         writeCalls(dir, named);
@@ -302,7 +302,7 @@ public class ExportDecomp extends GhidraScript {
         Path dir,
         Map<Address, Row> named,
         Set<Address> allowedNoReturn,
-        Address inlineDispatcher
+        Set<Address> inlineDispatchers
     ) throws Exception {
         try (var out = Files.newBufferedWriter(dir.resolve("noreturn.tsv"))) {
             out.write("address\tname\tname_source\treason\n");
@@ -313,7 +313,7 @@ public class ExportDecomp extends GhidraScript {
                 if (!f.hasNoReturn()) continue;
                 var entry = f.getEntryPoint();
                 String reason;
-                if (entry.equals(inlineDispatcher)) {
+                if (inlineDispatchers.contains(entry)) {
                     reason = "inline_dispatcher";
                 } else if (allowedNoReturn.contains(entry)) {
                     reason = "settings";
@@ -353,6 +353,9 @@ public class ExportDecomp extends GhidraScript {
                 String status = result.isTimedOut() ? "timeout" : decompiled == null ? "failed" : "ok";
                 var body = status.equals("ok") ? decompiled.getC() :
                     "/* Decompilation " + status + " at " + address + ". */\n";
+                if (status.equals("ok") && (body.contains("halt_baddata(") || body.contains("halt_unimplemented("))) {
+                    status = "truncated";
+                }
                 var row = named.get(f.getEntryPoint());
                 String header = "";
                 if (row != null && !row.note().isEmpty()) {

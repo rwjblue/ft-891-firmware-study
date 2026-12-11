@@ -22,7 +22,7 @@ import ghidra.program.database.SpecExtension;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.data.ArrayDataType;
-import ghidra.program.model.data.UnsignedIntegerDataType;
+import ghidra.program.model.data.DWordDataType;
 import ghidra.program.model.data.UnsignedShortDataType;
 import ghidra.program.model.listing.Instruction;
 import ghidra.program.model.pcode.JumpTable;
@@ -45,10 +45,12 @@ public class InlineH8sx extends GhidraScript {
 
     @Override protected void run() throws Exception {
         var args = getScriptArgs();
-        var dispatcher = toAddr(Long.decode(args[1]));
-        var sites = scan(dispatcher, Integer.parseInt(args[2]));
+        var dispatchers = new ArrayList<Address>();
+        for (var token : args[1].split(",")) dispatchers.add(toAddr(Long.decode(token)));
+        check(dispatchers.size() <= 2, "Expected byte and optional word dispatcher");
+        var sites = scan(dispatchers, Integer.parseInt(args[2]));
         if (args[0].equals("protect")) {
-            protect(sites, dispatcher, args[3]);
+            protect(sites, dispatchers, args[3]);
         } else if (args[0].equals("recover")) {
             recover(sites, Integer.parseInt(args[3]), Path.of(args[4]));
         } else {
@@ -56,26 +58,31 @@ public class InlineH8sx extends GhidraScript {
         }
     }
 
-    private List<Site> scan(Address dispatcher, int expected) throws Exception {
+    private List<Site> scan(List<Address> dispatchers, int expected) throws Exception {
         var memory = currentProgram.getMemory();
-        var rom = memory.getBlock(dispatcher);
+        var rom = memory.getBlock(dispatchers.getFirst());
         var first = currentProgram.getImageBase().add(0x400); // after the vectors
         check(rom != null && rom.isInitialized() && rom.contains(first) &&
             memory.isBigEndian() && rom.getEnd().getOffset() <= 0xffffffL,
             "Expected initialized H8SX ROM");
         var stockCode = new AddressSet(first, rom.getEnd());
-        int jsr = 0x5e000000 | (int)dispatcher.getOffset(); // H8SX direct 24-bit JSR
+        var jsrs = new ArrayList<Integer>();
+        for (var dispatcher : dispatchers) {
+            check(stockCode.contains(dispatcher), "Dispatcher outside ROM");
+            jsrs.add(0x5e000000 | (int)dispatcher.getOffset());
+        }
         var sites = new ArrayList<Site>();
         tables = new AddressSet();
         for (long offset = first.getOffset(); offset + CALL_BYTES - 1 <= rom.getEnd().getOffset(); offset += 2) {
             monitor.checkCancelled();
             var call = toAddr(offset);
-            if (memory.getInt(call) != jsr) continue;
+            int variant = jsrs.indexOf(memory.getInt(call));
+            if (variant < 0) continue;
             var header = call.add(CALL_BYTES);
             check(rom.contains(header.add(HEADER_BYTES - 1)), "Truncated table at " + call);
             int count = Short.toUnsignedInt(memory.getShort(header)) + 1;
             var end = header.add(HEADER_BYTES + ENTRY_BYTES * (long)count);
-            check(count <= INDEX_VALUES && rom.contains(end.previous()), "Invalid table size at " + call);
+            check((variant == 1 || count <= INDEX_VALUES) && rom.contains(end.previous()), "Invalid table size at " + call);
             check(!tables.intersects(call, end.previous()), "Overlapping tables at " + call);
             var slots = new ArrayList<Address>();
             for (int i = 0; i < count; ++i) {
@@ -88,7 +95,7 @@ public class InlineH8sx extends GhidraScript {
             tables.add(header, end.previous());
         }
         check(sites.size() == expected, "Expected " + expected + " inline calls, found " + sites.size());
-        check(!tables.contains(dispatcher), "Dispatcher points into an inline table");
+        for (var dispatcher : dispatchers) check(!tables.contains(dispatcher), "Dispatcher points into an inline table");
         for (var site : sites) {
             check(!tables.contains(site.call()), "Inline call inside another table: " + site.call());
             for (var target : site.targets()) check(!tables.contains(target), "Handler inside table: " + target);
@@ -97,26 +104,31 @@ public class InlineH8sx extends GhidraScript {
         return sites;
     }
 
-    private void protect(List<Site> sites, Address dispatcher, String outOfRange) throws Exception {
+    private void protect(List<Site> sites, List<Address> dispatchers, String outOfRange) throws Exception {
         for (var site : sites) {
             // Deliberately use integers, not pointer-typed data. The verified
             // computed edges below are not evidence of standalone functions.
             createData(site.header(), UnsignedShortDataType.dataType);
             createData(site.header().add(HEADER_BYTES),
-                new ArrayDataType(UnsignedIntegerDataType.dataType, site.slots().size(), ENTRY_BYTES));
+                new ArrayDataType(DWordDataType.dataType, site.slots().size(), ENTRY_BYTES));
         }
-        disassembleAt(dispatcher, true);
-        var function = getFunctionAt(dispatcher);
-        if (function == null) function = createFunction(dispatcher, null);
-        check(function != null, "Cannot seed dispatcher at " + dispatcher);
-        function.setNoReturn(true); // neither path returns to the table bytes
-        new SpecExtension(currentProgram).addReplaceCompilerSpecExtension(fixup(outOfRange), monitor);
-        function.setCallFixup(FIXUP);
+        // Seed the shared word entry first so the byte prefix cannot absorb it.
+        for (int i = dispatchers.size() - 1; i >= 0; --i) {
+            var dispatcher = dispatchers.get(i);
+            String name = i == 0 ? FIXUP : FIXUP + "_u16";
+            disassembleAt(dispatcher, true);
+            var function = getFunctionAt(dispatcher);
+            if (function == null) function = createFunction(dispatcher, null);
+            check(function != null, "Cannot seed dispatcher at " + dispatcher);
+            function.setNoReturn(true); // neither path returns to the table bytes
+            new SpecExtension(currentProgram).addReplaceCompilerSpecExtension(fixup(outOfRange, name, i == 1), monitor);
+            function.setCallFixup(name);
+        }
         for (var site : sites) addEdges(site);
         for (var target : allTargets(sites)) disassembleAt(target, true);
     }
 
-    private String fixup(String outOfRange) {
+    private String fixup(String outOfRange, String name, boolean wide) {
         String bounds = switch (outOfRange) {
             case "return-to-parent" -> """
                 r2 = last - selector;
@@ -140,9 +152,9 @@ public class InlineH8sx extends GhidraScript {
                 local table:4 = *:4 er7;
                 er7 = er7 + 4;
                 er1 = table;
-                local selector:2 = zext(r0l);
+                local selector:2 = %s;
                 local last:2 = *:2 table;
-            """.formatted(FIXUP) + bounds + """
+            """.formatted(name, wide ? "r0" : "zext(r0l)") + bounds + """
                 er0 = zext(selector) * 4;
                 er1 = *:4 (table + 2 + er0);
                 goto [er1];

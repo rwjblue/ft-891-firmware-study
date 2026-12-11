@@ -29,7 +29,7 @@ REQUIRED_COUNTS = frozenset(
     }
 )
 OPTIONAL_COUNTS = frozenset(
-    {"inline_call_sites", "inline_handler_entries", "inline_switch_sites"}
+    {"truncated", "inline_call_sites", "inline_handler_entries", "inline_switch_sites"}
 )
 REQUIRED_BYTES = frozenset(
     {
@@ -135,8 +135,13 @@ def load(path, *, profile=None):
     counts = _check_nonneg_ints(
         raw.get("counts"), "counts", REQUIRED_COUNTS, OPTIONAL_COUNTS
     )
-    if counts["ok"] + counts["failed"] + counts["timeout"] != counts["functions"]:
-        raise ValueError(f"{path}: ok + failed + timeout must equal functions")
+    if (
+        counts["ok"] + counts.get("truncated", 0) + counts["failed"] + counts["timeout"]
+        != counts["functions"]
+    ):
+        raise ValueError(
+            f"{path}: ok + truncated + failed + timeout must equal functions"
+        )
     if counts["map_named"] > counts["functions"]:
         raise ValueError(f"{path}: map_named exceeds functions")
     if counts["top_called_named"] > counts["top_called_total"]:
@@ -414,7 +419,12 @@ def format_report(*, board=None, root=ROOT):
         lines.append(f"  static snapshot ({freshness}, Ghidra {snap.ghidra_version}):")
         lines.append(
             f"    decompile health: {sc['ok']:,}/{sc['functions']:,} ok "
-            f"({sc['failed']} failed, {sc['timeout']} timeout, {sc['warnings']} warnings)"
+            + (
+                f"({sc['truncated']} truncated, "
+                if "truncated" in sc
+                else "(truncation not measured, "
+            )
+            + f"{sc['failed']} failed, {sc['timeout']} timeout, {sc['warnings']} warnings)"
         )
         if "inline_call_sites" in sc:
             lines.append(

@@ -18,7 +18,10 @@ class ProgressTests(unittest.TestCase):
             with self.subTest(board=board):
                 self.assertEqual(snap.counts["failed"], 0)
                 self.assertEqual(snap.counts["timeout"], 0)
-                self.assertEqual(snap.counts["ok"], snap.counts["functions"])
+                self.assertEqual(
+                    snap.counts["ok"] + snap.counts.get("truncated", 0),
+                    snap.counts["functions"],
+                )
                 self.assertGreater(snap.counts["functions"], 0)
 
     def test_snapshot_from_synthetic_export_round_trips_cleanly(self):

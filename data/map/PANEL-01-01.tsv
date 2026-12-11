@@ -1,6 +1,6 @@
 address	size	kind	name	evidence	source	note
 0x11be	4	code	startup_draw_call	stock-binary	data/reconstruction.toml	Unchanged stock call before the startup flush.
-0x1a00		code	render_fixture_window	stock-binary	ft891study/splashproof.py	Start of the copied render window, not a single routine extent.
+0x1a00		label	render_fixture_window	stock-binary	ft891study/splashproof.py	Start of the copied render window, not a single routine extent.
 0x1fca	12	data	indicator_on_descriptor	stock-binary	ft891study/splashcallsign.py	Descriptor for the lit indicator.
 0x1fd6	12	data	indicator_off_descriptor	stock-binary	ft891study/splashcallsign.py	Descriptor for the blank indicator.
 0x1fdc	4	data	indicator_off_pointer	stock-binary	ft891study/splashcallsign.py	Source pointer within the off descriptor; changed by the callsign build.

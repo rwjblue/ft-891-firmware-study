@@ -6,5 +6,6 @@ module = "http:ft891-h8"
 
 [inline_dispatcher]
 address = 0x2a6aa
-call_sites = 143
+word_address = 0x2a6ac
+call_sites = 144
 out_of_range = "return-to-parent"

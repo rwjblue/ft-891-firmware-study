@@ -66,7 +66,7 @@ Per-board Ghidra settings live in [`data/ghidra/MAIN-01-10.toml`](../data/ghidra
 | `calling_convention` | Default convention (`__stdcall`, `__regparam2`, `__regparam3`, or `default`). |
 | `module` | Mise processor-module tool key (`http:ft891-h8` or `http:ft891-c6000`). |
 | `non_returning` *(optional)* | List of hex addresses explicitly allowed to be non-returning (in addition to `inline_dispatcher.address`). |
-| `[inline_dispatcher]` *(optional)* | `address`, expected `call_sites` count, and `out_of_range` policy (`"return-to-parent"` or `"last-entry"`). |
+| `[inline_dispatcher]` *(optional)* | `address` (byte selector), optional `word_address` (16-bit selector), combined expected `call_sites` count, and `out_of_range` policy (`"return-to-parent"` or `"last-entry"`). |
 
 ### DSP 02-05 boot table and C674x setup
 
@@ -128,7 +128,7 @@ All files are sorted and free of timestamps so repeated exports from the same st
 
 - `0xXX/0xXXXXXX.c` (or `0xXXXX/0xXXXXXXXX.c` for 32-bit addresses such as DSP `0x1180/0x11802200.c`) — one decompiled C file per discovered function (mapped functions carry their map `note` as a leading comment; failed or timed-out functions get a placeholder).
 - `MANIFEST.toml` — pins the study commit, decoded image and map digests, tool versions, settings, `[counts]`, used-flash `[bytes]` accounting, `[references]` naming shares, and decompiler `[warnings]` grouped by kind.
-- `functions.tsv` — index of every function by address, size, name, `name_source` (`map` or `ghidra`), distinct callers, status (`ok`/`timeout`/`failed`), and relative `.c` path.
+- `functions.tsv` — index of every function by address, size, name, `name_source` (`map` or `ghidra`), distinct callers, status (`ok`/`truncated`/`timeout`/`failed`; `truncated` retains partial output containing a bad-data or unimplemented halt), and relative `.c` path.
 - `noreturn.tsv` — every function treated as non-returning (`inline_dispatcher`, `settings`, or `thunk:0x...`).
 - `undefined.tsv` — contiguous undefined byte ranges inside used flash (`decoded_bytes - free`).
 - `calls.tsv` — resolved calls and inter-function tail jumps with caller/callee names and `callee_source`.
@@ -152,14 +152,14 @@ Stock MAIN and PANEL firmware both use a helper routine to dispatch computed swi
 
 | Stock board | Dispatcher | Direct calls with checked inline tables | Selector above the last entry |
 | --- | ---: | ---: | --- |
-| MAIN `01-10` | `0x2a6aa` | 143 (2,090 handler entries; 141 switches recovered) | Returns to the caller's caller (`return-to-parent`) |
+| MAIN `01-10` | `0x2a6aa` (R0L), `0x2a6ac` (R0) | 144 (143 byte selectors plus the 226-entry word switch at `0xd99c`) | Returns to the caller's caller (`return-to-parent`) |
 | PANEL `01-01` | `0x8e00` | 3 (23 handler entries; 3 switches recovered) | Takes the final table entry (`last-entry`) |
 
 [fventuri's MAIN notes](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/MAIN_FIRMWARE_ANALYSIS.md#L720) and [PANEL notes](https://github.com/fventuri/ft891-internals/blob/156933cc63c55f244a45c2d22953d5cfb19d82d6/PANEL_FIRMWARE_ANALYSIS.md) gave the entry addresses. Pinned stock-binary inspection confirmed both formats use the same maximum-index and 32-bit address fields, and CPU-only runs at MAIN `0xd242` and PANEL `0x2916` confirmed the different out-of-range behavior.
 
 During both `ghidra-project` (default mapped mode) and `decomp-export`:
 
-- `InlineH8sx.java` marks every checked table as integer data before auto-analysis, marks the dispatcher non-returning, attaches a Ghidra call fixup (`ft891_inline_dispatch`), and adds explicit computed edges to every verified handler.
+- `InlineH8sx.java` marks every checked table as integer data before auto-analysis, marks the dispatcher non-returning, attaches a Ghidra call fixup (`ft891_inline_dispatch` or `ft891_inline_dispatch_u16`), and adds explicit computed edges to every verified handler.
 - After auto-analysis, `InlineH8sx.java recover` adds explicit jump-table overrides for switches the decompiler did not recover automatically. (A one-destination table need not render as a C `switch`.)
 - An address immediately after an inline table is **not** assumed to belong to the caller — for example, MAIN's table for `0xd242` ends at `0xd2c8`, which is the separate target of `0xcfa2`. Only checked case edges and normal instruction flow are followed.
 

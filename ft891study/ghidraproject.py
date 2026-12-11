@@ -25,9 +25,13 @@ class InlineDispatcher:
     address: int
     call_sites: int
     out_of_range: str
+    word_address: int | None = None
 
     def args(self):
-        return f"{self.address:#x}", str(self.call_sites), self.out_of_range
+        addresses = f"{self.address:#x}"
+        if self.word_address is not None:
+            addresses += f",{self.word_address:#x}"
+        return addresses, str(self.call_sites), self.out_of_range
 
 
 @dataclass(frozen=True)
@@ -50,6 +54,8 @@ class BoardSettings:
         addrs = set(self.non_returning)
         if self.inline_dispatcher is not None:
             addrs.add(self.inline_dispatcher.address)
+            if self.inline_dispatcher.word_address is not None:
+                addrs.add(self.inline_dispatcher.word_address)
         return tuple(sorted(addrs))
 
     def non_returning_arg(self):

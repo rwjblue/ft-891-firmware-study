@@ -12,20 +12,24 @@ mise run study progress
 
 A single "percent complete" number would be misleading in firmware reverse engineering. This study tracks four distinct dimensions and never conflates them:
 
-1. **Mechanical decompilation** — Can Ghidra disassemble every function and decompile it to C without failures or timeouts, with inline jump tables resolved? *(Snapshot counts from private `MANIFEST.toml`, checked in under [`data/progress/`](../data/progress/).)*
+1. **Mechanical decompilation** — Can Ghidra disassemble every function and decompile it to C without truncation, failures or timeouts, with inline jump tables resolved? *(Snapshot counts from private `MANIFEST.toml`, checked in under [`data/progress/`](../data/progress/).)*
 2. **Symbol mapping & naming** — How many functions, RAM variables, I/O registers, and data tables have original names recorded in [`data/map/`](../data/map/)? *(Measured live by `mise run study map --coverage` and milestone snapshots in `data/progress/`.)*
 3. **Behavioral reconstruction & CPU simulation** — Which routines have been reimplemented in original H8 C and verified against stock code in the H8SX simulator? *(Tracked in [`data/reconstruction.toml`](../data/reconstruction.toml) and the case studies.)*
 4. **On-radio bench verification (`bench`)** — What has actually been observed on a physical FT-891? *(Currently **0 map rows** across all three boards.)*
 
 ## Board-by-board summary
 
-*Static analysis snapshot baselines: MAIN at commit `406b17f3` (100% MAIN function, RAM & ROM lookup-table naming + 129 `cpu`-verified symbols; matches current MAIN map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), PANEL at commit `406b17f3` (100% PANEL function, RAM & genuine ROM table/font/artwork naming + 49 `cpu`-verified symbols; matches current PANEL map, Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `b14fd0ee` (100% DSP function, genuine RAM & flash-ref naming; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
+*Static analysis snapshot baselines: MAIN at commit `406b17f3` (100% MAIN function, RAM & ROM lookup-table naming + 129 `cpu`-verified symbols; Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), PANEL at commit `406b17f3` (100% PANEL function, RAM & genuine ROM table/font/artwork naming + 49 `cpu`-verified symbols; Ghidra 12.2, `http:ft891-h8` v1.1.0-ghidra12.2), and DSP at commit `b14fd0ee` (100% DSP function, genuine RAM & flash-ref naming; matches current DSP map, Ghidra 12.2, `http:ft891-c6000` v1.3.0-ghidra12.2), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
+
+A local verification run with both dispatcher widths found 144 MAIN calls and 142 recognized switches. MAIN returned 1,352 functions and PANEL 168, with no halt markers. DSP returned 277, **one truncated** at `0x1180c240`. Naming coverage is independent of these checks.
+
+The table below uses historical snapshots. They counted returned output even when Ghidra stopped at bad data or an unimplemented operation. New exports report those functions separately as `truncated` and retain their partial output. MAIN now checks a 144th inline call (`0xd99c` → `0x2a6ac`, 16-bit selector); PANEL `0x001a00` is a fixture boundary, not a function seed.
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
 | Stock archive member | `AH065_M_V0110.SFL` (546,612 B) | `AH065_P_V0101.SFL` (140,014 B) | `AH065_V0205.dat` (124,260 B) |
 | Decoded image / Used bytes | 393,216 B / 192,814 B (49.0%) | 393,216 B / 50,743 B (12.9%) | 262,144 B L2 / 124,180 B (47.4%) |
-| **Mechanical decompile health** | **1,352 / 1,352 ok (100%)** | **169 / 169 ok (100%)** | **277 / 277 ok (100%)** |
+| Output returned (legacy; truncation not measured) | 1,352 | 169 | 277 |
 | Inline jump-table dispatchers | 143 call sites checked (141 switches) | 3 call sites checked (3 switches) | N/A |
 | Decompiler warnings (total / expected call-fixups\*) | 352 / 113 | 25 / 3 | 2,392‡ / 0 |
 | **Functions named in `data/map/`** | **1,352 / 1,352 (100.0%)** | **169 / 169 (100.0%)** | **277 / 277 (100.0%)** |
@@ -59,7 +63,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 
 | Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **MAIN 01-10** | 373 | 2,278 | 129 | 0 | 35\* | 2,815 |
+| **MAIN 01-10** | 373 | 2,280 | 129 | 0 | 35\* | 2,817 |
 | **PANEL 01-01** | 373 | 416 | 49 | 0 | 1\* | 839 |
 | **DSP 02-05** | 52 | 683 | 0 | 0 | 0 | 735 |
 
