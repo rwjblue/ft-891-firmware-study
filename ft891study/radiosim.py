@@ -133,7 +133,19 @@ class _CStatus(ctypes.Structure):
         ("fc50_wait_active", ctypes.c_uint8),
         ("sidetone_hz", ctypes.c_uint16),
         ("rf_scope_enabled", ctypes.c_uint8),
+        ("fc50_matched", ctypes.c_uint8),
+        ("fc50_bypassed", ctypes.c_uint8),
+        ("fc50_swr10", ctypes.c_uint8),
+        ("fc50_mem_count", ctypes.c_uint8),
+        ("atas_attached", ctypes.c_uint8),
+        ("atas_motor_dir", ctypes.c_uint8),
+        ("atas_swr10", ctypes.c_uint8),
+        ("atas_overcurrent", ctypes.c_uint8),
         ("_pad_tail", ctypes.c_uint8),
+        ("fc50_tune_count", ctypes.c_uint32),
+        ("atas_pos_um", ctypes.c_int32),
+        ("atas_target_um", ctypes.c_int32),
+        ("atas_move_ms", ctypes.c_uint32),
     ]
 
 
@@ -210,6 +222,18 @@ class SimStatus:
     fc50_wait_active: bool = False
     sidetone_hz: int = 0
     rf_scope_enabled: bool = False
+    fc50_matched: bool = False
+    fc50_bypassed: bool = False
+    fc50_swr10: int = 0
+    fc50_mem_count: int = 0
+    fc50_tune_count: int = 0
+    atas_attached: bool = False
+    atas_motor_dir: int = 0
+    atas_pos_um: int = 0
+    atas_target_um: int = 0
+    atas_swr10: int = 0
+    atas_overcurrent: bool = False
+    atas_move_ms: int = 0
 
     @property
     def tx_led(self) -> bool:
@@ -357,6 +381,22 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_set_cw_key.restype = None
     lib.ft891_sim_set_fc50.argtypes = [vp, ctypes.c_int, ctypes.c_uint32]
     lib.ft891_sim_set_fc50.restype = None
+    lib.ft891_sim_set_fc50_load.argtypes = [
+        vp,
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+        ctypes.c_uint32,
+    ]
+    lib.ft891_sim_set_fc50_load.restype = None
+    lib.ft891_sim_set_atas.argtypes = [
+        vp,
+        ctypes.c_int,
+        ctypes.c_int32,
+        ctypes.c_uint8,
+        ctypes.c_uint32,
+        ctypes.c_int,
+    ]
+    lib.ft891_sim_set_atas.restype = None
     lib.ft891_sim_set_rf_scope.argtypes = [vp, ctypes.c_int]
     lib.ft891_sim_set_rf_scope.restype = None
     lib.ft891_sim_set_wdt_timeout.argtypes = [vp, ctypes.c_uint32, ctypes.c_uint32]
@@ -618,6 +658,60 @@ class RadioSim:
             self._check_open(), int(bool(attached)), int(wait_ms)
         )
 
+    def set_fc50_load(
+        self,
+        *,
+        antenna_swr10: int = 32,
+        matched_swr10: int = 11,
+        tune_ms: int = 800,
+    ) -> None:
+        """Configure virtual FC-50 antenna load and relay-matching dynamics.
+
+        Setting ``antenna_swr10=0`` disables dynamic SWR feedback and restores
+        manual ``set_meters(rev_power=...)`` passthrough.
+        """
+        if not (0 <= antenna_swr10 <= 99):
+            raise ValueError(f"antenna_swr10 {antenna_swr10} out of range 0..99")
+        if not (0 <= matched_swr10 <= 99):
+            raise ValueError(f"matched_swr10 {matched_swr10} out of range 0..99")
+        if tune_ms < 0:
+            raise ValueError(f"FC-50 tune_ms {tune_ms} must be >= 0")
+        self._lib.ft891_sim_set_fc50_load(
+            self._check_open(),
+            int(antenna_swr10),
+            int(matched_swr10),
+            int(tune_ms),
+        )
+
+    def set_atas(
+        self,
+        *,
+        attached: bool = True,
+        pos_um: int = -1,
+        min_swr10: int = 12,
+        coast_ms: int = 45,
+        overcurrent: bool = False,
+    ) -> None:
+        """Attach/configure the virtual ATAS-120A motorized whip antenna.
+
+        ``pos_um`` is the mechanical extension in micrometers (0..500000); pass
+        ``-1`` to keep the current mechanical position.
+        """
+        if pos_um < -1 or pos_um > 500000:
+            raise ValueError(f"ATAS pos_um {pos_um} out of range -1..500000")
+        if not (10 <= min_swr10 <= 99):
+            raise ValueError(f"ATAS min_swr10 {min_swr10} out of range 10..99")
+        if coast_ms < 0:
+            raise ValueError(f"ATAS coast_ms {coast_ms} must be >= 0")
+        self._lib.ft891_sim_set_atas(
+            self._check_open(),
+            int(bool(attached)),
+            int(pos_um),
+            int(min_swr10),
+            int(coast_ms),
+            int(bool(overcurrent)),
+        )
+
     def set_rf_scope(self, enabled: bool) -> None:
         """Enable or disable synthetic HF RF signals on MAIN AN3 during spectrum sweeps."""
         self._lib.ft891_sim_set_rf_scope(self._check_open(), int(bool(enabled)))
@@ -755,6 +849,18 @@ class RadioSim:
             fc50_wait_active=bool(raw.fc50_wait_active),
             sidetone_hz=raw.sidetone_hz,
             rf_scope_enabled=bool(raw.rf_scope_enabled),
+            fc50_matched=bool(raw.fc50_matched),
+            fc50_bypassed=bool(raw.fc50_bypassed),
+            fc50_swr10=raw.fc50_swr10,
+            fc50_mem_count=raw.fc50_mem_count,
+            fc50_tune_count=raw.fc50_tune_count,
+            atas_attached=bool(raw.atas_attached),
+            atas_motor_dir=raw.atas_motor_dir,
+            atas_pos_um=raw.atas_pos_um,
+            atas_target_um=raw.atas_target_um,
+            atas_swr10=raw.atas_swr10,
+            atas_overcurrent=bool(raw.atas_overcurrent),
+            atas_move_ms=raw.atas_move_ms,
         )
 
     def dsp_summary(self) -> DspSummary:

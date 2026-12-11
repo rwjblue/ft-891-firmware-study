@@ -664,9 +664,13 @@
               <span>RF/SQL</span>
               <button type="button" id="btn-rfsql-up" class="fp-btn" disabled>+</button>
             </div>
-            <label class="toggle small" title="Attach virtual FC-50 external tuner on MAIN SCI6 (emits WAIT banner on band/tune commands)">
+            <label class="toggle small" title="Attach virtual FC-50 external tuner on MAIN SCI6 (emits WAIT banner, matches antenna SWR on tune, and stores 32-slot frequency memories)">
               <input id="chk-fc50" type="checkbox" />
               Virtual FC-50 Tuner
+            </label>
+            <label class="toggle small" title="Attach virtual ATAS-120A motorized antenna (models resonant whip extension, sharp 40 m vs. broad 20 m SWR valleys, and motor coast inertia)">
+              <input id="chk-atas" type="checkbox" />
+              Virtual ATAS-120A
             </label>
           </div>
         </section>

@@ -821,6 +821,42 @@ class RadioSimTests(unittest.TestCase):
             sim.set_rf_scope(True)
             self.assertTrue(sim.status().rf_scope_enabled)
 
+            # Virtual FC-50 load & Virtual ATAS-120A API + validation + status telemetry
+            with self.assertRaises(ValueError):
+                sim.set_fc50_load(antenna_swr10=100)
+            with self.assertRaises(ValueError):
+                sim.set_fc50_load(tune_ms=-1)
+            with self.assertRaises(ValueError):
+                sim.set_atas(pos_um=500001)
+            with self.assertRaises(ValueError):
+                sim.set_atas(min_swr10=9)
+            with self.assertRaises(ValueError):
+                sim.set_atas(coast_ms=-1)
+
+            sim.set_fc50_load(antenna_swr10=32, matched_swr10=11, tune_ms=500)
+            st_fc = sim.status()
+            self.assertEqual(st_fc.fc50_swr10, 32)
+            self.assertEqual(st_fc.fc50_mem_count, 0)
+            self.assertEqual(st_fc.fc50_tune_count, 0)
+            self.assertFalse(st_fc.fc50_matched)
+
+            sim.set_atas(
+                attached=True,
+                pos_um=290000,
+                min_swr10=12,
+                coast_ms=45,
+                overcurrent=True,
+            )
+            st_at = sim.status()
+            self.assertTrue(st_at.atas_attached)
+            self.assertEqual(st_at.atas_pos_um, 290000)
+            self.assertEqual(st_at.atas_target_um, 290000)
+            self.assertEqual(st_at.atas_swr10, 12)
+            self.assertTrue(st_at.atas_overcurrent)
+            self.assertEqual(st_at.atas_motor_dir, 0)
+            sim.set_atas(attached=False, overcurrent=False)
+            self.assertFalse(sim.status().atas_attached)
+
             # Enable strict MAIN WDT timeout -> must raise SimFaultError with status=5
             sim.set_wdt_timeout(main_ms=5, panel_ms=0)
             with self.assertRaises(SimFaultError) as ctx:

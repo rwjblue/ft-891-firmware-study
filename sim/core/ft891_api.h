@@ -57,7 +57,19 @@ struct ft891_sim_status {
     uint8_t fc50_wait_active;
     uint16_t sidetone_hz;
     uint8_t rf_scope_enabled;
+    uint8_t fc50_matched;
+    uint8_t fc50_bypassed;
+    uint8_t fc50_swr10;
+    uint8_t fc50_mem_count;
+    uint8_t atas_attached;
+    uint8_t atas_motor_dir;
+    uint8_t atas_swr10;
+    uint8_t atas_overcurrent;
     uint8_t _pad_tail;
+    uint32_t fc50_tune_count;
+    int32_t atas_pos_um;
+    int32_t atas_target_um;
+    uint32_t atas_move_ms;
 };
 
 struct ft891_sim_dsp_summary {
@@ -112,6 +124,16 @@ FT891_API void ft891_sim_set_af_pot(struct ft891_sim *sim, uint8_t val);
 FT891_API void ft891_sim_set_ptt(struct ft891_sim *sim, int mic_ptt, int data_ptt);
 FT891_API void ft891_sim_set_cw_key(struct ft891_sim *sim, int dot, int dash, int tx_req);
 FT891_API void ft891_sim_set_fc50(struct ft891_sim *sim, int attached, uint32_t wait_ms);
+FT891_API void ft891_sim_set_fc50_load(struct ft891_sim *sim,
+                                       uint8_t antenna_swr10,
+                                       uint8_t matched_swr10,
+                                       uint32_t tune_ms);
+FT891_API void ft891_sim_set_atas(struct ft891_sim *sim,
+                                  int attached,
+                                  int32_t pos_um,
+                                  uint8_t min_swr10,
+                                  uint32_t coast_ms,
+                                  int overcurrent);
 FT891_API void ft891_sim_set_rf_scope(struct ft891_sim *sim, int enabled);
 FT891_API void ft891_sim_set_wdt_timeout(struct ft891_sim *sim,
                                          uint32_t main_timeout_ms,

@@ -180,6 +180,38 @@ WASM_EXPORT void wasm_set_fc50(uint32_t slot, int32_t attached, uint32_t wait_ms
     }
 }
 
+WASM_EXPORT void wasm_set_fc50_load(uint32_t slot,
+                                    uint32_t antenna_swr10,
+                                    uint32_t matched_swr10,
+                                    uint32_t tune_ms)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_fc50_load(b,
+                                  (uint8_t)(antenna_swr10 & 0xffu),
+                                  (uint8_t)(matched_swr10 & 0xffu),
+                                  tune_ms);
+    }
+}
+
+WASM_EXPORT void wasm_set_atas(uint32_t slot,
+                               int32_t attached,
+                               int32_t pos_um,
+                               uint32_t min_swr10,
+                               uint32_t coast_ms,
+                               int32_t overcurrent)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_atas(b,
+                             attached ? 1 : 0,
+                             pos_um,
+                             (uint8_t)(min_swr10 & 0xffu),
+                             coast_ms,
+                             overcurrent ? 1 : 0);
+    }
+}
+
 WASM_EXPORT void wasm_set_rf_scope(uint32_t slot, int32_t enabled)
 {
     struct ft891_board *b = slot_board(slot);
@@ -352,7 +384,10 @@ WASM_EXPORT uint32_t wasm_get_dsp_field(uint32_t slot, uint32_t field_id)
  *   3=panel_wdt_max_gap_ms, 4=main_wdt_overflows, 5=panel_wdt_overflows,
  *   6=main_wdt_enabled, 7=panel_wdt_enabled, 8=fc50_attached,
  *   9=fc50_wait_active, 10=fc50_cmd_count, 11=main_kinsns,
- *   12=panel_kinsns, 13=panel_adc_an0
+ *   12=panel_kinsns, 13=panel_adc_an0, 14=sidetone_hz, 15=rf_scope_enabled,
+ *   16=fc50_matched, 17=fc50_bypassed, 18=fc50_swr10, 19=fc50_mem_count,
+ *   20=fc50_tune_count, 21=atas_attached, 22=atas_motor_dir, 23=atas_pos_um,
+ *   24=atas_target_um, 25=atas_swr10, 26=atas_overcurrent, 27=atas_move_ms
  */
 WASM_EXPORT uint32_t wasm_get_board_field(uint32_t slot, uint32_t field_id)
 {
@@ -377,6 +412,18 @@ WASM_EXPORT uint32_t wasm_get_board_field(uint32_t slot, uint32_t field_id)
     case 13u: return b->panel_adc_an0;
     case 14u: return ft891_board_sidetone_hz(b);
     case 15u: return b->rf_scope_enabled;
+    case 16u: return b->fc50.matched;
+    case 17u: return b->fc50.bypassed;
+    case 18u: return b->fc50.swr10;
+    case 19u: return b->fc50.mem_count;
+    case 20u: return b->fc50.tune_count;
+    case 21u: return b->atas.attached;
+    case 22u: return b->atas.motor_dir;
+    case 23u: return (uint32_t)b->atas.pos_um;
+    case 24u: return (uint32_t)b->atas.target_um;
+    case 25u: return b->atas.swr10;
+    case 26u: return b->atas.overcurrent;
+    case 27u: return b->atas.move_ms;
     default:  return 0u;
     }
 }

@@ -185,10 +185,29 @@ async function testWasmDualSlot() {
   w.wasm_set_af_pot(0, 0xb2);
   assert.equal(w.wasm_get_board_field(0, 13), 0xb2);
   w.wasm_set_fc50(0, 1, 250);
+  w.wasm_set_fc50_load(0, 32, 11, 600);
   assert.equal(w.wasm_get_board_field(0, 8), 1); // fc50_attached
   assert.equal(w.wasm_get_board_field(0, 9), 0); // fc50_wait_active
+  assert.equal(w.wasm_get_board_field(0, 16), 0); // fc50_matched
+  assert.equal(w.wasm_get_board_field(0, 18), 32); // fc50_swr10
+  assert.equal(w.wasm_get_board_field(0, 19), 0); // fc50_mem_count
+  assert.equal(w.wasm_get_board_field(0, 20), 0); // fc50_tune_count
+  w.wasm_set_fc50_load(0, 0, 11, 600);
   w.wasm_set_fc50(0, 0, 0);
   assert.equal(w.wasm_get_board_field(0, 8), 0);
+
+  // Virtual ATAS-120A exports & telemetry fields (21..27)
+  w.wasm_set_atas(0, 1, 290000, 12, 45, 1);
+  assert.equal(w.wasm_get_board_field(0, 21), 1); // atas_attached
+  assert.equal(w.wasm_get_board_field(0, 22), 0); // atas_motor_dir
+  assert.equal(w.wasm_get_board_field(0, 23), 290000); // atas_pos_um
+  assert.equal(w.wasm_get_board_field(0, 24), 290000); // atas_target_um (default 14.2 MHz)
+  assert.equal(w.wasm_get_board_field(0, 25), 12); // atas_swr10
+  assert.equal(w.wasm_get_board_field(0, 26), 1); // atas_overcurrent
+  assert.equal(w.wasm_get_board_field(0, 27), 0); // atas_move_ms
+  w.wasm_set_atas(0, 0, -1, 12, 45, 0);
+  assert.equal(w.wasm_get_board_field(0, 21), 0);
+  assert.equal(w.wasm_get_board_field(0, 26), 0);
   w.wasm_set_cw_key(0, 1, 0, 0);
   w.wasm_set_cw_key(0, 0, 0, 0);
   w.wasm_turn_enc3(0, 3);
@@ -671,6 +690,7 @@ function testControlsMetaAndKeyboard() {
   assert.equal(fc50Patched.sublabel, "WAIT DEFER");
   assert.match(fc50Patched.patched, /WAIT/);
   assert.equal(getControlInfo("fc50", empty).modEnhanced, false);
+  assert.equal(getControlInfo("atas", rec).sublabel, "40m–6m WHIP");
   assert.equal(getControlInfo("cw-dot", rec).sublabel, "IO_PORT2");
   assert.equal(getControlInfo("cw-dash", rec).label, "CW Dash Paddle");
   assert.equal(getControlInfo("rfsql", rec).sublabel, "ENC3");

@@ -713,6 +713,195 @@ static void test_wdt_cw_enc3_and_fc50(void)
     free(b);
 }
 
+static void test_sci6_send_frame(struct ft891_board *b, uint8_t b0, uint8_t b1, uint8_t b2)
+{
+    uint8_t bytes[3];
+    unsigned i;
+    bytes[0] = b0;
+    bytes[1] = b1;
+    bytes[2] = b2;
+    for (i = 0u; i < 3u; ++i) {
+        b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xfff613u, bytes[i]); /* TDR_6 */
+        b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xfff614u, 0x00u);    /* clear TDRE */
+    }
+}
+
+static void test_virtual_atas_and_fc50_load(void)
+{
+    struct ft891_board *b = calloc(1u, sizeof(*b));
+    uint8_t rom[0x0500];
+    int32_t pos_40m;
+    int32_t pos_20m;
+    int32_t pos_6m;
+    uint8_t swr_40m_off;
+    uint8_t swr_20m_off;
+    int32_t pos_before_stop;
+    int32_t pos_after_coast;
+    uint8_t rev_high;
+    uint8_t rev_matched;
+    CHECK(b != NULL);
+
+    memset(rom, 0xff, sizeof(rom));
+    put_be32(rom, 0x0000u, 0x00000400u);
+    rom[0x0400u] = 0x40u; /* bra . (idle loop) */
+    rom[0x0401u] = 0xfeu;
+
+    ft891_board_init(b);
+    ft891_board_load_main_flash(b, rom, sizeof(rom));
+    ft891_board_load_panel_flash(b, rom, sizeof(rom));
+    ft891_board_reset(b);
+
+    /* 1. ATAS resonance curve is strictly monotonic from 40 m -> 20 m -> 6 m */
+    pos_40m = ft891_atas_resonant_pos_um(7100000u);
+    pos_20m = ft891_atas_resonant_pos_um(14200000u);
+    pos_6m = ft891_atas_resonant_pos_um(50100000u);
+    CHECK(pos_40m > pos_20m);
+    CHECK(pos_20m > pos_6m);
+    CHECK(ft891_atas_compute_swr10(pos_40m, 7100000u, 12u) == 12u);
+    CHECK(ft891_atas_compute_swr10(pos_20m, 14200000u, 15u) == 15u);
+
+    /* Sharp 40 m valley vs. broad 20 m valley at identical 1.5 mm offset */
+    swr_40m_off = ft891_atas_compute_swr10(pos_40m + 1500, 7100000u, 12u);
+    swr_20m_off = ft891_atas_compute_swr10(pos_20m + 1500, 14200000u, 12u);
+    CHECK(swr_40m_off > 50u);
+    CHECK(swr_20m_off < 20u);
+
+    /* 2. ATAS motor drive gated on bias-T flag (0xff2054 bit 0), DAC ch10 (0xff245f) */
+    ft891_board_set_atas(b, 1, pos_40m - 5000, 12u, 45u, 0);
+    put_be32(b->main_mcu.ram, 0x23a6u, 7100000u); /* synth_tx_effective_hz */
+    b->main_mcu.ram[0x245fu] = 0xffu; /* early boot 0xff cache fill with bit 0 = 0 */
+    b->main_mcu.ram[0x2054u] = 0x00u;
+    CHECK(ft891_board_step_ms(b, 20u) == 0);
+    CHECK(b->atas.pos_um == pos_40m - 5000);
+    CHECK(b->atas.motor_dir == FT891_ATAS_MOTOR_STOP);
+    CHECK(b->atas.move_ms == 0u);
+
+    /* Enable bias-T + UP (0xff): whip extends and accelerates */
+    b->main_mcu.ram[0x2054u] = 0x01u;
+    CHECK(ft891_board_step_ms(b, 100u) == 0);
+    CHECK(b->atas.motor_dir == FT891_ATAS_MOTOR_UP);
+    CHECK(b->atas.pos_um > pos_40m - 5000);
+    CHECK(b->atas.move_ms == 100u);
+
+    /* Write 0x60 idle stop voltage: motor brakes with 45 ms coast inertia */
+    pos_before_stop = b->atas.pos_um;
+    b->main_mcu.ram[0x245fu] = 0x60u;
+    CHECK(ft891_board_step_ms(b, 60u) == 0);
+    pos_after_coast = b->atas.pos_um;
+    CHECK(b->atas.motor_dir == FT891_ATAS_MOTOR_STOP);
+    CHECK(pos_after_coast > pos_before_stop); /* coasted past brake command */
+    CHECK(ft891_board_step_ms(b, 20u) == 0);
+    CHECK(b->atas.pos_um == pos_after_coast); /* now fully stopped */
+
+    /* DOWN (0x51): whip retracts */
+    b->main_mcu.ram[0x245fu] = 0x51u;
+    CHECK(ft891_board_step_ms(b, 100u) == 0);
+    CHECK(b->atas.motor_dir == FT891_ATAS_MOTOR_DOWN);
+    CHECK(b->atas.pos_um < pos_after_coast);
+    b->main_mcu.ram[0x245fu] = 0x00u;
+    b->main_mcu.ram[0x2054u] = 0x00u;
+    CHECK(ft891_board_step_ms(b, 60u) == 0);
+
+    /* 3. IO_PORTA (0xffff49) bit 7 overcurrent fault flag */
+    CHECK((b->main_mcu.cpu.bus.read8(b->main_mcu.cpu.bus.ctx, 0xffff49u) & 0x80u) == 0u);
+    ft891_board_set_atas(b, 1, -1, 12u, 45u, 1);
+    CHECK((b->main_mcu.cpu.bus.read8(b->main_mcu.cpu.bus.ctx, 0xffff49u) & 0x80u) == 0x80u);
+    ft891_board_set_atas(b, 1, pos_40m, 12u, 45u, 0);
+    CHECK((b->main_mcu.cpu.bus.read8(b->main_mcu.cpu.bus.ctx, 0xffff49u) & 0x80u) == 0u);
+
+    /* 4. TX ADC dynamic SWR feedback from ATAS (inverts rev_pwr_cal scale) */
+    b->main_mcu.ram[0x23afu] = 0u;    /* synth_tx_pwr_band_group = 0 */
+    b->main_mcu.ram[0x8c77u] = 0x80u; /* unity calibration scale (128/128) */
+    b->main_mcu.ram[0x2011u] = 0x80u; /* wait_display_flags TX active */
+    b->adc_fwd_power = 0x80u;
+    /* At exact resonance (1.2:1): rev ~ 128*(2/22) ~= 12 on AN1 (ADDRB @ 0xffff92) */
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u); /* ADST | AN1 */
+    rev_matched = b->main_mcu.io[0x0f92u]; /* ADDRB high byte */
+    CHECK(rev_matched >= 10u && rev_matched <= 14u);
+    /* Far off resonance (9.9:1): rev ~ 128*(89/109) ~= 105 */
+    ft891_board_set_atas(b, 1, pos_20m, 12u, 45u, 0);
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
+    rev_high = b->main_mcu.io[0x0f92u];
+    CHECK(rev_high > 95u);
+
+    /* Non-unity reflected-power calibration inversion across all 3 band-group branches:
+     * meter_update_rev_power computes tx_rev_power_cal = (scale * raw) / 128. */
+    ft891_board_set_atas(b, 1, pos_40m, 20u, 45u, 0); /* 2.0:1 -> target r_cal = 128*(1/3) = 43 */
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    b->main_mcu.ram[0x8c77u] = 0x60u; /* grp == 0 scale = 96/128 */
+    b->main_mcu.ram[0x8c7bu] = 0xa0u; /* grp 1..3 scale = 160/128 */
+    b->main_mcu.ram[0x8c7fu] = 0xffu; /* grp > 3  scale = 255/128 (erased/high) */
+    b->main_mcu.ram[0x23afu] = 0u;
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
+    CHECK((((uint32_t)b->main_mcu.io[0x0f92u] * 0x60u) / 128u) >= 41u
+          && (((uint32_t)b->main_mcu.io[0x0f92u] * 0x60u) / 128u) <= 44u);
+    b->main_mcu.ram[0x23afu] = 2u;
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
+    CHECK((((uint32_t)b->main_mcu.io[0x0f92u] * 0xa0u) / 128u) >= 41u
+          && (((uint32_t)b->main_mcu.io[0x0f92u] * 0xa0u) / 128u) <= 44u);
+    b->main_mcu.ram[0x23afu] = 4u;
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
+    CHECK((((uint32_t)b->main_mcu.io[0x0f92u] * 0xffu) / 128u) >= 41u
+          && (((uint32_t)b->main_mcu.io[0x0f92u] * 0xffu) / 128u) <= 44u);
+    b->main_mcu.ram[0x23afu] = 0u;
+    b->main_mcu.ram[0x8c77u] = 0x80u;
+
+    /* Detach ATAS and test enhanced FC-50 relay tune, SWR interpolation, and memory */
+    ft891_board_set_atas(b, 0, -1, 12u, 45u, 0);
+    ft891_board_set_fc50(b, 1, 20u);
+    ft891_board_set_fc50_load(b, 32u, 11u, 100u);
+
+    /* Enable MAIN SCI6 (0xfff610) TE|RE and send 0xF1 bypass -> exposes raw 3.2:1 SWR */
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xfff612u, 0x30u); /* SCR_6 TE|RE */
+    test_sci6_send_frame(b, 0xf1u, 0x00u, 0x00u);
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    CHECK(b->fc50.bypassed == 1u);
+    CHECK(b->fc50.swr10 == 32u);
+    CHECK(b->fc50.matched == 0u);
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
+    rev_high = b->main_mcu.io[0x0f92u]; /* 128*(22/42) ~= 67 */
+    CHECK(rev_high >= 64u && rev_high <= 70u);
+
+    /* Send 0xF2 full relay tune for freq key 0x0707 -> interpolates SWR and stores memory */
+    test_sci6_send_frame(b, 0xf2u, 0x07u, 0x07u);
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    CHECK(b->fc50.wait_active == 1u);
+    CHECK(b->fc50.tuning == 1u);
+    CHECK(ft891_board_step_ms(b, 50u) == 0);
+    CHECK(b->fc50.swr10 < 32u && b->fc50.swr10 > 11u);
+    CHECK(ft891_board_step_ms(b, 60u) == 0);
+    CHECK(b->fc50.wait_active == 0u);
+    CHECK(b->fc50.tuning == 0u);
+    CHECK(b->fc50.matched == 1u);
+    CHECK(b->fc50.swr10 == 11u);
+    CHECK(b->fc50.mem_count == 1u);
+    CHECK(b->fc50.tune_count == 1u);
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
+    rev_matched = b->main_mcu.io[0x0f92u]; /* 128*(1/21) ~= 6 */
+    CHECK(rev_matched >= 4u && rev_matched <= 8u);
+
+    /* 0xF0 to untuned freq 0x1407 -> unmatched; 0xF0 back to 0x0707 -> recalled as matched */
+    test_sci6_send_frame(b, 0xf0u, 0x14u, 0x07u);
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    CHECK(b->fc50.matched == 0u);
+    CHECK(b->fc50.swr10 == 32u);
+    CHECK(ft891_board_step_ms(b, 25u) == 0);
+    test_sci6_send_frame(b, 0xf0u, 0x07u, 0x07u);
+    CHECK(ft891_board_step_ms(b, 1u) == 0);
+    CHECK(b->fc50.matched == 1u);
+    CHECK(b->fc50.swr10 == 11u);
+
+    /* Setting antenna_swr10 = 0 restores manual adc_rev_power passthrough */
+    ft891_board_set_fc50_load(b, 0u, 11u, 100u);
+    b->adc_rev_power = 0x3au;
+    b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
+    CHECK(b->main_mcu.io[0x0f92u] == 0x3au);
+
+    free(b);
+}
+
 int main(void)
 {
     test_fram_spi();
@@ -721,6 +910,7 @@ int main(void)
     test_tx_adc_select_and_masked_timer_latch();
     test_critical_section_loop_cannot_starve_timer_irq();
     test_wdt_cw_enc3_and_fc50();
-    puts("FT-891 virtual board: FRAM, DSP mock, peripherals, and dual-MCU integration tests passed");
+    test_virtual_atas_and_fc50_load();
+    puts("FT-891 virtual board: FRAM, DSP mock, peripherals, ATAS/FC-50, and dual-MCU integration tests passed");
     return 0;
 }
