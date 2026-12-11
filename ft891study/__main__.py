@@ -7,12 +7,17 @@ import sys
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import cat, cw, dsp_image, firmware_map, panel_ui, progress, stock
+from . import cat, cw, dsp_image, firmware_map, framverify, panel_ui, progress, stock
 
 
 def parser():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
+    fram = commands.add_parser(
+        "fram-verify", help="check one or compare two private 32 KiB FRAM dumps offline"
+    )
+    fram.add_argument("first", type=Path)
+    fram.add_argument("second", type=Path, nargs="?")
     inventory = commands.add_parser(
         "inventory", help="check the stock update ZIP and its three images"
     )
@@ -129,6 +134,10 @@ def run(args):
                 print(f"Updated {path.relative_to(progress.ROOT)}")
             return 0
         print(progress.format_report(board=args.board))
+        return 0
+
+    if args.command == "fram-verify":
+        print(framverify.verify(args.first, args.second))
         return 0
 
     if args.command == "inventory":
