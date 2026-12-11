@@ -52,9 +52,24 @@ static void test_fram_spi(void)
 
     ft891_fram_init(&f);
     CHECK(f.data[0] == 0xffu);
+    CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_HI] == 0xffu);
+    CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_LO] == 0xffu);
     CHECK(f.data[FT891_FRAM_ADDR_POWER_STATE] == 0xffu);
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_TX_READY] == 0xffu);
     ft891_fram_seed_power_on(&f);
     CHECK(f.data[FT891_FRAM_ADDR_POWER_STATE] == FT891_FRAM_POWER_ON_MAGIC);
+    CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_HI] == FT891_FRAM_ALIGN_SIG_HI);
+    CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_LO] == FT891_FRAM_ALIGN_SIG_LO);
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_TX_READY] == 0x00u);
+
+    /* Explicit non-erased alignment markers must not be overwritten. */
+    f.data[FT891_FRAM_ADDR_ALIGN_SIG_HI] = 0x00u;
+    f.data[FT891_FRAM_ADDR_ALIGN_SIG_LO] = 0x00u;
+    f.data[FT891_FRAM_ADDR_CAL_TX_READY] = 0x01u;
+    ft891_fram_seed_power_on(&f);
+    CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_HI] == 0x00u);
+    CHECK(f.data[FT891_FRAM_ADDR_ALIGN_SIG_LO] == 0x00u);
+    CHECK(f.data[FT891_FRAM_ADDR_CAL_TX_READY] == 0x01u);
 
     /* Exact 3-phase MAIN fram_write_block sequence (back-to-back WREN+WRSR) */
     (void)ft891_fram_update_pins(&f, 1u, 1u, 0u, 0u);

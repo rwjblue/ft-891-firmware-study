@@ -40,6 +40,11 @@ void ft891_fram_init(struct ft891_fram *f)
 void ft891_fram_seed_power_on(struct ft891_fram *f)
 {
     f->data[FT891_FRAM_ADDR_POWER_STATE] = FT891_FRAM_POWER_ON_MAGIC;
+    if (f->data[FT891_FRAM_ADDR_ALIGN_SIG_HI] == 0xffu &&
+        f->data[FT891_FRAM_ADDR_ALIGN_SIG_LO] == 0xffu) {
+        f->data[FT891_FRAM_ADDR_ALIGN_SIG_HI] = FT891_FRAM_ALIGN_SIG_HI;
+        f->data[FT891_FRAM_ADDR_ALIGN_SIG_LO] = FT891_FRAM_ALIGN_SIG_LO;
+    }
     if (f->data[FT891_FRAM_ADDR_CAL_TX_READY] == 0xffu) {
         f->data[FT891_FRAM_ADDR_CAL_TX_READY] = 0x00u;
     }

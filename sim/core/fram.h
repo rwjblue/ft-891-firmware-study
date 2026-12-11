@@ -24,6 +24,11 @@ extern "C" {
 #define FT891_FRAM_PIN_SCK  0x08u /* PF3: SPI clock (idle high, Mode 3) */
 #define FT891_FRAM_PIN_MISO 0x10u /* PF4: master in, slave out */
 
+/* Factory alignment validity signature checked by MAIN fram_verify_boot_sig (0x00249a). */
+#define FT891_FRAM_ADDR_ALIGN_SIG_HI 0x0002u
+#define FT891_FRAM_ADDR_ALIGN_SIG_LO 0x0003u
+#define FT891_FRAM_ALIGN_SIG_HI      0xa5u
+#define FT891_FRAM_ALIGN_SIG_LO      0x5au
 /* Well-known power-state marker checked by MAIN boot_power_state_check (0x000928). */
 #define FT891_FRAM_ADDR_POWER_STATE  0x0008u
 #define FT891_FRAM_POWER_ON_MAGIC    0xa5u
@@ -62,7 +67,11 @@ void ft891_fram_init(struct ft891_fram *f);
 /* Reset only the SPI bus state machine, preserving FRAM array contents. */
 void ft891_fram_reset_bus(struct ft891_fram *f);
 
-/* Seed the power-on marker at 0x0008 = 0xa5 so MAIN boots straight to power-on. */
+/*
+ * Seed the power-on marker at 0x0008 = 0xa5 so MAIN boots straight to power-on,
+ * and seed erased (0xff) factory alignment markers (0x0002..0x0003 = 0xa5 0x5a,
+ * 0x000d = 0x00) so a fresh virtual radio boots without ADJ Err or TX inhibit.
+ */
 void ft891_fram_seed_power_on(struct ft891_fram *f);
 
 /* Copy external buffer into/out of FRAM storage (clamped to FT891_FRAM_SIZE). */
