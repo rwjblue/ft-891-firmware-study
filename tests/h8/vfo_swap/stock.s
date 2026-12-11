@@ -1,0 +1,11 @@
+    .h8300sx
+    .section .vfo_flush_mf,"ax"
+    .incbin "vfo_flush_mf.local"
+    .section .vfo_save_and_flush,"ax"
+    .incbin "vfo_save_and_flush.local"
+    .section .vfo_calc_band,"ax"
+    .incbin "vfo_calc_band.local"
+    .section .vfo_swap_raw,"ax"
+    .incbin "vfo_swap_raw.local"
+    .section .vfo_swap_ab,"ax"
+    .incbin "vfo_swap_ab.local"
