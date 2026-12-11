@@ -30,6 +30,7 @@ import {
   formatSwr,
   formatVoltage,
   getActiveMissions,
+  bootedMainPatchIds,
   matchMissionsForInteraction,
   computeLiveRxSignal,
   computeRxAudioParams,
@@ -79,6 +80,7 @@ const state = {
   prebuiltMain: null,
   prebuiltPanel: null,
   hasPatched: false,
+  bootedPatchIds: new Set(),
   viewMode: "patched", // "patched" | "both" | "stock"
   pendingAutoReboot: false,
   pendingDemo: null,
@@ -819,9 +821,11 @@ function rotateKnobVisual(scope, which, detents) {
   const scopes = scope === "shared" ? ["shared", 0, 1] : [scope, "shared"];
   for (const sc of scopes) {
     if (!state.dialAngles[sc]) continue;
-    state.dialAngles[sc][which] = (state.dialAngles[sc][which] + detents * 18) % 360;
+    const angle = (state.dialAngles[sc][which] + detents * 18) % 360;
+    state.dialAngles[sc][which] = (angle + 360) % 360;
     const dialEl = document.querySelector(`.rotary-dial[data-scope="${sc}"][data-knob="${which}"]`);
     if (dialEl) {
+      dialEl.setAttribute("aria-valuenow", String(state.dialAngles[sc][which] / 18));
       dialEl.style.setProperty("--dial-angle", `${state.dialAngles[sc][which]}deg`);
       dialEl.classList.add("knob-spinning");
       clearTimeout(dialEl._spinTimer);
@@ -1031,7 +1035,20 @@ function createRotaryKnobWidget(scope, { which, label, controlId, hasPush = fals
   dial.tabIndex = 0;
   dial.setAttribute("role", "slider");
   dial.setAttribute("aria-label", `${label} rotary dial (drag or scroll)`);
-  dial.style.setProperty("--dial-angle", "0deg");
+  // The relative encoder has 20 visual detents, not an absolute frequency.
+  dial.setAttribute("aria-valuemin", "0");
+  dial.setAttribute("aria-valuemax", "19");
+  dial.setAttribute("aria-valuenow", String(state.dialAngles[scope][which] / 18));
+  dial.style.setProperty("--dial-angle", `${state.dialAngles[scope][which]}deg`);
+  dial.addEventListener("keydown", (ev) => {
+    if (ev.target !== dial || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[ev.key];
+    if (!step) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (which === "vfo") stepVfoForScope(scope, step * 4);
+    else stepMultiForScope(scope, step);
+  });
 
   const ring = document.createElement("div");
   ring.className = "rotary-ring";
@@ -1304,7 +1321,7 @@ function refreshChordBanner(multiTurned = false) {
     banner.classList.remove("hidden");
     text.textContent = multiTurned
       ? "[F]-Shift held — keep turning MULTI for live RF Power, or click Release / press Esc when done."
-      : "[F]-Shift held — tap [A] KEY, [B] PWR, [C] BFO, [CLAR] PG2, [QMB] PROF (auto-releases) or spin MULTI for RF Power.";
+      : "[F]-Shift held — tap [A] KEY, [B] PWR, [C] BFO, [CLAR] PG2, [QMB] PROF, [A/B] TUNE 5W, [V/M] ATAS (auto-releases) or spin MULTI for RF Power.";
   } else if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.FAST || state.slots[s].latched.has(KEY_IDS.FAST))) {
     banner.classList.remove("hidden");
     text.textContent = "[FAST] held — tap [BAND] to step one band down (auto-releases), or press Esc to cancel.";
@@ -1682,6 +1699,7 @@ async function bootRadios() {
   let patchedPanel = new Uint8Array(stockPanel);
   let patchedBadge = "SAME AS STOCK";
   let hasPatched = false;
+  let appliedPatches = [];
 
   try {
     if (prebuiltMain || prebuiltPanel) {
@@ -1716,6 +1734,7 @@ async function bootRadios() {
         const res = await applyPatchJsonStack(stockMain, stockPanel, patchObjects);
         patchedMain = res.mainBytes;
         patchedPanel = res.panelBytes;
+        appliedPatches = res.appliedPatches;
         hasPatched = true;
         const activePreset = DISTRIBUTION_PRESETS.find((p) => p.id === snapshotPresetId);
         patchedBadge =
@@ -1733,7 +1752,7 @@ async function bootRadios() {
     }
     syncControlButtons();
     setGlobalStatus(
-      `Patch load/apply error: ${err.message} (Tip: if offline, select "Lab Pack (Offline, 7)" below and click Boot Selected Pack.)`,
+      `Patch load/apply error: ${err.message} (Tip: if offline, select "Lab Pack (Offline)" below and click Boot Selected Pack.)`,
       "err"
     );
     return;
@@ -1767,6 +1786,7 @@ async function bootRadios() {
   }
 
   state.booting = false;
+  state.bootedPatchIds = bootedMainPatchIds(prebuiltMain, appliedPatches);
   state.running = true;
   state.paused = false;
   state.lastFrameTs = performance.now();
@@ -2181,6 +2201,17 @@ async function powerCycleRadios(
 async function runGuidedDemo(demoId) {
   if (!state.running || state.booting) return;
   cancelPendingAutoDemo();
+  let overrideNote;
+  if (demoId === "quick-tune" || demoId === "atas-tune") {
+    const mod = PATCH_CATALOG.find((p) => p.id === demoId);
+    if (state.bootedPatchIds === null) {
+      overrideNote = `Trying ${mod.shortName}. The custom MAIN image has no mod list, so this shortcut may not respond.`;
+    } else if (!state.bootedPatchIds.has(demoId)) {
+      setGuidedTab("demos"); // The mission tab also has Watch demo buttons.
+      setGuidedNote(`This demo requires ${mod.shortName}. Clear any image overrides and boot the Lab Pack (Offline) or Recommended Pack.`, "err");
+      return;
+    }
+  }
   if (state.paused) {
     state.paused = false;
     state.lastFrameTs = performance.now();
@@ -2313,7 +2344,7 @@ async function runGuidedDemo(demoId) {
       scheduleHold(s, KEY_IDS.AB, 3200, 120);
     }
     setGuidedNote(
-      "Pressed [F] + [A/B]: Patched keys a clean 5 W CW tune carrier with live SWR + PO meters (0 V DC coax bias, 10 s auto-stop) while Stock ignores the chord — tapping any key stops TX cleanly!",
+      overrideNote ?? "Pressed [F] + [A/B]: Patched keys a clean 5 W CW tune carrier with live SWR + PO meters (0 V DC coax bias, 10 s auto-stop) while Stock ignores the chord — tapping any key stops TX cleanly!",
       "ok"
     );
   } else if (demoId === "atas-tune") {
@@ -2339,7 +2370,7 @@ async function runGuidedDemo(demoId) {
       scheduleHold(s, KEY_IDS.VM, 1520, 150);
     }
     setGuidedNote(
-      "Attached Virtual ATAS-120A and pressed [F] + [V/M] twice: Patched cycles persisted ATAS SWR stop targets (ATAS SWR<=1.8 → ATAS SWR<=2.0) live on screen for 40 m soft-landing, while Stock ignores the chord!",
+      overrideNote ?? "Attached Virtual ATAS-120A and pressed [F] + [V/M] twice: Patched cycles persisted ATAS SWR stop targets (ATAS SWR<=1.8 → ATAS SWR<=2.0) live on screen for 40 m soft-landing, while Stock ignores the chord!",
       "ok"
     );
   } else if (demoId === "fc50-waitdefer") {

@@ -99,8 +99,8 @@
         <p class="hero-lead">
           Live battery voltage on screen. Simultaneous <code>PO + SWR</code> transmit meters.
           One-press band changes. Live RF power on the <strong>MULTI</strong> knob. Filters that
-          actually stay put when you change bands, 3000 Hz DATA-U defaults, a one-button 5 W CW
-          Quick Tune carrier, and 4 instant SSB/CW/FT8 operating profiles.
+          actually stay put when you change bands, 3 kHz DATA-U/DATA-L defaults, a 5 W CW
+          Quick Tune carrier, adjustable ATAS SWR targets, and four operating profiles.
           Test our <strong>Recommended Mod Pack</strong>
           side-by-side against factory firmware — running real FT-891 code right in your browser,
           with zero risk to your radio.
@@ -179,7 +179,7 @@
       <div class="metric-card">
         <div class="metric-val">2 Live Radios</div>
         <div class="metric-lbl">Real Firmware in WebAssembly</div>
-        <div class="metric-sub">Compare Stock vs. Patched live in 46 KB</div>
+        <div class="metric-sub">Compare Stock vs. Patched side by side</div>
       </div>
       <div class="metric-card">
         <div class="metric-val">100% Private</div>
@@ -361,10 +361,10 @@
             </p>
           </article>
 
-          <!-- 7. Pick Your Soft-Key Style (Slot #10) -->
+          <!-- 7. Pick Your Soft-Key Style -->
           <article class="bento-card bento-med">
             <div class="bento-top">
-              <span class="pill pill-cyan">Slot #10 · Operator Choice</span>
+              <span class="pill pill-cyan">Operator Choice</span>
               <div class="bento-badges">
                 <span class="callsign-tag callsign-k4vz" title="Per-Mode Soft Keys by Franco Venturi (K4VZ)">K4VZ</span>
                 <span class="callsign-tag callsign-n1rwj" title="2-Page Soft Keys by Robert Jackson (N1RWJ)">N1RWJ</span>
@@ -387,6 +387,13 @@
               automatic <strong>Per-Mode Soft Keys</strong> (Radio Tested). Both work cleanly with
               the rest of the pack—try both in the live simulator.
             </p>
+          </article>
+
+          <article class="bento-card bento-med">
+            <span class="status-badge badge-cpu">Sim Only</span>
+            <h3>Wide DATA filters and two tuning shortcuts</h3>
+            <p>Try a 3 kHz DATA-U or DATA-L filter by default. Press <code>[F]+[A/B]</code> for
+              5 W CW Quick Tune or <code>[F]+[V/M]</code> to cycle the Smart ATAS Tune SWR target.</p>
           </article>
 
           <article class="bento-card bento-med">
@@ -542,7 +549,8 @@
             <p>
               Open-source code, automated tests, on-radio test checklists, and the community
               wishlist for <code>[F]</code>-Shift Favorites, Live Power MULTI, Operating Profiles,
-              Dual TX Meters, Per-Band Filters, and 2-Page Soft Keys.
+              Dual TX Meters, Per-Band Filters, 2-Page Soft Keys, DATA Wide Default,
+              5 W Quick Tune, and Smart ATAS Tune.
             </p>
             <span class="repo-link">Browse Mods &amp; Wishlist →</span>
           </a>

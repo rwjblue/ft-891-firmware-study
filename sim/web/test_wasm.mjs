@@ -45,13 +45,13 @@ import {
 import {
   SIGNAL_PRESETS,
   HANDS_ON_MISSIONS,
-  ONBOARDING_SCENES,
   SYNTHETIC_HF_SIGNALS,
   formatSMeter,
   formatTxPower,
   formatSwr,
   formatVoltage,
   getActiveMissions,
+  bootedMainPatchIds,
   matchMissionsForInteraction,
   morseKeyDownAtMs,
   computeLiveRxSignal,
@@ -735,6 +735,8 @@ function testControlsMetaAndKeyboard() {
   assert.equal(ONE_SHOT_FAST_TARGETS.has(KEY_IDS.BAND), true);
 
   // Keyboard mapping: normal radio keys, dials, PTT, and input guards
+  assert.deepEqual(mapKeyboardEvent({ code: "KeyX" }), { type: "key", keyId: KEY_IDS.AB, controlId: "ab" });
+  assert.deepEqual(mapKeyboardEvent({ code: "KeyV" }), { type: "key", keyId: KEY_IDS.VM, controlId: "vm" });
   assert.deepEqual(mapKeyboardEvent({ code: "KeyF" }), { type: "key", keyId: KEY_IDS.F, controlId: "f" });
   assert.deepEqual(mapKeyboardEvent({ code: "KeyA" }), { type: "key", keyId: KEY_IDS.A, controlId: "a" });
   assert.deepEqual(mapKeyboardEvent({ code: "KeyD" }), { type: "key", keyId: KEY_IDS.BAND, controlId: "band" });
@@ -766,8 +768,11 @@ function testControlsMetaAndKeyboard() {
 
 function testSimHelpersMissionsAndSignals() {
   assert.ok(SIGNAL_PRESETS.length >= 5);
-  assert.equal(ONBOARDING_SCENES.length, 4);
   assert.equal(HANDS_ON_MISSIONS.length, 8);
+  assert.equal(bootedMainPatchIds(new Uint8Array(FLASH_SIZE), []), null);
+  assert.equal(bootedMainPatchIds(null, []).size, 0);
+  const booted = bootedMainPatchIds(null, [{ id: "quick-tune" }, { id: "atas_tune" }]);
+  assert.deepEqual(booted, new Set(["quick-tune", "atas-tune"]));
 
   // Ham-unit signal formatters
   assert.equal(formatSMeter(0), "S0 (0%)");

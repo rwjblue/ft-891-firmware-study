@@ -82,7 +82,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "ACTIVE",
         stock: "Holds the [F] button down continuously (opens Menu after ~1s on Stock).",
         patched: hasKeyBus
-          ? "One-shot Shift lock: illuminates [F]-Shift labels on screen, then lets you tap [A]/[B]/[C]/[CLAR]/[QMB]/[A/B] or spin MULTI without Shift+Click."
+          ? "One-shot Shift lock: illuminates [F]-Shift labels on screen, then lets you tap [A]/[B]/[C]/[CLAR]/[QMB]/[A/B]/[V/M] or spin MULTI without Shift+Click."
           : "Holds [F] down so you can test multi-key combos with a single pointer or touchscreen.",
         gesture: "Click once to arm [F]-Shift, tap a key (auto-releases) or spin MULTI, or press Esc.",
         modEnhanced: hasKeyBus,
@@ -478,7 +478,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "",
         stock: "Hover any button or rotary knob to inspect Stock vs. Patched behavior.",
         patched: "Use Hold [F] (or keyboard F) for combos, drag/scroll knobs, or click LCD soft-key labels directly.",
-        gesture: "Hold F + A/B/C/R/Q/↑↓ · ←/→ VFO · ↑/↓ MULTI · Enter Push · Space PTT.",
+        gesture: "Hold F + A/B/C/R/Q/X/V/↑↓ · ←/→ VFO · ↑/↓ MULTI · Enter Push · Space PTT.",
         modEnhanced: false,
       };
   }
