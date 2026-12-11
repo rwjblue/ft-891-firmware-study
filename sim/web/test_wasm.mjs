@@ -23,8 +23,10 @@ import {
 } from "./sfl_zip.js";
 import {
   DISTRIBUTION_PRESETS,
+  MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
+  groupCatalogByCategory,
   resolveSelectionFromQuery,
   togglePatchSelection,
 } from "./catalog.js";
@@ -439,6 +441,30 @@ async function testSflAndZip() {
 function testCatalogAndBundledPatches() {
   assert.ok(PATCH_CATALOG.length >= 16);
   assert.ok(DISTRIBUTION_PRESETS.length >= 4);
+
+  const groupedAll = groupCatalogByCategory(PATCH_CATALOG);
+  assert.deepEqual(
+    groupedAll.map((g) => g.category),
+    MOD_CATEGORY_ORDER
+  );
+  assert.equal(
+    groupedAll.reduce((sum, g) => sum + g.items.length, 0),
+    PATCH_CATALOG.length
+  );
+  const groupedRec = groupCatalogByCategory(PATCH_CATALOG.filter((p) => p.inRecommended));
+  assert.ok(groupedRec.length >= 3);
+  assert.equal(
+    groupedRec.reduce((sum, g) => sum + g.items.length, 0),
+    PATCH_CATALOG.filter((p) => p.inRecommended).length
+  );
+  const withCustom = groupCatalogByCategory([
+    { id: "x", category: "Audio" },
+    { id: "y", category: "Display & Metering" },
+  ]);
+  assert.deepEqual(
+    withCustom.map((g) => g.category),
+    ["Display & Metering", "Audio"]
+  );
 
   // Enabling menu-favorites, profiles, or quick-tune must pull in required key-bus
   const r1 = togglePatchSelection(new Set(), "menu-favorites", true);

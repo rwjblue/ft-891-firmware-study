@@ -599,6 +599,39 @@ export function resolveSelectionFromQuery(search = "") {
   };
 }
 
+export const MOD_CATEGORY_ORDER = Object.freeze([
+  "Display & Metering",
+  "Front-Panel Controls",
+  "Tuning & Filters",
+  "Panadapter",
+]);
+
+/**
+ * Group catalog items by category in canonical display order, omitting empty
+ * categories and appending any unrecognized future categories in order seen.
+ */
+export function groupCatalogByCategory(items, order = MOD_CATEGORY_ORDER) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const buckets = new Map();
+  for (const cat of order) {
+    buckets.set(cat, []);
+  }
+  for (const item of items) {
+    const cat = item?.category || "Other";
+    if (!buckets.has(cat)) {
+      buckets.set(cat, []);
+    }
+    buckets.get(cat).push(item);
+  }
+  const groups = [];
+  for (const [category, groupItems] of buckets.entries()) {
+    if (groupItems.length > 0) {
+      groups.push({ category, items: groupItems });
+    }
+  }
+  return groups;
+}
+
 const patchJsonCache = new Map();
 
 /**
