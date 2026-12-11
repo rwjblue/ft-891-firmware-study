@@ -26,6 +26,11 @@ import {
   canonicalOrderPatchIds,
   togglePatchSelection,
 } from "./catalog.js";
+import {
+  clearCachedFirmware,
+  loadCachedFirmware,
+  saveCachedFirmware,
+} from "./fw_cache.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -370,8 +375,83 @@ function testCatalogAndBundledPatches() {
   assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 10);
 }
 
+function makeMockIndexedDb() {
+  const storeData = new Map();
+  const makeDb = () => ({
+    objectStoreNames: { contains: () => true },
+    createObjectStore() {},
+    close() {},
+    transaction(_name, _mode) {
+      const tx = { oncomplete: null, onerror: null, onabort: null };
+      const finish = () => queueMicrotask(() => tx.oncomplete && tx.oncomplete());
+      tx.objectStore = () => ({
+        put(val, key) {
+          storeData.set(key, val);
+          const req = { onsuccess: null };
+          queueMicrotask(() => {
+            if (req.onsuccess) req.onsuccess();
+            finish();
+          });
+          return req;
+        },
+        get(key) {
+          const req = { result: storeData.get(key), onsuccess: null };
+          queueMicrotask(() => {
+            if (req.onsuccess) req.onsuccess();
+            finish();
+          });
+          return req;
+        },
+        delete(key) {
+          storeData.delete(key);
+          const req = { onsuccess: null };
+          queueMicrotask(() => {
+            if (req.onsuccess) req.onsuccess();
+            finish();
+          });
+          return req;
+        },
+      });
+      return tx;
+    },
+  });
+  return {
+    storeData,
+    open() {
+      const req = { result: makeDb(), onupgradeneeded: null, onsuccess: null, onerror: null };
+      queueMicrotask(() => {
+        if (req.onupgradeneeded) req.onupgradeneeded();
+        if (req.onsuccess) req.onsuccess();
+      });
+      return req;
+    },
+  };
+}
+
+async function testFwCache() {
+  // Missing IndexedDB degrades gracefully
+  assert.equal(await loadCachedFirmware(null), null);
+  assert.equal(await saveCachedFirmware({ mainBytes: new Uint8Array(4), panelBytes: new Uint8Array(4) }, null), false);
+  assert.equal(await clearCachedFirmware(null), false);
+
+  // Corrupt / non-stock cached entries must be rejected and evicted automatically
+  const mockIdb = makeMockIndexedDb();
+  const fakeMain = new Uint8Array(FLASH_SIZE).fill(0xaa);
+  const fakePanel = new Uint8Array(FLASH_SIZE).fill(0xbb);
+  assert.equal(await saveCachedFirmware({ mainBytes: fakeMain, panelBytes: fakePanel }, mockIdb), true);
+  assert.equal(mockIdb.storeData.size, 1);
+  assert.equal(await loadCachedFirmware(mockIdb), null);
+  assert.equal(mockIdb.storeData.size, 0);
+
+  // Truncated record must also be evicted
+  mockIdb.storeData.set("stock-2022-12", { mainBytes: new Uint8Array(16), panelBytes: new Uint8Array(16) });
+  assert.equal(await loadCachedFirmware(mockIdb), null);
+  assert.equal(mockIdb.storeData.size, 0);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
 testCatalogAndBundledPatches();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, and catalog tests passed");
+await testFwCache();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, and fw_cache tests passed");
