@@ -6,9 +6,9 @@ address	size	kind	name	evidence	source	note
 0x220d4		code	panel_link_timeout_tick	stock-binary	docs/main-architecture.md	Decrements SCI5 PANEL RX frame timeout (panel_rx_timeout) and TX ACK timeout (panel_tx_ack_timeout).
 0x2212c		code	panel_tx_send_ack	stock-binary	docs/main-architecture.md	Transmits single-byte 0x06 ACK to PANEL on SCI5 when TDRE is ready.
 0x22150		code	panel_tx_led_poll	stock-binary	docs/main-architecture.md	Polls LED bits every 10 base ticks and sends 3-byte 0x31 LED frame when changed.
-0x2226c		code	panel_tx_send_operating	stock-binary	docs/main-architecture.md	Diffs and transmits 184-byte 0x20 operating-screen frame to PANEL on SCI5.
+0x2226c		code	panel_tx_send_operating	cpu	docs/studies/panel-frame20.md	Diffs and transmits 184-byte 0x20 operating-screen frame to PANEL on SCI5.
 0x222c4		code	panel_tx_checksum_and_send	stock-binary	docs/main-architecture.md	Appends 8-bit sum checksum via panel_tx_checksum_sum, arms 3 attempts, and enables SCI5 TXI5.
-0x222ee		code	panel_tx_checksum_sum	stock-binary	docs/main-architecture.md	Computes 8-bit modular sum over the outbound SCI5 PANEL frame at panel_tx_buf_ptr.
+0x222ee		code	panel_tx_checksum_sum	cpu	docs/studies/panel-frame20.md	Computes 8-bit modular sum over the outbound SCI5 PANEL frame at panel_tx_buf_ptr.
 0x22354		code	panel_tx_send_scope	stock-binary	docs/main-architecture.md	Builds, diffs, and transmits 368-byte 0x21 spectrum-scope frame to PANEL on SCI5.
 0x2256a		code	panel_buf_clear_183	stock-binary	docs/main-architecture.md	Zeroes the 183-byte operating-frame staging buffer at panel_operating_stage_buf (0xff2493).
 0x22576		code	panel_tx_buf_clear_500	stock-binary	docs/main-architecture.md	Zeroes the 500-byte screen staging buffer at panel_screen_stage_buf (0xff254a).
@@ -25,7 +25,7 @@ address	size	kind	name	evidence	source	note
 0x26310		code	panel_firmware_passthrough_bridge	stock-binary	docs/main-architecture.md	Bidirectional polling UART bridge between SCI4 (PC/CAT) and SCI5 (PANEL) at BRR=0x23 (8N2) used to flash PANEL firmware via MAIN.
 0x26410		code	panel_sci5_passthrough_init	stock-binary	docs/main-architecture.md	Configures SCI5 for polled 8N2 (SMR=0x08, BRR=0x23, SCR=0x30) during panel_firmware_passthrough_bridge.
 0x2644a		code	cat_sci4_passthrough_init	stock-binary	docs/main-architecture.md	Configures SCI4 for polled 8N2 (SMR=0x08, BRR=0x23, SCR=0x30) during panel_firmware_passthrough_bridge.
-0x2a806		code	memcmp_and_copy_short	stock-binary	docs/main-architecture.md	Compares up to 255 bytes and copies on mismatch (used by panel_tx_send_operating to suppress unchanged 0x20 frames).
+0x2a806		code	memcmp_and_copy_short	cpu	docs/studies/panel-frame20.md	Compares up to 255 bytes and copies on mismatch (used by panel_tx_send_operating to suppress unchanged 0x20 frames).
 0xff202f	1	ram	panel_link_flags	stock-binary	docs/main-architecture.md	SCI5 PANEL link flags: bit 3=awaiting ACK, bit 4=retry, bit 5=send ACK, bit 6=TX busy, bit 7=PANEL ready.
 0xff2030	1	ram	panel_tx_trigger_flags	stock-binary	docs/main-architecture.md	Bit 0=force 0x20 send, bit 1=force 0x21 send, bit 2=force 0x43 send, bit 6=0x70 sent, bit 7=send 0x70 startup message.
 0xff2031	1	ram	panel_popup_screen_flags	cpu	docs/studies/multi-knob.md	Active 0x43 popup screen selector: bit 7=Function grid, bit 6=Band select, bit 5=Mode select, bit 4=Meter/AGC select.
