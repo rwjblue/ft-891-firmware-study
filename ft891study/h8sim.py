@@ -2,13 +2,13 @@
 
 import argparse
 import json
-import shutil
 import struct
 import subprocess
 import tempfile
 from pathlib import Path
 
 from .cw import CODE_RANGES, width_readings
+from .elfsim import resolve_sim
 from .h8cc import ROOT, binutils, compile_c, display_objects
 from .stock import read_main
 from .voltmeter import PATCH, bind_release_region, pinned_file
@@ -115,8 +115,8 @@ def main():
     p.add_argument(
         "--sim",
         type=Path,
-        default=shutil.which("h8300-elf-run"),
-        help="GNU H8 simulator (default: mise -E sim)",
+        default=None,
+        help="H8SX ELF simulator binary (default: built-in MIT h8sx_elf_run)",
     )
     p.add_argument("--main", type=Path, help="optional decoded stock MAIN 01-10")
     p.add_argument("--gcc-image", help="local Docker image for the H8 C front end")
@@ -126,10 +126,8 @@ def main():
         help="optional 891flash checkout to test both implementations of the fixed PANEL release",
     )
     args = p.parse_args()
-    if not args.sim:
-        p.error("use mise -E sim or supply --sim /path/to/h8300-elf-run")
     try:
-        run(args.sim.resolve(), args.main, args.gcc_image, args.voltmeter_source)
+        run(resolve_sim(args.sim), args.main, args.gcc_image, args.voltmeter_source)
     except (ValueError, OSError, subprocess.SubprocessError) as e:
         p.exit(1, f"h8-test: {e}\n")
 

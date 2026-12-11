@@ -87,4 +87,4 @@ To open MAIN or PANEL in Ghidra with the checked-in map, typed I/O registers, an
 - **[891flash](https://github.com/fventuri/891flash)** — community patching, `.SFL` packing, custom logos, and radio flashing (not duplicated here).
 - **Private decompilation export** (separate private repo, never public) — deterministic Ghidra C output generated from this repo's maps via `mise run decomp-export`.
 - **[FT-710 firmware study](https://github.com/Reid-n0rc/FT-710_Firmware)** — methodological precedent, not a source of FT-891 addresses or processor assumptions.
-- [Changelog](CHANGELOG.md) · [MIT license](LICENSE) for original study code and notes (`mise/sim-single-register.patch` is GPL-3.0-or-later). Not affiliated with Yaesu.
+- [Changelog](CHANGELOG.md) · [MIT license](LICENSE) for all original study code, simulator, and notes. Not affiliated with Yaesu.

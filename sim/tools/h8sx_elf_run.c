@@ -149,9 +149,41 @@ int main(int argc, char **argv)
     struct h8sx_cpu cpu;
     uint32_t entry = 0u;
     uint64_t limit = 500000000ULL;
+    int has_watch_cycles = 0;
+    uint64_t watch_cycles = 0ULL;
+    int has_watch_pc = 0;
+    uint32_t watch_pc = 0u;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--h8300sx") == 0) continue;
+        if (strcmp(argv[i], "--watch-cycles-int") == 0) {
+            char *end = NULL;
+            if (i + 1 >= argc) {
+                fprintf(stderr, "h8sx_elf_run: --watch-cycles-int requires a value\n");
+                return 2;
+            }
+            watch_cycles = strtoull(argv[++i], &end, 0);
+            if (end == argv[i] || *end != '\0') {
+                fprintf(stderr, "h8sx_elf_run: invalid --watch-cycles-int %s\n", argv[i]);
+                return 2;
+            }
+            has_watch_cycles = 1;
+            continue;
+        }
+        if (strcmp(argv[i], "--watch-pc-int") == 0) {
+            char *end = NULL;
+            if (i + 1 >= argc) {
+                fprintf(stderr, "h8sx_elf_run: --watch-pc-int requires a value\n");
+                return 2;
+            }
+            watch_pc = (uint32_t)(strtoul(argv[++i], &end, 0) & 0x00ffffffu);
+            if (end == argv[i] || *end != '\0') {
+                fprintf(stderr, "h8sx_elf_run: invalid --watch-pc-int %s\n", argv[i]);
+                return 2;
+            }
+            has_watch_pc = 1;
+            continue;
+        }
         if (argv[i][0] == '-') {
             fprintf(stderr, "h8sx_elf_run: unknown option %s\n", argv[i]);
             return 2;
@@ -159,7 +191,7 @@ int main(int argc, char **argv)
         elf_path = argv[i];
     }
     if (!elf_path) {
-        fprintf(stderr, "usage: h8sx_elf_run [--h8300sx] <elf>\n");
+        fprintf(stderr, "usage: h8sx_elf_run [--h8300sx] [--watch-cycles-int N] [--watch-pc-int ADDR] <elf>\n");
         return 2;
     }
 
@@ -189,6 +221,18 @@ int main(int argc, char **argv)
     cpu.ccr = 0x80u;
 
     while (!mach.done && cpu.insns < limit) {
+        if (has_watch_pc && cpu.pc == watch_pc) {
+            fflush(stdout);
+            fprintf(stderr, "program stopped with signal 5 (Trace/breakpoint trap).\n");
+            free(mach.mem);
+            return 5;
+        }
+        if (has_watch_cycles && cpu.insns >= watch_cycles) {
+            fflush(stdout);
+            fprintf(stderr, "program stopped with signal 5 (Trace/breakpoint trap).\n");
+            free(mach.mem);
+            return 5;
+        }
         /* GNU sim magic write syscall at 0x0000c7: fd=er0, buf=er1, len=er2. */
         if (cpu.pc == 0x0000c7u) {
             uint32_t fd = cpu.er[0];

@@ -56,10 +56,10 @@ All 29 tasks live under [`mise/tasks/`](mise/tasks/). See [H8SX toolchain](docs/
 | `mise run build-patch` | default (+ `891flash -E h8`) | Optional `--image` | Compiles `patch.toml` into `891flash` JSON (public without `--image`; private with `--image`). |
 | `mise run test-patch` | default (+ `891flash -E h8`) | No | Verifies H8 C/asm patch linking and upstream IF-shift reproduction without firmware. |
 | `mise run reproduce-voltmeter` | default (+ `891flash -E h8`) | Optional ZIP | `--source-only` checks C link without firmware; with ZIP reproduces local MAIN/PANEL `.SFL` pair. |
-| `mise -E sim run test-h8` | `-E sim` (+ `891flash -E h8`) | Optional `--main` | Runs H8SX simulator gate + CW/voltmeter differential tests. |
-| `mise -E sim run panel-splash` | `-E sim` (+ `891flash -E h8`) | Optional `--stock-zip` | Runs PANEL startup display H8SX simulator checks and optional private `.SFL` delivery. |
-| `mise -E h8 -E sim run test-patch-sim` | `-E h8 -E sim` | Optional `--main`/`--panel` | Composes and executes stacked `patch.toml` + `.patch.json` overlays (`--synthetic` runs offline). |
-| `mise -E h8 -E sim run test-{fram-io,key-dispatch,key-softkey,menu-items,multi-knob,panel-frame20,toast-menu,tx-meters,vfo-band-copy,vfo-swap}` | `-E h8 -E sim` | Decoded MAIN (and PANEL for cross-board) | Runs the 10 subsystem H8SX differential harnesses comparing `c/*.c` models bit-for-bit against stock firmware slices (see [`tests/h8/README.md`](tests/h8/README.md)). |
+| `mise run test-h8` | default (+ `891flash -E h8`) | Optional `--main` | Runs H8SX simulator gate + CW/voltmeter differential tests via built-in MIT `h8sx_elf_run`. |
+| `mise run panel-splash` | default (+ `891flash -E h8`) | Optional `--stock-zip` | Runs PANEL startup display H8SX simulator checks and optional private `.SFL` delivery via built-in MIT `h8sx_elf_run`. |
+| `mise run test-patch-sim` | default (+ `891flash -E h8`) | Optional `--main`/`--panel` | Composes and executes stacked `patch.toml` + `.patch.json` overlays (`--synthetic` runs offline). |
+| `mise run test-{fram-io,key-dispatch,key-softkey,menu-items,multi-knob,panel-frame20,toast-menu,tx-meters,vfo-band-copy,vfo-swap}` | default (+ `891flash -E h8`) | Decoded MAIN (and PANEL for cross-board) | Runs the 10 subsystem H8SX differential harnesses comparing `c/*.c` models bit-for-bit against stock firmware slices via built-in MIT `h8sx_elf_run` (see [`tests/h8/README.md`](tests/h8/README.md)). |
 
 ## Public vs. private artifacts
 
