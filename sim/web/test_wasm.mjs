@@ -44,12 +44,16 @@ import {
   SIGNAL_PRESETS,
   HANDS_ON_MISSIONS,
   ONBOARDING_SCENES,
+  SYNTHETIC_HF_SIGNALS,
   formatSMeter,
   formatTxPower,
   formatSwr,
   formatVoltage,
   getActiveMissions,
   matchMissionsForInteraction,
+  morseKeyDownAtMs,
+  computeLiveRxSignal,
+  computeRxAudioParams,
 } from "./sim_helpers.js";
 import {
   WALKTHROUGH_CHAPTERS,
@@ -698,6 +702,74 @@ function testSimHelpersMissionsAndSignals() {
   assert.deepEqual(matchMissionsForInteraction({ type: "f-shift" }, rec, completed), ["peek-shift"]);
   completed.add("peek-shift");
   assert.deepEqual(matchMissionsForInteraction({ type: "f-shift" }, rec, completed), []);
+
+  // Synthetic HF signals, Morse keyer, live S-meter flicker, and RX audio shaping
+  assert.ok(SYNTHETIC_HF_SIGNALS.length >= 15);
+  const morseSamples = [];
+  for (let ms = 0; ms < 2000; ms += 65) {
+    morseSamples.push(morseKeyDownAtMs("CQ DE K4VZ", ms, 18));
+  }
+  assert.ok(morseSamples.includes(true) && morseSamples.includes(false));
+
+  // S-meter flickers organically around non-zero base on RX, stays quiet at 0 off-beacon
+  const flickerVals = new Set();
+  for (let ms = 0; ms < 2000; ms += 100) {
+    const sig = computeLiveRxSignal({ baseSmeter: 64, freqHz: 7115000, mode: 1, simMs: ms });
+    assert.ok(sig.smeter >= 0 && sig.smeter <= 255);
+    assert.ok(sig.noiseLevel > 0);
+    flickerVals.add(sig.smeter);
+  }
+  assert.ok(flickerVals.size >= 4, "S-meter should visibly flicker over time");
+
+  const quietOffBeacon = computeLiveRxSignal({ baseSmeter: 0, freqHz: 7115000, mode: 1, simMs: 500 });
+  assert.equal(quietOffBeacon.smeter, 0);
+  assert.equal(quietOffBeacon.noiseLevel, 0);
+
+  // Tuning onto a CW beacon produces keyed tone + boosted S-meter during key-down
+  let sawBeaconTone = false;
+  for (let ms = 0; ms < 1500; ms += 50) {
+    const sig = computeLiveRxSignal({ baseSmeter: 30, freqHz: 7028000, mode: 7, simMs: ms, cwPitchHz: 700 });
+    if (sig.toneGain > 0) {
+      sawBeaconTone = true;
+      assert.equal(sig.beaconId, "40m-cw-1");
+      assert.ok(sig.smeter >= 120);
+      assert.ok(sig.toneHz >= 500 && sig.toneHz <= 900);
+      break;
+    }
+  }
+  assert.ok(sawBeaconTone, "tuning onto 40m CW beacon should emit keyed tone");
+
+  // RX audio params: ducks on TX/sidetone, DNR lowers noise, narrower CW width increases Q
+  const baseRx = computeLiveRxSignal({ baseSmeter: 80, freqHz: 7115000, mode: 1, simMs: 250 });
+  const rxNormal = computeRxAudioParams({ rxSignal: baseRx, mode: 1, widthCode: 12, dnrLevel: 0, afRaw: 180 });
+  const rxDnr = computeRxAudioParams({ rxSignal: baseRx, mode: 1, widthCode: 12, dnrLevel: 12, afRaw: 180 });
+  assert.ok(rxNormal.noiseGain > rxDnr.noiseGain && rxDnr.noiseGain > 0);
+
+  const rxCwNarrowest = computeRxAudioParams({ rxSignal: baseRx, mode: 7, widthCode: 0, afRaw: 180 });
+  const rxCw100Hz = computeRxAudioParams({ rxSignal: baseRx, mode: 7, widthCode: 1, afRaw: 180 });
+  const rxCwNarrow = computeRxAudioParams({ rxSignal: baseRx, mode: 7, widthCode: 3, afRaw: 180 });
+  const rxCwWide = computeRxAudioParams({ rxSignal: baseRx, mode: 7, widthCode: 14, afRaw: 180 });
+  assert.ok(rxCwNarrowest.filterQ > rxCw100Hz.filterQ);
+  assert.ok(rxCw100Hz.filterQ > rxCwNarrow.filterQ);
+  assert.ok(rxCwNarrow.filterQ > rxCwWide.filterQ);
+
+  // Narrowing IF Width or shifting IF Shift away from a CW tone attenuates toneGain
+  const offCenterTone = { smeter: 160, noiseLevel: 0.4, toneHz: 1150, toneGain: 1.0, beaconId: "40m-cw-1" };
+  const toneInWide = computeRxAudioParams({ rxSignal: offCenterTone, mode: 7, widthCode: 14, cwPitchHz: 700, afRaw: 200 });
+  const toneInNarrow = computeRxAudioParams({ rxSignal: offCenterTone, mode: 7, widthCode: 2, cwPitchHz: 700, afRaw: 200 });
+  assert.ok(toneInWide.toneGain > toneInNarrow.toneGain * 2);
+
+  const centeredTone = { smeter: 160, noiseLevel: 0.4, toneHz: 700, toneGain: 1.0, beaconId: "40m-cw-1" };
+  const toneCentered = computeRxAudioParams({ rxSignal: centeredTone, mode: 7, widthCode: 4, ifShift: 0, cwPitchHz: 700, afRaw: 200 });
+  const toneShiftedAway = computeRxAudioParams({ rxSignal: centeredTone, mode: 7, widthCode: 4, ifShift: 800, cwPitchHz: 700, afRaw: 200 });
+  assert.ok(toneShiftedAway.filterFreqHz > toneCentered.filterFreqHz + 300);
+  assert.ok(toneCentered.toneGain > toneShiftedAway.toneGain * 3);
+
+  const rxTxMuted = computeRxAudioParams({ rxSignal: baseRx, mode: 1, afRaw: 180, txActive: true });
+  assert.equal(rxTxMuted.noiseGain, 0);
+  assert.equal(rxTxMuted.toneGain, 0);
+  const rxBeepDucked = computeRxAudioParams({ rxSignal: baseRx, mode: 1, afRaw: 180, sidetoneHz: 880 });
+  assert.equal(rxBeepDucked.noiseGain, 0);
   assert.deepEqual(matchMissionsForInteraction({ type: "multi-turn", fHeld: false }, rec, completed), []);
   assert.deepEqual(matchMissionsForInteraction({ type: "multi-turn", fHeld: true }, rec, completed), ["dial-power"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "ptt-on" }, rec, completed), ["dual-tx"]);

@@ -1,6 +1,6 @@
 /**
  * Mod catalog page controller for FT-891 Open Firmware (mods.html).
- * Renders the filterable 13-mod catalog with direct links into simulator.html.
+ * Renders the filterable mod catalog with direct links into simulator.html.
  * Clean-room MIT implementation.
  */
 

@@ -37,8 +37,26 @@ void ft891_fram_init(struct ft891_fram *f)
     ft891_fram_reset_bus(f);
 }
 
+static int fram_range_is_erased(const struct ft891_fram *f, uint16_t addr, size_t len)
+{
+    size_t i;
+    for (i = 0; i < len; ++i) {
+        if (f->data[addr + i] != 0xffu) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 void ft891_fram_seed_power_on(struct ft891_fram *f)
 {
+    static const uint8_t default_rx_smeter_curve[11] = {
+        254u, 229u, 204u, 179u, 154u, 129u, 104u, 79u, 54u, 29u, 4u
+    };
+    static const uint8_t default_fm_smeter_curve[3] = { 0x08u, 0x80u, 0xf8u };
+    static const uint8_t default_fm_smeter_out[3]   = { 0x00u, 0x80u, 0xffu };
+    size_t i;
+
     f->data[FT891_FRAM_ADDR_POWER_STATE] = FT891_FRAM_POWER_ON_MAGIC;
     if (f->data[FT891_FRAM_ADDR_ALIGN_SIG_HI] == 0xffu &&
         f->data[FT891_FRAM_ADDR_ALIGN_SIG_LO] == 0xffu) {
@@ -47,6 +65,21 @@ void ft891_fram_seed_power_on(struct ft891_fram *f)
     }
     if (f->data[FT891_FRAM_ADDR_CAL_TX_READY] == 0xffu) {
         f->data[FT891_FRAM_ADDR_CAL_TX_READY] = 0x00u;
+    }
+    if (fram_range_is_erased(f, FT891_FRAM_ADDR_CAL_RX_SMETER, sizeof(default_rx_smeter_curve))) {
+        for (i = 0; i < sizeof(default_rx_smeter_curve); ++i) {
+            f->data[FT891_FRAM_ADDR_CAL_RX_SMETER + i] = default_rx_smeter_curve[i];
+        }
+    }
+    if (fram_range_is_erased(f, FT891_FRAM_ADDR_CAL_FM_SMETER, sizeof(default_fm_smeter_curve))) {
+        for (i = 0; i < sizeof(default_fm_smeter_curve); ++i) {
+            f->data[FT891_FRAM_ADDR_CAL_FM_SMETER + i] = default_fm_smeter_curve[i];
+        }
+    }
+    if (fram_range_is_erased(f, FT891_FRAM_ADDR_CAL_FM_SMETER_OUT, sizeof(default_fm_smeter_out))) {
+        for (i = 0; i < sizeof(default_fm_smeter_out); ++i) {
+            f->data[FT891_FRAM_ADDR_CAL_FM_SMETER_OUT + i] = default_fm_smeter_out[i];
+        }
     }
 }
 

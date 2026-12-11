@@ -33,7 +33,13 @@ extern "C" {
 #define FT891_FRAM_ADDR_POWER_STATE  0x0008u
 #define FT891_FRAM_POWER_ON_MAGIC    0xa5u
 /* Alignment flag loaded into cal_tx_led_and_misc (0xff8ba5); 0xff inhibits TX carrier/meters. */
-#define FT891_FRAM_ADDR_CAL_TX_READY 0x000du
+#define FT891_FRAM_ADDR_CAL_TX_READY    0x000du
+/* FM S-meter output breakpoints loaded into cal_fm_smeter_s1/s9/full (0xff8bc3..0xff8bc5). */
+#define FT891_FRAM_ADDR_CAL_FM_SMETER_OUT 0x002bu
+/* 11-byte descending RX S-meter curve loaded into 0xff8c84..0xff8c8e (floor + 10 points). */
+#define FT891_FRAM_ADDR_CAL_RX_SMETER   0x00ecu
+/* 3-byte ascending FM S-meter curve loaded into cal_fm_smeter_curve (0xff8c8f..0xff8c91). */
+#define FT891_FRAM_ADDR_CAL_FM_SMETER   0x00f7u
 
 enum ft891_fram_state {
     FT891_FRAM_IDLE = 0,

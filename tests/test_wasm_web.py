@@ -45,6 +45,7 @@ class WasmWebTests(unittest.TestCase):
             "mods.html",
             "simulator.html",
             "favicon.svg",
+            "og-card.png",
             "style.css",
             "home.js",
             "mods.js",
@@ -161,6 +162,18 @@ class WasmWebTests(unittest.TestCase):
             self.assertIn(f'<link rel="canonical" href="{expected_url}" />', html_text)
             self.assertIn(
                 f'<meta property="og:url" content="{expected_url}" />', html_text
+            )
+            self.assertIn(
+                '<meta property="og:image" content="https://ft891.n1rwj.com/og-card.png" />',
+                html_text,
+            )
+            self.assertIn(
+                '<meta name="twitter:card" content="summary_large_image" />',
+                html_text,
+            )
+            self.assertIn(
+                '<meta name="twitter:image" content="https://ft891.n1rwj.com/og-card.png" />',
+                html_text,
             )
             self.assertIn('href="./favicon.svg"', html_text)
 
