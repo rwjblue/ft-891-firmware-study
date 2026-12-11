@@ -51,7 +51,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
         run: |
-          gh release download stock-2022-12 \
+          gh release download fixtures \
             --repo rwjblue/ft-891-private-fixtures \
             --pattern "FT-891_Firmware_Update_2022_12.zip" \
             --output "$RUNNER_TEMP/ft891-stock.zip"
