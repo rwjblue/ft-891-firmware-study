@@ -2126,10 +2126,19 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
             h8sx_write8(c, addr, v);
             return H8SX_OK;
         }
+        if (hi == 0xdu || hi == 0xfu) {
+            /* 6a dn: mov.b #imm4, @aa:16; 6a fn: mov.b #imm4, @aa:32 */
+            uint32_t addr = (hi == 0xfu) ? (fetch32(c) & ADDR_MASK)
+                                         : sext16_addr(fetch16(c));
+            uint8_t v = (uint8_t)lo;
+            set_nz_v0_8(c, v);
+            h8sx_write8(c, addr, v);
+            return H8SX_OK;
+        }
         return fault_unimpl(c, insn_pc, w0);
     }
 
-    case 0x6b: { /* MOV.W @aa:16/@aa:32 <-> Rd, H8SX 6b 15/35 mem-to-mem word ALU */
+    case 0x6b: { /* MOV.W @aa:16/@aa:32 <-> Rd, H8SX 6b 15/35 mem-to-mem, 6b d/f #imm4 */
         if (b1 == 0x15u || b1 == 0x35u) {
             uint32_t saddr = (b1 & 0x20u) ? (fetch32(c) & ADDR_MASK)
                                           : sext16_addr(fetch16(c));
@@ -2169,6 +2178,15 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
             uint32_t addr = (hi == 0xau) ? (fetch32(c) & ADDR_MASK)
                                          : sext16_addr(fetch16(c));
             uint16_t v = h8sx_get_r16(c, lo);
+            set_nz_v0_16(c, v);
+            h8sx_write16(c, addr, v);
+            return H8SX_OK;
+        }
+        if (hi == 0xdu || hi == 0xfu) {
+            /* 6b dn: mov.w #imm4, @aa:16; 6b fn: mov.w #imm4, @aa:32 */
+            uint32_t addr = (hi == 0xfu) ? (fetch32(c) & ADDR_MASK)
+                                         : sext16_addr(fetch16(c));
+            uint16_t v = (uint16_t)lo;
             set_nz_v0_16(c, v);
             h8sx_write16(c, addr, v);
             return H8SX_OK;

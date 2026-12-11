@@ -1,0 +1,158 @@
+# End-to-end stock FT-891 smoke test (user-supplied decoded MAIN + PANEL .bin)
+name = "Stock FT-891 cold-boot, VFO, menu, CAT, PTT TX, and power-cycle"
+
+[[step]]
+label = "cold boot to operating screen"
+action = "boot"
+timeout_ms = 4500
+
+[[step]]
+label = "verify DSP 02-05 link ready and initial RX mode"
+action = "assert_dsp"
+link_ready = true
+tx_active = false
+rx_mode_name = "LSB"
+min_cmd_count = 15
+
+[[step]]
+label = "verify CAT ID0650"
+action = "assert_cat"
+cmd = "ID;"
+equals = "ID0650;"
+
+[[step]]
+label = "verify factory default 7.000 MHz"
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA007000000;"
+
+[[step]]
+label = "tune VFO dial CW (+40)"
+action = "turn_main_dial"
+steps = 40
+
+[[step]]
+label = "verify VFO moved up to 7.000.400 MHz"
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA007000400;"
+
+[[step]]
+label = "set 14.074 MHz USB via CAT"
+action = "cat"
+cmd = "FA014074000;MD02;"
+
+[[step]]
+label = "verify CAT FA and DSP switched to USB"
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014074000;"
+
+[[step]]
+label = "verify DSP RX mode switched to USB"
+action = "assert_dsp"
+rx_mode_name = "USB"
+saw_op = 0x31
+
+[[step]]
+label = "snapshot operating LCD before menu"
+action = "snapshot_lcd"
+name = "operating"
+
+[[step]]
+label = "long-hold [F] to open numbered menu"
+action = "key_hold"
+key = "F"
+hold_ms = 1200
+
+[[step]]
+label = "verify numbered menu active (radio_mode_flags bit 3)"
+action = "assert_main_ram"
+addr = 0xff2023
+mask = 0x08
+equals = 0x08
+
+[[step]]
+label = "verify LCD changed for menu screen"
+action = "assert_lcd_changed"
+against = "operating"
+
+[[step]]
+label = "scroll menu down 5 items with MULTI knob"
+action = "turn_multi"
+detents = 5
+
+[[step]]
+label = "verify menu_selected_index == 5"
+action = "assert_main_ram"
+addr = 0xff8cd6
+equals = 5
+
+[[step]]
+label = "exit menu with [F] long-hold"
+action = "key_hold"
+key = "F"
+hold_ms = 1200
+
+[[step]]
+label = "set realistic TX meters and key MIC PTT"
+action = "set_meters"
+smeter = 0x24
+vdd_adc = 0x8a
+fwd_power = 0x90
+rev_power = 0x04
+
+[[step]]
+action = "set_ptt"
+mic = true
+
+[[step]]
+action = "step_ms"
+ms = 120
+
+[[step]]
+label = "verify DSP TX active and TX sequencer state 3"
+action = "assert_dsp"
+tx_active = true
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff23fc
+equals = 3
+
+[[step]]
+label = "verify CAT RM5 forward power reply"
+action = "assert_cat"
+cmd = "RM5;"
+startswith = "RM5"
+
+[[step]]
+label = "release MIC PTT and confirm return to RX"
+action = "set_ptt"
+mic = false
+
+[[step]]
+action = "step_ms"
+ms = 250
+
+[[step]]
+action = "assert_dsp"
+tx_active = false
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff23fc
+equals = 0
+
+[[step]]
+label = "power-cycle preserving FRAM and verify 14.074 MHz persists"
+action = "power_cycle"
+
+[[step]]
+action = "boot"
+timeout_ms = 4500
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014074000;"

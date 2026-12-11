@@ -1,0 +1,62 @@
+# Verify ft891_voltmeter patch renders live supply voltage on PANEL page 0
+name = "Voltmeter patch live Page 0 LCD rendering and VDD tracking"
+
+[[step]]
+label = "cold boot patched radio"
+action = "boot"
+timeout_ms = 4500
+
+[[step]]
+label = "set nominal 13.8V VDD ADC"
+action = "set_meters"
+vdd_adc = 0x8a
+
+[[step]]
+action = "step_ms"
+ms = 150
+
+[[step]]
+label = "verify vdd_decivolts == 138"
+action = "assert_main_ram"
+addr = 0xff2449
+equals = 138
+
+[[step]]
+label = "verify voltmeter glyphs lit in Page 0 upper-right corner"
+action = "assert_lcd_region"
+rect = [118, 0, 160, 8]
+min_pixels = 25
+
+[[step]]
+label = "snapshot voltmeter LCD at 13.8V"
+action = "snapshot_lcd"
+name = "vdd_138"
+
+[[step]]
+label = "drop supply voltage to ~9.6V and wait for voltmeter refresh"
+action = "set_meters"
+vdd_adc = 0x60
+
+[[step]]
+action = "step_ms"
+ms = 500
+
+[[step]]
+action = "turn_main_dial"
+steps = 12
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+label = "verify vdd_decivolts dropped below 100"
+action = "assert_main_ram"
+addr = 0xff2449
+max = 100
+
+[[step]]
+label = "verify Page 0 voltmeter pixels updated"
+action = "assert_lcd_changed"
+against = "vdd_138"
+rect = [118, 0, 160, 8]
