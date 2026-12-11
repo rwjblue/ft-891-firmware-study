@@ -557,6 +557,21 @@ void ft891_board_init(struct ft891_board *b)
     }
 }
 
+void ft891_board_rewire_bus(struct ft891_board *b)
+{
+    if (b == NULL) {
+        return;
+    }
+    zero_mem(&b->main_mcu.cpu.bus, sizeof(b->main_mcu.cpu.bus));
+    zero_mem(&b->panel_mcu.cpu.bus, sizeof(b->panel_mcu.cpu.bus));
+    b->main_mcu.cpu.bus.ctx = b;
+    b->main_mcu.cpu.bus.read8 = main_read8;
+    b->main_mcu.cpu.bus.write8 = main_write8;
+    b->panel_mcu.cpu.bus.ctx = b;
+    b->panel_mcu.cpu.bus.read8 = panel_read8;
+    b->panel_mcu.cpu.bus.write8 = panel_write8;
+}
+
 void ft891_board_load_main_flash(struct ft891_board *b, const uint8_t *buf, size_t len)
 {
     size_t i;

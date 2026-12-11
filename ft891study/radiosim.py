@@ -360,6 +360,13 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     ]
     lib.ft891_sim_get_dsp_log.restype = ctypes.c_size_t
 
+    lib.ft891_sim_state_size.argtypes = []
+    lib.ft891_sim_state_size.restype = ctypes.c_size_t
+    lib.ft891_sim_snapshot.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_snapshot.restype = ctypes.c_size_t
+    lib.ft891_sim_restore.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_restore.restype = ctypes.c_int
+
     _LIB_CACHE[path] = lib
     return lib
 
@@ -592,6 +599,36 @@ class RadioSim:
 
     def read_panel_ram(self, addr: int) -> int:
         return int(self._lib.ft891_sim_read_panel_ram(self._check_open(), addr))
+
+    def read_main_ram_bytes(self, addr: int, length: int) -> bytes:
+        if length < 0:
+            raise ValueError("length must be non-negative")
+        return bytes(self.read_main_ram(addr + i) for i in range(length))
+
+    def snapshot(self) -> bytes:
+        """Capture the full dual-MCU board state (CPUs, RAM, FRAM, flash, peripherals)."""
+        handle = self._check_open()
+        size = int(self._lib.ft891_sim_state_size())
+        buf = (ctypes.c_uint8 * size)()
+        written = int(self._lib.ft891_sim_snapshot(handle, buf, size))
+        if written != size:
+            raise RuntimeError(
+                f"ft891_sim_snapshot failed (expected {size}, got {written})"
+            )
+        return bytes(buf)
+
+    def restore(self, state: bytes) -> None:
+        """Restore a board snapshot captured by ``snapshot()``, rewiring CPU bus pointers."""
+        handle = self._check_open()
+        expected = int(self._lib.ft891_sim_state_size())
+        if len(state) != expected:
+            raise ValueError(
+                f"invalid snapshot size {len(state)} (expected {expected})"
+            )
+        buf = (ctypes.c_uint8 * len(state)).from_buffer_copy(state)
+        rc = int(self._lib.ft891_sim_restore(handle, buf, len(state)))
+        if rc != 0:
+            raise RuntimeError(f"ft891_sim_restore failed with rc={rc}")
 
     def status(self) -> SimStatus:
         raw = _CStatus()

@@ -4,6 +4,7 @@
  */
 #include "ft891_api.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -271,4 +272,37 @@ size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
         out[i]._pad2 = 0u;
     }
     return count;
+}
+
+size_t ft891_sim_state_size(void)
+{
+    return sizeof(struct ft891_board);
+}
+
+size_t ft891_sim_snapshot(const struct ft891_sim *sim, uint8_t *out, size_t len)
+{
+    size_t main_bus_off;
+    size_t panel_bus_off;
+    if (sim == NULL || out == NULL || len < sizeof(sim->board)) {
+        return 0u;
+    }
+    memcpy(out, &sim->board, sizeof(sim->board));
+    /* Scrub host-specific bus pointers in the serialized snapshot. */
+    main_bus_off = offsetof(struct ft891_board, main_mcu) + offsetof(struct ft891_mcu, cpu) +
+                   offsetof(struct h8sx_cpu, bus);
+    panel_bus_off = offsetof(struct ft891_board, panel_mcu) + offsetof(struct ft891_mcu, cpu) +
+                    offsetof(struct h8sx_cpu, bus);
+    memset(out + main_bus_off, 0, sizeof(struct h8sx_bus));
+    memset(out + panel_bus_off, 0, sizeof(struct h8sx_bus));
+    return sizeof(sim->board);
+}
+
+int ft891_sim_restore(struct ft891_sim *sim, const uint8_t *buf, size_t len)
+{
+    if (sim == NULL || buf == NULL || len != sizeof(sim->board)) {
+        return -1;
+    }
+    memcpy(&sim->board, buf, sizeof(sim->board));
+    ft891_board_rewire_bus(&sim->board);
+    return 0;
 }

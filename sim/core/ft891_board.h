@@ -157,6 +157,9 @@ void ft891_board_load_panel_flash(struct ft891_board *b, const uint8_t *buf, siz
 /* Reset both CPUs from their reset vectors (preserving flash & FRAM contents). */
 void ft891_board_reset(struct ft891_board *b);
 
+/* Re-bind MAIN and PANEL CPU bus callbacks/context pointers to `b` (e.g., after restoring a snapshot). */
+void ft891_board_rewire_bus(struct ft891_board *b);
+
 /* Advance the dual-MCU simulation by `ms` virtual milliseconds.
  * Returns 0 if both CPUs remained healthy (OK/SLEEP), or nonzero if either
  * CPU faulted (check main_mcu.cpu.status / panel_mcu.cpu.status). */
