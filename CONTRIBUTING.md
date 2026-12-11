@@ -3,6 +3,7 @@
 This guide covers developer setup, the complete `mise` task matrix, public vs. private artifact rules, the `c/` module layout, and PR expectations. For hands-on workflows, see:
 
 - [Radio architecture & ecosystem](docs/architecture.md)
+- [Virtual radio simulator, TUI, `.sim.toml` & WebAssembly showcase](sim/README.md)
 - [Firmware address map & contributing symbols](docs/firmware-map.md)
 - [Ghidra setup & private decompilation](docs/ghidra-decomp.md)
 - [H8SX toolchain & CPU simulation](docs/h8-toolchain.md)
@@ -11,7 +12,7 @@ This guide covers developer setup, the complete `mise` task matrix, public vs. p
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for both host C tests and Ghidra's native decompiler build on macOS/Linux ARM64). Python tools use the standard library only.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only.
 
 ```sh
 mise trust
@@ -19,27 +20,46 @@ mise install
 mise run check
 ```
 
-`mise run check` runs the same verification as CI on macOS and Linux (Python unit tests, portable host C tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
+`mise run check` runs the same verification as CI on macOS and Linux (`build-wasm`, Python unit tests + Node.js WASM smoke tests, portable host C tests + `sim/core/` unit tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
 
 ## Mise tasks and environments
 
-All 13 tasks live under [`mise/tasks/`](mise/tasks/). See [H8SX toolchain](docs/h8-toolchain.md#mise-environments-at-a-glance) for the four mise environments (including the distinction between this repo's `-E h8` objdump environment and `891flash` PR #1's `-E h8` binutils environment).
+All 29 tasks live under [`mise/tasks/`](mise/tasks/). See [H8SX toolchain](docs/h8-toolchain.md#mise-environments-at-a-glance) for the mise environments (including the distinction between this repo's `-E h8` objdump environment and `891flash` / `ft-891-patches`'s `-E h8` H8 binutils environment).
+
+### Core CI, study & Ghidra tasks
 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
-| `mise run check` | default | No | Full CI gate: `test`, `test-c`, `test-panel-splash`, Ruff lint/format, `check_public_files.py`. |
-| `mise run test` | default | No | Python `unittest` suite (`tests/test_*.py`). |
-| `mise run test-c` | default | No | Portable host C tests (`cw_width_test.c`, `voltmeter_display_test.c`). |
+| `mise run check` | default | No | Full CI gate: `build-wasm`, `test`, `test-c`, `test-panel-splash`, Ruff lint/format, `check_public_files.py`. |
+| `mise run test` | default | No | Builds `ft891sim.wasm` (`build-wasm`) and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
+| `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests plus `sim/core/` unit tests, `libft891sim`, and `h8sx_elf_run`. |
+| `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
 | `mise run test-ghidra` | default | No | Synthetic headless Ghidra smoke tests (TI C674x, H8SX, export, non-returning, inline tables, interactive `apply`). |
-| `mise run study` | default (or `-E h8` for `--assembly`) | Varies | CLI: `map`, `progress` (offline); `inventory` (ZIP); `menus`, `functions`, `cw-width` (decoded MAIN). |
-| `mise run ghidra-project` | default | Decoded MAIN/PANEL | Creates an interactive private `.gpr`/`.rep` (mapped + inline jump tables by default; `--no-map` for bare). |
-| `mise run decomp-export` | default | Decoded MAIN/PANEL | Exports deterministic C + 8 TSV/TOML indexes to a private directory/repo (`$OUT/decomp/<BOARD>-<VER>/`). |
+| `mise run study` | default (or `-E h8` for `--assembly`) | Varies | CLI: `map`, `progress` (offline); `inventory` (ZIP); `menus`, `functions`, `cw-width`, `cat` (decoded MAIN). |
+| `mise run ghidra-project` | default | Decoded MAIN/PANEL/DSP | Creates an interactive private `.gpr`/`.rep` (mapped + inline jump tables by default; `--no-map` for bare). |
+| `mise run decomp-export` | default | Decoded MAIN/PANEL/DSP | Exports deterministic C + 8 TSV/TOML indexes to a private directory/repo (`$OUT/decomp/<BOARD>-<VER>/`). |
+
+### Virtual FT-891 simulator & WebAssembly showcase tasks
+
+| Task | Mise env | Firmware needed? | What it does |
+| --- | --- | --- | --- |
+| `mise run build-wasm` | default | No | Compiles `sim/web/ft891sim.wasm` (~46 KiB, gitignored) from `sim/core/*.c` + `sim/web/wasm_api.c` via pinned `zig` (`--force` rebuilds unconditionally). |
+| `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`sim/tui/ft891_tui.py`) with optional `--patch` stack and persistent `--fram`. |
+| `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`ft891study/scriptsim.py`) against stock or patched images. |
+| `mise run sim-web` | default | Browser-local `.ZIP`/`.bin` | Builds `ft891sim.wasm` if stale (`--build` forces rebuild) and serves `sim/web/` locally (`http://127.0.0.1:8892/`). |
+| `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `sim/web/patches/` (`--check` verifies no drift). |
+
+### Patch building & H8SX differential simulator tasks
+
+| Task | Mise env | Firmware needed? | What it does |
+| --- | --- | --- | --- |
 | `mise run build-patch` | default (+ `891flash -E h8`) | Optional `--image` | Compiles `patch.toml` into `891flash` JSON (public without `--image`; private with `--image`). |
 | `mise run test-patch` | default (+ `891flash -E h8`) | No | Verifies H8 C/asm patch linking and upstream IF-shift reproduction without firmware. |
-| `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
 | `mise run reproduce-voltmeter` | default (+ `891flash -E h8`) | Optional ZIP | `--source-only` checks C link without firmware; with ZIP reproduces local MAIN/PANEL `.SFL` pair. |
 | `mise -E sim run test-h8` | `-E sim` (+ `891flash -E h8`) | Optional `--main` | Runs H8SX simulator gate + CW/voltmeter differential tests. |
 | `mise -E sim run panel-splash` | `-E sim` (+ `891flash -E h8`) | Optional `--stock-zip` | Runs PANEL startup display H8SX simulator checks and optional private `.SFL` delivery. |
+| `mise -E h8 -E sim run test-patch-sim` | `-E h8 -E sim` | Optional `--main`/`--panel` | Composes and executes stacked `patch.toml` + `.patch.json` overlays (`--synthetic` runs offline). |
+| `mise -E h8 -E sim run test-{fram-io,key-dispatch,key-softkey,menu-items,multi-knob,panel-frame20,toast-menu,tx-meters,vfo-band-copy,vfo-swap}` | `-E h8 -E sim` | Decoded MAIN (and PANEL for cross-board) | Runs the 10 subsystem H8SX differential harnesses comparing `c/*.c` models bit-for-bit against stock firmware slices (see [`tests/h8/README.md`](tests/h8/README.md)). |
 
 ## Public vs. private artifacts
 
@@ -63,10 +83,16 @@ Note the difference between private destinations: `ghidra-project`, `build-patch
 
 | Files in `c/` | Purpose |
 | --- | --- |
-| `cw_width.c`, `cw_width.h` | Behavioral C model for MAIN CW WIDTH selector & request decision (H8 simulated, not flashed). |
+| `cw_width.{h,c}` | Behavioral C model for MAIN CW WIDTH selector & request decision (H8 simulated, not flashed). |
+| `fram_io.{h,c}` | Behavioral C model for MAIN SPI Mode 3 FRAM driver (`fram_read_block` / `fram_write_block`). |
+| `key_dispatch.{h,c}`, `key_softkey.{h,c}` | Behavioral C models for MAIN front-panel key dispatcher, soft-keys (`[A]`/`[B]`/`[C]`), `[CLAR]`, and F-LIST grid. |
+| `multi_knob.{h,c}` | Behavioral C model for MAIN MULTI knob router and 45-way idle classifier. |
+| `toast_menu.{h,c}`, `menu_items.{h,c}` | Behavioral C models for operating-screen toasts, menu edit/save, and `04-01`/`11-07`/`16-xx` TX power clamping. |
+| `tx_meters.{h,c}`, `panel_frame20.{h,c}` | Cross-board MAIN + PANEL behavioral C models for TX/RX meter rendering and the `0x20` operating-screen wire contract. |
+| `vfo_swap.{h,c}`, `vfo_band_copy.{h,c}` | Behavioral C models for MAIN VFO A/B swap, FRAM persistence, VFO loaders/copiers, and band-stack cycling. |
 | `voltmeter_display.c` | Freestanding H8 C renderer reproducing the 206 display-code bytes of the community PANEL voltmeter mod. |
-| `panel_splash.c`, `panel_splash.h`, `panel_letters.h` | Portable PANEL startup display model and original 5×7 glyph data. |
-| `panel_boot_h8.c`, `panel_boot_h8.x`, `panel_title_h8.c`, `panel_legend_h8.c`, `panel_legend_h8.x`, `panel_tiles_h8.c`, `panel_indicator_h8.c`, `panel_callsign_h8.x` | Freestanding H8 C + linker scripts for the [PANEL startup display study](docs/studies/panel-splash.md), accounted for in [`data/reconstruction.toml`](data/reconstruction.toml). |
+| `panel_splash.{h,c}`, `panel_letters.h` | Portable PANEL startup display model and original 5×7 glyph data. |
+| `panel_{boot,title,legend,tiles,indicator}_h8.c`, `panel_{boot,legend,callsign}_h8.x` | Freestanding H8 C + linker scripts for the [PANEL startup display study](docs/studies/panel-splash.md), accounted for in [`data/reconstruction.toml`](data/reconstruction.toml). |
 
 Two test invariants to know before editing `c/` or `ft891study/`:
 
