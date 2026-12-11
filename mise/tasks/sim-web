@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+#MISE description="Serve (and optionally rebuild) the client-side WebAssembly FT-891 simulator web demo"
+set -euo pipefail
+
+PORT="8892"
+REBUILD=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --build) REBUILD=1; shift ;;
+    --port) PORT="$2"; shift 2 ;;
+    *) echo "usage: mise run sim-web [--build] [--port 8892]" >&2; exit 2 ;;
+  esac
+done
+
+if [[ "$REBUILD" -eq 1 ]]; then
+  sim/web/build_wasm.sh
+fi
+
+echo "Serving FT-891 WebAssembly simulator at http://127.0.0.1:${PORT}/ (Ctrl-C to stop)"
+exec python3 -m http.server "$PORT" --bind 127.0.0.1 --directory sim/web

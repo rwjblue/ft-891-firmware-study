@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FT-891 Virtual Radio Simulator — Stock vs. Patched (WebAssembly)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>FT-891 Virtual Radio Simulator</h1>
+      <div class="subtitle">
+        Dual H8SX/1653 MCU (MAIN 01-10 + PANEL 01-01) · Virtual DSP 02-05 · SPI FRAM · Client-Side WebAssembly
+      </div>
+    </div>
+    <div class="privacy-pill">100% Local in Browser — No Yaesu Firmware Bundled or Uploaded</div>
+  </header>
+
+  <main>
+    <section class="card" aria-label="Firmware Loader">
+      <h2>1. Load Your Local Decoded Yaesu Firmware &amp; Optional Patches</h2>
+      <div class="loader-grid">
+        <div class="drop-box" id="box-main">
+          <label for="file-main">Stock MAIN 01-10 (.bin, 393,216 B)</label>
+          <input id="file-main" type="file" accept=".bin,application/octet-stream" />
+          <div class="hint">Decoded locally from <code>AH065_M_V0110.SFL</code> via <code>ft891patch decode</code>.</div>
+          <div class="status-line" id="status-main">No file loaded</div>
+        </div>
+
+        <div class="drop-box" id="box-panel">
+          <label for="file-panel">Stock PANEL 01-01 (.bin, 393,216 B)</label>
+          <input id="file-panel" type="file" accept=".bin,application/octet-stream" />
+          <div class="hint">Decoded locally from <code>AH065_P_V0101.SFL</code> via <code>ft891patch decode</code>.</div>
+          <div class="status-line" id="status-panel">No file loaded</div>
+        </div>
+
+        <div class="drop-box" id="box-patches">
+          <label for="file-patches">Optional 891flash Patches (.patch.json, multi-select)</label>
+          <input id="file-patches" type="file" accept=".json,.patch.json,application/json" multiple />
+          <div class="hint">Applied in-browser onto Stock for the Patched radio slot. Or load pre-patched <code>.bin</code> images below.</div>
+          <div class="status-line" id="status-patches">None selected (select patches or pre-patched .bin to compare)</div>
+        </div>
+
+        <div class="drop-box" id="box-prebuilt">
+          <label>Optional Pre-Patched .bin Overrides</label>
+          <div class="hint">MAIN patched .bin: <input id="file-patched-main" type="file" accept=".bin" /></div>
+          <div class="hint">PANEL patched .bin: <input id="file-patched-panel" type="file" accept=".bin" /></div>
+          <div class="status-line" id="status-prebuilt">Not set</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button id="btn-boot" class="primary" disabled>Boot Virtual Radio</button>
+        <button id="btn-pause" disabled>Pause</button>
+        <button id="btn-power-cycle" disabled>Power Cycle (Keep FRAM)</button>
+
+        <label class="toggle-label">
+          View:
+          <select id="select-view">
+            <option value="split">Side-by-Side (Stock vs. Patched)</option>
+            <option value="stock">Stock Only</option>
+            <option value="patched">Patched Only</option>
+          </select>
+        </label>
+
+        <label class="toggle-label">
+          <input type="checkbox" id="chk-sync" checked />
+          Sync controls to both radios
+        </label>
+
+        <label class="toggle-label">
+          <input type="checkbox" id="chk-diff" />
+          Highlight LCD pixel diffs on Patched
+        </label>
+
+        <label class="toggle-label">
+          LCD:
+          <select id="select-theme">
+            <option value="cyan">Classic Cyan</option>
+            <option value="amber">Amber</option>
+            <option value="white">Studio White</option>
+          </select>
+        </label>
+
+        <span class="status-line" id="status-global">Loading ft891sim.wasm…</span>
+      </div>
+    </section>
+
+    <section class="radios-grid" id="radios-grid" aria-label="Virtual FT-891 Faceplates">
+      <!-- Slot 0: Stock -->
+      <article class="radio-unit" id="unit-0" data-slot="0">
+        <div class="radio-header">
+          <span class="badge stock" id="badge-0">STOCK</span>
+          <div class="radio-meta">
+            <span class="led"><span class="led-dot" id="led-rx-0"></span>RX</span>
+            <span class="led"><span class="led-dot" id="led-tx-0"></span>TX</span>
+            <span id="meta-time-0">0.00s</span>
+            <span id="meta-vdd-0">--.-V</span>
+          </div>
+        </div>
+        <div class="lcd-bezel">
+          <canvas class="lcd-canvas" id="lcd-0" width="480" height="144"></canvas>
+        </div>
+        <div class="fp-controls" id="controls-0"></div>
+        <div class="dsp-box" id="dsp-0"></div>
+      </article>
+
+      <!-- Slot 1: Patched -->
+      <article class="radio-unit" id="unit-1" data-slot="1">
+        <div class="radio-header">
+          <span class="badge patched" id="badge-1">PATCHED</span>
+          <div class="radio-meta">
+            <span class="led"><span class="led-dot" id="led-rx-1"></span>RX</span>
+            <span class="led"><span class="led-dot" id="led-tx-1"></span>TX</span>
+            <span id="meta-time-1">0.00s</span>
+            <span id="meta-vdd-1">--.-V</span>
+          </div>
+        </div>
+        <div class="lcd-bezel">
+          <canvas class="lcd-canvas" id="lcd-1" width="480" height="144"></canvas>
+        </div>
+        <div class="fp-controls" id="controls-1"></div>
+        <div class="dsp-box" id="dsp-1"></div>
+      </article>
+    </section>
+
+    <section class="card" aria-label="Meters, CAT, and FRAM">
+      <h2>2. Virtual RF Environment, CAT Terminal &amp; FRAM Persistence</h2>
+      <div class="env-grid">
+        <div class="slider-group">
+          <label for="sl-smeter"><span>S-Meter (DSP 0xa1)</span><span id="val-smeter">0x24</span></label>
+          <input id="sl-smeter" type="range" min="0" max="255" value="36" />
+        </div>
+        <div class="slider-group">
+          <label for="sl-vdd"><span>Supply Voltage (AN4 VDD)</span><span id="val-vdd">13.8 V (0x8a)</span></label>
+          <input id="sl-vdd" type="range" min="90" max="155" value="138" />
+        </div>
+        <div class="slider-group">
+          <label for="sl-fwd"><span>TX Forward Power (AN2)</span><span id="val-fwd">0x90</span></label>
+          <input id="sl-fwd" type="range" min="0" max="255" value="144" />
+        </div>
+        <div class="slider-group">
+          <label for="sl-rev"><span>TX Reflected Power / SWR (AN1)</span><span id="val-rev">0x08</span></label>
+          <input id="sl-rev" type="range" min="0" max="160" value="8" />
+        </div>
+      </div>
+
+      <div class="cat-row">
+        <input id="cat-input" type="text" placeholder="Enter CAT command (e.g. FA014074000;MD02; or ID;FA;RM5;)" />
+        <button id="btn-cat-send" disabled>Send CAT</button>
+        <button class="cat-preset" data-cmd="ID;FA;MD0;" disabled>ID/FA/MD</button>
+        <button class="cat-preset" data-cmd="FA014074000;MD02;" disabled>14.074 USB</button>
+        <button class="cat-preset" data-cmd="FA007030000;MD03;" disabled>7.030 CW</button>
+        <button class="cat-preset" data-cmd="RM5;RM6;" disabled>TX Meters</button>
+        <button id="btn-fram-save" disabled>Download Stock FRAM</button>
+        <button id="btn-fram-copy" disabled>Copy Stock FRAM → Patched</button>
+      </div>
+      <div class="cat-log" id="cat-log">CAT log ready. Load MAIN + PANEL .bin files and click "Boot Virtual Radio".</div>
+    </section>
+  </main>
+
+  <footer>
+    Clean-room MIT C99 H8SX/1653 simulator core compiled to freestanding WebAssembly (<code>ft891sim.wasm</code>).
+    Tip: <strong>Shift+Click</strong> any front-panel button (such as <code>[F]</code>) to latch it held for chorded combos
+    (<code>[F]+[A]</code>, <code>[F]+[CLAR]</code>, <code>[F]+MULTI</code>), and scroll your mouse wheel over the VFO or MULTI dial boxes!
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
