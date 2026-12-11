@@ -35,6 +35,16 @@ No firmware modification is needed here; completing Stage 0 alone promotes the f
    - Stock `[F]` long-hold Menu entry duration (expected ~1.0 s).
    - CAT sanity check over USB (`ID;` → `ID0650;`, `FA;`, `MD0;`, `PC;`, `RM1;`).
 
+4. **Mandatory before any flash:** capture the entire 32 KiB FRAM twice using the [binary USB CAT `SPR` read protocol](cat.md#full-fram-backup-over-enhanced-usb-cat). Never send the paired `SPW` restore command during capture. `E0;` and `E8;` omit the unit-specific 302-byte alignment table at `0x000a..0x0137`; a `17-01 ALL` reset cannot reconstruct it.
+
+   Store both independent captures privately outside every Git/jj checkout. Verify offline:
+
+   ```sh
+   mise run study fram-verify /private/path/pass1.bin /private/path/pass2.bin
+   ```
+
+   **Stop** unless size, SHA-256 and byte comparison, both signatures (`a5 5a` at offsets 2 and 4) and the nonblank alignment check all pass. A single-file check is diagnostic only. Investigate any nonblank patch arena bytes (`0x556a..0x7fff`) before allocating there; even zero or erased bytes do not prove the space is free. Preserve both files and the digest offline with the unit identity. Never publish these files or use another unit's backup.
+
 ---
 
 ## Stage 1 — Verify `891flash` flash & stock-revert loop

@@ -168,6 +168,24 @@ Comparing stock MAIN 01-10 against the 1909-C CAT Operation Reference Book turns
 6. **`E0` (`0x1d830`):** Calls `cat_encode_e0_dump` (`0x1d854`) to pack 200 settings bytes starting at `0xff8d66` into 20 checksummed 10-byte blocks obfuscated with the byte at `0xff23cb`, and transmits 227 bytes (`0xe3`) ending in `;`. A matching decoder exists at `cat_decode_e0_dump` (`0x1d8a8`).
 7. **`E8` (`0x1d912`):** Calls `cat_encode_e8_dump` (`0x1d93e`) to read 10,563 bytes (`0x2943`) of FRAM starting at `0x273b`, obfuscate with `0xff23cb` and a trailing 8-bit sum, and transmit 10,570 bytes (`0x294a`) ending in `;`. A matching decoder exists at `cat_decode_e8_dump` (`0x1d996`).
 
+### Full FRAM backup over Enhanced USB CAT
+
+MAIN `01-10` (`stock-binary` evidence, [decoded image fingerprint](main-vfo-memory.md)): the dispatcher at `0x0193a0` routes service commands to `0x01d214`. The receiver at `0x01dac8` supports binary framing. This is **not** a bench-verified restore procedure. The study only checks local files; use a separate read-only capture tool with exclusive access to the Enhanced port in normal CAT mode, not programming mode.
+
+| Frame | Bytes in wire order | Length |
+| --- | --- | --- |
+| Read request | `S P R hi lo sum ;` | 7 |
+| Read reply | `S P R hi lo b0 b1 sum ;` | 9 |
+| Restore request only | `S P W hi lo b0 b1 sum ;` | 9 |
+
+Letters and the final semicolon are ASCII. All other fields are raw octets. `hi lo` is the address, high byte first. `sum` is the sum of **all** preceding frame bytes modulo 256, excluding itself and the terminator (for a read request, `(0x53 + 0x50 + 0x52 + hi + lo) & 0xff`). Read fixed lengths, never split on `0x3b`: even the address or checksum can contain it.
+
+1. Keep the radio idle and settings unchanged. Request one pair at a time at even addresses `0x0000` through `0x7ffe` inclusive. Reject odd or out-of-range starts: `0x7fff` wraps the second byte to zero on this 15-bit part.
+2. Verify reply length, prefix, echoed address, checksum and final terminator before appending just `b0 b1` in that order. Stop on timeout, unexpected traffic or any error; never pad or skip. Each pass takes 16,384 replies for exactly 32,768 bytes.
+3. Repeat the **entire read** independently and follow the [Stage 0 gate](bench-playbook.md#stage-0--zero-flash-stock-baseline-receive-only). Matching files show repeatability, not proof of correct calibration or a working restore.
+
+**Never send `SPW` during backup.** It overwrites both bytes immediately, including factory alignment if addressed there. For service recovery only, restrict writes to the same even address range and a verified backup of that exact unit. The `A;` acknowledgment does not prove persistence; stop on any error and independently read back with `SPR`. Do not experiment with writes to test a backup.
+
 ### Rejected stubs (25 commands)
 
 The following 25 opcodes exist in `cat_command_table` (`0x19598`) and `cat_handler_table` (`0x193b4`), but each entry points to a 4-byte branch directly to `cat_send_error` (`0x19358`) returning `?;`:
