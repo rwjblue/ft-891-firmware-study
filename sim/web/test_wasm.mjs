@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -14,6 +15,17 @@ import {
   inspectFirmwareImage,
   sha256Hex,
 } from "./patcher.js";
+import {
+  decodeFirmwareFile,
+  decodeSfl,
+  extractZipEntries,
+} from "./sfl_zip.js";
+import {
+  DISTRIBUTION_PRESETS,
+  PATCH_CATALOG,
+  canonicalOrderPatchIds,
+  togglePatchSelection,
+} from "./catalog.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -193,6 +205,173 @@ async function testPatcher() {
   await assert.rejects(() => applyPatchJsonStack(stockMain, stockPanel, [p1, collide]), /byte collision/);
 }
 
+function buildSrec(rtype, addr, data) {
+  const addrBytes = rtype === "2"
+    ? [(addr >>> 16) & 0xff, (addr >>> 8) & 0xff, addr & 0xff]
+    : [(addr >>> 8) & 0xff, addr & 0xff];
+  const count = addrBytes.length + data.length + 1;
+  const body = [...addrBytes, ...data];
+  let sum = count;
+  for (const b of body) sum += b;
+  const chk = (~sum) & 0xff;
+  return (
+    "S" +
+    rtype +
+    count.toString(16).toUpperCase().padStart(2, "0") +
+    body.map((b) => b.toString(16).toUpperCase().padStart(2, "0")).join("") +
+    chk.toString(16).toUpperCase().padStart(2, "0")
+  );
+}
+
+function encodeSyntheticSfl(records) {
+  const table = [
+    0x1e, 0x27, 0x1b, 0x12, 0x11, 0x16, 0x19, 0x17,
+    0x24, 0x25, 0x29, 0x1c, 0x0d, 0x0b, 0x06, 0x04,
+    0x03, 0x01, 0x02, 0x05, 0x07, 0x0c, 0x0e, 0x0f,
+    0x18, 0x1d, 0x20, 0x22, 0x2a, 0x2b, 0x08, 0x09,
+    0x0a, 0x10, 0x13, 0x14, 0x15, 0x1a, 0x1f, 0x21,
+    0x28, 0x23, 0x26,
+  ];
+  let ctr = 0;
+  const encStr = (s) => {
+    const out = [];
+    for (let i = 0; i < s.length; i++) {
+      out.push((s.charCodeAt(i) + table[ctr]) & 0xff);
+      ctr = (ctr + 1) % table.length;
+    }
+    return Buffer.from(out);
+  };
+  const lines = [Buffer.from("; Synthetic SFL test header")];
+  for (let i = 0; i < records.length; i++) {
+    if (i === 0) {
+      lines.push(Buffer.concat([Buffer.from("VS"), encStr(records[i].slice(2))]));
+    } else {
+      lines.push(encStr(records[i]));
+    }
+  }
+  return new Uint8Array(Buffer.concat(lines.flatMap((l) => [l, Buffer.from("\r\n")])));
+}
+
+function buildSyntheticZip(entries) {
+  const localParts = [];
+  const cdParts = [];
+  let offset = 0;
+  for (const { name, data, deflate } of entries) {
+    const nameBuf = Buffer.from(name, "utf8");
+    const rawBuf = Buffer.from(data);
+    const compBuf = deflate ? zlib.deflateRawSync(rawBuf) : rawBuf;
+    const method = deflate ? 8 : 0;
+
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0);
+    lh.writeUInt16LE(20, 4);
+    lh.writeUInt16LE(method, 8);
+    lh.writeUInt32LE(compBuf.length, 18);
+    lh.writeUInt32LE(rawBuf.length, 22);
+    lh.writeUInt16LE(nameBuf.length, 26);
+    localParts.push(lh, nameBuf, compBuf);
+
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(method, 10);
+    cd.writeUInt32LE(compBuf.length, 20);
+    cd.writeUInt32LE(rawBuf.length, 24);
+    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    cdParts.push(cd, nameBuf);
+
+    offset += lh.length + nameBuf.length + compBuf.length;
+  }
+  const cdBuf = Buffer.concat(cdParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return new Uint8Array(Buffer.concat([...localParts, cdBuf, eocd]));
+}
+
+async function testSflAndZip() {
+  const sfl = encodeSyntheticSfl([
+    buildSrec("0", 0x0000, [0x48, 0x49]),
+    buildSrec("1", 0x0010, [0xde, 0xad, 0xbe, 0xef]),
+    buildSrec("2", 0x020004, [0x12, 0x34]),
+    buildSrec("9", 0x0000, []),
+  ]);
+  const img = decodeSfl(sfl);
+  assert.equal(img.length, FLASH_SIZE);
+  assert.equal(img[0x0000], 0xff);
+  assert.deepEqual(Array.from(img.subarray(0x0010, 0x0014)), [0xde, 0xad, 0xbe, 0xef]);
+  assert.deepEqual(Array.from(img.subarray(0x020004, 0x020006)), [0x12, 0x34]);
+
+  const auto = decodeFirmwareFile(sfl, "TEST.SFL");
+  assert.equal(auto.format, "sfl");
+  assert.equal(auto.bytes[0x0010], 0xde);
+
+  assert.throws(() => decodeSfl(new Uint8Array([0x01, 0x02, 0x03])), /No VS record/);
+
+  const zipBytes = buildSyntheticZip([
+    { name: "nested/TEST_M.SFL", data: sfl, deflate: true },
+    { name: "nested/RAW.bin", data: new Uint8Array([1, 2, 3, 4]), deflate: false },
+    { name: "readme.txt", data: Buffer.from("ignored"), deflate: false },
+  ]);
+  const extracted = await extractZipEntries(zipBytes);
+  assert.equal(extracted.has("nested/TEST_M.SFL"), true);
+  assert.equal(extracted.has("nested/RAW.bin"), true);
+  assert.equal(extracted.has("readme.txt"), false);
+  const fromZip = decodeSfl(extracted.get("nested/TEST_M.SFL"));
+  assert.equal(fromZip[0x0011], 0xad);
+}
+
+function testCatalogAndBundledPatches() {
+  assert.ok(PATCH_CATALOG.length >= 13);
+  assert.ok(DISTRIBUTION_PRESETS.length >= 4);
+
+  // Enabling menu-favorites must pull in required key-bus
+  const r1 = togglePatchSelection(new Set(), "menu-favorites", true);
+  assert.equal(r1.nextIds.has("key-bus"), true);
+  assert.equal(r1.nextIds.has("menu-favorites"), true);
+
+  // Enabling modekeys must swap out softkey-pages
+  const r2 = togglePatchSelection(new Set(["key-bus", "softkey-pages"]), "modekeys", true);
+  assert.equal(r2.nextIds.has("modekeys"), true);
+  assert.equal(r2.nextIds.has("softkey-pages"), false);
+
+  // Disabling key-bus must cascade-disable dependents
+  const r3 = togglePatchSelection(new Set(["key-bus", "menu-favorites", "idle-multi", "voltmeter"]), "key-bus", false);
+  assert.equal(r3.nextIds.has("key-bus"), false);
+  assert.equal(r3.nextIds.has("menu-favorites"), false);
+  assert.equal(r3.nextIds.has("idle-multi"), false);
+  assert.equal(r3.nextIds.has("voltmeter"), true);
+
+  // All local bundled patches must be valid JSON with zero stock expect fields
+  const localPatches = PATCH_CATALOG.filter((p) => p.source?.type === "local");
+  assert.equal(localPatches.length, 6);
+  const seenOffsets = { main: new Set(), panel: new Set() };
+  for (const p of localPatches) {
+    const raw = fs.readFileSync(path.join(__dirname, p.source.url), "utf8");
+    const obj = JSON.parse(raw);
+    for (const [board, tgt] of Object.entries(obj.targets)) {
+      for (const reg of tgt.regions) {
+        assert.equal("expect" in reg, false, `${p.id} must not bundle stock expect bytes`);
+        const off = parseInt(reg.offset, 16);
+        const len = reg.hex.length / 2;
+        for (let i = 0; i < len; i++) {
+          const a = off + i;
+          assert.equal(seenOffsets[board].has(a), false, `bundled patch collision at ${board} 0x${a.toString(16)}`);
+          seenOffsets[board].add(a);
+        }
+      }
+    }
+  }
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 10);
+}
+
 await testWasmDualSlot();
 await testPatcher();
-console.log("WASM web simulator: dual-slot ft891sim.wasm and patcher.js tests passed");
+await testSflAndZip();
+testCatalogAndBundledPatches();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, and catalog tests passed");

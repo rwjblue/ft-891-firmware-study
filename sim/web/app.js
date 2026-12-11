@@ -1,17 +1,30 @@
 /**
- * Interactive client-side FT-891 Stock vs. Patched WebAssembly Simulator UI.
+ * Interactive FT-891 Open Firmware showcase + Dual-MCU WebAssembly simulator.
+ * Runs two independent FT-891 boards (Stock vs. Patched) 100% locally in browser memory.
  * Clean-room MIT implementation.
  */
 
+import { FLASH_SIZE, inspectFirmwareImage, applyPatchJsonStack } from "./patcher.js";
+import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import {
-  FLASH_SIZE,
-  applyPatchJsonStack,
-  inspectFirmwareImage,
-} from "./patcher.js";
+  PATCH_CATALOG,
+  PATCH_BY_ID,
+  DISTRIBUTION_PRESETS,
+  togglePatchSelection,
+  canonicalOrderPatchIds,
+  fetchCatalogPatchJson,
+} from "./catalog.js";
 
 const LCD_W = 160;
 const LCD_H = 48;
 const LCD_SCALE = 3;
+
+const LCD_THEMES = {
+  cyan: { bg: [7, 22, 31], fg: [94, 234, 212], diff: [251, 113, 133] },
+  amber: { bg: [24, 15, 5], fg: [251, 191, 36], diff: [56, 189, 248] },
+  ice: { bg: [9, 17, 36], fg: [147, 197, 253], diff: [244, 114, 182] },
+  classic: { bg: [210, 220, 198], fg: [24, 30, 22], diff: [220, 38, 38] },
+};
 
 const DSP_MODE_NAMES = {
   0: "USB",
@@ -26,18 +39,12 @@ const DSP_MODE_NAMES = {
   9: "DATA-U",
 };
 
-const LCD_THEMES = {
-  cyan: { bg: [10, 42, 62], fg: [148, 232, 255], diff: [255, 196, 61] },
-  amber: { bg: [46, 26, 6], fg: [255, 194, 71], diff: [96, 232, 255] },
-  white: { bg: [28, 34, 42], fg: [236, 244, 252], diff: [244, 114, 182] },
-};
-
 const KEY_LAYOUT = [
   [
-    { id: 1, label: "F" },
-    { id: 2, label: "A" },
-    { id: 3, label: "B" },
-    { id: 5, label: "C" },
+    { id: 1, label: "[F]" },
+    { id: 2, label: "[A]" },
+    { id: 3, label: "[B]" },
+    { id: 5, label: "[C]" },
     { id: 4, label: "CLAR" },
     { id: 0, label: "MULTI" },
   ],
@@ -52,16 +59,118 @@ const KEY_LAYOUT = [
   ],
 ];
 
+const HERO_SCENES = {
+  rx: {
+    tx: false,
+    caption:
+      "Always-on DC supply voltage (13.8V) in the top-right corner via Franco’s Voltmeter mod, plus 2-byte per-band filter/DNR/Clarifier memory across every band swap.",
+    html: `
+      <div class="hlcd-row">
+        <span>VFO-A · CW-U · WDH 500Hz · DNR 4</span>
+        <span class="hlcd-volt">13.8V</span>
+      </div>
+      <div class="hlcd-freq">7.032.00</div>
+      <div class="hlcd-bar-row">
+        <span>S</span>
+        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:52%"></div></div>
+        <span>S7</span>
+      </div>
+      <div class="hlcd-sub">VFO-B 14.062.00 · Per-band filters &amp; DNR preserved</div>
+      <div class="hlcd-softkeys">
+        <div class="hlcd-sk">NAR</div>
+        <div class="hlcd-sk">ZIN</div>
+        <div class="hlcd-sk">SPD</div>
+        <div class="hlcd-sk">CLA</div>
+      </div>
+    `,
+  },
+  shift: {
+    tx: false,
+    caption:
+      "Hold [F] for 250 ms – 2.0 s to illuminate live Shift previews: 3 Menu Favorites (KEY / PWR / BFO), Page 2 toggle (PG2), and your shifted MULTI power dial (MLT:HF SSB PWR).",
+    html: `
+      <div class="hlcd-row">
+        <span>VFO-A · USB · [F]-SHIFT LAYER ACTIVE</span>
+        <span class="hlcd-volt">13.8V</span>
+      </div>
+      <div class="hlcd-freq">14.285.00</div>
+      <div class="hlcd-row">
+        <span class="hlcd-mod-highlight">MLT: HF SSB PWR</span>
+        <span class="hlcd-sub">Release [F] to cancel</span>
+      </div>
+      <div class="hlcd-softkeys">
+        <div class="hlcd-sk inv">KEY</div>
+        <div class="hlcd-sk inv">PWR</div>
+        <div class="hlcd-sk inv">BFO</div>
+        <div class="hlcd-sk inv">PG2</div>
+      </div>
+    `,
+  },
+  tx: {
+    tx: true,
+    caption:
+      "Key PTT to see two live transmit meters simultaneously (PO + SWR, ALC + PO, COMP + ALC, ID + PO) — stacking cleanly with Voltmeter and restoring VFO-B on receive.",
+    html: `
+      <div class="hlcd-row">
+        <span>TX · USB · DUAL TX METER ACTIVE</span>
+        <span class="hlcd-volt">13.2V</span>
+      </div>
+      <div class="hlcd-freq">14.285.00</div>
+      <div class="hlcd-bar-row">
+        <span>PO </span>
+        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:76%"></div></div>
+        <span>75W</span>
+      </div>
+      <div class="hlcd-bar-row" style="color:#fda4af">
+        <span>SWR</span>
+        <div class="hlcd-bar-track"><div class="hlcd-bar-fill" style="width:24%"></div></div>
+        <span>1.3:1</span>
+      </div>
+      <div class="hlcd-softkeys">
+        <div class="hlcd-sk">MTR</div>
+        <div class="hlcd-sk">TNR</div>
+        <div class="hlcd-sk">MON</div>
+        <div class="hlcd-sk">CLA</div>
+      </div>
+    `,
+  },
+  power: {
+    tx: false,
+    caption:
+      "Hold [F] and turn MULTI anywhere on the operating screen to dial 16-01 HF SSB PWR live with an on-screen toast and automatic FRAM save — never leave your QSO again.",
+    html: `
+      <div class="hlcd-row">
+        <span>VFO-A · USB · DIAL 2 ([F]+MULTI)</span>
+        <span class="hlcd-volt">13.8V</span>
+      </div>
+      <div class="hlcd-freq">14.285.00</div>
+      <div class="hlcd-row">
+        <span class="hlcd-mod-highlight" style="width:100%;display:flex;justify-content:space-between">
+          <span>HF SSB PWR</span>
+          <span>50W</span>
+        </span>
+      </div>
+      <div class="hlcd-softkeys">
+        <div class="hlcd-sk">WDH</div>
+        <div class="hlcd-sk">DNR</div>
+        <div class="hlcd-sk">MON</div>
+        <div class="hlcd-sk">CLA</div>
+      </div>
+    `,
+  },
+};
+
 const state = {
   wasm: null,
   memory: null,
   stockMain: null,
   stockPanel: null,
-  patchJsonFiles: [],
+  selectedPresetId: "recommended",
+  selectedPatchIds: new Set(DISTRIBUTION_PRESETS[0].patchIds),
+  extraPatchJsonFiles: [],
   prebuiltMain: null,
   prebuiltPanel: null,
   hasPatched: false,
-  patchedLabel: "PATCHED",
   booting: false,
   running: false,
   paused: false,
@@ -69,8 +178,8 @@ const state = {
   lastFrameTs: 0,
   pendingSimMs: 0,
   slots: [
-    { active: false, ptt: false, latched: new Set(), pointerCounts: new Map(), scheduledReleases: [] },
-    { active: false, ptt: false, latched: new Set(), pointerCounts: new Map(), scheduledReleases: [] },
+    { active: false, ptt: false, latched: new Set(), pointerCounts: new Map(), scheduledReleases: [], scheduledActions: [] },
+    { active: false, ptt: false, latched: new Set(), pointerCounts: new Map(), scheduledReleases: [], scheduledActions: [] },
   ],
 };
 
@@ -78,6 +187,12 @@ const $ = (id) => document.getElementById(id);
 
 function setGlobalStatus(msg, cls = "") {
   const el = $("status-global");
+  el.textContent = msg;
+  el.className = "status-line global-status" + (cls ? ` ${cls}` : "");
+}
+
+function setGuidedNote(msg, cls = "") {
+  const el = $("guided-note");
   el.textContent = msg;
   el.className = "status-line" + (cls ? ` ${cls}` : "");
 }
@@ -115,6 +230,7 @@ function clearSlotInputs(slot) {
   st.latched.clear();
   st.pointerCounts.clear();
   st.scheduledReleases = [];
+  st.scheduledActions = [];
   st.ptt = false;
   if (state.wasm) {
     for (const k of keysToRelease) {
@@ -127,13 +243,13 @@ function clearSlotInputs(slot) {
 function applyMetersToActiveSlots() {
   if (!state.wasm) return;
   const smeter = Number($("sl-smeter").value) & 0xff;
-  const vddDv = Number($("sl-vdd").value); // 90..155 -> 9.0V..15.5V
+  const vddDv = Number($("sl-vdd").value);
   const vddAdc = Math.max(0, Math.min(255, vddDv));
   const fwd = Number($("sl-fwd").value) & 0xff;
   const rev = Number($("sl-rev").value) & 0xff;
 
   $("val-smeter").textContent = `0x${smeter.toString(16).padStart(2, "0")}`;
-  $("val-vdd").textContent = `${(vddDv / 10).toFixed(1)} V (0x${vddAdc.toString(16).padStart(2, "0")})`;
+  $("val-vdd").textContent = `${(vddDv / 10).toFixed(1)} V`;
   $("val-fwd").textContent = `0x${fwd.toString(16).padStart(2, "0")}`;
   $("val-rev").textContent = `0x${rev.toString(16).padStart(2, "0")}`;
 
@@ -143,6 +259,187 @@ function applyMetersToActiveSlots() {
     }
   }
 }
+
+/* ── Hero Preview & Mod Catalog ────────────────────────────────────────── */
+
+function renderHeroPreview(sceneKey) {
+  const scene = HERO_SCENES[sceneKey] || HERO_SCENES.rx;
+  $("hero-lcd-screen").innerHTML = scene.html;
+  $("hero-lcd-caption").textContent = scene.caption;
+  $("hero-tx-led").classList.toggle("tx-lit", scene.tx);
+  for (const tab of document.querySelectorAll(".preview-tab")) {
+    const active = tab.dataset.scene === sceneKey;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", active ? "true" : "false");
+  }
+}
+
+function renderCatalog(filter = "all") {
+  const grid = $("catalog-grid");
+  grid.innerHTML = "";
+  const items = PATCH_CATALOG.filter((p) => {
+    if (filter === "all") return true;
+    if (filter === "recommended") return p.inRecommended;
+    return p.category === filter;
+  });
+
+  for (const p of items) {
+    const card = document.createElement("article");
+    card.className = "mod-card" + (p.inRecommended ? " in-rec" : "");
+
+    const top = document.createElement("div");
+    top.className = "mod-top";
+
+    const badges = document.createElement("div");
+    badges.className = "mod-badges";
+
+    const stBadge = document.createElement("span");
+    stBadge.className = `status-badge ${p.status === "bench" ? "badge-bench" : "badge-cpu"}`;
+    stBadge.textContent = p.statusLabel;
+    badges.appendChild(stBadge);
+
+    for (const b of p.boards) {
+      const bb = document.createElement("span");
+      bb.className = "status-badge badge-board";
+      bb.textContent = b;
+      badges.appendChild(bb);
+    }
+
+    if (p.inRecommended) {
+      const rb = document.createElement("span");
+      rb.className = "pill pill-cyan";
+      rb.textContent = p.simulatable ? "★ Recommended" : "★ Radio Bonus";
+      badges.appendChild(rb);
+    }
+
+    top.appendChild(badges);
+
+    const title = document.createElement("h3");
+    title.textContent = p.name;
+
+    const author = document.createElement("div");
+    author.className = "mod-author";
+    author.textContent = `${p.author} · ${p.repo}` + (p.recommendedNote ? ` · ${p.recommendedNote}` : "");
+
+    const compare = document.createElement("div");
+    compare.className = "mod-compare";
+    const pain = document.createElement("div");
+    pain.className = "mod-pain";
+    pain.innerHTML = `<strong>Stock:</strong> `;
+    pain.appendChild(document.createTextNode(p.painPoint));
+    const fix = document.createElement("div");
+    fix.className = "mod-fix";
+    fix.innerHTML = `<strong>Patched:</strong> `;
+    fix.appendChild(document.createTextNode(p.solution));
+    compare.append(pain, fix);
+
+    const gesture = document.createElement("div");
+    gesture.className = "mod-gesture";
+    gesture.textContent = p.gesture;
+
+    const footer = document.createElement("div");
+    footer.className = "mod-footer";
+    const fp = document.createElement("span");
+    fp.className = "mono";
+    fp.textContent = p.footprint;
+    const link = document.createElement("a");
+    link.href = p.docUrl;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "Source & Docs ↗";
+    footer.append(fp, link);
+
+    card.append(top, title, author, compare, gesture, footer);
+    grid.appendChild(card);
+  }
+}
+
+/* ── Distribution Presets & Patch Checklist ────────────────────────────── */
+
+function matchActivePresetId() {
+  const ordered = canonicalOrderPatchIds(state.selectedPatchIds).join(",");
+  for (const preset of DISTRIBUTION_PRESETS) {
+    const pOrd = canonicalOrderPatchIds(preset.patchIds).join(",");
+    if (pOrd === ordered) return preset.id;
+  }
+  return "custom";
+}
+
+function renderPresetAndChecklist(noteMsg = "") {
+  state.selectedPresetId = matchActivePresetId();
+
+  const bar = $("preset-bar");
+  bar.innerHTML = "";
+  for (const preset of DISTRIBUTION_PRESETS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "preset-btn" + (state.selectedPresetId === preset.id ? " active" : "");
+    btn.textContent = preset.shortLabel;
+    btn.title = preset.description;
+    btn.addEventListener("click", () => selectPreset(preset.id));
+    bar.appendChild(btn);
+  }
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "preset-btn" + (state.selectedPatchIds.size === 0 ? " active" : "");
+  clearBtn.textContent = "None (Stock)";
+  clearBtn.addEventListener("click", () => {
+    state.selectedPatchIds.clear();
+    renderPresetAndChecklist("Cleared preset stack (Radio #2 will mirror stock unless custom files are loaded).");
+  });
+  bar.appendChild(clearBtn);
+
+  const activePreset = DISTRIBUTION_PRESETS.find((p) => p.id === state.selectedPresetId);
+  $("preset-desc").textContent = activePreset
+    ? activePreset.description
+    : state.selectedPatchIds.size > 0
+      ? `Custom stack: ${state.selectedPatchIds.size} mod(s) selected.`
+      : "No preset mods selected — drop custom .patch.json files or pick a preset above.";
+
+  const list = $("patch-checklist");
+  list.innerHTML = "";
+  for (const p of PATCH_CATALOG) {
+    if (!p.simulatable) continue;
+    const checked = state.selectedPatchIds.has(p.id);
+    const lbl = document.createElement("label");
+    lbl.className = "patch-check" + (checked ? " checked" : "");
+    lbl.title = `${p.name} (${p.repo}) — ${p.solution}`;
+
+    const left = document.createElement("span");
+    left.className = "patch-check-left";
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = checked;
+    cb.addEventListener("change", () => {
+      const res = togglePatchSelection(state.selectedPatchIds, p.id, cb.checked);
+      state.selectedPatchIds = res.nextIds;
+      renderPresetAndChecklist(res.notes.join(" · "));
+    });
+    const txt = document.createElement("span");
+    txt.textContent = p.shortName;
+    left.append(cb, txt);
+
+    const tag = document.createElement("span");
+    tag.className = "patch-check-tag " + (p.source.type === "remote" ? "tag-franco" : "tag-rwj");
+    tag.textContent = p.source.type === "remote" ? "891flash" : "patches";
+
+    lbl.append(left, tag);
+    list.appendChild(lbl);
+  }
+
+  $("patch-selection-note").textContent =
+    noteMsg || (state.running ? "Stack updated — click Boot Stock vs. Patched to reboot Radio #2." : "");
+  $("patch-selection-note").className = "status-line" + (noteMsg || state.running ? " ok" : "");
+}
+
+function selectPreset(presetId) {
+  const preset = DISTRIBUTION_PRESETS.find((p) => p.id === presetId);
+  if (!preset) return;
+  state.selectedPatchIds = new Set(preset.patchIds);
+  renderPresetAndChecklist(`Selected ${preset.name}.`);
+}
+
+/* ── Front-Panel Controls & Rendering ──────────────────────────────────── */
 
 function buildControlsForSlot(slot) {
   const root = $(`controls-${slot}`);
@@ -170,11 +467,8 @@ function buildControlsForSlot(slot) {
         if (ev.shiftKey) {
           for (const s of targets) {
             const st = state.slots[s];
-            if (st.latched.has(k.id)) {
-              st.latched.delete(k.id);
-            } else {
-              st.latched.add(k.id);
-            }
+            if (st.latched.has(k.id)) st.latched.delete(k.id);
+            else st.latched.add(k.id);
             syncKeyState(s, k.id);
           }
           refreshButtonHighlights();
@@ -218,7 +512,6 @@ function buildControlsForSlot(slot) {
     root.appendChild(row);
   }
 
-  // Quick gesture + PTT + Dials row
   const dialRow = document.createElement("div");
   dialRow.className = "dial-row";
 
@@ -319,8 +612,8 @@ function buildControlsForSlot(slot) {
     vfoBox,
     multiBox,
     pttBtn,
-    makeQuickHold("[F] 350ms", 1, 350),
-    makeQuickHold("Menu [F] 1.2s", 1, 1250),
+    makeQuickHold("[F] 600ms", 1, 600),
+    makeQuickHold("Menu [F] 2.1s", 1, 2100),
     makeQuickHold("MODE 1.2s", 11, 1200)
   );
   root.appendChild(dialRow);
@@ -362,8 +655,8 @@ function renderSlotLcd(slot, compareFb = null) {
     for (let x = 0; x < LCD_W; x++) {
       const lit = (fb[rowOff + x] & bit) !== 0;
       const otherLit = compareFb ? (compareFb[rowOff + x] & bit) !== 0 : lit;
-      const isDiff = compareFb !== null && lit !== otherLit;
-      const rgb = isDiff ? theme.diff : lit ? theme.fg : theme.bg;
+      const isAdded = compareFb !== null && lit && !otherLit;
+      const rgb = isAdded ? theme.diff : lit ? theme.fg : theme.bg;
       for (let dy = 0; dy < LCD_SCALE; dy++) {
         const py = (y * LCD_SCALE + dy) * W;
         for (let dx = 0; dx < LCD_SCALE; dx++) {
@@ -396,7 +689,7 @@ function renderSlotTelemetry(slot) {
   const rxModeName = DSP_MODE_NAMES[rxMode] || `0x${rxMode.toString(16)}`;
   const txModeName = DSP_MODE_NAMES[txMode] || `0x${txMode.toString(16)}`;
   let ifShift = w.wasm_get_dsp_field(slot, 8);
-  if (ifShift & 0x8000) ifShift -= 0x10000;
+  if (ifShift & 0x8000) ifShift -= 1 << 16;
   const cwPitch = w.wasm_get_dsp_field(slot, 9) * 10;
   const dnr = w.wasm_get_dsp_field(slot, 10);
   const dnf = w.wasm_get_dsp_field(slot, 11);
@@ -449,14 +742,13 @@ function syncControlButtons() {
   $("btn-fram-save").disabled = !interactive;
   $("btn-fram-copy").disabled = !interactive;
   for (const b of document.querySelectorAll(".cat-preset")) b.disabled = !interactive;
+  for (const b of document.querySelectorAll(".btn-demo")) b.disabled = !interactive;
 }
 
-function checkReadyToBoot() {
-  syncControlButtons();
-}
+/* ── Boot & Execution Loop ─────────────────────────────────────────────── */
 
-async function stepBootAnimated(slots, totalMs = 3500) {
-  const chunkMs = 250;
+async function stepBootAnimated(slots, totalMs = 6200) {
+  const chunkMs = 500;
   for (let done = 0; done < totalMs; done += chunkMs) {
     const step = Math.min(chunkMs, totalMs - done);
     for (const s of slots) {
@@ -494,47 +786,69 @@ async function bootRadios() {
   state.booting = true;
   syncControlButtons();
 
-  let patchedMain = new Uint8Array(state.stockMain);
-  let patchedPanel = new Uint8Array(state.stockPanel);
-  let patchedLabel = "PATCHED (same as stock)";
-  state.hasPatched = false;
+  const stockMain = new Uint8Array(state.stockMain);
+  const stockPanel = new Uint8Array(state.stockPanel);
+  const prebuiltMain = state.prebuiltMain ? new Uint8Array(state.prebuiltMain) : null;
+  const prebuiltPanel = state.prebuiltPanel ? new Uint8Array(state.prebuiltPanel) : null;
+  const orderedIds = canonicalOrderPatchIds(state.selectedPatchIds);
+  const snapshotPresetId = state.selectedPresetId;
+  const extraPatches = state.extraPatchJsonFiles.slice();
+
+  let patchedMain = new Uint8Array(stockMain);
+  let patchedPanel = new Uint8Array(stockPanel);
+  let patchedBadge = "SAME AS STOCK";
+  let hasPatched = false;
 
   try {
-    if (state.prebuiltMain || state.prebuiltPanel) {
-      if (state.prebuiltMain) {
-        if (state.prebuiltMain.length !== FLASH_SIZE) {
-          throw new Error(`Pre-patched MAIN .bin must be ${FLASH_SIZE} bytes`);
+    if (prebuiltMain || prebuiltPanel) {
+      if (prebuiltMain) {
+        if (prebuiltMain.length !== FLASH_SIZE) {
+          throw new Error(`Pre-patched MAIN must decode to ${FLASH_SIZE} bytes`);
         }
-        patchedMain = new Uint8Array(state.prebuiltMain);
+        patchedMain = prebuiltMain;
       }
-      if (state.prebuiltPanel) {
-        if (state.prebuiltPanel.length !== FLASH_SIZE) {
-          throw new Error(`Pre-patched PANEL .bin must be ${FLASH_SIZE} bytes`);
+      if (prebuiltPanel) {
+        if (prebuiltPanel.length !== FLASH_SIZE) {
+          throw new Error(`Pre-patched PANEL must decode to ${FLASH_SIZE} bytes`);
         }
-        patchedPanel = new Uint8Array(state.prebuiltPanel);
+        patchedPanel = prebuiltPanel;
       }
-      patchedLabel = "PATCHED (custom .bin)";
-      state.hasPatched = true;
-    } else if (state.patchJsonFiles.length > 0) {
-      const res = await applyPatchJsonStack(
-        state.stockMain,
-        state.stockPanel,
-        state.patchJsonFiles
-      );
-      patchedMain = res.mainBytes;
-      patchedPanel = res.panelBytes;
-      const names = res.appliedPatches.map((p) => p.id).join(" + ");
-      patchedLabel = `PATCHED (${names})`;
-      state.hasPatched = true;
-      $("status-patches").textContent = `Applied ${res.appliedPatches.length} patch(es): ${names}`;
-      $("status-patches").className = "status-line ok";
+      patchedBadge = "CUSTOM .BIN/.SFL";
+      hasPatched = true;
+    } else {
+      const patchObjects = [];
+      if (orderedIds.length > 0) {
+        setGlobalStatus(`Loading ${orderedIds.length} patch definition(s)…`);
+        for (const id of orderedIds) {
+          patchObjects.push(await fetchCatalogPatchJson(id));
+        }
+      }
+      for (const extra of extraPatches) {
+        patchObjects.push(extra);
+      }
+
+      if (patchObjects.length > 0) {
+        setGlobalStatus(`Applying & verifying ${patchObjects.length} patch(es) in memory…`);
+        const res = await applyPatchJsonStack(stockMain, stockPanel, patchObjects);
+        patchedMain = res.mainBytes;
+        patchedPanel = res.panelBytes;
+        hasPatched = true;
+        const activePreset = DISTRIBUTION_PRESETS.find((p) => p.id === snapshotPresetId);
+        patchedBadge =
+          activePreset && extraPatches.length === 0
+            ? `${activePreset.shortLabel.replace(/^★\s*/, "").toUpperCase()}`
+            : `PATCHED (${res.appliedPatches.length} MODS)`;
+      }
     }
   } catch (err) {
     state.booting = false;
+    state.lastFrameTs = performance.now();
+    state.pendingSimMs = 0;
     syncControlButtons();
-    $("status-patches").textContent = `Patch error: ${err.message}`;
-    $("status-patches").className = "status-line err";
-    setGlobalStatus(`Patch error: ${err.message}`, "err");
+    setGlobalStatus(
+      `Patch load/apply error: ${err.message} (Tip: if offline, try the "ft-891-patches (6)" offline preset.)`,
+      "err"
+    );
     return;
   }
 
@@ -544,16 +858,17 @@ async function bootRadios() {
     state.rafId = null;
   }
 
-  loadSlotFlash(0, state.stockMain, state.stockPanel);
+  loadSlotFlash(0, stockMain, stockPanel);
   loadSlotFlash(1, patchedMain, patchedPanel);
-  $("badge-1").textContent = patchedLabel;
+  state.hasPatched = hasPatched;
+  $("badge-1").textContent = patchedBadge;
   applyMetersToActiveSlots();
 
   try {
-    await stepBootAnimated([0, 1], 3500);
+    await stepBootAnimated([0, 1], 6200);
   } catch (err) {
     state.booting = false;
-    checkReadyToBoot();
+    syncControlButtons();
     setGlobalStatus(err.message, "err");
     return;
   }
@@ -568,10 +883,11 @@ async function bootRadios() {
 
   setGlobalStatus(
     state.hasPatched
-      ? "Running Stock vs. Patched live in WebAssembly!"
-      : "Running Stock live (add .patch.json or pre-patched .bin to compare!)",
+      ? "Running Stock vs. Patched live in WebAssembly! Try the guided demo buttons below."
+      : "Running Stock live on both slots — select a preset above to compare against patched firmware.",
     "ok"
   );
+  setGuidedNote("Ready! Click any numbered demo button above to compare Stock vs. Patched side-by-side.", "ok");
   refreshButtonHighlights();
   state.rafId = requestAnimationFrame(tickLoop);
 }
@@ -619,6 +935,16 @@ function tickLoop(now) {
           break;
         }
         const curMs = state.wasm.wasm_get_sim_ms(s);
+
+        const actions = state.slots[s].scheduledActions;
+        for (let i = actions.length - 1; i >= 0; i--) {
+          if (curMs >= actions[i].atMs) {
+            const act = actions[i];
+            actions.splice(i, 1);
+            act.run(s);
+          }
+        }
+
         const pending = state.slots[s].scheduledReleases;
         for (let i = pending.length - 1; i >= 0; i--) {
           if (curMs >= pending[i].releaseAtMs) {
@@ -667,89 +993,291 @@ function sendCatCommand(rawCmd) {
   }
 }
 
+/* ── Guided Interactive Demo Macros ────────────────────────────────────── */
+
+function runGuidedDemo(demoId) {
+  if (!state.running || state.booting) return;
+  if (state.paused) {
+    state.paused = false;
+    state.lastFrameTs = performance.now();
+    state.pendingSimMs = 0;
+    $("btn-pause").textContent = "Pause";
+  }
+
+  const activeSlots = [0, 1].filter((s) => state.slots[s].active);
+  const scheduleHold = (slot, keyId, delayMs, durationMs) => {
+    const baseMs = state.wasm.wasm_get_sim_ms(slot);
+    if (delayMs <= 0) {
+      state.slots[slot].scheduledReleases.push({ keyId, releaseAtMs: baseMs + durationMs });
+      syncKeyState(slot, keyId);
+    } else {
+      state.slots[slot].scheduledActions.push({
+        atMs: baseMs + delayMs,
+        run: (s) => {
+          const cur = state.wasm.wasm_get_sim_ms(s);
+          state.slots[s].scheduledReleases.push({ keyId, releaseAtMs: cur + durationMs });
+          syncKeyState(s, keyId);
+        },
+      });
+    }
+  };
+
+  if (demoId === "shift-preview") {
+    for (const s of activeSlots) {
+      scheduleHold(s, 1, 0, 950);
+    }
+    setGuidedNote(
+      "Holding [F] for 950 ms on both radios: Stock stays quiet, while Patched illuminates inverted KEY / PWR / BFO, PG2, and MLT:HF SSB PWR — then cancels cleanly on release!",
+      "ok"
+    );
+  } else if (demoId === "dual-tx") {
+    const nextPtt = !activeSlots.every((s) => state.slots[s].ptt);
+    for (const s of activeSlots) {
+      state.slots[s].ptt = nextPtt;
+      state.wasm.wasm_set_ptt(s, nextPtt ? 1 : 0, 0);
+    }
+    refreshButtonHighlights();
+    setGuidedNote(
+      nextPtt
+        ? "PTT TX engaged on both radios: watch Patched draw a live SWR bar on Page 4 right below PO! Try dragging the TX FWD / REV sliders."
+        : "Returned to RX: Patched automatically restores the stock Page 4 sub-display.",
+      "ok"
+    );
+  } else if (demoId === "band-up") {
+    for (const s of activeSlots) {
+      scheduleHold(s, 11, 0, 120);
+    }
+    setGuidedNote(
+      "Tapped [BAND/MODE]: Stock opens the band-selector popup, while Patched instantly steps one band up (Band Up/Down) and keeps your filters intact (band-filters)!",
+      "ok"
+    );
+  } else if (demoId === "multi-power") {
+    for (const s of activeSlots) {
+      scheduleHold(s, 1, 0, 750);
+      const baseMs = state.wasm.wasm_get_sim_ms(s);
+      state.slots[s].scheduledActions.push({
+        atMs: baseMs + 360,
+        run: (slot) => state.wasm.wasm_turn_multi(slot, 1),
+      });
+      state.slots[s].scheduledActions.push({
+        atMs: baseMs + 520,
+        run: (slot) => state.wasm.wasm_turn_multi(slot, 1),
+      });
+    }
+    setGuidedNote(
+      "Held [F] + turned MULTI +2 detents: Patched adjusts 16-01 HF SSB PWR live with an operating-screen toast and saves to FRAM — without opening the Menu!",
+      "ok"
+    );
+  } else if (demoId === "softkey-flip") {
+    for (const s of activeSlots) {
+      scheduleHold(s, 1, 0, 700);
+      scheduleHold(s, 4, 320, 140);
+    }
+    setGuidedNote(
+      "Pressed [F] + [CLAR]: Patched flips [A]/[B]/[C] between Page 1 and Page 2 (WDH / DNR / MON) when softkey-pages is active, while leaving plain [CLAR] 100% stock!",
+      "ok"
+    );
+  } else if (demoId === "volt-sag") {
+    const cur = Number($("sl-vdd").value);
+    const next = cur <= 115 ? 138 : 112;
+    $("sl-vdd").value = String(next);
+    applyMetersToActiveSlots();
+    sendCatCommand("RM8;");
+    setGuidedNote(
+      `Set supply voltage to ${(next / 10).toFixed(1)} V and queried RM8; over CAT — Stock returns ?;, while Patched updates the top-right voltmeter and replies RM8${next};!`,
+      "ok"
+    );
+  }
+}
+
+/* ── Firmware File Loading (.ZIP, .SFL, .bin) ──────────────────────────── */
+
+async function loadFirmwareZipFile(file) {
+  const dz = $("zip-dropzone");
+  try {
+    setGlobalStatus(`Extracting & decoding ${file.name} locally in browser memory…`);
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const extracted = await extractYaesuFirmwareZip(buf);
+    state.stockMain = extracted.mainBytes;
+    state.stockPanel = extracted.panelBytes;
+
+    $("status-main").textContent = `MAIN 01-10: verified (${extracted.mainName})`;
+    $("status-main").className = "fw-pill ok";
+    $("status-panel").textContent = `PANEL 01-01: verified (${extracted.panelName})`;
+    $("status-panel").className = "fw-pill ok";
+    dz.classList.add("loaded");
+
+    const dspMsg = extracted.hasDspDat
+      ? ` (${extracted.dspName} detected — hardware DSP-FFT mod uses real C674x; H8SX simulator uses virtual DSP mock)`
+      : "";
+    setGlobalStatus(
+      `Decoded & verified MAIN 01-10 + PANEL 01-01 from ${file.name}${dspMsg}. Click "Boot Stock vs. Patched"!`,
+      "ok"
+    );
+    syncControlButtons();
+  } catch (err) {
+    state.stockMain = null;
+    state.stockPanel = null;
+    $("status-main").textContent = "MAIN 01-10: waiting for firmware";
+    $("status-main").className = "fw-pill err";
+    $("status-panel").textContent = "PANEL 01-01: waiting for firmware";
+    $("status-panel").className = "fw-pill err";
+    dz.classList.remove("loaded");
+    syncControlButtons();
+    setGlobalStatus(`ZIP load failed: ${err.message}`, "err");
+  }
+}
+
+async function handleStockImageFile(file, board) {
+  const statusEl = $(board === "main" ? "status-main" : "status-panel");
+  if (!file) return;
+  try {
+    const raw = new Uint8Array(await file.arrayBuffer());
+    const { bytes, format } = decodeFirmwareFile(raw, file.name);
+    const info = await inspectFirmwareImage(bytes, board);
+    statusEl.textContent = `${board.toUpperCase()}: ${info.label} (${format.toUpperCase()})`;
+    statusEl.className = "fw-pill " + (info.isStock ? "ok" : info.isWrongBoard || info.size !== FLASH_SIZE ? "err" : "");
+    if (info.size === FLASH_SIZE && !info.isWrongBoard) {
+      if (board === "main") state.stockMain = bytes;
+      else state.stockPanel = bytes;
+      if (state.stockMain && state.stockPanel) {
+        $("zip-dropzone").classList.add("loaded");
+        setGlobalStatus(`Ready! Click "Boot Stock vs. Patched" to run live in WebAssembly.`, "ok");
+      }
+    } else {
+      if (board === "main") state.stockMain = null;
+      else state.stockPanel = null;
+    }
+    syncControlButtons();
+  } catch (err) {
+    statusEl.textContent = `${board.toUpperCase()}: ${err.message}`;
+    statusEl.className = "fw-pill err";
+    if (board === "main") state.stockMain = null;
+    else state.stockPanel = null;
+    syncControlButtons();
+  }
+}
+
+async function handlePrebuiltImageFile(file, board) {
+  if (!file) {
+    if (board === "main") state.prebuiltMain = null;
+    else state.prebuiltPanel = null;
+  } else {
+    try {
+      const raw = new Uint8Array(await file.arrayBuffer());
+      const { bytes } = decodeFirmwareFile(raw, file.name);
+      if (bytes.length !== FLASH_SIZE) {
+        throw new Error(`Expected ${FLASH_SIZE} bytes, got ${bytes.length}`);
+      }
+      if (board === "main") state.prebuiltMain = bytes;
+      else state.prebuiltPanel = bytes;
+    } catch (err) {
+      if (board === "main") state.prebuiltMain = null;
+      else state.prebuiltPanel = null;
+      $("status-prebuilt").textContent = `Pre-patched ${board.toUpperCase()} error: ${err.message}`;
+      $("status-prebuilt").className = "status-line err";
+      return;
+    }
+  }
+  $("status-prebuilt").textContent =
+    state.prebuiltMain || state.prebuiltPanel
+      ? `Override MAIN: ${state.prebuiltMain ? state.prebuiltMain.length + " B" : "stock"} | PANEL: ${state.prebuiltPanel ? state.prebuiltPanel.length + " B" : "stock"}`
+      : "None (using selected patches)";
+  $("status-prebuilt").className = "status-line" + (state.prebuiltMain || state.prebuiltPanel ? " ok" : "");
+}
+
+/* ── Initialization ────────────────────────────────────────────────────── */
+
 async function init() {
+  renderHeroPreview("rx");
+  for (const tab of document.querySelectorAll(".preview-tab")) {
+    tab.addEventListener("click", () => renderHeroPreview(tab.dataset.scene));
+  }
+
+  renderCatalog("all");
+  for (const pill of document.querySelectorAll(".filter-pill")) {
+    pill.addEventListener("click", () => {
+      for (const other of document.querySelectorAll(".filter-pill")) other.classList.remove("active");
+      pill.classList.add("active");
+      renderCatalog(pill.dataset.filter);
+    });
+  }
+
+  renderPresetAndChecklist();
+
+  $("btn-jump-rec-pages").addEventListener("click", () => {
+    selectPreset("recommended");
+    $("simulator").scrollIntoView({ behavior: "smooth" });
+  });
+  $("btn-jump-rec-mode").addEventListener("click", () => {
+    selectPreset("recommended-modekeys");
+    $("simulator").scrollIntoView({ behavior: "smooth" });
+  });
+
   buildControlsForSlot(0);
   buildControlsForSlot(1);
-  updateViewLayout();
 
   try {
     const resp = await fetch("./ft891sim.wasm");
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ft891sim.wasm`);
     const bytes = await resp.arrayBuffer();
     const { instance } = await WebAssembly.instantiate(bytes, {});
     state.wasm = instance.exports;
     state.memory = instance.exports.memory;
-    setGlobalStatus("ft891sim.wasm ready — drop decoded MAIN + PANEL .bin files to start.", "ok");
+    setGlobalStatus(
+      "WebAssembly H8SX engine loaded (44 KB). Drop your official Yaesu FT-891 .ZIP above to boot!",
+      "ok"
+    );
+    syncControlButtons();
   } catch (err) {
     setGlobalStatus(`Failed to load ft891sim.wasm: ${err.message}`, "err");
   }
 
-  $("file-main").addEventListener("change", async (ev) => {
-    const file = ev.target.files?.[0];
-    if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const info = await inspectFirmwareImage(bytes, "main");
-    state.stockMain = bytes.length === FLASH_SIZE ? bytes : null;
-    $("status-main").textContent = info.label;
-    $("status-main").className =
-      "status-line " + (info.isStock ? "ok" : info.isWrongBoard || bytes.length !== FLASH_SIZE ? "err" : "");
-    $("box-main").classList.toggle("loaded", info.isStock);
-    $("box-main").classList.toggle("warn", !info.isStock);
-    checkReadyToBoot();
+  // Primary .ZIP dropzone (click + drag-and-drop)
+  const dz = $("zip-dropzone");
+  $("file-yaesu-zip").addEventListener("change", (ev) => {
+    const f = ev.target.files?.[0];
+    if (f) loadFirmwareZipFile(f);
+  });
+  dz.addEventListener("dragover", (ev) => {
+    ev.preventDefault();
+    dz.classList.add("drag-over");
+  });
+  dz.addEventListener("dragleave", () => dz.classList.remove("drag-over"));
+  dz.addEventListener("drop", (ev) => {
+    ev.preventDefault();
+    dz.classList.remove("drag-over");
+    const f = ev.dataTransfer?.files?.[0];
+    if (f) loadFirmwareZipFile(f);
   });
 
-  $("file-panel").addEventListener("change", async (ev) => {
-    const file = ev.target.files?.[0];
-    if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const info = await inspectFirmwareImage(bytes, "panel");
-    state.stockPanel = bytes.length === FLASH_SIZE ? bytes : null;
-    $("status-panel").textContent = info.label;
-    $("status-panel").className =
-      "status-line " + (info.isStock ? "ok" : info.isWrongBoard || bytes.length !== FLASH_SIZE ? "err" : "");
-    $("box-panel").classList.toggle("loaded", info.isStock);
-    $("box-panel").classList.toggle("warn", !info.isStock);
-    checkReadyToBoot();
-  });
+  // Power-user individual .SFL / .bin + extra .patch.json inputs
+  $("file-main").addEventListener("change", (ev) => handleStockImageFile(ev.target.files?.[0], "main"));
+  $("file-panel").addEventListener("change", (ev) => handleStockImageFile(ev.target.files?.[0], "panel"));
+  $("file-patched-main").addEventListener("change", (ev) => handlePrebuiltImageFile(ev.target.files?.[0], "main"));
+  $("file-patched-panel").addEventListener("change", (ev) => handlePrebuiltImageFile(ev.target.files?.[0], "panel"));
 
   $("file-patches").addEventListener("change", async (ev) => {
     const files = Array.from(ev.target.files || []);
-    state.patchJsonFiles = [];
-    if (files.length === 0) {
-      $("status-patches").textContent = "None selected";
-      $("status-patches").className = "status-line";
-      $("box-patches").classList.remove("loaded");
-      return;
-    }
+    const parsed = [];
     try {
       for (const f of files) {
-        const parsed = JSON.parse(await f.text());
-        state.patchJsonFiles.push(parsed);
+        parsed.push(JSON.parse(await f.text()));
       }
-      const names = state.patchJsonFiles.map((p, i) => p.id || p.name || files[i].name).join(", ");
-      $("status-patches").textContent = `Queued ${files.length} patch(es): ${names}`;
-      $("status-patches").className = "status-line ok";
-      $("box-patches").classList.add("loaded");
+      state.extraPatchJsonFiles = parsed;
+      $("status-patches").textContent =
+        parsed.length > 0
+          ? `${parsed.length} extra file(s): ${parsed.map((p) => p.id || p.name || "?").join(", ")}`
+          : "None selected";
+      $("status-patches").className = "status-line" + (parsed.length > 0 ? " ok" : "");
     } catch (err) {
-      state.patchJsonFiles = [];
+      state.extraPatchJsonFiles = [];
       $("status-patches").textContent = `Invalid JSON: ${err.message}`;
       $("status-patches").className = "status-line err";
-      $("box-patches").classList.remove("loaded");
     }
   });
 
-  $("file-patched-main").addEventListener("change", async (ev) => {
-    const f = ev.target.files?.[0];
-    state.prebuiltMain = f ? new Uint8Array(await f.arrayBuffer()) : null;
-    $("status-prebuilt").textContent = `MAIN: ${state.prebuiltMain ? state.prebuiltMain.length + " B" : "stock"} | PANEL: ${state.prebuiltPanel ? state.prebuiltPanel.length + " B" : "stock"}`;
-  });
-
-  $("file-patched-panel").addEventListener("change", async (ev) => {
-    const f = ev.target.files?.[0];
-    state.prebuiltPanel = f ? new Uint8Array(await f.arrayBuffer()) : null;
-    $("status-prebuilt").textContent = `MAIN: ${state.prebuiltMain ? state.prebuiltMain.length + " B" : "stock"} | PANEL: ${state.prebuiltPanel ? state.prebuiltPanel.length + " B" : "stock"}`;
-  });
-
+  // Runtime toolbar
   $("btn-boot").addEventListener("click", bootRadios);
   $("btn-pause").addEventListener("click", () => {
     if (!state.running || state.booting) return;
@@ -760,6 +1288,7 @@ async function init() {
     }
     $("btn-pause").textContent = state.paused ? "Resume" : "Pause";
   });
+
   $("btn-power-cycle").addEventListener("click", async () => {
     if (!state.running || state.booting) return;
     state.booting = true;
@@ -773,7 +1302,7 @@ async function init() {
     }
     applyMetersToActiveSlots();
     try {
-      await stepBootAnimated(active, 3500);
+      await stepBootAnimated(active, 6200);
       setGlobalStatus("Power-cycled both radios (32 KiB FRAM preserved).", "ok");
     } catch (err) {
       setGlobalStatus(err.message, "err");
@@ -790,6 +1319,10 @@ async function init() {
 
   for (const id of ["sl-smeter", "sl-vdd", "sl-fwd", "sl-rev"]) {
     $(id).addEventListener("input", applyMetersToActiveSlots);
+  }
+
+  for (const btn of document.querySelectorAll(".btn-demo")) {
+    btn.addEventListener("click", () => runGuidedDemo(btn.dataset.demo));
   }
 
   $("btn-cat-send").addEventListener("click", () => {
@@ -834,8 +1367,8 @@ async function init() {
     state.wasm.wasm_power_cycle(1);
     applyMetersToActiveSlots();
     try {
-      await stepBootAnimated([1], 3500);
-      setGlobalStatus("Copied 32 KiB FRAM from Stock -> Patched and power-cycled Patched.", "ok");
+      await stepBootAnimated([1], 6200);
+      setGlobalStatus("Copied 32 KiB FRAM from Stock → Patched and power-cycled Patched.", "ok");
     } catch (err) {
       setGlobalStatus(err.message, "err");
     }

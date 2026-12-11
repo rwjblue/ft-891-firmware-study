@@ -1,0 +1,38 @@
+{
+  "id": "dual-tx-meter",
+  "name": "FT-891 Dual TX Meters (MAIN + PANEL)",
+  "version": "0.1",
+  "note": "Displays two live TX meters simultaneously on the operating screen (smart auto-pairing: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO) by carrying 2 bytes in unused 0x20 payload offsets 168..169 (MAIN 0xff253c..0xff253d -> PANEL 0xff2a03..0xff2a04) and drawing a compact 7-px framed bar with stock 19x7 badges on Page 4 (x=21..138) on TX only. Restores stock sub-VFO/Clarifier on RX. Uses 0 B RAM and 0 B FRAM; stacks cleanly with voltmeter, key-bus, menu-favorites, idle-multi, and softkey-pages. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x22f94",
+          "hex": "5e041100"
+        },
+        {
+          "offset": "0x41100",
+          "hex": "01006df35e02432801006d7301006df001006df119006a2900ff20237379586000606a2900ff20117379587000546a2900ff2c2ee907a90058700018a9035870001ea9055840003af0806a2100ff240258000014f0826a2100ff244858000008f0816a2100ff24476a2900ff202b73195860000e6a2900fffba47329587000020c186eb000066eb8000701006d7101006d705470"
+        }
+      ]
+    },
+    "panel": {
+      "base_name": "AH065_P_V0101.bin",
+      "base_size": 393216,
+      "base_sha256": "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef",
+      "regions": [
+        {
+          "offset": "0x24c6",
+          "hex": "5e010000"
+        },
+        {
+          "offset": "0x10000",
+          "hex": "6a2800ff2a037378587000b6e807a805584000ae01006df401006df501006df61ab30c8b104b7a1300001d10010069355e0050847a0200ff27765e0058e219006a2800ff2a04f9605090a880585000020a00a000586000146a2900ff2a03e907a9025860000ef00158000008a06058300002f0607a0200ff279ff97f01736ca918111c015850001af941a1185870000ca13058700006a14858600008f96358000002f95d01736ca90a01a1605860ffd2f97f68a901006d7601006d7501006d7454705a004e180000"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "band-filters",
+  "name": "FT-891 Per-Band / Per-VFO Filter & DSP Preserve",
+  "version": "0.1",
+  "note": "Replaces MAIN filter_reset (0x00324a) with a 2-byte rts so stock per-band / per-VFO 90-byte SPI FRAM records keep IF WIDTH (normal & narrow), IF SHIFT, DNR on/off and level, CONTOUR on/off and frequency, MANUAL NOTCH / DNF on/off and frequency, CW APF, and per-band Clarifier on/off across band changes, [A/B] swaps, and memory/QMB recalls across all 6 modes (SSB, CW, RTTY, DATA, AM, FM). Uses 0 B code cave, 0 B RAM, and 0 B FRAM; supersedes upstream ifshift-preserve. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "conflicts": [
+    "ifshift-preserve"
+  ],
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x324a",
+          "hex": "5470"
+        }
+      ]
+    }
+  }
+}

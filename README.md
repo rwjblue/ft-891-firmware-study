@@ -2,6 +2,8 @@
 
 An open-source, reproducible reverse-engineering study of the **Yaesu FT-891** amateur radio transceiver's stock firmware (December 2022 release: **MAIN `01-10`**, **PANEL/LCD `01-01`**, and **DSP `02-05`**). It maps front-panel controls to firmware internals, builds checked-in address maps and Ghidra tooling, reconstructs selected firmware routines in original freestanding C verified in CPU simulation, and builds declarative [`891flash`](https://github.com/fventuri/891flash) patches.
 
+*Live WebAssembly showcase & simulator:* Try **Stock vs. the 10-mod Recommended Distribution** live in your browser at **[rwjblue.github.io/ft-891-firmware-study](https://rwjblue.github.io/ft-891-firmware-study/)** (or run `mise run sim-web` locally) — drop your own official Yaesu `.ZIP` update directly; everything decodes and simulates 100% locally in WebAssembly.
+
 *Public/private boundary:* No Yaesu firmware, manuals, graphics, disassembly, or decompiled C are distributed here, and this repo never flashes a radio. Want ready-to-flash mods (voltmeter, custom startup logo, IF-shift, etc.)? Go straight to **[fventuri/891flash](https://github.com/fventuri/891flash)**.
 
 *How this project feeds radio patches:* The plan across three repositories is to **map and verify stock firmware here** (`ft-891-firmware-study`), **develop and test original C/assembly patches (and track the wishlist) in [rwjblue/ft-891-patches](https://github.com/rwjblue/ft-891-patches)**, and **upstream hardware-verified general-interest patches via pull request to [fventuri/891flash](https://github.com/fventuri/891flash)** so FT-891 owners can flash and stack mods from one place (see [Patch development workflow](docs/patch-workflow.md)).
