@@ -51,6 +51,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Slow the simulator walkthrough to 0.65× so cursor movements and LCD updates are easier to follow, without changing chapter timing. [#120](https://github.com/rwjblue/ft-891-firmware-study/pull/120)
 - Sync [atas-tune 0.2](https://github.com/rwjblue/ft-891-patches/pull/64) into the web simulator. It checks the settled match before saving a tune, including after a reverse step or final nudge.
 - Refresh all ten simulator patches from [ft-891-patches](https://github.com/rwjblue/ft-891-patches/commit/55779280bc0df8db1654308ad6372b095325ec5b) with complete allocation metadata and point the remote catalog at [rwjblue/891flash (`rwjblue/combined-fixes`)](https://github.com/rwjblue/891flash/tree/rwjblue/combined-fixes).
 - Group mod cards under category section headers (`Display & Metering`, `Front-Panel Controls`, `Tuning & Filters`, `Panadapter`) with dynamic item counts when viewing `All Mods` or `★ Recommended Pack` on `sim/web/mods.html` (`groupCatalogByCategory` in `sim/web/catalog.js`, `sim/web/mods.js`, `sim/web/style.css`, tested in `sim/web/test_wasm.mjs`).
