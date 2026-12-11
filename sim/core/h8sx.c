@@ -1339,6 +1339,57 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
         return H8SX_OK;
     }
 
+    /* 01 04 <src_op> <src_arg> [src_disp/addr] <dst_ea> <subop> [dst_disp/addr]:
+     * H8SX 32-bit memory-to-memory ALU (add.l / cmp.l / sub.l src_ea, dst_ea). */
+    if (b1 == 0x04u) {
+        uint16_t w1 = fetch16(c);
+        uint8_t op = (uint8_t)(w1 >> 8);
+        uint8_t arg = (uint8_t)(w1 & 0xffu);
+        uint32_t saddr = 0;
+        int spreg = -1;
+        int32_t spdelta = 0;
+        if (op == 0x69u && (arg & 0x8fu) == 0x0cu) {
+            saddr = c->er[(arg >> 4) & 7u] & ADDR_MASK;
+        } else if (op == 0x6du && (arg & 0x8fu) == 0x0cu) {
+            unsigned rs = (arg >> 4) & 7u;
+            saddr = c->er[rs] & ADDR_MASK;
+            spreg = (int)rs;
+            spdelta = 4;
+        } else if (op == 0x6fu && (arg & 0x8fu) == 0x0cu) {
+            unsigned rs = (arg >> 4) & 7u;
+            saddr = (c->er[rs] + (uint32_t)(int32_t)(int16_t)fetch16(c)) & ADDR_MASK;
+        } else if (op == 0x6bu && arg == 0x0cu) {
+            saddr = sext16_addr(fetch16(c));
+        } else if (op == 0x6bu && arg == 0x2cu) {
+            saddr = fetch32(c) & ADDR_MASK;
+        } else {
+            return fault_unimpl(c, insn_pc, w0);
+        }
+        uint32_t sval = h8sx_read32(c, saddr);
+        apply_post(c, spreg, spdelta);
+        uint16_t w2 = fetch16(c);
+        uint8_t dst_desc = (uint8_t)(w2 >> 8);
+        uint8_t subop = (uint8_t)(w2 & 0xffu);
+        uint32_t daddr = 0;
+        int dpreg = -1;
+        int32_t dpdelta = 0;
+        if (!decode_h8sx_ea(c, dst_desc, 4u, &daddr, &dpreg, &dpdelta)) {
+            return fault_unimpl(c, insn_pc, w0);
+        }
+        uint32_t dval = h8sx_read32(c, daddr);
+        if (subop == 0x10u) {
+            h8sx_write32(c, daddr, alu_add32(c, dval, sval, 0u, 0));
+        } else if (subop == 0x20u) {
+            (void)alu_sub32(c, dval, sval, 0u, 0);
+        } else if (subop == 0x30u) {
+            h8sx_write32(c, daddr, alu_sub32(c, dval, sval, 0u, 0));
+        } else {
+            return fault_unimpl(c, insn_pc, w0);
+        }
+        apply_post(c, dpreg, dpdelta);
+        return H8SX_OK;
+    }
+
     /* 01 0a <ea> <op|reg> [disp/addr]: H8SX 32-bit mem-to-reg ALU (add.l @ea, ERd etc.) */
     if (b1 == 0x0au) {
         uint16_t w1 = fetch16(c);

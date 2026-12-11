@@ -475,6 +475,49 @@ static void test_vbr_sbr_mem_alu_and_h8sx_muldiv(void)
     CHECK(h8sx_read16(&c, 0x0212u) == 10u);
 }
 
+static void test_h8sx_0104_mem32_alu(void)
+{
+    struct h8sx_cpu c;
+    struct flat_mem m;
+
+    /* 01 04 6b 2c <aa:32> 82 20 : cmp.l @0x200:32, @er2+ (dst < src -> C=1)
+     * 01 04 6b 2c <aa:32> 82 20 : cmp.l @0x200:32, @er2+ (dst >= src -> C=0, Z=1)
+     * 01 04 6d 1c 83 10         : add.l @er1+, @er3+
+     * 01 04 69 1c 03 30         : sub.l @er1, @er3
+     */
+    static const uint8_t code[] = {
+        0x01, 0x04, 0x6b, 0x2c, 0x00, 0x00, 0x02, 0x00, 0x82, 0x20, /* cmp.l @0x200, @er2+ */
+        0x45, 0x02,                                                 /* bcs +2 (taken) */
+        0x01, 0x80,                                                 /* sleep (skipped) */
+        0x01, 0x04, 0x6b, 0x2c, 0x00, 0x00, 0x02, 0x00, 0x82, 0x20, /* cmp.l @0x200, @er2+ */
+        0x44, 0x02,                                                 /* bcc +2 (taken) */
+        0x01, 0x80,                                                 /* sleep (skipped) */
+        0x01, 0x04, 0x6d, 0x1c, 0x83, 0x10,                         /* add.l @er1+, @er3+ */
+        0x01, 0x04, 0x69, 0x1c, 0x03, 0x30,                         /* sub.l @er1, @er3 */
+        0x01, 0x80                                                  /* sleep */
+    };
+    setup(&c, &m, 0x0100u);
+    load_code(&m, 0x0100u, code, sizeof(code));
+    h8sx_write32(&c, 0x0200u, 7000000u);
+    h8sx_write32(&c, 0x0210u, 5000000u);
+    h8sx_write32(&c, 0x0214u, 7000000u);
+    h8sx_write32(&c, 0x0220u, 100u);
+    h8sx_write32(&c, 0x0224u, 25u);
+    h8sx_write32(&c, 0x0230u, 1000u);
+    h8sx_write32(&c, 0x0234u, 500u);
+    c.er[1] = 0x0220u;
+    c.er[2] = 0x0210u;
+    c.er[3] = 0x0230u;
+
+    h8sx_run(&c, 20u);
+    CHECK(c.status == H8SX_SLEEP);
+    CHECK(c.er[2] == 0x0218u);
+    CHECK(c.er[1] == 0x0224u);
+    CHECK(c.er[3] == 0x0234u);
+    CHECK(h8sx_read32(&c, 0x0230u) == 1100u);
+    CHECK(h8sx_read32(&c, 0x0234u) == 475u);
+}
+
 int main(void)
 {
     test_alu_and_flags();
@@ -485,6 +528,7 @@ int main(void)
     test_irq_mode0_and_mode2();
     test_overlapping_ea_and_post_updates();
     test_vbr_sbr_mem_alu_and_h8sx_muldiv();
+    test_h8sx_0104_mem32_alu();
     puts("H8SX CPU core: host unit tests passed (incl. 10,000 DAA BCD pairs)");
     return 0;
 }
