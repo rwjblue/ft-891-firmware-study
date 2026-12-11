@@ -180,6 +180,14 @@ WASM_EXPORT void wasm_set_fc50(uint32_t slot, int32_t attached, uint32_t wait_ms
     }
 }
 
+WASM_EXPORT void wasm_set_rf_scope(uint32_t slot, int32_t enabled)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_rf_scope(b, enabled ? 1 : 0);
+    }
+}
+
 WASM_EXPORT void wasm_set_wdt_timeout(uint32_t slot,
                                       uint32_t main_timeout_ms,
                                       uint32_t panel_timeout_ms)
@@ -367,6 +375,8 @@ WASM_EXPORT uint32_t wasm_get_board_field(uint32_t slot, uint32_t field_id)
     case 11u: return (uint32_t)(b->main_mcu.cpu.insns / 1000u);
     case 12u: return (uint32_t)(b->panel_mcu.cpu.insns / 1000u);
     case 13u: return b->panel_adc_an0;
+    case 14u: return ft891_board_sidetone_hz(b);
+    case 15u: return b->rf_scope_enabled;
     default:  return 0u;
     }
 }

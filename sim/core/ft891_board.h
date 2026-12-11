@@ -110,9 +110,9 @@ struct ft891_fc50 {
     uint8_t attached;        /* 1 = FC-50 present (clears MAIN IO_PORTI bit 2) */
     uint8_t wait_active;     /* 1 = WAIT in progress between 0xa0 and 0xa1 */
     uint8_t rx_len;          /* Accumulated bytes in current 3-byte frame */
-    uint8_t last_cmd;        /* Last completed command opcode (0xf0..0xf3) */
+    uint8_t last_cmd;        /* Last completed command opcode (0xe0/0xf0..0xf5) */
     uint8_t rx_buf[3];
-    uint8_t _pad;
+    uint8_t announced;       /* 1 = power-on 0xa1 ready byte queued after SCI6 RE */
     uint32_t wait_ms;        /* Delay in ms between 0xa0 (busy) and 0xa1 (done) */
     uint32_t pending_done_ms;/* Remaining ms before queuing 0xa1 */
     uint32_t cmd_count;      /* Total completed 3-byte FC-50 commands received */
@@ -173,6 +173,7 @@ struct ft891_board {
     uint8_t adc_id_current;  /* MAIN AN3 */
     uint8_t adc_vdd;         /* MAIN AN4 (default ~13.8V calibrated) */
     uint8_t panel_adc_an0;   /* PANEL AN0 (AF/RF/SQL pot) */
+    uint8_t rf_scope_enabled;/* 1 = synthesize HF band signals on AN3 during scope sweep */
 
     /* Telemetry & timing */
     uint64_t sim_ms;
@@ -212,6 +213,7 @@ void ft891_board_set_af_pot(struct ft891_board *b, uint8_t val);
 void ft891_board_set_ptt(struct ft891_board *b, int mic_ptt, int data_ptt);
 void ft891_board_set_cw_key(struct ft891_board *b, int dot, int dash, int tx_req);
 void ft891_board_set_fc50(struct ft891_board *b, int attached, uint32_t wait_ms);
+void ft891_board_set_rf_scope(struct ft891_board *b, int enabled);
 void ft891_board_set_wdt_timeout(struct ft891_board *b,
                                  uint32_t main_timeout_ms,
                                  uint32_t panel_timeout_ms);
@@ -231,6 +233,7 @@ size_t ft891_board_cat_read(struct ft891_board *b, uint8_t *out, size_t max_len)
 /* Live PANEL outputs */
 const uint8_t *ft891_board_lcd_framebuffer(const struct ft891_board *b);
 uint8_t ft891_board_panel_leds(const struct ft891_board *b);
+uint16_t ft891_board_sidetone_hz(const struct ft891_board *b);
 
 /* Direct memory inspection helpers for tests / scripting */
 uint8_t ft891_board_read_main_ram(const struct ft891_board *b, uint32_t addr);

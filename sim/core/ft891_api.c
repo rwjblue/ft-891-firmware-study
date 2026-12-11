@@ -124,6 +124,14 @@ void ft891_sim_set_fc50(struct ft891_sim *sim, int attached, uint32_t wait_ms)
     ft891_board_set_fc50(&sim->board, attached, wait_ms);
 }
 
+void ft891_sim_set_rf_scope(struct ft891_sim *sim, int enabled)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_rf_scope(&sim->board, enabled);
+}
+
 void ft891_sim_set_wdt_timeout(struct ft891_sim *sim,
                                uint32_t main_timeout_ms,
                                uint32_t panel_timeout_ms)
@@ -257,6 +265,8 @@ void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *
     out->panel_wdt_enabled = (b->panel_mcu.wdt.tcsr & 0x20u) ? 1u : 0u;
     out->fc50_attached = b->fc50.attached;
     out->fc50_wait_active = b->fc50.wait_active;
+    out->sidetone_hz = ft891_board_sidetone_hz(b);
+    out->rf_scope_enabled = b->rf_scope_enabled;
 }
 
 void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out)

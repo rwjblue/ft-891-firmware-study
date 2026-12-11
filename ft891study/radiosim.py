@@ -131,6 +131,9 @@ class _CStatus(ctypes.Structure):
         ("panel_wdt_enabled", ctypes.c_uint8),
         ("fc50_attached", ctypes.c_uint8),
         ("fc50_wait_active", ctypes.c_uint8),
+        ("sidetone_hz", ctypes.c_uint16),
+        ("rf_scope_enabled", ctypes.c_uint8),
+        ("_pad_tail", ctypes.c_uint8),
     ]
 
 
@@ -205,6 +208,8 @@ class SimStatus:
     panel_wdt_enabled: bool = False
     fc50_attached: bool = False
     fc50_wait_active: bool = False
+    sidetone_hz: int = 0
+    rf_scope_enabled: bool = False
 
     @property
     def tx_led(self) -> bool:
@@ -352,6 +357,8 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_set_cw_key.restype = None
     lib.ft891_sim_set_fc50.argtypes = [vp, ctypes.c_int, ctypes.c_uint32]
     lib.ft891_sim_set_fc50.restype = None
+    lib.ft891_sim_set_rf_scope.argtypes = [vp, ctypes.c_int]
+    lib.ft891_sim_set_rf_scope.restype = None
     lib.ft891_sim_set_wdt_timeout.argtypes = [vp, ctypes.c_uint32, ctypes.c_uint32]
     lib.ft891_sim_set_wdt_timeout.restype = None
     lib.ft891_sim_set_meters.argtypes = [
@@ -611,6 +618,10 @@ class RadioSim:
             self._check_open(), int(bool(attached)), int(wait_ms)
         )
 
+    def set_rf_scope(self, enabled: bool) -> None:
+        """Enable or disable synthetic HF RF signals on MAIN AN3 during spectrum sweeps."""
+        self._lib.ft891_sim_set_rf_scope(self._check_open(), int(bool(enabled)))
+
     def set_wdt_timeout(self, *, main_ms: int = 0, panel_ms: int = 0) -> None:
         """Configure optional WDT timeout in ms (0 = passive telemetry only)."""
         if main_ms < 0 or panel_ms < 0:
@@ -742,6 +753,8 @@ class RadioSim:
             panel_wdt_enabled=bool(raw.panel_wdt_enabled),
             fc50_attached=bool(raw.fc50_attached),
             fc50_wait_active=bool(raw.fc50_wait_active),
+            sidetone_hz=raw.sidetone_hz,
+            rf_scope_enabled=bool(raw.rf_scope_enabled),
         )
 
     def dsp_summary(self) -> DspSummary:
