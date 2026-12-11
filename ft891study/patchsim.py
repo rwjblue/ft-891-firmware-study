@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import json
 import re
 import shutil
 import struct
@@ -38,6 +39,13 @@ class AllocSpan:
 
 
 @dataclass(frozen=True)
+class PatchEdit:
+    address: int
+    data: bytes
+    expect: bytes | None = None
+
+
+@dataclass(frozen=True)
 class StackTarget:
     board: str
     base_name: str
@@ -46,7 +54,7 @@ class StackTarget:
     places: tuple[patchbuild.Place, ...]
     hooks: tuple[patchbuild.Hook, ...]
     ptrs: tuple[PtrEntry, ...]
-    edits: tuple[patchbuild.Region, ...]
+    edits: tuple[PatchEdit, ...]
     symbols: dict[str, int]
 
 
@@ -70,6 +78,7 @@ class AppliedRegion:
     address: int
     data: bytes
     erased: bool
+    expect: bytes | None = None
 
 
 @dataclass(frozen=True)
@@ -124,9 +133,108 @@ def _parse_ptr(value, where):
     return PtrEntry(address, symbol, over == "erased")
 
 
+def _parse_hex_field(value, where):
+    if not isinstance(value, str) or not value or len(value) % 2 != 0:
+        raise ValueError(f"{where}: expected a non-empty even-length hex string")
+    try:
+        return bytes.fromhex(value)
+    except ValueError as err:
+        raise ValueError(f"{where}: invalid hex") from err
+
+
+def read_json_patch_spec(path):
+    """Read an 891flash-format .patch.json specification."""
+    path = Path(path).resolve(strict=True)
+    with path.open("rb") as f:
+        value = json.load(f)
+    if not isinstance(value, dict):
+        raise ValueError(f"{path.name}: expected a JSON object")
+    patch_id = (
+        path.name[: -len(".patch.json")]
+        if path.name.endswith(".patch.json")
+        else path.stem
+    )
+    name = patchbuild._text(value.get("name"), f"{patch_id}:name")
+    version = patchbuild._text(value.get("version"), f"{patch_id}:version")
+    note = patchbuild._text(value.get("note", ""), f"{patch_id}:note")
+    raw_targets = value.get("targets")
+    if not isinstance(raw_targets, dict) or not raw_targets:
+        raise ValueError(f"{patch_id}: expected a non-empty targets object")
+
+    targets = {}
+    for board, raw in raw_targets.items():
+        where = f"{patch_id}:targets.{board}"
+        if board not in ("main", "panel"):
+            raise ValueError(f"{where}: unsupported target; use main or panel")
+        if not isinstance(raw, dict):
+            raise ValueError(f"{where}: expected a JSON object")
+        base_name = patchbuild._text(raw.get("base_name"), f"{where}.base_name")
+        base_size = raw.get("base_size")
+        if type(base_size) is not int or base_size <= 0:
+            raise ValueError(f"{where}.base_size: expected a positive integer")
+        base_sha256 = patchbuild._text(raw.get("base_sha256"), f"{where}.base_sha256")
+        raw_regions = raw.get("regions")
+        if not isinstance(raw_regions, list) or not raw_regions:
+            raise ValueError(f"{where}.regions: expected a non-empty array")
+        edits = []
+        for i, item in enumerate(raw_regions):
+            rwhere = f"{where}.regions[{i}]"
+            if not isinstance(item, dict):
+                raise ValueError(f"{rwhere}: expected a JSON object")
+            off = item.get("offset")
+            if not isinstance(off, str):
+                raise ValueError(f"{rwhere}.offset: expected a hex string")
+            try:
+                address = int(off, 16)
+            except ValueError as err:
+                raise ValueError(f"{rwhere}.offset: invalid hex offset") from err
+            if address < 0:
+                raise ValueError(f"{rwhere}.offset: expected a non-negative offset")
+            data = _parse_hex_field(item.get("hex"), f"{rwhere}.hex")
+            expect_raw = item.get("expect")
+            expect = (
+                _parse_hex_field(expect_raw, f"{rwhere}.expect")
+                if expect_raw is not None
+                else None
+            )
+            if expect is not None and len(expect) != len(data):
+                raise ValueError(f"{rwhere}: expect length must match hex length")
+            edits.append(PatchEdit(address, data, expect))
+        patchbuild._check_spans(
+            [(e.address, len(e.data)) for e in edits],
+            base_size,
+            where,
+        )
+        targets[board] = StackTarget(
+            board=board,
+            base_name=base_name,
+            base_size=base_size,
+            base_sha256=base_sha256,
+            places=(),
+            hooks=(),
+            ptrs=(),
+            edits=tuple(edits),
+            symbols={},
+        )
+
+    return StackSpec(
+        id=patch_id,
+        root=path.parent,
+        name=name,
+        version=version,
+        note=note,
+        requires=(),
+        conflicts=(),
+        allocations=(),
+        targets=targets,
+    )
+
+
 def read_stack_spec(path, *, profile=None):
-    """Read a patch.toml spec, supporting ptr entries and stack metadata."""
+    """Read a patch.toml or 891flash .patch.json spec for stack composition."""
     path = Path(path)
+    if path.is_file() and path.suffix == ".json":
+        return read_json_patch_spec(path)
     if path.is_dir():
         path = path / "patch.toml"
     path = path.resolve(strict=True)
@@ -190,8 +298,9 @@ def read_stack_spec(path, *, profile=None):
             _parse_ptr(v, f"{where}.ptr[{i}]") for i, v in enumerate(entries("ptr"))
         )
         edits = tuple(
-            patchbuild._edit(v, f"{where}.bytes[{i}]")
+            PatchEdit(reg.address, reg.data)
             for i, v in enumerate(entries("bytes"))
+            for reg in (patchbuild._edit(v, f"{where}.bytes[{i}]"),)
         )
         if not (places or hooks or ptrs or edits):
             raise ValueError(f"{where}: no regions")
@@ -339,12 +448,16 @@ def link_stack_target(target, patch_id, root, bindir, gcc_image, work):
                 )
 
     for edit in target.edits:
-        applied.append(AppliedRegion(patch_id, "bytes", edit.address, edit.data, False))
+        applied.append(
+            AppliedRegion(
+                patch_id, "bytes", edit.address, edit.data, False, edit.expect
+            )
+        )
     return applied
 
 
 def apply_regions(board, base_image, regions):
-    """Apply non-overlapping regions onto base_image, checking erased slots & bounds."""
+    """Apply non-overlapping regions onto base_image, checking expect/erased & bounds."""
     limit = len(base_image)
     out = bytearray(base_image)
     claimed = []
@@ -359,6 +472,10 @@ def apply_regions(board, base_image, regions):
             raise ValueError(
                 f"{board}: flash overlap at {r.address:#x} between "
                 f"{prev.patch} ({prev.kind}) and {r.patch} ({r.kind})"
+            )
+        if r.expect is not None and base_image[r.address : end] != r.expect:
+            raise ValueError(
+                f"{board}: {r.patch} {r.kind} at {r.address:#x} base bytes do not match expect"
             )
         if r.erased and base_image[r.address : end] != b"\xff" * len(r.data):
             raise ValueError(
@@ -440,6 +557,7 @@ def _assemble_and_run_patched(
     expected_marker,
     expected_bytes,
     *,
+    as_defs=None,
     image_base=0x000000,
     fixture_base=0x060000,
     data_base=0x068000,
@@ -472,9 +590,11 @@ def _assemble_and_run_patched(
         objdump_bin = bindir / "h8300-elf-objdump"
 
         runner_o = wd / "runner.o"
-        subprocess.run(
-            [as_bin, "-I", str(wd), str(runner_s), "-o", str(runner_o)], check=True
-        )
+        as_cmd = [as_bin, "-I", str(wd)]
+        for k, v in (as_defs or {}).items():
+            as_cmd.extend(["--defsym", f"{k}={int(v)}"])
+        as_cmd.extend([str(runner_s), "-o", str(runner_o)])
+        subprocess.run(as_cmd, check=True)
 
         def build_elf():
             img_o = wd / "image.o"
@@ -542,6 +662,8 @@ SYNTH_BASE_S = """\
     .global _stock_fallback
     .global _stock_tail_entry
     .global _stock_tail_callee
+    .global _stock_flush_entry
+    .global _stock_watchdog
 _stock_dispatch:
     /* Hook site at 0x000010 (4 bytes): jmp @_stock_fallback:24 */
     .org 0x0010
@@ -561,6 +683,18 @@ _stock_tail_entry:
 _stock_tail_callee:
     mov.b   #0x33, r0l
     mov.b   r0l, @0xff2001:32
+    rts
+    .org 0x0080
+_stock_flush_entry:
+    /* Hook site at 0x000080 (4 bytes): jsr @_stock_watchdog:24 (mirrors PANEL 0x5a72) */
+    jsr     @_stock_watchdog:24
+    mov.b   #0x44, r0l
+    mov.b   r0l, @0xff2005:32
+    rts
+    .org 0x00a0
+_stock_watchdog:
+    mov.b   #0x66, r0l
+    mov.b   r0l, @0xff2006:32
     rts
 """
 
@@ -600,6 +734,17 @@ _tail_hook:
     mov.b   #0x99, r0l
     mov.b   r0l, @0xff2003:32
     rts
+"""
+
+SYNTH_JSON_OVERLAY_S = """\
+    .h8300sx
+    .text
+    .global _json_overlay_entry
+_json_overlay_entry:
+    mov.b   #0x55, r0l
+    mov.b   r0l, @0xff2004:32
+    jsr     @0x0000a0:24
+    jmp     @0x000084:24
 """
 
 SYNTH_RUNNER_S = """\
@@ -642,7 +787,20 @@ _start:
     mov.b   @0xff2003:32, r0l
     mov.b   r0l, @(out_buf + 4)
 
-    /* Verify ER5, ER6, ER7 preserved across all 3 calls. */
+    /* 4. Prebuilt .patch.json hook at 0x000080 -> overlay (0x55), watchdog (0x66), cont (0x44) */
+    xor.b   r0l, r0l
+    mov.b   r0l, @0xff2004:32
+    mov.b   r0l, @0xff2005:32
+    mov.b   r0l, @0xff2006:32
+    jsr     @0x000080:24
+    mov.b   @0xff2004:32, r0l
+    mov.b   r0l, @(out_buf + 5)
+    mov.b   @0xff2005:32, r0l
+    mov.b   r0l, @(out_buf + 6)
+    mov.b   @0xff2006:32, r0l
+    mov.b   r0l, @(out_buf + 7)
+
+    /* Verify ER5, ER6, ER7 preserved across all 4 calls. */
     mov.b   #1, r0l
     cmp.l   #0x55667788, er5
     bne     .bad_regs
@@ -654,11 +812,11 @@ _start:
 .bad_regs:
     xor.b   r0l, r0l
 .ok_regs:
-    mov.b   r0l, @(out_buf + 5)
+    mov.b   r0l, @(out_buf + 8)
 
     mov.l   #1, er0
     mov.l   #out_buf, er1
-    mov.l   #6, er2
+    mov.l   #9, er2
     jsr     @0xc7:24
 
     mov.l   #1, er0
@@ -675,7 +833,7 @@ _start:
     .section .fixture.data,"aw"
     .balign 4
 saved_sp:    .long 0
-out_buf:     .space 8
+out_buf:     .space 12
 done_marker: .ascii "PSIMSDONE!\\n"
 """
 
@@ -767,8 +925,72 @@ def run_synthetic_sim(sim_bin, *, bindir=None):
             "[target.main.symbols]\nstock_tail_callee = 0x000060\n"
         )
 
+        # 4th patch: 891flash-style .patch.json stacked alongside patch.toml patches.
+        ov_s = wd / "overlay.s"
+        ov_o = wd / "overlay.o"
+        ov_elf = wd / "overlay.elf"
+        ov_bin = wd / "overlay.bin"
+        ov_x = wd / "overlay.x"
+        ov_s.write_text(SYNTH_JSON_OVERLAY_S)
+        subprocess.run(
+            [bindir / "h8300-elf-as", "-mach=h8300sx", "-o", ov_o, ov_s], check=True
+        )
+        ov_x.write_text(
+            'OUTPUT_FORMAT("elf32-h8300")\nOUTPUT_ARCH(h8300sx)\n'
+            "SECTIONS { .text 0x040400 : { *(.text) } /DISCARD/ : { *(.comment) } }\n"
+        )
+        subprocess.run(
+            [
+                bindir / "h8300-elf-ld",
+                "-m",
+                "h8300sxelf",
+                "-T",
+                ov_x,
+                "-o",
+                ov_elf,
+                ov_o,
+            ],
+            check=True,
+        )
+        subprocess.run(
+            [bindir / "h8300-elf-objcopy", "-O", "binary", ov_elf, ov_bin],
+            check=True,
+        )
+        ov_bytes = ov_bin.read_bytes()
+        json_patch = wd / "synth_overlay.patch.json"
+        json_patch.write_text(
+            json.dumps(
+                {
+                    "name": "Synthetic JSON Overlay",
+                    "version": "1.0",
+                    "note": "Test 891flash-format JSON coexistence",
+                    "targets": {
+                        "main": {
+                            "base_name": "synth-main.bin",
+                            "base_size": len(base_image),
+                            "base_sha256": hashlib.sha256(base_image).hexdigest(),
+                            "regions": [
+                                {
+                                    "offset": "0x80",
+                                    "expect": base_image[0x80:0x84].hex(),
+                                    "hex": (
+                                        bytes([0x5A]) + (0x40400).to_bytes(3, "big")
+                                    ).hex(),
+                                },
+                                {
+                                    "offset": "0x40400",
+                                    "expect": ("ff" * len(ov_bytes)),
+                                    "hex": ov_bytes.hex(),
+                                },
+                            ],
+                        }
+                    },
+                }
+            )
+        )
+
         result = compose_stack(
-            [bus_dir, cons_dir, tail_dir],
+            [bus_dir, cons_dir, tail_dir, json_patch],
             {"main": base_image},
             bindir=bindir,
             profile=profile,
@@ -783,17 +1005,17 @@ def run_synthetic_sim(sim_bin, *, bindir=None):
             runner_s,
             {},
             SYNTH_MARKER,
-            6,
+            9,
         )
-        expected = bytes([0x11, 0x77, 0x33, 0x22, 0x99, 0x01])
+        expected = bytes([0x11, 0x77, 0x33, 0x22, 0x99, 0x55, 0x44, 0x66, 0x01])
         if body != expected:
             raise AssertionError(
                 f"synthetic patched-stack mismatch: expected {expected.hex()}, got {body.hex()}"
             )
-    return 3
+    return 4
 
 
-# Boundary stub addresses in stock MAIN 01-10 (never patched by key/multi/toast/meter mods).
+# Boundary stub addresses in stock MAIN 01-10 (never patched by key/multi/toast/meter/volt mods).
 MAIN_BOUNDARY_STUBS = {
     0x002736: "_stub_fram_16e",
     0x002744: "_stub_fram_170",
@@ -802,8 +1024,11 @@ MAIN_BOUNDARY_STUBS = {
     0x004E38: "_stub_menu_save_if_dirty",
     0x00570C: "_stub_func_press",
     0x0057BE: "_stub_func_release",
+    0x00A182: "_stub_txw_clear",
+    0x00A5E6: "_stub_cw_spot_stop",
     0x00B8CE: "_stub_multi_enc_read",
     0x00BD20: "_stub_multi_adjust",
+    0x00BE0A: "_stub_clear_temp_toast",
     0x00D014: "_stub_key_debounce",
     0x00D0BC: "_stub_key_edge_scan",
     0x00D23C: "_stub_key_press",
@@ -813,14 +1038,21 @@ MAIN_BOUNDARY_STUBS = {
     0x00D46C: "_stub_key_multi",
     0x00D4F8: "_stub_key_final_rel",
     0x00FE20: "_stub_menu_edit_step",
+    0x0129FE: "_stub_menu_item_fmt",
+    0x01E566: "_stub_atas_stop",
     0x01E7F4: "_stub_beep_click",
     0x01E83A: "_stub_beep_confirm",
+    0x0225A2: "_stub_stage_operating_frame",
     0x0230FE: "_stub_fmt_func_label",
     0x0234C8: "_stub_build_toast",
     0x0242B0: "_stub_fmt_242b0",
     0x024328: "_stub_fmt_status_badge",
+    0x02AC44: "_stub_cw_beacon_stop",
+    0x02AFD8: "_stub_apo_reset",
+    0x02B360: "_stub_meter_vdd",
 }
 
+# PANEL 01-01 stubs leave 0x005a72 (lcd_flush) unpatched so voltmeter or other flush hooks run live.
 PANEL_BOUNDARY_STUBS = {
     0x0024E4: "_stub_draw_24e4",
     0x0027B0: "_stub_draw_27b0",
@@ -834,9 +1066,14 @@ PANEL_BOUNDARY_STUBS = {
     0x004DF6: "_stub_draw_4df6",
     0x004E18: "_stub_draw_sub",
     0x004EE2: "_stub_draw_meter",
-    0x005A72: "_stub_lcd_flush",
+    0x005A76: "_stub_lcd_flush_cont",
     0x005B88: "_stub_lcd_clear",
+    0x0083C6: "_stub_watchdog",
 }
+
+
+def _touches_address(regions, addr):
+    return any(r.address <= addr < r.address + len(r.data) for r in regions)
 
 
 def run_stock_patch_sim(
@@ -850,6 +1087,14 @@ def run_stock_patch_sim(
         images["panel"] = stock.read_decoded(panel_bin, "PANEL")
 
     result = compose_stack(patch_dirs, images, bindir=bindir, gcc_image=gcc_image)
+    patch_ids = {s.id for s in result.specs}
+    has_main_volt = _touches_address(result.regions["main"], 0x022282)
+    has_panel_volt = "panel" in result.regions and _touches_address(
+        result.regions["panel"], 0x005A72
+    )
+    has_panel_dtm = "panel" in result.regions and _touches_address(
+        result.regions["panel"], 0x0024C6
+    )
 
     main_body = _assemble_and_run_patched(
         sim_bin,
@@ -859,36 +1104,145 @@ def run_stock_patch_sim(
         FIXTURE / "main_runner.s",
         MAIN_BOUNDARY_STUBS,
         MAIN_MARKER,
-        16,
+        40,
     )
-    # Check stack pointer (ER7) balance across all 5 MAIN scenarios + unhooked key press reached stock.
     sp_ok = main_body[0]
-    unhooked_press_count = main_body[1]
+    unhooked_press = main_body[1]
+    f_hold_ext_flag = main_body[2]
+    f_hold_ext_timer = main_body[3]
+    f_hold_ext_stock_lh = main_body[4]
+    f_rel_cancel_flag = main_body[5]
+    f_rel_cancel_stock_sr = main_body[6]
+    f_2s_stock_lh = main_body[7]
+    f_preview_sk3 = main_body[8:12]
+    f_preview_sub = main_body[12:16]
+    fav_fram_magic = main_body[16]
+    fav_fram_slot0 = main_body[17]
+    fav_recalled_menu = main_body[18]
+    fav_recalled_mode = main_body[19]
+    skp_page1 = tuple(main_body[20:23])
+    skp_page0_restored = tuple(main_body[23:26])
+    idle_multi_d1_adj = main_body[26]
+    idle_multi_d2_edit = main_body[27]
+    idle_multi_d2_fmt = main_body[28]
+    idle_multi_d2_suppress = main_body[29]
+    rx_aux168, rx_aux169 = main_body[30], main_body[31]
+    tx_aux168, tx_aux169 = main_body[32], main_body[33]
+    volt180, volt181 = main_body[34], main_body[35]
+    main_stage_op_calls = main_body[36]
+    main_tail_badges = main_body[37]
+
     if sp_ok != 1:
         raise AssertionError(
             f"patched MAIN corrupted stack pointer (ER7): {main_body.hex()}"
         )
-    if unhooked_press_count != 1:
+    if unhooked_press != 1:
         raise AssertionError(
             f"patched MAIN failed unhooked key press pass-through: {main_body.hex()}"
+        )
+    if main_stage_op_calls != 1:
+        raise AssertionError(
+            f"patched MAIN 0x022280 hook failed to invoke panel_stage_operating_frame: {main_body.hex()}"
+        )
+
+    # Behavioral assertions conditioned on which patches are stacked.
+    if "key-bus" in patch_ids:
+        if (f_hold_ext_flag, f_hold_ext_timer, f_hold_ext_stock_lh) != (1, 200, 0):
+            raise AssertionError(
+                f"key-bus [F] 1.0 s hold extension failed: flag={f_hold_ext_flag} "
+                f"timer={f_hold_ext_timer} stock_lh={f_hold_ext_stock_lh}"
+            )
+        if (f_rel_cancel_flag, f_rel_cancel_stock_sr) != (0, 0):
+            raise AssertionError(
+                f"key-bus [F] preview release cancel failed: flag={f_rel_cancel_flag} "
+                f"stock_sr={f_rel_cancel_stock_sr}"
+            )
+        if f_2s_stock_lh != 1:
+            raise AssertionError(
+                f"key-bus [F] 2.0 s long-hold pass-through failed: stock_lh={f_2s_stock_lh}"
+            )
+
+    if "menu-favorites" in patch_ids:
+        if (fav_fram_magic, fav_fram_slot0) != (0x46, 0x42):
+            raise AssertionError(
+                f"menu-favorites FRAM save failed: magic={fav_fram_magic:#x} slot0={fav_fram_slot0:#x}"
+            )
+        if (fav_recalled_menu, fav_recalled_mode) != (0x42, 0x08):
+            raise AssertionError(
+                f"menu-favorites reboot+recall failed: menu={fav_recalled_menu:#x} mode={fav_recalled_mode:#x}"
+            )
+
+    if "softkey-pages" in patch_ids:
+        if skp_page1 != (10, 12, 3):
+            raise AssertionError(
+                f"softkey-pages Page 1 swap failed: got {skp_page1}, expected (10, 12, 3)"
+            )
+        if skp_page0_restored != (1, 2, 3):
+            raise AssertionError(
+                f"softkey-pages FRAM reboot round-trip failed: got {skp_page0_restored}, expected (1, 2, 3)"
+            )
+        if "key-bus" in patch_ids and f_preview_sk3 != bytes([0x83, 0x50, 0x47, 0x32]):
+            raise AssertionError(
+                f"softkey-pages [F]-preview label mismatch: got {f_preview_sk3.hex()}"
+            )
+
+    if "idle-multi" in patch_ids:
+        if idle_multi_d1_adj != 1:
+            raise AssertionError(
+                f"idle-multi Dial 1 (plain idle MULTI) failed: adj_calls={idle_multi_d1_adj}"
+            )
+        if (idle_multi_d2_edit, idle_multi_d2_fmt, idle_multi_d2_suppress) != (1, 1, 1):
+            raise AssertionError(
+                f"idle-multi Dial 2 ([F]+MULTI menu edit+toast) failed: "
+                f"edit={idle_multi_d2_edit} fmt={idle_multi_d2_fmt} suppress={idle_multi_d2_suppress}"
+            )
+        if "key-bus" in patch_ids and f_preview_sub != b"MLT:":
+            raise AssertionError(
+                f"idle-multi [F]-preview sub-line mismatch: got {f_preview_sub!r}"
+            )
+
+    if "dual-tx-meter" in patch_ids:
+        if (rx_aux168, rx_aux169) != (0x00, 0x00):
+            raise AssertionError(
+                f"dual-tx-meter RX aux bytes not cleared: ({rx_aux168:#x}, {rx_aux169:#x})"
+            )
+        if (tx_aux168, tx_aux169) != (0x82, 0x77):
+            raise AssertionError(
+                f"dual-tx-meter TX aux bytes mismatch: ({tx_aux168:#x}, {tx_aux169:#x})"
+            )
+
+    if has_main_volt and (volt180, volt181) != (0x01, 0x38):
+        raise AssertionError(
+            f"voltmeter MAIN 0x022280 BCD mismatch for 13.8 V: ({volt180:#x}, {volt181:#x})"
         )
 
     summary = {
         "patches": [s.id for s in result.specs],
         "main_regions": len(result.regions["main"]),
         "main_sp_ok": sp_ok,
-        "main_unhooked_press": unhooked_press_count,
-        "main_f_a_stock_multi": main_body[2],
-        "main_f_clar_stock_multi": main_body[3],
-        "main_multi_calls": main_body[4],
-        "main_rx_aux168": main_body[5],
-        "main_rx_aux169": main_body[6],
-        "main_tx_aux168": main_body[7],
-        "main_tx_aux169": main_body[8],
-        "main_tail_badges": main_body[9],
+        "main_unhooked_press": unhooked_press,
+        "main_f_hold_ext": (f_hold_ext_flag, f_hold_ext_timer, f_hold_ext_stock_lh),
+        "main_f_rel_cancel": (f_rel_cancel_flag, f_rel_cancel_stock_sr),
+        "main_f_2s_long_hold": f_2s_stock_lh,
+        "main_fav_recalled": (fav_recalled_menu, fav_recalled_mode),
+        "main_skp_pages": (skp_page1, skp_page0_restored),
+        "main_idle_multi": (
+            idle_multi_d1_adj,
+            idle_multi_d2_edit,
+            idle_multi_d2_fmt,
+            idle_multi_d2_suppress,
+        ),
+        "main_rx_aux168": rx_aux168,
+        "main_rx_aux169": rx_aux169,
+        "main_tx_aux168": tx_aux168,
+        "main_tx_aux169": tx_aux169,
+        "main_volt180": volt180,
+        "main_volt181": volt181,
+        "main_tail_badges": main_tail_badges,
     }
 
     if "panel" in result.images and result.regions["panel"]:
+        # Pipe MAIN's actual computed 0x20 wire bytes directly into PANEL's RX payload RAM.
         panel_body = _assemble_and_run_patched(
             sim_bin,
             bindir,
@@ -897,31 +1251,67 @@ def run_stock_patch_sim(
             FIXTURE / "panel_runner.s",
             PANEL_BOUNDARY_STUBS,
             PANEL_MARKER,
-            16,
+            24,
+            as_defs={
+                "CFG_RX_AUX168": rx_aux168,
+                "CFG_RX_AUX169": rx_aux169,
+                "CFG_TX_AUX168": tx_aux168,
+                "CFG_TX_AUX169": tx_aux169,
+                "CFG_VOLT180": volt180,
+                "CFG_VOLT181": volt181,
+            },
         )
         p_sp_ok = panel_body[0]
         rx_seq = list(panel_body[2 : 2 + panel_body[1]])
         tx_seq = list(panel_body[7 : 7 + panel_body[6]])
-        tx_page4_nonzero = struct.unpack(">H", panel_body[12:14])[0]
+        rx_p0_volt_nz = panel_body[11]
+        rx_p0_other_nz = panel_body[12]
+        rx_p4_nz = panel_body[13]
+        tx_p0_volt_nz = panel_body[14]
+        tx_p0_other_nz = panel_body[15]
+        tx_p4_nz = panel_body[16]
+        nonop_p0_volt_nz = panel_body[17]
+        nonop_wd_ok = panel_body[18]
+
         if p_sp_ok != 1:
             raise AssertionError(
                 f"patched PANEL corrupted stack pointer (ER7): {panel_body.hex()}"
             )
-        if rx_seq != [1, 2, 3]:
+        if rx_seq != [1, 2, 3, 4]:
             raise AssertionError(
-                f"patched PANEL RX callback order must be [sub(1), overlays(2), flush(3)], got {rx_seq}"
+                f"patched PANEL RX order must be [sub(1), overlays(2), watchdog(3), flush(4)], got {rx_seq}"
             )
-        if tx_seq not in ([2, 3], [1, 2, 3]):
+        expected_tx_seq = [2, 3, 4] if has_panel_dtm else [1, 2, 3, 4]
+        if tx_seq != expected_tx_seq:
             raise AssertionError(
-                f"patched PANEL TX callback order must end with [overlays(2), flush(3)], got {tx_seq}"
+                f"patched PANEL TX order mismatch: expected {expected_tx_seq}, got {tx_seq}"
             )
+        if rx_p0_other_nz != 0 or tx_p0_other_nz != 0:
+            raise AssertionError(
+                f"patched PANEL spilled into Page 0 [0..140): rx={rx_p0_other_nz} tx={tx_p0_other_nz}"
+            )
+        if nonop_wd_ok != 1 or nonop_p0_volt_nz != 0:
+            raise AssertionError(
+                f"patched PANEL non-operating flush guard failed: wd_ok={nonop_wd_ok} volt_nz={nonop_p0_volt_nz}"
+            )
+        if has_panel_dtm and (rx_p4_nz != 0 or tx_p4_nz == 0):
+            raise AssertionError(
+                f"dual-tx-meter PANEL Page 4 mismatch: rx={rx_p4_nz} tx={tx_p4_nz}"
+            )
+        if has_panel_volt and (rx_p0_volt_nz == 0 or tx_p0_volt_nz == 0):
+            raise AssertionError(
+                f"voltmeter PANEL Page 0 [140..160) empty: rx={rx_p0_volt_nz} tx={tx_p0_volt_nz}"
+            )
+
         summary.update(
             {
                 "panel_regions": len(result.regions["panel"]),
                 "panel_sp_ok": p_sp_ok,
                 "panel_rx_seq": rx_seq,
                 "panel_tx_seq": tx_seq,
-                "panel_tx_page4_nonzero": tx_page4_nonzero,
+                "panel_rx_page0_volt_nz": rx_p0_volt_nz,
+                "panel_tx_page0_volt_nz": tx_p0_volt_nz,
+                "panel_tx_page4_nonzero": tx_p4_nz,
             }
         )
 
@@ -939,7 +1329,7 @@ def main():
     p.add_argument(
         "--synthetic",
         action="store_true",
-        help="run the self-contained 3-patch synthetic H8SX stack proof (no firmware required)",
+        help="run the self-contained 4-patch synthetic H8SX stack proof (no firmware required)",
     )
     p.add_argument("--main", type=Path, help="decoded stock MAIN 01-10 binary")
     p.add_argument(
@@ -950,7 +1340,7 @@ def main():
         type=Path,
         action="append",
         default=[],
-        help="patch directory or patch.toml (repeat to stack multiple patches)",
+        help="patch directory, patch.toml, or 891flash .patch.json (repeat to stack)",
     )
     p.add_argument(
         "--gcc-image", help="optional H8 GCC container image for .c patch sources"
@@ -964,7 +1354,7 @@ def main():
     if args.synthetic or not args.patch:
         n = run_synthetic_sim(sim_bin)
         print(
-            f"H8SX: synthetic {n}-patch stacked image verified end-to-end (ER5/ER6/ER7 preserved)"
+            f"H8SX: synthetic {n}-patch stacked image (patch.toml + .patch.json) verified end-to-end (ER5/ER6/ER7 preserved)"
         )
 
     if args.patch:
@@ -980,11 +1370,13 @@ def main():
         print(
             f"H8SX: patched stock stack ({', '.join(summary['patches'])}) verified cleanly: "
             f"MAIN regions={summary['main_regions']} sp_ok={summary['main_sp_ok']} "
-            f"tx_aux=({summary['main_tx_aux168']:#04x},{summary['main_tx_aux169']:#04x})"
+            f"tx_aux=({summary['main_tx_aux168']:#04x},{summary['main_tx_aux169']:#04x}) "
+            f"volt=({summary['main_volt180']:#04x},{summary['main_volt181']:#04x})"
             + (
                 f"; PANEL regions={summary['panel_regions']} sp_ok={summary['panel_sp_ok']} "
                 f"rx_seq={summary['panel_rx_seq']} tx_seq={summary['panel_tx_seq']} "
-                f"tx_page4_nonzero={summary['panel_tx_page4_nonzero']}"
+                f"page0_volt=({summary['panel_rx_page0_volt_nz']},{summary['panel_tx_page0_volt_nz']}) "
+                f"page4_tx={summary['panel_tx_page4_nonzero']}"
                 if "panel_regions" in summary
                 else ""
             )
