@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Sync clean-room public patch JSONs from ../ft-891-patches into sim/web/patches/"
+set -euo pipefail
+exec python tools/sync_web_patches.py "$@"

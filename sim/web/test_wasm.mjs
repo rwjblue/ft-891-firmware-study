@@ -333,13 +333,16 @@ async function testSflAndZip() {
 }
 
 function testCatalogAndBundledPatches() {
-  assert.ok(PATCH_CATALOG.length >= 13);
+  assert.ok(PATCH_CATALOG.length >= 14);
   assert.ok(DISTRIBUTION_PRESETS.length >= 4);
 
-  // Enabling menu-favorites must pull in required key-bus
+  // Enabling menu-favorites or profiles must pull in required key-bus
   const r1 = togglePatchSelection(new Set(), "menu-favorites", true);
   assert.equal(r1.nextIds.has("key-bus"), true);
   assert.equal(r1.nextIds.has("menu-favorites"), true);
+  const rProf = togglePatchSelection(new Set(), "profiles", true);
+  assert.equal(rProf.nextIds.has("key-bus"), true);
+  assert.equal(rProf.nextIds.has("profiles"), true);
 
   // Enabling modekeys must swap out softkey-pages
   const r2 = togglePatchSelection(new Set(["key-bus", "softkey-pages"]), "modekeys", true);
@@ -355,7 +358,7 @@ function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = PATCH_CATALOG.filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 6);
+  assert.equal(localPatches.length, 7);
   const seenOffsets = { main: new Set(), panel: new Set() };
   for (const p of localPatches) {
     const raw = fs.readFileSync(path.join(__dirname, p.source.url), "utf8");
@@ -373,12 +376,12 @@ function testCatalogAndBundledPatches() {
       }
     }
   }
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 10);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 11);
 
   // URL query parameter resolution for deep links into simulator.html
   const qDefault = resolveSelectionFromQuery("");
   assert.equal(qDefault.hasExplicitSelection, false);
-  assert.equal(qDefault.patchIds.size, 10);
+  assert.equal(qDefault.patchIds.size, 11);
   assert.equal(qDefault.view, null);
   assert.equal(qDefault.theme, null);
 
@@ -402,7 +405,7 @@ function testCatalogAndBundledPatches() {
 
   const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus");
   assert.equal(qUnknown.hasExplicitSelection, false);
-  assert.equal(qUnknown.patchIds.size, 10);
+  assert.equal(qUnknown.patchIds.size, 11);
   assert.equal(qUnknown.view, null);
   assert.equal(qUnknown.theme, null);
 }
