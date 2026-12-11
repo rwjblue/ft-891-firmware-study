@@ -1,0 +1,99 @@
+# Hardware bench verification playbook
+
+This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0` on a physical Yaesu FT-891 — starting with **zero-flash stock observations**, confirming **stock backup and recovery** via [`fventuri/891flash`](https://github.com/fventuri/891flash), stepping through [`rwjblue/ft-891-patches`](https://github.com/rwjblue/ft-891-patches) prototypes in order of blast radius, and recording verified `bench` evidence back into this repository.
+
+> **Repo boundary:** This repository never flashes or communicates with a radio. All flashing and `.SFL` packing happens locally through [`891flash`](https://github.com/fventuri/891flash) using your own verified December 2022 Yaesu firmware archive. Never transmit without a 50 Ω dummy load or matched antenna.
+
+---
+
+## Bench setup checklist
+
+- [ ] FT-891 connected to a stable 13.8 V supply (ideally with an external DMM or power meter to compare against `VDD` ADC calibration).
+- [ ] **50 Ω dummy load** connected to the antenna jack before any TX check.
+- [ ] USB cable connected to the host computer; confirm both virtual COM ports (Enhanced CAT + Standard) are visible.
+- [ ] Official `FT-891_Firmware_Update_2022_12.zip` verified locally outside any Git checkout:
+  ```sh
+  mise run study inventory /path/to/FT-891_Firmware_Update_2022_12.zip
+  ```
+- [ ] Unmodified stock `AH065_M_V0110.SFL` and `AH065_P_V0101.SFL` extracted into a scratch folder outside every checkout, ready for immediate revert.
+- [ ] Photograph or export current radio settings / menu favorites (`04-01`, `11-07`, `16-01`–`16-06`, `[A]`/`[B]`/`[C]` assignments, CAT baud/RTS) before flashing.
+
+---
+
+## Stage 0 — Zero-flash stock baseline (receive-only)
+
+No firmware modification is needed here; completing Stage 0 alone promotes the first hardware-verified (`bench`) findings and checks simulator assumptions against real silicon.
+
+1. **Confirm stock firmware versions** in Menu `18-01 MAIN` (`01-10`), `18-02 DSP` (`02-05`), and `18-03 LCD` (`01-01`).
+2. **Run the 2-minute CW WIDTH bench card** ([`docs/studies/cw-width.md`](studies/cw-width.md#receive-only-bench-card--still-open)):
+   - Disconnect CAT clients, select CW, set a non-default narrow `WDH` (e.g., 300 Hz) and note `NAR`.
+   - Switch `CW → SSB → CW` on the same band/VFO without changing bands.
+   - Record both the displayed `WDH`/`NAR` values **and** whether the audible receive passband actually widened or stayed narrow.
+   - Separately test a band recall (`CW` → another band → back to original band).
+3. **Record stock hardware calibration points** (for cross-checking [`sim/core/ft891_board.c`](../sim/core/ft891_board.c)):
+   - Time from pressing `[PWR]` until the YAESU splash clears and front-panel keys respond (simulator currently expects ~5.5–6.0 s).
+   - Stock `[F]` long-hold Menu entry duration (expected ~1.0 s).
+   - CAT sanity check over USB (`ID;` → `ID0650;`, `FA;`, `MD0;`, `PC;`, `RM1;`).
+
+---
+
+## Stage 1 — Verify `891flash` flash & stock-revert loop
+
+Before testing any `cpu`-only prototype, prove the round-trip recovery path on known-good software:
+
+1. Use `891flash` (CLI or WebSerial) to flash Franco's radio-tested **`ft891_voltmeter.patch.json`** onto MAIN + PANEL (or re-flash unmodified stock `AH065_M_V0110.SFL` once).
+2. Confirm clean cold boot, live top-right voltage readout vs. your external DMM (note any ±0.1 V offset), and `RM8;` CAT reply.
+3. Confirm you can re-flash stock `AH065_M_V0110.SFL` / `AH065_P_V0101.SFL` cleanly if needed.
+
+---
+
+## Stage 2 — Incremental bench order for `ft-891-patches`
+
+Test patches in ascending order of complexity and hook surface so any hardware surprise is immediately isolated. Keep a local decoded `$MAIN` (`AH065_M_V0110.bin`) and `$PANEL` (`AH065_P_V0101.bin`) outside all Git checkouts, and build stackable JSONs from `ft-891-patches`:
+
+```sh
+OUT=/tmp/ft891-bench-patches
+mkdir -p "$OUT"
+cd /path/to/ft-891-patches
+for p in band-filters key-bus menu-favorites idle-multi softkey-pages profiles; do
+  mise -E h8 run build-patch "patches/$p/patch.toml" \
+    --image "$MAIN" --stackable --overwrite --out "$OUT/$p.patch.json"
+done
+mise -E h8 run build-patch patches/dual-tx-meter/patch.toml \
+  --image "$MAIN" --image "$PANEL" --stackable --overwrite --out "$OUT/dual-tx-meter.patch.json"
+```
+
+### Step 2A — `band-filters` (MAIN only, 2 bytes)
+- **Why first:** Single 2-byte `rts` at `0x00324a` (0 B cave, 0 B RAM, 0 B FRAM; do **not** stack with upstream `ifshift_preserve`).
+- Walk through [`patches/band-filters/bench-card.md`](https://github.com/rwjblue/ft-891-patches/blob/main/patches/band-filters/bench-card.md): verify per-band `WDH`/`SFT`/`DNR`/`APF`/`CONTOUR`/`NOTCH`/`CLAR` survive `[BAND]` hops, `[A/B]` swaps, and CAT `BS` commands across SSB, CW, and DATA.
+
+### Step 2B — `key-bus` v0.3 + front-panel plugins (MAIN only)
+- Stack `key-bus` + `menu-favorites` + `idle-multi` + `softkey-pages` (or upstream `modekeys`) + `profiles` (plus `band-filters` from 2A).
+- Focus specifically on **physical ergonomics and real-time timing** that simulation cannot fully judge:
+  - **`key-bus`:** Does quick-tap `< 250 ms` feel snappy for `F-LIST`? Is the `250 ms – 2.0 s` Shift preview window comfortable, and does releasing without tapping a second key cancel cleanly without flickering? Does holding `2.0 s` enter Menu reliably?
+  - **`menu-favorites`:** `[F]+[A]`/`[B]`/`[C]` jump + on-radio rebind + persistence across power-off ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/menu-favorites/bench-card.md)).
+  - **`idle-multi`:** Plain idle MULTI (`WDH`) and `[F]` + MULTI (`16-01 HF SSB PWR`) feel, live bar rendering, no conflict with Quick Dial / VFO-B / Clarifier / Menu ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/idle-multi/bench-card.md)).
+  - **`softkey-pages`:** `[F]+[CLAR]` Page 1 ↔ Page 2 flip, inverted `PG2`/`PG1` preview, plain `[CLAR]` untouched, persistence across power-off ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/softkey-pages/bench-card.md)).
+  - **`profiles`:** `[F]+[QMB]` empty-slot safety, `MULTI` scroll `P1:SSB`–`P4:USR`, long-hold `MULTI` (~1 s) save beep + `SAVED`, short-tap `MULTI` load across SSB/CW/FT8, and verify CAT rate/RTS (`05-06`–`05-08`) and calibration (`05-17`) remain untouched ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/profiles/bench-card.md)).
+
+### Step 2C — `dual-tx-meter` (MAIN + PANEL, 50 Ω dummy load)
+- Stack `dual-tx-meter` alongside upstream `voltmeter` (and Step 2B MAIN mods).
+- Start at **10 W** into a 50 Ω dummy load; check RX baseline on Page 4 (no artifacts), then key PTT across `MTR` modes (`PO`→`PO+SWR`, `SWR`→`SWR+PO`, `ALC`→`ALC+PO`, `COMP`→`COMP+ALC`, `ID`→`ID+PO`):
+  - Confirm simultaneous Page 0 `13.8V` + Page 4 dual meter bar with zero flicker or pixel bleed.
+  - Confirm VFO-B / Clarifier / memory tag restores cleanly on unkey ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/dual-tx-meter/bench-card.md)).
+
+### Step 2D — Full 11-mod Recommended Pack
+- Combine radio-tested `891flash` mods (`voltmeter`, `bandupdown`, `quickdial_fine`, `waitdefer`) with all verified Step 2A–2C mods (plus optional DSP `scope`).
+- Verify CAT logging software (`ID;`, `FA;`, `MD0;`, `PC;`, `RM8;`), CW keying, PTT TX/RX transitions, and cold power-cycle persistence together.
+
+---
+
+## Stage 3 — Promoting `bench` evidence back into the repos
+
+After a bench session, turn observations into durable, honest repo updates (tracked in [#102](https://github.com/rwjblue/ft-891-firmware-study/issues/102)):
+
+1. **Promote `data/map/` rows to `bench`:** For symbols directly observed on physical hardware (e.g., CW WIDTH behavior, key timings, `VDD` ADC channel, `0x20` wire/LCD slots, FRAM persistence), change their evidence column from `stock-binary` or `cpu` to `bench` in `data/map/<BOARD>-<VERSION>/*.tsv` and record the concise bench observation in the row note and relevant `docs/studies/*.md` page.
+2. **Reconcile simulator deltas:** If real-radio splash time, `[F]` hold thresholds, ADC scaling, or LCD contrast/redraw behavior differs from `sim/core/ft891_board.c`, file or land a calibration fix with a unit test.
+3. **Update `docs/status.md` and `sim/web/catalog.js`:**
+   - Run `mise run study progress` to verify live `bench` counts and refresh `docs/status.md` (`#102`).
+   - For each `ft-891-patches` mod that passes its `bench-card.md` on hardware, update its README status in `ft-891-patches`, flip `status: "bench"` / `statusLabel: "Radio Tested"` in [`sim/web/catalog.js`](../sim/web/catalog.js), and prepare the upstream PR to [`fventuri/891flash`](https://github.com/fventuri/891flash).
