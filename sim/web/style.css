@@ -1492,6 +1492,14 @@ select {
   font-size: 0.8rem;
 }
 
+.periph-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+
 .cat-row {
   display: flex;
   gap: 6px;

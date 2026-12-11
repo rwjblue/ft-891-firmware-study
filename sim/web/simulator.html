@@ -431,7 +431,7 @@
       <section class="panel signals-panel" aria-label="Simulated RF signals and battery">
         <div class="signals-head">
           <h3>Simulated Signals &amp; Power</h3>
-          <span class="muted small">Drag live during RX or TX to test Voltmeter, S-Meter, and Dual TX Meters.</span>
+          <span class="muted small">Drag live during RX or TX to test Voltmeter, S-Meter, Dual TX Meters, CW Key, RF/SQL, and Virtual FC-50.</span>
         </div>
         <div class="sliders sliders-grid">
           <label>
@@ -453,6 +453,28 @@
             <span>TX Reflected / SWR</span>
             <input id="sl-rev" type="range" min="0" max="255" value="32" />
             <code id="val-rev">13%</code>
+          </label>
+          <label>
+            <span>AF Gain Pot</span>
+            <input id="sl-af" type="range" min="0" max="255" value="128" />
+            <code id="val-af">50%</code>
+          </label>
+        </div>
+        <div class="periph-row">
+          <button type="button" id="btn-cw-dot" class="fp-btn" disabled title="Hold to key CW Dot / straight key (IO_PORT2 bit 3; Shift+Click to latch)">
+            CW Dot
+          </button>
+          <button type="button" id="btn-cw-dash" class="fp-btn" disabled title="Hold to key CW Dash paddle (IO_PORT2 bit 2; Shift+Click to latch)">
+            CW Dash
+          </button>
+          <div class="dial-box" title="RF/SQL Encoder (PANEL 0xfffb26)">
+            <button type="button" id="btn-rfsql-down" class="fp-btn" disabled>−</button>
+            <span>RF/SQL</span>
+            <button type="button" id="btn-rfsql-up" class="fp-btn" disabled>+</button>
+          </div>
+          <label class="toggle small" title="Attach virtual FC-50 external tuner on MAIN SCI6 (emits WAIT banner on band/tune commands)">
+            <input id="chk-fc50" type="checkbox" />
+            Virtual FC-50 Tuner
           </label>
         </div>
       </section>
