@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect x="1.5" y="1.5" width="29" height="29" rx="6" fill="#0b1019" stroke="#334a6b" stroke-width="2" />
+  <rect x="4.5" y="6.5" width="23" height="19" rx="3" fill="#101723" stroke="#223149" stroke-width="1.2" />
+  <circle cx="8" cy="10" r="1.4" fill="#34d399" />
+  <text
+    x="16"
+    y="21.5"
+    text-anchor="middle"
+    font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+    font-size="10.5"
+    font-weight="700"
+    letter-spacing="-0.4"
+    fill="#38bdf8"
+  >891</text>
+</svg>

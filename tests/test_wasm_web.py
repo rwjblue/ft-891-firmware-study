@@ -27,6 +27,7 @@ class WasmWebTests(unittest.TestCase):
             "index.html",
             "mods.html",
             "simulator.html",
+            "favicon.svg",
             "style.css",
             "home.js",
             "mods.js",
@@ -74,6 +75,17 @@ class WasmWebTests(unittest.TestCase):
         for script_text in (home_js, mods_js):
             self.assertNotIn("ft891sim.wasm", script_text)
             self.assertNotIn("app.js", script_text)
+
+        for html_text, expected_url in (
+            (index_html, "https://ft891.n1rwj.com/"),
+            (mods_html, "https://ft891.n1rwj.com/mods.html"),
+            (sim_html, "https://ft891.n1rwj.com/simulator.html"),
+        ):
+            self.assertIn(f'<link rel="canonical" href="{expected_url}" />', html_text)
+            self.assertIn(
+                f'<meta property="og:url" content="{expected_url}" />', html_text
+            )
+            self.assertIn('href="./favicon.svg"', html_text)
 
     def test_bundled_public_patches_have_no_stock_expect_bytes(self) -> None:
         patches_dir = WEB_DIR / "patches"
