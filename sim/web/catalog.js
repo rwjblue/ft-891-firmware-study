@@ -1,6 +1,6 @@
 /**
- * Curated catalog of open-source Yaesu FT-891 firmware patches and
- * Recommended Distribution presets spanning fventuri/891flash and rwjblue/ft-891-patches.
+ * Curated catalog of open-source Yaesu FT-891 firmware mods and
+ * Recommended Pack presets spanning fventuri/891flash and rwjblue/ft-891-patches.
  *
  * Clean-room MIT metadata. Upstream fventuri/891flash patches are fetched
  * directly from GitHub Raw at a pinned release commit in the user's browser;
@@ -14,7 +14,7 @@ export const FLASH_891_TREE_BASE = `https://github.com/fventuri/891flash/tree/${
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/main";
 
 export const PATCH_CATALOG = Object.freeze([
-  // ── fventuri/891flash (hardware-verified community mods) ──────────────────
+  // ── fventuri/891flash (radio-tested community mods) ───────────────────────
   {
     id: "voltmeter",
     name: "Live Supply Voltage",
@@ -22,18 +22,18 @@ export const PATCH_CATALOG = Object.freeze([
     author: "Franco Venturi",
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/voltmeter`,
-    boards: ["MAIN", "PANEL"],
+    boards: ["Main", "Panel"],
     status: "bench",
-    statusLabel: "Bench Verified",
+    statusLabel: "Radio Tested",
     category: "Display & Metering",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "MAIN 42 B · PANEL 254 B · 0 B RAM/FRAM",
-    painPoint: "The FT-891 has no always-on battery voltage readout — POTA/SOTA operators have to dig through menus or carry an external meter.",
-    solution: "Overlays live DC supply voltage (e.g. 13.8V) in the top-right corner of the operating screen and adds a new RM8; CAT command returning decivolts.",
-    gesture: "Always visible top-right on RX & TX; query via CAT RM8; or drag the VDD slider.",
+    footprint: "Main + Panel · Adds RM8; CAT",
+    painPoint: "The FT-891 has no always-on battery voltage display — portable and POTA operators have to dig through menus or wire up an external meter.",
+    solution: "Shows live DC supply voltage (e.g. 13.8V) in the top-right corner of the screen on RX and TX, plus adds a new RM8; CAT command.",
+    gesture: "Always visible top-right; try dragging the Battery Voltage slider or querying RM8;.",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_voltmeter.patch.json` },
   },
   {
@@ -43,60 +43,60 @@ export const PATCH_CATALOG = Object.freeze([
     author: "Franco Venturi",
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/bandupdown`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "bench",
-    statusLabel: "Bench Verified",
+    statusLabel: "Radio Tested",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "MAIN 178 B · 1 B RAM · 0 B FRAM",
-    painPoint: "Stock [BAND] opens a multi-step popup screen where you must spin MULTI and press again just to hop to the next band.",
-    solution: "TS-480-style instant band stepping: tap [BAND] to step up, or hold [FAST] + [BAND] to step down, guarded by the stock TX-ready gate.",
-    gesture: "Tap [BAND/MODE] to step 40 m → 30 m → 20 m; hold [FAST] + [BAND/MODE] to step down.",
+    footprint: "Main · TX-safe band stepping",
+    painPoint: "Pressing [BAND] opens a popup where you have to spin MULTI and confirm just to hop up or down a band.",
+    solution: "TS-480-style instant band changes: tap [BAND] to step up, or hold [FAST] + [BAND] to step down — automatically blocked while transmitting.",
+    gesture: "Tap [BAND/MODE] to step 40m → 30m → 20m; hold [FAST] + [BAND/MODE] to step down.",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_bandupdown.patch.json` },
   },
   {
     id: "quickdial_fine",
-    name: "Quick Dial Fine Steps",
-    shortName: "Quick Dial Fine",
+    name: "Fine Quick-Dial Steps",
+    shortName: "Fine Quick Dial",
     author: "Franco Venturi",
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/quickdial`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "bench",
-    statusLabel: "Bench Verified",
+    statusLabel: "Radio Tested",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "MAIN 324 B · 0 B RAM/FRAM",
-    painPoint: "Menu 14-01 QUICK DIAL jumps in huge 50 / 100 / 500 kHz leaps — too coarse for sweeping CW or POTA SSB sub-bands.",
-    solution: "Expands Menu 14-01 to 1 / 5 / 10 / 50 / 100 / 500 kHz steps (default 10 kHz) with full CAT EX1401 read/write parity.",
-    gesture: "Check CAT EX1401; or open Menu 14-01 QUICK DIAL to select 1 / 5 / 10 kHz steps.",
+    footprint: "Main · Full CAT EX1401 support",
+    painPoint: "Stock Quick Dial jumps in huge 50 / 100 / 500 kHz leaps — far too coarse for sweeping CW or SSB sub-bands.",
+    solution: "Adds 1 / 5 / 10 kHz steps alongside 50 / 100 / 500 kHz in Menu 14-01 (default 10 kHz) with full CAT support.",
+    gesture: "Open Menu 14-01 QUICK DIAL or query EX1401; in the CAT console.",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_quickdial_fine.patch.json` },
   },
   {
     id: "waitdefer",
     name: "FC-50 WAIT Defer",
-    shortName: "WAIT Defer",
+    shortName: "FC-50 WAIT Defer",
     author: "Franco Venturi",
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/waitdefer`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "bench",
-    statusLabel: "Bench Verified",
+    statusLabel: "Radio Tested",
     category: "Display & Metering",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "MAIN 96 B · 2 B RAM · 0 B FRAM",
-    painPoint: "With an FC-50 ATU attached, the WAIT banner covers the main VFO frequency digits continuously while you spin the dial.",
-    solution: "Defers the WAIT overlay while the VFO dial is moving and restores it once tuning settles — inert without a tuner, HI-SWR & TX-inhibit untouched.",
-    gesture: "Automatic while spinning the main VFO dial with an FC-50 tuner connected.",
+    footprint: "Main · Inert if no FC-50 attached",
+    painPoint: "With an FC-50 antenna tuner connected, the WAIT banner covers the main frequency digits the entire time you spin the dial.",
+    solution: "Hides WAIT while the VFO dial is moving and brings it back once you stop tuning — keeping HI-SWR and TX protection untouched.",
+    gesture: "Works automatically whenever you spin the VFO dial with an FC-50 tuner connected.",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_waitdefer.patch.json` },
   },
   {
@@ -106,19 +106,19 @@ export const PATCH_CATALOG = Object.freeze([
     author: "Franco Venturi",
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/modekeys`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "bench",
-    statusLabel: "Bench Verified",
-    category: "Front-Panel UX",
+    statusLabel: "Radio Tested",
+    category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: false,
-    recommendedNote: "Alternative to softkey-pages",
+    recommendedNote: "Alternative to 2-Page Soft Keys",
     requires: [],
     conflicts: ["softkey-pages"],
-    footprint: "MAIN 320 B · 5 B RAM · 13 B FRAM",
-    painPoint: "The 3 soft keys [A]/[B]/[C] are global, so CW controls like SPD/ZIN crowd out SSB or DATA shortcuts.",
-    solution: "Gives SSB, CW, DATA-RTTY, and FM-AM four independent [A]/[B]/[C] sets that switch automatically with mode and persist in FRAM.",
-    gesture: "Switch modes (SSB ↔ CW ↔ DATA) and customize [A]/[B]/[C] per mode class.",
+    footprint: "Main · 4 mode sets saved across power-off",
+    painPoint: "Stock [A]/[B]/[C] soft keys are shared across all modes, so CW controls like speed and zero-beat crowd out SSB or digital shortcuts.",
+    solution: "Keeps separate [A]/[B]/[C] assignments for SSB, CW, DATA/RTTY, and FM/AM — switching automatically whenever you change mode.",
+    gesture: "Change modes (SSB ↔ CW ↔ DATA) and assign [A]/[B]/[C] normally for each mode.",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json` },
   },
   {
@@ -128,106 +128,106 @@ export const PATCH_CATALOG = Object.freeze([
     author: "Franco Venturi",
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/ifshift`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "bench",
-    statusLabel: "Bench Verified",
+    statusLabel: "Radio Tested",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: false,
-    recommendedNote: "Superseded by band-filters in Recommended",
+    recommendedNote: "Covered by Per-Band Filters in Recommended Pack",
     requires: [],
     conflicts: ["band-filters"],
-    footprint: "MAIN 86 B · 11 B RAM · 0 B FRAM",
-    painPoint: "Changing bands resets IF SHIFT and IF WIDTH back to stock defaults.",
-    solution: "Preserves SSB IF SHIFT and IF WIDTH across band changes and CAT BU/BD/BS.",
-    gesture: "Adjust SFT/WDH, change bands, and return — settings stay intact.",
+    footprint: "Main · SSB filter persistence",
+    painPoint: "Changing bands resets your SSB IF SHIFT and IF WIDTH back to factory defaults.",
+    solution: "Keeps your SSB IF SHIFT and IF WIDTH intact across front-panel band changes and CAT band commands.",
+    gesture: "Adjust SFT or WDH, hop to another band, and return — your filter stays put.",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_ifshift_preserve.patch.json` },
   },
   {
     id: "scope",
-    name: "Live ±24 kHz DSP-FFT Panadapter",
-    shortName: "DSP-FFT Scope",
+    name: "Live ±24 kHz Panadapter (DSP-FFT)",
+    shortName: "DSP-FFT Panadapter",
     author: "Franco Venturi",
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/scope`,
-    boards: ["MAIN", "DSP"],
+    boards: ["Main", "DSP"],
     status: "bench",
-    statusLabel: "Bench Verified",
-    category: "RF & Panadapter",
+    statusLabel: "Radio Tested",
+    category: "Panadapter",
     simulatable: false,
     inRecommended: true,
-    recommendedNote: "Hardware-only DSP bonus — stacks cleanly with the entire Recommended stack!",
+    recommendedNote: "Real-radio DSP bonus — works alongside the full pack",
     requires: [],
     conflicts: [],
-    footprint: "MAIN ~1.8 KB · DSP 3.7 KB (1024-pt FFT)",
-    painPoint: "Stock FT-891 has no real-time waterfall or panadapter output over USB CAT.",
-    solution: "Adds a 1024-pt FFT engine on the TI C674x DSP with 3 kHz comb-noise cancellation plus a new ZS CAT command streaming 512-bin ±24 kHz frames at ~5–6 fps.",
-    gesture: "Real hardware only (C674x DSP): flash via 891flash and run examples/ft891_scope.py.",
+    footprint: "Main + DSP · 512-bin spectrum over USB (~5–6 fps)",
+    painPoint: "Stock FT-891 has no live waterfall or spectrum output over its USB CAT cable.",
+    solution: "Adds a live 1024-point FFT inside the radio’s DSP (with built-in 3 kHz comb-noise cleanup) and a new ZS CAT command for a ±24 kHz panadapter.",
+    gesture: "Real hardware only (not simulated in browser): install via 891flash and run the companion scope viewer.",
     source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_scope.patch.json` },
   },
 
-  // ── rwjblue/ft-891-patches (clean-room C/asm, CPU-simulated) ──────────────
+  // ── rwjblue/ft-891-patches (clean-room C/asm, simulator-tested) ───────────
   {
     id: "key-bus",
-    name: "Shared Key Bus & [F]-Shift Layer",
-    shortName: "Key Bus",
+    name: "[F]-Shift Layer & Shared Key Bus",
+    shortName: "[F]-Shift Layer",
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/key-bus/README.md`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "cpu",
-    statusLabel: "CPU Simulated",
-    category: "Front-Panel UX",
+    statusLabel: "Simulator Tested",
+    category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "MAIN 828 B + 672 B slot tables · 1 B RAM · 0 B FRAM",
-    painPoint: "Stock [F] jumps into Menu after just 1 s, gives no modifier layer, and front-panel patches collide on key-dispatch hooks.",
-    solution: "Turns [F] into a clean shift modifier: quick tap (<250 ms) stays F-LIST, holding 250 ms–2.0 s displays live Shift previews, and 2.0 s opens Menu — with 6 erased plugin tables.",
-    gesture: "Hold [F] for ~600 ms to reveal live Shift labels; release to peek-and-cancel cleanly.",
+    footprint: "Main · Base layer for front-panel shortcuts",
+    painPoint: "Holding [F] opens the Menu after just 1 second, leaving no room for button combos or on-screen shortcut hints.",
+    solution: "Turns [F] into a comfortable shift key: quick tap still opens F-LIST, holding 0.25–2.0 s previews your shortcuts on screen, and holding 2.0 s opens the Menu.",
+    gesture: "Hold [F] briefly to peek at your Shift labels; let go to cancel without opening F-LIST.",
     source: { type: "local", url: "./patches/key-bus.patch.json" },
   },
   {
     id: "menu-favorites",
-    name: "3 Programmable Menu & F-LIST Favorites",
+    name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/menu-favorites/README.md`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "cpu",
-    statusLabel: "CPU Simulated",
-    category: "Front-Panel UX",
+    statusLabel: "Simulator Tested",
+    category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "MAIN 1,444 B (incl. 159 mnemonics) · 6 B RAM · 4 B FRAM",
-    painPoint: "Frequently tweaked deep menus (04-01 Keyer Type, 16-01 HF SSB Power, 11-07 SSB BFO) require scrolling through 159 menu items every time.",
-    solution: "Adds 3 on-radio rebindable slots on [F]+[A]/[B]/[C] jumping directly to any numbered Menu (01-01–18-03) or F-LIST action, with unique inverted 3-char Shift labels saved in FRAM.",
-    gesture: "Hold [F] to preview KEY / PWR / BFO, then tap [A], [B], or [C] to jump straight there.",
+    footprint: "Main · Saves 3 custom slots across power-off",
+    painPoint: "Frequently changed deep settings (Keyer Type, TX Power, SSB BFO) force you to scroll through 159 menu items every time.",
+    solution: "Adds 3 on-radio programmable shortcuts on [F]+[A]/[B]/[C] that jump straight to any Menu item or F-LIST action, with unique 3-letter inverted labels while [F] is held.",
+    gesture: "Hold [F] to preview KEY / PWR / BFO, then tap [A], [B], or [C] to jump right there.",
     source: { type: "local", url: "./patches/menu-favorites.patch.json" },
   },
   {
     id: "idle-multi",
-    name: "Two-Dial Idle & Shifted MULTI Knob",
-    shortName: "Idle & Shifted MULTI",
+    name: "Two-Dial MULTI Knob (Live Power)",
+    shortName: "Live Power MULTI",
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/idle-multi/README.md`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "cpu",
-    statusLabel: "CPU Simulated",
-    category: "Front-Panel UX",
+    statusLabel: "Simulator Tested",
+    category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "MAIN 1,628 B · 6 B RAM · 3 B FRAM",
-    painPoint: "Turning the prominent MULTI knob often does nothing on the idle screen, and changing RF power mid-QSO forces you out of RX into Menu 16-01.",
-    solution: "Gives MULTI two on-radio programmable dials: idle fallback (default WDH) and always-on [F]+turn MULTI (default 16-01 HF SSB PWR) with live operating-screen toasts & FRAM save.",
-    gesture: "Hold [F] (shows MLT:HF SSB PWR) and turn MULTI to dial RF power live on screen!",
+    footprint: "Main · Saves both dials across power-off",
+    painPoint: "The big MULTI knob often sits idle on the main screen, and dialing RF power up or down mid-QSO pulls you out into the Menu.",
+    solution: "Gives MULTI two on-radio programmable jobs: an idle fallback (default IF Width) and an always-ready [F]+turn dial (default HF SSB Power) with a live on-screen readout.",
+    gesture: "Hold [F] (shows MLT:HF SSB PWR) and turn MULTI to adjust TX power live on screen.",
     source: { type: "local", url: "./patches/idle-multi.patch.json" },
   },
   {
@@ -237,39 +237,39 @@ export const PATCH_CATALOG = Object.freeze([
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/dual-tx-meter/README.md`,
-    boards: ["MAIN", "PANEL"],
+    boards: ["Main", "Panel"],
     status: "cpu",
-    statusLabel: "CPU Simulated",
+    statusLabel: "Simulator Tested",
     category: "Display & Metering",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "MAIN 148 B · PANEL 200 B · 0 B RAM/FRAM",
-    painPoint: "Stock FT-891 only shows one TX meter at a time — you can't watch Power Output and SWR (or ALC and Power) simultaneously.",
-    solution: "Auto-pairs a live secondary TX meter bar on Page 4 while transmitting (PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO), restoring VFO-B/Clarifier on RX. Stacks cleanly with Voltmeter.",
-    gesture: "Toggle PTT TX and watch SWR appear simultaneously beneath PO; slide FWD/REV meters.",
+    footprint: "Main + Panel · Works alongside Voltmeter",
+    painPoint: "Stock FT-891 only displays one transmit meter at a time — you can’t watch Power Output and SWR (or ALC and Power) together.",
+    solution: "Automatically adds a second live bar meter while transmitting (PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO) and restores VFO-B or Clarifier the moment you unkey.",
+    gesture: "Key PTT TX to watch SWR appear right beneath PO; drag the FWD/REV sliders to test.",
     source: { type: "local", url: "./patches/dual-tx-meter.patch.json" },
   },
   {
     id: "band-filters",
-    name: "Per-Band Filter, DSP & Clarifier Preserve",
-    shortName: "Band Filters (2 B)",
+    name: "Per-Band Filter & DSP Memory",
+    shortName: "Per-Band Filters",
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/band-filters/README.md`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "cpu",
-    statusLabel: "CPU Simulated",
+    statusLabel: "Simulator Tested",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: ["ifshift_preserve"],
-    footprint: "MAIN 2 B in-place (0x324A rts) · 0 B cave/RAM/FRAM",
-    painPoint: "Every band change or [A/B] swap wipes your carefully tuned WIDTH, SHIFT, DNR, CONTOUR, NOTCH/DNF, CW APF, and Clarifier — even though stock FRAM already saved them!",
-    solution: "A surgical 2-byte rts at filter_reset preserves every band's and VFO's full filter, DSP, and Clarifier setup across all 6 modes (SSB, CW, RTTY, DATA, AM, FM).",
-    gesture: "Dial filters/DNR on 40 m, step to 30 m and back — every filter returns intact.",
+    footprint: "Main · Tiny 2-byte fix · Works on all 6 modes",
+    painPoint: "Changing bands or pressing [A/B] wipes your IF Width, Shift, DNR, Contour, Notch, CW APF, and Clarifier — even though the radio already saved them per band.",
+    solution: "Stops the radio from resetting saved filters on band changes and VFO swaps, preserving your receive setup per band across SSB, CW, RTTY, DATA, AM, and FM.",
+    gesture: "Set your filters or DNR on 40m, change bands, and come back — everything returns intact.",
     source: { type: "local", url: "./patches/band-filters.patch.json" },
   },
   {
@@ -279,19 +279,19 @@ export const PATCH_CATALOG = Object.freeze([
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/softkey-pages/README.md`,
-    boards: ["MAIN"],
+    boards: ["Main"],
     status: "cpu",
-    statusLabel: "CPU Simulated",
-    category: "Front-Panel UX",
+    statusLabel: "Simulator Tested",
+    category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
-    recommendedNote: "Swappable with Franco's Per-Mode Soft Keys",
+    recommendedNote: "Swappable with Per-Mode Soft Keys",
     requires: ["key-bus"],
     conflicts: ["modekeys"],
-    footprint: "MAIN 536 B · 10 B RAM · 8 B FRAM",
-    painPoint: "Three front-panel soft keys aren't enough for everyday field operating (tuning, filters, DNR, monitor, split, narrow).",
-    solution: "Doubles [A]/[B]/[C] from 3 to 6 customizable soft keys flipped with [F]+[CLAR] (showing inverted PG2/PG1 preview), while leaving plain [CLAR] 100% stock.",
-    gesture: "Hold [F] (shows PG2 above [CLAR]) and tap [CLAR] to flip to WDH / DNR / MON.",
+    footprint: "Main · Saves both pages across power-off",
+    painPoint: "Three front-panel soft keys fill up fast when you want quick access to tuning, filters, DNR, monitor, split, and narrow.",
+    solution: "Doubles [A]/[B]/[C] from 3 to 6 customizable keys flipped anytime with [F]+[CLAR] (showing PG2/PG1 preview), while leaving plain [CLAR] untouched.",
+    gesture: "Hold [F] (shows PG2 above CLAR) and tap [CLAR] to flip to Page 2 (WDH / DNR / MON).",
     source: { type: "local", url: "./patches/softkey-pages.patch.json" },
   },
 ]);
@@ -303,11 +303,11 @@ export const PATCH_BY_ID = Object.freeze(
 export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
-    name: "Recommended Distribution (10 Mods)",
+    name: "Recommended Pack (10 Mods · 2-Page Soft Keys)",
     shortLabel: "★ Recommended (2-Page)",
     badge: "Best All-Around",
     description:
-      "The complete everyday FT-891 upgrade: Franco's hardware-proven Voltmeter, Band Up/Down, Quick Dial Fine, and WAIT Defer stacked cleanly with Key Bus, Menu Favorites, Two-Dial MULTI Power, Dual TX Meters, 2-Byte Band Filters, and 2-Page Soft Keys.",
+      "Our favorite everyday combo: Franco’s radio-tested Voltmeter, Band Up/Down, Fine Quick Dial, and FC-50 WAIT Defer paired with [F]-Shift Favorites, Live Power MULTI, Dual TX Meters, Per-Band Filters, and 2-Page Soft Keys.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -323,11 +323,11 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "recommended-modekeys",
-    name: "Recommended Alt — Per-Mode Soft Keys (10 Mods)",
+    name: "Recommended Alt (10 Mods · Per-Mode Soft Keys)",
     shortLabel: "Recommended (Per-Mode)",
     badge: "Auto Mode Keys",
     description:
-      "Same 10-mod combo, swapping manual 2-Page Soft Keys for Franco's hardware-verified Per-Mode Soft Keys (independent [A]/[B]/[C] sets for SSB, CW, DATA-RTTY, and FM-AM).",
+      "Same 10-mod everyday combo, using Franco’s radio-tested Per-Mode Soft Keys (separate [A]/[B]/[C] sets for SSB, CW, DATA/RTTY, and FM/AM) instead of manual 2-Page Soft Keys.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -343,11 +343,11 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "franco-proven",
-    name: "Franco's Proven Hardware Pack (6 Mods)",
-    shortLabel: "891flash Proven (6)",
-    badge: "100% Bench Verified",
+    name: "Radio-Tested Only (6 Mods · fventuri/891flash)",
+    shortLabel: "Radio-Tested Only (6)",
+    badge: "100% On-Air Proven",
     description:
-      "All 6 simulatable MAIN/PANEL patches from fventuri/891flash — every single mod already confirmed working on physical FT-891 radios.",
+      "All 6 front-panel and main-board mods from fventuri/891flash — every single one already confirmed working on physical FT-891 radios.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -359,11 +359,11 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "rwjblue-suite",
-    name: "Robert's Clean-Room Lab Stack (6 Mods)",
-    shortLabel: "ft-891-patches (6)",
-    badge: "Bundled Offline",
+    name: "Lab Pack — Offline (6 Mods · ft-891-patches)",
+    shortLabel: "Lab Pack (Offline, 6)",
+    badge: "Works Offline",
     description:
-      "All 6 original C/assembly mods from rwjblue/ft-891-patches — loads 100% locally with zero external network fetches.",
+      "All 6 mods from rwjblue/ft-891-patches — bundled right in the page so it loads even with no internet connection.",
     patchIds: [
       "key-bus",
       "menu-favorites",
@@ -393,22 +393,21 @@ export function togglePatchSelection(currentIds, toggleId, enable) {
     for (const req of item.requires) {
       if (!next.has(req)) {
         next.add(req);
-        notes.push(`Auto-enabled required ${PATCH_BY_ID[req]?.shortName || req}`);
+        notes.push(`Also enabled required ${PATCH_BY_ID[req]?.shortName || req}`);
       }
     }
     for (const conf of item.conflicts) {
       if (next.has(conf)) {
         next.delete(conf);
-        notes.push(`Swapped out conflicting ${PATCH_BY_ID[conf]?.shortName || conf}`);
+        notes.push(`Swapped out ${PATCH_BY_ID[conf]?.shortName || conf}`);
       }
     }
   } else {
     next.delete(toggleId);
-    // Remove any selected patches that depend on toggleId
     for (const other of PATCH_CATALOG) {
       if (next.has(other.id) && other.requires.includes(toggleId)) {
         next.delete(other.id);
-        notes.push(`Disabled dependent ${other.shortName}`);
+        notes.push(`Also disabled ${other.shortName} (requires ${item.shortName})`);
       }
     }
   }
@@ -417,7 +416,7 @@ export function togglePatchSelection(currentIds, toggleId, enable) {
 }
 
 /**
- * Order selected patch IDs canonically so dependencies (like key-bus) apply cleanly
+ * Order selected patch IDs canonically so dependencies apply cleanly
  * and deterministic stacking order is preserved.
  */
 export function canonicalOrderPatchIds(selectedIds) {
@@ -441,7 +440,7 @@ export async function fetchCatalogPatchJson(patchId) {
   const resp = await fetch(entry.source.url, { cache: "no-cache" });
   if (!resp.ok) {
     throw new Error(
-      `Failed to fetch ${entry.shortName} (${entry.source.type === "remote" ? "from GitHub Raw" : "local"}): HTTP ${resp.status}`
+      `Failed to fetch ${entry.shortName} (${entry.source.type === "remote" ? "from GitHub" : "local"}): HTTP ${resp.status}`
     );
   }
   const parsed = await resp.json();

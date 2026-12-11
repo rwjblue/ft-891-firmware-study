@@ -63,7 +63,7 @@ const HERO_SCENES = {
   rx: {
     tx: false,
     caption:
-      "Always-on DC supply voltage (13.8V) in the top-right corner via Franco’s Voltmeter mod, plus 2-byte per-band filter/DNR/Clarifier memory across every band swap.",
+      "Always-on battery voltage (13.8V) in the top-right corner, plus per-band filter, DNR, and Clarifier memory that survives every band change.",
     html: `
       <div class="hlcd-row">
         <span>VFO-A · CW-U · WDH 500Hz · DNR 4</span>
@@ -87,7 +87,7 @@ const HERO_SCENES = {
   shift: {
     tx: false,
     caption:
-      "Hold [F] for 250 ms – 2.0 s to illuminate live Shift previews: 3 Menu Favorites (KEY / PWR / BFO), Page 2 toggle (PG2), and your shifted MULTI power dial (MLT:HF SSB PWR).",
+      "Hold [F] briefly to preview your Shift layer on screen: 3 custom Menu Favorites (KEY / PWR / BFO), Page 2 soft keys (PG2), and your live RF power dial (MLT:HF SSB PWR).",
     html: `
       <div class="hlcd-row">
         <span>VFO-A · USB · [F]-SHIFT LAYER ACTIVE</span>
@@ -109,7 +109,7 @@ const HERO_SCENES = {
   tx: {
     tx: true,
     caption:
-      "Key PTT to see two live transmit meters simultaneously (PO + SWR, ALC + PO, COMP + ALC, ID + PO) — stacking cleanly with Voltmeter and restoring VFO-B on receive.",
+      "Key PTT to watch two live TX meters at once (PO + SWR, ALC + PO, COMP + ALC, or ID + PO) alongside battery voltage — automatically restoring VFO-B when you return to receive.",
     html: `
       <div class="hlcd-row">
         <span>TX · USB · DUAL TX METER ACTIVE</span>
@@ -137,10 +137,10 @@ const HERO_SCENES = {
   power: {
     tx: false,
     caption:
-      "Hold [F] and turn MULTI anywhere on the operating screen to dial 16-01 HF SSB PWR live with an on-screen toast and automatic FRAM save — never leave your QSO again.",
+      "Hold [F] and turn MULTI anywhere on the operating screen to dial transmit power up or down with a live on-screen readout — without ever leaving your QSO.",
     html: `
       <div class="hlcd-row">
-        <span>VFO-A · USB · DIAL 2 ([F]+MULTI)</span>
+        <span>VFO-A · USB · SHIFTED MULTI DIAL</span>
         <span class="hlcd-volt">13.8V</span>
       </div>
       <div class="hlcd-freq">14.285.00</div>
@@ -248,10 +248,10 @@ function applyMetersToActiveSlots() {
   const fwd = Number($("sl-fwd").value) & 0xff;
   const rev = Number($("sl-rev").value) & 0xff;
 
-  $("val-smeter").textContent = `0x${smeter.toString(16).padStart(2, "0")}`;
+  $("val-smeter").textContent = `${Math.round((smeter / 255) * 100)}%`;
   $("val-vdd").textContent = `${(vddDv / 10).toFixed(1)} V`;
-  $("val-fwd").textContent = `0x${fwd.toString(16).padStart(2, "0")}`;
-  $("val-rev").textContent = `0x${rev.toString(16).padStart(2, "0")}`;
+  $("val-fwd").textContent = `${Math.round((fwd / 255) * 100)}%`;
+  $("val-rev").textContent = `${Math.round((rev / 255) * 100)}%`;
 
   for (let s = 0; s < 2; s++) {
     if (state.slots[s].active) {
@@ -346,7 +346,7 @@ function renderCatalog(filter = "all") {
     link.href = p.docUrl;
     link.target = "_blank";
     link.rel = "noopener";
-    link.textContent = "Source & Docs ↗";
+    link.textContent = "Details & Source ↗";
     footer.append(fp, link);
 
     card.append(top, title, author, compare, gesture, footer);
@@ -382,10 +382,10 @@ function renderPresetAndChecklist(noteMsg = "") {
   const clearBtn = document.createElement("button");
   clearBtn.type = "button";
   clearBtn.className = "preset-btn" + (state.selectedPatchIds.size === 0 ? " active" : "");
-  clearBtn.textContent = "None (Stock)";
+  clearBtn.textContent = "Stock Only";
   clearBtn.addEventListener("click", () => {
     state.selectedPatchIds.clear();
-    renderPresetAndChecklist("Cleared preset stack (Radio #2 will mirror stock unless custom files are loaded).");
+    renderPresetAndChecklist("Cleared mod pack (Radio #2 will mirror stock unless custom files are loaded).");
   });
   bar.appendChild(clearBtn);
 
@@ -421,14 +421,14 @@ function renderPresetAndChecklist(noteMsg = "") {
 
     const tag = document.createElement("span");
     tag.className = "patch-check-tag " + (p.source.type === "remote" ? "tag-franco" : "tag-rwj");
-    tag.textContent = p.source.type === "remote" ? "891flash" : "patches";
+    tag.textContent = p.source.type === "remote" ? "891flash" : "lab";
 
     lbl.append(left, tag);
     list.appendChild(lbl);
   }
 
   $("patch-selection-note").textContent =
-    noteMsg || (state.running ? "Stack updated — click Boot Stock vs. Patched to reboot Radio #2." : "");
+    noteMsg || (state.running ? "Selection updated — click Boot Stock vs. Patched to reload Radio #2." : "");
   $("patch-selection-note").className = "status-line" + (noteMsg || state.running ? " ok" : "");
 }
 
@@ -846,7 +846,7 @@ async function bootRadios() {
     state.pendingSimMs = 0;
     syncControlButtons();
     setGlobalStatus(
-      `Patch load/apply error: ${err.message} (Tip: if offline, try the "ft-891-patches (6)" offline preset.)`,
+      `Patch load/apply error: ${err.message} (Tip: if offline, try the "Lab Pack (Offline, 6)" preset.)`,
       "err"
     );
     return;
@@ -1027,7 +1027,7 @@ function runGuidedDemo(demoId) {
       scheduleHold(s, 1, 0, 950);
     }
     setGuidedNote(
-      "Holding [F] for 950 ms on both radios: Stock stays quiet, while Patched illuminates inverted KEY / PWR / BFO, PG2, and MLT:HF SSB PWR — then cancels cleanly on release!",
+      "Holding [F] on both radios: Stock stays unchanged, while Patched illuminates KEY / PWR / BFO, PG2, and MLT:HF SSB PWR — then cancels cleanly on release.",
       "ok"
     );
   } else if (demoId === "dual-tx") {
@@ -1039,8 +1039,8 @@ function runGuidedDemo(demoId) {
     refreshButtonHighlights();
     setGuidedNote(
       nextPtt
-        ? "PTT TX engaged on both radios: watch Patched draw a live SWR bar on Page 4 right below PO! Try dragging the TX FWD / REV sliders."
-        : "Returned to RX: Patched automatically restores the stock Page 4 sub-display.",
+        ? "PTT TX keyed on both radios: watch Patched draw a live SWR bar right below PO! Try dragging the TX Forward / Reflected sliders."
+        : "Returned to RX: Patched automatically restores VFO-B on the lower line.",
       "ok"
     );
   } else if (demoId === "band-up") {
@@ -1048,7 +1048,7 @@ function runGuidedDemo(demoId) {
       scheduleHold(s, 11, 0, 120);
     }
     setGuidedNote(
-      "Tapped [BAND/MODE]: Stock opens the band-selector popup, while Patched instantly steps one band up (Band Up/Down) and keeps your filters intact (band-filters)!",
+      "Tapped [BAND/MODE]: Stock opens the band-selector popup, while Patched steps one band up in a single press and keeps your filters intact!",
       "ok"
     );
   } else if (demoId === "multi-power") {
@@ -1065,7 +1065,7 @@ function runGuidedDemo(demoId) {
       });
     }
     setGuidedNote(
-      "Held [F] + turned MULTI +2 detents: Patched adjusts 16-01 HF SSB PWR live with an operating-screen toast and saves to FRAM — without opening the Menu!",
+      "Held [F] + turned MULTI: Patched dials HF SSB TX power live on screen and saves automatically — without ever opening the Menu!",
       "ok"
     );
   } else if (demoId === "softkey-flip") {
@@ -1074,7 +1074,7 @@ function runGuidedDemo(demoId) {
       scheduleHold(s, 4, 320, 140);
     }
     setGuidedNote(
-      "Pressed [F] + [CLAR]: Patched flips [A]/[B]/[C] between Page 1 and Page 2 (WDH / DNR / MON) when softkey-pages is active, while leaving plain [CLAR] 100% stock!",
+      "Pressed [F] + [CLAR]: Patched flips [A]/[B]/[C] between Page 1 and Page 2 (WDH / DNR / MON) when 2-Page Soft Keys is enabled, while leaving plain [CLAR] normal.",
       "ok"
     );
   } else if (demoId === "volt-sag") {
@@ -1084,7 +1084,7 @@ function runGuidedDemo(demoId) {
     applyMetersToActiveSlots();
     sendCatCommand("RM8;");
     setGuidedNote(
-      `Set supply voltage to ${(next / 10).toFixed(1)} V and queried RM8; over CAT — Stock returns ?;, while Patched updates the top-right voltmeter and replies RM8${next};!`,
+      `Set battery voltage to ${(next / 10).toFixed(1)} V and queried RM8; over CAT — Stock returns ?;, while Patched updates the top-right voltmeter and replies RM8${next};!`,
       "ok"
     );
   }
@@ -1101,26 +1101,26 @@ async function loadFirmwareZipFile(file) {
     state.stockMain = extracted.mainBytes;
     state.stockPanel = extracted.panelBytes;
 
-    $("status-main").textContent = `MAIN 01-10: verified (${extracted.mainName})`;
+    $("status-main").textContent = `Main 01-10: verified (${extracted.mainName})`;
     $("status-main").className = "fw-pill ok";
-    $("status-panel").textContent = `PANEL 01-01: verified (${extracted.panelName})`;
+    $("status-panel").textContent = `Panel 01-01: verified (${extracted.panelName})`;
     $("status-panel").className = "fw-pill ok";
     dz.classList.add("loaded");
 
     const dspMsg = extracted.hasDspDat
-      ? ` (${extracted.dspName} detected — hardware DSP-FFT mod uses real C674x; H8SX simulator uses virtual DSP mock)`
+      ? ` (DSP file ${extracted.dspName} also present — real-radio panadapter uses hardware DSP)`
       : "";
     setGlobalStatus(
-      `Decoded & verified MAIN 01-10 + PANEL 01-01 from ${file.name}${dspMsg}. Click "Boot Stock vs. Patched"!`,
+      `Verified Main + Panel firmware from ${file.name}${dspMsg}. Click "Boot Stock vs. Patched"!`,
       "ok"
     );
     syncControlButtons();
   } catch (err) {
     state.stockMain = null;
     state.stockPanel = null;
-    $("status-main").textContent = "MAIN 01-10: waiting for firmware";
+    $("status-main").textContent = "Main firmware: waiting";
     $("status-main").className = "fw-pill err";
-    $("status-panel").textContent = "PANEL 01-01: waiting for firmware";
+    $("status-panel").textContent = "Panel firmware: waiting";
     $("status-panel").className = "fw-pill err";
     dz.classList.remove("loaded");
     syncControlButtons();
@@ -1225,7 +1225,7 @@ async function init() {
     state.wasm = instance.exports;
     state.memory = instance.exports.memory;
     setGlobalStatus(
-      "WebAssembly H8SX engine loaded (44 KB). Drop your official Yaesu FT-891 .ZIP above to boot!",
+      "WebAssembly simulator ready. Drop Yaesu’s official FT-891 .ZIP above to boot both radios!",
       "ok"
     );
     syncControlButtons();
@@ -1303,7 +1303,7 @@ async function init() {
     applyMetersToActiveSlots();
     try {
       await stepBootAnimated(active, 6200);
-      setGlobalStatus("Power-cycled both radios (32 KiB FRAM preserved).", "ok");
+      setGlobalStatus("Power-cycled both radios (saved settings preserved).", "ok");
     } catch (err) {
       setGlobalStatus(err.message, "err");
     }
@@ -1348,7 +1348,7 @@ async function init() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "ft891-sim-fram.bin";
+    a.download = "ft891-sim-settings.bin";
     a.click();
     URL.revokeObjectURL(url);
   });
@@ -1368,7 +1368,7 @@ async function init() {
     applyMetersToActiveSlots();
     try {
       await stepBootAnimated([1], 6200);
-      setGlobalStatus("Copied 32 KiB FRAM from Stock → Patched and power-cycled Patched.", "ok");
+      setGlobalStatus("Copied Stock settings → Patched and rebooted Patched radio.", "ok");
     } catch (err) {
       setGlobalStatus(err.message, "err");
     }
