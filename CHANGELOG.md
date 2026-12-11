@@ -4,6 +4,10 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ## 2026-12-11
 
+### Fixed
+
+- Prevent stroboscopic timer/SCI IRQ starvation in `sim/core/ft891_board.c` (rebuilding `sim/web/ft891sim.wasm`, regression-tested in `sim/tests/board_test.c`): when a slice boundary lands inside a short atomic critical section (such as PANEL `01-01`'s 8-instruction `ldc #0x7f, exr; mov.l @tick, er0; ldc #0x78, exr` wait loop), `service_pending_timers` and `sci_service` now step up to 8 instructions re-checking live enable/flag bits so pending IRQs fire as soon as interrupts unmask, and default slice budgets use prime `2003` instructions instead of `2000`.
+
 ### Added
 
 - Implement H8SX `01 04` 32-bit memory-to-memory ALU/compare instructions (`add.l`/`cmp.l`/`sub.l src_ea, dst_ea` in `sim/core/h8sx.c`, tested in `sim/tests/h8sx_test.c`, unblocking CAT band-switch `BS` commands) and seed the FRAM TX-calibration readiness byte (`0x000d = 0x00` when erased in `sim/core/fram.{h,c}`) so fresh virtual boards enable TX carrier, TX LED, and live PO/ALC/SWR meters across native and WebAssembly simulators (`sim/web/ft891sim.wasm` rebuilt).

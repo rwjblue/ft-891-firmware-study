@@ -202,9 +202,24 @@ static uint8_t mcu_irq_prio(const struct ft891_mcu *m, uint16_t ipr_off, uint8_t
     return p;
 }
 
+/* Step a few instructions if a slice boundary landed inside a short atomic
+ * critical section (e.g., PANEL's `ldc #0x7f, exr; mov.l @tick, er0; ldc #0x78, exr`),
+ * preventing a fixed slice length from stroboscopically phase-locking on the
+ * masked instruction and starving timers/SCI indefinitely. */
+#define IRQ_UNMASK_RETRY_STEPS 8u
+
+static int cpu_faulted(const struct h8sx_cpu *c)
+{
+    return (c->status != H8SX_OK && c->status != H8SX_SLEEP) ? 1 : 0;
+}
+
 static void sci_service(struct ft891_mcu *m, struct ft891_sci *s)
 {
-    uint8_t prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
+    uint8_t prio;
+    if (cpu_faulted(&m->cpu)) {
+        return;
+    }
+    prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
 
     /* Complete in-flight TX byte shift-out -> set TDRE=1 and TEND=1 */
     if (s->tx_busy != 0u) {
@@ -228,11 +243,44 @@ static void sci_service(struct ft891_mcu *m, struct ft891_sci *s)
         if (h8sx_irq(&m->cpu, s->vec_rxi, prio)) {
             return;
         }
+        if (m->cpu.status == H8SX_OK) {
+            uint32_t i;
+            for (i = 0u; i < IRQ_UNMASK_RETRY_STEPS; ++i) {
+                if (h8sx_step(&m->cpu) != H8SX_OK) {
+                    return;
+                }
+                if ((s->scr & SCI_SCR_RIE) == 0u || (s->ssr & SCI_SSR_RDRF) == 0u) {
+                    break;
+                }
+                prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
+                if (h8sx_irq(&m->cpu, s->vec_rxi, prio)) {
+                    return;
+                }
+            }
+        }
     }
 
     /* Raise TXI if enabled and TDRE is set */
     if ((s->scr & SCI_SCR_TIE) != 0u && (s->ssr & SCI_SSR_TDRE) != 0u) {
-        (void)h8sx_irq(&m->cpu, s->vec_txi, prio);
+        prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
+        if (h8sx_irq(&m->cpu, s->vec_txi, prio)) {
+            return;
+        }
+        if (m->cpu.status == H8SX_OK) {
+            uint32_t i;
+            for (i = 0u; i < IRQ_UNMASK_RETRY_STEPS; ++i) {
+                if (h8sx_step(&m->cpu) != H8SX_OK) {
+                    return;
+                }
+                if ((s->scr & SCI_SCR_TIE) == 0u || (s->ssr & SCI_SSR_TDRE) == 0u) {
+                    break;
+                }
+                prio = mcu_irq_prio(m, s->ipr_offset, s->ipr_shift);
+                if (h8sx_irq(&m->cpu, s->vec_txi, prio)) {
+                    return;
+                }
+            }
+        }
     }
 }
 
@@ -538,8 +586,8 @@ void ft891_board_init(struct ft891_board *b)
     b->panel_adc_an0 = 0x80u;
 
     b->slices_per_ms = 16u;
-    b->main_insns_per_slice = 2000u;
-    b->panel_insns_per_slice = 2000u;
+    b->main_insns_per_slice = 2003u;
+    b->panel_insns_per_slice = 2003u;
 
     {
         struct h8sx_bus mbus;
@@ -699,6 +747,23 @@ static void service_pending_timers(struct ft891_board *b)
             uint8_t prio = mcu_irq_prio(&b->main_mcu, IPR_OFF_TPU0, 4u);
             if (h8sx_irq(&b->main_mcu.cpu, VEC_TGI0A, prio)) {
                 b->main_tpu0_pending = 0u;
+            } else if (b->main_mcu.cpu.status == H8SX_OK) {
+                uint32_t i;
+                for (i = 0u; i < IRQ_UNMASK_RETRY_STEPS; ++i) {
+                    if (h8sx_step(&b->main_mcu.cpu) != H8SX_OK) {
+                        break;
+                    }
+                    if ((b->main_mcu.io[IO_TSTR - FT891_IO_BASE] & 0x01u) == 0u
+                        || (b->main_mcu.io[IO_TIER_0 - FT891_IO_BASE] & 0x01u) == 0u) {
+                        b->main_tpu0_pending = 0u;
+                        break;
+                    }
+                    prio = mcu_irq_prio(&b->main_mcu, IPR_OFF_TPU0, 4u);
+                    if (h8sx_irq(&b->main_mcu.cpu, VEC_TGI0A, prio)) {
+                        b->main_tpu0_pending = 0u;
+                        break;
+                    }
+                }
             }
         }
     }
@@ -711,22 +776,34 @@ static void service_pending_timers(struct ft891_board *b)
             uint8_t prio = mcu_irq_prio(&b->panel_mcu, IPR_OFF_TPU3, 0u);
             if (h8sx_irq(&b->panel_mcu.cpu, VEC_TGI3A, prio)) {
                 b->panel_tpu3_pending = 0u;
+            } else if (b->panel_mcu.cpu.status == H8SX_OK) {
+                uint32_t i;
+                for (i = 0u; i < IRQ_UNMASK_RETRY_STEPS; ++i) {
+                    if (h8sx_step(&b->panel_mcu.cpu) != H8SX_OK) {
+                        break;
+                    }
+                    if ((b->panel_mcu.io[IO_TSTR - FT891_IO_BASE] & 0x08u) == 0u
+                        || (b->panel_mcu.io[IO_TIER_3 - FT891_IO_BASE] & 0x01u) == 0u) {
+                        b->panel_tpu3_pending = 0u;
+                        break;
+                    }
+                    prio = mcu_irq_prio(&b->panel_mcu, IPR_OFF_TPU3, 0u);
+                    if (h8sx_irq(&b->panel_mcu.cpu, VEC_TGI3A, prio)) {
+                        b->panel_tpu3_pending = 0u;
+                        break;
+                    }
+                }
             }
         }
     }
-}
-
-static int cpu_faulted(const struct h8sx_cpu *c)
-{
-    return (c->status != H8SX_OK && c->status != H8SX_SLEEP) ? 1 : 0;
 }
 
 int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
 {
     uint32_t t;
     uint32_t slices = b->slices_per_ms ? b->slices_per_ms : 16u;
-    uint32_t m_insns = b->main_insns_per_slice ? b->main_insns_per_slice : 2000u;
-    uint32_t p_insns = b->panel_insns_per_slice ? b->panel_insns_per_slice : 2000u;
+    uint32_t m_insns = b->main_insns_per_slice ? b->main_insns_per_slice : 2003u;
+    uint32_t p_insns = b->panel_insns_per_slice ? b->panel_insns_per_slice : 2003u;
 
     for (t = 0; t < ms; ++t) {
         uint32_t s;
@@ -734,12 +811,11 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
 
         for (s = 0; s < slices; ++s) {
             service_pending_timers(b);
-            if (!cpu_faulted(&b->main_mcu.cpu)) {
-                (void)h8sx_run(&b->main_mcu.cpu, m_insns);
+            if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
+                return -1;
             }
-            if (!cpu_faulted(&b->panel_mcu.cpu)) {
-                (void)h8sx_run(&b->panel_mcu.cpu, p_insns);
-            }
+            (void)h8sx_run(&b->main_mcu.cpu, m_insns);
+            (void)h8sx_run(&b->panel_mcu.cpu, p_insns);
             if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
                 return -1;
             }
@@ -749,6 +825,9 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
             sci_service(&b->main_mcu, &b->main_sci2);
             sci_service(&b->main_mcu, &b->main_sci4);
             sci_service(&b->panel_mcu, &b->panel_sci4);
+            if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
+                return -1;
+            }
         }
 
         b->sim_ms++;
