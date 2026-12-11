@@ -8,7 +8,7 @@ import re
 import subprocess
 import tempfile
 import tomllib
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from . import h8cc, stock
@@ -467,6 +467,11 @@ def patch_document(spec, linked, images, *, stackable=False):
         doc["requires"] = list(spec.requires)
     if spec.conflicts:
         doc["conflicts"] = list(spec.conflicts)
+    claims = {
+        key: list(spans) for key, spans in asdict(spec.allocations).items() if spans
+    }
+    if claims:
+        doc["allocations"] = claims
     doc["targets"] = targets
     return doc
 
@@ -679,34 +684,54 @@ def link_target(target, root, bindir, gcc_image, work):
     return regions
 
 
-def _output_path(path, private):
+def _output_path(path, private, overwrite):
     if os.path.lexists(path):
-        raise ValueError("choose a new output file; refusing an existing path")
+        if not overwrite:
+            raise ValueError("choose a new output file or pass --overwrite")
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(
+                "--overwrite requires a regular file, not a symlink or directory"
+            )
     parent = (
         private_parent(path.parent) if private else path.parent.resolve(strict=True)
     )
     return parent / path.name
 
 
-def write_patch(path, document, *, private):
-    out = _output_path(path, private)
+def write_patch(path, document, *, private, overwrite=False):
+    out = _output_path(path, private, overwrite)
     # Stage in the same directory with mode 0600. The final file appears
     # complete, and link() fails if another writer claimed the path first.
     with tempfile.NamedTemporaryFile(
-        mode="w", dir=out.parent, encoding="utf-8"
+        mode="w", dir=out.parent, encoding="utf-8", delete=False
     ) as temp:
-        json.dump(document, temp, indent=2)
-        temp.write("\n")
-        temp.flush()
-        os.link(temp.name, out)
+        try:
+            json.dump(document, temp, indent=2)
+            temp.write("\n")
+            temp.flush()
+            if overwrite:
+                os.replace(temp.name, out)
+            else:
+                os.link(temp.name, out)
+        finally:
+            Path(temp.name).unlink(missing_ok=True)
     return out
 
 
-def build_patch(spec_path, path, *, images=(), gcc_image=None, stackable=False):
+def build_patch(
+    spec_path, path, *, images=(), gcc_image=None, stackable=False, overwrite=False
+):
     # Refuse unsafe destinations before reading any image or invoking tools.
     private = bool(images) or bool(stackable)
-    out = _output_path(path, private)
+    out = _output_path(path, private, overwrite)
     spec = read_spec(spec_path)
+    if overwrite and out.exists():
+        inputs = [spec_path, *images]
+        for target in spec.targets.values():
+            for place in target.places:
+                inputs.extend(spec.root / f for f in (*place.sources, *place.headers))
+        if any(out.samefile(source) for source in inputs):
+            raise ValueError("refusing to overwrite a build input")
     matched = read_images(images, spec)
     linked = {board: [] for board in spec.targets}
     if any(t.places for t in spec.targets.values()):
@@ -721,6 +746,7 @@ def build_patch(spec_path, path, *, images=(), gcc_image=None, stackable=False):
         out,
         patch_document(spec, linked, matched, stackable=stackable),
         private=private,
+        overwrite=overwrite,
     )
 
 
@@ -728,6 +754,11 @@ def main():
     cli = argparse.ArgumentParser(prog="mise run build-patch", description=__doc__)
     cli.add_argument("spec", type=Path, help="patch TOML beside its .c/.s sources")
     cli.add_argument("--out", type=Path, required=True, help="new 891flash JSON file")
+    cli.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="atomically replace an existing regular output file",
+    )
     cli.add_argument(
         "--image",
         type=Path,
@@ -752,6 +783,7 @@ def main():
                 images=args.image,
                 gcc_image=args.gcc_image,
                 stackable=args.stackable,
+                overwrite=args.overwrite,
             )
         )
     except (OSError, ValueError, subprocess.CalledProcessError) as error:

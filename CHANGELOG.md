@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Separate receive, load and antenna bench tests, document update and recovery checks, and retain allocation claims in `build-patch` with opt-in `--overwrite`.
 - Recover the MAIN word-selector switch, distinguish truncated Ghidra output, and correct PANEL fixture, SWR calibration, tick and DSP reset annotations.
 - Correct H8SX immediate and indexed decoding, signed division flags, RAM bounds, watchdog timing, FRAM protection and low-power tuner feedback. Add optional ELF write and stack guards.
 - Seed default RX S-meter calibration curves (`0x00ec..0x00f6` non-FM descending curve, `0x00f7..0x00f9` FM curve, and `0x002b..0x002d` FM output breakpoints) when erased in `ft891_fram_seed_power_on` (`sim/core/fram.{h,c}`) and invert `smeter_raw` for DSP `0xa1` polls in `sim/core/ft891_board.c` (tested in `sim/tests/board_test.c`) so fresh virtual FT-891 radios render a live RX S-meter bar instead of clamping to zero.

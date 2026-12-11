@@ -167,6 +167,12 @@ class PatchTests(unittest.TestCase):
             p.h8cc, "binutils", side_effect=AssertionError("no H8 tools")
         ):
             p.build_patch(self.spec_path, path)
+            with self.assertRaisesRegex(ValueError, "new output file"):
+                p.build_patch(self.spec_path, path)
+            with self.assertRaisesRegex(ValueError, "build input"):
+                p.build_patch(self.spec_path, self.spec_path, overwrite=True)
+            path.write_text("stale")
+            p.build_patch(self.spec_path, path, overwrite=True)
         target = json.loads(path.read_bytes())["targets"]["main"]
         self.assertEqual(target["base_name"], "AH065_M_V0110.bin")
         self.assertEqual(target["regions"], [{"offset": "0xf", "hex": "ab"}])
@@ -331,6 +337,13 @@ class PatchTests(unittest.TestCase):
                 p.write_patch(existing, doc, private=True)
         self.assertEqual(json.loads(private.read_bytes()), doc)
         self.assertFalse(dangling.exists())
+        p.write_patch(private, {"new": True}, private=True, overwrite=True)
+        self.assertEqual(json.loads(private.read_bytes()), {"new": True})
+        self.assertEqual(stat.S_IMODE(private.stat().st_mode), 0o600)
+        for unsafe in (dangling, git, git / "out.json"):
+            with self.assertRaises(ValueError):
+                p.write_patch(unsafe, doc, private=True, overwrite=True)
+        self.assertTrue(dangling.is_symlink())
 
     def test_private_output_is_refused_in_an_explicit_markerless_worktree(self):
         git, tree = self.root / "metadata", self.root / "worktree"
@@ -420,6 +433,11 @@ _stock = 0xff0200
             ]
         }
         doc = p.patch_document(spec, linked, {}, stackable=True)
+        self.assertEqual(doc["allocations"]["main_ram"][0]["start"], 0xFF9020)
+        self.assertEqual(doc["allocations"]["fram"][0]["end"], 0x5810)
+        self.assertEqual(
+            doc["allocations"], p.patch_document(spec, linked, {})["allocations"]
+        )
         self.assertEqual(doc["requires"], ["key-bus"])
         self.assertEqual(doc["conflicts"], ["modekeys"])
         self.assertNotIn("result_sha256", doc["targets"]["main"])
