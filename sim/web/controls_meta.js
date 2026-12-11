@@ -1,0 +1,453 @@
+/**
+ * Pure control metadata, dynamic mod-aware legends, Stock vs. Patched inspector
+ * copy, and keyboard shortcut mapping for the FT-891 browser simulator.
+ * Zero DOM dependencies so it is directly unit-tested in Node (test_wasm.mjs).
+ *
+ * Clean-room MIT implementation.
+ */
+
+export const KEY_IDS = Object.freeze({
+  MULTI_PUSH: 0,
+  F: 1,
+  A: 2,
+  B: 3,
+  CLAR: 4,
+  C: 5,
+  QMB: 6,
+  MA: 7,
+  AM: 8,
+  VM: 9,
+  AB: 10,
+  BAND: 11,
+  FAST: 12,
+});
+
+export const ONE_SHOT_F_TARGETS = Object.freeze(
+  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.QMB])
+);
+
+export const ONE_SHOT_FAST_TARGETS = Object.freeze(new Set([KEY_IDS.BAND]));
+
+function hasPatch(selectedPatchIds, id) {
+  if (!selectedPatchIds) return false;
+  if (typeof selectedPatchIds.has === "function") return selectedPatchIds.has(id);
+  return Array.isArray(selectedPatchIds) && selectedPatchIds.includes(id);
+}
+
+/**
+ * Compute dynamic operator labels and Stock vs. Patched inspector copy
+ * for any front-panel key or rotary knob given the currently active mod pack.
+ */
+export function getControlInfo(controlId, selectedPatchIds = new Set()) {
+  const hasKeyBus = hasPatch(selectedPatchIds, "key-bus");
+  const hasMenuFav = hasPatch(selectedPatchIds, "menu-favorites");
+  const hasSoftPages = hasPatch(selectedPatchIds, "softkey-pages");
+  const hasModeKeys = hasPatch(selectedPatchIds, "modekeys");
+  const hasIdleMulti = hasPatch(selectedPatchIds, "idle-multi");
+  const hasProfiles = hasPatch(selectedPatchIds, "profiles");
+  const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
+  const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
+  const hasIfShift = hasPatch(selectedPatchIds, "ifshift_preserve");
+  const hasQuickDial = hasPatch(selectedPatchIds, "quickdial_fine");
+  const hasWaitDefer = hasPatch(selectedPatchIds, "waitdefer");
+  const hasDualTx = hasPatch(selectedPatchIds, "dual-tx-meter");
+  const hasVolt = hasPatch(selectedPatchIds, "voltmeter");
+
+  switch (controlId) {
+    case "f":
+      return {
+        id: "f",
+        keyId: KEY_IDS.F,
+        label: "[F]",
+        keycap: "F",
+        sublabel: hasKeyBus ? "SHIFT" : "F-LIST",
+        shiftSublabel: hasKeyBus ? "HELD" : "",
+        stock: "Quick tap opens F-LIST · Hold 1s opens the numbered Menu.",
+        patched: hasKeyBus
+          ? "Quick tap still opens F-LIST · Hold 0.25–2s previews Shift shortcuts (release to cancel) · Hold 2s opens Menu."
+          : "Same as Stock (enable [F]-Shift Layer to unlock Shift chords).",
+        gesture: "Click to open F-LIST · Hold keyboard F or click Hold [F] for chords.",
+        modEnhanced: hasKeyBus,
+      };
+
+    case "hold-f":
+      return {
+        id: "hold-f",
+        keyId: KEY_IDS.F,
+        label: "Hold [F]",
+        keycap: "Hold F",
+        sublabel: hasKeyBus ? "1-SHOT" : "SHIFT",
+        shiftSublabel: "ACTIVE",
+        stock: "Holds the [F] button down continuously (opens Menu after ~1s on Stock).",
+        patched: hasKeyBus
+          ? "One-shot Shift lock: illuminates [F]-Shift labels on screen, then lets you tap [A]/[B]/[C]/[CLAR]/[QMB] or spin MULTI without Shift+Click."
+          : "Holds [F] down so you can test multi-key combos with a single pointer or touchscreen.",
+        gesture: "Click once to arm [F]-Shift, tap a key (auto-releases) or spin MULTI, or press Esc.",
+        modEnhanced: hasKeyBus,
+      };
+
+    case "a":
+    case "b":
+    case "c": {
+      const letter = controlId.toUpperCase();
+      const keyId =
+        controlId === "a" ? KEY_IDS.A : controlId === "b" ? KEY_IDS.B : KEY_IDS.C;
+      const favLabel = controlId === "a" ? "KEY" : controlId === "b" ? "PWR" : "BFO";
+      const favDesc =
+        controlId === "a"
+          ? "Keyer Type (04-01)"
+          : controlId === "b"
+            ? "HF SSB Power (16-01)"
+            : "SSB BFO (11-07)";
+      const parts = [];
+      if (hasMenuFav) parts.push(`[F]+[${letter}] jumps directly to ${favLabel} (${favDesc}).`);
+      if (hasSoftPages) parts.push("2-Page Soft Keys gives Page 1 & Page 2 sets via [F]+[CLAR].");
+      if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
+      return {
+        id: controlId,
+        keyId,
+        label: `[${letter}]`,
+        keycap: letter,
+        sublabel: hasMenuFav ? `[F]=${favLabel}` : hasSoftPages ? "PG 1/2" : hasModeKeys ? "PER-MODE" : "",
+        shiftSublabel: hasMenuFav ? favLabel : "",
+        stock: `Triggers the ${letter === "A" ? "1st" : letter === "B" ? "2nd" : "3rd"} soft-key label shown directly above on the LCD.`,
+        patched: parts.length > 0 ? parts.join(" ") : "Same as Stock soft key.",
+        gesture: `Click [${letter}], click the LCD label directly above it, or press keyboard ${letter}.`,
+        modEnhanced: parts.length > 0,
+      };
+    }
+
+    case "clar":
+      return {
+        id: "clar",
+        keyId: KEY_IDS.CLAR,
+        label: "CLAR",
+        keycap: "R",
+        sublabel: hasSoftPages ? "[F]=PG2" : "RIT",
+        shiftSublabel: hasSoftPages ? "PG2" : "",
+        stock: "Toggles Clarifier (RIT) shown in the 4th soft-key box above.",
+        patched: hasSoftPages
+          ? "Plain tap still toggles Clarifier · [F]+[CLAR] flips [A]/[B]/[C] between Page 1 and Page 2 (WDH / DNR / MON)."
+          : "Same as Stock (enable 2-Page Soft Keys for [F]+[CLAR] page flipping).",
+        gesture: "Click CLAR (or the 4th LCD slot), or press R. Use Hold [F] + CLAR to flip pages.",
+        modEnhanced: hasSoftPages,
+      };
+
+    case "band":
+      return {
+        id: "band",
+        keyId: KEY_IDS.BAND,
+        label: "BAND",
+        keycap: "D",
+        sublabel: hasBandUp ? "↑ / FAST+↓" : "BAND/MODE",
+        shiftSublabel: "",
+        fastSublabel: hasBandUp ? "BAND ↓" : "",
+        stock: "Tap opens the Band Selector popup (spin MULTI to choose) · Hold ~1s opens Mode popup.",
+        patched: (() => {
+          const notes = [];
+          if (hasBandUp) {
+            notes.push("Single tap steps Band Up immediately · [FAST]+[BAND] steps Band Down (blocked during TX).");
+          }
+          if (hasBandFilters) {
+            notes.push("Per-Band Filters keeps IF Width, Shift, DNR, Notch, APF & Clarifier intact across band hops.");
+          } else if (hasIfShift) {
+            notes.push("IF-SHIFT Preserve keeps SSB IF Shift & Width intact across band hops.");
+          }
+          return notes.length > 0 ? notes.join(" ") : "Same as Stock.";
+        })(),
+        gesture: "Tap BAND (or keyboard D) for Band Up · Use Hold [FAST] + BAND (or S+D) for Band Down.",
+        modEnhanced: hasBandUp || hasBandFilters || hasIfShift,
+      };
+
+    case "fast":
+      return {
+        id: "fast",
+        keyId: KEY_IDS.FAST,
+        label: "FAST",
+        keycap: "S",
+        sublabel: hasBandUp ? "+BAND=↓" : "STEP",
+        shiftSublabel: "",
+        stock: "Toggles Fast tuning steps on the main VFO dial.",
+        patched: hasBandUp
+          ? "Toggles Fast tuning · Also acts as shift modifier with [BAND] for one-press Band Down."
+          : "Same as Stock Fast tuning toggle.",
+        gesture: "Tap FAST to toggle fast tuning · Hold keyboard S + D (or click Hold [FAST] + BAND) for Band Down.",
+        modEnhanced: hasBandUp,
+      };
+
+    case "hold-fast":
+      return {
+        id: "hold-fast",
+        keyId: KEY_IDS.FAST,
+        label: "Hold [FAST]",
+        keycap: "Hold S",
+        sublabel: hasBandUp ? "BAND ↓" : "HOLD",
+        shiftSublabel: "",
+        stock: "Holds [FAST] down for two-key combos.",
+        patched: hasBandUp
+          ? "One-shot helper for Band Down: click Hold [FAST], then tap BAND to step down one band (auto-releases)."
+          : "Holds [FAST] down without needing Shift+Click.",
+        gesture: "Click once, then tap BAND to step down a band.",
+        modEnhanced: hasBandUp,
+      };
+
+    case "qmb":
+      return {
+        id: "qmb",
+        keyId: KEY_IDS.QMB,
+        label: "QMB",
+        keycap: "Q",
+        sublabel: hasProfiles ? "[F]=PROF" : "MEM",
+        shiftSublabel: hasProfiles ? "PROF" : "",
+        stock: "Recalls Quick Memory Bank (long hold stores current VFO).",
+        patched: hasProfiles
+          ? "Plain tap still recalls QMB · [F]+[QMB] opens the Operating Profiles bar (P1:SSB / P2:CW / P3:FT8 / P4:USR)."
+          : "Same as Stock QMB (enable Operating Profiles for [F]+[QMB]).",
+        gesture: "Click QMB (or press Q) · Hold [F] + QMB (or F+Q) to open Operating Profiles.",
+        modEnhanced: hasProfiles,
+      };
+
+    case "vm":
+      return {
+        id: "vm",
+        keyId: KEY_IDS.VM,
+        label: "V/M",
+        keycap: "V",
+        sublabel: "",
+        shiftSublabel: "",
+        stock: "Switches between VFO tuning mode and Memory channel recall.",
+        patched: "Same as Stock VFO / Memory toggle.",
+        gesture: "Click V/M or press keyboard V.",
+        modEnhanced: false,
+      };
+
+    case "ab":
+      return {
+        id: "ab",
+        keyId: KEY_IDS.AB,
+        label: "A/B",
+        keycap: "X",
+        sublabel: hasBandFilters ? "KEEP FLT" : "",
+        shiftSublabel: "",
+        stock: "Swaps VFO-A and VFO-B (resets active filters/DSP on Stock).",
+        patched: hasBandFilters
+          ? "Swaps VFO-A and VFO-B while preserving your per-band filters, DNR, and Clarifier."
+          : "Same as Stock VFO A/B swap.",
+        gesture: "Click A/B or press keyboard X.",
+        modEnhanced: hasBandFilters,
+      };
+
+    case "ma":
+      return {
+        id: "ma",
+        keyId: KEY_IDS.MA,
+        label: "M→A",
+        keycap: "",
+        sublabel: "",
+        shiftSublabel: "",
+        stock: "Copies the selected Memory channel into VFO-A.",
+        patched: "Same as Stock Memory-to-VFO copy.",
+        gesture: "Click M→A.",
+        modEnhanced: false,
+      };
+
+    case "am":
+      return {
+        id: "am",
+        keyId: KEY_IDS.AM,
+        label: "A→M",
+        keycap: "",
+        sublabel: "",
+        shiftSublabel: "",
+        stock: "Stores VFO-A into the selected Memory channel (hold to save).",
+        patched: "Same as Stock VFO-to-Memory store.",
+        gesture: "Click or hold A→M.",
+        modEnhanced: false,
+      };
+
+    case "menu":
+      return {
+        id: "menu",
+        keyId: KEY_IDS.F,
+        label: "Menu",
+        keycap: "",
+        sublabel: "HOLD [F]",
+        shiftSublabel: "",
+        stock: "Convenience shortcut: holds [F] for 2.1s to open the numbered Menu list.",
+        patched: hasKeyBus
+          ? "Holds [F] past the 2.0s threshold to enter the numbered Menu list cleanly."
+          : "Holds [F] for 2.1s to enter the numbered Menu list.",
+        gesture: "Click Menu once — then spin MULTI to scroll and push MULTI to edit.",
+        modEnhanced: hasKeyBus,
+      };
+
+    case "mode":
+      return {
+        id: "mode",
+        keyId: KEY_IDS.BAND,
+        label: "Mode",
+        keycap: "",
+        sublabel: "HOLD BAND",
+        shiftSublabel: "",
+        stock: "Convenience shortcut: holds [BAND/MODE] for 1.2s to open the Mode picker (USB/LSB/CW/DATA/AM/FM).",
+        patched: hasModeKeys
+          ? "Opens the Mode picker — Per-Mode Soft Keys automatically swaps your [A]/[B]/[C] labels for the new mode."
+          : "Holds [BAND/MODE] for 1.2s to open the Mode picker.",
+        gesture: "Click Mode, spin MULTI to pick USB/CW/DATA, then push MULTI to select.",
+        modEnhanced: hasModeKeys,
+      };
+
+    case "ptt":
+      return {
+        id: "ptt",
+        keyId: null,
+        label: "PTT TX",
+        keycap: "Space",
+        sublabel: hasDualTx ? "PO + SWR" : "TX",
+        shiftSublabel: "",
+        stock: "Keys transmitter (single TX meter bar on Stock).",
+        patched: (() => {
+          const notes = [];
+          if (hasDualTx) {
+            notes.push("Draws two live TX meters at once (PO + SWR, ALC + PO, etc.) and restores VFO-B on unkey.");
+          }
+          if (hasVolt) {
+            notes.push("Top-right battery voltage stays visible under TX load.");
+          }
+          return notes.length > 0 ? notes.join(" ") : "Same as Stock TX keying.";
+        })(),
+        gesture: "Click PTT TX to toggle transmit, or hold Spacebar for push-to-talk.",
+        modEnhanced: hasDualTx || hasVolt,
+      };
+
+    case "vfo":
+      return {
+        id: "vfo",
+        keyId: null,
+        label: "Main VFO Dial",
+        keycap: "← / →",
+        sublabel: hasQuickDial ? "FINE Q-DIAL" : "TUNE",
+        shiftSublabel: "",
+        stock: "Tunes operating frequency (Quick Dial uses coarse 50/100/500 kHz steps).",
+        patched: (() => {
+          const notes = [];
+          if (hasQuickDial) notes.push("Fine Quick Dial adds 1 / 5 / 10 kHz steps in Menu 14-01.");
+          if (hasWaitDefer) notes.push("FC-50 WAIT Defer hides the tuner banner while spinning the dial.");
+          return notes.length > 0 ? notes.join(" ") : "Same as Stock VFO tuning.";
+        })(),
+        gesture: "Drag the dial, scroll mouse wheel, hold ◄ / ►, or press ← / → (Shift+arrows for fast).",
+        modEnhanced: hasQuickDial || hasWaitDefer,
+      };
+
+    case "multi":
+    case "multi-push":
+      return {
+        id: "multi",
+        keyId: KEY_IDS.MULTI_PUSH,
+        label: "MULTI Knob",
+        keycap: "↑ / ↓ · Enter",
+        sublabel: hasIdleMulti ? "WDH · [F]+PWR" : "TURN / PUSH",
+        shiftSublabel: hasIdleMulti ? "RF PWR" : "",
+        stock: "Adjusts active F-LIST/Menu item · Does nothing when idle on the main screen · Push center to confirm.",
+        patched: (() => {
+          const notes = [];
+          if (hasIdleMulti) {
+            notes.push("Idle turn adjusts IF Width · [F]+turn dials live HF SSB TX Power with auto-save.");
+          }
+          if (hasProfiles) {
+            notes.push("Inside [F]+[QMB] Profiles: turn to pick P1–P4, push to load, hold ~1s to save.");
+          }
+          return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
+        })(),
+        gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
+        modEnhanced: hasIdleMulti || hasProfiles,
+      };
+
+    default:
+      return {
+        id: controlId,
+        keyId: null,
+        label: "FT-891 Controls",
+        keycap: "",
+        sublabel: "",
+        shiftSublabel: "",
+        stock: "Hover any button or rotary knob to inspect Stock vs. Patched behavior.",
+        patched: "Use Hold [F] (or keyboard F) for combos, drag/scroll knobs, or click LCD soft-key labels directly.",
+        gesture: "Hold F + A/B/C/R/Q/↑↓ · ←/→ VFO · ↑/↓ MULTI · Enter Push · Space PTT.",
+        modEnhanced: false,
+      };
+  }
+}
+
+/**
+ * Map a keyboard event to a simulator radio action.
+ * Returns null if the event uses browser/OS modifiers or originates in a text input,
+ * unless `ignoreContext` is true (used on keyup so already-held inputs always release
+ * even if focus moved or a modifier key was pressed before keyup).
+ */
+export function mapKeyboardEvent(ev, { ignoreContext = false } = {}) {
+  if (!ev) return null;
+  const target = ev.target;
+  if (!ignoreContext) {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return null;
+    if (target) {
+      const tag = String(target.tagName || "").toUpperCase();
+      if (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        target.isContentEditable
+      ) {
+        return null;
+      }
+    }
+  }
+
+  const code = ev.code || "";
+  const key = ev.key || "";
+
+  if (code === "Escape" || key === "Escape") {
+    return { type: "release-all" };
+  }
+  if (code === "Space" || key === " ") {
+    return { type: "ptt" };
+  }
+  if (code === "ArrowLeft" || key === "ArrowLeft") {
+    return { type: "vfo", delta: ev.shiftKey ? -12 : -4 };
+  }
+  if (code === "ArrowRight" || key === "ArrowRight") {
+    return { type: "vfo", delta: ev.shiftKey ? 12 : 4 };
+  }
+  if (code === "ArrowUp" || key === "ArrowUp") {
+    return { type: "multi", detent: 1 };
+  }
+  if (code === "ArrowDown" || key === "ArrowDown") {
+    return { type: "multi", detent: -1 };
+  }
+  if (code === "Enter" || key === "Enter") {
+    // Allow normal button activation when a UI button has focus
+    if (!ignoreContext && target && String(target.tagName || "").toUpperCase() === "BUTTON") {
+      return null;
+    }
+    return { type: "key", keyId: KEY_IDS.MULTI_PUSH, controlId: "multi" };
+  }
+
+  const keyMap = {
+    KeyF: { keyId: KEY_IDS.F, controlId: "f" },
+    KeyS: { keyId: KEY_IDS.FAST, controlId: "fast" },
+    KeyA: { keyId: KEY_IDS.A, controlId: "a" },
+    KeyB: { keyId: KEY_IDS.B, controlId: "b" },
+    KeyC: { keyId: KEY_IDS.C, controlId: "c" },
+    KeyR: { keyId: KEY_IDS.CLAR, controlId: "clar" },
+    KeyQ: { keyId: KEY_IDS.QMB, controlId: "qmb" },
+    KeyD: { keyId: KEY_IDS.BAND, controlId: "band" },
+    KeyV: { keyId: KEY_IDS.VM, controlId: "vm" },
+    KeyX: { keyId: KEY_IDS.AB, controlId: "ab" },
+  };
+
+  if (code && keyMap[code]) {
+    return { type: "key", ...keyMap[code] };
+  }
+
+  return null;
+}
