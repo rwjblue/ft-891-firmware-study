@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Launch the interactive terminal FT-891 virtual radio simulator"
+set -euo pipefail
+exec python3 sim/tui/ft891_tui.py "$@"

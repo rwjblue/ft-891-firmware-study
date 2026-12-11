@@ -1,0 +1,274 @@
+/*
+ * Flat C ABI wrapper over sim/core/ft891_board.h for shared-library frontends.
+ * Clean-room MIT C99 implementation.
+ */
+#include "ft891_api.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "ft891_board.h"
+
+struct ft891_sim {
+    struct ft891_board board;
+};
+
+struct ft891_sim *ft891_sim_create(void)
+{
+    struct ft891_sim *sim = (struct ft891_sim *)calloc(1, sizeof(*sim));
+    if (sim != NULL) {
+        ft891_board_init(&sim->board);
+    }
+    return sim;
+}
+
+void ft891_sim_destroy(struct ft891_sim *sim)
+{
+    free(sim);
+}
+
+void ft891_sim_load_main(struct ft891_sim *sim, const uint8_t *buf, size_t len)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_load_main_flash(&sim->board, buf, len);
+}
+
+void ft891_sim_load_panel(struct ft891_sim *sim, const uint8_t *buf, size_t len)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_load_panel_flash(&sim->board, buf, len);
+}
+
+void ft891_sim_reset(struct ft891_sim *sim)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_reset(&sim->board);
+}
+
+int ft891_sim_step_ms(struct ft891_sim *sim, uint32_t ms)
+{
+    if (sim == NULL) {
+        return -1;
+    }
+    return ft891_board_step_ms(&sim->board, ms);
+}
+
+void ft891_sim_set_key(struct ft891_sim *sim, uint32_t key_id, int pressed)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_key(&sim->board, key_id, pressed);
+}
+
+void ft891_sim_turn_main_dial(struct ft891_sim *sim, int32_t delta)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_turn_main_dial(&sim->board, delta);
+}
+
+void ft891_sim_turn_multi(struct ft891_sim *sim, int32_t delta)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_turn_multi(&sim->board, delta);
+}
+
+void ft891_sim_set_ptt(struct ft891_sim *sim, int mic_ptt, int data_ptt)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_ptt(&sim->board, mic_ptt, data_ptt);
+}
+
+void ft891_sim_set_meters(struct ft891_sim *sim,
+                          uint8_t smeter_raw,
+                          uint8_t vdd_adc,
+                          uint8_t fwd_power_adc,
+                          uint8_t rev_power_adc,
+                          uint8_t alc_adc,
+                          uint8_t id_adc,
+                          uint8_t tx_comp_raw)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_board_set_meters(&sim->board, smeter_raw, vdd_adc, fwd_power_adc,
+                           rev_power_adc, alc_adc, id_adc, tx_comp_raw);
+}
+
+size_t ft891_sim_cat_write(struct ft891_sim *sim, const uint8_t *data, size_t len)
+{
+    if (sim == NULL) {
+        return 0u;
+    }
+    return ft891_board_cat_write(&sim->board, data, len);
+}
+
+size_t ft891_sim_cat_read(struct ft891_sim *sim, uint8_t *out, size_t max_len)
+{
+    if (sim == NULL) {
+        return 0u;
+    }
+    return ft891_board_cat_read(&sim->board, out, max_len);
+}
+
+size_t ft891_sim_get_lcd(const struct ft891_sim *sim, uint8_t *out, size_t len)
+{
+    size_t n;
+    if (sim == NULL || out == NULL || len == 0u) {
+        return 0u;
+    }
+    n = (len < FT891_LCD_FB_SIZE) ? len : FT891_LCD_FB_SIZE;
+    memcpy(out, ft891_board_lcd_framebuffer(&sim->board), n);
+    return n;
+}
+
+size_t ft891_sim_get_fram(const struct ft891_sim *sim, uint8_t *out, size_t len)
+{
+    size_t n;
+    if (sim == NULL || out == NULL || len == 0u) {
+        return 0u;
+    }
+    n = (len < FT891_FRAM_SIZE) ? len : FT891_FRAM_SIZE;
+    ft891_fram_save(&sim->board.fram, out, n);
+    return n;
+}
+
+void ft891_sim_set_fram(struct ft891_sim *sim, const uint8_t *buf, size_t len)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_fram_load(&sim->board.fram, buf, len);
+}
+
+void ft891_sim_seed_fram_power_on(struct ft891_sim *sim)
+{
+    if (sim == NULL) {
+        return;
+    }
+    ft891_fram_seed_power_on(&sim->board.fram);
+}
+
+uint8_t ft891_sim_read_main_ram(const struct ft891_sim *sim, uint32_t addr)
+{
+    if (sim == NULL) {
+        return 0u;
+    }
+    return ft891_board_read_main_ram(&sim->board, addr);
+}
+
+uint8_t ft891_sim_read_panel_ram(const struct ft891_sim *sim, uint32_t addr)
+{
+    if (sim == NULL) {
+        return 0u;
+    }
+    return ft891_board_read_panel_ram(&sim->board, addr);
+}
+
+void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *out)
+{
+    const struct ft891_board *b;
+    if (sim == NULL || out == NULL) {
+        return;
+    }
+    b = &sim->board;
+    memset(out, 0, sizeof(*out));
+    out->sim_ms = b->sim_ms;
+    out->main_pc = b->main_mcu.cpu.pc;
+    out->panel_pc = b->panel_mcu.cpu.pc;
+    out->main_fault_pc = b->main_mcu.cpu.fault_pc;
+    out->panel_fault_pc = b->panel_mcu.cpu.fault_pc;
+    out->main_fault_word = b->main_mcu.cpu.fault_word;
+    out->panel_fault_word = b->panel_mcu.cpu.fault_word;
+    out->main_status = b->main_mcu.cpu.status;
+    out->panel_status = b->panel_mcu.cpu.status;
+    out->panel_leds = ft891_board_panel_leds(b);
+    out->vdd_decivolts = ft891_board_read_main_ram(b, 0xff2449u);
+    out->lcd_write_count = b->lcd_write_count;
+    out->fram_read_count = b->fram.read_count;
+    out->fram_write_count = b->fram.write_count;
+    out->sci5_tx_total = b->main_sci5.tx_total;
+    out->sci4_panel_tx_total = b->panel_sci4.tx_total;
+}
+
+void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out)
+{
+    const struct ft891_dsp_state *s;
+    size_t i;
+    if (sim == NULL || out == NULL) {
+        return;
+    }
+    s = &sim->board.dsp.state;
+    memset(out, 0, sizeof(*out));
+    out->version_major = s->version_major;
+    out->version_minor = s->version_minor;
+    out->link_ready = s->link_ready;
+    out->tx_active = s->tx_active;
+    out->rx_mode = s->rx_mode;
+    out->tx_mode = s->tx_mode;
+    out->agc_enable = s->agc_enable;
+    out->agc_mode = s->agc_mode;
+    for (i = 0; i < 7u; ++i) {
+        out->width_code[i] = s->width_code[i];
+    }
+    out->rx_if_shift = s->rx_if_shift;
+    out->tx_if_shift = s->tx_if_shift;
+    out->cw_pitch_10hz = s->cw_pitch_10hz;
+    out->dnr_level = s->dnr_level;
+    out->auto_notch = s->auto_notch;
+    out->manual_notch = s->manual_notch;
+    out->contour_freq = s->contour_freq;
+    out->contour_level = s->contour_level;
+    out->contour_width = s->contour_width;
+    out->apf = s->apf;
+    out->nb_cfg = s->nb_cfg;
+    out->nb_level = s->nb_level;
+    out->tx_proc_level = s->tx_proc_level;
+    out->cmd_count = s->cmd_count;
+    out->poll_count = s->poll_count;
+}
+
+size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
+                             struct ft891_sim_dsp_cmd *out,
+                             size_t max_entries)
+{
+    const struct ft891_dsp_mock *d;
+    size_t total;
+    size_t count;
+    size_t start;
+    size_t i;
+
+    if (sim == NULL || out == NULL || max_entries == 0u) {
+        return 0u;
+    }
+    d = &sim->board.dsp;
+    total = d->log_total;
+    count = (total < FT891_DSP_LOG_SIZE) ? total : FT891_DSP_LOG_SIZE;
+    if (count > max_entries) {
+        count = max_entries;
+    }
+    /* Return the most recent `count` commands in chronological order. */
+    start = (d->log_head + FT891_DSP_LOG_SIZE - count) % FT891_DSP_LOG_SIZE;
+    for (i = 0; i < count; ++i) {
+        const struct ft891_dsp_cmd_entry *src = &d->log[(start + i) % FT891_DSP_LOG_SIZE];
+        out[i].op = src->op;
+        out[i].lo = src->lo;
+        out[i].hi = src->hi;
+        out[i]._pad = 0u;
+        out[i].arg = src->arg;
+        out[i]._pad2 = 0u;
+    }
+    return count;
+}

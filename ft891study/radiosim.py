@@ -1,0 +1,756 @@
+"""Python bindings and runtime helpers for the clean-room C99 FT-891 simulator."""
+
+from __future__ import annotations
+
+import ctypes
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import tomllib
+from dataclasses import dataclass
+from enum import IntEnum
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Sequence
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SIM_CORE_DIR = REPO_ROOT / "sim" / "core"
+
+SIM_CORE_SOURCES = (
+    "h8sx.c",
+    "fram.c",
+    "dsp_mock.c",
+    "ft891_board.c",
+    "ft891_api.c",
+)
+SIM_CORE_HEADERS = (
+    "h8sx.h",
+    "fram.h",
+    "dsp_mock.h",
+    "ft891_board.h",
+    "ft891_api.h",
+)
+
+LCD_WIDTH = 160
+LCD_HEIGHT = 48
+LCD_FB_SIZE = 960
+FRAM_SIZE = 32768
+
+DSP_MODE_NAMES = {
+    0: "USB",
+    1: "LSB",
+    2: "CW-L",
+    3: "RTTY-L",
+    4: "DATA-L",
+    5: "AM",
+    6: "FM",
+    7: "CW-U",
+    8: "RTTY-U",
+    9: "DATA-U",
+}
+
+
+class Key(IntEnum):
+    """Front-panel key IDs matching sim/core/ft891_board.h."""
+
+    MULTI = 0
+    F = 1
+    A = 2
+    B = 3
+    CLAR = 4
+    C = 5
+    QMB = 6
+    M_TO_A = 7
+    A_TO_M = 8
+    VM = 9
+    AB = 10
+    BAND = 11
+    FAST = 12
+    POWER = 13
+
+
+KEY_BY_NAME = {k.name.lower(): k for k in Key}
+KEY_BY_NAME.update(
+    {
+        "m->a": Key.M_TO_A,
+        "a->m": Key.A_TO_M,
+        "v/m": Key.VM,
+        "a/b": Key.AB,
+        "band/mode": Key.BAND,
+        "mode": Key.BAND,
+        "pwr": Key.POWER,
+        "lock": Key.POWER,
+    }
+)
+
+
+class SimFaultError(RuntimeError):
+    """Raised when either emulated H8SX MCU encounters an unimplemented opcode or fault."""
+
+    def __init__(self, status: SimStatus) -> None:
+        self.status = status
+        super().__init__(
+            f"FT-891 sim CPU fault at {status.sim_ms} ms: "
+            f"MAIN(status={status.main_status}, fault_pc=0x{status.main_fault_pc:06x}, "
+            f"word=0x{status.main_fault_word:04x}) "
+            f"PANEL(status={status.panel_status}, fault_pc=0x{status.panel_fault_pc:06x}, "
+            f"word=0x{status.panel_fault_word:04x})"
+        )
+
+
+class _CStatus(ctypes.Structure):
+    _fields_ = [
+        ("sim_ms", ctypes.c_uint64),
+        ("main_pc", ctypes.c_uint32),
+        ("panel_pc", ctypes.c_uint32),
+        ("main_fault_pc", ctypes.c_uint32),
+        ("panel_fault_pc", ctypes.c_uint32),
+        ("main_fault_word", ctypes.c_uint16),
+        ("panel_fault_word", ctypes.c_uint16),
+        ("main_status", ctypes.c_uint8),
+        ("panel_status", ctypes.c_uint8),
+        ("panel_leds", ctypes.c_uint8),
+        ("vdd_decivolts", ctypes.c_uint8),
+        ("lcd_write_count", ctypes.c_uint32),
+        ("fram_read_count", ctypes.c_uint32),
+        ("fram_write_count", ctypes.c_uint32),
+        ("sci5_tx_total", ctypes.c_uint32),
+        ("sci4_panel_tx_total", ctypes.c_uint32),
+    ]
+
+
+class _CDspSummary(ctypes.Structure):
+    _fields_ = [
+        ("version_major", ctypes.c_uint8),
+        ("version_minor", ctypes.c_uint8),
+        ("link_ready", ctypes.c_uint8),
+        ("tx_active", ctypes.c_uint8),
+        ("rx_mode", ctypes.c_uint8),
+        ("tx_mode", ctypes.c_uint8),
+        ("agc_enable", ctypes.c_uint8),
+        ("agc_mode", ctypes.c_uint8),
+        ("width_code", ctypes.c_uint16 * 7),
+        ("rx_if_shift", ctypes.c_uint16),
+        ("tx_if_shift", ctypes.c_uint16),
+        ("cw_pitch_10hz", ctypes.c_uint16),
+        ("dnr_level", ctypes.c_uint16),
+        ("auto_notch", ctypes.c_uint16),
+        ("manual_notch", ctypes.c_uint16),
+        ("contour_freq", ctypes.c_uint16),
+        ("contour_level", ctypes.c_uint16),
+        ("contour_width", ctypes.c_uint16),
+        ("apf", ctypes.c_uint16),
+        ("nb_cfg", ctypes.c_uint16),
+        ("nb_level", ctypes.c_uint16),
+        ("tx_proc_level", ctypes.c_uint16),
+        ("cmd_count", ctypes.c_uint32),
+        ("poll_count", ctypes.c_uint32),
+    ]
+
+
+class _CDspCmd(ctypes.Structure):
+    _fields_ = [
+        ("op", ctypes.c_uint8),
+        ("lo", ctypes.c_uint8),
+        ("hi", ctypes.c_uint8),
+        ("_pad", ctypes.c_uint8),
+        ("arg", ctypes.c_uint16),
+        ("_pad2", ctypes.c_uint16),
+    ]
+
+
+@dataclass(frozen=True)
+class SimStatus:
+    sim_ms: int
+    main_pc: int
+    panel_pc: int
+    main_fault_pc: int
+    panel_fault_pc: int
+    main_fault_word: int
+    panel_fault_word: int
+    main_status: int
+    panel_status: int
+    panel_leds: int
+    vdd_decivolts: int
+    lcd_write_count: int
+    fram_read_count: int
+    fram_write_count: int
+    sci5_tx_total: int
+    sci4_panel_tx_total: int
+
+    @property
+    def tx_led(self) -> bool:
+        return bool(self.panel_leds & 0x40)
+
+    @property
+    def rx_led(self) -> bool:
+        return bool(self.panel_leds & 0x80)
+
+
+@dataclass(frozen=True)
+class DspSummary:
+    version_major: int
+    version_minor: int
+    link_ready: bool
+    tx_active: bool
+    rx_mode: int
+    tx_mode: int
+    agc_enable: bool
+    agc_mode: int
+    width_code: tuple[int, ...]
+    rx_if_shift: int
+    tx_if_shift: int
+    cw_pitch_10hz: int
+    dnr_level: int
+    auto_notch: int
+    manual_notch: int
+    contour_freq: int
+    contour_level: int
+    contour_width: int
+    apf: int
+    nb_cfg: int
+    nb_level: int
+    tx_proc_level: int
+    cmd_count: int
+    poll_count: int
+
+    @property
+    def rx_mode_name(self) -> str:
+        return DSP_MODE_NAMES.get(self.rx_mode, f"0x{self.rx_mode:02x}")
+
+    @property
+    def tx_mode_name(self) -> str:
+        return DSP_MODE_NAMES.get(self.tx_mode, f"0x{self.tx_mode:02x}")
+
+    @property
+    def rx_if_shift_hz(self) -> int:
+        val = self.rx_if_shift
+        if val & 0x8000:
+            val -= 0x10000
+        return val * 10
+
+
+@dataclass(frozen=True)
+class DspCmd:
+    op: int
+    lo: int
+    hi: int
+    arg: int
+
+
+_LIB_CACHE: dict[Path, ctypes.CDLL] = {}
+
+
+def _core_sources_digest() -> str:
+    h = hashlib.sha256()
+    for name in (*SIM_CORE_HEADERS, *SIM_CORE_SOURCES):
+        path = SIM_CORE_DIR / name
+        h.update(name.encode("ascii"))
+        h.update(b"\0")
+        h.update(path.read_bytes())
+    h.update(sys.platform.encode("ascii"))
+    return h.hexdigest()[:16]
+
+
+def build_shared_library(cache_dir: Path | None = None) -> Path:
+    """Compile libft891sim shared library into a cache directory outside the repo."""
+    ext = ".dylib" if sys.platform == "darwin" else ".so"
+    digest = _core_sources_digest()
+    base = cache_dir or (Path(tempfile.gettempdir()) / "ft891-sim-cache")
+    base.mkdir(parents=True, exist_ok=True)
+    lib_path = base / f"libft891sim-{digest}{ext}"
+    if lib_path.exists():
+        return lib_path
+
+    cc = os.environ.get("CC", "cc")
+    tmp_out = base / f"libft891sim-{digest}.{os.getpid()}{ext}"
+    cmd = [
+        cc,
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-pedantic",
+        "-O2",
+        "-fPIC",
+        "-shared",
+        f"-I{SIM_CORE_DIR}",
+        *(str(SIM_CORE_DIR / src) for src in SIM_CORE_SOURCES),
+        "-o",
+        str(tmp_out),
+    ]
+    subprocess.run(cmd, check=True)
+    tmp_out.replace(lib_path)
+    return lib_path
+
+
+def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
+    path = lib_path or build_shared_library()
+    cached = _LIB_CACHE.get(path)
+    if cached is not None:
+        return cached
+
+    lib = ctypes.CDLL(str(path))
+    vp = ctypes.c_void_p
+    u8p = ctypes.POINTER(ctypes.c_uint8)
+
+    lib.ft891_sim_create.argtypes = []
+    lib.ft891_sim_create.restype = vp
+    lib.ft891_sim_destroy.argtypes = [vp]
+    lib.ft891_sim_destroy.restype = None
+
+    lib.ft891_sim_load_main.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_load_main.restype = None
+    lib.ft891_sim_load_panel.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_load_panel.restype = None
+    lib.ft891_sim_reset.argtypes = [vp]
+    lib.ft891_sim_reset.restype = None
+    lib.ft891_sim_step_ms.argtypes = [vp, ctypes.c_uint32]
+    lib.ft891_sim_step_ms.restype = ctypes.c_int
+
+    lib.ft891_sim_set_key.argtypes = [vp, ctypes.c_uint32, ctypes.c_int]
+    lib.ft891_sim_set_key.restype = None
+    lib.ft891_sim_turn_main_dial.argtypes = [vp, ctypes.c_int32]
+    lib.ft891_sim_turn_main_dial.restype = None
+    lib.ft891_sim_turn_multi.argtypes = [vp, ctypes.c_int32]
+    lib.ft891_sim_turn_multi.restype = None
+    lib.ft891_sim_set_ptt.argtypes = [vp, ctypes.c_int, ctypes.c_int]
+    lib.ft891_sim_set_ptt.restype = None
+    lib.ft891_sim_set_meters.argtypes = [
+        vp,
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+        ctypes.c_uint8,
+    ]
+    lib.ft891_sim_set_meters.restype = None
+
+    lib.ft891_sim_cat_write.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_cat_write.restype = ctypes.c_size_t
+    lib.ft891_sim_cat_read.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_cat_read.restype = ctypes.c_size_t
+
+    lib.ft891_sim_get_lcd.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_get_lcd.restype = ctypes.c_size_t
+    lib.ft891_sim_get_fram.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_get_fram.restype = ctypes.c_size_t
+    lib.ft891_sim_set_fram.argtypes = [vp, u8p, ctypes.c_size_t]
+    lib.ft891_sim_set_fram.restype = None
+    lib.ft891_sim_seed_fram_power_on.argtypes = [vp]
+    lib.ft891_sim_seed_fram_power_on.restype = None
+
+    lib.ft891_sim_read_main_ram.argtypes = [vp, ctypes.c_uint32]
+    lib.ft891_sim_read_main_ram.restype = ctypes.c_uint8
+    lib.ft891_sim_read_panel_ram.argtypes = [vp, ctypes.c_uint32]
+    lib.ft891_sim_read_panel_ram.restype = ctypes.c_uint8
+
+    lib.ft891_sim_get_status.argtypes = [vp, ctypes.POINTER(_CStatus)]
+    lib.ft891_sim_get_status.restype = None
+    lib.ft891_sim_get_dsp_summary.argtypes = [vp, ctypes.POINTER(_CDspSummary)]
+    lib.ft891_sim_get_dsp_summary.restype = None
+    lib.ft891_sim_get_dsp_log.argtypes = [
+        vp,
+        ctypes.POINTER(_CDspCmd),
+        ctypes.c_size_t,
+    ]
+    lib.ft891_sim_get_dsp_log.restype = ctypes.c_size_t
+
+    _LIB_CACHE[path] = lib
+    return lib
+
+
+def resolve_key(key: Key | int | str) -> Key:
+    if isinstance(key, Key):
+        return key
+    if isinstance(key, int):
+        return Key(key)
+    name = key.strip().lower()
+    if name not in KEY_BY_NAME:
+        raise ValueError(f"unknown FT-891 key {key!r}")
+    return KEY_BY_NAME[name]
+
+
+class RadioSim:
+    """High-level controller over the dual-MCU C99 FT-891 simulator."""
+
+    def __init__(
+        self,
+        main_image: bytes | None = None,
+        panel_image: bytes | None = None,
+        *,
+        fram_data: bytes | None = None,
+        lib_path: Path | None = None,
+    ) -> None:
+        self._lib = _load_lib(lib_path)
+        self._handle = self._lib.ft891_sim_create()
+        if not self._handle:
+            raise MemoryError("ft891_sim_create returned NULL")
+        if fram_data is not None:
+            self.load_fram(fram_data)
+        if main_image is not None:
+            self.load_main(main_image)
+        if panel_image is not None:
+            self.load_panel(panel_image)
+        if main_image is not None or panel_image is not None:
+            self.reset()
+
+    def close(self) -> None:
+        if self._handle:
+            self._lib.ft891_sim_destroy(self._handle)
+            self._handle = None
+
+    def __enter__(self) -> RadioSim:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        self.close()
+
+    def _check_open(self) -> ctypes.c_void_p:
+        if not self._handle:
+            raise RuntimeError("RadioSim is closed")
+        return self._handle
+
+    def load_main(self, data: bytes) -> None:
+        h = self._check_open()
+        buf = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
+        self._lib.ft891_sim_load_main(h, buf, len(data))
+
+    def load_panel(self, data: bytes) -> None:
+        h = self._check_open()
+        buf = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
+        self._lib.ft891_sim_load_panel(h, buf, len(data))
+
+    def reset(self) -> None:
+        self._lib.ft891_sim_reset(self._check_open())
+
+    def power_cycle(self, *, seed_power_on: bool = True) -> None:
+        """Reset both MCUs while preserving 32 KiB persistent FRAM contents."""
+        h = self._check_open()
+        if seed_power_on:
+            self._lib.ft891_sim_seed_fram_power_on(h)
+        self._lib.ft891_sim_reset(h)
+
+    def step_ms(self, ms: int) -> None:
+        if ms <= 0:
+            return
+        rc = self._lib.ft891_sim_step_ms(self._check_open(), int(ms))
+        if rc != 0:
+            raise SimFaultError(self.status())
+
+    def boot_to_operating(self, *, timeout_ms: int = 4500, poll_ms: int = 100) -> int:
+        """Step from reset until MAIN exits boot interlock (tx_rx_seq_state == 0)
+        and DSP handshake is complete, returning elapsed ms."""
+        elapsed = 0
+        while elapsed < timeout_ms:
+            chunk = min(poll_ms, timeout_ms - elapsed)
+            self.step_ms(chunk)
+            elapsed += chunk
+            dsp = self.dsp_summary()
+            st = self.status()
+            tx_seq = self.read_main_ram(0xFF23FC)
+            if dsp.link_ready and st.lcd_write_count > 0 and tx_seq == 0:
+                return elapsed
+        return elapsed
+
+    def key_down(self, key: Key | int | str) -> None:
+        k = resolve_key(key)
+        self._lib.ft891_sim_set_key(self._check_open(), int(k), 1)
+
+    def key_up(self, key: Key | int | str) -> None:
+        k = resolve_key(key)
+        self._lib.ft891_sim_set_key(self._check_open(), int(k), 0)
+
+    def key_tap(
+        self, key: Key | int | str, *, hold_ms: int = 80, settle_ms: int = 100
+    ) -> None:
+        self.key_down(key)
+        self.step_ms(hold_ms)
+        self.key_up(key)
+        self.step_ms(settle_ms)
+
+    def key_hold(
+        self, key: Key | int | str, *, hold_ms: int = 1200, settle_ms: int = 120
+    ) -> None:
+        self.key_down(key)
+        self.step_ms(hold_ms)
+        self.key_up(key)
+        self.step_ms(settle_ms)
+
+    def key_chord(
+        self,
+        held_key: Key | int | str,
+        second_key: Key | int | str,
+        *,
+        pre_hold_ms: int = 300,
+        chord_ms: int = 100,
+        settle_ms: int = 120,
+    ) -> None:
+        """Hold `held_key`, press and release `second_key` while held, then release both."""
+        self.key_down(held_key)
+        self.step_ms(pre_hold_ms)
+        self.key_down(second_key)
+        self.step_ms(chord_ms)
+        self.key_up(second_key)
+        self.step_ms(40)
+        self.key_up(held_key)
+        self.step_ms(settle_ms)
+
+    def turn_main_dial(self, steps: int, *, step_ms: int = 15) -> None:
+        """Turn Main VFO dial (`steps > 0` = CW / freq up; paced in small increments)."""
+        h = self._check_open()
+        if steps == 0:
+            return
+        sign = 1 if steps > 0 else -1
+        remaining = abs(steps)
+        while remaining > 0:
+            chunk = min(remaining, 4)
+            self._lib.ft891_sim_turn_main_dial(h, sign * chunk)
+            self.step_ms(step_ms)
+            remaining -= chunk
+
+    def turn_multi(self, detents: int, *, step_ms: int = 35) -> None:
+        """Turn MULTI knob (`detents > 0` = CW / increment / scroll down)."""
+        h = self._check_open()
+        if detents == 0:
+            return
+        sign = 1 if detents > 0 else -1
+        for _ in range(abs(detents)):
+            self._lib.ft891_sim_turn_multi(h, sign)
+            self.step_ms(step_ms)
+
+    def set_ptt(self, *, mic: bool = False, data: bool = False) -> None:
+        self._lib.ft891_sim_set_ptt(self._check_open(), int(bool(mic)), int(bool(data)))
+
+    def set_meters(
+        self,
+        *,
+        smeter: int = 0x20,
+        vdd_adc: int = 0x8A,
+        fwd_power: int = 0x80,
+        rev_power: int = 0x08,
+        alc: int = 0x40,
+        id_current: int = 0x50,
+        tx_comp: int = 0x00,
+    ) -> None:
+        self._lib.ft891_sim_set_meters(
+            self._check_open(),
+            smeter & 0xFF,
+            vdd_adc & 0xFF,
+            fwd_power & 0xFF,
+            rev_power & 0xFF,
+            alc & 0xFF,
+            id_current & 0xFF,
+            tx_comp & 0xFF,
+        )
+
+    def cat_write(self, data: bytes | str) -> int:
+        raw = data.encode("ascii") if isinstance(data, str) else data
+        if not raw:
+            return 0
+        buf = (ctypes.c_uint8 * len(raw)).from_buffer_copy(raw)
+        return int(self._lib.ft891_sim_cat_write(self._check_open(), buf, len(raw)))
+
+    def cat_read(self, max_len: int = 256) -> bytes:
+        buf = (ctypes.c_uint8 * max_len)()
+        n = int(self._lib.ft891_sim_cat_read(self._check_open(), buf, max_len))
+        return bytes(buf[:n])
+
+    def cat(self, command: str, *, wait_ms: int = 80) -> str:
+        """Send one or more semicolon-terminated CAT commands and return the ASCII reply."""
+        self.cat_write(command)
+        self.step_ms(wait_ms)
+        return self.cat_read(512).decode("ascii", errors="replace")
+
+    def lcd_bytes(self) -> bytes:
+        buf = (ctypes.c_uint8 * LCD_FB_SIZE)()
+        n = int(self._lib.ft891_sim_get_lcd(self._check_open(), buf, LCD_FB_SIZE))
+        return bytes(buf[:n])
+
+    def fram_bytes(self) -> bytes:
+        buf = (ctypes.c_uint8 * FRAM_SIZE)()
+        n = int(self._lib.ft891_sim_get_fram(self._check_open(), buf, FRAM_SIZE))
+        return bytes(buf[:n])
+
+    def load_fram(self, data: bytes) -> None:
+        buf = (ctypes.c_uint8 * len(data)).from_buffer_copy(data)
+        self._lib.ft891_sim_set_fram(self._check_open(), buf, len(data))
+
+    def read_main_ram(self, addr: int) -> int:
+        return int(self._lib.ft891_sim_read_main_ram(self._check_open(), addr))
+
+    def read_panel_ram(self, addr: int) -> int:
+        return int(self._lib.ft891_sim_read_panel_ram(self._check_open(), addr))
+
+    def status(self) -> SimStatus:
+        raw = _CStatus()
+        self._lib.ft891_sim_get_status(self._check_open(), ctypes.byref(raw))
+        return SimStatus(
+            sim_ms=raw.sim_ms,
+            main_pc=raw.main_pc,
+            panel_pc=raw.panel_pc,
+            main_fault_pc=raw.main_fault_pc,
+            panel_fault_pc=raw.panel_fault_pc,
+            main_fault_word=raw.main_fault_word,
+            panel_fault_word=raw.panel_fault_word,
+            main_status=raw.main_status,
+            panel_status=raw.panel_status,
+            panel_leds=raw.panel_leds,
+            vdd_decivolts=raw.vdd_decivolts,
+            lcd_write_count=raw.lcd_write_count,
+            fram_read_count=raw.fram_read_count,
+            fram_write_count=raw.fram_write_count,
+            sci5_tx_total=raw.sci5_tx_total,
+            sci4_panel_tx_total=raw.sci4_panel_tx_total,
+        )
+
+    def dsp_summary(self) -> DspSummary:
+        raw = _CDspSummary()
+        self._lib.ft891_sim_get_dsp_summary(self._check_open(), ctypes.byref(raw))
+        return DspSummary(
+            version_major=raw.version_major,
+            version_minor=raw.version_minor,
+            link_ready=bool(raw.link_ready),
+            tx_active=bool(raw.tx_active),
+            rx_mode=raw.rx_mode,
+            tx_mode=raw.tx_mode,
+            agc_enable=bool(raw.agc_enable),
+            agc_mode=raw.agc_mode,
+            width_code=tuple(int(x) for x in raw.width_code),
+            rx_if_shift=raw.rx_if_shift,
+            tx_if_shift=raw.tx_if_shift,
+            cw_pitch_10hz=raw.cw_pitch_10hz,
+            dnr_level=raw.dnr_level,
+            auto_notch=raw.auto_notch,
+            manual_notch=raw.manual_notch,
+            contour_freq=raw.contour_freq,
+            contour_level=raw.contour_level,
+            contour_width=raw.contour_width,
+            apf=raw.apf,
+            nb_cfg=raw.nb_cfg,
+            nb_level=raw.nb_level,
+            tx_proc_level=raw.tx_proc_level,
+            cmd_count=raw.cmd_count,
+            poll_count=raw.poll_count,
+        )
+
+    def dsp_log(self, max_entries: int = 64) -> list[DspCmd]:
+        buf = (_CDspCmd * max_entries)()
+        n = int(self._lib.ft891_sim_get_dsp_log(self._check_open(), buf, max_entries))
+        return [
+            DspCmd(op=buf[i].op, lo=buf[i].lo, hi=buf[i].hi, arg=buf[i].arg)
+            for i in range(n)
+        ]
+
+
+def lcd_pixel(fb: bytes, x: int, y: int) -> bool:
+    """Return True if LCD pixel (x, y) is lit in PANEL's 6x160 page framebuffer."""
+    if not (0 <= x < LCD_WIDTH and 0 <= y < LCD_HEIGHT):
+        return False
+    page = y >> 3
+    bit = y & 7
+    return bool((fb[page * LCD_WIDTH + x] >> bit) & 1)
+
+
+def lcd_region_popcount(fb: bytes, x0: int, y0: int, x1: int, y1: int) -> int:
+    """Count lit pixels inside [x0, x1) x [y0, y1)."""
+    count = 0
+    for y in range(max(0, y0), min(LCD_HEIGHT, y1)):
+        for x in range(max(0, x0), min(LCD_WIDTH, x1)):
+            if lcd_pixel(fb, x, y):
+                count += 1
+    return count
+
+
+def render_lcd_halfblocks(fb: bytes) -> list[str]:
+    """Render 160x48 LCD framebuffer to 24 rows x 160 Unicode half-block chars."""
+    glyphs = (" ", "▀", "▄", "█")
+    rows: list[str] = []
+    for y in range(0, LCD_HEIGHT, 2):
+        chars = []
+        for x in range(LCD_WIDTH):
+            top = 1 if lcd_pixel(fb, x, y) else 0
+            bot = 2 if lcd_pixel(fb, x, y + 1) else 0
+            chars.append(glyphs[top | bot])
+        rows.append("".join(chars))
+    return rows
+
+
+def render_lcd_braille(fb: bytes) -> list[str]:
+    """Render 160x48 LCD framebuffer to 12 rows x 80 Unicode Braille chars (compact)."""
+    # Braille dot bit offsets:
+    # (0,0)=0x01, (0,1)=0x02, (0,2)=0x04, (0,3)=0x40
+    # (1,0)=0x08, (1,1)=0x10, (1,2)=0x20, (1,3)=0x80
+    dot_bits = (
+        (0, 0, 0x01),
+        (0, 1, 0x02),
+        (0, 2, 0x04),
+        (0, 3, 0x40),
+        (1, 0, 0x08),
+        (1, 1, 0x10),
+        (1, 2, 0x20),
+        (1, 3, 0x80),
+    )
+    rows: list[str] = []
+    for y in range(0, LCD_HEIGHT, 4):
+        chars = []
+        for x in range(0, LCD_WIDTH, 2):
+            bits = 0
+            for dx, dy, mask in dot_bits:
+                if lcd_pixel(fb, x + dx, y + dy):
+                    bits |= mask
+            chars.append(chr(0x2800 | bits))
+        rows.append("".join(chars))
+    return rows
+
+
+def load_radio_images(
+    main_path: Path,
+    panel_path: Path,
+    patch_paths: Sequence[Path] = (),
+    *,
+    profile: Mapping[str, Any] | Path | None = None,
+    bindir: Path | None = None,
+) -> tuple[bytes, bytes, list[str]]:
+    """Load decoded MAIN + PANEL .bin images and optionally compose a patch stack."""
+    main_bytes = Path(main_path).read_bytes()
+    panel_bytes = Path(panel_path).read_bytes()
+    applied: list[str] = []
+
+    if patch_paths:
+        from ft891study.patchsim import compose_stack
+
+        profile_map: Mapping[str, Any] | None
+        if isinstance(profile, (Path, str)):
+            with Path(profile).open("rb") as fh:
+                profile_map = tomllib.load(fh)
+        else:
+            profile_map = profile
+
+        resolved_bindir = bindir
+        if resolved_bindir is None:
+            as_bin = shutil.which("h8300-elf-as")
+            if as_bin:
+                resolved_bindir = Path(as_bin).parent
+        result = compose_stack(
+            [Path(p) for p in patch_paths],
+            {"main": main_bytes, "panel": panel_bytes},
+            profile=profile_map,
+            bindir=resolved_bindir,
+        )
+        main_bytes = result.images["main"]
+        panel_bytes = result.images["panel"]
+        applied = [spec.id for spec in result.specs]
+
+    return main_bytes, panel_bytes, applied
+
+
+def iter_key_names() -> Iterable[str]:
+    return (k.name for k in Key)

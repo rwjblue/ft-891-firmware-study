@@ -1,0 +1,130 @@
+/*
+ * Stable flat C ABI wrapper over sim/core/ft891_board.h for shared-library
+ * bindings (Python ctypes TUI, scripted multi-tick test runners, and native
+ * frontends).
+ *
+ * Clean-room MIT C99 implementation.
+ */
+#ifndef FT891_SIM_API_H
+#define FT891_SIM_API_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#if defined(_WIN32)
+#  define FT891_API __declspec(dllexport)
+#elif defined(__GNUC__) || defined(__clang__)
+#  define FT891_API __attribute__((visibility("default")))
+#else
+#  define FT891_API
+#endif
+
+struct ft891_sim;
+
+struct ft891_sim_status {
+    uint64_t sim_ms;
+    uint32_t main_pc;
+    uint32_t panel_pc;
+    uint32_t main_fault_pc;
+    uint32_t panel_fault_pc;
+    uint16_t main_fault_word;
+    uint16_t panel_fault_word;
+    uint8_t main_status;
+    uint8_t panel_status;
+    uint8_t panel_leds;
+    uint8_t vdd_decivolts;
+    uint32_t lcd_write_count;
+    uint32_t fram_read_count;
+    uint32_t fram_write_count;
+    uint32_t sci5_tx_total;
+    uint32_t sci4_panel_tx_total;
+};
+
+struct ft891_sim_dsp_summary {
+    uint8_t version_major;
+    uint8_t version_minor;
+    uint8_t link_ready;
+    uint8_t tx_active;
+    uint8_t rx_mode;
+    uint8_t tx_mode;
+    uint8_t agc_enable;
+    uint8_t agc_mode;
+    uint16_t width_code[7];
+    uint16_t rx_if_shift;
+    uint16_t tx_if_shift;
+    uint16_t cw_pitch_10hz;
+    uint16_t dnr_level;
+    uint16_t auto_notch;
+    uint16_t manual_notch;
+    uint16_t contour_freq;
+    uint16_t contour_level;
+    uint16_t contour_width;
+    uint16_t apf;
+    uint16_t nb_cfg;
+    uint16_t nb_level;
+    uint16_t tx_proc_level;
+    uint32_t cmd_count;
+    uint32_t poll_count;
+};
+
+struct ft891_sim_dsp_cmd {
+    uint8_t op;
+    uint8_t lo;
+    uint8_t hi;
+    uint8_t _pad;
+    uint16_t arg;
+    uint16_t _pad2;
+};
+
+FT891_API struct ft891_sim *ft891_sim_create(void);
+FT891_API void ft891_sim_destroy(struct ft891_sim *sim);
+
+FT891_API void ft891_sim_load_main(struct ft891_sim *sim, const uint8_t *buf, size_t len);
+FT891_API void ft891_sim_load_panel(struct ft891_sim *sim, const uint8_t *buf, size_t len);
+FT891_API void ft891_sim_reset(struct ft891_sim *sim);
+FT891_API int ft891_sim_step_ms(struct ft891_sim *sim, uint32_t ms);
+
+FT891_API void ft891_sim_set_key(struct ft891_sim *sim, uint32_t key_id, int pressed);
+FT891_API void ft891_sim_turn_main_dial(struct ft891_sim *sim, int32_t delta);
+FT891_API void ft891_sim_turn_multi(struct ft891_sim *sim, int32_t delta);
+FT891_API void ft891_sim_set_ptt(struct ft891_sim *sim, int mic_ptt, int data_ptt);
+FT891_API void ft891_sim_set_meters(struct ft891_sim *sim,
+                                    uint8_t smeter_raw,
+                                    uint8_t vdd_adc,
+                                    uint8_t fwd_power_adc,
+                                    uint8_t rev_power_adc,
+                                    uint8_t alc_adc,
+                                    uint8_t id_adc,
+                                    uint8_t tx_comp_raw);
+
+FT891_API size_t ft891_sim_cat_write(struct ft891_sim *sim, const uint8_t *data, size_t len);
+FT891_API size_t ft891_sim_cat_read(struct ft891_sim *sim, uint8_t *out, size_t max_len);
+
+/* Copy 960-byte LCD framebuffer (6 pages x 160 cols, LSB top) into `out`. */
+FT891_API size_t ft891_sim_get_lcd(const struct ft891_sim *sim, uint8_t *out, size_t len);
+
+/* Read/write 32 KiB persistent FRAM buffer. */
+FT891_API size_t ft891_sim_get_fram(const struct ft891_sim *sim, uint8_t *out, size_t len);
+FT891_API void ft891_sim_set_fram(struct ft891_sim *sim, const uint8_t *buf, size_t len);
+FT891_API void ft891_sim_seed_fram_power_on(struct ft891_sim *sim);
+
+/* RAM inspection */
+FT891_API uint8_t ft891_sim_read_main_ram(const struct ft891_sim *sim, uint32_t addr);
+FT891_API uint8_t ft891_sim_read_panel_ram(const struct ft891_sim *sim, uint32_t addr);
+
+/* Telemetry snapshots */
+FT891_API void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *out);
+FT891_API void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out);
+FT891_API size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
+                                       struct ft891_sim_dsp_cmd *out,
+                                       size_t max_entries);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* FT891_SIM_API_H */
