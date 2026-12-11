@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Compose and simulate stacked H8SX patches on synthetic or decoded stock firmware"
+set -euo pipefail
+exec python3 -m ft891study.patchsim "$@"
