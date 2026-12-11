@@ -131,7 +131,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 
 ## Open bench questions (how FT-891 owners can help)
 
-No firmware modification is needed for our highest-value hardware question:
+See the full staged [Hardware bench verification playbook](bench-playbook.md) (tracked in [#102](https://github.com/rwjblue/ft-891-firmware-study/issues/102)) for the zero-flash stock baseline, `891flash` recovery check, incremental patch bench order, and `bench` evidence promotion workflow. No firmware modification is needed for our highest-value hardware question:
 
 1. **CW WIDTH across a mode change (receive-only, stock firmware):** Does changing `CW → SSB → CW` on the same band and VFO keep both the displayed CW WIDTH number *and* the actual received audio passband? Follow the 2-minute [receive-only bench card](studies/cw-width.md#receive-only-bench-card--still-open) and share your observations in a GitHub issue.
 2. **PANEL startup display (requires hardware recovery plan — not yet tested):** See [Before any hardware testing](studies/panel-splash.md#before-any-hardware-testing--untested-on-a-radio) for what physical observations would be required before considering any custom PANEL build verified on a radio.
