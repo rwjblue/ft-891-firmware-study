@@ -271,11 +271,36 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                 step_ms = _optional_int(raw_step, "step_ms", 35, where)
                 sim.turn_multi(detents, step_ms=step_ms)
                 detail = f"multi {detents:+d}"
+            elif action == "turn_enc3":
+                steps_n = _require_int(raw_step, "steps", where)
+                step_ms = _optional_int(raw_step, "step_ms", 35, where)
+                sim.turn_enc3(steps_n, step_ms=step_ms)
+                detail = f"enc3 {steps_n:+d}"
+            elif action == "set_af_pot":
+                val = _require_int(raw_step, "value", where)
+                sim.set_af_pot(val)
+                detail = f"af_pot={val}"
             elif action == "set_ptt":
                 mic = bool(raw_step.get("mic", False))
                 data = bool(raw_step.get("data", False))
                 sim.set_ptt(mic=mic, data=data)
                 detail = f"ptt mic={int(mic)} data={int(data)}"
+            elif action == "set_cw_key":
+                dot = bool(raw_step.get("dot", False))
+                dash = bool(raw_step.get("dash", False))
+                tx_req = bool(raw_step.get("tx_req", False))
+                sim.set_cw_key(dot=dot, dash=dash, tx_req=tx_req)
+                detail = f"cw dot={int(dot)} dash={int(dash)} tx_req={int(tx_req)}"
+            elif action == "set_fc50":
+                attached = bool(raw_step.get("attached", True))
+                wait_ms = _optional_int(raw_step, "wait_ms", 250, where)
+                sim.set_fc50(attached=attached, wait_ms=wait_ms)
+                detail = f"fc50 attached={int(attached)} wait_ms={wait_ms}"
+            elif action == "set_wdt_timeout":
+                main_ms = _optional_int(raw_step, "main_ms", 0, where)
+                panel_ms = _optional_int(raw_step, "panel_ms", 0, where)
+                sim.set_wdt_timeout(main_ms=main_ms, panel_ms=panel_ms)
+                detail = f"wdt_timeout main={main_ms}ms panel={panel_ms}ms"
             elif action == "set_meters":
                 for mk in tuple(meter_state.keys()):
                     if mk in raw_step:
@@ -436,6 +461,99 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                         f"{where}: assert_leds requires tx, rx, or raw predicate"
                     )
                 detail = ", ".join(checked_leds)
+            elif action == "assert_wdt":
+                st = sim.status()
+                checked_wdt: list[str] = []
+                if "main_enabled" in raw_step:
+                    exp = bool(raw_step["main_enabled"])
+                    if st.main_wdt_enabled != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: main_wdt_enabled = {st.main_wdt_enabled}, expected {exp}"
+                        )
+                    checked_wdt.append(f"main_en={st.main_wdt_enabled}")
+                if "panel_enabled" in raw_step:
+                    exp = bool(raw_step["panel_enabled"])
+                    if st.panel_wdt_enabled != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: panel_wdt_enabled = {st.panel_wdt_enabled}, expected {exp}"
+                        )
+                    checked_wdt.append(f"panel_en={st.panel_wdt_enabled}")
+                if "min_main_kicks" in raw_step:
+                    lo = _require_int(raw_step, "min_main_kicks", where)
+                    if st.main_wdt_kicks < lo:
+                        raise ScriptAssertionError(
+                            f"{where}: main_wdt_kicks = {st.main_wdt_kicks}, expected >= {lo}"
+                        )
+                    checked_wdt.append(f"main_kicks={st.main_wdt_kicks}>={lo}")
+                if "min_panel_kicks" in raw_step:
+                    lo = _require_int(raw_step, "min_panel_kicks", where)
+                    if st.panel_wdt_kicks < lo:
+                        raise ScriptAssertionError(
+                            f"{where}: panel_wdt_kicks = {st.panel_wdt_kicks}, expected >= {lo}"
+                        )
+                    checked_wdt.append(f"panel_kicks={st.panel_wdt_kicks}>={lo}")
+                if "max_main_gap_ms" in raw_step:
+                    hi = _require_int(raw_step, "max_main_gap_ms", where)
+                    if st.main_wdt_max_gap_ms > hi:
+                        raise ScriptAssertionError(
+                            f"{where}: main_wdt_max_gap_ms = {st.main_wdt_max_gap_ms}, expected <= {hi}"
+                        )
+                    checked_wdt.append(f"main_gap={st.main_wdt_max_gap_ms}<={hi}")
+                if "max_panel_gap_ms" in raw_step:
+                    hi = _require_int(raw_step, "max_panel_gap_ms", where)
+                    if st.panel_wdt_max_gap_ms > hi:
+                        raise ScriptAssertionError(
+                            f"{where}: panel_wdt_max_gap_ms = {st.panel_wdt_max_gap_ms}, expected <= {hi}"
+                        )
+                    checked_wdt.append(f"panel_gap={st.panel_wdt_max_gap_ms}<={hi}")
+                if "main_overflows" in raw_step:
+                    exp = _require_int(raw_step, "main_overflows", where)
+                    if st.main_wdt_overflows != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: main_wdt_overflows = {st.main_wdt_overflows}, expected {exp}"
+                        )
+                    checked_wdt.append(f"main_ovf={st.main_wdt_overflows}")
+                if "panel_overflows" in raw_step:
+                    exp = _require_int(raw_step, "panel_overflows", where)
+                    if st.panel_wdt_overflows != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: panel_wdt_overflows = {st.panel_wdt_overflows}, expected {exp}"
+                        )
+                    checked_wdt.append(f"panel_ovf={st.panel_wdt_overflows}")
+                if not checked_wdt:
+                    raise ValueError(
+                        f"{where}: assert_wdt requires at least one WDT predicate"
+                    )
+                detail = ", ".join(checked_wdt)
+            elif action == "assert_fc50":
+                st = sim.status()
+                checked_fc: list[str] = []
+                if "attached" in raw_step:
+                    exp = bool(raw_step["attached"])
+                    if st.fc50_attached != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: fc50_attached = {st.fc50_attached}, expected {exp}"
+                        )
+                    checked_fc.append(f"attached={st.fc50_attached}")
+                if "wait_active" in raw_step:
+                    exp = bool(raw_step["wait_active"])
+                    if st.fc50_wait_active != exp:
+                        raise ScriptAssertionError(
+                            f"{where}: fc50_wait_active = {st.fc50_wait_active}, expected {exp}"
+                        )
+                    checked_fc.append(f"wait={st.fc50_wait_active}")
+                if "min_cmd_count" in raw_step:
+                    lo = _require_int(raw_step, "min_cmd_count", where)
+                    if st.fc50_cmd_count < lo:
+                        raise ScriptAssertionError(
+                            f"{where}: fc50_cmd_count = {st.fc50_cmd_count}, expected >= {lo}"
+                        )
+                    checked_fc.append(f"cmds={st.fc50_cmd_count}>={lo}")
+                if not checked_fc:
+                    raise ValueError(
+                        f"{where}: assert_fc50 requires at least one FC-50 predicate"
+                    )
+                detail = ", ".join(checked_fc)
             elif action == "assert_lcd_region":
                 rect = _parse_rect(raw_step.get("rect"), where)
                 assert rect is not None

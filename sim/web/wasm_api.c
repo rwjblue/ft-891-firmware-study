@@ -140,11 +140,53 @@ WASM_EXPORT void wasm_turn_multi(uint32_t slot, int32_t delta)
     }
 }
 
+WASM_EXPORT void wasm_turn_enc3(uint32_t slot, int32_t delta)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_turn_enc3(b, delta);
+    }
+}
+
+WASM_EXPORT void wasm_set_af_pot(uint32_t slot, uint32_t val)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_af_pot(b, (uint8_t)(val & 0xffu));
+    }
+}
+
 WASM_EXPORT void wasm_set_ptt(uint32_t slot, int32_t mic_ptt, int32_t data_ptt)
 {
     struct ft891_board *b = slot_board(slot);
     if (b != NULL) {
         ft891_board_set_ptt(b, mic_ptt ? 1 : 0, data_ptt ? 1 : 0);
+    }
+}
+
+WASM_EXPORT void wasm_set_cw_key(uint32_t slot, int32_t dot, int32_t dash, int32_t tx_req)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_cw_key(b, dot ? 1 : 0, dash ? 1 : 0, tx_req ? 1 : 0);
+    }
+}
+
+WASM_EXPORT void wasm_set_fc50(uint32_t slot, int32_t attached, uint32_t wait_ms)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_fc50(b, attached ? 1 : 0, wait_ms);
+    }
+}
+
+WASM_EXPORT void wasm_set_wdt_timeout(uint32_t slot,
+                                      uint32_t main_timeout_ms,
+                                      uint32_t panel_timeout_ms)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b != NULL) {
+        ft891_board_set_wdt_timeout(b, main_timeout_ms, panel_timeout_ms);
     }
 }
 
@@ -293,5 +335,38 @@ WASM_EXPORT uint32_t wasm_get_dsp_field(uint32_t slot, uint32_t field_id)
             return s->width_code[field_id - 20u];
         }
         return 0u;
+    }
+}
+
+/*
+ * Compact board peripheral/watchdog/performance telemetry getter for JS:
+ *   0=main_wdt_kicks, 1=panel_wdt_kicks, 2=main_wdt_max_gap_ms,
+ *   3=panel_wdt_max_gap_ms, 4=main_wdt_overflows, 5=panel_wdt_overflows,
+ *   6=main_wdt_enabled, 7=panel_wdt_enabled, 8=fc50_attached,
+ *   9=fc50_wait_active, 10=fc50_cmd_count, 11=main_kinsns,
+ *   12=panel_kinsns, 13=panel_adc_an0
+ */
+WASM_EXPORT uint32_t wasm_get_board_field(uint32_t slot, uint32_t field_id)
+{
+    struct ft891_board *b = slot_board(slot);
+    if (b == NULL) {
+        return 0u;
+    }
+    switch (field_id) {
+    case 0u:  return b->main_mcu.wdt.kick_count;
+    case 1u:  return b->panel_mcu.wdt.kick_count;
+    case 2u:  return b->main_mcu.wdt.max_gap_ms;
+    case 3u:  return b->panel_mcu.wdt.max_gap_ms;
+    case 4u:  return b->main_mcu.wdt.overflow_count;
+    case 5u:  return b->panel_mcu.wdt.overflow_count;
+    case 6u:  return (b->main_mcu.wdt.tcsr & 0x20u) ? 1u : 0u;
+    case 7u:  return (b->panel_mcu.wdt.tcsr & 0x20u) ? 1u : 0u;
+    case 8u:  return b->fc50.attached;
+    case 9u:  return b->fc50.wait_active;
+    case 10u: return b->fc50.cmd_count;
+    case 11u: return (uint32_t)(b->main_mcu.cpu.insns / 1000u);
+    case 12u: return (uint32_t)(b->panel_mcu.cpu.insns / 1000u);
+    case 13u: return b->panel_adc_an0;
+    default:  return 0u;
     }
 }

@@ -42,6 +42,19 @@ struct ft891_sim_status {
     uint32_t fram_write_count;
     uint32_t sci5_tx_total;
     uint32_t sci4_panel_tx_total;
+    uint64_t main_insns;
+    uint64_t panel_insns;
+    uint32_t main_wdt_kicks;
+    uint32_t panel_wdt_kicks;
+    uint32_t main_wdt_max_gap_ms;
+    uint32_t panel_wdt_max_gap_ms;
+    uint32_t main_wdt_overflows;
+    uint32_t panel_wdt_overflows;
+    uint32_t fc50_cmd_count;
+    uint8_t main_wdt_enabled;
+    uint8_t panel_wdt_enabled;
+    uint8_t fc50_attached;
+    uint8_t fc50_wait_active;
 };
 
 struct ft891_sim_dsp_summary {
@@ -91,7 +104,14 @@ FT891_API int ft891_sim_step_ms(struct ft891_sim *sim, uint32_t ms);
 FT891_API void ft891_sim_set_key(struct ft891_sim *sim, uint32_t key_id, int pressed);
 FT891_API void ft891_sim_turn_main_dial(struct ft891_sim *sim, int32_t delta);
 FT891_API void ft891_sim_turn_multi(struct ft891_sim *sim, int32_t delta);
+FT891_API void ft891_sim_turn_enc3(struct ft891_sim *sim, int32_t delta);
+FT891_API void ft891_sim_set_af_pot(struct ft891_sim *sim, uint8_t val);
 FT891_API void ft891_sim_set_ptt(struct ft891_sim *sim, int mic_ptt, int data_ptt);
+FT891_API void ft891_sim_set_cw_key(struct ft891_sim *sim, int dot, int dash, int tx_req);
+FT891_API void ft891_sim_set_fc50(struct ft891_sim *sim, int attached, uint32_t wait_ms);
+FT891_API void ft891_sim_set_wdt_timeout(struct ft891_sim *sim,
+                                         uint32_t main_timeout_ms,
+                                         uint32_t panel_timeout_ms);
 FT891_API void ft891_sim_set_meters(struct ft891_sim *sim,
                                     uint8_t smeter_raw,
                                     uint8_t vdd_adc,

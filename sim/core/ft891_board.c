@@ -15,6 +15,11 @@
 #define IO_ADDRA       0xffff90u
 #define IO_ADDRH_LO    0xffff9fu
 #define IO_ADCSR       0xffffa0u
+#define IO_WDT_WRITE   0xffffa4u
+#define IO_WDT_TCSR    0xffffa4u
+#define IO_WDT_TCNT    0xffffa5u
+#define IO_WDT_RSTCSR  0xffffa6u
+#define IO_WDT_RSTCSR_R 0xffffa7u
 #define IO_TSTR        0xffffbcu
 #define IO_TIER_0      0xffffc4u
 #define IO_TPU_TCNT_1  0xffffd6u
@@ -38,12 +43,16 @@
 #define VEC_ERI5       222u
 #define VEC_RXI5       220u
 #define VEC_TXI5       221u
+#define VEC_RXI6       224u
+#define VEC_TXI6       225u
+#define VEC_ERI6       226u
 
 #define IPR_OFF_TPU0   0x0d4bu /* 0xfffd4b high nibble */
 #define IPR_OFF_TPU3   0x0d4cu /* 0xfffd4c low nibble */
 #define IPR_OFF_SCI2   0x0d56u /* 0xfffd56 high nibble */
 #define IPR_OFF_SCI4   0x0d57u /* 0xfffd57 high nibble */
 #define IPR_OFF_SCI5   0x0d61u /* 0xfffd61 low nibble */
+#define IPR_OFF_SCI6   0x0d62u /* 0xfffd62 high nibble */
 
 /* SCI register offsets from base */
 #define SCI_SMR        0u
@@ -69,6 +78,159 @@ static void zero_mem(void *p, size_t n)
     size_t i;
     for (i = 0; i < n; ++i) {
         b[i] = 0u;
+    }
+}
+
+static void wdt_reset_runtime(struct ft891_wdt *w)
+{
+    uint32_t timeout = w->timeout_ms;
+    zero_mem(w, sizeof(*w));
+    w->timeout_ms = timeout;
+}
+
+static int wdt_write16(struct ft891_mcu *m, uint32_t addr, uint16_t val)
+{
+    uint8_t hi = (uint8_t)(val >> 8);
+    uint8_t lo = (uint8_t)(val & 0xffu);
+    struct ft891_wdt *w = &m->wdt;
+
+    if (addr == IO_WDT_WRITE) {
+        if (hi == 0xa5u) {
+            if ((lo & 0x20u) != 0u && (w->tcsr & 0x20u) == 0u) {
+                w->ms_since_kick = 0u;
+            }
+            w->tcsr = lo;
+            m->io[IO_WDT_TCSR - FT891_IO_BASE] = lo;
+        } else if (hi == 0x5au) {
+            w->tcnt = lo;
+            w->kick_count++;
+            w->ms_since_kick = 0u;
+            m->io[IO_WDT_TCNT - FT891_IO_BASE] = lo;
+        }
+        return 1;
+    }
+    if (addr == IO_WDT_RSTCSR) {
+        if (hi == 0xa5u) {
+            if ((lo & 0x80u) == 0u) {
+                w->rstcsr &= 0x7fu;
+            }
+        } else if (hi == 0x5au) {
+            w->rstcsr = (uint8_t)((w->rstcsr & 0x80u) | (lo & 0x60u));
+        }
+        m->io[IO_WDT_RSTCSR_R - FT891_IO_BASE] = w->rstcsr;
+        return 1;
+    }
+    return 0;
+}
+
+static int wdt_tick_ms(struct ft891_mcu *m)
+{
+    struct ft891_wdt *w = &m->wdt;
+    if ((w->tcsr & 0x20u) == 0u) {
+        return 0;
+    }
+    w->ms_since_kick++;
+    if (w->ms_since_kick > w->max_gap_ms) {
+        w->max_gap_ms = w->ms_since_kick;
+    }
+    if (w->timeout_ms > 0u && w->ms_since_kick >= w->timeout_ms) {
+        w->overflow_count++;
+        m->cpu.status = H8SX_FAULT_WDT;
+        m->cpu.fault_pc = m->cpu.pc;
+        m->cpu.fault_word = 0u;
+        return -1;
+    }
+    return 0;
+}
+
+static void fc50_reset_runtime(struct ft891_fc50 *f)
+{
+    uint8_t attached = f->attached;
+    uint32_t wait_ms = f->wait_ms;
+    zero_mem(f, sizeof(*f));
+    f->attached = attached;
+    f->wait_ms = wait_ms;
+}
+
+static void fc50_push_tx(struct ft891_fc50 *f, uint8_t b)
+{
+    if (f->tx_count >= FT891_FC50_FIFO_SIZE) {
+        return;
+    }
+    f->tx_fifo[f->tx_tail] = b;
+    f->tx_tail = (uint16_t)((f->tx_tail + 1u) % FT891_FC50_FIFO_SIZE);
+    f->tx_count++;
+}
+
+static int fc50_pop_tx(struct ft891_fc50 *f, uint8_t *out)
+{
+    if (f->tx_count == 0u) {
+        return 0;
+    }
+    *out = f->tx_fifo[f->tx_head];
+    f->tx_head = (uint16_t)((f->tx_head + 1u) % FT891_FC50_FIFO_SIZE);
+    f->tx_count--;
+    return 1;
+}
+
+static void fc50_rx_byte(struct ft891_fc50 *f, uint8_t b)
+{
+    if (!f->attached) {
+        return;
+    }
+    if (f->rx_len == 0u) {
+        if (b == 0xffu) {
+            return; /* wake byte */
+        }
+        if ((b & 0xf0u) != 0xf0u) {
+            return;
+        }
+    }
+    f->rx_buf[f->rx_len++] = b;
+    if (f->rx_len < 3u) {
+        return;
+    }
+
+    f->rx_len = 0u;
+    f->last_cmd = f->rx_buf[0];
+    f->cmd_count++;
+
+    switch (f->last_cmd) {
+    case 0xf0u:
+    case 0xf2u:
+        /* Busy / WAIT ack (0xa0) followed after wait_ms by ready/done (0xa1) */
+        fc50_push_tx(f, 0xa0u);
+        if (f->wait_ms == 0u) {
+            f->wait_active = 0u;
+            f->pending_done_ms = 0u;
+            fc50_push_tx(f, 0xa1u);
+        } else {
+            f->wait_active = 1u;
+            f->pending_done_ms = f->wait_ms;
+        }
+        break;
+    case 0xf1u:
+    case 0xf3u:
+        f->wait_active = 0u;
+        f->pending_done_ms = 0u;
+        fc50_push_tx(f, 0xa1u);
+        break;
+    default:
+        break;
+    }
+}
+
+static void fc50_tick_ms(struct ft891_fc50 *f)
+{
+    if (!f->attached || !f->wait_active) {
+        return;
+    }
+    if (f->pending_done_ms > 0u) {
+        f->pending_done_ms--;
+    }
+    if (f->pending_done_ms == 0u) {
+        f->wait_active = 0u;
+        fc50_push_tx(f, 0xa1u);
     }
 }
 
@@ -298,6 +460,10 @@ static struct ft891_sci *find_main_sci(struct ft891_board *b, uint32_t addr, uin
         *off = addr - b->main_sci4.base_addr;
         return &b->main_sci4;
     }
+    if (addr >= b->main_sci6.base_addr && addr < b->main_sci6.base_addr + 7u) {
+        *off = addr - b->main_sci6.base_addr;
+        return &b->main_sci6;
+    }
     return NULL;
 }
 
@@ -372,21 +538,32 @@ static uint8_t main_read8(void *ctx, uint32_t addr)
             return v;
         }
         case IO_PORT2: {
-            /* Active-low MIC PTT (bit 7), DATA PTT (bit 4), CW key (bits 2,3,6) */
+            /* Active-low MIC PTT (bit 7), TX-REQ (bit 6), DATA PTT (bit 4),
+             * CW dot / straight key (bit 3), CW dash (bit 2). */
             uint8_t v = 0xffu;
             if (b->mic_ptt) {
                 v &= (uint8_t)~0x80u;
             }
+            if (b->tx_req) {
+                v &= (uint8_t)~0x40u;
+            }
             if (b->data_ptt) {
                 v &= (uint8_t)~0x10u;
+            }
+            if (b->cw_dot) {
+                v &= (uint8_t)~0x08u;
+            }
+            if (b->cw_dash) {
+                v &= (uint8_t)~0x04u;
             }
             return v;
         }
         case IO_PORTB:
             return 0xffu; /* active-low keypad/strap bits idle high */
         case IO_PORTI:
-            /* Bit 0=1 (no SWR/thermal fault), bit 1=0 (VOX idle), bit 2=1 (no ext tuner) */
-            return 0xfdu;
+            /* Bit 0=1 (no SWR/thermal fault), bit 1=0 (VOX idle),
+             * bit 2=0 when external FC-50 tuner is attached (1 = none). */
+            return b->fc50.attached ? 0xf9u : 0xfdu;
         case IO_PORTF: {
             uint8_t pfdr = m->io[IO_PFDR - FT891_IO_BASE];
             uint8_t v = (uint8_t)((pfdr & (uint8_t)~FT891_FRAM_PIN_MISO)
@@ -446,6 +623,17 @@ static void main_write8(void *ctx, uint32_t addr, uint8_t val)
             break;
         }
     }
+}
+
+static void main_write16(void *ctx, uint32_t addr, uint16_t val)
+{
+    struct ft891_board *b = (struct ft891_board *)ctx;
+    addr &= 0x00ffffffu;
+    if (wdt_write16(&b->main_mcu, addr, val)) {
+        return;
+    }
+    main_write8(ctx, addr, (uint8_t)(val >> 8));
+    main_write8(ctx, (addr + 1u) & 0x00ffffffu, (uint8_t)(val & 0xffu));
 }
 
 static uint8_t panel_read8(void *ctx, uint32_t addr)
@@ -549,10 +737,27 @@ static void panel_write8(void *ctx, uint32_t addr, uint8_t val)
         case IO_TPU_TCNT_2 + 1u:
             b->enc2_count = (uint16_t)((b->enc2_count & 0xff00u) | val);
             break;
+        case IO_PANEL_ENC3:
+            b->enc3_count = (uint16_t)((b->enc3_count & 0x00ffu) | ((uint16_t)val << 8));
+            break;
+        case IO_PANEL_ENC3 + 1u:
+            b->enc3_count = (uint16_t)((b->enc3_count & 0xff00u) | val);
+            break;
         default:
             break;
         }
     }
+}
+
+static void panel_write16(void *ctx, uint32_t addr, uint16_t val)
+{
+    struct ft891_board *b = (struct ft891_board *)ctx;
+    addr &= 0x00ffffffu;
+    if (wdt_write16(&b->panel_mcu, addr, val)) {
+        return;
+    }
+    panel_write8(ctx, addr, (uint8_t)(val >> 8));
+    panel_write8(ctx, (addr + 1u) & 0x00ffffffu, (uint8_t)(val & 0xffu));
 }
 
 void ft891_board_init(struct ft891_board *b)
@@ -575,6 +780,10 @@ void ft891_board_init(struct ft891_board *b)
     sci_init(&b->panel_sci4, 0xfffe90u, VEC_ERI4, VEC_RXI4, VEC_TXI4, IPR_OFF_SCI4, 4u);
     sci_init(&b->main_sci2, 0xffff60u, VEC_ERI2, VEC_RXI2, VEC_TXI2, IPR_OFF_SCI2, 4u);
     sci_init(&b->main_sci4, 0xfffe90u, VEC_ERI4, VEC_RXI4, VEC_TXI4, IPR_OFF_SCI4, 4u);
+    sci_init(&b->main_sci6, 0xfff610u, VEC_ERI6, VEC_RXI6, VEC_TXI6, IPR_OFF_SCI6, 4u);
+
+    b->fc50.attached = 0u;
+    b->fc50.wait_ms = 250u;
 
     b->dc_power_good = 1u;
     b->adc_vdd = 0x8au;       /* ~13.8V with factory default calibration */
@@ -597,9 +806,11 @@ void ft891_board_init(struct ft891_board *b)
         mbus.ctx = b;
         mbus.read8 = main_read8;
         mbus.write8 = main_write8;
+        mbus.write16 = main_write16;
         pbus.ctx = b;
         pbus.read8 = panel_read8;
         pbus.write8 = panel_write8;
+        pbus.write16 = panel_write16;
         h8sx_init(&b->main_mcu.cpu, mbus);
         h8sx_init(&b->panel_mcu.cpu, pbus);
     }
@@ -615,9 +826,11 @@ void ft891_board_rewire_bus(struct ft891_board *b)
     b->main_mcu.cpu.bus.ctx = b;
     b->main_mcu.cpu.bus.read8 = main_read8;
     b->main_mcu.cpu.bus.write8 = main_write8;
+    b->main_mcu.cpu.bus.write16 = main_write16;
     b->panel_mcu.cpu.bus.ctx = b;
     b->panel_mcu.cpu.bus.read8 = panel_read8;
     b->panel_mcu.cpu.bus.write8 = panel_write8;
+    b->panel_mcu.cpu.bus.write16 = panel_write16;
 }
 
 void ft891_board_load_main_flash(struct ft891_board *b, const uint8_t *buf, size_t len)
@@ -662,6 +875,10 @@ void ft891_board_reset(struct ft891_board *b)
     sci_reset(&b->panel_sci4);
     sci_reset(&b->main_sci2);
     sci_reset(&b->main_sci4);
+    sci_reset(&b->main_sci6);
+    wdt_reset_runtime(&b->main_mcu.wdt);
+    wdt_reset_runtime(&b->panel_mcu.wdt);
+    fc50_reset_runtime(&b->fc50);
 
     b->cat_out_head = 0u;
     b->cat_out_tail = 0u;
@@ -679,9 +896,11 @@ void ft891_board_reset(struct ft891_board *b)
         mbus.ctx = b;
         mbus.read8 = main_read8;
         mbus.write8 = main_write8;
+        mbus.write16 = main_write16;
         pbus.ctx = b;
         pbus.read8 = panel_read8;
         pbus.write8 = panel_write8;
+        pbus.write16 = panel_write16;
         h8sx_init(&b->main_mcu.cpu, mbus);
         h8sx_init(&b->panel_mcu.cpu, pbus);
     }
@@ -715,6 +934,13 @@ static void pump_wires(struct ft891_board *b)
             b->cat_out_tail = (uint16_t)((b->cat_out_tail + 1u) % FT891_CAT_FIFO_SIZE);
             b->cat_out_count++;
         }
+    }
+    /* MAIN SCI6 <-> Virtual FC-50 external tuner */
+    while (sci_pop_tx(&b->main_sci6, &byte_val)) {
+        fc50_rx_byte(&b->fc50, byte_val);
+    }
+    while (fc50_pop_tx(&b->fc50, &byte_val)) {
+        (void)sci_push_rx(&b->main_sci6, byte_val);
     }
 }
 
@@ -824,6 +1050,7 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
             sci_service(&b->main_mcu, &b->main_sci5);
             sci_service(&b->main_mcu, &b->main_sci2);
             sci_service(&b->main_mcu, &b->main_sci4);
+            sci_service(&b->main_mcu, &b->main_sci6);
             sci_service(&b->panel_mcu, &b->panel_sci4);
             if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
                 return -1;
@@ -831,6 +1058,14 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
         }
 
         b->sim_ms++;
+        fc50_tick_ms(&b->fc50);
+        {
+            int main_wdt_fault = wdt_tick_ms(&b->main_mcu);
+            int panel_wdt_fault = wdt_tick_ms(&b->panel_mcu);
+            if (main_wdt_fault != 0 || panel_wdt_fault != 0) {
+                return -1;
+            }
+        }
     }
 
     return 0;
@@ -860,10 +1095,49 @@ void ft891_board_turn_multi(struct ft891_board *b, int32_t delta)
     b->enc2_count = (uint16_t)(b->enc2_count - (uint16_t)((uint32_t)delta * 4u));
 }
 
+void ft891_board_turn_enc3(struct ft891_board *b, int32_t delta)
+{
+    b->enc3_count = (uint16_t)(b->enc3_count + (uint16_t)(uint32_t)delta);
+}
+
+void ft891_board_set_af_pot(struct ft891_board *b, uint8_t val)
+{
+    b->panel_adc_an0 = val;
+}
+
 void ft891_board_set_ptt(struct ft891_board *b, int mic_ptt, int data_ptt)
 {
     b->mic_ptt = mic_ptt ? 1u : 0u;
     b->data_ptt = data_ptt ? 1u : 0u;
+}
+
+void ft891_board_set_cw_key(struct ft891_board *b, int dot, int dash, int tx_req)
+{
+    b->cw_dot = dot ? 1u : 0u;
+    b->cw_dash = dash ? 1u : 0u;
+    b->tx_req = tx_req ? 1u : 0u;
+}
+
+void ft891_board_set_fc50(struct ft891_board *b, int attached, uint32_t wait_ms)
+{
+    b->fc50.attached = attached ? 1u : 0u;
+    b->fc50.wait_ms = wait_ms;
+    if (!b->fc50.attached) {
+        b->fc50.rx_len = 0u;
+        b->fc50.wait_active = 0u;
+        b->fc50.pending_done_ms = 0u;
+        b->fc50.tx_head = 0u;
+        b->fc50.tx_tail = 0u;
+        b->fc50.tx_count = 0u;
+    }
+}
+
+void ft891_board_set_wdt_timeout(struct ft891_board *b,
+                                 uint32_t main_timeout_ms,
+                                 uint32_t panel_timeout_ms)
+{
+    b->main_mcu.wdt.timeout_ms = main_timeout_ms;
+    b->panel_mcu.wdt.timeout_ms = panel_timeout_ms;
 }
 
 void ft891_board_set_meters(struct ft891_board *b,
