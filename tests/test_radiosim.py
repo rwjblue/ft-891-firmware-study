@@ -457,6 +457,30 @@ class RadioSimTests(unittest.TestCase):
             self.assertEqual(out_m[0x10], 0x22)
             self.assertEqual(out_p, bytes(panel_img))
 
+    def test_snapshot_and_restore_across_instances(self) -> None:
+        main_img, panel_img = _build_synthetic_pair()
+        with RadioSim(main_img, panel_img) as sim1:
+            sim1.step_ms(10)
+            self.assertEqual(sim1.status().sim_ms, 10)
+            snap = sim1.snapshot()
+            self.assertGreater(len(snap), 700_000)
+            # Mutate sim1 after snapshot
+            sim1.step_ms(15)
+            self.assertEqual(sim1.status().sim_ms, 25)
+            self.assertEqual(sim1.cat("A;", wait_ms=20), "B<")
+
+        # Restore into a brand-new RadioSim after sim1 is destroyed (proves bus ctx rewired)
+        with RadioSim() as sim2:
+            with self.assertRaises(ValueError):
+                sim2.restore(b"short")
+            with self.assertRaises(ValueError):
+                sim2.read_main_ram_bytes(0xFF2449, -1)
+            sim2.restore(snap)
+            self.assertEqual(sim2.status().sim_ms, 10)
+            self.assertEqual(sim2.read_main_ram_bytes(0xFF2449, 1), bytes([138]))
+            self.assertEqual(sim2.cat("C;", wait_ms=20), "D<")
+            self.assertEqual(sim2.status().sim_ms, 30)
+
 
 if __name__ == "__main__":
     unittest.main()

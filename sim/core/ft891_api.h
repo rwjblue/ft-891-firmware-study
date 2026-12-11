@@ -123,6 +123,11 @@ FT891_API size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
                                        struct ft891_sim_dsp_cmd *out,
                                        size_t max_entries);
 
+/* Full board state snapshot/restore for fast isolated test resets. */
+FT891_API size_t ft891_sim_state_size(void);
+FT891_API size_t ft891_sim_snapshot(const struct ft891_sim *sim, uint8_t *out, size_t len);
+FT891_API int ft891_sim_restore(struct ft891_sim *sim, const uint8_t *buf, size_t len);
+
 #ifdef __cplusplus
 }
 #endif
