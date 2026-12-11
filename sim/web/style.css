@@ -2211,8 +2211,747 @@ select {
   color: var(--muted);
 }
 
+/* ── Simulator Phase 1: Mode Bar, Shared FT-891 Faceplate & Rotary Knobs ─ */
+.mode-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.mode-segmented {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  background: #080d16;
+  border: 1px solid var(--border-hi);
+  gap: 3px;
+}
+
+.mode-seg {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: 0.83rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s, border-color 0.14s;
+}
+
+.mode-seg:hover {
+  color: var(--text);
+}
+
+.mode-seg.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(34, 211, 238, 0.16));
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #e0f2fe;
+}
+
+.compare-options {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.06);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+}
+
+.compare-options.hidden,
+.hidden {
+  display: none !important;
+}
+
+.toolbar-spacer {
+  flex: 1 1 auto;
+}
+
+.runtime-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.radio-stage {
+  margin-bottom: 16px;
+}
+
+.radio-stage .radios-grid {
+  margin-bottom: 12px;
+}
+
+.radios-grid.single {
+  grid-template-columns: minmax(0, 960px);
+  justify-content: center;
+}
+
+.radios-grid.single .lcd-bezel canvas {
+  max-width: 672px;
+}
+
+.lcd-canvas-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 512px;
+  display: flex;
+  justify-content: center;
+}
+
+.radios-grid.single .lcd-canvas-wrap {
+  max-width: 672px;
+}
+
+.lcd-softkey-hotspots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24%;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  padding: 0 2px 2px;
+}
+
+.lcd-hotspot {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.lcd-hotspot span {
+  opacity: 0;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(7, 10, 16, 0.85);
+  color: var(--accent);
+  transform: translateY(-75%);
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+
+.lcd-hotspot:hover,
+.lcd-hotspot:focus-visible {
+  border-color: rgba(56, 189, 248, 0.75);
+  background: rgba(56, 189, 248, 0.14);
+  outline: none;
+}
+
+.lcd-hotspot:hover span,
+.lcd-hotspot:focus-visible span {
+  opacity: 1;
+}
+
+.lcd-hotspot.active {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.25);
+}
+
+/* Unified Shared FT-891 Control Deck */
+.shared-deck {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px 18px 14px;
+  background: linear-gradient(180deg, #111927 0%, #0d1420 100%);
+  border-color: var(--border-hi);
+}
+
+.chord-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fde68a;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.fp-softkey-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(34, 49, 73, 0.75);
+}
+
+.fp-shift-cluster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(72px, auto));
+  gap: 6px;
+}
+
+.fp-lcd-aligned-keys {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.fp-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 40px;
+  padding: 6px 10px;
+  transition: border-color 0.12s, background 0.12s, color 0.12s, box-shadow 0.12s;
+}
+
+.fp-main {
+  line-height: 1.1;
+}
+
+.fp-sub {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #93c5fd;
+  opacity: 0.85;
+  line-height: 1;
+}
+
+.fp-sub.empty {
+  display: none;
+}
+
+.fp-btn.mod-enhanced {
+  border-color: rgba(56, 189, 248, 0.34);
+}
+
+.fp-btn.mod-enhanced .fp-sub {
+  color: #fcd34d;
+}
+
+.fp-btn-oneshot {
+  border-style: dashed;
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+  color: #fde68a;
+}
+
+.fp-btn-oneshot:hover {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.15);
+}
+
+.fp-btn-quick {
+  background: #131d2d;
+  border-color: #2b3e5c;
+  color: #cbd5e1;
+}
+
+.fp-btn-ptt {
+  border-color: rgba(248, 113, 113, 0.45);
+  background: rgba(127, 29, 29, 0.28);
+  color: #fecaca;
+}
+
+.fp-btn-ptt:hover {
+  border-color: var(--danger);
+  background: rgba(127, 29, 29, 0.45);
+}
+
+.fp-btn.pressed {
+  background: var(--accent);
+  color: #04131e;
+  border-color: var(--accent);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+}
+
+.fp-btn.pressed .fp-sub {
+  color: #04131e;
+}
+
+.fp-btn.latched {
+  background: #4a2a06;
+  color: #fde68a;
+  border-color: var(--amber);
+  border-style: solid;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+}
+
+.fp-btn.latched .fp-sub {
+  color: #fef3c7;
+}
+
+.front-panel.shift-f-active [data-control-id="a"] .fp-sub:not(.empty),
+.front-panel.shift-f-active [data-control-id="b"] .fp-sub:not(.empty),
+.front-panel.shift-f-active [data-control-id="c"] .fp-sub:not(.empty),
+.front-panel.shift-f-active [data-control-id="clar"] .fp-sub:not(.empty),
+.front-panel.shift-f-active [data-control-id="qmb"] .fp-sub:not(.empty),
+.front-panel.shift-f-active .rotary-multi .fp-sub:not(.empty) {
+  background: var(--amber);
+  color: #1c1002;
+  padding: 1px 5px;
+  border-radius: 3px;
+  opacity: 1;
+}
+
+.front-panel.shift-fast-active [data-control-id="band"] .fp-sub:not(.empty) {
+  background: var(--accent);
+  color: #04131e;
+  padding: 1px 5px;
+  border-radius: 3px;
+  opacity: 1;
+}
+
+/* Main 3-Column FT-891 Deck: VFO | Keys | MULTI */
+.fp-deck-main {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+}
+
+.fp-center-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fp-center-keys .key-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.fp-center-keys .fp-btn {
+  min-width: 66px;
+}
+
+/* Tactile Rotary Knob Widgets */
+.rotary-widget {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(7, 10, 16, 0.52);
+  border: 1px solid var(--border);
+  user-select: none;
+  touch-action: none;
+}
+
+.rotary-widget.mod-enhanced {
+  border-color: rgba(56, 189, 248, 0.34);
+}
+
+.rotary-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rotary-label {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.rotary-body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rotary-step {
+  min-width: 30px;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+}
+
+.rotary-dial {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 35% 30%, #24334a 0%, #101723 68%, #070b12 100%);
+  border: 2px solid #354c6e;
+  box-shadow:
+    inset 0 2px 5px rgba(255, 255, 255, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  transition: border-color 0.14s, box-shadow 0.14s;
+}
+
+.rotary-dial:hover,
+.rotary-dial:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.rotary-dial.dragging {
+  cursor: grabbing;
+  border-color: var(--accent);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.45);
+}
+
+.rotary-dial.knob-spinning {
+  border-color: var(--amber);
+  box-shadow: 0 0 16px rgba(245, 158, 11, 0.48);
+}
+
+.rotary-ring {
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    rgba(148, 163, 184, 0.16) 0deg 4deg,
+    transparent 4deg 15deg
+  );
+  transform: rotate(var(--dial-angle, 0deg));
+  transition: transform 0.08s linear;
+  pointer-events: none;
+}
+
+.rotary-marker {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+
+.rotary-cap {
+  position: relative;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #0d1522;
+  border: 1px solid #2b3e5c;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.rotary-push-btn {
+  position: relative;
+  z-index: 2;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid #354c6e;
+  background: radial-gradient(circle at 40% 35%, #1d2b40 0%, #0d1522 100%);
+  color: #e0f2fe;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s;
+}
+
+.rotary-push-btn:hover {
+  border-color: var(--accent);
+  background: #1b2c44;
+}
+
+.rotary-push-btn.pressed {
+  background: var(--accent);
+  color: #04131e;
+  border-color: var(--accent);
+  transform: scale(0.94);
+}
+
+.rotary-push-btn.latched {
+  background: #4a2a06;
+  color: #fde68a;
+  border-color: var(--amber);
+}
+
+.rotary-cue {
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+/* Instant Control Inspector Strip */
+.control-inspector {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(7, 10, 16, 0.62);
+  border: 1px solid rgba(34, 49, 73, 0.9);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inspector-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+}
+
+.keycap-badge {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  color: #bae6fd;
+}
+
+.inspector-gesture {
+  margin-left: auto;
+}
+
+.inspector-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  font-size: 0.8rem;
+  color: #cbd5e1;
+}
+
+.inspector-col {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  line-height: 1.4;
+}
+
+.inspector-tag {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.inspector-tag.tag-stock {
+  background: #1f2c40;
+  color: #cbd5e1;
+}
+
+.inspector-tag.tag-patched {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.kbd-hint-strip {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(34, 49, 73, 0.6);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.kbd-hint-strip kbd {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #162032;
+  border: 1px solid #304463;
+  color: #e2e8f0;
+}
+
+/* Guided Demo Header Alignment */
+.guided-head {
+  justify-content: space-between;
+}
+
+.guided-head > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+/* Simulated Signals Panel & Collapsible Bench Tools */
+.signals-panel {
+  margin-bottom: 14px;
+}
+
+.signals-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.signals-head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+}
+
+.sliders-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+  margin-bottom: 0;
+}
+
+.bench-drawer {
+  padding: 14px 18px;
+}
+
+.bench-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.92rem;
+}
+
+.bench-summary::-webkit-details-marker {
+  display: none;
+}
+
+.bench-summary::after {
+  content: "▸";
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+
+.bench-drawer[open] .bench-summary::after {
+  content: "▾";
+}
+
+.bench-body {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.bench-dsp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bench-dsp-title {
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.bench-dsp-block .dsp-strip {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+
+.bench-tools-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* Per-Unit Compact Controls (when Separate Controls enabled in Compare mode) */
+.per-unit-controls {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.per-unit-controls .fp-deck-main {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.per-unit-controls .rotary-widget {
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.per-unit-controls .rotary-dial {
+  width: 56px;
+  height: 56px;
+}
+
+.per-unit-controls .rotary-push-btn,
+.per-unit-controls .rotary-cap {
+  width: 32px;
+  height: 32px;
+  font-size: 0.56rem;
+}
+
+.per-unit-controls .rotary-cue {
+  display: none;
+}
+
 /* ── Responsive ────────────────────────────────────────────────────────── */
 @media (max-width: 1080px) {
+  .fp-deck-main {
+    grid-template-columns: 1fr;
+  }
+  .fp-softkey-bar {
+    grid-template-columns: 1fr;
+  }
+  .inspector-compare,
+  .sliders-grid,
+  .bench-dsp-grid,
+  .bench-tools-row {
+    grid-template-columns: 1fr;
+  }
+  .inspector-gesture {
+    margin-left: 0;
+  }
   .section-head-row,
   .page-header-row,
   .next-steps-banner,

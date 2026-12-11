@@ -32,6 +32,13 @@ import {
   loadCachedFirmware,
   saveCachedFirmware,
 } from "./fw_cache.js";
+import {
+  KEY_IDS,
+  ONE_SHOT_F_TARGETS,
+  ONE_SHOT_FAST_TARGETS,
+  getControlInfo,
+  mapKeyboardEvent,
+} from "./controls_meta.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -484,9 +491,72 @@ async function testFwCache() {
   assert.equal(mockIdb.storeData.size, 0);
 }
 
+function testControlsMetaAndKeyboard() {
+  const rec = new Set(DISTRIBUTION_PRESETS[0].patchIds);
+  const empty = new Set();
+
+  // Dynamic mod-aware labels & inspector copy
+  const bandPatched = getControlInfo("band", rec);
+  assert.equal(bandPatched.modEnhanced, true);
+  assert.equal(bandPatched.sublabel, "↑ / FAST+↓");
+  assert.equal(bandPatched.fastSublabel, "BAND ↓");
+  assert.match(bandPatched.patched, /Band Up/);
+
+  const bandStock = getControlInfo("band", empty);
+  assert.equal(bandStock.modEnhanced, false);
+  assert.equal(bandStock.sublabel, "BAND/MODE");
+
+  const multiPatched = getControlInfo("multi", rec);
+  assert.equal(multiPatched.shiftSublabel, "RF PWR");
+  assert.match(multiPatched.patched, /IF Width/);
+
+  const qmbPatched = getControlInfo("qmb", rec);
+  assert.equal(qmbPatched.shiftSublabel, "PROF");
+  const clarPatched = getControlInfo("clar", rec);
+  assert.equal(clarPatched.shiftSublabel, "PG2");
+  assert.equal(getControlInfo("a", rec).shiftSublabel, "KEY");
+  assert.equal(getControlInfo("b", rec).shiftSublabel, "PWR");
+  assert.equal(getControlInfo("c", rec).shiftSublabel, "BFO");
+
+  // One-shot chord target sets
+  assert.equal(ONE_SHOT_F_TARGETS.has(KEY_IDS.A), true);
+  assert.equal(ONE_SHOT_F_TARGETS.has(KEY_IDS.QMB), true);
+  assert.equal(ONE_SHOT_FAST_TARGETS.has(KEY_IDS.BAND), true);
+
+  // Keyboard mapping: normal radio keys, dials, PTT, and input guards
+  assert.deepEqual(mapKeyboardEvent({ code: "KeyF" }), { type: "key", keyId: KEY_IDS.F, controlId: "f" });
+  assert.deepEqual(mapKeyboardEvent({ code: "KeyA" }), { type: "key", keyId: KEY_IDS.A, controlId: "a" });
+  assert.deepEqual(mapKeyboardEvent({ code: "KeyD" }), { type: "key", keyId: KEY_IDS.BAND, controlId: "band" });
+  assert.deepEqual(mapKeyboardEvent({ code: "ArrowLeft" }), { type: "vfo", delta: -4 });
+  assert.deepEqual(mapKeyboardEvent({ code: "ArrowRight", shiftKey: true }), { type: "vfo", delta: 12 });
+  assert.deepEqual(mapKeyboardEvent({ code: "ArrowUp" }), { type: "multi", detent: 1 });
+  assert.deepEqual(mapKeyboardEvent({ code: "Space" }), { type: "ptt" });
+  assert.deepEqual(mapKeyboardEvent({ code: "Escape" }), { type: "release-all" });
+  assert.deepEqual(mapKeyboardEvent({ code: "Enter", target: { tagName: "BODY" } }), {
+    type: "key",
+    keyId: KEY_IDS.MULTI_PUSH,
+    controlId: "multi",
+  });
+  // Must ignore text inputs, focused buttons on Enter, and OS shortcut chords on keydown
+  assert.equal(mapKeyboardEvent({ code: "KeyF", target: { tagName: "INPUT" } }), null);
+  assert.equal(mapKeyboardEvent({ code: "KeyA", ctrlKey: true }), null);
+  assert.equal(mapKeyboardEvent({ code: "KeyF", metaKey: true }), null);
+  assert.equal(mapKeyboardEvent({ code: "Enter", target: { tagName: "BUTTON" } }), null);
+  // Keyup release mapping must ignore focus and modifier changes so held keys never stick
+  assert.deepEqual(
+    mapKeyboardEvent({ code: "KeyF", ctrlKey: true, target: { tagName: "INPUT" } }, { ignoreContext: true }),
+    { type: "key", keyId: KEY_IDS.F, controlId: "f" }
+  );
+  assert.deepEqual(
+    mapKeyboardEvent({ code: "Space", metaKey: true, target: { tagName: "INPUT" } }, { ignoreContext: true }),
+    { type: "ptt" }
+  );
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
 testCatalogAndBundledPatches();
 await testFwCache();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, and fw_cache tests passed");
+testControlsMetaAndKeyboard();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, and controls_meta tests passed");

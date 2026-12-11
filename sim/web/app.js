@@ -1,6 +1,7 @@
 /**
  * Interactive FT-891 Open Firmware showcase + Dual-MCU WebAssembly simulator.
- * Runs two independent FT-891 boards (Stock vs. Patched) 100% locally in browser memory.
+ * Runs real FT-891 MAIN + PANEL firmware 100% locally in browser memory,
+ * defaulting to Patched Radio solo mode with an instant Compare vs. Stock switch.
  * Clean-room MIT implementation.
  */
 
@@ -15,6 +16,13 @@ import {
   resolveSelectionFromQuery,
   fetchCatalogPatchJson,
 } from "./catalog.js";
+import {
+  KEY_IDS,
+  ONE_SHOT_F_TARGETS,
+  ONE_SHOT_FAST_TARGETS,
+  getControlInfo,
+  mapKeyboardEvent,
+} from "./controls_meta.js";
 
 const LCD_W = 160;
 const LCD_H = 48;
@@ -40,26 +48,6 @@ const DSP_MODE_NAMES = {
   9: "DATA-U",
 };
 
-const KEY_LAYOUT = [
-  [
-    { id: 1, label: "[F]" },
-    { id: 2, label: "[A]" },
-    { id: 3, label: "[B]" },
-    { id: 5, label: "[C]" },
-    { id: 4, label: "CLAR" },
-    { id: 0, label: "MULTI" },
-  ],
-  [
-    { id: 11, label: "BAND/MODE" },
-    { id: 9, label: "V/M" },
-    { id: 10, label: "A/B" },
-    { id: 12, label: "FAST" },
-    { id: 6, label: "QMB" },
-    { id: 7, label: "M→A" },
-    { id: 8, label: "A→M" },
-  ],
-];
-
 const state = {
   wasm: null,
   memory: null,
@@ -79,6 +67,14 @@ const state = {
   prebuiltMain: null,
   prebuiltPanel: null,
   hasPatched: false,
+  viewMode: "patched", // "patched" | "both" | "stock"
+  pendingAutoReboot: false,
+  inspectedControlId: null,
+  dialAngles: {
+    shared: { vfo: 0, multi: 0 },
+    0: { vfo: 0, multi: 0 },
+    1: { vfo: 0, multi: 0 },
+  },
   booting: false,
   running: false,
   paused: false,
@@ -86,8 +82,32 @@ const state = {
   lastFrameTs: 0,
   pendingSimMs: 0,
   slots: [
-    { active: false, ptt: false, latched: new Set(), pointerCounts: new Map(), scheduledReleases: [], scheduledActions: [] },
-    { active: false, ptt: false, latched: new Set(), pointerCounts: new Map(), scheduledReleases: [], scheduledActions: [] },
+    {
+      active: false,
+      ptt: false,
+      pttLatched: false,
+      keyboardPtt: false,
+      oneShotKeyId: null,
+      latchGen: new Map(),
+      latched: new Set(),
+      keyboardHeld: new Set(),
+      pointerCounts: new Map(),
+      scheduledReleases: [],
+      scheduledActions: [],
+    },
+    {
+      active: false,
+      ptt: false,
+      pttLatched: false,
+      keyboardPtt: false,
+      oneShotKeyId: null,
+      latchGen: new Map(),
+      latched: new Set(),
+      keyboardHeld: new Set(),
+      pointerCounts: new Map(),
+      scheduledReleases: [],
+      scheduledActions: [],
+    },
   ],
 };
 
@@ -154,40 +174,170 @@ function appendCatLog(line) {
   el.scrollTop = el.scrollHeight;
 }
 
+function usingSharedDeck() {
+  return state.viewMode !== "both" || $("chk-sync").checked;
+}
+
 function targetSlots(originSlot) {
-  if ($("chk-sync").checked && state.slots[0].active && state.slots[1].active) {
+  if (originSlot === "shared") {
+    if (state.viewMode === "stock") {
+      return state.slots[0].active ? [0] : [];
+    }
+    if (state.viewMode === "patched") {
+      return state.slots[1].active ? [1] : [];
+    }
+    return [0, 1].filter((s) => state.slots[s].active);
+  }
+  if (state.viewMode === "both" && $("chk-sync").checked && state.slots[0].active && state.slots[1].active) {
     return [0, 1];
   }
-  return [originSlot];
+  return state.slots[originSlot]?.active ? [originSlot] : [];
+}
+
+function isKeyPressedOnSlot(slot, keyId) {
+  const st = state.slots[slot];
+  if (!st || !st.active) return false;
+  return (
+    st.latched.has(keyId) ||
+    st.keyboardHeld.has(keyId) ||
+    (st.pointerCounts.get(keyId) || 0) > 0 ||
+    st.scheduledReleases.some((r) => r.keyId === keyId)
+  );
 }
 
 function syncKeyState(slot, keyId) {
   if (!state.wasm || !state.slots[slot].active) return;
+  state.wasm.wasm_set_key(slot, keyId, isKeyPressedOnSlot(slot, keyId) ? 1 : 0);
+}
+
+function syncPttState(slot) {
   const st = state.slots[slot];
-  const pressed =
-    st.latched.has(keyId) ||
-    (st.pointerCounts.get(keyId) || 0) > 0 ||
-    st.scheduledReleases.some((r) => r.keyId === keyId);
-  state.wasm.wasm_set_key(slot, keyId, pressed ? 1 : 0);
+  if (!st || !st.active) return;
+  const active = Boolean(st.pttLatched || st.keyboardPtt);
+  if (st.ptt !== active) {
+    st.ptt = active;
+    state.wasm?.wasm_set_ptt(slot, active ? 1 : 0, 0);
+  }
+}
+
+function bumpLatchGen(st, keyId) {
+  const next = (st.latchGen.get(keyId) || 0) + 1;
+  st.latchGen.set(keyId, next);
+  return next;
 }
 
 function clearSlotInputs(slot) {
   const st = state.slots[slot];
   const keysToRelease = new Set([
     ...st.latched,
+    ...st.keyboardHeld,
     ...st.pointerCounts.keys(),
     ...st.scheduledReleases.map((r) => r.keyId),
   ]);
+  st.oneShotKeyId = null;
+  for (const k of keysToRelease) {
+    bumpLatchGen(st, k);
+  }
   st.latched.clear();
+  st.keyboardHeld.clear();
   st.pointerCounts.clear();
   st.scheduledReleases = [];
   st.scheduledActions = [];
   st.ptt = false;
+  st.pttLatched = false;
+  st.keyboardPtt = false;
   if (state.wasm) {
     for (const k of keysToRelease) {
       state.wasm.wasm_set_key(slot, k, 0);
     }
     state.wasm.wasm_set_ptt(slot, 0, 0);
+  }
+}
+
+function releaseAllChordsAndLatches({ clearPtt = false } = {}) {
+  for (let s = 0; s < 2; s++) {
+    if (!state.slots[s].active) continue;
+    const st = state.slots[s];
+    const keys = new Set([...st.latched, ...st.keyboardHeld]);
+    st.oneShotKeyId = null;
+    for (const k of keys) {
+      bumpLatchGen(st, k);
+    }
+    st.latched.clear();
+    st.keyboardHeld.clear();
+    for (const k of keys) {
+      syncKeyState(s, k);
+    }
+    if (clearPtt) {
+      st.pttLatched = false;
+    }
+    st.keyboardPtt = false;
+    syncPttState(s);
+  }
+  refreshButtonHighlights();
+}
+
+function armOneShotShift(scope, keyId) {
+  if (!state.running || state.booting) return;
+  const slots = targetSlots(scope);
+  if (slots.length === 0) return;
+
+  // Clicking an already-armed one-shot button on the target scope releases it
+  if (slots.every((s) => state.slots[s].oneShotKeyId === keyId)) {
+    for (const s of slots) {
+      const st = state.slots[s];
+      st.oneShotKeyId = null;
+      bumpLatchGen(st, keyId);
+      if (st.latched.delete(keyId)) {
+        syncKeyState(s, keyId);
+      }
+    }
+    refreshButtonHighlights();
+    return;
+  }
+
+  for (const s of slots) {
+    const st = state.slots[s];
+    if (st.oneShotKeyId !== null && st.oneShotKeyId !== keyId) {
+      const prevKey = st.oneShotKeyId;
+      st.oneShotKeyId = null;
+      bumpLatchGen(st, prevKey);
+      if (st.latched.delete(prevKey)) {
+        syncKeyState(s, prevKey);
+      }
+    }
+    st.oneShotKeyId = keyId;
+    bumpLatchGen(st, keyId);
+    st.latched.add(keyId);
+    syncKeyState(s, keyId);
+  }
+  refreshButtonHighlights();
+}
+
+function maybeReleaseOneShotAfterKey(targetKeyId, releasedSlots) {
+  for (const s of releasedSlots) {
+    if (!state.slots[s]?.active) continue;
+    const st = state.slots[s];
+    const shiftKeyId = st.oneShotKeyId;
+    if (shiftKeyId === null) continue;
+    const shouldRelease =
+      (shiftKeyId === KEY_IDS.F && ONE_SHOT_F_TARGETS.has(targetKeyId)) ||
+      (shiftKeyId === KEY_IDS.FAST && ONE_SHOT_FAST_TARGETS.has(targetKeyId));
+    if (!shouldRelease) continue;
+
+    st.oneShotKeyId = null;
+    const releaseGen = bumpLatchGen(st, shiftKeyId);
+    const nowMs = state.wasm.wasm_get_sim_ms(s);
+    // Keep shift held ~80ms past chord target release so firmware registers cleanly
+    st.scheduledActions.push({
+      atMs: nowMs + 80,
+      run: (slot) => {
+        if (state.slots[slot].latchGen.get(shiftKeyId) !== releaseGen) return;
+        state.slots[slot].latched.delete(shiftKeyId);
+        syncKeyState(slot, shiftKeyId);
+        refreshButtonHighlights();
+      },
+    });
   }
 }
 
@@ -211,7 +361,56 @@ function applyMetersToActiveSlots() {
   }
 }
 
-/* ── Distribution Presets & Patch Checklist ────────────────────────────── */
+/* ── Control Inspector Strip & Dynamic Silkscreen Labels ───────────────── */
+
+function showInspector(controlId) {
+  state.inspectedControlId = controlId;
+  const info = getControlInfo(controlId, state.selectedPatchIds);
+  const nameEl = $("inspector-name");
+  const keycapEl = $("inspector-keycap");
+  const gestureEl = $("inspector-gesture");
+  const stockEl = $("inspector-stock");
+  const patchedEl = $("inspector-patched");
+  if (!nameEl) return;
+
+  nameEl.textContent = info.label;
+  if (info.keycap) {
+    keycapEl.textContent = info.keycap;
+    keycapEl.classList.remove("hidden");
+  } else {
+    keycapEl.classList.add("hidden");
+  }
+  gestureEl.textContent = info.gesture || "";
+  stockEl.textContent = info.stock;
+  patchedEl.textContent = info.patched;
+}
+
+function updateFaceplateLegends() {
+  const patchSet = state.viewMode === "stock" ? new Set() : state.selectedPatchIds;
+  for (const deck of document.querySelectorAll(".front-panel")) {
+    const scope = deck.dataset.scope;
+    const activePatches = scope === "0" ? new Set() : patchSet;
+    for (const el of deck.querySelectorAll("[data-control-id]")) {
+      const cid = el.dataset.controlId;
+      const info = getControlInfo(cid, activePatches);
+      const subEl = el.querySelector(".fp-sub");
+      if (subEl) {
+        subEl.dataset.baseSub = info.sublabel || "";
+        subEl.dataset.shiftSub = info.shiftSublabel || "";
+        subEl.dataset.fastSub = info.fastSublabel || "";
+        subEl.textContent = info.sublabel || "";
+        subEl.classList.toggle("empty", !info.sublabel);
+      }
+      el.classList.toggle("mod-enhanced", Boolean(info.modEnhanced));
+    }
+  }
+  if (state.inspectedControlId) {
+    showInspector(state.inspectedControlId);
+  }
+  refreshButtonHighlights();
+}
+
+/* ── Distribution Presets, Quick Pack Selector & Checklist ─────────────── */
 
 function matchActivePresetId() {
   const ordered = canonicalOrderPatchIds(state.selectedPatchIds).join(",");
@@ -219,7 +418,33 @@ function matchActivePresetId() {
     const pOrd = canonicalOrderPatchIds(preset.patchIds).join(",");
     if (pOrd === ordered) return preset.id;
   }
-  return "custom";
+  return state.selectedPatchIds.size === 0 ? "stock" : "custom";
+}
+
+function syncQuickPackSelect() {
+  const sel = $("select-quick-pack");
+  if (!sel) return;
+  sel.innerHTML = "";
+  for (const preset of DISTRIBUTION_PRESETS) {
+    const opt = document.createElement("option");
+    opt.value = preset.id;
+    opt.textContent = preset.shortLabel;
+    sel.appendChild(opt);
+  }
+  const stockOpt = document.createElement("option");
+  stockOpt.value = "stock";
+  stockOpt.textContent = "Stock Only (0 mods)";
+  sel.appendChild(stockOpt);
+
+  if (state.selectedPresetId === "custom" || state.extraPatchJsonFiles.length > 0 || state.prebuiltMain || state.prebuiltPanel) {
+    const custOpt = document.createElement("option");
+    custOpt.value = "custom";
+    custOpt.textContent = `Custom (${state.selectedPatchIds.size + state.extraPatchJsonFiles.length} mods)`;
+    sel.appendChild(custOpt);
+    sel.value = "custom";
+  } else {
+    sel.value = state.selectedPresetId;
+  }
 }
 
 function renderPresetAndChecklist(noteMsg = "") {
@@ -242,7 +467,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   clearBtn.textContent = "Stock Only";
   clearBtn.addEventListener("click", () => {
     state.selectedPatchIds.clear();
-    renderPresetAndChecklist("Cleared mod pack (Radio #2 will mirror stock unless custom files are loaded).");
+    renderPresetAndChecklist("Cleared mod pack (Patched slot will mirror stock unless custom files are loaded).");
   });
   bar.appendChild(clearBtn);
 
@@ -285,211 +510,581 @@ function renderPresetAndChecklist(noteMsg = "") {
   }
 
   $("patch-selection-note").textContent =
-    noteMsg || (state.running ? "Selection updated — click Boot Stock vs. Patched to reload Radio #2." : "");
+    noteMsg || (state.running ? "Selection updated — click Reboot Radio to apply changes." : "");
   $("patch-selection-note").className = "status-line" + (noteMsg || state.running ? " ok" : "");
+  syncQuickPackSelect();
   updateSetupSummary();
+  updateFaceplateLegends();
 }
 
-function selectPreset(presetId) {
-  const preset = DISTRIBUTION_PRESETS.find((p) => p.id === presetId);
-  if (!preset) return;
-  state.selectedPatchIds = new Set(preset.patchIds);
-  renderPresetAndChecklist(`Selected ${preset.name}.`);
-}
-
-/* ── Front-Panel Controls & Rendering ──────────────────────────────────── */
-
-function buildControlsForSlot(slot) {
-  const root = $(`controls-${slot}`);
-  root.innerHTML = "";
-
-  for (const rowKeys of KEY_LAYOUT) {
-    const row = document.createElement("div");
-    row.className = "key-row";
-    for (const k of rowKeys) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "fp-btn";
-      btn.textContent = k.label;
-      btn.dataset.slot = String(slot);
-      btn.dataset.keyId = String(k.id);
-      btn.title = `Click/hold [${k.label}] (Shift+Click to latch held)`;
-
-      let activePointerId = null;
-      let pressedSlots = null;
-
-      const setDown = (ev) => {
-        ev.preventDefault();
-        if (!state.running || state.booting) return;
-        const targets = targetSlots(slot);
-        if (ev.shiftKey) {
-          for (const s of targets) {
-            const st = state.slots[s];
-            if (st.latched.has(k.id)) st.latched.delete(k.id);
-            else st.latched.add(k.id);
-            syncKeyState(s, k.id);
-          }
-          refreshButtonHighlights();
-          return;
-        }
-        if (activePointerId !== null) return;
-        activePointerId = ev.pointerId;
-        pressedSlots = targets;
-        for (const s of targets) {
-          const st = state.slots[s];
-          st.pointerCounts.set(k.id, (st.pointerCounts.get(k.id) || 0) + 1);
-          syncKeyState(s, k.id);
-        }
-        btn.classList.add("pressed");
-      };
-
-      const setUp = (ev) => {
-        if (pressedSlots === null || ev.pointerId !== activePointerId) return;
-        ev.preventDefault();
-        const released = pressedSlots;
-        activePointerId = null;
-        pressedSlots = null;
-        btn.classList.remove("pressed");
-        for (const s of released) {
-          const st = state.slots[s];
-          const prev = st.pointerCounts.get(k.id) || 0;
-          if (prev <= 1) st.pointerCounts.delete(k.id);
-          else st.pointerCounts.set(k.id, prev - 1);
-          if (state.running && !state.booting) {
-            syncKeyState(s, k.id);
-          }
-        }
-      };
-
-      btn.addEventListener("pointerdown", setDown);
-      btn.addEventListener("pointerup", setUp);
-      btn.addEventListener("pointerleave", setUp);
-      btn.addEventListener("pointercancel", setUp);
-      row.appendChild(btn);
-    }
-    root.appendChild(row);
+function selectPreset(presetId, { autoReboot = false } = {}) {
+  if (presetId === "stock") {
+    state.selectedPatchIds.clear();
+    renderPresetAndChecklist("Selected Stock Only.");
+  } else {
+    const preset = DISTRIBUTION_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    state.selectedPatchIds = new Set(preset.patchIds);
+    renderPresetAndChecklist(`Selected ${preset.name}.`);
   }
+  if (autoReboot && state.stockMain && state.stockPanel && state.wasm) {
+    if (state.booting) {
+      state.pendingAutoReboot = true;
+    } else {
+      bootRadios();
+    }
+  }
+}
+
+/* ── Front-Panel Ergonomic Faceplate & Rotary Knobs ────────────────────── */
+
+function rotateKnobVisual(scope, which, detents) {
+  const scopes = scope === "shared" ? ["shared", 0, 1] : [scope, "shared"];
+  for (const sc of scopes) {
+    if (!state.dialAngles[sc]) continue;
+    state.dialAngles[sc][which] = (state.dialAngles[sc][which] + detents * 18) % 360;
+    const dialEl = document.querySelector(`.rotary-dial[data-scope="${sc}"][data-knob="${which}"]`);
+    if (dialEl) {
+      dialEl.style.setProperty("--dial-angle", `${state.dialAngles[sc][which]}deg`);
+      dialEl.classList.add("knob-spinning");
+      clearTimeout(dialEl._spinTimer);
+      dialEl._spinTimer = setTimeout(() => dialEl.classList.remove("knob-spinning"), 220);
+    }
+  }
+}
+
+function stepVfoForScope(scope, delta) {
+  if (!state.running || state.booting) return;
+  const slots = targetSlots(scope);
+  for (const s of slots) {
+    state.wasm.wasm_turn_main_dial(s, delta);
+  }
+  rotateKnobVisual(scope, "vfo", delta > 0 ? 1 : -1);
+}
+
+function stepMultiForScope(scope, detent) {
+  if (!state.running || state.booting) return;
+  const slots = targetSlots(scope);
+  for (const s of slots) {
+    state.wasm.wasm_turn_multi(s, detent);
+  }
+  rotateKnobVisual(scope, "multi", detent);
+  // If user is turning MULTI while one-shot [F] is active, update banner to confirm live power adjustment
+  if (slots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.F)) {
+    refreshChordBanner(true);
+  }
+}
+
+function attachAutoRepeat(buttonEl, actionFn) {
+  let delayTimer = null;
+  let repeatTimer = null;
+  let activePointerId = null;
+
+  const stop = () => {
+    clearTimeout(delayTimer);
+    clearInterval(repeatTimer);
+    delayTimer = null;
+    repeatTimer = null;
+    activePointerId = null;
+    buttonEl.classList.remove("pressed");
+  };
+
+  buttonEl.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    if (!state.running || state.booting) return;
+    if (activePointerId !== null) return;
+    activePointerId = ev.pointerId;
+    buttonEl.classList.add("pressed");
+    actionFn();
+    delayTimer = setTimeout(() => {
+      repeatTimer = setInterval(actionFn, 85);
+    }, 320);
+  });
+  buttonEl.addEventListener("pointerup", stop);
+  buttonEl.addEventListener("pointerleave", stop);
+  buttonEl.addEventListener("pointercancel", stop);
+}
+
+function bindHoldableKeyButton(btn, scope, keyId, controlId) {
+  let activePointerId = null;
+  let pressedSlots = null;
+
+  const inspect = () => showInspector(controlId);
+  btn.addEventListener("pointerenter", inspect);
+  btn.addEventListener("focus", inspect);
+
+  const setDown = (ev) => {
+    ev.preventDefault();
+    inspect();
+    if (!state.running || state.booting) return;
+    const targets = targetSlots(scope);
+    if (targets.length === 0) return;
+
+    if (ev.shiftKey) {
+      for (const s of targets) {
+        const st = state.slots[s];
+        bumpLatchGen(st, keyId);
+        if (st.latched.has(keyId)) {
+          st.latched.delete(keyId);
+          if (st.oneShotKeyId === keyId) st.oneShotKeyId = null;
+        } else {
+          st.latched.add(keyId);
+        }
+        syncKeyState(s, keyId);
+      }
+      refreshButtonHighlights();
+      return;
+    }
+
+    if (activePointerId !== null) return;
+    activePointerId = ev.pointerId;
+    pressedSlots = targets;
+    for (const s of targets) {
+      const st = state.slots[s];
+      st.pointerCounts.set(keyId, (st.pointerCounts.get(keyId) || 0) + 1);
+      syncKeyState(s, keyId);
+    }
+    refreshButtonHighlights();
+  };
+
+  const setUp = (ev) => {
+    if (pressedSlots === null || ev.pointerId !== activePointerId) return;
+    ev.preventDefault();
+    const released = pressedSlots;
+    activePointerId = null;
+    pressedSlots = null;
+    for (const s of released) {
+      const st = state.slots[s];
+      const prev = st.pointerCounts.get(keyId) || 0;
+      if (prev <= 1) st.pointerCounts.delete(keyId);
+      else st.pointerCounts.set(keyId, prev - 1);
+      if (state.running && !state.booting) {
+        syncKeyState(s, keyId);
+      }
+    }
+    maybeReleaseOneShotAfterKey(keyId, released);
+    refreshButtonHighlights();
+  };
+
+  btn.addEventListener("pointerdown", setDown);
+  btn.addEventListener("pointerup", setUp);
+  btn.addEventListener("pointerleave", setUp);
+  btn.addEventListener("pointercancel", setUp);
+}
+
+function createKeyButton(scope, { id, keyId, label, extraClass = "" }) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `fp-btn ${extraClass}`.trim();
+  btn.dataset.scope = String(scope);
+  btn.dataset.controlId = id;
+  if (keyId !== null && keyId !== undefined) {
+    btn.dataset.keyId = String(keyId);
+  }
+  const mainSpan = document.createElement("span");
+  mainSpan.className = "fp-main";
+  mainSpan.textContent = label;
+  const subSpan = document.createElement("span");
+  subSpan.className = "fp-sub empty";
+  btn.append(mainSpan, subSpan);
+  if (keyId !== null && keyId !== undefined) {
+    bindHoldableKeyButton(btn, scope, keyId, id);
+  }
+  return btn;
+}
+
+function createRotaryKnobWidget(scope, { which, label, controlId, hasPush = false }) {
+  const wrap = document.createElement("div");
+  wrap.className = `rotary-widget rotary-${which}`;
+  wrap.dataset.controlId = controlId;
+  wrap.dataset.scope = String(scope);
+
+  const inspect = () => showInspector(controlId);
+  wrap.addEventListener("pointerenter", inspect);
+  wrap.addEventListener("focusin", inspect);
+
+  const titleRow = document.createElement("div");
+  titleRow.className = "rotary-header";
+  const lbl = document.createElement("span");
+  lbl.className = "rotary-label";
+  lbl.textContent = label;
+  const sub = document.createElement("span");
+  sub.className = "fp-sub empty";
+  titleRow.append(lbl, sub);
 
   const dialRow = document.createElement("div");
-  dialRow.className = "dial-row";
+  dialRow.className = "rotary-body";
 
-  const makeQuickHold = (label, keyId, holdMs) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "fp-btn";
-    b.textContent = label;
+  const stepDown = document.createElement("button");
+  stepDown.type = "button";
+  stepDown.className = "fp-btn rotary-step";
+  stepDown.textContent = which === "vfo" ? "◄" : "−";
+  stepDown.setAttribute("aria-label", which === "vfo" ? "Tune VFO down" : "Turn MULTI counter-clockwise");
+  attachAutoRepeat(stepDown, () => {
+    inspect();
+    if (which === "vfo") stepVfoForScope(scope, -4);
+    else stepMultiForScope(scope, -1);
+  });
+
+  const dial = document.createElement("div");
+  dial.className = "rotary-dial";
+  dial.dataset.scope = String(scope);
+  dial.dataset.knob = which;
+  dial.tabIndex = 0;
+  dial.setAttribute("role", "slider");
+  dial.setAttribute("aria-label", `${label} rotary dial (drag or scroll)`);
+  dial.style.setProperty("--dial-angle", "0deg");
+
+  const ring = document.createElement("div");
+  ring.className = "rotary-ring";
+  const marker = document.createElement("div");
+  marker.className = "rotary-marker";
+  ring.appendChild(marker);
+  dial.appendChild(ring);
+
+  if (hasPush) {
+    const pushBtn = document.createElement("button");
+    pushBtn.type = "button";
+    pushBtn.className = "rotary-push-btn";
+    pushBtn.dataset.scope = String(scope);
+    pushBtn.dataset.keyId = String(KEY_IDS.MULTI_PUSH);
+    pushBtn.dataset.controlId = "multi";
+    pushBtn.textContent = "PUSH";
+    pushBtn.setAttribute("aria-label", "Push MULTI knob (tap or hold to save)");
+    bindHoldableKeyButton(pushBtn, scope, KEY_IDS.MULTI_PUSH, "multi");
+    dial.appendChild(pushBtn);
+  } else {
+    const cap = document.createElement("div");
+    cap.className = "rotary-cap";
+    cap.textContent = "VFO";
+    dial.appendChild(cap);
+  }
+
+  // Pointer drag on dial outer ring (ignore direct press on center push button)
+  let dragPointerId = null;
+  let lastX = 0;
+  let lastY = 0;
+  let accumPx = 0;
+  const pxPerDetent = which === "vfo" ? 12 : 16;
+
+  dial.addEventListener("pointerdown", (ev) => {
+    if (ev.target && ev.target.closest(".rotary-push-btn")) return;
+    ev.preventDefault();
+    inspect();
+    if (!state.running || state.booting) return;
+    dragPointerId = ev.pointerId;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    accumPx = 0;
+    dial.setPointerCapture?.(ev.pointerId);
+    dial.classList.add("dragging");
+  });
+
+  dial.addEventListener("pointermove", (ev) => {
+    if (dragPointerId !== ev.pointerId) return;
+    const dx = ev.clientX - lastX;
+    const dy = ev.clientY - lastY;
+    lastX = ev.clientX;
+    lastY = ev.clientY;
+    // Dragging right or up increases value
+    accumPx += dx - dy;
+    while (Math.abs(accumPx) >= pxPerDetent) {
+      const dir = accumPx > 0 ? 1 : -1;
+      accumPx -= dir * pxPerDetent;
+      if (which === "vfo") stepVfoForScope(scope, dir * 4);
+      else stepMultiForScope(scope, dir);
+    }
+  });
+
+  const endDrag = (ev) => {
+    if (dragPointerId !== ev.pointerId) return;
+    dragPointerId = null;
+    dial.classList.remove("dragging");
+  };
+  dial.addEventListener("pointerup", endDrag);
+  dial.addEventListener("pointercancel", endDrag);
+
+  wrap.addEventListener(
+    "wheel",
+    (ev) => {
+      ev.preventDefault();
+      inspect();
+      const dir = ev.deltaY < 0 ? 1 : -1;
+      if (which === "vfo") stepVfoForScope(scope, dir * 4);
+      else stepMultiForScope(scope, dir);
+    },
+    { passive: false }
+  );
+
+  const stepUp = document.createElement("button");
+  stepUp.type = "button";
+  stepUp.className = "fp-btn rotary-step";
+  stepUp.textContent = which === "vfo" ? "►" : "+";
+  stepUp.setAttribute("aria-label", which === "vfo" ? "Tune VFO up" : "Turn MULTI clockwise");
+  attachAutoRepeat(stepUp, () => {
+    inspect();
+    if (which === "vfo") stepVfoForScope(scope, 4);
+    else stepMultiForScope(scope, 1);
+  });
+
+  dialRow.append(stepDown, dial, stepUp);
+
+  const cue = document.createElement("div");
+  cue.className = "rotary-cue";
+  cue.textContent = hasPush ? "drag · scroll · click center" : "drag · scroll · hold ◄/►";
+
+  wrap.append(titleRow, dialRow, cue);
+  return wrap;
+}
+
+function buildControlsForScope(scope, rootEl) {
+  rootEl.innerHTML = "";
+  rootEl.dataset.scope = String(scope);
+
+  // Row 1: Aligned Soft-Key Bar directly beneath LCD ([F] + Hold [F] | [A] [B] [C] [CLAR])
+  const softRow = document.createElement("div");
+  softRow.className = "fp-softkey-bar";
+
+  const shiftGroup = document.createElement("div");
+  shiftGroup.className = "fp-shift-cluster";
+  shiftGroup.appendChild(
+    createKeyButton(scope, { id: "f", keyId: KEY_IDS.F, label: "[F]", extraClass: "fp-key-f" })
+  );
+
+  const holdFBtn = createKeyButton(scope, {
+    id: "hold-f",
+    keyId: null,
+    label: "Hold [F]",
+    extraClass: "fp-btn-oneshot",
+  });
+  holdFBtn.dataset.oneshotKeyId = String(KEY_IDS.F);
+  holdFBtn.addEventListener("pointerenter", () => showInspector("hold-f"));
+  holdFBtn.addEventListener("focus", () => showInspector("hold-f"));
+  holdFBtn.addEventListener("click", () => {
+    showInspector("hold-f");
+    armOneShotShift(scope, KEY_IDS.F);
+  });
+  shiftGroup.appendChild(holdFBtn);
+
+  const lcdSoftGroup = document.createElement("div");
+  lcdSoftGroup.className = "fp-lcd-aligned-keys";
+  lcdSoftGroup.append(
+    createKeyButton(scope, { id: "a", keyId: KEY_IDS.A, label: "[A]", extraClass: "fp-softkey" }),
+    createKeyButton(scope, { id: "b", keyId: KEY_IDS.B, label: "[B]", extraClass: "fp-softkey" }),
+    createKeyButton(scope, { id: "c", keyId: KEY_IDS.C, label: "[C]", extraClass: "fp-softkey" }),
+    createKeyButton(scope, { id: "clar", keyId: KEY_IDS.CLAR, label: "CLAR", extraClass: "fp-softkey" })
+  );
+
+  softRow.append(shiftGroup, lcdSoftGroup);
+  rootEl.appendChild(softRow);
+
+  // Row 2: Main FT-891 Faceplate Deck (VFO Knob | Operator Keys | MULTI Push-Knob)
+  const deckMain = document.createElement("div");
+  deckMain.className = "fp-deck-main";
+
+  const vfoKnob = createRotaryKnobWidget(scope, {
+    which: "vfo",
+    label: "VFO Dial",
+    controlId: "vfo",
+    hasPush: false,
+  });
+
+  const centerKeys = document.createElement("div");
+  centerKeys.className = "fp-center-keys";
+
+  const makeQuickHold = (id, label, keyId, holdMs, extraClass = "") => {
+    const b = createKeyButton(scope, { id, keyId: null, label, extraClass: `fp-btn-quick ${extraClass}` });
+    b.addEventListener("pointerenter", () => showInspector(id));
+    b.addEventListener("focus", () => showInspector(id));
     b.addEventListener("click", () => {
+      showInspector(id);
       if (!state.running || state.booting) return;
-      for (const s of targetSlots(slot)) {
+      for (const s of targetSlots(scope)) {
         const nowMs = state.wasm.wasm_get_sim_ms(s);
         state.slots[s].scheduledReleases.push({ keyId, releaseAtMs: nowMs + holdMs });
         syncKeyState(s, keyId);
       }
+      refreshButtonHighlights();
     });
     return b;
   };
 
-  const pttBtn = document.createElement("button");
-  pttBtn.type = "button";
-  pttBtn.className = "fp-btn";
-  pttBtn.id = `btn-ptt-${slot}`;
-  pttBtn.textContent = "PTT TX";
+  const holdFastBtn = createKeyButton(scope, {
+    id: "hold-fast",
+    keyId: null,
+    label: "Hold [FAST]",
+    extraClass: "fp-btn-oneshot",
+  });
+  holdFastBtn.dataset.oneshotKeyId = String(KEY_IDS.FAST);
+  holdFastBtn.addEventListener("pointerenter", () => showInspector("hold-fast"));
+  holdFastBtn.addEventListener("focus", () => showInspector("hold-fast"));
+  holdFastBtn.addEventListener("click", () => {
+    showInspector("hold-fast");
+    armOneShotShift(scope, KEY_IDS.FAST);
+  });
+
+  const pttBtn = createKeyButton(scope, {
+    id: "ptt",
+    keyId: null,
+    label: "PTT TX",
+    extraClass: "fp-btn-ptt",
+  });
+  pttBtn.dataset.pttScope = String(scope);
+  pttBtn.addEventListener("pointerenter", () => showInspector("ptt"));
+  pttBtn.addEventListener("focus", () => showInspector("ptt"));
   pttBtn.addEventListener("click", () => {
+    showInspector("ptt");
     if (!state.running || state.booting) return;
-    const next = !state.slots[slot].ptt;
-    for (const s of targetSlots(slot)) {
-      state.slots[s].ptt = next;
-      state.wasm.wasm_set_ptt(s, next ? 1 : 0, 0);
+    const targets = targetSlots(scope);
+    if (targets.length === 0) return;
+    const next = !targets.every((s) => state.slots[s].pttLatched);
+    for (const s of targets) {
+      state.slots[s].pttLatched = next;
+      syncPttState(s);
     }
     refreshButtonHighlights();
   });
 
-  const vfoBox = document.createElement("div");
-  vfoBox.className = "dial-box";
-  vfoBox.title = "Main VFO Dial (click or scroll wheel)";
-  const vfoDown = document.createElement("button");
-  vfoDown.type = "button";
-  vfoDown.className = "fp-btn";
-  vfoDown.textContent = "◄";
-  const vfoLbl = document.createElement("span");
-  vfoLbl.textContent = "VFO";
-  const vfoUp = document.createElement("button");
-  vfoUp.type = "button";
-  vfoUp.className = "fp-btn";
-  vfoUp.textContent = "►";
-  const stepVfo = (delta) => {
-    if (!state.running || state.booting) return;
-    for (const s of targetSlots(slot)) {
-      state.wasm.wasm_turn_main_dial(s, delta);
-    }
-  };
-  vfoDown.addEventListener("click", () => stepVfo(-4));
-  vfoUp.addEventListener("click", () => stepVfo(4));
-  vfoBox.addEventListener(
-    "wheel",
-    (ev) => {
-      ev.preventDefault();
-      stepVfo(ev.deltaY < 0 ? 4 : -4);
-    },
-    { passive: false }
+  const keyRowTop = document.createElement("div");
+  keyRowTop.className = "key-row";
+  keyRowTop.append(
+    createKeyButton(scope, { id: "band", keyId: KEY_IDS.BAND, label: "BAND" }),
+    createKeyButton(scope, { id: "fast", keyId: KEY_IDS.FAST, label: "FAST" }),
+    holdFastBtn,
+    makeQuickHold("mode", "Mode", KEY_IDS.BAND, 1200),
+    makeQuickHold("menu", "Menu", KEY_IDS.F, 2100)
   );
-  vfoBox.append(vfoDown, vfoLbl, vfoUp);
 
-  const multiBox = document.createElement("div");
-  multiBox.className = "dial-box";
-  multiBox.title = "MULTI Knob (click or scroll wheel)";
-  const multiDown = document.createElement("button");
-  multiDown.type = "button";
-  multiDown.className = "fp-btn";
-  multiDown.textContent = "−";
-  const multiLbl = document.createElement("span");
-  multiLbl.textContent = "MULTI";
-  const multiUp = document.createElement("button");
-  multiUp.type = "button";
-  multiUp.className = "fp-btn";
-  multiUp.textContent = "+";
-  const stepMulti = (detent) => {
-    if (!state.running || state.booting) return;
-    for (const s of targetSlots(slot)) {
-      state.wasm.wasm_turn_multi(s, detent);
-    }
-  };
-  multiDown.addEventListener("click", () => stepMulti(-1));
-  multiUp.addEventListener("click", () => stepMulti(1));
-  multiBox.addEventListener(
-    "wheel",
-    (ev) => {
-      ev.preventDefault();
-      stepMulti(ev.deltaY < 0 ? 1 : -1);
-    },
-    { passive: false }
+  const keyRowBottom = document.createElement("div");
+  keyRowBottom.className = "key-row";
+  keyRowBottom.append(
+    createKeyButton(scope, { id: "vm", keyId: KEY_IDS.VM, label: "V/M" }),
+    createKeyButton(scope, { id: "ab", keyId: KEY_IDS.AB, label: "A/B" }),
+    createKeyButton(scope, { id: "qmb", keyId: KEY_IDS.QMB, label: "QMB" }),
+    createKeyButton(scope, { id: "ma", keyId: KEY_IDS.MA, label: "M→A" }),
+    createKeyButton(scope, { id: "am", keyId: KEY_IDS.AM, label: "A→M" }),
+    pttBtn
   );
-  multiBox.append(multiDown, multiLbl, multiUp);
 
-  dialRow.append(
-    vfoBox,
-    multiBox,
-    pttBtn,
-    makeQuickHold("[F] 600ms", 1, 600),
-    makeQuickHold("Menu [F] 2.1s", 1, 2100),
-    makeQuickHold("MODE 1.2s", 11, 1200)
-  );
-  root.appendChild(dialRow);
+  centerKeys.append(keyRowTop, keyRowBottom);
+
+  const multiKnob = createRotaryKnobWidget(scope, {
+    which: "multi",
+    label: "MULTI Knob",
+    controlId: "multi",
+    hasPush: true,
+  });
+
+  deckMain.append(vfoKnob, centerKeys, multiKnob);
+  rootEl.appendChild(deckMain);
 }
 
-function refreshButtonHighlights() {
-  for (let s = 0; s < 2; s++) {
-    const ptt = $(`btn-ptt-${s}`);
-    if (ptt) {
-      ptt.classList.toggle("ptt-on", state.slots[s].ptt);
-    }
-    const btns = document.querySelectorAll(`#controls-${s} button[data-key-id]`);
-    for (const b of btns) {
-      const kid = Number(b.dataset.keyId);
-      b.classList.toggle("latched", state.slots[s].latched.has(kid));
+function wireLcdHotspots() {
+  for (const group of document.querySelectorAll(".lcd-softkey-hotspots")) {
+    const slot = Number(group.dataset.slot);
+    for (const btn of group.querySelectorAll(".lcd-hotspot")) {
+      const keyId = Number(btn.dataset.keyId);
+      const controlId = btn.dataset.controlId;
+      bindHoldableKeyButton(btn, slot, keyId, controlId);
     }
   }
 }
+
+function refreshChordBanner(multiTurned = false) {
+  const banner = $("chord-banner");
+  const text = $("chord-banner-text");
+  if (!banner || !text) return;
+
+  const activeSlots = targetSlots("shared");
+  const fHeld = activeSlots.some((s) => isKeyPressedOnSlot(s, KEY_IDS.F));
+  const fastHeld = activeSlots.some((s) => isKeyPressedOnSlot(s, KEY_IDS.FAST));
+
+  if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.F || state.slots[s].latched.has(KEY_IDS.F))) {
+    banner.classList.remove("hidden");
+    text.textContent = multiTurned
+      ? "[F]-Shift held — keep turning MULTI for live RF Power, or click Release / press Esc when done."
+      : "[F]-Shift held — tap [A] KEY, [B] PWR, [C] BFO, [CLAR] PG2, [QMB] PROF (auto-releases) or spin MULTI for RF Power.";
+  } else if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.FAST || state.slots[s].latched.has(KEY_IDS.FAST))) {
+    banner.classList.remove("hidden");
+    text.textContent = "[FAST] held — tap [BAND] to step one band down (auto-releases), or press Esc to cancel.";
+  } else if (fHeld || fastHeld) {
+    banner.classList.add("hidden");
+  } else {
+    banner.classList.add("hidden");
+  }
+}
+
+function refreshButtonHighlights() {
+  const sharedSlots = targetSlots("shared");
+
+  // Update each front-panel deck (shared + per-unit)
+  for (const deck of document.querySelectorAll(".front-panel")) {
+    const scope = deck.dataset.scope;
+    const slots = scope === "shared" ? sharedSlots : [Number(scope)];
+
+    const fActive = slots.some((s) => isKeyPressedOnSlot(s, KEY_IDS.F));
+    const fastActive = slots.some((s) => isKeyPressedOnSlot(s, KEY_IDS.FAST));
+    deck.classList.toggle("shift-f-active", fActive);
+    deck.classList.toggle("shift-fast-active", fastActive);
+
+    // Swap micro-labels dynamically when [F] or [FAST] is active
+    for (const el of deck.querySelectorAll("[data-control-id]")) {
+      const subEl = el.querySelector(".fp-sub");
+      if (!subEl) continue;
+      if (fActive && subEl.dataset.shiftSub) {
+        subEl.textContent = subEl.dataset.shiftSub;
+        subEl.classList.remove("empty");
+      } else if (fastActive && subEl.dataset.fastSub) {
+        subEl.textContent = subEl.dataset.fastSub;
+        subEl.classList.remove("empty");
+      } else {
+        subEl.textContent = subEl.dataset.baseSub || "";
+        subEl.classList.toggle("empty", !subEl.dataset.baseSub);
+      }
+    }
+
+    for (const b of deck.querySelectorAll("button[data-key-id]")) {
+      const kid = Number(b.dataset.keyId);
+      const isLatched = slots.some((s) => state.slots[s]?.latched.has(kid));
+      const isPressed = slots.some(
+        (s) =>
+          (state.slots[s]?.pointerCounts.get(kid) || 0) > 0 ||
+          state.slots[s]?.keyboardHeld.has(kid) ||
+          state.slots[s]?.scheduledReleases.some((r) => r.keyId === kid)
+      );
+      b.classList.toggle("latched", isLatched);
+      b.classList.toggle("pressed", isPressed);
+    }
+
+    for (const b of deck.querySelectorAll("button[data-oneshot-key-id]")) {
+      const kid = Number(b.dataset.oneshotKeyId);
+      const armed = slots.some(
+        (s) => state.slots[s]?.oneShotKeyId === kid || state.slots[s]?.latched.has(kid)
+      );
+      b.classList.toggle("latched", armed);
+      b.setAttribute("aria-pressed", armed ? "true" : "false");
+    }
+
+    for (const b of deck.querySelectorAll("button[data-ptt-scope]")) {
+      const pttOn = slots.some((s) => state.slots[s]?.ptt);
+      b.classList.toggle("ptt-on", pttOn);
+      b.setAttribute("aria-pressed", pttOn ? "true" : "false");
+    }
+  }
+
+  // Also mirror pressed/latched feedback on clickable LCD hotspots
+  for (const group of document.querySelectorAll(".lcd-softkey-hotspots")) {
+    const slot = Number(group.dataset.slot);
+    for (const b of group.querySelectorAll(".lcd-hotspot")) {
+      const kid = Number(b.dataset.keyId);
+      b.classList.toggle("active", isKeyPressedOnSlot(slot, kid));
+    }
+  }
+
+  refreshChordBanner();
+}
+
+/* ── LCD & Telemetry Rendering ─────────────────────────────────────────── */
 
 function getLcdView(slot) {
   const ptr = state.wasm.wasm_lcd_ptr(slot);
@@ -542,6 +1137,10 @@ function renderSlotTelemetry(slot) {
   $(`led-rx-${slot}`).classList.toggle("rx-on", (leds & 0x80) !== 0 && !txActive);
   $(`led-tx-${slot}`).classList.toggle("tx-on", (leds & 0x40) !== 0 || txActive);
 
+  // Only repaint the DSP debug tiles if the Bench Tools drawer is open
+  const benchDrawer = $("bench-tools-drawer");
+  if (benchDrawer && !benchDrawer.open) return;
+
   const rxMode = w.wasm_get_dsp_field(slot, 4);
   const txMode = w.wasm_get_dsp_field(slot, 5);
   const rxModeName = DSP_MODE_NAMES[rxMode] || `0x${rxMode.toString(16)}`;
@@ -570,11 +1169,69 @@ function renderSlotTelemetry(slot) {
     `<div class="dsp-kv"><strong>DSP CMDS</strong> ${cmds}</div>`;
 }
 
+function setViewMode(mode) {
+  if (mode !== "patched" && mode !== "both" && mode !== "stock") return;
+  if (state.viewMode !== mode) {
+    releaseAllChordsAndLatches({ clearPtt: false });
+  }
+  state.viewMode = mode;
+  updateViewLayout();
+  updateFaceplateLegends();
+  if (state.running && !state.booting) {
+    renderVisibleNow();
+  }
+}
+
+function renderVisibleNow() {
+  const mode = state.viewMode;
+  const visibleSlots = mode === "stock" ? [0] : mode === "patched" ? [1] : [0, 1];
+  const benchOpen = Boolean($("bench-tools-drawer")?.open);
+  const showDiff =
+    $("chk-diff").checked && visibleSlots.includes(0) && visibleSlots.includes(1);
+  const stockFb = showDiff && state.slots[0].active ? new Uint8Array(getLcdView(0)) : null;
+  if (visibleSlots.includes(0) && state.slots[0].active) {
+    renderSlotLcd(0, null);
+  }
+  if (visibleSlots.includes(1) && state.slots[1].active) {
+    renderSlotLcd(1, stockFb);
+  }
+  const telemetrySlots = benchOpen ? [0, 1] : visibleSlots;
+  for (const s of telemetrySlots) {
+    if (state.slots[s].active) {
+      renderSlotTelemetry(s);
+    }
+  }
+}
+
 function updateViewLayout() {
-  const mode = $("select-view").value;
+  const mode = state.viewMode;
   const grid = $("radios-grid");
   const u0 = $("unit-0");
   const u1 = $("unit-1");
+  const compareOpts = $("compare-options");
+  const sharedDeck = $("shared-deck");
+  const c0 = $("controls-0");
+  const c1 = $("controls-1");
+  const nudgeBtn = $("btn-nudge-compare");
+  const guidedSub = $("guided-subtitle");
+
+  for (const btn of document.querySelectorAll("#mode-segmented .mode-seg")) {
+    const active = btn.dataset.view === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+
+  compareOpts.classList.toggle("hidden", mode !== "both");
+  if (nudgeBtn) {
+    nudgeBtn.classList.toggle("hidden", mode === "both");
+  }
+  if (guidedSub) {
+    guidedSub.textContent =
+      mode === "both"
+        ? "One-click animated demos comparing Stock (left) vs. Patched (right):"
+        : "One-click animated demos — watch the buttons and knobs move as each mod runs:";
+  }
+
   if (mode === "stock") {
     u0.classList.remove("hidden");
     u1.classList.add("hidden");
@@ -588,18 +1245,33 @@ function updateViewLayout() {
     u1.classList.remove("hidden");
     grid.classList.remove("single");
   }
+
+  const shared = usingSharedDeck();
+  sharedDeck.classList.toggle("hidden", !shared);
+  c0.classList.toggle("hidden", shared || mode !== "both");
+  c1.classList.toggle("hidden", shared || mode !== "both");
+  syncControlButtons();
 }
 
 function syncControlButtons() {
   const readyToBoot = Boolean(!state.booting && state.wasm && state.stockMain && state.stockPanel);
   const interactive = Boolean(state.running && !state.booting);
-  $("btn-boot").disabled = !readyToBoot;
+  const bootBtn = $("btn-boot");
+  bootBtn.disabled = !readyToBoot;
+  bootBtn.textContent = state.running
+    ? state.viewMode === "both"
+      ? "Reboot Both"
+      : "Reboot Radio"
+    : state.viewMode === "both"
+      ? "Boot Stock vs. Patched"
+      : "Boot Radio";
   $("btn-pause").disabled = !interactive;
   $("btn-power-cycle").disabled = !interactive;
   $("btn-cat-send").disabled = !interactive;
   $("btn-fram-save").disabled = !interactive;
   $("btn-fram-copy").disabled = !interactive;
   $("btn-fw-forget").disabled = Boolean(state.booting);
+  $("select-quick-pack").disabled = Boolean(state.booting);
   for (const b of document.querySelectorAll(".cat-preset")) b.disabled = !interactive;
   for (const b of document.querySelectorAll(".btn-demo")) b.disabled = !interactive;
 }
@@ -643,6 +1315,7 @@ async function bootRadios() {
   if (state.booting || !state.wasm || !state.stockMain || !state.stockPanel) return;
 
   state.booting = true;
+  state.pendingAutoReboot = false;
   syncControlButtons();
 
   const stockMain = new Uint8Array(state.stockMain);
@@ -741,16 +1414,26 @@ async function bootRadios() {
   syncControlButtons();
   updateSetupSummary();
   setSetupOpen(false);
+  renderVisibleNow();
 
   setGlobalStatus(
     state.hasPatched
-      ? "Running Stock vs. Patched live in WebAssembly! Try the guided demo buttons below."
-      : "Running Stock live on both slots — open Configure Setup & Mods to select a pack.",
+      ? "Running live in WebAssembly! Poke the controls, try Hold [F], or flip into Compare vs. Stock anytime."
+      : "Running Stock firmware live — pick a Pack above to try community mods.",
     "ok"
   );
-  setGuidedNote("Ready! Click any numbered demo button above to compare Stock vs. Patched side-by-side.", "ok");
+  setGuidedNote(
+    state.viewMode === "both"
+      ? "Ready! Click any numbered demo button above to watch Stock vs. Patched respond side-by-side."
+      : "Ready! Click any numbered demo button above to watch the controls animate live, or flip to Compare vs. Stock.",
+    "ok"
+  );
   refreshButtonHighlights();
   state.rafId = requestAnimationFrame(tickLoop);
+  if (state.pendingAutoReboot) {
+    state.pendingAutoReboot = false;
+    bootRadios();
+  }
 }
 
 function drainCatReplies() {
@@ -779,9 +1462,8 @@ function tickLoop(now) {
     if (dt > 0) {
       state.pendingSimMs -= dt;
 
-      const view = $("select-view").value;
-      const visibleSlots = view === "stock" ? [0] : view === "patched" ? [1] : [0, 1];
       let faulted = false;
+      let controlsDirty = false;
 
       for (const s of [0, 1]) {
         if (!state.slots[s].active) continue;
@@ -803,6 +1485,7 @@ function tickLoop(now) {
             const act = actions[i];
             actions.splice(i, 1);
             act.run(s);
+            controlsDirty = true;
           }
         }
 
@@ -812,24 +1495,18 @@ function tickLoop(now) {
             const releasedKey = pending[i].keyId;
             pending.splice(i, 1);
             syncKeyState(s, releasedKey);
+            controlsDirty = true;
           }
         }
       }
 
+      if (controlsDirty) {
+        refreshButtonHighlights();
+      }
+
       if (!faulted) {
         drainCatReplies();
-
-        const showDiff =
-          $("chk-diff").checked && visibleSlots.includes(0) && visibleSlots.includes(1);
-        const stockFb = showDiff ? new Uint8Array(getLcdView(0)) : null;
-        if (visibleSlots.includes(0)) {
-          renderSlotLcd(0, null);
-          renderSlotTelemetry(0);
-        }
-        if (visibleSlots.includes(1)) {
-          renderSlotLcd(1, stockFb);
-          renderSlotTelemetry(1);
-        }
+        renderVisibleNow();
       }
     }
   } else {
@@ -844,8 +1521,7 @@ function sendCatCommand(rawCmd) {
   let cmd = rawCmd.trim();
   if (!cmd) return;
   if (!cmd.endsWith(";")) cmd += ";";
-  const view = $("select-view").value;
-  const slots = view === "stock" ? [0] : view === "patched" ? [1] : [0, 1];
+  const slots = targetSlots("shared");
   appendCatLog(`> ${cmd}`);
   for (const s of slots) {
     for (let i = 0; i < cmd.length; i++) {
@@ -854,7 +1530,7 @@ function sendCatCommand(rawCmd) {
   }
 }
 
-/* ── Guided Interactive Demo Macros ────────────────────────────────────── */
+/* ── Guided Interactive Demo Macros (With Live Faceplate Animation) ────── */
 
 function runGuidedDemo(demoId) {
   if (!state.running || state.booting) return;
@@ -865,12 +1541,16 @@ function runGuidedDemo(demoId) {
     $("btn-pause").textContent = "Pause";
   }
 
-  const activeSlots = [0, 1].filter((s) => state.slots[s].active);
+  const activeSlots = targetSlots("shared");
+  if (activeSlots.length === 0) return;
+  const comparing = state.viewMode === "both";
+
   const scheduleHold = (slot, keyId, delayMs, durationMs) => {
     const baseMs = state.wasm.wasm_get_sim_ms(slot);
     if (delayMs <= 0) {
       state.slots[slot].scheduledReleases.push({ keyId, releaseAtMs: baseMs + durationMs });
       syncKeyState(slot, keyId);
+      refreshButtonHighlights();
     } else {
       state.slots[slot].scheduledActions.push({
         atMs: baseMs + delayMs,
@@ -884,58 +1564,73 @@ function runGuidedDemo(demoId) {
   };
 
   if (demoId === "shift-preview") {
+    showInspector("f");
     for (const s of activeSlots) {
-      scheduleHold(s, 1, 0, 950);
+      scheduleHold(s, KEY_IDS.F, 0, 1050);
     }
     setGuidedNote(
-      "Holding [F] on both radios: Stock stays unchanged, while Patched illuminates KEY / PWR / BFO, PG2, and MLT:HF SSB PWR — then cancels cleanly on release.",
+      comparing
+        ? "Holding [F] on both radios: Stock stays unchanged, while Patched illuminates KEY / PWR / BFO, PG2, and MLT:HF SSB PWR — then cancels cleanly on release."
+        : "Held [F] for 1s: Patched illuminates KEY / PWR / BFO, PG2, and MLT:HF SSB PWR — try holding keyboard F or clicking Hold [F] yourself!",
       "ok"
     );
   } else if (demoId === "dual-tx") {
-    const nextPtt = !activeSlots.every((s) => state.slots[s].ptt);
+    showInspector("ptt");
+    const nextPtt = !activeSlots.every((s) => state.slots[s].pttLatched);
     for (const s of activeSlots) {
-      state.slots[s].ptt = nextPtt;
-      state.wasm.wasm_set_ptt(s, nextPtt ? 1 : 0, 0);
+      state.slots[s].pttLatched = nextPtt;
+      syncPttState(s);
     }
     refreshButtonHighlights();
     setGuidedNote(
       nextPtt
-        ? "PTT TX keyed on both radios: watch Patched draw a live SWR bar right below PO! Try dragging the TX Forward / Reflected sliders."
+        ? "PTT TX keyed: watch the live SWR bar appear right below PO! Try dragging the TX Forward / Reflected sliders below."
         : "Returned to RX: Patched automatically restores VFO-B on the lower line.",
       "ok"
     );
   } else if (demoId === "band-up") {
+    showInspector("band");
     for (const s of activeSlots) {
-      scheduleHold(s, 11, 0, 120);
+      scheduleHold(s, KEY_IDS.BAND, 0, 140);
     }
     setGuidedNote(
-      "Tapped [BAND/MODE]: Stock opens the band-selector popup, while Patched steps one band up in a single press and keeps your filters intact!",
+      comparing
+        ? "Tapped [BAND]: Stock opens the band-selector popup, while Patched steps one band up in a single press and keeps your filters intact!"
+        : "Tapped [BAND]: Patched steps one band up in a single press with filters preserved (use Hold [FAST] + BAND or S+D to step down).",
       "ok"
     );
   } else if (demoId === "multi-power") {
+    showInspector("multi");
     for (const s of activeSlots) {
-      scheduleHold(s, 1, 0, 750);
+      scheduleHold(s, KEY_IDS.F, 0, 850);
       const baseMs = state.wasm.wasm_get_sim_ms(s);
       state.slots[s].scheduledActions.push({
         atMs: baseMs + 360,
-        run: (slot) => state.wasm.wasm_turn_multi(slot, 1),
+        run: (slot) => {
+          state.wasm.wasm_turn_multi(slot, 1);
+          if (slot === activeSlots[0]) rotateKnobVisual("shared", "multi", 1);
+        },
       });
       state.slots[s].scheduledActions.push({
-        atMs: baseMs + 520,
-        run: (slot) => state.wasm.wasm_turn_multi(slot, 1),
+        atMs: baseMs + 560,
+        run: (slot) => {
+          state.wasm.wasm_turn_multi(slot, 1);
+          if (slot === activeSlots[0]) rotateKnobVisual("shared", "multi", 1);
+        },
       });
     }
     setGuidedNote(
-      "Held [F] + turned MULTI: Patched dials HF SSB TX power live on screen and saves automatically — without ever opening the Menu!",
+      "Held [F] + turned MULTI (+2 clicks): Patched dials HF SSB TX power live on screen and saves automatically — try holding F + ↑/↓!",
       "ok"
     );
   } else if (demoId === "softkey-flip") {
+    showInspector("clar");
     for (const s of activeSlots) {
-      scheduleHold(s, 1, 0, 700);
-      scheduleHold(s, 4, 320, 140);
+      scheduleHold(s, KEY_IDS.F, 0, 750);
+      scheduleHold(s, KEY_IDS.CLAR, 320, 150);
     }
     setGuidedNote(
-      "Pressed [F] + [CLAR]: Patched flips [A]/[B]/[C] between Page 1 and Page 2 (WDH / DNR / MON) when 2-Page Soft Keys is enabled, while leaving plain [CLAR] normal.",
+      "Pressed [F] + [CLAR]: flips [A]/[B]/[C] between Page 1 and Page 2 (WDH / DNR / MON) when 2-Page Soft Keys is enabled — try Hold [F] + CLAR or F+R!",
       "ok"
     );
   } else if (demoId === "volt-sag") {
@@ -945,19 +1640,121 @@ function runGuidedDemo(demoId) {
     applyMetersToActiveSlots();
     sendCatCommand("RM8;");
     setGuidedNote(
-      `Set battery voltage to ${(next / 10).toFixed(1)} V and queried RM8; over CAT — Stock returns ?;, while Patched updates the top-right voltmeter and replies RM8${next};!`,
+      `Set battery voltage to ${(next / 10).toFixed(1)} V and sent RM8; over CAT — watch the top-right voltmeter update (check Bench Tools for the CAT reply RM8${next};).`,
       "ok"
     );
   } else if (demoId === "profiles") {
+    showInspector("qmb");
     for (const s of activeSlots) {
-      scheduleHold(s, 1, 0, 700);
-      scheduleHold(s, 6, 320, 140);
+      scheduleHold(s, KEY_IDS.F, 0, 750);
+      scheduleHold(s, KEY_IDS.QMB, 320, 150);
     }
     setGuidedNote(
-      "Pressed [F] + [QMB]: Patched opens the Page 4 Operating Profiles bar (P1:SSB / P2:CW / P3:FT8 / P4:USR) — turn MULTI to pick a slot, hold MULTI to save, or tap MULTI to load!",
+      "Pressed [F] + [QMB]: opens the Operating Profiles bar (P1:SSB / P2:CW / P3:FT8 / P4:USR) — spin MULTI to pick a slot, hold PUSH ~1s to save, or tap PUSH to load!",
       "ok"
     );
   }
+}
+
+/* ── Physical Keyboard Shortcuts ───────────────────────────────────────── */
+
+function setupKeyboardShortcuts() {
+  window.addEventListener("keydown", (ev) => {
+    const action = mapKeyboardEvent(ev);
+    if (!action) return;
+
+    if (action.type === "release-all") {
+      ev.preventDefault();
+      releaseAllChordsAndLatches({ clearPtt: true });
+      return;
+    }
+
+    if (!state.running || state.booting) return;
+    ev.preventDefault();
+
+    if (action.type === "vfo") {
+      showInspector("vfo");
+      stepVfoForScope("shared", action.delta);
+      return;
+    }
+
+    if (action.type === "multi") {
+      showInspector("multi");
+      stepMultiForScope("shared", action.detent);
+      return;
+    }
+
+    if (action.type === "ptt") {
+      if (ev.repeat) return;
+      showInspector("ptt");
+      for (const s of targetSlots("shared")) {
+        state.slots[s].keyboardPtt = true;
+        syncPttState(s);
+      }
+      refreshButtonHighlights();
+      return;
+    }
+
+    if (action.type === "key") {
+      if (ev.repeat) return;
+      showInspector(action.controlId);
+      for (const s of targetSlots("shared")) {
+        state.slots[s].keyboardHeld.add(action.keyId);
+        syncKeyState(s, action.keyId);
+      }
+      refreshButtonHighlights();
+    }
+  });
+
+  window.addEventListener("keyup", (ev) => {
+    const action = mapKeyboardEvent(ev, { ignoreContext: true });
+    if (!action) return;
+
+    if (action.type === "ptt") {
+      let changed = false;
+      for (let s = 0; s < 2; s++) {
+        if (!state.slots[s].active || !state.slots[s].keyboardPtt) continue;
+        state.slots[s].keyboardPtt = false;
+        syncPttState(s);
+        changed = true;
+      }
+      if (changed) refreshButtonHighlights();
+      return;
+    }
+
+    if (action.type === "key") {
+      const releasedSlots = [];
+      for (let s = 0; s < 2; s++) {
+        if (state.slots[s].keyboardHeld.delete(action.keyId)) {
+          syncKeyState(s, action.keyId);
+          releasedSlots.push(s);
+        }
+      }
+      if (releasedSlots.length > 0) {
+        maybeReleaseOneShotAfterKey(action.keyId, releasedSlots);
+        refreshButtonHighlights();
+      }
+    }
+  });
+
+  window.addEventListener("blur", () => {
+    // Prevent stuck keys if user switches tabs/windows while holding F or Space
+    let changed = false;
+    for (let s = 0; s < 2; s++) {
+      if (state.slots[s].active && state.slots[s].keyboardPtt) {
+        state.slots[s].keyboardPtt = false;
+        syncPttState(s);
+        changed = true;
+      }
+      if (state.slots[s].keyboardHeld.size > 0) {
+        const held = Array.from(state.slots[s].keyboardHeld);
+        state.slots[s].keyboardHeld.clear();
+        for (const k of held) syncKeyState(s, k);
+        changed = true;
+      }
+    }
+    if (changed) refreshButtonHighlights();
+  });
 }
 
 /* ── Firmware File Loading (.ZIP, .SFL, .bin) ──────────────────────────── */
@@ -1003,13 +1800,6 @@ async function loadFirmwareZipFile(file) {
     $("status-panel").className = "fw-pill ok";
     dz.classList.add("loaded");
 
-    const dspMsg = extracted.hasDspDat
-      ? ` (DSP file ${extracted.dspName} also present — real-radio panadapter uses hardware DSP)`
-      : "";
-    setGlobalStatus(
-      `Verified Main + Panel firmware from ${file.name}${dspMsg}. Click "Boot Stock vs. Patched"!`,
-      "ok"
-    );
     syncControlButtons();
     updateSetupSummary();
 
@@ -1021,8 +1811,19 @@ async function loadFirmwareZipFile(file) {
         panelName: extracted.panelName,
       },
       cacheSeq,
-      "Saved locally in this browser — no need to drop the .ZIP again next visit."
+      "Saved locally in this browser — auto-boots on future visits."
     );
+
+    // Auto-boot immediately after dropping a valid Yaesu .ZIP
+    if (state.wasm) {
+      if (state.booting) {
+        state.pendingAutoReboot = true;
+      } else {
+        await bootRadios();
+      }
+    } else {
+      setGlobalStatus(`Verified Main + Panel firmware from ${file.name}. Click Boot Radio!`, "ok");
+    }
   } catch (err) {
     if (!isCurrent()) return;
     state.stockMain = null;
@@ -1067,7 +1868,6 @@ async function handleStockImageFile(file, board) {
       }
       if (state.stockMain && state.stockPanel) {
         $("zip-dropzone").classList.add("loaded");
-        setGlobalStatus(`Ready! Click "Boot Stock vs. Patched" to run live in WebAssembly.`, "ok");
         syncControlButtons();
         updateSetupSummary();
         if (state.stockMainIsVerified && state.stockPanelIsVerified) {
@@ -1082,6 +1882,11 @@ async function handleStockImageFile(file, board) {
             cacheSeq,
             "Saved locally in this browser — ready on future visits."
           );
+        }
+        if (state.wasm && !state.booting) {
+          await bootRadios();
+        } else {
+          setGlobalStatus('Ready! Click "Boot Radio" to run live in WebAssembly.', "ok");
         }
         return;
       }
@@ -1138,6 +1943,7 @@ async function handlePrebuiltImageFile(file, board) {
       ? `Override MAIN: ${state.prebuiltMain ? state.prebuiltMain.length + " B" : "stock"} | PANEL: ${state.prebuiltPanel ? state.prebuiltPanel.length + " B" : "stock"}`
       : "None (using selected patches)";
   $("status-prebuilt").className = "status-line" + (state.prebuiltMain || state.prebuiltPanel ? " ok" : "");
+  syncQuickPackSelect();
   updateSetupSummary();
 }
 
@@ -1146,15 +1952,20 @@ async function handlePrebuiltImageFile(file, board) {
 async function init() {
   const initialQuery = resolveSelectionFromQuery(window.location.search);
   state.selectedPatchIds = initialQuery.patchIds;
-  if (initialQuery.view) {
-    $("select-view").value = initialQuery.view;
-    updateViewLayout();
-  }
+  state.viewMode = initialQuery.view || "patched";
   if (initialQuery.theme) {
     $("select-theme").value = initialQuery.theme;
   }
 
+  buildControlsForScope("shared", $("controls-shared"));
+  buildControlsForScope(0, $("controls-0"));
+  buildControlsForScope(1, $("controls-1"));
+  wireLcdHotspots();
+  setupKeyboardShortcuts();
+
   renderPresetAndChecklist(initialQuery.note);
+  updateViewLayout();
+  showInspector("default");
 
   $("btn-toggle-setup").addEventListener("click", () => {
     const isHidden = $("setup-workbench").classList.contains("hidden");
@@ -1164,9 +1975,44 @@ async function init() {
     const isHidden = $("sim-cheat-drawer").classList.contains("hidden");
     setCheatOpen(isHidden);
   });
+  $("btn-release-chord").addEventListener("click", () => {
+    releaseAllChordsAndLatches({ clearPtt: false });
+  });
+  $("btn-nudge-compare").addEventListener("click", () => {
+    setViewMode("both");
+  });
 
-  buildControlsForSlot(0);
-  buildControlsForSlot(1);
+  // Segmented View Mode switch
+  for (const btn of document.querySelectorAll("#mode-segmented .mode-seg")) {
+    btn.addEventListener("click", () => setViewMode(btn.dataset.view));
+  }
+  $("chk-sync").addEventListener("change", () => {
+    updateViewLayout();
+    refreshButtonHighlights();
+  });
+  $("chk-diff").addEventListener("change", () => {
+    if (state.running && !state.booting) renderVisibleNow();
+  });
+  $("select-theme").addEventListener("change", () => {
+    if (state.running && !state.booting) renderVisibleNow();
+  });
+  $("select-quick-pack").addEventListener("change", (ev) => {
+    const val = ev.target.value;
+    if (val === "custom") {
+      setSetupOpen(true);
+      return;
+    }
+    selectPreset(val, { autoReboot: true });
+  });
+
+  // Repaint DSP telemetry immediately when Bench Tools drawer is opened
+  $("bench-tools-drawer").addEventListener("toggle", () => {
+    if ($("bench-tools-drawer").open && state.running && !state.booting) {
+      for (const s of [0, 1]) {
+        if (state.slots[s].active) renderSlotTelemetry(s);
+      }
+    }
+  });
 
   // Register firmware input & cache handlers before any await so user drops are never missed
   $("btn-fw-forget").addEventListener("click", async () => {
@@ -1247,11 +2093,13 @@ async function init() {
           ? `${parsed.length} extra file(s): ${parsed.map((p) => p.id || p.name || "?").join(", ")}`
           : "None selected";
       $("status-patches").className = "status-line" + (parsed.length > 0 ? " ok" : "");
+      syncQuickPackSelect();
       updateSetupSummary();
     } catch (err) {
       state.extraPatchJsonFiles = [];
       $("status-patches").textContent = `Invalid JSON: ${err.message}`;
       $("status-patches").className = "status-line err";
+      syncQuickPackSelect();
       updateSetupSummary();
     }
   });
@@ -1282,7 +2130,7 @@ async function init() {
     applyMetersToActiveSlots();
     try {
       await stepBootAnimated(active, 6200);
-      setGlobalStatus("Power-cycled both radios (saved settings preserved).", "ok");
+      setGlobalStatus("Power-cycled radio (saved FRAM settings preserved).", "ok");
     } catch (err) {
       setGlobalStatus(err.message, "err");
     }
@@ -1292,9 +2140,8 @@ async function init() {
     state.paused = prevPaused;
     syncControlButtons();
     refreshButtonHighlights();
+    renderVisibleNow();
   });
-
-  $("select-view").addEventListener("change", updateViewLayout);
 
   for (const id of ["sl-smeter", "sl-vdd", "sl-fwd", "sl-rev"]) {
     $(id).addEventListener("input", applyMetersToActiveSlots);
@@ -1320,14 +2167,15 @@ async function init() {
 
   $("btn-fram-save").addEventListener("click", () => {
     if (!state.running || state.booting) return;
-    const ptr = state.wasm.wasm_fram_ptr(0);
+    const slot = state.viewMode === "stock" ? 0 : 1;
+    const ptr = state.wasm.wasm_fram_ptr(slot);
     const len = state.wasm.wasm_fram_size();
     const copy = new Uint8Array(state.memory.buffer, ptr, len).slice();
     const blob = new Blob([copy], { type: "application/octet-stream" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "ft891-sim-settings.bin";
+    a.download = `ft891-sim-${slot === 0 ? "stock" : "patched"}-settings.bin`;
     a.click();
     URL.revokeObjectURL(url);
   });
@@ -1357,9 +2205,10 @@ async function init() {
     state.paused = prevPaused;
     syncControlButtons();
     refreshButtonHighlights();
+    renderVisibleNow();
   });
 
-  // Load WebAssembly engine & restore any locally cached firmware after all handlers are wired
+  // Load WebAssembly engine & auto-boot any locally cached firmware after handlers are wired
   try {
     const resp = await fetch("./ft891sim.wasm");
     if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ft891sim.wasm`);
@@ -1369,11 +2218,14 @@ async function init() {
     state.memory = instance.exports.memory;
     if (!state.userTouchedFirmware) {
       setGlobalStatus(
-        "WebAssembly simulator ready. Drop Yaesu’s official FT-891 .ZIP above to boot both radios!",
+        "WebAssembly simulator ready. Drop Yaesu’s official FT-891 .ZIP above to auto-boot!",
         "ok"
       );
     }
     syncControlButtons();
+    if (state.stockMain && state.stockPanel && !state.booting && !state.running) {
+      await bootRadios();
+    }
   } catch (err) {
     setGlobalStatus(`Failed to load ft891sim.wasm: ${err.message}`, "err");
   }
@@ -1391,14 +2243,11 @@ async function init() {
     $("status-panel").textContent = `Panel 01-01: cached (${cached.panelName})`;
     $("status-panel").className = "fw-pill ok";
     $("zip-dropzone").classList.add("loaded");
-    updateCacheBar(true, "Restored from this browser’s local cache — click Boot to launch!");
-    if (state.wasm) {
-      setGlobalStatus(
-        'Restored verified Main + Panel firmware from this browser’s local cache. Click "Boot Stock vs. Patched"!',
-        "ok"
-      );
-    }
+    updateCacheBar(true, "Restored from this browser’s local cache.");
     syncControlButtons();
+    if (state.wasm && !state.booting) {
+      await bootRadios();
+    }
   }
 }
 

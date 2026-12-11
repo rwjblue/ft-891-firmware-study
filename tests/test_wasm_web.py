@@ -51,6 +51,7 @@ class WasmWebTests(unittest.TestCase):
             "patcher.js",
             "sfl_zip.js",
             "catalog.js",
+            "controls_meta.js",
             "fw_cache.js",
             "wasm_api.c",
             "build_wasm.sh",
@@ -119,6 +120,12 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn('src="./app.js"', sim_html)
         self.assertIn("./index.html", sim_html)
         self.assertIn("./mods.html", sim_html)
+        self.assertIn('id="mode-segmented"', sim_html)
+        self.assertIn('class="mode-seg active" data-view="patched"', sim_html)
+        self.assertIn('id="shared-deck"', sim_html)
+        self.assertIn('id="control-inspector"', sim_html)
+        self.assertIn('id="bench-tools-drawer"', sim_html)
+        self.assertIn("lcd-softkey-hotspots", sim_html)
 
         for script_text in (home_js, mods_js):
             self.assertNotIn("ft891sim.wasm", script_text)
