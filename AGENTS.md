@@ -22,6 +22,12 @@ commit-message-default: auto
 - Refresh [`data/progress/*.toml`](data/progress/) (`mise run study progress --update-from "$OUT"`) only at **significant reverse-engineering milestones** (e.g., completing a subsystem or large naming batch), not on every small map PR, to avoid merge conflicts across concurrent PRs.
 - Use `891flash` PR #1's mise H8 binutils (`http:h8300-elf@2.47`) for H8 compilation/linking (note this repo's `mise -E h8` installs only `h8300-elf-objdump`). Follow [Contributing](CONTRIBUTING.md) and [H8SX toolchain](docs/h8-toolchain.md).
 
+## Website & simulator UI PRs
+
+- Whenever changing the website or browser simulator UI under `sim/web/`, capture screenshots of the affected pages and states—ideally **before and after**—and include them in the PR body (include both desktop and mobile viewports when layout or responsive styling changes).
+- Render and inspect the live local site (for example, via `agent-browser` against a local HTTP server serving `sim/web/`) rather than relying on static HTML/CSS inspection alone, and verify zero browser console errors.
+- Keep temporary review screenshots outside the repository checkout—never commit throwaway screenshots into `sim/web/` or the Git tree. If the PR creation environment cannot upload image attachments directly to GitHub, call that out in your handoff and provide the captured before/after files so the reviewer can paste them into the PR body.
+
 ## Changelog
 
 - This repository does not cut versioned releases and does **not** use an `[Unreleased]` section in [`CHANGELOG.md`](CHANGELOG.md).
