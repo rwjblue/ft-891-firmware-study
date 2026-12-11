@@ -61,6 +61,7 @@ class MeterControls:
     alc: int = 0x40
     id_current: int = 0x55
     tx_comp: int = 0x30
+    af_pot: int = 0x80
 
     def clamp_all(self) -> None:
         self.smeter = max(0, min(255, self.smeter))
@@ -70,6 +71,7 @@ class MeterControls:
         self.alc = max(0, min(255, self.alc))
         self.id_current = max(0, min(255, self.id_current))
         self.tx_comp = max(0, min(255, self.tx_comp))
+        self.af_pot = max(0, min(255, self.af_pot))
 
 
 @dataclass
@@ -82,6 +84,9 @@ class TuiController:
     meters: MeterControls = field(default_factory=MeterControls)
     held_keys: set[Key] = field(default_factory=set)
     ptt_active: bool = False
+    cw_dot_active: bool = False
+    cw_dash_active: bool = False
+    fc50_attached: bool = False
     compact_lcd: bool = False
     show_help: bool = False
     last_message: str = "Ready. Press ? for keys, : for CAT, Q to quit."
@@ -99,6 +104,8 @@ class TuiController:
             id_current=self.meters.id_current,
             tx_comp=self.meters.tx_comp,
         )
+        self.sim.set_af_pot(self.meters.af_pot)
+        self.sim.set_fc50(attached=self.fc50_attached, wait_ms=800)
 
     def handle_key(self, ch: int | str) -> bool:
         """Process one keyboard input. Returns True if handled."""
@@ -144,12 +151,34 @@ class TuiController:
             self.sim.set_ptt(mic=self.ptt_active)
             self.last_message = "PTT: TX ON" if self.ptt_active else "PTT: RX"
             return True
+        if key_str == "d":
+            self.cw_dot_active = not self.cw_dot_active
+            self.sim.set_cw_key(dot=self.cw_dot_active, dash=self.cw_dash_active)
+            self.last_message = f"CW DOT: {'ON' if self.cw_dot_active else 'OFF'}"
+            return True
+        if key_str == "h":
+            self.cw_dash_active = not self.cw_dash_active
+            self.sim.set_cw_key(dot=self.cw_dot_active, dash=self.cw_dash_active)
+            self.last_message = f"CW DASH: {'ON' if self.cw_dash_active else 'OFF'}"
+            return True
+        if key_str == "t":
+            self.fc50_attached = not self.fc50_attached
+            self.sim.set_fc50(attached=self.fc50_attached, wait_ms=800)
+            self.last_message = (
+                "Virtual FC-50 tuner: ATTACHED"
+                if self.fc50_attached
+                else "Virtual FC-50 tuner: DETACHED"
+            )
+            return True
         if key_str == "R":
             for k in list(self.held_keys):
                 self.sim.key_up(k)
             self.held_keys.clear()
             self.ptt_active = False
+            self.cw_dot_active = False
+            self.cw_dash_active = False
             self.sim.set_ptt(mic=False)
+            self.sim.set_cw_key(dot=False, dash=False, tx_req=False)
             self.sim.power_cycle()
             self.sim.boot_to_operating()
             self.apply_meters()
@@ -170,6 +199,24 @@ class TuiController:
         if key_str == "=":
             self.sim.turn_multi(1)
             self.last_message = "MULTI CW (+1)"
+            return True
+        if key_str == "_":
+            self.sim.turn_enc3(-1)
+            self.last_message = "RF/SQL enc3 CCW (-1)"
+            return True
+        if key_str == "+":
+            self.sim.turn_enc3(1)
+            self.last_message = "RF/SQL enc3 CW (+1)"
+            return True
+        if key_str == "9":
+            self.meters.af_pot -= 16
+            self.apply_meters()
+            self.last_message = f"AF pot -> 0x{self.meters.af_pot:02x}"
+            return True
+        if key_str == "0":
+            self.meters.af_pot += 16
+            self.apply_meters()
+            self.last_message = f"AF pot -> 0x{self.meters.af_pot:02x}"
             return True
         if key_str == "1":
             self.sim.key_hold(Key.F, hold_ms=350, settle_ms=80)
@@ -272,6 +319,11 @@ class TuiController:
         )
         tx_str = "TX" if d.tx_active else "RX"
         vdd_v = st.vdd_decivolts / 10.0
+        fc50_str = (
+            "WAIT"
+            if st.fc50_wait_active
+            else (f"ON({st.fc50_cmd_count})" if st.fc50_attached else "OFF")
+        )
         return [
             f"DSP {d.version_major:02d}-{d.version_minor:02d} [{tx_str}] "
             f"RX:{d.rx_mode_name:<6} TX:{d.tx_mode_name:<6} "
@@ -280,8 +332,8 @@ class TuiController:
             f"DNR:{d.dnr_level:<2} NB:0x{d.nb_cfg:04x}/{d.nb_level:<2} "
             f"DNF:{d.auto_notch} NTCH:{d.manual_notch} "
             f"CNT:0x{d.contour_freq:04x} APF:0x{d.apf:04x} "
-            f"AGC:{int(d.agc_enable)}/{d.agc_mode} cmds:{d.cmd_count} polls:{d.poll_count}",
-            f"METERS S:0x{self.meters.smeter:02x} VDD:{vdd_v:4.1f}V (adc 0x{self.meters.vdd_adc:02x}) "
+            f"AGC:{int(d.agc_enable)}/{d.agc_mode} WDT:{st.main_wdt_kicks}/{st.panel_wdt_kicks} FC50:{fc50_str}",
+            f"METERS S:0x{self.meters.smeter:02x} VDD:{vdd_v:4.1f}V AF:0x{self.meters.af_pot:02x} "
             f"FWD:0x{self.meters.fwd_power:02x} REV:0x{self.meters.rev_power:02x} | "
             f"FRAM r:{st.fram_read_count} w:{st.fram_write_count} | HELD:{held}",
         ]
@@ -395,8 +447,8 @@ def _run_curses(stdscr: curses.window, ctrl: TuiController) -> None:
             help_lines = [
                 "TAP: f=[F] a=[A] b=[B] c=[C] l=[CLAR] m=[MULTI] q=[QMB] v=[V/M] x=[A/B] n=[BAND] k=[FAST] 7=[M->A] 8=[A->M]",
                 "HOLD TOGGLE (for chords!): F/A/B/C/L/M  |  PRESETS: 1=hold[F] 350ms  2=menu[F] 1250ms  N=hold[MODE]",
-                "DIALS: Left/Right or ,/. = VFO  Up/Down or -/= = MULTI  |  Space/p = PTT TX  |  : = CAT  R = Power-Cycle",
-                "METERS: [/] S-meter  {/} VDD  (/) FWD PWR  </> REV(SWR)  |  z = Half-block/Braille  ? = Help  Q = Quit",
+                "DIALS: Left/Right or ,/. = VFO  Up/Down or -/= = MULTI  _/+ = RF/SQL  9/0 = AF  |  Space/p = PTT  d/h = CW Dot/Dash  t = FC-50",
+                "METERS: [/] S-meter  {/} VDD  (/) FWD PWR  </> REV(SWR)  |  : = CAT  R = Power-Cycle  z = LCD  ? = Help  Q = Quit",
             ]
         else:
             help_lines = [

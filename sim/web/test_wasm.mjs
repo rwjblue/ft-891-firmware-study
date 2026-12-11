@@ -14,6 +14,7 @@ import {
   applyPatchJsonStack,
   inspectFirmwareImage,
   sha256Hex,
+  validatePatchStackMetadata,
 } from "./patcher.js";
 import {
   decodeFirmwareFile,
@@ -157,6 +158,22 @@ async function testWasmDualSlot() {
   w.wasm_power_cycle(0);
   assert.equal(mem[framPtr + 0x1234], 0x7e);
   assert.equal(mem[framPtr + 0x0008], 0xa5);
+
+  // Verify Phase 4 WASM peripheral exports & board telemetry getter
+  w.wasm_set_af_pot(0, 0xb2);
+  assert.equal(w.wasm_get_board_field(0, 13), 0xb2);
+  w.wasm_set_fc50(0, 1, 250);
+  assert.equal(w.wasm_get_board_field(0, 8), 1); // fc50_attached
+  assert.equal(w.wasm_get_board_field(0, 9), 0); // fc50_wait_active
+  w.wasm_set_fc50(0, 0, 0);
+  assert.equal(w.wasm_get_board_field(0, 8), 0);
+  w.wasm_set_cw_key(0, 1, 0, 0);
+  w.wasm_set_cw_key(0, 0, 0, 0);
+  w.wasm_turn_enc3(0, 3);
+  w.wasm_set_wdt_timeout(0, 0, 0);
+  assert.equal(w.wasm_step_ms(0, 2), 0);
+  assert.ok(w.wasm_get_board_field(0, 11) >= 0); // main_kinsns
+  assert.ok(w.wasm_get_board_field(0, 12) >= 0); // panel_kinsns
 }
 
 async function testPatcher() {
@@ -216,6 +233,60 @@ async function testPatcher() {
     },
   };
   await assert.rejects(() => applyPatchJsonStack(stockMain, stockPanel, [p1, collide]), /byte collision/);
+
+  // Metadata validation: requires, conflicts, duplicate IDs, and allocations
+  const reqMod = {
+    id: "dep-mod",
+    requires: ["p1"],
+    allocations: {
+      main_ram: [{ start: "0xff9000", end: "0xff9004" }],
+      fram: [{ start: "0x5800", size: 16 }],
+    },
+    targets: {
+      main: { base_size: 64, regions: [{ offset: "0x12", hex: "aa" }] },
+    },
+  };
+  await assert.rejects(
+    () => applyPatchJsonStack(stockMain, stockPanel, [reqMod]),
+    /requires missing patch "p1"/
+  );
+  const okDep = await applyPatchJsonStack(stockMain, stockPanel, [p1, reqMod]);
+  assert.equal(okDep.mainBytes[0x12], 0xaa);
+
+  const conflictMod = {
+    id: "conflict-mod",
+    conflicts: ["p1"],
+    targets: { main: { base_size: 64, regions: [{ offset: "0x14", hex: "bb" }] } },
+  };
+  await assert.rejects(
+    () => applyPatchJsonStack(stockMain, stockPanel, [p1, conflictMod]),
+    /conflicts with patch "p1"/
+  );
+
+  // Duplicate ID must fail closed
+  assert.throws(() => validatePatchStackMetadata([p1, { ...p1 }]), /Duplicate patch ID "p1"/);
+
+  // Overlapping RAM allocation must fail closed, while adjacent non-overlapping succeeds
+  const ramOverlap = {
+    id: "ram-overlap",
+    allocations: { main_ram: [{ start: "0xff9002", end: "0xff9006" }] },
+    targets: { main: { base_size: 64, regions: [{ offset: "0x16", hex: "cc" }] } },
+  };
+  await assert.rejects(
+    () => applyPatchJsonStack(stockMain, stockPanel, [p1, reqMod, ramOverlap]),
+    /allocations\.main_ram .* overlaps dep-mod/
+  );
+
+  const ramAdjacent = {
+    id: "ram-adjacent",
+    allocations: {
+      main_ram: [{ start: "0xff9004", end: "0xff9008" }],
+      fram: [{ start: "0x5810", end: "0x5820" }],
+    },
+    targets: { main: { base_size: 64, regions: [{ offset: "0x16", hex: "cc" }] } },
+  };
+  const okAdj = await applyPatchJsonStack(stockMain, stockPanel, [p1, reqMod, ramAdjacent]);
+  assert.equal(okAdj.mainBytes[0x16], 0xcc);
 }
 
 function buildSrec(rtype, addr, data) {
@@ -367,9 +438,11 @@ function testCatalogAndBundledPatches() {
   const localPatches = PATCH_CATALOG.filter((p) => p.source?.type === "local");
   assert.equal(localPatches.length, 7);
   const seenOffsets = { main: new Set(), panel: new Set() };
+  const localPatchObjs = [];
   for (const p of localPatches) {
     const raw = fs.readFileSync(path.join(__dirname, p.source.url), "utf8");
     const obj = JSON.parse(raw);
+    localPatchObjs.push(obj);
     for (const [board, tgt] of Object.entries(obj.targets)) {
       for (const reg of tgt.regions) {
         assert.equal("expect" in reg, false, `${p.id} must not bundle stock expect bytes`);
@@ -383,6 +456,7 @@ function testCatalogAndBundledPatches() {
       }
     }
   }
+  validatePatchStackMetadata(localPatchObjs);
   assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 11);
 
   // URL query parameter resolution for deep links into simulator.html

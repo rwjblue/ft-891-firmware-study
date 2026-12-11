@@ -81,6 +81,8 @@ const state = {
   rafId: null,
   lastFrameTs: 0,
   pendingSimMs: 0,
+  cwDot: false,
+  cwDash: false,
   slots: [
     {
       active: false,
@@ -251,7 +253,27 @@ function clearSlotInputs(slot) {
       state.wasm.wasm_set_key(slot, k, 0);
     }
     state.wasm.wasm_set_ptt(slot, 0, 0);
+    state.wasm.wasm_set_cw_key(slot, 0, 0, 0);
   }
+}
+
+function syncCwKeyToActiveSlots() {
+  if (!state.wasm) return;
+  const targets = targetSlots("shared");
+  for (let s = 0; s < 2; s++) {
+    if (!state.slots[s].active) continue;
+    const activeTarget = targets.includes(s);
+    state.wasm.wasm_set_cw_key(
+      s,
+      activeTarget && state.cwDot ? 1 : 0,
+      activeTarget && state.cwDash ? 1 : 0,
+      0
+    );
+  }
+  const dotBtn = $("btn-cw-dot");
+  const dashBtn = $("btn-cw-dash");
+  if (dotBtn) dotBtn.classList.toggle("ptt-on", state.cwDot);
+  if (dashBtn) dashBtn.classList.toggle("ptt-on", state.cwDash);
 }
 
 function releaseAllChordsAndLatches({ clearPtt = false } = {}) {
@@ -273,6 +295,11 @@ function releaseAllChordsAndLatches({ clearPtt = false } = {}) {
     }
     st.keyboardPtt = false;
     syncPttState(s);
+  }
+  if (clearPtt) {
+    state.cwDot = false;
+    state.cwDash = false;
+    syncCwKeyToActiveSlots();
   }
   refreshButtonHighlights();
 }
@@ -348,15 +375,22 @@ function applyMetersToActiveSlots() {
   const vddAdc = Math.max(0, Math.min(255, vddDv));
   const fwd = Number($("sl-fwd").value) & 0xff;
   const rev = Number($("sl-rev").value) & 0xff;
+  const afPot = Number($("sl-af").value) & 0xff;
+  const fc50Attached = Boolean($("chk-fc50")?.checked);
 
   $("val-smeter").textContent = `${Math.round((smeter / 255) * 100)}%`;
   $("val-vdd").textContent = `${(vddDv / 10).toFixed(1)} V`;
   $("val-fwd").textContent = `${Math.round((fwd / 255) * 100)}%`;
   $("val-rev").textContent = `${Math.round((rev / 255) * 100)}%`;
+  if ($("val-af")) {
+    $("val-af").textContent = `${Math.round((afPot / 255) * 100)}%`;
+  }
 
   for (let s = 0; s < 2; s++) {
     if (state.slots[s].active) {
       state.wasm.wasm_set_meters(s, smeter, vddAdc, fwd, rev, 0x40, 0x55, 0x30);
+      state.wasm.wasm_set_af_pot(s, afPot);
+      state.wasm.wasm_set_fc50(s, fc50Attached ? 1 : 0, 800);
     }
   }
 }
@@ -1156,6 +1190,13 @@ function renderSlotTelemetry(slot) {
   const wLsb = w.wasm_get_dsp_field(slot, 20);
   const wUsb = w.wasm_get_dsp_field(slot, 21);
   const wCw = w.wasm_get_dsp_field(slot, 22);
+  const wdtMain = w.wasm_get_board_field(slot, 0);
+  const wdtPanel = w.wasm_get_board_field(slot, 1);
+  const wdtMainGap = w.wasm_get_board_field(slot, 2);
+  const wdtPanelGap = w.wasm_get_board_field(slot, 3);
+  const fcAttached = w.wasm_get_board_field(slot, 8) !== 0;
+  const fcWait = w.wasm_get_board_field(slot, 9) !== 0;
+  const fcCmds = w.wasm_get_board_field(slot, 10);
 
   const dspEl = $(`dsp-${slot}`);
   dspEl.innerHTML =
@@ -1166,7 +1207,9 @@ function renderSlotTelemetry(slot) {
     `<div class="dsp-kv"><strong>PITCH</strong> ${cwPitch}Hz</div>` +
     `<div class="dsp-kv"><strong>DNR/NB</strong> ${dnr}/${nb}</div>` +
     `<div class="dsp-kv"><strong>NOTCH</strong> DNF:${dnf} M:${notch}</div>` +
-    `<div class="dsp-kv"><strong>DSP CMDS</strong> ${cmds}</div>`;
+    `<div class="dsp-kv"><strong>DSP CMDS</strong> ${cmds}</div>` +
+    `<div class="dsp-kv" title="Watchdog kicks (MAIN / PANEL) · peak gap ${wdtMainGap}/${wdtPanelGap} ms"><strong>WDT</strong> ${wdtMain}/${wdtPanel}</div>` +
+    `<div class="dsp-kv" title="Virtual FC-50 external tuner on MAIN SCI6"><strong>FC-50</strong> ${fcAttached ? (fcWait ? "WAIT" : `ON (${fcCmds})`) : "OFF"}</div>`;
 }
 
 function setViewMode(mode) {
@@ -1177,6 +1220,7 @@ function setViewMode(mode) {
   state.viewMode = mode;
   updateViewLayout();
   updateFaceplateLegends();
+  syncCwKeyToActiveSlots();
   if (state.running && !state.booting) {
     renderVisibleNow();
   }
@@ -1272,6 +1316,9 @@ function syncControlButtons() {
   $("btn-fram-copy").disabled = !interactive;
   $("btn-fw-forget").disabled = Boolean(state.booting);
   $("select-quick-pack").disabled = Boolean(state.booting);
+  for (const id of ["btn-cw-dot", "btn-cw-dash", "btn-rfsql-down", "btn-rfsql-up"]) {
+    if ($(id)) $(id).disabled = !interactive;
+  }
   for (const b of document.querySelectorAll(".cat-preset")) b.disabled = !interactive;
   for (const b of document.querySelectorAll(".btn-demo")) b.disabled = !interactive;
 }
@@ -1285,9 +1332,12 @@ async function stepBootAnimated(slots, totalMs = 6200) {
     for (const s of slots) {
       const rc = state.wasm.wasm_step_ms(s, step);
       if (rc !== 0) {
+        const mStatus = state.wasm.wasm_get_main_status(s);
+        const pStatus = state.wasm.wasm_get_panel_status(s);
         const mPc = state.wasm.wasm_get_main_fault_pc(s).toString(16);
         const pPc = state.wasm.wasm_get_panel_fault_pc(s).toString(16);
-        throw new Error(`CPU fault on slot ${s} (MAIN 0x${mPc}, PANEL 0x${pPc})`);
+        const kind = mStatus === 5 || pStatus === 5 ? "Watchdog timeout" : "CPU fault";
+        throw new Error(`${kind} on slot ${s} (MAIN 0x${mPc}, PANEL 0x${pPc})`);
       }
       renderSlotLcd(s, null);
       renderSlotTelemetry(s);
@@ -1352,7 +1402,8 @@ async function bootRadios() {
       if (orderedIds.length > 0) {
         setGlobalStatus(`Loading ${orderedIds.length} patch definition(s)…`);
         for (const id of orderedIds) {
-          patchObjects.push(await fetchCatalogPatchJson(id));
+          const raw = await fetchCatalogPatchJson(id);
+          patchObjects.push(raw.id ? raw : { id, ...raw });
         }
       }
       for (const extra of extraPatches) {
@@ -1392,9 +1443,12 @@ async function bootRadios() {
 
   loadSlotFlash(0, stockMain, stockPanel);
   loadSlotFlash(1, patchedMain, patchedPanel);
+  state.cwDot = false;
+  state.cwDash = false;
   state.hasPatched = hasPatched;
   $("badge-1").textContent = patchedBadge;
   applyMetersToActiveSlots();
+  syncCwKeyToActiveSlots();
 
   try {
     await stepBootAnimated([0, 1], 6200);
@@ -1469,11 +1523,14 @@ function tickLoop(now) {
         if (!state.slots[s].active) continue;
         const rc = state.wasm.wasm_step_ms(s, dt);
         if (rc !== 0) {
+          const mStatus = state.wasm.wasm_get_main_status(s);
+          const pStatus = state.wasm.wasm_get_panel_status(s);
           const mPc = state.wasm.wasm_get_main_fault_pc(s).toString(16);
           const pPc = state.wasm.wasm_get_panel_fault_pc(s).toString(16);
+          const kind = mStatus === 5 || pStatus === 5 ? "Watchdog timeout" : "CPU fault";
           state.paused = true;
           $("btn-pause").textContent = "Resume";
-          setGlobalStatus(`CPU fault on slot ${s} (MAIN 0x${mPc}, PANEL 0x${pPc})`, "err");
+          setGlobalStatus(`${kind} on slot ${s} (MAIN 0x${mPc}, PANEL 0x${pPc})`, "err");
           faulted = true;
           break;
         }
@@ -2123,11 +2180,14 @@ async function init() {
     state.paused = true;
     syncControlButtons();
     const active = [0, 1].filter((s) => state.slots[s].active);
+    state.cwDot = false;
+    state.cwDash = false;
     for (const s of active) {
       clearSlotInputs(s);
       state.wasm.wasm_power_cycle(s);
     }
     applyMetersToActiveSlots();
+    syncCwKeyToActiveSlots();
     try {
       await stepBootAnimated(active, 6200);
       setGlobalStatus("Power-cycled radio (saved FRAM settings preserved).", "ok");
@@ -2143,9 +2203,50 @@ async function init() {
     renderVisibleNow();
   });
 
-  for (const id of ["sl-smeter", "sl-vdd", "sl-fwd", "sl-rev"]) {
+  for (const id of ["sl-smeter", "sl-vdd", "sl-fwd", "sl-rev", "sl-af"]) {
     $(id).addEventListener("input", applyMetersToActiveSlots);
   }
+  $("chk-fc50").addEventListener("change", applyMetersToActiveSlots);
+
+  const stepRfSql = (delta) => {
+    if (!state.running || state.booting) return;
+    for (const s of targetSlots("shared")) {
+      state.wasm.wasm_turn_enc3(s, delta);
+    }
+  };
+  $("btn-rfsql-down").addEventListener("click", () => stepRfSql(-1));
+  $("btn-rfsql-up").addEventListener("click", () => stepRfSql(1));
+
+  const bindCwPaddle = (btnId, field) => {
+    const btn = $(btnId);
+    let activePointerId = null;
+    const setDown = (ev) => {
+      ev.preventDefault();
+      if (!state.running || state.booting) return;
+      if (ev.shiftKey) {
+        state[field] = !state[field];
+        syncCwKeyToActiveSlots();
+        return;
+      }
+      if (activePointerId !== null) return;
+      activePointerId = ev.pointerId;
+      state[field] = true;
+      syncCwKeyToActiveSlots();
+    };
+    const setUp = (ev) => {
+      if (activePointerId === null || ev.pointerId !== activePointerId) return;
+      ev.preventDefault();
+      activePointerId = null;
+      state[field] = false;
+      syncCwKeyToActiveSlots();
+    };
+    btn.addEventListener("pointerdown", setDown);
+    btn.addEventListener("pointerup", setUp);
+    btn.addEventListener("pointerleave", setUp);
+    btn.addEventListener("pointercancel", setUp);
+  };
+  bindCwPaddle("btn-cw-dot", "cwDot");
+  bindCwPaddle("btn-cw-dash", "cwDash");
 
   for (const btn of document.querySelectorAll(".btn-demo")) {
     btn.addEventListener("click", () => runGuidedDemo(btn.dataset.demo));
@@ -2191,8 +2292,11 @@ async function init() {
     const dst = new Uint8Array(state.memory.buffer, state.wasm.wasm_fram_ptr(1), len);
     dst.set(src);
     clearSlotInputs(1);
+    state.cwDot = false;
+    state.cwDash = false;
     state.wasm.wasm_power_cycle(1);
     applyMetersToActiveSlots();
+    syncCwKeyToActiveSlots();
     try {
       await stepBootAnimated([1], 6200);
       setGlobalStatus("Copied Stock settings → Patched and rebooted Patched radio.", "ok");

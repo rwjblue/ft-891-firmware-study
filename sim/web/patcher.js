@@ -79,12 +79,123 @@ export function parseOffset(raw, fieldName) {
   throw new Error(`${fieldName}: invalid offset ${JSON.stringify(raw)}`);
 }
 
+const ALLOCATION_BUCKETS = ["main_ram", "fram", "main_slots", "panel_slots"];
+
+function parseAllocSpan(raw, where) {
+  if (!raw || typeof raw !== "object") {
+    throw new Error(`${where}: expected object with start/end or start/size`);
+  }
+  const start = parseOffset(raw.start !== undefined ? raw.start : raw.offset, `${where}.start`);
+  let end;
+  if (raw.end !== undefined) {
+    end = parseOffset(raw.end, `${where}.end`);
+  } else if (raw.size !== undefined) {
+    const size = parseOffset(raw.size, `${where}.size`);
+    end = start + size;
+  } else {
+    throw new Error(`${where}: expected "end" or "size"`);
+  }
+  if (!(end > start)) {
+    throw new Error(`${where}: requires 0 <= start < end (got 0x${start.toString(16)}..0x${end.toString(16)})`);
+  }
+  return { start, end };
+}
+
+/**
+ * Validate cross-patch metadata (requires, conflicts, and optional allocations
+ * for main_ram, fram, main_slots, panel_slots) before applying flash writes.
+ */
+export function validatePatchStackMetadata(patchObjects) {
+  if (!Array.isArray(patchObjects)) {
+    throw new Error("patchObjects must be an array");
+  }
+  const entries = patchObjects.map((patch, idx) => {
+    if (!patch || typeof patch !== "object") {
+      throw new Error(`patch[${idx}]: expected JSON object`);
+    }
+    const id = String(patch.id || patch.name || `patch-${idx + 1}`).trim();
+    return { idx, id, patch };
+  });
+
+  const presentIds = new Set();
+  for (const { id } of entries) {
+    if (presentIds.has(id)) {
+      throw new Error(`Duplicate patch ID "${id}" in stack`);
+    }
+    presentIds.add(id);
+  }
+  const claimed = new Map(ALLOCATION_BUCKETS.map((b) => [b, []]));
+
+  for (const { id, patch } of entries) {
+    if (patch.requires !== undefined) {
+      if (!Array.isArray(patch.requires)) {
+        throw new Error(`${id}: "requires" must be an array of patch IDs`);
+      }
+      for (const req of patch.requires) {
+        if (typeof req !== "string" || !req.trim()) {
+          throw new Error(`${id}: "requires" entries must be non-empty strings`);
+        }
+        if (req.trim() === id) {
+          throw new Error(`${id}: cannot require itself`);
+        }
+        if (!presentIds.has(req.trim())) {
+          throw new Error(`${id}: requires missing patch "${req.trim()}"`);
+        }
+      }
+    }
+
+    if (patch.conflicts !== undefined) {
+      if (!Array.isArray(patch.conflicts)) {
+        throw new Error(`${id}: "conflicts" must be an array of patch IDs`);
+      }
+      for (const conf of patch.conflicts) {
+        if (typeof conf !== "string" || !conf.trim()) {
+          throw new Error(`${id}: "conflicts" entries must be non-empty strings`);
+        }
+        if (conf.trim() === id) {
+          throw new Error(`${id}: cannot conflict with itself`);
+        }
+        if (presentIds.has(conf.trim())) {
+          throw new Error(`${id}: conflicts with patch "${conf.trim()}"`);
+        }
+      }
+    }
+
+    if (patch.allocations !== undefined) {
+      if (!patch.allocations || typeof patch.allocations !== "object" || Array.isArray(patch.allocations)) {
+        throw new Error(`${id}: "allocations" must be an object`);
+      }
+      for (const bucket of ALLOCATION_BUCKETS) {
+        const rawList = patch.allocations[bucket];
+        if (rawList === undefined) continue;
+        if (!Array.isArray(rawList)) {
+          throw new Error(`${id}: allocations.${bucket} must be an array`);
+        }
+        const bucketList = claimed.get(bucket);
+        for (let i = 0; i < rawList.length; i++) {
+          const span = parseAllocSpan(rawList[i], `${id}:allocations.${bucket}[${i}]`);
+          for (const prev of bucketList) {
+            if (span.start < prev.end && prev.start < span.end) {
+              throw new Error(
+                `${id}: allocations.${bucket} [0x${span.start.toString(16)}, 0x${span.end.toString(16)}) overlaps ${prev.owner} [0x${prev.start.toString(16)}, 0x${prev.end.toString(16)})`
+              );
+            }
+          }
+          bucketList.push({ owner: id, start: span.start, end: span.end });
+        }
+      }
+    }
+  }
+}
+
 /**
  * Apply one or more 891flash `.patch.json` objects onto decoded stock MAIN + PANEL images.
- * Verifies base_size, base_sha256 (when provided), expect bytes (when provided),
- * and rejects overlapping writes across patches in the stack.
+ * Verifies requires/conflicts/allocations (when provided), base_size, base_sha256,
+ * expect bytes, and rejects overlapping flash writes across patches in the stack.
  */
 export async function applyPatchJsonStack(stockMain, stockPanel, patchObjects) {
+  validatePatchStackMetadata(patchObjects);
+
   const mainOut = new Uint8Array(stockMain);
   const panelOut = new Uint8Array(stockPanel);
   const baseHashes = {
