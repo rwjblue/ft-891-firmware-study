@@ -1,6 +1,7 @@
 """Offline unit tests for ft891study.patchsim (no Yaesu firmware required)."""
 
 import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -148,6 +149,95 @@ class PatchSimTests(unittest.TestCase):
         self.assertEqual(res.images["main"][0x10:0x12], b"\x54\x70")
         self.assertEqual(len(res.regions["main"]), 1)
         self.assertEqual(res.regions["main"][0].kind, "bytes")
+
+    def _make_json_patch(self, filename, regions, *, base=None):
+        img = self.base if base is None else base
+        p = self.root / filename
+        p.write_text(
+            json.dumps(
+                {
+                    "name": "JSON Test Patch",
+                    "version": "1.0",
+                    "note": "Offline unit test",
+                    "targets": {
+                        "main": {
+                            "base_name": "fictional-main.bin",
+                            "base_size": len(img),
+                            "base_sha256": hashlib.sha256(img).hexdigest(),
+                            "regions": regions,
+                        }
+                    },
+                }
+            )
+        )
+        return p
+
+    def test_read_and_compose_json_patch_alongside_toml_patch(self):
+        toml_dir = self._make_patch(
+            "bytesonly",
+            'name = "Bytes Only"\nversion = "0.1"\nnote = "Test"\n'
+            '[target.main]\nrelease = "01-10"\n'
+            '[[target.main.bytes]]\naddress = 0x10\nhex = "5470"\n',
+        )
+        jp = self._make_json_patch(
+            "ft891_testmod.patch.json",
+            [
+                {"offset": "0x20", "expect": "00000000", "hex": "5a000180"},
+                {"offset": "0x180", "expect": "ffff", "hex": "5470"},
+            ],
+        )
+        spec = ps.read_stack_spec(jp)
+        self.assertEqual(spec.id, "ft891_testmod")
+        self.assertEqual(len(spec.targets["main"].edits), 2)
+        self.assertEqual(spec.targets["main"].edits[0].expect, b"\x00\x00\x00\x00")
+
+        res = ps.compose_stack(
+            [toml_dir, jp],
+            {"main": self.base},
+            bindir=Path("/nonexistent-bindir"),
+            profile=self.profile,
+        )
+        self.assertEqual(res.images["main"][0x10:0x12], b"\x54\x70")
+        self.assertEqual(res.images["main"][0x20:0x24], b"\x5a\x00\x01\x80")
+        self.assertEqual(res.images["main"][0x180:0x182], b"\x54\x70")
+
+    def test_json_patch_rejects_expect_mismatch_and_flash_overlap(self):
+        bad_expect = self._make_json_patch(
+            "bad_expect.patch.json",
+            [{"offset": "0x20", "expect": "deadbeef", "hex": "5a000180"}],
+        )
+        with self.assertRaisesRegex(ValueError, "do not match expect"):
+            ps.compose_stack(
+                [bad_expect],
+                {"main": self.base},
+                bindir=Path("/nonexistent-bindir"),
+                profile=self.profile,
+            )
+
+        bad_len = self._make_json_patch(
+            "bad_len.patch.json",
+            [{"offset": "0x20", "expect": "0000", "hex": "5a000180"}],
+        )
+        with self.assertRaisesRegex(ValueError, "expect length must match hex length"):
+            ps.read_stack_spec(bad_len)
+
+        toml_dir = self._make_patch(
+            "collide_toml",
+            'name = "Collide"\nversion = "0.1"\nnote = "Test"\n'
+            '[target.main]\nrelease = "01-10"\n'
+            '[[target.main.bytes]]\naddress = 0x22\nhex = "1234"\n',
+        )
+        jp = self._make_json_patch(
+            "collide_json.patch.json",
+            [{"offset": "0x20", "expect": "00000000", "hex": "5a000180"}],
+        )
+        with self.assertRaisesRegex(ValueError, "flash overlap"):
+            ps.compose_stack(
+                [toml_dir, jp],
+                {"main": self.base},
+                bindir=Path("/nonexistent-bindir"),
+                profile=self.profile,
+            )
 
 
 if __name__ == "__main__":
