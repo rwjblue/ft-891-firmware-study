@@ -2272,6 +2272,22 @@ async function runGuidedDemo(demoId) {
       "Pressed [F] + [QMB]: opens the Operating Profiles bar (P1:SSB / P2:CW / P3:FT8 / P4:USR) — spin MULTI to pick a slot, hold PUSH ~1s to save, or tap PUSH to load!",
       "ok"
     );
+  } else if (demoId === "quick-tune") {
+    showInspector("ab");
+    if (state.hasPatched && state.viewMode !== "both") {
+      setViewMode("both");
+    }
+    const demoSlots = targetSlots("shared");
+    for (const s of demoSlots) {
+      scheduleHold(s, KEY_IDS.F, 0, 750);
+      scheduleHold(s, KEY_IDS.AB, 320, 150);
+      // Tap [A/B] after ~2.8 s to stop cleanly after showing the live 5 W SWR + PO carrier
+      scheduleHold(s, KEY_IDS.AB, 3200, 120);
+    }
+    setGuidedNote(
+      "Pressed [F] + [A/B]: Patched keys a clean 5 W CW tune carrier with live SWR + PO meters (0 V DC coax bias, 10 s auto-stop) while Stock ignores the chord — tapping any key stops TX cleanly!",
+      "ok"
+    );
   } else if (demoId === "fc50-waitdefer") {
     showInspector("fc50");
     if (state.hasPatched && state.viewMode !== "both") {
@@ -2733,6 +2749,7 @@ async function init() {
       "volt-sag": "Battery Sag + RM8;",
       profiles: "Operating Profiles ([F] + QMB)",
       "fc50-waitdefer": "FC-50 WAIT Defer",
+      "quick-tune": "5 W Quick Tune ([F] + A/B)",
     };
     const parts = [];
     if (initialQuery.note) parts.push(initialQuery.note);

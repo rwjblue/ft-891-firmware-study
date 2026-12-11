@@ -23,7 +23,7 @@ export const KEY_IDS = Object.freeze({
 });
 
 export const ONE_SHOT_F_TARGETS = Object.freeze(
-  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.QMB])
+  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.QMB, KEY_IDS.AB])
 );
 
 export const ONE_SHOT_FAST_TARGETS = Object.freeze(new Set([KEY_IDS.BAND]));
@@ -45,6 +45,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasModeKeys = hasPatch(selectedPatchIds, "modekeys");
   const hasIdleMulti = hasPatch(selectedPatchIds, "idle-multi");
   const hasProfiles = hasPatch(selectedPatchIds, "profiles");
+  const hasQuickTune = hasPatch(selectedPatchIds, "quick-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
   const hasIfShift = hasPatch(selectedPatchIds, "ifshift_preserve");
@@ -80,7 +81,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "ACTIVE",
         stock: "Holds the [F] button down continuously (opens Menu after ~1s on Stock).",
         patched: hasKeyBus
-          ? "One-shot Shift lock: illuminates [F]-Shift labels on screen, then lets you tap [A]/[B]/[C]/[CLAR]/[QMB] or spin MULTI without Shift+Click."
+          ? "One-shot Shift lock: illuminates [F]-Shift labels on screen, then lets you tap [A]/[B]/[C]/[CLAR]/[QMB]/[A/B] or spin MULTI without Shift+Click."
           : "Holds [F] down so you can test multi-key combos with a single pointer or touchscreen.",
         gesture: "Click once to arm [F]-Shift, tap a key (auto-releases) or spin MULTI, or press Esc.",
         modEnhanced: hasKeyBus,
@@ -221,21 +222,29 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         modEnhanced: false,
       };
 
-    case "ab":
+    case "ab": {
+      const abParts = [];
+      if (hasBandFilters) {
+        abParts.push("Tap swaps VFO-A and VFO-B while preserving per-band filters, DNR, and Clarifier.");
+      }
+      if (hasQuickTune) {
+        abParts.push("[F]+[A/B] toggles a 5 W CW Quick Tune carrier with live SWR (auto-paired SWR+PO with Dual TX Meters), 10 s auto-stop, and instant abort on any key/VFO/PTT.");
+      }
       return {
         id: "ab",
         keyId: KEY_IDS.AB,
         label: "A/B",
         keycap: "X",
-        sublabel: hasBandFilters ? "KEEP FLT" : "",
-        shiftSublabel: "",
+        sublabel: hasQuickTune ? "[F]=TUNE 5W" : hasBandFilters ? "KEEP FLT" : "",
+        shiftSublabel: hasQuickTune ? "TUNE 5W" : "",
         stock: "Swaps VFO-A and VFO-B (resets active filters/DSP on Stock).",
-        patched: hasBandFilters
-          ? "Swaps VFO-A and VFO-B while preserving your per-band filters, DNR, and Clarifier."
-          : "Same as Stock VFO A/B swap.",
-        gesture: "Click A/B or press keyboard X.",
-        modEnhanced: hasBandFilters,
+        patched: abParts.length > 0 ? abParts.join(" ") : "Same as Stock VFO A/B swap.",
+        gesture: hasQuickTune
+          ? "Click A/B (or press X) to swap VFOs · Hold [F] + A/B for 5 W Quick Tune."
+          : "Click A/B or press keyboard X.",
+        modEnhanced: abParts.length > 0,
       };
+    }
 
     case "ma":
       return {

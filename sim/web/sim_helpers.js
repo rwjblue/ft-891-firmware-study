@@ -151,6 +151,15 @@ export const HANDS_ON_MISSIONS = Object.freeze([
     inspectControl: "qmb",
     demoId: "profiles",
   },
+  {
+    id: "quick-tune",
+    title: "Trigger 5 W Quick Tune",
+    instruction: "Click Hold [F] then A/B (or press F + X) to key a 5 W CW tune carrier with live SWR + PO, then tap any key to stop.",
+    requiresPatch: "quick-tune",
+    spotlightControls: ["hold-f", "ab"],
+    inspectControl: "ab",
+    demoId: "quick-tune",
+  },
 ]);
 
 /**
@@ -194,6 +203,8 @@ export function matchMissionsForInteraction(event, selectedPatchIds, completedId
     } else if (m.id === "flip-softkeys" && event.type === "key-press" && event.keyId === 4 && event.fHeld) {
       matched = true;
     } else if (m.id === "open-profiles" && event.type === "key-press" && event.keyId === 6 && event.fHeld) {
+      matched = true;
+    } else if (m.id === "quick-tune" && event.type === "key-press" && event.keyId === 10 && event.fHeld) {
       matched = true;
     }
     if (matched) newlyCompleted.push(m.id);

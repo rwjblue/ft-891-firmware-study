@@ -437,16 +437,19 @@ async function testSflAndZip() {
 }
 
 function testCatalogAndBundledPatches() {
-  assert.ok(PATCH_CATALOG.length >= 14);
+  assert.ok(PATCH_CATALOG.length >= 16);
   assert.ok(DISTRIBUTION_PRESETS.length >= 4);
 
-  // Enabling menu-favorites or profiles must pull in required key-bus
+  // Enabling menu-favorites, profiles, or quick-tune must pull in required key-bus
   const r1 = togglePatchSelection(new Set(), "menu-favorites", true);
   assert.equal(r1.nextIds.has("key-bus"), true);
   assert.equal(r1.nextIds.has("menu-favorites"), true);
   const rProf = togglePatchSelection(new Set(), "profiles", true);
   assert.equal(rProf.nextIds.has("key-bus"), true);
   assert.equal(rProf.nextIds.has("profiles"), true);
+  const rQt = togglePatchSelection(new Set(), "quick-tune", true);
+  assert.equal(rQt.nextIds.has("key-bus"), true);
+  assert.equal(rQt.nextIds.has("quick-tune"), true);
 
   // Enabling modekeys must swap out softkey-pages
   const r2 = togglePatchSelection(new Set(["key-bus", "softkey-pages"]), "modekeys", true);
@@ -462,7 +465,7 @@ function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = PATCH_CATALOG.filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 7);
+  assert.equal(localPatches.length, 9);
   const seenOffsets = { main: new Set(), panel: new Set() };
   const localPatchObjs = [];
   for (const p of localPatches) {
@@ -483,12 +486,12 @@ function testCatalogAndBundledPatches() {
     }
   }
   validatePatchStackMetadata(localPatchObjs);
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 11);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
 
   // URL query parameter resolution for deep links into simulator.html
   const qDefault = resolveSelectionFromQuery("");
   assert.equal(qDefault.hasExplicitSelection, false);
-  assert.equal(qDefault.patchIds.size, 11);
+  assert.equal(qDefault.patchIds.size, 13);
   assert.equal(qDefault.view, null);
   assert.equal(qDefault.theme, null);
 
@@ -512,7 +515,7 @@ function testCatalogAndBundledPatches() {
 
   const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus&demo=bogus");
   assert.equal(qUnknown.hasExplicitSelection, false);
-  assert.equal(qUnknown.patchIds.size, 11);
+  assert.equal(qUnknown.patchIds.size, 13);
   assert.equal(qUnknown.view, null);
   assert.equal(qUnknown.theme, null);
   assert.equal(qUnknown.demo, null);
@@ -526,6 +529,13 @@ function testCatalogAndBundledPatches() {
   assert.equal(qFc50.hasExplicitSelection, true);
   assert.equal(qFc50.patchIds.has("waitdefer"), true);
   assert.equal(qFc50.demo, "fc50-waitdefer");
+
+  const qQuickTune = resolveSelectionFromQuery("?mods=quick-tune,data-wide-default&demo=quick-tune");
+  assert.equal(qQuickTune.hasExplicitSelection, true);
+  assert.equal(qQuickTune.patchIds.has("key-bus"), true);
+  assert.equal(qQuickTune.patchIds.has("quick-tune"), true);
+  assert.equal(qQuickTune.patchIds.has("data-wide-default"), true);
+  assert.equal(qQuickTune.demo, "quick-tune");
 }
 
 function makeMockIndexedDb() {
@@ -679,7 +689,7 @@ function testControlsMetaAndKeyboard() {
 function testSimHelpersMissionsAndSignals() {
   assert.ok(SIGNAL_PRESETS.length >= 5);
   assert.equal(ONBOARDING_SCENES.length, 4);
-  assert.equal(HANDS_ON_MISSIONS.length, 6);
+  assert.equal(HANDS_ON_MISSIONS.length, 7);
 
   // Ham-unit signal formatters
   assert.equal(formatSMeter(0), "S0 (0%)");
@@ -693,7 +703,7 @@ function testSimHelpersMissionsAndSignals() {
 
   // Mission filtering by active mod pack
   const rec = new Set(DISTRIBUTION_PRESETS[0].patchIds);
-  assert.equal(getActiveMissions(rec).length, 6);
+  assert.equal(getActiveMissions(rec).length, 7);
   assert.equal(getActiveMissions(new Set()).length, 0);
   assert.equal(getActiveMissions(new Set(["dual-tx-meter"])).length, 1);
 
@@ -776,6 +786,7 @@ function testSimHelpersMissionsAndSignals() {
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 11, fHeld: false }, rec, completed), ["band-hop"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 4, fHeld: true }, rec, completed), ["flip-softkeys"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 6, fHeld: true }, rec, completed), ["open-profiles"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 10, fHeld: true }, rec, completed), ["quick-tune"]);
 }
 
 function testWalkthroughChapters() {
