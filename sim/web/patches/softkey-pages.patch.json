@@ -1,0 +1,33 @@
+{
+  "id": "softkey-pages",
+  "name": "FT-891 Soft-Key Paging ([F]+[CLAR])",
+  "version": "0.1",
+  "note": "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Requires patches/key-bus (slot 4 f_chord only; zero stock ROM hooks) and conflicts semantically with upstream ft891_modekeys. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "requires": [
+    "key-bus"
+  ],
+  "conflicts": [
+    "modekeys"
+  ],
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x40210",
+          "hex": "00040dd0"
+        },
+        {
+          "offset": "0x40284",
+          "hex": "00040eda"
+        },
+        {
+          "offset": "0x40d00",
+          "hex": "6a2800ff900ea850586000266a2800ff900fa8015820001a7a0100ff9010f0066c18a82a5820000a1a005860fff2f8015470188854706b2000ff900c792050475870008a79015807790200087a0300ff900e5e00379c5e040d00a80058600064f8506aa800ff900e18886aa800ff900f6a2800ff8ceea82a5830000218886aa800ff90106a2800ff8cefa82a58300002f8016aa800ff90116a2800ff8cf0a82a58300002f8046aa800ff9012f80a6aa800ff9013f80c6aa800ff9014f8036aa800ff9015790050476ba000ff900c5470a804586001006a2800ff2045e880586000f46a2800ff2023e889586000e86a2800ff2024e880586000dc6a2800ff2032e890586000d06a2800ff2031e8f0586000c45e040d366a2800ff900fa8005870000a7a0200ff9013580000067a0200ff90107a0100ff8ceef0036c18a82a5820000268a80a9a1a005860ffee6a2800ff900fd8016aa800ff900ff0506aa000ff900ea8005870000a7a0100ff9013580000067a0100ff90107a0200ff8cee6c1801736ca86c1801736ca86c1801736ca879015807790200087a0300ff900e5e00387c5e0027365e00274419006ba000ff247a6a2800ff2024e8fd6aa800ff20246a2800ff200fc8016aa800ff200f5e01e83af80154701888547001006df25e040d3601006d72f8836ea80076f8506ea80077f8476ea80078f8326a2000ff900fa00058700002f8316ea80079f8206ea8007a6ea8007b5470"
+        }
+      ]
+    }
+  }
+}
