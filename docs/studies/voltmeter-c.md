@@ -43,7 +43,7 @@ This checks both the reference and study builds and prints their sizes and finge
 mise -E sim run test-h8 --gcc-image ft891-h8-cc:16.2.1 --voltmeter-source "$TOOLS"
 ```
 
-See [GNU H8 simulator and differential tests](../h8-toolchain.md#gnu-h8-simulator-and-differential-tests-mise--e-sim) for simulator setup and the mandatory `17.2-cw1` gate check.
+See [Built-in MIT H8SX simulator and differential tests](../h8-toolchain.md#built-in-mit-h8sx-simulator-and-differential-tests) for simulator setup and the mandatory gate check.
 
 ### 3. Reproduce the local update pair (private, never flashed)
 

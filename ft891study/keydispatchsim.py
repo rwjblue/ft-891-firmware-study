@@ -2,13 +2,13 @@
 
 import argparse
 import os
-import shutil
 import struct
 import subprocess
 import tempfile
 from itertools import product
 from pathlib import Path
 
+from .elfsim import resolve_sim
 from .h8cc import ROOT, binutils
 from .stock import read_main
 
@@ -273,8 +273,8 @@ def main():
     p.add_argument(
         "--sim",
         type=Path,
-        default=shutil.which("h8300-elf-run"),
-        help="GNU H8 simulator (default: mise -E sim)",
+        default=None,
+        help="H8SX ELF simulator binary (default: built-in MIT h8sx_elf_run)",
     )
     p.add_argument(
         "--main",
@@ -283,10 +283,8 @@ def main():
         help="verified decoded stock MAIN 01-10 image (AH065_M_V0110.bin)",
     )
     args = p.parse_args()
-    if not args.sim:
-        p.error("use mise -E h8 -E sim or supply --sim /path/to/h8300-elf-run")
     try:
-        run(Path(args.sim).resolve(), args.main)
+        run(resolve_sim(args.sim), args.main)
     except (ValueError, OSError, subprocess.SubprocessError) as e:
         p.exit(1, f"key-dispatch-sim: {e}\n")
 

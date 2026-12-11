@@ -19,6 +19,7 @@ from . import (
     splashproof,
     stock,
 )
+from .elfsim import default_sim
 from .h8cc import ROOT, binutils, compile_c
 from .voltmeter import pinned_file
 
@@ -236,14 +237,7 @@ class Fixture:
     def __init__(self, folder, docker, private):
         self.folder = folder
         self.b = binutils()
-        self.sim = (
-            Path(
-                subprocess.check_output(
-                    ["mise", "where", "http:ft891-h8-sim@17.2-cw1"], text=True
-                ).strip()
-            )
-            / "bin/h8300-elf-run"
-        )
+        self.sim = default_sim()
         self.assemble(FIXTURE / "observe.s", "observe.o")
         self.stock_image = None
         self.installed = {}

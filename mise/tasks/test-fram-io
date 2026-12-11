@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-#MISE description="Run MAIN fram_io differential test against stock H8SX bytes (needs mise -E h8 -E sim and --main)"
+#MISE description="Run MAIN fram_io differential test against stock H8SX bytes (needs --main)"
 set -euo pipefail
 exec python3 -m ft891study.framiosim "$@"

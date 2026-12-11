@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 import re
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -12,7 +11,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import h8cc, patchbuild, stock
+from . import elfsim, h8cc, patchbuild, stock
 
 FIXTURE = h8cc.ROOT / "tests/h8/patch_sim"
 ROM_SECTIONS = (".text", ".rodata")
@@ -1323,8 +1322,8 @@ def main():
     p.add_argument(
         "--sim",
         type=Path,
-        default=shutil.which("h8300-elf-run"),
-        help="GNU H8 simulator (default: mise -E sim)",
+        default=None,
+        help="H8SX ELF simulator binary (default: built-in MIT h8sx_elf_run)",
     )
     p.add_argument(
         "--synthetic",
@@ -1347,9 +1346,7 @@ def main():
     )
     args = p.parse_args()
 
-    if not args.sim:
-        p.error("use mise -E sim or supply --sim /path/to/h8300-elf-run")
-    sim_bin = args.sim.resolve()
+    sim_bin = elfsim.resolve_sim(args.sim)
 
     if args.synthetic or not args.patch:
         n = run_synthetic_sim(sim_bin)

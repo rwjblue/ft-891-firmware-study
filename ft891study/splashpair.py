@@ -15,6 +15,7 @@ from . import splashproof as proof
 from . import splashrequest as request
 from . import splashsim as sim
 from . import stock
+from .elfsim import default_sim
 from .h8cc import FLAGS, ROOT, binutils
 from .voltmeter import PIN, pinned_file
 
@@ -22,6 +23,8 @@ BASE = "8869cd0e1a87b7feae0f274afb23ba271cf6a32d"
 SOURCE_GLOBS = (
     "c/*",
     "ft891study/*.py",
+    "sim/core/h8sx.*",
+    "sim/tools/h8sx_elf_run.c",
     "tests/h8/splash/*",
     "mise*.toml",
     "mise*.lock",
@@ -122,7 +125,7 @@ def public_gates(tools, image):
             "source_only_voltmeter",
             ["mise", "run", "reproduce-voltmeter", tools, "--source-only", *compiler],
         ),
-        ("pinned_h8_controls", ["mise", "-E", "sim", "run", "test-h8", *compiler]),
+        ("pinned_h8_controls", ["mise", "run", "test-h8", *compiler]),
     ):
         proc = subprocess.run(
             cmd, cwd=ROOT, capture_output=True, check=False, timeout=180
@@ -136,10 +139,7 @@ def public_gates(tools, image):
 def tool_manifest(tools, image):
     b = binutils()
     go = Path(command(["mise", "where", "go@1.21.13"])) / "bin/go"
-    simulator = (
-        Path(command(["mise", "where", "http:ft891-h8-sim@17.2-cw1"]))
-        / "bin/h8300-elf-run"
-    )
+    simulator = default_sim()
     bins = [b / f"h8300-elf-{n}" for n in ("as", "ld", "objdump", "nm")] + [
         go,
         simulator,
@@ -156,7 +156,7 @@ def tool_manifest(tools, image):
     return {
         "binutils": versions,
         "h8_gcc": "16.2.1",
-        "h8_simulator": "17.2-cw1",
+        "h8_simulator": "ft891-h8sx-mit",
         "go": go_version,
         "executable_sha256": {p.name: proof.digest(p.read_bytes()) for p in bins},
         "gcc_image_id": image,

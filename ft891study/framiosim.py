@@ -2,13 +2,13 @@
 
 import argparse
 import os
-import shutil
 import struct
 import subprocess
 import tempfile
 from itertools import product
 from pathlib import Path
 
+from .elfsim import resolve_sim
 from .h8cc import ROOT, binutils
 from .stock import read_main
 
@@ -259,16 +259,14 @@ def main():
     p.add_argument(
         "--sim",
         type=Path,
-        default=shutil.which("h8300-elf-run"),
-        help="GNU H8 simulator (default: mise -E sim)",
+        default=None,
+        help="H8SX ELF simulator binary (default: built-in MIT h8sx_elf_run)",
     )
     p.add_argument(
         "--main", type=Path, required=True, help="decoded stock MAIN 01-10 binary"
     )
     args = p.parse_args()
-    if not args.sim:
-        p.error("use mise -E sim or supply --sim /path/to/h8300-elf-run")
-    n = compare(args.sim.resolve(), args.main)
+    n = compare(resolve_sim(args.sim), args.main)
     print(
         f"H8SX: fram_io C vs stock MAIN 01-10: all {n} differential vectors matched bit-for-bit"
     )

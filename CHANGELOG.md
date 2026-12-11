@@ -26,6 +26,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Switch all 14 H8SX differential, patch-sim, and splash simulation harnesses to auto-build and run our clean-room MIT `sim/tools/h8sx_elf_run.c` (`ft891study/elfsim.py`, adding `--watch-cycles-int` and `--watch-pc-int` support and `tests/test_elfsim.py`), removing the legacy GNU GDB 17.2 build (`mise.sim.toml`, `mise.sim.lock`, `mise/build-sim.sh`) and the sole GPL file (`mise/sim-single-register.patch`) so the entire repository is MIT-licensed.
 - Refresh `CONTRIBUTING.md` (all 29 `mise` tasks across core CI, virtual simulator/WASM, and H8SX differential harnesses, plus all 13 `c/` module groups) and add `sim/README.md` + `ft891.n1rwj.com` links to `README.md`.
 - Pin `zig = "0.17.1"` in `mise.toml`/`mise.lock`, add `mise run build-wasm`, stop tracking `sim/web/ft891sim.wasm` in Git, and build it automatically in `mise run test`, `mise run sim-web`, `.github/workflows/check.yml`, and `.github/workflows/pages.yml` (triggering Pages builds on `sim/core/**` changes too) so the browser simulator can never drift from C sources.
 - Move the live GitHub Pages showcase & simulator to `https://ft891.n1rwj.com/`, updating `README.md` and adding `sim/web/favicon.svg` plus canonical and OpenGraph/Twitter sharing metadata across `sim/web/{index,mods,simulator}.html` (`tests/test_wasm_web.py`).

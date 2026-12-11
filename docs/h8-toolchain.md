@@ -4,14 +4,13 @@ Both MAIN (`01-10`) and PANEL (`01-01`) run on **Renesas H8SX/1653** microcontro
 
 ## Mise environments at a glance
 
-This study uses **four** distinct `mise` environments across two repositories. Note in particular that `mise -E h8` in *this* repository is **not** the same as `mise -E h8` in `891flash` PR #1:
+This study uses **three** distinct `mise` environments across two repositories. Note in particular that `mise -E h8` in *this* repository is **not** the same as `mise -E h8` in `891flash` / `ft-891-patches`:
 
 | Checkout & command | What it installs | Needed for |
 | --- | --- | --- |
-| **This repo:** `mise install` (default) | Python, Ruff, Ghidra 12.2, Temurin JDK 25, `ft891-h8` & `ghidra-c6000` | `check`, `test`, `test-c`, `test-ghidra`, `study`, `ghidra-project`, `decomp-export` |
+| **This repo:** `mise install` (default) | Python, Ruff, Zig, Ghidra 12.2, Temurin JDK 25, `ft891-h8` & `ghidra-c6000` | `check`, `test`, `test-c`, `build-wasm`, `sim-tui`, `sim-script`, `sim-web`, `test-ghidra`, `study`, `ghidra-project`, `decomp-export` |
 | **This repo:** `mise -E h8 install` | `http:ft891-h8-objdump@2.47` (**`h8300-elf-objdump` only**) | `mise -E h8 run study cw-width "$MAIN" --assembly` |
-| **This repo:** `mise -E sim install` | Patched GNU GDB H8 simulator (`17.2-cw1`, `h8300-elf-run`) | `mise -E sim run test-h8`, `mise -E sim run panel-splash`, custom H8 ELF simulation |
-| **`891flash` PR #1:** `(cd "$TOOLS" && mise -E h8 install)` | `http:h8300-elf@2.47` (full binutils: `as`, `ld`, `objcopy`, `nm`) + `go@1.21.13` | `build-patch`, `test-patch`, `test-h8`, `reproduce-voltmeter`, `panel-splash` |
+| **`891flash` / `ft-891-patches`:** `(cd "$TOOLS" && mise -E h8 install)` | `http:h8300-elf@2.47` (full binutils: `as`, `ld`, `objcopy`, `nm`) + `go@1.21.13` | `build-patch`, `test-patch`, `test-h8`, `test-patch-sim`, `reproduce-voltmeter`, `panel-splash`, and subsystem differential harnesses |
 
 **Important coupling:** `ft891study/h8cc.py` locates `as`, `ld`, `objcopy`, and `nm` via `mise where http:h8300-elf@2.47` in your shared mise install cache — it does not fall back to a system `PATH` binutils install. Running `(cd "$TOOLS" && mise trust && mise -E h8 install)` once from an `891flash` checkout with [PR #1](https://github.com/fventuri/891flash/pull/1) (`8d50d5c6` tested) populates that shared mise cache for all `build-patch`, `test-patch`, `test-h8`, `reproduce-voltmeter`, and `panel-splash` commands.
 
@@ -49,13 +48,12 @@ mise -E h8 run study cw-width "$MAIN" --assembly
 
 This requires a native C/C++ build toolchain and `make` (Xcode Command Line Tools on macOS) to build `h8300-elf-objdump` from the pinned source archive. Output goes only to your terminal; nothing opens a serial port or modifies an image.
 
-## GNU H8 simulator and differential tests (`mise -E sim`)
+## Built-in MIT H8SX simulator and differential tests
 
-Install the optional H8SX CPU simulator inside this checkout:
+All H8SX CPU simulation tasks automatically compile and cache the repo's clean-room MIT C99 ELF runner ([`sim/tools/h8sx_elf_run.c`](../sim/tools/h8sx_elf_run.c), built on [`sim/core/h8sx.c`](../sim/core/h8sx.c) via [`ft891study/elfsim.py`](../ft891study/elfsim.py)) using your host C compiler — no separate GDB simulator install is needed:
 
 ```sh
-mise -E sim install
-mise -E sim run test-h8 --gcc-image ft891-h8-cc:16.2.1 \
+mise run test-h8 --gcc-image ft891-h8-cc:16.2.1 \
   --main "$MAIN" --voltmeter-source "$TOOLS"
 ```
 
@@ -63,36 +61,35 @@ mise -E sim run test-h8 --gcc-image ft891-h8-cc:16.2.1 \
 - Omit `--voltmeter-source "$TOOLS"` to skip the voltmeter renderer comparison.
 - No simulated ELF is a radio update. When `--main` is passed, the 62-byte stock selector and 30-byte cache decision stay in a temporary local test executable; only original test code lives in Git.
 
-### Why a patched simulator (`17.2-cw1`) and gate check?
+### Simulator gate check
 
-A pristine GNU GDB 17.2 build passed the exit and behavioral tests but failed an independent single-register stack-pop test (exit 34). The pinned `17.2-cw1` build applies a [small simulator-only correction](../mise/sim-single-register.patch) (GPL-3.0-or-later, matching [upstream GDB](https://gnu.googlesource.com/binutils-gdb/+/gdb-17.2-release/sim/h8300/compile.c)) to pick the two-operand `MOV` entry for stack aliases. It is not an upstream GDB fix or a radio patch.
-
-Before accepting any simulation result, the test harness runs a mandatory simulator gate checking:
+Before accepting any simulation result, `test-h8` runs a mandatory simulator gate checking:
 
 1. Deliberate simulator exit code `37`.
 2. An absolute bit test with distinct address sentinels.
 3. A single-register stack save/restore round trip.
 
-Use `--sim` to test a different `h8300-elf-run` binary; a failing gate aborts the run rather than skipping.
+Use `--sim /path/to/sim` (or `H8_SIM=/path/to/sim`) to test an alternative `h8300-elf-run`-compatible binary; a failing gate aborts the run rather than skipping.
 
 ## Testing a custom patch in H8 simulation
 
-Note that `mise -E sim run test-h8` and `mise -E sim run panel-splash` are study-specific harnesses (CW/voltmeter and PANEL startup display), and `mise run test-patch` checks linking and `objcopy` layout without executing instructions on a CPU.
+Note that `mise run test-h8` and `mise run panel-splash` are study-specific harnesses (CW/voltmeter and PANEL startup display), and `mise run test-patch` checks linking and `objcopy` layout without executing instructions on a CPU.
 
-To execute your own freestanding H8SX patch or routine in the GNU simulator:
+To execute your own freestanding H8SX patch or routine in the MIT simulator:
 
 1. **Use the repo's startup and linker templates:**
    - [`tests/h8/start.s`](../tests/h8/start.s) — minimal H8SX entry point and simulator exit convention: set `r0h` to the exit code, `r0l = 0`, `r1 = 0xdead`, `r2 = 0xbeef`, then execute `sleep`.
    - [`tests/h8/semantics.s`](../tests/h8/semantics.s) — example assembly harness showing register/CCR seeding and exit-code assertions.
    - [`tests/h8/display.x`](../tests/h8/display.x) — example linker script placing sections at fixed H8SX ROM/RAM addresses for simulation.
 2. **Assemble and link** with `h8300-elf-as` / `h8300-elf-ld -m h8300sxelf --no-relax` (from `mise where http:h8300-elf@2.47`).
-3. **Run in the pinned simulator:**
+3. **Run in `h8sx_elf_run`:**
 
    ```sh
-   mise -E sim exec -- h8300-elf-run --h8300sx /tmp/your-test.elf
+   cc -std=c99 -O2 -Isim/core sim/core/h8sx.c sim/tools/h8sx_elf_run.c -o /tmp/h8sx_elf_run
+   /tmp/h8sx_elf_run --h8300sx /tmp/your-test.elf
    ```
 
-   The simulator also supports `--watch-cycles-int` and `--watch-pc-int` (used by [`ft891study/splashsim.py`](../ft891study/splashsim.py) to bound execution and verify execution reached exact target PCs). Keep any ELF containing slices of Yaesu firmware strictly outside this Git checkout (`.elf` and `.o` are blocked by `tools/check_public_files.py`).
+   `h8sx_elf_run` also supports `--watch-cycles-int` and `--watch-pc-int` (used by [`ft891study/splashsim.py`](../ft891study/splashsim.py) to bound execution and verify execution reached exact target PCs). Keep any ELF containing slices of Yaesu firmware strictly outside this Git checkout (`.elf` and `.o` are blocked by `tools/check_public_files.py`).
 
 ## Next steps
 

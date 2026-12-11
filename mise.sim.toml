@@ -1,9 +1,0 @@
-# Optional CPU simulator; the H8 assembler/linker are supplied by 891flash.
-[tools."http:ft891-h8-sim"]
-version = "17.2-cw1"
-url = "https://sourceware.org/pub/gdb/releases/gdb-17.2.tar.xz"
-checksum = "sha256:1c036c0d72e4b3d1fb5c94c88632add6f9d76f4d7c4d2ea793c12a9f19a3228c"
-os = ["macos", "linux"]
-strip_components = 0
-bin_path = "bin"
-postinstall = 'bash "$MISE_CONFIG_ROOT/mise/build-sim.sh"'

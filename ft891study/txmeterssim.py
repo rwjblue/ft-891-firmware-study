@@ -2,13 +2,13 @@
 
 import argparse
 import os
-import shutil
 import struct
 import subprocess
 import tempfile
 from itertools import product
 from pathlib import Path
 
+from .elfsim import resolve_sim
 from .h8cc import ROOT, binutils
 from .stock import read_decoded, read_main
 
@@ -558,17 +558,15 @@ def main():
     p.add_argument(
         "--sim",
         type=Path,
-        default=shutil.which("h8300-elf-run"),
-        help="GNU H8 simulator (default: mise -E sim)",
+        default=None,
+        help="H8SX ELF simulator binary (default: built-in MIT h8sx_elf_run)",
     )
     p.add_argument("--main", type=Path, help="decoded stock MAIN 01-10 binary")
     p.add_argument("--panel", type=Path, help="decoded stock PANEL 01-01 binary")
     args = p.parse_args()
-    if not args.sim:
-        p.error("use mise -E sim or supply --sim /path/to/h8300-elf-run")
     if not args.main and not args.panel:
         p.error("supply --main <MAIN.bin> and/or --panel <PANEL.bin>")
-    sim = args.sim.resolve()
+    sim = resolve_sim(args.sim)
     if args.main:
         n_m = compare_main(sim, args.main)
         print(
