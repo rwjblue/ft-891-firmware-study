@@ -309,12 +309,17 @@
                 <input id="file-yaesu-zip" type="file" accept=".zip" />
                 <div class="drop-icon" aria-hidden="true">📦</div>
                 <div class="drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> here</div>
-                <div class="drop-sub">or click to browse · automatically unpacks &amp; verifies Main + Panel locally</div>
+                <div class="drop-sub">or click to browse · cached locally in your browser so you only drop it once</div>
               </label>
 
               <div class="fw-verify-row">
                 <div id="status-main" class="fw-pill">Main firmware: waiting</div>
                 <div id="status-panel" class="fw-pill">Panel firmware: waiting</div>
+              </div>
+
+              <div id="fw-cache-bar" class="fw-cache-bar hidden">
+                <span id="fw-cache-text" class="small muted">Saved locally in this browser — ready on future visits.</span>
+                <button id="btn-fw-forget" type="button" class="btn btn-tiny">Forget saved firmware</button>
               </div>
 
               <details class="advanced-drawer">

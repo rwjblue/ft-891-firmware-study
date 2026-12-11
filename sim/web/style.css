@@ -1002,6 +1002,23 @@ code {
   background: rgba(248, 113, 113, 0.08);
 }
 
+.fw-cache-bar {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(52, 211, 153, 0.07);
+  border: 1px solid rgba(52, 211, 153, 0.28);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fw-cache-bar.hidden {
+  display: none;
+}
+
 .advanced-drawer {
   margin-top: 12px;
   font-size: 0.84rem;

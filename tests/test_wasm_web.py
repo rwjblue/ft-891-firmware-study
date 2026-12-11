@@ -29,6 +29,7 @@ class WasmWebTests(unittest.TestCase):
             "patcher.js",
             "sfl_zip.js",
             "catalog.js",
+            "fw_cache.js",
             "wasm_api.c",
             "build_wasm.sh",
             "ft891sim.wasm",

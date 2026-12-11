@@ -6,6 +6,7 @@
 
 import { FLASH_SIZE, inspectFirmwareImage, applyPatchJsonStack } from "./patcher.js";
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
+import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
 import {
   PATCH_CATALOG,
   PATCH_BY_ID,
@@ -165,6 +166,14 @@ const state = {
   memory: null,
   stockMain: null,
   stockPanel: null,
+  stockMainIsVerified: false,
+  stockPanelIsVerified: false,
+  stockMainName: "MAIN 01-10",
+  stockPanelName: "PANEL 01-01",
+  userTouchedFirmware: false,
+  hasCachedFirmware: false,
+  firmwareSeq: { main: 0, panel: 0 },
+  cacheSeq: 0,
   selectedPresetId: "recommended",
   selectedPatchIds: new Set(DISTRIBUTION_PRESETS[0].patchIds),
   extraPatchJsonFiles: [],
@@ -741,6 +750,7 @@ function syncControlButtons() {
   $("btn-cat-send").disabled = !interactive;
   $("btn-fram-save").disabled = !interactive;
   $("btn-fram-copy").disabled = !interactive;
+  $("btn-fw-forget").disabled = Boolean(state.booting);
   for (const b of document.querySelectorAll(".cat-preset")) b.disabled = !interactive;
   for (const b of document.querySelectorAll(".btn-demo")) b.disabled = !interactive;
 }
@@ -1092,14 +1102,39 @@ function runGuidedDemo(demoId) {
 
 /* ── Firmware File Loading (.ZIP, .SFL, .bin) ──────────────────────────── */
 
+function updateCacheBar(visible, text = "Saved locally in this browser — ready on future visits.") {
+  state.hasCachedFirmware = visible;
+  $("fw-cache-bar").classList.toggle("hidden", !visible);
+  $("fw-cache-text").textContent = text;
+}
+
+function persistVerifiedFirmwareInBackground(payload, cacheSeq, successMsg) {
+  saveCachedFirmware(payload).then((cached) => {
+    if (cached && state.cacheSeq === cacheSeq) {
+      updateCacheBar(true, successMsg);
+    }
+  });
+}
+
 async function loadFirmwareZipFile(file) {
+  state.userTouchedFirmware = true;
+  const mainSeq = ++state.firmwareSeq.main;
+  const panelSeq = ++state.firmwareSeq.panel;
+  const cacheSeq = ++state.cacheSeq;
+  const isCurrent = () =>
+    state.firmwareSeq.main === mainSeq && state.firmwareSeq.panel === panelSeq;
   const dz = $("zip-dropzone");
   try {
     setGlobalStatus(`Extracting & decoding ${file.name} locally in browser memory…`);
     const buf = new Uint8Array(await file.arrayBuffer());
     const extracted = await extractYaesuFirmwareZip(buf);
+    if (!isCurrent()) return;
     state.stockMain = extracted.mainBytes;
     state.stockPanel = extracted.panelBytes;
+    state.stockMainIsVerified = true;
+    state.stockPanelIsVerified = true;
+    state.stockMainName = extracted.mainName;
+    state.stockPanelName = extracted.panelName;
 
     $("status-main").textContent = `Main 01-10: verified (${extracted.mainName})`;
     $("status-main").className = "fw-pill ok";
@@ -1115,45 +1150,98 @@ async function loadFirmwareZipFile(file) {
       "ok"
     );
     syncControlButtons();
+
+    persistVerifiedFirmwareInBackground(
+      {
+        mainBytes: extracted.mainBytes,
+        panelBytes: extracted.panelBytes,
+        mainName: extracted.mainName,
+        panelName: extracted.panelName,
+      },
+      cacheSeq,
+      "Saved locally in this browser — no need to drop the .ZIP again next visit."
+    );
   } catch (err) {
+    if (!isCurrent()) return;
     state.stockMain = null;
     state.stockPanel = null;
+    state.stockMainIsVerified = false;
+    state.stockPanelIsVerified = false;
     $("status-main").textContent = "Main firmware: waiting";
     $("status-main").className = "fw-pill err";
     $("status-panel").textContent = "Panel firmware: waiting";
     $("status-panel").className = "fw-pill err";
     dz.classList.remove("loaded");
+    if (state.hasCachedFirmware) {
+      updateCacheBar(true, "Previously saved firmware is still in this browser’s cache (reload to restore, or click Forget).");
+    }
     syncControlButtons();
     setGlobalStatus(`ZIP load failed: ${err.message}`, "err");
   }
 }
 
 async function handleStockImageFile(file, board) {
+  state.userTouchedFirmware = true;
+  const boardSeq = ++state.firmwareSeq[board];
   const statusEl = $(board === "main" ? "status-main" : "status-panel");
   if (!file) return;
   try {
     const raw = new Uint8Array(await file.arrayBuffer());
     const { bytes, format } = decodeFirmwareFile(raw, file.name);
     const info = await inspectFirmwareImage(bytes, board);
+    if (state.firmwareSeq[board] !== boardSeq) return;
     statusEl.textContent = `${board.toUpperCase()}: ${info.label} (${format.toUpperCase()})`;
     statusEl.className = "fw-pill " + (info.isStock ? "ok" : info.isWrongBoard || info.size !== FLASH_SIZE ? "err" : "");
     if (info.size === FLASH_SIZE && !info.isWrongBoard) {
-      if (board === "main") state.stockMain = bytes;
-      else state.stockPanel = bytes;
+      if (board === "main") {
+        state.stockMain = bytes;
+        state.stockMainIsVerified = info.isStock;
+        state.stockMainName = file.name;
+      } else {
+        state.stockPanel = bytes;
+        state.stockPanelIsVerified = info.isStock;
+        state.stockPanelName = file.name;
+      }
       if (state.stockMain && state.stockPanel) {
         $("zip-dropzone").classList.add("loaded");
         setGlobalStatus(`Ready! Click "Boot Stock vs. Patched" to run live in WebAssembly.`, "ok");
+        syncControlButtons();
+        if (state.stockMainIsVerified && state.stockPanelIsVerified) {
+          const cacheSeq = ++state.cacheSeq;
+          persistVerifiedFirmwareInBackground(
+            {
+              mainBytes: state.stockMain,
+              panelBytes: state.stockPanel,
+              mainName: state.stockMainName,
+              panelName: state.stockPanelName,
+            },
+            cacheSeq,
+            "Saved locally in this browser — ready on future visits."
+          );
+        }
+        return;
       }
     } else {
-      if (board === "main") state.stockMain = null;
-      else state.stockPanel = null;
+      if (board === "main") {
+        state.stockMain = null;
+        state.stockMainIsVerified = false;
+      } else {
+        state.stockPanel = null;
+        state.stockPanelIsVerified = false;
+      }
     }
     syncControlButtons();
   } catch (err) {
+    if (state.firmwareSeq[board] !== boardSeq) return;
     statusEl.textContent = `${board.toUpperCase()}: ${err.message}`;
     statusEl.className = "fw-pill err";
-    if (board === "main") state.stockMain = null;
-    else state.stockPanel = null;
+    if (board === "main") {
+      state.stockMain = null;
+      state.stockMainIsVerified = false;
+    } else {
+      state.stockPanel = null;
+      state.stockPanelIsVerified = false;
+    }
     syncControlButtons();
   }
 }
@@ -1217,21 +1305,46 @@ async function init() {
   buildControlsForSlot(0);
   buildControlsForSlot(1);
 
-  try {
-    const resp = await fetch("./ft891sim.wasm");
-    if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ft891sim.wasm`);
-    const bytes = await resp.arrayBuffer();
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    state.wasm = instance.exports;
-    state.memory = instance.exports.memory;
-    setGlobalStatus(
-      "WebAssembly simulator ready. Drop Yaesu’s official FT-891 .ZIP above to boot both radios!",
-      "ok"
-    );
+  // Register firmware input & cache handlers before any await so user drops are never missed
+  $("btn-fw-forget").addEventListener("click", async () => {
+    if (state.booting) return;
+    const forgetBtn = $("btn-fw-forget");
+    forgetBtn.disabled = true;
+    state.userTouchedFirmware = true;
+    const mainSeq = ++state.firmwareSeq.main;
+    const panelSeq = ++state.firmwareSeq.panel;
+    const cacheSeq = ++state.cacheSeq;
+    const cleared = await clearCachedFirmware();
+    if (
+      state.firmwareSeq.main !== mainSeq ||
+      state.firmwareSeq.panel !== panelSeq ||
+      state.cacheSeq !== cacheSeq
+    ) {
+      syncControlButtons();
+      return;
+    }
+    if (!cleared) {
+      updateCacheBar(true, "Could not clear cached firmware from IndexedDB — retry or clear site data in browser settings.");
+      syncControlButtons();
+      setGlobalStatus("Failed to delete locally cached firmware from this browser.", "err");
+      return;
+    }
+    state.stockMain = null;
+    state.stockPanel = null;
+    state.stockMainIsVerified = false;
+    state.stockPanelIsVerified = false;
+    $("file-yaesu-zip").value = "";
+    $("file-main").value = "";
+    $("file-panel").value = "";
+    $("status-main").textContent = "Main firmware: waiting";
+    $("status-main").className = "fw-pill";
+    $("status-panel").textContent = "Panel firmware: waiting";
+    $("status-panel").className = "fw-pill";
+    $("zip-dropzone").classList.remove("loaded");
+    updateCacheBar(false);
     syncControlButtons();
-  } catch (err) {
-    setGlobalStatus(`Failed to load ft891sim.wasm: ${err.message}`, "err");
-  }
+    setGlobalStatus("Cleared locally cached firmware from this browser.", "ok");
+  });
 
   // Primary .ZIP dropzone (click + drag-and-drop)
   const dz = $("zip-dropzone");
@@ -1379,6 +1492,48 @@ async function init() {
     syncControlButtons();
     refreshButtonHighlights();
   });
+
+  // Load WebAssembly engine & restore any locally cached firmware after all handlers are wired
+  try {
+    const resp = await fetch("./ft891sim.wasm");
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} loading ft891sim.wasm`);
+    const bytes = await resp.arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    state.wasm = instance.exports;
+    state.memory = instance.exports.memory;
+    if (!state.userTouchedFirmware) {
+      setGlobalStatus(
+        "WebAssembly simulator ready. Drop Yaesu’s official FT-891 .ZIP above to boot both radios!",
+        "ok"
+      );
+    }
+    syncControlButtons();
+  } catch (err) {
+    setGlobalStatus(`Failed to load ft891sim.wasm: ${err.message}`, "err");
+  }
+
+  const cached = await loadCachedFirmware();
+  if (cached && !state.userTouchedFirmware) {
+    state.stockMain = cached.mainBytes;
+    state.stockPanel = cached.panelBytes;
+    state.stockMainIsVerified = true;
+    state.stockPanelIsVerified = true;
+    state.stockMainName = cached.mainName;
+    state.stockPanelName = cached.panelName;
+    $("status-main").textContent = `Main 01-10: cached (${cached.mainName})`;
+    $("status-main").className = "fw-pill ok";
+    $("status-panel").textContent = `Panel 01-01: cached (${cached.panelName})`;
+    $("status-panel").className = "fw-pill ok";
+    $("zip-dropzone").classList.add("loaded");
+    updateCacheBar(true, "Restored from this browser’s local cache — click Boot to launch!");
+    if (state.wasm) {
+      setGlobalStatus(
+        'Restored verified Main + Panel firmware from this browser’s local cache. Click "Boot Stock vs. Patched"!',
+        "ok"
+      );
+    }
+    syncControlButtons();
+  }
 }
 
 init();
