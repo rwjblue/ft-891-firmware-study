@@ -45,6 +45,14 @@ mise run sim-script -- \
 mise run sim-web
 ```
 
+## Timing and hardware limits
+
+Both MCUs map 40 KiB of RAM (0xff2000–0xffbfff) and count rejected ROM and unmapped byte writes in `invalid_writes`. The flat ELF harness remains permissive for synthetic linker layouts; `--strict` accepts writes only to board RAM and I/O, and `--stack-floor ADDR` checks ER7 after stack initialization.
+
+The board budgets 16 × 691 instructions/ms per CPU (roughly two clocks per instruction at 22.1184 MHz, **not** cycle accurate). WDT time advances independently within each slice, accounting for reloads using [TCSR.CKS](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=584) and TCNT. With 0x26 and TCNT zero, 256 × 32768 clocks take 379.26 ms: the simulator stops with `H8SX_FAULT_WDT` at tick 380 instead of executing WOVI recovery. A positive timeout overrides that deadline; zero restores hardware timing.
+
+For low-power and foldback tests inject a forward ADC sample below 10 with `set_meters`. ATAS and FC-50 now use that sample even at zero. This is a test input, not a calibrated watts-to-ADC or ALC model. FRAM models MAIN's three-phase unlock/write/relock sequence: /WP must be high for writes, BP applies per byte and ending WRITE consumes WEL, not ending the combined WREN/unlock phase.
+
 ## Verification status
 
 - **Offline CI (`mise run check`):** Host unit tests covering ALU/flags, all 10,000 BCD pairs of `DAA`, multiply/divide/shifts/bit-ops, H8SX extensions (`01 7d`, `01 78`, `6a/6b 15/35`, `6a 30/38`, `79 74`, `7a 74`, `78 90 6b`, `03 8x`, `01 c0..df`, `MOVA`, `RTS/L`, `RTE/L`, `BRA/S`), Mode 0/Mode 2 IRQ entry & return, SPI Mode 3 FRAM, virtual DSP `02-05` responder, and a synthetic dual-MCU integration boot test.

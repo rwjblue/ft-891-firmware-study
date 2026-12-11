@@ -19,6 +19,7 @@ SIM_RUNNER_SRC = REPO_ROOT / "sim" / "tools" / "h8sx_elf_run.c"
 
 _INPUTS = (
     SIM_CORE_DIR / "h8sx.h",
+    SIM_CORE_DIR / "ft891_board.h",
     SIM_CORE_DIR / "h8sx.c",
     SIM_RUNNER_SRC,
 )

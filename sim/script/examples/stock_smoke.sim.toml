@@ -40,6 +40,8 @@ equals = "FA007000000;"
 label = "tune VFO dial CW (+40)"
 action = "turn_main_dial"
 steps = 40
+# Give both MCUs time to forward and consume each four-count burst.
+step_ms = 30
 
 [[step]]
 label = "verify VFO moved up to 7.000.400 MHz"

@@ -5,7 +5,7 @@
  * the sleep r1=0xdead r2=0xbeef exit-code convention), allowing every existing
  * H8SX simulation suite to validate sim/core/h8sx.c directly against stock ROMs.
  */
-#include "h8sx.h"
+#include "ft891_board.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +17,9 @@
 
 struct elf_machine {
     uint8_t *mem;
+    int strict;
+    int bad_write;
+    uint32_t bad_addr;
     int exit_code;
     int done;
 };
@@ -30,7 +33,14 @@ static uint8_t em_read8(void *ctx, uint32_t addr)
 static void em_write8(void *ctx, uint32_t addr, uint8_t val)
 {
     struct elf_machine *m = (struct elf_machine *)ctx;
-    m->mem[addr & 0x00ffffffu] = val;
+    addr &= 0x00ffffffu;
+    if (m->strict && !(addr >= FT891_RAM_BASE && addr < FT891_RAM_BASE + FT891_RAM_SIZE)
+        && addr < FT891_IO_EXT_BASE) {
+        if (!m->bad_write) m->bad_addr = addr;
+        m->bad_write = 1;
+        return;
+    }
+    m->mem[addr] = val;
 }
 
 static uint16_t em_read16(void *ctx, uint32_t addr)
@@ -42,10 +52,8 @@ static uint16_t em_read16(void *ctx, uint32_t addr)
 
 static void em_write16(void *ctx, uint32_t addr, uint16_t val)
 {
-    struct elf_machine *m = (struct elf_machine *)ctx;
-    uint32_t a = addr & 0x00ffffffu;
-    m->mem[a] = (uint8_t)(val >> 8);
-    m->mem[(a + 1u) & 0x00ffffffu] = (uint8_t)(val & 0xffu);
+    em_write8(ctx, addr, (uint8_t)(val >> 8));
+    em_write8(ctx, addr + 1u, (uint8_t)val);
 }
 
 static int em_on_sleep(struct h8sx_cpu *c)
@@ -144,7 +152,9 @@ static int load_elf32(const char *path, uint8_t *mem, uint32_t *entry_out)
 int main(int argc, char **argv)
 {
     const char *elf_path = NULL;
-    struct elf_machine mach;
+    struct elf_machine mach = {0};
+    uint32_t stack_floor = 0;
+    int stack_started = 0;
     struct h8sx_bus bus;
     struct h8sx_cpu cpu;
     uint32_t entry = 0u;
@@ -156,6 +166,18 @@ int main(int argc, char **argv)
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--h8300sx") == 0) continue;
+        if (strcmp(argv[i], "--strict") == 0) {
+            mach.strict = 1;
+            continue;
+        }
+        if (strcmp(argv[i], "--stack-floor") == 0) {
+            char *end;
+            if (++i == argc) return 2;
+            unsigned long floor = strtoul(argv[i], &end, 0);
+            if (end == argv[i] || *end || !floor || floor >= SPACE_SIZE) return 2;
+            stack_floor = (uint32_t)floor;
+            continue;
+        }
         if (strcmp(argv[i], "--watch-cycles-int") == 0) {
             char *end = NULL;
             if (i + 1 >= argc) {
@@ -191,7 +213,7 @@ int main(int argc, char **argv)
         elf_path = argv[i];
     }
     if (!elf_path) {
-        fprintf(stderr, "usage: h8sx_elf_run [--h8300sx] [--watch-cycles-int N] [--watch-pc-int ADDR] <elf>\n");
+        fprintf(stderr, "usage: h8sx_elf_run [--h8300sx] [--strict] [--stack-floor ADDR] [--watch-cycles-int N] [--watch-pc-int ADDR] <elf>\n");
         return 2;
     }
 
@@ -251,7 +273,17 @@ int main(int argc, char **argv)
             continue;
         }
         {
+            uint32_t pc = cpu.pc;
             int st = h8sx_step(&cpu);
+            uint32_t sp = cpu.er[7] & 0xffffffu;
+            if (sp) stack_started = 1;
+            if (mach.bad_write || (stack_started && sp < stack_floor)) {
+                fprintf(stderr, "h8sx_elf_run: %s 0x%06x at pc=0x%06x\n",
+                        mach.bad_write ? "invalid write" : "stack below floor:",
+                        mach.bad_write ? mach.bad_addr : sp, pc);
+                free(mach.mem);
+                return 99;
+            }
             if (st == H8SX_SLEEP) {
                 break;
             }

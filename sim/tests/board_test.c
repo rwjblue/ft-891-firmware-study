@@ -671,32 +671,32 @@ static void test_wdt_cw_enc3_and_fc50(void)
     /* Sidetone / key-beep frequency decoding from MAIN RAM + IO_TIER_3 (0xfffff4) */
     CHECK(ft891_board_sidetone_hz(b) == 0u);
     b->main_mcu.io[0x0ff4u] = 0x01u;
-    b->main_mcu.ram[0x2462u] = 0x14u; /* 5320 = 0x14c8 -> 880 Hz key beep */
-    b->main_mcu.ram[0x2463u] = 0xc8u;
-    b->main_mcu.ram[0x2471u] = 0x00u; /* attack/sustain */
+    b->main_mcu.ram[0xff2462u - FT891_RAM_BASE] = 0x14u; /* 5320 = 0x14c8 -> 880 Hz key beep */
+    b->main_mcu.ram[0xff2463u - FT891_RAM_BASE] = 0xc8u;
+    b->main_mcu.ram[0xff2471u - FT891_RAM_BASE] = 0x00u; /* attack/sustain */
     CHECK(ft891_board_sidetone_hz(b) == 880u);
-    b->main_mcu.ram[0x2462u] = 0x10u; /* 4232 = 0x1088 -> 700 Hz CW sidetone */
-    b->main_mcu.ram[0x2463u] = 0x88u;
+    b->main_mcu.ram[0xff2462u - FT891_RAM_BASE] = 0x10u; /* 4232 = 0x1088 -> 700 Hz CW sidetone */
+    b->main_mcu.ram[0xff2463u - FT891_RAM_BASE] = 0x88u;
     CHECK(ft891_board_sidetone_hz(b) == 700u);
-    b->main_mcu.ram[0x2471u] = 0x02u; /* decay/off */
+    b->main_mcu.ram[0xff2471u - FT891_RAM_BASE] = 0x02u; /* decay/off */
     CHECK(ft891_board_sidetone_hz(b) == 0u);
     b->main_mcu.io[0x0ff4u] = 0x00u;
 
     /* Synthetic HF RF spectrum scope on MAIN AN3 (ADDRD @ 0xffff96) when scope_sweep_state != 0 */
     CHECK(b->rf_scope_enabled == 1u);
-    b->main_mcu.ram[0x8a57u] = 0x01u; /* scope_sweep_state active */
-    put_be32(b->main_mcu.ram, 0x8a3cu, 14074000u); /* 20m FT8 peak */
+    b->main_mcu.ram[0xff8a57u - FT891_RAM_BASE] = 0x01u; /* scope_sweep_state active */
+    put_be32(b->main_mcu.ram, 0xff8a3cu - FT891_RAM_BASE, 14074000u); /* 20m FT8 peak */
     b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x23u); /* ADST | AN3 */
     CHECK(b->main_mcu.io[0x0f96u] > 0x70u);
-    put_be32(b->main_mcu.ram, 0x8a3cu, 14115000u); /* quiet gap away from beacons */
+    put_be32(b->main_mcu.ram, 0xff8a3cu - FT891_RAM_BASE, 14115000u); /* quiet gap away from beacons */
     b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x23u);
     CHECK(b->main_mcu.io[0x0f96u] < 0x30u);
     ft891_board_set_rf_scope(b, 0);
     CHECK(b->rf_scope_enabled == 0u);
-    put_be32(b->main_mcu.ram, 0x8a3cu, 14074000u);
+    put_be32(b->main_mcu.ram, 0xff8a3cu - FT891_RAM_BASE, 14074000u);
     b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x23u);
     CHECK(b->main_mcu.io[0x0f96u] == b->adc_id_current);
-    b->main_mcu.ram[0x8a57u] = 0x00u;
+    b->main_mcu.ram[0xff8a57u - FT891_RAM_BASE] = 0x00u;
 
     /* Detach FC-50 -> IO_PORTI bit 2 returns high (0xfd) */
     ft891_board_set_fc50(b, 0, 0u);
@@ -704,7 +704,7 @@ static void test_wdt_cw_enc3_and_fc50(void)
     CHECK(ft891_board_read_main_ram(b, 0xff2131u) == 0xfdu);
 
     /* Inhibit MAIN WDT kicks and verify H8SX_FAULT_WDT fires at timeout_ms = 5 */
-    b->main_mcu.ram[0x2133u] = 1u;
+    b->main_mcu.ram[0xff2133u - FT891_RAM_BASE] = 1u;
     CHECK(ft891_board_step_ms(b, 10u) != 0);
     CHECK(b->main_mcu.cpu.status == H8SX_FAULT_WDT);
     CHECK(b->main_mcu.wdt.overflow_count == 1u);
@@ -768,16 +768,16 @@ static void test_virtual_atas_and_fc50_load(void)
 
     /* 2. ATAS motor drive gated on bias-T flag (0xff2054 bit 0), DAC ch10 (0xff245f) */
     ft891_board_set_atas(b, 1, pos_40m - 5000, 12u, 45u, 0);
-    put_be32(b->main_mcu.ram, 0x23a6u, 7100000u); /* synth_tx_effective_hz */
-    b->main_mcu.ram[0x245fu] = 0xffu; /* early boot 0xff cache fill with bit 0 = 0 */
-    b->main_mcu.ram[0x2054u] = 0x00u;
+    put_be32(b->main_mcu.ram, 0xff23a6u - FT891_RAM_BASE, 7100000u); /* synth_tx_effective_hz */
+    b->main_mcu.ram[0xff245fu - FT891_RAM_BASE] = 0xffu; /* early boot 0xff cache fill with bit 0 = 0 */
+    b->main_mcu.ram[0xff2054u - FT891_RAM_BASE] = 0x00u;
     CHECK(ft891_board_step_ms(b, 20u) == 0);
     CHECK(b->atas.pos_um == pos_40m - 5000);
     CHECK(b->atas.motor_dir == FT891_ATAS_MOTOR_STOP);
     CHECK(b->atas.move_ms == 0u);
 
     /* Enable bias-T + UP (0xff): whip extends and accelerates */
-    b->main_mcu.ram[0x2054u] = 0x01u;
+    b->main_mcu.ram[0xff2054u - FT891_RAM_BASE] = 0x01u;
     CHECK(ft891_board_step_ms(b, 100u) == 0);
     CHECK(b->atas.motor_dir == FT891_ATAS_MOTOR_UP);
     CHECK(b->atas.pos_um > pos_40m - 5000);
@@ -785,7 +785,7 @@ static void test_virtual_atas_and_fc50_load(void)
 
     /* Write 0x60 idle stop voltage: motor brakes with 45 ms coast inertia */
     pos_before_stop = b->atas.pos_um;
-    b->main_mcu.ram[0x245fu] = 0x60u;
+    b->main_mcu.ram[0xff245fu - FT891_RAM_BASE] = 0x60u;
     CHECK(ft891_board_step_ms(b, 60u) == 0);
     pos_after_coast = b->atas.pos_um;
     CHECK(b->atas.motor_dir == FT891_ATAS_MOTOR_STOP);
@@ -794,12 +794,12 @@ static void test_virtual_atas_and_fc50_load(void)
     CHECK(b->atas.pos_um == pos_after_coast); /* now fully stopped */
 
     /* DOWN (0x51): whip retracts */
-    b->main_mcu.ram[0x245fu] = 0x51u;
+    b->main_mcu.ram[0xff245fu - FT891_RAM_BASE] = 0x51u;
     CHECK(ft891_board_step_ms(b, 100u) == 0);
     CHECK(b->atas.motor_dir == FT891_ATAS_MOTOR_DOWN);
     CHECK(b->atas.pos_um < pos_after_coast);
-    b->main_mcu.ram[0x245fu] = 0x00u;
-    b->main_mcu.ram[0x2054u] = 0x00u;
+    b->main_mcu.ram[0xff245fu - FT891_RAM_BASE] = 0x00u;
+    b->main_mcu.ram[0xff2054u - FT891_RAM_BASE] = 0x00u;
     CHECK(ft891_board_step_ms(b, 60u) == 0);
 
     /* 3. IO_PORTA (0xffff49) bit 7 overcurrent fault flag */
@@ -810,9 +810,9 @@ static void test_virtual_atas_and_fc50_load(void)
     CHECK((b->main_mcu.cpu.bus.read8(b->main_mcu.cpu.bus.ctx, 0xffff49u) & 0x80u) == 0u);
 
     /* 4. TX ADC dynamic SWR feedback from ATAS (inverts rev_pwr_cal scale) */
-    b->main_mcu.ram[0x23afu] = 0u;    /* synth_tx_pwr_band_group = 0 */
-    b->main_mcu.ram[0x8c77u] = 0x80u; /* unity calibration scale (128/128) */
-    b->main_mcu.ram[0x2011u] = 0x80u; /* wait_display_flags TX active */
+    b->main_mcu.ram[0xff23afu - FT891_RAM_BASE] = 0u;    /* synth_tx_pwr_band_group = 0 */
+    b->main_mcu.ram[0xff8c77u - FT891_RAM_BASE] = 0x80u; /* unity calibration scale (128/128) */
+    b->main_mcu.ram[0xff2011u - FT891_RAM_BASE] = 0x80u; /* wait_display_flags TX active */
     b->adc_fwd_power = 0x80u;
     /* At exact resonance (1.2:1): rev ~ 128*(2/22) ~= 12 on AN1 (ADDRB @ 0xffff92) */
     CHECK(ft891_board_step_ms(b, 1u) == 0);
@@ -825,28 +825,33 @@ static void test_virtual_atas_and_fc50_load(void)
     b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
     rev_high = b->main_mcu.io[0x0f92u];
     CHECK(rev_high > 95u);
+    b->adc_fwd_power = 7;
+    h8sx_write8(&b->main_mcu.cpu, 0xffffa0, 0x21);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff94) == 7);
+    CHECK(h8sx_read8(&b->main_mcu.cpu, 0xffff92) < 7);
+    b->adc_fwd_power = 128;
 
     /* Non-unity reflected-power calibration inversion across all 3 band-group branches:
      * meter_update_rev_power computes tx_rev_power_cal = (scale * raw) / 128. */
     ft891_board_set_atas(b, 1, pos_40m, 20u, 45u, 0); /* 2.0:1 -> target r_cal = 128*(1/3) = 43 */
     CHECK(ft891_board_step_ms(b, 1u) == 0);
-    b->main_mcu.ram[0x8c77u] = 0x60u; /* grp == 0 scale = 96/128 */
-    b->main_mcu.ram[0x8c7bu] = 0xa0u; /* grp 1..3 scale = 160/128 */
-    b->main_mcu.ram[0x8c7fu] = 0xffu; /* grp > 3  scale = 255/128 (erased/high) */
-    b->main_mcu.ram[0x23afu] = 0u;
+    b->main_mcu.ram[0xff8c77u - FT891_RAM_BASE] = 0x60u; /* grp == 0 scale = 96/128 */
+    b->main_mcu.ram[0xff8c7bu - FT891_RAM_BASE] = 0xa0u; /* grp 1..3 scale = 160/128 */
+    b->main_mcu.ram[0xff8c7fu - FT891_RAM_BASE] = 0xffu; /* grp > 3  scale = 255/128 (erased/high) */
+    b->main_mcu.ram[0xff23afu - FT891_RAM_BASE] = 0u;
     b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
     CHECK((((uint32_t)b->main_mcu.io[0x0f92u] * 0x60u) / 128u) >= 41u
           && (((uint32_t)b->main_mcu.io[0x0f92u] * 0x60u) / 128u) <= 44u);
-    b->main_mcu.ram[0x23afu] = 2u;
+    b->main_mcu.ram[0xff23afu - FT891_RAM_BASE] = 2u;
     b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
     CHECK((((uint32_t)b->main_mcu.io[0x0f92u] * 0xa0u) / 128u) >= 41u
           && (((uint32_t)b->main_mcu.io[0x0f92u] * 0xa0u) / 128u) <= 44u);
-    b->main_mcu.ram[0x23afu] = 4u;
+    b->main_mcu.ram[0xff23afu - FT891_RAM_BASE] = 4u;
     b->main_mcu.cpu.bus.write8(b->main_mcu.cpu.bus.ctx, 0xffffa0u, 0x21u);
     CHECK((((uint32_t)b->main_mcu.io[0x0f92u] * 0xffu) / 128u) >= 41u
           && (((uint32_t)b->main_mcu.io[0x0f92u] * 0xffu) / 128u) <= 44u);
-    b->main_mcu.ram[0x23afu] = 0u;
-    b->main_mcu.ram[0x8c77u] = 0x80u;
+    b->main_mcu.ram[0xff23afu - FT891_RAM_BASE] = 0u;
+    b->main_mcu.ram[0xff8c77u - FT891_RAM_BASE] = 0x80u;
 
     /* Detach ATAS and test enhanced FC-50 relay tune, SWR interpolation, and memory */
     ft891_board_set_atas(b, 0, -1, 12u, 45u, 0);
@@ -902,9 +907,105 @@ static void test_virtual_atas_and_fc50_load(void)
     free(b);
 }
 
+static void write_pair(struct ft891_fram *f, uint16_t addr, uint8_t wp)
+{
+    ft891_fram_update_pins(f, 0, 1, 0, wp);
+    spi_tx(f, wp, 2);
+    spi_tx(f, wp, (uint8_t)(addr >> 8));
+    spi_tx(f, wp, (uint8_t)addr);
+    spi_tx(f, wp, 1);
+    spi_tx(f, wp, 2);
+    ft891_fram_update_pins(f, 1, 1, 0, wp);
+}
+
+static void test_protection(void)
+{
+    struct ft891_fram f;
+    ft891_fram_init(&f);
+    ft891_fram_update_pins(&f, 0, 1, 0, 0);
+    spi_tx(&f, 0, 6);
+    spi_tx(&f, 0, 1);
+    spi_tx(&f, 0, 2); /* /WP low: cannot unlock */
+    ft891_fram_update_pins(&f, 1, 1, 0, 0);
+    CHECK(f.status_reg == 14);
+    write_pair(&f, 0, 1);
+    CHECK(!f.write_count && f.status_reg == 12);
+    for (unsigned bp = 1; bp <= 2; bp++) {
+        unsigned boundary = bp == 1 ? 0x6000 : 0x4000;
+        f.status_reg = (uint8_t)(2 | (bp << 2));
+        write_pair(&f, boundary - 1, 1);
+        CHECK(f.data[boundary - 1] == 1 && f.data[boundary] == 0xff);
+        write_pair(&f, 0, 1); /* no WREN */
+        CHECK(f.data[0] == 0xff);
+    }
+    f.status_reg = 2;
+    write_pair(&f, 0, 0);
+    CHECK(f.data[0] == 0xff && f.status_reg == 0);
+}
+
+static void test_memory_and_watchdog(void)
+{
+    struct ft891_board *b = calloc(1, sizeof(*b));
+    CHECK(b);
+    ft891_board_init(b);
+    for (unsigned i = 0; i < 2; i++) {
+        struct ft891_mcu *m = i ? &b->panel_mcu : &b->main_mcu;
+        put_be32(m->flash, 0, 0x100);
+        m->flash[0x100] = 1;
+        m->flash[0x101] = 0x80; /* sleep */
+    }
+    ft891_board_reset(b);
+    for (unsigned i = 0; i < 2; i++) {
+        struct ft891_mcu *m = i ? &b->panel_mcu : &b->main_mcu;
+        h8sx_write8(&m->cpu, 0xff0000, 1);
+        h8sx_write8(&m->cpu, 0xff1fff, 1);
+        h8sx_write8(&m->cpu, 0x100, 0);
+        h8sx_write8(&m->cpu, 0xff2000, 2);
+        h8sx_write8(&m->cpu, 0xffbfff, 3);
+        CHECK(m->invalid_writes == 3 && m->flash[0x100] == 1);
+        CHECK(m->ram[0] == 2 && m->ram[40959] == 3);
+    }
+    struct h8sx_cpu *cpu = &b->main_mcu.cpu;
+    h8sx_write16(cpu, 0xffffa4, 0xa526);
+    CHECK(ft891_board_step_ms(b, 379) == 0);
+    CHECK(h8sx_read8(cpu, 0xffffa5) == 255);
+    CHECK(ft891_board_step_ms(b, 1) != 0 && cpu->status == H8SX_FAULT_WDT);
+    ft891_board_reset(b);
+    h8sx_write16(cpu, 0xffffa4, 0xa527);
+    h8sx_write16(cpu, 0xffffa4, 0x5aff);
+    CHECK(ft891_board_step_ms(b, 5) == 0);
+    CHECK(ft891_board_step_ms(b, 1) != 0 && cpu->status == H8SX_FAULT_WDT);
+
+    /* Both 0.74 ms and 23 us watchdogs can be serviced within one slice. */
+    static const uint8_t reload[] = {0x79, 0, 0x5a, 0, 0x6b, 0xa0, 0, 0xff, 0xff, 0xa4, 0x40, 0xf8};
+    memcpy(b->main_mcu.flash + 0x100, reload, sizeof(reload));
+    for (unsigned cks = 0; cks < 2; ++cks) {
+        ft891_board_reset(b);
+        h8sx_write16(cpu, 0xffffa4, 0xa520 | cks);
+        CHECK(ft891_board_step_ms(b, 2) == 0 && b->main_mcu.wdt.kick_count > 1000);
+    }
+
+    /* A late reload faults inside the store. The following sleep must not
+     * overwrite that status, even when the entire ms runs in a single slice. */
+    memset(b->main_mcu.flash + 0x100, 0, 16400);
+    uint8_t *late = b->main_mcu.flash + 0x100 + 16400;
+    memcpy(late, reload, 10);
+    late[10] = 1;
+    late[11] = 0x80;
+    ft891_board_reset(b);
+    b->slices_per_ms = 1;
+    b->main_insns_per_slice = 16 * FT891_SLICE_INSNS;
+    h8sx_write16(cpu, 0xffffa4, 0xa521);
+    CHECK(ft891_board_step_ms(b, 1) != 0 && cpu->status == H8SX_FAULT_WDT);
+    CHECK(!cpu->sleeping && b->main_mcu.wdt.overflow_count == 1);
+    free(b);
+}
+
 int main(void)
 {
     test_fram_spi();
+    test_protection();
+    test_memory_and_watchdog();
     test_dsp_mock();
     test_synthetic_dual_mcu_board();
     test_tx_adc_select_and_masked_timer_latch();

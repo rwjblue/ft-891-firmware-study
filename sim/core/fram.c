@@ -15,6 +15,7 @@
 
 void ft891_fram_reset_bus(struct ft891_fram *f)
 {
+    f->status_reg &= (uint8_t)~FRAM_SR_WEL;
     f->state = FT891_FRAM_IDLE;
     f->prev_cs = 1u;
     f->prev_sck = 1u;
@@ -162,17 +163,23 @@ static void handle_rx_byte(struct ft891_fram *f, uint8_t b, uint8_t wp)
         break;
     }
 
-    case FT891_FRAM_WRITE_DATA:
-        if ((f->status_reg & FRAM_SR_WEL) != 0u) {
+    case FT891_FRAM_WRITE_DATA: {
+        /* BP protects none, top quarter, top half, or the whole array.
+         * Recheck on every byte, including sequential writes across a boundary. */
+        static const uint16_t limit[] = {0x8000u, 0x6000u, 0x4000u, 0u};
+        if (wp && (f->status_reg & FRAM_SR_WEL) &&
+            f->addr < limit[(f->status_reg >> 2) & 3u]) {
             f->data[f->addr] = b;
             f->write_count++;
         }
         f->addr = (uint16_t)((f->addr + 1u) & (FT891_FRAM_SIZE - 1u));
         break;
 
+    }
     case FT891_FRAM_WRSR_DATA:
-        /* Update BP1/BP0 and preserve/update WEL when /WP is high or WEL is set. */
-        if (wp != 0u || (f->status_reg & FRAM_SR_WEL) != 0u) {
+        /* MAIN combines WREN + unlock, then relocks after WRITE has
+         * consumed WEL. Allow that lock-all operation, never an unlock. */
+        if (wp && ((f->status_reg & FRAM_SR_WEL) || b == 0x0eu)) {
             f->status_reg = (uint8_t)((b & 0x0cu) | (f->status_reg & FRAM_SR_WEL));
         }
         f->state = FT891_FRAM_CMD;
@@ -204,6 +211,9 @@ uint8_t ft891_fram_update_pins(struct ft891_fram *f,
 
     /* Chip select rising or high: end transaction. */
     if (cs != 0u) {
+        if (f->state == FT891_FRAM_WRITE_DATA) {
+            f->status_reg &= (uint8_t)~FRAM_SR_WEL;
+        }
         f->state = FT891_FRAM_IDLE;
         f->bit_cnt = 0u;
         f->shift_in = 0u;

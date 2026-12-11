@@ -89,6 +89,21 @@ static void wdt_reset_runtime(struct ft891_wdt *w)
     w->timeout_ms = timeout;
 }
 
+static int wdt_advance(struct ft891_mcu *m, uint32_t units);
+
+/* Charge elapsed time before a reload, not an entire ms after it. */
+static int wdt_sync(struct ft891_mcu *m)
+{
+    struct ft891_wdt *w = &m->wdt;
+    if (!w->slice_insns) return 0;
+    uint64_t elapsed = m->cpu.insns - w->slice_start;
+    uint32_t now = elapsed >= w->slice_insns ? w->slice_units :
+        (uint32_t)(elapsed * w->slice_units / w->slice_insns);
+    uint32_t delta = now - w->charged;
+    w->charged = now;
+    return wdt_advance(m, delta);
+}
+
 static int wdt_write16(struct ft891_mcu *m, uint32_t addr, uint16_t val)
 {
     uint8_t hi = (uint8_t)(val >> 8);
@@ -96,14 +111,21 @@ static int wdt_write16(struct ft891_mcu *m, uint32_t addr, uint16_t val)
     struct ft891_wdt *w = &m->wdt;
 
     if (addr == IO_WDT_WRITE) {
+        if (wdt_sync(m)) return 1;
         if (hi == 0xa5u) {
             if ((lo & 0x20u) != 0u && (w->tcsr & 0x20u) == 0u) {
                 w->ms_since_kick = 0u;
             }
+            if ((lo & 0x20u) == 0u) {
+                w->tcnt = 0u;
+                m->io[IO_WDT_TCNT - FT891_IO_BASE] = 0u;
+            }
+            if (((lo ^ w->tcsr) & 0x27u) != 0u) w->phase = 0u;
             w->tcsr = lo;
             m->io[IO_WDT_TCSR - FT891_IO_BASE] = lo;
         } else if (hi == 0x5au) {
             w->tcnt = lo;
+            w->phase = 0u;
             w->kick_count++;
             w->ms_since_kick = 0u;
             m->io[IO_WDT_TCNT - FT891_IO_BASE] = lo;
@@ -124,17 +146,24 @@ static int wdt_write16(struct ft891_mcu *m, uint32_t addr, uint16_t val)
     return 0;
 }
 
-static int wdt_tick_ms(struct ft891_mcu *m)
+static int wdt_advance(struct ft891_mcu *m, uint32_t units)
 {
     struct ft891_wdt *w = &m->wdt;
     if ((w->tcsr & 0x20u) == 0u) {
         return 0;
     }
-    w->ms_since_kick++;
-    if (w->ms_since_kick > w->max_gap_ms) {
-        w->max_gap_ms = w->ms_since_kick;
-    }
-    if (w->timeout_ms > 0u && w->ms_since_kick >= w->timeout_ms) {
+    /* H8SX/1653 TCSR.CKS. Accumulate fifths of a P-clock cycle so
+     * 22.1184 MHz advances exactly 110592 units per millisecond. */
+    static const uint32_t divisors[] = {2, 64, 128, 512, 2048, 8192, 32768, 131072};
+    uint32_t period = 5u * divisors[w->tcsr & 7u];
+    w->phase += units;
+    uint32_t ticks = w->tcnt + w->phase / period;
+    w->phase %= period;
+    w->tcnt = (uint8_t)ticks;
+    m->io[IO_WDT_TCNT - FT891_IO_BASE] = w->tcnt;
+    if (w->timeout_ms ? w->ms_since_kick >= w->timeout_ms : ticks >= 256u) {
+        w->tcsr |= 0x80u;
+        m->io[IO_WDT_TCSR - FT891_IO_BASE] = w->tcsr;
         w->overflow_count++;
         m->cpu.status = H8SX_FAULT_WDT;
         m->cpu.fault_pc = m->cpu.pc;
@@ -143,6 +172,26 @@ static int wdt_tick_ms(struct ft891_mcu *m)
     }
     return 0;
 }
+static void wdt_begin_slice(struct ft891_mcu *m, uint32_t insns, uint32_t units)
+{
+    m->wdt.slice_start = m->cpu.insns;
+    m->wdt.slice_insns = insns;
+    m->wdt.slice_units = units;
+    m->wdt.charged = 0u;
+}
+
+static int wdt_end_slice(struct ft891_mcu *m, int last)
+{
+    struct ft891_wdt *w = &m->wdt;
+    w->slice_insns = 0u;
+    if (last && (w->tcsr & 0x20u)) {
+        w->ms_since_kick++;
+        if (w->ms_since_kick > w->max_gap_ms) w->max_gap_ms = w->ms_since_kick;
+    }
+    /* A sleeping CPU still consumes the full slice of wall time. */
+    return wdt_advance(m, w->slice_units - w->charged);
+}
+
 
 static void fc50_update_swr(struct ft891_fc50 *f)
 {
@@ -446,17 +495,17 @@ uint8_t ft891_atas_compute_swr10(int32_t pos_um, uint32_t freq_hz, uint8_t min_s
 static uint32_t board_active_tx_freq_hz(const struct ft891_board *b)
 {
     const uint8_t *ram = b->main_mcu.ram;
-    uint32_t f = ((uint32_t)ram[0x23a6u] << 24)
-                 | ((uint32_t)ram[0x23a7u] << 16)
-                 | ((uint32_t)ram[0x23a8u] << 8)
-                 | (uint32_t)ram[0x23a9u];
+    uint32_t f = ((uint32_t)ram[0xff23a6u - FT891_RAM_BASE] << 24)
+                 | ((uint32_t)ram[0xff23a7u - FT891_RAM_BASE] << 16)
+                 | ((uint32_t)ram[0xff23a8u - FT891_RAM_BASE] << 8)
+                 | (uint32_t)ram[0xff23a9u - FT891_RAM_BASE];
     if (f >= 100000u && f <= 60000000u) {
         return f;
     }
-    f = ((uint32_t)ram[0x8b82u] << 24)
-        | ((uint32_t)ram[0x8b83u] << 16)
-        | ((uint32_t)ram[0x8b84u] << 8)
-        | (uint32_t)ram[0x8b85u];
+    f = ((uint32_t)ram[0xff8b82u - FT891_RAM_BASE] << 24)
+        | ((uint32_t)ram[0xff8b83u - FT891_RAM_BASE] << 16)
+        | ((uint32_t)ram[0xff8b84u - FT891_RAM_BASE] << 8)
+        | (uint32_t)ram[0xff8b85u - FT891_RAM_BASE];
     if (f >= 100000u && f <= 60000000u) {
         return f;
     }
@@ -481,8 +530,8 @@ static void atas_tick_ms(struct ft891_board *b)
         return;
     }
 
-    dac = b->main_mcu.ram[0x245fu]; /* rf_dac_ch10_cache */
-    if ((b->main_mcu.ram[0x2054u] & 0x01u) == 0u) {
+    dac = b->main_mcu.ram[0xff245fu - FT891_RAM_BASE]; /* rf_dac_ch10_cache */
+    if ((b->main_mcu.ram[0xff2054u - FT891_RAM_BASE] & 0x01u) == 0u) {
         /* Coax bias-T motor drive is unpowered (also ignores early boot 0xff cache fill). */
         a->motor_dir = FT891_ATAS_MOTOR_STOP;
         target_vel_nm = 0;
@@ -544,7 +593,7 @@ static uint8_t rev_adc_for_swr10(const struct ft891_mcu *m, uint8_t fwd_adc, uin
 {
     uint32_t s = (swr10 >= 10u) ? (uint32_t)swr10 : 10u;
     uint32_t r_cal;
-    uint8_t grp = m->ram[0x23afu]; /* synth_tx_pwr_band_group */
+    uint8_t grp = m->ram[0xff23afu - FT891_RAM_BASE]; /* synth_tx_pwr_band_group */
     uint32_t scale;
     uint32_t raw;
 
@@ -558,11 +607,11 @@ static uint8_t rev_adc_for_swr10(const struct ft891_mcu *m, uint8_t fwd_adc, uin
     /* Matches meter_update_rev_power (0x02ba44): tx_rev_power_cal = (scale * adc_raw) / 128,
      * selecting 0xff8c77 (grp == 0), 0xff8c7b (grp 1..3), or 0xff8c7f (grp > 3). */
     if (grp == 0u) {
-        scale = m->ram[0x8c77u];
+        scale = m->ram[0xff8c77u - FT891_RAM_BASE];
     } else if (grp <= 3u) {
-        scale = m->ram[0x8c7bu];
+        scale = m->ram[0xff8c7bu - FT891_RAM_BASE];
     } else {
-        scale = m->ram[0x8c7fu];
+        scale = m->ram[0xff8c7fu - FT891_RAM_BASE];
     }
     if (scale == 0u) {
         scale = 128u;
@@ -905,15 +954,15 @@ static void handle_adc_start(struct ft891_board *b, struct ft891_mcu *m, uint8_t
     if (m->is_panel) {
         ch[0] = b->panel_adc_an0;
     } else {
-        uint8_t tx_active = (m->ram[0x2011u] & 0x80u) ? 1u : 0u; /* wait_display_flags */
-        uint8_t scope_active = m->ram[0x8a57u];                  /* scope_sweep_state */
+        uint8_t tx_active = (m->ram[0xff2011u - FT891_RAM_BASE] & 0x80u) ? 1u : 0u; /* wait_display_flags */
+        uint8_t scope_active = m->ram[0xff8a57u - FT891_RAM_BASE];                  /* scope_sweep_state */
         ch[0] = b->adc_alc;
         if (tx_active && b->atas.attached) {
-            uint8_t fwd = (b->adc_fwd_power >= 32u) ? b->adc_fwd_power : 180u;
+            uint8_t fwd = b->adc_fwd_power;
             ch[2] = fwd;
             ch[1] = rev_adc_for_swr10(m, fwd, b->atas.swr10);
         } else if (tx_active && b->fc50.attached && b->fc50.antenna_swr10 >= 10u) {
-            uint8_t fwd = (b->adc_fwd_power >= 32u) ? b->adc_fwd_power : 180u;
+            uint8_t fwd = b->adc_fwd_power;
             ch[2] = fwd;
             ch[1] = rev_adc_for_swr10(m, fwd, b->fc50.swr10);
         } else {
@@ -921,10 +970,10 @@ static void handle_adc_start(struct ft891_board *b, struct ft891_mcu *m, uint8_t
             ch[2] = tx_active ? b->adc_fwd_power : b->adc_fm_smeter;
         }
         if (b->rf_scope_enabled && !tx_active && scope_active != 0u) {
-            uint32_t freq_hz = ((uint32_t)m->ram[0x8a3cu] << 24)
-                               | ((uint32_t)m->ram[0x8a3du] << 16)
-                               | ((uint32_t)m->ram[0x8a3eu] << 8)
-                               | (uint32_t)m->ram[0x8a3fu];
+            uint32_t freq_hz = ((uint32_t)m->ram[0xff8a3cu - FT891_RAM_BASE] << 24)
+                               | ((uint32_t)m->ram[0xff8a3du - FT891_RAM_BASE] << 16)
+                               | ((uint32_t)m->ram[0xff8a3eu - FT891_RAM_BASE] << 8)
+                               | (uint32_t)m->ram[0xff8a3fu - FT891_RAM_BASE];
             ch[3] = synthetic_rf_scope_adc(freq_hz, b->sim_ms);
         } else {
             ch[3] = b->adc_id_current;
@@ -1022,8 +1071,10 @@ static void main_write8(void *ctx, uint32_t addr, uint8_t val)
     struct ft891_mcu *m = &b->main_mcu;
     addr &= 0x00ffffffu;
 
-    if (addr < FT891_FLASH_SIZE) {
-        return; /* Flash is read-only */
+    if (addr < FT891_RAM_BASE ||
+        (addr >= FT891_RAM_BASE + FT891_RAM_SIZE && addr < FT891_IO_EXT_BASE)) {
+        m->invalid_writes++;
+        return;
     }
     if (addr >= FT891_RAM_BASE && addr < FT891_RAM_BASE + FT891_RAM_SIZE) {
         m->ram[addr - FT891_RAM_BASE] = val;
@@ -1133,8 +1184,10 @@ static void panel_write8(void *ctx, uint32_t addr, uint8_t val)
     struct ft891_mcu *m = &b->panel_mcu;
     addr &= 0x00ffffffu;
 
-    if (addr < FT891_FLASH_SIZE) {
-        return; /* Flash is read-only */
+    if (addr < FT891_RAM_BASE ||
+        (addr >= FT891_RAM_BASE + FT891_RAM_SIZE && addr < FT891_IO_EXT_BASE)) {
+        m->invalid_writes++;
+        return;
     }
     if (addr >= FT891_RAM_BASE && addr < FT891_RAM_BASE + FT891_RAM_SIZE) {
         m->ram[addr - FT891_RAM_BASE] = val;
@@ -1247,8 +1300,8 @@ void ft891_board_init(struct ft891_board *b)
     b->panel_adc_an0 = 0x80u;
 
     b->slices_per_ms = 16u;
-    b->main_insns_per_slice = 2003u;
-    b->panel_insns_per_slice = 2003u;
+    b->main_insns_per_slice = FT891_SLICE_INSNS;
+    b->panel_insns_per_slice = FT891_SLICE_INSNS;
 
     {
         struct h8sx_bus mbus;
@@ -1311,6 +1364,7 @@ void ft891_board_load_panel_flash(struct ft891_board *b, const uint8_t *buf, siz
 
 void ft891_board_reset(struct ft891_board *b)
 {
+    b->main_mcu.invalid_writes = b->panel_mcu.invalid_writes = 0u;
     zero_mem(b->main_mcu.ram, sizeof(b->main_mcu.ram));
     zero_mem(b->main_mcu.io_ext, sizeof(b->main_mcu.io_ext));
     zero_mem(b->main_mcu.io, sizeof(b->main_mcu.io));
@@ -1485,14 +1539,17 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
 {
     uint32_t t;
     uint32_t slices = b->slices_per_ms ? b->slices_per_ms : 16u;
-    uint32_t m_insns = b->main_insns_per_slice ? b->main_insns_per_slice : 2003u;
-    uint32_t p_insns = b->panel_insns_per_slice ? b->panel_insns_per_slice : 2003u;
+    uint32_t m_insns = b->main_insns_per_slice ? b->main_insns_per_slice : FT891_SLICE_INSNS;
+    uint32_t p_insns = b->panel_insns_per_slice ? b->panel_insns_per_slice : FT891_SLICE_INSNS;
 
     for (t = 0; t < ms; ++t) {
         uint32_t s;
         latch_1ms_timers(b);
 
         for (s = 0; s < slices; ++s) {
+            uint32_t units = 110592u / slices + (s < 110592u % slices);
+            wdt_begin_slice(&b->main_mcu, m_insns, units);
+            wdt_begin_slice(&b->panel_mcu, p_insns, units);
             service_pending_timers(b);
             if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
                 return -1;
@@ -1512,18 +1569,14 @@ int ft891_board_step_ms(struct ft891_board *b, uint32_t ms)
             if (cpu_faulted(&b->main_mcu.cpu) || cpu_faulted(&b->panel_mcu.cpu)) {
                 return -1;
             }
+            int main_fault = wdt_end_slice(&b->main_mcu, s + 1u == slices);
+            int panel_fault = wdt_end_slice(&b->panel_mcu, s + 1u == slices);
+            if (main_fault || panel_fault) return -1;
         }
 
         b->sim_ms++;
         fc50_tick_ms(&b->fc50);
         atas_tick_ms(b);
-        {
-            int main_wdt_fault = wdt_tick_ms(&b->main_mcu);
-            int panel_wdt_fault = wdt_tick_ms(&b->panel_mcu);
-            if (main_wdt_fault != 0 || panel_wdt_fault != 0) {
-                return -1;
-            }
-        }
     }
 
     return 0;
@@ -1713,10 +1766,10 @@ uint16_t ft891_board_sidetone_hz(const struct ft891_board *b)
     if ((m->io[IO_TIER_3 - FT891_IO_BASE] & 0x01u) == 0u) {
         return 0u;
     }
-    if (m->ram[0x2471u] == 2u) { /* sidetone_env_state == decay/stopped */
+    if (m->ram[0xff2471u - FT891_RAM_BASE] == 2u) { /* sidetone_env_state == decay/stopped */
         return 0u;
     }
-    step = (uint16_t)(((uint16_t)m->ram[0x2462u] << 8) | m->ram[0x2463u]);
+    step = (uint16_t)(((uint16_t)m->ram[0xff2462u - FT891_RAM_BASE] << 8) | m->ram[0xff2463u - FT891_RAM_BASE]);
     if (step == 0u) {
         return 0u;
     }

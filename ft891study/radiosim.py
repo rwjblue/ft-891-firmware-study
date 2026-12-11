@@ -717,7 +717,7 @@ class RadioSim:
         self._lib.ft891_sim_set_rf_scope(self._check_open(), int(bool(enabled)))
 
     def set_wdt_timeout(self, *, main_ms: int = 0, panel_ms: int = 0) -> None:
-        """Configure optional WDT timeout in ms (0 = passive telemetry only)."""
+        """Override WDT timeout in ms (0 = use hardware CKS/TCNT)."""
         if main_ms < 0 or panel_ms < 0:
             raise ValueError("WDT timeout_ms must be >= 0")
         self._lib.ft891_sim_set_wdt_timeout(

@@ -50,6 +50,24 @@ def _make_elf32_h8300(entry: int, load_addr: int, code: bytes) -> bytes:
 
 
 class ElfSimTests(unittest.TestCase):
+    def test_optional_board_guards(self):
+        sim = build_elf_sim()
+        with tempfile.TemporaryDirectory() as tmp:
+            elf = Path(tmp) / "guard.elf"
+            for code, options, error in (
+                ("6ba000001000", ["--strict"], b"invalid write"),
+                ("6ba000ff1ffe", ["--strict"], b"invalid write"),
+                ("7a0700ff3000", ["--stack-floor", "0xff3004"], b"stack below"),
+            ):
+                program = bytes.fromhex(code + "0180")
+                elf.write_bytes(_make_elf32_h8300(0x1000, 0x1000, program))
+                subprocess.run([sim, elf], check=True)
+                result = subprocess.run(
+                    [sim, *options, elf], check=False, capture_output=True
+                )
+                self.assertEqual(result.returncode, 99)
+                self.assertIn(error, result.stderr)
+
     def test_exit_codes_and_watch_options(self) -> None:
         sim = build_elf_sim()
         self.assertTrue(sim.is_file())

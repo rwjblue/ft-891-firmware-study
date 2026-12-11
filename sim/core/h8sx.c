@@ -650,9 +650,13 @@ static int decode_h8sx_ea(struct h8sx_cpu *c, uint8_t desc, uint32_t step,
             *out_addr = (c->er[reg] + (uint32_t)(int32_t)(int16_t)fetch16(c)) & ADDR_MASK;
         }
         return 1;
-    case 0xd: /* @(d:32, ERn) */
-        *out_addr = (c->er[reg] + fetch32(c)) & ADDR_MASK;
+    case 0xd: /* RnL.B */
+    case 0xe: { /* Rn.W: both index forms scale by the operand width */
+        uint32_t index = c->er[reg] & (hi == 0xdu ? 0xffu : 0xffffu);
+        uint32_t disp = (desc & 8u) ? fetch32(c) : (uint32_t)(int32_t)(int16_t)fetch16(c);
+        *out_addr = (disp + index * step) & ADDR_MASK;
         return 1;
+    }
     }
     return 0;
 }
@@ -1006,7 +1010,7 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
                         int32_t q = d / (int32_t)s;
                         int32_t rem = d % (int32_t)s;
                         c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
-                                           | ((q < 0) ? H8SX_CCR_N : 0u));
+                                           | (((d < 0) != (s < 0)) ? H8SX_CCR_N : 0u));
                         h8sx_set_r16(c, dst_f,
                                      (uint16_t)(((uint16_t)(uint8_t)rem << 8) | (uint8_t)q));
                     }
@@ -1031,7 +1035,7 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
                     } else {
                         int32_t q = d / (int32_t)s;
                         c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
-                                           | ((q < 0) ? H8SX_CCR_N : 0u));
+                                           | (((d < 0) != (s < 0)) ? H8SX_CCR_N : 0u));
                         h8sx_set_r16(c, dst_f, (uint16_t)q);
                     }
                 }
@@ -1062,7 +1066,7 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
                         int64_t q = d / (int64_t)s;
                         int64_t rem = d % (int64_t)s;
                         c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
-                                           | ((q < 0) ? H8SX_CCR_N : 0u));
+                                           | (((d < 0) != (s < 0)) ? H8SX_CCR_N : 0u));
                         c->er[rd] = (((uint32_t)(uint16_t)rem) << 16) | (uint16_t)q;
                     }
                 }
@@ -1086,7 +1090,7 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
                     } else {
                         int64_t q = d / s;
                         c->ccr = (uint8_t)((c->ccr & (uint8_t)~(H8SX_CCR_N | H8SX_CCR_Z))
-                                           | ((q < 0) ? H8SX_CCR_N : 0u));
+                                           | (((d < 0) != (s < 0)) ? H8SX_CCR_N : 0u));
                         c->er[rd] = (uint32_t)q;
                     }
                 }
@@ -1160,6 +1164,26 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
         unsigned kind = b1 & 0x03u; /* 1=Rs,@ERd-  2=@ERs-,Rd  3=Rs,@ERd+ */
         unsigned ra = (w1 >> 4) & 7u;
         unsigned rb = w1 & 0x0fu;
+        /* GCC also uses these prefixes for scaled two-bit displacements. */
+        unsigned width = b1 >= 0x70u ? 1u : b1 >= 0x50u ? 2u : 4u;
+        if ((w1 >> 8) == (width == 1u ? 0x68u : 0x69u)) {
+            uint32_t addr = c->er[ra] + kind * width;
+            int store = (w1 & 0x80u) != 0u;
+            if (width == 1u) {
+                uint8_t v = store ? h8sx_get_r8(c, rb) : h8sx_read8(c, addr);
+                if (store) h8sx_write8(c, addr, v); else h8sx_set_r8(c, rb, v);
+                set_nz_v0_8(c, v);
+            } else if (width == 2u) {
+                uint16_t v = store ? h8sx_get_r16(c, rb) : h8sx_read16(c, addr);
+                if (store) h8sx_write16(c, addr, v); else h8sx_set_r16(c, rb, v);
+                set_nz_v0_16(c, v);
+            } else {
+                uint32_t v = store ? c->er[rb & 7u] : h8sx_read32(c, addr);
+                if (store) h8sx_write32(c, addr, v); else c->er[rb & 7u] = v;
+                set_nz_v0_32(c, v);
+            }
+            return H8SX_OK;
+        }
         if ((b1 & 0xf0u) == 0x70u && (w1 >> 8) == 0x6cu) {
             if (kind == 3u && (w1 & 0x0080u)) {
                 uint32_t addr = c->er[ra];
@@ -1292,7 +1316,7 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
         return H8SX_OK;
     }
 
-    /* 01 0e <ea> <op> [disp/addr] <imm32>: H8SX 32-bit imm ALU on memory (cmp.l #imm32, @ea etc.) */
+    /* 01 0e <ea> <op> [disp/addr] <imm16|imm32>: long ALU on memory. */
     if (b1 == 0x0eu) {
         uint16_t w1 = fetch16(c);
         uint8_t ea_desc = (uint8_t)(w1 >> 8);
@@ -1303,7 +1327,7 @@ static int exec_prefix_01(struct h8sx_cpu *c, uint32_t insn_pc, uint16_t w0)
         if (!decode_h8sx_ea(c, ea_desc, 4u, &addr, &preg, &pdelta)) {
             return fault_unimpl(c, insn_pc, w0);
         }
-        uint32_t imm = fetch32(c);
+        uint32_t imm = (subop & 8u) ? fetch32(c) : fetch16(c);
         uint32_t cur = h8sx_read32(c, addr);
         if (subop == 0x28u || subop == 0x20u) {
             (void)alu_sub32(c, cur, imm, 0u, 0);
@@ -2315,10 +2339,14 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
         uint16_t w1 = fetch16(c);
         uint8_t op = (uint8_t)(w1 >> 8);
         uint8_t arg = (uint8_t)(w1 & 0xffu);
+        uint32_t base = c->er[hi & 7u];
+        if ((op == 0x6au || op == 0x6bu) && (lo == 1u || lo == 2u)) {
+            unsigned scale = op == 0x6au ? 1u : (hi & 8u) ? 4u : 2u;
+            base = (base & (lo == 1u ? 0xffu : 0xffffu)) * scale;
+        }
         if (op == 0x6au) {
             /* mov.b @(d:32, ERs), Rd / Rs, @(d:32, ERd) */
-            unsigned ra = hi & 7u;
-            uint32_t addr = (c->er[ra] + fetch32(c)) & ADDR_MASK;
+            uint32_t addr = (base + fetch32(c)) & ADDR_MASK;
             if ((arg & 0x80u) == 0u) {
                 uint8_t v = h8sx_read8(c, addr);
                 set_nz_v0_8(c, v);
@@ -2333,8 +2361,7 @@ static int exec_one(struct h8sx_cpu *c, int in_delay_slot)
         if (op == 0x6bu) {
             /* 78 (0..7)0 6b: mov.w @(d:32, ERs), Rd / Rs, @(d:32, ERd)
              * 78 (8..f)0 6b: H8SX mov.l @(d:32, ERs), ERd / ERs, @(d:32, ERd) */
-            unsigned ra = hi & 7u;
-            uint32_t addr = (c->er[ra] + fetch32(c)) & ADDR_MASK;
+            uint32_t addr = (base + fetch32(c)) & ADDR_MASK;
             if ((hi & 8u) != 0u) {
                 unsigned r32 = arg & 7u;
                 if ((arg & 0x80u) == 0u) {
@@ -2602,11 +2629,15 @@ void h8sx_reset(struct h8sx_cpu *c)
 
 int h8sx_step(struct h8sx_cpu *c)
 {
+    if (c->status == H8SX_FAULT_WDT) return c->status;
     if (c->sleeping) {
         c->cycles += 2u;
         return H8SX_SLEEP;
     }
-    return exec_one(c, 0);
+    /* A bus callback can expire the watchdog even when the instruction
+     * itself succeeds. Do not let the next instruction mask that fault. */
+    int result = exec_one(c, 0);
+    return c->status == H8SX_FAULT_WDT ? c->status : result;
 }
 
 uint64_t h8sx_run(struct h8sx_cpu *c, uint64_t max_insns)

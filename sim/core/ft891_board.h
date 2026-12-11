@@ -24,8 +24,9 @@ extern "C" {
 #endif
 
 #define FT891_FLASH_SIZE      393216u /* 384 KiB per H8SX/1653 MCU */
-#define FT891_RAM_BASE        0xff0000u
-#define FT891_RAM_SIZE        49152u  /* 48 KiB covering 0xff0000..0xffbfff */
+#define FT891_RAM_BASE        0xff2000u
+#define FT891_RAM_SIZE        40960u  /* 40 KiB through 0xffbfff */
+#define FT891_SLICE_INSNS     691u    /* 16 slices/ms at ~2 clocks/insn */
 #define FT891_IO_EXT_BASE     0xffe000u
 #define FT891_IO_EXT_SIZE     4096u
 #define FT891_IO_BASE         0xfff000u
@@ -33,7 +34,7 @@ extern "C" {
 
 #define FT891_LCD_WIDTH       160u
 #define FT891_LCD_HEIGHT      48u
-#define FT891_LCD_FB_ADDR     0xff24f6u /* PANEL RAM offset 0x24f6..0x28b5 */
+#define FT891_LCD_FB_ADDR     0xff24f6u /* PANEL 0xff24f6..0xff28b5 */
 #define FT891_LCD_FB_SIZE     960u      /* 6 pages x 160 columns, LSB at top */
 
 #define FT891_SCI_FIFO_SIZE   512u
@@ -108,8 +109,11 @@ struct ft891_wdt {
     uint32_t kick_count;     /* Number of 0x5axx TCNT reload writes */
     uint32_t ms_since_kick;  /* Elapsed ms while TME=1 since last kick/enable */
     uint32_t max_gap_ms;     /* Peak ms_since_kick observed while TME=1 */
-    uint32_t overflow_count; /* Number of times timeout_ms was exceeded */
-    uint32_t timeout_ms;     /* 0 = passive telemetry only; >0 = fault on expiry */
+    uint32_t overflow_count;
+    uint64_t slice_start;
+    uint32_t slice_insns, slice_units, charged;
+    uint32_t phase;          /* Fractional TCNT tick, in fifths of a clock */
+    uint32_t timeout_ms;     /* 0 = hardware timing; >0 = test override */
 };
 
 /* Virtual FC-50 external antenna tuner on MAIN SCI6 (0xfff610..0xfff616) */
@@ -162,6 +166,7 @@ struct ft891_atas {
 struct ft891_mcu {
     struct h8sx_cpu cpu;
     struct ft891_wdt wdt;
+    uint32_t invalid_writes; /* Rejected flash/unmapped byte writes */
     uint8_t flash[FT891_FLASH_SIZE];
     uint8_t ram[FT891_RAM_SIZE];
     uint8_t io_ext[FT891_IO_EXT_SIZE];
