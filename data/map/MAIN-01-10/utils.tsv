@@ -22,7 +22,7 @@ address	size	kind	name	evidence	source	note
 0x24024		code	copy_toast_text_entry	cpu	docs/studies/toast-menu.md	Copies one 14-byte toast string entry from the table at 0x2403a using memcpy_bytes.
 0x26952		code	get_operating_mode_id	stock-binary	docs/main-architecture.md	Returns operating_mode & 0x0f (highest-fan-in utility in MAIN, 58 callers).
 0x2695c		code	get_effective_tx_mode_id	stock-binary	docs/main-architecture.md	Forces effective mode code to CW (2) during tune/spot/carrier TX conditions.
-0x269d6		code	get_effective_rx_mode_id	stock-binary	docs/main-architecture.md	Resolves effective RX mode code accounting for BFO/sideband inversion settings.
+0x269d6		code	get_effective_rx_mode_id	stock-binary	sim/tests/verify_mode_selection.py	Resolves SSB/CW/RTTY/DATA sideband pairs from BFO menus when vfo_allows_bfo_selection permits. Returns a MAIN ID, not a CAT character or DSP code; AM and FM pass through.
 0x27c5e		code	bcd2_to_bin	stock-binary	docs/main-architecture.md	2-digit packed BCD to binary entry into bcd_to_bin.
 0x27c62		code	bcd4_to_bin	stock-binary	docs/main-architecture.md	4-digit packed BCD to binary entry into bcd_to_bin.
 0x27c68		code	bcd_to_bin	stock-binary	docs/main-architecture.md	Converts packed BCD digits to unsigned binary integer.

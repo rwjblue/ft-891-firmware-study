@@ -150,9 +150,9 @@ address	size	kind	name	evidence	source	note
 0xff8d64	1	ram	runtime_misc_setting_64	stock-binary	docs/main-controls.md	Persisted runtime setting byte at end of 0x0150..0x01e5 block
 0xff8d66	5	ram	menu_mem_group_counts	stock-binary	docs/main-vfo-memory.md	Memory group channel-count table at start of FRAM 0x01e6 block
 0xff8d6b	1	ram	menu_cw_qsk_delay	stock-binary	docs/main-controls.md	Menu 07-13 MODE CW QSK DELAY TIME (bits 7..6)
-0xff8d6c	1	ram	menu_bfo_polarity_flags	stock-binary	docs/main-controls.md	Menus 08-12 DATA BFO, 10-11 RTTY BFO, 11-07 SSB BFO, and RTTY/DATA reverse bits
+0xff8d6c	1	ram	menu_bfo_polarity_flags	stock-binary	docs/main-controls.md	BFO selections: 11-07 SSB bits 1..0, 10-11 RTTY bit 2, 08-12 DATA bit 3 (0 USB, 1 LSB; SSB also 2 AUTO).
 0xff8d6d	1	ram	menu_cw_keyer_type	stock-binary	docs/main-controls.md	Menu 04-01 KEYER TYPE (bits 6..4)
-0xff8d6e	1	ram	menu_cw_mode_and_shape	stock-binary	docs/main-controls.md	Menus 04-02 KEYER DOT/DASH, 07-06 CW AUTO MODE, 07-07 CW BFO, 07-10 CW WAVE SHAPE
+0xff8d6e	1	ram	menu_cw_mode_and_shape	stock-binary	docs/main-controls.md	Menus 04-02 KEYER DOT/DASH, 07-06 CW AUTO MODE, 07-07 CW BFO (bits 1..0: 0 USB, 1 LSB, 2 AUTO), 07-10 CW WAVE SHAPE.
 0xff8d6f	1	ram	menu_cw_weight_bkin_disp	stock-binary	docs/main-controls.md	Menus 04-03 CW WEIGHT (bits 4..0), 07-08 CW BK-IN TYPE, 07-11 CW FREQ DISPLAY
 0xff8d70	2	ram	menu_agc_fast_delay	stock-binary	docs/main-controls.md	Menu 01-01 AGC FAST DELAY (ms)
 0xff8d72	2	ram	menu_agc_fast_slope	stock-binary	docs/main-controls.md	AGC FAST slope parameter read by dsp_queue_agc
