@@ -33,11 +33,9 @@ export function parseModsPageQuery(search = "", hash = "") {
   const modalModId = Object.hasOwn(PATCH_BY_ID, rawMod) ? rawMod
     : Object.hasOwn(PATCH_BY_ID, hashMod) ? hashMod : "";
   const resolved = parseCatalogSelection(search);
-  const embed = params.get("embed")?.toLowerCase();
   return {
     modalModId,
     selectedIds: resolved?.patchIds ?? new Set(),
-    embed: ["1", "true"].includes(embed) ? true : ["0", "false"].includes(embed) ? false : null,
     note: resolved?.error || resolved?.note || "",
   };
 }
@@ -58,7 +56,7 @@ export function summarizeSelectedBoards(modIds, catalog = PATCH_CATALOG) {
   return ["MAIN", "PANEL", "DSP"].filter((b) => touched.has(b));
 }
 
-function buildModShareUrl(baseHref, modId, selectedIds = null, embed = null) {
+function buildModShareUrl(baseHref, modId, selectedIds = null) {
   const url = new URL(baseHref);
   url.search = "";
   url.hash = "";
@@ -66,7 +64,7 @@ function buildModShareUrl(baseHref, modId, selectedIds = null, embed = null) {
     url.searchParams.set("mod", modId);
   }
   if (selectedIds !== null) {
-    url.search = catalogSelectionQuery(selectedIds, embed);
+    url.search = catalogSelectionQuery(selectedIds);
   }
   return url.toString();
 }
@@ -103,7 +101,7 @@ function initModsPage() {
     if (!globalThis.history?.replaceState || !globalThis.location) return;
     const url = new URL(globalThis.location.href);
     url.hash = "";
-    url.search = catalogSelectionQuery(state.selectedIds, initial.embed);
+    url.search = catalogSelectionQuery(state.selectedIds);
     if (state.openModId) {
       url.searchParams.set("mod", state.openModId);
     } else {
@@ -124,7 +122,7 @@ function initModsPage() {
     const simOrdered = canonicalOrderPatchIds(Array.from(state.selectedIds), {
       includeNonSimulatable: false,
     });
-    const flashHref = `./flash.html?${catalogSelectionQuery(ordered, initial.embed)}`;
+    const flashHref = `./flash.html?${catalogSelectionQuery(ordered)}`;
     const count = ordered.length;
     const label = `${count} ${count === 1 ? "mod" : "mods"}`;
     for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
@@ -493,7 +491,7 @@ function initModsPage() {
     footerBox.append(
       fStrong,
       document.createTextNode(
-        `Hold [F] (${holdTime}) for Menu 18-01 MAIN (shows build code if embedded; 18-02 DSP and 18-03 LCD show base versions), or send CAT VS; over Enhanced USB and paste into Web Flasher → Version Decoder. Installed code: __________.`
+        `Hold [F] (${holdTime}) for Menu 18-01 MAIN (new patched MAIN images show the build code; 18-02 DSP and 18-03 LCD show base versions), or send CAT VS; over Enhanced USB and paste into Web Flasher → Version Decoder. Installed code: __________.`
       )
     );
     host.appendChild(footerBox);
@@ -742,7 +740,7 @@ function initModsPage() {
   });
 
   $("btn-pack-copy").addEventListener("click", async () => {
-    const shareUrl = buildModShareUrl(globalThis.location.href, "", state.selectedIds, initial.embed);
+    const shareUrl = buildModShareUrl(globalThis.location.href, "", state.selectedIds);
     try {
       await navigator.clipboard.writeText(shareUrl);
       showSelectionNote(`Copied pack link: ${shareUrl}`);

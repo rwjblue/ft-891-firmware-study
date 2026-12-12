@@ -169,7 +169,7 @@
                 <code id="build-code-display" class="mono flash-code-pill-sm">—</code>
               </div>
               <p id="build-code-label" class="small muted flash-sub-tight">
-                Build Code (embedded in Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)
+                Build code: Menu 18-01 MAIN · Power-on Version Info · CAT <code>VS;</code> (simulator tested)
               </p>
             </div>
             <div class="flash-head-actions">
@@ -203,13 +203,6 @@
               <input id="custom-patch-input" type="file" multiple accept=".json,application/json" class="hidden" />
               <div id="custom-patch-list" class="flash-custom-list"></div>
             </div>
-            <label id="embed-build-version-row" class="flash-check-label small">
-              <input type="checkbox" id="chk-embed-build-version" checked />
-              <span>
-                Embed build code on MAIN (Menu <code>18-01</code>, Version Info, CAT <code>VS;</code>)
-                <span class="flash-badge flash-badge-lab">Simulator Tested</span>
-              </span>
-            </label>
             <div id="build-board-summary" class="flash-fw-pills"></div>
           </div>
         </section>
@@ -371,7 +364,7 @@
               <h2>3. Review the board plan</h2>
               <p class="small muted flash-sub-tight">
                 Select one board at a time. Progress covers this tab only.
-                <span id="panel-continuation" class="hidden">If you already installed the matching MAIN, select PANEL directly.</span>
+                <span id="panel-continuation" class="hidden">Continuing on PANEL? Compare both SHA-256 hashes with your saved pair. If MAIN already matches, select PANEL directly. A build code alone isn’t a match.</span>
               </p>
             </div>
             <div class="flash-head-actions">
@@ -585,7 +578,7 @@
                 <div class="small muted flash-eyebrow">Connected Radio · Read-Only</div>
                 <h3>Fetch Installed Version Directly via USB CAT</h3>
                 <p class="small muted flash-sub-tight">
-                  Keep your FT-891 powered <strong>ON in normal mode</strong> (rear PGM switch <strong>RIGHT</strong>) on the Enhanced USB CAT port. Queries <code>VS;</code> (and falls back to <code>VER</code> on stock firmware).
+                  Keep your FT-891 powered <strong>ON in normal mode</strong> (rear PGM switch <strong>RIGHT</strong>) on the Enhanced USB CAT port. Without a <code>VS;</code> code, <code>VER</code> shows base versions only. Older patched builds can look like stock.
                 </p>
               </div>
               <div class="flash-inline-controls">
@@ -702,12 +695,14 @@
   <!-- Refresh the controller and its pinned dependencies together. -->
   <script type="importmap">
     {"imports": {
-      "./catalog.js": "./catalog.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509",
-      "./build_id.js": "./build_id.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509",
+      "./patcher.js": "./patcher.js?ui=240",
+      "./mod_previews.js": "./mod_previews.js?ui=240",
+      "./catalog.js": "./catalog.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509&ui=240",
+      "./build_id.js": "./build_id.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509&ui=240",
       "./vendor/891flash/patch.js": "./vendor/891flash/patch.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509",
       "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509"
     }}
   </script>
-  <script type="module" src="./flash_ui.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509&amp;ui=238"></script>
+  <script type="module" src="./flash_ui.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509&amp;ui=240"></script>
 </body>
 </html>

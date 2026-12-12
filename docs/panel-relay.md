@@ -44,25 +44,33 @@ truncated maps. Neither test qualifies the physical relay.
 
 ### Continuing a matched pair
 
-After reload, reselect the same files and embedding choice. Check **both**
-digests against the saved build and completed MAIN record, not a version
-string. Select PANEL directly. Progress is per tab; no need to rewrite
-an already matching MAIN. Keep the [backup, normal-mode CAT, physical entry
-and erase checks](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation).
+After reload, reselect the same files and check **both** SHA-256 hashes
+against the saved pair and completed MAIN record. If they match, select
+PANEL directly. Progress is per tab; don’t rewrite a matching MAIN. Keep
+the [backup, normal-mode CAT, physical entry and erase checks](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation).
 Stop on any discrepancy or [uncertain write](recovery.md#if-programming-fails).
 
-`stock-binary` — The [example selection](https://ft891.n1rwj.com/flash.html?code=0CC-000QW3&embed=0&target=panel)
-uses `bandupdown` 1.1 with embedding off. Updating either `idle-multi` or
-`softkey-pages` from 0.1 to 0.2 changes MAIN, not PANEL. To reproduce
-the [installed MAIN](main-sum.md#same-session-main-follow-up) and the
-uninstalled PANEL below, deselect **Live Power MULTI** and **2-Page Soft
-Keys**. Load both original files via **Add Custom** and leave embedding off:
+The [current link](https://ft891.n1rwj.com/flash.html?code=0CC-000QW3&target=panel)
+selects the mods and PANEL, **not** the historical images. The website now
+includes identity in every patched MAIN, even for old links with `embed=0`.
+A matching code or PANEL hash does not make that MAIN interchangeable
+with the [verified MAIN](main-sum.md#same-session-main-follow-up). Don’t
+reflash just for a label.
+
+**Historical reproduction (offline only).** `stock-binary` — Use the
+[builder and catalog at c2b0734](https://github.com/rwjblue/ft-891-firmware-study/tree/c2b07344864539d213966020c3c8f00a793c2197/sim/web)
+with the December 2022 stock inputs and all nine digest-checked files for
+`0CC-000QW3`. That revision supported preparation without identity.
+Use its original non-embedded recipe, not the current website or a live
+writer. With `bandupdown` 1.1, MAIN SHA-256 must be
+`c6c66ad1516b13a9b504e0d85d30119ba56be286199a485317e0a5217970c7f5`
+and PANEL must match the uninstalled candidate below. In particular, the
+pair used these earlier files:
 
 - [idle-multi 0.1](https://raw.githubusercontent.com/rwjblue/ft-891-firmware-study/c2b07344864539d213966020c3c8f00a793c2197/sim/web/patches/idle-multi.patch.json) · SHA-256 `5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632`
 - [softkey-pages 0.1](https://raw.githubusercontent.com/rwjblue/ft-891-firmware-study/c2b07344864539d213966020c3c8f00a793c2197/sim/web/patches/softkey-pages.patch.json) · SHA-256 `7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10`
 
-Custom files don't travel in shared links. Check both output digests again
-if the catalog changes. The expected PANEL total is a prediction only.
+The expected PANEL total is a prediction only.
 
 ## Two observations, not two byte counts
 
