@@ -67,6 +67,20 @@ No modification is needed. Only record `bench` for what you directly observe. Fo
 
 Before testing a prototype, record a read-only handshake separately for each intended board. It checks communication, not recovery. Do not erase a healthy board just to test rollback. If a MAIN-only stock install is needed, use the correct unmodified image, verify the result, then check cold boot, versions, display, keys, receive and CAT. Even a successful install on a healthy radio cannot prove recovery after power loss. PANEL also depends on a working MAIN bridge; see [why the boards differ](recovery.md#why-main-and-panel-differ).
 
+### What survives a Web Flasher reload
+
+**Connect & Verify** is recommended before programming setup. It checks the FT-891 model on the selected port at the chosen CAT rate. It doesn’t start a backup, identify an individual radio or distinguish MAIN from PANEL. Keep this page and USB connection. A reload, disconnect, port change or baud change clears the check. FRAM capture still requires a current check.
+
+If you’re already in programming mode after a reload, don’t send normal-mode CAT commands. **Stop if a write may be active or the connection is uncertain.** Otherwise, for an independently needed write, check the physical radio and board, select the Enhanced port and check the prepared image. With Dry Run off, **Proceed without CAT verification** skips only the model check for that attempt. Erase confirmation is separate. Changing port, baud, board or image clears both choices. Neither is saved or shared. MCU diagnostics mark an explicit skip with `normalModeCatSkipped: true` rather than reporting a verified connection.
+
+Why the page can’t recover the previous check:
+
+- macOS can show distinct TTY paths. For USB, [Web Serial](https://serial.spec.whatwg.org/#serialportinfo-dictionary) and [Chromium’s web interface](https://github.com/chromium/chromium/blob/f3ec08f697b3ac1529425444291c33802a190fe5/third_party/blink/renderer/modules/serial/serial_port_info.idl) expose vendor and product IDs, not the path, interface number or adapter serial number. Enhanced and Standard can look identical, as can two radios. The adapter isn’t the board.
+- [Chromium’s permission store](https://github.com/chromium/chromium/blob/f3ec08f697b3ac1529425444291c33802a190fe5/chrome/browser/serial/serial_chooser_context.cc#L548-L628) can match eligible USB ports by device instance ID on Windows or by vendor, product and serial number elsewhere, plus the driver name on macOS. Those are browser-internal checks. [`getPorts()`](https://serial.spec.whatwg.org/#getports-method) lists permitted, available ports. Neither their order nor a single result proves which one answered earlier.
+- [Blink caches port objects](https://github.com/chromium/chromium/blob/f3ec08f697b3ac1529425444291c33802a190fe5/third_party/blink/renderer/modules/serial/serial.cc#L432-L472) by internal token within a navigator context. The page compares the actual object, not its metadata. Reloading creates a new context. A saved backup, matching build or past CAT reply cannot bind a new handle to that check. The page doesn’t enumerate or open ports on load.
+
+To test this without hardware, use the [disposable Chromium setup](panel-relay.md#independent-map-diagnostic) with no cached firmware. Run `agent-browser --session "$SESSION" eval --stdin < tests/cat_choice_browser.js` on the loopback flasher. It verifies a fake port, reloads, selects another with identical USB IDs and checks that an invalid synthetic image still stops the attempt. This doesn’t test USB routing, disconnect timing or board behavior. Skipping CAT doesn’t resume a bootloader session or relax any protocol check.
+
 ---
 
 ## Stage 2 — Incremental bench order for `ft-891-patches`

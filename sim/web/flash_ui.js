@@ -66,7 +66,7 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
   const pgm = main && !returnFromMain ? "left" : "right";
   const keys = main ? [] : panel ? ["BAND", "FAST", "PWR/LOCK"] : ["F", "C", "PWR/LOCK"];
   const steps = [
-    "Turn the radio off. Switch off the external power supply and unplug DC from the radio. Disconnect other cables except the verified USB connection.",
+    "Turn the radio off. Switch off the external power supply and unplug DC from the radio. Disconnect other cables except the Enhanced USB connection.",
     `If not connected, connect USB-B for a dry run. Facing the rear with DC still disconnected, set PGM ${pgm === "left" ? "LEFT" : "RIGHT (normal)"}.`,
     "Reconnect DC with the supply off. Then turn on the supply, not the radio.",
   ];
@@ -90,19 +90,21 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
     pgm, keys, steps,
     title: `${target.toUpperCase()} programming setup`,
     check: (main || panel ? "A blank display alone doesn’t identify the board. " : "") +
-      "Stop if the controls or display don’t match. Use the same Enhanced USB port. If disconnected, verify CAT again in normal mode before writing.",
+      "Stop if the controls or display don’t match. Use the same Enhanced USB port. Disconnecting clears the CAT check and any write choices.",
   };
 }
 
-export function setupCatState({ verified, dryRun, blocked, returning }) {
+export function setupCatState({ verified, skipCat = false, dryRun, blocked, returning }) {
   const needsCat = !dryRun && !verified && !returning;
   return {
-    showGuide: !blocked && !needsCat,
+    showGuide: !blocked && (!needsCat || skipCat),
     showStatus: !blocked && !returning,
     showPrerequisite: !blocked && needsCat,
     message: verified
       ? "CAT verified. An FT-891 answered on this port, not necessarily the intended radio or board. Keep this tab open and USB connected."
-      : "CAT not verified. Planning to write? Use Connect & Verify in normal mode before setup. Dry Run alone doesn’t need CAT.",
+      : skipCat
+        ? "CAT not verified. Skipping the model check for this attempt only. Check the physical radio, Enhanced port and board."
+        : "CAT not verified. We recommend Connect & Verify in normal mode before setup. Dry Run doesn’t need CAT.",
   };
 }
 
@@ -787,6 +789,7 @@ export function resolveFlashButtonState({
   dryRun = true,
   liveConfirm = false,
   verifiedPort = false,
+  skipCat = false,
   busy = false,
   activeOp = null,
   serialBusy = false,
@@ -831,12 +834,12 @@ export function resolveFlashButtonState({
       reason: hasPort ? "" : "Select a CAT serial port first",
     };
   }
-  if (!verifiedPort) {
+  if (!verifiedPort && !skipCat) {
     return {
       disabled: true,
       isLiveWrite: true,
-      label: "Verify the radio first",
-      reason: "Use Connect & Verify in normal mode on this port before programming.",
+      label: "CAT not verified",
+      reason: "Use Connect & Verify in normal mode or explicitly skip CAT for this attempt.",
     };
   }
   const canLive = Boolean(hasPort && hasPreparedBoard && liveConfirm);
@@ -1000,7 +1003,16 @@ export function resolveBackupExports(state) {
 // This only binds an earlier normal-mode model check to the selected handle.
 // The two MCU loaders do not identify a physical unit or distinguish boards.
 export function verifiedCatPort(verified, port, baud) {
-  return Boolean(port && verified?.port === port && verified.baud === baud);
+  return Boolean(port && port.connected !== false && verified?.port === port && verified.baud === baud);
+}
+
+// Neither USB metadata nor a restored checkbox identifies a connection. Bind
+// both write choices to the actual handle and prepared image, not just a name.
+export function matchesWriteIntent(intent, { port, baud, target, image, verifiedPort }) {
+  return Boolean(intent && port && port.connected !== false && image?.sha256 &&
+    intent.port === port && intent.baud === baud && intent.target === target &&
+    intent.image === image && intent.sha256 === image.sha256 &&
+    (intent.skipCat ? !verifiedPort : verifiedPort));
 }
 
 function downloadBlob(bytes, filename, mime = "application/octet-stream") {
@@ -1033,6 +1045,7 @@ function initFlashUi() {
 
   // Don't inherit browser-restored form state on navigation.
   $("chk-dry-run").checked = true;
+  $("chk-skip-cat").checked = false;
   $("chk-confirm-erase").checked = false;
 
   const state = {
@@ -1042,7 +1055,7 @@ function initFlashUi() {
     customPatches: [], // Array<{ name: string, doc: object }>
     missingCustomPatch: Boolean(initial.missingCustomPatch),
     queryError: String(initial.queryError || ""),
-    lastConfirmedDigest: "",
+    writeIntent: null, // in-memory only; never part of verification or a bundle
     target: initial.target, // "main" | "panel" | "dsp"
     manualTargetOverride: Boolean(
       new URLSearchParams(globalThis.location?.search || "").has("target")
@@ -1549,12 +1562,7 @@ function initFlashUi() {
     const board = state.prepared?.boards?.[state.target] || null;
     const ext = state.target === "dsp" ? "dat" : "bin";
     $("btn-download-bin").textContent = `Download ${state.target.toUpperCase()} (.${ext})`;
-    // Always bind live-write confirmation to the exact current prepared bytes.
     const digestKey = board ? formatExpectedDigest(state.target, board.sha256) : "";
-    if (digestKey !== state.lastConfirmedDigest) {
-      $("chk-confirm-erase").checked = false;
-      state.lastConfirmedDigest = digestKey;
-    }
     $("live-write-confirm-digest").textContent = digestKey || "No prepared image for selected board";
     if (board) {
       $("prepared-sha256").textContent = `${board.sha256} (${board.modified ? "patched" : "stock"})`;
@@ -1882,8 +1890,10 @@ function initFlashUi() {
   let prepareSeq = 0;
   async function recomputePreparedImages() {
     const seq = ++prepareSeq;
+    state.writeIntent = null;
     state.prepared = null;
     state.preparedError = "";
+    updateActionControls();
     if (state.lastCompletedKind === "flashed") {
       state.lastCompletedKind = "";
       state.lastCompletedBoard = "";
@@ -1978,26 +1988,56 @@ function initFlashUi() {
     recomputePreparedImages();
   }
 
+  function writeTarget() {
+    const image = state.prepared?.boards?.[state.target];
+    return {
+      port: state.port, baud: Number($("fram-baud").value), verifiedPort: catVerified(),
+      target: state.target, image, sha256: image?.sha256,
+    };
+  }
+
+  // The controls and the click handler must apply exactly the same policy.
+  function flashInputs() {
+    const current = writeTarget();
+    const dryRun = $("chk-dry-run").checked;
+    const hasUncertainWrite = Boolean(readUncertainWrite());
+    if (dryRun || hasUncertainWrite || state.returningToNormal || !matchesWriteIntent(state.writeIntent, current)) {
+      state.writeIntent = null;
+    }
+    const intent = state.activeOp ? null : state.writeIntent;
+    return {
+      target: current.target, dryRun, verifiedPort: current.verifiedPort,
+      hasPort: Boolean(current.port && current.port.connected !== false),
+      hasPreparedBoard: Boolean(current.sha256),
+      skipCat: Boolean(intent?.skipCat), liveConfirm: Boolean(intent?.confirmed),
+      busy: state.busy, activeOp: state.activeOp, serialBusy: state.serialBusy,
+      hasUncertainWrite, returningToNormal: state.returningToNormal,
+    };
+  }
+
   function updateActionControls() {
     const panelRelevant = state.target === "panel" || state.lastPlan?.requiredBoards.includes("panel");
     $("panel-verification")?.classList.toggle("hidden", !panelRelevant);
-    const dryRun = $("chk-dry-run").checked;
-    const liveConfirm = $("chk-confirm-erase").checked;
-    const hasPreparedBoard = Boolean(state.prepared?.boards?.[state.target]);
-    const unresolvedUncertain = Boolean(!state.activeOp && readUncertainWrite());
+    const inputs = flashInputs();
+    const { dryRun, verifiedPort: verified, skipCat, hasPort, hasPreparedBoard, hasUncertainWrite } = inputs;
     const locked = Boolean(state.activeOp || state.mapStopped);
     const canInspect = state.target === "panel" && dryRun && !state.bootAttempted && !state.returningToNormal;
     $("panel-map")?.classList.toggle("hidden", !canInspect);
-    if ($("btn-panel-map")) $("btn-panel-map").disabled = !canInspect || locked || !state.port ||
-      state.busy || state.serialBusy || unresolvedUncertain || !navigator.locks;
+    if ($("btn-panel-map")) $("btn-panel-map").disabled = !canInspect || locked || !hasPort ||
+      state.busy || state.serialBusy || hasUncertainWrite || !navigator.locks;
 
-    const verified = catVerified();
-    const cat = setupCatState({ verified, dryRun,
-      blocked: locked || unresolvedUncertain, returning: state.returningToNormal });
+    const cat = setupCatState({ verified, skipCat, dryRun,
+      blocked: locked || hasUncertainWrite, returning: state.returningToNormal });
     $("setup-cat").classList.toggle("hidden", !cat.showStatus);
     $("setup-cat-state").textContent = cat.message;
     $("setup-verify").classList.toggle("hidden", verified);
+    $("setup-cat-alternative").classList.toggle("hidden", verified || !dryRun);
     $("cat-required").classList.toggle("hidden", !cat.showPrerequisite);
+    $("chk-skip-cat").checked = skipCat;
+    $("chk-skip-cat").disabled = !cat.showPrerequisite || state.serialBusy || !hasPort || !hasPreparedBoard;
+    $("skip-cat-help").textContent = !hasPort ? "Select the Enhanced port first."
+      : !hasPreparedBoard ? "Prepare the selected board image first."
+      : "This attempt only. The radio model won’t be checked. Confirm the Enhanced port yourself.";
     $("board-setup").classList.toggle("hidden", !cat.showGuide || (state.returningToNormal && state.target !== "main"));
     $("btn-run-flash").classList.toggle("hidden", state.returningToNormal);
     $("flash-safety").classList.toggle("hidden", state.returningToNormal);
@@ -2007,10 +2047,11 @@ function initFlashUi() {
       ) === "dry-run";
     $("dry-next").classList.toggle("hidden", !dryResult);
     $("dry-next-message").textContent = dryResult ? dryRunContinuation(state.target) : "";
-    const showConfirmation = !dryRun && !unresolvedUncertain && verified && !state.returningToNormal;
+    const showConfirmation = !dryRun && cat.showStatus && (verified || skipCat);
     $("live-write-danger").classList.toggle("hidden", !showConfirmation);
     $("chk-dry-run").disabled = locked;
-    $("chk-confirm-erase").disabled = locked || !showConfirmation || !hasPreparedBoard;
+    $("chk-confirm-erase").checked = inputs.liveConfirm;
+    $("chk-confirm-erase").disabled = state.serialBusy || !showConfirmation || !hasPreparedBoard;
     $("btn-diagnostics").disabled = Boolean(state.activeOp) || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
@@ -2026,19 +2067,7 @@ function initFlashUi() {
     }
     $("tab-decode").disabled = locked;
 
-    const btnState = resolveFlashButtonState({
-      target: state.target,
-      hasPort: Boolean(state.port),
-      verifiedPort: verified,
-      hasPreparedBoard,
-      dryRun,
-      liveConfirm,
-      busy: state.busy,
-      activeOp: state.activeOp,
-      serialBusy: state.serialBusy,
-      hasUncertainWrite: unresolvedUncertain,
-      returningToNormal: state.returningToNormal,
-    });
+    const btnState = resolveFlashButtonState(inputs);
     const btn = $("btn-run-flash");
     btn.disabled = btnState.disabled || state.mapStopped;
     btn.textContent = state.mapStopped ? "PANEL inquiry ended" : state.activeOp?.mapOnly ? "Checking PANEL map…" : btnState.label;
@@ -2285,7 +2314,7 @@ function initFlashUi() {
 
   function resetCat(message = "Check the selected port and CAT rate before starting a backup.") {
     state.verifiedCat = null;
-    $("chk-confirm-erase").checked = false;
+    state.writeIntent = null;
     $("btn-fram-verify").textContent = "Connect & Verify";
     $("cat-verification").textContent = message;
     updateActionControls();
@@ -2302,7 +2331,7 @@ function initFlashUi() {
       $("cat-verification").textContent = `Checking normal-mode CAT at ${baud} bps…`;
       const transport = new WebSerialCatTransport(port);
       const verified = await verifyCatConnection(transport, baud);
-      if (state.port !== port || Number($("fram-baud").value) !== baud) return;
+      if (state.port !== port || port.connected === false || Number($("fram-baud").value) !== baud) return;
       if (!verified) {
         $("cat-verification").textContent = "No FT-891 reply. Check Menu 05-06 CAT RATE. Retry uses the same port. To switch from Standard to Enhanced, choose Change Port, then Connect & Verify.";
         $("btn-fram-verify").textContent = "Retry";
@@ -2334,8 +2363,6 @@ function initFlashUi() {
       state.boardDryRunStatus = { main: null, panel: null, dsp: null };
       state.lastCompletedBoard = "";
       state.lastCompletedKind = "";
-      state.lastConfirmedDigest = "";
-      $("chk-confirm-erase").checked = false;
       renderRadioSnapshotBar();
       renderPreparedArtifact();
     }
@@ -2344,12 +2371,17 @@ function initFlashUi() {
 
   async function pickNewPort() {
     if (!hasWebSerial || state.activeOp || state.serialBusy) return null;
+    state.serialBusy = true;
+    updateActionControls();
     try {
       const nextPort = await navigator.serial.requestPort();
       setSelectedPort(nextPort);
       return nextPort;
     } catch {
       return null;
+    } finally {
+      state.serialBusy = false;
+      updateActionControls();
     }
   }
 
@@ -2801,7 +2833,7 @@ function initFlashUi() {
     state.activeOp = Object.freeze({ target: "panel", dryRun: true, mapOnly: true });
     state.serialBusy = true;
     state.lastDiagnostics = null;
-    $("chk-confirm-erase").checked = false;
+    state.writeIntent = null;
     renderFlashingPlan();
     setProgress(null, "Checking PANEL map…");
     let passed = false;
@@ -2842,28 +2874,14 @@ function initFlashUi() {
 
   async function executeFlash() {
     if (state.mapStopped) return;
-    const dryRun = $("chk-dry-run").checked;
-    const target = state.target;
+    const inputs = flashInputs();
+    if (resolveFlashButtonState(inputs).disabled) return;
+    const { target, dryRun, verifiedPort, skipCat } = inputs;
+    const intent = state.writeIntent;
     let readback = !dryRun && target === "main";
     const livePanel = target === "panel" && !dryRun;
-    const verifiedPort = catVerified();
     const board = state.prepared?.boards?.[target] || null;
-    const unresolvedUncertain = Boolean(readUncertainWrite());
     const requiredBoards = currentFlashingPlan().requiredBoards;
-    const btnState = resolveFlashButtonState({
-      target,
-      hasPort: Boolean(state.port),
-      verifiedPort,
-      hasPreparedBoard: Boolean(board),
-      dryRun,
-      liveConfirm: $("chk-confirm-erase").checked,
-      busy: state.busy,
-      activeOp: state.activeOp,
-      serialBusy: state.serialBusy,
-      hasUncertainWrite: unresolvedUncertain,
-      returningToNormal: state.returningToNormal,
-    });
-    if (btnState.disabled) return;
 
     state.bootAttempted = true;
     // Snapshot immutable transfer payload AND port before any async work begins.
@@ -2881,8 +2899,8 @@ function initFlashUi() {
       startedAt: Date.now(),
     });
 
-    // Consume live-write confirmation immediately on start.
-    $("chk-confirm-erase").checked = false;
+    // Hide and disarm both choices immediately. Retain the intent only for
+    // the final check under the lock, never for another attempt.
     state.busy = true;
     state.serialBusy = true;
     state.activeOp = activeOp;
@@ -2897,6 +2915,9 @@ function initFlashUi() {
     if (dryRun) $("flash-run-bar").scrollIntoView({ block: "center", behavior: "instant" });
     else $("uncertain-write-inline-stop").scrollIntoView({ block: "start", behavior: "instant" });
 
+    if (!dryRun) {
+      appendLog(verifiedPort ? "Normal-mode CAT verified." : "Normal-mode CAT explicitly skipped for this attempt.");
+    }
     let transport = null;
     try {
       const engine = await loadFlasherEngine();
@@ -2917,7 +2938,8 @@ function initFlashUi() {
         // The pinned engine builds this from explicit protocol fields only.
         // No console text, port identity, backup data or raw responses.
         const digest = state.vendorMeta?.files_sha256?.["flash.js"];
-        state.lastDiagnostics = { ...report, normalModeCatVerified: verifiedPort, catalogRef: FLASH_891_REF,
+        state.lastDiagnostics = { ...report, normalModeCatVerified: verifiedPort, normalModeCatSkipped: skipCat,
+          catalogRef: FLASH_891_REF,
           engineSha256: /^[a-f0-9]{64}$/.test(digest) ? digest : undefined };
       });
       const record = { target, dryRun, sha256: activeOp.sha256, startedAt: activeOp.startedAt, id: crypto.randomUUID() };
@@ -2951,10 +2973,15 @@ function initFlashUi() {
         }
       };
       const run = () => {
-        // Loading the module or acquiring the lock can yield to a disconnect.
-        if (state.port !== portSnapshot || (!dryRun && !catVerified())) {
-          throw new Error("Selected port changed or lost CAT verification. No commands sent.");
+        // Recheck after both module loading and lock acquisition. An event
+        // can invalidate the choice even if the same inputs are restored.
+        const authorized = dryRun || (intent?.confirmed && intent === state.writeIntent &&
+          matchesWriteIntent(intent, writeTarget()));
+        if (!authorized || state.port !== portSnapshot || portSnapshot.connected === false ||
+            $("chk-dry-run").checked !== dryRun || state.target !== target) {
+          throw new Error("Port, CAT check or image changed. No commands sent.");
         }
+        state.writeIntent = null;
         return runGuardedFlash(transport, record, writer, null, progress);
       };
       const syncFailure = await (dryRun && !navigator.locks ? run() : withWriteLock(run));
@@ -3002,6 +3029,7 @@ function initFlashUi() {
           /* ignore */
         }
       }
+      state.writeIntent = null;
       state.activeOp = null;
       state.busy = false;
       state.serialBusy = false;
@@ -3044,7 +3072,7 @@ function initFlashUi() {
     navigator.serial.addEventListener("disconnect", (event) => {
       if (event.target !== state.port) return;
       setSelectedPort(null);
-      resetCat("USB disconnected. Reconnect the radio and verify CAT again before backup or programming.");
+      resetCat("USB disconnected. CAT verification and write choices cleared.");
     });
   }
   $("fram-baud").addEventListener("change", () => {
@@ -3055,9 +3083,21 @@ function initFlashUi() {
     $("fram-baud").value = $("decode-baud").value;
     resetCat();
   });
+  globalThis.addEventListener?.("pagehide", () => {
+    // Cancel a pending dispatch, never interrupt an already running writer.
+    state.writeIntent = null;
+  });
+  globalThis.addEventListener?.("pageshow", (event) => {
+    // Back/forward cache can revive the entire document, including JS state.
+    if (!event.persisted || state.activeOp) return;
+    $("chk-dry-run").checked = true;
+    setSelectedPort(null);
+    renderUncertainWriteBanner();
+    renderFlashingPlan();
+  });
   globalThis.addEventListener?.("storage", (event) => {
     if (event.key !== UNCERTAIN_WRITE_STORAGE_KEY && event.key !== null) return;
-    $("chk-confirm-erase").checked = false;
+    state.writeIntent = null;
     renderUncertainWriteBanner();
     renderFlashingPlan();
   });
@@ -3184,7 +3224,7 @@ function initFlashUi() {
   for (const t of ["main", "panel", "dsp"]) {
     const selectTarget = () => {
       if (state.activeOp) return;
-      $("chk-confirm-erase").checked = false;
+      state.writeIntent = null;
       if (state.lastCompletedBoard === t && state.lastCompletedKind === "flashed") {
         // Explicitly reselecting a completed board restores its entry steps.
         state.lastCompletedBoard = "";
@@ -3202,7 +3242,7 @@ function initFlashUi() {
     const result = flashResult(state, currentFlashingPlan().requiredBoards, readUncertainWrite());
     if (!result || result.next !== next) return;
     if (BOARD_ORDER.includes(next)) {
-      $("chk-confirm-erase").checked = false;
+      state.writeIntent = null;
       $("chk-dry-run").checked = true;
       state.target = next;
       setProgress(0, "Idle");
@@ -3356,7 +3396,7 @@ function initFlashUi() {
 
   $("chk-dry-run").addEventListener("change", () => {
     if (state.activeOp) return;
-    if ($("chk-dry-run").checked) $("chk-confirm-erase").checked = false;
+    state.writeIntent = null;
     state.failedSyncTarget = "";
     $("sync-failure").classList.add("hidden");
     renderFlashingPlan();
@@ -3368,7 +3408,20 @@ function initFlashUi() {
     guide.scrollIntoView({ block: "start", behavior: "instant" });
   }
   $("dry-show-setup").addEventListener("click", showSetup);
-  $("chk-confirm-erase").addEventListener("change", updateActionControls);
+  $("chk-skip-cat").addEventListener("change", ({ target }) => {
+    if (target.disabled || state.activeOp) return;
+    // Changing the CAT choice never supplies or retains erase confirmation.
+    state.writeIntent = target.checked ? { ...writeTarget(), skipCat: true, confirmed: false } : null;
+    updateActionControls();
+  });
+  $("chk-confirm-erase").addEventListener("change", ({ target }) => {
+    if (target.disabled || state.activeOp) return;
+    const { verifiedPort, skipCat } = flashInputs();
+    if (verifiedPort || skipCat) {
+      state.writeIntent = { ...writeTarget(), skipCat, confirmed: target.checked };
+    }
+    updateActionControls();
+  });
   $("btn-run-flash").addEventListener("click", executeFlash);
   $("btn-panel-map")?.addEventListener("click", executePanelMap);
   $("btn-dismiss-uncertain").addEventListener("click", async event => {

@@ -55,7 +55,10 @@ each have their own built-in loader. What differs is how the PC reaches it.
 
 The Web Flasher starts in **Dry Run**. For a write, use **Connect & Verify**
 in normal mode before setup. Keep the same tab, USB connection and CAT
-rate. Check the target and image digest before confirming each attempt.
+rate. If the page reloaded in programming mode, [skipping CAT for one
+attempt](bench-playbook.md#what-survives-a-web-flasher-reload) does not
+verify the port or resume an interrupted write. Check the physical radio,
+board and image digest before confirming each attempt.
 
 **MAIN** requires the erase map, the expected
 checksum and a byte-for-byte readback. The [experimental hosted PANEL path](panel-relay.md#interim-hosted-policy)

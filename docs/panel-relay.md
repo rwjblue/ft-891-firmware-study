@@ -132,7 +132,9 @@ contended lock. No serial devices or firmware required.
 After reload, reselect the same files and check **both** SHA-256 hashes
 against the saved pair and completed MAIN record. If they match, select
 PANEL directly. Progress is per tab; don’t rewrite a matching MAIN. Keep
-the [backup, normal-mode CAT, physical entry and erase checks](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation).
+the [backup, physical entry and erase checks](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation).
+[Skipping the normal-mode CAT check](bench-playbook.md#what-survives-a-web-flasher-reload)
+doesn’t establish which radio is connected.
 Stop on any discrepancy or [uncertain write](recovery.md#if-programming-fails).
 
 The [current link](https://ft891.n1rwj.com/flash.html?code=0CC-000QW3&target=panel)
