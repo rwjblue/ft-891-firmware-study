@@ -101,6 +101,46 @@ mask = 0x08
 equals = 0x08
 
 [[step]]
+label = "browse from 04-01 to 16-03 (HF PWR)"
+action = "turn_multi"
+detents = 122
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8cd6
+equals = 0x86
+
+[[step]]
+label = "first short A tap asks for confirmation on this page"
+action = "key_tap"
+key = "A"
+hold_ms = 100
+settle_ms = 350
+
+[[step]]
+label = "selected row group starts P1 A? on stock PANEL"
+action = "assert_panel_ram"
+addr = 0xff2b2b
+equals = 0x3f # ?
+
+[[step]]
+label = "second A tap saves plain P1 A, not Shift A"
+action = "key_tap"
+key = "A"
+hold_ms = 100
+settle_ms = 200
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff2b2c
+equals = 0x53 # S in SAVED
+
+[[step]]
 label = "exit menu cleanly with [F] tap"
 action = "key_tap"
 key = "F"
@@ -113,6 +153,70 @@ action = "assert_main_ram"
 addr = 0xff2023
 mask = 0x08
 equals = 0x00
+
+[[step]]
+label = "normal A label is HFP"
+action = "assert_panel_ram"
+addr = 0xff29c0
+equals = 0x48 # H
+
+[[step]]
+label = "plain A opens the named control without changing the setting"
+action = "key_tap"
+key = "A"
+hold_ms = 100
+settle_ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8dce
+equals = 50
+
+[[step]]
+action = "turn_multi"
+detents = -1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+label = "plain A edits HF PWR, not HF SSB PWR"
+action = "assert_main_ram"
+addr = 0xff8dce
+equals = 49
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff29e6
+equals = 0x39 # 9
+
+[[step]]
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+label = "Shift A still opens KEYER TYPE"
+action = "key_chord"
+held_key = "F"
+second_key = "A"
+pre_hold_ms = 350
+chord_ms = 120
+settle_ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8cd6
+equals = 0x0c
+
+[[step]]
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
 
 [[step]]
 label = "recall default HF SSB power, release F without opening Menu"

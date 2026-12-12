@@ -239,7 +239,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
   },
   "softkey-pages": {
     caption:
-      "[F]+[CLAR] switches pages. P2 on the left means Page 2 is active (defaults: WDH / DNR / MON). Hold [F] to preview PG1 above [CLAR]. Plain [CLAR] still controls RIT/XIT.",
+      "[F]+[CLAR] switches pages. Here P1 A is HFP (16-03 HF PWR); P2 A is still WDH. In Menu browse, tap A and check P1 A? A=OK before tapping A again. Holding A assigns Shift A with Menu Favorites. Plain [CLAR] still controls RIT/XIT.",
     stock: {
       topLeft: "USB  VFO-A",
       topRight: "3 KEYS",
@@ -251,14 +251,14 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
     patched: {
       topLeft: "USB  VFO-A",
-      pageBadge: "P2",
+      pageBadge: "P1",
       topRight: "6 KEYS",
       topRightAccent: "cyan",
       freq: "14.230.00",
       meterLabel: "S",
       meterFrac: 0.45,
       subLine: "VFO-B  7.032.00",
-      softKeys: ["WDH", "DNR", "MON"],
+      softKeys: ["HFP", "SCP", "NB"],
       softKeyAccent: "cyan",
       clarTag: "CLA",
     },
@@ -1012,6 +1012,11 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
       group: "Controls & Shortcuts",
       key: "[F] + [CLAR]",
       desc: "P1/P2 in a free left RX slot shows the current page. Hold [F] to preview the destination (PG2/PG1). Tap [CLAR] while holding [F] to switch. Page 2 starts with WDH / DNR / MON. Plain [CLAR] stays RIT/XIT.",
+    },
+    {
+      group: "Controls & Shortcuts",
+      key: "Menu: tap [A], [B] or [C]",
+      desc: "Browse to a numbered row. Tap a key, check the page and key (P1 A? A=OK), then tap again within 2.5 s. Look for SAVED. Hold a key in F-LIST to replace it. Tap on RX to recall. With Menu Favorites, 16-01/16-03 show watts; long holds in Menu still assign Shift.",
     },
   ],
   "dual-tx-meter": [

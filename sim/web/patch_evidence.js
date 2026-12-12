@@ -85,6 +85,11 @@ const TESTED = [
   },
   {
     id: "softkey-pages",
+    sha256: "78b516080d174223b41e12356a82d6f18308064cff4fff243967acae028db68d",
+    status: "cpu",
+  },
+  {
+    id: "softkey-pages",
     sha256: "c760dbd955f89ff3973770a1cd909192dd0c899225fa399b28570f92bb023765",
     status: "cpu",
   },

@@ -1638,6 +1638,7 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(observed.simTested.map((m) => m.id), simulated);
   assert.equal(observed.labMods.length, 5);
   assert.equal(observed.radioTested.length + observed.issues.length + observed.untested.length, 0);
+  assert.equal(patchEvidence("softkey-pages", "c760dbd955f89ff3973770a1cd909192dd0c899225fa399b28570f92bb023765").status, "cpu");
   const originalPages = patchEvidence("softkey-pages", "7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10");
   assert.equal(originalPages.status, "partial");
   assert.match(originalPages.radioNote, /7e9b167f.*double beep/);
@@ -2725,7 +2726,9 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(favorite.patched.subLine, "50W");
   assert.match(MOD_CHEAT_SHEET_ENTRIES["menu-favorites"][0].desc, /Release F.*save each change/);
   assert.match(MOD_PREVIEW_SPECS["idle-multi"].caption, /16-01 HF SSB PWR/);
-  assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.pageBadge, "P2");
+  assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.pageBadge, "P1");
+  assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.softKeys[0], "HFP");
+  assert.match(formatCheatSheetText(["softkey-pages"]), /P1 A\? A=OK.*F-LIST/s);
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.clarTag, "CLA");
   assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /XIT/);
   assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /Service Alignment Mode/);
