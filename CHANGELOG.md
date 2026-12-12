@@ -21,6 +21,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Check all four DSP CW shapes against stock execution. Each attack and release matches the predicted endpoint, including the one-sample overshoot on arithmetic attack. [#224](https://github.com/rwjblue/ft-891-firmware-study/pull/224)
 - Trace the DSP’s CW key edges and IF input mute inside INT5. Each low block reloads 480 samples, including the 32 muted in that block. [#214](https://github.com/rwjblue/ft-891-firmware-study/pull/214)
 - Trace the DSP’s two-slot McASP0 startup and both transmit waits. Correct the EDMA watchdog description: it clears events, but does not re-enable the channels. [#213](https://github.com/rwjblue/ft-891-firmware-study/pull/213)
 - Trace six McASP0 DMA descriptors and the start of INT5. Correct the reversed RX/TX buffer names and distinguish block selection from DMA transfers. [#211](https://github.com/rwjblue/ft-891-firmware-study/pull/211)

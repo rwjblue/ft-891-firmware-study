@@ -696,10 +696,8 @@ linear gain, active flag and direction. The schedule observes 2, then 6,
 then all 12 destination bytes written at return and after two idle advances.
 That drain assumes no caller, interrupt or observer issues in between.
 
-These `cpu` checks establish the starting conditions, **not** the envelope
-sample sequence. The full routine at `0x1180c240` still needs scheduler support
-for its nested call and saved-link epilogue. Successful decompilation is
-not sufficient to execute it.
+These `cpu` checks establish the starting conditions. A [separate run](#executing-the-cw-envelope)
+follows each edge through the complete ramp with a stable shape.
 
 ### CW envelope prediction
 
@@ -721,12 +719,42 @@ for the number of samples including the final block's endpoint hold.
 | 3 | 4 subdivisions | 378 | 374 | 12 |
 | 4 | 6 subdivisions | 566 | 560 | 18 |
 
-Positions start at one. The prediction includes an interval counter that
-can carry over at a block boundary, unequal endpoints and a one-sample
-overshoot on arithmetic attack. This is a model based on `stock-binary`
-analysis, not execution of the C674x routine. It excludes the separate
-pre-modulation fade, mid-ramp changes and physical timing. Do not infer
-sample rate, milliseconds or RF keying quality from these counts.
+Positions start at one. **All eight endpoints match stock execution.**
+With unit input, shape 1 exceeds unity on sample 433 and settles at unity
+on 434. Release reaches zero one sample earlier. The interpolated ramps
+also differ by direction. When the interval rolls over on the last sample
+of a block, the next call picks up the saved substep (N−1 on attack, 1 on
+release), not the local reset. The model includes that carry.
+
+### Executing the CW envelope
+
+The [probe](../tests/ghidra/C674xProbe.java) runs the stock key helper
+and then `dsp_cw_tx_wave_shape_update` (`0x1180c240`) with the same RAM.
+The selection and cached shape match throughout. The probe supplies the
+subdivision counts, reciprocals and curve pointer, not the running gain.
+It checks one extra 32-sample call after each ramp. The last ramp block
+clears the active flag. With the key still down the next call **does not
+write the sample buffer**. After release it **writes zeros** to the buffer.
+
+The [comparison](../tools/dsp_wave_model.py) covers 108 blocks per seed:
+100 ramp blocks and eight holds. One seed uses unit samples, the other
+varies the amplitude within and between blocks. With the private `.cinit`
+curve, all **6,912 output floats** and 216 block-end flags match bit for
+bit. The probe copies the curve from its image offset, while the model
+finds it by initialization destination. The linear table is absent from
+executor RAM. Shape 1 reads the pointer but runs with both tables absent.
+
+The analytical half-cosine differs from the initialized curve at four
+entries. Substituting it in the model changes 74 unit-input samples by
+less than `5e-10` each, without moving an endpoint. The exact check uses
+the initialized values rather than accepting a tolerance.
+
+The schedule rejects a visit to division on a cache miss. At the final
+call it checks the link and five idle cycles before switching to the
+stock register restore. Neither temporary graph-closing branch executes.
+This does not test a shape change, the separate pre-modulation fade or
+an RF waveform. The sample counts do not establish a sample rate or
+physical keying time.
 
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
