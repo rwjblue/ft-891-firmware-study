@@ -240,9 +240,9 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
   },
   "softkey-pages": {
     caption:
-      "[F]+[CLAR] flips [A]/[B]/[C] between Page 1 (inherits your current keys) and Page 2 (defaults: WDH / DNR / MON). PG1/PG2 shows the destination while [F] is held; plain [CLAR] stays normal RIT/XIT.",
+      "[F]+[CLAR] switches pages. P2 on the left means Page 2 is active (defaults: WDH / DNR / MON). Hold [F] to preview PG1 above [CLAR]. Plain [CLAR] still controls RIT/XIT.",
     stock: {
-      topLeft: "USB  PAGE 1",
+      topLeft: "USB  VFO-A",
       topRight: "3 KEYS",
       freq: "14.230.00",
       meterLabel: "S",
@@ -251,17 +251,17 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
       softKeys: ["WDH", "SFT", "DNR"],
     },
     patched: {
-      topLeft: "USB  PAGE 2",
+      topLeft: "USB  VFO-A",
+      pageBadge: "P2",
       topRight: "6 KEYS",
       topRightAccent: "cyan",
       freq: "14.230.00",
       meterLabel: "S",
       meterFrac: 0.45,
-      subLine: "Default Page 2 (rebind via F-LIST)",
-      subAccent: "cyan",
+      subLine: "VFO-B  7.032.00",
       softKeys: ["WDH", "DNR", "MON"],
       softKeyAccent: "cyan",
-      clarTag: "PG1",
+      clarTag: "CLA",
     },
   },
   "dual-tx-meter": {
@@ -792,6 +792,17 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     );
   }
 
+  if (scene.pageBadge) {
+    svg.appendChild(svgEl(doc, "text", {
+      x: 20,
+      y: 79,
+      fill: ACCENT_COLORS.cyan.fg,
+      "font-family": "JetBrains Mono, monospace",
+      "font-size": 9,
+      "font-weight": 700,
+    }, scene.pageBadge));
+  }
+
   // Bottom [A]/[B]/[C] soft-key pills
   if (Array.isArray(scene.softKeys) && scene.softKeys.some(Boolean)) {
     const acc = scene.softKeyAccent ? ACCENT_COLORS[scene.softKeyAccent] : null;
@@ -1001,7 +1012,7 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
     {
       group: "Controls & Shortcuts",
       key: "[F] + [CLAR]",
-      desc: "Flips [A]/[B]/[C] between Page 1 (your current keys) and Page 2 (defaults: WDH / DNR / MON). Plain [CLAR] stays normal RIT/XIT.",
+      desc: "P1/P2 in a free left RX slot shows the current page. Hold [F] to preview the destination (PG2/PG1). Tap [CLAR] while holding [F] to switch. Page 2 starts with WDH / DNR / MON. Plain [CLAR] stays RIT/XIT.",
     },
   ],
   "dual-tx-meter": [

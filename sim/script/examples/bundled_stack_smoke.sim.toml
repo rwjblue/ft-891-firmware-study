@@ -19,6 +19,24 @@ cmd = "ID;"
 equals = "ID0650;"
 
 [[step]]
+label = "stock badge format: visible, centered two-character label in the bottom left slot"
+action = "assert_panel_ram"
+addr = 0xff29a3
+equals = 0xa0
+
+[[step]]
+label = "page badge starts with P"
+action = "assert_panel_ram"
+addr = 0xff29a4
+equals = 0x50
+
+[[step]]
+label = "the current page is P1"
+action = "assert_panel_ram"
+addr = 0xff29a5
+equals = 0x31
+
+[[step]]
 label = "snapshot normal operating screen LCD"
 action = "snapshot_lcd"
 name = "normal_rx"
@@ -37,6 +55,12 @@ label = "verify Shift preview updated bottom soft-key row"
 action = "assert_lcd_changed"
 against = "normal_rx"
 rect = [0, 40, 160, 48]
+
+[[step]]
+label = "Shift previews the destination without replacing the current page"
+action = "assert_lcd_unchanged"
+against = "normal_rx"
+rect = [0, 32, 18, 40]
 
 [[step]]
 label = "verify idle-multi Shift preview updated Page 4 sub-line"
@@ -104,6 +128,18 @@ label = "verify soft-key row changed for Page 2 (WDH/DNR/MON)"
 action = "assert_lcd_changed"
 against = "normal_rx"
 rect = [0, 40, 120, 48]
+
+[[step]]
+label = "P2 persists after releasing F"
+action = "assert_panel_ram"
+addr = 0xff29a5
+equals = 0x32
+
+[[step]]
+label = "the active page digit changed on the LCD, not just the soft keys"
+action = "assert_lcd_changed"
+against = "normal_rx"
+rect = [10, 33, 15, 38]
 
 [[step]]
 label = "remember page 2 before the power adjustment"

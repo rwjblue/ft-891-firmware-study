@@ -80,6 +80,11 @@ const TESTED = [
   },
   {
     id: "softkey-pages",
+    sha256: "c760dbd955f89ff3973770a1cd909192dd0c899225fa399b28570f92bb023765",
+    status: "cpu",
+  },
+  {
+    id: "softkey-pages",
     sha256: "7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10",
     status: "partial",
     observation: "F + CLAR changed pages and A/B/C labels despite a confusing double beep. No rebind or persistence test.",

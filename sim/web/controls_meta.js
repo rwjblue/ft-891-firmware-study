@@ -127,11 +127,11 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: KEY_IDS.CLAR,
         label: "CLAR",
         keycap: "R",
-        sublabel: hasSoftPages ? "[F]=PG2" : "RIT",
-        shiftSublabel: hasSoftPages ? "PG2" : "",
+        sublabel: hasSoftPages ? "[F]=PAGE" : "RIT",
+        shiftSublabel: hasSoftPages ? "PAGE" : "",
         stock: "Toggles Clarifier (RIT) shown in the 4th soft-key box above.",
         patched: hasSoftPages
-          ? "Plain tap still toggles Clarifier · [F]+[CLAR] flips [A]/[B]/[C] between Page 1 and Page 2 (WDH / DNR / MON)."
+          ? "Plain tap still toggles Clarifier. P1/P2 on the left shows the current page. Hold [F] to preview the other page (PG2/PG1) above [CLAR]."
           : "Same as Stock (enable 2-Page Soft Keys for [F]+[CLAR] page flipping).",
         gesture: "Click CLAR (or the 4th LCD slot), or press R. Use Hold [F] + CLAR to flip pages.",
         modEnhanced: hasSoftPages,

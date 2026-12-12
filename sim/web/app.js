@@ -1333,7 +1333,7 @@ function refreshChordBanner(multiTurned = false) {
     banner.classList.remove("hidden");
     text.textContent = multiTurned
       ? "[F]-Shift held — keep turning MULTI for live RF Power, or click Release / press Esc when done."
-      : "[F]-Shift held — tap [A] KEY, [B] PWR, [C] BFO, [CLAR] PG2, [QMB] PROF, [A/B] TUNE 5W, [V/M] ATAS (auto-releases) or spin MULTI for RF Power.";
+      : "[F]-Shift held — tap [A] KEY, [B] PWR, [C] BFO, [CLAR] PAGE, [QMB] PROF, [A/B] TUNE 5W, [V/M] ATAS (auto-releases) or spin MULTI for RF Power.";
   } else if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.FAST || state.slots[s].latched.has(KEY_IDS.FAST))) {
     banner.classList.remove("hidden");
     text.textContent = "[FAST] held — tap [BAND] to step one band down (auto-releases), or press Esc to cancel.";
@@ -2254,8 +2254,8 @@ async function runGuidedDemo(demoId) {
     }
     setGuidedNote(
       comparing
-        ? "Holding [F] on both radios: Stock stays unchanged, while Patched illuminates KEY / PWR / BFO, PG2, and MLT:HF SSB PWR — then cancels cleanly on release."
-        : "Held [F] for 1s: Patched illuminates KEY / PWR / BFO, PG2, and MLT:HF SSB PWR — try holding keyboard F or clicking Hold [F] yourself!",
+        ? "Holding [F] on both radios: Stock stays unchanged, while Patched illuminates KEY / PWR / BFO, PG2 or PG1, and MLT:HF SSB PWR — then cancels cleanly on release."
+        : "Held [F] for 1s: Patched illuminates KEY / PWR / BFO, PG2 or PG1, and MLT:HF SSB PWR — try holding keyboard F or clicking Hold [F] yourself!",
       "ok"
     );
   } else if (demoId === "dual-tx") {
@@ -2314,7 +2314,7 @@ async function runGuidedDemo(demoId) {
       scheduleHold(s, KEY_IDS.CLAR, 320, 150);
     }
     setGuidedNote(
-      "Pressed [F] + [CLAR]: flips [A]/[B]/[C] between Page 1 and Page 2 (WDH / DNR / MON) when 2-Page Soft Keys is enabled — try Hold [F] + CLAR or F+R!",
+      "Pressed [F] + [CLAR]. Look for P1 or P2 on the left, even if the keys match. Hold [F] again to preview the other page above CLAR.",
       "ok"
     );
   } else if (demoId === "volt-sag") {
