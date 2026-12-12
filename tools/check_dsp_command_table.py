@@ -1,0 +1,109 @@
+"""Compare isolated C674x command-table initialization with the DSP mock.
+
+Optional private check: mise exec -- python -m tools.check_dsp_command_table /path/to/AH065_V0205.bin
+"""
+
+import argparse
+import hashlib
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+from ft891study import ghidraproject, localfiles, stock
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "tests" / "ghidra"
+
+
+def model_mask(work):
+    exe = work / "dsp-write-model"
+    core = ROOT / "sim" / "core"
+    subprocess.run(
+        [
+            os.environ.get("CC", "cc"),
+            "-std=c99",
+            "-I",
+            core,
+            core / "dsp_mock.c",
+            SCRIPTS / "dsp_write_model.c",
+            "-o",
+            exe,
+        ],
+        check=True,
+    )
+    return subprocess.check_output([exe])
+
+
+def compare_masks(actual, model):
+    for mask in (actual, model):
+        if len(mask) != 128 or not set(mask) <= {0, 1}:
+            raise ValueError("expected 128 binary write enables")
+    differences = sum(a != b for a, b in zip(actual, model, strict=True))
+    if differences:
+        raise ValueError(f"{differences}/128 write enables differ")
+    return sum(actual)
+
+
+def check(image):
+    image = image.resolve(strict=True)
+    # The script also verifies the BinaryLoader digest against these checked bytes.
+    digest = hashlib.sha256(stock.read_decoded(image, "DSP")).hexdigest()
+    temp = localfiles.private_parent(Path(tempfile.gettempdir()))
+    with tempfile.TemporaryDirectory(prefix="ft891-dsp-", dir=temp) as tmp:
+        work = Path(tmp)
+        result = work / "mask"
+        settings = ghidraproject.settings_for("DSP", "02-05")
+        env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
+        # Keep any firmware-derived diagnostics private. No auto-analysis or
+        # saved project is needed for the two-span packet schedule.
+        subprocess.run(
+            [
+                ghidraproject.headless(),
+                work,
+                "CommandTable",
+                "-import",
+                image,
+                "-loader",
+                "BinaryLoader",
+                "-loader-baseAddr",
+                hex(settings.image_base),
+                "-processor",
+                settings.language,
+                "-noanalysis",
+                "-log",
+                work / "headless.log",
+                "-scriptlog",
+                work / "script.log",
+                "-scriptPath",
+                SCRIPTS,
+                "-postScript",
+                "C674xCommandTable.java",
+                digest,
+                result,
+                "-deleteProject",
+            ],
+            env=env,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.STDOUT,
+            timeout=180,
+            check=True,
+        )
+        # Headless may return zero after a script exception.
+        if not result.is_file():
+            raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
+        return compare_masks(result.read_bytes(), model_mask(work))
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("decoded_image", type=Path)
+    try:
+        enabled = check(cli.parse_args().decoded_image)
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+        cli.error(str(error))
+    print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
+
+
+if __name__ == "__main__":
+    main()
