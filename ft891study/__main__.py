@@ -12,6 +12,7 @@ from . import (
     cw,
     dsp_cinit,
     dsp_image,
+    dsp_models,
     firmware_map,
     framverify,
     panel_ui,
@@ -68,6 +69,12 @@ def parser():
         "--audit-cinit",
         action="store_true",
         help="verify .cinit against mapped RAM extents and report counts and L2 hashes only",
+    )
+    dsp_action.add_argument(
+        "--check-models",
+        type=Path,
+        metavar="MAIN",
+        help="compare generated gains and decoded MAIN widths with initialized DSP tables",
     )
     dsp_action.add_argument(
         "--decode",
@@ -163,8 +170,13 @@ def run(args):
         return 0 if all(match for match, _ in results) else 1
 
     if args.command == "dsp":
-        if args.audit_cinit:
-            print(dsp_cinit.format_summary(dsp_cinit.read_stock_runtime(args.dat)))
+        if args.audit_cinit or args.check_models is not None:
+            runtime = dsp_cinit.read_stock_runtime(args.dat)
+            print(dsp_cinit.format_summary(runtime))
+            if args.check_models is not None:
+                print(
+                    dsp_models.check_models(runtime, stock.read_main(args.check_models))
+                )
             return 0
         raw = dsp_image.read_stock_dat(args.dat)
         if args.decode is not None:

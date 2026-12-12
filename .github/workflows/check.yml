@@ -76,7 +76,8 @@ jobs:
             --out-dir "$RUNNER_TEMP/decoded"
           # The verified archive's DSP member is not part of the H8 decoder.
           (umask 077; unzip -p "$RUNNER_TEMP/ft891-stock.zip" '*/AH065_V0205.dat' > "$RUNNER_TEMP/decoded/AH065_V0205.dat")
-          mise run study dsp "$RUNNER_TEMP/decoded/AH065_V0205.dat" --audit-cinit
+          mise run study dsp "$RUNNER_TEMP/decoded/AH065_V0205.dat" \
+            --check-models "$RUNNER_TEMP/decoded/AH065_M_V0110.bin"
           python -m sim.tests.verify_panel_bridge "$RUNNER_TEMP/decoded"
           python -m sim.tests.verify_mode_selection "$RUNNER_TEMP/decoded"
           python -m sim.tests.verify_cw_widths "$RUNNER_TEMP/decoded"

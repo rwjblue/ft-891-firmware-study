@@ -101,6 +101,27 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) drive
   - **CW carrier** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
 - **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). `dsp_dvs_tx_run` (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and `dsp_dvs_rx_run` (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) convert float ↔ `int16` audio and read, program, and erase the external parallel NOR flash at `0x60000000` (`dsp_dvs_flash_read` `0x1180aa78`, `dsp_dvs_flash_write` `0x1180ab28`, `dsp_dvs_flash_erase` `0x1180ac34` using CFI `0x60000555`/`0x60000aaa` unlock sequences).
 
+### Numerical checks against startup data
+
+Run `mise run study dsp /path/to/AH065_V0205.dat --check-models /path/to/AH065_M_V0110.bin`.
+This includes the initializer audit. The [numerical checks](../ft891study/dsp_models.py)
+compare stock DSP 02-05 with MAIN 01-10 and independently generated curves
+in memory (`stock-binary`, not audio measurements).
+
+- At all 17 CW codes, the table at `0x1182d188` equals 32,000 plus the
+  nominal MAIN width. Both `0x1182d140` and `0x1182d1d0` hold half that
+  value. These numbers alone do **not** establish a sample rate.
+- In all 21 SSB rows, the LSB and USB offsets are opposites and adding
+  each to the shared half-value gives the corresponding center. Applying
+  the CW rule to the first 21 MAIN display words instead disagrees at
+  zero-based indices 11–13. This comparison is diagnostic: it does not
+  equate either value with the measured filter bandwidth.
+- Compare the two CW curves below within `1e-8` absolute gain and the
+  EQ/contour amplitude curve (−40 through +40 dB, one dB per step) within
+  `1.2e-7` relative error. The latter is about one binary32 epsilon.
+  After rounding, 95/99 cosine, 98/99 linear and 77/81 EQ entries agree
+  exactly. The other nine meet those tolerances, not bit equality.
+
 ### CW envelope prediction
 
 The two 99-entry initializers at `0x11831aa0` and `0x11831c30` both rise.
