@@ -1,8 +1,8 @@
 address	size	kind	name	evidence	source	note
 0x11804a84		code	dsp_main_process_task	stock-binary	docs/dsp.md	Main-loop signal-processing and parameter-update task called repeatedly after dsp_uart0_cmd_task.
-0x11809540		code	dsp_mcasp0_tx_status	stock-binary	docs/dsp.md	Reads McASP0 TX status register (called by dsp_isr_int8).
-0x118098a0		code	dsp_mcasp0_rx_status	stock-binary	docs/dsp.md	Reads McASP0 RX status register (called by dsp_isr_int8).
-0x1180f810		code	dsp_mcasp0_psc_init	stock-binary	docs/dsp.md	Enables PSC0/PSC1 clocks and resets McASP0/EDMA3 peripherals during boot.
+0x11809540		code	dsp_mcasp0_tx_status	cpu	tools/check_dsp_execution.py	Reads the full McASP0 XSTAT word at +0xc0 after INT8 saves RSTAT.
+0x118098a0		code	dsp_mcasp0_rx_status	cpu	tools/check_dsp_execution.py	Reads the full McASP0 RSTAT word at +0x80 before INT8 fetches XSTAT.
+0x1180f810		code	dsp_mcasp0_psc_init	cpu	tools/check_dsp_execution.py	Requests enable for PSC1 module 7 and PSC0 modules 0 and 1. Configures the pins then writes zero to McASP0 RGBLCTL and XGBLCTL in that order.
 0x1180f9c0		code	dsp_mcasp0_edma_start	stock-binary	docs/dsp.md	Configures McASP0, AFIFO, and EDMA3CC audio DMA channels and starts streaming.
 0x11811aa8		code	dsp_biquad_iir_section	stock-binary	docs/dsp.md	High-fan-in (24 callers, 139 sites) floating-point 2nd-order biquad IIR filter kernel shared across RX/TX filters.
 0x11812780		code	dsp_codec_spi_delay	cpu	tools/check_dsp_execution.py	Increments the shared delay word 46 times per unit. Called 190 times by the codec setup; this is not a timing measurement.
@@ -28,14 +28,14 @@ address	size	kind	name	evidence	source	note
 0x11816f80		code	c6xabi_modff	stock-binary	docs/dsp.md	TI C6000 RTS single-precision modff(x, &intpart) helper called by sinf, cosf, tanf, roundf, and truncf.
 0x11816fe0		code	c6xabi_divf	stock-binary	docs/dsp.md	TI C6000 single-precision float division helper (13 callers).
 0x11817100		code	dsp_args_main	stock-binary	docs/dsp.md	TI C6000 C runtime _args_main trampoline invoking dsp_main(0, 0) at 0x11815000.
-0x11817240		code	dsp_pinmux_mcasp_init	stock-binary	docs/dsp.md	Configures SYSCFG PINMUX0 and PINMUX2 for McASP0 pins.
+0x11817240		code	dsp_pinmux_mcasp_init	cpu	tools/check_dsp_execution.py	Selects McASP0 functions in PINMUX0 and PINMUX2. Tested after the GPIO setup.
 0x11817280		code	dsp_pinmux_spi1_init	cpu	tools/check_dsp_execution.py	Selects SPI1_SOMI, SPI1_CLK and SPI1_SCS[0] via PINMUX5; checked through dsp_spi1_init.
 0x11817360		code	c6xabi_pop_rts	stock-binary	docs/dsp.md	TI CGT -ms out-of-line epilog helper (43 callers): restores B3:B2, A11:A10, B11:B10, A13:A12, B13:B12, A15:A14, B14 and returns via B3.
 0x11817380		code	c6xabi_push_rts	stock-binary	docs/dsp.md	TI CGT -ms out-of-line prolog helper (44 callers via CALLP ..., A3): saves B14, A15:A14, B13:B12, A13:A12, B11:B10, A11:A10, B3:B2 and returns via B.S2 A3.
 0x11835d28	2	ram	dsp_near_data_base	stock-binary	docs/dsp.md	TI C6000 near-data pointer (DP / B14) initialized once in dsp_entry_c_int00 (0x11816f0c..0x11816f10); also holds a 16-bit TX baseband state slot cleared in dsp_tx_baseband_init.
-0x11835db0	4	ram	dsp_mcasp0_err_count	stock-binary	docs/dsp.md	McASP0 error counter incremented in dsp_isr_int8 (B14 + 0x88).
-0x11835db4	4	ram	dsp_mcasp0_rx_stat_last	stock-binary	docs/dsp.md	Last McASP0 RX status word latched in dsp_isr_int8 (B14 + 0x8c).
-0x11835db8	4	ram	dsp_mcasp0_tx_stat_last	stock-binary	docs/dsp.md	Last McASP0 TX status word latched in dsp_isr_int8 (B14 + 0x90).
+0x11835db0	4	ram	dsp_mcasp0_no_data_count	cpu	tools/check_dsp_execution.py	INT8 increments only if both RDATA and XDATA are clear. With XDATA alone it writes the same value. With RDATA it skips this word.
+0x11835db4	4	ram	dsp_mcasp0_rx_stat_last	cpu	tools/check_dsp_execution.py	INT8 stores RSTAT here before reading XSTAT, then tests bit 5 of the saved word.
+0x11835db8	4	ram	dsp_mcasp0_tx_stat_last	cpu	tools/check_dsp_execution.py	INT8 saves the entire XSTAT word before updating the no-data count or clearing event 0x3d.
 0x11835e48	4	ram	dsp_timer2_state_120	cpu	tools/check_dsp_execution.py	Timer2 setup zeroes this word. It stays zero through the countdown and sixteen watchdog ticks.
 0x11835e4c	4	ram	dsp_edma_rx_last_count	cpu	tools/check_dsp_execution.py	After countdown, compares against the supplied RX completion count then saves it. Equality re-enables channel 0 after the TX check.
 0x11835e50	4	ram	dsp_edma_tx_last_count	cpu	tools/check_dsp_execution.py	After countdown, compares against the supplied TX completion count then saves it. Equality re-enables channel 1 before the RX check.

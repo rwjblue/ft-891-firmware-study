@@ -30,8 +30,12 @@ address	size	kind	name	evidence	source	note
 0x01c42030	4	io	io_uart0_pwremu_mgmt	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	UART0 power and emulation management register (0x6001 enables TX/RX + FREE).
 0x01c42034	4	io	io_uart0_mdr	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	UART0 mode definition register (MDR; 0 = 16x oversampling).
 0x01d00000	4	io	io_mcasp0_rev	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 revision ID and register base (audio codec serial interface).
+0x01d00060	4	io	io_mcasp0_rgblctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 RGBLCTL: Receiver global control alias.
+0x01d00080	4	io	io_mcasp0_rstat	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	McASP0 RSTAT: Receive status; RDATA is bit 5.
+0x01d000a0	4	io	io_mcasp0_xgblctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 XGBLCTL: Transmitter global control alias.
 0x01d000b0	4	io	io_mcasp0_aclkxctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit bit clock control register (ACLKXCTL).
 0x01d000b4	4	io	io_mcasp0_ahclkxctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit high-frequency clock control register (AHCLKXCTL).
+0x01d000c0	4	io	io_mcasp0_xstat	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	McASP0 XSTAT: Transmit status; XDATA is bit 5.
 0x01d01000	4	io	io_mcasp0_afiforev	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 audio FIFO (AFIFO) revision ID and register base.
 0x01e26010	4	io	io_gpio_dir01	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	GPIO banks 0 and 1 direction register (DIR01).
 0x01e26018	4	io	io_gpio_set_data01	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	GPIO banks 0 and 1 set output data register (SET_DATA01).

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
 from tools.dsp_codec_model import check_codec
+from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_spi_model import check_spi
 
@@ -435,6 +436,7 @@ def check(image, *, full_spi=False):
         meters = work / "meters"
         spi = work / "spi"
         codec = work / "codec"
+        mcasp = work / "mcasp"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -470,6 +472,7 @@ def check(image, *, full_spi=False):
                 spi,
                 str(full_spi).lower(),
                 codec,
+                mcasp,
                 "-deleteProject",
             ],
             env=env,
@@ -479,7 +482,7 @@ def check(image, *, full_spi=False):
             check=True,
         )
         # Headless may return zero after a script exception.
-        outputs = (result, commands, interrupts, timers, meters, spi, codec)
+        outputs = (result, commands, interrupts, timers, meters, spi, codec, mcasp)
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
@@ -500,6 +503,7 @@ def check(image, *, full_spi=False):
         check_meters(meters.read_bytes())
         check_spi(spi.read_bytes(), full=full_spi)
         check_codec(codec.read_bytes())
+        check_mcasp(mcasp.read_bytes())
         return enabled
 
 
@@ -535,6 +539,9 @@ def main():
     )
     print(
         "DSP 02-05 0x11812a0c: CS4270 control, seven frames and 19,780 delay increments match (2 seeds + control)"
+    )
+    print(
+        "DSP 02-05 0x1180f810/0x1180f6c0: McASP0 reset and 256 INT8 status pairs match (2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

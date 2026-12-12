@@ -8,7 +8,7 @@ address	size	kind	name	evidence	source	note
 0x11809520		code	mcasp_tx_slot_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxTimeSlotSet: writes McASP0 XTDM (+0xb8).
 0x11809548		code	mcasp_tx_status_clear	stock-binary	docs/dsp.md	TI StarterWare McASPTxStatusClear: clears McASP0 XSTAT (+0xc0 = 0xffff).
 0x11809560		code	mcasp_tx_ser_activate	stock-binary	docs/dsp.md	TI StarterWare McASPTxSerActivate: clears XSTAT and releases XSRCLR (GBLCTL bit 10) with status poll.
-0x118095c8		code	mcasp_tx_reset	stock-binary	docs/dsp.md	TI StarterWare McASPTxReset: resets McASP0 TX section via XGBLCTL (+0xa0 = 0).
+0x118095c8		code	mcasp_tx_reset	cpu	tools/check_dsp_execution.py	Writes zero to XGBLCTL at +0xa0 after the receive reset in dsp_mcasp0_psc_init.
 0x118095e8		code	mcasp_tx_int_disable	stock-binary	docs/dsp.md	TI StarterWare McASPTxIntDisable: clears interrupt mask bits in XINTCTL (+0xbc).
 0x11809614		code	mcasp_tx_frame_sync_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPTxFrameSyncCfg: writes McASP0 AFSXCTL (+0xac).
 0x1180962c		code	mcasp_tx_fmt_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxFmtSet: writes McASP0 XFMT (+0xa8).
@@ -22,7 +22,7 @@ address	size	kind	name	evidence	source	note
 0x11809894		code	mcasp_rx_slot_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxTimeSlotSet: writes McASP0 RTDM (+0x78).
 0x118098a8		code	mcasp_rx_status_clear	stock-binary	docs/dsp.md	TI StarterWare McASPRxStatusClear: clears McASP0 RSTAT (+0x80 = 0xffff).
 0x118098c0		code	mcasp_rx_ser_activate	stock-binary	docs/dsp.md	TI StarterWare McASPRxSerActivate: clears RSTAT and releases RSRCLR (GBLCTL bit 2) with status poll.
-0x1180990c		code	mcasp_rx_reset	stock-binary	docs/dsp.md	TI StarterWare McASPRxReset: resets McASP0 RX section via RGBLCTL (+0x60 = 0).
+0x1180990c		code	mcasp_rx_reset	cpu	tools/check_dsp_execution.py	Writes zero to RGBLCTL at +0x60 before the transmit reset in dsp_mcasp0_psc_init.
 0x11809928		code	mcasp_rx_int_disable	stock-binary	docs/dsp.md	TI StarterWare McASPRxIntDisable: clears interrupt mask bits in RINTCTL (+0x7c).
 0x11809958		code	mcasp_rx_frame_sync_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPRxFrameSyncCfg: writes McASP0 AFSRCTL (+0x6c).
 0x11809970		code	mcasp_rx_fmt_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxFmtSet: writes McASP0 RFMT (+0x68).

@@ -115,6 +115,11 @@ public class C674xProbe extends GhidraScript {
         var codec = compileRoutine(CODEC_INIT, new AddressSet(toAddr(DELAY), toAddr(0x11812adf)));
         var control = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a, -1}) executeCodec(pins, codec, seed, control);
+        var mcaspReset = compileMcaspReset();
+        var int8 = compileMcaspInterrupt();
+        var mcasp = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) executeMcasp(pins, mcaspReset, int8, seed, mcasp);
+        Files.write(Path.of(args[9]), mcasp.toByteArray());
         Files.write(Path.of(args[8]), control.toByteArray());
         Files.write(Path.of(args[6]), samples.toByteArray());
         Files.write(Path.of(args[5]), meters.toByteArray());
@@ -584,15 +589,14 @@ public class C674xProbe extends GhidraScript {
     }
 
     private void runHandler(Handler handler, CommandTrial trial, PcodeExecutor<byte[]> cpu) throws Exception {
-        runHandler(handler, trial, cpu, null);
+        runHandler(handler, trial.state, trial.writes, cpu, null);
     }
 
-    private void runHandler(Handler handler, CommandTrial trial, PcodeExecutor<byte[]> cpu,
-            Handler average) throws Exception {
-        var state = trial.state;
+    private void runHandler(Handler handler, BytesPcodeExecutorState state, AddressSet writes,
+            PcodeExecutor<byte[]> cpu, Handler average) throws Exception {
         state.setInt(currentProgram.getRegister("CSR").getAddress(), 0);
         int[] before = savedRegisters(state);
-        trial.writes.clear();
+        writes.clear();
         var schedule = handler.schedule();
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
@@ -620,7 +624,7 @@ public class C674xProbe extends GhidraScript {
         if (!frame.isBranch() || target == null ||
             state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != target ||
             !Arrays.equals(before, savedRegisters(state)) ||
-            !trial.writes.contains(toAddr(SP - 212), toAddr(SP + 3))) {
+            !writes.contains(toAddr(SP - 212), toAddr(SP + 3))) {
             throw new IllegalStateException("Unexpected handler return or register restore");
         }
     }
@@ -801,7 +805,8 @@ public class C674xProbe extends GhidraScript {
         @Override
         protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             int address = (int)arithmetic.toLong(off, Purpose.LOAD);
-            if (allAccesses || address < 0x11800000 || (address >= SPI_RING && address < SPI_RING + 64)) {
+            if (allAccesses || address < 0x11800000 || (address >= SPI_RING && address < SPI_RING + 64) ||
+                (address >= MCASP_COUNT && address < MCASP_COUNT + 12)) {
                 event(address, size, data, false);
             }
         }
@@ -960,7 +965,7 @@ public class C674xProbe extends GhidraScript {
             state.setInt(toAddr(SPI + 0x40), word);
             state.setShort(toAddr(SCOPE), (short)(scope ? 0x8000 : 0));
             var cpu = new PeripheralCpu(state);
-            runHandler(spi.entry(), parser, cpu, spi.average());
+            runHandler(spi.entry(), state, parser.writes, cpu, spi.average());
             record(cpu, poll);
         }
 
@@ -1009,17 +1014,78 @@ public class C674xProbe extends GhidraScript {
     private static final int GPIO_INIT = 0x11816860, CODEC_INIT = 0x11812a0c;
     private static final int DELAY = 0x11812780, SPINS = 0x11835ed8, CODEC_TABLE = 0x1181eb04;
 
-    private void executeCodec(C6000PipelineCompiler.Result pins, C6000PipelineCompiler.Result codec,
-            int seed, ByteArrayOutputStream result) throws Exception {
+    private static final int MCASP_INIT = 0x1180f810, MCASP = 0x01d00000, INT8 = 0x1180f6c0;
+    private static final int MCASP_COUNT = 0x11835db0;
+
+    private C6000PipelineCompiler.Result compileMcaspReset() throws Exception {
+        var body = new AddressSet(toAddr(MCASP_INIT), toAddr(0x1180f867));
+        body.add(toAddr(0x11815a20), toAddr(0x11815b7f)); // PSC transitions
+        body.add(toAddr(0x11817240), toAddr(0x11817277)); // Pin mux
+        body.add(toAddr(0x1180990c), toAddr(0x11809913)); // RX reset
+        body.add(toAddr(0x118095c8), toAddr(0x118095d3)); // TX reset
+        return compileRoutine(MCASP_INIT, body);
+    }
+
+    private Handler compileMcaspInterrupt() throws Exception {
+        var body = new AddressSet(toAddr(INT8), toAddr(0x1180f80f));
+        body.add(toAddr(0x118098a0), toAddr(0x118098a7)); // RX status
+        body.add(toAddr(0x11809540), toAddr(0x11809547)); // TX status
+        body.add(toAddr(0x11815d20), toAddr(0x11815d37)); // Event clear
+        return compileHandler(INT8, body, Set.of(0x1180f7f4L));
+    }
+
+    private void executeMcasp(C6000PipelineCompiler.Result pins, C6000PipelineCompiler.Result reset,
+            Handler handler, int seed, ByteArrayOutputStream result) throws Exception {
         var writes = new AddressSet();
         var state = initialState(seed, writes);
+        initializePins(pins, seed, state, new PeripheralCpu(state));
+        for (int psc : new int[]{0x01c10000, 0x01e27000}) state.setInt(toAddr(psc + 0x128), 0);
+        for (int module : new int[]{0x01e2781c, 0x01c10800, 0x01c10804}) state.setInt(toAddr(module), 3);
+        var cpu = new PeripheralCpu(state);
+        runRoutine(reset, state, cpu, 0);
+        cpu.record(result);
+
+        // This is not a running McASP. Cross both data-ready flags with
+        // no other bits, all other bits and every independent one-bit input.
+        state.setInt(toAddr(MCASP_COUNT), -1);
+        for (int flags = 0; flags < 4; flags++) {
+            for (int variant = 0; variant < 64; variant++) {
+                int rx = (flags & 2) << 4, tx = (flags & 1) << 5;
+                if (variant == 1) {
+                    rx |= ~0x20;
+                    tx |= ~0x20;
+                } else if (variant > 1) {
+                    int bit = (variant - 2) / 2;
+                    int mask = 1 << (bit >= 5 ? bit + 1 : bit);
+                    if ((variant & 1) == 0) rx |= mask;
+                    else tx |= mask;
+                }
+                state.setInt(toAddr(MCASP + 0x80), rx);
+                state.setInt(toAddr(MCASP + 0xc0), tx);
+                cpu = new PeripheralCpu(state);
+                runHandler(handler, state, writes, cpu, null);
+                cpu.record(result);
+                result.write(state.inspectConcrete(toAddr(MCASP_COUNT), 12));
+            }
+        }
+    }
+
+    private void initializePins(C6000PipelineCompiler.Result pins, int seed,
+            BytesPcodeExecutorState state, PeripheralCpu cpu) throws Exception {
         for (int mux : new int[]{0, 1, 2, 4, 7, 16, 17}) {
             state.setInt(toAddr(0x01c14120 + 4 * mux), seed);
         }
         state.setInt(toAddr(0x01e26088), seed);
+        runRoutine(pins, state, cpu, 0);
+    }
+
+    private void executeCodec(C6000PipelineCompiler.Result pins, C6000PipelineCompiler.Result codec,
+            int seed, ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
         // Both routines are stackless: log every access, even the delay loop.
         var cpu = new PeripheralCpu(state, true);
-        runRoutine(pins, state, cpu, 0);
+        initializePins(pins, seed, state, cpu);
         // Only the seven words after the leading pad are readable. A third
         // trial changes all three fields and the unused high byte in RAM.
         for (int i = 1; i <= 7; i++) {
