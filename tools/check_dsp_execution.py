@@ -13,7 +13,7 @@ from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
 from tools.dsp_audio_model import check_input, check_switch
-from tools.dsp_cascade_model import check_cascades, coefficient_tables
+from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
 from tools.dsp_codec_model import check_codec
 from tools.dsp_dma_model import check_dma
 from tools.dsp_filter_model import check_filters, check_runs
@@ -452,6 +452,7 @@ def check(image, *, full_spi=False):
         filters = work / "filters"
         runs = work / "runs"
         cascades = work / "cascades"
+        live = work / "live"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -496,6 +497,7 @@ def check(image, *, full_spi=False):
                 filters,
                 runs,
                 cascades,
+                live,
                 "-deleteProject",
             ],
             env=env,
@@ -522,6 +524,7 @@ def check(image, *, full_spi=False):
             filters,
             runs,
             cascades,
+            live,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -550,7 +553,9 @@ def check(image, *, full_spi=False):
         check_switch(switches.read_bytes())
         check_filters(filters.read_bytes())
         check_runs(runs.read_bytes())
-        check_cascades(cascades.read_bytes(), coefficient_tables(decoded))
+        tables = coefficient_tables(decoded)
+        check_cascades(cascades.read_bytes(), tables)
+        check_live_band(live.read_bytes(), tables)
         check_waves(ramps.read_bytes(), cosine_table(decoded))
         return enabled
 
@@ -610,6 +615,9 @@ def main():
     )
     print(
         "DSP 02-05 0x11813200: four-sample TX cascades and section histories match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x118132cc: UART-driven TX filter changes match (two 11-block trials)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

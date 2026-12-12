@@ -473,7 +473,9 @@ That index also misses known consumers of `0x55` such as the passband
 update at `0x11813164`. [Executing that update](#executing-tx-passband-setup-and-the-shared-af-resets)
 confirms reads of `0x51` and `0x55` without a read of `0x52` in the tested
 cases. The [per-block passband check](#executing-tx-passband-selection-per-block)
-also runs without reading `0x52`. **No processing consumer found** does
+also runs without reading `0x52`. Changing the stored word in
+[paired UART trials](#following-uart-writes-into-the-tx-passband) did not
+change their outputs or history. **No processing consumer found** does
 not mean that the DSP ignores the command.
 
 ### Executing the command-table initializer
@@ -807,6 +809,35 @@ As for the AF reset, the last call links to the next routine's address
 the stock restore schedule before the temporary loop can execute. It does
 not run the caller as part of this check, establish the upstream sample
 rate, or measure the radio's frequency response.
+
+### Following UART writes into the TX passband
+
+A selector change can affect more than the current block. The [probe](../tests/ghidra/C674xProbe.java)
+connects the stock command task, setup, per-block caller and cascade
+on shared RAM. It feeds the receive ring directly after running the command table
+and ring initializers. A version request opens the link. Writes select mode 0 and
+filter 4 before setup. Each block supplies the same four-sample impulse.
+
+| Block (one-based) | Bytes supplied before the block | Result |
+| --- | --- | --- |
+| 1–3 | None, then the opcode `0x55`, then the low byte 0 | Filter 4 keeps all 11 sections running through the partial write. |
+| 4–5 | High byte 0, then a complete `0x52` write | Filter 0 updates only the first eight sections. The last three pairs remain exactly as they were after block 3. |
+| 6 | Selector 4 | Filter 4 resumes using the three saved pairs as well as the eight just updated by filter 0. |
+| 7 | Mode 1 | The mode change clears history. Filter 4 now produces the same output and state as block 1. |
+| 8 | Mode 7 and selector 3 | The caller runs filter 6. |
+| 9–10 | Mode 6, then selector 2 | Both blocks pass through without calling apply. All history bytes stay zero after the mode change. |
+| 11 | Mode 5 | The caller now applies filter 2. |
+
+Two runs differ only in the `0x52` payload: the startup value `0x0032`
+versus synthetic `0xab57`. Both bytes are stored in each run. All 88 output
+floats and all 128 history bytes after each block match the [model](../tools/dsp_cascade_model.py)
+in both runs. This does not rule out other consumers of the slot.
+
+The caller schedule pauses at the apply entry. The stock cascade and
+restore run with the caller's live stack and link, then the temporary
+return in the caller schedule resumes at the checked link. No interrupt
+arrival, actual MAIN timing or full TX path is simulated here. The mode
+and selector sequence is a probe input, not a capture from a radio.
 
 ### Executing the INT5 key and IF input window
 
