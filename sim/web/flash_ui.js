@@ -17,6 +17,7 @@ import {
   PATCH_CATALOG,
   canonicalOrderPatchIds,
   fetchCatalogPatchEntry,
+  groupCatalogByCategory,
   resolveSelectionFromQuery,
   togglePatchSelection,
 } from "./catalog.js";
@@ -859,8 +860,11 @@ function initFlashUi() {
   function renderModList() {
     const container = $("flash-mod-list");
     const labBanner = $("lab-mod-warning");
+    const countPill = $("flash-selected-count");
     container.replaceChildren();
     if (state.mode === "stock") {
+      countPill.textContent = "Stock Only";
+      countPill.className = "fw-pill";
       const msg = document.createElement("div");
       msg.className = "small muted";
       msg.textContent = "Stock Only selected — unmodified official Yaesu firmware will be prepared.";
@@ -869,35 +873,47 @@ function initFlashUi() {
       return;
     }
 
-    const groups = [
-      {
-        title: "Radio-Tested Mods (fventuri/891flash)",
-        items: PATCH_CATALOG.filter((m) => m.status === "bench"),
-      },
-      {
-        title: "Lab & Simulator-Tested Mods (awaiting full bench verification)",
-        items: PATCH_CATALOG.filter((m) => m.status !== "bench"),
-      },
-    ];
+    const selectedCount = state.selectedIds.size + state.customPatches.length;
+    countPill.textContent = `${selectedCount} ${selectedCount === 1 ? "mod" : "mods"} selected`;
+    countPill.className = selectedCount > 0 ? "fw-pill ok" : "fw-pill";
 
-    for (const grp of groups) {
-      const heading = document.createElement("div");
-      heading.className = "flash-mod-group-title";
-      heading.textContent = grp.title;
-      container.appendChild(heading);
+    for (const grp of groupCatalogByCategory(PATCH_CATALOG)) {
+      const section = document.createElement("div");
+      section.className = "flash-mod-category";
+
+      const head = document.createElement("div");
+      head.className = "catalog-group-head flash-mod-cat-head";
+      const title = document.createElement("span");
+      title.className = "catalog-group-title";
+      title.textContent = grp.category;
+      const grpSelected = grp.items.filter((m) => state.selectedIds.has(m.id)).length;
+      const count = document.createElement("span");
+      count.className = "catalog-group-count";
+      count.textContent =
+        grpSelected > 0
+          ? `${grpSelected}/${grp.items.length} selected`
+          : `${grp.items.length} ${grp.items.length === 1 ? "mod" : "mods"}`;
+      const rule = document.createElement("span");
+      rule.className = "catalog-group-rule";
+      rule.setAttribute("aria-hidden", "true");
+      head.append(title, count, rule);
+      section.appendChild(head);
 
       const grid = document.createElement("div");
       grid.className = "flash-mod-group-grid";
       for (const item of grp.items) {
-        const card = document.createElement("div");
-        card.className = "flash-mod-item";
-        const lab = document.createElement("label");
-        lab.className = "flash-mod-toggle";
         const checked = state.selectedIds.has(item.id);
-        const badgeCls = item.status === "bench" ? "flash-badge-ok" : "flash-badge-lab";
-        const boards = (item.boards || []).join("+");
+        const card = document.createElement("article");
+        card.className = "flash-mod-card" + (checked ? " is-selected" : "");
+
+        const body = document.createElement("label");
+        body.className = "flash-mod-card-body";
+
+        const top = document.createElement("div");
+        top.className = "flash-mod-card-top";
         const inp = document.createElement("input");
         inp.type = "checkbox";
+        inp.className = "flash-mod-checkbox";
         inp.checked = checked;
         inp.dataset.modId = item.id;
         inp.addEventListener("change", (ev) => {
@@ -918,23 +934,84 @@ function initFlashUi() {
           }
           renderAllPreparation();
         });
-        const copy = document.createElement("span");
-        copy.className = "flash-mod-copy";
-        const nameEl = document.createElement("span");
-        nameEl.className = "flash-mod-name";
-        nameEl.textContent = item.shortName;
-        const metaEl = document.createElement("span");
-        metaEl.className = "flash-mod-meta muted";
-        metaEl.append(document.createTextNode(`${boards} · `));
-        const badgeEl = document.createElement("span");
-        badgeEl.className = `flash-badge ${badgeCls}`;
-        badgeEl.textContent = item.statusLabel;
-        metaEl.appendChild(badgeEl);
-        copy.append(nameEl, metaEl);
-        lab.append(inp, copy);
+
+        const badges = document.createElement("div");
+        badges.className = "flash-mod-badges";
+        const stBadge = document.createElement("span");
+        stBadge.className = `status-badge ${item.status === "bench" ? "badge-bench" : "badge-cpu"}`;
+        stBadge.textContent = item.statusLabel;
+        badges.appendChild(stBadge);
+        for (const b of item.boards || []) {
+          const bb = document.createElement("span");
+          bb.className = "status-badge badge-board";
+          bb.textContent = b;
+          badges.appendChild(bb);
+        }
+        if (item.inRecommended) {
+          const rb = document.createElement("span");
+          rb.className = "pill pill-cyan flash-rec-pill";
+          rb.textContent = "★ Rec";
+          rb.title = "Included in Recommended Mod Pack";
+          badges.appendChild(rb);
+        }
+
+        const isK4VZ = String(item.author || "").includes("(K4VZ)");
+        const csTag = document.createElement("span");
+        csTag.className = `callsign-tag ${isK4VZ ? "callsign-k4vz" : "callsign-n1rwj"} flash-mod-callsign`;
+        csTag.textContent = isK4VZ ? "K4VZ" : "N1RWJ";
+        csTag.title = item.author || "";
+
+        top.append(inp, badges, csTag);
+
+        const nameEl = document.createElement("div");
+        nameEl.className = "flash-mod-card-title";
+        nameEl.textContent = item.name;
+
+        const descEl = document.createElement("div");
+        descEl.className = "flash-mod-card-desc";
+        descEl.textContent = item.solution || item.painPoint || "";
+
+        body.append(top, nameEl, descEl);
+
+        const notes = [];
+        if (item.requires?.length) {
+          notes.push(
+            `Requires ${item.requires.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
+          );
+        }
+        if (item.conflicts?.length) {
+          notes.push(
+            `Replaces ${item.conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
+          );
+        }
+        if (item.recommendedNote) {
+          notes.push(item.recommendedNote);
+        }
+        if (notes.length > 0) {
+          const noteEl = document.createElement("div");
+          noteEl.className = "flash-mod-card-note muted";
+          noteEl.textContent = notes.join(" · ");
+          body.appendChild(noteEl);
+        }
+
+        const foot = document.createElement("div");
+        foot.className = "flash-mod-card-foot";
+        const fpEl = document.createElement("span");
+        fpEl.className = "mono muted flash-mod-footprint";
+        fpEl.textContent = item.footprint || "";
 
         const links = document.createElement("div");
-        links.className = "flash-mod-links";
+        links.className = "flash-mod-card-links";
+        if (item.simulatable) {
+          const simLink = document.createElement("a");
+          simLink.className = "flash-mod-link";
+          const demoQ = item.demoId ? `&demo=${encodeURIComponent(item.demoId)}` : "";
+          simLink.href = `./simulator.html?mods=${encodeURIComponent(item.id)}${demoQ}`;
+          simLink.target = "_blank";
+          simLink.rel = "noopener";
+          simLink.textContent = "Try in Sim →";
+          links.appendChild(simLink);
+        }
         const detailsLink = document.createElement("a");
         detailsLink.className = "flash-mod-link";
         detailsLink.href = `./mods.html#mod-${encodeURIComponent(item.id)}`;
@@ -954,10 +1031,12 @@ function initFlashUi() {
           links.appendChild(srcLink);
         }
 
-        card.append(lab, links);
+        foot.append(fpEl, links);
+        card.append(body, foot);
         grid.appendChild(card);
       }
-      container.appendChild(grid);
+      section.appendChild(grid);
+      container.appendChild(section);
     }
 
     const { labMods } = classifySelectedMods(Array.from(state.selectedIds));
@@ -1250,6 +1329,11 @@ function initFlashUi() {
     const boardsReady = ["main", "panel", "dsp"].filter((k) => Boolean(state.prepared?.boards?.[k]));
     const hasAnyBoard = boardsReady.length > 0;
     $("btn-download-bundle").disabled = !hasAnyBoard;
+    $("btn-go-backup").classList.toggle("hidden", Boolean(state.latestBackup));
+    $("btn-backup-download-bundle").classList.toggle(
+      "hidden",
+      !(hasAnyBoard && Boolean(state.latestBackup))
+    );
     if (!hasAnyBoard) {
       hintEl.textContent =
         "Load stock firmware above to export a self-contained ZIP bundle (prepared firmware + manifest + README" +
@@ -2106,6 +2190,7 @@ function initFlashUi() {
     $(`tab-${tabName}`).addEventListener("click", () => setActiveTab(tabName));
   }
   $("btn-backup-next").addEventListener("click", () => setActiveTab("flash"));
+  $("btn-go-backup").addEventListener("click", () => setActiveTab("backup"));
   $("fram-baud").addEventListener("change", () => {
     $("decode-baud").value = $("fram-baud").value;
   });
@@ -2269,7 +2354,7 @@ function initFlashUi() {
     return commits;
   }
 
-  $("btn-download-bundle").addEventListener("click", async () => {
+  async function downloadBundleZip() {
     if (!state.prepared) return;
     const { activeIds } = syncBuildInfo();
     const bi = state.prepared.buildInfo || state.buildInfo;
@@ -2310,7 +2395,10 @@ function initFlashUi() {
       }
       renderFramBackups();
     }
-  });
+  }
+
+  $("btn-download-bundle").addEventListener("click", downloadBundleZip);
+  $("btn-backup-download-bundle").addEventListener("click", downloadBundleZip);
 
   $("btn-download-bin").addEventListener("click", () => {
     const board = state.prepared?.boards?.[state.target];

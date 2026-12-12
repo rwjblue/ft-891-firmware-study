@@ -181,9 +181,14 @@
                 Connect once in normal mode to read your current board versions (MAIN, PANEL, DSP) and save a verified backup of factory calibration &amp; settings before flashing.
               </p>
             </div>
-            <button type="button" id="btn-backup-next" class="btn btn-secondary btn-sm">
-              Next: Choose Mods &amp; Flash →
-            </button>
+            <div class="flash-head-actions">
+              <button type="button" id="btn-backup-download-bundle" class="btn btn-primary btn-sm hidden">
+                Download Full Bundle (.zip)
+              </button>
+              <button type="button" id="btn-backup-next" class="btn btn-secondary btn-sm">
+                Next: Choose Mods &amp; Flash →
+              </button>
+            </div>
           </div>
 
           <div id="radio-snapshot-bar" class="flash-radio-snapshot hidden"></div>
@@ -312,7 +317,10 @@
         <!-- Choose Mods -->
         <section id="mods-card" class="panel flash-section">
           <div class="flash-section-head">
-            <h2>Choose Mods</h2>
+            <div class="flash-head-actions">
+              <h2>Choose Mods</h2>
+              <span id="flash-selected-count" class="fw-pill ok"></span>
+            </div>
             <div class="mode-segmented" role="group" aria-label="Stock or Patched mode">
               <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Stock Only</button>
               <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">Patched Stack</button>
@@ -356,6 +364,9 @@
           <div class="flash-export-actions">
             <button type="button" id="btn-download-bundle" class="btn btn-primary btn-sm" disabled>
               Download Bundle (.zip)
+            </button>
+            <button type="button" id="btn-go-backup" class="btn btn-ghost btn-sm">
+              + Add Radio Backup
             </button>
             <button type="button" id="btn-copy-link" class="btn btn-secondary btn-sm">
               Copy Stack Link
