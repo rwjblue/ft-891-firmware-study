@@ -1,4 +1,4 @@
-# How did we do this?
+# How we studied the FT-891
 
 We started with Yaesu's manuals and the December 2022 update. We had
 programs for three processors, but no source code. We wanted to know
@@ -75,9 +75,11 @@ support the `cpu` tag for MAIN.
 If DSP forgot the width, the screen could still show 250 Hz while a
 wider filter let the neighboring station through. We followed the
 [mode and width messages](main-dsp-protocol.md) into the [DSP code](dsp.md).
-A mode change clears the record of which filter is active but leaves the
-CW width intact. We read those instructions; we didn't run them. We still
-need to [listen on a stock radio](studies/cw-width.md#receive-only-bench-card--still-open).
+We [ran the DSP mode-change routine](dsp.md#executing-the-rx-mode-change)
+on its own for all 90 changes between different modes. It cleared the
+incoming mode’s record of the last filter width it used, but kept the
+requested CW width. That test stops before calculating the new filter
+coefficients. To find out what a receiver actually passes, we still need to [listen on a stock radio](studies/cw-width.md#receive-only-bench-card--still-open).
 
 ## 5. Put the boards back together in software
 

@@ -14,6 +14,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Follow a CW filter change through the radio and see how we tested it in two [on-site guides](https://ft891.n1rwj.com/how-the-radio-works.html), built directly from the study notes.
 - Read the [recovery guide](docs/recovery.md) on the site or jump straight to the stop instructions from Web Flasher. The page builds from the same Markdown as the study.
 - Turn `sim/web/mods.html` into an interactive Mod Pack Builder, shareable detail modal (`?mod=<id>`), and dynamic personalized operator cheat sheet (`sim/web/{mod_previews.js,mods.html,mods.js,style.css,test_wasm.mjs}`): adds clean-room Stock vs. Patched 160×48 LCD SVG previews for all 17 catalog mods, selectable pack cards with a sticky bottom **Your Mod Pack** dock linking directly to `flash.html?mods=...` and `simulator.html?mods=...`, and a printable operator manual filtered to the user's chosen mod stack.
 - Follow CW WIDTH through the radio and the study, from the manuals to an open receive-only test. Check local documentation links, task examples, evidence counts and the build-code registry offline.
