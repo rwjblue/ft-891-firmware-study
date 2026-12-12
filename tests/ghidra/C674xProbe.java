@@ -136,6 +136,17 @@ public class C674xProbe extends GhidraScript {
         var switches = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeSwitch(check, input, seed, switches);
         Files.write(Path.of(args[14]), switches.toByteArray());
+        // Compile before the adjacent output biquad. Priming its packet
+        // first extends the decoder's lookahead beyond the AF epilogue.
+        var afReset = compileAfReset();
+        var delayReset = compileLeaf(DELAY_RESET, 0x118119a0);
+        var biquadReset = compileRoutine(BIQUAD_RESET, DELAY_RESET, false);
+        var passband = compileLeaf(BAND, 0x11813200);
+        var filters = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            executeFilters(passband, delayReset, biquadReset, afReset, restore, seed, filters);
+        }
+        Files.write(Path.of(args[15]), filters.toByteArray());
         var waveInit = compileWave(true);
         var wave = compileWave(false);
         var ramps = new ByteArrayOutputStream();
@@ -1671,6 +1682,92 @@ public class C674xProbe extends GhidraScript {
         } finally {
             // The INT5 input schedule also owns both CW edge helpers.
             currentProgram.getFunctionManager().removeFunction(toAddr(first));
+        }
+    }
+
+    private static final int AF_RESET = 0x1181180c, BIQUAD_RESET = 0x1181190c;
+    private static final int DELAY_RESET = 0x11811958, BAND = 0x11813164;
+
+    private C6000PipelineCompiler.Result compileAfReset() throws Exception {
+        var body = new AddressSet(toAddr(AF_RESET), toAddr(0x1181190b));
+        body.add(toAddr(0x11814b20), toAddr(0x11814b4f)); // FIR init
+        body.add(toAddr(0x11813140), toAddr(BAND - 1)); // stage clear
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(RESTORE), toAddr(RESTORE + 3));
+        var memory = currentProgram.getMemory();
+        var at = toAddr(RESTORE);
+        int word = memory.getInt(at), header = memory.getInt(at.add(28));
+        try {
+            // As for CW, stop before the graph-closing loop and run the stock
+            // restore separately. Decoding past the final call is not execution.
+            memory.setInt(at.add(28), 0);
+            memory.setInt(at, (5 << 13) | 0x120);
+            var decoded = new AddressSet(body);
+            decoded.add(toAddr(0x1181190c), toAddr(0x1181192f));
+            return compileRoutine(AF_RESET, body, decoded);
+        } finally {
+            memory.setInt(at, word);
+            memory.setInt(at.add(28), header);
+        }
+    }
+
+    private void executeAfReset(C6000PipelineCompiler.Result reset, C6000PipelineCompiler.Result restore,
+            BytesPcodeExecutorState state, InputCpu cpu) throws Exception {
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(reset.code()), library.getSymbols(cpu.getLanguage()));
+        int inits = 0, clears = 0, idle = 0;
+        for (int i = 0; !frame.isFinished() && i < 110000; i++) {
+            long pc = reset.cycleStarts().getOrDefault(frame.index(), -1L);
+            if (pc == 0x11814b20) inits++;
+            if (pc == 0x11813140) clears++;
+            if (pc == 0x1181190c) idle++;
+            if (pc > BIQUAD_RESET && pc < DELAY_RESET) {
+                throw new IllegalStateException("Past AF epilogue");
+            }
+            if (pc == RESTORE) {
+                if (inits != 2 || clears != 1 || idle != 5 ||
+                    state.inspectInt(currentProgram.getRegister("A3").getAddress()) != 0x1181190c) {
+                    throw new IllegalStateException("Unexpected AF reset path");
+                }
+                runRoutine(restore, state, cpu, 0);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("AF reset did not reach restore");
+    }
+
+    private void executeFilters(C6000PipelineCompiler.Result update, C6000PipelineCompiler.Result delay,
+            C6000PipelineCompiler.Result biquad, C6000PipelineCompiler.Result reset,
+            C6000PipelineCompiler.Result restore, int seed, ByteArrayOutputStream result) throws Exception {
+        var memory = currentProgram.getMemory();
+        for (int mode = 0; mode < 10; mode++) {
+            for (int selector : new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 255, 256, 32767, 32768, 65535}) {
+                var state = initialState(seed, new AddressSet());
+                // Only these two command words exist. In particular, no 0x52.
+                state.setShort(toAddr(0x118320ae), (short)mode);
+                state.setShort(toAddr(0x118320b6), (short)selector);
+                for (int i = 0; i < 7; i++) {
+                    state.setInt(toAddr(0x11831a30 + 4 * i), memory.getInt(toAddr(0x11819970 + 4 * i)));
+                    state.setInt(toAddr(0x11831a50 + 4 * i), memory.getInt(toAddr(0x11819998 + 4 * i)));
+                    state.setShort(toAddr(0x11831a70 + 2 * i), memory.getShort(toAddr(0x118199c0 + 2 * i)));
+                }
+                var cpu = new InputCpu(state);
+                runRoutine(update, state, cpu, 0);
+                if (mode == 9 && selector == 6) {
+                    // Separate calls in the TX dispatch order, sharing RAM. The
+                    // resampler clears history, not the just-selected filter.
+                    var cache = toAddr(0x11831560);
+                    var before = state.inspectConcrete(cache, 32);
+                    runRoutine(delay, state, cpu, 0);
+                    runRoutine(biquad, state, cpu, 0);
+                    executeAfReset(reset, restore, state, cpu);
+                    if (!Arrays.equals(before, state.inspectConcrete(cache, 32))) {
+                        throw new IllegalStateException("AF reset changed passband state");
+                    }
+                }
+                cpu.events.writeTo(result);
+            }
         }
     }
 

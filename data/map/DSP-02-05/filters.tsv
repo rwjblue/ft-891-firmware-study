@@ -22,6 +22,6 @@ address	size	kind	name	evidence	source	note
 0x11810b00		code	dsp_rx_lcut_update	stock-binary	docs/dsp.md	Updates RX Low-Cut filter from opcodes 0x67 (freq) and 0x68 (slope).
 0x118112c4		code	dsp_tx_eq_run	stock-binary	docs/dsp.md	Runs the 3-band TX parametric equalizer (opcodes 0x5c..0x64) inside dsp_tx_baseband_run via dsp_tx_eq_band_update and dsp_biquad_iir_section.
 0x11811d60		code	dsp_contour_update	stock-binary	docs/dsp.md	Updates RX Contour filter from opcodes 0x4a (freq), 0x4b (level), and 0x4c (width).
-0x11813164		code	dsp_tx_passband_update	stock-binary	docs/dsp.md	Updates TX passband filter from opcodes 0x51 (TX mode) and 0x55 (TX passband).
+0x11813164		code	dsp_tx_passband_update	cpu	tools/check_dsp_execution.py	Reads mode (0x51) and selector (0x55). Clears 128 history bytes, initializes ten slots to 999 and caches the selected filter (0..6, otherwise 3) for the current mode.
 0x1182db8c	2	ram	dsp_rx_filter_active_mode	cpu	tools/check_dsp_execution.py	Last RX operating mode latched by dsp_rx_if_filter_mode_change (0..9).
 0x1182db8e	20	ram	dsp_rx_filter_cached_widths	cpu	tools/check_dsp_execution.py	Per-mode cached RX filter width codes (10 x uint16_t; 999 = invalidated/rebuild required).

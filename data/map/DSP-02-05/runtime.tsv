@@ -10,7 +10,7 @@ address	size	kind	name	evidence	source	note
 0x11812d68		code	dsp_timer2_init	cpu	tools/check_dsp_execution.py	Programs Timer64P2, routes event 0x19 to INT4, sets IER bit 4 and starts the link countdown at 10 with previous EDMA counts and heartbeat zero.
 0x1181306c		code	dsp_spi1_init	cpu	tools/check_dsp_execution.py	Programs SPI1 and INT7 (event 0x2b), starts a transfer and clears the count, mean and ready flag. Leaves the ring index and phase alone.
 0x11814258		code	dsp_pllc0_init	stock-binary	docs/dsp.md	Configures PLLC0 multiplier (PLLM=0x27), pre/post dividers, and SYSCLK1..7 dividers.
-0x11814b20		code	dsp_fir_init	stock-binary	docs/dsp.md	Initializes a 4-word floating-point circular-buffer FIR filter descriptor (buf, coeffs, num_taps, index=0) and zeroes its buffer.
+0x11814b20		code	dsp_fir_init	cpu	tools/check_dsp_execution.py	For each AF reset call, clears 71 words and sets four descriptor words: delay pointer, coefficient pointer, 71 and index zero. Returns the descriptor.
 0x11814b50		code	dsp_fir_step	stock-binary	docs/dsp.md	Runs one per-sample floating-point circular-buffer FIR convolution step.
 0x11814e60		code	dsp_epwm1_set_duty	stock-binary	docs/dsp.md	Updates ePWM1 compare/duty cycle at 0x01f02000.
 0x11814e84		code	dsp_epwm1_init	stock-binary	docs/dsp.md	Enables PSC1 LPSC 17, configures PINMUX5/CFGCHIP1, and initializes ePWM1 at 0x01f02000.
