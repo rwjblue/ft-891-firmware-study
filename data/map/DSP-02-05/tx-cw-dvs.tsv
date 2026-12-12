@@ -1,8 +1,8 @@
 address	size	kind	name	evidence	source	note
 0x1180a044		code	dsp_tx_proc_init	stock-binary	docs/dsp.md	Initializes TX speech processor state at 0x11832b58 and refreshes parameters via dsp_tx_proc_update.
-0x1180a0c4		code	dsp_tx_proc_compress	stock-binary	docs/dsp.md	Core TX speech processor gain-compression stage called by dsp_tx_proc_run_ssb and dsp_tx_proc_run_am.
-0x1180a3ac		code	dsp_tx_proc_run_am	stock-binary	docs/dsp.md	TX speech processor runner (path A) called by dsp_tx_baseband_run from dsp_reg_tx_proc_level (0x56).
-0x1180a544		code	dsp_tx_proc_run_ssb	stock-binary	docs/dsp.md	TX speech processor runner (path B) called by dsp_tx_baseband_run from dsp_reg_tx_proc_level (0x56).
+0x1180a0c4		code	dsp_tx_proc_compress	stock-binary	docs/dsp.md	Core TX speech processor gain compression, called from both processor paths.
+0x1180a3ac		code	dsp_tx_proc_run_copy	stock-binary	docs/dsp.md	TX processor entry with the second four-sample copy in modes 2, 3, 4 and 6–9. This is not the path taken by DSP mode 5 (AM).
+0x1180a544		code	dsp_tx_proc_run_main	stock-binary	docs/dsp.md	TX processor entry with the first four-sample block in modes 0, 1 and 5. The caller also passes that block to EQ, passband and DVS.
 0x1180a804		code	dsp_dvs_cmd_parse	stock-binary	docs/dsp.md	Parses dsp_reg_dvs_cmd (opcode 0x47) command nibble and channel (0..4), updating DVS state and 0xc7 notification flags.
 0x1180aa78		code	dsp_dvs_flash_read	stock-binary	docs/dsp.md	Reads recorded voice-memory audio words from EMIFA CS2 parallel NOR flash (0x60000000).
 0x1180ab28		code	dsp_dvs_flash_write	stock-binary	docs/dsp.md	Buffers 16-sample blocks and programs DVS voice audio into EMIFA CS2 NOR flash via 0x60000555/0x60000aaa unlock sequences.
@@ -13,7 +13,7 @@ address	size	kind	name	evidence	source	note
 0x1180af30		code	dsp_dvs_is_active	stock-binary	docs/dsp.md	Returns nonzero while DVS voice-memory playback/recording is active (0x11833310 == 2).
 0x1180af44		code	dsp_dvs_init	stock-binary	docs/dsp.md	Boot-time DVS voice-memory state initializer called by dsp_main (0x11833304..0x11833320).
 0x1180b840		code	dsp_tx_baseband_init	cpu	tools/check_dsp_execution.py	Clears both 256-byte TX baseband arrays and seven near-data fields. Last reset target in both TX and RX switch sequences.
-0x1180b8b0		code	dsp_tx_baseband_run	stock-binary	docs/dsp.md	Main TX baseband processing chain called by dsp_isr_int5: runs speech processor, TX 3-band EQ, TX passband, DVS TX, FM pre-emphasis/CTCSS, and TX tone generator.
+0x1180b8b0		code	dsp_tx_baseband_run	cpu	tools/check_dsp_execution.py	TX baseband prefix runs a DC blocker and four 32-sample biquads, then copies samples 0, 8, 16 and 24 into two blocks. Processor, EQ, passband, DVS and mode 6 pre-emphasis calls checked with immediate returns.
 0x1180c100		code	dsp_cw_tx_env_init	cpu	tools/check_dsp_execution.py	CW setup clears index and key-down, caches shape and binds the raised cosine. Shapes 1/2/3/4 set N to 2/2/4/6. Supplied 1/N at the division call. Input 999 skips parameter writes.
 0x1180c1d0		code	dsp_cw_tx_key_down	cpu	tools/check_dsp_execution.py	INT5 calls on a falling GP0[9] edge. Attack starts at index 0, substep 0, gain 0. Checked through the final hold with a stable shape.
 0x1180c208		code	dsp_cw_tx_key_up	cpu	tools/check_dsp_execution.py	INT5 calls on a rising GP0[9] edge. Release starts at index 94, substep N, gain 1. Checked through the final hold with a stable shape.

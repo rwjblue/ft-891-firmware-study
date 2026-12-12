@@ -1,4 +1,4 @@
-"""Four-sample DSP 02-05 TX passband cascades, with binary32 intermediates."""
+"""DSP 02-05 TX biquads and four-sample passband cascades, with binary32 intermediates."""
 
 import struct
 
@@ -7,28 +7,26 @@ from tools.dsp_audio_model import f32
 from tools.dsp_filter_model import FILTERS
 
 
-def biquad4(x, b, a, state):
-    """One section for four ordinary, finite binary32 inputs, not a general FPU."""
-    x0, x1, x2, x3 = x
+def biquad(x, b, a, state):
+    """One continuous 4- or 32-sample section with ordinary finite binary32 values."""
+    if len(x) not in (4, 32):
+        raise ValueError("expected four or 32 biquad samples")
     b0, b1, b2 = b
     a1, a2 = a
     s0, s1 = state
-    y0 = f32(s0 + f32(b0 * x0))
-    y1 = f32(f32(s1 + f32(b0 * x1)) + f32(b1 * x0))
-    y1 = f32(y1 - f32(a1 * y0))
+    y0 = f32(s0 + f32(b0 * x[0]))
+    y1 = f32(f32(s1 + f32(b0 * x[1])) + f32(b1 * x[0]))
+    y = [y0, f32(y1 - f32(a1 * y0))]
+    for i in range(2, len(x)):
+        total = f32(f32(b2 * x[i - 2]) + f32(b1 * x[i - 1]))
+        total = f32(total + f32(b0 * x[i]))
+        y.append(f32(f32(total - f32(a2 * y[-2])) - f32(a1 * y[-1])))
 
-    def interior(current, prev, older, last_y, older_y):
-        total = f32(f32(b2 * older) + f32(b1 * prev))
-        total = f32(total + f32(b0 * current))
-        return f32(f32(total - f32(a2 * older_y)) - f32(a1 * last_y))
-
-    y2 = interior(x2, x1, x0, y1, y0)
-    y3 = interior(x3, x2, x1, y2, y1)
-    # In contrast to y2 and y3, subtract the newer feedback term first.
-    tail = f32(f32(b2 * x2) + f32(b1 * x3))
-    next0 = f32(f32(tail - f32(a1 * y3)) - f32(a2 * y2))
-    next1 = f32(f32(b2 * x3) - f32(a2 * y3))
-    return (y0, y1, y2, y3), (next0, next1)
+    # Only the saved state subtracts the newer feedback term first.
+    tail = f32(f32(b2 * x[-2]) + f32(b1 * x[-1]))
+    next0 = f32(f32(tail - f32(a1 * y[-1])) - f32(a2 * y[-2]))
+    next1 = f32(f32(b2 * x[-1]) - f32(a2 * y[-1]))
+    return tuple(y), (next0, next1)
 
 
 def coefficient_tables(decoded):
@@ -48,7 +46,7 @@ def coefficients(tables, index):
 
 def apply(samples, history, b, a, count):
     for j in range(count):
-        samples, history[j] = biquad4(
+        samples, history[j] = biquad(
             samples, b[3 * j : 3 * j + 3], a[2 * j : 2 * j + 2], history[j]
         )
     return samples

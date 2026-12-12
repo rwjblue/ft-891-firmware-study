@@ -5,7 +5,7 @@ import unittest
 
 from tools.dsp_cascade_model import (
     BAND_CHANGES,
-    biquad4,
+    biquad,
     cascade_blocks,
     check_cascades,
     check_live_band,
@@ -37,16 +37,16 @@ class CascadeTests(unittest.TestCase):
     def test_second_sample_adds_saved_word_before_previous_input(self):
         # Adding the small term to 1 first would round it away.
         eps = 2**-25
-        y, _ = biquad4((1, 1, 0, 0), (1, eps, 0), (0, 0), (0, -1))
+        y, _ = biquad((1, 1, 0, 0), (1, eps, 0), (0, 0), (0, -1))
         self.assertEqual(y[1], eps)
 
     def test_feedback_subtraction_order_changes_at_the_tail(self):
         # 1 - eps rounds to 1 in binary32. (1 - 1) - eps does not.
         eps = 2**-25
         args = (1, eps), (0, 0)
-        y, _ = biquad4((1, 2, 1, 0), (1, 0, 0), *args)
+        y, _ = biquad((1, 2, 1, 0), (1, 0, 0), *args)
         self.assertEqual(y[:3], (1, 1, 0))
-        y, saved = biquad4((0, 1, 2, 1), (0, 1, 0), *args)
+        y, saved = biquad((0, 1, 2, 1), (0, 1, 0), *args)
         self.assertEqual(y, (0, 0, 1, 1))
         self.assertEqual(saved, (-eps, -eps))
 

@@ -161,6 +161,12 @@ public class C674xProbe extends GhidraScript {
         var live = new ByteArrayOutputStream();
         executeLiveBand(init, rings, task, passband, bandRun, cascade, restore, live);
         Files.write(Path.of(args[18]), live.toByteArray());
+        var front = compileBaseband();
+        var baseband = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int mode = 0; mode < 10; mode++) basebandBlock(front, seed, mode, baseband);
+        }
+        Files.write(Path.of(args[21]), baseband.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1308,6 +1314,11 @@ public class C674xProbe extends GhidraScript {
 
     private C6000PipelineCompiler.Result compileDispatch(int entry, AddressSet body,
             Set<Integer> targets) throws Exception {
+        return compileDispatch(entry, body, targets, new AddressSet());
+    }
+
+    private C6000PipelineCompiler.Result compileDispatch(int entry, AddressSet body,
+            Set<Integer> targets, AddressSet lookahead) throws Exception {
         var memory = currentProgram.getMemory();
         var saved = new java.util.HashMap<Address, Integer>();
         // Only in the disposable import. Observe caller dispatch and arguments,
@@ -1329,7 +1340,7 @@ public class C674xProbe extends GhidraScript {
                 memory.setInt(at, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
                 body.add(at, at.add(3));
             }
-            return compileRoutine(entry, body);
+            return compileRoutine(entry, body, body.union(lookahead));
         } finally {
             for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
         }
@@ -1913,6 +1924,16 @@ public class C674xProbe extends GhidraScript {
 
     private static final String[] FILTER_ARGS = {"A4", "B4", "A6", "B6", "A8", "B8"};
 
+    private void checkBiquadArgs(BytesPcodeExecutorState state, int src, int b, int a,
+            int history, int dst, int count) {
+        int[] expected = {src, b, a, history, dst, count};
+        for (int j = 0; j < expected.length; j++) {
+            if (state.inspectInt(currentProgram.getRegister(FILTER_ARGS[j]).getAddress()) != expected[j]) {
+                throw new IllegalStateException("Unexpected biquad argument " + j);
+            }
+        }
+    }
+
     private void runCascade(C6000PipelineCompiler.Result cascade, C6000PipelineCompiler.Result restore,
             BytesPcodeExecutorState state, int n, int b, int a, int link, int sp) throws Exception {
         var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
@@ -1924,13 +1945,8 @@ public class C674xProbe extends GhidraScript {
             if (pc == SECTION) {
                 int src = (sections & 1) == 0 ? sp - 88 : sp - 72;
                 int dst = (sections & 1) == 0 ? sp - 72 : sp - 88;
-                int[] expected = {src, b + 12 * sections, a + 8 * sections,
-                    HISTORY + 8 * sections, dst, 4};
-                for (int j = 0; j < expected.length; j++) {
-                    if (state.inspectInt(currentProgram.getRegister(FILTER_ARGS[j]).getAddress()) != expected[j]) {
-                        throw new IllegalStateException("Unexpected biquad argument " + j);
-                    }
-                }
+                checkBiquadArgs(state, src, b + 12 * sections, a + 8 * sections,
+                    HISTORY + 8 * sections, dst, 4);
                 sections++;
             }
             // CALLP links to BAND_RUN, but never issue the next routine.
@@ -2065,6 +2081,117 @@ public class C674xProbe extends GhidraScript {
             throw new IllegalStateException("Bad TX modulator dispatch return");
         }
         cpu.events.writeTo(result);
+    }
+
+    private static final int BASEBAND = 0x1180b8b0, END_BASEBAND = 0x1180ba60;
+    private static final int BLOCK_DC = 0x11811a70, PREEMPH = 0x11812058;
+    private static final Set<Integer> BASEBAND_CALLS = Set.of(
+        0x1180a3ac, 0x1180a544, 0x118112c4, BAND_RUN, 0x1180ad50, PREEMPH);
+
+    private C6000PipelineCompiler.Result compileBaseband() throws Exception {
+        // The decoder looks through 0x1180ba97. Never issue the next packet
+        // at END_BASEBAND: a temporary self-loop only closes the graph.
+        var body = new AddressSet(toAddr(BASEBAND), toAddr(END_BASEBAND + 3));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(BLOCK_DC), toAddr(0x11811be3)); // DC blocker and biquad
+        var memory = currentProgram.getMemory();
+        var end = toAddr(END_BASEBAND);
+        int word = memory.getInt(end), header = memory.getInt(end.add(28));
+        try {
+            memory.setInt(end.add(28), 0);
+            memory.setInt(end, (5 << 13) | 0x120);
+            var lookahead = new AddressSet(toAddr(END_BASEBAND + 4), toAddr(0x1180ba97));
+            return compileDispatch(BASEBAND, body, BASEBAND_CALLS, lookahead);
+        } finally {
+            memory.setInt(end, word);
+            memory.setInt(end.add(28), header);
+        }
+    }
+
+    private void basebandBlock(C6000PipelineCompiler.Result run, int seed, int mode,
+            ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        initAudioFloat(state);
+        loadCoefficients(state, 0x11833268, 48, 0x1181a680);
+        loadCoefficients(state, 0x11833298, 32, 0x1181a6b8);
+        state.setShort(toAddr(0x118320ae), (short)mode);
+        state.setInt(currentProgram.getRegister("A4").getAddress(), 0x11827ca0);
+        state.setInt(currentProgram.getRegister("B4").getAddress(), 0x118282a0);
+        state.setInt(currentProgram.getRegister("A6").getAddress(), 0x11828aa0);
+        for (int i = 0; i < 32; i++) {
+            float sample = seed == 0 ? (i == 0 ? 1 : 0) : ((i * 7 + 4) % 29 - 11) / 16f;
+            state.setInt(toAddr(0x11827ca0 + 4 * i), Float.floatToRawIntBits(sample));
+        }
+        for (int i = 0; i < 8; i++) {
+            float value = seed == 0 ? 0 : (i - 3) / 256f;
+            state.setInt(toAddr(0x118310b0 + 4 * i), Float.floatToRawIntBits(value));
+        }
+        state.setInt(toAddr(0x11832228), Float.floatToRawIntBits(seed == 0 ? 0 : 0.125f));
+        state.setInt(toAddr(0x1183222c), Float.floatToRawIntBits(seed == 0 ? 0 : -0.375f));
+        int sp = SP - 384, dc = 0, sections = 0, idle = 0, calls = 0;
+        writes.clear();
+        var expected = new AddressSet(toAddr(sp + 8), toAddr(sp + 319));
+        expected.add(toAddr(SP - 48), toAddr(SP + 3));
+        expected.add(toAddr(0x11832228), toAddr(0x1183222f));
+        expected.add(toAddr(0x118310b0), toAddr(0x118310cf));
+        boolean preemphasis = false;
+        var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        var link = currentProgram.getRegister("B3").getAddress();
+        for (int i = 0; !frame.isFinished() && i < 750000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == BLOCK_DC) {
+                if (state.inspectInt(link) != 0x1180b8ec ||
+                    state.inspectInt(currentProgram.getRegister("B4").getAddress()) != 0x11832228) {
+                    throw new IllegalStateException("Bad DC blocker call");
+                }
+                dc++;
+            }
+            // Pending cycles at the end of the adjacent DC blocker also
+            // carry the SECTION address but still have the DC return link.
+            if (pc == SECTION && state.inspectInt(link) != 0x1180b8ec) {
+                int src = sp + ((sections & 1) == 0 ? 8 : 136);
+                int dst = sp + ((sections & 1) == 0 ? 136 : 8);
+                checkBiquadArgs(state, src, 0x11833268 + 12 * sections, 0x11833298 + 8 * sections,
+                    0x118310b0 + 8 * sections, dst, 32);
+                result.writeBytes(state.inspectConcrete(toAddr(src), 128));
+                sections++;
+            }
+            if (BASEBAND_CALLS.contains(pc)) {
+                if (calls++ == 0) {
+                    result.writeBytes(state.inspectConcrete(toAddr(sp + 8), 128));
+                    result.writeBytes(state.inspectConcrete(toAddr(0x11832228), 8));
+                    result.writeBytes(state.inspectConcrete(toAddr(0x118310b0), 32));
+                    result.writeBytes(state.inspectConcrete(toAddr(sp + 264), 32));
+                }
+                int arg = state.inspectInt(currentProgram.getRegister("A4").getAddress());
+                for (int word : new int[]{pc, arg, state.inspectInt(link)}) {
+                    for (int j = 0; j < 4; j++) result.write(word >>> (8 * j));
+                }
+                if (pc == PREEMPH) preemphasis = true;
+            }
+            if (pc == END_BASEBAND) {
+                // The last CALLP also uses this address for five idle cycles.
+                if (!preemphasis && state.inspectInt(link) == END_BASEBAND) {
+                    if (++idle > 5) throw new IllegalStateException("Late pre-emphasis call");
+                } else {
+                    if (!writes.hasSameAddresses(expected)) throw new IllegalStateException("Bad baseband writes");
+                    if (dc != 32 || sections != 4 || calls != (preemphasis ? 5 : 4) ||
+                        idle != (preemphasis ? 5 : 0) ||
+                        state.inspectInt(currentProgram.getRegister("B15").getAddress()) != sp) {
+                        throw new IllegalStateException("Unexpected baseband path");
+                    }
+                    return;
+                }
+            }
+            if (pc > END_BASEBAND && pc <= 0x1180ba97) {
+                throw new IllegalStateException("Past baseband prefix");
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Incomplete baseband prefix");
     }
 
     private void executeModResets(ByteArrayOutputStream result) throws Exception {

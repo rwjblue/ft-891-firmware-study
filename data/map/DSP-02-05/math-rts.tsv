@@ -3,7 +3,7 @@ address	size	kind	name	evidence	source	note
 0x1180cfe0		code	c6xabi_divd	stock-binary	docs/dsp.md	Double-precision IEEE division helper called by c6xabi_math_log_d.
 0x1180fc40		code	dsp_ctcss_init	stock-binary	docs/dsp.md	Zeroes the 1024-sample CTCSS buffer (0x1182e578), biquad history (0x1182e540), and detector state (called by dsp_rx_if_filter_run).
 0x11810660		code	c6xabi_divf_soft	stock-binary	docs/dsp.md	TI C6000 IEEE single-precision software division helper (called by tanf, CW envelope, TX baseband, and RX HCUT/LCUT).
-0x11811a70		code	dsp_dc_blocker_step	stock-binary	docs/dsp.md	1-pole floating-point DC-blocking high-pass filter (pole 0.999) shared by AM demodulator, TX baseband, and AM/SSB modulators.
+0x11811a70		code	dsp_dc_blocker_step	cpu	tools/check_dsp_execution.py	TX baseband passes one float and an input/output history pair. Adds 0.999 times the previous output to the input before subtracting the previous input, rounding each operation to binary32.
 0x11813960		code	c6xabi_sinf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision sinf() (1/pi range reduction + polynomial) called by Notch, Contour, and TX EQ coefficient builders.
 0x11813ba0		code	c6xabi_math_log_d	stock-binary	docs/dsp.md	Double-precision transcendental log helper called by c6xabi_log10_d (uses c6xabi_frexp_d, c6xabi_ldexp_d, and c6xabi_divd).
 0x11813dc0		code	c6xabi_cosf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision cosf() (pi/2 shift + polynomial) called by dsp_apf_coeff_calc.
