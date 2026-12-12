@@ -25,7 +25,7 @@ public class C674xProbe extends GhidraScript {
     private static final int DOWN = 0x1180c1d0, UP = 0x1180c208;
     private static final int ENTRY = 0x1180ef84, MEMSET = 0x11816780, RESUME = 0x1180efa4;
     private static final int TABLE = 0x11832008, MASK = 0x1183210c, SIZE = 538;
-    private static final int RINGS = 0x11833218, IER = 0x01c42004;
+    private static final int RINGS = 0x11833218, THR = 0x01c42000, IER = THR + 4, LSR = THR + 20;
     private static final int SP = 0x11835d20, RETURN = 0x11800000;
 
     @Override
@@ -56,21 +56,31 @@ public class C674xProbe extends GhidraScript {
                 }
             }
         }
+        var push = compileRoutine(0x1180f2e0, 0x1180f3c0, false);
+        var drain = compileRoutine(0x1180f100, 0x1180f194, false);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int head = 0; head < 32; head++) executeReplies(push, drain, head, seed, result);
+        }
         Files.write(Path.of(args[1]), result.toByteArray());
     }
 
     private C6000PipelineCompiler.Result compileInitializer(int first, int end) throws Exception {
+        return compileRoutine(first, end, true);
+    }
+
+    private C6000PipelineCompiler.Result compileRoutine(int first, int end, boolean withMemset)
+            throws Exception {
         // Follow calls through memset without flushing its pipeline. Each initializer
         // needs its own schedule, but the same helper cannot belong to two functions.
         var body = new AddressSet(toAddr(first), toAddr(end - 1));
-        body.add(toAddr(MEMSET), toAddr(0x1181684f));
+        if (withMemset) body.add(toAddr(MEMSET), toAddr(0x1181684f));
         C6000PacketContext.prime(currentProgram, body, monitor);
         var functions = currentProgram.getFunctionManager();
-        var owner = functions.createFunction("init_probe", toAddr(first), body, SourceType.USER_DEFINED);
+        var owner = functions.createFunction("routine_probe", toAddr(first), body, SourceType.USER_DEFINED);
         try {
             var schedule = new C6000PipelineCompiler(currentProgram, owner, Set.of()).compile(monitor);
             if (!schedule.covered().hasSameAddresses(body)) {
-                throw new IllegalStateException("Unexpected initializer scope");
+                throw new IllegalStateException("Unexpected routine scope");
             }
             return schedule;
         } finally {
@@ -91,6 +101,17 @@ public class C674xProbe extends GhidraScript {
             ByteArrayOutputStream result) throws Exception {
         var writes = new AddressSet();
         var state = initialState(seed, writes);
+        runUart(schedule, state, 2);
+        var expected = new AddressSet(toAddr(RINGS), toAddr(RINGS + 79));
+        expected.add(toAddr(IER));
+        expected.add(toAddr(SP - 4), toAddr(SP + 3));
+        if (!writes.hasSameAddresses(expected)) throw new IllegalStateException("Bad UART0 init writes");
+        result.writeBytes(state.inspectConcrete(toAddr(RINGS), 80));
+        result.writeBytes(state.inspectConcrete(toAddr(IER), 1));
+    }
+
+    private void runUart(C6000PipelineCompiler.Result schedule, BytesPcodeExecutorState state,
+            int expectedFills) throws Exception {
         var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
@@ -99,17 +120,54 @@ public class C674xProbe extends GhidraScript {
             if (schedule.cycleStarts().getOrDefault(frame.index(), -1L) == MEMSET) fills++;
             cpu.step(frame, library);
         }
-        var expected = new AddressSet(toAddr(RINGS), toAddr(RINGS + 79));
-        expected.add(toAddr(IER));
-        expected.add(toAddr(SP - 4), toAddr(SP + 3));
-        if (fills != 2 || !writes.hasSameAddresses(expected) || !frame.isBranch() ||
+        if (fills != expectedFills || !frame.isBranch() ||
             state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
-            throw new IllegalStateException("Bad UART0 initialization, writes or return");
+            throw new IllegalStateException("Unexpected UART0 calls or return");
         }
-        result.writeBytes(state.inspectConcrete(toAddr(RINGS), 80));
-        result.writeBytes(state.inspectConcrete(toAddr(IER), 1));
+    }
+
+    private void executeReplies(C6000PipelineCompiler.Result push, C6000PipelineCompiler.Result drain,
+            int head, int seed, ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var ports = new ByteArrayOutputStream();
+        var state = initialState(seed, writes, ports);
+        var csr = currentProgram.getRegister("CSR").getAddress();
+        state.setInt(csr, seed == 0 ? 0 : 1);
+        // Start empty at each possible wrap position. Keep the same RAM across
+        // all six drained calls, but supply the line status at each boundary.
+        int next = RINGS;
+        for (int word : new int[]{1, head, head, 0, 0}) {
+            state.setShort(toAddr(next), (short)word);
+            next += 2;
+        }
+        byte[] ring = new byte[32];
+        Arrays.fill(ring, (byte)0x5a);
+        state.setVar(toAddr(next), ring.length, false, ring);
+        state.setVar(toAddr(IER), 1, false, new byte[]{1});
+        var allowed = new AddressSet(toAddr(RINGS), toAddr(RINGS + 41));
+        allowed.add(toAddr(THR));
+        allowed.add(toAddr(IER));
+        // Immediate send; blocked send; enqueue while busy despite THRE;
+        // blocked drain; two ready drains. Vary the other LSR bits by seed.
+        int[] input = {0x96, 0x31, 0xe2};
+        for (int step = 0; step < 6; step++) {
+            boolean enqueue = step < input.length;
+            if (enqueue) state.setInt(currentProgram.getRegister("A4").getAddress(), input[step]);
+            boolean ready = step != 1 && step != 3;
+            state.setInt(toAddr(LSR), (seed == 0 ? 0 : 0xdf) | (ready ? 0x20 : 0));
+            writes.clear();
+            ports.reset();
+            runUart(enqueue ? push : drain, state, 0);
+            // The first push leaves CSR at 1 even when it started at 0.
+            if (!allowed.contains(writes) || state.inspectInt(csr) != 1) {
+                throw new IllegalStateException("Unexpected UART0 reply writes or CSR");
+            }
+            result.writeBytes(state.inspectConcrete(toAddr(RINGS), 42));
+            result.write(ports.size());
+            result.writeBytes(ports.toByteArray());
+        }
     }
 
     private C6000PipelineCompiler.Result compileLeaf(int first, int end) throws Exception {
@@ -202,6 +260,10 @@ public class C674xProbe extends GhidraScript {
     }
 
     private BytesPcodeExecutorState initialState(int seed, AddressSet writes) {
+        return initialState(seed, writes, null);
+    }
+
+    private BytesPcodeExecutorState initialState(int seed, AddressSet writes, ByteArrayOutputStream ports) {
         // No RAM is imported into executor state, not even zero-filled L2 gaps.
         var state = new BytesPcodeExecutorState(currentProgram.getLanguage(), new PcodeStateCallbacks() {
             @Override
@@ -213,7 +275,15 @@ public class C674xProbe extends GhidraScript {
             @Override
             public <A, T> void dataWritten(PcodeExecutorStatePiece<A, T> piece, Address address,
                     int length, T value) {
-                if (address.isMemoryAddress()) writes.add(address, address.add(length - 1));
+                if (!address.isMemoryAddress()) return;
+                writes.add(address, address.add(length - 1));
+                // Preserve repeated stores and their order, not just the last IER value.
+                long offset = address.getOffset();
+                if (ports != null && (offset == THR || offset == IER)) {
+                    if (length != 1) throw new IllegalStateException("Expected byte port write");
+                    ports.write((int)offset - THR);
+                    ports.write(((byte[])value)[0]);
+                }
             }
         });
         for (String side : List.of("A", "B")) {

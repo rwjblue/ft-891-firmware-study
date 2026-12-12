@@ -33,6 +33,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Execute stock DSP key-down and key-up routines with two register seeds. Verify five CW envelope starting fields separately from the sample predictions.
 - Execute the stock DSP RX mode-change routine across all 90 ordered mode changes. It invalidates only the incoming cached width and leaves the CW command intact.
 - Verify both DSP UART0 rings start empty and only receive interrupts are enabled, using the stock initializer in private-fixture CI. [#179](https://github.com/rwjblue/ft-891-firmware-study/pull/179)
+- Check DSP UART0 replies at every ring position. An idle push can send immediately, while a busy queue waits for the drain routine even if the port reports ready. [#181](https://github.com/rwjblue/ft-891-firmware-study/pull/181)
 
 ### Fixed
 
