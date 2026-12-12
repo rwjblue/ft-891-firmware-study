@@ -113,6 +113,91 @@ def check_replies(actual):
         )
 
 
+def command_trial(mask, high_payloads):
+    """Expected per-call snapshots. No expected data goes into the Ghidra run."""
+    bank = [0x4100 + 0x101 * i for i in range(128)]
+    dvs = [0] * 10
+    ready = lo = hi = 0
+
+    def record(state, op, reply=(), *, written=0xFF, meter=0):
+        # A ready transmitter sets IER, writes THR, then restores IER per byte.
+        ports = b"".join(bytes((4, 3, 0, byte, 4, 1)) for byte in reply)
+        return (
+            struct.pack(
+                "<4B128HH10H3B",
+                state,
+                op,
+                lo,
+                hi,
+                *bank,
+                ready,
+                *dvs,
+                written,
+                meter,
+                len(ports),
+            )
+            + ports
+        )
+
+    for op in range(256):
+        if op != 0xF0:
+            yield record(0, op)
+    ready = 1
+    yield record(0, 0xF0, (5, 2))
+
+    def write_poll(op, word, enabled):
+        nonlocal lo, hi
+        yield record(1, op)
+        lo = word & 0xFF
+        yield record(2, op)
+        hi = word >> 8
+        if enabled:
+            bank[op] = word
+        yield record(0, op, (6,), written=op if enabled else 0xFF)
+        reply = (5, 2) if op == 0x70 else bank[op].to_bytes(2, "little")
+        yield record(0, op | 0x80, reply, meter=op if op in (0x21, 0x25) else 0)
+
+    for op in range(128):
+        word = (0xF080 if high_payloads else 0x7F00) + op
+        if op == 0x52 and not high_payloads:
+            word = 0x0032
+        yield from write_poll(op, word, mask[op])
+    yield from write_poll(0x52, 0xAA55, False)
+    yield from write_poll(0x49, 0x1234, True)
+
+    for tx in (False, True):
+        dvs = [0x12, 0, 0, 0, 0, 0, 0, 1, 16, 0x13]
+        yield record(1, 0x52)
+        dvs = [0] * 10
+        if tx:
+            dvs[1], dvs[6] = 0x12, 0x13
+        yield record(1, 0x52, (0xC7, 0x10, 0xC7, 0x3F, 0xC7, 0x21, 0xC7, 0x42))
+        yield record(1, 0x52)  # No duplicate on a second empty call.
+        dvs[3], dvs[5] = 3, 4
+        lo = 0x81
+        yield record(2, 0x52)
+        dvs[3] = dvs[5] = 0
+        yield record(2, 0x52, (0xC7, 0x22, 0xC7, 0x43) if tx else ())
+        hi = 0xF0
+        bank[0x52] = 0xF081
+        yield record(0, 0x52, (6,), written=0x52)
+        yield record(0, 0x52)  # Bad parser state drops the incoming version poll.
+
+
+def check_commands(actual, mask):
+    offset = 0
+    for high in (False, True):
+        for call, expected in enumerate(command_trial(mask, high), 1):
+            end = offset + len(expected)
+            if actual[offset:end] != expected:
+                raise ValueError(
+                    f"unexpected UART0 task result at call {call} (high payloads: {high})"
+                )
+            offset = end
+    if offset != len(actual):
+        raise ValueError("unexpected trailing UART0 task data")
+
+
 def check_edges(actual):
     # Index, substep, linear gain, active, direction. Only the predictor's
     # initial conditions are under test here, not the generated samples.
@@ -150,6 +235,7 @@ def check(image):
     with tempfile.TemporaryDirectory(prefix="ft891-dsp-", dir=temp) as tmp:
         work = Path(tmp)
         result = work / "result"
+        commands = work / "commands"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -178,6 +264,7 @@ def check(image):
                 "C674xProbe.java",
                 digest,
                 result,
+                commands,
                 "-deleteProject",
             ],
             env=env,
@@ -187,7 +274,7 @@ def check(image):
             check=True,
         )
         # Headless may return zero after a script exception.
-        if not result.is_file():
+        if not result.is_file() or not commands.is_file():
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
         # 128 enables, two ring records, eight key records, mode trials, RX and TX.
@@ -200,7 +287,9 @@ def check(image):
         rx_end = modes_end + RX_BYTES
         check_receive(data[modes_end:rx_end])
         check_replies(data[rx_end:])
-        return compare_masks(data[:128], model_mask(work))
+        enabled = compare_masks(data[:128], model_mask(work))
+        check_commands(commands.read_bytes(), data[:128])
+        return enabled
 
 
 def main():
@@ -211,6 +300,9 @@ def main():
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         cli.error(str(error))
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
+    print(
+        "DSP 02-05 0x1180eb20: link gate, 128 writes and polls, mask controls and notifications match (2 seeds)"
+    )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")
     print(

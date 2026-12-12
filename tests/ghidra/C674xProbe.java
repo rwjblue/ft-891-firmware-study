@@ -37,7 +37,8 @@ public class C674xProbe extends GhidraScript {
             throw new IllegalStateException("Expected verified DSP 02-05 L2 import");
         }
         var result = new ByteArrayOutputStream();
-        result.writeBytes(commandMask());
+        var init = compileInitializer(ENTRY, 0x1180f0fc);
+        result.writeBytes(commandMask(init));
         var rings = compileInitializer(0x1180f254, 0x1180f2e0);
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeRings(rings, seed, result);
         var down = compileLeaf(DOWN, UP);
@@ -65,6 +66,13 @@ public class C674xProbe extends GhidraScript {
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             for (int head = 0; head < 32; head++) executeReplies(push, drain, head, seed, result);
         }
+        var restore = compileRoutine(RESTORE, RESTORE + 20, false);
+        var task = compileTask();
+        var commands = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            new CommandTrial(seed, task, restore, commands).run(init, rings, seed != 0);
+        }
+        Files.write(Path.of(args[2]), commands.toByteArray());
         Files.write(Path.of(args[1]), result.toByteArray());
     }
 
@@ -78,6 +86,10 @@ public class C674xProbe extends GhidraScript {
         // needs its own schedule, but the same helper cannot belong to two functions.
         var body = new AddressSet(toAddr(first), toAddr(end - 1));
         if (withMemset) body.add(toAddr(MEMSET), toAddr(0x1181684f));
+        return compileRoutine(first, body);
+    }
+
+    private C6000PipelineCompiler.Result compileRoutine(int first, AddressSet body) throws Exception {
         C6000PacketContext.prime(currentProgram, body, monitor);
         var functions = currentProgram.getFunctionManager();
         var owner = functions.createFunction("routine_probe", toAddr(first), body, SourceType.USER_DEFINED);
@@ -92,8 +104,7 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private byte[] commandMask() throws Exception {
-        var schedule = compileInitializer(ENTRY, 0x1180f0fc);
+    private byte[] commandMask(C6000PipelineCompiler.Result schedule) throws Exception {
         var mask = execute(schedule, 0);
         if (!Arrays.equals(mask, execute(schedule, 0x5a5a5a5a))) {
             throw new IllegalStateException("Mask depends on incoming scratch registers");
@@ -129,6 +140,183 @@ public class C674xProbe extends GhidraScript {
             state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
             throw new IllegalStateException("Unexpected UART0 calls or return");
+        }
+    }
+
+    private static final int TASK = 0x1180eb20, SAVE = 0x11817380, RESTORE = 0x11817360;
+    private static final int SMETER = 0x118080a8, COMP = 0x11809f80;
+    private static final int BANK = TABLE + 4, READY = MASK + 256, DVS = READY + 2;
+    private static final int RX = RINGS + 42, TX_ACTIVE = 0x11825c86;
+
+    private C6000PipelineCompiler.Result compileTask() throws Exception {
+        var body = new AddressSet(toAddr(TASK), toAddr(0x1180eeb3));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(0x1180f3f4), toAddr(0x1180f453)); // RX pop
+        body.add(toAddr(0x1180f2e0), toAddr(0x1180f3bf)); // TX push
+
+        // Only in the throwaway import, outside the task and both queue helpers.
+        // Use full-width synthetic returns for the meter calls (retain supplied
+        // register values). The final CALLP sets A3 but RESTORE returns through
+        // saved B3, not A3. Close the graph with a self-loop we never execute:
+        // at its first cycle switch to the separately compiled stock RESTORE.
+        var memory = currentProgram.getMemory();
+        var saved = new java.util.HashMap<Address, Integer>();
+        int returnB3 = (1 << 23) | (3 << 18) | (5 << 13) | 0x362;
+        int loop = (5 << 13) | 0x120;
+        try {
+            for (int entry : new int[]{SMETER, COMP, RESTORE}) {
+                var at = toAddr(entry);
+                var header = toAddr((entry & ~31) + 28);
+                saved.put(at, memory.getInt(at));
+                saved.put(header, memory.getInt(header));
+                memory.setInt(header, 0);
+                memory.setInt(at, entry == RESTORE ? loop : returnB3);
+                body.add(at, at.add(3));
+            }
+            return compileRoutine(TASK, body);
+        } finally {
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private class CommandTrial {
+        private final AddressSet writes = new AddressSet();
+        private final AddressSet allowed = new AddressSet(toAddr(SP - 48), toAddr(SP + 3));
+        private final AddressSet bank = new AddressSet(toAddr(BANK), toAddr(MASK - 1));
+        private final ByteArrayOutputStream ports = new ByteArrayOutputStream();
+        private final BytesPcodeExecutorState state;
+        private final C6000PipelineCompiler.Result task, restore;
+        private final ByteArrayOutputStream result;
+
+        CommandTrial(int seed, C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
+                ByteArrayOutputStream result) {
+            this.task = task;
+            this.restore = restore;
+            this.result = result;
+            state = initialState(seed, writes, ports);
+            allowed.add(toAddr(TABLE), toAddr(MASK - 1));
+            allowed.add(toAddr(READY), toAddr(TABLE + SIZE - 1));
+            allowed.add(toAddr(RINGS), toAddr(RX + 1));
+            allowed.add(toAddr(RX + 4), toAddr(RX + 5));
+            allowed.add(toAddr(THR));
+            allowed.add(toAddr(IER));
+        }
+
+        void run(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result rings, boolean highPayloads)
+                throws Exception {
+            runUart(init, state, 1);
+            runUart(rings, state, 2);
+            state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+            state.setInt(toAddr(LSR), 0x20);
+            for (int i = 0; i < 128; i++) {
+                state.setShort(toAddr(BANK + 2 * i), (short)(0x4100 + 257 * i));
+            }
+            // All non-version bytes before link-up, then every write/poll pair.
+            for (int i = 0; i < 256; i++) if (i != 0xf0) feed(i);
+            feed(0xf0);
+            for (int i = 0; i < 128; i++) {
+                int word = (highPayloads ? 0xf080 : 0x7f00) | i;
+                if (i == 0x52 && !highPayloads) word = 0x0032;
+                feed(i, word & 255, word >> 8, i | 0x80);
+            }
+            // Counterfactual mask controls, only after the stock-mask sweep.
+            state.setShort(toAddr(MASK + 2 * 0x52), (short)0);
+            state.setShort(toAddr(MASK + 2 * 0x49), (short)0x8000);
+            feed(0x52, 0x55, 0xaa, 0xd2);
+            feed(0x49, 0x34, 0x12, 0xc9);
+            state.setShort(toAddr(MASK + 2 * 0x52), (short)1);
+            state.setShort(toAddr(MASK + 2 * 0x49), (short)0);
+            notifications(0);
+            notifications(1);
+        }
+
+        private void notifications(int tx) throws Exception {
+            state.setShort(toAddr(TX_ACTIVE), (short)tx);
+            // Incoming bytes take priority. Empty calls service notifications
+            // without dropping the partially received command.
+            state.setShort(toAddr(DVS), (short)0x12);
+            state.setShort(toAddr(DVS + 14), (short)1);
+            state.setShort(toAddr(DVS + 16), (short)16);
+            state.setShort(toAddr(DVS + 18), (short)0x13);
+            feed(0x52);
+            feed();
+            feed();
+            state.setShort(toAddr(DVS + 6), (short)3);
+            state.setShort(toAddr(DVS + 10), (short)4);
+            feed(0x81);
+            feed();
+            feed(0xf0);
+            state.setVar(toAddr(TABLE), 1, false, new byte[]{3});
+            feed(0xf0); // Invalid parser state, not a version request.
+        }
+
+        private void feed(int... bytes) throws Exception {
+            int head = state.inspectShort(toAddr(RX));
+            int tail = (head + bytes.length) % 32;
+            for (int i = 0; i < bytes.length; i++) {
+                state.setVar(toAddr(RX + 6 + (head + i) % 32), 1, false, new byte[]{(byte)bytes[i]});
+            }
+            state.setShort(toAddr(RX + 2), (short)tail);
+            state.setShort(toAddr(RX + 4), (short)bytes.length);
+            // Empty input still runs the task once, with no simulated ISR.
+            for (int call = 0; call < Math.max(bytes.length, 1); call++) {
+                writes.clear();
+                ports.reset();
+                int meter = dispatch();
+                if (bytes.length > 0) head = (head + 1) % 32;
+                if (!allowed.contains(writes) || state.inspectShort(toAddr(RX)) != head ||
+                    state.inspectShort(toAddr(RX + 2)) != tail ||
+                    state.inspectShort(toAddr(RX + 4)) != Math.max(0, bytes.length - call - 1)) {
+                    throw new IllegalStateException("Unexpected task writes or RX consumption");
+                }
+                var changed = writes.intersect(bank);
+                int slot = -1;
+                if (!changed.isEmpty()) {
+                    slot = (int)(changed.getMinAddress().getOffset() - BANK) / 2;
+                    var start = toAddr(BANK + 2 * slot);
+                    if (changed.getNumAddresses() != 2 || !changed.contains(start, start.add(1))) {
+                        throw new IllegalStateException("Unexpected register write footprint");
+                    }
+                }
+                // Latches and bank, ready and notification words, touched slot
+                // (0xff for none), meter call, then ordered port stores.
+                result.writeBytes(state.inspectConcrete(toAddr(TABLE), MASK - TABLE));
+                result.writeBytes(state.inspectConcrete(toAddr(READY), TABLE + SIZE - READY));
+                result.write(slot);
+                result.write(meter);
+                result.write(ports.size());
+                result.writeBytes(ports.toByteArray());
+            }
+        }
+
+        private int dispatch() throws Exception {
+            var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(Arrays.asList(task.code()), library.getSymbols(cpu.getLanguage()));
+            int saves = 0, pops = 0, meter = 0, pushes = 0;
+            for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+                int pc = task.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == SAVE) saves++;
+                if (pc == 0x1180f3f4) pops++;
+                if (pc == 0x1180f2e0) pushes++;
+                if (pc == SMETER || pc == COMP) {
+                    if (meter != 0 || pushes != 0) throw new IllegalStateException("Unexpected meter call");
+                    meter = pc == SMETER ? 0x21 : 0x25;
+                }
+                if (pc == RESTORE) {
+                    // CALLP's five idle cycles leave no pending loads/stores.
+                    if (saves != 1 || pops != 1 || ports.size() != 6 * pushes ||
+                        state.inspectInt(currentProgram.getRegister("A3").getAddress()) != 0x1180eeb4 ||
+                        state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP - 56 ||
+                        !writes.contains(toAddr(SP - 48), toAddr(SP + 3))) {
+                        throw new IllegalStateException("Unexpected task call path or stack");
+                    }
+                    runUart(restore, state, 0);
+                    return meter;
+                }
+                cpu.step(frame, library);
+            }
+            throw new IllegalStateException("Task did not reach the restore helper");
         }
     }
 
