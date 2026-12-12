@@ -494,7 +494,7 @@
                 <strong>Dry Run (no write)</strong> — MAIN and PANEL check the boot product, programming unit and User MAT range. MAIN also checks the erase map. These identify compatible silicon, not the radio or board. No flash contents are read.
               </span>
             </label>
-            <p class="small muted hidden" id="panel-verification" data-ref="553a81a8b29e37edca0042b5fefcda8c69a3e509">PANEL writes use checksum-only verification, without an erase map or byte readback. A matching sum can miss errors. MAIN checks the map, checksum and every byte. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
+            <p class="small muted hidden" id="panel-verification" data-ref="ba55fc0d837a58267461cd355916c31a8c6f0bba">PANEL writes use checksum-only verification, without an erase map or byte readback. A matching sum can miss errors. MAIN checks the map, checksum and every byte. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
             <p class="small muted">Keep power and USB connected through verification. This is not a backup.</p>
           </div>
 
@@ -542,6 +542,12 @@
             <span id="dry-next-message"></span>
             <button type="button" id="dry-show-setup" class="btn btn-secondary btn-sm">Review setup ↑</button>
           </div>
+          <details class="small hidden" id="panel-map">
+            <summary>Read-only PANEL map diagnostic</summary>
+            <p>Start from a fresh PANEL entry, not after Dry Run. Checks all 14 erase ranges, not firmware. No write or next step.</p>
+            <button type="button" id="btn-panel-map" class="btn btn-secondary btn-sm" disabled>Check PANEL map only</button>
+          </details>
+          <p id="panel-map-stop" class="flash-alert flash-alert-info hidden" role="status" tabindex="-1"></p>
           <div id="flash-log" class="flash-console" role="log" aria-live="polite"></div>
           <div class="flash-port-row">
             <button type="button" id="btn-diagnostics" class="btn btn-secondary btn-sm" disabled>Download last MCU diagnostics (.json)</button>
@@ -697,12 +703,12 @@
     {"imports": {
       "./patcher.js": "./patcher.js?ui=240",
       "./mod_previews.js": "./mod_previews.js?ui=240",
-      "./catalog.js": "./catalog.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509&ui=240",
-      "./build_id.js": "./build_id.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509&ui=240",
-      "./vendor/891flash/patch.js": "./vendor/891flash/patch.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509",
-      "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509"
+      "./catalog.js": "./catalog.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba&ui=240",
+      "./build_id.js": "./build_id.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba&ui=240",
+      "./vendor/891flash/patch.js": "./vendor/891flash/patch.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba",
+      "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba"
     }}
   </script>
-  <script type="module" src="./flash_ui.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509&amp;ui=240"></script>
+  <script type="module" src="./flash_ui.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba&amp;ui=240"></script>
 </body>
 </html>

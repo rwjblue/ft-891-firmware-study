@@ -146,6 +146,11 @@ class WasmWebTests(unittest.TestCase):
             "ref"
         ]
         self.assertIn(f'id="panel-verification" data-ref="{engine_ref}"', flash_html)
+        engine_sha = tomllib.loads((REPO_ROOT / "data/891flash-web.toml").read_text())[
+            "files_sha256"
+        ]["flash.js"]
+        self.assertIn(f'PANEL_ENGINE_SHA256 = "{engine_sha}"', flash_js)
+        self.assertIn('id="btn-panel-map"', flash_html)
         self.assertRegex(flash_html, rf'"\./flash_ui\.js\?ref={engine_ref}&amp;ui=\d+"')
         for module in ("patcher", "mod_previews"):
             self.assertRegex(flash_html, rf'"\./{module}\.js\?ui=\d+"')

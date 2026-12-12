@@ -113,6 +113,8 @@ import {
   resolveBackupExports,
   resolveFlashButtonState,
   selectFlashWriter,
+  panelMapSummary,
+  PANEL_ENGINE_SHA256,
   resolveInitialFlashTab,
   writeUncertainWrite,
 } from "./flash_ui.js";
@@ -1552,18 +1554,23 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(pairedPlan.requiredBoards, ["main", "panel"]);
   assert.equal(resolveBoardRunStatus(null, "main-digest"), "");
   const loaded = { pageRef: FLASH_891_REF, moduleRef: FLASH_891_REF,
-    meta: { repo: "rwjblue/891flash", ref: FLASH_891_REF, unpinned: false } };
+    meta: { repo: "rwjblue/891flash", ref: FLASH_891_REF, unpinned: false, files_sha256: { "flash.js": PANEL_ENGINE_SHA256 } } };
   const engine = { WebSerialTransport: class { assertNoInput() {} },
-    flashPanelChecksum() {}, flashFirmware() {}, flashDsp() {} };
+    inspectPanelMap() {}, flashPanelChecksum() {}, flashFirmware() {}, flashDsp() {} };
+  const partial = panelMapSummary({ phase: "erase-map", mapReply: {
+    receivedBytes: 32, firstMs: 18, lastMs: 21, elapsedMs: 500 } }, false);
+  assert.match(partial, /Stopped at erase-map.*32\/117 bytes in 500 ms.*18\/21 ms/);
+  assert.doesNotMatch(partial, /ranges matched/);
+  assert.match(panelMapSummary({}, true), /14 ranges matched.*No selection.*fresh physical entry/);
   const operation = { target: resume.target, requiredBoards: pairedPlan.requiredBoards, dryRun: false };
   for (const dryRun of [true, false]) {
     const op = { ...operation, dryRun };
     assert.equal(selectFlashWriter(engine, op, loaded), engine.flashPanelChecksum);
     for (const stale of [{ pageRef: "old" }, { moduleRef: "old" }, { meta: null },
-      { meta: { ...loaded.meta, ref: "old" } }, { meta: { ...loaded.meta, unpinned: true } }]) {
+      { meta: { ...loaded.meta, files_sha256: {} } }, { meta: { ...loaded.meta, ref: "old" } }, { meta: { ...loaded.meta, unpinned: true } }]) {
       assert.throws(() => selectFlashWriter(engine, op, { ...loaded, ...stale }), /out of date/);
     }
-    for (const stale of [{ flashPanelChecksum: undefined }, { WebSerialTransport: class {} }]) {
+    for (const stale of [{ inspectPanelMap: undefined }, { flashPanelChecksum: undefined }, { WebSerialTransport: class {} }]) {
       assert.throws(() => selectFlashWriter({ ...engine, ...stale }, op, loaded), /out of date/);
     }
   }
