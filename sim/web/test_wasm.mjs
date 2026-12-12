@@ -96,6 +96,7 @@ import {
   boardSetup,
   setupCatState,
   describeBoardTransition,
+  dryRunContinuation,
   formatExpectedDigest,
   groupFlashModsByEvidence,
   invalidateRadioVersionsForBoard,
@@ -1815,6 +1816,9 @@ async function testFlashUiGateAndHelpers() {
     await t.readExactly(1, 20);
     throw new Error("same failure");
   }, fakeStorage), /Unexpected sync response/);
+  // Model a session that no longer answers Step 0 after the inquiries.
+  // Only a physical comparison can establish whether MAIN behaves this way.
+  const dryAttempt = { ...attempt, dryRun: true };
   const inspect = async t => {
     await sync(t);
     for (const cmd of [0x20, 0x27, 0x25, 0x26]) {
@@ -1822,6 +1826,17 @@ async function testFlashUiGateAndHelpers() {
       await t.readExactly(2, 500);
     }
   };
+  assert.equal(await runGuardedFlash(port, dryAttempt, inspect, fakeStorage), "");
+  const beforeRetry = sent.length;
+  assert.match(await runGuardedFlash(port, dryAttempt, async t => {
+    replies.push([0x15]);
+    await t.send([0]);
+    await t.readExactly(1, 20);
+    throw new Error("unexpected probe reply");
+  }, fakeStorage), /Unexpected sync response/);
+  assert.deepEqual(sent.slice(beforeRetry), [[0]]);
+  assert.equal(await runGuardedFlash(port, dryAttempt, inspect, fakeStorage), "");
+  assert.equal(readUncertainWrite(fakeStorage), null);
   assert.match(await runGuardedFlash(port, attempt, async t => {
     await inspect(t);
     throw new Error("invalid geometry");
@@ -1968,6 +1983,9 @@ async function testFlashUiGateAndHelpers() {
   assert.match(planPatchedAfterCustom.steps.find((s) => s.board === "panel").reason, /custom patch/i);
 
   // Transition guidance reminds operator to slide PGM switch back RIGHT after MAIN
+  assert.match(dryRunContinuation("main"), /PGM still LEFT.*supply off.*on again/);
+  assert.match(dryRunContinuation("main"), /isn’t a confirmed fix/);
+  for (const board of ["panel", "dsp"]) assert.doesNotMatch(dryRunContinuation(board), /MAIN|LEFT/);
   const liveSetup = { experimental: true, dryRun: false, verified: false };
   assert.equal(setupCatState(liveSetup).showGuide, false);
   assert.equal(setupCatState(liveSetup).showPrerequisite, true);
