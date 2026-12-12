@@ -3885,63 +3885,133 @@ select {
 .flash-mod-list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
 }
 
-.flash-mod-group-title {
-  font-size: 0.76rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  font-weight: 700;
+.flash-mod-category {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flash-mod-cat-head {
+  margin-bottom: 0;
 }
 
 .flash-mod-group-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
 }
 
-.flash-mod-item {
+.flash-mod-card {
   display: flex;
-  align-items: flex-start;
+  flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  padding: 9px 11px;
   border-radius: var(--radius-sm);
   background: var(--bg-alt);
   border: 1px solid var(--border);
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
 
-.flash-mod-item:hover {
+.flash-mod-card:hover {
   border-color: var(--border-hi);
-  background: rgba(20, 29, 44, 0.9);
+  background: rgba(20, 29, 44, 0.92);
 }
 
-.flash-mod-toggle {
+.flash-mod-card.is-selected {
+  border-color: rgba(56, 189, 248, 0.58);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.1), rgba(14, 21, 34, 0.96));
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.18);
+}
+
+.flash-mod-card-body {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 12px 9px;
   cursor: pointer;
 }
 
-.flash-mod-links {
+.flash-mod-card-top {
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 3px;
+  align-items: center;
+  gap: 7px;
+}
+
+.flash-mod-checkbox {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.flash-mod-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.flash-rec-pill {
+  font-size: 0.66rem;
+  padding: 1px 6px;
+}
+
+.flash-mod-callsign {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+
+.flash-mod-card-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.flash-mod-card-desc {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.flash-mod-card-note {
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+
+.flash-mod-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: 7px 12px;
+  border-top: 1px solid rgba(34, 49, 73, 0.65);
+  background: rgba(7, 11, 18, 0.35);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+.flash-mod-footprint {
+  font-size: 0.7rem;
+}
+
+.flash-mod-card-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex: 0 0 auto;
 }
 
 .flash-mod-link {
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   color: var(--accent);
   text-decoration: none;
   white-space: nowrap;
-  opacity: 0.85;
+  opacity: 0.9;
 }
 
 .flash-mod-link:hover {
@@ -3952,22 +4022,6 @@ select {
 .mod-card:target {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
-}
-
-.flash-mod-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.flash-mod-name {
-  font-size: 0.86rem;
-  font-weight: 600;
-}
-
-.flash-mod-meta {
-  font-size: 0.74rem;
 }
 
 .flash-badge {
