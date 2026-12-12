@@ -393,17 +393,56 @@ export function decodeBuildCode(
 /**
  * Format the CAT VS; reply payload spliced into patched MAIN firmware:
  *   VS<YYYY-MM-DD>,<commit7>,<DDD-MMMMMM>,<mod1,mod2,...>;
+ *
+ * When `maxLen` is provided (e.g. 127 bytes for the 128-byte NUL-terminated
+ * ROM slot in patches/build-version), long mod lists truncate cleanly with
+ * `,...` (preserving `,custom` if `custom` is true and always keeping the
+ * lossless `DDD-MMMMMM` code intact so `parseVsReply()` recovers the full set).
  */
-export function formatVsReply({ date, commit = "", code, modIds = [], custom = false }) {
+export function formatVsReply({
+  date,
+  commit = "",
+  code,
+  modIds = [],
+  custom = false,
+  maxLen = null,
+}) {
   encodeBuildDate(date); // validate date
   const cleanCommit = String(commit || "0000000").trim().slice(0, 7).toLowerCase();
-  const list = [...modIds];
+  const cleanCode = String(code || "").trim().toUpperCase();
+  const list = [...(modIds || []).map((id) => String(id).trim()).filter(Boolean)];
   if (custom) list.push("custom");
-  return `VS${date},${cleanCommit},${code},${list.join(",")};`;
+  const full = `VS${date},${cleanCommit},${cleanCode},${list.join(",")};`;
+  if (maxLen == null || full.length <= maxLen) {
+    return full;
+  }
+
+  const prefix = `VS${date},${cleanCommit},${cleanCode}`;
+  const tailSuffix = custom ? ",...,custom;" : ",...;";
+  if (prefix.length + tailSuffix.length > maxLen) {
+    // Extremely tight budget: emit prefix + minimal suffix
+    const minReply = custom ? `${prefix},custom;` : `${prefix},;`;
+    if (minReply.length <= maxLen) return minReply;
+    throw new Error(`formatVsReply: prefix "${prefix}" exceeds maxLen ${maxLen}`);
+  }
+
+  let body = prefix;
+  const catalogList = (modIds || []).map((id) => String(id).trim()).filter(Boolean);
+  for (let i = 0; i < catalogList.length; i++) {
+    const candidate = `${body},${catalogList[i]}`;
+    if (candidate.length + tailSuffix.length <= maxLen) {
+      body = candidate;
+    } else {
+      break;
+    }
+  }
+  return `${body}${tailSuffix}`;
 }
 
 /**
  * Parse a CAT VS; reply (or detect stock ?; rejection).
+ * If the human-readable mod suffix was truncated with `...` to fit the 127-byte
+ * ROM slot, losslessly recovers the complete mod list from the `DDD-MMMMMM` code.
  */
 export function parseVsReply(rawLine) {
   const line = String(rawLine || "").trim();
@@ -421,8 +460,14 @@ export function parseVsReply(rawLine) {
   const [date, commit, code, ...rest] = parts;
   encodeBuildDate(date);
   const rawMods = rest.map((s) => s.trim()).filter(Boolean);
-  const custom = rawMods.includes("custom");
-  const modIds = rawMods.filter((s) => s !== "custom");
+  const truncated = rawMods.includes("...");
+  let custom = rawMods.includes("custom");
+  let modIds = rawMods.filter((s) => s !== "custom" && s !== "...");
+  if (truncated) {
+    const decoded = decodeBuildCode(code);
+    modIds = decoded.modIds;
+    custom = custom || Boolean(decoded.custom);
+  }
   return {
     supported: true,
     isStockOrUnpatched: false,
@@ -491,7 +536,7 @@ export function computeWhatsNew({
  */
 export function buildShareUrl(
   baseHref,
-  { code = "", modIds = [], target = "", experimental = false } = {}
+  { code = "", modIds = [], target = "", experimental = false, embedBuildVersion = null } = {}
 ) {
   const url = new URL(baseHref);
   url.search = "";
@@ -499,12 +544,16 @@ export function buildShareUrl(
   if (experimental) {
     url.searchParams.set("enable-experimental-flashing", "");
   }
+  const isPatched = Boolean(code) || modIds.length > 0;
   if (code) {
     url.searchParams.set("code", code);
   } else if (modIds.length > 0) {
     url.searchParams.set("mods", modIds.join(","));
   } else {
     url.searchParams.set("preset", "stock");
+  }
+  if (isPatched && typeof embedBuildVersion === "boolean") {
+    url.searchParams.set("embed", embedBuildVersion ? "1" : "0");
   }
   if (target) {
     url.searchParams.set("target", target);
@@ -545,6 +594,17 @@ export function buildArtifactManifest({
 }
 
 /**
+ * Permanent MAIN 01-10 ROM ASCII slot addresses for patches/build-version
+ * (see rwjblue/ft-891-patches/patches/build-version/slots.s and
+ * docs/build-version-spec.md).
+ */
+export const BUILD_VERSION_SLOTS = Object.freeze({
+  menu: Object.freeze({ offset: 0x43000, maxLen: 10, padByte: 0x20 }),
+  verCode: Object.freeze({ offset: 0x43011, maxLen: 15, padByte: 0x20 }),
+  catVs: Object.freeze({ offset: 0x43020, maxLen: 128, maxTextLen: 127, padByte: 0x00 }),
+});
+
+/**
  * Splice a fixed-width ASCII string into an image buffer at `offset` (used by
  * the dynamic Menu 18-01 / 0x71 / VS; build-version patch template).
  */
@@ -574,4 +634,58 @@ export function spliceAsciiSlot(image, offset, maxLen, text, padByte = 0x20) {
   for (let i = str.length; i < maxLen; i++) {
     image[offset + i] = padByte & 0xff;
   }
+}
+
+/**
+ * Splice Menu 18-01 MAIN, 0x71 Version Info, and CAT VS; ASCII strings into a
+ * patched MAIN 01-10 image containing `patches/build-version`.
+ */
+export function spliceBuildVersionSlots(
+  mainImage,
+  { date, code, extendedCode = "", commit = "", modIds = [], custom = false }
+) {
+  const menuText = String(code || "").trim().toUpperCase();
+  const commitSuffix = commit ? String(commit).trim().slice(0, 4).toUpperCase() : "";
+  const verCodeText = String(
+    extendedCode || (commitSuffix ? `${menuText}+${commitSuffix}` : menuText)
+  )
+    .trim()
+    .toUpperCase();
+  const vsReply = formatVsReply({
+    date,
+    commit,
+    code: menuText,
+    modIds,
+    custom,
+    maxLen: BUILD_VERSION_SLOTS.catVs.maxTextLen,
+  });
+
+  spliceAsciiSlot(
+    mainImage,
+    BUILD_VERSION_SLOTS.menu.offset,
+    BUILD_VERSION_SLOTS.menu.maxLen,
+    menuText,
+    BUILD_VERSION_SLOTS.menu.padByte
+  );
+  spliceAsciiSlot(
+    mainImage,
+    BUILD_VERSION_SLOTS.verCode.offset,
+    BUILD_VERSION_SLOTS.verCode.maxLen,
+    verCodeText,
+    BUILD_VERSION_SLOTS.verCode.padByte
+  );
+  // Enforce <= 127 ASCII bytes so the final byte at 0x4309F is guaranteed NUL.
+  if (vsReply.length > BUILD_VERSION_SLOTS.catVs.maxTextLen) {
+    throw new Error(
+      `spliceBuildVersionSlots: VS; reply length ${vsReply.length} exceeds ${BUILD_VERSION_SLOTS.catVs.maxTextLen}`
+    );
+  }
+  spliceAsciiSlot(
+    mainImage,
+    BUILD_VERSION_SLOTS.catVs.offset,
+    BUILD_VERSION_SLOTS.catVs.maxLen,
+    vsReply,
+    BUILD_VERSION_SLOTS.catVs.padByte
+  );
+  return { menuText, verCodeText, vsReply };
 }

@@ -1,0 +1,41 @@
+{
+  "id": "build-version",
+  "name": "FT-891 Build Version Identity & CAT VS;",
+  "version": "0.1",
+  "note": "Reports the installed firmware build identity across Menu 18-01 MAIN (10-char DDD-MMMMMM), the power-on 0x71 Version Info screen (MAIN:DDD-MMMMMM+SSSS), and read-only CAT VS; (up to 127-byte NUL-terminated ASCII reply). Uses three fixed ROM ASCII slots at 0x43000..0x4309F for dynamic build-time splicing, 0 B RAM, and 0 B FRAM. Replaces only the unused VS error-stub pointer in cat_handler_table (0x019570) so it stacks cleanly with scope and every other patch. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x19570",
+          "hex": "00043110"
+        },
+        {
+          "offset": "0x2246a",
+          "hex": "5e0430d8"
+        },
+        {
+          "offset": "0x253a2",
+          "hex": "5e0430a0"
+        },
+        {
+          "offset": "0x43000",
+          "hex": "3030302d30303030303000004d41494e3a3030302d3030303030302b3030303056533030302d3030303030302c303030302c73746f636b3b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        },
+        {
+          "offset": "0x430a0",
+          "hex": "a89c5860002e01006df001006df101006df37a0000043000f90a6c0101736cb11a095860fff401006d7301006d7101006d7054705a0129fe5e025ee401006df001006df101006df27a000004300c7a0100ff255ffa146c0201736c921a0a5860fff401006d7201006d7101006d7054706a2800ff8204586000587a00000430207a0100ff584919227922007f584000106c0b5870000a01736c9b0b525800ffe80d225870002c6ba200ff2ec419006ba000ff2ec26a2800ff2034c8206aa800ff20346a2800fffe92c8806aa800fffe9254705a0193580000"
+        }
+      ]
+    }
+  }
+}

@@ -271,9 +271,16 @@
 
             <div class="flash-artifact-box">
               <div class="flash-kv">
-                <span class="muted small">Stack Build Code (manifest &amp; shareable link; not embedded in stock-version firmware yet)</span>
+                <span id="build-code-label" class="muted small">Build Code (Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)</span>
                 <code id="build-code-display" class="mono">—</code>
               </div>
+              <label id="embed-build-version-row" class="flash-check small">
+                <input type="checkbox" id="chk-embed-build-version" />
+                <span>
+                  Embed build code on MAIN (Menu <code>18-01</code>, <code>0x71</code>, CAT <code>VS;</code>)
+                  <span class="flash-badge flash-badge-lab">Simulator Tested</span>
+                </span>
+              </label>
               <div class="flash-kv">
                 <span class="muted small">Prepared Image SHA-256</span>
                 <code id="prepared-sha256" class="mono flash-sha">Load stock firmware to compute</code>

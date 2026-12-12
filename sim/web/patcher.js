@@ -4,6 +4,8 @@
  * Clean-room MIT implementation.
  */
 
+import { spliceBuildVersionSlots } from "./build_id.js";
+
 export const FLASH_SIZE = 393216;
 
 export const STOCK_FINGERPRINTS = Object.freeze({
@@ -469,17 +471,34 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
  */
 export async function prepareFlashingImages(
   { stockMain = null, stockPanel = null, stockDsp = null },
-  patchObjects = []
+  patchObjects = [],
+  { buildVersion = null } = {}
 ) {
-  patchObjects = validatePatchStackMetadata(patchObjects);
+  const effectivePatches = Array.isArray(patchObjects) ? [...patchObjects] : [];
+  const shouldEmbedBuildVersion = Boolean(
+    buildVersion &&
+      buildVersion.patchDoc &&
+      buildVersion.date &&
+      buildVersion.code &&
+      stockMain &&
+      effectivePatches.length > 0
+  );
+  if (
+    shouldEmbedBuildVersion &&
+    !effectivePatches.some((p) => String(p?.id || "").toLowerCase() === "build-version")
+  ) {
+    effectivePatches.push({ ...buildVersion.patchDoc, id: "build-version" });
+  }
 
-  const mainPatches = patchObjects
+  const validatedPatches = validatePatchStackMetadata(effectivePatches);
+
+  const mainPatches = validatedPatches
     .filter((p) => p?.targets?.main || p?.targets?.MAIN)
     .map((p) => String(p.id || p.name || "main-patch"));
-  const panelPatches = patchObjects
+  const panelPatches = validatedPatches
     .filter((p) => p?.targets?.panel || p?.targets?.PANEL)
     .map((p) => String(p.id || p.name || "panel-patch"));
-  const dspPatches = patchObjects
+  const dspPatches = validatedPatches
     .filter((p) => p?.targets?.dsp || p?.targets?.DSP)
     .map((p) => String(p.id || p.name || "dsp-patch"));
 
@@ -505,10 +524,14 @@ export async function prepareFlashingImages(
   if (stockMain || stockPanel) {
     const dummyMain = stockMain || new Uint8Array(FLASH_SIZE).fill(0xff);
     const dummyPanel = stockPanel || new Uint8Array(FLASH_SIZE).fill(0xff);
-    const stacked = await applyPatchJsonStack(dummyMain, dummyPanel, patchObjects);
+    const stacked = await applyPatchJsonStack(dummyMain, dummyPanel, validatedPatches);
     appliedPatches = stacked.appliedPatches;
 
     if (stockMain) {
+      let embeddedBuildVersion = null;
+      if (shouldEmbedBuildVersion) {
+        embeddedBuildVersion = spliceBuildVersionSlots(stacked.mainBytes, buildVersion);
+      }
       const [baseSha256, sha256] = await Promise.all([
         sha256Hex(stockMain),
         sha256Hex(stacked.mainBytes),
@@ -519,6 +542,7 @@ export async function prepareFlashingImages(
         sha256,
         modified: sha256 !== baseSha256,
         appliedPatches: mainPatches,
+        embeddedBuildVersion,
       };
     }
     if (stockPanel) {
@@ -537,7 +561,7 @@ export async function prepareFlashingImages(
   }
 
   if (stockDsp) {
-    const dspRes = await applyDspPatchStack(stockDsp, patchObjects);
+    const dspRes = await applyDspPatchStack(stockDsp, validatedPatches);
     boards.dsp = {
       bytes: dspRes.dspBytes,
       baseSha256: dspRes.baseSha256,

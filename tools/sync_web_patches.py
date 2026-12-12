@@ -21,6 +21,7 @@ WEB_PATCHES_DIR = REPO_ROOT / "sim" / "web" / "patches"
 BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "atas-tune",
     "band-filters",
+    "build-version",
     "data-wide-default",
     "dual-tx-meter",
     "idle-multi",
