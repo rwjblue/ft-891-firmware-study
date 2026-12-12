@@ -28,8 +28,8 @@ smoke() {
 
 smoke C674xFirSmoke C6000:LE:32:default 64
 echo 'C674x FIR smoke passed: [1, 0, 0, 2, 2] -> [0.5, -0.25, 0, 1, 0.5]'
-smoke C674xPacketSmoke C6000:LE:32:default 288
-echo 'C674x packet smoke passed: compact headers decode separately from SPLOOP, SPLOOPD and SPLOOPW'
+smoke C674xPacketSmoke C6000:LE:32:default 320
+echo 'C674x packet smoke passed: compact headers, ordinary loops and predicated register BNOP'
 smoke H8sxSmoke h8sx:BE:32:advanced 1280
 echo 'H8SX smoke passed: vectors, disassembly, both emulated branches and decompilation'
 

@@ -1,7 +1,12 @@
-// Distinguish compact fetch headers from similarly encoded software loops.
+// Synthetic packet decoder checks: compact headers and predicated returns.
 // @category FT891Study
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Set;
+
+import c6000.C6000PipelineCompiler;
+import ghidra.program.model.address.AddressSet;
+import ghidra.program.model.symbol.SourceType;
 
 import ghidra.app.script.GhidraScript;
 import ghidra.app.util.PseudoDisassembler;
@@ -23,6 +28,14 @@ public class C674xPacketSmoke extends GhidraScript {
             memory.setInt(toAddr(i * 32 + 28), (14 << 28) | (layout << 21) | loopBits);
             memory.setInt(toAddr(i * 32), (predicate << 29) | (2 << 23) | loopBits);
         }
+        // Synthetic register BNOP: target B3, five idle cycles. A skipped
+        // conditional return falls through to the unconditional form.
+        int ret = (1 << 23) | (3 << 18) | (5 << 13) | 0x362;
+        int next = packets * 32;
+        for (int invert = 0; invert < 2; invert++) {
+            memory.setInt(toAddr(next + invert * 8), ret | (1 << 29) | (invert << 28));
+            memory.setInt(toAddr(next + invert * 8 + 4), ret);
+        }
         c6000.C6000PacketContext.prime(currentProgram, monitor);
         var decoder = new PseudoDisassembler(currentProgram);
         for (int i = 0; i < packets; i++) {
@@ -34,6 +47,16 @@ public class C674xPacketSmoke extends GhidraScript {
             var header = decoder.disassemble(toAddr(i * 32 + 28));
             if (header == null || !header.getMnemonicString().equals("CPKT") || header.getLength() != 4) {
                 throw new IllegalStateException("Lost compact header in packet " + i);
+            }
+        }
+        for (int invert = 0; invert < 2; invert++) {
+            var start = toAddr(next + invert * 8);
+            var body = new AddressSet(start, start.add(7));
+            var owner = currentProgram.getFunctionManager().createFunction(
+                "conditional_return_" + invert, start, body, SourceType.USER_DEFINED);
+            var result = new C6000PipelineCompiler(currentProgram, owner, Set.of()).compile(monitor);
+            if (!result.covered().hasSameAddresses(body)) {
+                throw new IllegalStateException("Lost register BNOP fallthrough");
             }
         }
         Files.writeString(Path.of(getScriptArgs()[0]), "PASS\n");

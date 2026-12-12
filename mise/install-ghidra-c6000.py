@@ -39,6 +39,15 @@ def install():
             + pattern.replace(b"& Cond", b"& c_isheader=0 & Cond")
         )
         patched = patched.replace(pattern, replacement)
+    # The scheduler sets c_branch_terminal for register branches. The
+    # unconditional BNOP has its own terminal constructor, but a predicated
+    # one still needs the existing predicate test and fallthrough path.
+    pattern = b"& creg!=7 & c_branch_terminal=0 & Src2 & bnopc"
+    if patched.count(pattern) != 1:
+        raise ValueError("expected one predicated BNOP register constructor")
+    patched = patched.replace(
+        pattern, b"& creg!=7 & (c_branch_terminal=0 | creg!=0) & Src2 & bnopc"
+    )
     source.write_bytes(patched)
     # A successful launch alone must not leave us using the packaged decoder.
     output.unlink()

@@ -56,6 +56,10 @@ public class C674xProbe extends GhidraScript {
                 }
             }
         }
+        var pop = compileRoutine(0x1180f3f4, 0x1180f454, false);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int head = 0; head < 32; head++) executeReceive(pop, head, seed, result);
+        }
         var push = compileRoutine(0x1180f2e0, 0x1180f3c0, false);
         var drain = compileRoutine(0x1180f100, 0x1180f194, false);
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
@@ -125,6 +129,35 @@ public class C674xProbe extends GhidraScript {
             state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
             throw new IllegalStateException("Unexpected UART0 calls or return");
+        }
+    }
+
+    private void executeReceive(C6000PipelineCompiler.Result pop, int start, int seed,
+            ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        var value = currentProgram.getRegister("A4").getAddress();
+        state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+        // Full and empty have identical cursors. Never refill between pops.
+        int head = 0x11833242, tail = head + 2, count = head + 4;
+        state.setShort(toAddr(head), (short)start);
+        state.setShort(toAddr(tail), (short)start);
+        state.setShort(toAddr(count), (short)32);
+        byte[] ring = new byte[32];
+        for (int i = 0; i < ring.length; i++) ring[i] = (byte)(32 * start + i);
+        state.setVar(toAddr(head + 6), ring.length, false, ring);
+        var changed = new AddressSet(toAddr(head), toAddr(head + 1));
+        changed.add(toAddr(count), toAddr(count + 1));
+        for (int remaining = 32; remaining >= 0; remaining--) {
+            // Poison the return value so a missing result cannot look like a byte or -1.
+            state.setInt(value, 0x12345678);
+            writes.clear();
+            runUart(pop, state, 0);
+            if (remaining == 0 ? !writes.isEmpty() : !writes.hasSameAddresses(changed)) {
+                throw new IllegalStateException("Unexpected UART0 receive writes");
+            }
+            result.writeBytes(state.inspectConcrete(value, 4));
+            result.writeBytes(state.inspectConcrete(toAddr(head), 6));
         }
     }
 

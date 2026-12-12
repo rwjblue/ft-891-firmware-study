@@ -10,12 +10,21 @@ The [default mise toolchain](../mise.toml) pins:
 - [Ghidra-Rare H8 v1.1.0](https://github.com/aleph-void/Ghidra-Rare/releases/tag/v1.1.0) (`http:ft891-h8`) for **MAIN** and **PANEL** (Renesas H8SX/1653)
 - [ghidra-c6000 v1.3.0](https://github.com/geepot/ghidra-c6000/releases/tag/v1.3.0) for **DSP** (TI TMS320C674x / C6000)
 
-The study's `cpkt.2` build recompiles the little-endian C6000 decoder in
+The study's `cpkt.3` build recompiles the little-endian C6000 decoder in
 its own mise installation. A compact packet header could otherwise match
 an ordinary software-loop instruction and stop a delay window at
 `0x1180c2fa` on DSP 02-05. The [installer](../mise/install-ghidra-c6000.py)
 checks the upstream source digest before excluding headers from `SPLOOP`,
-`SPLOOPD` and `SPLOOPW`. This is a local correction, not an upstream release. Run
+`SPLOOPD` and `SPLOOPW`.
+
+The packet compiler also marks register branches as terminal. The upstream
+register `BNOP` decoder handles an unconditional return in that context,
+but rejects the conditional form at DSP `0x1180f414`. The study lets the
+existing predicated form handle both contexts, preserving the skipped
+return's fallthrough and keeping unconditional terminal returns separate.
+See [the RX queue check](dsp.md#executing-uart0-receive-pops).
+
+These are local corrections, not an upstream release. Run
 `mise install --locked` and create a fresh project or export; existing
 analysis is not rewritten. Private manifests distinguish the study build
 (`ghidra_build`) from the upstream module version.
@@ -29,7 +38,7 @@ mise run test-ghidra      # run headless smoke tests (no firmware needed)
 
 `mise run test-ghidra` runs synthetic headless smoke checks (zero Yaesu firmware):
 
-- [`C674xPacketSmoke.java`](../tests/ghidra/C674xPacketSmoke.java) — three compact-header collisions and three ordinary software-loop controls.
+- [`C674xPacketSmoke.java`](../tests/ghidra/C674xPacketSmoke.java) — compact-header collisions, ordinary software loops and both predicate polarities of a register return.
 
 - [`C674xFirSmoke.java`](../tests/ghidra/C674xFirSmoke.java) — TI C674x floating-point emulation of a two-tap FIR filter.
 - [`H8sxSmoke.java`](../tests/ghidra/H8sxSmoke.java) — H8SX vector setup, disassembly, two emulated branches, and decompilation.

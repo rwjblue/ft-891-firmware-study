@@ -21,7 +21,7 @@ strip_components = 0
 
 # Dedicated install: never add modules to a user's system Ghidra or preferences.
 [tools."http:ft891-ghidra"]
-version = "12.2-c6000.1.3.0-h8.1.1.0-cpkt.2"
+version = "12.2-c6000.1.3.0-h8.1.1.0-cpkt.3"
 url = "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip"
 checksum = "sha256:2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67"
 os = ["linux", "macos"]

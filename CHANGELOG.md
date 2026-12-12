@@ -35,6 +35,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Verify both DSP UART0 rings start empty and only receive interrupts are enabled, using the stock initializer in private-fixture CI. [#179](https://github.com/rwjblue/ft-891-firmware-study/pull/179)
 - Check DSP UART0 replies at every ring position. An idle push can send immediately, while a busy queue waits for the drain routine even if the port reports ready. [#181](https://github.com/rwjblue/ft-891-firmware-study/pull/181)
 - Trace DSP command `0x52` from MAIN’s request flag through all 100 queue positions. Check its argument at cold boot and after a simulated power cycle. [#182](https://github.com/rwjblue/ft-891-firmware-study/pull/182)
+- Run the stock DSP UART0 receive routine from full to empty at every starting position. The decoder now handles conditional register returns in packet schedules. [#185](https://github.com/rwjblue/ft-891-firmware-study/pull/185)
 
 ### Fixed
 
