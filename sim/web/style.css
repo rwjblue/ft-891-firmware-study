@@ -24,13 +24,40 @@
 }
 
 .site-theme {
-  background: var(--panel);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  /* Keep the full tap target without making the header taller. */
+  margin-block: -5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
   color: var(--text);
-  font: inherit;
-  font-size: 0.875rem;
-  border: 1px solid var(--border-hi);
-  border-radius: 8px;
-  padding: 5px;
+  cursor: pointer;
+}
+
+.site-theme svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.site-theme:hover,
+.site-theme:focus-visible {
+  background: var(--panel-3);
+  color: var(--accent);
+}
+
+:root button.site-theme:focus-visible {
+  /* Keep the focus ring clear of the next row on narrow screens. */
+  outline-offset: -3px;
 }
 
 .nav-inner .nav-links {

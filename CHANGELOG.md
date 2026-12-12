@@ -11,6 +11,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Open regular and shared Web Flasher links in Dry Run with the same board controls. Show the normal-mode CAT prerequisite before setup, without a special URL. [#238](https://github.com/rwjblue/ft-891-firmware-study/issues/238)
 - Show verified board results and the next setup beside the flash controls. Count only required boards with matching images. [#212](https://github.com/rwjblue/ft-891-firmware-study/issues/212)
 - Show separate writing and readback percentages in Web Flasher. Label connection, erase and checksum waits without guessing a completion time. [#210](https://github.com/rwjblue/ft-891-firmware-study/issues/210)
+- Cycle through System, Light and Dark with one icon button in the site header. The simulator LCD keeps its own colors. [#255](https://github.com/rwjblue/ft-891-firmware-study/issues/255)
 - Explain [which firmware must still run for recovery](docs/recovery.md) and why a failed check alone doesn’t tell you what was written. [#235](https://github.com/rwjblue/ft-891-firmware-study/pull/235)
 - Bundle [`softkey-pages` 0.2](https://github.com/rwjblue/ft-891-patches/pull/80). A free RX status slot shows the current page; Shift previews the destination. Simulator only. The [partial radio check](docs/bench-2026-12-12.md) applies to 0.1.
 - Explain how to continue after a MAIN dry run without treating a fresh handshake as a confirmed hardware fix. [#209](https://github.com/rwjblue/ft-891-firmware-study/issues/209)
