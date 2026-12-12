@@ -1652,8 +1652,11 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
   assert.ok(cpuGroup.items.some((m) => m.id === "dual-tx-meter"));
-  const partialIds = ["key-bus", "menu-favorites", "band-filters"];
-  const simulated = ["idle-multi", "softkey-pages"];
+  const partialIds = ["key-bus", "band-filters"];
+  const simulated = ["menu-favorites", "idle-multi", "softkey-pages"];
+  const oldFavorites = patchEvidence("menu-favorites", "8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff");
+  assert.equal(oldFavorites.status, "partial");
+  assert.match(oldFavorites.radioNote, /8b090ed6.*highlighted row/);
   const selections = [...partialIds, ...simulated];
   const observed = classifySelectedMods(selections);
   assert.deepEqual(observed.partial.map((m) => m.id), partialIds);
@@ -2749,7 +2752,11 @@ function testModsPackBuilderAndPreviews() {
 
   // Power defaults are 16-01 HF SSB PWR (not 16-03), band-filters includes XIT & alignment warning,
   // and scope uses ZS301;/ZS7;/ZS300; PC-host polling (not bare ZS;).
-  assert.match(MOD_PREVIEW_SPECS["menu-favorites"].caption, /16-01 HF SSB PWR/);
+  const favorite = MOD_PREVIEW_SPECS["menu-favorites"];
+  assert.match(favorite.caption, /16-01 HF SSB PWR.*16-03 HF PWR/);
+  assert.equal(favorite.patched.banner, "HF SSB PWR");
+  assert.equal(favorite.patched.subLine, "50W");
+  assert.match(MOD_CHEAT_SHEET_ENTRIES["menu-favorites"][0].desc, /Release F.*save each change/);
   assert.match(MOD_PREVIEW_SPECS["idle-multi"].caption, /16-01 HF SSB PWR/);
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.pageBadge, "P2");
   assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.clarTag, "CLA");

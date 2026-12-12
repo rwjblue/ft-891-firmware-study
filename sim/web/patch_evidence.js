@@ -50,6 +50,11 @@ const TESTED = [
   },
   {
     id: "menu-favorites",
+    sha256: "150d3851c9e6c37866bc3a84c4565203e133d218eefe8db622f2822a375127e8",
+    status: "cpu",
+  },
+  {
+    id: "menu-favorites",
     sha256: "8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff",
     status: "partial",
     observation: "One numbered favorite assigned and recalled to the highlighted row. Push MULTI to edit. Other slots and persistence not checked.",

@@ -115,6 +115,93 @@ mask = 0x08
 equals = 0x00
 
 [[step]]
+label = "recall default HF SSB power, release F without opening Menu"
+action = "key_chord"
+held_key = "F"
+second_key = "B"
+pre_hold_ms = 350
+chord_ms = 120
+settle_ms = 200
+
+[[step]]
+label = "favorite stays on the operating screen"
+action = "assert_main_ram"
+addr = 0xff2023
+mask = 8
+equals = 0
+
+[[step]]
+label = "opening does not change HF SSB power"
+action = "assert_main_ram"
+addr = 0xff8dcc
+equals = 50
+
+[[step]]
+label = "PANEL shows a live box before the first turn"
+action = "assert_panel_ram"
+addr = 0xff2962
+mask = 1
+equals = 1
+
+[[step]]
+label = "watts, not just the number"
+action = "assert_panel_ram"
+addr = 0xff29e7
+equals = 0x57 # W
+
+[[step]]
+action = "snapshot_lcd"
+name = "power_before"
+
+[[step]]
+label = "first click after release (no MULTI push)"
+action = "turn_multi"
+detents = -1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8dcc
+equals = 49
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff29e6
+equals = 0x39 # 9
+
+[[step]]
+action = "assert_lcd_changed"
+against = "power_before"
+rect = [36, 28, 124, 37]
+
+[[step]]
+label = "restore 50 W before testing the separate shifted dial"
+action = "turn_multi"
+detents = 1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 180
+
+[[step]]
+action = "key_tap"
+key = "MULTI"
+hold_ms = 90
+settle_ms = 200
+
+[[step]]
+label = "pushing MULTI dismisses the favorite"
+action = "assert_panel_ram"
+addr = 0xff2962
+mask = 1
+equals = 0
+
+[[step]]
 label = "press [F]+[CLAR] to flip softkey-pages to Page 2"
 action = "key_chord"
 held_key = "F"
