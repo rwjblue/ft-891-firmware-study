@@ -3851,6 +3851,7 @@ select {
 
 #sync-failure { scroll-margin-top: 7rem; }
 #flash-plan-summary { white-space: normal; }
+#live-write-confirm-digest { white-space: normal; overflow-wrap: anywhere; }
 
 .flash-setup {
   scroll-margin-top: 8rem;

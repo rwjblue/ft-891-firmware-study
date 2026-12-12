@@ -94,6 +94,7 @@ import {
   clearUncertainWrite,
   computeFlashingPlan,
   boardSetup,
+  setupCatState,
   describeBoardTransition,
   formatExpectedDigest,
   groupFlashModsByEvidence,
@@ -1949,6 +1950,13 @@ async function testFlashUiGateAndHelpers() {
   assert.match(planPatchedAfterCustom.steps.find((s) => s.board === "panel").reason, /custom patch/i);
 
   // Transition guidance reminds operator to slide PGM switch back RIGHT after MAIN
+  const liveSetup = { experimental: true, dryRun: false, verified: false };
+  assert.equal(setupCatState(liveSetup).showGuide, false);
+  assert.equal(setupCatState(liveSetup).showPrerequisite, true);
+  assert.equal(setupCatState({ ...liveSetup, dryRun: true }).showGuide, true);
+  assert.equal(setupCatState({ ...liveSetup, verified: true }).showGuide, true);
+  assert.equal(setupCatState({ ...liveSetup, returning: true }).showGuide, true);
+  assert.equal(setupCatState({ ...liveSetup, verified: true, blocked: true }).showGuide, false);
   const mainSetup = boardSetup("main");
   assert.equal(mainSetup.pgm, "left");
   assert.match(mainSetup.steps[0], /off.*unplug DC.*except the verified USB/);
