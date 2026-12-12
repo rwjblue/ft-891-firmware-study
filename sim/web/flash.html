@@ -176,15 +176,17 @@
         <section id="fram-backup-card" class="panel flash-section flash-fw-card">
           <div class="flash-section-head">
             <div>
-              <h2>Radio Calibration &amp; Settings Backup</h2>
+              <h2>Radio Backup &amp; Version Check</h2>
               <p class="small muted flash-sub-tight">
-                Save a verified read-only backup of your FT-891’s factory alignment, menu settings, and memory channels over USB before your first flash.
+                Connect once in normal mode to read your current board versions (MAIN, PANEL, DSP) and save a verified backup of factory calibration &amp; settings before flashing.
               </p>
             </div>
             <button type="button" id="btn-backup-next" class="btn btn-secondary btn-sm">
-              Continue to Build &amp; Flash →
+              Next: Choose Mods &amp; Flash →
             </button>
           </div>
+
+          <div id="radio-snapshot-bar" class="flash-radio-snapshot hidden"></div>
 
           <!-- Technical 32 KiB Internal Memory Map Visual -->
           <figure class="flash-diagram-card flash-fram-map" aria-label="FT-891 32 KiB internal FRAM calibration and settings memory map">
@@ -238,7 +240,7 @@
               </select>
             </label>
             <button type="button" id="btn-fram-capture" class="btn btn-primary btn-sm">
-              Capture Verified 2-Pass Backup
+              Inspect &amp; Capture Verified Backup
             </button>
             <button type="button" id="btn-fram-cancel" class="btn btn-ghost btn-sm hidden">
               Cancel Capture
@@ -366,29 +368,55 @@
           <div id="copy-link-status" class="small muted"></div>
         </section>
 
-        <!-- Flash to Radio (One Board at a Time) -->
+        <!-- Flash to Radio (Guided Board-by-Board) -->
         <section id="connect-card" class="panel flash-section flash-board-hero flash-console-card">
           <div class="flash-section-head">
             <div>
-              <h2>Flash to Radio (One Board at a Time)</h2>
+              <h2>Flash to Radio — Board-by-Board Guide</h2>
               <p class="small muted flash-sub-tight">
-                Each FT-891 board has its own power-on entry mode. Pick a board below (green dots mark boards changed by your mods), enter its programming mode, then connect over USB.
+                The FT-891 flashes one board at a time. Based on your selected mods and detected radio versions, we’ll walk you through every board that needs updating.
               </p>
             </div>
             <div class="flash-head-actions">
-              <div class="mode-segmented" role="group" aria-label="Board to flash">
-                <button type="button" id="target-main" class="mode-seg active" data-target="main" aria-pressed="true">
-                  MAIN <span id="target-badge-main" class="flash-mod-dot hidden"></span>
-                </button>
-                <button type="button" id="target-panel" class="mode-seg" data-target="panel" aria-pressed="false">
-                  PANEL <span id="target-badge-panel" class="flash-mod-dot hidden"></span>
-                </button>
-                <button type="button" id="target-dsp" class="mode-seg" data-target="dsp" aria-pressed="false">
-                  DSP <span id="target-badge-dsp" class="flash-mod-dot hidden"></span>
-                </button>
-              </div>
+              <span id="flash-plan-summary" class="fw-pill"></span>
               <button type="button" id="btn-clear-log" class="btn btn-ghost btn-sm">Clear Log</button>
             </div>
+          </div>
+
+          <!-- Guided Multi-Board Stepper -->
+          <div class="flash-plan-steps" role="group" aria-label="Board-by-board flashing steps">
+            <button type="button" id="target-main" class="flash-plan-step active" data-target="main" aria-pressed="true">
+              <div class="flash-plan-step-top">
+                <span id="plan-step-num-main" class="flash-plan-num">Step 1</span>
+                <strong class="mono">MAIN</strong>
+                <span id="target-badge-main" class="flash-plan-status">Required</span>
+              </div>
+              <div id="plan-reason-main" class="small muted flash-plan-reason">Modified by selected mods</div>
+            </button>
+            <button type="button" id="target-panel" class="flash-plan-step" data-target="panel" aria-pressed="false">
+              <div class="flash-plan-step-top">
+                <span id="plan-step-num-panel" class="flash-plan-num">Optional</span>
+                <strong class="mono">PANEL</strong>
+                <span id="target-badge-panel" class="flash-plan-status">Skip</span>
+              </div>
+              <div id="plan-reason-panel" class="small muted flash-plan-reason">Unchanged by your mods</div>
+            </button>
+            <button type="button" id="target-dsp" class="flash-plan-step" data-target="dsp" aria-pressed="false">
+              <div class="flash-plan-step-top">
+                <span id="plan-step-num-dsp" class="flash-plan-num">Optional</span>
+                <strong class="mono">DSP</strong>
+                <span id="target-badge-dsp" class="flash-plan-status">Skip</span>
+              </div>
+              <div id="plan-reason-dsp" class="small muted flash-plan-reason">Unchanged by your mods</div>
+            </button>
+          </div>
+
+          <!-- Transition / Next-Board Guidance -->
+          <div id="flash-transition-banner" class="flash-alert flash-alert-info flash-transition-banner hidden">
+            <div id="flash-transition-msg"></div>
+            <button type="button" id="btn-next-board" class="btn btn-primary btn-sm hidden">
+              Next Board →
+            </button>
           </div>
 
           <!-- Interactive FT-891 Board Architecture & Physical Entry Mode -->
@@ -581,9 +609,9 @@
                 <text id="decode-lcd-code" x="298" y="29" text-anchor="end" fill="#04131e" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">0CB-000003</text>
                 <!-- Neighboring stock version rows -->
                 <text x="22" y="51" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">18-02 DSP</text>
-                <text x="298" y="51" text-anchor="end" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">V02-05</text>
+                <text id="decode-lcd-dsp" x="298" y="51" text-anchor="end" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">V02-05</text>
                 <text x="22" y="71" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">18-03 PANEL</text>
-                <text x="298" y="71" text-anchor="end" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">V01-01</text>
+                <text id="decode-lcd-panel" x="298" y="71" text-anchor="end" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">V01-01</text>
               </svg>
             </figure>
             <div class="flash-decode-hint small muted">

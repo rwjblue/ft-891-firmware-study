@@ -183,6 +183,72 @@ export async function captureFramPass(
 }
 
 /**
+ * Parse a stock FT-891 `VERAH065H;` reply:
+ *   `VER MV01-10 DSP02-05 LCD01-01;`
+ * Returns `{ main, dsp, panel, raw }` or `null` if not a valid VER reply.
+ */
+export function parseVerReply(rawLine) {
+  const s = String(rawLine || "").trim();
+  const m = /^VER\s+MV(\d{2}-\d{2})\s+DSP(\d{2}-\d{2})\s+LCD(\d{2}-\d{2});?$/i.exec(s);
+  if (!m) return null;
+  return {
+    main: m[1],
+    dsp: m[2],
+    panel: m[3],
+    raw: s.endsWith(";") ? s : `${s};`,
+  };
+}
+
+/**
+ * Query read-only radio identity & board versions over an already-open normal
+ * CAT transport (`ID;`, `VERAH065H;`, `VS;`). Never mutates radio state.
+ */
+export async function queryRadioVersionsOverCat(transport, { timeoutMs = 600 } = {}) {
+  const enc = new TextEncoder();
+  let idReply = "";
+  let verReply = "";
+  let ver = null;
+  let vsReply = "";
+  if (typeof transport?.readAsciiReply === "function") {
+    try {
+      transport.clearInput?.();
+      await transport.send(enc.encode("ID;"));
+      idReply = (await transport.readAsciiReply(timeoutMs)) || "";
+    } catch {
+      /* non-fatal */
+    }
+    try {
+      transport.clearInput?.();
+      await transport.send(enc.encode("VERAH065H;"));
+      verReply = (await transport.readAsciiReply(timeoutMs)) || "";
+      ver = parseVerReply(verReply);
+    } catch {
+      /* non-fatal */
+    }
+    try {
+      transport.clearInput?.();
+      await transport.send(enc.encode("VS;"));
+      const rawVs = (await transport.readAsciiReply(timeoutMs)) || "";
+      if (rawVs && rawVs !== "?;") {
+        vsReply = rawVs;
+      }
+    } catch {
+      /* non-fatal */
+    }
+    transport.clearInput?.();
+  }
+  const radioIdentity = [idReply, ver?.raw || "", vsReply].filter(Boolean).join(" ");
+  return {
+    idReply,
+    verReply,
+    ver,
+    vsReply,
+    radioIdentity,
+    inspectedAt: Date.now(),
+  };
+}
+
+/**
  * Perform a complete dual-pass read-only FRAM backup over normal Enhanced USB CAT
  * and verify both passes match byte-for-byte with valid signatures & alignment.
  */
@@ -195,23 +261,10 @@ export async function captureVerifiedFramBackup(
   log(`Opening Enhanced CAT port at ${baud} baud (8-N-${stopBits}, read-only SPR)…`, "dim");
   await transport.open(baud);
   try {
-    // Best-effort read-only radio identity snapshot to associate backup with this unit
-    let radioIdentity = "";
-    if (typeof transport.readAsciiReply === "function") {
-      try {
-        transport.clearInput();
-        await transport.send(new TextEncoder().encode("ID;"));
-        const idReply = await transport.readAsciiReply(400);
-        await transport.send(new TextEncoder().encode("VS;"));
-        const vsReply = await transport.readAsciiReply(400);
-        const parts = [idReply, vsReply && vsReply !== "?;" ? vsReply : ""].filter(Boolean);
-        radioIdentity = parts.join(" ");
-        if (radioIdentity) log(`Radio CAT identity: ${radioIdentity}`, "dim");
-      } catch {
-        /* non-fatal; proceed to SPR capture */
-      }
-      transport.clearInput();
-    }
+    // Best-effort read-only radio identity & board-version snapshot (ID; VERAH065H; VS;)
+    const radioVersions = await queryRadioVersionsOverCat(transport, { timeoutMs: 500 });
+    const radioIdentity = radioVersions.radioIdentity;
+    if (radioIdentity) log(`Radio CAT snapshot: ${radioIdentity}`, "dim");
 
     log("Pass 1/2: reading 32,768 bytes (16,384 SPR pairs) — keep radio idle…", "dim");
     const pass1 = await captureFramPass(transport, {
@@ -248,6 +301,7 @@ export async function captureVerifiedFramBackup(
       baud,
       stopBits,
       radioIdentity,
+      radioVersions,
       pass1CapturedAt,
       pass2CapturedAt,
       capturedAt: pass2CapturedAt,

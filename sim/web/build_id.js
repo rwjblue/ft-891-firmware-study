@@ -649,6 +649,7 @@ export function buildArtifactManifest({
   customPatchNames = [],
   boards = {},
   radioBackup = null,
+  detectedRadio = null,
   bundleFiles = null,
   shareUrl = "",
 }) {
@@ -680,6 +681,7 @@ export function buildArtifactManifest({
           };
     }),
     boards,
+    ...(detectedRadio ? { detectedRadio } : {}),
     ...(radioBackup ? { radioBackup } : {}),
     ...(Array.isArray(bundleFiles) ? { bundleFiles } : {}),
     shareUrl,
@@ -710,6 +712,7 @@ export function buildFirmwareBundleFiles({
   customPatches = [],
   boards = {},
   latestBackup = null,
+  radioVersions = null,
   shareUrl = "",
 }) {
   const tag = code && code !== "V01-10" ? code : "stock";
@@ -778,6 +781,16 @@ export function buildFirmwareBundleFiles({
     });
   }
 
+  const effectiveRadio = radioVersions || latestBackup?.radioVersions || null;
+  const detectedRadioSummary =
+    effectiveRadio && (effectiveRadio.ver || effectiveRadio.vsReply || effectiveRadio.idReply)
+      ? {
+          ...(effectiveRadio.idReply ? { idReply: effectiveRadio.idReply } : {}),
+          ...(effectiveRadio.ver ? { ver: effectiveRadio.ver } : {}),
+          ...(effectiveRadio.vsReply ? { vsReply: effectiveRadio.vsReply } : {}),
+        }
+      : null;
+
   const manifestPaths = ["manifest.json", "README.txt", ...files.map((f) => f.name)];
   const manifest = buildArtifactManifest({
     code,
@@ -789,6 +802,7 @@ export function buildFirmwareBundleFiles({
     custom: customPatches.length > 0,
     customPatchNames,
     boards: boardsSummary,
+    detectedRadio: detectedRadioSummary,
     radioBackup: radioBackupSummary,
     bundleFiles: manifestPaths,
     shareUrl,

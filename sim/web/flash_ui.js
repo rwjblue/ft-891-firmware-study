@@ -38,6 +38,7 @@ import {
 import {
   WebSerialCatTransport,
   captureVerifiedFramBackup,
+  queryRadioVersionsOverCat,
 } from "./fram_backup.js";
 import {
   buildArtifactManifest,
@@ -55,6 +56,326 @@ const BOARD_ENTRY = Object.freeze({
     "PANEL entry (19200 baud, 8-N-2): rear PGM switch RIGHT (normal); hold [PWR/LOCK] + [BAND] + [FAST] while turning supply ON (TX/BUSY LED glows orange).",
   dsp: 'DSP entry (38400 baud, 8-N-2): rear PGM switch RIGHT (normal); hold [PWR/LOCK] + [F] + [C] while turning supply ON (display reads "DSP WRITE MODE").',
 });
+
+export const STOCK_BOARD_VERSIONS = Object.freeze({
+  main: "01-10",
+  panel: "01-01",
+  dsp: "02-05",
+});
+
+const BOARD_ORDER = Object.freeze(["main", "panel", "dsp"]);
+
+function modTouchesBoard(modEntry, board) {
+  if (!modEntry || !Array.isArray(modEntry.boards)) return false;
+  return modEntry.boards.some((b) => String(b).toLowerCase() === board);
+}
+
+function extractBoardRadioState(radioVersions, byId) {
+  let parsedVs = null;
+  if (radioVersions?.vsReply) {
+    try {
+      const p = parseVsReply(radioVersions.vsReply);
+      if (p?.supported) parsedVs = p;
+    } catch {
+      /* ignore malformed VS reply */
+    }
+  }
+  const perBoard = radioVersions?.boardStates || null;
+  const result = {};
+  for (const board of BOARD_ORDER) {
+    if (perBoard && perBoard[board]) {
+      result[board] = { ...perBoard[board] };
+      continue;
+    }
+    const installedBoardMods = parsedVs
+      ? (parsedVs.modIds || []).filter((id) => modTouchesBoard(byId.get(id), board))
+      : [];
+    const installedVersion = radioVersions?.ver?.[board] || null;
+    result[board] = {
+      installedVersion,
+      inspected: Boolean(installedVersion || parsedVs),
+      hadKnownPatch: installedBoardMods.length > 0 || Boolean(board === "main" && parsedVs),
+      hadUnknownCustomPatch: Boolean(parsedVs?.custom && board !== "main"),
+      writtenThisSession: false,
+    };
+  }
+  return { boards: result };
+}
+
+/**
+ * Invalidate only the board being written while preserving pending update or
+ * revert requirements on untouched boards. Marks the written board as modified
+ * in this session so subsequent plans never treat it as unmodified stock.
+ */
+export function invalidateRadioVersionsForBoard(
+  radioVersions,
+  writtenBoard,
+  catalog = PATCH_CATALOG
+) {
+  const byId = new Map((catalog || []).map((m) => [m.id, m]));
+  const { boards } = extractBoardRadioState(radioVersions, byId);
+  if (boards[writtenBoard]) {
+    boards[writtenBoard] = {
+      installedVersion: null,
+      inspected: false,
+      hadKnownPatch: false,
+      hadUnknownCustomPatch: false,
+      writtenThisSession: true,
+    };
+  }
+  return {
+    ...(radioVersions || {}),
+    ver: {
+      main: boards.main.installedVersion,
+      panel: boards.panel.installedVersion,
+      dsp: boards.dsp.installedVersion,
+    },
+    vsReply: writtenBoard === "main" ? "" : radioVersions?.vsReply || "",
+    boardStates: boards,
+  };
+}
+
+/**
+ * Update per-board state after a live flash completes cleanly. Flashing an
+ * unmodified stock image clears pending revert requirements for that board;
+ * flashing a patched image records that the board now carries a patch.
+ */
+export function recordBoardWriteSuccess(
+  radioVersions,
+  writtenBoard,
+  { modified = true } = {},
+  catalog = PATCH_CATALOG
+) {
+  const byId = new Map((catalog || []).map((m) => [m.id, m]));
+  const { boards } = extractBoardRadioState(radioVersions, byId);
+  if (boards[writtenBoard]) {
+    boards[writtenBoard] = modified
+      ? {
+          installedVersion: STOCK_BOARD_VERSIONS[writtenBoard],
+          inspected: true,
+          hadKnownPatch: true,
+          hadUnknownCustomPatch: false,
+          writtenThisSession: true,
+        }
+      : {
+          installedVersion: STOCK_BOARD_VERSIONS[writtenBoard],
+          inspected: true,
+          hadKnownPatch: false,
+          hadUnknownCustomPatch: false,
+          writtenThisSession: false,
+        };
+  }
+  return {
+    ...(radioVersions || {}),
+    ver: {
+      main: boards.main.installedVersion,
+      panel: boards.panel.installedVersion,
+      dsp: boards.dsp.installedVersion,
+    },
+    boardStates: boards,
+  };
+}
+
+/**
+ * Merge a fresh normal-mode CAT inspection snapshot with prior session state.
+ * MAIN is refreshed authoritatively from the new `VS;` / `VER` reply, while
+ * PANEL and DSP preserve any un-reverted patch/write state from earlier in the
+ * session (since MAIN's `VS;` cannot prove an untouched PANEL/DSP is stock).
+ */
+export function mergeRadioVersionsSnapshot(
+  prevRadioVersions,
+  nextSnap,
+  catalog = PATCH_CATALOG
+) {
+  if (!nextSnap) return prevRadioVersions || null;
+  if (!prevRadioVersions) return nextSnap;
+  const byId = new Map((catalog || []).map((m) => [m.id, m]));
+  const prev = extractBoardRadioState(prevRadioVersions, byId).boards;
+  const next = extractBoardRadioState(nextSnap, byId).boards;
+  const merged = {
+    main: { ...next.main },
+    panel: {
+      ...next.panel,
+      hadKnownPatch: Boolean(next.panel.hadKnownPatch || prev.panel.hadKnownPatch),
+      hadUnknownCustomPatch: Boolean(
+        next.panel.hadUnknownCustomPatch || prev.panel.hadUnknownCustomPatch
+      ),
+      writtenThisSession: Boolean(prev.panel.writtenThisSession),
+    },
+    dsp: {
+      ...next.dsp,
+      hadKnownPatch: Boolean(next.dsp.hadKnownPatch || prev.dsp.hadKnownPatch),
+      hadUnknownCustomPatch: Boolean(
+        next.dsp.hadUnknownCustomPatch || prev.dsp.hadUnknownCustomPatch
+      ),
+      writtenThisSession: Boolean(prev.dsp.writtenThisSession),
+    },
+  };
+  return {
+    ...nextSnap,
+    boardStates: merged,
+  };
+}
+
+/**
+ * Compute an ordered board-by-board flashing plan from the selected stack,
+ * prepared images (if firmware is loaded), and detected radio versions (if
+ * inspected over CAT during Backup or Version Decoder).
+ */
+export function computeFlashingPlan({
+  mode = "patched",
+  selectedIds = [],
+  customPatches = [],
+  embedBuildVersion = true,
+  prepared = null,
+  radioVersions = null,
+  catalog = PATCH_CATALOG,
+} = {}) {
+  const byId = new Map((catalog || []).map((m) => [m.id, m]));
+  const activeIds =
+    mode === "patched"
+      ? Array.from(selectedIds || []).filter((id) => byId.has(id))
+      : [];
+  const activeCustoms = mode === "patched" ? Array.from(customPatches || []) : [];
+  const hasModsOrCustom = activeIds.length > 0 || activeCustoms.length > 0;
+  const { boards: boardStates } = extractBoardRadioState(radioVersions, byId);
+
+  const steps = [];
+  for (const board of BOARD_ORDER) {
+    const targetVersion = STOCK_BOARD_VERSIONS[board];
+    const bState = boardStates[board];
+    const currentVersion = bState.installedVersion;
+    const stockNeedsUpgrade = Boolean(currentVersion && currentVersion !== targetVersion);
+    const hadKnownBoardPatch = Boolean(bState.hadKnownPatch);
+    const hadUnknownCustomBoardPatch = Boolean(bState.hadUnknownCustomPatch);
+    const writtenThisSession = Boolean(bState.writtenThisSession);
+
+    let modifiedByStack = false;
+    let patchLabels = [];
+    const preparedBoard = prepared?.boards?.[board] || null;
+    if (preparedBoard) {
+      modifiedByStack = Boolean(preparedBoard.modified);
+      patchLabels = (preparedBoard.appliedPatches || []).map(
+        (id) => byId.get(id)?.shortName || id
+      );
+    } else if (mode === "patched") {
+      const matchingCatalog = activeIds.filter((id) => modTouchesBoard(byId.get(id), board));
+      const matchingCustom = activeCustoms.filter((cp) => Boolean(cp?.doc?.targets?.[board]));
+      patchLabels = [
+        ...matchingCatalog.map((id) => byId.get(id)?.shortName || id),
+        ...matchingCustom.map((cp) => cp.name || "custom patch"),
+      ];
+      if (board === "main" && embedBuildVersion && hasModsOrCustom) {
+        patchLabels.push("build-version");
+      }
+      modifiedByStack = patchLabels.length > 0;
+    }
+
+    let required = false;
+    let action = "skip";
+    let reason = "";
+
+    if (modifiedByStack) {
+      required = true;
+      action = "patch";
+      const preview =
+        patchLabels.length <= 2
+          ? patchLabels.join(", ")
+          : `${patchLabels.slice(0, 2).join(", ")} +${patchLabels.length - 2} more`;
+      reason = stockNeedsUpgrade
+        ? `Update V${currentVersion} → V${targetVersion} + patch (${preview})`
+        : `Patched (${preview})`;
+    } else if (stockNeedsUpgrade) {
+      required = true;
+      action = "update-stock";
+      reason = `Update stock V${currentVersion} → V${targetVersion}`;
+    } else if (hadKnownBoardPatch) {
+      required = true;
+      action = "revert-stock";
+      reason = `Revert to stock V${targetVersion} (removing previous patch)`;
+    } else if (writtenThisSession) {
+      required = true;
+      action = "revert-stock";
+      reason = `Modified earlier in this session — reflash stock V${targetVersion} to revert`;
+    } else if (hadUnknownCustomBoardPatch) {
+      if (mode === "stock") {
+        required = true;
+        action = "revert-stock";
+        reason = `Previous build had custom patch(es) — restore stock V${targetVersion} if it touched ${board.toUpperCase()}`;
+      } else {
+        required = false;
+        action = "optional";
+        reason = `Previous build had custom patch(es) — reflash stock V${targetVersion} if it touched ${board.toUpperCase()}`;
+      }
+    } else if (mode === "stock" && !bState.inspected) {
+      if (board === "main" || board === "panel") {
+        required = true;
+        action = "restore-stock";
+        reason = `Restore stock V${targetVersion} (run Backup tab first to auto-detect)`;
+      } else {
+        required = false;
+        action = "optional";
+        reason = `Optional — only needed if DSP was modified or older than V${targetVersion}`;
+      }
+    } else {
+      required = false;
+      action = "skip";
+      reason = currentVersion
+        ? `Up to date (V${currentVersion} stock) — skip`
+        : "Unchanged by your mods — skip";
+    }
+
+    steps.push({
+      board,
+      required,
+      action,
+      reason,
+      installedVersion: currentVersion,
+      targetVersion,
+      patchCount: patchLabels.length,
+    });
+  }
+
+  let stepNum = 0;
+  for (const s of steps) {
+    s.stepIndex = s.required ? ++stepNum : null;
+  }
+  const requiredBoards = steps.filter((s) => s.required).map((s) => s.board);
+  return { steps, requiredBoards };
+}
+
+/**
+ * Check whether a recorded per-board run entry (`{ status, sha256 }`) applies
+ * to the currently prepared image digest and current Dry Run / Live mode.
+ */
+export function resolveBoardRunStatus(runEntry, currentSha256 = "") {
+  if (!runEntry || typeof runEntry !== "object" || !runEntry.status) return "";
+  if (runEntry.status === "flashed" && !currentSha256) return "";
+  if (runEntry.sha256 !== String(currentSha256 || "")) return "";
+  return runEntry.status;
+}
+
+/**
+ * Plain-English transition guidance when moving between boards during a
+ * multi-board flash (highlighting the rear PGM switch safety transition).
+ */
+export function describeBoardTransition(prevBoard, nextBoard, allDone = false) {
+  if (allDone) {
+    if (prevBoard === "main") {
+      return "All required boards complete! Power OFF, slide the rear PGM switch back RIGHT (normal), then power ON normally to verify Menu 18-01.";
+    }
+    return "All required boards complete! Confirm rear PGM switch is RIGHT (normal), then power cycle the radio to verify Menu 18-01.";
+  }
+  if (!nextBoard) return "";
+  const nextLabel = nextBoard.toUpperCase();
+  if (prevBoard === "main" && nextBoard !== "main") {
+    return `Step complete! Before flashing ${nextLabel}: power OFF and slide the rear PGM switch back RIGHT (normal), then enter ${nextLabel} mode.`;
+  }
+  if (prevBoard && prevBoard !== "main" && nextBoard === "main") {
+    return `Step complete! Before flashing MAIN: power OFF and slide the rear PGM switch LEFT, then turn supply ON.`;
+  }
+  return `Step complete! Power OFF and put the radio into ${nextLabel} entry mode for the next step.`;
+}
 
 export const UNCERTAIN_WRITE_STORAGE_KEY = "ft891-flash-uncertain-write";
 
@@ -373,6 +694,13 @@ function initFlashUi() {
     embedBuildVersion: Boolean(initial.embedBuildVersion),
     embedExplicitlySet: initial.embedExplicitlySet ?? false,
     target: initial.target, // "main" | "panel" | "dsp"
+    manualTargetOverride: Boolean(
+      new URLSearchParams(globalThis.location?.search || "").has("target")
+    ),
+    boardRunStatus: { main: null, panel: null, dsp: null },
+    lastCompletedBoard: "",
+    lastPlan: null,
+    radioVersions: null,
     stockMain: null,
     stockPanel: null,
     stockDsp: null,
@@ -514,6 +842,7 @@ function initFlashUi() {
           state.selectedIds = new Set(preset.patchIds);
           state.missingCustomPatch = false;
           state.queryError = "";
+          state.manualTargetOverride = false;
           if (!state.embedExplicitlySet) {
             state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
               preset.patchIds,
@@ -580,6 +909,7 @@ function initFlashUi() {
           );
           state.selectedIds = res.nextIds;
           state.queryError = "";
+          state.manualTargetOverride = false;
           if (!state.embedExplicitlySet) {
             state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
               Array.from(state.selectedIds),
@@ -694,24 +1024,190 @@ function initFlashUi() {
     });
   }
 
-  function renderTargetControls() {
-    for (const t of ["main", "panel", "dsp"]) {
+  function renderRadioSnapshotBar() {
+    const bar = $("radio-snapshot-bar");
+    bar.replaceChildren();
+    const rv = state.radioVersions;
+    if (!rv || (!rv.ver && !rv.vsReply && !rv.idReply)) {
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    const title = document.createElement("div");
+    title.className = "small muted flash-eyebrow";
+    title.textContent = "Detected Radio Versions (used to plan which boards need flashing)";
+    const pills = document.createElement("div");
+    pills.className = "flash-fw-pills";
+    let mainText = rv.boardStates?.main?.writtenThisSession
+      ? "MAIN: modified in this session (re-inspect to refresh)"
+      : rv.ver?.main
+        ? `MAIN: V${rv.ver.main} (Stock)`
+        : "MAIN: detected";
+    if (rv.vsReply) {
+      try {
+        const vs = parseVsReply(rv.vsReply);
+        if (vs.supported) {
+          mainText = `MAIN: ${vs.code} (${vs.modIds.length} ${vs.modIds.length === 1 ? "mod" : "mods"})`;
+        }
+      } catch {
+        /* fallback */
+      }
+    }
+    const items = [
+      { text: mainText, ok: !rv.boardStates?.main?.writtenThisSession },
+      ...(rv.ver?.panel
+        ? [{ text: `PANEL: V${rv.ver.panel}`, ok: rv.ver.panel === STOCK_BOARD_VERSIONS.panel }]
+        : rv.boardStates?.panel?.writtenThisSession
+          ? [{ text: "PANEL: modified in this session", ok: false }]
+          : []),
+      ...(rv.ver?.dsp
+        ? [{ text: `DSP: V${rv.ver.dsp}`, ok: rv.ver.dsp === STOCK_BOARD_VERSIONS.dsp }]
+        : rv.boardStates?.dsp?.writtenThisSession
+          ? [{ text: "DSP: modified in this session", ok: false }]
+          : []),
+    ];
+    for (const it of items) {
+      const sp = document.createElement("span");
+      sp.className = it.ok ? "fw-pill ok" : "fw-pill";
+      sp.textContent = it.text;
+      pills.appendChild(sp);
+    }
+    bar.append(title, pills);
+  }
+
+  function syncSelectedBoardArtifactUi() {
+    const board = state.prepared?.boards?.[state.target] || null;
+    const ext = state.target === "dsp" ? "dat" : "bin";
+    $("btn-download-bin").textContent = `Download ${state.target.toUpperCase()} (.${ext})`;
+    // Always bind live-write confirmation to the exact current prepared bytes.
+    const digestKey = board ? formatExpectedDigest(state.target, board.sha256) : "";
+    if (digestKey !== state.lastConfirmedDigest) {
+      $("chk-confirm-erase").checked = false;
+      state.lastConfirmedDigest = digestKey;
+    }
+    $("live-write-confirm-digest").textContent = digestKey || "No prepared image for selected board";
+    if (board) {
+      $("prepared-sha256").textContent = `${board.sha256} (${board.modified ? "patched" : "stock"})`;
+      $("btn-download-bin").disabled = false;
+      $("btn-download-manifest").disabled = false;
+    } else {
+      $("prepared-sha256").textContent = state.preparedError
+        ? "Fix stack error above"
+        : `Load stock ${state.target.toUpperCase()} firmware to prepare`;
+      $("btn-download-bin").disabled = true;
+      $("btn-download-manifest").disabled = true;
+    }
+  }
+
+  function renderFlashingPlan() {
+    const plan = computeFlashingPlan({
+      mode: state.mode,
+      selectedIds: state.selectedIds,
+      customPatches: state.customPatches,
+      embedBuildVersion: state.embedBuildVersion,
+      prepared: state.prepared,
+      radioVersions: state.radioVersions,
+    });
+    state.lastPlan = plan;
+
+    const prevTarget = state.target;
+    if (
+      !state.manualTargetOverride &&
+      plan.requiredBoards.length > 0 &&
+      !plan.requiredBoards.includes(state.target)
+    ) {
+      state.target = plan.requiredBoards[0];
+    }
+    if (state.target !== prevTarget) {
+      syncSelectedBoardArtifactUi();
+    }
+
+    const totalReq = plan.requiredBoards.length;
+    const isDryRunMode = Boolean($("chk-dry-run")?.checked);
+    const runStatusFor = (b) =>
+      resolveBoardRunStatus(state.boardRunStatus[b], state.prepared?.boards?.[b]?.sha256 || "");
+    const isBoardComplete = (b) => {
+      const st = runStatusFor(b);
+      return isDryRunMode ? Boolean(st) : st === "flashed";
+    };
+    const doneReq = plan.requiredBoards.filter(isBoardComplete).length;
+    const summaryEl = $("flash-plan-summary");
+    if (totalReq === 0) {
+      summaryEl.textContent = "All boards up to date";
+      summaryEl.className = "fw-pill ok";
+    } else {
+      const seq = plan.requiredBoards.map((b) => b.toUpperCase()).join(" → ");
+      summaryEl.textContent =
+        doneReq > 0
+          ? `${doneReq}/${totalReq} complete (${seq})`
+          : `${totalReq} ${totalReq === 1 ? "board" : "boards"} to flash: ${seq}`;
+      summaryEl.className = doneReq === totalReq ? "fw-pill ok" : "fw-pill";
+    }
+
+    for (const step of plan.steps) {
+      const t = step.board;
       const btn = $(`target-${t}`);
       const active = state.target === t;
+      const runState = runStatusFor(t);
       btn.classList.toggle("active", active);
+      btn.classList.toggle("is-optional", !step.required);
+      btn.classList.toggle("is-done", Boolean(runState));
       btn.setAttribute("aria-pressed", String(active));
-      const dot = $(`target-badge-${t}`);
-      const mod = Boolean(state.prepared?.boards?.[t]?.modified);
-      dot.classList.toggle("hidden", !mod);
-      dot.textContent = mod ? "●" : "";
+
+      const numEl = $(`plan-step-num-${t}`);
+      numEl.textContent = step.required ? `Step ${step.stepIndex} of ${totalReq}` : "Optional";
+
+      const badge = $(`target-badge-${t}`);
+      if (runState === "flashed") {
+        badge.textContent = "Flashed ✓";
+        badge.className = "flash-plan-status is-ok";
+      } else if (runState === "dry-run") {
+        badge.textContent = "Dry Run ✓";
+        badge.className = "flash-plan-status is-dry";
+      } else if (step.required) {
+        badge.textContent = active ? "Selected" : "Required";
+        badge.className = "flash-plan-status is-req";
+      } else {
+        badge.textContent = "Skip";
+        badge.className = "flash-plan-status";
+      }
+
+      $(`plan-reason-${t}`).textContent = step.reason;
       const svgNode = $(`svg-node-${t}`);
       if (svgNode) {
         svgNode.classList.toggle("is-active", active);
       }
     }
+
+    const banner = $("flash-transition-banner");
+    const msgEl = $("flash-transition-msg");
+    const nextBtn = $("btn-next-board");
+    const nextPending = plan.requiredBoards.find((b) => !isBoardComplete(b)) || null;
+    if (state.lastCompletedBoard && isBoardComplete(state.lastCompletedBoard)) {
+      if (!nextPending) {
+        msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, null, true);
+        nextBtn.classList.add("hidden");
+        banner.classList.remove("hidden");
+      } else if (nextPending !== state.target) {
+        msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, nextPending, false);
+        nextBtn.textContent = `Next Step: ${nextPending.toUpperCase()} →`;
+        nextBtn.dataset.nextBoard = nextPending;
+        nextBtn.classList.remove("hidden");
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    } else {
+      banner.classList.add("hidden");
+    }
+
     $("entry-instructions").textContent = BOARD_ENTRY[state.target];
     $("chk-readback").disabled = state.target === "dsp" || $("chk-dry-run").checked;
     updateActionControls();
+  }
+
+  function renderTargetControls() {
+    renderFlashingPlan();
   }
 
   function syncBuildInfo() {
@@ -805,29 +1301,11 @@ function initFlashUi() {
       boardSummaryEl.appendChild(pill);
     }
 
-    const board = state.prepared?.boards?.[state.target] || null;
-    const ext = state.target === "dsp" ? "dat" : "bin";
-    $("btn-download-bin").textContent = `Download ${state.target.toUpperCase()} (.${ext})`;
-    // Always bind live-write confirmation to the exact current prepared bytes.
-    const digestKey = board ? formatExpectedDigest(state.target, board.sha256) : "";
-    if (digestKey !== state.lastConfirmedDigest) {
-      $("chk-confirm-erase").checked = false;
-      state.lastConfirmedDigest = digestKey;
-    }
-    $("live-write-confirm-digest").textContent = digestKey || "No prepared image for selected board";
-    if (board) {
-      $("prepared-sha256").textContent = `${board.sha256} (${board.modified ? "patched" : "stock"})`;
-      $("btn-download-bin").disabled = false;
-      $("btn-download-manifest").disabled = false;
-    } else {
-      $("prepared-sha256").textContent = state.preparedError
-        ? "Fix stack error above"
-        : `Load stock ${state.target.toUpperCase()} firmware to prepare`;
-      $("btn-download-bin").disabled = true;
-      $("btn-download-manifest").disabled = true;
-    }
+    // Re-evaluate plan first so auto-selected target reflects the new stack
+    renderFlashingPlan();
+    syncSelectedBoardArtifactUi();
     renderBundleSummaryHint();
-    renderTargetControls();
+    updateActionControls();
   }
 
   // Lazy-loaded bundled build-version template patch (Menu 18-01 / 0x71 / CAT VS;)
@@ -1082,6 +1560,8 @@ function initFlashUi() {
     }
     const latest = backups[0];
     state.latestBackup = latest;
+    // Keep historical backup radioVersions as backup metadata only; never treat
+    // a past session's pre-flash snapshot as live radio state for skipping boards.
     renderBundleSummaryHint();
     if (latest.sessionOnly) {
       badge.textContent = latest.downloaded ? "Downloaded" : "Download .bin!";
@@ -1201,6 +1681,11 @@ function initFlashUi() {
         },
       });
       const saved = await saveFramBackup(result);
+      if (result.radioVersions) {
+        state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, result.radioVersions);
+        renderRadioSnapshotBar();
+        renderPreparedArtifact();
+      }
       if (saved) {
         $("fram-status-msg").textContent =
           `Verified 2-pass radio backup saved locally in browser (SHA-256 ${result.sha256.slice(0, 16)}…). Download Pass 1 & Pass 2 below to keep offline copies.`;
@@ -1216,6 +1701,7 @@ function initFlashUi() {
           arenaUsedBytes: result.arenaUsedBytes,
           baud: result.baud,
           radioIdentity: result.radioIdentity,
+          radioVersions: result.radioVersions || null,
           capturedAt: result.capturedAt,
           downloaded: false,
           sessionOnly: true,
@@ -1412,21 +1898,38 @@ function initFlashUi() {
       const transport = new WebSerialCatTransport(port, { stopBits: 2 });
       await transport.open(baud);
       try {
-        await transport.send(new TextEncoder().encode("VS;"));
-        const reply = await transport.readAsciiReply(1200);
-        if (!reply) throw new Error("No CAT reply to VS; (confirm normal mode and CAT baud)");
-        const parsed = parseVsReply(reply);
-        if (parsed.supported) {
-          $("decode-input").value = reply;
-          decodeUserInput(reply);
+        const snap = await queryRadioVersionsOverCat(transport, { timeoutMs: 1200 });
+        if (!snap.vsReply && !snap.ver && !snap.idReply) {
+          throw new Error("No CAT reply (confirm normal mode, PGM RIGHT, and CAT baud matching Menu 05-06)");
+        }
+        state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, snap);
+        renderRadioSnapshotBar();
+        renderPreparedArtifact();
+        if (snap.ver) {
+          $("decode-lcd-dsp").textContent = `V${snap.ver.dsp}`;
+          $("decode-lcd-panel").textContent = `V${snap.ver.panel}`;
+        }
+        if (snap.vsReply) {
+          const parsed = parseVsReply(snap.vsReply);
+          if (parsed.supported) {
+            $("decode-input").value = snap.vsReply;
+            decodeUserInput(snap.vsReply);
+            return;
+          }
+        }
+        if (snap.ver) {
+          $("decode-input").value = snap.ver.raw;
+          renderDecodedResult({
+            date: "2022-12-01",
+            modIds: [],
+            custom: false,
+            canonicalCode: `V${snap.ver.main}`,
+            commitSuffix: `DSP V${snap.ver.dsp} · PANEL V${snap.ver.panel}`,
+          });
           return;
         }
-        // Fallback to VERAH065H; to identify stock 01-10
-        await transport.send(new TextEncoder().encode("VERAH065H;"));
-        const verReply = await transport.readAsciiReply(1200);
         $("decode-error").textContent =
-          `Radio does not implement VS; (${verReply ? `VER reply: ${verReply}` : "stock or pre-VS build"}). ` +
-          `Check Menu 18-01 MAIN manually and enter the code above.`;
+          `Radio replied (${snap.idReply || "CAT active"}) without VS; or VER version info. Check Menu 18-01 MAIN manually and enter the code below.`;
         $("decode-error").classList.remove("hidden");
       } finally {
         await transport.close();
@@ -1496,7 +1999,7 @@ function initFlashUi() {
 
     // Snapshot immutable transfer payload before any async work begins.
     const boardSnapshot = board
-      ? { bytes: new Uint8Array(board.bytes), sha256: board.sha256 }
+      ? { bytes: new Uint8Array(board.bytes), sha256: board.sha256, modified: Boolean(board.modified) }
       : null;
     const expected = boardSnapshot ? formatExpectedDigest(target, boardSnapshot.sha256) : "";
 
@@ -1518,6 +2021,14 @@ function initFlashUi() {
       const ui = buildSafeFlashUi(appendLog, setProgress);
       if (!dryRun) {
         liveWriteArmed = true;
+        // Clear any prior completion for this board and invalidate only this
+        // board in radioVersions before erasing/writing so a failed retry never
+        // retains "Flashed ✓" and untouched boards keep pending work.
+        state.boardRunStatus[target] = null;
+        if (state.lastCompletedBoard === target) state.lastCompletedBoard = "";
+        state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
+        renderRadioSnapshotBar();
+        renderFlashingPlan();
         writeUncertainWrite({
           target,
           sha256: boardSnapshot?.sha256 || "",
@@ -1545,7 +2056,17 @@ function initFlashUi() {
       if (liveWriteArmed) {
         clearUncertainWrite();
         renderUncertainWriteBanner();
+        state.radioVersions = recordBoardWriteSuccess(state.radioVersions, target, {
+          modified: Boolean(boardSnapshot?.modified),
+        });
+        renderRadioSnapshotBar();
       }
+      state.boardRunStatus[target] = {
+        status: dryRun ? "dry-run" : "flashed",
+        sha256: boardSnapshot?.sha256 || "",
+      };
+      state.lastCompletedBoard = target;
+      renderPreparedArtifact();
       setProgress(1, "Complete");
       appendLog("DONE.", "ok");
     } catch (err) {
@@ -1653,11 +2174,13 @@ function initFlashUi() {
     state.mode = "stock";
     state.missingCustomPatch = false;
     state.queryError = "";
+    state.manualTargetOverride = false;
     renderAllPreparation();
   });
   $("flash-mode-patched").addEventListener("click", () => {
     state.mode = "patched";
     state.queryError = "";
+    state.manualTargetOverride = false;
     if (!state.embedExplicitlySet) {
       state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
         Array.from(state.selectedIds),
@@ -1699,6 +2222,7 @@ function initFlashUi() {
   for (const t of ["main", "panel", "dsp"]) {
     const selectTarget = () => {
       state.target = t;
+      state.manualTargetOverride = true;
       renderPreparedArtifact();
     };
     $(`target-${t}`).addEventListener("click", selectTarget);
@@ -1713,6 +2237,14 @@ function initFlashUi() {
       });
     }
   }
+  $("btn-next-board").addEventListener("click", () => {
+    const next = $("btn-next-board").dataset.nextBoard;
+    if (next === "main" || next === "panel" || next === "dsp") {
+      state.target = next;
+      state.manualTargetOverride = true;
+      renderPreparedArtifact();
+    }
+  });
 
   function buildCommitsMetadata() {
     const repoVersions = state.changelogIndex?.repoVersions || {};
@@ -1763,6 +2295,7 @@ function initFlashUi() {
       customPatches: state.mode === "patched" ? state.customPatches : [],
       boards: state.prepared.boards || {},
       latestBackup: includedBackup,
+      radioVersions: state.radioVersions,
       shareUrl,
     });
     const zipBytes = createZipArchive(entries);
@@ -1863,7 +2396,7 @@ function initFlashUi() {
 
   $("chk-dry-run").addEventListener("change", () => {
     if ($("chk-dry-run").checked) $("chk-confirm-erase").checked = false;
-    updateActionControls();
+    renderFlashingPlan();
   });
   $("chk-confirm-erase").addEventListener("change", updateActionControls);
   $("btn-run-flash").addEventListener("click", executeFlash);
@@ -1907,6 +2440,7 @@ function initFlashUi() {
   $("btn-decode-apply").addEventListener("click", () => {
     if (!state.lastDecoded) return;
     state.queryError = "";
+    state.manualTargetOverride = false;
     const hasCustom = Boolean(state.lastDecoded.custom);
     if (state.lastDecoded.modIds.length === 0 && !hasCustom) {
       state.mode = "stock";
