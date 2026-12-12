@@ -43,7 +43,7 @@ address	size	kind	name	evidence	source	note
 0x11831560	2	ram	dsp_tx_passband_mode	cpu	tools/check_dsp_execution.py	Current TX mode cached by passband setup. On a change the runner stores the new mode before clearing history.
 0x11831562	20	ram	dsp_tx_passband_selectors	cpu	tools/check_dsp_execution.py	Ten halfwords initialized to 999. Setup caches the selected filter index. The runner stores the raw 0x55 word on a mismatch in modes 0/1/5.
 0x11831576	10	ram	dsp_tx_passband_state	cpu	tools/check_dsp_execution.py	Active TX filter: halfword section count followed by numerator and denominator pointers at 0x11831578 and 0x1183157c.
-0x11831580	128	ram	dsp_af_stage_clear_buf	cpu	tools/check_dsp_execution.py	128-byte TX passband history cleared by setup, resampler reset and mode changes in the runner. No selector-only clear before apply.
+0x11831580	128	ram	dsp_af_stage_clear_buf	cpu	tools/check_dsp_execution.py	128-byte history cleared by passband setup, resampler reset and mode changes, not selector changes alone. Apply updates two floats per section (at most 88 bytes in the seven filters).
 0x11831de8	544	ram	dsp_nb_history_buf	stock-binary	docs/dsp.md	544-byte IF Noise Blanker delay/history ring (0x11831de8..0x11832007) zeroed by dsp_nb_history_init.
 0x1183220e	20	ram	dsp_dvs_uart_notify_state	stock-binary	docs/dsp.md	20-byte DVS async 0xc7 notification flag/counter block shared by dsp_dvs_*, dsp_isr_int5, and dsp_uart0_cmd_task.
 0x11832228	8	ram	dsp_tx_baseband_fir_state	cpu	tools/check_dsp_execution.py	Eight bytes of TX baseband / AF FIR scratch cleared between the two staging index stores.
