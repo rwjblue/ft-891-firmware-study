@@ -78,11 +78,11 @@ jobs:
           mise run sim-script \
             --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
             --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
-            --script sim/script/examples/stock_smoke.sim.toml
-          mise run sim-script \
-            --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
-            --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
-            --script sim/script/examples/cw_width_return.sim.toml
+            --script sim/script/examples/stock_smoke.sim.toml \
+            --script sim/script/examples/cw_width_return.sim.toml \
+            --script sim/script/examples/stock_ssb_split.sim.toml \
+            --script sim/script/examples/stock_ssb_filters.sim.toml \
+            --script sim/script/examples/stock_data_memory.sim.toml
           mise run sim-script \
             --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
             --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \

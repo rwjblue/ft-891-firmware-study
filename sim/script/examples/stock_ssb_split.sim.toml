@@ -1,0 +1,155 @@
+# Stock MAIN 01-10 + PANEL 01-01, factory controls. No PTT in this journey.
+name = "Stock 20 m USB: quick split, listen and tune with TXW, swap A/B"
+
+[[step]]
+action = "boot"
+
+[[step]]
+label = "start on a 14.210 MHz USB station"
+action = "cat"
+cmd = "FA014210000;MD02;"
+
+[[step]]
+action = "assert_cat"
+cmd = "ST;"
+equals = "ST0;"
+
+[[step]]
+label = "open FUNCTION-1"
+action = "key_tap"
+key = "F"
+
+[[step]]
+label = "select SPL"
+action = "turn_multi"
+detents = 4
+step_ms = 60
+
+[[step]]
+label = "hold MULTI for quick split, 5 kHz up"
+action = "key_hold"
+key = "MULTI"
+
+[[step]]
+action = "assert_cat"
+cmd = "ST;"
+equals = "ST1;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FB;"
+equals = "FB014215000;"
+
+[[step]]
+label = "advance to FUNCTION-2"
+action = "key_tap"
+key = "F"
+
+[[step]]
+label = "scroll backwards to TXW"
+action = "turn_multi"
+detents = -3
+step_ms = 60
+
+[[step]]
+label = "assign transmit watch to soft key B"
+action = "key_hold"
+key = "B"
+
+[[step]]
+action = "snapshot_dsp"
+name = "before_watch"
+
+[[step]]
+label = "hold B to listen on the other frequency"
+action = "key_down"
+key = "B"
+
+[[step]]
+action = "step_ms"
+ms = 150
+
+[[step]]
+action = "assert_cat"
+cmd = "TS;"
+equals = "TS1;"
+
+[[step]]
+label = "fine-tune the watched VFO up 200 Hz"
+action = "turn_main_dial"
+steps = 20
+step_ms = 40
+
+[[step]]
+label = "still receiving USB, not transmitting"
+action = "assert_dsp"
+rx_mode_name = "USB"
+tx_active = false
+
+[[step]]
+action = "key_up"
+key = "B"
+
+[[step]]
+action = "step_ms"
+ms = 150
+
+[[step]]
+label = "watch did not command a transmit transition"
+action = "assert_dsp_commands"
+since = "before_watch"
+ops = [0x10]
+equals = []
+
+[[step]]
+label = "release ends watch, not split"
+action = "assert_cat"
+cmd = "TS;"
+equals = "TS0;"
+
+[[step]]
+action = "assert_cat"
+cmd = "ST;"
+equals = "ST1;"
+
+[[step]]
+label = "station remains on A"
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014210000;"
+
+[[step]]
+label = "only B moved during watch"
+action = "assert_cat"
+cmd = "FB;"
+equals = "FB014215200;"
+
+[[step]]
+label = "swap the two VFOs"
+action = "key_tap"
+key = "A/B"
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014215200;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FB;"
+equals = "FB014210000;"
+
+[[step]]
+label = "swap back to the station"
+action = "key_tap"
+key = "A/B"
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014210000;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FB;"
+equals = "FB014215200;"

@@ -1,0 +1,141 @@
+# Stock MAIN 01-10 + PANEL 01-01, factory FUNCTION cursors and dial steps.
+name = "Stock 40 m LSB: coarse and fine tuning, narrow filter and noise reduction"
+
+[[step]]
+action = "boot"
+
+[[step]]
+label = "start near a 40 m voice signal"
+action = "cat"
+cmd = "FA007185000;"
+
+[[step]]
+action = "assert_dsp"
+rx_mode_name = "LSB"
+dnr_level = 0
+
+[[step]]
+action = "key_tap"
+key = "FAST"
+
+[[step]]
+label = "tune up in 100 Hz steps"
+action = "turn_main_dial"
+steps = 12
+step_ms = 40
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA007186200;"
+
+[[step]]
+label = "return to normal tuning"
+action = "key_tap"
+key = "FAST"
+
+[[step]]
+label = "back off in 10 Hz steps"
+action = "turn_main_dial"
+steps = -8
+step_ms = 40
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA007186120;"
+
+[[step]]
+label = "normal SSB width before narrowing"
+action = "assert_cat"
+cmd = "SH0;"
+equals = "SH0014;"
+
+[[step]]
+action = "snapshot_dsp"
+name = "before_nar"
+
+[[step]]
+label = "open FUNCTION-1"
+action = "key_tap"
+key = "F"
+
+[[step]]
+label = "scroll backwards to NAR"
+action = "turn_multi"
+detents = -5
+step_ms = 60
+
+[[step]]
+action = "key_tap"
+key = "MULTI"
+
+[[step]]
+action = "assert_cat"
+cmd = "NA0;"
+equals = "NA01;"
+
+[[step]]
+label = "narrowing changes width even with manual WDH off"
+action = "assert_cat"
+cmd = "SH0;"
+equals = "SH0007;"
+
+[[step]]
+label = "MAIN sent the matching LSB width code"
+action = "assert_dsp_commands"
+since = "before_nar"
+ops = [0x32]
+equals = [[0x32, 6]]
+
+[[step]]
+label = "advance to FUNCTION-2"
+action = "key_tap"
+key = "F"
+
+[[step]]
+label = "select DNR"
+action = "turn_multi"
+detents = 3
+step_ms = 60
+
+[[step]]
+label = "enable noise reduction"
+action = "key_tap"
+key = "MULTI"
+
+[[step]]
+action = "assert_cat"
+cmd = "NR0;"
+equals = "NR01;"
+
+[[step]]
+action = "assert_dsp"
+dnr_level = 1
+
+[[step]]
+label = "MULTI now adjusts DNR rather than moving the cursor"
+action = "turn_multi"
+detents = 4
+step_ms = 60
+
+[[step]]
+action = "assert_cat"
+cmd = "RL0;"
+equals = "RL005;"
+
+[[step]]
+label = "DSP received the new level"
+action = "assert_dsp"
+dnr_level = 5
+
+[[step]]
+label = "narrow passband and tuned frequency are unchanged"
+action = "assert_cat"
+cmd = "SH0;"
+equals = "SH0007;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA007186120;"
