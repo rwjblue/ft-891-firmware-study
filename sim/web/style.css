@@ -3848,30 +3848,39 @@ select {
   display: block;
 }
 
-.svg-board-node {
-  cursor: pointer;
-  transition: opacity 0.18s ease, filter 0.18s ease;
+.flash-setup {
+  scroll-margin-top: 8rem;
+  padding: 16px;
+  background: var(--panel);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
 }
 
-.svg-board-node:hover,
-.svg-board-node:focus-visible {
-  opacity: 0.92;
-  outline: none;
+.flash-setup h3 { margin: 0 0 12px; }
+.rear-panel { margin: 0; align-self: center; text-align: center; }
+.rear-panel figcaption { font-weight: 600; }
+.rear-panel svg { width: 100%; max-width: 420px; display: block; margin: 8px auto; }
+.rear-panel p { margin: 0; }
+.rear-panel text { fill: currentColor; stroke: none; font-weight: 600; }
+.pgm-left, .pgm-right { color: var(--muted); }
+[data-pgm="left"] .pgm-left, [data-pgm="right"] .pgm-right {
+  color: var(--accent);
+  stroke-width: 3;
 }
+[data-pgm="right"] .pgm-check { transform: translateX(167px); }
 
-.svg-board-node.is-active {
-  opacity: 1;
-  filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.28));
-}
-
-.svg-board-node.is-active > rect:first-of-type {
-  stroke: #38bdf8;
-  stroke-width: 2;
-}
-
-.svg-board-node:not(.is-active) > rect:first-of-type {
-  stroke: #334155;
-  stroke-width: 1.4;
+#entry-instructions { margin: 0; padding-left: 1.4em; }
+#entry-instructions li + li { margin-top: 6px; }
+#entry-instructions li::marker { font-weight: 700; color: var(--accent); }
+#entry-keys { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#entry-keys:empty { display: none; }
+#entry-keys kbd {
+  padding: 3px 6px;
+  border: 1px solid var(--border-hi);
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  font: 600 0.84rem var(--font-mono);
 }
 
 .flash-entry-panel {

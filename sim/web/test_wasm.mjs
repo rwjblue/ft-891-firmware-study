@@ -94,6 +94,7 @@ import {
   classifySelectedMods,
   clearUncertainWrite,
   computeFlashingPlan,
+  boardSetup,
   describeBoardTransition,
   formatExpectedDigest,
   groupFlashModsByEvidence,
@@ -1801,6 +1802,22 @@ async function testFlashUiGateAndHelpers() {
   assert.match(planPatchedAfterCustom.steps.find((s) => s.board === "panel").reason, /custom patch/i);
 
   // Transition guidance reminds operator to slide PGM switch back RIGHT after MAIN
+  const mainSetup = boardSetup("main");
+  assert.equal(mainSetup.pgm, "left");
+  assert.match(mainSetup.steps[0], /off.*unplug DC/);
+  assert.match(mainSetup.steps[3], /Do not press.*PWR/);
+  const panelSetup = boardSetup("panel");
+  assert.equal(panelSetup.pgm, "right");
+  assert.deepEqual(panelSetup.keys, ["BAND", "FAST", "PWR/LOCK"]);
+  assert.match(panelSetup.steps[3], /blank.*orange/);
+  assert.deepEqual(boardSetup("dsp").keys, ["F", "C", "PWR/LOCK"]);
+  assert.match(boardSetup("dsp").steps[3], /DSP WRITE MODE/);
+  assert.equal(boardSetup("main", { returnFromMain: true }).pgm, "right");
+  assert.ok(resolveFlashButtonState({ hasPort: true, returningToNormal: true }).disabled);
+  for (const board of ["main", "panel", "dsp"]) {
+    assert.equal(boardSetup(board, { activeOp: {} }), null);
+    assert.equal(boardSetup(board, { uncertain: {}, returnFromMain: true }), null);
+  }
   assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT/i);
   assert.match(describeBoardTransition("main", null, true), /PGM switch back RIGHT/i);
 
