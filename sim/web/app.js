@@ -2617,7 +2617,7 @@ async function loadFirmwareZipFile(file) {
         dspName: extracted.dspVerified ? extracted.dspName : null,
       },
       ++state.cacheSeq,
-      "Stock files saved for both tools. Forgetting them leaves radio backups and saved ZIPs alone."
+      "Stock files saved for both tools. Forgetting them leaves radio backups alone."
     );
 
     // Auto-boot immediately after dropping a valid Yaesu .ZIP
@@ -3263,7 +3263,7 @@ async function init() {
     $("status-panel").textContent = `Panel 01-01: cached (${cached.panelName})`;
     $("status-panel").className = "fw-pill ok";
     $("zip-dropzone").classList.add("loaded");
-    updateCacheBar(true, "Stock files loaded from this browser. Forgetting them leaves radio backups and saved ZIPs alone.");
+    updateCacheBar(true, "Stock files loaded from this browser. Forgetting them leaves radio backups alone.");
     syncControlButtons();
     if (state.wasm && !state.booting) {
       await bootRadios();

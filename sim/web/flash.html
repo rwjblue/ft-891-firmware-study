@@ -340,7 +340,7 @@
             <span id="fram-progress-label" class="mono small muted"></span>
           </div>
           <div id="fram-status-msg" class="small muted"></div>
-          <p class="small muted">Backups stay in this browser when storage is available. On a return visit, select the backup for this radio again. Forgetting stock files doesn’t delete backups or a saved ZIP. Clearing site data removes all three.</p>
+          <p class="small muted">Backups stay in this browser when storage is available. On a return visit, select the backup for this radio again. Forgetting stock files doesn’t delete backups. Clearing site data removes both.</p>
           <div id="fram-backup-list" class="flash-backup-list"></div>
 
           <!-- Single Unified Bundle Download Bar -->
@@ -357,19 +357,6 @@
               </button>
             </div>
             <div id="bundle-summary-hint" class="small muted" role="status"></div>
-            <label class="small hidden" id="keep-zip-option">
-              <input id="keep-zip" type="checkbox" autocomplete="off" />
-              Keep a private copy of this firmware ZIP in this browser when I download it. It can include custom patches. Use only on a private device.
-            </label>
-            <div class="small muted">The site only keeps a generated ZIP if you ask. ZIPs with radio backups are download-only.</div>
-            <div id="zip-storage" class="small" role="status"></div>
-            <div id="saved-zip" class="hidden">
-              <p id="saved-zip-info" class="small"></p>
-              <div class="flash-export-actions">
-                <button type="button" id="download-saved-zip" class="btn btn-secondary btn-sm">Download saved ZIP</button>
-                <button type="button" id="delete-saved-zip" class="btn btn-ghost btn-sm">Delete saved ZIP</button>
-              </div>
-            </div>
             <div id="copy-link-status" class="small muted"></div>
           </div>
 
