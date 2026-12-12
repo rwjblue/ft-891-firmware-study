@@ -25,5 +25,4 @@ commit-message-default: auto
 
 ## Changelog
 
-- This repository does not cut versioned releases and does **not** use an `[Unreleased]` section in [`CHANGELOG.md`](CHANGELOG.md).
-- Add entries directly under today's `## YYYY-MM-DD` heading (`### Added`, `### Changed`, `### Fixed`), creating the date heading at the top of `CHANGELOG.md` if it does not exist yet. Keep entries concise and scoped to meaningful findings, map additions, tooling changes, or docs updates. Cite affected catalog mod IDs in backticks (e.g. `` `quick-tune` ``) so `tools/build_changelog_index.py` associates updates automatically for the web version decoder.
+- This continuous project has no releases or `[Unreleased]` section. Follow [Contributing](CONTRIBUTING.md#changelog): add one `changelog/YYYY-MM-DD/descriptive-slug.toml` per change, not a [CHANGELOG.md](CHANGELOG.md) edit. Use explicit `mods` (catalog IDs, `["*"]` for everyone, `[]` for human-only). Run `mise run changelog` to validate and read the full log. Leave in-flight Markdown bullets in place.

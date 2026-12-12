@@ -1224,6 +1224,29 @@ function testBuildVersionSpecAndDecoder() {
   assert.equal(whatsNew.sameDayUpdates.length, 2);
   assert.ok(whatsNew.newMods.some((m) => m.id === "atas-tune"));
 
+  // The offline Python suite passes the real indexer output for two mixed repos.
+  if (process.argv.includes("--changelog-stdin")) {
+    const changelogIndex = JSON.parse(fs.readFileSync(0, "utf8"));
+    const changes = (date, modIds) => computeWhatsNew({
+      decoded: decodeBuildCode(encodeBuildCode({ date, modIds }).code), changelogIndex,
+    });
+    const summaries = (entries) => entries.map((e) => e.summary);
+    const installed = changes("2026-12-11", ["softkey-pages"]);
+    assert.deepEqual(summaries(installed.updatesAfterDate), [
+      "All operators.", "The screen now shows which soft-key page is active.", "Both keys work.",
+    ]);
+    assert.ok(installed.updatesAfterDate.every((e) => e.source === "ft-891-patches"));
+    assert.deepEqual(summaries(installed.sameDayUpdates), ["Legacy flasher note.", "Same-day fix."]);
+    assert.ok(installed.newMods.some((m) => m.id === "atas-tune"));
+    const today = changes("2026-12-12", ["softkey-pages"]);
+    assert.deepEqual(today.updatesAfterDate, []);
+    assert.deepEqual(today.sameDayUpdates, installed.updatesAfterDate);
+    assert.deepEqual(summaries(changes("2026-12-11", ["voltmeter"]).updatesAfterDate), ["All operators."]);
+    const both = changes("2026-12-11", ["softkey-pages", "menu-favorites"]);
+    assert.equal(summaries(both.updatesAfterDate).filter((s) => s === "Both keys work.").length, 1);
+    assert.ok(!changelogIndex.entries.some((e) => e.summary.startsWith("Flasher docs")));
+  }
+
   // Shareable URL + manifest + dynamic ASCII slot splicing
   const url = buildShareUrl("https://ft891.n1rwj.com/flash.html?enable-experimental-flashing", {
     code: v1a.code,

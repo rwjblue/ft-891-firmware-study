@@ -119,4 +119,20 @@ Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --
 - If a model, simulated input, or upstream result is involved, state explicitly which parts did **not** run.
 - Add a small synthetic counterexample test when introducing a new parser, schema rule, or inference.
 - Run `mise run check` before opening a PR (and `mise run test-ghidra` if touching `tools/ghidra/` or `ghidraproject.py`/`decompexport.py`). The study ships directly from `main`; there is no separate package release process.
-- Update [`CHANGELOG.md`](CHANGELOG.md) directly under today's `## YYYY-MM-DD` heading (`### Added` / `### Changed` / `### Fixed`) rather than an `[Unreleased]` section.
+
+## Changelog
+
+This project ships directly from `main`. No releases or `[Unreleased]` section. For each meaningful change add **one file only** under [changelog/](changelog/), for example `changelog/2026-12-12/softkey-page-indicator.toml`:
+
+```toml
+section = "Changed"
+summary = "The screen now shows which soft-key page is active."
+mods = ["softkey-pages"]
+```
+
+- Use today’s calendar date and a descriptive lowercase slug with hyphens. No counter or PR number. Choose `Added`, `Changed` or `Fixed`. Describe the outcome on one line. Optional PR links go in a separate `links = ["https://…"]` array. If a same-day follow-up replaces the same note, edit just that file and keep both links.
+- Always specify `mods`: one or more exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/web/catalog.js), `["*"]` alone for all operators, or `[]` for the human log only (including tooling, non-catalog work and automatic `build-version` / `panel-relay` components). The decoder never guesses from new summaries.
+- Run `mise run changelog` offline to validate and print the full log as Markdown: newest day first, then Added / Changed / Fixed, historical entries followed by notes in filename order. Don’t commit the output. `mise run check` also validates notes.
+- **Cutover:** [CHANGELOG.md](CHANGELOG.md) stays as history. Already-open PRs can keep their Markdown bullets, even on a day with fragments. Don’t copy a bullet into a fragment too. New work uses only fragments.
+
+Use `mise run build-changelog-index --study-only` to preview just this checkout. Without that flag it also checks an optional `../ft-891-patches` against the shipping catalog. Specify `--patches-changelog PATH/CHANGELOG.md` to require a particular source. See the [decoder contract](docs/build-version-spec.md#changelog-inputs).

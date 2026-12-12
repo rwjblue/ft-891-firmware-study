@@ -313,12 +313,68 @@ class WasmWebTests(unittest.TestCase):
                 }
             )
 
+    def mixed_changelog(self):
+        from tests.test_changelog import write_fixture
+        from tools.build_changelog_index import build_changelog_index
+
+        with tempfile.TemporaryDirectory() as tmp:
+            patches = write_fixture(Path(tmp) / "patches")
+            study = Path(tmp) / "study/CHANGELOG.md"
+            day = study.parent / "changelog/2026-12-11"
+            day.mkdir(parents=True)
+            study.write_text("## 2026-12-11\n### Changed\n- Legacy flasher note.\n")
+            (day / "page.toml").write_text(
+                'section = "Fixed"\nsummary = "Same-day fix."\nmods = ["softkey-pages"]'
+            )
+            sources = [("ft-891-firmware-study", study), ("ft-891-patches", patches)]
+            return build_changelog_index(sources)
+
+    def test_mixed_changelog(self):
+        from tools.build_changelog_index import build_changelog_index
+
+        index = self.mixed_changelog()
+        self.assertEqual(index, self.mixed_changelog())
+        self.assertEqual(index["sources"], ["ft-891-firmware-study", "ft-891-patches"])
+        self.assertEqual(index["repoVersions"], {})
+        self.assertEqual(index["latestDate"], "2026-12-12")
+        self.assertEqual(len(index["entries"]), 7)
+        self.assertEqual(
+            index["entries"][1],
+            {
+                "date": "2026-12-12",
+                "section": "Changed",
+                "source": "ft-891-patches",
+                "summary": "The screen now shows which soft-key page is active.",
+                "mods": ["softkey-pages"],
+            },
+        )
+        self.assertEqual(index["entries"][2]["mods"], ["menu-favorites"])
+        self.assertEqual(
+            index["entries"][3]["mods"], ["menu-favorites", "softkey-pages"]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = Path(tmp) / "CHANGELOG.md"
+            archive.write_text("## 2026-12-12\n### Added\n- Legacy `quick-tune`.\n")
+            sources = [("ft-891-patches", archive)]
+            self.assertEqual(
+                build_changelog_index(sources)["entries"][0]["mods"], ["quick-tune"]
+            )
+            day = archive.parent / "changelog/2026-12-12"
+            day.mkdir(parents=True)
+            for mod in ("no-such-mod", "panel-relay", "build-version", "recommended"):
+                (day / "invalid.toml").write_text(
+                    f'section = "Added"\nsummary = "Note."\nmods = ["{mod}"]'
+                )
+                with self.subTest(mod=mod), self.assertRaisesRegex(ValueError, mod):
+                    build_changelog_index(sources)
+
     def test_node_wasm_dual_slot_and_patcher(self) -> None:
         node = shutil.which("node")
         if node is None:
             self.skipTest("node not available on PATH")
         proc = subprocess.run(
-            [node, str(WEB_DIR / "test_wasm.mjs")],
+            [node, str(WEB_DIR / "test_wasm.mjs"), "--changelog-stdin"],
+            input=json.dumps(self.mixed_changelog()),
             capture_output=True,
             text=True,
             check=False,

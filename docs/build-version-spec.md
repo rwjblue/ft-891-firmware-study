@@ -143,7 +143,13 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 When adding a new mod:
 1. Assign the next unused integer `bitIndex` and today's `addedDate` in `sim/web/catalog.js`.
 2. Add the row to the registry table above and to the golden immutability map in `sim/web/test_wasm.mjs`.
-3. Cite the mod ID in backticks (e.g. `` `quick-tune` ``) in `## YYYY-MM-DD` `CHANGELOG.md` entries so `tools/build_changelog_index.py` associates updates automatically.
+3. Add a [dated note](../CONTRIBUTING.md#changelog) with the exact ID in `mods`.
+
+### Changelog inputs
+
+`mise run build-changelog-index` combines each repository’s Markdown history and dated TOML notes into the ignored schema-v1 `sim/web/changelog_index.json`. Only historical bullets use ID and keyword matching. Explicit lists match any installed ID once, `["*"]` matches every selection and `[]` stays out of the index. Unknown IDs fail the build. Newer updates and same-day updates are separate; discovery of new mods still uses catalog `addedDate`.
+
+`repoVersions` identifies the changelog checkouts. A local sibling revision alone says nothing about which patch bytes shipped. `bundledPatches` records versions and SHA-256s from the actual web files.
 
 ## 5. Golden test vectors
 

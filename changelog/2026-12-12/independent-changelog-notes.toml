@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Add each study note in its own dated file. Run mise run changelog to read new notes alongside the Markdown history."
+mods = []

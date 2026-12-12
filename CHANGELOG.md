@@ -1,5 +1,7 @@
 # Changelog
 
+See [new notes](changelog/) or run [`mise run changelog`](CONTRIBUTING.md#changelog) for the complete log, including the history below.
+
 This is a continuous reverse-engineering study shipped directly from `main` without versioned releases. Entries are grouped under reverse-chronological `YYYY-MM-DD` headings rather than an `Unreleased` section.
 
 ## 2026-12-12
