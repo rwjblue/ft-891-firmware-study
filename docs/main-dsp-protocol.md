@@ -25,7 +25,7 @@ All 3-byte commands stream `[opcode, arg_lo, arg_hi]` via `vector_txi2` (`0x202b
 | `0x4a`, `0x4b`, `0x4c` | 3 B | `dsp_queue_contour` (`0x1f7fc`) | `dsp_last_contour_freq` (`0xff2e92`, 2 B) | Contour filter: `0x4a` `frequency \| 0x1000` (`0x1000` when off), `0x4b` level (`0xff8db6`), `0x4c` width (`11 - (0xff8db2 & 0x0f)`). |
 | `0x51` | 3 B | `dsp_queue_mode` (`0x1fe32`) | `dsp_last_tx_mode` (`0xff2d3c`) | TX operating mode code mapped via `0x1fea6`. |
 | `0x52` | 3 B | `dsp_queue_cmd_52` (`0x2023e`) | — | Queues `0x0032` when `cw_force_request_flags` bit 5 is set. See [startup checks](#startup-command-0x52). |
-| `0x55` | 3 B | `dsp_queue_tx_passband` (`0x1fecc`) | — | TX passband selector (`0xff8d8f & 7` for SSB, `2` for AM, `3` for CW/RTTY/DATA). |
+| `0x55` | 3 B | `dsp_queue_tx_passband` (`0x1fecc`) | — | [TX passband selector](#tx-passband-command-0x55): SSB menu bits 2–0, `2` for AM, `3` for CW/RTTY/DATA, none for FM. |
 | `0x56` | 3 B | `dsp_poll_tx_proc_a5` (`0x1fb3e`) | `dsp_last_queued_56` (`0xff2e98`) | TX speech processor level mapped through table `0x1fbe8` (`0x1000` when table byte is `0`). |
 | `0x5a` | 3 B | `dsp_queue_cw_wave_shape` (`0x1ff52`) | — | CW wave shape (`((0xff8d6e & 0x0c) >> 2) + 1`, Menu `07-10`). |
 | `0x5b` | 3 B | `dsp_queue_tx_tone` (`0x20206`) | `dsp_last_tx_tone` (`0xff2d42`) | TX tone parameter: queues `0` when `cw_force_request_flags` bit 6 is set; otherwise queries `0x003f0c` when bit 7 is set. |
@@ -69,6 +69,44 @@ The flag's name is not evidence that the command controls CW.
 Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`
 with [verified MAIN 01-10](sources.md#decoding-local-main-panel-and-dsp-images).
 The [simulator guide](../sim/README.md) covers the paired stock boot.
+
+## TX passband command 0x55
+
+**MAIN mode IDs and DSP mode codes are different.** The [H8SX check](../sim/tests/dsp_queue.c)
+runs the MAIN 01-10 producer, both mode helpers, inline switch and queue
+push. If neither bit 7 nor bit 4 is set at `0xff202d`, it returns without
+reading the mode. Otherwise the low nibble at `0xff2070` supplies the
+initial mode ID. The switch uses the effective ID, not the translated
+`0x51` word:
+
+| Effective MAIN ID | Action |
+| --- | --- |
+| 0, 1 (SSB) | Read the shared menu byte at `0xff8d8f` and send only bits 2–0. |
+| 4 (AM) | Queue 2 without reading the menu. |
+| 2, 3, 6, 7, 8, 9 (CW, RTTY, DATA) | Queue 3 without reading the menu. |
+| 5 (FM), 10–15 (controls) | No passband command. |
+
+The effective-mode helper substitutes ID 2 if bit 7 at `0xff2055`,
+bit 4 at `0xff2054` or bit 1 at `0xff2019` is set. Bit 6 at `0xff2011`
+**together with** bit 7 at `0xff2027` does the same except for ID 3.
+The probe checks the switch argument itself: IDs 2 and 3 queue the same
+word. It covers all 256 flag bytes × 256 mode bytes, then 16 mode IDs ×
+32 override combinations × 256 menu bytes × empty/full queues. The
+327,680 trials compare all queue bytes, including wrap at slot 99.
+The high menu codes are synthetic, not additional settings.
+
+**Simulated SCI2, stock MAIN and PANEL.** The [mode-selection test](../sim/tests/verify_mode_selection.py)
+sets menu 11-09 over CAT in SSB. Values 0–4 each produce the matching
+word, including a repeat of 4. Values 5–9 return `?;`, leave the previous
+setting at 1 and produce no `0x55`. In twelve mode selections followed by
+simulated MIC PTT, the passband word, when present, precedes `0x10 = 1`.
+AM and FM both use **DSP code 5** here, but only AM sends the selector
+(2). CW, RTTY and DATA send 3 even though the [DSP passband caller](dsp.md#executing-tx-passband-selection-per-block)
+forces filter 6 for the corresponding codes in these trials. These are
+separate probes, not a claim that every mode runs the full TX chain.
+
+Run the [queue check above](#startup-command-0x52) and
+`mise exec -- python -m sim.tests.verify_mode_selection /path/to/decoded-directory`.
 
 ## Filter helpers and the `CW → SSB → CW` mode-switch path (`data/map/MAIN-01-10/filters.tsv`)
 

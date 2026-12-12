@@ -29,6 +29,13 @@ class ModeSelection(unittest.TestCase):
         self.assertEqual(self.sim.cat(f"EX{menu}{value};", wait_ms=200), "")
         self.assertEqual(self.sim.cat(f"EX{menu};"), f"EX{menu}{value};")
 
+    def commands_since(self, start):
+        count = self.sim.dsp_summary().cmd_count - start
+        log = self.sim.dsp_log()
+        self.assertGreaterEqual(count, 0)
+        self.assertLessEqual(count, len(log), "DSP command history lost")
+        return log[len(log) - count :]
+
     def check_mode(self, md, requested, effective):
         before = self.sim.dsp_summary()
         self.assertEqual(self.sim.cat(f"MD0{md};", wait_ms=200), "")
@@ -40,11 +47,7 @@ class ModeSelection(unittest.TestCase):
         dsp = self.sim.dsp_summary()
         self.assertEqual(dsp.rx_mode, code)
         # The cache and summary are bytes; verify all 16 bits on the wire.
-        count = dsp.cmd_count - before.cmd_count
-        log = self.sim.dsp_log()
-        self.assertGreaterEqual(count, 0)
-        self.assertLessEqual(count, len(log), "DSP command history lost")
-        commands = log[len(log) - count :]
+        commands = self.commands_since(before.cmd_count)
         modes = [c.arg for c in commands if c.op == 0x31]
         if before.rx_mode != code:
             self.assertTrue(modes, "missing RX mode change")
@@ -103,6 +106,63 @@ class ModeSelection(unittest.TestCase):
         self.set_menu("1006", 1)  # RX polarity swaps the selected ID.
         self.check_mode("6", 6, 7)
         self.check_mode("9", 7, 7)
+
+    def test_passband_menu_and_mic_ptt(self):
+        def commands(start):
+            return [
+                (c.op, c.arg)
+                for c in self.commands_since(start)
+                if c.op in (0x10, 0x51, 0x52, 0x55)
+            ]
+
+        self.assertEqual(self.sim.cat("EX1109;"), "EX11093;")
+        for value in (0, 1, 2, 3, 4, 4, 1):
+            before = self.sim.dsp_summary().cmd_count
+            self.set_menu("1109", value)
+            self.assertEqual(commands(before), [(0x55, value)])
+        # Leave 1 selected to distinguish rejection from clipping to 4.
+        for value in range(5, 10):
+            before = self.sim.dsp_summary().cmd_count
+            self.assertEqual(self.sim.cat(f"EX1109{value};", wait_ms=180), "?;")
+            self.assertEqual(self.sim.cat("EX1109;"), "EX11091;")
+            self.assertEqual(commands(before), [])
+        self.set_menu("1109", 4)
+
+        # The default BFO can translate two different CAT modes to the same
+        # DSP mode. Look for a new 0x51 only when the TX cache changes.
+        for md, expected_mode, selector in (
+            ("2", 1, 4),
+            ("1", 1, 4),
+            ("3", 7, 3),
+            ("7", 7, 3),
+            ("5", 5, 2),
+            ("4", 5, None),
+            ("B", 5, None),
+            ("D", 5, 2),
+            ("C", 9, 3),
+            ("6", 8, 3),
+            ("9", 8, 3),
+            ("1", 1, 4),
+        ):
+            with self.subTest(md=md):
+                before = self.sim.dsp_summary().cmd_count
+                self.assertEqual(self.sim.cat(f"MD0{md};", wait_ms=200), "")
+                self.assertEqual(self.sim.cat("MD0;"), f"MD0{md};")
+                self.assertEqual(commands(before), [])
+                before = self.sim.dsp_summary()
+                expected = []
+                if before.tx_mode != expected_mode:
+                    expected.append((0x51, expected_mode))
+                if selector is not None:
+                    expected.append((0x55, selector))
+                self.sim.set_ptt(mic=True)
+                self.sim.step_ms(230)
+                self.assertEqual(commands(before.cmd_count), [*expected, (0x10, 1)])
+                self.assertEqual(self.sim.dsp_summary().tx_mode, expected_mode)
+                before = self.sim.dsp_summary().cmd_count
+                self.sim.set_ptt()
+                self.sim.step_ms(230)
+                self.assertEqual(commands(before), [(0x10, 0)])
 
     def test_am_fm_share_mode_code_not_width_command(self):
         for md, mode, width_op in (
