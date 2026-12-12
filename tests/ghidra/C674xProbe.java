@@ -132,6 +132,10 @@ public class C674xProbe extends GhidraScript {
         var input = compileInput();
         var blocks = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeInput(input, seed, blocks);
+        var check = compileSwitch();
+        var switches = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) executeSwitch(check, input, seed, switches);
+        Files.write(Path.of(args[14]), switches.toByteArray());
         var waveInit = compileWave(true);
         var wave = compileWave(false);
         var ramps = new ByteArrayOutputStream();
@@ -1226,7 +1230,6 @@ public class C674xProbe extends GhidraScript {
         int source = 0x118260a0 + 512 * bank;
         state.setInt(toAddr(GPIO_INPUT), gpio);
         state.setShort(toAddr(SYNC + 16), (short)block);
-        state.setShort(toAddr(TX_ACTIVE), (short)bank);
         state.setInt(toAddr(0x11835d58), source);
         state.setInt(toAddr(0x11835d5c), 0x118264a0 + 1536 * bank);
         state.setInt(toAddr(0x11835d68), 0x11827ca0 + 1536 * bank);
@@ -1254,6 +1257,7 @@ public class C674xProbe extends GhidraScript {
         // and observe the first unmuted block. Keep live latch and count RAM.
         var state = inputState(seed, 1, 0, 99, 4);
         for (int i = 0; i < 18; i++) {
+            state.setShort(toAddr(TX_ACTIVE), (short)(i % 2));
             inputBlock(input, state, i == 0 ? 0 : i == 1 ? ~512 : 512, i % 12, i % 2, result);
         }
         for (int bank : new int[]{0, 1}) {
@@ -1261,10 +1265,97 @@ public class C674xProbe extends GhidraScript {
                 for (int mute : new int[]{0, 1, 31, 32, 33, 65535}) {
                     int previous = block % 2;
                     int gpio = bank == 0 ? 512 : -1;
-                    inputBlock(input, inputState(seed, previous, mute, block, 2 + block % 3 * 2),
-                        gpio, block, bank, result);
+                    state = inputState(seed, previous, mute, block, 2 + block % 3 * 2);
+                    state.setShort(toAddr(TX_ACTIVE), (short)bank);
+                    inputBlock(input, state, gpio, block, bank, result);
                 }
             }
+        }
+    }
+
+    private static final int SWITCH = 0x11803a80, SWITCH_STATE = 0x11825c78;
+    private static final Set<Integer> RESET_CALLS = Set.of(
+        0x11811958, 0x1181190c, 0x1181180c, 0x118061a4, 0x11813450, 0x11813164,
+        0x118111c4, 0x1180a044, 0x1180c100, 0x11815b80, 0x1180b840);
+
+    private C6000PipelineCompiler.Result compileSwitch() throws Exception {
+        var body = new AddressSet(toAddr(SWITCH), toAddr(0x11803b97));
+        var memory = currentProgram.getMemory();
+        var saved = new java.util.HashMap<Address, Integer>();
+        // Observe the switch routine's dispatch, not the reset helpers' effects.
+        // All eleven targets return immediately with the incoming B3 intact.
+        try {
+            for (int target : RESET_CALLS) {
+                var at = toAddr(target);
+                var header = toAddr((target & ~31) + 28);
+                saved.put(at, memory.getInt(at));
+                saved.put(header, memory.getInt(header));
+                memory.setInt(header, 0);
+                memory.setInt(at, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+                body.add(at, at.add(3));
+            }
+            return compileRoutine(SWITCH, body);
+        } finally {
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private void switchBlock(C6000PipelineCompiler.Result check, BytesPcodeExecutorState state,
+            int gpio, int seed, ByteArrayOutputStream result) throws Exception {
+        // Supply the call boundary anew, preserving RAM between staged calls.
+        state.setInt(toAddr(GPIO_INPUT), gpio);
+        state.setInt(currentProgram.getRegister("B3").getAddress(), RETURN);
+        var a10 = currentProgram.getRegister("A10").getAddress();
+        var a11 = currentProgram.getRegister("A11").getAddress();
+        state.setInt(a10, seed);
+        state.setInt(a11, ~seed);
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(check.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+            int pc = check.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (RESET_CALLS.contains(pc)) {
+                // Width zero distinguishes a helper entry from a memory access.
+                for (int j = 0; j < 4; j++) cpu.events.write(pc >>> (8*j));
+                cpu.events.write(0);
+            }
+            cpu.step(frame, library);
+        }
+        if (!frame.isBranch() || state.inspectInt(a10) != seed || state.inspectInt(a11) != ~seed ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+            throw new IllegalStateException("Unexpected TX/RX switch return");
+        }
+        cpu.events.writeTo(result);
+    }
+
+    private void switchState(BytesPcodeExecutorState state, int previous, int saved, int recheck) {
+        state.setShort(toAddr(SWITCH_STATE), (short)saved);
+        state.setShort(toAddr(SWITCH_STATE + 6), (short)recheck);
+        state.setShort(toAddr(SWITCH_STATE + 8), (short)previous);
+    }
+
+    private void executeSwitch(C6000PipelineCompiler.Result check, C6000PipelineCompiler.Result input,
+            int seed, ByteArrayOutputStream result) throws Exception {
+        for (int gpio : new int[]{0, 1 << 28, ~(1 << 28), -1}) {
+            for (int previous : new int[]{0, 1, 2}) {
+                for (int saved : new int[]{0, 1, 2}) {
+                    for (int recheck : new int[]{0, 1, 65535}) {
+                        var state = initialState(seed, new AddressSet());
+                        switchState(state, previous, saved, recheck);
+                        switchBlock(check, state, gpio, seed, result);
+                    }
+                }
+            }
+        }
+        // Keep GP0[9] high throughout. Feed the actual switch outputs into
+        // the existing input window, including the live mute and TX flag.
+        var state = inputState(seed, 1, 0, 99, 4);
+        switchState(state, 0, 0, 0);
+        for (int i = 0; i < 18; i++) {
+            int gpio = 512 | (i < 2 ? 0 : 1 << 28);
+            switchBlock(check, state, gpio, seed, result);
+            inputBlock(input, state, gpio, i % 12, i % 2, result);
         }
     }
 
