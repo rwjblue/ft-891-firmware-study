@@ -19,9 +19,17 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 ## Board-by-board summary
 
-*Static analysis snapshots: all three boards regenerated from commit `f785c41f` (Ghidra 12.2 `12.2-c6000.1.3.0-h8.1.1.0-cpkt.2`, `http:ft891-h8` v1.1.0-ghidra12.2, `http:ft891-c6000` v1.3.0-ghidra12.2; the MAIN and DSP maps have since gained command queue execution evidence), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
+The static snapshots use Ghidra 12.2. Each board records its own study
+revision. Run `mise run study progress` to compare the recorded map
+digests with the current maps.
 
-All three boards lift cleanly with **0 truncated, 0 failed, and 0 timed-out** functions: MAIN resolves 144 inline switch call sites (142 switches, including the 16-bit selector at `0xd99c` → `0x2a6ac`), PANEL drops the non-function fixture boundary at `0x001a00` (168 functions), and DSP lifts all 277 functions without truncation under the [study's compact-header correction](ghidra-decomp.md). These are static lifting checks, not executed runtime behavior. Naming coverage is independent of these checks.
+| Snapshot | Study commit | Study build | Processor module |
+| --- | --- | --- | --- |
+| [MAIN 01-10](../data/progress/MAIN-01-10.toml) | `54de5ba5` | `cpkt.2` | `http:ft891-h8` v1.1.0-ghidra12.2 |
+| [PANEL 01-01](../data/progress/PANEL-01-01.toml) | `f785c41f` | `cpkt.2` | `http:ft891-h8` v1.1.0-ghidra12.2 |
+| [DSP 02-05](../data/progress/DSP-02-05.toml) | `b8aa9723` | `cpkt.3` | `http:ft891-c6000` v1.3.0-ghidra12.2 |
+
+All three boards lift cleanly with **0 truncated, 0 failed, and 0 timed-out** functions: MAIN resolves 144 inline switch call sites (142 switches, including the 16-bit selector at `0xd99c` → `0x2a6ac`), PANEL drops the non-function fixture boundary at `0x001a00` (168 functions), and DSP lifts all 277 functions without truncation under the [study’s decoder corrections](ghidra-decomp.md#pinned-ghidra-toolchain). These are static lifting checks, not executed runtime behavior. Naming coverage is independent of these checks.
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
