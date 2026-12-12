@@ -43,6 +43,24 @@ All 24 genuine TMS320C6745/C6747 peripheral register addresses referenced in DSP
   - **`0x39`, `0x3a`, `0x3f`, `0x49`:** Cleared (`0`) in `dsp_reg_valid_mask` (`0x1183210c`) — DSP `02-05` sends `0x06` ACK and ignores their payloads.
   - **`0x52` (`dsp_reg_cmd_52`, `0x118320b0`):** Write-enabled (`1`) in `dsp_reg_valid_mask` (`0x1183210c`); consumer routine still to be traced.
 
+### Executing the command-table initializer
+
+Run `mise exec -- python -m tools.check_dsp_command_table /path/to/AH065_V0205.bin`
+with the [verified decoded L2 image](sources.md#decoding-local-main-panel-and-dsp-images)
+and pinned Ghidra install. The [probe](../tests/ghidra/C674xCommandTable.java)
+executes the stock initializer at `0x1180ef84` and its memory-clear helper at
+`0x11816780` as one C6000 packet schedule. Entry starts with a drained
+pipeline, fixed stack, link and near-data registers and two different sets
+of scratch registers. Destination RAM is not prefilled. Uninitialized reads,
+unexpected writes or a bad return fail the check.
+
+At the helper return, 537 of 538 bytes have been written; the final byte
+is visible at the next checked packet. All 128 initialized mask halfwords
+match [the responder's acceptance decisions](../tests/ghidra/dsp_write_model.c):
+53 enabled and 75 disabled. This `cpu` result covers initialization only.
+The UART receiver, peripheral timing, interrupts and audio path did not run.
+Only the aggregate comparison leaves the temporary project.
+
 ## RX IF filter bank and `CW → SSB → CW` mode switching (`filters.tsv`)
 
 Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) directly answers the DSP-side static question from [CW WIDTH across mode switches](studies/cw-width.md):

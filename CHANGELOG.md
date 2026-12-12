@@ -20,6 +20,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Generate stock CW WIDTH checks for all 34 normal/narrow combinations, including rejected CAT settings and a same-VFO LSB detour for each valid selection.
 - Generate sample-domain predictions for all four CW keying shapes and distinguish the shared raised-cosine curve from the adjacent linear initializer.
 - Compare generated CW ramps and EQ gains to DSP initializers with `study dsp --check-models MAIN`. Check all 17 CW widths against MAIN and report where the same rule fails for SSB.
+- Execute the stock DSP command-table initializer in a bounded C674x packet schedule and compare all 128 write permissions with the simulator in private-fixture CI.
 
 ### Fixed
 
