@@ -1,6 +1,6 @@
 # Hardware bench verification playbook
 
-This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0` on a physical Yaesu FT-891 — starting with **zero-flash stock observations**, confirming **stock backup and recovery** via [`fventuri/891flash`](https://github.com/fventuri/891flash), stepping through [`rwjblue/ft-891-patches`](https://github.com/rwjblue/ft-891-patches) prototypes in order of blast radius, and recording verified `bench` evidence back into this repository.
+This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0` on a physical Yaesu FT-891 — starting with **zero-flash stock observations**, checking **backups and programming entry** with [`fventuri/891flash`](https://github.com/fventuri/891flash), stepping through [`rwjblue/ft-891-patches`](https://github.com/rwjblue/ft-891-patches) prototypes in order of blast radius, and recording verified `bench` evidence back into this repository.
 
 > **Repo boundary:** This repository never flashes or communicates with a radio. All flashing and `.SFL` packing happens locally through [`891flash`](https://github.com/fventuri/891flash) using your own verified December 2022 Yaesu firmware archive. Never transmit without a 50 Ω dummy load or matched antenna.
 
@@ -15,7 +15,7 @@ This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0
   ```sh
   mise run study inventory /path/to/FT-891_Firmware_Update_2022_12.zip
   ```
-- [ ] Unmodified stock `AH065_M_V0110.SFL` and `AH065_P_V0101.SFL` extracted into a scratch folder outside every checkout, ready for immediate revert.
+- [ ] Unmodified stock `AH065_M_V0110.SFL` and `AH065_P_V0101.SFL` extracted into a scratch folder outside every checkout, available for a possible reinstall. Read [MAIN/PANEL recovery limits](recovery.md) first.
 - [ ] Photograph or export current radio settings / menu favorites (`04-01`, `11-07`, `16-01`–`16-06`, `[A]`/`[B]`/`[C]` assignments, CAT baud/RTS) before flashing.
 
 ---
@@ -47,21 +47,17 @@ No firmware modification is needed here; completing Stage 0 alone promotes the f
 
 ---
 
-## Stage 1 — Verify `891flash` flash & stock-revert loop
+## Stage 1 — Check programming entry and stock installation
 
 **No verified Stage 0 pair, no flash.** Follow the current Yaesu Firmware Upgrade Manual for your hardware. The following is a preflight cross-check, not a substitute. Close CAT clients. Change only one board at a time and do not interrupt a write.
 
 - Power down, switch the external supply **off**, unplug DC and disconnect all other cables. Connect USB and set the rear PGM switch with power removed. Reconnect DC to the still-off supply; follow the board-specific entry below.
 - **MAIN:** PGM **left**. Switch on the supply; leave `[PWR/LOCK]` alone. A blank display is expected.
 - **PANEL:** PGM **right** (also the normal and DSP position; do not select a DSP update). With supply on, hold `[BAND]` and `[FAST]` while pressing `[PWR/LOCK]`. Expect a blank screen and orange TX/BUSY LED; use 19200 baud, 8N2. Stop on unexpected indications.
-- Independently compare the candidate's decoded byte sum modulo 2³² with the flasher's `0x4B` result and check vector 0: MAIN `0x000007c8`, PANEL `0x000010f6`. Do not rely on automatic checks alone ([891flash #5](https://github.com/fventuri/891flash/issues/5)). Missing or mismatched verification means stop; follow the documented recovery procedure with the matching unmodified image, not another patch.
+- Independently compare the candidate's decoded byte sum modulo 2³² with the flasher's `0x4B` result and check vector 0: MAIN `0x000007c8`, PANEL `0x000010f6`. Do not rely on automatic checks alone ([891flash #5](https://github.com/fventuri/891flash/issues/5)). Missing or mismatched verification means stop. If erase or programming may still be active, maintain power and USB, do not retry, and follow the [stop and service criteria](recovery.md#if-programming-fails).
 - After completion, switch the supply off and remove DC before returning PGM to **right**. Restore normal cabling and check all versions. Yaesu's upgrade procedure calls for `17-01 ALL`; this clears user settings and cannot repair alignment. A same-version patch test that retains settings to assess persistence is a separate experiment, not Yaesu's upgrade procedure. Never assume a stock reflash also restores FRAM.
 
-Before testing a simulator-only prototype, prove the recovery path on known-good software:
-
-1. Use `891flash` (CLI or WebSerial) to flash Franco's radio-tested **`ft891_voltmeter.patch.json`** onto MAIN + PANEL (or re-flash unmodified stock `AH065_M_V0110.SFL` once).
-2. Confirm clean cold boot, live top-right voltage readout vs. your external DMM (note any ±0.1 V offset), and `RM8;` CAT reply.
-3. Confirm you can re-flash stock `AH065_M_V0110.SFL` / `AH065_P_V0101.SFL` cleanly if needed.
+Before testing a prototype, record a read-only handshake separately for each intended board. It checks communication, not recovery. Do not erase a healthy board just to test rollback. If a stock install is needed, use the correct unmodified image, verify the result, then check cold boot, versions, display, keys, receive and CAT. Even a successful install on a healthy radio cannot prove recovery after power loss. PANEL also depends on a working MAIN bridge; see [why the boards differ](recovery.md#why-main-and-panel-differ).
 
 ---
 

@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Explain when MAIN and PANEL can be restored, when to seek service and why reinstalling firmware cannot restore FRAM. Test MAIN’s silent-PANEL timeout and serial bridge in RadioSim.
 - Keep simulator onboarding inside mobile cards, document tuning shortcuts, warn when demos lack booted mods and expose dial and catalog selection state to screen readers.
 - Check uploaded patch identities and allocation conflicts, reject out-of-flash S-records, pin the 891flash fork fixes, remove WAIT Defer from presets and label simulator-only mods.
 - Separate receive, load and antenna bench tests, document update and recovery checks, and retain allocation claims in `build-patch` with opt-in `--overwrite`.

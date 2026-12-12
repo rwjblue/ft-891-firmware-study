@@ -103,7 +103,7 @@
           Quick Tune carrier, adjustable ATAS SWR targets, and four operating profiles.
           Test our <strong>Recommended Mod Pack</strong>
           side-by-side against factory firmware — running real FT-891 code right in your browser,
-          with zero risk to your radio.
+          without connecting the simulator to your radio.
         </p>
         <div class="hero-cta">
           <a href="./simulator.html" class="btn btn-primary btn-lg">Launch Live Simulator →</a>
@@ -119,7 +119,7 @@
           891flash ships upstream mods tested on radios. Lab mods from <code>ft-891-patches</code>
           are simulator-only and await bench tests. The Recommended Pack is not a flash list.
           No Yaesu firmware is hosted here. Drop the official Yaesu <code>.ZIP</code> update from
-          your computer — everything runs privately in your browser and never touches your radio.
+          your computer. The simulator runs locally; hardware updates carry a <a href="#recovery">risk of failed recovery</a>.
         </p>
       </div>
 
@@ -184,7 +184,7 @@
       <div class="metric-card">
         <div class="metric-val">100% Private</div>
         <div class="metric-lbl">Drop Yaesu’s Official .ZIP</div>
-        <div class="metric-sub">MIT open-source · zero uploads, zero risk</div>
+        <div class="metric-sub">Local simulation · no firmware uploads</div>
       </div>
     </div>
   </header>
@@ -434,38 +434,37 @@
       </div>
     </section>
 
-    <!-- Section 2: Install Safely, Revert & Open-Source Ecosystem -->
+    <!-- Section 2: Hardware updates and recovery -->
     <section id="ecosystem" class="section section-alt">
       <div class="container">
-        <!-- Read This First / Install / Revert -->
+        <!-- Read This First / Install / Recovery -->
         <div class="install-strip">
-          <div class="install-step">
-            <span class="install-num">Read This First</span>
-            <h3>Unofficial &amp; At Your Own Risk</h3>
+          <div class="install-step" id="recovery">
+            <span class="install-num">Simulator only</span>
+            <h3>Try Stock without a radio</h3>
             <p>
-              These mods are unofficial community software and are not supported by Yaesu. Always
-              check each mod’s badge—<strong>Radio Tested</strong> mods are proven on physical
-              FT-891 hardware, while <strong>Simulator Tested</strong> mods are still awaiting
-              on-radio bench verification.
+              The simulator never connects to a radio. Clear custom overrides and extra patches,
+              select Stock Only and reboot to run the original code. A virtual power cycle keeps
+              simulated settings. Neither action repairs a physical radio.
             </p>
           </div>
           <div class="install-step">
-            <span class="install-num">Install on a Radio</span>
-            <h3>Use <code>fventuri/891flash</code></h3>
+            <span class="install-num">Real hardware</span>
+            <h3>Reinstalling stock is conditional</h3>
             <p>
-              This webpage never talks to your radio. When you’re ready to flash radio-tested mods,
-              use <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><strong>891flash</strong></a>
-              (browser WebSerial app or headless Raspberry Pi CLI) with your official Yaesu firmware
-              over the standard USB cable.
+              Mods are unofficial. A handshake checks communication, not recovery. A stock install
+              needs working programming entry, stable power and the right image. Verify the write
+              and normal boot. It won’t restore FRAM settings; <code>17-01 ALL</code> clears them.
             </p>
           </div>
           <div class="install-step">
-            <span class="install-num">Back to Stock Anytime</span>
-            <h3>100% Reversible</h3>
+            <span class="install-num">After erase</span>
+            <h3>Know when to stop</h3>
             <p>
-              Want factory behavior back? Simply re-flash the original unmodified December 2022
-              Yaesu firmware files with <code>891flash</code> (or Yaesu’s official updater) and do a
-              menu reset if desired. No hardware modification is ever needed.
+              Power loss can leave a board unable to boot. PANEL needs a working MAIN bridge.
+              Keep power and USB stable if a write may still be active. Don’t retry blindly.
+              If entry or verification fails, stop and seek service.
+              <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md">Read the recovery guidance ↗</a>
             </p>
           </div>
         </div>
@@ -475,7 +474,7 @@
           <h2>How the Ecosystem Fits Together</h2>
           <p class="section-sub">
             From reverse-engineering hardware notes and complete firmware maps to open-source mods,
-            browser simulation, and safe WebSerial flashing on real radios.
+            browser simulation, and separate WebSerial tools for physical radios.
           </p>
         </div>
 

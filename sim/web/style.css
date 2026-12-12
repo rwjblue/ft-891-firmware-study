@@ -2340,7 +2340,10 @@ select {
   color: #cbd5e1;
 }
 
-/* ── Read This First / Install / Revert Strip ──────────────────────────── */
+/* Leave room for the sticky navigation when linking to the recovery cards. */
+#recovery {
+  scroll-margin-top: 7rem;
+}
 .install-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

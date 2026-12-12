@@ -4,7 +4,7 @@ An open-source, reproducible reverse-engineering study of the **Yaesu FT-891** a
 
 *Live WebAssembly showcase & simulator:* Try **Stock vs. the Recommended Pack** live in your browser at **[ft891.n1rwj.com](https://ft891.n1rwj.com/)** (or run `mise run sim-web` locally) — drop your own official Yaesu `.ZIP` update directly; everything decodes and simulates 100% locally in WebAssembly.
 
-*Public/private boundary:* No Yaesu firmware, manuals, graphics, disassembly, or decompiled C are distributed here, and this repo never flashes a radio. Want ready-to-flash mods (voltmeter, custom startup logo, IF-shift, etc.)? Go straight to **[fventuri/891flash](https://github.com/fventuri/891flash)**.
+*Public/private boundary:* No Yaesu firmware, manuals, graphics, disassembly, or decompiled C are distributed here, and this repo never flashes a radio. Hardware updates are separate: see [MAIN/PANEL recovery limits](docs/recovery.md) before using [891flash](https://github.com/fventuri/891flash). A stock reinstall depends on working programming entry and does not restore FRAM.
 
 *How this project feeds radio patches:* The plan across three repositories is to **map and verify stock firmware here** (`ft-891-firmware-study`), **develop and test original C/assembly patches (and track the wishlist) in [rwjblue/ft-891-patches](https://github.com/rwjblue/ft-891-patches)**, and **upstream hardware-verified general-interest patches via pull request to [fventuri/891flash](https://github.com/fventuri/891flash)** so FT-891 owners can flash and stack mods from one place (see [Patch development workflow](docs/patch-workflow.md)).
 

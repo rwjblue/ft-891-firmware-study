@@ -6,7 +6,7 @@
   <title>Live Browser Simulator — FT-891 Open Firmware</title>
   <meta
     name="description"
-    content="Run Stock vs. Patched Yaesu FT-891 firmware side-by-side locally in your browser with WebAssembly — test buttons, dials, dual TX meters, and CAT commands with zero risk."
+    content="Run Stock vs. Patched Yaesu FT-891 firmware side-by-side locally in your browser with WebAssembly — test buttons, dials, dual TX meters, and CAT commands without connecting to a radio."
   />
   <link rel="canonical" href="https://ft891.n1rwj.com/simulator.html" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -15,7 +15,7 @@
   <meta property="og:title" content="Live Browser Simulator — FT-891 Open Firmware" />
   <meta
     property="og:description"
-    content="Run Stock vs. Patched Yaesu FT-891 firmware side-by-side locally in your browser with WebAssembly — test buttons, dials, dual TX meters, and CAT commands with zero risk."
+    content="Run Stock vs. Patched Yaesu FT-891 firmware side-by-side locally in your browser with WebAssembly — test buttons, dials, dual TX meters, and CAT commands without connecting to a radio."
   />
   <meta name="theme-color" content="#070a10" />
   <meta property="og:url" content="https://ft891.n1rwj.com/simulator.html" />
@@ -91,7 +91,8 @@
           <h1>Live FT-891 Browser Simulator</h1>
           <p class="muted small">
             Run real FT-891 firmware 100% locally in WebAssembly — explore the patched radio solo, or
-            flip into <strong>Compare vs. Stock</strong> anytime. Never touches your radio.
+            flip into <strong>Compare vs. Stock</strong> anytime. The simulator doesn’t connect to a radio.
+            A virtual reset is not <a href="./index.html#recovery">hardware recovery</a>.
           </p>
         </div>
         <div class="sim-header-actions">
@@ -179,7 +180,7 @@
           <div class="onboarding-copy">
             <div class="eyebrow">
               <span class="eyebrow-pulse" aria-hidden="true"></span>
-              100% Local in Your Browser · Zero Uploads · Zero Radio Risk
+              Local simulator · No firmware uploads · No radio connection
             </div>
             <h2>Boot a Virtual FT-891 in Two Steps</h2>
             <p class="muted">
