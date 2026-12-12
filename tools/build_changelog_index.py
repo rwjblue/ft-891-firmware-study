@@ -8,8 +8,10 @@ entries without scraping git log or requiring a backend.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -157,6 +159,41 @@ def parse_changelog_markdown(
     return entries
 
 
+def _git_head_commit(repo_dir: Path) -> str | None:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repo_dir,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return None
+    if proc.returncode != 0:
+        return None
+    sha = proc.stdout.strip().lower()
+    return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else None
+
+
+def _load_bundled_patch_versions(patches_dir: Path) -> dict[str, dict[str, str]]:
+    out: dict[str, dict[str, str]] = {}
+    if not patches_dir.is_dir():
+        return out
+    for p in sorted(patches_dir.glob("*.patch.json")):
+        try:
+            raw = p.read_bytes()
+            doc = json.loads(raw.decode("utf-8"))
+        except OSError, UnicodeDecodeError, json.JSONDecodeError:
+            continue
+        pid = str(doc.get("id") or p.name.removesuffix(".patch.json"))
+        out[pid] = {
+            "version": str(doc.get("version") or ""),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+    return out
+
+
 def build_changelog_index(
     sources: list[tuple[str, Path]],
     catalog_js: Path = DEFAULT_CATALOG_JS,
@@ -164,11 +201,15 @@ def build_changelog_index(
     mod_ids = set(load_catalog_mod_ids(catalog_js))
     all_entries: list[dict] = []
     included_sources: list[str] = []
+    repo_versions: dict[str, dict[str, str]] = {}
 
     for label, path in sources:
         if not path.is_file():
             continue
         included_sources.append(label)
+        commit = _git_head_commit(path.parent)
+        if commit:
+            repo_versions[label] = {"commit": commit, "short": commit[:8]}
         all_entries.extend(
             parse_changelog_markdown(
                 path.read_text(encoding="utf-8"),
@@ -180,10 +221,13 @@ def build_changelog_index(
     # Sort newest date first, preserving deterministic order within each date.
     all_entries.sort(key=lambda e: e["date"], reverse=True)
     latest_date = all_entries[0]["date"] if all_entries else ""
+    bundled_patches = _load_bundled_patch_versions(catalog_js.parent / "patches")
     return {
         "schemaVersion": 1,
         "latestDate": latest_date,
         "sources": included_sources,
+        "repoVersions": repo_versions,
+        "bundledPatches": bundled_patches,
         "entries": all_entries,
     }
 

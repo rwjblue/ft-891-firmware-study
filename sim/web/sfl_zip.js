@@ -336,3 +336,156 @@ export async function extractYaesuFirmwareZip(zipBytes) {
     dspVerified,
   };
 }
+
+// ── Zero-Dependency Client-Side ZIP Writer (PKZIP Store, UTF-8, CRC-32) ──────
+
+const CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+export function crc32Bytes(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function encodeDosDateTime(date) {
+  const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  const year = Math.min(2107, Math.max(1980, d.getUTCFullYear()));
+  const month = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  const hours = d.getUTCHours();
+  const minutes = d.getUTCMinutes();
+  const seconds = Math.floor(d.getUTCSeconds() / 2);
+  const dosTime = (hours << 11) | (minutes << 5) | seconds;
+  const dosDate = ((year - 1980) << 9) | (month << 5) | day;
+  return { dosTime, dosDate };
+}
+
+function sanitizeZipEntryName(rawName) {
+  const normalized = String(rawName || "")
+    .replace(/\\/g, "/")
+    .replace(/^\/+/, "")
+    .replace(/^\.\//, "");
+  if (!normalized || normalized.endsWith("/")) {
+    throw new Error(`Invalid ZIP entry name "${rawName}"`);
+  }
+  const parts = normalized.split("/");
+  for (const part of parts) {
+    if (!part || part === "." || part === "..") {
+      throw new Error(`Unsafe ZIP entry path "${rawName}"`);
+    }
+  }
+  return normalized;
+}
+
+/**
+ * Create a standards-compliant PKZIP (Store / method 0, CRC-32, UTF-8) archive
+ * completely locally with zero external dependencies.
+ *
+ * @param {Array<{ name: string, data: Uint8Array | string }>} entries
+ * @param {{ date?: Date }} [options]
+ * @returns {Uint8Array}
+ */
+export function createZipArchive(entries, { date = new Date() } = {}) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new Error("createZipArchive: at least one entry is required");
+  }
+  const encoder = new TextEncoder();
+  const { dosTime, dosDate } = encodeDosDateTime(date);
+  const seenNames = new Set();
+
+  const prepared = entries.map((entry) => {
+    const name = sanitizeZipEntryName(entry?.name);
+    if (seenNames.has(name)) {
+      throw new Error(`createZipArchive: duplicate entry "${name}"`);
+    }
+    seenNames.add(name);
+    const nameBytes = encoder.encode(name);
+    const dataBytes =
+      entry.data instanceof Uint8Array
+        ? entry.data
+        : typeof entry.data === "string"
+          ? encoder.encode(entry.data)
+          : new Uint8Array(entry.data || 0);
+    const crc = crc32Bytes(dataBytes);
+    return { name, nameBytes, dataBytes, crc };
+  });
+
+  let localTotal = 0;
+  let centralTotal = 0;
+  for (const item of prepared) {
+    localTotal += 30 + item.nameBytes.length + item.dataBytes.length;
+    centralTotal += 46 + item.nameBytes.length;
+  }
+  const totalSize = localTotal + centralTotal + 22;
+  const out = new Uint8Array(totalSize);
+  const view = new DataView(out.buffer);
+
+  let offset = 0;
+  const offsets = [];
+  for (const item of prepared) {
+    offsets.push(offset);
+    // Local file header
+    view.setUint32(offset, 0x04034b50, true);
+    view.setUint16(offset + 4, 20, true); // version needed (2.0)
+    view.setUint16(offset + 6, 0x0800, true); // UTF-8 filename flag
+    view.setUint16(offset + 8, 0, true); // method 0 (store)
+    view.setUint16(offset + 10, dosTime, true);
+    view.setUint16(offset + 12, dosDate, true);
+    view.setUint32(offset + 14, item.crc, true);
+    view.setUint32(offset + 18, item.dataBytes.length, true);
+    view.setUint32(offset + 22, item.dataBytes.length, true);
+    view.setUint16(offset + 26, item.nameBytes.length, true);
+    view.setUint16(offset + 28, 0, true); // extra len
+    out.set(item.nameBytes, offset + 30);
+    out.set(item.dataBytes, offset + 30 + item.nameBytes.length);
+    offset += 30 + item.nameBytes.length + item.dataBytes.length;
+  }
+
+  const centralStart = offset;
+  for (let i = 0; i < prepared.length; i++) {
+    const item = prepared[i];
+    // Central directory header
+    view.setUint32(offset, 0x02014b50, true);
+    view.setUint16(offset + 4, 20, true); // version made by
+    view.setUint16(offset + 6, 20, true); // version needed
+    view.setUint16(offset + 8, 0x0800, true); // UTF-8 flag
+    view.setUint16(offset + 10, 0, true); // store
+    view.setUint16(offset + 12, dosTime, true);
+    view.setUint16(offset + 14, dosDate, true);
+    view.setUint32(offset + 16, item.crc, true);
+    view.setUint32(offset + 20, item.dataBytes.length, true);
+    view.setUint32(offset + 24, item.dataBytes.length, true);
+    view.setUint16(offset + 28, item.nameBytes.length, true);
+    view.setUint16(offset + 30, 0, true); // extra len
+    view.setUint16(offset + 32, 0, true); // comment len
+    view.setUint16(offset + 34, 0, true); // disk start
+    view.setUint16(offset + 36, 0, true); // internal attrs
+    view.setUint32(offset + 38, 0, true); // external attrs
+    view.setUint32(offset + 42, offsets[i], true); // local header offset
+    out.set(item.nameBytes, offset + 46);
+    offset += 46 + item.nameBytes.length;
+  }
+
+  // End of central directory record
+  view.setUint32(offset, 0x06054b50, true);
+  view.setUint16(offset + 4, 0, true);
+  view.setUint16(offset + 6, 0, true);
+  view.setUint16(offset + 8, prepared.length, true);
+  view.setUint16(offset + 10, prepared.length, true);
+  view.setUint32(offset + 12, centralTotal, true);
+  view.setUint32(offset + 16, centralStart, true);
+  view.setUint16(offset + 20, 0, true);
+  return out;
+}
