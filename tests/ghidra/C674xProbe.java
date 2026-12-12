@@ -111,6 +111,11 @@ public class C674xProbe extends GhidraScript {
             new MeterTrial(trial, smeter, comp, samples);
             new SpiTrial(trial, spi, samples).run(spiInit, seed, Boolean.parseBoolean(args[7]));
         }
+        var pins = compileLeaf(GPIO_INIT, 0x1181692c);
+        var codec = compileRoutine(CODEC_INIT, new AddressSet(toAddr(DELAY), toAddr(0x11812adf)));
+        var control = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a, -1}) executeCodec(pins, codec, seed, control);
+        Files.write(Path.of(args[8]), control.toByteArray());
         Files.write(Path.of(args[6]), samples.toByteArray());
         Files.write(Path.of(args[5]), meters.toByteArray());
         Files.write(Path.of(args[4]), timers.toByteArray());
@@ -765,8 +770,15 @@ public class C674xProbe extends GhidraScript {
     private static class PeripheralCpu extends PcodeExecutor<byte[]> {
         final ByteArrayOutputStream events = new ByteArrayOutputStream();
 
+        private final boolean allAccesses;
+
         PeripheralCpu(BytesPcodeExecutorState state) {
+            this(state, false);
+        }
+
+        PeripheralCpu(BytesPcodeExecutorState state, boolean allAccesses) {
             super(state, Reason.EXECUTE_READ);
+            this.allAccesses = allAccesses;
         }
 
         void record(ByteArrayOutputStream result) throws Exception {
@@ -789,7 +801,7 @@ public class C674xProbe extends GhidraScript {
         @Override
         protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             int address = (int)arithmetic.toLong(off, Purpose.LOAD);
-            if (address < 0x11800000 || (address >= SPI_RING && address < SPI_RING + 64)) {
+            if (allAccesses || address < 0x11800000 || (address >= SPI_RING && address < SPI_RING + 64)) {
                 event(address, size, data, false);
             }
         }
@@ -797,7 +809,7 @@ public class C674xProbe extends GhidraScript {
         @Override
         protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             int address = (int)arithmetic.toLong(off, Purpose.STORE);
-            if (address < SP - 220 || address + size > SP + 4) event(address, size, data, true);
+            if (allAccesses || address < SP - 220 || address + size > SP + 4) event(address, size, data, true);
         }
     }
 
@@ -992,6 +1004,46 @@ public class C674xProbe extends GhidraScript {
             sample(0x24, 0x89abcdef, true, true);
             sample(0x25, 0x80001249, false, true);
         }
+    }
+
+    private static final int GPIO_INIT = 0x11816860, CODEC_INIT = 0x11812a0c;
+    private static final int DELAY = 0x11812780, SPINS = 0x11835ed8, CODEC_TABLE = 0x1181eb04;
+
+    private void executeCodec(C6000PipelineCompiler.Result pins, C6000PipelineCompiler.Result codec,
+            int seed, ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        for (int mux : new int[]{0, 1, 2, 4, 7, 16, 17}) {
+            state.setInt(toAddr(0x01c14120 + 4 * mux), seed);
+        }
+        state.setInt(toAddr(0x01e26088), seed);
+        // Both routines are stackless: log every access, even the delay loop.
+        var cpu = new PeripheralCpu(state, true);
+        runRoutine(pins, state, cpu, 0);
+        // Only the seven words after the leading pad are readable. A third
+        // trial changes all three fields and the unused high byte in RAM.
+        for (int i = 1; i <= 7; i++) {
+            var at = toAddr(CODEC_TABLE + 4 * i);
+            int word = currentProgram.getMemory().getInt(at);
+            state.setInt(at, seed == -1 ? 0xa5010203 * i : word);
+        }
+        state.setInt(toAddr(SPINS), seed);
+        writes.clear();
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(codec.code()), library.getSymbols(cpu.getLanguage()));
+        int calls = 0;
+        for (int i = 0; !frame.isFinished() && i < 4000000; i++) {
+            if (codec.cycleStarts().getOrDefault(frame.index(), -1L) == DELAY) calls++;
+            cpu.step(frame, library);
+        }
+        // The bit-bang routine saves the incoming link in A9, not B3.
+        if (!frame.isBranch() || calls != 190 ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP ||
+            state.inspectInt(toAddr(SPINS)) != seed + 19780) {
+            throw new IllegalStateException("Unexpected codec return or delay count");
+        }
+        cpu.events.writeTo(result);
     }
 
     private void executeReceive(C6000PipelineCompiler.Result pop, int start, int seed,

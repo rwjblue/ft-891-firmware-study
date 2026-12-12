@@ -1,4 +1,4 @@
-"""Check isolated C674x UART, SPI and timer routines, command mask, CW edges and RX cache.
+"""Check isolated C674x UART, SPI, codec and timer routines, command mask, CW edges and RX cache.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
+from tools.dsp_codec_model import check_codec
 from tools.dsp_meter_model import check_meters
 from tools.dsp_spi_model import check_spi
 
@@ -433,6 +434,7 @@ def check(image, *, full_spi=False):
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
+        codec = work / "codec"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -467,16 +469,17 @@ def check(image, *, full_spi=False):
                 meters,
                 spi,
                 str(full_spi).lower(),
+                codec,
                 "-deleteProject",
             ],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.STDOUT,
-            timeout=3600 if full_spi else 180,
+            timeout=3600 if full_spi else 360,
             check=True,
         )
         # Headless may return zero after a script exception.
-        outputs = (result, commands, interrupts, timers, meters, spi)
+        outputs = (result, commands, interrupts, timers, meters, spi, codec)
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
@@ -496,6 +499,7 @@ def check(image, *, full_spi=False):
         check_timers(timers.read_bytes())
         check_meters(meters.read_bytes())
         check_spi(spi.read_bytes(), full=full_spi)
+        check_codec(codec.read_bytes())
         return enabled
 
 
@@ -528,6 +532,9 @@ def main():
     mode = "continuous" if args.full_spi else "seeded counters"
     print(
         f"DSP 02-05 0x1181306c/0x11812e20: SPI1 setup, INT7, both sample phases and meter gate match ({mode}, 2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11812a0c: CS4270 control, seven frames and 19,780 delay increments match (2 seeds + control)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")
