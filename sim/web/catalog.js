@@ -523,11 +523,16 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
  * and mutually exclusive pairs (`conflicts`).
  * Returns { nextIds: Set<string>, notes: string[] }.
  */
-export function togglePatchSelection(currentIds, toggleId, enable) {
+export function togglePatchSelection(
+  currentIds,
+  toggleId,
+  enable,
+  { includeNonSimulatable = false } = {}
+) {
   const next = new Set(currentIds);
   const notes = [];
   const item = PATCH_BY_ID[toggleId];
-  if (!item || !item.simulatable) {
+  if (!item || (!includeNonSimulatable && !item.simulatable)) {
     return { nextIds: next, notes };
   }
 
@@ -562,9 +567,14 @@ export function togglePatchSelection(currentIds, toggleId, enable) {
  * Order selected patch IDs canonically so dependencies apply cleanly
  * and deterministic stacking order is preserved.
  */
-export function canonicalOrderPatchIds(selectedIds) {
+export function canonicalOrderPatchIds(
+  selectedIds,
+  { includeNonSimulatable = false } = {}
+) {
   const set = new Set(selectedIds);
-  return PATCH_CATALOG.filter((p) => p.simulatable && set.has(p.id)).map((p) => p.id);
+  return PATCH_CATALOG.filter(
+    (p) => (includeNonSimulatable || p.simulatable) && set.has(p.id)
+  ).map((p) => p.id);
 }
 
 const VALID_VIEWS = new Set(["both", "stock", "patched"]);
@@ -586,7 +596,10 @@ const VALID_DEMOS = new Set([
  * Parse simulator URL query parameters (`?preset=...`, `?mods=...`, `?view=...`, `?theme=...`, `?demo=...`)
  * into an initial patch selection, display preferences, and optional auto-cued demo.
  */
-export function resolveSelectionFromQuery(search = "") {
+export function resolveSelectionFromQuery(
+  search = "",
+  { includeNonSimulatable = false } = {}
+) {
   const params = new URLSearchParams(search || "");
   const viewParam = (params.get("view") || "").trim().toLowerCase();
   const themeParam = (params.get("theme") || "").trim().toLowerCase();
@@ -606,14 +619,18 @@ export function resolveSelectionFromQuery(search = "") {
     let matchedCount = 0;
     for (const rawId of requested) {
       const entry = PATCH_BY_ID[rawId];
-      if (!entry || !entry.simulatable) continue;
+      if (!entry || (!includeNonSimulatable && !entry.simulatable)) continue;
       matchedCount += 1;
-      const res = togglePatchSelection(nextIds, rawId, true);
+      const res = togglePatchSelection(nextIds, rawId, true, {
+        includeNonSimulatable,
+      });
       nextIds = res.nextIds;
       notes.push(...res.notes);
     }
     if (matchedCount > 0) {
-      const names = canonicalOrderPatchIds(nextIds).map((id) => PATCH_BY_ID[id]?.shortName || id);
+      const names = canonicalOrderPatchIds(nextIds, {
+        includeNonSimulatable,
+      }).map((id) => PATCH_BY_ID[id]?.shortName || id);
       const summary = `Selected ${names.join(" + ")} from link.`;
       return {
         patchIds: nextIds,

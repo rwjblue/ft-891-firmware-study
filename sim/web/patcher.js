@@ -462,55 +462,78 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
 }
 
 /**
- * Prepare verified per-board flashing images (MAIN, PANEL, and optional DSP)
+ * Prepare verified per-board flashing images (MAIN, PANEL, and/or DSP)
  * with exact base and final SHA-256 digests ready for 891flash's prepareImage().
+ * Boards not targeted by the patch stack may be omitted (e.g. single-board stock
+ * reinstall or single-board patch), while missing a board targeted by a patch throws.
  */
 export async function prepareFlashingImages(
-  { stockMain, stockPanel, stockDsp = null },
+  { stockMain = null, stockPanel = null, stockDsp = null },
   patchObjects = []
 ) {
-  const [baseMainSha, basePanelSha] = await Promise.all([
-    sha256Hex(stockMain),
-    sha256Hex(stockPanel),
-  ]);
-  const stacked = await applyPatchJsonStack(stockMain, stockPanel, patchObjects);
-  const [finalMainSha, finalPanelSha] = await Promise.all([
-    sha256Hex(stacked.mainBytes),
-    sha256Hex(stacked.panelBytes),
-  ]);
+  patchObjects = validatePatchStackMetadata(patchObjects);
 
   const mainPatches = patchObjects
     .filter((p) => p?.targets?.main || p?.targets?.MAIN)
-    .map((p) => String(p.id || p.name || ""));
+    .map((p) => String(p.id || p.name || "main-patch"));
   const panelPatches = patchObjects
     .filter((p) => p?.targets?.panel || p?.targets?.PANEL)
-    .map((p) => String(p.id || p.name || ""));
-
-  const boards = {
-    main: {
-      bytes: stacked.mainBytes,
-      baseSha256: baseMainSha,
-      sha256: finalMainSha,
-      modified: finalMainSha !== baseMainSha,
-      appliedPatches: mainPatches,
-    },
-    panel: {
-      bytes: stacked.panelBytes,
-      baseSha256: basePanelSha,
-      sha256: finalPanelSha,
-      modified: finalPanelSha !== basePanelSha,
-      appliedPatches: panelPatches,
-    },
-    dsp: null,
-  };
-
-  const dspTargetingPatches = patchObjects
+    .map((p) => String(p.id || p.name || "panel-patch"));
+  const dspPatches = patchObjects
     .filter((p) => p?.targets?.dsp || p?.targets?.DSP)
     .map((p) => String(p.id || p.name || "dsp-patch"));
-  if (dspTargetingPatches.length > 0 && !stockDsp) {
+
+  if (mainPatches.length > 0 && !stockMain) {
     throw new Error(
-      `DSP stock image (AH065_V0205.dat) is required for patches targeting DSP: ${dspTargetingPatches.join(", ")}`
+      `MAIN stock image (AH065_M_V0110) is required for patches targeting MAIN: ${mainPatches.join(", ")}`
     );
+  }
+  if (panelPatches.length > 0 && !stockPanel) {
+    throw new Error(
+      `PANEL stock image (AH065_P_V0101) is required for patches targeting PANEL: ${panelPatches.join(", ")}`
+    );
+  }
+  if (dspPatches.length > 0 && !stockDsp) {
+    throw new Error(
+      `DSP stock image (AH065_V0205.dat) is required for patches targeting DSP: ${dspPatches.join(", ")}`
+    );
+  }
+
+  const boards = { main: null, panel: null, dsp: null };
+  let appliedPatches = [];
+
+  if (stockMain || stockPanel) {
+    const dummyMain = stockMain || new Uint8Array(FLASH_SIZE).fill(0xff);
+    const dummyPanel = stockPanel || new Uint8Array(FLASH_SIZE).fill(0xff);
+    const stacked = await applyPatchJsonStack(dummyMain, dummyPanel, patchObjects);
+    appliedPatches = stacked.appliedPatches;
+
+    if (stockMain) {
+      const [baseSha256, sha256] = await Promise.all([
+        sha256Hex(stockMain),
+        sha256Hex(stacked.mainBytes),
+      ]);
+      boards.main = {
+        bytes: stacked.mainBytes,
+        baseSha256,
+        sha256,
+        modified: sha256 !== baseSha256,
+        appliedPatches: mainPatches,
+      };
+    }
+    if (stockPanel) {
+      const [baseSha256, sha256] = await Promise.all([
+        sha256Hex(stockPanel),
+        sha256Hex(stacked.panelBytes),
+      ]);
+      boards.panel = {
+        bytes: stacked.panelBytes,
+        baseSha256,
+        sha256,
+        modified: sha256 !== baseSha256,
+        appliedPatches: panelPatches,
+      };
+    }
   }
 
   if (stockDsp) {
@@ -522,10 +545,13 @@ export async function prepareFlashingImages(
       modified: dspRes.modified,
       appliedPatches: dspRes.appliedPatches.map((p) => p.id),
     };
+    if (appliedPatches.length === 0) {
+      appliedPatches = dspRes.appliedPatches;
+    }
   }
 
   return {
     boards,
-    appliedPatches: stacked.appliedPatches,
+    appliedPatches,
   };
 }

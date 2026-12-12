@@ -19,6 +19,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Add `sim/web/flash.html` + `sim/web/flash_ui.js` (hosted front-end to Franco Venturi's `891flash` WebSerial engine with Step 0 read-only `SPR` FRAM backup, Build Code decoder / "What's new for me?", `.bin`/`.dat` + manifest export, Dry Run handshake, and temporary live-write gate pending bench verification) and link it across the 4-page site navigation and docs.
 - Add DSP `.dat` extraction/caching/patching (`sim/web/{sfl_zip.js,fw_cache.js,patcher.js}`) and a strictly read-only dual-pass `SPR` FRAM backup & verifier (`sim/web/fram_backup.js`, IndexedDB `fram-backups` store in `sim/web/fw_cache.js`) with offline tests.
 - Add [`docs/build-version-spec.md`](docs/build-version-spec.md), `sim/web/build_id.js`, append-only `bitIndex`/`addedDate` metadata in `sim/web/catalog.js`, build-time `891flash` WebSerial fetcher (`data/891flash-web.toml`, `tools/fetch_web_flasher.py`, `mise/tasks/fetch-web-flasher`), and `CHANGELOG.md` indexer (`tools/build_changelog_index.py`, `mise/tasks/build-changelog-index`) wired into `mise/tasks/sim-web` and `.github/workflows/pages.yml` with offline golden tests.
 - Require two full FRAM captures before flashing and add `mise run study fram-verify` to compare them offline without printing settings.

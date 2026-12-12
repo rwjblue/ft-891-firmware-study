@@ -47,12 +47,14 @@ class WasmWebTests(unittest.TestCase):
             "index.html",
             "mods.html",
             "simulator.html",
+            "flash.html",
             "favicon.svg",
             "og-card.png",
             "style.css",
             "home.js",
             "mods.js",
             "app.js",
+            "flash_ui.js",
             "patcher.js",
             "sfl_zip.js",
             "catalog.js",
@@ -118,8 +120,10 @@ class WasmWebTests(unittest.TestCase):
         index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
         mods_html = (WEB_DIR / "mods.html").read_text(encoding="utf-8")
         sim_html = (WEB_DIR / "simulator.html").read_text(encoding="utf-8")
+        flash_html = (WEB_DIR / "flash.html").read_text(encoding="utf-8")
         home_js = (WEB_DIR / "home.js").read_text(encoding="utf-8")
         mods_js = (WEB_DIR / "mods.js").read_text(encoding="utf-8")
+        flash_js = (WEB_DIR / "flash_ui.js").read_text(encoding="utf-8")
 
         self.assertIn('src="./home.js"', index_html)
         self.assertNotIn('src="./app.js"', index_html)
@@ -127,16 +131,30 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn("./demo-walkthrough.webm", index_html)
         self.assertIn("./demo-walkthrough.mp4", index_html)
         self.assertIn("./mods.html", index_html)
+        self.assertIn("./flash.html", index_html)
         self.assertIn("./simulator.html", index_html)
 
         self.assertIn('src="./mods.js"', mods_html)
         self.assertNotIn('src="./app.js"', mods_html)
         self.assertIn("./index.html", mods_html)
+        self.assertIn("./flash.html", mods_html)
         self.assertIn("./simulator.html", mods_html)
+
+        self.assertIn('src="./flash_ui.js"', flash_html)
+        self.assertNotIn('src="./app.js"', flash_html)
+        self.assertIn("./index.html", flash_html)
+        self.assertIn("./mods.html", flash_html)
+        self.assertIn("./simulator.html", flash_html)
+        self.assertIn("Franco Venturi", flash_html)
+
+        # The experimental live-write query param must never be advertised in site HTML.
+        for html_text in (index_html, mods_html, sim_html, flash_html):
+            self.assertNotIn("enable-experimental-flashing", html_text)
 
         self.assertIn('src="./app.js"', sim_html)
         self.assertIn("./index.html", sim_html)
         self.assertIn("./mods.html", sim_html)
+        self.assertIn("./flash.html", sim_html)
         self.assertIn('id="mode-segmented"', sim_html)
         self.assertIn('class="mode-seg active" data-view="patched"', sim_html)
         self.assertIn('id="shared-deck"', sim_html)
@@ -157,14 +175,17 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn('id="missions-grid"', sim_html)
         self.assertIn('id="signal-presets"', sim_html)
 
-        for script_text in (home_js, mods_js):
+        for script_text in (home_js, mods_js, flash_js):
             self.assertNotIn("ft891sim.wasm", script_text)
             self.assertNotIn("app.js", script_text)
+        # Flasher UI handles untrusted manifests/URLs/serial replies — never use innerHTML.
+        self.assertNotIn("innerHTML", flash_js)
 
         for html_text, expected_url in (
             (index_html, "https://ft891.n1rwj.com/"),
             (mods_html, "https://ft891.n1rwj.com/mods.html"),
             (sim_html, "https://ft891.n1rwj.com/simulator.html"),
+            (flash_html, "https://ft891.n1rwj.com/flash.html"),
         ):
             self.assertIn(f'<link rel="canonical" href="{expected_url}" />', html_text)
             self.assertIn(
@@ -193,6 +214,7 @@ class WasmWebTests(unittest.TestCase):
             ("index.html", "home.js"),
             ("mods.html", "mods.js"),
             ("simulator.html", "app.js"),
+            ("flash.html", "flash_ui.js"),
         )
         for html_name, js_name in pairs:
             html_ids = set(
