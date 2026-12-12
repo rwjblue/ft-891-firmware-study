@@ -19,7 +19,7 @@ the examples below without a radio, firmware files or programming experience.
 | Understand a processor | [Architecture and connections](docs/architecture.md) · [MAIN](docs/main-architecture.md) · [PANEL](docs/panel.md) · [DSP](docs/dsp.md) |
 | Check a finding or name a routine | [Status and open questions](docs/status.md) · [Evidence and inputs](docs/sources.md) · [Address map](docs/firmware-map.md) · [Private Ghidra analysis](docs/ghidra-decomp.md) |
 | Develop a patch | [Workflow](docs/patch-workflow.md) · [Specs](docs/patch-specs.md) · [H8SX toolchain](docs/h8-toolchain.md) · [Patch sources and wishlist](https://github.com/rwjblue/ft-891-patches) |
-| Contribute | [Setup and tasks](CONTRIBUTING.md) · [Project rules](AGENTS.md) · [Changelog](CHANGELOG.md) |
+| Contribute | [Setup and tasks](CONTRIBUTING.md) · [Project rules](AGENTS.md) · [Changelog](CHANGELOG.md) · [New notes](changelog/) |
 
 ## Trying it without changing your radio
 

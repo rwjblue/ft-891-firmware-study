@@ -3270,9 +3270,8 @@ function initFlashUi() {
     if (repoVersions["ft-891-firmware-study"]?.commit) {
       commits["ft-891-firmware-study"] = repoVersions["ft-891-firmware-study"].commit;
     }
-    if (repoVersions["ft-891-patches"]?.commit) {
-      commits["ft-891-patches"] = repoVersions["ft-891-patches"].commit;
-    }
+    // A local sibling supplies notes, not necessarily the bundled patch bytes.
+    // Keep the actual patch versions and hashes in the manifest's mod records.
     return commits;
   }
 

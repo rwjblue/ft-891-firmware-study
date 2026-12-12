@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Generate sim/web/changelog_index.json from CHANGELOG.md for the web version decoder"
+#MISE description="Index Markdown history and dated notes for the web version decoder"
+#MISE raw_args=true
 set -euo pipefail
 exec python tools/build_changelog_index.py "$@"

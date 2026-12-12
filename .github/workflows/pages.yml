@@ -13,6 +13,8 @@ on:
       - "tools/build_web_guides.mjs"
       - "mise/tasks/build-web-guides"
       - "CHANGELOG.md"
+      - "changelog/**"
+      - "tools/changelog.py"
       - "data/891flash-web.toml"
       - "tools/fetch_web_flasher.py"
       - "tools/build_changelog_index.py"

@@ -1,4 +1,4 @@
-"""Build sim/web/changelog_index.json from ## YYYY-MM-DD CHANGELOG.md files.
+"""Build sim/web/changelog_index.json from Markdown history and dated notes.
 
 Used by flash.html's client-side version decoder ("What's new for me?") to match
 a radio's decoded build date and mod bitmask against operator-facing changelog
@@ -14,13 +14,16 @@ import re
 import subprocess
 from pathlib import Path
 
+if __package__:
+    from . import changelog
+else:  # Also support python tools/build_changelog_index.py.
+    import changelog
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STUDY_CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 DEFAULT_CATALOG_JS = REPO_ROOT / "sim" / "web" / "catalog.js"
 DEFAULT_OUT = REPO_ROOT / "sim" / "web" / "changelog_index.json"
 
-DATE_HEADING_RE = re.compile(r"^##\s+(\d{4}-\d{2}-\d{2})\s*$")
-SECTION_HEADING_RE = re.compile(r"^###\s+([A-Za-z ]+?)\s*$")
 CATALOG_ID_RE = re.compile(r'^\s*id:\s*"([a-z0-9_-]+)"\s*,', re.MULTILINE)
 BACKTICK_RE = re.compile(r"`([^`]+)`")
 
@@ -129,14 +132,14 @@ def parse_changelog_markdown(
         )
 
     for line in text.splitlines():
-        m_date = DATE_HEADING_RE.match(line)
+        m_date = changelog.DATE_HEADING_RE.match(line)
         if m_date:
             flush_bullet()
             current_date = m_date.group(1)
             current_section = "Changed"
             continue
 
-        m_sec = SECTION_HEADING_RE.match(line)
+        m_sec = changelog.SECTION_HEADING_RE.match(line)
         if m_sec:
             flush_bullet()
             current_section = m_sec.group(1)
@@ -160,6 +163,8 @@ def parse_changelog_markdown(
 
 
 def _git_head_commit(repo_dir: Path) -> str | None:
+    if not (repo_dir / ".git").exists():  # Never attribute a fixture to a parent repo.
+        return None
     try:
         proc = subprocess.run(
             ["git", "rev-parse", "HEAD"],
@@ -204,8 +209,6 @@ def build_changelog_index(
     repo_versions: dict[str, dict[str, str]] = {}
 
     for label, path in sources:
-        if not path.is_file():
-            continue
         included_sources.append(label)
         commit = _git_head_commit(path.parent)
         if commit:
@@ -218,7 +221,14 @@ def build_changelog_index(
             )
         )
 
-    # Sort newest date first, preserving deterministic order within each date.
+        for note in changelog.read_fragments(path.parent, mod_ids):
+            if note["mods"]:
+                note.pop("links", None)
+                all_entries.append({"source": label, **note})
+
+    # Stable sorts preserve source order and filename order within a section.
+    order = {name: i for i, name in enumerate(changelog.SECTIONS)}
+    all_entries.sort(key=lambda e: order.get(e["section"], len(order)))
     all_entries.sort(key=lambda e: e["date"], reverse=True)
     latest_date = all_entries[0]["date"] if all_entries else ""
     bundled_patches = _load_bundled_patch_versions(catalog_js.parent / "patches")
@@ -234,7 +244,7 @@ def build_changelog_index(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Generate sim/web/changelog_index.json from ## YYYY-MM-DD CHANGELOG.md files."
+        description="Index operator updates from Markdown history and dated notes."
     )
     parser.add_argument(
         "--study-changelog",
@@ -242,11 +252,17 @@ def main(argv: list[str] | None = None) -> int:
         default=DEFAULT_STUDY_CHANGELOG,
         help="Path to ft-891-firmware-study CHANGELOG.md",
     )
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--render", action="store_true", help="Print the full study log instead of JSON"
+    )
+    mode.add_argument(
+        "--study-only", action="store_true", help="Ignore the optional sibling"
+    )
+    mode.add_argument(
         "--patches-changelog",
         type=Path,
-        default=REPO_ROOT.parent / "ft-891-patches" / "CHANGELOG.md",
-        help="Optional sibling ft-891-patches CHANGELOG.md (included when present)",
+        help="Require this patches CHANGELOG.md (default: include the sibling if present)",
     )
     parser.add_argument(
         "--catalog-js",
@@ -262,11 +278,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    sources = [("ft-891-firmware-study", args.study_changelog)]
-    if args.patches_changelog and args.patches_changelog.is_file():
-        sources.append(("ft-891-patches", args.patches_changelog))
-
-    index = build_changelog_index(sources, catalog_js=args.catalog_js)
+    try:
+        if args.render:
+            print(
+                changelog.render(
+                    args.study_changelog, set(load_catalog_mod_ids(args.catalog_js))
+                ),
+                end="",
+            )
+            return 0
+        sources = [("ft-891-firmware-study", args.study_changelog)]
+        sibling = REPO_ROOT.parent / "ft-891-patches" / "CHANGELOG.md"
+        if args.patches_changelog or (not args.study_only and sibling.is_file()):
+            sources.append(("ft-891-patches", args.patches_changelog or sibling))
+        index = build_changelog_index(sources, catalog_js=args.catalog_js)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
         json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
