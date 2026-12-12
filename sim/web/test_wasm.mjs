@@ -39,11 +39,14 @@ import {
 } from "./catalog.js";
 import {
   clearCachedFirmware,
+  deleteFirmwareZip,
   deleteFramBackup,
   listFramBackups,
   loadCachedFirmware,
+  loadFirmwareZip,
   markFramBackupDownloaded,
   saveCachedFirmware,
+  saveFirmwareZip,
   saveFramBackup,
 } from "./fw_cache.js";
 import {
@@ -767,6 +770,22 @@ async function testFwCache() {
   assert.equal(await saveCachedFirmware({ mainBytes: new Uint8Array(4), panelBytes: new Uint8Array(4) }, null), false);
   assert.equal(await clearCachedFirmware(null), false);
 
+  // Some browser contexts throw on access, before indexedDB.open().
+  const original = Object.getOwnPropertyDescriptor(globalThis, "indexedDB");
+  try {
+    Object.defineProperty(globalThis, "indexedDB", {
+      configurable: true,
+      get() { throw new Error("Storage denied"); },
+    });
+    assert.equal(await loadCachedFirmware(), null);
+    assert.equal(await clearCachedFirmware(), false);
+    assert.deepEqual(await listFramBackups(), []);
+    assert.equal(await loadFirmwareZip(), null);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "indexedDB", original);
+    else delete globalThis.indexedDB;
+  }
+
   // Corrupt / non-stock cached entries must be rejected and evicted automatically
   const mockIdb = makeMockIndexedDb();
   const fakeMain = new Uint8Array(FLASH_SIZE).fill(0xaa);
@@ -775,6 +794,26 @@ async function testFwCache() {
   assert.equal(mockIdb.storeData.size, 1);
   assert.equal(await loadCachedFirmware(mockIdb), null);
   assert.equal(mockIdb.storeData.size, 0);
+
+  // Synthetic stock images exercise a full load and a subsequent simulator
+  // pair-only import. Restore the real fingerprints before any other tests.
+  const pair = { mainBytes: fakeMain, panelBytes: fakePanel };
+  const dspBytes = new Uint8Array(STOCK_FINGERPRINTS.dsp.size).fill(0xcc);
+  const originalHashes = Object.values(STOCK_FINGERPRINTS).map(fp => fp.sha256);
+  try {
+    STOCK_FINGERPRINTS.main.sha256 = await sha256Hex(fakeMain);
+    STOCK_FINGERPRINTS.panel.sha256 = await sha256Hex(fakePanel);
+    STOCK_FINGERPRINTS.dsp.sha256 = await sha256Hex(dspBytes);
+    assert.equal(await saveCachedFirmware({ ...pair, dspBytes, dspName: "test.dat" }, mockIdb), true);
+    assert.equal(await saveCachedFirmware(pair, mockIdb), true);
+    const restored = await loadCachedFirmware(mockIdb);
+    assert.deepEqual(restored.dspBytes, dspBytes);
+    assert.equal(restored.dspName, "test.dat");
+    mockIdb.storeData.get("stock-2022-12").dspBytes[0] ^= 1;
+    assert.equal((await loadCachedFirmware(mockIdb)).dspBytes, null);
+  } finally {
+    Object.values(STOCK_FINGERPRINTS).forEach((fp, i) => { fp.sha256 = originalHashes[i]; });
+  }
 
   // Truncated record must also be evicted
   mockIdb.storeData.set("stock-2022-12", { mainBytes: new Uint8Array(16), panelBytes: new Uint8Array(16) });
@@ -1374,6 +1413,20 @@ async function testDspPatchingAndFramBackup() {
   assert.equal(listed.length, 1);
   assert.equal(listed[0].downloaded, false);
   assert.ok(listed[0].pass2Bytes instanceof Uint8Array);
+  // Stock files, saved outputs and backup history have independent lifetimes.
+  const zip = { bytes: new Uint8Array([1, 2, 3]), filename: "test.zip", simulatorOnly: true };
+  assert.equal(await saveFirmwareZip(zip, null), false);
+  assert.equal(await saveFirmwareZip(zip, mockIdb), true);
+  assert.equal(await saveFirmwareZip(zip, mockIdb), false);
+  assert.equal(await clearCachedFirmware(mockIdb), true);
+  const output = await loadFirmwareZip(mockIdb);
+  assert.deepEqual(output.bytes, zip.bytes);
+  assert.equal(output.simulatorOnly, true);
+  assert.equal(await deleteFirmwareZip("stale", mockIdb), false);
+  mockIdb.storeData.get("private-firmware-zip").bytes[0] ^= 1;
+  assert.equal((await loadFirmwareZip(mockIdb)).corrupt, true);
+  assert.equal(await deleteFirmwareZip(output.sha256, mockIdb), true);
+  assert.equal(await loadFirmwareZip(mockIdb), null);
   assert.equal(await markFramBackupDownloaded(saved.id, mockIdb), true);
   listed = await listFramBackups(mockIdb);
   assert.equal(listed[0].downloaded, true);
@@ -1386,6 +1439,7 @@ async function testDspPatchingAndFramBackup() {
     /Bad alignment signature/
   );
   assert.equal(await deleteFramBackup(saved.id, mockIdb), true);
+  assert.equal(await markFramBackupDownloaded(saved.id, mockIdb), false);
   assert.equal((await listFramBackups(mockIdb)).length, 0);
 }
 

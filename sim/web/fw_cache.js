@@ -1,6 +1,7 @@
 /**
  * Optional browser-local IndexedDB cache for user-supplied FT-891 stock firmware
- * (MAIN + PANEL + optional DSP .dat) and verified full FRAM backups.
+ * (MAIN + PANEL + optional DSP .dat), verified FRAM backups and one opt-in
+ * firmware-only ZIP for re-download. The ZIP is never an input to preparation.
  *
  * Everything stays strictly on the user's own device. Re-verifies SHA-256 digests
  * on every load and degrades gracefully when IndexedDB is unavailable (e.g. private
@@ -19,10 +20,14 @@ const FRAM_STORE_NAME = "fram-backups";
 const RECORD_KEY = "stock-2022-12";
 const FRAM_SIZE = 0x8000;
 
-function openDb(idb = globalThis.indexedDB) {
-  if (!idb) return Promise.resolve(null);
+const ARCHIVE_KEY = "private-firmware-zip";
+
+function openDb(idb) {
   return new Promise((resolve) => {
     try {
+      // Accessing the property itself can throw when site storage is blocked.
+      if (idb === undefined) idb = globalThis.indexedDB;
+      if (!idb) return resolve(null);
       const req = idb.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
@@ -63,6 +68,19 @@ function runTx(db, storeName, mode, fn) {
   });
 }
 
+// Queue the write in the read callback, while the transaction is still active.
+// A separate read and write could lose a DSP image or resurrect a deleted backup.
+async function updateRecord(db, storeName, key, update) {
+  let changed = false;
+  const { ok } = await runTx(db, storeName, "readwrite", (store) => {
+    const req = store.get(key);
+    req.onsuccess = () => {
+      changed = update(store, req.result);
+    };
+  });
+  return ok && changed;
+}
+
 function toUint8Array(val) {
   if (val instanceof Uint8Array) return new Uint8Array(val);
   if (val instanceof ArrayBuffer) return new Uint8Array(val.slice(0));
@@ -85,7 +103,7 @@ export async function saveCachedFirmware(
     dspBytes = null,
     dspName = null,
   },
-  idb = globalThis.indexedDB
+  idb
 ) {
   const db = await openDb(idb);
   if (!db) return false;
@@ -99,8 +117,16 @@ export async function saveCachedFirmware(
       dspName: dspBytes && dspName ? String(dspName) : null,
       savedAt: Date.now(),
     };
-    const { ok } = await runTx(db, STORE_NAME, "readwrite", (store) => store.put(record, RECORD_KEY));
-    return ok;
+    return await updateRecord(db, STORE_NAME, RECORD_KEY, (store, previous) => {
+      // A simulator reimport may supply only MAIN and PANEL. DSP is optional
+      // and is checked against the stock fingerprint again before use.
+      if (!record.dspBytes && previous?.dspBytes?.byteLength === STOCK_FINGERPRINTS.dsp.size) {
+        record.dspBytes = previous.dspBytes;
+        record.dspName = previous.dspName;
+      }
+      store.put(record, RECORD_KEY);
+      return true;
+    });
   } finally {
     db.close();
   }
@@ -111,7 +137,7 @@ export async function saveCachedFirmware(
  * Automatically clears corrupt/mismatched MAIN/PANEL records and returns null.
  * Backwards-compatible with v1 records that lack dspBytes.
  */
-export async function loadCachedFirmware(idb = globalThis.indexedDB) {
+export async function loadCachedFirmware(idb) {
   const db = await openDb(idb);
   if (!db) return null;
   try {
@@ -120,14 +146,15 @@ export async function loadCachedFirmware(idb = globalThis.indexedDB) {
 
     const mainBytes = toUint8Array(result.mainBytes);
     const panelBytes = toUint8Array(result.panelBytes);
-    if (!mainBytes || !panelBytes || mainBytes.length !== FLASH_SIZE || panelBytes.length !== FLASH_SIZE) {
-      await runTx(db, STORE_NAME, "readwrite", (store) => store.delete(RECORD_KEY));
-      return null;
-    }
-
-    const [mHash, pHash] = await Promise.all([sha256Hex(mainBytes), sha256Hex(panelBytes)]);
+    const complete = mainBytes?.length === FLASH_SIZE && panelBytes?.length === FLASH_SIZE;
+    const [mHash, pHash] = complete ? await Promise.all([sha256Hex(mainBytes), sha256Hex(panelBytes)]) : [];
     if (mHash !== STOCK_FINGERPRINTS.main.sha256 || pHash !== STOCK_FINGERPRINTS.panel.sha256) {
-      await runTx(db, STORE_NAME, "readwrite", (store) => store.delete(RECORD_KEY));
+      // Another tab may have replaced the entry while we checked the hashes.
+      await updateRecord(db, STORE_NAME, RECORD_KEY, (store, current) => {
+        if (!current || current.savedAt !== result.savedAt) return false;
+        store.delete(RECORD_KEY);
+        return true;
+      });
       return null;
     }
 
@@ -159,12 +186,61 @@ export async function loadCachedFirmware(idb = globalThis.indexedDB) {
 /**
  * Delete any locally cached stock firmware from IndexedDB.
  */
-export async function clearCachedFirmware(idb = globalThis.indexedDB) {
+export async function clearCachedFirmware(idb) {
   const db = await openDb(idb);
   if (!db) return false;
   try {
     const { ok } = await runTx(db, STORE_NAME, "readwrite", (store) => store.delete(RECORD_KEY));
     return ok;
+  } finally {
+    db.close();
+  }
+}
+
+// Only one explicitly saved output. Never overwrite a ZIP saved by another tab.
+export async function saveFirmwareZip({ bytes, filename, simulatorOnly }, idb) {
+  const copy = new Uint8Array(bytes);
+  const sha256 = await sha256Hex(copy);
+  const db = await openDb(idb);
+  if (!db) return false;
+  try {
+    return await updateRecord(db, STORE_NAME, ARCHIVE_KEY, (store, previous) => {
+      if (previous) return false;
+      store.put({ bytes: copy, filename, simulatorOnly, sha256, savedAt: Date.now() }, ARCHIVE_KEY);
+      return true;
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadFirmwareZip(idb) {
+  const db = await openDb(idb);
+  if (!db) return null;
+  try {
+    const { result } = await runTx(db, STORE_NAME, "readonly", (store) => store.get(ARCHIVE_KEY));
+    if (!result) return null;
+    const bytes = toUint8Array(result.bytes);
+    if (!bytes || (await sha256Hex(bytes)) !== result.sha256) {
+      return { corrupt: true, sha256: result.sha256 };
+    }
+    const filename = /^ft891-firmware-[a-z0-9-]+\.zip$/i.test(result.filename)
+      ? result.filename : "ft891-firmware.zip";
+    return { ...result, filename, bytes };
+  } finally {
+    db.close();
+  }
+}
+
+export async function deleteFirmwareZip(sha256, idb) {
+  const db = await openDb(idb);
+  if (!db) return false;
+  try {
+    return await updateRecord(db, STORE_NAME, ARCHIVE_KEY, (store, current) => {
+      if (!current || current.sha256 !== sha256) return false;
+      store.delete(ARCHIVE_KEY);
+      return true;
+    });
   } finally {
     db.close();
   }
@@ -188,7 +264,7 @@ export async function saveFramBackup(
     capturedAt = Date.now(),
     downloaded = false,
   },
-  idb = globalThis.indexedDB
+  idb
 ) {
   const arr = toUint8Array(bytes);
   if (!arr || arr.length !== FRAM_SIZE) {
@@ -239,7 +315,7 @@ export async function saveFramBackup(
  * List structurally verified locally stored FRAM backups, newest first.
  * Rejects any record whose bytes fail SHA-256 or structural signature checks.
  */
-export async function listFramBackups(idb = globalThis.indexedDB) {
+export async function listFramBackups(idb) {
   const db = await openDb(idb);
   if (!db) return [];
   try {
@@ -290,15 +366,15 @@ export async function listFramBackups(idb = globalThis.indexedDB) {
 /**
  * Mark a locally stored FRAM backup as downloaded by the user.
  */
-export async function markFramBackupDownloaded(id, idb = globalThis.indexedDB) {
+export async function markFramBackupDownloaded(id, idb) {
   const db = await openDb(idb);
   if (!db) return false;
   try {
-    const { ok, result } = await runTx(db, FRAM_STORE_NAME, "readonly", (store) => store.get(id));
-    if (!ok || !result) return false;
-    const updated = { ...result, downloaded: true };
-    const res = await runTx(db, FRAM_STORE_NAME, "readwrite", (store) => store.put(updated));
-    return res.ok;
+    return await updateRecord(db, FRAM_STORE_NAME, id, (store, current) => {
+      if (!current) return false;
+      store.put({ ...current, downloaded: true });
+      return true;
+    });
   } finally {
     db.close();
   }
@@ -307,7 +383,7 @@ export async function markFramBackupDownloaded(id, idb = globalThis.indexedDB) {
 /**
  * Delete a locally stored FRAM backup from IndexedDB.
  */
-export async function deleteFramBackup(id, idb = globalThis.indexedDB) {
+export async function deleteFramBackup(id, idb) {
   const db = await openDb(idb);
   if (!db) return false;
   try {

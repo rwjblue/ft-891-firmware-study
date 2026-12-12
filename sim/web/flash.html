@@ -221,7 +221,7 @@
             <div>
               <h2>1. Stock Yaesu Firmware</h2>
               <p class="small muted flash-sub-tight">
-                Choose the official <code>FT-891_Firmware_Update_2022_12.zip</code> (or individual <code>.SFL</code> / <code>.bin</code> / <code>.dat</code> files). This browser can remember verified firmware for Web Flasher and the simulator. Keep your original ZIP.
+                Choose the official <code>FT-891_Firmware_Update_2022_12.zip</code> (or individual <code>.SFL</code> / <code>.bin</code> / <code>.dat</code> files). This browser can remember verified MAIN and PANEL together, plus DSP if supplied. The simulator shares the stock files. Keep the original ZIP yourself.
               </p>
             </div>
             <div class="flash-head-actions">
@@ -229,7 +229,7 @@
                 Choose local firmware…
               </button>
               <button type="button" id="btn-fw-clear" class="btn btn-ghost btn-sm hidden">
-                Clear
+                Forget stock files
               </button>
             </div>
           </div>
@@ -260,6 +260,7 @@
               rel="noopener"
             >Yaesu FT-891 Files tab ↗</a>
           </div>
+          <div id="fw-storage" class="small muted" role="status"></div>
           <div id="fw-error" class="flash-alert flash-alert-danger hidden" role="alert"></div>
         </section>
 
@@ -337,6 +338,7 @@
             <span id="fram-progress-label" class="mono small muted"></span>
           </div>
           <div id="fram-status-msg" class="small muted"></div>
+          <p class="small muted">Backups stay in this browser when storage is available. On a return visit, select the backup for this radio again. Forgetting stock files doesn’t delete backups or a saved ZIP. Clearing site data removes all three.</p>
           <div id="fram-backup-list" class="flash-backup-list"></div>
 
           <!-- Single Unified Bundle Download Bar -->
@@ -353,6 +355,19 @@
               </button>
             </div>
             <div id="bundle-summary-hint" class="small muted"></div>
+            <label class="small hidden" id="keep-zip-option">
+              <input id="keep-zip" type="checkbox" autocomplete="off" />
+              Keep a private copy of this firmware ZIP in this browser when I download it. It can include custom patches. Use only on a private device.
+            </label>
+            <div class="small muted">The site only keeps a generated ZIP if you ask. ZIPs with radio backups are download-only.</div>
+            <div id="zip-storage" class="small" role="status"></div>
+            <div id="saved-zip" class="hidden">
+              <p id="saved-zip-info" class="small"></p>
+              <div class="flash-export-actions">
+                <button type="button" id="download-saved-zip" class="btn btn-secondary btn-sm">Download saved ZIP</button>
+                <button type="button" id="delete-saved-zip" class="btn btn-ghost btn-sm">Delete saved ZIP</button>
+              </div>
+            </div>
             <div id="copy-link-status" class="small muted"></div>
           </div>
 

@@ -221,7 +221,7 @@ function updateSetupSummary() {
   if (!el) return;
   const fwText =
     state.stockMain && state.stockPanel
-      ? state.hasCachedFirmware
+      ? state.hasCachedFirmware && state.stockMainIsVerified && state.stockPanelIsVerified
         ? "Firmware: cached"
         : "Firmware: ready"
       : "Firmware: waiting";
@@ -2564,18 +2564,18 @@ function setupKeyboardShortcuts() {
 
 /* ── Firmware File Loading (.ZIP, .SFL, .bin) ──────────────────────────── */
 
-function updateCacheBar(visible, text = "Saved locally in this browser — ready on future visits.") {
-  state.hasCachedFirmware = visible;
+function updateCacheBar(visible, text = "", cached = visible) {
+  state.hasCachedFirmware = cached;
   $("fw-cache-bar").classList.toggle("hidden", !visible);
   $("fw-cache-text").textContent = text;
   updateSetupSummary();
 }
 
 function persistVerifiedFirmwareInBackground(payload, cacheSeq, successMsg) {
+  updateCacheBar(true, "Saving verified stock files in this browser…", false);
   saveCachedFirmware(payload).then((cached) => {
-    if (cached && state.cacheSeq === cacheSeq) {
-      updateCacheBar(true, successMsg);
-    }
+    if (state.cacheSeq !== cacheSeq) return;
+    updateCacheBar(true, cached ? successMsg : "Could not save these files. Keep the original ZIP for your next visit.", cached);
   });
 }
 
@@ -2583,7 +2583,6 @@ async function loadFirmwareZipFile(file) {
   state.userTouchedFirmware = true;
   const mainSeq = ++state.firmwareSeq.main;
   const panelSeq = ++state.firmwareSeq.panel;
-  const cacheSeq = ++state.cacheSeq;
   const isCurrent = () =>
     state.firmwareSeq.main === mainSeq && state.firmwareSeq.panel === panelSeq;
   const dz = $("zip-dropzone");
@@ -2617,8 +2616,8 @@ async function loadFirmwareZipFile(file) {
         dspBytes: extracted.dspVerified ? extracted.dspBytes : null,
         dspName: extracted.dspVerified ? extracted.dspName : null,
       },
-      cacheSeq,
-      "Saved locally in this browser — auto-boots on future visits."
+      ++state.cacheSeq,
+      "Stock files saved for both tools. Forgetting them leaves radio backups and saved ZIPs alone."
     );
 
     // Auto-boot immediately after dropping a valid Yaesu .ZIP
@@ -2643,7 +2642,9 @@ async function loadFirmwareZipFile(file) {
     $("status-panel").className = "fw-pill err";
     dz.classList.remove("loaded");
     if (state.hasCachedFirmware) {
-      updateCacheBar(true, "Previously saved firmware is still in this browser’s cache (reload to restore, or click Forget).");
+      updateCacheBar(true, "Previously saved stock files are still in this browser. Reload to restore or choose Forget stock files.");
+    } else {
+      updateCacheBar(false);
     }
     syncControlButtons();
     updateSetupSummary();
@@ -2955,7 +2956,7 @@ async function init() {
       return;
     }
     if (!cleared) {
-      updateCacheBar(true, "Could not clear cached firmware from IndexedDB — retry or clear site data in browser settings.");
+      updateCacheBar(true, "Could not forget stock files. Retry or check this site’s storage permissions.", state.hasCachedFirmware);
       syncControlButtons();
       setGlobalStatus("Failed to delete locally cached firmware from this browser.", "err");
       return;
@@ -3262,7 +3263,7 @@ async function init() {
     $("status-panel").textContent = `Panel 01-01: cached (${cached.panelName})`;
     $("status-panel").className = "fw-pill ok";
     $("zip-dropzone").classList.add("loaded");
-    updateCacheBar(true, "Restored from this browser’s local cache.");
+    updateCacheBar(true, "Stock files loaded from this browser. Forgetting them leaves radio backups and saved ZIPs alone.");
     syncControlButtons();
     if (state.wasm && !state.booting) {
       await bootRadios();

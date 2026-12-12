@@ -3724,6 +3724,7 @@ select {
 }
 
 .flash-bundle-bar {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -4640,6 +4641,10 @@ select {
 .flash-backup-row.is-selected {
   border-color: rgba(56, 189, 248, 0.55);
   background: rgba(56, 189, 248, 0.08);
+}
+
+#fram-backup-badge {
+  white-space: normal;
 }
 
 #fram-backup-card {
