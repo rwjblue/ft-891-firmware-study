@@ -104,6 +104,8 @@ import {
   readUncertainWrite,
   recordBoardWriteSuccess,
   resolveBoardRunStatus,
+  beginBackupCapture,
+  resolveBackupExports,
   resolveFlashButtonState,
   resolveInitialFlashTab,
   shouldDefaultEmbedBuildVersion,
@@ -1461,6 +1463,33 @@ async function testDspPatchingAndFramBackup() {
 }
 
 async function testFlashUiGateAndHelpers() {
+  for (const previous of [null, { bytes: [1], pass2Bytes: [1] }]) {
+    for (const outcome of ["success", "cancel", "error"]) {
+      const state = {
+        selectedBackup: previous, selectedBackupId: previous ? "old" : "",
+        target: "main", prepared: { boards: { main: {} } },
+      };
+      beginBackupCapture(state);
+      assert.equal(state.selectedBackup, null);
+      assert.equal(state.selectedBackupId, "");
+      if (outcome === "success") state.selectedBackup = { bytes: [2], pass2Bytes: [2] };
+      const busy = resolveBackupExports(state);
+      assert.ok(busy.zipDisabled && busy.copyDisabled && busy.manifestDisabled);
+      assert.equal(busy.label, "Backup in progress…");
+      state.framBusy = false;
+      const ready = resolveBackupExports(state);
+      assert.ok(!ready.zipDisabled && !ready.copyDisabled && !ready.manifestDisabled);
+      assert.equal(ready.label, outcome === "success" ? "Download Complete Bundle (.zip)" : "Download Firmware ZIP (no backup)");
+      state.lastPlan = { requiredBoards: ["main", "panel"] };
+      if (outcome === "success") assert.equal(resolveBackupExports(state).label, "Download ZIP (incomplete)");
+      state.prepared = null;
+      const noFirmware = resolveBackupExports(state);
+      assert.equal(noFirmware.zipDisabled, outcome !== "success");
+      assert.equal(noFirmware.manifestDisabled, true);
+      assert.equal(noFirmware.label, outcome === "success" ? "Download Backup ZIP (no firmware)" : "Download ZIP");
+    }
+  }
+
   // Temporary live-write gate (?enable-experimental-flashing)
   assert.equal(isExperimentalFlashingEnabled(""), false);
   assert.equal(isExperimentalFlashingEnabled("?mods=voltmeter"), false);

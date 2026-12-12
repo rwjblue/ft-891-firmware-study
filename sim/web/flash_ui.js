@@ -742,6 +742,34 @@ function todayIsoLocal() {
   return `${y}-${m}-${day}`;
 }
 
+// A prior capture remains in history, not in the new export. On cancellation
+// or failure the operator must explicitly reselect it.
+export function beginBackupCapture(state) {
+  state.framBusy = true;
+  state.selectedBackupId = "";
+  state.selectedBackup = null;
+}
+
+export function resolveBackupExports(state) {
+  const boardsReady = ["main", "panel", "dsp"].filter(k => state.prepared?.boards?.[k]);
+  const missingReq = (state.lastPlan?.requiredBoards || []).filter(b => !boardsReady.includes(b));
+  const hasBackup = Boolean(!state.framBusy && state.selectedBackup?.bytes);
+  const hasComplete2Pass = Boolean(hasBackup && state.selectedBackup.pass2Bytes);
+  const hasAnyBoard = boardsReady.length > 0;
+  let label = "Download ZIP";
+  if (state.framBusy) label = "Backup in progress…";
+  else if (!hasAnyBoard && hasBackup) label = "Download Backup ZIP (no firmware)";
+  else if (hasAnyBoard && !hasBackup) label = "Download Firmware ZIP (no backup)";
+  else if (hasComplete2Pass && !missingReq.length) label = "Download Complete Bundle (.zip)";
+  else if (hasBackup) label = "Download ZIP (incomplete)";
+  return {
+    boardsReady, missingReq, hasBackup, hasComplete2Pass, hasAnyBoard, label,
+    zipDisabled: state.framBusy || !(hasAnyBoard || hasBackup),
+    copyDisabled: state.framBusy,
+    manifestDisabled: state.framBusy || !boardsReady.includes(state.target),
+  };
+}
+
 function downloadBlob(bytes, filename, mime = "application/octet-stream") {
   const blob = new Blob([bytes], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -1301,13 +1329,11 @@ function initFlashUi() {
     if (board) {
       $("prepared-sha256").textContent = `${board.sha256} (${board.modified ? "patched" : "stock"})`;
       $("btn-download-bin").disabled = false;
-      $("btn-download-manifest").disabled = false;
     } else {
       $("prepared-sha256").textContent = state.preparedError
         ? "Fix stack error above"
         : `Load stock ${state.target.toUpperCase()} firmware to prepare`;
       $("btn-download-bin").disabled = true;
-      $("btn-download-manifest").disabled = true;
     }
   }
 
@@ -1508,20 +1534,20 @@ function initFlashUi() {
   function renderBundleSummaryHint() {
     const hintEl = $("bundle-summary-hint");
     const dlBtn = $("btn-download-bundle");
-    const boardsReady = ["main", "panel", "dsp"].filter((k) => Boolean(state.prepared?.boards?.[k]));
-    const hasAnyBoard = boardsReady.length > 0;
-    const selBackup = state.selectedBackup;
-    const hasBackup = Boolean(selBackup?.bytes);
-    const hasComplete2Pass = Boolean(selBackup?.bytes && selBackup?.pass2Bytes);
-    const reqBoards = state.lastPlan?.requiredBoards || [];
-    const missingReq = reqBoards.filter((b) => !boardsReady.includes(b));
-
-    const canKeep = hasAnyBoard && !hasBackup && !missingReq.length && !savedZip && !zipBusy;
+    const controls = resolveBackupExports(state);
+    const { boardsReady, missingReq, hasBackup, hasComplete2Pass, hasAnyBoard } = controls;
+    dlBtn.disabled = controls.zipDisabled;
+    dlBtn.textContent = controls.label;
+    $("btn-copy-link").disabled = controls.copyDisabled;
+    $("btn-download-manifest").disabled = controls.manifestDisabled;
+    const canKeep = !state.framBusy && hasAnyBoard && !hasBackup && !missingReq.length && !savedZip && !zipBusy;
     $("keep-zip-option").classList.toggle("hidden", !canKeep);
     if (!canKeep) $("keep-zip").checked = false;
-    dlBtn.disabled = !(hasAnyBoard || hasBackup);
+    if (state.framBusy) {
+      hintEl.textContent = "Both reads must match before the backup can be included in the ZIP.";
+      return;
+    }
     if (!hasAnyBoard && !hasBackup) {
-      dlBtn.textContent = "Download ZIP";
       hintEl.textContent =
         "Load stock firmware in Step 1 or capture (or select) a radio backup above to export a private ZIP archive.";
       return;
@@ -1542,19 +1568,15 @@ function initFlashUi() {
     }
 
     if (!hasAnyBoard) {
-      dlBtn.textContent = "Download Backup ZIP (no firmware)";
       hintEl.textContent =
         `Backup-only ZIP includes: ${parts.join(" · ")}. No firmware images included` +
         (state.preparedError ? ` (stack error: ${state.preparedError}).` : " — load stock firmware in Step 1 to add them.");
     } else if (hasComplete2Pass && missingReq.length === 0) {
-      dlBtn.textContent = "Download firmware + radio backup ZIP";
       hintEl.textContent = `Private ZIP: ${parts.join(" · ")}.`;
     } else if (!hasBackup) {
-      dlBtn.textContent = "Download Firmware ZIP (no backup)";
       hintEl.textContent =
         `Firmware-only ZIP includes: ${parts.join(" · ")}. Capture (or select) a verified 2-pass backup for this radio before flashing.`;
     } else {
-      dlBtn.textContent = "Download ZIP (incomplete)";
       const gap =
         missingReq.length > 0
           ? ` Missing required board(s): ${missingReq.map((b) => b.toUpperCase()).join(", ")}.`
@@ -2094,13 +2116,18 @@ function initFlashUi() {
     }
     if (state.activeOp || state.serialBusy || !catVerified()) return;
     const { port, baud } = state.verifiedCat;
-    state.framBusy = true;
+    beginBackupCapture(state);
+    $("fram-backup-list").classList.add("hidden");
+    $("copy-link-status").textContent = "";
+    renderBundleSummaryHint();
+    renderFramBackups();
     state.serialBusy = true;
     state.framAbort = new AbortController();
     updateActionControls();
     $("btn-fram-cancel").classList.remove("hidden");
     $("fram-progress-wrap").classList.remove("hidden");
     $("fram-progress").value = 0;
+    $("fram-progress-label").textContent = "Checking radio identity…";
     $("fram-status-msg").textContent = "Reading the radio on the verified port…";
 
     try {
@@ -2115,6 +2142,9 @@ function initFlashUi() {
             `Pass ${info.passIndex}/${info.totalPasses} · ${Math.round(frac * 100)}% (0x${info.addr.toString(16).padStart(4, "0")})`;
         },
       });
+      if (state.framAbort.signal.aborted) throw new Error("FRAM capture cancelled");
+      $("btn-fram-cancel").classList.add("hidden");
+      $("fram-progress-label").textContent = "Both reads verified";
       const saved = await saveFramBackup(result);
       if (result.radioVersions) {
         state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, result.radioVersions);
@@ -2150,10 +2180,16 @@ function initFlashUi() {
       }
       await renderFramBackups();
     } catch (err) {
-      $("fram-status-msg").textContent = `Backup stopped: ${err.message || err}`;
+      const cancelled = state.framAbort.signal.aborted;
+      $("fram-progress-label").textContent = cancelled ? "Capture cancelled" : "Capture failed";
+      $("fram-status-msg").textContent = cancelled
+        ? "Backup cancelled. No new backup was included."
+        : `Backup stopped: ${err.message || err}`;
       appendLog(`FRAM backup error: ${err.message || err}`, "err");
     } finally {
       state.framBusy = false;
+      $("fram-backup-list").classList.remove("hidden");
+      renderBundleSummaryHint();
       state.serialBusy = false;
       state.framAbort = null;
       $("btn-fram-cancel").classList.add("hidden");
@@ -2849,6 +2885,7 @@ function initFlashUi() {
   }
 
   async function downloadBundleZip() {
+    if (state.framBusy) return;
     const hasBoards = Boolean(
       state.prepared &&
         ["main", "panel", "dsp"].some((k) => Boolean(state.prepared.boards?.[k]))
@@ -2930,7 +2967,7 @@ function initFlashUi() {
   });
 
   $("btn-download-manifest").addEventListener("click", () => {
-    if (!state.prepared) return;
+    if (state.framBusy || !state.prepared) return;
     const { activeIds, hasCustom } = syncBuildInfo();
     const bi = state.prepared.buildInfo || state.buildInfo;
     const buildDate = state.prepared.buildDate || todayIsoLocal();
@@ -2977,6 +3014,7 @@ function initFlashUi() {
   });
 
   $("btn-copy-link").addEventListener("click", async () => {
+    if (state.framBusy) return;
     const { activeIds } = syncBuildInfo();
     const url = buildShareUrl(globalThis.location.href, {
       code: state.buildInfo?.code || "",
