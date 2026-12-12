@@ -57,7 +57,74 @@
     await until(() => !$("btn-decode-cat").disabled, "CAT");
     check(closed && commands.join("") === "ID;VERAH065H;VS;", `CAT exchange: ${commands}`);
   };
+  // Start the real page with a controlled index fetch. Only the loopback
+  // page markup goes through document.write, never a report or a note.
+  const page = await (await fetch("./decoder.html")).text();
+  const updates = () => $("decode-whats-new");
+  const status = () => updates().querySelector('[role="status"]')?.textContent;
+  const fixture = async (fetchIndex, code = "0CC-000QW3") => {
+    // Give Back a real document to return to, not the initial about:blank.
+    const url = URL.createObjectURL(new Blob(["<!doctype html>"], { type: "text/html" }));
+    try { await open(url); } finally { URL.revokeObjectURL(url); }
+    const doc = frame.contentDocument;
+    doc.open();
+    let fetched = false;
+    win().fetch = () => { fetched = true; return fetchIndex(); };
+    doc.write(page);
+    doc.close();
+    await until(() => fetched && doc.readyState === "complete", "fixture loaded");
+    manual(code);
+  };
+  const note = (summary, ...mods) => ({ date: "2026-12-12", source: "ft-891-patches", summary, mods });
+  const general = note("All operators.", "*");
+  const index = (...entries) => Response.json({ schemaVersion: 1, entries });
   try {
+    let finish;
+    await fixture(() => new Promise(resolve => { finish = resolve; }));
+    check(status().includes("Loading") && !updates().innerText.includes("unavailable"), "premature failure");
+    manual("0CB-000003");
+    check(updates().innerText.includes("Added 2026-12-11 (build date)"), "loading hid discovery");
+    win().history.back();
+    await until(() => query() === example && status()?.includes("Loading"), "back while loading");
+    const shared = note("Both controls.", "softkey-pages", "bandupdown");
+    finish(index(general, shared, note("Page P1/P2.", "softkey-pages"), note("Numbered key.", "softkey-pages"),
+      { ...note("Power <img src=x>.", "menu-favorites"), source: "ft-891-firmware-study" },
+      { ...note("Voltage.", "voltmeter"), date: "2026-12-11" }));
+    await until(() => updates().querySelector("summary"), "loaded changes");
+    const titles = tag => Array.from(updates().querySelectorAll(`.decoder-updates > section ${tag}`), h => h.textContent);
+    check(titles("h3").join() === "On the build date · 2026-12-12" && updates().innerText.includes("which changes"), "same-day caveat");
+    check(titles("h4").join() === "Menu Favorites,2-Page Soft Keys,Band Up/Down + 2-Page Soft Keys", "group order");
+    const text = updates().innerText;
+    check(text.includes("Power <img src=x>.") && !updates().querySelector("img") && text.includes("Study") && text.includes("Patches"), "safe sources");
+    check(text.includes("Page P1/P2.") && text.includes("Numbered key.") && text.split("Both controls.").length === 2, "missing or repeated notes");
+    const disclosure = updates().querySelector("details");
+    check(!disclosure.open && !text.includes("All operators.") && disclosure.querySelector("summary").textContent === "General updates (1)", "general disclosure");
+    win().history.forward();
+    await until(() => query() === "?code=0CB-000003" && titles("h3").length === 2, "forward after loading");
+    check(titles("h3")[0] === "After 2026-12-11" && titles("h4").join() === "Band Up/Down,Voltmeter", "later first / single match");
+    check(updates().innerText.includes("2026-12-12 · Patches") && !updates().innerText.includes("Numbered key."), "stale notes");
+    manual("0CD-000QW3");
+    await until(() => status()?.includes("No matching updates"), "empty result");
+    check(!updates().querySelector(".decoder-updates").childElementCount, "empty groups");
+
+    await fixture(async () => index(general, { ...general, date: "2026-12-11", summary: "Another general note." }), "0CB-000003");
+    await until(() => updates().querySelector("summary"), "general only");
+    check(!titles("h3").length && updates().querySelectorAll("details").length === 1, "empty mod section or repeated disclosure");
+    check(updates().querySelector("summary").textContent === "General updates (2)" && updates().querySelectorAll("details h3").length === 2, "general dates");
+    await fixture(async () => index(note("One change.", "voltmeter")));
+    await until(() => titles("h4").length === 1, "one note");
+    check(!updates().querySelector("details"), "empty disclosure");
+    for (const fail of [async () => { throw new Error("offline"); }, async () => new Response(null, { status: 503 }), async () => Response.json({})]) {
+      await fixture(fail, "0CB-000010");
+      await until(() => status()?.includes("unavailable"), "failed index");
+      check(updates().innerText.includes("conflicts with IF-SHIFT Preserve") && visible("decode-actions"), "offline conflict / recipe");
+    }
+    await fixture(() => new Promise(resolve => { finish = resolve; }));
+    $("decode-clear").click();
+    finish(index(general));
+    await new Promise(resolve => win().requestAnimationFrame(resolve));
+    check(!updates().childElementCount && !query(), "late response after clear");
+    frame.remove();
     await fresh(example);
     check($("decode-input").value === "0CC-000QW3" && $("decode-summary").innerText.includes("9 catalog mods"), "preload");
     manual(" ocb000003+f3ca ");
@@ -105,9 +172,9 @@
     await until(() => $("decode-whats-new").textContent.includes("Matching patch files"), "manifest evidence");
     check(!query() && !$("decode-result").textContent.includes("private"), "manifest data");
     file.dispatchEvent(new Event("change"));
-    manual("0CB-000001");
-    await Promise.resolve();
-    check(!$("decode-whats-new").textContent.includes("Matching patch files"), "stale file evidence");
+    manual("?code=0CB-000001");
+    await until(() => status() && !status().includes("Loading"), "manifest to link");
+    check(query() === "?code=0CB-000001" && !updates().textContent.includes("Matching patch files"), "stale file evidence");
     $("decode-clear").click();
     check(!query() && !visible("decode-result") && !$("decode-input").value, "clear");
     manual("0CC-000QW3");

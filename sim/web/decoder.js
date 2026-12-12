@@ -1,4 +1,5 @@
 import { computeWhatsNew } from "./build_id.js";
+import { groupUpdates, noteText } from "./decoder_changes.js";
 import { WebSerialCatTransport, queryRadioVersionsOverCat } from "./fram_backup.js";
 import { patchEvidence } from "./patch_evidence.js";
 import { withRadioLock } from "./radio_lock.js";
@@ -11,7 +12,11 @@ const input = $("decode-input");
 const catButton = $("btn-decode-cat");
 const baud = $("decode-baud");
 const changelog = fetch("./changelog_index.json", { cache: "no-cache" })
-  .then(response => response.ok ? response.json() : null).catch(() => null);
+  .then(response => response.ok ? response.json() : null)
+  .then(index => Array.isArray(index?.entries) && index.entries.every(entry =>
+    Array.isArray(entry?.mods) && typeof entry.date === "string" && typeof entry.summary === "string" &&
+    typeof entry.source === "string") ? index : null)
+  .catch(() => null);
 
 function element(tag, text, className = "") {
   const el = document.createElement(tag);
@@ -47,20 +52,67 @@ function showError(error) {
   $("decode-error").classList.remove("hidden");
 }
 
-function group(title, entries, empty) {
-  const box = element("section", "", "flash-wn-group");
-  box.append(element("h3", title, "flash-sub-tight"));
-  if (entries.length) {
-    const list = element("ul", "", "flash-wn-list");
-    for (const text of entries) list.append(element("li", text));
-    box.append(list);
-  } else {
-    box.append(element("div", empty, "small muted"));
+function noteList(entries, sameDay) {
+  const list = element("ul", "", "decoder-notes");
+  for (const entry of entries) {
+    const { summary, source } = noteText(entry);
+    const item = element("li", summary);
+    item.append(" ", element("span", sameDay ? source : `${entry.date} · ${source}`, "small muted"));
+    list.append(item);
   }
-  return box;
+  return list;
 }
 
-function showChanges(recipe, manifestMods = []) {
+function period(title, sameDay) {
+  const section = element("section", "", "decoder-period");
+  section.append(element("h3", title));
+  if (sameDay) {
+    section.append(element("p", "Your code doesn’t tell us which changes from that day are included.", "muted"));
+  }
+  return section;
+}
+
+function showUpdates(root, status, recipe, index) {
+  if (!index) {
+    status.textContent = "Changelog unavailable. Reload to try again.";
+    return;
+  }
+  const { installedMods, updatesAfterDate, sameDayUpdates } = computeWhatsNew({ decoded: recipe, changelogIndex: index });
+  const later = updatesAfterDate.length;
+  const same = sameDayUpdates.length;
+  if (!later && !same) {
+    status.textContent = `No matching updates on or after ${recipe.date}.`;
+    return;
+  }
+  status.textContent = later
+    ? `${later} later update${later === 1 ? "" : "s"}` + (same ? ` · ${same} on the build date` : "")
+    : `${same} update${same === 1 ? "" : "s"} on the build date. None later.`;
+  const general = element("details", "", "decoder-general");
+  let generalCount = 0;
+  for (const [entries, sameDay] of [[updatesAfterDate, false], [sameDayUpdates, true]]) {
+    const title = sameDay ? `On the build date · ${recipe.date}` : `After ${recipe.date}`;
+    const { groups, general: universal } = groupUpdates(installedMods, entries);
+    if (groups.length) {
+      const section = period(title, sameDay);
+      for (const group of groups) {
+        section.append(element("h4", group.title), noteList(group.entries, sameDay));
+      }
+      root.append(section);
+    }
+    if (universal.length) {
+      const section = period(title, sameDay);
+      section.append(noteList(universal, sameDay));
+      general.append(section);
+      generalCount += universal.length;
+    }
+  }
+  if (generalCount) {
+    general.prepend(element("summary", `General updates (${generalCount})`));
+    root.append(general);
+  }
+}
+
+function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
   const root = $("decode-whats-new");
   const observations = [];
   for (const { id, patchSha256 } of manifestMods) {
@@ -68,27 +120,39 @@ function showChanges(recipe, manifestMods = []) {
     const note = result.radioNote || result.hardwareWarning;
     if (note) observations.push(`${id} · ${result.statusLabel}: ${note}`);
   }
-  if (observations.length) root.append(group("Matching patch files only, not a stack test", observations));
-  if (!recipe.date) return;
-  root.append(element("h2", "What’s new for me?", "flash-sub-tight"));
-  const groups = element("div", "", "flash-whats-new");
-  root.append(groups);
-  // This container belongs only to this result. A stale fetch can't touch
-  // the next report. The catalog comparison works without a generated index.
-  function compare(index) {
-    const { updatesAfterDate, sameDayUpdates, newMods } = computeWhatsNew({ decoded: recipe, changelogIndex: index });
-    groups.replaceChildren(group("Updates to these mods",
-      updatesAfterDate.map(e => `${e.date} · ${e.section}: ${e.summary}`),
-      index ? "No newer changelog entries for these mods." : "Changelog unavailable."));
-    if (sameDayUpdates.length) {
-      groups.append(group(`Also on ${recipe.date}`, sameDayUpdates.map(e => `${e.section}: ${e.summary}`)));
-    }
-    groups.append(group("New catalog mods", newMods.map(m => `${m.shortName} (${m.addedDate})` +
-      (m.conflictsWith.length ? ` — conflicts with ${m.conflictsWith.join(", ")}` : "")),
-      "No other mods added since this build."));
+  if (observations.length) {
+    const box = element("section", "", "flash-wn-group");
+    const list = element("ul", "", "flash-wn-list");
+    for (const text of observations) list.append(element("li", text));
+    box.append(element("h3", "Matching patch files only, not a stack test", "flash-sub-tight"), list);
+    root.append(box);
   }
-  compare(null);
-  changelog.then(compare);
+  if (!recipe.date) return;
+  const heading = element("div", "", "flash-section-head decoder-heading");
+  const status = element("span", "Loading updates…", "small muted");
+  status.setAttribute("role", "status");
+  heading.append(element("h2", "What’s new for me?"), status);
+  const updates = element("div", "", "decoder-updates");
+  root.append(heading, updates);
+  // Each result owns its status and list. A late fetch can only update the
+  // detached nodes, never the next report or its local manifest evidence.
+  changelog.then(index => showUpdates(updates, status, recipe, index));
+
+  // Catalog discovery works even while the index is loading or unavailable.
+  if (newMods.length) {
+    const section = element("section", "", "decoder-period");
+    const list = element("ul", "", "decoder-notes");
+    section.append(element("h3", "Other catalog additions"), list);
+    for (const mod of newMods) {
+      const item = element("li", mod.shortName);
+      const conflicts = installedMods.filter(m => mod.conflictsWith.includes(m.id));
+      if (conflicts.length) item.append(` — conflicts with ${conflicts.map(m => m.shortName).join(", ")}`);
+      const sameDay = mod.addedDate === recipe.date ? " (build date)" : "";
+      item.append(" ", element("span", `Added ${mod.addedDate}${sameDay}`, "small muted"));
+      list.append(item);
+    }
+    root.append(section);
+  }
 }
 
 function showReport(report, source, restoring = false) {
@@ -117,7 +181,8 @@ function showReport(report, source, restoring = false) {
   }
 
   const recipe = decoded || { modIds: selection, date: report.date, custom: report.custom };
-  const { installedMods } = computeWhatsNew({ decoded: recipe });
+  const comparison = computeWhatsNew({ decoded: recipe });
+  const { installedMods } = comparison;
   const count = installedMods.length;
   const heading = element("div", "", "flash-section-head");
   heading.append(element("h2", `${count} catalog mod${count === 1 ? "" : "s"}`));
@@ -147,7 +212,7 @@ function showReport(report, source, restoring = false) {
   } else {
     actions.append(element("span", "Can’t transfer this recipe completely. Review the original files.", "small muted"));
   }
-  showChanges(recipe, manifestMods);
+  showChanges(recipe, comparison, manifestMods);
 }
 
 function restore() {
