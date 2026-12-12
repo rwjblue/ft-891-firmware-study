@@ -18,7 +18,7 @@ All five active ISTP interrupt slots (`INT4`–`INT8`) are mapped to their C64x+
 | ISTP slot | ISR address | INTC event | Peripheral | Role (`stock-binary`) |
 | --- | --- | --- | --- | --- |
 | `INT4` | `dsp_isr_int4` (`0x11812ae0`) | `0x19` (`T64P2_ALL`) | Timer64P2 (`0x01f0c000`) | Periodic tick: startup ready countdown (`dsp_boot_ready_countdown` `0x11835e54`), GPIO6/7 bit 24 heartbeat toggle, and EDMA3CC (`0x01c02268`/`0x01c02270`) watchdog recovery. |
-| `INT5` | `dsp_isr_int5` (`0x11803b98`) | EDMA3CC | EDMA3CC (`0x01c00000`) | Audio DMA completion handler (updates PaRAM0 `DST` `0x01c0400c` and processes audio frames). |
+| `INT5` | `dsp_isr_int5` (`0x11803b98`) | `0x08` (`EDMA3_0_CC0_INT1`) | EDMA3CC (`0x01c00000`) | [Reads PaRAM1 SRC and PaRAM0 DST to select audio blocks](#executing-audio-dma-setup-and-the-int5-prefix). |
 | `INT6` | `dsp_isr_int6` (`0x1180f454`) | `0x26` (`UART0_INT`) | UART0 (`0x01c42000`) | MAIN ↔ DSP serial link ISR: pushes received `RBR` bytes into `dsp_uart0_rx_buf` (`0x11833248`) and drains `dsp_uart0_tx_buf` (`0x11833222`) via `dsp_uart0_tx_drain` (`0x1180f100`). |
 | `INT7` | `dsp_isr_int7` (`0x11812e20`) | `0x2b` (`SPI1_INT`) | SPI1 (`0x01f0e000`) | SPI1 receive-full handler: [sample ring, averaging and S-meter readiness](#executing-spi1-and-int7). |
 | `INT8` | `dsp_isr_int8` (`0x1180f6c0`) | `0x3d` (`MCASP0_INT`) | McASP0 (`0x01d00000`) | [McASP0 status capture and no-data count](#executing-mcasp0-reset-and-int8). |
@@ -53,11 +53,11 @@ bit 4 and writes 10 to `dsp_boot_ready_countdown`. Every tick first writes
 bit 25 to EVTCLR0 and services the timer status register. The countdown
 continues even after an early version response. Tick 10 stores 1 in
 `dsp_link_ready` **before** the parser runs, even when it was already 1.
-No countdown tick reads the DMA completion counters.
+No countdown tick reads the DMA progress counters.
 
 **Tick 11 starts the heartbeat and watchdog.** The handler alternates
 GPIO6/7 bit 24 set and clear writes, starting with set. It compares the
-TX completion count to the saved value, then does the same for RX. A
+channel 1 (TX) progress value to the saved value, then checks channel 0 (RX). A
 changed count needs no action beyond saving it. An unchanged count causes
 an EDMA pending-register read, a clear write only if the corresponding
 bit is pending, then a transfer-enable and error-clear sequence regardless
@@ -72,6 +72,54 @@ hardware acknowledgement nor successful DMA recovery. Like the [INT6
 check](#executing-the-uart0-interrupt-handler), this uses substitute return
 branches for scheduling, not real interrupt delivery. Tick counts do not
 establish elapsed time or the order of events on a radio.
+
+### Executing audio DMA setup and the INT5 prefix
+
+**The old buffer names had RX and TX reversed.** Here the direction is
+relative to McASP0, not the radio's operating mode. The [C6746 datasheet](https://www.ti.com/lit/ds/symlink/tms320c6746.pdf)
+(p. 20 and Table 6-12) identifies the data port at `0x01d02000` and EDMA
+synchronization events 0 (receive) and 1 (transmit). The
+[probe](../tests/ghidra/C674xProbe.java) runs `dsp_edma3_audio_setup`
+(`0x1180f868`) through both channel requests and six PaRAM copies.
+
+| Direction | Template | Initial set → linked sets | RAM addresses in set order |
+| --- | --- | --- | --- |
+| Port → RAM (RX) | `0x1181ea98` | 0 → 40 → 41 → 40 | `0x118260a0`, `0x118260a0`, `0x118262a0` |
+| RAM → port (TX) | `0x1181eab8` | 1 → 42 → 43 → 42 | `0x11825ca0`, `0x11825ca0`, `0x11825da0` |
+
+Each set describes **64 four-byte transfers**, not 512 bytes even where
+receive addresses are 512 bytes apart. The port stays fixed and the RAM
+address advances by four. The first linked set repeats the initial RAM
+address on each side. Only sets 40 and 41 request a completion interrupt,
+both with completion code 0. The channel request temporarily selects code
+1 for channel 1, but the copy overwrites it. See [SPRUH80C](https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf)
+§16.2.3.2 and pp. 603–604 for the fields. These are descriptor writes,
+not observed hardware transfers or evidence of a sample rate.
+
+**Which block does INT5 select?** The entry at `0x11803b98` sets GPIO0/1
+bit 16 and reads region 1 IPR. With bit 0 clear it skips the block selection.
+Otherwise it writes 1 to ICR, reads PaRAM1 SRC and later PaRAM0 DST, and
+**writes RAM pointers, not the descriptors**. For each unsigned address
+below the higher block base it selects that higher block, otherwise the
+lower one. TX goes to `0x11835d54`, RX to `0x11835d58`. Supplying pending
+bit 0 immediately after setup selects both high blocks without requiring
+any DMA activity.
+
+That same bit-0 path advances the **channel 1 watchdog** value at
+`0x11835d7c`. When the 32-bit increment exceeds 100, INT5 writes zero,
+flips bit 2 of the shared heartbeat word and sets or clears GPIO6/7 bit
+26 accordingly. Timer2 toggles a different bit in that word. A watchdog
+value is not a monotonic tally of completions for the corresponding channel.
+
+**Execution boundary:** The [model](../tools/dsp_dma_model.py) checks ordered
+register traffic and non-stack stores. Each seed covers the setup result,
+two bit-0-clear masks and 360 combinations of pending bits, both address
+thresholds and counter boundaries. Registers are ordinary memory, including
+write-only registers. The scheduler cannot return while the pipelined copy
+is draining, so the probe moves its return five idle cycles later in the
+disposable import. It stops INT5 before `dsp_tx_rx_switch_check`, allowing
+two idle cycles for the last store. No audio processing, vector dispatch,
+interrupt return or cycle timing is inferred.
 
 ### Executing McASP0 reset and INT8
 
@@ -602,7 +650,7 @@ sample rate, milliseconds or RF keying quality from these counts.
 All 115 genuine `B14`-relative (`DP = 0x11835d28`) near-data `.bss` scalars are mapped across `runtime.tsv`, `audio-rx.tsv`, `tx-cw-dvs.tsv`, and `data/map/DSP-02-05/ram-bss.tsv` (101 symbols):
 
 - **TX baseband (`0x11835d28`–`0x11835d53`):** Ring index, fast/slow envelope and RMS accumulators, and ALC gain state for `dsp_tx_baseband_run`.
-- **EDMA/McASP0 audio pipeline (`0x11835d54`–`0x11835d7f`):** Ping-pong RX/TX DMA pointers, IF RX/TX staging base/cursor/ready-frame pointers, IF +10 dB scale factor (`dsp_isr_if_scale_gain`), and monotonic EDMA completion counters checked by `dsp_isr_int4`.
+- **EDMA/McASP0 audio pipeline (`0x11835d54`–`0x11835d7f`):** Ping-pong RX/TX DMA pointers, IF RX/TX staging base/cursor/ready-frame pointers, IF +10 dB scale factor (`dsp_isr_if_scale_gain`), and EDMA progress counters checked by `dsp_isr_int4`.
 - **RX AGC & meters (`0x11835d80`–`0x11835da3`):** AGC gain/PWM scales, attack/decay coefficients, quantized ePWM1 duty latch, cached S-meter, and TX COMP meter averaging counter.
 - **Modulators, demodulators & filters (`0x11835dc4`–`0x11835edc`):** FM/SSB/CW/AM TX modulator NCO phase/shift/deviation state, RX IF filter descriptor/coefficient pointers and shift cache, IF Noise Blanker indices and thresholds, FM/AM/SSB RX demodulator state, IF & AF Manual Notch bank/crossfade state, SPI1 ISR (`dsp_isr_int7`) sample ring & ready flag, Auto Notch (DNF) LMS parameters, CW zero-beat FFT pointers, AF delay-ring and 71-tap FIR resampler handles/indices, DNR smoothing constants, CW TX ramp pointer, and `dsp_codec_spi_delay_cnt` (`0x11835ed8`).
 - **Non-RAM `MVK`/`MVKH` immediate artifacts:** Five addresses reported in earlier exports of `data-refs.tsv` above `0x11834d24` (`0x11835570`, `0x1183d70a`, `0x1183ffff`, `0x80000000`, `0x80000003`) are Ghidra cross-pair artifacts from IEEE-754 float constants (such as sign-bit mask `0x80000000` and `0.01f` low-half `0xd70a`) rather than L2 RAM accesses, and are intentionally left unmapped.
@@ -622,4 +670,4 @@ All genuine module state structs, audio/filter buffers, `.cinit`-initialized fil
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
 - **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 66 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
-- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 9 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).
+- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 11 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).

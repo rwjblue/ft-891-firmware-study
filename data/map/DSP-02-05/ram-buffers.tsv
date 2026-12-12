@@ -7,9 +7,9 @@ address	size	kind	name	evidence	source	note
 0x11825c78	14	ram	dsp_tx_rx_switch_state	stock-binary	docs/dsp.md	TX/RX GPIO debounce and previous-state fields inside the 0x28-byte 0x11825c78 block (before dsp_tx_active_flag).
 0x11825c88	20	ram	dsp_audio_pipeline_sync_state	stock-binary	docs/dsp.md	Audio pipeline frame-sync, mute, and fade state fields between dsp_tx_active_flag and dsp_audio_frame_ready.
 0x11825c9e	2	ram	dsp_tx_rx_mute_countdown	stock-binary	docs/dsp.md	16-bit TX/RX transition mute countdown initialized to 0x1e0 (480) in dsp_tx_rx_switch_check.
-0x11825ca0	512	ram	dsp_edma_rx_dma_buf	stock-binary	docs/dsp.md	Two 256-byte McASP0 RX EDMA ping-pong half-buffers (0x11825ca0 and 0x11825da0) zeroed in dsp_audio_pipeline_init.
+0x11825ca0	512	ram	dsp_edma_tx_dma_buf	stock-binary	docs/dsp.md	McASP0 transmit sources: two 256-byte blocks starting at 0x11825ca0 and 0x11825da0. The CPU probe checks their addresses, not the audio contents.
 0x11825ea0	512	ram	dsp_edma_rx_scratch_buf	stock-binary	docs/dsp.md	Four 128-byte RX DMA unpack/scratch blocks (0x11825ea0..0x1182609f) used by dsp_isr_int5.
-0x118260a0	1024	ram	dsp_edma_tx_dma_buf	stock-binary	docs/dsp.md	Two 512-byte McASP0 TX EDMA ping-pong half-buffers (0x118260a0 and 0x118262a0) initialized in dsp_audio_pipeline_init.
+0x118260a0	1024	ram	dsp_edma_rx_dma_buf	stock-binary	docs/dsp.md	McASP0 receive storage with 512-byte spacing. Each descriptor targets only 256 bytes at 0x118260a0 or 0x118262a0.
 0x118264a0	3072	ram	dsp_if_rx_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte IF RX ping-pong staging buffers (0x118264a0 and 0x11826aa0) filled by dsp_isr_int5.
 0x118270a0	3072	ram	dsp_af_work_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte baseband RX/demod working buffers (0x118270a0 and 0x118276a0) used by dsp_main_process_task and dsp_rx_demod_ssb_run.
 0x11827ca0	3072	ram	dsp_if_tx_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte IF TX ping-pong staging buffers (0x11827ca0 and 0x118282a0) drained by dsp_isr_int5.

@@ -1,4 +1,4 @@
-"""Check isolated C674x UART, SPI, codec and timer routines, command mask, CW edges and RX cache.
+"""Check isolated C674x UART, SPI, audio DMA, codec and timer routines, command mask, CW edges and RX cache.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
 from tools.dsp_codec_model import check_codec
+from tools.dsp_dma_model import check_dma
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_spi_model import check_spi
@@ -184,7 +185,7 @@ def timer_trial(seed, early):
         gpio = 0x01E26090 if heartbeat else 0x01E26094
         events = acknowledge + write(toggle, heartbeat) + write(gpio, 1 << 24)
         errors = 0x40
-        for bit in (2, 1):  # TX before RX, even if both stalled.
+        for bit in (2, 1):  # Channel 1 before 0, even if both stalled.
             if stalled & bit:
                 events += read(0x01C02268, 0x80 | pending)
                 if pending & bit:
@@ -437,6 +438,7 @@ def check(image, *, full_spi=False):
         spi = work / "spi"
         codec = work / "codec"
         mcasp = work / "mcasp"
+        dma = work / "dma"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -473,6 +475,7 @@ def check(image, *, full_spi=False):
                 str(full_spi).lower(),
                 codec,
                 mcasp,
+                dma,
                 "-deleteProject",
             ],
             env=env,
@@ -482,7 +485,7 @@ def check(image, *, full_spi=False):
             check=True,
         )
         # Headless may return zero after a script exception.
-        outputs = (result, commands, interrupts, timers, meters, spi, codec, mcasp)
+        outputs = (result, commands, interrupts, timers, meters, spi, codec, mcasp, dma)
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
@@ -504,6 +507,7 @@ def check(image, *, full_spi=False):
         check_spi(spi.read_bytes(), full=full_spi)
         check_codec(codec.read_bytes())
         check_mcasp(mcasp.read_bytes())
+        check_dma(dma.read_bytes())
         return enabled
 
 
@@ -542,6 +546,9 @@ def main():
     )
     print(
         "DSP 02-05 0x1180f810/0x1180f6c0: McASP0 reset and 256 INT8 status pairs match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x1180f868/0x11803b98: six EDMA sets and 363 INT5 prefixes match (2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

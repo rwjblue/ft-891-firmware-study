@@ -2,9 +2,13 @@ address	size	kind	name	evidence	source	note
 0x01800040	4	io	io_intc_evtclr0	manual	https://www.ti.com/lit/ug/sprufe8b/sprufe8b.pdf	C64x+ INTC event clear register 0 (base for EVTCLR0..3 indexed by event >> 5).
 0x01800100	4	io	io_intc_intmux_base	manual	https://www.ti.com/lit/ug/sprufe8b/sprufe8b.pdf	C64x+ INTC interrupt mux base (INTMUX1..3 at +0x04..+0x0c map events to INT4..15).
 0x01c00000	4	io	io_edma3cc_pid	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3 channel controller peripheral ID and register block base.
+0x01c00240	4	io	io_edma3cc_dmaqnum0	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC queue assignments for channels 0 through 7.
+0x01c00348	4	io	io_edma3cc_drae1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC DMA region access enable for region 1.
+0x01c02260	4	io	io_edma3cc_iesr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC shadow region 1 interrupt enable set register.
 0x01c02268	4	io	io_edma3cc_ipr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC shadow region 1 interrupt pending register (IPR).
 0x01c02270	4	io	io_edma3cc_icr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC shadow region 1 interrupt clear register (ICR).
 0x01c0400c	4	io	io_edma3cc_param0_dst	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	EDMA3CC PaRAM entry 0 destination address register (DST).
+0x01c04024	4	io	io_edma3cc_param1_src	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	EDMA3CC PaRAM entry 1 source address register (SRC).
 0x01c10000	4	io	io_psc0_revid	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	Power and Sleep Controller 0 (PSC0) revision ID and register base.
 0x01c11100	4	io	io_pllc0_pllctl	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	PLL Controller 0 control register (PLLCTL) and divider base.
 0x01c1113c	4	io	io_pllc0_pllstat	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	PLL Controller 0 status register (PLLSTAT; bit 0 = GOSTAT).
@@ -37,6 +41,7 @@ address	size	kind	name	evidence	source	note
 0x01d000b4	4	io	io_mcasp0_ahclkxctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit high-frequency clock control register (AHCLKXCTL).
 0x01d000c0	4	io	io_mcasp0_xstat	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	McASP0 XSTAT: Transmit status; XDATA is bit 5.
 0x01d01000	4	io	io_mcasp0_afiforev	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 audio FIFO (AFIFO) revision ID and register base.
+0x01d02000	4	io	io_mcasp0_data	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 data port used by the receive and transmit EDMA sets.
 0x01e26010	4	io	io_gpio_dir01	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	GPIO banks 0 and 1 direction register (DIR01).
 0x01e26018	4	io	io_gpio_set_data01	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	GPIO banks 0 and 1 set output data register (SET_DATA01).
 0x01e2601c	4	io	io_gpio_clr_data01	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	GPIO banks 0 and 1 clear output data register (CLR_DATA01).

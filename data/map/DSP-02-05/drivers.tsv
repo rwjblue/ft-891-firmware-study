@@ -1,6 +1,6 @@
 address	size	kind	name	evidence	source	note
-0x11804d48		code	edma3_set_param	stock-binary	docs/dsp.md	TI StarterWare EDMA3SetPaRAM: writes a 32-byte PaRAM entry at base + 0x4000 + param_id * 0x20.
-0x11804e64		code	edma3_request_channel	stock-binary	docs/dsp.md	TI StarterWare EDMA3RequestChannel: enables an EDMA3CC DMA/QDMA channel in DRAE and channel maps.
+0x11804d48		code	edma3_set_param	cpu	tools/check_dsp_execution.py	Copies eight words to PaRAM set n at EDMA3CC + 0x4000 + 32*n. Audio setup checked with a delayed return after the pipelined copy.
+0x11804e64		code	edma3_request_channel	cpu	tools/check_dsp_execution.py	Audio requests for channels 0 then 1 touch DRAE1, DMAQNUM0, region 1 IESR and the channel PaRAM option word.
 0x11805100		code	edma3_init	stock-binary	docs/dsp.md	TI StarterWare EDMA3Init: clears EDMA3CC event, secondary-event, and missed-event registers across all 64 channels.
 0x11805260		code	edma3_enable_transfer	cpu	tools/check_dsp_execution.py	INT4 re-enables stalled channels 1 and 0 via EESR (+0x2240) and ORs the corresponding bit into the supplied error-clear word (+0x308). No hardware side effects modeled.
 0x118055e4		code	edma3_enable_evt_intr	stock-binary	docs/dsp.md	TI StarterWare EDMA3EnableEvtIntr: enables channel completion interrupt in IESR/IESRH (+0x2230/+0x2234).
@@ -36,7 +36,7 @@ address	size	kind	name	evidence	source	note
 0x11809b74		code	mcasp_pin_mcasp_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinMcASPSet: clears pin bits in PFUNC (+0x10) to select McASP function.
 0x11809ba0		code	mcasp_pin_dir_output_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinDirOutputSet: sets output direction bits in PDIR (+0x14).
 0x11809bb0		code	mcasp_pin_dir_input_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinDirInputSet: clears output direction bits in PDIR (+0x14) for input pins.
-0x1180f868		code	dsp_edma3_audio_setup	stock-binary	docs/dsp.md	Requests EDMA3CC audio RX/TX DMA channels and programs PaRAM sets (called by dsp_mcasp0_edma_start).
+0x1180f868		code	dsp_edma3_audio_setup	cpu	tools/check_dsp_execution.py	Programs McASP0 receive sets 0/40/41 then transmit sets 1/42/43. Only 40 and 41 request transfer completion interrupts.
 0x118136e0		code	epwm_tb_sync_disable	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTimebaseSyncDisable: clears PHSEN bit 2 in ePWM TBCTL (+0x00).
 0x118136e8		code	epwm_tb_pwm_freq_cfg	stock-binary	docs/dsp.md	TI StarterWare EHRPWMPWMOpFreqSet: sets ePWM TBPRD and counter mode from clock/PWM frequencies.
 0x11813774		code	epwm_tz_trip_disable	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTZTripEventDisable: clears CBC/OSHT trip bits in ePWM TZSEL (+0x24).
