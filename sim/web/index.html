@@ -173,18 +173,18 @@
         <div class="metric-sub">Compare two simulator presets</div>
       </div>
       <div class="metric-card">
-        <div class="metric-val">100% Mapped</div>
-        <div class="metric-lbl">All 3 Radio Processors</div>
-        <div class="metric-sub">Main, Front Panel &amp; DSP fully documented</div>
+        <div class="metric-val">3 Processors</div>
+        <div class="metric-lbl">MAIN, PANEL &amp; DSP</div>
+        <div class="metric-sub">Explore the firmware maps</div>
       </div>
       <div class="metric-card">
-        <div class="metric-val">2 Live Radios</div>
+        <div class="metric-val">2 Virtual Radios</div>
         <div class="metric-lbl">Real Firmware in WebAssembly</div>
         <div class="metric-sub">Compare Stock vs. Patched side by side</div>
       </div>
       <div class="metric-card">
-        <div class="metric-val">100% Private</div>
-        <div class="metric-lbl">Drop Yaesu’s Official .ZIP</div>
+        <div class="metric-val">Runs Locally</div>
+        <div class="metric-lbl">Load Your Official Update ZIP</div>
         <div class="metric-sub">Local simulation · no firmware uploads</div>
       </div>
     </div>
@@ -409,12 +409,11 @@
         <!-- Honest Testing Status Note -->
         <div id="distribution" class="pack-status-strip">
           <div class="pack-status-note">
-            <strong>Compatibility &amp; Testing Status:</strong> Every mod in the Recommended Pack
-            installs alongside the others with no overlapping edits, and the full combo boots
-            and runs together in our simulator. <strong>Radio Tested</strong> mods from
-            <code>fventuri/891flash</code> are already proven on real FT-891 radios;
-            <strong>Sim Only</strong> covers the fork’s Quick Dial and WAIT fixes and the lab
-            mods from <code>rwjblue/ft-891-patches</code>. These await physical bench tests.
+            <strong>What’s been tested?</strong> The Recommended Pack boots and runs in our simulator.
+            <strong>Radio Tested</strong> means someone tried an individual mod on hardware,
+            not that this combination has been tested on a radio. <strong>Sim Only</strong>
+            includes the fork’s Quick Dial and WAIT fixes and the lab mods. A simulated
+            meter can’t tell you the actual power at the antenna connector.
           </div>
         </div>
 
@@ -475,9 +474,10 @@
           <span class="section-tag">Four Open-Source Repositories</span>
           <h2>How the Ecosystem Fits Together</h2>
           <p class="section-sub">
-            From reverse-engineering hardware notes and complete firmware maps to open-source mods,
-            browser simulation, and a <a href="./flash.html">hosted Web Flasher</a> powered by Franco
-            Venturi’s <code>891flash</code>.
+            <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/how-the-radio-works.md">How does the radio work?</a>
+            Follow a filter change from the knob to the speaker.
+            <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/how-we-studied-it.md">How did we do this?</a>
+            Trace the same question from Yaesu’s manuals to the simulator.
           </p>
         </div>
 
@@ -515,7 +515,7 @@
               Franco Venturi’s browser-based WebSerial flasher, headless Raspberry Pi CLI, custom
               boot-logo tool, and community mods including Voltmeter and Band Up/Down.
             </p>
-            <span class="repo-link">Download 891flash Releases →</span>
+            <span class="repo-link">Explore 891flash →</span>
           </a>
 
           <a
@@ -530,7 +530,7 @@
             </div>
             <h3>rwjblue/ft-891-firmware-study</h3>
             <p>
-              Robert Jackson’s complete firmware maps across all three processors (Main, Front Panel,
+              Robert Jackson’s firmware maps across all three processors (Main, Front Panel,
               and DSP), operator &amp; menu guides, terminal TUI, scripted test runner, this
               WebAssembly browser simulator, and the hosted <code>891flash</code>-powered Web Flasher.
             </p>
@@ -563,19 +563,19 @@
           <h3>Under the Hood: Three Processors Inside Every FT-891</h3>
           <div class="arch-diagram">
             <div class="arch-node">
-              <div class="arch-chip">Main Board · Renesas H8SX</div>
+              <div class="arch-chip">Front Panel · Renesas H8SX</div>
               <div class="arch-meta">Emulated Live in WebAssembly</div>
-              <p>Runs VFO tuning, all 159 menus, CAT control, meters, button logic, and saved per-band settings</p>
+              <p>Scans keys and dials, drives the RX/TX LEDs and draws the 160×48 LCD</p>
             </div>
             <div class="arch-wire">
               <span>Serial Link</span>
               <span>⇄</span>
-              <span>Saved Memory (32 KB)</span>
+              <span>Controls &amp; Display</span>
             </div>
             <div class="arch-node">
-              <div class="arch-chip">Front Panel · Renesas H8SX</div>
+              <div class="arch-chip">Main Board · Renesas H8SX</div>
               <div class="arch-meta">Emulated Live in WebAssembly</div>
-              <p>Scans the front-panel keypad, VFO &amp; MULTI dials, RX/TX LEDs, and draws the 160×48 LCD</p>
+              <p>Handles tuning, menus, CAT control, meters and saved settings in 32 KiB of FRAM</p>
             </div>
             <div class="arch-wire">
               <span>Control Link</span>

@@ -24,7 +24,7 @@ The 42-byte MAIN addition (`RM8` CAT meter-read / operating-message voltage hook
 
 ## Reproduce step by step
 
-Requires the [891flash PR #1 mise binutils and H8 GCC setup](../h8-toolchain.md#full-h8-binutils-and-c-compiler-setup).
+Requires the [H8 binutils and GCC setup](../h8-toolchain.md#full-h8-binutils-and-c-compiler-setup).
 
 ### 1. Verify the C link without any Yaesu firmware
 
@@ -40,7 +40,7 @@ This checks both the reference and study builds and prints their sizes and finge
 ### 2. Run the H8SX CPU simulator check
 
 ```sh
-mise -E sim run test-h8 --gcc-image ft891-h8-cc:16.2.1 --voltmeter-source "$TOOLS"
+mise run test-h8 --gcc-image ft891-h8-cc:16.2.1 --voltmeter-source "$TOOLS"
 ```
 
 See [Built-in MIT H8SX simulator and differential tests](../h8-toolchain.md#built-in-mit-h8sx-simulator-and-differential-tests) for simulator setup and the mandatory gate check.

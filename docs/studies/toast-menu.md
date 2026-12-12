@@ -17,6 +17,6 @@ Testing stock `bin16_to_bcd` (`0x02a6c8`) in GNU GDB `h8300-elf-run` `17.2-cw1` 
 ## Verification
 
 - **Host C model:** [`c/toast_menu.h`](../../c/toast_menu.h), [`c/toast_menu.c`](../../c/toast_menu.c), [`tests/toast_menu_test.c`](../../tests/toast_menu_test.c) (`mise run test-c`).
-- **H8SX differential suite:** [`tests/h8/toast_menu/README.md`](../../tests/h8/toast_menu/README.md), [`ft891study/toastmenusim.py`](../../ft891study/toastmenusim.py) — **529** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8300-elf-run`.
+- **H8SX differential suite:** [`tests/h8/toast_menu/README.md`](../../tests/h8/toast_menu/README.md), [`ft891study/toastmenusim.py`](../../ft891study/toastmenusim.py) — **529** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8sx_elf_run`.
 - **Offline CI coverage:** [`tests/test_toast_menu_sim.py`](../../tests/test_toast_menu_sim.py) (`mise run check`).
 - **Hardware status:** `bench = 0` (simulated only).

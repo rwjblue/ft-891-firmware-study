@@ -109,6 +109,6 @@ MAIN stores persistent settings, VFO/band records, memories, and alignment data 
 - **Write primitives:** `fram_write_byte` (`0x37e2`, 21 callers) and `fram_write_block` (`0x387c`, 15 callers) mask IRQ2, send `WREN` (`0x06`), release `/WP`, unprotect via `WRSR` (`0x01 0x02`), send `WRITE` (`0x02`) + 16-bit address + payload, re-protect (`WRSR 0x01 0x0e`), pull `/WP` low, send `WRDI` (`0x04`), and restore `/CS` and IRQ2.
 - **Settings & VFO persistence:** `vfo_save_active_to_fram` (`0x2b72`), `vfo_flush_to_fram` (`0x2c2c`), `fram_save_memory_channel` (`0x312e`, FRAM `0x273b`), `fram_save_vfo_mode_flags` (`0x266e`, FRAM `0x150`), `fram_save_fast_lock_flags` (`0x2682`, FRAM `0x152`), and `fram_save_setting_16c` (`0x2728`, FRAM `0x16c`).
 
-## Remaining unnamed high-priority routines
+## Where to look next
 
-All 16 top-level main-loop tasks and all 47 functions with ≥ 10 callers in MAIN `01-10` are now named across `data/map/MAIN-01-10/*.tsv`. See [MAIN RF & TX — Remaining unnamed high-priority routines](main-rf-tx.md#remaining-unnamed-high-priority-routines) for the largest remaining unnamed medium-fan-in clusters (6–9 callers in `priority.tsv`).
+All 16 main-loop tasks have names. See the [subsystem matrix](status.md#subsystem-comprehension-matrix) for remaining questions. A name in the map is not a test of hardware behavior.

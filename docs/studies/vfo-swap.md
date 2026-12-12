@@ -25,6 +25,6 @@ This study documents and differentially verifies **974 bytes** of stock **MAIN `
 ## Verification
 
 - **Host C model:** [`c/vfo_swap.h`](../../c/vfo_swap.h), [`c/vfo_swap.c`](../../c/vfo_swap.c), [`tests/vfo_swap_test.c`](../../tests/vfo_swap_test.c) (`mise run test-c`).
-- **H8SX differential suite:** [`tests/h8/vfo_swap/README.md`](../../tests/h8/vfo_swap/README.md), [`ft891study/vfoswapsim.py`](../../ft891study/vfoswapsim.py) — **363** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8300-elf-run`.
+- **H8SX differential suite:** [`tests/h8/vfo_swap/README.md`](../../tests/h8/vfo_swap/README.md), [`ft891study/vfoswapsim.py`](../../ft891study/vfoswapsim.py) — **363** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8sx_elf_run`.
 - **Offline CI coverage:** [`tests/test_vfo_swap_sim.py`](../../tests/test_vfo_swap_sim.py) (`mise run check`).
 - **Hardware status:** `bench = 0` (simulated only).

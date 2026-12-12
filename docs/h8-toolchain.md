@@ -4,19 +4,24 @@ Both MAIN (`01-10`) and PANEL (`01-01`) run on **Renesas H8SX/1653** microcontro
 
 ## Mise environments at a glance
 
-This study uses **three** distinct `mise` environments across two repositories. Note in particular that `mise -E h8` in *this* repository is **not** the same as `mise -E h8` in `891flash` / `ft-891-patches`:
+The tools you get from `mise -E h8` depend on which repo you run it in:
 
 | Checkout & command | What it installs | Needed for |
 | --- | --- | --- |
 | **This repo:** `mise install` (default) | Python, Ruff, Zig, Ghidra 12.2, Temurin JDK 25, `ft891-h8` & `ghidra-c6000` | `check`, `test`, `test-c`, `build-wasm`, `sim-tui`, `sim-script`, `sim-web`, `test-ghidra`, `study`, `ghidra-project`, `decomp-export` |
 | **This repo:** `mise -E h8 install` | `http:ft891-h8-objdump@2.47` (**`h8300-elf-objdump` only**) | `mise -E h8 run study cw-width "$MAIN" --assembly` |
-| **`891flash` / `ft-891-patches`:** `(cd "$TOOLS" && mise -E h8 install)` | `http:h8300-elf@2.47` (full binutils: `as`, `ld`, `objcopy`, `nm`) + `go@1.21.13` | `build-patch`, `test-patch`, `test-h8`, `test-patch-sim`, `reproduce-voltmeter`, `panel-splash`, and subsystem differential harnesses |
+| **`891flash` / `ft-891-patches`:** `(cd "$TOOLS" && mise -E h8 install)` | `http:h8300-elf@2.47` (full binutils: `as`, `ld`, `objcopy`, `nm`) ; Go comes from `891flash` only | `build-patch`, `test-patch`, `test-h8`, `test-patch-sim`, `reproduce-voltmeter`, `panel-splash`, and subsystem differential harnesses |
 
-**Important coupling:** `ft891study/h8cc.py` locates `as`, `ld`, `objcopy`, and `nm` via `mise where http:h8300-elf@2.47` in your shared mise install cache — it does not fall back to a system `PATH` binutils install. Running `(cd "$TOOLS" && mise trust && mise -E h8 install)` once from an `891flash` checkout with [PR #1](https://github.com/fventuri/891flash/pull/1) (`8d50d5c6` tested) populates that shared mise cache for all `build-patch`, `test-patch`, `test-h8`, `reproduce-voltmeter`, and `panel-splash` commands.
+`ft891study/h8cc.py` locates `as`, `ld`, `objcopy` and `nm` with
+`mise where http:h8300-elf@2.47`. It doesn't search your system `PATH`.
+Run `(cd "$TOOLS" && mise trust && mise -E h8 install)` once in the
+[891flash checkout](https://github.com/fventuri/891flash) to populate the
+shared cache for `build-patch`, `test-patch`, `test-h8`, `reproduce-voltmeter`
+and `panel-splash`.
 
 ## Full H8 binutils and C compiler setup
 
-1. **H8 binutils + Go packager (from `891flash` PR #1):**
+1. **H8 binutils + Go packager (from `891flash`):**
 
    ```sh
    TOOLS=/path/to/891flash

@@ -1,6 +1,6 @@
 # MAIN `01-10` VFO A/B swap & FRAM persistence simulation (`vfo_swap/`)
 
-Differentially tests [`c/vfo_swap.c`](../../../c/vfo_swap.c) against **974 bytes** of real stock **MAIN `01-10`** machine code executed in GNU H8 simulator (`h8300-elf-run --h8300sx`).
+Differentially tests [`c/vfo_swap.c`](../../../c/vfo_swap.c) against **974 bytes** of real stock **MAIN `01-10`** machine code executed in the built-in H8SX simulator.
 
 ## What is executed (real stock H8SX bytes)
 
@@ -34,9 +34,9 @@ Each vector checks return value `r4`, `fram_write_byte` address & data byte, mut
 
 ```bash
 # Full H8SX differential comparison against decoded stock MAIN 01-10:
-mise -E h8 -E sim run test-vfo-swap -- --main /path/to/AH065_M_V0110.bin
+mise run test-vfo-swap --main /path/to/AH065_M_V0110.bin
 
 # Offline host C + Python harness checks (no firmware required):
 mise run test-c
-mise run test-python
+mise run test
 ```

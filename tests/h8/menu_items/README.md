@@ -1,6 +1,6 @@
 # MAIN `01-10` menu-item side effects & TX power clamping simulation (`menu_items/`)
 
-Differentially tests [`c/menu_items.c`](../../../c/menu_items.c) against **11,718 bytes** of real stock **MAIN `01-10`** machine code executed in GNU H8 simulator (`h8300-elf-run --h8300sx`).
+Differentially tests [`c/menu_items.c`](../../../c/menu_items.c) against **11,718 bytes** of real stock **MAIN `01-10`** machine code executed in the built-in H8SX simulator.
 
 ## What is executed (real stock H8SX bytes)
 
@@ -36,9 +36,9 @@ Built by [`ft891study/menuitemssim.py`](../../../ft891study/menuitemssim.py) and
 
 ```bash
 # Full H8SX differential comparison against decoded stock MAIN 01-10:
-mise -E h8 -E sim run test-menu-items -- --main /path/to/AH065_M_V0110.bin
+mise run test-menu-items --main /path/to/AH065_M_V0110.bin
 
 # Offline host C + Python harness checks (no firmware required):
 mise run test-c
-mise run test-python
+mise run test
 ```

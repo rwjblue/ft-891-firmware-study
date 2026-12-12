@@ -1,6 +1,6 @@
 # `key_softkey` H8SX CPU simulation
 
-Differentially verifies the original C99 behavioral model ([`c/key_softkey.c`](../../../c/key_softkey.c)) against **2,150 bytes of real stock MAIN `01-10` downstream key, soft-key, `[CLAR]`, and F-LIST grid dispatch code** executed in GNU H8 simulator (`h8300-elf-run`).
+Differentially verifies the original C99 behavioral model ([`c/key_softkey.c`](../../../c/key_softkey.c)) against **2,150 bytes of real stock MAIN `01-10` downstream key, soft-key, `[CLAR]`, and F-LIST grid dispatch code** executed in the built-in H8SX simulator.
 
 ## Stock slices executed
 
@@ -34,5 +34,5 @@ Differentially verifies the original C99 behavioral model ([`c/key_softkey.c`](.
 mise run test-c
 
 # Differential H8SX simulation against stock MAIN 01-10
-mise -E h8 -E sim run test-key-softkey -- --main /path/to/AH065_M_V0110.bin
+mise run test-key-softkey --main /path/to/AH065_M_V0110.bin
 ```

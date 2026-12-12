@@ -2,7 +2,7 @@
 
 **Why this matters:** On the FT-891, **CW WIDTH** is the Morse-code receive filter bandwidth controlled by the front-panel `WDH` (Width) and `NAR` (Narrow) functions. When you switch from CW to SSB and back to CW on the same band and VFO (`CW → SSB → CW`), two things need to stay in sync: the width **number MAIN remembers and shows on screen**, and the actual **audio filter passband the DSP applies**. Because MAIN skips sending a new WIDTH command to DSP when it thinks the width code hasn't changed, the screen and the DSP filter could theoretically diverge if DSP resets on a mode change.
 
-**Current answer:** **In a MAIN-only CPU simulation (`cpu`) and static inspection of stock MAIN `01-10` + DSP `02-05` (`stock-binary`), both processors preserve the saved CW width** (MAIN keeps its saved code and skips resending `0x34` when unchanged; DSP `02-05` keeps `dsp_reg_cw_width` at `0x11832074` and invalidates its per-mode cached width to `999` on every `0x31` mode change in `0x11802f04`, forcing a CW filter rebuild — see [DSP 02-05](../dsp.md#rx-if-filter-bank-and-cw--ssb--cw-mode-switching-filterstsv)). **On a physical FT-891 (`bench`), this is still untested.** Changing bands, recalling a memory, or manually toggling `WDH` are separate questions.
+**Current answer:** We expect the width to survive a mode change on the same band and VFO. In a MAIN-only simulation (`cpu`), MAIN kept the saved code and skipped a repeat `0x34` request. In [static analysis of DSP 02-05](../dsp.md#rx-if-filter-bank-and-cw--ssb--cw-mode-switching-filterstsv) (`stock-binary`), `dsp_reg_cw_width` at `0x11832074` survives. On a `0x31` mode change, `0x11802f04` invalidates the cached width by setting it to `999`, forcing a filter rebuild. **We have not measured the passband on hardware.** Band changes, memory recall and toggling WDH are separate questions.
 
 ## What can be reproduced from stock MAIN `01-10` (`stock-binary`)
 
@@ -19,7 +19,7 @@ With your [decoded MAIN `01-10` image](../sources.md#decoding-local-main-panel-a
 
 ## Behavioral C model & H8SX differential tests (`cpu`)
 
-[`c/cw_width.c`](../../c/cw_width.c) is an original C behavioral reconstruction compiled for H8SX and checked against stock MAIN code in the [GNU H8 simulator](../h8-toolchain.md#gnu-h8-simulator-and-differential-tests-mise--e-sim) (`mise -E sim run test-h8 --main "$MAIN"`). It is a verification model, **not** installed into a firmware update.
+[`c/cw_width.c`](../../c/cw_width.c) is an original C behavioral reconstruction compiled for H8SX and checked against stock MAIN code in the [built-in H8SX simulator](../h8-toolchain.md#built-in-mit-h8sx-simulator-and-differential-tests) (`mise run test-h8 --main "$MAIN"`). It is a verification model, **not** installed into a firmware update.
 
 - **Selector equivalence (20,480 H8 comparisons):** Checked against the isolated 62-byte stock MAIN selector across inputs for the returned width code, resulting status byte, unchanged width fields, and flags. All 17 C width-to-Hz entries also match both stock tables.
 - **Request-decision equivalence (16,384 H8 comparisons):** Checked against the 30-byte stock cache decision after selection across every 5-bit width code, every last-queued byte, and both force-resend states (normal vs. forced). The request/no-request decision and resulting cache byte match stock.

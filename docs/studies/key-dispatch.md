@@ -4,7 +4,7 @@ This study reconstructs and CPU-verifies MAIN `01-10`'s 3-state front-panel key 
 
 ## What is verified (`cpu` evidence)
 
-The original C99 behavioral model in [`c/key_dispatch.c`](../../c/key_dispatch.c) (header [`c/key_dispatch.h`](../../c/key_dispatch.h)) was differentially executed against the real stock H8SX bytes of `key_dispatch_hook` and `inline_switch_dispatch` from `AH065_M_V0110.bin` in GNU H8 simulator (`h8300-elf-run`) via [`ft891study/keydispatchsim.py`](../../ft891study/keydispatchsim.py):
+The original C99 behavioral model in [`c/key_dispatch.c`](../../c/key_dispatch.c) (header [`c/key_dispatch.h`](../../c/key_dispatch.h)) was differentially executed against the real stock H8SX bytes of `key_dispatch_hook` and `inline_switch_dispatch` from `AH065_M_V0110.bin` in the built-in H8SX simulator via [`ft891study/keydispatchsim.py`](../../ft891study/keydispatchsim.py):
 
 - **1,091 differential vectors** across all three states (`0`, `1`, `2`) plus out-of-range states (`3`, `4`, `255`), every guard/event flag combination, hold timer boundaries (`0`, `1`, `2`, `200`), teardown flag masks, and simulated hook suppress side-effects matched **bit-for-bit** across all 11 RAM bytes and the exact ordered sequence of up to 14 callee invocations.
 - Every callee stub intentionally clobbers caller-saved registers `ER0`–`ER3` on return, and the harness asserts stack-pointer balance after every vector.
@@ -18,7 +18,7 @@ mise run test-c
 Run the full differential H8SX stock-binary verification against a local decoded `AH065_M_V0110.bin`:
 
 ```sh
-mise -E h8 -E sim run test-key-dispatch -- --main /path/to/AH065_M_V0110.bin
+mise run test-key-dispatch --main /path/to/AH065_M_V0110.bin
 ```
 
 ## State machine (`key_dispatch_state`, `0xff2408`)

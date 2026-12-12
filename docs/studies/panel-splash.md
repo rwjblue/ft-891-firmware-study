@@ -17,13 +17,13 @@ When an FT-891 powers on, the front panel (`PANEL 01-01`) briefly displays the Y
 
 ## Reproduce it
 
-Requires the [891flash PR #1 mise binutils, H8 GCC, and GNU H8 simulator setup](../h8-toolchain.md#full-h8-binutils-and-c-compiler-setup). Public checks need no vendor files; private verification uses your authorized copy of the [December 2022 Factory ZIP](../sources.md).
+Requires the [H8 binutils and GCC setup](../h8-toolchain.md#full-h8-binutils-and-c-compiler-setup). Public checks need no vendor files; private verification uses your authorized copy of the [December 2022 Factory ZIP](../sources.md).
 
 ```sh
 # Public checks (no Yaesu firmware required)
 mise run check
 mise run test-panel-splash
-mise -E sim run panel-splash --gcc-image ft891-h8-cc:16.2.1
+mise run panel-splash --gcc-image ft891-h8-cc:16.2.1
 
 # Private build + installed H8SX simulation + delivery (outputs stay outside this repository (Git/jj))
 TOOLS=/path/to/891flash
@@ -31,7 +31,7 @@ INTERNALS=/path/to/ft891-internals
 STOCK_ZIP=~/Downloads/FT-891_Firmware_Update_2022_12.zip
 NEW_PRIVATE_DIR=/private/path/to/new-splash-dir
 
-mise -E sim run panel-splash --gcc-image ft891-h8-cc:16.2.1 \
+mise run panel-splash --gcc-image ft891-h8-cc:16.2.1 \
   --tools "$TOOLS" --stock-zip "$STOCK_ZIP" \
   --reference-decoder "$INTERNALS/decode_sfl.py" --out "$NEW_PRIVATE_DIR"
 ```

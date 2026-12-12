@@ -1,6 +1,6 @@
 # `toast_menu` H8SX CPU simulation
 
-Differentially verifies the original C99 behavioral model ([`c/toast_menu.c`](../../../c/toast_menu.c)) against **3,180 bytes of real stock MAIN `01-10` toast-overlay and menu edit/save code** executed in GNU H8 simulator (`h8300-elf-run`).
+Differentially verifies the original C99 behavioral model ([`c/toast_menu.c`](../../../c/toast_menu.c)) against **3,180 bytes of real stock MAIN `01-10` toast-overlay and menu edit/save code** executed in the built-in H8SX simulator.
 
 ## Stock slices executed
 
@@ -36,5 +36,5 @@ Differentially verifies the original C99 behavioral model ([`c/toast_menu.c`](..
 mise run test-c
 
 # Differential H8SX simulation against stock MAIN 01-10
-mise -E h8 -E sim run test-toast-menu -- --main /path/to/AH065_M_V0110.bin
+mise run test-toast-menu --main /path/to/AH065_M_V0110.bin
 ```

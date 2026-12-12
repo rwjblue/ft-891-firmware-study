@@ -1,6 +1,6 @@
 # MAIN `01-10` VFO record loaders, A/B copy & band selection simulation (`vfo_band_copy/`)
 
-Differentially tests [`c/vfo_band_copy.c`](../../../c/vfo_band_copy.c) against **964 bytes** of real stock **MAIN `01-10`** machine code executed in GNU H8 simulator (`h8300-elf-run --h8300sx`).
+Differentially tests [`c/vfo_band_copy.c`](../../../c/vfo_band_copy.c) against **964 bytes** of real stock **MAIN `01-10`** machine code executed in the built-in H8SX simulator.
 
 ## What is executed (real stock H8SX bytes)
 
@@ -28,9 +28,9 @@ Three contiguous stock slices linked at their original MAIN flash addresses by [
 
 ```bash
 # Full H8SX differential comparison against decoded stock MAIN 01-10:
-mise -E h8 -E sim run test-vfo-band-copy -- --main /path/to/AH065_M_V0110.bin
+mise run test-vfo-band-copy --main /path/to/AH065_M_V0110.bin
 
 # Offline host C + Python harness checks (no firmware required):
 mise run test-c
-mise run test-python
+mise run test
 ```

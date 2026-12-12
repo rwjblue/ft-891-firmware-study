@@ -2,7 +2,7 @@
 
 This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0` on a physical Yaesu FT-891 — starting with **zero-flash stock observations**, checking **backups and programming entry** with [`fventuri/891flash`](https://github.com/fventuri/891flash), stepping through [`rwjblue/ft-891-patches`](https://github.com/rwjblue/ft-891-patches) prototypes in order of blast radius, and recording verified `bench` evidence back into this repository.
 
-> **Repo boundary:** This repository never flashes or communicates with a radio. All flashing and `.SFL` packing happens locally through [`891flash`](https://github.com/fventuri/891flash) using your own verified December 2022 Yaesu firmware archive. Never transmit without a 50 Ω dummy load or matched antenna.
+> **The study CLI never contacts a radio.** The [hosted flasher](https://ft891.n1rwj.com/flash.html) uses a [pinned 891flash engine](../data/891flash-web.toml) and can access hardware. A backup or dry run is not a write verification. See [recovery limits](recovery.md) before proceeding. Never transmit without a suitable load or matched antenna.
 
 ---
 
@@ -22,7 +22,7 @@ This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0
 
 ## Stage 0 — Zero-flash stock baseline (receive-only)
 
-No firmware modification is needed here; completing Stage 0 alone promotes the first hardware-verified (`bench`) findings and checks simulator assumptions against real silicon.
+No modification is needed. Only record `bench` for what you directly observe. For the CW comparison alone, skip the programming setup and start with steps 1 and 2.
 
 1. **Confirm stock firmware versions** in Menu `18-01 MAIN` (`01-10`), `18-02 DSP` (`02-05`), and `18-03 LCD` (`01-01`).
 2. **Run the 2-minute CW WIDTH bench card** ([`docs/studies/cw-width.md`](studies/cw-width.md#receive-only-bench-card--still-open)):
@@ -36,6 +36,8 @@ No firmware modification is needed here; completing Stage 0 alone promotes the f
    - CAT sanity check over USB (`ID;` → `ID0650;`, `FA;`, `MD0;`, `PC;`, `RM1;`).
 
 4. **Mandatory before any flash:** capture the entire 32 KiB FRAM twice using the [binary USB CAT `SPR` read protocol](cat.md#full-fram-backup-over-enhanced-usb-cat). Never send the paired `SPW` restore command during capture. `E0;` and `E8;` omit the unit-specific 302-byte alignment table at `0x000a..0x0137`; a `17-01 ALL` reset cannot reconstruct it.
+
+   In the [Web Flasher](https://ft891.n1rwj.com/flash.html#backup), keep the radio in normal mode. Close other CAT clients, match the baud rate and select **Inspect & Capture Verified Backup** on the Enhanced port. Save **Download Pass 1** and **Download Pass 2**, not two copies of one file. Browser storage is not an offline backup. Treat the full bundle as private too.
 
    Store both independent captures privately outside every Git/jj checkout. Verify offline:
 
@@ -63,20 +65,13 @@ Before testing a prototype, record a read-only handshake separately for each int
 
 ## Stage 2 — Incremental bench order for `ft-891-patches`
 
-Test patches in ascending order of complexity and hook surface so any hardware surprise is immediately isolated. Keep a local decoded `$MAIN` (`AH065_M_V0110.bin`) and `$PANEL` (`AH065_P_V0101.bin`) outside all Git checkouts, and build stackable JSONs from `ft-891-patches`:
+**Do not use the kit's full 2D preset for the 2D trial below.** It includes
+Quick Tune and ATAS. Test those separately in 2E and 2F. The [kit builder](https://github.com/rwjblue/ft-891-patches/blob/main/tools/bench_kit.py)
+builds each candidate from stock. Look in 2B for the separate Quick Tune
+and ATAS builds and in 2C for the dual meter alone. Check the patch list
+and image hashes before each trial.
 
-```sh
-set -eu
-umask 077
-OUT=$(mktemp -d)
-cd /path/to/ft-891-patches
-for p in band-filters data-wide-default key-bus menu-favorites idle-multi softkey-pages profiles quick-tune atas-tune; do
-  mise -E h8 run build-patch "patches/$p/patch.toml" \
-    --image "$MAIN" --stackable --overwrite --out "$OUT/$p.patch.json"
-done
-mise -E h8 run build-patch patches/dual-tx-meter/patch.toml \
-  --image "$MAIN" --image "$PANEL" --stackable --overwrite --out "$OUT/dual-tx-meter.patch.json"
-```
+Follow the [kit setup](https://github.com/rwjblue/ft-891-patches#local-checks-and-toolchain) or [private build instructions](patch-specs.md#running-build-patch-public-vs-private-json). Keep originals and candidates outside all checkouts. Never use an earlier stage's output as the base for the next.
 
 ### Step 2A — `band-filters` then `data-wide-default` (MAIN only)
 - **Why first:** Single 2-byte `rts` at `0x00324a` (0 B cave, 0 B RAM, 0 B FRAM; do **not** stack with upstream `ifshift_preserve`).
@@ -94,14 +89,14 @@ mise -E h8 run build-patch patches/dual-tx-meter/patch.toml \
   - **`profiles`:** `[F]+[QMB]` empty-slot safety, `MULTI` scroll `P1:SSB`–`P4:USR`, long-hold `MULTI` (~1 s) save beep + `SAVED`, short-tap `MULTI` load across SSB/CW/FT8, and verify CAT rate/RTS (`05-06`–`05-08`) and calibration (`05-17`) remain untouched ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/profiles/bench-card.md)).
 
 ### Step 2C — `dual-tx-meter` (MAIN + PANEL, 50 Ω dummy load)
-- Stack `dual-tx-meter` alongside upstream `voltmeter` (and Step 2B MAIN mods).
+- Test `dual-tx-meter` alone first. Only check coexistence with upstream `voltmeter` in a separate qualified build.
 - Start at **10 W** into a 50 Ω dummy load; check RX baseline on Page 4 (no artifacts), then key PTT across `MTR` modes (`PO`→`PO+SWR`, `SWR`→`SWR+PO`, `ALC`→`ALC+PO`, `COMP`→`COMP+ALC`, `ID`→`ID+PO`):
-  - Confirm simultaneous Page 0 `13.8V` + Page 4 dual meter bar with zero flicker or pixel bleed.
+  - With `voltmeter` installed, confirm simultaneous Page 0 voltage + Page 4 dual meter bar with zero flicker or pixel bleed.
   - Confirm VFO-B / Clarifier / memory tag restores cleanly on unkey ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/dual-tx-meter/bench-card.md)).
 
 ### Step 2D — Qualified receive and display stack
 
-Combine only individually verified Step 2A–2C mods with `voltmeter`, `bandupdown` and `quickdial_fine`. A simulator preset is not a flash list. Exclude [WAIT defer](https://github.com/fventuri/891flash/issues/6) (hides tuner WAIT) and [scope](https://github.com/fventuri/891flash/issues/7) (MAIN RAM collisions) pending verified fixes.
+Combine only individually verified Step 2A–2C mods with individually qualified community mods (`voltmeter`, `bandupdown` and `quickdial_fine`). Check the exact Quick Dial build for [the reset bug](https://github.com/fventuri/891flash/issues/8) first. A simulator preset is not a flash list. Exclude [WAIT defer](https://github.com/fventuri/891flash/issues/6) (hides tuner WAIT) and [scope](https://github.com/fventuri/891flash/issues/7) (MAIN RAM collisions) pending verified fixes.
 
 - Verify CAT logging software (`ID;`, `FA;`, `MD0;`, `PC;`, `RM8;`), CW keying, PTT TX/RX transitions, and cold power-cycle persistence together.
 
@@ -109,7 +104,7 @@ Combine only individually verified Step 2A–2C mods with `voltmeter`, `bandupdo
 
 ### Step 2E — Quick Tune (separate TX test)
 
-**Blocked until the [RF spike fix](https://github.com/rwjblue/ft-891-patches/issues/43) is verified for the exact build.** Start with just `key-bus` and `quick-tune`, a rated 50 Ω dummy load and an external peak-reading wattmeter. Check the `[F]+[A/B]` 5 W CW carrier through key-up and return to RX, including abort and restoration of mode and power. Stop on overshoot, stuck TX or unexpected power changes.
+**First confirm the exact build includes the [abort fix](https://github.com/rwjblue/ft-891-patches/issues/43) and passes the simulator regressions.** The simulated power cap is not a measurement of peak RF. Start with just `key-bus` and `quick-tune`, a rated 50 Ω dummy load and an external peak-reading wattmeter. Check the `[F]+[A/B]` 5 W CW carrier through key-up and return to RX, including abort and restoration of mode and power. Stop on overshoot, stuck TX or unexpected power changes.
 
 ### Step 2F — ATAS (separate live-antenna test)
 
@@ -124,5 +119,5 @@ After a bench session, turn observations into durable, honest repo updates (trac
 1. **Promote `data/map/` rows to `bench`:** For symbols directly observed on physical hardware (e.g., CW WIDTH behavior, key timings, `VDD` ADC channel, `0x20` wire/LCD slots, FRAM persistence), change their evidence column from `stock-binary` or `cpu` to `bench` in `data/map/<BOARD>-<VERSION>/*.tsv` and record the concise bench observation in the row note and relevant `docs/studies/*.md` page.
 2. **Reconcile simulator deltas:** If real-radio splash time, `[F]` hold thresholds, ADC scaling, or LCD contrast/redraw behavior differs from `sim/core/ft891_board.c`, file or land a calibration fix with a unit test.
 3. **Update `docs/status.md` and `sim/web/catalog.js`:**
-   - Run `mise run study progress` to verify live `bench` counts and refresh `docs/status.md` (`#102`).
+   - Read `mise run study progress`, update the live evidence table in `docs/status.md` and run `mise run check`. The report does not edit Markdown.
    - For each `ft-891-patches` mod that passes its `bench-card.md` on hardware, update its README status in `ft-891-patches`, flip `status: "bench"` / `statusLabel: "Radio Tested"` in [`sim/web/catalog.js`](../sim/web/catalog.js), and prepare the upstream PR to [`fventuri/891flash`](https://github.com/fventuri/891flash).
