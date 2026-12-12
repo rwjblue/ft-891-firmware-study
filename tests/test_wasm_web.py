@@ -467,6 +467,60 @@ console.log("out-dir guard ok");
         self.assertEqual(real_index["schemaVersion"], 1)
         self.assertRegex(real_index["latestDate"], r"^\d{4}-\d{2}-\d{2}$")
         self.assertGreater(len(real_index["entries"]), 0)
+        self.assertIn("bundledPatches", real_index)
+        self.assertIn("key-bus", real_index["bundledPatches"])
+        self.assertIn("repoVersions", real_index)
+
+        # Cross-validate createZipArchive() + buildFirmwareBundleFiles() with Python zipfile.
+        node = shutil.which("node")
+        if node is not None:
+            import zipfile
+
+            with tempfile.TemporaryDirectory(prefix="ft891-bundle-zip-") as tmp:
+                zip_out = Path(tmp) / "bundle.zip"
+                script = (
+                    "import fs from 'node:fs';"
+                    "import { createZipArchive } from './sfl_zip.js';"
+                    "import { buildFirmwareBundleFiles } from './build_id.js';"
+                    "const { entries } = buildFirmwareBundleFiles({"
+                    "  code: '0CB-000003', date: '2026-12-11',"
+                    "  commits: { 'ft-891-firmware-study': 'abc12345' },"
+                    "  modIds: ['voltmeter'],"
+                    "  boards: { main: { bytes: new Uint8Array([1,2,3,4]), baseSha256: 'aa', sha256: 'bb', modified: true, appliedPatches: ['voltmeter'] } },"
+                    "  latestBackup: { bytes: new Uint8Array([0xa5, 0x5a, 0, 1]), pass2Bytes: new Uint8Array([0xa5, 0x5a, 0, 1]), sha256: 'deadbeef00', arenaUsedBytes: 0, baud: 38400, radioIdentity: 'ID0650;', capturedAt: Date.UTC(2026,11,11) },"
+                    "  shareUrl: 'https://ft891.n1rwj.com/flash.html?code=0CB-000003',"
+                    "});"
+                    f"fs.writeFileSync({json.dumps(str(zip_out))}, createZipArchive(entries));"
+                )
+                proc = subprocess.run(
+                    [node, "--input-type=module", "-e", script],
+                    cwd=WEB_DIR,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                with zipfile.ZipFile(zip_out, "r") as zf:
+                    self.assertIsNone(zf.testzip())
+                    names = set(zf.namelist())
+                    self.assertIn("manifest.json", names)
+                    self.assertIn("README.txt", names)
+                    self.assertIn("firmware/ft891-main-0CB-000003.bin", names)
+                    self.assertIn(
+                        "backup/ft891-fram-pass1-20261211-deadbeef.bin", names
+                    )
+                    self.assertIn(
+                        "backup/ft891-fram-pass2-20261211-deadbeef.bin", names
+                    )
+                    manifest_doc = json.loads(zf.read("manifest.json").decode("utf-8"))
+                    self.assertEqual(manifest_doc["buildCode"], "0CB-000003")
+                    self.assertEqual(
+                        manifest_doc["commits"]["ft-891-firmware-study"], "abc12345"
+                    )
+                    self.assertEqual(
+                        zf.read("firmware/ft891-main-0CB-000003.bin"),
+                        b"\x01\x02\x03\x04",
+                    )
 
         synthetic_md = """# Changelog
 

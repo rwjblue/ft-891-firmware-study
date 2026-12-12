@@ -20,6 +20,8 @@ import {
   validatePatchStackMetadata,
 } from "./patcher.js";
 import {
+  crc32Bytes,
+  createZipArchive,
   decodeFirmwareFile,
   decodeSfl,
   extractZipEntries,
@@ -29,6 +31,7 @@ import {
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
+  fetchCatalogPatchEntry,
   groupCatalogByCategory,
   resolveSelectionFromQuery,
   togglePatchSelection,
@@ -65,6 +68,7 @@ import {
   BUILD_VERSION_SLOTS,
   FROZEN_V2_PRESETS,
   buildArtifactManifest,
+  buildFirmwareBundleFiles,
   buildShareUrl,
   computeWhatsNew,
   decodeBuildCode,
@@ -1732,6 +1736,121 @@ async function testBuildVersionDynamicEmbedding() {
   assert.equal(dec.decode(buf.slice(0x43000, 0x4300a)), modEnc.code);
 }
 
+async function testZipWriterAndBundle() {
+  // 1. Standard IEEE 802.3 CRC-32 check vector ("123456789" -> 0xcbf43926)
+  assert.equal(crc32Bytes(new TextEncoder().encode("123456789")), 0xcbf43926);
+
+  // 2. Reject path traversal and duplicate names
+  assert.throws(
+    () => createZipArchive([{ name: "../escape.bin", data: new Uint8Array([1]) }]),
+    /Unsafe ZIP entry path/
+  );
+  assert.throws(
+    () =>
+      createZipArchive([
+        { name: "a.bin", data: new Uint8Array([1]) },
+        { name: "a.bin", data: new Uint8Array([2]) },
+      ]),
+    /duplicate entry/
+  );
+
+  // 3. Assemble a full bundle (firmware + manifest + README + 2-pass FRAM backup + custom patch)
+  const fakeMain = new Uint8Array([0x11, 0x22, 0x33, 0x44]);
+  const fakeDsp = new Uint8Array([0x55, 0x66]);
+  const fakeFram = new Uint8Array([0xa5, 0x5a, 0x00, 0x01]);
+  const { manifest, entries } = buildFirmwareBundleFiles({
+    code: "0CB-000003",
+    extendedCode: "0CB-000003+ABCD",
+    date: "2026-12-11",
+    commits: {
+      "ft-891-firmware-study": "1cd07128ef8c3cd352eb66fdb38e22712ce7d0bb",
+      "891flash": { repo: "rwjblue/891flash", ref: "rwjblue/combined-fixes" },
+    },
+    modIds: ["voltmeter", "bandupdown"],
+    patchMetas: {
+      voltmeter: { version: "1.0", sha256: "aaaaaaaaaaaaaaaa" },
+    },
+    customPatches: [
+      { name: "my-mod.patch.json", doc: { id: "my-mod", targets: { main: { regions: [] } } } },
+      { name: "my-mod.patch.json", doc: { id: "my-mod-2", targets: { main: { regions: [] } } } },
+    ],
+    boards: {
+      main: {
+        bytes: fakeMain,
+        baseSha256: "0000",
+        sha256: "1111",
+        modified: true,
+        appliedPatches: ["voltmeter", "bandupdown"],
+      },
+      dsp: {
+        bytes: fakeDsp,
+        baseSha256: "2222",
+        sha256: "2222",
+        modified: false,
+        appliedPatches: [],
+      },
+    },
+    latestBackup: {
+      bytes: fakeFram,
+      pass2Bytes: new Uint8Array(fakeFram),
+      sha256: "deadbeefcafebabe",
+      arenaUsedBytes: 12,
+      baud: 38400,
+      radioIdentity: "ID0650;",
+      capturedAt: Date.UTC(2026, 11, 11, 23, 0, 0),
+    },
+    shareUrl: "https://ft891.n1rwj.com/flash.html?code=0CB-000003",
+  });
+
+  assert.equal(manifest.buildCode, "0CB-000003");
+  assert.equal(manifest.commits["ft-891-firmware-study"], "1cd07128ef8c3cd352eb66fdb38e22712ce7d0bb");
+  assert.equal(manifest.mods.length, 2);
+  assert.equal(manifest.mods[0].patchSha256, "aaaaaaaaaaaaaaaa");
+  assert.equal(manifest.customPatches.length, 2);
+  assert.deepEqual(manifest.radioBackup.files, [
+    "backup/ft891-fram-pass1-20261211-deadbeef.bin",
+    "backup/ft891-fram-pass2-20261211-deadbeef.bin",
+  ]);
+  const names = entries.map((e) => e.name);
+  assert.ok(names.includes("manifest.json"));
+  assert.ok(names.includes("README.txt"));
+  const readmeEntry = entries.find((e) => e.name === "README.txt");
+  assert.match(readmeEntry.data, /ft891flash --main <PORT> firmware\/ft891-main-0CB-000003\.bin/);
+  assert.doesNotMatch(readmeEntry.data, /\b891flash --main\b/);
+
+  // 4. fetchCatalogPatchEntry preserves exact raw bytes so SHA-256 matches on-disk file
+  const keyBusRaw = new Uint8Array(
+    fs.readFileSync(path.join(__dirname, "patches", "key-bus.patch.json"))
+  );
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    arrayBuffer: async () => keyBusRaw.buffer.slice(keyBusRaw.byteOffset, keyBusRaw.byteOffset + keyBusRaw.byteLength),
+  });
+  try {
+    const fetched = await fetchCatalogPatchEntry("key-bus");
+    assert.equal(fetched.doc.id, "key-bus");
+    assert.equal(await sha256Hex(fetched.rawBytes), await sha256Hex(keyBusRaw));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+  assert.ok(names.includes("firmware/ft891-main-0CB-000003.bin"));
+  assert.ok(names.includes("firmware/ft891-dsp-0CB-000003.dat"));
+  assert.ok(names.includes("backup/ft891-fram-pass1-20261211-deadbeef.bin"));
+  assert.ok(names.includes("backup/ft891-fram-pass2-20261211-deadbeef.bin"));
+  assert.ok(names.includes("custom-patches/my-mod.patch.json"));
+  assert.ok(names.includes("custom-patches/2-my-mod.patch.json"));
+
+  const zipBytes = createZipArchive(entries, { date: new Date(Date.UTC(2026, 11, 11, 23, 0, 0)) });
+  // Round-trip binary members back through extractZipEntries()
+  const extracted = await extractZipEntries(zipBytes);
+  assert.deepEqual(extracted.get("firmware/ft891-main-0CB-000003.bin"), fakeMain);
+  assert.deepEqual(extracted.get("firmware/ft891-dsp-0CB-000003.dat"), fakeDsp);
+  assert.deepEqual(extracted.get("backup/ft891-fram-pass1-20261211-deadbeef.bin"), fakeFram);
+  assert.deepEqual(extracted.get("backup/ft891-fram-pass2-20261211-deadbeef.bin"), fakeFram);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
@@ -1744,4 +1863,5 @@ testBuildVersionSpecAndDecoder();
 await testDspPatchingAndFramBackup();
 testFlashUiGateAndHelpers();
 await testBuildVersionDynamicEmbedding();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, and build-version embedding tests passed");
+await testZipWriterAndBundle();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, and bundle ZIP tests passed");

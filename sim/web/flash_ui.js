@@ -16,7 +16,7 @@ import {
   PATCH_BY_ID,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
-  fetchCatalogPatchJson,
+  fetchCatalogPatchEntry,
   resolveSelectionFromQuery,
   togglePatchSelection,
 } from "./catalog.js";
@@ -25,7 +25,7 @@ import {
   prepareFlashingImages,
   sha256Hex,
 } from "./patcher.js";
-import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
+import { createZipArchive, decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import {
   clearCachedFirmware,
   deleteFramBackup,
@@ -41,6 +41,7 @@ import {
 } from "./fram_backup.js";
 import {
   buildArtifactManifest,
+  buildFirmwareBundleFiles,
   buildShareUrl,
   computeWhatsNew,
   decodeBuildCode,
@@ -382,6 +383,7 @@ function initFlashUi() {
     framBusy: false,
     framAbort: null,
     memoryFramBackups: [], // session-only fallback if IndexedDB persistence fails
+    latestBackup: null,
     changelogIndex: null,
     vendorMeta: null,
     lastDecoded: null,
@@ -552,8 +554,10 @@ function initFlashUi() {
       const grid = document.createElement("div");
       grid.className = "flash-mod-group-grid";
       for (const item of grp.items) {
+        const card = document.createElement("div");
+        card.className = "flash-mod-item";
         const lab = document.createElement("label");
-        lab.className = "flash-mod-item";
+        lab.className = "flash-mod-toggle";
         const checked = state.selectedIds.has(item.id);
         const badgeCls = item.status === "bench" ? "flash-badge-ok" : "flash-badge-lab";
         const boards = (item.boards || []).join("+");
@@ -586,7 +590,30 @@ function initFlashUi() {
         metaEl.appendChild(badgeEl);
         copy.append(nameEl, metaEl);
         lab.append(inp, copy);
-        grid.appendChild(lab);
+
+        const links = document.createElement("div");
+        links.className = "flash-mod-links";
+        const detailsLink = document.createElement("a");
+        detailsLink.className = "flash-mod-link";
+        detailsLink.href = `./mods.html#mod-${encodeURIComponent(item.id)}`;
+        detailsLink.target = "_blank";
+        detailsLink.rel = "noopener";
+        detailsLink.title = `Read ${item.name} details on the Mods page`;
+        detailsLink.textContent = "Details";
+        links.appendChild(detailsLink);
+        if (item.docUrl) {
+          const srcLink = document.createElement("a");
+          srcLink.className = "flash-mod-link";
+          srcLink.href = item.docUrl;
+          srcLink.target = "_blank";
+          srcLink.rel = "noopener";
+          srcLink.title = `View ${item.name} source & documentation`;
+          srcLink.textContent = "Source ↗";
+          links.appendChild(srcLink);
+        }
+
+        card.append(lab, links);
+        grid.appendChild(card);
       }
       container.appendChild(grid);
     }
@@ -710,6 +737,33 @@ function initFlashUi() {
     return { activeIds, hasCustom };
   }
 
+  function renderBundleSummaryHint() {
+    const hintEl = $("bundle-summary-hint");
+    const boardsReady = ["main", "panel", "dsp"].filter((k) => Boolean(state.prepared?.boards?.[k]));
+    const hasAnyBoard = boardsReady.length > 0;
+    $("btn-download-bundle").disabled = !hasAnyBoard;
+    if (!hasAnyBoard) {
+      hintEl.textContent =
+        "Load stock firmware above to export a self-contained ZIP bundle (prepared firmware + manifest + README" +
+        (state.latestBackup ? " + your latest verified radio backup)." : ").");
+      return;
+    }
+    const parts = [
+      `${boardsReady.map((b) => b.toUpperCase()).join(" + ")} firmware`,
+      "manifest.json (repo versions & SHA-256s)",
+      "README.txt",
+    ];
+    if (state.customPatches.length > 0) {
+      parts.push(`${state.customPatches.length} custom patch(es)`);
+    }
+    if (state.latestBackup) {
+      parts.push("latest verified radio backup");
+      hintEl.textContent = `Bundle ZIP includes: ${parts.join(" · ")}.`;
+    } else {
+      hintEl.textContent = `Bundle ZIP includes: ${parts.join(" · ")}. Capture a Backup first to include your radio’s calibration & settings.`;
+    }
+  }
+
   function renderPreparedArtifact() {
     const errEl = $("stack-error-banner");
     if (state.preparedError) {
@@ -740,6 +794,7 @@ function initFlashUi() {
       $("btn-download-bin").disabled = true;
       $("btn-download-manifest").disabled = true;
     }
+    renderBundleSummaryHint();
     renderTargetControls();
   }
 
@@ -793,11 +848,17 @@ function initFlashUi() {
       const buildInfoSnapshot = state.buildInfo ? { ...state.buildInfo } : null;
       const embedSnapshot = state.mode === "patched" && Boolean(state.embedBuildVersion);
       const patchDocs = [];
+      const patchMetas = {};
       if (state.mode === "patched") {
         for (const id of activeIds) {
-          const doc = await fetchCatalogPatchJson(id);
+          const { doc, rawBytes } = await fetchCatalogPatchEntry(id);
           if (seq !== prepareSeq) return;
-          patchDocs.push({ ...doc, id: doc.id || id });
+          const normalized = { ...doc, id: doc.id || id };
+          patchDocs.push(normalized);
+          patchMetas[id] = {
+            version: typeof doc.version === "string" ? doc.version : "",
+            sha256: await sha256Hex(rawBytes),
+          };
         }
         for (const cp of state.customPatches) {
           patchDocs.push(cp.doc);
@@ -838,6 +899,7 @@ function initFlashUi() {
         buildDate,
         buildInfo: buildInfoSnapshot,
         embedBuildVersion: embedSnapshot,
+        patchMetas,
       };
     } catch (err) {
       if (seq !== prepareSeq) return;
@@ -979,12 +1041,16 @@ function initFlashUi() {
     const listEl = $("fram-backup-list");
     listEl.replaceChildren();
     if (backups.length === 0) {
+      state.latestBackup = null;
       badge.textContent = "Recommended";
       badge.title = "Capture a read-only radio backup before your first flash";
       badge.className = "fw-pill";
+      renderBundleSummaryHint();
       return;
     }
     const latest = backups[0];
+    state.latestBackup = latest;
+    renderBundleSummaryHint();
     if (latest.sessionOnly) {
       badge.textContent = latest.downloaded ? "Downloaded" : "Download .bin!";
       badge.title = latest.downloaded
@@ -1603,6 +1669,71 @@ function initFlashUi() {
     }
   }
 
+  function buildCommitsMetadata() {
+    const repoVersions = state.changelogIndex?.repoVersions || {};
+    const commits = {
+      "891flash": state.vendorMeta
+        ? {
+            repo: state.vendorMeta.repo,
+            ref: state.vendorMeta.ref,
+            filesSha256: state.vendorMeta.files_sha256 || {},
+          }
+        : {
+            repo: "rwjblue/891flash",
+            ref: FLASH_891_REF,
+          },
+    };
+    if (repoVersions["ft-891-firmware-study"]?.commit) {
+      commits["ft-891-firmware-study"] = repoVersions["ft-891-firmware-study"].commit;
+    }
+    if (repoVersions["ft-891-patches"]?.commit) {
+      commits["ft-891-patches"] = repoVersions["ft-891-patches"].commit;
+    }
+    return commits;
+  }
+
+  $("btn-download-bundle").addEventListener("click", async () => {
+    if (!state.prepared) return;
+    const { activeIds } = syncBuildInfo();
+    const bi = state.prepared.buildInfo || state.buildInfo;
+    const buildDate = state.prepared.buildDate || todayIsoLocal();
+    const shareUrl = buildShareUrl(globalThis.location.href, {
+      code: bi?.code || "",
+      modIds: activeIds,
+      target: state.target,
+      experimental: false,
+      embedBuildVersion:
+        state.mode === "patched"
+          ? Boolean(state.prepared.embedBuildVersion ?? state.embedBuildVersion)
+          : null,
+    });
+    const includedBackup = state.latestBackup;
+    const { entries } = buildFirmwareBundleFiles({
+      code: bi?.code || "V01-10",
+      extendedCode: bi?.extendedCode || "V01-10",
+      date: buildDate,
+      commits: buildCommitsMetadata(),
+      modIds: activeIds,
+      patchMetas: state.prepared.patchMetas || {},
+      customPatches: state.mode === "patched" ? state.customPatches : [],
+      boards: state.prepared.boards || {},
+      latestBackup: includedBackup,
+      shareUrl,
+    });
+    const zipBytes = createZipArchive(entries);
+    const tag = bi ? bi.code : "stock";
+    const ymd = buildDate.replace(/-/g, "");
+    downloadBlob(zipBytes, `ft891-bundle-${tag}-${ymd}.zip`, "application/zip");
+    if (includedBackup) {
+      if (includedBackup.sessionOnly) {
+        includedBackup.downloaded = true;
+      } else {
+        await markFramBackupDownloaded(includedBackup.id);
+      }
+      renderFramBackups();
+    }
+  });
+
   $("btn-download-bin").addEventListener("click", () => {
     const board = state.prepared?.boards?.[state.target];
     if (!board) return;
@@ -1643,11 +1774,11 @@ function initFlashUi() {
       code: bi?.code || "V01-10",
       extendedCode: bi?.extendedCode || "V01-10",
       date: buildDate,
-      commits: {
-        "891flash": state.vendorMeta ? `${state.vendorMeta.repo}@${state.vendorMeta.ref}` : FLASH_891_REF,
-      },
+      commits: buildCommitsMetadata(),
       modIds: activeIds,
+      patchMetas: state.prepared.patchMetas || {},
       custom: hasCustom,
+      customPatchNames: state.mode === "patched" ? state.customPatches.map((cp) => cp.name) : [],
       boards: boardsSummary,
       shareUrl,
     });

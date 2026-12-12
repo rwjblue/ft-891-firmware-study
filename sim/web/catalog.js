@@ -711,18 +711,19 @@ export function groupCatalogByCategory(items, order = MOD_CATEGORY_ORDER) {
   return groups;
 }
 
-const patchJsonCache = new Map();
+const patchEntryCache = new Map();
 
 /**
- * Fetch and cache a catalog patch JSON object in the browser.
+ * Fetch and cache a catalog patch JSON object along with its exact raw
+ * response bytes (so provenance manifests hash the original file bytes).
  */
-export async function fetchCatalogPatchJson(patchId) {
+export async function fetchCatalogPatchEntry(patchId) {
   const entry = PATCH_BY_ID[patchId];
   if (!entry || !entry.source) {
-    throw new Error(`Unknown simulatable patch: ${patchId}`);
+    throw new Error(`Unknown catalog patch: ${patchId}`);
   }
-  if (patchJsonCache.has(patchId)) {
-    return patchJsonCache.get(patchId);
+  if (patchEntryCache.has(patchId)) {
+    return patchEntryCache.get(patchId);
   }
   const resp = await fetch(entry.source.url, { cache: "no-cache" });
   if (!resp.ok) {
@@ -730,7 +731,16 @@ export async function fetchCatalogPatchJson(patchId) {
       `Failed to fetch ${entry.shortName} (${entry.source.type === "remote" ? "from GitHub" : "local"}): HTTP ${resp.status}`
     );
   }
-  const parsed = await resp.json();
-  patchJsonCache.set(patchId, parsed);
-  return parsed;
+  const rawBytes = new Uint8Array(await resp.arrayBuffer());
+  const doc = JSON.parse(new TextDecoder().decode(rawBytes));
+  const cached = { doc, rawBytes };
+  patchEntryCache.set(patchId, cached);
+  return cached;
+}
+
+/**
+ * Fetch and cache a catalog patch JSON object in the browser.
+ */
+export async function fetchCatalogPatchJson(patchId) {
+  return (await fetchCatalogPatchEntry(patchId)).doc;
 }

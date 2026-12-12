@@ -3905,18 +3905,53 @@ select {
 .flash-mod-item {
   display: flex;
   align-items: flex-start;
+  justify-content: space-between;
   gap: 8px;
   padding: 9px 11px;
   border-radius: var(--radius-sm);
   background: var(--bg-alt);
   border: 1px solid var(--border);
-  cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .flash-mod-item:hover {
   border-color: var(--border-hi);
   background: rgba(20, 29, 44, 0.9);
+}
+
+.flash-mod-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.flash-mod-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+
+.flash-mod-link {
+  font-size: 0.72rem;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.flash-mod-link:hover {
+  text-decoration: underline;
+  opacity: 1;
+}
+
+.mod-card:target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35);
 }
 
 .flash-mod-copy {

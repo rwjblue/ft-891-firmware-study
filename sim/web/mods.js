@@ -8,6 +8,7 @@ import { PATCH_CATALOG, groupCatalogByCategory } from "./catalog.js";
 
 function buildModCard(p) {
   const card = document.createElement("article");
+  card.id = `mod-${p.id}`;
   card.className = "mod-card" + (p.inRecommended ? " in-rec" : "");
 
   const top = document.createElement("div");
@@ -152,6 +153,13 @@ function renderCatalog(filter = "all") {
 }
 
 renderCatalog("all");
+const initialHashId = globalThis.location?.hash?.replace(/^#/, "");
+if (initialHashId) {
+  const targetCard = document.getElementById(initialHashId);
+  if (targetCard?.scrollIntoView) {
+    targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
 const filters = [...document.querySelectorAll(".filter-pill")];
 filters.forEach((pill, index) => {
   pill.addEventListener("click", () => {

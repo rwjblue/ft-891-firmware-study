@@ -644,8 +644,12 @@ export function buildArtifactManifest({
   date,
   commits = {},
   modIds = [],
+  patchMetas = {},
   custom = false,
+  customPatchNames = [],
   boards = {},
+  radioBackup = null,
+  bundleFiles = null,
   shareUrl = "",
 }) {
   return {
@@ -655,14 +659,209 @@ export function buildArtifactManifest({
     buildDate: date,
     commits,
     customPatchesIncluded: Boolean(custom),
+    ...(customPatchNames.length > 0 ? { customPatches: [...customPatchNames] } : {}),
     mods: modIds.map((id) => {
       const entry = PATCH_BY_ID[id];
+      const meta = patchMetas[id] || null;
       return entry
-        ? { id, name: entry.name, repo: entry.repo, status: entry.status, docUrl: entry.docUrl }
-        : { id };
+        ? {
+            id,
+            name: entry.name,
+            repo: entry.repo,
+            status: entry.status,
+            docUrl: entry.docUrl,
+            ...(meta?.version ? { version: meta.version } : {}),
+            ...(meta?.sha256 ? { patchSha256: meta.sha256 } : {}),
+          }
+        : {
+            id,
+            ...(meta?.version ? { version: meta.version } : {}),
+            ...(meta?.sha256 ? { patchSha256: meta.sha256 } : {}),
+          };
     }),
     boards,
+    ...(radioBackup ? { radioBackup } : {}),
+    ...(Array.isArray(bundleFiles) ? { bundleFiles } : {}),
     shareUrl,
+  };
+}
+
+function sanitizeBundleFilename(name, fallback = "custom.patch.json") {
+  const base = String(name || "")
+    .replace(/\\/g, "/")
+    .split("/")
+    .pop()
+    .replace(/[^A-Za-z0-9._-]/g, "_");
+  return base && base !== "." && base !== ".." ? base : fallback;
+}
+
+/**
+ * Assemble all entries (`manifest.json`, `README.txt`, `firmware/*`, optional
+ * `backup/*` FRAM passes, and optional `custom-patches/*`) for a self-contained
+ * FT-891 offline firmware & backup ZIP bundle.
+ */
+export function buildFirmwareBundleFiles({
+  code = "V01-10",
+  extendedCode = code,
+  date,
+  commits = {},
+  modIds = [],
+  patchMetas = {},
+  customPatches = [],
+  boards = {},
+  latestBackup = null,
+  shareUrl = "",
+}) {
+  const tag = code && code !== "V01-10" ? code : "stock";
+  const files = [];
+  const boardsSummary = {};
+
+  for (const boardKey of ["main", "panel", "dsp"]) {
+    const b = boards[boardKey];
+    if (!b || !b.bytes) continue;
+    const ext = boardKey === "dsp" ? "dat" : "bin";
+    const relPath = `firmware/ft891-${boardKey}-${tag}.${ext}`;
+    files.push({ name: relPath, data: b.bytes });
+    boardsSummary[boardKey] = {
+      file: relPath,
+      size: b.bytes.length,
+      baseSha256: b.baseSha256,
+      resultSha256: b.sha256,
+      modified: Boolean(b.modified),
+      appliedPatches: b.appliedPatches || [],
+      ...(b.embeddedBuildVersion ? { embeddedBuildVersion: b.embeddedBuildVersion } : {}),
+    };
+  }
+
+  let radioBackupSummary = null;
+  if (latestBackup && latestBackup.bytes) {
+    const ymd = new Date(latestBackup.capturedAt || Date.now())
+      .toISOString()
+      .slice(0, 10)
+      .replace(/-/g, "");
+    const sha8 = String(latestBackup.sha256 || "unknown").slice(0, 8);
+    const pass1Path = `backup/ft891-fram-pass1-${ymd}-${sha8}.bin`;
+    const backupFiles = [pass1Path];
+    files.push({ name: pass1Path, data: latestBackup.bytes });
+    if (latestBackup.pass2Bytes) {
+      const pass2Path = `backup/ft891-fram-pass2-${ymd}-${sha8}.bin`;
+      files.push({ name: pass2Path, data: latestBackup.pass2Bytes });
+      backupFiles.push(pass2Path);
+    }
+    radioBackupSummary = {
+      capturedAt: new Date(latestBackup.capturedAt || Date.now()).toISOString(),
+      sha256: latestBackup.sha256,
+      size: latestBackup.bytes.length,
+      arenaUsedBytes: latestBackup.arenaUsedBytes ?? 0,
+      baud: latestBackup.baud ?? null,
+      radioIdentity: latestBackup.radioIdentity || "",
+      files: backupFiles,
+    };
+  }
+
+  const customPatchNames = [];
+  const usedCustomPaths = new Set();
+  for (let i = 0; i < (customPatches || []).length; i++) {
+    const cp = customPatches[i];
+    const baseName = sanitizeBundleFilename(cp?.name, `custom-${i + 1}.patch.json`);
+    let relPath = `custom-patches/${baseName}`;
+    let suffix = 2;
+    while (usedCustomPaths.has(relPath)) {
+      relPath = `custom-patches/${suffix}-${baseName}`;
+      suffix++;
+    }
+    usedCustomPaths.add(relPath);
+    customPatchNames.push(relPath);
+    files.push({
+      name: relPath,
+      data: JSON.stringify(cp.doc, null, 2) + "\n",
+    });
+  }
+
+  const manifestPaths = ["manifest.json", "README.txt", ...files.map((f) => f.name)];
+  const manifest = buildArtifactManifest({
+    code,
+    extendedCode,
+    date,
+    commits,
+    modIds,
+    patchMetas,
+    custom: customPatches.length > 0,
+    customPatchNames,
+    boards: boardsSummary,
+    radioBackup: radioBackupSummary,
+    bundleFiles: manifestPaths,
+    shareUrl,
+  });
+
+  const readmeLines = [
+    "FT-891 Open Firmware Bundle (ft891.n1rwj.com)",
+    "=============================================",
+    "",
+    `Build Code : ${manifest.buildCode}`,
+    `Build Date : ${manifest.buildDate}`,
+    ...(shareUrl ? [`Stack Link : ${shareUrl}`] : []),
+    "",
+    "Repository Versions",
+    "-------------------",
+    ...Object.entries(commits || {}).map(([k, v]) =>
+      `- ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`
+    ),
+    "",
+    `Enabled Mods (${manifest.mods.length})`,
+    "-------------------",
+    ...(manifest.mods.length === 0
+      ? ["- Stock Firmware (no mods)"]
+      : manifest.mods.map(
+          (m) =>
+            `- ${m.name || m.id} (${m.id}${m.version ? ` v${m.version}` : ""})${m.docUrl ? ` — ${m.docUrl}` : ""}`
+        )),
+    ...(customPatchNames.length > 0
+      ? ["", "Custom Local Patches", "--------------------", ...customPatchNames.map((n) => `- ${n}`)]
+      : []),
+    "",
+    "Prepared Firmware Images",
+    "------------------------",
+    ...Object.entries(boardsSummary).map(
+      ([k, info]) =>
+        `- ${k.toUpperCase()}: ${info.file} (${info.modified ? "patched" : "stock"}, SHA-256 ${info.resultSha256})`
+    ),
+    "",
+    "Offline Flashing Example (Franco Venturi's ft891flash CLI)",
+    "----------------------------------------------------------",
+    "Install from https://github.com/fventuri/891flash/releases",
+    "Replace <PORT> with your FT-891 Enhanced USB CAT port (e.g. /dev/ttyUSB0, /dev/cu.SLAB_USBtoUART, or COM3):",
+    ...Object.entries(boardsSummary)
+      .filter(([, info]) => info.modified || Object.keys(boardsSummary).length === 1)
+      .map(([k, info]) => `  ft891flash --${k} <PORT> ${info.file}`),
+    "",
+    "Radio Calibration & Settings Backup (FRAM)",
+    "------------------------------------------",
+    ...(radioBackupSummary
+      ? [
+          `- Included: ${radioBackupSummary.files.join(", ")}`,
+          `- Captured: ${radioBackupSummary.capturedAt}`,
+          `- SHA-256 : ${radioBackupSummary.sha256}`,
+          ...(radioBackupSummary.radioIdentity ? [`- Radio   : ${radioBackupSummary.radioIdentity}`] : []),
+        ]
+      : [
+          "- Not included in this ZIP (no verified backup was saved in this browser yet).",
+          "- Capture a read-only backup on the Backup tab before your first flash!",
+        ]),
+    "",
+    "Recovery Guide",
+    "--------------",
+    "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md",
+    "",
+  ];
+
+  return {
+    manifest,
+    entries: [
+      { name: "manifest.json", data: JSON.stringify(manifest, null, 2) + "\n" },
+      { name: "README.txt", data: readmeLines.join("\n") },
+      ...files,
+    ],
   };
 }
 
