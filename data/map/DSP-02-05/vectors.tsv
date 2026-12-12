@@ -16,7 +16,7 @@ address	size	kind	name	evidence	source	note
 0x118021a0		code	dsp_vec_int13	stock-binary	docs/ghidra-decomp.md	ISTP slot 13 (INT13): branches to dsp_vec_nmi_stub (0x11802020).
 0x118021c0		code	dsp_vec_int14	stock-binary	docs/ghidra-decomp.md	ISTP slot 14 (INT14): branches to dsp_vec_nmi_stub (0x11802020).
 0x118021e0		code	dsp_vec_int15	stock-binary	docs/ghidra-decomp.md	ISTP slot 15 (INT15): branches to dsp_entry_c_int00 (0x11816f00).
-0x11803b98		code	dsp_isr_int5	cpu	tools/check_dsp_execution.py	INT5 prefix checks EDMA IPR bit 0, acknowledges it and selects TX/RX blocks from PaRAM1 SRC and PaRAM0 DST. Execution stops before the switch check.
+0x11803b98		code	dsp_isr_int5	cpu	tools/check_dsp_execution.py	INT5 checks IPR bit 0 and selects blocks via PaRAM1 SRC and PaRAM0 DST. A separate window after the switch check samples GP0[9], dispatches CW edges and stages 32 IF samples.
 0x1180f454		code	dsp_isr_int6	cpu	tools/check_dsp_execution.py	With scripted IIR reads, clears event 0x26 then loops over RX, TX and status causes until bit 0 is set. Substitute return branch; no interrupt delivery.
 0x1180f6c0		code	dsp_isr_int8	cpu	tools/check_dsp_execution.py	INT8 saves McASP0 RSTAT and XSTAT, counts entries with neither data flag set and clears INTC event 0x3d last.
 0x11812ae0		code	dsp_isr_int4	cpu	tools/check_dsp_execution.py	Timer64P2 event 0x19: ten entries count down and open the link. Later entries toggle the heartbeat and check TX then RX progress. Controlled status reads and substitute returns.

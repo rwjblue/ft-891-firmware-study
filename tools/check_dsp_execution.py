@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
+from tools.dsp_audio_model import check_input
 from tools.dsp_codec_model import check_codec
 from tools.dsp_dma_model import check_dma
 from tools.dsp_mcasp_model import check_mcasp
@@ -441,6 +442,7 @@ def check(image, *, full_spi=False):
         mcasp = work / "mcasp"
         dma = work / "dma"
         startup = work / "startup"
+        blocks = work / "blocks"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -479,6 +481,7 @@ def check(image, *, full_spi=False):
                 mcasp,
                 dma,
                 startup,
+                blocks,
                 "-deleteProject",
             ],
             env=env,
@@ -499,6 +502,7 @@ def check(image, *, full_spi=False):
             mcasp,
             dma,
             startup,
+            blocks,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -523,6 +527,7 @@ def check(image, *, full_spi=False):
         check_mcasp(mcasp.read_bytes())
         check_dma(dma.read_bytes())
         check_stream(startup.read_bytes())
+        check_input(blocks.read_bytes())
         return enabled
 
 
@@ -567,6 +572,9 @@ def main():
     )
     print(
         "DSP 02-05 0x1180f9c0: McASP0 format, DMA enables and both XSTAT waits match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11803d24: key edges, mute and IF input match over 162 INT5 blocks (2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

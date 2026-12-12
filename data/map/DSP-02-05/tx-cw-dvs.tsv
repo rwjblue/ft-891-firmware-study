@@ -15,8 +15,8 @@ address	size	kind	name	evidence	source	note
 0x1180b840		code	dsp_tx_baseband_init	stock-binary	docs/dsp.md	Resets TX baseband filter/tone state on boot and TX/RX transitions.
 0x1180b8b0		code	dsp_tx_baseband_run	stock-binary	docs/dsp.md	Main TX baseband processing chain called by dsp_isr_int5: runs speech processor, TX 3-band EQ, TX passband, DVS TX, FM pre-emphasis/CTCSS, and TX tone generator.
 0x1180c100		code	dsp_cw_tx_env_init	stock-binary	docs/dsp.md	Clears the CW index and key-down flag, binds dsp_cw_tx_env_raised_cosine_table and initializes interpolation parameters from dsp_reg_cw_wave_shape (999 skips parameter setup).
-0x1180c1d0		code	dsp_cw_tx_key_down	cpu	tools/check_dsp_execution.py	INT5 attack: starts at index 0, substep 0, gain 0. Isolated transition only; subsequent interpolation remains a prediction.
-0x1180c208		code	dsp_cw_tx_key_up	cpu	tools/check_dsp_execution.py	INT5 release: starts at index 94, substep N, gain 1. Isolated transition only; subsequent interpolation remains a prediction.
+0x1180c1d0		code	dsp_cw_tx_key_down	cpu	tools/check_dsp_execution.py	INT5 calls on a falling GP0[9] edge. Attack starts at index 0, substep 0, gain 0. Interpolation not executed.
+0x1180c208		code	dsp_cw_tx_key_up	cpu	tools/check_dsp_execution.py	INT5 calls on a rising GP0[9] edge. Release starts at index 94, substep N, gain 1. Interpolation not executed.
 0x11810f60		code	dsp_tx_eq_coeff_calc	stock-binary	docs/dsp.md	Computes biquad coefficients for one band of the TX 3-band parametric equalizer.
 0x118110b0		code	dsp_tx_eq_band_update	stock-binary	docs/dsp.md	Checks cached TX EQ band parameters (opcodes 0x5c..0x64) and rebuilds coefficients via dsp_tx_eq_coeff_calc on change.
 0x118111c4		code	dsp_tx_eq_init	stock-binary	docs/dsp.md	Initializes all three TX parametric equalizer bands (0x5c, 0x5f, 0x62) on boot and TX/RX switch.
@@ -35,11 +35,11 @@ address	size	kind	name	evidence	source	note
 0x11816400		code	dsp_tx_mod_cw_init	stock-binary	docs/dsp.md	Initializes CW TX carrier NCO frequency from dsp_reg_tx_if_shift (opcode 0x59, 10 Hz units).
 0x11816470		code	dsp_tx_mod_cw_run	stock-binary	docs/dsp.md	CW TX carrier NCO generator called by dsp_tx_mod_run via dsp_nco_cos_step.
 0x11831a80	32	ram	dsp_cw_tx_env_state	stock-binary	docs/dsp.md	CW envelope: 16-bit lower table index at +0. Attack (+4/+8) and release (+12/+16) each store float 1/N and 16-bit subdivision count N for interpolation between entries i and i+1.
-0x11831a92	2	ram	dsp_cw_tx_env_substep	stock-binary	docs/dsp.md	Within-interval counter. On interval rollover only the index is stored; a rollover on the last sample leaves N-1 (attack) or 1 (release) for the next call.
-0x11831a94	4	ram	dsp_cw_tx_env_linear_gain	stock-binary	docs/dsp.md	Float gain for shape 1, seeded at key transitions and updated at 0x1180c840 after the arithmetic ramp loop.
+0x11831a92	2	ram	dsp_cw_tx_env_substep	cpu	tools/check_dsp_execution.py	INT5 attack seeds 0 and release seeds the subdivision count. Static interpolation: a final-sample rollover leaves N-1 for attack or 1 for release.
+0x11831a94	4	ram	dsp_cw_tx_env_linear_gain	cpu	tools/check_dsp_execution.py	INT5 attack seeds float 0, release seeds 1. The later arithmetic ramp write at 0x1180c840 is outside the executed window.
 0x11831a98	2	ram	dsp_cw_tx_env_cached_shape	stock-binary	docs/dsp.md	Cached opcode 0x5a value compared with dsp_reg_cw_wave_shape in dsp_cw_tx_wave_shape_update before recomputing N and 1/N.
-0x11831a9a	2	ram	dsp_cw_tx_env_active	stock-binary	docs/dsp.md	Ramp in progress: set by both key transitions and cleared at the endpoint. When inactive, key-down passes the block through and key-up mutes it.
-0x11831a9c	2	ram	dsp_cw_tx_env_key_down	stock-binary	docs/dsp.md	Direction flag, not a table selector: 1 for attack (0x1180c580), 0 for release (0x1180c340).
+0x11831a9a	2	ram	dsp_cw_tx_env_active	cpu	tools/check_dsp_execution.py	INT5 sets this halfword to 1 at either key edge, not on held levels. Endpoint clearing is outside the tested window.
+0x11831a9c	2	ram	dsp_cw_tx_env_key_down	cpu	tools/check_dsp_execution.py	INT5 direction flag set to 1 on a falling GP0[9] edge (attack) or 0 on a rising edge (release).
 0x11832b58	52	ram	dsp_tx_proc_state	stock-binary	docs/dsp.md	TX speech processor state block (0x11832b58..0x11832b8b) initialized by dsp_tx_proc_init.
 0x11833300	40	ram	dsp_dvs_state	stock-binary	docs/dsp.md	DVS voice-memory state block (0x11833300..0x11833327; +0x10 = active state word checked by dsp_dvs_is_active).
 0x11835ecc	2	ram	dsp_tx_mod_dirty	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a4) TX modulator re-init flag set on boot, TX/RX switch, or TX mode change.

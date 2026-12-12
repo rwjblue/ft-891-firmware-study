@@ -647,6 +647,45 @@ in memory (`stock-binary`, not audio measurements).
   After rounding, 95/99 cosine, 98/99 linear and 77/81 EQ entries agree
   exactly. The other nine meet those tolerances, not bit equality.
 
+### Executing the INT5 key and IF input window
+
+The [probe](../tests/ghidra/C674xProbe.java) resumes the INT5 investigation
+**after** the call to `dsp_tx_rx_switch_check`. This is a separate window,
+not a continuation of the [descriptor check](#executing-audio-dma-setup-and-the-int5-prefix).
+It starts at `0x11803d24` with the GPIO base in A13, supplied DMA and staging
+pointers, and a previous key level. It stops before `0x11803f80`, after the
+channel 0 progress update and TX-active read. The closing branch is never
+executed. Neither the mode switch nor the later audio dispatch runs here.
+
+**Edges and held levels do different things.** INT5 reads bit 9 of
+`IN_DATA01`, compares it with the halfword at `0x11825c8a` and stores the
+bit at both `0x11825c88` and `0x11825c8a`. A falling edge clears `0x11825c90`
+and calls the [key-down helper](#executing-cw-key-transitions). A rising
+edge calls key-up. Holding the level calls neither. But **every low block**
+reloads `0x11825c9e` with 480, even without an edge. The loop spends 32 of
+those samples immediately, leaving 448.
+
+With live state across two low blocks and 16 high blocks, there is one
+attack and one release. The first 14 high blocks still write zeros and
+make no DMA sample reads. The **15th high block** reads all 32 samples.
+This counts calls in the supplied sequence, not time on a radio.
+
+**Which samples?** The supplied halfword at `0x11825c98` selects a
+128-byte offset per block from each staging base. For each muted sample
+INT5 writes a zero and decrements the mute halfword. Otherwise it reads
+the first signed word of the pair at `RX + 8*i`, converts to single
+precision, multiplies by about `1.19203719e-7` and clips to ±0.99. The
+other word is deliberately uninitialized. The output is 32 consecutive
+floats. The channel 0 progress count advances even on silent blocks;
+100 advances to zero.
+
+The [model](../tools/dsp_audio_model.py) checks the width, value and order
+of all memory accesses. Alongside the 18-block sequence it checks both
+banks, all 12 block indices, and mute counts 0, 1, 31, 32, 33 and 65535:
+**162 blocks per register seed**. These are non-overlapping buffers with
+synthetic input words. No physical key input, real DMA, automatic bank
+switching or end-to-end CW waveform is implied.
+
 ### Executing CW key transitions
 
 The [same probe](#executing-the-command-table-initializer) also executes
@@ -657,8 +696,8 @@ linear gain, active flag and direction. The schedule observes 2, then 6,
 then all 12 destination bytes written at return and after two idle advances.
 That drain assumes no caller, interrupt or observer issues in between.
 
-These `cpu` checks establish the starting conditions, **not** the sample
-sequence. The full routine at `0x1180c240` still needs scheduler support
+These `cpu` checks establish the starting conditions, **not** the envelope
+sample sequence. The full routine at `0x1180c240` still needs scheduler support
 for its nested call and saved-link epilogue. Successful decompilation is
 not sufficient to execute it.
 
@@ -718,5 +757,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 66 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 68 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 11 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).
