@@ -75,6 +75,25 @@ Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) direct
    - AM (`0x37` → `dsp_rx_if_filter_am_width` `0x11802c68`), FM (`0x38` → `dsp_rx_if_filter_fm_width` `0x11802798`)
 5. **Implication for `CW → SSB → CW` (`stock-binary`):** Because `dsp_reg_cw_width` (`0x11832074`) is never cleared on a `0x31` mode change and `dsp_rx_if_filter_mode_change` invalidates `dsp_rx_filter_cached_widths[CW] = 999` upon returning to CW, `dsp_rx_if_filter_run` sees `dsp_reg_cw_width != 999` and **rebuilds the CW filter from the preserved CW width code even when MAIN does not resend opcode `0x34`**. On-radio receive-only verification (`bench`) in [CW WIDTH across mode switches](studies/cw-width.md#receive-only-bench-card--still-open) remains the final check on physical hardware.
 
+### Executing the RX mode change
+
+The [packet probe](#executing-the-command-table-initializer) executes the
+isolated mode-change routine at `0x11802f04` (`cpu`). Include its return
+delay window up to, but not including, `0x11802fa8`. Starting from the
+shorter function body alone can miss packet context and incorrectly run
+into the following function. As with the key edges, entry is drained and
+two idle advances at return let pending stores finish without a caller.
+
+- Exercise all 90 ordered changes between distinct raw modes 0–9, twice.
+  Start both CW cache entries equal to the retained command (code 11 or 4).
+- The active mode changes and **only the incoming cache entry** becomes
+  999. The other nine entries and the CW command are untouched. Six
+  additional ranges are zeroed. The checked footprint is 1,168 bytes,
+  including four bytes still pending at return.
+- This verifies the invalidation that a sequential lift can obscure.
+  The probe calls the routine directly: it does not run its dispatcher,
+  calculate new coefficients or measure a filter response.
+
 Additional opcode-anchored DSP subsystem entry points mapped in `data/map/DSP-02-05/filters.tsv` include `dsp_apf_update` (`0x11805c60`, `0x69`), `dsp_auto_notch_update` (`0x11806ccc`, `0x46`), `dsp_agc_update` (`0x11807a48`, `0x3c`–`0x3e`), `dsp_nb_update` (`0x11808308`, `0x71`–`0x72`), `dsp_tx_proc_update` (`0x11809e00`, `0x56`), `dsp_dvs_dispatch` (`0x1180adb8`, `0x47`), `dsp_manual_notch_update` (`0x1180afc0`, `0x3b`), `dsp_cw_tx_wave_shape_update` (`0x1180c240`, `0x5a`), `dsp_dnr_update` (`0x1180da0c`, `0x45`), `dsp_scope_gain_update` (`0x1180e0d0`, `0x70`), `dsp_rx_lcut_update` (`0x11810b00`, `0x67`–`0x68`), `dsp_tx_eq_run` (`0x118112c4`, `0x5c`–`0x64`), `dsp_contour_update` (`0x11811d60`, `0x4a`–`0x4c`), and `dsp_tx_passband_update` (`0x11813164`, `0x51`/`0x55`).
 
 ## Two-tier real-time RX audio pipeline (`audio-rx.tsv`)
