@@ -32,6 +32,10 @@ the [voltmeter renderer](docs/studies/voltmeter-c.md) and the
 executing a test and observing hardware are [different kinds of evidence](docs/status.md).
 See [what the operator observed on one MAIN build](docs/bench-2026-12-12.md).
 
+Have a Menu `18-01 MAIN` code? Open the [Version Decoder](https://ft891.n1rwj.com/decoder.html)
+to see the recipe and what’s changed. Share the address bar after entering
+a code or reading versions over CAT. No radio is needed to open a link.
+
 The study CLI never connects to a radio. The separate
 [Web Flasher](https://ft891.n1rwj.com/flash.html) **can** use a serial port
 for backup, identification and programming via [891flash](https://github.com/fventuri/891flash).

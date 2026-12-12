@@ -65,7 +65,7 @@
   flex-wrap: wrap;
 }
 
-@media (max-width: 940px) {
+@media (max-width: 1080px) {
   .site-nav .nav-inner { flex-wrap: wrap; gap: 8px; }
   .nav-inner .nav-links { order: 1; width: 100%; justify-content: center; }
   .nav-inner .collab-badge { display: none; }
@@ -4719,6 +4719,8 @@ select {
   padding: 0 2px;
   font-size: 0.9rem;
 }
+
+#decode-result, #decode-error { overflow-wrap: anywhere; }
 
 .flash-decode-result {
   display: flex;

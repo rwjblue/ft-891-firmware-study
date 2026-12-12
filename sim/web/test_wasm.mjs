@@ -120,7 +120,7 @@ import {
   checkPanelSession,
   panelWriteOptions,
   panelWriteResult,
-  resolveInitialFlashTab,
+  legacyDecoderHref,
   writeUncertainWrite,
 } from "./flash_ui.js";
 import {
@@ -2020,14 +2020,15 @@ async function testFlashUiGateAndHelpers() {
   clearUncertainWrite(fakeStorage);
   await assert.rejects(runGuardedFlash(port, attempt, noResponse, {}), /Cannot save/);
 
-  // Workbench 2-tab hash routing ("flash" default, #backup/#fram stay on "flash", #decode -> "decode")
-  assert.equal(resolveInitialFlashTab(""), "flash");
-  assert.equal(resolveInitialFlashTab("#flash"), "flash");
-  assert.equal(resolveInitialFlashTab("#backup"), "flash");
-  assert.equal(resolveInitialFlashTab("#fram"), "flash");
-  assert.equal(resolveInitialFlashTab("#decode"), "decode");
-  assert.equal(resolveInitialFlashTab("#decoder"), "decode");
-  assert.equal(resolveInitialFlashTab("#unknown"), "flash");
+  for (const hash of ["", "#flash", "#backup", "#fram", "#unknown"]) {
+    assert.equal(legacyDecoderHref(hash, "?code=0CB-000003"), null);
+  }
+  for (const hash of ["#decode", "#decoder"]) {
+    assert.equal(legacyDecoderHref(hash, "?code=occ000qw3%2Babcd&target=panel&port=ignored"),
+      "./decoder.html?code=0CC-000QW3%2BABCD");
+    assert.equal(legacyDecoderHref(hash, "?code=bad"), "./decoder.html");
+    assert.equal(legacyDecoderHref(hash), "./decoder.html");
+  }
 
   // VERAH065H; parser, CAT version snapshot, & multi-board guided flashing planner
   const ver = parseVerReply("VER MV01-10 DSP02-05 LCD01-01;");

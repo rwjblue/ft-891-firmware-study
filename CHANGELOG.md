@@ -37,6 +37,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Share a build code or read-only CAT result from the [Version Decoder](https://ft891.n1rwj.com/decoder.html?code=0CC-000QW3). Open the link without firmware files or a radio. [#254](https://github.com/rwjblue/ft-891-firmware-study/issues/254)
 - Stage [full PANEL verification](docs/panel-relay.md#which-check-runs) for a qualified running MAIN relay. No production profiles yet. Stock, legacy and automatic `panel-relay` builds keep checksum compatibility. [#245](https://github.com/rwjblue/ft-891-firmware-study/issues/245)
 - Check the complete PANEL map in a [separate read-only inquiry](docs/panel-relay.md#independent-map-diagnostic). Report partial replies and stop before selection. The ordinary dry run stays short. [#245](https://github.com/rwjblue/ft-891-firmware-study/issues/245)
 - Match the radio’s version menus and Yaesu’s updater buttons to [boards, chips and firmware files](docs/hardware.md). [#230](https://github.com/rwjblue/ft-891-firmware-study/pull/230)

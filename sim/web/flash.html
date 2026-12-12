@@ -6,7 +6,7 @@
   <title>FT-891 Web Flasher — Powered by 891flash</title>
   <meta
     name="description"
-    content="Build verified FT-891 MAIN, PANEL, and DSP firmware stacks, back up radio calibration and settings read-only, download an all-in-one bundle ZIP, decode build codes over CAT, and flash board-by-board over WebSerial using Franco Venturi’s (K4VZ) 891flash."
+    content="Build verified FT-891 MAIN, PANEL, and DSP firmware stacks, back up radio calibration and settings read-only, download an all-in-one bundle ZIP, and flash board-by-board over WebSerial using Franco Venturi’s (K4VZ) 891flash."
   />
   <link rel="canonical" href="https://ft891.n1rwj.com/flash.html" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -32,7 +32,7 @@
   <meta name="twitter:title" content="FT-891 Web Flasher — Powered by 891flash" />
   <meta
     name="twitter:description"
-    content="Back up FT-891 calibration and settings, build verified firmware stacks, and decode build codes locally in your browser."
+    content="Back up FT-891 calibration and settings, build verified firmware stacks, and flash board-by-board in your browser."
   />
   <meta name="twitter:image" content="https://ft891.n1rwj.com/og-card.png" />
   <meta
@@ -79,6 +79,7 @@
         <a href="./index.html">Overview</a>
         <a href="./mods.html">Mods</a>
         <a href="./flash.html" class="active" aria-current="page">Web Flasher</a>
+        <a href="./decoder.html">Version Decoder</a>
         <a href="./index.html#ecosystem" class="nav-secondary">Guides</a>
         <a href="./simulator.html" class="nav-pill">Live Simulator</a>
       </div>
@@ -122,43 +123,7 @@
         </button>
       </div>
 
-      <!-- 2-Tab Switcher: Flash & Backup | Version Decoder -->
-      <div class="flash-tabs" role="tablist" aria-label="FT-891 Web Flasher tools">
-        <button
-          type="button"
-          id="tab-flash"
-          class="flash-tab active"
-          role="tab"
-          aria-selected="true"
-          aria-controls="panel-flash"
-          data-flash-tab="flash"
-        >
-          <svg class="flash-tab-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M11 2L4 11h5l-1 7 8-9h-5l0-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-          </svg>
-          <span>Flash &amp; Backup</span>
-        </button>
-        <button
-          type="button"
-          id="tab-decode"
-          class="flash-tab"
-          role="tab"
-          aria-selected="false"
-          aria-controls="panel-decode"
-          data-flash-tab="decode"
-        >
-          <svg class="flash-tab-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6" />
-            <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-          </svg>
-          <span>Version Decoder</span>
-        </button>
-      </div>
-
-      <!-- ══════════════════════════════════════════════════════════════════════
-           TAB 1: LINEAR FLOW (1. Firmware & Mods -> 2. Backup & Bundle -> 3. Flash)
-           ══════════════════════════════════════════════════════════════════════ -->
-      <div id="panel-flash" class="flash-tab-panel" role="tabpanel" aria-labelledby="tab-flash">
+      <div class="flash-section">
         <!-- Review catalog choices before loading firmware. -->
         <section id="mods-card" class="panel flash-section">
           <div class="flash-section-head">
@@ -167,6 +132,7 @@
                 <h2>Review your selection</h2>
                 <span id="flash-selected-count" class="fw-pill ok"></span>
                 <code id="build-code-display" class="mono flash-code-pill-sm">—</code>
+                <a id="link-decode-build" class="small" href="./decoder.html">Version Decoder →</a>
               </div>
               <p id="build-code-label" class="small muted flash-sub-tight">
                 Build code: Menu 18-01 MAIN · Power-on Version Info · CAT <code>VS;</code> (simulator tested)
@@ -568,107 +534,6 @@
           </div>
         </section>
       </div>
-
-      <!-- ══════════════════════════════════════════════════════════════════════
-           TAB 2: VERSION DECODER (USB CAT Fetch + Menu 18-01 LCD SVG)
-           ══════════════════════════════════════════════════════════════════════ -->
-      <div id="panel-decode" class="flash-tab-panel hidden" role="tabpanel" aria-labelledby="tab-decode">
-        <section id="decode-card" class="panel flash-section">
-          <div class="flash-section-head">
-            <div>
-              <h2>What’s On My Radio? &amp; “What’s New For Me?”</h2>
-              <p class="small muted flash-sub-tight">
-                Query your connected FT-891 directly over USB CAT, or decode a Menu <code>18-01 MAIN</code> code, shared link, or manifest file offline.
-              </p>
-            </div>
-          </div>
-
-          <!-- Primary Path: Fetch Directly Over USB CAT -->
-          <div class="flash-cat-card">
-            <div class="flash-cat-card-head">
-              <div>
-                <div class="small muted flash-eyebrow">Connected Radio · Read-Only</div>
-                <h3>Fetch Installed Version Directly via USB CAT</h3>
-                <p class="small muted flash-sub-tight">
-                  Keep your FT-891 powered <strong>ON in normal mode</strong> (rear PGM switch <strong>RIGHT</strong>) on the Enhanced USB CAT port. Without a <code>VS;</code> code, <code>VER</code> shows base versions only. Older patched builds can look like stock.
-                </p>
-              </div>
-              <div class="flash-inline-controls">
-                <label class="flash-field-inline">
-                  <span class="small muted">CAT Baud:</span>
-                  <select id="decode-baud" class="flash-select">
-                    <option value="38400" selected>38400 bps</option>
-                    <option value="19200">19200 bps</option>
-                    <option value="9600">9600 bps</option>
-                    <option value="4800">4800 bps</option>
-                  </select>
-                </label>
-                <button type="button" id="btn-decode-cat" class="btn btn-primary btn-sm">
-                  Fetch from Radio via CAT
-                </button>
-                <button type="button" id="btn-decode-change-port" class="btn btn-ghost btn-sm">
-                  Change Port…
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="flash-divider" aria-hidden="true">
-            <span>or decode offline from Menu 18-01, link, or manifest</span>
-          </div>
-
-          <!-- FT-891 Menu 18-01 LCD Preview Graphic -->
-          <div class="flash-decode-hero">
-            <figure class="flash-lcd-bezel" aria-label="FT-891 Menu 18-01 MAIN LCD example">
-              <svg class="flash-svg-lcd" viewBox="0 0 320 92" role="img" aria-label="FT-891 LCD showing Menu 18-01 MAIN build code">
-                <rect x="2" y="2" width="316" height="88" rx="9" fill="#07131e" stroke="#223750" stroke-width="2" />
-                <rect x="10" y="10" width="300" height="72" rx="4" fill="#0a2235" stroke="#1b4363" stroke-width="1" />
-                <!-- Active highlight bar on 18-01 MAIN -->
-                <rect x="14" y="15" width="292" height="20" rx="2" fill="#38bdf8" />
-                <text x="22" y="29" fill="#04131e" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">18-01 MAIN</text>
-                <text id="decode-lcd-code" x="298" y="29" text-anchor="end" fill="#04131e" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">—</text>
-                <!-- Neighboring stock version rows -->
-                <text x="22" y="51" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">18-02 DSP</text>
-                <text id="decode-lcd-dsp" x="298" y="51" text-anchor="end" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">—</text>
-                <text x="22" y="71" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">18-03 LCD</text>
-                <text id="decode-lcd-panel" x="298" y="71" text-anchor="end" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">—</text>
-              </svg>
-            </figure>
-            <div class="flash-decode-hint small muted">
-              <strong>Reading from the front panel:</strong> Long-press <strong>[F]</strong> on the FT-891 and turn <strong>MULTI</strong> to <code>18-01 MAIN</code>, then type the code below.
-              <br />
-              A build code identifies the MAIN firmware recipe — check <code>18-02 DSP</code> and <code>18-03 LCD</code> (PANEL) separately. A version label does not verify the image bytes.
-            </div>
-          </div>
-
-          <div class="flash-decode-row">
-            <input
-              id="decode-input"
-              type="text"
-              class="flash-text-input mono"
-              placeholder="Enter Menu 18-01 code (e.g. 0CB-000003), flash.html URL, or VS...; reply"
-              aria-label="Radio build version code or URL"
-            />
-            <button type="button" id="btn-decode-code" class="btn btn-secondary btn-sm">Decode</button>
-            <button type="button" id="btn-decode-manifest" class="btn btn-ghost btn-sm">Load Manifest…</button>
-            <input id="decode-manifest-input" type="file" accept=".json,application/json" class="hidden" />
-          </div>
-
-          <div id="decode-error" class="flash-alert flash-alert-danger hidden"></div>
-          <div id="decode-result" class="flash-decode-result hidden">
-            <div class="flash-decode-summary" id="decode-summary"></div>
-            <div class="flash-decode-actions">
-              <button type="button" id="btn-decode-apply" class="btn btn-primary btn-sm">
-                Review these mods →
-              </button>
-              <a id="link-decode-sim" href="./simulator.html" class="btn btn-secondary btn-sm">
-                Try in simulator →
-              </a>
-            </div>
-            <div id="decode-whats-new" class="flash-whats-new"></div>
-          </div>
-        </section>
-      </div>
     </div>
   </main>
 
@@ -687,6 +552,7 @@
         <a href="./index.html">Overview</a>
         <a href="./mods.html">Mods</a>
         <a href="./flash.html">Web Flasher</a>
+        <a href="./decoder.html">Version Decoder</a>
         <a href="./simulator.html">Live Simulator</a>
         <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
         <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash ↗</a>
@@ -711,10 +577,11 @@
       "./mod_previews.js": "./mod_previews.js?ui=240",
       "./catalog.js": "./catalog.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&ui=240",
       "./build_id.js": "./build_id.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&ui=244",
+      "./version_report.js": "./version_report.js?ui=254",
       "./vendor/891flash/patch.js": "./vendor/891flash/patch.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a",
       "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a"
     }}
   </script>
-  <script type="module" src="./flash_ui.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&amp;ui=239"></script>
+  <script type="module" src="./flash_ui.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&amp;ui=254"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 """Build sim/web/changelog_index.json from Markdown history and dated notes.
 
-Used by flash.html's client-side version decoder ("What's new for me?") to match
+Used by decoder.html's client-side version decoder ("What's new for me?") to match
 a radio's decoded build date and mod bitmask against operator-facing changelog
 entries without scraping git log or requiring a backend.
 """
