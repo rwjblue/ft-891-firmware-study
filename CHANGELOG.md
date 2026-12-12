@@ -16,6 +16,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Check exactly which DSP commands MAIN sends between simulator steps, including a stock CW → LSB → CW test that distinguishes a retained width from a resend.
 - Exercise quick split and transmit watch, SSB tuning and noise reduction, and data memory recall after a power cycle on stock MAIN and PANEL in simulator CI.
 - Locate bad-data and unimplemented halts in private Ghidra exports with `truncations.tsv`, without changing how incomplete functions are counted.
+- Predict RX IF width selection and rebuilds in the DSP responder. Simulator scripts can distinguish a mode-driven rebuild from an actual width command.
 
 ### Fixed
 

@@ -86,6 +86,21 @@ accept payloads. This is a different count from the 54 known MAIN requests,
 which include polls and ignored writes. The mock does not run the startup
 countdown, reproduce all register defaults or process audio.
 
+### RX filter prediction
+
+`RadioSim.dsp_summary()` and `assert_dsp` expose the model's selected
+`rx_width_op` and `rx_width_code` (both unknown until a valid mode and
+width arrive). Check the predicted count with `rx_rebuilds` in an
+`assert_dsp_commands` window. A mode change invalidates the incoming
+cache even when two modes share a width register. A duplicate write to
+the active width does not. The [CW example](script/examples/cw_width_return.sim.toml)
+therefore predicts two rebuilds but observes **no** fresh CW width command.
+
+This is the [DSP 02-05 RX IF decision](../docs/dsp.md) evaluated once per
+mode/width command, not per audio block. It follows the RX register bank
+even while transmitting. It does not infer a missing width from the front
+panel mode, schedule the C674x, calculate coefficients or measure sound.
+
 ## Timing and hardware limits
 
 Both MCUs map 40 KiB of RAM (0xff2000–0xffbfff) and count rejected ROM and unmapped byte writes in `invalid_writes`. The flat ELF harness remains permissive for synthetic linker layouts; `--strict` accepts writes only to board RAM and I/O, and `--stack-floor ADDR` checks ER7 after stack initialization.

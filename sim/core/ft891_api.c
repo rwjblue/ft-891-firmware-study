@@ -342,6 +342,18 @@ void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp
     out->poll_count = s->poll_count;
 }
 
+void ft891_sim_get_rx_filter(const struct ft891_sim *sim, struct ft891_sim_rx_filter *out)
+{
+    const struct ft891_dsp_mock *d;
+    if (sim == NULL || out == NULL) {
+        return;
+    }
+    d = &sim->board.dsp;
+    out->rebuilds = d->filter_rebuilds;
+    out->width_op = d->filter_op;
+    out->width_code = d->filter_op ? d->filter_code : 0u;
+}
+
 size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
                              struct ft891_sim_dsp_cmd *out,
                              size_t max_entries)
