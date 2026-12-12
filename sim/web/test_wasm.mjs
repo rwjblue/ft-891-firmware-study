@@ -43,6 +43,20 @@ import {
   mapKeyboardEvent,
 } from "./controls_meta.js";
 import {
+  buildArtifactManifest,
+  buildShareUrl,
+  computeWhatsNew,
+  decodeBuildCode,
+  decodeBuildDate,
+  decodeCrockford,
+  encodeBuildCode,
+  encodeBuildDate,
+  encodeCrockford,
+  formatVsReply,
+  parseVsReply,
+  spliceAsciiSlot,
+} from "./build_id.js";
+import {
   SIGNAL_PRESETS,
   HANDS_ON_MISSIONS,
   SYNTHETIC_HF_SIGNALS,
@@ -908,6 +922,174 @@ function testWalkthroughChapters() {
   assert.equal(clamped.progress, 1);
 }
 
+function testBuildVersionSpecAndDecoder() {
+  // Golden append-only bitIndex registry (docs/build-version-spec.md).
+  // Never renumber or reuse an existing bitIndex; append new mods at the next free integer.
+  const GOLDEN_BIT_INDICES = {
+    voltmeter: 0,
+    bandupdown: 1,
+    quickdial_fine: 2,
+    waitdefer: 3,
+    modekeys: 4,
+    ifshift_preserve: 5,
+    scope: 6,
+    "key-bus": 7,
+    "menu-favorites": 8,
+    "idle-multi": 9,
+    "dual-tx-meter": 10,
+    "band-filters": 11,
+    "softkey-pages": 12,
+    profiles: 13,
+    "data-wide-default": 14,
+    "quick-tune": 15,
+    "atas-tune": 16,
+  };
+  const seenBits = new Set();
+  for (const item of PATCH_CATALOG) {
+    assert.ok(
+      Number.isInteger(item.bitIndex) && item.bitIndex >= 0 && item.bitIndex <= 62,
+      `${item.id} must declare integer bitIndex in 0..62 (see docs/build-version-spec.md)`
+    );
+    assert.ok(!seenBits.has(item.bitIndex), `duplicate bitIndex ${item.bitIndex} on ${item.id}`);
+    seenBits.add(item.bitIndex);
+    assert.match(item.addedDate || "", /^\d{4}-\d{2}-\d{2}$/, `${item.id} must declare YYYY-MM-DD addedDate`);
+    if (Object.hasOwn(GOLDEN_BIT_INDICES, item.id)) {
+      assert.equal(
+        item.bitIndex,
+        GOLDEN_BIT_INDICES[item.id],
+        `bitIndex for ${item.id} is immutable (docs/build-version-spec.md)`
+      );
+    }
+  }
+  for (const [id, bit] of Object.entries(GOLDEN_BIT_INDICES)) {
+    const found = PATCH_CATALOG.find((p) => p.id === id);
+    assert.ok(found && found.bitIndex === bit, `missing golden catalog bitIndex ${bit} for ${id}`);
+  }
+
+  // Crockford Base32 encoding + normalization (i/l -> 1, o -> 0, case-insensitive)
+  assert.equal(encodeCrockford(0, 3), "000");
+  assert.equal(encodeCrockford(31, 1), "Z");
+  assert.equal(decodeCrockford("oil"), decodeCrockford("011"));
+  assert.throws(() => decodeCrockford("0U0"), /invalid character/i);
+
+  // Golden date vectors
+  assert.equal(encodeBuildDate("2026-01-01"), "011");
+  assert.equal(decodeBuildDate("011"), "2026-01-01");
+  assert.equal(encodeBuildDate("2026-12-11"), "0CB");
+  assert.equal(decodeBuildDate("0CB"), "2026-12-11");
+  assert.equal(encodeBuildDate("2089-12-31"), "ZWZ");
+  assert.equal(decodeBuildDate("ZWZ"), "2089-12-31");
+  assert.throws(() => encodeBuildDate("2025-12-31"), /out of range/i);
+  assert.throws(() => encodeBuildDate("2026-02-30"), /Invalid build day/i);
+
+  // Golden v1 vectors
+  const v1a = encodeBuildCode({ date: "2026-12-11", modIds: ["bandupdown", "voltmeter"] });
+  assert.equal(v1a.version, 1);
+  assert.equal(v1a.code, "0CB-000003");
+  const dec1a = decodeBuildCode("ocb-000003"); // normalized o -> 0, lowercase
+  assert.equal(dec1a.version, 1);
+  assert.equal(dec1a.date, "2026-12-11");
+  assert.deepEqual(dec1a.modIds, ["voltmeter", "bandupdown"]);
+  assert.equal(dec1a.custom, false);
+  assert.equal(dec1a.canonicalCode, "0CB-000003");
+
+  const v1b = encodeBuildCode({
+    date: "2026-12-11",
+    modIds: ["voltmeter", "bandupdown", "key-bus", "menu-favorites"],
+    custom: true,
+    commit: "f3ca8bde",
+  });
+  assert.equal(v1b.code, "0CB-8000C3");
+  assert.equal(v1b.extendedCode, "0CB-8000C3+F3CA");
+  const dec1b = decodeBuildCode(v1b.extendedCode);
+  assert.equal(dec1b.custom, true);
+  assert.equal(dec1b.commitSuffix, "F3CA");
+  assert.deepEqual(dec1b.modIds, ["voltmeter", "bandupdown", "key-bus", "menu-favorites"]);
+
+  // Golden v2 Preset + Delta vector (Recommended Pack + waitdefer)
+  const recPlusWait = [...DISTRIBUTION_PRESETS[0].patchIds, "waitdefer"];
+  const v2 = encodeBuildCode({ date: "2026-12-11", modIds: recPlusWait, forceVersion: 2 });
+  assert.equal(v2.version, 2);
+  assert.equal(v2.code, "0CB-GH0000");
+  const dec2 = decodeBuildCode(v2.code);
+  assert.equal(dec2.version, 2);
+  assert.equal(dec2.presetId, "recommended");
+  assert.equal(dec2.modIds.includes("waitdefer"), true);
+  assert.equal(dec2.modIds.length, recPlusWait.length);
+
+  // Automatic v2 selection for a future catalog mod at bitIndex >= 28 (up to 62 = 63 mods)
+  const extendedCatalog = [
+    ...PATCH_CATALOG,
+    { id: "future-mod-50", bitIndex: 49, addedDate: "2027-03-01", conflicts: [] },
+  ];
+  const v2Auto = encodeBuildCode({
+    date: "2027-03-01",
+    modIds: ["voltmeter", "future-mod-50"],
+    catalog: extendedCatalog,
+  });
+  assert.equal(v2Auto.version, 2);
+  assert.equal(v2Auto.code.length, 10);
+  const decV2Auto = decodeBuildCode(v2Auto.code, { catalog: extendedCatalog });
+  assert.deepEqual(decV2Auto.modIds, ["voltmeter", "future-mod-50"]);
+
+  // v3+ (bit 29 = 1, bit 28 = 1 => first char R..Z) cleanly rejected
+  assert.throws(() => decodeBuildCode("0CB-R00000"), /Newer build-code format \(v3\+\)/);
+
+  // CAT VS; reply formatting & parsing (including stock ?; fallback)
+  const vsLine = formatVsReply({
+    date: "2026-12-11",
+    commit: "f3ca8bde",
+    code: v1a.code,
+    modIds: v1a.modIds,
+  });
+  assert.equal(vsLine, "VS2026-12-11,f3ca8bd,0CB-000003,voltmeter,bandupdown;");
+  const parsedVs = parseVsReply(vsLine);
+  assert.equal(parsedVs.supported, true);
+  assert.equal(parsedVs.date, "2026-12-11");
+  assert.equal(parsedVs.commit, "f3ca8bd");
+  assert.equal(parsedVs.code, "0CB-000003");
+  assert.deepEqual(parsedVs.modIds, ["voltmeter", "bandupdown"]);
+  assert.equal(parsedVs.custom, false);
+  assert.deepEqual(parseVsReply("?;"), { supported: false, isStockOrUnpatched: true });
+
+  // "What's new for me?" changelog diffing (strictly newer + same-day callout + new mods)
+  const mockChangelog = {
+    entries: [
+      { date: "2026-12-12", section: "Fixed", source: "ft-891-patches", mods: ["voltmeter"], summary: "Voltmeter update" },
+      { date: "2026-12-11", section: "Fixed", source: "ft-891-patches", mods: ["bandupdown"], summary: "Same-day band fix" },
+      { date: "2026-12-11", section: "Fixed", source: "ft-891-firmware-study", mods: ["*"], summary: "General flasher safety" },
+      { date: "2026-12-10", section: "Fixed", source: "ft-891-patches", mods: ["voltmeter"], summary: "Older fix" },
+      { date: "2026-12-12", section: "Fixed", source: "ft-891-patches", mods: ["profiles"], summary: "Unrelated mod fix" },
+    ],
+  };
+  const whatsNew = computeWhatsNew({ decoded: dec1a, changelogIndex: mockChangelog });
+  assert.equal(whatsNew.updatesAfterDate.length, 1);
+  assert.equal(whatsNew.updatesAfterDate[0].summary, "Voltmeter update");
+  assert.equal(whatsNew.sameDayUpdates.length, 2);
+  assert.ok(whatsNew.newMods.some((m) => m.id === "atas-tune"));
+
+  // Shareable URL + manifest + dynamic ASCII slot splicing
+  const url = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
+    code: v1a.code,
+    target: "main",
+    experimental: true,
+  });
+  assert.equal(url, "https://ft891.n1rwj.com/flash.html?enable-experimental-flashing&code=0CB-000003&target=main");
+  const manifest = buildArtifactManifest({
+    code: v1a.code,
+    date: v1a.date,
+    modIds: v1a.modIds,
+    shareUrl: url,
+  });
+  assert.equal(manifest.buildCode, "0CB-000003");
+  assert.equal(manifest.mods.length, 2);
+
+  const buf = new Uint8Array(32).fill(0xff);
+  spliceAsciiSlot(buf, 4, 10, "0CB-000003");
+  assert.equal(new TextDecoder().decode(buf.subarray(4, 14)), "0CB-000003");
+  assert.throws(() => spliceAsciiSlot(buf, 4, 10, "TOO-LONG-STRING"), /exceeds slot maxLen/);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
@@ -916,4 +1098,5 @@ await testFwCache();
 testControlsMetaAndKeyboard();
 testSimHelpersMissionsAndSignals();
 testWalkthroughChapters();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, and walkthrough tests passed");
+testBuildVersionSpecAndDecoder();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, and build_id tests passed");

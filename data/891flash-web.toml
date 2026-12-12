@@ -1,0 +1,11 @@
+# Build-time source for the WebSerial flasher engine used by sim/web/flash.html.
+# Tracks the rwjblue/combined-fixes branch (matching sim/web/catalog.js and
+# ft-891-patches/data/891flash.toml) while pinning every runtime JS file by
+# exact SHA-256 digest so Pages builds fail fast on any unexpected drift.
+repo = "rwjblue/891flash"
+ref = "rwjblue/combined-fixes"
+
+[files_sha256]
+"transport.js" = "55d00c287a66d6d3652210f1b3daca4d8c5f09d7360baaa8fea47bab53735bc4"
+"flash.js" = "dc3c3d7c0a685a806cb05a2cb199d225f1e88864e57e51dca20fdfea1936a2c8"
+"util.js" = "e00f4fad54098855e6fdb811e86e0936470136e26b7d2a1b1954fe64c9b6f8b2"

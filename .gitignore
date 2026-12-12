@@ -3,6 +3,8 @@
 /work/
 /build/
 /sim/web/ft891sim.wasm
+/sim/web/vendor/891flash/
+/sim/web/changelog_index.json
 decomp/
 *.[zZ][iI][pP]
 *.[sS][fF][lL]

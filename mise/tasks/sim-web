@@ -14,9 +14,12 @@ done
 
 if [[ "$REBUILD" -eq 1 ]]; then
   mise/tasks/build-wasm --force
+  mise/tasks/fetch-web-flasher --force
 else
   mise/tasks/build-wasm
+  mise/tasks/fetch-web-flasher
 fi
+mise/tasks/build-changelog-index
 
 echo "Serving FT-891 WebAssembly simulator at http://127.0.0.1:${PORT}/ (Ctrl-C to stop)"
 exec python3 -m http.server "$PORT" --bind 127.0.0.1 --directory sim/web
