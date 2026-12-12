@@ -11,7 +11,7 @@ address	size	kind	name	evidence	source	note
 0x1fd62		code	dsp_queue_rx_lcut_slope	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX Low-Cut slope opcode 0x68 (6 or 18 dB/oct) for the active mode.
 0x1fda2		code	dsp_queue_if_shift	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX (0x41) or TX (0x59) IF shift/BFO offset (0xff2358 / 10) when changed.
 0x1fde0		code	dsp_queue_if_shift_forced	stock-binary	docs/main-dsp-protocol.md	Unconditionally queues DSP 0x41 or 0x59 when cw_force_request_flags bits 7..6 are set.
-0x1fe32		code	dsp_queue_mode	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX (0x31) or TX (0x51) operating mode code via 0x1fea6 and calls dsp_queue_mode_sync.
+0x1fe32		code	dsp_queue_mode	stock-binary	sim/tests/verify_mode_selection.py	Translates the effective MAIN ID after BFO and RTTY polarity selection via 0x1fea6. Queues RX (0x31) or TX (0x51) on change or forced RX refresh, then calls dsp_queue_mode_sync.
 0x1fecc		code	dsp_queue_tx_passband	stock-binary	docs/main-dsp-protocol.md	Queues DSP TX passband opcode 0x55 (SSB menu 0xff8d8f, AM=2, CW/RTTY/DATA=3).
 0x1ff3c		code	dsp_queue_mode_sync	stock-binary	docs/main-dsp-protocol.md	Queues fixed post-mode-change DSP pair (0x3a, 0) and (0x39, 1).
 0x1ff52		code	dsp_queue_cw_wave_shape	stock-binary	docs/main-dsp-protocol.md	Queues DSP CW wave-shape opcode 0x5a from Menu 07-10 bits (0xff8d6e bits 3..2).

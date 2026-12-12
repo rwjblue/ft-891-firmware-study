@@ -45,8 +45,8 @@ address	size	kind	name	evidence	source	note
 0x1551f	30	data	menu_opt_str_mic_rear	stock-binary	docs/main-controls.md	2 x 15-byte option label table for front-MIC/REAR audio input selection in menu_item_format_value.
 0x1553d	45	data	menu_opt_str_ptt_select	stock-binary	docs/main-controls.md	3 x 15-byte option label table for DATA/RTTY PTT line choices in menu_item_format_value.
 0x1556a	45	data	menu_opt_str_cw_auto_mode	stock-binary	docs/main-controls.md	3 x 15-byte option label table for CW auto-mode (OFF/50M/ON) choices in menu_item_format_value.
-0x15597	45	data	menu_opt_str_bfo_sideband	stock-binary	docs/main-controls.md	3 x 15-byte option label table for CW/DATA BFO sideband choices in menu_item_format_value.
-0x155c4	30	data	menu_opt_str_bkin_type	stock-binary	docs/main-controls.md	2 x 15-byte option label table for CW semi/full break-in mode (Menu 07-07) in menu_item_format_value.
+0x15597	45	data	menu_opt_str_bfo_sideband	stock-binary	docs/main-controls.md	BFO options for 07-07 CW and 11-07 SSB; 08-12 DATA and 10-11 RTTY use only the two fixed sidebands, not AUTO.
+0x155c4	30	data	menu_opt_str_bkin_type	stock-binary	docs/main-controls.md	2 x 15-byte option label table for CW semi/full break-in mode (Menu 07-08) in menu_item_format_value.
 0x155e2	60	data	menu_opt_str_cw_wave_shape	stock-binary	docs/main-controls.md	4 x 15-byte option label table for CW keying wave-shape rise time choices (Menu 07-10) in menu_item_format_value.
 0x1561e	30	data	menu_opt_str_cw_freq_disp	stock-binary	docs/main-controls.md	2 x 15-byte option label table for CW frequency display mode (Menu 07-11) in menu_item_format_value.
 0x1563c	60	data	menu_opt_str_pc_keying	stock-binary	docs/main-controls.md	4 x 15-byte option label table for PC keying line selection (Menu 07-12) in menu_item_format_value.
@@ -56,7 +56,7 @@ address	size	kind	name	evidence	source	note
 0x156ff	45	data	menu_opt_str_rtty_key_line	stock-binary	docs/main-controls.md	3 x 15-byte option label table for RTTY keying line choices in menu_item_format_value.
 0x1572c	60	data	menu_opt_str_rtty_shift	stock-binary	docs/main-controls.md	4 x 15-byte option label table for RTTY frequency shift choices (Menu 09-04) in menu_item_format_value.
 0x15768	30	data	menu_opt_str_rtty_mark	stock-binary	docs/main-controls.md	2 x 15-byte option label table for RTTY mark frequency choices (Menu 09-05) in menu_item_format_value.
-0x15786	75	data	menu_opt_str_tx_bpf	stock-binary	docs/main-controls.md	5 x 15-byte option label table for SSB TX passband width choices (Menu 11-07) in menu_item_format_value.
+0x15786	75	data	menu_opt_str_tx_bpf	stock-binary	docs/main-controls.md	5 x 15-byte option label table for SSB TX passband width choices (Menu 11-09) in menu_item_format_value.
 0x157d1	45	data	menu_opt_str_apf_width	stock-binary	docs/main-controls.md	3 x 15-byte option label table for CW APF width choices in menu_item_format_value.
 0x157fe	30	data	menu_opt_str_narrow_wide	stock-binary	docs/main-controls.md	2 x 15-byte option label table for narrow/wide width choices in menu_item_format_value.
 0x1581c	150	data	menu_opt_str_key_hold_time	stock-binary	docs/main-controls.md	10 x 15-byte option label table for backlight/timer hold durations in menu_item_format_value.

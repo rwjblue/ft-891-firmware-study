@@ -8,11 +8,11 @@ address	size	kind	name	evidence	source	note
 0x26908		code	fram_load_memory_checked_thunk	stock-binary	docs/main-vfo-memory.md	Tail-call wrapper forwarding to fram_load_memory_checked
 0x2690e		code	mode_get_operating_id_preserve	stock-binary	docs/main-rf-tx.md	Call get_operating_mode_id while preserving param_1
 0x2691e		code	vfo_get_tx_mode_id	stock-binary	docs/main-rf-tx.md	Return low-nibble operating mode ID from active TX VFO (vfo_a_record or vfo_b_record)
-0x26996		code	vfo_can_use_auto_mode_check	stock-binary	docs/main-rf-tx.md	Check whether plain VFO/list/flags allow auto-mode selection inside get_effective_rx_mode_id
-0x26a88		code	mode_check_cw_auto_sideband	stock-binary	docs/main-rf-tx.md	Evaluate CW/SSB auto-sideband threshold (5-5.5 MHz and 10 MHz) from 0xff8d6c
-0x26ad0		code	mode_check_data_auto_sideband	stock-binary	docs/main-rf-tx.md	Evaluate DATA/RTTY auto-sideband threshold (10 MHz) from 0xff8d6e
-0x26b00		code	mode_is_rtty_reverse_enabled	stock-binary	docs/main-rf-tx.md	Test RTTY reverse polarity bit (0xff8d6c bit 2)
-0x26b0c		code	mode_is_data_reverse_enabled	stock-binary	docs/main-rf-tx.md	Test DATA reverse polarity bit (0xff8d6c bit 3)
+0x26996		code	vfo_allows_bfo_selection	stock-binary	docs/main-rf-tx.md	Carry set when VFO/list flags permit fixed or AUTO BFO selection in get_effective_rx_mode_id; otherwise the requested sideband is preserved.
+0x26a88		code	mode_ssb_bfo_is_usb	stock-binary	sim/tests/verify_mode_selection.py	Carry selects USB (ID 1) for SSB BFO 11-07 (0xff8d6c bits 1..0). AUTO selects USB in [5, 5.5) MHz or at 10 MHz and above, otherwise LSB (ID 0).
+0x26ad0		code	mode_cw_bfo_is_usb	stock-binary	sim/tests/verify_mode_selection.py	Carry selects CW-U (ID 2) for CW BFO 07-07 (0xff8d6e bits 1..0). AUTO selects CW-U at 10 MHz and above, otherwise CW-L (ID 3).
+0x26b00		code	mode_rtty_bfo_is_usb	stock-binary	sim/tests/verify_mode_selection.py	Carry selects RTTY-U (ID 7) when RTTY BFO 10-11 (0xff8d6c bit 2) is clear, else RTTY-L (ID 6); separate from RX polarity.
+0x26b0c		code	mode_data_bfo_is_usb	stock-binary	sim/tests/verify_mode_selection.py	Carry selects DATA-U (ID 9) when DATA BFO 08-12 (0xff8d6c bit 3) is clear, else DATA-L (ID 8).
 0x26b18		code	synth_detect_mode_or_nar_change	stock-binary	docs/main-rf-tx.md	Compare operating_mode and cw_narrow_flags against cached 0xff23be/0xff23bf and set 0xff2014 bit 6
 0x26b5c		code	synth_detect_band_change_and_pulse	stock-binary	docs/main-rf-tx.md	Detect RF band index change (0xff23ac != 0xff23c0), flag DSP/synth update, and pulse io_pmdr bit 2
 0x26b9c		code	tx_freq_check_band_inhibit	stock-binary	docs/main-rf-tx.md	Temporarily assert TX flag, validate TX frequency against allowed TX bands, and restore flag

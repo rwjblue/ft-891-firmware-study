@@ -8,7 +8,7 @@ address	size	kind	name	evidence	source	note
 0x1fbe8	102	data	dsp_tx_comp_meter_scale_table	stock-binary	docs/main-dsp-protocol.md	102-byte TX speech-processor COMP meter scaling curve indexed in dsp_poll_tx_proc_a5.
 0x1fc8c	44	data	dsp_rx_hcut_menu_ptrs	stock-binary	docs/main-dsp-protocol.md	11 x 4-byte pointer table to per-mode RX HCUT menu configuration bytes used by dsp_queue_rx_hcut_freq and dsp_queue_rx_hcut_slope.
 0x1fcf6	44	data	dsp_rx_lcut_menu_ptrs	stock-binary	docs/main-dsp-protocol.md	11 x 4-byte pointer table to per-mode RX LCUT menu configuration bytes used by dsp_queue_rx_lcut_freq and dsp_queue_rx_lcut_slope.
-0x1fea6	12	data	dsp_mode_code_table	stock-binary	docs/main-dsp-protocol.md	12-byte MAIN operating-mode to DSP mode-code translation table read by dsp_queue_mode.
+0x1fea6	12	data	dsp_mode_code_table	stock-binary	sim/tests/verify_mode_selection.py	MAIN ID to DSP command argument for dsp_queue_mode. AM (4) and FM (5) both give RX code 5; their width commands are distinct (0x37 and 0x38).
 0x20ab2	4	data	cw_qsk_delay_table	stock-binary	docs/main-dsp-protocol.md	4-byte CW QSK break-in delay lookup table indexed by (menu_cw_qsk_delay >> 6) in cw_get_qsk_delay.
 0x21c7c	512	data	cw_morse_code_table	stock-binary	docs/main-dsp-protocol.md	256 x 2-byte ASCII-to-Morse (element_count, bit_pattern) lookup table indexed by cw_text_parse_next_char and cw_text_start_morse_digit.
 0x230b8	70	data	panel_operating_indicator_labels	stock-binary	docs/main-architecture.md	3-byte fixed-width operating-screen status and softkey indicator label table read by panel_build_operating_payload.

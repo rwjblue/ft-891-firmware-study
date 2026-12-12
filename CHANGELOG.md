@@ -19,6 +19,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 ### Fixed
 
 - Make the virtual DSP acknowledge but ignore writes to disabled slots. The command log still shows attempted writes; the TUI no longer presents an ignored AGC argument as an active mode.
+- Distinguish requested CAT mode, BFO selection and DSP command codes. Check AUTO frequency boundaries, fixed settings, RTTY polarity and AM/FM widths on stock MAIN and PANEL.
 
 ## 2026-12-11
 

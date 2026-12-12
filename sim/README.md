@@ -57,6 +57,17 @@ paths, not survey results, physical timing tests or measurements of RF/audio.
 | [SSB tuning and filtering](script/examples/stock_ssb_filters.sim.toml) | Compare FAST and normal dial steps, NAR and MULTI DNR changes with CAT and DSP traffic. |
 | [DATA memory](script/examples/stock_data_memory.sim.toml) | Save a channel, power-cycle on USB, recall the data channel and return to the voice VFO. |
 
+### Requested mode vs DSP mode
+
+Run `python -m sim.tests.verify_mode_selection /path/to/decoded` with verified
+stock MAIN and PANEL. On a plain VFO with SSB BFO set to AUTO, CAT can
+report USB on 7 MHz while MAIN requests LSB from DSP. The 5–5.5 MHz USB
+exception excludes the upper endpoint and does not apply to CW AUTO.
+Even without a sideband choice, AM and FM both produced RX code 5 with
+distinct width commands in these runs. Read `rx_mode_name` as a label
+for the raw DSP code, not the operator's selected mode or proof of audio
+routing.
+
 ## Did MAIN send a new DSP command?
 
 Use [the CW WIDTH round trip](script/examples/cw_width_return.sim.toml) with
