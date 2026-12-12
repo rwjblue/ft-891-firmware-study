@@ -93,13 +93,40 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) drive
   3. **TX passband filter** (`dsp_tx_passband_run` `0x118132cc`, `dsp_tx_passband_apply` `0x11813200`, `dsp_tx_passband_update` `0x11813164`): driven by `dsp_reg_tx_mode` (`0x51`) and `dsp_reg_tx_passband` (`0x55`).
   4. **FM TX pre-emphasis & CTCSS** (`dsp_fm_tx_preemph_run` `0x11812058` → `dsp_fm_tx_ctcss_gen` `0x11816014`): runs in TX mode 6 (FM), generating the CTCSS subtone from `dsp_reg_fm_tx_ctcss` (`0x57`).
   5. **TX tone generator** driven by `dsp_reg_tx_tone` (`0x5b`).
-- **CW TX envelope (`dsp_cw_tx_env_init` `0x1180c100`, `dsp_cw_tx_key_down` `0x1180c1d0`, `dsp_cw_tx_key_up` `0x1180c208`, `dsp_cw_tx_wave_shape_update` `0x1180c240`, state `dsp_cw_tx_env_state` `0x11831a80`):** Shapes key-down attack and key-up decay ramps (`2`/`4`/`6` ms) from `dsp_reg_cw_wave_shape` (`0x5a`).
+- **CW TX envelope (`dsp_cw_tx_env_init` `0x1180c100`, `dsp_cw_tx_key_down` `0x1180c1d0`, `dsp_cw_tx_key_up` `0x1180c208`, `dsp_cw_tx_wave_shape_update` `0x1180c240`, state `dsp_cw_tx_env_state` `0x11831a80`):** Wire value 1 uses an arithmetic ramp. Values 2/3/4 interpolate the same raised cosine with 2/4/6 subdivisions per interval, not separate attack and decay tables. See the [sample-domain prediction](#cw-envelope-prediction).
 - **TX IF modulator (`dsp_tx_mod_run` `0x11815b94`, reset `dsp_tx_mod_reset` `0x11815b80`, state `dsp_tx_mod_dirty`/`dsp_tx_mod_last_mode` `0x11835ecc`–`0x11835ece`):** Dispatches on `dsp_reg_tx_mode` (`0x51`) to:
   - **AM** (`dsp_tx_mod_am_init` `0x11814ae8` / `dsp_tx_mod_am_run` `0x11814980`, mode 5)
   - **FM** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
   - **CW carrier** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
 - **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). `dsp_dvs_tx_run` (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and `dsp_dvs_rx_run` (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) convert float ↔ `int16` audio and read, program, and erase the external parallel NOR flash at `0x60000000` (`dsp_dvs_flash_read` `0x1180aa78`, `dsp_dvs_flash_write` `0x1180ab28`, `dsp_dvs_flash_erase` `0x1180ac34` using CFI `0x60000555`/`0x60000aaa` unlock sequences).
+
+### CW envelope prediction
+
+The two 99-entry initializers at `0x11831aa0` and `0x11831c30` both rise.
+The first follows a half-cosine; the second is linear. Both have 96
+intervals and two extra unity entries. The pointer at `0x11835ec4` selects
+the first for both directions. We found no selection of the second in
+CW setup, INT5 or shape update; that does not prove it is unused elsewhere.
+
+[`gain_samples`](../ft891study/cw_envelope.py) predicts the post-modulation
+gains for one fresh edge with stable opcode `0x5a`. For example, run
+`python -c 'from ft891study.cw_envelope import gain_samples; print(len(gain_samples(3, key_down=True)))'`
+for the number of samples including the final block's endpoint hold.
+
+| Wire value | Model | First unity on attack | First zero on release | 32-sample blocks |
+| --- | --- | ---: | ---: | ---: |
+| 1 | arithmetic step | 434 | 433 | 14 |
+| 2 | 2 subdivisions | 190 | 188 | 6 |
+| 3 | 4 subdivisions | 378 | 374 | 12 |
+| 4 | 6 subdivisions | 566 | 560 | 18 |
+
+Positions start at one. The prediction includes an interval counter that
+can carry over at a block boundary, unequal endpoints and a one-sample
+overshoot on arithmetic attack. This is a model based on `stock-binary`
+analysis, not execution of the C674x routine. It excludes the separate
+pre-modulation fade, mid-ramp changes and physical timing. Do not infer
+sample rate, milliseconds or RF keying quality from these counts.
 
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
@@ -129,6 +156,6 @@ stops before module initialization; it does not model live RAM.
 
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
-- **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX rise-fall ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
+- **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
 - **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 66 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-RSSI-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 9 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).
