@@ -1173,7 +1173,7 @@ a.collab-badge:hover {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .mod-sim-link {
@@ -4306,23 +4306,42 @@ select {
   overflow: hidden;
 }
 
-.mods-preset-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: rgba(11, 16, 25, 0.78);
-  border: 1px solid var(--border);
+.mods-presets {
+  margin-bottom: 18px;
 }
 
-.mods-preset-label {
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-size: 0.72rem;
+.mods-presets summary,
+#quick-edit summary {
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#selection-summary, .mods-selection-note {
+  overflow-wrap: anywhere;
+}
+
+#quick-edit .flash-mod-list {
+  margin-top: 18px;
+}
+
+.pack-dock [hidden] {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .mods-page {
+    padding-bottom: 180px;
+  }
+  .pack-dock-info, .pack-dock-actions {
+    gap: 6px;
+  }
+  .pack-dock-info {
+    font-size: 0.86rem;
+  }
+  .pack-dock-actions .btn {
+    flex: auto;
+  }
 }
 
 .mods-preset-buttons {

@@ -31,6 +31,7 @@ import {
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
+  catalogSelectionQuery,
   fetchCatalogPatchEntry,
   groupCatalogByCategory,
   resolveSelectionFromQuery,
@@ -2203,6 +2204,31 @@ function testModsPackBuilderAndPreviews() {
       `missing MOD_CHEAT_SHEET_ENTRIES for ${mod.id}`
     );
   }
+
+  // Browsing is not selecting a preset; direct Flash keeps its labeled default.
+  assert.equal(parseModsPageQuery("").selectedIds.size, 0);
+  assert.equal(parseModsPageQuery("?mod=voltmeter").selectedIds.size, 0);
+  assert.equal(parseFlashPageQuery("").selectedIds.size, 4);
+  for (const search of ["?mods=voltmeter,missing", "?mods=constructor", "?preset=bad",
+    "?mods=", "?mods=voltmeter&preset=stock", "?mods=scope&mods=voltmeter"]) {
+    assert.equal(parseModsPageQuery(search).selectedIds.size, 0);
+    assert.ok(parseModsPageQuery(search).note);
+    assert.ok(parseFlashPageQuery(search).queryError);
+  }
+  for (const search of ["?preset=stock", "?mods=scope", "?mods=modekeys,softkey-pages",
+    "?mods=menu-favorites,voltmeter&embed=0", ...DISTRIBUTION_PRESETS.map(p => `?preset=${p.id}`)]) {
+    const mods = parseModsPageQuery(search);
+    const flash = parseFlashPageQuery(catalogSelectionQuery(mods.selectedIds, mods.embed));
+    assert.equal(flash.queryError, "");
+    assert.deepEqual(flash.selectedIds, mods.selectedIds);
+    assert.equal(flash.mode, mods.selectedIds.size ? "patched" : "stock");
+    if (mods.embed === false) assert.equal(flash.embedBuildVersion, false);
+    const back = parseModsPageQuery(catalogSelectionQuery(flash.selectedIds));
+    assert.deepEqual(back.selectedIds, mods.selectedIds);
+  }
+  const swap = parseModsPageQuery("?mods=modekeys,softkey-pages");
+  assert.deepEqual(swap.selectedIds, new Set(["key-bus", "softkey-pages"]));
+  assert.match(swap.note, /Swapped out/);
 
   // Query parsing handles ?mod=<id>, #mod-<id>, ?mods=..., ?preset=stock
   const q1 = parseModsPageQuery("?mod=profiles&mods=voltmeter,bandupdown", "");

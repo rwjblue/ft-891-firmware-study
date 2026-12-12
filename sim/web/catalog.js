@@ -437,11 +437,10 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
     presetCode: 1,
-    name: "Recommended Pack (2-Page Soft Keys)",
-    shortLabel: "★ Recommended (2-Page)",
-    badge: "Best All-Around",
-    description:
-      "Our favorite everyday combo: Franco’s radio-tested Voltmeter and Band Up/Down plus the simulator-only Fine Quick Dial fix paired with [F]-Shift Favorites, Live Power MULTI, Operating Profiles, 5 W Quick Tune, Smart ATAS Tune, Dual TX Meters, Per-Band Filters, DATA 3 kHz Default, and 2-Page Soft Keys.",
+    name: "Simulator preset (2-page soft keys)",
+    shortLabel: "Simulator: two pages",
+    badge: "Simulator preset",
+    description: "Switch between two sets of soft keys manually. Includes simulator-only tests and Quick Tune; do not try Quick Tune on a radio.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -461,11 +460,10 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended-modekeys",
     presetCode: 2,
-    name: "Recommended Alt (Per-Mode Soft Keys)",
-    shortLabel: "Recommended (Per-Mode)",
-    badge: "Auto Mode Keys",
-    description:
-      "Same everyday combo, using Franco’s radio-tested Per-Mode Soft Keys (separate [A]/[B]/[C] sets for SSB, CW, DATA/RTTY, and FM/AM) instead of manual 2-Page Soft Keys.",
+    name: "Simulator preset (per-mode soft keys)",
+    shortLabel: "Simulator: per mode",
+    badge: "Simulator preset",
+    description: "Change soft keys automatically with the operating mode. Includes Quick Tune; do not try Quick Tune on a radio.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -485,11 +483,10 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "franco-proven",
     presetCode: 3,
-    name: "Radio-Tested Only (fventuri/891flash)",
-    shortLabel: "Radio-Tested Only",
-    badge: "100% On-Air Proven",
-    description:
-      "Front-panel and main-board mods from fventuri/891flash — every single one already confirmed working on physical FT-891 radios.",
+    name: "Individually radio-tested mods",
+    shortLabel: "Radio-tested mods",
+    badge: "Tested individually",
+    description: "Each mod was tested on a radio. That does not verify the combination.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -500,11 +497,10 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "rwjblue-suite",
     presetCode: 4,
-    name: "Lab Pack — Offline (ft-891-patches)",
-    shortLabel: "Lab Pack (Offline)",
-    badge: "Works Offline",
-    description:
-      "All mods from rwjblue/ft-891-patches — bundled right in the page so it loads even with no internet connection.",
+    name: "Bundled simulator mods",
+    shortLabel: "Simulator: bundled mods",
+    badge: "Bundled patches",
+    description: "These patch files come with the site. Includes Quick Tune; do not try Quick Tune on a radio.",
     patchIds: [
       "key-bus",
       "menu-favorites",
@@ -579,6 +575,29 @@ export function canonicalOrderPatchIds(
   ).map((p) => p.id);
 }
 
+// Mods and Flash must agree on a complete selection. The simulator has a
+// separate fallback preset and may intentionally omit unsupported mods.
+export function parseCatalogSelection(search) {
+  const params = new URLSearchParams(search);
+  const mods = params.getAll("mods");
+  const presets = params.getAll("preset");
+  if (!mods.length && !presets.length) return null;
+  const invalid = mods.length + presets.length !== 1 ||
+    (mods.length && mods[0].split(",").some((id) => !Object.hasOwn(PATCH_BY_ID, id.trim())));
+  const resolved = !invalid && resolveSelectionFromQuery(search, { includeNonSimulatable: true });
+  if (!resolved || !resolved.hasExplicitSelection) {
+    return { patchIds: new Set(), error: "This link has an unknown or ambiguous selection. Choose mods or a preset to continue." };
+  }
+  return { ...resolved, note: mods.length ? resolved.changes : resolved.note };
+}
+
+export function catalogSelectionQuery(ids, embed = null) {
+  const ordered = canonicalOrderPatchIds(ids, { includeNonSimulatable: true });
+  const params = new URLSearchParams(ordered.length ? { mods: ordered.join(",") } : { preset: "stock" });
+  if (embed !== null) params.set("embed", embed ? "1" : "0");
+  return params.toString();
+}
+
 const VALID_VIEWS = new Set(["both", "stock", "patched"]);
 const VALID_THEMES = new Set(["cyan", "amber", "ice", "classic"]);
 const VALID_DEMOS = new Set([
@@ -621,7 +640,7 @@ export function resolveSelectionFromQuery(
     let matchedCount = 0;
     for (const rawId of requested) {
       const entry = PATCH_BY_ID[rawId];
-      if (!entry || (!includeNonSimulatable && !entry.simulatable)) continue;
+      if (!Object.hasOwn(PATCH_BY_ID, rawId) || (!includeNonSimulatable && !entry.simulatable)) continue;
       matchedCount += 1;
       const res = togglePatchSelection(nextIds, rawId, true, {
         includeNonSimulatable,
@@ -639,6 +658,7 @@ export function resolveSelectionFromQuery(
         view,
         theme,
         demo,
+        changes: notes.join(" · "),
         note: notes.length > 0 ? `${summary} (${notes.join(" · ")})` : summary,
         hasExplicitSelection: true,
       };

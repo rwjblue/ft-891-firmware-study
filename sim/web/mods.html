@@ -79,19 +79,10 @@
   <header class="page-header">
     <div class="container page-header-row">
       <div>
-        <span class="section-tag">Mod Explorer · Pack Builder · Operator Manual</span>
-        <h1>Choose Your Mods</h1>
-        <p class="section-sub">
-          Click any mod for an interactive Stock vs. Patched LCD preview, check the mods you want
-          in your pack, review your tailored cheat sheet below, then send your stack straight to the
-          Web Flasher or Live Simulator.
-          <a href="./index.html#recovery">Recovery &amp; safety notes ↗</a>
-        </p>
-      </div>
-      <div class="page-header-cta">
-        <a id="header-flash-cta" href="./flash.html?preset=recommended" class="btn btn-primary">Flash Selected Stack →</a>
-        <a id="header-sim-cta" href="./simulator.html?preset=recommended" class="btn btn-secondary">Simulate Stack →</a>
-        <a href="#controls-guide" class="btn btn-ghost">Your Cheat Sheet ↓</a>
+        <h1>Choose mods</h1>
+        <p class="section-sub">Open Details to compare a mod with stock firmware. Select mods to try in the simulator or review in Web Flasher. You don’t need a file or a radio to browse.</p>
+        <a href="#controls-guide" class="small">Printable controls guide</a> ·
+        <a href="./index.html#recovery" class="small">Recovery</a>
       </div>
     </div>
   </header>
@@ -100,17 +91,17 @@
     <!-- Section 1: Interactive Mod Pack Builder & Catalog -->
     <section id="mods" class="section section-compact">
       <div class="container">
-        <div class="mods-preset-bar" aria-label="Quick mod pack presets">
-          <span class="small muted mods-preset-label">Quick Packs:</span>
+        <details class="mods-presets">
+          <summary>Start from a preset</summary>
+          <p class="small muted">A preset replaces your selection. Radio tests apply to individual mods, not the combination.</p>
           <div id="mods-preset-row" class="mods-preset-buttons"></div>
-          <button type="button" id="btn-mods-clear" class="btn btn-ghost btn-sm">Clear Pack</button>
-        </div>
+        </details>
         <div id="mods-selection-note" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
 
         <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter mods by category">
           <button type="button" class="filter-pill active" role="tab" id="filter-0" aria-controls="catalog-grid" aria-selected="true" tabindex="0" data-filter="all">All Mods</button>
-          <button type="button" class="filter-pill" role="tab" id="filter-selected" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="selected">In My Pack</button>
-          <button type="button" class="filter-pill" role="tab" id="filter-1" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="recommended">★ Recommended Pack</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-selected" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="selected">Selected</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-1" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="recommended">Simulator preset</button>
           <button type="button" class="filter-pill" role="tab" id="filter-2" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Display & Metering">Display &amp; Metering</button>
           <button type="button" class="filter-pill" role="tab" id="filter-3" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Front-Panel Controls">Front-Panel Controls</button>
           <button type="button" class="filter-pill" role="tab" id="filter-4" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Tuning & Filters">Tuning &amp; Filters</button>
@@ -135,13 +126,12 @@
           </div>
           <div class="section-head-cta">
             <button type="button" id="btn-print-cheat" class="btn btn-secondary btn-sm">Print / Save PDF</button>
-            <a id="cheat-flash-cta" href="./flash.html?preset=recommended" class="btn btn-primary btn-sm">Flash This Stack →</a>
           </div>
         </div>
 
         <div class="cheat-scope-bar" role="group" aria-label="Cheat sheet scope">
-          <button type="button" id="cheat-scope-selected" class="filter-pill active" aria-pressed="true">My Selected Pack</button>
-          <button type="button" id="cheat-scope-recommended" class="filter-pill" aria-pressed="false">★ Recommended Pack</button>
+          <button type="button" id="cheat-scope-selected" class="filter-pill active" aria-pressed="true">Selected</button>
+          <button type="button" id="cheat-scope-recommended" class="filter-pill" aria-pressed="false">Simulator preset</button>
           <button type="button" id="cheat-scope-all" class="filter-pill" aria-pressed="false">All Catalog Mods</button>
         </div>
 
@@ -155,12 +145,13 @@
     <div class="container pack-dock-inner">
       <div class="pack-dock-info">
         <strong id="pack-dock-count">0 mods selected</strong>
-        <span id="pack-dock-boards" class="small muted">Stock firmware</span>
+        <span id="pack-dock-boards" class="small muted"></span>
+        <button type="button" id="btn-mods-clear" class="btn btn-ghost btn-sm">Clear</button>
       </div>
       <div class="pack-dock-actions">
-        <button type="button" id="btn-pack-copy" class="btn btn-ghost btn-sm">Copy Pack Link</button>
-        <a id="pack-dock-sim" href="./simulator.html?preset=stock" class="btn btn-secondary btn-sm">Simulate →</a>
-        <a id="pack-dock-flash" href="./flash.html?preset=stock" class="btn btn-primary btn-sm">Flash This Stack →</a>
+        <button type="button" id="btn-pack-copy" class="btn btn-ghost btn-sm">Copy link</button>
+        <a id="pack-dock-sim" href="./simulator.html?preset=stock" class="btn btn-secondary btn-sm">Try stock in simulator</a>
+        <a id="pack-dock-flash" href="./flash.html?preset=stock" class="btn btn-primary btn-sm">Review stock firmware</a>
       </div>
     </div>
   </aside>
@@ -185,6 +176,7 @@
           <div id="modal-mod-pain" class="mod-pain"></div>
           <div id="modal-mod-solution" class="mod-fix"></div>
         </div>
+        <div id="modal-selection-note" class="small" role="status"></div>
         <div id="modal-mod-gesture" class="mod-gesture"></div>
         <div id="modal-mod-compat" class="mod-modal-compat small muted"></div>
       </div>
@@ -197,7 +189,6 @@
         </div>
         <div class="mod-modal-footer-right">
           <a id="link-modal-sim" href="./simulator.html" class="btn btn-secondary btn-sm">Try in Sim →</a>
-          <a id="link-modal-flash" href="./flash.html" class="btn btn-ghost btn-sm">Flash Just This Mod →</a>
           <a id="link-modal-source" href="#" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Source &amp; README ↗</a>
         </div>
       </div>
