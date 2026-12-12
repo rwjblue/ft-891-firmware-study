@@ -1,4 +1,4 @@
-"""Check isolated C674x command and UART initialization, CW edges and RX cache invalidation.
+"""Check isolated C674x UART routines, command mask, CW edges and RX cache invalidation.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -15,6 +15,8 @@ from ft891study import ghidraproject, localfiles, stock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
+MODE_RECORD = struct.Struct("<12H")
+MODE_BYTES = 2 * 90 * MODE_RECORD.size
 
 
 def model_mask(work):
@@ -55,6 +57,42 @@ def check_rings(actual):
         raise ValueError("unexpected UART0 ring state or incomplete probe result")
 
 
+def reply_trial(start):
+    """Expected TX RAM and ordered (port offset, byte) stores after each call."""
+    ring = bytearray([0x5A]) * 32
+    trial = bytearray()
+
+    def snapshot(sent, queued, *stores):
+        head = (start + sent) % 32
+        tail = (head + queued) % 32
+        trial.extend(
+            struct.pack("<5H", 3 if queued else 1, head, tail, queued, bool(queued))
+        )
+        trial.extend(ring)
+        trial.append(len(stores))
+        trial.extend(stores)
+
+    thr, ier = 0, 4
+    ring[start] = 0x96
+    snapshot(1, 0, ier, 3, thr, 0x96, ier, 1)  # Ready on the first push.
+    ring[(start + 1) % 32] = 0x31
+    snapshot(1, 1, ier, 3)  # Blocked: arm transmit interrupts.
+    ring[(start + 2) % 32] = 0xE2
+    snapshot(1, 2)  # Already busy: no immediate send, even when ready.
+    snapshot(1, 2)  # Still blocked on the first drain.
+    snapshot(2, 1, thr, 0x31)
+    snapshot(3, 0, thr, 0xE2, ier, 1)
+    return trial
+
+
+def check_replies(actual):
+    expected = b"".join(reply_trial(start) for start in range(32))
+    if actual != expected * 2:
+        raise ValueError(
+            "unexpected UART0 reply queue, port writes or incomplete result"
+        )
+
+
 def check_edges(actual):
     # Index, substep, linear gain, active, direction. Only the predictor's
     # initial conditions are under test here, not the generated samples.
@@ -68,10 +106,9 @@ def check_edges(actual):
 def check_modes(actual):
     """Require exactly the incoming cache entry to change, not the CW register."""
     # active mode, ten cached widths, preserved CW command
-    record = struct.Struct("<12H")
-    if len(actual) != 2 * 90 * record.size:
+    if len(actual) != MODE_BYTES:
         raise ValueError("incomplete RX mode probe result")
-    observed = record.iter_unpack(actual)
+    observed = MODE_RECORD.iter_unpack(actual)
     for saved in (11, 4):
         for old in range(10):
             for mode in range(10):
@@ -133,12 +170,14 @@ def check(image):
         if not result.is_file():
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
-        # 128 enables, two UART records, eight key records, then the mode trials.
+        # 128 enables, two ring records, eight key records, mode trials and replies.
         rings_end = 128 + 2 * 81
         edges_end = rings_end + 8 * 12
         check_rings(data[128:rings_end])
         check_edges(data[rings_end:edges_end])
-        check_modes(data[edges_end:])
+        modes_end = edges_end + MODE_BYTES
+        check_modes(data[edges_end:modes_end])
+        check_replies(data[modes_end:])
         return compare_masks(data[:128], model_mask(work))
 
 
@@ -151,6 +190,9 @@ def main():
         cli.error(str(error))
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
+    print(
+        "DSP 02-05 0x1180f2e0/0x1180f100: UART0 reply order matches at 32 positions (2 seeds)"
+    )
     print("DSP 02-05 0x1180c1d0/0x1180c208: 4/4 key edges match (2 seeds, 5 fields)")
     print(
         "DSP 02-05 0x11802f04: 90/90 RX mode changes invalidate only the incoming cache slot (2 seeds)"

@@ -74,6 +74,30 @@ empty**: each head, tail and count is zero, as is the TX busy flag. The
 only other writes are eight stack bytes. This is a `cpu` check of the
 initializer's stores, not evidence of an interrupt or a byte on the wire.
 
+### Executing UART0 replies
+
+A reply does not always wait for an interrupt. The [probe](#executing-the-command-table-initializer)
+runs DSP 02-05's push (`0x1180f2e0`) and drain (`0x1180f100`) routines with
+synthetic bytes and line status. Each trial starts empty and keeps the TX
+state across six isolated calls. The checks cover all 32 starting positions
+with two register seeds, including a two-byte reply that wraps from slot
+31 to slot 0.
+
+| Call | Holding register empty (THRE) | Result |
+| --- | --- | --- |
+| Push while idle | Yes | Enable TX interrupts, write one byte to THR, then restore receive-only interrupts. |
+| Push while idle | No | Queue one byte, mark TX busy and enable TX interrupts. |
+| Push while busy | Yes | Queue a second byte without touching either port. |
+| Drain | No | Keep both bytes queued. |
+| Drain | Yes | Write the first queued byte, leaving TX busy. |
+| Drain | Yes | Write the last byte, clear busy and restore receive-only interrupts. |
+
+After each call the probe compares the entire TX block and **ordered**
+byte stores to THR (`0x01c42000`) and IER (`0x01c42004`). Checking only final
+IER would miss the first call's transient enable. This `cpu` evidence covers
+the queue routines, not the command parser, full-ring behavior, interrupt
+delivery or UART timing.
+
 ## RX IF filter bank and `CW → SSB → CW` mode switching (`filters.tsv`)
 
 Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) directly answers the DSP-side static question from [CW WIDTH across mode switches](studies/cw-width.md):
