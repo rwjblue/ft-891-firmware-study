@@ -3,6 +3,7 @@
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -11,6 +12,7 @@ import c6000.C6000PacketContext;
 import c6000.C6000PipelineCompiler;
 import ghidra.app.script.GhidraScript;
 import ghidra.pcode.exec.BytesPcodeExecutorState;
+import ghidra.pcode.exec.PcodeArithmetic.Purpose;
 import ghidra.pcode.exec.PcodeExecutor;
 import ghidra.pcode.exec.PcodeExecutorStatePiece;
 import ghidra.pcode.exec.PcodeExecutorStatePiece.Reason;
@@ -19,6 +21,8 @@ import ghidra.pcode.exec.PcodeUseropLibrary;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
+import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.symbol.SourceType;
 
 public class C674xProbe extends GhidraScript {
@@ -72,6 +76,13 @@ public class C674xProbe extends GhidraScript {
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             new CommandTrial(seed, task, restore, commands).run(init, rings, seed != 0);
         }
+        var handler = compileInterrupt();
+        var interrupts = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var trial = new CommandTrial(seed, task, restore, interrupts);
+            new InterruptTrial(trial, handler).exchange(init, rings, seed != 0);
+        }
+        Files.write(Path.of(args[3]), interrupts.toByteArray());
         Files.write(Path.of(args[2]), commands.toByteArray());
         Files.write(Path.of(args[1]), result.toByteArray());
     }
@@ -262,34 +273,41 @@ public class C674xProbe extends GhidraScript {
             for (int call = 0; call < Math.max(bytes.length, 1); call++) {
                 writes.clear();
                 ports.reset();
-                int meter = dispatch();
+                var calls = dispatch();
                 if (bytes.length > 0) head = (head + 1) % 32;
-                if (!allowed.contains(writes) || state.inspectShort(toAddr(RX)) != head ||
+                if (!allowed.contains(writes) || ports.size() != 6 * calls.pushes() ||
+                    state.inspectShort(toAddr(RX)) != head ||
                     state.inspectShort(toAddr(RX + 2)) != tail ||
                     state.inspectShort(toAddr(RX + 4)) != Math.max(0, bytes.length - call - 1)) {
                     throw new IllegalStateException("Unexpected task writes or RX consumption");
-                }
-                var changed = writes.intersect(bank);
-                int slot = -1;
-                if (!changed.isEmpty()) {
-                    slot = (int)(changed.getMinAddress().getOffset() - BANK) / 2;
-                    var start = toAddr(BANK + 2 * slot);
-                    if (changed.getNumAddresses() != 2 || !changed.contains(start, start.add(1))) {
-                        throw new IllegalStateException("Unexpected register write footprint");
-                    }
                 }
                 // Latches and bank, ready and notification words, touched slot
                 // (0xff for none), meter call, then ordered port stores.
                 result.writeBytes(state.inspectConcrete(toAddr(TABLE), MASK - TABLE));
                 result.writeBytes(state.inspectConcrete(toAddr(READY), TABLE + SIZE - READY));
-                result.write(slot);
-                result.write(meter);
+                result.write(touchedSlot());
+                result.write(calls.meter());
                 result.write(ports.size());
                 result.writeBytes(ports.toByteArray());
             }
         }
 
-        private int dispatch() throws Exception {
+        private int touchedSlot() {
+            var changed = writes.intersect(bank);
+            int slot = -1;
+            if (!changed.isEmpty()) {
+                slot = (int)(changed.getMinAddress().getOffset() - BANK) / 2;
+                var start = toAddr(BANK + 2 * slot);
+                if (changed.getNumAddresses() != 2 || !changed.contains(start, start.add(1))) {
+                    throw new IllegalStateException("Unexpected register write footprint");
+                }
+            }
+            return slot;
+        }
+
+        private record Calls(int meter, int pushes) {}
+
+        private Calls dispatch() throws Exception {
             var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
             var library = PcodeUseropLibrary.<byte[]>nil();
             var frame = cpu.begin(Arrays.asList(task.code()), library.getSymbols(cpu.getLanguage()));
@@ -305,18 +323,180 @@ public class C674xProbe extends GhidraScript {
                 }
                 if (pc == RESTORE) {
                     // CALLP's five idle cycles leave no pending loads/stores.
-                    if (saves != 1 || pops != 1 || ports.size() != 6 * pushes ||
+                    if (saves != 1 || pops != 1 ||
                         state.inspectInt(currentProgram.getRegister("A3").getAddress()) != 0x1180eeb4 ||
                         state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP - 56 ||
                         !writes.contains(toAddr(SP - 48), toAddr(SP + 3))) {
                         throw new IllegalStateException("Unexpected task call path or stack");
                     }
                     runUart(restore, state, 0);
-                    return meter;
+                    return new Calls(meter, pushes);
                 }
                 cpu.step(frame, library);
             }
             throw new IllegalStateException("Task did not reach the restore helper");
+        }
+    }
+
+    private static final int INT6 = 0x1180f454, IRQ_RETURN = 0x1180f6a8, EVTCLR1 = 0x01800044;
+    private static final int SLOT52 = BANK + 2 * 0x52;
+
+    private C6000PipelineCompiler.Result compileInterrupt() throws Exception {
+        var body = new AddressSet(toAddr(INT6), toAddr(0x1180f6bf));
+        body.add(toAddr(0x11815d20), toAddr(0x11815d37)); // Event clear
+        body.add(toAddr(0x1180f100), toAddr(0x1180f193)); // TX drain
+        // The scheduler refuses IRP targets. In the disposable import only,
+        // use a parallel B3 return with the same delay window. Check the
+        // captured target but never follow it or model interrupt re-enable.
+        var memory = currentProgram.getMemory();
+        var at = toAddr(IRQ_RETURN);
+        int saved = memory.getInt(at);
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        if (!decoder.disassemble(at).toString().equals("B.S2 IRP") || (saved & 1) == 0) {
+            throw new IllegalStateException("Unexpected INT6 return packet");
+        }
+        try {
+            memory.setInt(at, (3 << 18) | 0x362 | 1);
+            return compileRoutine(INT6, body);
+        } finally {
+            memory.setInt(at, saved);
+        }
+    }
+
+    // Script individual reads, not register contents: the handler re-reads
+    // IIR after each cause, and RBR shares an address with the THR output.
+    private static class InterruptCpu extends PcodeExecutor<byte[]> {
+        final ByteArrayOutputStream events = new ByteArrayOutputStream();
+        final int[] reads;
+        int next;
+
+        InterruptCpu(BytesPcodeExecutorState state, int[] reads) {
+            super(state, Reason.EXECUTE_READ);
+            this.reads = reads;
+        }
+
+        @Override
+        protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] off, int size) {
+            long address = arithmetic.toLong(off, Purpose.LOAD);
+            if (address >= 0x11800000) return;
+            if (size != 1 || address < THR || address > LSR + 4 || next == reads.length) {
+                throw new IllegalStateException("Unexpected INT6 peripheral read");
+            }
+            byte value = (byte)reads[next++];
+            state.setVarInternal(space, off, 1, new byte[]{value});
+            events.write(0x80 | (int)(address - THR));
+            events.write(value);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            long address = arithmetic.toLong(off, Purpose.STORE);
+            if (address >= 0x11800000) return;
+            if (address == EVTCLR1 && size == 4) {
+                events.write(0x40);
+            } else if ((address == THR || address == IER) && size == 1) {
+                events.write((int)(address - THR));
+            } else {
+                throw new IllegalStateException("Unexpected INT6 peripheral write");
+            }
+            events.writeBytes(data);
+        }
+    }
+
+    private class InterruptTrial {
+        private final CommandTrial trial;
+        private final BytesPcodeExecutorState state;
+        private final C6000PipelineCompiler.Result handler;
+        private final AddressSet irqWrites = new AddressSet(toAddr(SP - 220), toAddr(SP + 3));
+        private final List<Address> preserved = new ArrayList<>();
+
+        InterruptTrial(CommandTrial trial, C6000PipelineCompiler.Result handler) {
+            this.trial = trial;
+            this.state = trial.state;
+            this.handler = handler;
+            irqWrites.add(toAddr(EVTCLR1), toAddr(EVTCLR1 + 3));
+            irqWrites.add(toAddr(THR));
+            irqWrites.add(toAddr(IER));
+            irqWrites.add(toAddr(RINGS), toAddr(RINGS + 3)); // IER shadow and TX head
+            irqWrites.add(toAddr(RINGS + 6), toAddr(RINGS + 9)); // TX count and busy
+            irqWrites.add(toAddr(RX + 2), toAddr(RINGS + 79)); // RX except head
+            for (String side : List.of("A", "B")) {
+                for (int i = 0; i < 32; i++) preserved.add(currentProgram.getRegister(side + i).getAddress());
+            }
+            for (String name : List.of("ILC", "RILC")) preserved.add(currentProgram.getRegister(name).getAddress());
+        }
+
+        private void interrupt(int... input) throws Exception {
+            state.setInt(currentProgram.getRegister("CSR").getAddress(), 0);
+            int[] before = preserved.stream().mapToInt(state::inspectInt).toArray();
+            trial.writes.clear();
+            var cpu = new InterruptCpu(state, input);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(Arrays.asList(handler.code()), library.getSymbols(cpu.getLanguage()));
+            Integer target = null;
+            for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+                if (handler.cycleStarts().getOrDefault(frame.index(), -1L) == IRQ_RETURN) {
+                    target = state.inspectInt(currentProgram.getRegister("B3").getAddress());
+                }
+                cpu.step(frame, library);
+            }
+            if (!frame.isBranch() || target == null || cpu.next != input.length ||
+                state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != target ||
+                !Arrays.equals(before, preserved.stream().mapToInt(state::inspectInt).toArray()) ||
+                !irqWrites.contains(trial.writes) || !trial.writes.contains(toAddr(SP - 212), toAddr(SP + 3))) {
+                throw new IllegalStateException("Unexpected INT6 execution or register restore");
+            }
+            snapshot(cpu.events);
+        }
+
+        private void snapshot(ByteArrayOutputStream events) throws Exception {
+            trial.result.writeBytes(state.inspectConcrete(toAddr(RINGS), 80));
+            trial.result.writeBytes(state.inspectConcrete(toAddr(SLOT52), 2));
+            trial.result.write(trial.touchedSlot());
+            trial.result.write(events.size());
+            trial.result.writeBytes(events.toByteArray());
+        }
+
+        void exchange(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result rings,
+                boolean changeDefault) throws Exception {
+            runUart(init, state, 1);
+            runUart(rings, state, 2);
+            state.setInt(currentProgram.getRegister("ILC").getAddress(), 0x123);
+            state.setInt(currentProgram.getRegister("RILC").getAddress(), 0x456);
+            // Sweep the initial IIR byte with an empty transmitter. Keep RX
+            // contents across calls: the sweep fills exactly 32 slots.
+            for (int iir = 0; iir < 256; iir++) {
+                switch (iir & 15) {
+                    case 0, 4, 6, 12 -> interrupt(iir, iir ^ 0x5b, 1);
+                    default -> {
+                        if ((iir & 1) == 0) interrupt(iir, 1);
+                        else interrupt(iir);
+                    }
+                }
+            }
+            interrupt(4, 0x22, 1); // One more arrival with a full RX ring.
+
+            runUart(rings, state, 2);
+            for (int offset : new int[]{2, 4, 42, 44}) state.setShort(toAddr(RINGS + offset), (short)31);
+            if (changeDefault) state.setShort(toAddr(SLOT52), (short)0xd00d);
+            // Version, MAIN's startup write, and a probe-supplied poll.
+            interrupt(4, 0xf0, 0xcc, 0x52, 4, 0x32, 4, 0, 12, 0xd2, 1);
+            state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+            state.setInt(toAddr(LSR), 0); // Force all replies through the TX queue.
+            for (int i = 0; i < 5; i++) {
+                trial.writes.clear();
+                trial.ports.reset();
+                int queued = state.inspectShort(toAddr(RINGS + 6));
+                var calls = trial.dispatch();
+                if (calls.meter() != 0 || !trial.allowed.contains(trial.writes) ||
+                    state.inspectShort(toAddr(RINGS + 6)) != queued + calls.pushes()) {
+                    throw new IllegalStateException("Unexpected task call or write during INT6 trial");
+                }
+                snapshot(trial.ports);
+            }
+            interrupt(2, 0, 1); // Blocked.
+            interrupt(0xc2, 0x20, 2, 0x20, 1);
+            interrupt(2, 0x20, 2, 0x20, 2, 0x20, 2, 1); // Last cause sees an empty TX ring.
         }
     }
 
@@ -554,6 +734,9 @@ public class C674xProbe extends GhidraScript {
             state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
             state.inspectInt(stack) != SP || state.inspectInt(link) != RETURN) {
             throw new IllegalStateException("Incomplete initialization, unexpected writes or bad return");
+        }
+        if (state.inspectShort(toAddr(SLOT52)) != 0x0032) {
+            throw new IllegalStateException("Unexpected startup value for DSP slot 0x52");
         }
         byte[] mask = new byte[128];
         for (int i = 0; i < mask.length; i++) {

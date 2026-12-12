@@ -61,6 +61,10 @@ The flag's name is not evidence that the command controls CW.
   none between those windows during the dial, CAT, menu and PTT steps.
   The log records complete commands **before** the mock decides whether
   to accept them. It does not establish [how DSP uses the value](dsp.md#what-reads-slot-0x52).
+- **DSP 02-05 (`cpu`, separate execution):** The DSP initializes the slot to
+  `0x0032` before the command arrives. The [INT6 and parser check](dsp.md#executing-the-uart0-interrupt-handler)
+  verifies a store even when the value is unchanged. The readback poll in
+  that check comes from the probe, not the stock MAIN boot.
 
 Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`
 with [verified MAIN 01-10](sources.md#decoding-local-main-panel-and-dsp-images).
