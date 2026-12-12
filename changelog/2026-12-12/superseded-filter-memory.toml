@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "New selections offer Per-Band Filters for filter memory. Older recipes keep IF-SHIFT Preserve unless you replace it (#274)."
+mods = ["ifshift_preserve", "band-filters"]

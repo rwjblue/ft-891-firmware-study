@@ -66,6 +66,7 @@ class WasmWebTests(unittest.TestCase):
             "patcher.js",
             "sfl_zip.js",
             "catalog.js",
+            "supersession.js",
             "controls_meta.js",
             "sim_helpers.js",
             "walkthrough.js",
@@ -415,6 +416,10 @@ class WasmWebTests(unittest.TestCase):
                 )
                 with self.subTest(mod=mod), self.assertRaisesRegex(ValueError, mod):
                     build_changelog_index(sources)
+
+    @unittest.skipUnless(shutil.which("node"), "node not available on PATH")
+    def test_superseded_choices(self) -> None:
+        subprocess.run(["node", "tests/superseded.mjs"], cwd=REPO_ROOT, check=True)
 
     @unittest.skipUnless(shutil.which("node"), "node not available on PATH")
     def test_version_reports(self) -> None:

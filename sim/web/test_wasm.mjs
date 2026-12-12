@@ -2853,7 +2853,9 @@ function testModsPackBuilderAndPreviews() {
   // Browsing is not selecting a preset; direct Flash keeps its labeled default.
   assert.equal(parseModsPageQuery("").selectedIds.size, 0);
   assert.equal(parseModsPageQuery("?mod=voltmeter").selectedIds.size, 0);
-  assert.deepEqual(parseFlashPageQuery("").selectedIds, new Set(["voltmeter", "modekeys", "ifshift_preserve"]));
+  assert.deepEqual(parseFlashPageQuery("").selectedIds, new Set(["voltmeter", "modekeys"]));
+  assert.deepEqual(parseFlashPageQuery("?preset=franco-proven").selectedIds,
+    new Set(["voltmeter", "modekeys", "ifshift_preserve"]));
   for (const search of ["?mods=voltmeter,missing", "?mods=constructor", "?preset=bad",
     "?mods=", "?mods=voltmeter&preset=stock", "?mods=scope&mods=voltmeter"]) {
     assert.equal(parseModsPageQuery(search).selectedIds.size, 0);

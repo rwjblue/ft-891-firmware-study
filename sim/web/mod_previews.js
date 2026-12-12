@@ -7,7 +7,7 @@
  * Clean-room MIT implementation.
  */
 
-import { PATCH_BY_ID, PATCH_CATALOG, canonicalOrderPatchIds } from "./catalog.js";
+import { PATCH_BY_ID, canonicalOrderPatchIds, catalogChoices } from "./catalog.js";
 import { patchEvidence } from "./patch_evidence.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -1113,7 +1113,7 @@ export function buildOperatorCheatSheet(modIds, patchMetas = null) {
         status: result.status,
         evidence: result.statusLabel,
         key: row.key,
-        desc: row.desc,
+        desc: mod.supersededBy ? `${row.desc} Superseded by ${PATCH_BY_ID[mod.supersededBy].shortName}.` : row.desc,
       });
     }
   }
@@ -1275,6 +1275,6 @@ export function formatCheatSheetText(
   return lines.join("\n");
 }
 
-export function getAllCatalogModIds() {
-  return PATCH_CATALOG.map((m) => m.id);
+export function getAllCatalogModIds(selectedIds) {
+  return catalogChoices(selectedIds).map(mod => mod.id);
 }

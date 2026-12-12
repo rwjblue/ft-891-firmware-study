@@ -7,7 +7,7 @@
  * Clean-room MIT implementation.
  */
 
-import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
+import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, isDiscoverable } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { patchEvidence } from "./patch_evidence.js";
 
@@ -592,7 +592,7 @@ export function computeWhatsNew({
 
   const newMods = [];
   for (const item of catalog) {
-    if (installedSet.has(item.id)) continue;
+    if (!isDiscoverable(item) || installedSet.has(item.id)) continue;
     if (!buildDate || (item.addedDate && item.addedDate >= buildDate)) {
       const conflictsWith = (item.conflicts || []).filter((c) => installedSet.has(c));
       newMods.push({

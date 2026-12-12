@@ -10,7 +10,10 @@
  */
 
 import {
-  DISTRIBUTION_PRESETS,
+  ACTIVE_PRESETS,
+  catalogChoices,
+  visibleConflicts,
+  selectionConflict,
   FLASH_891_REF,
   PATCH_BY_ID,
   PATCH_CATALOG,
@@ -20,6 +23,7 @@ import {
   catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
+import { appendSupersession } from "./supersession.js";
 import { catReport, codeFromQuery, decoderHref } from "./version_report.js";
 import { UNCERTAIN_WRITE_STORAGE_KEY, withRadioLock as withWriteLock } from "./radio_lock.js";
 import {
@@ -904,6 +908,14 @@ export function parseFlashPageQuery(search = "") {
         queryError: `Build code ${decoded.canonicalCode} sets unrecognized mod bit(s) [${unknownBits.join(", ")}] from a newer catalog. Do not treat as stock; update the site or choose mods explicitly.`,
       };
     }
+    const conflict = selectionConflict(decoded.modIds);
+    if (conflict) {
+      return {
+        target, mode: "patched", selectedIds: new Set(), decodedFromUrl: decoded,
+        missingCustomPatch: Boolean(decoded.custom),
+        queryError: `Build code ${decoded.canonicalCode}: ${conflict} Select a valid combination below.`,
+      };
+    }
     const hasModsOrCustom = decoded.modIds.length > 0 || Boolean(decoded.custom);
     const mode = hasModsOrCustom ? "patched" : "stock";
     return {
@@ -942,9 +954,8 @@ export function parseFlashPageQuery(search = "") {
     };
   }
 
-  // Default to Franco's radio-tested pack when landing directly on flash.html.
-  const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
-  const defaultIds = proven ? proven.patchIds : ["voltmeter"];
+  // A live explicit selection, not a new meaning for ?preset=franco-proven.
+  const defaultIds = ["voltmeter", "modekeys"];
   return {
     target,
     mode: "patched",
@@ -1234,7 +1245,7 @@ function initFlashUi() {
     presetRow.replaceChildren();
     presetRow.classList.toggle("hidden", isStock);
     if (!isStock) {
-      for (const preset of DISTRIBUTION_PRESETS) {
+      for (const preset of ACTIVE_PRESETS) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn btn-ghost btn-sm";
@@ -1283,11 +1294,12 @@ function initFlashUi() {
     const names = selected.map(item => item.name);
     for (const patch of state.customPatches) names.push(patch.name);
     summary.textContent = names.join(" · ") || "No mods selected.";
+    for (const mod of selected) appendSupersession(summary, mod, state.selectedIds);
     const selectedCount = names.length;
     countPill.textContent = `${selectedCount} ${selectedCount === 1 ? "mod" : "mods"} selected`;
     countPill.className = selectedCount > 0 ? "fw-pill ok" : "fw-pill";
 
-    const groups = groupFlashModsByEvidence(PATCH_CATALOG);
+    const groups = groupFlashModsByEvidence(catalogChoices(state.selectedIds));
 
     for (const grp of groups) {
       if (grp.items.length === 0) continue;
@@ -1346,6 +1358,7 @@ function initFlashUi() {
         const nameEl = document.createElement("span");
         nameEl.className = "flash-mod-name";
         nameEl.textContent = item.shortName || item.name;
+        if (item.supersededBy) nameEl.append(" · Superseded");
         if (item.inRecommended) {
           const star = document.createElement("span");
           star.className = "flash-mod-dot";
@@ -1369,9 +1382,10 @@ function initFlashUi() {
             `needs ${item.requires.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
-        if (item.conflicts?.length) {
+        const conflicts = visibleConflicts(item, state.selectedIds);
+        if (conflicts.length) {
           metaParts.push(
-            `replaces ${item.conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
+            `replaces ${conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
         if (item.radioNote) metaParts.push(item.radioNote);
@@ -1415,7 +1429,8 @@ function initFlashUi() {
 
     if (focusedModId) {
       const replacement = container.querySelector(`input[data-mod-id="${focusedModId}"]`);
-      replacement?.focus?.({ preventScroll: true });
+      if (replacement) replacement.focus({ preventScroll: true });
+      else $("quick-edit").querySelector("summary").focus();
     }
 
     const { labMods } = classifySelectedMods(Array.from(state.selectedIds));
@@ -1741,14 +1756,14 @@ function initFlashUi() {
     const patchesMain = activeIds.some(id => modTouchesBoard(PATCH_BY_ID[id], "main")) ||
       (isPatched && state.customPatches.some(cp => patchTargetsBoard(cp.doc, "main")));
     $("build-code-label").textContent = !hasModsOrCustom
-      ? "Stock firmware · no build code added"
+      ? state.queryError || "Stock firmware · no build code added"
       : patchesMain
         ? "Build code: Menu 18-01 MAIN · Power-on Version Info · CAT VS; (simulator tested)"
         : "Selection code only. No patched MAIN selected.";
     try {
       if (activeIds.length === 0 && !hasCustom) {
         state.buildInfo = null;
-        $("build-code-display").textContent = "V01-10 (Stock)";
+        $("build-code-display").textContent = state.queryError ? "Invalid selection" : "V01-10 (Stock)";
       } else {
         state.buildInfo = state.prepared?.buildInfo ?? encodeBuildCode({
           date: todayIsoLocal(),

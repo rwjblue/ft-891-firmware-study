@@ -1,3 +1,4 @@
+import { appendSupersession } from "./supersession.js";
 import { computeWhatsNew } from "./build_id.js";
 import { groupUpdates, noteText } from "./decoder_changes.js";
 import { WebSerialCatTransport, queryRadioVersionsOverCat } from "./fram_backup.js";
@@ -197,6 +198,9 @@ function showReport(report, source, restoring = false) {
   if (recipe.custom) summary.append(element("p", "Includes custom patches. Links don’t include those files; supply them separately in Web Flasher."));
   if (recipe.unknownBits?.length) summary.append(element("p", `Unrecognized catalog bits: ${recipe.unknownBits.join(", ")}. This list is incomplete.`));
   const links = recipeLinks(report);
+  for (const mod of installedMods) {
+    appendSupersession(summary, mod, links.flash && !recipe.custom ? recipe.modIds : null);
+  }
   const actions = $("decode-actions");
   if (links.flash) {
     const flash = element("a", "Review in Web Flasher →", "btn btn-secondary btn-sm");
