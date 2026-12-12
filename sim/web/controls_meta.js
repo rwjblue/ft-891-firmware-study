@@ -106,7 +106,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
       const parts = [];
       if (hasMenuFav) parts.push(`[F]+[${letter}] defaults to ${favLabel} (${favDesc}).`);
       if (hasMenuFav && controlId === "b") parts.push("On RX, release F and check the watt display. Turn MULTI to adjust and save.");
-      if (hasSoftPages) parts.push("2-Page Soft Keys gives Page 1 & Page 2 sets via [F]+[CLAR].");
+      if (hasSoftPages) parts.push(`Switch pages with [F]+[CLAR]. In Menu browse, tap [${letter}], check the page and tap [${letter}] again to save. Hold in F-LIST to replace.`);
       if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
       return {
         id: controlId,
