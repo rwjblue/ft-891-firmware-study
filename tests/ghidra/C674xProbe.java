@@ -119,6 +119,11 @@ public class C674xProbe extends GhidraScript {
         var int8 = compileMcaspInterrupt();
         var mcasp = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeMcasp(pins, mcaspReset, int8, seed, mcasp);
+        var dmaSetup = compileDma(true);
+        var int5 = compileDma(false);
+        var dma = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0xa5a5a5a5}) executeDma(dmaSetup, int5, seed, dma);
+        Files.write(Path.of(args[10]), dma.toByteArray());
         Files.write(Path.of(args[9]), mcasp.toByteArray());
         Files.write(Path.of(args[8]), control.toByteArray());
         Files.write(Path.of(args[6]), samples.toByteArray());
@@ -791,6 +796,13 @@ public class C674xProbe extends GhidraScript {
             events.writeTo(result);
         }
 
+        protected int stackDepth() { return 220; }
+
+        protected boolean traceLoad(int address) {
+            return address < 0x11800000 || (address >= SPI_RING && address < SPI_RING + 64) ||
+                (address >= MCASP_COUNT && address < MCASP_COUNT + 12);
+        }
+
         private void event(int address, int size, byte[] data, boolean store) {
             boolean ring = address >= SPI_RING && address < SPI_RING + 64;
             boolean half = address == READY || address == SAMPLE_READY ||
@@ -805,16 +817,15 @@ public class C674xProbe extends GhidraScript {
         @Override
         protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             int address = (int)arithmetic.toLong(off, Purpose.LOAD);
-            if (allAccesses || address < 0x11800000 || (address >= SPI_RING && address < SPI_RING + 64) ||
-                (address >= MCASP_COUNT && address < MCASP_COUNT + 12)) {
-                event(address, size, data, false);
-            }
+            if (allAccesses || traceLoad(address)) event(address, size, data, false);
         }
 
         @Override
         protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             int address = (int)arithmetic.toLong(off, Purpose.STORE);
-            if (allAccesses || address < SP - 220 || address + size > SP + 4) event(address, size, data, true);
+            if (allAccesses || address < SP - stackDepth() || address + size > SP + 4) {
+                event(address, size, data, true);
+            }
         }
     }
 
@@ -858,7 +869,7 @@ public class C674xProbe extends GhidraScript {
                 throw new IllegalStateException("Timer setup did not enable INT4 or restore CSR");
             }
             record(init, 0xd2);
-            // Leave completion counters uninitialized until the countdown
+            // Leave progress counters uninitialized until the countdown
             // ends. An early watchdog read must fail, not see invented zeros.
             state.setInt(toAddr(TIMER + 0x44), 0x50703);
             for (int i = 1; i <= 10; i++) {
@@ -866,7 +877,7 @@ public class C674xProbe extends GhidraScript {
                 runHandler(tick, trial, cpu);
                 record(cpu, early && i == 3 ? 0xf0 : 0xd2);
             }
-            // Cross independently moving/stationary RX and TX counters with
+            // Cross independently moving/stationary channel 0 and 1 counts with
             // all four pending masks. Preserve the handler's previous counts.
             int rx = 0, tx = 0;
             for (int stalled = 0; stalled < 4; stalled++) {
@@ -1013,6 +1024,101 @@ public class C674xProbe extends GhidraScript {
 
     private static final int GPIO_INIT = 0x11816860, CODEC_INIT = 0x11812a0c;
     private static final int DELAY = 0x11812780, SPINS = 0x11835ed8, CODEC_TABLE = 0x1181eb04;
+
+    private static final int AUDIO_SETUP = 0x1180f868, PARAM_RETURN = 0x11804da0;
+    private static final int INT5 = 0x11803b98, SWITCH_CALL = 0x11803d20;
+    private static final int EDMA = 0x01c00000, TX_SRC = EDMA + 0x4024, RX_DST = EDMA + 0x400c;
+
+    private C6000PipelineCompiler.Result compileDma(boolean setup) throws Exception {
+        int entry = setup ? AUDIO_SETUP : INT5;
+        int at = setup ? PARAM_RETURN : SWITCH_CALL;
+        int end = at + (setup ? 20 : 8);
+        var body = new AddressSet(toAddr(entry), toAddr(setup ? 0x1180f9bf : end + 3));
+        if (setup) {
+            body.add(toAddr(0x11804e64), toAddr(0x11804f53)); // Request channel
+            body.add(toAddr(0x11804d48), toAddr(end + 3)); // Set PaRAM
+        }
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        var original = decoder.disassemble(toAddr(at));
+        String expected = setup ? "BNOP.S2 B3,0x5" : "CALLP.S2 0x11803a80,B3";
+        if (original.getLength() != 4 || !original.toString().equals(expected)) {
+            throw new IllegalStateException("Unexpected EDMA schedule boundary");
+        }
+        // Both boundaries start a fresh fetch packet. Only in the disposable import:
+        // delay the PaRAM copy's return five cycles so the SPLOOP can drain, or
+        // stop INT5 before its first call after two idle cycles retire the last
+        // pointer store. The backward branch closing that graph is never issued.
+        var memory = currentProgram.getMemory();
+        var saved = new byte[32];
+        if (memory.getBytes(toAddr(at), saved) != saved.length) throw new IllegalStateException();
+        int branch = setup ? memory.getInt(toAddr(at)) : (5 << 13) | 0x120;
+        if ((branch & 1) != 0) throw new IllegalStateException("Parallel PaRAM return");
+        try {
+            memory.setBytes(toAddr(at), new byte[32]);
+            memory.setInt(toAddr(end), branch);
+            return compileRoutine(entry, body);
+        } finally {
+            memory.setBytes(toAddr(at), saved);
+        }
+    }
+
+    private void dmaPrefix(C6000PipelineCompiler.Result prefix, BytesPcodeExecutorState state,
+            int pending, int count, int toggle, ByteArrayOutputStream result) throws Exception {
+        state.setInt(toAddr(EDMA + 0x2268), pending);
+        state.setInt(toAddr(EDMA_COUNTS + 4), count);
+        state.setInt(toAddr(WATCH + 16), toggle);
+        var cpu = new PeripheralCpu(state) {
+            @Override
+            protected int stackDepth() { return 256; }
+
+            @Override
+            protected boolean traceLoad(int address) {
+                return address == EDMA_COUNTS + 4 || address == WATCH + 16 || super.traceLoad(address);
+            }
+        };
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(prefix.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+            if (prefix.cycleStarts().getOrDefault(frame.index(), -1L) == SWITCH_CALL + 8) {
+                cpu.record(result);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Did not reach INT5 switch boundary");
+    }
+
+    private void executeDma(C6000PipelineCompiler.Result setup, C6000PipelineCompiler.Result prefix,
+            int seed, ByteArrayOutputStream result) throws Exception {
+        var state = initialState(seed, new AddressSet());
+        for (int offset : new int[]{0x240, 0x348, 0x2260, 0x4000, 0x4020}) {
+            state.setInt(toAddr(EDMA + offset), seed);
+        }
+        for (int p = 0x1181ea98; p < 0x1181ead8; p += 4) {
+            state.setInt(toAddr(p), currentProgram.getMemory().getInt(toAddr(p)));
+        }
+        var cpu = new PeripheralCpu(state);
+        runRoutine(setup, state, cpu, 0);
+        cpu.events.writeTo(result);
+        // First use the live SRC/DST left by setup, without any DMA advancement.
+        dmaPrefix(prefix, state, 1, 0, seed, result);
+        for (int pending : new int[]{0, -2}) {
+            dmaPrefix(prefix, initialState(seed, new AddressSet()), pending, 100, seed, result);
+        }
+        for (int pending : new int[]{1, -1}) {
+            for (int src : new int[]{0, 0x11825ca0, 0x11825d9f, 0x11825da0, 0x11825da1, -1}) {
+                for (int dst : new int[]{0, 0x118260a0, 0x1182629f, 0x118262a0, 0x118262a1, -1}) {
+                    for (int count : new int[]{0, 99, 100, -2, -1}) {
+                        state = initialState(seed, new AddressSet());
+                        state.setInt(toAddr(TX_SRC), src);
+                        state.setInt(toAddr(RX_DST), dst);
+                        dmaPrefix(prefix, state, pending, count, seed, result);
+                    }
+                }
+            }
+        }
+    }
 
     private static final int MCASP_INIT = 0x1180f810, MCASP = 0x01d00000, INT8 = 0x1180f6c0;
     private static final int MCASP_COUNT = 0x11835db0;

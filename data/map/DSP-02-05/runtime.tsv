@@ -37,7 +37,7 @@ address	size	kind	name	evidence	source	note
 0x11835db4	4	ram	dsp_mcasp0_rx_stat_last	cpu	tools/check_dsp_execution.py	INT8 stores RSTAT here before reading XSTAT, then tests bit 5 of the saved word.
 0x11835db8	4	ram	dsp_mcasp0_tx_stat_last	cpu	tools/check_dsp_execution.py	INT8 saves the entire XSTAT word before updating the no-data count or clearing event 0x3d.
 0x11835e48	4	ram	dsp_timer2_state_120	cpu	tools/check_dsp_execution.py	Timer2 setup zeroes this word. It stays zero through the countdown and sixteen watchdog ticks.
-0x11835e4c	4	ram	dsp_edma_rx_last_count	cpu	tools/check_dsp_execution.py	After countdown, compares against the supplied RX completion count then saves it. Equality re-enables channel 0 after the TX check.
-0x11835e50	4	ram	dsp_edma_tx_last_count	cpu	tools/check_dsp_execution.py	After countdown, compares against the supplied TX completion count then saves it. Equality re-enables channel 1 before the RX check.
+0x11835e4c	4	ram	dsp_edma_rx_last_count	cpu	tools/check_dsp_execution.py	INT4 compares the saved channel 0 progress value against 0x11835d78. Equality requests channel 0 recovery after the channel 1 check.
+0x11835e50	4	ram	dsp_edma_tx_last_count	cpu	tools/check_dsp_execution.py	INT4 compares the saved channel 1 progress value against 0x11835d7c. Equality requests channel 1 recovery first.
 0x11835e54	4	ram	dsp_boot_ready_countdown	cpu	tools/check_dsp_execution.py	Timer2 setup writes 10. Each nonzero tick decrements once. The 1-to-0 transition sets link ready even if an earlier version poll opened it.
-0x11835e58	4	ram	dsp_heartbeat_toggle	cpu	tools/check_dsp_execution.py	Starts at zero. From tick 11 alternates 1/0 with GPIO6/7 bit 24 set/clear writes.
+0x11835e58	4	ram	dsp_heartbeat_toggle	cpu	tools/check_dsp_execution.py	INT4 toggles bit 0 from tick 11 (GPIO6/7 bit 24). The INT5 prefix toggles bit 2 when its count passes 100 (GPIO6/7 bit 26).

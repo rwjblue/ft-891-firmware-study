@@ -20,6 +20,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Trace six McASP0 DMA descriptors and the start of INT5. Correct the reversed RX/TX buffer names and distinguish block selection from DMA transfers. [#211](https://github.com/rwjblue/ft-891-firmware-study/pull/211)
 - Trace McASP0 reset and INT8 status handling. The DSP counts interrupts with neither data flag set, not every peripheral error. [#206](https://github.com/rwjblue/ft-891-firmware-study/pull/206)
 - Identify the CS4270 audio codec and trace all seven startup writes from the DSP table to GPIO, including the bit order and delay loops. [#205](https://github.com/rwjblue/ft-891-firmware-study/pull/205)
 - Trace SPI1 samples through INT7 to the S-meter ready flag. Correct the DSP part and peripheral map to the TMS320C6746 and remove a nonexistent shared RAM block. [#204](https://github.com/rwjblue/ft-891-firmware-study/pull/204)
