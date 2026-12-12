@@ -621,7 +621,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) drive
   4. **FM TX pre-emphasis & CTCSS** (`dsp_fm_tx_preemph_run` `0x11812058` → `dsp_fm_tx_ctcss_gen` `0x11816014`): runs in TX mode 6 (FM), generating the CTCSS subtone from `dsp_reg_fm_tx_ctcss` (`0x57`).
   5. **TX tone generator** driven by `dsp_reg_tx_tone` (`0x5b`).
 - **CW TX envelope (`dsp_cw_tx_env_init` `0x1180c100`, `dsp_cw_tx_key_down` `0x1180c1d0`, `dsp_cw_tx_key_up` `0x1180c208`, `dsp_cw_tx_wave_shape_update` `0x1180c240`, state `dsp_cw_tx_env_state` `0x11831a80`):** Wire value 1 uses an arithmetic ramp. Values 2/3/4 interpolate the same raised cosine with 2/4/6 subdivisions per interval, not separate attack and decay tables. See the [sample-domain prediction](#cw-envelope-prediction).
-- **TX IF modulator (`dsp_tx_mod_run` `0x11815b94`, reset `dsp_tx_mod_reset` `0x11815b80`, state `dsp_tx_mod_dirty`/`dsp_tx_mod_last_mode` `0x11835ecc`–`0x11835ece`):** Dispatches on `dsp_reg_tx_mode` (`0x51`) to:
+- **TX IF modulator (`dsp_tx_mod_run` `0x11815b94`, reset `dsp_tx_mod_reset` `0x11815b80`, state `dsp_tx_mod_dirty`/`dsp_tx_mod_last_mode` `0x11835ecc`–`0x11835ece`):** [Dispatches on `dsp_reg_tx_mode`](#executing-tx-modulator-dispatch) (`0x51`) to:
   - **AM** (`dsp_tx_mod_am_init` `0x11814ae8` / `dsp_tx_mod_am_run` `0x11814980`, mode 5)
   - **FM** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
@@ -734,6 +734,48 @@ Dividing by 96000 instead of multiplying by the rounded reciprocal changes
 the result at an input of 23300. The constants do not establish a physical
 sample rate. The probe allows two idle advances to retire pending stores
 on isolated leaf returns; it does not run the oscillator sample loops.
+
+### Executing TX modulator dispatch
+
+The [probe](../tests/ghidra/C674xProbe.java) runs `dsp_tx_mod_run`
+(`0x11815b94`) and all four stock initializers. Only the four sample
+routines return immediately in the disposable import. Three distinct
+sentinels X, Y and Z enter in A4, B4 and A6. The table shows their
+positions at the sample calls; the probe does not dereference them.
+
+| DSP `0x51` | Initializer | Sample target | Register routing |
+| --- | --- | --- | --- |
+| 0, 4 | SSB `0x118126c8`, A4 = 1 (sign +1) | `0x118123e0` | A4/B4/A6 = X/Y/Z |
+| 1, 9 | SSB `0x118126c8`, A4 = 0 (sign −1) | `0x118123e0` | A4/B4/A6 = X/Y/Z |
+| 2, 3, 7, 8 | CW `0x11816400` | `0x11816470` | A4 = Z |
+| 5 | AM `0x11814ae8` | `0x11814980` | A4/B4 = X/Z |
+| 6 | FM `0x1181226c` | `0x118120cc` | A4/B4 = X/Z |
+
+The dispatcher reads the previous code at `0x11835ece`, the command
+word, then the dirty halfword at `0x11835ecc`. It always stores the new
+code and `dirty | (previous != code)`. Any nonzero result calls the
+initializer. Even a change **within** one row, such as 2 → 3, qualifies.
+There is always one sample call, followed by a zero store to the dirty
+halfword. With an unchanged code and dirty = 0 there are two zero stores
+and no initializer.
+
+AM setup clears the phase at `0x11835ed0` and the two DC blocker words at
+`0x11833428`. FM clears the auxiliary word at `0x11835dc4`, the **halfword**
+at `0x11835dcc`, gain, phase increment, both doublewords of pre-emphasis
+history at `0x11833208` and finally the phase. The [model](../tools/dsp_mod_model.py)
+also checks the [SSB and CW stores](#executing-baseband-reset-and-tx-oscillator-setup)
+in their caller, with shift 0 for the zero seed and 70 for the other.
+
+Each seed covers all 14 × 14 previous/current pairs and dirty words 0,
+1, 2 and `0x8000`. The four additional codes 10, `0x105`, `0x8000` and
+`0xffff` all take the SSB route with A4 = 0 at initialization. These
+are controls, not additional operating modes.
+
+**Do not equate the FM target with a front-panel FM selection.** In the
+[paired MAIN/PANEL PTT trials](main-dsp-protocol.md#tx-passband-command-0x55),
+AM and FM both produced DSP code 5. Supplying 5 here selects the AM
+routines, not the FM routines. The two experiments do not establish which
+path carries audio during physical FM transmission.
 
 ### Executing TX passband setup and the shared AF resets
 

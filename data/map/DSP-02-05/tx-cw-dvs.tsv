@@ -22,15 +22,15 @@ address	size	kind	name	evidence	source	note
 0x118111c4		code	dsp_tx_eq_init	stock-binary	docs/dsp.md	Initializes all three TX parametric equalizer bands (0x5c, 0x5f, 0x62) on boot and TX/RX switch.
 0x11812058		code	dsp_fm_tx_preemph_run	stock-binary	docs/dsp.md	FM TX pre-emphasis / splatter biquad filter and CTCSS subtone mixer (calls dsp_fm_tx_ctcss_gen) inside dsp_tx_baseband_run.
 0x118120cc		code	dsp_tx_mod_fm_run	stock-binary	docs/dsp.md	FM TX phase/frequency modulator NCO reading dsp_reg_fm_tx_dev (opcode 0x58) via dsp_nco_cos_step.
-0x1181226c		code	dsp_tx_mod_fm_init	stock-binary	docs/dsp.md	Initializes FM TX modulator NCO state on mode switch to FM.
+0x1181226c		code	dsp_tx_mod_fm_init	cpu	tools/check_dsp_execution.py	Mode 6 initializer clears the auxiliary word, 16-bit deviation cache, gain, increment, pre-emphasis history and phase.
 0x118123e0		code	dsp_tx_mod_ssb_run	stock-binary	docs/dsp.md	SSB/CW-L/RTTY/DATA quadrature TX modulator using dsp_nco_cos_step, dsp_nco_sin_step, Hilbert biquads, and dsp_reg_tx_if_shift (0x59).
 0x118126c8		code	dsp_tx_mod_ssb_init	cpu	tools/check_dsp_execution.py	Signed 0x59 sets the SSB carrier in tens. Zero substitutes -150 for the shift. A4 selects the sign stored separately from the phase increment.
 0x11813200		code	dsp_tx_passband_apply	cpu	tools/check_dsp_execution.py	Filters four floats per call. Sections alternate two 16-byte scratch buffers and advance numerator, denominator and history pointers by 12, 8 and 8 bytes. Checked in place and with separate buffers.
 0x118132cc		code	dsp_tx_passband_run	cpu	tools/check_dsp_execution.py	Modes 0/1/5 consult 0x55. Mode 6 bypasses apply. Modes 2/3/4/7/8/9 reload filter 6. Mode changes clear 128 history bytes. A completed selector-only write switches filters without clearing history.
 0x11814980		code	dsp_tx_mod_am_run	stock-binary	docs/dsp.md	AM TX carrier and envelope modulator called by dsp_tx_mod_run for TX mode 5.
-0x11814ae8		code	dsp_tx_mod_am_init	stock-binary	docs/dsp.md	Initializes AM TX modulator carrier phase and DC blocker state (0x11833428, 0x11835ed0).
+0x11814ae8		code	dsp_tx_mod_am_init	cpu	tools/check_dsp_execution.py	Mode 5 initializer clears the carrier phase and then two DC blocker words.
 0x11815b80		code	dsp_tx_mod_reset	cpu	tools/check_dsp_execution.py	Writes 1 to dsp_tx_mod_dirty and runs the SSB initializer with negative sideband sign, even with incoming A4 = 1.
-0x11815b94		code	dsp_tx_mod_run	stock-binary	docs/dsp.md	Mode-dispatched TX IF modulator runner called by dsp_isr_int5: selects AM, FM, SSB/DATA, or CW carrier modulator from dsp_reg_tx_mode (0x51).
+0x11815b94		code	dsp_tx_mod_run	cpu	tools/check_dsp_execution.py	0x51 selects setup and sample targets: SSB 0/1/4/9, CW 2/3/7/8, AM 5, FM 6. Runs setup for a changed code or nonzero dirty word. Sample routines return immediately in this probe.
 0x11816014		code	dsp_fm_tx_ctcss_gen	stock-binary	docs/dsp.md	Generates FM TX CTCSS subtone via dsp_nco_cos_step from dsp_reg_fm_tx_ctcss (opcode 0x57).
 0x11816400		code	dsp_tx_mod_cw_init	cpu	tools/check_dsp_execution.py	CW setup caches signed 0x59 as supplied, including zero. Computes the phase increment using 24000 minus ten times the shift.
 0x11816470		code	dsp_tx_mod_cw_run	stock-binary	docs/dsp.md	CW TX carrier NCO generator called by dsp_tx_mod_run via dsp_nco_cos_step.
@@ -42,5 +42,5 @@ address	size	kind	name	evidence	source	note
 0x11831a9c	2	ram	dsp_cw_tx_env_key_down	cpu	tools/check_dsp_execution.py	INT5 direction flag set to 1 on a falling GP0[9] edge (attack) or 0 on a rising edge (release).
 0x11832b58	52	ram	dsp_tx_proc_state	stock-binary	docs/dsp.md	TX speech processor state block (0x11832b58..0x11832b8b) initialized by dsp_tx_proc_init.
 0x11833300	40	ram	dsp_dvs_state	stock-binary	docs/dsp.md	DVS voice-memory state block (0x11833300..0x11833327; +0x10 = active state word checked by dsp_dvs_is_active).
-0x11835ecc	2	ram	dsp_tx_mod_dirty	cpu	tools/check_dsp_execution.py	TX modulator reset writes the 16-bit re-init flag to 1 before the SSB initializer reads 0x59.
-0x11835ece	2	ram	dsp_tx_mod_last_mode	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a6) cached TX mode tracked by dsp_tx_mod_run.
+0x11835ecc	2	ram	dsp_tx_mod_dirty	cpu	tools/check_dsp_execution.py	TX reset writes 1. Dispatcher stores dirty OR (old mode != new mode), initializes if nonzero and clears the halfword after the sample call returns.
+0x11835ece	2	ram	dsp_tx_mod_last_mode	cpu	tools/check_dsp_execution.py	Cached TX mode. Dispatcher reads this halfword before 0x51 and writes back the new code even when unchanged.

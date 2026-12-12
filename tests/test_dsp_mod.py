@@ -6,10 +6,14 @@ import unittest
 
 from tools.dsp_audio_model import STORE, f32
 from tools.dsp_mod_model import (
+    DIRTY,
     SHIFT,
     baseband_reset,
+    check_dispatch,
     check_mod_resets,
     cw_init,
+    dispatch_trials,
+    mod_dispatch,
     mod_reset,
     mod_trials,
     phase_increment,
@@ -22,6 +26,8 @@ def records(data):
     while pos < len(data):
         addr, size = struct.unpack_from("<IB", data, pos)
         pos += 5
+        if size == 0:  # A call record has five register snapshots.
+            size = 20
         yield addr, data[pos : pos + size]
         pos += size
 
@@ -98,3 +104,66 @@ class ModResetTests(unittest.TestCase):
         for bad in (data[:-1], data + b"x"):
             with self.assertRaises(ValueError):
                 check_mod_resets(bad)
+
+
+class ModDispatchTests(unittest.TestCase):
+    def test_mode_routes_and_ssb_signs(self):
+        for mode, init, run in (
+            (0, 0x118126C8, 0x118123E0),
+            (1, 0x118126C8, 0x118123E0),
+            (2, 0x11816400, 0x11816470),
+            (3, 0x11816400, 0x11816470),
+            (4, 0x118126C8, 0x118123E0),
+            (5, 0x11814AE8, 0x11814980),
+            (6, 0x1181226C, 0x118120CC),
+            (7, 0x11816400, 0x11816470),
+            (8, 0x11816400, 0x11816470),
+            (9, 0x118126C8, 0x118123E0),
+            (0x105, 0x118126C8, 0x118123E0),
+        ):
+            with self.subTest(mode=mode):
+                data = mod_dispatch(0, 10, mode, 0)
+                calls = [
+                    (addr, struct.unpack("<5I", value))
+                    for addr, value in records(data)
+                    if len(value) == 20
+                ]
+                self.assertEqual([addr for addr, _ in calls], [init, run])
+                if run == 0x118123E0:
+                    sign = 1 if mode in (0, 4) else -1
+                    self.assertEqual(stores(data)[0x11835DF0], struct.pack("<f", sign))
+                    self.assertEqual(calls[1][1][:3], (0x1000, 0x2000, 0x3000))
+                elif run == 0x11816470:
+                    self.assertEqual(calls[1][1][0], 0x3000)
+                else:
+                    self.assertEqual(calls[1][1][:2], (0x1000, 0x3000))
+
+    def test_same_mode_and_nonbinary_dirty_controls(self):
+        for previous, dirty, expected in ((6, 0, 0), (6, 2, 2), (5, 0x8000, 0x8001)):
+            data = mod_dispatch(0, previous, 6, dirty)
+            flags = [
+                int.from_bytes(v, "little")
+                for a, v in records(data)
+                if a == (STORE | DIRTY)
+            ]
+            self.assertEqual(flags, [expected, 0])
+            calls = [addr for addr, v in records(data) if len(v) == 20]
+            self.assertEqual(calls, ([0x1181226C] if expected else []) + [0x118120CC])
+            if expected:
+                self.assertEqual(stores(data)[0x11835DCC], bytes(2))
+            else:
+                self.assertNotIn(0x11835DCC, stores(data))
+
+    def test_reject_corrupt_calls_state_and_lengths(self):
+        data = b"".join(mod_dispatch(*case) for case in dispatch_trials())
+        check_dispatch(data)
+        self.assertEqual(len(list(dispatch_trials())), 1568)
+        call = data.index(struct.pack("<IB", 0x118123E0, 0))
+        for i in (call, call + 5, call + 17, len(data) - 1):
+            damaged = bytearray(data)
+            damaged[i] ^= 1
+            with self.assertRaises(ValueError):
+                check_dispatch(damaged)
+        for bad in (data[:-1], data + b"x"):
+            with self.assertRaises(ValueError):
+                check_dispatch(bad)

@@ -119,3 +119,90 @@ def check_mod_resets(data):
             offset = end
     if offset != len(data):
         raise ValueError("extra TX reset accesses")
+
+
+MODES = (*range(11), 0x105, 0x8000, 0xFFFF)
+DIRTY, LAST = 0x11835ECC, 0x11835ECE
+
+
+def mod_dispatch(seed, previous, mode, dirty):
+    events = bytearray()
+
+    def reg(offset):
+        return seed ^ offset if seed else 0
+
+    def call(target, link, a4=0x1000, b4=0x2000):
+        # Register snapshots at entry, not a claim that every register is used.
+        events.extend(struct.pack("<IB5I", target, 0, a4, b4, 0x3000, link, STACK - 24))
+
+    saved = (
+        (STACK, reg(0x2C), 4),
+        (STACK - 8, reg(0x102C) << 32 | reg(0x1028), 8),
+        (STACK - 16, reg(0x28), 4),
+    )
+    for addr, value, width in saved:
+        access(events, STORE | addr, value, width)
+    access(events, LAST, previous, 2)
+    access(events, 0x118320AE, mode, 2)
+    access(events, DIRTY, dirty, 2)
+    access(events, STORE | LAST, mode, 2)
+    refresh = dirty | int(previous != mode)
+    access(events, STORE | DIRTY, refresh, 2)
+    shift = 70 if seed else 0
+    if mode in (2, 3, 7, 8):
+        b4 = 0x2000
+        if refresh:
+            call(0x11816400, 0x11815C2C)
+            events.extend(cw_init(shift))
+            # Scratch value left by CW setup. The output pointer goes in A4.
+            b4 = struct.unpack("<I", struct.pack("<f", 24000 - 10 * shift))[0]
+        call(0x11816470, 0x11815C32, 0x3000, b4)
+    elif mode == 5:
+        if refresh:
+            call(0x11814AE8, 0x11815C54)
+            for addr in (0x11835ED0, 0x11833428, 0x1183342C):
+                access(events, STORE | addr, 0)
+        call(0x11814980, 0x11815C60, b4=0x3000)
+    elif mode == 6:
+        if refresh:
+            call(0x1181226C, 0x11815C40)
+            access(events, STORE | 0x11835DC4, 0)
+            access(events, STORE | 0x11835DCC, 0, 2)
+            access(events, STORE | 0x11835DD0, 0)
+            access(events, STORE | 0x11835DD4, 0)
+            access(events, STORE | 0x11833208, 0, 8)
+            access(events, STORE | 0x11833210, 0, 8)
+            access(events, STORE | 0x11835DD8, 0)
+        call(0x118120CC, 0x11815C48, b4=0x3000)
+    else:
+        if refresh:
+            side = int(mode in (0, 4))
+            call(0x118126C8, 0x11815C70, side)
+            events.extend(ssb_init(shift, side))
+        call(0x118123E0, 0x11815C7A)
+    access(events, STORE | DIRTY, 0, 2)
+    for slot in reversed(saved):
+        access(events, *slot)
+    return bytes(events)
+
+
+def dispatch_trials():
+    for seed in (0, 0x5A5A5A5A):
+        for previous in MODES:
+            for mode in MODES:
+                for dirty in (0, 1, 2, 0x8000):
+                    yield seed, previous, mode, dirty
+
+
+def check_dispatch(data):
+    offset = 0
+    for case in dispatch_trials():
+        expected = mod_dispatch(*case)
+        end = offset + len(expected)
+        if data[offset:end] != expected:
+            raise ValueError(
+                f"unexpected TX dispatch at seed, previous, mode, dirty = {case}"
+            )
+        offset = end
+    if offset != len(data):
+        raise ValueError("extra TX dispatch accesses")

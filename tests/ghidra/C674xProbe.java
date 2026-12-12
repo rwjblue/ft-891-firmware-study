@@ -135,7 +135,10 @@ public class C674xProbe extends GhidraScript {
         var modResets = new ByteArrayOutputStream();
         executeModResets(modResets);
         Files.write(Path.of(args[19]), modResets.toByteArray());
-        var check = compileSwitch();
+        var dispatch = new ByteArrayOutputStream();
+        executeModDispatch(dispatch);
+        Files.write(Path.of(args[20]), dispatch.toByteArray());
+        var check = compileDispatch(SWITCH, new AddressSet(toAddr(SWITCH), toAddr(0x11803b97)), RESET_CALLS);
         var switches = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeSwitch(check, input, seed, switches);
         Files.write(Path.of(args[14]), switches.toByteArray());
@@ -1303,23 +1306,30 @@ public class C674xProbe extends GhidraScript {
         0x11811958, 0x1181190c, 0x1181180c, 0x118061a4, 0x11813450, 0x11813164,
         0x118111c4, 0x1180a044, 0x1180c100, 0x11815b80, 0x1180b840);
 
-    private C6000PipelineCompiler.Result compileSwitch() throws Exception {
-        var body = new AddressSet(toAddr(SWITCH), toAddr(0x11803b97));
+    private C6000PipelineCompiler.Result compileDispatch(int entry, AddressSet body,
+            Set<Integer> targets) throws Exception {
         var memory = currentProgram.getMemory();
         var saved = new java.util.HashMap<Address, Integer>();
-        // Observe the switch routine's dispatch, not the reset helpers' effects.
-        // All eleven targets return immediately with the incoming B3 intact.
+        // Only in the disposable import. Observe caller dispatch and arguments,
+        // not helper effects: each supplied target returns with the incoming B3 intact.
         try {
-            for (int target : RESET_CALLS) {
+            for (int target : targets) {
                 var at = toAddr(target);
                 var header = toAddr((target & ~31) + 28);
                 saved.put(at, memory.getInt(at));
                 saved.put(header, memory.getInt(header));
-                memory.setInt(header, 0);
+                if (memory.getInt(header) >>> 28 == 14) {
+                    // Dropping a compact header must not change caller or
+                    // initializer instructions earlier in the same packet.
+                    if (body.intersects(header.subtract(28), header)) {
+                        throw new IllegalStateException("Shared compact dispatch packet");
+                    }
+                    memory.setInt(header, 0);
+                }
                 memory.setInt(at, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
                 body.add(at, at.add(3));
             }
-            return compileRoutine(SWITCH, body);
+            return compileRoutine(entry, body);
         } finally {
             for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
         }
@@ -1994,6 +2004,67 @@ public class C674xProbe extends GhidraScript {
                 result.writeBytes(state.inspectConcrete(toAddr(HISTORY), 128));
             }
         }
+    }
+
+    private static final Set<Integer> MOD_CALLS = Set.of(
+        0x11816400, 0x11816470, 0x1181226c, 0x118120cc,
+        0x11814ae8, 0x11814980, 0x118126c8, 0x118123e0);
+
+    private void executeModDispatch(ByteArrayOutputStream result) throws Exception {
+        var body = new AddressSet(toAddr(0x11815b94), toAddr(0x11815c9b));
+        body.add(toAddr(0x11816400), toAddr(0x1181646f)); // CW
+        body.add(toAddr(0x118126c8), toAddr(0x1181277b)); // SSB
+        body.add(toAddr(0x1181226c), toAddr(0x118122a7)); // FM
+        body.add(toAddr(0x11814ae8), toAddr(0x11814b03)); // AM
+        // Execute the initializers. Only the four sample routines return immediately.
+        var schedule = compileDispatch(0x11815b94, body,
+            Set.of(0x11816470, 0x118120cc, 0x11814980, 0x118123e0));
+        int[] modes = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0x105, 0x8000, 0xffff};
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int last : modes) {
+                for (int mode : modes) {
+                    for (int dirty : new int[]{0, 1, 2, 0x8000}) {
+                        var state = initialState(seed, new AddressSet());
+                        state.setShort(toAddr(0x11835ece), (short)last);
+                        state.setShort(toAddr(0x118320ae), (short)mode);
+                        state.setShort(toAddr(0x11835ecc), (short)dirty);
+                        initAudioFloat(state);
+                        state.setShort(toAddr(0x118320be), (short)(seed == 0 ? 0 : 70));
+                        modBlock(schedule, state, result);
+                    }
+                }
+            }
+        }
+    }
+
+    private void modBlock(C6000PipelineCompiler.Result schedule, BytesPcodeExecutorState state,
+            ByteArrayOutputStream result) throws Exception {
+        // Distinct sentinels, not sample buffers. The sample routines are not run.
+        state.setInt(currentProgram.getRegister("A4").getAddress(), 0x1000);
+        state.setInt(currentProgram.getRegister("B4").getAddress(), 0x2000);
+        state.setInt(currentProgram.getRegister("A6").getAddress(), 0x3000);
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+            int pc = schedule.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (MOD_CALLS.contains(pc)) {
+                // Width zero is a call record, followed by arguments, link and SP.
+                for (int j = 0; j < 4; j++) cpu.events.write(pc >>> (8 * j));
+                cpu.events.write(0);
+                for (String reg : List.of("A4", "B4", "A6", "B3", "B15")) {
+                    int arg = state.inspectInt(currentProgram.getRegister(reg).getAddress());
+                    for (int j = 0; j < 4; j++) cpu.events.write(arg >>> (8 * j));
+                }
+            }
+            cpu.step(frame, library);
+        }
+        if (!frame.isBranch() ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+            throw new IllegalStateException("Bad TX modulator dispatch return");
+        }
+        cpu.events.writeTo(result);
     }
 
     private void executeModResets(ByteArrayOutputStream result) throws Exception {

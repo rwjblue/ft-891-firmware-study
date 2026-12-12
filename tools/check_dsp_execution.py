@@ -19,7 +19,7 @@ from tools.dsp_dma_model import check_dma
 from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
-from tools.dsp_mod_model import check_mod_resets
+from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_spi_model import check_spi
 from tools.dsp_stream_model import check_stream
 from tools.dsp_wave_model import check_waves, cosine_table
@@ -455,6 +455,7 @@ def check(image, *, full_spi=False):
         cascades = work / "cascades"
         live = work / "live"
         mod_resets = work / "mod-resets"
+        dispatch = work / "mod-dispatch"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -501,6 +502,7 @@ def check(image, *, full_spi=False):
                 cascades,
                 live,
                 mod_resets,
+                dispatch,
                 "-deleteProject",
             ],
             env=env,
@@ -529,6 +531,7 @@ def check(image, *, full_spi=False):
             cascades,
             live,
             mod_resets,
+            dispatch,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -561,6 +564,7 @@ def check(image, *, full_spi=False):
         check_cascades(cascades.read_bytes(), tables)
         check_live_band(live.read_bytes(), tables)
         check_mod_resets(mod_resets.read_bytes())
+        check_dispatch(dispatch.read_bytes())
         check_waves(ramps.read_bytes(), cosine_table(decoded))
         return enabled
 
@@ -619,6 +623,9 @@ def main():
     )
     print(
         "DSP 02-05 0x11815b80: TX reset and SSB/CW oscillator setup match (15 shifts, 2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11815b94: TX modulator dispatch and setup match (784 calls per seed, 2 seeds)"
     )
     print("DSP 02-05 0x11813164: TX passband setup and three AF resets match (2 seeds)")
     print(
