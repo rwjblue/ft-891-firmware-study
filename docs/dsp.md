@@ -586,7 +586,7 @@ Additional opcode-anchored DSP subsystem entry points mapped in `data/map/DSP-02
 DSP `02-05` splits receive signal processing across two execution tiers bridged by `dsp_audio_frame_ready` (`0x11825c9c`), with TX/RX mode switching polled directly from GPIO0/1 bit 28 (active-low TX line) in `dsp_tx_rx_switch_check` (`0x11803a80` → `dsp_tx_active_flag` `0x11825c86`):
 
 1. **Tier 1 — IF / DMA block ISR (`dsp_isr_int5`, `0x11803b98`, EDMA3CC audio completion):**
-   - `dsp_tx_rx_switch_check` (`0x11803a80`): detects TX ↔ RX transitions and resets RX modules (`dsp_af_delay_ring_reset`, `dsp_af_output_biquad_reset`, `dsp_af_fir_resampler_reset`, `dsp_apf_init`, `dsp_rx_demod_mark_dirty`) or TX modules accordingly.
+   - `dsp_tx_rx_switch_check` (`0x11803a80`): [checks the previous level and mode latch](#executing-the-txrx-switch-check) before dispatching the RX or TX reset calls.
    - `dsp_scope_gain_update` (`0x1180e0d0`): spectrum scope IF tap and gain control (polled via `dsp_scope_is_active` `0x1180e08c` / `dsp_scope_sample_read` `0x1180e0a0`; initialized by `dsp_scope_state_init` `0x1180e500`).
    - `dsp_agc_pwm_output` (`0x118077a0`): converts the computed RX AGC control level to an integer duty cycle and drives **hardware ePWM1** (`dsp_epwm1_set_duty` `0x11814e60`) as the analog RF/IF AGC PWM DAC; AGC state (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
    - `dsp_manual_notch_run` (`0x1180b28c`, init `dsp_manual_notch_init` `0x1180b694`): IF-domain manual notch filter for SSB/CW/RTTY/DATA modes.
@@ -646,6 +646,44 @@ in memory (`stock-binary`, not audio measurements).
   `1.2e-7` relative error. The latter is about one binary32 epsilon.
   After rounding, 95/99 cosine, 98/99 linear and 77/81 EQ entries agree
   exactly. The other nine meet those tolerances, not bit equality.
+
+### Executing the TX/RX switch check
+
+The [probe](../tests/ghidra/C674xProbe.java) runs `dsp_tx_rx_switch_check`
+(`0x11803a80`) separately from the INT5 prefix. Bit 28 of `IN_DATA01` is
+active low: a clear bit produces TX flag 1, a set bit RX flag 0. The
+routine stores this flag at `0x11825c86` on every call. Two comparisons
+control the reset calls:
+
+1. If the previous flag at `0x11825c80` matches and `0x11825c7e` is zero,
+   skip the mode latch entirely. A nonzero `0x11825c7e` forces a recheck,
+   not a reset. Every call clears it and saves the new flag.
+2. Otherwise, compare the mode latch at `0x11825c78` with the new mode.
+   Here **any nonzero value means TX**. Only a mismatch changes the latch
+   and dispatches the corresponding calls.
+
+Both paths reset the AF delay, output biquad and resampler in that order.
+RX then calls APF init and marks demodulation dirty. TX calls passband
+update before the three AF resets, then EQ, processor, CW envelope and
+modulator setup. Both finish with TX baseband init: six calls for RX,
+nine for TX. The probe records each target and substitutes an immediate
+return in the disposable import. It checks the caller's writes and order,
+**not** the reset routines' effects. The caller reads back the TX flag
+after dispatch.
+
+**The mute does not require a transition.** With those returns, every
+TX call writes 480 to `0x11825c9e`, even if it skipped the latch read.
+RX leaves the mute untouched. The [model](../tools/dsp_audio_model.py)
+checks 108 independent calls per seed: four GPIO words and three values
+each for the previous flag, mode latch and recheck. Nonbinary values are
+controls, not observations of normal operation.
+
+A further 18 calls per seed feed the live TX flag and mute into the
+[IF input window](#executing-the-int5-key-and-if-input-window). With
+GP0[9] high throughout, two TX blocks each leave 448 samples muted.
+The first 14 RX blocks consume the remainder and the 15th reads samples.
+This isolates the TX reload from the independent key-level reload below.
+The two schedules share RAM, not a continuous ISR or physical GPIO timing.
 
 ### Executing the INT5 key and IF input window
 
@@ -819,5 +857,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 68 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 70 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 11 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).

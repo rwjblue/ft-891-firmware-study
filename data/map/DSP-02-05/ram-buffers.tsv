@@ -4,11 +4,13 @@ address	size	kind	name	evidence	source	note
 0x11822e1c	3612	ram	dsp_auto_notch_bank1	stock-binary	docs/dsp.md	Auto Notch (DNF) secondary 0xe1c-byte state/filter bank zeroed by dsp_memset in dsp_auto_notch_init.
 0x11823c38	64	ram	dsp_auto_notch_adapt_head	stock-binary	docs/dsp.md	64-byte Auto Notch (DNF) LMS adaptation header zeroed in dsp_auto_notch_init ahead of delay ring.
 0x11823c78	8192	ram	dsp_auto_notch_delay_ring	stock-binary	docs/dsp.md	2048-float Auto Notch (DNF) circular delay line indexed by dsp_auto_notch_ring_idx (& 0x7ff).
-0x11825c78	14	ram	dsp_tx_rx_switch_state	stock-binary	docs/dsp.md	TX/RX GPIO debounce and previous-state fields inside the 0x28-byte 0x11825c78 block (before dsp_tx_active_flag).
-0x11825c88	20	ram	dsp_audio_pipeline_sync_state	cpu	tools/check_dsp_execution.py	INT5 stores GP0[9] at +0 and +2. A falling edge clears +8. The halfword at +16 selects a 32-sample block. Other sync and fade fields not exercised.
+0x11825c78	14	ram	dsp_tx_rx_switch_state	cpu	tools/check_dsp_execution.py	First halfword is the mode latch for reset dispatch (zero RX, nonzero TX), distinct from the previous GPIO sample at +8. Each call clears +2 and mirrors the current TX flag at +4.
+0x11825c7e	2	ram	dsp_tx_rx_recheck	cpu	tools/check_dsp_execution.py	Nonzero forces a mode latch comparison even with no change in GPIO0/1 bit 28. Cleared on every check. Producer not established.
+0x11825c80	2	ram	dsp_tx_rx_previous	cpu	tools/check_dsp_execution.py	Previous active-low TX sample expressed as 0=RX, 1=TX. Compared for exact equality with the new TX flag, then overwritten.
+0x11825c88	20	ram	dsp_audio_pipeline_sync_state	cpu	tools/check_dsp_execution.py	INT5 stores GP0[9] at +0 and +2. A falling edge clears +8. TX dispatch clears the word at +4 and halfword at +10, sets +8 to 1. RX dispatch clears the word at +12. The halfword at +16 selects the block.
 0x11825c8a	2	ram	dsp_key_previous_level	cpu	tools/check_dsp_execution.py	INT5 compares the previous GP0[9] level with the current bit, then stores the current level here even if unchanged.
 0x11825c98	2	ram	dsp_if_block_index	cpu	tools/check_dsp_execution.py	INT5 scales this halfword by 128 to select RX and TX staging cursors. Tested with supplied values 0 through 11.
-0x11825c9e	2	ram	dsp_tx_rx_mute_countdown	cpu	tools/check_dsp_execution.py	IF input mute in samples. INT5 reloads 480 on every low GP0[9] block, then decrements for each zero it writes instead of reading the DMA source.
+0x11825c9e	2	ram	dsp_tx_rx_mute_countdown	cpu	tools/check_dsp_execution.py	IF input mute in samples. TX/RX check reloads 480 on TX. The key window independently reloads 480 on low GP0[9] and spends one per zero it writes instead of reading a DMA sample.
 0x11825ca0	512	ram	dsp_edma_tx_dma_buf	stock-binary	docs/dsp.md	McASP0 transmit sources: two 256-byte blocks starting at 0x11825ca0 and 0x11825da0. The CPU probe checks their addresses, not the audio contents.
 0x11825ea0	512	ram	dsp_edma_rx_scratch_buf	stock-binary	docs/dsp.md	Four 128-byte RX DMA unpack/scratch blocks (0x11825ea0..0x1182609f) used by dsp_isr_int5.
 0x118260a0	1024	ram	dsp_edma_rx_dma_buf	stock-binary	docs/dsp.md	McASP0 receive storage with 512-byte spacing. Each descriptor targets only 256 bytes at 0x118260a0 or 0x118262a0.
