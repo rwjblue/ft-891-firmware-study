@@ -89,6 +89,8 @@ import {
 } from "./build_id.js";
 import {
   buildSafeFlashUi,
+  flashProgress,
+  trackFlashProgress,
   verifiedCatPort,
   classifySelectedMods,
   clearUncertainWrite,
@@ -1746,6 +1748,34 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(formatExpectedDigest("MAIN", "ABCDEF01"), "main:abcdef01");
   assert.equal(formatExpectedDigest("dsp", ""), "");
   assert.throws(() => formatExpectedDigest("bogus", "abcd"), /Unsupported flash target/);
+
+  // The MCU writer resets its progress fraction for same-session readback.
+  for (const target of ["main", "panel"]) {
+    let current;
+    const board = target.toUpperCase();
+    const p = trackFlashProgress(target, (value, label) => { current = { value, label }; });
+    assert.equal(flashProgress(target, "connect").value, null);
+    p.sent([0x40]);
+    assert.deepEqual(current, { value: null, label: `Erasing ${board}…` });
+    p.sent([0x4f]);
+    assert.equal(current.value, null);
+    p.sent(new Uint8Array([0x50, 0, 0, 0, 0, 1, 2]));
+    p.progress(0.5);
+    assert.deepEqual(current, { value: 0.5, label: `Writing ${board} · 50% · 192 / 384 KiB` });
+    p.progress(1);
+    assert.match(current.label, /readback pending/);
+    p.sent([0x4b]);
+    assert.equal(current.value, null);
+    p.sent([0x52]);
+    p.progress(0.25);
+    assert.deepEqual(current, { value: 0.25, label: `Verifying ${board} · 25% · 96 / 384 KiB` });
+    p.progress(1);
+    assert.equal(current.value, null);
+    assert.doesNotMatch(current.label, /Complete/);
+    assert.doesNotThrow(() => trackFlashProgress(target, () => { throw Error(); }).sent([0x40]));
+  }
+  assert.equal(flashProgress("dsp", "write", 0.5).label, "Writing DSP · 50%");
+  assert.doesNotMatch(flashProgress("dsp", "write", 1).label, /readback|Complete/);
 
   // UI callback isolation prevents display throws from aborting serial writes
   const safeUi = buildSafeFlashUi(

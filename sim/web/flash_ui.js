@@ -468,6 +468,54 @@ export function formatExpectedDigest(target, sha256) {
   return `${cleanTarget}:${cleanHash}`;
 }
 
+// Progress is presentation only. Never infer write safety or success from it.
+// The pinned engine reports fractions separately for transfer and readback.
+export function flashProgress(target, phase, fraction = 0) {
+  const board = target.toUpperCase();
+  const waits = {
+    connect: `Connecting to ${board}…`,
+    erase: `Erasing ${board}…`,
+    prepare: `Preparing ${board} transfer…`,
+    checksum: `Checking ${board} checksum · readback pending`,
+    finish: `Finishing ${board} checks…`,
+  };
+  if (waits[phase]) return { value: null, label: waits[phase] };
+  if (fraction >= 1) {
+    return flashProgress(target, phase === "write" && target !== "dsp" ? "checksum" : "finish");
+  }
+  const value = Math.max(0, Math.min(1, fraction));
+  const action = phase === "readback" ? "Verifying" : "Writing";
+  const amount = target === "dsp" ? "" : ` · ${Math.round(value * 384)} / 384 KiB`;
+  const label = `${action} ${board} · ${Math.floor(value * 100)}%${amount}`;
+  return { value, label };
+}
+
+// Only the transport knows when a wait begins, before the first progress
+// callback. Keep this observer separate from the no-write classification.
+export function trackFlashProgress(target, render) {
+  let phase = "connect";
+  function update(next, fraction) {
+    if (next === phase && fraction === undefined) return;
+    phase = next;
+    try {
+      const { value, label } = flashProgress(target, phase, fraction);
+      render(value, label);
+    } catch { /* a broken display must not interrupt the writer */ }
+  }
+  return {
+    sent(bytes) {
+      if (target === "dsp") {
+        if (bytes.length > 1) update("write");
+      } else if (bytes[0] === 0x40) update("erase");
+      else if (phase === "erase" && bytes[0] === 0x4f) update("prepare");
+      else if (bytes[0] === 0x50) update(bytes.length === 6 ? "checksum" : "write");
+      else if (bytes[0] === 0x4b) update("checksum");
+      else if (bytes[0] === 0x52) update("readback");
+    },
+    progress(fraction) { update(phase, fraction); },
+  };
+}
+
 /**
  * Isolate UI callbacks passed to 891flash so a display/DOM exception can never
  * interrupt an in-flight serial write.
@@ -497,7 +545,7 @@ export function buildSafeFlashUi(logFn, progressFn, diagnosticsFn) {
 // Observe actual outgoing bytes, not error text or a report. The only safe
 // MCU prefix after sync is the inquiry sequence. Any other send permanently
 // retires the no-write classification, even if the send itself throws.
-function observeInitialSync(port, target) {
+function observeInitialSync(port, target, progress) {
   let phase = target === "dsp" ? "dsp" : target === "main" || target === "panel" ? "probe" : "unknown";
   let attempts = 0;
   let failure = "";
@@ -510,6 +558,7 @@ function observeInitialSync(port, target) {
     reopen: baud => port.reopen(baud),
     drainTail: (...args) => port.drainTail(...args),
     send(bytes) {
+      try { progress?.sent(bytes); } catch { /* presentation must not interrupt serial I/O */ }
       failure = "";
       if (phase === "inquiries" && bytes.length === 1 && inquiry < inquiries.length && bytes[0] === inquiries[inquiry]) {
         inquiry++;
@@ -555,8 +604,8 @@ async function withWriteLock(action) {
   });
 }
 
-export async function runGuardedFlash(port, record, writer, storage = null) {
-  const sync = observeInitialSync(port, record.target);
+export async function runGuardedFlash(port, record, writer, storage = null, progress = null) {
+  const sync = observeInitialSync(port, record.target, progress);
   if (readUncertainWrite(storage)) throw new Error("Unresolved write in another session.");
   if (!record.dryRun) {
     // A denied or malformed storage read is not evidence that the slot is empty.
@@ -1065,9 +1114,12 @@ function initFlashUi() {
     logEl.scrollTop = logEl.scrollHeight;
   }
 
-  function setProgress(fraction, detail = "") {
-    $("flash-progress").value = Math.max(0, Math.min(1, Number(fraction) || 0));
-    $("flash-progress-label").textContent = detail || `${Math.round((Number(fraction) || 0) * 100)}%`;
+  function setProgress(value, label) {
+    const bar = $("flash-progress");
+    if (value === null) bar.removeAttribute("value");
+    else bar.value = value;
+    bar.setAttribute("aria-valuetext", label);
+    $("flash-progress-label").textContent = label;
   }
 
   function buildContextualModsHref(modId = "") {
@@ -2777,7 +2829,10 @@ function initFlashUi() {
     state.lastDiagnostics = null;
     renderFlashingPlan();
     renderUncertainWriteBanner();
-    setProgress(0, "Starting…");
+    const progress = trackFlashProgress(target, setProgress);
+    setProgress(null, flashProgress(target, "connect").label);
+    if (dryRun) $("flash-run-bar").scrollIntoView({ block: "center", behavior: "instant" });
+    else $("uncertain-write-inline-stop").scrollIntoView({ block: "start", behavior: "instant" });
 
     let transport = null;
     try {
@@ -2793,7 +2848,7 @@ function initFlashUi() {
       // Show our board transition only after cleanup and confirmed success.
       const ui = buildSafeFlashUi((message, level) => {
         if (!message.startsWith("Power OFF")) appendLog(message, level);
-      }, setProgress, report => {
+      }, progress.progress, report => {
         // The pinned engine builds this from explicit protocol fields only.
         // No console text, port identity, backup data or raw responses.
         const digest = state.vendorMeta?.files_sha256?.["flash.js"];
@@ -2820,7 +2875,7 @@ function initFlashUi() {
         if (state.port !== portSnapshot || (!dryRun && !catVerified())) {
           throw new Error("Selected port changed or lost CAT verification. No commands sent.");
         }
-        return runGuardedFlash(transport, record, writer);
+        return runGuardedFlash(transport, record, writer, null, progress);
       };
       const syncFailure = await (dryRun && !navigator.locks ? run() : withWriteLock(run));
       if (syncFailure) {
@@ -2847,12 +2902,12 @@ function initFlashUi() {
       }
       state.lastCompletedBoard = target;
       state.lastCompletedKind = dryRun ? "dry-run" : "flashed";
-      setProgress(1, dryRun ? "Dry Run Handshake Passed (No Write)" : "Complete");
+      setProgress(dryRun ? 0 : 1, dryRun ? "Dry run passed · no write" : "Complete");
       appendLog(dryRun ? "DRY RUN HANDSHAKE PASSED (no firmware written)." : "DONE.", "ok");
     } catch (err) {
       $("chk-dry-run").checked = true;
       const uncertain = Boolean(readUncertainWrite());
-      setProgress($("flash-progress").value, uncertain ? "Stopped · write uncertain" : "Connection failed");
+      setProgress(0, uncertain ? "Stopped · write uncertain" : "Connection failed");
       appendLog(`ERROR — ${err.message || err}`, "err");
     } finally {
       if (transport) {

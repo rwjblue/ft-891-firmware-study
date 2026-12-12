@@ -3849,7 +3849,7 @@ select {
   display: block;
 }
 
-#sync-failure, #board-setup { scroll-margin-top: 7rem; }
+#sync-failure, #board-setup, #uncertain-write-inline-stop { scroll-margin-top: 7rem; }
 #flash-plan-summary { white-space: normal; }
 #live-write-confirm-digest { white-space: normal; overflow-wrap: anywhere; }
 
@@ -4591,8 +4591,11 @@ select {
 }
 
 .flash-progress-flex {
-  flex: 1 1 220px;
+  flex: 1 1 320px;
+  min-width: 0;
 }
+
+#flash-progress-label { overflow-wrap: anywhere; font-weight: 600; }
 
 .flash-progress-wrap progress {
   width: 100%;
