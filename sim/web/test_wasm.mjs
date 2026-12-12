@@ -1550,6 +1550,24 @@ async function testFlashUiGateAndHelpers() {
       verifiedPort: true,
       experimentalEnabled: true,
     };
+    // Manual board selection cannot start half a two-board patch or stock revert.
+    for (const plan of [
+      computeFlashingPlan({ selectedIds: ["dual-tx-meter"] }),
+      computeFlashingPlan({ mode: "stock" }),
+      computeFlashingPlan({ prepared: { boards: { panel: { modified: true } } } }),
+    ]) {
+      assert.ok(plan.requiredBoards.includes("panel"));
+      const paired = { ...ready, requiredBoards: plan.requiredBoards };
+      assert.equal(resolveFlashButtonState(paired).disabled, true);
+      assert.equal(resolveFlashButtonState({ ...paired, dryRun: true }).disabled, false);
+    }
+    if (target === "panel") {
+      const blocked = resolveFlashButtonState(ready);
+      assert.equal(blocked.disabled, true);
+      assert.match(blocked.label, /PANEL writes blocked/);
+      assert.equal(resolveFlashButtonState({ ...ready, dryRun: true }).disabled, false);
+      continue;
+    }
     assert.equal(resolveFlashButtonState(ready).disabled, false);
     const unverified = resolveFlashButtonState({ ...ready, verifiedPort: false });
     assert.equal(unverified.disabled, true);
@@ -1974,7 +1992,7 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(boardSetup(board, { activeOp: {} }), null);
     assert.equal(boardSetup(board, { uncertain: {}, returnFromMain: true }), null);
   }
-  assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT/i);
+  assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT.*PANEL writes are blocked/i);
   assert.match(describeBoardTransition("main", null, true), /PGM switch back RIGHT/i);
 
   // Per-board completion status stays bound to the exact transferred image SHA-256
@@ -2458,7 +2476,9 @@ async function testZipWriterAndBundle() {
     },
     flashingPlan: revertPlan,
   });
+  assert.deepEqual(revertBundle.manifest.flashingPlan.blockedWriteBoards, ["main", "panel", "dsp"]);
   const revertReadme = revertBundle.entries.find((e) => e.name === "README.txt").data;
+  assert.match(revertReadme, /PANEL writes are blocked/);
   assert.doesNotMatch(revertReadme, /ft891flash --\w+ (?!--dry-run )/);
   assert.match(revertReadme, /ft891flash --panel --dry-run PORT firmware\/ft891-panel-0CB-000002\.bin/);
 

@@ -856,6 +856,9 @@ export function buildFirmwareBundleFiles({
   const planSummary = flashingPlan?.steps
     ? {
         requiredBoards: flashingPlan.requiredBoards || [],
+        blockedWriteBoards: flashingPlan.requiredBoards?.includes("panel")
+          ? ["main", "panel", "dsp"]
+          : ["panel"],
         missingRequiredBoards,
         steps: flashingPlan.steps.map((s) => ({
           board: s.board,
@@ -1034,7 +1037,7 @@ export function buildFirmwareBundleFiles({
           "  PANEL (.bin): PGM RIGHT; supply ON, hold BAND+FAST, press PWR/LOCK   [19200 8N2, orange LED]",
           "  DSP   (.dat): PGM RIGHT; hold F+C+PWR/LOCK at power-on (DSP WRITE)   [38400 8N2]",
           "",
-          "Suggested sequence: MAIN -> PANEL -> DSP (PANEL bridges through a working MAIN).",
+          "PANEL writes are blocked, including stock rollback. Do not start a plan requiring PANEL.",
           "Read-only dry-run handshake (writes nothing):",
           ...(plannedWriteKeys.length > 0
             ? plannedWriteKeys.map(
@@ -1044,8 +1047,8 @@ export function buildFirmwareBundleFiles({
                 ([k, info]) => `  ft891flash --${k} --dry-run PORT ${info.file}`
               )),
           "",
-          "STOP after the dry run. MAIN and PANEL verification is still experimental.",
-          "https://github.com/rwjblue/ft-891-firmware-study/issues/190",
+          "STOP after the dry run. It does not verify long readback through MAIN.",
+          "https://github.com/rwjblue/ft-891-firmware-study/issues/215",
           ...(blockedByQuickTune
             ? [
                 "This stack includes quick-tune, whose hardware TX test is blocked pending",

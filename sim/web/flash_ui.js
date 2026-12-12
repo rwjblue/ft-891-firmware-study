@@ -434,6 +434,7 @@ export function resolveBoardRunStatus(runEntry, currentSha256 = "") {
 export function describeBoardTransition(prevBoard, nextBoard, allDone = false) {
   const next = allDone
     ? "For normal operation, restore cabling including the antenna or load with power off. Reconnect DC, turn the supply on and hold PWR/LOCK. Check Menu 18-01 through 18-03."
+    : nextBoard === "panel" ? "Stop here. PANEL writes are blocked; the plan is incomplete."
     : nextBoard ? `Select ${nextBoard.toUpperCase()} and follow its setup steps.` : "";
   if (!next) return "";
   const reset = prevBoard === "main"
@@ -631,6 +632,7 @@ export function isExperimentalFlashingEnabled(search = "") {
  */
 export function resolveFlashButtonState({
   target = "main",
+  requiredBoards = [],
   hasPort = false,
   hasPreparedBoard = false,
   dryRun = true,
@@ -679,6 +681,14 @@ export function resolveFlashButtonState({
       isLiveWrite: false,
       label: `Connect & Dry Run (${boardLabel})`,
       reason: hasPort ? "" : "Select a CAT serial port first",
+    };
+  }
+  if (target === "panel" || requiredBoards.includes("panel")) {
+    return {
+      disabled: true,
+      isLiveWrite: false,
+      label: target === "panel" ? "PANEL writes blocked" : "Plan blocked — requires PANEL",
+      reason: "Only fresh dry runs are available. Long replies through MAIN are unverified.",
     };
   }
   if (!experimentalEnabled) {
@@ -1016,7 +1026,7 @@ function initFlashUi() {
   async function loadFlasherEngine() {
     if (!flasherEnginePromise) {
       flasherEnginePromise = Promise.all([
-        // Do not reuse cached pre-#190 modules after a pin change.
+        // Do not reuse a cached writer after a safety pin change.
         import(`./vendor/891flash/transport.js?ref=${FLASH_891_REF}`),
         import(`./vendor/891flash/flash.js?ref=${FLASH_891_REF}`),
       ])
@@ -1474,8 +1484,8 @@ function initFlashUi() {
     }
   }
 
-  function renderFlashingPlan() {
-    const plan = computeFlashingPlan({
+  function currentFlashingPlan() {
+    return computeFlashingPlan({
       mode: state.mode,
       selectedIds: state.selectedIds,
       customPatches: state.customPatches,
@@ -1483,6 +1493,10 @@ function initFlashUi() {
       prepared: state.prepared,
       radioVersions: state.radioVersions,
     });
+  }
+
+  function renderFlashingPlan() {
+    const plan = currentFlashingPlan();
     state.lastPlan = plan;
 
     const prevTarget = state.target;
@@ -1506,7 +1520,10 @@ function initFlashUi() {
     const doneFlashed = plan.requiredBoards.filter(isBoardFlashed).length;
     const doneDryRun = plan.requiredBoards.filter((b) => Boolean(dryRunStatusFor(b))).length;
     const summaryEl = $("flash-plan-summary");
-    if (totalReq === 0) {
+    if (plan.requiredBoards.includes("panel")) {
+      summaryEl.textContent = "Dry runs only — plan requires PANEL";
+      summaryEl.className = "fw-pill";
+    } else if (totalReq === 0) {
       summaryEl.textContent = "No board writes planned";
       summaryEl.className = "fw-pill ok";
     } else {
@@ -1549,7 +1566,7 @@ function initFlashUi() {
         badge.className = "flash-plan-status";
       }
 
-      $(`plan-reason-${t}`).textContent = step.reason;
+      $(`plan-reason-${t}`).textContent = t === "panel" ? `Dry run only · ${step.reason}` : step.reason;
     }
 
     const banner = $("flash-transition-banner");
@@ -1560,7 +1577,11 @@ function initFlashUi() {
       nextBtn.classList.add("hidden");
       banner.classList.add("hidden");
     } else if (state.lastCompletedBoard && state.lastCompletedKind === "flashed" && isBoardFlashed(state.lastCompletedBoard)) {
-      if (!nextPendingWrite) {
+      if (nextPendingWrite === "panel") {
+        msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, nextPendingWrite, false);
+        nextBtn.classList.add("hidden");
+        banner.classList.remove("hidden");
+      } else if (!nextPendingWrite) {
         msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, null, true);
         nextBtn.classList.add("hidden");
         banner.classList.remove("hidden");
@@ -1886,6 +1907,12 @@ function initFlashUi() {
   }
 
   function updateActionControls() {
+    const requiredBoards = state.lastPlan?.requiredBoards || [];
+    const inquiryOnly = state.target === "panel" || requiredBoards.includes("panel");
+    if (inquiryOnly && !state.activeOp) {
+      $("chk-dry-run").checked = true;
+      $("chk-confirm-erase").checked = false;
+    }
     const dryRun = $("chk-dry-run").checked;
     const liveConfirm = $("chk-confirm-erase").checked;
     const hasPreparedBoard = Boolean(state.prepared?.boards?.[state.target]);
@@ -1907,8 +1934,8 @@ function initFlashUi() {
       "hidden",
       dryRun || !state.experimentalEnabled || unresolvedUncertain || !verified
     );
-    $("chk-dry-run").disabled = locked || !state.experimentalEnabled;
-    $("chk-confirm-erase").disabled = locked || unresolvedUncertain || !verified;
+    $("chk-dry-run").disabled = locked || inquiryOnly || !state.experimentalEnabled;
+    $("chk-confirm-erase").disabled = locked || inquiryOnly || unresolvedUncertain || !verified;
     $("btn-diagnostics").disabled = locked || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
@@ -1926,6 +1953,7 @@ function initFlashUi() {
 
     const btnState = resolveFlashButtonState({
       target: state.target,
+      requiredBoards,
       hasPort: Boolean(state.port),
       verifiedPort: verified,
       hasPreparedBoard,
@@ -2689,12 +2717,13 @@ function initFlashUi() {
   async function executeFlash() {
     const dryRun = $("chk-dry-run").checked;
     const target = state.target;
-    const readback = !dryRun && (target === "main" || target === "panel");
+    const readback = !dryRun && target === "main";
     const verifiedPort = catVerified();
     const board = state.prepared?.boards?.[target] || null;
     const unresolvedUncertain = Boolean(readUncertainWrite());
     const btnState = resolveFlashButtonState({
       target,
+      requiredBoards: currentFlashingPlan().requiredBoards,
       hasPort: Boolean(state.port),
       verifiedPort,
       hasPreparedBoard: Boolean(board),
@@ -2752,7 +2781,7 @@ function initFlashUi() {
         // The pinned engine builds this from explicit protocol fields only.
         // No console text, port identity, backup data or raw responses.
         const digest = state.vendorMeta?.files_sha256?.["flash.js"];
-        state.lastDiagnostics = { ...report, normalModeCatVerified: verifiedPort,
+        state.lastDiagnostics = { ...report, normalModeCatVerified: verifiedPort, catalogRef: FLASH_891_REF,
           engineSha256: /^[a-f0-9]{64}$/.test(digest) ? digest : undefined };
       });
       const record = { target, dryRun, sha256: activeOp.sha256, startedAt: activeOp.startedAt, id: crypto.randomUUID() };
@@ -3331,7 +3360,10 @@ function initFlashUi() {
     }
     try {
       const r = await fetch("./vendor/891flash/meta.json", { cache: "no-cache" });
-      if (r.ok) state.vendorMeta = await r.json();
+      if (r.ok) {
+        const meta = await r.json();
+        if (meta.repo === "rwjblue/891flash" && meta.ref === FLASH_891_REF) state.vendorMeta = meta;
+      }
     } catch {
       /* Record only the catalog ref, not an unverified engine revision. */
     }

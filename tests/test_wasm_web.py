@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -141,7 +142,11 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn("./flash.html", mods_html)
         self.assertIn("./simulator.html", mods_html)
 
-        self.assertIn('src="./flash_ui.js"', flash_html)
+        engine_ref = tomllib.loads((REPO_ROOT / "data/891flash-web.toml").read_text())[
+            "ref"
+        ]
+        for module in ("flash_ui", "catalog", "build_id"):
+            self.assertIn(f'"./{module}.js?ref={engine_ref}"', flash_html)
         self.assertNotIn('src="./app.js"', flash_html)
         self.assertIn("./index.html", flash_html)
         self.assertIn("./mods.html", flash_html)

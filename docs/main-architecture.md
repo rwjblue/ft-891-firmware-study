@@ -87,7 +87,7 @@ MAIN's SCI5 link (`0x21f64`–`0x26480`) is the exact mirror of PANEL's SCI4 pro
 
 With no ready frame, stock MAIN's boot check can time out into the bridge even without a running PANEL application. See the [stock CPU regression and limits of recovery](recovery.md). This does not verify programming on hardware.
 
-- **PANEL firmware-update passthrough bridge (`panel_firmware_passthrough_bridge` `0x26310`):** Reconfigures SCI5 (`panel_sci5_passthrough_init` `0x26410`) and SCI4 (`cat_sci4_passthrough_init` `0x2644a`) to polled 8N2 (`BRR = 0x23`) and bidirectionally forwards raw bytes between the PC USB/CAT port and PANEL while servicing power/watchdog ticks.
+- **PANEL firmware-update passthrough bridge (`panel_firmware_passthrough_bridge` `0x26310`):** Reconfigures SCI5 (`panel_sci5_passthrough_init` `0x26410`) and SCI4 (`cat_sci4_passthrough_init` `0x2644a`) to polled 8N2 (`BRR = 0x23`) and bidirectionally forwards raw bytes between the PC USB/CAT port and PANEL while servicing power/watchdog ticks. Either receive error path goes to `0x263e8`, not back to polling. See [why short replies can work while long ones fail](panel-relay.md).
 
 ## MAIN ↔ DSP command queue (SCI2)
 
