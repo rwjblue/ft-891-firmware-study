@@ -83,7 +83,7 @@ Every claim in the docs and every row in [`data/map/`](../data/map/) uses one of
 | `manual` | Documented directly by the manufacturer (Yaesu Operating/Upgrade Manual or Renesas H8SX/1653 Hardware Manual). | Menu page numbers, version display menus (`18-01`–`18-03`), the 370 H8SX/1653 I/O register addresses and widths. |
 | `stock-binary` | Checked directly against the verified decoded stock image (either via an automated reader/test in `ft891study/` or static disassembly/Ghidra analysis of the exact pinned image). | Menu/function label tables, CW width tables, vector target addresses, inline dispatcher entry points, and Ghidra-analyzed function/RAM identifications. *Static reading of a function establishes its address and control flow, not runtime behavior on a radio.* |
 | `cpu` | Observed by executing code in an H8SX simulator or a bounded [C674x packet schedule](dsp.md#executing-the-command-table-initializer), with explicit initial state and limits. | `cw_request_decision` comparisons, `PANEL` startup display and callsign execution from finished `.SFL` decodes. Does **not** prove physical LCD timing, DSP filtering, or RF behavior. |
-| `bench` | Measured directly on a physical FT-891 with recorded firmware versions, settings, and controls. | Currently **0 rows** across all boards. |
+| `bench` | Measured directly on a physical FT-891 with recorded firmware versions, settings, and controls. | Currently **0 map rows** across all boards. [Patched MAIN observations](bench-2026-12-12.md) do not identify stock symbols. |
 
 ## Glossary
 

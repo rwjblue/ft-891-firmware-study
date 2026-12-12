@@ -161,6 +161,13 @@ function initModsPage() {
     renderAll();
   }
 
+  function radioNote(p) {
+    const note = document.createElement("p");
+    note.className = "small muted";
+    note.textContent = p.radioNote;
+    return note;
+  }
+
   function buildModCard(p) {
     const inPack = state.selectedIds.has(p.id);
     const card = document.createElement("article");
@@ -172,9 +179,9 @@ function initModsPage() {
     summary.textContent = p.summary;
     const status = document.createElement("span");
     status.className = "mod-evidence";
-    status.textContent = p.status === "bench" ? "Radio tested"
-      : p.status === "cpu" ? "Simulator tested only" : "Untested";
+    status.textContent = p.statusLabel;
     card.append(status, title, summary);
+    if (p.radioNote) card.appendChild(radioNote(p));
 
     const notes = [];
     for (const id of p.requires) {
@@ -428,6 +435,18 @@ function initModsPage() {
       host.appendChild(warnBox);
     }
 
+    if (sheet.observations.length) {
+      const notes = document.createElement("div");
+      notes.className = "cheat-footer-box small";
+      notes.textContent = "Radio observations (not full bench passes)";
+      for (const mod of sheet.observations) {
+        const line = document.createElement("p");
+        line.textContent = `${mod.shortName}: ${mod.radioNote}`;
+        notes.appendChild(line);
+      }
+      host.appendChild(notes);
+    }
+
     for (const grp of sheet.groups) {
       const section = document.createElement("div");
       section.className = "cheat-group";
@@ -455,8 +474,7 @@ function initModsPage() {
         modBtn.className = "cheat-mod-tag";
         modBtn.dataset.cheatModId = entry.modId;
         modBtn.dataset.cheatEntryKey = entry.key;
-        modBtn.textContent =
-          entry.status === "untested" ? `${entry.modName} · Untested` : entry.modName;
+        modBtn.textContent = `${entry.modName} · ${entry.evidence}`;
         modBtn.addEventListener("click", () => openModModal(entry.modId, modBtn));
         descWrap.appendChild(modBtn);
 
@@ -489,7 +507,7 @@ function initModsPage() {
     badges.replaceChildren();
     const stBadge = document.createElement("span");
     stBadge.className = `status-badge ${
-      p.status === "bench" ? "badge-bench" : p.status === "cpu" ? "badge-cpu" : "badge-untested"
+      p.status === "bench" ? "badge-bench" : ["cpu", "partial"].includes(p.status) ? "badge-cpu" : "badge-untested"
     }`;
     stBadge.textContent = p.statusLabel;
     badges.appendChild(stBadge);
@@ -520,6 +538,7 @@ function initModsPage() {
 
     const previewHost = $("modal-mod-preview");
     previewHost.replaceChildren();
+    if (p.radioNote) previewHost.appendChild(radioNote(p));
     if (p.hardwareWarning) {
       const warn = document.createElement("div");
       warn.className = "mod-hw-warn small";

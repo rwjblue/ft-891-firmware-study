@@ -6,6 +6,8 @@ This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0
 
 ---
 
+**First [MAIN-only observations](bench-2026-12-12.md) (2026-12-12):** four partial checks, a suspected MULTI issue and a BAND regression on the original file. No complete patch card, verified recovery or stock map promotion.
+
 ## Bench setup checklist
 
 - [ ] FT-891 connected to a stable 13.8 V supply (ideally with an external DMM or power meter to compare against `VDD` ADC calibration).
@@ -120,4 +122,5 @@ After a bench session, turn observations into durable, honest repo updates (trac
 2. **Reconcile simulator deltas:** If real-radio splash time, `[F]` hold thresholds, ADC scaling, or LCD contrast/redraw behavior differs from `sim/core/ft891_board.c`, file or land a calibration fix with a unit test.
 3. **Update `docs/status.md` and `sim/web/catalog.js`:**
    - Read `mise run study progress`, update the live evidence table in `docs/status.md` and run `mise run check`. The report does not edit Markdown.
-   - For each `ft-891-patches` mod that passes its `bench-card.md` on hardware, update its README status in `ft-891-patches`, flip `status: "bench"` / `statusLabel: "Radio Tested"` in [`sim/web/catalog.js`](../sim/web/catalog.js), and prepare the upstream PR to [`fventuri/891flash`](https://github.com/fventuri/891flash).
+   - Record partial checks and problems separately from a complete card. Pin the raw patch JSON SHA-256 in [the catalog](../sim/web/catalog.js); [test records](../sim/web/patch_evidence.js) match both ID and digest. A new artifact starts untested. Do not copy observations or upstream results to it.
+   - Only after the exact patch passes its full card, update its README, record the full result separately from upstream reports and consider an upstream PR to [`fventuri/891flash`](https://github.com/fventuri/891flash).

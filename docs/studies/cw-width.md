@@ -56,6 +56,8 @@ codes plus four out-of-range CAT numbers with NAR both ways. CAT numbers start a
 
 ## Receive-only bench card — still open
 
+The [2026-12-12 patched MAIN trial](../bench-2026-12-12.md) checked CW settings across **band** changes and a restart. It did not test this stock **mode** change or measure audio.
+
 **Have a stock FT-891 on your desk?** You can help answer the open hardware question in about two minutes with **zero transmitting, zero firmware changes, and zero resets**:
 
 1. Record your radio's three installed versions (`18-01 MAIN`, `18-02 DSP`, `18-03 LCD`). Keep band, VFO, and frequency fixed.

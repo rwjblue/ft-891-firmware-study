@@ -141,6 +141,8 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 
 ## Open bench questions (how FT-891 owners can help)
 
+[First physical MAIN trial, 2026-12-12](bench-2026-12-12.md): Shift preview, a numbered favorite, page changes and CW band recall were observed on one patched build. MULTI was inconclusive and the original BAND patch lost MODE SELECT. This does not verify any stock map row, complete patch, recovery path or combination.
+
 See the full staged [Hardware bench verification playbook](bench-playbook.md) (tracked in [#102](https://github.com/rwjblue/ft-891-firmware-study/issues/102)) for the zero-flash stock baseline, `891flash` recovery check, incremental patch bench order, and `bench` evidence promotion workflow. No firmware modification is needed for our highest-value hardware question:
 
 1. **CW WIDTH across a mode change (receive-only, stock firmware):** Does changing `CW → SSB → CW` on the same band and VFO keep both the displayed CW WIDTH number *and* the actual received audio passband? Follow the 2-minute [receive-only bench card](studies/cw-width.md#receive-only-bench-card--still-open) and share your observations in a GitHub issue.

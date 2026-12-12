@@ -6,6 +6,8 @@
  * Clean-room MIT implementation.
  */
 
+import { PATCH_BY_ID } from "./catalog.js";
+
 export const KEY_IDS = Object.freeze({
   MULTI_PUSH: 0,
   F: 1,
@@ -309,7 +311,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: hasModeKeys
           ? "Opens the Mode picker — Per-Mode Soft Keys automatically swaps your [A]/[B]/[C] labels for the new mode."
           : "Holds [BAND/MODE] for 1.2s to open the Mode picker.",
-        gesture: "Click Mode, spin MULTI to pick USB/CW/DATA, then push MULTI to select.",
+        gesture: "Click Mode, then turn the main dial to select a mode.",
         modEnhanced: hasModeKeys,
       };
 
@@ -368,7 +370,9 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: (() => {
           const notes = [];
           if (hasIdleMulti) {
-            notes.push("Idle turn adjusts IF Width · [F]+turn dials live HF SSB TX Power with auto-save.");
+            notes.push("In the simulator: idle turn adjusts IF Width · [F]+turn dials live HF SSB TX Power with auto-save.");
+            const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
+            if (warning) notes.push(warning);
           }
           if (hasProfiles) {
             notes.push("Inside [F]+[QMB] Profiles: turn to pick P1–P4, push to load, hold ~1s to save.");

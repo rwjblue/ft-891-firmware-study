@@ -785,15 +785,15 @@ function renderPresetAndChecklist(noteMsg = "") {
     });
     const txt = document.createElement("span");
     txt.textContent = p.shortName;
-    if (p.hardwareWarning) {
-      txt.append(document.createElement("br"), p.hardwareWarning);
+    if (p.hardwareWarning || p.radioNote) {
+      txt.append(document.createElement("br"), p.hardwareWarning || p.radioNote);
       txt.className = "patch-warning";
     }
     left.append(cb, txt);
 
     const tag = document.createElement("span");
     tag.className = "patch-check-tag " + (p.status === "bench" ? "tag-franco" : "tag-rwj");
-    tag.textContent = p.status === "bench" ? "Radio Tested" : "Sim Only";
+    tag.textContent = p.statusLabel;
 
     lbl.append(left, tag);
     list.appendChild(lbl);

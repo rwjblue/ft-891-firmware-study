@@ -8,6 +8,7 @@
  */
 
 import { PATCH_BY_ID, PATCH_CATALOG, canonicalOrderPatchIds } from "./catalog.js";
+import { patchEvidence } from "./patch_evidence.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -195,7 +196,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
   },
   "menu-favorites": {
     caption:
-      "[F]+[A]/[B]/[C] open 3 rebindable Menu/F-LIST favorites. First-use defaults: 04-01 KEYER TYPE, 16-01 HF SSB PWR (SSB only — does not follow current mode; CW/DATA/FM use 16-03), and 11-07 SSB BFO.",
+      "[F]+[A]/[B]/[C] recall Menu/F-LIST favorites. Numbered items open highlighted; push MULTI to edit. First-use defaults: 04-01 KEYER TYPE, 16-01 HF SSB PWR (SSB only — does not follow current mode; CW/DATA/FM use 16-03), and 11-07 SSB BFO.",
     stock: {
       menuRows: [
         { num: "16-01", label: "HF SSB PWR", val: "50W", selected: true },
@@ -208,14 +209,14 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
       topRightAccent: "cyan",
       banner: "16-01 HF SSB PWR  50W",
       bannerAccent: "cyan",
-      subLine: "Opens 16-01 directly · rebindable",
+      subLine: "16-01 highlighted · push MULTI to edit",
       softKeys: ["KEY", "PWR", "BFO"],
       softKeyAccent: "cyan",
     },
   },
   "idle-multi": {
     caption:
-      "RX only: plain MULTI adjusts IF Width when idle; [F]+turn MULTI edits & saves 16-01 HF SSB PWR by default (SSB only — does not follow current mode; HF AM is 16-02, HF CW/RTTY/DATA/FM is 16-03). Both dials are rebindable.",
+      "In simulated RX, plain MULTI adjusts IF Width when idle; [F]+turn MULTI edits & saves 16-01 HF SSB PWR by default (SSB only — does not follow current mode; HF AM is 16-02, HF CW/RTTY/DATA/FM is 16-03). Both dials are rebindable.",
     stock: {
       topLeft: "USB  VFO-A",
       topRight: "IDLE",
@@ -982,19 +983,19 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
     {
       group: "Controls & Shortcuts",
       key: "[F] + [A] / [B] / [C]",
-      desc: "Opens 3 custom Menu or F-LIST favorites (defaults: 04-01 Keyer Type, 16-01 HF SSB Power [SSB only; CW/DATA use 16-03], 11-07 SSB BFO). Rebind: hold [A]/[B]/[C] ~1 s on a Menu item, or [F]+[A]/[B]/[C] in F-LIST.",
+      desc: "Recalls a favorite. Push MULTI to edit a highlighted Menu item (defaults: 04-01 Keyer Type, 16-01 HF SSB Power [SSB only; CW/DATA use 16-03], 11-07 SSB BFO). Rebind: hold [A]/[B]/[C] ~1 s on a Menu item, or [F]+[A]/[B]/[C] in F-LIST.",
     },
   ],
   "idle-multi": [
     {
       group: "Controls & Shortcuts",
       key: "Turn MULTI (idle RX)",
-      desc: "Adjusts IF Width when MULTI has no active job. Rebind: hold MULTI ~1 s on an adjustable item.",
+      desc: "In simulation, adjusts IF Width when MULTI has no active job. Rebind: hold MULTI ~1 s on an adjustable item.",
     },
     {
       group: "Controls & Shortcuts",
       key: "[F] + turn MULTI",
-      desc: "Adjusts 16-01 HF SSB Power live in RX (SSB slot only; CW/DATA use 16-03). Rebind: [F] + push MULTI on an editable Menu (01-01..16-23) or F-LIST item.",
+      desc: "In simulation, adjusts 16-01 HF SSB Power live in RX (SSB slot only; CW/DATA use 16-03). Rebind: [F] + push MULTI on an editable Menu (01-01..16-23) or F-LIST item.",
     },
   ],
   "softkey-pages": [
@@ -1055,13 +1056,6 @@ export const CHEAT_SHEET_GROUPS = Object.freeze([
   "CAT & PC",
 ]);
 
-function evidenceLabelForMod(mod) {
-  if (!mod) return "";
-  if (mod.status === "bench") return "Radio-Tested";
-  if (mod.status === "cpu") return "Sim-Tested";
-  return "Untested";
-}
-
 function wrapHangingLines(text, firstPrefix, contPrefix, maxCol = 78) {
   const words = String(text || "").split(/\s+/).filter(Boolean);
   if (words.length === 0) return [firstPrefix.trimEnd()];
@@ -1083,15 +1077,18 @@ function wrapHangingLines(text, firstPrefix, contPrefix, maxCol = 78) {
 /**
  * Build grouped operator cheat-sheet rows for an exact set of mod IDs.
  */
-export function buildOperatorCheatSheet(modIds) {
+export function buildOperatorCheatSheet(modIds, patchMetas = null) {
   const ordered = canonicalOrderPatchIds(modIds || [], { includeNonSimulatable: true });
   const buckets = new Map(CHEAT_SHEET_GROUPS.map((g) => [g, []]));
   const warnings = [];
+  const observations = [];
   for (const id of ordered) {
     const mod = PATCH_BY_ID[id];
-    if (mod?.hardwareWarning) {
-      warnings.push({ modId: id, modName: mod.shortName || id, text: mod.hardwareWarning });
-    }
+    const result = patchMetas ? patchEvidence(id, patchMetas[id]?.sha256) : mod;
+    // Keep independent restrictions (e.g. Quick Tune) even without a receipt.
+    const warning = result.hardwareWarning || (mod.status !== "issue" && mod.hardwareWarning);
+    if (warning) warnings.push({ modId: id, modName: mod.shortName, text: warning });
+    if (result.radioNote) observations.push({ id, shortName: mod.shortName, radioNote: result.radioNote });
     const rows = MOD_CHEAT_SHEET_ENTRIES[id] || [];
     for (const row of rows) {
       const grp = buckets.has(row.group) ? row.group : "Controls & Shortcuts";
@@ -1099,8 +1096,8 @@ export function buildOperatorCheatSheet(modIds) {
         modId: id,
         modName: mod?.shortName || id,
         boards: mod?.boards || [],
-        status: mod?.status || "unknown",
-        evidence: evidenceLabelForMod(mod),
+        status: result.status,
+        evidence: result.statusLabel,
         key: row.key,
         desc: row.desc,
       });
@@ -1112,7 +1109,7 @@ export function buildOperatorCheatSheet(modIds) {
       groups.push({ group, entries });
     }
   }
-  return { modIds: ordered, groups, warnings };
+  return { modIds: ordered, groups, warnings, observations };
 }
 
 /**
@@ -1122,6 +1119,7 @@ export function buildOperatorCheatSheet(modIds) {
 export function formatCheatSheetText(
   modIds,
   {
+    sheet = buildOperatorCheatSheet(modIds),
     buildCode = "",
     buildDate = "",
     shareUrl = "",
@@ -1130,7 +1128,6 @@ export function formatCheatSheetText(
     embeddedBuildVersion = null, // truthy object/string if embedded in MAIN, false if explicitly off, null if unknown
   } = {}
 ) {
-  const sheet = buildOperatorCheatSheet(modIds);
   const customList = Array.isArray(customPatchNames) ? customPatchNames.filter(Boolean) : [];
   const lines = [
     "FT-891 Open Firmware — Operator Quick-Reference Guide",
@@ -1203,6 +1200,14 @@ export function formatCheatSheetText(
     lines.push("");
   }
 
+  if (sheet.observations.length) {
+    lines.push("RADIO OBSERVATIONS (not full bench passes)");
+    for (const mod of sheet.observations) {
+      lines.push(...wrapHangingLines(`${mod.shortName}: ${mod.radioNote}`, "- ", "  "));
+    }
+    lines.push("");
+  }
+
   if (sheet.warnings.length > 0) {
     lines.push("SAFETY & HARDWARE RESTRICTIONS");
     lines.push("------------------------------");
@@ -1216,8 +1221,7 @@ export function formatCheatSheetText(
     lines.push(grp.group);
     lines.push("-".repeat(grp.group.length));
     for (const entry of grp.entries) {
-      const suffix = entry.status === "untested" ? " · Untested" : "";
-      const tag = `[${entry.modName}${suffix}]`;
+      const tag = `[${entry.modName} · ${entry.evidence}]`;
       lines.push(`  ${entry.key}`);
       lines.push(...wrapHangingLines(`${entry.desc} ${tag}`, "    ", "    "));
     }

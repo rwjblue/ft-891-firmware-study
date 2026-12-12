@@ -104,6 +104,11 @@ sets up a filter on 40 meters, switches to 20 meters and comes back. On
 20 meters it checks that the 40 meter settings didn't follow us. Back on
 40 meters it checks that our filter settings survived.
 
+On [one patched FT-891](bench-2026-12-12.md), the operator saw each CW
+band recall its own DNR and WIDTH settings on 20 and 40 meters, even
+after a restart. That checks the settings, not the audio passband or
+what stock firmware does when you change modes on the same band.
+
 Skipping that reset can also restore a transmit frequency offset. Service
 alignment depends on the reset, too. Before testing a change on a radio,
 [patch authors](patch-workflow.md) check the other callers and write down
