@@ -60,8 +60,8 @@ GPIO6/7 bit 24 set and clear writes, starting with set. It compares the
 channel 1 (TX) progress value to the saved value, then checks channel 0 (RX). A
 changed count needs no action beyond saving it. An unchanged count causes
 an EDMA pending-register read, a clear write only if the corresponding
-bit is pending, then a transfer-enable and error-clear sequence regardless
-of that bit. TX uses bit 1, RX bit 0. The probe crosses all four progress
+bit is pending, then [secondary-event and missed-event clears](#executing-mcasp0-stream-startup)
+regardless of that bit. TX uses bit 1, RX bit 0. The probe crosses all four progress
 patterns with all four pending masks over 16 more ticks per trial.
 
 **Boundary:** Both trials run with two register seeds. The check compares
@@ -120,6 +120,55 @@ is draining, so the probe moves its return five idle cycles later in the
 disposable import. It stops INT5 before `dsp_tx_rx_switch_check`, allowing
 two idle cycles for the last store. No audio processing, vector dispatch,
 interrupt return or cycle timing is inferred.
+
+### Executing McASP0 stream startup
+
+The [probe](../tests/ghidra/C674xProbe.java) runs `dsp_mcasp0_edma_start`
+(`0x1180f9c0`) through the [DMA setup](#executing-audio-dma-setup-and-the-int5-prefix)
+and the final register restore. It routes EDMA event 8 to INT5 and McASP0
+event 61 to INT8. IER goes from `0x50` to `0x170`. Both FIFO controls go
+from `0x101` to `0x10101`. Serializer 0 receives and serializer 1 transmits.
+
+**What is on the serial link?** The register writes request two 32-bit
+slots per frame, MSB first, with no one-bit delay. Both masks select 24
+bits. Receive format `0xd7f2` rotates right by eight and pads from bit 23;
+transmit format `0x80f6` rotates right by 24 and pads with zeros. Both
+frame controls are `0x111`. ACLKXCTL ends at `0x80`: synchronous operation
+with an external bit clock. The transmit side supplies the frame and bit
+clock to both sections, with an external falling-edge frame start. See
+[SPRUH80C](https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf), pp. 1071–1074 and 1084–1087.
+
+That gives **64 serial clocks per frame**, consistent with the
+[CS4270 request](#executing-the-cs4270-startup-writes). At one EDMA word
+per slot, each 64-word descriptor covers 32 frames. Neither agreement
+establishes clock frequency, lock or measured audio throughput.
+
+**The watchdog does not enable transfers.** The [C6746 register tables](https://www.ti.com/lit/ds/symlink/tms320c6746.pdf)
+(pp. 98–100, 135–138) distinguish three region 1 registers. Startup uses
+all three. The INT4 watchdog uses only the first of these:
+
+| EDMA3CC offset | Role in the executed paths |
+| --- | --- |
+| `+0x2240` SECR | Write the channel bit to clear a secondary event, then update EMCR at `+0x308`. Startup checks channels 0 then 1; INT4 checks 1 then 0. |
+| `+0x2230` EESR | Enable channel events after those clears. Not the completion interrupt register. |
+| `+0x2260` IESR | Enable completion interrupts during the earlier channel requests. |
+
+**Where can startup wait?** The DSP polls the global control bits as it
+releases the high-frequency clock dividers, serializers, state machines
+and frame syncs. The probe returns the values just written. Separately,
+startup waits for XSTAT bit 5 to **clear** twice: before the SECR/EESR
+sequence and after serializer release. The [check](../tools/dsp_stream_model.py)
+compares 343 accesses with immediate clear and 348 with repeated set bits
+under each of two register seeds. All other peripheral reads use ordinary
+memory, including reads of clear registers. No hardware response is implied.
+
+**Scheduling limits:** The compiler cannot nest the descriptor calls or
+schedule `MPY32`. At the nested call the probe runs the DMA schedule with
+the caller's stack and return address. For each FIFO multiply it executes
+the original instruction's SLEIGH operations separately at issue, checking
+both operands and the product are 1. It makes no latency claim. The probe
+switches to the stock restore after the final call's five idle cycles as
+in the UART task. Temporary changes exist only in the disposable import.
 
 ### Executing McASP0 reset and INT8
 
@@ -642,7 +691,7 @@ sample rate, milliseconds or RF keying quality from these counts.
 
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
-- **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_enable_transfer`, `edma3_enable_evt_intr`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
+- **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_clear_channel_events`, `edma3_enable_channel_event`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
 - **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_sinf`, `c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `c6xabi_frexp_d`, `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
 
 ## Near-data `.bss` layout (`ram-bss.tsv`, `0x11835d28`–`0x11835edf`)
