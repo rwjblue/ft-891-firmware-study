@@ -1036,6 +1036,15 @@ function testBuildVersionSpecAndDecoder() {
     assert.ok(found && found.bitIndex === bit, `missing golden catalog bitIndex ${bit} for ${id}`);
   }
 
+  const spec = fs.readFileSync(path.join(__dirname, "../../docs/build-version-spec.md"), "utf8");
+  assert.deepEqual(
+    spec.split("\n").filter((line) => /^\| `\d+` \| `[\w-]+` \| `\d{4}-/.test(line)),
+    [...PATCH_CATALOG]
+      .sort((a, b) => a.bitIndex - b.bitIndex)
+      .map(({ bitIndex, id, addedDate }) => `| \`${bitIndex}\` | \`${id}\` | \`${addedDate}\` |`),
+    "Update the registry in docs/build-version-spec.md when changing the catalog"
+  );
+
   // Crockford Base32 encoding + normalization (i/l -> 1, o -> 0, case-insensitive)
   assert.equal(encodeCrockford(0, 3), "000");
   assert.equal(encodeCrockford(31, 1), "Z");

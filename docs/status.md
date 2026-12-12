@@ -23,7 +23,7 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 A local verification run with both dispatcher widths found 144 MAIN calls and 142 recognized switches. MAIN returned 1,352 functions and PANEL 168, with no halt markers. DSP returned 277, **one truncated** at `0x1180c240`. Naming coverage is independent of these checks.
 
-The table below uses historical snapshots. They counted returned output even when Ghidra stopped at bad data or an unimplemented operation. New exports report those functions separately as `truncated` and retain their partial output. MAIN now checks a 144th inline call (`0xd99c` → `0x2a6ac`, 16-bit selector); PANEL `0x001a00` is a fixture boundary, not a function seed.
+The table and board naming summaries below use historical snapshots. They counted returned output even when Ghidra stopped at bad data or an unimplemented operation. New exports report those functions separately as `truncated` and retain their partial output. MAIN now checks a 144th inline call (`0xd99c` → `0x2a6ac`, 16-bit selector); PANEL `0x001a00` is a fixture boundary, not a function seed.
 
 | Metric | MAIN 01-10 (H8SX/1653) | PANEL 01-01 (H8SX/1653) | DSP 02-05 (TI C674x) |
 | --- | ---: | ---: | ---: |
@@ -63,11 +63,11 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 
 | Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **MAIN 01-10** | 373 | 2,280 | 129 | 0 | 35\* | 2,817 |
-| **PANEL 01-01** | 373 | 416 | 49 | 0 | 1\* | 839 |
+| **MAIN 01-10** | 373 | 2,280 | 129 | 0 | 35 | 2,817 |
+| **PANEL 01-01** | 373 | 416 | 49 | 0 | 1 | 839 |
 | **DSP 02-05** | 52 | 683 | 0 | 0 | 0 | 735 |
 
-*\*Every verified stock symbol previously imported from `fventuri/891flash` has been promoted to `stock-binary`. The remaining `upstream` rows are 28 MAIN community patch allocations/bounds outside stock firmware (20 patch caves in erased flash `0x2f130`–`0x2fe00`, 7 patch-scratch RAM buffers `0xff6200`/`0xff8f00`–`0xff8f20`, 1 heuristic RAM bound `0xff8e37`), 7 inherited MAIN `upstream`-named rows (`display_task`, `mode_change_task`/`mode_change_call`, `frequency_tx_task`, `dial_motion_flags`, `main_dial_counter`/`dial_shadow_reference`) whose upstream labels differ from verified stock behavior documented in [MAIN core architecture](main-architecture.md), and 1 PANEL patch-cave placement (`0xc640`).*
+*Every verified stock symbol previously imported from `fventuri/891flash` has been promoted to `stock-binary`. The remaining `upstream` rows are 28 MAIN community patch allocations/bounds outside stock firmware (20 patch caves in erased flash `0x2f130`–`0x2fe00`, 7 patch-scratch RAM buffers `0xff6200`/`0xff8f00`–`0xff8f20`, 1 heuristic RAM bound `0xff8e37`), 7 inherited MAIN `upstream`-named rows (`display_task`, `mode_change_task`/`mode_change_call`, `frequency_tx_task`, `dial_motion_flags`, `main_dial_counter`/`dial_shadow_reference`) whose upstream labels differ from verified stock behavior documented in [MAIN core architecture](main-architecture.md), and 1 PANEL patch-cave placement (`0xc640`).*
 
 ## Subsystem comprehension matrix
 
@@ -130,7 +130,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 | **Menu-item side effects & TX power clamping (`menu_items`)** | MAIN 01-10 | [`c/menu_items.c`](../c/menu_items.c) | Not installed (behavioral model only) | 1,224 differential H8SX stock-binary vectors (`11,718 B`, `04-01`, `11-07`, `16-01`–`16-06`, region tables, effective power, 10 W tuner cap) | Untested on hardware |
 | **Cross-board MAIN → PANEL `0x20` frame (`panel_frame20`)** | MAIN 01-10 + PANEL 01-01 | [`c/panel_frame20.c`](../c/panel_frame20.c) | Not installed (behavioral model only) | 144 differential H8SX vectors (96 MAIN `212 B` + 48 PANEL `1,246 B`, diff suppression, 400-byte RX ring wrap, `draw_operating_screen` hook order) | Untested on hardware |
 | **VFO loaders, A/B copy & band select (`vfo_band_copy`)** | MAIN 01-10 | [`c/vfo_band_copy.c`](../c/vfo_band_copy.c) | Not installed (behavioral model only) | 176 differential H8SX stock-binary vectors (`964 B`, loaders, 90-byte copiers, A→B/B→A guards, `vfo_select_band` & 2-bit stack cycling) | Untested on hardware |
-| **Patched-image H8SX stack simulator (`patch_sim`)** | MAIN 01-10 + PANEL 01-01 | [`ft891study/patchsim.py`](../ft891study/patchsim.py) | Composes stacked `patch.toml` regions onto full 384 KiB images | Synthetic 3-patch H8SX proof + full patched-stock MAIN/PANEL execution (`ER7` stack balance, ordered PANEL draw callbacks, collision checks) | Untested on hardware |
+| **Patched-image H8SX stack simulator (`patch_sim`)** | MAIN 01-10 + PANEL 01-01 | [`ft891study/patchsim.py`](../ft891study/patchsim.py) | Composes stacked `patch.toml` regions onto full 384 KiB images | Synthetic 4-patch H8SX proof + full patched-stock MAIN/PANEL execution (`ER7` stack balance, ordered PANEL draw callbacks, collision checks) | Untested on hardware |
 | **PANEL startup display (baseline + `N1RWJ`)** | PANEL 01-01 | [`c/panel_boot_h8.c`](../c/panel_boot_h8.c), [`panel_title_h8.c`](../c/panel_title_h8.c), [`panel_legend_h8.c`](../c/panel_legend_h8.c), [`panel_tiles_h8.c`](../c/panel_tiles_h8.c), [`panel_indicator_h8.c`](../c/panel_indicator_h8.c) | 366 distinct stock executable byte positions replaced across baseline (76 B) + callsign (364 B); 0 added allocation ([`data/reconstruction.toml`](../data/reconstruction.toml)) | Installed execution from finished `.SFL` decodes in H8 sim (364 service records, 70 secondary messages, 2 initialized startups per variant) | Untested on hardware |
 
 ## Open bench questions (how FT-891 owners can help)
@@ -143,4 +143,5 @@ See the full staged [Hardware bench verification playbook](bench-playbook.md) (t
 ## Keeping this page and `data/progress/` honest
 
 - `data/progress/*.toml` snapshots are refreshed at **significant milestones** (such as completing a subsystem or a large naming batch), not on every small map PR, so concurrent PRs do not conflict on snapshot files.
+- The evidence table uses live map counts, not snapshot counts. `mise run check` compares it to the map; update it when a row is added, removed or changes evidence.
 - `mise run study progress` automatically tells you whether each snapshot matches the current map digest or comes from an earlier milestone. See [Refreshing public progress snapshots](ghidra-decomp.md#refreshing-public-progress-snapshots) for the one-line update command.

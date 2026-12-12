@@ -2,7 +2,11 @@
 
 This guide connects the Yaesu FT-891's front-panel controls and numbered menu items to the three processors inside the radio (**MAIN `01-10`**, **PANEL/LCD `01-01`**, and **DSP `02-05`**) for Yaesu's December 2022 firmware package.
 
-**How the three boards divide the work:** **PANEL** (shown as `LCD` in menu `18-03`) scans front-panel keys, rotary encoders, and ADC channel `AN0`, drives LEDs/PWM illumination, and renders MAIN's screen payloads to the 160×48 LCD ([PANEL 01-01 firmware](../panel.md)); **MAIN** holds your radio settings, VFOs, and menus and queues control requests for **DSP**; **DSP** performs audio and RF signal processing. See [Radio architecture & ecosystem](../architecture.md) for processor details.
+[PANEL](../panel.md) (`18-03 LCD`) reads keys, encoders and ADC channel `AN0`,
+drives the LEDs and backlight, and draws the 160×48 display. MAIN keeps the
+VFOs, menus and settings and sends requests to DSP for signal processing.
+[Follow a filter change](../how-the-radio-works.md) or look up the
+[processor details](../architecture.md).
 
 **Checking your radio's versions:** Hold `F` to enter the numbered menu and check `18-01 MAIN`, `18-02 DSP`, and `18-03 LCD`. This study targets the December 2022 release (`MAIN 01-10`, `DSP 02-05`, `LCD/PANEL 01-01`).
 

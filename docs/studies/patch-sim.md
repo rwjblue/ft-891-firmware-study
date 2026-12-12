@@ -1,6 +1,9 @@
 # Patched-image H8SX stack simulation (`patch_sim`)
 
-This harness bridges static stock-firmware verification (`c/*.c` differential models) and real firmware patch stacks (`patch.toml` + `891flash` `.patch.json`). Rather than executing patches in isolation against mock stubs, [`ft891study/patchsim.py`](../../ft891study/patchsim.py) composes one or more patches onto a full 384 KiB decoded stock **MAIN `01-10`** and/or **PANEL `01-01`** binary (or a self-contained synthetic H8SX binary) and executes the **patched stock bytes and linked caves at their true flash addresses** in `h8300-elf-run --h8300sx`.
+[`ft891study/patchsim.py`](../../ft891study/patchsim.py) applies one or more
+patches to a decoded 384 KiB MAIN `01-10` or PANEL `01-01` image, or both.
+`h8sx_elf_run` then executes the patched instructions and new code at their
+flash addresses. You can also run a synthetic image without firmware.
 
 ## What it checks
 
@@ -11,6 +14,6 @@ This harness bridges static stock-firmware verification (`c/*.c` differential mo
 ## Verification
 
 - **Engine & CLI:** [`ft891study/patchsim.py`](../../ft891study/patchsim.py), [`mise/tasks/test-patch-sim`](../../mise/tasks/test-patch-sim), [`tests/h8/patch_sim/README.md`](../../tests/h8/patch_sim/README.md).
-- **Synthetic H8SX proof:** `mise run test-patch-sim -- --synthetic` verifies a 4-patch stack (3 `patch.toml` patches + 1 `.patch.json` overlay) end-to-end with zero firmware required (using the built-in MIT `h8sx_elf_run` runner).
+- `mise run test-patch-sim --synthetic` runs three `patch.toml` patches and one `.patch.json` overlay together on the built-in `h8sx_elf_run` simulator.
 - **Offline CI coverage:** [`tests/test_patch_sim.py`](../../tests/test_patch_sim.py) (`mise run check`) verifies `patch.toml` and `.patch.json` parsing, `expect`-byte mismatch rejection, `requires`/`conflicts`, RAM/FRAM allocation overlap rejection, mixed flash overlap & non-erased byte rejection, and stub protection.
 - **Hardware status:** `bench = 0` (simulated only).

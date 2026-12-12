@@ -194,7 +194,7 @@ All referenced PANEL display lookup tables, descriptors, bitmap fonts, and LCD a
 
 ## Open / unnamed functions
 
-Every one of the **169** functions in `decomp/PANEL-01-01/functions.tsv` (the 160 baseline functions plus the 9 called indirect glyph renderers listed below) is named in the PANEL map (`data/map/PANEL-01-01.tsv` plus the topic tables under `data/map/PANEL-01-01/`). **0 functions in `functions.tsv` remain unnamed.**
+The [historical snapshot](status.md#board-by-board-summary) named 169 entries including the nine indirect glyph renderers below. New analysis treats `0x001a00` as a fixture boundary, not a function seed. Use `mise run study progress` for snapshot provenance and the current map counts.
 
 For completeness, two categories of code outside the baseline 160 `functions.tsv` entries were also observed in the binary:
 - **Indirect glyph renderers (`0x50ae`–`0x5809`):** Invoked via `jsr @er3` from `render_text_loop` (`0x585a`) and `render_frequency_digits` (`0x4b04`). The nine called entry points (`0x50ae`, `0x50e0`, `0x523a`, `0x52ea`, `0x539a`, `0x54d0`, `0x557a`, `0x5670`, `0x5764`) are named in `data/map/PANEL-01-01/display.tsv` so Ghidra decompiles them directly.

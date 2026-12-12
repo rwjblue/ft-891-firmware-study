@@ -1,6 +1,6 @@
 # Cross-board MAIN `01-10` → PANEL `01-01` command `0x20` operating-frame simulation (`panel_frame20/`)
 
-Differentially tests [`c/panel_frame20.c`](../../../c/panel_frame20.c) against **212 bytes** of stock **MAIN `01-10`** and **1,246 bytes** of stock **PANEL `01-01`** machine code executed in GNU H8 simulator (`h8300-elf-run --h8300sx`).
+Differentially tests [`c/panel_frame20.c`](../../../c/panel_frame20.c) against **212 bytes** of stock **MAIN `01-10`** and **1,246 bytes** of stock **PANEL `01-01`** machine code executed in the built-in H8SX simulator.
 
 ## What is executed (real stock H8SX bytes)
 
@@ -33,10 +33,10 @@ In addition, [`panelframe20sim.py`](../../../ft891study/panelframe20sim.py) veri
 
 ```bash
 # Full cross-board H8SX differential comparison:
-mise -E h8 -E sim run test-panel-frame20 \
-  -- --main /path/to/AH065_M_V0110.bin --panel /path/to/AH065_P_V0101.bin
+mise run test-panel-frame20 \
+  --main /path/to/AH065_M_V0110.bin --panel /path/to/AH065_P_V0101.bin
 
 # Offline host C + Python harness checks (no firmware required):
 mise run test-c
-mise run test-python
+mise run test
 ```

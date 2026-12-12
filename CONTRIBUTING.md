@@ -1,6 +1,6 @@
 # Contributing
 
-This guide covers developer setup, the complete `mise` task matrix, public vs. private artifact rules, the `c/` module layout, and PR expectations. For hands-on workflows, see:
+This guide covers developer setup, the `mise` task matrix, public vs. private artifact rules, the `c/` module layout, and PR expectations. For hands-on workflows, see:
 
 - [Radio architecture & ecosystem](docs/architecture.md)
 - [Virtual radio simulator, TUI, `.sim.toml` & WebAssembly showcase](sim/README.md)
@@ -12,7 +12,7 @@ This guide covers developer setup, the complete `mise` task matrix, public vs. p
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. Install a current Node.js for the browser tests; without `node` those tests skip.
 
 ```sh
 mise trust
@@ -20,11 +20,11 @@ mise install
 mise run check
 ```
 
-`mise run check` runs the same verification as CI on macOS and Linux (`build-wasm`, Python unit tests + Node.js WASM smoke tests, portable host C tests + `sim/core/` unit tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
+`mise run check` runs the offline CI job on macOS and Linux (`build-wasm`, Python unit tests + Node.js WASM smoke tests, portable host C tests + `sim/core/` unit tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
 
 ## Mise tasks and environments
 
-All 29 tasks live under [`mise/tasks/`](mise/tasks/). See [H8SX toolchain](docs/h8-toolchain.md#mise-environments-at-a-glance) for the mise environments (including the distinction between this repo's `-E h8` objdump environment and `891flash` / `ft-891-patches`'s `-E h8` H8 binutils environment).
+Use `mise tasks` for the current list. The [task files](mise/tasks/) define the commands. See [H8SX toolchain](docs/h8-toolchain.md#mise-environments-at-a-glance) for the mise environments (including the distinction between this repo's `-E h8` objdump environment and `891flash` / `ft-891-patches`'s `-E h8` H8 binutils environment).
 
 ### Core CI, study & Ghidra tasks
 
@@ -35,7 +35,7 @@ All 29 tasks live under [`mise/tasks/`](mise/tasks/). See [H8SX toolchain](docs/
 | `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests plus `sim/core/` unit tests, `libft891sim`, and `h8sx_elf_run`. |
 | `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
 | `mise run test-ghidra` | default | No | Synthetic headless Ghidra smoke tests (TI C674x, H8SX, export, non-returning, inline tables, interactive `apply`). |
-| `mise run study` | default (or `-E h8` for `--assembly`) | Varies | CLI: `map`, `progress` (offline); `inventory` (ZIP); `menus`, `functions`, `cw-width`, `cat` (decoded MAIN). |
+| `mise run study` | default (or `-E h8` for `--assembly`) | Varies | CLI: `map`, `progress` (offline); `inventory` (ZIP); `menus`, `functions`, `cw-width`, `cat` (decoded MAIN); `dsp` (DSP .dat); `fram-verify` (private FRAM dumps). |
 | `mise run ghidra-project` | default | Decoded MAIN/PANEL/DSP | Creates an interactive private `.gpr`/`.rep` (mapped + inline jump tables by default; `--no-map` for bare). |
 | `mise run decomp-export` | default | Decoded MAIN/PANEL/DSP | Exports deterministic C + 8 TSV/TOML indexes to a private directory/repo (`$OUT/decomp/<BOARD>-<VER>/`). |
 
@@ -43,10 +43,12 @@ All 29 tasks live under [`mise/tasks/`](mise/tasks/). See [H8SX toolchain](docs/
 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
-| `mise run build-wasm` | default | No | Compiles `sim/web/ft891sim.wasm` (~46 KiB, gitignored) from `sim/core/*.c` + `sim/web/wasm_api.c` via pinned `zig` (`--force` rebuilds unconditionally). |
+| `mise run build-wasm` | default | No | Compiles `sim/web/ft891sim.wasm` (gitignored) from `sim/core/*.c` + `sim/web/wasm_api.c` via pinned `zig` (`--force` rebuilds unconditionally). |
 | `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`sim/tui/ft891_tui.py`) with optional `--patch` stack and persistent `--fram`. |
 | `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`ft891study/scriptsim.py`) against stock or patched images. |
-| `mise run sim-web` | default | Browser-local `.ZIP`/`.bin` | Builds `ft891sim.wasm` if stale (`--build` forces rebuild) and serves `sim/web/` locally (`http://127.0.0.1:8892/`). |
+| `mise run sim-web` | default | Browser-local `.ZIP`/`.bin` | Builds WASM and prepares the writer and changelog below (`--build` forces WASM and writer refresh); serves `sim/web/` locally (`http://127.0.0.1:8892/`). |
+| `mise run fetch-web-flasher` | default | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
+| `mise run build-changelog-index` | default | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
 | `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `sim/web/patches/` (`--check` verifies no drift). |
 
 ### Patch building & H8SX differential simulator tasks
@@ -59,7 +61,7 @@ All 29 tasks live under [`mise/tasks/`](mise/tasks/). See [H8SX toolchain](docs/
 | `mise run test-h8` | default (+ `891flash -E h8`) | Optional `--main` | Runs H8SX simulator gate + CW/voltmeter differential tests via built-in MIT `h8sx_elf_run`. |
 | `mise run panel-splash` | default (+ `891flash -E h8`) | Optional `--stock-zip` | Runs PANEL startup display H8SX simulator checks and optional private `.SFL` delivery via built-in MIT `h8sx_elf_run`. |
 | `mise run test-patch-sim` | default (+ `891flash -E h8`) | Optional `--main`/`--panel` | Composes and executes stacked `patch.toml` + `.patch.json` overlays (`--synthetic` runs offline). |
-| `mise run test-{fram-io,key-dispatch,key-softkey,menu-items,multi-knob,panel-frame20,toast-menu,tx-meters,vfo-band-copy,vfo-swap}` | default (+ `891flash -E h8`) | Decoded MAIN (and PANEL for cross-board) | Runs the 10 subsystem H8SX differential harnesses comparing `c/*.c` models bit-for-bit against stock firmware slices via built-in MIT `h8sx_elf_run` (see [`tests/h8/README.md`](tests/h8/README.md)). |
+| `mise run test-key-dispatch` and [other subsystem tasks](tests/h8/README.md) | default (+ `891flash -E h8`) | Decoded MAIN (and PANEL for cross-board) | Runs the 10 subsystem H8SX differential harnesses comparing `c/*.c` models bit-for-bit against stock firmware slices via built-in MIT `h8sx_elf_run` (see [`tests/h8/README.md`](tests/h8/README.md)). |
 
 ## Public vs. private artifacts
 
@@ -74,10 +76,10 @@ Keep all local research inputs and vendor-derived outputs **outside** this check
 | --- | --- |
 | Original notes, diagrams, and Python/Java/C/asm code | Yaesu ZIP, `.SFL`, `.dat`, decoded `.bin`, manual PDFs or verbatim manual text |
 | Checked-in address maps (`data/map/`), SHA-256 digests, and aggregate milestone snapshots (`data/progress/`) | Ghidra projects (`.gpr`/`.rep`), private `decomp-export` `.c` files, `strings.tsv`, disassembly listings |
-| `patch.toml` specs and `build-patch` JSON **without** `--image` | `build-patch --image` JSON (contains stock `expect` bytes — not auto-caught by extension check!), built `.SFL` candidates |
+| Original `patch.toml` specs and default `build-patch` JSON | `build-patch --image` or `--stackable` JSON (contains stock `expect` bytes — not auto-caught by extension check!), built `.SFL` candidates |
 | Synthetic in-memory test fixtures | Private traces, framebuffers, radio settings, or personal captures |
 
-Note the difference between private destinations: `ghidra-project`, `build-patch --image`, `reproduce-voltmeter`, and `panel-splash --out` refuse *any* Git or jj checkout, whereas `decomp-export` allows a separate private Git repo (such as `ft-891-firmware-decomp`) so you can diff decompiled C across map changes.
+Note the difference between private destinations: `ghidra-project`, private `build-patch` modes, `reproduce-voltmeter`, and `panel-splash --out` refuse *any* Git or jj checkout, whereas `decomp-export` allows a separate private Git repo (such as `ft-891-firmware-decomp`) so you can diff decompiled C across map changes.
 
 ## Layout of `c/` and test invariants
 
@@ -102,6 +104,12 @@ Two test invariants to know before editing `c/` or `ft891study/`:
 ## Progress snapshot policy (`data/progress/`)
 
 Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --update-from "$OUT"`) only at **significant reverse-engineering milestones** (such as completing a subsystem or a batch of high-fan-in renames), **not** on every small map PR. Keeping snapshot updates milestone-scoped avoids merge conflicts across concurrent PRs while `mise run study progress` still shows live map counts plus snapshot freshness.
+
+## Keeping the docs in sync
+
+- `mise run check` runs [offline docs tests](tests/test_docs.py) for relative Markdown links, heading anchors, study task names and the [live evidence table](docs/status.md#evidence-breakdown-across-checked-in-map-rows). Use `mise run study progress` to get the counts. A snapshot is not a live count.
+- When changing the web catalog, follow the [build code registry](docs/build-version-spec.md#4-append-only-bitindex-registry). The Node tests compare its rows to `catalog.js`. To check bundled patch bytes, run `mise run sync-web-patches --check` with the [patch checkout](https://github.com/rwjblue/ft-891-patches) alongside this one and its H8 tools installed. Rebuild without `--check` only for an intentional refresh.
+- The separate [simulator acceptance job](.github/workflows/check.yml) uses a private ZIP when its read-only token is available. It skips without that secret, including on external fork PRs. This is not part of `mise run check`.
 
 ## Adding a finding or PR
 

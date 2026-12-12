@@ -17,6 +17,6 @@ This study documents and differentially verifies both ends of the FT-891's opera
 ## Verification
 
 - **Host C model:** [`c/tx_meters.h`](../../c/tx_meters.h), [`c/tx_meters.c`](../../c/tx_meters.c), [`tests/tx_meters_test.c`](../../tests/tx_meters_test.c) (`mise run test-c`).
-- **H8SX differential suite:** [`tests/h8/tx_meters/README.md`](../../tests/h8/tx_meters/README.md), [`ft891study/txmeterssim.py`](../../ft891study/txmeterssim.py) — **110** MAIN + **310** PANEL (**420** total) differential vectors matched bit-for-bit against stock `AH065_M_V0110.bin` and `AH065_P_V0101.bin` in `h8300-elf-run`.
+- **H8SX differential suite:** [`tests/h8/tx_meters/README.md`](../../tests/h8/tx_meters/README.md), [`ft891study/txmeterssim.py`](../../ft891study/txmeterssim.py) — **110** MAIN + **310** PANEL (**420** total) differential vectors matched bit-for-bit against stock `AH065_M_V0110.bin` and `AH065_P_V0101.bin` in `h8sx_elf_run`.
 - **Offline CI coverage:** [`tests/test_tx_meters_sim.py`](../../tests/test_tx_meters_sim.py) (`mise run check`).
 - **Hardware status:** `bench = 0` (simulated only).

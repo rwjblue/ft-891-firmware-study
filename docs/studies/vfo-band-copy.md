@@ -24,6 +24,6 @@ This study complements [`vfo-swap.md`](vfo-swap.md) by documenting and different
 ## Verification
 
 - **Host C model:** [`c/vfo_band_copy.h`](../../c/vfo_band_copy.h), [`c/vfo_band_copy.c`](../../c/vfo_band_copy.c), [`tests/vfo_band_copy_test.c`](../../tests/vfo_band_copy_test.c) (`mise run test-c`).
-- **H8SX differential suite:** [`tests/h8/vfo_band_copy/README.md`](../../tests/h8/vfo_band_copy/README.md), [`ft891study/vfobandcopysim.py`](../../ft891study/vfobandcopysim.py) — **176** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8300-elf-run`.
+- **H8SX differential suite:** [`tests/h8/vfo_band_copy/README.md`](../../tests/h8/vfo_band_copy/README.md), [`ft891study/vfobandcopysim.py`](../../ft891study/vfobandcopysim.py) — **176** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8sx_elf_run`.
 - **Offline CI coverage:** [`tests/test_vfo_band_copy_sim.py`](../../tests/test_vfo_band_copy_sim.py) (`mise run check`).
 - **Hardware status:** `bench = 0` (simulated only).

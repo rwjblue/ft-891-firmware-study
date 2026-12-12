@@ -1,22 +1,26 @@
 # Radio architecture and repository ecosystem
 
-The **Yaesu FT-891** is a compact HF / 50 MHz amateur radio transceiver. Inside, it runs three separate processors, each with its own firmware image shipped together in Yaesu's December 2022 update package. This page gives the hardware mental model and explains how this repository fits alongside the other community tools.
+New to the FT-891? [Follow a single knob turn](how-the-radio-works.md) first.
+This reference covers the three processors, their connections and the tools we
+use to study the December 2022 update. For the reasoning behind the maps, see
+[How did we do this?](how-we-studied-it.md).
 
 ## Three processors inside the FT-891
 
-| Board | Menu `18-0x` label | Stock version (Dec 2022) | Processor | Decoded flash | Role in the radio |
+| Board | Menu `18-0x` label | Stock version (Dec 2022) | Processor | Decoded image | Role in the radio |
 | --- | --- | --- | --- | ---: | --- |
 | **MAIN** | `18-01 MAIN` | `01-10` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Runs the 16-task main loop and PANEL SCI5 link ([MAIN core architecture](main-architecture.md)), RF/PLL/DDS/TX-RX/CTCSS-DCS/ATAS/FC-50/scope ([MAIN RF & TX](main-rf-tx.md)), DSP SCI2 protocol & CW keyer ([MAIN DSP protocol](main-dsp-protocol.md)), VFO/memory/FRAM ([MAIN VFO & FRAM](main-vfo-memory.md)), menus/controls/meters ([MAIN controls & meters](main-controls.md)), and CAT ([MAIN CAT commands](cat.md)). |
 | **PANEL** | `18-03 LCD` | `01-01` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Scans front-panel buttons, rotary encoders, and ADC channel `AN0`, drives LEDs/backlight PWM, and renders MAIN's payloads to the 160×48 monochrome LCD ([PANEL 01-01 firmware](panel.md)). |
 | **DSP** | `18-02 DSP` | `02-05` | Texas Instruments TMS320C674x (C6000, little-endian) | 262,144 B L2 RAM (124,180 B across 8 boot-table sections in `AH065_V0205.dat`) | Performs audio and IF digital signal processing (boot table decoded via `mise run study dsp`; C674x Ghidra pipeline documented in [Ghidra & decomp](ghidra-decomp.md)). |
 
 ```text
-Front-panel keys / dials                Serial link                 Outbound requests
-  & 160×48 monochrome LCD   ◄────────►  PANEL 01-01   ◄──────────►    MAIN 01-10    ──────────►  DSP 02-05
-                                       (H8SX/1653)                   (H8SX/1653)                (TI C674x)
+Keys, encoders      PANEL 01-01        MAIN 01-10       DSP 02-05
+LCD, LEDs       ⇄   (H8SX/1653)  ⇄    (H8SX/1653)  ⇄   (TI C674x)
+                                   ↕       ↕       ↕
+                                  CAT    FRAM    RF controls
 ```
 
-*Evidence note:* **PANEL `01-01`** is mapped end-to-end (`stock-binary`) in [PANEL 01-01 firmware](panel.md), and **MAIN `01-10`**'s 16-task main loop, interrupt table, CAT protocol ([MAIN CAT commands](cat.md)), SCI5 PANEL link, 54-opcode SCI2 DSP protocol & CW keyer ([MAIN DSP protocol](main-dsp-protocol.md)), VFO/memory/scan/FRAM layout ([MAIN VFO & FRAM](main-vfo-memory.md)), numbered menus/controls/meters ([MAIN controls & meters](main-controls.md)), and RF/PLL/DDS/TX-RX/CTCSS-DCS/ATAS/FC-50/scope hardware paths ([MAIN RF & TX](main-rf-tx.md)) are independently verified (`stock-binary`). **DSP `02-05`**'s boot table, L2 RAM sections, ISTP interrupt vectors, and C674x Ghidra export pipeline are verified (`stock-binary`) in [Ghidra & decomp](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup). All 277 functions in the [DSP snapshot](dsp.md) are named; naming does not establish complete decompilation or hardware behavior.
+These are control links. MAIN sends display fields to PANEL and receives key and encoder reports. It sends commands and polls to DSP and receives acknowledgments and replies. See the [PANEL frame study](studies/panel-frame20.md), [MAIN–DSP protocol](main-dsp-protocol.md), [DSP analysis](dsp.md) and [evidence limits](status.md).
 
 MAIN and PANEL share the same Renesas H8SX/1653 chip family and memory map (`0x000000`–`0x05ffff` flash, `0xff2000`–`0xffbfff` RAM, `0xffea00`–`0xfffeff` and `0xffff20`–`0xffffff` I/O registers), but they have **completely separate address spaces** — address `0x5a72` in MAIN and `0x5a72` in PANEL are unrelated code.
 
@@ -28,7 +32,7 @@ This repository is designed to complement — not replace — earlier FT-891 rev
 | --- | --- | --- |
 | **[ft891-internals](https://github.com/fventuri/ft891-internals)** | Public (upstream) | Foundational MAIN, PANEL and DSP research notes and the reference `decode_sfl.py` decoder. |
 | **[891flash](https://github.com/fventuri/891flash)** | Public (upstream) | End-user patching, stacking, `.SFL` decoding/packing (`ft891patch`), custom logo tools (`ft891customlogo`), community mods (such as the voltmeter display), and radio flashing. |
-| **`ft-891-firmware-study` (this repo)** | Public | Original study scripts, checked-in address maps (`data/map/`), aggregate progress snapshots (`data/progress/`), Ghidra setup/export automation, freestanding H8 C models and reconstructions verified in CPU simulation, and declarative `patch.toml` → `891flash` JSON patch building. Never distributes Yaesu files or flashes a radio. |
+| **`ft-891-firmware-study` (this repo)** | Public | Original study scripts, checked-in address maps (`data/map/`), aggregate progress snapshots (`data/progress/`), Ghidra setup/export automation, freestanding H8 C models and reconstructions verified in CPU simulation, and declarative `patch.toml` → `891flash` JSON patch building. The CLI is offline with respect to radio hardware. The [Web Flasher](https://ft891.n1rwj.com/flash.html) embeds a [pinned 891flash engine](../data/891flash-web.toml) and can talk to a radio. |
 | **[ft-891-patches](https://github.com/rwjblue/ft-891-patches)** | Public | Checked-in original C/assembly patch source, `patch.toml` specs, host unit tests, H8SX simulator tests, and patch wishlist; hardware-verified general-interest patches are intended to be sent upstream via PR to [`fventuri/891flash`](https://github.com/fventuri/891flash) (see [Patch development workflow](patch-workflow.md)). |
 | **Private decompilation export** (e.g., a separate private Git repo such as `ft-891-firmware-decomp`) | **Private** | Deterministic, generated Ghidra C output (`decomp/<BOARD>-<VERSION>/`), function indexes, call graphs, and string lists produced by `mise run decomp-export`. Never hand-edited and never published. |
 
@@ -42,7 +46,7 @@ Private (your disk, outside this repo)               Public (this Git repo)
 Yaesu Dec 2022 ZIP (FT-891_Firmware_Update_2022_12.zip)
    │  mise run study inventory <zip>    ◄─────────── data/stock-2022-12.toml (SHA-256 digests)
    ▼
-Encoded .SFL wrappers (MAIN / PANEL) + DSP .dat
+Encoded .SFL wrappers (MAIN / PANEL)     DSP .dat → study dsp --decode → 256 KiB L2 image for Ghidra
    │  offline decode (ft891patch decode / decode_sfl.py)
    ▼
 Decoded 393,216-byte .bin images (MAIN / PANEL)
@@ -61,7 +65,7 @@ Because several workflows involve C files or firmware outputs, it helps to keep 
 1. **C behavioral models (`c/cw_width.c`):** Original C written to verify our understanding of stock logic via exhaustive differential tests in the H8SX CPU simulator. Not installed into a firmware update.
 2. **Installable freestanding H8 C replacements (`c/voltmeter_display.c`, `c/panel_boot_h8.c`, `c/panel_title_h8.c`, `c/panel_legend_h8.c`, `c/panel_tiles_h8.c`, `c/panel_indicator_h8.c`):** Original C compiled to H8SX machine code and linked to fit exact stock ROM/ABI constraints, tested offline in H8 simulation.
 3. **Private Ghidra auto-decompiled C (`mise run decomp-export`):** Generated study output (one `.c` file per discovered function) stored privately outside this repository so reverse engineers can read and diff stock control flow as `data/map/` grows.
-4. **Declarative patch specs (`patch.toml` → `891flash` JSON):** Original build recipes turned into `891flash` patch JSON by `mise run build-patch`. Without `--image`, the JSON contains only your original bytes and stock fingerprints (safe to share); with `--image`, it adds `expect` bytes (the original stock firmware bytes checked before overwriting) and therefore stays private.
+4. **Declarative patch specs (`patch.toml` → `891flash` JSON):** Original build recipes turned into `891flash` patch JSON by `mise run build-patch`. The [default build](patch-specs.md#running-build-patch-public-vs-private-json) omits stock bytes. Both `--image` and `--stackable` produce private JSON with `expect` preconditions.
 
 ## Observed H8SX calling conventions and ABI
 

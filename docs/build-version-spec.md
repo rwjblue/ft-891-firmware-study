@@ -1,8 +1,11 @@
 # FT-891 Open Firmware Build Version Specification
 
-This specification defines the compact, lossless build version codes displayed on a
-patched FT-891 and decoded client-side on `ft891.n1rwj.com` ("Decode My Radio's
-Version" / "What's new for me?").
+The [Web Flasher](https://ft891.n1rwj.com/flash.html) embeds a build code by
+default for patched builds, not stock. The optional [build-version patch](https://github.com/rwjblue/ft-891-patches/tree/main/patches/build-version)
+is a template filled by the builder, not another catalog bit. The code
+identifies a date and catalog selection. It cannot identify custom patch
+contents or prove which bytes are on a board. Keep the private manifest
+and image hashes for that comparison.
 
 All codes use **Crockford Base32** (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, 5 bits per
 character) so they render crisply in PANEL `01-01`'s 6 px monochrome LCD font without
@@ -13,7 +16,7 @@ and map `I`/`L` → `1` and `O` → `0`.
 
 Menu `18-01 MAIN` (`menu_item_format_value` at `0x0129fe`) writes a 15-byte value
 field of which PANEL renders the first **10 ASCII characters** (`docs/main-controls.md`).
-Stock firmware displays `V01-10`; patched builds display `DDD-MMMMMM`:
+Stock firmware displays `V01-10`; builds with identity embedded display `DDD-MMMMMM`:
 
 ### Date prefix `DDD` (3 chars = 15 bits)
 
@@ -43,6 +46,7 @@ breaking previously flashed codes:
 #### Format v2 (`bit 29 = 1, bit 28 = 0`)
 Used automatically when any selected mod has `bitIndex` in `28..62` (up to **63 catalog mods**):
 - **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = `franco-proven`, `4` = `rwjblue-suite`, `5..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`sim/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`5..15`) when a UI preset changes so older v2 codes always decode identically.
+- v2 cannot encode custom uploads or a selection more than four toggles from every frozen preset. Keep the build manifest; not every combination has a short code.
 - **Bits `23..0` (4 × 6-bit slots):** Up to 4 toggled mod codes (`bitIndex + 1`, range `1..63`; `0` = unused), sorted ascending and XOR'd against the base preset.
 
 ## 2. Extended `0x71` Version Info code (`DDD-MMMMMM+SSSS`)
@@ -53,19 +57,27 @@ disambiguates multiple builds produced on the same `YYYY-MM-DD` date.
 
 ## 3. CAT `VS;` reply wire format
 
-To allow 1-click "Read from Radio" in `flash.html` with **no mod-count limit**, the
+To support **Fetch from Radio via CAT** in the [Version Decoder](https://ft891.n1rwj.com/flash.html#decode) with a bounded reply, the
 on-radio build-version patch hooks the unused stock `VS` rejected stub in
 `cat_handler_table` (`0x193b4`) — deliberately avoiding `scope`'s `@0x192da` parser hook
-and leaving `ID;`, `ID0891;`, and `VERAH065H;` 100% stock:
+and leaving the stock handlers for `ID;`, `ID0891;` and `VERAH065H;` in place:
 
 ```text
 Request:  VS;
-Reply:    VS<YYYY-MM-DD>,<commit7>,<DDD-MMMMMM>,<mod1,mod2,...>;
+Reply:    VS<YYYY-MM-DD>,<commit>,<DDD-MMMMMM>,<mod1,mod2,...>;
 Stock:    ?;
 ```
 
-If non-catalog patches were included, `,custom` is appended to the mod list. When `VS;`
-returns `?;`, clients fall back to `VERAH065H;` / `ID0891;` to identify stock `01-10`.
+The formatter accepts up to seven commit characters and uses `0000000`
+when none is supplied. The [web builder](../sim/web/flash_ui.js) encodes
+the date and selection without a commit; don't require a `+SSSS` suffix
+or mistake zeros for a revision. See [the formatter and slot writer](../sim/web/build_id.js).
+
+If non-catalog patches were included, `,custom` is appended to the mod list.
+The [reader](../sim/web/fram_backup.js) asks for `ID;`, `VERAH065H;` and
+`VS;` in that order. The decoder can show the board versions from `VER`
+even without a usable `VS;` reply. Stock and older patched builds can both
+lack `VS;`. A stock-looking response is not proof the firmware is unmodified.
 
 On-radio slot layout in `rwjblue/ft-891-patches` (`patches/build-version`, bundled in
 `sim/web/patches/build-version.patch.json`, 0 B RAM, 0 B FRAM):
@@ -80,7 +92,7 @@ On-radio slot layout in `rwjblue/ft-891-patches` (`patches/build-version`, bundl
 For stacks whose full comma-separated mod list would exceed the 127-byte `VS;` slot,
 `formatVsReply(..., { maxLen: 127 })` truncates the trailing mod names with `,...`
 (preserving `,custom` when present) while keeping `DDD-MMMMMM` intact; `parseVsReply()`
-automatically decodes `DDD-MMMMMM` to recover the complete mod list losslessly.
+uses `DDD-MMMMMM` to recover the catalog IDs. The custom flag conveys presence, not names or contents.
 
 ## 4. Append-only `bitIndex` registry
 

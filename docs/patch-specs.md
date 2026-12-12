@@ -7,7 +7,7 @@ For the end-to-end lifecycle from firmware mapping and simulation to flashing, s
 ## Prerequisites
 
 - Literal `bytes` edits need only the default `mise install`.
-- Assembly (`*.s`) needs `891flash` PR #1's full H8 binutils in your mise cache (`http:h8300-elf@2.47`).
+- Assembly (`*.s`) needs the [full H8 binutils](h8-toolchain.md#full-h8-binutils-and-c-compiler-setup) in your mise cache (`http:h8300-elf@2.47`).
 - C (`*.c`) also needs `h8300-linux-gnu-gcc` on `PATH` or the `ft891-h8-cc:16.2.1` Docker image.
 
 See [H8SX toolchain setup](h8-toolchain.md#full-h8-binutils-and-c-compiler-setup) before running `build-patch` with C or assembly sources.
@@ -88,7 +88,7 @@ mise run build-patch tests/h8/patch/patch.toml --out /tmp/example.patch.json \
 Omit `--gcc-image` when using `h8300-linux-gnu-gcc` on `PATH` (or for assembly-only / literal-byte specs). By default `--out` requires a new path. Use `--overwrite` only to atomically replace a regular output file, never a symlink or input. The parent directory must already exist. Neither flag relaxes private-path checks.
 
 - **Default (public) JSON:** Contains only your original replacement bytes and stock image fingerprints. Safe to share or commit.
-- **Private verification build (`--image`):** Pass `--image "$MAIN"` (and/or `--image "$PANEL"`, in any order) and choose a new output path in an existing directory **outside any Git or jj checkout**. Each image is matched by size and SHA-256 (not filename). The builder checks `over = "erased"` spans and populates `expect` (the overwritten stock bytes) and `result_sha256`. **Because `expect` contains stock Yaesu bytes, never commit or publish image-backed JSON.**
+- **Private verification build (`--image`):** Pass one `--image` per target (`--image "$MAIN"` and `--image "$PANEL"` for a two-board spec, in either order) and choose a new output path in an existing directory **outside any Git or jj checkout**. Each image is matched by size and SHA-256 (not filename). The builder checks `over = "erased"` spans and populates `expect` (the overwritten stock bytes) and `result_sha256`. **Because `expect` contains stock Yaesu bytes, never commit or publish image-backed JSON.**
 
 - **Private stackable build (`--stackable`):** Include `expect` but omit the standalone `result_sha256`, which would not describe a combined image. With `--image`, verify declared expectations against stock. Without it, every region needs an expectation (erased placements and pointers infer all-ff); the output must still be outside every checkout.
 
