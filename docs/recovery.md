@@ -53,7 +53,11 @@ each have their own built-in loader. What differs is how the PC reaches it.
 
 ### What the Web Flasher checks
 
-Writes are off by default. **MAIN** requires the erase map, the expected
+The Web Flasher starts in **Dry Run**. For a write, use **Connect & Verify**
+in normal mode before setup. Keep the same tab, USB connection and CAT
+rate. Check the target and image digest before confirming each attempt.
+
+**MAIN** requires the erase map, the expected
 checksum and a byte-for-byte readback. The [experimental hosted PANEL path](panel-relay.md#interim-hosted-policy)
 uses short inquiries from the start, not as a fallback. A PANEL write
 requires all acknowledgments and the

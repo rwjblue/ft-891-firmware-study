@@ -175,9 +175,11 @@ The [pinned engine](../data/891flash-web.toml) and patch catalog use the
 The [hosted PANEL exception](panel-relay.md#interim-hosted-policy) does
 not qualify long replies through MAIN. The CLI and bundled GUI still
 block PANEL writes.
-Experimental browser writes require explicit opt-in, a normal-mode CAT
-check on the selected port and confirmation of the prepared image.
-Shared build links omit the opt-in. Bundle instructions stop at dry run.
+The Web Flasher opens in **Dry Run**, including from shared build links.
+Before programming setup, use **Connect & Verify** in normal mode. Each
+experimental write requires that check on the same port and baud, turning
+off Dry Run and confirming the target image for this attempt. An inquiry
+alone doesn’t require CAT. Bundle instructions stop at dry run.
 Both MCU writers check the full product, 128-byte programming unit, one
 inclusive `0..0x05FFFF` area and, except on the hosted PANEL path, the
 14 documented erase blocks before selection, including on dry runs.

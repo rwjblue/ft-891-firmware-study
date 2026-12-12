@@ -619,7 +619,7 @@ export function buildShareUrl(
   { code = "", modIds = [], target = "", embedBuildVersion = null } = {}
 ) {
   const url = new URL(baseHref);
-  // Share the build, never this operator's experimental write opt-in.
+  // Share only the build options, not arbitrary query parameters or the current tab.
   url.search = "";
   url.hash = "";
   const isPatched = Boolean(code) || modIds.length > 0;

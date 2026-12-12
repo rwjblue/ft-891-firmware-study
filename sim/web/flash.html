@@ -91,12 +91,11 @@
       <div>
         <span class="section-tag">
           Powered by <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">Franco Venturi’s (K4VZ) <code>891flash</code></a>
-          <span id="experimental-mode-pill" class="flash-exp-pill hidden">Experimental Live Flashing Enabled</span>
         </span>
         <h1>FT-891 Web Flasher</h1>
         <p class="section-sub flash-header-sub">
           Review your mods and prepare firmware here. You can also back up a connected radio.
-          <span id="write-mode-note">Browser writes are off by default.</span>
+          Flashing is experimental. Dry Run is on by default.
           <a href="./recovery.html" target="_blank" rel="noopener">Recovery guide ↗</a>
         </p>
       </div>
@@ -414,9 +413,9 @@
             <div id="flash-transition-msg"></div>
           </div>
 
-          <div id="setup-cat" class="flash-alert flash-alert-info hidden">
+          <div id="setup-cat" tabindex="-1" class="flash-alert flash-alert-info hidden">
             <strong id="setup-cat-state" role="status"></strong>
-            <div class="small">Reloading, disconnecting USB or changing the port or baud rate clears verification. Return to normal mode and verify again in Step 2.</div>
+            <div class="small">Selecting a port isn’t verification. No backup starts. After a reload, USB disconnect or port or baud change, verify again in normal mode.</div>
             <button type="button" id="setup-verify" class="btn btn-secondary btn-sm">Go to Connect &amp; Verify ↑</button>
           </div>
           <!-- Rear view, not a view through the front of the radio. -->
@@ -497,18 +496,13 @@
 
           <div id="flash-safety" class="flash-safety-box">
             <label class="flash-check-label">
-              <input type="checkbox" id="chk-dry-run" checked disabled />
+              <input type="checkbox" id="chk-dry-run" autocomplete="off" checked disabled />
               <span>
                 <strong>Dry Run (no write)</strong> — MAIN and PANEL check the boot product, programming unit and User MAT range. MAIN also checks the erase map. These identify compatible silicon, not the radio or board. No flash contents are read.
               </span>
             </label>
-            <p class="small muted hidden" id="panel-verification" data-ref="553a81a8b29e37edca0042b5fefcda8c69a3e509">PANEL uses checksum verification. MAIN also compares every byte. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
+            <p class="small muted hidden" id="panel-verification" data-ref="553a81a8b29e37edca0042b5fefcda8c69a3e509">PANEL writes use checksum-only verification, without an erase map or byte readback. A matching sum can miss errors. MAIN checks the map, checksum and every byte. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
             <p class="small muted">Keep power and USB connected through verification. This is not a backup.</p>
-          </div>
-
-          <div id="live-write-gate-notice" class="flash-alert flash-alert-warn">
-            <strong>Browser writes are off.</strong> You can still test the connection, save a backup or prepare firmware.
-            <a href="https://github.com/rwjblue/ft-891-firmware-study/issues/215" target="_blank" rel="noopener">PANEL qualification tracker ↗</a>
           </div>
 
           <div id="cat-required" class="flash-alert flash-alert-warn hidden" role="status">
@@ -517,10 +511,10 @@
           </div>
           <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
             <strong>Dry Run is OFF — this will ERASE and WRITE the selected board.</strong>
-            <p>Experimental: the new verification sequence has not been qualified on hardware. Confirm the physical radio and board; CAT cannot distinguish two FT-891s.</p>
+            <p>Experimental, not hardware-qualified. Confirm the physical radio and board. CAT cannot distinguish two FT-891s.</p>
             <div class="small mono">Target image: <code id="live-write-confirm-digest">—</code></div>
             <label class="flash-check-label flash-confirm-check">
-              <input type="checkbox" id="chk-confirm-erase" />
+              <input type="checkbox" id="chk-confirm-erase" autocomplete="off" disabled />
               <span>
                 Power &amp; USB are stable, physical board entry matches the selected target, the digest above matches my intended build, and I have a verified radio backup.
               </span>
@@ -714,6 +708,6 @@
       "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509"
     }}
   </script>
-  <script type="module" src="./flash_ui.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509"></script>
+  <script type="module" src="./flash_ui.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509&amp;ui=238"></script>
 </body>
 </html>

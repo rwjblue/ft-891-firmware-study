@@ -103,7 +103,6 @@ import {
   formatExpectedDigest,
   groupFlashModsByEvidence,
   invalidateRadioVersionsForBoard,
-  isExperimentalFlashingEnabled,
   mergeRadioVersionsSnapshot,
   parseFlashPageQuery,
   runGuardedFlash,
@@ -1512,38 +1511,18 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(!verifiedCatPort(checked, null, 9600));
   assert.ok(!verifiedCatPort(null, enhanced, 9600));
 
-  // Only an explicit, unambiguous bench opt-in exposes the live controls.
-  assert.equal(isExperimentalFlashingEnabled(""), false);
-  assert.equal(isExperimentalFlashingEnabled("?mods=voltmeter"), false);
-  assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing"), true);
-  assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing&mods=voltmeter"), true);
-  assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing=false"), false);
-  assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing&enable-experimental-flashing"), false);
-
-  // Dry Run works whenever a serial port is selected (read-only handshake)
-  const dryOk = resolveFlashButtonState({
-    target: "main",
-    hasPort: true,
-    hasPreparedBoard: false,
-    dryRun: true,
-    experimentalEnabled: false,
-  });
+  // Neither obsolete flags nor build links affect the write controls.
+  for (const query of ["", "mods=voltmeter&embed=1&target=dsp", "preset=stock",
+    "code=0CC-000QW3&embed=0&target=panel", "mods=unknown"]) {
+    const regular = parseFlashPageQuery("?" + query);
+    for (const flag of ["enable-experimental-flashing", "enable-experimental-flashing=false",
+      "enable-experimental-flashing&enable-experimental-flashing"]) {
+      assert.deepEqual(parseFlashPageQuery("?" + flag + "&" + query), regular);
+    }
+  }
+  const dryOk = resolveFlashButtonState({ hasPort: true });
   assert.equal(dryOk.disabled, false);
   assert.equal(dryOk.isLiveWrite, false);
-
-  // Live Erase & Flash MUST stay disabled without ?enable-experimental-flashing
-  const liveBlocked = resolveFlashButtonState({
-    target: "main",
-    hasPort: true,
-    hasPreparedBoard: true,
-    dryRun: false,
-    liveConfirm: true,
-    verifiedPort: true,
-    experimentalEnabled: false,
-  });
-  assert.equal(liveBlocked.disabled, true);
-  assert.equal(liveBlocked.isLiveWrite, true);
-  assert.match(liveBlocked.reason, /temporarily disabled/i);
 
   for (const target of ["main", "panel", "dsp"]) {
     const ready = {
@@ -1553,14 +1532,13 @@ async function testFlashUiGateAndHelpers() {
       dryRun: false,
       liveConfirm: true,
       verifiedPort: true,
-      experimentalEnabled: true,
     };
     assert.equal(resolveFlashButtonState({ ...ready, dryRun: true }).disabled, false);
     assert.equal(resolveFlashButtonState(ready).disabled, false);
     const unverified = resolveFlashButtonState({ ...ready, verifiedPort: false });
     assert.equal(unverified.disabled, true);
     assert.match(unverified.reason, /Connect & Verify/);
-    for (const missing of ["liveConfirm", "hasPort", "hasPreparedBoard", "experimentalEnabled"]) {
+    for (const missing of ["liveConfirm", "hasPort", "hasPreparedBoard"]) {
       assert.equal(resolveFlashButtonState({ ...ready, [missing]: false }).disabled, true);
     }
     assert.equal(resolveFlashButtonState({ ...ready, hasUncertainWrite: true }).disabled, true);
@@ -1570,7 +1548,6 @@ async function testFlashUiGateAndHelpers() {
   // version is evidence of a previous write in this tab.
   const resume = parseFlashPageQuery("?code=0CC-000QW3&embed=0&target=panel");
   assert.equal(resume.target, "panel");
-  assert.equal(resume.experimentalEnabled, false);
   assert.equal(resume.embedBuildVersion, false);
   const pairedPlan = computeFlashingPlan({ ...resume, radioVersions: { ver: { main: "01-10" } } });
   assert.deepEqual(pairedPlan.requiredBoards, ["main", "panel"]);
@@ -1597,9 +1574,8 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(selectFlashWriter(engine, { ...mainOp, requiredBoards: ["main"] }, {}), engine.flashFirmware);
   assert.equal(selectFlashWriter(engine, { ...operation, target: "dsp", requiredBoards: [] }, {}), engine.flashDsp);
 
-  // Query parsing (?code=, ?mods=, ?target=, ?enable-experimental-flashing)
-  const fromCode = parseFlashPageQuery("?enable-experimental-flashing&code=0CB-000003&target=panel");
-  assert.equal(fromCode.experimentalEnabled, true);
+  // Query parsing (?code=, ?mods=, ?target=)
+  const fromCode = parseFlashPageQuery("?code=0CB-000003&target=panel");
   assert.equal(fromCode.target, "panel");
   assert.equal(fromCode.mode, "patched");
   assert.equal(fromCode.missingCustomPatch, false);
@@ -2106,13 +2082,18 @@ async function testFlashUiGateAndHelpers() {
   install.prepared.boards.panel.sha256 = "new-image";
   assert.equal(flashResult(install, []), null);
 
-  const liveSetup = { experimental: true, dryRun: false, verified: false };
-  assert.equal(setupCatState(liveSetup).showGuide, false);
-  assert.equal(setupCatState(liveSetup).showPrerequisite, true);
-  assert.equal(setupCatState({ ...liveSetup, dryRun: true }).showGuide, true);
-  assert.equal(setupCatState({ ...liveSetup, verified: true }).showGuide, true);
-  assert.equal(setupCatState({ ...liveSetup, returning: true }).showGuide, true);
-  assert.equal(setupCatState({ ...liveSetup, verified: true, blocked: true }).showGuide, false);
+  for (const dryRun of [true, false]) {
+    for (const verified of [true, false]) {
+      const setup = setupCatState({ dryRun, verified });
+      assert.equal(setup.showStatus, true);
+      assert.equal(setup.showGuide, dryRun || verified);
+      assert.equal(setup.showPrerequisite, !dryRun && !verified);
+      assert.match(setup.message, verified ? /CAT verified/ : /Connect & Verify.*normal mode/);
+      const blocked = setupCatState({ dryRun, verified, blocked: true });
+      assert.ok(!blocked.showGuide && !blocked.showStatus && !blocked.showPrerequisite);
+    }
+  }
+  assert.equal(setupCatState({ dryRun: false, verified: false, returning: true }).showGuide, true);
   const mainSetup = boardSetup("main");
   assert.equal(mainSetup.pgm, "left");
   assert.match(mainSetup.steps[0], /off.*unplug DC.*except the verified USB/);
