@@ -191,7 +191,7 @@ class DspImageTests(unittest.TestCase):
                 + "0x11800000\t64\tfree\tl2_low\tstock-binary\tdoc.md\tUnloaded low L2.\n"
                 + "0x11800010\t4\tram\tl2_bss_var\tstock-binary\tdoc.md\tBSS inside free L2.\n"
                 + "0x11800040\t\tcode\tdsp_fn\tstock-binary\tdoc.md\tEntry.\n"
-                + "0x80000000\t4\tram\tshared_var\tstock-binary\tdoc.md\tShared RAM.\n",
+                + "0x11f00000\t4\tram\tl1d_var\tstock-binary\tdoc.md\tL1 data RAM.\n",
                 encoding="utf-8",
             )
             with patch.object(stock, "profile", return_value=fake_profile):

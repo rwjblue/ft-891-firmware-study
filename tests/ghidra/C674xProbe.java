@@ -101,6 +101,17 @@ public class C674xProbe extends GhidraScript {
             runUart(rings, trial.state, 2);
             new MeterTrial(trial, smeter, comp, meters).run(seed);
         }
+        var spiInit = compileSpiInit();
+        var spi = compileSpi();
+        var samples = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+            runUart(init, trial.state, 1);
+            runUart(rings, trial.state, 2);
+            new MeterTrial(trial, smeter, comp, samples);
+            new SpiTrial(trial, spi, samples).run(spiInit, seed, Boolean.parseBoolean(args[7]));
+        }
+        Files.write(Path.of(args[6]), samples.toByteArray());
         Files.write(Path.of(args[5]), meters.toByteArray());
         Files.write(Path.of(args[4]), timers.toByteArray());
         Files.write(Path.of(args[3]), interrupts.toByteArray());
@@ -474,7 +485,7 @@ public class C674xProbe extends GhidraScript {
             parser.ports.writeTo(result);
         }
 
-        void run(int seed) throws Exception {
+        private void prepare() throws Exception {
             for (String name : List.of("CSR", "FADCR", "FAUCR", "FMCR")) {
                 state.setInt(currentProgram.getRegister(name).getAddress(), 0);
             }
@@ -485,16 +496,24 @@ public class C674xProbe extends GhidraScript {
             state.setShort(toAddr(COUNT), (short)0);
             state.setInt(toAddr(GAIN), Float.floatToRawIntBits(0.25f));
             state.setInt(toAddr(HELD), Float.floatToRawIntBits(3.75f));
+        }
+
+        private void receiveInputs(int seed) {
+            state.setShort(toAddr(0x11832fd4), (short)(seed == 0 ? 0x1234 : 0x56ab));
+            state.setInt(toAddr(0x11832fb0), Float.floatToRawIntBits(2));
+            state.setInt(toAddr(0x11832fc0), Float.floatToRawIntBits(50.75f));
+            state.setInt(toAddr(0x11832fe8), Float.floatToRawIntBits(0.5f));
+        }
+
+        void run(int seed) throws Exception {
+            prepare();
             // Scope and zero-input exits must not fetch the other AGC fields.
             state.setShort(toAddr(0x118329d2), (short)0x8000);
             poll(0xa1);
             state.setShort(toAddr(0x118329d2), (short)0);
             state.setInt(toAddr(0x11832fe8), 0);
             poll(0xa1);
-            state.setShort(toAddr(0x11832fd4), (short)(seed == 0 ? 0x1234 : 0x56ab));
-            state.setInt(toAddr(0x11832fb0), Float.floatToRawIntBits(2));
-            state.setInt(toAddr(0x11832fc0), Float.floatToRawIntBits(50.75f));
-            state.setInt(toAddr(0x11832fe8), Float.floatToRawIntBits(0.5f));
+            receiveInputs(seed);
             state.setShort(toAddr(0x11835e6c), (short)0);
             poll(0xa1);
             state.setShort(toAddr(0x11835e6c), (short)0x8000);
@@ -560,6 +579,11 @@ public class C674xProbe extends GhidraScript {
     }
 
     private void runHandler(Handler handler, CommandTrial trial, PcodeExecutor<byte[]> cpu) throws Exception {
+        runHandler(handler, trial, cpu, null);
+    }
+
+    private void runHandler(Handler handler, CommandTrial trial, PcodeExecutor<byte[]> cpu,
+            Handler average) throws Exception {
         var state = trial.state;
         state.setInt(currentProgram.getRegister("CSR").getAddress(), 0);
         int[] before = savedRegisters(state);
@@ -568,8 +592,22 @@ public class C674xProbe extends GhidraScript {
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
         Integer target = null;
+        int idle = 0;
         for (int i = 0; !frame.isFinished() && i < 50000; i++) {
-            if (handler.exits().contains(schedule.cycleStarts().getOrDefault(frame.index(), -1L))) {
+            long pc = schedule.cycleStarts().getOrDefault(frame.index(), -1L);
+            if (average != null && pc == AVERAGE && ++idle == 6) {
+                // The first five cycles are the branch's idle window. Only
+                // fallthrough reaches the sixth. Do not execute the stub.
+                if (state.inspectInt(currentProgram.getRegister("B0").getAddress()) != 7) {
+                    throw new IllegalStateException("Unexpected INT7 loop count");
+                }
+                handler = average;
+                average = null;
+                schedule = handler.schedule();
+                frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
+                continue;
+            }
+            if (handler.exits().contains(pc)) {
                 target = state.inspectInt(currentProgram.getRegister("B3").getAddress());
             }
             cpu.step(frame, library);
@@ -721,18 +759,28 @@ public class C674xProbe extends GhidraScript {
         return compileHandler(INT4, body, Set.of(0x11812cb0L, 0x11812d54L));
     }
 
-    // Word-backed peripherals, not a running timer or DMA engine. Record
+    // Word-backed peripherals, no clock, DMA engine or SPI device. Record
     // every peripheral access and every non-stack store, including writes
     // that leave the value unchanged. Bit 31 tags stores in the private log.
-    private static class TimerCpu extends PcodeExecutor<byte[]> {
+    private static class PeripheralCpu extends PcodeExecutor<byte[]> {
         final ByteArrayOutputStream events = new ByteArrayOutputStream();
 
-        TimerCpu(BytesPcodeExecutorState state) {
+        PeripheralCpu(BytesPcodeExecutorState state) {
             super(state, Reason.EXECUTE_READ);
         }
 
+        void record(ByteArrayOutputStream result) throws Exception {
+            if (events.size() > 255) throw new IllegalStateException("Unexpected peripheral event count");
+            result.write(events.size());
+            events.writeTo(result);
+        }
+
         private void event(int address, int size, byte[] data, boolean store) {
-            if (size != (address == READY ? 2 : 4)) throw new IllegalStateException("Bad timer access width");
+            boolean ring = address >= SPI_RING && address < SPI_RING + 64;
+            boolean half = address == READY || address == SAMPLE_READY ||
+                (address >= SPI_STATE + 4 && address <= SPI_STATE + 8);
+            int width = ring && !store ? 8 : half ? 2 : 4;
+            if (size != width) throw new IllegalStateException("Bad peripheral or RAM access width");
             int tag = store ? address | Integer.MIN_VALUE : address;
             for (int i = 0; i < 4; i++) events.write(tag >>> (8 * i));
             events.writeBytes(data);
@@ -741,7 +789,9 @@ public class C674xProbe extends GhidraScript {
         @Override
         protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             int address = (int)arithmetic.toLong(off, Purpose.LOAD);
-            if (address < 0x11800000) event(address, size, data, false);
+            if (address < 0x11800000 || (address >= SPI_RING && address < SPI_RING + 64)) {
+                event(address, size, data, false);
+            }
         }
 
         @Override
@@ -762,10 +812,8 @@ public class C674xProbe extends GhidraScript {
             this.result = result;
         }
 
-        private void record(TimerCpu cpu, int poll) throws Exception {
-            if (cpu.events.size() > 255) throw new IllegalStateException("Unexpected timer event count");
-            result.write(cpu.events.size());
-            cpu.events.writeTo(result);
+        private void record(PeripheralCpu cpu, int poll) throws Exception {
+            cpu.record(result);
             result.write(state.inspectConcrete(toAddr(WATCH), 20));
             result.write(state.inspectConcrete(toAddr(READY), 2));
             if (poll != 0) {
@@ -787,7 +835,7 @@ public class C674xProbe extends GhidraScript {
             state.setInt(toAddr(TIMER + 0x24), seed);
             state.setInt(toAddr(TIMER + 0x44), seed);
             state.setInt(toAddr(LSR), 0x20);
-            var init = new TimerCpu(state);
+            var init = new PeripheralCpu(state);
             runRoutine(setup, state, init, 0);
             if (state.inspectInt(ier) != 0x50 || state.inspectInt(csr) != 1) {
                 throw new IllegalStateException("Timer setup did not enable INT4 or restore CSR");
@@ -797,7 +845,7 @@ public class C674xProbe extends GhidraScript {
             // ends. An early watchdog read must fail, not see invented zeros.
             state.setInt(toAddr(TIMER + 0x44), 0x50703);
             for (int i = 1; i <= 10; i++) {
-                var cpu = new TimerCpu(state);
+                var cpu = new PeripheralCpu(state);
                 runHandler(tick, trial, cpu);
                 record(cpu, early && i == 3 ? 0xf0 : 0xd2);
             }
@@ -812,11 +860,137 @@ public class C674xProbe extends GhidraScript {
                     state.setInt(toAddr(EDMA_COUNTS + 4), tx);
                     state.setInt(toAddr(0x01c02268), 0x80 | pending);
                     state.setInt(toAddr(0x01c00308), 0x40);
-                    var cpu = new TimerCpu(state);
+                    var cpu = new PeripheralCpu(state);
                     runHandler(tick, trial, cpu);
                     record(cpu, 0);
                 }
             }
+        }
+    }
+
+    private static final int SPI_INIT = 0x1181306c, INT7 = 0x11812e20, SPI = 0x01f0e000;
+    private static final int AVERAGE = 0x11812f6c, SPI_RING = 0x11833348, SPI_STATE = 0x11835e5c;
+    private static final int SCOPE = 0x118329d2, SAMPLE_READY = SPI_STATE + 16;
+
+    private C6000PipelineCompiler.Result compileSpiInit() throws Exception {
+        var body = new AddressSet(toAddr(SPI_INIT), toAddr(0x1181312f));
+        body.add(toAddr(0x11815a20), toAddr(0x11815b7f)); // PSC module transition
+        body.add(toAddr(0x11817280), toAddr(0x118172ab)); // Pin mux
+        body.add(toAddr(0x11815cc8), toAddr(0x11815d1f)); // Event mapping
+        body.add(toAddr(0x11815d38), toAddr(0x11815d5f)); // CPU interrupt enable
+        return compileRoutine(SPI_INIT, body);
+    }
+
+    private record SpiSchedules(Handler entry, Handler average) {}
+
+    private SpiSchedules compileSpi() throws Exception {
+        // The compiler explores a short loop count that collides with a
+        // post-loop instruction. Split after the conditional branch's five
+        // idle cycles. On fallthrough B0 is already 7: replay just that load
+        // without its predicate to let the compiler prove the loop bound.
+        var exits = Set.of(0x11813050L);
+        var at = toAddr(AVERAGE);
+        var load = at.subtract(4);
+        var memory = currentProgram.getMemory();
+        int original = memory.getInt(at), predicated = memory.getInt(load);
+        var tail = new AddressSet(load, toAddr(0x11812fcb));
+        tail.add(toAddr(0x11812fd8), toAddr(0x1181306b));
+        var body = new AddressSet(toAddr(INT7), at.add(3));
+        body.add(toAddr(0x11812fcc), toAddr(0x1181306b));
+        body.add(toAddr(0x1180e08c), toAddr(0x1180e09f)); // Scope check
+        body.add(toAddr(0x11815d20), toAddr(0x11815d37)); // Event clear
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        if (!decoder.disassemble(load).toString().equals("[B0]MVK.L2 0x7,B0")) {
+            throw new IllegalStateException("Unexpected INT7 loop setup");
+        }
+        try {
+            memory.setInt(load, predicated & 0x0fffffff);
+            var average = compileHandler((int)load.getOffset(), tail, exits);
+            memory.setInt(load, predicated);
+            // Close the entry graph with a return we never execute.
+            memory.setInt(at, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+            return new SpiSchedules(compileHandler(INT7, body, exits), average);
+        } finally {
+            memory.setInt(load, predicated);
+            memory.setInt(at, original);
+        }
+    }
+
+    private class SpiTrial {
+        private final CommandTrial parser;
+        private final BytesPcodeExecutorState state;
+        private final SpiSchedules spi;
+        private final ByteArrayOutputStream result;
+
+        SpiTrial(CommandTrial parser, SpiSchedules spi, ByteArrayOutputStream result) {
+            this.parser = parser;
+            this.state = parser.state;
+            this.spi = spi;
+            this.result = result;
+        }
+
+        private void record(PeripheralCpu cpu, boolean poll) throws Exception {
+            cpu.record(result);
+            result.write(state.inspectConcrete(toAddr(SPI_STATE), 18));
+            result.write(state.inspectConcrete(toAddr(SPI_RING), 64));
+            if (poll) {
+                // Keep the producer's ready flag, but hold the separate AGC
+                // inputs fixed and take the meter reading outside scope mode.
+                state.setShort(toAddr(SCOPE), (short)0);
+                state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+                parser.meters.poll(0xa1);
+            }
+        }
+
+        private void sample(int vector, int word, boolean scope, boolean poll) throws Exception {
+            state.setInt(toAddr(SPI + 0x64), vector);
+            state.setInt(toAddr(SPI + 0x40), word);
+            state.setShort(toAddr(SCOPE), (short)(scope ? 0x8000 : 0));
+            var cpu = new PeripheralCpu(state);
+            runHandler(spi.entry(), parser, cpu, spi.average());
+            record(cpu, poll);
+        }
+
+        void run(C6000PipelineCompiler.Result setup, int seed, boolean full) throws Exception {
+            var ier = currentProgram.getRegister("IER").getAddress();
+            var csr = currentProgram.getRegister("CSR").getAddress();
+            state.setInt(ier, 0x50);
+            state.setInt(csr, 1);
+            state.setInt(currentProgram.getRegister("IFR").getAddress(), 0xf0);
+            state.setInt(toAddr(0x01e27128), 0); // PSC idle
+            state.setInt(toAddr(0x01e27828), 3); // Module enabled
+            state.setInt(toAddr(0x01c14134), seed);
+            state.setInt(toAddr(0x01800104), 0xc2345619);
+            state.setInt(toAddr(SPI_STATE), 0xabcdef);
+            state.setShort(toAddr(SPI_STATE + 4), (short)14);
+            state.setShort(toAddr(SPI_STATE + 6), (short)(seed == 0 ? 0 : 1));
+            state.setInt(toAddr(SPI_STATE + 8), 0x33445566);
+            state.setInt(toAddr(SPI_STATE + 12), Float.floatToRawIntBits(17));
+            state.setShort(toAddr(SAMPLE_READY), (short)1);
+            for (int i = 0; i < 16; i++) state.setInt(toAddr(SPI_RING + 4 * i), 100 + i);
+            var cpu = new PeripheralCpu(state);
+            runRoutine(setup, state, cpu, 0);
+            if (state.inspectInt(ier) != 0xd0 || state.inspectInt(csr) != 1) {
+                throw new IllegalStateException("SPI setup did not enable INT7 or restore CSR");
+            }
+            parser.meters.prepare();
+            parser.meters.receiveInputs(seed);
+            record(cpu, true);
+            for (int v = 0; v < 256; v++) sample(v, 0x1000 + v, true, false);
+            sample(0x10024, 1, false, false); // Compare more than the low byte.
+            for (int n = 1; n <= 20003; n++) {
+                // Short check: skip whole ring revolutions, then replace every
+                // slot before the next transition. Full mode never seeds a count.
+                if (!full && (n == 1 || n == 10002)) {
+                    state.setShort(toAddr(SPI_STATE + 8), (short)9984);
+                    n += 9984;
+                }
+                sample(0x24 | (n & 1), (73 * n + 3) & 0x7fff, false,
+                    n == 10000 || n == 10001 || n == 20002);
+            }
+            sample(0x24, 0x89abcdef, true, true);
+            sample(0x25, 0x80001249, false, true);
         }
     }
 

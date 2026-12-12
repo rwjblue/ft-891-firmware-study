@@ -8,14 +8,14 @@ address	size	kind	name	evidence	source	note
 0x11812780		code	dsp_codec_spi_delay	stock-binary	docs/dsp.md	Busy-wait delay helper called by dsp_codec_spi_init between bit-banged 3-wire GPIO clock/data edges.
 0x11812a0c		code	dsp_codec_spi_init	stock-binary	docs/dsp.md	Bit-bangs seven 24-bit audio codec configuration words from 0x1181eb08 over GPIO0/1 bits 5..7 (CLK/DATA/CS) during dsp_main boot.
 0x11812d68		code	dsp_timer2_init	cpu	tools/check_dsp_execution.py	Programs Timer64P2, routes event 0x19 to INT4, sets IER bit 4 and starts the link countdown at 10 with previous EDMA counts and heartbeat zero.
-0x1181306c		code	dsp_spi1_init	stock-binary	docs/dsp.md	Enables PSC1 clock and configures SPI1 (0x01f0e000) and INT7 (event 0x2b).
+0x1181306c		code	dsp_spi1_init	cpu	tools/check_dsp_execution.py	Programs SPI1 and INT7 (event 0x2b), starts a transfer and clears the count, mean and ready flag. Leaves the ring index and phase alone.
 0x11814258		code	dsp_pllc0_init	stock-binary	docs/dsp.md	Configures PLLC0 multiplier (PLLM=0x27), pre/post dividers, and SYSCLK1..7 dividers.
 0x11814b20		code	dsp_fir_init	stock-binary	docs/dsp.md	Initializes a 4-word floating-point circular-buffer FIR filter descriptor (buf, coeffs, num_taps, index=0) and zeroes its buffer.
 0x11814b50		code	dsp_fir_step	stock-binary	docs/dsp.md	Runs one per-sample floating-point circular-buffer FIR convolution step.
 0x11814e60		code	dsp_epwm1_set_duty	stock-binary	docs/dsp.md	Updates ePWM1 compare/duty cycle at 0x01f02000.
 0x11814e84		code	dsp_epwm1_init	stock-binary	docs/dsp.md	Enables PSC1 LPSC 17, configures PINMUX5/CFGCHIP1, and initializes ePWM1 at 0x01f02000.
 0x11815000		code	dsp_main	stock-binary	docs/dsp.md	Primary DSP application entry: initializes PLL, GPIO/PINMUX, EMIFA, peripherals, DSP modules, then loops on dsp_uart0_cmd_task and dsp_main_process_task.
-0x11815a20		code	dsp_psc_module_config	stock-binary	docs/dsp.md	Transitions a PSC0/PSC1 LPSC module state via MDCTL (+0xa00), PTCMD (+0x120), and PTSTAT polling.
+0x11815a20		code	dsp_psc_module_config	cpu	tools/check_dsp_execution.py	PSC module transition helper. Executed the PSC1 module 10 path with supplied idle and enabled status; no physical clock transition tested.
 0x11815cc8		code	dsp_intc_map_event	cpu	tools/check_dsp_execution.py	Timer setup routes event 0x19 to INT4. INTMUX1 (0x01800104) changes from 0x123456f8 to 0x12345699 with other routes intact.
 0x11815d20		code	dsp_intc_event_clear	cpu	tools/check_dsp_execution.py	INT4 writes 0x02000000 to EVTCLR0 for event 0x19. INT6 writes 0x40 to EVTCLR1 for event 0x26. Each precedes peripheral status reads.
 0x11815d38		code	dsp_intc_enable_int	cpu	tools/check_dsp_execution.py	During Timer2 setup, CPU IER rises from 0x40 to 0x50 (INT4 enabled) and CSR returns to 1.
@@ -29,7 +29,7 @@ address	size	kind	name	evidence	source	note
 0x11816fe0		code	c6xabi_divf	stock-binary	docs/dsp.md	TI C6000 single-precision float division helper (13 callers).
 0x11817100		code	dsp_args_main	stock-binary	docs/dsp.md	TI C6000 C runtime _args_main trampoline invoking dsp_main(0, 0) at 0x11815000.
 0x11817240		code	dsp_pinmux_mcasp_init	stock-binary	docs/dsp.md	Configures SYSCFG PINMUX0 and PINMUX2 for McASP0 pins.
-0x11817280		code	dsp_pinmux_spi1_init	stock-binary	docs/dsp.md	Configures SYSCFG PINMUX5 for SPI1 pins.
+0x11817280		code	dsp_pinmux_spi1_init	cpu	tools/check_dsp_execution.py	Selects SPI1_SOMI, SPI1_CLK and SPI1_SCS[0] via PINMUX5; checked through dsp_spi1_init.
 0x11817360		code	c6xabi_pop_rts	stock-binary	docs/dsp.md	TI CGT -ms out-of-line epilog helper (43 callers): restores B3:B2, A11:A10, B11:B10, A13:A12, B13:B12, A15:A14, B14 and returns via B3.
 0x11817380		code	c6xabi_push_rts	stock-binary	docs/dsp.md	TI CGT -ms out-of-line prolog helper (44 callers via CALLP ..., A3): saves B14, A15:A14, B13:B12, A13:A12, B11:B10, A11:A10, B3:B2 and returns via B.S2 A3.
 0x11835d28	2	ram	dsp_near_data_base	stock-binary	docs/dsp.md	TI C6000 near-data pointer (DP / B14) initialized once in dsp_entry_c_int00 (0x11816f0c..0x11816f10); also holds a 16-bit TX baseband state slot cleared in dsp_tx_baseband_init.

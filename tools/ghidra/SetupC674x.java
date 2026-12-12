@@ -46,10 +46,10 @@ public class SetupC674x extends GhidraScript {
             }
         }
 
-        // TMS320C674x / C6745 / C6747 internal SRAM and peripheral MMR windows.
+        // C6746 (SPRS591F, pp. 19–21): L1/L2 and peripheral windows.
+        // No shared SRAM at 0x80000000 on this part.
         map("L1P_RAM", 0x11e00000L, 0x11e07fffL, false, true);
         map("L1D_RAM", 0x11f00000L, 0x11f07fffL, false, false);
-        map("SHARED_RAM", 0x80000000L, 0x8001ffffL, false, false);
         map("IO_C64P", 0x01800000L, 0x0184ffffL, true, false);
         map("IO_PERIPH", 0x01c00000L, 0x01ffffffL, true, false);
 

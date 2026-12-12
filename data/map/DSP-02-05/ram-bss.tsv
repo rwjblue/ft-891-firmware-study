@@ -65,12 +65,12 @@ address	size	kind	name	evidence	source	note
 0x11835e3c	4	ram	dsp_manual_notch_xfade_gain	stock-binary	docs/dsp.md	Float IF manual-notch crossfade blend factor updated in dsp_manual_notch_run (B14 + 0x114).
 0x11835e40	4	ram	dsp_manual_notch_q_wide	stock-binary	docs/dsp.md	Float IF manual-notch primary Q/bandwidth parameter read in dsp_manual_notch_update (B14 + 0x118).
 0x11835e44	4	ram	dsp_manual_notch_q_narrow	stock-binary	docs/dsp.md	Float IF manual-notch secondary Q/bandwidth parameter read in dsp_manual_notch_update (B14 + 0x11c).
-0x11835e5c	4	ram	dsp_spi1_intvec_last	stock-binary	docs/dsp.md	SPI1 SPIINTVEC1 interrupt vector value latched and shifted in dsp_isr_int7 (B14 + 0x134).
-0x11835e60	2	ram	dsp_spi1_rx_word_a	stock-binary	docs/dsp.md	16-bit SPI1 sample word A latched in dsp_isr_int7 (B14 + 0x138).
-0x11835e62	2	ram	dsp_spi1_rx_word_b	stock-binary	docs/dsp.md	16-bit SPI1 sample word B latched in dsp_isr_int7 (B14 + 0x13a).
-0x11835e64	4	ram	dsp_spi1_sample_idx	stock-binary	docs/dsp.md	16-slot SPI1 sample ring index (+1 & 0xf) reset in dsp_spi1_init and stepped in dsp_isr_int7 (B14 + 0x13c).
-0x11835e68	4	ram	dsp_spi1_agc_level_float	stock-binary	docs/dsp.md	Float AGC/RSSI level updated in dsp_isr_int7, cleared in dsp_spi1_init/dsp_agc_state_reset, and read in dsp_agc_update (B14 + 0x140).
-0x11835e6c	2	ram	dsp_spi1_sample_ready	cpu	tools/check_dsp_execution.py	A zero flag forces the S-meter low byte to 0xff on the update path. A supplied 0x8000 allows the computed level. SPI1 producer not run in this check.
+0x11835e5c	4	ram	dsp_spi1_last	cpu	tools/check_dsp_execution.py	INTVEC1 shifted right by one. An active-scope receive replaces it with the full SPIBUF word.
+0x11835e60	2	ram	dsp_spi1_ring_index	cpu	tools/check_dsp_execution.py	Next 32-bit slot in the 16-entry SPI1 ring. Advances modulo 16 on non-scope receives; not reset by dsp_spi1_init.
+0x11835e62	2	ram	dsp_spi1_phase	cpu	tools/check_dsp_execution.py	Bit 1 toggles every 10,001 non-scope receives. The new bit selects GPIO set/clear and whether INT7 averages the ring.
+0x11835e64	2	ram	dsp_spi1_sample_count	cpu	tools/check_dsp_execution.py	Halfword cleared by dsp_spi1_init. Counts through 10,000, then resets as phase bit 1 toggles. The next halfword is untouched.
+0x11835e68	4	ram	dsp_spi1_agc_level_float	cpu	tools/check_dsp_execution.py	Float mean of all 16 ring entries, including the newest. SPI1 setup clears it; INT7 holds it when phase bit 1 is clear or scope is active.
+0x11835e6c	2	ram	dsp_spi1_sample_ready	cpu	tools/check_dsp_execution.py	Set with each mean. Held when averaging stops, cleared by SPI1 setup or an active-scope receive. Zero forces the S-meter low byte to 0xff on update.
 0x11835e6e	2	ram	dsp_rx_demod_am_delay_idx	stock-binary	docs/dsp.md	16-bit AM RX demodulator circular buffer index reset in dsp_rx_demod_am_init and stepped in dsp_rx_demod_am_run (B14 + 0x146).
 0x11835e70	4	ram	dsp_auto_notch_leak_factor	stock-binary	docs/dsp.md	Float Auto Notch (DNF) LMS leakage factor (0x3f7ffff8 or 0x3dcccccd) shared by dsp_auto_notch_adapt/filter/run/update (B14 + 0x148).
 0x11835e74	2	ram	dsp_auto_notch_frame_cnt	stock-binary	docs/dsp.md	16-bit Auto Notch (DNF) adaptation frame counter incremented in dsp_auto_notch_run (B14 + 0x14c).
