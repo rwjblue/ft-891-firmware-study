@@ -2306,49 +2306,47 @@ select {
   color: #cbd5e1;
 }
 
-/* Leave room for the sticky navigation when linking to the recovery cards. */
-#recovery {
-  scroll-margin-top: 7rem;
-}
-.install-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 48px;
+/* Operator guides and the original home-page recovery bookmark. */
+#recovery, .guide :is(h1, h2, h3) {
+  scroll-margin-top: 8rem;
 }
 
-.install-step {
-  background: linear-gradient(160deg, #111a29 0%, #0d1420 100%);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 20px;
+.recovery-summary {
+  margin: 0 0 48px;
+  padding: 0 0 0 20px;
+  border-left: 3px solid var(--accent);
+  max-width: 68ch;
 }
 
-.install-step:first-child {
-  border-color: rgba(245, 158, 11, 0.4);
+.recovery-summary h2 { margin: 0; }
+
+.guide.container {
+  max-width: 76ch;
+  margin: 0 auto;
+  padding-block: 32px 80px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
-.install-num {
-  display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--amber);
-  margin-bottom: 6px;
+.guide nav {
+  display: flex;
+  gap: 8px 20px;
+  flex-wrap: wrap;
 }
 
-.install-step h3 {
-  margin: 0 0 8px;
-  font-size: 1.08rem;
-}
-
-.install-step p {
-  margin: 0;
-  font-size: 0.88rem;
-  color: var(--muted);
-}
+.guide nav [aria-current] { color: var(--muted); }
+.guide h1, .guide h2 { line-height: 1.2; text-wrap: balance; }
+.guide h2 { margin: 2em 0 0.5em; }
+.guide li + li { margin-top: 0.8em; }
+.guide :is(ol, ul) { padding-left: 1.4em; }
+.guide article a { text-decoration: underline; text-underline-offset: 0.18em; }
+.guide footer { margin-top: 3rem; }
+.guide pre { overflow: auto; padding: 1em; background: var(--panel); }
+.guide pre code { border: none; padding: 0; background: none; color: inherit; }
+.guide table { width: 100%; border-collapse: collapse; }
+.guide :is(th, td) { text-align: left; vertical-align: top; padding: 0.6em; border: 1px solid var(--border-hi); }
+.guide th { background: var(--panel); }
+.guide #if-programming-fails + p { border-left: 3px solid var(--amber); padding-left: 1em; }
 
 /* ── Subpage Header, Next-Steps Banner & Dedicated Simulator Layout ────── */
 .page-header {
@@ -3541,8 +3539,7 @@ select {
   .dist-columns,
   .radios-grid,
   .tools-grid,
-  .cheat-grid,
-  .install-strip {
+  .cheat-grid {
     grid-template-columns: 1fr;
   }
   .metrics-strip,

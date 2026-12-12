@@ -12,7 +12,7 @@ This guide covers developer setup, the `mise` task matrix, public vs. private ar
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. Install a current Node.js for the browser tests; without `node` those tests skip.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Bun (static guide rendering), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. Install a current Node.js for the browser tests; without `node` those tests skip.
 
 ```sh
 mise trust
@@ -48,6 +48,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`ft891study/scriptsim.py`) against stock or patched images. |
 | `mise run sim-web` | default | Browser-local `.ZIP`/`.bin` | Builds WASM and prepares the writer and changelog below (`--build` forces WASM and writer refresh); serves `sim/web/` locally (`http://127.0.0.1:8892/`). |
 | `mise run fetch-web-flasher` | default | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
+| `mise run build-web-guides` | default | No | Render operator guides from `docs/` into ignored HTML in `sim/web/`. Edit the Markdown, not the generated pages. Pages and `sim-web` run this automatically. |
 | `mise run build-changelog-index` | default | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
 | `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `sim/web/patches/` (`--check` verifies no drift). |
 

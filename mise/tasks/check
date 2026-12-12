@@ -2,6 +2,7 @@
 #MISE description="Lint, test and check the public file inventory"
 #MISE depends=["test", "test-c", "test-panel-splash"]
 set -euo pipefail
+bun test tests/web_guides.test.mjs
 ruff check .
 ruff format --check .
 python tools/check_public_files.py

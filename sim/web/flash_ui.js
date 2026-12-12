@@ -533,7 +533,7 @@ export function resolveFlashButtonState({
       isLiveWrite: true,
       label: "Blocked — Unresolved Write Warning",
       reason:
-        "Resolve the uncertain write warning above (after checking docs/recovery.md) before starting another flash or dry run.",
+        "Resolve the uncertain write warning above (after reading the recovery guide) before starting another flash or dry run.",
     };
   }
   if (dryRun) {
@@ -2388,7 +2388,7 @@ function initFlashUi() {
     const msg =
       `UNCERTAIN WRITE WARNING: A live write to ${String(rec.target || "board").toUpperCase()} ` +
       `(${String(rec.sha256 || "").slice(0, 16)}…) started at ${when} did not report clean completion` +
-      `${rec.error ? ` (${rec.error})` : ""}. STOP — do not retry blindly while an erase/write may still be active; follow docs/recovery.md.`;
+      `${rec.error ? ` (${rec.error})` : ""}. STOP. Leave power and USB connected. Do not reset, move PGM or retry while a write may be active.`;
     $("uncertain-write-msg").textContent = msg;
     $("btn-dismiss-uncertain").classList.remove("hidden");
     banner.classList.remove("hidden");
