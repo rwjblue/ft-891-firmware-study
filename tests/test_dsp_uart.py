@@ -3,10 +3,38 @@
 import struct
 import unittest
 
-from tools.check_dsp_execution import check_replies, check_rings, reply_trial
+from tools.check_dsp_execution import (
+    check_receive,
+    check_replies,
+    check_rings,
+    reply_trial,
+)
 
 
 class UartTests(unittest.TestCase):
+    def test_receive_distinguishes_full_empty_and_unsigned_bytes(self):
+        records = bytearray()
+        for start in range(32):
+            block = bytes(range(256))[32 * (start % 8) :][:32]
+            for i, value in enumerate(block[start:] + block[:start], 1):
+                records.extend(
+                    struct.pack("<i3H", value, (start + i) % 32, start, 32 - i)
+                )
+            records.extend(struct.pack("<i3H", -1, start, start, 0))
+        records *= 2
+        check_receive(records)
+        # Slot 31 at start 7 holds 255. It must not sign-extend to the empty sentinel.
+        last_byte = (7 * 33 + 24) * 10
+        for offset in (last_byte + 1, last_byte + 4, last_byte + 6, last_byte + 8, -10):
+            with self.subTest(offset=offset):
+                bad = records.copy()
+                bad[offset] ^= 1
+                with self.assertRaisesRegex(ValueError, "UART0 pop"):
+                    check_receive(bad)
+        for bad in (records[:-10], records + bytes(10)):
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                check_receive(bad)
+
     def test_reply_wrap_and_port_order(self):
         trial = reply_trial(30)
         # The first push transmits immediately. The next two span slots 31 and 0.

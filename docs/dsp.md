@@ -114,6 +114,24 @@ IER would miss the first call's transient enable. This `cpu` evidence covers
 the queue routines, not the command parser, full-ring behavior, interrupt
 delivery or UART timing.
 
+### Executing UART0 receive pops
+
+The [probe](#executing-the-command-table-initializer) runs the stock DSP
+02-05 routine at `0x1180f3f4` (`cpu`). It starts with a full, synthetic
+32-byte ring at each possible head position, drains it, then tries one
+more pop. No ISR supplies bytes between calls. With two register seeds,
+that gives 2,112 calls and covers every head at every occupancy.
+
+- Full and empty rings both have **head equal to tail**. A full ring
+  returns its oldest byte. The empty call returns −1 without writing RAM.
+- All 256 byte values come back unsigned, including 255. A successful pop
+  writes only the head and count. The head wraps from 31 to 0; the tail
+  and data stay put.
+
+The empty path needs the [conditional return decoder correction](ghidra-decomp.md#pinned-ghidra-toolchain).
+This check stops at the return value. It does not run the command parser
+or establish how the UART handles an overrun.
+
 ## RX IF filter bank and `CW → SSB → CW` mode switching (`filters.tsv`)
 
 Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) directly answers the DSP-side static question from [CW WIDTH across mode switches](studies/cw-width.md):

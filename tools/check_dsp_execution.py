@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
 MODE_RECORD = struct.Struct("<12H")
 MODE_BYTES = 2 * 90 * MODE_RECORD.size
+RX_RECORD = struct.Struct("<i3H")
+RX_BYTES = 2 * 32 * 33 * RX_RECORD.size
 
 
 def model_mask(work):
@@ -55,6 +57,24 @@ def check_rings(actual):
     record = struct.pack("<5H32s3H32sB", 1, 0, 0, 0, 0, fill, 0, 0, 0, fill, 1)
     if actual != record * 2:
         raise ValueError("unexpected UART0 ring state or incomplete probe result")
+
+
+def check_receive(actual):
+    """Drain one full ring at each starting position, then pop once more."""
+    if len(actual) != RX_BYTES:
+        raise ValueError("incomplete UART0 receive result")
+    records = RX_RECORD.iter_unpack(actual)
+    for _ in range(2):
+        for start in range(32):
+            for n in range(32):
+                slot = (start + n) % 32
+                value = (32 * start + slot) % 256
+                if next(records) != (value, (slot + 1) % 32, start, 31 - n):
+                    raise ValueError(
+                        f"unexpected UART0 pop at start {start}, slot {slot}"
+                    )
+            if next(records) != (-1, start, start, 0):
+                raise ValueError(f"unexpected empty UART0 pop at start {start}")
 
 
 def reply_trial(start):
@@ -170,14 +190,16 @@ def check(image):
         if not result.is_file():
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
-        # 128 enables, two ring records, eight key records, mode trials and replies.
+        # 128 enables, two ring records, eight key records, mode trials, RX and TX.
         rings_end = 128 + 2 * 81
         edges_end = rings_end + 8 * 12
         check_rings(data[128:rings_end])
         check_edges(data[rings_end:edges_end])
         modes_end = edges_end + MODE_BYTES
         check_modes(data[edges_end:modes_end])
-        check_replies(data[modes_end:])
+        rx_end = modes_end + RX_BYTES
+        check_receive(data[modes_end:rx_end])
+        check_replies(data[rx_end:])
         return compare_masks(data[:128], model_mask(work))
 
 
@@ -190,6 +212,7 @@ def main():
         cli.error(str(error))
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
+    print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")
     print(
         "DSP 02-05 0x1180f2e0/0x1180f100: UART0 reply order matches at 32 positions (2 seeds)"
     )
