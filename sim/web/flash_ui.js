@@ -17,7 +17,8 @@ import {
   PATCH_CATALOG,
   canonicalOrderPatchIds,
   fetchCatalogPatchEntry,
-  resolveSelectionFromQuery,
+  parseCatalogSelection,
+  catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
 import {
@@ -681,16 +682,15 @@ export function parseFlashPageQuery(search = "") {
     };
   }
 
-  const resolved = resolveSelectionFromQuery(search, {
-    includeNonSimulatable: true,
-  });
-  if (resolved.hasExplicitSelection) {
+  const resolved = parseCatalogSelection(search);
+  if (resolved?.hasExplicitSelection) {
     const mode = resolved.patchIds.size > 0 ? "patched" : "stock";
     return {
       experimentalEnabled,
       target,
       mode,
-      selectedIds: new Set(resolved.patchIds),
+      selectedIds: resolved.patchIds,
+      selectionNote: resolved.note,
       missingCustomPatch: false,
       embedBuildVersion: resolveEmbed(mode, Array.from(resolved.patchIds), false),
       embedExplicitlySet: explicitEmbed !== null,
@@ -699,8 +699,7 @@ export function parseFlashPageQuery(search = "") {
     };
   }
 
-  if (params.has("mods") || params.has("preset")) {
-    const badVal = params.has("mods") ? `mods=${params.get("mods")}` : `preset=${params.get("preset")}`;
+  if (resolved?.error) {
     return {
       experimentalEnabled,
       target,
@@ -710,7 +709,7 @@ export function parseFlashPageQuery(search = "") {
       embedBuildVersion: false,
       embedExplicitlySet: explicitEmbed !== null,
       decodedFromUrl: null,
-      queryError: `Unrecognized URL selection (${badVal}). Choose a preset or mods explicitly below before preparing an image.`,
+      queryError: resolved.error,
     };
   }
 
@@ -722,6 +721,7 @@ export function parseFlashPageQuery(search = "") {
     target,
     mode: "patched",
     selectedIds: new Set(defaultIds),
+    selectionNote: "Default: individually radio-tested mods. The combination has not been verified on a radio.",
     missingCustomPatch: false,
     embedBuildVersion: resolveEmbed("patched", defaultIds, false),
     embedExplicitlySet: explicitEmbed !== null,
@@ -760,6 +760,7 @@ function initFlashUi() {
   } catch (err) {
     initial = {
       ...parseFlashPageQuery(""),
+      selectionNote: "",
       selectedIds: new Set(),
       embedBuildVersion: false,
       queryError: `Invalid URL build code: ${err.message || err}. Select a preset or mods explicitly below.`,
@@ -770,6 +771,7 @@ function initFlashUi() {
     experimentalEnabled: initial.experimentalEnabled,
     mode: initial.mode, // "stock" | "patched"
     selectedIds: initial.selectedIds,
+    selectionNote: initial.selectionNote || "",
     customPatches: [], // Array<{ name: string, doc: object }>
     missingCustomPatch: Boolean(initial.missingCustomPatch),
     queryError: String(initial.queryError || ""),
@@ -881,16 +883,10 @@ function initFlashUi() {
   }
 
   function buildContextualModsHref(modId = "") {
-    const allIds =
-      state.mode === "stock"
-        ? []
-        : canonicalOrderPatchIds(Array.from(state.selectedIds), {
-            includeNonSimulatable: true,
-          });
-    const params = new URLSearchParams();
+    const ids = state.mode === "stock" ? [] : state.selectedIds;
+    const embed = state.embedExplicitlySet ? state.embedBuildVersion : null;
+    const params = new URLSearchParams(catalogSelectionQuery(ids, embed));
     if (modId) params.set("mod", modId);
-    if (allIds.length > 0) params.set("mods", allIds.join(","));
-    else params.set("preset", "stock");
     return `./mods.html?${params.toString()}`;
   }
 
@@ -908,7 +904,7 @@ function initFlashUi() {
       simEl.removeAttribute("href");
       simEl.setAttribute("aria-disabled", "true");
       simEl.classList.add("is-disabled");
-      simEl.textContent = "Not Simulated (DSP-only)";
+      simEl.textContent = "Panadapter unavailable in simulator";
     } else {
       simEl.href =
         simIds.length > 0
@@ -918,10 +914,16 @@ function initFlashUi() {
       simEl.classList.remove("is-disabled");
       simEl.textContent =
         simIds.length < allIds.length
-          ? `Simulate ${simIds.length} of ${allIds.length} (DSP omitted) →`
-          : "Simulate Stack →";
+          ? "Try without panadapter"
+          : "Try in simulator";
     }
-    $("link-browse-mods").href = buildContextualModsHref();
+    const modsHref = buildContextualModsHref();
+    $("link-browse-mods").href = modsHref;
+    $("link-browse-mods").textContent = state.customPatches.length || state.missingCustomPatch
+      ? "Edit catalog mods only →" : "Edit in Mods →";
+    for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
+      if (link.pathname.endsWith("/mods.html")) link.href = modsHref;
+    }
   }
 
   function renderFirmwarePills() {
@@ -972,6 +974,7 @@ function initFlashUi() {
         btn.addEventListener("click", () => {
           if (state.activeOp) return;
           state.selectedIds = new Set(preset.patchIds);
+          state.selectionNote = preset.name;
           state.customPatches = [];
           state.missingCustomPatch = false;
           state.queryError = "";
@@ -999,18 +1002,25 @@ function initFlashUi() {
         ? document.activeElement.dataset?.modId || ""
         : "";
     container.replaceChildren();
-    if (state.mode === "stock") {
+    const summary = $("selection-summary");
+    const changes = $("selection-changes");
+    const stock = state.mode === "stock";
+    $("quick-edit").classList.toggle("hidden", stock);
+    changes.textContent = stock || state.queryError ? "" : state.selectionNote;
+    changes.classList.toggle("hidden", !changes.textContent);
+    if (stock) {
       countPill.textContent = "Stock Only";
       countPill.className = "fw-pill";
-      const msg = document.createElement("div");
-      msg.className = "small muted";
-      msg.textContent = "Stock Only selected — unmodified official Yaesu firmware will be prepared.";
-      container.appendChild(msg);
+      summary.textContent = "Original Yaesu firmware, without mods.";
       labBanner.classList.add("hidden");
       return;
     }
 
-    const selectedCount = state.selectedIds.size + state.customPatches.length;
+    const selected = PATCH_CATALOG.filter(item => state.selectedIds.has(item.id));
+    const names = selected.map(item => item.name);
+    for (const patch of state.customPatches) names.push(patch.name);
+    summary.textContent = names.join(" · ") || "No mods selected.";
+    const selectedCount = names.length;
     countPill.textContent = `${selectedCount} ${selectedCount === 1 ? "mod" : "mods"} selected`;
     countPill.className = selectedCount > 0 ? "fw-pill ok" : "fw-pill";
 
@@ -1061,6 +1071,7 @@ function initFlashUi() {
             { includeNonSimulatable: true }
           );
           state.selectedIds = res.nextIds;
+          state.selectionNote = res.notes.join(" · ");
           state.queryError = "";
           state.manualTargetOverride = false;
           if (!state.embedExplicitlySet) {
@@ -1081,8 +1092,8 @@ function initFlashUi() {
         if (item.inRecommended) {
           const star = document.createElement("span");
           star.className = "flash-mod-dot";
-          star.textContent = "★";
-          star.title = "Included in Recommended Mod Pack";
+          star.textContent = "Sim preset";
+          star.title = "Included in the two-page simulator preset";
           nameEl.appendChild(star);
         }
         if (item.status !== "bench" && item.statusLabel) {
@@ -1156,14 +1167,14 @@ function initFlashUi() {
         m.status === "cpu" ? m.shortName : `${m.shortName} (${m.statusLabel || "Untested"})`
       );
       if (willEmbedBuildVersion) {
-        names.push("Build Version Identity (Menu 18-01 / 0x71 / CAT VS; — simulator-tested)");
+        names.push("the optional MAIN build code (simulator tested)");
       }
       if (state.customPatches.length > 0) {
         names.push(`${state.customPatches.length} custom patch(es)`);
       }
-      labBanner.textContent =
-        `Non-radio-tested mods included (${names.join(", ")}). ` +
-        `Flashing is allowed for bench testing — keep a verified radio backup and review docs/bench-playbook.md before TX tests.`;
+      const restrictions = selected.filter(item => item.hardwareWarning)
+        .map(item => `${item.shortName}: ${item.hardwareWarning}`);
+      labBanner.textContent = [...restrictions, `Not tested on a radio: ${names.join(", ")}.`].join(" ");
       labBanner.classList.remove("hidden");
     } else {
       labBanner.classList.add("hidden");
@@ -1438,7 +1449,7 @@ function initFlashUi() {
     $("build-code-label").textContent = !hasModsOrCustom
       ? "Build Code (Stock Firmware)"
       : state.embedBuildVersion
-        ? "Build Code (embedded in Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)"
+        ? "Includes a separate mod to show the build code in Menu 18-01 MAIN."
         : "Build Code (manifest & shareable link only — on-radio embedding off)";
     try {
       if (activeIds.length === 0 && !hasCustom) {
@@ -1683,6 +1694,7 @@ function initFlashUi() {
     const unresolvedUncertain = Boolean(!state.activeOp && readUncertainWrite());
     const locked = Boolean(state.activeOp);
 
+    $("write-mode-note").hidden = state.experimentalEnabled;
     $("experimental-mode-pill").classList.toggle("hidden", !state.experimentalEnabled);
     $("live-write-gate-notice").classList.toggle("hidden", state.experimentalEnabled);
     $("live-write-danger").classList.toggle(
@@ -2626,6 +2638,7 @@ function initFlashUi() {
   $("flash-mode-patched").addEventListener("click", () => {
     if (state.activeOp) return;
     state.mode = "patched";
+    state.selectionNote = "";
     state.queryError = "";
     state.customUploadError = "";
     state.manualTargetOverride = false;
@@ -2929,6 +2942,7 @@ function initFlashUi() {
       state.embedBuildVersion = false;
     } else {
       state.mode = "patched";
+      state.selectionNote = "Loaded from build code.";
       state.selectedIds = new Set(state.lastDecoded.modIds.filter((id) => Boolean(PATCH_BY_ID[id])));
       state.missingCustomPatch = hasCustom && state.customPatches.length === 0;
       if (typeof state.lastDecoded.explicitEmbed === "boolean") {

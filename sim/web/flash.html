@@ -94,12 +94,13 @@
         </span>
         <h1>FT-891 Web Flasher</h1>
         <p class="section-sub flash-header-sub">
-          Confirm your mods, back up your radio &amp; download an all-in-one bundle ZIP, then flash board-by-board — 100% locally in your browser.
+          Review your mods and prepare firmware here. You can also back up a connected radio.
+          <span id="write-mode-note">Browser writes are off by default.</span>
           <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md" target="_blank" rel="noopener">Recovery guide ↗</a>
         </p>
       </div>
       <div class="page-header-cta">
-        <a id="link-open-sim" href="./simulator.html" class="btn btn-secondary">Simulate Stack →</a>
+        <a id="link-open-sim" href="./simulator.html" class="btn btn-secondary">Try in simulator</a>
         <a
           href="https://github.com/fventuri/891flash/releases"
           target="_blank"
@@ -157,18 +158,73 @@
            TAB 1: LINEAR FLOW (1. Firmware & Mods -> 2. Backup & Bundle -> 3. Flash)
            ══════════════════════════════════════════════════════════════════════ -->
       <div id="panel-flash" class="flash-tab-panel" role="tabpanel" aria-labelledby="tab-flash">
-        <!-- Step 1A: Stock Firmware Bar -->
+        <!-- Review catalog choices before loading firmware. -->
+        <section id="mods-card" class="panel flash-section">
+          <div class="flash-section-head">
+            <div>
+              <div class="flash-head-actions">
+                <h2>Review your selection</h2>
+                <span id="flash-selected-count" class="fw-pill ok"></span>
+                <code id="build-code-display" class="mono flash-code-pill-sm">—</code>
+              </div>
+              <p id="build-code-label" class="small muted flash-sub-tight">
+                Build Code (embedded in Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)
+              </p>
+            </div>
+            <div class="flash-head-actions">
+              <a id="link-browse-mods" href="./mods.html" class="btn btn-ghost btn-sm">
+                Edit in Mods →
+              </a>
+              <div class="mode-segmented" role="group" aria-label="Stock or Patched mode">
+                <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Stock Only</button>
+                <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">With mods</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="selection-summary" aria-live="polite"></div>
+          <div id="selection-changes" class="small" role="status"></div>
+          <div id="lab-mod-warning" class="flash-alert flash-alert-warn hidden"></div>
+          <div id="stack-error-banner" class="flash-alert flash-alert-danger hidden"></div>
+          <details id="quick-edit">
+            <summary>Change mods here</summary>
+            <p class="small muted">A preset replaces all selected mods and custom patches.</p>
+            <div id="flash-preset-row" class="flash-preset-row"></div>
+            <div id="flash-mod-list" class="flash-mod-list"></div>
+          </details>
+          <p class="small muted flash-sub-tight">Only catalog choices travel with the link. Download your work before leaving. You’ll need to reopen custom files and reconnect the radio.</p>
+
+          <div class="flash-stack-footer">
+            <div class="flash-custom-row">
+              <button type="button" id="btn-add-custom-patch" class="btn btn-ghost btn-sm">
+                + Add Custom <code>.patch.json</code>…
+              </button>
+              <input id="custom-patch-input" type="file" multiple accept=".json,application/json" class="hidden" />
+              <div id="custom-patch-list" class="flash-custom-list"></div>
+            </div>
+            <label id="embed-build-version-row" class="flash-check-label small">
+              <input type="checkbox" id="chk-embed-build-version" checked />
+              <span>
+                Embed build code on MAIN (Menu <code>18-01</code>, Version Info, CAT <code>VS;</code>)
+                <span class="flash-badge flash-badge-lab">Simulator Tested</span>
+              </span>
+            </label>
+            <div id="build-board-summary" class="flash-fw-pills"></div>
+          </div>
+        </section>
+
+        <!-- Step 1: Stock Firmware -->
         <section id="fw-card" class="panel flash-section flash-fw-card">
           <div class="flash-section-head">
             <div>
               <h2>1. Stock Yaesu Firmware</h2>
               <p class="small muted flash-sub-tight">
-                Drop or upload the official <code>FT-891_Firmware_Update_2022_12.zip</code> (or individual <code>.SFL</code> / <code>.bin</code> / <code>.dat</code> files). Stays 100% local in your browser.
+                Choose the official <code>FT-891_Firmware_Update_2022_12.zip</code> (or individual <code>.SFL</code> / <code>.bin</code> / <code>.dat</code> files). This browser can remember verified firmware for Web Flasher and the simulator. Keep your original ZIP.
               </p>
             </div>
             <div class="flash-head-actions">
               <button type="button" id="btn-fw-upload" class="btn btn-secondary btn-sm">
-                Upload Firmware…
+                Choose local firmware…
               </button>
               <button type="button" id="btn-fw-clear" class="btn btn-ghost btn-sm hidden">
                 Clear
@@ -203,54 +259,6 @@
             >Yaesu FT-891 Files tab ↗</a>
           </div>
           <div id="fw-error" class="flash-alert flash-alert-danger hidden" role="alert"></div>
-        </section>
-
-        <!-- Step 1B: Compact Mod Stack Selection (linked to Mods Explorer) -->
-        <section id="mods-card" class="panel flash-section">
-          <div class="flash-section-head">
-            <div>
-              <div class="flash-head-actions">
-                <h2>Selected Mod Stack</h2>
-                <span id="flash-selected-count" class="fw-pill ok"></span>
-                <code id="build-code-display" class="mono flash-code-pill-sm">—</code>
-              </div>
-              <p id="build-code-label" class="small muted flash-sub-tight">
-                Build Code (embedded in Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)
-              </p>
-            </div>
-            <div class="flash-head-actions">
-              <a id="link-browse-mods" href="./mods.html" class="btn btn-ghost btn-sm">
-                Browse &amp; Preview Mods →
-              </a>
-              <div class="mode-segmented" role="group" aria-label="Stock or Patched mode">
-                <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Stock Only</button>
-                <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">Patched Stack</button>
-              </div>
-            </div>
-          </div>
-
-          <div id="flash-preset-row" class="flash-preset-row"></div>
-          <div id="lab-mod-warning" class="flash-alert flash-alert-warn hidden"></div>
-          <div id="stack-error-banner" class="flash-alert flash-alert-danger hidden"></div>
-          <div id="flash-mod-list" class="flash-mod-list"></div>
-
-          <div class="flash-stack-footer">
-            <div class="flash-custom-row">
-              <button type="button" id="btn-add-custom-patch" class="btn btn-ghost btn-sm">
-                + Add Custom <code>.patch.json</code>…
-              </button>
-              <input id="custom-patch-input" type="file" multiple accept=".json,application/json" class="hidden" />
-              <div id="custom-patch-list" class="flash-custom-list"></div>
-            </div>
-            <label id="embed-build-version-row" class="flash-check-label small">
-              <input type="checkbox" id="chk-embed-build-version" checked />
-              <span>
-                Embed build code on MAIN (Menu <code>18-01</code>, Version Info, CAT <code>VS;</code>)
-                <span class="flash-badge flash-badge-lab">Simulator Tested</span>
-              </span>
-            </label>
-            <div id="build-board-summary" class="flash-fw-pills"></div>
-          </div>
         </section>
 
         <!-- Step 2: Single Unified Radio Backup & Complete Bundle Download -->

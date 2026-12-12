@@ -574,7 +574,7 @@ function renderMissions(justCompletedTitle = "") {
   grid.innerHTML = "";
   if (active.length === 0) {
     statusEl.textContent =
-      "No patched-mod missions apply to the current pack — pick Recommended Pack above to try them!";
+      "No patched-mod missions apply to the current pack — pick a simulator preset above to try them!";
     statusEl.className = "status-line";
     return;
   }
@@ -1760,7 +1760,7 @@ async function bootRadios() {
     }
     syncControlButtons();
     setGlobalStatus(
-      `Patch load/apply error: ${err.message} (Tip: if offline, select "Lab Pack (Offline)" below and click Boot Selected Pack.)`,
+      `Patch load/apply error: ${err.message} (Tip: if offline, select "Simulator: bundled mods" below and click Boot Selected Pack.)`,
       "err"
     );
     return;
@@ -2216,7 +2216,7 @@ async function runGuidedDemo(demoId) {
       overrideNote = `Trying ${mod.shortName}. The custom MAIN image has no mod list, so this shortcut may not respond.`;
     } else if (!state.bootedPatchIds.has(demoId)) {
       setGuidedTab("demos"); // The mission tab also has Watch demo buttons.
-      setGuidedNote(`This demo requires ${mod.shortName}. Clear any image overrides and boot the Lab Pack (Offline) or Recommended Pack.`, "err");
+      setGuidedNote(`This demo requires ${mod.shortName}. Clear any image overrides and boot a simulator preset.`, "err");
       return;
     }
   }

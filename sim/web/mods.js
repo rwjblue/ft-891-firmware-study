@@ -12,7 +12,8 @@ import {
   PATCH_CATALOG,
   canonicalOrderPatchIds,
   groupCatalogByCategory,
-  resolveSelectionFromQuery,
+  catalogSelectionQuery,
+  parseCatalogSelection,
   togglePatchSelection,
 } from "./catalog.js";
 import {
@@ -29,20 +30,15 @@ export function parseModsPageQuery(search = "", hash = "") {
   const rawMod = (params.get("mod") || "").trim();
   const hashClean = String(hash || "").trim();
   const hashMod = hashClean.startsWith("#mod-") ? hashClean.slice(5) : "";
-  const modalModId = PATCH_BY_ID[rawMod]
-    ? rawMod
-    : PATCH_BY_ID[hashMod]
-      ? hashMod
-      : "";
-
-  const resolved = resolveSelectionFromQuery(search, {
-    includeNonSimulatable: true,
-  });
+  const modalModId = Object.hasOwn(PATCH_BY_ID, rawMod) ? rawMod
+    : Object.hasOwn(PATCH_BY_ID, hashMod) ? hashMod : "";
+  const resolved = parseCatalogSelection(search);
+  const embed = params.get("embed")?.toLowerCase();
   return {
     modalModId,
-    selectedIds: new Set(resolved.patchIds),
-    hasExplicitSelection: resolved.hasExplicitSelection,
-    note: resolved.note || "",
+    selectedIds: resolved?.patchIds ?? new Set(),
+    embed: ["1", "true"].includes(embed) ? true : ["0", "false"].includes(embed) ? false : null,
+    note: resolved?.error || resolved?.note || "",
   };
 }
 
@@ -62,21 +58,7 @@ export function summarizeSelectedBoards(modIds, catalog = PATCH_CATALOG) {
   return ["MAIN", "PANEL", "DSP"].filter((b) => touched.has(b));
 }
 
-function buildFlashHref(modIds) {
-  const ordered = canonicalOrderPatchIds(modIds, { includeNonSimulatable: true });
-  return ordered.length > 0
-    ? `./flash.html?mods=${encodeURIComponent(ordered.join(","))}`
-    : "./flash.html?preset=stock";
-}
-
-function buildSimHref(modIds) {
-  const simIds = canonicalOrderPatchIds(modIds, { includeNonSimulatable: false });
-  return simIds.length > 0
-    ? `./simulator.html?mods=${encodeURIComponent(simIds.join(","))}`
-    : "./simulator.html?preset=stock";
-}
-
-function buildModShareUrl(baseHref, modId, selectedIds = null) {
+function buildModShareUrl(baseHref, modId, selectedIds = null, embed = null) {
   const url = new URL(baseHref);
   url.search = "";
   url.hash = "";
@@ -84,14 +66,7 @@ function buildModShareUrl(baseHref, modId, selectedIds = null) {
     url.searchParams.set("mod", modId);
   }
   if (selectedIds !== null) {
-    const ordered = canonicalOrderPatchIds(Array.from(selectedIds), {
-      includeNonSimulatable: true,
-    });
-    if (ordered.length > 0) {
-      url.searchParams.set("mods", ordered.join(","));
-    } else if (!modId) {
-      url.searchParams.set("preset", "stock");
-    }
+    url.search = catalogSelectionQuery(selectedIds, embed);
   }
   return url.toString();
 }
@@ -113,6 +88,7 @@ function initModsPage() {
   };
 
   function showSelectionNote(text) {
+    $("modal-selection-note").textContent = state.openModId ? text : "";
     const el = $("mods-selection-note");
     if (!text) {
       el.textContent = "";
@@ -127,16 +103,7 @@ function initModsPage() {
     if (!globalThis.history?.replaceState || !globalThis.location) return;
     const url = new URL(globalThis.location.href);
     url.hash = "";
-    url.searchParams.delete("preset");
-    const ordered = canonicalOrderPatchIds(Array.from(state.selectedIds), {
-      includeNonSimulatable: true,
-    });
-    if (ordered.length > 0) {
-      url.searchParams.set("mods", ordered.join(","));
-    } else {
-      url.searchParams.set("preset", "stock");
-      url.searchParams.delete("mods");
-    }
+    url.search = catalogSelectionQuery(state.selectedIds, initial.embed);
     if (state.openModId) {
       url.searchParams.set("mod", state.openModId);
     } else {
@@ -157,48 +124,31 @@ function initModsPage() {
     const simOrdered = canonicalOrderPatchIds(Array.from(state.selectedIds), {
       includeNonSimulatable: false,
     });
-    const flashHref = buildFlashHref(ordered);
-    const simHref =
-      ordered.length === 0
-        ? "./simulator.html?preset=stock"
-        : simOrdered.length > 0
-          ? `./simulator.html?mods=${encodeURIComponent(simOrdered.join(","))}`
-          : "";
-    const boards = summarizeSelectedBoards(ordered);
-
-    $("header-flash-cta").href = flashHref;
+    const flashHref = `./flash.html?${catalogSelectionQuery(ordered, initial.embed)}`;
+    const count = ordered.length;
+    const label = `${count} ${count === 1 ? "mod" : "mods"}`;
+    for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
+      if (link.pathname.endsWith("/flash.html")) link.href = flashHref;
+    }
     $("pack-dock-flash").href = flashHref;
-
-    const simTargets = [$("header-sim-cta"), $("pack-dock-sim")];
-    for (const el of simTargets) {
-      if (ordered.length > 0 && simOrdered.length === 0) {
-        el.removeAttribute("href");
-        el.setAttribute("aria-disabled", "true");
-        el.classList.add("is-disabled");
-        el.textContent = "Not Simulated (DSP-only)";
-      } else {
-        el.href = simHref;
-        el.removeAttribute("aria-disabled");
-        el.classList.remove("is-disabled");
-        el.textContent =
-          simOrdered.length < ordered.length
-            ? `Simulate ${simOrdered.length} of ${ordered.length} (DSP omitted) →`
-            : "Simulate →";
-      }
-    }
-
-    $("filter-selected").textContent = `In My Pack (${ordered.length})`;
-    $("cheat-scope-selected").textContent = `My Selected Pack (${ordered.length})`;
-
-    if (ordered.length === 0) {
-      $("pack-dock-count").textContent = "Stock Only (0 mods)";
-      $("pack-dock-boards").textContent = "Unmodified Yaesu firmware";
+    $("pack-dock-flash").textContent = count ? `Review ${label} in Web Flasher →` : "Review stock firmware →";
+    const sim = $("pack-dock-sim");
+    const omitted = ordered.filter(id => !PATCH_BY_ID[id].simulatable);
+    if (count && !simOrdered.length) {
+      sim.removeAttribute("href");
+      sim.setAttribute("aria-disabled", "true");
+      sim.textContent = "Panadapter unavailable in simulator";
     } else {
-      $("pack-dock-count").textContent =
-        `${ordered.length} ${ordered.length === 1 ? "mod" : "mods"} in your pack`;
-      $("pack-dock-boards").textContent =
-        boards.length > 0 ? `Flashes: ${boards.join(" + ")}` : "MAIN";
+      sim.href = `./simulator.html?${catalogSelectionQuery(simOrdered)}`;
+      sim.removeAttribute("aria-disabled");
+      sim.textContent = !count ? "Try stock in simulator" : omitted.length ? "Try without panadapter" : "Try in simulator";
     }
+    $("btn-mods-clear").hidden = !count;
+    $("btn-pack-copy").hidden = !count;
+    $("filter-selected").textContent = `Selected (${count})`;
+    $("cheat-scope-selected").textContent = `Selected (${count})`;
+    $("pack-dock-count").textContent = count ? `${label} selected` : "No mods selected";
+    $("pack-dock-boards").textContent = count ? `Affects ${summarizeSelectedBoards(ordered).join(" + ")}` : "";
   }
 
   function toggleMod(modId, enable) {
@@ -241,7 +191,7 @@ function initModsPage() {
     if (p.inRecommended) {
       const rb = document.createElement("span");
       rb.className = "pill pill-cyan";
-      rb.textContent = p.simulatable ? "★ Recommended" : "★ Radio Bonus";
+      rb.textContent = p.simulatable ? "Simulator preset" : "Radio only";
       badges.appendChild(rb);
     }
 
@@ -420,7 +370,7 @@ function initModsPage() {
       const empty = document.createElement("div");
       empty.className = "panel small muted";
       empty.textContent =
-        "No mods selected yet. Pick a Quick Pack above or check mods under All Mods.";
+        "Choose a preset or select mods under All Mods.";
       host.appendChild(empty);
       if (savedCatalogFocus) {
         const fallback = document.querySelector("#catalog-filters .filter-pill.active");
@@ -500,25 +450,11 @@ function initModsPage() {
 
     const sheet = buildOperatorCheatSheet(scopeIds);
     const boards = summarizeSelectedBoards(sheet.modIds);
-    const cheatCta = $("cheat-flash-cta");
-    if (state.cheatScope === "all") {
-      cheatCta.classList.add("hidden");
-    } else {
-      cheatCta.classList.remove("hidden");
-      cheatCta.href = buildFlashHref(sheet.modIds);
-      cheatCta.textContent =
-        state.cheatScope === "recommended"
-          ? `Flash Recommended Pack (${sheet.modIds.length}) →`
-          : sheet.modIds.length > 0
-            ? `Flash My Pack (${sheet.modIds.length}) →`
-            : "Flash Stock Only →";
-    }
-
     $("cheat-sheet-heading").textContent =
       state.cheatScope === "all"
         ? "All Catalog Mods — Reference Guide (Not One Installable Stack)"
         : state.cheatScope === "recommended"
-          ? "Recommended Pack Operator Cheat Sheet (Simulator Preset)"
+          ? "Simulator preset controls"
           : sheet.modIds.length > 0
             ? `Planned Mod Pack Cheat Sheet (${sheet.modIds.length} ${sheet.modIds.length === 1 ? "Mod" : "Mods"})`
             : "Planned Pack Cheat Sheet (Stock Firmware)";
@@ -535,7 +471,7 @@ function initModsPage() {
       const empty = document.createElement("div");
       empty.className = "panel small muted";
       empty.textContent =
-        "Stock baseline: all front-panel controls, Menu items, and CAT commands behave per the standard Yaesu FT-891 manual. Choose a Quick Pack or check mods in the catalog to generate a custom guide.";
+        "Select mods above to see what changes on the radio.";
       host.appendChild(empty);
       return;
     }
@@ -632,7 +568,7 @@ function initModsPage() {
     if (p.inRecommended) {
       const rb = document.createElement("span");
       rb.className = "pill pill-cyan";
-      rb.textContent = p.simulatable ? "★ Recommended" : "★ Radio Bonus";
+      rb.textContent = p.simulatable ? "Simulator preset" : "Radio only";
       badges.appendChild(rb);
     }
 
@@ -705,7 +641,6 @@ function initModsPage() {
     } else {
       simLink.classList.add("hidden");
     }
-    $("link-modal-flash").href = `./flash.html?mods=${encodeURIComponent(singleWithDeps.join(","))}`;
     $("link-modal-source").href = p.docUrl || "#";
     $("modal-copy-status").textContent = "";
   }
@@ -754,6 +689,7 @@ function initModsPage() {
   function openModModal(modId, triggerEl = null, { sync = true } = {}) {
     if (!PATCH_BY_ID[modId]) return;
     const wasOpen = Boolean(state.openModId);
+    $("modal-selection-note").textContent = "";
     state.openModId = modId;
     if (!wasOpen) {
       const opener = triggerEl || document.activeElement;
@@ -820,7 +756,7 @@ function initModsPage() {
   // Wire controls
   $("btn-mods-clear").addEventListener("click", () => {
     state.selectedIds = new Set();
-    showSelectionNote("Cleared pack — Stock Only selected.");
+    showSelectionNote("Selection cleared.");
     syncUrl({ replace: true });
     renderAll();
   });
@@ -864,7 +800,7 @@ function initModsPage() {
   });
 
   $("btn-pack-copy").addEventListener("click", async () => {
-    const shareUrl = buildModShareUrl(globalThis.location.href, "", state.selectedIds);
+    const shareUrl = buildModShareUrl(globalThis.location.href, "", state.selectedIds, initial.embed);
     try {
       await navigator.clipboard.writeText(shareUrl);
       showSelectionNote(`Copied pack link: ${shareUrl}`);
@@ -922,14 +858,16 @@ function initModsPage() {
       globalThis.location?.search || "",
       globalThis.location?.hash || ""
     );
-    if (parsed.hasExplicitSelection) {
-      state.selectedIds = parsed.selectedIds;
-      renderAll();
+    if (state.openModId && !parsed.modalModId) {
+      // Back closes the illustration without undoing edits made inside it.
+      closeModModal();
+      return;
     }
+    state.selectedIds = parsed.selectedIds;
+    showSelectionNote(parsed.note);
+    renderAll();
     if (parsed.modalModId && parsed.modalModId !== state.openModId) {
       openModModal(parsed.modalModId, null, { sync: false });
-    } else if (!parsed.modalModId && state.openModId) {
-      closeModModal({ sync: false });
     }
   });
 
