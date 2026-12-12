@@ -191,9 +191,28 @@ export async function captureVerifiedFramBackup(
   { baud = 38400, onProgress = null, onLog = null, signal = null, timeoutMs = 1500 } = {}
 ) {
   const log = onLog || (() => {});
-  log(`Opening Enhanced CAT port at ${baud} baud (8-N-1, read-only SPR)…`, "dim");
+  const stopBits = Number(transport?.stopBits) || 2;
+  log(`Opening Enhanced CAT port at ${baud} baud (8-N-${stopBits}, read-only SPR)…`, "dim");
   await transport.open(baud);
   try {
+    // Best-effort read-only radio identity snapshot to associate backup with this unit
+    let radioIdentity = "";
+    if (typeof transport.readAsciiReply === "function") {
+      try {
+        transport.clearInput();
+        await transport.send(new TextEncoder().encode("ID;"));
+        const idReply = await transport.readAsciiReply(400);
+        await transport.send(new TextEncoder().encode("VS;"));
+        const vsReply = await transport.readAsciiReply(400);
+        const parts = [idReply, vsReply && vsReply !== "?;" ? vsReply : ""].filter(Boolean);
+        radioIdentity = parts.join(" ");
+        if (radioIdentity) log(`Radio CAT identity: ${radioIdentity}`, "dim");
+      } catch {
+        /* non-fatal; proceed to SPR capture */
+      }
+      transport.clearInput();
+    }
+
     log("Pass 1/2: reading 32,768 bytes (16,384 SPR pairs) — keep radio idle…", "dim");
     const pass1 = await captureFramPass(transport, {
       onProgress,
@@ -202,6 +221,7 @@ export async function captureVerifiedFramBackup(
       passIndex: 1,
       totalPasses: 2,
     });
+    const pass1CapturedAt = Date.now();
     log("Pass 1/2 complete. Starting independent Pass 2/2…", "ok");
     const pass2 = await captureFramPass(transport, {
       onProgress,
@@ -210,6 +230,7 @@ export async function captureVerifiedFramBackup(
       passIndex: 2,
       totalPasses: 2,
     });
+    const pass2CapturedAt = Date.now();
     log("Pass 2/2 complete. Verifying byte-for-byte match & alignment signatures…", "dim");
     const verified = await verifyFramBackupPair(pass1, pass2);
     log(
@@ -219,11 +240,17 @@ export async function captureVerifiedFramBackup(
     );
     return {
       bytes: pass1,
+      pass1Bytes: pass1,
+      pass2Bytes: pass2,
       sha256: verified.sha256,
       arenaUsedBytes: verified.arenaUsedBytes,
       arenaSize: verified.arenaSize,
       baud,
-      capturedAt: Date.now(),
+      stopBits,
+      radioIdentity,
+      pass1CapturedAt,
+      pass2CapturedAt,
+      capturedAt: pass2CapturedAt,
     };
   } finally {
     await transport.close();
@@ -231,11 +258,12 @@ export async function captureVerifiedFramBackup(
 }
 
 /**
- * Minimal 8-N-1 WebSerial transport for normal CAT mode (used by read-only
- * FRAM backup and CAT version queries like VS; / VERAH065H;).
+ * Minimal 8-N-2 WebSerial transport for stock FT-891 CAT mode (cat_sci4_init
+ * configures SCI4 8-N-2, io_smr_4 = 0x08; used by read-only FRAM backup and
+ * CAT version queries like VS; / VERAH065H;).
  */
 export class WebSerialCatTransport {
-  constructor(port, { stopBits = 1 } = {}) {
+  constructor(port, { stopBits = 2 } = {}) {
     this.port = port;
     this.stopBits = stopBits;
     this._reader = null;

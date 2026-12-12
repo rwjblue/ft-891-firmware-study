@@ -342,12 +342,20 @@
               <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>891flash</code> / <code>ft891flash</code> ↗</a>.
             </div>
 
+            <div id="uncertain-write-banner" class="flash-alert flash-alert-danger hidden">
+              <div id="uncertain-write-msg"></div>
+              <button type="button" id="btn-dismiss-uncertain" class="btn btn-ghost btn-sm">
+                I have checked recovery guidance — dismiss warning
+              </button>
+            </div>
+
             <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
               <strong>Dry Run is OFF — this will ERASE and WRITE the selected board.</strong>
+              <div class="small mono">Target image: <code id="live-write-confirm-digest">—</code></div>
               <label class="flash-check-label flash-confirm-check">
                 <input type="checkbox" id="chk-confirm-erase" />
                 <span>
-                  Power &amp; USB are stable, physical board entry matches the selected target, and I have a verified FRAM backup.
+                  Power &amp; USB are stable, physical board entry matches the selected target, the digest above matches my intended build, and I have a verified FRAM backup.
                 </span>
               </label>
             </div>

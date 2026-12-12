@@ -55,6 +55,75 @@ const BOARD_ENTRY = Object.freeze({
   dsp: 'DSP entry (38400 baud, 8-N-2): rear PGM switch RIGHT (normal); hold [PWR/LOCK] + [F] + [C] while turning supply ON (display reads "DSP WRITE MODE").',
 });
 
+export const UNCERTAIN_WRITE_STORAGE_KEY = "ft891-flash-uncertain-write";
+
+/**
+ * Format the trusted digest string required by 891flash's prepareImage():
+ * `<board>:<lowercase-sha256>` (e.g. `main:ce63d753...`).
+ */
+export function formatExpectedDigest(target, sha256) {
+  const cleanHash = String(sha256 || "").trim().toLowerCase();
+  if (!cleanHash) return "";
+  const cleanTarget = String(target || "").trim().toLowerCase();
+  if (cleanTarget !== "main" && cleanTarget !== "panel" && cleanTarget !== "dsp") {
+    throw new Error(`Unsupported flash target "${target}"`);
+  }
+  return `${cleanTarget}:${cleanHash}`;
+}
+
+/**
+ * Isolate UI callbacks passed to 891flash so a display/DOM exception can never
+ * interrupt an in-flight serial write.
+ */
+export function buildSafeFlashUi(logFn, progressFn) {
+  return {
+    log: (msg, level) => {
+      try {
+        if (typeof logFn === "function") logFn(msg, level);
+      } catch {
+        /* never let UI logging abort a flash transfer */
+      }
+    },
+    progress: (frac, detail) => {
+      try {
+        if (typeof progressFn === "function") progressFn(frac, detail);
+      } catch {
+        /* never let progress bar updates abort a flash transfer */
+      }
+    },
+  };
+}
+
+export function readUncertainWrite(storage = null) {
+  try {
+    const store = storage ?? globalThis.localStorage;
+    const raw = store?.getItem?.(UNCERTAIN_WRITE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeUncertainWrite(record, storage = null) {
+  try {
+    const store = storage ?? globalThis.localStorage;
+    store?.setItem?.(UNCERTAIN_WRITE_STORAGE_KEY, JSON.stringify(record));
+  } catch {
+    /* private mode / blocked storage / quota error */
+  }
+}
+
+export function clearUncertainWrite(storage = null) {
+  try {
+    const store = storage ?? globalThis.localStorage;
+    store?.removeItem?.(UNCERTAIN_WRITE_STORAGE_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 /**
  * Temporary gate enabling the final live Erase & Flash button only when
  * `?enable-experimental-flashing` is present in the query string.
@@ -196,6 +265,21 @@ export function parseFlashPageQuery(search = "") {
       missingCustomPatch: false,
       embedBuildVersion: resolveEmbed(mode, Array.from(resolved.patchIds), false),
       decodedFromUrl: null,
+      queryError: "",
+    };
+  }
+
+  if (params.has("mods") || params.has("preset")) {
+    const badVal = params.has("mods") ? `mods=${params.get("mods")}` : `preset=${params.get("preset")}`;
+    return {
+      experimentalEnabled,
+      target,
+      mode: "patched",
+      selectedIds: new Set(),
+      missingCustomPatch: false,
+      embedBuildVersion: false,
+      decodedFromUrl: null,
+      queryError: `Unrecognized URL selection (${badVal}). Choose a preset or mods explicitly below before preparing an image.`,
     };
   }
 
@@ -210,6 +294,7 @@ export function parseFlashPageQuery(search = "") {
     missingCustomPatch: false,
     embedBuildVersion: resolveEmbed("patched", defaultIds, false),
     decodedFromUrl: null,
+    queryError: "",
   };
 }
 
@@ -240,8 +325,13 @@ function initFlashUi() {
   let initial;
   try {
     initial = parseFlashPageQuery(globalThis.location?.search || "");
-  } catch {
-    initial = parseFlashPageQuery("");
+  } catch (err) {
+    initial = {
+      ...parseFlashPageQuery(""),
+      selectedIds: new Set(),
+      embedBuildVersion: false,
+      queryError: `Invalid URL build code: ${err.message || err}. Select a preset or mods explicitly below.`,
+    };
   }
 
   const state = {
@@ -250,6 +340,8 @@ function initFlashUi() {
     selectedIds: initial.selectedIds,
     customPatches: [], // Array<{ name: string, doc: object }>
     missingCustomPatch: Boolean(initial.missingCustomPatch),
+    queryError: String(initial.queryError || ""),
+    lastConfirmedDigest: "",
     embedBuildVersion: Boolean(initial.embedBuildVersion),
     target: initial.target, // "main" | "panel" | "dsp"
     stockMain: null,
@@ -360,6 +452,7 @@ function initFlashUi() {
         btn.addEventListener("click", () => {
           state.selectedIds = new Set(preset.patchIds);
           state.missingCustomPatch = false;
+          state.queryError = "";
           state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
             preset.patchIds,
             state.customPatches.length
@@ -421,6 +514,7 @@ function initFlashUi() {
             { includeNonSimulatable: true }
           );
           state.selectedIds = res.nextIds;
+          state.queryError = "";
           renderAllPreparation();
         });
         const copy = document.createElement("span");
@@ -465,6 +559,12 @@ function initFlashUi() {
   function renderCustomPatchList() {
     const list = $("custom-patch-list");
     list.replaceChildren();
+    if (state.queryError) {
+      state.preparedError = state.queryError;
+      renderPreparedArtifact();
+      return;
+    }
+
     if (state.mode === "patched" && state.missingCustomPatch && state.customPatches.length === 0) {
       const chip = document.createElement("span");
       chip.className = "flash-custom-chip";
@@ -563,6 +663,13 @@ function initFlashUi() {
     syncBuildInfo();
 
     const board = state.prepared?.boards?.[state.target] || null;
+    // Always bind live-write confirmation to the exact current prepared bytes.
+    const digestKey = board ? formatExpectedDigest(state.target, board.sha256) : "";
+    if (digestKey !== state.lastConfirmedDigest) {
+      $("chk-confirm-erase").checked = false;
+      state.lastConfirmedDigest = digestKey;
+    }
+    $("live-write-confirm-digest").textContent = digestKey || "No prepared image for selected board";
     if (board) {
       $("prepared-sha256").textContent = `${board.sha256} (${board.modified ? "patched" : "stock"})`;
       $("btn-download-bin").disabled = false;
@@ -601,6 +708,12 @@ function initFlashUi() {
     const seq = ++prepareSeq;
     state.prepared = null;
     state.preparedError = "";
+
+    if (state.queryError) {
+      state.preparedError = state.queryError;
+      renderPreparedArtifact();
+      return;
+    }
 
     if (state.mode === "patched" && state.missingCustomPatch && state.customPatches.length === 0) {
       state.preparedError =
@@ -841,7 +954,8 @@ function initFlashUi() {
       hashCode.textContent = `${String(rec.sha256 || "").slice(0, 12)}…`;
       const metaSpan = document.createElement("span");
       metaSpan.className = rec.sessionOnly && !rec.downloaded ? "flash-warn-text" : "muted";
-      metaSpan.textContent = `32,768 B · arena ${rec.arenaUsedBytes} B · ${storageNote}`;
+      const idPart = rec.radioIdentity ? ` · ${rec.radioIdentity}` : "";
+      metaSpan.textContent = `32,768 B · arena ${rec.arenaUsedBytes} B${idPart} · ${storageNote}`;
       info.append(
         dateStrong,
         document.createTextNode(" · "),
@@ -855,10 +969,10 @@ function initFlashUi() {
       const dlBtn = document.createElement("button");
       dlBtn.type = "button";
       dlBtn.className = rec.downloaded ? "btn btn-ghost btn-sm" : "btn btn-primary btn-sm";
-      dlBtn.textContent = "Download .bin";
+      dlBtn.textContent = rec.pass2Bytes ? "Download Pass 1" : "Download .bin";
       dlBtn.addEventListener("click", async () => {
         const ymd = new Date(rec.capturedAt).toISOString().slice(0, 10).replace(/-/g, "");
-        downloadBlob(rec.bytes, `ft891-fram-backup-${ymd}-${rec.sha256.slice(0, 8)}.bin`);
+        downloadBlob(rec.bytes, `ft891-fram-pass1-${ymd}-${rec.sha256.slice(0, 8)}.bin`);
         if (rec.sessionOnly) {
           rec.downloaded = true;
         } else {
@@ -866,6 +980,18 @@ function initFlashUi() {
         }
         renderFramBackups();
       });
+      btns.appendChild(dlBtn);
+      if (rec.pass2Bytes) {
+        const dl2Btn = document.createElement("button");
+        dl2Btn.type = "button";
+        dl2Btn.className = "btn btn-ghost btn-sm";
+        dl2Btn.textContent = "Download Pass 2";
+        dl2Btn.addEventListener("click", () => {
+          const ymd = new Date(rec.capturedAt).toISOString().slice(0, 10).replace(/-/g, "");
+          downloadBlob(rec.pass2Bytes, `ft891-fram-pass2-${ymd}-${rec.sha256.slice(0, 8)}.bin`);
+        });
+        btns.appendChild(dl2Btn);
+      }
       const delBtn = document.createElement("button");
       delBtn.type = "button";
       delBtn.className = "btn btn-ghost btn-sm";
@@ -878,7 +1004,6 @@ function initFlashUi() {
         }
         renderFramBackups();
       });
-      btns.appendChild(dlBtn);
       btns.appendChild(delBtn);
       row.appendChild(info);
       row.appendChild(btns);
@@ -904,7 +1029,7 @@ function initFlashUi() {
       state.port = port;
       renderPortStatus();
       const baud = Number($("fram-baud").value) || 38400;
-      const transport = new WebSerialCatTransport(port, { stopBits: 1 });
+      const transport = new WebSerialCatTransport(port, { stopBits: 2 });
       const result = await captureVerifiedFramBackup(transport, {
         baud,
         signal: state.framAbort.signal,
@@ -918,17 +1043,19 @@ function initFlashUi() {
       const saved = await saveFramBackup(result);
       if (saved) {
         $("fram-status-msg").textContent =
-          `Verified 32 KiB FRAM backup saved locally in browser (SHA-256 ${result.sha256.slice(0, 16)}…). Click Download .bin below to keep an offline copy.`;
+          `Verified dual-pass 32 KiB FRAM backup saved locally in browser (SHA-256 ${result.sha256.slice(0, 16)}…). Download Pass 1 & Pass 2 below to keep offline copies.`;
         const ymd = new Date(result.capturedAt).toISOString().slice(0, 10).replace(/-/g, "");
-        downloadBlob(result.bytes, `ft891-fram-backup-${ymd}-${result.sha256.slice(0, 8)}.bin`);
+        downloadBlob(result.bytes, `ft891-fram-pass1-${ymd}-${result.sha256.slice(0, 8)}.bin`);
         await markFramBackupDownloaded(saved.id);
       } else {
         const memRecord = {
           id: `fram-mem-${result.capturedAt}-${result.sha256.slice(0, 8)}`,
           bytes: result.bytes,
+          pass2Bytes: result.pass2Bytes,
           sha256: result.sha256,
           arenaUsedBytes: result.arenaUsedBytes,
           baud: result.baud,
+          radioIdentity: result.radioIdentity,
           capturedAt: result.capturedAt,
           downloaded: false,
           sessionOnly: true,
@@ -1115,7 +1242,7 @@ function initFlashUi() {
       state.port = port;
       renderPortStatus();
       const baud = Number($("fram-baud").value) || 38400;
-      const transport = new WebSerialCatTransport(port, { stopBits: 1 });
+      const transport = new WebSerialCatTransport(port, { stopBits: 2 });
       await transport.open(baud);
       try {
         await transport.send(new TextEncoder().encode("VS;"));
@@ -1169,13 +1296,30 @@ function initFlashUi() {
     updateActionControls();
   }
 
+  function renderUncertainWriteBanner() {
+    const rec = readUncertainWrite();
+    const banner = $("uncertain-write-banner");
+    if (!rec) {
+      banner.classList.add("hidden");
+      return;
+    }
+    const when = rec.startedAt ? new Date(rec.startedAt).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "an earlier session";
+    $("uncertain-write-msg").textContent =
+      `UNCERTAIN WRITE WARNING: A live write to ${String(rec.target || "board").toUpperCase()} ` +
+      `(${String(rec.sha256 || "").slice(0, 16)}…) started at ${when} did not report clean completion` +
+      `${rec.error ? ` (${rec.error})` : ""}. STOP — do not retry blindly while an erase/write may still be active; follow docs/recovery.md.`;
+    banner.classList.remove("hidden");
+  }
+
   async function executeFlash() {
     const dryRun = $("chk-dry-run").checked;
-    const readback = $("chk-readback").checked && state.target !== "dsp";
+    const target = state.target;
+    const readback = !dryRun && $("chk-readback").checked && target !== "dsp";
+    const board = state.prepared?.boards?.[target] || null;
     const btnState = resolveFlashButtonState({
-      target: state.target,
+      target,
       hasPort: Boolean(state.port),
-      hasPreparedBoard: Boolean(state.prepared?.boards?.[state.target]),
+      hasPreparedBoard: Boolean(board),
       dryRun,
       liveConfirm: $("chk-confirm-erase").checked,
       experimentalEnabled: state.experimentalEnabled,
@@ -1183,42 +1327,70 @@ function initFlashUi() {
     });
     if (btnState.disabled) return;
 
+    // Snapshot immutable transfer payload before any async work begins.
+    const boardSnapshot = board
+      ? { bytes: new Uint8Array(board.bytes), sha256: board.sha256 }
+      : null;
+    const expected = boardSnapshot ? formatExpectedDigest(target, boardSnapshot.sha256) : "";
+
     state.busy = true;
     updateActionControls();
     setProgress(0, "Starting…");
 
     let transport = null;
+    let liveWriteArmed = false;
     try {
       const { WebSerialTransport, flashFirmware, flashDsp } = await loadFlasherEngine();
-      const board = state.prepared?.boards?.[state.target] || null;
       transport = new WebSerialTransport(state.port);
       appendLog(
-        `=== ${state.target.toUpperCase()} ${dryRun ? "DRY RUN" : "ERASE & FLASH"}${!dryRun && readback ? " + READBACK" : ""} ===`
+        `=== ${target.toUpperCase()} ${dryRun ? "DRY RUN" : "ERASE & FLASH"}${readback ? " + READBACK" : ""} ===`
       );
-      const ui = {
-        log: (msg, level) => appendLog(msg, level),
-        progress: (frac, detail) => setProgress(frac, detail),
-      };
-      if (state.target === "dsp") {
+      if (expected) {
+        appendLog(`Verified digest: ${expected}`, "dim");
+      }
+      const ui = buildSafeFlashUi(appendLog, setProgress);
+      if (!dryRun) {
+        liveWriteArmed = true;
+        writeUncertainWrite({
+          target,
+          sha256: boardSnapshot?.sha256 || "",
+          startedAt: Date.now(),
+        });
+        renderUncertainWriteBanner();
+      }
+      if (target === "dsp") {
         await flashDsp(transport, {
-          firmware: board?.bytes,
-          expected: board?.sha256,
+          firmware: boardSnapshot?.bytes,
+          expected,
           dryRun,
           ui,
         });
       } else {
         await flashFirmware(transport, {
-          target: state.target,
-          firmware: board?.bytes,
-          expected: board?.sha256,
+          target,
+          firmware: boardSnapshot?.bytes,
+          expected,
           dryRun,
           readback,
           ui,
         });
       }
+      if (liveWriteArmed) {
+        clearUncertainWrite();
+        renderUncertainWriteBanner();
+      }
       setProgress(1, "Complete");
       appendLog("DONE.", "ok");
     } catch (err) {
+      if (liveWriteArmed) {
+        writeUncertainWrite({
+          target,
+          sha256: boardSnapshot?.sha256 || "",
+          startedAt: Date.now(),
+          error: err.message || String(err),
+        });
+        renderUncertainWriteBanner();
+      }
       appendLog(`ERROR — ${err.message || err}`, "err");
     } finally {
       if (transport) {
@@ -1286,10 +1458,12 @@ function initFlashUi() {
   $("flash-mode-stock").addEventListener("click", () => {
     state.mode = "stock";
     state.missingCustomPatch = false;
+    state.queryError = "";
     renderAllPreparation();
   });
   $("flash-mode-patched").addEventListener("click", () => {
     state.mode = "patched";
+    state.queryError = "";
     renderAllPreparation();
   });
   $("chk-embed-build-version").addEventListener("change", (ev) => {
@@ -1410,6 +1584,10 @@ function initFlashUi() {
   });
   $("chk-confirm-erase").addEventListener("change", updateActionControls);
   $("btn-run-flash").addEventListener("click", executeFlash);
+  $("btn-dismiss-uncertain").addEventListener("click", () => {
+    clearUncertainWrite();
+    renderUncertainWriteBanner();
+  });
   $("btn-clear-log").addEventListener("click", () => {
     $("flash-log").textContent = "";
     setProgress(0, "Idle");
@@ -1461,6 +1639,7 @@ function initFlashUi() {
   // ── Initial Hydration ──────────────────────────────────────────────────────
 
   (async () => {
+    renderUncertainWriteBanner();
     renderFirmwarePills();
     renderAllPreparation();
     renderPortStatus();
