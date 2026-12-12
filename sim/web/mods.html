@@ -92,17 +92,15 @@
     <!-- Section 1: Interactive Mod Pack Builder & Catalog -->
     <section id="mods" class="section section-compact">
       <div class="container">
-        <details class="mods-presets">
-          <summary>Start from a preset</summary>
-          <p class="small muted">A preset replaces your selection. Select mods to try in the simulator or review in Web Flasher.</p>
-          <div id="mods-preset-row" class="mods-preset-buttons"></div>
-        </details>
+        <div class="mods-start">
+          <button type="button" id="btn-mods-recommended" class="btn btn-primary" aria-describedby="mods-start-help">Recommended</button>
+          <span id="mods-start-help" class="small muted">Replaces your selection. Edit it below.</span>
+        </div>
         <div id="mods-selection-note" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
 
         <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter mods by category">
           <button type="button" class="filter-pill active" role="tab" id="filter-0" aria-controls="catalog-grid" aria-selected="true" tabindex="0" data-filter="all">All Mods</button>
           <button type="button" class="filter-pill" role="tab" id="filter-selected" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="selected">Selected</button>
-          <button type="button" class="filter-pill" role="tab" id="filter-1" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="recommended">Simulator preset</button>
           <button type="button" class="filter-pill" role="tab" id="filter-2" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Display & Metering">Display &amp; Metering</button>
           <button type="button" class="filter-pill" role="tab" id="filter-3" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Front-Panel Controls">Front-Panel Controls</button>
           <button type="button" class="filter-pill" role="tab" id="filter-4" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Tuning & Filters">Tuning &amp; Filters</button>
@@ -132,7 +130,6 @@
 
         <div class="cheat-scope-bar" role="group" aria-label="Cheat sheet scope">
           <button type="button" id="cheat-scope-selected" class="filter-pill active" aria-pressed="true">Selected</button>
-          <button type="button" id="cheat-scope-recommended" class="filter-pill" aria-pressed="false">Simulator preset</button>
           <button type="button" id="cheat-scope-all" class="filter-pill" aria-pressed="false">All Catalog Mods</button>
         </div>
 
@@ -145,7 +142,7 @@
   <aside id="pack-dock" class="pack-dock" aria-label="Selected mod pack summary">
     <div class="container pack-dock-inner">
       <div class="pack-dock-info">
-        <strong id="pack-dock-count">0 mods selected</strong>
+        <strong id="pack-dock-count" aria-live="polite">0 mods selected</strong>
         <span id="pack-dock-boards" class="small muted"></span>
         <button type="button" id="btn-mods-clear" class="btn btn-ghost btn-sm">Clear</button>
       </div>
@@ -227,6 +224,6 @@
     </div>
   </footer>
 
-  <script type="module" src="./mods.js?ui=240"></script>
+  <script type="module" src="./mods.js?ui=248"></script>
 </body>
 </html>

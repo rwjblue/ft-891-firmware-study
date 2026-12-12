@@ -4050,11 +4050,18 @@ select {
   overflow: hidden;
 }
 
-.mods-presets {
+.mods-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
   margin-bottom: 18px;
 }
 
-.mods-presets summary,
+.mods-start .btn {
+  min-height: 44px;
+}
+
 #quick-edit summary {
   color: var(--accent);
   font-weight: 600;
@@ -4086,12 +4093,6 @@ select {
   .pack-dock-actions .btn {
     flex: auto;
   }
-}
-
-.mods-preset-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .mods-selection-note {
@@ -4174,6 +4175,7 @@ select {
   .mods-page .page-header { padding: 18px 0; }
   .mods-page .section-compact { padding-top: 16px; }
   .mods-page .section-sub { font-size: 0.9rem; }
+  .mods-start .btn { width: 100%; }
   .mods-page .filter-bar { margin-bottom: 12px; gap: 6px; }
   .mods-page .filter-pill { padding: 6px 9px; }
   .mods-page .catalog-group-head { margin-bottom: 8px; }
