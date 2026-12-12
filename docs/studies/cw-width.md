@@ -41,17 +41,17 @@ Because MAIN compares the selected width against its **last queued** width, an u
 
 ## Stock dual-MCU regression (`cpu` plus a DSP decision model)
 
-Run `python -m sim.tests.verify_cw_widths /path/to/decoded` with stock MAIN
+Run `python -m sim.tests.verify_rx_widths /path/to/decoded` with stock MAIN
 01-10 and PANEL 01-01. This is separate from the historical seeded runs:
 it boots with fresh simulator FRAM and drives CAT on the same 40 m VFO.
-The [generator](../../sim/tests/verify_cw_widths.py) tries all 17 width
-codes with NAR both ways. CAT numbers start at one, DSP codes at zero.
+The [generator](../../sim/tests/verify_rx_widths.py) tries all 17 CW width
+codes plus four out-of-range CAT numbers with NAR both ways. CAT numbers start at one, DSP codes at zero.
 
 - NAR accepts codes 0–9, normal accepts 9–16. Both include 500 Hz.
 - All 18 accepted cases check a trip through LSB and back. The mode
   commands arrive without a new CW width write. The RX IF model predicts
   a rebuild on each mode change, not a measured passband.
-- The 16 rejected settings must return an error and leave the prior
+- The 16 wrong-bank and eight out-of-range cases must return an error and leave the prior
   selection intact, with neither a width command nor a predicted rebuild.
 
 ## Receive-only bench card — still open

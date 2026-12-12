@@ -63,7 +63,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 
 | Board | `manual` | `stock-binary` | `cpu` | `bench` | `upstream` | Total rows |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **MAIN 01-10** | 373 | 2,280 | 129 | 0 | 35 | 2,817 |
+| **MAIN 01-10** | 373 | 2,281 | 129 | 0 | 35 | 2,818 |
 | **PANEL 01-01** | 373 | 416 | 49 | 0 | 1 | 839 |
 | **DSP 02-05** | 52 | 694 | 2 | 0 | 0 | 748 |
 

@@ -11,6 +11,7 @@ address	size	kind	name	evidence	source	note
 0x1f360		code	dsp_queue_filter_width	stock-binary	docs/main-architecture.md	Selects active mode's bandwidth code, compares against 0xff2d4a..0xff2d50 (contains cw_request_decision at 0x1f3f8), and queues DSP commands 0x32..0x38.
 0x1f4b2		code	lsb_width_selector	stock-binary	docs/main-architecture.md	Selects LSB bandwidth code for dsp_queue_filter_width (DSP cmd 0x32) and CAT SH.
 0x1f4f0		code	usb_width_selector	stock-binary	docs/main-architecture.md	Selects USB bandwidth code for dsp_queue_filter_width (DSP cmd 0x33) and CAT SH.
+0x1f52e	42	data	ssb_width_words	stock-binary	ft891study/dsp_models.py	21 big-endian words matching the first 21 entries at display_width_words. No assumption that the selectors read this copy.
 0x1f5c0		code	rtty_width_selector	stock-binary	docs/main-architecture.md	Selects RTTY bandwidth code for dsp_queue_filter_width (DSP cmd 0x35) and CAT SH.
 0x1f5fe		code	data_width_selector	stock-binary	docs/main-architecture.md	Selects DATA bandwidth code for dsp_queue_filter_width (DSP cmd 0x36) and CAT SH.
 0x1f63c		code	am_width_selector	stock-binary	docs/main-architecture.md	Selects AM bandwidth code for dsp_queue_filter_width (DSP cmd 0x37) and CAT SH.

@@ -20,7 +20,8 @@ class DspModelsTests(unittest.TestCase):
         widths = [100 * (i + 1) for i in range(cw.WIDTHS)]
         for addr in (cw.CW_WORDS, cw.DISPLAY_WORDS + 50):
             struct.pack_into(">17H", self.main, addr, *widths)
-        struct.pack_into(">21H", self.main, cw.DISPLAY_WORDS, *range(100, 121))
+        for addr in (dsp_models.SSB_WORDS, cw.DISPLAY_WORDS):
+            struct.pack_into(">21H", self.main, addr, *range(100, 121))
         half = [16000 + w / 2 for w in widths]
         self.tables = {
             "dsp_rx_if_cw_center_hz_table": floats(half),
@@ -53,6 +54,11 @@ class DspModelsTests(unittest.TestCase):
         self.assertIn("81/81 exact", report)
         self.assertEqual(report.count("99/99 exact"), 2)
         self.assertNotIn("32100", report)
+
+    def test_ssb_table_disagreement_is_not_a_dsp_offset(self):
+        self.main[dsp_models.SSB_WORDS + 41] ^= 1
+        with self.assertRaisesRegex(ValueError, "standalone SSB widths"):
+            self.check()
 
     def test_check_both_cross_board_and_internal_relationships(self):
         for name, message in (

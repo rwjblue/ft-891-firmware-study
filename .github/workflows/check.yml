@@ -83,7 +83,7 @@ jobs:
           python -m tools.check_dsp_command_table "$RUNNER_TEMP/decoded/AH065_V0205.bin"
           python -m sim.tests.verify_panel_bridge "$RUNNER_TEMP/decoded"
           python -m sim.tests.verify_mode_selection "$RUNNER_TEMP/decoded"
-          python -m sim.tests.verify_cw_widths "$RUNNER_TEMP/decoded"
+          python -m sim.tests.verify_rx_widths "$RUNNER_TEMP/decoded"
           mise run sim-script \
             --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
             --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \

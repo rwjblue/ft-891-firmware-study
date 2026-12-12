@@ -9,6 +9,8 @@ import struct
 from . import cw, cw_envelope
 from .dsp_cinit import DspRuntime
 
+SSB_WORDS = 0x1F52E  # MAIN 01-10, between the USB and CW selectors
+
 
 def eq_gains() -> tuple[float, ...]:
     """Linear amplitude gain for each integer dB from -40 through +40."""
@@ -71,10 +73,12 @@ def _check_widths(runtime, main):
     # A counterexample to applying the CW rule indiscriminately. Report
     # discrepancies; don't adjust the prediction to make these entries pass.
     display = struct.unpack_from(">21H", main, cw.DISPLAY_WORDS)
+    if display != struct.unpack_from(">21H", main, SSB_WORDS):
+        raise ValueError("standalone SSB widths disagree with the display lookup")
     different = [i for i, width in enumerate(display) if high[i] != 32000 + width]
     return (
         f"CW: {len(nominal)} MAIN widths agree with three initialized DSP tables",
-        f"SSB: 21 mirrored offsets; CW rule vs first 21 MAIN display words: "
+        "SSB: 21 matching MAIN widths, 21 mirrored DSP offsets; CW rule: "
         f"{len(different)} mismatches at indices {different}",
     )
 
