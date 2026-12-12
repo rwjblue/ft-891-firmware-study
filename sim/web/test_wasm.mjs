@@ -1515,28 +1515,23 @@ function testFlashUiGateAndHelpers() {
     removeItem: (k) => memStore.delete(k),
   };
   assert.equal(readUncertainWrite(fakeStorage), null);
-
-  // Workbench tab hash routing
-  assert.equal(resolveInitialFlashTab(""), "flash");
-  assert.equal(resolveInitialFlashTab("#flash"), "flash");
-  assert.equal(resolveInitialFlashTab("#backup"), "backup");
-  assert.equal(resolveInitialFlashTab("#fram"), "backup");
-  assert.equal(resolveInitialFlashTab("#decode"), "decode");
-  assert.equal(resolveInitialFlashTab("#decoder"), "decode");
-  assert.equal(resolveInitialFlashTab("#unknown"), "flash");
   writeUncertainWrite({ target: "main", sha256: "deadbeef", startedAt: 123 }, fakeStorage);
   assert.equal(readUncertainWrite(fakeStorage).target, "main");
   clearUncertainWrite(fakeStorage);
   assert.equal(readUncertainWrite(fakeStorage), null);
 
-  // Workbench tab hash routing
-  assert.equal(resolveInitialFlashTab(""), "flash");
-  assert.equal(resolveInitialFlashTab("#flash"), "flash");
-  assert.equal(resolveInitialFlashTab("#backup"), "backup");
-  assert.equal(resolveInitialFlashTab("#fram"), "backup");
-  assert.equal(resolveInitialFlashTab("#decode"), "decode");
-  assert.equal(resolveInitialFlashTab("#decoder"), "decode");
-  assert.equal(resolveInitialFlashTab("#unknown"), "flash");
+  // Workbench tab hash and query routing
+  assert.equal(resolveInitialFlashTab("", ""), "backup");
+  assert.equal(resolveInitialFlashTab("", "?mods=voltmeter"), "flash");
+  assert.equal(resolveInitialFlashTab("", "?preset=franco-proven"), "flash");
+  assert.equal(resolveInitialFlashTab("", "?code=0CB-000003"), "flash");
+  assert.equal(resolveInitialFlashTab("", "?target=dsp"), "flash");
+  assert.equal(resolveInitialFlashTab("#flash", ""), "flash");
+  assert.equal(resolveInitialFlashTab("#backup", "?mods=voltmeter"), "backup");
+  assert.equal(resolveInitialFlashTab("#fram", ""), "backup");
+  assert.equal(resolveInitialFlashTab("#decode", "?code=0CB-000003"), "decode");
+  assert.equal(resolveInitialFlashTab("#decoder", ""), "decode");
+  assert.equal(resolveInitialFlashTab("#unknown", ""), "backup");
 
   // Frozen v2 presets remain immutable even if UI presets evolve
   assert.deepEqual(

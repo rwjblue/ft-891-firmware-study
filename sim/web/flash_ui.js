@@ -125,13 +125,27 @@ export function clearUncertainWrite(storage = null) {
 }
 
 /**
- * Resolve the initial active workbench tab from the URL hash.
+ * Resolve the initial active workbench tab from URL hash and query params.
+ * Direct visits default to the first tab ("backup"); deep-links with stack
+ * selection query params (?mods=, ?preset=, ?code=, ?target=, or experimental)
+ * jump straight to "flash" unless an explicit hash overrides them.
  */
-export function resolveInitialFlashTab(hash = "") {
+export function resolveInitialFlashTab(hash = "", search = "") {
   const clean = String(hash || "").trim().toLowerCase();
   if (clean === "#backup" || clean === "#fram") return "backup";
+  if (clean === "#flash") return "flash";
   if (clean === "#decode" || clean === "#decoder") return "decode";
-  return "flash";
+  const params = new URLSearchParams(String(search || ""));
+  if (
+    params.has("mods") ||
+    params.has("preset") ||
+    params.has("code") ||
+    params.has("target") ||
+    params.has("enable-experimental-flashing")
+  ) {
+    return "flash";
+  }
+  return "backup";
 }
 
 /**
@@ -371,13 +385,16 @@ function initFlashUi() {
     changelogIndex: null,
     vendorMeta: null,
     lastDecoded: null,
-    activeTab: resolveInitialFlashTab(globalThis.location?.hash || ""),
+    activeTab: resolveInitialFlashTab(
+      globalThis.location?.hash || "",
+      globalThis.location?.search || ""
+    ),
   };
 
-  const TAB_NAMES = ["flash", "backup", "decode"];
+  const TAB_NAMES = ["backup", "flash", "decode"];
 
   function setActiveTab(name, { syncHash = true } = {}) {
-    const next = TAB_NAMES.includes(name) ? name : "flash";
+    const next = TAB_NAMES.includes(name) ? name : "backup";
     state.activeTab = next;
     for (const tabName of TAB_NAMES) {
       const isSelected = tabName === next;
@@ -389,7 +406,8 @@ function initFlashUi() {
     }
     if (syncHash && globalThis.history?.replaceState && globalThis.location) {
       const base = `${globalThis.location.pathname}${globalThis.location.search}`;
-      const nextHash = next === "flash" ? "" : `#${next}`;
+      const defaultTab = resolveInitialFlashTab("", globalThis.location.search || "");
+      const nextHash = next === defaultTab ? "" : `#${next}`;
       if (globalThis.location.hash !== nextHash) {
         globalThis.history.replaceState(null, "", `${base}${nextHash}`);
       }
@@ -586,7 +604,7 @@ function initFlashUi() {
       }
       labBanner.textContent =
         `Lab / unbenchtested mods included (${names.join(", ")}). ` +
-        `Flashing is allowed for bench testing — keep a verified FRAM backup and review bench cards before TX tests.`;
+        `Flashing is allowed for bench testing — keep a verified radio backup and review bench cards before TX tests.`;
       labBanner.classList.remove("hidden");
     } else {
       labBanner.classList.add("hidden");
@@ -962,7 +980,7 @@ function initFlashUi() {
     listEl.replaceChildren();
     if (backups.length === 0) {
       badge.textContent = "Recommended";
-      badge.title = "Capture a read-only FRAM backup before your first flash";
+      badge.title = "Capture a read-only radio backup before your first flash";
       badge.className = "fw-pill";
       return;
     }
@@ -975,7 +993,7 @@ function initFlashUi() {
       badge.className = latest.downloaded ? "fw-pill ok" : "fw-pill";
     } else {
       badge.textContent = "Saved ✓";
-      badge.title = `Verified 32 KiB FRAM backup saved (${latest.sha256.slice(0, 12)}…)`;
+      badge.title = `Verified radio backup saved (${latest.sha256.slice(0, 12)}…)`;
       badge.className = "fw-pill ok";
     }
 
@@ -1057,7 +1075,7 @@ function initFlashUi() {
 
   async function runFramBackup() {
     if (!hasWebSerial) {
-      $("fram-status-msg").textContent = "WebSerial is required to capture FRAM from the radio.";
+      $("fram-status-msg").textContent = "WebSerial is required to back up the radio over USB.";
       return;
     }
     state.framBusy = true;
@@ -1087,7 +1105,7 @@ function initFlashUi() {
       const saved = await saveFramBackup(result);
       if (saved) {
         $("fram-status-msg").textContent =
-          `Verified dual-pass 32 KiB FRAM backup saved locally in browser (SHA-256 ${result.sha256.slice(0, 16)}…). Download Pass 1 & Pass 2 below to keep offline copies.`;
+          `Verified 2-pass radio backup saved locally in browser (SHA-256 ${result.sha256.slice(0, 16)}…). Download Pass 1 & Pass 2 below to keep offline copies.`;
         const ymd = new Date(result.capturedAt).toISOString().slice(0, 10).replace(/-/g, "");
         downloadBlob(result.bytes, `ft891-fram-pass1-${ymd}-${result.sha256.slice(0, 8)}.bin`);
         await markFramBackupDownloaded(saved.id);
@@ -1106,13 +1124,13 @@ function initFlashUi() {
         };
         state.memoryFramBackups.unshift(memRecord);
         $("fram-status-msg").textContent =
-          `WARNING: Browser storage (IndexedDB) could not persist this FRAM backup (SHA-256 ${result.sha256.slice(0, 16)}…). ` +
-          `The capture is kept in this tab — click Download .bin below and verify the downloaded file before closing or flashing.`;
+          `WARNING: Browser storage could not persist this backup (SHA-256 ${result.sha256.slice(0, 16)}…). ` +
+          `The capture is kept in this tab — click Download below and verify the downloaded file before closing or flashing.`;
         appendLog("WARNING: IndexedDB unavailable; FRAM backup retained in memory only — download .bin manually.", "err");
       }
       await renderFramBackups();
     } catch (err) {
-      $("fram-status-msg").textContent = `FRAM backup stopped: ${err.message || err}`;
+      $("fram-status-msg").textContent = `Backup stopped: ${err.message || err}`;
       appendLog(`FRAM backup error: ${err.message || err}`, "err");
     } finally {
       state.framBusy = false;
@@ -1292,7 +1310,7 @@ function initFlashUi() {
       const port = state.port || (await navigator.serial.requestPort());
       state.port = port;
       renderPortStatus();
-      const baud = Number($("fram-baud").value) || 38400;
+      const baud = Number($("decode-baud").value) || Number($("fram-baud").value) || 38400;
       const transport = new WebSerialCatTransport(port, { stopBits: 2 });
       await transport.open(baud);
       try {
@@ -1468,8 +1486,21 @@ function initFlashUi() {
   for (const tabName of TAB_NAMES) {
     $(`tab-${tabName}`).addEventListener("click", () => setActiveTab(tabName));
   }
+  $("btn-backup-next").addEventListener("click", () => setActiveTab("flash"));
+  $("fram-baud").addEventListener("change", () => {
+    $("decode-baud").value = $("fram-baud").value;
+  });
+  $("decode-baud").addEventListener("change", () => {
+    $("fram-baud").value = $("decode-baud").value;
+  });
   globalThis.addEventListener?.("hashchange", () => {
-    setActiveTab(resolveInitialFlashTab(globalThis.location?.hash || ""), { syncHash: false });
+    setActiveTab(
+      resolveInitialFlashTab(
+        globalThis.location?.hash || "",
+        globalThis.location?.search || ""
+      ),
+      { syncHash: false }
+    );
   });
 
   $("btn-fw-upload").addEventListener("click", () => $("fw-file-input").click());

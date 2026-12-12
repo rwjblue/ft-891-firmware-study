@@ -6,7 +6,7 @@
   <title>FT-891 Web Flasher — Powered by 891flash</title>
   <meta
     name="description"
-    content="Build verified FT-891 MAIN, PANEL, and DSP firmware stacks, capture read-only dual-pass FRAM backups, decode radio build codes, and flash locally over WebSerial using Franco Venturi’s (K4VZ) 891flash."
+    content="Back up FT-891 calibration and settings read-only, build verified MAIN, PANEL, and DSP firmware stacks, decode radio build codes via CAT or Menu 18-01, and flash locally over WebSerial using Franco Venturi’s (K4VZ) 891flash."
   />
   <link rel="canonical" href="https://ft891.n1rwj.com/flash.html" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -15,7 +15,7 @@
   <meta property="og:title" content="FT-891 Web Flasher — Powered by 891flash" />
   <meta
     property="og:description"
-    content="Build verified FT-891 firmware stacks, back up FRAM read-only, decode build codes, and flash locally over WebSerial."
+    content="Back up your FT-891’s calibration and settings, build verified firmware stacks, decode build codes over CAT, and flash locally over WebSerial."
   />
   <meta name="theme-color" content="#070a10" />
   <meta property="og:url" content="https://ft891.n1rwj.com/flash.html" />
@@ -25,18 +25,18 @@
   <meta property="og:image:height" content="630" />
   <meta
     property="og:image:alt"
-    content="FT-891 Open Firmware (K4VZ × N1RWJ) — 891flash-powered WebSerial flasher and FRAM backup tool"
+    content="FT-891 Open Firmware (K4VZ × N1RWJ) — 891flash-powered WebSerial flasher and radio backup tool"
   />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="FT-891 Web Flasher — Powered by 891flash" />
   <meta
     name="twitter:description"
-    content="Build verified FT-891 firmware stacks, back up FRAM read-only, and decode build codes locally in your browser."
+    content="Back up FT-891 calibration and settings, build verified firmware stacks, and decode build codes locally in your browser."
   />
   <meta name="twitter:image" content="https://ft891.n1rwj.com/og-card.png" />
   <meta
     name="twitter:image:alt"
-    content="FT-891 Open Firmware (K4VZ × N1RWJ) — 891flash-powered WebSerial flasher and FRAM backup tool"
+    content="FT-891 Open Firmware (K4VZ × N1RWJ) — 891flash-powered WebSerial flasher and radio backup tool"
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -94,7 +94,7 @@
         </span>
         <h1>FT-891 Web Flasher</h1>
         <p class="section-sub flash-header-sub">
-          Build verified firmware images, back up FRAM read-only, or decode your radio’s version — 100% locally in your browser.
+          Back up your radio’s calibration &amp; settings, build verified firmware images, or check what’s installed over CAT — 100% locally in your browser.
           <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md" target="_blank" rel="noopener">Recovery guide ↗</a>
         </p>
       </div>
@@ -124,24 +124,10 @@
       <div class="flash-tabs" role="tablist" aria-label="FT-891 Web Flasher tools">
         <button
           type="button"
-          id="tab-flash"
+          id="tab-backup"
           class="flash-tab active"
           role="tab"
           aria-selected="true"
-          aria-controls="panel-flash"
-          data-flash-tab="flash"
-        >
-          <svg class="flash-tab-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M11 2L4 11h5l-1 7 8-9h-5l0-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-          </svg>
-          <span>Build &amp; Flash</span>
-        </button>
-        <button
-          type="button"
-          id="tab-backup"
-          class="flash-tab"
-          role="tab"
-          aria-selected="false"
           aria-controls="panel-backup"
           data-flash-tab="backup"
         >
@@ -149,8 +135,22 @@
             <rect x="3" y="4" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.6" />
             <path d="M6.5 8h7M6.5 12h4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
           </svg>
-          <span>FRAM Backup</span>
+          <span>Backup</span>
           <span id="fram-backup-badge" class="fw-pill">Recommended</span>
+        </button>
+        <button
+          type="button"
+          id="tab-flash"
+          class="flash-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-flash"
+          data-flash-tab="flash"
+        >
+          <svg class="flash-tab-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M11 2L4 11h5l-1 7 8-9h-5l0-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          </svg>
+          <span>Build &amp; Flash</span>
         </button>
         <button
           type="button"
@@ -170,9 +170,96 @@
       </div>
 
       <!-- ══════════════════════════════════════════════════════════════════════
-           TAB 1: BUILD & FLASH (Clean linear top-to-bottom flow)
+           TAB 1: RADIO BACKUP (Calibration & Settings, with technical memory map)
            ══════════════════════════════════════════════════════════════════════ -->
-      <div id="panel-flash" class="flash-tab-panel" role="tabpanel" aria-labelledby="tab-flash">
+      <div id="panel-backup" class="flash-tab-panel" role="tabpanel" aria-labelledby="tab-backup">
+        <section id="fram-backup-card" class="panel flash-section flash-fw-card">
+          <div class="flash-section-head">
+            <div>
+              <h2>Radio Calibration &amp; Settings Backup</h2>
+              <p class="small muted flash-sub-tight">
+                Save a verified read-only backup of your FT-891’s factory alignment, menu settings, and memory channels over USB before your first flash.
+              </p>
+            </div>
+            <button type="button" id="btn-backup-next" class="btn btn-secondary btn-sm">
+              Continue to Build &amp; Flash →
+            </button>
+          </div>
+
+          <!-- Technical 32 KiB Internal Memory Map Visual -->
+          <figure class="flash-diagram-card flash-fram-map" aria-label="FT-891 32 KiB internal FRAM calibration and settings memory map">
+            <svg class="flash-svg-diagram" viewBox="0 0 680 96" role="img" aria-label="32 KiB FRAM memory map highlighting factory alignment at 0x000A to 0x0137">
+              <!-- Outer frame -->
+              <rect x="6" y="24" width="668" height="36" rx="7" fill="#0a101b" stroke="#24344d" stroke-width="1.4" />
+              <!-- Signatures 0x0000..0x0009 -->
+              <rect x="8" y="26" width="38" height="32" rx="5" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="1" />
+              <!-- Factory Alignment 0x000A..0x0137 (emphasized amber) -->
+              <rect x="50" y="26" width="166" height="32" rx="4" fill="rgba(245,158,11,0.24)" stroke="#f59e0b" stroke-width="1.4" />
+              <!-- Settings & Memory Channels 0x0138..0x57FF -->
+              <rect x="220" y="26" width="268" height="32" rx="4" fill="rgba(148,163,184,0.12)" stroke="#475569" stroke-width="1" />
+              <!-- Experimental Mod Arena 0x5800..0x5FFF -->
+              <rect x="492" y="26" width="96" height="32" rx="4" fill="rgba(52,211,153,0.18)" stroke="#34d399" stroke-width="1.2" />
+              <!-- Upper FRAM 0x6000..0x7FFF -->
+              <rect x="592" y="26" width="80" height="32" rx="5" fill="rgba(100,116,139,0.1)" stroke="#334155" stroke-width="1" />
+
+              <!-- Segment labels -->
+              <text x="27" y="46" text-anchor="middle" fill="#bae6fd" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">A55A</text>
+              <text x="133" y="46" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">Factory Alignment</text>
+              <text x="354" y="46" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">Radio Settings &amp; Memory Channels</text>
+              <text x="540" y="46" text-anchor="middle" fill="#a7f3d0" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">Mod Arena</text>
+              <text x="632" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">Upper</text>
+
+              <!-- Address markers -->
+              <text x="8" y="17" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x0000</text>
+              <text x="50" y="17" fill="#fbbf24" font-family="JetBrains Mono, monospace" font-size="9">0x000A..0x0137</text>
+              <text x="220" y="17" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x0138..0x57FF</text>
+              <text x="492" y="17" fill="#34d399" font-family="JetBrains Mono, monospace" font-size="9">0x5800..0x5FFF</text>
+              <text x="674" y="17" text-anchor="end" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x7FFF</text>
+
+              <!-- Bottom callout -->
+              <text x="50" y="80" fill="#fde68a" font-family="Space Grotesk, sans-serif" font-size="11">
+                Unique per-radio calibration — neither flashing firmware nor a 17-01 ALL reset can reconstruct it.
+              </text>
+            </svg>
+          </figure>
+
+          <p class="small muted">
+            Keep the radio powered <strong>ON in normal mode</strong> (rear PGM switch <strong>RIGHT</strong>, radio idle) connected on the Enhanced USB CAT port. Strictly read-only — nothing is written to your radio.
+          </p>
+
+          <div class="flash-inline-controls">
+            <label class="flash-field-inline">
+              <span class="small muted">CAT Baud (Menu <code>05-06</code>):</span>
+              <select id="fram-baud" class="flash-select">
+                <option value="38400" selected>38400 bps (fastest)</option>
+                <option value="19200">19200 bps</option>
+                <option value="9600">9600 bps</option>
+                <option value="4800">4800 bps (slow)</option>
+              </select>
+            </label>
+            <button type="button" id="btn-fram-capture" class="btn btn-primary btn-sm">
+              Capture Verified 2-Pass Backup
+            </button>
+            <button type="button" id="btn-fram-cancel" class="btn btn-ghost btn-sm hidden">
+              Cancel Capture
+            </button>
+          </div>
+          <div id="fram-progress-wrap" class="flash-progress-wrap hidden">
+            <progress id="fram-progress" value="0" max="1"></progress>
+            <span id="fram-progress-label" class="mono small muted"></span>
+          </div>
+          <div id="fram-status-msg" class="small muted"></div>
+          <div id="fram-backup-list" class="flash-backup-list"></div>
+          <p class="small muted flash-tech-note">
+            <strong>Technical detail:</strong> reads the FT-891’s 32 KiB internal FRAM twice via read-only <code>SPR</code> CAT commands (<code>SPW</code> is never emitted) and verifies byte-for-byte repeatability plus <code>0xA55A</code> alignment signatures.
+          </p>
+        </section>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════════════════
+           TAB 2: BUILD & FLASH (Clean linear top-to-bottom flow)
+           ══════════════════════════════════════════════════════════════════════ -->
+      <div id="panel-flash" class="flash-tab-panel hidden" role="tabpanel" aria-labelledby="tab-flash">
         <!-- Stock Firmware Bar -->
         <section id="fw-card" class="panel flash-section flash-fw-card">
           <div class="flash-section-head">
@@ -382,7 +469,7 @@
 
           <div id="live-write-gate-notice" class="flash-alert flash-alert-warn">
             <strong>Live browser flashing is temporarily disabled</strong> while bench verification is in progress.
-            You can run a read-only <strong>Dry Run</strong> handshake, capture a <strong>FRAM Backup</strong>, or export your verified image for offline flashing with
+            You can capture a read-only <strong>Backup</strong>, run a <strong>Dry Run</strong> handshake, or export your verified image for offline flashing with
             <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>891flash</code> ↗</a>.
           </div>
 
@@ -392,7 +479,7 @@
             <label class="flash-check-label flash-confirm-check">
               <input type="checkbox" id="chk-confirm-erase" />
               <span>
-                Power &amp; USB are stable, physical board entry matches the selected target, the digest above matches my intended build, and I have a verified FRAM backup.
+                Power &amp; USB are stable, physical board entry matches the selected target, the digest above matches my intended build, and I have a verified radio backup.
               </span>
             </label>
           </div>
@@ -419,88 +506,7 @@
       </div>
 
       <!-- ══════════════════════════════════════════════════════════════════════
-           TAB 2: READ-ONLY FRAM BACKUP (with 32 KiB FRAM Memory Map SVG)
-           ══════════════════════════════════════════════════════════════════════ -->
-      <div id="panel-backup" class="flash-tab-panel hidden" role="tabpanel" aria-labelledby="tab-backup">
-        <section id="fram-backup-card" class="panel flash-section">
-          <div class="flash-section-head">
-            <div>
-              <h2>Full 32 KiB FRAM Backup (Read-Only)</h2>
-              <p class="small muted flash-sub-tight">
-                Captures two independent read-only <code>SPR</code> passes over normal 8-N-2 CAT and verifies byte-for-byte repeatability plus <code>0xA55A</code> alignment signatures.
-              </p>
-            </div>
-          </div>
-
-          <!-- 32 KiB FRAM Memory Map Visual -->
-          <figure class="flash-diagram-card flash-fram-map" aria-label="FT-891 32 KiB external FRAM memory map">
-            <svg class="flash-svg-diagram" viewBox="0 0 680 96" role="img" aria-label="32 KiB FRAM map highlighting factory alignment at 0x000A to 0x0137">
-              <!-- Outer frame -->
-              <rect x="6" y="24" width="668" height="36" rx="7" fill="#0a101b" stroke="#24344d" stroke-width="1.4" />
-              <!-- Signatures 0x0000..0x0009 -->
-              <rect x="8" y="26" width="38" height="32" rx="5" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="1" />
-              <!-- Factory Alignment 0x000A..0x0137 (emphasized amber) -->
-              <rect x="50" y="26" width="166" height="32" rx="4" fill="rgba(245,158,11,0.24)" stroke="#f59e0b" stroke-width="1.4" />
-              <!-- Settings & Memory Channels 0x0138..0x57FF -->
-              <rect x="220" y="26" width="268" height="32" rx="4" fill="rgba(148,163,184,0.12)" stroke="#475569" stroke-width="1" />
-              <!-- Experimental Mod Arena 0x5800..0x5FFF -->
-              <rect x="492" y="26" width="96" height="32" rx="4" fill="rgba(52,211,153,0.18)" stroke="#34d399" stroke-width="1.2" />
-              <!-- Upper FRAM 0x6000..0x7FFF -->
-              <rect x="592" y="26" width="80" height="32" rx="5" fill="rgba(100,116,139,0.1)" stroke="#334155" stroke-width="1" />
-
-              <!-- Segment labels -->
-              <text x="27" y="46" text-anchor="middle" fill="#bae6fd" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">A55A</text>
-              <text x="133" y="46" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">Factory Alignment</text>
-              <text x="354" y="46" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">Radio Settings &amp; Memory Channels</text>
-              <text x="540" y="46" text-anchor="middle" fill="#a7f3d0" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">Mod Arena</text>
-              <text x="632" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">Upper</text>
-
-              <!-- Address markers -->
-              <text x="8" y="17" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x0000</text>
-              <text x="50" y="17" fill="#fbbf24" font-family="JetBrains Mono, monospace" font-size="9">0x000A..0x0137</text>
-              <text x="220" y="17" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x0138..0x57FF</text>
-              <text x="492" y="17" fill="#34d399" font-family="JetBrains Mono, monospace" font-size="9">0x5800..0x5FFF</text>
-              <text x="674" y="17" text-anchor="end" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x7FFF</text>
-
-              <!-- Bottom callout -->
-              <text x="50" y="80" fill="#fde68a" font-family="Space Grotesk, sans-serif" font-size="11">
-                Unique per-radio calibration — neither flashing firmware nor a 17-01 ALL reset can reconstruct it.
-              </text>
-            </svg>
-          </figure>
-
-          <p class="small muted">
-            Keep the radio powered <strong>ON in normal mode</strong> (rear PGM switch <strong>RIGHT</strong>, radio idle) on the Enhanced USB CAT port. Only read-only <code>SPR</code> commands are sent — <code>SPW</code> is never emitted.
-          </p>
-
-          <div class="flash-inline-controls">
-            <label class="flash-field-inline">
-              <span class="small muted">CAT Baud (Menu <code>05-06</code>):</span>
-              <select id="fram-baud" class="flash-select">
-                <option value="38400" selected>38400 bps (fastest)</option>
-                <option value="19200">19200 bps</option>
-                <option value="9600">9600 bps</option>
-                <option value="4800">4800 bps (slow)</option>
-              </select>
-            </label>
-            <button type="button" id="btn-fram-capture" class="btn btn-primary btn-sm">
-              Capture Verified 2-Pass Backup
-            </button>
-            <button type="button" id="btn-fram-cancel" class="btn btn-ghost btn-sm hidden">
-              Cancel Capture
-            </button>
-          </div>
-          <div id="fram-progress-wrap" class="flash-progress-wrap hidden">
-            <progress id="fram-progress" value="0" max="1"></progress>
-            <span id="fram-progress-label" class="mono small muted"></span>
-          </div>
-          <div id="fram-status-msg" class="small muted"></div>
-          <div id="fram-backup-list" class="flash-backup-list"></div>
-        </section>
-      </div>
-
-      <!-- ══════════════════════════════════════════════════════════════════════
-           TAB 3: VERSION DECODER (with FT-891 Menu 18-01 LCD SVG)
+           TAB 3: VERSION DECODER (USB CAT Fetch + Menu 18-01 LCD SVG)
            ══════════════════════════════════════════════════════════════════════ -->
       <div id="panel-decode" class="flash-tab-panel hidden" role="tabpanel" aria-labelledby="tab-decode">
         <section id="decode-card" class="panel flash-section">
@@ -508,9 +514,40 @@
             <div>
               <h2>What’s On My Radio? &amp; “What’s New For Me?”</h2>
               <p class="small muted flash-sub-tight">
-                Decode a Menu <code>18-01 MAIN</code> code (<code>DDD-MMMMMM</code>), a shared link, a manifest JSON, or query <code>VS;</code> directly over CAT.
+                Query your connected FT-891 directly over USB CAT, or decode a Menu <code>18-01 MAIN</code> code, shared link, or manifest file offline.
               </p>
             </div>
+          </div>
+
+          <!-- Primary Path: Fetch Directly Over USB CAT -->
+          <div class="flash-cat-card">
+            <div class="flash-cat-card-head">
+              <div>
+                <div class="small muted flash-eyebrow">Connected Radio · Read-Only</div>
+                <h3>Fetch Installed Version Directly via USB CAT</h3>
+                <p class="small muted flash-sub-tight">
+                  Keep your FT-891 powered <strong>ON in normal mode</strong> (rear PGM switch <strong>RIGHT</strong>) on the Enhanced USB CAT port. Queries <code>VS;</code> (and falls back to <code>VER</code> on stock firmware).
+                </p>
+              </div>
+              <div class="flash-inline-controls">
+                <label class="flash-field-inline">
+                  <span class="small muted">CAT Baud:</span>
+                  <select id="decode-baud" class="flash-select">
+                    <option value="38400" selected>38400 bps</option>
+                    <option value="19200">19200 bps</option>
+                    <option value="9600">9600 bps</option>
+                    <option value="4800">4800 bps</option>
+                  </select>
+                </label>
+                <button type="button" id="btn-decode-cat" class="btn btn-primary btn-sm">
+                  Fetch from Radio via CAT
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flash-divider" aria-hidden="true">
+            <span>or decode offline from Menu 18-01, link, or manifest</span>
           </div>
 
           <!-- FT-891 Menu 18-01 LCD Preview Graphic -->
@@ -531,7 +568,7 @@
               </svg>
             </figure>
             <div class="flash-decode-hint small muted">
-              <strong>Where to find your code:</strong> Long-press <strong>[F]</strong> on the FT-891 and turn <strong>MULTI</strong> to <code>18-01 MAIN</code> (or click <strong>Read via CAT</strong> in normal mode).
+              <strong>Reading from the front panel:</strong> Long-press <strong>[F]</strong> on the FT-891 and turn <strong>MULTI</strong> to <code>18-01 MAIN</code>, then type the code below.
               <br />
               A build code identifies the MAIN firmware recipe — check <code>18-02 DSP</code> and <code>18-03 PANEL</code> separately to confirm those boards.
             </div>
@@ -545,8 +582,7 @@
               placeholder="Enter Menu 18-01 code (e.g. 0CB-000003), flash.html URL, or VS...; reply"
               aria-label="Radio build version code or URL"
             />
-            <button type="button" id="btn-decode-code" class="btn btn-primary btn-sm">Decode</button>
-            <button type="button" id="btn-decode-cat" class="btn btn-secondary btn-sm">Read via CAT</button>
+            <button type="button" id="btn-decode-code" class="btn btn-secondary btn-sm">Decode</button>
             <button type="button" id="btn-decode-manifest" class="btn btn-ghost btn-sm">Load Manifest…</button>
             <input id="decode-manifest-input" type="file" accept=".json,application/json" class="hidden" />
           </div>
@@ -597,7 +633,7 @@
       (<code>ft891-internals</code> &amp; <code>891flash</code>) and
       <a href="https://github.com/rwjblue" target="_blank" rel="noopener"><strong>Robert Jackson (N1RWJ)</strong></a>
       (<code>ft-891-firmware-study</code> &amp; <code>ft-891-patches</code>). Hosted at <code>ft891.n1rwj.com</code>.
-      Flashing firmware carries risk; keep verified FRAM backups and unmodified stock firmware on hand.
+      Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand.
     </div>
   </footer>
 
