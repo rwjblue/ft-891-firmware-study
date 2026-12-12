@@ -7,7 +7,7 @@
  * Clean-room MIT implementation.
  */
 
-import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
+import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { patchEvidence } from "./patch_evidence.js";
 
@@ -616,14 +616,12 @@ export function computeWhatsNew({
  */
 export function buildShareUrl(
   baseHref,
-  { code = "", modIds = [], target = "", experimental = false, embedBuildVersion = null } = {}
+  { code = "", modIds = [], target = "", embedBuildVersion = null } = {}
 ) {
   const url = new URL(baseHref);
+  // Share the build, never this operator's experimental write opt-in.
   url.search = "";
   url.hash = "";
-  if (experimental) {
-    url.searchParams.set("enable-experimental-flashing", "");
-  }
   const isPatched = Boolean(code) || modIds.length > 0;
   if (code) {
     url.searchParams.set("code", code);
@@ -638,8 +636,7 @@ export function buildShareUrl(
   if (target) {
     url.searchParams.set("target", target);
   }
-  // Clean empty value syntax for flag param (?enable-experimental-flashing).
-  return url.toString().replace("enable-experimental-flashing=&", "enable-experimental-flashing&").replace(/enable-experimental-flashing=$/, "enable-experimental-flashing");
+  return url.toString();
 }
 
 /**
@@ -1025,9 +1022,9 @@ export function buildFirmwareBundleFiles({
     ...(hasPreparedBoards
       ? [
           "",
-          "OFFLINE FLASHING (FRANCO VENTURI'S ft891flash CLI)",
+          "CONNECTION CHECK (FRANCO VENTURI'S ft891flash CLI)",
           "--------------------------------------------------",
-          "Install CLI: https://github.com/fventuri/891flash/releases",
+          `Build the pinned CLI from source: ${FLASH_891_TREE_BASE}`,
           "Extract this ZIP first and run from the extracted folder. Replace PORT with",
           "your FT-891 Enhanced USB CAT port (e.g. /dev/ttyUSB0, /dev/cu.SLAB_USBtoUART, COM3).",
           "Always confirm a verified 2-pass backup for THIS radio before erasing flash.",
@@ -1038,7 +1035,7 @@ export function buildFirmwareBundleFiles({
           "  DSP   (.dat): PGM RIGHT; hold F+C+PWR/LOCK at power-on (DSP WRITE)   [38400 8N2]",
           "",
           "Suggested sequence: MAIN -> PANEL -> DSP (PANEL bridges through a working MAIN).",
-          "Step A — Read-only preflight / dry-run handshake FIRST (writes nothing):",
+          "Read-only dry-run handshake (writes nothing):",
           ...(plannedWriteKeys.length > 0
             ? plannedWriteKeys.map(
                 (k) => `  ft891flash --${k} --dry-run PORT ${boardsSummary[k].file}`
@@ -1047,25 +1044,14 @@ export function buildFirmwareBundleFiles({
                 ([k, info]) => `  ft891flash --${k} --dry-run PORT ${info.file}`
               )),
           "",
+          "STOP after the dry run. MAIN and PANEL verification is still experimental.",
+          "https://github.com/rwjblue/ft-891-firmware-study/issues/190",
           ...(blockedByQuickTune
             ? [
-                "Step B — Live write commands omitted: this stack includes quick-tune, whose",
-                "  hardware TX test is blocked pending RF-spike verification (#43). See",
-                "  docs/bench-playbook.md before flashing on a physical radio.",
+                "This stack includes quick-tune, whose hardware TX test is blocked pending",
+                "RF-spike verification (#43). See docs/bench-playbook.md.",
               ]
-            : plannedWriteKeys.length > 0
-              ? [
-                  "Step B — Conditional live write (ONLY after backup & dry-run pass):",
-                  ...plannedWriteKeys.map((k) => {
-                    const role = boardsSummary[k].modified ? "patched" : "stock restore/update";
-                    return `  ft891flash --${k} PORT ${boardsSummary[k].file}  # ${role}`;
-                  }),
-                ]
-              : [
-                  "Step B — No board writes indicated by current plan.",
-                  "  If intentionally reverting a previously patched board to stock, flash ONLY",
-                  "  that unmodified board file (e.g. ft891flash --main PORT firmware/ft891-main-stock.bin).",
-                ]),
+            : []),
         ]
       : []),
     "",

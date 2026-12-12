@@ -442,7 +442,7 @@ console.log("out-dir guard ok");
             manifest_file = tmp_path / "manifest.toml"
             manifest_lines = [
                 'repo = "rwjblue/891flash"',
-                'ref = "rwjblue/combined-fixes"',
+                'ref = "' + "a" * 40 + '"',
                 "[files_sha256]",
             ]
             for fname, content in sample_files.items():
@@ -451,8 +451,15 @@ console.log("out-dir guard ok");
 
             meta = fetch_web_flasher(manifest_file, dest_dir, from_local=src_dir)
             self.assertEqual(meta["source"], "local")
+            self.assertEqual(meta["ref"], "a" * 40)
             self.assertTrue((dest_dir / "flash.js").is_file())
             self.assertTrue((dest_dir / "meta.json").is_file())
+
+            # A new engine commit changes provenance even with identical files.
+            manifest_lines[1] = 'ref = "' + "b" * 40 + '"'
+            manifest_file.write_text("\n".join(manifest_lines), encoding="utf-8")
+            meta = fetch_web_flasher(manifest_file, dest_dir, from_local=src_dir)
+            self.assertEqual(meta["ref"], "b" * 40)
 
             # Tampered byte must fail SHA-256 verification.
             (src_dir / "flash.js").write_bytes(b"export const tampered = true;\n")
