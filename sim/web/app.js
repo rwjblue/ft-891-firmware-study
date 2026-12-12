@@ -2304,7 +2304,7 @@ async function runGuidedDemo(demoId) {
       });
     }
     setGuidedNote(
-      "Held [F] + turned MULTI (+2 clicks): Patched dials HF SSB TX power live on screen and saves automatically — try holding F + ↑/↓!",
+      "Held [F] and turned MULTI twice. With the default binding, the preview gives way to HF SSB PWR above the new watt setting. Each click saves automatically.",
       "ok"
     );
   } else if (demoId === "softkey-flip") {

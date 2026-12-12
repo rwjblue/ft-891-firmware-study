@@ -56,6 +56,11 @@ const TESTED = [
   },
   {
     id: "idle-multi",
+    sha256: "223b4bd434d7225c84cd39fc4f16ac1a6037e77f16b9b918a03b7f2dc2a4ebe1",
+    status: "cpu",
+  },
+  {
+    id: "idle-multi",
     sha256: "5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632",
     status: "issue",
     label: "Suspected issue",

@@ -109,7 +109,7 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   {
     id: "dial-power",
     title: "Dial RF power live on MULTI",
-    instruction: "With [F] held, drag/scroll the MULTI knob (or press F + ↑/↓) to change TX power on screen.",
+    instruction: "Hold [F] and check MLT:HF SSB PWR. Turn MULTI one click (F + ↑/↓). The new watt setting appears below the name and saves immediately.",
     requiresPatch: "idle-multi",
     spotlightControls: ["hold-f", "multi"],
     inspectControl: "multi",

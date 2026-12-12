@@ -370,7 +370,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: (() => {
           const notes = [];
           if (hasIdleMulti) {
-            notes.push("In the simulator: idle turn adjusts IF Width · [F]+turn dials live HF SSB TX Power with auto-save.");
+            notes.push("An idle turn adjusts IF Width when enabled. Stock focus wins. Check MLT: before turning: [F]+turn saves HF SSB power by default, even before the preview appears. Look for the value below the Menu name.");
             const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }

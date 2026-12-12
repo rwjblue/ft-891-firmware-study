@@ -106,6 +106,11 @@ against = "normal_rx"
 rect = [0, 40, 120, 48]
 
 [[step]]
+label = "remember page 2 before the power adjustment"
+action = "snapshot_lcd"
+name = "page_two"
+
+[[step]]
 label = "hold [F] + turn MULTI to adjust HF SSB TX power live"
 action = "key_down"
 key = "F"
@@ -130,6 +135,31 @@ key = "F"
 [[step]]
 action = "step_ms"
 ms = 200
+
+[[step]]
+label = "two detents change the HF SSB setting from 50 to 48 W"
+action = "assert_main_ram"
+addr = 0xff8dcc
+equals = 48
+
+[[step]]
+label = "PANEL must enable the center box, not just receive text"
+action = "assert_panel_ram"
+addr = 0xff2962
+mask = 1
+equals = 1
+
+[[step]]
+label = "the first digit starts the second line"
+action = "assert_panel_ram"
+addr = 0xff29e5
+equals = 0x34 # '4'
+
+[[step]]
+label = "the center of the LCD changed after F release"
+action = "assert_lcd_changed"
+against = "page_two"
+rect = [36, 16, 124, 38]
 
 [[step]]
 label = "dismiss active live power toast cleanly"
