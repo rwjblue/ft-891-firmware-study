@@ -158,6 +158,18 @@ class ScriptSimTests(unittest.TestCase):
         self.assertIn("check wrong VDD", res.error)
         self.assertIn("expected 0x63", res.error)
 
+    def test_cat_silent_setter_is_an_exact_predicate(self) -> None:
+        sim = Mock(spec=RadioSim)
+        sim.status.return_value.sim_ms = 0
+        step = {"action": "assert_cat", "cmd": "SH0112;", "equals": ""}
+        sim.cat.return_value = ""
+        self.assertTrue(run_script(sim, {"step": [step]}).passed)
+        sim.cat.return_value = "?;"
+        self.assertFalse(run_script(sim, {"step": [step]}).passed)
+        sim.cat.return_value = ""
+        for bad in ({"equals": False}, {"startswith": ""}, {"contains": ""}):
+            self.assertIn("string", run_script(sim, {"step": [step | bad]}).error)
+
     def test_dsp_command_windows(self) -> None:
         mark = {"action": "snapshot_dsp", "name": "before"}
         check = {
