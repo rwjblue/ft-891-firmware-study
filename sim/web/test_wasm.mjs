@@ -115,6 +115,10 @@ import {
   selectFlashWriter,
   panelMapSummary,
   PANEL_ENGINE_SHA256,
+  PANEL_TRANSPORT_SHA256,
+  checkPanelSession,
+  panelWriteOptions,
+  panelWriteResult,
   resolveInitialFlashTab,
   writeUncertainWrite,
 } from "./flash_ui.js";
@@ -1554,8 +1558,9 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(pairedPlan.requiredBoards, ["main", "panel"]);
   assert.equal(resolveBoardRunStatus(null, "main-digest"), "");
   const loaded = { pageRef: FLASH_891_REF, moduleRef: FLASH_891_REF,
-    meta: { repo: "rwjblue/891flash", ref: FLASH_891_REF, unpinned: false, files_sha256: { "flash.js": PANEL_ENGINE_SHA256 } } };
-  const engine = { WebSerialTransport: class { assertNoInput() {} },
+    meta: { repo: "rwjblue/891flash", ref: FLASH_891_REF, unpinned: false, files_sha256: { "flash.js": PANEL_ENGINE_SHA256, "transport.js": PANEL_TRANSPORT_SHA256 } } };
+  const engine = { WebSerialTransport: class { assertNoInput() {} closeChecked() {} },
+    flashPanelVerified() {},
     inspectPanelMap() {}, flashPanelChecksum() {}, flashFirmware() {}, flashDsp() {} };
   const partial = panelMapSummary({ phase: "erase-map", mapReply: {
     receivedBytes: 32, firstMs: 18, lastMs: 21, elapsedMs: 500 } }, false);
@@ -1565,14 +1570,47 @@ async function testFlashUiGateAndHelpers() {
   const operation = { target: resume.target, requiredBoards: pairedPlan.requiredBoards, dryRun: false };
   for (const dryRun of [true, false]) {
     const op = { ...operation, dryRun };
-    assert.equal(selectFlashWriter(engine, op, loaded), engine.flashPanelChecksum);
-    for (const stale of [{ pageRef: "old" }, { moduleRef: "old" }, { meta: null },
+    assert.equal(selectFlashWriter(engine, op, loaded), dryRun ? engine.flashPanelChecksum : engine.flashPanelVerified);
+    for (const stale of [{ meta: { ...loaded.meta, files_sha256: { "flash.js": PANEL_ENGINE_SHA256 } } },
+      { pageRef: "old" }, { moduleRef: "old" }, { meta: null },
       { meta: { ...loaded.meta, files_sha256: {} } }, { meta: { ...loaded.meta, ref: "old" } }, { meta: { ...loaded.meta, unpinned: true } }]) {
       assert.throws(() => selectFlashWriter(engine, op, { ...loaded, ...stale }), /out of date/);
     }
-    for (const stale of [{ inspectPanelMap: undefined }, { flashPanelChecksum: undefined }, { WebSerialTransport: class {} }]) {
+    for (const stale of [{ flashPanelVerified: undefined }, { WebSerialTransport: class { assertNoInput() {} } },
+      { inspectPanelMap: undefined }, { flashPanelChecksum: undefined }, { WebSerialTransport: class {} }]) {
       assert.throws(() => selectFlashWriter({ ...engine, ...stale }, op, loaded), /out of date/);
     }
+  }
+  // Stock, paired continuation after an automatically modified MAIN and a
+  // separate PANEL job all ask for the same current-session decision.
+  const auto = "compatibility-or-full", strict = "require-full";
+  const ordinary = { firmware: new Uint8Array(4), expected: "panel:" + "a".repeat(64), ui: {} };
+  const completedMain = { status: "flashed", readback: true, sha256: "m" };
+  for (const prior of [{}, { mode: "stock" }, { mode: "patched", selectedIds: new Set(["panel-relay"]) },
+    { prepared: { boards: { main: { modified: true, appliedPatches: ["panel-relay"] } } },
+      boardWriteStatus: { main: completedMain }, lastCompletedBoard: "main" },
+    { mode: "stock", boardWriteStatus: { main: completedMain } },
+    { catSkipped: true }, { verifiedCat: {} }, { buildCode: "0CC-000QW3" },
+    { radioVersions: { ver: { main: "01-10" } } }, { verification: strict, readback: true },
+    { lastDiagnostics: { mapValidated: true, verification: "checksum+readback" } }]) {
+    assert.deepEqual(panelWriteOptions({ ...ordinary, ...prior }),
+      { ...ordinary, target: "panel", dryRun: false, verification: auto });
+  }
+  const panelInput = { bytes: new Uint8Array(393216), sha256: "panel-hash" };
+  const shortResult = { target: "panel", intent: auto, dryRun: false, imageSha256: panelInput.sha256,
+    digestPinned: true, imageBytes: 393216, outcome: "complete", status: Array(3).fill({ error: 0 }),
+    eraseAck: true, endAck: true, blockAcks: 3072, expectedSum: 0x01fe0000, reportedSum: 0x01fe0000,
+    matchedBytes: 0, verification: "checksum", readback: false, eraseMapRequested: false };
+  assert.equal(panelWriteResult(shortResult, auto, panelInput), false);
+  assert.throws(() => panelWriteResult({ ...shortResult, intent: strict }, strict, panelInput), /incomplete/);
+  const fullResult = { ...shortResult, verification: "checksum+readback", readback: true, matchedBytes: 393216,
+    eraseMapRequested: true, mapValidated: true, mapReply: { receivedBytes: 117 }, eraseBlocks: Array(14) };
+  for (const intent of [auto, strict]) assert.equal(panelWriteResult({ ...fullResult, intent }, intent, panelInput), true);
+  for (const fault of [{ intent: strict }, { outcome: "stopped" }, { endAck: false }, { blockAcks: 3071 },
+    { status: [{ error: 1 }] }, { status: [{ error: 0 }, { error: 0 }, { error: 1 }] }, { readback: false },
+    { matchedBytes: 393215 }, { reportedSum: 0 }, { expectedSum: 0, reportedSum: 0 }, { imageSha256: "stale" },
+    { eraseMapRequested: false }, { eraseBlocks: [] }, { mapValidated: false }, { verification: undefined }]) {
+    assert.throws(() => panelWriteResult({ ...fullResult, ...fault }, auto, panelInput), /incomplete/);
   }
   const mainOp = { ...operation, target: "main" };
   assert.throws(() => selectFlashWriter({}, mainOp, loaded), /out of date/);
@@ -1893,17 +1931,33 @@ async function testFlashUiGateAndHelpers() {
     clearUncertainWrite(fakeStorage);
   }
   const panelAttempt = { ...attempt, target: "panel" };
-  for (const last of [0x25, 0x40, 0x50, 0x4b]) {
+  const op = Object.freeze({ target: "panel", port, sha256: "candidate" });
+  const owner = { ...panelAttempt, sha256: op.sha256 };
+  const active = { activeOp: op, port, target: "panel" };
+  checkPanelSession(active, op, owner, { ...owner });
+  for (const changed of [{ target: "main" }, { port: {} }, { port: null }, { activeOp: null }, { activeOp: { ...op } }]) {
+    assert.throws(() => checkPanelSession({ ...active, ...changed }, op, owner, owner), /session/);
+  }
+  for (const changed of [null, { id: "other" }, { target: "dsp" }, { dryRun: true }, { sha256: "stale" }]) {
+    assert.throws(() => checkPanelSession(active, op, owner, changed && { ...owner, ...changed }), /owner/);
+  }
+  assert.match(await runGuardedFlash(port, panelAttempt, async () => {
+    throw new Error("missing witness");
+  }, fakeStorage), /preflight.*missing witness/);
+  assert.equal(readUncertainWrite(fakeStorage), null);
+  for (const last of [0x25, 0x26, 0x40, 0x50, 0x4b, 0x52]) {
     const run = runGuardedFlash(port, panelAttempt, async t => {
       await sync(t);
-      for (const cmd of [0x20, 0x27, 0x25, 0x10, 0x40, 0x50, 0x4b]) {
+      const map = last === 0x26 || last === 0x52 ? [0x26] : [];
+      for (const cmd of [0x20, 0x27, 0x25, ...map, 0x10, 0x40, 0x50, 0x4b, 0x52]) {
         await t.send([cmd]);
         if (cmd === last) throw new Error("bad reply");
       }
     }, fakeStorage);
-    if (last === 0x25) assert.match(await run, /before selection/);
+    const beforeSelection = last === 0x25 || last === 0x26;
+    if (beforeSelection) assert.match(await run, /before selection/);
     else await assert.rejects(run, /bad reply/);
-    assert.deepEqual(readUncertainWrite(fakeStorage), last === 0x25 ? null : panelAttempt);
+    assert.deepEqual(readUncertainWrite(fakeStorage), beforeSelection ? null : panelAttempt);
     clearUncertainWrite(fakeStorage);
   }
   const other = { ...attempt, id: "attempt-B" };
@@ -2056,6 +2110,9 @@ async function testFlashUiGateAndHelpers() {
   const finalBoard = flashResult(install, []);
   assert.match(finalBoard.title, /PANEL programmed · checksum matched.*2 of 2/);
   assert.match(finalBoard.checks, /No byte readback/);
+  install.boardWriteStatus.panel.readback = true;
+  assert.match(flashResult(install, []).checks, /Map and checksum.*393,216/);
+  install.boardWriteStatus.panel.readback = false;
   const onlyPanel = flashResult({ ...install, boardWriteStatus: { panel: install.boardWriteStatus.panel } }, pairedPlan.requiredBoards);
   assert.match(onlyPanel.title, /1 of 2/);
   assert.match(onlyPanel.action, /MAIN wasn’t verified.*leave MAIN installed/);

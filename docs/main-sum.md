@@ -171,7 +171,7 @@ packet solely because the total differed from the raw image sum.
 ## Verification and release boundary
 
 The [pinned engine](../data/891flash-web.toml) and patch catalog use the
-[same combined-fixes snapshot](https://github.com/rwjblue/891flash/commit/ba55fc0d837a58267461cd355916c31a8c6f0bba).
+[same combined-fixes snapshot](https://github.com/rwjblue/891flash/commit/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a).
 The [hosted PANEL exception](panel-relay.md#interim-hosted-policy) does
 not qualify long replies through MAIN. The CLI and bundled GUI still
 block PANEL writes.
@@ -196,8 +196,8 @@ On MAIN a well-framed but unexpected total still permits the bounded comparison
 in the same session. Any mismatch or failed read blocks success. No retry.
 DSP uses a different protocol and neither MCU check applies.
 
-The [JS](https://github.com/rwjblue/891flash/blob/ba55fc0d837a58267461cd355916c31a8c6f0bba/cmd/891flash/safety.test.mjs)
-and [Go](https://github.com/rwjblue/891flash/blob/ba55fc0d837a58267461cd355916c31a8c6f0bba/cmd/ft891flash/verify_test.go)
+The [JS](https://github.com/rwjblue/891flash/blob/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a/cmd/891flash/safety.test.mjs)
+and [Go](https://github.com/rwjblue/891flash/blob/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a/cmd/ft891flash/verify_test.go)
 regressions reproduce the #190 and predicted stock PANEL totals using
 synthetic data. For MAIN both writers compare all 393,216 bytes and reject a raw-only
 total, an off-by-one total and compensating byte changes that preserve the

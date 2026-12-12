@@ -14,7 +14,7 @@ This changes the image, not the evidence for any running radio.
 ## Interim hosted policy
 
 Writes are off by default. The [pinned browser engine](../data/891flash-web.toml)
-uses a distinct PANEL entry point. Both its dry run and live attempt check
+uses distinct PANEL contracts. The short dry run and compatibility write check
 sync, the exact product, the 128-byte unit and the complete checksummed
 `25` reply (one User MAT, `0..0x05ffff`). Neither requests the erase map
 (`26`) or reads memory (`52`). The longest reply is 18 bytes. No retry
@@ -29,6 +29,61 @@ compensating errors. Diagnostics distinguish short inquiries, checksum and
 MAIN checksum plus full readback. No map or byte comparison is inferred.
 The bundled app and CLI still block PANEL writes; their inquiry-only dry
 runs retain map diagnostics. The bench kit stays offline for paired stages.
+
+### Which check runs?
+
+The [host contract](https://github.com/rwjblue/ft-891-patches/issues/83)
+is decided once on the open PANEL connection, before selection. **No
+production identity or loader profile is qualified.** The engine sends no
+recognition command. Stock MAIN and buffered `panel-relay` 0.1 are transparent;
+no witness means *absent*, not “detected stock”.
+
+| Current operation | Policy |
+| --- | --- |
+| Ordinary job, no witness: stock, supported legacy or automatic relay 0.1 | Short inquiries and expected checksum. This includes stock → stock, PANEL alone and paired updates after MAIN. |
+| Separately requested full-only fixture trial without proof | Stop before selection. Not an option on the public page. |
+| Fresh positive matching exactly one qualified profile | **Require map + checksum + full comparison**, even for stock PANEL. Synthetic tests only. |
+| Error, stale or conflicting proof, unknown profile or read size | Stop. Never interpret a failed check as absence or negotiate a smaller read. |
+
+The profile binds the recognition scheme, MAIN implementation and exact
+composition, loader and one read size. A witness belongs to one open
+connection and attempt. No positive is saved or inferred from a planned
+file, digest, build code, `VS;`, map, UI badge, CAT check or its omission.
+MAIN-first installation or restoration changes which bytes *might* run
+next; neither proves the next boot. Automatic inclusion in modified MAIN
+changes no PANEL bytes and adds no board or verification restrictions.
+Changing ports or reloading loses per-tab progress,
+not the persistent uncertain-write stop. Don't use a new tab to turn a
+failed full job into an ordinary compatibility job. A new connection,
+radio, boot or target needs a new decision. Loss of ownership, unexpected
+input, disconnect or uncertainty stops the operation.
+
+The [staged writer](https://github.com/rwjblue/891flash/blob/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a/cmd/891flash/web/src/flash.js)
+checks its **own** complete map, then selection/configuration ACKs, the
+19,200 baud echo without reopening, erase, three status frames, transfer
+setup, 3,072 addressed block ACKs and the end ACK. It requires the exact
+adjusted total before reading. Every read checks marker, requested count,
+frame checksum and contents within one three-second reply budget. No
+second attempt. Success requires all 393,216 bytes and clean termination,
+not just a matching sum. A late failure keeps the recovery stop across
+reload. MAIN still checks every byte; DSP is unchanged.
+
+**Offline reproduction.** At the pin, run `node --test cmd/891flash/*.test.mjs`.
+[The synthetic peer](https://github.com/rwjblue/891flash/blob/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a/cmd/891flash/panel-full.test.mjs)
+uses the same writer with an in-memory witness and qualification fixture.
+On 2026-12-12 a separate Chromium loopback run with a synthetic port and
+December 2022 stock PANEL matched the predicted `0x076605cc` and all bytes
+at 16, 128 and 1,024 per read in separate sessions. With no witness, the
+same image used short checks only. Bad geometry stopped before selection;
+a same-sum byte swap, final-byte mismatch and disconnect during close
+retained the recovery stop. This is host behavior, not loader evidence.
+
+Before any automatic rollout, review a current-session MAIN-local witness,
+repeat the independent map checks and separately authorize a supervised
+fixture trial. Require the exact loader, relay and composition, recovery
+readiness, measured total, verified status states and complete same-session
+comparison at the fixed size. Record failures too. Never erase merely to
+test reads. No trial switch, URL option or live qualification here.
 
 ### Independent map diagnostic
 
@@ -50,7 +105,7 @@ consumption times and elapsed ms. Host times aren't wire timings. Stop on
 any anomaly, don't retry or switch tools in place. Even a pass says nothing
 about the running relay, programming-state reads or the image total.
 
-The pinned [`ft891inspect`](https://github.com/rwjblue/891flash/tree/ba55fc0d837a58267461cd355916c31a8c6f0bba/cmd/ft891inspect)
+The pinned [`ft891inspect`](https://github.com/rwjblue/891flash/tree/76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a/cmd/ft891inspect)
 CLI is independent of the website and writer. Once built it needs no
 network. `ft891inspect PORT` needs a fresh MCU entry and a port, **not**
 an image. It checks the product, unit, User MAT and complete `26` frame,

@@ -494,7 +494,7 @@
                 <strong>Dry Run (no write)</strong> — MAIN and PANEL check the boot product, programming unit and User MAT range. MAIN also checks the erase map. These identify compatible silicon, not the radio or board. No flash contents are read.
               </span>
             </label>
-            <p class="small muted hidden" id="panel-verification" data-ref="ba55fc0d837a58267461cd355916c31a8c6f0bba">PANEL writes use checksum-only verification, without an erase map or byte readback. A matching sum can miss errors. MAIN checks the map, checksum and every byte. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
+            <p class="small muted hidden" id="panel-verification" data-ref="76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a">PANEL checks the checksum, not individual bytes, even after a MAIN update. A matching sum can miss errors. MAIN checks every byte. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
             <p class="small muted">Keep power and USB connected through verification. This is not a backup.</p>
           </div>
 
@@ -703,12 +703,12 @@
     {"imports": {
       "./patcher.js": "./patcher.js?ui=244",
       "./mod_previews.js": "./mod_previews.js?ui=240",
-      "./catalog.js": "./catalog.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba&ui=240",
-      "./build_id.js": "./build_id.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba&ui=244",
-      "./vendor/891flash/patch.js": "./vendor/891flash/patch.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba",
-      "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba"
+      "./catalog.js": "./catalog.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&ui=240",
+      "./build_id.js": "./build_id.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&ui=244",
+      "./vendor/891flash/patch.js": "./vendor/891flash/patch.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a",
+      "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a"
     }}
   </script>
-  <script type="module" src="./flash_ui.js?ref=ba55fc0d837a58267461cd355916c31a8c6f0bba&amp;ui=244"></script>
+  <script type="module" src="./flash_ui.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&amp;ui=244"></script>
 </body>
 </html>
