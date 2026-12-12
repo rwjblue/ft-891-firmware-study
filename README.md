@@ -12,6 +12,7 @@ the examples below without a radio, firmware files or programming experience.
 
 | I want to… | Start here |
 | --- | --- |
+| Match `LCD VERSION` or an updater button to a chip and file | [Hardware and firmware names](docs/hardware.md) |
 | Find a button or menu item | [Operator map](docs/studies/operator-map.md) · [CAT commands](docs/cat.md) |
 | Help with a stock radio | [Compare CW receive width before and after a mode change](docs/studies/cw-width.md#receive-only-bench-card--still-open). No transmitting, resets or updates. |
 | Compare stock and patched controls | [Browser simulator](https://ft891.n1rwj.com/simulator.html) · [Mod catalog](https://ft891.n1rwj.com/mods.html) · [Local, terminal and scripted runs](sim/README.md) |

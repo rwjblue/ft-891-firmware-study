@@ -29,10 +29,10 @@ Plan for service if the update fails. If you can’t be without the radio, [try 
 
 **PANEL writes are blocked**, even for stock. [Long replies through MAIN](panel-relay.md) remain unverified. Do not start a plan that requires PANEL or use an older writer to bypass this stop.
 
-These observations apply to [December 2022 MAIN 01-10, PANEL/LCD 01-01 and DSP 02-05](../data/stock-2022-12.toml). They explain why a bad application need not prevent another update. We have no measured recovery rate after interrupted writes.
+These observations apply to [December 2022 MAIN 01-10, PANEL 01-01 and DSP 02-05](../data/stock-2022-12.toml). They explain why a bad application need not prevent another update. We have no measured recovery rate after interrupted writes.
 
 - **MAIN:** The rear PGM switch selects a direct programming path. The chip’s built-in loader is separate from the application. A bad application alone need not disable that loader.
-- **PANEL (LCD):** The same kind of loader is on the front panel, but the PC reaches it through the running MAIN firmware. MAIN’s loader alone can’t relay the update.
+- **[PANEL](hardware.md) (`18-03 LCD VERSION`):** The same kind of loader is on the front panel, but the PC reaches it through the running MAIN firmware. MAIN’s loader alone can’t relay the update.
 - **DSP:** A different processor uses its own update procedure. The [stock MAIN update bridge](main-architecture.md) at `0x0204ea` relays the data. This isn’t evidence that an erased DSP can recover over USB.
 
 ## Evidence for the update paths
