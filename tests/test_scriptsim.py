@@ -12,12 +12,13 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import Mock
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from ft891study.radiosim import RadioSim  # noqa: E402
+from ft891study.radiosim import DspCmd, RadioSim  # noqa: E402
 from ft891study.scriptsim import load_script, main, run_script  # noqa: E402
 from tests.test_radiosim import _build_synthetic_pair  # noqa: E402
 
@@ -156,6 +157,46 @@ class ScriptSimTests(unittest.TestCase):
         assert res.error is not None
         self.assertIn("check wrong VDD", res.error)
         self.assertIn("expected 0x63", res.error)
+
+    def test_dsp_command_windows(self) -> None:
+        mark = {"action": "snapshot_dsp", "name": "before"}
+        check = {
+            "action": "assert_dsp_commands",
+            "since": "before",
+            "ops": [0x31, 0x34],
+            "equals": [[0x34, 513], [0x31, 7]],
+        }
+        width = DspCmd(0x34, 1, 2, 513)
+        mode = DspCmd(0x31, 7, 0, 7)
+        other = DspCmd(0x39, 1, 0, 1)
+
+        def compare(log, count, **changes):
+            sim = Mock(spec=RadioSim)
+            sim.status.return_value.sim_ms = 0
+            sim.dsp_summary.side_effect = [
+                Mock(cmd_count=100),
+                Mock(cmd_count=100 + count),
+            ]
+            sim.dsp_log.return_value = log
+            return run_script(sim, {"step": [mark, check | changes]})
+
+        self.assertTrue(compare([mode, width, other, mode], 3).passed)
+        self.assertTrue(compare([width, mode], 0, equals=[]).passed)
+        self.assertTrue(compare([width, other], 1, equals=[]).passed)
+        self.assertTrue(
+            compare([width] * 63 + [mode], 64, ops=[0x31], equals=[[0x31, 7]]).passed
+        )
+        for commands in ([mode, width], [width, width, mode], [mode], [width]):
+            self.assertIn("got", compare(commands, len(commands)).error)
+        for delta in (-1, 65):
+            self.assertIn("incomplete", compare([other] * 64, delta, equals=[]).error)
+        for ops in ([], [True], [-1], [128], "31"):
+            self.assertIn("7-bit", compare([], 0, ops=ops).error)
+        for bad in (None, [1], [[0x31]], [[0x30, 0]], [[0x31, False]], [[0x31, 65536]]):
+            self.assertIn("pairs", compare([], 0, equals=bad).error)
+        with RadioSim() as sim:
+            script = {"step": [mark, {"action": "power_cycle"}, check | {"equals": []}]}
+            self.assertIn("unknown DSP snapshot", run_script(sim, script).error)
 
     def test_boot_timeout_fails_when_readiness_not_reached(self) -> None:
         import struct

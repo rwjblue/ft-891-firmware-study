@@ -45,6 +45,18 @@ mise run sim-tui --main "$MAIN" --panel "$PANEL" \
 - [`tools/h8sx_elf_run.c`](tools/h8sx_elf_run.c) — Drop-in `h8300-elf-run --h8300sx`-compatible ELF runner built on `sim/core/h8sx.c`, allowing every existing H8SX differential harness in this repo to validate the MIT C99 CPU core directly against real stock firmware slices.
 - [`tests/h8sx_test.c`](tests/h8sx_test.c), [`tests/board_test.c`](tests/board_test.c), [`tests/test_radiosim.py`](../tests/test_radiosim.py), [`tests/test_scriptsim.py`](../tests/test_scriptsim.py), [`tests/test_wasm_web.py`](../tests/test_wasm_web.py), [`web/test_wasm.mjs`](web/test_wasm.mjs) — Offline host & Node.js WASM unit tests (run automatically in `mise run check`, zero firmware required).
 
+## Did MAIN send a new DSP command?
+
+Use [the CW WIDTH round trip](script/examples/cw_width_return.sim.toml) with
+`sim-script`. Unlike `assert_dsp.saw_op` (any recent occurrence), a named
+`snapshot_dsp` marks the start of a window. `assert_dsp_commands` takes
+`since` (the name), `ops` (three-byte command IDs) and `equals` (the **exact**
+ordered list of matching [opcode, argument] pairs, including duplicates).
+Use `equals = []` to check for no writes. Polls are not recorded. A reset
+invalidates snapshots, and losing **any** of the window from the 64-command
+ring fails the check even if all retained commands match. This tests traffic,
+not whether the DSP uses an argument or how it sounds.
+
 ## Timing and hardware limits
 
 Both MCUs map 40 KiB of RAM (0xff2000–0xffbfff) and count rejected ROM and unmapped byte writes in `invalid_writes`. The flat ELF harness remains permissive for synthetic linker layouts; `--strict` accepts writes only to board RAM and I/O, and `--stack-floor ADDR` checks ER7 after stack initialization.
