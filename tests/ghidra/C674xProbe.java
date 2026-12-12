@@ -152,6 +152,9 @@ public class C674xProbe extends GhidraScript {
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeCascade(cascade, restore, seed, outputs);
         Files.write(Path.of(args[17]), outputs.toByteArray());
         var bandRun = compileBandRun();
+        var live = new ByteArrayOutputStream();
+        executeLiveBand(init, rings, task, passband, bandRun, cascade, restore, live);
+        Files.write(Path.of(args[18]), live.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1751,17 +1754,21 @@ public class C674xProbe extends GhidraScript {
     }
 
     private BytesPcodeExecutorState filterState(int mode, int selector, int seed) throws Exception {
-        var memory = currentProgram.getMemory();
         var state = initialState(seed, new AddressSet());
         // Only these two command words exist. In particular, no 0x52.
         state.setShort(toAddr(0x118320ae), (short)mode);
         state.setShort(toAddr(0x118320b6), (short)selector);
+        loadFilterTables(state);
+        return state;
+    }
+
+    private void loadFilterTables(BytesPcodeExecutorState state) throws Exception {
+        var memory = currentProgram.getMemory();
         for (int i = 0; i < 7; i++) {
             state.setInt(toAddr(0x11831a30 + 4 * i), memory.getInt(toAddr(0x11819970 + 4 * i)));
             state.setInt(toAddr(0x11831a50 + 4 * i), memory.getInt(toAddr(0x11819998 + 4 * i)));
             state.setShort(toAddr(0x11831a70 + 2 * i), memory.getShort(toAddr(0x118199c0 + 2 * i)));
         }
-        return state;
     }
 
     private void executeFilters(C6000PipelineCompiler.Result update, C6000PipelineCompiler.Result delay,
@@ -1812,6 +1819,13 @@ public class C674xProbe extends GhidraScript {
             int mode, int selector, int buffer, ByteArrayOutputStream result) throws Exception {
         state.setShort(toAddr(0x118320ae), (short)mode);
         state.setShort(toAddr(0x118320b6), (short)selector);
+        runPassband(run, state, buffer, result, null, null);
+    }
+
+    private int runPassband(C6000PipelineCompiler.Result run, BytesPcodeExecutorState state,
+            int buffer, ByteArrayOutputStream result, C6000PipelineCompiler.Result cascade,
+            C6000PipelineCompiler.Result restore) throws Exception {
+        int calls = 0;
         state.setInt(currentProgram.getRegister("A4").getAddress(), buffer);
         var cpu = new InputCpu(state);
         var library = PcodeUseropLibrary.<byte[]>nil();
@@ -1822,12 +1836,23 @@ public class C674xProbe extends GhidraScript {
                     state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP - 8) {
                     throw new IllegalStateException("Unexpected passband apply link or stack");
                 }
+                calls++;
                 // A width-zero target distinguishes a call from a RAM access.
                 for (int j = 0; j < 4; j++) cpu.events.write(APPLY >>> (8 * j));
                 cpu.events.write(0);
-                for (String reg : FILTER_ARGS) {
-                    int value = state.inspectInt(currentProgram.getRegister(reg).getAddress());
+                int[] args = new int[6];
+                for (int k = 0; k < args.length; k++) {
+                    int value = state.inspectInt(currentProgram.getRegister(FILTER_ARGS[k]).getAddress());
+                    args[k] = value;
                     for (int j = 0; j < 4; j++) cpu.events.write(value >>> (8 * j));
+                }
+                if (cascade != null) {
+                    if (args[3] != HISTORY || args[4] != buffer || args[5] != buffer) {
+                        throw new IllegalStateException("Unexpected live passband buffers");
+                    }
+                    // Run the stock callee and its restore on live state, then
+                    // let the caller schedule's return stub resume at the link.
+                    runCascade(cascade, restore, state, args[0], args[1], args[2], 0x11813418, SP - 8);
                 }
             }
             cpu.step(frame, library);
@@ -1839,6 +1864,7 @@ public class C674xProbe extends GhidraScript {
             throw new IllegalStateException("Unexpected passband return");
         }
         cpu.events.writeTo(result);
+        return calls;
     }
 
     private void executeBandRun(C6000PipelineCompiler.Result update, C6000PipelineCompiler.Result run,
@@ -1875,7 +1901,7 @@ public class C674xProbe extends GhidraScript {
     private static final String[] FILTER_ARGS = {"A4", "B4", "A6", "B6", "A8", "B8"};
 
     private void runCascade(C6000PipelineCompiler.Result cascade, C6000PipelineCompiler.Result restore,
-            BytesPcodeExecutorState state, int n, int b, int a) throws Exception {
+            BytesPcodeExecutorState state, int n, int b, int a, int link, int sp) throws Exception {
         var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(cascade.code()), library.getSymbols(cpu.getLanguage()));
@@ -1883,8 +1909,8 @@ public class C674xProbe extends GhidraScript {
         for (int i = 0; !frame.isFinished() && i < 450000; i++) {
             long pc = cascade.cycleStarts().getOrDefault(frame.index(), -1L);
             if (pc == SECTION) {
-                int src = (sections & 1) == 0 ? SP - 88 : SP - 72;
-                int dst = (sections & 1) == 0 ? SP - 72 : SP - 88;
+                int src = (sections & 1) == 0 ? sp - 88 : sp - 72;
+                int dst = (sections & 1) == 0 ? sp - 72 : sp - 88;
                 int[] expected = {src, b + 12 * sections, a + 8 * sections,
                     HISTORY + 8 * sections, dst, 4};
                 for (int j = 0; j < expected.length; j++) {
@@ -1902,7 +1928,7 @@ public class C674xProbe extends GhidraScript {
                     state.inspectInt(currentProgram.getRegister("A3").getAddress()) != BAND_RUN) {
                     throw new IllegalStateException("Unexpected cascade path " + sections + "/" + idle);
                 }
-                runRoutine(restore, state, cpu, 0);
+                runRoutine(restore, state, cpu, 0, link, sp);
                 return;
             }
             cpu.step(frame, library);
@@ -1921,20 +1947,75 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private void executeCascade(C6000PipelineCompiler.Result cascade, C6000PipelineCompiler.Result restore,
-            int seed, ByteArrayOutputStream result) throws Exception {
-        var memory = currentProgram.getMemory();
+    private void executeLiveBand(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result rings,
+            C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result update,
+            C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result cascade,
+            C6000PipelineCompiler.Result restore, ByteArrayOutputStream result) throws Exception {
+        int buffer = 0x11827ca0;
+        for (int value : new int[]{0x0032, 0xab57}) {
+            var trial = new CommandTrial(0x5a5a5a5a, task, restore, new ByteArrayOutputStream());
+            var state = trial.state;
+            runUart(init, state, 1);
+            runUart(rings, state, 2);
+            state.setInt(toAddr(LSR), 0x20);
+            initPassbandFloat(state);
+            loadFilterTables(state);
+            for (int i = 0; i < 7; i++) {
+                int b = state.inspectInt(toAddr(0x11831a30 + 4 * i));
+                int a = state.inspectInt(toAddr(0x11831a50 + 4 * i));
+                int n = state.inspectShort(toAddr(0x11831a70 + 2 * i));
+                loadFilter(state, i, b, a, n);
+            }
+            // Receive-ring input, not ISR or simulated radio traffic.
+            trial.feed(0xf0, 0x51, 0, 0, 0x55, 4, 0);
+            runUart(update, state, 0);
+            int[][] chunks = {
+                {}, {0x55}, {0}, {0}, {0x52, value & 255, value >> 8}, {0x55, 4, 0},
+                {0x51, 1, 0}, {0x51, 7, 0, 0x55, 3, 0}, {0x51, 6, 0}, {0x55, 2, 0}, {0x51, 5, 0}
+            };
+            for (int block = 0; block < chunks.length; block++) {
+                if (block != 0) trial.feed(chunks[block]);
+                if (block == 4 && trial.touchedSlot() != 0x52) {
+                    throw new IllegalStateException("Missing slot 0x52 write");
+                }
+                for (int i = 0; i < 4; i++) {
+                    state.setInt(toAddr(buffer + 4 * i), Float.floatToIntBits(i == 0 ? 1 : 0));
+                }
+                int count = runPassband(run, state, buffer, new ByteArrayOutputStream(), cascade, restore);
+                for (int word : new int[]{state.inspectShort(toAddr(0x118320ae)), state.inspectShort(toAddr(SLOT52)),
+                        state.inspectShort(toAddr(0x118320b6)), count}) {
+                    result.write(word);
+                    result.write(word >>> 8);
+                }
+                result.writeBytes(state.inspectConcrete(toAddr(buffer), 16));
+                result.writeBytes(state.inspectConcrete(toAddr(HISTORY), 128));
+            }
+        }
+    }
+
+    private void initPassbandFloat(BytesPcodeExecutorState state) {
+        for (String reg : List.of("FADCR", "FAUCR", "FMCR")) {
+            state.setInt(currentProgram.getRegister(reg).getAddress(), 0);
+        }
+        state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+    }
+
+    private void loadFilter(BytesPcodeExecutorState state, int index, int b, int a, int n) throws Exception {
         // Private .cinit payload addresses. Check each header before copying.
         int[] numerators = {0x118194d0, 0x11819580, 0x11819630, 0x118196f8, 0x118197c0, 0x118198b0, 0x11819910};
         int[] denominators = {0x11819538, 0x118195e8, 0x118196a8, 0x11819770, 0x11819850, 0x118198e8, 0x11819948};
+        loadCoefficients(state, b, 12 * n, numerators[index]);
+        loadCoefficients(state, a, 8 * n, denominators[index]);
+    }
+
+    private void executeCascade(C6000PipelineCompiler.Result cascade, C6000PipelineCompiler.Result restore,
+            int seed, ByteArrayOutputStream result) throws Exception {
+        var memory = currentProgram.getMemory();
         int in = 0x11827ca0, out = seed == 0 ? in : 0x118282a0;
         for (int index = -1; index < 7; index++) {
             var writes = new AddressSet();
             var state = initialState(seed, writes);
-            for (String reg : List.of("FADCR", "FAUCR", "FMCR")) {
-                state.setInt(currentProgram.getRegister(reg).getAddress(), 0);
-            }
-            state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+            initPassbandFloat(state);
             int slot = Math.max(0, index);
             int b = memory.getInt(toAddr(0x11819970 + 4 * slot));
             int a = memory.getInt(toAddr(0x11819998 + 4 * slot));
@@ -1949,8 +2030,7 @@ public class C674xProbe extends GhidraScript {
                 state.setInt(toAddr(HISTORY), Float.floatToIntBits(.25f));
                 state.setInt(toAddr(HISTORY + 4), Float.floatToIntBits(-.5f));
             } else {
-                loadCoefficients(state, b, 12 * n, numerators[index]);
-                loadCoefficients(state, a, 8 * n, denominators[index]);
+                loadFilter(state, index, b, a, n);
                 for (int i = 0; i < 8 * n; i += 4) state.setInt(toAddr(HISTORY + i), 0);
             }
             var expected = new AddressSet(toAddr(SP - 88), toAddr(SP - 57));
@@ -1967,7 +2047,7 @@ public class C674xProbe extends GhidraScript {
                     state.setInt(toAddr(in + 4 * i), Float.floatToIntBits(x));
                 }
                 writes.clear();
-                runCascade(cascade, restore, state, n, b, a);
+                runCascade(cascade, restore, state, n, b, a, RETURN, SP);
                 if (!writes.hasSameAddresses(expected)) throw new IllegalStateException("Bad cascade writes");
                 result.writeBytes(state.inspectConcrete(toAddr(out), 16));
                 result.writeBytes(state.inspectConcrete(toAddr(HISTORY), n * 8));

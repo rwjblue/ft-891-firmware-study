@@ -3,7 +3,14 @@
 import struct
 import unittest
 
-from tools.dsp_cascade_model import biquad4, cascade_blocks, check_cascades
+from tools.dsp_cascade_model import (
+    BAND_CHANGES,
+    biquad4,
+    cascade_blocks,
+    check_cascades,
+    check_live_band,
+    switched_blocks,
+)
 from tools.dsp_filter_model import FILTERS
 
 
@@ -79,3 +86,43 @@ class CascadeTests(unittest.TestCase):
         for damaged in (one, expected[:-1], expected + b"X"):
             with self.assertRaises(ValueError):
                 check_cascades(damaged, tables)
+
+
+class LivePassbandTests(unittest.TestCase):
+    def test_tail_survives_shorter_filter_but_not_mode_change(self):
+        tables = identity_tables()
+        # Give the last section of filter 4 a decaying response. Filter 0
+        # updates only eight sections, so this pair should survive both calls.
+        _, ap, n = FILTERS[4]
+        tables[ap] = bytes(8 * (n - 1)) + struct.pack("<2f", -0.5, 0)
+        blocks = list(switched_blocks(tables))
+        self.assertEqual(len(blocks), 11)
+        tail = 16 + 8 * (n - 1)
+        self.assertNotEqual(blocks[2][tail:], bytes(144 - tail))
+        for i in (3, 4):
+            self.assertEqual(blocks[i][tail:], blocks[2][tail:])
+        # The fourth impulse through filter 4 uses that saved value.
+        self.assertGreater(struct.unpack_from("<f", blocks[5])[0], 1.0)
+        self.assertEqual(blocks[6], blocks[0])
+        self.assertEqual(blocks[8], struct.pack("<f", 1) + bytes(140))
+        self.assertEqual(blocks[9], blocks[8])
+
+    def test_paired_trials_check_parser_words_bypass_and_full_history(self):
+        tables = identity_tables()
+        audio = list(switched_blocks(tables))
+        records = bytearray()
+        for word in (0x32, 0xAB57):
+            for i, (mode, selector, _) in enumerate(BAND_CHANGES):
+                records += struct.pack(
+                    "<4H", mode, word if i >= 4 else 0x32, selector, mode != 6
+                )
+                records += audio[i]
+        check_live_band(records, tables)
+        for offset in (2 * 152 + 4, 8 * 152 + 6, 15 * 152 + 2, 15 * 152 + 8, -1):
+            changed = records.copy()
+            changed[offset] ^= 1
+            with self.assertRaisesRegex(ValueError, "live passband block"):
+                check_live_band(changed, tables)
+        for bad in (records[:-1], records + b"X"):
+            with self.assertRaises(ValueError):
+                check_live_band(bad, tables)
