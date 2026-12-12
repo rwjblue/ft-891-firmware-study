@@ -165,34 +165,39 @@ function initModsPage() {
     const inPack = state.selectedIds.has(p.id);
     const card = document.createElement("article");
     card.id = `mod-${p.id}`;
-    card.className =
-      "mod-card" + (p.inRecommended ? " in-rec" : "") + (inPack ? " is-in-pack" : "");
+    card.className = inPack ? "mod-card is-in-pack" : "mod-card";
+    const title = document.createElement("h3");
+    title.textContent = p.name;
+    const summary = document.createElement("p");
+    summary.textContent = p.summary;
+    const status = document.createElement("span");
+    status.className = "mod-evidence";
+    status.textContent = p.status === "bench" ? "Radio tested"
+      : p.status === "cpu" ? "Simulator tested only" : "Untested";
+    card.append(status, title, summary);
 
-    const top = document.createElement("div");
-    top.className = "mod-top";
-
-    const badges = document.createElement("div");
-    badges.className = "mod-badges";
-
-    const stBadge = document.createElement("span");
-    stBadge.className = `status-badge ${
-      p.status === "bench" ? "badge-bench" : p.status === "cpu" ? "badge-cpu" : "badge-untested"
-    }`;
-    stBadge.textContent = p.statusLabel;
-    badges.appendChild(stBadge);
-
-    for (const b of p.boards) {
-      const bb = document.createElement("span");
-      bb.className = "status-badge badge-board";
-      bb.textContent = b;
-      badges.appendChild(bb);
+    const notes = [];
+    for (const id of p.requires) {
+      if (!state.selectedIds.has(id)) notes.push(`Also selects ${PATCH_BY_ID[id].shortName}`);
     }
-
-    if (p.inRecommended) {
-      const rb = document.createElement("span");
-      rb.className = "pill pill-cyan";
-      rb.textContent = p.simulatable ? "Simulator preset" : "Radio only";
-      badges.appendChild(rb);
+    for (const id of p.conflicts) {
+      notes.push(`${state.selectedIds.has(id) ? "Replaces" : "Incompatible with"} ${PATCH_BY_ID[id].shortName}`);
+    }
+    if (inPack) {
+      const dependents = PATCH_CATALOG.filter(other => state.selectedIds.has(other.id) && other.requires.includes(p.id));
+      if (dependents.length) notes.push(`Removing also clears ${dependents.map(other => other.shortName).join(", ")}`);
+    }
+    if (notes.length) {
+      const note = document.createElement("span");
+      note.className = "small muted";
+      note.textContent = notes.join(" · ");
+      card.appendChild(note);
+    }
+    if (p.hardwareWarning) {
+      const warning = document.createElement("div");
+      warning.className = "mod-hw-warn small";
+      warning.textContent = p.hardwareWarning;
+      card.appendChild(warning);
     }
 
     const packLabel = document.createElement("label");
@@ -202,98 +207,27 @@ function initModsPage() {
     cb.checked = inPack;
     cb.dataset.modId = p.id;
     cb.dataset.modControl = "pack-checkbox";
-    cb.setAttribute("aria-label", `Include ${p.name} in my mod pack`);
+    cb.setAttribute("aria-label", `Select ${p.name}`);
     cb.addEventListener("change", (ev) => {
       toggleMod(p.id, Boolean(ev.target.checked));
     });
     const packText = document.createElement("span");
-    packText.textContent = inPack ? "In Pack" : "Add";
+    packText.textContent = inPack ? "Selected" : "Select";
     packLabel.append(cb, packText);
-
-    top.append(badges, packLabel);
-
-    const title = document.createElement("h3");
-    const titleBtn = document.createElement("button");
-    titleBtn.type = "button";
-    titleBtn.className = "mod-title-btn";
-    titleBtn.dataset.modId = p.id;
-    titleBtn.dataset.modControl = "title-btn";
-    titleBtn.textContent = p.name;
-    titleBtn.addEventListener("click", () => openModModal(p.id, titleBtn));
-    title.appendChild(titleBtn);
-
-    const author = document.createElement("div");
-    author.className = "mod-author";
-    const isK4VZ = p.author.includes("(K4VZ)");
-    const csTag = document.createElement("span");
-    csTag.className = `callsign-tag ${isK4VZ ? "callsign-k4vz" : "callsign-n1rwj"}`;
-    csTag.textContent = isK4VZ ? "K4VZ" : "N1RWJ";
-    const authorName = p.author.replace(/\s*\([^)]+\)$/, "");
-    const authorText = document.createElement("span");
-    authorText.textContent =
-      `${authorName} · ${p.repo}` + (p.recommendedNote ? ` · ${p.recommendedNote}` : "");
-    author.append(csTag, authorText);
-
-    const compare = document.createElement("div");
-    compare.className = "mod-compare";
-    const pain = document.createElement("div");
-    pain.className = "mod-pain";
-    const painStrong = document.createElement("strong");
-    painStrong.textContent = "Stock: ";
-    pain.append(painStrong, document.createTextNode(p.painPoint));
-    const fix = document.createElement("div");
-    fix.className = "mod-fix";
-    const fixStrong = document.createElement("strong");
-    fixStrong.textContent = "Patched: ";
-    fix.append(fixStrong, document.createTextNode(p.solution));
-    compare.append(pain, fix);
-
-    const gesture = document.createElement("div");
-    gesture.className = "mod-gesture";
-    gesture.textContent = p.gesture;
 
     const footer = document.createElement("div");
     footer.className = "mod-footer";
-    const fp = document.createElement("span");
-    fp.className = "mono";
-    fp.textContent = p.footprint;
-
-    const actions = document.createElement("div");
-    actions.className = "mod-footer-actions";
     const previewBtn = document.createElement("button");
     previewBtn.type = "button";
     previewBtn.className = "mod-preview-btn";
     previewBtn.dataset.modId = p.id;
     previewBtn.dataset.modControl = "preview-btn";
-    previewBtn.textContent = "LCD Preview & Details";
+    previewBtn.textContent = "Details →";
+    previewBtn.setAttribute("aria-label", `Details for ${p.name}`);
+    previewBtn.setAttribute("aria-haspopup", "dialog");
     previewBtn.addEventListener("click", () => openModModal(p.id, previewBtn));
-    actions.appendChild(previewBtn);
-
-    if (p.simulatable) {
-      const simLink = document.createElement("a");
-      simLink.className = "mod-sim-link";
-      const demoQuery = p.demoId ? `&demo=${encodeURIComponent(p.demoId)}` : "";
-      simLink.href = `./simulator.html?mods=${encodeURIComponent(p.id)}${demoQuery}`;
-      simLink.textContent = "Try in Sim →";
-      actions.appendChild(simLink);
-    }
-    const link = document.createElement("a");
-    link.href = p.docUrl;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = "Source ↗";
-    actions.appendChild(link);
-
-    footer.append(fp, actions);
-
-    if (p.hardwareWarning) {
-      const warn = document.createElement("div");
-      warn.className = "mod-hw-warn small";
-      warn.textContent = p.hardwareWarning;
-      card.append(top, title, author, warn, compare, gesture, footer);
-    } else {
-      card.append(top, title, author, compare, gesture, footer);
-    }
+    footer.append(previewBtn, packLabel);
+    card.appendChild(footer);
     return card;
   }
 
@@ -399,7 +333,7 @@ function initModsPage() {
         const inPackCount = group.items.filter((m) => state.selectedIds.has(m.id)).length;
         count.textContent =
           inPackCount > 0
-            ? `${inPackCount}/${group.items.length} in pack`
+            ? `${inPackCount}/${group.items.length} selected`
             : `${group.items.length} ${group.items.length === 1 ? "mod" : "mods"}`;
 
         const rule = document.createElement("span");
@@ -594,18 +528,6 @@ function initModsPage() {
     }
     previewHost.appendChild(renderModLcdPreviewDom(p.id, document));
 
-    const painEl = $("modal-mod-pain");
-    painEl.replaceChildren();
-    const painStrong = document.createElement("strong");
-    painStrong.textContent = "Stock: ";
-    painEl.append(painStrong, document.createTextNode(p.painPoint));
-
-    const solEl = $("modal-mod-solution");
-    solEl.replaceChildren();
-    const solStrong = document.createElement("strong");
-    solStrong.textContent = "Patched: ";
-    solEl.append(solStrong, document.createTextNode(p.solution));
-
     $("modal-mod-gesture").textContent = p.gesture;
 
     const compatParts = [p.footprint];
@@ -624,7 +546,7 @@ function initModsPage() {
 
     const inPack = state.selectedIds.has(p.id);
     const toggleBtn = $("btn-modal-toggle-pack");
-    toggleBtn.textContent = inPack ? "✓ In My Pack (Remove)" : "+ Add to My Pack";
+    toggleBtn.textContent = inPack ? "Remove from selection" : "Select mod";
     toggleBtn.className = inPack ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm";
 
     const singleWithDeps = canonicalOrderPatchIds(
@@ -698,6 +620,7 @@ function initModsPage() {
     }
     renderModalContent(modId);
     $("mod-detail-modal").classList.remove("hidden");
+    $("mod-detail-modal").querySelector(".mod-modal-dialog").scrollTop = 0;
     document.body.classList.add("modal-open");
     setBackgroundInert(true);
     if (sync) syncUrl({ replace: false });
