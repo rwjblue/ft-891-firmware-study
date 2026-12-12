@@ -3848,6 +3848,9 @@ select {
   display: block;
 }
 
+#sync-failure { scroll-margin-top: 7rem; }
+#flash-plan-summary { white-space: normal; }
+
 .flash-setup {
   scroll-margin-top: 8rem;
   padding: 16px;

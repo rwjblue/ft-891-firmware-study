@@ -102,6 +102,7 @@ import {
   isExperimentalFlashingEnabled,
   mergeRadioVersionsSnapshot,
   parseFlashPageQuery,
+  runGuardedFlash,
   readUncertainWrite,
   recordBoardWriteSuccess,
   resolveBoardRunStatus,
@@ -1691,6 +1692,80 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(readUncertainWrite(fakeStorage).target, "main");
   clearUncertainWrite(fakeStorage);
   assert.equal(readUncertainWrite(fakeStorage), null);
+
+  // Simulate the pinned writer's transport boundary without importing vendor code.
+  // Errors deliberately have identical text: only the exchange establishes phase.
+  const attempt = { id: "attempt-A", target: "main", dryRun: false };
+  const sent = [];
+  const replies = [];
+  const port = {
+    send: async bytes => { sent.push([...bytes]); },
+    readExactly: async () => replies.shift() ?? null,
+  };
+  const noResponse = async t => {
+    for (let i = 0; i < 20; i++) {
+      await t.send([0]);
+      await t.readExactly(1, 20);
+    }
+    throw new Error("same failure");
+  };
+  assert.match(await runGuardedFlash(port, attempt, noResponse, fakeStorage), /No response/);
+  assert.deepEqual(sent, Array.from({ length: 20 }, () => [0]));
+  assert.equal(readUncertainWrite(fakeStorage), null);
+  await runGuardedFlash(port, { ...attempt, dryRun: true }, async t => {
+    assert.equal(readUncertainWrite(fakeStorage), null);
+    await t.send([0]);
+  }, fakeStorage);
+  const sync = async (t, ack = 0xe6) => {
+    replies.push([1], [ack]);
+    for (const byte of [0, 0x55]) {
+      await t.send([byte]);
+      await t.readExactly(1, 20);
+    }
+  };
+  assert.match(await runGuardedFlash(port, { ...attempt, target: "panel" }, async t => {
+    await sync(t, 0xff);
+    throw new Error("same failure");
+  }, fakeStorage), /sync reply/);
+  assert.match(await runGuardedFlash(port, { ...attempt, target: "dsp" }, async t => {
+    for (let i = 0; i < 3; i++) {
+      await t.send([7]);
+      await t.readExactly(1, 3000);
+    }
+    throw new Error("same failure");
+  }, fakeStorage), /DSP sync/);
+  assert.equal(await runGuardedFlash(port, attempt, sync, fakeStorage), "");
+  assert.equal(readUncertainWrite(fakeStorage), null);
+  for (const phase of ["unknown", "erase", "write"]) {
+    await assert.rejects(runGuardedFlash(port, attempt, async t => {
+      if (phase !== "unknown") {
+        await sync(t);
+        assert.deepEqual(readUncertainWrite(fakeStorage), attempt);
+        await t.send([0x40]);
+        if (phase === "write") {
+          replies.push([6]);
+          await t.readExactly(1, 15000);
+          await t.send([0x50, 1]);
+          memStore.clear(); // site data lost while the write was in flight
+        }
+        await t.readExactly(1, 10000);
+      }
+      throw new Error("same failure");
+    }, fakeStorage), /same failure/);
+    const reloaded = readUncertainWrite(fakeStorage);
+    assert.deepEqual(reloaded, attempt);
+    assert.ok(resolveFlashButtonState({ hasPort: true, hasUncertainWrite: Boolean(reloaded) }).disabled);
+    await assert.rejects(runGuardedFlash(port, attempt, noResponse, fakeStorage), /Unresolved/);
+    clearUncertainWrite(fakeStorage);
+  }
+  const other = { ...attempt, id: "attempt-B" };
+  await runGuardedFlash(port, attempt, async t => {
+    writeUncertainWrite(other, fakeStorage);
+    await noResponse(t);
+  }, fakeStorage);
+  assert.deepEqual(readUncertainWrite(fakeStorage), other);
+  clearUncertainWrite(fakeStorage);
+  await assert.rejects(runGuardedFlash(port, attempt, noResponse, {}), /Cannot save/);
 
   // Workbench 2-tab hash routing ("flash" default, #backup/#fram stay on "flash", #decode -> "decode")
   assert.equal(resolveInitialFlashTab(""), "flash");

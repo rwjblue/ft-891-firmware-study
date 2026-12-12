@@ -44,6 +44,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Return Web Flasher to Dry Run after a confirmed initial sync failure. Keep the stop warning for unknown phases and possible writes. [#189](https://github.com/rwjblue/ft-891-firmware-study/issues/189)
 - Pause Web Flasher exports until both backup reads match, and keep previous backups in history on cancellation or failure. [#184](https://github.com/rwjblue/ft-891-firmware-study/issues/184)
 - Restore Pages builds by updating the Web Flasher checksums for the reviewed [891flash image validation changes](https://github.com/rwjblue/891flash/commit/59158fdf1bbafe323f3150a094f584b6360e1ecc).
 - Keep verified DSP firmware when reloading MAIN and PANEL. Report browser storage failures and offer an optional private firmware ZIP for re-download, separate from radio backup history.

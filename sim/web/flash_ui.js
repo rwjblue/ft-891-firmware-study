@@ -471,6 +471,86 @@ export function buildSafeFlashUi(logFn, progressFn) {
   };
 }
 
+// The pinned writer doesn't expose phase callbacks. Observe only its Step 0
+// exchanges, never log text. An unexpected send (including an erase that
+// throws before returning) permanently retires the sync classification.
+function observeInitialSync(port, target) {
+  let phase = target === "dsp" ? "dsp" : target === "main" || target === "panel" ? "probe" : "unknown";
+  let attempts = 0;
+  let failure = "";
+  const expected = { probe: 0x00, confirm: 0x55, dsp: 0x07 };
+  const transport = {
+    open: baud => port.open(baud),
+    clearInput: () => port.clearInput(),
+    reopen: baud => port.reopen(baud),
+    drainTail: (...args) => port.drainTail(...args),
+    send(bytes) {
+      failure = "";
+      phase = expected[phase] !== undefined && bytes.length === 1 && bytes[0] === expected[phase]
+        ? phase + "-reply" : "unknown";
+      return port.send(bytes);
+    },
+    async readExactly(n, timeout) {
+      const waiting = phase;
+      phase = "unknown";
+      failure = "";
+      const reply = await port.readExactly(n, timeout);
+      if (n !== 1) return reply;
+      if (waiting === "probe-reply") {
+        if (reply) phase = "confirm";
+        else if (++attempts === 20) failure = "No response at 19200 baud.";
+        else phase = "probe";
+      } else if (waiting === "confirm-reply" && reply?.[0] !== 0xe6) {
+        failure = "No valid sync reply at 19200 baud.";
+      } else if (waiting === "dsp-reply" && reply?.[0] !== 0x06) {
+        if (++attempts === 3) failure = "No valid DSP sync reply.";
+        else phase = "dsp";
+      }
+      return reply;
+    },
+  };
+  return { transport, failure: () => failure };
+}
+
+// Hold the same origin-wide lock for live attempts and manual dismissals.
+// Never queue a live retry behind another operation.
+async function withWriteLock(action) {
+  return navigator.locks.request(UNCERTAIN_WRITE_STORAGE_KEY, { ifAvailable: true }, lock => {
+    if (!lock) throw new Error("Another tab is programming the radio. Leave power and USB connected.");
+    return action();
+  });
+}
+
+export async function runGuardedFlash(port, record, writer, storage = null) {
+  const sync = observeInitialSync(port, record.target);
+  if (readUncertainWrite(storage)) throw new Error("Unresolved write in another session.");
+  if (!record.dryRun) {
+    // A denied or malformed storage read is not evidence that the slot is empty.
+    try {
+      const store = storage ?? globalThis.localStorage;
+      if (store.getItem(UNCERTAIN_WRITE_STORAGE_KEY) === null) writeUncertainWrite(record, store);
+    } catch { /* fail closed below */ }
+    if (!record.id || readUncertainWrite(storage)?.id !== record.id) {
+      throw new Error("Cannot save the recovery warning. Live write not started.");
+    }
+  }
+  let failure = "";
+  try {
+    await writer(sync.transport);
+  } catch (err) {
+    failure = sync.failure();
+    if (!failure) {
+      // Retain the stop even if site data was cleared during this transfer.
+      if (!record.dryRun && !readUncertainWrite(storage)) writeUncertainWrite(record, storage);
+      throw err;
+    }
+  }
+  if (!record.dryRun && readUncertainWrite(storage)?.id === record.id) {
+    clearUncertainWrite(storage);
+  }
+  return failure;
+}
+
 export function readUncertainWrite(storage = null) {
   try {
     const store = storage ?? globalThis.localStorage;
@@ -847,6 +927,7 @@ function initFlashUi() {
     lastCompletedBoard: "",
     lastCompletedKind: "", // "flashed" | "dry-run" | ""
     returningToNormal: false,
+    failedSyncTarget: "",
     lastPlan: null,
     radioVersions: null,
     stockMain: null,
@@ -1492,6 +1573,9 @@ function initFlashUi() {
       uncertain: readUncertainWrite(),
       returnFromMain: state.returningToNormal,
     });
+    if (state.target !== state.failedSyncTarget || !setup) state.failedSyncTarget = "";
+    $("sync-failure").classList.toggle("hidden", !state.failedSyncTarget);
+    $("sync-target").textContent = state.failedSyncTarget.toUpperCase();
     const guide = $("board-setup");
     guide.classList.toggle("hidden", !setup);
     if (setup) {
@@ -2553,6 +2637,7 @@ function initFlashUi() {
     const rec = readUncertainWrite();
     const banner = $("uncertain-write-banner");
     const inlineStop = $("uncertain-write-inline-stop");
+    $("btn-dismiss-uncertain").dataset.record = JSON.stringify(rec);
     if (state.activeOp && !state.activeOp.dryRun) {
       const msg =
         `LIVE WRITE IN PROGRESS to ${state.activeOp.target.toUpperCase()} ` +
@@ -2560,7 +2645,7 @@ function initFlashUi() {
       $("uncertain-write-msg").textContent = msg;
       banner.classList.remove("hidden");
       $("btn-dismiss-uncertain").classList.add("hidden");
-      inlineStop.textContent = msg;
+      $("inline-stop-message").textContent = msg;
       inlineStop.classList.remove("hidden");
       return;
     }
@@ -2577,7 +2662,7 @@ function initFlashUi() {
     $("uncertain-write-msg").textContent = msg;
     $("btn-dismiss-uncertain").classList.remove("hidden");
     banner.classList.remove("hidden");
-    inlineStop.textContent = msg;
+    $("inline-stop-message").textContent = msg;
     inlineStop.classList.remove("hidden");
   }
 
@@ -2627,7 +2712,6 @@ function initFlashUi() {
     setProgress(0, "Starting…");
 
     let transport = null;
-    let liveWriteArmed = false;
     try {
       const { WebSerialTransport, flashFirmware, flashDsp } = await loadFlasherEngine();
       transport = new WebSerialTransport(activeOp.port);
@@ -2642,51 +2726,31 @@ function initFlashUi() {
       const ui = buildSafeFlashUi((message, level) => {
         if (!message.startsWith("Power OFF")) appendLog(message, level);
       }, setProgress);
-      if (!dryRun) {
-        liveWriteArmed = true;
-        // Clear any prior completion for this board and invalidate only this
-        // board in radioVersions before erasing/writing so a failed retry never
-        // retains "Flashed ✓" and untouched boards keep pending work.
-        state.boardWriteStatus[target] = null;
-        if (state.lastCompletedBoard === target) {
-          state.lastCompletedBoard = "";
-          state.lastCompletedKind = "";
+      const record = { target, dryRun, sha256: activeOp.sha256, startedAt: activeOp.startedAt, id: crypto.randomUUID() };
+      const writer = async connection => {
+        if (!dryRun) {
+          state.boardWriteStatus[target] = null;
+          state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
+          renderRadioSnapshotBar();
         }
-        state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
-        renderRadioSnapshotBar();
-        renderFlashingPlan();
-        writeUncertainWrite({
-          target,
-          sha256: boardSnapshot?.sha256 || "",
-          startedAt: activeOp.startedAt,
-        });
-        renderUncertainWriteBanner();
-      } else {
         state.boardDryRunStatus[target] = null;
-        if (state.lastCompletedBoard === target && state.lastCompletedKind === "dry-run") {
-          state.lastCompletedBoard = "";
-          state.lastCompletedKind = "";
-        }
+        state.lastCompletedBoard = "";
+        state.lastCompletedKind = "";
+        renderFlashingPlan();
+        const options = { target, firmware: boardSnapshot?.bytes, expected, dryRun, readback, ui };
+        if (target === "dsp") await flashDsp(connection, options);
+        else await flashFirmware(connection, options);
+      };
+      const run = () => runGuardedFlash(transport, record, writer);
+      const syncFailure = await (dryRun && !navigator.locks ? run() : withWriteLock(run));
+      if (syncFailure) {
+        $("chk-dry-run").checked = true;
+        state.failedSyncTarget = target;
+        setProgress(0, "Connection failed · no write");
+        appendLog(`ERROR — ${syncFailure} No erase or write command was sent.`, "err");
+        return;
       }
-      if (target === "dsp") {
-        await flashDsp(transport, {
-          firmware: boardSnapshot?.bytes,
-          expected,
-          dryRun,
-          ui,
-        });
-      } else {
-        await flashFirmware(transport, {
-          target,
-          firmware: boardSnapshot?.bytes,
-          expected,
-          dryRun,
-          readback,
-          ui,
-        });
-      }
-      if (liveWriteArmed) {
-        clearUncertainWrite();
+      if (!dryRun) {
         state.radioVersions = recordBoardWriteSuccess(state.radioVersions, target, {
           modified: Boolean(boardSnapshot?.modified),
         });
@@ -2706,14 +2770,9 @@ function initFlashUi() {
       setProgress(1, dryRun ? "Dry Run Handshake Passed (No Write)" : "Complete");
       appendLog(dryRun ? "DRY RUN HANDSHAKE PASSED (no firmware written)." : "DONE.", "ok");
     } catch (err) {
-      if (liveWriteArmed) {
-        writeUncertainWrite({
-          target,
-          sha256: boardSnapshot?.sha256 || "",
-          startedAt: activeOp.startedAt,
-          error: err.message || String(err),
-        });
-      }
+      $("chk-dry-run").checked = true;
+      const uncertain = Boolean(readUncertainWrite());
+      setProgress($("flash-progress").value, uncertain ? "Stopped · write uncertain" : "Connection failed");
       appendLog(`ERROR — ${err.message || err}`, "err");
     } finally {
       if (transport) {
@@ -2728,7 +2787,10 @@ function initFlashUi() {
       state.serialBusy = false;
       renderUncertainWriteBanner();
       renderPreparedArtifact();
-      updateActionControls();
+      if (state.failedSyncTarget) {
+        $("sync-failure").focus({ preventScroll: true });
+        $("sync-failure").scrollIntoView({ block: "start" });
+      }
     }
   }
 
@@ -3105,18 +3167,29 @@ function initFlashUi() {
   $("chk-dry-run").addEventListener("change", () => {
     if (state.activeOp) return;
     if ($("chk-dry-run").checked) $("chk-confirm-erase").checked = false;
+    state.failedSyncTarget = "";
+    $("sync-failure").classList.add("hidden");
     renderFlashingPlan();
   });
   $("chk-confirm-erase").addEventListener("change", updateActionControls);
   $("btn-run-flash").addEventListener("click", executeFlash);
-  $("btn-dismiss-uncertain").addEventListener("click", () => {
+  $("btn-dismiss-uncertain").addEventListener("click", async event => {
     if (state.activeOp) return;
-    clearUncertainWrite();
+    const shown = event.currentTarget.dataset.record;
+    try {
+      await withWriteLock(() => {
+        if (JSON.stringify(readUncertainWrite()) === shown) clearUncertainWrite();
+      });
+    } catch (err) {
+      appendLog(err.message, "err");
+    }
     renderUncertainWriteBanner();
     renderFlashingPlan();
   });
   $("btn-clear-log").addEventListener("click", () => {
     if (state.activeOp) return;
+    state.failedSyncTarget = "";
+    $("sync-failure").classList.add("hidden");
     $("flash-log").textContent = "";
     setProgress(0, "Idle");
   });
