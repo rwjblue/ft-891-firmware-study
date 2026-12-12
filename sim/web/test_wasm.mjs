@@ -113,6 +113,7 @@ import {
   beginBackupCapture,
   resolveBackupExports,
   resolveFlashButtonState,
+  selectFlashWriter,
   resolveInitialFlashTab,
   shouldDefaultEmbedBuildVersion,
   writeUncertainWrite,
@@ -1554,24 +1555,7 @@ async function testFlashUiGateAndHelpers() {
       verifiedPort: true,
       experimentalEnabled: true,
     };
-    // Manual board selection cannot start half a two-board patch or stock revert.
-    for (const plan of [
-      computeFlashingPlan({ selectedIds: ["dual-tx-meter"] }),
-      computeFlashingPlan({ mode: "stock" }),
-      computeFlashingPlan({ prepared: { boards: { panel: { modified: true } } } }),
-    ]) {
-      assert.ok(plan.requiredBoards.includes("panel"));
-      const paired = { ...ready, requiredBoards: plan.requiredBoards };
-      assert.equal(resolveFlashButtonState(paired).disabled, true);
-      assert.equal(resolveFlashButtonState({ ...paired, dryRun: true }).disabled, false);
-    }
-    if (target === "panel") {
-      const blocked = resolveFlashButtonState(ready);
-      assert.equal(blocked.disabled, true);
-      assert.match(blocked.label, /PANEL writes blocked/);
-      assert.equal(resolveFlashButtonState({ ...ready, dryRun: true }).disabled, false);
-      continue;
-    }
+    assert.equal(resolveFlashButtonState({ ...ready, dryRun: true }).disabled, false);
     assert.equal(resolveFlashButtonState(ready).disabled, false);
     const unverified = resolveFlashButtonState({ ...ready, verifiedPort: false });
     assert.equal(unverified.disabled, true);
@@ -1581,6 +1565,37 @@ async function testFlashUiGateAndHelpers() {
     }
     assert.equal(resolveFlashButtonState({ ...ready, hasUncertainWrite: true }).disabled, true);
   }
+
+  // Reopen a paired recipe on PANEL. Neither the recipe nor the reported
+  // version is evidence of a previous write in this tab.
+  const resume = parseFlashPageQuery("?code=0CC-000QW3&embed=0&target=panel");
+  assert.equal(resume.target, "panel");
+  assert.equal(resume.experimentalEnabled, false);
+  assert.equal(resume.embedBuildVersion, false);
+  const pairedPlan = computeFlashingPlan({ ...resume, radioVersions: { ver: { main: "01-10" } } });
+  assert.deepEqual(pairedPlan.requiredBoards, ["main", "panel"]);
+  assert.equal(resolveBoardRunStatus(null, "main-digest"), "");
+  const loaded = { pageRef: FLASH_891_REF, moduleRef: FLASH_891_REF,
+    meta: { repo: "rwjblue/891flash", ref: FLASH_891_REF, unpinned: false } };
+  const engine = { WebSerialTransport: class { assertNoInput() {} },
+    flashPanelChecksum() {}, flashFirmware() {}, flashDsp() {} };
+  const operation = { target: resume.target, requiredBoards: pairedPlan.requiredBoards, dryRun: false };
+  for (const dryRun of [true, false]) {
+    const op = { ...operation, dryRun };
+    assert.equal(selectFlashWriter(engine, op, loaded), engine.flashPanelChecksum);
+    for (const stale of [{ pageRef: "old" }, { moduleRef: "old" }, { meta: null },
+      { meta: { ...loaded.meta, ref: "old" } }, { meta: { ...loaded.meta, unpinned: true } }]) {
+      assert.throws(() => selectFlashWriter(engine, op, { ...loaded, ...stale }), /out of date/);
+    }
+    for (const stale of [{ flashPanelChecksum: undefined }, { WebSerialTransport: class {} }]) {
+      assert.throws(() => selectFlashWriter({ ...engine, ...stale }, op, loaded), /out of date/);
+    }
+  }
+  const mainOp = { ...operation, target: "main" };
+  assert.throws(() => selectFlashWriter({}, mainOp, loaded), /out of date/);
+  assert.equal(selectFlashWriter(engine, mainOp, loaded), engine.flashFirmware);
+  assert.equal(selectFlashWriter(engine, { ...mainOp, requiredBoards: ["main"] }, {}), engine.flashFirmware);
+  assert.equal(selectFlashWriter(engine, { ...operation, target: "dsp", requiredBoards: [] }, {}), engine.flashDsp);
 
   // Query parsing (?code=, ?mods=, ?target=, ?enable-experimental-flashing)
   const fromCode = parseFlashPageQuery("?enable-experimental-flashing&code=0CB-000003&target=panel");
@@ -1755,7 +1770,7 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(formatExpectedDigest("dsp", ""), "");
   assert.throws(() => formatExpectedDigest("bogus", "abcd"), /Unsupported flash target/);
 
-  // The MCU writer resets its progress fraction for same-session readback.
+  // Only MAIN starts a second progress phase for byte readback.
   for (const target of ["main", "panel"]) {
     let current;
     const board = target.toUpperCase();
@@ -1769,13 +1784,18 @@ async function testFlashUiGateAndHelpers() {
     p.progress(0.5);
     assert.deepEqual(current, { value: 0.5, label: `Writing ${board} · 50% · 192 / 384 KiB` });
     p.progress(1);
-    assert.match(current.label, /readback pending/);
+    assert.equal(current.value, null);
     p.sent([0x4b]);
     assert.equal(current.value, null);
-    p.sent([0x52]);
-    p.progress(0.25);
-    assert.deepEqual(current, { value: 0.25, label: `Verifying ${board} · 25% · 96 / 384 KiB` });
-    p.progress(1);
+    if (target === "panel") {
+      assert.equal(current.label, "Checking PANEL checksum…");
+    } else {
+      assert.match(current.label, /readback pending/);
+      p.sent([0x52]);
+      p.progress(0.25);
+      assert.deepEqual(current, { value: 0.25, label: `Verifying ${board} · 25% · 96 / 384 KiB` });
+      p.progress(1);
+    }
     assert.equal(current.value, null);
     assert.doesNotMatch(current.label, /Complete/);
     assert.doesNotThrow(() => trackFlashProgress(target, () => { throw Error(); }).sent([0x40]));
@@ -1901,6 +1921,20 @@ async function testFlashUiGateAndHelpers() {
     assert.deepEqual(reloaded, attempt);
     assert.ok(resolveFlashButtonState({ hasPort: true, hasUncertainWrite: Boolean(reloaded) }).disabled);
     await assert.rejects(runGuardedFlash(port, attempt, noResponse, fakeStorage), /Unresolved/);
+    clearUncertainWrite(fakeStorage);
+  }
+  const panelAttempt = { ...attempt, target: "panel" };
+  for (const last of [0x25, 0x40, 0x50, 0x4b]) {
+    const run = runGuardedFlash(port, panelAttempt, async t => {
+      await sync(t);
+      for (const cmd of [0x20, 0x27, 0x25, 0x10, 0x40, 0x50, 0x4b]) {
+        await t.send([cmd]);
+        if (cmd === last) throw new Error("bad reply");
+      }
+    }, fakeStorage);
+    if (last === 0x25) assert.match(await run, /before selection/);
+    else await assert.rejects(run, /bad reply/);
+    assert.deepEqual(readUncertainWrite(fakeStorage), last === 0x25 ? null : panelAttempt);
     clearUncertainWrite(fakeStorage);
   }
   const other = { ...attempt, id: "attempt-B" };
@@ -2038,10 +2072,9 @@ async function testFlashUiGateAndHelpers() {
   assert.match(flashResult(install, []).action, /All required boards flashed/);
   const oneOfTwo = flashResult(install, ["panel"]);
   assert.equal(oneOfTwo.next, "panel");
-  assert.equal(oneOfTwo.blocked, true);
-  assert.match(oneOfTwo.action, /PANEL writes are blocked/);
+  assert.match(oneOfTwo.action, /PANEL still needs/);
+  assert.match(oneOfTwo.transition, /PGM switch back RIGHT.*Select PANEL/);
   const mainThenDsp = flashResult({ ...install, boardWriteStatus: { main: install.boardWriteStatus.main } }, ["dsp"]);
-  assert.equal(mainThenDsp.blocked, false);
   assert.equal(mainThenDsp.next, "dsp");
   assert.match(mainThenDsp.title, /1 of 2/);
   assert.match(oneOfTwo.title, /1 of 2/);
@@ -2054,10 +2087,17 @@ async function testFlashUiGateAndHelpers() {
   const dspResult = flashResult({ ...install, lastCompletedBoard: "dsp" }, []);
   assert.doesNotMatch(dspResult.title, /verified/);
   assert.match(dspResult.checks, /No readback/);
-  install.boardWriteStatus.panel = { status: "flashed", sha256: "p", required: true, readback: true };
+  install.boardWriteStatus.panel = { status: "flashed", sha256: "p", required: true, readback: false };
   install.lastCompletedBoard = "panel";
   const finalBoard = flashResult(install, []);
-  assert.match(finalBoard.title, /2 of 2/);
+  assert.match(finalBoard.title, /PANEL programmed · checksum matched.*2 of 2/);
+  assert.match(finalBoard.checks, /No byte readback/);
+  const onlyPanel = flashResult({ ...install, boardWriteStatus: { panel: install.boardWriteStatus.panel } }, pairedPlan.requiredBoards);
+  assert.match(onlyPanel.title, /1 of 2/);
+  assert.match(onlyPanel.action, /MAIN wasn’t verified.*leave MAIN installed/);
+  assert.doesNotMatch(onlyPanel.action, /All required|Select MAIN|needs to be flashed/);
+  assert.equal(onlyPanel.next, undefined);
+  assert.equal(onlyPanel.exit, "");
   assert.equal(finalBoard.next, undefined);
   assert.match(finalBoard.exit, /18-01/);
   install.prepared.boards.panel.sha256 = "new-image";
@@ -2087,7 +2127,12 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(boardSetup(board, { activeOp: {} }), null);
     assert.equal(boardSetup(board, { uncertain: {}, returnFromMain: true }), null);
   }
-  assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT.*PANEL writes are blocked/i);
+  assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT.*Select PANEL/i);
+  assert.match(dryRunContinuation("panel"), /fresh PANEL entry.*power off.*orange/);
+  const panelDone = describeBoardTransition("panel", "main", false);
+  assert.match(panelDone, /MAIN wasn’t verified/);
+  assert.doesNotMatch(panelDone, /Select MAIN|plan complete/i);
+  assert.match(describeBoardTransition("panel", null, true), /Check versions in Menu/);
   assert.match(describeBoardTransition("main", null, true), /PGM switch back RIGHT/i);
 
   // Per-board completion status stays bound to the exact transferred image SHA-256
@@ -2571,9 +2616,10 @@ async function testZipWriterAndBundle() {
     },
     flashingPlan: revertPlan,
   });
+  assert.equal(revertBundle.manifest.flashingPlan.blockedWriteScope, "ft891flash-cli");
   assert.deepEqual(revertBundle.manifest.flashingPlan.blockedWriteBoards, ["main", "panel", "dsp"]);
   const revertReadme = revertBundle.entries.find((e) => e.name === "README.txt").data;
-  assert.match(revertReadme, /PANEL writes are blocked/);
+  assert.match(revertReadme, /PANEL writes are blocked in this CLI/);
   assert.doesNotMatch(revertReadme, /ft891flash --\w+ (?!--dry-run )/);
   assert.match(revertReadme, /ft891flash --panel --dry-run PORT firmware\/ft891-panel-0CB-000002\.bin/);
 

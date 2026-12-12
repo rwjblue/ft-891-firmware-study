@@ -81,7 +81,7 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
   steps.push(main
     ? "Do not press the radio’s PWR/LOCK button. Expect a blank display."
     : panel
-      ? "Hold BAND and FAST on the top edge. While holding both, press and hold PWR/LOCK. Expect a blank display and an orange TX/BUSY light left of the screen."
+      ? "Start fresh for each attempt. Hold BAND and FAST on the top edge. While holding both, press and hold PWR/LOCK. Expect a blank display and an orange TX/BUSY light left of the screen."
       : "Hold F and C below the display. While holding both, press and hold PWR/LOCK. Look for DSP WRITE MODE on the display.");
   return {
     pgm, keys, steps,
@@ -434,8 +434,9 @@ export function resolveBoardRunStatus(runEntry, currentSha256 = "") {
 export function describeBoardTransition(prevBoard, nextBoard, allDone = false) {
   const next = allDone
     ? "With power off, restore cables and antenna or load. Reconnect DC, turn on the supply and hold PWR/LOCK. Check versions in Menu 18-01 through 18-03."
-    : nextBoard === "panel" ? "Stop here. PANEL writes are blocked; the plan is incomplete."
-    : nextBoard ? `Select ${nextBoard.toUpperCase()} and follow its setup steps.` : "";
+    : prevBoard === "panel" && nextBoard === "main"
+      ? "MAIN wasn’t verified in this tab. If its recorded digest matches your build, leave MAIN installed."
+      : nextBoard ? `Select ${nextBoard.toUpperCase()} and follow its setup steps.` : "";
   if (!next) return "";
   const reset = prevBoard === "main"
     ? "Turn off the external supply and unplug DC. Move the rear PGM switch back RIGHT (normal). "
@@ -456,20 +457,28 @@ export function flashResult(state, requiredBoards, uncertain) {
   const next = required.find(b => !matched(b));
   const count = required.length ? ` · ${done} of ${required.length} required ${required.length === 1 ? "board" : "boards"} complete` : "";
   const verified = state.boardWriteStatus[board].readback;
-  const blocked = requiredBoards.includes("panel");
+  // A reload loses per-tab progress. Don't prompt a MAIN reflash or
+  // count a previous MAIN install on the strength of a version string.
+  const backToMain = board === "panel" && next === "main";
+  const transition = describeBoardTransition(board, next, !next);
   return {
-    board, next, blocked,
-    title: `✓ ${board.toUpperCase()} flashed${verified ? " and verified" : ""}${count}`,
-    checks: verified ? "Checksum matched. All 384 KiB matched on readback."
+    board, transition, next: backToMain ? undefined : next,
+    title: board === "panel" ? `PANEL programmed · checksum matched${count}`
+      : `✓ ${board.toUpperCase()} flashed${verified ? " and verified" : ""}${count}`,
+    checks: board === "panel" ? "No byte readback performed."
+      : verified ? "Checksum matched. All 384 KiB matched on readback."
       : "Transfer acknowledged. No readback performed.",
-    action: blocked ? "Stop here. PANEL writes are blocked. This plan is incomplete."
+    action: backToMain ? transition
       : next ? `${next.toUpperCase()} still needs to be flashed. It uses a different programming mode.`
       : required.length ? "All required boards flashed." : "No other boards required.",
-    exit: next || blocked ? "" : describeBoardTransition(board, null, true),
+    exit: next ? "" : transition,
   };
 }
 
 export function dryRunContinuation(target) {
+  if (target === "panel") {
+    return "Use fresh PANEL entry before another attempt, including a write. Keep this tab and USB connected. Follow the setup again from power off and check for the orange light.";
+  }
   if (target !== "main") {
     return "For another operation, follow the selected board’s setup again. A dry run does not authorize a write.";
   }
@@ -502,7 +511,7 @@ export function flashProgress(target, phase, fraction = 0) {
     connect: `Connecting to ${board}…`,
     erase: `Erasing ${board}…`,
     prepare: `Preparing ${board} transfer…`,
-    checksum: `Checking ${board} checksum · readback pending`,
+    checksum: target === "panel" ? "Checking PANEL checksum…" : `Checking ${board} checksum · readback pending`,
     finish: `Finishing ${board} checks…`,
   };
   if (waits[phase]) return { value: null, label: waits[phase] };
@@ -581,6 +590,7 @@ function observeInitialSync(port, target, progress) {
   const transport = {
     open: baud => port.open(baud),
     clearInput: () => port.clearInput(),
+    assertNoInput: () => port.assertNoInput(),
     reopen: baud => port.reopen(baud),
     drainTail: (...args) => port.drainTail(...args),
     send(bytes) {
@@ -711,12 +721,28 @@ export function isExperimentalFlashingEnabled(search = "") {
   return flags.length === 1 && flags[0] === "";
 }
 
+// A stale generic writer must never interpret a PANEL request. Also check
+// capability before starting another board in a plan that needs PANEL.
+export function selectFlashWriter(engine, { target, dryRun, requiredBoards }, { pageRef, moduleRef, meta }) {
+  if (target === "panel" || (!dryRun && requiredBoards.includes("panel"))) {
+    if (pageRef !== FLASH_891_REF || moduleRef !== FLASH_891_REF || meta?.ref !== FLASH_891_REF ||
+        meta.repo !== "rwjblue/891flash" || meta.unpinned !== false ||
+        typeof engine.flashPanelChecksum !== "function" ||
+        typeof engine.WebSerialTransport?.prototype?.assertNoInput !== "function") {
+      throw new Error("PANEL flasher files are missing or out of date. Reload before continuing. No commands sent.");
+    }
+  }
+  if (target === "panel") return engine.flashPanelChecksum;
+  if (target === "main") return engine.flashFirmware;
+  if (target === "dsp") return engine.flashDsp;
+  throw new Error("Unknown target");
+}
+
 /**
  * Pure button-state helper (unit-tested offline in test_wasm.mjs).
  */
 export function resolveFlashButtonState({
   target = "main",
-  requiredBoards = [],
   hasPort = false,
   hasPreparedBoard = false,
   dryRun = true,
@@ -765,14 +791,6 @@ export function resolveFlashButtonState({
       isLiveWrite: false,
       label: `Connect & Dry Run (${boardLabel})`,
       reason: hasPort ? "" : "Select a CAT serial port first",
-    };
-  }
-  if (target === "panel" || requiredBoards.includes("panel")) {
-    return {
-      disabled: true,
-      isLiveWrite: false,
-      label: target === "panel" ? "PANEL writes blocked" : "Plan blocked — requires PANEL",
-      reason: "Only fresh dry runs are available. Long replies through MAIN are unverified.",
     };
   }
   if (!experimentalEnabled) {
@@ -1117,6 +1135,7 @@ function initFlashUi() {
         .then(([transportMod, flashMod]) => ({
           WebSerialTransport: transportMod.WebSerialTransport,
           flashFirmware: flashMod.flashFirmware,
+          flashPanelChecksum: flashMod.flashPanelChecksum,
           flashDsp: flashMod.flashDsp,
         }))
         .catch((err) => {
@@ -1598,6 +1617,8 @@ function initFlashUi() {
       syncSelectedBoardArtifactUi();
     }
 
+    const paired = plan.requiredBoards.includes("main") && plan.requiredBoards.includes("panel");
+    $("panel-continuation")?.classList.toggle("hidden", !paired);
     const totalReq = plan.requiredBoards.length;
     const writeStatusFor = (b) =>
       resolveBoardRunStatus(state.boardWriteStatus[b], state.prepared?.boards?.[b]?.sha256 || "");
@@ -1607,19 +1628,17 @@ function initFlashUi() {
     const doneFlashed = plan.requiredBoards.filter(isBoardFlashed).length;
     const doneDryRun = plan.requiredBoards.filter((b) => Boolean(dryRunStatusFor(b))).length;
     const summaryEl = $("flash-plan-summary");
-    if (plan.requiredBoards.includes("panel")) {
-      summaryEl.textContent = "Dry runs only — plan requires PANEL";
-      summaryEl.className = "fw-pill";
-    } else if (totalReq === 0) {
+    if (totalReq === 0) {
       summaryEl.textContent = "No board writes planned";
       summaryEl.className = "fw-pill ok";
     } else {
-      const seq = plan.requiredBoards.map((b) => b.toUpperCase()).join(" → ");
+      const seq = plan.requiredBoards.map((b) => b.toUpperCase()).join(paired ? " + " : " → ");
       summaryEl.textContent =
         doneFlashed > 0
           ? `${doneFlashed}/${totalReq} flashed (${seq})`
           : doneDryRun > 0
             ? `${doneDryRun}/${totalReq} dry-run handshake(s) passed · 0 flashed (${seq})`
+            : paired ? `Boards in this build: ${seq}`
             : `${totalReq} ${totalReq === 1 ? "board" : "boards"} to flash: ${seq}`;
       summaryEl.className = doneFlashed === totalReq ? "fw-pill ok" : "fw-pill";
     }
@@ -1640,20 +1659,20 @@ function initFlashUi() {
 
       const badge = $(`target-badge-${t}`);
       if (writeState === "flashed") {
-        badge.textContent = "Flashed ✓";
+        badge.textContent = t === "panel" ? "Checksum matched" : "Flashed ✓";
         badge.className = "flash-plan-status is-ok";
       } else if (dryState === "dry-run") {
         badge.textContent = "Dry Run ✓";
         badge.className = "flash-plan-status is-dry";
       } else if (step.required) {
-        badge.textContent = active ? "Selected" : "Required";
+        badge.textContent = active ? "Selected" : paired && t === "main" && state.target === "panel" ? "In plan" : "Required";
         badge.className = "flash-plan-status is-req";
       } else {
         badge.textContent = "Skip";
         badge.className = "flash-plan-status";
       }
 
-      $(`plan-reason-${t}`).textContent = t === "panel" ? `Dry run only · ${step.reason}` : step.reason;
+      $(`plan-reason-${t}`).textContent = step.reason;
     }
 
     const banner = $("flash-transition-banner");
@@ -1671,12 +1690,12 @@ function initFlashUi() {
       $("result-checks").textContent = result.checks;
       $("result-action").textContent = result.action;
       $("result-exit").textContent = result.exit;
-      if (result.next && !result.blocked) {
+      if (result.next) {
         nextBtn.textContent = `Show ${result.next.toUpperCase()} setup ↑`;
         nextBtn.dataset.nextBoard = result.next;
         nextBtn.classList.remove("hidden");
       }
-      msgEl.textContent = describeBoardTransition(result.board, result.blocked ? "panel" : result.next, !result.blocked && !result.next);
+      msgEl.textContent = result.transition;
       banner.classList.remove("hidden");
     } else if (
       !state.activeOp && !readUncertainWrite() &&
@@ -1995,12 +2014,8 @@ function initFlashUi() {
   }
 
   function updateActionControls() {
-    const requiredBoards = state.lastPlan?.requiredBoards || [];
-    const inquiryOnly = state.target === "panel" || requiredBoards.includes("panel");
-    if (inquiryOnly && !state.activeOp) {
-      $("chk-dry-run").checked = true;
-      $("chk-confirm-erase").checked = false;
-    }
+    const panelRelevant = state.target === "panel" || state.lastPlan?.requiredBoards.includes("panel");
+    $("panel-verification")?.classList.toggle("hidden", !panelRelevant);
     const dryRun = $("chk-dry-run").checked;
     const liveConfirm = $("chk-confirm-erase").checked;
     const hasPreparedBoard = Boolean(state.prepared?.boards?.[state.target]);
@@ -2008,7 +2023,7 @@ function initFlashUi() {
     const locked = Boolean(state.activeOp);
 
     const verified = catVerified();
-    const cat = setupCatState({ verified, dryRun, experimental: state.experimentalEnabled && !inquiryOnly,
+    const cat = setupCatState({ verified, dryRun, experimental: state.experimentalEnabled,
       blocked: locked || unresolvedUncertain, returning: state.returningToNormal });
     $("setup-cat").classList.toggle("hidden", !cat.showStatus);
     $("setup-cat-state").textContent = cat.message;
@@ -2030,8 +2045,8 @@ function initFlashUi() {
       "hidden",
       dryRun || !state.experimentalEnabled || unresolvedUncertain || !verified || state.returningToNormal
     );
-    $("chk-dry-run").disabled = locked || inquiryOnly || !state.experimentalEnabled;
-    $("chk-confirm-erase").disabled = locked || inquiryOnly || unresolvedUncertain || !verified;
+    $("chk-dry-run").disabled = locked || !state.experimentalEnabled;
+    $("chk-confirm-erase").disabled = locked || unresolvedUncertain || !verified;
     $("btn-diagnostics").disabled = locked || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
@@ -2049,7 +2064,6 @@ function initFlashUi() {
 
     const btnState = resolveFlashButtonState({
       target: state.target,
-      requiredBoards,
       hasPort: Boolean(state.port),
       verifiedPort: verified,
       hasPreparedBoard,
@@ -2817,9 +2831,9 @@ function initFlashUi() {
     const verifiedPort = catVerified();
     const board = state.prepared?.boards?.[target] || null;
     const unresolvedUncertain = Boolean(readUncertainWrite());
+    const requiredBoards = currentFlashingPlan().requiredBoards;
     const btnState = resolveFlashButtonState({
       target,
-      requiredBoards: currentFlashingPlan().requiredBoards,
       hasPort: Boolean(state.port),
       verifiedPort,
       hasPreparedBoard: Boolean(board),
@@ -2856,7 +2870,7 @@ function initFlashUi() {
     state.activeOp = activeOp;
     state.lastCompletedBoard = "";
     state.lastCompletedKind = "";
-    const required = state.lastPlan.requiredBoards.includes(target);
+    const required = requiredBoards.includes(target);
     state.lastDiagnostics = null;
     renderFlashingPlan();
     renderUncertainWriteBanner();
@@ -2867,13 +2881,18 @@ function initFlashUi() {
 
     let transport = null;
     try {
-      const { WebSerialTransport, flashFirmware, flashDsp } = await loadFlasherEngine();
-      transport = new WebSerialTransport(activeOp.port);
+      const engine = await loadFlasherEngine();
+      const writeBoard = selectFlashWriter(engine, { target, dryRun, requiredBoards }, {
+        pageRef: $("panel-verification")?.dataset.ref,
+        moduleRef: new URL(import.meta.url).searchParams.get("ref"),
+        meta: state.vendorMeta,
+      });
+      transport = new engine.WebSerialTransport(activeOp.port);
       appendLog(
         `=== ${target.toUpperCase()} ${dryRun ? "DRY RUN" : "ERASE & FLASH"}${readback ? " + READBACK" : ""} ===`
       );
       if (expected) {
-        appendLog(`Verified digest: ${expected}`, "dim");
+        appendLog(`Expected digest: ${expected}`, "dim");
       }
       // The engine's last log line describes power-off before transport.close().
       // Show our board transition only after cleanup and confirmed success.
@@ -2896,8 +2915,7 @@ function initFlashUi() {
         state.boardDryRunStatus[target] = null;
         renderFlashingPlan();
         const options = { target, firmware: boardSnapshot?.bytes, expected, dryRun, readback, ui };
-        if (target === "dsp") await flashDsp(connection, options);
-        else await flashFirmware(connection, options);
+        await writeBoard(connection, options);
       };
       const run = () => {
         // Loading the module or acquiring the lock can yield to a disconnect.
@@ -2933,7 +2951,8 @@ function initFlashUi() {
       }
       state.lastCompletedBoard = target;
       state.lastCompletedKind = dryRun ? "dry-run" : "flashed";
-      setProgress(dryRun ? 0 : 1, dryRun ? "Dry run passed · no write" : "Complete");
+      setProgress(dryRun ? 0 : 1, dryRun ? "Dry run passed · no write" :
+        target === "panel" ? "PANEL programmed · checksum matched" : "Complete");
       appendLog(dryRun ? "DRY RUN HANDSHAKE PASSED (no firmware written)." : "DONE.", "ok");
     } catch (err) {
       $("chk-dry-run").checked = true;
@@ -3161,8 +3180,8 @@ function initFlashUi() {
     if (state.activeOp || readUncertainWrite()) return;
     const next = $("btn-next-board").dataset.nextBoard;
     const result = flashResult(state, currentFlashingPlan().requiredBoards, readUncertainWrite());
-    if (!result || result.blocked || result.next !== next) return;
-    if (next === "main" || next === "dsp") {
+    if (!result || result.next !== next) return;
+    if (BOARD_ORDER.includes(next)) {
       $("chk-confirm-erase").checked = false;
       $("chk-dry-run").checked = true;
       state.target = next;

@@ -371,7 +371,8 @@
             <div>
               <h2>3. Review the board plan</h2>
               <p class="small muted flash-sub-tight">
-                Check which boards need a change and why. <strong>PANEL (LCD) writes are blocked.</strong> Long replies through MAIN are unverified. Do not start an installation that needs PANEL, including stock rollback. You can still prepare files and run fresh inquiries.
+                Select one board at a time. Progress covers this tab only.
+                <span id="panel-continuation" class="hidden">If you already installed the matching MAIN, select PANEL directly.</span>
               </p>
             </div>
             <div class="flash-head-actions">
@@ -498,10 +499,11 @@
             <label class="flash-check-label">
               <input type="checkbox" id="chk-dry-run" checked disabled />
               <span>
-                <strong>Dry Run (no write)</strong> — MAIN and PANEL check the boot product, programming unit, User MAT range and erase blocks. These identify compatible silicon, not the radio or board. No flash contents are read.
+                <strong>Dry Run (no write)</strong> — MAIN and PANEL check the boot product, programming unit and User MAT range. MAIN also checks the erase map. These identify compatible silicon, not the radio or board. No flash contents are read.
               </span>
             </label>
-            <p class="small muted">PANEL is dry run only. A complete erase map does not prove full readback will work. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">PANEL investigation ↗</a> MAIN writes require full readback. Keep power and USB connected through verification. This is not a backup.</p>
+            <p class="small muted hidden" id="panel-verification" data-ref="553a81a8b29e37edca0042b5fefcda8c69a3e509">PANEL uses checksum verification. MAIN also compares every byte. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
+            <p class="small muted">Keep power and USB connected through verification. This is not a backup.</p>
           </div>
 
           <div id="live-write-gate-notice" class="flash-alert flash-alert-warn">
@@ -706,10 +708,12 @@
   <!-- Refresh the controller and its pinned dependencies together. -->
   <script type="importmap">
     {"imports": {
-      "./catalog.js": "./catalog.js?ref=a3a60d7ece3c06cb612278d39e899f00aca939e8",
-      "./build_id.js": "./build_id.js?ref=a3a60d7ece3c06cb612278d39e899f00aca939e8"
+      "./catalog.js": "./catalog.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509",
+      "./build_id.js": "./build_id.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509",
+      "./vendor/891flash/patch.js": "./vendor/891flash/patch.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509",
+      "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509"
     }}
   </script>
-  <script type="module" src="./flash_ui.js?ref=a3a60d7ece3c06cb612278d39e899f00aca939e8"></script>
+  <script type="module" src="./flash_ui.js?ref=553a81a8b29e37edca0042b5fefcda8c69a3e509"></script>
 </body>
 </html>

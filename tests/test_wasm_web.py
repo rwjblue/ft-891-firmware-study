@@ -145,7 +145,14 @@ class WasmWebTests(unittest.TestCase):
         engine_ref = tomllib.loads((REPO_ROOT / "data/891flash-web.toml").read_text())[
             "ref"
         ]
-        for module in ("flash_ui", "catalog", "build_id"):
+        self.assertIn(f'id="panel-verification" data-ref="{engine_ref}"', flash_html)
+        for module in (
+            "flash_ui",
+            "catalog",
+            "build_id",
+            "vendor/891flash/patch",
+            "vendor/891flash/util",
+        ):
             self.assertIn(f'"./{module}.js?ref={engine_ref}"', flash_html)
         self.assertNotIn('src="./app.js"', flash_html)
         self.assertIn("./index.html", flash_html)

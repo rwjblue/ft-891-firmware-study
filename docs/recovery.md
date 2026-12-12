@@ -27,7 +27,7 @@ Plan for service if the update fails. If you can’t be without the radio, [try 
 
 ## Why MAIN and PANEL differ
 
-**PANEL writes are blocked**, even for stock. [Long replies through MAIN](panel-relay.md) remain unverified. Do not start a plan that requires PANEL or use an older writer to bypass this stop.
+The [experimental hosted PANEL path](panel-relay.md#interim-hosted-policy) checks the image total without an erase map or byte readback. This is not a qualified recovery method. The CLI and bundled app still block PANEL writes, including stock rollback. Never switch writers to retry an unresolved operation.
 
 These observations apply to [December 2022 MAIN 01-10, PANEL 01-01 and DSP 02-05](../data/stock-2022-12.toml). They explain why a bad application need not prevent another update. We have no measured recovery rate after interrupted writes.
 
