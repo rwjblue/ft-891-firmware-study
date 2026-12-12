@@ -72,8 +72,18 @@ Sizes and byte orders describe these [decoded images](sources.md#decoding-local-
 coordinates the radio. When you [turn MULTI with WIDTH selected](how-the-radio-works.md#turn-multi-with-width-selected),
 MAIN interprets the turn, tells PANEL which width to show and asks **DSP**
 to change the filter. DSP filters the received signal and recovers the
-audio. Audio doesn't pass through PANEL.
+audio. The PANEL processor doesn't handle that audio.
 
-During a `Panel CPU` update, **MAIN** firmware runs the [relay](main-architecture.md#panel-update-bridge),
-but **PANEL** is the destination.
 See [architecture](architecture.md) for the connections and study tools.
+
+## What runs during an update?
+
+Each Renesas chip has a built-in loader separate from the program you
+update. The rear PGM switch gives the PC direct access to MAIN’s loader.
+For `Panel CPU`, a circuit samples BAND and FAST at reset. In principle,
+that can select the loader without a working PANEL program. **MAIN firmware**
+still has to [relay the traffic](main-architecture.md#panel-update-bridge).
+MAIN’s loader alone can’t do that. DSP uses a separate update path.
+
+See [what to do if programming fails](https://ft891.n1rwj.com/recovery.html#if-programming-fails)
+and [what the recovery evidence shows](recovery.md#evidence-for-the-update-paths).

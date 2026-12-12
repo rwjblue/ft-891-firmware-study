@@ -1,6 +1,6 @@
 # Can I reinstall stock FT-891 firmware?
 
-**A radio that won’t start after an update isn’t necessarily bricked.** The MAIN chip has a built-in programming mode that runs independently of the firmware you replaced. Even if that firmware won’t boot, you may still be able to reinstall the original Yaesu image. The route to the front panel and DSP goes through MAIN.
+**MAIN may still accept stock firmware even if the radio won’t start.** A failed check means the result is unverified. It doesn’t by itself prove the firmware is gone. We haven’t demonstrated recovery from an interrupted write.
 
 ## If programming fails
 
@@ -21,34 +21,114 @@ Plan for service if the update fails. If you can’t be without the radio, [try 
 | Action | What you know afterward |
 | --- | --- |
 | Test the programming connection | The updater got a reply before erase. A reply doesn’t identify the board, verify the switch position or installed bytes, or tell you whether a write will finish. A serial port or blank display alone tells you even less. |
-| Reinstall stock firmware | Verify the write, then check a normal cold boot, versions and operation. A version number can’t distinguish same-version mods, and an additive checksum isn’t a byte comparison. Reinstalling firmware doesn’t restore settings. |
+| Reinstall stock firmware | Reinstalling firmware doesn’t restore settings or calibration. A verified write still needs a normal cold boot and a check of versions and operation. Same-version mods can show the stock version. |
 | Reset settings with Yaesu `17-01 ALL` | This clears user settings. It doesn’t reinstall firmware, undo every mod’s FRAM changes or recreate factory alignment. Follow the applicable upgrade manual and recheck operation. |
 | Reset the simulator | Clear extra patches and overrides, select Stock Only and reboot to run the original code. A virtual power cycle keeps virtual settings. Neither action touches the radio. |
 
+Two `bench` examples with modified MAIN show why the point of failure matters. In the
+[original MAIN write](main-sum.md#the-original-main-write), the host checked
+the wrong total. An independent readback matched every byte. In a
+[native PANEL inquiry](panel-relay.md#two-observations-not-two-byte-counts),
+the host received only 32 of 117 expected bytes. The test stopped
+**before** erase or writing. The count alone can’t tell us why the reply was short.
+
 ## Why MAIN and PANEL differ
 
-The [experimental hosted PANEL path](panel-relay.md#interim-hosted-policy) checks the image total without an erase map or byte readback. This is not a qualified recovery method. The CLI and bundled app still block PANEL writes, including stock rollback. Never switch writers to retry an unresolved operation.
+The **loader** is the program that accepts an update. The **application**
+is the program you normally use. The two [Renesas processors](hardware.md#which-chip-runs-each-program)
+each have their own built-in loader. What differs is how the PC reaches it.
 
-These observations apply to [December 2022 MAIN 01-10, PANEL 01-01 and DSP 02-05](../data/stock-2022-12.toml). They explain why a bad application need not prevent another update. We have no measured recovery rate after interrupted writes.
+- **MAIN:** The rear PGM switch selects a direct path from the PC to MAIN’s
+  loader. The MAIN application doesn’t have to start. Power, clock, reset,
+  mode selection and serial communication still have to work.
+- **PANEL:** Hardware can select the front panel’s loader at reset, in
+  principle even if the PANEL application is damaged. But the panel needs
+  power and the right reset and key signals. The **MAIN application** must
+  also start far enough to forward traffic in both directions. MAIN’s own
+  loader can’t do that. Restoring stock MAIN could restore forwarding,
+  not repair PANEL or guarantee that long replies will get through.
+- **DSP:** This is a different chip with its own update procedure and a
+  [separate bridge in MAIN](main-dsp-protocol.md#cw-keyer-break-in-and-sidetone-datamapmain-01-10cw-keyertsv) at `0x0204ea`.
+  The Renesas loader evidence doesn’t establish recovery of an erased DSP.
 
-- **MAIN:** The rear PGM switch selects a direct programming path. The chip’s built-in loader is separate from the application. A bad application alone need not disable that loader.
-- **[PANEL](hardware.md) (`18-03 LCD VERSION`):** The same kind of loader is on the front panel, but the PC reaches it through the running MAIN firmware. MAIN’s loader alone can’t relay the update.
-- **DSP:** A different processor uses its own update procedure. The [stock MAIN update bridge](main-architecture.md) at `0x0204ea` relays the data. This isn’t evidence that an erased DSP can recover over USB.
+### What the Web Flasher checks
+
+Writes are off by default. **MAIN** requires the erase map, the expected
+checksum and a byte-for-byte readback. The [experimental hosted PANEL path](panel-relay.md#interim-hosted-policy)
+uses short inquiries from the start, not as a fallback. A PANEL write
+requires all acknowledgments and the
+expected checksum, but no erase map or byte readback. Two errors can cancel
+out in a sum. This is not a relay fix or a qualified recovery method. The
+CLI and bundled app still block PANEL writes, including stock rollback.
+Never switch writers to retry an unresolved operation.
+
+A [buffered MAIN relay prototype](https://github.com/rwjblue/ft-891-firmware-study/issues/215#issuecomment-7659801137)
+passed the map and full byte comparison with synthetic traffic in simulation.
+It hasn’t shipped. Full PANEL verification on hardware remains open in
+[#215](https://github.com/rwjblue/ft-891-firmware-study/issues/215).
 
 ## Evidence for the update paths
 
-- **`manual` — silicon:** The FT-891 Technical Supplement MAIN and PANEL parts lists identify `R5F61653RN50FPV` (R5F61653R, 384 KiB). Use the [Renesas H8SX/1658R, 1658M hardware manual, REJ09B0413-0200](https://www.renesas.com/en/document/mah/h8sx1658r-group-h8sx1658m-group-hardware-manual) §1.2 Table 1.3, §3.1 and §§24.8.1, 24.9.1 and 24.13, for this R variant. In SCI boot mode the on-chip boot program communicates over SCI4 separately from the user application. Transition to programming/erasure can erase the user MAT. A damaged user image need not destroy the boot program, but entry still depends on reset, mode selection, clock, supply and a working serial path.
-- **`manual` — board:** Compare the Technical Supplement MAIN, PANEL and SW-B circuit diagrams (USB serial path, inter-board link and front-panel switch wiring) with [Yaesu 2212-C](sources.md#external-references) pp. 3–6 and 10–12. MAIN uses the rear PGM switch in its programming position with no normal power-key start. PANEL uses the normal switch position and the BAND + FAST power-on sequence. The keys and blank display are not evidence of a running PANEL application or a successful erase. Use the current instructions for your hardware revision.
-- **`stock-binary` — routing:** MAIN has the direct PC path. For PANEL, the PC reaches MAIN SCI4; MAIN firmware must relay traffic over SCI5 to PANEL SCI4 and back. See the [MAIN bridge](main-architecture.md#panel-update-bridge) and [boot map](../data/map/MAIN-01-10/boot-reset.tsv). A working MAIN boot ROM alone does not supply that application bridge. Conversely, requiring a healthy PANEL user application would be too strong.
+These findings concern [December 2022 MAIN 01-10, PANEL 01-01 and DSP 02-05](../data/stock-2022-12.toml).
+
+**Yaesu’s instructions (`manual`).** The [Firmware Update Manual, 2212-C](https://www.yaesu.com/FileLibraryF/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Ver_Up_Manual_ENG_2212-C.pdf#page=4)
+distinguishes MAIN (pp. 4–6, PGM in the programming position, no power-key
+start) from PANEL (pp. 10–12, normal switch position, BAND + FAST at
+power-on) and DSP (pp. 7–9, F + C at power-on). A blank display doesn’t
+confirm which program is running.
+
+**Chip behavior (`manual`).** For the R5F61653R, [Renesas REJ09B0413-0200](https://www.renesas.com/en/document/mah/h8sx1658r-group-h8sx1658m-group-hardware-manual#page=1068),
+Table 24.5 (p. 1036) and §24.8.1 specify serial boot at reset with
+`EMLE=0`, `MD2:MD1:MD0=0:1:0` and `PM2=0`. The chip starts its own
+program on serial channel SCI4. [Section 24.13](https://www.renesas.com/en/document/mah/h8sx1658r-group-h8sx1658m-group-hardware-manual#page=1103)
+separates inquiries from the transition to programming, which erases user
+flash. That flash isn’t the built-in loader.
+
+**How the keys select a mode (schematic inference, `manual`).** In Yaesu’s
+*FT-891 Technical Supplement* EH065H90D (2017), follow SW-B-1 to PANEL-1:
+
+1. Pressing the switches beside POWER (S8101 and S8102) pulls `KEY(BU)`
+   and `KEY(BD)` low. These are PF4 and PF3 on PANEL. The schematic uses band
+   up/down labels; the [Operating Manual](https://www.yaesu.com/FileLibraryF/4CB893D7-1018-01AF-FA97E9E9AD48B50C/FT-891_OM_ENG_EH065H201_1611A-BO-2.pdf#page=19),
+   printed pp. 17–18, shows FAST and BAND in those positions.
+2. Either released key can hold the data input of Q7002 high through
+   D7001. With both pressed, R7016 pulls it low. Q7002 is a [TC7W74FU D flip-flop](https://toshiba.semicon-storage.com/info/TC7W74FU_datasheet_en_20141118.pdf?did=20219&prodName=TC7W74FU):
+   it captures that level on the rising edge of the reset signal `LRES`.
+3. Its Q output feeds Q7004’s MD0, MD2 and PM2 through R7028, R7038 and
+   R7040 respectively. MD1 is tied high. A low Q gives the serial boot
+   pattern above, assuming EMLE is low at reset. This circuit doesn’t need a key
+   scan by PANEL firmware. We haven’t measured the mode pins or reset timing.
+
+**MAIN wiring (`manual`).** Compare MAIN-10 and DSP-3 (lot 11 onward)
+with Renesas pp. 15–16. On MAIN, S1002 selects programming mode and the
+USB serial chip Q1015 connects to Q1022. PH6 (pin 60) is `PON`. PI7 (pin 71)
+is `DRST` to DSP via pin 7 of J1014 and J6001. This is not evidence
+that MAIN directly resets PANEL.
+
+**MAIN firmware (`stock-binary`).** During [power-up](main-architecture.md#main--panel-serial-link-and-screen-builders-panel-linktsv-panel-screenstsv),
+MAIN sets Port H bit 6, initializes SCI5 and pulses Port I bit 7
+(`0x00992`). The [PANEL bridge](main-architecture.md#panel-update-bridge)
+relays bytes between MAIN SCI4 on the PC side and MAIN SCI5 on the
+PANEL side. PANEL’s loader uses its own SCI4.
 
 ## Stock simulator regression (`cpu`, not `bench`)
 
-After [decoding both stock images outside every checkout](sources.md#decoding-local-main-panel-and-dsp-images), run:
+With no ready frame from a synthetic panel, stock MAIN’s boot check
+(`0x1366`) waited about **five simulated seconds** (500 ten-millisecond
+ticks). MAIN then set bit 1 at `0xff204c` and
+entered the bridge at `0x26310`. The peer returned a different byte for
+each request, confirming traffic in both directions. With stock PANEL,
+MAIN received startup traffic instead, PANEL drew the display and MAIN
+answered CAT.
+
+A damaged PANEL may send noise or misleading frames rather than stay
+silent. The simulated interval tells you nothing about when a real updater
+is idle. Neither this test nor the [paced burst test](panel-relay.md#the-timing-experiment) simulates the
+loader, mode pins, electrical timing or flash erasure.
+
+[The regression](../sim/tests/verify_panel_bridge.py) verifies both decoded
+SHA-256s. To reproduce it with [local stock images](sources.md#decoding-local-main-panel-and-dsp-images):
 
 ```sh
 mise exec -- python -m sim.tests.verify_panel_bridge /path/to/decoded
 ```
-
-[The regression](../sim/tests/verify_panel_bridge.py) checks both decoded SHA-256s. With stock MAIN and a synthetic serial peer that sends no PANEL ready frame, the boot check at `0x1366` waits about 500 ten-millisecond ticks. MAIN then sets bit 1 at `0xff204c` and runs the polling bridge at `0x26310`. The peer records each host byte and replies with a different byte, testing both directions independently of a local echo. With healthy stock PANEL, MAIN instead receives startup traffic, updates the LCD and answers normal CAT after the timeout window.
-
-The [paced burst test](panel-relay.md#the-timing-experiment) also exercises real MAIN polling with synthetic map and memory-read replies. This is simulated application execution, **not** a model of programming pins, target boot ROM, electrical timing or flash erasure. It does not establish that a blank or partly programmed PANEL will be silent, handshake or recover. No interrupted-write test was performed.
