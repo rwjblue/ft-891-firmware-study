@@ -1,10 +1,10 @@
 # Pin the same combined-fixes commit as sim/web/catalog.js. Verify each
 # WebSerial engine file separately from the catalog patch digests.
 repo = "rwjblue/891flash"
-ref = "ba55fc0d837a58267461cd355916c31a8c6f0bba"
+ref = "76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a"
 
 [files_sha256]
-"transport.js" = "8d2ca49141f874e90993a09051ca0736020ba1d3780409f60128ec588ca2f21d"
-"flash.js" = "21544a0de86e2a3380f56cfc433525fb709d3982eba8edee2f7f736f383573dc"
+"transport.js" = "7a5d50236a3d35671b48c074073324a707bcfea0ddd53118f0b2b04db697f775"
+"flash.js" = "7a3e526b5ba80501843b921a549fe421298425b977071a9a0114a79c9889038e"
 "patch.js" = "b032bc49c2ef2cea8d7fb5760c6471fb2d575e69cb99bfbffa100bf7ce157782"
 "util.js" = "e00f4fad54098855e6fdb811e86e0936470136e26b7d2a1b1954fe64c9b6f8b2"

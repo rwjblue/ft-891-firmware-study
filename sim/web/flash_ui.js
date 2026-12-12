@@ -458,9 +458,10 @@ export function flashResult(state, requiredBoards, uncertain) {
   const transition = describeBoardTransition(board, next, !next);
   return {
     board, transition, next: backToMain ? undefined : next,
-    title: board === "panel" ? `PANEL programmed · checksum matched${count}`
+    title: board === "panel" && !verified ? `PANEL programmed · checksum matched${count}`
       : `✓ ${board.toUpperCase()} flashed${verified ? " and verified" : ""}${count}`,
-    checks: board === "panel" ? "No byte readback performed."
+    checks: board === "panel" ? (verified ? "Map and checksum matched. All 393,216 bytes matched on readback."
+      : "No byte readback performed.")
       : verified ? "Checksum matched. All 384 KiB matched on readback."
       : "Transfer acknowledged. No readback performed.",
     action: backToMain ? transition
@@ -582,6 +583,7 @@ function observeInitialSync(port, target, progress) {
   const expected = { probe: 0x00, confirm: 0x55, dsp: 0x07 };
   const inquiries = [0x20, 0x27, 0x25, 0x26];
   let inquiry = 0;
+  let sent = false;
   const transport = {
     open: baud => port.open(baud),
     clearInput: () => port.clearInput(),
@@ -589,6 +591,7 @@ function observeInitialSync(port, target, progress) {
     reopen: baud => port.reopen(baud),
     drainTail: (...args) => port.drainTail(...args),
     send(bytes) {
+      sent = true;
       try { progress?.sent(bytes); } catch { /* presentation must not interrupt serial I/O */ }
       failure = "";
       if (phase === "inquiries" && bytes.length === 1 && inquiry < inquiries.length && bytes[0] === inquiries[inquiry]) {
@@ -621,7 +624,8 @@ function observeInitialSync(port, target, progress) {
       return reply;
     },
   };
-  return { transport, failure: err => phase === "inquiries" && inquiry > 0
+  return { transport, failure: err => !sent && target === "panel" ? "PANEL preflight stopped. " + (err?.message || "Check setup.")
+    : phase === "inquiries" && inquiry > 0
     ? "Bootloader inspection stopped before selection. " + (err?.message || "Check the reply and setup.")
     : failure };
 }
@@ -717,12 +721,47 @@ export function panelMapSummary(report, passed) {
     "Stop here. Save diagnostics before leaving. Any later attempt requires a new page and fresh physical entry.";
 }
 
-export const PANEL_ENGINE_SHA256 = "21544a0de86e2a3380f56cfc433525fb709d3982eba8edee2f7f736f383573dc";
+export const PANEL_ENGINE_SHA256 = "7a3e526b5ba80501843b921a549fe421298425b977071a9a0114a79c9889038e";
+export const PANEL_TRANSPORT_SHA256 = "7a5d50236a3d35671b48c074073324a707bcfea0ddd53118f0b2b04db697f775";
+
+// All ordinary PANEL jobs have the same contract, including after a MAIN
+// update. Only the engine can recognize a qualified relay on this connection.
+export function panelWriteOptions({ firmware, expected, ui }) {
+  return { target: "panel", dryRun: false, firmware, expected, ui, verification: "compatibility-or-full" };
+}
+
+export function checkPanelSession(state, op, record, owner) {
+  if (state.activeOp !== op || op.target !== "panel" || state.target !== op.target ||
+      state.port !== op.port || !owner || owner.id !== record.id || owner.target !== op.target ||
+      owner.sha256 !== op.sha256 || owner.dryRun !== false) {
+    throw new Error("PANEL session or write owner changed. Stop.");
+  }
+}
+
+// Do not infer the method from options or the planned image. Require the
+// pinned writer's completed report before retiring the uncertain-write stop.
+export function panelWriteResult(report, intent, board) {
+  const full = report?.verification === "checksum+readback";
+  const sum = board.bytes.reduce((a, b) => a + b, 0x01fe0000);
+  if (report?.target !== "panel" || report.intent !== intent || report.outcome !== "complete" ||
+      report.dryRun !== false || report.imageSha256 !== board.sha256 || !report.digestPinned ||
+      report.imageBytes !== 393216 || !report.eraseAck || report.blockAcks !== 3072 || !report.endAck ||
+      report.status?.length !== 3 || report.status.some(s => s.error !== 0) ||
+      report.reportedSum !== sum || report.expectedSum !== sum || report.readback !== full ||
+      report.eraseMapRequested !== full || report.matchedBytes !== (full ? 393216 : 0) ||
+      (full ? !report.mapValidated || report.mapReply?.receivedBytes !== 117 || report.eraseBlocks?.length !== 14
+        : report.verification !== "checksum" || intent !== "compatibility-or-full")) {
+    throw new Error("PANEL verification incomplete or inconsistent. Stop; do not retry.");
+  }
+  return full;
+}
 
 function requirePanelEngine(engine, { pageRef, moduleRef, meta }) {
   if (pageRef !== FLASH_891_REF || moduleRef !== FLASH_891_REF || meta?.ref !== FLASH_891_REF ||
       meta.repo !== "rwjblue/891flash" || meta.unpinned !== false || meta.files_sha256?.["flash.js"] !== PANEL_ENGINE_SHA256 ||
+      meta.files_sha256["transport.js"] !== PANEL_TRANSPORT_SHA256 ||
       typeof engine.flashPanelChecksum !== "function" || typeof engine.inspectPanelMap !== "function" ||
+      typeof engine.flashPanelVerified !== "function" || typeof engine.WebSerialTransport?.prototype?.closeChecked !== "function" ||
       typeof engine.WebSerialTransport?.prototype?.assertNoInput !== "function") {
     throw new Error("PANEL flasher files are missing or out of date. Reload before continuing. No commands sent.");
   }
@@ -732,7 +771,7 @@ function requirePanelEngine(engine, { pageRef, moduleRef, meta }) {
 // capability before starting another board in a plan that needs PANEL.
 export function selectFlashWriter(engine, { target, dryRun, requiredBoards }, assets) {
   if (target === "panel" || (!dryRun && requiredBoards.includes("panel"))) requirePanelEngine(engine, assets);
-  if (target === "panel") return engine.flashPanelChecksum;
+  if (target === "panel") return dryRun ? engine.flashPanelChecksum : engine.flashPanelVerified;
   if (target === "main") return engine.flashFirmware;
   if (target === "dsp") return engine.flashDsp;
   throw new Error("Unknown target");
@@ -1088,6 +1127,7 @@ function initFlashUi() {
           WebSerialTransport: transportMod.WebSerialTransport,
           flashFirmware: flashMod.flashFirmware,
           flashPanelChecksum: flashMod.flashPanelChecksum,
+          flashPanelVerified: flashMod.flashPanelVerified,
           inspectPanelMap: flashMod.inspectPanelMap,
           flashDsp: flashMod.flashDsp,
         }))
@@ -1595,7 +1635,7 @@ function initFlashUi() {
 
       const badge = $(`target-badge-${t}`);
       if (writeState === "flashed") {
-        badge.textContent = t === "panel" ? "Checksum matched" : "Flashed ✓";
+        badge.textContent = t === "panel" ? (state.boardWriteStatus.panel.readback ? "Readback matched" : "Checksum matched") : "Flashed ✓";
         badge.className = "flash-plan-status is-ok";
       } else if (dryState === "dry-run") {
         badge.textContent = "Dry Run ✓";
@@ -2804,7 +2844,8 @@ function initFlashUi() {
     if (state.mapStopped) return;
     const dryRun = $("chk-dry-run").checked;
     const target = state.target;
-    const readback = !dryRun && target === "main";
+    let readback = !dryRun && target === "main";
+    const livePanel = target === "panel" && !dryRun;
     const verifiedPort = catVerified();
     const board = state.prepared?.boards?.[target] || null;
     const unresolvedUncertain = Boolean(readUncertainWrite());
@@ -2870,6 +2911,7 @@ function initFlashUi() {
       // The engine's last log line describes power-off before transport.close().
       // Show our board transition only after cleanup and confirmed success.
       const ui = buildSafeFlashUi((message, level) => {
+        if (livePanel && /^(PANEL programmed|Firmware written successfully)/.test(message)) return;
         if (!message.startsWith("Power OFF")) appendLog(message, level);
       }, progress.progress, report => {
         // The pinned engine builds this from explicit protocol fields only.
@@ -2887,8 +2929,26 @@ function initFlashUi() {
         }
         state.boardDryRunStatus[target] = null;
         renderFlashingPlan();
-        const options = { target, firmware: boardSnapshot?.bytes, expected, dryRun, readback, ui };
-        await writeBoard(connection, options);
+        const options = { target, firmware: boardSnapshot?.bytes, expected, dryRun, ui };
+        if (!livePanel) return writeBoard(connection, { ...options, readback });
+        const current = () => checkPanelSession(state, activeOp, record, readUncertainWrite());
+        const guarded = {
+          ...connection,
+          open(baud) { current(); return connection.open(baud); },
+          reopen(baud) { current(); return connection.reopen(baud); },
+          send(bytes) { current(); return connection.send(bytes); },
+        };
+        const panelOptions = panelWriteOptions(options);
+        const report = await writeBoard(guarded, panelOptions);
+        try {
+          readback = panelWriteResult(report, panelOptions.verification, boardSnapshot);
+          await transport.closeChecked();
+          transport = null;
+          current();
+        } catch (err) {
+          if (state.lastDiagnostics) Object.assign(state.lastDiagnostics, { outcome: "stopped", phase: "settlement" });
+          throw err;
+        }
       };
       const run = () => {
         // Loading the module or acquiring the lock can yield to a disconnect.
@@ -2900,7 +2960,7 @@ function initFlashUi() {
       const syncFailure = await (dryRun && !navigator.locks ? run() : withWriteLock(run));
       if (syncFailure) {
         $("chk-dry-run").checked = true;
-        state.failedSyncTarget = target;
+        state.failedSyncTarget = state.lastDiagnostics?.phase === "relay-policy" ? "" : target;
         setProgress(0, "Connection failed · no write");
         appendLog(`ERROR — ${syncFailure} No erase or write command was sent.`, "err");
         return;
@@ -2925,7 +2985,9 @@ function initFlashUi() {
       state.lastCompletedBoard = target;
       state.lastCompletedKind = dryRun ? "dry-run" : "flashed";
       setProgress(dryRun ? 0 : 1, dryRun ? "Dry run passed · no write" :
-        target === "panel" ? "PANEL programmed · checksum matched" : "Complete");
+        target === "panel" ? (readback ? "PANEL checksum and readback matched" : "PANEL programmed · checksum matched") : "Complete");
+      if (livePanel) appendLog(readback ? "PANEL map, checksum and all 393,216 bytes matched."
+        : "PANEL checksum matched. No erase map or byte readback.", "ok");
       appendLog(dryRun ? "DRY RUN HANDSHAKE PASSED (no firmware written)." : "DONE.", "ok");
     } catch (err) {
       $("chk-dry-run").checked = true;
