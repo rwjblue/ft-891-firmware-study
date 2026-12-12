@@ -20,6 +20,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Trace McASP0 reset and INT8 status handling. The DSP counts interrupts with neither data flag set, not every peripheral error. [#206](https://github.com/rwjblue/ft-891-firmware-study/pull/206)
 - Identify the CS4270 audio codec and trace all seven startup writes from the DSP table to GPIO, including the bit order and delay loops. [#205](https://github.com/rwjblue/ft-891-firmware-study/pull/205)
 - Trace SPI1 samples through INT7 to the S-meter ready flag. Correct the DSP part and peripheral map to the TMS320C6746 and remove a nonexistent shared RAM block. [#204](https://github.com/rwjblue/ft-891-firmware-study/pull/204)
 - Trace S-meter and COMP polls through the stock DSP parser with a supplied logarithm. Check when an S-meter reply stays stale and when COMP refreshes. [#203](https://github.com/rwjblue/ft-891-firmware-study/pull/203)

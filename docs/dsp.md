@@ -21,7 +21,7 @@ All five active ISTP interrupt slots (`INT4`–`INT8`) are mapped to their C64x+
 | `INT5` | `dsp_isr_int5` (`0x11803b98`) | EDMA3CC | EDMA3CC (`0x01c00000`) | Audio DMA completion handler (updates PaRAM0 `DST` `0x01c0400c` and processes audio frames). |
 | `INT6` | `dsp_isr_int6` (`0x1180f454`) | `0x26` (`UART0_INT`) | UART0 (`0x01c42000`) | MAIN ↔ DSP serial link ISR: pushes received `RBR` bytes into `dsp_uart0_rx_buf` (`0x11833248`) and drains `dsp_uart0_tx_buf` (`0x11833222`) via `dsp_uart0_tx_drain` (`0x1180f100`). |
 | `INT7` | `dsp_isr_int7` (`0x11812e20`) | `0x2b` (`SPI1_INT`) | SPI1 (`0x01f0e000`) | SPI1 receive-full handler: [sample ring, averaging and S-meter readiness](#executing-spi1-and-int7). |
-| `INT8` | `dsp_isr_int8` (`0x1180f6c0`) | `0x3d` (`MCASP0_INT`) | McASP0 (`0x01d00000`) | McASP0 RX/TX status & error ISR (`dsp_mcasp0_rx_status` `0x118098a0`, `dsp_mcasp0_tx_status` `0x11809540`). |
+| `INT8` | `dsp_isr_int8` (`0x1180f6c0`) | `0x3d` (`MCASP0_INT`) | McASP0 (`0x01d00000`) | [McASP0 status capture and no-data count](#executing-mcasp0-reset-and-int8). |
 
 The [Yaesu parts list and schematics](sources.md) identify Q6007 as a TMS320C6746.
 The firmware's SPI1 base at `0x01f0e000` matches the [C6746 datasheet](https://www.ti.com/lit/ds/symlink/tms320c6746.pdf#page=21),
@@ -72,6 +72,37 @@ hardware acknowledgement nor successful DMA recovery. Like the [INT6
 check](#executing-the-uart0-interrupt-handler), this uses substitute return
 branches for scheduling, not real interrupt delivery. Tick counts do not
 establish elapsed time or the order of events on a radio.
+
+### Executing McASP0 reset and INT8
+
+The [DSP probe](../tests/ghidra/C674xProbe.java) runs the GPIO setup before
+`dsp_mcasp0_psc_init` (`0x1180f810`), so the pin-mux helper sees the
+previous routine's writes. With idle PSCs and enabled module status supplied,
+the DSP requests state 3 for PSC1 module 7 and PSC0 modules 0 and 1, updates
+PINMUX0 and PINMUX2, then writes zero to the receive and transmit global
+control aliases (RGBLCTL, XGBLCTL), in that order. This checks the requests,
+not clock transitions, DMA startup or a running audio interface.
+
+**What does the counter measure?** On each INT8 entry (`0x1180f6c0`) the
+handler reads McASP0 RSTAT, saves it at `0x11835db4`, reads XSTAT and reloads
+the saved RSTAT before storing XSTAT at `0x11835db8`. Bit 5 in each word
+is a data-ready flag ([SPRUH80C](https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf), pp. 1078 and 1091).
+The counter at `0x11835db0` does **not** count individual error flags:
+
+| RDATA | XDATA | Counter access |
+| --- | --- | --- |
+| Clear | Clear | Read and increment, wrapping at 32 bits |
+| Clear | Set | Read and write the same value |
+| Set | Either | No read or write |
+
+The final non-stack store clears INTC event `0x3d` (EVTCLR1 bit 29). The
+handler never writes the status registers. The [check](../tools/dsp_mcasp_model.py)
+compares the accesses as well as all three saved words. For each flag pair
+it sets no other bits, all other bits and each other bit individually on
+either side: **256 status pairs per seed**. Some combinations include
+reserved bits. These are supplied words at handler entry, not evidence that
+hardware generates those interrupts. The probe uses the same bounded return
+as INT6, not vector dispatch or real interrupt re-enable.
 
 ### Executing the CS4270 startup writes
 
