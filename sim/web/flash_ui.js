@@ -125,6 +125,16 @@ export function clearUncertainWrite(storage = null) {
 }
 
 /**
+ * Resolve the initial active workbench tab from the URL hash.
+ */
+export function resolveInitialFlashTab(hash = "") {
+  const clean = String(hash || "").trim().toLowerCase();
+  if (clean === "#backup" || clean === "#fram") return "backup";
+  if (clean === "#decode" || clean === "#decoder") return "decode";
+  return "flash";
+}
+
+/**
  * Temporary gate enabling the final live Erase & Flash button only when
  * `?enable-experimental-flashing` is present in the query string.
  */
@@ -361,7 +371,30 @@ function initFlashUi() {
     changelogIndex: null,
     vendorMeta: null,
     lastDecoded: null,
+    activeTab: resolveInitialFlashTab(globalThis.location?.hash || ""),
   };
+
+  const TAB_NAMES = ["flash", "backup", "decode"];
+
+  function setActiveTab(name, { syncHash = true } = {}) {
+    const next = TAB_NAMES.includes(name) ? name : "flash";
+    state.activeTab = next;
+    for (const tabName of TAB_NAMES) {
+      const isSelected = tabName === next;
+      const tabBtn = $(`tab-${tabName}`);
+      const panelEl = $(`panel-${tabName}`);
+      tabBtn.classList.toggle("active", isSelected);
+      tabBtn.setAttribute("aria-selected", String(isSelected));
+      panelEl.classList.toggle("hidden", !isSelected);
+    }
+    if (syncHash && globalThis.history?.replaceState && globalThis.location) {
+      const base = `${globalThis.location.pathname}${globalThis.location.search}`;
+      const nextHash = next === "flash" ? "" : `#${next}`;
+      if (globalThis.location.hash !== nextHash) {
+        globalThis.history.replaceState(null, "", `${base}${nextHash}`);
+      }
+    }
+  }
 
   // Lazy-loaded 891flash WebSerial modules (gitignored, fetched at Pages build time)
   let flasherEnginePromise = null;
@@ -429,7 +462,11 @@ function initFlashUi() {
       state.stockDsp ? `DSP 02-05: verified (${state.stockDspName || "loaded"})` : "DSP 02-05: not loaded",
       Boolean(state.stockDsp)
     );
-    $("btn-fw-clear").classList.toggle("hidden", !(state.stockMain || state.stockPanel || state.stockDsp));
+    const anyLoaded = Boolean(state.stockMain || state.stockPanel || state.stockDsp);
+    const coreLoaded = Boolean(state.stockMain && state.stockPanel);
+    $("btn-fw-clear").classList.toggle("hidden", !anyLoaded);
+    $("fw-dropzone").classList.toggle("hidden", coreLoaded);
+    $("btn-fw-upload").textContent = anyLoaded ? "Upload / Replace…" : "Upload Firmware…";
   }
 
   function renderModeAndPresets() {
@@ -610,6 +647,10 @@ function initFlashUi() {
       const mod = Boolean(state.prepared?.boards?.[t]?.modified);
       dot.classList.toggle("hidden", !mod);
       dot.textContent = mod ? "●" : "";
+      const svgNode = $(`svg-node-${t}`);
+      if (svgNode) {
+        svgNode.classList.toggle("is-active", active);
+      }
     }
     $("entry-instructions").textContent = BOARD_ENTRY[state.target];
     $("chk-readback").disabled = state.target === "dsp" || $("chk-dry-run").checked;
@@ -920,18 +961,21 @@ function initFlashUi() {
     const listEl = $("fram-backup-list");
     listEl.replaceChildren();
     if (backups.length === 0) {
-      badge.textContent = "Recommended before first flash";
+      badge.textContent = "Recommended";
+      badge.title = "Capture a read-only FRAM backup before your first flash";
       badge.className = "fw-pill";
       return;
     }
     const latest = backups[0];
     if (latest.sessionOnly) {
-      badge.textContent = latest.downloaded
-        ? `Downloaded (${latest.sha256.slice(0, 8)}… · session only)`
-        : `NOT persisted — download .bin (${latest.sha256.slice(0, 8)}…)`;
+      badge.textContent = latest.downloaded ? "Downloaded" : "Download .bin!";
+      badge.title = latest.downloaded
+        ? `Session-only backup downloaded (${latest.sha256.slice(0, 12)}…)`
+        : `NOT persisted in browser storage — download .bin now (${latest.sha256.slice(0, 12)}…)`;
       badge.className = latest.downloaded ? "fw-pill ok" : "fw-pill";
     } else {
-      badge.textContent = `Verified backup saved (${latest.sha256.slice(0, 8)}…)`;
+      badge.textContent = "Saved ✓";
+      badge.title = `Verified 32 KiB FRAM backup saved (${latest.sha256.slice(0, 12)}…)`;
       badge.className = "fw-pill ok";
     }
 
@@ -1085,6 +1129,13 @@ function initFlashUi() {
     state.lastDecoded = decoded;
     $("decode-error").classList.add("hidden");
     $("decode-result").classList.remove("hidden");
+    const lcdCodeEl = $("decode-lcd-code");
+    if (lcdCodeEl) {
+      const lcdText =
+        decoded.canonicalCode ||
+        (decoded.modIds && decoded.modIds.length > 0 ? "CUSTOM" : "V01-10");
+      lcdCodeEl.textContent = String(lcdText).slice(0, 14);
+    }
 
     const whatsNew = computeWhatsNew({
       decoded,
@@ -1414,15 +1465,29 @@ function initFlashUi() {
     $("btn-decode-cat").disabled = true;
   }
 
+  for (const tabName of TAB_NAMES) {
+    $(`tab-${tabName}`).addEventListener("click", () => setActiveTab(tabName));
+  }
+  globalThis.addEventListener?.("hashchange", () => {
+    setActiveTab(resolveInitialFlashTab(globalThis.location?.hash || ""), { syncHash: false });
+  });
+
+  $("btn-fw-upload").addEventListener("click", () => $("fw-file-input").click());
   const dz = $("fw-dropzone");
-  dz.addEventListener("click", () => $("fw-file-input").click());
+  dz.addEventListener("click", (ev) => {
+    if (ev.target?.closest?.("a")) return;
+    $("fw-file-input").click();
+  });
   dz.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" || ev.key === " ") {
       ev.preventDefault();
       $("fw-file-input").click();
     }
   });
-  $("fw-file-input").addEventListener("change", (ev) => handleFirmwareFiles(ev.target.files));
+  $("fw-file-input").addEventListener("change", async (ev) => {
+    await handleFirmwareFiles(ev.target.files);
+    ev.target.value = "";
+  });
 
   // Whole-page drag and drop
   let dragDepth = 0;
@@ -1490,10 +1555,21 @@ function initFlashUi() {
   });
 
   for (const t of ["main", "panel", "dsp"]) {
-    $(`target-${t}`).addEventListener("click", () => {
+    const selectTarget = () => {
       state.target = t;
       renderPreparedArtifact();
-    });
+    };
+    $(`target-${t}`).addEventListener("click", selectTarget);
+    const svgNode = $(`svg-node-${t}`);
+    if (svgNode) {
+      svgNode.addEventListener("click", selectTarget);
+      svgNode.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          selectTarget();
+        }
+      });
+    }
   }
 
   $("btn-download-bin").addEventListener("click", () => {
@@ -1623,6 +1699,7 @@ function initFlashUi() {
   });
   $("btn-decode-apply").addEventListener("click", () => {
     if (!state.lastDecoded) return;
+    state.queryError = "";
     const hasCustom = Boolean(state.lastDecoded.custom);
     if (state.lastDecoded.modIds.length === 0 && !hasCustom) {
       state.mode = "stock";
@@ -1634,11 +1711,13 @@ function initFlashUi() {
       state.missingCustomPatch = hasCustom && state.customPatches.length === 0;
     }
     renderAllPreparation();
+    setActiveTab("flash");
   });
 
   // ── Initial Hydration ──────────────────────────────────────────────────────
 
   (async () => {
+    setActiveTab(state.activeTab, { syncHash: false });
     renderUncertainWriteBanner();
     renderFirmwarePills();
     renderAllPreparation();
@@ -1658,7 +1737,7 @@ function initFlashUi() {
       recomputePreparedImages();
     }
 
-    // Load generated changelog index + vendor/891flash metadata
+    // Load generated changelog index + vendor/891flash metadata (for manifest provenance)
     try {
       const r = await fetch("./changelog_index.json", { cache: "no-cache" });
       if (r.ok) state.changelogIndex = await r.json();
@@ -1667,21 +1746,14 @@ function initFlashUi() {
     }
     try {
       const r = await fetch("./vendor/891flash/meta.json", { cache: "no-cache" });
-      if (r.ok) {
-        state.vendorMeta = await r.json();
-        $("provenance-meta").textContent =
-          `Engine: ${state.vendorMeta.repo}@${state.vendorMeta.ref} · flash.js ${String(state.vendorMeta.files_sha256?.["flash.js"] || "").slice(0, 12)}…`;
-      }
+      if (r.ok) state.vendorMeta = await r.json();
     } catch {
-      $("provenance-meta").textContent = `Ref: rwjblue/891flash@${FLASH_891_REF}`;
+      /* fallback to FLASH_891_REF in manifest export */
     }
 
     if (initial.decodedFromUrl) {
-      $("decode-card").open = true;
       $("decode-input").value = initial.decodedFromUrl.canonicalCode;
       renderDecodedResult(initial.decodedFromUrl);
-    } else if (globalThis.location?.hash === "#decode") {
-      $("decode-card").open = true;
     }
   })();
 }
