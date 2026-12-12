@@ -27,9 +27,9 @@ checksum = "sha256:98a2226c6430d62d6b3efc3be2b627d7d9beae226b9a5d845e230c83cbb1e
 url = "https://github.com/geepot/ghidra-c6000/releases/download/v1.3.0/ghidra_12.2_PUBLIC_20261118_C6000.zip"
 
 [[tools."http:ft891-ghidra"]]
-version = "12.2-c6000.1.3.0-h8.1.1.0"
+version = "12.2-c6000.1.3.0-h8.1.1.0-cpkt.2"
 backend = "http:ft891-ghidra"
-specifiers = ["12.2-c6000.1.3.0-h8.1.1.0"]
+specifiers = ["12.2-c6000.1.3.0-h8.1.1.0-cpkt.2"]
 
 [tools."http:ft891-ghidra".options]
 strip_components = "1"

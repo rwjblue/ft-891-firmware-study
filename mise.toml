@@ -20,17 +20,21 @@ strip_components = 0
 
 # Dedicated install: never add modules to a user's system Ghidra or preferences.
 [tools."http:ft891-ghidra"]
-version = "12.2-c6000.1.3.0-h8.1.1.0"
+version = "12.2-c6000.1.3.0-h8.1.1.0-cpkt.2"
 url = "https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip"
 checksum = "sha256:2c2cd776db3c1f6a097ba418922378ac3649cadd5e844a6f5f088ae628a7be67"
 os = ["linux", "macos"]
 strip_components = 1
 bin_path = "."
-depends = ["http:ft891-c6000", "http:ft891-h8", "python"]
+depends = ["http:ft891-c6000", "http:ft891-h8", "python", "java"]
 postinstall = '''
 set -eu
 extensions="$MISE_TOOL_INSTALL_PATH/Ghidra/Extensions"
 cp -R "$(mise -C "$MISE_CONFIG_ROOT" where http:ft891-c6000)/C6000" "$(mise -C "$MISE_CONFIG_ROOT" where http:ft891-h8)/H8" "$extensions/"
-"$(mise -C "$MISE_CONFIG_ROOT" where python)/bin/python" "$MISE_CONFIG_ROOT/mise/install-ghidra-h8-specs.py" "$extensions/H8/data/languages"
+python="$(mise -C "$MISE_CONFIG_ROOT" where python)/bin/python"
+JAVA_HOME="$(mise -C "$MISE_CONFIG_ROOT" where java)"
+export JAVA_HOME PATH="$JAVA_HOME/bin:$PATH"
+"$python" "$MISE_CONFIG_ROOT/mise/install-ghidra-c6000.py"
+"$python" "$MISE_CONFIG_ROOT/mise/install-ghidra-h8-specs.py" "$extensions/H8/data/languages"
 bash "$MISE_CONFIG_ROOT/mise/build-ghidra-decompiler.sh" "$MISE_TOOL_INSTALL_PATH"
 '''

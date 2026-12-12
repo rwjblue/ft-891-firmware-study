@@ -561,6 +561,7 @@ def manifest(
     image_digest,
     map_digest,
     version,
+    ghidra_build,
     module_version,
     counts,
     byte_counts,
@@ -591,6 +592,7 @@ def manifest(
             ("study_commit", commit),
             ("map_sha256", map_digest),
             ("ghidra_version", version),
+            ("ghidra_build", ghidra_build),
             ("processor_module", settings.module),
             ("processor_module_version", module_version),
             (None, "\n[settings]"),
@@ -638,6 +640,10 @@ def export(board, image, output):
     path = ROOT / "data" / "map" / f"{settings.key}.tsv"
     table = firmware_map.load(path, root=ROOT)
     map_digest = table.map_sha256
+    # The study rebuilds the C6000 decoder without changing its upstream tag.
+    ghidra_build = subprocess.check_output(
+        ["mise", "current", "http:ft891-ghidra"], cwd=ROOT, text=True
+    ).strip()
     module_version = subprocess.check_output(
         ["mise", "current", settings.module], cwd=ROOT, text=True
     ).strip()
@@ -707,6 +713,7 @@ def export(board, image, output):
                 table.decoded_sha256,
                 map_digest,
                 version,
+                ghidra_build,
                 module_version,
                 counts,
                 byte_counts,

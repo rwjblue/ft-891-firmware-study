@@ -170,6 +170,7 @@ class ExportTests(unittest.TestCase):
             image_digest,
             map_digest,
             "12.2",
+            "12.2-study-test",
             "1.1.0-test",
             counts,
             byte_counts,
@@ -182,6 +183,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(receipt["image_sha256"], image_digest)
         self.assertEqual(receipt["map_sha256"], map_digest)
         self.assertEqual(receipt["ghidra_version"], "12.2")
+        self.assertEqual(receipt["ghidra_build"], "12.2-study-test")
         self.assertEqual(receipt["processor_module_version"], "1.1.0-test")
         self.assertEqual(
             receipt["counts"],
