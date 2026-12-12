@@ -5,7 +5,7 @@ address	size	kind	name	evidence	source	note
 0x11802798		code	dsp_rx_if_filter_fm_width	stock-binary	docs/dsp.md	Updates FM RX IF filter from dsp_reg_fm_width (opcode 0x38).
 0x118028a0		code	dsp_rx_if_filter_cw_rtty_data_build	stock-binary	docs/dsp.md	Updates CW/RTTY/DATA RX IF filter coefficients from dsp_reg_cw_width (0x34), dsp_reg_rtty_width (0x35), or dsp_reg_data_width (0x36).
 0x11802c68		code	dsp_rx_if_filter_am_width	stock-binary	docs/dsp.md	Updates AM RX IF filter from dsp_reg_am_width (opcode 0x37).
-0x11802f04		code	dsp_rx_if_filter_mode_change	stock-binary	docs/dsp.md	Handles dsp_reg_rx_mode (0x31) changes: latches active mode, writes 999 (0x3e7) to dsp_rx_filter_cached_widths[mode] to force width rebuild, and zeroes delay lines.
+0x11802f04		code	dsp_rx_if_filter_mode_change	cpu	tools/check_dsp_execution.py	Isolated run across all 90 distinct old/new mode pairs: latches new mode, invalidates only its cache slot with 999, clears six ranges and leaves the CW register untouched.
 0x118032d8		code	dsp_rx_if_filter_apply	stock-binary	docs/dsp.md	Applies active RX IF filter stages to an audio sample block.
 0x118037ec		code	dsp_rx_if_filter_run	stock-binary	docs/dsp.md	Top-level RX IF filter dispatcher: invokes dsp_rx_if_filter_mode_change on 0x31 changes, rebuilds width on cache mismatch, and runs dsp_rx_if_filter_apply.
 0x11803a0c		code	dsp_rx_if_filter_init	stock-binary	docs/dsp.md	Zeroes the 0x7e0-byte RX IF filter state struct at 0x1182db8c and initializes dsp_rx_filter_cached_widths[0..9] to 999 (0x3e7).
@@ -23,5 +23,5 @@ address	size	kind	name	evidence	source	note
 0x118112c4		code	dsp_tx_eq_run	stock-binary	docs/dsp.md	Runs the 3-band TX parametric equalizer (opcodes 0x5c..0x64) inside dsp_tx_baseband_run via dsp_tx_eq_band_update and dsp_biquad_iir_section.
 0x11811d60		code	dsp_contour_update	stock-binary	docs/dsp.md	Updates RX Contour filter from opcodes 0x4a (freq), 0x4b (level), and 0x4c (width).
 0x11813164		code	dsp_tx_passband_update	stock-binary	docs/dsp.md	Updates TX passband filter from opcodes 0x51 (TX mode) and 0x55 (TX passband).
-0x1182db8c	2	ram	dsp_rx_filter_active_mode	stock-binary	docs/dsp.md	Last RX operating mode latched by dsp_rx_if_filter_mode_change (0..9).
-0x1182db8e	20	ram	dsp_rx_filter_cached_widths	stock-binary	docs/dsp.md	Per-mode cached RX filter width codes (10 x uint16_t; 999 = invalidated/rebuild required).
+0x1182db8c	2	ram	dsp_rx_filter_active_mode	cpu	tools/check_dsp_execution.py	Last RX operating mode latched by dsp_rx_if_filter_mode_change (0..9).
+0x1182db8e	20	ram	dsp_rx_filter_cached_widths	cpu	tools/check_dsp_execution.py	Per-mode cached RX filter width codes (10 x uint16_t; 999 = invalidated/rebuild required).

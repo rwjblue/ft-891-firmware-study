@@ -1,4 +1,4 @@
-"""Compare isolated C674x write-mask initialization and CW key transitions.
+"""Check isolated C674x write-mask initialization, CW edges and RX cache invalidation.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -56,6 +56,26 @@ def check_edges(actual):
         raise ValueError("unexpected CW edge state or incomplete probe result")
 
 
+def check_modes(actual):
+    """Require exactly the incoming cache entry to change, not the CW register."""
+    # active mode, ten cached widths, preserved CW command
+    record = struct.Struct("<12H")
+    if len(actual) != 2 * 90 * record.size:
+        raise ValueError("incomplete RX mode probe result")
+    observed = record.iter_unpack(actual)
+    for saved in (11, 4):
+        for old in range(10):
+            for mode in range(10):
+                if old == mode:
+                    continue
+                cache = [saved if i in (2, 7) else i % 3 for i in range(10)]
+                cache[mode] = 999
+                if next(observed) != (mode, *cache, saved):
+                    raise ValueError(
+                        f"unexpected RX cache or CW register on {old} -> {mode}"
+                    )
+
+
 def check(image):
     image = image.resolve(strict=True)
     # The script also verifies the BinaryLoader digest against these checked bytes.
@@ -104,7 +124,10 @@ def check(image):
         if not result.is_file():
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
-        check_edges(data[128:])
+        # 128 enables, eight 12-byte key records, then the mode trials.
+        edges_end = 128 + 8 * 12
+        check_edges(data[128:edges_end])
+        check_modes(data[edges_end:])
         return compare_masks(data[:128], model_mask(work))
 
 
@@ -117,6 +140,9 @@ def main():
         cli.error(str(error))
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
     print("DSP 02-05 0x1180c1d0/0x1180c208: 4/4 key edges match (2 seeds, 5 fields)")
+    print(
+        "DSP 02-05 0x11802f04: 90/90 RX mode changes invalidate only the incoming cache slot (2 seeds)"
+    )
 
 
 if __name__ == "__main__":

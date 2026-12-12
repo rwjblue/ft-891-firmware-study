@@ -23,6 +23,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Execute the stock DSP command-table initializer in a bounded C674x packet schedule and compare all 128 write permissions with the simulator in private-fixture CI.
 - Sweep 210 CAT width requests across LSB, USB, CW, RTTY and DATA. Verify both MAIN SSB width lookups and distinguish three DSP table discrepancies from command numbering.
 - Execute stock DSP key-down and key-up routines with two register seeds. Verify five CW envelope starting fields separately from the sample predictions.
+- Execute the stock DSP RX mode-change routine across all 90 ordered mode changes. It invalidates only the incoming cached width and leaves the CW command intact.
 
 ### Fixed
 
