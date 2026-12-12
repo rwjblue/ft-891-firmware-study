@@ -135,6 +135,7 @@ import {
   buildOperatorCheatSheet,
   formatCheatSheetText,
 } from "./mod_previews.js";
+import { patchEvidence } from "./patch_evidence.js";
 import { parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
 import {
   WALKTHROUGH_CHAPTERS,
@@ -541,7 +542,7 @@ async function testSflAndZip() {
   assert.equal(fromZip[0x0011], 0xad);
 }
 
-function testCatalogAndBundledPatches() {
+async function testCatalogAndBundledPatches() {
   assert.ok(PATCH_CATALOG.length >= 16);
   assert.ok(DISTRIBUTION_PRESETS.length >= 4);
 
@@ -601,7 +602,9 @@ function testCatalogAndBundledPatches() {
   const seenOffsets = { main: new Set(), panel: new Set() };
   const localPatchObjs = [];
   for (const p of localPatches) {
-    const raw = fs.readFileSync(path.join(__dirname, p.source.url), "utf8");
+    const bytes = fs.readFileSync(path.join(__dirname, p.source.url));
+    assert.equal(await sha256Hex(bytes), p.source.sha256, `Review evidence before updating ${p.id}`);
+    const raw = bytes.toString("utf8");
     const obj = JSON.parse(raw);
     assert.equal(obj.id, p.id);
     for (const bucket of ["main_ram", "fram", "main_slots", "panel_slots"]) {
@@ -845,6 +848,7 @@ function testControlsMetaAndKeyboard() {
   assert.equal(bandPatched.fastSublabel, "BAND ↓");
   assert.match(bandPatched.patched, /Band Up/);
   assert.match(bandPatched.patched, /MODE SELECT/);
+  assert.match(getControlInfo("multi", rec).patched, /5e7769b3.*value changes unknown/);
 
   const bandStock = getControlInfo("band", empty);
   assert.equal(bandStock.modEnhanced, false);
@@ -1606,7 +1610,44 @@ async function testFlashUiGateAndHelpers() {
   const cpuGroup = evidenceGroups.find((g) => g.id === "cpu");
   const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
-  assert.ok(cpuGroup && cpuGroup.items.some((m) => m.id === "key-bus"));
+  assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
+  assert.ok(cpuGroup.items.some((m) => m.id === "dual-tx-meter"));
+  const partialIds = ["key-bus", "menu-favorites", "band-filters", "softkey-pages"];
+  const issues = ["idle-multi"];
+  const observed = classifySelectedMods([...partialIds, ...issues]);
+  assert.deepEqual(observed.partial.map((m) => m.id), partialIds);
+  assert.deepEqual(observed.issues.map((m) => m.id), issues);
+  assert.equal(observed.labMods.length, 5);
+  assert.equal(observed.radioTested.length + observed.simTested.length + observed.untested.length, 0);
+  assert.equal(observed.issues[0].statusLabel, "Suspected issue");
+  const originalBand = patchEvidence("bandupdown", "885aa0c5d85bdda130f842b534086fd4beeba5ac8dc196208de72bd54629a8f5");
+  assert.equal(originalBand.statusLabel, "Known issue");
+  assert.match(originalBand.hardwareWarning, /885aa0c5.*MODE SELECT/);
+  const patchMetas = {
+    "key-bus": { sha256: "a2835f34e5a8e35e44fe95a21e16d8955b5ce9955da316858a47cead4e3602f6" },
+    "idle-multi": { sha256: "0".repeat(64) },
+  };
+  const receipt = buildArtifactManifest({ modIds: Object.keys(patchMetas), patchMetas });
+  assert.deepEqual(receipt.mods.map((m) => m.status), ["partial", "untested"]);
+  const printed = buildOperatorCheatSheet(["key-bus", "idle-multi", "quick-tune"], patchMetas);
+  assert.deepEqual(printed.observations.map((m) => m.id), ["key-bus"]);
+  assert.deepEqual(printed.warnings.map((w) => w.modId), ["quick-tune"]);
+  assert.doesNotMatch(formatCheatSheetText(["bandupdown"]), /885aa0c5|Known issue|#73/);
+  assert.ok(observed.partial.every((m) => m.statusLabel === "Partial radio test"));
+  assert.deepEqual(evidenceGroups.find((g) => g.id === "partial").items, observed.partial);
+  assert.deepEqual(evidenceGroups.find((g) => g.id === "issue").items, observed.issues);
+  assert.equal(evidenceGroups.flatMap((g) => g.items).length, PATCH_CATALOG.length);
+  assert.equal(groupFlashModsByEvidence([{ id: "new", status: "unknown" }])[0].id, "untested");
+  for (const mod of PATCH_CATALOG) {
+    assert.match(mod.source.sha256, /^[a-f0-9]{64}$/);
+    assert.deepEqual(patchEvidence(mod.id, "0".repeat(64)), { status: "untested", statusLabel: "Untested" });
+    assert.equal(patchEvidence("another-mod", mod.source.sha256).status, "untested");
+  }
+  assert.deepEqual(buildOperatorCheatSheet([...partialIds, ...issues]).observations.map((m) => m.id), partialIds);
+  const sheet = formatCheatSheetText([...partialIds, ...issues]).replace(/\s+/g, " ");
+  assert.match(sheet, /5e7769b3.*value changes unknown/);
+  assert.match(sheet, /20 m and 40 m recalled separate DNR and WIDTH/);
+  assert.match(sheet, /Partial radio test/);
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
   assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
 
@@ -1996,6 +2037,10 @@ async function testFlashUiGateAndHelpers() {
     "voltmeter", "bandupdown", "key-bus", "menu-favorites", "idle-multi",
     "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
   ]);
+  for (const preset of DISTRIBUTION_PRESETS) {
+    const snapshot = FROZEN_V2_PRESETS.find((p) => p.presetCode === preset.presetCode);
+    assert.deepEqual(preset.patchIds, snapshot.patchIds);
+  }
 
   // Strict target validation rejects unknown boards and malformed formats
   assert.throws(
@@ -2255,6 +2300,8 @@ async function testZipWriterAndBundle() {
   assert.equal(manifest.commits["ft-891-firmware-study"], "1cd07128ef8c3cd352eb66fdb38e22712ce7d0bb");
   assert.equal(manifest.mods.length, 2);
   assert.equal(manifest.mods[0].patchSha256, "aaaaaaaaaaaaaaaa");
+  assert.deepEqual(manifest.mods.map((m) => m.status), ["untested", "untested"]);
+  assert.doesNotMatch(entries.find((e) => e.name === "CHEAT_SHEET.txt").data, /Radio tested upstream|0CC-000QW3/);
   assert.equal(manifest.customPatches.length, 2);
   assert.deepEqual(manifest.radioBackup.files, [
     "backup/ft891-fram-pass1-20261211-deadbeef.bin",
@@ -2381,6 +2428,8 @@ async function testZipWriterAndBundle() {
   try {
     // A valid JSON response for the wrong patch must not enter the cache.
     await assert.rejects(fetchCatalogPatchEntry("bandupdown"), /SHA-256 mismatch/);
+    await assert.rejects(fetchCatalogPatchEntry("band-filters"), /SHA-256 mismatch/);
+    await assert.rejects(fetchCatalogPatchEntry("voltmeter"), /SHA-256 mismatch/);
     const fetched = await fetchCatalogPatchEntry("key-bus");
     assert.equal(fetched.doc.id, "key-bus");
     assert.equal(await sha256Hex(fetched.rawBytes), await sha256Hex(keyBusRaw));
@@ -2521,7 +2570,7 @@ function testModsPackBuilderAndPreviews() {
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
-testCatalogAndBundledPatches();
+await testCatalogAndBundledPatches();
 await testFwCache();
 testControlsMetaAndKeyboard();
 testSimHelpersMissionsAndSignals();

@@ -1465,6 +1465,7 @@ a.collab-badge:hover {
 }
 
 .patch-check-tag {
+  max-width: 35%;
   font-family: var(--font-mono);
   font-size: 0.65rem;
   padding: 1px 5px;

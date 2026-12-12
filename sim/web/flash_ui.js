@@ -21,6 +21,7 @@ import {
   catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
+import { patchEvidence } from "./patch_evidence.js";
 import {
   STOCK_FINGERPRINTS,
   prepareFlashingImages,
@@ -680,53 +681,37 @@ export function resolveFlashButtonState({
   };
 }
 
-/**
- * Group catalog mods strictly by verification evidence tier so untested mods
- * are never placed under a simulator-tested or bench-tested label.
- */
-export function groupFlashModsByEvidence(catalog = PATCH_CATALOG) {
-  const list = Array.isArray(catalog) ? catalog : [];
-  return [
-    {
-      id: "bench",
-      title: "Radio-Tested Mods",
-      items: list.filter((m) => m.status === "bench"),
-    },
-    {
-      id: "cpu",
-      title: "Simulator-Tested Mods",
-      items: list.filter((m) => m.status === "cpu"),
-    },
-    {
-      id: "untested",
-      title: "Untested Mods (Not Bench- or Simulator-Verified)",
-      items: list.filter((m) => m.status !== "bench" && m.status !== "cpu"),
-    },
-  ].filter((g) => g.items.length > 0);
-}
+const BUILD_CODE_NOTE = "Build codes identify mod selections, not file hashes. Test labels describe the current catalog files.";
 
-/**
- * Separate selected catalog mod IDs by evidence tier (`radioTested`,
- * `simTested`, `untested`, plus `labMods` combining all non-bench mods).
- */
+const EVIDENCE_GROUPS = [
+  ["bench", "Radio tested upstream", "radioTested"],
+  ["partial", "Partial radio tests (simulator tested)", "partial"],
+  ["issue", "Known or suspected radio issues", "issues"],
+  ["cpu", "Simulator tested only", "simTested"],
+  ["untested", "Untested mods", "untested"],
+];
+
+// One classification for both the picker and selection warning. An unknown
+// status must never put an item into a tested group or hide its warning.
 export function classifySelectedMods(modIds, catalog = PATCH_CATALOG) {
   const byId = new Map(catalog.map((m) => [m.id, m]));
-  const radioTested = [];
-  const simTested = [];
-  const untested = [];
+  const groups = Object.fromEntries(EVIDENCE_GROUPS.map(([, , key]) => [key, []]));
   const labMods = [];
   for (const id of modIds || []) {
     const item = byId.get(id);
     if (!item) continue;
-    if (item.status === "bench") {
-      radioTested.push(item);
-    } else {
-      labMods.push(item);
-      if (item.status === "cpu") simTested.push(item);
-      else untested.push(item);
-    }
+    const key = EVIDENCE_GROUPS.find(([status]) => status === item.status)?.[2] || "untested";
+    groups[key].push(item);
+    if (item.status !== "bench") labMods.push(item);
   }
-  return { radioTested, simTested, untested, labMods };
+  return { ...groups, labMods };
+}
+
+export function groupFlashModsByEvidence(catalog = PATCH_CATALOG) {
+  const list = Array.isArray(catalog) ? catalog : [];
+  const groups = classifySelectedMods(list.map((m) => m.id), list);
+  return EVIDENCE_GROUPS.map(([id, title, key]) => ({ id, title, items: groups[key] }))
+    .filter((g) => g.items.length > 0);
 }
 
 /**
@@ -790,6 +775,7 @@ export function parseFlashPageQuery(search = "") {
       embedBuildVersion: resolveEmbed(mode, decoded.modIds, Boolean(decoded.custom)),
       embedExplicitlySet: explicitEmbed !== null,
       decodedFromUrl: decoded,
+      selectionNote: BUILD_CODE_NOTE,
       queryError: "",
     };
   }
@@ -833,7 +819,7 @@ export function parseFlashPageQuery(search = "") {
     target,
     mode: "patched",
     selectedIds: new Set(defaultIds),
-    selectionNote: "Default: individually radio-tested mods. The combination has not been verified on a radio.",
+    selectionNote: "Default: upstream tested these mods individually, not as a stack.",
     missingCustomPatch: false,
     embedBuildVersion: resolveEmbed("patched", defaultIds, false),
     embedExplicitlySet: explicitEmbed !== null,
@@ -1242,7 +1228,7 @@ function initFlashUi() {
         if (item.status !== "bench" && item.statusLabel) {
           const badge = document.createElement("span");
           badge.className =
-            item.status === "cpu"
+            ["cpu", "partial"].includes(item.status)
               ? "flash-badge flash-badge-lab flash-mod-status-pill"
               : "flash-badge flash-badge-untested flash-mod-status-pill";
           badge.textContent = item.statusLabel;
@@ -1260,6 +1246,7 @@ function initFlashUi() {
             `replaces ${item.conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
+        if (item.radioNote) metaParts.push(item.radioNote);
         if (item.hardwareWarning) metaParts.push(item.hardwareWarning);
         const metaEl = document.createElement("span");
         metaEl.className = "flash-mod-meta muted";
@@ -1308,7 +1295,7 @@ function initFlashUi() {
       state.embedBuildVersion && (state.selectedIds.size > 0 || state.customPatches.length > 0);
     if (labMods.length > 0 || state.customPatches.length > 0 || willEmbedBuildVersion) {
       const names = labMods.map((m) =>
-        m.status === "cpu" ? m.shortName : `${m.shortName} (${m.statusLabel || "Untested"})`
+        `${m.shortName} (${m.statusLabel || "Untested"})`
       );
       if (willEmbedBuildVersion) {
         names.push("the optional MAIN build code (simulator tested)");
@@ -1318,7 +1305,7 @@ function initFlashUi() {
       }
       const restrictions = selected.filter(item => item.hardwareWarning)
         .map(item => `${item.shortName}: ${item.hardwareWarning}`);
-      labBanner.textContent = [...restrictions, `Not tested on a radio: ${names.join(", ")}.`].join(" ");
+      labBanner.textContent = [...restrictions, `Not fully radio-verified: ${names.join(", ")}.`].join(" ");
       labBanner.classList.remove("hidden");
     } else {
       labBanner.classList.add("hidden");
@@ -2339,7 +2326,7 @@ function initFlashUi() {
 
   // ── Version Decoder & "What's New For Me?" ─────────────────────────────────
 
-  function renderDecodedResult(decoded) {
+  function renderDecodedResult(decoded, manifestMods = []) {
     state.lastDecoded = decoded;
     $("decode-error").classList.add("hidden");
     $("decode-result").classList.remove("hidden");
@@ -2413,6 +2400,12 @@ function initFlashUi() {
       chips.appendChild(sp);
     }
     summaryEl.appendChild(chips);
+    if (whatsNew.installedMods.length) {
+      const note = document.createElement("p");
+      note.className = "small muted";
+      note.textContent = "A code identifies mod IDs, not exact files. Compare manifest SHA-256 values before using radio test results.";
+      summaryEl.appendChild(note);
+    }
 
     $("btn-decode-apply").disabled = unknownBits.length > 0;
     const simIds = canonicalOrderPatchIds(decoded.modIds || [], { includeNonSimulatable: false });
@@ -2462,6 +2455,17 @@ function initFlashUi() {
       wnEl.appendChild(box);
     };
 
+    // Never trust the status copied into an old manifest or infer a radio
+    // result from the build code. The same bit can describe different files.
+    const observations = [];
+    for (const { id, patchSha256 } of manifestMods) {
+      const result = patchEvidence(id, patchSha256);
+      const note = result.radioNote || result.hardwareWarning;
+      if (note) observations.push(`${id} · ${result.statusLabel}: ${note}`);
+    }
+    if (observations.length) {
+      renderGroup("Radio observations for matching patch files (not a stack test)", observations);
+    }
     renderGroup(
       "Updates to your installed mods",
       whatsNew.updatesAfterDate.map((e) => `[${e.date} · ${e.section}] ${e.summary}`),
@@ -3223,7 +3227,7 @@ function initFlashUi() {
         custom: Boolean(parsed.customPatchesIncluded),
         canonicalCode: parsed.buildCode || "",
         commitSuffix: "",
-      });
+      }, Array.isArray(parsed.mods) ? parsed.mods : []);
     } catch (err) {
       clearDecodeResultWithError(`Invalid manifest JSON: ${err.message}`);
     }
@@ -3247,7 +3251,7 @@ function initFlashUi() {
       state.embedBuildVersion = false;
     } else {
       state.mode = "patched";
-      state.selectionNote = "Loaded from build code.";
+      state.selectionNote = BUILD_CODE_NOTE;
       state.selectedIds = new Set(state.lastDecoded.modIds.filter((id) => Boolean(PATCH_BY_ID[id])));
       state.missingCustomPatch = hasCustom && state.customPatches.length === 0;
       if (typeof state.lastDecoded.explicitEmbed === "boolean") {

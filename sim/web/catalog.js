@@ -8,6 +8,7 @@
  * bundled under ./patches/.
  */
 
+import { patchEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
 export const FLASH_891_REF = "a320b50f2c292f91b87ed9c3db9d7c0580eafd84";
@@ -28,8 +29,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/voltmeter`,
     boards: ["Main", "Panel"],
-    status: "bench",
-    statusLabel: "Radio Tested",
     category: "Display & Metering",
     simulatable: true,
     inRecommended: true,
@@ -41,7 +40,11 @@ export const PATCH_CATALOG = Object.freeze([
     solution: "The display shows the supply voltage, for example 13.8 V. The RM8; CAT command returns the same reading.",
     gesture: "In the simulator, move the Battery Voltage slider and watch the readout.",
     demoId: "volt-sag",
-    source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_voltmeter.patch.json` },
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_voltmeter.patch.json`,
+      sha256: "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929",
+    },
   },
   {
     id: "bandupdown",
@@ -53,14 +56,12 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/bandupdown`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Sim Only",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "Main · TX-safe band stepping",
+    footprint: "Main · One-press band stepping",
     summary: "Tap [BAND/MODE] to step up, or hold [FAST] and tap it to step down. Hold [BAND/MODE] alone for MODE SELECT.",
     stock: "Tap [BAND/MODE] and turn the main dial to choose a band. Hold the key to choose a mode.",
     solution: "Version 1.1 restores the stock long press. Both band shortcuts are disabled while transmitting. This revision has not been tested on a radio.",
@@ -82,8 +83,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/quickdial`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Sim Only",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
@@ -94,7 +93,11 @@ export const PATCH_CATALOG = Object.freeze([
     stock: "Menu 14-01 offers 50, 100 and 500 kHz steps.",
     solution: "The three smaller steps join the original choices. The default is 10 kHz.",
     gesture: "Open Menu 14-01 QUICK DIAL or query EX1401; in the CAT console.",
-    source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_quickdial_fine.patch.json` },
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_quickdial_fine.patch.json`,
+      sha256: "e29da754790473c44126552c91286f0bf3e726559fe42365145a6ba690ed565a",
+    },
   },
   {
     id: "waitdefer",
@@ -106,8 +109,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/waitdefer`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Sim Only",
     category: "Display & Metering",
     simulatable: true,
     inRecommended: false,
@@ -120,7 +121,11 @@ export const PATCH_CATALOG = Object.freeze([
     solution: "Delays WAIT while the dial moves. A missing WAIT message does not mean the tuner is ready.",
     gesture: "Use the simulator’s FC-50 demo to compare the delay. This diagnostic mod isn’t in a preset.",
     demoId: "fc50-waitdefer",
-    source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_waitdefer.patch.json` },
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_waitdefer.patch.json`,
+      sha256: "1835c905c03ccffafa8534213609c6b4baba6cf53feeae549c3e2e9adbce0777",
+    },
   },
   {
     id: "modekeys",
@@ -132,8 +137,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/modekeys`,
     boards: ["Main"],
-    status: "bench",
-    statusLabel: "Radio Tested",
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: false,
@@ -145,7 +148,11 @@ export const PATCH_CATALOG = Object.freeze([
     stock: "The same [A], [B] and [C] assignments apply to every mode.",
     solution: "SSB, CW, DATA/RTTY and FM/AM each get their own set of assignments.",
     gesture: "Change modes (SSB ↔ CW ↔ DATA) and assign [A]/[B]/[C] normally for each mode.",
-    source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json` },
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_modekeys.patch.json`,
+      sha256: "9022dd356db94a89a3f5262aec332da8c115b346105c98ff1df569bb739f426a",
+    },
   },
   {
     id: "ifshift_preserve",
@@ -157,8 +164,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "fventuri/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/ifshift`,
     boards: ["Main"],
-    status: "bench",
-    statusLabel: "Radio Tested",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: false,
@@ -170,7 +175,11 @@ export const PATCH_CATALOG = Object.freeze([
     stock: "Changing bands can reset SSB IF shift and width to their defaults.",
     solution: "Your settings survive band changes made from the panel or over CAT.",
     gesture: "Adjust SFT or WDH, hop to another band, and return — your filter stays put.",
-    source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_ifshift_preserve.patch.json` },
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_ifshift_preserve.patch.json`,
+      sha256: "5e6d9d05387e912052522401e7650a08fc1a7ab97d21f1b409bc7a21c2739038",
+    },
   },
   {
     id: "scope",
@@ -182,8 +191,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/scope`,
     boards: ["Main", "DSP"],
-    status: "untested",
-    statusLabel: "Not bench-tested",
     category: "Panadapter",
     simulatable: false,
     inRecommended: false,
@@ -196,7 +203,11 @@ export const PATCH_CATALOG = Object.freeze([
     solution: "A PC app polls a 1024-point FFT from the DSP over CAT. The example is an illustration, not a measurement.",
     gesture: "This mod affects MAIN and DSP. The simulator cannot run it.",
     hardwareWarning: "Untested fork relocation (#7) — not bench- or simulator-verified.",
-    source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_scope.patch.json` },
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_scope.patch.json`,
+      sha256: "d3cf30e08302a36b897b13a05209b2b19b15077a1ac0302317909ff47fcec816",
+    },
   },
 
   // ── rwjblue/ft-891-patches (clean-room C/asm, simulator-tested) ───────────
@@ -210,8 +221,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/key-bus/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
@@ -223,7 +232,11 @@ export const PATCH_CATALOG = Object.freeze([
     solution: "A tap opens F-LIST. Holding for a quarter second shows shortcut labels; two seconds opens the menu.",
     gesture: "Release [F] during the preview to cancel.",
     demoId: "shift-preview",
-    source: { type: "local", url: "./patches/key-bus.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/key-bus.patch.json",
+      sha256: "a2835f34e5a8e35e44fe95a21e16d8955b5ce9955da316858a47cead4e3602f6",
+    },
   },
   {
     id: "menu-favorites",
@@ -235,8 +248,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/menu-favorites/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
@@ -245,10 +256,14 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves 3 custom slots across power-off",
     summary: "Assign three menu items or F-LIST actions to [F] plus [A], [B] or [C].",
     stock: "To change a setting, find it in the menu or function list.",
-    solution: "Each shortcut opens its assigned item directly. Hold [F] to see the three labels.",
+    solution: "A numbered favorite highlights the row in browse mode. Push MULTI to edit. Hold [F] to see the three labels.",
     gesture: "Hold [F] to preview KEY / PWR / BFO, then tap [A], [B], or [C] to jump right there.",
     demoId: "shift-preview",
-    source: { type: "local", url: "./patches/menu-favorites.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/menu-favorites.patch.json",
+      sha256: "8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff",
+    },
   },
   {
     id: "idle-multi",
@@ -260,20 +275,22 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/idle-multi/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
     footprint: "Main · Saves both dials across power-off",
-    summary: "Hold [F] and turn MULTI in receive to adjust HF SSB power by default.",
+    summary: "In the simulator, hold [F] and turn MULTI in receive to adjust HF SSB power by default.",
     stock: "When MULTI has no active function, turning it does not adjust power.",
     solution: "Choose two functions: one when MULTI is idle (initially IF width) and one while holding [F] (initially HF SSB power).",
-    gesture: "Hold [F] and turn MULTI. The readout shows the power setting, not a measurement of RF output.",
+    gesture: "In the simulator, hold [F] and turn MULTI. The readout shows a setting, not measured RF output.",
     demoId: "multi-power",
-    source: { type: "local", url: "./patches/idle-multi.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/idle-multi.patch.json",
+      sha256: "5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632",
+    },
   },
   {
     id: "dual-tx-meter",
@@ -285,8 +302,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/dual-tx-meter/README.md`,
     boards: ["Main", "Panel"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Display & Metering",
     simulatable: true,
     inRecommended: true,
@@ -298,7 +313,11 @@ export const PATCH_CATALOG = Object.freeze([
     solution: "A second bar appears during transmit. Pairings include PO and SWR, ALC and PO, COMP and ALC, or ID and PO. VFO-B or Clarifier returns on receive.",
     gesture: "In the simulator, select PO, press PTT and move the forward and reflected power sliders.",
     demoId: "dual-tx",
-    source: { type: "local", url: "./patches/dual-tx-meter.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/dual-tx-meter.patch.json",
+      sha256: "b2491b803a1636cd72db757fc6860ee97c1d9fe76c15c78e83680c6afdbe7164",
+    },
   },
   {
     id: "band-filters",
@@ -310,19 +329,21 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/band-filters/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: ["ifshift_preserve"],
-    footprint: "Main · Tiny 2-byte fix · Works on all 6 modes",
+    footprint: "Main · 2-byte change targeting all six modes",
     summary: "Recalls receive filters and DSP settings by band when you switch bands or VFOs.",
     stock: "A band change or VFO swap can reset filter and noise reduction settings.",
     solution: "Recalls the saved settings for the band, including width, shift and DNR.",
     gesture: "In the simulator, set DNR on 40 m, change bands and return to 40 m.",
-    source: { type: "local", url: "./patches/band-filters.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/band-filters.patch.json",
+      sha256: "ba90458a75b6f377815e90c12e6038431c5a243ab106663884dc663ca963e53f",
+    },
   },
   {
     id: "softkey-pages",
@@ -334,8 +355,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/softkey-pages/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
@@ -348,7 +367,11 @@ export const PATCH_CATALOG = Object.freeze([
     solution: "The same three keys have two pages of assignments. Pressing [CLAR] by itself still controls the clarifier.",
     gesture: "Hold [F] and tap [CLAR]. PG2 and PG1 indicate which page you can switch to.",
     demoId: "softkey-flip",
-    source: { type: "local", url: "./patches/softkey-pages.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/softkey-pages.patch.json",
+      sha256: "7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10",
+    },
   },
   {
     id: "profiles",
@@ -360,8 +383,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/profiles/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
@@ -373,7 +394,11 @@ export const PATCH_CATALOG = Object.freeze([
     solution: "Recall them together. The four slots start empty; the SSB, CW, FT8 and USR labels aren’t presets.",
     gesture: "Press [F]+[QMB] to open the profile bar, turn MULTI to pick P1–P4, long-hold MULTI (~1 s) to save, or short-tap MULTI to load.",
     demoId: "profiles",
-    source: { type: "local", url: "./patches/profiles.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/profiles.patch.json",
+      sha256: "209abd84665ba8c71029cb2de1fefc58c69e191aeeac36eb431dc383605e787f",
+    },
   },
   {
     id: "data-wide-default",
@@ -385,8 +410,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/data-wide-default/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
@@ -397,7 +420,11 @@ export const PATCH_CATALOG = Object.freeze([
     stock: "Normal DATA width defaults to 500 Hz. Narrow mode defaults to 300 Hz.",
     solution: "Normal width defaults to 3000 Hz. Narrow mode stays at 300 Hz and manual width still spans 50–3000 Hz.",
     gesture: "Switch to DATA-U in the simulator and compare WDH on the two displays.",
-    source: { type: "local", url: "./patches/data-wide-default.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/data-wide-default.patch.json",
+      sha256: "cc31a1bc1333764c45a2356549e58912b9266f42e7fec732473e905b5bef639d",
+    },
   },
   {
     id: "quick-tune",
@@ -409,8 +436,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/quick-tune/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
@@ -423,7 +448,11 @@ export const PATCH_CATALOG = Object.freeze([
     gesture: "Simulator only: hold [F] and tap the single [A/B] VFO-swap key. Tap a key or turn the VFO to stop.",
     hardwareWarning: "Simulator only. Do not install firmware with Quick Tune on a radio. Peak RF power hasn’t been verified (#43).",
     demoId: "quick-tune",
-    source: { type: "local", url: "./patches/quick-tune.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/quick-tune.patch.json",
+      sha256: "f751de0d594212f2d48d57eb24db52f2bb9650a31dc404dc5d5ff025818f369b",
+    },
   },
   {
     id: "atas-tune",
@@ -435,8 +464,6 @@ export const PATCH_CATALOG = Object.freeze([
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/atas-tune/README.md`,
     boards: ["Main"],
-    status: "cpu",
-    statusLabel: "Simulator Tested",
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
@@ -448,9 +475,13 @@ export const PATCH_CATALOG = Object.freeze([
     solution: "The motor slows to short pulses near a match and can step back. The radio saves your SWR target.",
     gesture: "Set Menu 16-15 TUNER SELECT to ATAS in the simulator. Hold [F] and tap [V/M] to cycle targets.",
     demoId: "atas-tune",
-    source: { type: "local", url: "./patches/atas-tune.patch.json" },
+    source: {
+      type: "local",
+      url: "./patches/atas-tune.patch.json",
+      sha256: "8e761983271f700e3b5455f5d60265830415984c66e5806da60ab964f7cb6721",
+    },
   },
-]);
+].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.source.sha256) })));
 
 export const PATCH_BY_ID = Object.freeze(
   Object.fromEntries(PATCH_CATALOG.map((p) => [p.id, p]))
@@ -509,7 +540,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     name: "Individually radio-tested mods",
     shortLabel: "Radio-tested mods",
     badge: "Tested individually",
-    description: "Each mod was tested on a radio. That does not verify the combination.",
+    description: "Upstream tested these files individually. That does not verify the combination.",
     patchIds: [
       "voltmeter",
       "modekeys",
@@ -776,7 +807,7 @@ export async function fetchCatalogPatchEntry(patchId) {
     );
   }
   const rawBytes = new Uint8Array(await resp.arrayBuffer());
-  if (entry.source.sha256 && (await sha256Hex(rawBytes)) !== entry.source.sha256) {
+  if ((await sha256Hex(rawBytes)) !== entry.source.sha256) {
     throw new Error(`${entry.shortName}: patch SHA-256 mismatch`);
   }
   const doc = JSON.parse(new TextDecoder().decode(rawBytes));

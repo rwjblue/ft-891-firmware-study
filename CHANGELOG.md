@@ -6,6 +6,8 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Tie mod badges to exact patch files. Show [partial MAIN results](docs/bench-2026-12-12.md) for `key-bus`, `menu-favorites`, `softkey-pages` and `band-filters`, flag the inconclusive `idle-multi` check and distinguish the original `bandupdown` regression from the simulator-only revision.
+
 - Simplify the homepage and simulator setup, and distinguish a private radio backup from a firmware-only download in Web Flasher. Carry the `quick-tune` restriction through to download.
 - Compare stock and modified behavior side by side in each mod’s Details view. Cards now show the effect, test status and selection requirements without red and green paragraphs.
 - Browse mods with nothing preselected, then review the same choices in Web Flasher. Links in both directions carry the selection, and the review shows hardware restrictions before you choose firmware.

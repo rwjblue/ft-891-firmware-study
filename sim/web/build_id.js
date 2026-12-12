@@ -8,7 +8,8 @@
  */
 
 import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
-import { formatCheatSheetText } from "./mod_previews.js";
+import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
+import { patchEvidence } from "./patch_evidence.js";
 
 /**
  * Immutable append-only registry of historical v2 preset snapshots (codes 1..15).
@@ -680,7 +681,7 @@ export function buildArtifactManifest({
             id,
             name: entry.name,
             repo: entry.repo,
-            status: entry.status,
+            status: patchEvidence(id, meta?.sha256).status,
             docUrl: entry.docUrl,
             ...(meta?.version ? { version: meta.version } : {}),
             ...(meta?.sha256 ? { patchSha256: meta.sha256 } : {}),
@@ -837,7 +838,9 @@ export function buildFirmwareBundleFiles({
     ? boardsSummary.main?.embeddedBuildVersion || (boardsSummary.main ? false : null)
     : null;
 
+  const sheet = buildOperatorCheatSheet(modIds, hasPreparedBoards ? patchMetas : null);
   const cheatSheetText = formatCheatSheetText(modIds, {
+    sheet,
     buildCode: hasPreparedBoards ? code || "V01-10" : "",
     buildDate: date || "",
     shareUrl,
@@ -892,9 +895,7 @@ export function buildFirmwareBundleFiles({
   });
 
   const boardEntries = Object.entries(boardsSummary);
-  const hwWarnings = (hasPreparedBoards ? modIds : [])
-    .map((id) => PATCH_BY_ID[id])
-    .filter((m) => Boolean(m?.hardwareWarning));
+  const hwWarnings = hasPreparedBoards ? sheet.warnings : [];
 
   const formatCommitLines = () => {
     const out = [];
@@ -976,7 +977,7 @@ export function buildFirmwareBundleFiles({
           "",
           "HARDWARE RESTRICTIONS IN THIS STACK",
           "-----------------------------------",
-          ...hwWarnings.map((m) => `- ${m.shortName}: ${m.hardwareWarning}`),
+          ...hwWarnings.map((m) => `- ${m.modName}: ${m.text}`),
         ]
       : []),
     "",
@@ -998,7 +999,7 @@ export function buildFirmwareBundleFiles({
                       `- Catalog Mods (${manifest.mods.length}):`,
                       ...manifest.mods.map(
                         (m) =>
-                          `  * ${m.name || m.id} (${m.id}${m.version ? ` v${m.version}` : ""} · ${m.status || "unknown"})`
+                          `  * ${m.name || m.id} (${m.id}${m.version ? ` v${m.version}` : ""} · ${patchEvidence(m.id, m.patchSha256).statusLabel})`
                       ),
                     ]),
                 ...(customPatchNames.length > 0
