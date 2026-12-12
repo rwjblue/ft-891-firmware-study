@@ -27,6 +27,7 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "idle-multi",
     "key-bus",
     "menu-favorites",
+    "panel-relay",
     "profiles",
     "quick-tune",
     "softkey-pages",

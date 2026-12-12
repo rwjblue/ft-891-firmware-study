@@ -16,6 +16,7 @@ WEB_DIR = REPO_ROOT / "sim" / "web"
 BUNDLED_PATCHES = (
     "key-bus.patch.json",
     "menu-favorites.patch.json",
+    "panel-relay.patch.json",
     "softkey-pages.patch.json",
     "idle-multi.patch.json",
     "profiles.patch.json",

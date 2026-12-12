@@ -2269,6 +2269,17 @@ async function testBuildVersionDynamicEmbedding() {
 
 async function testPreparedBuildIdentity(syntheticMain) {
   const templateBytes = fs.readFileSync(path.join(__dirname, "patches/build-version.patch.json"));
+  const relayBytes = fs.readFileSync(path.join(__dirname, "patches/panel-relay.patch.json"));
+  const relay = JSON.parse(relayBytes);
+  assert.equal(relay.id, "panel-relay");
+  assert.equal(relay.version, "0.1");
+  assert.equal(await sha256Hex(relayBytes), "0494f2401e327fd75b14ab87aa080be7c3f3499f42e469434efc84c8049e611e");
+  assert.deepEqual(Object.keys(relay.targets), ["main"]);
+  assert.equal(relay.targets.main.base_sha256, STOCK_FINGERPRINTS.main.sha256);
+  assert.deepEqual(relay.targets.main.regions.map(r => [Number(r.offset), r.hex.length / 2]), [[0x26330, 4], [0x48000, 258]]);
+  assert.ok(!PATCH_CATALOG.some(p => p.id === relay.id));
+  assert.ok(parseFlashPageQuery("?mods=panel-relay").queryError);
+  assert.ok(![...DISTRIBUTION_PRESETS, ...FROZEN_V2_PRESETS].some(p => p.patchIds.includes(relay.id)));
   const stockPanel = new Uint8Array(FLASH_SIZE).fill(0xff);
   const stockDsp = new Uint8Array([1, 2, 3]);
   const stock = { stockMain: syntheticMain, stockPanel, stockDsp };
@@ -2283,11 +2294,15 @@ async function testPreparedBuildIdentity(syntheticMain) {
     }));
     patches[0].targets.panel = { regions: [{ offset: 42, hex: "11" }] };
     const prepared = await prepareFlashingImages(stock, patches, {
-      buildVersion: { ...info, modIds, templateBytes },
+      buildVersion: { ...info, modIds, templateBytes }, relayBytes,
     });
     const { main, panel, dsp } = prepared.boards;
     assert.equal(info.code, "0CC-000QW3");
-    assert.deepEqual(main.appliedPatches, [...modIds, "build-version"]);
+    assert.deepEqual(main.appliedPatches, [...modIds, "build-version", "panel-relay"]);
+    assert.equal(main.panelRelay.patchSha256, await sha256Hex(relayBytes));
+    assert.equal(main.panelRelay.version, "0.1");
+    assert.equal(main.panelRelay.status, "cpu");
+    assert.match(main.panelRelay.source, /6181e39bb35fe8e1921e1c1263e499fb6c731498\/patches\/panel-relay$/);
     assert.equal(main.embeddedBuildVersion.templateSha256, await sha256Hex(templateBytes));
     assert.equal(main.embeddedBuildVersion.templateVersion, "0.1");
     assert.equal(dec.decode(main.bytes.slice(0x43000, 0x4300a)), info.code);
@@ -2296,8 +2311,16 @@ async function testPreparedBuildIdentity(syntheticMain) {
     assert.equal(dec.decode(main.bytes.slice(0x43020, 0x430a0)), reply.padEnd(128, "\0"));
     assert.deepEqual(parseVsReply(reply).modIds, modIds);
     assert.equal(main.sha256, await sha256Hex(main.bytes));
-    // Same synthetic inputs and date with embedding enabled before #240.
-    assert.equal(main.sha256, "7c63093b55f771869c6cb2ebdcec87ca3383535917f639f9fdd479c38232825e");
+    // Reverse only the two relay regions. All other bytes, including identity,
+    // must still match the original embedded nine-mod synthetic fixture.
+    const control = main.bytes.slice();
+    for (const region of relay.targets.main.regions) {
+      const offset = Number(region.offset);
+      const bytes = Buffer.from(region.hex, "hex");
+      assert.ok(bytes.equals(main.bytes.slice(offset, offset + bytes.length)));
+      control.fill(0xff, offset, offset + bytes.length);
+    }
+    assert.equal(await sha256Hex(control), "7c63093b55f771869c6cb2ebdcec87ca3383535917f639f9fdd479c38232825e");
     const expectedPanel = stockPanel.slice();
     expectedPanel[42] = 0x11;
     assert.deepEqual(panel.bytes, expectedPanel);
@@ -2312,6 +2335,13 @@ async function testPreparedBuildIdentity(syntheticMain) {
     assert.deepEqual(zip.get(record.file), main.bytes);
     assert.equal(record.resultSha256, main.sha256);
     assert.deepEqual(record.embeddedBuildVersion, main.embeddedBuildVersion);
+    assert.deepEqual(record.panelRelay, main.panelRelay);
+    assert.deepEqual(zip.get(manifest.boards.panel.file), panel.bytes);
+    assert.deepEqual(zip.get(manifest.boards.dsp.file), dsp.bytes);
+    assert.deepEqual(manifest.flashingPlan.requiredBoards, ["main", "panel"]);
+    const completed = { ...selection, prepared, lastCompletedBoard: "main", lastCompletedKind: "flashed",
+      boardWriteStatus: { main: { status: "flashed", sha256: main.sha256, required: true, readback: true } } };
+    assert.equal(flashResult(completed, plan.requiredBoards).next, "panel");
     assert.deepEqual(manifest.mods.map(m => m.id), modIds);
     assert.equal(manifest.flashingPlan.steps[0].action, "patch");
     assert.equal(manifest.buildCode, info.code);
@@ -2320,10 +2350,22 @@ async function testPreparedBuildIdentity(syntheticMain) {
   const custom = { id: "local", targets: { Main: { regions: [{ offset: 10, hex: "01" }] } } };
   const buildVersion = { ...encodeBuildCode({ date, custom: true }), templateBytes };
   const stale = { ...buildVersion };
-  const pending = prepareFlashingImages(stock, [custom], { buildVersion: stale });
+  const transient = new Uint8Array(relayBytes);
+  const pending = prepareFlashingImages(stock, [custom], { buildVersion: stale, relayBytes: transient });
   stale.code = "";
+  transient.fill(0);
   const patched = await pending;
   assert.equal(patched.boards.main.bytes[10], 1);
+  assert.equal(patched.boards.main.panelRelay.version, "0.1");
+  const options = { buildVersion, relayBytes };
+  for (const bad of [undefined, null, relay, templateBytes, relayBytes.subarray(1)]) {
+    await assert.rejects(prepareFlashingImages(stock, [custom], { buildVersion, relayBytes: bad }), /verified panel-relay/);
+  }
+  for (const spoof of [relay, { ...custom, id: " Panel_Relay " }, { ...custom, name: "PANEL-RELAY" }]) {
+    await assert.rejects(prepareFlashingImages(stock, [spoof], options), /reserved/);
+  }
+  await assert.rejects(prepareFlashingImages(stock, [{ ...relay, id: "renamed" }], options), /collision/);
+  await assert.rejects(prepareFlashingImages(stock, [{ ...custom, conflicts: ["panel-relay"] }], options), /conflict/);
   assert.equal(patched.boards.main.embeddedBuildVersion.vsReply, "VS2026-12-12,0000000,0CC-800000,custom;");
   // A syntactically valid MAIN template with the VS hook missing is unsafe.
   const broken = JSON.parse(templateBytes);
@@ -2342,31 +2384,33 @@ async function testPreparedBuildIdentity(syntheticMain) {
     await assert.rejects(prepareFlashingImages(stock, [{ ...custom, ...spoof }], { buildVersion }), /reserved/);
   }
   await assert.rejects(prepareFlashingImages(stock, [custom, JSON.parse(templateBytes)], { buildVersion }), /reserved/);
-  await assert.rejects(prepareFlashingImages(stock, [{ ...custom, conflicts: ["build-version"] }], { buildVersion }), /conflict/);
-  for (const offset of [0x19570, 0x43000, 0x43011, 0x43020, 0x430a0]) {
+  await assert.rejects(prepareFlashingImages(stock, [{ ...custom, conflicts: ["build-version"] }], options), /conflict/);
+  for (const offset of [0x19570, 0x43000, 0x43011, 0x43020, 0x430a0, 0x26330, 0x26333, 0x48000, 0x48101]) {
     const collision = { targets: { MAIN: { regions: [{ offset, hex: "00" }] } } };
-    await assert.rejects(prepareFlashingImages(stock, [collision], { buildVersion }), /collision/);
+    await assert.rejects(prepareFlashingImages(stock, [collision], options), /collision/);
   }
 
   // Use an ordinary (unmocked) input for stock and non-MAIN operations.
   const unchanged = { ...stock, stockMain: syntheticMain.slice() };
-  await assert.rejects(prepareFlashingImages(unchanged, [custom], { buildVersion }), /base_sha256 mismatch/);
+  await assert.rejects(prepareFlashingImages(unchanged, [custom], options), /base_sha256 mismatch/);
   // Even a stale identity request cannot mark stock or add MAIN to another board's plan.
-  const restore = await prepareFlashingImages(unchanged, [], { buildVersion });
+  const restore = await prepareFlashingImages(unchanged, [], options);
   for (const b of Object.values(restore.boards)) {
     assert.equal(b.sha256, b.baseSha256);
     assert.equal(b.modified, false);
   }
   assert.equal(restore.boards.main.embeddedBuildVersion, null);
+  assert.equal(restore.boards.main.panelRelay, null);
   for (const board of ["panel", "dsp"]) {
     const doc = { targets: { [board]: { regions: [{ offset: 1, hex: "42" }] } } };
     if (board === "panel") doc.targets.main = { regions: [] };
     const selection = { customPatches: [{ doc }], embedBuildVersion: true };
     assert.deepEqual(computeFlashingPlan(selection).requiredBoards, [board]);
-    const prepared = await prepareFlashingImages(unchanged, [doc], { buildVersion });
+    const prepared = await prepareFlashingImages(unchanged, [doc], options);
     assert.deepEqual(computeFlashingPlan({ ...selection, prepared }).requiredBoards, [board]);
     assert.deepEqual(prepared.boards.main.bytes, syntheticMain);
     assert.equal(prepared.boards.main.embeddedBuildVersion, null);
+    assert.equal(prepared.boards.main.panelRelay, null);
     const single = await prepareFlashingImages({ stockPanel, stockDsp }, [doc]);
     assert.equal(single.boards.main, null);
     assert.equal(single.boards[board].modified, true);
@@ -2375,9 +2419,9 @@ async function testPreparedBuildIdentity(syntheticMain) {
   const wide = JSON.parse(fs.readFileSync(path.join(__dirname, "patches/data-wide-default.patch.json")));
   const mixed = encodeBuildCode({ date, modIds: [wide.id], custom: true, commit: "a7f2" });
   const result = await prepareFlashingImages(stock, [wide, custom], {
-    buildVersion: { ...mixed, commit: "a7f2", templateBytes },
+    buildVersion: { ...mixed, commit: "a7f2", templateBytes }, relayBytes,
   });
-  assert.deepEqual(result.boards.main.appliedPatches, [wide.id, custom.id, "build-version"]);
+  assert.deepEqual(result.boards.main.appliedPatches, [wide.id, custom.id, "build-version", "panel-relay"]);
   assert.equal(dec.decode(result.boards.main.bytes.slice(0x43011, 0x43020)), mixed.extendedCode);
   assert.equal(result.boards.main.embeddedBuildVersion.vsReply, `VS${date},a7f2,${mixed.code},data-wide-default,custom;`);
 

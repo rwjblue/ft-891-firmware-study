@@ -21,6 +21,12 @@ or invalid identity inputs stop preparation. The manifest records the
 template and filled strings under `boards.main.embeddedBuildVersion`,
 not as a selectable mod or another catalog bit.
 
+The [automatic PANEL relay](panel-relay-build.md) in new modified MAIN
+images also has no selection bit. Its version, patch SHA-256 and source
+appear under `boards.main.panelRelay`. Older files can have the **same**
+code and no relay. Neither the code nor a manifest identifies the relay
+currently forwarding a PANEL exchange.
+
 All codes use **Crockford Base32** (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, 5 bits per
 character) so they render crisply in PANEL `01-01`'s 6 px monochrome LCD font without
 ambiguous `I`, `L`, `O`, or `U` characters. Decoders normalize lowercase to uppercase

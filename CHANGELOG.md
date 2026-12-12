@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Include `panel-relay` 0.1 automatically in new modified MAIN builds. [Compare exact files](docs/panel-relay-build.md) even when the build code matches. Simulator only. No change to stock restores or PANEL verification. [#244](https://github.com/rwjblue/ft-891-firmware-study/issues/244)
 - Bundle [`softkey-pages` 0.3](https://github.com/rwjblue/ft-891-patches/issues/71). Confirm a numbered row on any plain key without replacing Shift. With `menu-favorites` 0.3, tap to adjust HF power. Simulator only.
 - Bundle [`menu-favorites` 0.3](https://github.com/rwjblue/ft-891-patches/pull/82). Recall 16-01 or 16-03 on RX and turn MULTI to adjust the displayed watt setting. Simulator only; the [partial radio check](docs/bench-2026-12-12.md) was on 0.2.
 - Open regular and shared Web Flasher links in Dry Run with the same board controls. Show the normal-mode CAT prerequisite before setup, without a special URL. [#238](https://github.com/rwjblue/ft-891-firmware-study/issues/238)

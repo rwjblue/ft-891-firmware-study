@@ -1,0 +1,88 @@
+// Private, offline Web Flasher A/B. No image outputs, downloads or device I/O.
+// A local pinned 891flash patches/ directory adds the nine-mod comparison.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { decodeBuildCode, encodeBuildCode, parseVsReply, spliceBuildVersionSlots } from "../web/build_id.js";
+import { PATCH_BY_ID } from "../web/catalog.js";
+import { computeFlashingPlan } from "../web/flash_ui.js";
+import { applyPatchJsonStack, prepareFlashingImages, sha256Hex } from "../web/patcher.js";
+import { extractYaesuFirmwareZip } from "../web/sfl_zip.js";
+import { bootAndVerifySlot, catQuery } from "./verify_stock_wasm.mjs";
+
+const date = "2026-12-12";
+const web = new URL("../web/", import.meta.url);
+const asset = name => fs.readFileSync(new URL(name, web));
+
+async function compare(stock, ids, community, custom = false) {
+  const docs = [];
+  for (const id of ids) {
+    const { source } = PATCH_BY_ID[id];
+    const bytes = source.type === "local" ? asset(source.url) : fs.readFileSync(path.join(community, path.basename(source.url)));
+    assert.equal(await sha256Hex(bytes), source.sha256, id);
+    docs.push({ id, ...JSON.parse(bytes) });
+  }
+  // Also exercise a local upload of the same MAIN-only patch, not a catalog selection.
+  const modIds = custom ? [] : ids;
+  const info = encodeBuildCode({ date, modIds, custom });
+  const templateBytes = asset("patches/build-version.patch.json");
+  const relayBytes = asset("patches/panel-relay.patch.json");
+  const buildVersion = { ...info, modIds, custom, templateBytes };
+  const prepared = await prepareFlashingImages(stock, docs, { buildVersion, relayBytes });
+  const { main, panel, dsp } = prepared.boards;
+  const plan = computeFlashingPlan({ selectedIds: modIds, prepared });
+  assert.deepEqual(plan.requiredBoards, panel.modified ? ["main", "panel"] : ["main"]);
+  assert.equal(main.appliedPatches.filter(id => id === "panel-relay").length, 1);
+  assert.equal(main.appliedPatches.filter(id => id === "build-version").length, 1);
+  assert.equal(await sha256Hex(main.bytes), main.sha256);
+  assert.equal(await sha256Hex(main.bytes.slice(0x26330, 0x26334)),
+    "ba9be272abb9ce8208653909467a39b0ce3b8c21159eeb3bb74a4226093d7af1");
+  assert.equal(await sha256Hex(main.bytes.slice(0x48000, 0x48102)),
+    "13f34efba6dc084b6b441ca01e0666b63662700f66990f7f5ea3716f92c86af6");
+
+  // Reproduce the previous builder with the low-level applier. There is no
+  // production switch to omit the relay. Identity must match byte for byte.
+  const before = await applyPatchJsonStack(stock.stockMain, stock.stockPanel,
+    [...docs, JSON.parse(templateBytes)]);
+  spliceBuildVersionSlots(before.mainBytes, buildVersion);
+  const expected = before.mainBytes.slice();
+  for (const [start, end] of [[0x26330, 0x26334], [0x48000, 0x48102]]) {
+    assert.ok(Buffer.from(expected.subarray(start, end)).equals(stock.stockMain.subarray(start, end)), "occupied relay region");
+    expected.set(main.bytes.subarray(start, end), start);
+  }
+  assert.ok(Buffer.from(main.bytes).equals(expected), "unexpected MAIN delta");
+  assert.ok(Buffer.from(panel.bytes).equals(before.panelBytes), "PANEL changed");
+  assert.ok(Buffer.from(dsp.bytes).equals(stock.stockDsp), "DSP changed");
+  assert.deepEqual(parseVsReply(main.embeddedBuildVersion.vsReply).modIds, modIds);
+  console.log(`${date} ${info.code} MAIN ${await sha256Hex(before.mainBytes)} -> ${main.sha256} PANEL ${panel.sha256} DSP ${dsp.sha256}`);
+  // Exercise the matched pair and the intermediate MAIN-first configuration.
+  for (const [label, image, display] of [
+    ["before", before.mainBytes, stock.stockPanel], ["after", main.bytes, stock.stockPanel],
+    ...(panel.modified ? [["paired", main.bytes, panel.bytes]] : []),
+  ]) {
+    const { instance: { exports: w } } = await WebAssembly.instantiate(asset("ft891sim.wasm"));
+    bootAndVerifySlot(w, new Uint8Array(w.memory.buffer), 0, `${info.code} ${label}`, image, display);
+    assert.equal(catQuery(w, 0, "VS;", 1000), main.embeddedBuildVersion.vsReply);
+  }
+  return [before.mainBytes, main.bytes];
+}
+
+export async function verifyRelayBuild(zip, community) {
+  const raw = new Uint8Array(fs.readFileSync(zip));
+  assert.equal(await sha256Hex(raw), "24086acc014696e8641467b49657729b04eba60d59e05c4b37e23984a9bdaebc");
+  const { mainBytes, panelBytes, dspBytes } = await extractYaesuFirmwareZip(raw);
+  const stock = { stockMain: mainBytes, stockPanel: panelBytes, stockDsp: dspBytes };
+  const restore = await prepareFlashingImages(stock);
+  for (const b of Object.values(restore.boards)) assert.equal(b.sha256, b.baseSha256);
+  const pairs = { single: await compare(stock, ["data-wide-default"]) };
+  if (community) {
+    pairs.pota = await compare(stock, decodeBuildCode("0CC-000QW3").modIds, community);
+    pairs.custom = await compare(stock, ["data-wide-default"], community, true);
+  }
+  return pairs;
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  await verifyRelayBuild(process.argv[2], process.argv[3]);
+}

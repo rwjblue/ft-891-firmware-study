@@ -635,6 +635,19 @@ export function buildShareUrl(
   return url.toString();
 }
 
+// Keep the standalone receipt and the one inside the ZIP identical per board.
+export function boardManifestEntry(b) {
+  return {
+    size: b.bytes.length,
+    baseSha256: b.baseSha256,
+    resultSha256: b.sha256,
+    modified: Boolean(b.modified),
+    appliedPatches: b.appliedPatches || [],
+    ...(b.embeddedBuildVersion ? { embeddedBuildVersion: b.embeddedBuildVersion } : {}),
+    ...(b.panelRelay ? { panelRelay: b.panelRelay } : {}),
+  };
+}
+
 /**
  * Build a downloadable JSON receipt / manifest for a prepared firmware artifact.
  */
@@ -745,15 +758,7 @@ export function buildFirmwareBundleFiles({
     const ext = boardKey === "dsp" ? "dat" : "bin";
     const relPath = `firmware/ft891-${boardKey}-${tag}.${ext}`;
     files.push({ name: relPath, data: b.bytes });
-    boardsSummary[boardKey] = {
-      file: relPath,
-      size: b.bytes.length,
-      baseSha256: b.baseSha256,
-      resultSha256: b.sha256,
-      modified: Boolean(b.modified),
-      appliedPatches: b.appliedPatches || [],
-      ...(b.embeddedBuildVersion ? { embeddedBuildVersion: b.embeddedBuildVersion } : {}),
-    };
+    boardsSummary[boardKey] = { file: relPath, ...boardManifestEntry(b) };
   }
 
   let radioBackupSummary = null;

@@ -1,0 +1,29 @@
+{
+  "id": "panel-relay",
+  "name": "FT-891 Buffered PANEL Update Relay (experimental MAIN only)",
+  "version": "0.1",
+  "note": "Opt-in MAIN 01-10 relay experiment. Two bounded queues; 516 bytes of stack only in update mode. No PANEL changes. Simulator evidence only, not approval to write PANEL.",
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x26330",
+          "hex": "5a048000"
+        },
+        {
+          "offset": "0x48000",
+          "hex": "7a3f02041a80010069f05e000fc25e02c7bc6a2200fffe940c2aea38586000da7362472c1a806e7800000c890a096e7100011c19587000c20af06a2a00fffe956a3800fffe9472606e8a00046ef900006a3000fff6047370472a1a806e7800016e7100001c18471c0c890a090af06e0a00046aaa00fff6036a3800fff60472706ef900016a2200fff6040c2aea38586000687362472c1a806e7800020c890a096e7100031c19587000500af06a2a00fff6056a3800fff60472606e8a01046ef900026a3000fffe947370472a1a806e7800036e7100021c18471c0c890a090af06e0a01046aaa00fffe936a3800fffe9472706ef900035800ff107a1f02045a0263e8"
+        }
+      ]
+    }
+  }
+}

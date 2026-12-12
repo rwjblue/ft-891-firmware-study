@@ -8,6 +8,9 @@ fixed 32-byte limit nor the physical cause has been established. Full
 verification and physical qualification remain open in
 [#215](https://github.com/rwjblue/ft-891-firmware-study/issues/215).
 
+New modified MAIN builds include the [buffered relay](panel-relay-build.md).
+This changes the image, not the evidence for any running radio.
+
 ## Interim hosted policy
 
 Writes are off by default. The [pinned browser engine](../data/891flash-web.toml)
