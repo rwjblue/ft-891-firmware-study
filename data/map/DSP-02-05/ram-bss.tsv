@@ -30,8 +30,8 @@ address	size	kind	name	evidence	source	note
 0x11835d94	4	ram	dsp_agc_pwm_filtered	stock-binary	docs/dsp.md	Float smoothed AGC control value computed in dsp_agc_pwm_output (B14 + 0x6c).
 0x11835d98	4	ram	dsp_agc_attack_coeff	stock-binary	docs/dsp.md	Float RX AGC attack time-constant coefficient updated in dsp_agc_update (B14 + 0x70).
 0x11835d9c	4	ram	dsp_agc_decay_coeff	stock-binary	docs/dsp.md	Float RX AGC decay time-constant coefficient updated in dsp_agc_update (B14 + 0x74).
-0x11835da0	2	ram	dsp_smeter_last_value	stock-binary	docs/dsp.md	16-bit cached S-meter value latched from dsp_reg_smeter in dsp_smeter_update (B14 + 0x78).
-0x11835da2	2	ram	dsp_tx_comp_meter_avg_cnt	stock-binary	docs/dsp.md	16-bit TX speech-processor COMP meter sample counter in dsp_tx_proc_meter_update (B14 + 0x7a).
+0x11835da0	2	ram	dsp_smeter_last_value	cpu	tools/check_dsp_execution.py	Receives the same packed word as slot 0x21 on a successful update. Scope-active and zero-input exits leave both words alone.
+0x11835da2	2	ram	dsp_tx_comp_meter_avg_cnt	cpu	tools/check_dsp_execution.py	Poll counter, not a sum. Starting from zero it steps through 1..4, then resets to 0 when the held COMP value refreshes.
 0x11835dc4	4	ram	dsp_tx_mod_fm_aux_state	stock-binary	docs/dsp.md	32-bit FM TX modulator auxiliary state word zeroed in dsp_tx_mod_fm_init (B14 + 0x9c).
 0x11835dcc	4	ram	dsp_tx_mod_fm_cached_dev	stock-binary	docs/dsp.md	Cached dsp_reg_fm_tx_dev value checked in dsp_tx_mod_fm_run (zeroed in dsp_tx_mod_fm_init; B14 + 0xa4).
 0x11835dd0	4	ram	dsp_tx_mod_fm_dev_gain	stock-binary	docs/dsp.md	Float FM TX deviation gain updated in dsp_tx_mod_fm_run (zeroed in dsp_tx_mod_fm_init; B14 + 0xa8).
@@ -70,7 +70,7 @@ address	size	kind	name	evidence	source	note
 0x11835e62	2	ram	dsp_spi1_rx_word_b	stock-binary	docs/dsp.md	16-bit SPI1 sample word B latched in dsp_isr_int7 (B14 + 0x13a).
 0x11835e64	4	ram	dsp_spi1_sample_idx	stock-binary	docs/dsp.md	16-slot SPI1 sample ring index (+1 & 0xf) reset in dsp_spi1_init and stepped in dsp_isr_int7 (B14 + 0x13c).
 0x11835e68	4	ram	dsp_spi1_agc_level_float	stock-binary	docs/dsp.md	Float AGC/RSSI level updated in dsp_isr_int7, cleared in dsp_spi1_init/dsp_agc_state_reset, and read in dsp_agc_update (B14 + 0x140).
-0x11835e6c	2	ram	dsp_spi1_sample_ready	stock-binary	docs/dsp.md	16-bit SPI1 sample-ready flag toggled in dsp_isr_int7 and polled by dsp_smeter_update (B14 + 0x144).
+0x11835e6c	2	ram	dsp_spi1_sample_ready	cpu	tools/check_dsp_execution.py	A zero flag forces the S-meter low byte to 0xff on the update path. A supplied 0x8000 allows the computed level. SPI1 producer not run in this check.
 0x11835e6e	2	ram	dsp_rx_demod_am_delay_idx	stock-binary	docs/dsp.md	16-bit AM RX demodulator circular buffer index reset in dsp_rx_demod_am_init and stepped in dsp_rx_demod_am_run (B14 + 0x146).
 0x11835e70	4	ram	dsp_auto_notch_leak_factor	stock-binary	docs/dsp.md	Float Auto Notch (DNF) LMS leakage factor (0x3f7ffff8 or 0x3dcccccd) shared by dsp_auto_notch_adapt/filter/run/update (B14 + 0x148).
 0x11835e74	2	ram	dsp_auto_notch_frame_cnt	stock-binary	docs/dsp.md	16-bit Auto Notch (DNF) adaptation frame counter incremented in dsp_auto_notch_run (B14 + 0x14c).

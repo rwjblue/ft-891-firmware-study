@@ -92,6 +92,16 @@ public class C674xProbe extends GhidraScript {
                 new TimerTrial(trial, timers).run(timerInit, tick, seed, early);
             }
         }
+        var smeter = compileMeter(SMETER);
+        var comp = compileMeter(COMP);
+        var meters = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+            runUart(init, trial.state, 1);
+            runUart(rings, trial.state, 2);
+            new MeterTrial(trial, smeter, comp, meters).run(seed);
+        }
+        Files.write(Path.of(args[5]), meters.toByteArray());
         Files.write(Path.of(args[4]), timers.toByteArray());
         Files.write(Path.of(args[3]), interrupts.toByteArray());
         Files.write(Path.of(args[2]), commands.toByteArray());
@@ -212,6 +222,7 @@ public class C674xProbe extends GhidraScript {
         private final ByteArrayOutputStream ports = new ByteArrayOutputStream();
         private final BytesPcodeExecutorState state;
         private final C6000PipelineCompiler.Result task, restore;
+        private MeterTrial meters;
         private final ByteArrayOutputStream result;
 
         CommandTrial(int seed, C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
@@ -335,6 +346,7 @@ public class C674xProbe extends GhidraScript {
                 if (pc == SMETER || pc == COMP) {
                     if (meter != 0 || pushes != 0) throw new IllegalStateException("Unexpected meter call");
                     meter = pc == SMETER ? 0x21 : 0x25;
+                    if (meters != null) meters.execute(pc);
                 }
                 if (pc == RESTORE) {
                     // CALLP's five idle cycles leave no pending loads/stores.
@@ -350,6 +362,155 @@ public class C674xProbe extends GhidraScript {
                 cpu.step(frame, library);
             }
             throw new IllegalStateException("Task did not reach the restore helper");
+        }
+    }
+
+    private static final int LOG10 = 0x118154a0, FIX = 0x11816e00;
+    private static final int S_SLOT = BANK + 0x42, COMP_SLOT = BANK + 0x4a;
+    private static final int LEVEL = 0x11832fd6, CACHE = 0x11835da0, COUNT = CACHE + 2;
+    private static final int GAIN = 0x11832b74, HELD = 0x11832b80;
+
+    private C6000PipelineCompiler.Result compileMeter(int entry) throws Exception {
+        boolean rx = entry == SMETER;
+        var body = new AddressSet(toAddr(entry), toAddr(rx ? 0x11808193 : 0x1180a043));
+        if (rx) {
+            body.add(toAddr(0x1180e08c), toAddr(0x1180e09f)); // Scope check
+            body.add(toAddr(FIX), toAddr(0x11816e7b));
+        }
+        // The scheduler refuses a changing repeated MPYDP source inside
+        // log10f. Substitute only this helper in the disposable import.
+        var memory = currentProgram.getMemory();
+        var at = toAddr(LOG10);
+        var header = at.add(28);
+        int word = memory.getInt(at), packet = memory.getInt(header);
+        try {
+            memory.setInt(header, 0);
+            memory.setInt(at, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+            body.add(at, at.add(3));
+            return compileRoutine(entry, body);
+        } finally {
+            memory.setInt(at, word);
+            memory.setInt(header, packet);
+        }
+    }
+
+    private class MeterTrial {
+        private final CommandTrial parser;
+        private final BytesPcodeExecutorState state;
+        private final C6000PipelineCompiler.Result smeter, comp;
+        private final ByteArrayOutputStream result;
+        private int called, logArg, fixArg;
+
+        MeterTrial(CommandTrial parser, C6000PipelineCompiler.Result smeter,
+                C6000PipelineCompiler.Result comp, ByteArrayOutputStream result) {
+            this.parser = parser;
+            this.state = parser.state;
+            this.smeter = smeter;
+            this.comp = comp;
+            this.result = result;
+            parser.meters = this;
+            parser.allowed.add(toAddr(SP - 64), toAddr(SP - 53));
+            for (int addr : new int[]{LEVEL, CACHE, COUNT}) parser.allowed.add(toAddr(addr), toAddr(addr + 1));
+            for (int addr : new int[]{GAIN, HELD}) parser.allowed.add(toAddr(addr), toAddr(addr + 3));
+        }
+
+        // CALLP has drained the caller. Execute the meter at the parser's
+        // existing stub boundary, then let its return thunk resume the task.
+        void execute(int entry) throws Exception {
+            var schedule = entry == SMETER ? smeter : comp;
+            var link = currentProgram.getRegister("B3").getAddress();
+            var sp = currentProgram.getRegister("B15").getAddress();
+            var arg = currentProgram.getRegister("A4").getAddress();
+            int resume = state.inspectInt(link);
+            var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
+            called = entry == SMETER ? 0x21 : 0x25;
+            for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+                long pc = schedule.cycleStarts().getOrDefault(frame.index(), -1L);
+                if (pc == LOG10) {
+                    if (logArg != -1) throw new IllegalStateException("Extra log call");
+                    logArg = state.inspectInt(arg);
+                    float value = Float.intBitsToFloat(logArg);
+                    if (!(value > 0) || !Float.isFinite(value)) throw new IllegalStateException("Bad log input");
+                    state.setInt(arg, Float.floatToRawIntBits((float)StrictMath.log10(value)));
+                }
+                if (pc == FIX) {
+                    if (fixArg != -1) throw new IllegalStateException("Extra conversion call");
+                    fixArg = state.inspectInt(arg);
+                }
+                cpu.step(frame, library);
+            }
+            if (!frame.isBranch() || state.inspectInt(link) != resume || state.inspectInt(sp) != SP - 56 ||
+                state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != resume) {
+                throw new IllegalStateException("Unexpected meter return");
+            }
+        }
+
+        private void poll(int op) throws Exception {
+            called = 0;
+            logArg = fixArg = -1; // Distinct from every finite test input.
+            parser.feed(op);
+            int slot = parser.touchedSlot();
+            if (slot != -1 && slot != called) {
+                throw new IllegalStateException("Unexpected meter slot");
+            }
+            result.write(called);
+            for (int arg : new int[]{logArg, fixArg}) {
+                for (int i = 0; i < 4; i++) result.write(arg >>> (8 * i));
+            }
+            int mask = 0;
+            for (int addr : new int[]{S_SLOT, LEVEL, CACHE, COMP_SLOT, COUNT, GAIN, HELD}) {
+                int size = addr == GAIN || addr == HELD ? 4 : 2;
+                var start = toAddr(addr);
+                var end = start.add(size - 1);
+                boolean written = parser.writes.contains(start, end);
+                if (!written && parser.writes.intersects(start, end)) throw new IllegalStateException("Partial meter store");
+                mask = (mask << 1) | (written ? 1 : 0);
+                result.writeBytes(state.inspectConcrete(start, size));
+            }
+            result.write(mask);
+            result.write(parser.ports.size());
+            parser.ports.writeTo(result);
+        }
+
+        void run(int seed) throws Exception {
+            for (String name : List.of("CSR", "FADCR", "FAUCR", "FMCR")) {
+                state.setInt(currentProgram.getRegister(name).getAddress(), 0);
+            }
+            state.setInt(toAddr(LSR), 0x20);
+            parser.feed(0xf0);
+            for (int addr : new int[]{S_SLOT, LEVEL, CACHE, COMP_SLOT}) state.setShort(toAddr(addr), (short)0x7755);
+            state.setShort(toAddr(CACHE), (short)0x66aa);
+            state.setShort(toAddr(COUNT), (short)0);
+            state.setInt(toAddr(GAIN), Float.floatToRawIntBits(0.25f));
+            state.setInt(toAddr(HELD), Float.floatToRawIntBits(3.75f));
+            // Scope and zero-input exits must not fetch the other AGC fields.
+            state.setShort(toAddr(0x118329d2), (short)0x8000);
+            poll(0xa1);
+            state.setShort(toAddr(0x118329d2), (short)0);
+            state.setInt(toAddr(0x11832fe8), 0);
+            poll(0xa1);
+            state.setShort(toAddr(0x11832fd4), (short)(seed == 0 ? 0x1234 : 0x56ab));
+            state.setInt(toAddr(0x11832fb0), Float.floatToRawIntBits(2));
+            state.setInt(toAddr(0x11832fc0), Float.floatToRawIntBits(50.75f));
+            state.setInt(toAddr(0x11832fe8), Float.floatToRawIntBits(0.5f));
+            state.setShort(toAddr(0x11835e6c), (short)0);
+            poll(0xa1);
+            state.setShort(toAddr(0x11835e6c), (short)0x8000);
+            for (float x : new float[]{0.5f, 5, 50, 500, 0.005f}) {
+                state.setInt(toAddr(0x11832fe8), Float.floatToRawIntBits(x));
+                poll(0xa1);
+            }
+            state.setInt(toAddr(0x11832fe8), Float.floatToRawIntBits(0.5f));
+            for (int i = -1; i <= 256; i++) {
+                state.setInt(toAddr(0x11832fc0), Float.floatToRawIntBits(i * 0.5f + 0.125f));
+                poll(0xa1);
+            }
+            for (float value : new float[]{0.25f, 1, 0, 0.005f, 0.01f, 0.1f, 10}) {
+                state.setInt(toAddr(GAIN), Float.floatToRawIntBits(value));
+                for (int i = 0; i < 5; i++) poll(0xa5);
+            }
         }
     }
 

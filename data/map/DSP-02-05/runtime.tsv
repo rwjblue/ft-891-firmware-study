@@ -24,7 +24,7 @@ address	size	kind	name	evidence	source	note
 0x118165c0		code	dsp_exit	stock-binary	docs/dsp.md	TI C6000 C runtime exit(): runs cleanup hooks and halts if dsp_main ever returns.
 0x11816780		code	dsp_memset	stock-binary	docs/dsp.md	TI C6000 C runtime memset(dst, byte, len) (14 callers).
 0x11816860		code	dsp_pinmux_gpio_init	stock-binary	docs/dsp.md	Configures SYSCFG PINMUX0..17 and GPIO bank 0/1 and 6/7 directions during boot.
-0x11816e00		code	c6xabi_fixfi	stock-binary	docs/dsp.md	TI C6000 floating-point to signed 32-bit integer conversion helper.
+0x11816e00		code	c6xabi_fixfi	cpu	tools/check_dsp_execution.py	Stock float-to-integer helper in RX meter update. The probe checks its input and the resulting packed level across fractional values and both edges of the byte range.
 0x11816f80		code	c6xabi_modff	stock-binary	docs/dsp.md	TI C6000 RTS single-precision modff(x, &intpart) helper called by sinf, cosf, tanf, roundf, and truncf.
 0x11816fe0		code	c6xabi_divf	stock-binary	docs/dsp.md	TI C6000 single-precision float division helper (13 callers).
 0x11817100		code	dsp_args_main	stock-binary	docs/dsp.md	TI C6000 C runtime _args_main trampoline invoking dsp_main(0, 0) at 0x11815000.
