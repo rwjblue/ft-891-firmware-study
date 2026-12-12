@@ -91,6 +91,7 @@ import {
   computeFlashingPlan,
   describeBoardTransition,
   formatExpectedDigest,
+  groupFlashModsByEvidence,
   invalidateRadioVersionsForBoard,
   isExperimentalFlashingEnabled,
   mergeRadioVersionsSnapshot,
@@ -1481,10 +1482,21 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(fromStock.missingCustomPatch, false);
   assert.equal(fromStock.selectedIds.size, 0);
 
-  // Mod classification separates radio-tested vs lab mods
-  const classified = classifySelectedMods(["voltmeter", "atas-tune"]);
+  // Mod classification & evidence grouping keeps untested mods distinct from simulator-tested mods
+  const classified = classifySelectedMods(["voltmeter", "atas-tune", "scope"]);
   assert.deepEqual(classified.radioTested.map((m) => m.id), ["voltmeter"]);
-  assert.deepEqual(classified.labMods.map((m) => m.id), ["atas-tune"]);
+  assert.deepEqual(classified.simTested.map((m) => m.id), ["atas-tune"]);
+  assert.deepEqual(classified.untested.map((m) => m.id), ["scope"]);
+  assert.deepEqual(classified.labMods.map((m) => m.id), ["atas-tune", "scope"]);
+
+  const evidenceGroups = groupFlashModsByEvidence(PATCH_CATALOG);
+  const benchGroup = evidenceGroups.find((g) => g.id === "bench");
+  const cpuGroup = evidenceGroups.find((g) => g.id === "cpu");
+  const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
+  assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
+  assert.ok(cpuGroup && cpuGroup.items.some((m) => m.id === "key-bus"));
+  assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
+  assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
 
   // Default on-radio build-version embedding is ON for all patched builds and OFF for stock
   const francoProven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
@@ -1524,6 +1536,34 @@ async function testFlashUiGateAndHelpers() {
   const badPreset = parseFlashPageQuery("?preset=unknown_preset");
   assert.ok(badPreset.queryError.length > 0);
 
+  // Unknown catalog bit (bit 17 -> 0CB-004000) must surface queryError instead of silently falling back to stock
+  const unknownBitQuery = parseFlashPageQuery("?code=0CB-004000");
+  assert.ok(unknownBitQuery.queryError.length > 0);
+  assert.match(unknownBitQuery.queryError, /unrecognized mod bit/i);
+
+  // Immutable activeOp prevents live UI checkbox/target changes from mutating busy label,
+  // and unresolved uncertain write blocks BOTH dryRun and live writes.
+  const inFlightBtn = resolveFlashButtonState({
+    target: "panel",
+    dryRun: true,
+    hasPort: true,
+    hasPreparedBoard: true,
+    activeOp: { target: "main", dryRun: false },
+  });
+  assert.equal(inFlightBtn.disabled, true);
+  assert.equal(inFlightBtn.isLiveWrite, true);
+  assert.equal(inFlightBtn.label, "Flashing MAIN…");
+
+  const blockedDry = resolveFlashButtonState({
+    target: "main",
+    dryRun: true,
+    hasPort: true,
+    hasPreparedBoard: true,
+    hasUncertainWrite: true,
+  });
+  assert.equal(blockedDry.disabled, true);
+  assert.match(blockedDry.label, /Unresolved Write Warning/i);
+
   // board:sha256 expected digest formatting for 891flash prepareImage()
   assert.equal(formatExpectedDigest("MAIN", "ABCDEF01"), "main:abcdef01");
   assert.equal(formatExpectedDigest("dsp", ""), "");
@@ -1550,18 +1590,14 @@ async function testFlashUiGateAndHelpers() {
   clearUncertainWrite(fakeStorage);
   assert.equal(readUncertainWrite(fakeStorage), null);
 
-  // Workbench tab hash and query routing
-  assert.equal(resolveInitialFlashTab("", ""), "backup");
-  assert.equal(resolveInitialFlashTab("", "?mods=voltmeter"), "flash");
-  assert.equal(resolveInitialFlashTab("", "?preset=franco-proven"), "flash");
-  assert.equal(resolveInitialFlashTab("", "?code=0CB-000003"), "flash");
-  assert.equal(resolveInitialFlashTab("", "?target=dsp"), "flash");
-  assert.equal(resolveInitialFlashTab("#flash", ""), "flash");
-  assert.equal(resolveInitialFlashTab("#backup", "?mods=voltmeter"), "backup");
-  assert.equal(resolveInitialFlashTab("#fram", ""), "backup");
-  assert.equal(resolveInitialFlashTab("#decode", "?code=0CB-000003"), "decode");
-  assert.equal(resolveInitialFlashTab("#decoder", ""), "decode");
-  assert.equal(resolveInitialFlashTab("#unknown", ""), "backup");
+  // Workbench 2-tab hash routing ("flash" default, #backup/#fram stay on "flash", #decode -> "decode")
+  assert.equal(resolveInitialFlashTab(""), "flash");
+  assert.equal(resolveInitialFlashTab("#flash"), "flash");
+  assert.equal(resolveInitialFlashTab("#backup"), "flash");
+  assert.equal(resolveInitialFlashTab("#fram"), "flash");
+  assert.equal(resolveInitialFlashTab("#decode"), "decode");
+  assert.equal(resolveInitialFlashTab("#decoder"), "decode");
+  assert.equal(resolveInitialFlashTab("#unknown"), "flash");
 
   // VERAH065H; parser, CAT version snapshot, & multi-board guided flashing planner
   const ver = parseVerReply("VER MV01-10 DSP02-05 LCD01-01;");
@@ -1605,6 +1641,16 @@ async function testFlashUiGateAndHelpers() {
   });
   assert.deepEqual(planOldDsp.requiredBoards, ["main", "dsp"]);
   assert.equal(planOldDsp.steps.find((s) => s.board === "dsp").action, "update-stock");
+
+  // Newer DSP on radio (e.g. 02-06 > 02-05) must NOT schedule an automatic downgrade
+  const planNewerDsp = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-06" } },
+  });
+  assert.deepEqual(planNewerDsp.requiredBoards, ["main"]);
+  assert.equal(planNewerDsp.steps.find((s) => s.board === "dsp").action, "newer-version");
 
   // Removing Voltmeter when radio previously ran Voltmeter schedules PANEL revert to stock
   const vmCode = encodeBuildCode({ date: "2026-12-11", modIds: ["voltmeter", "bandupdown"] }).code;
@@ -2007,9 +2053,110 @@ async function testZipWriterAndBundle() {
   const names = entries.map((e) => e.name);
   assert.ok(names.includes("manifest.json"));
   assert.ok(names.includes("README.txt"));
+  assert.ok(names.includes("CHEAT_SHEET.txt"));
+  assert.equal(manifest.bundleKind, "complete");
+  assert.equal(manifest.radioBackup.verification, "complete-2pass");
   const readmeEntry = entries.find((e) => e.name === "README.txt");
-  assert.match(readmeEntry.data, /ft891flash --main <PORT> firmware\/ft891-main-0CB-000003\.bin/);
+  // STOP CONDITIONS and BACKUP PREREQUISITE must appear BEFORE any ft891flash CLI commands
+  const stopIdx = readmeEntry.data.indexOf("STOP CONDITIONS & RECOVERY CARD");
+  const backupIdx = readmeEntry.data.indexOf("RADIO BACKUP (FRAM)");
+  const dryRunIdx = readmeEntry.data.indexOf("ft891flash --main --dry-run PORT firmware/ft891-main-0CB-000003.bin");
+  const writeIdx = readmeEntry.data.indexOf("ft891flash --main PORT firmware/ft891-main-0CB-000003.bin");
+  assert.ok(stopIdx > 0 && backupIdx > stopIdx && dryRunIdx > backupIdx && writeIdx > dryRunIdx);
   assert.doesNotMatch(readmeEntry.data, /\b891flash --main\b/);
+  assert.match(readmeEntry.data, /CHEAT_SHEET\.txt/);
+  const cheatEntry = entries.find((e) => e.name === "CHEAT_SHEET.txt");
+  assert.match(cheatEntry.data, /Build Code : 0CB-000003/);
+  assert.match(cheatEntry.data, /RM8;/);
+  assert.match(cheatEntry.data, /\[FAST\] \+ \[BAND\]/);
+
+  // Backup-only bundle (before stock firmware is loaded) must NOT fabricate a build code or write commands
+  const backupOnly = buildFirmwareBundleFiles({
+    code: null,
+    date: "2026-12-12",
+    modIds: ["voltmeter"],
+    boards: {},
+    latestBackup: {
+      bytes: fakeFram,
+      pass2Bytes: new Uint8Array(fakeFram),
+      sha256: "deadbeefcafebabe",
+      arenaUsedBytes: 0,
+      baud: 38400,
+      capturedAt: Date.UTC(2026, 11, 12, 0, 0, 0),
+    },
+  });
+  assert.equal(backupOnly.manifest.bundleKind, "backup-only");
+  assert.equal(backupOnly.manifest.buildCode, null);
+  assert.deepEqual(backupOnly.manifest.mods, []);
+  assert.deepEqual(backupOnly.manifest.plannedStack.modIds, ["voltmeter"]);
+  const backupOnlyNames = backupOnly.entries.map((e) => e.name);
+  assert.ok(backupOnlyNames.includes("manifest.json"));
+  assert.ok(backupOnlyNames.includes("README.txt"));
+  assert.ok(backupOnlyNames.includes("CHEAT_SHEET.txt"));
+  assert.ok(backupOnlyNames.includes("backup/ft891-fram-pass1-20261212-deadbeef.bin"));
+  const backupOnlyReadme = backupOnly.entries.find((e) => e.name === "README.txt").data;
+  assert.match(backupOnlyReadme, /stock firmware was not loaded/i);
+  assert.doesNotMatch(backupOnlyReadme, /ft891flash --/);
+
+  // Single-pass backup is flagged incomplete (never "complete-2pass")
+  const singlePass = buildFirmwareBundleFiles({
+    code: "0CB-000003",
+    date: "2026-12-12",
+    modIds: ["voltmeter"],
+    boards: {
+      main: { bytes: fakeMain, baseSha256: "00", sha256: "11", modified: true, appliedPatches: ["voltmeter"] },
+    },
+    latestBackup: {
+      bytes: fakeFram,
+      pass2Bytes: null,
+      sha256: "deadbeefcafebabe",
+      arenaUsedBytes: 0,
+      baud: 38400,
+      capturedAt: Date.UTC(2026, 11, 12, 0, 0, 0),
+    },
+  });
+  assert.equal(singlePass.manifest.bundleKind, "partial");
+  assert.equal(singlePass.manifest.radioBackup.verification, "single-pass-incomplete");
+  assert.match(singlePass.entries.find((e) => e.name === "README.txt").data, /SINGLE pass/i);
+
+  // Custom-only build (modIds: [], 1 custom patch) must NEVER be labeled stock firmware
+  const customOnly = buildFirmwareBundleFiles({
+    code: "0CB-800000",
+    date: "2026-12-12",
+    modIds: [],
+    customPatches: [{ name: "my-local.patch.json", doc: { id: "my-local", targets: { main: { regions: [] } } } }],
+    boards: {
+      main: { bytes: fakeMain, baseSha256: "00", sha256: "11", modified: true, appliedPatches: ["my-local"] },
+    },
+  });
+  const customReadme = customOnly.entries.find((e) => e.name === "README.txt").data;
+  const customCheat = customOnly.entries.find((e) => e.name === "CHEAT_SHEET.txt").data;
+  assert.match(customReadme, /NOT stock firmware/i);
+  assert.doesNotMatch(customCheat, /100% stock/i);
+  assert.match(customCheat, /my-local\.patch\.json/);
+
+  // Flashing plan with required PANEL stock revert emits PANEL command in README.txt
+  const revertPlan = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: {
+      ver: { main: "01-10", panel: "01-01", dsp: "02-05" },
+      vsReply: `VS2026-12-11,a7f2,${encodeBuildCode({ date: "2026-12-11", modIds: ["voltmeter", "bandupdown"] }).code},voltmeter,bandupdown;`,
+    },
+  });
+  const revertBundle = buildFirmwareBundleFiles({
+    code: "0CB-000002",
+    date: "2026-12-12",
+    modIds: ["bandupdown"],
+    boards: {
+      main: { bytes: fakeMain, baseSha256: "00", sha256: "11", modified: true, appliedPatches: ["bandupdown"] },
+      panel: { bytes: fakeDsp, baseSha256: "22", sha256: "22", modified: false, appliedPatches: [] },
+    },
+    flashingPlan: revertPlan,
+  });
+  const revertReadme = revertBundle.entries.find((e) => e.name === "README.txt").data;
+  assert.match(revertReadme, /ft891flash --panel PORT firmware\/ft891-panel-0CB-000002\.bin/);
 
   // 4. fetchCatalogPatchEntry preserves exact raw bytes so SHA-256 matches on-disk file
   const keyBusRaw = new Uint8Array(

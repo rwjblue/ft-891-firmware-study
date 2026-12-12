@@ -4,6 +4,10 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ## 2026-12-12
 
+### Changed
+
+- Streamline `sim/web/flash.html` into a 2-tab linear workbench (`Flash & Backup` + `Version Decoder`) (`sim/web/{flash.html,flash_ui.js,build_id.js,style.css,test_wasm.mjs}`, `tests/test_wasm_web.py`): replaces the bulky mod cards and duplicate download boxes with a compact mod checklist linking each mod to its `mods.html?mod=<id>` LCD preview modal, a single unified **Back Up Radio & Download Complete Bundle (.zip)** section (working with backup-only, firmware-only, or combined firmware + 2-pass FRAM backup + `manifest.json` + `README.txt` + personalized `CHEAT_SHEET.txt`), and clearer Step 3 board-by-board guidance explicitly explaining once-per-board flashing and board order.
+
 ### Added
 
 - Turn `sim/web/mods.html` into an interactive Mod Pack Builder, shareable detail modal (`?mod=<id>`), and dynamic personalized operator cheat sheet (`sim/web/{mod_previews.js,mods.html,mods.js,style.css,test_wasm.mjs}`): adds clean-room Stock vs. Patched 160×48 LCD SVG previews for all 17 catalog mods, selectable pack cards with a sticky bottom **Your Mod Pack** dock linking directly to `flash.html?mods=...` and `simulator.html?mods=...`, and a printable operator manual filtered to the user's chosen mod stack.
