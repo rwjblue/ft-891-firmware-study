@@ -8,6 +8,7 @@
  */
 
 import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
+import { formatCheatSheetText } from "./mod_previews.js";
 
 /**
  * Immutable append-only registry of historical v2 preset snapshots (codes 1..15).
@@ -650,18 +651,23 @@ export function buildArtifactManifest({
   boards = {},
   radioBackup = null,
   detectedRadio = null,
+  backupRadioSnapshot = null,
+  bundleKind = null,
+  plannedStack = null,
+  flashingPlan = null,
   bundleFiles = null,
   shareUrl = "",
 }) {
   return {
     schemaVersion: 1,
+    ...(bundleKind ? { bundleKind } : {}),
     buildCode: code,
     extendedBuildCode: extendedCode,
     buildDate: date,
     commits,
     customPatchesIncluded: Boolean(custom),
     ...(customPatchNames.length > 0 ? { customPatches: [...customPatchNames] } : {}),
-    mods: modIds.map((id) => {
+    mods: (modIds || []).map((id) => {
       const entry = PATCH_BY_ID[id];
       const meta = patchMetas[id] || null;
       return entry
@@ -680,8 +686,11 @@ export function buildArtifactManifest({
             ...(meta?.sha256 ? { patchSha256: meta.sha256 } : {}),
           };
     }),
+    ...(plannedStack ? { plannedStack } : {}),
     boards,
+    ...(flashingPlan ? { flashingPlan } : {}),
     ...(detectedRadio ? { detectedRadio } : {}),
+    ...(backupRadioSnapshot ? { backupRadioSnapshot } : {}),
     ...(radioBackup ? { radioBackup } : {}),
     ...(Array.isArray(bundleFiles) ? { bundleFiles } : {}),
     shareUrl,
@@ -697,10 +706,19 @@ function sanitizeBundleFilename(name, fallback = "custom.patch.json") {
   return base && base !== "." && base !== ".." ? base : fallback;
 }
 
+function formatRadioSnapshot(snap) {
+  if (!snap || (!snap.ver && !snap.vsReply && !snap.idReply)) return null;
+  return {
+    ...(snap.idReply ? { idReply: snap.idReply } : {}),
+    ...(snap.ver ? { ver: snap.ver } : {}),
+    ...(snap.vsReply ? { vsReply: snap.vsReply } : {}),
+  };
+}
+
 /**
- * Assemble all entries (`manifest.json`, `README.txt`, `firmware/*`, optional
- * `backup/*` FRAM passes, and optional `custom-patches/*`) for a self-contained
- * FT-891 offline firmware & backup ZIP bundle.
+ * Assemble all entries (`manifest.json`, `README.txt`, `CHEAT_SHEET.txt`,
+ * `firmware/*`, optional `backup/*` FRAM passes, and optional `custom-patches/*`)
+ * for a self-contained FT-891 offline firmware & backup ZIP bundle.
  */
 export function buildFirmwareBundleFiles({
   code = "V01-10",
@@ -713,15 +731,18 @@ export function buildFirmwareBundleFiles({
   boards = {},
   latestBackup = null,
   radioVersions = null,
+  flashingPlan = null,
+  preparationError = "",
   shareUrl = "",
 }) {
-  const tag = code && code !== "V01-10" ? code : "stock";
   const files = [];
   const boardsSummary = {};
+  const boardKeysPresent = ["main", "panel", "dsp"].filter((k) => Boolean(boards[k]?.bytes));
+  const hasPreparedBoards = boardKeysPresent.length > 0;
+  const tag = code && code !== "V01-10" ? code : "stock";
 
-  for (const boardKey of ["main", "panel", "dsp"]) {
+  for (const boardKey of boardKeysPresent) {
     const b = boards[boardKey];
-    if (!b || !b.bytes) continue;
     const ext = boardKey === "dsp" ? "dat" : "bin";
     const relPath = `firmware/ft891-${boardKey}-${tag}.${ext}`;
     files.push({ name: relPath, data: b.bytes });
@@ -737,6 +758,7 @@ export function buildFirmwareBundleFiles({
   }
 
   let radioBackupSummary = null;
+  let backupVerification = "none";
   if (latestBackup && latestBackup.bytes) {
     const ymd = new Date(latestBackup.capturedAt || Date.now())
       .toISOString()
@@ -746,11 +768,13 @@ export function buildFirmwareBundleFiles({
     const pass1Path = `backup/ft891-fram-pass1-${ymd}-${sha8}.bin`;
     const backupFiles = [pass1Path];
     files.push({ name: pass1Path, data: latestBackup.bytes });
-    if (latestBackup.pass2Bytes) {
+    const hasPass2 = Boolean(latestBackup.pass2Bytes);
+    if (hasPass2) {
       const pass2Path = `backup/ft891-fram-pass2-${ymd}-${sha8}.bin`;
       files.push({ name: pass2Path, data: latestBackup.pass2Bytes });
       backupFiles.push(pass2Path);
     }
+    backupVerification = hasPass2 ? "complete-2pass" : "single-pass-incomplete";
     radioBackupSummary = {
       capturedAt: new Date(latestBackup.capturedAt || Date.now()).toISOString(),
       sha256: latestBackup.sha256,
@@ -758,114 +782,290 @@ export function buildFirmwareBundleFiles({
       arenaUsedBytes: latestBackup.arenaUsedBytes ?? 0,
       baud: latestBackup.baud ?? null,
       radioIdentity: latestBackup.radioIdentity || "",
+      passCount: backupFiles.length,
+      verification: backupVerification,
       files: backupFiles,
     };
   }
 
   const customPatchNames = [];
   const usedCustomPaths = new Set();
-  for (let i = 0; i < (customPatches || []).length; i++) {
-    const cp = customPatches[i];
-    const baseName = sanitizeBundleFilename(cp?.name, `custom-${i + 1}.patch.json`);
-    let relPath = `custom-patches/${baseName}`;
-    let suffix = 2;
-    while (usedCustomPaths.has(relPath)) {
-      relPath = `custom-patches/${suffix}-${baseName}`;
-      suffix++;
+  if (hasPreparedBoards) {
+    for (let i = 0; i < (customPatches || []).length; i++) {
+      const cp = customPatches[i];
+      const baseName = sanitizeBundleFilename(cp?.name, `custom-${i + 1}.patch.json`);
+      let relPath = `custom-patches/${baseName}`;
+      let suffix = 2;
+      while (usedCustomPaths.has(relPath)) {
+        relPath = `custom-patches/${suffix}-${baseName}`;
+        suffix++;
+      }
+      usedCustomPaths.add(relPath);
+      customPatchNames.push(relPath);
+      files.push({
+        name: relPath,
+        data: JSON.stringify(cp.doc, null, 2) + "\n",
+      });
     }
-    usedCustomPaths.add(relPath);
-    customPatchNames.push(relPath);
-    files.push({
-      name: relPath,
-      data: JSON.stringify(cp.doc, null, 2) + "\n",
-    });
   }
 
-  const effectiveRadio = radioVersions || latestBackup?.radioVersions || null;
-  const detectedRadioSummary =
-    effectiveRadio && (effectiveRadio.ver || effectiveRadio.vsReply || effectiveRadio.idReply)
-      ? {
-          ...(effectiveRadio.idReply ? { idReply: effectiveRadio.idReply } : {}),
-          ...(effectiveRadio.ver ? { ver: effectiveRadio.ver } : {}),
-          ...(effectiveRadio.vsReply ? { vsReply: effectiveRadio.vsReply } : {}),
-        }
-      : null;
+  const detectedRadioSummary = formatRadioSnapshot(radioVersions);
+  const backupRadioSummary = formatRadioSnapshot(latestBackup?.radioVersions);
 
-  const manifestPaths = ["manifest.json", "README.txt", ...files.map((f) => f.name)];
+  const requiredBoards = Array.isArray(flashingPlan?.requiredBoards)
+    ? flashingPlan.requiredBoards
+    : null;
+  const missingRequiredBoards = requiredBoards
+    ? requiredBoards.filter((b) => !boardsSummary[b])
+    : [];
+
+  let bundleKind = "firmware-only";
+  if (!hasPreparedBoards) {
+    bundleKind = "backup-only";
+  } else if (backupVerification === "complete-2pass" && missingRequiredBoards.length === 0) {
+    bundleKind = "complete";
+  } else if (backupVerification !== "none" || missingRequiredBoards.length > 0) {
+    bundleKind = "partial";
+  }
+
+  const mainEmbedded = hasPreparedBoards
+    ? boardsSummary.main?.embeddedBuildVersion || (boardsSummary.main ? false : null)
+    : null;
+
+  const cheatSheetText = formatCheatSheetText(modIds, {
+    buildCode: hasPreparedBoards ? code || "V01-10" : "",
+    buildDate: date || "",
+    shareUrl,
+    bundleKind: hasPreparedBoards ? "prepared" : "backup-only",
+    customPatchNames,
+    embeddedBuildVersion: mainEmbedded,
+  });
+
+  const manifestPaths = [
+    "manifest.json",
+    "README.txt",
+    "CHEAT_SHEET.txt",
+    ...files.map((f) => f.name),
+  ];
+
+  const planSummary = flashingPlan?.steps
+    ? {
+        requiredBoards: flashingPlan.requiredBoards || [],
+        missingRequiredBoards,
+        steps: flashingPlan.steps.map((s) => ({
+          board: s.board,
+          required: Boolean(s.required),
+          action: s.action,
+          reason: s.reason,
+        })),
+      }
+    : null;
+
   const manifest = buildArtifactManifest({
-    code,
-    extendedCode,
+    bundleKind,
+    code: hasPreparedBoards ? code : null,
+    extendedCode: hasPreparedBoards ? extendedCode : null,
     date,
     commits,
-    modIds,
-    patchMetas,
-    custom: customPatches.length > 0,
+    modIds: hasPreparedBoards ? modIds : [],
+    patchMetas: hasPreparedBoards ? patchMetas : {},
+    custom: hasPreparedBoards && customPatchNames.length > 0,
     customPatchNames,
+    plannedStack: !hasPreparedBoards
+      ? {
+          modIds: Array.from(modIds || []),
+          ...(preparationError ? { preparationError } : {}),
+        }
+      : null,
     boards: boardsSummary,
+    flashingPlan: planSummary,
     detectedRadio: detectedRadioSummary,
+    backupRadioSnapshot: backupRadioSummary,
     radioBackup: radioBackupSummary,
     bundleFiles: manifestPaths,
     shareUrl,
   });
 
+  const boardEntries = Object.entries(boardsSummary);
+  const hwWarnings = (hasPreparedBoards ? modIds : [])
+    .map((id) => PATCH_BY_ID[id])
+    .filter((m) => Boolean(m?.hardwareWarning));
+
+  const formatCommitLines = () => {
+    const out = [];
+    for (const [k, v] of Object.entries(commits || {})) {
+      if (typeof v === "string") {
+        out.push(`- ${k}: ${v}`);
+      } else if (v && typeof v === "object") {
+        const repoPart = v.repo ? `${v.repo}` : k;
+        const refPart = v.ref ? ` @ ${v.ref}` : "";
+        out.push(`- ${k}: ${repoPart}${refPart}`);
+      }
+    }
+    return out.length > 0 ? out : ["- (offline export; see manifest.json)"];
+  };
+
+  // Determine planned write targets from flashingPlan if supplied; otherwise fall back to modified boards.
+  const plannedWriteKeys = requiredBoards
+    ? requiredBoards.filter((k) => Boolean(boardsSummary[k]))
+    : boardEntries.filter(([, info]) => info.modified).map(([k]) => k);
+  const blockedByQuickTune = hasPreparedBoards && (modIds || []).includes("quick-tune");
+
   const readmeLines = [
-    "FT-891 Open Firmware Bundle (ft891.n1rwj.com)",
-    "=============================================",
+    "FT-891 Open Firmware Archive (ft891.n1rwj.com)",
+    "==============================================",
     "",
-    `Build Code : ${manifest.buildCode}`,
-    `Build Date : ${manifest.buildDate}`,
-    ...(shareUrl ? [`Stack Link : ${shareUrl}`] : []),
+    `Archive Kind : ${bundleKind}`,
+    ...(hasPreparedBoards
+      ? [`Build Code   : ${manifest.buildCode}`, `Build Date   : ${manifest.buildDate}`]
+      : [`Export Date  : ${manifest.buildDate}`, "Prepared FW  : NONE (backup-only export)"]),
+    ...(shareUrl ? [`Stack Link   : ${shareUrl}`] : []),
     "",
-    "Repository Versions",
+    "PRIVACY & ARCHIVE LIMITS",
+    "------------------------",
+    "- Store this ZIP privately; do NOT redistribute vendor firmware, local patches,",
+    "  or unit-specific calibration/settings backups.",
+    "- Patched board files replace the original bytes in firmware/ — keep your",
+    "  official unmodified Yaesu Dec 2022 archive (AH065_M_V0110.SFL,",
+    "  AH065_P_V0101.SFL, AH065_V0205.dat) stored separately for recovery.",
+    "- See CHEAT_SHEET.txt for the printable operator quick-reference card.",
+    "",
+    "STOP CONDITIONS & RECOVERY CARD (READ BEFORE ANY WRITE)",
+    "-------------------------------------------------------",
+    "- If an erase or write stalls, or an ACK is lost: MAINTAIN power and USB.",
+    "  Do NOT reset, unplug USB, move the rear PGM switch, or retry blindly.",
+    "- Preserve the terminal/console log and identify which board was active.",
+    "- Only after the radio is definitely idle, follow that board's Yaesu recovery",
+    "  procedure. If uncertain, verification fails, or calibration may be damaged,",
+    "  STOP and seek qualified service. Do not use 17-01 ALL reset as rescue.",
+    "- Online reference: https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md",
+    "",
+    "RADIO BACKUP (FRAM)",
     "-------------------",
-    ...Object.entries(commits || {}).map(([k, v]) =>
-      `- ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`
-    ),
-    "",
-    `Enabled Mods (${manifest.mods.length})`,
-    "-------------------",
-    ...(manifest.mods.length === 0
-      ? ["- Stock Firmware (no mods)"]
-      : manifest.mods.map(
-          (m) =>
-            `- ${m.name || m.id} (${m.id}${m.version ? ` v${m.version}` : ""})${m.docUrl ? ` — ${m.docUrl}` : ""}`
-        )),
-    ...(customPatchNames.length > 0
-      ? ["", "Custom Local Patches", "--------------------", ...customPatchNames.map((n) => `- ${n}`)]
+    ...(backupVerification === "complete-2pass"
+      ? [
+          `- Status   : Complete 2-pass FRAM capture included (${radioBackupSummary.size} B each)`,
+          `- Pass 1   : ${radioBackupSummary.files[0]}`,
+          `- Pass 2   : ${radioBackupSummary.files[1]}`,
+          `- Captured : ${radioBackupSummary.capturedAt}`,
+          `- SHA-256  : ${radioBackupSummary.sha256}`,
+          ...(radioBackupSummary.radioIdentity ? [`- CAT ID   : ${radioBackupSummary.radioIdentity}`] : []),
+          "- Verify offline: mise run study fram-verify <pass1> <pass2>",
+        ]
+      : backupVerification === "single-pass-incomplete"
+        ? [
+            "- WARNING  : Only a SINGLE pass is included (incomplete — NOT a verified 2-pass pair).",
+            `- Pass 1   : ${radioBackupSummary.files[0]}`,
+            `- SHA-256  : ${radioBackupSummary.sha256}`,
+            "- Capture two independent matching passes before any firmware write.",
+          ]
+        : [
+            "- WARNING  : NO radio backup is included in this ZIP.",
+            "- Capture and verify a 2-pass read-only FRAM backup in Step 2 (normal mode,",
+            "  rear PGM RIGHT, Enhanced USB CAT) before your first firmware write.",
+          ]),
+    "- NEVER flash backup/*.bin as firmware. Neither firmware reinstall nor a",
+    "  17-01 ALL reset can recreate unit-specific factory alignment.",
+    ...(hwWarnings.length > 0
+      ? [
+          "",
+          "HARDWARE RESTRICTIONS IN THIS STACK",
+          "-----------------------------------",
+          ...hwWarnings.map((m) => `- ${m.shortName}: ${m.hardwareWarning}`),
+        ]
       : []),
     "",
-    "Prepared Firmware Images",
-    "------------------------",
-    ...Object.entries(boardsSummary).map(
-      ([k, info]) =>
-        `- ${k.toUpperCase()}: ${info.file} (${info.modified ? "patched" : "stock"}, SHA-256 ${info.resultSha256})`
-    ),
-    "",
-    "Offline Flashing Example (Franco Venturi's ft891flash CLI)",
-    "----------------------------------------------------------",
-    "Install from https://github.com/fventuri/891flash/releases",
-    "Replace <PORT> with your FT-891 Enhanced USB CAT port (e.g. /dev/ttyUSB0, /dev/cu.SLAB_USBtoUART, or COM3):",
-    ...Object.entries(boardsSummary)
-      .filter(([, info]) => info.modified || Object.keys(boardsSummary).length === 1)
-      .map(([k, info]) => `  ft891flash --${k} <PORT> ${info.file}`),
-    "",
-    "Radio Calibration & Settings Backup (FRAM)",
-    "------------------------------------------",
-    ...(radioBackupSummary
+    "PREPARED FIRMWARE INVENTORY",
+    "---------------------------",
+    ...(!hasPreparedBoards
       ? [
-          `- Included: ${radioBackupSummary.files.join(", ")}`,
-          `- Captured: ${radioBackupSummary.capturedAt}`,
-          `- SHA-256 : ${radioBackupSummary.sha256}`,
-          ...(radioBackupSummary.radioIdentity ? [`- Radio   : ${radioBackupSummary.radioIdentity}`] : []),
+          preparationError
+            ? `- No firmware images included (preparation error: ${preparationError}).`
+            : "- No firmware images included (stock firmware was not loaded at export time).",
         ]
       : [
-          "- Not included in this ZIP (no verified backup was saved in this browser yet).",
-          "- Capture a read-only backup on the Backup tab before your first flash!",
+          ...(manifest.mods.length === 0 && customPatchNames.length === 0
+            ? ["- Stack: Stock unmodified Yaesu firmware (0 catalog mods)"]
+            : [
+                ...(manifest.mods.length === 0
+                  ? ["- Catalog Mods (0) — local custom patch(es) only (NOT stock firmware)"]
+                  : [
+                      `- Catalog Mods (${manifest.mods.length}):`,
+                      ...manifest.mods.map(
+                        (m) =>
+                          `  * ${m.name || m.id} (${m.id}${m.version ? ` v${m.version}` : ""} · ${m.status || "unknown"})`
+                      ),
+                    ]),
+                ...(customPatchNames.length > 0
+                  ? [
+                      `- Custom Local Patches (${customPatchNames.length}):`,
+                      ...customPatchNames.map((n) => `  * ${n}`),
+                    ]
+                  : []),
+              ]),
+          "",
+          ...boardEntries.flatMap(([k, info]) => [
+            `- ${k.toUpperCase()} (${info.modified ? "patched" : "stock"}): ${info.file}`,
+            `  SHA-256: ${info.resultSha256}`,
+          ]),
+          ...(missingRequiredBoards.length > 0
+            ? [
+                `- WARNING: Missing required board image(s) for your plan: ${missingRequiredBoards
+                  .map((b) => b.toUpperCase())
+                  .join(", ")}.`,
+              ]
+            : []),
         ]),
+    ...(hasPreparedBoards
+      ? [
+          "",
+          "OFFLINE FLASHING (FRANCO VENTURI'S ft891flash CLI)",
+          "--------------------------------------------------",
+          "Install CLI: https://github.com/fventuri/891flash/releases",
+          "Extract this ZIP first and run from the extracted folder. Replace PORT with",
+          "your FT-891 Enhanced USB CAT port (e.g. /dev/ttyUSB0, /dev/cu.SLAB_USBtoUART, COM3).",
+          "Always confirm a verified 2-pass backup for THIS radio before erasing flash.",
+          "",
+          "Physical board entry (power OFF & disconnect DC before moving rear PGM switch):",
+          "  MAIN  (.bin): PGM LEFT; supply ON (do NOT press POWER; blank screen)  [19200->57600 8N2]",
+          "  PANEL (.bin): PGM RIGHT; supply ON, hold BAND+FAST, press PWR/LOCK   [19200 8N2, orange LED]",
+          "  DSP   (.dat): PGM RIGHT; hold F+C+PWR/LOCK at power-on (DSP WRITE)   [38400 8N2]",
+          "",
+          "Suggested sequence: MAIN -> PANEL -> DSP (PANEL bridges through a working MAIN).",
+          "Step A — Read-only preflight / dry-run handshake FIRST (writes nothing):",
+          ...(plannedWriteKeys.length > 0
+            ? plannedWriteKeys.map(
+                (k) => `  ft891flash --${k} --dry-run PORT ${boardsSummary[k].file}`
+              )
+            : boardEntries.map(
+                ([k, info]) => `  ft891flash --${k} --dry-run PORT ${info.file}`
+              )),
+          "",
+          ...(blockedByQuickTune
+            ? [
+                "Step B — Live write commands omitted: this stack includes quick-tune, whose",
+                "  hardware TX test is blocked pending RF-spike verification (#43). See",
+                "  docs/bench-playbook.md before flashing on a physical radio.",
+              ]
+            : plannedWriteKeys.length > 0
+              ? [
+                  "Step B — Conditional live write (ONLY after backup & dry-run pass):",
+                  ...plannedWriteKeys.map((k) => {
+                    const role = boardsSummary[k].modified ? "patched" : "stock restore/update";
+                    return `  ft891flash --${k} PORT ${boardsSummary[k].file}  # ${role}`;
+                  }),
+                ]
+              : [
+                  "Step B — No board writes indicated by current plan.",
+                  "  If intentionally reverting a previously patched board to stock, flash ONLY",
+                  "  that unmodified board file (e.g. ft891flash --main PORT firmware/ft891-main-stock.bin).",
+                ]),
+        ]
+      : []),
     "",
-    "Recovery Guide",
-    "--------------",
-    "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md",
+    "REPOSITORY VERSIONS",
+    "-------------------",
+    ...formatCommitLines(),
     "",
   ];
 
@@ -874,6 +1074,7 @@ export function buildFirmwareBundleFiles({
     entries: [
       { name: "manifest.json", data: JSON.stringify(manifest, null, 2) + "\n" },
       { name: "README.txt", data: readmeLines.join("\n") },
+      { name: "CHEAT_SHEET.txt", data: cheatSheetText },
       ...files,
     ],
   };

@@ -505,6 +505,7 @@ console.log("out-dir guard ok");
                     names = set(zf.namelist())
                     self.assertIn("manifest.json", names)
                     self.assertIn("README.txt", names)
+                    self.assertIn("CHEAT_SHEET.txt", names)
                     self.assertIn("firmware/ft891-main-0CB-000003.bin", names)
                     self.assertIn(
                         "backup/ft891-fram-pass1-20261211-deadbeef.bin", names
@@ -517,6 +518,9 @@ console.log("out-dir guard ok");
                     self.assertEqual(
                         manifest_doc["commits"]["ft-891-firmware-study"], "abc12345"
                     )
+                    self.assertIn("CHEAT_SHEET.txt", manifest_doc["bundleFiles"])
+                    cheat_text = zf.read("CHEAT_SHEET.txt").decode("utf-8")
+                    self.assertIn("RM8;", cheat_text)
                     self.assertEqual(
                         zf.read("firmware/ft891-main-0CB-000003.bin"),
                         b"\x01\x02\x03\x04",

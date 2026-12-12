@@ -17,7 +17,6 @@ import {
   PATCH_CATALOG,
   canonicalOrderPatchIds,
   fetchCatalogPatchEntry,
-  groupCatalogByCategory,
   resolveSelectionFromQuery,
   togglePatchSelection,
 } from "./catalog.js";
@@ -52,10 +51,10 @@ import {
 } from "./build_id.js";
 
 const BOARD_ENTRY = Object.freeze({
-  main: "MAIN entry (19200 → 57600 baud, 8-N-2): power OFF, slide the rear PGM switch LEFT, then turn supply ON. Display stays blank — do NOT press POWER.",
+  main: "MAIN entry (19200 → 57600 baud, 8-N-2): power OFF and disconnect DC before moving rear PGM switch LEFT, then turn supply ON. Display stays blank — do NOT press POWER.",
   panel:
-    "PANEL entry (19200 baud, 8-N-2): rear PGM switch RIGHT (normal); hold [PWR/LOCK] + [BAND] + [FAST] while turning supply ON (TX/BUSY LED glows orange).",
-  dsp: 'DSP entry (38400 baud, 8-N-2): rear PGM switch RIGHT (normal); hold [PWR/LOCK] + [F] + [C] while turning supply ON (display reads "DSP WRITE MODE").',
+    "PANEL entry (19200 baud, 8-N-2): confirm rear PGM switch RIGHT (normal); with supply ON, hold [BAND] + [FAST] and press [PWR/LOCK] (display blank; TX/BUSY LED glows orange).",
+  dsp: 'DSP entry (38400 baud, 8-N-2): confirm rear PGM switch RIGHT (normal); hold [F] + [C] + [PWR/LOCK] at power-on (display reads "DSP WRITE MODE").',
 });
 
 export const STOCK_BOARD_VERSIONS = Object.freeze({
@@ -63,6 +62,20 @@ export const STOCK_BOARD_VERSIONS = Object.freeze({
   panel: "01-01",
   dsp: "02-05",
 });
+
+function compareBoardVersion(a, b) {
+  const pa = String(a || "")
+    .split("-")
+    .map((n) => Number.parseInt(n, 10));
+  const pb = String(b || "")
+    .split("-")
+    .map((n) => Number.parseInt(n, 10));
+  if (pa.length !== 2 || pb.length !== 2 || pa.some(Number.isNaN) || pb.some(Number.isNaN)) {
+    return String(a || "").localeCompare(String(b || ""));
+  }
+  if (pa[0] !== pb[0]) return pa[0] - pb[0];
+  return pa[1] - pb[1];
+}
 
 const BOARD_ORDER = Object.freeze(["main", "panel", "dsp"]);
 
@@ -246,7 +259,9 @@ export function computeFlashingPlan({
     const targetVersion = STOCK_BOARD_VERSIONS[board];
     const bState = boardStates[board];
     const currentVersion = bState.installedVersion;
-    const stockNeedsUpgrade = Boolean(currentVersion && currentVersion !== targetVersion);
+    const versionCmp = currentVersion ? compareBoardVersion(currentVersion, targetVersion) : 0;
+    const stockNeedsUpgrade = Boolean(currentVersion && versionCmp < 0);
+    const radioHasNewerVersion = Boolean(currentVersion && versionCmp > 0);
     const hadKnownBoardPatch = Boolean(bState.hadKnownPatch);
     const hadUnknownCustomBoardPatch = Boolean(bState.hadUnknownCustomPatch);
     const writtenThisSession = Boolean(bState.writtenThisSession);
@@ -261,7 +276,11 @@ export function computeFlashingPlan({
       );
     } else if (mode === "patched") {
       const matchingCatalog = activeIds.filter((id) => modTouchesBoard(byId.get(id), board));
-      const matchingCustom = activeCustoms.filter((cp) => Boolean(cp?.doc?.targets?.[board]));
+      const matchingCustom = activeCustoms.filter((cp) => {
+        const targets = cp?.doc?.targets;
+        if (!targets || typeof targets !== "object") return false;
+        return Object.keys(targets).some((k) => k.toLowerCase() === board);
+      });
       patchLabels = [
         ...matchingCatalog.map((id) => byId.get(id)?.shortName || id),
         ...matchingCustom.map((cp) => cp.name || "custom patch"),
@@ -285,11 +304,17 @@ export function computeFlashingPlan({
           : `${patchLabels.slice(0, 2).join(", ")} +${patchLabels.length - 2} more`;
       reason = stockNeedsUpgrade
         ? `Update V${currentVersion} → V${targetVersion} + patch (${preview})`
-        : `Patched (${preview})`;
+        : radioHasNewerVersion
+          ? `Warning: radio reports newer V${currentVersion} (bundled base V${targetVersion}) + patch (${preview})`
+          : `Patched (${preview})`;
     } else if (stockNeedsUpgrade) {
       required = true;
       action = "update-stock";
       reason = `Update stock V${currentVersion} → V${targetVersion}`;
+    } else if (radioHasNewerVersion) {
+      required = false;
+      action = "newer-version";
+      reason = `Radio reports newer V${currentVersion} than bundled V${targetVersion} — skipped (review before downgrading)`;
     } else if (hadKnownBoardPatch) {
       required = true;
       action = "revert-stock";
@@ -312,7 +337,7 @@ export function computeFlashingPlan({
       if (board === "main" || board === "panel") {
         required = true;
         action = "restore-stock";
-        reason = `Restore stock V${targetVersion} (run Backup tab first to auto-detect)`;
+        reason = `Restore stock V${targetVersion} (run Step 2 Backup above to auto-detect)`;
       } else {
         required = false;
         action = "optional";
@@ -322,7 +347,7 @@ export function computeFlashingPlan({
       required = false;
       action = "skip";
       reason = currentVersion
-        ? `Up to date (V${currentVersion} stock) — skip`
+        ? `Reports base V${currentVersion} (no known update needed — skip)`
         : "Unchanged by your mods — skip";
     }
 
@@ -363,17 +388,17 @@ export function resolveBoardRunStatus(runEntry, currentSha256 = "") {
 export function describeBoardTransition(prevBoard, nextBoard, allDone = false) {
   if (allDone) {
     if (prevBoard === "main") {
-      return "All required boards complete! Power OFF, slide the rear PGM switch back RIGHT (normal), then power ON normally to verify Menu 18-01.";
+      return "All required board writes complete! Power OFF and disconnect DC, slide the rear PGM switch back RIGHT (normal), then power ON normally to verify Menu 18-01 / 18-02 / 18-03.";
     }
-    return "All required boards complete! Confirm rear PGM switch is RIGHT (normal), then power cycle the radio to verify Menu 18-01.";
+    return "All required board writes complete! Confirm rear PGM switch is RIGHT (normal), then power cycle the radio to verify Menu 18-01 / 18-02 / 18-03.";
   }
   if (!nextBoard) return "";
   const nextLabel = nextBoard.toUpperCase();
   if (prevBoard === "main" && nextBoard !== "main") {
-    return `Step complete! Before flashing ${nextLabel}: power OFF and slide the rear PGM switch back RIGHT (normal), then enter ${nextLabel} mode.`;
+    return `MAIN write complete! Before flashing ${nextLabel}: power OFF and disconnect DC, slide the rear PGM switch back RIGHT (normal), reconnect power, then enter ${nextLabel} mode.`;
   }
   if (prevBoard && prevBoard !== "main" && nextBoard === "main") {
-    return `Step complete! Before flashing MAIN: power OFF and slide the rear PGM switch LEFT, then turn supply ON.`;
+    return `Step complete! Before flashing MAIN: power OFF and disconnect DC, slide the rear PGM switch LEFT, then turn supply ON (do NOT press POWER).`;
   }
   return `Step complete! Power OFF and put the radio into ${nextLabel} entry mode for the next step.`;
 }
@@ -449,26 +474,14 @@ export function clearUncertainWrite(storage = null) {
 
 /**
  * Resolve the initial active workbench tab from URL hash and query params.
- * Direct visits default to the first tab ("backup"); deep-links with stack
- * selection query params (?mods=, ?preset=, ?code=, ?target=, or experimental)
- * jump straight to "flash" unless an explicit hash overrides them.
+ * Two-tab layout: "flash" (linear Mods -> Backup & Bundle -> Flash) and
+ * "decode" (Version Decoder). Legacy #backup / #fram hashes stay on "flash"
+ * and scroll to the Backup section.
  */
-export function resolveInitialFlashTab(hash = "", search = "") {
+export function resolveInitialFlashTab(hash = "") {
   const clean = String(hash || "").trim().toLowerCase();
-  if (clean === "#backup" || clean === "#fram") return "backup";
-  if (clean === "#flash") return "flash";
   if (clean === "#decode" || clean === "#decoder") return "decode";
-  const params = new URLSearchParams(String(search || ""));
-  if (
-    params.has("mods") ||
-    params.has("preset") ||
-    params.has("code") ||
-    params.has("target") ||
-    params.has("enable-experimental-flashing")
-  ) {
-    return "flash";
-  }
-  return "backup";
+  return "flash";
 }
 
 /**
@@ -491,14 +504,35 @@ export function resolveFlashButtonState({
   liveConfirm = false,
   experimentalEnabled = false,
   busy = false,
+  activeOp = null,
+  serialBusy = false,
+  hasUncertainWrite = false,
 }) {
+  if (activeOp) {
+    const activeLabel = String(activeOp.target || target || "main").toUpperCase();
+    return {
+      disabled: true,
+      isLiveWrite: !activeOp.dryRun,
+      label: activeOp.dryRun ? `Running Dry Run (${activeLabel})…` : `Flashing ${activeLabel}…`,
+      reason: "Operation in progress",
+    };
+  }
   const boardLabel = String(target || "main").toUpperCase();
-  if (busy) {
+  if (busy || serialBusy) {
     return {
       disabled: true,
       isLiveWrite: !dryRun,
-      label: dryRun ? `Running Dry Run (${boardLabel})…` : `Flashing ${boardLabel}…`,
-      reason: "Operation in progress",
+      label: serialBusy ? "Serial Port Busy…" : dryRun ? `Running Dry Run (${boardLabel})…` : `Flashing ${boardLabel}…`,
+      reason: "Serial operation in progress",
+    };
+  }
+  if (hasUncertainWrite) {
+    return {
+      disabled: true,
+      isLiveWrite: true,
+      label: "Blocked — Unresolved Write Warning",
+      reason:
+        "Resolve the uncertain write warning above (after checking docs/recovery.md) before starting another flash or dry run.",
     };
   }
   if (dryRun) {
@@ -534,19 +568,52 @@ export function resolveFlashButtonState({
 }
 
 /**
- * Separate selected catalog mod IDs into radio-tested vs. lab/simulator-only.
+ * Group catalog mods strictly by verification evidence tier so untested mods
+ * are never placed under a simulator-tested or bench-tested label.
+ */
+export function groupFlashModsByEvidence(catalog = PATCH_CATALOG) {
+  const list = Array.isArray(catalog) ? catalog : [];
+  return [
+    {
+      id: "bench",
+      title: "Radio-Tested Mods",
+      items: list.filter((m) => m.status === "bench"),
+    },
+    {
+      id: "cpu",
+      title: "Simulator-Tested Mods",
+      items: list.filter((m) => m.status === "cpu"),
+    },
+    {
+      id: "untested",
+      title: "Untested Mods (Not Bench- or Simulator-Verified)",
+      items: list.filter((m) => m.status !== "bench" && m.status !== "cpu"),
+    },
+  ].filter((g) => g.items.length > 0);
+}
+
+/**
+ * Separate selected catalog mod IDs by evidence tier (`radioTested`,
+ * `simTested`, `untested`, plus `labMods` combining all non-bench mods).
  */
 export function classifySelectedMods(modIds, catalog = PATCH_CATALOG) {
   const byId = new Map(catalog.map((m) => [m.id, m]));
   const radioTested = [];
+  const simTested = [];
+  const untested = [];
   const labMods = [];
   for (const id of modIds || []) {
     const item = byId.get(id);
     if (!item) continue;
-    if (item.status === "bench") radioTested.push(item);
-    else labMods.push(item);
+    if (item.status === "bench") {
+      radioTested.push(item);
+    } else {
+      labMods.push(item);
+      if (item.status === "cpu") simTested.push(item);
+      else untested.push(item);
+    }
   }
-  return { radioTested, labMods };
+  return { radioTested, simTested, untested, labMods };
 }
 
 /**
@@ -585,6 +652,20 @@ export function parseFlashPageQuery(search = "") {
 
   if (codeParam) {
     const decoded = decodeBuildCode(codeParam);
+    const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
+    if (unknownBits.length > 0) {
+      return {
+        experimentalEnabled,
+        target,
+        mode: "patched",
+        selectedIds: new Set(decoded.modIds),
+        missingCustomPatch: Boolean(decoded.custom),
+        embedBuildVersion: resolveEmbed("patched", decoded.modIds, Boolean(decoded.custom)),
+        embedExplicitlySet: explicitEmbed !== null,
+        decodedFromUrl: decoded,
+        queryError: `Build code ${decoded.canonicalCode} sets unrecognized mod bit(s) [${unknownBits.join(", ")}] from a newer catalog. Do not treat as stock; update the site or choose mods explicitly.`,
+      };
+    }
     const hasModsOrCustom = decoded.modIds.length > 0 || Boolean(decoded.custom);
     const mode = hasModsOrCustom ? "patched" : "stock";
     return {
@@ -596,6 +677,7 @@ export function parseFlashPageQuery(search = "") {
       embedBuildVersion: resolveEmbed(mode, decoded.modIds, Boolean(decoded.custom)),
       embedExplicitlySet: explicitEmbed !== null,
       decodedFromUrl: decoded,
+      queryError: "",
     };
   }
 
@@ -698,8 +780,10 @@ function initFlashUi() {
     manualTargetOverride: Boolean(
       new URLSearchParams(globalThis.location?.search || "").has("target")
     ),
-    boardRunStatus: { main: null, panel: null, dsp: null },
+    boardWriteStatus: { main: null, panel: null, dsp: null },
+    boardDryRunStatus: { main: null, panel: null, dsp: null },
     lastCompletedBoard: "",
+    lastCompletedKind: "", // "flashed" | "dry-run" | ""
     lastPlan: null,
     radioVersions: null,
     stockMain: null,
@@ -710,26 +794,28 @@ function initFlashUi() {
     stockDspName: "",
     prepared: null, // result of prepareFlashingImages()
     preparedError: "",
+    customUploadError: "",
     buildInfo: null, // result of encodeBuildCode()
     port: null,
     busy: false,
+    activeOp: null, // immutable snapshot of an in-flight flash/dry-run
+    serialBusy: false, // shared lock across Backup, CAT decode, and Flash
     framBusy: false,
     framAbort: null,
     memoryFramBackups: [], // session-only fallback if IndexedDB persistence fails
-    latestBackup: null,
+    selectedBackup: null, // explicit same-session or user-confirmed backup for Bundle ZIP
+    selectedBackupId: "",
     changelogIndex: null,
     vendorMeta: null,
     lastDecoded: null,
-    activeTab: resolveInitialFlashTab(
-      globalThis.location?.hash || "",
-      globalThis.location?.search || ""
-    ),
+    activeTab: resolveInitialFlashTab(globalThis.location?.hash || ""),
   };
 
-  const TAB_NAMES = ["backup", "flash", "decode"];
+  const TAB_NAMES = ["flash", "decode"];
 
   function setActiveTab(name, { syncHash = true } = {}) {
-    const next = TAB_NAMES.includes(name) ? name : "backup";
+    if (state.activeOp && name !== "flash") return;
+    const next = TAB_NAMES.includes(name) ? name : "flash";
     state.activeTab = next;
     for (const tabName of TAB_NAMES) {
       const isSelected = tabName === next;
@@ -741,11 +827,17 @@ function initFlashUi() {
     }
     if (syncHash && globalThis.history?.replaceState && globalThis.location) {
       const base = `${globalThis.location.pathname}${globalThis.location.search}`;
-      const defaultTab = resolveInitialFlashTab("", globalThis.location.search || "");
-      const nextHash = next === defaultTab ? "" : `#${next}`;
+      const nextHash = next === "flash" ? "" : `#${next}`;
       if (globalThis.location.hash !== nextHash) {
         globalThis.history.replaceState(null, "", `${base}${nextHash}`);
       }
+    }
+  }
+
+  function maybeScrollToBackupAnchor(hash = "") {
+    const clean = String(hash || "").trim().toLowerCase();
+    if (clean === "#backup" || clean === "#fram") {
+      $("fram-backup-card")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     }
   }
 
@@ -788,10 +880,48 @@ function initFlashUi() {
     $("flash-progress-label").textContent = detail || `${Math.round((Number(fraction) || 0) * 100)}%`;
   }
 
+  function buildContextualModsHref(modId = "") {
+    const allIds =
+      state.mode === "stock"
+        ? []
+        : canonicalOrderPatchIds(Array.from(state.selectedIds), {
+            includeNonSimulatable: true,
+          });
+    const params = new URLSearchParams();
+    if (modId) params.set("mod", modId);
+    if (allIds.length > 0) params.set("mods", allIds.join(","));
+    else params.set("preset", "stock");
+    return `./mods.html?${params.toString()}`;
+  }
+
   function updateSimulatorHandoffLink() {
-    const ids = state.mode === "stock" ? [] : canonicalOrderPatchIds(Array.from(state.selectedIds));
-    $("link-open-sim").href =
-      ids.length > 0 ? `./simulator.html?mods=${encodeURIComponent(ids.join(","))}` : "./simulator.html?preset=stock";
+    const simIds =
+      state.mode === "stock" ? [] : canonicalOrderPatchIds(Array.from(state.selectedIds));
+    const allIds =
+      state.mode === "stock"
+        ? []
+        : canonicalOrderPatchIds(Array.from(state.selectedIds), {
+            includeNonSimulatable: true,
+          });
+    const simEl = $("link-open-sim");
+    if (allIds.length > 0 && simIds.length === 0) {
+      simEl.removeAttribute("href");
+      simEl.setAttribute("aria-disabled", "true");
+      simEl.classList.add("is-disabled");
+      simEl.textContent = "Not Simulated (DSP-only)";
+    } else {
+      simEl.href =
+        simIds.length > 0
+          ? `./simulator.html?mods=${encodeURIComponent(simIds.join(","))}`
+          : "./simulator.html?preset=stock";
+      simEl.removeAttribute("aria-disabled");
+      simEl.classList.remove("is-disabled");
+      simEl.textContent =
+        simIds.length < allIds.length
+          ? `Simulate ${simIds.length} of ${allIds.length} (DSP omitted) →`
+          : "Simulate Stack →";
+    }
+    $("link-browse-mods").href = buildContextualModsHref();
   }
 
   function renderFirmwarePills() {
@@ -819,7 +949,7 @@ function initFlashUi() {
     const coreLoaded = Boolean(state.stockMain && state.stockPanel);
     $("btn-fw-clear").classList.toggle("hidden", !anyLoaded);
     $("fw-dropzone").classList.toggle("hidden", coreLoaded);
-    $("btn-fw-upload").textContent = anyLoaded ? "Upload / Replace…" : "Upload Firmware…";
+    $("btn-fw-upload").textContent = anyLoaded ? "Add / Replace Local Files…" : "Choose Local Firmware…";
   }
 
   function renderModeAndPresets() {
@@ -840,9 +970,12 @@ function initFlashUi() {
         btn.textContent = preset.shortLabel;
         btn.title = preset.description;
         btn.addEventListener("click", () => {
+          if (state.activeOp) return;
           state.selectedIds = new Set(preset.patchIds);
+          state.customPatches = [];
           state.missingCustomPatch = false;
           state.queryError = "";
+          state.customUploadError = "";
           state.manualTargetOverride = false;
           if (!state.embedExplicitlySet) {
             state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
@@ -861,6 +994,10 @@ function initFlashUi() {
     const container = $("flash-mod-list");
     const labBanner = $("lab-mod-warning");
     const countPill = $("flash-selected-count");
+    const focusedModId =
+      document.activeElement && container.contains(document.activeElement)
+        ? document.activeElement.dataset?.modId || ""
+        : "";
     container.replaceChildren();
     if (state.mode === "stock") {
       countPill.textContent = "Stock Only";
@@ -877,46 +1014,46 @@ function initFlashUi() {
     countPill.textContent = `${selectedCount} ${selectedCount === 1 ? "mod" : "mods"} selected`;
     countPill.className = selectedCount > 0 ? "fw-pill ok" : "fw-pill";
 
-    for (const grp of groupCatalogByCategory(PATCH_CATALOG)) {
+    const groups = groupFlashModsByEvidence(PATCH_CATALOG);
+
+    for (const grp of groups) {
+      if (grp.items.length === 0) continue;
       const section = document.createElement("div");
-      section.className = "flash-mod-category";
+      section.className = "flash-mod-group";
 
       const head = document.createElement("div");
-      head.className = "catalog-group-head flash-mod-cat-head";
+      head.className = "flash-mod-group-head";
       const title = document.createElement("span");
-      title.className = "catalog-group-title";
-      title.textContent = grp.category;
+      title.className = "flash-mod-group-title";
+      title.textContent = grp.title;
       const grpSelected = grp.items.filter((m) => state.selectedIds.has(m.id)).length;
       const count = document.createElement("span");
-      count.className = "catalog-group-count";
+      count.className = "small muted";
       count.textContent =
-        grpSelected > 0
-          ? `${grpSelected}/${grp.items.length} selected`
-          : `${grp.items.length} ${grp.items.length === 1 ? "mod" : "mods"}`;
-      const rule = document.createElement("span");
-      rule.className = "catalog-group-rule";
-      rule.setAttribute("aria-hidden", "true");
-      head.append(title, count, rule);
+        grpSelected > 0 ? `${grpSelected}/${grp.items.length} selected` : `${grp.items.length} available`;
+      head.append(title, count);
       section.appendChild(head);
 
       const grid = document.createElement("div");
-      grid.className = "flash-mod-group-grid";
+      grid.className = "flash-mod-compact-grid";
       for (const item of grp.items) {
         const checked = state.selectedIds.has(item.id);
-        const card = document.createElement("article");
-        card.className = "flash-mod-card" + (checked ? " is-selected" : "");
+        const row = document.createElement("div");
+        row.className = "flash-mod-item" + (checked ? " is-selected" : "");
 
-        const body = document.createElement("label");
-        body.className = "flash-mod-card-body";
+        const label = document.createElement("label");
+        label.className = "flash-mod-toggle";
 
-        const top = document.createElement("div");
-        top.className = "flash-mod-card-top";
         const inp = document.createElement("input");
         inp.type = "checkbox";
         inp.className = "flash-mod-checkbox";
         inp.checked = checked;
         inp.dataset.modId = item.id;
         inp.addEventListener("change", (ev) => {
+          if (state.activeOp) {
+            ev.target.checked = checked;
+            return;
+          }
           const res = togglePatchSelection(
             state.selectedIds,
             item.id,
@@ -935,91 +1072,59 @@ function initFlashUi() {
           renderAllPreparation();
         });
 
-        const badges = document.createElement("div");
-        badges.className = "flash-mod-badges";
-        const stBadge = document.createElement("span");
-        stBadge.className = `status-badge ${item.status === "bench" ? "badge-bench" : "badge-cpu"}`;
-        stBadge.textContent = item.statusLabel;
-        badges.appendChild(stBadge);
-        for (const b of item.boards || []) {
-          const bb = document.createElement("span");
-          bb.className = "status-badge badge-board";
-          bb.textContent = b;
-          badges.appendChild(bb);
-        }
+        const copy = document.createElement("span");
+        copy.className = "flash-mod-copy";
+
+        const nameEl = document.createElement("span");
+        nameEl.className = "flash-mod-name";
+        nameEl.textContent = item.shortName || item.name;
         if (item.inRecommended) {
-          const rb = document.createElement("span");
-          rb.className = "pill pill-cyan flash-rec-pill";
-          rb.textContent = "★ Rec";
-          rb.title = "Included in Recommended Mod Pack";
-          badges.appendChild(rb);
+          const star = document.createElement("span");
+          star.className = "flash-mod-dot";
+          star.textContent = "★";
+          star.title = "Included in Recommended Mod Pack";
+          nameEl.appendChild(star);
+        }
+        if (item.status !== "bench" && item.statusLabel) {
+          const badge = document.createElement("span");
+          badge.className =
+            item.status === "cpu"
+              ? "flash-badge flash-badge-lab flash-mod-status-pill"
+              : "flash-badge flash-badge-untested flash-mod-status-pill";
+          badge.textContent = item.statusLabel;
+          nameEl.appendChild(badge);
         }
 
-        const isK4VZ = String(item.author || "").includes("(K4VZ)");
-        const csTag = document.createElement("span");
-        csTag.className = `callsign-tag ${isK4VZ ? "callsign-k4vz" : "callsign-n1rwj"} flash-mod-callsign`;
-        csTag.textContent = isK4VZ ? "K4VZ" : "N1RWJ";
-        csTag.title = item.author || "";
-
-        top.append(inp, badges, csTag);
-
-        const nameEl = document.createElement("div");
-        nameEl.className = "flash-mod-card-title";
-        nameEl.textContent = item.name;
-
-        const descEl = document.createElement("div");
-        descEl.className = "flash-mod-card-desc";
-        descEl.textContent = item.solution || item.painPoint || "";
-
-        body.append(top, nameEl, descEl);
-
-        const notes = [];
+        const metaParts = [(item.boards || []).join("+")];
         if (item.requires?.length) {
-          notes.push(
-            `Requires ${item.requires.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
+          metaParts.push(
+            `needs ${item.requires.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
         if (item.conflicts?.length) {
-          notes.push(
-            `Replaces ${item.conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
+          metaParts.push(
+            `replaces ${item.conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
-        if (item.recommendedNote) {
-          notes.push(item.recommendedNote);
-        }
-        if (notes.length > 0) {
-          const noteEl = document.createElement("div");
-          noteEl.className = "flash-mod-card-note muted";
-          noteEl.textContent = notes.join(" · ");
-          body.appendChild(noteEl);
-        }
+        const metaEl = document.createElement("span");
+        metaEl.className = "flash-mod-meta muted";
+        metaEl.textContent = metaParts.filter(Boolean).join(" · ");
 
-        const foot = document.createElement("div");
-        foot.className = "flash-mod-card-foot";
-        const fpEl = document.createElement("span");
-        fpEl.className = "mono muted flash-mod-footprint";
-        fpEl.textContent = item.footprint || "";
+        copy.append(nameEl, metaEl);
+        label.append(inp, copy);
 
-        const links = document.createElement("div");
-        links.className = "flash-mod-card-links";
-        if (item.simulatable) {
-          const simLink = document.createElement("a");
-          simLink.className = "flash-mod-link";
-          const demoQ = item.demoId ? `&demo=${encodeURIComponent(item.demoId)}` : "";
-          simLink.href = `./simulator.html?mods=${encodeURIComponent(item.id)}${demoQ}`;
-          simLink.target = "_blank";
-          simLink.rel = "noopener";
-          simLink.textContent = "Try in Sim →";
-          links.appendChild(simLink);
-        }
-        const detailsLink = document.createElement("a");
-        detailsLink.className = "flash-mod-link";
-        detailsLink.href = `./mods.html#mod-${encodeURIComponent(item.id)}`;
-        detailsLink.target = "_blank";
-        detailsLink.rel = "noopener";
-        detailsLink.title = `Read ${item.name} details on the Mods page`;
-        detailsLink.textContent = "Details";
-        links.appendChild(detailsLink);
+        const links = document.createElement("span");
+        links.className = "flash-mod-links";
+
+        const previewLink = document.createElement("a");
+        previewLink.className = "flash-mod-link";
+        previewLink.href = buildContextualModsHref(item.id);
+        previewLink.target = "_blank";
+        previewLink.rel = "noopener";
+        previewLink.title = `Open LCD preview & details for ${item.name}`;
+        previewLink.textContent = "Preview";
+        links.appendChild(previewLink);
+
         if (item.docUrl) {
           const srcLink = document.createElement("a");
           srcLink.className = "flash-mod-link";
@@ -1031,19 +1136,25 @@ function initFlashUi() {
           links.appendChild(srcLink);
         }
 
-        foot.append(fpEl, links);
-        card.append(body, foot);
-        grid.appendChild(card);
+        row.append(label, links);
+        grid.appendChild(row);
       }
       section.appendChild(grid);
       container.appendChild(section);
+    }
+
+    if (focusedModId) {
+      const replacement = container.querySelector(`input[data-mod-id="${focusedModId}"]`);
+      replacement?.focus?.({ preventScroll: true });
     }
 
     const { labMods } = classifySelectedMods(Array.from(state.selectedIds));
     const willEmbedBuildVersion =
       state.embedBuildVersion && (state.selectedIds.size > 0 || state.customPatches.length > 0);
     if (labMods.length > 0 || state.customPatches.length > 0 || willEmbedBuildVersion) {
-      const names = labMods.map((m) => m.shortName);
+      const names = labMods.map((m) =>
+        m.status === "cpu" ? m.shortName : `${m.shortName} (${m.statusLabel || "Untested"})`
+      );
       if (willEmbedBuildVersion) {
         names.push("Build Version Identity (Menu 18-01 / 0x71 / CAT VS; — simulator-tested)");
       }
@@ -1051,8 +1162,8 @@ function initFlashUi() {
         names.push(`${state.customPatches.length} custom patch(es)`);
       }
       labBanner.textContent =
-        `Lab / unbenchtested mods included (${names.join(", ")}). ` +
-        `Flashing is allowed for bench testing — keep a verified radio backup and review bench cards before TX tests.`;
+        `Non-radio-tested mods included (${names.join(", ")}). ` +
+        `Flashing is allowed for bench testing — keep a verified radio backup and review docs/bench-playbook.md before TX tests.`;
       labBanner.classList.remove("hidden");
     } else {
       labBanner.classList.add("hidden");
@@ -1064,6 +1175,11 @@ function initFlashUi() {
     list.replaceChildren();
     if (state.queryError) {
       state.preparedError = state.queryError;
+      renderPreparedArtifact();
+      return;
+    }
+    if (state.customUploadError) {
+      state.preparedError = state.customUploadError;
       renderPreparedArtifact();
       return;
     }
@@ -1120,7 +1236,7 @@ function initFlashUi() {
     let mainText = rv.boardStates?.main?.writtenThisSession
       ? "MAIN: modified in this session (re-inspect to refresh)"
       : rv.ver?.main
-        ? `MAIN: V${rv.ver.main} (Stock)`
+        ? `MAIN: V${rv.ver.main} (no VS; code — stock or non-embedded)`
         : "MAIN: detected";
     if (rv.vsReply) {
       try {
@@ -1202,45 +1318,47 @@ function initFlashUi() {
     }
 
     const totalReq = plan.requiredBoards.length;
-    const isDryRunMode = Boolean($("chk-dry-run")?.checked);
-    const runStatusFor = (b) =>
-      resolveBoardRunStatus(state.boardRunStatus[b], state.prepared?.boards?.[b]?.sha256 || "");
-    const isBoardComplete = (b) => {
-      const st = runStatusFor(b);
-      return isDryRunMode ? Boolean(st) : st === "flashed";
-    };
-    const doneReq = plan.requiredBoards.filter(isBoardComplete).length;
+    const writeStatusFor = (b) =>
+      resolveBoardRunStatus(state.boardWriteStatus[b], state.prepared?.boards?.[b]?.sha256 || "");
+    const dryRunStatusFor = (b) =>
+      resolveBoardRunStatus(state.boardDryRunStatus[b], state.prepared?.boards?.[b]?.sha256 || "");
+    const isBoardFlashed = (b) => writeStatusFor(b) === "flashed";
+    const doneFlashed = plan.requiredBoards.filter(isBoardFlashed).length;
+    const doneDryRun = plan.requiredBoards.filter((b) => Boolean(dryRunStatusFor(b))).length;
     const summaryEl = $("flash-plan-summary");
     if (totalReq === 0) {
-      summaryEl.textContent = "All boards up to date";
+      summaryEl.textContent = "No board writes planned";
       summaryEl.className = "fw-pill ok";
     } else {
       const seq = plan.requiredBoards.map((b) => b.toUpperCase()).join(" → ");
       summaryEl.textContent =
-        doneReq > 0
-          ? `${doneReq}/${totalReq} complete (${seq})`
-          : `${totalReq} ${totalReq === 1 ? "board" : "boards"} to flash: ${seq}`;
-      summaryEl.className = doneReq === totalReq ? "fw-pill ok" : "fw-pill";
+        doneFlashed > 0
+          ? `${doneFlashed}/${totalReq} flashed (${seq})`
+          : doneDryRun > 0
+            ? `${doneDryRun}/${totalReq} dry-run handshake(s) passed · 0 flashed (${seq})`
+            : `${totalReq} ${totalReq === 1 ? "board" : "boards"} to flash: ${seq}`;
+      summaryEl.className = doneFlashed === totalReq ? "fw-pill ok" : "fw-pill";
     }
 
     for (const step of plan.steps) {
       const t = step.board;
       const btn = $(`target-${t}`);
       const active = state.target === t;
-      const runState = runStatusFor(t);
+      const writeState = writeStatusFor(t);
+      const dryState = dryRunStatusFor(t);
       btn.classList.toggle("active", active);
       btn.classList.toggle("is-optional", !step.required);
-      btn.classList.toggle("is-done", Boolean(runState));
+      btn.classList.toggle("is-done", writeState === "flashed");
       btn.setAttribute("aria-pressed", String(active));
 
       const numEl = $(`plan-step-num-${t}`);
       numEl.textContent = step.required ? `Step ${step.stepIndex} of ${totalReq}` : "Optional";
 
       const badge = $(`target-badge-${t}`);
-      if (runState === "flashed") {
+      if (writeState === "flashed") {
         badge.textContent = "Flashed ✓";
         badge.className = "flash-plan-status is-ok";
-      } else if (runState === "dry-run") {
+      } else if (dryState === "dry-run") {
         badge.textContent = "Dry Run ✓";
         badge.className = "flash-plan-status is-dry";
       } else if (step.required) {
@@ -1261,27 +1379,44 @@ function initFlashUi() {
     const banner = $("flash-transition-banner");
     const msgEl = $("flash-transition-msg");
     const nextBtn = $("btn-next-board");
-    const nextPending = plan.requiredBoards.find((b) => !isBoardComplete(b)) || null;
-    if (state.lastCompletedBoard && isBoardComplete(state.lastCompletedBoard)) {
-      if (!nextPending) {
+    const nextPendingWrite = plan.requiredBoards.find((b) => !isBoardFlashed(b)) || null;
+    if (state.lastCompletedBoard && state.lastCompletedKind === "flashed" && isBoardFlashed(state.lastCompletedBoard)) {
+      if (!nextPendingWrite) {
         msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, null, true);
         nextBtn.classList.add("hidden");
         banner.classList.remove("hidden");
-      } else if (nextPending !== state.target) {
-        msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, nextPending, false);
-        nextBtn.textContent = `Next Step: ${nextPending.toUpperCase()} →`;
-        nextBtn.dataset.nextBoard = nextPending;
-        nextBtn.classList.remove("hidden");
-        banner.classList.remove("hidden");
       } else {
-        banner.classList.add("hidden");
+        msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, nextPendingWrite, false);
+        if (nextPendingWrite !== state.target) {
+          nextBtn.textContent = `Next Step: ${nextPendingWrite.toUpperCase()} →`;
+          nextBtn.dataset.nextBoard = nextPendingWrite;
+          nextBtn.classList.remove("hidden");
+        } else {
+          nextBtn.classList.add("hidden");
+        }
+        banner.classList.remove("hidden");
       }
+    } else if (
+      state.lastCompletedBoard &&
+      state.lastCompletedKind === "dry-run" &&
+      dryRunStatusFor(state.lastCompletedBoard) === "dry-run"
+    ) {
+      msgEl.textContent =
+        `Dry Run handshake passed for ${state.lastCompletedBoard.toUpperCase()} — no firmware was written and no flash contents were verified.`;
+      nextBtn.classList.add("hidden");
+      banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
     }
 
-    $("entry-instructions").textContent = BOARD_ENTRY[state.target];
-    $("chk-readback").disabled = state.target === "dsp" || $("chk-dry-run").checked;
+    const activeStep = plan.steps.find((s) => s.board === state.target);
+    const skipNote =
+      activeStep && !activeStep.required
+        ? ` Note: ${state.target.toUpperCase()} is marked Skip in your current plan (${activeStep.reason}).`
+        : "";
+    $("entry-instructions").textContent = BOARD_ENTRY[state.target] + skipNote;
+    $("chk-readback").disabled =
+      Boolean(state.activeOp) || state.target === "dsp" || $("chk-dry-run").checked;
     updateActionControls();
   }
 
@@ -1326,33 +1461,58 @@ function initFlashUi() {
 
   function renderBundleSummaryHint() {
     const hintEl = $("bundle-summary-hint");
+    const dlBtn = $("btn-download-bundle");
     const boardsReady = ["main", "panel", "dsp"].filter((k) => Boolean(state.prepared?.boards?.[k]));
     const hasAnyBoard = boardsReady.length > 0;
-    $("btn-download-bundle").disabled = !hasAnyBoard;
-    $("btn-go-backup").classList.toggle("hidden", Boolean(state.latestBackup));
-    $("btn-backup-download-bundle").classList.toggle(
-      "hidden",
-      !(hasAnyBoard && Boolean(state.latestBackup))
-    );
-    if (!hasAnyBoard) {
+    const selBackup = state.selectedBackup;
+    const hasBackup = Boolean(selBackup?.bytes);
+    const hasComplete2Pass = Boolean(selBackup?.bytes && selBackup?.pass2Bytes);
+    const reqBoards = state.lastPlan?.requiredBoards || [];
+    const missingReq = reqBoards.filter((b) => !boardsReady.includes(b));
+
+    dlBtn.disabled = !(hasAnyBoard || hasBackup);
+    if (!hasAnyBoard && !hasBackup) {
+      dlBtn.textContent = "Download Bundle (.zip)";
       hintEl.textContent =
-        "Load stock firmware above to export a self-contained ZIP bundle (prepared firmware + manifest + README" +
-        (state.latestBackup ? " + your latest verified radio backup)." : ").");
+        "Load stock firmware in Step 1 or capture (or select) a radio backup above to export a private ZIP archive.";
       return;
     }
-    const parts = [
-      `${boardsReady.map((b) => b.toUpperCase()).join(" + ")} firmware`,
-      "manifest.json (repo versions & SHA-256s)",
-      "README.txt",
-    ];
-    if (state.customPatches.length > 0) {
+
+    const parts = [];
+    if (hasComplete2Pass) {
+      parts.push("verified 2-pass radio backup");
+    } else if (hasBackup) {
+      parts.push("single-pass backup (INCOMPLETE — capture 2nd pass before flashing)");
+    }
+    if (hasAnyBoard) {
+      parts.push(`${boardsReady.map((b) => b.toUpperCase()).join(" + ")} firmware`);
+    }
+    parts.push("CHEAT_SHEET.txt", "manifest.json", "README.txt");
+    if (hasAnyBoard && state.mode === "patched" && state.customPatches.length > 0) {
       parts.push(`${state.customPatches.length} custom patch(es)`);
     }
-    if (state.latestBackup) {
-      parts.push("latest verified radio backup");
-      hintEl.textContent = `Bundle ZIP includes: ${parts.join(" · ")}.`;
+
+    if (!hasAnyBoard) {
+      dlBtn.textContent = "Download Backup ZIP (no firmware)";
+      hintEl.textContent =
+        `Backup-only ZIP includes: ${parts.join(" · ")}. No firmware images included` +
+        (state.preparedError ? ` (stack error: ${state.preparedError}).` : " — load stock firmware in Step 1 to add them.");
+    } else if (hasComplete2Pass && missingReq.length === 0) {
+      dlBtn.textContent = "Download Complete Bundle (.zip)";
+      hintEl.textContent = `Complete private Bundle ZIP includes: ${parts.join(" · ")}.`;
+    } else if (!hasBackup) {
+      dlBtn.textContent = "Download Firmware ZIP (no backup)";
+      hintEl.textContent =
+        `Firmware-only ZIP includes: ${parts.join(" · ")}. Capture (or select) a verified 2-pass backup for this radio before flashing.`;
     } else {
-      hintEl.textContent = `Bundle ZIP includes: ${parts.join(" · ")}. Capture a Backup first to include your radio’s calibration & settings.`;
+      dlBtn.textContent = "Download Partial Bundle (.zip)";
+      const gap =
+        missingReq.length > 0
+          ? ` Missing required board(s): ${missingReq.map((b) => b.toUpperCase()).join(", ")}.`
+          : !hasComplete2Pass
+            ? " Backup is single-pass only."
+            : "";
+      hintEl.textContent = `Partial Bundle ZIP includes: ${parts.join(" · ")}.${gap}`;
     }
   }
 
@@ -1419,6 +1579,11 @@ function initFlashUi() {
 
     if (state.queryError) {
       state.preparedError = state.queryError;
+      renderPreparedArtifact();
+      return;
+    }
+    if (state.customUploadError) {
+      state.preparedError = state.customUploadError;
       renderPreparedArtifact();
       return;
     }
@@ -1515,11 +1680,29 @@ function initFlashUi() {
     const dryRun = $("chk-dry-run").checked;
     const liveConfirm = $("chk-confirm-erase").checked;
     const hasPreparedBoard = Boolean(state.prepared?.boards?.[state.target]);
+    const unresolvedUncertain = Boolean(!state.activeOp && readUncertainWrite());
+    const locked = Boolean(state.activeOp);
 
     $("experimental-mode-pill").classList.toggle("hidden", !state.experimentalEnabled);
     $("live-write-gate-notice").classList.toggle("hidden", state.experimentalEnabled);
-    $("live-write-danger").classList.toggle("hidden", dryRun || !state.experimentalEnabled);
-    $("chk-readback").disabled = state.target === "dsp" || dryRun;
+    $("live-write-danger").classList.toggle(
+      "hidden",
+      dryRun || !state.experimentalEnabled || unresolvedUncertain
+    );
+    $("chk-dry-run").disabled = locked;
+    $("chk-confirm-erase").disabled = locked || unresolvedUncertain;
+    $("chk-readback").disabled = locked || state.target === "dsp" || dryRun;
+    $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
+    $("btn-fram-capture").disabled = !hasWebSerial || locked || state.serialBusy;
+    $("btn-fram-change-port").disabled = !hasWebSerial || locked || state.serialBusy;
+    $("btn-decode-cat").disabled = !hasWebSerial || locked || state.serialBusy;
+    $("btn-decode-change-port").disabled = !hasWebSerial || locked || state.serialBusy;
+    $("btn-clear-log").disabled = locked;
+    $("btn-dismiss-uncertain").disabled = locked;
+    for (const t of BOARD_ORDER) {
+      $(`target-${t}`).disabled = locked;
+    }
+    $("tab-decode").disabled = locked;
 
     const btnState = resolveFlashButtonState({
       target: state.target,
@@ -1529,6 +1712,9 @@ function initFlashUi() {
       liveConfirm,
       experimentalEnabled: state.experimentalEnabled,
       busy: state.busy,
+      activeOp: state.activeOp,
+      serialBusy: state.serialBusy,
+      hasUncertainWrite: unresolvedUncertain,
     });
     const btn = $("btn-run-flash");
     btn.disabled = btnState.disabled;
@@ -1634,42 +1820,49 @@ function initFlashUi() {
     const badge = $("fram-backup-badge");
     const listEl = $("fram-backup-list");
     listEl.replaceChildren();
+    // Re-resolve explicit backup selection without silently switching to an unrelated older capture.
+    if (state.selectedBackupId) {
+      state.selectedBackup = backups.find((r) => r.id === state.selectedBackupId) || null;
+      if (!state.selectedBackup) state.selectedBackupId = "";
+    }
     if (backups.length === 0) {
-      state.latestBackup = null;
-      badge.textContent = "Recommended";
-      badge.title = "Capture a read-only radio backup before your first flash";
+      state.selectedBackup = null;
+      state.selectedBackupId = "";
+      badge.textContent = "Required Before Flashing";
+      badge.title = "Capture a verified 2-pass read-only radio backup before your first flash";
       badge.className = "fw-pill";
       renderBundleSummaryHint();
       return;
     }
-    const latest = backups[0];
-    state.latestBackup = latest;
-    // Keep historical backup radioVersions as backup metadata only; never treat
-    // a past session's pre-flash snapshot as live radio state for skipping boards.
+    const sel = state.selectedBackup;
     renderBundleSummaryHint();
-    if (latest.sessionOnly) {
-      badge.textContent = latest.downloaded ? "Downloaded" : "Download .bin!";
-      badge.title = latest.downloaded
-        ? `Session-only backup downloaded (${latest.sha256.slice(0, 12)}…)`
-        : `NOT persisted in browser storage — download .bin now (${latest.sha256.slice(0, 12)}…)`;
-      badge.className = latest.downloaded ? "fw-pill ok" : "fw-pill";
+    if (sel && sel.pass2Bytes) {
+      badge.textContent = sel.sessionOnly ? "Captured (Download Now!)" : "2-Pass Ready ✓";
+      badge.title = `Selected 2-pass backup (${sel.sha256.slice(0, 12)}…)`;
+      badge.className = sel.sessionOnly && !sel.downloaded ? "fw-pill" : "fw-pill ok";
+    } else if (sel) {
+      badge.textContent = "Single Pass Only (Incomplete)";
+      badge.title = "Only one pass available — capture a full 2-pass backup before flashing";
+      badge.className = "fw-pill";
     } else {
-      badge.textContent = "Saved ✓";
-      badge.title = `Verified radio backup saved (${latest.sha256.slice(0, 12)}…)`;
-      badge.className = "fw-pill ok";
+      badge.textContent = `${backups.length} Saved in History (Select or Capture)`;
+      badge.title = "Capture a fresh backup for this radio, or explicitly select a matching saved backup below";
+      badge.className = "fw-pill";
     }
 
     for (const rec of backups) {
+      const isSelected = state.selectedBackupId === rec.id;
       const row = document.createElement("div");
-      row.className = "flash-backup-row";
+      row.className = "flash-backup-row" + (isSelected ? " is-selected" : "");
       const dateStr = new Date(rec.capturedAt).toISOString().slice(0, 19).replace("T", " ") + " UTC";
+      const passNote = rec.pass2Bytes ? "2-pass verified" : "SINGLE PASS ONLY (incomplete)";
       const storageNote = rec.sessionOnly
         ? rec.downloaded
-          ? "session-only (IndexedDB unavailable) · downloaded"
-          : "NOT saved in browser storage — download now!"
+          ? "session-only · download requested"
+          : "NOT saved in browser — download now!"
         : rec.downloaded
-          ? "saved in browser · downloaded"
-          : "saved in browser only";
+          ? "saved in browser · download requested"
+          : "saved in browser";
       const info = document.createElement("div");
       info.className = "small";
       const dateStrong = document.createElement("strong");
@@ -1677,9 +1870,10 @@ function initFlashUi() {
       const hashCode = document.createElement("code");
       hashCode.textContent = `${String(rec.sha256 || "").slice(0, 12)}…`;
       const metaSpan = document.createElement("span");
-      metaSpan.className = rec.sessionOnly && !rec.downloaded ? "flash-warn-text" : "muted";
+      metaSpan.className =
+        !rec.pass2Bytes || (rec.sessionOnly && !rec.downloaded) ? "flash-warn-text" : "muted";
       const idPart = rec.radioIdentity ? ` · ${rec.radioIdentity}` : "";
-      metaSpan.textContent = `32,768 B · arena ${rec.arenaUsedBytes} B${idPart} · ${storageNote}`;
+      metaSpan.textContent = `${passNote} · 32,768 B · arena ${rec.arenaUsedBytes} B${idPart} · ${storageNote}`;
       info.append(
         dateStrong,
         document.createTextNode(" · "),
@@ -1690,10 +1884,29 @@ function initFlashUi() {
 
       const btns = document.createElement("div");
       btns.className = "flash-backup-btns";
+      const useBtn = document.createElement("button");
+      useBtn.type = "button";
+      useBtn.className = isSelected ? "btn btn-secondary btn-sm" : "btn btn-ghost btn-sm";
+      useBtn.textContent = isSelected ? "In Bundle ✓" : "Use for Bundle";
+      useBtn.title = isSelected
+        ? "Click to exclude this backup from the Bundle ZIP"
+        : "Include this radio's backup in the Bundle ZIP (confirm it matches this radio)";
+      useBtn.addEventListener("click", () => {
+        if (state.selectedBackupId === rec.id) {
+          state.selectedBackupId = "";
+          state.selectedBackup = null;
+        } else {
+          state.selectedBackupId = rec.id;
+          state.selectedBackup = rec;
+        }
+        renderFramBackups();
+      });
+      btns.appendChild(useBtn);
+
       const dlBtn = document.createElement("button");
       dlBtn.type = "button";
-      dlBtn.className = rec.downloaded ? "btn btn-ghost btn-sm" : "btn btn-primary btn-sm";
-      dlBtn.textContent = rec.pass2Bytes ? "Download Pass 1" : "Download .bin";
+      dlBtn.className = "btn btn-ghost btn-sm";
+      dlBtn.textContent = rec.pass2Bytes ? "Pass 1 (.bin)" : "Download (.bin)";
       dlBtn.addEventListener("click", async () => {
         const ymd = new Date(rec.capturedAt).toISOString().slice(0, 10).replace(/-/g, "");
         downloadBlob(rec.bytes, `ft891-fram-pass1-${ymd}-${rec.sha256.slice(0, 8)}.bin`);
@@ -1709,7 +1922,7 @@ function initFlashUi() {
         const dl2Btn = document.createElement("button");
         dl2Btn.type = "button";
         dl2Btn.className = "btn btn-ghost btn-sm";
-        dl2Btn.textContent = "Download Pass 2";
+        dl2Btn.textContent = "Pass 2 (.bin)";
         dl2Btn.addEventListener("click", () => {
           const ymd = new Date(rec.capturedAt).toISOString().slice(0, 10).replace(/-/g, "");
           downloadBlob(rec.pass2Bytes, `ft891-fram-pass2-${ymd}-${rec.sha256.slice(0, 8)}.bin`);
@@ -1726,6 +1939,10 @@ function initFlashUi() {
         } else {
           await deleteFramBackup(rec.id);
         }
+        if (state.selectedBackupId === rec.id) {
+          state.selectedBackupId = "";
+          state.selectedBackup = null;
+        }
         renderFramBackups();
       });
       btns.appendChild(delBtn);
@@ -1735,14 +1952,44 @@ function initFlashUi() {
     }
   }
 
+  function setSelectedPort(nextPort) {
+    if (nextPort !== state.port) {
+      state.port = nextPort;
+      // Reset device-scoped inspection, completions, and live confirmations whenever the port changes.
+      state.radioVersions = null;
+      state.boardWriteStatus = { main: null, panel: null, dsp: null };
+      state.boardDryRunStatus = { main: null, panel: null, dsp: null };
+      state.lastCompletedBoard = "";
+      state.lastCompletedKind = "";
+      state.lastConfirmedDigest = "";
+      $("chk-confirm-erase").checked = false;
+      renderRadioSnapshotBar();
+      renderPreparedArtifact();
+    }
+    renderPortStatus();
+  }
+
+  async function pickNewPort() {
+    if (!hasWebSerial || state.activeOp || state.serialBusy) return null;
+    try {
+      const nextPort = await navigator.serial.requestPort();
+      setSelectedPort(nextPort);
+      return nextPort;
+    } catch {
+      return null;
+    }
+  }
+
   async function runFramBackup() {
     if (!hasWebSerial) {
       $("fram-status-msg").textContent = "WebSerial is required to back up the radio over USB.";
       return;
     }
+    if (state.activeOp || state.serialBusy) return;
     state.framBusy = true;
+    state.serialBusy = true;
     state.framAbort = new AbortController();
-    $("btn-fram-capture").disabled = true;
+    updateActionControls();
     $("btn-fram-cancel").classList.remove("hidden");
     $("fram-progress-wrap").classList.remove("hidden");
     $("fram-progress").value = 0;
@@ -1750,8 +1997,7 @@ function initFlashUi() {
 
     try {
       const port = state.port || (await navigator.serial.requestPort());
-      state.port = port;
-      renderPortStatus();
+      setSelectedPort(port);
       const baud = Number($("fram-baud").value) || 38400;
       const transport = new WebSerialCatTransport(port, { stopBits: 2 });
       const result = await captureVerifiedFramBackup(transport, {
@@ -1771,11 +2017,10 @@ function initFlashUi() {
         renderPreparedArtifact();
       }
       if (saved) {
+        state.selectedBackupId = saved.id;
+        state.selectedBackup = saved;
         $("fram-status-msg").textContent =
-          `Verified 2-pass radio backup saved locally in browser (SHA-256 ${result.sha256.slice(0, 16)}…). Download Pass 1 & Pass 2 below to keep offline copies.`;
-        const ymd = new Date(result.capturedAt).toISOString().slice(0, 10).replace(/-/g, "");
-        downloadBlob(result.bytes, `ft891-fram-pass1-${ymd}-${result.sha256.slice(0, 8)}.bin`);
-        await markFramBackupDownloaded(saved.id);
+          `Verified 2-pass radio backup captured (SHA-256 ${result.sha256.slice(0, 16)}…). Click Download Complete Bundle (.zip) below (or save Pass 1 & Pass 2 individually) to keep offline copies.`;
       } else {
         const memRecord = {
           id: `fram-mem-${result.capturedAt}-${result.sha256.slice(0, 8)}`,
@@ -1791,10 +2036,12 @@ function initFlashUi() {
           sessionOnly: true,
         };
         state.memoryFramBackups.unshift(memRecord);
+        state.selectedBackupId = memRecord.id;
+        state.selectedBackup = memRecord;
         $("fram-status-msg").textContent =
           `WARNING: Browser storage could not persist this backup (SHA-256 ${result.sha256.slice(0, 16)}…). ` +
-          `The capture is kept in this tab — click Download below and verify the downloaded file before closing or flashing.`;
-        appendLog("WARNING: IndexedDB unavailable; FRAM backup retained in memory only — download .bin manually.", "err");
+          `The capture is selected for this session — click Download Bundle (.zip) below before closing or flashing.`;
+        appendLog("WARNING: IndexedDB unavailable; FRAM backup retained in memory only — download ZIP manually.", "err");
       }
       await renderFramBackups();
     } catch (err) {
@@ -1802,8 +2049,8 @@ function initFlashUi() {
       appendLog(`FRAM backup error: ${err.message || err}`, "err");
     } finally {
       state.framBusy = false;
+      state.serialBusy = false;
       state.framAbort = null;
-      $("btn-fram-capture").disabled = false;
       $("btn-fram-cancel").classList.add("hidden");
       updateActionControls();
     }
@@ -1857,10 +2104,18 @@ function initFlashUi() {
 
     const chips = document.createElement("div");
     chips.className = "flash-decode-chips";
-    if (whatsNew.installedMods.length === 0) {
+    const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
+    if (whatsNew.installedMods.length === 0 && !decoded.custom && unknownBits.length === 0) {
       const sp = document.createElement("span");
       sp.className = "fw-pill ok";
-      sp.textContent = "Stock Firmware (no mods)";
+      sp.textContent = decoded.baseVersionOnly
+        ? `Base V${decoded.baseVersionOnly} (no VS; code — stock or non-embedded)`
+        : "Stock Firmware (0 catalog mods)";
+      chips.appendChild(sp);
+    } else if (whatsNew.installedMods.length === 0 && decoded.custom) {
+      const sp = document.createElement("span");
+      sp.className = "fw-pill";
+      sp.textContent = "Custom patch(es) only (0 catalog mods)";
       chips.appendChild(sp);
     } else {
       for (const mod of whatsNew.installedMods) {
@@ -1870,12 +2125,34 @@ function initFlashUi() {
         chips.appendChild(sp);
       }
     }
+    if (unknownBits.length > 0) {
+      const sp = document.createElement("span");
+      sp.className = "fw-pill";
+      sp.textContent = `Unrecognized catalog bit(s): ${unknownBits.join(", ")}`;
+      chips.appendChild(sp);
+    }
     summaryEl.appendChild(chips);
 
-    $("link-decode-sim").href =
-      decoded.modIds.length > 0
-        ? `./simulator.html?mods=${encodeURIComponent(decoded.modIds.join(","))}`
-        : "./simulator.html?preset=stock";
+    $("btn-decode-apply").disabled = unknownBits.length > 0;
+    const simIds = canonicalOrderPatchIds(decoded.modIds || [], { includeNonSimulatable: false });
+    const simLink = $("link-decode-sim");
+    if ((decoded.modIds || []).length > 0 && simIds.length === 0) {
+      simLink.removeAttribute("href");
+      simLink.setAttribute("aria-disabled", "true");
+      simLink.classList.add("is-disabled");
+      simLink.textContent = "Not Simulated (DSP-only)";
+    } else {
+      simLink.href =
+        simIds.length > 0
+          ? `./simulator.html?mods=${encodeURIComponent(simIds.join(","))}`
+          : "./simulator.html?preset=stock";
+      simLink.removeAttribute("aria-disabled");
+      simLink.classList.remove("is-disabled");
+      simLink.textContent =
+        simIds.length < (decoded.modIds || []).length
+          ? `Simulate ${simIds.length} of ${decoded.modIds.length} (DSP omitted) →`
+          : "Simulate Stack →";
+    }
 
     const wnEl = $("decode-whats-new");
     wnEl.replaceChildren();
@@ -1927,20 +2204,35 @@ function initFlashUi() {
     );
   }
 
-  function decodeUserInput(rawInput) {
+  function clearDecodeResultWithError(msg) {
+    state.lastDecoded = null;
+    $("decode-lcd-code").textContent = "—";
+    $("decode-lcd-dsp").textContent = "—";
+    $("decode-lcd-panel").textContent = "—";
+    $("decode-result").classList.add("hidden");
+    $("decode-error").textContent = msg;
+    $("decode-error").classList.remove("hidden");
+  }
+
+  function decodeUserInput(rawInput, { keepBoardLcd = false } = {}) {
     const raw = String(rawInput || "").trim();
     $("decode-error").classList.add("hidden");
+    if (!keepBoardLcd) {
+      $("decode-lcd-dsp").textContent = "—";
+      $("decode-lcd-panel").textContent = "—";
+    }
     try {
       if (!raw) throw new Error("Enter a Menu 18-01 code, flash.html URL, or VS; reply");
       if (raw.startsWith("VS") || raw === "?;") {
         const vs = parseVsReply(raw);
         if (!vs.supported) {
-          throw new Error("Radio returned ?; — appears to be stock or an older build without VS; support.");
+          throw new Error("Radio returned ?; — appears to be stock or a build without VS; embedding.");
         }
         renderDecodedResult({
           date: vs.date,
           modIds: vs.modIds,
           custom: vs.custom,
+          unknownBits: vs.unknownBits || [],
           canonicalCode: vs.code,
           commitSuffix: vs.commit,
         });
@@ -1949,35 +2241,39 @@ function initFlashUi() {
       if (/^https?:\/\//i.test(raw) || raw.startsWith("?")) {
         const search = raw.startsWith("?") ? raw : new URL(raw).search;
         const parsed = parseFlashPageQuery(search);
+        if (parsed.queryError) {
+          throw new Error(parsed.queryError);
+        }
         renderDecodedResult({
           date: parsed.decodedFromUrl?.date || todayIsoLocal(),
           modIds: Array.from(parsed.selectedIds),
           custom: Boolean(parsed.decodedFromUrl?.custom),
+          unknownBits: parsed.decodedFromUrl?.unknownBits || [],
           canonicalCode: parsed.decodedFromUrl?.canonicalCode || "",
           commitSuffix: parsed.decodedFromUrl?.commitSuffix || "",
+          explicitEmbed: parsed.embedExplicitlySet ? Boolean(parsed.embedBuildVersion) : null,
         });
         return;
       }
       const decoded = decodeBuildCode(raw);
       renderDecodedResult(decoded);
     } catch (err) {
-      $("decode-result").classList.add("hidden");
-      $("decode-error").textContent = err.message || String(err);
-      $("decode-error").classList.remove("hidden");
+      clearDecodeResultWithError(err.message || String(err));
     }
   }
 
   async function readVersionFromRadioCat() {
     if (!hasWebSerial) {
-      $("decode-error").textContent = "WebSerial is required to query the radio over CAT.";
-      $("decode-error").classList.remove("hidden");
+      clearDecodeResultWithError("WebSerial is required to query the radio over CAT.");
       return;
     }
+    if (state.activeOp || state.serialBusy) return;
     $("decode-error").classList.add("hidden");
+    state.serialBusy = true;
+    updateActionControls();
     try {
       const port = state.port || (await navigator.serial.requestPort());
-      state.port = port;
-      renderPortStatus();
+      setSelectedPort(port);
       const baud = Number($("decode-baud").value) || Number($("fram-baud").value) || 38400;
       const transport = new WebSerialCatTransport(port, { stopBits: 2 });
       await transport.open(baud);
@@ -1992,35 +2288,41 @@ function initFlashUi() {
         if (snap.ver) {
           $("decode-lcd-dsp").textContent = `V${snap.ver.dsp}`;
           $("decode-lcd-panel").textContent = `V${snap.ver.panel}`;
+        } else {
+          $("decode-lcd-dsp").textContent = "—";
+          $("decode-lcd-panel").textContent = "—";
         }
         if (snap.vsReply) {
           const parsed = parseVsReply(snap.vsReply);
           if (parsed.supported) {
             $("decode-input").value = snap.vsReply;
-            decodeUserInput(snap.vsReply);
+            decodeUserInput(snap.vsReply, { keepBoardLcd: Boolean(snap.ver) });
             return;
           }
         }
         if (snap.ver) {
           $("decode-input").value = snap.ver.raw;
           renderDecodedResult({
-            date: "2022-12-01",
+            date: "unknown",
             modIds: [],
             custom: false,
+            baseVersionOnly: snap.ver.main,
             canonicalCode: `V${snap.ver.main}`,
-            commitSuffix: `DSP V${snap.ver.dsp} · PANEL V${snap.ver.panel}`,
+            commitSuffix: "",
           });
           return;
         }
-        $("decode-error").textContent =
-          `Radio replied (${snap.idReply || "CAT active"}) without VS; or VER version info. Check Menu 18-01 MAIN manually and enter the code below.`;
-        $("decode-error").classList.remove("hidden");
+        clearDecodeResultWithError(
+          `Radio replied (${snap.idReply || "CAT active"}) without VS; or VER version info. Check Menu 18-01 MAIN manually and enter the code below.`
+        );
       } finally {
         await transport.close();
       }
     } catch (err) {
-      $("decode-error").textContent = err.message || String(err);
-      $("decode-error").classList.remove("hidden");
+      clearDecodeResultWithError(err.message || String(err));
+    } finally {
+      state.serialBusy = false;
+      updateActionControls();
     }
   }
 
@@ -2053,16 +2355,33 @@ function initFlashUi() {
   function renderUncertainWriteBanner() {
     const rec = readUncertainWrite();
     const banner = $("uncertain-write-banner");
+    const inlineStop = $("uncertain-write-inline-stop");
+    if (state.activeOp && !state.activeOp.dryRun) {
+      const msg =
+        `LIVE WRITE IN PROGRESS to ${state.activeOp.target.toUpperCase()} ` +
+        `(${String(state.activeOp.sha256 || "").slice(0, 16)}…) — DO NOT unplug USB, move rear PGM switch, or turn off power.`;
+      $("uncertain-write-msg").textContent = msg;
+      banner.classList.remove("hidden");
+      $("btn-dismiss-uncertain").classList.add("hidden");
+      inlineStop.textContent = msg;
+      inlineStop.classList.remove("hidden");
+      return;
+    }
     if (!rec) {
       banner.classList.add("hidden");
+      inlineStop.classList.add("hidden");
       return;
     }
     const when = rec.startedAt ? new Date(rec.startedAt).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "an earlier session";
-    $("uncertain-write-msg").textContent =
+    const msg =
       `UNCERTAIN WRITE WARNING: A live write to ${String(rec.target || "board").toUpperCase()} ` +
       `(${String(rec.sha256 || "").slice(0, 16)}…) started at ${when} did not report clean completion` +
       `${rec.error ? ` (${rec.error})` : ""}. STOP — do not retry blindly while an erase/write may still be active; follow docs/recovery.md.`;
+    $("uncertain-write-msg").textContent = msg;
+    $("btn-dismiss-uncertain").classList.remove("hidden");
     banner.classList.remove("hidden");
+    inlineStop.textContent = msg;
+    inlineStop.classList.remove("hidden");
   }
 
   async function executeFlash() {
@@ -2070,6 +2389,7 @@ function initFlashUi() {
     const target = state.target;
     const readback = !dryRun && $("chk-readback").checked && target !== "dsp";
     const board = state.prepared?.boards?.[target] || null;
+    const unresolvedUncertain = Boolean(readUncertainWrite());
     const btnState = resolveFlashButtonState({
       target,
       hasPort: Boolean(state.port),
@@ -2078,24 +2398,41 @@ function initFlashUi() {
       liveConfirm: $("chk-confirm-erase").checked,
       experimentalEnabled: state.experimentalEnabled,
       busy: state.busy,
+      activeOp: state.activeOp,
+      serialBusy: state.serialBusy,
+      hasUncertainWrite: unresolvedUncertain,
     });
     if (btnState.disabled) return;
 
-    // Snapshot immutable transfer payload before any async work begins.
+    // Snapshot immutable transfer payload AND port before any async work begins.
+    const portSnapshot = state.port;
     const boardSnapshot = board
       ? { bytes: new Uint8Array(board.bytes), sha256: board.sha256, modified: Boolean(board.modified) }
       : null;
     const expected = boardSnapshot ? formatExpectedDigest(target, boardSnapshot.sha256) : "";
+    const activeOp = Object.freeze({
+      target,
+      dryRun,
+      port: portSnapshot,
+      sha256: boardSnapshot?.sha256 || "",
+      modified: Boolean(boardSnapshot?.modified),
+      startedAt: Date.now(),
+    });
 
+    // Consume live-write confirmation immediately on start.
+    $("chk-confirm-erase").checked = false;
     state.busy = true;
+    state.serialBusy = true;
+    state.activeOp = activeOp;
     updateActionControls();
+    renderUncertainWriteBanner();
     setProgress(0, "Starting…");
 
     let transport = null;
     let liveWriteArmed = false;
     try {
       const { WebSerialTransport, flashFirmware, flashDsp } = await loadFlasherEngine();
-      transport = new WebSerialTransport(state.port);
+      transport = new WebSerialTransport(activeOp.port);
       appendLog(
         `=== ${target.toUpperCase()} ${dryRun ? "DRY RUN" : "ERASE & FLASH"}${readback ? " + READBACK" : ""} ===`
       );
@@ -2108,17 +2445,26 @@ function initFlashUi() {
         // Clear any prior completion for this board and invalidate only this
         // board in radioVersions before erasing/writing so a failed retry never
         // retains "Flashed ✓" and untouched boards keep pending work.
-        state.boardRunStatus[target] = null;
-        if (state.lastCompletedBoard === target) state.lastCompletedBoard = "";
+        state.boardWriteStatus[target] = null;
+        if (state.lastCompletedBoard === target) {
+          state.lastCompletedBoard = "";
+          state.lastCompletedKind = "";
+        }
         state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
         renderRadioSnapshotBar();
         renderFlashingPlan();
         writeUncertainWrite({
           target,
           sha256: boardSnapshot?.sha256 || "",
-          startedAt: Date.now(),
+          startedAt: activeOp.startedAt,
         });
         renderUncertainWriteBanner();
+      } else {
+        state.boardDryRunStatus[target] = null;
+        if (state.lastCompletedBoard === target && state.lastCompletedKind === "dry-run") {
+          state.lastCompletedBoard = "";
+          state.lastCompletedKind = "";
+        }
       }
       if (target === "dsp") {
         await flashDsp(transport, {
@@ -2139,29 +2485,32 @@ function initFlashUi() {
       }
       if (liveWriteArmed) {
         clearUncertainWrite();
-        renderUncertainWriteBanner();
         state.radioVersions = recordBoardWriteSuccess(state.radioVersions, target, {
           modified: Boolean(boardSnapshot?.modified),
         });
         renderRadioSnapshotBar();
+        state.boardWriteStatus[target] = {
+          status: "flashed",
+          sha256: boardSnapshot?.sha256 || "",
+        };
+      } else {
+        state.boardDryRunStatus[target] = {
+          status: "dry-run",
+          sha256: boardSnapshot?.sha256 || "",
+        };
       }
-      state.boardRunStatus[target] = {
-        status: dryRun ? "dry-run" : "flashed",
-        sha256: boardSnapshot?.sha256 || "",
-      };
       state.lastCompletedBoard = target;
-      renderPreparedArtifact();
-      setProgress(1, "Complete");
-      appendLog("DONE.", "ok");
+      state.lastCompletedKind = dryRun ? "dry-run" : "flashed";
+      setProgress(1, dryRun ? "Dry Run Handshake Passed (No Write)" : "Complete");
+      appendLog(dryRun ? "DRY RUN HANDSHAKE PASSED (no firmware written)." : "DONE.", "ok");
     } catch (err) {
       if (liveWriteArmed) {
         writeUncertainWrite({
           target,
           sha256: boardSnapshot?.sha256 || "",
-          startedAt: Date.now(),
+          startedAt: activeOp.startedAt,
           error: err.message || String(err),
         });
-        renderUncertainWriteBanner();
       }
       appendLog(`ERROR — ${err.message || err}`, "err");
     } finally {
@@ -2172,7 +2521,11 @@ function initFlashUi() {
           /* ignore */
         }
       }
+      state.activeOp = null;
       state.busy = false;
+      state.serialBusy = false;
+      renderUncertainWriteBanner();
+      renderPreparedArtifact();
       updateActionControls();
     }
   }
@@ -2183,14 +2536,14 @@ function initFlashUi() {
     $("webserial-notice").classList.remove("hidden");
     $("btn-select-port").disabled = true;
     $("btn-fram-capture").disabled = true;
+    $("btn-fram-change-port").disabled = true;
     $("btn-decode-cat").disabled = true;
+    $("btn-decode-change-port").disabled = true;
   }
 
   for (const tabName of TAB_NAMES) {
     $(`tab-${tabName}`).addEventListener("click", () => setActiveTab(tabName));
   }
-  $("btn-backup-next").addEventListener("click", () => setActiveTab("flash"));
-  $("btn-go-backup").addEventListener("click", () => setActiveTab("backup"));
   $("fram-baud").addEventListener("change", () => {
     $("decode-baud").value = $("fram-baud").value;
   });
@@ -2198,28 +2551,32 @@ function initFlashUi() {
     $("fram-baud").value = $("decode-baud").value;
   });
   globalThis.addEventListener?.("hashchange", () => {
-    setActiveTab(
-      resolveInitialFlashTab(
-        globalThis.location?.hash || "",
-        globalThis.location?.search || ""
-      ),
-      { syncHash: false }
-    );
+    const h = globalThis.location?.hash || "";
+    setActiveTab(resolveInitialFlashTab(h), { syncHash: false });
+    maybeScrollToBackupAnchor(h);
   });
 
-  $("btn-fw-upload").addEventListener("click", () => $("fw-file-input").click());
+  $("btn-fw-upload").addEventListener("click", () => {
+    if (state.activeOp) return;
+    $("fw-file-input").click();
+  });
   const dz = $("fw-dropzone");
   dz.addEventListener("click", (ev) => {
-    if (ev.target?.closest?.("a")) return;
+    if (state.activeOp || ev.target?.closest?.("a")) return;
     $("fw-file-input").click();
   });
   dz.addEventListener("keydown", (ev) => {
+    if (state.activeOp || ev.target?.closest?.("a")) return;
     if (ev.key === "Enter" || ev.key === " ") {
       ev.preventDefault();
       $("fw-file-input").click();
     }
   });
   $("fw-file-input").addEventListener("change", async (ev) => {
+    if (state.activeOp) {
+      ev.target.value = "";
+      return;
+    }
     await handleFirmwareFiles(ev.target.files);
     ev.target.value = "";
   });
@@ -2228,6 +2585,7 @@ function initFlashUi() {
   let dragDepth = 0;
   document.addEventListener("dragenter", (ev) => {
     ev.preventDefault();
+    if (state.activeOp) return;
     dragDepth++;
     $("flash-drop-overlay").classList.remove("hidden");
   });
@@ -2240,10 +2598,12 @@ function initFlashUi() {
     ev.preventDefault();
     dragDepth = 0;
     $("flash-drop-overlay").classList.add("hidden");
+    if (state.activeOp) return;
     if (ev.dataTransfer?.files?.length) handleFirmwareFiles(ev.dataTransfer.files);
   });
 
   $("btn-fw-clear").addEventListener("click", async () => {
+    if (state.activeOp) return;
     await clearCachedFirmware();
     state.stockMain = null;
     state.stockPanel = null;
@@ -2256,15 +2616,18 @@ function initFlashUi() {
   });
 
   $("flash-mode-stock").addEventListener("click", () => {
+    if (state.activeOp) return;
     state.mode = "stock";
-    state.missingCustomPatch = false;
     state.queryError = "";
+    state.customUploadError = "";
     state.manualTargetOverride = false;
     renderAllPreparation();
   });
   $("flash-mode-patched").addEventListener("click", () => {
+    if (state.activeOp) return;
     state.mode = "patched";
     state.queryError = "";
+    state.customUploadError = "";
     state.manualTargetOverride = false;
     if (!state.embedExplicitlySet) {
       state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
@@ -2275,13 +2638,22 @@ function initFlashUi() {
     renderAllPreparation();
   });
   $("chk-embed-build-version").addEventListener("change", (ev) => {
+    if (state.activeOp) {
+      ev.target.checked = Boolean(state.embedBuildVersion);
+      return;
+    }
     state.embedExplicitlySet = true;
     state.embedBuildVersion = Boolean(ev.target.checked);
     renderAllPreparation();
   });
 
-  $("btn-add-custom-patch").addEventListener("click", () => $("custom-patch-input").click());
+  $("btn-add-custom-patch").addEventListener("click", () => {
+    if (state.activeOp) return;
+    $("custom-patch-input").click();
+  });
   $("custom-patch-input").addEventListener("change", async (ev) => {
+    if (state.activeOp) return;
+    const errors = [];
     for (const file of Array.from(ev.target.files || [])) {
       try {
         const doc = JSON.parse(await file.text());
@@ -2291,10 +2663,11 @@ function initFlashUi() {
         state.customPatches.push({ name: file.name, doc });
         state.missingCustomPatch = false;
       } catch (err) {
-        state.preparedError = err.message || String(err);
+        errors.push(err.message || String(err));
       }
     }
     ev.target.value = "";
+    state.customUploadError = errors.join("; ");
     if (!state.embedExplicitlySet) {
       state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
         Array.from(state.selectedIds),
@@ -2306,6 +2679,7 @@ function initFlashUi() {
 
   for (const t of ["main", "panel", "dsp"]) {
     const selectTarget = () => {
+      if (state.activeOp) return;
       state.target = t;
       state.manualTargetOverride = true;
       renderPreparedArtifact();
@@ -2314,15 +2688,10 @@ function initFlashUi() {
     const svgNode = $(`svg-node-${t}`);
     if (svgNode) {
       svgNode.addEventListener("click", selectTarget);
-      svgNode.addEventListener("keydown", (ev) => {
-        if (ev.key === "Enter" || ev.key === " ") {
-          ev.preventDefault();
-          selectTarget();
-        }
-      });
     }
   }
   $("btn-next-board").addEventListener("click", () => {
+    if (state.activeOp) return;
     const next = $("btn-next-board").dataset.nextBoard;
     if (next === "main" || next === "panel" || next === "dsp") {
       state.target = next;
@@ -2355,38 +2724,50 @@ function initFlashUi() {
   }
 
   async function downloadBundleZip() {
-    if (!state.prepared) return;
+    const hasBoards = Boolean(
+      state.prepared &&
+        ["main", "panel", "dsp"].some((k) => Boolean(state.prepared.boards?.[k]))
+    );
+    const includedBackup = state.selectedBackup;
+    if (!hasBoards && !includedBackup) return;
     const { activeIds } = syncBuildInfo();
-    const bi = state.prepared.buildInfo || state.buildInfo;
-    const buildDate = state.prepared.buildDate || todayIsoLocal();
+    const bi = state.prepared?.buildInfo || state.buildInfo;
+    const buildDate = state.prepared?.buildDate || todayIsoLocal();
     const shareUrl = buildShareUrl(globalThis.location.href, {
-      code: bi?.code || "",
+      code: hasBoards ? bi?.code || "" : "",
       modIds: activeIds,
-      target: state.target,
+      target: state.manualTargetOverride ? state.target : "",
       experimental: false,
       embedBuildVersion:
         state.mode === "patched"
-          ? Boolean(state.prepared.embedBuildVersion ?? state.embedBuildVersion)
+          ? Boolean(state.prepared?.embedBuildVersion ?? state.embedBuildVersion)
           : null,
     });
-    const includedBackup = state.latestBackup;
-    const { entries } = buildFirmwareBundleFiles({
-      code: bi?.code || "V01-10",
-      extendedCode: bi?.extendedCode || "V01-10",
+    const { entries, manifest } = buildFirmwareBundleFiles({
+      code: hasBoards ? bi?.code || "V01-10" : null,
+      extendedCode: hasBoards ? bi?.extendedCode || "V01-10" : null,
       date: buildDate,
       commits: buildCommitsMetadata(),
       modIds: activeIds,
-      patchMetas: state.prepared.patchMetas || {},
-      customPatches: state.mode === "patched" ? state.customPatches : [],
-      boards: state.prepared.boards || {},
+      patchMetas: state.prepared?.patchMetas || {},
+      customPatches: hasBoards && state.mode === "patched" ? state.customPatches : [],
+      boards: hasBoards ? state.prepared.boards : {},
       latestBackup: includedBackup,
       radioVersions: state.radioVersions,
+      flashingPlan: state.lastPlan,
+      preparationError: state.preparedError || "",
       shareUrl,
     });
     const zipBytes = createZipArchive(entries);
-    const tag = bi ? bi.code : "stock";
+    const tag = hasBoards ? (bi ? bi.code : "stock") : "fram";
     const ymd = buildDate.replace(/-/g, "");
-    downloadBlob(zipBytes, `ft891-bundle-${tag}-${ymd}.zip`, "application/zip");
+    const prefix =
+      manifest.bundleKind === "backup-only"
+        ? "ft891-backup"
+        : manifest.bundleKind === "firmware-only"
+          ? "ft891-firmware"
+          : "ft891-bundle";
+    downloadBlob(zipBytes, `${prefix}-${tag}-${ymd}.zip`, "application/zip");
     if (includedBackup) {
       if (includedBackup.sessionOnly) {
         includedBackup.downloaded = true;
@@ -2398,7 +2779,6 @@ function initFlashUi() {
   }
 
   $("btn-download-bundle").addEventListener("click", downloadBundleZip);
-  $("btn-backup-download-bundle").addEventListener("click", downloadBundleZip);
 
   $("btn-download-bin").addEventListener("click", () => {
     const board = state.prepared?.boards?.[state.target];
@@ -2461,8 +2841,8 @@ function initFlashUi() {
     const url = buildShareUrl(globalThis.location.href, {
       code: state.buildInfo?.code || "",
       modIds: activeIds,
-      target: state.target,
-      experimental: state.experimentalEnabled,
+      target: state.manualTargetOverride ? state.target : "",
+      experimental: false,
       embedBuildVersion: state.mode === "patched" ? Boolean(state.embedBuildVersion) : null,
     });
     try {
@@ -2473,26 +2853,25 @@ function initFlashUi() {
     }
   });
 
-  $("btn-select-port").addEventListener("click", async () => {
-    try {
-      state.port = await navigator.serial.requestPort();
-      renderPortStatus();
-    } catch {
-      /* user cancelled picker */
-    }
-  });
+  $("btn-select-port").addEventListener("click", pickNewPort);
+  $("btn-fram-change-port").addEventListener("click", pickNewPort);
+  $("btn-decode-change-port").addEventListener("click", pickNewPort);
 
   $("chk-dry-run").addEventListener("change", () => {
+    if (state.activeOp) return;
     if ($("chk-dry-run").checked) $("chk-confirm-erase").checked = false;
     renderFlashingPlan();
   });
   $("chk-confirm-erase").addEventListener("change", updateActionControls);
   $("btn-run-flash").addEventListener("click", executeFlash);
   $("btn-dismiss-uncertain").addEventListener("click", () => {
+    if (state.activeOp) return;
     clearUncertainWrite();
     renderUncertainWriteBanner();
+    updateActionControls();
   });
   $("btn-clear-log").addEventListener("click", () => {
+    if (state.activeOp) return;
     $("flash-log").textContent = "";
     setProgress(0, "Idle");
   });
@@ -2511,34 +2890,51 @@ function initFlashUi() {
     if (!f) return;
     try {
       const parsed = JSON.parse(await f.text());
-      const modIds = Array.isArray(parsed.mods) ? parsed.mods.map((m) => (typeof m === "string" ? m : m.id)) : [];
+      if (!parsed || typeof parsed !== "object" || parsed.schemaVersion == null) {
+        throw new Error("Missing manifest schemaVersion");
+      }
+      if (parsed.bundleKind === "backup-only") {
+        throw new Error("This manifest is from a backup-only ZIP (no firmware build was prepared).");
+      }
+      const modIds = Array.isArray(parsed.mods)
+        ? parsed.mods.map((m) => (typeof m === "string" ? m : m.id))
+        : [];
       renderDecodedResult({
-        date: parsed.buildDate || todayIsoLocal(),
+        date: parsed.buildDate || "unknown",
         modIds,
         custom: Boolean(parsed.customPatchesIncluded),
         canonicalCode: parsed.buildCode || "",
         commitSuffix: "",
       });
     } catch (err) {
-      $("decode-error").textContent = `Invalid manifest JSON: ${err.message}`;
-      $("decode-error").classList.remove("hidden");
+      clearDecodeResultWithError(`Invalid manifest JSON: ${err.message}`);
     }
     ev.target.value = "";
   });
   $("btn-decode-apply").addEventListener("click", () => {
-    if (!state.lastDecoded) return;
+    if (state.activeOp || !state.lastDecoded) return;
+    if ((state.lastDecoded.unknownBits || []).length > 0) return;
     state.queryError = "";
+    state.customUploadError = "";
     state.manualTargetOverride = false;
     const hasCustom = Boolean(state.lastDecoded.custom);
+    // Applying a decoded recipe replaces prior custom uploads when the decoded recipe has no custom flag.
+    if (!hasCustom) {
+      state.customPatches = [];
+    }
     if (state.lastDecoded.modIds.length === 0 && !hasCustom) {
       state.mode = "stock";
       state.selectedIds = new Set();
       state.missingCustomPatch = false;
+      state.embedBuildVersion = false;
     } else {
       state.mode = "patched";
       state.selectedIds = new Set(state.lastDecoded.modIds.filter((id) => Boolean(PATCH_BY_ID[id])));
       state.missingCustomPatch = hasCustom && state.customPatches.length === 0;
-      if (!state.embedExplicitlySet) {
+      if (typeof state.lastDecoded.explicitEmbed === "boolean") {
+        state.embedExplicitlySet = true;
+        state.embedBuildVersion = state.lastDecoded.explicitEmbed;
+      } else if (!state.embedExplicitlySet) {
         state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
           Array.from(state.selectedIds),
           state.customPatches.length + (state.missingCustomPatch ? 1 : 0)
@@ -2553,6 +2949,7 @@ function initFlashUi() {
 
   (async () => {
     setActiveTab(state.activeTab, { syncHash: false });
+    maybeScrollToBackupAnchor(globalThis.location?.hash || "");
     renderUncertainWriteBanner();
     renderFirmwarePills();
     renderAllPreparation();
