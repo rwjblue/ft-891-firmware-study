@@ -1462,14 +1462,15 @@ function testFlashUiGateAndHelpers() {
   assert.deepEqual(classified.radioTested.map((m) => m.id), ["voltmeter"]);
   assert.deepEqual(classified.labMods.map((m) => m.id), ["atas-tune"]);
 
-  // Default on-radio build-version embedding keeps Radio-Tested Only preset pure
+  // Default on-radio build-version embedding is ON for all patched builds and OFF for stock
   const francoProven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   const recommended = DISTRIBUTION_PRESETS.find((p) => p.id === "recommended");
-  assert.equal(shouldDefaultEmbedBuildVersion(francoProven.patchIds, 0), false);
-  assert.equal(shouldDefaultEmbedBuildVersion(francoProven.patchIds, 1), true);
+  assert.equal(shouldDefaultEmbedBuildVersion([], 0), false);
+  assert.equal(shouldDefaultEmbedBuildVersion([], 1), true);
+  assert.equal(shouldDefaultEmbedBuildVersion(francoProven.patchIds, 0), true);
   assert.equal(shouldDefaultEmbedBuildVersion(recommended.patchIds, 0), true);
 
-  // Shareable links preserve explicit embed=0 / embed=1 choices over preset defaults
+  // Shareable links preserve explicit embed=0 / embed=1 choices over defaults
   const recCode = encodeBuildCode({ date: "2026-12-11", modIds: recommended.patchIds }).code;
   const recNoEmbedUrl = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
     code: recCode,
@@ -1480,16 +1481,17 @@ function testFlashUiGateAndHelpers() {
   assert.equal(parseFlashPageQuery(new URL(recNoEmbedUrl).search).embedBuildVersion, false);
 
   const provenCode = encodeBuildCode({ date: "2026-12-11", modIds: francoProven.patchIds }).code;
-  const provenEmbedUrl = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
+  const provenNoEmbedUrl = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
     code: provenCode,
     target: "main",
-    embedBuildVersion: true,
+    embedBuildVersion: false,
   });
-  assert.match(provenEmbedUrl, /embed=1/);
-  assert.equal(parseFlashPageQuery(new URL(provenEmbedUrl).search).embedBuildVersion, true);
-  // Links without embed= fall back to preset defaults
-  assert.equal(parseFlashPageQuery(`?code=${provenCode}`).embedBuildVersion, false);
+  assert.match(provenNoEmbedUrl, /embed=0/);
+  assert.equal(parseFlashPageQuery(new URL(provenNoEmbedUrl).search).embedBuildVersion, false);
+  // Links without embed= default to ON for patched stacks and OFF for stock
+  assert.equal(parseFlashPageQuery(`?code=${provenCode}`).embedBuildVersion, true);
   assert.equal(parseFlashPageQuery(`?code=${recCode}`).embedBuildVersion, true);
+  assert.equal(parseFlashPageQuery("?preset=stock").embedBuildVersion, false);
 
   // Unrecognized ?mods= or ?preset= surfaces explicit queryError instead of silent fallback
   const badMods = parseFlashPageQuery("?mods=does_not_exist");
