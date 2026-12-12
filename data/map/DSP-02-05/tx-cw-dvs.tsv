@@ -26,7 +26,7 @@ address	size	kind	name	evidence	source	note
 0x118123e0		code	dsp_tx_mod_ssb_run	stock-binary	docs/dsp.md	SSB/CW-L/RTTY/DATA quadrature TX modulator using dsp_nco_cos_step, dsp_nco_sin_step, Hilbert biquads, and dsp_reg_tx_if_shift (0x59).
 0x118126c8		code	dsp_tx_mod_ssb_init	stock-binary	docs/dsp.md	Initializes SSB/DATA quadrature TX modulator state from dsp_reg_tx_if_shift (0x59).
 0x11813200		code	dsp_tx_passband_apply	stock-binary	docs/dsp.md	Applies the active TX passband biquad filter cascade called by dsp_tx_passband_run.
-0x118132cc		code	dsp_tx_passband_run	stock-binary	docs/dsp.md	Top-level TX passband filter runner called by dsp_tx_baseband_run from dsp_reg_tx_mode (0x51) and dsp_reg_tx_passband (0x55).
+0x118132cc		code	dsp_tx_passband_run	cpu	tools/check_dsp_execution.py	TX modes 0/1/5 consult 0x55. Mode 6 skips apply. Modes 2/3/4/7/8/9 reload filter 6. Mode changes clear 128 history bytes. Apply returned immediately in the probe.
 0x11814980		code	dsp_tx_mod_am_run	stock-binary	docs/dsp.md	AM TX carrier and envelope modulator called by dsp_tx_mod_run for TX mode 5.
 0x11814ae8		code	dsp_tx_mod_am_init	stock-binary	docs/dsp.md	Initializes AM TX modulator carrier phase and DC blocker state (0x11833428, 0x11835ed0).
 0x11815b80		code	dsp_tx_mod_reset	stock-binary	docs/dsp.md	Marks TX modulator dirty (0x11835ecc) and resets SSB modulator state on boot and TX/RX switch.

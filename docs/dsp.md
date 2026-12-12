@@ -472,8 +472,9 @@ The six indexed calls to the TX EQ helper (`0x118110b0`) cover slots
 That index also misses known consumers of `0x55` such as the passband
 update at `0x11813164`. [Executing that update](#executing-tx-passband-setup-and-the-shared-af-resets)
 confirms reads of `0x51` and `0x55` without a read of `0x52` in the tested
-cases. **No processing consumer found** does not mean that the DSP
-ignores the command.
+cases. The [per-block passband check](#executing-tx-passband-selection-per-block)
+also runs without reading `0x52`. **No processing consumer found** does
+not mean that the DSP ignores the command.
 
 ### Executing the command-table initializer
 
@@ -731,6 +732,43 @@ After the resampler's final call, the probe checks the link and five idle
 cycles, then runs the stock register restore separately. The temporary
 loop at the restore entry never executes. These checks cover setup and
 reset writes, not filter response, a continuous ISR or radio timing.
+
+### Executing TX passband selection per block
+
+Setup and per-block selection are different. The [probe](../tests/ghidra/C674xProbe.java)
+runs `dsp_tx_passband_run` (`0x118132cc`) from the live state left by
+[setup](#executing-tx-passband-setup-and-the-shared-af-resets). It checks
+the call to `dsp_tx_passband_apply` (`0x11813200`) before returning
+immediately from that target. It does not supply audio or run the biquads.
+
+| TX mode (`0x51`) | Reads `0x55`? | Per-block action |
+| --- | --- | --- |
+| 0, 1, 5 | Yes | Compare the selector with the cache. Reuse the active filter on a match. |
+| 2, 3, 4, 7, 8, 9 | No | Reload filter **6** (four sections), even on a repeated mode. |
+| 6 | No | Return without calling the passband cascade. |
+
+Every call checks the previous mode's slot. A **mode change** writes the
+new mode and clears the full 128-byte history, even on entry to mode 6.
+It uses 999 for the comparison, not the incoming slot's saved value. This
+is a local comparison value: it does not write 999 into the incoming slot.
+A selector-only change does not clear history in the caller.
+
+In modes 0, 1 and 5, a mismatch stores the **raw selector** and selects
+filter 3 for tested values above 6. Setup instead caches the selected
+filter index. Repeating 7 or 32767 hits the per-block cache. Repeating
+32768 or 65535 reloads the filter: the slot is read unsigned but the
+command word is compared as signed. Forcing selector 999 on a mode change
+can reuse the outgoing filter for one call. These are probe controls,
+not claims about what MAIN sends.
+
+For each of two register seeds the [model](../tools/dsp_filter_model.py)
+checks ten setup calls and 410 runner calls. Each starting mode visits
+and returns from every mode, then exercises selector changes. Of the 410
+calls, 369 reach the apply helper. The probe checks its section count,
+both coefficient pointers, history address and matching input/output
+pointers, plus the caller's ordered memory accesses and return. The
+mode table describes this routine when called, not whether the full TX
+chain calls it for every block or how the radio sounds.
 
 ### Executing the INT5 key and IF input window
 

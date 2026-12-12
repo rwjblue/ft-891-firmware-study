@@ -30,6 +30,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 ### Added
 
 - Match the radio’s version menus and Yaesu’s updater buttons to [boards, chips and firmware files](docs/hardware.md). [#230](https://github.com/rwjblue/ft-891-firmware-study/pull/230)
+- Trace the DSP’s per-block TX passband choice. Only modes 0, 1 and 5 read the selector. Mode 6 skips the cascade and the other six modes reload filter 6. [#242](https://github.com/rwjblue/ft-891-firmware-study/pull/242)
 - Separate the 288-byte AF staging ring from the DSP’s TX passband cache. The three shared AF resets clear history without changing the selected filter. [#237](https://github.com/rwjblue/ft-891-firmware-study/pull/237)
 - Separate the DSP’s TX/RX reset calls from IF muting. A held TX level reloads the same 480-sample mute as a low CW key input, even without a key edge. [#233](https://github.com/rwjblue/ft-891-firmware-study/pull/233)
 - Trace DSP CW setup and shape changes. The first block after a change uses the saved ramp position, even when the new shape has fewer subdivisions. [#227](https://github.com/rwjblue/ft-891-firmware-study/pull/227)
