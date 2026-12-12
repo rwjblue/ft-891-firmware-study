@@ -1,6 +1,6 @@
 # MAIN 01-10 DSP command catalog, filter/mode transitions and CW keyer
 
-MAIN `01-10` controls **DSP `02-05`** over SCI2 (`dsp_sci2_init`, `0x1f214`) through 32 routines concentrated in `0x01f158`–`0x0202b1` that push 3-byte commands or 1-byte polls into the 100-slot circular queue `dsp_tx_queue_buf` (`0xff2d54`) via `dsp_queue_push` (`0x1f0ec`). This page catalogs all 60 `dsp_queue_push` call sites across 54 distinct DSP opcodes (50 three-byte commands + 4 one-byte polls), traces MAIN's filter/mode-switch sequence (`CW → SSB → CW` vs. band recall, connecting to [CW WIDTH across mode switches](studies/cw-width.md)), and maps the CW keyer, break-in, and sidetone subsystem. Every claim below is `stock-binary` verified against decoded `AH065_M_V0110.bin` (SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`; see [evidence levels](sources.md#evidence-levels)); see [the DSP side](dsp.md) for static analysis of the receiver. Neither static map establishes what happened on a physical radio.
+MAIN `01-10` controls **DSP `02-05`** over SCI2 (`dsp_sci2_init`, `0x1f214`) through 32 routines concentrated in `0x01f158`–`0x0202b1` that push 3-byte commands or 1-byte polls into the 100-slot circular queue `dsp_tx_queue_buf` (`0xff2d54`) via `dsp_queue_push` (`0x1f0ec`). This page catalogs all 60 `dsp_queue_push` call sites across 54 distinct DSP opcodes (50 three-byte commands + 4 one-byte polls), traces MAIN's filter/mode-switch sequence (`CW → SSB → CW` vs. band recall, connecting to [CW WIDTH across mode switches](studies/cw-width.md)), and maps the CW keyer, break-in, and sidetone subsystem. Unless marked `cpu`, findings below are `stock-binary` verified against decoded `AH065_M_V0110.bin` (SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`; see [evidence levels](sources.md#evidence-levels)); see [the DSP side](dsp.md) for static analysis of the receiver. Neither static map establishes what happened on a physical radio.
 
 ## Complete MAIN → DSP opcode catalog (`data/map/MAIN-01-10/dsp-opcodes.tsv`)
 
@@ -24,7 +24,7 @@ All 3-byte commands stream `[opcode, arg_lo, arg_hi]` via `vector_txi2` (`0x202b
 | `0x49` | 3 B | `dsp_queue_cmd_49` (`0x1ff8e`) | `dsp_last_cmd_49` (`0xff2d3d`) | Queues `0x49, 0` on forced/mode refresh; ACKed and ignored by DSP `02-05` (`dsp_reg_valid_mask` = 0). |
 | `0x4a`, `0x4b`, `0x4c` | 3 B | `dsp_queue_contour` (`0x1f7fc`) | `dsp_last_contour_freq` (`0xff2e92`, 2 B) | Contour filter: `0x4a` `frequency \| 0x1000` (`0x1000` when off), `0x4b` level (`0xff8db6`), `0x4c` width (`11 - (0xff8db2 & 0x0f)`). |
 | `0x51` | 3 B | `dsp_queue_mode` (`0x1fe32`) | `dsp_last_tx_mode` (`0xff2d3c`) | TX operating mode code mapped via `0x1fea6`. |
-| `0x52` | 3 B | `dsp_queue_cmd_52` (`0x2023e`) | — | Queues `0x52, 0x32` when `cw_force_request_flags` bit 5 is set (exact DSP role unconfirmed). |
+| `0x52` | 3 B | `dsp_queue_cmd_52` (`0x2023e`) | — | Queues `0x0032` when `cw_force_request_flags` bit 5 is set. See [startup checks](#startup-command-0x52). |
 | `0x55` | 3 B | `dsp_queue_tx_passband` (`0x1fecc`) | — | TX passband selector (`0xff8d8f & 7` for SSB, `2` for AM, `3` for CW/RTTY/DATA). |
 | `0x56` | 3 B | `dsp_poll_tx_proc_a5` (`0x1fb3e`) | `dsp_last_queued_56` (`0xff2e98`) | TX speech processor level mapped through table `0x1fbe8` (`0x1000` when table byte is `0`). |
 | `0x5a` | 3 B | `dsp_queue_cw_wave_shape` (`0x1ff52`) | — | CW wave shape (`((0xff8d6e & 0x0c) >> 2) + 1`, Menu `07-10`). |
@@ -39,6 +39,32 @@ All 3-byte commands stream `[opcode, arg_lo, arg_hi]` via `vector_txi2` (`0x202b
 | `0xa2` | 1 B poll | `dsp_poll_status_a2` (`0x1f308`) | `dsp_rx_a2_status` (`0xff2d46`, 2 B) | Every 50 base ticks in RX; 2-byte reply stored by `dsp_store_a2_status` (`0x1f358`) — populated on DSP `02-05` by CW zero-beat FFT analyzer `dsp_cw_zerobeat_fft_run` (`0x1180e560`, `dsp_reg_a2_status` `0x11832050`). |
 | `0xa5` | 1 B poll | `dsp_poll_tx_proc_a5` (`0x1fb3e`) | `dsp_rx_tx_meter_raw` (`0xff2d49`) | Every 30 base ticks in TX when processor active; reply byte 0 feeds `meter_calc_comp` (`0x2b79a`). |
 | `0xf0` | 1 B poll | `dsp_link_init` (`0x1f158`) | `dsp_version_major`/`minor` (`0xff2004`–`0xff2005`) | Boot version query; sets DSP-ready bit 7 of `dsp_link_flags`. |
+
+## Startup command 0x52
+
+MAIN sends this command during startup, even when it comes up in LSB.
+The flag's name is not evidence that the command controls CW.
+
+- **Caller (`stock-binary`):** Reset sets bit 5 at `0x0008e4` in the request
+  flags at `0xff202d`. The synthesis task (`0x26484`) called at `0x000908`
+  reaches the producer (`0x2023e`) via the call at `0x2671c`.
+- **Queue (`cpu`):** The [isolated H8SX test](../sim/tests/dsp_queue.c)
+  executes the producer and the stock queue helper (`0x1f0ec`). Only bit
+  5 decides whether it appends one `0x52` entry with argument `0x0032`.
+  The producer leaves the flags unchanged. A full queue replaces the
+  oldest entry and advances the head, including from slot 99 to 0. The
+  test compares the complete queue across all 256 flag bytes, 100 heads
+  and 101 occupancies (2,585,600 cases).
+- **SCI2 (`cpu`):** In the [stock MAIN and PANEL smoke test](../sim/script/examples/stock_smoke.sim.toml),
+  the simulated DSP receives one complete matching command during a
+  factory-FRAM boot and one after a power cycle retaining FRAM. It sees
+  none between those windows during the dial, CAT, menu and PTT steps.
+  The log records complete commands **before** the mock decides whether
+  to accept them. It does not establish [how DSP uses the value](dsp.md#what-reads-slot-0x52).
+
+Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`
+with [verified MAIN 01-10](sources.md#decoding-local-main-panel-and-dsp-images).
+The [simulator guide](../sim/README.md) covers the paired stock boot.
 
 ## Filter helpers and the `CW → SSB → CW` mode-switch path (`data/map/MAIN-01-10/filters.tsv`)
 

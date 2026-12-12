@@ -23,7 +23,7 @@ address	size	kind	name	evidence	source	note
 0x201ae		code	dsp_get_manual_notch_param	stock-binary	docs/main-dsp-protocol.md	Returns active mode's manual notch frequency (or 0 when FM/disabled) for dsp_queue_manual_notch.
 0x201d4		code	dsp_queue_cw_pitch	stock-binary	docs/main-dsp-protocol.md	Queues DSP CW pitch opcode 0x42 (active_cw_pitch_code + 30) in CW modes.
 0x20206		code	dsp_queue_tx_tone	stock-binary	docs/main-dsp-protocol.md	Queues DSP TX tone opcode 0x5b when changed.
-0x2023e		code	dsp_queue_cmd_52	stock-binary	docs/main-dsp-protocol.md	Queues DSP opcode (0x52, 0x32) when cw_force_request_flags bit 5 is set.
+0x2023e		code	dsp_queue_cmd_52	cpu	sim/tests/dsp_queue.c	Across all 256 flag values, calls dsp_queue_push once with 0x52 and argument 0x0032 only when bit 5 of cw_force_request_flags is set. Leaves flags unchanged.
 0x20254		code	dsp_queue_dvs_start	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with (channel | 0x10) << 8 to start DVS playback/recording.
 0x20268		code	dsp_queue_dvs_cmd_20	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with ((channel | 0x20) << 8) | 0x64 (via 0x20262 tail jump).
 0x2026e		code	dsp_queue_dvs_cmd_30	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with (channel | 0x30) << 8 (via 0x20262 tail jump).

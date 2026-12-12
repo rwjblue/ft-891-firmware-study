@@ -2,7 +2,7 @@ address	size	kind	name	evidence	source	note
 0x1ef38		code	dsp_link_task	stock-binary	docs/main-architecture.md	Main-loop task #3: services DSP SCI2 polls (0xa1/0xa2/0xa5), outbound queue dequeue, and timeouts.
 0x1ef5c		code	dsp_tx_dequeue_and_send	stock-binary	docs/main-architecture.md	Dequeues one 3-byte entry from dsp_tx_queue_buf and sends 1-byte poll or 3-byte command over SCI2.
 0x1f05c		code	dsp_link_timeout_tick	stock-binary	docs/main-architecture.md	Decrements DSP RX/TX timeouts; sets retry bit 6 on timeout and resets via vector_wovi on post-ready 0x15 NAK.
-0x1f0ec		code	dsp_queue_push	stock-binary	docs/main-architecture.md	Pushes a 3-byte [cmd, arg_lo, arg_hi] request into the 100-slot circular queue at dsp_tx_queue_buf.
+0x1f0ec		code	dsp_queue_push	cpu	sim/tests/dsp_queue.c	With the 0x52 producer, appends at (head + count) mod 100. At capacity the new entry replaces the oldest and advances the head; checked all valid heads and counts.
 0x1f158		code	dsp_link_init	stock-binary	docs/main-architecture.md	Initializes SCI2 and DSP shadow caches, then queues initial 0xf0 DSP version query via dsp_queue_push.
 0x1f1fe		code	dsp_sci2_enable_rx	stock-binary	docs/main-architecture.md	Calls dsp_sci2_init and enables SCI2 RX and RXI2 interrupt.
 0x1f214		code	dsp_sci2_init	stock-binary	docs/main-architecture.md	Configures SCI2 UART (SMR=0x00 8N1, BRR=0x11, SCR=0x20, SCMR=0xf2) for DSP link.
