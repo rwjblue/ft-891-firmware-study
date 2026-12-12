@@ -7,6 +7,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 ### Changed
 
 - Show separate writing and readback percentages in Web Flasher. Label connection, erase and checksum waits without guessing a completion time. [#210](https://github.com/rwjblue/ft-891-firmware-study/issues/210)
+- Bundle [`softkey-pages` 0.2](https://github.com/rwjblue/ft-891-patches/pull/80). A free RX status slot shows the current page; Shift previews the destination. Simulator only. The [partial radio check](docs/bench-2026-12-12.md) applies to 0.1.
 - Explain how to continue after a MAIN dry run without treating a fresh handshake as a confirmed hardware fix. [#209](https://github.com/rwjblue/ft-891-firmware-study/issues/209)
 - Show normal-mode CAT verification before programming setup and link to it from the live controls. Dry runs still work without verification. [#208](https://github.com/rwjblue/ft-891-firmware-study/issues/208)
 - Make generated Web Flasher ZIPs download-only. Remove the previous browser copy without deleting cached stock files or radio backups. [#207](https://github.com/rwjblue/ft-891-firmware-study/issues/207)

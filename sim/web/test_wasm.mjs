@@ -865,7 +865,8 @@ function testControlsMetaAndKeyboard() {
   const qmbPatched = getControlInfo("qmb", rec);
   assert.equal(qmbPatched.shiftSublabel, "PROF");
   const clarPatched = getControlInfo("clar", rec);
-  assert.equal(clarPatched.shiftSublabel, "PG2");
+  assert.equal(clarPatched.shiftSublabel, "PAGE");
+  assert.match(clarPatched.patched, /P1\/P2.*current page.*PG2\/PG1/);
   assert.equal(getControlInfo("a", rec).shiftSublabel, "KEY");
   assert.equal(getControlInfo("b", rec).shiftSublabel, "PWR");
   assert.equal(getControlInfo("c", rec).shiftSublabel, "BFO");
@@ -1635,14 +1636,17 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
   assert.ok(cpuGroup.items.some((m) => m.id === "dual-tx-meter"));
-  const partialIds = ["key-bus", "menu-favorites", "band-filters", "softkey-pages"];
-  const simulated = ["idle-multi"];
+  const partialIds = ["key-bus", "menu-favorites", "band-filters"];
+  const simulated = ["idle-multi", "softkey-pages"];
   const selections = [...partialIds, ...simulated];
   const observed = classifySelectedMods(selections);
   assert.deepEqual(observed.partial.map((m) => m.id), partialIds);
   assert.deepEqual(observed.simTested.map((m) => m.id), simulated);
   assert.equal(observed.labMods.length, 5);
   assert.equal(observed.radioTested.length + observed.issues.length + observed.untested.length, 0);
+  const originalPages = patchEvidence("softkey-pages", "7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10");
+  assert.equal(originalPages.status, "partial");
+  assert.match(originalPages.radioNote, /7e9b167f.*double beep/);
   const originalMulti = patchEvidence("idle-multi", "5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632");
   assert.equal(originalMulti.statusLabel, "Suspected issue");
   assert.match(originalMulti.hardwareWarning, /5e7769b3.*value changes unknown/);
@@ -1671,7 +1675,8 @@ async function testFlashUiGateAndHelpers() {
   }
   assert.deepEqual(buildOperatorCheatSheet(selections).observations.map((m) => m.id), partialIds);
   const sheet = formatCheatSheetText(selections).replace(/\s+/g, " ");
-  assert.doesNotMatch(sheet, /5e7769b3|value changes unknown/);
+  assert.doesNotMatch(sheet, /5e7769b3|value changes unknown|7e9b167f|double beep/);
+  assert.match(sheet, /P1\/P2.*current page.*PG2\/PG1/);
   assert.match(sheet, /Check MLT: before turning/);
   assert.match(sheet, /20 m and 40 m recalled separate DNR and WIDTH/);
   assert.match(sheet, /Partial radio test/);
@@ -2661,6 +2666,8 @@ function testModsPackBuilderAndPreviews() {
   // and scope uses ZS301;/ZS7;/ZS300; PC-host polling (not bare ZS;).
   assert.match(MOD_PREVIEW_SPECS["menu-favorites"].caption, /16-01 HF SSB PWR/);
   assert.match(MOD_PREVIEW_SPECS["idle-multi"].caption, /16-01 HF SSB PWR/);
+  assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.pageBadge, "P2");
+  assert.equal(MOD_PREVIEW_SPECS["softkey-pages"].patched.clarTag, "CLA");
   assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /XIT/);
   assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /Service Alignment Mode/);
   assert.match(MOD_CHEAT_SHEET_ENTRIES.scope[0].key, /ZS301;.*ZS7;.*ZS300;/);

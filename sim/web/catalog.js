@@ -364,13 +364,13 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves both pages across power-off",
     summary: "Switch between two sets of [A], [B] and [C] assignments with [F] + [CLAR].",
     stock: "The three soft keys below the display have one set of assignments.",
-    solution: "The same three keys have two pages of assignments. Pressing [CLAR] by itself still controls the clarifier.",
-    gesture: "Hold [F] and tap [CLAR]. PG2 and PG1 indicate which page you can switch to.",
+    solution: "P1 or P2 in a free left status slot shows the current page on receive, even if the keys match. Plain [CLAR] still controls the clarifier.",
+    gesture: "Hold [F] to preview the destination (PG2 or PG1) above [CLAR]. Tap [CLAR] while holding [F] to switch.",
     demoId: "softkey-flip",
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10",
+      sha256: "c760dbd955f89ff3973770a1cd909192dd0c899225fa399b28570f92bb023765",
     },
   },
   {

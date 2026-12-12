@@ -100,7 +100,7 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   {
     id: "peek-shift",
     title: "Peek the [F]-Shift layer",
-    instruction: "Click Hold [F] (or hold keyboard F) to illuminate KEY / PWR / BFO, PG2, and MLT:HF SSB PWR.",
+    instruction: "Click Hold [F] (or hold keyboard F) to illuminate KEY / PWR / BFO, PG2 or PG1, and MLT:HF SSB PWR.",
     requiresPatch: "key-bus",
     spotlightControls: ["hold-f", "f"],
     inspectControl: "hold-f",
@@ -135,8 +135,8 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   },
   {
     id: "flip-softkeys",
-    title: "Flip to Page 2 soft keys",
-    instruction: "Click Hold [F] then CLAR (or press F + R) to flip [A]/[B]/[C] between Page 1 and Page 2.",
+    title: "Switch soft-key pages",
+    instruction: "Click Hold [F] to see the destination over CLAR, then click CLAR. Or press F + R. Look for the new P1/P2 badge on the left.",
     requiresPatch: "softkey-pages",
     spotlightControls: ["hold-f", "clar"],
     inspectControl: "clar",
