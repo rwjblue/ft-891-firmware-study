@@ -98,5 +98,5 @@ address	size	kind	name	evidence	source	note
 0x11835ebc	4	ram	dsp_dnr_gain_floor	stock-binary	docs/dsp.md	Float DNR attenuation floor read in dsp_dnr_spectral_step (B14 + 0x194).
 0x11835ec4	4	ram	dsp_cw_tx_env_table_ptr	stock-binary	docs/dsp.md	B14 + 0x19c: dsp_cw_tx_env_init binds 0x11831aa0 at 0x1180c1b8. INT5 also uses it for a separate pre-modulation fade (0x118041f4): one float per step, index 0x11825c92, up to 32 steps per call.
 0x11835ed0	4	ram	dsp_tx_mod_am_nco_phase	stock-binary	docs/dsp.md	Float AM TX carrier NCO phase accumulator zeroed in dsp_tx_mod_am_init and passed to dsp_nco_cos_step in dsp_tx_mod_am_run (B14 + 0x1a8).
-0x11835ed8	4	ram	dsp_codec_spi_delay_cnt	stock-binary	docs/dsp.md	Volatile spin-wait counter incremented 91 times in dsp_codec_spi_delay and twice in dsp_codec_spi_init (B14 + 0x1b0).
+0x11835ed8	4	ram	dsp_codec_spi_delay_cnt	cpu	tools/check_dsp_execution.py	Volatile 32-bit delay counter. Codec setup increments it 19,780 times across helper calls and inlined loops, including wraparound in the control.
 0x11835edc	2	ram	dsp_rx_demod_ssb_phase_idx	stock-binary	docs/dsp.md	16-bit 4-phase quadrature decimation index (+1 & 3) in dsp_rx_demod_ssb_run (B14 + 0x1b4).

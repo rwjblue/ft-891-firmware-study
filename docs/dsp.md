@@ -7,7 +7,7 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
 - **Entry & C runtime:** The TI boot-table entry point `dsp_entry_c_int00` (`0x11816f00`) initializes the stack pointer `B15` (`0x11835d20` after 8-byte alignment), the constant near-data pointer **`B14` (`dsp_near_data_base`, `0x11835d28`)**, and floating-point control registers `FADCR`/`FMCR = 0`. It then calls `dsp_auto_init` (`0x118164e0`) to unpack `.cinit` records from `dsp_boot_sec5` (`0x11817400`), invokes `dsp_args_main` (`0x11817100`) → **`dsp_main` (`0x11815000`)**, and falls back to `dsp_exit` (`0x118165c0`).
 - **Compiler & DSP helpers:** All five high-fan-in (`>=10` callers) routines are mapped: TI CGT `-ms` out-of-line prolog/epilog helpers `c6xabi_push_rts` (`0x11817380`, 44 callers via `CALLP ..., A3`, returns via `B.S2 A3`) and `c6xabi_pop_rts` (`0x11817360`, 43 callers / 50 tail-return call sites), the shared 2nd-order floating-point biquad kernel `dsp_biquad_iir_section` (`0x11811aa8`, 24 callers / 139 call sites), `dsp_memset` (`0x11816780`, 14 callers), and `c6xabi_divf` (`0x11816fe0`, 13 callers) alongside `c6xabi_fixfi` (`0x11816e00`), `c6xabi_modff` (`0x11816f80`), `dsp_memcpy` (`0x11816c20`), and the circular-buffer FIR helpers `dsp_fir_init` (`0x11814b20`) and `dsp_fir_step` (`0x11814b50`).
 - **Linear addressing & constant `DP`:** Zero instructions in `DSP-02-05` write `AMR` (keeping hardware reset `AMR = 0`, linear addressing across `A4..A7`/`B4..B7`), and `dsp_entry_c_int00` is the sole initialization of `B14 = 0x11835d28`.
-- **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP (`dsp_intc_global_enable` `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the external audio codec (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules (`dsp_audio_pipeline_init` `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
+- **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP (`dsp_intc_global_enable` `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the [CS4270 audio codec](#executing-the-cs4270-startup-writes) (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules (`dsp_audio_pipeline_init` `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
   1. `dsp_uart0_cmd_task` (`0x1180eb20`) — MAIN ↔ DSP UART0 command/poll parser and async notification sender.
   2. `dsp_main_process_task` (`0x11804a84`) — main-loop signal-processing and parameter-update pass.
 
@@ -72,6 +72,51 @@ hardware acknowledgement nor successful DMA recovery. Like the [INT6
 check](#executing-the-uart0-interrupt-handler), this uses substitute return
 branches for scheduling, not real interrupt delivery. Tick counts do not
 establish elapsed time or the order of events on a radio.
+
+### Executing the CS4270 startup writes
+
+The [DSP Unit drawings](sources.md) for both lot ranges show Q6005, a
+Cirrus Logic CS4270. Its control port is driven by GPIO, not the SPI1 ADC
+interface. Matching the C6746 pin functions to the drawings gives:
+
+| GPIO | DSP ball | Codec signal |
+| --- | --- | --- |
+| GP0[13] | C2 | Active-low reset |
+| GP0[7] | A4 | Active-low control select |
+| GP0[6] | B4 | Control data in |
+| GP0[5] | B3 | Control clock |
+
+The [probe](../tests/ghidra/C674xProbe.java) executes the stock GPIO setup
+(`0x11816860`) and codec routine (`0x11812a0c`) as separate calls. All four
+pins are outputs. The codec routine drives reset high, then selects the
+chip seven times. It skips the leading word at `0x1181eb04`. Each select
+interval reads one successive word starting at `0x1181eb08` and drives
+bits 23 through 0, data first, then clock high and low. Two stock-table
+trials with different seeds and one synthetic table give **519 GPIO
+writes per call**. The control changes the unused high byte as well as the
+payload. Only the low 24 bits reach the pins.
+
+Sampling data on each clock rise gives the CS4270 write address and
+registers 2 through 8 in order. The [datasheet](https://statics.cirrus.com/pubs/proDatasheet/CS4270_DS686F2.pdf)
+(§§6.2 and 8, Table 7) gives the following interpretation:
+
+- Power control clears freeze and power-down. Mode control selects
+  double-speed master with the divide-by-1.5 setting: 192 master clocks
+  and 64 serial audio clocks per stereo frame. These are ratios, not a
+  measurement of the board's sample rate.
+- ADC and DAC use left-justified data. The two DAC volume controls are
+  independent, both at 0 dB. Auto-mute and the ADC/DAC mutes are off.
+
+The [check](../tools/dsp_codec_model.py) compares every table read, GPIO
+write and delay-counter access. There are 190 calls to `dsp_codec_spi_delay`
+plus inlined loops. One delay unit advances `0x11835ed8` by 46. There are
+ten units after reset, then per frame one after select, two per bit, one
+before deselect and ten after it. That makes **19,780 increments**, not
+19,780 CPU cycles. The GPIO routine gets two idle advances to retire its
+last store. The codec routine runs through the stock delay helper and
+returns via its saved link. Neither a codec nor a clock source is emulated.
+In particular the datasheet recommends power-down during ratio changes;
+these writes alone cannot establish the codec's response or clock lock.
 
 ### Executing SPI1 and INT7
 

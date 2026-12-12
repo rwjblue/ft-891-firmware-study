@@ -4,7 +4,7 @@ address	size	kind	name	evidence	source	note
 0x1181e9c8	64	data	dsp_dnr_alpha_table	stock-binary	docs/dsp.md	16-entry float DNR spectral smoothing table indexed by dsp_dnr_update.
 0x1181ea58	32	data	dsp_dvs_channel_flash_addrs	stock-binary	docs/dsp.md	8-entry EMIFA NOR flash channel base-address table (0x60180000..0x60500000) copied in dsp_dvs_init.
 0x1181ea78	32	data	dsp_dvs_init_defaults	stock-binary	docs/dsp.md	Default DVS configuration parameters copied into dsp_dvs_state in dsp_dvs_init.
-0x1181eb04	32	data	dsp_codec_spi_init_table	stock-binary	docs/dsp.md	Audio codec bit-bang SPI initialization word table (leading zero word plus seven 24-bit register words) read by dsp_codec_spi_init.
+0x1181eb04	32	data	dsp_codec_spi_init_table	cpu	tools/check_dsp_execution.py	Leading word skipped. Codec setup reads the following seven words in order and clocks out their low 24 bits most significant bit first.
 0x1181eb98	36	data	c6xabi_pow10f_poly_coeffs	stock-binary	docs/dsp.md	9-float polynomial and range-reduction constant table in dsp_boot_sec3 used by c6xabi_pow10f.
 0x1181ebbc	20	data	c6xabi_expf_poly_coeffs	stock-binary	docs/dsp.md	Polynomial constant table in dsp_boot_sec3 used by c6xabi_expf.
 0x1181ec0c	20	data	dsp_dvs_tx_switch_table	stock-binary	docs/dsp.md	5-entry jump table in dsp_boot_sec4 for dsp_dvs_tx_state_step.

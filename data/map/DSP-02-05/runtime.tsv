@@ -5,8 +5,8 @@ address	size	kind	name	evidence	source	note
 0x1180f810		code	dsp_mcasp0_psc_init	stock-binary	docs/dsp.md	Enables PSC0/PSC1 clocks and resets McASP0/EDMA3 peripherals during boot.
 0x1180f9c0		code	dsp_mcasp0_edma_start	stock-binary	docs/dsp.md	Configures McASP0, AFIFO, and EDMA3CC audio DMA channels and starts streaming.
 0x11811aa8		code	dsp_biquad_iir_section	stock-binary	docs/dsp.md	High-fan-in (24 callers, 139 sites) floating-point 2nd-order biquad IIR filter kernel shared across RX/TX filters.
-0x11812780		code	dsp_codec_spi_delay	stock-binary	docs/dsp.md	Busy-wait delay helper called by dsp_codec_spi_init between bit-banged 3-wire GPIO clock/data edges.
-0x11812a0c		code	dsp_codec_spi_init	stock-binary	docs/dsp.md	Bit-bangs seven 24-bit audio codec configuration words from 0x1181eb08 over GPIO0/1 bits 5..7 (CLK/DATA/CS) during dsp_main boot.
+0x11812780		code	dsp_codec_spi_delay	cpu	tools/check_dsp_execution.py	Increments the shared delay word 46 times per unit. Called 190 times by the codec setup; this is not a timing measurement.
+0x11812a0c		code	dsp_codec_spi_init	cpu	tools/check_dsp_execution.py	Sets GP0[13] then drives seven 24-bit CS4270 writes (registers 2 through 8) on GP0[5] clock, GP0[6] data and GP0[7] select.
 0x11812d68		code	dsp_timer2_init	cpu	tools/check_dsp_execution.py	Programs Timer64P2, routes event 0x19 to INT4, sets IER bit 4 and starts the link countdown at 10 with previous EDMA counts and heartbeat zero.
 0x1181306c		code	dsp_spi1_init	cpu	tools/check_dsp_execution.py	Programs SPI1 and INT7 (event 0x2b), starts a transfer and clears the count, mean and ready flag. Leaves the ring index and phase alone.
 0x11814258		code	dsp_pllc0_init	stock-binary	docs/dsp.md	Configures PLLC0 multiplier (PLLM=0x27), pre/post dividers, and SYSCLK1..7 dividers.
@@ -23,7 +23,7 @@ address	size	kind	name	evidence	source	note
 0x118164e0		code	dsp_auto_init	stock-binary	docs/dsp.md	TI C6000 C runtime _auto_init: unpacks .cinit initialization records from dsp_boot_sec5 (0x11817400).
 0x118165c0		code	dsp_exit	stock-binary	docs/dsp.md	TI C6000 C runtime exit(): runs cleanup hooks and halts if dsp_main ever returns.
 0x11816780		code	dsp_memset	stock-binary	docs/dsp.md	TI C6000 C runtime memset(dst, byte, len) (14 callers).
-0x11816860		code	dsp_pinmux_gpio_init	stock-binary	docs/dsp.md	Configures SYSCFG PINMUX0..17 and GPIO bank 0/1 and 6/7 directions during boot.
+0x11816860		code	dsp_pinmux_gpio_init	cpu	tools/check_dsp_execution.py	Writes PINMUX 0, 1, 2, 7, 16, 17 and 4 and sets GPIO directions, including outputs GP0[5:7] and GP0[13] for CS4270 control.
 0x11816e00		code	c6xabi_fixfi	cpu	tools/check_dsp_execution.py	Stock float-to-integer helper in RX meter update. The probe checks its input and the resulting packed level across fractional values and both edges of the byte range.
 0x11816f80		code	c6xabi_modff	stock-binary	docs/dsp.md	TI C6000 RTS single-precision modff(x, &intpart) helper called by sinf, cosf, tanf, roundf, and truncf.
 0x11816fe0		code	c6xabi_divf	stock-binary	docs/dsp.md	TI C6000 single-precision float division helper (13 callers).
