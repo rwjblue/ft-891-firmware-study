@@ -14,9 +14,9 @@ address	size	kind	name	evidence	source	note
 0x1182d140	68	ram	dsp_rx_if_cw_center_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
 0x1182d188	68	ram	dsp_rx_if_cw_hi_edge_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF upper-edge frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
 0x1182d1d0	68	ram	dsp_rx_if_cw_lo_edge_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF lower-edge frequency table (Hz) loaded into dsp_rx_if_filter_desc_ptr.
-0x1182d218	84	ram	dsp_rx_if_lsb_bw_table	stock-binary	docs/dsp.md	21-entry float LSB RX IF bandwidth/scale table loaded into dsp_rx_if_filter_coeff_ptr by dsp_rx_if_filter_lsb_width.
-0x1182d270	84	ram	dsp_rx_if_usb_bw_table	stock-binary	docs/dsp.md	21-entry float USB RX IF bandwidth/scale table loaded into dsp_rx_if_filter_coeff_ptr by dsp_rx_if_filter_usb_width.
-0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	stock-binary	docs/dsp.md	21-entry float CW/RTTY/DATA RX IF bandwidth/scale table loaded into dsp_rx_if_filter_coeff_ptr.
+0x1182d218	84	ram	dsp_rx_if_lsb_center_offset_table	stock-binary	docs/dsp.md	21-entry float LSB offset from the shared SSB reference (opposite of USB), loaded into dsp_rx_if_filter_coeff_ptr by dsp_rx_if_filter_lsb_width.
+0x1182d270	84	ram	dsp_rx_if_usb_center_offset_table	stock-binary	docs/dsp.md	21-entry float USB offset from the shared SSB reference (opposite of LSB), loaded into dsp_rx_if_filter_coeff_ptr by dsp_rx_if_filter_usb_width.
+0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	stock-binary	docs/dsp.md	21 floats initialized to zero, loaded via dsp_rx_if_filter_coeff_ptr. Not a list of nominal CW widths; later changes not established.
 0x1182d320	104	ram	dsp_rx_if_cw_proto0_b	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad numerator coefficients (.cinit 104 B).
 0x1182d388	192	ram	dsp_rx_if_cw_proto0_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad denominator coefficients (.cinit 192 B).
 0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 0 biquad numerator coefficients (.cinit 56 B).
@@ -83,7 +83,7 @@ address	size	kind	name	evidence	source	note
 0x11832770	8	ram	dsp_fm_af_stage2_a	stock-binary	docs/dsp.md	FM AF stage 2 1-section biquad denominator coefficients (2 floats) used by dsp_fm_af_process.
 0x11832780	36	ram	dsp_fm_af_stage3_b	stock-binary	docs/dsp.md	FM AF stage 3 3-section biquad numerator coefficients (9 floats) used by dsp_fm_af_process.
 0x118327a8	24	ram	dsp_fm_af_stage3_a	stock-binary	docs/dsp.md	FM AF stage 3 3-section biquad denominator coefficients (6 floats) paired with dsp_fm_af_stage3_b.
-0x118327d0	324	ram	dsp_eq_contour_db_table	stock-binary	docs/dsp.md	81-float gain/dB lookup table (.cinit 324 B) shared by dsp_contour_coeff_calc and dsp_tx_eq_coeff_calc.
+0x118327d0	324	ram	dsp_eq_contour_db_table	stock-binary	docs/dsp.md	81-float amplitude gains for integer dB from -40 to +40 (.cinit 324 B) shared by dsp_contour_coeff_calc and dsp_tx_eq_coeff_calc.
 0x11832918	48	ram	dsp_scope_biquad0_b	stock-binary	docs/dsp.md	Scope 4-section biquad 0 numerator coefficients (12 floats) used by dsp_scope_gain_update.
 0x11832948	32	ram	dsp_scope_biquad0_a	stock-binary	docs/dsp.md	Scope 4-section biquad 0 denominator coefficients (8 floats) used by dsp_scope_gain_update.
 0x11832968	60	ram	dsp_scope_biquad1_b	stock-binary	docs/dsp.md	Scope 5-section biquad 1 numerator coefficients (15 floats) used by dsp_scope_gain_update.
