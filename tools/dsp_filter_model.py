@@ -1,5 +1,7 @@
 """DSP 02-05 TX passband selection and shared AF reset access checks."""
 
+import struct
+
 from tools.dsp_audio_model import STACK, STORE, access
 
 MODE, WIDTH = 0x118320AE, 0x118320B6
@@ -17,12 +19,16 @@ FILTERS = (
 )
 
 
-def passband(mode, selector):
-    events = bytearray()
+def clear_history(events):
     # The update clears each 16-byte group upper half first. The AF
     # resampler below clears the same bytes in ascending address order.
     for i in range(128):
         access(events, STORE | (HISTORY + (i ^ 8)), 0, 1)
+
+
+def passband(mode, selector):
+    events = bytearray()
+    clear_history(events)
     for i, byte in enumerate((999).to_bytes(2, "little") * 10):
         access(events, STORE | (CACHE + 2 + i), byte, 1)
     access(events, MODE, mode, 2)
@@ -121,3 +127,115 @@ def check_filters(actual):
             offset = end
     if len(actual) != offset:
         raise ValueError("unexpected trailing filter data")
+
+
+class Passband:
+    """State after stock setup; the apply boundary does not alter history."""
+
+    def __init__(self, mode, buffer):
+        self.mode = mode
+        self.widths = [999] * 10
+        self.widths[mode] = self.active = 4
+        self.buffer = buffer
+
+    def call(self, mode, selector):
+        events = bytearray()
+        access(events, STACK | STORE, 0x11800000)
+        access(events, CACHE, self.mode, 2)
+        access(events, MODE, mode, 2)
+        previous = self.widths[self.mode]
+        access(events, CACHE + 2 + self.mode * 2, previous, 2)
+        if mode != self.mode:
+            self.mode = mode
+            access(events, MODE, mode, 2)
+            access(events, CACHE | STORE, mode, 2)
+            clear_history(events)
+            previous = 999  # Compared locally, not written to the incoming slot.
+
+        if mode in (0, 1, 5):
+            access(events, WIDTH, selector, 2)
+            # The slot is zero-extended but the command is sign-extended.
+            signed = selector if selector < 0x8000 else selector - 0x10000
+            if previous != signed:
+                access(events, MODE, mode, 2)
+                access(events, WIDTH, selector, 2)
+                access(events, CACHE | STORE, mode, 2)
+                self.widths[mode] = selector
+                access(events, STORE | (CACHE + 2 + 2 * mode), selector, 2)
+                self.active = selector if selector < len(FILTERS) else 3
+                b, a, count = FILTERS[self.active]
+                access(events, 0x11831A70 + 2 * self.active, count, 2)
+                access(events, 0x11831A50 + 4 * self.active, a)
+                access(events, 0x11831A30 + 4 * self.active, b)
+                access(events, STAGES | STORE, count, 2)
+                access(events, (STAGES + 6) | STORE, a)
+                access(events, (STAGES + 2) | STORE, b)
+            access(events, STAGES + 6, FILTERS[self.active][1])
+        elif mode != 6:
+            self.active = 6
+            b, a, count = FILTERS[6]
+            access(events, 0x11831A68, a)
+            access(events, 0x11831A7C, count, 2)
+            access(events, 0x11831A48, b)
+            access(events, (STAGES + 6) | STORE, a)
+            access(events, STAGES | STORE, count, 2)
+            access(events, (STAGES + 2) | STORE, b)
+        if mode != 6:
+            b, a, count = FILTERS[self.active]
+            access(events, STAGES + 2, b)
+            access(events, STAGES, count, 2)
+            events.extend(
+                struct.pack(
+                    "<IB6I",
+                    0x11813200,
+                    0,
+                    count,
+                    b,
+                    a,
+                    HISTORY,
+                    self.buffer,
+                    self.buffer,
+                )
+            )
+        access(events, STACK, 0x11800000)
+        return bytes(events)
+
+
+def run_trial(seed):
+    buffer = 0x118282A0 if seed else 0x11827CA0
+    for start in range(10):
+        state = Passband(start, buffer)
+        yield passband(start, 4)
+        for other in range(10):
+            yield state.call(other, 4)
+            yield state.call(start, 4)
+        for selector in (
+            *range(7),
+            7,
+            7,
+            32767,
+            32767,
+            32768,
+            32768,
+            65535,
+            65535,
+            999,
+            999,
+            4,
+        ):
+            yield state.call(start, selector)
+        yield state.call((start + 1) % 10, 999)
+        yield state.call(start, 999)
+        yield state.call(start, 999)
+
+
+def check_runs(actual):
+    offset = 0
+    for seed in (0, 0x5A5A5A5A):
+        for call, expected in enumerate(run_trial(seed)):
+            end = offset + len(expected)
+            if actual[offset:end] != expected:
+                raise ValueError(f"unexpected passband run at {call} (seed {seed})")
+            offset = end
+    if len(actual) != offset:
+        raise ValueError("unexpected trailing passband run data")

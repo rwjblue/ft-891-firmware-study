@@ -147,6 +147,10 @@ public class C674xProbe extends GhidraScript {
             executeFilters(passband, delayReset, biquadReset, afReset, restore, seed, filters);
         }
         Files.write(Path.of(args[15]), filters.toByteArray());
+        var bandRun = compileBandRun();
+        var trials = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
+        Files.write(Path.of(args[16]), trials.toByteArray());
         var waveInit = compileWave(true);
         var wave = compileWave(false);
         var ramps = new ByteArrayOutputStream();
@@ -1737,21 +1741,26 @@ public class C674xProbe extends GhidraScript {
         throw new IllegalStateException("AF reset did not reach restore");
     }
 
+    private BytesPcodeExecutorState filterState(int mode, int selector, int seed) throws Exception {
+        var memory = currentProgram.getMemory();
+        var state = initialState(seed, new AddressSet());
+        // Only these two command words exist. In particular, no 0x52.
+        state.setShort(toAddr(0x118320ae), (short)mode);
+        state.setShort(toAddr(0x118320b6), (short)selector);
+        for (int i = 0; i < 7; i++) {
+            state.setInt(toAddr(0x11831a30 + 4 * i), memory.getInt(toAddr(0x11819970 + 4 * i)));
+            state.setInt(toAddr(0x11831a50 + 4 * i), memory.getInt(toAddr(0x11819998 + 4 * i)));
+            state.setShort(toAddr(0x11831a70 + 2 * i), memory.getShort(toAddr(0x118199c0 + 2 * i)));
+        }
+        return state;
+    }
+
     private void executeFilters(C6000PipelineCompiler.Result update, C6000PipelineCompiler.Result delay,
             C6000PipelineCompiler.Result biquad, C6000PipelineCompiler.Result reset,
             C6000PipelineCompiler.Result restore, int seed, ByteArrayOutputStream result) throws Exception {
-        var memory = currentProgram.getMemory();
         for (int mode = 0; mode < 10; mode++) {
             for (int selector : new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 255, 256, 32767, 32768, 65535}) {
-                var state = initialState(seed, new AddressSet());
-                // Only these two command words exist. In particular, no 0x52.
-                state.setShort(toAddr(0x118320ae), (short)mode);
-                state.setShort(toAddr(0x118320b6), (short)selector);
-                for (int i = 0; i < 7; i++) {
-                    state.setInt(toAddr(0x11831a30 + 4 * i), memory.getInt(toAddr(0x11819970 + 4 * i)));
-                    state.setInt(toAddr(0x11831a50 + 4 * i), memory.getInt(toAddr(0x11819998 + 4 * i)));
-                    state.setShort(toAddr(0x11831a70 + 2 * i), memory.getShort(toAddr(0x118199c0 + 2 * i)));
-                }
+                var state = filterState(mode, selector, seed);
                 var cpu = new InputCpu(state);
                 runRoutine(update, state, cpu, 0);
                 if (mode == 9 && selector == 6) {
@@ -1768,6 +1777,81 @@ public class C674xProbe extends GhidraScript {
                 }
                 cpu.events.writeTo(result);
             }
+        }
+    }
+
+    private static final int BAND_RUN = 0x118132cc, APPLY = 0x11813200;
+
+    private C6000PipelineCompiler.Result compileBandRun() throws Exception {
+        var body = new AddressSet(toAddr(BAND_RUN), toAddr(0x11813423));
+        var memory = currentProgram.getMemory();
+        var entry = toAddr(APPLY);
+        body.add(entry, entry.add(3));
+        int word = memory.getInt(entry), header = memory.getInt(entry.add(28));
+        try {
+            // Capture the real call arguments, but return without filtering.
+            memory.setInt(entry.add(28), 0);
+            memory.setInt(entry, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+            return compileRoutine(BAND_RUN, body);
+        } finally {
+            memory.setInt(entry, word);
+            memory.setInt(entry.add(28), header);
+        }
+    }
+
+    private void passbandCall(C6000PipelineCompiler.Result run, BytesPcodeExecutorState state,
+            int mode, int selector, int buffer, ByteArrayOutputStream result) throws Exception {
+        state.setShort(toAddr(0x118320ae), (short)mode);
+        state.setShort(toAddr(0x118320b6), (short)selector);
+        state.setInt(currentProgram.getRegister("A4").getAddress(), buffer);
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+            if (run.cycleStarts().getOrDefault(frame.index(), -1L) == APPLY) {
+                if (state.inspectInt(currentProgram.getRegister("B3").getAddress()) != 0x11813418 ||
+                    state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP - 8) {
+                    throw new IllegalStateException("Unexpected passband apply link or stack");
+                }
+                // A width-zero target distinguishes a call from a RAM access.
+                for (int j = 0; j < 4; j++) cpu.events.write(APPLY >>> (8 * j));
+                cpu.events.write(0);
+                for (String reg : List.of("A4", "B4", "A6", "B6", "A8", "B8")) {
+                    int value = state.inspectInt(currentProgram.getRegister(reg).getAddress());
+                    for (int j = 0; j < 4; j++) cpu.events.write(value >>> (8 * j));
+                }
+            }
+            cpu.step(frame, library);
+        }
+        if (!frame.isBranch() ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+            state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+            throw new IllegalStateException("Unexpected passband return");
+        }
+        cpu.events.writeTo(result);
+    }
+
+    private void executeBandRun(C6000PipelineCompiler.Result update, C6000PipelineCompiler.Result run,
+            int seed, ByteArrayOutputStream result) throws Exception {
+        int buffer = seed == 0 ? 0x11827ca0 : 0x118282a0;
+        for (int start = 0; start < 10; start++) {
+            var state = filterState(start, 4, seed);
+            var cpu = new InputCpu(state);
+            runRoutine(update, state, cpu, 0);
+            cpu.events.writeTo(result);
+            // Visit and return from every mode without replacing the cache.
+            for (int other = 0; other < 10; other++) {
+                passbandCall(run, state, other, 4, buffer, result);
+                passbandCall(run, state, start, 4, buffer, result);
+            }
+            for (int selector : new int[]{0, 1, 2, 3, 4, 5, 6, 7, 7, 32767, 32767, 32768, 32768,
+                    65535, 65535, 999, 999, 4}) {
+                passbandCall(run, state, start, selector, buffer, result);
+            }
+            passbandCall(run, state, (start + 1) % 10, 999, buffer, result);
+            passbandCall(run, state, start, 999, buffer, result);
+            passbandCall(run, state, start, 999, buffer, result);
         }
     }
 

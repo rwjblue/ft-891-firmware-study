@@ -10,7 +10,14 @@ from tools.dsp_audio_model import (
     switch_block,
     switch_trial,
 )
-from tools.dsp_filter_model import af_resets, check_filters, filter_trial
+from tools.dsp_filter_model import (
+    Passband,
+    af_resets,
+    check_filters,
+    check_runs,
+    filter_trial,
+    run_trial,
+)
 
 
 def events(record):
@@ -158,6 +165,70 @@ class FilterResetTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "filter"):
                 check_filters(bad)
+
+
+class PassbandRunTests(unittest.TestCase):
+    def test_all_mode_pairs_and_apply_arguments(self):
+        buf = 0x11827CA0
+        tag = struct.pack("<IB", 0x11813200, 0)
+        for old in range(10):
+            for mode in range(10):
+                state = Passband(old, buf)
+                record = state.call(mode, 1)
+                before, call, after = record.partition(tag)
+                log = events(before)
+                self.assertEqual(log[3], (0x11831562 + 2 * old, 2, 4))
+                cleared = [a for a, n, _ in log if 0x91831580 <= a < 0x91831600]
+                self.assertEqual(len(cleared), 0 if mode == old else 128)
+                self.assertEqual(state.mode, mode)
+                self.assertEqual(bool(call), mode != 6)
+                configurable = mode in (0, 1, 5)
+                self.assertEqual(any(a == 0x118320B6 for a, _, _ in log), configurable)
+                if mode == 6:
+                    self.assertEqual(state.active, 4)
+                    continue
+                count, b, a, history, source, dest = struct.unpack_from("<6I", after)
+                self.assertEqual((history, source, dest), (0x11831580, buf, buf))
+                expected = (
+                    (8, 0x118316A0, 0x11831700)
+                    if configurable
+                    else (4, 0x118319E0, 0x11831A10)
+                )
+                self.assertEqual((count, b, a), expected)
+                self.assertEqual(events(after[24:]), [(0x11835D20, 4, 0x11800000)])
+
+    def test_raw_selector_cache_and_signed_comparison(self):
+        state = Passband(1, 0x118282A0)
+        for selector in (7, 32767, 32768, 65535):
+            state.call(1, selector)
+            self.assertEqual(state.widths[1], selector)
+            self.assertEqual(state.active, 3)
+            again = state.call(1, selector)
+            write = struct.pack("<IBH", 0x91831564, 2, selector)
+            self.assertEqual(write in again, selector >= 32768)
+
+    def test_mode_change_compares_with_sentinel_not_the_incoming_slot(self):
+        state = Passband(0, 0x11827CA0)
+        state.call(2, 4)
+        self.assertEqual(state.active, 6)
+        state.call(0, 999)
+        self.assertEqual((state.widths[0], state.active), (4, 6))
+        state.call(0, 999)
+        self.assertEqual((state.widths[0], state.active), (999, 3))
+
+    def test_reject_missing_call_wrong_argument_and_trailing_data(self):
+        good = bytearray().join(r for seed in (0, 0x5A5A5A5A) for r in run_trial(seed))
+        check_runs(good)
+        tag = struct.pack("<IB", 0x11813200, 0)
+        start = good.index(tag)
+        for pos in (start + 4, start + 5, start + 25, good.rindex(tag) + 21, -1):
+            bad = good.copy()
+            bad[pos] ^= 1
+            with self.assertRaisesRegex(ValueError, "passband run"):
+                check_runs(bad)
+        for bad in (good[:-1], good + b"\0", good[:start] + good[start + 29 :]):
+            with self.assertRaisesRegex(ValueError, "passband run"):
+                check_runs(bad)
 
 
 class SwitchTests(unittest.TestCase):
