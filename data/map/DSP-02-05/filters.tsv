@@ -16,7 +16,7 @@ address	size	kind	name	evidence	source	note
 0x11809e00		code	dsp_tx_proc_update	stock-binary	docs/dsp.md	Updates TX speech processor parameters from opcode 0x56 (dsp_reg_tx_proc_level).
 0x1180adb8		code	dsp_dvs_dispatch	stock-binary	docs/dsp.md	DVS voice-memory state dispatcher reading opcode 0x47 (dsp_reg_dvs_cmd).
 0x1180afc0		code	dsp_manual_notch_update	stock-binary	docs/dsp.md	Updates Manual Notch filter from opcodes 0x31 (mode), 0x3b (notch freq), and 0x41 (IF shift).
-0x1180c240		code	dsp_cw_tx_wave_shape_update	cpu	tools/check_dsp_execution.py	INT5 call site 0x118042e0 (static). With stable 0x5a, scales 32 floats per active call. Shape 1 steps by 1/432 without curve data. Shapes 2/3/4 interpolate the same raised cosine with 2/4/6 subdivisions.
+0x1180c240		code	dsp_cw_tx_wave_shape_update	cpu	tools/check_dsp_execution.py	INT5 call site 0x118042e0 (static). Shape 1 steps by 1/432. Shapes 2/3/4 interpolate one raised cosine with 2/4/6 subdivisions. A changed shape refreshes parameters without resetting both ramp positions.
 0x1180da0c		code	dsp_dnr_update	stock-binary	docs/dsp.md	Updates Digital Noise Reduction (DNR) state from opcode 0x45 (dsp_reg_dnr_level).
 0x1180e0d0		code	dsp_scope_gain_update	stock-binary	docs/dsp.md	Updates spectrum scope gain/attenuation from opcode 0x70 (dsp_reg_scope_gain).
 0x11810b00		code	dsp_rx_lcut_update	stock-binary	docs/dsp.md	Updates RX Low-Cut filter from opcodes 0x67 (freq) and 0x68 (slope).

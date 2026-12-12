@@ -491,7 +491,7 @@ def check(image, *, full_spi=False):
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.STDOUT,
-            timeout=3600 if full_spi else 360,
+            timeout=3600 if full_spi else 600,
             check=True,
         )
         # Headless may return zero after a script exception.
@@ -583,7 +583,7 @@ def main():
         "DSP 02-05 0x11803d24: key edges, mute and IF input match over 162 INT5 blocks (2 seeds)"
     )
     print(
-        "DSP 02-05 0x1180c240: all four CW attacks, releases and holds match (2 seeds)"
+        "DSP 02-05 0x1180c240: CW setup, stable ramps and shape changes match (2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")
