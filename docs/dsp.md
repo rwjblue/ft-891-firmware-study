@@ -61,6 +61,19 @@ match [the responder's acceptance decisions](../tests/ghidra/dsp_write_model.c):
 The UART receiver, peripheral timing, interrupts and audio path did not run.
 Only the aggregate comparison leaves the temporary project.
 
+### Executing the UART0 ring initializer
+
+The [same probe](#executing-the-command-table-initializer) runs DSP 02-05
+at `0x1180f254` through both calls to the stock fill helper (`0x11816780`).
+Neither queue is preloaded. With both register seeds, the routine writes
+the entire 80-byte block at `0x11833218` and sets the low byte of UART0
+IER (`0x01c42004`) and its RAM shadow to 1 (receive only).
+
+Both 32-byte buffers contain `0x5a` throughout, but **both queues are
+empty**: each head, tail and count is zero, as is the TX busy flag. The
+only other writes are eight stack bytes. This is a `cpu` check of the
+initializer's stores, not evidence of an interrupt or a byte on the wire.
+
 ## RX IF filter bank and `CW → SSB → CW` mode switching (`filters.tsv`)
 
 Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) directly answers the DSP-side static question from [CW WIDTH across mode switches](studies/cw-width.md):

@@ -5,7 +5,7 @@ address	size	kind	name	evidence	source	note
 0x1180ef84		code	dsp_cmd_table_init	cpu	tools/check_dsp_execution.py	Isolated C674x schedule: clears 538 bytes through 0x11832221 using dsp_memset and enables 53 of 128 slots. No UART parser, startup or interrupts in this run.
 0x1180f100		code	dsp_uart0_tx_drain	stock-binary	docs/dsp.md	Drains queued TX bytes from dsp_uart0_tx_buf into io_uart0_rbr_thr during THRE interrupts.
 0x1180f1e0		code	dsp_uart0_init	stock-binary	docs/dsp.md	Enables PSC0 LPSC 9, routes PINMUX3, and configures UART0 (0x01c42000) for 8N1 with divisor 0x012c.
-0x1180f254		code	dsp_uart0_ring_init	stock-binary	docs/dsp.md	Initializes 32-byte UART0 TX and RX ring buffers (filled with 0x5a) and enables UART0 RDA interrupt (IER=1).
+0x1180f254		code	dsp_uart0_ring_init	cpu	tools/check_dsp_execution.py	Two calls to dsp_memset fill both 32-byte rings with 0x5a. Indices, counts and TX busy start at zero; IER byte and shadow are 1. Isolated schedule, no interrupts.
 0x1180f2e0		code	dsp_uart0_tx_push	stock-binary	docs/dsp.md	Pushes one reply/ACK byte into the 32-byte UART0 TX ring buffer and enables THRE transmit interrupts.
 0x1180f3f4		code	dsp_uart0_rx_pop	stock-binary	docs/dsp.md	Pops one received byte from the 32-byte UART0 RX ring buffer (returns -1 when empty).
 0x11817200		code	dsp_uart0_setup	stock-binary	docs/dsp.md	Initializes UART0 hardware, maps INTC event 0x26 (UART0_INT) to INT6, enables INT6, and initializes the TX/RX rings.

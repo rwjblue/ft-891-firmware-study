@@ -25,6 +25,7 @@ public class C674xProbe extends GhidraScript {
     private static final int DOWN = 0x1180c1d0, UP = 0x1180c208;
     private static final int ENTRY = 0x1180ef84, MEMSET = 0x11816780, RESUME = 0x1180efa4;
     private static final int TABLE = 0x11832008, MASK = 0x1183210c, SIZE = 538;
+    private static final int RINGS = 0x11833218, IER = 0x01c42004;
     private static final int SP = 0x11835d20, RETURN = 0x11800000;
 
     @Override
@@ -37,6 +38,8 @@ public class C674xProbe extends GhidraScript {
         }
         var result = new ByteArrayOutputStream();
         result.writeBytes(commandMask());
+        var rings = compileInitializer(0x1180f254, 0x1180f2e0);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) executeRings(rings, seed, result);
         var down = compileLeaf(DOWN, UP);
         var up = compileLeaf(UP, 0x1180c240);
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
@@ -56,25 +59,57 @@ public class C674xProbe extends GhidraScript {
         Files.write(Path.of(args[1]), result.toByteArray());
     }
 
-    private byte[] commandMask() throws Exception {
-        // One disposable schedule owner for the two code spans. The exact compiler
-        // follows CALLP and the software loop without flushing the helper's pipeline.
-        // This isolated invocation starts drained with no preceding E1 writes; it
-        // does not model the startup caller, interrupts or hardware timing.
-        var body = new AddressSet(toAddr(ENTRY), toAddr(0x1180f0fb));
+    private C6000PipelineCompiler.Result compileInitializer(int first, int end) throws Exception {
+        // Follow calls through memset without flushing its pipeline. Each initializer
+        // needs its own schedule, but the same helper cannot belong to two functions.
+        var body = new AddressSet(toAddr(first), toAddr(end - 1));
         body.add(toAddr(MEMSET), toAddr(0x1181684f));
         C6000PacketContext.prime(currentProgram, body, monitor);
-        var owner = currentProgram.getFunctionManager().createFunction(
-            "command_table_probe", toAddr(ENTRY), body, SourceType.USER_DEFINED);
-        var schedule = new C6000PipelineCompiler(currentProgram, owner, Set.of()).compile(monitor);
-        if (!schedule.covered().hasSameAddresses(body)) {
-            throw new IllegalStateException("Unexpected schedule scope");
+        var functions = currentProgram.getFunctionManager();
+        var owner = functions.createFunction("init_probe", toAddr(first), body, SourceType.USER_DEFINED);
+        try {
+            var schedule = new C6000PipelineCompiler(currentProgram, owner, Set.of()).compile(monitor);
+            if (!schedule.covered().hasSameAddresses(body)) {
+                throw new IllegalStateException("Unexpected initializer scope");
+            }
+            return schedule;
+        } finally {
+            functions.removeFunction(toAddr(first));
         }
+    }
+
+    private byte[] commandMask() throws Exception {
+        var schedule = compileInitializer(ENTRY, 0x1180f0fc);
         var mask = execute(schedule, 0);
         if (!Arrays.equals(mask, execute(schedule, 0x5a5a5a5a))) {
             throw new IllegalStateException("Mask depends on incoming scratch registers");
         }
         return mask;
+    }
+
+    private void executeRings(C6000PipelineCompiler.Result schedule, int seed,
+            ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
+        int fills = 0;
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+            if (schedule.cycleStarts().getOrDefault(frame.index(), -1L) == MEMSET) fills++;
+            cpu.step(frame, library);
+        }
+        var expected = new AddressSet(toAddr(RINGS), toAddr(RINGS + 79));
+        expected.add(toAddr(IER));
+        expected.add(toAddr(SP - 4), toAddr(SP + 3));
+        if (fills != 2 || !writes.hasSameAddresses(expected) || !frame.isBranch() ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+            state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+            throw new IllegalStateException("Bad UART0 initialization, writes or return");
+        }
+        result.writeBytes(state.inspectConcrete(toAddr(RINGS), 80));
+        result.writeBytes(state.inspectConcrete(toAddr(IER), 1));
     }
 
     private C6000PipelineCompiler.Result compileLeaf(int first, int end) throws Exception {

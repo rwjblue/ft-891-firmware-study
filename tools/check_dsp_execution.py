@@ -1,4 +1,4 @@
-"""Check isolated C674x write-mask initialization, CW edges and RX cache invalidation.
+"""Check isolated C674x command and UART initialization, CW edges and RX cache invalidation.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -44,6 +44,15 @@ def compare_masks(actual, model):
     if differences:
         raise ValueError(f"{differences}/128 write enables differ")
     return sum(actual)
+
+
+def check_rings(actual):
+    """Check the complete UART0 control block and the byte written to IER."""
+    fill = bytes([0x5A]) * 32
+    # Shadow, TX head/tail/count/busy, TX data, RX head/tail/count, RX data, IER.
+    record = struct.pack("<5H32s3H32sB", 1, 0, 0, 0, 0, fill, 0, 0, 0, fill, 1)
+    if actual != record * 2:
+        raise ValueError("unexpected UART0 ring state or incomplete probe result")
 
 
 def check_edges(actual):
@@ -124,9 +133,11 @@ def check(image):
         if not result.is_file():
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
-        # 128 enables, eight 12-byte key records, then the mode trials.
-        edges_end = 128 + 8 * 12
-        check_edges(data[128:edges_end])
+        # 128 enables, two UART records, eight key records, then the mode trials.
+        rings_end = 128 + 2 * 81
+        edges_end = rings_end + 8 * 12
+        check_rings(data[128:rings_end])
+        check_edges(data[rings_end:edges_end])
         check_modes(data[edges_end:])
         return compare_masks(data[:128], model_mask(work))
 
@@ -139,6 +150,7 @@ def main():
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         cli.error(str(error))
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
+    print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180c1d0/0x1180c208: 4/4 key edges match (2 seeds, 5 fields)")
     print(
         "DSP 02-05 0x11802f04: 90/90 RX mode changes invalidate only the incoming cache slot (2 seeds)"

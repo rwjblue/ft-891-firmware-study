@@ -19,7 +19,7 @@ A single "percent complete" number would be misleading in firmware reverse engin
 
 ## Board-by-board summary
 
-*Static analysis snapshots: all three boards regenerated from commit `f785c41f` (Ghidra 12.2 `12.2-c6000.1.3.0-h8.1.1.0-cpkt.2`, `http:ft891-h8` v1.1.0-ghidra12.2, `http:ft891-c6000` v1.3.0-ghidra12.2; matching all current checked-in maps), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
+*Static analysis snapshots: all three boards regenerated from commit `f785c41f` (Ghidra 12.2 `12.2-c6000.1.3.0-h8.1.1.0-cpkt.2`, `http:ft891-h8` v1.1.0-ghidra12.2, `http:ft891-c6000` v1.3.0-ghidra12.2; the DSP map has since gained UART0 execution evidence), stored in [`data/progress/MAIN-01-10.toml`](../data/progress/MAIN-01-10.toml), [`data/progress/PANEL-01-01.toml`](../data/progress/PANEL-01-01.toml), and [`data/progress/DSP-02-05.toml`](../data/progress/DSP-02-05.toml).*
 
 All three boards lift cleanly with **0 truncated, 0 failed, and 0 timed-out** functions: MAIN resolves 144 inline switch call sites (142 switches, including the 16-bit selector at `0xd99c` → `0x2a6ac`), PANEL drops the non-function fixture boundary at `0x001a00` (168 functions), and DSP lifts all 277 functions without truncation under the [study's compact-header correction](ghidra-decomp.md). These are static lifting checks, not executed runtime behavior. Naming coverage is independent of these checks.
 
@@ -63,7 +63,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **MAIN 01-10** | 373 | 2,281 | 129 | 0 | 35 | 2,818 |
 | **PANEL 01-01** | 373 | 416 | 49 | 0 | 1 | 839 |
-| **DSP 02-05** | 52 | 689 | 7 | 0 | 0 | 748 |
+| **DSP 02-05** | 52 | 688 | 8 | 0 | 0 | 748 |
 
 *Every verified stock symbol previously imported from `fventuri/891flash` has been promoted to `stock-binary`. The remaining `upstream` rows are 28 MAIN community patch allocations/bounds outside stock firmware (20 patch caves in erased flash `0x2f130`–`0x2fe00`, 7 patch-scratch RAM buffers `0xff6200`/`0xff8f00`–`0xff8f20`, 1 heuristic RAM bound `0xff8e37`), 7 inherited MAIN `upstream`-named rows (`display_task`, `mode_change_task`/`mode_change_call`, `frequency_tx_task`, `dial_motion_flags`, `main_dial_counter`/`dial_shadow_reference`) whose upstream labels differ from verified stock behavior documented in [MAIN core architecture](main-architecture.md), and 1 PANEL patch-cave placement (`0xc640`).*
 
@@ -107,7 +107,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 | --- | --- | --- | --- | --- | --- |
 | Boot table, L2 memory map, ISTP vectors & C674x MMRs | `DSP-02-05/boot.tsv`, `vectors.tsv`, `registers.tsv`, `const-tables.tsv` | Mapped | `manual` / `stock-binary` | [DSP 02-05](dsp.md), [Ghidra & decomp](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup), [`dsp_image.py`](../ft891study/dsp_image.py) | Unreferenced `.cinit` / data padding bytes in `dsp_boot_sec2..7`; on-radio hardware timing (`bench`). |
 | C runtime, ABI helpers, main loop & codec SPI init | `DSP-02-05/runtime.tsv`, `math-rts.tsv`, `ram-bss.tsv`, `const-tables.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md) | Exact audio codec part number / register bitfields behind the seven 24-bit init words at `0x1181eb04` (`dsp_codec_spi_init_table`). |
-| MAIN ↔ DSP UART0 protocol & 128-entry register bank | `DSP-02-05/uart-link.tsv`, `ram-buffers.tsv` | Mapped; initializer executed | [`cpu` for write-mask initialization only](dsp.md#executing-the-command-table-initializer) | [DSP 02-05](dsp.md), [MAIN DSP protocol](main-dsp-protocol.md) | DSP consumer of write-enabled opcode `0x52` (`dsp_reg_cmd_52`). |
+| MAIN ↔ DSP UART0 protocol & 128-entry register bank | `DSP-02-05/uart-link.tsv`, `ram-buffers.tsv` | Mapped; initializers executed | `cpu` for [write-mask](dsp.md#executing-the-command-table-initializer) and [ring initialization](dsp.md#executing-the-uart0-ring-initializer) | [DSP 02-05](dsp.md), [MAIN DSP protocol](main-dsp-protocol.md) | DSP consumer of write-enabled opcode `0x52` (`dsp_reg_cmd_52`). |
 | Two-tier RX audio pipeline, IF filters & demodulators | `DSP-02-05/filters.tsv`, `audio-rx.tsv`, `ram-bss.tsv`, `ram-cinit.tsv`, `ram-buffers.tsv` | Mapped | `stock-binary`; [`cpu` for cache invalidation](dsp.md#executing-the-rx-mode-change) | [DSP 02-05](dsp.md), [CW WIDTH](studies/cw-width.md) | On-radio `CW → SSB → CW` bench verification (`bench`). |
 | TX baseband, CW keying, modulators & DVS NOR flash | `DSP-02-05/tx-cw-dvs.tsv`, `ram-bss.tsv`, `ram-cinit.tsv`, `ram-buffers.tsv` | Mapped | `stock-binary`; [`cpu` for CW key edges](dsp.md#executing-cw-key-transitions) | [DSP 02-05](dsp.md) | On-radio TX/DVS hardware verification (`bench`). |
 | TI StarterWare peripheral drivers (EDMA3, McASP0, ePWM1, Timer2) | `DSP-02-05/drivers.tsv` | Mapped | `stock-binary` | [DSP 02-05](dsp.md) | Exact physical audio sample rate / clock divider ratios on hardware (`bench`). |
