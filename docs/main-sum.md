@@ -33,6 +33,23 @@ subsequently confirmed a normal boot. This establishes neither recovery from
 an interrupted write nor general patch functionality. No PANEL or DSP write
 was part of this observation.
 
+## Same-session MAIN follow-up
+
+`bench` — On 2026-12-12, 15:03:16–15:05:53 local, the hosted browser
+with [891flash 7561ec3d](https://github.com/rwjblue/891flash/tree/7561ec3df3d3054d1536df85b50b61e9e4900677)
+(`flash.js` SHA-256 `f372136ab6fca7541545219d1c51def1bf4e100d47935bdc1c3eea3ce417e385`)
+completed one MAIN 01-10 write. Same stock base and build code, embedding
+off, but now `bandupdown` 1.1. The independent nine-mod rebuild matched
+candidate SHA-256 `c6c66ad1516b13a9b504e0d85d30119ba56be286199a485317e0a5217970c7f5`.
+A build code alone doesn't pin patch revisions.
+
+The map had a two-byte length and 14 blocks. After 3,072 × 128 B,
+raw `0x03F60FDE` became expected `0x05F40FDE`. The reported value matched
+and **all 393,216 bytes matched within the same browser session**.
+This is one verification outcome for [#190](https://github.com/rwjblue/ft-891-firmware-study/issues/190),
+not patch functionality, recovery or general qualification. The [PANEL
+attempt](panel-relay.md) stopped before selection. DSP was untouched.
+
 ## What the MAIN bootloader reports
 
 `bench` — A separate inquiry-only session on the same MAIN unit on
@@ -154,7 +171,9 @@ packet solely because the total differed from the raw image sum.
 ## Verification and release boundary
 
 The [pinned engine](../data/891flash-web.toml) and patch catalog use the
-[same combined-fixes snapshot](https://github.com/rwjblue/891flash/commit/7561ec3df3d3054d1536df85b50b61e9e4900677).
+[same combined-fixes snapshot](https://github.com/rwjblue/891flash/commit/a3a60d7ece3c06cb612278d39e899f00aca939e8).
+**PANEL writes are blocked**, including stock rollback. A successful dry
+run does not qualify [long replies through MAIN](panel-relay.md).
 Experimental browser writes require explicit opt-in, a normal-mode CAT
 check on the selected port and confirmation of the prepared image.
 Shared build links omit the opt-in. Bundle instructions stop at dry run.
@@ -173,8 +192,8 @@ A well-framed but unexpected total still permits the bounded comparison
 in the same session. Any mismatch or failed read blocks success. No retry.
 DSP uses a different protocol and neither MCU check applies.
 
-The [JS](https://github.com/rwjblue/891flash/blob/7561ec3df3d3054d1536df85b50b61e9e4900677/cmd/891flash/safety.test.mjs)
-and [Go](https://github.com/rwjblue/891flash/blob/7561ec3df3d3054d1536df85b50b61e9e4900677/cmd/ft891flash/verify_test.go)
+The [JS](https://github.com/rwjblue/891flash/blob/a3a60d7ece3c06cb612278d39e899f00aca939e8/cmd/891flash/safety.test.mjs)
+and [Go](https://github.com/rwjblue/891flash/blob/a3a60d7ece3c06cb612278d39e899f00aca939e8/cmd/ft891flash/verify_test.go)
 regressions reproduce the #190 and predicted stock PANEL totals using
 synthetic data. Both writers compare all 393,216 bytes and reject a raw-only
 total, an off-by-one total and compensating byte changes that preserve the
@@ -185,8 +204,8 @@ sum. These tests do not qualify hardware.
 1. The geometry check is complete for this MAIN unit. The boot ROM's
    calculation remains unknown. Do not probe undocumented addresses or
    reflash a healthy radio to test a hypothesis.
-2. Qualify same-session verification separately for MAIN and PANEL during
-   independently needed updates before general rollout. PANEL's actual
+2. Keep PANEL inquiry-only and use the [next checks](panel-relay.md#next-checks)
+   before considering any change to the write gate. PANEL's actual
    `0x4B` reply and `0x52` readback through the [MAIN relay](recovery.md#why-main-and-panel-differ)
    are still unmeasured. Save the local diagnostic report
    separately from the earlier backup ZIP and review it before sharing.

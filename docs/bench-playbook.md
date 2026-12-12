@@ -1,6 +1,6 @@
 # Hardware bench verification playbook
 
-This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0` on a physical Yaesu FT-891 — starting with **zero-flash stock observations**, checking **backups and programming entry** with [`fventuri/891flash`](https://github.com/fventuri/891flash), stepping through [`rwjblue/ft-891-patches`](https://github.com/rwjblue/ft-891-patches) prototypes in order of blast radius, and recording verified `bench` evidence back into this repository.
+This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0` on a physical Yaesu FT-891 — starting with **zero-flash stock observations**, checking **backups and programming entry** with the [pinned 891flash build](../data/891flash-web.toml), stepping through [`rwjblue/ft-891-patches`](https://github.com/rwjblue/ft-891-patches) prototypes in order of blast radius, and recording verified `bench` evidence back into this repository.
 
 > **The study CLI never contacts a radio.** The [hosted flasher](https://ft891.n1rwj.com/flash.html) uses a [pinned 891flash engine](../data/891flash-web.toml) and can access hardware. A backup or dry run is not a write verification. See [recovery limits](recovery.md) before proceeding. Never transmit without a suitable load or matched antenna.
 
@@ -59,11 +59,11 @@ No modification is needed. Only record `bench` for what you directly observe. Fo
 
 - Power down, switch the external supply **off**, unplug DC and disconnect other cables except the verified USB connection. For a dry run, connect USB if needed. Set the rear PGM switch with power removed. Reconnect DC to the still-off supply; follow the board-specific entry below.
 - **MAIN:** PGM **left**. Switch on the supply; leave `[PWR/LOCK]` alone. A blank display is expected.
-- **PANEL:** PGM **right** (also the normal and DSP position; do not select a DSP update). With supply on, hold `[BAND]` and `[FAST]` while pressing `[PWR/LOCK]`. Expect a blank screen and orange TX/BUSY LED; use 19200 baud, 8N2. Stop on unexpected indications.
-- Record the raw sum, expected value and reported `0x4B` total separately. Both MCU writers require the [Yaesu PC calculation](main-sum.md) and full byte comparison. Do not accept the raw sum as an alternative. The PANEL reply and readback through MAIN are not yet bench-confirmed. Check vector 0: MAIN `0x000007c8`, PANEL `0x000010f6`. Do not rely on automatic checks alone ([891flash #5](https://github.com/fventuri/891flash/issues/5)). Missing or mismatched verification means stop. If erase or programming may still be active, maintain power and USB, do not retry, and follow the [stop and service criteria](recovery.md#if-programming-fails).
+- **PANEL: fresh inquiry only.** [Writes are blocked](panel-relay.md), including stock rollback. PGM **right** (also the normal and DSP position; do not select a DSP update). With supply on, hold `[BAND]` and `[FAST]` while pressing `[PWR/LOCK]`. Expect a blank screen and orange TX/BUSY LED; use 19200 baud, 8N2. Stop on unexpected indications.
+- For MAIN record the raw sum, expected value and reported `0x4B` total separately. Both writers require the [Yaesu PC calculation](main-sum.md) and full byte comparison. Do not accept the raw sum as an alternative. The PANEL reply and readback through MAIN are not yet bench-confirmed. Check vector 0: MAIN `0x000007c8`, PANEL `0x000010f6`. Do not rely on automatic checks alone ([891flash #5](https://github.com/fventuri/891flash/issues/5)). Missing or mismatched verification means stop. If erase or programming may still be active, maintain power and USB, do not retry, and follow the [stop and service criteria](recovery.md#if-programming-fails).
 - After completion, switch the supply off and remove DC before returning PGM to **right**. Restore normal cabling and check all versions. Yaesu's upgrade procedure calls for `17-01 ALL`; this clears user settings and cannot repair alignment. A same-version patch test that retains settings to assess persistence is a separate experiment, not Yaesu's upgrade procedure. Never assume a stock reflash also restores FRAM.
 
-Before testing a prototype, record a read-only handshake separately for each intended board. It checks communication, not recovery. Do not erase a healthy board just to test rollback. If a stock install is needed, use the correct unmodified image, verify the result, then check cold boot, versions, display, keys, receive and CAT. Even a successful install on a healthy radio cannot prove recovery after power loss. PANEL also depends on a working MAIN bridge; see [why the boards differ](recovery.md#why-main-and-panel-differ).
+Before testing a prototype, record a read-only handshake separately for each intended board. It checks communication, not recovery. Do not erase a healthy board just to test rollback. If a MAIN-only stock install is needed, use the correct unmodified image, verify the result, then check cold boot, versions, display, keys, receive and CAT. Even a successful install on a healthy radio cannot prove recovery after power loss. PANEL also depends on a working MAIN bridge; see [why the boards differ](recovery.md#why-main-and-panel-differ).
 
 ---
 
@@ -93,6 +93,9 @@ Follow the [kit setup](https://github.com/rwjblue/ft-891-patches#local-checks-an
   - **`profiles`:** `[F]+[QMB]` empty-slot safety, `MULTI` scroll `P1:SSB`–`P4:USR`, long-hold `MULTI` (~1 s) save beep + `SAVED`, short-tap `MULTI` load across SSB/CW/FT8, and verify CAT rate/RTS (`05-06`–`05-08`) and calibration (`05-17`) remain untouched ([bench card](https://github.com/rwjblue/ft-891-patches/blob/main/patches/profiles/bench-card.md)).
 
 ### Step 2C — `dual-tx-meter` (MAIN + PANEL, 50 Ω dummy load)
+
+**Steps 2C and 2D are on hold.** Do not install either half of a paired build. The checks below are for after the [PANEL verification blocker](panel-relay.md) is resolved.
+
 - Test `dual-tx-meter` alone first. Only check coexistence with upstream `voltmeter` in a separate qualified build.
 - Start at **10 W** into a 50 Ω dummy load; check RX baseline on Page 4 (no artifacts), then key PTT across `MTR` modes (`PO`→`PO+SWR`, `SWR`→`SWR+PO`, `ALC`→`ALC+PO`, `COMP`→`COMP+ALC`, `ID`→`ID+PO`):
   - With `voltmeter` installed, confirm simultaneous Page 0 voltage + Page 4 dual meter bar with zero flicker or pixel bleed.

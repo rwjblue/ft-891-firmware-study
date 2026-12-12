@@ -22,7 +22,11 @@ address	size	kind	name	evidence	source	note
 0x26228		code	panel_rx_validate_bcd_ver	stock-binary	docs/main-architecture.md	Validates packed BCD version bytes in an inbound PANEL 0xf0 startup frame.
 0x2624e		code	panel_rx_unpack_e0_inputs	stock-binary	docs/main-architecture.md	Unpacks initial active-low key ports, ADC AN0, encoder 3, and bit 4 from PANEL 0xf0 into panel_keys_port0_raw..panel_input_bit4_raw.
 0x2628a		code	panel_rx_unpack_e1_encoders	stock-binary	docs/main-architecture.md	Unpacks initial encoder 1 and encoder 2 bytes from PANEL 0xf0 into panel_enc1_raw and panel_enc2_raw.
-0x26310		code	panel_firmware_passthrough_bridge	stock-binary	docs/main-architecture.md	Bidirectional polling UART bridge between SCI4 (PC/CAT) and SCI5 (PANEL) at BRR=0x23 (8N2) used to flash PANEL firmware via MAIN.
+0x26310		code	panel_firmware_passthrough_bridge	stock-binary	docs/main-architecture.md	Polling SCI4 (host) to SCI5 (PANEL) relay at BRR=0x23 (8N2). Each path clears RDRF before waiting for opposite TDRE. Receive errors on either side leave forwarding at 0x263e8.
+0x26376		label	panel_bridge_wait_sci5_tdre	stock-binary	docs/panel-relay.md	Holds one host byte while waiting for the PANEL-facing transmitter; neither receiver is polled here.
+0x2638e		label	panel_bridge_poll_sci5	stock-binary	docs/panel-relay.md	Tests PANEL-side ORER, FER and PER before RDRF.
+0x263cc		label	panel_bridge_wait_sci4_tdre	stock-binary	docs/panel-relay.md	Holds one PANEL byte while waiting for the host transmitter; no software FIFO.
+0x263e8		label	panel_bridge_receive_error	stock-binary	docs/panel-relay.md	Common SCI4/SCI5 error path starts tone handling and enters a service loop without returning to forwarding.
 0x26410		code	panel_sci5_passthrough_init	stock-binary	docs/main-architecture.md	Configures SCI5 for polled 8N2 (SMR=0x08, BRR=0x23, SCR=0x30) during panel_firmware_passthrough_bridge.
 0x2644a		code	cat_sci4_passthrough_init	stock-binary	docs/main-architecture.md	Configures SCI4 for polled 8N2 (SMR=0x08, BRR=0x23, SCR=0x30) during panel_firmware_passthrough_bridge.
 0x2a806		code	memcmp_and_copy_short	cpu	docs/studies/panel-frame20.md	Compares up to 255 bytes and copies on mismatch (used by panel_tx_send_operating to suppress unchanged 0x20 frames).
