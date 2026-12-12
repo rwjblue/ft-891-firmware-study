@@ -24,6 +24,7 @@ import { catReport, codeFromQuery, decoderHref } from "./version_report.js";
 import { UNCERTAIN_WRITE_STORAGE_KEY, withRadioLock as withWriteLock } from "./radio_lock.js";
 import {
   STOCK_FINGERPRINTS,
+  automaticMainPatchUrl,
   isAutomaticMainPatch,
   patchTargetsBoard,
   prepareFlashingImages,
@@ -1871,7 +1872,7 @@ function initFlashUi() {
 
   // Only a MAIN modification needs either automatic component.
   async function fetchMainPatch(id) {
-    const resp = await fetch(`./patches/${id}.patch.json`, { cache: "no-cache" });
+    const resp = await fetch(automaticMainPatchUrl(id), { cache: "no-cache" });
     if (!resp.ok) throw new Error(`Failed to fetch ${id}.patch.json: HTTP ${resp.status}`);
     return new Uint8Array(await resp.arrayBuffer());
   }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -134,8 +135,45 @@ class WasmWebTests(unittest.TestCase):
         mods_js = (WEB_DIR / "mods.js").read_text(encoding="utf-8")
         flash_js = (WEB_DIR / "flash_ui.js").read_text(encoding="utf-8")
 
-        self.assertIn('src="./home.js"', index_html)
-        self.assertNotIn('src="./app.js"', index_html)
+        engine_ref = tomllib.loads((REPO_ROOT / "data/891flash-web.toml").read_text())[
+            "ref"
+        ]
+
+        def keyed(path: str, ref: bool = False) -> str:
+            digest = hashlib.sha256((WEB_DIR / path).read_bytes()).hexdigest()
+            pin = f"ref={engine_ref}&" if ref else ""
+            return f"{path}?{pin}v={digest[:16]}"
+
+        for html, entry in (
+            (index_html, "home"),
+            (mods_html, "mods"),
+            (sim_html, "app"),
+            (flash_html, "flash_ui"),
+            (decoder_html, "decoder"),
+        ):
+            with self.subTest(entry=entry):
+                flash = entry == "flash_ui"
+                src = keyed(f"./{entry}.js", flash).replace("&", "&amp;")
+                script = f'<script type="module" src="{src}">'
+                self.assertLess(
+                    html.index('<script type="importmap">'), html.index(script)
+                )
+                imports = json.loads(
+                    html.split('<script type="importmap">')[1].split("</script>")[0]
+                )["imports"]
+                # Every route, even indirect consumers, needs these exact keys.
+                for name in ("catalog", "patch_evidence", "sha256"):
+                    path = f"./{name}.js"
+                    self.assertEqual(
+                        imports[path], keyed(path, flash and name == "catalog")
+                    )
+                if flash:
+                    for path in ("./patcher.js", "./mod_previews.js", "./build_id.js"):
+                        self.assertEqual(
+                            imports[path], keyed(path, path == "./build_id.js")
+                        )
+
+        self.assertNotIn('src="./app.js', index_html)
         self.assertIn('id="hero-video"', index_html)
         self.assertIn("./demo-walkthrough.webm", index_html)
         self.assertIn("./demo-walkthrough.mp4", index_html)
@@ -143,15 +181,11 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn("./flash.html", index_html)
         self.assertIn("./simulator.html", index_html)
 
-        self.assertRegex(mods_html, r'src="\./mods\.js\?ui=\d+"')
-        self.assertNotIn('src="./app.js"', mods_html)
+        self.assertNotIn('src="./app.js', mods_html)
         self.assertIn("./index.html", mods_html)
         self.assertIn("./flash.html", mods_html)
         self.assertIn("./simulator.html", mods_html)
 
-        engine_ref = tomllib.loads((REPO_ROOT / "data/891flash-web.toml").read_text())[
-            "ref"
-        ]
         self.assertIn(f'id="panel-verification" data-ref="{engine_ref}"', flash_html)
         hashes = tomllib.loads((REPO_ROOT / "data/891flash-web.toml").read_text())[
             "files_sha256"
@@ -159,14 +193,9 @@ class WasmWebTests(unittest.TestCase):
         for name, key in (("flash.js", "ENGINE"), ("transport.js", "TRANSPORT")):
             self.assertIn(f'PANEL_{key}_SHA256 = "{hashes[name]}"', flash_js)
         self.assertIn('id="btn-panel-map"', flash_html)
-        self.assertRegex(flash_html, rf'"\./flash_ui\.js\?ref={engine_ref}&amp;ui=\d+"')
-        for module in ("patcher", "mod_previews"):
-            self.assertRegex(flash_html, rf'"\./{module}\.js\?ui=\d+"')
-        for module in ("catalog", "build_id"):
-            self.assertRegex(flash_html, rf'"\./{module}\.js\?ref={engine_ref}&ui=\d+"')
         for module in ("vendor/891flash/patch", "vendor/891flash/util"):
             self.assertIn(f'"./{module}.js?ref={engine_ref}"', flash_html)
-        self.assertNotIn('src="./app.js"', flash_html)
+        self.assertNotIn('src="./app.js', flash_html)
         self.assertIn("./index.html", flash_html)
         self.assertIn("./mods.html", flash_html)
         self.assertIn("./simulator.html", flash_html)
@@ -192,7 +221,6 @@ class WasmWebTests(unittest.TestCase):
             self.assertNotRegex(flash_html, rf'id="{control}"[^>]* checked')
             self.assertIn(f'id="{control}" autocomplete="off"', flash_html)
 
-        self.assertIn('src="./app.js"', sim_html)
         self.assertIn("./index.html", sim_html)
         self.assertIn("./mods.html", sim_html)
         self.assertIn("./flash.html", sim_html)

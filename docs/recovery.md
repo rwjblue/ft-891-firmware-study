@@ -12,6 +12,8 @@
 
 ## Before changing firmware
 
+**Patch SHA-256 mismatch during preparation?** The downloaded patch doesn’t match the catalog. If no write is in progress, reload the page and prepare the same selection again. Don’t clear site data or backups. If the mismatch persists, stop and report the mod name and error.
+
 Keep the original Yaesu update files and two separate, verified reads of **this radio’s** saved memory (FRAM). Download both privately. A browser can lose stored data. The [backup tool](https://ft891.n1rwj.com/flash.html#backup) reads settings, memories and calibration; it doesn’t restore them. Don’t write a saved capture back blindly.
 
 Plan for service if the update fails. If you can’t be without the radio, [try the simulator](https://ft891.n1rwj.com/simulator.html) instead. Never interrupt programming to test recovery. See the [bench checklist](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation) and [FRAM backup limits](cat.md#full-fram-backup-over-enhanced-usb-cat).

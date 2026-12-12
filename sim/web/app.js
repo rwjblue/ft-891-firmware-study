@@ -15,6 +15,7 @@ import {
   canonicalOrderPatchIds,
   resolveSelectionFromQuery,
   fetchCatalogPatchJson,
+  PatchIntegrityError,
 } from "./catalog.js";
 import {
   KEY_IDS,
@@ -1758,7 +1759,8 @@ async function bootRadios() {
     }
     syncControlButtons();
     setGlobalStatus(
-      `Patch load/apply error: ${err.message} (Tip: if offline, select "Simulator: bundled mods" below and start with the selected mods.)`,
+      err instanceof PatchIntegrityError ? err.message :
+        `Patch load/apply error: ${err.message} (Tip: if offline, select "Simulator: bundled mods" below and start with the selected mods.)`,
       "err"
     );
     return;

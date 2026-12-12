@@ -14,6 +14,7 @@ import {
   STOCK_FINGERPRINTS,
   applyDspPatchStack,
   applyPatchJsonStack,
+  automaticMainPatchUrl,
   inspectFirmwareImage,
   prepareFlashingImages,
   sha256Hex,
@@ -2388,6 +2389,9 @@ async function testBuildVersionDynamicEmbedding() {
 async function testPreparedBuildIdentity(syntheticMain) {
   const templateBytes = fs.readFileSync(path.join(__dirname, "patches/build-version.patch.json"));
   const relayBytes = fs.readFileSync(path.join(__dirname, "patches/panel-relay.patch.json"));
+  for (const [id, bytes] of [["build-version", templateBytes], ["panel-relay", relayBytes]]) {
+    assert.equal(automaticMainPatchUrl(id), `./patches/${id}.patch.json?sha256=${await sha256Hex(bytes)}`);
+  }
   const relay = JSON.parse(relayBytes);
   assert.equal(relay.id, "panel-relay");
   assert.equal(relay.version, "0.1");
@@ -2762,24 +2766,33 @@ async function testZipWriterAndBundle() {
   assert.doesNotMatch(revertReadme, /ft891flash --\w+ (?!--dry-run )/);
   assert.match(revertReadme, /ft891flash --panel --dry-run PORT firmware\/ft891-panel-0CB-000002\.bin/);
 
-  // 4. fetchCatalogPatchEntry preserves exact raw bytes so SHA-256 matches on-disk file
-  const keyBusRaw = new Uint8Array(
-    fs.readFileSync(path.join(__dirname, "patches", "key-bus.patch.json"))
-  );
+  // Keep canonical provenance separate from the HTTP cache key. A different
+  // well-formed patch or a damaged response must never populate the cache.
   const origFetch = globalThis.fetch;
-  globalThis.fetch = async () => ({
-    ok: true,
-    status: 200,
-    arrayBuffer: async () => keyBusRaw.buffer.slice(keyBusRaw.byteOffset, keyBusRaw.byteOffset + keyBusRaw.byteLength),
-  });
+  const requests = [];
+  let bytes = fs.readFileSync(path.join(__dirname, "patches/key-bus.patch.json"));
+  globalThis.fetch = async (url, opts) => {
+    requests.push([url, opts.cache]);
+    return new Response(bytes);
+  };
   try {
-    // A valid JSON response for the wrong patch must not enter the cache.
-    await assert.rejects(fetchCatalogPatchEntry("bandupdown"), /SHA-256 mismatch/);
-    await assert.rejects(fetchCatalogPatchEntry("band-filters"), /SHA-256 mismatch/);
-    await assert.rejects(fetchCatalogPatchEntry("voltmeter"), /SHA-256 mismatch/);
-    const fetched = await fetchCatalogPatchEntry("key-bus");
-    assert.equal(fetched.doc.id, "key-bus");
-    assert.equal(await sha256Hex(fetched.rawBytes), await sha256Hex(keyBusRaw));
+    for (const id of ["bandupdown", "band-filters", "voltmeter", "menu-favorites"]) {
+      const { source } = PATCH_CATALOG.find(entry => entry.id === id);
+      await assert.rejects(fetchCatalogPatchEntry(id), /patch SHA-256 mismatch.*no write.*reload.*prepare again/);
+      const expected = source.type === "local" ? `./patches/${id}.patch.json?sha256=${source.sha256}` : source.url;
+      assert.deepEqual(requests.at(-1), [expected, "no-cache"]);
+    }
+    bytes = new Uint8Array([0xff]);
+    await assert.rejects(fetchCatalogPatchEntry("menu-favorites"), /Menu Favorites: patch SHA-256 mismatch/);
+    for (const { id, source } of PATCH_CATALOG.filter(p => p.source.type === "local")) {
+      assert.equal(source.url, `./patches/${id}.patch.json`);
+      bytes = fs.readFileSync(path.join(__dirname, source.url));
+      const fetched = await fetchCatalogPatchEntry(id);
+      assert.deepEqual(requests.at(-1), [`${source.url}?sha256=${source.sha256}`, "no-cache"]);
+      assert.equal(fetched.doc.id, id);
+      assert.equal(await sha256Hex(fetched.rawBytes), await sha256Hex(bytes));
+      assert.equal(await fetchCatalogPatchEntry(id), fetched);
+    }
   } finally {
     globalThis.fetch = origFetch;
   }
