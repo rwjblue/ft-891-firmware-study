@@ -938,7 +938,7 @@ export function buildFirmwareBundleFiles({
     "- Only after the radio is definitely idle, follow that board's Yaesu recovery",
     "  procedure. If uncertain, verification fails, or calibration may be damaged,",
     "  STOP and seek qualified service. Do not use 17-01 ALL reset as rescue.",
-    "- Online reference: https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md",
+    "- Online reference: https://ft891.n1rwj.com/recovery.html#if-programming-fails",
     "",
     "RADIO BACKUP (FRAM)",
     "-------------------",

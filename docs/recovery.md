@@ -1,30 +1,41 @@
 # Can I reinstall stock FT-891 firmware?
 
-**Sometimes.** Keep the matching unmodified images, two verified same-unit FRAM captures and a service plan before considering a write. If losing the radio until it can be serviced is unacceptable, stay in the simulator. Never interrupt programming to test recovery.
-
-## What each result establishes
-
-| Operation | What it tells you | What it cannot do |
-| --- | --- | --- |
-| Simulator reset | Clear custom overrides and extra patches, select Stock Only and reboot the virtual radio. Power Cycle alone keeps virtual FRAM. | The simulator has no physical radio connection. It neither tests programming entry nor repairs hardware. |
-| Read-only updater handshake | The selected path responded at that moment, before the erase transition. | It doesn't prove the switch position, board identity, installed bytes or ability to erase, finish writing or recover later. A blank display or a serial port alone proves even less. |
-| Successful stock reinstall | The correct board accepted the matching unmodified image, verification passed, and a normal cold boot, version checks and functional checks succeeded. | A version string alone can't distinguish same-version patches. A matching additive sum isn't a byte comparison. Rewriting MCU flash does not roll back external FRAM. |
-| Yaesu `17-01 ALL` | The post-update settings reset clears user configuration. Follow the applicable upgrade manual and recheck operation. | It doesn't rewrite firmware, recover old settings, undo every patch-specific FRAM change or reconstruct factory alignment. |
-
-See the [bench preflight](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation) and [FRAM backup limits](cat.md#full-fram-backup-over-enhanced-usb-cat). A backup is not permission to write settings blindly. Keep it private and tied to the original unit.
+**A radio that won’t start after an update isn’t necessarily bricked.** The MAIN chip has a built-in programming mode that runs independently of the firmware you replaced. Even if that firmware won’t boot, you may still be able to reinstall the original Yaesu image. The route to the front panel and DSP goes through MAIN.
 
 ## If programming fails
 
-- **Before erase:** stop if power or USB is unstable, entry indications or board selection are uncertain, files don't match, the handshake fails or backups are missing. Don't start a write to diagnose a connection.
-- **During or after erase:** once the erase transition is sent, a lost reply does not mean nothing happened. Power loss or a broken link can leave no runnable application. Keep power and USB stable; don't reset, move switches, unplug or retry while an operation may still be active. Preserve the updater's status and identify the affected board.
-- **Once definitely idle:** use only the applicable Yaesu instructions for that board. A stock reinstall is an option only with intact hardware, reliable power, working programming entry and communication, and the verified original image. If MAIN is suspect, establish a working MAIN before relying on it for PANEL. Do not try a different target, a patch or a settings reset as a rescue.
-- **Stop and seek Yaesu or qualified service** if the operation's state is unclear, the documented entry or handshake cannot be established, erase/write/verification fails, the radio won't boot normally, versions disagree, or alignment or hardware damage is suspected. Don't keep cycling power or transmit with uncertain firmware or calibration.
+**If an erase or write may still be running, leave power and USB connected.** Don’t reset the radio, move the PGM switch or retry. Save the updater log and note which board was selected. A lost reply doesn’t tell you whether the board was erased.
+
+- **Before erasing:** If power or USB is unstable, the files or board are wrong, the connection fails or you don’t have backups, stop. Don’t start a write to test a connection.
+- **Once the updater is definitely idle:** Follow the [Yaesu update instructions](sources.md#external-references) for the affected board and your hardware revision. Reinstalling stock requires reliable power, working programming mode and communication, and the correct verified original image. Don’t try another target, a mod or a settings reset as a rescue.
+- **When to get help:** Stop and contact Yaesu or a qualified service technician if you can’t tell whether the operation finished, the board won’t enter programming mode or respond, an erase, write or verification fails, or the radio won’t boot normally. Do the same for unexpected versions, suspected hardware damage or uncertain alignment. Don’t keep cycling power or transmit with uncertain firmware or calibration.
+
+## Before changing firmware
+
+Keep the original Yaesu update files and two separate, verified reads of **this radio’s** saved memory (FRAM). Download both privately. A browser can lose stored data. The [backup tool](https://ft891.n1rwj.com/flash.html#backup) reads settings, memories and calibration; it doesn’t restore them. Don’t write a saved capture back blindly.
+
+Plan for service if the update fails. If you can’t be without the radio, [try the simulator](https://ft891.n1rwj.com/simulator.html) instead. Never interrupt programming to test recovery. See the [bench checklist](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation) and [FRAM backup limits](cat.md#full-fram-backup-over-enhanced-usb-cat).
+
+## What each result establishes
+
+| Action | What you know afterward |
+| --- | --- |
+| Test the programming connection | The updater got a reply before erase. A reply doesn’t identify the board, verify the switch position or installed bytes, or tell you whether a write will finish. A serial port or blank display alone tells you even less. |
+| Reinstall stock firmware | Verify the write, then check a normal cold boot, versions and operation. A version number can’t distinguish same-version mods, and an additive checksum isn’t a byte comparison. Reinstalling firmware doesn’t restore settings. |
+| Reset settings with Yaesu `17-01 ALL` | This clears user settings. It doesn’t reinstall firmware, undo every mod’s FRAM changes or recreate factory alignment. Follow the applicable upgrade manual and recheck operation. |
+| Reset the simulator | Clear extra patches and overrides, select Stock Only and reboot to run the original code. A virtual power cycle keeps virtual settings. Neither action touches the radio. |
 
 ## Why MAIN and PANEL differ
 
-Evidence applies to [December 2022 MAIN 01-10 and PANEL/LCD 01-01](../data/stock-2022-12.toml) only. DSP uses a different update path.
+These observations apply to [December 2022 MAIN 01-10, PANEL/LCD 01-01 and DSP 02-05](../data/stock-2022-12.toml). They explain why a bad application need not prevent another update. We have no measured recovery rate after interrupted writes.
 
-- **`manual` — silicon:** The FT-891 Technical Supplement MAIN and PANEL parts lists identify `R5F61653RN50FPV` (R5F61653R, 384 KiB). Use the [Renesas H8SX/1658R, 1658M hardware manual, REJ09B0413-0200](https://www.renesas.com/en/document/mah/h8sx1658r-group-h8sx1658m-group-hardware-manual) §24, especially §§24.8.1 and 24.13, for this R variant. In SCI boot mode the on-chip boot program communicates over SCI4 separately from the user application. Transition to programming/erasure can erase the user MAT. A damaged user image need not destroy the boot program, but entry still depends on reset, mode selection, clock, supply and a working serial path.
+- **MAIN:** The rear PGM switch selects a direct programming path. The chip’s built-in loader is separate from the application. A bad application alone need not disable that loader.
+- **PANEL (LCD):** The same kind of loader is on the front panel, but the PC reaches it through the running MAIN firmware. MAIN’s loader alone can’t relay the update.
+- **DSP:** A different processor uses its own update procedure. The [stock MAIN update bridge](main-architecture.md) at `0x0204ea` relays the data. This isn’t evidence that an erased DSP can recover over USB.
+
+## Evidence for the update paths
+
+- **`manual` — silicon:** The FT-891 Technical Supplement MAIN and PANEL parts lists identify `R5F61653RN50FPV` (R5F61653R, 384 KiB). Use the [Renesas H8SX/1658R, 1658M hardware manual, REJ09B0413-0200](https://www.renesas.com/en/document/mah/h8sx1658r-group-h8sx1658m-group-hardware-manual) §1.2 Table 1.3, §3.1 and §§24.8.1, 24.9.1 and 24.13, for this R variant. In SCI boot mode the on-chip boot program communicates over SCI4 separately from the user application. Transition to programming/erasure can erase the user MAT. A damaged user image need not destroy the boot program, but entry still depends on reset, mode selection, clock, supply and a working serial path.
 - **`manual` — board:** Compare the Technical Supplement MAIN, PANEL and SW-B circuit diagrams (USB serial path, inter-board link and front-panel switch wiring) with [Yaesu 2212-C](sources.md#external-references) pp. 3–6 and 10–12. MAIN uses the rear PGM switch in its programming position with no normal power-key start. PANEL uses the normal switch position and the BAND + FAST power-on sequence. The keys and blank display are not evidence of a running PANEL application or a successful erase. Use the current instructions for your hardware revision.
 - **`stock-binary` — routing:** MAIN has the direct PC path. For PANEL, the PC reaches MAIN SCI4; MAIN firmware must relay traffic over SCI5 to PANEL SCI4 and back. See the [MAIN bridge](main-architecture.md#panel-update-bridge) and [boot map](../data/map/MAIN-01-10/boot-reset.tsv). A working MAIN boot ROM alone does not supply that application bridge. Conversely, requiring a healthy PANEL user application would be too strong.
 

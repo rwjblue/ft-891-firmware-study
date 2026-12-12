@@ -10,7 +10,7 @@ turn changes the display and which filter MAIN requests, not hear the
 receiver's passband. See [How the radio works](../docs/how-the-radio-works.md).
 
 - **Explore without installing tools:** open the [browser simulator](https://ft891.n1rwj.com/simulator.html) and supply your own December 2022 ZIP. Compare stock and patched controls. No serial port is required. Firmware can be cached in this browser; use a private machine. The separate [Web Flasher](https://ft891.n1rwj.com/flash.html) can access real hardware.
-- **Serve locally:** after [setup](../CONTRIBUTING.md#setup), `mise run sim-web` builds WASM, fetches and verifies the pinned writer if needed, and generates the decoder index. Open <http://127.0.0.1:8892/simulator.html>. First setup needs network access; supplying the ZIP does not upload it.
+- **Serve locally:** after [setup](../CONTRIBUTING.md#setup), `mise run sim-web` builds WASM, fetches and verifies the pinned writer if needed, and generates the decoder index and operator guides. Open <http://127.0.0.1:8892/simulator.html>. First setup needs network access; supplying the ZIP does not upload it.
 - **Run native tests or the terminal UI:** use the [decoded images](../docs/sources.md#decoding-local-main-panel-and-dsp-images), not the ZIP. From the study root:
 
 ```sh

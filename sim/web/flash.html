@@ -96,7 +96,7 @@
         <p class="section-sub flash-header-sub">
           Review your mods and prepare firmware here. You can also back up a connected radio.
           <span id="write-mode-note">Browser writes are off by default.</span>
-          <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md" target="_blank" rel="noopener">Recovery guide ↗</a>
+          <a href="./recovery.html" target="_blank" rel="noopener">Recovery guide ↗</a>
         </p>
       </div>
       <div class="page-header-cta">
@@ -116,6 +116,7 @@
       <!-- Persistent Uncertain-Write Recovery Alert (survives reloads) -->
       <div id="uncertain-write-banner" class="flash-alert flash-alert-danger flash-uncertain-banner hidden">
         <div id="uncertain-write-msg"></div>
+        <a href="./recovery.html#if-programming-fails" target="_blank" rel="noopener">What to do if an update stalls ↗</a>
         <button type="button" id="btn-dismiss-uncertain" class="btn btn-ghost btn-sm">
           I have checked recovery guidance — dismiss warning
         </button>
@@ -492,7 +493,7 @@
             <label class="flash-check-label">
               <input type="checkbox" id="chk-dry-run" checked />
               <span>
-                <strong>Dry Run (read-only handshake)</strong> — verifies serial sync &amp; programming mode without erasing or writing flash.
+                <strong>Dry Run (no write)</strong> — checks for a reply from the programming connection.
               </span>
             </label>
             <label class="flash-check-label">
@@ -538,7 +539,7 @@
             <strong>If erase or write stalls: STOP.</strong>
             Do not unplug USB, flip PGM, or cycle power while an erase/write may still be active.
             Preserve the console output above and follow
-            <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md" target="_blank" rel="noopener">docs/recovery.md ↗</a>.
+            <a href="./recovery.html#if-programming-fails" target="_blank" rel="noopener">the recovery guide ↗</a>.
           </div>
         </section>
       </div>

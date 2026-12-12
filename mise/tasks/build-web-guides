@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Render the operator guides from docs/ into the static website"
+set -euo pipefail
+exec bun tools/build_web_guides.mjs

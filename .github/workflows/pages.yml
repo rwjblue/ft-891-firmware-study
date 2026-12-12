@@ -7,6 +7,9 @@ on:
     paths:
       - "sim/core/**"
       - "sim/web/**"
+      - "docs/recovery.md"
+      - "tools/build_web_guides.mjs"
+      - "mise/tasks/build-web-guides"
       - "CHANGELOG.md"
       - "data/891flash-web.toml"
       - "tools/fetch_web_flasher.py"
@@ -36,10 +39,11 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
-          install_args: zig python
+          install_args: zig python bun
       - run: mise run build-wasm --force
       - run: mise run fetch-web-flasher --force
       - run: mise run build-changelog-index
+      - run: mise run build-web-guides
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -120,7 +120,7 @@
           891flash ships upstream mods tested on radios. Lab mods from <code>ft-891-patches</code>
           are simulator-only and await bench tests. The Recommended Pack is not a flash list.
           No Yaesu firmware is hosted here. Drop the official Yaesu <code>.ZIP</code> update from
-          your computer. The simulator runs locally; hardware updates carry a <a href="#recovery">risk of failed recovery</a>.
+          your computer. The simulator runs locally. <a href="./recovery.html">Can I go back to stock?</a>
         </p>
       </div>
 
@@ -438,37 +438,12 @@
     <!-- Section 2: Hardware updates and recovery -->
     <section id="ecosystem" class="section section-alt">
       <div class="container">
-        <!-- Read This First / Install / Recovery -->
-        <div class="install-strip">
-          <div class="install-step" id="recovery">
-            <span class="install-num">Simulator only</span>
-            <h3>Try Stock without a radio</h3>
-            <p>
-              The simulator never connects to a radio. Clear custom overrides and extra patches,
-              select Stock Only and reboot to run the original code. A virtual power cycle keeps
-              simulated settings. Neither action repairs a physical radio.
-            </p>
-          </div>
-          <div class="install-step">
-            <span class="install-num">Real hardware</span>
-            <h3>Reinstalling stock is conditional</h3>
-            <p>
-              Mods are unofficial. A handshake checks communication, not recovery. A stock install
-              needs working programming entry, stable power and the right image. Verify the write
-              and normal boot. It won’t restore FRAM settings; <code>17-01 ALL</code> clears them.
-            </p>
-          </div>
-          <div class="install-step">
-            <span class="install-num">After erase</span>
-            <h3>Know when to stop</h3>
-            <p>
-              Power loss can leave a board unable to boot. PANEL needs a working MAIN bridge.
-              Keep power and USB stable if a write may still be active. Don’t retry blindly.
-              If entry or verification fails, stop and seek service.
-              <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md">Read the recovery guidance ↗</a>
-            </p>
-          </div>
-        </div>
+        <section class="recovery-summary" id="recovery">
+          <h2>Can I go back to stock?</h2>
+          <p>The MAIN chip has its own programming mode. Even if an update stops the radio from starting, you may still be able to reinstall Yaesu’s firmware. That won’t bring back your saved settings.</p>
+          <a href="./recovery.html#before-changing-firmware">What to save before updating</a> ·
+          <a href="./recovery.html#if-programming-fails">What to do if an update stalls</a>
+        </section>
 
         <div class="section-head">
           <span class="section-tag">Four Open-Source Repositories</span>
