@@ -1,6 +1,6 @@
 """Sample-domain prediction for DSP 02-05 CW keying (dsp_cw_tx_wave_shape_update).
 
-Inferred from stock packets, not DSP execution or an RF measurement. Assumes a
+Derived from stock packets and checked against isolated CPU execution. Assumes a
 fresh key transition, stable opcode 0x5a and nearest-even binary32 rounding.
 The separate pre-modulation INT5 fade is not part of these gains.
 """
@@ -42,8 +42,7 @@ def _linear_samples(key_down: bool):
         yield gain
 
 
-def _cosine_samples(n: int, key_down: bool):
-    table = raised_cosine_table()
+def _cosine_samples(n: int, key_down: bool, table: tuple[float, ...]):
     reciprocal = _f32(1 / n)
     direction = 1 if key_down else -1
     index, limit = (0, 95) if key_down else (94, 0)
@@ -65,11 +64,15 @@ def _cosine_samples(n: int, key_down: bool):
             substep += direction
 
 
-def gain_samples(shape: int, *, key_down: bool) -> tuple[float, ...]:
+def gain_samples(
+    shape: int, *, key_down: bool, table: tuple[float, ...] | None = None
+) -> tuple[float, ...]:
     """Predict one attack (True) or release (False) through its last 32-sample block.
 
     Shape is the wire value 1..4, not a zero-based menu index. The returned
     gains include the endpoint hold in the last block, at most 576 samples.
+    Supply a 99-entry curve for exact interpolation; the default is the
+    analytical half-cosine. Shape 1 never uses a table.
     """
     if type(shape) is not int or not 1 <= shape <= 4:
         raise ValueError("CW shape must be an integer from 1 to 4")
@@ -77,4 +80,8 @@ def gain_samples(shape: int, *, key_down: bool) -> tuple[float, ...]:
         raise ValueError("key_down must be a boolean")
     if shape == 1:
         return tuple(_linear_samples(key_down))
-    return tuple(_cosine_samples(2 * (shape - 1), key_down))
+    if table is None:
+        table = raised_cosine_table()
+    if len(table) != 99:
+        raise ValueError("Expected 99 CW curve entries")
+    return tuple(_cosine_samples(2 * (shape - 1), key_down, table))

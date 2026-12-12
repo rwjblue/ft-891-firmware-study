@@ -1,4 +1,4 @@
-"""Check isolated C674x UART, SPI, audio DMA, codec and timer routines, command mask, CW edges and RX cache.
+"""Check isolated C674x UART, SPI, audio DMA, codec and timer routines, command mask, CW ramps and RX cache.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -19,6 +19,7 @@ from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_spi_model import check_spi
 from tools.dsp_stream_model import check_stream
+from tools.dsp_wave_model import check_waves, cosine_table
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
@@ -428,7 +429,8 @@ def check_modes(actual):
 def check(image, *, full_spi=False):
     image = image.resolve(strict=True)
     # The script also verifies the BinaryLoader digest against these checked bytes.
-    digest = hashlib.sha256(stock.read_decoded(image, "DSP")).hexdigest()
+    decoded = stock.read_decoded(image, "DSP")
+    digest = hashlib.sha256(decoded).hexdigest()
     temp = localfiles.private_parent(Path(tempfile.gettempdir()))
     with tempfile.TemporaryDirectory(prefix="ft891-dsp-", dir=temp) as tmp:
         work = Path(tmp)
@@ -443,6 +445,7 @@ def check(image, *, full_spi=False):
         dma = work / "dma"
         startup = work / "startup"
         blocks = work / "blocks"
+        ramps = work / "ramps"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -482,6 +485,7 @@ def check(image, *, full_spi=False):
                 dma,
                 startup,
                 blocks,
+                ramps,
                 "-deleteProject",
             ],
             env=env,
@@ -503,6 +507,7 @@ def check(image, *, full_spi=False):
             dma,
             startup,
             blocks,
+            ramps,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -528,6 +533,7 @@ def check(image, *, full_spi=False):
         check_dma(dma.read_bytes())
         check_stream(startup.read_bytes())
         check_input(blocks.read_bytes())
+        check_waves(ramps.read_bytes(), cosine_table(decoded))
         return enabled
 
 
@@ -575,6 +581,9 @@ def main():
     )
     print(
         "DSP 02-05 0x11803d24: key edges, mute and IF input match over 162 INT5 blocks (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x1180c240: all four CW attacks, releases and holds match (2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

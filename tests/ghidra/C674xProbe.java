@@ -132,6 +132,15 @@ public class C674xProbe extends GhidraScript {
         var input = compileInput();
         var blocks = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeInput(input, seed, blocks);
+        var wave = compileWave();
+        var ramps = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int shape = 1; shape <= 4; shape++) {
+                executeWave(wave, restore, down, seed, shape, true, ramps);
+                executeWave(wave, restore, up, seed, shape, false, ramps);
+            }
+        }
+        Files.write(Path.of(args[13]), ramps.toByteArray());
         Files.write(Path.of(args[12]), blocks.toByteArray());
         Files.write(Path.of(args[11]), startup.toByteArray());
         Files.write(Path.of(args[10]), dma.toByteArray());
@@ -159,12 +168,17 @@ public class C674xProbe extends GhidraScript {
     }
 
     private C6000PipelineCompiler.Result compileRoutine(int first, AddressSet body) throws Exception {
+        return compileRoutine(first, body, body);
+    }
+
+    private C6000PipelineCompiler.Result compileRoutine(int first, AddressSet body, AddressSet decoded)
+            throws Exception {
         C6000PacketContext.prime(currentProgram, body, monitor);
         var functions = currentProgram.getFunctionManager();
         var owner = functions.createFunction("routine_probe", toAddr(first), body, SourceType.USER_DEFINED);
         try {
             var schedule = new C6000PipelineCompiler(currentProgram, owner, Set.of()).compile(monitor);
-            if (!schedule.covered().hasSameAddresses(body)) {
+            if (!schedule.covered().hasSameAddresses(decoded)) {
                 throw new IllegalStateException("Unexpected routine scope");
             }
             return schedule;
@@ -1560,6 +1574,111 @@ public class C674xProbe extends GhidraScript {
         } finally {
             // The INT5 input schedule also owns both CW edge helpers.
             currentProgram.getFunctionManager().removeFunction(toAddr(first));
+        }
+    }
+
+    private static final int WAVE = 0x1180c240, ENV = 0x11831a80, DIVF = 0x11810660;
+
+    private C6000PipelineCompiler.Result compileWave() throws Exception {
+        var body = new AddressSet(toAddr(WAVE), toAddr(0x1180c84b));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var memory = currentProgram.getMemory();
+        var saved = new java.util.HashMap<Address, Integer>();
+        // Close both edges with never-issued loops. A stable shape must
+        // bypass division; the saved-link epilogue has its own schedule.
+        try {
+            for (int entry : new int[]{DIVF, RESTORE}) {
+                var at = toAddr(entry);
+                var header = at.add(28);
+                saved.put(at, memory.getInt(at));
+                saved.put(header, memory.getInt(header));
+                memory.setInt(header, 0);
+                memory.setInt(at, (5 << 13) | 0x120);
+                body.add(at, at.add(3));
+            }
+            // As in stream setup, the compiler decodes beyond the last CALLP.
+            var decoded = new AddressSet(body);
+            decoded.add(toAddr(0x1180c84c), toAddr(0x1180c883));
+            return compileRoutine(WAVE, body, decoded);
+        } finally {
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private void waveBlock(C6000PipelineCompiler.Result wave, C6000PipelineCompiler.Result restore,
+            BytesPcodeExecutorState state) throws Exception {
+        var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(wave.code()), library.getSymbols(cpu.getLanguage()));
+        int idle = 0;
+        for (int i = 0; !frame.isFinished() && i < 180000; i++) {
+            long pc = wave.cycleStarts().getOrDefault(frame.index(), -1L);
+            if (pc == DIVF) throw new IllegalStateException("Unexpected CW cache miss");
+            if (pc == 0x1180c84c) idle++;
+            if (pc > 0x1180c84c && pc <= 0x1180c883) throw new IllegalStateException("Past CW epilogue");
+            if (pc == RESTORE) {
+                if (idle != 5 || state.inspectInt(currentProgram.getRegister("A3").getAddress()) != 0x1180c84c) {
+                    throw new IllegalStateException("Unexpected CW restore link");
+                }
+                runRoutine(restore, state, cpu, 0);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("CW ramp did not reach restore");
+    }
+
+    private void executeWave(C6000PipelineCompiler.Result wave, C6000PipelineCompiler.Result restore,
+            C6000PipelineCompiler.Result edge, int seed, int shape, boolean down,
+            ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        for (String reg : List.of("FADCR", "FAUCR", "FMCR")) {
+            state.setInt(currentProgram.getRegister(reg).getAddress(), 0);
+        }
+        state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+        // Supply a warm cache, not a simulated change of opcode 0x5a.
+        int n = shape == 1 ? 2 : 2 * (shape - 1);
+        state.setShort(toAddr(0x118320c0), (short)shape);
+        state.setShort(toAddr(ENV + 24), (short)shape);
+        for (int offset : new int[]{4, 12}) {
+            state.setInt(toAddr(ENV + offset), Float.floatToIntBits(1f / n));
+            state.setShort(toAddr(ENV + offset + 4), (short)n);
+        }
+        // Copy just the private .cinit payload. Leave both curves absent
+        // on the arithmetic path and the adjacent linear curve absent on all paths.
+        state.setInt(toAddr(0x11835ec4), 0x11831aa0);
+        if (shape != 1) {
+            for (int i = 0; i < 99; i++) {
+                state.setInt(toAddr(0x11831aa0 + 4*i), currentProgram.getMemory().getInt(toAddr(0x118199d8 + 4*i)));
+            }
+        }
+        executeLeaf(edge, state, writes, 2, 6);
+        int buffer = 0x11827ca0;
+        int blocks = shape == 1 ? 14 : 3 * n;
+        // Include one full call after the ramp completes. Distinguish leaving
+        // the input alone from writing identical samples or clearing it.
+        for (int b = 0; b <= blocks; b++) {
+            state.setInt(currentProgram.getRegister("A4").getAddress(), buffer);
+            for (int i = 0; i < 32; i++) {
+                float input = seed == 0 ? 1 : (1 + (b * 11 + i) % 31) / 32f;
+                state.setInt(toAddr(buffer + 4*i), Float.floatToIntBits(input));
+            }
+            writes.clear();
+            waveBlock(wave, restore, state);
+            var expected = new AddressSet(toAddr(SP - 48), toAddr(SP + 3));
+            if (b < blocks || !down) expected.add(toAddr(buffer), toAddr(buffer + 127));
+            if (b < blocks) {
+                if (shape == 1) expected.add(toAddr(ENV + 20), toAddr(ENV + 23));
+                else {
+                    expected.add(toAddr(ENV), toAddr(ENV + 1));
+                    expected.add(toAddr(ENV + 18), toAddr(ENV + 19));
+                }
+            }
+            if (b == blocks - 1) expected.add(toAddr(ENV + 26), toAddr(ENV + 27));
+            if (!writes.hasSameAddresses(expected)) throw new IllegalStateException("Unexpected CW ramp writes");
+            result.writeBytes(state.inspectConcrete(toAddr(buffer), 128));
+            result.writeBytes(state.inspectConcrete(toAddr(ENV + 26), 2));
         }
     }
 
