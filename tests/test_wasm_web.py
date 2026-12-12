@@ -382,6 +382,7 @@ console.log("out-dir guard ok");
 
         # data/891flash-web.toml stays in lockstep with FLASH_891_REF in catalog.js.
         manifest = load_manifest()
+        self.assertRegex(manifest["ref"], r"^[0-9a-f]{40}$")
         catalog_text = (WEB_DIR / "catalog.js").read_text(encoding="utf-8")
         self.assertIn(
             f'export const FLASH_891_REF = "{manifest["ref"]}";', catalog_text
@@ -392,7 +393,7 @@ console.log("out-dir guard ok");
         )
         self.assertEqual(
             raw_file_url(manifest["repo"], manifest["ref"], "flash.js"),
-            f"https://raw.githubusercontent.com/{manifest['repo']}/refs/heads/{manifest['ref']}/cmd/891flash/web/src/flash.js",
+            f"https://raw.githubusercontent.com/{manifest['repo']}/{manifest['ref']}/cmd/891flash/web/src/flash.js",
         )
 
         # Generated vendor/891flash and changelog_index.json must be gitignored and untracked.

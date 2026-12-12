@@ -144,11 +144,11 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         sublabel: hasBandUp ? "↑ / FAST+↓" : "BAND/MODE",
         shiftSublabel: "",
         fastSublabel: hasBandUp ? "BAND ↓" : "",
-        stock: "Tap opens the Band Selector popup (spin MULTI to choose) · Hold ~1s opens Mode popup.",
+        stock: "Tap to select a band with the main dial · Hold ~1 s for MODE SELECT.",
         patched: (() => {
           const notes = [];
           if (hasBandUp) {
-            notes.push("Single tap steps Band Up immediately · [FAST]+[BAND] steps Band Down (blocked during TX).");
+            notes.push("Tap for Band Up · [FAST]+[BAND] for Band Down (both blocked during TX) · Hold [BAND] alone for MODE SELECT.");
           }
           if (hasBandFilters) {
             notes.push("Per-Band Filters keeps IF Width, Shift, DNR, Notch, APF & Clarifier intact across band hops.");
@@ -157,7 +157,9 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           }
           return notes.length > 0 ? notes.join(" ") : "Same as Stock.";
         })(),
-        gesture: "Tap BAND (or keyboard D) for Band Up · Use Hold [FAST] + BAND (or S+D) for Band Down.",
+        gesture: hasBandUp
+          ? "Tap BAND (D) for Band Up · FAST + BAND (S+D) for Band Down · Hold BAND for MODE SELECT, then turn the main dial."
+          : "Tap BAND to choose a band or hold it to choose a mode, then turn the main dial.",
         modEnhanced: hasBandUp || hasBandFilters || hasIfShift,
       };
 

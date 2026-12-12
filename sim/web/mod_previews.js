@@ -42,7 +42,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
   },
   bandupdown: {
     caption:
-      "Tap [BAND] to step up one band or hold [FAST] + tap [BAND] to step down on release (inhibited during TX; no popup menu).",
+      "Tap [BAND] to step up one band or hold [FAST] + tap [BAND] to step down on release (both blocked during TX). Hold [BAND] alone for MODE SELECT.",
     stock: {
       topLeft: "BAND SELECT",
       topRight: "POPUP",
@@ -923,7 +923,7 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
     {
       group: "Controls & Shortcuts",
       key: "[BAND] / [FAST] + [BAND]",
-      desc: "Tap [BAND] to step up one band, or [FAST] + [BAND] to step down (no popup; disabled during TX).",
+      desc: "Tap [BAND] to step up one band, or [FAST] + [BAND] to step down (both disabled during TX). Hold [BAND] alone about 1 s for MODE SELECT, release and turn the main dial.",
     },
   ],
   quickdial_fine: [

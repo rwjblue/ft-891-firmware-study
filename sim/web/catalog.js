@@ -3,14 +3,16 @@
  * Recommended Pack presets spanning fventuri/891flash and rwjblue/ft-891-patches.
  *
  * Clean-room MIT metadata. 891flash patches are fetched
- * directly from GitHub Raw on the rwjblue/combined-fixes branch in the user's browser;
+ * from an immutable rwjblue/891flash commit in the user's browser;
  * rwjblue/ft-891-patches public-mode JSONs (zero stock expect bytes) are
  * bundled under ./patches/.
  */
 
-export const FLASH_891_REF = "rwjblue/combined-fixes";
+import { sha256Hex } from "./sha256.js";
+
+export const FLASH_891_REF = "a320b50f2c292f91b87ed9c3db9d7c0580eafd84";
 export const FLASH_891_COMMIT = FLASH_891_REF;
-export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/refs/heads/${FLASH_891_REF}/patches`;
+export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/main";
 
@@ -48,23 +50,27 @@ export const PATCH_CATALOG = Object.freeze([
     name: "One-Press Band Up / Down",
     shortName: "Band Up/Down",
     author: "Franco Venturi (K4VZ)",
-    repo: "fventuri/891flash",
+    repo: "rwjblue/891flash",
     docUrl: `${FLASH_891_TREE_BASE}/patch-src/bandupdown`,
     boards: ["Main"],
-    status: "bench",
-    statusLabel: "Radio Tested",
+    status: "cpu",
+    statusLabel: "Sim Only",
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: true,
     requires: [],
     conflicts: [],
     footprint: "Main · TX-safe band stepping",
-    summary: "Tap [BAND/MODE] to go up one band. Hold [FAST] and tap it to go down.",
-    stock: "Press [BAND/MODE], turn MULTI to choose a band, then confirm.",
-    solution: "The radio changes bands directly. Both shortcuts are disabled while transmitting.",
-    gesture: "Try stepping up from 40 m to 30 m, then back down with [FAST].",
+    summary: "Tap [BAND/MODE] to step up, or hold [FAST] and tap it to step down. Hold [BAND/MODE] alone for MODE SELECT.",
+    stock: "Tap [BAND/MODE] and turn the main dial to choose a band. Hold the key to choose a mode.",
+    solution: "Version 1.1 restores the stock long press. Both band shortcuts are disabled while transmitting. This revision has not been tested on a radio.",
+    gesture: "Hold [BAND/MODE] for about a second. Release without changing bands, then turn the main dial to select a mode.",
     demoId: "band-up",
-    source: { type: "remote", url: `${FLASH_891_RAW_BASE}/ft891_bandupdown.patch.json` },
+    source: {
+      type: "remote",
+      url: `${FLASH_891_RAW_BASE}/ft891_bandupdown.patch.json`,
+      sha256: "6bb37a85a868e4bf6236e324de492b3e61719b1eb5426984f628e36ba7198aec",
+    },
   },
   {
     id: "quickdial_fine",
@@ -499,14 +505,13 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "franco-proven",
-    presetCode: 3,
+    presetCode: 5,
     name: "Individually radio-tested mods",
     shortLabel: "Radio-tested mods",
     badge: "Tested individually",
     description: "Each mod was tested on a radio. That does not verify the combination.",
     patchIds: [
       "voltmeter",
-      "bandupdown",
       "modekeys",
       "ifshift_preserve",
     ],
@@ -771,6 +776,9 @@ export async function fetchCatalogPatchEntry(patchId) {
     );
   }
   const rawBytes = new Uint8Array(await resp.arrayBuffer());
+  if (entry.source.sha256 && (await sha256Hex(rawBytes)) !== entry.source.sha256) {
+    throw new Error(`${entry.shortName}: patch SHA-256 mismatch`);
+  }
   const doc = JSON.parse(new TextDecoder().decode(rawBytes));
   const cached = { doc, rawBytes };
   patchEntryCache.set(patchId, cached);

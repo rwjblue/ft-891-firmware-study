@@ -827,7 +827,7 @@ export function parseFlashPageQuery(search = "") {
 
   // Default to Franco's radio-tested pack when landing directly on flash.html.
   const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
-  const defaultIds = proven ? proven.patchIds : ["voltmeter", "bandupdown"];
+  const defaultIds = proven ? proven.patchIds : ["voltmeter"];
   return {
     experimentalEnabled,
     target,
