@@ -785,6 +785,10 @@ function renderPresetAndChecklist(noteMsg = "") {
     });
     const txt = document.createElement("span");
     txt.textContent = p.shortName;
+    if (p.hardwareWarning) {
+      txt.append(document.createElement("br"), p.hardwareWarning);
+      txt.className = "patch-warning";
+    }
     left.append(cb, txt);
 
     const tag = document.createElement("span");
@@ -796,7 +800,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   }
 
   $("patch-selection-note").textContent =
-    noteMsg || (state.running ? "Selection updated — click Reboot Radio to apply changes." : "");
+    noteMsg || (state.running ? "Restart the simulator to apply changes. This resets virtual settings." : "");
   $("patch-selection-note").className = "status-line" + (noteMsg || state.running ? " ok" : "");
   syncQuickPackSelect();
   updateSetupSummary();
@@ -1616,13 +1620,7 @@ function syncControlButtons() {
   const interactive = Boolean(state.running && !state.booting);
   const bootBtn = $("btn-boot");
   bootBtn.disabled = !readyToBoot;
-  bootBtn.textContent = state.running
-    ? state.viewMode === "both"
-      ? "Reboot Both"
-      : "Reboot Radio"
-    : state.viewMode === "both"
-      ? "Boot Stock vs. Patched"
-      : "Boot Radio";
+  bootBtn.textContent = state.running ? "Restart simulator (reset settings)" : "Start simulator";
   const onbBoot = $("btn-onboarding-boot");
   if (onbBoot) {
     onbBoot.disabled = !readyToBoot;
@@ -1631,7 +1629,7 @@ function syncControlButtons() {
   const setupBoot = $("btn-setup-boot");
   if (setupBoot) {
     setupBoot.disabled = !readyToBoot;
-    setupBoot.textContent = state.running ? "Reboot with Selected Pack" : "Boot Selected Pack";
+    setupBoot.textContent = state.running ? "Restart with selected mods (reset virtual settings)" : "Start with selected mods";
   }
   $("btn-pause").disabled = !interactive;
   $("btn-power-cycle").disabled = !interactive;
@@ -1760,7 +1758,7 @@ async function bootRadios() {
     }
     syncControlButtons();
     setGlobalStatus(
-      `Patch load/apply error: ${err.message} (Tip: if offline, select "Simulator: bundled mods" below and click Boot Selected Pack.)`,
+      `Patch load/apply error: ${err.message} (Tip: if offline, select "Simulator: bundled mods" below and start with the selected mods.)`,
       "err"
     );
     return;
@@ -2352,7 +2350,7 @@ async function runGuidedDemo(demoId) {
       scheduleHold(s, KEY_IDS.AB, 3200, 120);
     }
     setGuidedNote(
-      overrideNote ?? "Pressed [F] + [A/B]: Patched keys a clean 5 W CW tune carrier with live SWR + PO meters (0 V DC coax bias, 10 s auto-stop) while Stock ignores the chord — tapping any key stops TX cleanly!",
+      overrideNote ?? "Quick Tune simulates a 5 W CW carrier for up to 10 seconds. Tap any key to stop. Stock ignores this shortcut. Do not install Quick Tune on a radio.",
       "ok"
     );
   } else if (demoId === "atas-tune") {
@@ -2631,7 +2629,7 @@ async function loadFirmwareZipFile(file) {
         await bootRadios();
       }
     } else {
-      setGlobalStatus(`Verified Main + Panel firmware from ${file.name}. Click Boot Radio!`, "ok");
+      setGlobalStatus(`Verified Main + Panel firmware from ${file.name}. Choose Start simulator.`, "ok");
     }
   } catch (err) {
     if (!isCurrent()) return;
@@ -2695,7 +2693,7 @@ async function handleStockImageFile(file, board) {
         if (state.wasm && !state.booting) {
           await bootRadios();
         } else {
-          setGlobalStatus('Ready! Click "Boot Radio" to run live in WebAssembly.', "ok");
+          setGlobalStatus('Firmware verified. Choose "Start simulator".', "ok");
         }
         return;
       }

@@ -78,7 +78,7 @@
         <a href="./index.html">Overview</a>
         <a href="./mods.html">Mods</a>
         <a href="./flash.html">Web Flasher</a>
-        <a href="./index.html#ecosystem" class="nav-secondary">Install &amp; Repos</a>
+        <a href="./index.html#ecosystem" class="nav-secondary">Guides</a>
         <a href="./simulator.html" class="nav-pill active" aria-current="page">Live Simulator</a>
       </div>
     </div>
@@ -91,9 +91,8 @@
         <div>
           <h1>Live FT-891 Browser Simulator</h1>
           <p class="muted small">
-            Run real FT-891 firmware 100% locally in WebAssembly — explore the patched radio solo, or
-            flip into <strong>Compare vs. Stock</strong> anytime. The simulator doesn’t connect to a radio.
-            A virtual reset is not <a href="./recovery.html">hardware recovery</a>.
+            Try the controls on one virtual radio or use <strong>Compare vs. Stock</strong> to operate both at once.
+            For a physical radio, see <a href="./recovery.html">recovery and backups</a>.
           </p>
         </div>
         <div class="sim-header-actions">
@@ -123,7 +122,7 @@
       <section id="sim-cheat-drawer" class="panel sim-cheat-drawer hidden" aria-label="Button cheat sheet">
         <div class="sim-cheat-head">
           <div>
-            <strong>Recommended Pack Quick Reference</strong>
+            <strong>Simulator preset shortcuts</strong>
             <span class="muted small">Click <code>Hold [F]</code> (or hold keyboard <code>F</code>) for Shift combos, drag/scroll knobs, or click LCD soft keys directly.</span>
           </div>
           <a href="./mods.html#controls-guide" class="small">Full Mod &amp; Controls Guide →</a>
@@ -155,7 +154,7 @@
           </div>
           <div class="cheat-row">
             <div class="cheat-key"><code>[F] + [A/B]</code> (F + X)</div>
-            <div class="cheat-desc">Start a simulated 5 W CW Quick Tune carrier. Tap any key to stop.</div>
+            <div class="cheat-desc">Quick Tune: simulated 5 W CW carrier. Tap a key to stop. Do not try on a radio.</div>
           </div>
           <div class="cheat-row">
             <div class="cheat-key"><code>[F] + [V/M]</code> (F + V)</div>
@@ -188,11 +187,9 @@
               <span class="eyebrow-pulse" aria-hidden="true"></span>
               Local simulator · No firmware uploads · No radio connection
             </div>
-            <h2>Boot a Virtual FT-891 in Two Steps</h2>
+            <h2>Start the simulator</h2>
             <p class="muted">
-              No Yaesu firmware is hosted here. Grab the official December 2022 <code>.ZIP</code>
-              from Yaesu once and drop it anywhere on this page — it unpacks in memory, caches
-              locally in your browser, and boots straight into the patched radio.
+              Keep the update file zipped. Your browser checks the firmware, starts the selected setup and can remember the files for your next visit.
             </p>
 
             <div id="onboarding-cue" class="onboarding-cue hidden" role="status"></div>
@@ -217,9 +214,7 @@
                     >Yaesu FT-891 Page (Files Tab) ↗</a>
                   </div>
                   <p class="yaesu-aside">
-                    Yaesu’s download server intermittently returns 500 errors, so the Internet
-                    Archive mirror is usually faster — your browser verifies the exact official
-                    firmware locally.
+                    If Yaesu’s Files tab is unavailable, try the archived copy of the same update.
                   </p>
                 </div>
               </div>
@@ -231,7 +226,7 @@
                   <button type="button" id="onboarding-dropzone" class="zip-dropzone onboarding-dropzone">
                     <div class="drop-icon" aria-hidden="true">📦</div>
                     <div class="drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> here</div>
-                    <div class="drop-sub">or click to choose file · auto-boots immediately &amp; saves locally</div>
+                    <div class="drop-sub">or click to choose the ZIP</div>
                   </button>
                 </div>
               </div>
@@ -243,7 +238,7 @@
               <span id="onboarding-pack-summary" class="small muted mono"></span>
               <div class="onboarding-footer-actions">
                 <button type="button" id="btn-onboarding-boot" class="btn btn-primary btn-sm hidden" disabled>
-                  Boot Radio
+                  Start simulator
                 </button>
                 <button type="button" id="btn-onboarding-customize" class="btn btn-ghost btn-sm">
                   Customize mods or load .SFL / .bin ▾
@@ -332,7 +327,7 @@
               <input id="file-yaesu-zip" type="file" accept=".zip" />
               <div class="drop-icon" aria-hidden="true">📦</div>
               <div class="drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> here</div>
-              <div class="drop-sub">or click to browse · auto-boots and caches locally so you only drop it once</div>
+              <div class="drop-sub">or click to choose the ZIP</div>
             </label>
 
             <div class="fw-verify-row">
@@ -394,7 +389,7 @@
             <div class="setup-boot-row">
               <div id="patch-selection-note" class="status-line"></div>
               <button type="button" id="btn-setup-boot" class="btn btn-primary btn-sm" disabled>
-                Boot Selected Pack
+                Start with selected mods
               </button>
             </div>
           </div>
@@ -437,7 +432,7 @@
             <div class="toolbar-spacer"></div>
 
             <div class="runtime-actions">
-              <button id="btn-boot" class="btn btn-primary btn-sm" disabled>Boot Radio</button>
+              <button id="btn-boot" class="btn btn-primary btn-sm" disabled>Start simulator</button>
               <button id="btn-pause" class="btn btn-secondary btn-sm" disabled>Pause</button>
               <button id="btn-power-cycle" class="btn btn-secondary btn-sm" disabled title="Warm reboot preserving saved settings">
                 Power Cycle
@@ -742,7 +737,7 @@
                   <button id="btn-fram-copy" class="btn btn-secondary btn-sm" disabled>Copy Stock Settings → Patched</button>
                 </div>
                 <ul class="hint-list">
-                  <li><strong>Power Cycle</strong> preserves FRAM so you can verify favorites, soft-key pages, profiles, and per-band filters survive reboot.</li>
+                  <li><strong>Power Cycle</strong> restarts the virtual radio with its settings intact. Booting a new setup starts with fresh virtual settings.</li>
                   <li>Pink pixels in <strong>Compare vs. Stock</strong> highlight everything drawn differently on the Patched LCD.</li>
                   <li>Hold <code>Shift</code> while clicking any button to persistently latch it, or use the one-shot <code>Hold [F]</code> / <code>Hold [FAST]</code> buttons.</li>
                 </ul>

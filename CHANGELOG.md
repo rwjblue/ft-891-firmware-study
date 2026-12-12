@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Simplify the homepage and simulator setup, and distinguish a private radio backup from a firmware-only download in Web Flasher. Carry the `quick-tune` restriction through to download.
 - Compare stock and modified behavior side by side in each mod’s Details view. Cards now show the effect, test status and selection requirements without red and green paragraphs.
 - Browse mods with nothing preselected, then review the same choices in Web Flasher. Links in both directions carry the selection, and the review shows hardware restrictions before you choose firmware.
 

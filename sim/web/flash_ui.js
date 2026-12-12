@@ -338,7 +338,7 @@ export function computeFlashingPlan({
       if (board === "main" || board === "panel") {
         required = true;
         action = "restore-stock";
-        reason = `Restore stock V${targetVersion} (run Step 2 Backup above to auto-detect)`;
+        reason = `Restore stock V${targetVersion}. Step 2 reads reported versions but can’t confirm stock firmware.`;
       } else {
         required = false;
         action = "optional";
@@ -1117,6 +1117,7 @@ function initFlashUi() {
             `replaces ${item.conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
+        if (item.hardwareWarning) metaParts.push(item.hardwareWarning);
         const metaEl = document.createElement("span");
         metaEl.className = "flash-mod-meta muted";
         metaEl.textContent = metaParts.filter(Boolean).join(" · ");
@@ -1483,7 +1484,7 @@ function initFlashUi() {
 
     dlBtn.disabled = !(hasAnyBoard || hasBackup);
     if (!hasAnyBoard && !hasBackup) {
-      dlBtn.textContent = "Download Bundle (.zip)";
+      dlBtn.textContent = "Download ZIP";
       hintEl.textContent =
         "Load stock firmware in Step 1 or capture (or select) a radio backup above to export a private ZIP archive.";
       return;
@@ -1509,21 +1510,25 @@ function initFlashUi() {
         `Backup-only ZIP includes: ${parts.join(" · ")}. No firmware images included` +
         (state.preparedError ? ` (stack error: ${state.preparedError}).` : " — load stock firmware in Step 1 to add them.");
     } else if (hasComplete2Pass && missingReq.length === 0) {
-      dlBtn.textContent = "Download Complete Bundle (.zip)";
-      hintEl.textContent = `Complete private Bundle ZIP includes: ${parts.join(" · ")}.`;
+      dlBtn.textContent = "Download firmware + radio backup ZIP";
+      hintEl.textContent = `Private ZIP: ${parts.join(" · ")}.`;
     } else if (!hasBackup) {
       dlBtn.textContent = "Download Firmware ZIP (no backup)";
       hintEl.textContent =
         `Firmware-only ZIP includes: ${parts.join(" · ")}. Capture (or select) a verified 2-pass backup for this radio before flashing.`;
     } else {
-      dlBtn.textContent = "Download Partial Bundle (.zip)";
+      dlBtn.textContent = "Download ZIP (incomplete)";
       const gap =
         missingReq.length > 0
           ? ` Missing required board(s): ${missingReq.map((b) => b.toUpperCase()).join(", ")}.`
           : !hasComplete2Pass
             ? " Backup is single-pass only."
             : "";
-      hintEl.textContent = `Partial Bundle ZIP includes: ${parts.join(" · ")}.${gap}`;
+      hintEl.textContent = `Partial ZIP: ${parts.join(" · ")}.${gap}`;
+    }
+    if (hasAnyBoard && state.mode === "patched" && state.selectedIds.has("quick-tune")) {
+      dlBtn.textContent += " — simulator only";
+      hintEl.textContent += ` ${PATCH_BY_ID["quick-tune"].hardwareWarning}`;
     }
   }
 
@@ -1840,7 +1845,7 @@ function initFlashUi() {
     if (backups.length === 0) {
       state.selectedBackup = null;
       state.selectedBackupId = "";
-      badge.textContent = "Required Before Flashing";
+      badge.textContent = "Back up before installing";
       badge.title = "Capture a verified 2-pass read-only radio backup before your first flash";
       badge.className = "fw-pill";
       renderBundleSummaryHint();
@@ -2032,7 +2037,7 @@ function initFlashUi() {
         state.selectedBackupId = saved.id;
         state.selectedBackup = saved;
         $("fram-status-msg").textContent =
-          `Verified 2-pass radio backup captured (SHA-256 ${result.sha256.slice(0, 16)}…). Click Download Complete Bundle (.zip) below (or save Pass 1 & Pass 2 individually) to keep offline copies.`;
+          `Two reads matched (SHA-256 ${result.sha256.slice(0, 16)}…). Download Pass 1 and Pass 2 separately or save the ZIP. Keep both copies with this radio’s records.`;
       } else {
         const memRecord = {
           id: `fram-mem-${result.capturedAt}-${result.sha256.slice(0, 8)}`,
@@ -2052,7 +2057,7 @@ function initFlashUi() {
         state.selectedBackup = memRecord;
         $("fram-status-msg").textContent =
           `WARNING: Browser storage could not persist this backup (SHA-256 ${result.sha256.slice(0, 16)}…). ` +
-          `The capture is selected for this session — click Download Bundle (.zip) below before closing or flashing.`;
+          `Download both passes or the ZIP before leaving this page.`;
         appendLog("WARNING: IndexedDB unavailable; FRAM backup retained in memory only — download ZIP manually.", "err");
       }
       await renderFramBackups();
