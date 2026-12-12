@@ -29,7 +29,9 @@ All 24 genuine TMS320C6745/C6747 peripheral register addresses referenced in DSP
 
 `dsp_uart0_setup` (`0x11817200`) configures UART0 (`0x01c42000`) for 8N1 (`LCR = 3`, divisor `0x012c` = 300) with 32-byte circular TX (`0x11833222`) and RX (`0x11833248`) buffers.
 
-`dsp_uart0_cmd_task` (`0x1180eb20`) drives a 3-state byte parser (`dsp_cmd_parser_state` `0x11832008`) backed by a **128-entry `uint16_t` register bank** at **`dsp_reg_table` (`0x1183200c`)** indexed directly by **`opcode & 0x7f`** (`address = 0x1183200c + 2 * (opcode & 0x7f)`), gated by a 128-entry write-enable mask **`dsp_reg_valid_mask` (`0x1183210c`)** initialized by `dsp_cmd_table_init` (`0x1180ef84`):
+`dsp_uart0_cmd_task` (`0x1180eb20`) drives a 3-state byte parser (`dsp_cmd_parser_state` `0x11832008`) backed by a **128-entry `uint16_t` register bank** at **`dsp_reg_table` (`0x1183200c`)** indexed directly by **`opcode & 0x7f`** (`address = 0x1183200c + 2 * (opcode & 0x7f)`), gated by a 128-entry write-enable mask **`dsp_reg_valid_mask` (`0x1183210c`)** initialized by `dsp_cmd_table_init` (`0x1180ef84`).
+
+The following applies once the link is ready. See the [parser check](#executing-the-uart0-command-parser) for the startup gate.
 
 - **1-byte polls (`opcode >= 0x80`):**
   - `0xf0`: sets `dsp_link_ready` (`0x1183220c = 1`) and replies `[0x05, 0x02]` (DSP version `02-05`).
@@ -43,15 +45,60 @@ All 24 genuine TMS320C6745/C6747 peripheral register addresses referenced in DSP
   - **`0x39`, `0x3a`, `0x3f`, `0x49`:** Cleared (`0`) in `dsp_reg_valid_mask` (`0x1183210c`) — DSP `02-05` sends `0x06` ACK and ignores their payloads.
   - **`0x52` (`dsp_reg_cmd_52`, `0x118320b0`):** Write-enabled (`1`) in `dsp_reg_valid_mask` (`0x1183210c`); see [what reads the slot](#what-reads-slot-0x52).
 
+### Executing the UART0 command parser
+
+The [stock-image probe](#executing-the-command-table-initializer) runs
+`dsp_uart0_cmd_task` at `0x1180eb20` from entry through return (`cpu`).
+It uses the stock table and ring initializers, fills each register with a
+distinct test value, and supplies RX bytes directly to the ring. Each of
+two trials starts with a different register seed and keeps RAM across 790
+calls. After each call the check compares the parser latches, all 128
+words, which slot was written, link and notification state, meter dispatch
+and ordered UART stores. The transmitter is always ready.
+
+- **Link down:** Each of the 255 non-version bytes latches as an opcode
+  without advancing the parser or sending a reply. `0xf0` opens the link
+  and returns the version. This isolates the parser from the startup
+  countdown. The [simulator responder](../sim/core/dsp_mock.c) accepts
+  commands without waiting for that handshake.
+- **Link up:** Each four-byte burst contains a write and its matching poll.
+  The task consumes one byte per call. The two payload bytes can have bit
+  7 set without starting a poll. The third byte triggers an ACK for all 128
+  commands, but only 53 write their slot. The 75 disabled words retain their
+  original values. Poll `0xf0` returns the version even after a write to
+  slot `0x70`. Only `0xa1` and `0xa5` dispatch to meter helpers.
+- **Mask controls:** After the sweep, setting the mask for `0x52` to zero
+  blocks the store. Setting the mask for `0x49` to `0x8000` permits one.
+  Both still get the same ACK. The probe restores both masks afterward.
+- **Empty ring:** With a partial write pending, incoming bytes take priority
+  over the injected DVS notifications. An empty call emits four `0xc7`
+  pairs in status-class order `0x10`, `0x30`, `0x20`, `0x40`. A second
+  empty call sends nothing. Two separately seeded pending notifications
+  at `0x11832214` and `0x11832218` send only with the TX flag set. Neither
+  case loses the partial write. Injecting parser state 3 instead drops the
+  next byte and restores state 0.
+
+**Execution boundary:** The [packet schedule](../tests/ghidra/C674xProbe.java)
+keeps the parser, register-save helper, RX pop and TX push together. The
+final call saves its continuation in A3, but the register-restore helper
+returns through the caller's saved B3. After the call's five idle cycles,
+the probe switches to a separately compiled stock restore schedule and
+checks the return and stack. A temporary self-loop closes the compiler's
+graph at that boundary and never executes. In the disposable import, two
+synthetic meter returns leave the supplied words in place. No meter math,
+DVS producer, interrupt delivery or physical UART timing is tested.
+
 ### What reads slot 0x52?
 
-[MAIN sends it at startup](main-dsp-protocol.md#startup-command-0x52),
-and the [executed initializer](#executing-the-command-table-initializer)
-enables writes at mask address `0x118321b0`. Neither observation identifies
-an audio or control function for the value.
+[MAIN sends it at startup](main-dsp-protocol.md#startup-command-0x52).
+The [executed initializer](#executing-the-command-table-initializer)
+enables writes at mask address `0x118321b0`.
+In the [separate DSP execution check](#executing-the-uart0-command-parser),
+the parser stores `0x0032` at `0x118320b0` and a generic `0xd2` poll
+returns that word low byte first. The probe supplies the poll; no MAIN
+request for it has been observed. Readback demonstrates storage, not an
+audio or control function for the value.
 
-The static UART path can address this word through a generic poll
-(`0xd2`); that is a possible readback, not an observed MAIN request.
 The six indexed calls to the TX EQ helper (`0x118110b0`) cover slots
 `0x5c`–`0x64`, not `0x52`. No direct reference to either byte at
 `0x118320b0`–`0x118320b1` appears in the DSP 02-05 reference index.

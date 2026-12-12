@@ -4,14 +4,68 @@ import struct
 import unittest
 
 from tools.check_dsp_execution import (
+    check_commands,
     check_receive,
     check_replies,
     check_rings,
+    command_trial,
     reply_trial,
 )
 
 
 class UartTests(unittest.TestCase):
+    def test_parser_ack_is_not_a_write_and_version_is_not_slot_70(self):
+        mask = bytearray(128)
+        mask[0x52] = mask[0x70] = 1
+        steps = list(command_trial(mask, False))
+        self.assertEqual(len(steps), 790)
+        self.assertEqual(steps[0x52][:4], bytes([0, 0x52, 0, 0]))  # Link still down.
+        self.assertEqual(steps[0x52][260:262], bytes(2))
+        self.assertEqual(steps[255][260:262], bytes([1, 0]))
+
+        def frame(op):
+            start = 256 + 4 * op
+            return steps[start : start + 4]
+
+        op, low, commit, readback = frame(0x52)
+        self.assertEqual([row[0] for row in (op, low, commit, readback)], [1, 2, 0, 0])
+        self.assertEqual(commit[:4], bytes([0, 0x52, 0x32, 0]))
+        self.assertEqual(commit[282], 0x52)
+        self.assertEqual(readback[288::6], bytes([0x32, 0]))
+        disabled, poll = frame(0x49)[2:]
+        self.assertEqual(disabled[282], 0xFF)
+        self.assertEqual(poll[288::6], bytes([0x49, 0x8A]))
+        for row in (commit, disabled):
+            self.assertEqual(row[285:], bytes([4, 3, 0, 6, 4, 1]))
+        self.assertEqual(frame(0x70)[3][288::6], bytes([5, 2]))
+        self.assertEqual(steps[771][288::6], bytes([0x32, 0]))  # Forced off.
+        self.assertEqual(steps[775][288::6], bytes([0x34, 0x12]))  # Forced on.
+
+    def test_parser_rejects_bad_state_store_meter_and_notification(self):
+        mask = bytes([0, 1]) * 64
+        first = list(command_trial(mask, False))
+        second = list(command_trial(mask, True))
+        good = bytearray().join(first + second)
+        check_commands(good, mask)
+        for step, field in (
+            (0, 0),  # premature transition
+            (255, 260),  # link flag
+            (258, 4),  # disabled slot value
+            (258, 282),  # store even if value unchanged
+            (258, 288),  # ACK
+            (256 + 4 * 0x21 + 3, 283),  # meter call
+            (777, 288),  # async notification
+            (len(first) + 780, 262),  # second seed's DVS words
+        ):
+            with self.subTest(step=step, field=field):
+                bad = good.copy()
+                bad[sum(map(len, (first + second)[:step])) + field] ^= 1
+                with self.assertRaisesRegex(ValueError, "UART0 task"):
+                    check_commands(bad, mask)
+        for bad in (good[:-1], good + b"\x00"):
+            with self.assertRaisesRegex(ValueError, "UART0 task"):
+                check_commands(bad, mask)
+
     def test_receive_distinguishes_full_empty_and_unsigned_bytes(self):
         records = bytearray()
         for start in range(32):
