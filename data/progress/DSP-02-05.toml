@@ -7,15 +7,15 @@ format_version = 1
 board = "DSP"
 version = "02-05"
 image_sha256 = "158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba"
-study_commit = "b14fd0ee8910bf401f2ca321d5809a0602c28bf8"
-map_sha256 = "a57737d0a632e29e8bde103856d55fbfb8bc6e6bd74a4ad5c19072c54fc15896"
+study_commit = "f785c41f631d931ccb3dd1c831404a79cca2954a"
+map_sha256 = "7f0f04a3d5a7e5ece0a8335b350c10af64b8f29ee422996770b62f135e6d4df9"
 ghidra_version = "12.2"
 processor_module = "http:ft891-c6000"
 processor_module_version = "1.3.0-ghidra12.2"
 
 [counts]
 calls = 758
-data_refs = 1553
+data_refs = 1554
 failed = 0
 functions = 277
 map_named = 277
@@ -26,22 +26,23 @@ timeout = 0
 top_called_min_callers = 10
 top_called_named = 5
 top_called_total = 5
-undefined_ranges = 142
-warnings = 2392
+truncated = 0
+undefined_ranges = 140
+warnings = 2469
 
 [bytes]
 defined_data = 492
 free = 137964
-functions = 67178
-map_named_functions = 67178
-other_code = 12348
+functions = 67218
+map_named_functions = 67218
+other_code = 12352
 total = 262144
-undefined = 44162
+undefined = 44118
 used = 124180
 
 [references]
-data_named = 1544
-data_total = 1553
+data_named = 1545
+data_total = 1554
 flash_named = 36
 flash_total = 36
 function_named = 757
@@ -52,13 +53,11 @@ ram_named = 693
 ram_total = 698
 
 [warnings]
-control_flow_encountered_unimplemented_instructions = 1
 heritage_after_dead_removal = 7
 infinite_loop_empty_block = 4
 overlapping_globals = 119
-removing_unreachable_block = 2240
+removing_unreachable_block = 2319
 restarted_deadcode_elimination = 10
 switch_manually_overridden = 4
 treating_indirect_jump_as_return = 1
 type_propagation_not_settling = 5
-unimplemented_instruction_truncating_control_flow_here = 1
