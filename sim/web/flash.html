@@ -78,7 +78,7 @@
         <a href="./index.html">Overview</a>
         <a href="./mods.html">Mods</a>
         <a href="./flash.html" class="active" aria-current="page">Web Flasher</a>
-        <a href="./index.html#ecosystem" class="nav-secondary">Install &amp; Repos</a>
+        <a href="./index.html#ecosystem" class="nav-secondary">Guides</a>
         <a href="./simulator.html" class="nav-pill">Live Simulator</a>
       </div>
     </div>
@@ -106,7 +106,7 @@
           target="_blank"
           rel="noopener"
           class="btn btn-ghost"
-        >Offline CLI ↗</a>
+        >Command-line updater ↗</a>
       </div>
     </div>
   </header>
@@ -267,18 +267,19 @@
           <div class="flash-section-head">
             <div>
               <div class="flash-head-actions">
-                <h2>2. Back Up Radio &amp; Download Complete Bundle</h2>
-                <span id="fram-backup-badge" class="fw-pill">Required Before Flashing</span>
+                <h2>2. Download files and back up before installing</h2>
+                <span id="fram-backup-badge" class="fw-pill">Back up before installing</span>
               </div>
               <p class="small muted flash-sub-tight">
-                Connect your FT-891 in normal mode (rear <code>PGM</code> switch <strong>RIGHT</strong>) to inspect current board versions and capture a verified backup of factory calibration &amp; settings. Then download one ZIP with your radio backup, prepared firmware, manifest, and personalized cheat sheet.
+                No radio needed to download firmware. To back up settings, memories and factory calibration (FRAM), turn the radio on in normal mode (rear <code>PGM</code> switch <strong>right</strong>). Close other CAT programs. Match Menu <code>05-06 CAT RATE</code> below and choose the Enhanced USB port. Leave the radio idle during both reads.
               </p>
             </div>
           </div>
 
           <div id="radio-snapshot-bar" class="flash-radio-snapshot hidden"></div>
 
-          <!-- Technical 32 KiB Internal Memory Map Visual -->
+          <details>
+            <summary>What’s in the radio’s memory?</summary>
           <figure class="flash-diagram-card flash-fram-map" aria-label="FT-891 32 KiB internal FRAM calibration and settings memory map">
             <svg class="flash-svg-diagram" viewBox="0 0 680 96" role="img" aria-label="32 KiB FRAM memory map highlighting factory alignment at 0x000A to 0x0137">
               <rect x="6" y="24" width="668" height="36" rx="7" fill="#0a101b" stroke="#24344d" stroke-width="1.4" />
@@ -305,22 +306,23 @@
               </text>
             </svg>
           </figure>
+          </details>
           <p class="small muted flash-sub-tight">
-            <strong>Save both captures privately for this radio.</strong> Firmware updates and a <code>17-01 ALL</code> reset cannot recreate factory alignment. This tool is strictly read-only and does not restore settings.
+            <strong>Download both matching reads and keep them private.</strong> This tool can’t restore settings. Keep Yaesu’s original ZIP separately from the firmware you prepare here.
           </p>
 
           <div class="flash-inline-controls">
             <label class="flash-field-inline">
               <span class="small muted">CAT Baud (Menu <code>05-06</code>):</span>
               <select id="fram-baud" class="flash-select">
-                <option value="38400" selected>38400 bps (fastest)</option>
+                <option value="38400" selected>38400 bps</option>
                 <option value="19200">19200 bps</option>
                 <option value="9600">9600 bps</option>
-                <option value="4800">4800 bps (slow)</option>
+                <option value="4800">4800 bps</option>
               </select>
             </label>
             <button type="button" id="btn-fram-capture" class="btn btn-secondary btn-sm">
-              Inspect &amp; Capture Verified Backup
+              Back up this radio (read-only)
             </button>
             <button type="button" id="btn-fram-change-port" class="btn btn-ghost btn-sm">
               Change Port…
@@ -340,10 +342,10 @@
           <div class="flash-bundle-bar">
             <div class="flash-export-actions">
               <button type="button" id="btn-download-bundle" class="btn btn-primary btn-sm" disabled>
-                Download Complete Bundle (.zip)
+                Download ZIP
               </button>
               <button type="button" id="btn-copy-link" class="btn btn-secondary btn-sm">
-                Copy Stack Link
+                Copy mod link (no backup files)
               </button>
               <button type="button" id="btn-download-manifest" class="btn btn-ghost btn-sm" disabled>
                 Manifest (.json)
@@ -362,9 +364,9 @@
         <section id="connect-card" class="panel flash-section flash-board-hero flash-console-card">
           <div class="flash-section-head">
             <div>
-              <h2>3. Flash to Radio — Board-by-Board Guide</h2>
+              <h2>3. Review the board plan</h2>
               <p class="small muted flash-sub-tight">
-                The FT-891 has three separate boards (MAIN, PANEL, DSP) — flash <strong>each modified board once</strong> (for example, Voltmeter patches MAIN once and PANEL once; MAIN-only mods flash MAIN once). Suggested sequence: <code>MAIN → PANEL → DSP</code> (PANEL programming bridges through a working MAIN application). Power OFF and disconnect DC before moving the rear <code>PGM</code> switch.
+                Check which boards need a change and why. Use MAIN first, then the front panel (PANEL, shown as LCD on the radio), then DSP as needed. PANEL updates require working MAIN firmware. Once the updater is idle, turn the radio off and disconnect DC before moving the rear <code>PGM</code> switch.
               </p>
             </div>
             <div class="flash-head-actions">
@@ -505,9 +507,8 @@
           </div>
 
           <div id="live-write-gate-notice" class="flash-alert flash-alert-warn">
-            <strong>Live browser flashing is temporarily disabled</strong> while bench verification is in progress.
-            You can capture a read-only <strong>Backup</strong>, download the complete <strong>Bundle (.zip)</strong>, or run a <strong>Dry Run</strong> handshake without unlocking live writes — or flash your downloaded images offline with
-            <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>ft891flash</code> ↗</a>.
+            <strong>Browser writes are off.</strong> You can still test the connection, save a backup or prepare firmware.
+            <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener">891flash command-line tools ↗</a>
           </div>
 
           <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
@@ -634,10 +635,10 @@
             <div class="flash-decode-summary" id="decode-summary"></div>
             <div class="flash-decode-actions">
               <button type="button" id="btn-decode-apply" class="btn btn-primary btn-sm">
-                Load Stack in Builder →
+                Review these mods →
               </button>
               <a id="link-decode-sim" href="./simulator.html" class="btn btn-secondary btn-sm">
-                Simulate Stack →
+                Try in simulator →
               </a>
             </div>
             <div id="decode-whats-new" class="flash-whats-new"></div>

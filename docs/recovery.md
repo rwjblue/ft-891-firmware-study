@@ -7,7 +7,7 @@
 **If an erase or write may still be running, leave power and USB connected.** Don’t reset the radio, move the PGM switch or retry. Save the updater log and note which board was selected. A lost reply doesn’t tell you whether the board was erased.
 
 - **Before erasing:** If power or USB is unstable, the files or board are wrong, the connection fails or you don’t have backups, stop. Don’t start a write to test a connection.
-- **Once the updater is definitely idle:** Follow the [Yaesu update instructions](sources.md#external-references) for the affected board and your hardware revision. Reinstalling stock requires reliable power, working programming mode and communication, and the correct verified original image. Don’t try another target, a mod or a settings reset as a rescue.
+- **Once the updater is definitely idle and none of the service conditions below apply:** Follow the [Yaesu update instructions](sources.md#external-references) for the affected board and your hardware revision. Reinstalling stock requires reliable power, working programming mode and communication, and the correct verified original image. Don’t try another target, a mod or a settings reset as a rescue.
 - **When to get help:** Stop and contact Yaesu or a qualified service technician if you can’t tell whether the operation finished, the board won’t enter programming mode or respond, an erase, write or verification fails, or the radio won’t boot normally. Do the same for unexpected versions, suspected hardware damage or uncertain alignment. Don’t keep cycling power or transmit with uncertain firmware or calibration.
 
 ## Before changing firmware

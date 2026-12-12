@@ -2270,6 +2270,9 @@ function testModsPackBuilderAndPreviews() {
   assert.match(stockText, /100% stock/i);
 
   // Simulator-only quick-tune must qualify safety claims and surface hardware TX block
+  const tune = PATCH_CATALOG.find((mod) => mod.id === "quick-tune");
+  assert.match(tune.hardwareWarning, /do not install.*on a radio/i);
+  assert.ok(formatCheatSheetText([tune.id]).replace(/\s+/g, " ").includes(tune.hardwareWarning));
   assert.doesNotMatch(MOD_PREVIEW_SPECS["quick-tune"].caption, /\bsafe 5 W\b/i);
   assert.match(MOD_PREVIEW_SPECS["quick-tune"].caption, /DO NOT TRY ON RADIO/i);
   assert.match(MOD_PREVIEW_SPECS["quick-tune"].caption, /bench-playbook\.md/i);

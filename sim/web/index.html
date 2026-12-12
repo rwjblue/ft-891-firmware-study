@@ -3,20 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FT-891 Open Firmware — Recommended Mods &amp; Live Browser Simulator</title>
-  <meta
-    name="description"
-    content="Explore open-source Yaesu FT-891 firmware mods, our Recommended Mod Pack combining 891flash and ft-891-patches, and compare Stock vs. Patched live in your browser."
-  />
+  <title>FT-891 mods and simulator — FT-891 Open Firmware</title>
+  <meta name="description" content="Compare unofficial FT-891 mods and try the controls with Yaesu’s December 2022 firmware in your browser." />
   <link rel="canonical" href="https://ft891.n1rwj.com/" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="FT-891 Open Firmware" />
-  <meta property="og:title" content="FT-891 Open Firmware — Recommended Mods &amp; Live Browser Simulator" />
-  <meta
-    property="og:description"
-    content="Explore open-source Yaesu FT-891 firmware mods, our Recommended Mod Pack combining 891flash and ft-891-patches, and compare Stock vs. Patched live in your browser."
-  />
+  <meta property="og:title" content="FT-891 mods and simulator" />
+  <meta property="og:description" content="Compare unofficial FT-891 mods and try the controls without connecting a radio." />
   <meta name="theme-color" content="#070a10" />
   <meta property="og:url" content="https://ft891.n1rwj.com/" />
   <meta property="og:image" content="https://ft891.n1rwj.com/og-card.png" />
@@ -28,11 +22,8 @@
     content="FT-891 Open Firmware (K4VZ × N1RWJ) — open-source Yaesu FT-891 mods and live WebAssembly browser simulator"
   />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="FT-891 Open Firmware — Recommended Mods &amp; Live Browser Simulator" />
-  <meta
-    name="twitter:description"
-    content="Explore open-source Yaesu FT-891 firmware mods and compare Stock vs. Patched live in your browser with WebAssembly."
-  />
+  <meta name="twitter:title" content="FT-891 mods and simulator" />
+  <meta name="twitter:description" content="Compare unofficial FT-891 mods and try the controls without connecting a radio." />
   <meta name="twitter:image" content="https://ft891.n1rwj.com/og-card.png" />
   <meta
     name="twitter:image:alt"
@@ -69,7 +60,7 @@
         <a href="./index.html" class="active" aria-current="page">Overview</a>
         <a href="./mods.html">Mods</a>
         <a href="./flash.html">Web Flasher</a>
-        <a href="#ecosystem" class="nav-secondary">Install &amp; Repos</a>
+        <a href="#ecosystem" class="nav-secondary">Guides</a>
         <a href="./simulator.html" class="nav-pill">Live Simulator</a>
       </div>
     </div>
@@ -80,13 +71,9 @@
     <div class="hero-glow" aria-hidden="true"></div>
     <div class="container hero-grid">
       <div class="hero-copy">
-        <div class="eyebrow">
-          <span class="eyebrow-pulse" aria-hidden="true"></span>
-          Open-Source FT-891 Mods · Live Browser Simulator
-        </div>
-        <h1>The FT-891 Firmware<br /><span class="accent-gradient">You Always Wished Shipped.</span></h1>
+        <h1>FT-891 mods<br />and simulator</h1>
         <p class="hero-byline">
-          <span class="byline-prefix">Featuring</span>
+          <span class="byline-prefix">By</span>
           <a href="https://github.com/fventuri" target="_blank" rel="noopener">
             <strong>Franco Venturi</strong>
             <span class="callsign-tag callsign-k4vz">K4VZ</span>
@@ -97,38 +84,19 @@
             <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
           </a>
         </p>
-        <p class="hero-lead">
-          Live battery voltage on screen. Simultaneous <code>PO + SWR</code> transmit meters.
-          One-press band changes. Live RF power on the <strong>MULTI</strong> knob. Filters that
-          actually stay put when you change bands, 3 kHz DATA-U/DATA-L defaults, a 5 W CW
-          Quick Tune carrier, adjustable ATAS SWR targets, and four operating profiles.
-          Test our <strong>Recommended Mod Pack</strong>
-          side-by-side against factory firmware — running real FT-891 code right in your browser,
-          without connecting the simulator to your radio.
-        </p>
+        <p class="hero-lead">See supply voltage on the display or watch power and SWR together. Open Details in Mods to compare factory and modified displays without downloading firmware.</p>
         <div class="hero-cta">
-          <a href="./simulator.html" class="btn btn-primary btn-lg">Launch Live Simulator →</a>
-          <a href="./mods.html" class="btn btn-secondary btn-lg">Browse All Mods</a>
-          <a
-            href="https://github.com/fventuri/891flash"
-            target="_blank"
-            rel="noopener"
-            class="btn btn-ghost btn-lg"
-          >Radio-tested mods at 891flash ↗</a>
+          <a href="./mods.html" class="btn btn-primary btn-lg">Browse mods →</a>
+          <a href="./simulator.html" class="btn btn-secondary btn-lg">Try the simulator</a>
         </div>
-        <p class="hero-trust">
-          891flash ships upstream mods tested on radios. Lab mods from <code>ft-891-patches</code>
-          are simulator-only and await bench tests. The Recommended Pack is not a flash list.
-          No Yaesu firmware is hosted here. Drop the official Yaesu <code>.ZIP</code> update from
-          your computer. The simulator runs locally. <a href="./recovery.html">Can I go back to stock?</a>
-        </p>
+        <p class="hero-trust">The simulator needs Yaesu’s December 2022 update ZIP. It runs in your browser and never connects to a radio.</p>
       </div>
 
       <!-- Live Simulator Walkthrough Bezel -->
       <div class="hero-visual">
-        <div class="rig-bezel walkthrough-bezel" aria-label="Looping walkthrough of the live FT-891 simulator">
+        <div class="rig-bezel walkthrough-bezel" aria-label="Recorded FT-891 simulator demo">
           <div class="rig-bezel-top">
-            <span class="rig-model">YAESU <strong>FT-891</strong> · LIVE SIMULATOR WALKTHROUGH</span>
+            <span class="rig-model">YAESU <strong>FT-891</strong> · RECORDED DEMO</span>
             <button
               type="button"
               id="btn-hero-play"
@@ -165,54 +133,15 @@
       </div>
     </div>
 
-    <!-- Metric Strip -->
-    <div class="container metrics-strip">
-      <div class="metric-card">
-        <div class="metric-val">Everyday Pack</div>
-        <div class="metric-lbl">Recommended Mod Bundle</div>
-        <div class="metric-sub">Compare two simulator presets</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-val">3 Processors</div>
-        <div class="metric-lbl">MAIN, PANEL &amp; DSP</div>
-        <div class="metric-sub">Explore the firmware maps</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-val">2 Virtual Radios</div>
-        <div class="metric-lbl">Real Firmware in WebAssembly</div>
-        <div class="metric-sub">Compare Stock vs. Patched side by side</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-val">Runs Locally</div>
-        <div class="metric-lbl">Load Your Official Update ZIP</div>
-        <div class="metric-sub">Local simulation · no firmware uploads</div>
-      </div>
-    </div>
   </header>
 
   <main>
-    <!-- Section 1: High-Level Recommended Pack Feature Bento -->
     <section id="highlights" class="section">
       <div class="container">
-        <div class="section-head section-head-row">
-          <div>
-            <span class="section-tag">Recommended Pack · At a Glance</span>
-            <h2>Try the everyday pack in the simulator</h2>
-            <p class="section-sub">
-              Compare upstream mods from K4VZ with simulator-only experiments from N1RWJ.
-            </p>
-          </div>
-          <div class="section-head-cta">
-            <a href="./simulator.html?preset=recommended" class="btn btn-primary">
-              Try Recommended Pack Live →
-            </a>
-            <a href="./simulator.html?preset=recommended-modekeys" class="btn btn-secondary">
-              Try Per-Mode Soft Keys Alt →
-            </a>
-          </div>
+        <div class="section-head" id="distribution">
+          <h2>What changes on the display?</h2>
+          <p class="section-sub">The labels tell you which mods have run on a radio and which have only run in the simulator. They apply to each mod individually.</p>
         </div>
-
-        <!-- Bento Feature Grid -->
         <div class="bento-grid">
           <!-- 1. Simultaneous Dual TX Meters -->
           <article class="bento-card bento-wide">
@@ -221,7 +150,6 @@
                 <span class="status-badge badge-cpu">Simulator Tested</span>
                 <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
               </div>
-              <span class="bento-meta">Main + Panel · Auto-Pairs on TX</span>
             </div>
             <div class="bento-visual bento-lcd">
               <div class="bv-meter-row">
@@ -235,12 +163,9 @@
                 <span class="bv-val">1.3:1</span>
               </div>
             </div>
-            <h3>Simultaneous Dual TX Meters</h3>
-            <p>
-              Watch <strong>PO + SWR</strong>, <strong>ALC + PO</strong>, <strong>COMP + ALC</strong>,
-              or <strong>ID + PO</strong> at the same time while transmitting. Unkey PTT and VFO-B
-              or Clarifier returns immediately.
-            </p>
+            <h3>Power and SWR together</h3>
+            <p>Instead of switching meters, watch both bars as you transmit. The second bar disappears when you unkey.</p>
+            <a href="./mods.html?mod=dual-tx-meter">Compare the transmit displays →</a>
           </article>
 
           <!-- 2. Live Supply Voltage -->
@@ -250,7 +175,6 @@
                 <span class="status-badge badge-bench">Radio Tested</span>
                 <span class="callsign-tag callsign-k4vz" title="Franco Venturi (K4VZ) · fventuri/891flash">K4VZ</span>
               </div>
-              <span class="bento-meta">Main + Panel · Adds RM8; CAT</span>
             </div>
             <div class="bento-visual bento-lcd bento-volt-scene">
               <div class="bv-top-row">
@@ -259,178 +183,10 @@
               </div>
               <div class="bv-cat-line">CAT &gt; RM8; &nbsp;→&nbsp; <strong>RM8132;</strong></div>
             </div>
-            <h3>Always-On Battery Voltage</h3>
-            <p>
-              Keep an eye on your LiFePO4 pack right in the top-right corner on RX and TX—essential
-              for POTA, SOTA, and mobile setups—plus read voltage from logging software via
-              <code>RM8;</code>.
-            </p>
+            <h3>Supply voltage on screen</h3>
+            <p>Watch for a voltage drop when you key up. The reading stays in the upper right on receive and transmit.</p>
+            <a href="./mods.html?mod=voltmeter">See where the reading appears →</a>
           </article>
-
-          <!-- 3. [F]-Shift Layer + 3 Menu Favorites -->
-          <article class="bento-card bento-med">
-            <div class="bento-top">
-              <div class="bento-badges">
-                <span class="status-badge badge-cpu">Simulator Tested</span>
-                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
-              </div>
-              <span class="bento-meta">On-Radio Programmable</span>
-            </div>
-            <div class="bento-visual bento-lcd">
-              <div class="bv-sk-row">
-                <span class="bv-sk inv">KEY</span>
-                <span class="bv-sk inv">PWR</span>
-                <span class="bv-sk inv">BFO</span>
-                <span class="bv-sk inv">PG2</span>
-              </div>
-            </div>
-            <h3>[F]-Shift Layer, Favorites &amp; Operating Profiles</h3>
-            <p>
-              Hold <code>[F]</code> briefly to preview inverted 3-letter labels, tap
-              <code>[A]</code>/<code>[B]</code>/<code>[C]</code> for 3 custom Menu Favorites, or
-              press <code>[F]+[QMB]</code> to save &amp; recall 4 operating profiles (SSB/CW/FT8/USR).
-            </p>
-          </article>
-
-          <!-- 4. Live RF Power on MULTI -->
-          <article class="bento-card bento-med">
-            <div class="bento-top">
-              <div class="bento-badges">
-                <span class="status-badge badge-cpu">Simulator Tested</span>
-                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
-              </div>
-              <span class="bento-meta">Two Custom MULTI Dials</span>
-            </div>
-            <div class="bento-visual bento-lcd">
-              <div class="bv-toast">
-                <span>HF SSB PWR</span>
-                <strong>50W</strong>
-              </div>
-            </div>
-            <h3>Live RF Power on the MULTI Knob</h3>
-            <p>
-              Turn <strong>MULTI</strong> when idle to adjust IF Width instead of doing nothing, or
-              hold <code>[F]</code> + turn <strong>MULTI</strong> anytime to dial TX power live on
-              screen without ever leaving your QSO.
-            </p>
-          </article>
-
-          <!-- 5. Per-Band Filter & DSP Memory -->
-          <article class="bento-card bento-med">
-            <div class="bento-top">
-              <div class="bento-badges">
-                <span class="status-badge badge-cpu">Simulator Tested</span>
-                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
-              </div>
-              <span class="bento-meta">All 6 Modes · 2-Byte Fix</span>
-            </div>
-            <div class="bento-visual bento-chips">
-              <span class="bv-chip">WIDTH</span>
-              <span class="bv-chip">SHIFT</span>
-              <span class="bv-chip">DNR</span>
-              <span class="bv-chip">CONTOUR</span>
-              <span class="bv-chip">NOTCH</span>
-              <span class="bv-chip">CW APF</span>
-              <span class="bv-chip">CLAR</span>
-            </div>
-            <h3>Per-Band Filter &amp; DSP Memory</h3>
-            <p>
-              Stops the FT-891 from resetting your filters, DNR, CW APF, and Clarifier back to
-              defaults every time you change bands or press <code>[A/B]</code>. Every band keeps its
-              own receive setup.
-            </p>
-          </article>
-
-          <!-- 6. One-Press Band Up/Down + Fine Quick Dial -->
-          <article class="bento-card bento-med">
-            <div class="bento-top">
-              <div class="bento-badges">
-                <span class="status-badge badge-bench">Band: Radio Tested</span>
-                <span class="status-badge badge-cpu">Dial: Sim Only</span>
-                <span class="callsign-tag callsign-k4vz" title="Franco Venturi (K4VZ) · fventuri/891flash">K4VZ</span>
-              </div>
-              <span class="bento-meta">2 Fast-Tuning Mods</span>
-            </div>
-            <div class="bento-visual bento-type">
-              <div class="bv-big-type">1 · 5 · 10 <span>kHz</span></div>
-              <div class="bv-sub-type">[BAND] → 40m → 30m → 20m</div>
-            </div>
-            <h3>Instant Band Hop &amp; Fine Quick Dial</h3>
-            <p>
-              Tap <code>[BAND]</code> to step up a band or <code>[FAST]+[BAND]</code> to step down
-              with no popup, and sweep sub-bands smoothly with 1 / 5 / 10 kHz Quick-Dial steps.
-            </p>
-          </article>
-
-          <!-- 7. Pick Your Soft-Key Style -->
-          <article class="bento-card bento-med">
-            <div class="bento-top">
-              <span class="pill pill-cyan">Operator Choice</span>
-              <div class="bento-badges">
-                <span class="callsign-tag callsign-k4vz" title="Per-Mode Soft Keys by Franco Venturi (K4VZ)">K4VZ</span>
-                <span class="callsign-tag callsign-n1rwj" title="2-Page Soft Keys by Robert Jackson (N1RWJ)">N1RWJ</span>
-              </div>
-            </div>
-            <div class="bento-visual bento-choice">
-              <div class="bv-choice-opt">
-                <strong>2-Page Soft Keys</strong>
-                <span>6 manual keys via <code>[F]+[CLAR]</code></span>
-              </div>
-              <div class="bv-choice-or">or</div>
-              <div class="bv-choice-opt">
-                <strong>Per-Mode Soft Keys</strong>
-                <span>Auto sets for SSB · CW · DATA · FM</span>
-              </div>
-            </div>
-            <h3>Double Your Front-Panel Soft Keys</h3>
-            <p>
-              Choose manual <strong>2-Page Soft Keys</strong> (Simulator Tested) or Franco’s
-              automatic <strong>Per-Mode Soft Keys</strong> (Radio Tested). Both work cleanly with
-              the rest of the pack—try both in the live simulator.
-            </p>
-          </article>
-
-          <article class="bento-card bento-med">
-            <span class="status-badge badge-cpu">Sim Only</span>
-            <h3>Wide DATA filters and two tuning shortcuts</h3>
-            <p>Try a 3 kHz DATA-U or DATA-L filter by default. Press <code>[F]+[A/B]</code> for
-              5 W CW Quick Tune or <code>[F]+[V/M]</code> to cycle the Smart ATAS Tune SWR target.</p>
-          </article>
-
-          <article class="bento-card bento-med">
-            <span class="section-tag">Excluded from the pack</span>
-            <h3>FC-50 WAIT Defer and DSP scope</h3>
-            <p>Upstream <a href="https://github.com/fventuri/891flash/issues/6">WAIT Defer</a>
-              can hide tuner status permanently, and the <a href="https://github.com/fventuri/891flash/issues/7">scope</a>
-              overlaps live MAIN RAM. The fork fixes still need bench tests.</p>
-          </article>
-        </div>
-
-        <!-- Honest Testing Status Note -->
-        <div id="distribution" class="pack-status-strip">
-          <div class="pack-status-note">
-            <strong>What’s been tested?</strong> The Recommended Pack boots and runs in our simulator.
-            <strong>Radio Tested</strong> means someone tried an individual mod on hardware,
-            not that this combination has been tested on a radio. <strong>Sim Only</strong>
-            includes the fork’s Quick Dial and WAIT fixes and the lab mods. A simulated
-            meter can’t tell you the actual power at the antenna connector.
-          </div>
-        </div>
-
-        <!-- Cross-page Next Steps Banner -->
-        <div class="next-steps-banner">
-          <div>
-            <h3>Want every detail, or ready to spin the dials?</h3>
-            <p class="muted small">
-              Inspect stock-vs-patched behavior for every community mod with the One-Page Button Cheat Sheet,
-              or jump straight into the dual-radio WebAssembly workbench.
-            </p>
-          </div>
-          <div class="next-steps-actions">
-            <a href="./mods.html" class="btn btn-secondary">Browse Mods &amp; Cheat Sheet →</a>
-            <a href="./flash.html" class="btn btn-ghost">Web Flasher &amp; FRAM Backup →</a>
-            <a href="./simulator.html" class="btn btn-primary">Open Live Simulator →</a>
-          </div>
         </div>
       </div>
     </section>
@@ -452,118 +208,8 @@
           <a href="./how-we-studied-it.html">How we tested what the display tells you →</a>
         </section>
 
-        <div class="section-head">
-          <h2>Project repositories</h2>
-        </div>
-
-        <div class="repo-grid">
-          <a
-            class="repo-card"
-            href="https://github.com/fventuri/ft891-internals"
-            target="_blank"
-            rel="noopener"
-          >
-            <div class="repo-head">
-              <div class="repo-step">01 · Hardware Internals</div>
-              <span class="callsign-tag callsign-k4vz">K4VZ</span>
-            </div>
-            <h3>fventuri/ft891-internals</h3>
-            <p>
-              Franco Venturi’s foundational FT-891 hardware documentation, serial protocol research,
-              and firmware-package decoding work that kicked off the entire open FT-891 community.
-            </p>
-            <span class="repo-link">Read Hardware Internals →</span>
-          </a>
-
-          <a
-            class="repo-card"
-            href="https://github.com/fventuri/891flash"
-            target="_blank"
-            rel="noopener"
-          >
-            <div class="repo-head">
-              <div class="repo-step">02 · Flash &amp; Radio Mods</div>
-              <span class="callsign-tag callsign-k4vz">K4VZ</span>
-            </div>
-            <h3>fventuri/891flash</h3>
-            <p>
-              Franco Venturi’s browser-based WebSerial flasher, headless Raspberry Pi CLI, custom
-              boot-logo tool, and community mods including Voltmeter and Band Up/Down.
-            </p>
-            <span class="repo-link">Explore 891flash →</span>
-          </a>
-
-          <a
-            class="repo-card"
-            href="https://github.com/rwjblue/ft-891-firmware-study"
-            target="_blank"
-            rel="noopener"
-          >
-            <div class="repo-head">
-              <div class="repo-step">03 · Map &amp; Simulate</div>
-              <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
-            </div>
-            <h3>rwjblue/ft-891-firmware-study</h3>
-            <p>
-              Robert Jackson’s firmware maps across all three processors (Main, Front Panel,
-              and DSP), operator &amp; menu guides, terminal TUI, scripted test runner, this
-              WebAssembly browser simulator, and the hosted <code>891flash</code>-powered Web Flasher.
-            </p>
-            <span class="repo-link">Explore Study &amp; Docs →</span>
-          </a>
-
-          <a
-            class="repo-card"
-            href="https://github.com/rwjblue/ft-891-patches"
-            target="_blank"
-            rel="noopener"
-          >
-            <div class="repo-head">
-              <div class="repo-step">04 · Build &amp; Test Mods</div>
-              <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
-            </div>
-            <h3>rwjblue/ft-891-patches</h3>
-            <p>
-              Open-source code, automated tests, on-radio test checklists, and the community
-              wishlist for <code>[F]</code>-Shift Favorites, Live Power MULTI, Operating Profiles,
-              Dual TX Meters, Per-Band Filters, 2-Page Soft Keys, DATA Wide Default,
-              5 W Quick Tune, and Smart ATAS Tune.
-            </p>
-            <span class="repo-link">Browse Mods &amp; Wishlist →</span>
-          </a>
-        </div>
-
-        <!-- 3-Processor Hardware Architecture Strip -->
-        <div class="arch-panel">
-          <h3><a href="./how-the-radio-works.html#three-processors-two-paths">The three processors inside the FT-891 →</a></h3>
-          <div class="arch-diagram">
-            <div class="arch-node">
-              <div class="arch-chip">Front Panel · Renesas H8SX</div>
-              <div class="arch-meta">Emulated Live in WebAssembly</div>
-              <p>Scans keys and dials, drives the RX/TX LEDs and draws the 160×48 LCD</p>
-            </div>
-            <div class="arch-wire">
-              <span>Serial Link</span>
-              <span>⇄</span>
-              <span>Controls &amp; Display</span>
-            </div>
-            <div class="arch-node">
-              <div class="arch-chip">Main Board · Renesas H8SX</div>
-              <div class="arch-meta">Emulated Live in WebAssembly</div>
-              <p>Handles tuning, menus, CAT control, meters and saved settings in 32 KiB of FRAM</p>
-            </div>
-            <div class="arch-wire">
-              <span>Control Link</span>
-              <span>⇄</span>
-              <span>Live Filter State</span>
-            </div>
-            <div class="arch-node arch-node-dsp">
-              <div class="arch-chip">DSP · TI Floating-Point</div>
-              <div class="arch-meta">Virtual Filter &amp; Mode Responder</div>
-              <p>Tracks mode, IF Width/Shift, CW pitch, DNR/Notch/NB &amp; TX state (real RF audio &amp; FFT scope run on hardware)</p>
-            </div>
-          </div>
-        </div>
+        <h2>Working with a radio?</h2>
+        <p>Use <a href="./flash.html">Web Flasher</a> to prepare files or <a href="./flash.html#backup">back up your FT-891</a>. A backup needs a USB connection. Preparing files doesn’t.</p>
       </div>
     </section>
   </main>

@@ -13,28 +13,28 @@ export const WALKTHROUGH_CHAPTERS = Object.freeze([
     id: "shift-pg2",
     startSec: 0,
     endSec: 3.76,
-    tabLabel: "1. Hold [F] + PG2",
+    tabLabel: "1. Switch key pages",
     actionBadge: "Hold [F] → CLAR",
     caption:
-      "Hold [F] to preview KEY / PWR / BFO / PG2 favorites and live RF power, then tap CLAR to flip [A]/[B]/[C] to Page 2 (WDH / DNR / MON).",
+      "Tap [CLAR] while holding [F]. The same three keys now control width, noise reduction and monitor.",
   },
   {
     id: "menu-favorite",
     startSec: 3.76,
     endSec: 13.29,
-    tabLabel: "2. [F]+[B] Power",
+    tabLabel: "2. Set power",
     actionBadge: "Hold [F] + [B] → MULTI",
     caption:
-      "Jump straight into MENU 16-01 HF SSB PWR in one chord, push MULTI, and dial TX power live without scrolling through 159 menu items.",
+      "[F] + [B] opens Menu 16-01. Press MULTI, then turn it to change the HF SSB power setting.",
   },
   {
     id: "dual-tx",
     startSec: 13.29,
     endSec: 16.89,
-    tabLabel: "3. PTT Dual TX",
+    tabLabel: "3. Read both meters",
     actionBadge: "Key PTT TX",
     caption:
-      "Key PTT to see live PO + SWR meters simultaneously alongside 13.2V battery sag — unkeying restores VFO-B immediately.",
+      "The simulator shows power and SWR together. Release PTT and the VFO-B frequency returns.",
   },
   {
     id: "compare-stock",
@@ -43,7 +43,7 @@ export const WALKTHROUGH_CHAPTERS = Object.freeze([
     tabLabel: "4. Compare Stock",
     actionBadge: "Compare vs. Stock",
     caption:
-      "Flip to Compare vs. Stock to run real factory firmware (left) side-by-side against Patched (right), with changed pixels glowing pink.",
+      "The controls operate both radios. Compare the factory display on the left with the modified one on the right.",
   },
 ]);
 
