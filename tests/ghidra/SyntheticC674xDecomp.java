@@ -54,6 +54,11 @@ public class SyntheticC674xDecomp extends GhidraScript {
     }
 
     private void check(Path exportDir, Path resultPath) throws Exception {
+        var memory = currentProgram.getMemory();
+        if (memory.contains(toAddr(0x80000000L)) || !memory.contains(toAddr(0x11f00000L))
+            || !memory.contains(toAddr(0x01f0e040L))) {
+            throw new IllegalStateException("Unexpected C6746 shared SRAM, L1D or SPI1 mapping");
+        }
         var cFile = exportDir.resolve("0x1180/0x11800040.c");
         if (!Files.isRegularFile(cFile)) {
             throw new IllegalStateException("Missing expected 32-bit C export: " + cFile);

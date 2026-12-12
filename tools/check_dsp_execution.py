@@ -1,4 +1,4 @@
-"""Check isolated C674x UART and timer routines, command mask, CW edges and RX cache.
+"""Check isolated C674x UART, SPI and timer routines, command mask, CW edges and RX cache.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -13,6 +13,7 @@ from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
 from tools.dsp_meter_model import check_meters
+from tools.dsp_spi_model import check_spi
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
@@ -419,7 +420,7 @@ def check_modes(actual):
                     )
 
 
-def check(image):
+def check(image, *, full_spi=False):
     image = image.resolve(strict=True)
     # The script also verifies the BinaryLoader digest against these checked bytes.
     digest = hashlib.sha256(stock.read_decoded(image, "DSP")).hexdigest()
@@ -431,6 +432,7 @@ def check(image):
         interrupts = work / "interrupts"
         timers = work / "timers"
         meters = work / "meters"
+        spi = work / "spi"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -463,16 +465,18 @@ def check(image):
                 interrupts,
                 timers,
                 meters,
+                spi,
+                str(full_spi).lower(),
                 "-deleteProject",
             ],
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.STDOUT,
-            timeout=180,
+            timeout=3600 if full_spi else 180,
             check=True,
         )
         # Headless may return zero after a script exception.
-        outputs = (result, commands, interrupts, timers, meters)
+        outputs = (result, commands, interrupts, timers, meters, spi)
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
@@ -491,14 +495,21 @@ def check(image):
         check_interrupts(interrupts.read_bytes())
         check_timers(timers.read_bytes())
         check_meters(meters.read_bytes())
+        check_spi(spi.read_bytes(), full=full_spi)
         return enabled
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("decoded_image", type=Path)
+    cli.add_argument(
+        "--full-spi",
+        action="store_true",
+        help="run both 10,001-sample phases without advancing the counter (several minutes)",
+    )
+    args = cli.parse_args()
     try:
-        enabled = check(cli.parse_args().decoded_image)
+        enabled = check(args.decoded_image, full_spi=args.full_spi)
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         cli.error(str(error))
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
@@ -513,6 +524,10 @@ def main():
     )
     print(
         "DSP 02-05 0x118080a8/0x11809f80: 301 S-meter and COMP polls match per seed (supplied log10, 2 seeds)"
+    )
+    mode = "continuous" if args.full_spi else "seeded counters"
+    print(
+        f"DSP 02-05 0x1181306c/0x11812e20: SPI1 setup, INT7, both sample phases and meter gate match ({mode}, 2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

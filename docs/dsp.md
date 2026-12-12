@@ -1,6 +1,6 @@
 # DSP 02-05 firmware architecture, peripherals and UART0 protocol
 
-The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM image `AH065_V0205.bin`, SHA-256 `158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba`) runs on a **Texas Instruments TMS320C674x** (TMS320C6745/C6747 peripheral map) DSP loaded into internal L2 SRAM at `0x11800000`–`0x1183ffff`. Unless marked `cpu`, the firmware findings below are `stock-binary` verified against the decoded L2 image and TI hardware documentation (`manual`); **none of the DSP routines below have been modified or bench-tested on a physical radio (`bench`)**.
+The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM image `AH065_V0205.bin`, SHA-256 `158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba`) runs on a **Texas Instruments TMS320C6746** DSP loaded into internal L2 SRAM at `0x11800000`–`0x1183ffff`. Unless marked `cpu`, the firmware findings below are `stock-binary` verified against the decoded L2 image and TI hardware documentation (`manual`); **none of the DSP routines below have been modified or bench-tested on a physical radio (`bench`)**.
 
 ## Boot, C runtime and main loop (`data/map/DSP-02-05/runtime.tsv`)
 
@@ -20,10 +20,16 @@ All five active ISTP interrupt slots (`INT4`–`INT8`) are mapped to their C64x+
 | `INT4` | `dsp_isr_int4` (`0x11812ae0`) | `0x19` (`T64P2_ALL`) | Timer64P2 (`0x01f0c000`) | Periodic tick: startup ready countdown (`dsp_boot_ready_countdown` `0x11835e54`), GPIO6/7 bit 24 heartbeat toggle, and EDMA3CC (`0x01c02268`/`0x01c02270`) watchdog recovery. |
 | `INT5` | `dsp_isr_int5` (`0x11803b98`) | EDMA3CC | EDMA3CC (`0x01c00000`) | Audio DMA completion handler (updates PaRAM0 `DST` `0x01c0400c` and processes audio frames). |
 | `INT6` | `dsp_isr_int6` (`0x1180f454`) | `0x26` (`UART0_INT`) | UART0 (`0x01c42000`) | MAIN ↔ DSP serial link ISR: pushes received `RBR` bytes into `dsp_uart0_rx_buf` (`0x11833248`) and drains `dsp_uart0_tx_buf` (`0x11833222`) via `dsp_uart0_tx_drain` (`0x1180f100`). |
-| `INT7` | `dsp_isr_int7` (`0x11812e20`) | `0x2b` (`SPI1_INT`) | SPI1 (`0x01f0e000`) | SPI1 serial transfer ISR reading `SPIINTVEC1` (`0x01f0e064`) and servicing `SPIDAT0` (`0x01f0e038`). |
+| `INT7` | `dsp_isr_int7` (`0x11812e20`) | `0x2b` (`SPI1_INT`) | SPI1 (`0x01f0e000`) | SPI1 receive-full handler: [sample ring, averaging and S-meter readiness](#executing-spi1-and-int7). |
 | `INT8` | `dsp_isr_int8` (`0x1180f6c0`) | `0x3d` (`MCASP0_INT`) | McASP0 (`0x01d00000`) | McASP0 RX/TX status & error ISR (`dsp_mcasp0_rx_status` `0x118098a0`, `dsp_mcasp0_tx_status` `0x11809540`). |
 
-All 24 genuine TMS320C6745/C6747 peripheral register addresses referenced in DSP `02-05` (across INTC, EDMA3CC, PSC0/1, PLLC0, SYSCFG PINMUX/CFGCHIP, UART0, McASP0 + AFIFO, GPIO, ePWM1, Timer64P2, and SPI1) are cataloged with `manual` evidence in `data/map/DSP-02-05/registers.tsv`.
+The [Yaesu parts list and schematics](sources.md) identify Q6007 as a TMS320C6746.
+The firmware's SPI1 base at `0x01f0e000` matches the [C6746 datasheet](https://www.ti.com/lit/ds/symlink/tms320c6746.pdf#page=21),
+not the C6747 map (SPI1 at `0x01e12000`). The C6746 has no shared SRAM at
+`0x80000000`. New Ghidra imports omit that block. The
+[register map](../data/map/DSP-02-05/registers.tsv) includes both direct
+references and registers reached via computed addresses. Register names
+come from the manuals; the accesses below are separate execution evidence.
 
 ### Executing Timer2 startup and INT4
 
@@ -66,6 +72,61 @@ hardware acknowledgement nor successful DMA recovery. Like the [INT6
 check](#executing-the-uart0-interrupt-handler), this uses substitute return
 branches for scheduling, not real interrupt delivery. Tick counts do not
 establish elapsed time or the order of events on a radio.
+
+### Executing SPI1 and INT7
+
+**When is an S-meter sample ready?** With phase bit 1 initially clear,
+10,000 receive-full events outside scope mode fill and wrap the ring but
+leave readiness clear. Sample **10,001** starts averaging. Sample **20,002**
+stops averaging but **does not clear readiness**. An active-scope receive
+clears it. These are event counts in the CPU probe, not elapsed time.
+
+The [DSP Unit diagrams](sources.md) for both lot ranges connect SPI1 to
+Q6004, an ADC101S021. Its analog input comes from the `CN_IGC` net. The
+SPI1 clock, chip select 0 and data input match the PINMUX5 fields written
+by `dsp_pinmux_spi1_init`. This is not the separate audio codec interface.
+TI's [ADC timing diagram](https://www.ti.com/lit/ds/symlink/adc101s021.pdf) shows two trailing
+zero bits after ten data bits. The handler shifts right by two; it does
+**not** mask the result to ten bits. The probe also supplies nonphysical
+inputs to distinguish these operations.
+
+- **Setup (`0x1181306c`).** With PSC1 idle and module 10 reporting enabled,
+  the stock helpers select the pins, map event `0x2b` and enable INT7.
+  Relative to SPI1, `+0x50` is SPIFMT0 (written with `0x2ff0f`) and `+0x4c`
+  is SPIDEF (1). SPILVL (`+0x0c`) and SPIINT0 (`+0x08`) both get `0x100`.
+  Setup starts a transfer and clears the 16-bit count, float mean and
+  ready flag, not the index, phase or ring contents.
+- **Dispatch (`0x11812e20`).** INT7 clears the event before reading INTVEC1.
+  Only `0x24` and `0x25` in the byte sweep give `word >> 1 == 0x12`
+  (receive full). The latter sets a reserved bit. The handler writes zero
+  to SPIDAT0 before reading SPIBUF. With scope active it replaces the
+  saved vector code with the raw input, clears readiness and skips the ring.
+- **Sampling.** Outside scope, the halfword at `0x11835e60` indexes 16 words
+  at `0x11833348`. The count at `0x11835e64` runs through 10,000, then resets
+  and toggles bit 1 at `0x11835e62`. That bit selects a set or clear write
+  to GPIO bank pair 6/7, bit 25 (GP7[9], board net LED1). While set, **each**
+  receive reads all eight pairs including the newest entry, stores the
+  float mean at `0x11835e68` and sets `0x11835e6c` to 1. Otherwise both
+  fields hold their values.
+- **UART check.** The probe keeps the ready flag in the same RAM and runs
+  [meter polls](#executing-the-two-meter-polls) outside scope with fixed AGC
+  inputs. The low byte changes from `ff` to `9a` when averaging starts, stays
+  `9a` when it stops and returns to `ff` after a scope receive. This tests
+  the gate, not the intervening AGC calculation or a physical voltage.
+
+**Execution boundary:** The [probe](../tests/ghidra/C674xProbe.java) uses
+memory-backed peripherals and the same return substitution as INT6. The
+packet scheduler explores an infeasible short loop that collides with a
+post-loop instruction. After the branch's five idle cycles the probe checks
+that B0 is already 7, then starts a separate schedule that repeats that
+load unconditionally. The graph-closing return is never executed. The
+stock loop, arithmetic, stores and register restore run on the shared state.
+Only the disposable import changes. The [oracle](../tools/dsp_spi_model.py)
+checks ordered accesses, the entire ring, state and meter replies with two
+register seeds. The default run advances the counter to 9,984 in each
+phase and replaces all 16 slots before the transition. Add `--full-spi` to
+[the stock check](#executing-the-command-table-initializer) for 20,003
+consecutive non-scope samples without advancing the count artificially.
 
 ## MAIN ↔ DSP UART0 protocol & parameter register bank (`uart-link.tsv`)
 
@@ -156,7 +217,8 @@ A clear SPI1 sample-ready flag forces the low byte to `0xff` even after
 conversion. The low byte of the halfword at `0x11832fd4` supplies the high
 byte. The routine stores the packed word in both the cache and slot `0x21`.
 With product 1, offset 50.75 and source word `0x1234`, the UART sends
-`ff 34` without a ready sample and `9a 34` with one.
+`ff 34` without a ready sample and `9a 34` with one. [INT7](#executing-spi1-and-int7)
+can stop averaging without clearing that flag.
 
 **TX processor (`0xa5`).** Starting at count zero, the first four polls
 truncate the held float at `0x11832b80` into slot `0x25`. The fifth poll
@@ -466,8 +528,8 @@ All 115 genuine `B14`-relative (`DP = 0x11835d28`) near-data `.bss` scalars are 
 - **TX baseband (`0x11835d28`–`0x11835d53`):** Ring index, fast/slow envelope and RMS accumulators, and ALC gain state for `dsp_tx_baseband_run`.
 - **EDMA/McASP0 audio pipeline (`0x11835d54`–`0x11835d7f`):** Ping-pong RX/TX DMA pointers, IF RX/TX staging base/cursor/ready-frame pointers, IF +10 dB scale factor (`dsp_isr_if_scale_gain`), and monotonic EDMA completion counters checked by `dsp_isr_int4`.
 - **RX AGC & meters (`0x11835d80`–`0x11835da3`):** AGC gain/PWM scales, attack/decay coefficients, quantized ePWM1 duty latch, cached S-meter, and TX COMP meter averaging counter.
-- **Modulators, demodulators & filters (`0x11835dc4`–`0x11835edc`):** FM/SSB/CW/AM TX modulator NCO phase/shift/deviation state, RX IF filter descriptor/coefficient pointers and shift cache, IF Noise Blanker indices and thresholds, FM/AM/SSB RX demodulator state, IF & AF Manual Notch bank/crossfade state, SPI1 ISR (`dsp_isr_int7`) RSSI ring & ready flag, Auto Notch (DNF) LMS parameters, CW zero-beat FFT pointers, AF delay-ring and 71-tap FIR resampler handles/indices, DNR smoothing constants, CW TX ramp pointer, and `dsp_codec_spi_delay_cnt` (`0x11835ed8`).
-- **Non-RAM `MVK`/`MVKH` immediate artifacts:** Five addresses reported in `data-refs.tsv` above `0x11834d24` (`0x11835570`, `0x1183d70a`, `0x1183ffff`, `0x80000000`, `0x80000003`) are Ghidra cross-pair artifacts from IEEE-754 float constants (such as sign-bit mask `0x80000000` and `0.01f` low-half `0xd70a`) rather than L2 RAM accesses, and are intentionally left unmapped.
+- **Modulators, demodulators & filters (`0x11835dc4`–`0x11835edc`):** FM/SSB/CW/AM TX modulator NCO phase/shift/deviation state, RX IF filter descriptor/coefficient pointers and shift cache, IF Noise Blanker indices and thresholds, FM/AM/SSB RX demodulator state, IF & AF Manual Notch bank/crossfade state, SPI1 ISR (`dsp_isr_int7`) sample ring & ready flag, Auto Notch (DNF) LMS parameters, CW zero-beat FFT pointers, AF delay-ring and 71-tap FIR resampler handles/indices, DNR smoothing constants, CW TX ramp pointer, and `dsp_codec_spi_delay_cnt` (`0x11835ed8`).
+- **Non-RAM `MVK`/`MVKH` immediate artifacts:** Five addresses reported in earlier exports of `data-refs.tsv` above `0x11834d24` (`0x11835570`, `0x1183d70a`, `0x1183ffff`, `0x80000000`, `0x80000003`) are Ghidra cross-pair artifacts from IEEE-754 float constants (such as sign-bit mask `0x80000000` and `0.01f` low-half `0xd70a`) rather than L2 RAM accesses, and are intentionally left unmapped.
 
 ## L2 `.far`/`.bss` buffers, `.cinit` tables, and `.const` data (`ram-buffers.tsv`, `ram-cinit.tsv`, `const-tables.tsv`)
 
@@ -483,5 +545,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 66 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-RSSI-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 66 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 9 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).

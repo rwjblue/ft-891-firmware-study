@@ -20,6 +20,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Trace SPI1 samples through INT7 to the S-meter ready flag. Correct the DSP part and peripheral map to the TMS320C6746 and remove a nonexistent shared RAM block. [#204](https://github.com/rwjblue/ft-891-firmware-study/pull/204)
 - Trace S-meter and COMP polls through the stock DSP parser with a supplied logarithm. Check when an S-meter reply stays stale and when COMP refreshes. [#203](https://github.com/rwjblue/ft-891-firmware-study/pull/203)
 - Verify that the DSP command link opens on the tenth Timer2 tick without a version request. Trace the heartbeat and EDMA watchdog from the next tick. [#202](https://github.com/rwjblue/ft-891-firmware-study/pull/202)
 - Follow a DSP UART0 exchange from the INT6 handler through the parser and back to the transmit port. The DSP initializes slot `0x52` to the same `0x0032` that MAIN sends at startup. [#198](https://github.com/rwjblue/ft-891-firmware-study/pull/198)
