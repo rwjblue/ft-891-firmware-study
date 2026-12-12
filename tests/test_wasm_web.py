@@ -136,7 +136,7 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn("./flash.html", index_html)
         self.assertIn("./simulator.html", index_html)
 
-        self.assertIn('src="./mods.js"', mods_html)
+        self.assertRegex(mods_html, r'src="\./mods\.js\?ui=\d+"')
         self.assertNotIn('src="./app.js"', mods_html)
         self.assertIn("./index.html", mods_html)
         self.assertIn("./flash.html", mods_html)
@@ -147,12 +147,11 @@ class WasmWebTests(unittest.TestCase):
         ]
         self.assertIn(f'id="panel-verification" data-ref="{engine_ref}"', flash_html)
         self.assertRegex(flash_html, rf'"\./flash_ui\.js\?ref={engine_ref}&amp;ui=\d+"')
-        for module in (
-            "catalog",
-            "build_id",
-            "vendor/891flash/patch",
-            "vendor/891flash/util",
-        ):
+        for module in ("patcher", "mod_previews"):
+            self.assertRegex(flash_html, rf'"\./{module}\.js\?ui=\d+"')
+        for module in ("catalog", "build_id"):
+            self.assertRegex(flash_html, rf'"\./{module}\.js\?ref={engine_ref}&ui=\d+"')
+        for module in ("vendor/891flash/patch", "vendor/891flash/util"):
             self.assertIn(f'"./{module}.js?ref={engine_ref}"', flash_html)
         self.assertNotIn('src="./app.js"', flash_html)
         self.assertIn("./index.html", flash_html)

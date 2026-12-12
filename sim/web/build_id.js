@@ -520,7 +520,7 @@ export function formatVsReply({
 }
 
 /**
- * Parse a CAT VS; reply (or detect stock ?; rejection).
+ * Parse a CAT VS; reply (or an unsupported command on stock or older builds).
  * If the human-readable mod suffix was truncated with `...` to fit the 127-byte
  * ROM slot, losslessly recovers the complete mod list from the `DDD-MMMMMM` code.
  */
@@ -616,22 +616,18 @@ export function computeWhatsNew({
  */
 export function buildShareUrl(
   baseHref,
-  { code = "", modIds = [], target = "", embedBuildVersion = null } = {}
+  { code = "", modIds = [], target = "" } = {}
 ) {
   const url = new URL(baseHref);
   // Share only the build options, not arbitrary query parameters or the current tab.
   url.search = "";
   url.hash = "";
-  const isPatched = Boolean(code) || modIds.length > 0;
   if (code) {
     url.searchParams.set("code", code);
   } else if (modIds.length > 0) {
     url.searchParams.set("mods", modIds.join(","));
   } else {
     url.searchParams.set("preset", "stock");
-  }
-  if (isPatched && typeof embedBuildVersion === "boolean") {
-    url.searchParams.set("embed", embedBuildVersion ? "1" : "0");
   }
   if (target) {
     url.searchParams.set("target", target);
@@ -831,9 +827,7 @@ export function buildFirmwareBundleFiles({
     bundleKind = "partial";
   }
 
-  const mainEmbedded = hasPreparedBoards
-    ? boardsSummary.main?.embeddedBuildVersion || (boardsSummary.main ? false : null)
-    : null;
+  const mainEmbedded = hasPreparedBoards ? boardsSummary.main?.embeddedBuildVersion || false : null;
 
   const sheet = buildOperatorCheatSheet(modIds, hasPreparedBoards ? patchMetas : null);
   const cheatSheetText = formatCheatSheetText(modIds, {

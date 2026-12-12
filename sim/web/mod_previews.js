@@ -1134,7 +1134,7 @@ export function formatCheatSheetText(
     shareUrl = "",
     bundleKind = "prepared", // "prepared" | "backup-only" | "selection"
     customPatchNames = [],
-    embeddedBuildVersion = null, // truthy object/string if embedded in MAIN, false if explicitly off, null if unknown
+    embeddedBuildVersion = null, // truthy object/string if embedded in MAIN, false if no marked MAIN in bundle, null if unknown
   } = {}
 ) {
   const customList = Array.isArray(customPatchNames) ? customPatchNames.filter(Boolean) : [];
@@ -1252,7 +1252,7 @@ export function formatCheatSheetText(
   } else if (embeddedBuildVersion === false) {
     lines.push(
       ...wrapHangingLines(
-        "On-radio build-version embedding was OFF for this build (Menu 18-01 reads V01-10 and CAT VS; returns ?;). Keep manifest.json to track what is installed.",
+        "This bundle has no patched MAIN with a build code. Compare the board hashes in manifest.json with your installation records.",
         "  ",
         "  "
       )
@@ -1260,7 +1260,7 @@ export function formatCheatSheetText(
   } else {
     lines.push(
       ...wrapHangingLines(
-        `Hold [F] (${holdTime}) for Menu 18-01 MAIN (shows build code if embedding was enabled) or send CAT VS; over Enhanced USB CAT.`,
+        `Hold [F] (${holdTime}) for Menu 18-01 MAIN (new patched MAIN images show the build code) or send CAT VS; over Enhanced USB CAT.`,
         "  ",
         "  "
       )

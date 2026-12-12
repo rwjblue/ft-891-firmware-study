@@ -644,10 +644,9 @@ export function parseCatalogSelection(search) {
   return { ...resolved, note: mods.length ? resolved.changes : resolved.note };
 }
 
-export function catalogSelectionQuery(ids, embed = null) {
+export function catalogSelectionQuery(ids) {
   const ordered = canonicalOrderPatchIds(ids, { includeNonSimulatable: true });
   const params = new URLSearchParams(ordered.length ? { mods: ordered.join(",") } : { preset: "stock" });
-  if (embed !== null) params.set("embed", embed ? "1" : "0");
   return params.toString();
 }
 

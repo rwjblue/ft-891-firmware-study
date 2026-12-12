@@ -1,11 +1,25 @@
 # FT-891 Open Firmware Build Version Specification
 
-The [Web Flasher](https://ft891.n1rwj.com/flash.html) embeds a build code by
-default for patched builds, not stock. The optional [build-version patch](https://github.com/rwjblue/ft-891-patches/tree/main/patches/build-version)
-is a template filled by the builder, not another catalog bit. The code
-identifies a date and catalog selection. It cannot identify custom patch
-contents or prove which bytes are on a board. Keep the private manifest
-and image hashes for that comparison.
+The [Web Flasher](https://ft891.n1rwj.com/flash.html) adds a build code to
+every new patched MAIN image, including custom builds. Look in Menu
+`18-01 MAIN`, power-on Version Info or the read-only CAT `VS;` reply.
+Stock restores stay byte-for-byte stock. A PANEL or DSP patch alone never
+adds a MAIN write, even when the whole stock ZIP is loaded.
+
+The code identifies a date and catalog selection, not patch revisions,
+custom file contents, installed bytes or PANEL capabilities. Rebuilding a
+link uses today's files and date. Old `embed` parameters have no effect.
+Keep the private manifest and compare board SHA-256 hashes before
+[continuing an installation](panel-relay.md#continuing-a-matched-pair).
+Older installations need no update just to display a code.
+
+[Image preparation](../sim/web/patcher.js) verifies the bundled
+[build-version template](../sim/web/patches/build-version.patch.json) by
+SHA-256, stacks it once with the same conflict and overlap checks as the
+selected patches, then fills all three slots before hashing MAIN. Missing
+or invalid identity inputs stop preparation. The manifest records the
+template and filled strings under `boards.main.embeddedBuildVersion`,
+not as a selectable mod or another catalog bit.
 
 All codes use **Crockford Base32** (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`, 5 bits per
 character) so they render crisply in PANEL `01-01`'s 6 px monochrome LCD font without
@@ -46,7 +60,7 @@ breaking previously flashed codes:
 #### Format v2 (`bit 29 = 1, bit 28 = 0`)
 Used automatically when any selected mod has `bitIndex` in `28..62` (up to **63 catalog mods**):
 - **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = original `franco-proven` with `bandupdown`, `4` = `rwjblue-suite`, `5` = `franco-proven` without `bandupdown`, `6..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`sim/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`6..15`) when a UI preset changes so older v2 codes always decode identically.
-- v2 cannot encode custom uploads or a selection more than four toggles from every frozen preset. Keep the build manifest; not every combination has a short code.
+- v2 cannot encode custom uploads or a selection more than four toggles from every frozen preset. The website cannot prepare patched MAIN for a combination without a short code.
 - **Bits `23..0` (4 × 6-bit slots):** Up to 4 toggled mod codes (`bitIndex + 1`, range `1..63`; `0` = unused), sorted ascending and XOR'd against the base preset.
 
 ## 2. Extended `0x71` Version Info code (`DDD-MMMMMM+SSSS`)

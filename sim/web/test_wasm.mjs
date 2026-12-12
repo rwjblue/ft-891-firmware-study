@@ -114,7 +114,6 @@ import {
   resolveFlashButtonState,
   selectFlashWriter,
   resolveInitialFlashTab,
-  shouldDefaultEmbedBuildVersion,
   writeUncertainWrite,
 } from "./flash_ui.js";
 import {
@@ -1548,7 +1547,7 @@ async function testFlashUiGateAndHelpers() {
   // version is evidence of a previous write in this tab.
   const resume = parseFlashPageQuery("?code=0CC-000QW3&embed=0&target=panel");
   assert.equal(resume.target, "panel");
-  assert.equal(resume.embedBuildVersion, false);
+  assert.deepEqual(resume, parseFlashPageQuery("?code=0CC-000QW3&target=panel"));
   const pairedPlan = computeFlashingPlan({ ...resume, radioVersions: { ver: { main: "01-10" } } });
   assert.deepEqual(pairedPlan.requiredBoards, ["main", "panel"]);
   assert.equal(resolveBoardRunStatus(null, "main-digest"), "");
@@ -1678,36 +1677,19 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
   assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
 
-  // Default on-radio build-version embedding is ON for all patched builds and OFF for stock
   const francoProven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
-  const recommended = DISTRIBUTION_PRESETS.find((p) => p.id === "recommended");
-  assert.equal(shouldDefaultEmbedBuildVersion([], 0), false);
-  assert.equal(shouldDefaultEmbedBuildVersion([], 1), true);
-  assert.equal(shouldDefaultEmbedBuildVersion(francoProven.patchIds, 0), true);
-  assert.equal(shouldDefaultEmbedBuildVersion(recommended.patchIds, 0), true);
-
-  // Shareable links preserve explicit embed=0 / embed=1 choices over defaults
-  const recCode = encodeBuildCode({ date: "2026-12-11", modIds: recommended.patchIds }).code;
-  const recNoEmbedUrl = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
-    code: recCode,
-    target: "main",
-    embedBuildVersion: false,
+  for (const selection of ["code=0CC-000QW3", "mods=voltmeter", ...DISTRIBUTION_PRESETS.map(p => "preset=" + p.id)]) {
+    const query = "?" + selection + "&target=panel";
+    for (const old of ["0", "false", "1", "true"]) {
+      assert.deepEqual(parseFlashPageQuery(query + "&embed=" + old), parseFlashPageQuery(query));
+    }
+  }
+  const url = buildShareUrl("https://ft891.n1rwj.com/flash.html?embed=0", {
+    code: "0CC-000QW3", target: "panel", embedBuildVersion: false,
   });
-  assert.match(recNoEmbedUrl, /embed=0/);
-  assert.equal(parseFlashPageQuery(new URL(recNoEmbedUrl).search).embedBuildVersion, false);
-
-  const provenCode = encodeBuildCode({ date: "2026-12-11", modIds: francoProven.patchIds }).code;
-  const provenNoEmbedUrl = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
-    code: provenCode,
-    target: "main",
-    embedBuildVersion: false,
-  });
-  assert.match(provenNoEmbedUrl, /embed=0/);
-  assert.equal(parseFlashPageQuery(new URL(provenNoEmbedUrl).search).embedBuildVersion, false);
-  // Links without embed= default to ON for patched stacks and OFF for stock
-  assert.equal(parseFlashPageQuery(`?code=${provenCode}`).embedBuildVersion, true);
-  assert.equal(parseFlashPageQuery(`?code=${recCode}`).embedBuildVersion, true);
-  assert.equal(parseFlashPageQuery("?preset=stock").embedBuildVersion, false);
+  assert.equal(url, "https://ft891.n1rwj.com/flash.html?code=0CC-000QW3&target=panel");
+  const html = fs.readFileSync(path.join(__dirname, "flash.html"), "utf8");
+  assert.doesNotMatch(html, /chk-embed|embed-build-version|embed build code/i);
 
   // Unrecognized ?mods= or ?preset= surfaces explicit queryError instead of silent fallback
   const badMods = parseFlashPageQuery("?mods=does_not_exist");
@@ -1961,7 +1943,6 @@ async function testFlashUiGateAndHelpers() {
   const planVm = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["voltmeter", "bandupdown"],
-    embedBuildVersion: true,
     radioVersions: { ver },
   });
   assert.deepEqual(planVm.requiredBoards, ["main", "panel"]);
@@ -1971,7 +1952,6 @@ async function testFlashUiGateAndHelpers() {
   const planOldDsp = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-04" } },
   });
   assert.deepEqual(planOldDsp.requiredBoards, ["main", "dsp"]);
@@ -1981,7 +1961,6 @@ async function testFlashUiGateAndHelpers() {
   const planNewerDsp = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-06" } },
   });
   assert.deepEqual(planNewerDsp.requiredBoards, ["main"]);
@@ -1992,7 +1971,6 @@ async function testFlashUiGateAndHelpers() {
   const planRevertPanel = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: {
       ver,
       vsReply: `VS2026-12-11,a7f2,${vmCode},voltmeter,bandupdown;`,
@@ -2028,7 +2006,6 @@ async function testFlashUiGateAndHelpers() {
   const planPatchedAfterCustom = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: { ver, vsReply: customVs },
   });
   assert.equal(planPatchedAfterCustom.steps.find((s) => s.board === "panel").action, "optional");
@@ -2137,7 +2114,6 @@ async function testFlashUiGateAndHelpers() {
   const planAfterMain = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: afterMainWrite,
   });
   assert.deepEqual(planAfterMain.requiredBoards, ["main", "panel", "dsp"]);
@@ -2151,7 +2127,6 @@ async function testFlashUiGateAndHelpers() {
   const planAfterVmRemoved = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: afterStockVmPanelWrite,
   });
   assert.deepEqual(planAfterVmRemoved.requiredBoards, ["main", "panel"]);
@@ -2176,7 +2151,6 @@ async function testFlashUiGateAndHelpers() {
   const planAfterReinspect = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: afterMainReinspect,
   });
   assert.deepEqual(planAfterReinspect.requiredBoards, ["main", "panel"]);
@@ -2187,7 +2161,6 @@ async function testFlashUiGateAndHelpers() {
   const planAfterPanelStock = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: afterPanelStock,
   });
   assert.deepEqual(planAfterPanelStock.requiredBoards, ["main"]);
@@ -2271,126 +2244,137 @@ async function testBuildVersionDynamicEmbedding() {
   assert.equal(parsedCustom.custom, true);
   assert.deepEqual(parsedCustom.modIds.slice().sort(), recPreset.patchIds.slice().sort());
 
-  // 2. End-to-end prepareFlashingImages with real bundled build-version.patch.json
-  const bvDoc = JSON.parse(
-    fs.readFileSync(path.join(__dirname, "patches", "build-version.patch.json"), "utf8")
-  );
-  // Strip base_sha256 for synthetic stock buffer testing
-  const syntheticBvDoc = {
-    ...bvDoc,
-    targets: {
-      main: {
-        ...bvDoc.targets.main,
-        base_sha256: undefined,
-      },
-    },
-  };
+  // Only stand in for the unavailable stock input. The template, populated
+  // outputs and bundle entries all go through real SHA-256.
   const syntheticMain = new Uint8Array(FLASH_SIZE).fill(0xff);
-  const syntheticPanel = new Uint8Array(FLASH_SIZE).fill(0xff);
-  const sampleMod = {
-    id: "data-wide-default",
-    name: "DATA Wide Default",
-    targets: { main: { regions: [{ offset: "0x1000", hex: "10" }] } },
+  const digest = crypto.subtle.digest;
+  crypto.subtle.digest = function (algorithm, bytes) {
+    if (bytes === syntheticMain) return Buffer.from(STOCK_FINGERPRINTS.main.sha256, "hex");
+    return digest.call(this, algorithm, bytes);
   };
-  const modEnc = encodeBuildCode({
-    date: "2026-12-11",
-    modIds: ["data-wide-default"],
-    commit: "a7f2",
-  });
+  try {
+    await testPreparedBuildIdentity(syntheticMain);
+  } finally {
+    crypto.subtle.digest = digest;
+  }
+}
 
-  const patched = await prepareFlashingImages(
-    { stockMain: syntheticMain, stockPanel: syntheticPanel },
-    [sampleMod],
-    {
-      buildVersion: {
-        patchDoc: syntheticBvDoc,
-        date: "2026-12-11",
-        code: modEnc.code,
-        extendedCode: modEnc.extendedCode,
-        commit: "a7f2",
-        modIds: ["data-wide-default"],
-        custom: false,
-      },
-    }
-  );
-  assert.ok(patched.boards.main.modified);
-  assert.ok(patched.boards.main.appliedPatches.includes("build-version"));
-  assert.equal(patched.boards.main.sha256, await sha256Hex(patched.boards.main.bytes));
-
+async function testPreparedBuildIdentity(syntheticMain) {
+  const templateBytes = fs.readFileSync(path.join(__dirname, "patches/build-version.patch.json"));
+  const stockPanel = new Uint8Array(FLASH_SIZE).fill(0xff);
+  const stockDsp = new Uint8Array([1, 2, 3]);
+  const stock = { stockMain: syntheticMain, stockPanel, stockDsp };
+  const date = "2026-12-12";
   const dec = new TextDecoder();
-  const menuStr = dec.decode(patched.boards.main.bytes.slice(0x43000, 0x4300a));
-  const verLine1 = dec.decode(patched.boards.main.bytes.slice(0x4300c, 0x43020));
-  const vsRaw = patched.boards.main.bytes.slice(0x43020, 0x430a0);
-  const nulIdx = vsRaw.indexOf(0);
-  assert.ok(nulIdx > 0 && nulIdx <= 127);
-  assert.equal(vsRaw[127], 0, "final byte of 128-byte VS slot must be NUL");
-  const vsStr = dec.decode(vsRaw.slice(0, nulIdx));
+  for (const suffix of ["", "&embed=0", "&embed=false"]) {
+    const selection = parseFlashPageQuery("?code=0CC-000QW3&target=panel" + suffix);
+    const modIds = canonicalOrderPatchIds(selection.selectedIds, { includeNonSimulatable: true });
+    const info = encodeBuildCode({ date, modIds });
+    const patches = modIds.map((id, i) => ({
+      id, targets: { main: { regions: [{ offset: 0x1000 + i, hex: "10" }] } },
+    }));
+    patches[0].targets.panel = { regions: [{ offset: 42, hex: "11" }] };
+    const prepared = await prepareFlashingImages(stock, patches, {
+      buildVersion: { ...info, modIds, templateBytes },
+    });
+    const { main, panel, dsp } = prepared.boards;
+    assert.equal(info.code, "0CC-000QW3");
+    assert.deepEqual(main.appliedPatches, [...modIds, "build-version"]);
+    assert.equal(main.embeddedBuildVersion.templateSha256, await sha256Hex(templateBytes));
+    assert.equal(main.embeddedBuildVersion.templateVersion, "0.1");
+    assert.equal(dec.decode(main.bytes.slice(0x43000, 0x4300a)), info.code);
+    assert.equal(dec.decode(main.bytes.slice(0x4300c, 0x43020)), "MAIN:0CC-000QW3     ");
+    const reply = main.embeddedBuildVersion.vsReply;
+    assert.equal(dec.decode(main.bytes.slice(0x43020, 0x430a0)), reply.padEnd(128, "\0"));
+    assert.deepEqual(parseVsReply(reply).modIds, modIds);
+    assert.equal(main.sha256, await sha256Hex(main.bytes));
+    // Same synthetic inputs and date with embedding enabled before #240.
+    assert.equal(main.sha256, "7c63093b55f771869c6cb2ebdcec87ca3383535917f639f9fdd479c38232825e");
+    const expectedPanel = stockPanel.slice();
+    expectedPanel[42] = 0x11;
+    assert.deepEqual(panel.bytes, expectedPanel);
+    assert.deepEqual(dsp.bytes, stockDsp);
+    const plan = computeFlashingPlan({ ...selection, prepared });
+    assert.deepEqual(plan.requiredBoards, ["main", "panel"]);
+    assert.equal(plan.steps[0].patchCount, modIds.length);
+    assert.equal(formatExpectedDigest("main", main.sha256), "main:" + main.sha256);
+    const { entries, manifest } = buildFirmwareBundleFiles({ ...info, boards: prepared.boards, flashingPlan: plan });
+    const zip = await extractZipEntries(createZipArchive(entries));
+    const record = manifest.boards.main;
+    assert.deepEqual(zip.get(record.file), main.bytes);
+    assert.equal(record.resultSha256, main.sha256);
+    assert.deepEqual(record.embeddedBuildVersion, main.embeddedBuildVersion);
+    assert.deepEqual(manifest.mods.map(m => m.id), modIds);
+    assert.equal(manifest.flashingPlan.steps[0].action, "patch");
+    assert.equal(manifest.buildCode, info.code);
+  }
 
-  assert.equal(menuStr, modEnc.code);
-  assert.equal(verLine1, `MAIN:${modEnc.extendedCode}`);
-  assert.equal(vsStr, `VS2026-12-11,a7f2,${modEnc.code},data-wide-default;`);
-  assert.deepEqual(parseVsReply(vsStr).modIds, ["data-wide-default"]);
+  const custom = { id: "local", targets: { Main: { regions: [{ offset: 10, hex: "01" }] } } };
+  const buildVersion = { ...encodeBuildCode({ date, custom: true }), templateBytes };
+  const stale = { ...buildVersion };
+  const pending = prepareFlashingImages(stock, [custom], { buildVersion: stale });
+  stale.code = "";
+  const patched = await pending;
+  assert.equal(patched.boards.main.bytes[10], 1);
+  assert.equal(patched.boards.main.embeddedBuildVersion.vsReply, "VS2026-12-12,0000000,0CC-800000,custom;");
+  // A syntactically valid MAIN template with the VS hook missing is unsafe.
+  const broken = JSON.parse(templateBytes);
+  broken.targets.main.regions.shift();
+  const damaged = new TextEncoder().encode(JSON.stringify(broken));
+  for (const invalid of [null, { templateBytes: null }, { templateBytes: damaged },
+    { code: "" }, { code: "0CC-000000" }, { extendedCode: "wrong" }, { date: "" }, { custom: false }]) {
+    await assert.rejects(prepareFlashingImages(stock, [custom], {
+      buildVersion: invalid && { ...buildVersion, ...invalid },
+    }), /build code|build-version/);
+  }
+  await assert.rejects(prepareFlashingImages(stock, [custom]), /build code/);
+  await assert.rejects(prepareFlashingImages(stock, [custom], { buildVersion: { ...buildVersion,
+    templateBytes: undefined, patchDoc: custom } }), /template/);
+  for (const spoof of [{ id: "build-version" }, { id: " Build_Version " }, { name: "BUILD-VERSION" }]) {
+    await assert.rejects(prepareFlashingImages(stock, [{ ...custom, ...spoof }], { buildVersion }), /reserved/);
+  }
+  await assert.rejects(prepareFlashingImages(stock, [custom, JSON.parse(templateBytes)], { buildVersion }), /reserved/);
+  await assert.rejects(prepareFlashingImages(stock, [{ ...custom, conflicts: ["build-version"] }], { buildVersion }), /conflict/);
+  for (const offset of [0x19570, 0x43000, 0x43011, 0x43020, 0x430a0]) {
+    const collision = { targets: { MAIN: { regions: [{ offset, hex: "00" }] } } };
+    await assert.rejects(prepareFlashingImages(stock, [collision], { buildVersion }), /collision/);
+  }
 
-  // 3. Stock Only (empty patchObjects) must NEVER embed build-version
-  const stockOnly = await prepareFlashingImages(
-    { stockMain: syntheticMain },
-    [],
-    {
-      buildVersion: {
-        patchDoc: syntheticBvDoc,
-        date: "2026-12-11",
-        code: modEnc.code,
-        modIds: [],
-      },
-    }
-  );
-  assert.equal(stockOnly.boards.main.modified, false);
-  assert.equal(stockOnly.boards.main.bytes[0x43000], 0xff);
-  assert.equal(stockOnly.boards.main.embeddedBuildVersion, null);
+  // Use an ordinary (unmocked) input for stock and non-MAIN operations.
+  const unchanged = { ...stock, stockMain: syntheticMain.slice() };
+  await assert.rejects(prepareFlashingImages(unchanged, [custom], { buildVersion }), /base_sha256 mismatch/);
+  // Even a stale identity request cannot mark stock or add MAIN to another board's plan.
+  const restore = await prepareFlashingImages(unchanged, [], { buildVersion });
+  for (const b of Object.values(restore.boards)) {
+    assert.equal(b.sha256, b.baseSha256);
+    assert.equal(b.modified, false);
+  }
+  assert.equal(restore.boards.main.embeddedBuildVersion, null);
+  for (const board of ["panel", "dsp"]) {
+    const doc = { targets: { [board]: { regions: [{ offset: 1, hex: "42" }] } } };
+    if (board === "panel") doc.targets.main = { regions: [] };
+    const selection = { customPatches: [{ doc }], embedBuildVersion: true };
+    assert.deepEqual(computeFlashingPlan(selection).requiredBoards, [board]);
+    const prepared = await prepareFlashingImages(unchanged, [doc], { buildVersion });
+    assert.deepEqual(computeFlashingPlan({ ...selection, prepared }).requiredBoards, [board]);
+    assert.deepEqual(prepared.boards.main.bytes, syntheticMain);
+    assert.equal(prepared.boards.main.embeddedBuildVersion, null);
+    const single = await prepareFlashingImages({ stockPanel, stockDsp }, [doc]);
+    assert.equal(single.boards.main, null);
+    assert.equal(single.boards[board].modified, true);
+  }
 
-  // 4. PANEL-only build without stockMain must not falsely require stockMain
-  const panelOnlyMod = {
-    id: "custom-panel",
-    name: "Custom PANEL",
-    targets: { panel: { regions: [{ offset: "0x10000", hex: "42" }] } },
-  };
-  const panelRes = await prepareFlashingImages(
-    { stockPanel: syntheticPanel },
-    [panelOnlyMod],
-    {
-      buildVersion: {
-        patchDoc: syntheticBvDoc,
-        date: "2026-12-11",
-        code: modEnc.code,
-        modIds: [],
-        custom: true,
-      },
-    }
-  );
-  assert.equal(panelRes.boards.main, null);
-  assert.equal(panelRes.boards.panel.modified, true);
-
-  // 5. Custom patch colliding with build-version slot table (0x43000) is rejected
-  const collidingMod = {
-    id: "bad-custom",
-    name: "Colliding",
-    targets: { main: { regions: [{ offset: "0x43000", hex: "deadbeef" }] } },
-  };
-  await assert.rejects(
-    () =>
-      prepareFlashingImages({ stockMain: syntheticMain }, [collidingMod], {
-        buildVersion: {
-          patchDoc: syntheticBvDoc,
-          date: "2026-12-11",
-          code: modEnc.code,
-          modIds: [],
-          custom: true,
-        },
-      }),
-    /collision/i
-  );
+  const wide = JSON.parse(fs.readFileSync(path.join(__dirname, "patches/data-wide-default.patch.json")));
+  const mixed = encodeBuildCode({ date, modIds: [wide.id], custom: true, commit: "a7f2" });
+  const result = await prepareFlashingImages(stock, [wide, custom], {
+    buildVersion: { ...mixed, commit: "a7f2", templateBytes },
+  });
+  assert.deepEqual(result.boards.main.appliedPatches, [wide.id, custom.id, "build-version"]);
+  assert.equal(dec.decode(result.boards.main.bytes.slice(0x43011, 0x43020)), mixed.extendedCode);
+  assert.equal(result.boards.main.embeddedBuildVersion.vsReply, `VS${date},a7f2,${mixed.code},data-wide-default,custom;`);
 
   // Direct spliceBuildVersionSlots smoke test
+  const modEnc = encodeBuildCode({ date: "2026-12-11", modIds: ["data-wide-default"], commit: "a7f2" });
   const buf = new Uint8Array(FLASH_SIZE).fill(0xff);
   const spliced = spliceBuildVersionSlots(buf, {
     date: "2026-12-11",
@@ -2401,6 +2385,8 @@ async function testBuildVersionDynamicEmbedding() {
   });
   assert.equal(spliced.menuText, modEnc.code);
   assert.equal(dec.decode(buf.slice(0x43000, 0x4300a)), modEnc.code);
+  assert.equal(dec.decode(buf.slice(0x43011, 0x43020)), modEnc.extendedCode);
+  assert.equal(spliced.vsReply, `VS2026-12-11,a7f2,${modEnc.code},data-wide-default;`);
 }
 
 async function testZipWriterAndBundle() {
@@ -2584,7 +2570,6 @@ async function testZipWriterAndBundle() {
   const revertPlan = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
-    embedBuildVersion: true,
     radioVersions: {
       ver: { main: "01-10", panel: "01-01", dsp: "02-05" },
       vsReply: `VS2026-12-11,a7f2,${encodeBuildCode({ date: "2026-12-11", modIds: ["voltmeter", "bandupdown"] }).code},voltmeter,bandupdown;`,
@@ -2675,11 +2660,12 @@ function testModsPackBuilderAndPreviews() {
   for (const search of ["?preset=stock", "?mods=scope", "?mods=modekeys,softkey-pages",
     "?mods=menu-favorites,voltmeter&embed=0", ...DISTRIBUTION_PRESETS.map(p => `?preset=${p.id}`)]) {
     const mods = parseModsPageQuery(search);
-    const flash = parseFlashPageQuery(catalogSelectionQuery(mods.selectedIds, mods.embed));
+    const query = catalogSelectionQuery(mods.selectedIds, false);
+    assert.doesNotMatch(query, /embed/);
+    const flash = parseFlashPageQuery(query);
     assert.equal(flash.queryError, "");
     assert.deepEqual(flash.selectedIds, mods.selectedIds);
     assert.equal(flash.mode, mods.selectedIds.size ? "patched" : "stock");
-    if (mods.embed === false) assert.equal(flash.embedBuildVersion, false);
     const back = parseModsPageQuery(catalogSelectionQuery(flash.selectedIds));
     assert.deepEqual(back.selectedIds, mods.selectedIds);
   }
@@ -2755,7 +2741,7 @@ function testModsPackBuilderAndPreviews() {
   });
   assert.doesNotMatch(customOnlyText, /100% stock/i);
   assert.match(customOnlyText, /my-hack\.patch\.json/);
-  assert.match(customOnlyText, /embedding was OFF/i);
+  assert.match(customOnlyText, /no patched MAIN/i);
 
   const backupOnlyCheat = formatCheatSheetText(["voltmeter"], {
     buildDate: "2026-12-12",

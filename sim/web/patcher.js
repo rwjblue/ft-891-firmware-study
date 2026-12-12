@@ -4,7 +4,7 @@
  * Clean-room MIT implementation.
  */
 
-import { spliceBuildVersionSlots } from "./build_id.js";
+import { encodeBuildCode, spliceBuildVersionSlots } from "./build_id.js";
 import { sha256Hex } from "./sha256.js";
 
 export { sha256Hex };
@@ -386,7 +386,7 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
       throw new Error(`patch[${pIdx}]: missing "targets" object`);
     }
     const patchId = String(patch.id || patch.name || `patch-${pIdx + 1}`);
-    const target = patch.targets.dsp || patch.targets.DSP;
+    const target = Object.entries(patch.targets).find(([key]) => key.toLowerCase() === "dsp")?.[1];
     if (!target) continue;
 
     if (typeof target.base_size === "number" && target.base_size !== stockDsp.length) {
@@ -492,50 +492,69 @@ export async function applyDspPatchStack(stockDsp, patchObjects) {
   };
 }
 
+// Match the applier's case-insensitive board names, including uploaded JSON.
+export function patchTargetsBoard(patch, board) {
+  return Object.entries(patch?.targets ?? {}).some(([key, target]) =>
+    key.toLowerCase() === board && (board !== "main" || target?.regions?.length !== 0)
+  );
+}
+
+// Pin the entire bundled document, not just the slot offsets. A plausible slot
+// table without the three working hooks is not a build-version template.
+const BUILD_VERSION_SHA256 = "49dc4460306bb9e8e1ca0d0189cadc3d00372e5dfeef2d3d7ab0dbfcafcd6d4d";
+
+async function verifiedBuildTemplate(build, patches) {
+  if (!build?.code || !build.date || !(build.templateBytes instanceof Uint8Array)) {
+    throw new Error("Patched MAIN requires a build code, date and build-version template");
+  }
+  const { date, modIds = [], custom = false, commit } = build;
+  const expected = encodeBuildCode({ date, modIds, custom, commit });
+  if (
+    build.code !== expected.code ||
+    (build.extendedCode && build.extendedCode !== expected.extendedCode) ||
+    expected.modIds.length !== modIds.length ||
+    custom !== (patches.length > modIds.length) ||
+    modIds.some(id => !patches.some(p => p.id === id))
+  ) {
+    throw new Error("MAIN build code does not match the selected patches and date");
+  }
+  if (await sha256Hex(build.templateBytes) !== BUILD_VERSION_SHA256) {
+    throw new Error("Invalid build-version template: SHA-256 mismatch");
+  }
+  return JSON.parse(new TextDecoder().decode(build.templateBytes));
+}
+
 /**
  * Prepare verified per-board flashing images (MAIN, PANEL, and/or DSP)
  * with exact base and final SHA-256 digests ready for 891flash's prepareImage().
  * Boards not targeted by the patch stack may be omitted (e.g. single-board stock
  * reinstall or single-board patch), while missing a board targeted by a patch throws.
+ * MAIN patches require buildVersion (code, date, catalog modIds, custom flag
+ * and the original templateBytes). Never accept a template in patchObjects.
  */
 export async function prepareFlashingImages(
   { stockMain = null, stockPanel = null, stockDsp = null },
   patchObjects = [],
   { buildVersion = null } = {}
 ) {
-  const effectivePatches = Array.isArray(patchObjects) ? [...patchObjects] : [];
-  const shouldEmbedBuildVersion = Boolean(
-    buildVersion &&
-      buildVersion.patchDoc &&
-      buildVersion.date &&
-      buildVersion.code &&
-      stockMain &&
-      effectivePatches.length > 0
-  );
-  if (
-    shouldEmbedBuildVersion &&
-    !effectivePatches.some((p) => String(p?.id || "").toLowerCase() === "build-version")
-  ) {
-    effectivePatches.push({ ...buildVersion.patchDoc, id: "build-version" });
-  }
-
-  const validatedPatches = validatePatchStackMetadata(effectivePatches);
-  for (let i = 0; i < validatedPatches.length; i++) {
-    const p = validatedPatches[i];
-    if (!p?.targets || typeof p.targets !== "object" || Object.keys(p.targets).length === 0) {
-      throw new Error(`${p?.id || `patch-${i + 1}`}: missing or empty "targets" object`);
+  // Keep target detection, validation and slot filling on the same snapshot
+  // across async hashing, even if the caller has moved on to another stack.
+  const validatedPatches = validatePatchStackMetadata(structuredClone(patchObjects));
+  for (const [i, patch] of validatedPatches.entries()) {
+    if (!patch.targets) {
+      throw new Error(`${patch.id || `patch-${i + 1}`}: missing or empty "targets" object`);
+    }
+    if ([patch.id, patch.name].some(value => idKey(String(value)).toLowerCase() === "build-version")) {
+      throw new Error("build-version is reserved for automatic MAIN build identity");
     }
   }
 
-  const mainPatches = validatedPatches
-    .filter((p) => p?.targets?.main || p?.targets?.MAIN)
-    .map((p) => String(p.id || p.name || "main-patch"));
-  const panelPatches = validatedPatches
-    .filter((p) => p?.targets?.panel || p?.targets?.PANEL)
-    .map((p) => String(p.id || p.name || "panel-patch"));
-  const dspPatches = validatedPatches
-    .filter((p) => p?.targets?.dsp || p?.targets?.DSP)
-    .map((p) => String(p.id || p.name || "dsp-patch"));
+  const patchIdsFor = board => validatedPatches
+    .filter(p => patchTargetsBoard(p, board))
+    .map(p => String(p.id || p.name || `${board}-patch`));
+  const mainPatches = patchIdsFor("main");
+  const panelPatches = patchIdsFor("panel");
+  const dspPatches = patchIdsFor("dsp");
 
   if (mainPatches.length > 0 && !stockMain) {
     throw new Error(
@@ -553,6 +572,16 @@ export async function prepareFlashingImages(
     );
   }
 
+  // Identity belongs to patched MAIN, never just to a loaded stock image.
+  // Stack the verified template normally so conflicts and byte collisions fail.
+  let template = null;
+  if (mainPatches.length) {
+    buildVersion = structuredClone(buildVersion);
+    template = await verifiedBuildTemplate(buildVersion, validatedPatches);
+    validatedPatches.push(template);
+    mainPatches.push(template.id);
+  }
+
   const boards = { main: null, panel: null, dsp: null };
   let appliedPatches = [];
 
@@ -564,8 +593,12 @@ export async function prepareFlashingImages(
 
     if (stockMain) {
       let embeddedBuildVersion = null;
-      if (shouldEmbedBuildVersion) {
-        embeddedBuildVersion = spliceBuildVersionSlots(stacked.mainBytes, buildVersion);
+      if (template) {
+        embeddedBuildVersion = {
+          ...spliceBuildVersionSlots(stacked.mainBytes, buildVersion),
+          templateVersion: template.version,
+          templateSha256: BUILD_VERSION_SHA256,
+        };
       }
       const [baseSha256, sha256] = await Promise.all([
         sha256Hex(stockMain),

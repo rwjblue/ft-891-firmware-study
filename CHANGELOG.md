@@ -72,6 +72,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Always include the build code in new patched MAIN images. Old links still select mods but can’t disable identity or change stock restores. [#240](https://github.com/rwjblue/ft-891-firmware-study/issues/240)
 - Show the saved Menu value below its name on stock PANEL with [`idle-multi` 0.2](https://github.com/rwjblue/ft-891-patches/pull/78). Simulator only. The [original 0.1 file](https://github.com/rwjblue/ft-891-firmware-study/blob/2025914878547529bffbe3a0b2edd5bd11d5ea62/sim/web/patches/idle-multi.patch.json) retains its inconclusive [hardware report](https://github.com/rwjblue/ft-891-patches/issues/70).
 - Restore MODE SELECT on a long BAND press with `bandupdown` 1.1. The [revised patch](https://github.com/rwjblue/891flash/pull/1) is simulator-tested only and no longer selected by the radio-tested preset. Existing build codes still decode the same way.
 - Return Web Flasher to Dry Run after a confirmed initial sync failure. Keep the stop warning for unknown phases and possible writes. [#189](https://github.com/rwjblue/ft-891-firmware-study/issues/189)
