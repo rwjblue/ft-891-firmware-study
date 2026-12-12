@@ -19,7 +19,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 export const MOD_PREVIEW_SPECS = Object.freeze({
   voltmeter: {
     caption:
-      "Live DC supply voltage appears in the top-right corner on RX & TX; CAT RM8; returns decivolts (e.g. 138 = 13.8 V; not a calibrated bench meter).",
+      "CAT reports tenths of a volt: 138 means 13.8 V. Use a calibrated meter for a precise measurement.",
     stock: {
       topLeft: "USB  VFO-A",
       topRight: "",
@@ -885,13 +885,15 @@ export function renderModLcdPreviewDom(modId, doc = document) {
     cap.className = "mod-preview-label";
     cap.textContent = label;
     const ariaName = `${mod?.name || modId} — ${label} clean-room illustration`;
-    fig.append(cap, renderSingleLcdSvg(doc, scene, ariaName, isPatched));
+    const description = doc.createElement("p");
+    description.textContent = isPatched ? mod.solution : mod.stock;
+    fig.append(cap, renderSingleLcdSvg(doc, scene, ariaName, isPatched), description);
     return fig;
   };
 
   grid.append(
     makeSide("Stock (Dec 2022) · Illustration", spec.stock, false),
-    makeSide(spec.patchedLabel || "With Mod Enabled · Illustration", spec.patched, true)
+    makeSide(spec.patchedLabel || "With this mod · Illustration", spec.patched, true)
   );
   wrap.appendChild(grid);
 

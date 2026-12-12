@@ -2205,6 +2205,11 @@ function testModsPackBuilderAndPreviews() {
     );
   }
 
+  for (const mod of PATCH_CATALOG) {
+    assert.ok(mod.summary && mod.summary.length <= 110, `Check card summary: ${mod.id}`);
+    assert.ok(mod.stock && mod.solution && mod.gesture, `Missing detail: ${mod.id}`);
+  }
+
   // Browsing is not selecting a preset; direct Flash keeps its labeled default.
   assert.equal(parseModsPageQuery("").selectedIds.size, 0);
   assert.equal(parseModsPageQuery("?mod=voltmeter").selectedIds.size, 0);

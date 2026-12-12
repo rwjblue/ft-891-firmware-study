@@ -1088,6 +1088,8 @@ a.collab-badge:hover {
 }
 
 .mod-card {
+  position: relative;
+  isolation: isolate;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1103,15 +1105,16 @@ a.collab-badge:hover {
   transform: translateY(-2px);
 }
 
-.mod-card.in-rec {
-  border-top: 2px solid rgba(56, 189, 248, 0.55);
+.mod-card p, .mod-preview-pane p {
+  margin: 0;
+  font-size: 0.93rem;
+  color: var(--text);
 }
 
-.mod-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
+.mod-evidence {
+  font-size: 0.79rem;
+  font-weight: 600;
+  color: var(--muted);
 }
 
 .mod-badges {
@@ -1133,21 +1136,6 @@ a.collab-badge:hover {
   color: var(--muted);
 }
 
-.mod-compare {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.87rem;
-}
-
-.mod-pain {
-  color: #fda4af;
-}
-
-.mod-fix {
-  color: #d1fae5;
-}
-
 .mod-gesture {
   font-size: 0.81rem;
   color: #bae6fd;
@@ -1167,28 +1155,6 @@ a.collab-badge:hover {
   gap: 10px;
   font-size: 0.76rem;
   color: var(--muted);
-}
-
-.mod-footer-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.mod-sim-link {
-  font-weight: 700;
-  color: #7dd3fc;
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.32);
-  padding: 3px 8px;
-  border-radius: 6px;
-}
-
-.mod-sim-link:hover {
-  text-decoration: none;
-  background: rgba(56, 189, 248, 0.22);
-  border-color: var(--accent);
 }
 
 /* ── Simulator Workbench ───────────────────────────────────────────────── */
@@ -4391,36 +4357,52 @@ select {
   color: #bae6fd;
 }
 
-.mod-title-btn {
+.mod-preview-btn {
   background: none;
   border: none;
-  padding: 0;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mod-title-btn:hover {
   color: var(--accent);
-  text-decoration: underline;
-}
-
-.mod-preview-btn {
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  color: #7dd3fc;
-  border-radius: 999px;
-  padding: 3px 9px;
   font: inherit;
-  font-size: 0.74rem;
+  font-size: 0.92rem;
   font-weight: 600;
   cursor: pointer;
+  padding: 6px 0;
 }
 
-.mod-preview-btn:hover {
-  background: rgba(56, 189, 248, 0.22);
-  color: #e0f2fe;
+/* The card opens Details. The label above this hit area only changes selection. */
+.mod-preview-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.mod-preview-btn:focus-visible {
+  outline: none;
+}
+
+.mod-preview-btn:focus-visible::after {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.mod-card .mod-pack-toggle {
+  position: relative;
+  z-index: 1;
+  min-height: 36px;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 720px) {
+  .mods-page .page-header { padding: 18px 0; }
+  .mods-page .section-compact { padding-top: 16px; }
+  .mods-page .section-sub { font-size: 0.9rem; }
+  .mods-page .filter-bar { margin-bottom: 12px; gap: 6px; }
+  .mods-page .filter-pill { padding: 6px 9px; }
+  .mods-page .catalog-group-head { margin-bottom: 8px; }
+  .mods-page .mod-card { padding: 14px; gap: 6px; }
+  .mods-page .mod-modal { padding: 8px; }
+  .mods-page .mod-modal-dialog { padding: 12px; }
+  .mods-page .mod-author { flex-wrap: wrap; }
 }
 
 .pack-dock {
@@ -4484,6 +4466,7 @@ select {
   width: min(760px, 100%);
   max-height: 90vh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   border-radius: 14px;
   background: #0d1522;
   border: 1px solid rgba(56, 189, 248, 0.38);
