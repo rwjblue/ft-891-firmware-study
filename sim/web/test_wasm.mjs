@@ -11,8 +11,11 @@ import { fileURLToPath } from "node:url";
 
 import {
   FLASH_SIZE,
+  STOCK_FINGERPRINTS,
+  applyDspPatchStack,
   applyPatchJsonStack,
   inspectFirmwareImage,
+  prepareFlashingImages,
   sha256Hex,
   validatePatchStackMetadata,
 } from "./patcher.js";
@@ -32,9 +35,24 @@ import {
 } from "./catalog.js";
 import {
   clearCachedFirmware,
+  deleteFramBackup,
+  listFramBackups,
   loadCachedFirmware,
+  markFramBackupDownloaded,
   saveCachedFirmware,
+  saveFramBackup,
 } from "./fw_cache.js";
+import {
+  ALIGNMENT_START,
+  FRAM_SIGNATURE_HI,
+  FRAM_SIGNATURE_LO,
+  FRAM_SIZE,
+  PATCH_ARENA_START,
+  buildSprFrame,
+  captureVerifiedFramBackup,
+  parseSprReply,
+  verifyFramBackupPair,
+} from "./fram_backup.js";
 import {
   KEY_IDS,
   ONE_SHOT_F_TARGETS,
@@ -631,17 +649,29 @@ function testCatalogAndBundledPatches() {
 }
 
 function makeMockIndexedDb() {
-  const storeData = new Map();
+  const stores = new Map([
+    ["firmware", new Map()],
+    ["fram-backups", new Map()],
+  ]);
+  const storeData = stores.get("firmware");
+  const getMap = (name) => {
+    if (!stores.has(name)) stores.set(name, new Map());
+    return stores.get(name);
+  };
   const makeDb = () => ({
-    objectStoreNames: { contains: () => true },
-    createObjectStore() {},
+    objectStoreNames: { contains: (name) => stores.has(name) },
+    createObjectStore(name) {
+      getMap(name);
+    },
     close() {},
-    transaction(_name, _mode) {
+    transaction(name, _mode) {
+      const map = getMap(name);
       const tx = { oncomplete: null, onerror: null, onabort: null };
       const finish = () => queueMicrotask(() => tx.oncomplete && tx.oncomplete());
       tx.objectStore = () => ({
         put(val, key) {
-          storeData.set(key, val);
+          const k = key !== undefined ? key : val?.id;
+          map.set(k, val);
           const req = { onsuccess: null };
           queueMicrotask(() => {
             if (req.onsuccess) req.onsuccess();
@@ -650,7 +680,15 @@ function makeMockIndexedDb() {
           return req;
         },
         get(key) {
-          const req = { result: storeData.get(key), onsuccess: null };
+          const req = { result: map.get(key), onsuccess: null };
+          queueMicrotask(() => {
+            if (req.onsuccess) req.onsuccess();
+            finish();
+          });
+          return req;
+        },
+        getAll() {
+          const req = { result: Array.from(map.values()), onsuccess: null };
           queueMicrotask(() => {
             if (req.onsuccess) req.onsuccess();
             finish();
@@ -658,7 +696,7 @@ function makeMockIndexedDb() {
           return req;
         },
         delete(key) {
-          storeData.delete(key);
+          map.delete(key);
           const req = { onsuccess: null };
           queueMicrotask(() => {
             if (req.onsuccess) req.onsuccess();
@@ -672,6 +710,7 @@ function makeMockIndexedDb() {
   });
   return {
     storeData,
+    stores,
     open() {
       const req = { result: makeDb(), onupgradeneeded: null, onsuccess: null, onerror: null };
       queueMicrotask(() => {
@@ -1090,6 +1129,186 @@ function testBuildVersionSpecAndDecoder() {
   assert.throws(() => spliceAsciiSlot(buf, 4, 10, "TOO-LONG-STRING"), /exceeds slot maxLen/);
 }
 
+async function testDspPatchingAndFramBackup() {
+  // DSP stock fingerprint present
+  assert.equal(STOCK_FINGERPRINTS.dsp.size, 124260);
+  assert.match(STOCK_FINGERPRINTS.dsp.sha256, /^[0-9a-f]{64}$/);
+
+  // Variable-length DSP format:"dat" patching (grows image + checks base/result SHA-256)
+  const stockDsp = new Uint8Array([0x10, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x00, 0x6f, 0x81, 0x11, 0xaa, 0xbb, 0xcc, 0xdd]);
+  const dspBaseHash = await sha256Hex(stockDsp);
+  const expectedGrown = new Uint8Array(20);
+  expectedGrown.set(stockDsp);
+  expectedGrown[0] = 0x14;
+  expectedGrown.set([0xde, 0xad, 0xbe, 0xef], 16);
+  const expectedResultHash = await sha256Hex(expectedGrown);
+
+  const dspPatch = {
+    id: "test-dsp",
+    name: "Test DSP",
+    targets: {
+      dsp: {
+        format: "dat",
+        base_size: 16,
+        base_sha256: dspBaseHash,
+        result_size: 20,
+        result_sha256: expectedResultHash,
+        regions: [
+          { offset: "0x0", hex: "14", expect: "10" },
+          { offset: "0x10", hex: "deadbeef" },
+        ],
+      },
+    },
+  };
+  const dspRes = await applyDspPatchStack(stockDsp, [dspPatch]);
+  assert.equal(dspRes.dspBytes.length, 20);
+  assert.equal(dspRes.sha256, expectedResultHash);
+  assert.equal(dspRes.modified, true);
+
+  // Overlapping DSP writes rejected
+  await assert.rejects(
+    () =>
+      applyDspPatchStack(stockDsp, [
+        dspPatch,
+        { id: "dup-dsp", targets: { dsp: { format: "dat", regions: [{ offset: "0x0", hex: "20" }] } } },
+      ]),
+    /byte collision/
+  );
+
+  // Conflicting or truncating DSP result_size across stacked patches must be rejected
+  await assert.rejects(
+    () =>
+      applyDspPatchStack(stockDsp, [
+        dspPatch,
+        { id: "shrink-dsp", targets: { dsp: { format: "dat", result_size: 16, regions: [{ offset: "0x2", hex: "99" }] } } },
+      ]),
+    /conflicting result_size/
+  );
+  await assert.rejects(
+    () =>
+      applyDspPatchStack(stockDsp, [
+        { id: "write-high", targets: { dsp: { format: "dat", regions: [{ offset: "0x0e", hex: "1122" }] } } },
+        { id: "truncate-high", targets: { dsp: { format: "dat", result_size: 14, regions: [{ offset: "0x0", hex: "0e" }] } } },
+      ]),
+    /discard earlier write/
+  );
+
+  // prepareFlashingImages returns verified MAIN, PANEL, and DSP digests
+  const fakeMain = new Uint8Array(FLASH_SIZE).fill(0xff);
+  const fakePanel = new Uint8Array(FLASH_SIZE).fill(0xff);
+  // Missing stockDsp must be rejected when a patch targets DSP, while allowed for MAIN/PANEL-only stacks
+  await assert.rejects(
+    () => prepareFlashingImages({ stockMain: fakeMain, stockPanel: fakePanel, stockDsp: null }, [dspPatch]),
+    /DSP stock image .* is required/
+  );
+  const mainOnlyPrep = await prepareFlashingImages({ stockMain: fakeMain, stockPanel: fakePanel, stockDsp: null }, []);
+  assert.equal(mainOnlyPrep.boards.dsp, null);
+
+  const prep = await prepareFlashingImages({ stockMain: fakeMain, stockPanel: fakePanel, stockDsp }, [dspPatch]);
+  assert.equal(prep.boards.main.modified, false);
+  assert.equal(prep.boards.panel.modified, false);
+  assert.equal(prep.boards.dsp.modified, true);
+  assert.equal(prep.boards.dsp.sha256, expectedResultHash);
+
+  // FRAM backup module MUST remain strictly read-only (never emit SPW)
+  const framSrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "fram_backup.js"), "utf8");
+  assert.doesNotMatch(framSrc, /\bSPW\b/i, "fram_backup.js must never contain SPW write commands");
+
+  // SPR frame builder & reply parser — including addresses/bytes/checksum containing 0x3b (';')
+  const f0 = buildSprFrame(0x3b3a);
+  assert.equal(f0.length, 7);
+  assert.equal(f0[0], 0x53);
+  assert.equal(f0[3], 0x3b);
+  assert.equal(f0[4], 0x3a);
+  assert.equal(f0[6], 0x3b);
+  assert.throws(() => buildSprFrame(0x0001), /even integer/);
+  assert.throws(() => buildSprFrame(0x8000), /even integer/);
+
+  const rep = new Uint8Array([0x53, 0x50, 0x52, 0x3b, 0x3a, 0x3b, 0xa5, 0x00, 0x3b]);
+  rep[7] = (rep[0] + rep[1] + rep[2] + rep[3] + rep[4] + rep[5] + rep[6]) & 0xff;
+  assert.deepEqual(parseSprReply(rep, 0x3b3a), [0x3b, 0xa5]);
+  rep[7] ^= 0x01;
+  assert.throws(() => parseSprReply(rep, 0x3b3a), /bad checksum/);
+
+  // Build synthetic valid 32 KiB FRAM image (matching framverify.py rules)
+  const makeValidFram = () => {
+    const img = new Uint8Array(FRAM_SIZE).fill(0xff);
+    img[2] = FRAM_SIGNATURE_HI;
+    img[3] = FRAM_SIGNATURE_LO;
+    img[4] = FRAM_SIGNATURE_HI;
+    img[5] = FRAM_SIGNATURE_LO;
+    img[ALIGNMENT_START] = 0x42;
+    img[ALIGNMENT_START + 1] = 0x3b; // embedded ';' byte
+    img[PATCH_ARENA_START] = 0x11;
+    img[PATCH_ARENA_START + 1] = 0x22;
+    return img;
+  };
+  const framA = makeValidFram();
+  const framB = new Uint8Array(framA);
+  const vPair = await verifyFramBackupPair(framA, framB);
+  assert.equal(vPair.pairVerified, true);
+  assert.equal(vPair.arenaUsedBytes, 2);
+
+  // Reject same buffer, mismatched pass, bad signature, and blank alignment table
+  await assert.rejects(() => verifyFramBackupPair(framA, framA), /two independent captures/);
+  framB[0x100] ^= 0xff;
+  await assert.rejects(() => verifyFramBackupPair(framA, framB), /FRAM passes differ/);
+  const badSig = makeValidFram();
+  badSig[2] = 0x00;
+  await assert.rejects(() => verifyFramBackupPair(badSig, new Uint8Array(badSig)), /Bad alignment signature/);
+  const blankAlign = makeValidFram();
+  blankAlign.fill(0xff, ALIGNMENT_START, 0x0138);
+  await assert.rejects(() => verifyFramBackupPair(blankAlign, new Uint8Array(blankAlign)), /Blank factory alignment/);
+
+  // Full 2-pass mock SPR capture (32,768 reads = 2 x 16,384)
+  const mockImage = makeValidFram();
+  let lastReply = null;
+  const mockTransport = {
+    opened: false,
+    closed: false,
+    async open() { this.opened = true; },
+    async close() { this.closed = true; },
+    clearInput() {},
+    async send(frame) {
+      assert.equal(frame.length, 7);
+      assert.equal(frame[0], 0x53);
+      assert.equal(frame[1], 0x50);
+      assert.equal(frame[2], 0x52);
+      const addr = (frame[3] << 8) | frame[4];
+      const b0 = mockImage[addr];
+      const b1 = mockImage[addr + 1];
+      const sum = (0x53 + 0x50 + 0x52 + frame[3] + frame[4] + b0 + b1) & 0xff;
+      lastReply = new Uint8Array([0x53, 0x50, 0x52, frame[3], frame[4], b0, b1, sum, 0x3b]);
+    },
+    async readExactly(n) {
+      assert.equal(n, 9);
+      return lastReply;
+    },
+  };
+  let progressCalls = 0;
+  const captured = await captureVerifiedFramBackup(mockTransport, {
+    baud: 38400,
+    onProgress: () => { progressCalls++; },
+  });
+  assert.equal(mockTransport.opened, true);
+  assert.equal(mockTransport.closed, true);
+  assert.ok(progressCalls > 0);
+  assert.equal(captured.sha256, vPair.sha256);
+
+  // IndexedDB FRAM backup store CRUD
+  const mockIdb = makeMockIndexedDb();
+  const saved = await saveFramBackup(captured, mockIdb);
+  assert.ok(saved && saved.id.startsWith("fram-"));
+  let listed = await listFramBackups(mockIdb);
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].downloaded, false);
+  assert.equal(await markFramBackupDownloaded(saved.id, mockIdb), true);
+  listed = await listFramBackups(mockIdb);
+  assert.equal(listed[0].downloaded, true);
+  assert.equal(await deleteFramBackup(saved.id, mockIdb), true);
+  assert.equal((await listFramBackups(mockIdb)).length, 0);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
@@ -1099,4 +1318,5 @@ testControlsMetaAndKeyboard();
 testSimHelpersMissionsAndSignals();
 testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, and build_id tests passed");
+await testDspPatchingAndFramBackup();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, and FRAM backup tests passed");

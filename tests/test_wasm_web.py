@@ -64,6 +64,7 @@ class WasmWebTests(unittest.TestCase):
             "demo-walkthrough-poster.jpg",
             "fw_cache.js",
             "build_id.js",
+            "fram_backup.js",
             "wasm_api.c",
             "build_wasm.sh",
             "ft891sim.wasm",
