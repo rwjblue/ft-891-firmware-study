@@ -55,6 +55,8 @@ import {
   buildSprFrame,
   captureVerifiedFramBackup,
   parseSprReply,
+  parseVerReply,
+  queryRadioVersionsOverCat,
   verifyFramBackupPair,
 } from "./fram_backup.js";
 import {
@@ -86,10 +88,16 @@ import {
   buildSafeFlashUi,
   classifySelectedMods,
   clearUncertainWrite,
+  computeFlashingPlan,
+  describeBoardTransition,
   formatExpectedDigest,
+  invalidateRadioVersionsForBoard,
   isExperimentalFlashingEnabled,
+  mergeRadioVersionsSnapshot,
   parseFlashPageQuery,
   readUncertainWrite,
+  recordBoardWriteSuccess,
+  resolveBoardRunStatus,
   resolveFlashButtonState,
   resolveInitialFlashTab,
   shouldDefaultEmbedBuildVersion,
@@ -1363,7 +1371,7 @@ async function testDspPatchingAndFramBackup() {
   assert.equal((await listFramBackups(mockIdb)).length, 0);
 }
 
-function testFlashUiGateAndHelpers() {
+async function testFlashUiGateAndHelpers() {
   // Temporary live-write gate (?enable-experimental-flashing)
   assert.equal(isExperimentalFlashingEnabled(""), false);
   assert.equal(isExperimentalFlashingEnabled("?mods=voltmeter"), false);
@@ -1538,6 +1546,173 @@ function testFlashUiGateAndHelpers() {
   assert.equal(resolveInitialFlashTab("#decode", "?code=0CB-000003"), "decode");
   assert.equal(resolveInitialFlashTab("#decoder", ""), "decode");
   assert.equal(resolveInitialFlashTab("#unknown", ""), "backup");
+
+  // VERAH065H; parser, CAT version snapshot, & multi-board guided flashing planner
+  const ver = parseVerReply("VER MV01-10 DSP02-05 LCD01-01;");
+  assert.deepEqual(ver, {
+    main: "01-10",
+    dsp: "02-05",
+    panel: "01-01",
+    raw: "VER MV01-10 DSP02-05 LCD01-01;",
+  });
+  assert.equal(parseVerReply("?;"), null);
+
+  const mockCatReplies = ["ID0650;", "VER MV01-10 DSP02-05 LCD01-01;", "?;"];
+  const mockCatSent = [];
+  const mockCat = {
+    clearInput: () => {},
+    send: async (bytes) => mockCatSent.push(new TextDecoder().decode(bytes)),
+    readAsciiReply: async () => mockCatReplies.shift() || "",
+  };
+  const catSnap = await queryRadioVersionsOverCat(mockCat);
+  assert.deepEqual(mockCatSent, ["ID;", "VERAH065H;", "VS;"]);
+  assert.equal(catSnap.idReply, "ID0650;");
+  assert.equal(catSnap.ver.dsp, "02-05");
+  assert.equal(catSnap.vsReply, "");
+
+  // Voltmeter + Band Up/Down requires MAIN -> PANEL (skips up-to-date DSP)
+  const planVm = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["voltmeter", "bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: { ver },
+  });
+  assert.deepEqual(planVm.requiredBoards, ["main", "panel"]);
+  assert.equal(planVm.steps.find((s) => s.board === "dsp").required, false);
+
+  // Older DSP on radio automatically adds DSP to the flashing plan even without DSP mods
+  const planOldDsp = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: { ver: { main: "01-10", panel: "01-01", dsp: "02-04" } },
+  });
+  assert.deepEqual(planOldDsp.requiredBoards, ["main", "dsp"]);
+  assert.equal(planOldDsp.steps.find((s) => s.board === "dsp").action, "update-stock");
+
+  // Removing Voltmeter when radio previously ran Voltmeter schedules PANEL revert to stock
+  const vmCode = encodeBuildCode({ date: "2026-12-11", modIds: ["voltmeter", "bandupdown"] }).code;
+  const planRevertPanel = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: {
+      ver,
+      vsReply: `VS2026-12-11,a7f2,${vmCode},voltmeter,bandupdown;`,
+    },
+  });
+  assert.deepEqual(planRevertPanel.requiredBoards, ["main", "panel"]);
+  assert.equal(planRevertPanel.steps.find((s) => s.board === "panel").action, "revert-stock");
+
+  // Stock Only on a stock up-to-date radio requires zero flashes
+  const planAlreadyStock = computeFlashingPlan({
+    mode: "stock",
+    selectedIds: [],
+    radioVersions: { ver },
+  });
+  assert.deepEqual(planAlreadyStock.requiredBoards, []);
+
+  // Previously installed custom patch must NOT mark PANEL/DSP as unmodified stock
+  const customCode = encodeBuildCode({
+    date: "2026-12-11",
+    modIds: ["bandupdown"],
+    custom: true,
+  }).code;
+  const customVs = `VS2026-12-11,a7f2,${customCode},bandupdown,custom;`;
+  const planStockAfterCustom = computeFlashingPlan({
+    mode: "stock",
+    selectedIds: [],
+    radioVersions: { ver, vsReply: customVs },
+  });
+  assert.deepEqual(planStockAfterCustom.requiredBoards, ["main", "panel", "dsp"]);
+  assert.equal(planStockAfterCustom.steps.find((s) => s.board === "panel").action, "revert-stock");
+  assert.equal(planStockAfterCustom.steps.find((s) => s.board === "dsp").action, "revert-stock");
+
+  const planPatchedAfterCustom = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: { ver, vsReply: customVs },
+  });
+  assert.equal(planPatchedAfterCustom.steps.find((s) => s.board === "panel").action, "optional");
+  assert.match(planPatchedAfterCustom.steps.find((s) => s.board === "panel").reason, /custom patch/i);
+
+  // Transition guidance reminds operator to slide PGM switch back RIGHT after MAIN
+  assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT/i);
+  assert.match(describeBoardTransition("main", null, true), /PGM switch back RIGHT/i);
+
+  // Per-board completion status stays bound to the exact transferred image SHA-256
+  assert.equal(resolveBoardRunStatus({ status: "flashed", sha256: "aaaa" }, "aaaa"), "flashed");
+  assert.equal(resolveBoardRunStatus({ status: "flashed", sha256: "aaaa" }, "bbbb"), "");
+  assert.equal(resolveBoardRunStatus({ status: "dry-run", sha256: "" }, ""), "dry-run");
+  assert.equal(resolveBoardRunStatus({ status: "flashed", sha256: "" }, ""), "");
+
+  // Per-board invalidation preserves pending reverts/updates on untouched boards
+  // while marking the written board so it is never falsely skipped later.
+  const afterMainWrite = invalidateRadioVersionsForBoard(
+    {
+      ver: { main: "01-10", panel: "01-01", dsp: "02-04" },
+      vsReply: `VS2026-12-11,a7f2,${vmCode},voltmeter,bandupdown;`,
+    },
+    "main"
+  );
+  const planAfterMain = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: afterMainWrite,
+  });
+  assert.deepEqual(planAfterMain.requiredBoards, ["main", "panel", "dsp"]);
+  assert.equal(planAfterMain.steps.find((s) => s.board === "panel").action, "revert-stock");
+  assert.equal(planAfterMain.steps.find((s) => s.board === "dsp").action, "update-stock");
+
+  const afterStockVmPanelWrite = invalidateRadioVersionsForBoard(
+    invalidateRadioVersionsForBoard({ ver }, "main"),
+    "panel"
+  );
+  const planAfterVmRemoved = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: afterStockVmPanelWrite,
+  });
+  assert.deepEqual(planAfterVmRemoved.requiredBoards, ["main", "panel"]);
+  assert.equal(planAfterVmRemoved.steps.find((s) => s.board === "panel").action, "revert-stock");
+
+  // Uninspected Stock Only restore keeps PANEL required after writing MAIN
+  const afterUninspectedMain = invalidateRadioVersionsForBoard(null, "main");
+  const planStockUninspected = computeFlashingPlan({
+    mode: "stock",
+    selectedIds: [],
+    radioVersions: afterUninspectedMain,
+  });
+  assert.deepEqual(planStockUninspected.requiredBoards, ["main", "panel"]);
+  assert.equal(planStockUninspected.steps.find((s) => s.board === "panel").action, "restore-stock");
+
+  // Re-inspecting CAT after flashing MAIN (without yet reverting PANEL) preserves PANEL's revert
+  const bandCode = encodeBuildCode({ date: "2026-12-11", modIds: ["bandupdown"] }).code;
+  const afterMainReinspect = mergeRadioVersionsSnapshot(afterMainWrite, {
+    ver: { main: "01-10", panel: "01-01", dsp: "02-05" },
+    vsReply: `VS2026-12-11,a7f2,${bandCode},bandupdown;`,
+  });
+  const planAfterReinspect = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: afterMainReinspect,
+  });
+  assert.deepEqual(planAfterReinspect.requiredBoards, ["main", "panel"]);
+  assert.equal(planAfterReinspect.steps.find((s) => s.board === "panel").action, "revert-stock");
+
+  // Flashing stock PANEL clears PANEL's pending revert
+  const afterPanelStock = recordBoardWriteSuccess(afterMainReinspect, "panel", { modified: false });
+  const planAfterPanelStock = computeFlashingPlan({
+    mode: "patched",
+    selectedIds: ["bandupdown"],
+    embedBuildVersion: true,
+    radioVersions: afterPanelStock,
+  });
+  assert.deepEqual(planAfterPanelStock.requiredBoards, ["main"]);
 
   // Frozen v2 presets remain immutable even if UI presets evolve
   assert.deepEqual(
@@ -1863,7 +2038,7 @@ testSimHelpersMissionsAndSignals();
 testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
 await testDspPatchingAndFramBackup();
-testFlashUiGateAndHelpers();
+await testFlashUiGateAndHelpers();
 await testBuildVersionDynamicEmbedding();
 await testZipWriterAndBundle();
 console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, and bundle ZIP tests passed");

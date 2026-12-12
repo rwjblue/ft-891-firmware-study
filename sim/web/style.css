@@ -4120,6 +4120,117 @@ select {
   border-left: 3px solid rgba(56, 189, 248, 0.55);
 }
 
+.flash-radio-snapshot {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.flash-plan-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.flash-plan-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+}
+
+.flash-plan-step:hover {
+  border-color: var(--border-hi);
+}
+
+.flash-plan-step.active {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.1);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.22);
+}
+
+.flash-plan-step.is-optional:not(.active) {
+  opacity: 0.65;
+}
+
+.flash-plan-step.is-done {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.flash-plan-step-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.flash-plan-num {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.flash-plan-step.is-optional .flash-plan-num {
+  color: var(--muted);
+}
+
+.flash-plan-status {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--muted);
+}
+
+.flash-plan-status.is-req {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+
+.flash-plan-status.is-dry {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.flash-plan-status.is-ok {
+  background: rgba(52, 211, 153, 0.18);
+  color: var(--emerald);
+}
+
+.flash-plan-reason {
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.flash-transition-banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+@media (max-width: 780px) {
+  .flash-plan-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
 .flash-decode-hero {
   display: grid;
   grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
