@@ -233,20 +233,6 @@ a.collab-badge:hover {
   box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
 }
 
-.collab-badge-sm {
-  font-size: 0.68rem;
-  padding: 3px 7px;
-}
-
-.collab-k4vz {
-  color: var(--amber);
-}
-
-.collab-x {
-  color: var(--muted);
-  font-weight: 400;
-}
-
 .collab-n1rwj {
   color: var(--accent);
 }
@@ -425,10 +411,6 @@ a.collab-badge:hover {
 
 .hero-byline a:hover strong {
   text-decoration: underline;
-}
-
-.byline-sep {
-  color: var(--muted);
 }
 
 .accent-gradient {
