@@ -16,7 +16,7 @@ address	size	kind	name	evidence	source	note
 0x11809e00		code	dsp_tx_proc_update	stock-binary	docs/dsp.md	Updates TX speech processor parameters from opcode 0x56 (dsp_reg_tx_proc_level).
 0x1180adb8		code	dsp_dvs_dispatch	stock-binary	docs/dsp.md	DVS voice-memory state dispatcher reading opcode 0x47 (dsp_reg_dvs_cmd).
 0x1180afc0		code	dsp_manual_notch_update	stock-binary	docs/dsp.md	Updates Manual Notch filter from opcodes 0x31 (mode), 0x3b (notch freq), and 0x41 (IF shift).
-0x1180c240		code	dsp_cw_tx_wave_shape_update	stock-binary	docs/dsp.md	Updates CW TX keying rise/fall envelope from opcode 0x5a (dsp_reg_cw_wave_shape).
+0x1180c240		code	dsp_cw_tx_wave_shape_update	stock-binary	docs/dsp.md	INT5 calls at 0x118042e0 after modulation. Active ramps scale 16 pairs of floats per call. Opcode 0x5a value 1 adds/subtracts 1/432 per sample without table lookup; 2/3/4 interpolate the same raised cosine with 2/4/6 subdivisions per interval.
 0x1180da0c		code	dsp_dnr_update	stock-binary	docs/dsp.md	Updates Digital Noise Reduction (DNR) state from opcode 0x45 (dsp_reg_dnr_level).
 0x1180e0d0		code	dsp_scope_gain_update	stock-binary	docs/dsp.md	Updates spectrum scope gain/attenuation from opcode 0x70 (dsp_reg_scope_gain).
 0x11810b00		code	dsp_rx_lcut_update	stock-binary	docs/dsp.md	Updates RX Low-Cut filter from opcodes 0x67 (freq) and 0x68 (slope).

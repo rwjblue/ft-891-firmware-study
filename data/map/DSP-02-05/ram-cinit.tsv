@@ -69,8 +69,8 @@ address	size	kind	name	evidence	source	note
 0x11831a30	28	ram	dsp_tx_passband_b_ptrs	stock-binary	docs/dsp.md	7-entry pointer table to TX passband biquad numerator tables read by dsp_tx_passband_update/run.
 0x11831a50	28	ram	dsp_tx_passband_a_ptrs	stock-binary	docs/dsp.md	7-entry pointer table to TX passband biquad denominator tables read by dsp_tx_passband_update/run.
 0x11831a70	14	ram	dsp_tx_passband_stage_counts	stock-binary	docs/dsp.md	7-entry uint16 TX passband biquad section-count table (8, 8, 9, 9, 11, 4, 4).
-0x11831aa0	396	ram	dsp_cw_tx_env_rise_table	stock-binary	docs/dsp.md	99-float CW TX keying envelope ramp table A (.cinit 396 B) loaded into dsp_cw_tx_env_table_ptr by dsp_cw_tx_env_init.
-0x11831c30	396	ram	dsp_cw_tx_env_fall_table	stock-binary	docs/dsp.md	99-float CW TX keying envelope ramp table B (.cinit 396 B) adjacent to dsp_cw_tx_env_rise_table.
+0x11831aa0	396	ram	dsp_cw_tx_env_raised_cosine_table	stock-binary	docs/dsp.md	99-float rising half-cosine (.cinit): 96 intervals from 0 to 1, then two extra ones. Both CW attack and release interpolate adjacent entries through dsp_cw_tx_env_table_ptr.
+0x11831c30	396	ram	dsp_cw_tx_env_linear_table	stock-binary	docs/dsp.md	99-float rising linear ramp (.cinit): 96 intervals from 0 to 1, then two extra ones. No selection of this table found in CW init, INT5 or the opcode 0x5a paths.
 0x11831dc0	24	ram	dsp_af_chain_biquad_b	stock-binary	docs/dsp.md	AF chain 2-section biquad numerator coefficients (6 floats) used by dsp_af_filter_chain_run.
 0x11831dd8	16	ram	dsp_af_chain_biquad_a	stock-binary	docs/dsp.md	AF chain 2-section biquad denominator coefficients (4 floats) used by dsp_af_filter_chain_run.
 0x118326d0	36	ram	dsp_rx_demod_fm_biquad_b	stock-binary	docs/dsp.md	FM RX discriminator 3-section biquad numerator coefficients (9 floats) used by dsp_rx_demod_fm_run.
