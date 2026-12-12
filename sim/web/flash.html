@@ -307,10 +307,10 @@
           <div id="fw-error" class="flash-alert flash-alert-danger hidden"></div>
         </section>
 
-        <!-- Firmware Stack Selection -->
+        <!-- Choose Mods -->
         <section id="mods-card" class="panel flash-section">
           <div class="flash-section-head">
-            <h2>Firmware Stack</h2>
+            <h2>Choose Mods</h2>
             <div class="mode-segmented" role="group" aria-label="Stock or Patched mode">
               <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Stock Only</button>
               <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">Patched Stack</button>
@@ -329,24 +329,69 @@
           </div>
         </section>
 
-        <!-- Target Board + Interactive Hardware Schematic -->
-        <section id="prepare-card" class="panel flash-section flash-board-hero">
+        <!-- Your Build & Downloads -->
+        <section id="prepare-card" class="panel flash-section flash-build-summary">
           <div class="flash-section-head">
-            <h2>Target Board &amp; Artifact</h2>
-            <div class="mode-segmented" role="group" aria-label="Target board">
-              <button type="button" id="target-main" class="mode-seg active" data-target="main" aria-pressed="true">
-                MAIN <span id="target-badge-main" class="flash-mod-dot hidden"></span>
-              </button>
-              <button type="button" id="target-panel" class="mode-seg" data-target="panel" aria-pressed="false">
-                PANEL <span id="target-badge-panel" class="flash-mod-dot hidden"></span>
-              </button>
-              <button type="button" id="target-dsp" class="mode-seg" data-target="dsp" aria-pressed="false">
-                DSP <span id="target-badge-dsp" class="flash-mod-dot hidden"></span>
-              </button>
+            <div>
+              <h2>Your Build &amp; Downloads</h2>
+              <p id="build-code-label" class="small muted flash-sub-tight">
+                Build Code (embedded in Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)
+              </p>
+            </div>
+            <code id="build-code-display" class="mono flash-code-hero flash-code-pill">—</code>
+          </div>
+
+          <div id="build-board-summary" class="flash-fw-pills"></div>
+
+          <label id="embed-build-version-row" class="flash-check-label small">
+            <input type="checkbox" id="chk-embed-build-version" checked />
+            <span>
+              Embed build code on MAIN (Menu <code>18-01</code>, Version Info, CAT <code>VS;</code>)
+              <span class="flash-badge flash-badge-lab">Simulator Tested</span>
+            </span>
+          </label>
+
+          <div class="flash-export-actions">
+            <button type="button" id="btn-download-bundle" class="btn btn-primary btn-sm" disabled>
+              Download Bundle (.zip)
+            </button>
+            <button type="button" id="btn-copy-link" class="btn btn-secondary btn-sm">
+              Copy Stack Link
+            </button>
+            <button type="button" id="btn-download-manifest" class="btn btn-ghost btn-sm" disabled>
+              Manifest (.json)
+            </button>
+          </div>
+          <div id="bundle-summary-hint" class="small muted"></div>
+          <div id="copy-link-status" class="small muted"></div>
+        </section>
+
+        <!-- Flash to Radio (One Board at a Time) -->
+        <section id="connect-card" class="panel flash-section flash-board-hero flash-console-card">
+          <div class="flash-section-head">
+            <div>
+              <h2>Flash to Radio (One Board at a Time)</h2>
+              <p class="small muted flash-sub-tight">
+                Each FT-891 board has its own power-on entry mode. Pick a board below (green dots mark boards changed by your mods), enter its programming mode, then connect over USB.
+              </p>
+            </div>
+            <div class="flash-head-actions">
+              <div class="mode-segmented" role="group" aria-label="Board to flash">
+                <button type="button" id="target-main" class="mode-seg active" data-target="main" aria-pressed="true">
+                  MAIN <span id="target-badge-main" class="flash-mod-dot hidden"></span>
+                </button>
+                <button type="button" id="target-panel" class="mode-seg" data-target="panel" aria-pressed="false">
+                  PANEL <span id="target-badge-panel" class="flash-mod-dot hidden"></span>
+                </button>
+                <button type="button" id="target-dsp" class="mode-seg" data-target="dsp" aria-pressed="false">
+                  DSP <span id="target-badge-dsp" class="flash-mod-dot hidden"></span>
+                </button>
+              </div>
+              <button type="button" id="btn-clear-log" class="btn btn-ghost btn-sm">Clear Log</button>
             </div>
           </div>
 
-          <!-- Interactive FT-891 Board Architecture & Entry Diagram -->
+          <!-- Interactive FT-891 Board Architecture & Physical Entry Mode -->
           <div class="flash-visual-split">
             <figure class="flash-diagram-card" aria-label="FT-891 three-board programming architecture">
               <svg id="board-diagram-svg" class="flash-svg-diagram" viewBox="0 0 420 154" role="img" aria-label="FT-891 USB CAT to MAIN, PANEL, and DSP architecture">
@@ -399,55 +444,25 @@
             </figure>
 
             <div class="flash-entry-panel">
-              <div class="small muted flash-eyebrow">Physical Entry Mode</div>
+              <div class="small muted flash-eyebrow">Physical Entry Mode for Selected Board</div>
               <div id="entry-instructions" class="flash-alert flash-alert-info"></div>
               <div class="flash-artifact-box">
                 <div class="flash-kv">
-                  <span id="build-code-label" class="muted small">Build Code (Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)</span>
-                  <code id="build-code-display" class="mono flash-code-hero">—</code>
-                </div>
-                <label id="embed-build-version-row" class="flash-check-label small">
-                  <input type="checkbox" id="chk-embed-build-version" />
-                  <span>
-                    Embed build code on MAIN (Menu <code>18-01</code>, <code>0x71</code>, CAT <code>VS;</code>)
-                    <span class="flash-badge flash-badge-lab">Simulator Tested</span>
-                  </span>
-                </label>
-                <div class="flash-kv">
-                  <span class="muted small">Prepared Image SHA-256</span>
+                  <span class="muted small">Selected Board Image SHA-256</span>
                   <code id="prepared-sha256" class="mono flash-sha">Load stock firmware to compute</code>
                 </div>
+                <div class="flash-export-actions">
+                  <button type="button" id="btn-download-bin" class="btn btn-secondary btn-sm" disabled>
+                    Download MAIN (.bin)
+                  </button>
+                </div>
               </div>
-              <div class="flash-export-actions">
-                <button type="button" id="btn-download-bundle" class="btn btn-primary btn-sm" disabled>
-                  Download Bundle (.zip)
-                </button>
-                <button type="button" id="btn-download-bin" class="btn btn-secondary btn-sm" disabled>
-                  Download Image
-                </button>
-                <button type="button" id="btn-download-manifest" class="btn btn-ghost btn-sm" disabled>
-                  Manifest (.json)
-                </button>
-                <button type="button" id="btn-copy-link" class="btn btn-ghost btn-sm">
-                  Copy Stack Link
-                </button>
-              </div>
-              <div id="bundle-summary-hint" class="small muted"></div>
-              <div id="copy-link-status" class="small muted"></div>
             </div>
-          </div>
-        </section>
-
-        <!-- Radio Connection, Safety & Console -->
-        <section id="connect-card" class="panel flash-section flash-console-card">
-          <div class="flash-section-head">
-            <h2>Connect &amp; Write Over WebSerial</h2>
-            <button type="button" id="btn-clear-log" class="btn btn-ghost btn-sm">Clear Log</button>
           </div>
 
           <div id="webserial-notice" class="flash-alert flash-alert-warn hidden">
             WebSerial is unavailable in this browser (requires Chrome/Edge or Firefox 151+ over HTTPS/localhost).
-            Download your verified image above and flash with
+            Download your verified bundle above and flash with
             <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>891flash</code> / <code>ft891flash</code> ↗</a>.
           </div>
 

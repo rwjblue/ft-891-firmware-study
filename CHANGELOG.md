@@ -54,6 +54,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Reorganize `sim/web/flash.html` **Build & Flash** into clear **Choose Mods** → **Your Build & Downloads** (build code, per-board patched/stock pills, default-on build-version embedding for patched stacks, and bundle/link/manifest export) → **Flash to Radio (One Board at a Time)** (board selector, 3-board schematic, entry-mode instructions, single-board download, and WebSerial console) sections (`sim/web/{flash.html,flash_ui.js,style.css,test_wasm.mjs}`).
 - Move **Backup** to the first tab of `sim/web/flash.html` (dropping "FRAM" from operator-facing copy outside explicit technical details), route direct visits to **Backup** while keeping stack query links on **Build & Flash**, and feature **Fetch from Radio via CAT** (with a synced CAT baud selector) as the primary action in **Version Decoder**.
 - Redesign `sim/web/flash.html` (`sim/web/{flash.html,flash_ui.js,style.css,test_wasm.mjs}`) into a centered single-column 3-tab workbench (`Build & Flash`, `FRAM Backup`, `Version Decoder`) with first-class stock firmware upload UX, concise header prose, no redundant bottom provenance box, and custom inline SVG visuals (interactive 3-board FT-891 programming schematic, 32 KiB FRAM memory map, and live Menu `18-01 MAIN` dot-matrix LCD preview).
 - Slow the simulator walkthrough to 0.65× so cursor movements and LCD updates are easier to follow, without changing chapter timing. [#120](https://github.com/rwjblue/ft-891-firmware-study/pull/120)

@@ -228,15 +228,14 @@ export function classifySelectedMods(modIds, catalog = PATCH_CATALOG) {
 }
 
 /**
- * Default on-radio `build-version` embedding (currently simulator-tested,
- * awaiting physical FT-891 bench verification): keep 100% radio-tested-only
- * stacks free of unbenchtested hooks by default, and enable automatically when
- * any simulator/lab mod or custom patch is included.
+ * Default on-radio `build-version` embedding: ON by default for any patched
+ * build (any catalog mod or custom patch) so radios identify their exact
+ * installed build in Menu 18-01, Version Info, and CAT `VS;`. Remains OFF for
+ * Stock Only builds (empty mods and no custom patches).
  */
-export function shouldDefaultEmbedBuildVersion(modIds, customCount = 0, catalog = PATCH_CATALOG) {
+export function shouldDefaultEmbedBuildVersion(modIds, customCount = 0) {
   if (customCount > 0) return true;
-  const { labMods } = classifySelectedMods(modIds, catalog);
-  return labMods.length > 0;
+  return Array.isArray(modIds) && modIds.length > 0;
 }
 
 /**
@@ -273,6 +272,7 @@ export function parseFlashPageQuery(search = "") {
       selectedIds: new Set(decoded.modIds),
       missingCustomPatch: Boolean(decoded.custom),
       embedBuildVersion: resolveEmbed(mode, decoded.modIds, Boolean(decoded.custom)),
+      embedExplicitlySet: explicitEmbed !== null,
       decodedFromUrl: decoded,
     };
   }
@@ -289,6 +289,7 @@ export function parseFlashPageQuery(search = "") {
       selectedIds: new Set(resolved.patchIds),
       missingCustomPatch: false,
       embedBuildVersion: resolveEmbed(mode, Array.from(resolved.patchIds), false),
+      embedExplicitlySet: explicitEmbed !== null,
       decodedFromUrl: null,
       queryError: "",
     };
@@ -303,6 +304,7 @@ export function parseFlashPageQuery(search = "") {
       selectedIds: new Set(),
       missingCustomPatch: false,
       embedBuildVersion: false,
+      embedExplicitlySet: explicitEmbed !== null,
       decodedFromUrl: null,
       queryError: `Unrecognized URL selection (${badVal}). Choose a preset or mods explicitly below before preparing an image.`,
     };
@@ -318,6 +320,7 @@ export function parseFlashPageQuery(search = "") {
     selectedIds: new Set(defaultIds),
     missingCustomPatch: false,
     embedBuildVersion: resolveEmbed("patched", defaultIds, false),
+    embedExplicitlySet: explicitEmbed !== null,
     decodedFromUrl: null,
     queryError: "",
   };
@@ -368,6 +371,7 @@ function initFlashUi() {
     queryError: String(initial.queryError || ""),
     lastConfirmedDigest: "",
     embedBuildVersion: Boolean(initial.embedBuildVersion),
+    embedExplicitlySet: initial.embedExplicitlySet ?? false,
     target: initial.target, // "main" | "panel" | "dsp"
     stockMain: null,
     stockPanel: null,
@@ -510,10 +514,12 @@ function initFlashUi() {
           state.selectedIds = new Set(preset.patchIds);
           state.missingCustomPatch = false;
           state.queryError = "";
-          state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
-            preset.patchIds,
-            state.customPatches.length
-          );
+          if (!state.embedExplicitlySet) {
+            state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
+              preset.patchIds,
+              state.customPatches.length
+            );
+          }
           renderAllPreparation();
         });
         presetRow.appendChild(btn);
@@ -574,6 +580,12 @@ function initFlashUi() {
           );
           state.selectedIds = res.nextIds;
           state.queryError = "";
+          if (!state.embedExplicitlySet) {
+            state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
+              Array.from(state.selectedIds),
+              state.customPatches.length
+            );
+          }
           renderAllPreparation();
         });
         const copy = document.createElement("span");
@@ -775,7 +787,27 @@ function initFlashUi() {
 
     syncBuildInfo();
 
+    const boardSummaryEl = $("build-board-summary");
+    boardSummaryEl.replaceChildren();
+    for (const k of ["main", "panel", "dsp"]) {
+      const b = state.prepared?.boards?.[k] || null;
+      const pill = document.createElement("span");
+      if (!b) {
+        pill.className = "fw-pill";
+        pill.textContent = `${k.toUpperCase()}: load stock firmware`;
+      } else if (b.modified) {
+        pill.className = "fw-pill ok";
+        pill.textContent = `${k.toUpperCase()}: Patched (${b.appliedPatches.length} ${b.appliedPatches.length === 1 ? "patch" : "patches"})`;
+      } else {
+        pill.className = "fw-pill";
+        pill.textContent = `${k.toUpperCase()}: Stock (unchanged)`;
+      }
+      boardSummaryEl.appendChild(pill);
+    }
+
     const board = state.prepared?.boards?.[state.target] || null;
+    const ext = state.target === "dsp" ? "dat" : "bin";
+    $("btn-download-bin").textContent = `Download ${state.target.toUpperCase()} (.${ext})`;
     // Always bind live-write confirmation to the exact current prepared bytes.
     const digestKey = board ? formatExpectedDigest(state.target, board.sha256) : "";
     if (digestKey !== state.lastConfirmedDigest) {
@@ -1626,9 +1658,16 @@ function initFlashUi() {
   $("flash-mode-patched").addEventListener("click", () => {
     state.mode = "patched";
     state.queryError = "";
+    if (!state.embedExplicitlySet) {
+      state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
+        Array.from(state.selectedIds),
+        state.customPatches.length
+      );
+    }
     renderAllPreparation();
   });
   $("chk-embed-build-version").addEventListener("change", (ev) => {
+    state.embedExplicitlySet = true;
     state.embedBuildVersion = Boolean(ev.target.checked);
     renderAllPreparation();
   });
@@ -1648,6 +1687,12 @@ function initFlashUi() {
       }
     }
     ev.target.value = "";
+    if (!state.embedExplicitlySet) {
+      state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
+        Array.from(state.selectedIds),
+        state.customPatches.length
+      );
+    }
     renderAllPreparation();
   });
 
@@ -1871,6 +1916,12 @@ function initFlashUi() {
       state.mode = "patched";
       state.selectedIds = new Set(state.lastDecoded.modIds.filter((id) => Boolean(PATCH_BY_ID[id])));
       state.missingCustomPatch = hasCustom && state.customPatches.length === 0;
+      if (!state.embedExplicitlySet) {
+        state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
+          Array.from(state.selectedIds),
+          state.customPatches.length + (state.missingCustomPatch ? 1 : 0)
+        );
+      }
     }
     renderAllPreparation();
     setActiveTab("flash");
