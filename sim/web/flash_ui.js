@@ -30,14 +30,11 @@ import {
 import { createZipArchive, decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import {
   clearCachedFirmware,
-  deleteFirmwareZip,
   deleteFramBackup,
   listFramBackups,
   loadCachedFirmware,
-  loadFirmwareZip,
   markFramBackupDownloaded,
   saveCachedFirmware,
-  saveFirmwareZip,
   saveFramBackup,
 } from "./fw_cache.js";
 import {
@@ -1660,35 +1657,6 @@ function initFlashUi() {
     return { activeIds, hasCustom };
   }
 
-  let savedZip = null;
-  let zipBusy = false;
-
-  async function refreshSavedZip() {
-    savedZip = await loadFirmwareZip();
-    $("saved-zip").classList.toggle("hidden", !savedZip);
-    if (savedZip) {
-      $("download-saved-zip").disabled = Boolean(savedZip.corrupt);
-      $("saved-zip-info").textContent = savedZip.corrupt
-        ? "The saved ZIP failed its integrity check. Delete it and prepare a new copy."
-        : `Saved separately: ${savedZip.filename} · ${new Date(savedZip.savedAt).toLocaleString()}. ` +
-          (savedZip.simulatorOnly ? "Quick Tune: simulator only. Do not install on a radio. " : "") +
-          "Downloading this file won’t change your selection. Delete it to save a different ZIP.";
-    }
-    renderBundleSummaryHint();
-  }
-
-  $("download-saved-zip").addEventListener("click", () => {
-    if (savedZip?.bytes) downloadBlob(savedZip.bytes, savedZip.filename, "application/zip");
-  });
-  $("delete-saved-zip").addEventListener("click", async () => {
-    if (!savedZip || zipBusy || !confirm("Delete the saved firmware ZIP from this browser?")) return;
-    zipBusy = true;
-    const deleted = await deleteFirmwareZip(savedZip.sha256);
-    $("zip-storage").textContent = deleted ? "Saved ZIP deleted." : "Could not delete that ZIP. Check browser storage and try again.";
-    zipBusy = false;
-    await refreshSavedZip();
-  });
-
   function renderBundleSummaryHint() {
     const hintEl = $("bundle-summary-hint");
     const dlBtn = $("btn-download-bundle");
@@ -1698,9 +1666,6 @@ function initFlashUi() {
     dlBtn.textContent = controls.label;
     $("btn-copy-link").disabled = controls.copyDisabled;
     $("btn-download-manifest").disabled = controls.manifestDisabled;
-    const canKeep = !state.framBusy && hasAnyBoard && !hasBackup && !missingReq.length && !savedZip && !zipBusy;
-    $("keep-zip-option").classList.toggle("hidden", !canKeep);
-    if (!canKeep) $("keep-zip").checked = false;
     if (state.framBusy) {
       hintEl.textContent = "Both reads must match before the backup can be included in the ZIP.";
       return;
@@ -1807,8 +1772,6 @@ function initFlashUi() {
   let prepareSeq = 0;
   async function recomputePreparedImages() {
     const seq = ++prepareSeq;
-    $("keep-zip").checked = false;
-    if (!zipBusy) $("zip-storage").textContent = "";
     state.prepared = null;
     state.preparedError = "";
 
@@ -2951,7 +2914,7 @@ function initFlashUi() {
     const cleared = await clearCachedFirmware();
     if (seq !== firmwareSeq) return;
     $("fw-storage").textContent = cleared
-      ? "Stock files forgotten. Radio backups and saved ZIPs are separate."
+      ? "Stock files forgotten. Radio backups are unchanged."
       : "Cleared from this tab only. Could not delete saved stock files. Check browser permissions and retry.";
     $("btn-fw-clear").classList.toggle("hidden", cleared);
   });
@@ -3113,20 +3076,6 @@ function initFlashUi() {
           : "ft891-bundle";
     const filename = `${prefix}-${tag}-${ymd}.zip`;
     downloadBlob(zipBytes, filename, "application/zip");
-    if ($("keep-zip").checked && !includedBackup && manifest.bundleKind === "firmware-only" && !zipBusy) {
-      zipBusy = true;
-      renderBundleSummaryHint();
-      $("zip-storage").textContent = "Saving a private copy…";
-      try {
-        const saved = await saveFirmwareZip({
-          bytes: zipBytes, filename, simulatorOnly: activeIds.includes("quick-tune"),
-        });
-        $("zip-storage").textContent = saved ? "" : "Could not save a copy in this browser. Check your download.";
-      } finally {
-        zipBusy = false;
-        await refreshSavedZip();
-      }
-    }
     if (includedBackup) {
       if (includedBackup.sessionOnly) {
         includedBackup.downloaded = true;
@@ -3332,8 +3281,6 @@ function initFlashUi() {
     renderAllPreparation();
     renderPortStatus();
     renderFramBackups();
-
-    refreshSavedZip();
 
     // Load cached stock firmware (shared with simulator.html)
     const cached = await loadCachedFirmware();

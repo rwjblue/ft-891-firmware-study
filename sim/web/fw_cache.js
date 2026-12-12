@@ -1,7 +1,6 @@
 /**
  * Optional browser-local IndexedDB cache for user-supplied FT-891 stock firmware
- * (MAIN + PANEL + optional DSP .dat), verified FRAM backups and one opt-in
- * firmware-only ZIP for re-download. The ZIP is never an input to preparation.
+ * (MAIN + PANEL + optional DSP .dat) and verified FRAM backups.
  *
  * Everything stays strictly on the user's own device. Re-verifies SHA-256 digests
  * on every load and degrades gracefully when IndexedDB is unavailable (e.g. private
@@ -19,8 +18,6 @@ const STORE_NAME = "firmware";
 const FRAM_STORE_NAME = "fram-backups";
 const RECORD_KEY = "stock-2022-12";
 const FRAM_SIZE = 0x8000;
-
-const ARCHIVE_KEY = "private-firmware-zip";
 
 function openDb(idb) {
   return new Promise((resolve) => {
@@ -141,6 +138,10 @@ export async function loadCachedFirmware(idb) {
   const db = await openDb(idb);
   if (!db) return null;
   try {
+    // Earlier versions optionally kept one download. Retire only that key on
+    // each visit, including after an old tab saves it again. Don't tie the stock
+    // read to a successful cleanup transaction.
+    await runTx(db, STORE_NAME, "readwrite", (store) => store.delete("private-firmware-zip"));
     const { ok, result } = await runTx(db, STORE_NAME, "readonly", (store) => store.get(RECORD_KEY));
     if (!ok || !result || typeof result !== "object") return null;
 
@@ -192,55 +193,6 @@ export async function clearCachedFirmware(idb) {
   try {
     const { ok } = await runTx(db, STORE_NAME, "readwrite", (store) => store.delete(RECORD_KEY));
     return ok;
-  } finally {
-    db.close();
-  }
-}
-
-// Only one explicitly saved output. Never overwrite a ZIP saved by another tab.
-export async function saveFirmwareZip({ bytes, filename, simulatorOnly }, idb) {
-  const copy = new Uint8Array(bytes);
-  const sha256 = await sha256Hex(copy);
-  const db = await openDb(idb);
-  if (!db) return false;
-  try {
-    return await updateRecord(db, STORE_NAME, ARCHIVE_KEY, (store, previous) => {
-      if (previous) return false;
-      store.put({ bytes: copy, filename, simulatorOnly, sha256, savedAt: Date.now() }, ARCHIVE_KEY);
-      return true;
-    });
-  } finally {
-    db.close();
-  }
-}
-
-export async function loadFirmwareZip(idb) {
-  const db = await openDb(idb);
-  if (!db) return null;
-  try {
-    const { result } = await runTx(db, STORE_NAME, "readonly", (store) => store.get(ARCHIVE_KEY));
-    if (!result) return null;
-    const bytes = toUint8Array(result.bytes);
-    if (!bytes || (await sha256Hex(bytes)) !== result.sha256) {
-      return { corrupt: true, sha256: result.sha256 };
-    }
-    const filename = /^ft891-firmware-[a-z0-9-]+\.zip$/i.test(result.filename)
-      ? result.filename : "ft891-firmware.zip";
-    return { ...result, filename, bytes };
-  } finally {
-    db.close();
-  }
-}
-
-export async function deleteFirmwareZip(sha256, idb) {
-  const db = await openDb(idb);
-  if (!db) return false;
-  try {
-    return await updateRecord(db, STORE_NAME, ARCHIVE_KEY, (store, current) => {
-      if (!current || current.sha256 !== sha256) return false;
-      store.delete(ARCHIVE_KEY);
-      return true;
-    });
   } finally {
     db.close();
   }

@@ -40,14 +40,11 @@ import {
 } from "./catalog.js";
 import {
   clearCachedFirmware,
-  deleteFirmwareZip,
   deleteFramBackup,
   listFramBackups,
   loadCachedFirmware,
-  loadFirmwareZip,
   markFramBackupDownloaded,
   saveCachedFirmware,
-  saveFirmwareZip,
   saveFramBackup,
 } from "./fw_cache.js";
 import {
@@ -797,7 +794,6 @@ async function testFwCache() {
     assert.equal(await loadCachedFirmware(), null);
     assert.equal(await clearCachedFirmware(), false);
     assert.deepEqual(await listFramBackups(), []);
-    assert.equal(await loadFirmwareZip(), null);
   } finally {
     if (original) Object.defineProperty(globalThis, "indexedDB", original);
     else delete globalThis.indexedDB;
@@ -823,7 +819,11 @@ async function testFwCache() {
     STOCK_FINGERPRINTS.dsp.sha256 = await sha256Hex(dspBytes);
     assert.equal(await saveCachedFirmware({ ...pair, dspBytes, dspName: "test.dat" }, mockIdb), true);
     assert.equal(await saveCachedFirmware(pair, mockIdb), true);
+    mockIdb.storeData.set("private-firmware-zip", { bytes: [1, 2, 3] });
     const restored = await loadCachedFirmware(mockIdb);
+    assert.equal(mockIdb.storeData.has("private-firmware-zip"), false);
+    assert.deepEqual(restored.mainBytes, fakeMain);
+    assert.deepEqual(restored.panelBytes, fakePanel);
     assert.deepEqual(restored.dspBytes, dspBytes);
     assert.equal(restored.dspName, "test.dat");
     mockIdb.storeData.get("stock-2022-12").dspBytes[0] ^= 1;
@@ -1447,20 +1447,11 @@ async function testDspPatchingAndFramBackup() {
   assert.equal(listed.length, 1);
   assert.equal(listed[0].downloaded, false);
   assert.ok(listed[0].pass2Bytes instanceof Uint8Array);
-  // Stock files, saved outputs and backup history have independent lifetimes.
-  const zip = { bytes: new Uint8Array([1, 2, 3]), filename: "test.zip", simulatorOnly: true };
-  assert.equal(await saveFirmwareZip(zip, null), false);
-  assert.equal(await saveFirmwareZip(zip, mockIdb), true);
-  assert.equal(await saveFirmwareZip(zip, mockIdb), false);
-  assert.equal(await clearCachedFirmware(mockIdb), true);
-  const output = await loadFirmwareZip(mockIdb);
-  assert.deepEqual(output.bytes, zip.bytes);
-  assert.equal(output.simulatorOnly, true);
-  assert.equal(await deleteFirmwareZip("stale", mockIdb), false);
-  mockIdb.storeData.get("private-firmware-zip").bytes[0] ^= 1;
-  assert.equal((await loadFirmwareZip(mockIdb)).corrupt, true);
-  assert.equal(await deleteFirmwareZip(output.sha256, mockIdb), true);
-  assert.equal(await loadFirmwareZip(mockIdb), null);
+  // Retire legacy exports even if there are no cached stock files.
+  mockIdb.storeData.set("private-firmware-zip", { bytes: [1] });
+  assert.equal(await loadCachedFirmware(mockIdb), null);
+  assert.equal(mockIdb.storeData.has("private-firmware-zip"), false);
+  assert.equal((await listFramBackups(mockIdb))[0].id, saved.id);
   assert.equal(await markFramBackupDownloaded(saved.id, mockIdb), true);
   listed = await listFramBackups(mockIdb);
   assert.equal(listed[0].downloaded, true);
