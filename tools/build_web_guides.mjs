@@ -44,6 +44,8 @@ export function renderGuide(slug, markdown) {
   <title>${guides[slug]} — FT-891 Open Firmware</title>
   <link rel="canonical" href="${site}${slug}.html" />
   <link rel="icon" href="./favicon.svg" />
+  <meta name="color-scheme" content="light dark" />
+  <script src="./site_theme.js"></script>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
