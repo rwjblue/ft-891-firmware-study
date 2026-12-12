@@ -171,31 +171,33 @@ packet solely because the total differed from the raw image sum.
 ## Verification and release boundary
 
 The [pinned engine](../data/891flash-web.toml) and patch catalog use the
-[same combined-fixes snapshot](https://github.com/rwjblue/891flash/commit/a3a60d7ece3c06cb612278d39e899f00aca939e8).
-**PANEL writes are blocked**, including stock rollback. A successful dry
-run does not qualify [long replies through MAIN](panel-relay.md).
+[same combined-fixes snapshot](https://github.com/rwjblue/891flash/commit/553a81a8b29e37edca0042b5fefcda8c69a3e509).
+The [hosted PANEL exception](panel-relay.md#interim-hosted-policy) does
+not qualify long replies through MAIN. The CLI and bundled GUI still
+block PANEL writes.
 Experimental browser writes require explicit opt-in, a normal-mode CAT
 check on the selected port and confirmation of the prepared image.
 Shared build links omit the opt-in. Bundle instructions stop at dry run.
 Both MCU writers check the full product, 128-byte programming unit, one
-inclusive `0..0x05FFFF` area and the 14 documented erase blocks before
-selection, including on dry runs.
+inclusive `0..0x05FFFF` area and, except on the hosted PANEL path, the
+14 documented erase blocks before selection, including on dry runs.
 Even a well-framed 512 KiB report is a stop, not a new transfer length.
 Neither MCU identity nor the normal-mode CAT model check distinguishes
 one FT-891 from another, or MAIN from PANEL. Check the physical connection.
 
-For MAIN and PANEL require **one expected total plus full readback**. Use
+MAIN requires **one expected total plus full readback**. The experimental
+hosted PANEL path requires **that calculation without byte readback**. Use
 Yaesu's PC calculation, not a choice between raw and adjusted totals.
 Check every programming ACK, including the end marker, and validate the
 reply framing and checksum. A missing ACK or invalid reply stops immediately.
-A well-framed but unexpected total still permits the bounded comparison
+On MAIN a well-framed but unexpected total still permits the bounded comparison
 in the same session. Any mismatch or failed read blocks success. No retry.
 DSP uses a different protocol and neither MCU check applies.
 
-The [JS](https://github.com/rwjblue/891flash/blob/a3a60d7ece3c06cb612278d39e899f00aca939e8/cmd/891flash/safety.test.mjs)
-and [Go](https://github.com/rwjblue/891flash/blob/a3a60d7ece3c06cb612278d39e899f00aca939e8/cmd/ft891flash/verify_test.go)
+The [JS](https://github.com/rwjblue/891flash/blob/553a81a8b29e37edca0042b5fefcda8c69a3e509/cmd/891flash/safety.test.mjs)
+and [Go](https://github.com/rwjblue/891flash/blob/553a81a8b29e37edca0042b5fefcda8c69a3e509/cmd/ft891flash/verify_test.go)
 regressions reproduce the #190 and predicted stock PANEL totals using
-synthetic data. Both writers compare all 393,216 bytes and reject a raw-only
+synthetic data. For MAIN both writers compare all 393,216 bytes and reject a raw-only
 total, an off-by-one total and compensating byte changes that preserve the
 sum. These tests do not qualify hardware.
 
@@ -204,8 +206,8 @@ sum. These tests do not qualify hardware.
 1. The geometry check is complete for this MAIN unit. The boot ROM's
    calculation remains unknown. Do not probe undocumented addresses or
    reflash a healthy radio to test a hypothesis.
-2. Keep PANEL inquiry-only and use the [next checks](panel-relay.md#next-checks)
-   before considering any change to the write gate. PANEL's actual
+2. Use the [next checks](panel-relay.md#next-checks) for full PANEL
+   verification research, separate from a hosted update. PANEL's actual
    `0x4B` reply and `0x52` readback through the [MAIN relay](recovery.md#why-main-and-panel-differ)
    are still unmeasured. Save the local diagnostic report
    separately from the earlier backup ZIP and review it before sharing.

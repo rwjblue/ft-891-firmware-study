@@ -1,11 +1,68 @@
 # Why PANEL short replies work but the erase map can stop
 
-**Keep PANEL writes blocked, including stock rollback.** A native inquiry
-received a correct prefix, not a complete map. A rate mismatch can produce
-that symptom in MAIN's actual polling code. Neither a fixed 32-byte limit nor
-the physical cause has been established. Don't start an installation that
-needs PANEL. A dry run cannot qualify post-write verification. Track physical
-qualification in [#215](https://github.com/rwjblue/ft-891-firmware-study/issues/215).
+**The experimental hosted browser uses short replies for PANEL.** This is
+a change in verification policy, not a relay fix or a hardware result.
+A native inquiry received a correct prefix, not a complete map. A rate
+mismatch can produce that symptom in MAIN's actual polling code. Neither a
+fixed 32-byte limit nor the physical cause has been established. Full
+verification and physical qualification remain open in
+[#215](https://github.com/rwjblue/ft-891-firmware-study/issues/215).
+
+## Interim hosted policy
+
+Writes are off by default. The [pinned browser engine](../data/891flash-web.toml)
+uses a distinct PANEL entry point. Both its dry run and live attempt check
+sync, the exact product, the 128-byte unit and the complete checksummed
+`25` reply (one User MAT, `0..0x05ffff`). Neither requests the erase map
+(`26`) or reads memory (`52`). The longest reply is 18 bytes. No retry
+or fallback after a failed inquiry. A dry run stops before selection.
+Use fresh physical entry for every attempt, including after a dry run.
+
+A write binds the PANEL digest to the exact 393,216-byte snapshot, checks
+its vector, uses 19,200 throughout and requires the status polls and all
+ACKs, including the end marker. Success requires a valid seven-byte `4B`
+reply with the [Yaesu PC total](main-sum.md). A matching sum can miss
+compensating errors. Diagnostics distinguish short inquiries, checksum and
+MAIN checksum plus full readback. No map or byte comparison is inferred.
+The bundled app and CLI still block PANEL writes; their inquiry-only dry
+runs retain map diagnostics. The bench kit stays offline for paired stages.
+
+### Independent map diagnostic
+
+The pinned [`ft891inspect`](https://github.com/rwjblue/891flash/tree/553a81a8b29e37edca0042b5fefcda8c69a3e509/cmd/ft891inspect)
+CLI is independent of the website and writer. Once built it needs no
+network. `ft891inspect PORT` needs a fresh MCU entry and a port, **not**
+an image. It checks the product, unit, User MAT and complete `26` frame,
+including length, checksum, count and all 14 ranges. It cannot select,
+erase, program, check the image total or compare flash bytes. A partial
+map is a failed inquiry. Never continue that session with another tool.
+
+To exercise this diagnostic offline **without a port**, run
+`go test ./cmd/ft891inspect ./internal/bootinfo` in the pinned 891flash
+checkout with dependencies cached. These use synthetic replies, including
+truncated maps. Neither test qualifies the physical relay.
+
+### Continuing a matched pair
+
+After reload, reselect the same files and embedding choice. Check **both**
+digests against the saved build and completed MAIN record, not a version
+string. Select PANEL directly. Progress is per tab; no need to rewrite
+an already matching MAIN. Keep the [backup, normal-mode CAT, physical entry
+and erase checks](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation).
+Stop on any discrepancy or [uncertain write](recovery.md#if-programming-fails).
+
+`stock-binary` — The [example selection](https://ft891.n1rwj.com/flash.html?code=0CC-000QW3&embed=0&target=panel)
+uses `bandupdown` 1.1 with embedding off. Updating either `idle-multi` or
+`softkey-pages` from 0.1 to 0.2 changes MAIN, not PANEL. To reproduce
+the [installed MAIN](main-sum.md#same-session-main-follow-up) and the
+uninstalled PANEL below, deselect **Live Power MULTI** and **2-Page Soft
+Keys**. Load both original files via **Add Custom** and leave embedding off:
+
+- [idle-multi 0.1](https://raw.githubusercontent.com/rwjblue/ft-891-firmware-study/c2b07344864539d213966020c3c8f00a793c2197/sim/web/patches/idle-multi.patch.json) · SHA-256 `5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632`
+- [softkey-pages 0.1](https://raw.githubusercontent.com/rwjblue/ft-891-firmware-study/c2b07344864539d213966020c3c8f00a793c2197/sim/web/patches/softkey-pages.patch.json) · SHA-256 `7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10`
+
+Custom files don't travel in shared links. Check both output digests again
+if the catalog changes. The expected PANEL total is a prediction only.
 
 ## Two observations, not two byte counts
 
@@ -23,6 +80,7 @@ inclusive User MAT `0..0x5ffff`. It stopped at the map (500 ms budget,
 758 ms total), **before selection, erase or programming**. It didn't record
 a byte count. The uninstalled PANEL candidate SHA-256 was
 `ef9e825cb614fa82f5bc5c2252efb69812f8afc0422eea7bebe83433ace6de7d`.
+Its raw sum is `0x0566CA93`; `0x0764CA93` is a prediction, not a measurement.
 - After fresh PANEL entry (amber), a native 19,200 8N2 inquiry got no
 answer to one initial zero. In that same powered session a repeated-zero
 start synced. All three short inquiries succeeded. The map declared 113
@@ -47,13 +105,13 @@ bytes already dropped upstream.
 | Programming | 134 out, 1 back per 128 data bytes | Same | Same, all ACKs including end mandatory |
 | Completion `4B` | Seven-byte reply; checks packet sum and displays both totals | Reports a field, doesn't compare to image | Checks framing, packet sum and one expected image total; discrepancy cannot pass |
 | Byte comparison `52` | None found on this path | None | All 393,216 bytes in-session, even after a well-framed sum discrepancy |
-| PANEL today | Not tested here | Upstream reports hardware success | **Inquiries only**; live attempts rejected before opening the port |
+| PANEL today | Not tested here | Upstream reports hardware success | CLI and bundled app: inquiries only. Hosted exception: [short replies](#interim-hosted-policy) |
 
 Commands in this table are hexadecimal; lengths include framing. Our write
 column describes MAIN and the [previous PANEL implementation](https://github.com/rwjblue/891flash/tree/7561ec3df3d3054d1536df85b50b61e9e4900677),
-not permission to write PANEL with the [current pin](../data/891flash-web.toml).
-Dry runs still require every geometry check. No fallback geometry, retry or
-alternate success criterion. The new `mapReply` fields count bytes consumed
+not the hosted PANEL exception above. Full-map diagnostics still require
+every geometry check. No fallback geometry, retry or alternate success
+criterion. The `mapReply` fields count bytes consumed
 by the host and, once known, declared frame size. First/last and elapsed ms
 are host timings, not USB packet sizes. A missing checksum is a failure.
 
@@ -219,7 +277,8 @@ this. Splitting host reads is not splitting the device's response.
 
 1. **Fresh inquiries only.** Follow [power and entry precautions](bench-playbook.md#stage-1--check-programming-entry-and-stock-installation).
    Leave MAIN as-is. Record the installed build, host/driver and physical
-   target. Use one pinned dry run per fresh amber entry. Record map bytes,
+   target. Use the [independent diagnostic](#independent-map-diagnostic)
+   once per fresh amber entry, not the hosted short check. Record map bytes,
    expected size, first/last/elapsed ms and any tone or LED change. Stop on
    any anomaly; don't send a follow-up command in a failed session. Keep
    reports private. Never reflash just to run this test.
@@ -248,5 +307,5 @@ this. Splitting host reads is not splitting the device's response.
    framing instead needs receiver compatibility and clock-margin tests.
    Neither is a host-only fix. Copying the shorter vendor path would lose
    independent geometry and byte verification; that would be a change of
-   safety policy, not a fix. Keep writes blocked pending that decision and
-   independent evidence.
+   safety policy, not a fix. The hosted exception does not qualify that
+   path or lift the general block.

@@ -856,6 +856,8 @@ export function buildFirmwareBundleFiles({
   const planSummary = flashingPlan?.steps
     ? {
         requiredBoards: flashingPlan.requiredBoards || [],
+        // Scope this restriction to the bundle's pinned CLI, not hosted progress.
+        blockedWriteScope: "ft891flash-cli",
         blockedWriteBoards: flashingPlan.requiredBoards?.includes("panel")
           ? ["main", "panel", "dsp"]
           : ["panel"],
@@ -1037,7 +1039,8 @@ export function buildFirmwareBundleFiles({
           "  PANEL (.bin): PGM RIGHT; supply ON, hold BAND+FAST, press PWR/LOCK   [19200 8N2, orange LED]",
           "  DSP   (.dat): PGM RIGHT; hold F+C+PWR/LOCK at power-on (DSP WRITE)   [38400 8N2]",
           "",
-          "PANEL writes are blocked, including stock rollback. Do not start a plan requiring PANEL.",
+          "PANEL writes are blocked in this CLI. Its dry run asks for the full erase map.",
+          "The hosted experimental PANEL checksum path is separate. Use fresh entry for each attempt.",
           "Read-only dry-run handshake (writes nothing):",
           ...(plannedWriteKeys.length > 0
             ? plannedWriteKeys.map(
