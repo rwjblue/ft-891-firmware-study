@@ -5,6 +5,9 @@
  */
 
 import { spliceBuildVersionSlots } from "./build_id.js";
+import { sha256Hex } from "./sha256.js";
+
+export { sha256Hex };
 
 export const FLASH_SIZE = 393216;
 
@@ -25,12 +28,6 @@ export const STOCK_FINGERPRINTS = Object.freeze({
     sha256: "c5ca7361d8baa5891994c54baf94b1f879a7e504bc2a3f8f3e4181c7f7d53600",
   },
 });
-
-export async function sha256Hex(bytes) {
-  const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", buf);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
 
 export async function inspectFirmwareImage(bytes, expectedBoard) {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);

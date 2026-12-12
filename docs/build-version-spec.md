@@ -45,7 +45,7 @@ breaking previously flashed codes:
 
 #### Format v2 (`bit 29 = 1, bit 28 = 0`)
 Used automatically when any selected mod has `bitIndex` in `28..62` (up to **63 catalog mods**):
-- **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = `franco-proven`, `4` = `rwjblue-suite`, `5..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`sim/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`5..15`) when a UI preset changes so older v2 codes always decode identically.
+- **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = original `franco-proven` with `bandupdown`, `4` = `rwjblue-suite`, `5` = `franco-proven` without `bandupdown`, `6..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`sim/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`6..15`) when a UI preset changes so older v2 codes always decode identically.
 - v2 cannot encode custom uploads or a selection more than four toggles from every frozen preset. Keep the build manifest; not every combination has a short code.
 - **Bits `23..0` (4 × 6-bit slots):** Up to 4 toggled mod codes (`bitIndex + 1`, range `1..63`; `0` = unused), sorted ascending and XOR'd against the base preset.
 

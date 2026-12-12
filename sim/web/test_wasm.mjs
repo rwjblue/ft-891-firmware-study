@@ -28,6 +28,7 @@ import {
 } from "./sfl_zip.js";
 import {
   DISTRIBUTION_PRESETS,
+  FLASH_891_REF,
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
@@ -639,6 +640,13 @@ function testCatalogAndBundledPatches() {
   const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
   assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
+  const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
+  assert.equal(band.status, "cpu");
+  assert.match(band.gesture, /main dial/);
+  assert.match(FLASH_891_REF, /^[0-9a-f]{40}$/);
+  assert.equal(band.source.url, `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches/ft891_bandupdown.patch.json`);
+  assert.match(band.source.sha256, /^[0-9a-f]{64}$/);
+  assert.equal(parseFlashPageQuery("").selectedIds.has(band.id), false);
 
   // URL query parameter resolution for deep links into simulator.html
   const qDefault = resolveSelectionFromQuery("");
@@ -836,6 +844,7 @@ function testControlsMetaAndKeyboard() {
   assert.equal(bandPatched.sublabel, "↑ / FAST+↓");
   assert.equal(bandPatched.fastSublabel, "BAND ↓");
   assert.match(bandPatched.patched, /Band Up/);
+  assert.match(bandPatched.patched, /MODE SELECT/);
 
   const bandStock = getControlInfo("band", empty);
   assert.equal(bandStock.modEnhanced, false);
@@ -1977,8 +1986,16 @@ async function testFlashUiGateAndHelpers() {
       [2, "recommended-modekeys"],
       [3, "franco-proven"],
       [4, "rwjblue-suite"],
+      [5, "franco-proven"],
     ]
   );
+  assert.deepEqual(decodeBuildCode("0CC-HG0000").modIds, ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]);
+  assert.deepEqual(decodeBuildCode("0CC-JG0000").modIds, francoProven.patchIds);
+  assert.equal(encodeBuildCode({ date: "2026-12-12", modIds: francoProven.patchIds, forceVersion: 2 }).code, "0CC-JG0000");
+  assert.deepEqual(decodeBuildCode("0CC-000QW3").modIds, [
+    "voltmeter", "bandupdown", "key-bus", "menu-favorites", "idle-multi",
+    "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
+  ]);
 
   // Strict target validation rejects unknown boards and malformed formats
   assert.throws(
@@ -2196,7 +2213,7 @@ async function testZipWriterAndBundle() {
     date: "2026-12-11",
     commits: {
       "ft-891-firmware-study": "1cd07128ef8c3cd352eb66fdb38e22712ce7d0bb",
-      "891flash": { repo: "rwjblue/891flash", ref: "rwjblue/combined-fixes" },
+      "891flash": { repo: "rwjblue/891flash", ref: FLASH_891_REF },
     },
     modIds: ["voltmeter", "bandupdown"],
     patchMetas: {
@@ -2362,6 +2379,8 @@ async function testZipWriterAndBundle() {
     arrayBuffer: async () => keyBusRaw.buffer.slice(keyBusRaw.byteOffset, keyBusRaw.byteOffset + keyBusRaw.byteLength),
   });
   try {
+    // A valid JSON response for the wrong patch must not enter the cache.
+    await assert.rejects(fetchCatalogPatchEntry("bandupdown"), /SHA-256 mismatch/);
     const fetched = await fetchCatalogPatchEntry("key-bus");
     assert.equal(fetched.doc.id, "key-bus");
     assert.equal(await sha256Hex(fetched.rawBytes), await sha256Hex(keyBusRaw));
@@ -2405,7 +2424,7 @@ function testModsPackBuilderAndPreviews() {
   // Browsing is not selecting a preset; direct Flash keeps its labeled default.
   assert.equal(parseModsPageQuery("").selectedIds.size, 0);
   assert.equal(parseModsPageQuery("?mod=voltmeter").selectedIds.size, 0);
-  assert.equal(parseFlashPageQuery("").selectedIds.size, 4);
+  assert.deepEqual(parseFlashPageQuery("").selectedIds, new Set(["voltmeter", "modekeys", "ifshift_preserve"]));
   for (const search of ["?mods=voltmeter,missing", "?mods=constructor", "?preset=bad",
     "?mods=", "?mods=voltmeter&preset=stock", "?mods=scope&mods=voltmeter"]) {
     assert.equal(parseModsPageQuery(search).selectedIds.size, 0);
