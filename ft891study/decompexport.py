@@ -19,6 +19,7 @@ from .localfiles import rename_directory
 ROOT = ghidraproject.ROOT
 TIMEOUT_SECONDS = 60
 COLUMNS = ("address", "size", "name", "name_source", "callers", "status", "file")
+TRUNCATION_COLUMNS = ("function", "site", "kind")
 NORETURN_COLUMNS = ("address", "name", "name_source", "reason")
 UNDEFINED_COLUMNS = ("address", "end", "size")
 CALL_COLUMNS = (
@@ -276,6 +277,28 @@ def read_functions(stage):
         )
         last = offset
     return counts, functions, dict(sorted(warnings.items()))
+
+
+def read_truncations(stage, functions):
+    # A truncated function can have several halt sites or no usable locations.
+    truncated = {f["address"] for f in functions if f["status"] == "truncated"}
+    rows = []
+    last = None
+    for entry, site, kind in _read_tsv(stage / "truncations.tsv", TRUNCATION_COLUMNS):
+        if (
+            entry not in truncated
+            or not re.fullmatch(r"0x(?:[0-9a-f]{6}|[1-9a-f][0-9a-f]{7})", site)
+            or kind not in {"halt_baddata", "halt_unimplemented"}
+        ):
+            raise ValueError(f"invalid truncations.tsv row at {entry} {site}")
+        key = (int(entry, 16), int(site, 16))
+        if last is not None and key <= last:
+            raise ValueError(
+                f"duplicate or unsorted truncations.tsv row at {entry} {site}"
+            )
+        rows.append((entry, site, kind))
+        last = key
+    return rows
 
 
 def read_noreturn(stage, allowed_addresses):
@@ -654,6 +677,7 @@ def export(board, image, output):
             raise RuntimeError("Ghidra export did not complete")
         version = version_file.read_text().strip()
         counts, functions, warnings = read_functions(stage)
+        read_truncations(stage, functions)
         noreturn_rows = read_noreturn(stage, settings.allowed_non_returning())
         undefined_rows, undefined_total = read_undefined(stage)
         byte_counts = read_bytes_report(

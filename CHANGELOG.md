@@ -15,6 +15,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Reconstruct DSP 02-05 startup data in memory with `study dsp --audit-cinit`. Check all 152 initializers against mapped RAM, including eight previously unnamed destinations.
 - Check exactly which DSP commands MAIN sends between simulator steps, including a stock CW → LSB → CW test that distinguishes a retained width from a resend.
 - Exercise quick split and transmit watch, SSB tuning and noise reduction, and data memory recall after a power cycle on stock MAIN and PANEL in simulator CI.
+- Locate bad-data and unimplemented halts in private Ghidra exports with `truncations.tsv`, without changing how incomplete functions are counted.
 
 ### Fixed
 
