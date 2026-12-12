@@ -131,9 +131,12 @@ in memory (`stock-binary`, not audio measurements).
   value. These numbers alone do **not** establish a sample rate.
 - In all 21 SSB rows, the LSB and USB offsets are opposites and adding
   each to the shared half-value gives the corresponding center. Applying
-  the CW rule to the first 21 MAIN display words instead disagrees at
-  zero-based indices 11–13. This comparison is diagnostic: it does not
-  equate either value with the measured filter bandwidth.
+  the CW rule instead disagrees at zero-based indices 11–13. Both MAIN
+  copies (`0x1f52e` and `0x1f6f2`) agree on all 21 words. The
+  [stock width sweep](../sim/tests/verify_rx_widths.py) sees CAT numbers
+  12–14 become codes 11–13 on both SSB commands (`cpu`). This rules out a
+  skipped code at the MAIN interface, not a difference in DSP processing.
+  None of these values is a measured bandwidth.
 - Compare the two CW curves below within `1e-8` absolute gain and the
   EQ/contour amplitude curve (−40 through +40 dB, one dB per step) within
   `1.2e-7` relative error. The latter is about one binary32 epsilon.

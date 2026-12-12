@@ -4,7 +4,7 @@ import re
 import unittest
 from types import SimpleNamespace
 
-from ft891study import cat, cw, firmware_map, panel_ui, stock
+from ft891study import cat, cw, dsp_models, firmware_map, panel_ui, stock
 
 
 def linker_addresses(source):
@@ -157,7 +157,7 @@ class MapAgreementTests(unittest.TestCase):
                         self.assertIn(address, self.addresses["PANEL"])
 
     def test_main_reader_addresses_have_rows(self):
-        for module in (cat, cw, panel_ui):
+        for module in (cat, cw, dsp_models, panel_ui):
             with self.subTest(module=module.__name__):
                 addresses = list(reader_addresses(module))
                 self.assertTrue(addresses)

@@ -53,6 +53,25 @@ Tracing a **same-band, same-VFO `CW → SSB → CW` mode change** (`vfo_apply_mo
 3. **Band/memory recall (`vfo_apply`, `0x003156`):** Unlike same-band mode switching, `vfo_apply` calls `filter_reset` (`0x00324a`) whenever `vfo_synth_flags` bit 0 is clear, overwriting per-mode filter fields with factory defaults (`cw_narrow_width_code = 9`, `cw_normal_width_code = 15`).
 4. **Evidence boundary:** This `stock-binary` trace proves what MAIN queues on SCI2, and [DSP 02-05](dsp.md#rx-if-filter-bank-and-cw--ssb--cw-mode-switching-filterstsv) now confirms (`stock-binary`) that DSP `02-05` preserves `dsp_reg_cw_width` (`0x11832074`) and invalidates `dsp_rx_filter_cached_widths[mode] = 999` on every `0x31` mode change (`0x11802f04`) so the CW filter rebuilds without a fresh `0x34`. Physical hardware confirmation still rests on the receive-only bench test in [CW WIDTH](studies/cw-width.md#receive-only-bench-card--still-open).
 
+### Which width codes reach SCI2?
+
+Run `python -m sim.tests.verify_rx_widths /path/to/decoded` with stock MAIN
+01-10 and PANEL 01-01. The [generator](../sim/tests/verify_rx_widths.py)
+checks CAT numbers 1–21 with NAR off and on, starting each of ten runs on
+fresh simulator FRAM (`cpu`). USB is forced on 40 m to avoid the AUTO rule.
+The ranges below are **zero-based DSP codes**, not CAT numbers.
+
+| Mode | Command | NAR off | NAR on |
+| --- | --- | --- | --- |
+| LSB / USB | `0x32` / `0x33` | 8–20 | 0–8 |
+| CW / RTTY / DATA | `0x34` / `0x35` / `0x36` | 9–16 | 0–9 |
+
+Across 210 requests, 98 succeed and 112 are rejected. Rejections must
+preserve a prior non-boundary selection, with no mode or width command.
+Changing an accepted selection sends the CAT number minus one. The
+[SSB exceptions](dsp.md#numerical-checks-against-startup-data) are in the
+numerical comparison, not a hole in MAIN’s command numbering.
+
 ## CW keyer, break-in and sidetone (`data/map/MAIN-01-10/cw-keyer.tsv`)
 
 - **Sidetone & beep PWM (`vector_tgi3a` `0x1e58c`):** Generates sine-wave audio on TPU3 (`io_tgrb_3`) using `sidetone_sine_table` (`0x1e6d0`) with a 45-step attack/decay envelope. `sidetone_start_cw_pitch` (`0x01e8ee`) maps `active_cw_pitch_code` through pitch table `0x01edcf`/`0x01ee24` into `sidetone_phase_step` via `sidetone_tone_load` (`0x01ea0c`); `sidetone_stop` (`0x01ea62`, 8 callers) triggers the 45-step decay ramp; `beep_delay_tick` (`0x01eaa4`) and `sidetone_pitch_track_tick` (`0x01eb28`) run inside `scheduler_and_timers_task` (`0x02a86c`).
