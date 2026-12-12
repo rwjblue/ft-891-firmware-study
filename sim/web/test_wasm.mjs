@@ -75,6 +75,12 @@ import {
   spliceAsciiSlot,
 } from "./build_id.js";
 import {
+  classifySelectedMods,
+  isExperimentalFlashingEnabled,
+  parseFlashPageQuery,
+  resolveFlashButtonState,
+} from "./flash_ui.js";
+import {
   SIGNAL_PRESETS,
   HANDS_ON_MISSIONS,
   SYNTHETIC_HF_SIGNALS,
@@ -1204,6 +1210,22 @@ async function testDspPatchingAndFramBackup() {
   const mainOnlyPrep = await prepareFlashingImages({ stockMain: fakeMain, stockPanel: fakePanel, stockDsp: null }, []);
   assert.equal(mainOnlyPrep.boards.dsp, null);
 
+  // Independent single-board stock preparation (e.g. DSP-only or MAIN-only stock load)
+  const dspOnlyStock = await prepareFlashingImages({ stockDsp }, []);
+  assert.equal(dspOnlyStock.boards.main, null);
+  assert.equal(dspOnlyStock.boards.panel, null);
+  assert.equal(dspOnlyStock.boards.dsp.modified, false);
+  const mainOnlyStock = await prepareFlashingImages({ stockMain: fakeMain }, []);
+  assert.equal(mainOnlyStock.boards.main.modified, false);
+  assert.equal(mainOnlyStock.boards.panel, null);
+  await assert.rejects(
+    () =>
+      prepareFlashingImages({ stockMain: fakeMain }, [
+        { id: "panel-mod", targets: { panel: { regions: [{ offset: "0x10000", hex: "01" }] } } },
+      ]),
+    /PANEL stock image .* is required/
+  );
+
   const prep = await prepareFlashingImages({ stockMain: fakeMain, stockPanel: fakePanel, stockDsp }, [dspPatch]);
   assert.equal(prep.boards.main.modified, false);
   assert.equal(prep.boards.panel.modified, false);
@@ -1309,6 +1331,106 @@ async function testDspPatchingAndFramBackup() {
   assert.equal((await listFramBackups(mockIdb)).length, 0);
 }
 
+function testFlashUiGateAndHelpers() {
+  // Temporary live-write gate (?enable-experimental-flashing)
+  assert.equal(isExperimentalFlashingEnabled(""), false);
+  assert.equal(isExperimentalFlashingEnabled("?mods=voltmeter"), false);
+  assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing"), true);
+  assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing&mods=voltmeter"), true);
+
+  // Dry Run works whenever a serial port is selected (read-only handshake)
+  const dryOk = resolveFlashButtonState({
+    target: "main",
+    hasPort: true,
+    hasPreparedBoard: false,
+    dryRun: true,
+    experimentalEnabled: false,
+  });
+  assert.equal(dryOk.disabled, false);
+  assert.equal(dryOk.isLiveWrite, false);
+
+  // Live Erase & Flash MUST stay disabled without ?enable-experimental-flashing
+  const liveBlocked = resolveFlashButtonState({
+    target: "main",
+    hasPort: true,
+    hasPreparedBoard: true,
+    dryRun: false,
+    liveConfirm: true,
+    experimentalEnabled: false,
+  });
+  assert.equal(liveBlocked.disabled, true);
+  assert.equal(liveBlocked.isLiveWrite, true);
+  assert.match(liveBlocked.reason, /temporarily disabled/i);
+
+  // With ?enable-experimental-flashing, live write requires port + prepared image + confirmation
+  const liveNeedsConfirm = resolveFlashButtonState({
+    target: "main",
+    hasPort: true,
+    hasPreparedBoard: true,
+    dryRun: false,
+    liveConfirm: false,
+    experimentalEnabled: true,
+  });
+  assert.equal(liveNeedsConfirm.disabled, true);
+
+  const liveReady = resolveFlashButtonState({
+    target: "main",
+    hasPort: true,
+    hasPreparedBoard: true,
+    dryRun: false,
+    liveConfirm: true,
+    experimentalEnabled: true,
+  });
+  assert.equal(liveReady.disabled, false);
+  assert.equal(liveReady.label, "Erase & Flash MAIN");
+
+  // Query parsing (?code=, ?mods=, ?target=, ?enable-experimental-flashing)
+  const fromCode = parseFlashPageQuery("?enable-experimental-flashing&code=0CB-000003&target=panel");
+  assert.equal(fromCode.experimentalEnabled, true);
+  assert.equal(fromCode.target, "panel");
+  assert.equal(fromCode.mode, "patched");
+  assert.equal(fromCode.missingCustomPatch, false);
+  assert.deepEqual(Array.from(fromCode.selectedIds), ["voltmeter", "bandupdown"]);
+
+  // Custom-only and catalog+custom codes must stay in patched mode and flag missing custom patches
+  const fromCustomOnly = parseFlashPageQuery("?code=0CB-800000");
+  assert.equal(fromCustomOnly.mode, "patched");
+  assert.equal(fromCustomOnly.missingCustomPatch, true);
+  assert.equal(fromCustomOnly.selectedIds.size, 0);
+
+  const fromCustomPlusCatalog = parseFlashPageQuery("?code=0CB-800003");
+  assert.equal(fromCustomPlusCatalog.mode, "patched");
+  assert.equal(fromCustomPlusCatalog.missingCustomPatch, true);
+  assert.deepEqual(Array.from(fromCustomPlusCatalog.selectedIds), ["voltmeter", "bandupdown"]);
+
+  // Non-simulatable DSP mods (scope, bitIndex 6 -> 0x40 = 000020 in Crockford) stay selectable on flash.html
+  const fromScopeCode = parseFlashPageQuery("?code=0CB-000020");
+  assert.equal(fromScopeCode.mode, "patched");
+  assert.deepEqual(Array.from(fromScopeCode.selectedIds), ["scope"]);
+  const fromScopeMods = parseFlashPageQuery("?mods=scope,voltmeter");
+  assert.equal(fromScopeMods.mode, "patched");
+  assert.deepEqual(
+    canonicalOrderPatchIds(fromScopeMods.selectedIds, { includeNonSimulatable: true }),
+    ["voltmeter", "scope"]
+  );
+  assert.deepEqual(canonicalOrderPatchIds(fromScopeMods.selectedIds), ["voltmeter"]);
+  const toggledScope = togglePatchSelection(new Set(["voltmeter"]), "scope", true, {
+    includeNonSimulatable: true,
+  });
+  assert.ok(toggledScope.nextIds.has("scope"));
+
+  const fromStock = parseFlashPageQuery("?preset=stock&target=dsp");
+  assert.equal(fromStock.mode, "stock");
+  assert.equal(fromStock.target, "dsp");
+  assert.equal(fromStock.missingCustomPatch, false);
+  assert.equal(fromStock.selectedIds.size, 0);
+
+  // Mod classification separates radio-tested vs lab mods
+  const classified = classifySelectedMods(["voltmeter", "atas-tune"]);
+  assert.deepEqual(classified.radioTested.map((m) => m.id), ["voltmeter"]);
+  assert.deepEqual(classified.labMods.map((m) => m.id), ["atas-tune"]);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
@@ -1319,4 +1441,5 @@ testSimHelpersMissionsAndSignals();
 testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
 await testDspPatchingAndFramBackup();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, and FRAM backup tests passed");
+testFlashUiGateAndHelpers();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, and flash_ui tests passed");

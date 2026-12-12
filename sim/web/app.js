@@ -243,6 +243,14 @@ function updateSetupSummary() {
   if (onbPack) {
     onbPack.textContent = `Selected pack: ${packText}`;
   }
+  const flasherLink = $("link-sim-to-flasher");
+  if (flasherLink) {
+    const ordered = canonicalOrderPatchIds(Array.from(state.selectedPatchIds));
+    flasherLink.href =
+      ordered.length > 0
+        ? `./flash.html?mods=${encodeURIComponent(ordered.join(","))}`
+        : "./flash.html?preset=stock";
+  }
 }
 
 function setGuidedNote(msg, cls = "") {

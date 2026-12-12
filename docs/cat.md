@@ -170,7 +170,7 @@ Comparing stock MAIN 01-10 against the 1909-C CAT Operation Reference Book turns
 
 ### Full FRAM backup over Enhanced USB CAT
 
-MAIN `01-10` (`stock-binary` evidence, [decoded image fingerprint](main-vfo-memory.md)): the dispatcher at `0x0193a0` routes service commands to `0x01d214`. The receiver at `0x01dac8` supports binary framing. This is **not** a bench-verified restore procedure. The study only checks local files; use a separate read-only capture tool with exclusive access to the Enhanced port in normal CAT mode, not programming mode.
+MAIN `01-10` (`stock-binary` evidence, [decoded image fingerprint](main-vfo-memory.md)): the dispatcher at `0x0193a0` routes service commands to `0x01d214`. The receiver at `0x01dac8` supports binary framing. This is **not** a bench-verified restore procedure. The CLI study tools only check local files; use a separate read-only capture tool (or the read-only `SPR` backup step in `sim/web/flash.html`, which never emits `SPW`) with exclusive access to the Enhanced port in normal CAT mode, not programming mode.
 
 | Frame | Bytes in wire order | Length |
 | --- | --- | --- |
