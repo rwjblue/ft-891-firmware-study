@@ -7,7 +7,6 @@
  */
 
 import {
-  DISTRIBUTION_PRESETS,
   PATCH_BY_ID,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
@@ -21,6 +20,19 @@ import {
   getAllCatalogModIds,
   renderModLcdPreviewDom,
 } from "./mod_previews.js";
+
+// A starting selection for Mods, not the historical ?preset=recommended simulator pack.
+export const MODS_RECOMMENDED_IDS = Object.freeze([
+  "voltmeter",
+  "bandupdown",
+  "quickdial_fine",
+  "key-bus",
+  "menu-favorites",
+  "dual-tx-meter",
+  "band-filters",
+  "softkey-pages",
+  "data-wide-default",
+]);
 
 /**
  * Parse mods.html URL parameters (`?mod=<id>`, `#mod-<id>`, `?mods=...`, `?preset=...`).
@@ -79,7 +91,7 @@ function initModsPage() {
   const state = {
     selectedIds: initial.selectedIds,
     activeFilter: "all",
-    cheatScope: "selected", // "selected" | "recommended" | "all"
+    cheatScope: "selected",
     openModId: "",
     lastFocusEl: null,
     lastFocusTarget: null,
@@ -107,6 +119,7 @@ function initModsPage() {
     } else {
       url.searchParams.delete("mod");
     }
+    if (url.href === globalThis.location.href) return;
     const nextHref = `${url.pathname}${url.search}`;
     if (replace) {
       globalThis.history.replaceState(null, "", nextHref);
@@ -123,10 +136,12 @@ function initModsPage() {
       includeNonSimulatable: false,
     });
     const flashHref = `./flash.html?${catalogSelectionQuery(ordered)}`;
+    const simHref = `./simulator.html?${catalogSelectionQuery(simOrdered)}`;
     const count = ordered.length;
     const label = `${count} ${count === 1 ? "mod" : "mods"}`;
     for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
       if (link.pathname.endsWith("/flash.html")) link.href = flashHref;
+      if (link.pathname.endsWith("/simulator.html")) link.href = simHref;
     }
     $("pack-dock-flash").href = flashHref;
     $("pack-dock-flash").textContent = count ? `Review ${label} in Web Flasher →` : "Review stock firmware →";
@@ -137,7 +152,7 @@ function initModsPage() {
       sim.setAttribute("aria-disabled", "true");
       sim.textContent = "Panadapter unavailable in simulator";
     } else {
-      sim.href = `./simulator.html?${catalogSelectionQuery(simOrdered)}`;
+      sim.href = simHref;
       sim.removeAttribute("aria-disabled");
       sim.textContent = !count ? "Try stock in simulator" : omitted.length ? "Try without panadapter" : "Try in simulator";
     }
@@ -300,7 +315,6 @@ function initModsPage() {
     const items = PATCH_CATALOG.filter((p) => {
       if (filter === "all") return true;
       if (filter === "selected") return state.selectedIds.has(p.id);
-      if (filter === "recommended") return p.inRecommended;
       return p.category === filter;
     });
 
@@ -309,7 +323,7 @@ function initModsPage() {
       const empty = document.createElement("div");
       empty.className = "panel small muted";
       empty.textContent =
-        "Choose a preset or select mods under All Mods.";
+        "Start with Recommended or select mods under All Mods.";
       host.appendChild(empty);
       if (savedCatalogFocus) {
         const fallback = document.querySelector("#catalog-filters .filter-pill.active");
@@ -318,7 +332,7 @@ function initModsPage() {
       return;
     }
 
-    const grouped = filter === "all" || filter === "recommended" || filter === "selected";
+    const grouped = filter === "all" || filter === "selected";
     if (grouped) {
       host.className = "catalog-groups";
       for (const group of groupCatalogByCategory(items)) {
@@ -373,14 +387,9 @@ function initModsPage() {
     const host = $("cheat-sheet-host");
     host.replaceChildren();
 
-    const scopeIds =
-      state.cheatScope === "all"
-        ? getAllCatalogModIds()
-        : state.cheatScope === "recommended"
-          ? DISTRIBUTION_PRESETS[0].patchIds
-          : Array.from(state.selectedIds);
+    const scopeIds = state.cheatScope === "all" ? getAllCatalogModIds() : Array.from(state.selectedIds);
 
-    for (const sc of ["selected", "recommended", "all"]) {
+    for (const sc of ["selected", "all"]) {
       const btn = $(`cheat-scope-${sc}`);
       const active = state.cheatScope === sc;
       btn.classList.toggle("active", active);
@@ -392,11 +401,9 @@ function initModsPage() {
     $("cheat-sheet-heading").textContent =
       state.cheatScope === "all"
         ? "All Catalog Mods — Reference Guide (Not One Installable Stack)"
-        : state.cheatScope === "recommended"
-          ? "Simulator preset controls"
-          : sheet.modIds.length > 0
-            ? `Planned Mod Pack Cheat Sheet (${sheet.modIds.length} ${sheet.modIds.length === 1 ? "Mod" : "Mods"})`
-            : "Planned Pack Cheat Sheet (Stock Firmware)";
+        : sheet.modIds.length > 0
+          ? `Planned Mod Pack Cheat Sheet (${sheet.modIds.length} ${sheet.modIds.length === 1 ? "Mod" : "Mods"})`
+          : "Planned Pack Cheat Sheet (Stock Firmware)";
 
     $("cheat-sheet-sub").textContent =
       state.cheatScope === "all"
@@ -515,10 +522,10 @@ function initModsPage() {
       bb.textContent = b;
       badges.appendChild(bb);
     }
-    if (p.inRecommended) {
+    if (MODS_RECOMMENDED_IDS.includes(p.id)) {
       const rb = document.createElement("span");
       rb.className = "pill pill-cyan";
-      rb.textContent = p.simulatable ? "Simulator preset" : "Radio only";
+      rb.textContent = "In Recommended";
       badges.appendChild(rb);
     }
 
@@ -557,8 +564,9 @@ function initModsPage() {
       compatParts.push(
         `Conflicts with: ${p.conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
       );
+    } else if (p.recommendedNote) {
+      compatParts.push(p.recommendedNote);
     }
-    if (p.recommendedNote) compatParts.push(p.recommendedNote);
     $("modal-mod-compat").textContent = compatParts.join(" · ");
 
     const inPack = state.selectedIds.has(p.id);
@@ -665,25 +673,6 @@ function initModsPage() {
     state.lastFocusTarget = null;
   }
 
-  function renderPresetBar() {
-    const row = $("mods-preset-row");
-    row.replaceChildren();
-    for (const preset of DISTRIBUTION_PRESETS) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "btn btn-ghost btn-sm";
-      btn.textContent = preset.shortLabel;
-      btn.title = preset.description;
-      btn.addEventListener("click", () => {
-        state.selectedIds = new Set(preset.patchIds);
-        showSelectionNote(`Loaded ${preset.name} (${preset.patchIds.length} mods).`);
-        syncUrl({ replace: true });
-        renderAll();
-      });
-      row.appendChild(btn);
-    }
-  }
-
   function renderAll() {
     updateSelectionLinksAndDock();
     renderCatalog();
@@ -694,6 +683,16 @@ function initModsPage() {
   }
 
   // Wire controls
+  const recommended = $("btn-mods-recommended");
+  recommended.textContent = `Recommended · ${MODS_RECOMMENDED_IDS.length} mods`;
+  recommended.addEventListener("click", () => {
+    state.selectedIds = new Set(MODS_RECOMMENDED_IDS);
+    state.cheatScope = "selected";
+    showSelectionNote("");
+    syncUrl({ replace: false });
+    renderAll();
+  });
+
   $("btn-mods-clear").addEventListener("click", () => {
     state.selectedIds = new Set();
     showSelectionNote("Selection cleared.");
@@ -728,7 +727,7 @@ function initModsPage() {
     });
   });
 
-  for (const sc of ["selected", "recommended", "all"]) {
+  for (const sc of ["selected", "all"]) {
     $(`cheat-scope-${sc}`).addEventListener("click", () => {
       state.cheatScope = sc;
       renderCheatSheet();
@@ -811,7 +810,6 @@ function initModsPage() {
     }
   });
 
-  renderPresetBar();
   if (initial.note) showSelectionNote(initial.note);
   renderAll();
   if (initial.modalModId) {

@@ -140,7 +140,7 @@ import {
   formatCheatSheetText,
 } from "./mod_previews.js";
 import { patchEvidence } from "./patch_evidence.js";
-import { parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
+import { MODS_RECOMMENDED_IDS, parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
 import {
   WALKTHROUGH_CHAPTERS,
   WALKTHROUGH_DURATION_SEC,
@@ -2681,6 +2681,26 @@ async function testZipWriterAndBundle() {
   assert.deepEqual(extracted.get("backup/ft891-fram-pass2-20261211-deadbeef.bin"), fakeFram);
 }
 
+function testModsRecommendation() {
+  const expected = [
+    "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
+    "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
+  ];
+  assert.deepEqual(MODS_RECOMMENDED_IDS, expected);
+  assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
+  const legacy = parseModsPageQuery("?preset=recommended");
+  assert.deepEqual(legacy.selectedIds, new Set([...expected, "idle-multi", "profiles", "quick-tune", "atas-tune"]));
+
+  const query = catalogSelectionQuery(MODS_RECOMMENDED_IDS);
+  assert.equal(query, "mods=" + encodeURIComponent(expected.join(",")));
+  const mods = parseModsPageQuery(query);
+  assert.equal(mods.note, ""); // No missing dependencies or conflicts to resolve.
+  assert.deepEqual(mods.selectedIds, new Set(expected));
+  assert.deepEqual(buildOperatorCheatSheet(expected).modIds, expected);
+  assert.deepEqual(resolveSelectionFromQuery(query).patchIds, mods.selectedIds);
+  assert.deepEqual(parseFlashPageQuery(query).selectedIds, mods.selectedIds);
+}
+
 function testModsPackBuilderAndPreviews() {
   // Every catalog mod must have a clean-room LCD preview spec and cheat-sheet entry
   for (const mod of PATCH_CATALOG) {
@@ -2818,5 +2838,6 @@ await testDspPatchingAndFramBackup();
 await testFlashUiGateAndHelpers();
 await testBuildVersionDynamicEmbedding();
 await testZipWriterAndBundle();
+testModsRecommendation();
 testModsPackBuilderAndPreviews();
 console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, bundle ZIP, and mods pack/previews tests passed");
