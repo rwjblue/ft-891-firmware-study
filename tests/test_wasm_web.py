@@ -51,6 +51,10 @@ class WasmWebTests(unittest.TestCase):
             "mods.html",
             "simulator.html",
             "flash.html",
+            "decoder.html",
+            "decoder.js",
+            "version_report.js",
+            "radio_lock.js",
             "favicon.svg",
             "og-card.png",
             "style.css",
@@ -124,6 +128,8 @@ class WasmWebTests(unittest.TestCase):
         mods_html = (WEB_DIR / "mods.html").read_text(encoding="utf-8")
         sim_html = (WEB_DIR / "simulator.html").read_text(encoding="utf-8")
         flash_html = (WEB_DIR / "flash.html").read_text(encoding="utf-8")
+        decoder_html = (WEB_DIR / "decoder.html").read_text(encoding="utf-8")
+        decoder_js = (WEB_DIR / "decoder.js").read_text(encoding="utf-8")
         home_js = (WEB_DIR / "home.js").read_text(encoding="utf-8")
         mods_js = (WEB_DIR / "mods.js").read_text(encoding="utf-8")
         flash_js = (WEB_DIR / "flash_ui.js").read_text(encoding="utf-8")
@@ -165,6 +171,16 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn("./mods.html", flash_html)
         self.assertIn("./simulator.html", flash_html)
         self.assertIn("Franco Venturi", flash_html)
+        self.assertNotIn('role="tablist"', flash_html)
+        self.assertNotIn('id="decode-input"', flash_html)
+        for asset in (decoder_html, decoder_js):
+            for forbidden in (
+                "flash_ui.js",
+                "vendor/891flash",
+                "fw_cache.js",
+                "innerHTML",
+            ):
+                self.assertNotIn(forbidden, asset)
 
         for asset in (index_html, mods_html, sim_html, flash_html, flash_js):
             self.assertNotIn("enable-experimental-flashing", asset)
@@ -200,7 +216,7 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn('id="missions-grid"', sim_html)
         self.assertIn('id="signal-presets"', sim_html)
 
-        for script_text in (home_js, mods_js, flash_js):
+        for script_text in (home_js, mods_js, flash_js, decoder_js):
             self.assertNotIn("ft891sim.wasm", script_text)
             self.assertNotIn("app.js", script_text)
         # Flasher UI handles untrusted manifests/URLs/serial replies — never use innerHTML.
@@ -211,6 +227,7 @@ class WasmWebTests(unittest.TestCase):
             (mods_html, "https://ft891.n1rwj.com/mods.html"),
             (sim_html, "https://ft891.n1rwj.com/simulator.html"),
             (flash_html, "https://ft891.n1rwj.com/flash.html"),
+            (decoder_html, "https://ft891.n1rwj.com/decoder.html"),
         ):
             self.assertIn(f'<link rel="canonical" href="{expected_url}" />', html_text)
             self.assertIn(
@@ -240,6 +257,7 @@ class WasmWebTests(unittest.TestCase):
             ("mods.html", "mods.js"),
             ("simulator.html", "app.js"),
             ("flash.html", "flash_ui.js"),
+            ("decoder.html", "decoder.js"),
         )
         for html_name, js_name in pairs:
             html_ids = set(
@@ -369,6 +387,10 @@ class WasmWebTests(unittest.TestCase):
                 )
                 with self.subTest(mod=mod), self.assertRaisesRegex(ValueError, mod):
                     build_changelog_index(sources)
+
+    @unittest.skipUnless(shutil.which("node"), "node not available on PATH")
+    def test_version_reports(self) -> None:
+        subprocess.run(["node", "tests/version_report.mjs"], cwd=REPO_ROOT, check=True)
 
     def test_node_wasm_dual_slot_and_patcher(self) -> None:
         node = shutil.which("node")

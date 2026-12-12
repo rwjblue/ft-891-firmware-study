@@ -3,10 +3,11 @@ import { expect, test } from "bun:test";
 import { guides, renderGuide } from "../tools/build_web_guides.mjs";
 
 test("all pages load the site preference before styles, independently of the LCD", async () => {
-  for (const page of ["index", "mods", "simulator", "flash"]) {
+  for (const page of ["index", "mods", "simulator", "flash", "decoder"]) {
     const html = await Bun.file(`sim/web/${page}.html`).text();
     const script = html.indexOf('<script src="./site_theme.js"></script>');
     expect(script).toBeGreaterThan(0);
+    expect(html.split("</nav>")[0]).toContain('href="./decoder.html"');
     expect(script).toBeLessThan(html.indexOf('href="./style.css"'));
   }
 });
@@ -107,6 +108,7 @@ for (const slug of Object.keys(guides)) {
     const source = `docs/${slug}.md`;
     const html = renderGuide(slug, await Bun.file(source).text());
     expect(html).toContain("<h1 ");
+    expect(html.split("</nav>")[0]).toContain('href="./decoder.html"');
     expect(html.match(/<script[^>]*>/g)).toEqual(['<script src="./site_theme.js">']);
     expect(html.split("<article>")[1]).not.toContain("<script");
     expect(html).not.toMatch(/href="(?:\.\.?\/)?[^":]+\.md(?:#|")/);

@@ -1,0 +1,142 @@
+// agent-browser eval --stdin < tests/decoder_browser.js on a disposable
+// 127.0.0.1 decoder.html. No firmware, saved state or physical serial ports.
+(async () => {
+  const check = (ok, label) => { if (!ok) throw new Error(label); };
+  check(location.hostname === "127.0.0.1" && !localStorage.getItem("ft891-flash-uncertain-write"), "Use a clean loopback origin");
+  const frame = document.createElement("iframe");
+  frame.width = "360";
+  const until = async (predicate, label) => {
+    for (let i = 0; i < 300; i++) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    throw new Error(`Timed out: ${label}`);
+  };
+  const $ = id => frame.contentDocument.getElementById(id);
+  const visible = id => Boolean($(id)?.offsetHeight);
+  const win = () => frame.contentWindow;
+  const query = () => win().location.search;
+  const open = async href => {
+    await new Promise(resolve => {
+      frame.onload = resolve;
+      frame.src = href;
+      if (!frame.isConnected) document.body.append(frame);
+    });
+  };
+  const manual = value => {
+    $("decode-input").value = value;
+    $("decode-input").dispatchEvent(new Event("input"));
+    $("decode-form").requestSubmit();
+  };
+  const example = "?code=0CC-000QW3";
+  const base = "main=01-10&panel=01-01&dsp=02-05";
+  const full = `?code=0CB-000003%2BF3CA&${base}`;
+  const boardLabels = () => $("decode-lcd-panel").textContent === "V01-01" && $("decode-lcd-dsp").textContent === "V02-05";
+  const fresh = async search => {
+    await open(`./decoder.html${search}`);
+    check(query() === search && visible("decode-result"), `fresh ${search}`);
+    check($("decode-status").textContent.includes("Shared report"), "restored as live");
+    check(!win().performance.getEntriesByType("resource").some(r => /vendor\/|fw_cache|flash_ui|patcher\.js|\.wasm/.test(r.name)), "loaded flasher");
+  };
+  const mock = requestPort => Object.defineProperty(win().navigator, "serial", { configurable: true, value: { requestPort } });
+  const read = async (ver, vs) => {
+    const commands = [];
+    let closed = false;
+    const responses = ["ID0650;", ver, vs];
+    let input;
+    mock(async () => ({
+      open(options) { check(options.stopBits === 2, "CAT stop bits"); },
+      readable: new ReadableStream({ start(c) { input = c; } }),
+      writable: new WritableStream({ write(bytes) {
+        commands.push(new TextDecoder().decode(bytes));
+        input.enqueue(new TextEncoder().encode(responses.shift()));
+      } }),
+      close() { closed = true; },
+    }));
+    $("btn-decode-cat").click();
+    await until(() => !$("btn-decode-cat").disabled, "CAT");
+    check(closed && commands.join("") === "ID;VERAH065H;VS;", `CAT exchange: ${commands}`);
+  };
+  try {
+    await fresh(example);
+    check($("decode-input").value === "0CC-000QW3" && $("decode-summary").innerText.includes("9 catalog mods"), "preload");
+    manual(" ocb000003+f3ca ");
+    check(query() === "?code=0CB-000003%2BF3CA", "manual code");
+    await fresh(query());
+    const ver = "VER MV01-10 DSP02-05 LCD01-01;";
+    await read(ver, "VS2026-12-11,f3ca8bd,0CB-000003,voltmeter,bandupdown;");
+    check(query() === full && boardLabels() && $("decode-status").innerText.includes("Read via CAT"), "live report");
+    await fresh(full);
+    check(boardLabels() && $("decode-summary").innerText.includes("MAIN V01-10"), "restored base labels");
+    manual("0cc000qw3");
+    check(query() === example && !boardLabels(), "stale labels");
+    win().history.back();
+    await until(() => query() === full && boardLabels(), "back");
+    win().history.forward();
+    await until(() => query() === example && !boardLabels(), "forward");
+    await read(ver, "?;");
+    check(query() === `?${base}`, "VER-only URL");
+    await fresh(query());
+    check(boardLabels() && $("decode-summary").innerText.includes("Base versions only") && !$("decode-actions").children.length, "inferred recipe");
+    await read("?;", "?;");
+    check(!query() && visible("decode-error") && !visible("decode-result") && !boardLabels(), "failed CAT");
+    manual("0CC-000QW3");
+    await navigator.locks.request("ft891-flash-uncertain-write", async () => {
+      let prompted = false;
+      mock(() => { prompted = true; });
+      $("btn-decode-cat").click();
+      await until(() => visible("decode-error"), "lock contention");
+      check(!prompted && !query(), "contended lock");
+    });
+    let reject;
+    mock(() => new Promise((_, fail) => { reject = fail; }));
+    $("btn-decode-cat").click();
+    await until(() => reject, "deferred port picker");
+    manual("0CC-000QW3");
+    reject(new Error("late cancellation"));
+    await until(() => !$("btn-decode-cat").disabled, "cancel");
+    check(query() === example && !visible("decode-error"), "stale CAT");
+    const manifest = { schemaVersion: 1, buildCode: "0CB-000001", radioBackup: "private", mods: [{
+      id: "voltmeter", patchSha256: "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929",
+    }] };
+    const file = $("decode-manifest-input");
+    Object.defineProperty(file, "files", { value: [{ text: async () => JSON.stringify(manifest) }] });
+    file.dispatchEvent(new Event("change"));
+    await until(() => $("decode-whats-new").textContent.includes("Matching patch files"), "manifest evidence");
+    check(!query() && !$("decode-result").textContent.includes("private"), "manifest data");
+    file.dispatchEvent(new Event("change"));
+    manual("0CB-000001");
+    await Promise.resolve();
+    check(!$("decode-whats-new").textContent.includes("Matching patch files"), "stale file evidence");
+    $("decode-clear").click();
+    check(!query() && !visible("decode-result") && !$("decode-input").value, "clear");
+    manual("0CC-000QW3");
+    manual("<img src=x>");
+    check(!query() && visible("decode-error") && !$("decode-error").querySelector("img") && !visible("decode-result"), "invalid input");
+    for (const hash of ["#decode", "#decoder"]) {
+      await open(`./flash.html${example}&target=panel&private=1${hash}`);
+      await until(() => visible("decode-result"), hash);
+      check(query() === example && !win().location.hash, "legacy query");
+    }
+    manual("?code=0CB-800003&target=panel&verified=1");
+    const [flash, simulator] = $("decode-actions").children;
+    check(simulator.search === "?mods=voltmeter%2Cbandupdown" && simulator.textContent.includes("only"), "simulator subset");
+    check(flash.search === "?code=0CB-800003&target=panel", "explicit handoff");
+    await open(flash.href);
+    check($("target-panel").getAttribute("aria-pressed") === "true" && $("chk-dry-run").checked, "flasher target");
+    check($("stack-error-banner").textContent.includes("custom") && $("btn-fram-capture").disabled, "missing custom / verification");
+    check(!$("chk-skip-cat").checked && !$("chk-confirm-erase").checked, "write choices from URL");
+    mock(() => new Promise(() => {}));
+    $("btn-fram-verify").click();
+    win().location.hash = "#decoder";
+    await new Promise(resolve => win().addEventListener("hashchange", resolve, { once: true }));
+    check($("link-decode-build").inert && win().location.pathname.endsWith("/flash.html"), "busy redirect");
+    await open("./flash.html?preset=stock&target=dsp#fram");
+    check($("flash-mode-stock").getAttribute("aria-pressed") === "true", "stock selection");
+    await until(() => win().scrollY > 0 && visible("fram-backup-card"), "#fram");
+    win().scrollTo({ top: 0, behavior: "instant" });
+    win().location.hash = "#backup";
+    await until(() => win().scrollY > 0 && visible("fram-backup-card"), "#backup");
+    return "Decoder browser checks passed";
+  } finally { frame.remove(); }
+})();

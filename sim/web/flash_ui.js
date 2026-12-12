@@ -3,8 +3,7 @@
  *
  * Wraps Franco Venturi's (K4VZ) 891flash WebSerial engine (fetched at Pages
  * build time into ./vendor/891flash/) with the ft891.n1rwj.com local IndexedDB
- * firmware cache, mod catalog, read-only SPR FRAM backup, and build-version
- * decoder.
+ * firmware cache, mod catalog and read-only SPR FRAM backup.
  *
  * Stays completely decoupled from the WebAssembly simulator runtime.
  * Clean-room MIT implementation.
@@ -21,7 +20,8 @@ import {
   catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
-import { patchEvidence } from "./patch_evidence.js";
+import { catReport, codeFromQuery, decoderHref } from "./version_report.js";
+import { UNCERTAIN_WRITE_STORAGE_KEY, withRadioLock as withWriteLock } from "./radio_lock.js";
 import {
   STOCK_FINGERPRINTS,
   isAutomaticMainPatch,
@@ -42,7 +42,6 @@ import {
 import {
   WebSerialCatTransport,
   captureVerifiedFramBackup,
-  queryRadioVersionsOverCat,
   verifyCatConnection,
 } from "./fram_backup.js";
 import {
@@ -50,11 +49,12 @@ import {
   boardManifestEntry,
   buildFirmwareBundleFiles,
   buildShareUrl,
-  computeWhatsNew,
   decodeBuildCode,
   encodeBuildCode,
   parseVsReply,
 } from "./build_id.js";
+
+export { UNCERTAIN_WRITE_STORAGE_KEY };
 
 // Rear view and entry sequences: Yaesu FT-891 Operating Manual pp. 17, 24–26;
 // Firmware Upgrade Manual 2212-C pp. 4, 6, 7 and 10. These are visual checks,
@@ -286,7 +286,7 @@ export function mergeRadioVersionsSnapshot(
 /**
  * Compute an ordered board-by-board flashing plan from the selected stack,
  * prepared images (if firmware is loaded), and detected radio versions (if
- * inspected over CAT during Backup or Version Decoder).
+ * inspected over CAT during Backup).
  */
 export function computeFlashingPlan({
   mode = "patched",
@@ -485,8 +485,6 @@ export function dryRunContinuation(target) {
     "Fresh entry isn’t a confirmed fix. Don’t repeat dry runs to enable writing.";
 }
 
-export const UNCERTAIN_WRITE_STORAGE_KEY = "ft891-flash-uncertain-write";
-
 /**
  * Format the trusted digest string required by 891flash's prepareImage():
  * `<board>:<lowercase-sha256>` (e.g. `main:ce63d753...`).
@@ -632,15 +630,6 @@ function observeInitialSync(port, target, progress) {
     : failure };
 }
 
-// Hold the same origin-wide lock for live attempts and manual dismissals.
-// Never queue a live retry behind another operation.
-async function withWriteLock(action) {
-  return navigator.locks.request(UNCERTAIN_WRITE_STORAGE_KEY, { ifAvailable: true }, lock => {
-    if (!lock) throw new Error("Another tab is programming the radio. Leave power and USB connected.");
-    return action();
-  });
-}
-
 export async function runGuardedFlash(port, record, writer, storage = null, progress = null) {
   const sync = observeInitialSync(port, record.target, progress);
   if (readUncertainWrite(storage)) throw new Error("Unresolved write in another session.");
@@ -701,16 +690,18 @@ export function clearUncertainWrite(storage = null) {
   }
 }
 
-/**
- * Resolve the initial active workbench tab from URL hash and query params.
- * Two-tab layout: "flash" (linear Mods -> Backup & Bundle -> Flash) and
- * "decode" (Version Decoder). Legacy #backup / #fram hashes stay on "flash"
- * and scroll to the Backup section.
- */
-export function resolveInitialFlashTab(hash = "") {
-  const clean = String(hash || "").trim().toLowerCase();
-  if (clean === "#decode" || clean === "#decoder") return "decode";
-  return "flash";
+// Only the retired tabs redirect. Never forward flasher options or raw input.
+export function legacyDecoderHref(hash, search = "") {
+  if (!/^#decode(r)?$/i.test(hash)) return null;
+  const params = new URLSearchParams(search);
+  if (params.getAll("code").length === 1) {
+    try {
+      return decoderHref({ code: codeFromQuery(params) });
+    } catch {
+      // Invalid input is not a shareable version.
+    }
+  }
+  return decoderHref();
 }
 
 export function panelMapSummary(report, passed) {
@@ -897,7 +888,7 @@ export function parseFlashPageQuery(search = "") {
   const params = new URLSearchParams(String(search || ""));
   const targetRaw = (params.get("target") || "").trim().toLowerCase();
   const target = targetRaw === "main" || targetRaw === "panel" || targetRaw === "dsp" ? targetRaw : "main";
-  const codeParam = (params.get("code") || "").trim();
+  const codeParam = codeFromQuery(params);
 
   if (codeParam) {
     const decoded = decodeBuildCode(codeParam);
@@ -1028,6 +1019,11 @@ function downloadBlob(bytes, filename, mime = "application/octet-stream") {
 // ── Browser UI bootstrap (skipped cleanly when imported in Node tests) ───────
 
 function initFlashUi() {
+  const redirect = legacyDecoderHref(location.hash, location.search);
+  if (redirect) {
+    location.replace(redirect);
+    return;
+  }
   const $ = (id) => document.getElementById(id);
   const hasWebSerial = typeof navigator !== "undefined" && "serial" in navigator;
 
@@ -1083,7 +1079,7 @@ function initFlashUi() {
     activeOp: null, // immutable snapshot of an in-flight flash/dry-run
     bootAttempted: false, // map inquiry must be the first and only boot operation
     mapStopped: false,
-    serialBusy: false, // shared lock across Backup, CAT decode, and Flash
+    serialBusy: false, // shared lock across Backup and Flash
     verifiedCat: null,
     framBusy: false,
     framAbort: null,
@@ -1093,32 +1089,14 @@ function initFlashUi() {
     changelogIndex: null,
     vendorMeta: null,
     lastDiagnostics: null,
-    lastDecoded: null,
-    activeTab: resolveInitialFlashTab(globalThis.location?.hash || ""),
   };
 
-  const TAB_NAMES = ["flash", "decode"];
-
-  function setActiveTab(name, { syncHash = true } = {}) {
-    if (state.activeOp && name !== "flash") return;
-    const next = TAB_NAMES.includes(name) ? name : "flash";
-    state.activeTab = next;
-    for (const tabName of TAB_NAMES) {
-      const isSelected = tabName === next;
-      const tabBtn = $(`tab-${tabName}`);
-      const panelEl = $(`panel-${tabName}`);
-      tabBtn.classList.toggle("active", isSelected);
-      tabBtn.setAttribute("aria-selected", String(isSelected));
-      panelEl.classList.toggle("hidden", !isSelected);
-    }
-    if (syncHash && globalThis.history?.replaceState && globalThis.location) {
-      const base = `${globalThis.location.pathname}${globalThis.location.search}`;
-      const nextHash = next === "flash" ? "" : `#${next}`;
-      if (globalThis.location.hash !== nextHash) {
-        globalThis.history.replaceState(null, "", `${base}${nextHash}`);
-      }
-    }
+  function decoderBlocked() {
+    return Boolean(state.activeOp || state.busy || state.serialBusy || state.framBusy || state.mapStopped);
   }
+  document.addEventListener("click", event => {
+    if (decoderBlocked() && event.target.closest('a[href^="./decoder.html"]')) event.preventDefault();
+  });
 
   function maybeScrollToBackupAnchor(hash = "") {
     const clean = String(hash || "").trim().toLowerCase();
@@ -1556,6 +1534,16 @@ function initFlashUi() {
       pills.appendChild(sp);
     }
     bar.append(title, pills);
+    try {
+      const href = decoderHref(catReport(rv));
+      if (href === decoderHref()) return;
+      const link = document.createElement("a");
+      link.href = href;
+      link.textContent = "Decode reported versions →";
+      bar.append(link);
+    } catch {
+      // ID alone isn't a version report.
+    }
   }
 
   function syncSelectedBoardArtifactUi() {
@@ -1772,6 +1760,7 @@ function initFlashUi() {
       state.buildInfo = null;
       $("build-code-display").textContent = `Custom (${e.message})`;
     }
+    $("link-decode-build").href = decoderHref({ code: state.buildInfo?.extendedCode || state.buildInfo?.code });
     return { activeIds, hasCustom };
   }
 
@@ -2054,18 +2043,16 @@ function initFlashUi() {
     $("chk-confirm-erase").disabled = state.serialBusy || !showConfirmation || !hasPreparedBoard;
     $("btn-diagnostics").disabled = Boolean(state.activeOp) || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
-    $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
+    $("fram-baud").disabled = locked || state.serialBusy;
     $("btn-fram-verify").disabled = !hasWebSerial || locked || state.serialBusy;
     $("btn-fram-capture").disabled = !hasWebSerial || locked || state.serialBusy || !catVerified();
     $("btn-fram-change-port").disabled = !hasWebSerial || locked || state.serialBusy;
-    $("btn-decode-cat").disabled = !hasWebSerial || locked || state.serialBusy;
-    $("btn-decode-change-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("btn-clear-log").disabled = locked;
     $("btn-dismiss-uncertain").disabled = locked;
     for (const t of BOARD_ORDER) {
       $(`target-${t}`).disabled = locked;
     }
-    $("tab-decode").disabled = locked;
+    for (const link of document.querySelectorAll('a[href^="./decoder.html"]')) link.inert = decoderBlocked();
 
     const btnState = resolveFlashButtonState(inputs);
     const btn = $("btn-run-flash");
@@ -2473,293 +2460,6 @@ function initFlashUi() {
     }
   }
 
-  // ── Version Decoder & "What's New For Me?" ─────────────────────────────────
-
-  function renderDecodedResult(decoded, manifestMods = []) {
-    state.lastDecoded = decoded;
-    $("decode-error").classList.add("hidden");
-    $("decode-result").classList.remove("hidden");
-    const lcdCodeEl = $("decode-lcd-code");
-    if (lcdCodeEl) {
-      const lcdText =
-        decoded.canonicalCode ||
-        (decoded.modIds && decoded.modIds.length > 0 ? "CUSTOM" : "V01-10");
-      lcdCodeEl.textContent = String(lcdText).slice(0, 14);
-    }
-
-    const whatsNew = computeWhatsNew({
-      decoded,
-      changelogIndex: state.changelogIndex,
-    });
-
-    const summaryEl = $("decode-summary");
-    summaryEl.replaceChildren();
-    const header = document.createElement("div");
-    const appendLabeledCode = (labelText, codeText, leadingSep) => {
-      if (leadingSep) header.append(document.createTextNode(" · "));
-      const strong = document.createElement("strong");
-      strong.textContent = labelText;
-      const code = document.createElement("code");
-      code.textContent = String(codeText);
-      header.append(strong, document.createTextNode(" "), code);
-    };
-    appendLabeledCode("Build Date:", decoded.date || "unknown", false);
-    if (decoded.canonicalCode) {
-      appendLabeledCode("Code:", decoded.canonicalCode, true);
-    }
-    if (decoded.commitSuffix) {
-      appendLabeledCode("Commit:", decoded.commitSuffix, true);
-    }
-    if (decoded.custom) {
-      header.append(document.createTextNode(" · "));
-      const badge = document.createElement("span");
-      badge.className = "flash-badge flash-badge-lab";
-      badge.textContent = "Includes custom patch";
-      header.appendChild(badge);
-    }
-    summaryEl.appendChild(header);
-
-    const chips = document.createElement("div");
-    chips.className = "flash-decode-chips";
-    const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
-    if (whatsNew.installedMods.length === 0 && !decoded.custom && unknownBits.length === 0) {
-      const sp = document.createElement("span");
-      sp.className = "fw-pill ok";
-      sp.textContent = decoded.baseVersionOnly
-        ? `Base V${decoded.baseVersionOnly} (no VS; code — stock or non-embedded)`
-        : "Stock Firmware (0 catalog mods)";
-      chips.appendChild(sp);
-    } else if (whatsNew.installedMods.length === 0 && decoded.custom) {
-      const sp = document.createElement("span");
-      sp.className = "fw-pill";
-      sp.textContent = "Custom patch(es) only (0 catalog mods)";
-      chips.appendChild(sp);
-    } else {
-      for (const mod of whatsNew.installedMods) {
-        const sp = document.createElement("span");
-        sp.className = "fw-pill ok";
-        sp.textContent = mod.shortName || mod.id;
-        chips.appendChild(sp);
-      }
-    }
-    if (unknownBits.length > 0) {
-      const sp = document.createElement("span");
-      sp.className = "fw-pill";
-      sp.textContent = `Unrecognized catalog bit(s): ${unknownBits.join(", ")}`;
-      chips.appendChild(sp);
-    }
-    summaryEl.appendChild(chips);
-    if (whatsNew.installedMods.length) {
-      const note = document.createElement("p");
-      note.className = "small muted";
-      note.textContent = "A code identifies mod IDs, not exact files. Compare manifest SHA-256 values before using radio test results.";
-      summaryEl.appendChild(note);
-    }
-
-    $("btn-decode-apply").disabled = unknownBits.length > 0 || Boolean(decoded.baseVersionOnly);
-    const simIds = canonicalOrderPatchIds(decoded.modIds || [], { includeNonSimulatable: false });
-    const simLink = $("link-decode-sim");
-    if ((decoded.modIds || []).length > 0 && simIds.length === 0) {
-      simLink.removeAttribute("href");
-      simLink.setAttribute("aria-disabled", "true");
-      simLink.classList.add("is-disabled");
-      simLink.textContent = "Not Simulated (DSP-only)";
-    } else {
-      simLink.href =
-        simIds.length > 0
-          ? `./simulator.html?mods=${encodeURIComponent(simIds.join(","))}`
-          : "./simulator.html?preset=stock";
-      simLink.removeAttribute("aria-disabled");
-      simLink.classList.remove("is-disabled");
-      simLink.textContent =
-        simIds.length < (decoded.modIds || []).length
-          ? `Simulate ${simIds.length} of ${decoded.modIds.length} (DSP omitted) →`
-          : "Simulate Stack →";
-    }
-
-    const wnEl = $("decode-whats-new");
-    wnEl.replaceChildren();
-
-    const renderGroup = (title, items, emptyMsg) => {
-      const box = document.createElement("div");
-      box.className = "flash-wn-group";
-      const h = document.createElement("h4");
-      h.textContent = title;
-      box.appendChild(h);
-      if (items.length === 0) {
-        const p = document.createElement("div");
-        p.className = "small muted";
-        p.textContent = emptyMsg;
-        box.appendChild(p);
-      } else {
-        const ul = document.createElement("ul");
-        ul.className = "flash-wn-list";
-        for (const text of items) {
-          const li = document.createElement("li");
-          li.textContent = text;
-          ul.appendChild(li);
-        }
-        box.appendChild(ul);
-      }
-      wnEl.appendChild(box);
-    };
-
-    // Never trust the status copied into an old manifest or infer a radio
-    // result from the build code. The same bit can describe different files.
-    const observations = [];
-    for (const { id, patchSha256 } of manifestMods) {
-      const result = patchEvidence(id, patchSha256);
-      const note = result.radioNote || result.hardwareWarning;
-      if (note) observations.push(`${id} · ${result.statusLabel}: ${note}`);
-    }
-    if (observations.length) {
-      renderGroup("Radio observations for matching patch files (not a stack test)", observations);
-    }
-    renderGroup(
-      "Updates to your installed mods",
-      whatsNew.updatesAfterDate.map((e) => `[${e.date} · ${e.section}] ${e.summary}`),
-      "No newer changelog entries for your installed mods after this build date."
-    );
-    if (whatsNew.sameDayUpdates.length > 0) {
-      renderGroup(
-        `Also landed on ${decoded.date} (same day as your build)`,
-        whatsNew.sameDayUpdates.map((e) => `[${e.section}] ${e.summary}`),
-        ""
-      );
-    }
-    renderGroup(
-      "New mods available since your build",
-      whatsNew.newMods.map(
-        (m) =>
-          `${m.shortName} (${m.addedDate})` +
-          (m.conflictsWith.length > 0 ? ` — conflicts with ${m.conflictsWith.join(", ")}` : "")
-      ),
-      "You already have all recently added catalog mods."
-    );
-  }
-
-  function clearDecodeResultWithError(msg) {
-    state.lastDecoded = null;
-    $("decode-lcd-code").textContent = "—";
-    $("decode-lcd-dsp").textContent = "—";
-    $("decode-lcd-panel").textContent = "—";
-    $("decode-result").classList.add("hidden");
-    $("decode-error").textContent = msg;
-    $("decode-error").classList.remove("hidden");
-  }
-
-  function decodeUserInput(rawInput, { keepBoardLcd = false } = {}) {
-    const raw = String(rawInput || "").trim();
-    $("decode-error").classList.add("hidden");
-    if (!keepBoardLcd) {
-      $("decode-lcd-dsp").textContent = "—";
-      $("decode-lcd-panel").textContent = "—";
-    }
-    try {
-      if (!raw) throw new Error("Enter a Menu 18-01 code, flash.html URL, or VS; reply");
-      if (raw.startsWith("VS") || raw === "?;") {
-        const vs = parseVsReply(raw);
-        if (!vs.supported) {
-          throw new Error("Radio returned ?; — appears to be stock or a build without VS; embedding.");
-        }
-        renderDecodedResult({
-          date: vs.date,
-          modIds: vs.modIds,
-          custom: vs.custom,
-          unknownBits: vs.unknownBits || [],
-          canonicalCode: vs.code,
-          commitSuffix: vs.commit,
-        });
-        return;
-      }
-      if (/^https?:\/\//i.test(raw) || raw.startsWith("?")) {
-        const search = raw.startsWith("?") ? raw : new URL(raw).search;
-        const parsed = parseFlashPageQuery(search);
-        if (parsed.queryError) {
-          throw new Error(parsed.queryError);
-        }
-        renderDecodedResult({
-          date: parsed.decodedFromUrl?.date || todayIsoLocal(),
-          modIds: Array.from(parsed.selectedIds),
-          custom: Boolean(parsed.decodedFromUrl?.custom),
-          unknownBits: parsed.decodedFromUrl?.unknownBits || [],
-          canonicalCode: parsed.decodedFromUrl?.canonicalCode || "",
-          commitSuffix: parsed.decodedFromUrl?.commitSuffix || "",
-          target: new URLSearchParams(search).has("target") ? parsed.target : null,
-        });
-        return;
-      }
-      const decoded = decodeBuildCode(raw);
-      renderDecodedResult(decoded);
-    } catch (err) {
-      clearDecodeResultWithError(err.message || String(err));
-    }
-  }
-
-  async function readVersionFromRadioCat() {
-    if (!hasWebSerial) {
-      clearDecodeResultWithError("WebSerial is required to query the radio over CAT.");
-      return;
-    }
-    if (state.activeOp || state.serialBusy) return;
-    $("decode-error").classList.add("hidden");
-    state.serialBusy = true;
-    updateActionControls();
-    try {
-      const port = state.port || (await navigator.serial.requestPort());
-      setSelectedPort(port);
-      const baud = Number($("decode-baud").value) || Number($("fram-baud").value) || 38400;
-      const transport = new WebSerialCatTransport(port, { stopBits: 2 });
-      await transport.open(baud);
-      try {
-        const snap = await queryRadioVersionsOverCat(transport, { timeoutMs: 1200 });
-        if (!snap.vsReply && !snap.ver && !snap.idReply) {
-          throw new Error("No CAT reply (confirm normal mode, PGM RIGHT, and CAT baud matching Menu 05-06)");
-        }
-        state.radioVersions = mergeRadioVersionsSnapshot(state.radioVersions, snap);
-        renderRadioSnapshotBar();
-        renderPreparedArtifact();
-        if (snap.ver) {
-          $("decode-lcd-dsp").textContent = `V${snap.ver.dsp}`;
-          $("decode-lcd-panel").textContent = `V${snap.ver.panel}`;
-        } else {
-          $("decode-lcd-dsp").textContent = "—";
-          $("decode-lcd-panel").textContent = "—";
-        }
-        if (snap.vsReply) {
-          const parsed = parseVsReply(snap.vsReply);
-          if (parsed.supported) {
-            $("decode-input").value = snap.vsReply;
-            decodeUserInput(snap.vsReply, { keepBoardLcd: Boolean(snap.ver) });
-            return;
-          }
-        }
-        if (snap.ver) {
-          $("decode-input").value = snap.ver.raw;
-          renderDecodedResult({
-            date: "unknown",
-            modIds: [],
-            custom: false,
-            baseVersionOnly: snap.ver.main,
-            canonicalCode: `V${snap.ver.main}`,
-            commitSuffix: "",
-          });
-          return;
-        }
-        clearDecodeResultWithError(
-          `Radio replied (${snap.idReply || "CAT active"}) without VS; or VER version info. Check Menu 18-01 MAIN manually and enter the code below.`
-        );
-      } finally {
-        await transport.close();
-      }
-    } catch (err) {
-      clearDecodeResultWithError(err.message || String(err));
-    } finally {
-      state.serialBusy = false;
-      updateActionControls();
-    }
-  }
-
   // ── Serial Port & Flashing Execution ───────────────────────────────────────
 
   function renderPortStatus() {
@@ -3053,13 +2753,8 @@ function initFlashUi() {
     $("btn-select-port").disabled = true;
     $("btn-fram-capture").disabled = true;
     $("btn-fram-change-port").disabled = true;
-    $("btn-decode-cat").disabled = true;
-    $("btn-decode-change-port").disabled = true;
   }
 
-  for (const tabName of TAB_NAMES) {
-    $(`tab-${tabName}`).addEventListener("click", () => setActiveTab(tabName));
-  }
   for (const id of ["setup-verify", "live-verify"]) {
     $(id).addEventListener("click", () => {
       const verify = $("btn-fram-verify");
@@ -3075,14 +2770,7 @@ function initFlashUi() {
       resetCat("USB disconnected. CAT verification and write choices cleared.");
     });
   }
-  $("fram-baud").addEventListener("change", () => {
-    resetCat();
-    $("decode-baud").value = $("fram-baud").value;
-  });
-  $("decode-baud").addEventListener("change", () => {
-    $("fram-baud").value = $("decode-baud").value;
-    resetCat();
-  });
+  $("fram-baud").addEventListener("change", () => resetCat());
   globalThis.addEventListener?.("pagehide", () => {
     // Cancel a pending dispatch, never interrupt an already running writer.
     state.writeIntent = null;
@@ -3103,7 +2791,8 @@ function initFlashUi() {
   });
   globalThis.addEventListener?.("hashchange", () => {
     const h = globalThis.location?.hash || "";
-    setActiveTab(resolveInitialFlashTab(h), { syncHash: false });
+    const href = legacyDecoderHref(h, location.search);
+    if (href && !decoderBlocked()) location.replace(href);
     maybeScrollToBackupAnchor(h);
   });
 
@@ -3391,7 +3080,6 @@ function initFlashUi() {
 
   $("btn-select-port").addEventListener("click", pickNewPort);
   $("btn-fram-change-port").addEventListener("click", pickNewPort);
-  $("btn-decode-change-port").addEventListener("click", pickNewPort);
 
   $("chk-dry-run").addEventListener("change", () => {
     if (state.activeOp) return;
@@ -3454,68 +3142,9 @@ function initFlashUi() {
   $("btn-fram-capture").addEventListener("click", runFramBackup);
   $("btn-fram-cancel").addEventListener("click", () => state.framAbort?.abort());
 
-  $("btn-decode-code").addEventListener("click", () => decodeUserInput($("decode-input").value));
-  $("decode-input").addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") decodeUserInput($("decode-input").value);
-  });
-  $("btn-decode-cat").addEventListener("click", readVersionFromRadioCat);
-  $("btn-decode-manifest").addEventListener("click", () => $("decode-manifest-input").click());
-  $("decode-manifest-input").addEventListener("change", async (ev) => {
-    const f = ev.target.files?.[0];
-    if (!f) return;
-    try {
-      const parsed = JSON.parse(await f.text());
-      if (!parsed || typeof parsed !== "object" || parsed.schemaVersion == null) {
-        throw new Error("Missing manifest schemaVersion");
-      }
-      if (parsed.bundleKind === "backup-only") {
-        throw new Error("This manifest is from a backup-only ZIP (no firmware build was prepared).");
-      }
-      const modIds = Array.isArray(parsed.mods)
-        ? parsed.mods.map((m) => (typeof m === "string" ? m : m.id))
-        : [];
-      renderDecodedResult({
-        date: parsed.buildDate || "unknown",
-        modIds,
-        custom: Boolean(parsed.customPatchesIncluded),
-        canonicalCode: parsed.buildCode || "",
-        commitSuffix: "",
-      }, Array.isArray(parsed.mods) ? parsed.mods : []);
-    } catch (err) {
-      clearDecodeResultWithError(`Invalid manifest JSON: ${err.message}`);
-    }
-    ev.target.value = "";
-  });
-  $("btn-decode-apply").addEventListener("click", () => {
-    if (state.activeOp || !state.lastDecoded || state.lastDecoded.baseVersionOnly) return;
-    if ((state.lastDecoded.unknownBits || []).length > 0) return;
-    state.queryError = "";
-    state.customUploadError = "";
-    state.manualTargetOverride = Boolean(state.lastDecoded.target);
-    if (state.manualTargetOverride) state.target = state.lastDecoded.target;
-    const hasCustom = Boolean(state.lastDecoded.custom);
-    // Applying a decoded recipe replaces prior custom uploads when the decoded recipe has no custom flag.
-    if (!hasCustom) {
-      state.customPatches = [];
-    }
-    if (state.lastDecoded.modIds.length === 0 && !hasCustom) {
-      state.mode = "stock";
-      state.selectedIds = new Set();
-      state.missingCustomPatch = false;
-    } else {
-      state.mode = "patched";
-      state.selectionNote = BUILD_CODE_NOTE;
-      state.selectedIds = new Set(state.lastDecoded.modIds.filter((id) => Boolean(PATCH_BY_ID[id])));
-      state.missingCustomPatch = hasCustom && state.customPatches.length === 0;
-    }
-    renderAllPreparation();
-    setActiveTab("flash");
-  });
-
   // ── Initial Hydration ──────────────────────────────────────────────────────
 
   (async () => {
-    setActiveTab(state.activeTab, { syncHash: false });
     maybeScrollToBackupAnchor(globalThis.location?.hash || "");
     renderUncertainWriteBanner();
     renderFirmwarePills();
@@ -3552,11 +3181,6 @@ function initFlashUi() {
       }
     } catch {
       /* Record only the catalog ref, not an unverified engine revision. */
-    }
-
-    if (initial.decodedFromUrl) {
-      $("decode-input").value = initial.decodedFromUrl.canonicalCode;
-      renderDecodedResult(initial.decodedFromUrl);
     }
   })();
 }

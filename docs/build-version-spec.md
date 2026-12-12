@@ -6,6 +6,15 @@ every new patched MAIN image, including custom builds. Look in Menu
 Stock restores stay byte-for-byte stock. A PANEL or DSP patch alone never
 adds a MAIN write, even when the whole stock ZIP is loaded.
 
+Open the [Version Decoder](https://ft891.n1rwj.com/decoder.html?code=0CC-000QW3)
+to look up a code and see what’s changed. After decoding or a read-only CAT
+check, copy the address bar. Only the normalized code (including an optional
+`%2BSSSS` suffix) and known `main`, `panel` and `dsp` labels travel with the
+link. [Base labels alone](https://ft891.n1rwj.com/decoder.html?main=01-10&panel=01-01&dsp=02-05)
+don’t establish stock firmware. Opening a report never connects to a radio.
+Load a manifest locally to compare exact patch evidence; the link doesn’t
+include it. Review the recipe in Web Flasher to choose files separately.
+
 The code identifies a date and catalog selection, not patch revisions,
 custom file contents, installed bytes or PANEL capabilities. Rebuilding a
 link uses today's files and date. Old `embed` parameters have no effect.
@@ -77,7 +86,7 @@ disambiguates multiple builds produced on the same `YYYY-MM-DD` date.
 
 ## 3. CAT `VS;` reply wire format
 
-To support **Fetch from Radio via CAT** in the [Version Decoder](https://ft891.n1rwj.com/flash.html#decode) with a bounded reply, the
+To support **Fetch from Radio via CAT** in the [Version Decoder](https://ft891.n1rwj.com/decoder.html) with a bounded reply, the
 on-radio build-version patch hooks the unused stock `VS` rejected stub in
 `cat_handler_table` (`0x193b4`) — deliberately avoiding `scope`'s `@0x192da` parser hook
 and leaving the stock handlers for `ID;`, `ID0891;` and `VERAH065H;` in place:

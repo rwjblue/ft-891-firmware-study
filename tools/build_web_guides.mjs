@@ -55,6 +55,7 @@ export function renderGuide(slug, markdown) {
       <div class="nav-links">
         <a href="./mods.html">Mods</a>
         <a href="./flash.html">Web Flasher</a>
+        <a href="./decoder.html">Version Decoder</a>
         <a href="./simulator.html">Simulator</a>
       </div>
     </div>

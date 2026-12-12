@@ -11,7 +11,7 @@
  * Clean-room MIT implementation.
  */
 
-import { sha256Hex } from "./patcher.js";
+import { sha256Hex } from "./sha256.js";
 
 export const FRAM_SIZE = 0x8000; // 32,768 bytes
 export const FRAM_PAIRS = FRAM_SIZE / 2; // 16,384 two-byte reads
