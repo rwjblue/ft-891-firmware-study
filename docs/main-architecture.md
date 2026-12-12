@@ -82,6 +82,11 @@ MAIN's SCI5 link (`0x21f64`–`0x26480`) is the exact mirror of PANEL's SCI4 pro
     - `0x71` (102 B): Version Info 4-line screen (`panel_build_version_info_screen` `0x25ee4` + BCD formatters `0x25f7e`/`0x25f86`, gated by `panel_special_mode_flags` `0xff2045` bit 1).
     - `0x72` (242 B): service alignment `ADJ` quick-list (`panel_build_service_adj_screen` `0x25cfa`).
     - `0x74` / `0x76` (3 B): LCD/LED hardware test (`panel_test_mode_flags` `0xff2033`) and `WRITE MODE` (`panel_special_mode_flags` `0xff2045`).
+
+### PANEL update bridge
+
+With no ready frame, stock MAIN's boot check can time out into the bridge even without a running PANEL application. See the [stock CPU regression and limits of recovery](recovery.md). This does not verify programming on hardware.
+
 - **PANEL firmware-update passthrough bridge (`panel_firmware_passthrough_bridge` `0x26310`):** Reconfigures SCI5 (`panel_sci5_passthrough_init` `0x26410`) and SCI4 (`cat_sci4_passthrough_init` `0x2644a`) to polled 8N2 (`BRR = 0x23`) and bidirectionally forwards raw bytes between the PC USB/CAT port and PANEL while servicing power/watchdog ticks.
 
 ## MAIN ↔ DSP command queue (SCI2)

@@ -115,6 +115,8 @@ Use [`mise run build-patch`](patch-specs.md#running-build-patch-public-vs-privat
 
 ### 6. Apply, stack, and bench-test via `891flash`
 
+First review the [bench prerequisites](bench-playbook.md) and [conditional MAIN/PANEL recovery paths](recovery.md). An updater handshake is not a recovery guarantee.
+
 Feed your local official Yaesu firmware and the built `.patch.json` (optionally stacked with other `891flash` patches) into `ft891patch` or the `891flash` browser app. `891flash` validates `base_sha256`, `expect` bytes, and region non-overlap before packing `.SFL` and flashing over USB CAT.
 
 Walk through `bench-card.md` on the physical radio. When behavior needs adjustment, edit the source in your patch repo, re-run host and simulator tests, rebuild `.patch.json`, and re-test.
