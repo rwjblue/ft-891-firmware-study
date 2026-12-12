@@ -2,7 +2,7 @@ address	size	kind	name	evidence	source	note
 0x118080a8		code	dsp_smeter_update	stock-binary	docs/dsp.md	Computes RX S-meter value into dsp_reg_smeter (0x1183204e) when MAIN polls opcode 0xa1.
 0x11809f80		code	dsp_tx_proc_meter_update	stock-binary	docs/dsp.md	Computes TX speech-processor COMP meter into dsp_reg_tx_comp_meter (0x11832056) when MAIN polls opcode 0xa5.
 0x1180eb20		code	dsp_uart0_cmd_task	stock-binary	docs/dsp.md	Main-loop UART0 protocol parser: handles 1-byte polls (0xa1/0xa2/0xa5/0xf0 -> [5,2]), 3-byte writes into dsp_reg_table with 0x06 ACK, and async 0xc7 DVS notifications.
-0x1180ef84		code	dsp_cmd_table_init	cpu	tools/check_dsp_command_table.py	Isolated C674x schedule: clears 538 bytes through 0x11832221 using dsp_memset and enables 53 of 128 slots. No UART parser, startup or interrupts in this run.
+0x1180ef84		code	dsp_cmd_table_init	cpu	tools/check_dsp_execution.py	Isolated C674x schedule: clears 538 bytes through 0x11832221 using dsp_memset and enables 53 of 128 slots. No UART parser, startup or interrupts in this run.
 0x1180f100		code	dsp_uart0_tx_drain	stock-binary	docs/dsp.md	Drains queued TX bytes from dsp_uart0_tx_buf into io_uart0_rbr_thr during THRE interrupts.
 0x1180f1e0		code	dsp_uart0_init	stock-binary	docs/dsp.md	Enables PSC0 LPSC 9, routes PINMUX3, and configures UART0 (0x01c42000) for 8N1 with divisor 0x012c.
 0x1180f254		code	dsp_uart0_ring_init	stock-binary	docs/dsp.md	Initializes 32-byte UART0 TX and RX ring buffers (filled with 0x5a) and enables UART0 RDA interrupt (IER=1).
@@ -68,7 +68,7 @@ address	size	kind	name	evidence	source	note
 0x118320ec	2	ram	dsp_reg_scope_gain	stock-binary	docs/dsp.md	Opcode 0x70 register: spectrum scope gain/attenuation.
 0x118320ee	2	ram	dsp_reg_nb_cfg	stock-binary	docs/dsp.md	Opcode 0x71 register: Noise Blanker enable/width config.
 0x118320f0	2	ram	dsp_reg_nb_level	stock-binary	docs/dsp.md	Opcode 0x72 register: Noise Blanker level.
-0x1183210c	256	ram	dsp_reg_valid_mask	cpu	tools/check_dsp_command_table.py	All 128 initialized halfwords match mock write acceptance. Receiver check at 0x1180eba8, conditional store at 0x1180ebd4 and ACK at 0x1180ebe0 remain static findings.
+0x1183210c	256	ram	dsp_reg_valid_mask	cpu	tools/check_dsp_execution.py	All 128 initialized halfwords match mock write acceptance. Receiver check at 0x1180eba8, conditional store at 0x1180ebd4 and ACK at 0x1180ebe0 remain static findings.
 0x1183220c	2	ram	dsp_link_ready	stock-binary	docs/dsp.md	Set to 1 after startup countdown or first 0xf0 version poll; gates non-0xf0 UART0 replies.
 0x11833218	2	ram	dsp_uart0_ier_shadow	stock-binary	docs/dsp.md	Shadow copy of io_uart0_ier (1=RX only, 3=RX+TX).
 0x1183321a	2	ram	dsp_uart0_tx_head	stock-binary	docs/dsp.md	UART0 TX ring buffer read index (0..31).

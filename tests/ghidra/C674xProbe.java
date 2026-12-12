@@ -1,5 +1,6 @@
-// Isolated DSP 02-05 command-table initialization. Run via tools.check_dsp_command_table.
+// Isolated DSP 02-05 routines. Run via tools.check_dsp_execution.
 // @category FT891Study
+import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -20,7 +21,8 @@ import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.symbol.SourceType;
 
-public class C674xCommandTable extends GhidraScript {
+public class C674xProbe extends GhidraScript {
+    private static final int DOWN = 0x1180c1d0, UP = 0x1180c208;
     private static final int ENTRY = 0x1180ef84, MEMSET = 0x11816780, RESUME = 0x1180efa4;
     private static final int TABLE = 0x11832008, MASK = 0x1183210c, SIZE = 538;
     private static final int SP = 0x11835d20, RETURN = 0x11800000;
@@ -33,6 +35,18 @@ public class C674xCommandTable extends GhidraScript {
             !args[0].equals(currentProgram.getExecutableSHA256())) {
             throw new IllegalStateException("Expected verified DSP 02-05 L2 import");
         }
+        var result = new ByteArrayOutputStream();
+        result.writeBytes(commandMask());
+        var down = compileEdge(DOWN, UP);
+        var up = compileEdge(UP, 0x1180c240);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            executeEdge(down, 0, seed, result);
+            for (int n : new int[]{2, 4, 6}) executeEdge(up, n, seed, result);
+        }
+        Files.write(Path.of(args[1]), result.toByteArray());
+    }
+
+    private byte[] commandMask() throws Exception {
         // One disposable schedule owner for the two code spans. The exact compiler
         // follows CALLP and the software loop without flushing the helper's pipeline.
         // This isolated invocation starts drained with no preceding E1 writes; it
@@ -50,12 +64,60 @@ public class C674xCommandTable extends GhidraScript {
         if (!Arrays.equals(mask, execute(schedule, 0x5a5a5a5a))) {
             throw new IllegalStateException("Mask depends on incoming scratch registers");
         }
-        Files.write(Path.of(args[1]), mask);
+        return mask;
     }
 
-    private byte[] execute(C6000PipelineCompiler.Result schedule, int seed) throws Exception {
-        // No RAM is imported into executor state, not even zero-filled L2 gaps.
+    private C6000PipelineCompiler.Result compileEdge(int first, int end) throws Exception {
+        var body = new AddressSet(toAddr(first), toAddr(end - 1));
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var owner = currentProgram.getFunctionManager().createFunction(
+            first == DOWN ? "cw_key_down" : "cw_key_up", toAddr(first), body, SourceType.USER_DEFINED);
+        var compiler = new C6000PipelineCompiler(currentProgram, owner, Set.of());
+        // Each invocation starts drained, with no incoming E1 writes. Both
+        // leaves still have four pending stores when the return lands.
+        var tail = new C6000PipelineCompiler.StoreTailContract(2,
+            "Isolated leaf: no caller, interrupt or observer issues during two idle advances");
+        var schedule = compiler.compileStoreTail(tail).schedule();
+        if (!schedule.covered().hasSameAddresses(body)) throw new IllegalStateException("Bad scope");
+        return schedule;
+    }
+
+    private void executeEdge(C6000PipelineCompiler.Result schedule, int releaseCount, int seed,
+            ByteArrayOutputStream result) throws Exception {
         var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        // Only key-up reads RAM: the configured subdivision count, not a
+        // curve or a predicted gain. Leave all five destination fields absent.
+        if (releaseCount != 0) state.setShort(toAddr(0x11831a90), (short)releaseCount);
+        writes.clear();
+        var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
+        int idle = 0;
+        for (int i = 0; !frame.isFinished() && i < 2000; i++) {
+            long pc = schedule.cycleStarts().getOrDefault(frame.index(), -1L);
+            if (pc == C6000PipelineCompiler.POST_RETURN_IDLE_PC) {
+                if (writes.getNumAddresses() != (idle == 0 ? 2 : 6)) {
+                    throw new IllegalStateException("Unexpected store retirement");
+                }
+                idle++;
+            }
+            cpu.step(frame, library);
+        }
+        var expected = new AddressSet(toAddr(0x11831a80), toAddr(0x11831a81));
+        expected.add(toAddr(0x11831a92), toAddr(0x11831a97));
+        expected.add(toAddr(0x11831a9a), toAddr(0x11831a9d));
+        if (idle != 2 || !writes.hasSameAddresses(expected) || !frame.isBranch() ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN) {
+            throw new IllegalStateException("Incomplete CW transition or unexpected writes");
+        }
+        for (var range : expected) {
+            result.writeBytes(state.inspectConcrete(range.getMinAddress(), (int)range.getLength()));
+        }
+    }
+
+    private BytesPcodeExecutorState initialState(int seed, AddressSet writes) {
+        // No RAM is imported into executor state, not even zero-filled L2 gaps.
         var state = new BytesPcodeExecutorState(currentProgram.getLanguage(), new PcodeStateCallbacks() {
             @Override
             public <A, T> AddressSetView readUninitialized(PcodeExecutorStatePiece<A, T> piece,
@@ -78,11 +140,17 @@ public class C674xCommandTable extends GhidraScript {
         for (String name : List.of("AMR", "ILC", "RILC", "TSR")) {
             state.setInt(currentProgram.getRegister(name).getAddress(), 0);
         }
+        state.setInt(currentProgram.getRegister("B3").getAddress(), RETURN);
+        state.setInt(currentProgram.getRegister("B15").getAddress(), SP);
+        state.setInt(currentProgram.getRegister("B14").getAddress(), 0x11835d28);
+        return state;
+    }
+
+    private byte[] execute(C6000PipelineCompiler.Result schedule, int seed) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
         var link = currentProgram.getRegister("B3").getAddress();
         var stack = currentProgram.getRegister("B15").getAddress();
-        state.setInt(link, RETURN);
-        state.setInt(stack, SP);
-        state.setInt(currentProgram.getRegister("B14").getAddress(), 0x11835d28);
 
         var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
         var library = PcodeUseropLibrary.<byte[]>nil();

@@ -1,11 +1,12 @@
-"""Compare isolated C674x command-table initialization with the DSP mock.
+"""Compare isolated C674x write-mask initialization and CW key transitions.
 
-Optional private check: mise exec -- python -m tools.check_dsp_command_table /path/to/AH065_V0205.bin
+Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
 
 import argparse
 import hashlib
 import os
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -45,6 +46,16 @@ def compare_masks(actual, model):
     return sum(actual)
 
 
+def check_edges(actual):
+    # Index, substep, linear gain, active, direction. Only the predictor's
+    # initial conditions are under test here, not the generated samples.
+    fields = struct.Struct("<HHfHH")
+    down = fields.pack(0, 0, 0.0, 1, 1)
+    up = b"".join(fields.pack(94, n, 1.0, 1, 0) for n in (2, 4, 6))
+    if actual != (down + up) * 2:
+        raise ValueError("unexpected CW edge state or incomplete probe result")
+
+
 def check(image):
     image = image.resolve(strict=True)
     # The script also verifies the BinaryLoader digest against these checked bytes.
@@ -52,16 +63,16 @@ def check(image):
     temp = localfiles.private_parent(Path(tempfile.gettempdir()))
     with tempfile.TemporaryDirectory(prefix="ft891-dsp-", dir=temp) as tmp:
         work = Path(tmp)
-        result = work / "mask"
+        result = work / "result"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
-        # saved project is needed for the two-span packet schedule.
+        # saved project is needed for an isolated packet schedule.
         subprocess.run(
             [
                 ghidraproject.headless(),
                 work,
-                "CommandTable",
+                "DspProbe",
                 "-import",
                 image,
                 "-loader",
@@ -78,7 +89,7 @@ def check(image):
                 "-scriptPath",
                 SCRIPTS,
                 "-postScript",
-                "C674xCommandTable.java",
+                "C674xProbe.java",
                 digest,
                 result,
                 "-deleteProject",
@@ -92,7 +103,9 @@ def check(image):
         # Headless may return zero after a script exception.
         if not result.is_file():
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
-        return compare_masks(result.read_bytes(), model_mask(work))
+        data = result.read_bytes()
+        check_edges(data[128:])
+        return compare_masks(data[:128], model_mask(work))
 
 
 def main():
@@ -103,6 +116,7 @@ def main():
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         cli.error(str(error))
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
+    print("DSP 02-05 0x1180c1d0/0x1180c208: 4/4 key edges match (2 seeds, 5 fields)")
 
 
 if __name__ == "__main__":
