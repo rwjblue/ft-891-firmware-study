@@ -48,7 +48,7 @@ address	size	kind	name	evidence	source	note
 0x118320b8	2	ram	dsp_reg_tx_proc_level	stock-binary	docs/dsp.md	Opcode 0x56 register: TX speech processor level.
 0x118320ba	2	ram	dsp_reg_fm_tx_ctcss	stock-binary	docs/dsp.md	Opcode 0x57 register: FM TX CTCSS subtone selector read by dsp_fm_tx_ctcss_gen (0x11816014).
 0x118320bc	2	ram	dsp_reg_fm_tx_dev	stock-binary	docs/dsp.md	Opcode 0x58 register: FM TX deviation scale read by dsp_tx_mod_fm_run (0x118120cc).
-0x118320be	2	ram	dsp_reg_tx_if_shift	stock-binary	docs/dsp.md	Opcode 0x59 register: TX IF shift / BFO offset.
+0x118320be	2	ram	dsp_reg_tx_if_shift	cpu	tools/check_dsp_execution.py	Opcode 0x59: signed TX IF shift. SSB setup substitutes -150 for zero; CW setup uses zero as supplied.
 0x118320c0	2	ram	dsp_reg_cw_wave_shape	cpu	tools/check_dsp_execution.py	CW TX wave shape (opcode 0x5a). Setup and all 16 ordered pairs of values 1 through 4 checked at the first block boundary on both attack and release.
 0x118320c2	2	ram	dsp_reg_tx_tone	stock-binary	docs/dsp.md	Opcode 0x5b register: TX tone parameter.
 0x118320c4	2	ram	dsp_reg_tx_eq1_freq	stock-binary	docs/dsp.md	Opcode 0x5c register: TX parametric EQ band 1 frequency / enable.

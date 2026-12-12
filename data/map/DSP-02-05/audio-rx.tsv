@@ -49,7 +49,7 @@ address	size	kind	name	evidence	source	note
 0x11811e8c		code	dsp_contour_run	stock-binary	docs/dsp.md	Top-level RX Contour runner called by dsp_af_filter_chain_run.
 0x11813140		code	dsp_af_stage_buf_clear	cpu	tools/check_dsp_execution.py	Clears the full 128-byte TX passband history at 0x11831580 in ascending byte order during AF resampler reset.
 0x11813440		code	dsp_rx_demod_init	stock-binary	docs/dsp.md	Boot-time RX demodulator initializer: sets dsp_rx_demod_last_mode = 0xff and dsp_rx_demod_dirty = 1.
-0x11813450		code	dsp_rx_demod_mark_dirty	stock-binary	docs/dsp.md	Sets dsp_rx_demod_dirty = 1 on TX -> RX transition so the next dsp_rx_demod_run re-initializes demodulator state.
+0x11813450		code	dsp_rx_demod_mark_dirty	cpu	tools/check_dsp_execution.py	The RX switch target writes the 16-bit value 1 at 0x11835eca with no other data accesses.
 0x11813460		code	dsp_rx_demod_run	stock-binary	docs/dsp.md	Mode-dispatched RX demodulator runner called by dsp_main_process_task: selects AM, FM, or SSB/CW/RTTY/DATA demodulator and applies mode gain.
 0x11815600		code	dsp_rx_demod_am_init	stock-binary	docs/dsp.md	Initializes AM demodulator state (0x118333b8).
 0x1181562c		code	dsp_rx_demod_am_run	stock-binary	docs/dsp.md	AM envelope/quadrature demodulator called by dsp_rx_demod_run for mode 5.
@@ -61,4 +61,4 @@ address	size	kind	name	evidence	source	note
 0x11832fa8	136	ram	dsp_agc_state	stock-binary	docs/dsp.md	0x88-byte RX AGC state struct zeroed by dsp_agc_init.
 0x11835e0a	2	ram	dsp_cw_zerobeat_busy	stock-binary	docs/dsp.md	Near-data (B14 + 0xe2) busy flag set while dsp_cw_zerobeat_fft_run executes (checked by dsp_rx_if_filter_run).
 0x11835ec8	2	ram	dsp_rx_demod_last_mode	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a0) cached RX mode tracked by dsp_rx_demod_run.
-0x11835eca	2	ram	dsp_rx_demod_dirty	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a2) re-init flag set on boot, TX -> RX switch, or RX mode change.
+0x11835eca	2	ram	dsp_rx_demod_dirty	cpu	tools/check_dsp_execution.py	RX demodulator re-init flag. dsp_rx_demod_mark_dirty stores 1 here without reading the old value.

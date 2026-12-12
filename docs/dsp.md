@@ -690,6 +690,51 @@ The first 14 RX blocks consume the remainder and the 15th reads samples.
 This isolates the TX reload from the independent key-level reload below.
 The two schedules share RAM, not a continuous ISR or physical GPIO timing.
 
+### Executing baseband reset and TX oscillator setup
+
+The [stock probe](../tests/ghidra/C674xProbe.java) runs three more
+[switch targets](#executing-the-txrx-switch-check) in isolation. It checks
+ordered data accesses, the stack pointer and return link under two register
+seeds. These are separate calls, not a continuous switch or INT5 trace.
+
+- **Both directions:** `dsp_tx_baseband_init` (`0x1180b840`) clears two
+  adjacent 256-byte arrays at `0x11832230` and `0x11832330` with 64
+  interleaved doubleword stores. It then clears five words at offsets
+  `0x20, 0x18, 0x08, 0x28, 0x04` from B14 (`0x11835d28`), followed by
+  halfwords at offsets 2 and 0. It does **not** clear the entire near-data
+  block. For example, offsets `0x0c` through `0x17` receive no stores.
+- **RX:** `dsp_rx_demod_mark_dirty` (`0x11813450`) writes the halfword 1
+  at `0x11835eca`. There are no other data accesses.
+- **TX:** `dsp_tx_mod_reset` (`0x11815b80`) saves the return link, writes
+  the halfword 1 at `0x11835ecc`, runs the stock SSB initializer and
+  reloads the link. Even with incoming A4 = 1, the result matches direct
+  SSB setup with A4 = 0, including a sideband sign of −1.
+
+**A zero TX IF shift has different meanings in SSB and CW.** The
+[access model](../tools/dsp_mod_model.py) checks the wrapper above and
+both standalone initializers against 15 supplied signed `0x59` values
+at `0x118320be`, including both halfword limits. These controls are not
+claims about the range of settings MAIN sends.
+
+| Initializer | Cached halfword | Carrier offset | Phase calculation input |
+| --- | --- | --- | --- |
+| SSB `0x118126c8` | `0x11835ddc`: shift, or −150 for zero | 10 × cached value | 24000 + offset |
+| CW `0x11816400` | `0x11835e80`: shift, including zero | 10 × cached value | 24000 − offset |
+
+Each cache write is **two bytes**, not four. SSB reads a nonzero command
+twice and zero once. Zero and explicit −150 produce identical final SSB
+state, but the carrier store falls on opposite sides of the first state
+clear. Direct SSB setup stores −1.0 for A4 = 0 and +1.0 for 1, −1 and
+`0x10000`; this sign does not change the phase increment. Both SSB phases
+and 16 bytes of working state are cleared. CW clears its single phase.
+
+For either initializer, multiply the last column by `f32(1 / 96000)`,
+round to binary32, double, then multiply by `f32(π)` and round again.
+Dividing by 96000 instead of multiplying by the rounded reciprocal changes
+the result at an input of 23300. The constants do not establish a physical
+sample rate. The probe allows two idle advances to retire pending stores
+on isolated leaf returns; it does not run the oscillator sample loops.
+
 ### Executing TX passband setup and the shared AF resets
 
 The first four TX targets above also run as **separate stock routines**

@@ -32,7 +32,7 @@ address	size	kind	name	evidence	source	note
 0x11817280		code	dsp_pinmux_spi1_init	cpu	tools/check_dsp_execution.py	Selects SPI1_SOMI, SPI1_CLK and SPI1_SCS[0] via PINMUX5; checked through dsp_spi1_init.
 0x11817360		code	c6xabi_pop_rts	stock-binary	docs/dsp.md	TI CGT -ms out-of-line epilog helper (44 indexed callers): restores B3:B2, A11:A10, B11:B10, A13:A12, B13:B12, A15:A14, B14 and returns via B3.
 0x11817380		code	c6xabi_push_rts	stock-binary	docs/dsp.md	TI CGT -ms out-of-line prolog helper (45 indexed callers via CALLP ..., A3): saves B14, A15:A14, B13:B12, A13:A12, B11:B10, A11:A10, B3:B2 and returns via B.S2 A3.
-0x11835d28	2	ram	dsp_near_data_base	stock-binary	docs/dsp.md	TI C6000 near-data pointer (DP / B14) initialized once in dsp_entry_c_int00 (0x11816f0c..0x11816f10); also holds a 16-bit TX baseband state slot cleared in dsp_tx_baseband_init.
+0x11835d28	2	ram	dsp_near_data_base	cpu	tools/check_dsp_execution.py	Address loaded into B14 (DP) at startup. The last store in TX baseband init clears the halfword at DP, not the pointer register.
 0x11835db0	4	ram	dsp_mcasp0_no_data_count	cpu	tools/check_dsp_execution.py	INT8 increments only if both RDATA and XDATA are clear. With XDATA alone it writes the same value. With RDATA it skips this word.
 0x11835db4	4	ram	dsp_mcasp0_rx_stat_last	cpu	tools/check_dsp_execution.py	INT8 stores RSTAT here before reading XSTAT, then tests bit 5 of the saved word.
 0x11835db8	4	ram	dsp_mcasp0_tx_stat_last	cpu	tools/check_dsp_execution.py	INT8 saves the entire XSTAT word before updating the no-data count or clearing event 0x3d.

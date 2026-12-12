@@ -1,15 +1,15 @@
 address	size	kind	name	evidence	source	note
-0x11835d2a	2	ram	dsp_tx_baseband_ring_idx	stock-binary	docs/dsp.md	64-sample circular ring index (& 0x3f) into 0x11832330 used in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x02).
-0x11835d2c	4	ram	dsp_tx_baseband_rms_acc_a	stock-binary	docs/dsp.md	Running float TX baseband level accumulator A updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x04).
-0x11835d30	4	ram	dsp_tx_baseband_rms_acc_b	stock-binary	docs/dsp.md	Running float TX baseband level accumulator B updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x08).
+0x11835d2a	2	ram	dsp_tx_baseband_ring_idx	cpu	tools/check_dsp_execution.py	TX baseband ring index (& 0x3f) into 0x11832330. Reset clears this halfword just before the halfword at DP (B14 + 0x02).
+0x11835d2c	4	ram	dsp_tx_baseband_rms_acc_a	cpu	tools/check_dsp_execution.py	TX baseband level accumulator A, cleared after the gain and before the ring index (B14 + 0x04).
+0x11835d30	4	ram	dsp_tx_baseband_rms_acc_b	cpu	tools/check_dsp_execution.py	TX baseband level accumulator B, cleared before the gain and accumulator A (B14 + 0x08).
 0x11835d34	4	ram	dsp_tx_baseband_level_prev	stock-binary	docs/dsp.md	Latched previous float TX baseband level copied from dsp_tx_baseband_rms_acc_a in dsp_tx_baseband_run (B14 + 0x0c).
 0x11835d38	4	ram	dsp_tx_baseband_gain_cur	stock-binary	docs/dsp.md	Current float TX baseband gain updated in dsp_tx_baseband_run (B14 + 0x10).
 0x11835d3c	4	ram	dsp_tx_baseband_gain_ratio	stock-binary	docs/dsp.md	Float TX baseband gain ratio computed via c6xabi_divf_soft in dsp_tx_baseband_run (B14 + 0x14).
-0x11835d40	4	ram	dsp_tx_baseband_env_fast	stock-binary	docs/dsp.md	Fast float TX baseband envelope tracker updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x18).
+0x11835d40	4	ram	dsp_tx_baseband_env_fast	cpu	tools/check_dsp_execution.py	Fast TX baseband envelope tracker, cleared immediately after the slow tracker (B14 + 0x18).
 0x11835d44	4	ram	dsp_tx_baseband_rms_fast	stock-binary	docs/dsp.md	Fast float TX baseband RMS computed via c6xabi_sqrtf in dsp_tx_baseband_run (B14 + 0x1c).
-0x11835d48	4	ram	dsp_tx_baseband_env_slow	stock-binary	docs/dsp.md	Slow float TX baseband envelope tracker updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x20).
+0x11835d48	4	ram	dsp_tx_baseband_env_slow	cpu	tools/check_dsp_execution.py	Slow TX baseband envelope tracker. First near-data word cleared after the two TX baseband arrays (B14 + 0x20).
 0x11835d4c	4	ram	dsp_tx_baseband_rms_slow	stock-binary	docs/dsp.md	Slow float TX baseband RMS computed via c6xabi_sqrtf in dsp_tx_baseband_run (B14 + 0x24).
-0x11835d50	4	ram	dsp_tx_baseband_alc_gain	stock-binary	docs/dsp.md	Smoothed float TX baseband output ALC gain updated in dsp_tx_baseband_run (reset in dsp_tx_baseband_init; B14 + 0x28).
+0x11835d50	4	ram	dsp_tx_baseband_alc_gain	cpu	tools/check_dsp_execution.py	TX baseband output gain, cleared between the two accumulator stores (B14 + 0x28).
 0x11835d54	4	ram	dsp_edma_tx_dma_ptr	cpu	tools/check_dsp_execution.py	INT5 selects TX block 0x11825da0 when PaRAM1 SRC is below that address and 0x11825ca0 otherwise.
 0x11835d58	4	ram	dsp_edma_rx_dma_ptr	cpu	tools/check_dsp_execution.py	INT5 selects RX block 0x118262a0 when PaRAM0 DST is below that address and 0x118260a0 otherwise.
 0x11835d5c	4	ram	dsp_if_rx_stage_base_ptr	stock-binary	docs/dsp.md	Active IF RX staging half-buffer base pointer (0x118264a0 / 0x11826aa0) in dsp_isr_int5 (B14 + 0x34).
@@ -37,12 +37,12 @@ address	size	kind	name	evidence	source	note
 0x11835dd0	4	ram	dsp_tx_mod_fm_dev_gain	stock-binary	docs/dsp.md	Float FM TX deviation gain updated in dsp_tx_mod_fm_run (zeroed in dsp_tx_mod_fm_init; B14 + 0xa8).
 0x11835dd4	4	ram	dsp_tx_mod_fm_phase_inc	stock-binary	docs/dsp.md	Float FM TX NCO carrier phase increment updated in dsp_tx_mod_fm_run (zeroed in dsp_tx_mod_fm_init; B14 + 0xac).
 0x11835dd8	4	ram	dsp_tx_mod_fm_nco_phase	stock-binary	docs/dsp.md	Float FM TX NCO phase accumulator passed to dsp_nco_cos_step in dsp_tx_mod_fm_run (B14 + 0xb0).
-0x11835ddc	4	ram	dsp_tx_mod_ssb_cached_shift	stock-binary	docs/dsp.md	Cached dsp_reg_tx_if_shift value checked in dsp_tx_mod_ssb_run and updated in dsp_tx_mod_ssb_init (B14 + 0xb4).
-0x11835de0	4	ram	dsp_tx_mod_ssb_carrier_hz	stock-binary	docs/dsp.md	Float SSB TX carrier frequency computed in dsp_tx_mod_ssb_init and dsp_tx_mod_ssb_run (B14 + 0xb8).
-0x11835de4	4	ram	dsp_tx_mod_ssb_phase_inc	stock-binary	docs/dsp.md	Float SSB TX NCO carrier phase increment updated in dsp_tx_mod_ssb_init and dsp_tx_mod_ssb_run (B14 + 0xbc).
-0x11835de8	4	ram	dsp_tx_mod_ssb_nco_cos_phase	stock-binary	docs/dsp.md	Float SSB TX cosine NCO phase accumulator passed to dsp_nco_cos_step in dsp_tx_mod_ssb_run (B14 + 0xc0).
-0x11835dec	4	ram	dsp_tx_mod_ssb_nco_sin_phase	stock-binary	docs/dsp.md	Float SSB TX quadrature sine NCO phase accumulator zeroed in dsp_tx_mod_ssb_init and used in dsp_tx_mod_ssb_run (B14 + 0xc4).
-0x11835df0	4	ram	dsp_tx_mod_ssb_sideband_sign	stock-binary	docs/dsp.md	Float SSB TX sideband sign/gain factor set in dsp_tx_mod_ssb_init and applied in dsp_tx_mod_ssb_run (B14 + 0xc8).
+0x11835ddc	2	ram	dsp_tx_mod_ssb_cached_shift	cpu	tools/check_dsp_execution.py	SSB cached shift, signed halfword. Setup stores -150 for a zero command. No store to the next halfword (B14 + 0xb4).
+0x11835de0	4	ram	dsp_tx_mod_ssb_carrier_hz	cpu	tools/check_dsp_execution.py	SSB floating-point carrier offset: ten times the signed cached shift. Zero command gives -1500 (B14 + 0xb8).
+0x11835de4	4	ram	dsp_tx_mod_ssb_phase_inc	cpu	tools/check_dsp_execution.py	SSB phase increment. Setup uses 24000 plus carrier offset, independent of sideband sign (B14 + 0xbc).
+0x11835de8	4	ram	dsp_tx_mod_ssb_nco_cos_phase	cpu	tools/check_dsp_execution.py	SSB cosine phase. Cleared after the second working-state doubleword (B14 + 0xc0).
+0x11835dec	4	ram	dsp_tx_mod_ssb_nco_sin_phase	cpu	tools/check_dsp_execution.py	SSB sine phase. Cleared between the two working-state doublewords (B14 + 0xc4).
+0x11835df0	4	ram	dsp_tx_mod_ssb_sideband_sign	cpu	tools/check_dsp_execution.py	SSB sideband sign. Setup stores -1.0 for A4 zero and +1.0 for the nonzero controls (B14 + 0xc8).
 0x11835df4	4	ram	dsp_rx_if_filter_desc_ptr	stock-binary	docs/dsp.md	Active RX IF filter descriptor pointer (0x1182d0e8 SSB or 0x1182d1d0 CW/RTTY/DATA) read by dsp_rx_if_filter_apply (B14 + 0xcc).
 0x11835df8	4	ram	dsp_rx_if_filter_coeff_ptr	stock-binary	docs/dsp.md	Active RX IF filter coefficient bank pointer (0x1182d218 LSB, 0x1182d270 USB, or 0x1182d2c8 CW/RTTY/DATA; B14 + 0xd0).
 0x11835dfc	4	ram	dsp_rx_if_filter_cached_shift	stock-binary	docs/dsp.md	Cached dsp_reg_rx_if_shift value compared in dsp_rx_if_filter_apply (reset in dsp_rx_if_filter_init; B14 + 0xd4).
@@ -77,10 +77,10 @@ address	size	kind	name	evidence	source	note
 0x11835e76	2	ram	dsp_auto_notch_adapt_flag	stock-binary	docs/dsp.md	16-bit Auto Notch (DNF) adaptation state flag used across dsp_auto_notch_* (B14 + 0x14e).
 0x11835e78	4	ram	dsp_auto_notch_step_mu	stock-binary	docs/dsp.md	Float Auto Notch (DNF) normalized LMS step-size/power accumulator updated in dsp_auto_notch_run (B14 + 0x150).
 0x11835e7c	4	ram	dsp_auto_notch_ring_idx	stock-binary	docs/dsp.md	2048-sample Auto Notch (DNF) circular delay-line index (& 0x7ff) into 0x11823c78 in dsp_auto_notch_run (B14 + 0x154).
-0x11835e80	4	ram	dsp_tx_mod_cw_cached_shift	stock-binary	docs/dsp.md	Cached dsp_reg_tx_if_shift value checked in dsp_tx_mod_cw_run (B14 + 0x158).
-0x11835e84	4	ram	dsp_tx_mod_cw_carrier_hz	stock-binary	docs/dsp.md	Float CW TX carrier frequency computed in dsp_tx_mod_cw_init (B14 + 0x15c).
-0x11835e88	4	ram	dsp_tx_mod_cw_phase_inc	stock-binary	docs/dsp.md	Float CW TX NCO phase increment computed in dsp_tx_mod_cw_init and read in dsp_tx_mod_cw_run (B14 + 0x160).
-0x11835e8c	4	ram	dsp_tx_mod_cw_nco_phase	stock-binary	docs/dsp.md	Float CW TX NCO phase accumulator passed to dsp_nco_cos_step in dsp_tx_mod_cw_run (B14 + 0x164).
+0x11835e80	2	ram	dsp_tx_mod_cw_cached_shift	cpu	tools/check_dsp_execution.py	CW cached shift, signed halfword copied from the supplied command even for zero. No store to the next halfword (B14 + 0x158).
+0x11835e84	4	ram	dsp_tx_mod_cw_carrier_hz	cpu	tools/check_dsp_execution.py	CW floating-point carrier offset: ten times the signed shift, without the SSB fallback (B14 + 0x15c).
+0x11835e88	4	ram	dsp_tx_mod_cw_phase_inc	cpu	tools/check_dsp_execution.py	CW phase increment. Setup uses 24000 minus carrier offset (B14 + 0x160).
+0x11835e8c	4	ram	dsp_tx_mod_cw_nco_phase	cpu	tools/check_dsp_execution.py	CW oscillator phase accumulator. Setup clears it before writing the cached shift (B14 + 0x164).
 0x11835e90	4	ram	dsp_cw_zerobeat_in_ptr	stock-binary	docs/dsp.md	Input sample buffer pointer used by dsp_cw_zerobeat_fft_run (B14 + 0x168).
 0x11835e94	4	ram	dsp_cw_zerobeat_fft_ptr	stock-binary	docs/dsp.md	FFT working buffer pointer used by dsp_cw_zerobeat_fft_run (B14 + 0x16c).
 0x11835e98	2	ram	dsp_af_delay_ring_mode	cpu	tools/check_dsp_execution.py	Delay reset clears this mode latch after count and read index. Static: latches dsp_reg_tx_tone (B14 + 0x170).
