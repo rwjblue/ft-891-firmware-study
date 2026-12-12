@@ -52,20 +52,20 @@ address	size	kind	name	evidence	source	note
 0x11830f68	108	ram	dsp_rx_if_post_biquad_b	stock-binary	docs/dsp.md	RX IF 9-section biquad numerator coefficients (27 floats) used by dsp_rx_if_filter_apply.
 0x11830fd8	72	ram	dsp_rx_if_post_biquad_a	stock-binary	docs/dsp.md	RX IF 9-section biquad denominator coefficients (18 floats) used by dsp_rx_if_filter_apply.
 0x11831150	144	ram	dsp_af_fir_71tap_coeffs	stock-binary	docs/dsp.md	71-tap AF resampler FIR coefficient table (.cinit 144 B) passed to dsp_fir_init in dsp_af_fir_resampler_reset.
-0x11831600	96	ram	dsp_tx_passband_filt0_b	stock-binary	docs/dsp.md	TX passband filter 0 (8-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[0].
-0x11831660	64	ram	dsp_tx_passband_filt0_a	stock-binary	docs/dsp.md	TX passband filter 0 (8-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[0].
-0x118316a0	96	ram	dsp_tx_passband_filt1_b	stock-binary	docs/dsp.md	TX passband filter 1 (8-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[1].
-0x11831700	64	ram	dsp_tx_passband_filt1_a	stock-binary	docs/dsp.md	TX passband filter 1 (8-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[1].
-0x11831740	108	ram	dsp_tx_passband_filt2_b	stock-binary	docs/dsp.md	TX passband filter 2 (9-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[2].
-0x118317b0	72	ram	dsp_tx_passband_filt2_a	stock-binary	docs/dsp.md	TX passband filter 2 (9-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[2].
-0x118317f8	108	ram	dsp_tx_passband_filt3_b	stock-binary	docs/dsp.md	TX passband filter 3 (9-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[3].
-0x11831868	72	ram	dsp_tx_passband_filt3_a	stock-binary	docs/dsp.md	TX passband filter 3 (9-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[3].
-0x118318b0	132	ram	dsp_tx_passband_filt4_b	stock-binary	docs/dsp.md	TX passband filter 4 (11-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[4].
-0x11831938	88	ram	dsp_tx_passband_filt4_a	stock-binary	docs/dsp.md	TX passband filter 4 (11-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[4].
-0x11831990	48	ram	dsp_tx_passband_filt5_b	stock-binary	docs/dsp.md	TX passband filter 5 (4-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[5].
-0x118319c0	32	ram	dsp_tx_passband_filt5_a	stock-binary	docs/dsp.md	TX passband filter 5 (4-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[5].
-0x118319e0	48	ram	dsp_tx_passband_filt6_b	stock-binary	docs/dsp.md	TX passband filter 6 (4-section) biquad numerator coefficients pointed to by dsp_tx_passband_b_ptrs[6].
-0x11831a10	32	ram	dsp_tx_passband_filt6_a	stock-binary	docs/dsp.md	TX passband filter 6 (4-section) biquad denominator coefficients pointed to by dsp_tx_passband_a_ptrs[6].
+0x11831600	96	ram	dsp_tx_passband_filt0_b	cpu	tools/check_dsp_execution.py	TX passband filter 0: three numerator floats per section for 8 sections. Checked with four consecutive blocks.
+0x11831660	64	ram	dsp_tx_passband_filt0_a	cpu	tools/check_dsp_execution.py	TX passband filter 0: two denominator floats per section for 8 sections. Checked with four consecutive blocks.
+0x118316a0	96	ram	dsp_tx_passband_filt1_b	cpu	tools/check_dsp_execution.py	TX passband filter 1: three numerator floats per section for 8 sections. Checked with four consecutive blocks.
+0x11831700	64	ram	dsp_tx_passband_filt1_a	cpu	tools/check_dsp_execution.py	TX passband filter 1: two denominator floats per section for 8 sections. Checked with four consecutive blocks.
+0x11831740	108	ram	dsp_tx_passband_filt2_b	cpu	tools/check_dsp_execution.py	TX passband filter 2: three numerator floats per section for 9 sections. Checked with four consecutive blocks.
+0x118317b0	72	ram	dsp_tx_passband_filt2_a	cpu	tools/check_dsp_execution.py	TX passband filter 2: two denominator floats per section for 9 sections. Checked with four consecutive blocks.
+0x118317f8	108	ram	dsp_tx_passband_filt3_b	cpu	tools/check_dsp_execution.py	TX passband filter 3: three numerator floats per section for 9 sections. Checked with four consecutive blocks.
+0x11831868	72	ram	dsp_tx_passband_filt3_a	cpu	tools/check_dsp_execution.py	TX passband filter 3: two denominator floats per section for 9 sections. Checked with four consecutive blocks.
+0x118318b0	132	ram	dsp_tx_passband_filt4_b	cpu	tools/check_dsp_execution.py	TX passband filter 4: three numerator floats per section for 11 sections. Checked with four consecutive blocks.
+0x11831938	88	ram	dsp_tx_passband_filt4_a	cpu	tools/check_dsp_execution.py	TX passband filter 4: two denominator floats per section for 11 sections. Checked with four consecutive blocks.
+0x11831990	48	ram	dsp_tx_passband_filt5_b	cpu	tools/check_dsp_execution.py	TX passband filter 5: three numerator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 6 at a distinct address.
+0x118319c0	32	ram	dsp_tx_passband_filt5_a	cpu	tools/check_dsp_execution.py	TX passband filter 5: two denominator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 6 at a distinct address.
+0x118319e0	48	ram	dsp_tx_passband_filt6_b	cpu	tools/check_dsp_execution.py	TX passband filter 6: three numerator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 5 at a distinct address.
+0x11831a10	32	ram	dsp_tx_passband_filt6_a	cpu	tools/check_dsp_execution.py	TX passband filter 6: two denominator floats per section for 4 sections. Checked with four consecutive blocks. Same payload as filter 5 at a distinct address.
 0x11831a30	28	ram	dsp_tx_passband_b_ptrs	cpu	tools/check_dsp_execution.py	Seven TX passband numerator pointers. Update copies the selected word to 0x11831578.
 0x11831a50	28	ram	dsp_tx_passband_a_ptrs	cpu	tools/check_dsp_execution.py	Seven TX passband denominator pointers. Update copies the selected word to 0x1183157c.
 0x11831a70	14	ram	dsp_tx_passband_stage_counts	cpu	tools/check_dsp_execution.py	TX passband section counts (8, 8, 9, 9, 11, 4, 4). Update copies one halfword to 0x11831576.
