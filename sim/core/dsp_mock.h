@@ -1,9 +1,9 @@
 /*
  * Virtual DSP 02-05 control-plane responder on MAIN SCI2.
  *
- * Implements all 54 mapped MAIN <-> DSP opcodes (50 three-byte [op, lo, hi]
- * commands ACKed with 0x06, plus 4 one-byte polls 0xf0/0xa1/0xa2/0xa5 returning
- * 2-byte replies) and exposes decoded live DSP state + command trace ring.
+ * Logs and ACKs three-byte [op, lo, hi] commands, applies the DSP write mask
+ * and answers one-byte polls. Models an available link, not the stock boot
+ * countdown or initial register defaults.
  *
  * Clean-room MIT freestanding C99 implementation (no libc runtime dependencies).
  */
@@ -38,7 +38,7 @@ struct ft891_dsp_state {
     uint8_t rx_mode;         /* 0x31 */
     uint8_t tx_mode;         /* 0x51 */
     uint8_t agc_enable;      /* 0x3c */
-    uint8_t agc_mode;        /* 0x3f */
+    uint8_t agc_mode;        /* ABI retained; DSP 02-05 ignores 0x3f */
 
     uint16_t agc_delay;      /* 0x40 */
     uint16_t agc_atten;      /* 0x3d */
@@ -72,16 +72,16 @@ struct ft891_dsp_state {
     uint16_t nb_cfg;         /* 0x71 */
     uint16_t nb_level;       /* 0x72 */
 
-    /* Raw register table indexed by (op & 0x7f) for all 3-byte commands. */
+    /* Last accepted command words by opcode; ignored writes appear only in log. */
     uint16_t regs[128];
 
     /* Virtual sensor inputs returned on MAIN polls (0xa1, 0xa2, 0xa5). */
     uint8_t smeter_raw;      /* 0xa1 byte 0 (0..255) */
     uint8_t tx_comp_raw;     /* 0xa5 byte 0 (0..255) */
-    uint16_t zerobeat_status;/* 0xa2 little-endian 2-byte status */
+    uint16_t zerobeat_status;/* 0xa2 status, also writable via 0x22 */
 
     /* Telemetry counters */
-    uint32_t cmd_count;
+    uint32_t cmd_count;      /* All complete commands, including ignored writes */
     uint32_t poll_count;
 };
 

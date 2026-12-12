@@ -33,6 +33,17 @@ void ft891_dsp_init(struct ft891_dsp_mock *d)
     d->state.zerobeat_status = 0x0000u;
 }
 
+/* DSP 02-05: dsp_cmd_table_init (0x1180ef84) sets these 53 halfwords
+ * in dsp_reg_valid_mask (0x1183210c), tested by the receiver at 0x1180eba8. */
+static int dsp_write_enabled(uint8_t op)
+{
+    return op == 0x10u || op == 0x21u || op == 0x22u || op == 0x25u ||
+           (op >= 0x31u && op <= 0x38u) || (op >= 0x3bu && op <= 0x3eu) ||
+           (op >= 0x40u && op <= 0x47u) || (op >= 0x4au && op <= 0x4cu) ||
+           (op >= 0x51u && op <= 0x52u) || (op >= 0x55u && op <= 0x69u) ||
+           (op >= 0x70u && op <= 0x72u);
+}
+
 static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, uint8_t hi)
 {
     uint16_t arg = (uint16_t)((uint16_t)lo | ((uint16_t)hi << 8));
@@ -47,12 +58,16 @@ static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, ui
     ent->_pad2 = 0u;
     d->log_head = (d->log_head + 1u) % FT891_DSP_LOG_SIZE;
     d->log_total++;
-
-    s->regs[op & 0x7fu] = arg;
     s->cmd_count++;
+    push_tx(d, 0x06u); /* ACK even when the receiver ignores the payload. */
 
+    if (!dsp_write_enabled(op)) {
+        return;
+    }
+    s->regs[op] = arg;
     switch (op) {
     case 0x10u: s->tx_active = (uint8_t)(arg & 0xffu); break;
+    case 0x22u: s->zerobeat_status = arg; break; /* 0xa2 has no meter refresh */
     case 0x31u: s->rx_mode = (uint8_t)(arg & 0xffu); break;
     case 0x32u: case 0x33u: case 0x34u: case 0x35u:
     case 0x36u: case 0x37u: case 0x38u:
@@ -62,7 +77,6 @@ static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, ui
     case 0x3cu: s->agc_enable = (uint8_t)(arg & 0xffu); break;
     case 0x3du: s->agc_atten = arg; break;
     case 0x3eu: s->band_gain = arg; break;
-    case 0x3fu: s->agc_mode = (uint8_t)(arg & 0xffu); break;
     case 0x40u: s->agc_delay = arg; break;
     case 0x41u: s->rx_if_shift = arg; break;
     case 0x42u: s->cw_pitch_10hz = arg; break;
@@ -93,8 +107,6 @@ static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, ui
     default:
         break;
     }
-
-    push_tx(d, 0x06u); /* ACK */
 }
 
 void ft891_dsp_rx_byte(struct ft891_dsp_mock *d, uint8_t b)

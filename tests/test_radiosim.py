@@ -431,6 +431,7 @@ class RadioSimTests(unittest.TestCase):
             dsp_lines = ctrl.format_dsp_lines()
             self.assertEqual(len(dsp_lines), 3)
             self.assertIn("FC50:ON", dsp_lines[1])
+            self.assertIn("AGC:OFF ", dsp_lines[1])
             self.assertEqual(ctrl.send_cat("A"), "B<")
             self.assertTrue(ctrl.handle_key("Q"))
             self.assertTrue(ctrl.quit_requested)
