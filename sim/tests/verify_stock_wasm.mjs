@@ -61,7 +61,7 @@ function countLitPixels(lcdBytes) {
   return count;
 }
 
-function catQuery(w, slot, cmd, maxWaitMs = 400) {
+export function catQuery(w, slot, cmd, maxWaitMs = 400) {
   while (w.wasm_cat_read_byte(slot) >= 0) {
     // Drain stale bytes
   }
@@ -83,7 +83,7 @@ function catQuery(w, slot, cmd, maxWaitMs = 400) {
   return reply;
 }
 
-function bootAndVerifySlot(w, mem, slot, label, mainBytes, panelBytes, bootMs = 4500) {
+export function bootAndVerifySlot(w, mem, slot, label, mainBytes, panelBytes, bootMs = 4500) {
   w.wasm_init(slot);
   mem.set(mainBytes, w.wasm_main_flash_ptr(slot));
   mem.set(panelBytes, w.wasm_panel_flash_ptr(slot));

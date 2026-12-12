@@ -24,6 +24,7 @@ import {
 import { patchEvidence } from "./patch_evidence.js";
 import {
   STOCK_FINGERPRINTS,
+  isAutomaticMainPatch,
   patchTargetsBoard,
   prepareFlashingImages,
   sha256Hex,
@@ -46,6 +47,7 @@ import {
 } from "./fram_backup.js";
 import {
   buildArtifactManifest,
+  boardManifestEntry,
   buildFirmwareBundleFiles,
   buildShareUrl,
   computeWhatsNew,
@@ -125,6 +127,7 @@ function compareBoardVersion(a, b) {
 }
 
 const BOARD_ORDER = Object.freeze(["main", "panel", "dsp"]);
+const userPatch = id => !isAutomaticMainPatch(id);
 
 function modTouchesBoard(modEntry, board) {
   if (!modEntry || !Array.isArray(modEntry.boards)) return false;
@@ -317,7 +320,7 @@ export function computeFlashingPlan({
     if (preparedBoard) {
       modifiedByStack = Boolean(preparedBoard.modified);
       patchLabels = (preparedBoard.appliedPatches || [])
-        .filter(id => id !== "build-version")
+        .filter(userPatch)
         .map(id => byId.get(id)?.shortName || id);
     } else if (mode === "patched") {
       const matchingCatalog = activeIds.filter((id) => modTouchesBoard(byId.get(id), board));
@@ -1802,13 +1805,23 @@ function initFlashUi() {
         pill.textContent = `${k.toUpperCase()}: load stock firmware`;
       } else if (b.modified) {
         pill.className = "fw-pill ok";
-        const count = b.appliedPatches.filter(id => id !== "build-version").length;
+        const count = b.appliedPatches.filter(userPatch).length;
         pill.textContent = `${k.toUpperCase()}: Patched (${count} ${count === 1 ? "patch" : "patches"})`;
       } else {
         pill.className = "fw-pill";
         pill.textContent = `${k.toUpperCase()}: Stock (unchanged)`;
       }
       boardSummaryEl.appendChild(pill);
+    }
+    const relay = state.prepared?.boards.main?.panelRelay;
+    if (relay) {
+      const note = document.createElement("a");
+      note.className = "small muted";
+      note.href = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay-build.md";
+      note.target = "_blank";
+      note.rel = "noopener";
+      note.textContent = `MAIN includes buffered PANEL relay ${relay.version} (simulator only) ↗`;
+      boardSummaryEl.appendChild(note);
     }
 
     // Re-evaluate plan first so auto-selected target reflects the new stack
@@ -1819,23 +1832,11 @@ function initFlashUi() {
     return selection;
   }
 
-  // Lazy-loaded bundled build-version template patch (Menu 18-01 / 0x71 / CAT VS;)
-  let buildVersionPatchPromise = null;
-  function fetchBuildVersionTemplate() {
-    if (!buildVersionPatchPromise) {
-      buildVersionPatchPromise = fetch("./patches/build-version.patch.json", { cache: "no-cache" })
-        .then((resp) => {
-          if (!resp.ok) {
-            throw new Error(`Failed to fetch build-version.patch.json: HTTP ${resp.status}`);
-          }
-          return resp.arrayBuffer();
-        })
-        .catch((err) => {
-          buildVersionPatchPromise = null;
-          throw err;
-        });
-    }
-    return buildVersionPatchPromise;
+  // Only a MAIN modification needs either automatic component.
+  async function fetchMainPatch(id) {
+    const resp = await fetch(`./patches/${id}.patch.json`, { cache: "no-cache" });
+    if (!resp.ok) throw new Error(`Failed to fetch ${id}.patch.json: HTTP ${resp.status}`);
+    return new Uint8Array(await resp.arrayBuffer());
   }
 
   let prepareSeq = 0;
@@ -1898,11 +1899,13 @@ function initFlashUi() {
           patchDocs.push(cp.doc);
         }
       }
-      let buildVersion = null;
+      let mainOptions;
       if (state.stockMain && patchDocs.some(doc => patchTargetsBoard(doc, "main"))) {
-        const templateBytes = new Uint8Array(await fetchBuildVersionTemplate());
+        const [templateBytes, relayBytes] = await Promise.all([
+          fetchMainPatch("build-version"), fetchMainPatch("panel-relay"),
+        ]);
         if (seq !== prepareSeq) return;
-        buildVersion = { ...buildInfoSnapshot, modIds: activeIds, templateBytes };
+        mainOptions = { buildVersion: { ...buildInfoSnapshot, modIds: activeIds, templateBytes }, relayBytes };
       }
       const res = await prepareFlashingImages(
         {
@@ -1911,7 +1914,7 @@ function initFlashUi() {
           stockDsp: state.stockDsp,
         },
         patchDocs,
-        { buildVersion }
+        mainOptions
       );
       if (seq !== prepareSeq) return;
       state.prepared = {
@@ -3247,14 +3250,7 @@ function initFlashUi() {
     const boardsSummary = {};
     for (const [k, b] of Object.entries(state.prepared.boards)) {
       if (!b) continue;
-      boardsSummary[k] = {
-        size: b.bytes.length,
-        baseSha256: b.baseSha256,
-        resultSha256: b.sha256,
-        modified: b.modified,
-        appliedPatches: b.appliedPatches,
-        ...(b.embeddedBuildVersion ? { embeddedBuildVersion: b.embeddedBuildVersion } : {}),
-      };
+      boardsSummary[k] = boardManifestEntry(b);
     }
     const manifest = buildArtifactManifest({
       code: bi?.code || "V01-10",

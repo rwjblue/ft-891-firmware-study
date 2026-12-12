@@ -503,6 +503,14 @@ export function patchTargetsBoard(patch, board) {
 // table without the three working hooks is not a build-version template.
 const BUILD_VERSION_SHA256 = "49dc4460306bb9e8e1ca0d0189cadc3d00372e5dfeef2d3d7ab0dbfcafcd6d4d";
 
+const PANEL_RELAY_SHA256 = "0494f2401e327fd75b14ab87aa080be7c3f3499f42e469434efc84c8049e611e";
+const PANEL_RELAY_SOURCE = "https://github.com/rwjblue/ft-891-patches/tree/6181e39bb35fe8e1921e1c1263e499fb6c731498/patches/panel-relay";
+
+export function isAutomaticMainPatch(id) {
+  const key = idKey(String(id)).toLowerCase();
+  return key === "build-version" || key === "panel-relay";
+}
+
 async function verifiedBuildTemplate(build, patches) {
   if (!build?.code || !build.date || !(build.templateBytes instanceof Uint8Array)) {
     throw new Error("Patched MAIN requires a build code, date and build-version template");
@@ -530,12 +538,13 @@ async function verifiedBuildTemplate(build, patches) {
  * Boards not targeted by the patch stack may be omitted (e.g. single-board stock
  * reinstall or single-board patch), while missing a board targeted by a patch throws.
  * MAIN patches require buildVersion (code, date, catalog modIds, custom flag
- * and the original templateBytes). Never accept a template in patchObjects.
+ * and the original templateBytes) and the pinned relayBytes. Neither automatic
+ * component is a user patch or part of the recipe encoded in the build code.
  */
 export async function prepareFlashingImages(
   { stockMain = null, stockPanel = null, stockDsp = null },
   patchObjects = [],
-  { buildVersion = null } = {}
+  { buildVersion = null, relayBytes = null } = {}
 ) {
   // Keep target detection, validation and slot filling on the same snapshot
   // across async hashing, even if the caller has moved on to another stack.
@@ -544,8 +553,8 @@ export async function prepareFlashingImages(
     if (!patch.targets) {
       throw new Error(`${patch.id || `patch-${i + 1}`}: missing or empty "targets" object`);
     }
-    if ([patch.id, patch.name].some(value => idKey(String(value)).toLowerCase() === "build-version")) {
-      throw new Error("build-version is reserved for automatic MAIN build identity");
+    for (const id of [patch.id, patch.name]) {
+      if (isAutomaticMainPatch(id)) throw new Error(`${id} is reserved for automatic MAIN preparation`);
     }
   }
 
@@ -572,14 +581,21 @@ export async function prepareFlashingImages(
     );
   }
 
-  // Identity belongs to patched MAIN, never just to a loaded stock image.
-  // Stack the verified template normally so conflicts and byte collisions fail.
+  // Validate the recipe first, then stack both automatic components normally
+  // so base fingerprints, allocations, conflicts and byte collisions all apply.
   let template = null;
+  let panelRelay = null;
   if (mainPatches.length) {
     buildVersion = structuredClone(buildVersion);
+    relayBytes = relayBytes instanceof Uint8Array ? new Uint8Array(relayBytes) : null;
     template = await verifiedBuildTemplate(buildVersion, validatedPatches);
-    validatedPatches.push(template);
-    mainPatches.push(template.id);
+    if (!relayBytes || await sha256Hex(relayBytes) !== PANEL_RELAY_SHA256) {
+      throw new Error("Patched MAIN requires the verified panel-relay patch (missing or SHA-256 mismatch)");
+    }
+    const relay = JSON.parse(new TextDecoder().decode(relayBytes));
+    validatedPatches.push(template, relay);
+    mainPatches.push(template.id, relay.id);
+    panelRelay = { version: relay.version, patchSha256: PANEL_RELAY_SHA256, source: PANEL_RELAY_SOURCE, status: "cpu" };
   }
 
   const boards = { main: null, panel: null, dsp: null };
@@ -611,6 +627,7 @@ export async function prepareFlashingImages(
         modified: sha256 !== baseSha256,
         appliedPatches: mainPatches,
         embeddedBuildVersion,
+        panelRelay,
       };
     }
     if (stockPanel) {
