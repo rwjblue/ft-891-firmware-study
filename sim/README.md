@@ -45,6 +45,18 @@ mise run sim-tui --main "$MAIN" --panel "$PANEL" \
 - [`tools/h8sx_elf_run.c`](tools/h8sx_elf_run.c) — Drop-in `h8300-elf-run --h8300sx`-compatible ELF runner built on `sim/core/h8sx.c`, allowing every existing H8SX differential harness in this repo to validate the MIT C99 CPU core directly against real stock firmware slices.
 - [`tests/h8sx_test.c`](tests/h8sx_test.c), [`tests/board_test.c`](tests/board_test.c), [`tests/test_radiosim.py`](../tests/test_radiosim.py), [`tests/test_scriptsim.py`](../tests/test_scriptsim.py), [`tests/test_wasm_web.py`](../tests/test_wasm_web.py), [`web/test_wasm.mjs`](web/test_wasm.mjs) — Offline host & Node.js WASM unit tests (run automatically in `mise run check`, zero firmware required).
 
+## Stock operating scenarios
+
+Repeat `--script` in the same invocation to run several examples. Each starts
+with its own factory FRAM and key assignments. These are reproducible operator
+paths, not survey results, physical timing tests or measurements of RF/audio.
+
+| Scenario | Cross-check |
+| --- | --- |
+| [Quick split and transmit watch](script/examples/stock_ssb_split.sim.toml) | Assign TXW to B, tune while held, then check both VFOs and swap back. |
+| [SSB tuning and filtering](script/examples/stock_ssb_filters.sim.toml) | Compare FAST and normal dial steps, NAR and MULTI DNR changes with CAT and DSP traffic. |
+| [DATA memory](script/examples/stock_data_memory.sim.toml) | Save a channel, power-cycle on USB, recall the data channel and return to the voice VFO. |
+
 ## Did MAIN send a new DSP command?
 
 Use [the CW WIDTH round trip](script/examples/cw_width_return.sim.toml) with

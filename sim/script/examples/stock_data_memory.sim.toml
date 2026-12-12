@@ -1,0 +1,111 @@
+# Stock MAIN 01-10 + PANEL 01-01, fresh in-simulator FRAM.
+name = "Stock 20 m: store a data channel, power-cycle on USB and recall with V/M"
+
+[[step]]
+action = "boot"
+
+[[step]]
+label = "select DATA-U before setting the dial frequency to avoid a mode-change offset"
+action = "cat"
+cmd = "MD0C;FA014074000;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014074000;"
+
+[[step]]
+action = "assert_dsp"
+rx_mode_name = "DATA-U"
+
+[[step]]
+label = "open memory selection at the factory channel 001"
+action = "key_tap"
+key = "A->M"
+
+[[step]]
+label = "choose the next channel rather than overwriting 001"
+action = "turn_multi"
+detents = 1
+step_ms = 60
+
+[[step]]
+label = "hold A to M to store channel 002"
+action = "key_hold"
+key = "A->M"
+
+[[step]]
+label = "read the stored channel, not the live VFO"
+action = "assert_cat"
+cmd = "MR002;"
+startswith = "MR002014074000"
+
+[[step]]
+label = "move the VFO to a different frequency and mode"
+action = "cat"
+cmd = "MD02;FA014210000;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014210000;"
+
+[[step]]
+action = "assert_dsp"
+rx_mode_name = "USB"
+
+[[step]]
+label = "reset both MCUs with only the simulator's FRAM retained"
+action = "power_cycle"
+
+[[step]]
+action = "boot"
+
+[[step]]
+label = "restart on the voice VFO, not the stored channel"
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014210000;"
+
+[[step]]
+action = "assert_dsp"
+rx_mode_name = "USB"
+
+[[step]]
+label = "the data channel survived the reset"
+action = "assert_cat"
+cmd = "MR002;"
+startswith = "MR002014074000"
+
+[[step]]
+label = "recall the last selected memory"
+action = "key_tap"
+key = "V/M"
+
+[[step]]
+action = "assert_cat"
+cmd = "MC;"
+equals = "MC002;"
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014074000;"
+
+[[step]]
+action = "assert_dsp"
+rx_mode_name = "DATA-U"
+
+[[step]]
+label = "return to VFO operation without losing the voice frequency or mode"
+action = "key_tap"
+key = "V/M"
+
+[[step]]
+action = "assert_cat"
+cmd = "FA;"
+equals = "FA014210000;"
+
+[[step]]
+action = "assert_dsp"
+rx_mode_name = "USB"
