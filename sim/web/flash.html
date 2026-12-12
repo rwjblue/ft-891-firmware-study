@@ -273,7 +273,7 @@
                 <span id="fram-backup-badge" class="fw-pill">Back up before installing</span>
               </div>
               <p class="small muted flash-sub-tight">
-                No radio needed to download firmware. To back up settings, memories and factory calibration (FRAM), turn the radio on in normal mode (rear <code>PGM</code> switch <strong>right</strong>). Close other CAT programs. Match Menu <code>05-06 CAT RATE</code> below and choose the Enhanced USB port. Leave the radio idle during both reads.
+                No radio needed to download firmware. To back up settings, memories and factory calibration (FRAM), turn the radio on in normal mode (rear <code>PGM</code> switch <strong>right</strong>). Close other CAT programs. Match Menu <code>05-06 CAT RATE</code> below. Choose <strong>Enhanced</strong>, not Standard. The browser may shorten both names; don’t rely on their order.
               </p>
             </div>
           </div>
@@ -323,11 +323,13 @@
                 <option value="4800">4800 bps</option>
               </select>
             </label>
-            <button type="button" id="btn-fram-capture" class="btn btn-secondary btn-sm">
-              Back up this radio (read-only)
-            </button>
-            <button type="button" id="btn-fram-change-port" class="btn btn-ghost btn-sm">
-              Change Port…
+            <button type="button" id="btn-fram-verify" class="btn btn-secondary btn-sm">Connect &amp; Verify</button>
+            <button type="button" id="btn-fram-change-port" class="btn btn-ghost btn-sm">Change Port…</button>
+          </div>
+          <p id="cat-verification" class="small muted" role="status">Checks normal-mode CAT only. No backup, download or programming-mode check.</p>
+          <div class="flash-inline-controls">
+            <button type="button" id="btn-fram-capture" class="btn btn-primary btn-sm" disabled>
+              Inspect &amp; Capture Verified Backup
             </button>
             <button type="button" id="btn-fram-cancel" class="btn btn-ghost btn-sm hidden">
               Cancel Capture

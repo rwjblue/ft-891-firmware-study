@@ -61,6 +61,7 @@ import {
   parseSprReply,
   parseVerReply,
   queryRadioVersionsOverCat,
+  verifyCatConnection,
   verifyFramBackupPair,
 } from "./fram_backup.js";
 import {
@@ -1400,6 +1401,22 @@ async function testDspPatchingAndFramBackup() {
   assert.equal(captured.sha256, vPair.sha256);
   assert.ok(captured.pass2Bytes instanceof Uint8Array && captured.pass2Bytes.length === FRAM_SIZE);
   assert.notEqual(captured.bytes, captured.pass2Bytes);
+
+  // The standalone connection check must not begin a backup or query versions.
+  for (const reply of ["ID0650;", "ID0651;", "?;", null]) {
+    const events = [];
+    const probe = {
+      async open(rate) { events.push(rate); },
+      async send(bytes) { events.push(new TextDecoder().decode(bytes)); },
+      async readAsciiReply() { return reply; },
+      async close() { events.push("closed"); },
+    };
+    assert.equal(await verifyCatConnection(probe, 9600), reply === "ID0650;");
+    assert.deepEqual(events, [9600, "ID;", "closed"]);
+    probe.readAsciiReply = async () => { throw new Error("disconnected"); };
+    await assert.rejects(verifyCatConnection(probe, 19200), /disconnected/);
+    assert.deepEqual(events.slice(-3), [19200, "ID;", "closed"]);
+  }
 
   // Stock FT-891 CAT uses 8-N-2 (stopBits: 2)
   const catTx = new WebSerialCatTransport({});
