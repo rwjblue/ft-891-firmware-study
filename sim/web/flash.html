@@ -430,6 +430,10 @@
           </div>
 
           <!-- Rear view, not a view through the front of the radio. -->
+          <div id="sync-failure" class="flash-alert flash-alert-warn hidden" role="alert" tabindex="-1">
+            <strong>Couldn’t connect to <span id="sync-target"></span>. No erase or write command was sent.</strong>
+            Recheck the setup below, then use Connect &amp; Dry Run. A live write requires a new confirmation.
+          </div>
           <section id="board-setup" class="flash-setup hidden" aria-labelledby="setup-title">
             <h3 id="setup-title"></h3>
             <div class="flash-visual-split">
@@ -532,7 +536,10 @@
             </label>
           </div>
 
-          <div id="uncertain-write-inline-stop" class="flash-alert flash-alert-danger hidden" role="alert"></div>
+          <div id="uncertain-write-inline-stop" class="flash-alert flash-alert-danger hidden" role="alert">
+            <span id="inline-stop-message"></span>
+            <a href="./recovery.html#if-programming-fails" target="_blank" rel="noopener">Read the recovery steps ↗</a>
+          </div>
 
           <div class="flash-run-bar">
             <button type="button" id="btn-run-flash" class="btn btn-primary btn-lg" disabled>
