@@ -3,7 +3,17 @@ address	size	kind	name	evidence	source	note
 0x01800100	4	io	io_intc_intmux_base	manual	https://www.ti.com/lit/ug/sprufe8b/sprufe8b.pdf	C64x+ INTC interrupt mux base (INTMUX1..3 at +0x04..+0x0c map events to INT4..15).
 0x01c00000	4	io	io_edma3cc_pid	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3 channel controller peripheral ID and register block base.
 0x01c00240	4	io	io_edma3cc_dmaqnum0	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC queue assignments for channels 0 through 7.
+0x01c00244	4	io	io_edma3cc_dmaqnum1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC queue assignments for channels 8 through 15.
+0x01c00248	4	io	io_edma3cc_dmaqnum2	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC queue assignments for channels 16 through 23.
+0x01c0024c	4	io	io_edma3cc_dmaqnum3	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC queue assignments for channels 24 through 31.
+0x01c00260	4	io	io_edma3cc_qdmaqnum	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC QDMA queue assignments.
+0x01c00308	4	io	io_edma3cc_emcr	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC event missed clear register.
+0x01c00314	4	io	io_edma3cc_qemcr	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC QDMA event missed clear register.
+0x01c0031c	4	io	io_edma3cc_ccerrclr	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC controller error clear register.
 0x01c00348	4	io	io_edma3cc_drae1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC DMA region access enable for region 1.
+0x01c00384	4	io	io_edma3cc_qrae1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC QDMA region access enable for region 1.
+0x01c02230	4	io	io_edma3cc_eesr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC shadow region 1 event enable set register.
+0x01c02240	4	io	io_edma3cc_secr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC shadow region 1 secondary event clear register.
 0x01c02260	4	io	io_edma3cc_iesr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC shadow region 1 interrupt enable set register.
 0x01c02268	4	io	io_edma3cc_ipr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC shadow region 1 interrupt pending register (IPR).
 0x01c02270	4	io	io_edma3cc_icr_r1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	EDMA3CC shadow region 1 interrupt clear register (ICR).
@@ -34,13 +44,34 @@ address	size	kind	name	evidence	source	note
 0x01c42030	4	io	io_uart0_pwremu_mgmt	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	UART0 power and emulation management register (0x6001 enables TX/RX + FREE).
 0x01c42034	4	io	io_uart0_mdr	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	UART0 mode definition register (MDR; 0 = 16x oversampling).
 0x01d00000	4	io	io_mcasp0_rev	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 revision ID and register base (audio codec serial interface).
+0x01d00010	4	io	io_mcasp0_pfunc	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 pin function.
+0x01d00014	4	io	io_mcasp0_pdir	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 pin direction.
+0x01d00044	4	io	io_mcasp0_gblctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 global control.
 0x01d00060	4	io	io_mcasp0_rgblctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 RGBLCTL: Receiver global control alias.
+0x01d00064	4	io	io_mcasp0_rmask	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 receive mask.
+0x01d00068	4	io	io_mcasp0_rfmt	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 receive format.
+0x01d0006c	4	io	io_mcasp0_afsrctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 receive frame sync control.
+0x01d00070	4	io	io_mcasp0_aclkrctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 receive bit clock control.
+0x01d00074	4	io	io_mcasp0_ahclkrctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 receive high-frequency clock control.
+0x01d00078	4	io	io_mcasp0_rtdm	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 receive slot mask.
+0x01d0007c	4	io	io_mcasp0_rintctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 receive interrupt control.
 0x01d00080	4	io	io_mcasp0_rstat	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	McASP0 RSTAT: Receive status; RDATA is bit 5.
+0x01d00088	4	io	io_mcasp0_rclkchk	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 receive clock check.
 0x01d000a0	4	io	io_mcasp0_xgblctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 XGBLCTL: Transmitter global control alias.
+0x01d000a4	4	io	io_mcasp0_xmask	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit mask.
+0x01d000a8	4	io	io_mcasp0_xfmt	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit format.
+0x01d000ac	4	io	io_mcasp0_afsxctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit frame sync control.
 0x01d000b0	4	io	io_mcasp0_aclkxctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit bit clock control register (ACLKXCTL).
 0x01d000b4	4	io	io_mcasp0_ahclkxctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit high-frequency clock control register (AHCLKXCTL).
+0x01d000b8	4	io	io_mcasp0_xtdm	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit slot mask.
+0x01d000bc	4	io	io_mcasp0_xintctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit interrupt control.
 0x01d000c0	4	io	io_mcasp0_xstat	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	McASP0 XSTAT: Transmit status; XDATA is bit 5.
+0x01d000c8	4	io	io_mcasp0_xclkchk	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 transmit clock check.
+0x01d00180	4	io	io_mcasp0_srctl0	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 serializer 0 control.
+0x01d00184	4	io	io_mcasp0_srctl1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 serializer 1 control.
 0x01d01000	4	io	io_mcasp0_afiforev	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 audio FIFO (AFIFO) revision ID and register base.
+0x01d01010	4	io	io_mcasp0_wfifoctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 write FIFO control.
+0x01d01018	4	io	io_mcasp0_rfifoctl	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 read FIFO control.
 0x01d02000	4	io	io_mcasp0_data	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	McASP0 data port used by the receive and transmit EDMA sets.
 0x01e26010	4	io	io_gpio_dir01	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	GPIO banks 0 and 1 direction register (DIR01).
 0x01e26018	4	io	io_gpio_set_data01	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	GPIO banks 0 and 1 set output data register (SET_DATA01).

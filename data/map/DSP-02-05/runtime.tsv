@@ -3,7 +3,7 @@ address	size	kind	name	evidence	source	note
 0x11809540		code	dsp_mcasp0_tx_status	cpu	tools/check_dsp_execution.py	Reads the full McASP0 XSTAT word at +0xc0 after INT8 saves RSTAT.
 0x118098a0		code	dsp_mcasp0_rx_status	cpu	tools/check_dsp_execution.py	Reads the full McASP0 RSTAT word at +0x80 before INT8 fetches XSTAT.
 0x1180f810		code	dsp_mcasp0_psc_init	cpu	tools/check_dsp_execution.py	Requests enable for PSC1 module 7 and PSC0 modules 0 and 1. Configures the pins then writes zero to McASP0 RGBLCTL and XGBLCTL in that order.
-0x1180f9c0		code	dsp_mcasp0_edma_start	stock-binary	docs/dsp.md	Configures McASP0, AFIFO, and EDMA3CC audio DMA channels and starts streaming.
+0x1180f9c0		code	dsp_mcasp0_edma_start	cpu	tools/check_dsp_execution.py	Sets up EDMA and a two-slot McASP0 stream. Polls XDATA clear before event enables and after serializer activation. Scripted status and separate FIFO multiplies.
 0x11811aa8		code	dsp_biquad_iir_section	stock-binary	docs/dsp.md	High-fan-in (24 callers, 139 sites) floating-point 2nd-order biquad IIR filter kernel shared across RX/TX filters.
 0x11812780		code	dsp_codec_spi_delay	cpu	tools/check_dsp_execution.py	Increments the shared delay word 46 times per unit. Called 190 times by the codec setup; this is not a timing measurement.
 0x11812a0c		code	dsp_codec_spi_init	cpu	tools/check_dsp_execution.py	Sets GP0[13] then drives seven 24-bit CS4270 writes (registers 2 through 8) on GP0[5] clock, GP0[6] data and GP0[7] select.
@@ -16,9 +16,9 @@ address	size	kind	name	evidence	source	note
 0x11814e84		code	dsp_epwm1_init	stock-binary	docs/dsp.md	Enables PSC1 LPSC 17, configures PINMUX5/CFGCHIP1, and initializes ePWM1 at 0x01f02000.
 0x11815000		code	dsp_main	stock-binary	docs/dsp.md	Primary DSP application entry: initializes PLL, GPIO/PINMUX, EMIFA, peripherals, DSP modules, then loops on dsp_uart0_cmd_task and dsp_main_process_task.
 0x11815a20		code	dsp_psc_module_config	cpu	tools/check_dsp_execution.py	PSC module transition helper. Executed the PSC1 module 10 path with supplied idle and enabled status; no physical clock transition tested.
-0x11815cc8		code	dsp_intc_map_event	cpu	tools/check_dsp_execution.py	Timer setup routes event 0x19 to INT4. INTMUX1 (0x01800104) changes from 0x123456f8 to 0x12345699 with other routes intact.
+0x11815cc8		code	dsp_intc_map_event	cpu	tools/check_dsp_execution.py	Routes Timer2 event 0x19 to INT4. Audio startup routes event 8 to INT5 and 0x3d to INT8 with the other routes preserved.
 0x11815d20		code	dsp_intc_event_clear	cpu	tools/check_dsp_execution.py	INT4 writes 0x02000000 to EVTCLR0 for event 0x19. INT6 writes 0x40 to EVTCLR1 for event 0x26. Each precedes peripheral status reads.
-0x11815d38		code	dsp_intc_enable_int	cpu	tools/check_dsp_execution.py	During Timer2 setup, CPU IER rises from 0x40 to 0x50 (INT4 enabled) and CSR returns to 1.
+0x11815d38		code	dsp_intc_enable_int	cpu	tools/check_dsp_execution.py	Timer setup enables INT4. Audio startup sets IER bits 5 and 8, leaving 0x170 from 0x50 and restoring CSR to 1.
 0x11815d84		code	dsp_intc_global_enable	stock-binary	docs/dsp.md	Configures ISTP and enables global/NMI interrupts during dsp_main startup.
 0x118164e0		code	dsp_auto_init	stock-binary	docs/dsp.md	TI C6000 C runtime _auto_init: unpacks .cinit initialization records from dsp_boot_sec5 (0x11817400).
 0x118165c0		code	dsp_exit	stock-binary	docs/dsp.md	TI C6000 C runtime exit(): runs cleanup hooks and halts if dsp_main ever returns.

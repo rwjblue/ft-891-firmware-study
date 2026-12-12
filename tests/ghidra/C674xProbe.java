@@ -123,6 +123,13 @@ public class C674xProbe extends GhidraScript {
         var int5 = compileDma(false);
         var dma = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0xa5a5a5a5}) executeDma(dmaSetup, int5, seed, dma);
+        var stream = compileStream();
+        var startup = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            executeStream(stream, dmaSetup, restore, seed, new int[]{0, 0}, startup);
+            executeStream(stream, dmaSetup, restore, seed, new int[]{32, -1, -33, -1, 32, 32, 0}, startup);
+        }
+        Files.write(Path.of(args[11]), startup.toByteArray());
         Files.write(Path.of(args[10]), dma.toByteArray());
         Files.write(Path.of(args[9]), mcasp.toByteArray());
         Files.write(Path.of(args[8]), control.toByteArray());
@@ -190,6 +197,11 @@ public class C674xProbe extends GhidraScript {
 
     private void runRoutine(C6000PipelineCompiler.Result schedule, BytesPcodeExecutorState state,
             PcodeExecutor<byte[]> cpu, int expectedFills) throws Exception {
+        runRoutine(schedule, state, cpu, expectedFills, RETURN, SP);
+    }
+
+    private void runRoutine(C6000PipelineCompiler.Result schedule, BytesPcodeExecutorState state,
+            PcodeExecutor<byte[]> cpu, int expectedFills, int target, int sp) throws Exception {
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
         int fills = 0;
@@ -198,9 +210,9 @@ public class C674xProbe extends GhidraScript {
             cpu.step(frame, library);
         }
         if (fills != expectedFills || !frame.isBranch() ||
-            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
-            state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
-            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != target ||
+            state.inspectInt(currentProgram.getRegister("B3").getAddress()) != target ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != sp) {
             throw new IllegalStateException("Unexpected calls or return");
         }
     }
@@ -1095,9 +1107,7 @@ public class C674xProbe extends GhidraScript {
         for (int offset : new int[]{0x240, 0x348, 0x2260, 0x4000, 0x4020}) {
             state.setInt(toAddr(EDMA + offset), seed);
         }
-        for (int p = 0x1181ea98; p < 0x1181ead8; p += 4) {
-            state.setInt(toAddr(p), currentProgram.getMemory().getInt(toAddr(p)));
-        }
+        loadDmaTemplates(state);
         var cpu = new PeripheralCpu(state);
         runRoutine(setup, state, cpu, 0);
         cpu.events.writeTo(result);
@@ -1118,6 +1128,138 @@ public class C674xProbe extends GhidraScript {
                 }
             }
         }
+    }
+
+    private void loadDmaTemplates(BytesPcodeExecutorState state) throws Exception {
+        for (int p = 0x1181ea98; p < 0x1181ead8; p += 4) {
+            state.setInt(toAddr(p), currentProgram.getMemory().getInt(toAddr(p)));
+        }
+    }
+
+    private static final int STREAM = 0x1180f9c0, RX_MPY = 0x11809b58, TX_MPY = 0x11809504;
+
+    private record Stream(C6000PipelineCompiler.Result schedule, PcodeOp[] rx, PcodeOp[] tx) {}
+
+    private Stream compileStream() throws Exception {
+        // Coalesce adjacent EDMA, McASP, INTC and ABI helpers. The scheduler
+        // also decodes past the terminal CALLP; enforce the exit during execution.
+        var body = new AddressSet();
+        for (int[] span : new int[][]{
+                {0x1180f9c0, 0x1180fc5f}, {0x11805100, 0x118051d7}, {0x11805260, 0x118052a3},
+                {0x118055e4, 0x1180560f}, {0x11809500, 0x1180952b}, {0x11809540, 0x118095ab},
+                {0x118095c8, 0x118095d3}, {0x118095e8, 0x118095f7}, {0x11809614, 0x11809647},
+                {0x11809680, 0x118097b7}, {0x11809824, 0x11809873}, {0x11809894, 0x1180989f},
+                {0x118098a8, 0x11809913}, {0x11809928, 0x1180993f}, {0x11809958, 0x11809983},
+                {0x118099c0, 0x11809b43}, {0x11809b54, 0x11809b8b}, {0x11809ba0, 0x11809bc7},
+                {0x1180f868, 0x1180f86b}, {0x11815cc8, 0x11815d1f}, {0x11815d38, 0x11815d5f},
+                {0x11817360, 0x11817363}, {0x11817380, 0x11817393}}) {
+            body.add(toAddr(span[0]), toAddr(span[1]));
+        }
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        var memory = currentProgram.getMemory();
+        var saved = new java.util.HashMap<Address, Integer>();
+        var rx = decoder.disassemble(toAddr(RX_MPY));
+        var tx = decoder.disassemble(toAddr(TX_MPY));
+        for (var op : List.of(rx, tx)) {
+            if (!op.toString().equals("MPY32.M2 B1,A6,B0") || (memory.getInt(op.getAddress()) & 1) != 0) {
+                throw new IllegalStateException("Unexpected FIFO multiply");
+            }
+        }
+        // The compiler has no MPY32 phase contract. Execute each instruction's
+        // own SLEIGH arithmetic separately at its issue boundary, not its latency.
+        var rxOps = rx.getPcode();
+        var txOps = tx.getPcode();
+        try {
+            for (int pc : new int[]{RX_MPY, TX_MPY, AUDIO_SETUP, RESTORE, RESTORE + 28}) {
+                saved.put(toAddr(pc), memory.getInt(toAddr(pc)));
+                memory.setInt(toAddr(pc), 0);
+            }
+            // Dispatch the nested setup and final restore as separate schedules.
+            memory.setInt(toAddr(AUDIO_SETUP), (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+            memory.setInt(toAddr(RESTORE), (5 << 13) | 0x120);
+            return new Stream(compileRoutine(STREAM, body), rxOps, txOps);
+        } finally {
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private static class StreamCpu extends PeripheralCpu {
+        private final int[] status;
+        private int reads;
+
+        StreamCpu(BytesPcodeExecutorState state, int[] status) {
+            super(state);
+            this.status = status;
+        }
+
+        @Override
+        protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] off, int size) {
+            if (arithmetic.toLong(off, Purpose.LOAD) != MCASP + 0xc0) return;
+            if (size != 4 || reads == status.length) throw new IllegalStateException("Unexpected XSTAT read");
+            state.setVarInternal(space, off, size, arithmetic.fromConst(status[reads++], 4));
+        }
+    }
+
+    private void executeStream(Stream stream, C6000PipelineCompiler.Result setup,
+            C6000PipelineCompiler.Result restore, int seed, int[] status, ByteArrayOutputStream result)
+            throws Exception {
+        var state = initialState(seed, new AddressSet());
+        var cpu = new StreamCpu(state, status);
+        var csr = currentProgram.getRegister("CSR").getAddress();
+        var ier = currentProgram.getRegister("IER").getAddress();
+        state.setInt(csr, 1);
+        state.setInt(ier, 0x50);
+        state.setInt(currentProgram.getRegister("IFR").getAddress(), 0x70);
+        for (int off : new int[]{0x240, 0x244, 0x248, 0x24c, 0x260, 0x2230, 0x2260, 0x4000, 0x4020}) {
+            state.setInt(toAddr(EDMA + off), 0);
+        }
+        for (int off : new int[]{0x10, 0x14, 0x44, 0x70, 0x74, 0x7c, 0xbc, 0x180, 0x184}) {
+            state.setInt(toAddr(MCASP + off), 0);
+        }
+        state.setInt(toAddr(0x01800104), seed);
+        state.setInt(toAddr(0x01800108), seed);
+        loadDmaTemplates(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var schedule = stream.schedule();
+        var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
+        int setups = 0, products = 0, idle = 0;
+        for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+            int pc = schedule.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == AUDIO_SETUP) {
+                setups++;
+                runRoutine(setup, state, cpu, 0, 0x1180fa38, SP - 56);
+            }
+            if (pc == RX_MPY || pc == TX_MPY) {
+                if (pc != (products++ == 0 ? RX_MPY : TX_MPY) ||
+                    state.inspectInt(currentProgram.getRegister("B1").getAddress()) != 1 ||
+                    state.inspectInt(currentProgram.getRegister("A6").getAddress()) != 1) {
+                    throw new IllegalStateException("Unexpected FIFO inputs");
+                }
+                var multiply = cpu.begin(Arrays.asList(pc == RX_MPY ? stream.rx() : stream.tx()),
+                    library.getSymbols(cpu.getLanguage()));
+                for (int step = 0; !multiply.isFinished() && step < 100; step++) cpu.step(multiply, library);
+                if (!multiply.isFinished() || multiply.isBranch() ||
+                    state.inspectInt(currentProgram.getRegister("B0").getAddress()) != 1) {
+                    throw new IllegalStateException("Bad FIFO product");
+                }
+            }
+            // The five idle cycles of the last CALLP share the next issue address.
+            if (pc == 0x1180fc24) idle++;
+            if (pc > 0x1180fc24 && pc <= 0x1180fc5f) throw new IllegalStateException("Past final call");
+            if (pc == RESTORE) {
+                if (setups != 1 || products != 2 || idle != 5 || cpu.reads != status.length ||
+                    state.inspectInt(currentProgram.getRegister("A3").getAddress()) != 0x1180fc24 ||
+                    state.inspectInt(ier) != 0x170 || state.inspectInt(csr) != 1) {
+                    throw new IllegalStateException("Unexpected McASP0 startup path");
+                }
+                runRoutine(restore, state, cpu, 0);
+                cpu.events.writeTo(result);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("McASP0 startup did not reach restore");
     }
 
     private static final int MCASP_INIT = 0x1180f810, MCASP = 0x01d00000, INT8 = 0x1180f6c0;

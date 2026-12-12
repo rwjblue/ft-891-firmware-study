@@ -1,41 +1,41 @@
 address	size	kind	name	evidence	source	note
 0x11804d48		code	edma3_set_param	cpu	tools/check_dsp_execution.py	Copies eight words to PaRAM set n at EDMA3CC + 0x4000 + 32*n. Audio setup checked with a delayed return after the pipelined copy.
 0x11804e64		code	edma3_request_channel	cpu	tools/check_dsp_execution.py	Audio requests for channels 0 then 1 touch DRAE1, DMAQNUM0, region 1 IESR and the channel PaRAM option word.
-0x11805100		code	edma3_init	stock-binary	docs/dsp.md	TI StarterWare EDMA3Init: clears EDMA3CC event, secondary-event, and missed-event registers across all 64 channels.
-0x11805260		code	edma3_enable_transfer	cpu	tools/check_dsp_execution.py	INT4 re-enables stalled channels 1 and 0 via EESR (+0x2240) and ORs the corresponding bit into the supplied error-clear word (+0x308). No hardware side effects modeled.
-0x118055e4		code	edma3_enable_evt_intr	stock-binary	docs/dsp.md	TI StarterWare EDMA3EnableEvtIntr: enables channel completion interrupt in IESR/IESRH (+0x2230/+0x2234).
-0x11809500		code	mcasp_write_fifo_enable	stock-binary	docs/dsp.md	TI StarterWare McASPWriteFifoEnable: configures AFIFO WFIFOCTL (+0x10) on McASP0 FIFO base 0x01d01000.
-0x11809520		code	mcasp_tx_slot_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxTimeSlotSet: writes McASP0 XTDM (+0xb8).
-0x11809548		code	mcasp_tx_status_clear	stock-binary	docs/dsp.md	TI StarterWare McASPTxStatusClear: clears McASP0 XSTAT (+0xc0 = 0xffff).
-0x11809560		code	mcasp_tx_ser_activate	stock-binary	docs/dsp.md	TI StarterWare McASPTxSerActivate: clears XSTAT and releases XSRCLR (GBLCTL bit 10) with status poll.
+0x11805100		code	edma3_init	cpu	tools/check_dsp_execution.py	Audio start writes the EDMA error-clear and region-access registers and visits four DMA queue-number words and one QDMA queue-number word.
+0x11805260		code	edma3_clear_channel_events	cpu	tools/check_dsp_execution.py	Writes the channel bit to SECR (+0x2240) and ORs it into the supplied EMCR read (+0x308). Used by INT4 and audio start, not an EESR write.
+0x118055e4		code	edma3_enable_channel_event	cpu	tools/check_dsp_execution.py	Reads and ORs channel bits into region 1 EESR (+0x2230), first channel 0 then 1. This is not IESR.
+0x11809500		code	mcasp_write_fifo_enable	cpu	tools/check_dsp_execution.py	Sets WFIFOCTL at +0x1010 to 0x101 then sets bit 16. The probe executes the FIFO multiply separately.
+0x11809520		code	mcasp_tx_slot_mask_set	cpu	tools/check_dsp_execution.py	Writes all ones to XTDM (+0xb8) for the two-slot stream.
+0x11809548		code	mcasp_tx_status_clear	cpu	tools/check_dsp_execution.py	Writes 0xffff to XSTAT before serializer activation. No hardware status change assumed.
+0x11809560		code	mcasp_tx_ser_activate	cpu	tools/check_dsp_execution.py	Writes 0xffff to XSTAT then sets and polls GBLCTL bit 10.
 0x118095c8		code	mcasp_tx_reset	cpu	tools/check_dsp_execution.py	Writes zero to XGBLCTL at +0xa0 after the receive reset in dsp_mcasp0_psc_init.
-0x118095e8		code	mcasp_tx_int_disable	stock-binary	docs/dsp.md	TI StarterWare McASPTxIntDisable: clears interrupt mask bits in XINTCTL (+0xbc).
-0x11809614		code	mcasp_tx_frame_sync_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPTxFrameSyncCfg: writes McASP0 AFSXCTL (+0xac).
-0x1180962c		code	mcasp_tx_fmt_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxFmtSet: writes McASP0 XFMT (+0xa8).
-0x11809638		code	mcasp_tx_fmt_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxFmtMaskSet: writes McASP0 XMASK (+0xa4).
-0x11809680		code	mcasp_tx_enable	stock-binary	docs/dsp.md	TI StarterWare McASPTxEnable: releases TX state machine and frame sync (GBLCTL XSMRST/XFRST) with poll.
-0x118096ec		code	mcasp_tx_clk_start	stock-binary	docs/dsp.md	TI StarterWare McASPTxClkStart: releases TX high-frequency and bit clocks (GBLCTL XHCLKRST/XCLKRST) with poll.
-0x11809784		code	mcasp_tx_clk_polarity_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxClkPolaritySet: sets CLKXP bit 7 in McASP0 ACLKXCTL (+0xb0).
-0x118097a0		code	mcasp_tx_clk_check_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPTxClkCheckConfig: configures McASP0 TX clock-check register XCLKCHK.
-0x11809824		code	mcasp_ser_tx_set	stock-binary	docs/dsp.md	TI StarterWare McASPSerializerTxSet: sets SRCTL[n] (+0x180 + n*4) to transmit mode.
-0x1180984c		code	mcasp_ser_rx_set	stock-binary	docs/dsp.md	TI StarterWare McASPSerializerRxSet: sets SRCTL[n] (+0x180 + n*4) to receive mode.
-0x11809894		code	mcasp_rx_slot_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxTimeSlotSet: writes McASP0 RTDM (+0x78).
-0x118098a8		code	mcasp_rx_status_clear	stock-binary	docs/dsp.md	TI StarterWare McASPRxStatusClear: clears McASP0 RSTAT (+0x80 = 0xffff).
-0x118098c0		code	mcasp_rx_ser_activate	stock-binary	docs/dsp.md	TI StarterWare McASPRxSerActivate: clears RSTAT and releases RSRCLR (GBLCTL bit 2) with status poll.
+0x118095e8		code	mcasp_tx_int_disable	cpu	tools/check_dsp_execution.py	Clears the XINTCTL (+0xbc) mask during audio startup. Tested from zero.
+0x11809614		code	mcasp_tx_frame_sync_cfg	cpu	tools/check_dsp_execution.py	Writes AFSXCTL = 0x111: two slots and an external falling-edge frame start.
+0x1180962c		code	mcasp_tx_fmt_set	cpu	tools/check_dsp_execution.py	Writes XFMT = 0x80f6: MSB first, 32-bit slots, rotate right 24, zero pad, no bit delay.
+0x11809638		code	mcasp_tx_fmt_mask_set	cpu	tools/check_dsp_execution.py	Writes the low 24 bits set to XMASK (+0xa4).
+0x11809680		code	mcasp_tx_enable	cpu	tools/check_dsp_execution.py	Sets and polls GBLCTL bits 11 then 12 after the second XSTAT wait.
+0x118096ec		code	mcasp_tx_clk_start	cpu	tools/check_dsp_execution.py	Sets and polls GBLCTL bit 9 during audio startup. Does not set bit 8 on this path.
+0x11809784		code	mcasp_tx_clk_polarity_set	cpu	tools/check_dsp_execution.py	Clears then sets bit 7 of ACLKXCTL, leaving 0x80 for synchronous external bit clock.
+0x118097a0		code	mcasp_tx_clk_check_cfg	cpu	tools/check_dsp_execution.py	Writes 0xff0005 to XCLKCHK (+0xc8).
+0x11809824		code	mcasp_ser_tx_set	cpu	tools/check_dsp_execution.py	Selects transmit mode 1 for serializer 1 at +0x184.
+0x1180984c		code	mcasp_ser_rx_set	cpu	tools/check_dsp_execution.py	Selects receive mode 2 for serializer 0 at +0x180.
+0x11809894		code	mcasp_rx_slot_mask_set	cpu	tools/check_dsp_execution.py	Writes all ones to RTDM (+0x78) for the two-slot stream.
+0x118098a8		code	mcasp_rx_status_clear	cpu	tools/check_dsp_execution.py	Writes 0xffff to RSTAT before serializer activation. No hardware status change assumed.
+0x118098c0		code	mcasp_rx_ser_activate	cpu	tools/check_dsp_execution.py	Writes 0xffff to RSTAT then sets and polls GBLCTL bit 2.
 0x1180990c		code	mcasp_rx_reset	cpu	tools/check_dsp_execution.py	Writes zero to RGBLCTL at +0x60 before the transmit reset in dsp_mcasp0_psc_init.
-0x11809928		code	mcasp_rx_int_disable	stock-binary	docs/dsp.md	TI StarterWare McASPRxIntDisable: clears interrupt mask bits in RINTCTL (+0x7c).
-0x11809958		code	mcasp_rx_frame_sync_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPRxFrameSyncCfg: writes McASP0 AFSRCTL (+0x6c).
-0x11809970		code	mcasp_rx_fmt_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxFmtSet: writes McASP0 RFMT (+0x68).
-0x11809978		code	mcasp_rx_fmt_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxFmtMaskSet: writes McASP0 RMASK (+0x64).
-0x118099c0		code	mcasp_rx_enable	stock-binary	docs/dsp.md	TI StarterWare McASPRxEnable: releases RX state machine and frame sync (GBLCTL RSMRST/RFRST) with poll.
-0x11809a38		code	mcasp_rx_clk_start	stock-binary	docs/dsp.md	TI StarterWare McASPRxClkStart: releases RX high-frequency and bit clocks (GBLCTL RHCLKRST/RCLKRST) with poll.
-0x11809ac0		code	mcasp_rx_clk_polarity_set	stock-binary	docs/dsp.md	TI StarterWare McASPRxClkPolaritySet: sets CLKRP bit 7 in McASP0 ACLKRCTL (+0x70).
-0x11809ad8		code	mcasp_rx_clk_check_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPRxClkCheckConfig: configures McASP0 RX clock-check register RCLKCHK.
-0x11809af4		code	mcasp_rx_clk_cfg	stock-binary	docs/dsp.md	TI StarterWare McASPRxClkCfg: configures McASP0 ACLKRCTL (+0x70) and AHCLKRCTL (+0x74) dividers and clock source.
-0x11809b54		code	mcasp_read_fifo_enable	stock-binary	docs/dsp.md	TI StarterWare McASPReadFifoEnable: configures AFIFO RFIFOCTL (+0x18) on McASP0 FIFO base 0x01d01000.
-0x11809b74		code	mcasp_pin_mcasp_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinMcASPSet: clears pin bits in PFUNC (+0x10) to select McASP function.
-0x11809ba0		code	mcasp_pin_dir_output_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinDirOutputSet: sets output direction bits in PDIR (+0x14).
-0x11809bb0		code	mcasp_pin_dir_input_set	stock-binary	docs/dsp.md	TI StarterWare McASPPinDirInputSet: clears output direction bits in PDIR (+0x14) for input pins.
+0x11809928		code	mcasp_rx_int_disable	cpu	tools/check_dsp_execution.py	Clears the RINTCTL (+0x7c) mask during audio startup. Tested from zero.
+0x11809958		code	mcasp_rx_frame_sync_cfg	cpu	tools/check_dsp_execution.py	Writes AFSRCTL = 0x111 for the two-slot stream. The clocks run in synchronous mode.
+0x11809970		code	mcasp_rx_fmt_set	cpu	tools/check_dsp_execution.py	Writes RFMT = 0xd7f2: MSB first, 32-bit slots, rotate right 8, pad from bit 23, no bit delay.
+0x11809978		code	mcasp_rx_fmt_mask_set	cpu	tools/check_dsp_execution.py	Writes the low 24 bits set to RMASK (+0x64).
+0x118099c0		code	mcasp_rx_enable	cpu	tools/check_dsp_execution.py	Sets and polls GBLCTL bits 3 then 4 after the transmit side.
+0x11809a38		code	mcasp_rx_clk_start	cpu	tools/check_dsp_execution.py	Sets and polls GBLCTL bit 1 during audio startup. Does not set bit 0 on this path.
+0x11809ac0		code	mcasp_rx_clk_polarity_set	cpu	tools/check_dsp_execution.py	Clears then sets bit 7 of ACLKRCTL, leaving 0x80 from a zero start.
+0x11809ad8		code	mcasp_rx_clk_check_cfg	cpu	tools/check_dsp_execution.py	Writes 0xff0005 to RCLKCHK (+0x88).
+0x11809af4		code	mcasp_rx_clk_cfg	cpu	tools/check_dsp_execution.py	Reads and writes ACLKRCTL and AHCLKRCTL twice each before the receive polarity change. Tested from zero.
+0x11809b54		code	mcasp_read_fifo_enable	cpu	tools/check_dsp_execution.py	Sets RFIFOCTL at +0x1018 to 0x101 then sets bit 16. The probe executes the FIFO multiply separately.
+0x11809b74		code	mcasp_pin_mcasp_set	cpu	tools/check_dsp_execution.py	Reads and writes PFUNC at +0x10 with a zero starting value and a zero result.
+0x11809ba0		code	mcasp_pin_dir_output_set	cpu	tools/check_dsp_execution.py	Sets output bits 1 and 27 in PDIR at +0x14 from a zero starting value.
+0x11809bb0		code	mcasp_pin_dir_input_set	cpu	tools/check_dsp_execution.py	The input direction update leaves PDIR at 0x08000002 after the output setup.
 0x1180f868		code	dsp_edma3_audio_setup	cpu	tools/check_dsp_execution.py	Programs McASP0 receive sets 0/40/41 then transmit sets 1/42/43. Only 40 and 41 request transfer completion interrupts.
 0x118136e0		code	epwm_tb_sync_disable	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTimebaseSyncDisable: clears PHSEN bit 2 in ePWM TBCTL (+0x00).
 0x118136e8		code	epwm_tb_pwm_freq_cfg	stock-binary	docs/dsp.md	TI StarterWare EHRPWMPWMOpFreqSet: sets ePWM TBPRD and counter mode from clock/PWM frequencies.

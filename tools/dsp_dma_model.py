@@ -27,9 +27,9 @@ def descriptor(channel, slot):
     return options, src, 64 << 16 | 4, dst, stride, link * 32, 0, 1
 
 
-def setup(seed):
+def setup(seed, *, access=None):
     """Ordered reads and writes, including request values overwritten by set-param."""
-    regs = {}
+    regs = {} if access is None else {CC + 0x348: access}
     events = bytearray()
 
     def update(address, clear=0, bits=0):

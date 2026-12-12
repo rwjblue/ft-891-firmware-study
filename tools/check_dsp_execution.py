@@ -17,6 +17,7 @@ from tools.dsp_dma_model import check_dma
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_spi_model import check_spi
+from tools.dsp_stream_model import check_stream
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
@@ -439,6 +440,7 @@ def check(image, *, full_spi=False):
         codec = work / "codec"
         mcasp = work / "mcasp"
         dma = work / "dma"
+        startup = work / "startup"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -476,6 +478,7 @@ def check(image, *, full_spi=False):
                 codec,
                 mcasp,
                 dma,
+                startup,
                 "-deleteProject",
             ],
             env=env,
@@ -485,7 +488,18 @@ def check(image, *, full_spi=False):
             check=True,
         )
         # Headless may return zero after a script exception.
-        outputs = (result, commands, interrupts, timers, meters, spi, codec, mcasp, dma)
+        outputs = (
+            result,
+            commands,
+            interrupts,
+            timers,
+            meters,
+            spi,
+            codec,
+            mcasp,
+            dma,
+            startup,
+        )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
@@ -508,6 +522,7 @@ def check(image, *, full_spi=False):
         check_codec(codec.read_bytes())
         check_mcasp(mcasp.read_bytes())
         check_dma(dma.read_bytes())
+        check_stream(startup.read_bytes())
         return enabled
 
 
@@ -549,6 +564,9 @@ def main():
     )
     print(
         "DSP 02-05 0x1180f868/0x11803b98: six EDMA sets and 363 INT5 prefixes match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x1180f9c0: McASP0 format, DMA enables and both XSTAT waits match (2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")
