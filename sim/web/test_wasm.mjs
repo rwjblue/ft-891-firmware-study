@@ -90,6 +90,7 @@ import {
 import {
   buildSafeFlashUi,
   flashProgress,
+  flashResult,
   trackFlashProgress,
   verifiedCatPort,
   classifySelectedMods,
@@ -2019,6 +2020,44 @@ async function testFlashUiGateAndHelpers() {
   assert.match(dryRunContinuation("main"), /PGM still LEFT.*supply off.*on again/);
   assert.match(dryRunContinuation("main"), /isn’t a confirmed fix/);
   for (const board of ["panel", "dsp"]) assert.doesNotMatch(dryRunContinuation(board), /MAIN|LEFT/);
+  // A stock restore disappears from the remaining plan once its version
+  // snapshot is refreshed, but still counts in this install's result.
+  const install = {
+    lastCompletedBoard: "main", lastCompletedKind: "flashed",
+    prepared: { boards: { main: { sha256: "m" }, panel: { sha256: "p" }, dsp: { sha256: "d" } } },
+    boardWriteStatus: {
+      main: { status: "flashed", sha256: "m", required: true, readback: true },
+      dsp: { status: "flashed", sha256: "d", required: false, readback: false },
+    },
+  };
+  assert.match(flashResult(install, []).action, /All required boards flashed/);
+  const oneOfTwo = flashResult(install, ["panel"]);
+  assert.equal(oneOfTwo.next, "panel");
+  assert.equal(oneOfTwo.blocked, true);
+  assert.match(oneOfTwo.action, /PANEL writes are blocked/);
+  const mainThenDsp = flashResult({ ...install, boardWriteStatus: { main: install.boardWriteStatus.main } }, ["dsp"]);
+  assert.equal(mainThenDsp.blocked, false);
+  assert.equal(mainThenDsp.next, "dsp");
+  assert.match(mainThenDsp.title, /1 of 2/);
+  assert.match(oneOfTwo.title, /1 of 2/);
+  assert.match(oneOfTwo.checks, /384 KiB/);
+  assert.equal(flashResult(install, [], true), null);
+  assert.equal(flashResult({ ...install, activeOp: {} }, []), null);
+  assert.equal(flashResult({ ...install, lastCompletedKind: "dry-run" }, []), null);
+  assert.equal(flashResult({ ...install, lastCompletedKind: "" }, []), null);
+  assert.equal(flashResult({ ...install, prepared: null }, []), null);
+  const dspResult = flashResult({ ...install, lastCompletedBoard: "dsp" }, []);
+  assert.doesNotMatch(dspResult.title, /verified/);
+  assert.match(dspResult.checks, /No readback/);
+  install.boardWriteStatus.panel = { status: "flashed", sha256: "p", required: true, readback: true };
+  install.lastCompletedBoard = "panel";
+  const finalBoard = flashResult(install, []);
+  assert.match(finalBoard.title, /2 of 2/);
+  assert.equal(finalBoard.next, undefined);
+  assert.match(finalBoard.exit, /18-01/);
+  install.prepared.boards.panel.sha256 = "new-image";
+  assert.equal(flashResult(install, []), null);
+
   const liveSetup = { experimental: true, dryRun: false, verified: false };
   assert.equal(setupCatState(liveSetup).showGuide, false);
   assert.equal(setupCatState(liveSetup).showPrerequisite, true);

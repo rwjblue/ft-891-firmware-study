@@ -3850,6 +3850,10 @@ select {
 }
 
 #sync-failure, #board-setup, #uncertain-write-inline-stop { scroll-margin-top: 7rem; }
+#flash-result { scroll-margin-top: 7rem; border: 2px solid var(--accent); }
+#result-title { margin: 0 0 6px; font-size: 1rem; }
+#result-action { display: block; margin-top: 8px; }
+#btn-next-board { margin-top: 10px; }
 #flash-plan-summary { white-space: normal; }
 #live-write-confirm-digest { white-space: normal; overflow-wrap: anywhere; }
 

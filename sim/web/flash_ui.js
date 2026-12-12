@@ -433,14 +433,40 @@ export function resolveBoardRunStatus(runEntry, currentSha256 = "") {
  */
 export function describeBoardTransition(prevBoard, nextBoard, allDone = false) {
   const next = allDone
-    ? "For normal operation, restore cabling including the antenna or load with power off. Reconnect DC, turn the supply on and hold PWR/LOCK. Check Menu 18-01 through 18-03."
+    ? "With power off, restore cables and antenna or load. Reconnect DC, turn on the supply and hold PWR/LOCK. Check versions in Menu 18-01 through 18-03."
     : nextBoard === "panel" ? "Stop here. PANEL writes are blocked; the plan is incomplete."
     : nextBoard ? `Select ${nextBoard.toUpperCase()} and follow its setup steps.` : "";
   if (!next) return "";
   const reset = prevBoard === "main"
-    ? "MAIN write complete. Turn the external supply off and unplug DC before moving the rear PGM switch back RIGHT (normal). "
-    : "Write complete. Turn the radio and external supply off and unplug DC. ";
+    ? "Turn off the external supply and unplug DC. Move the rear PGM switch back RIGHT (normal). "
+    : "Turn off the radio and external supply and unplug DC. ";
   return reset + next;
+}
+
+// A successful stock restore drops out of the recomputed plan. Count it
+// only if it was required when written and its image still matches.
+export function flashResult(state, requiredBoards, uncertain) {
+  const board = state.lastCompletedBoard;
+  if (uncertain || state.activeOp || state.lastCompletedKind !== "flashed" || !board) return null;
+  const matched = b => resolveBoardRunStatus(state.boardWriteStatus[b], state.prepared?.boards?.[b]?.sha256) === "flashed";
+  if (!matched(board)) return null;
+  const required = BOARD_ORDER.filter(b => requiredBoards.includes(b) ||
+    (state.boardWriteStatus[b]?.required && matched(b)));
+  const done = required.filter(matched).length;
+  const next = required.find(b => !matched(b));
+  const count = required.length ? ` · ${done} of ${required.length} required ${required.length === 1 ? "board" : "boards"} complete` : "";
+  const verified = state.boardWriteStatus[board].readback;
+  const blocked = requiredBoards.includes("panel");
+  return {
+    board, next, blocked,
+    title: `✓ ${board.toUpperCase()} flashed${verified ? " and verified" : ""}${count}`,
+    checks: verified ? "Checksum matched. All 384 KiB matched on readback."
+      : "Transfer acknowledged. No readback performed.",
+    action: blocked ? "Stop here. PANEL writes are blocked. This plan is incomplete."
+      : next ? `${next.toUpperCase()} still needs to be flashed. It uses a different programming mode.`
+      : required.length ? "All required boards flashed." : "No other boards required.",
+    exit: next || blocked ? "" : describeBoardTransition(board, null, true),
+  };
 }
 
 export function dryRunContinuation(target) {
@@ -731,7 +757,7 @@ export function resolveFlashButtonState({
     };
   }
   if (returningToNormal) {
-    return { disabled: true, isLiveWrite: false, label: "MAIN complete · select a board above", reason: "Select a board to see its entry steps first." };
+    return { disabled: true, isLiveWrite: false, label: "Board complete · select a board above", reason: "Select a board to see its entry steps first." };
   }
   if (dryRun) {
     return {
@@ -1632,32 +1658,28 @@ function initFlashUi() {
 
     const banner = $("flash-transition-banner");
     const msgEl = $("flash-transition-msg");
+    const result = flashResult(state, plan.requiredBoards, readUncertainWrite());
+    if (!result && !state.activeOp && !$("flash-result").classList.contains("hidden")) {
+      setProgress(0, "Idle");
+    }
+    $("flash-result").classList.toggle("hidden", !result);
     const nextBtn = $("btn-next-board");
-    const nextPendingWrite = plan.requiredBoards.find((b) => !isBoardFlashed(b)) || null;
-    if (readUncertainWrite()) {
-      nextBtn.classList.add("hidden");
-      banner.classList.add("hidden");
-    } else if (state.lastCompletedBoard && state.lastCompletedKind === "flashed" && isBoardFlashed(state.lastCompletedBoard)) {
-      if (nextPendingWrite === "panel") {
-        msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, nextPendingWrite, false);
-        nextBtn.classList.add("hidden");
-        banner.classList.remove("hidden");
-      } else if (!nextPendingWrite) {
-        msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, null, true);
-        nextBtn.classList.add("hidden");
-        banner.classList.remove("hidden");
-      } else {
-        msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, nextPendingWrite, false);
-        if (nextPendingWrite !== state.target) {
-          nextBtn.textContent = `Next Step: ${nextPendingWrite.toUpperCase()} →`;
-          nextBtn.dataset.nextBoard = nextPendingWrite;
-          nextBtn.classList.remove("hidden");
-        } else {
-          nextBtn.classList.add("hidden");
-        }
-        banner.classList.remove("hidden");
+    nextBtn.classList.add("hidden");
+    delete nextBtn.dataset.nextBoard;
+    if (result) {
+      $("result-title").textContent = result.title;
+      $("result-checks").textContent = result.checks;
+      $("result-action").textContent = result.action;
+      $("result-exit").textContent = result.exit;
+      if (result.next && !result.blocked) {
+        nextBtn.textContent = `Show ${result.next.toUpperCase()} setup ↑`;
+        nextBtn.dataset.nextBoard = result.next;
+        nextBtn.classList.remove("hidden");
       }
+      msgEl.textContent = describeBoardTransition(result.board, result.blocked ? "panel" : result.next, !result.blocked && !result.next);
+      banner.classList.remove("hidden");
     } else if (
+      !state.activeOp && !readUncertainWrite() &&
       state.lastCompletedBoard &&
       state.lastCompletedKind === "dry-run" &&
       dryRunStatusFor(state.lastCompletedBoard) === "dry-run"
@@ -1678,12 +1700,11 @@ function initFlashUi() {
       activeStep && !activeStep.required
         ? `Your plan skips ${state.target.toUpperCase()}: ${activeStep.reason}. `
         : "";
-    state.returningToNormal = state.target === "main" && state.lastCompletedBoard === "main" &&
-      state.lastCompletedKind === "flashed" && isBoardFlashed("main");
+    state.returningToNormal = result?.board === state.target;
     const setup = boardSetup(state.target, {
       activeOp: state.activeOp,
       uncertain: readUncertainWrite(),
-      returnFromMain: state.returningToNormal,
+      returnFromMain: state.returningToNormal && state.target === "main",
     });
     if (state.target !== state.failedSyncTarget || !setup) state.failedSyncTarget = "";
     $("sync-failure").classList.toggle("hidden", !state.failedSyncTarget);
@@ -1868,6 +1889,11 @@ function initFlashUi() {
     const seq = ++prepareSeq;
     state.prepared = null;
     state.preparedError = "";
+    if (state.lastCompletedKind === "flashed") {
+      state.lastCompletedKind = "";
+      state.lastCompletedBoard = "";
+      renderFlashingPlan();
+    }
 
     if (state.queryError) {
       state.preparedError = state.queryError;
@@ -1988,7 +2014,9 @@ function initFlashUi() {
     $("setup-cat-state").textContent = cat.message;
     $("setup-verify").classList.toggle("hidden", verified);
     $("cat-required").classList.toggle("hidden", !cat.showPrerequisite);
-    $("board-setup").classList.toggle("hidden", !cat.showGuide);
+    $("board-setup").classList.toggle("hidden", !cat.showGuide || (state.returningToNormal && state.target !== "main"));
+    $("btn-run-flash").classList.toggle("hidden", state.returningToNormal);
+    $("flash-safety").classList.toggle("hidden", state.returningToNormal);
     const dryResult = cat.showGuide && state.lastCompletedKind === "dry-run" &&
       state.lastCompletedBoard === state.target && resolveBoardRunStatus(
         state.boardDryRunStatus[state.target], state.prepared?.boards?.[state.target]?.sha256
@@ -2000,7 +2028,7 @@ function initFlashUi() {
     $("live-write-gate-notice").classList.toggle("hidden", state.experimentalEnabled);
     $("live-write-danger").classList.toggle(
       "hidden",
-      dryRun || !state.experimentalEnabled || unresolvedUncertain || !verified
+      dryRun || !state.experimentalEnabled || unresolvedUncertain || !verified || state.returningToNormal
     );
     $("chk-dry-run").disabled = locked || inquiryOnly || !state.experimentalEnabled;
     $("chk-confirm-erase").disabled = locked || inquiryOnly || unresolvedUncertain || !verified;
@@ -2826,6 +2854,9 @@ function initFlashUi() {
     state.busy = true;
     state.serialBusy = true;
     state.activeOp = activeOp;
+    state.lastCompletedBoard = "";
+    state.lastCompletedKind = "";
+    const required = state.lastPlan.requiredBoards.includes(target);
     state.lastDiagnostics = null;
     renderFlashingPlan();
     renderUncertainWriteBanner();
@@ -2863,8 +2894,6 @@ function initFlashUi() {
           renderRadioSnapshotBar();
         }
         state.boardDryRunStatus[target] = null;
-        state.lastCompletedBoard = "";
-        state.lastCompletedKind = "";
         renderFlashingPlan();
         const options = { target, firmware: boardSnapshot?.bytes, expected, dryRun, readback, ui };
         if (target === "dsp") await flashDsp(connection, options);
@@ -2890,8 +2919,10 @@ function initFlashUi() {
           modified: Boolean(boardSnapshot?.modified),
         });
         renderRadioSnapshotBar();
+        $("chk-dry-run").checked = true;
+        state.manualTargetOverride = true;
         state.boardWriteStatus[target] = {
-          status: "flashed",
+          status: "flashed", required, readback,
           sha256: boardSnapshot?.sha256 || "",
         };
       } else {
@@ -2922,7 +2953,10 @@ function initFlashUi() {
       state.serialBusy = false;
       renderUncertainWriteBanner();
       renderPreparedArtifact();
-      if (state.failedSyncTarget) {
+      if (!$("flash-result").classList.contains("hidden")) {
+        $("flash-result").focus({ preventScroll: true });
+        $("flash-result").scrollIntoView({ block: "start", behavior: "instant" });
+      } else if (state.failedSyncTarget) {
         $("sync-failure").focus({ preventScroll: true });
         $("sync-failure").scrollIntoView({ block: "start" });
       }
@@ -3111,8 +3145,9 @@ function initFlashUi() {
   for (const t of ["main", "panel", "dsp"]) {
     const selectTarget = () => {
       if (state.activeOp) return;
-      if (t === "main" && state.lastCompletedBoard === "main" && state.lastCompletedKind === "flashed") {
-        // Explicitly reselecting MAIN brings back its LEFT entry steps.
+      $("chk-confirm-erase").checked = false;
+      if (state.lastCompletedBoard === t && state.lastCompletedKind === "flashed") {
+        // Explicitly reselecting a completed board restores its entry steps.
         state.lastCompletedBoard = "";
         state.lastCompletedKind = "";
       }
@@ -3125,10 +3160,17 @@ function initFlashUi() {
   $("btn-next-board").addEventListener("click", () => {
     if (state.activeOp || readUncertainWrite()) return;
     const next = $("btn-next-board").dataset.nextBoard;
-    if (next === "main" || next === "panel" || next === "dsp") {
+    const result = flashResult(state, currentFlashingPlan().requiredBoards, readUncertainWrite());
+    if (!result || result.blocked || result.next !== next) return;
+    if (next === "main" || next === "dsp") {
+      $("chk-confirm-erase").checked = false;
+      $("chk-dry-run").checked = true;
       state.target = next;
+      setProgress(0, "Idle");
       state.manualTargetOverride = true;
       renderPreparedArtifact();
+      $("board-setup").focus({ preventScroll: true });
+      $("board-setup").scrollIntoView({ block: "start", behavior: "instant" });
     }
   });
 
