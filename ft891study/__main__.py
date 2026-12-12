@@ -7,7 +7,17 @@ import sys
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import cat, cw, dsp_image, firmware_map, framverify, panel_ui, progress, stock
+from . import (
+    cat,
+    cw,
+    dsp_cinit,
+    dsp_image,
+    firmware_map,
+    framverify,
+    panel_ui,
+    progress,
+    stock,
+)
 
 
 def parser():
@@ -53,7 +63,13 @@ def parser():
         help="inspect or decode the stock DSP 02-05 TI C674x boot table (.dat)",
     )
     dsp_cmd.add_argument("dat", type=Path, help="stock AH065_V0205.dat file")
-    dsp_cmd.add_argument(
+    dsp_action = dsp_cmd.add_mutually_exclusive_group()
+    dsp_action.add_argument(
+        "--audit-cinit",
+        action="store_true",
+        help="verify .cinit against mapped RAM extents and report counts and L2 hashes only",
+    )
+    dsp_action.add_argument(
         "--decode",
         type=Path,
         help="write the decoded 256 KiB flat L2 RAM image to a new path outside any checkout",
@@ -147,6 +163,9 @@ def run(args):
         return 0 if all(match for match, _ in results) else 1
 
     if args.command == "dsp":
+        if args.audit_cinit:
+            print(dsp_cinit.format_summary(dsp_cinit.read_stock_runtime(args.dat)))
+            return 0
         raw = dsp_image.read_stock_dat(args.dat)
         if args.decode is not None:
             table, l2_image, target = dsp_image.write_decoded_l2(raw, args.decode)

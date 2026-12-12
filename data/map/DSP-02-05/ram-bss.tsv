@@ -26,7 +26,7 @@ address	size	kind	name	evidence	source	note
 0x11835d88	4	ram	dsp_agc_thresh_level	stock-binary	docs/dsp.md	Float RX AGC threshold level read by dsp_agc_update (B14 + 0x60).
 0x11835d8c	2	ram	dsp_agc_mode_index	stock-binary	docs/dsp.md	16-bit RX AGC mode/decay selector written by dsp_agc_update (B14 + 0x64).
 0x11835d8e	2	ram	dsp_agc_pwm_duty_last	stock-binary	docs/dsp.md	16-bit quantized ePWM1 duty word computed in dsp_agc_pwm_output and mirrored into dsp_agc_state + 0x2c (B14 + 0x66).
-0x11835d90	4	ram	dsp_agc_pwm_flag_last	stock-binary	docs/dsp.md	32-bit masked AGC control byte copied from dsp_agc_state + 0x30 in dsp_agc_pwm_output (B14 + 0x68).
+0x11835d90	2	ram	dsp_agc_pwm_flag_last	stock-binary	docs/dsp.md	16-bit .cinit slot; dsp_agc_pwm_output stores the masked AGC control byte from dsp_agc_state + 0x30 here with a halfword store (B14 + 0x68).
 0x11835d94	4	ram	dsp_agc_pwm_filtered	stock-binary	docs/dsp.md	Float smoothed AGC control value computed in dsp_agc_pwm_output (B14 + 0x6c).
 0x11835d98	4	ram	dsp_agc_attack_coeff	stock-binary	docs/dsp.md	Float RX AGC attack time-constant coefficient updated in dsp_agc_update (B14 + 0x70).
 0x11835d9c	4	ram	dsp_agc_decay_coeff	stock-binary	docs/dsp.md	Float RX AGC decay time-constant coefficient updated in dsp_agc_update (B14 + 0x74).
