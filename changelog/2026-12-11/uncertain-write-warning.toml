@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "Web Flasher keeps an uncertain-write recovery warning across reloads. A write confirmation applies only to the exact prepared image."
+mods = ["*"]

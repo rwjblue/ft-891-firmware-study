@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Sync [atas-tune 0.2](https://github.com/rwjblue/ft-891-patches/pull/64) into the web simulator. It checks the settled match before saving a tune, including after a reverse step or final nudge."
+mods = []

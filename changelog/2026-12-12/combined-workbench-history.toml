@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Before the standalone Decoder, `sim/web/flash.html` used a two-tab workbench (`Flash & Backup` + `Version Decoder`) (`sim/web/{flash.html,flash_ui.js,build_id.js,style.css,test_wasm.mjs}`, `tests/test_wasm_web.py`). It replaced the bulky mod cards and duplicate download boxes with a compact mod checklist linking each mod to its `mods.html?mod=<id>` LCD preview modal, a single unified **Back Up Radio & Download Complete Bundle (.zip)** section (working with backup-only, firmware-only, or combined firmware + 2-pass FRAM backup + `manifest.json` + `README.txt` + personalized `CHEAT_SHEET.txt`), and clearer Step 3 board-by-board guidance explicitly explaining once-per-board flashing and board order."
+mods = []

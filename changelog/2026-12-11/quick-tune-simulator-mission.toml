@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Try F + A/B in the Quick Tune simulator mission or guided demo 9. Simulator only; do not install Quick Tune on a radio."
+mods = ["quick-tune"]

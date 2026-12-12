@@ -1,0 +1,4 @@
+section = "Added"
+summary = "Add a patched-image H8SX stack simulation harness (`ft891study/patchsim.py`, `tests/h8/patch_sim/`, `mise/tasks/test-patch-sim`, `tests/test_patch_sim.py`, `docs/studies/patch-sim.md`) that composes one or more `patch.toml` patches (`place`, `hook`, `ptr`, `bytes`, `requires`, `conflicts`, `[allocations]`), verifies zero flash/RAM/FRAM/erased-byte collisions, and executes full patched stock MAIN `01-10` / PANEL `01-01` images (or a self-contained 3-patch synthetic H8SX stack) at their true flash addresses in `h8300-elf-run`."
+mods = []
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/79"]

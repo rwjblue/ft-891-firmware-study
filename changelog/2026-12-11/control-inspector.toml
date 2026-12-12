@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Add `?demo=fc50-waitdefer` for guided demo 8 and Control Inspector entries for CW Dot/Dash, RF/SQL, AF Gain, Virtual FC-50, and WebAudio (`sim/web/{controls_meta.js,catalog.js,simulator.html,app.js,test_wasm.mjs}`), and add automated HTML/JS DOM ID integrity validation (`test_html_js_dom_id_integrity` in `tests/test_wasm_web.py`)."
+mods = []

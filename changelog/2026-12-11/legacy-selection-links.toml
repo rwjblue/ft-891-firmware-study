@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "Historical v2 presets keep their original selections. Unrecognized mod or preset links now show an error."
+mods = ["*"]

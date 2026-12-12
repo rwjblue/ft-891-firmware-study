@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Add [`docs/bench-playbook.md`](docs/bench-playbook.md) laying out the staged physical FT-891 bench verification workflow (zero-flash stock baseline + CW WIDTH test, `891flash` flash/revert check, ascending-risk `ft-891-patches` bench sequence, and `bench` evidence promotion checklist) linked from `README.md` and `docs/status.md` (supports [#102](https://github.com/rwjblue/ft-891-firmware-study/issues/102))."
+mods = []

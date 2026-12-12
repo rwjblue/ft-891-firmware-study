@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "The browser keeps both radio backup reads and checks the structure of cached backups."
+mods = ["*"]

@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Seed the FRAM TX-calibration readiness byte (`0x000d = 0x00` when erased in `sim/core/fram.{h,c}`) so fresh virtual boards enable TX carrier, TX LED, and live PO/ALC/SWR meters across native and WebAssembly simulators (`sim/web/ft891sim.wasm` rebuilt)."
+mods = []

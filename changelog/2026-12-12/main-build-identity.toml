@@ -1,0 +1,4 @@
+section = "Fixed"
+summary = "New patched MAIN images always include a build code. Old links still select mods but can’t disable identity or change stock restores."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/240"]

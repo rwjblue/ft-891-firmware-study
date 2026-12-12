@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "WAIT Defer is no longer included in presets."
+mods = ["waitdefer"]
