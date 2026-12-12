@@ -256,13 +256,13 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves 3 custom slots across power-off",
     summary: "Assign three menu items or F-LIST actions to [F] plus [A], [B] or [C].",
     stock: "To change a setting, find it in the menu or function list.",
-    solution: "A numbered favorite highlights the row in browse mode. Push MULTI to edit. Hold [F] to see the three labels.",
-    gesture: "Hold [F] to preview KEY / PWR / BFO, then tap [A], [B], or [C] to jump right there.",
+    solution: "On RX, 16-01 HF SSB PWR and 16-03 HF PWR show the bound setting and watts. Other numbered favorites open highlighted, not editing.",
+    gesture: "Try [F]+[B] with the defaults. Release [F], check HF SSB PWR, then turn MULTI. Each change saves. Push to dismiss or wait about 3 seconds.",
     demoId: "shift-preview",
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff",
+      sha256: "150d3851c9e6c37866bc3a84c4565203e133d218eefe8db622f2822a375127e8",
     },
   },
   {

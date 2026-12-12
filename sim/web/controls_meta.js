@@ -104,7 +104,8 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
             ? "HF SSB Power (16-01)"
             : "SSB BFO (11-07)";
       const parts = [];
-      if (hasMenuFav) parts.push(`[F]+[${letter}] jumps directly to ${favLabel} (${favDesc}).`);
+      if (hasMenuFav) parts.push(`[F]+[${letter}] defaults to ${favLabel} (${favDesc}).`);
+      if (hasMenuFav && controlId === "b") parts.push("On RX, release F and check the watt display. Turn MULTI to adjust and save.");
       if (hasSoftPages) parts.push("2-Page Soft Keys gives Page 1 & Page 2 sets via [F]+[CLAR].");
       if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
       return {
@@ -369,6 +370,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Adjusts active F-LIST/Menu item · Does nothing when idle on the main screen · Push center to confirm.",
         patched: (() => {
           const notes = [];
+          if (hasMenuFav) notes.push("With a power favorite open on RX, turn to save each change. Push to dismiss, or wait about 3 seconds.");
           if (hasIdleMulti) {
             notes.push("An idle turn adjusts IF Width when enabled. Stock focus wins. Check MLT: before turning: [F]+turn saves HF SSB power by default, even before the preview appears. Look for the value below the Menu name.");
             const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
@@ -380,7 +382,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
-        modEnhanced: hasIdleMulti || hasProfiles,
+        modEnhanced: hasMenuFav || hasIdleMulti || hasProfiles,
       };
 
     case "cw-dot":

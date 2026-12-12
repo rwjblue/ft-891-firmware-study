@@ -196,7 +196,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
   },
   "menu-favorites": {
     caption:
-      "[F]+[A]/[B]/[C] recall Menu/F-LIST favorites. Numbered items open highlighted; push MULTI to edit. First-use defaults: 04-01 KEYER TYPE, 16-01 HF SSB PWR (SSB only — does not follow current mode; CW/DATA/FM use 16-03), and 11-07 SSB BFO.",
+      "On RX, try [F]+[B] for 16-01 HF SSB PWR. Release F. Turn MULTI to change and save; push to dismiss. Binding 16-03 HF PWR instead adjusts HF CW/FM/data. The setting follows the binding, not the mode. Other numbered items open highlighted.",
     stock: {
       menuRows: [
         { num: "16-01", label: "HF SSB PWR", val: "50W", selected: true },
@@ -204,14 +204,13 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
       ],
     },
     patched: {
-      topLeft: "USB  [F]+[B]",
-      topRight: "FAV #2",
-      topRightAccent: "cyan",
-      banner: "16-01 HF SSB PWR  50W",
+      topLeft: "LSB  VFO-A",
+      topRight: "RX",
+      freq: "7.000.00",
+      banner: "HF SSB PWR",
       bannerAccent: "cyan",
-      subLine: "16-01 highlighted · push MULTI to edit",
-      softKeys: ["KEY", "PWR", "BFO"],
-      softKeyAccent: "cyan",
+      subLine: "50W",
+      softKeys: ["SFT", "SCP", "NB"],
     },
   },
   "idle-multi": {
@@ -993,7 +992,7 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
     {
       group: "Controls & Shortcuts",
       key: "[F] + [A] / [B] / [C]",
-      desc: "Recalls a favorite. Push MULTI to edit a highlighted Menu item (defaults: 04-01 Keyer Type, 16-01 HF SSB Power [SSB only; CW/DATA use 16-03], 11-07 SSB BFO). Rebind: hold [A]/[B]/[C] ~1 s on a Menu item, or [F]+[A]/[B]/[C] in F-LIST.",
+      desc: "Defaults: KEY, PWR, BFO. On RX, 16-01 HF SSB PWR and 16-03 HF PWR (CW/FM/data) show watts. Release F and turn MULTI to save each change. Push MULTI or tap F to dismiss, or wait ~3 s. Other numbered favorites open highlighted. Rebind: hold [A]/[B]/[C] ~1 s on a Menu item, or [F]+[A]/[B]/[C] in F-LIST.",
     },
   ],
   "idle-multi": [
