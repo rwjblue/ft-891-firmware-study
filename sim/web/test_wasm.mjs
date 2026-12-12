@@ -93,6 +93,7 @@ import {
   flashResult,
   trackFlashProgress,
   verifiedCatPort,
+  matchesWriteIntent,
   classifySelectedMods,
   clearUncertainWrite,
   computeFlashingPlan,
@@ -1508,13 +1509,37 @@ async function testFlashUiGateAndHelpers() {
 
   // A different port (even with identical USB IDs), a disconnect or a
   // changed CAT rate cannot inherit the model check from normal mode.
-  const enhanced = { usbVendorId: 0x10c4 };
+  const ids = { usbVendorId: 0x10c4, usbProductId: 0xea70 };
+  const enhanced = { getInfo: () => ids };
+  const standard = { ...enhanced };
+  const otherRadio = { ...enhanced };
   const checked = { port: enhanced, baud: 9600 };
   assert.ok(verifiedCatPort(checked, enhanced, 9600));
-  assert.ok(!verifiedCatPort(checked, { ...enhanced }, 9600));
+  assert.ok(!verifiedCatPort(checked, standard, 9600));
+  assert.ok(!verifiedCatPort(checked, otherRadio, 9600));
   assert.ok(!verifiedCatPort(checked, enhanced, 19200));
   assert.ok(!verifiedCatPort(checked, null, 9600));
   assert.ok(!verifiedCatPort(null, enhanced, 9600));
+
+  // A decision on the current handle is not proof of CAT. Recheck the
+  // decision against the exact image and connection at dispatch as well.
+  const image = { sha256: "a".repeat(64) };
+  for (const verifiedPort of [true, false]) {
+    const current = { ...checked, target: "main", image, verifiedPort };
+    const intent = { ...current, sha256: image.sha256, skipCat: !verifiedPort, confirmed: true };
+    assert.ok(matchesWriteIntent(intent, current));
+    assert.ok(!matchesWriteIntent(null, current)); // new page, no previous decision
+    for (const changed of [{ port: null }, { port: standard }, { port: otherRadio },
+      { baud: 19200 }, { target: "panel" }, { image: null }, { image: { ...image } },
+      { verifiedPort: !verifiedPort }]) {
+      assert.ok(!matchesWriteIntent(intent, { ...current, ...changed }));
+    }
+    assert.ok(!matchesWriteIntent({ ...intent, sha256: "old" }, current));
+    enhanced.connected = false;
+    assert.ok(!verifiedCatPort(checked, enhanced, 9600));
+    assert.ok(!matchesWriteIntent(intent, current));
+    delete enhanced.connected;
+  }
 
   // Neither obsolete flags nor build links affect the write controls.
   for (const query of ["", "mods=voltmeter&embed=1&target=dsp", "preset=stock",
@@ -1543,10 +1568,13 @@ async function testFlashUiGateAndHelpers() {
     const unverified = resolveFlashButtonState({ ...ready, verifiedPort: false });
     assert.equal(unverified.disabled, true);
     assert.match(unverified.reason, /Connect & Verify/);
-    for (const missing of ["liveConfirm", "hasPort", "hasPreparedBoard"]) {
-      assert.equal(resolveFlashButtonState({ ...ready, [missing]: false }).disabled, true);
+    for (const choice of [ready, { ...ready, verifiedPort: false, skipCat: true }]) {
+      assert.equal(resolveFlashButtonState(choice).disabled, false);
+      for (const blocked of [{ liveConfirm: false }, { hasPort: false }, { hasPreparedBoard: false },
+        { hasUncertainWrite: true }, { serialBusy: true }, { returningToNormal: true }]) {
+        assert.equal(resolveFlashButtonState({ ...choice, ...blocked }).disabled, true);
+      }
     }
-    assert.equal(resolveFlashButtonState({ ...ready, hasUncertainWrite: true }).disabled, true);
   }
 
   // Reopen a paired recipe on PANEL. Neither the recipe nor the reported
@@ -2136,10 +2164,14 @@ async function testFlashUiGateAndHelpers() {
     }
   }
   assert.equal(setupCatState({ dryRun: false, verified: false, returning: true }).showGuide, true);
+  const skippedSetup = setupCatState({ dryRun: false, verified: false, skipCat: true });
+  assert.ok(skippedSetup.showGuide && skippedSetup.showPrerequisite);
+  assert.match(skippedSetup.message, /CAT not verified.*this attempt/);
+  assert.ok(!setupCatState({ dryRun: false, skipCat: true, blocked: true }).showGuide);
   const mainSetup = boardSetup("main");
   assert.equal(mainSetup.pgm, "left");
-  assert.match(mainSetup.steps[0], /off.*unplug DC.*except the verified USB/);
-  assert.match(mainSetup.check, /verify CAT again in normal mode/);
+  assert.match(mainSetup.steps[0], /off.*unplug DC.*except the Enhanced USB/);
+  assert.match(mainSetup.check, /Disconnecting clears the CAT check/);
   assert.match(mainSetup.steps[3], /Do not press.*PWR/);
   const panelSetup = boardSetup("panel");
   assert.equal(panelSetup.pgm, "right");

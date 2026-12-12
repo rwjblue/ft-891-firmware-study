@@ -408,8 +408,9 @@
 
           <div id="setup-cat" tabindex="-1" class="flash-alert flash-alert-info hidden">
             <strong id="setup-cat-state" role="status"></strong>
-            <div class="small">Selecting a port isn’t verification. No backup starts. After a reload, USB disconnect or port or baud change, verify again in normal mode.</div>
+            <div class="small">A reload, USB disconnect or change of port or baud clears the check. Selecting a port isn’t verification.</div>
             <button type="button" id="setup-verify" class="btn btn-secondary btn-sm">Go to Connect &amp; Verify ↑</button>
+            <div class="small" id="setup-cat-alternative">Already in programming mode? Select the Enhanced port below. With Dry Run off, you can skip CAT for one attempt.</div>
           </div>
           <!-- Rear view, not a view through the front of the radio. -->
           <div id="sync-failure" class="flash-alert flash-alert-warn hidden" role="alert" tabindex="-1">
@@ -498,9 +499,14 @@
             <p class="small muted">Keep power and USB connected through verification. This is not a backup.</p>
           </div>
 
-          <div id="cat-required" class="flash-alert flash-alert-warn hidden" role="status">
-            <strong>Verify CAT in normal mode first.</strong> Keep this tab and USB connection. You don’t need to start a backup to verify. For a read-only check without CAT, turn Dry Run back on.
+          <div id="cat-required" class="flash-alert flash-alert-info hidden">
+            <strong>Verify CAT in normal mode (recommended).</strong> No backup starts.
             <button type="button" id="live-verify" class="btn btn-secondary btn-sm">Go to Connect &amp; Verify ↑</button>
+            <label class="flash-check-label flash-confirm-check">
+              <input type="checkbox" id="chk-skip-cat" autocomplete="off" aria-describedby="skip-cat-help" disabled />
+              <span>Proceed without CAT verification</span>
+            </label>
+            <div class="small" id="skip-cat-help"></div>
           </div>
           <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
             <strong>Dry Run is OFF — this will ERASE and WRITE the selected board.</strong>
@@ -709,6 +715,6 @@
       "./vendor/891flash/util.js": "./vendor/891flash/util.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a"
     }}
   </script>
-  <script type="module" src="./flash_ui.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&amp;ui=244"></script>
+  <script type="module" src="./flash_ui.js?ref=76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a&amp;ui=239"></script>
 </body>
 </html>

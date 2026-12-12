@@ -172,7 +172,9 @@ class WasmWebTests(unittest.TestCase):
             flash_html.index('id="setup-cat"'), flash_html.index('id="board-setup"')
         )
         self.assertRegex(flash_html, r'id="chk-dry-run"[^>]* checked')
-        self.assertNotRegex(flash_html, r'id="chk-confirm-erase"[^>]* checked')
+        for control in ("chk-confirm-erase", "chk-skip-cat"):
+            self.assertNotRegex(flash_html, rf'id="{control}"[^>]* checked')
+            self.assertIn(f'id="{control}" autocomplete="off"', flash_html)
 
         self.assertIn('src="./app.js"', sim_html)
         self.assertIn("./index.html", sim_html)
