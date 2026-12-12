@@ -196,7 +196,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
   },
   "menu-favorites": {
     caption:
-      "On RX, try [F]+[B] for 16-01 HF SSB PWR. Release F. Turn MULTI to change and save; push to dismiss. Binding 16-03 HF PWR instead adjusts HF CW/FM/data. The setting follows the binding, not the mode. Other numbered items open highlighted.",
+      "On RX, try [F]+[A] for 04-01 KEYER TYPE, [F]+[C] for global 11-07 SSB BFO or [F]+[B] for 16-01 HF SSB PWR. Release F. Turn MULTI to change and save; push to dismiss. Binding 16-03 HF PWR instead adjusts HF CW/FM/data. The setting follows the binding, not the mode. Other numbered items open highlighted.",
     stock: {
       menuRows: [
         { num: "16-01", label: "HF SSB PWR", val: "50W", selected: true },
@@ -992,7 +992,7 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
     {
       group: "Controls & Shortcuts",
       key: "[F] + [A] / [B] / [C]",
-      desc: "Defaults: KEY, PWR, BFO. On RX, 16-01 HF SSB PWR and 16-03 HF PWR (CW/FM/data) show watts. Release F and turn MULTI to save each change. Push MULTI or tap F to dismiss, or wait ~3 s. Other numbered favorites open highlighted. Rebind: hold [A]/[B]/[C] ~1 s on a Menu item, or [F]+[A]/[B]/[C] in F-LIST.",
+      desc: "Defaults on RX: KEY (keyer type), PWR (HF SSB power), BFO (global SSB sideband). 16-01 HF SSB PWR and 16-03 HF PWR (CW/FM/data) show watts. Release F and turn MULTI to save each change. Push MULTI or tap F to dismiss, or wait ~3 s. Other numbered favorites open highlighted. Rebind: hold [A]/[B]/[C] ~1 s on a Menu item, or [F]+[A]/[B]/[C] in F-LIST.",
     },
   ],
   "idle-multi": [
@@ -1016,7 +1016,7 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
     {
       group: "Controls & Shortcuts",
       key: "Menu: tap [A], [B] or [C]",
-      desc: "Browse to a numbered row. Tap a key, check the page and key (P1 A? A=OK), then tap again within 2.5 s. Look for SAVED. Hold a key in F-LIST to replace it. Tap on RX to recall. With Menu Favorites, 16-01/16-03 show watts; long holds in Menu still assign Shift.",
+      desc: "Browse to a numbered row. Tap a key, check the page and key (P1 A? A=OK), then tap again within 2.5 s. Look for SAVED. Hold a key in F-LIST to replace it. Tap on RX to recall. With Menu Favorites, turn MULTI for keyer type, global SSB BFO or 16-01/16-03 power; long holds in Menu still assign Shift.",
     },
   ],
   "dual-tx-meter": [

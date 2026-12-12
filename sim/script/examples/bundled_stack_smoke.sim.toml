@@ -85,13 +85,76 @@ mask = 0x08
 equals = 0x00
 
 [[step]]
-label = "press [F]+[A] to jump to Menu Favorite 1 (04-01)"
+label = "F+C shows global SSB BFO on RX"
 action = "key_chord"
 held_key = "F"
-second_key = "A"
+second_key = "C"
 pre_hold_ms = 350
 chord_ms = 120
 settle_ms = 200
+
+[[step]]
+label = "recall stays out of Menu"
+action = "assert_main_ram"
+addr = 0xff2023
+mask = 0x08
+equals = 0
+
+[[step]]
+label = "AUTO on the value line"
+action = "assert_panel_ram"
+addr = 0xff29e5
+equals = 0x41 # A
+
+[[step]]
+action = "turn_multi"
+detents = -1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+label = "AUTO to LSB"
+action = "assert_main_ram"
+addr = 0xff8d6c
+mask = 3
+equals = 1
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff29e5
+equals = 0x4c # L
+
+[[step]]
+label = "restore AUTO before other stack checks"
+action = "turn_multi"
+detents = 1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8d6c
+mask = 3
+equals = 2
+
+[[step]]
+action = "key_tap"
+key = "MULTI"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+label = "hold F for Menu now that all three defaults edit on RX"
+action = "key_hold"
+key = "F"
+hold_ms = 2250
+settle_ms = 250
 
 [[step]]
 label = "verify numbered menu opened (radio_mode_flags bit 3)"
@@ -101,9 +164,9 @@ mask = 0x08
 equals = 0x08
 
 [[step]]
-label = "browse from 04-01 to 16-03 (HF PWR)"
+label = "browse from 01-01 to 16-03 (HF PWR)"
 action = "turn_multi"
-detents = 122
+detents = 134
 step_ms = 50
 
 [[step]]
@@ -208,9 +271,53 @@ chord_ms = 120
 settle_ms = 200
 
 [[step]]
+label = "Shift A leaves the Menu cursor on the plain A assignment"
 action = "assert_main_ram"
 addr = 0xff8cd6
-equals = 0x0c
+equals = 0x86
+
+[[step]]
+label = "ELEKEY-B before turning"
+action = "assert_panel_ram"
+addr = 0xff29ec
+equals = 0x42 # B
+
+[[step]]
+action = "turn_multi"
+detents = -1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+label = "ELEKEY-A after one click"
+action = "assert_main_ram"
+addr = 0xff8d6d
+mask = 0x70
+equals = 0x20
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff29ec
+equals = 0x41 # A
+
+[[step]]
+label = "restore ELEKEY-B before other stack checks"
+action = "turn_multi"
+detents = 1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8d6d
+mask = 0x70
+equals = 0x30
 
 [[step]]
 action = "key_tap"
@@ -425,7 +532,23 @@ settle_ms = 200
 [[step]]
 label = "enable DNR on 40m (BS02), switch to 20m (BS05), and return to verify band-filters"
 action = "cat"
-cmd = "BS02;NR01;BS05;"
+cmd = "BS02;"
+wait_ms = 200
+
+[[step]]
+action = "cat"
+cmd = "NR01;"
+wait_ms = 200
+
+[[step]]
+label = "confirm DNR was enabled before leaving 40m"
+action = "assert_cat"
+cmd = "NR0;"
+equals = "NR01;"
+
+[[step]]
+action = "cat"
+cmd = "BS05;"
 wait_ms = 200
 
 [[step]]

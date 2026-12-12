@@ -256,13 +256,13 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves 3 custom slots across power-off",
     summary: "Assign three menu items or F-LIST actions to [F] plus [A], [B] or [C].",
     stock: "To change a setting, find it in the menu or function list.",
-    solution: "On RX, 16-01 HF SSB PWR and 16-03 HF PWR show the bound setting and watts. Other numbered favorites open highlighted, not editing.",
-    gesture: "Try [F]+[B] with the defaults. Release [F], check HF SSB PWR, then turn MULTI. Each change saves. Push to dismiss or wait about 3 seconds.",
+    solution: "On RX, edit KEYER TYPE (04-01), global SSB BFO (11-07), HF SSB PWR (16-01) or HF PWR (16-03) directly. Other numbered favorites open highlighted, not editing.",
+    gesture: "Try [F]+[A], [B] or [C] with the defaults. Release [F], check the name and value, then turn MULTI. Each change saves. Push to dismiss or wait about 3 seconds.",
     demoId: "shift-preview",
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "150d3851c9e6c37866bc3a84c4565203e133d218eefe8db622f2822a375127e8",
+      sha256: "0ea07b82dd8f23f90e369557e2adea2c699315eaa2c3660cb5965861b005c977",
     },
   },
   {
@@ -364,7 +364,7 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves both pages across power-off",
     summary: "Give each page its own [A], [B] and [C] Menu or F-LIST shortcuts. Switch with [F] + [CLAR].",
     stock: "The three soft keys below the display have one set of assignments.",
-    solution: "P1/P2 shows the current page in a free RX slot. A tap recalls a numbered row. With Menu Favorites, 16-01 and 16-03 show watts for immediate adjustment. Plain [CLAR] stays stock.",
+    solution: "P1/P2 shows the current page in a free RX slot. A tap recalls a numbered row. With Menu Favorites, adjust keyer type, global SSB BFO or 16-01/16-03 power directly. Plain [CLAR] stays stock.",
     gesture: "Hold [F] to preview PG2 or PG1. In Menu browse, tap a key, check the page and tap it again to save. Hold a key in F-LIST to replace it.",
     demoId: "softkey-flip",
     source: {
