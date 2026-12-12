@@ -434,7 +434,10 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                 reply = sim.cat(cmd, wait_ms=wait_ms)
                 checked = False
                 if "equals" in raw_step:
-                    exp = _require_str(raw_step, "equals", where)
+                    # A successful CAT setter can be silent while a rejected one replies.
+                    exp = raw_step["equals"]
+                    if not isinstance(exp, str):
+                        raise ValueError(f"{where}: expected string for 'equals'")
                     if reply != exp:
                         raise ScriptAssertionError(
                             f"{where}: CAT {cmd!r} replied {reply!r}, expected {exp!r}"
