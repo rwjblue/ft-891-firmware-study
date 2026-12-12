@@ -119,6 +119,13 @@ import {
   computeRxAudioParams,
 } from "./sim_helpers.js";
 import {
+  MOD_CHEAT_SHEET_ENTRIES,
+  MOD_PREVIEW_SPECS,
+  buildOperatorCheatSheet,
+  formatCheatSheetText,
+} from "./mod_previews.js";
+import { parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
+import {
   WALKTHROUGH_CHAPTERS,
   WALKTHROUGH_DURATION_SEC,
   WALKTHROUGH_PLAYBACK_RATE,
@@ -2037,6 +2044,88 @@ async function testZipWriterAndBundle() {
   assert.deepEqual(extracted.get("backup/ft891-fram-pass2-20261211-deadbeef.bin"), fakeFram);
 }
 
+function testModsPackBuilderAndPreviews() {
+  // Every catalog mod must have a clean-room LCD preview spec and cheat-sheet entry
+  for (const mod of PATCH_CATALOG) {
+    assert.ok(MOD_PREVIEW_SPECS[mod.id], `missing MOD_PREVIEW_SPECS for ${mod.id}`);
+    assert.ok(MOD_PREVIEW_SPECS[mod.id].stock, `missing stock LCD spec for ${mod.id}`);
+    assert.ok(MOD_PREVIEW_SPECS[mod.id].patched, `missing patched LCD spec for ${mod.id}`);
+    assert.ok(
+      Array.isArray(MOD_CHEAT_SHEET_ENTRIES[mod.id]) &&
+        MOD_CHEAT_SHEET_ENTRIES[mod.id].length > 0,
+      `missing MOD_CHEAT_SHEET_ENTRIES for ${mod.id}`
+    );
+  }
+
+  // Query parsing handles ?mod=<id>, #mod-<id>, ?mods=..., ?preset=stock
+  const q1 = parseModsPageQuery("?mod=profiles&mods=voltmeter,bandupdown", "");
+  assert.equal(q1.modalModId, "profiles");
+  assert.deepEqual(Array.from(q1.selectedIds).sort(), ["bandupdown", "voltmeter"]);
+
+  const q2 = parseModsPageQuery("", "#mod-dual-tx-meter");
+  assert.equal(q2.modalModId, "dual-tx-meter");
+
+  const q3 = parseModsPageQuery("?mod=nonexistent&preset=stock", "");
+  assert.equal(q3.modalModId, "");
+  assert.equal(q3.selectedIds.size, 0);
+
+  // Board summary orders MAIN, PANEL, DSP cleanly
+  assert.deepEqual(summarizeSelectedBoards(["voltmeter", "scope"]), ["MAIN", "PANEL", "DSP"]);
+  assert.deepEqual(summarizeSelectedBoards(["bandupdown"]), ["MAIN"]);
+  assert.deepEqual(summarizeSelectedBoards([]), []);
+
+  // Operator cheat sheet filters strictly to the selected mod stack
+  const sheet = buildOperatorCheatSheet(["voltmeter", "profiles"]);
+  assert.deepEqual(sheet.modIds, ["voltmeter", "profiles"]);
+  assert.ok(sheet.groups.some((g) => g.group === "Display & Metering"));
+  assert.ok(sheet.groups.some((g) => g.group === "Controls & Shortcuts"));
+
+  const text = formatCheatSheetText(["voltmeter", "profiles"], {
+    buildCode: "0CB-000003",
+    buildDate: "2026-12-12",
+  });
+  assert.match(text, /Build Code : 0CB-000003/);
+  assert.match(text, /\[F\] \+ \[QMB\]/);
+  assert.match(text, /RM8;/);
+
+  const stockText = formatCheatSheetText([]);
+  assert.match(stockText, /100% stock/i);
+
+  // Simulator-only quick-tune must qualify safety claims and surface hardware TX block
+  assert.doesNotMatch(MOD_PREVIEW_SPECS["quick-tune"].caption, /\bsafe 5 W\b/i);
+  assert.match(MOD_PREVIEW_SPECS["quick-tune"].caption, /DO NOT TRY ON RADIO/i);
+  assert.match(MOD_PREVIEW_SPECS["quick-tune"].caption, /bench-playbook\.md/i);
+  assert.match(MOD_CHEAT_SHEET_ENTRIES["quick-tune"][0].desc, /DO NOT TRY ON RADIO/i);
+  assert.match(MOD_CHEAT_SHEET_ENTRIES["quick-tune"][0].desc, /bench-playbook\.md/i);
+
+  // Power defaults are 16-01 HF SSB PWR (not 16-03), band-filters includes XIT & alignment warning,
+  // and scope uses ZS301;/ZS7;/ZS300; PC-host polling (not bare ZS;).
+  assert.match(MOD_PREVIEW_SPECS["menu-favorites"].caption, /16-01 HF SSB PWR/);
+  assert.match(MOD_PREVIEW_SPECS["idle-multi"].caption, /16-01 HF SSB PWR/);
+  assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /XIT/);
+  assert.match(MOD_CHEAT_SHEET_ENTRIES["band-filters"][0].desc, /Service Alignment Mode/);
+  assert.match(MOD_CHEAT_SHEET_ENTRIES.scope[0].key, /ZS301;.*ZS7;.*ZS300;/);
+  assert.match(MOD_PREVIEW_SPECS.scope.patchedLabel, /PC App Output/i);
+
+  // Custom-only and backup-only cheat sheets must NEVER claim 100% stock or embedded build check when off
+  const customOnlyText = formatCheatSheetText([], {
+    buildCode: "0CB-800000",
+    buildDate: "2026-12-12",
+    customPatchNames: ["my-hack.patch.json"],
+    embeddedBuildVersion: false,
+  });
+  assert.doesNotMatch(customOnlyText, /100% stock/i);
+  assert.match(customOnlyText, /my-hack\.patch\.json/);
+  assert.match(customOnlyText, /embedding was OFF/i);
+
+  const backupOnlyCheat = formatCheatSheetText(["voltmeter"], {
+    buildDate: "2026-12-12",
+    bundleKind: "backup-only",
+  });
+  assert.match(backupOnlyCheat, /NO firmware images built/i);
+  assert.doesNotMatch(backupOnlyCheat, /Build Code\s*:/);
+}
+
 await testWasmDualSlot();
 await testPatcher();
 await testSflAndZip();
@@ -2050,4 +2139,5 @@ await testDspPatchingAndFramBackup();
 await testFlashUiGateAndHelpers();
 await testBuildVersionDynamicEmbedding();
 await testZipWriterAndBundle();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, and bundle ZIP tests passed");
+testModsPackBuilderAndPreviews();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, bundle ZIP, and mods pack/previews tests passed");
