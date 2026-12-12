@@ -283,13 +283,13 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · Saves both dials across power-off",
     summary: "In the simulator, hold [F] and turn MULTI in receive to adjust HF SSB power by default.",
     stock: "When MULTI has no active function, turning it does not adjust power.",
-    solution: "Choose two functions: one when MULTI is idle (initially IF width) and one while holding [F] (initially HF SSB power).",
-    gesture: "In the simulator, hold [F] and turn MULTI. The readout shows a setting, not measured RF output.",
+    solution: "Plain MULTI adjusts enabled WIDTH only when idle. A focused adjustable key (WDH, DNR or MON, for example) takes priority. Both dials are rebindable.",
+    gesture: "Check MLT: before turning. The first click replaces the preview with the Menu name and saved value. The default is 16-01 HF SSB PWR, not measured RF output.",
     demoId: "multi-power",
     source: {
       type: "local",
       url: "./patches/idle-multi.patch.json",
-      sha256: "5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632",
+      sha256: "223b4bd434d7225c84cd39fc4f16ac1a6037e77f16b9b918a03b7f2dc2a4ebe1",
     },
   },
   {

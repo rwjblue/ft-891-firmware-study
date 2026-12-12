@@ -216,27 +216,26 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
   },
   "idle-multi": {
     caption:
-      "In simulated RX, plain MULTI adjusts IF Width when idle; [F]+turn MULTI edits & saves 16-01 HF SSB PWR by default (SSB only — does not follow current mode; HF AM is 16-02, HF CW/RTTY/DATA/FM is 16-03). Both dials are rebindable.",
+      "In simulated RX, idle MULTI adjusts enabled WIDTH. Check MLT: before turning. [F]+turn replaces the preview with the Menu name above the saved value for 16-01 HF SSB PWR by default (SSB only — does not follow current mode; HF AM is 16-02, HF CW/RTTY/DATA/FM is 16-03). Both dials are rebindable.",
     stock: {
       topLeft: "USB  VFO-A",
       topRight: "IDLE",
       freq: "14.230.00",
       meterLabel: "S",
       meterFrac: 0.4,
-      subLine: "MULTI knob idle on main RX screen",
-      softKeys: ["WDH", "SFT", "DNR"],
+      subLine: "MULTI idle with TNR focused",
+      softKeys: ["TNR", "SFT", "DNR"],
     },
     patched: {
       topLeft: "USB  [F]+MULTI",
       topRight: "16-01",
       topRightAccent: "cyan",
       freq: "14.230.00",
-      meterLabel: "PWR",
-      meterFrac: 0.55,
-      meterAccent: "cyan",
-      subLine: "16-01 HF SSB PWR  50W (SSB slot)",
+      banner: "HF SSB PWR",
+      bannerAccent: "cyan",
+      subLine: "49",
       subAccent: "cyan",
-      softKeys: ["WDH", "SFT", "DNR"],
+      softKeys: ["TNR", "SFT", "DNR"],
     },
   },
   "softkey-pages": {
@@ -990,12 +989,12 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
     {
       group: "Controls & Shortcuts",
       key: "Turn MULTI (idle RX)",
-      desc: "In simulation, adjusts IF Width when MULTI has no active job. Rebind: hold MULTI ~1 s on an adjustable item.",
+      desc: "Enable WIDTH first. Stock focus wins, including WDH/DNR/MON on page 2. Rebind: hold MULTI ~1 s on an adjustable item.",
     },
     {
       group: "Controls & Shortcuts",
       key: "[F] + turn MULTI",
-      desc: "In simulation, adjusts 16-01 HF SSB Power live in RX (SSB slot only; CW/DATA use 16-03). Rebind: [F] + push MULTI on an editable Menu (01-01..16-23) or F-LIST item.",
+      desc: "Check MLT: before turning. The first click saves 16-01 HF SSB Power by default (SSB slot only; CW/DATA use 16-03). Look for the value below the name. Rebind: [F] + push MULTI on an editable Menu (01-01..16-23) or F-LIST item.",
     },
   ],
   "softkey-pages": [

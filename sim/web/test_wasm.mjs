@@ -851,7 +851,6 @@ function testControlsMetaAndKeyboard() {
   assert.equal(bandPatched.fastSublabel, "BAND ↓");
   assert.match(bandPatched.patched, /Band Up/);
   assert.match(bandPatched.patched, /MODE SELECT/);
-  assert.match(getControlInfo("multi", rec).patched, /5e7769b3.*value changes unknown/);
 
   const bandStock = getControlInfo("band", empty);
   assert.equal(bandStock.modEnhanced, false);
@@ -859,7 +858,7 @@ function testControlsMetaAndKeyboard() {
 
   const multiPatched = getControlInfo("multi", rec);
   assert.equal(multiPatched.shiftSublabel, "RF PWR");
-  assert.match(multiPatched.patched, /IF Width/);
+  assert.match(multiPatched.patched, /IF Width when enabled.*MLT:.*saves HF SSB power/);
 
   const qmbPatched = getControlInfo("qmb", rec);
   assert.equal(qmbPatched.shiftSublabel, "PROF");
@@ -1635,13 +1634,16 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
   assert.ok(cpuGroup.items.some((m) => m.id === "dual-tx-meter"));
   const partialIds = ["key-bus", "menu-favorites", "band-filters", "softkey-pages"];
-  const issues = ["idle-multi"];
-  const observed = classifySelectedMods([...partialIds, ...issues]);
+  const simulated = ["idle-multi"];
+  const selections = [...partialIds, ...simulated];
+  const observed = classifySelectedMods(selections);
   assert.deepEqual(observed.partial.map((m) => m.id), partialIds);
-  assert.deepEqual(observed.issues.map((m) => m.id), issues);
+  assert.deepEqual(observed.simTested.map((m) => m.id), simulated);
   assert.equal(observed.labMods.length, 5);
-  assert.equal(observed.radioTested.length + observed.simTested.length + observed.untested.length, 0);
-  assert.equal(observed.issues[0].statusLabel, "Suspected issue");
+  assert.equal(observed.radioTested.length + observed.issues.length + observed.untested.length, 0);
+  const originalMulti = patchEvidence("idle-multi", "5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632");
+  assert.equal(originalMulti.statusLabel, "Suspected issue");
+  assert.match(originalMulti.hardwareWarning, /5e7769b3.*value changes unknown/);
   const originalBand = patchEvidence("bandupdown", "885aa0c5d85bdda130f842b534086fd4beeba5ac8dc196208de72bd54629a8f5");
   assert.equal(originalBand.statusLabel, "Known issue");
   assert.match(originalBand.hardwareWarning, /885aa0c5.*MODE SELECT/);
@@ -1657,7 +1659,7 @@ async function testFlashUiGateAndHelpers() {
   assert.doesNotMatch(formatCheatSheetText(["bandupdown"]), /885aa0c5|Known issue|#73/);
   assert.ok(observed.partial.every((m) => m.statusLabel === "Partial radio test"));
   assert.deepEqual(evidenceGroups.find((g) => g.id === "partial").items, observed.partial);
-  assert.deepEqual(evidenceGroups.find((g) => g.id === "issue").items, observed.issues);
+  assert.ok(!evidenceGroups.some((g) => g.id === "issue"));
   assert.equal(evidenceGroups.flatMap((g) => g.items).length, PATCH_CATALOG.length);
   assert.equal(groupFlashModsByEvidence([{ id: "new", status: "unknown" }])[0].id, "untested");
   for (const mod of PATCH_CATALOG) {
@@ -1665,9 +1667,10 @@ async function testFlashUiGateAndHelpers() {
     assert.deepEqual(patchEvidence(mod.id, "0".repeat(64)), { status: "untested", statusLabel: "Untested" });
     assert.equal(patchEvidence("another-mod", mod.source.sha256).status, "untested");
   }
-  assert.deepEqual(buildOperatorCheatSheet([...partialIds, ...issues]).observations.map((m) => m.id), partialIds);
-  const sheet = formatCheatSheetText([...partialIds, ...issues]).replace(/\s+/g, " ");
-  assert.match(sheet, /5e7769b3.*value changes unknown/);
+  assert.deepEqual(buildOperatorCheatSheet(selections).observations.map((m) => m.id), partialIds);
+  const sheet = formatCheatSheetText(selections).replace(/\s+/g, " ");
+  assert.doesNotMatch(sheet, /5e7769b3|value changes unknown/);
+  assert.match(sheet, /Check MLT: before turning/);
   assert.match(sheet, /20 m and 40 m recalled separate DNR and WIDTH/);
   assert.match(sheet, /Partial radio test/);
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
