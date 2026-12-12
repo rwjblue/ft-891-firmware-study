@@ -48,6 +48,7 @@ import {
   FRAM_SIGNATURE_LO,
   FRAM_SIZE,
   PATCH_ARENA_START,
+  WebSerialCatTransport,
   buildSprFrame,
   captureVerifiedFramBackup,
   parseSprReply,
@@ -62,6 +63,7 @@ import {
 } from "./controls_meta.js";
 import {
   BUILD_VERSION_SLOTS,
+  FROZEN_V2_PRESETS,
   buildArtifactManifest,
   buildShareUrl,
   computeWhatsNew,
@@ -77,11 +79,16 @@ import {
   spliceBuildVersionSlots,
 } from "./build_id.js";
 import {
+  buildSafeFlashUi,
   classifySelectedMods,
+  clearUncertainWrite,
+  formatExpectedDigest,
   isExperimentalFlashingEnabled,
   parseFlashPageQuery,
+  readUncertainWrite,
   resolveFlashButtonState,
   shouldDefaultEmbedBuildVersion,
+  writeUncertainWrite,
 } from "./flash_ui.js";
 import {
   SIGNAL_PRESETS,
@@ -1321,17 +1328,32 @@ async function testDspPatchingAndFramBackup() {
   assert.equal(mockTransport.closed, true);
   assert.ok(progressCalls > 0);
   assert.equal(captured.sha256, vPair.sha256);
+  assert.ok(captured.pass2Bytes instanceof Uint8Array && captured.pass2Bytes.length === FRAM_SIZE);
+  assert.notEqual(captured.bytes, captured.pass2Bytes);
 
-  // IndexedDB FRAM backup store CRUD
+  // Stock FT-891 CAT uses 8-N-2 (stopBits: 2)
+  const catTx = new WebSerialCatTransport({});
+  assert.equal(catTx.stopBits, 2);
+
+  // IndexedDB FRAM backup store CRUD + structural validation
   const mockIdb = makeMockIndexedDb();
   const saved = await saveFramBackup(captured, mockIdb);
   assert.ok(saved && saved.id.startsWith("fram-"));
   let listed = await listFramBackups(mockIdb);
   assert.equal(listed.length, 1);
   assert.equal(listed[0].downloaded, false);
+  assert.ok(listed[0].pass2Bytes instanceof Uint8Array);
   assert.equal(await markFramBackupDownloaded(saved.id, mockIdb), true);
   listed = await listFramBackups(mockIdb);
   assert.equal(listed[0].downloaded, true);
+
+  // Structurally invalid dump with matching SHA-256 must be rejected by saveFramBackup
+  const badFram = new Uint8Array(FRAM_SIZE).fill(0xff);
+  const badSha = await sha256Hex(badFram);
+  await assert.rejects(
+    () => saveFramBackup({ bytes: badFram, sha256: badSha }, mockIdb),
+    /Bad alignment signature/
+  );
   assert.equal(await deleteFramBackup(saved.id, mockIdb), true);
   assert.equal((await listFramBackups(mockIdb)).length, 0);
 }
@@ -1463,6 +1485,60 @@ function testFlashUiGateAndHelpers() {
   // Links without embed= fall back to preset defaults
   assert.equal(parseFlashPageQuery(`?code=${provenCode}`).embedBuildVersion, false);
   assert.equal(parseFlashPageQuery(`?code=${recCode}`).embedBuildVersion, true);
+
+  // Unrecognized ?mods= or ?preset= surfaces explicit queryError instead of silent fallback
+  const badMods = parseFlashPageQuery("?mods=does_not_exist");
+  assert.ok(badMods.queryError.length > 0);
+  assert.equal(badMods.selectedIds.size, 0);
+  const badPreset = parseFlashPageQuery("?preset=unknown_preset");
+  assert.ok(badPreset.queryError.length > 0);
+
+  // board:sha256 expected digest formatting for 891flash prepareImage()
+  assert.equal(formatExpectedDigest("MAIN", "ABCDEF01"), "main:abcdef01");
+  assert.equal(formatExpectedDigest("dsp", ""), "");
+  assert.throws(() => formatExpectedDigest("bogus", "abcd"), /Unsupported flash target/);
+
+  // UI callback isolation prevents display throws from aborting serial writes
+  const safeUi = buildSafeFlashUi(
+    () => { throw new Error("log boom"); },
+    () => { throw new Error("progress boom"); }
+  );
+  assert.doesNotThrow(() => safeUi.log("hello", "dim"));
+  assert.doesNotThrow(() => safeUi.progress(0.5, "halfway"));
+
+  // Uncertain-write sentinel persists cleanly across reloads
+  const memStore = new Map();
+  const fakeStorage = {
+    getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => memStore.set(k, v),
+    removeItem: (k) => memStore.delete(k),
+  };
+  assert.equal(readUncertainWrite(fakeStorage), null);
+  writeUncertainWrite({ target: "main", sha256: "deadbeef", startedAt: 123 }, fakeStorage);
+  assert.equal(readUncertainWrite(fakeStorage).target, "main");
+  clearUncertainWrite(fakeStorage);
+  assert.equal(readUncertainWrite(fakeStorage), null);
+
+  // Frozen v2 presets remain immutable even if UI presets evolve
+  assert.deepEqual(
+    FROZEN_V2_PRESETS.map((p) => [p.presetCode, p.id]),
+    [
+      [1, "recommended"],
+      [2, "recommended-modekeys"],
+      [3, "franco-proven"],
+      [4, "rwjblue-suite"],
+    ]
+  );
+
+  // Strict target validation rejects unknown boards and malformed formats
+  assert.throws(
+    () => validatePatchStackMetadata([{ id: "bad-board", targets: { bogus: { regions: [] } } }]),
+    /unsupported target board/i
+  );
+  assert.throws(
+    () => validatePatchStackMetadata([{ id: "bad-fmt", targets: { main: { format: "srec", regions: [] } } }]),
+    /unsupported target format/i
+  );
 }
 
 async function testBuildVersionDynamicEmbedding() {

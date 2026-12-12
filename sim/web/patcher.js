@@ -166,6 +166,38 @@ export function validatePatchStackMetadata(patchObjects) {
   const claimed = new Map(ALLOCATION_BUCKETS.map((b) => [b, []]));
 
   for (const { id, patch } of entries) {
+    if (patch?.targets !== undefined) {
+      if (!patch.targets || typeof patch.targets !== "object" || Array.isArray(patch.targets)) {
+        throw new Error(`${id}: "targets" must be an object`);
+      }
+      const targetEntries = Object.entries(patch.targets);
+      if (targetEntries.length === 0) {
+        throw new Error(`${id}: "targets" object is empty`);
+      }
+      for (const [boardKey, target] of targetEntries) {
+        const board = boardKey.toLowerCase();
+        if (board !== "main" && board !== "panel" && board !== "dsp") {
+          throw new Error(
+            `${id}: unsupported target board "${boardKey}" (expected main, panel, or dsp)`
+          );
+        }
+        if (!target || typeof target !== "object" || Array.isArray(target)) {
+          throw new Error(`${id} (${board}): target definition must be an object`);
+        }
+        if (board === "dsp") {
+          if (target.format !== undefined && target.format !== "dat") {
+            throw new Error(
+              `${id} (dsp): unsupported target format "${target.format}" (expected "dat")`
+            );
+          }
+        } else if (target.format !== undefined && target.format !== "flat") {
+          throw new Error(
+            `${id} (${board}): unsupported target format "${target.format}" (expected "flat")`
+          );
+        }
+      }
+    }
+
     if (patch.requires !== undefined) {
       if (!Array.isArray(patch.requires)) {
         throw new Error(`${id}: "requires" must be an array of patch IDs`);
@@ -491,6 +523,12 @@ export async function prepareFlashingImages(
   }
 
   const validatedPatches = validatePatchStackMetadata(effectivePatches);
+  for (let i = 0; i < validatedPatches.length; i++) {
+    const p = validatedPatches[i];
+    if (!p?.targets || typeof p.targets !== "object" || Object.keys(p.targets).length === 0) {
+      throw new Error(`${p?.id || `patch-${i + 1}`}: missing or empty "targets" object`);
+    }
+  }
 
   const mainPatches = validatedPatches
     .filter((p) => p?.targets?.main || p?.targets?.MAIN)

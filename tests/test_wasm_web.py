@@ -388,7 +388,7 @@ console.log("out-dir guard ok");
         )
         self.assertEqual(
             set(manifest["files_sha256"].keys()),
-            {"transport.js", "flash.js", "util.js"},
+            {"transport.js", "flash.js", "patch.js", "util.js"},
         )
         self.assertEqual(
             raw_file_url(manifest["repo"], manifest["ref"], "flash.js"),
@@ -431,7 +431,8 @@ console.log("out-dir guard ok");
             dest_dir = tmp_path / "dest"
             sample_files = {
                 "transport.js": b"export class WebSerialTransport {}\n",
-                "flash.js": b"export async function flashFirmware() {}\n",
+                "flash.js": b"import { sha256hex } from './patch.js'; export async function flashFirmware() { return sha256hex; }\n",
+                "patch.js": b"export async function sha256hex() { return ''; }\n",
                 "util.js": b"export const sleep = () => {};\n",
             }
             for fname, content in sample_files.items():

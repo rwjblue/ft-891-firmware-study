@@ -7,7 +7,80 @@
  * Clean-room MIT implementation.
  */
 
-import { DISTRIBUTION_PRESETS, PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
+import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
+
+/**
+ * Immutable append-only registry of historical v2 preset snapshots (codes 1..15).
+ * NEVER mutate an assigned presetCode's patchIds — previously flashed v2 build
+ * codes decode against these exact historical snapshots. When a UI preset
+ * changes in catalog.js, append a new presetCode (5..15) here instead.
+ */
+export const FROZEN_V2_PRESETS = Object.freeze([
+  Object.freeze({
+    id: "recommended",
+    presetCode: 1,
+    patchIds: Object.freeze([
+      "voltmeter",
+      "bandupdown",
+      "quickdial_fine",
+      "key-bus",
+      "menu-favorites",
+      "softkey-pages",
+      "idle-multi",
+      "profiles",
+      "quick-tune",
+      "atas-tune",
+      "dual-tx-meter",
+      "band-filters",
+      "data-wide-default",
+    ]),
+  }),
+  Object.freeze({
+    id: "recommended-modekeys",
+    presetCode: 2,
+    patchIds: Object.freeze([
+      "voltmeter",
+      "bandupdown",
+      "quickdial_fine",
+      "modekeys",
+      "key-bus",
+      "menu-favorites",
+      "idle-multi",
+      "profiles",
+      "quick-tune",
+      "atas-tune",
+      "dual-tx-meter",
+      "band-filters",
+      "data-wide-default",
+    ]),
+  }),
+  Object.freeze({
+    id: "franco-proven",
+    presetCode: 3,
+    patchIds: Object.freeze([
+      "voltmeter",
+      "bandupdown",
+      "modekeys",
+      "ifshift_preserve",
+    ]),
+  }),
+  Object.freeze({
+    id: "rwjblue-suite",
+    presetCode: 4,
+    patchIds: Object.freeze([
+      "key-bus",
+      "menu-favorites",
+      "softkey-pages",
+      "idle-multi",
+      "profiles",
+      "quick-tune",
+      "atas-tune",
+      "dual-tx-meter",
+      "band-filters",
+      "data-wide-default",
+    ]),
+  }),
+]);
 
 export const CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const BUILD_DATE_EPOCH_YEAR = 2026;
@@ -142,7 +215,7 @@ function catalogIndexMaps(catalog = PATCH_CATALOG) {
   return { byId, byBit };
 }
 
-function presetCodeMaps(presets = DISTRIBUTION_PRESETS) {
+function presetCodeMaps(presets = FROZEN_V2_PRESETS) {
   const byCode = new Map([[0, { id: "stock", presetCode: 0, patchIds: [] }]]);
   for (const preset of presets) {
     if (Number.isInteger(preset.presetCode) && preset.presetCode >= 1 && preset.presetCode <= 15) {
@@ -167,7 +240,7 @@ export function encodeBuildCode({
   commit = "",
   forceVersion = null,
   catalog = PATCH_CATALOG,
-  presets = DISTRIBUTION_PRESETS,
+  presets = FROZEN_V2_PRESETS,
 }) {
   const dateCode = encodeBuildDate(date);
   const { byId } = catalogIndexMaps(catalog);
@@ -282,7 +355,7 @@ export function encodeBuildCode({
  */
 export function decodeBuildCode(
   rawCode,
-  { catalog = PATCH_CATALOG, presets = DISTRIBUTION_PRESETS } = {}
+  { catalog = PATCH_CATALOG, presets = FROZEN_V2_PRESETS } = {}
 ) {
   if (typeof rawCode !== "string" || !rawCode.trim()) {
     throw new Error("Enter a 10-character build code (e.g. 0CB-0K7M2P)");

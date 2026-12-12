@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Harden the WebSerial flasher and FRAM backup against review findings: pin and fetch `891flash`'s `patch.js` dependency in `data/891flash-web.toml`, pass `board:sha256` expected digests and `readback: false` during Dry Run, isolate UI log/progress callbacks from transfer exceptions, persist an uncertain-write recovery banner in `localStorage` across reloads, bind live-write confirmation to the exact prepared digest, switch normal CAT `WebSerialCatTransport` to stock `8-N-2`, retain both FRAM backup passes and enforce structural `verifyFramDump` checks on cached backups, freeze historical v2 presets in `FROZEN_V2_PRESETS`, reject unknown patch targets/formats, and surface explicit errors on unrecognized `?mods=`/`?preset=` URLs.
 - Explain when MAIN and PANEL can be restored, when to seek service and why reinstalling firmware cannot restore FRAM. Test MAIN’s silent-PANEL timeout and serial bridge in RadioSim.
 - Keep simulator onboarding inside mobile cards, document tuning shortcuts, warn when demos lack booted mods and expose dial and catalog selection state to screen readers.
 - Check uploaded patch identities and allocation conflicts, reject out-of-flash S-records, pin the 891flash fork fixes, remove WAIT Defer from presets and label simulator-only mods.

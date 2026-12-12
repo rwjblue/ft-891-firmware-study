@@ -10,6 +10,7 @@
  */
 
 import { FLASH_SIZE, STOCK_FINGERPRINTS, sha256Hex } from "./patcher.js";
+import { verifyFramDump } from "./fram_backup.js";
 
 const DB_NAME = "ft891-open-firmware-local-cache";
 const DB_VERSION = 2;
@@ -176,9 +177,13 @@ export async function clearCachedFirmware(idb = globalThis.indexedDB) {
 export async function saveFramBackup(
   {
     bytes,
+    pass2Bytes = null,
     sha256,
     arenaUsedBytes = 0,
     baud = 38400,
+    radioIdentity = "",
+    pass1CapturedAt = 0,
+    pass2CapturedAt = 0,
     capturedAt = Date.now(),
     downloaded = false,
   },
@@ -188,9 +193,21 @@ export async function saveFramBackup(
   if (!arr || arr.length !== FRAM_SIZE) {
     throw new Error(`saveFramBackup: expected ${FRAM_SIZE} bytes`);
   }
+  const structure = await verifyFramDump(arr);
   const actualSha = await sha256Hex(arr);
   if (sha256 && actualSha !== String(sha256).toLowerCase()) {
     throw new Error("saveFramBackup: SHA-256 mismatch");
+  }
+  let arr2 = null;
+  if (pass2Bytes != null) {
+    arr2 = toUint8Array(pass2Bytes);
+    if (!arr2 || arr2.length !== FRAM_SIZE) {
+      throw new Error(`saveFramBackup: pass2Bytes must be ${FRAM_SIZE} bytes`);
+    }
+    const sha2 = await sha256Hex(arr2);
+    if (sha2 !== actualSha) {
+      throw new Error("saveFramBackup: pass2Bytes SHA-256 does not match pass1");
+    }
   }
   const db = await openDb(idb);
   if (!db) return null;
@@ -199,9 +216,13 @@ export async function saveFramBackup(
     const record = {
       id,
       bytes: arr,
+      ...(arr2 ? { pass2Bytes: arr2 } : {}),
       sha256: actualSha,
-      arenaUsedBytes: Number(arenaUsedBytes) || 0,
+      arenaUsedBytes: Number(arenaUsedBytes) || structure.arenaUsedBytes,
       baud: Number(baud) || 38400,
+      radioIdentity: String(radioIdentity || ""),
+      pass1CapturedAt: Number(pass1CapturedAt) || Number(capturedAt) || Date.now(),
+      pass2CapturedAt: Number(pass2CapturedAt) || Number(capturedAt) || Date.now(),
       capturedAt: Number(capturedAt) || Date.now(),
       downloaded: Boolean(downloaded),
     };
@@ -213,7 +234,8 @@ export async function saveFramBackup(
 }
 
 /**
- * List verified locally stored FRAM backups, newest first.
+ * List structurally verified locally stored FRAM backups, newest first.
+ * Rejects any record whose bytes fail SHA-256 or structural signature checks.
  */
 export async function listFramBackups(idb = globalThis.indexedDB) {
   const db = await openDb(idb);
@@ -225,14 +247,31 @@ export async function listFramBackups(idb = globalThis.indexedDB) {
     for (const rec of result) {
       const arr = toUint8Array(rec?.bytes);
       if (!arr || arr.length !== FRAM_SIZE) continue;
+      let structure;
+      try {
+        structure = await verifyFramDump(arr);
+      } catch {
+        continue;
+      }
       const hash = await sha256Hex(arr);
       if (hash !== rec.sha256) continue;
+      let arr2 = null;
+      if (rec.pass2Bytes != null) {
+        const candidate2 = toUint8Array(rec.pass2Bytes);
+        if (candidate2 && candidate2.length === FRAM_SIZE && (await sha256Hex(candidate2)) === hash) {
+          arr2 = candidate2;
+        }
+      }
       verified.push({
         id: String(rec.id),
         bytes: arr,
+        pass2Bytes: arr2,
         sha256: hash,
-        arenaUsedBytes: Number(rec.arenaUsedBytes) || 0,
+        arenaUsedBytes: structure.arenaUsedBytes,
         baud: Number(rec.baud) || 38400,
+        radioIdentity: String(rec.radioIdentity || ""),
+        pass1CapturedAt: Number(rec.pass1CapturedAt) || Number(rec.capturedAt) || 0,
+        pass2CapturedAt: Number(rec.pass2CapturedAt) || Number(rec.capturedAt) || 0,
         capturedAt: Number(rec.capturedAt) || 0,
         downloaded: Boolean(rec.downloaded),
       });
