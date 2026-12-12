@@ -43,6 +43,7 @@ import {
   WebSerialCatTransport,
   captureVerifiedFramBackup,
   queryRadioVersionsOverCat,
+  verifyCatConnection,
 } from "./fram_backup.js";
 import {
   buildArtifactManifest,
@@ -805,6 +806,7 @@ function initFlashUi() {
     busy: false,
     activeOp: null, // immutable snapshot of an in-flight flash/dry-run
     serialBusy: false, // shared lock across Backup, CAT decode, and Flash
+    verifiedCat: null,
     framBusy: false,
     framAbort: null,
     memoryFramBackups: [], // session-only fallback if IndexedDB persistence fails
@@ -1747,7 +1749,9 @@ function initFlashUi() {
     $("chk-confirm-erase").disabled = locked || unresolvedUncertain;
     $("chk-readback").disabled = locked || state.target === "dsp" || dryRun;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
-    $("btn-fram-capture").disabled = !hasWebSerial || locked || state.serialBusy;
+    $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
+    $("btn-fram-verify").disabled = !hasWebSerial || locked || state.serialBusy;
+    $("btn-fram-capture").disabled = !hasWebSerial || locked || state.serialBusy || !catVerified();
     $("btn-fram-change-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("btn-decode-cat").disabled = !hasWebSerial || locked || state.serialBusy;
     $("btn-decode-change-port").disabled = !hasWebSerial || locked || state.serialBusy;
@@ -2010,9 +2014,51 @@ function initFlashUi() {
     }
   }
 
+  function catVerified() {
+    return state.verifiedCat?.port === state.port && state.verifiedCat.baud === Number($("fram-baud").value);
+  }
+
+  function resetCat(message = "Check the selected port and CAT rate before starting a backup.") {
+    state.verifiedCat = null;
+    $("btn-fram-verify").textContent = "Connect & Verify";
+    $("cat-verification").textContent = message;
+    updateActionControls();
+  }
+
+  async function verifyBackupPort() {
+    if (!hasWebSerial || state.activeOp || state.serialBusy) return;
+    state.serialBusy = true;
+    const baud = Number($("fram-baud").value);
+    resetCat("Select the Enhanced USB CAT port…");
+    try {
+      const port = state.port || await navigator.serial.requestPort();
+      setSelectedPort(port);
+      $("cat-verification").textContent = `Checking normal-mode CAT at ${baud} bps…`;
+      const transport = new WebSerialCatTransport(port);
+      const verified = await verifyCatConnection(transport, baud);
+      if (state.port !== port || Number($("fram-baud").value) !== baud) return;
+      if (!verified) {
+        $("cat-verification").textContent = "No FT-891 reply. Check Menu 05-06 CAT RATE and choose Enhanced instead of Standard, then retry.";
+        $("btn-fram-verify").textContent = "Retry";
+        return;
+      }
+      state.verifiedCat = { port, baud };
+      $("cat-verification").textContent = "FT-891 CAT connection verified. Normal mode only, not programming readiness. Keep the radio idle during both backup reads.";
+    } catch (err) {
+      $("cat-verification").textContent = err.name === "NotFoundError"
+        ? "No port selected. Choose the Enhanced USB port."
+        : "Couldn’t check CAT. Close other CAT programs, check Menu 05-06 CAT RATE and select Enhanced instead of Standard.";
+      $("btn-fram-verify").textContent = "Retry";
+    } finally {
+      state.serialBusy = false;
+      updateActionControls();
+    }
+  }
+
   function setSelectedPort(nextPort) {
     if (nextPort !== state.port) {
       state.port = nextPort;
+      resetCat();
       state.selectedBackupId = "";
       state.selectedBackup = null;
       renderFramBackups();
@@ -2046,7 +2092,8 @@ function initFlashUi() {
       $("fram-status-msg").textContent = "WebSerial is required to back up the radio over USB.";
       return;
     }
-    if (state.activeOp || state.serialBusy) return;
+    if (state.activeOp || state.serialBusy || !catVerified()) return;
+    const { port, baud } = state.verifiedCat;
     state.framBusy = true;
     state.serialBusy = true;
     state.framAbort = new AbortController();
@@ -2054,12 +2101,9 @@ function initFlashUi() {
     $("btn-fram-cancel").classList.remove("hidden");
     $("fram-progress-wrap").classList.remove("hidden");
     $("fram-progress").value = 0;
-    $("fram-status-msg").textContent = "Select the Enhanced USB CAT port…";
+    $("fram-status-msg").textContent = "Reading the radio on the verified port…";
 
     try {
-      const port = state.port || (await navigator.serial.requestPort());
-      setSelectedPort(port);
-      const baud = Number($("fram-baud").value) || 38400;
       const transport = new WebSerialCatTransport(port, { stopBits: 2 });
       const result = await captureVerifiedFramBackup(transport, {
         baud,
@@ -2595,6 +2639,7 @@ function initFlashUi() {
 
   if (!hasWebSerial) {
     $("webserial-notice").classList.remove("hidden");
+    $("cat-verification").textContent = "Use a browser with Web Serial to verify the radio and back up settings.";
     $("btn-select-port").disabled = true;
     $("btn-fram-capture").disabled = true;
     $("btn-fram-change-port").disabled = true;
@@ -2605,11 +2650,21 @@ function initFlashUi() {
   for (const tabName of TAB_NAMES) {
     $(`tab-${tabName}`).addEventListener("click", () => setActiveTab(tabName));
   }
+  $("btn-fram-verify").addEventListener("click", verifyBackupPort);
+  if (hasWebSerial) {
+    navigator.serial.addEventListener("disconnect", (event) => {
+      if (event.target !== state.port) return;
+      setSelectedPort(null);
+      resetCat("USB disconnected. Reconnect the radio and verify CAT again before backup.");
+    });
+  }
   $("fram-baud").addEventListener("change", () => {
+    resetCat();
     $("decode-baud").value = $("fram-baud").value;
   });
   $("decode-baud").addEventListener("change", () => {
     $("fram-baud").value = $("decode-baud").value;
+    resetCat();
   });
   globalThis.addEventListener?.("hashchange", () => {
     const h = globalThis.location?.hash || "";

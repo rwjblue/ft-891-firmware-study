@@ -199,6 +199,22 @@ export function parseVerReply(rawLine) {
   };
 }
 
+async function readCatId(transport, timeoutMs) {
+  transport.clearInput?.();
+  await transport.send(new TextEncoder().encode("ID;"));
+  return (await transport.readAsciiReply(timeoutMs)) || "";
+}
+
+/** Check normal-mode CAT only. Release the port before the separate backup. */
+export async function verifyCatConnection(transport, baud) {
+  await transport.open(baud);
+  try {
+    return (await readCatId(transport, 1200)) === "ID0650;";
+  } finally {
+    await transport.close();
+  }
+}
+
 /**
  * Query read-only radio identity & board versions over an already-open normal
  * CAT transport (`ID;`, `VERAH065H;`, `VS;`). Never mutates radio state.
@@ -211,9 +227,7 @@ export async function queryRadioVersionsOverCat(transport, { timeoutMs = 600 } =
   let vsReply = "";
   if (typeof transport?.readAsciiReply === "function") {
     try {
-      transport.clearInput?.();
-      await transport.send(enc.encode("ID;"));
-      idReply = (await transport.readAsciiReply(timeoutMs)) || "";
+      idReply = await readCatId(transport, timeoutMs);
     } catch {
       /* non-fatal */
     }

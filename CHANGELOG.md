@@ -16,6 +16,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Verify the FT-891’s normal-mode CAT connection before reading a backup. [#183](https://github.com/rwjblue/ft-891-firmware-study/issues/183)
 - Follow the system theme by default and remember a light or dark choice across the site, independently of the simulator LCD.
 - Follow a CW filter change through the radio and see how we tested it in two [on-site guides](https://ft891.n1rwj.com/how-the-radio-works.html), built directly from the study notes.
 - Read the [recovery guide](docs/recovery.md) on the site or jump straight to the stop instructions from Web Flasher. The page builds from the same Markdown as the study.
