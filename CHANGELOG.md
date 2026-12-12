@@ -20,6 +20,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Trace S-meter and COMP polls through the stock DSP parser with a supplied logarithm. Check when an S-meter reply stays stale and when COMP refreshes. [#203](https://github.com/rwjblue/ft-891-firmware-study/pull/203)
 - Verify that the DSP command link opens on the tenth Timer2 tick without a version request. Trace the heartbeat and EDMA watchdog from the next tick. [#202](https://github.com/rwjblue/ft-891-firmware-study/pull/202)
 - Follow a DSP UART0 exchange from the INT6 handler through the parser and back to the transmit port. The DSP initializes slot `0x52` to the same `0x0032` that MAIN sends at startup. [#198](https://github.com/rwjblue/ft-891-firmware-study/pull/198)
 - Show the FT-891 rear connectors, PGM positions and board-specific power sequences before a dry run or write. [#188](https://github.com/rwjblue/ft-891-firmware-study/issues/188)

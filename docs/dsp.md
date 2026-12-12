@@ -128,7 +128,52 @@ the probe switches to a separately compiled stock restore schedule and
 checks the return and stack. A temporary self-loop closes the compiler's
 graph at that boundary and never executes. In the disposable import, two
 synthetic meter returns leave the supplied words in place. No meter math,
-DVS producer, interrupt delivery or physical UART timing is tested.
+DVS producer, interrupt delivery or physical UART timing is tested in that
+sweep. The [meter check](#executing-the-two-meter-polls) goes further.
+
+### Executing the two meter polls
+
+A separate [probe](#executing-the-command-table-initializer) runs the
+stock parser with its S-meter and COMP routines, rather than leaving
+supplied words in the two slots. It compares the helper inputs, the fields
+written, both meter slots and the ordered UART stores for **301 polls per
+seed**. The values below are raw DSP replies, not calibrated meter units.
+
+**RX (`0xa1`).** The two early exits are different. With the scope active,
+`dsp_smeter_update` writes `0xff` to the local level at `0x11832fd6`. With the
+scope inactive and a zero input at `0x11832fe8`, it skips even that store.
+Both return the previous slot word and leave the cache alone.
+
+Otherwise the routine passes the product of floats at `0x11832fe8` and
+`0x11832fb0` to the logarithm. With `offset` from `0x11832fc0` the input to
+the stock integer conversion is `2 × (offset − 20 × log10(product))`.
+In the tested range the low byte is 255 minus the truncated integer for
+0 through 255, or zero for integers outside that range. The sweep checks
+every output code and the boundaries: −0.75 truncates to zero and produces
+255, while −18.5 and 256.25 both produce zero.
+
+A clear SPI1 sample-ready flag forces the low byte to `0xff` even after
+conversion. The low byte of the halfword at `0x11832fd4` supplies the high
+byte. The routine stores the packed word in both the cache and slot `0x21`.
+With product 1, offset 50.75 and source word `0x1234`, the UART sends
+`ff 34` without a ready sample and `9a 34` with one.
+
+**TX processor (`0xa5`).** Starting at count zero, the first four polls
+truncate the held float at `0x11832b80` into slot `0x25`. The fifth poll
+resets the count, floors the gain at `0x11832b74` to 0.01 for the logarithm,
+resets that gain field to 1 and stores `abs(20 × log10(gain))` as the new
+held value. It replies with the new integer immediately. A held value of
+3.75 and gain of 0.25 produce four replies of 3 followed by 12. Gains of
+0, 0.005 and 0.01 all produce 40.
+
+**Boundary:** At each meter call, the parser's five idle cycles drain the
+pipeline. The probe executes a separate schedule with the same CPU state,
+checks the link and stack, then resumes through the parser's return stub.
+The packet compiler rejects a possible change between repeated source
+reads inside `c6xabi_log10f` (`0x11815500`). The probe checks the actual
+argument and supplies `StrictMath.log10` rounded to single precision. It
+does **not** execute the stock logarithm or establish its rounding, audio
+input levels or hardware calibration.
 
 ### Executing the UART0 interrupt handler
 

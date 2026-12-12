@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
+from tools.dsp_meter_model import check_meters
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
@@ -429,6 +430,7 @@ def check(image):
         commands = work / "commands"
         interrupts = work / "interrupts"
         timers = work / "timers"
+        meters = work / "meters"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -460,6 +462,7 @@ def check(image):
                 commands,
                 interrupts,
                 timers,
+                meters,
                 "-deleteProject",
             ],
             env=env,
@@ -469,7 +472,8 @@ def check(image):
             check=True,
         )
         # Headless may return zero after a script exception.
-        if not all(path.is_file() for path in (result, commands, interrupts, timers)):
+        outputs = (result, commands, interrupts, timers, meters)
+        if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
         # 128 enables, two ring records, eight key records, mode trials, RX and TX.
@@ -486,6 +490,7 @@ def check(image):
         check_commands(commands.read_bytes(), data[:128])
         check_interrupts(interrupts.read_bytes())
         check_timers(timers.read_bytes())
+        check_meters(meters.read_bytes())
         return enabled
 
 
@@ -505,6 +510,9 @@ def main():
     )
     print(
         "DSP 02-05 0x11812d68/0x11812ae0: Timer2 setup, link gate and 16 watchdog cases match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x118080a8/0x11809f80: 301 S-meter and COMP polls match per seed (supplied log10, 2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

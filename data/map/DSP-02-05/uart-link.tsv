@@ -1,6 +1,6 @@
 address	size	kind	name	evidence	source	note
-0x118080a8		code	dsp_smeter_update	stock-binary	docs/dsp.md	Computes RX S-meter value into dsp_reg_smeter (0x1183204e) when MAIN polls opcode 0xa1.
-0x11809f80		code	dsp_tx_proc_meter_update	stock-binary	docs/dsp.md	Computes TX speech-processor COMP meter into dsp_reg_tx_comp_meter (0x11832056) when MAIN polls opcode 0xa5.
+0x118080a8		code	dsp_smeter_update	cpu	tools/check_dsp_execution.py	Poll 0xa1 keeps the previous slot with scope active or zero AGC input. Otherwise packs the low byte from 0x11832fd4 above an inverted level or 0xff if no sample is ready. Supplied log10.
+0x11809f80		code	dsp_tx_proc_meter_update	cpu	tools/check_dsp_execution.py	Poll 0xa5 truncates the held value on four calls, then refreshes it from gain on the fifth. Checks use a supplied logarithm.
 0x1180eb20		code	dsp_uart0_cmd_task	cpu	tools/check_dsp_execution.py	One RX pop per call. Tested link-up, every write/poll pair, meter dispatch with supplied values and idle 0xc7 notifications. No ISR or meter computation.
 0x1180ef84		code	dsp_cmd_table_init	cpu	tools/check_dsp_execution.py	Clears 538 bytes through 0x11832221 using dsp_memset, enables 53 of 128 slots and initializes slot 0x52 to 0x0032 before any UART input.
 0x1180f100		code	dsp_uart0_tx_drain	cpu	tools/check_dsp_execution.py	With two bytes queued, a blocked call sends neither; each ready call writes one in FIFO order. The last clears busy and restores receive-only interrupts.
@@ -15,10 +15,10 @@ address	size	kind	name	evidence	source	note
 0x1183200b	1	ram	dsp_cmd_rx_arg_hi	cpu	tools/check_dsp_execution.py	Third byte completes the write and triggers ACK even when the slot is disabled.
 0x1183200c	2	ram	dsp_reg_table	cpu	tools/check_dsp_execution.py	128 halfwords. Verified slot and value for every write and all poll replies with fixed meter inputs. Version poll 0xf0 does not read back slot 0x70.
 0x1183202c	2	ram	dsp_reg_tx_rx_state	stock-binary	docs/dsp.md	Opcode 0x10 register: TX/RX state (0=RX, 1=TX).
-0x1183204e	2	ram	dsp_reg_smeter	stock-binary	docs/dsp.md	Writable slot 0x21: poll 0xa1 calls dsp_smeter_update before reading the RX S-meter level.
+0x1183204e	2	ram	dsp_reg_smeter	cpu	tools/check_dsp_execution.py	Writable slot 0x21. Poll 0xa1 returns the current word low byte first even on the two no-store meter exits.
 0x11832050	2	ram	dsp_reg_a2_status	stock-binary	docs/dsp.md	Writable slot 0x22: CW zero-beat / tuning status updated by dsp_cw_zerobeat_fft_run (0x1180e560); poll 0xa2 reads the word directly.
 0x11832052	2	ram	dsp_reg_ctcss_status	stock-binary	docs/dsp.md	Opcode 0x23 register: CTCSS tone-match status written by dsp_ctcss_detect (0x1180fca4).
-0x11832056	2	ram	dsp_reg_tx_comp_meter	stock-binary	docs/dsp.md	Writable slot 0x25: poll 0xa5 calls dsp_tx_proc_meter_update before reading the TX speech processor compression meter.
+0x11832056	2	ram	dsp_reg_tx_comp_meter	cpu	tools/check_dsp_execution.py	Writable slot 0x25. Each 0xa5 poll stores and returns the truncated held COMP value low byte first, including the fifth-poll refresh.
 0x1183206e	2	ram	dsp_reg_rx_mode	stock-binary	docs/dsp.md	Opcode 0x31 register: RX operating mode code (0..9).
 0x11832070	2	ram	dsp_reg_lsb_width	stock-binary	docs/dsp.md	Opcode 0x32 register: LSB receive filter width code.
 0x11832072	2	ram	dsp_reg_usb_width	stock-binary	docs/dsp.md	Opcode 0x33 register: USB receive filter width code.
