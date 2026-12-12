@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 if __package__:
@@ -23,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_STUDY_CHANGELOG = REPO_ROOT / "CHANGELOG.md"
 DEFAULT_CATALOG_JS = REPO_ROOT / "sim" / "web" / "catalog.js"
 DEFAULT_OUT = REPO_ROOT / "sim" / "web" / "changelog_index.json"
+PATCHES_PIN = REPO_ROOT / "data" / "patches-web.toml"
 
 CATALOG_ID_RE = re.compile(r'^\s*id:\s*"([a-z0-9_-]+)"\s*,', re.MULTILINE)
 BACKTICK_RE = re.compile(r"`([^`]+)`")
@@ -181,6 +183,49 @@ def _git_head_commit(repo_dir: Path) -> str | None:
     return sha if re.fullmatch(r"[0-9a-f]{40}", sha) else None
 
 
+def published_revision(
+    pin: Path = PATCHES_PIN, web_dir: Path = DEFAULT_OUT.parent
+) -> str:
+    """Bind the reviewed notes revision to the entire sync-web-patches --check result."""
+    config = tomllib.loads(pin.read_text(encoding="utf-8"))
+    revision = config.get("revision")
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError(f"{pin}: expected an immutable patches commit")
+
+    # SHA-256 of the sorted shasum listing, including each repository-relative path.
+    digest = hashlib.sha256()
+    for path in sorted((web_dir / "patches").glob("*.patch.json")):
+        sha = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest.update(f"{sha}  sim/web/patches/{path.name}\n".encode())
+    if config.get("bundle_sha256") != digest.hexdigest():
+        raise ValueError(
+            f"{pin}: web bundle changed; verify with mise run sync-web-patches --check "
+            "and refresh the patches pin (see docs/build-version-spec.md)"
+        )
+    return revision
+
+
+def published_archive(root: Path, revision: str) -> Path:
+    archive = root / "CHANGELOG.md"
+    if _git_head_commit(root) != revision:
+        raise ValueError(f"{root}: expected patches checkout at {revision}")
+    if (
+        not archive.is_file()
+        or archive.is_symlink()
+        or not (root / "changelog").is_dir()
+    ):
+        raise ValueError(f"{root}: expected both CHANGELOG.md and changelog/")
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--", "CHANGELOG.md", "changelog"],
+        cwd=root,
+        capture_output=True,
+        check=False,
+    )
+    if status.returncode or status.stdout:
+        raise ValueError(f"{root}: expected clean patches notes")
+    return archive
+
+
 def _load_bundled_patch_versions(patches_dir: Path) -> dict[str, dict[str, str]]:
     out: dict[str, dict[str, str]] = {}
     if not patches_dir.is_dir():
@@ -264,6 +309,11 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="Require this patches CHANGELOG.md (default: include the sibling if present)",
     )
+    mode.add_argument(
+        "--published-patches",
+        type=Path,
+        help="Require a clean patches checkout matching the reviewed web bundle pin",
+    )
     parser.add_argument(
         "--catalog-js",
         type=Path,
@@ -289,9 +339,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         sources = [("ft-891-firmware-study", args.study_changelog)]
         sibling = REPO_ROOT.parent / "ft-891-patches" / "CHANGELOG.md"
-        if args.patches_changelog or (not args.study_only and sibling.is_file()):
+        if args.published_patches:
+            revision = published_revision(web_dir=args.catalog_js.parent)
+            sources.append(
+                ("ft-891-patches", published_archive(args.published_patches, revision))
+            )
+        elif args.patches_changelog or (not args.study_only and sibling.is_file()):
             sources.append(("ft-891-patches", args.patches_changelog or sibling))
         index = build_changelog_index(sources, catalog_js=args.catalog_js)
+        if args.published_patches and set(index["repoVersions"]) != set(
+            index["sources"]
+        ):
+            raise ValueError("publication requires both repository revisions")
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     args.out.parent.mkdir(parents=True, exist_ok=True)

@@ -149,7 +149,16 @@ When adding a new mod:
 
 `mise run build-changelog-index` combines each repository’s Markdown history and dated TOML notes into the ignored schema-v1 `sim/web/changelog_index.json`. Only historical bullets use ID and keyword matching. Explicit lists match any installed ID once, `["*"]` matches every selection and `[]` stays out of the index. Unknown IDs fail the build. Newer updates and same-day updates are separate; discovery of new mods still uses catalog `addedDate`.
 
-`repoVersions` identifies the changelog checkouts. A local sibling revision alone says nothing about which patch bytes shipped. `bundledPatches` records versions and SHA-256s from the actual web files.
+`repoVersions` identifies the changelog checkouts. A local sibling revision alone says nothing about which patch bytes shipped. `bundledPatches` records versions and SHA-256s from the actual web files. The download manifest uses the prepared files’ own hashes and source metadata, not the patch notes checkout as a build commit.
+
+### Publishing patch notes with a bundle
+
+Pages checks out just `CHANGELOG.md` and `changelog/` at the [reviewed patches revision](../data/patches-web.toml), outside the published directory. Refresh this pin **with a bundle update**, not for each note:
+
+1. Use a clean sibling checkout at the reviewed, merged patch revision. Confirm its full SHA and the expected operator note. Rebuild the public bundle with `mise run sync-web-patches` only for intended patch updates.
+2. Run `mise run sync-web-patches --check`. It rebuilds and compares every bundled file, including the automatic components. Stop on any difference. The notes checkout alone does not establish this match.
+3. Record that full SHA as `revision`. From the study root, run `(export LC_ALL=C; shasum -a 256 sim/web/patches/*.patch.json | shasum -a 256)` and record the digest as `bundle_sha256`. This guards against changing the files independently of the verified pin.
+4. Run `mise run build-changelog-index --published-patches ../ft-891-patches` and `mise run check`. Check the expected mod ID and text in the generated index, then verify the [served index](https://ft891.n1rwj.com/changelog_index.json) and decoder after Pages deploys.
 
 ## 5. Golden test vectors
 
