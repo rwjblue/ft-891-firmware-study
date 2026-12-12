@@ -443,6 +443,15 @@ export function describeBoardTransition(prevBoard, nextBoard, allDone = false) {
   return reset + next;
 }
 
+export function dryRunContinuation(target) {
+  if (target !== "main") {
+    return "For another operation, follow the selected board’s setup again. A dry run does not authorize a write.";
+  }
+  return "Each attempt starts a new handshake. MAIN may no longer answer after a dry run. " +
+    "If continuing, keep this tab, build and USB connection. With PGM still LEFT, switch the external supply off, then on again. Don’t press PWR/LOCK. " +
+    "Fresh entry isn’t a confirmed fix. Don’t repeat dry runs to enable writing.";
+}
+
 export const UNCERTAIN_WRITE_STORAGE_KEY = "ft891-flash-uncertain-write";
 
 /**
@@ -1627,6 +1636,7 @@ function initFlashUi() {
     if (state.target !== state.failedSyncTarget || !setup) state.failedSyncTarget = "";
     $("sync-failure").classList.toggle("hidden", !state.failedSyncTarget);
     $("sync-target").textContent = state.failedSyncTarget.toUpperCase();
+    $("main-sync-note").classList.toggle("hidden", state.failedSyncTarget !== "main");
     const guide = $("board-setup");
     if (setup) {
       guide.dataset.pgm = setup.pgm;
@@ -1920,13 +1930,19 @@ function initFlashUi() {
     const locked = Boolean(state.activeOp);
 
     const verified = catVerified();
-    const cat = setupCatState({ verified, dryRun, experimental: state.experimentalEnabled,
+    const cat = setupCatState({ verified, dryRun, experimental: state.experimentalEnabled && !inquiryOnly,
       blocked: locked || unresolvedUncertain, returning: state.returningToNormal });
     $("setup-cat").classList.toggle("hidden", !cat.showStatus);
     $("setup-cat-state").textContent = cat.message;
     $("setup-verify").classList.toggle("hidden", verified);
     $("cat-required").classList.toggle("hidden", !cat.showPrerequisite);
     $("board-setup").classList.toggle("hidden", !cat.showGuide);
+    const dryResult = cat.showGuide && state.lastCompletedKind === "dry-run" &&
+      state.lastCompletedBoard === state.target && resolveBoardRunStatus(
+        state.boardDryRunStatus[state.target], state.prepared?.boards?.[state.target]?.sha256
+      ) === "dry-run";
+    $("dry-next").classList.toggle("hidden", !dryResult);
+    $("dry-next-message").textContent = dryResult ? dryRunContinuation(state.target) : "";
     $("write-mode-note").hidden = state.experimentalEnabled;
     $("experimental-mode-pill").classList.toggle("hidden", !state.experimentalEnabled);
     $("live-write-gate-notice").classList.toggle("hidden", state.experimentalEnabled);
@@ -3225,6 +3241,12 @@ function initFlashUi() {
     state.failedSyncTarget = "";
     $("sync-failure").classList.add("hidden");
     renderFlashingPlan();
+  });
+  $("dry-show-setup").addEventListener("click", () => {
+    if (state.activeOp || readUncertainWrite()) return;
+    const guide = $("board-setup");
+    guide.focus({ preventScroll: true });
+    guide.scrollIntoView({ block: "start" });
   });
   $("chk-confirm-erase").addEventListener("change", updateActionControls);
   $("btn-run-flash").addEventListener("click", executeFlash);

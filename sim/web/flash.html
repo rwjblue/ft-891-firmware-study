@@ -424,9 +424,10 @@
           <!-- Rear view, not a view through the front of the radio. -->
           <div id="sync-failure" class="flash-alert flash-alert-warn hidden" role="alert" tabindex="-1">
             <strong>Couldn’t connect to <span id="sync-target"></span>. No erase or write command was sent.</strong>
-            Recheck the setup below, then use Connect &amp; Dry Run. A live write requires a new confirmation.
+            <span id="main-sync-note">MAIN may already be past the handshake. Fresh entry may help, but this hasn’t been confirmed. </span>
+            Save the log and any diagnostics before another attempt. Check the setup below. If the problem repeats, stop. A live write requires fresh confirmation.
           </div>
-          <section id="board-setup" class="flash-setup hidden" aria-labelledby="setup-title">
+          <section id="board-setup" tabindex="-1" class="flash-setup hidden" aria-labelledby="setup-title">
             <h3 id="setup-title"></h3>
             <div class="flash-visual-split">
               <figure class="rear-panel">
@@ -542,6 +543,11 @@
             </div>
           </div>
 
+          <div id="dry-next" class="flash-alert flash-alert-info hidden" role="status">
+            <strong>Dry run passed. No firmware written or verified.</strong>
+            <span id="dry-next-message"></span>
+            <button type="button" id="dry-show-setup" class="btn btn-secondary btn-sm">Review setup ↑</button>
+          </div>
           <div id="flash-log" class="flash-console" role="log" aria-live="polite"></div>
           <div class="flash-port-row">
             <button type="button" id="btn-diagnostics" class="btn btn-secondary btn-sm" disabled>Download last MCU diagnostics (.json)</button>
