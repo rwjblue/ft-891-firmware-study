@@ -3,19 +3,19 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Community Mods &amp; Controls — FT-891 Open Firmware</title>
+  <title>Community Mods &amp; Pack Builder — FT-891 Open Firmware</title>
   <meta
     name="description"
-    content="Browse open-source Yaesu FT-891 firmware mods from 891flash and ft-891-patches, plus the One-Page Operator Button Cheat Sheet."
+    content="Explore open-source Yaesu FT-891 firmware mods with Stock vs. Patched LCD previews, assemble your custom mod pack, print a personalized operator cheat sheet, and launch straight into the Web Flasher or Simulator."
   />
   <link rel="canonical" href="https://ft891.n1rwj.com/mods.html" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="FT-891 Open Firmware" />
-  <meta property="og:title" content="Community Mods &amp; Controls — FT-891 Open Firmware" />
+  <meta property="og:title" content="Community Mods &amp; Pack Builder — FT-891 Open Firmware" />
   <meta
     property="og:description"
-    content="Browse open-source Yaesu FT-891 firmware mods from 891flash and ft-891-patches, plus the One-Page Operator Button Cheat Sheet."
+    content="Explore FT-891 firmware mods with Stock vs. Patched LCD previews, assemble your mod pack, and generate a personalized operator cheat sheet."
   />
   <meta name="theme-color" content="#070a10" />
   <meta property="og:url" content="https://ft891.n1rwj.com/mods.html" />
@@ -28,10 +28,10 @@
     content="FT-891 Open Firmware (K4VZ × N1RWJ) — open-source Yaesu FT-891 community mods and operator controls"
   />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Community Mods &amp; Controls — FT-891 Open Firmware" />
+  <meta name="twitter:title" content="Community Mods &amp; Pack Builder — FT-891 Open Firmware" />
   <meta
     name="twitter:description"
-    content="Browse open-source Yaesu FT-891 firmware mods and the One-Page Operator Button Cheat Sheet."
+    content="Explore FT-891 firmware mods, preview Stock vs. Patched LCD screens, assemble your mod pack, and print your personalized cheat sheet."
   />
   <meta name="twitter:image" content="https://ft891.n1rwj.com/og-card.png" />
   <meta
@@ -46,7 +46,7 @@
   />
   <link rel="stylesheet" href="./style.css" />
 </head>
-<body>
+<body class="mods-page">
   <!-- Sticky Navigation -->
   <nav class="site-nav" aria-label="Primary">
     <div class="nav-inner">
@@ -79,29 +79,37 @@
   <header class="page-header">
     <div class="container page-header-row">
       <div>
-        <span class="section-tag">Mod-by-Mod Deep Dive &amp; Reference</span>
-        <h1>Community Mods</h1>
+        <span class="section-tag">Mod Explorer · Pack Builder · Operator Manual</span>
+        <h1>Choose Your Mods</h1>
         <p class="section-sub">
-          Compare stock December 2022 firmware against open-source mods from
-          <strong>Franco Venturi (K4VZ)</strong> and <strong>Robert Jackson (N1RWJ)</strong> — with
-          testing status, button gestures, source links, and one-click simulator launch.
-          The simulator never connects to a radio. A test badge doesn’t guarantee you can
-          <a href="./index.html#recovery">reinstall stock on hardware</a> or recover old settings.
+          Click any mod for an interactive Stock vs. Patched LCD preview, check the mods you want
+          in your pack, review your tailored cheat sheet below, then send your stack straight to the
+          Web Flasher or Live Simulator.
+          <a href="./index.html#recovery">Recovery &amp; safety notes ↗</a>
         </p>
       </div>
       <div class="page-header-cta">
-        <a href="./simulator.html?preset=recommended" class="btn btn-primary">Try Recommended Pack →</a>
-        <a href="#controls-guide" class="btn btn-secondary">Button Cheat Sheet ↓</a>
+        <a id="header-flash-cta" href="./flash.html?preset=recommended" class="btn btn-primary">Flash Selected Stack →</a>
+        <a id="header-sim-cta" href="./simulator.html?preset=recommended" class="btn btn-secondary">Simulate Stack →</a>
+        <a href="#controls-guide" class="btn btn-ghost">Your Cheat Sheet ↓</a>
       </div>
     </div>
   </header>
 
   <main>
-    <!-- Section 1: Interactive Mod Catalog -->
+    <!-- Section 1: Interactive Mod Pack Builder & Catalog -->
     <section id="mods" class="section section-compact">
       <div class="container">
+        <div class="mods-preset-bar" aria-label="Quick mod pack presets">
+          <span class="small muted mods-preset-label">Quick Packs:</span>
+          <div id="mods-preset-row" class="mods-preset-buttons"></div>
+          <button type="button" id="btn-mods-clear" class="btn btn-ghost btn-sm">Clear Pack</button>
+        </div>
+        <div id="mods-selection-note" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
+
         <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter mods by category">
           <button type="button" class="filter-pill active" role="tab" id="filter-0" aria-controls="catalog-grid" aria-selected="true" tabindex="0" data-filter="all">All Mods</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-selected" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="selected">In My Pack</button>
           <button type="button" class="filter-pill" role="tab" id="filter-1" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="recommended">★ Recommended Pack</button>
           <button type="button" class="filter-pill" role="tab" id="filter-2" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Display & Metering">Display &amp; Metering</button>
           <button type="button" class="filter-pill" role="tab" id="filter-3" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Front-Panel Controls">Front-Panel Controls</button>
@@ -113,76 +121,88 @@
       </div>
     </section>
 
-    <!-- Section 2: Buttons & Operation Cheat Sheet -->
+    <!-- Section 2: Dynamic Personalized Operator Cheat Sheet / Mini-Manual -->
     <section id="controls-guide" class="section section-alt">
       <div class="container">
         <div class="section-head section-head-row">
           <div>
-            <span class="section-tag">Buttons &amp; Operation</span>
-            <h2>One-Page Operator Cheat Sheet</h2>
-            <p class="section-sub">
-              Every stock control keeps working naturally—the Recommended Pack layers comfortable
-              shortcuts right where your fingers already rest.
+            <span class="section-tag">Personalized Operator Manual</span>
+            <h2 id="cheat-sheet-heading">Your Radio Cheat Sheet</h2>
+            <p id="cheat-sheet-sub" class="section-sub">
+              Every control, display indicator, menu option, and CAT command added on top of stock
+              FT-891 firmware by your selected mods.
             </p>
           </div>
           <div class="section-head-cta">
-            <a href="./simulator.html?preset=recommended" class="btn btn-primary">Test These Combos Live →</a>
+            <button type="button" id="btn-print-cheat" class="btn btn-secondary btn-sm">Print / Save PDF</button>
+            <a id="cheat-flash-cta" href="./flash.html?preset=recommended" class="btn btn-primary btn-sm">Flash This Stack →</a>
           </div>
         </div>
 
-        <div class="cheat-grid">
-          <div class="cheat-row">
-            <div class="cheat-key"><code>Quick tap [F]</code></div>
-            <div class="cheat-desc">Opens <strong>F-LIST</strong> (100% stock behavior).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>Hold [F] (0.25–2s)</code></div>
-            <div class="cheat-desc">Shows live Shift labels (<code>KEY</code>, <code>PWR</code>, <code>BFO</code>, <code>PG2</code>, <code>MLT:HF SSB PWR</code>). Release without pressing another key to cancel cleanly.</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>Hold [F] (2.0s)</code></div>
-            <div class="cheat-desc">Opens the numbered <strong>Menu</strong> (relaxed from 1.0 s so you have time to read your shortcuts).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + [A] / [B] / [C]</code></div>
-            <div class="cheat-desc">Jumps straight to your 3 custom <strong>Menu or F-LIST Favorites</strong> (defaults: Keyer Type, HF SSB Power, SSB BFO; rebindable right on the radio).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + turn MULTI</code></div>
-            <div class="cheat-desc">Adjusts <strong>HF SSB TX Power</strong> live with an on-screen bar and auto-save (rebindable to any Menu item or adjustable function).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>Turn MULTI (idle)</code></div>
-            <div class="cheat-desc">Adjusts <strong>IF Width</strong> whenever MULTI would otherwise do nothing on stock firmware (Quick Dial, VFO-B, Clarifier, and menus still win).</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + [CLAR]</code></div>
-            <div class="cheat-desc">Flips <code>[A]</code>/<code>[B]</code>/<code>[C]</code> between <strong>Page 1 &amp; Page 2</strong> (2-Page Soft Keys). Plain <code>[CLAR]</code> stays normal RIT/XIT.</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + [A/B]</code> (F + X)</div>
-            <div class="cheat-desc">Start a simulated 5 W CW Quick Tune carrier. Tap any key to stop.</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + [V/M]</code> (F + V)</div>
-            <div class="cheat-desc">Cycle the Smart ATAS Tune SWR target for the virtual antenna.</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>DATA-U / DATA-L</code></div>
-            <div class="cheat-desc">DATA Wide Default opens the normal filter to 3 kHz. NAR stays narrow.</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[F] + [QMB]</code></div>
-            <div class="cheat-desc">Opens the <strong>Operating Profiles</strong> bar (<code>P1:SSB</code>, <code>P2:CW</code>, <code>P3:FT8</code>, <code>P4:USR</code>). Turn <strong>MULTI</strong> to select, long-hold <strong>MULTI</strong> (~1 s) to save, or short-tap <strong>MULTI</strong> to load.</div>
-          </div>
-          <div class="cheat-row">
-            <div class="cheat-key"><code>[BAND] / [FAST]+[BAND]</code></div>
-            <div class="cheat-desc">Steps <strong>up / down one band</strong> in one press—and keeps every band’s Width, Shift, DNR, Contour, Notch, CW APF, and Clarifier intact.</div>
-          </div>
+        <div class="cheat-scope-bar" role="group" aria-label="Cheat sheet scope">
+          <button type="button" id="cheat-scope-selected" class="filter-pill active" aria-pressed="true">My Selected Pack</button>
+          <button type="button" id="cheat-scope-recommended" class="filter-pill" aria-pressed="false">★ Recommended Pack</button>
+          <button type="button" id="cheat-scope-all" class="filter-pill" aria-pressed="false">All Catalog Mods</button>
         </div>
+
+        <div id="cheat-sheet-host" class="cheat-sheet-host"></div>
       </div>
     </section>
   </main>
+
+  <!-- Sticky Bottom "Your Mod Pack" Dock -->
+  <aside id="pack-dock" class="pack-dock" aria-label="Selected mod pack summary">
+    <div class="container pack-dock-inner">
+      <div class="pack-dock-info">
+        <strong id="pack-dock-count">0 mods selected</strong>
+        <span id="pack-dock-boards" class="small muted">Stock firmware</span>
+      </div>
+      <div class="pack-dock-actions">
+        <button type="button" id="btn-pack-copy" class="btn btn-ghost btn-sm">Copy Pack Link</button>
+        <a id="pack-dock-sim" href="./simulator.html?preset=stock" class="btn btn-secondary btn-sm">Simulate →</a>
+        <a id="pack-dock-flash" href="./flash.html?preset=stock" class="btn btn-primary btn-sm">Flash This Stack →</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Shareable Mod Detail Modal (?mod=<id>) -->
+  <div id="mod-detail-modal" class="mod-modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-mod-title">
+    <div id="mod-modal-backdrop" class="mod-modal-backdrop"></div>
+    <div class="mod-modal-dialog" role="document">
+      <div class="mod-modal-header">
+        <div>
+          <div id="modal-mod-badges" class="mod-badges"></div>
+          <h2 id="modal-mod-title" class="mod-modal-title"></h2>
+          <div id="modal-mod-author" class="mod-author small muted"></div>
+        </div>
+        <button type="button" id="btn-modal-close" class="btn btn-ghost btn-sm mod-modal-close" aria-label="Close mod details">✕</button>
+      </div>
+
+      <div id="modal-mod-preview" class="mod-modal-preview"></div>
+
+      <div class="mod-modal-body">
+        <div class="mod-compare">
+          <div id="modal-mod-pain" class="mod-pain"></div>
+          <div id="modal-mod-solution" class="mod-fix"></div>
+        </div>
+        <div id="modal-mod-gesture" class="mod-gesture"></div>
+        <div id="modal-mod-compat" class="mod-modal-compat small muted"></div>
+      </div>
+
+      <div class="mod-modal-footer">
+        <div class="mod-modal-footer-left">
+          <button type="button" id="btn-modal-toggle-pack" class="btn btn-primary btn-sm">Add to My Pack</button>
+          <button type="button" id="btn-modal-copy-link" class="btn btn-ghost btn-sm">Copy Mod Link</button>
+          <span id="modal-copy-status" class="small muted"></span>
+        </div>
+        <div class="mod-modal-footer-right">
+          <a id="link-modal-sim" href="./simulator.html" class="btn btn-secondary btn-sm">Try in Sim →</a>
+          <a id="link-modal-flash" href="./flash.html" class="btn btn-ghost btn-sm">Flash Just This Mod →</a>
+          <a id="link-modal-source" href="#" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Source &amp; README ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <footer class="site-footer">
     <div class="container footer-inner">

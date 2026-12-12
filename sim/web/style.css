@@ -1083,7 +1083,7 @@ a.collab-badge:hover {
 
 .catalog-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
   gap: 16px;
 }
 
@@ -4282,6 +4282,431 @@ select {
 @media (max-width: 780px) {
   .flash-plan-steps {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ── Mods Pack Builder, Shareable Detail Modal & Dynamic Cheat Sheet ─────── */
+.mods-page {
+  padding-bottom: 78px;
+}
+
+.mods-page.modal-open {
+  overflow: hidden;
+}
+
+.mods-preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(11, 16, 25, 0.78);
+  border: 1px solid var(--border);
+}
+
+.mods-preset-label {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.72rem;
+}
+
+.mods-preset-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mods-selection-note {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+}
+
+.mod-card.is-in-pack {
+  border-color: rgba(56, 189, 248, 0.58);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.2), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.mod-pack-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hi);
+  background: rgba(11, 16, 25, 0.85);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.mod-pack-toggle input {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.mod-pack-toggle.is-checked {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+}
+
+.mod-title-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mod-title-btn:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.mod-preview-btn {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mod-preview-btn:hover {
+  background: rgba(56, 189, 248, 0.22);
+  color: #e0f2fe;
+}
+
+.pack-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  background: rgba(7, 11, 18, 0.94);
+  border-top: 1px solid rgba(56, 189, 248, 0.35);
+  backdrop-filter: blur(12px);
+  padding: 10px 0;
+}
+
+.pack-dock-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.pack-dock-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+
+.pack-dock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mod-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.mod-modal.hidden {
+  display: none;
+}
+
+.mod-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 7, 13, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+.mod-modal-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(760px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 14px;
+  background: #0d1522;
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mod-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mod-modal-title {
+  margin: 6px 0 4px;
+  font-size: 1.32rem;
+}
+
+.mod-modal-close {
+  flex: 0 0 auto;
+}
+
+.mod-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mod-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.mod-preview-pane {
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: #070c14;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mod-preview-pane.is-patched {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.08), #070c14);
+}
+
+.mod-preview-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.mod-preview-pane.is-patched .mod-preview-label {
+  color: var(--accent);
+}
+
+.mod-preview-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.mod-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mod-modal-compat {
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.mod-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.mod-modal-footer-left,
+.mod-modal-footer-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cheat-scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.cheat-sheet-host {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.cheat-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cheat-group-title {
+  margin: 0;
+  font-size: 0.84rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.cheat-mod-tag {
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #7dd3fc;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.cheat-mod-tag:hover {
+  background: rgba(56, 189, 248, 0.24);
+}
+
+.badge-untested {
+  background: rgba(248, 113, 113, 0.16);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+.mod-hw-warn {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+  line-height: 1.45;
+  margin-bottom: 6px;
+}
+
+.cheat-warnings {
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fef3c7;
+  font-size: 0.85rem;
+}
+
+.cheat-warnings ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cheat-footer-box {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(11, 16, 25, 0.72);
+  border: 1px solid var(--border);
+  line-height: 1.5;
+}
+
+.btn.is-disabled {
+  opacity: 0.52;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .mod-preview-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .mods-page .site-nav,
+  .mods-page .page-header,
+  .mods-page #mods,
+  .mods-page .pack-dock,
+  .mods-page .mod-modal,
+  .mods-page .site-footer,
+  .mods-page .section-head-cta,
+  .mods-page .cheat-scope-bar {
+    display: none !important;
+  }
+  body.mods-page {
+    background: #fff !important;
+    color: #000 !important;
+    padding: 0 !important;
+  }
+  .mods-page #controls-guide {
+    background: #fff !important;
+    color: #0f172a !important;
+    padding: 0 !important;
+  }
+  .mods-page #controls-guide .section-tag,
+  .mods-page #controls-guide h2,
+  .mods-page #controls-guide .cheat-group-title {
+    color: #0f172a !important;
+    break-after: avoid;
+  }
+  .mods-page #controls-guide .section-sub,
+  .mods-page #controls-guide .muted {
+    color: #334155 !important;
+  }
+  .mods-page .cheat-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .mods-page .cheat-row {
+    grid-template-columns: 1fr !important;
+    gap: 4px !important;
+    background: #fff !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+    break-inside: avoid;
+  }
+  .mods-page .cheat-key,
+  .mods-page .cheat-key code {
+    white-space: normal !important;
+    background: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+  }
+  .mods-page .cheat-desc {
+    color: #1e293b !important;
+  }
+  .mods-page .cheat-mod-tag,
+  .mods-page .cheat-footer-box,
+  .mods-page .cheat-warnings {
+    background: #f8fafc !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
   }
 }
 

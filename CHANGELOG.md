@@ -6,8 +6,8 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Turn `sim/web/mods.html` into an interactive Mod Pack Builder, shareable detail modal (`?mod=<id>`), and dynamic personalized operator cheat sheet (`sim/web/{mod_previews.js,mods.html,mods.js,style.css,test_wasm.mjs}`): adds clean-room Stock vs. Patched 160×48 LCD SVG previews for all 17 catalog mods, selectable pack cards with a sticky bottom **Your Mod Pack** dock linking directly to `flash.html?mods=...` and `simulator.html?mods=...`, and a printable operator manual filtered to the user's chosen mod stack.
 - Follow CW WIDTH through the radio and the study, from the manuals to an open receive-only test. Check local documentation links, task examples, evidence counts and the build-code registry offline.
-
 ## 2026-12-11
 
 ### Fixed
