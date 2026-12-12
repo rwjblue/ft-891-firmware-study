@@ -183,6 +183,9 @@ public class SyntheticC674xDecomp extends GhidraScript {
     }
 
     private void checkFlow(Path exportDir, Path resultPath) throws Exception {
+        if (!Files.readString(exportDir.resolve("truncations.tsv")).equals("function\tsite\tkind\n")) {
+            throw new IllegalStateException("Unexpected truncation in synthetic C674x flow");
+        }
         String[] files = {
             "0x1180/0x11800040.c",
             "0x1180/0x11800060.c",

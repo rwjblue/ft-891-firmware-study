@@ -253,6 +253,38 @@ class ExportTests(unittest.TestCase):
             "novel_warning",
         )
 
+    def test_truncations_require_ordered_sites_in_truncated_functions(self):
+        functions = [
+            {"address": "0x000400", "status": "truncated"},
+            {"address": "0x000500", "status": "ok"},
+            {"address": "0x11802200", "status": "truncated"},
+        ]
+        path = self.folder / "truncations.tsv"
+        header = "function\tsite\tkind\n"
+        first = "0x000400\t0x000404\thalt_baddata\n"
+        second = "0x000400\t0x000410\thalt_unimplemented\n"
+        dsp = "0x11802200\t0x1180220a\thalt_baddata\n"
+        path.write_text(header)
+        self.assertEqual(decompexport.read_truncations(self.folder, functions), [])
+        path.write_text(header + first + second + dsp)
+        self.assertEqual(len(decompexport.read_truncations(self.folder, functions)), 3)
+        for invalid in (
+            first,
+            header + first + first,
+            header + second + first,
+            header + dsp + first,
+            header + first.replace("0x000400", "0x000500"),
+            header + first.replace("0x000400", "0x000600"),
+            header + first.replace("0x000404", "-1"),
+            header + first.replace("halt_baddata", "halt_unknown"),
+        ):
+            with (
+                self.subTest(invalid=invalid),
+                self.assertRaisesRegex(ValueError, "truncations.tsv"),
+            ):
+                path.write_text(invalid)
+                decompexport.read_truncations(self.folder, functions)
+
     def test_noreturn_validation(self):
         stage = self.folder / "stage-nr"
         stage.mkdir()

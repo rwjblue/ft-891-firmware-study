@@ -17,6 +17,7 @@ import java.util.TreeSet;
 
 import ghidra.app.cmd.disassemble.DisassembleCommand;
 import ghidra.app.cmd.function.CreateFunctionCmd;
+import ghidra.app.decompiler.ClangTokenGroup;
 import ghidra.app.decompiler.DecompInterface;
 import ghidra.app.decompiler.DecompileOptions;
 import ghidra.app.script.GhidraScript;
@@ -33,6 +34,7 @@ import ghidra.program.model.symbol.SourceType;
 
 public class ExportDecomp extends GhidraScript {
     private static final int MIN_ASCII_STRING = 4;
+    private static final Set<String> TRUNCATION_HALTS = Set.of("halt_baddata", "halt_unimplemented");
 
     private record Row(Address address, int size, String kind, String name, String note) {}
 
@@ -332,14 +334,38 @@ public class ExportDecomp extends GhidraScript {
         }
     }
 
+    // Ghidra links artificial halts to RETURN ops at the stopped PC. Missing
+    // location metadata must not change the partial C or its truncated status.
+    private static Map<Address, String> truncationSites(ClangTokenGroup markup) {
+        var sites = new TreeMap<Address, String>();
+        if (markup == null) return sites;
+        var tokens = markup.tokenIterator(true);
+        while (tokens.hasNext()) {
+            var token = tokens.next();
+            if (token.getText() == null || !TRUNCATION_HALTS.contains(token.getText())) continue;
+            var op = token.getPcodeOp();
+            if (op != null && op.getOpcode() == PcodeOp.RETURN) {
+                var seq = op.getSeqnum();
+                if (seq == null) continue;
+                var target = seq.getTarget();
+                if (target != null && !target.equals(Address.NO_ADDRESS)) {
+                    sites.put(target, token.getText());
+                }
+            }
+        }
+        return sites;
+    }
+
     private void writeExport(Path dir, int timeout, Map<Address, Row> named) throws Exception {
         var decompiler = new DecompInterface();
         decompiler.setOptions(new DecompileOptions());
-        try (var index = Files.newBufferedWriter(dir.resolve("functions.tsv"))) {
+        try (var index = Files.newBufferedWriter(dir.resolve("functions.tsv"));
+             var truncations = Files.newBufferedWriter(dir.resolve("truncations.tsv"))) {
             if (!decompiler.openProgram(currentProgram)) {
                 throw new IllegalStateException("Could not start the native decompiler");
             }
             index.write("address\tsize\tname\tname_source\tcallers\tstatus\tfile\n");
+            truncations.write("function\tsite\tkind\n");
             var functions = currentProgram.getFunctionManager().getFunctions(true);
             while (functions.hasNext()) {
                 monitor.checkCancelled();
@@ -353,8 +379,12 @@ public class ExportDecomp extends GhidraScript {
                 String status = result.isTimedOut() ? "timeout" : decompiled == null ? "failed" : "ok";
                 var body = status.equals("ok") ? decompiled.getC() :
                     "/* Decompilation " + status + " at " + address + ". */\n";
-                if (status.equals("ok") && (body.contains("halt_baddata(") || body.contains("halt_unimplemented("))) {
+                if (status.equals("ok") && TRUNCATION_HALTS.stream().anyMatch(halt -> body.contains(halt + "("))) {
                     status = "truncated";
+                    for (var site : truncationSites(result.getCCodeMarkup()).entrySet()) {
+                        truncations.write(String.join("\t",
+                            address, hex(site.getKey().getOffset()), site.getValue()) + "\n");
+                    }
                 }
                 var row = named.get(f.getEntryPoint());
                 String header = "";

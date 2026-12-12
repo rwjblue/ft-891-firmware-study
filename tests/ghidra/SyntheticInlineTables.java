@@ -59,6 +59,9 @@ public class SyntheticInlineTables extends GhidraScript {
         var dir = Path.of(args[1]);
         check(Files.readAllLines(dir.resolve("functions.tsv")).stream().anyMatch(line ->
             line.startsWith("0x0004fc\t") && line.contains("\ttruncated\t")), "lost truncated status");
+        check(Files.readString(dir.resolve("truncations.tsv")).equals(
+            "function\tsite\tkind\n0x0004fc\t0x000500\thalt_baddata\n"),
+            "expected the bad-data halt at the end of the image, not the function entry");
         for (String file : new String[] {"0x000400.c", "0x000440.c"}) {
             check(Files.readString(dir.resolve("0x00").resolve(file)).contains("switch"), "not decompiled as a switch");
         }

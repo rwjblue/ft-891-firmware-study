@@ -129,6 +129,7 @@ All files are sorted and free of timestamps so repeated exports from the same st
 - `0xXX/0xXXXXXX.c` (or `0xXXXX/0xXXXXXXXX.c` for 32-bit addresses such as DSP `0x1180/0x11802200.c`) — one decompiled C file per discovered function (mapped functions carry their map `note` as a leading comment; failed or timed-out functions get a placeholder).
 - `MANIFEST.toml` — pins the study commit, decoded image and map digests, tool versions, settings, `[counts]`, used-flash `[bytes]` accounting, `[references]` naming shares, and decompiler `[warnings]` grouped by kind.
 - `functions.tsv` — index of every function by address, size, name, `name_source` (`map` or `ghidra`), distinct callers, status (`ok`/`truncated`/`timeout`/`failed`; `truncated` retains partial output containing a bad-data or unimplemented halt), and relative `.c` path.
+- `truncations.tsv` — private index of function entry, halt site and kind when the decompiler supplies a location. Use `functions.tsv` for counts: a truncated function may have multiple sites or none with address metadata.
 - `noreturn.tsv` — every function treated as non-returning (`inline_dispatcher`, `settings`, or `thunk:0x...`).
 - `undefined.tsv` — contiguous undefined byte ranges inside used flash (`decoded_bytes - free`).
 - `calls.tsv` — resolved calls and inter-function tail jumps with caller/callee names and `callee_source`.
