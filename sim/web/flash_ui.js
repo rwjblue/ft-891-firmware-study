@@ -704,17 +704,31 @@ export function resolveInitialFlashTab(hash = "") {
   return "flash";
 }
 
+export function panelMapSummary(report, passed) {
+  const m = report?.mapReply;
+  const result = passed ? "Product, unit, User MAT, map checksum and all 14 ranges matched."
+    : `Stopped at ${report?.phase || "setup"}.`;
+  const times = m?.receivedBytes ? ` First/last host read: ${m.firstMs}/${m.lastMs} ms.` : "";
+  const counts = m ? ` Map: ${m.receivedBytes}/117 bytes in ${m.elapsedMs} ms.${times}` : "";
+  return `${result}${counts} No selection, write or firmware read. This does not test programming-state readback. ` +
+    "Stop here. Save diagnostics before leaving. Any later attempt requires a new page and fresh physical entry.";
+}
+
+export const PANEL_ENGINE_SHA256 = "21544a0de86e2a3380f56cfc433525fb709d3982eba8edee2f7f736f383573dc";
+
+function requirePanelEngine(engine, { pageRef, moduleRef, meta }) {
+  if (pageRef !== FLASH_891_REF || moduleRef !== FLASH_891_REF || meta?.ref !== FLASH_891_REF ||
+      meta.repo !== "rwjblue/891flash" || meta.unpinned !== false || meta.files_sha256?.["flash.js"] !== PANEL_ENGINE_SHA256 ||
+      typeof engine.flashPanelChecksum !== "function" || typeof engine.inspectPanelMap !== "function" ||
+      typeof engine.WebSerialTransport?.prototype?.assertNoInput !== "function") {
+    throw new Error("PANEL flasher files are missing or out of date. Reload before continuing. No commands sent.");
+  }
+}
+
 // A stale generic writer must never interpret a PANEL request. Also check
 // capability before starting another board in a plan that needs PANEL.
-export function selectFlashWriter(engine, { target, dryRun, requiredBoards }, { pageRef, moduleRef, meta }) {
-  if (target === "panel" || (!dryRun && requiredBoards.includes("panel"))) {
-    if (pageRef !== FLASH_891_REF || moduleRef !== FLASH_891_REF || meta?.ref !== FLASH_891_REF ||
-        meta.repo !== "rwjblue/891flash" || meta.unpinned !== false ||
-        typeof engine.flashPanelChecksum !== "function" ||
-        typeof engine.WebSerialTransport?.prototype?.assertNoInput !== "function") {
-      throw new Error("PANEL flasher files are missing or out of date. Reload before continuing. No commands sent.");
-    }
-  }
+export function selectFlashWriter(engine, { target, dryRun, requiredBoards }, assets) {
+  if (target === "panel" || (!dryRun && requiredBoards.includes("panel"))) requirePanelEngine(engine, assets);
   if (target === "panel") return engine.flashPanelChecksum;
   if (target === "main") return engine.flashFirmware;
   if (target === "dsp") return engine.flashDsp;
@@ -1012,6 +1026,8 @@ function initFlashUi() {
     port: null,
     busy: false,
     activeOp: null, // immutable snapshot of an in-flight flash/dry-run
+    bootAttempted: false, // map inquiry must be the first and only boot operation
+    mapStopped: false,
     serialBusy: false, // shared lock across Backup, CAT decode, and Flash
     verifiedCat: null,
     framBusy: false,
@@ -1069,6 +1085,7 @@ function initFlashUi() {
           WebSerialTransport: transportMod.WebSerialTransport,
           flashFirmware: flashMod.flashFirmware,
           flashPanelChecksum: flashMod.flashPanelChecksum,
+          inspectPanelMap: flashMod.inspectPanelMap,
           flashDsp: flashMod.flashDsp,
         }))
         .catch((err) => {
@@ -1925,7 +1942,11 @@ function initFlashUi() {
     const liveConfirm = $("chk-confirm-erase").checked;
     const hasPreparedBoard = Boolean(state.prepared?.boards?.[state.target]);
     const unresolvedUncertain = Boolean(!state.activeOp && readUncertainWrite());
-    const locked = Boolean(state.activeOp);
+    const locked = Boolean(state.activeOp || state.mapStopped);
+    const canInspect = state.target === "panel" && dryRun && !state.bootAttempted && !state.returningToNormal;
+    $("panel-map")?.classList.toggle("hidden", !canInspect);
+    if ($("btn-panel-map")) $("btn-panel-map").disabled = !canInspect || locked || !state.port ||
+      state.busy || state.serialBusy || unresolvedUncertain || !navigator.locks;
 
     const verified = catVerified();
     const cat = setupCatState({ verified, dryRun,
@@ -1947,7 +1968,7 @@ function initFlashUi() {
     $("live-write-danger").classList.toggle("hidden", !showConfirmation);
     $("chk-dry-run").disabled = locked;
     $("chk-confirm-erase").disabled = locked || !showConfirmation || !hasPreparedBoard;
-    $("btn-diagnostics").disabled = locked || !state.lastDiagnostics;
+    $("btn-diagnostics").disabled = Boolean(state.activeOp) || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
     $("btn-fram-verify").disabled = !hasWebSerial || locked || state.serialBusy;
@@ -1976,8 +1997,8 @@ function initFlashUi() {
       returningToNormal: state.returningToNormal,
     });
     const btn = $("btn-run-flash");
-    btn.disabled = btnState.disabled;
-    btn.textContent = btnState.label;
+    btn.disabled = btnState.disabled || state.mapStopped;
+    btn.textContent = state.mapStopped ? "PANEL inquiry ended" : state.activeOp?.mapOnly ? "Checking PANEL map…" : btnState.label;
     btn.title = btnState.reason || "";
     btn.classList.toggle("btn-danger", btnState.isLiveWrite && !btnState.disabled);
     btn.classList.toggle("btn-primary", !btnState.isLiveWrite || btnState.disabled);
@@ -2723,7 +2744,61 @@ function initFlashUi() {
     inlineStop.classList.remove("hidden");
   }
 
+  function engineAssets() {
+    return { pageRef: $("panel-verification")?.dataset.ref,
+      moduleRef: new URL(import.meta.url).searchParams.get("ref"), meta: state.vendorMeta };
+  }
+
+  // Separate from executeFlash: no image, confirmation, completion badge or next board.
+  async function executePanelMap() {
+    const port = state.port;
+    if (!port || state.target !== "panel" || !$("chk-dry-run").checked || state.bootAttempted ||
+        state.activeOp || state.busy || state.serialBusy || state.returningToNormal || readUncertainWrite()) return;
+    state.bootAttempted = true;
+    state.activeOp = Object.freeze({ target: "panel", dryRun: true, mapOnly: true });
+    state.serialBusy = true;
+    state.lastDiagnostics = null;
+    $("chk-confirm-erase").checked = false;
+    renderFlashingPlan();
+    setProgress(null, "Checking PANEL map…");
+    let passed = false;
+    try {
+      const engine = await loadFlasherEngine();
+      requirePanelEngine(engine, engineAssets());
+      await withWriteLock(async () => {
+        if (state.port !== port || state.target !== "panel" || localStorage.getItem(UNCERTAIN_WRITE_STORAGE_KEY) !== null)
+          throw new Error("Port changed or recovery pending. No commands sent.");
+        const transport = new engine.WebSerialTransport(port);
+        try {
+          const report = await engine.inspectPanelMap(transport, { ui: buildSafeFlashUi(appendLog, null, data => {
+            state.lastDiagnostics = { ...data, catalogRef: FLASH_891_REF,
+              engineSha256: state.vendorMeta.files_sha256?.["flash.js"] };
+          }) });
+          if (state.port !== port || report?.outcome !== "inquiries-complete" || !report.mapValidated)
+            throw new Error("PANEL map not confirmed.");
+        } finally {
+          await transport.close();
+        }
+      });
+      passed = state.port === port;
+    } catch (err) {
+      appendLog(`Map check stopped: ${err.message}`, "err");
+    } finally {
+      state.mapStopped = true;
+      state.activeOp = null;
+      state.serialBusy = false;
+      renderUncertainWriteBanner();
+      renderFlashingPlan();
+      setProgress(0, passed ? "PANEL map checked · no write" : "PANEL inquiry stopped");
+      const stop = $("panel-map-stop");
+      stop.textContent = panelMapSummary(state.lastDiagnostics, passed);
+      stop.classList.remove("hidden");
+      stop.focus();
+    }
+  }
+
   async function executeFlash() {
+    if (state.mapStopped) return;
     const dryRun = $("chk-dry-run").checked;
     const target = state.target;
     const readback = !dryRun && target === "main";
@@ -2746,6 +2821,7 @@ function initFlashUi() {
     });
     if (btnState.disabled) return;
 
+    state.bootAttempted = true;
     // Snapshot immutable transfer payload AND port before any async work begins.
     const portSnapshot = state.port;
     const boardSnapshot = board
@@ -2780,11 +2856,7 @@ function initFlashUi() {
     let transport = null;
     try {
       const engine = await loadFlasherEngine();
-      const writeBoard = selectFlashWriter(engine, { target, dryRun, requiredBoards }, {
-        pageRef: $("panel-verification")?.dataset.ref,
-        moduleRef: new URL(import.meta.url).searchParams.get("ref"),
-        meta: state.vendorMeta,
-      });
+      const writeBoard = selectFlashWriter(engine, { target, dryRun, requiredBoards }, engineAssets());
       transport = new engine.WebSerialTransport(activeOp.port);
       appendLog(
         `=== ${target.toUpperCase()} ${dryRun ? "DRY RUN" : "ERASE & FLASH"}${readback ? " + READBACK" : ""} ===`
@@ -3240,6 +3312,7 @@ function initFlashUi() {
   $("dry-show-setup").addEventListener("click", showSetup);
   $("chk-confirm-erase").addEventListener("change", updateActionControls);
   $("btn-run-flash").addEventListener("click", executeFlash);
+  $("btn-panel-map")?.addEventListener("click", executePanelMap);
   $("btn-dismiss-uncertain").addEventListener("click", async event => {
     if (state.activeOp) return;
     const shown = event.currentTarget.dataset.record;

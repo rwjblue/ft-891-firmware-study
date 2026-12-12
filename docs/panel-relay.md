@@ -29,7 +29,25 @@ runs retain map diagnostics. The bench kit stays offline for paired stages.
 
 ### Independent map diagnostic
 
-The pinned [`ft891inspect`](https://github.com/rwjblue/891flash/tree/553a81a8b29e37edca0042b5fefcda8c69a3e509/cmd/ft891inspect)
+**One attempt per fresh physical entry; stop before selection.** For a
+separately approved inquiry, identify the Enhanced port first. Open a new
+[Web Flasher page](https://ft891.n1rwj.com/flash.html?target=panel), select
+PANEL and follow its setup from power off. Leave Dry Run checked but **do
+not run it**. Select the port, expand **Read-only PANEL map diagnostic**
+and choose **Check PANEL map only**. No image or mod selection required.
+The page retires the attempt on success or failure. A reload isn't a reset
+of the loader; the browser cannot prove physical entry or board identity.
+
+After sync (only initial zeros may repeat), the only requests are product,
+unit, User MAT and map (`20 27 25 26`). Require the same short checks plus
+117/117 bytes within one 500 ms map budget, two length bytes, checksum and
+all 14 exact inclusive ranges (8 × 4 KiB, 1 × 32 KiB, 5 × 64 KiB). Save
+the MCU diagnostics privately, including partial count, first/last host
+consumption times and elapsed ms. Host times aren't wire timings. Stop on
+any anomaly, don't retry or switch tools in place. Even a pass says nothing
+about the running relay, programming-state reads or the image total.
+
+The pinned [`ft891inspect`](https://github.com/rwjblue/891flash/tree/ba55fc0d837a58267461cd355916c31a8c6f0bba/cmd/ft891inspect)
 CLI is independent of the website and writer. Once built it needs no
 network. `ft891inspect PORT` needs a fresh MCU entry and a port, **not**
 an image. It checks the product, unit, User MAT and complete `26` frame,
@@ -41,6 +59,15 @@ To exercise this diagnostic offline **without a port**, run
 `go test ./cmd/ft891inspect ./internal/bootinfo` in the pinned 891flash
 checkout with dependencies cached. These use synthetic replies, including
 truncated maps. Neither test qualifies the physical relay.
+
+For the browser regression use a disposable Chromium profile and clean
+loopback origin. Run `mise run fetch-web-flasher` once (or use
+`--from-local ../891flash` at the pin), serve only `sim/web` on
+`127.0.0.1` and open `/flash.html` there. Run
+`agent-browser --session "$SESSION" eval --stdin < tests/panel_map_browser.js`
+in that session. Fresh frames substitute a synthetic port before any click.
+Check short dry run, complete, partial, invalid range, mixed assets and
+contended lock. No serial devices or firmware required.
 
 ### Continuing a matched pair
 

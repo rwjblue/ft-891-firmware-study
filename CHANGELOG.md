@@ -30,6 +30,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Check the complete PANEL map in a [separate read-only inquiry](docs/panel-relay.md#independent-map-diagnostic). Report partial replies and stop before selection. The ordinary dry run stays short. [#245](https://github.com/rwjblue/ft-891-firmware-study/issues/245)
 - Match the radio’s version menus and Yaesu’s updater buttons to [boards, chips and firmware files](docs/hardware.md). [#230](https://github.com/rwjblue/ft-891-firmware-study/pull/230)
 - Trace the DSP’s per-block TX passband choice. Only modes 0, 1 and 5 read the selector. Mode 6 skips the cascade and the other six modes reload filter 6. [#242](https://github.com/rwjblue/ft-891-firmware-study/pull/242)
 - Separate the 288-byte AF staging ring from the DSP’s TX passband cache. The three shared AF resets clear history without changing the selected filter. [#237](https://github.com/rwjblue/ft-891-firmware-study/pull/237)
