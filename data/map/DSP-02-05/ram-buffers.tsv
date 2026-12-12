@@ -47,8 +47,8 @@ address	size	kind	name	evidence	source	note
 0x11831de8	544	ram	dsp_nb_history_buf	stock-binary	docs/dsp.md	544-byte IF Noise Blanker delay/history ring (0x11831de8..0x11832007) zeroed by dsp_nb_history_init.
 0x1183220e	20	ram	dsp_dvs_uart_notify_state	stock-binary	docs/dsp.md	20-byte DVS async 0xc7 notification flag/counter block shared by dsp_dvs_*, dsp_isr_int5, and dsp_uart0_cmd_task.
 0x11832228	8	ram	dsp_tx_baseband_fir_state	cpu	tools/check_dsp_execution.py	Eight bytes of TX baseband / AF FIR scratch cleared between the two staging index stores.
-0x11832230	256	ram	dsp_tx_baseband_buf_a	stock-binary	docs/dsp.md	64-float TX baseband working buffer A zeroed by dsp_tx_baseband_init.
-0x11832330	256	ram	dsp_tx_baseband_ring_buf	stock-binary	docs/dsp.md	64-float TX baseband energy ring indexed by dsp_tx_baseband_ring_idx (& 0x3f).
+0x11832230	256	ram	dsp_tx_baseband_buf_a	cpu	tools/check_dsp_execution.py	64-float TX baseband working buffer A. Baseband init interleaves its 32 doubleword clears with those of the following ring.
+0x11832330	256	ram	dsp_tx_baseband_ring_buf	cpu	tools/check_dsp_execution.py	64-float TX baseband ring. Baseband init clears all 256 bytes in groups of four doublewords in order 1, 2, 0, 3.
 0x11832430	232	ram	dsp_manual_notch_bank0	stock-binary	docs/dsp.md	Primary 0xe8-byte IF Manual Notch biquad bank zeroed by dsp_memset in dsp_manual_notch_init.
 0x11832518	232	ram	dsp_manual_notch_bank1	stock-binary	docs/dsp.md	Secondary 0xe8-byte IF Manual Notch biquad bank zeroed by dsp_memset in dsp_manual_notch_init.
 0x11832600	208	ram	dsp_rx_demod_fm_state_buf	stock-binary	docs/dsp.md	208-byte FM quadrature discriminator delay and biquad history zeroed in dsp_rx_demod_fm_init.
@@ -68,6 +68,6 @@ address	size	kind	name	evidence	source	note
 0x11833328	32	ram	dsp_dvs_flash_io_buf	stock-binary	docs/dsp.md	32-byte DVS NOR flash read/write staging buffer used by dsp_dvs_flash_read and dsp_dvs_flash_write.
 0x11833348	64	ram	dsp_spi1_sample_ring	cpu	tools/check_dsp_execution.py	Sixteen SPIBUF words shifted right by two, newest stored before INT7 reads the complete ring as eight pairs.
 0x118333b8	24	ram	dsp_rx_demod_am_state	stock-binary	docs/dsp.md	24-byte AM RX demodulator state zeroed in dsp_rx_demod_am_init.
-0x118333d0	16	ram	dsp_tx_mod_ssb_state	stock-binary	docs/dsp.md	16-byte SSB TX modulator working state used by dsp_tx_mod_ssb_init/run.
+0x118333d0	16	ram	dsp_tx_mod_ssb_state	cpu	tools/check_dsp_execution.py	SSB TX modulator working state. Initializer clears the first eight bytes before the sine phase store and the last eight after it.
 0x11833410	12	ram	dsp_fm_tx_ctcss_state	stock-binary	docs/dsp.md	12-byte FM TX CTCSS subtone generator state used by dsp_fm_tx_ctcss_gen.
 0x11833428	8	ram	dsp_tx_mod_am_dc_blocker_state	stock-binary	docs/dsp.md	8-byte AM TX modulator DC blocker state zeroed in dsp_tx_mod_am_init and passed to dsp_dc_blocker_step.

@@ -132,6 +132,9 @@ public class C674xProbe extends GhidraScript {
         var input = compileInput();
         var blocks = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeInput(input, seed, blocks);
+        var modResets = new ByteArrayOutputStream();
+        executeModResets(modResets);
+        Files.write(Path.of(args[19]), modResets.toByteArray());
         var check = compileSwitch();
         var switches = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeSwitch(check, input, seed, switches);
@@ -1958,7 +1961,7 @@ public class C674xProbe extends GhidraScript {
             runUart(init, state, 1);
             runUart(rings, state, 2);
             state.setInt(toAddr(LSR), 0x20);
-            initPassbandFloat(state);
+            initAudioFloat(state);
             loadFilterTables(state);
             for (int i = 0; i < 7; i++) {
                 int b = state.inspectInt(toAddr(0x11831a30 + 4 * i));
@@ -1993,7 +1996,46 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private void initPassbandFloat(BytesPcodeExecutorState state) {
+    private void executeModResets(ByteArrayOutputStream result) throws Exception {
+        var baseband = compileLeaf(0x1180b840, 0x1180b8b0);
+        var dirty = compileLeaf(0x11813450, 0x11813460);
+        var cw = compileLeaf(0x11816400, 0x11816470);
+        var ssb = compileLeaf(0x118126c8, 0x1181277c);
+        var body = new AddressSet(toAddr(0x11815b80), toAddr(0x11815b93));
+        body.add(toAddr(0x118126c8), toAddr(0x1181277b));
+        var reset = compileRoutine(0x11815b80, body);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (var leaf : List.of(baseband, dirty)) {
+                var state = initialState(seed, new AddressSet());
+                var cpu = new InputCpu(state);
+                runRoutine(leaf, state, cpu, 0);
+                cpu.events.writeTo(result);
+            }
+            for (int shift : new int[]{-32768, -2401, -2400, -2399, -150, -70, -1, 0,
+                    1, 70, 150, 2399, 2400, 2401, 32767}) {
+                modSetup(cw, seed, shift, 0, result);
+                // Nonzero A4 on entry to the wrapper distinguishes its own
+                // argument setup from the standalone SSB initializer below.
+                modSetup(reset, seed, shift, 1, result);
+                for (int side : new int[]{0, 1, -1, 0x10000}) {
+                    modSetup(ssb, seed, shift, side, result);
+                }
+            }
+        }
+    }
+
+    private void modSetup(C6000PipelineCompiler.Result routine, int seed, int shift, int side,
+            ByteArrayOutputStream result) throws Exception {
+        var state = initialState(seed, new AddressSet());
+        initAudioFloat(state);
+        state.setShort(toAddr(0x118320be), (short) shift);
+        state.setInt(currentProgram.getRegister("A4").getAddress(), side);
+        var cpu = new InputCpu(state);
+        runRoutine(routine, state, cpu, 0);
+        cpu.events.writeTo(result);
+    }
+
+    private void initAudioFloat(BytesPcodeExecutorState state) {
         for (String reg : List.of("FADCR", "FAUCR", "FMCR")) {
             state.setInt(currentProgram.getRegister(reg).getAddress(), 0);
         }
@@ -2015,7 +2057,7 @@ public class C674xProbe extends GhidraScript {
         for (int index = -1; index < 7; index++) {
             var writes = new AddressSet();
             var state = initialState(seed, writes);
-            initPassbandFloat(state);
+            initAudioFloat(state);
             int slot = Math.max(0, index);
             int b = memory.getInt(toAddr(0x11819970 + 4 * slot));
             int a = memory.getInt(toAddr(0x11819998 + 4 * slot));
