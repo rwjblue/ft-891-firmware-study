@@ -13,13 +13,13 @@ address	size	kind	name	evidence	source	note
 0x11835d54	4	ram	dsp_edma_tx_dma_ptr	cpu	tools/check_dsp_execution.py	INT5 selects TX block 0x11825da0 when PaRAM1 SRC is below that address and 0x11825ca0 otherwise.
 0x11835d58	4	ram	dsp_edma_rx_dma_ptr	cpu	tools/check_dsp_execution.py	INT5 selects RX block 0x118262a0 when PaRAM0 DST is below that address and 0x118260a0 otherwise.
 0x11835d5c	4	ram	dsp_if_rx_stage_base_ptr	stock-binary	docs/dsp.md	Active IF RX staging half-buffer base pointer (0x118264a0 / 0x11826aa0) in dsp_isr_int5 (B14 + 0x34).
-0x11835d60	4	ram	dsp_if_rx_stage_write_ptr	stock-binary	docs/dsp.md	Current IF RX staging write cursor advanced per 32-sample DMA tick in dsp_isr_int5 (B14 + 0x38).
+0x11835d60	4	ram	dsp_if_rx_stage_write_ptr	cpu	tools/check_dsp_execution.py	INT5 sets the RX staging cursor to the supplied RX base plus 128 times the block index. Writes 32 floats from there.
 0x11835d64	4	ram	dsp_if_rx_ready_buf_ptr	stock-binary	docs/dsp.md	Completed IF RX frame buffer pointer handed from dsp_isr_int5 to dsp_main_process_task and dsp_rx_demod_run (B14 + 0x3c).
 0x11835d68	4	ram	dsp_if_tx_stage_base_ptr	stock-binary	docs/dsp.md	Active IF TX staging half-buffer base pointer (0x11827ca0 / 0x118282a0) in dsp_isr_int5 (B14 + 0x40).
-0x11835d6c	4	ram	dsp_if_tx_stage_read_ptr	stock-binary	docs/dsp.md	Current IF TX staging read cursor advanced per DMA tick in dsp_isr_int5 (B14 + 0x44).
+0x11835d6c	4	ram	dsp_if_tx_stage_read_ptr	cpu	tools/check_dsp_execution.py	INT5 sets the TX staging cursor to the supplied TX base plus 128 times the same block index. No TX consumption in this window.
 0x11835d70	4	ram	dsp_if_tx_ready_buf_ptr	stock-binary	docs/dsp.md	Active IF TX frame buffer pointer handed between dsp_isr_int5 and dsp_main_process_task (B14 + 0x48).
 0x11835d74	4	ram	dsp_isr_if_scale_gain	stock-binary	docs/dsp.md	Float IF scaling factor (initialized to 0x404a62c2 ~3.1623 = +10 dB in dsp_audio_pipeline_init) applied in dsp_isr_int5 (B14 + 0x4c).
-0x11835d78	4	ram	dsp_edma_rx_isr_count	stock-binary	docs/dsp.md	Channel 0 progress checked by INT4. A later INT5 path increments and resets it above 100, outside the tested prefix.
+0x11835d78	4	ram	dsp_edma_rx_isr_count	cpu	tools/check_dsp_execution.py	After staging 32 IF samples, INT5 increments this channel 0 watchdog value even for a muted block. The next increment after 100 writes zero.
 0x11835d7c	4	ram	dsp_edma_tx_isr_count	cpu	tools/check_dsp_execution.py	Progress checked by the channel 1 watchdog. INT5 advances it on IPR bit 0, resetting to zero and toggling heartbeat bit 2 when the increment exceeds 100.
 0x11835d80	4	ram	dsp_agc_gain_scale	stock-binary	docs/dsp.md	Float RX AGC gain multiplier shared by dsp_agc_update and dsp_agc_pwm_output (B14 + 0x58).
 0x11835d84	4	ram	dsp_agc_pwm_scale	stock-binary	docs/dsp.md	Float ePWM1 AGC duty-cycle scaling constant read by dsp_agc_pwm_output (B14 + 0x5c).

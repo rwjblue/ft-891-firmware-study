@@ -129,6 +129,10 @@ public class C674xProbe extends GhidraScript {
             executeStream(stream, dmaSetup, restore, seed, new int[]{0, 0}, startup);
             executeStream(stream, dmaSetup, restore, seed, new int[]{32, -1, -33, -1, 32, 32, 0}, startup);
         }
+        var input = compileInput();
+        var blocks = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) executeInput(input, seed, blocks);
+        Files.write(Path.of(args[12]), blocks.toByteArray());
         Files.write(Path.of(args[11]), startup.toByteArray());
         Files.write(Path.of(args[10]), dma.toByteArray());
         Files.write(Path.of(args[9]), mcasp.toByteArray());
@@ -1136,6 +1140,114 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
+    private static final int INPUT = 0x11803d24, END_INPUT = 0x11803f80, SYNC = 0x11825c88;
+    private static final int MUTE = SYNC + 22, GPIO_INPUT = 0x01e26020;
+
+    private C6000PipelineCompiler.Result compileInput() throws Exception {
+        // Straight after the mode switch call through the RX progress update
+        // and TX-active read. Do not run the subsequent RX/TX dispatch.
+        var body = new AddressSet(toAddr(INPUT), toAddr(END_INPUT + 3));
+        body.add(toAddr(DOWN), toAddr(0x1180c23f));
+        var memory = currentProgram.getMemory();
+        var end = toAddr(END_INPUT);
+        int saved = memory.getInt(end), header = memory.getInt(end.add(28));
+        try {
+            memory.setInt(end.add(28), 0);
+            memory.setInt(end, (5 << 13) | 0x120);
+            return compileRoutine(INPUT, body);
+        } finally {
+            memory.setInt(end, saved);
+            memory.setInt(end.add(28), header);
+        }
+    }
+
+    private static class InputCpu extends PcodeExecutor<byte[]> {
+        final ByteArrayOutputStream events = new ByteArrayOutputStream();
+
+        InputCpu(BytesPcodeExecutorState state) {
+            super(state, Reason.EXECUTE_READ);
+        }
+
+        private void access(byte[] off, int size, byte[] data, boolean store) {
+            int address = (int)arithmetic.toLong(off, store ? Purpose.STORE : Purpose.LOAD);
+            int tag = store ? address | Integer.MIN_VALUE : address;
+            for (int i = 0; i < 4; i++) events.write(tag >>> (8 * i));
+            events.write(size);
+            events.writeBytes(data);
+        }
+
+        @Override
+        protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            access(off, size, data, false);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            access(off, size, data, true);
+        }
+    }
+
+    private BytesPcodeExecutorState inputState(int seed, int previous, int mute, int count, int release) {
+        var state = initialState(seed, new AddressSet());
+        state.setInt(currentProgram.getRegister("A13").getAddress(), 0x01e26018);
+        state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+        for (String name : List.of("FADCR", "FAUCR", "FMCR")) {
+            state.setInt(currentProgram.getRegister(name).getAddress(), 0);
+        }
+        state.setShort(toAddr(SYNC + 2), (short)previous);
+        state.setShort(toAddr(MUTE), (short)mute);
+        state.setShort(toAddr(0x11831a90), (short)release);
+        state.setInt(toAddr(EDMA_COUNTS), count);
+        return state;
+    }
+
+    private void inputBlock(C6000PipelineCompiler.Result input, BytesPcodeExecutorState state,
+            int gpio, int block, int bank, ByteArrayOutputStream result) throws Exception {
+        int source = 0x118260a0 + 512 * bank;
+        state.setInt(toAddr(GPIO_INPUT), gpio);
+        state.setShort(toAddr(SYNC + 16), (short)block);
+        state.setShort(toAddr(TX_ACTIVE), (short)bank);
+        state.setInt(toAddr(0x11835d58), source);
+        state.setInt(toAddr(0x11835d5c), 0x118264a0 + 1536 * bank);
+        state.setInt(toAddr(0x11835d68), 0x11827ca0 + 1536 * bank);
+        for (int i = 0; i < 32; i++) {
+            int value = i == 0 ? -8388608 : i == 31 ? 8388607 : (i - 16) * 530001 + 37 * block + bank;
+            state.setInt(toAddr(source + i * 8), value);
+            // Leave the other word of each pair uninitialized.
+        }
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(input.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 60000; i++) {
+            if (input.cycleStarts().getOrDefault(frame.index(), -1L) == END_INPUT) {
+                cpu.events.writeTo(result);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("INT5 did not finish input staging");
+    }
+
+    private void executeInput(C6000PipelineCompiler.Result input, int seed, ByteArrayOutputStream result)
+            throws Exception {
+        // Two held-low blocks, then enough high blocks to expire the mute
+        // and observe the first unmuted block. Keep live latch and count RAM.
+        var state = inputState(seed, 1, 0, 99, 4);
+        for (int i = 0; i < 18; i++) {
+            inputBlock(input, state, i == 0 ? 0 : i == 1 ? ~512 : 512, i % 12, i % 2, result);
+        }
+        for (int bank : new int[]{0, 1}) {
+            for (int block = 0; block < 12; block++) {
+                for (int mute : new int[]{0, 1, 31, 32, 33, 65535}) {
+                    int previous = block % 2;
+                    int gpio = bank == 0 ? 512 : -1;
+                    inputBlock(input, inputState(seed, previous, mute, block, 2 + block % 3 * 2),
+                        gpio, block, bank, result);
+                }
+            }
+        }
+    }
+
     private static final int STREAM = 0x1180f9c0, RX_MPY = 0x11809b58, TX_MPY = 0x11809504;
 
     private record Stream(C6000PipelineCompiler.Result schedule, PcodeOp[] rx, PcodeOp[] tx) {}
@@ -1436,14 +1548,19 @@ public class C674xProbe extends GhidraScript {
         C6000PacketContext.prime(currentProgram, body, monitor);
         var owner = currentProgram.getFunctionManager().createFunction(
             "probe_" + Integer.toHexString(first), toAddr(first), body, SourceType.USER_DEFINED);
-        var compiler = new C6000PipelineCompiler(currentProgram, owner, Set.of());
-        // Each invocation starts drained, with no incoming E1 writes.
-        // These leaves still have pending stores when the return lands.
-        var tail = new C6000PipelineCompiler.StoreTailContract(2,
-            "Isolated leaf: no caller, interrupt or observer issues during two idle advances");
-        var schedule = compiler.compileStoreTail(tail).schedule();
-        if (!schedule.covered().hasSameAddresses(body)) throw new IllegalStateException("Bad scope");
-        return schedule;
+        try {
+            var compiler = new C6000PipelineCompiler(currentProgram, owner, Set.of());
+            // Each invocation starts drained, with no incoming E1 writes.
+            // These leaves still have pending stores when the return lands.
+            var tail = new C6000PipelineCompiler.StoreTailContract(2,
+                "Isolated leaf: no caller, interrupt or observer issues during two idle advances");
+            var schedule = compiler.compileStoreTail(tail).schedule();
+            if (!schedule.covered().hasSameAddresses(body)) throw new IllegalStateException("Bad scope");
+            return schedule;
+        } finally {
+            // The INT5 input schedule also owns both CW edge helpers.
+            currentProgram.getFunctionManager().removeFunction(toAddr(first));
+        }
     }
 
     private void executeEdge(C6000PipelineCompiler.Result schedule, int releaseCount, int seed,
