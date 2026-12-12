@@ -276,13 +276,25 @@ export async function extractYaesuFirmwareZip(zipBytes) {
   let mainName = null;
   let panelBytes = null;
   let panelName = null;
+  let dspBytes = null;
   let dspName = null;
+  let dspVerified = false;
 
   for (const [entryPath, raw] of entries.entries()) {
     const base = entryPath.split("/").pop();
     const lower = base.toLowerCase();
     if (lower.endsWith(".dat")) {
-      if (lower.includes("v0205") || !dspName) dspName = base;
+      const hash = await sha256Hex(raw);
+      const isStockDsp =
+        raw.length === STOCK_FINGERPRINTS.dsp.size && hash === STOCK_FINGERPRINTS.dsp.sha256;
+      if (isStockDsp) {
+        dspBytes = raw;
+        dspName = base;
+        dspVerified = true;
+      } else if (!dspVerified && (lower.includes("v0205") || !dspName)) {
+        dspBytes = raw;
+        dspName = base;
+      }
       continue;
     }
     if (!lower.endsWith(".sfl") && !lower.endsWith(".bin")) continue;
@@ -319,6 +331,8 @@ export async function extractYaesuFirmwareZip(zipBytes) {
     mainName,
     panelName,
     hasDspDat: Boolean(dspName),
+    dspBytes,
     dspName,
+    dspVerified,
   };
 }

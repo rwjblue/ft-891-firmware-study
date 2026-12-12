@@ -1,0 +1,370 @@
+/**
+ * Strictly read-only full 32 KiB FT-891 FRAM backup & integrity verifier over
+ * Enhanced USB CAT (normal operating mode, NOT programming mode).
+ *
+ * Protocol: docs/cat.md ("Full FRAM backup over Enhanced USB CAT")
+ * Integrity checks: ft891study/framverify.py
+ *
+ * SAFETY: This module ONLY issues read-only `SPR` frames. It never constructs
+ * or sends any FRAM write command.
+ *
+ * Clean-room MIT implementation.
+ */
+
+import { sha256Hex } from "./patcher.js";
+
+export const FRAM_SIZE = 0x8000; // 32,768 bytes
+export const FRAM_PAIRS = FRAM_SIZE / 2; // 16,384 two-byte reads
+export const FRAM_SIGNATURE_HI = 0xa5;
+export const FRAM_SIGNATURE_LO = 0x5a;
+export const ALIGNMENT_START = 0x000a;
+export const ALIGNMENT_END = 0x0138; // 302-byte factory alignment table
+export const PATCH_ARENA_START = 0x556a;
+
+const ASCII_S = 0x53;
+const ASCII_P = 0x50;
+const ASCII_R = 0x52;
+const ASCII_SEMI = 0x3b;
+
+/**
+ * Build a 7-byte read-only `SPR` request frame for an even FRAM address (0x0000..0x7ffe):
+ *   [ 'S', 'P', 'R', hi, lo, sum, ';' ]
+ */
+export function buildSprFrame(addr) {
+  if (!Number.isInteger(addr) || addr < 0 || addr > 0x7ffe || (addr & 1) !== 0) {
+    throw new Error(`SPR address must be an even integer in 0x0000..0x7ffe, got ${addr}`);
+  }
+  const hi = (addr >>> 8) & 0xff;
+  const lo = addr & 0xff;
+  const sum = (ASCII_S + ASCII_P + ASCII_R + hi + lo) & 0xff;
+  return new Uint8Array([ASCII_S, ASCII_P, ASCII_R, hi, lo, sum, ASCII_SEMI]);
+}
+
+/**
+ * Validate and unpack a fixed 9-byte `SPR` reply frame:
+ *   [ 'S', 'P', 'R', hi, lo, b0, b1, sum, ';' ]
+ * Never split on 0x3b: address, data, or checksum bytes can legally equal 0x3b.
+ */
+export function parseSprReply(reply, expectedAddr) {
+  if (!(reply instanceof Uint8Array) || reply.length !== 9) {
+    throw new Error(`SPR reply at 0x${expectedAddr.toString(16)}: expected 9 bytes, got ${reply ? reply.length : 0}`);
+  }
+  if (reply[0] !== ASCII_S || reply[1] !== ASCII_P || reply[2] !== ASCII_R) {
+    throw new Error(`SPR reply at 0x${expectedAddr.toString(16)}: bad prefix`);
+  }
+  const echoedAddr = (reply[3] << 8) | reply[4];
+  if (echoedAddr !== expectedAddr) {
+    throw new Error(
+      `SPR reply address mismatch: expected 0x${expectedAddr.toString(16)}, got 0x${echoedAddr.toString(16)}`
+    );
+  }
+  if (reply[8] !== ASCII_SEMI) {
+    throw new Error(
+      `SPR reply at 0x${expectedAddr.toString(16)}: missing ';' terminator (got 0x${reply[8].toString(16)})`
+    );
+  }
+  let sum = 0;
+  for (let i = 0; i < 7; i++) {
+    sum = (sum + reply[i]) & 0xff;
+  }
+  if (sum !== reply[7]) {
+    throw new Error(
+      `SPR reply at 0x${expectedAddr.toString(16)}: bad checksum (expected 0x${sum.toString(16)}, got 0x${reply[7].toString(16)})`
+    );
+  }
+  return [reply[5], reply[6]];
+}
+
+/**
+ * Verify a single 32 KiB FRAM capture (exact port of ft891study/framverify.py).
+ */
+export async function verifyFramDump(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length !== FRAM_SIZE) {
+    throw new Error(`Expected exactly ${FRAM_SIZE} bytes per FRAM dump`);
+  }
+  for (const [offset, label] of [
+    [2, "alignment"],
+    [4, "user settings"],
+  ]) {
+    if (bytes[offset] !== FRAM_SIGNATURE_HI || bytes[offset + 1] !== FRAM_SIGNATURE_LO) {
+      throw new Error(`Bad ${label} signature at 0x${offset.toString(16).padStart(4, "0")}`);
+    }
+  }
+  let allZero = true;
+  let allFF = true;
+  for (let i = ALIGNMENT_START; i < ALIGNMENT_END; i++) {
+    if (bytes[i] !== 0x00) allZero = false;
+    if (bytes[i] !== 0xff) allFF = false;
+  }
+  if (allZero || allFF) {
+    throw new Error("Blank factory alignment table (0x000a..0x0137)");
+  }
+
+  let arenaUsedBytes = 0;
+  for (let i = PATCH_ARENA_START; i < FRAM_SIZE; i++) {
+    if (bytes[i] !== 0x00 && bytes[i] !== 0xff) arenaUsedBytes++;
+  }
+  const sha256 = await sha256Hex(bytes);
+  return {
+    size: FRAM_SIZE,
+    sha256,
+    arenaUsedBytes,
+    arenaSize: FRAM_SIZE - PATCH_ARENA_START,
+  };
+}
+
+/**
+ * Verify two independent full FRAM captures match byte-for-byte and pass
+ * signature & alignment checks (matching `mise run study fram-verify`).
+ */
+export async function verifyFramBackupPair(pass1, pass2) {
+  if (pass1 === pass2) {
+    throw new Error("Supply two independent captures, not the same buffer");
+  }
+  const first = await verifyFramDump(pass1);
+  if (!(pass2 instanceof Uint8Array) || pass2.length !== FRAM_SIZE) {
+    throw new Error(`Expected exactly ${FRAM_SIZE} bytes for second FRAM pass`);
+  }
+  const secondSha = await sha256Hex(pass2);
+  if (secondSha !== first.sha256) {
+    throw new Error("FRAM passes differ; keep the radio idle and repeat both captures");
+  }
+  for (let i = 0; i < FRAM_SIZE; i++) {
+    if (pass1[i] !== pass2[i]) {
+      throw new Error(`FRAM passes differ at 0x${i.toString(16)}; repeat both captures`);
+    }
+  }
+  return {
+    ...first,
+    pairVerified: true,
+  };
+}
+
+/**
+ * Capture one complete 32 KiB FRAM pass using 16,384 read-only `SPR` frames.
+ */
+export async function captureFramPass(
+  transport,
+  { onProgress = null, signal = null, timeoutMs = 1500, passIndex = 1, totalPasses = 2 } = {}
+) {
+  const out = new Uint8Array(FRAM_SIZE);
+  if (typeof transport.clearInput === "function") {
+    transport.clearInput();
+  }
+  for (let idx = 0; idx < FRAM_PAIRS; idx++) {
+    if (signal?.aborted) {
+      throw new Error("FRAM capture cancelled");
+    }
+    const addr = idx * 2;
+    await transport.send(buildSprFrame(addr));
+    const reply = await transport.readExactly(9, timeoutMs);
+    if (!reply) {
+      throw new Error(
+        `Pass ${passIndex}: timeout reading FRAM 0x${addr.toString(16).padStart(4, "0")} — ` +
+          `confirm radio is powered ON in normal mode (not PGM), Enhanced CAT port is selected, and CAT baud matches Menu 05-06`
+      );
+    }
+    const [b0, b1] = parseSprReply(reply, addr);
+    out[addr] = b0;
+    out[addr + 1] = b1;
+    if (onProgress && ((idx + 1) % 128 === 0 || idx === FRAM_PAIRS - 1)) {
+      const passFrac = (idx + 1) / FRAM_PAIRS;
+      const overallFrac = ((passIndex - 1) + passFrac) / totalPasses;
+      onProgress(overallFrac, {
+        passIndex,
+        totalPasses,
+        pairsDone: idx + 1,
+        totalPairs: FRAM_PAIRS,
+        addr: addr + 2,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Perform a complete dual-pass read-only FRAM backup over normal Enhanced USB CAT
+ * and verify both passes match byte-for-byte with valid signatures & alignment.
+ */
+export async function captureVerifiedFramBackup(
+  transport,
+  { baud = 38400, onProgress = null, onLog = null, signal = null, timeoutMs = 1500 } = {}
+) {
+  const log = onLog || (() => {});
+  log(`Opening Enhanced CAT port at ${baud} baud (8-N-1, read-only SPR)…`, "dim");
+  await transport.open(baud);
+  try {
+    log("Pass 1/2: reading 32,768 bytes (16,384 SPR pairs) — keep radio idle…", "dim");
+    const pass1 = await captureFramPass(transport, {
+      onProgress,
+      signal,
+      timeoutMs,
+      passIndex: 1,
+      totalPasses: 2,
+    });
+    log("Pass 1/2 complete. Starting independent Pass 2/2…", "ok");
+    const pass2 = await captureFramPass(transport, {
+      onProgress,
+      signal,
+      timeoutMs,
+      passIndex: 2,
+      totalPasses: 2,
+    });
+    log("Pass 2/2 complete. Verifying byte-for-byte match & alignment signatures…", "dim");
+    const verified = await verifyFramBackupPair(pass1, pass2);
+    log(
+      `FRAM backup verified: ${verified.size} bytes, SHA-256 ${verified.sha256.slice(0, 16)}…, ` +
+        `alignment table populated, patch arena ${verified.arenaUsedBytes}/${verified.arenaSize} B used.`,
+      "ok"
+    );
+    return {
+      bytes: pass1,
+      sha256: verified.sha256,
+      arenaUsedBytes: verified.arenaUsedBytes,
+      arenaSize: verified.arenaSize,
+      baud,
+      capturedAt: Date.now(),
+    };
+  } finally {
+    await transport.close();
+  }
+}
+
+/**
+ * Minimal 8-N-1 WebSerial transport for normal CAT mode (used by read-only
+ * FRAM backup and CAT version queries like VS; / VERAH065H;).
+ */
+export class WebSerialCatTransport {
+  constructor(port, { stopBits = 1 } = {}) {
+    this.port = port;
+    this.stopBits = stopBits;
+    this._reader = null;
+    this._writer = null;
+    this._pumping = false;
+    this.buf = new Uint8Array(0);
+    this._waiter = null;
+  }
+
+  async open(baud = 38400) {
+    await this.port.open({
+      baudRate: baud,
+      dataBits: 8,
+      stopBits: this.stopBits,
+      parity: "none",
+      flowControl: "none",
+    });
+    this.buf = new Uint8Array(0);
+    this._waiter = null;
+    this._writer = this.port.writable.getWriter();
+    this._reader = this.port.readable.getReader();
+    this._pumping = true;
+    this._pump();
+  }
+
+  async _pump() {
+    try {
+      while (this._pumping) {
+        const { value, done } = await this._reader.read();
+        if (done) break;
+        if (value && value.length) {
+          const merged = new Uint8Array(this.buf.length + value.length);
+          merged.set(this.buf);
+          merged.set(value, this.buf.length);
+          this.buf = merged;
+          if (this._waiter) {
+            const w = this._waiter;
+            this._waiter = null;
+            w();
+          }
+        }
+      }
+    } catch {
+      /* cancelled on close */
+    }
+  }
+
+  clearInput() {
+    this.buf = new Uint8Array(0);
+  }
+
+  async send(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
+    await this._writer.write(arr);
+  }
+
+  async readExactly(n, timeoutMs = 1500) {
+    const deadline = performance.now() + timeoutMs;
+    while (this.buf.length < n) {
+      const rem = deadline - performance.now();
+      if (rem <= 0) break;
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          this._waiter = null;
+          resolve();
+        }, rem);
+        this._waiter = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+    }
+    if (this.buf.length < n) return null;
+    const out = this.buf.slice(0, n);
+    this.buf = this.buf.slice(n);
+    return out;
+  }
+
+  /** Read an ASCII CAT reply terminated by ';' (for text verbs like VS;/VERAH065H;). */
+  async readAsciiReply(timeoutMs = 1000, maxBytes = 512) {
+    const deadline = performance.now() + timeoutMs;
+    while (true) {
+      const semiIdx = this.buf.indexOf(ASCII_SEMI);
+      if (semiIdx >= 0) {
+        const out = this.buf.slice(0, semiIdx + 1);
+        this.buf = this.buf.slice(semiIdx + 1);
+        return new TextDecoder("ascii").decode(out);
+      }
+      if (this.buf.length >= maxBytes) {
+        throw new Error("CAT reply exceeded maximum length without terminator");
+      }
+      const rem = deadline - performance.now();
+      if (rem <= 0) return null;
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          this._waiter = null;
+          resolve();
+        }, rem);
+        this._waiter = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+    }
+  }
+
+  async close() {
+    this._pumping = false;
+    try {
+      if (this._writer) this._writer.releaseLock();
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (this._reader) await this._reader.cancel();
+    } catch {
+      /* ignore */
+    }
+    try {
+      if (this._reader) this._reader.releaseLock();
+    } catch {
+      /* ignore */
+    }
+    this._writer = null;
+    this._reader = null;
+    try {
+      await this.port.close();
+    } catch {
+      /* ignore */
+    }
+  }
+}

@@ -2608,6 +2608,8 @@ async function loadFirmwareZipFile(file) {
         panelBytes: extracted.panelBytes,
         mainName: extracted.mainName,
         panelName: extracted.panelName,
+        dspBytes: extracted.dspVerified ? extracted.dspBytes : null,
+        dspName: extracted.dspVerified ? extracted.dspName : null,
       },
       cacheSeq,
       "Saved locally in this browser — auto-boots on future visits."

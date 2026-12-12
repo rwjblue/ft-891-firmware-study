@@ -17,6 +17,11 @@ export const STOCK_FINGERPRINTS = Object.freeze({
     size: FLASH_SIZE,
     sha256: "c1235055ea169461fe3377e0a13b917198ed8f7dc459a7acbd04f66694ca1aef",
   },
+  dsp: {
+    version: "DSP 02-05",
+    size: 124260,
+    sha256: "c5ca7361d8baa5891994c54baf94b1f879a7e504bc2a3f8f3e4181c7f7d53600",
+  },
 });
 
 export async function sha256Hex(bytes) {
@@ -321,5 +326,206 @@ export async function applyPatchJsonStack(stockMain, stockPanel, patchObjects) {
     mainBytes: mainOut,
     panelBytes: panelOut,
     appliedPatches: applied,
+  };
+}
+
+/**
+ * Apply DSP `format: "dat"` targets from one or more 891flash `.patch.json`
+ * objects onto a raw stock DSP `.dat` image (handling variable-length
+ * `result_size` resizing, base/result SHA-256 verification, expect checks,
+ * and byte-overlap detection).
+ */
+export async function applyDspPatchStack(stockDsp, patchObjects) {
+  if (!(stockDsp instanceof Uint8Array) || stockDsp.length === 0) {
+    throw new Error("applyDspPatchStack: stockDsp must be a non-empty Uint8Array");
+  }
+  patchObjects = validatePatchStackMetadata(patchObjects);
+
+  const baseSha256 = await sha256Hex(stockDsp);
+  let out = new Uint8Array(stockDsp);
+  const touched = new Map();
+  let maxTouchedAddr = -1;
+  let declaredResultSize = null;
+  let declaredResultOwner = "";
+  const applied = [];
+
+  for (let pIdx = 0; pIdx < patchObjects.length; pIdx++) {
+    const patch = patchObjects[pIdx];
+    if (!patch || typeof patch !== "object" || !patch.targets || typeof patch.targets !== "object") {
+      throw new Error(`patch[${pIdx}]: missing "targets" object`);
+    }
+    const patchId = String(patch.id || patch.name || `patch-${pIdx + 1}`);
+    const target = patch.targets.dsp || patch.targets.DSP;
+    if (!target) continue;
+
+    if (typeof target.base_size === "number" && target.base_size !== stockDsp.length) {
+      throw new Error(
+        `${patchId} (dsp): base_size mismatch (patch expects ${target.base_size}, got ${stockDsp.length})`
+      );
+    }
+    if (typeof target.base_sha256 === "string" && target.base_sha256.length > 0) {
+      if (target.base_sha256.toLowerCase() !== baseSha256) {
+        throw new Error(
+          `${patchId} (dsp): base_sha256 mismatch (expected ${target.base_sha256.slice(0, 12)}…, got ${baseSha256.slice(0, 12)}…)`
+        );
+      }
+    }
+    if (target.format === "dat" && Number.isInteger(target.result_size) && target.result_size > 0) {
+      if (declaredResultSize !== null && target.result_size !== declaredResultSize) {
+        throw new Error(
+          `${patchId} (dsp): conflicting result_size ${target.result_size} (earlier patch ${declaredResultOwner} resized DSP to ${declaredResultSize})`
+        );
+      }
+      if (target.result_size <= maxTouchedAddr) {
+        throw new Error(
+          `${patchId} (dsp): result_size ${target.result_size} would discard earlier write at 0x${maxTouchedAddr.toString(16)}`
+        );
+      }
+      declaredResultSize = target.result_size;
+      declaredResultOwner = patchId;
+      if (target.result_size !== out.length) {
+        const resized = new Uint8Array(target.result_size);
+        resized.set(out.subarray(0, Math.min(out.length, target.result_size)));
+        out = resized;
+      }
+    }
+    if (!Array.isArray(target.regions)) {
+      throw new Error(`${patchId} (dsp): missing "regions" array`);
+    }
+
+    for (let rIdx = 0; rIdx < target.regions.length; rIdx++) {
+      const reg = target.regions[rIdx];
+      const where = `${patchId}:dsp.regions[${rIdx}]`;
+      const off = parseOffset(reg.offset, `${where}.offset`);
+      const rawHex = reg.hex !== undefined ? reg.hex : reg.data;
+      const data = parseHexBytes(rawHex, `${where}.hex`);
+      if (off + data.length > out.length) {
+        throw new Error(
+          `${where}: write [0x${off.toString(16)}, +${data.length}) exceeds DSP image size ${out.length}`
+        );
+      }
+      if (typeof reg.expect === "string" && reg.expect.trim().length > 0) {
+        const exp = parseHexBytes(reg.expect, `${where}.expect`);
+        if (exp.length !== data.length) {
+          throw new Error(`${where}: expect length (${exp.length}) != data length (${data.length})`);
+        }
+        if (off + exp.length > stockDsp.length) {
+          throw new Error(`${where}: expect extends past stock DSP length ${stockDsp.length}`);
+        }
+        for (let i = 0; i < exp.length; i++) {
+          if (stockDsp[off + i] !== exp[i]) {
+            throw new Error(
+              `${where}: expect mismatch at 0x${(off + i).toString(16)} (expected 0x${exp[i].toString(16).padStart(2, "0")}, got 0x${stockDsp[off + i].toString(16).padStart(2, "0")})`
+            );
+          }
+        }
+      }
+      for (let i = 0; i < data.length; i++) {
+        const addr = off + i;
+        const prevOwner = touched.get(addr);
+        if (prevOwner !== undefined) {
+          throw new Error(
+            `${where}: byte collision at 0x${addr.toString(16)} with earlier patch ${prevOwner}`
+          );
+        }
+        touched.set(addr, patchId);
+        if (addr > maxTouchedAddr) maxTouchedAddr = addr;
+        out[addr] = data[i];
+      }
+    }
+
+    applied.push({
+      id: patchId,
+      name: String(patch.name || patchId),
+      version: String(patch.version || ""),
+      resultSha256Expected:
+        typeof target.result_sha256 === "string" ? target.result_sha256.toLowerCase() : "",
+    });
+  }
+
+  const resultSha256 = await sha256Hex(out);
+  if (applied.length === 1 && applied[0].resultSha256Expected) {
+    if (applied[0].resultSha256Expected !== resultSha256) {
+      throw new Error(
+        `${applied[0].id} (dsp): post-patch SHA-256 mismatch (expected ${applied[0].resultSha256Expected.slice(0, 12)}…, got ${resultSha256.slice(0, 12)}…)`
+      );
+    }
+  }
+
+  return {
+    dspBytes: out,
+    baseSha256,
+    sha256: resultSha256,
+    modified: applied.length > 0 && resultSha256 !== baseSha256,
+    appliedPatches: applied.map(({ id, name, version }) => ({ id, name, version })),
+  };
+}
+
+/**
+ * Prepare verified per-board flashing images (MAIN, PANEL, and optional DSP)
+ * with exact base and final SHA-256 digests ready for 891flash's prepareImage().
+ */
+export async function prepareFlashingImages(
+  { stockMain, stockPanel, stockDsp = null },
+  patchObjects = []
+) {
+  const [baseMainSha, basePanelSha] = await Promise.all([
+    sha256Hex(stockMain),
+    sha256Hex(stockPanel),
+  ]);
+  const stacked = await applyPatchJsonStack(stockMain, stockPanel, patchObjects);
+  const [finalMainSha, finalPanelSha] = await Promise.all([
+    sha256Hex(stacked.mainBytes),
+    sha256Hex(stacked.panelBytes),
+  ]);
+
+  const mainPatches = patchObjects
+    .filter((p) => p?.targets?.main || p?.targets?.MAIN)
+    .map((p) => String(p.id || p.name || ""));
+  const panelPatches = patchObjects
+    .filter((p) => p?.targets?.panel || p?.targets?.PANEL)
+    .map((p) => String(p.id || p.name || ""));
+
+  const boards = {
+    main: {
+      bytes: stacked.mainBytes,
+      baseSha256: baseMainSha,
+      sha256: finalMainSha,
+      modified: finalMainSha !== baseMainSha,
+      appliedPatches: mainPatches,
+    },
+    panel: {
+      bytes: stacked.panelBytes,
+      baseSha256: basePanelSha,
+      sha256: finalPanelSha,
+      modified: finalPanelSha !== basePanelSha,
+      appliedPatches: panelPatches,
+    },
+    dsp: null,
+  };
+
+  const dspTargetingPatches = patchObjects
+    .filter((p) => p?.targets?.dsp || p?.targets?.DSP)
+    .map((p) => String(p.id || p.name || "dsp-patch"));
+  if (dspTargetingPatches.length > 0 && !stockDsp) {
+    throw new Error(
+      `DSP stock image (AH065_V0205.dat) is required for patches targeting DSP: ${dspTargetingPatches.join(", ")}`
+    );
+  }
+
+  if (stockDsp) {
+    const dspRes = await applyDspPatchStack(stockDsp, patchObjects);
+    boards.dsp = {
+      bytes: dspRes.dspBytes,
+      baseSha256: dspRes.baseSha256,
+      sha256: dspRes.sha256,
+      modified: dspRes.modified,
+      appliedPatches: dspRes.appliedPatches.map((p) => p.id),
+    };
+  }
+
+  return {
+    boards,
+    appliedPatches: stacked.appliedPatches,
   };
 }
