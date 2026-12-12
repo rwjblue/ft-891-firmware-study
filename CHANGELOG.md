@@ -15,6 +15,10 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Check exactly which DSP commands MAIN sends between simulator steps, including a stock CW → LSB → CW test that distinguishes a retained width from a resend.
 - Exercise quick split and transmit watch, SSB tuning and noise reduction, and data memory recall after a power cycle on stock MAIN and PANEL in simulator CI.
 
+### Fixed
+
+- Make the virtual DSP acknowledge but ignore writes to disabled slots. The command log still shows attempted writes; the TUI no longer presents an ignored AGC argument as an active mode.
+
 ## 2026-12-11
 
 ### Fixed

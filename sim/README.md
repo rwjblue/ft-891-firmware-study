@@ -35,7 +35,7 @@ mise run sim-tui --main "$MAIN" --panel "$PANEL" \
 - [`core/`](core/) — Zero-dependency freestanding C99 (`-std=c99 -Wall -Wextra -Werror -pedantic`) so the exact same engine builds natively for macOS/Linux TUI & scripted tests and compiles cleanly to WebAssembly (`wasm32`) for client-side browser demos.
   - [`core/h8sx.h`](core/h8sx.h), [`core/h8sx.c`](core/h8sx.c): H8SX/1653 CPU core (H8/300H base ISA + H8SX short immediates, generalized EAs, mem-to-mem ALU `6a/6b 15/35`, H8SX `01 c0..df` multiply/divide, `MOVA`, `LDM.L`/`STM.L`, `RTS/L`/`RTE/L`, `BRA/S`, `LDC`/`STC` `VBR`/`SBR`, multi-bit shifts, exact `DAA`/`DAS`, Mode 0 & Mode 2 interrupt dispatch).
   - [`core/fram.h`](core/fram.h), [`core/fram.c`](core/fram.c): 32 KiB SPI Mode 3 FRAM bit-banged on MAIN Port F (`PF0=/CS`, `PF1=MOSI`, `PF2=/WP`, `PF3=SCK`, `PF4=MISO`) with power-on marker seeding and buffer load/save.
-  - [`core/dsp_mock.h`](core/dsp_mock.h), [`core/dsp_mock.c`](core/dsp_mock.c): Virtual DSP `02-05` responder on MAIN SCI2 implementing all 54 mapped opcodes (50 three-byte commands ACKed with `0x06`, 4 one-byte polls `0xf0`/`0xa1`/`0xa2`/`0xa5`), structured live DSP state, and command trace ring.
+  - [`core/dsp_mock.h`](core/dsp_mock.h), [`core/dsp_mock.c`](core/dsp_mock.c): Virtual DSP `02-05` responder on MAIN SCI2. It logs and ACKs three-byte commands with `0x06`, applies writes only to the 53 enabled register slots, and answers four one-byte polls (`0xf0`/`0xa1`/`0xa2`/`0xa5`).
   - [`core/ft891_board.h`](core/ft891_board.h), [`core/ft891_board.c`](core/ft891_board.c): Dual-MCU virtual FT-891 board wiring MAIN + PANEL H8SX/1653 cores, 1 ms TPU0/TPU3 tick timers, H8SX Watchdog Timer telemetry & optional timeout fault detection (`0xffffa4`/`0xffffa6`), MAIN SCI5 ↔ PANEL SCI4 wire link, MAIN SCI2 ↔ DSP, MAIN SCI4 ↔ CAT UART, MAIN SCI6 ↔ virtual FC-50 external tuner (`IO_PORTI` bit 2, power-on `0xa1` announce, `0xe0`/`0xf0`–`0xf5` opcodes, `0xf1` bypass SWR check, `0xf2` relay SWR matching & 32-slot frequency memory recall), virtual ATAS-120A motorized whip antenna (0–500 mm leadscrew extension driven by RF DAC ch10 `0xff245f` gated on bias-T flag `0xff2054` bit 0, band-dependent sharp 40 m vs. broad 20 m SWR valleys, mechanical `coast_ms` inertia, and `IO_PORTA` `0xffff49` bit 7 overcurrent fault), instant virtual ADC channels (inverting `meter_update_rev_power` calibration scales for dynamic ATAS/FC-50 TX SWR feedback, plus PANEL `AN0` AF gain pot and synthetic HF RF signals on MAIN `AN3` during `scope_sweep_task`), DDS key-beep/CW sidetone frequency decoding (`ft891_board_sidetone_hz()`), front-panel keys/encoders (`VFO`/`MULTI`/`RF-SQL` `enc3`)/LEDs/PTT/CW key & paddle (`IO_PORT2` bits 3/2/6), and PANEL's 160×48 monochrome LCD framebuffer (`0xff24f6`–`0xff28b5`).
   - [`core/ft891_api.h`](core/ft891_api.h), [`core/ft891_api.c`](core/ft891_api.c): Flat C ABI handle wrapper compiled into `libft891sim.{dylib,so}` for Python `ctypes` and native frontends.
 - [`tui/ft891_tui.py`](tui/ft891_tui.py) + [`ft891study/radiosim.py`](../ft891study/radiosim.py) — Interactive terminal FT-891 simulator (`mise run sim-tui`) rendering PANEL's 160×48 monochrome LCD with Unicode half-blocks (160×24) or compact Braille (80×12), live RX/TX LEDs, DSP `02-05` + WDT/FC-50 telemetry, adjustable S-meter/VDD/AF/FWD/REV sliders, CW dot/dash & virtual FC-50 toggles, RF/SQL `enc3` steps, CAT command prompt, FRAM persistence, and latchable hold keys for chorded combos (`[F]+[A]`, `[F]+[CLAR]`, `[F]+MULTI`).
@@ -68,6 +68,12 @@ Use `equals = []` to check for no writes. Polls are not recorded. A reset
 invalidates snapshots, and losing **any** of the window from the 64-command
 ring fails the check even if all retained commands match. This tests traffic,
 not whether the DSP uses an argument or how it sounds.
+
+The responder models an available link. It logs and ACKs all full commands,
+but only the 53 writable slots in the [DSP 02-05 register bank](../docs/dsp.md)
+accept payloads. This is a different count from the 54 known MAIN requests,
+which include polls and ignored writes. The mock does not run the startup
+countdown, reproduce all register defaults or process audio.
 
 ## Timing and hardware limits
 

@@ -332,7 +332,7 @@ class TuiController:
             f"DNR:{d.dnr_level:<2} NB:0x{d.nb_cfg:04x}/{d.nb_level:<2} "
             f"DNF:{d.auto_notch} NTCH:{d.manual_notch} "
             f"CNT:0x{d.contour_freq:04x} APF:0x{d.apf:04x} "
-            f"AGC:{int(d.agc_enable)}/{d.agc_mode} WDT:{st.main_wdt_kicks}/{st.panel_wdt_kicks} FC50:{fc50_str}",
+            f"AGC:{'ON' if d.agc_enable else 'OFF'} WDT:{st.main_wdt_kicks}/{st.panel_wdt_kicks} FC50:{fc50_str}",
             f"METERS S:0x{self.meters.smeter:02x} VDD:{vdd_v:4.1f}V AF:0x{self.meters.af_pot:02x} "
             f"FWD:0x{self.meters.fwd_power:02x} REV:0x{self.meters.rev_power:02x} | "
             f"FRAM r:{st.fram_read_count} w:{st.fram_write_count} | HELD:{held}",

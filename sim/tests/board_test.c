@@ -193,6 +193,68 @@ static void test_dsp_mock(void)
     CHECK(d.state.poll_count == 4u);
 }
 
+static void test_dsp_write_mask(void)
+{
+    /* DSP 02-05: slots set by dsp_cmd_table_init (0x1180ef84), in order. */
+    static const uint8_t writable[] = {
+        0x10, 0x21, 0x22, 0x25,
+        0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x3b, 0x3c, 0x3d, 0x3e,
+        0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47, 0x4a, 0x4b, 0x4c,
+        0x51, 0x52, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5a, 0x5b, 0x5c, 0x5d, 0x5e, 0x5f,
+        0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x70, 0x71, 0x72
+    };
+    struct ft891_dsp_mock d;
+    size_t next = 0;
+    unsigned op;
+    uint8_t b;
+
+    ft891_dsp_init(&d);
+    ft891_dsp_rx_byte(&d, 0xf0u);
+    CHECK(ft891_dsp_pop_tx(&d, &b) == 1 && b == 0x05u);
+    CHECK(ft891_dsp_pop_tx(&d, &b) == 1 && b == 0x02u);
+    d.state.smeter_raw = 0x37u;
+    d.state.tx_comp_raw = 0x42u;
+    for (op = 0; op < 128u; ++op) {
+        const struct ft891_dsp_cmd_entry *entry = &d.log[op % FT891_DSP_LOG_SIZE];
+        uint16_t expected = 0x1234u;
+        d.state.regs[op] = expected;
+        if (next < sizeof(writable) && writable[next] == op) {
+            expected = 0xcafeu;
+            ++next;
+        }
+
+        /* High-bit payload bytes are not polls. Every complete frame is logged and ACKed. */
+        ft891_dsp_rx_byte(&d, (uint8_t)op);
+        ft891_dsp_rx_byte(&d, 0xfeu);
+        CHECK(ft891_dsp_pop_tx(&d, &b) == 0);
+        ft891_dsp_rx_byte(&d, 0xcau);
+        CHECK(ft891_dsp_pop_tx(&d, &b) == 1 && b == 0x06u);
+        CHECK(ft891_dsp_pop_tx(&d, &b) == 0);
+        CHECK(entry->op == op && entry->lo == 0xfeu && entry->hi == 0xcau);
+        CHECK(entry->arg == 0xcafeu);
+        CHECK(d.state.regs[op] == expected);
+
+        /* 0xa1/0xa5 refresh meters; 0xa2 reads slot 0x22. 0xf0 is not scope readback. */
+        if (op == 0x21u) {
+            expected = 0x37u;
+        } else if (op == 0x25u) {
+            expected = 0x42u;
+        } else if (op == 0x70u) {
+            expected = 0x0205u;
+        }
+        ft891_dsp_rx_byte(&d, (uint8_t)(op | 0x80u));
+        CHECK(ft891_dsp_pop_tx(&d, &b) == 1 && b == (uint8_t)expected);
+        CHECK(ft891_dsp_pop_tx(&d, &b) == 1 && b == (uint8_t)(expected >> 8));
+        CHECK(ft891_dsp_pop_tx(&d, &b) == 0);
+    }
+    CHECK(next == 53u);
+    CHECK(d.state.agc_mode == 0u); /* 0x3f ACKed, not applied */
+    CHECK(d.state.agc_atten == 0xcafeu);
+    CHECK(d.state.scope_gain == 0xcafeu);
+    CHECK(d.state.cmd_count == 128u && d.log_total == 128u && d.log_head == 0u);
+    CHECK(d.state.poll_count == 129u);
+}
+
 static void put_be32(uint8_t *buf, uint32_t off, uint32_t v)
 {
     buf[off + 0u] = (uint8_t)(v >> 24);
@@ -1007,6 +1069,7 @@ int main(void)
     test_protection();
     test_memory_and_watchdog();
     test_dsp_mock();
+    test_dsp_write_mask();
     test_synthetic_dual_mcu_board();
     test_tx_adc_select_and_masked_timer_latch();
     test_critical_section_loop_cannot_starve_timer_irq();

@@ -15,10 +15,10 @@ address	size	kind	name	evidence	source	note
 0x1183200b	1	ram	dsp_cmd_rx_arg_hi	stock-binary	docs/dsp.md	Latched high payload byte of a 3-byte MAIN -> DSP command.
 0x1183200c	2	ram	dsp_reg_table	stock-binary	docs/dsp.md	Base of the 128-entry uint16_t MAIN <-> DSP parameter register bank (address = 0x1183200c + 2 * (opcode & 0x7f)).
 0x1183202c	2	ram	dsp_reg_tx_rx_state	stock-binary	docs/dsp.md	Opcode 0x10 register: TX/RX state (0=RX, 1=TX).
-0x1183204e	2	ram	dsp_reg_smeter	stock-binary	docs/dsp.md	Opcode 0x21 (poll 0xa1) register: RX S-meter level updated by dsp_smeter_update.
-0x11832050	2	ram	dsp_reg_a2_status	stock-binary	docs/dsp.md	Opcode 0x22 (poll 0xa2) register: CW zero-beat / tuning status word updated by dsp_cw_zerobeat_fft_run (0x1180e560) and returned to MAIN.
+0x1183204e	2	ram	dsp_reg_smeter	stock-binary	docs/dsp.md	Writable slot 0x21: poll 0xa1 calls dsp_smeter_update before reading the RX S-meter level.
+0x11832050	2	ram	dsp_reg_a2_status	stock-binary	docs/dsp.md	Writable slot 0x22: CW zero-beat / tuning status updated by dsp_cw_zerobeat_fft_run (0x1180e560); poll 0xa2 reads the word directly.
 0x11832052	2	ram	dsp_reg_ctcss_status	stock-binary	docs/dsp.md	Opcode 0x23 register: CTCSS tone-match status written by dsp_ctcss_detect (0x1180fca4).
-0x11832056	2	ram	dsp_reg_tx_comp_meter	stock-binary	docs/dsp.md	Opcode 0x25 (poll 0xa5) register: TX speech processor compression meter updated by dsp_tx_proc_meter_update.
+0x11832056	2	ram	dsp_reg_tx_comp_meter	stock-binary	docs/dsp.md	Writable slot 0x25: poll 0xa5 calls dsp_tx_proc_meter_update before reading the TX speech processor compression meter.
 0x1183206e	2	ram	dsp_reg_rx_mode	stock-binary	docs/dsp.md	Opcode 0x31 register: RX operating mode code (0..9).
 0x11832070	2	ram	dsp_reg_lsb_width	stock-binary	docs/dsp.md	Opcode 0x32 register: LSB receive filter width code.
 0x11832072	2	ram	dsp_reg_usb_width	stock-binary	docs/dsp.md	Opcode 0x33 register: USB receive filter width code.
@@ -68,7 +68,7 @@ address	size	kind	name	evidence	source	note
 0x118320ec	2	ram	dsp_reg_scope_gain	stock-binary	docs/dsp.md	Opcode 0x70 register: spectrum scope gain/attenuation.
 0x118320ee	2	ram	dsp_reg_nb_cfg	stock-binary	docs/dsp.md	Opcode 0x71 register: Noise Blanker enable/width config.
 0x118320f0	2	ram	dsp_reg_nb_level	stock-binary	docs/dsp.md	Opcode 0x72 register: Noise Blanker level.
-0x1183210c	256	ram	dsp_reg_valid_mask	stock-binary	docs/dsp.md	128-entry uint16_t write-enable mask (1=store payload to dsp_reg_table, 0=ACK and ignore; 54 opcodes enabled).
+0x1183210c	256	ram	dsp_reg_valid_mask	stock-binary	docs/dsp.md	128-entry uint16_t write-enable mask: dsp_cmd_table_init sets 53 slots. Receiver checks at 0x1180eba8, stores enabled payloads at 0x1180ebd4 and ACKs both paths at 0x1180ebe0.
 0x1183220c	2	ram	dsp_link_ready	stock-binary	docs/dsp.md	Set to 1 after startup countdown or first 0xf0 version poll; gates non-0xf0 UART0 replies.
 0x11833218	2	ram	dsp_uart0_ier_shadow	stock-binary	docs/dsp.md	Shadow copy of io_uart0_ier (1=RX only, 3=RX+TX).
 0x1183321a	2	ram	dsp_uart0_tx_head	stock-binary	docs/dsp.md	UART0 TX ring buffer read index (0..31).
