@@ -1,20 +1,18 @@
 # From the front panel to the firmware
 
-This guide connects the Yaesu FT-891's front-panel controls and numbered menu items to the three processors inside the radio (**MAIN `01-10`**, **PANEL/LCD `01-01`**, and **DSP `02-05`**) for Yaesu's December 2022 firmware package.
+This guide connects the Yaesu FT-891's front-panel controls and numbered menu items to the three processors inside the radio (**MAIN `01-10`**, **PANEL `01-01`**, and **DSP `02-05`**) for Yaesu's December 2022 firmware package.
 
-[PANEL](../panel.md) (`18-03 LCD`) reads keys, encoders and ADC channel `AN0`,
+[PANEL](../panel.md) reads keys, encoders and ADC channel `AN0`,
 drives the LEDs and backlight, and draws the 160×48 display. MAIN keeps the
 VFOs, menus and settings and sends requests to DSP for signal processing.
 [Follow a filter change](../how-the-radio-works.md) or look up the
 [processor details](../architecture.md).
 
-**Checking your radio's versions:** Hold `F` to enter the numbered menu and check `18-01 MAIN`, `18-02 DSP`, and `18-03 LCD`. This study targets the December 2022 release (`MAIN 01-10`, `DSP 02-05`, `LCD/PANEL 01-01`).
-
 Page numbers below are **printed pages** in the [English Operating Manual](../sources.md) (not PDF viewer page numbers).
 
 | What you do on the radio | Where it lives in firmware | Evidence and limits |
 | --- | --- | --- |
-| Check firmware versions | Hold `F` → `18-01 MAIN`, `18-02 DSP`, `18-03 LCD` | Upgrade Manual p. 2; all three labels live in stock MAIN. `LCD` on screen and `PANEL` in Yaesu's update notes refer to the same board. Checking a ZIP hash does not tell you what is installed on a radio. |
+| Check firmware versions (p. 55) | Hold `F` → `18-01 MAIN VERSION`, `18-02 DSP VERSION`, `18-03 LCD VERSION` | All three labels live in stock MAIN, but [`LCD VERSION` reports PANEL firmware](../hardware.md). Checking a ZIP hash does not tell you what is installed on a radio. |
 | Change a display setting (Operating Manual pp. 16–23, 51) | Numbered menu group `02`. PANEL draws the LCD; MAIN stores the setting names. | `stock-binary` MAIN label records and [PANEL 01-01 firmware](../panel.md) (`lcd_update_contrast`, `pwm_update_*`, and `link_rx_dispatch`). Finding a label in MAIN does not mean MAIN draws the pixels. |
 | Change mode or tune a VFO (pp. 27–30) | PANEL sends the key/dial input; MAIN updates the selected VFO (variable-frequency oscillator). Menu `07-11 CW FREQ DISPLAY` sets how CW frequencies display. | `manual` plus a [CPU-simulated MAIN-only run](cw-width.md); not a test of every VFO, band-stack recall, or CW-R. |
 | Adjust receiver filter WIDTH or Narrow (`WDH` / `NAR`, pp. 33–34, 44–47) | Front-panel function IDs `10 WDH` and `7 NAR` (quick-function menu, not numbered menu items). | `stock-binary` MAIN labels and the [CW WIDTH study](cw-width.md). Menu `12-01 APF WIDTH` is a separate audio-peaking filter control. |

@@ -23,9 +23,9 @@ through, not the pitch of the Morse tone. Turn the volume up and both
 stations get louder. Narrow the filter and you can keep one while cutting
 the other.
 
-Each processor runs its own firmware. Hold **F** to see the versions
-under **18-01 MAIN**, **18-02 DSP** and **18-03 LCD**. The radio calls
-PANEL “LCD”. We'll use the [December 2022 versions](architecture.md).
+Each processor runs its own firmware. Hold **F** and turn **MULTI** to
+check the [three version menus](hardware.md). **18-03 LCD VERSION** tells
+you which program runs on PANEL. We'll use the [December 2022 versions](architecture.md).
 
 ## Turn MULTI with WIDTH selected
 

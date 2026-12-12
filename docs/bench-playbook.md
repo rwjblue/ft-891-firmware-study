@@ -26,7 +26,7 @@ This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0
 
 No modification is needed. Only record `bench` for what you directly observe. For the CW comparison alone, skip the programming setup and start with steps 1 and 2.
 
-1. **Confirm stock firmware versions** in Menu `18-01 MAIN` (`01-10`), `18-02 DSP` (`02-05`), and `18-03 LCD` (`01-01`).
+1. **[Confirm stock firmware versions](hardware.md)** in `18-01 MAIN VERSION` (`01-10`), `18-02 DSP VERSION` (`02-05`), and `18-03 LCD VERSION` (`01-01` for PANEL).
 2. **Run the 2-minute CW WIDTH bench card** ([`docs/studies/cw-width.md`](studies/cw-width.md#receive-only-bench-card--still-open)):
    - Disconnect CAT clients, select CW, set a non-default narrow `WDH` (e.g., 300 Hz) and note `NAR`.
    - Switch `CW → SSB → CW` on the same band/VFO without changing bands.
@@ -55,7 +55,7 @@ No modification is needed. Only record `bench` for what you directly observe. Fo
 
 **Experimental only:** [MAIN #190](main-sum.md) reproduced Yaesu’s PC checksum calculation, not the boot ROM’s coverage. Stop at inquiries unless an update is independently needed. For a browser update, use **Connect & Verify** on the intended radio in normal mode first. Changing the port or CAT rate or disconnecting USB invalidates that check. Save the local MCU diagnostics separately from the earlier backup ZIP.
 
-**No verified Stage 0 pair, no flash.** Follow the current Yaesu Firmware Upgrade Manual for your hardware. The following is a preflight cross-check, not a substitute. Close CAT clients. Change only one board at a time and do not interrupt a write.
+**No verified Stage 0 pair, no flash.** Follow the current Yaesu Firmware Update Manual for your hardware. The following is a preflight cross-check, not a substitute. Close CAT clients. Change only one board at a time and do not interrupt a write.
 
 - Power down, switch the external supply **off**, unplug DC and disconnect other cables except the verified USB connection. For a dry run, connect USB if needed. Set the rear PGM switch with power removed. Reconnect DC to the still-off supply; follow the board-specific entry below.
 - **MAIN:** PGM **left**. Switch on the supply; leave `[PWR/LOCK]` alone. A blank display is expected.

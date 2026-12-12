@@ -7,11 +7,14 @@ use to study the December 2022 update. For the reasoning behind the maps, see
 
 ## Three processors inside the FT-891
 
+Use [Hardware and firmware names](hardware.md) to match a version menu or
+updater button to a board, part number and file.
+
 | Board | Menu `18-0x` label | Stock version (Dec 2022) | Processor | Decoded image | Role in the radio |
 | --- | --- | --- | --- | ---: | --- |
-| **MAIN** | `18-01 MAIN` | `01-10` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Runs the 16-task main loop and PANEL SCI5 link ([MAIN core architecture](main-architecture.md)), RF/PLL/DDS/TX-RX/CTCSS-DCS/ATAS/FC-50/scope ([MAIN RF & TX](main-rf-tx.md)), DSP SCI2 protocol & CW keyer ([MAIN DSP protocol](main-dsp-protocol.md)), VFO/memory/FRAM ([MAIN VFO & FRAM](main-vfo-memory.md)), menus/controls/meters ([MAIN controls & meters](main-controls.md)), and CAT ([MAIN CAT commands](cat.md)). |
-| **PANEL** | `18-03 LCD` | `01-01` | Renesas H8SX/1653 (big-endian) | 393,216 B (384 KiB) | Scans front-panel buttons, rotary encoders, and ADC channel `AN0`, drives LEDs/backlight PWM, and renders MAIN's payloads to the 160×48 monochrome LCD ([PANEL 01-01 firmware](panel.md)). |
-| **DSP** | `18-02 DSP` | `02-05` | Texas Instruments TMS320C674x (C6000, little-endian) | 262,144 B L2 RAM (124,180 B across 8 boot-table sections in `AH065_V0205.dat`) | Performs audio and IF digital signal processing (boot table decoded via `mise run study dsp`; C674x Ghidra pipeline documented in [Ghidra & decomp](ghidra-decomp.md)). |
+| **MAIN** | `18-01 MAIN VERSION` | `01-10` | Renesas H8SX/1653R | 393,216 B (384 KiB), big-endian | Runs the 16-task main loop and PANEL SCI5 link ([MAIN core architecture](main-architecture.md)), RF/PLL/DDS/TX-RX/CTCSS-DCS/ATAS/FC-50/scope ([MAIN RF & TX](main-rf-tx.md)), DSP SCI2 protocol & CW keyer ([MAIN DSP protocol](main-dsp-protocol.md)), VFO/memory/FRAM ([MAIN VFO & FRAM](main-vfo-memory.md)), menus/controls/meters ([MAIN controls & meters](main-controls.md)), and CAT ([MAIN CAT commands](cat.md)). |
+| **PANEL** | `18-03 LCD VERSION` | `01-01` | Renesas H8SX/1653R | 393,216 B (384 KiB), big-endian | Scans front-panel buttons, rotary encoders, and ADC channel `AN0`, drives LEDs/backlight PWM, and renders MAIN's payloads to the 160×48 monochrome LCD ([PANEL 01-01 firmware](panel.md)). |
+| **DSP** | `18-02 DSP VERSION` | `02-05` | Texas Instruments TMS320C6746 (C674x) | 262,144 B L2 RAM, little-endian (124,180 B across 8 boot-table sections in `AH065_V0205.dat`) | Performs audio and IF digital signal processing (boot table decoded via `mise run study dsp`; C674x Ghidra pipeline documented in [Ghidra & decomp](ghidra-decomp.md)). |
 
 ```text
 Keys, encoders      PANEL 01-01        MAIN 01-10       DSP 02-05
