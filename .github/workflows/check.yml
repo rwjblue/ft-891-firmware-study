@@ -82,6 +82,10 @@ jobs:
           mise run sim-script \
             --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
             --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
+            --script sim/script/examples/cw_width_return.sim.toml
+          mise run sim-script \
+            --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
+            --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
             --patch sim/web/patches/key-bus.patch.json \
             --patch sim/web/patches/menu-favorites.patch.json \
             --patch sim/web/patches/softkey-pages.patch.json \

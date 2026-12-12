@@ -165,6 +165,51 @@ def _check_byte_predicates(
     return f"{target_desc}=0x{masked:02x} ({', '.join(checks)})"
 
 
+def _assert_dsp_commands(
+    sim: RadioSim, step: Mapping[str, Any], snapshots: Mapping[str, int], where: str
+) -> str:
+    """Compare an exact, ordered projection of complete SCI2 commands, not polls."""
+    name = _require_str(step, "since", where)
+    if name not in snapshots:
+        raise ValueError(f"{where}: unknown DSP snapshot {name!r} in this power cycle")
+    ops = step.get("ops")
+    if (
+        not isinstance(ops, list)
+        or not ops
+        or not all(type(op) is int and 0 <= op < 0x80 for op in ops)
+    ):
+        raise ValueError(f"{where}: ops must be a nonempty list of 7-bit command IDs")
+    expected = step.get("equals")
+    if not isinstance(expected, list) or not all(
+        isinstance(pair, list)
+        and len(pair) == 2
+        and type(pair[0]) is int
+        and pair[0] in ops
+        and type(pair[1]) is int
+        and 0 <= pair[1] <= 0xFFFF
+        for pair in expected
+    ):
+        raise ValueError(
+            f"{where}: equals must list [selected opcode, uint16 argument] pairs"
+        )
+
+    count = sim.dsp_summary().cmd_count - snapshots[name]
+    log = sim.dsp_log()
+    # Check before filtering: the missing prefix could contain a forbidden op.
+    if not 0 <= count <= len(log):
+        raise ScriptAssertionError(
+            f"{where}: incomplete DSP history since {name!r} ({count} commands, "
+            f"{len(log)} retained); move the snapshot closer"
+        )
+    window = log[len(log) - count :]
+    actual = [[cmd.op, cmd.arg] for cmd in window if cmd.op in ops]
+    if actual != expected:
+        raise ScriptAssertionError(
+            f"{where}: DSP commands since {name!r}: got {actual}, expected {expected}"
+        )
+    return f"{len(actual)} matching commands out of {count} since {name!r}"
+
+
 def load_script(path: Path) -> dict[str, Any]:
     with Path(path).open("rb") as fh:
         data = tomllib.load(fh)
@@ -180,6 +225,7 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
     if not isinstance(steps, list):
         raise ValueError("script must contain a 'step' list")
 
+    dsp_snaps: dict[str, int] = {}
     lcd_snaps: dict[str, bytes] = {}
     fram_snaps: dict[str, bytes] = {}
     meter_state: dict[str, int] = {
@@ -346,7 +392,14 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
             elif action == "power_cycle":
                 seed = bool(raw_step.get("seed_power_on", True))
                 sim.power_cycle(seed_power_on=seed)
+                dsp_snaps.clear()
                 detail = "power-cycled"
+            elif action == "snapshot_dsp":
+                snap_name = _require_str(raw_step, "name", where)
+                dsp_snaps[snap_name] = sim.dsp_summary().cmd_count
+                detail = f"saved DSP command position {snap_name!r}"
+            elif action == "assert_dsp_commands":
+                detail = _assert_dsp_commands(sim, raw_step, dsp_snaps, where)
             elif action == "snapshot_lcd":
                 snap_name = _require_str(raw_step, "name", where)
                 lcd_snaps[snap_name] = sim.lcd_bytes()

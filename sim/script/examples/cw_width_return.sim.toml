@@ -1,0 +1,57 @@
+# Stock MAIN 01-10 + PANEL 01-01, factory FRAM, VFO A on 40 m.
+# Check what MAIN actually sends, not a physical passband or C674x execution.
+name = "CW width survives a same-VFO detour to LSB without a resend"
+
+[[step]]
+action = "boot"
+
+[[step]]
+action = "cat"
+cmd = "MD03;"
+wait_ms = 200
+
+[[step]]
+action = "snapshot_dsp"
+name = "before_width"
+
+[[step]]
+label = "enable WIDTH and select 1200 Hz (CAT index 12, DSP code 11)"
+action = "cat"
+cmd = "SH0112;"
+wait_ms = 200
+
+[[step]]
+action = "assert_dsp_commands"
+since = "before_width"
+ops = [0x34]
+equals = [[0x34, 11]]
+
+[[step]]
+action = "snapshot_dsp"
+name = "round_trip"
+
+[[step]]
+action = "cat"
+cmd = "MD01;"
+wait_ms = 200
+
+[[step]]
+action = "assert_dsp"
+rx_mode_name = "LSB"
+
+[[step]]
+action = "cat"
+cmd = "MD03;"
+wait_ms = 200
+
+[[step]]
+action = "assert_cat"
+cmd = "SH0;"
+equals = "SH0112;"
+
+[[step]]
+label = "both RX mode writes in order, no CW WIDTH write in between or after"
+action = "assert_dsp_commands"
+since = "round_trip"
+ops = [0x31, 0x34]
+equals = [[0x31, 1], [0x31, 7]]
