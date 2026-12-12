@@ -6,6 +6,7 @@
  */
 
 export const WALKTHROUGH_DURATION_SEC = 25.04;
+export const WALKTHROUGH_PLAYBACK_RATE = 0.65;
 
 export const WALKTHROUGH_CHAPTERS = Object.freeze([
   {
@@ -78,6 +79,7 @@ export function mountWalkthroughPlayer({
   progressEl,
   toggleBtnEl,
   chapters = WALKTHROUGH_CHAPTERS,
+  playbackRate = WALKTHROUGH_PLAYBACK_RATE,
 }) {
   if (!videoEl || !tabsEl) {
     return { pause() {}, play() {}, seekToChapter() {}, destroy() {} };
@@ -87,6 +89,15 @@ export function mountWalkthroughPlayer({
   let lastChapterIdx = -1;
   let userPaused = false;
   let destroyed = false;
+  const targetRate =
+    Number.isFinite(playbackRate) && playbackRate > 0 ? playbackRate : WALKTHROUGH_PLAYBACK_RATE;
+
+  function applyPlaybackRate() {
+    videoEl.defaultPlaybackRate = targetRate;
+    if (videoEl.playbackRate !== targetRate) {
+      videoEl.playbackRate = targetRate;
+    }
+  }
 
   const prefersReducedMotion =
     typeof window !== "undefined" &&
@@ -228,8 +239,12 @@ export function mountWalkthroughPlayer({
   }
 
   const onPlay = () => {
+    applyPlaybackRate();
     syncPlayStateUi();
     startRaf();
+  };
+  const onLoadedMetadata = () => {
+    applyPlaybackRate();
   };
   const onPause = () => {
     stopRaf();
@@ -240,6 +255,7 @@ export function mountWalkthroughPlayer({
     renderAtTime(videoEl.currentTime || 0);
   };
 
+  videoEl.addEventListener("loadedmetadata", onLoadedMetadata);
   videoEl.addEventListener("play", onPlay);
   videoEl.addEventListener("pause", onPause);
   videoEl.addEventListener("timeupdate", onTimeUpdate);
@@ -248,6 +264,7 @@ export function mountWalkthroughPlayer({
     toggleBtnEl.addEventListener("click", togglePlay);
   }
 
+  applyPlaybackRate();
   renderAtTime(0);
   if (prefersReducedMotion) {
     videoEl.removeAttribute("autoplay");
@@ -265,6 +282,7 @@ export function mountWalkthroughPlayer({
     destroy() {
       destroyed = true;
       stopRaf();
+      videoEl.removeEventListener("loadedmetadata", onLoadedMetadata);
       videoEl.removeEventListener("play", onPlay);
       videoEl.removeEventListener("pause", onPause);
       videoEl.removeEventListener("timeupdate", onTimeUpdate);

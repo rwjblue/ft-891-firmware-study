@@ -98,6 +98,7 @@ import {
 import {
   WALKTHROUGH_CHAPTERS,
   WALKTHROUGH_DURATION_SEC,
+  WALKTHROUGH_PLAYBACK_RATE,
   findWalkthroughChapter,
 } from "./walkthrough.js";
 
@@ -937,6 +938,7 @@ function testSimHelpersMissionsAndSignals() {
 }
 
 function testWalkthroughChapters() {
+  assert.ok(WALKTHROUGH_PLAYBACK_RATE > 0.4 && WALKTHROUGH_PLAYBACK_RATE < 1.0);
   assert.equal(WALKTHROUGH_CHAPTERS.length, 4);
   assert.equal(WALKTHROUGH_CHAPTERS[0].startSec, 0);
   for (let i = 1; i < WALKTHROUGH_CHAPTERS.length; i++) {
