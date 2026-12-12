@@ -85,9 +85,21 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
       : "Hold F and C below the display. While holding both, press and hold PWR/LOCK. Look for DSP WRITE MODE on the display.");
   return {
     pgm, keys, steps,
-    title: `${target.toUpperCase()} setup · before a dry run or write`,
+    title: `${target.toUpperCase()} programming setup`,
     check: (main || panel ? "A blank display alone doesn’t identify the board. " : "") +
       "Stop if the controls or display don’t match. Use the same Enhanced USB port. If disconnected, verify CAT again in normal mode before writing.",
+  };
+}
+
+export function setupCatState({ verified, dryRun, experimental, blocked, returning }) {
+  const needsCat = experimental && !dryRun && !verified && !returning;
+  return {
+    showGuide: !blocked && !needsCat,
+    showStatus: !blocked && experimental && !returning,
+    showPrerequisite: !blocked && needsCat,
+    message: verified
+      ? "CAT verified. An FT-891 answered on this port, not necessarily the intended radio or board. Keep this tab open and USB connected."
+      : "CAT not verified. Dry Run is available without CAT. To write, use Connect & Verify in normal mode first. Selecting a port isn’t verification. No backup is started.",
   };
 }
 
@@ -678,7 +690,7 @@ export function resolveFlashButtonState({
         "Live browser flashing is temporarily disabled while bench verification is in progress.",
     };
   }
-  if (hasPort && !verifiedPort) {
+  if (!verifiedPort) {
     return {
       disabled: true,
       isLiveWrite: true,
@@ -1595,7 +1607,6 @@ function initFlashUi() {
     $("sync-failure").classList.toggle("hidden", !state.failedSyncTarget);
     $("sync-target").textContent = state.failedSyncTarget.toUpperCase();
     const guide = $("board-setup");
-    guide.classList.toggle("hidden", !setup);
     if (setup) {
       guide.dataset.pgm = setup.pgm;
       $("setup-title").textContent = setup.title;
@@ -1881,15 +1892,23 @@ function initFlashUi() {
     const unresolvedUncertain = Boolean(!state.activeOp && readUncertainWrite());
     const locked = Boolean(state.activeOp);
 
+    const verified = catVerified();
+    const cat = setupCatState({ verified, dryRun, experimental: state.experimentalEnabled,
+      blocked: locked || unresolvedUncertain, returning: state.returningToNormal });
+    $("setup-cat").classList.toggle("hidden", !cat.showStatus);
+    $("setup-cat-state").textContent = cat.message;
+    $("setup-verify").classList.toggle("hidden", verified);
+    $("cat-required").classList.toggle("hidden", !cat.showPrerequisite);
+    $("board-setup").classList.toggle("hidden", !cat.showGuide);
     $("write-mode-note").hidden = state.experimentalEnabled;
     $("experimental-mode-pill").classList.toggle("hidden", !state.experimentalEnabled);
     $("live-write-gate-notice").classList.toggle("hidden", state.experimentalEnabled);
     $("live-write-danger").classList.toggle(
       "hidden",
-      dryRun || !state.experimentalEnabled || unresolvedUncertain
+      dryRun || !state.experimentalEnabled || unresolvedUncertain || !verified
     );
     $("chk-dry-run").disabled = locked || !state.experimentalEnabled;
-    $("chk-confirm-erase").disabled = locked || unresolvedUncertain;
+    $("chk-confirm-erase").disabled = locked || unresolvedUncertain || !verified;
     $("btn-diagnostics").disabled = locked || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
@@ -1908,7 +1927,7 @@ function initFlashUi() {
     const btnState = resolveFlashButtonState({
       target: state.target,
       hasPort: Boolean(state.port),
-      verifiedPort: catVerified(),
+      verifiedPort: verified,
       hasPreparedBoard,
       dryRun,
       liveConfirm,
@@ -2824,6 +2843,13 @@ function initFlashUi() {
 
   for (const tabName of TAB_NAMES) {
     $(`tab-${tabName}`).addEventListener("click", () => setActiveTab(tabName));
+  }
+  for (const id of ["setup-verify", "live-verify"]) {
+    $(id).addEventListener("click", () => {
+      const verify = $("btn-fram-verify");
+      verify.focus({ preventScroll: true });
+      verify.scrollIntoView({ block: "center" });
+    });
   }
   $("btn-fram-verify").addEventListener("click", verifyBackupPort);
   if (hasWebSerial) {

@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Show normal-mode CAT verification before programming setup and link to it from the live controls. Dry runs still work without verification. [#208](https://github.com/rwjblue/ft-891-firmware-study/issues/208)
 - Make generated Web Flasher ZIPs download-only. Remove the previous browser copy without deleting cached stock files or radio backups. [#207](https://github.com/rwjblue/ft-891-firmware-study/issues/207)
 - Tie mod badges to exact patch files. Show [partial MAIN results](docs/bench-2026-12-12.md) for `key-bus`, `menu-favorites`, `softkey-pages` and `band-filters`, flag the inconclusive `idle-multi` check and distinguish the original `bandupdown` regression from the simulator-only revision.
 

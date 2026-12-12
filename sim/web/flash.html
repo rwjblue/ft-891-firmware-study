@@ -416,6 +416,11 @@
             </button>
           </div>
 
+          <div id="setup-cat" class="flash-alert flash-alert-info hidden">
+            <strong id="setup-cat-state" role="status"></strong>
+            <div class="small">Reloading, disconnecting USB or changing the port or baud rate clears verification. Return to normal mode and verify again in Step 2.</div>
+            <button type="button" id="setup-verify" class="btn btn-secondary btn-sm">Go to Connect &amp; Verify ↑</button>
+          </div>
           <!-- Rear view, not a view through the front of the radio. -->
           <div id="sync-failure" class="flash-alert flash-alert-warn hidden" role="alert" tabindex="-1">
             <strong>Couldn’t connect to <span id="sync-target"></span>. No erase or write command was sent.</strong>
@@ -506,9 +511,13 @@
             <a href="https://github.com/rwjblue/ft-891-firmware-study/issues/190" target="_blank" rel="noopener">MAIN checksum investigation ↗</a>
           </div>
 
+          <div id="cat-required" class="flash-alert flash-alert-warn hidden" role="status">
+            <strong>Verify CAT in normal mode first.</strong> Keep this tab and USB connection. You don’t need to start a backup to verify. For a read-only check without CAT, turn Dry Run back on.
+            <button type="button" id="live-verify" class="btn btn-secondary btn-sm">Go to Connect &amp; Verify ↑</button>
+          </div>
           <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
             <strong>Dry Run is OFF — this will ERASE and WRITE the selected board.</strong>
-            <p>Experimental: the new verification sequence has not been qualified on hardware. Use Connect &amp; Verify in normal mode first. Confirm the physical radio and board; CAT cannot distinguish two FT-891s.</p>
+            <p>Experimental: the new verification sequence has not been qualified on hardware. Confirm the physical radio and board; CAT cannot distinguish two FT-891s.</p>
             <div class="small mono">Target image: <code id="live-write-confirm-digest">—</code></div>
             <label class="flash-check-label flash-confirm-check">
               <input type="checkbox" id="chk-confirm-erase" />
