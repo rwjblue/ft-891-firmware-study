@@ -66,8 +66,8 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
   const pgm = main && !returnFromMain ? "left" : "right";
   const keys = main ? [] : panel ? ["BAND", "FAST", "PWR/LOCK"] : ["F", "C", "PWR/LOCK"];
   const steps = [
-    "Turn the radio off. Switch off the external power supply and unplug DC from the radio. Disconnect the other cables.",
-    `Connect USB-B to the computer. Facing the rear with DC still disconnected, set PGM ${pgm === "left" ? "LEFT" : "RIGHT (normal)"}.`,
+    "Turn the radio off. Switch off the external power supply and unplug DC from the radio. Disconnect other cables except the verified USB connection.",
+    `If not connected, connect USB-B for a dry run. Facing the rear with DC still disconnected, set PGM ${pgm === "left" ? "LEFT" : "RIGHT (normal)"}.`,
     "Reconnect DC with the supply off. Then turn on the supply, not the radio.",
   ];
   if (returnFromMain) {
@@ -90,7 +90,7 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
     pgm, keys, steps,
     title: `${target.toUpperCase()} setup · before a dry run or write`,
     check: (main || panel ? "A blank display alone doesn’t identify the board. " : "") +
-      "Stop if the controls or display don’t match. Otherwise select the Enhanced USB port below.",
+      "Stop if the controls or display don’t match. Use the same Enhanced USB port. If disconnected, verify CAT again in normal mode before writing.",
   };
 }
 
@@ -453,8 +453,11 @@ export function formatExpectedDigest(target, sha256) {
  * Isolate UI callbacks passed to 891flash so a display/DOM exception can never
  * interrupt an in-flight serial write.
  */
-export function buildSafeFlashUi(logFn, progressFn) {
+export function buildSafeFlashUi(logFn, progressFn, diagnosticsFn) {
   return {
+    diagnostics: report => {
+      try { diagnosticsFn?.(report); } catch { /* independent of the operation */ }
+    },
     log: (msg, level) => {
       try {
         if (typeof logFn === "function") logFn(msg, level);
@@ -472,14 +475,16 @@ export function buildSafeFlashUi(logFn, progressFn) {
   };
 }
 
-// The pinned writer doesn't expose phase callbacks. Observe only its Step 0
-// exchanges, never log text. An unexpected send (including an erase that
-// throws before returning) permanently retires the sync classification.
+// Observe actual outgoing bytes, not error text or a report. The only safe
+// MCU prefix after sync is the inquiry sequence. Any other send permanently
+// retires the no-write classification, even if the send itself throws.
 function observeInitialSync(port, target) {
   let phase = target === "dsp" ? "dsp" : target === "main" || target === "panel" ? "probe" : "unknown";
   let attempts = 0;
   let failure = "";
   const expected = { probe: 0x00, confirm: 0x55, dsp: 0x07 };
+  const inquiries = [0x20, 0x27, 0x25, 0x26];
+  let inquiry = 0;
   const transport = {
     open: baud => port.open(baud),
     clearInput: () => port.clearInput(),
@@ -487,22 +492,29 @@ function observeInitialSync(port, target) {
     drainTail: (...args) => port.drainTail(...args),
     send(bytes) {
       failure = "";
+      if (phase === "inquiries" && bytes.length === 1 && inquiry < inquiries.length && bytes[0] === inquiries[inquiry]) {
+        inquiry++;
+        return port.send(bytes);
+      }
       phase = expected[phase] !== undefined && bytes.length === 1 && bytes[0] === expected[phase]
         ? phase + "-reply" : "unknown";
       return port.send(bytes);
     },
     async readExactly(n, timeout) {
+      if (phase === "inquiries") return port.readExactly(n, timeout);
       const waiting = phase;
       phase = "unknown";
       failure = "";
       const reply = await port.readExactly(n, timeout);
       if (n !== 1) return reply;
       if (waiting === "probe-reply") {
-        if (reply) phase = "confirm";
+        if (reply && reply[0] !== 0) failure = "Unexpected sync response at 19200 baud.";
+        else if (reply) phase = "confirm";
         else if (++attempts === 20) failure = "No response at 19200 baud.";
         else phase = "probe";
-      } else if (waiting === "confirm-reply" && reply?.[0] !== 0xe6) {
-        failure = "No valid sync reply at 19200 baud.";
+      } else if (waiting === "confirm-reply") {
+        if (reply?.[0] === 0xe6) phase = "inquiries";
+        else failure = "No valid sync reply at 19200 baud.";
       } else if (waiting === "dsp-reply" && reply?.[0] !== 0x06) {
         if (++attempts === 3) failure = "No valid DSP sync reply.";
         else phase = "dsp";
@@ -510,7 +522,9 @@ function observeInitialSync(port, target) {
       return reply;
     },
   };
-  return { transport, failure: () => failure };
+  return { transport, failure: err => phase === "inquiries" && inquiry > 0
+    ? "Bootloader inspection stopped before selection. " + (err?.message || "Check the reply and setup.")
+    : failure };
 }
 
 // Hold the same origin-wide lock for live attempts and manual dismissals.
@@ -539,7 +553,7 @@ export async function runGuardedFlash(port, record, writer, storage = null) {
   try {
     await writer(sync.transport);
   } catch (err) {
-    failure = sync.failure();
+    failure = sync.failure(err);
     if (!failure) {
       // Retain the stop even if site data was cleared during this transfer.
       if (!record.dryRun && !readUncertainWrite(storage)) writeUncertainWrite(record, storage);
@@ -595,12 +609,12 @@ export function resolveInitialFlashTab(hash = "") {
 }
 
 /**
- * Temporary gate enabling the final live Erase & Flash button only when
- * `?enable-experimental-flashing` is present in the query string.
+ * An explicit flag makes live controls available, not a write authorization.
  */
 export function isExperimentalFlashingEnabled(search = "") {
   const params = new URLSearchParams(String(search || ""));
-  return params.has("enable-experimental-flashing");
+  const flags = params.getAll("enable-experimental-flashing");
+  return flags.length === 1 && flags[0] === "";
 }
 
 /**
@@ -612,6 +626,7 @@ export function resolveFlashButtonState({
   hasPreparedBoard = false,
   dryRun = true,
   liveConfirm = false,
+  verifiedPort = false,
   experimentalEnabled = false,
   busy = false,
   activeOp = null,
@@ -664,6 +679,14 @@ export function resolveFlashButtonState({
       label: `Erase & Flash ${boardLabel} (Disabled)`,
       reason:
         "Live browser flashing is temporarily disabled while bench verification is in progress.",
+    };
+  }
+  if (hasPort && !verifiedPort) {
+    return {
+      disabled: true,
+      isLiveWrite: true,
+      label: "Verify the radio first",
+      reason: "Use Connect & Verify in normal mode on this port before programming.",
     };
   }
   const canLive = Boolean(hasPort && hasPreparedBoard && liveConfirm);
@@ -864,6 +887,12 @@ export function resolveBackupExports(state) {
   };
 }
 
+// This only binds an earlier normal-mode model check to the selected handle.
+// The two MCU loaders do not identify a physical unit or distinguish boards.
+export function verifiedCatPort(verified, port, baud) {
+  return Boolean(port && verified?.port === port && verified.baud === baud);
+}
+
 function downloadBlob(bytes, filename, mime = "application/octet-stream") {
   const blob = new Blob([bytes], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -938,6 +967,7 @@ function initFlashUi() {
     selectedBackupId: "",
     changelogIndex: null,
     vendorMeta: null,
+    lastDiagnostics: null,
     lastDecoded: null,
     activeTab: resolveInitialFlashTab(globalThis.location?.hash || ""),
   };
@@ -977,8 +1007,9 @@ function initFlashUi() {
   async function loadFlasherEngine() {
     if (!flasherEnginePromise) {
       flasherEnginePromise = Promise.all([
-        import("./vendor/891flash/transport.js"),
-        import("./vendor/891flash/flash.js"),
+        // Do not reuse cached pre-#190 modules after a pin change.
+        import(`./vendor/891flash/transport.js?ref=${FLASH_891_REF}`),
+        import(`./vendor/891flash/flash.js?ref=${FLASH_891_REF}`),
       ])
         .then(([transportMod, flashMod]) => ({
           WebSerialTransport: transportMod.WebSerialTransport,
@@ -1516,7 +1547,10 @@ function initFlashUi() {
     const msgEl = $("flash-transition-msg");
     const nextBtn = $("btn-next-board");
     const nextPendingWrite = plan.requiredBoards.find((b) => !isBoardFlashed(b)) || null;
-    if (state.lastCompletedBoard && state.lastCompletedKind === "flashed" && isBoardFlashed(state.lastCompletedBoard)) {
+    if (readUncertainWrite()) {
+      nextBtn.classList.add("hidden");
+      banner.classList.add("hidden");
+    } else if (state.lastCompletedBoard && state.lastCompletedKind === "flashed" && isBoardFlashed(state.lastCompletedBoard)) {
       if (!nextPendingWrite) {
         msgEl.textContent = describeBoardTransition(state.lastCompletedBoard, null, true);
         nextBtn.classList.add("hidden");
@@ -1584,8 +1618,6 @@ function initFlashUi() {
     } else {
       banner.classList.add("hidden");
     }
-    $("chk-readback").disabled =
-      Boolean(state.activeOp) || state.target === "dsp" || $("chk-dry-run").checked;
     updateActionControls();
   }
 
@@ -1893,9 +1925,9 @@ function initFlashUi() {
       "hidden",
       dryRun || !state.experimentalEnabled || unresolvedUncertain
     );
-    $("chk-dry-run").disabled = locked;
+    $("chk-dry-run").disabled = locked || !state.experimentalEnabled;
     $("chk-confirm-erase").disabled = locked || unresolvedUncertain;
-    $("chk-readback").disabled = locked || state.target === "dsp" || dryRun;
+    $("btn-diagnostics").disabled = locked || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
     $("btn-fram-verify").disabled = !hasWebSerial || locked || state.serialBusy;
@@ -1913,6 +1945,7 @@ function initFlashUi() {
     const btnState = resolveFlashButtonState({
       target: state.target,
       hasPort: Boolean(state.port),
+      verifiedPort: catVerified(),
       hasPreparedBoard,
       dryRun,
       liveConfirm,
@@ -2164,11 +2197,12 @@ function initFlashUi() {
   }
 
   function catVerified() {
-    return state.verifiedCat?.port === state.port && state.verifiedCat.baud === Number($("fram-baud").value);
+    return verifiedCatPort(state.verifiedCat, state.port, Number($("fram-baud").value));
   }
 
   function resetCat(message = "Check the selected port and CAT rate before starting a backup.") {
     state.verifiedCat = null;
+    $("chk-confirm-erase").checked = false;
     $("btn-fram-verify").textContent = "Connect & Verify";
     $("cat-verification").textContent = message;
     updateActionControls();
@@ -2673,12 +2707,14 @@ function initFlashUi() {
   async function executeFlash() {
     const dryRun = $("chk-dry-run").checked;
     const target = state.target;
-    const readback = !dryRun && $("chk-readback").checked && target !== "dsp";
+    const readback = !dryRun && (target === "main" || target === "panel");
+    const verifiedPort = catVerified();
     const board = state.prepared?.boards?.[target] || null;
     const unresolvedUncertain = Boolean(readUncertainWrite());
     const btnState = resolveFlashButtonState({
       target,
       hasPort: Boolean(state.port),
+      verifiedPort,
       hasPreparedBoard: Boolean(board),
       dryRun,
       liveConfirm: $("chk-confirm-erase").checked,
@@ -2711,6 +2747,7 @@ function initFlashUi() {
     state.busy = true;
     state.serialBusy = true;
     state.activeOp = activeOp;
+    state.lastDiagnostics = null;
     renderFlashingPlan();
     renderUncertainWriteBanner();
     setProgress(0, "Starting…");
@@ -2729,7 +2766,13 @@ function initFlashUi() {
       // Show our board transition only after cleanup and confirmed success.
       const ui = buildSafeFlashUi((message, level) => {
         if (!message.startsWith("Power OFF")) appendLog(message, level);
-      }, setProgress);
+      }, setProgress, report => {
+        // The pinned engine builds this from explicit protocol fields only.
+        // No console text, port identity, backup data or raw responses.
+        const digest = state.vendorMeta?.files_sha256?.["flash.js"];
+        state.lastDiagnostics = { ...report, normalModeCatVerified: verifiedPort,
+          engineSha256: /^[a-f0-9]{64}$/.test(digest) ? digest : undefined };
+      });
       const record = { target, dryRun, sha256: activeOp.sha256, startedAt: activeOp.startedAt, id: crypto.randomUUID() };
       const writer = async connection => {
         if (!dryRun) {
@@ -2745,7 +2788,13 @@ function initFlashUi() {
         if (target === "dsp") await flashDsp(connection, options);
         else await flashFirmware(connection, options);
       };
-      const run = () => runGuardedFlash(transport, record, writer);
+      const run = () => {
+        // Loading the module or acquiring the lock can yield to a disconnect.
+        if (state.port !== portSnapshot || (!dryRun && !catVerified())) {
+          throw new Error("Selected port changed or lost CAT verification. No commands sent.");
+        }
+        return runGuardedFlash(transport, record, writer);
+      };
       const syncFailure = await (dryRun && !navigator.locks ? run() : withWriteLock(run));
       if (syncFailure) {
         $("chk-dry-run").checked = true;
@@ -2818,7 +2867,7 @@ function initFlashUi() {
     navigator.serial.addEventListener("disconnect", (event) => {
       if (event.target !== state.port) return;
       setSelectedPort(null);
-      resetCat("USB disconnected. Reconnect the radio and verify CAT again before backup.");
+      resetCat("USB disconnected. Reconnect the radio and verify CAT again before backup or programming.");
     });
   }
   $("fram-baud").addEventListener("change", () => {
@@ -2985,7 +3034,7 @@ function initFlashUi() {
     $(`target-${t}`).addEventListener("click", selectTarget);
   }
   $("btn-next-board").addEventListener("click", () => {
-    if (state.activeOp) return;
+    if (state.activeOp || readUncertainWrite()) return;
     const next = $("btn-next-board").dataset.nextBoard;
     if (next === "main" || next === "panel" || next === "dsp") {
       state.target = next;
@@ -3001,11 +3050,12 @@ function initFlashUi() {
         ? {
             repo: state.vendorMeta.repo,
             ref: state.vendorMeta.ref,
+            catalogRef: FLASH_891_REF,
             filesSha256: state.vendorMeta.files_sha256 || {},
           }
         : {
             repo: "rwjblue/891flash",
-            ref: FLASH_891_REF,
+            catalogRef: FLASH_891_REF,
           },
     };
     if (repoVersions["ft-891-firmware-study"]?.commit) {
@@ -3032,7 +3082,6 @@ function initFlashUi() {
       code: hasBoards ? bi?.code || "" : "",
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
-      experimental: false,
       embedBuildVersion:
         state.mode === "patched"
           ? Boolean(state.prepared?.embedBuildVersion ?? state.embedBuildVersion)
@@ -3108,7 +3157,6 @@ function initFlashUi() {
       code: bi?.code || "",
       modIds: activeIds,
       target: state.target,
-      experimental: false,
       embedBuildVersion:
         state.mode === "patched"
           ? Boolean(state.prepared.embedBuildVersion ?? state.embedBuildVersion)
@@ -3153,7 +3201,6 @@ function initFlashUi() {
       code: state.buildInfo?.code || "",
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
-      experimental: false,
       embedBuildVersion: state.mode === "patched" ? Boolean(state.embedBuildVersion) : null,
     });
     try {
@@ -3190,8 +3237,15 @@ function initFlashUi() {
     renderUncertainWriteBanner();
     renderFlashingPlan();
   });
+  $("btn-diagnostics").addEventListener("click", () => {
+    const report = state.lastDiagnostics;
+    if (state.activeOp || !report) return;
+    downloadBlob(JSON.stringify(report, null, 2), `ft891-${report.target}-diagnostics.json`, "application/json");
+  });
   $("btn-clear-log").addEventListener("click", () => {
     if (state.activeOp) return;
+    state.lastDiagnostics = null;
+    updateActionControls();
     state.failedSyncTarget = "";
     $("sync-failure").classList.add("hidden");
     $("flash-log").textContent = "";
@@ -3306,7 +3360,7 @@ function initFlashUi() {
       const r = await fetch("./vendor/891flash/meta.json", { cache: "no-cache" });
       if (r.ok) state.vendorMeta = await r.json();
     } catch {
-      /* fallback to FLASH_891_REF in manifest export */
+      /* Record only the catalog ref, not an unverified engine revision. */
     }
 
     if (initial.decodedFromUrl) {

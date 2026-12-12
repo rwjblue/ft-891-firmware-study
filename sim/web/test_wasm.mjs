@@ -92,6 +92,7 @@ import {
 } from "./build_id.js";
 import {
   buildSafeFlashUi,
+  verifiedCatPort,
   classifySelectedMods,
   clearUncertainWrite,
   computeFlashingPlan,
@@ -1214,12 +1215,11 @@ function testBuildVersionSpecAndDecoder() {
   assert.ok(whatsNew.newMods.some((m) => m.id === "atas-tune"));
 
   // Shareable URL + manifest + dynamic ASCII slot splicing
-  const url = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
+  const url = buildShareUrl("https://ft891.n1rwj.com/flash.html?enable-experimental-flashing", {
     code: v1a.code,
     target: "main",
-    experimental: true,
   });
-  assert.equal(url, "https://ft891.n1rwj.com/flash.html?enable-experimental-flashing&code=0CB-000003&target=main");
+  assert.equal(url, "https://ft891.n1rwj.com/flash.html?code=0CB-000003&target=main");
   const manifest = buildArtifactManifest({
     code: v1a.code,
     date: v1a.date,
@@ -1505,11 +1505,23 @@ async function testFlashUiGateAndHelpers() {
     }
   }
 
-  // Temporary live-write gate (?enable-experimental-flashing)
+  // A different port (even with identical USB IDs), a disconnect or a
+  // changed CAT rate cannot inherit the model check from normal mode.
+  const enhanced = { usbVendorId: 0x10c4 };
+  const checked = { port: enhanced, baud: 9600 };
+  assert.ok(verifiedCatPort(checked, enhanced, 9600));
+  assert.ok(!verifiedCatPort(checked, { ...enhanced }, 9600));
+  assert.ok(!verifiedCatPort(checked, enhanced, 19200));
+  assert.ok(!verifiedCatPort(checked, null, 9600));
+  assert.ok(!verifiedCatPort(null, enhanced, 9600));
+
+  // Only an explicit, unambiguous bench opt-in exposes the live controls.
   assert.equal(isExperimentalFlashingEnabled(""), false);
   assert.equal(isExperimentalFlashingEnabled("?mods=voltmeter"), false);
   assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing"), true);
   assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing&mods=voltmeter"), true);
+  assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing=false"), false);
+  assert.equal(isExperimentalFlashingEnabled("?enable-experimental-flashing&enable-experimental-flashing"), false);
 
   // Dry Run works whenever a serial port is selected (read-only handshake)
   const dryOk = resolveFlashButtonState({
@@ -1529,33 +1541,32 @@ async function testFlashUiGateAndHelpers() {
     hasPreparedBoard: true,
     dryRun: false,
     liveConfirm: true,
+    verifiedPort: true,
     experimentalEnabled: false,
   });
   assert.equal(liveBlocked.disabled, true);
   assert.equal(liveBlocked.isLiveWrite, true);
   assert.match(liveBlocked.reason, /temporarily disabled/i);
 
-  // With ?enable-experimental-flashing, live write requires port + prepared image + confirmation
-  const liveNeedsConfirm = resolveFlashButtonState({
-    target: "main",
-    hasPort: true,
-    hasPreparedBoard: true,
-    dryRun: false,
-    liveConfirm: false,
-    experimentalEnabled: true,
-  });
-  assert.equal(liveNeedsConfirm.disabled, true);
-
-  const liveReady = resolveFlashButtonState({
-    target: "main",
-    hasPort: true,
-    hasPreparedBoard: true,
-    dryRun: false,
-    liveConfirm: true,
-    experimentalEnabled: true,
-  });
-  assert.equal(liveReady.disabled, false);
-  assert.equal(liveReady.label, "Erase & Flash MAIN");
+  for (const target of ["main", "panel", "dsp"]) {
+    const ready = {
+      target,
+      hasPort: true,
+      hasPreparedBoard: true,
+      dryRun: false,
+      liveConfirm: true,
+      verifiedPort: true,
+      experimentalEnabled: true,
+    };
+    assert.equal(resolveFlashButtonState(ready).disabled, false);
+    const unverified = resolveFlashButtonState({ ...ready, verifiedPort: false });
+    assert.equal(unverified.disabled, true);
+    assert.match(unverified.reason, /Connect & Verify/);
+    for (const missing of ["liveConfirm", "hasPort", "hasPreparedBoard", "experimentalEnabled"]) {
+      assert.equal(resolveFlashButtonState({ ...ready, [missing]: false }).disabled, true);
+    }
+    assert.equal(resolveFlashButtonState({ ...ready, hasUncertainWrite: true }).disabled, true);
+  }
 
   // Query parsing (?code=, ?mods=, ?target=, ?enable-experimental-flashing)
   const fromCode = parseFlashPageQuery("?enable-experimental-flashing&code=0CB-000003&target=panel");
@@ -1725,10 +1736,12 @@ async function testFlashUiGateAndHelpers() {
   // UI callback isolation prevents display throws from aborting serial writes
   const safeUi = buildSafeFlashUi(
     () => { throw new Error("log boom"); },
-    () => { throw new Error("progress boom"); }
+    () => { throw new Error("progress boom"); },
+    () => { throw new Error("download boom"); }
   );
   assert.doesNotThrow(() => safeUi.log("hello", "dim"));
   assert.doesNotThrow(() => safeUi.progress(0.5, "halfway"));
+  assert.doesNotThrow(() => safeUi.diagnostics({ outcome: "stopped" }));
 
   // Uncertain-write sentinel persists cleanly across reloads
   const memStore = new Map();
@@ -1767,7 +1780,7 @@ async function testFlashUiGateAndHelpers() {
     await t.send([0]);
   }, fakeStorage);
   const sync = async (t, ack = 0xe6) => {
-    replies.push([1], [ack]);
+    replies.push([0], [ack]);
     for (const byte of [0, 0x55]) {
       await t.send([byte]);
       await t.readExactly(1, 20);
@@ -1786,12 +1799,30 @@ async function testFlashUiGateAndHelpers() {
   }, fakeStorage), /DSP sync/);
   assert.equal(await runGuardedFlash(port, attempt, sync, fakeStorage), "");
   assert.equal(readUncertainWrite(fakeStorage), null);
-  for (const phase of ["unknown", "erase", "write"]) {
+  assert.match(await runGuardedFlash(port, attempt, async t => {
+    replies.push([1]);
+    await t.send([0]);
+    await t.readExactly(1, 20);
+    throw new Error("same failure");
+  }, fakeStorage), /Unexpected sync response/);
+  const inspect = async t => {
+    await sync(t);
+    for (const cmd of [0x20, 0x27, 0x25, 0x26]) {
+      await t.send([cmd]);
+      await t.readExactly(2, 500);
+    }
+  };
+  assert.match(await runGuardedFlash(port, attempt, async t => {
+    await inspect(t);
+    throw new Error("invalid geometry");
+  }, fakeStorage), /before selection.*invalid geometry/);
+  assert.equal(readUncertainWrite(fakeStorage), null);
+  for (const phase of ["unknown", "selection", "erase", "write"]) {
     await assert.rejects(runGuardedFlash(port, attempt, async t => {
       if (phase !== "unknown") {
-        await sync(t);
+        await inspect(t);
         assert.deepEqual(readUncertainWrite(fakeStorage), attempt);
-        await t.send([0x40]);
+        await t.send(phase === "selection" ? [0x10, 4] : [0x40]);
         if (phase === "write") {
           replies.push([6]);
           await t.readExactly(1, 15000);
@@ -1929,7 +1960,8 @@ async function testFlashUiGateAndHelpers() {
   // Transition guidance reminds operator to slide PGM switch back RIGHT after MAIN
   const mainSetup = boardSetup("main");
   assert.equal(mainSetup.pgm, "left");
-  assert.match(mainSetup.steps[0], /off.*unplug DC/);
+  assert.match(mainSetup.steps[0], /off.*unplug DC.*except the verified USB/);
+  assert.match(mainSetup.check, /verify CAT again in normal mode/);
   assert.match(mainSetup.steps[3], /Do not press.*PWR/);
   const panelSetup = boardSetup("panel");
   assert.equal(panelSetup.pgm, "right");
@@ -2318,14 +2350,29 @@ async function testZipWriterAndBundle() {
   const stopIdx = readmeEntry.data.indexOf("STOP CONDITIONS & RECOVERY CARD");
   const backupIdx = readmeEntry.data.indexOf("RADIO BACKUP (FRAM)");
   const dryRunIdx = readmeEntry.data.indexOf("ft891flash --main --dry-run PORT firmware/ft891-main-0CB-000003.bin");
-  const writeIdx = readmeEntry.data.indexOf("ft891flash --main PORT firmware/ft891-main-0CB-000003.bin");
-  assert.ok(stopIdx > 0 && backupIdx > stopIdx && dryRunIdx > backupIdx && writeIdx > dryRunIdx);
+  assert.ok(stopIdx > 0 && backupIdx > stopIdx && dryRunIdx > backupIdx);
+  assert.match(readmeEntry.data, /STOP after the dry run/);
+  assert.ok(readmeEntry.data.includes(`https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`));
+  assert.doesNotMatch(readmeEntry.data, /ft891flash --\w+ (?!--dry-run )/);
   assert.doesNotMatch(readmeEntry.data, /\b891flash --main\b/);
   assert.match(readmeEntry.data, /CHEAT_SHEET\.txt/);
   const cheatEntry = entries.find((e) => e.name === "CHEAT_SHEET.txt");
   assert.match(cheatEntry.data, /Build Code : 0CB-000003/);
   assert.match(cheatEntry.data, /RM8;/);
   assert.match(cheatEntry.data, /\[FAST\] \+ \[BAND\]/);
+
+  // The rollout hold must not mask a separate hardware restriction.
+  const restrictedMods = ["key-bus", "quick-tune"];
+  const restricted = buildFirmwareBundleFiles({
+    code: encodeBuildCode({ date: "2026-12-12", modIds: restrictedMods }).code,
+    date: "2026-12-12",
+    modIds: restrictedMods,
+    boards: { main: { bytes: fakeMain, baseSha256: "00", sha256: "11", modified: true } },
+  });
+  const restrictedReadme = restricted.entries.find((e) => e.name === "README.txt").data;
+  assert.match(restrictedReadme, /STOP after the dry run/);
+  assert.match(restrictedReadme, /RF-spike verification/);
+  assert.doesNotMatch(restrictedReadme, /ft891flash --\w+ (?!--dry-run )/);
 
   // Backup-only bundle (before stock firmware is loaded) must NOT fabricate a build code or write commands
   const backupOnly = buildFirmwareBundleFiles({
@@ -2392,7 +2439,7 @@ async function testZipWriterAndBundle() {
   assert.doesNotMatch(customCheat, /100% stock/i);
   assert.match(customCheat, /my-local\.patch\.json/);
 
-  // Flashing plan with required PANEL stock revert emits PANEL command in README.txt
+  // A required PANEL stock revert must not expose a live command either.
   const revertPlan = computeFlashingPlan({
     mode: "patched",
     selectedIds: ["bandupdown"],
@@ -2413,7 +2460,8 @@ async function testZipWriterAndBundle() {
     flashingPlan: revertPlan,
   });
   const revertReadme = revertBundle.entries.find((e) => e.name === "README.txt").data;
-  assert.match(revertReadme, /ft891flash --panel PORT firmware\/ft891-panel-0CB-000002\.bin/);
+  assert.doesNotMatch(revertReadme, /ft891flash --\w+ (?!--dry-run )/);
+  assert.match(revertReadme, /ft891flash --panel --dry-run PORT firmware\/ft891-panel-0CB-000002\.bin/);
 
   // 4. fetchCatalogPatchEntry preserves exact raw bytes so SHA-256 matches on-disk file
   const keyBusRaw = new Uint8Array(

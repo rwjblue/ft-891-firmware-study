@@ -496,8 +496,7 @@
 
           <div id="webserial-notice" class="flash-alert flash-alert-warn hidden">
             WebSerial is unavailable in this browser (requires Chrome/Edge or Firefox 151+ over HTTPS/localhost).
-            Download your verified bundle above and flash with
-            <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>891flash</code> / <code>ft891flash</code> ↗</a>.
+            You can still prepare firmware offline.
           </div>
 
           <div class="flash-port-row">
@@ -507,26 +506,22 @@
 
           <div class="flash-safety-box">
             <label class="flash-check-label">
-              <input type="checkbox" id="chk-dry-run" checked />
+              <input type="checkbox" id="chk-dry-run" checked disabled />
               <span>
-                <strong>Dry Run (no write)</strong> — checks for a reply from the programming connection.
+                <strong>Dry Run (no write)</strong> — MAIN and PANEL check the boot product, programming unit, User MAT range and erase blocks. These identify compatible silicon, not the radio or board. No flash contents are read.
               </span>
             </label>
-            <label class="flash-check-label">
-              <input type="checkbox" id="chk-readback" checked />
-              <span>
-                <strong>Same-session readback verify</strong> (MAIN / PANEL) — reads flash back after write and compares byte-for-byte.
-              </span>
-            </label>
+            <p class="small muted">MAIN and PANEL writes require a full byte comparison after programming. Keep power and USB connected through verification. PANEL readback alone takes at least 3½ minutes. This is not a backup.</p>
           </div>
 
           <div id="live-write-gate-notice" class="flash-alert flash-alert-warn">
             <strong>Browser writes are off.</strong> You can still test the connection, save a backup or prepare firmware.
-            <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener">891flash command-line tools ↗</a>
+            <a href="https://github.com/rwjblue/ft-891-firmware-study/issues/190" target="_blank" rel="noopener">MAIN checksum investigation ↗</a>
           </div>
 
           <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
             <strong>Dry Run is OFF — this will ERASE and WRITE the selected board.</strong>
+            <p>Experimental: the new verification sequence has not been qualified on hardware. Use Connect &amp; Verify in normal mode first. Confirm the physical radio and board; CAT cannot distinguish two FT-891s.</p>
             <div class="small mono">Target image: <code id="live-write-confirm-digest">—</code></div>
             <label class="flash-check-label flash-confirm-check">
               <input type="checkbox" id="chk-confirm-erase" />
@@ -552,6 +547,10 @@
           </div>
 
           <div id="flash-log" class="flash-console" role="log" aria-live="polite"></div>
+          <div class="flash-port-row">
+            <button type="button" id="btn-diagnostics" class="btn btn-secondary btn-sm" disabled>Download last MCU diagnostics (.json)</button>
+            <span class="small muted">Last MAIN or PANEL attempt only, separate from the backup ZIP. Includes the image digest if available, not firmware, settings or port names. Save before another attempt or clearing the log.</span>
+          </div>
 
           <div class="flash-alert flash-alert-warn flash-recovery-box">
             <strong>If erase or write stalls: STOP.</strong>
