@@ -14,7 +14,7 @@ address	size	kind	name	evidence	source	note
 0x1180af44		code	dsp_dvs_init	stock-binary	docs/dsp.md	Boot-time DVS voice-memory state initializer called by dsp_main (0x11833304..0x11833320).
 0x1180b840		code	dsp_tx_baseband_init	stock-binary	docs/dsp.md	Resets TX baseband filter/tone state on boot and TX/RX transitions.
 0x1180b8b0		code	dsp_tx_baseband_run	stock-binary	docs/dsp.md	Main TX baseband processing chain called by dsp_isr_int5: runs speech processor, TX 3-band EQ, TX passband, DVS TX, FM pre-emphasis/CTCSS, and TX tone generator.
-0x1180c100		code	dsp_cw_tx_env_init	stock-binary	docs/dsp.md	Clears the CW index and key-down flag, binds dsp_cw_tx_env_raised_cosine_table and initializes interpolation parameters from dsp_reg_cw_wave_shape (999 skips parameter setup).
+0x1180c100		code	dsp_cw_tx_env_init	cpu	tools/check_dsp_execution.py	CW setup clears index and key-down, caches shape and binds the raised cosine. Shapes 1/2/3/4 set N to 2/2/4/6. Supplied 1/N at the division call. Input 999 skips parameter writes.
 0x1180c1d0		code	dsp_cw_tx_key_down	cpu	tools/check_dsp_execution.py	INT5 calls on a falling GP0[9] edge. Attack starts at index 0, substep 0, gain 0. Checked through the final hold with a stable shape.
 0x1180c208		code	dsp_cw_tx_key_up	cpu	tools/check_dsp_execution.py	INT5 calls on a rising GP0[9] edge. Release starts at index 94, substep N, gain 1. Checked through the final hold with a stable shape.
 0x11810f60		code	dsp_tx_eq_coeff_calc	stock-binary	docs/dsp.md	Computes biquad coefficients for one band of the TX 3-band parametric equalizer.
@@ -34,10 +34,10 @@ address	size	kind	name	evidence	source	note
 0x11816014		code	dsp_fm_tx_ctcss_gen	stock-binary	docs/dsp.md	Generates FM TX CTCSS subtone via dsp_nco_cos_step from dsp_reg_fm_tx_ctcss (opcode 0x57).
 0x11816400		code	dsp_tx_mod_cw_init	stock-binary	docs/dsp.md	Initializes CW TX carrier NCO frequency from dsp_reg_tx_if_shift (opcode 0x59, 10 Hz units).
 0x11816470		code	dsp_tx_mod_cw_run	stock-binary	docs/dsp.md	CW TX carrier NCO generator called by dsp_tx_mod_run via dsp_nco_cos_step.
-0x11831a80	32	ram	dsp_cw_tx_env_state	cpu	tools/check_dsp_execution.py	CW envelope: halfword lower table index at +0. For interpolation the probe supplies float 1/N and halfword N at +4/+8 for attack and +12/+16 for release. The index advances or retreats across blocks.
-0x11831a92	2	ram	dsp_cw_tx_env_substep	cpu	tools/check_dsp_execution.py	INT5 attack seeds 0 and release seeds N. A rollover on the last sample of a block carries N-1 for attack or 1 for release into the next call.
+0x11831a80	32	ram	dsp_cw_tx_env_state	cpu	tools/check_dsp_execution.py	Halfword lower index at +0. CW init and shape changes store float 1/N and halfword N at +4/+8 (attack) and +12/+16 (release). The division result is supplied.
+0x11831a92	2	ram	dsp_cw_tx_env_substep	cpu	tools/check_dsp_execution.py	Rollover on the last sample carries N-1 (attack) or 1 (release). A change of N uses the saved substep before rollover, even when it exceeds the new count.
 0x11831a94	4	ram	dsp_cw_tx_env_linear_gain	cpu	tools/check_dsp_execution.py	Attack seeds float 0, release seeds 1. Shape 1 saves the running gain at 0x1180c840. Attack exceeds unity at sample 433 and holds unity from 434.
-0x11831a98	2	ram	dsp_cw_tx_env_cached_shape	cpu	tools/check_dsp_execution.py	Cached opcode 0x5a. A match with dsp_reg_cw_wave_shape bypasses recomputation of N and 1/N. Tested all four stable shapes.
+0x11831a98	2	ram	dsp_cw_tx_env_cached_shape	cpu	tools/check_dsp_execution.py	Cached opcode 0x5a. A match bypasses parameter setup. Even 1 to 2 and 2 to 1 refresh both parameter pairs despite identical N.
 0x11831a9a	2	ram	dsp_cw_tx_env_active	cpu	tools/check_dsp_execution.py	INT5 sets this halfword to 1 at either key edge. The final ramp block clears it. The next call leaves the buffer untouched after attack or clears it after release.
 0x11831a9c	2	ram	dsp_cw_tx_env_key_down	cpu	tools/check_dsp_execution.py	INT5 direction flag set to 1 on a falling GP0[9] edge (attack) or 0 on a rising edge (release).
 0x11832b58	52	ram	dsp_tx_proc_state	stock-binary	docs/dsp.md	TX speech processor state block (0x11832b58..0x11832b8b) initialized by dsp_tx_proc_init.

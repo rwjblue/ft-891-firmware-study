@@ -1,7 +1,7 @@
 """Sample-domain prediction for DSP 02-05 CW keying (dsp_cw_tx_wave_shape_update).
 
 Derived from stock packets and checked against isolated CPU execution. Assumes a
-fresh key transition, stable opcode 0x5a and nearest-even binary32 rounding.
+fresh key transition and nearest-even binary32 rounding.
 The separate pre-modulation INT5 fade is not part of these gains.
 """
 
@@ -42,26 +42,60 @@ def _linear_samples(key_down: bool):
         yield gain
 
 
-def _cosine_samples(n: int, key_down: bool, table: tuple[float, ...]):
-    reciprocal = _f32(1 / n)
+def _samples(shapes, key_down: bool, table):
+    """One block per selection, preserving both ramps' state."""
+    linear = _linear_samples(key_down)
     direction = 1 if key_down else -1
     index, limit = (0, 95) if key_down else (94, 0)
-    first, last = (0, n - 1) if key_down else (n, 1)
-    substep = first
-    for sample in range(1, _INTERVALS * n + 1):
-        if index == limit:
-            yield float(key_down)
+    # Key-up seeds the original count, even when starting in arithmetic mode.
+    substep = 0 if key_down else max(2, 2 * (shapes[0] - 1))
+    for shape in shapes:
+        if shape == 1:
+            for _ in range(_BLOCK):
+                yield next(linear)
             continue
-        slope = _f32(reciprocal * _f32(table[index + 1] - table[index]))
-        yield _f32(table[index] + _f32(substep * slope))
-        if substep == last:
-            index += direction
-            # Rollover saves only the index. At a call boundary the next call
-            # reloads the last stored substep (0x11831a92), not the local reset.
-            if sample % _BLOCK:
-                substep = first
-        else:
-            substep += direction
+        if table is None:
+            table = raised_cosine_table()
+        if len(table) != 99:
+            raise ValueError("Expected 99 CW curve entries")
+        n = 2 * (shape - 1)
+        reciprocal = _f32(1 / n)
+        for sample in range(_BLOCK):
+            if index == limit:
+                yield float(key_down)
+                continue
+            slope = _f32(reciprocal * _f32(table[index + 1] - table[index]))
+            yield _f32(table[index] + _f32(substep * slope))
+            # Use the old substep before rollover, even if the new N is smaller.
+            rollover = substep >= n - 1 if key_down else substep <= 1
+            if rollover:
+                index += direction
+                # At a call boundary only the new index is saved. The next call
+                # reloads the last stored substep, not the local reset.
+                if sample != _BLOCK - 1:
+                    substep = 0 if key_down else n
+            else:
+                substep += direction
+
+
+def _validate(shape, key_down):
+    if type(shape) is not int or not 1 <= shape <= 4:
+        raise ValueError("CW shape must be an integer from 1 to 4")
+    if not isinstance(key_down, bool):
+        raise ValueError("key_down must be a boolean")
+
+
+def change_samples(
+    shape: int,
+    next_shape: int,
+    *,
+    key_down: bool,
+    table: tuple[float, ...] | None = None,
+) -> tuple[float, ...]:
+    """Predict the first two blocks with the second selection applied at sample 33."""
+    _validate(shape, key_down)
+    _validate(next_shape, key_down)
+    return tuple(_samples((shape, next_shape), key_down, table))
 
 
 def gain_samples(
@@ -74,14 +108,6 @@ def gain_samples(
     Supply a 99-entry curve for exact interpolation; the default is the
     analytical half-cosine. Shape 1 never uses a table.
     """
-    if type(shape) is not int or not 1 <= shape <= 4:
-        raise ValueError("CW shape must be an integer from 1 to 4")
-    if not isinstance(key_down, bool):
-        raise ValueError("key_down must be a boolean")
-    if shape == 1:
-        return tuple(_linear_samples(key_down))
-    if table is None:
-        table = raised_cosine_table()
-    if len(table) != 99:
-        raise ValueError("Expected 99 CW curve entries")
-    return tuple(_cosine_samples(2 * (shape - 1), key_down, table))
+    _validate(shape, key_down)
+    blocks = 14 if shape == 1 else (_INTERVALS // _BLOCK) * 2 * (shape - 1)
+    return tuple(_samples((shape,) * blocks, key_down, table))

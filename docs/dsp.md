@@ -728,15 +728,15 @@ release), not the local reset. The model includes that carry.
 
 ### Executing the CW envelope
 
-The [probe](../tests/ghidra/C674xProbe.java) runs the stock key helper
-and then `dsp_cw_tx_wave_shape_update` (`0x1180c240`) with the same RAM.
-The selection and cached shape match throughout. The probe supplies the
-subdivision counts, reciprocals and curve pointer, not the running gain.
+The [probe](../tests/ghidra/C674xProbe.java) runs `dsp_cw_tx_env_init`
+(`0x1180c100`), the stock key helper and `dsp_cw_tx_wave_shape_update`
+(`0x1180c240`) with the same RAM and a [supplied division result](#changing-cw-shape-at-a-block-boundary).
+In the stable trials the selection and cached shape match throughout.
 It checks one extra 32-sample call after each ramp. The last ramp block
 clears the active flag. With the key still down the next call **does not
 write the sample buffer**. After release it **writes zeros** to the buffer.
 
-The [comparison](../tools/dsp_wave_model.py) covers 108 blocks per seed:
+The [stable comparison](../tools/dsp_wave_model.py) covers 108 blocks per seed:
 100 ramp blocks and eight holds. One seed uses unit samples, the other
 varies the amplitude within and between blocks. With the private `.cinit`
 curve, all **6,912 output floats** and 216 block-end flags match bit for
@@ -749,12 +749,46 @@ entries. Substituting it in the model changes 74 unit-input samples by
 less than `5e-10` each, without moving an endpoint. The exact check uses
 the initialized values rather than accepting a tolerance.
 
-The schedule rejects a visit to division on a cache miss. At the final
-call it checks the link and five idle cycles before switching to the
-stock register restore. Neither temporary graph-closing branch executes.
-This does not test a shape change, the separate pre-modulation fade or
-an RF waveform. The sample counts do not establish a sample rate or
-physical keying time.
+At the final call the probe checks the link and five idle cycles before
+switching to the stock register restore. The temporary branch that closes
+the graph at that entry never runs.
+
+### Changing CW shape at a block boundary
+
+The setup routine clears the table index and key-down flag, caches the
+shape, and binds the raised cosine. It sets **both** subdivision counts
+to 2 for shapes 1 and 2, 4 for shape 3 and 6 for shape 4. Even the
+arithmetic shape seeds a release count. In synthetic setup controls, 0,
+5, 998, 1000 and `0xffff` select 4. The value 999 still sets the cache
+and pointer but writes neither count nor reciprocal. Those controls are
+not additional menu options.
+
+For each of the 12 changes between distinct shapes, the probe replaces
+`0x118320c0` between the first and second calls, without another key edge.
+The second call refreshes both parameter pairs, even for 1 ↔ 2 where the
+count does not change. The four unchanged pairs skip the refresh.
+
+**A new shape does not mean a fresh edge.** The arithmetic gain and
+table position are separate. Switching to shape 1 after one interpolated
+block starts from the arithmetic gain left by the edge helper. Between
+table shapes, the old substep is used with the new divisor. For example,
+attack 3 → 2 reaches index 8 and substep 3 at the boundary. Sample 33
+uses **3/2 of the interval** from entry 8 to 9, then sample 34 returns
+to entry 9. This is a local reversal, not a gain above unity.
+
+[`change_samples`](../ft891study/cw_envelope.py) models those two blocks.
+The change trials add 48 blocks per seed to the stable runs. Across both
+seeds all 9,984 output floats and 312 active flags match. The comparison
+covers a change at sample 33 only, not arbitrary switching or an observed
+MAIN command sequence.
+
+**Division is a controlled boundary.** The scheduler does not follow the
+nested helper returns through `c6xabi_divf_soft`. At each expected call
+the probe checks the numerator and divisor and supplies single-precision
+`1/N` through a temporary return. It executes the stock float-to-integer
+conversion and checks the exact parameter writes. These checks do not
+establish the divider's own rounding, the separate pre-modulation fade,
+physical keying time or the RF waveform.
 
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
