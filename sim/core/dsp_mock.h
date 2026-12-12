@@ -97,6 +97,14 @@ struct ft891_dsp_mock {
     struct ft891_dsp_cmd_entry log[FT891_DSP_LOG_SIZE];
     uint32_t log_head;
     uint32_t log_total;
+
+    /* RX IF decision model. No stock defaults inferred from zeroed registers. */
+    uint8_t width_seen;       /* Bit n: accepted width opcode 0x32+n */
+    uint8_t mode_seen;
+    uint8_t filter_mode;
+    uint8_t filter_op;        /* 0 until the active width is known */
+    uint16_t filter_code;
+    uint32_t filter_rebuilds;
 };
 
 void ft891_dsp_init(struct ft891_dsp_mock *d);

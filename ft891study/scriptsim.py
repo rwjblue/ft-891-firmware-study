@@ -20,6 +20,7 @@ from ft891study.radiosim import (
     FRAM_SIZE,
     LCD_HEIGHT,
     LCD_WIDTH,
+    DspSummary,
     RadioSim,
     lcd_pixel,
     lcd_region_popcount,
@@ -166,7 +167,10 @@ def _check_byte_predicates(
 
 
 def _assert_dsp_commands(
-    sim: RadioSim, step: Mapping[str, Any], snapshots: Mapping[str, int], where: str
+    sim: RadioSim,
+    step: Mapping[str, Any],
+    snapshots: Mapping[str, DspSummary],
+    where: str,
 ) -> str:
     """Compare an exact, ordered projection of complete SCI2 commands, not polls."""
     name = _require_str(step, "since", where)
@@ -193,7 +197,8 @@ def _assert_dsp_commands(
             f"{where}: equals must list [selected opcode, uint16 argument] pairs"
         )
 
-    count = sim.dsp_summary().cmd_count - snapshots[name]
+    current = sim.dsp_summary()
+    count = current.cmd_count - snapshots[name].cmd_count
     log = sim.dsp_log()
     # Check before filtering: the missing prefix could contain a forbidden op.
     if not 0 <= count <= len(log):
@@ -207,7 +212,16 @@ def _assert_dsp_commands(
         raise ScriptAssertionError(
             f"{where}: DSP commands since {name!r}: got {actual}, expected {expected}"
         )
-    return f"{len(actual)} matching commands out of {count} since {name!r}"
+    detail = f"{len(actual)} matching commands out of {count} since {name!r}"
+    if "rx_rebuilds" in step:
+        want = _require_int(step, "rx_rebuilds", where)
+        delta = current.rx_rebuild_count - snapshots[name].rx_rebuild_count
+        if delta != want:
+            raise ScriptAssertionError(
+                f"{where}: predicted {delta} RX filter rebuilds, expected {want}"
+            )
+        detail += f", {delta} predicted RX filter rebuilds"
+    return detail
 
 
 def load_script(path: Path) -> dict[str, Any]:
@@ -225,7 +239,7 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
     if not isinstance(steps, list):
         raise ValueError("script must contain a 'step' list")
 
-    dsp_snaps: dict[str, int] = {}
+    dsp_snaps: dict[str, DspSummary] = {}
     lcd_snaps: dict[str, bytes] = {}
     fram_snaps: dict[str, bytes] = {}
     meter_state: dict[str, int] = {
@@ -396,7 +410,7 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                 detail = "power-cycled"
             elif action == "snapshot_dsp":
                 snap_name = _require_str(raw_step, "name", where)
-                dsp_snaps[snap_name] = sim.dsp_summary().cmd_count
+                dsp_snaps[snap_name] = sim.dsp_summary()
                 detail = f"saved DSP command position {snap_name!r}"
             elif action == "assert_dsp_commands":
                 detail = _assert_dsp_commands(sim, raw_step, dsp_snaps, where)
@@ -481,6 +495,8 @@ def run_script(sim: RadioSim, script: Mapping[str, Any]) -> ScriptResult:
                     "tx_active",
                     "rx_mode",
                     "rx_mode_name",
+                    "rx_width_op",
+                    "rx_width_code",
                     "tx_mode",
                     "tx_mode_name",
                     "cw_pitch_10hz",

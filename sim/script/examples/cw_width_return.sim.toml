@@ -55,3 +55,11 @@ action = "assert_dsp_commands"
 since = "round_trip"
 ops = [0x31, 0x34]
 equals = [[0x31, 1], [0x31, 7]]
+# One predicted rebuild entering LSB, one returning to CW without a width write.
+rx_rebuilds = 2
+
+[[step]]
+label = "RX IF model selects the preserved CW code, not a default"
+action = "assert_dsp"
+rx_width_op = 0x34
+rx_width_code = 11

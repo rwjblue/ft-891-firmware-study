@@ -193,6 +193,61 @@ static void test_dsp_mock(void)
     CHECK(d.state.poll_count == 4u);
 }
 
+static void dsp_write(struct ft891_dsp_mock *d, uint8_t op, uint16_t value)
+{
+    uint8_t ack;
+    ft891_dsp_rx_byte(d, op);
+    ft891_dsp_rx_byte(d, (uint8_t)value);
+    ft891_dsp_rx_byte(d, (uint8_t)(value >> 8));
+    CHECK(ft891_dsp_pop_tx(d, &ack) == 1 && ack == 0x06u);
+}
+
+static void test_rx_filter(void)
+{
+    struct ft891_dsp_mock d;
+    unsigned i;
+    /* Group by input register, including the three sideband pairs. */
+    static const struct { uint8_t op, mode, last; } cases[] = {
+        {0x32, 1, 20}, {0x33, 0, 20}, {0x34, 2, 16}, {0x34, 7, 16},
+        {0x35, 3, 16}, {0x35, 8, 16}, {0x36, 4, 16}, {0x36, 9, 16},
+        {0x37, 5, 3}, {0x38, 6, 2}
+    };
+    for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        uint8_t op = cases[i].op;
+        ft891_dsp_init(&d);
+        dsp_write(&d, 0x31, cases[i].mode);
+        CHECK(!d.filter_op && !d.filter_rebuilds);
+        dsp_write(&d, op, 0);
+        CHECK(d.filter_op == op && !d.filter_code && d.filter_rebuilds == 1);
+        dsp_write(&d, op, cases[i].last);
+        dsp_write(&d, op, cases[i].last);
+        dsp_write(&d, 0x31, cases[i].mode);
+        CHECK(d.filter_code == cases[i].last && d.filter_rebuilds == 2);
+        dsp_write(&d, op, (uint16_t)(cases[i].last + 1));
+        CHECK(!d.filter_op && d.filter_rebuilds == 2);
+    }
+
+    ft891_dsp_init(&d);
+    dsp_write(&d, 0x33, 11); /* width before mode: do not assume USB */
+    dsp_write(&d, 0x34, 11);
+    CHECK(!d.filter_op && !d.filter_rebuilds);
+    dsp_write(&d, 0x31, 2);
+    dsp_write(&d, 0x32, 7); /* inactive width */
+    dsp_write(&d, 0x51, 1); /* TX mode */
+    CHECK(d.filter_rebuilds == 1 && d.filter_op == 0x34);
+    dsp_write(&d, 0x31, 7); /* shared CW source, different mode */
+    dsp_write(&d, 0x31, 0); /* same numerical code in USB */
+    dsp_write(&d, 0x31, 7); /* return without a new CW width */
+    CHECK(d.filter_rebuilds == 4 && d.filter_op == 0x34 && d.filter_code == 11);
+    dsp_write(&d, 0x31, 0x107); /* do not alias the low byte */
+    CHECK(!d.filter_op && d.filter_rebuilds == 4);
+    dsp_write(&d, 0x34, 999);
+    dsp_write(&d, 0x31, 7);
+    CHECK(!d.filter_op && d.filter_rebuilds == 4 && d.state.regs[0x34] == 999);
+    dsp_write(&d, 0x34, 4);
+    CHECK(d.filter_rebuilds == 5 && d.filter_code == 4);
+}
+
 static void test_dsp_write_mask(void)
 {
     /* DSP 02-05: slots set by dsp_cmd_table_init (0x1180ef84), in order. */
@@ -1070,6 +1125,7 @@ int main(void)
     test_memory_and_watchdog();
     test_dsp_mock();
     test_dsp_write_mask();
+    test_rx_filter();
     test_synthetic_dual_mcu_board();
     test_tx_adc_select_and_masked_timer_latch();
     test_critical_section_loop_cannot_starve_timer_irq();

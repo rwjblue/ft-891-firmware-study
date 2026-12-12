@@ -44,6 +44,45 @@ static int dsp_write_enabled(uint8_t op)
            (op >= 0x70u && op <= 0x72u);
 }
 
+/* Control-plane prediction, one dispatch per relevant command. DSP 02-05
+ * selects the width source at 0x118037ec (switch at 0x1181ebe4). Every
+ * mode change invalidates the incoming cache at 0x11802f04, so only the
+ * active comparison needs storage here. Preserve all seven input words.
+ * This does not run the coefficient builders or predict audio timing. */
+static void update_rx_filter(struct ft891_dsp_mock *d, uint8_t op)
+{
+    static const uint8_t source[] = {
+        0x33u, 0x32u, 0x34u, 0x35u, 0x36u, 0x37u, 0x38u, 0x34u, 0x35u, 0x36u
+    };
+    /* Limit predictions to known table domains; never clamp a raw command. */
+    static const uint8_t sizes[] = {21u, 21u, 17u, 17u, 17u, 4u, 3u};
+    uint16_t mode = d->state.regs[0x31];
+    unsigned slot;
+    uint16_t code;
+
+    if (op == 0x31u) {
+        d->mode_seen = 1u;
+    } else {
+        d->width_seen |= (uint8_t)(1u << (op - 0x32u));
+    }
+    if (!d->mode_seen || mode >= sizeof(source)) {
+        d->filter_op = 0u;
+        return;
+    }
+    slot = source[mode] - 0x32u;
+    code = d->state.width_code[slot];
+    if (!(d->width_seen & (1u << slot)) || code >= sizes[slot]) {
+        d->filter_op = 0u;
+        return;
+    }
+    if (!d->filter_op || d->filter_mode != mode || d->filter_code != code) {
+        d->filter_mode = (uint8_t)mode;
+        d->filter_op = source[mode];
+        d->filter_code = code;
+        ++d->filter_rebuilds;
+    }
+}
+
 static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, uint8_t hi)
 {
     uint16_t arg = (uint16_t)((uint16_t)lo | ((uint16_t)hi << 8));
@@ -68,10 +107,14 @@ static void apply_3byte_cmd(struct ft891_dsp_mock *d, uint8_t op, uint8_t lo, ui
     switch (op) {
     case 0x10u: s->tx_active = (uint8_t)(arg & 0xffu); break;
     case 0x22u: s->zerobeat_status = arg; break; /* 0xa2 has no meter refresh */
-    case 0x31u: s->rx_mode = (uint8_t)(arg & 0xffu); break;
+    case 0x31u:
+        s->rx_mode = (uint8_t)(arg & 0xffu);
+        update_rx_filter(d, op);
+        break;
     case 0x32u: case 0x33u: case 0x34u: case 0x35u:
     case 0x36u: case 0x37u: case 0x38u:
         s->width_code[op - 0x32u] = arg;
+        update_rx_filter(d, op);
         break;
     case 0x3bu: s->manual_notch = arg; break;
     case 0x3cu: s->agc_enable = (uint8_t)(arg & 0xffu); break;

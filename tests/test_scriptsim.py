@@ -174,13 +174,14 @@ class ScriptSimTests(unittest.TestCase):
             sim = Mock(spec=RadioSim)
             sim.status.return_value.sim_ms = 0
             sim.dsp_summary.side_effect = [
-                Mock(cmd_count=100),
-                Mock(cmd_count=100 + count),
+                Mock(cmd_count=100, rx_rebuild_count=2),
+                Mock(cmd_count=100 + count, rx_rebuild_count=3),
             ]
             sim.dsp_log.return_value = log
             return run_script(sim, {"step": [mark, check | changes]})
 
-        self.assertTrue(compare([mode, width, other, mode], 3).passed)
+        self.assertTrue(compare([mode, width, other, mode], 3, rx_rebuilds=1).passed)
+        self.assertIn("rebuilds", compare([width, mode], 2, rx_rebuilds=0).error)
         self.assertTrue(compare([width, mode], 0, equals=[]).passed)
         self.assertTrue(compare([width, other], 1, equals=[]).passed)
         self.assertTrue(

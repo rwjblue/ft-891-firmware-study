@@ -178,6 +178,14 @@ class _CDspSummary(ctypes.Structure):
     ]
 
 
+class _CRxFilter(ctypes.Structure):
+    _fields_ = [
+        ("rebuilds", ctypes.c_uint32),
+        ("width_op", ctypes.c_uint16),
+        ("width_code", ctypes.c_uint16),
+    ]
+
+
 class _CDspCmd(ctypes.Structure):
     _fields_ = [
         ("op", ctypes.c_uint8),
@@ -270,6 +278,10 @@ class DspSummary:
     tx_proc_level: int
     cmd_count: int
     poll_count: int
+    # Command-level RX IF model, not decoded audio or a measured passband.
+    rx_width_op: int | None = None
+    rx_width_code: int | None = None
+    rx_rebuild_count: int = 0
 
     @property
     def rx_mode_name(self) -> str:
@@ -436,6 +448,8 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
     lib.ft891_sim_get_status.restype = None
     lib.ft891_sim_get_dsp_summary.argtypes = [vp, ctypes.POINTER(_CDspSummary)]
     lib.ft891_sim_get_dsp_summary.restype = None
+    lib.ft891_sim_get_rx_filter.argtypes = [vp, ctypes.POINTER(_CRxFilter)]
+    lib.ft891_sim_get_rx_filter.restype = None
     lib.ft891_sim_get_dsp_log.argtypes = [
         vp,
         ctypes.POINTER(_CDspCmd),
@@ -866,6 +880,8 @@ class RadioSim:
     def dsp_summary(self) -> DspSummary:
         raw = _CDspSummary()
         self._lib.ft891_sim_get_dsp_summary(self._check_open(), ctypes.byref(raw))
+        rx = _CRxFilter()
+        self._lib.ft891_sim_get_rx_filter(self._check_open(), ctypes.byref(rx))
         return DspSummary(
             version_major=raw.version_major,
             version_minor=raw.version_minor,
@@ -891,6 +907,9 @@ class RadioSim:
             tx_proc_level=raw.tx_proc_level,
             cmd_count=raw.cmd_count,
             poll_count=raw.poll_count,
+            rx_width_op=rx.width_op or None,
+            rx_width_code=rx.width_code if rx.width_op else None,
+            rx_rebuild_count=rx.rebuilds,
         )
 
     def dsp_log(self, max_entries: int = 64) -> list[DspCmd]:

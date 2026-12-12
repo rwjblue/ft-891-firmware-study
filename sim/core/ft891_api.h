@@ -99,6 +99,13 @@ struct ft891_sim_dsp_summary {
     uint32_t poll_count;
 };
 
+/* Kept separate so existing DSP summary buffers retain their original size. */
+struct ft891_sim_rx_filter {
+    uint32_t rebuilds;
+    uint16_t width_op; /* zero if the command stream does not establish a width */
+    uint16_t width_code;
+};
+
 struct ft891_sim_dsp_cmd {
     uint8_t op;
     uint8_t lo;
@@ -165,6 +172,7 @@ FT891_API uint8_t ft891_sim_read_panel_ram(const struct ft891_sim *sim, uint32_t
 /* Telemetry snapshots */
 FT891_API void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *out);
 FT891_API void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out);
+FT891_API void ft891_sim_get_rx_filter(const struct ft891_sim *sim, struct ft891_sim_rx_filter *out);
 FT891_API size_t ft891_sim_get_dsp_log(const struct ft891_sim *sim,
                                        struct ft891_sim_dsp_cmd *out,
                                        size_t max_entries);
