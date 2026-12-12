@@ -91,15 +91,15 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
   };
 }
 
-export function setupCatState({ verified, dryRun, experimental, blocked, returning }) {
-  const needsCat = experimental && !dryRun && !verified && !returning;
+export function setupCatState({ verified, dryRun, blocked, returning }) {
+  const needsCat = !dryRun && !verified && !returning;
   return {
     showGuide: !blocked && !needsCat,
-    showStatus: !blocked && experimental && !returning,
+    showStatus: !blocked && !returning,
     showPrerequisite: !blocked && needsCat,
     message: verified
       ? "CAT verified. An FT-891 answered on this port, not necessarily the intended radio or board. Keep this tab open and USB connected."
-      : "CAT not verified. Dry Run is available without CAT. To write, use Connect & Verify in normal mode first. Selecting a port isn’t verification. No backup is started.",
+      : "CAT not verified. Planning to write? Use Connect & Verify in normal mode before setup. Dry Run alone doesn’t need CAT.",
   };
 }
 
@@ -712,15 +712,6 @@ export function resolveInitialFlashTab(hash = "") {
   return "flash";
 }
 
-/**
- * An explicit flag makes live controls available, not a write authorization.
- */
-export function isExperimentalFlashingEnabled(search = "") {
-  const params = new URLSearchParams(String(search || ""));
-  const flags = params.getAll("enable-experimental-flashing");
-  return flags.length === 1 && flags[0] === "";
-}
-
 // A stale generic writer must never interpret a PANEL request. Also check
 // capability before starting another board in a plan that needs PANEL.
 export function selectFlashWriter(engine, { target, dryRun, requiredBoards }, { pageRef, moduleRef, meta }) {
@@ -748,7 +739,6 @@ export function resolveFlashButtonState({
   dryRun = true,
   liveConfirm = false,
   verifiedPort = false,
-  experimentalEnabled = false,
   busy = false,
   activeOp = null,
   serialBusy = false,
@@ -791,15 +781,6 @@ export function resolveFlashButtonState({
       isLiveWrite: false,
       label: `Connect & Dry Run (${boardLabel})`,
       reason: hasPort ? "" : "Select a CAT serial port first",
-    };
-  }
-  if (!experimentalEnabled) {
-    return {
-      disabled: true,
-      isLiveWrite: true,
-      label: `Erase & Flash ${boardLabel} (Disabled)`,
-      reason:
-        "Live browser flashing is temporarily disabled while bench verification is in progress.",
     };
   }
   if (!verifiedPort) {
@@ -870,12 +851,10 @@ export function shouldDefaultEmbedBuildVersion(modIds, customCount = 0) {
 }
 
 /**
- * Parse flash.html query parameters (?code=, ?mods=, ?preset=, ?target=,
- * ?enable-experimental-flashing).
+ * Parse the build, embedding option and target. Links never select a write mode.
  */
 export function parseFlashPageQuery(search = "") {
   const params = new URLSearchParams(String(search || ""));
-  const experimentalEnabled = isExperimentalFlashingEnabled(search);
   const targetRaw = (params.get("target") || "").trim().toLowerCase();
   const target = targetRaw === "main" || targetRaw === "panel" || targetRaw === "dsp" ? targetRaw : "main";
   const embedRaw = (params.get("embed") || "").trim().toLowerCase();
@@ -897,7 +876,6 @@ export function parseFlashPageQuery(search = "") {
     const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
     if (unknownBits.length > 0) {
       return {
-        experimentalEnabled,
         target,
         mode: "patched",
         selectedIds: new Set(decoded.modIds),
@@ -911,7 +889,6 @@ export function parseFlashPageQuery(search = "") {
     const hasModsOrCustom = decoded.modIds.length > 0 || Boolean(decoded.custom);
     const mode = hasModsOrCustom ? "patched" : "stock";
     return {
-      experimentalEnabled,
       target,
       mode,
       selectedIds: new Set(decoded.modIds),
@@ -928,7 +905,6 @@ export function parseFlashPageQuery(search = "") {
   if (resolved?.hasExplicitSelection) {
     const mode = resolved.patchIds.size > 0 ? "patched" : "stock";
     return {
-      experimentalEnabled,
       target,
       mode,
       selectedIds: resolved.patchIds,
@@ -943,7 +919,6 @@ export function parseFlashPageQuery(search = "") {
 
   if (resolved?.error) {
     return {
-      experimentalEnabled,
       target,
       mode: "patched",
       selectedIds: new Set(),
@@ -959,7 +934,6 @@ export function parseFlashPageQuery(search = "") {
   const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   const defaultIds = proven ? proven.patchIds : ["voltmeter"];
   return {
-    experimentalEnabled,
     target,
     mode: "patched",
     selectedIds: new Set(defaultIds),
@@ -1043,8 +1017,11 @@ function initFlashUi() {
     };
   }
 
+  // Don't inherit browser-restored form state on navigation.
+  $("chk-dry-run").checked = true;
+  $("chk-confirm-erase").checked = false;
+
   const state = {
-    experimentalEnabled: initial.experimentalEnabled,
     mode: initial.mode, // "stock" | "patched"
     selectedIds: initial.selectedIds,
     selectionNote: initial.selectionNote || "",
@@ -2023,7 +2000,7 @@ function initFlashUi() {
     const locked = Boolean(state.activeOp);
 
     const verified = catVerified();
-    const cat = setupCatState({ verified, dryRun, experimental: state.experimentalEnabled,
+    const cat = setupCatState({ verified, dryRun,
       blocked: locked || unresolvedUncertain, returning: state.returningToNormal });
     $("setup-cat").classList.toggle("hidden", !cat.showStatus);
     $("setup-cat-state").textContent = cat.message;
@@ -2038,15 +2015,10 @@ function initFlashUi() {
       ) === "dry-run";
     $("dry-next").classList.toggle("hidden", !dryResult);
     $("dry-next-message").textContent = dryResult ? dryRunContinuation(state.target) : "";
-    $("write-mode-note").hidden = state.experimentalEnabled;
-    $("experimental-mode-pill").classList.toggle("hidden", !state.experimentalEnabled);
-    $("live-write-gate-notice").classList.toggle("hidden", state.experimentalEnabled);
-    $("live-write-danger").classList.toggle(
-      "hidden",
-      dryRun || !state.experimentalEnabled || unresolvedUncertain || !verified || state.returningToNormal
-    );
-    $("chk-dry-run").disabled = locked || !state.experimentalEnabled;
-    $("chk-confirm-erase").disabled = locked || unresolvedUncertain || !verified;
+    const showConfirmation = !dryRun && !unresolvedUncertain && verified && !state.returningToNormal;
+    $("live-write-danger").classList.toggle("hidden", !showConfirmation);
+    $("chk-dry-run").disabled = locked;
+    $("chk-confirm-erase").disabled = locked || !showConfirmation || !hasPreparedBoard;
     $("btn-diagnostics").disabled = locked || !state.lastDiagnostics;
     $("btn-select-port").disabled = !hasWebSerial || locked || state.serialBusy;
     $("fram-baud").disabled = $("decode-baud").disabled = locked || state.serialBusy;
@@ -2069,7 +2041,6 @@ function initFlashUi() {
       hasPreparedBoard,
       dryRun,
       liveConfirm,
-      experimentalEnabled: state.experimentalEnabled,
       busy: state.busy,
       activeOp: state.activeOp,
       serialBusy: state.serialBusy,
@@ -2839,7 +2810,6 @@ function initFlashUi() {
       hasPreparedBoard: Boolean(board),
       dryRun,
       liveConfirm: $("chk-confirm-erase").checked,
-      experimentalEnabled: state.experimentalEnabled,
       busy: state.busy,
       activeOp: state.activeOp,
       serialBusy: state.serialBusy,
@@ -3022,6 +2992,7 @@ function initFlashUi() {
   });
   globalThis.addEventListener?.("storage", (event) => {
     if (event.key !== UNCERTAIN_WRITE_STORAGE_KEY && event.key !== null) return;
+    $("chk-confirm-erase").checked = false;
     renderUncertainWriteBanner();
     renderFlashingPlan();
   });
@@ -3188,8 +3159,7 @@ function initFlashUi() {
       setProgress(0, "Idle");
       state.manualTargetOverride = true;
       renderPreparedArtifact();
-      $("board-setup").focus({ preventScroll: true });
-      $("board-setup").scrollIntoView({ block: "start", behavior: "instant" });
+      showSetup();
     }
   });
 
@@ -3358,12 +3328,13 @@ function initFlashUi() {
     $("sync-failure").classList.add("hidden");
     renderFlashingPlan();
   });
-  $("dry-show-setup").addEventListener("click", () => {
+  function showSetup() {
     if (state.activeOp || readUncertainWrite()) return;
-    const guide = $("board-setup");
+    const guide = catVerified() ? $("board-setup") : $("setup-cat");
     guide.focus({ preventScroll: true });
-    guide.scrollIntoView({ block: "start" });
-  });
+    guide.scrollIntoView({ block: "start", behavior: "instant" });
+  }
+  $("dry-show-setup").addEventListener("click", showSetup);
   $("chk-confirm-erase").addEventListener("change", updateActionControls);
   $("btn-run-flash").addEventListener("click", executeFlash);
   $("btn-dismiss-uncertain").addEventListener("click", async event => {

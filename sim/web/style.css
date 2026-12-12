@@ -3379,19 +3379,6 @@ select {
   gap: 18px;
 }
 
-.flash-exp-pill {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--amber);
-  background: rgba(245, 158, 11, 0.18);
-  border: 1px solid rgba(245, 158, 11, 0.45);
-  vertical-align: middle;
-}
-
 .flash-uncertain-banner {
   display: flex;
   flex-wrap: wrap;
@@ -3849,7 +3836,7 @@ select {
   display: block;
 }
 
-#sync-failure, #board-setup, #uncertain-write-inline-stop { scroll-margin-top: 7rem; }
+#sync-failure, #setup-cat, #board-setup, #uncertain-write-inline-stop { scroll-margin-top: 7rem; }
 #flash-result { scroll-margin-top: 7rem; border: 2px solid var(--accent); }
 #result-title { margin: 0 0 6px; font-size: 1rem; }
 #result-action { display: block; margin-top: 8px; }

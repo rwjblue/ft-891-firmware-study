@@ -7,6 +7,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 ### Changed
 
 - Bundle [`menu-favorites` 0.3](https://github.com/rwjblue/ft-891-patches/pull/82). Recall 16-01 or 16-03 on RX and turn MULTI to adjust the displayed watt setting. Simulator only; the [partial radio check](docs/bench-2026-12-12.md) was on 0.2.
+- Open regular and shared Web Flasher links in Dry Run with the same board controls. Show the normal-mode CAT prerequisite before setup, without a special URL. [#238](https://github.com/rwjblue/ft-891-firmware-study/issues/238)
 - Show verified board results and the next setup beside the flash controls. Count only required boards with matching images. [#212](https://github.com/rwjblue/ft-891-firmware-study/issues/212)
 - Show separate writing and readback percentages in Web Flasher. Label connection, erase and checksum waits without guessing a completion time. [#210](https://github.com/rwjblue/ft-891-firmware-study/issues/210)
 - Explain [which firmware must still run for recovery](docs/recovery.md) and why a failed check alone doesn’t tell you what was written. [#235](https://github.com/rwjblue/ft-891-firmware-study/pull/235)

@@ -146,8 +146,8 @@ class WasmWebTests(unittest.TestCase):
             "ref"
         ]
         self.assertIn(f'id="panel-verification" data-ref="{engine_ref}"', flash_html)
+        self.assertRegex(flash_html, rf'"\./flash_ui\.js\?ref={engine_ref}&amp;ui=\d+"')
         for module in (
-            "flash_ui",
             "catalog",
             "build_id",
             "vendor/891flash/patch",
@@ -160,9 +160,13 @@ class WasmWebTests(unittest.TestCase):
         self.assertIn("./simulator.html", flash_html)
         self.assertIn("Franco Venturi", flash_html)
 
-        # The experimental live-write query param must never be advertised in site HTML.
-        for html_text in (index_html, mods_html, sim_html, flash_html):
-            self.assertNotIn("enable-experimental-flashing", html_text)
+        for asset in (index_html, mods_html, sim_html, flash_html, flash_js):
+            self.assertNotIn("enable-experimental-flashing", asset)
+        self.assertLess(
+            flash_html.index('id="setup-cat"'), flash_html.index('id="board-setup"')
+        )
+        self.assertRegex(flash_html, r'id="chk-dry-run"[^>]* checked')
+        self.assertNotRegex(flash_html, r'id="chk-confirm-erase"[^>]* checked')
 
         self.assertIn('src="./app.js"', sim_html)
         self.assertIn("./index.html", sim_html)
