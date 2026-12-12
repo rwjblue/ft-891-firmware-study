@@ -15,8 +15,8 @@ address	size	kind	name	evidence	source	note
 0x1180b840		code	dsp_tx_baseband_init	stock-binary	docs/dsp.md	Resets TX baseband filter/tone state on boot and TX/RX transitions.
 0x1180b8b0		code	dsp_tx_baseband_run	stock-binary	docs/dsp.md	Main TX baseband processing chain called by dsp_isr_int5: runs speech processor, TX 3-band EQ, TX passband, DVS TX, FM pre-emphasis/CTCSS, and TX tone generator.
 0x1180c100		code	dsp_cw_tx_env_init	stock-binary	docs/dsp.md	Clears the CW index and key-down flag, binds dsp_cw_tx_env_raised_cosine_table and initializes interpolation parameters from dsp_reg_cw_wave_shape (999 skips parameter setup).
-0x1180c1d0		code	dsp_cw_tx_key_down	stock-binary	docs/dsp.md	INT5 attack: starts at index 0, substep 0, gain 0. Table path advances one float per interval through indices 0..94 (substeps 0..N-1), forcing unity at index 95.
-0x1180c208		code	dsp_cw_tx_key_up	stock-binary	docs/dsp.md	INT5 release: starts at index 94, substep N, gain 1. Table path retreats one float per interval through indices 94..1 (substeps N..1), forcing zero at index 0.
+0x1180c1d0		code	dsp_cw_tx_key_down	cpu	tools/check_dsp_execution.py	INT5 attack: starts at index 0, substep 0, gain 0. Isolated transition only; subsequent interpolation remains a prediction.
+0x1180c208		code	dsp_cw_tx_key_up	cpu	tools/check_dsp_execution.py	INT5 release: starts at index 94, substep N, gain 1. Isolated transition only; subsequent interpolation remains a prediction.
 0x11810f60		code	dsp_tx_eq_coeff_calc	stock-binary	docs/dsp.md	Computes biquad coefficients for one band of the TX 3-band parametric equalizer.
 0x118110b0		code	dsp_tx_eq_band_update	stock-binary	docs/dsp.md	Checks cached TX EQ band parameters (opcodes 0x5c..0x64) and rebuilds coefficients via dsp_tx_eq_coeff_calc on change.
 0x118111c4		code	dsp_tx_eq_init	stock-binary	docs/dsp.md	Initializes all three TX parametric equalizer bands (0x5c, 0x5f, 0x62) on boot and TX/RX switch.

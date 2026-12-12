@@ -45,9 +45,9 @@ All 24 genuine TMS320C6745/C6747 peripheral register addresses referenced in DSP
 
 ### Executing the command-table initializer
 
-Run `mise exec -- python -m tools.check_dsp_command_table /path/to/AH065_V0205.bin`
+Run `mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin`
 with the [verified decoded L2 image](sources.md#decoding-local-main-panel-and-dsp-images)
-and pinned Ghidra install. The [probe](../tests/ghidra/C674xCommandTable.java)
+and pinned Ghidra install. The [probe](../tests/ghidra/C674xProbe.java)
 executes the stock initializer at `0x1180ef84` and its memory-clear helper at
 `0x11816780` as one C6000 packet schedule. Entry starts with a drained
 pipeline, fixed stack, link and near-data registers and two different sets
@@ -142,6 +142,21 @@ in memory (`stock-binary`, not audio measurements).
   `1.2e-7` relative error. The latter is about one binary32 epsilon.
   After rounding, 95/99 cosine, 98/99 linear and 77/81 EQ entries agree
   exactly. The other nine meet those tolerances, not bit equality.
+
+### Executing CW key transitions
+
+The [same probe](#executing-the-command-table-initializer) also executes
+key down (`0x1180c1d0`) and key up (`0x1180c208`) in isolation. The only
+RAM input is the release subdivision count (2, 4 or 6) for key up.
+With two register seeds, each edge writes the expected index, substep,
+linear gain, active flag and direction. The schedule observes 2, then 6,
+then all 12 destination bytes written at return and after two idle advances.
+That drain assumes no caller, interrupt or observer issues in between.
+
+These `cpu` checks establish the starting conditions, **not** the sample
+sequence. The full routine at `0x1180c240` still needs scheduler support
+for its nested call and saved-link epilogue. Successful decompilation is
+not sufficient to execute it.
 
 ### CW envelope prediction
 

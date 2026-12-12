@@ -22,6 +22,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 - Compare generated CW ramps and EQ gains to DSP initializers with `study dsp --check-models MAIN`. Check all 17 CW widths against MAIN and report where the same rule fails for SSB.
 - Execute the stock DSP command-table initializer in a bounded C674x packet schedule and compare all 128 write permissions with the simulator in private-fixture CI.
 - Sweep 210 CAT width requests across LSB, USB, CW, RTTY and DATA. Verify both MAIN SSB width lookups and distinguish three DSP table discrepancies from command numbering.
+- Execute stock DSP key-down and key-up routines with two register seeds. Verify five CW envelope starting fields separately from the sample predictions.
 
 ### Fixed
 

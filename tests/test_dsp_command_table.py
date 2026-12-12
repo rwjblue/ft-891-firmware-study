@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from tools import check_dsp_command_table as probe
+from tools import check_dsp_execution as probe
 
 
 class DspCommandTableTests(unittest.TestCase):
