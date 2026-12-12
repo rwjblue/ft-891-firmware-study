@@ -6,6 +6,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Show verified board results and the next setup beside the flash controls. Count only required boards with matching images. [#212](https://github.com/rwjblue/ft-891-firmware-study/issues/212)
 - Show separate writing and readback percentages in Web Flasher. Label connection, erase and checksum waits without guessing a completion time. [#210](https://github.com/rwjblue/ft-891-firmware-study/issues/210)
 - Explain how to continue after a MAIN dry run without treating a fresh handshake as a confirmed hardware fix. [#209](https://github.com/rwjblue/ft-891-firmware-study/issues/209)
 - Show normal-mode CAT verification before programming setup and link to it from the live controls. Dry runs still work without verification. [#208](https://github.com/rwjblue/ft-891-firmware-study/issues/208)

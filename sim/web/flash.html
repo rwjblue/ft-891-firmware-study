@@ -411,9 +411,6 @@
           <!-- Transition / Next-Board Guidance -->
           <div id="flash-transition-banner" role="status" class="flash-alert flash-alert-info flash-transition-banner hidden">
             <div id="flash-transition-msg"></div>
-            <button type="button" id="btn-next-board" class="btn btn-primary btn-sm hidden">
-              Next Board →
-            </button>
           </div>
 
           <div id="setup-cat" class="flash-alert flash-alert-info hidden">
@@ -497,7 +494,7 @@
             <span id="port-status" class="small muted">Connect the Enhanced USB CAT port (CP210x), then select it.</span>
           </div>
 
-          <div class="flash-safety-box">
+          <div id="flash-safety" class="flash-safety-box">
             <label class="flash-check-label">
               <input type="checkbox" id="chk-dry-run" checked disabled />
               <span>
@@ -544,6 +541,13 @@
             </div>
           </div>
 
+          <section id="flash-result" class="flash-alert flash-alert-info hidden" tabindex="-1" role="status" aria-atomic="true" aria-labelledby="result-title">
+            <h3 id="result-title"></h3>
+            <div id="result-checks"></div>
+            <strong id="result-action"></strong>
+            <div id="result-exit"></div>
+            <button type="button" id="btn-next-board" class="btn btn-primary btn-sm hidden"></button>
+          </section>
           <div id="dry-next" class="flash-alert flash-alert-info hidden" role="status">
             <strong>Dry run passed. No firmware written or verified.</strong>
             <span id="dry-next-message"></span>
