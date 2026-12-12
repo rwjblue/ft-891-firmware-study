@@ -65,7 +65,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **MAIN 01-10** | 373 | 2,280 | 129 | 0 | 35 | 2,817 |
 | **PANEL 01-01** | 373 | 416 | 49 | 0 | 1 | 839 |
-| **DSP 02-05** | 52 | 683 | 0 | 0 | 0 | 735 |
+| **DSP 02-05** | 52 | 691 | 0 | 0 | 0 | 743 |
 
 *Every verified stock symbol previously imported from `fventuri/891flash` has been promoted to `stock-binary`. The remaining `upstream` rows are 28 MAIN community patch allocations/bounds outside stock firmware (20 patch caves in erased flash `0x2f130`–`0x2fe00`, 7 patch-scratch RAM buffers `0xff6200`/`0xff8f00`–`0xff8f20`, 1 heuristic RAM bound `0xff8e37`), 7 inherited MAIN `upstream`-named rows (`display_task`, `mode_change_task`/`mode_change_call`, `frequency_tx_task`, `dial_motion_flags`, `main_dial_counter`/`dial_shadow_reference`) whose upstream labels differ from verified stock behavior documented in [MAIN core architecture](main-architecture.md), and 1 PANEL patch-cave placement (`0xc640`).*
 

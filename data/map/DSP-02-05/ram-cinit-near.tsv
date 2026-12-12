@@ -1,0 +1,9 @@
+address	size	kind	name	evidence	source	note
+0x11835da4	4	ram	dsp_cinit_slot_11835da4	stock-binary	docs/dsp.md	Near-data .cinit destination (B14 + 0x7c) in dsp_boot_sec5; extent only, later access and purpose unknown.
+0x11835da8	4	ram	dsp_cinit_slot_11835da8	stock-binary	docs/dsp.md	Near-data .cinit destination (B14 + 0x80) in dsp_boot_sec5; extent only, later access and purpose unknown.
+0x11835dac	4	ram	dsp_cinit_slot_11835dac	stock-binary	docs/dsp.md	Near-data .cinit destination (B14 + 0x84) in dsp_boot_sec5; extent only, later access and purpose unknown.
+0x11835dbc	4	ram	dsp_cinit_slot_11835dbc	stock-binary	docs/dsp.md	Near-data .cinit destination (B14 + 0x94) in dsp_boot_sec5; extent only, later access and purpose unknown.
+0x11835dc0	4	ram	dsp_cinit_slot_11835dc0	stock-binary	docs/dsp.md	Near-data .cinit destination (B14 + 0x98) in dsp_boot_sec5; extent only, later access and purpose unknown.
+0x11835dc8	4	ram	dsp_cinit_slot_11835dc8	stock-binary	docs/dsp.md	Near-data .cinit destination (B14 + 0xa0) in dsp_boot_sec5; extent only, later access and purpose unknown.
+0x11835ec0	2	ram	dsp_cinit_slot_11835ec0	stock-binary	docs/dsp.md	Near-data .cinit destination (B14 + 0x198) in dsp_boot_sec5; extent only, later access and purpose unknown.
+0x11835ec2	2	ram	dsp_cinit_slot_11835ec2	stock-binary	docs/dsp.md	Near-data .cinit destination (B14 + 0x19a) in dsp_boot_sec5; extent only, later access and purpose unknown.

@@ -118,6 +118,15 @@ All 115 genuine `B14`-relative (`DP = 0x11835d28`) near-data `.bss` scalars are 
 
 ## L2 `.far`/`.bss` buffers, `.cinit` tables, and `.const` data (`ram-buffers.tsv`, `ram-cinit.tsv`, `const-tables.tsv`)
 
+Run `mise run study dsp /path/to/AH065_V0205.dat --audit-cinit` to reconstruct
+the initialized data in memory. The boot loader copies section 5, not its
+individual tables, into L2. The C runtime then copies 152 records (12,266
+bytes) to separate destinations: the 123 tables below and 29 near-data
+records. Eight newly mapped extents in `ram-cinit-near.tsv` have no assigned
+purpose. The audit checks both stock fingerprints and each RAM extent, and
+prints counts and hashes, not the data. This `stock-binary` reconstruction
+stops before module initialization; it does not model live RAM.
+
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX rise-fall ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
