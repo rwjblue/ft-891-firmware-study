@@ -470,8 +470,10 @@ The six indexed calls to the TX EQ helper (`0x118110b0`) cover slots
 `0x5c`–`0x64`, not `0x52`. No direct reference to either byte at
 `0x118320b0`–`0x118320b1` appears in the DSP 02-05 reference index.
 That index also misses known consumers of `0x55` such as the passband
-update at `0x11813164`. **No processing consumer found** does not mean
-that the DSP ignores the command.
+update at `0x11813164`. [Executing that update](#executing-tx-passband-setup-and-the-shared-af-resets)
+confirms reads of `0x51` and `0x55` without a read of `0x52` in the tested
+cases. **No processing consumer found** does not mean that the DSP
+ignores the command.
 
 ### Executing the command-table initializer
 
@@ -685,6 +687,51 @@ The first 14 RX blocks consume the remainder and the 15th reads samples.
 This isolates the TX reload from the independent key-level reload below.
 The two schedules share RAM, not a continuous ISR or physical GPIO timing.
 
+### Executing TX passband setup and the shared AF resets
+
+The first four TX targets above also run as **separate stock routines**
+in the [probe](../tests/ghidra/C674xProbe.java). The switch test still
+uses immediate returns. Here the calls share RAM and registers in dispatch
+order, without running the switch caller or the remaining TX targets.
+
+**Passband setup** (`0x11813164`) reads two command halfwords: TX mode
+(`0x51`) and passband (`0x55`). The probe supplies no other command words.
+Across modes 0–9, selectors 0–6 choose their own filter. The higher words
+tested (7, 8, 255, 256, 32767, 32768 and 65535) all choose filter 3.
+These include synthetic inputs, not additional menu settings. The
+[access model](../tools/dsp_filter_model.py) checks 140 calls for each of two
+register seeds, using the initialized pointer and count
+tables from the private image.
+
+| Address | Setup effect |
+| --- | --- |
+| `0x11831560` | Store current mode. |
+| `0x11831562` | Fill ten halfwords with 999, then overwrite the current mode's slot with the **selected filter index**, not the raw out-of-range selector. |
+| `0x11831576` | Store the section count (8, 8, 9, 9, 11, 4 or 4) and the two coefficient pointers at `+2` and `+6`. |
+| `0x11831580` | Clear 128 history bytes before the cache writes, upper eight bytes of each 16-byte group first. |
+
+**AF resets.** After mode 9, selector 6, the probe calls the three common
+resets without reseeding memory. The 32 bytes at `0x11831560..0x1183157f`
+survive unchanged, although both adjacent regions are cleared:
+
+1. Delay reset (`0x11811958`) clears the 512-word ring, then the count,
+   read index, mode latch and write index.
+2. Output biquad reset (`0x1181190c`) clears five 32-byte histories at
+   `0x118310b0..0x1183114f`.
+3. Resampler reset (`0x1181180c`) clears the preceding 144 bytes. It
+   calls `dsp_fir_init` twice. Each call clears 71 words and writes a
+   four-word descriptor: delay pointer, shared coefficient pointer
+   `0x11831150`, 71 taps and index zero. The caller clears both lines
+   **again**, then the 288-byte staging ring at `0x11831440..0x1183155f`,
+   its indices and eight scratch bytes. Finally `dsp_af_stage_buf_clear`
+   (`0x11813140`) clears all 128 history bytes in ascending order.
+
+The passband and delay leaves get two idle advances for pending stores.
+After the resampler's final call, the probe checks the link and five idle
+cycles, then runs the stock register restore separately. The temporary
+loop at the restore entry never executes. These checks cover setup and
+reset writes, not filter response, a continuous ISR or radio timing.
+
 ### Executing the INT5 key and IF input window
 
 The [probe](../tests/ghidra/C674xProbe.java) resumes the INT5 investigation
@@ -857,5 +904,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 70 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 72 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 11 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).

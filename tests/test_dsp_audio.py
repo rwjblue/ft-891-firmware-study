@@ -1,4 +1,4 @@
-"""Offline checks on INT5 key edges, mute and IF sample selection."""
+"""Offline checks on INT5 input, TX/RX switching and filter resets."""
 
 import struct
 import unittest
@@ -10,6 +10,7 @@ from tools.dsp_audio_model import (
     switch_block,
     switch_trial,
 )
+from tools.dsp_filter_model import af_resets, check_filters, filter_trial
 
 
 def events(record):
@@ -91,6 +92,72 @@ class InputTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "INT5 input"):
                 check_input(bad)
+
+
+class FilterResetTests(unittest.TestCase):
+    def test_mode_cache_sentinels_and_filter_selection(self):
+        calls = dict(filter_trial(0))
+        self.assertEqual(len(calls), 141)
+        for mode in range(10):
+            for selector in (*range(9), 255, 256, 32767, 32768, 65535):
+                log = events(calls[mode, selector])
+                reads = [(a, n, v) for a, n, v in log if a < 0x80000000]
+                self.assertEqual(
+                    reads[:2], [(0x118320AE, 2, mode), (0x118320B6, 2, selector)]
+                )
+                self.assertEqual(len(reads), 5)
+                index = selector if selector <= 6 else 3
+                sections = (8, 8, 9, 9, 11, 4, 4)[index]
+                self.assertEqual(reads[3], (0x11831A70 + index * 2, 2, sections))
+                # B has three coefficients per section, A has two. Allow
+                # the alignment word between B and A for odd stage counts.
+                self.assertEqual(reads[4][2] - reads[2][2], (12 * sections + 7) & ~7)
+                cache = bytearray(32)
+                for a, n, v in log:
+                    if 0x91831560 <= a < 0x91831580:
+                        at = a - 0x91831560
+                        cache[at : at + n] = v.to_bytes(n, "little")
+                widths = [999] * 10
+                widths[mode] = index
+                self.assertEqual(
+                    struct.unpack("<12HII", cache),
+                    (mode, *widths, sections, reads[2][2], reads[4][2]),
+                )
+
+    def test_resets_clear_both_sides_of_cache_not_cache_itself(self):
+        log = events(af_resets(0))
+        written = {byte for a, n, _ in log if a >> 31 for byte in range(a, a + n)}
+        self.assertTrue(written.issuperset(range(0x9182A8A0, 0x9182B0A0)))
+        self.assertTrue(written.issuperset(range(0x91831020, 0x91831150)))
+        self.assertTrue(written.issuperset(range(0x91831440, 0x91831560)))
+        self.assertTrue(written.isdisjoint(range(0x91831560, 0x91831580)))
+        self.assertEqual(
+            [(a, n, v) for a, n, v in log if 0x91831580 <= a < 0x91831600],
+            [(0x91831580 + i, 1, 0) for i in range(128)],
+        )
+        for line in (0x918311E0, 0x91831300):
+            self.assertEqual(log.count((line + 280, 4, 0)), 2)
+        for desc in (0x9183141C, 0x9183142C):
+            self.assertIn((desc + 8, 4, 71), log)
+        for pad in (0x918312FC, 0x9183143C):
+            self.assertNotIn(pad, written)
+
+    def test_reject_wrong_width_value_order_and_length(self):
+        records = [data for seed in (0, 0x5A5A5A5A) for _, data in filter_trial(seed)]
+        good = bytearray().join(records)
+        check_filters(good)
+        for index, pos in ((0, 4), (6, -1), (133, 5), (274, -1), (281, -4)):
+            bad = good.copy()
+            bad[sum(map(len, records[:index])) + pos % len(records[index])] ^= 1
+            with self.assertRaisesRegex(ValueError, "filter"):
+                check_filters(bad)
+        for bad in (
+            good[:-1],
+            good + b"\0",
+            records[1] + records[0] + b"".join(records[2:]),
+        ):
+            with self.assertRaisesRegex(ValueError, "filter"):
+                check_filters(bad)
 
 
 class SwitchTests(unittest.TestCase):

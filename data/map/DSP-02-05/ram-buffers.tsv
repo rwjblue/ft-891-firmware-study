@@ -18,7 +18,7 @@ address	size	kind	name	evidence	source	note
 0x118270a0	3072	ram	dsp_af_work_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte baseband RX/demod working buffers (0x118270a0 and 0x118276a0) used by dsp_main_process_task and dsp_rx_demod_ssb_run.
 0x11827ca0	3072	ram	dsp_if_tx_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte IF TX ping-pong staging buffers (0x11827ca0 and 0x118282a0) drained by dsp_isr_int5.
 0x118288a0	8192	ram	dsp_fft_work_buf	stock-binary	docs/dsp.md	2048-float shared radix-2 FFT buffer cleared by dsp_fft_buf_clear and used by dsp_ctcss_detect and dsp_cw_zerobeat_fft_run.
-0x1182a8a0	2048	ram	dsp_af_delay_ring_buf	stock-binary	docs/dsp.md	512-float circular AF delay ring indexed by dsp_af_delay_ring_wr_idx and dsp_af_delay_ring_rd_idx.
+0x1182a8a0	2048	ram	dsp_af_delay_ring_buf	cpu	tools/check_dsp_execution.py	512-float AF delay ring. dsp_af_delay_ring_reset clears it in 256 doubleword stores.
 0x1182b0a0	112	ram	dsp_apf_control_state	stock-binary	docs/dsp.md	112-byte CW APF cached parameter and control struct used by dsp_apf_init/update/process.
 0x1182c4bc	2848	ram	dsp_apf_filter_state	stock-binary	docs/dsp.md	0xb20-byte CW APF biquad coefficient and history block zeroed by dsp_memset in dsp_apf_init.
 0x1182dba2	1994	ram	dsp_rx_if_filter_state_buf	stock-binary	docs/dsp.md	Remainder of the 0x7e0-byte RX IF filter state block (0x1182db8c..0x1182e36b) after dsp_rx_filter_cached_widths.
@@ -34,17 +34,19 @@ address	size	kind	name	evidence	source	note
 0x118301d8	512	ram	dsp_dnr_scratch_buf	stock-binary	docs/dsp.md	128-float DNR auxiliary spectrum buffer updated in dsp_dnr_update.
 0x118303d8	2864	ram	dsp_nb_state_buf	stock-binary	docs/dsp.md	IF Noise Blanker state struct and working/history buffers (0x118303d8..0x11830f07) initialized in dsp_nb_init.
 0x11830f20	72	ram	dsp_nb_biquad_hist	stock-binary	docs/dsp.md	IF Noise Blanker biquad history tail cleared in dsp_nb_init ahead of dsp_rx_if_post_biquad_b.
-0x11831020	304	ram	dsp_af_biquad_hist_buf	stock-binary	docs/dsp.md	AF chain output biquad history and resampler scratch cleared in dsp_af_fir_resampler_reset and dsp_af_output_biquad_reset.
-0x118311e0	288	ram	dsp_af_fir_tx_delay_buf	stock-binary	docs/dsp.md	72-float TX baseband 71-tap FIR delay line passed to dsp_fir_init in dsp_af_fir_resampler_reset.
-0x11831300	284	ram	dsp_af_fir_rx_delay_buf	stock-binary	docs/dsp.md	71-float RX AF 71-tap FIR delay line passed to dsp_fir_init in dsp_af_fir_resampler_reset.
-0x1183141c	16	ram	dsp_af_fir_tx_desc	stock-binary	docs/dsp.md	16-byte TX baseband FIR descriptor initialized by dsp_fir_init and stored in dsp_af_fir_tx_handle.
-0x1183142c	20	ram	dsp_af_fir_rx_desc	stock-binary	docs/dsp.md	RX AF FIR descriptor initialized by dsp_fir_init and stored in dsp_af_fir_rx_handle (with 4-byte alignment pad).
-0x11831440	310	ram	dsp_af_fir_ring_buf	stock-binary	docs/dsp.md	AF FIR staging ring indexed by dsp_af_fir_ring_wr_idx and dsp_af_fir_ring_rd_idx.
-0x11831576	10	ram	dsp_tx_passband_state	stock-binary	docs/dsp.md	10-byte TX passband cached mode/width state used by dsp_tx_passband_run.
-0x11831580	128	ram	dsp_af_stage_clear_buf	stock-binary	docs/dsp.md	128-byte AF/TX passband biquad history buffer cleared by dsp_af_stage_buf_clear.
+0x11831020	304	ram	dsp_af_biquad_hist_buf	cpu	tools/check_dsp_execution.py	Resampler reset clears the first 144 bytes. Output biquad reset clears the remaining five 32-byte histories.
+0x118311e0	284	ram	dsp_af_fir_tx_delay_buf	cpu	tools/check_dsp_execution.py	71-word TX FIR delay line cleared twice during AF resampler reset. The following four bytes are untouched.
+0x11831300	284	ram	dsp_af_fir_rx_delay_buf	cpu	tools/check_dsp_execution.py	71-word RX FIR delay line cleared twice during AF resampler reset.
+0x1183141c	16	ram	dsp_af_fir_tx_desc	cpu	tools/check_dsp_execution.py	TX FIR descriptor: delay 0x118311e0, coefficients 0x11831150, 71 taps, index zero at reset.
+0x1183142c	16	ram	dsp_af_fir_rx_desc	cpu	tools/check_dsp_execution.py	RX FIR descriptor: delay 0x11831300, coefficients 0x11831150, 71 taps, index zero at reset. The following four bytes are untouched.
+0x11831440	288	ram	dsp_af_fir_ring_buf	cpu	tools/check_dsp_execution.py	Resampler reset clears this staging ring in two interleaved 144-byte spans, ending before the TX mode cache.
+0x11831560	2	ram	dsp_tx_passband_mode	cpu	tools/check_dsp_execution.py	Current TX mode cached by passband setup.
+0x11831562	20	ram	dsp_tx_passband_selectors	cpu	tools/check_dsp_execution.py	Ten halfwords initialized to 999. Setup overwrites the active mode slot with the selected filter index.
+0x11831576	10	ram	dsp_tx_passband_state	cpu	tools/check_dsp_execution.py	Active TX filter: halfword section count followed by numerator and denominator pointers at 0x11831578 and 0x1183157c.
+0x11831580	128	ram	dsp_af_stage_clear_buf	cpu	tools/check_dsp_execution.py	128-byte history cleared by both TX passband update and AF resampler reset. Neither clear overlaps the active filter.
 0x11831de8	544	ram	dsp_nb_history_buf	stock-binary	docs/dsp.md	544-byte IF Noise Blanker delay/history ring (0x11831de8..0x11832007) zeroed by dsp_nb_history_init.
 0x1183220e	20	ram	dsp_dvs_uart_notify_state	stock-binary	docs/dsp.md	20-byte DVS async 0xc7 notification flag/counter block shared by dsp_dvs_*, dsp_isr_int5, and dsp_uart0_cmd_task.
-0x11832228	8	ram	dsp_tx_baseband_fir_state	stock-binary	docs/dsp.md	8-byte TX baseband / AF FIR scratch state used by dsp_af_fir_resampler_reset and dsp_tx_baseband_run.
+0x11832228	8	ram	dsp_tx_baseband_fir_state	cpu	tools/check_dsp_execution.py	Eight bytes of TX baseband / AF FIR scratch cleared between the two staging index stores.
 0x11832230	256	ram	dsp_tx_baseband_buf_a	stock-binary	docs/dsp.md	64-float TX baseband working buffer A zeroed by dsp_tx_baseband_init.
 0x11832330	256	ram	dsp_tx_baseband_ring_buf	stock-binary	docs/dsp.md	64-float TX baseband energy ring indexed by dsp_tx_baseband_ring_idx (& 0x3f).
 0x11832430	232	ram	dsp_manual_notch_bank0	stock-binary	docs/dsp.md	Primary 0xe8-byte IF Manual Notch biquad bank zeroed by dsp_memset in dsp_manual_notch_init.

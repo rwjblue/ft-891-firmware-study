@@ -40,14 +40,14 @@ address	size	kind	name	evidence	source	note
 0x118113a0		code	dsp_rx_hcut_coeff_calc	stock-binary	docs/dsp.md	Computes RX High-Cut biquad filter coefficients from frequency (0x65) and slope (0x66).
 0x11811588		code	dsp_rx_hcut_init	stock-binary	docs/dsp.md	Zeroes the 0x60-byte RX High-Cut filter struct at 0x11833108 and sets cached sentinels to 999.
 0x118115c8		code	dsp_rx_hcut_run	stock-binary	docs/dsp.md	Top-level RX High-Cut filter runner called by dsp_af_filter_chain_run.
-0x1181180c		code	dsp_af_fir_resampler_reset	stock-binary	docs/dsp.md	Resets the two 71-tap AF chain FIR filters (0x1183141c/0x1183142c) and intermediate AF delay buffers (0x11831020..0x1183158f).
-0x1181190c		code	dsp_af_output_biquad_reset	stock-binary	docs/dsp.md	Zeroes the five AF output biquad delay arrays (0x118310b0..0x11831137).
-0x11811958		code	dsp_af_delay_ring_reset	stock-binary	docs/dsp.md	Resets the 512-sample AF ring delay-line pointers (0x11835e98..0x11835e9f).
+0x1181180c		code	dsp_af_fir_resampler_reset	cpu	tools/check_dsp_execution.py	Initializes two 71-tap FIR descriptors and clears both delay lines twice. Clears the 288-byte staging ring, both indices and scratch, then calls dsp_af_stage_buf_clear.
+0x1181190c		code	dsp_af_output_biquad_reset	cpu	tools/check_dsp_execution.py	Clears five 32-byte output biquad histories at 0x118310b0..0x1183114f.
+0x11811958		code	dsp_af_delay_ring_reset	cpu	tools/check_dsp_execution.py	Clears all 2048 delay-ring bytes and the four halfwords at 0x11835e98..0x11835e9f.
 0x118119a0		code	dsp_af_chain_init	stock-binary	docs/dsp.md	Boot-time AF filter-chain initializer called by dsp_main (invokes dsp_af_fir_resampler_reset).
 0x11811c00		code	dsp_contour_coeff_calc	stock-binary	docs/dsp.md	Computes RX Contour peaking/dipping biquad coefficients from frequency, level, and width (0x4a..0x4c).
 0x11811e6c		code	dsp_contour_init	stock-binary	docs/dsp.md	Initializes RX Contour filter state.
 0x11811e8c		code	dsp_contour_run	stock-binary	docs/dsp.md	Top-level RX Contour runner called by dsp_af_filter_chain_run.
-0x11813140		code	dsp_af_stage_buf_clear	stock-binary	docs/dsp.md	Zeroes the 16-byte AF stage state buffer at 0x11831580 (called by dsp_af_fir_resampler_reset).
+0x11813140		code	dsp_af_stage_buf_clear	cpu	tools/check_dsp_execution.py	Clears the full 128-byte TX passband history at 0x11831580 in ascending byte order during AF resampler reset.
 0x11813440		code	dsp_rx_demod_init	stock-binary	docs/dsp.md	Boot-time RX demodulator initializer: sets dsp_rx_demod_last_mode = 0xff and dsp_rx_demod_dirty = 1.
 0x11813450		code	dsp_rx_demod_mark_dirty	stock-binary	docs/dsp.md	Sets dsp_rx_demod_dirty = 1 on TX -> RX transition so the next dsp_rx_demod_run re-initializes demodulator state.
 0x11813460		code	dsp_rx_demod_run	stock-binary	docs/dsp.md	Mode-dispatched RX demodulator runner called by dsp_main_process_task: selects AM, FM, or SSB/CW/RTTY/DATA demodulator and applies mode gain.
