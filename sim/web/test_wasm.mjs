@@ -61,6 +61,7 @@ import {
   mapKeyboardEvent,
 } from "./controls_meta.js";
 import {
+  BUILD_VERSION_SLOTS,
   buildArtifactManifest,
   buildShareUrl,
   computeWhatsNew,
@@ -73,12 +74,14 @@ import {
   formatVsReply,
   parseVsReply,
   spliceAsciiSlot,
+  spliceBuildVersionSlots,
 } from "./build_id.js";
 import {
   classifySelectedMods,
   isExperimentalFlashingEnabled,
   parseFlashPageQuery,
   resolveFlashButtonState,
+  shouldDefaultEmbedBuildVersion,
 } from "./flash_ui.js";
 import {
   SIGNAL_PRESETS,
@@ -1429,6 +1432,212 @@ function testFlashUiGateAndHelpers() {
   const classified = classifySelectedMods(["voltmeter", "atas-tune"]);
   assert.deepEqual(classified.radioTested.map((m) => m.id), ["voltmeter"]);
   assert.deepEqual(classified.labMods.map((m) => m.id), ["atas-tune"]);
+
+  // Default on-radio build-version embedding keeps Radio-Tested Only preset pure
+  const francoProven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
+  const recommended = DISTRIBUTION_PRESETS.find((p) => p.id === "recommended");
+  assert.equal(shouldDefaultEmbedBuildVersion(francoProven.patchIds, 0), false);
+  assert.equal(shouldDefaultEmbedBuildVersion(francoProven.patchIds, 1), true);
+  assert.equal(shouldDefaultEmbedBuildVersion(recommended.patchIds, 0), true);
+
+  // Shareable links preserve explicit embed=0 / embed=1 choices over preset defaults
+  const recCode = encodeBuildCode({ date: "2026-12-11", modIds: recommended.patchIds }).code;
+  const recNoEmbedUrl = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
+    code: recCode,
+    target: "main",
+    embedBuildVersion: false,
+  });
+  assert.match(recNoEmbedUrl, /embed=0/);
+  assert.equal(parseFlashPageQuery(new URL(recNoEmbedUrl).search).embedBuildVersion, false);
+
+  const provenCode = encodeBuildCode({ date: "2026-12-11", modIds: francoProven.patchIds }).code;
+  const provenEmbedUrl = buildShareUrl("https://ft891.n1rwj.com/flash.html", {
+    code: provenCode,
+    target: "main",
+    embedBuildVersion: true,
+  });
+  assert.match(provenEmbedUrl, /embed=1/);
+  assert.equal(parseFlashPageQuery(new URL(provenEmbedUrl).search).embedBuildVersion, true);
+  // Links without embed= fall back to preset defaults
+  assert.equal(parseFlashPageQuery(`?code=${provenCode}`).embedBuildVersion, false);
+  assert.equal(parseFlashPageQuery(`?code=${recCode}`).embedBuildVersion, true);
+}
+
+async function testBuildVersionDynamicEmbedding() {
+  // 1. Long 14-mod stack truncates VS; cleanly within 127 B and round-trips losslessly via parseVsReply
+  const recPreset = DISTRIBUTION_PRESETS.find((p) => p.id === "recommended");
+  const recEnc = encodeBuildCode({
+    date: "2026-12-11",
+    modIds: recPreset.patchIds,
+    commit: "a7f2b3c",
+  });
+  const truncVs = formatVsReply({
+    date: "2026-12-11",
+    commit: "a7f2b3c",
+    code: recEnc.code,
+    modIds: recPreset.patchIds,
+    custom: false,
+    maxLen: BUILD_VERSION_SLOTS.catVs.maxTextLen,
+  });
+  assert.ok(truncVs.length <= 127, `VS reply exceeded 127 B: ${truncVs.length}`);
+  assert.ok(truncVs.endsWith(",...;"));
+  const parsedRec = parseVsReply(truncVs);
+  assert.equal(parsedRec.supported, true);
+  assert.equal(parsedRec.date, "2026-12-11");
+  assert.equal(parsedRec.code, recEnc.code);
+  assert.deepEqual(parsedRec.modIds.slice().sort(), recPreset.patchIds.slice().sort());
+  assert.equal(parsedRec.custom, false);
+
+  // Truncated custom stack preserves custom=true
+  const customEnc = encodeBuildCode({
+    date: "2026-12-11",
+    modIds: recPreset.patchIds,
+    custom: true,
+  });
+  const truncCustomVs = formatVsReply({
+    date: "2026-12-11",
+    commit: "1234567",
+    code: customEnc.code,
+    modIds: recPreset.patchIds,
+    custom: true,
+    maxLen: 127,
+  });
+  assert.ok(truncCustomVs.length <= 127);
+  assert.ok(truncCustomVs.endsWith(",...,custom;"));
+  const parsedCustom = parseVsReply(truncCustomVs);
+  assert.equal(parsedCustom.custom, true);
+  assert.deepEqual(parsedCustom.modIds.slice().sort(), recPreset.patchIds.slice().sort());
+
+  // 2. End-to-end prepareFlashingImages with real bundled build-version.patch.json
+  const bvDoc = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "patches", "build-version.patch.json"), "utf8")
+  );
+  // Strip base_sha256 for synthetic stock buffer testing
+  const syntheticBvDoc = {
+    ...bvDoc,
+    targets: {
+      main: {
+        ...bvDoc.targets.main,
+        base_sha256: undefined,
+      },
+    },
+  };
+  const syntheticMain = new Uint8Array(FLASH_SIZE).fill(0xff);
+  const syntheticPanel = new Uint8Array(FLASH_SIZE).fill(0xff);
+  const sampleMod = {
+    id: "data-wide-default",
+    name: "DATA Wide Default",
+    targets: { main: { regions: [{ offset: "0x1000", hex: "10" }] } },
+  };
+  const modEnc = encodeBuildCode({
+    date: "2026-12-11",
+    modIds: ["data-wide-default"],
+    commit: "a7f2",
+  });
+
+  const patched = await prepareFlashingImages(
+    { stockMain: syntheticMain, stockPanel: syntheticPanel },
+    [sampleMod],
+    {
+      buildVersion: {
+        patchDoc: syntheticBvDoc,
+        date: "2026-12-11",
+        code: modEnc.code,
+        extendedCode: modEnc.extendedCode,
+        commit: "a7f2",
+        modIds: ["data-wide-default"],
+        custom: false,
+      },
+    }
+  );
+  assert.ok(patched.boards.main.modified);
+  assert.ok(patched.boards.main.appliedPatches.includes("build-version"));
+  assert.equal(patched.boards.main.sha256, await sha256Hex(patched.boards.main.bytes));
+
+  const dec = new TextDecoder();
+  const menuStr = dec.decode(patched.boards.main.bytes.slice(0x43000, 0x4300a));
+  const verLine1 = dec.decode(patched.boards.main.bytes.slice(0x4300c, 0x43020));
+  const vsRaw = patched.boards.main.bytes.slice(0x43020, 0x430a0);
+  const nulIdx = vsRaw.indexOf(0);
+  assert.ok(nulIdx > 0 && nulIdx <= 127);
+  assert.equal(vsRaw[127], 0, "final byte of 128-byte VS slot must be NUL");
+  const vsStr = dec.decode(vsRaw.slice(0, nulIdx));
+
+  assert.equal(menuStr, modEnc.code);
+  assert.equal(verLine1, `MAIN:${modEnc.extendedCode}`);
+  assert.equal(vsStr, `VS2026-12-11,a7f2,${modEnc.code},data-wide-default;`);
+  assert.deepEqual(parseVsReply(vsStr).modIds, ["data-wide-default"]);
+
+  // 3. Stock Only (empty patchObjects) must NEVER embed build-version
+  const stockOnly = await prepareFlashingImages(
+    { stockMain: syntheticMain },
+    [],
+    {
+      buildVersion: {
+        patchDoc: syntheticBvDoc,
+        date: "2026-12-11",
+        code: modEnc.code,
+        modIds: [],
+      },
+    }
+  );
+  assert.equal(stockOnly.boards.main.modified, false);
+  assert.equal(stockOnly.boards.main.bytes[0x43000], 0xff);
+  assert.equal(stockOnly.boards.main.embeddedBuildVersion, null);
+
+  // 4. PANEL-only build without stockMain must not falsely require stockMain
+  const panelOnlyMod = {
+    id: "custom-panel",
+    name: "Custom PANEL",
+    targets: { panel: { regions: [{ offset: "0x10000", hex: "42" }] } },
+  };
+  const panelRes = await prepareFlashingImages(
+    { stockPanel: syntheticPanel },
+    [panelOnlyMod],
+    {
+      buildVersion: {
+        patchDoc: syntheticBvDoc,
+        date: "2026-12-11",
+        code: modEnc.code,
+        modIds: [],
+        custom: true,
+      },
+    }
+  );
+  assert.equal(panelRes.boards.main, null);
+  assert.equal(panelRes.boards.panel.modified, true);
+
+  // 5. Custom patch colliding with build-version slot table (0x43000) is rejected
+  const collidingMod = {
+    id: "bad-custom",
+    name: "Colliding",
+    targets: { main: { regions: [{ offset: "0x43000", hex: "deadbeef" }] } },
+  };
+  await assert.rejects(
+    () =>
+      prepareFlashingImages({ stockMain: syntheticMain }, [collidingMod], {
+        buildVersion: {
+          patchDoc: syntheticBvDoc,
+          date: "2026-12-11",
+          code: modEnc.code,
+          modIds: [],
+          custom: true,
+        },
+      }),
+    /collision/i
+  );
+
+  // Direct spliceBuildVersionSlots smoke test
+  const buf = new Uint8Array(FLASH_SIZE).fill(0xff);
+  const spliced = spliceBuildVersionSlots(buf, {
+    date: "2026-12-11",
+    code: modEnc.code,
+    extendedCode: modEnc.extendedCode,
+    commit: "a7f2",
+    modIds: ["data-wide-default"],
+  });
+  assert.equal(spliced.menuText, modEnc.code);
+  assert.equal(dec.decode(buf.slice(0x43000, 0x4300a)), modEnc.code);
 }
 
 await testWasmDualSlot();
@@ -1442,4 +1651,5 @@ testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
 await testDspPatchingAndFramBackup();
 testFlashUiGateAndHelpers();
-console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, and flash_ui tests passed");
+await testBuildVersionDynamicEmbedding();
+console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, and build-version embedding tests passed");

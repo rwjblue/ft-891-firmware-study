@@ -134,6 +134,18 @@ export function classifySelectedMods(modIds, catalog = PATCH_CATALOG) {
 }
 
 /**
+ * Default on-radio `build-version` embedding (currently simulator-tested,
+ * awaiting physical FT-891 bench verification): keep 100% radio-tested-only
+ * stacks free of unbenchtested hooks by default, and enable automatically when
+ * any simulator/lab mod or custom patch is included.
+ */
+export function shouldDefaultEmbedBuildVersion(modIds, customCount = 0, catalog = PATCH_CATALOG) {
+  if (customCount > 0) return true;
+  const { labMods } = classifySelectedMods(modIds, catalog);
+  return labMods.length > 0;
+}
+
+/**
  * Parse flash.html query parameters (?code=, ?mods=, ?preset=, ?target=,
  * ?enable-experimental-flashing).
  */
@@ -142,17 +154,31 @@ export function parseFlashPageQuery(search = "") {
   const experimentalEnabled = isExperimentalFlashingEnabled(search);
   const targetRaw = (params.get("target") || "").trim().toLowerCase();
   const target = targetRaw === "main" || targetRaw === "panel" || targetRaw === "dsp" ? targetRaw : "main";
+  const embedRaw = (params.get("embed") || "").trim().toLowerCase();
+  const explicitEmbed =
+    embedRaw === "1" || embedRaw === "true"
+      ? true
+      : embedRaw === "0" || embedRaw === "false"
+        ? false
+        : null;
+  const resolveEmbed = (mode, modIds, hasCustom = false) => {
+    if (mode !== "patched") return false;
+    if (explicitEmbed !== null) return explicitEmbed;
+    return shouldDefaultEmbedBuildVersion(modIds, hasCustom ? 1 : 0);
+  };
   const codeParam = (params.get("code") || "").trim();
 
   if (codeParam) {
     const decoded = decodeBuildCode(codeParam);
     const hasModsOrCustom = decoded.modIds.length > 0 || Boolean(decoded.custom);
+    const mode = hasModsOrCustom ? "patched" : "stock";
     return {
       experimentalEnabled,
       target,
-      mode: hasModsOrCustom ? "patched" : "stock",
+      mode,
       selectedIds: new Set(decoded.modIds),
       missingCustomPatch: Boolean(decoded.custom),
+      embedBuildVersion: resolveEmbed(mode, decoded.modIds, Boolean(decoded.custom)),
       decodedFromUrl: decoded,
     };
   }
@@ -161,24 +187,28 @@ export function parseFlashPageQuery(search = "") {
     includeNonSimulatable: true,
   });
   if (resolved.hasExplicitSelection) {
+    const mode = resolved.patchIds.size > 0 ? "patched" : "stock";
     return {
       experimentalEnabled,
       target,
-      mode: resolved.patchIds.size > 0 ? "patched" : "stock",
+      mode,
       selectedIds: new Set(resolved.patchIds),
       missingCustomPatch: false,
+      embedBuildVersion: resolveEmbed(mode, Array.from(resolved.patchIds), false),
       decodedFromUrl: null,
     };
   }
 
   // Default to Franco's radio-tested pack when landing directly on flash.html.
   const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
+  const defaultIds = proven ? proven.patchIds : ["voltmeter", "bandupdown"];
   return {
     experimentalEnabled,
     target,
     mode: "patched",
-    selectedIds: new Set(proven ? proven.patchIds : ["voltmeter", "bandupdown"]),
+    selectedIds: new Set(defaultIds),
     missingCustomPatch: false,
+    embedBuildVersion: resolveEmbed("patched", defaultIds, false),
     decodedFromUrl: null,
   };
 }
@@ -220,6 +250,7 @@ function initFlashUi() {
     selectedIds: initial.selectedIds,
     customPatches: [], // Array<{ name: string, doc: object }>
     missingCustomPatch: Boolean(initial.missingCustomPatch),
+    embedBuildVersion: Boolean(initial.embedBuildVersion),
     target: initial.target, // "main" | "panel" | "dsp"
     stockMain: null,
     stockPanel: null,
@@ -329,6 +360,10 @@ function initFlashUi() {
         btn.addEventListener("click", () => {
           state.selectedIds = new Set(preset.patchIds);
           state.missingCustomPatch = false;
+          state.embedBuildVersion = shouldDefaultEmbedBuildVersion(
+            preset.patchIds,
+            state.customPatches.length
+          );
           renderAllPreparation();
         });
         presetRow.appendChild(btn);
@@ -408,13 +443,18 @@ function initFlashUi() {
     }
 
     const { labMods } = classifySelectedMods(Array.from(state.selectedIds));
-    if (labMods.length > 0 || state.customPatches.length > 0) {
+    const willEmbedBuildVersion =
+      state.embedBuildVersion && (state.selectedIds.size > 0 || state.customPatches.length > 0);
+    if (labMods.length > 0 || state.customPatches.length > 0 || willEmbedBuildVersion) {
       const names = labMods.map((m) => m.shortName);
+      if (willEmbedBuildVersion) {
+        names.push("Build Version Identity (Menu 18-01 / 0x71 / CAT VS; — simulator-tested)");
+      }
       if (state.customPatches.length > 0) {
         names.push(`${state.customPatches.length} custom patch(es)`);
       }
       labBanner.textContent =
-        `Lab / unbenchtested mods selected (${names.join(", ")}). ` +
+        `Lab / unbenchtested mods included (${names.join(", ")}). ` +
         `Flashing is allowed for bench testing — keep a verified FRAM backup and review bench cards before TX tests.`;
       labBanner.classList.remove("hidden");
     } else {
@@ -484,6 +524,14 @@ function initFlashUi() {
         })
       : [];
     const hasCustom = isPatched && (state.customPatches.length > 0 || state.missingCustomPatch);
+    const hasModsOrCustom = activeIds.length > 0 || hasCustom;
+    $("embed-build-version-row").classList.toggle("hidden", !isPatched || !hasModsOrCustom);
+    $("chk-embed-build-version").checked = Boolean(state.embedBuildVersion);
+    $("build-code-label").textContent = !hasModsOrCustom
+      ? "Build Code (Stock Firmware)"
+      : state.embedBuildVersion
+        ? "Build Code (embedded in Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)"
+        : "Build Code (manifest & shareable link only — on-radio embedding off)";
     try {
       if (activeIds.length === 0 && !hasCustom) {
         state.buildInfo = null;
@@ -529,6 +577,25 @@ function initFlashUi() {
     renderTargetControls();
   }
 
+  // Lazy-loaded bundled build-version template patch (Menu 18-01 / 0x71 / CAT VS;)
+  let buildVersionPatchPromise = null;
+  function fetchBuildVersionPatchJson() {
+    if (!buildVersionPatchPromise) {
+      buildVersionPatchPromise = fetch("./patches/build-version.patch.json", { cache: "no-cache" })
+        .then((resp) => {
+          if (!resp.ok) {
+            throw new Error(`Failed to fetch build-version.patch.json: HTTP ${resp.status}`);
+          }
+          return resp.json();
+        })
+        .catch((err) => {
+          buildVersionPatchPromise = null;
+          throw err;
+        });
+    }
+    return buildVersionPatchPromise;
+  }
+
   let prepareSeq = 0;
   async function recomputePreparedImages() {
     const seq = ++prepareSeq;
@@ -549,12 +616,13 @@ function initFlashUi() {
     }
 
     try {
+      const { activeIds, hasCustom } = syncBuildInfo();
+      const buildDate = todayIsoLocal();
+      const buildInfoSnapshot = state.buildInfo ? { ...state.buildInfo } : null;
+      const embedSnapshot = state.mode === "patched" && Boolean(state.embedBuildVersion);
       const patchDocs = [];
       if (state.mode === "patched") {
-        const orderedIds = canonicalOrderPatchIds(Array.from(state.selectedIds), {
-          includeNonSimulatable: true,
-        });
-        for (const id of orderedIds) {
+        for (const id of activeIds) {
           const doc = await fetchCatalogPatchJson(id);
           if (seq !== prepareSeq) return;
           patchDocs.push({ ...doc, id: doc.id || id });
@@ -563,16 +631,42 @@ function initFlashUi() {
           patchDocs.push(cp.doc);
         }
       }
+      let buildVersion = null;
+      if (
+        state.mode === "patched" &&
+        state.embedBuildVersion &&
+        state.stockMain &&
+        patchDocs.length > 0 &&
+        buildInfoSnapshot
+      ) {
+        const bvDoc = await fetchBuildVersionPatchJson();
+        if (seq !== prepareSeq) return;
+        buildVersion = {
+          patchDoc: bvDoc,
+          date: buildDate,
+          code: buildInfoSnapshot.code,
+          extendedCode: buildInfoSnapshot.extendedCode,
+          commit: buildInfoSnapshot.commitSuffix || "",
+          modIds: activeIds,
+          custom: hasCustom,
+        };
+      }
       const res = await prepareFlashingImages(
         {
           stockMain: state.stockMain,
           stockPanel: state.stockPanel,
           stockDsp: state.stockDsp,
         },
-        patchDocs
+        patchDocs,
+        { buildVersion }
       );
       if (seq !== prepareSeq) return;
-      state.prepared = res;
+      state.prepared = {
+        ...res,
+        buildDate,
+        buildInfo: buildInfoSnapshot,
+        embedBuildVersion: embedSnapshot,
+      };
     } catch (err) {
       if (seq !== prepareSeq) return;
       state.preparedError = err.message || String(err);
@@ -1198,6 +1292,10 @@ function initFlashUi() {
     state.mode = "patched";
     renderAllPreparation();
   });
+  $("chk-embed-build-version").addEventListener("change", (ev) => {
+    state.embedBuildVersion = Boolean(ev.target.checked);
+    renderAllPreparation();
+  });
 
   $("btn-add-custom-patch").addEventListener("click", () => $("custom-patch-input").click());
   $("custom-patch-input").addEventListener("change", async (ev) => {
@@ -1228,18 +1326,25 @@ function initFlashUi() {
     const board = state.prepared?.boards?.[state.target];
     if (!board) return;
     const ext = state.target === "dsp" ? "dat" : "bin";
-    const tag = state.buildInfo ? state.buildInfo.code : "stock";
+    const bi = state.prepared?.buildInfo || state.buildInfo;
+    const tag = bi ? bi.code : "stock";
     downloadBlob(board.bytes, `ft891-${state.target}-${tag}.${ext}`);
   });
 
   $("btn-download-manifest").addEventListener("click", () => {
     if (!state.prepared) return;
     const { activeIds, hasCustom } = syncBuildInfo();
+    const bi = state.prepared.buildInfo || state.buildInfo;
+    const buildDate = state.prepared.buildDate || todayIsoLocal();
     const shareUrl = buildShareUrl(globalThis.location.href, {
-      code: state.buildInfo?.code || "",
+      code: bi?.code || "",
       modIds: activeIds,
       target: state.target,
       experimental: false,
+      embedBuildVersion:
+        state.mode === "patched"
+          ? Boolean(state.prepared.embedBuildVersion ?? state.embedBuildVersion)
+          : null,
     });
     const boardsSummary = {};
     for (const [k, b] of Object.entries(state.prepared.boards)) {
@@ -1250,12 +1355,13 @@ function initFlashUi() {
         resultSha256: b.sha256,
         modified: b.modified,
         appliedPatches: b.appliedPatches,
+        ...(b.embeddedBuildVersion ? { embeddedBuildVersion: b.embeddedBuildVersion } : {}),
       };
     }
     const manifest = buildArtifactManifest({
-      code: state.buildInfo?.code || "V01-10",
-      extendedCode: state.buildInfo?.extendedCode || "V01-10",
-      date: todayIsoLocal(),
+      code: bi?.code || "V01-10",
+      extendedCode: bi?.extendedCode || "V01-10",
+      date: buildDate,
       commits: {
         "891flash": state.vendorMeta ? `${state.vendorMeta.repo}@${state.vendorMeta.ref}` : FLASH_891_REF,
       },
@@ -1264,7 +1370,7 @@ function initFlashUi() {
       boards: boardsSummary,
       shareUrl,
     });
-    const tag = state.buildInfo ? state.buildInfo.code : "stock";
+    const tag = bi ? bi.code : "stock";
     downloadBlob(
       new TextEncoder().encode(JSON.stringify(manifest, null, 2) + "\n"),
       `ft891-build-${tag}.manifest.json`,
@@ -1279,6 +1385,7 @@ function initFlashUi() {
       modIds: activeIds,
       target: state.target,
       experimental: state.experimentalEnabled,
+      embedBuildVersion: state.mode === "patched" ? Boolean(state.embedBuildVersion) : null,
     });
     try {
       await navigator.clipboard.writeText(url);

@@ -67,6 +67,21 @@ Stock:    ?;
 If non-catalog patches were included, `,custom` is appended to the mod list. When `VS;`
 returns `?;`, clients fall back to `VERAH065H;` / `ID0891;` to identify stock `01-10`.
 
+On-radio slot layout in `rwjblue/ft-891-patches` (`patches/build-version`, bundled in
+`sim/web/patches/build-version.patch.json`, 0 B RAM, 0 B FRAM):
+
+| Address | Size | Pad | Contents |
+| --- | --- | --- | --- |
+| `0x43000` | `10 B` | `0x20` | Menu `18-01 MAIN` (`DDD-MMMMMM`) |
+| `0x4300C` | `5 B` | — | Fixed `"MAIN:"` prefix for `0x71` Line 1 |
+| `0x43011` | `15 B` | `0x20` | `0x71` Version Info code (`DDD-MMMMMM+SSSS`) |
+| `0x43020` | `128 B` | `0x00` | NUL-terminated CAT `VS;` reply (max 127 ASCII bytes + NUL) |
+
+For stacks whose full comma-separated mod list would exceed the 127-byte `VS;` slot,
+`formatVsReply(..., { maxLen: 127 })` truncates the trailing mod names with `,...`
+(preserving `,custom` when present) while keeping `DDD-MMMMMM` intact; `parseVsReply()`
+automatically decodes `DDD-MMMMMM` to recover the complete mod list losslessly.
+
 ## 4. Append-only `bitIndex` registry
 
 Every entry in [`sim/web/catalog.js`](../sim/web/catalog.js) has a permanent `bitIndex`
