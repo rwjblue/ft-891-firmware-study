@@ -25,13 +25,55 @@ All five active ISTP interrupt slots (`INT4`–`INT8`) are mapped to their C64x+
 
 All 24 genuine TMS320C6745/C6747 peripheral register addresses referenced in DSP `02-05` (across INTC, EDMA3CC, PSC0/1, PLLC0, SYSCFG PINMUX/CFGCHIP, UART0, McASP0 + AFIFO, GPIO, ePWM1, Timer64P2, and SPI1) are cataloged with `manual` evidence in `data/map/DSP-02-05/registers.tsv`.
 
+### Executing Timer2 startup and INT4
+
+**The DSP link can open without a version request.** The [probe](#executing-the-command-table-initializer)
+runs the stock command-table and ring initializers, Timer2 setup
+(`0x11812d68`), the timer interrupt handler (`0x11812ae0`) and the
+[parser](#executing-the-uart0-command-parser) against the same RAM.
+It supplies one byte at the RX ring after setup and after each of the
+first ten handler entries. Both trials use the probe's `0xd2` poll to
+read the initialized value of [slot `0x52`](#what-reads-slot-0x52).
+
+| Task call | No version request | Version request after tick 3 |
+| --- | --- | --- |
+| After setup and ticks 1–2 | No reply | No reply |
+| After tick 3 | No reply | `0xf0` opens the link and returns `05 02` |
+| After ticks 4–9 | No reply | `32 00` each time |
+| After tick 10 | `32 00` | `32 00` |
+
+Setup programs Timer64P2, maps event `0x19` to INT4, enables CPU IER
+bit 4 and writes 10 to `dsp_boot_ready_countdown`. Every tick first writes
+bit 25 to EVTCLR0 and services the timer status register. The countdown
+continues even after an early version response. Tick 10 stores 1 in
+`dsp_link_ready` **before** the parser runs, even when it was already 1.
+No countdown tick reads the DMA completion counters.
+
+**Tick 11 starts the heartbeat and watchdog.** The handler alternates
+GPIO6/7 bit 24 set and clear writes, starting with set. It compares the
+TX completion count to the saved value, then does the same for RX. A
+changed count needs no action beyond saving it. An unchanged count causes
+an EDMA pending-register read, a clear write only if the corresponding
+bit is pending, then a transfer-enable and error-clear sequence regardless
+of that bit. TX uses bit 1, RX bit 0. The probe crosses all four progress
+patterns with all four pending masks over 16 more ticks per trial.
+
+**Boundary:** Both trials run with two register seeds. The check compares
+ordered peripheral reads and writes, non-stack stores, timer state, readiness
+before and after each parser call and the UART replies. The timer and EDMA
+registers are ordinary memory with supplied inputs: a write proves neither
+hardware acknowledgement nor successful DMA recovery. Like the [INT6
+check](#executing-the-uart0-interrupt-handler), this uses substitute return
+branches for scheduling, not real interrupt delivery. Tick counts do not
+establish elapsed time or the order of events on a radio.
+
 ## MAIN ↔ DSP UART0 protocol & parameter register bank (`uart-link.tsv`)
 
 `dsp_uart0_setup` (`0x11817200`) configures UART0 (`0x01c42000`) for 8N1 (`LCR = 3`, divisor `0x012c` = 300) with 32-byte circular TX (`0x11833222`) and RX (`0x11833248`) buffers.
 
 `dsp_uart0_cmd_task` (`0x1180eb20`) drives a 3-state byte parser (`dsp_cmd_parser_state` `0x11832008`) backed by a **128-entry `uint16_t` register bank** at **`dsp_reg_table` (`0x1183200c`)** indexed directly by **`opcode & 0x7f`** (`address = 0x1183200c + 2 * (opcode & 0x7f)`), gated by a 128-entry write-enable mask **`dsp_reg_valid_mask` (`0x1183210c`)** initialized by `dsp_cmd_table_init` (`0x1180ef84`).
 
-The following applies once the link is ready. See the [parser check](#executing-the-uart0-command-parser) for the startup gate.
+The following applies once the link is ready. Either the [version request](#executing-the-uart0-command-parser) or the [tenth timer tick](#executing-timer2-startup-and-int4) can open the link.
 
 - **1-byte polls (`opcode >= 0x80`):**
   - `0xf0`: sets `dsp_link_ready` (`0x1183220c = 1`) and replies `[0x05, 0x02]` (DSP version `02-05`).

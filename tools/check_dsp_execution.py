@@ -1,4 +1,4 @@
-"""Check isolated C674x UART routines, command mask, CW edges and RX cache invalidation.
+"""Check isolated C674x UART and timer routines, command mask, CW edges and RX cache.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -111,6 +111,104 @@ def check_replies(actual):
         raise ValueError(
             "unexpected UART0 reply queue, port writes or incomplete result"
         )
+
+
+def timer_trial(seed, early):
+    """Setup, ten countdown ticks and all sixteen watchdog input pairs."""
+    timer, watch = 0x01F0C000, 0x11835E48
+    status, mux = timer + 0x44, 0x01800104
+    last_rx, last_tx, countdown, toggle = (watch + i for i in (4, 8, 12, 16))
+    rx = tx = heartbeat = 0
+
+    def read(address, value):
+        return struct.pack("<II", address, value)
+
+    def write(address, value):
+        return struct.pack("<II", address | 1 << 31, value)
+
+    def record(events, step):
+        # Ready before the task is distinct from ready after its version poll.
+        ready = step >= 10 or (early and step > 3)
+        state = struct.pack("<5IH", 0, rx, tx, max(10 - step, 0), heartbeat, ready)
+        if step <= 10:
+            version = early and step == 3
+            reply = (5, 2) if version else (0x32, 0) if ready else ()
+            ports = b"".join(bytes((4, 3, 0, byte, 4, 1)) for byte in reply)
+            state += struct.pack("<HB", ready or version, len(ports)) + ports
+        return bytes([len(events)]) + events + state
+
+    # Timer mode and period, event routing, interrupt and counter setup.
+    tcr, tgcr = timer + 0x20, timer + 0x24
+    reset = seed & ~0xF
+    setup = (
+        write(tcr, 0)
+        + write(timer + 0x10, 0)
+        + write(timer + 0x14, 0)
+        + read(tgcr, seed)
+        + write(tgcr, reset)
+        + read(tgcr, reset)
+        + write(tgcr, reset | 0x13)
+        + write(timer + 0x18, 0x02000000)
+        + write(timer + 0x1C, 0)
+        + read(mux, 0x123456F8)
+        + write(mux, 0x12345699)
+        + read(status, seed)
+        + write(status, seed | 1)
+        + read(tcr, 0)
+        + write(tcr, 0)
+        + read(tcr, 0)
+        + write(tcr, 0x80)
+        + write(countdown, 10)
+        + write(last_tx, 0)
+        + write(toggle, 0)
+        + write(last_rx, 0)
+        + write(watch, 0)
+    )
+    yield record(setup, 0)
+    acknowledge = (
+        write(0x01800040, 1 << 25) + read(status, 0x50703) * 2 + write(status, 0x50703)
+    )
+    for step in range(1, 11):
+        events = acknowledge + write(countdown, 10 - step)
+        if step == 10:
+            events += struct.pack("<IH", 0x1183220C | 1 << 31, 1)  # Ready halfword
+        yield record(events, step)
+
+    for case in range(16):
+        stalled, pending = divmod(case, 4)
+        heartbeat ^= 1
+        gpio = 0x01E26090 if heartbeat else 0x01E26094
+        events = acknowledge + write(toggle, heartbeat) + write(gpio, 1 << 24)
+        errors = 0x40
+        for bit in (2, 1):  # TX before RX, even if both stalled.
+            if stalled & bit:
+                events += read(0x01C02268, 0x80 | pending)
+                if pending & bit:
+                    events += write(0x01C02270, bit)
+                events += write(0x01C02240, bit) + read(0x01C00308, errors)
+                errors |= bit
+                events += write(0x01C00308, errors)
+            elif bit == 2:
+                tx += 5
+            else:
+                rx += 3
+            events += write(last_tx, tx) if bit == 2 else write(last_rx, rx)
+        yield record(events, 11 + case)
+
+
+def check_timers(actual):
+    offset = 0
+    for seed in (0, 0x5A5A5A5A):
+        for early in (False, True):
+            for step, expected in enumerate(timer_trial(seed, early)):
+                end = offset + len(expected)
+                if actual[offset:end] != expected:
+                    raise ValueError(
+                        f"unexpected INT4 result at step {step} (seed {seed}, early version: {early})"
+                    )
+                offset = end
+    if offset != len(actual):
+        raise ValueError("unexpected trailing INT4 data")
 
 
 def interrupt_trial(change_default):
@@ -330,6 +428,7 @@ def check(image):
         result = work / "result"
         commands = work / "commands"
         interrupts = work / "interrupts"
+        timers = work / "timers"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -360,6 +459,7 @@ def check(image):
                 result,
                 commands,
                 interrupts,
+                timers,
                 "-deleteProject",
             ],
             env=env,
@@ -369,7 +469,7 @@ def check(image):
             check=True,
         )
         # Headless may return zero after a script exception.
-        if not all(path.is_file() for path in (result, commands, interrupts)):
+        if not all(path.is_file() for path in (result, commands, interrupts, timers)):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
         # 128 enables, two ring records, eight key records, mode trials, RX and TX.
@@ -385,6 +485,7 @@ def check(image):
         enabled = compare_masks(data[:128], model_mask(work))
         check_commands(commands.read_bytes(), data[:128])
         check_interrupts(interrupts.read_bytes())
+        check_timers(timers.read_bytes())
         return enabled
 
 
@@ -401,6 +502,9 @@ def main():
     )
     print(
         "DSP 02-05 0x1180f454: 256 IIR inputs, full RX, 0x52 default/store and queued replies match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11812d68/0x11812ae0: Timer2 setup, link gate and 16 watchdog cases match (2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

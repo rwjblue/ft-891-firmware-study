@@ -69,7 +69,7 @@ address	size	kind	name	evidence	source	note
 0x118320ee	2	ram	dsp_reg_nb_cfg	stock-binary	docs/dsp.md	Opcode 0x71 register: Noise Blanker enable/width config.
 0x118320f0	2	ram	dsp_reg_nb_level	stock-binary	docs/dsp.md	Opcode 0x72 register: Noise Blanker level.
 0x1183210c	256	ram	dsp_reg_valid_mask	cpu	tools/check_dsp_execution.py	53 of 128 slots enabled. Reversing permissions on 0x52 and 0x49 reverses stores but not ACKs.
-0x1183220c	2	ram	dsp_link_ready	cpu	tools/check_dsp_execution.py	With the flag clear, only 0xf0 opens the link and replies. Isolated parser run, no startup countdown.
+0x1183220c	2	ram	dsp_link_ready	cpu	tools/check_dsp_execution.py	With the flag clear only 0xf0 opens the link and replies. Independently, tick 10 of INT4 sets this flag. The next poll works without a version exchange.
 0x11833218	2	ram	dsp_uart0_ier_shadow	cpu	tools/check_dsp_execution.py	Starts at 1. The blocked version reply sets 3 (RX and TX); the last interrupt-driven drain restores 1 (RX only).
 0x1183321a	2	ram	dsp_uart0_tx_head	stock-binary	docs/dsp.md	UART0 TX ring buffer read index (0..31).
 0x1183321c	2	ram	dsp_uart0_tx_tail	stock-binary	docs/dsp.md	UART0 TX ring buffer write index (0..31).
