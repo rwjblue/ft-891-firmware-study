@@ -1,6 +1,6 @@
 # DSP 02-05 firmware architecture, peripherals and UART0 protocol
 
-The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM image `AH065_V0205.bin`, SHA-256 `158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba`) runs on a **Texas Instruments TMS320C674x** (TMS320C6745/C6747 peripheral map) DSP loaded into internal L2 SRAM at `0x11800000`–`0x1183ffff`. Every firmware finding below is `stock-binary` verified against the decoded L2 image and TI hardware documentation (`manual`); **none of the DSP routines below have been modified or bench-tested on a physical radio (`bench`)**.
+The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM image `AH065_V0205.bin`, SHA-256 `158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba`) runs on a **Texas Instruments TMS320C674x** (TMS320C6745/C6747 peripheral map) DSP loaded into internal L2 SRAM at `0x11800000`–`0x1183ffff`. Unless marked `cpu`, the firmware findings below are `stock-binary` verified against the decoded L2 image and TI hardware documentation (`manual`); **none of the DSP routines below have been modified or bench-tested on a physical radio (`bench`)**.
 
 ## Boot, C runtime and main loop (`data/map/DSP-02-05/runtime.tsv`)
 
@@ -41,7 +41,23 @@ All 24 genuine TMS320C6745/C6747 peripheral register addresses referenced in DSP
 - **Resolution of open MAIN → DSP opcodes from [MAIN DSP protocol](main-dsp-protocol.md):**
   - **`0x3d` (`dsp_reg_agc_atten`, `0x11832086`):** Write-enabled and read directly inside `dsp_agc_update` (`0x11807a48`) alongside `0x3c` (`dsp_reg_agc_enable`) and `0x3e` (`dsp_reg_band_gain`), converting `(val - 0xff)` through `c6xabi_pow10f` (`0x118151ac`).
   - **`0x39`, `0x3a`, `0x3f`, `0x49`:** Cleared (`0`) in `dsp_reg_valid_mask` (`0x1183210c`) — DSP `02-05` sends `0x06` ACK and ignores their payloads.
-  - **`0x52` (`dsp_reg_cmd_52`, `0x118320b0`):** Write-enabled (`1`) in `dsp_reg_valid_mask` (`0x1183210c`); consumer routine still to be traced.
+  - **`0x52` (`dsp_reg_cmd_52`, `0x118320b0`):** Write-enabled (`1`) in `dsp_reg_valid_mask` (`0x1183210c`); see [what reads the slot](#what-reads-slot-0x52).
+
+### What reads slot 0x52?
+
+[MAIN sends it at startup](main-dsp-protocol.md#startup-command-0x52),
+and the [executed initializer](#executing-the-command-table-initializer)
+enables writes at mask address `0x118321b0`. Neither observation identifies
+an audio or control function for the value.
+
+The static UART path can address this word through a generic poll
+(`0xd2`); that is a possible readback, not an observed MAIN request.
+The six indexed calls to the TX EQ helper (`0x118110b0`) cover slots
+`0x5c`–`0x64`, not `0x52`. No direct reference to either byte at
+`0x118320b0`–`0x118320b1` appears in the DSP 02-05 reference index.
+That index also misses known consumers of `0x55` such as the passband
+update at `0x11813164`. **No processing consumer found** does not mean
+that the DSP ignores the command.
 
 ### Executing the command-table initializer
 

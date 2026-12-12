@@ -2,9 +2,24 @@
 name = "Stock FT-891 cold-boot, VFO, menu, CAT, PTT TX, and power-cycle"
 
 [[step]]
+action = "snapshot_dsp"
+name = "cold_reset"
+
+[[step]]
 label = "cold boot to operating screen"
 action = "boot"
 timeout_ms = 4500
+
+[[step]]
+label = "one startup command with the full argument"
+action = "assert_dsp_commands"
+since = "cold_reset"
+ops = [0x52]
+equals = [[0x52, 0x0032]]
+
+[[step]]
+action = "snapshot_dsp"
+name = "operating"
 
 [[step]]
 label = "verify DSP 02-05 link ready and initial RX mode"
@@ -157,12 +172,30 @@ addr = 0xff23fc
 equals = 0
 
 [[step]]
+label = "no startup command during operating changes"
+action = "assert_dsp_commands"
+since = "operating"
+ops = [0x52]
+equals = []
+
+[[step]]
 label = "power-cycle preserving FRAM and verify 14.074 MHz persists"
 action = "power_cycle"
 
 [[step]]
+action = "snapshot_dsp"
+name = "warm_reset"
+
+[[step]]
 action = "boot"
 timeout_ms = 4500
+
+[[step]]
+label = "one startup command with the full argument"
+action = "assert_dsp_commands"
+since = "warm_reset"
+ops = [0x52]
+equals = [[0x52, 0x0032]]
 
 [[step]]
 action = "assert_cat"
