@@ -1,12 +1,58 @@
+import { runInNewContext } from "node:vm";
 import { expect, test } from "bun:test";
 import { guides, renderGuide } from "../tools/build_web_guides.mjs";
+
+test("all pages load the site preference before styles, independently of the LCD", async () => {
+  for (const page of ["index", "mods", "simulator", "flash"]) {
+    const html = await Bun.file(`sim/web/${page}.html`).text();
+    const script = html.indexOf('<script src="./site_theme.js"></script>');
+    expect(script).toBeGreaterThan(0);
+    expect(script).toBeLessThan(html.indexOf('href="./style.css"'));
+  }
+});
+
+test("the theme works before paint and without browser storage", async () => {
+  const script = await Bun.file("sim/web/site_theme.js").text();
+  const values = new Map();
+  const storage = {
+    getItem: key => values.get(key),
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  };
+  function visit(localStorage) {
+    const style = {};
+    const picker = { add() {}, setAttribute() {}, addEventListener(_, fn) { this.change = fn; } };
+    const document = {
+      documentElement: { style },
+      addEventListener(_, fn) { this.ready = fn; },
+      createElement: () => picker,
+      querySelector: () => ({ append() {} }),
+    };
+    runInNewContext(script, { document, localStorage, Option: class {} });
+    const initial = style.colorScheme || "system";
+    document.ready();
+    expect(picker.value).toBe(initial);
+    return { initial, choose(value) {
+      picker.value = value;
+      picker.change();
+      expect(style.colorScheme || "system").toBe(value);
+    } };
+  }
+  visit(storage).choose("dark");
+  expect(visit(storage).initial).toBe("dark");
+  visit(storage).choose("system");
+  expect(values.size).toBe(0);
+  visit(undefined).choose("light");
+  expect(visit(undefined).initial).toBe("system");
+});
 
 for (const slug of Object.keys(guides)) {
   test(`${slug} works without scripts and has a Pages build trigger`, async () => {
     const source = `docs/${slug}.md`;
     const html = renderGuide(slug, await Bun.file(source).text());
     expect(html).toContain("<h1 ");
-    expect(html).not.toContain("<script");
+    expect(html.match(/<script[^>]*>/g)).toEqual(['<script src="./site_theme.js">']);
+    expect(html.split("<article>")[1]).not.toContain("<script");
     expect(html).not.toMatch(/href="(?:\.\.?\/)?[^":]+\.md(?:#|")/);
     expect(await Bun.file(".github/workflows/pages.yml").text()).toContain(source);
   });
