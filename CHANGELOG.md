@@ -36,6 +36,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Fixed
 
+- Keep verified DSP firmware when reloading MAIN and PANEL. Report browser storage failures and offer an optional private firmware ZIP for re-download, separate from radio backup history.
 - Make the virtual DSP acknowledge but ignore writes to disabled slots. The command log still shows attempted writes; the TUI no longer presents an ignored AGC argument as an active mode.
 - Distinguish requested CAT mode, BFO selection and DSP command codes. Check AUTO frequency boundaries, fixed settings, RTTY polarity and AM/FM widths on stock MAIN and PANEL.
 - Disambiguate compact DSP packet headers in the study’s pinned Ghidra build. A fresh DSP 02-05 export now lifts all 277 discovered functions without a truncation marker.

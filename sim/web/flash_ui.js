@@ -29,11 +29,14 @@ import {
 import { createZipArchive, decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import {
   clearCachedFirmware,
+  deleteFirmwareZip,
   deleteFramBackup,
   listFramBackups,
   loadCachedFirmware,
+  loadFirmwareZip,
   markFramBackupDownloaded,
   saveCachedFirmware,
+  saveFirmwareZip,
   saveFramBackup,
 } from "./fw_cache.js";
 import {
@@ -1471,6 +1474,35 @@ function initFlashUi() {
     return { activeIds, hasCustom };
   }
 
+  let savedZip = null;
+  let zipBusy = false;
+
+  async function refreshSavedZip() {
+    savedZip = await loadFirmwareZip();
+    $("saved-zip").classList.toggle("hidden", !savedZip);
+    if (savedZip) {
+      $("download-saved-zip").disabled = Boolean(savedZip.corrupt);
+      $("saved-zip-info").textContent = savedZip.corrupt
+        ? "The saved ZIP failed its integrity check. Delete it and prepare a new copy."
+        : `Saved separately: ${savedZip.filename} · ${new Date(savedZip.savedAt).toLocaleString()}. ` +
+          (savedZip.simulatorOnly ? "Quick Tune: simulator only. Do not install on a radio. " : "") +
+          "Downloading this file won’t change your selection. Delete it to save a different ZIP.";
+    }
+    renderBundleSummaryHint();
+  }
+
+  $("download-saved-zip").addEventListener("click", () => {
+    if (savedZip?.bytes) downloadBlob(savedZip.bytes, savedZip.filename, "application/zip");
+  });
+  $("delete-saved-zip").addEventListener("click", async () => {
+    if (!savedZip || zipBusy || !confirm("Delete the saved firmware ZIP from this browser?")) return;
+    zipBusy = true;
+    const deleted = await deleteFirmwareZip(savedZip.sha256);
+    $("zip-storage").textContent = deleted ? "Saved ZIP deleted." : "Could not delete that ZIP. Check browser storage and try again.";
+    zipBusy = false;
+    await refreshSavedZip();
+  });
+
   function renderBundleSummaryHint() {
     const hintEl = $("bundle-summary-hint");
     const dlBtn = $("btn-download-bundle");
@@ -1482,6 +1514,9 @@ function initFlashUi() {
     const reqBoards = state.lastPlan?.requiredBoards || [];
     const missingReq = reqBoards.filter((b) => !boardsReady.includes(b));
 
+    const canKeep = hasAnyBoard && !hasBackup && !missingReq.length && !savedZip && !zipBusy;
+    $("keep-zip-option").classList.toggle("hidden", !canKeep);
+    if (!canKeep) $("keep-zip").checked = false;
     dlBtn.disabled = !(hasAnyBoard || hasBackup);
     if (!hasAnyBoard && !hasBackup) {
       dlBtn.textContent = "Download ZIP";
@@ -1590,6 +1625,8 @@ function initFlashUi() {
   let prepareSeq = 0;
   async function recomputePreparedImages() {
     const seq = ++prepareSeq;
+    $("keep-zip").checked = false;
+    if (!zipBusy) $("zip-storage").textContent = "";
     state.prepared = null;
     state.preparedError = "";
 
@@ -1743,8 +1780,13 @@ function initFlashUi() {
 
   // ── Firmware File Loading ──────────────────────────────────────────────────
 
+  let firmwareSeq = 0;
   async function handleFirmwareFiles(fileList) {
+    const seq = ++firmwareSeq;
+    // Apply a batch only after every recognized file has passed verification.
+    const pending = {};
     const errEl = $("fw-error");
+    $("fw-storage").textContent = "";
     errEl.classList.add("hidden");
     try {
       for (const file of Array.from(fileList || [])) {
@@ -1752,24 +1794,16 @@ function initFlashUi() {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (lower.endsWith(".zip")) {
           const ext = await extractYaesuFirmwareZip(bytes);
-          state.stockMain = ext.mainBytes;
-          state.stockPanel = ext.panelBytes;
-          state.stockMainName = ext.mainName;
-          state.stockPanelName = ext.panelName;
+          pending.stockMain = ext.mainBytes;
+          pending.stockPanel = ext.panelBytes;
+          pending.stockMainName = ext.mainName;
+          pending.stockPanelName = ext.panelName;
           if (ext.dspVerified && ext.dspBytes) {
-            state.stockDsp = ext.dspBytes;
-            state.stockDspName = ext.dspName;
+            pending.stockDsp = ext.dspBytes;
+            pending.stockDspName = ext.dspName;
           }
-          await saveCachedFirmware({
-            mainBytes: state.stockMain,
-            panelBytes: state.stockPanel,
-            mainName: state.stockMainName,
-            panelName: state.stockPanelName,
-            dspBytes: state.stockDsp,
-            dspName: state.stockDspName,
-          });
           appendLog(
-            `Loaded Yaesu ZIP: ${ext.mainName}, ${ext.panelName}` +
+            `Verified Yaesu ZIP: ${ext.mainName}, ${ext.panelName}` +
               (ext.dspVerified ? `, ${ext.dspName}` : ""),
             "ok"
           );
@@ -1778,47 +1812,49 @@ function initFlashUi() {
           if (bytes.length !== STOCK_FINGERPRINTS.dsp.size || hash !== STOCK_FINGERPRINTS.dsp.sha256) {
             throw new Error(`${file.name}: does not match stock DSP 02-05 SHA-256`);
           }
-          state.stockDsp = bytes;
-          state.stockDspName = file.name;
-          if (state.stockMain && state.stockPanel) {
-            await saveCachedFirmware({
-              mainBytes: state.stockMain,
-              panelBytes: state.stockPanel,
-              mainName: state.stockMainName,
-              panelName: state.stockPanelName,
-              dspBytes: state.stockDsp,
-              dspName: state.stockDspName,
-            });
-          }
-          appendLog(`Loaded verified DSP 02-05 (${file.name})`, "ok");
+          pending.stockDsp = bytes;
+          pending.stockDspName = file.name;
+          appendLog(`Verified DSP 02-05 (${file.name})`, "ok");
         } else if (lower.endsWith(".sfl") || lower.endsWith(".bin")) {
           const decoded = decodeFirmwareFile(bytes, file.name).bytes;
           const hash = await sha256Hex(decoded);
           if (hash === STOCK_FINGERPRINTS.main.sha256) {
-            state.stockMain = decoded;
-            state.stockMainName = file.name;
+            pending.stockMain = decoded;
+            pending.stockMainName = file.name;
           } else if (hash === STOCK_FINGERPRINTS.panel.sha256) {
-            state.stockPanel = decoded;
-            state.stockPanelName = file.name;
+            pending.stockPanel = decoded;
+            pending.stockPanelName = file.name;
           } else {
             throw new Error(`${file.name}: SHA-256 does not match stock MAIN 01-10 or PANEL 01-01`);
           }
-          if (state.stockMain && state.stockPanel) {
-            await saveCachedFirmware({
-              mainBytes: state.stockMain,
-              panelBytes: state.stockPanel,
-              mainName: state.stockMainName,
-              panelName: state.stockPanelName,
-              dspBytes: state.stockDsp,
-              dspName: state.stockDspName,
-            });
-          }
-          appendLog(`Loaded verified ${file.name}`, "ok");
+          appendLog(`Verified ${file.name}`, "ok");
         }
       }
+      if (seq !== firmwareSeq || state.activeOp || !Object.keys(pending).length) return;
+      Object.assign(state, pending);
       renderFirmwarePills();
       recomputePreparedImages();
+      const status = $("fw-storage");
+      if (!state.stockMain || !state.stockPanel) {
+        status.textContent = "In this tab only. Load both MAIN and PANEL to save stock files.";
+        return;
+      }
+      status.textContent = "Saving stock files in this browser…";
+      const saved = await saveCachedFirmware({
+        mainBytes: state.stockMain,
+        panelBytes: state.stockPanel,
+        mainName: state.stockMainName,
+        panelName: state.stockPanelName,
+        dspBytes: state.stockDsp,
+        dspName: state.stockDspName,
+      });
+      if (seq === firmwareSeq) {
+        status.textContent = saved
+          ? "Stock files saved for both tools in this browser."
+          : "Could not save stock files. Keep the originals for your next visit.";
+      }
     } catch (err) {
+      if (seq !== firmwareSeq) return;
       errEl.textContent = err.message || String(err);
       errEl.classList.remove("hidden");
     }
@@ -1826,8 +1862,11 @@ function initFlashUi() {
 
   // ── Step 0 FRAM Backup UI ──────────────────────────────────────────────────
 
+  let historySeq = 0;
   async function renderFramBackups() {
+    const seq = ++historySeq;
     const persisted = await listFramBackups();
+    if (seq !== historySeq) return;
     const persistedIds = new Set(persisted.map((r) => r.id));
     const backups = [
       ...state.memoryFramBackups.filter((r) => !persistedIds.has(r.id)),
@@ -1862,7 +1901,7 @@ function initFlashUi() {
       badge.title = "Only one pass available — capture a full 2-pass backup before flashing";
       badge.className = "fw-pill";
     } else {
-      badge.textContent = `${backups.length} Saved in History (Select or Capture)`;
+      badge.textContent = `${backups.length} in history · none selected`;
       badge.title = "Capture a fresh backup for this radio, or explicitly select a matching saved backup below";
       badge.className = "fw-pill";
     }
@@ -1904,7 +1943,7 @@ function initFlashUi() {
       const useBtn = document.createElement("button");
       useBtn.type = "button";
       useBtn.className = isSelected ? "btn btn-secondary btn-sm" : "btn btn-ghost btn-sm";
-      useBtn.textContent = isSelected ? "In Bundle ✓" : "Use for Bundle";
+      useBtn.textContent = isSelected ? "In ZIP ✓" : "Include in ZIP";
       useBtn.title = isSelected
         ? "Click to exclude this backup from the Bundle ZIP"
         : "Include this radio's backup in the Bundle ZIP (confirm it matches this radio)";
@@ -1951,10 +1990,12 @@ function initFlashUi() {
       delBtn.className = "btn btn-ghost btn-sm";
       delBtn.textContent = "Delete";
       delBtn.addEventListener("click", async () => {
+        if (!confirm(`Delete the ${dateStr} backup from this browser? Make sure you have both reads offline.`)) return;
         if (rec.sessionOnly) {
           state.memoryFramBackups = state.memoryFramBackups.filter((r) => r.id !== rec.id);
-        } else {
-          await deleteFramBackup(rec.id);
+        } else if (!(await deleteFramBackup(rec.id))) {
+          $("fram-status-msg").textContent = "Could not delete this backup. Check browser storage and try again.";
+          return;
         }
         if (state.selectedBackupId === rec.id) {
           state.selectedBackupId = "";
@@ -1972,6 +2013,9 @@ function initFlashUi() {
   function setSelectedPort(nextPort) {
     if (nextPort !== state.port) {
       state.port = nextPort;
+      state.selectedBackupId = "";
+      state.selectedBackup = null;
+      renderFramBackups();
       // Reset device-scoped inspection, completions, and live confirmations whenever the port changes.
       state.radioVersions = null;
       state.boardWriteStatus = { main: null, panel: null, dsp: null };
@@ -2621,7 +2665,9 @@ function initFlashUi() {
 
   $("btn-fw-clear").addEventListener("click", async () => {
     if (state.activeOp) return;
-    await clearCachedFirmware();
+    const seq = ++firmwareSeq;
+    $("fw-error").classList.add("hidden");
+    $("fw-storage").textContent = "Forgetting stock files…";
     state.stockMain = null;
     state.stockPanel = null;
     state.stockDsp = null;
@@ -2630,6 +2676,12 @@ function initFlashUi() {
     state.stockDspName = "";
     renderFirmwarePills();
     recomputePreparedImages();
+    const cleared = await clearCachedFirmware();
+    if (seq !== firmwareSeq) return;
+    $("fw-storage").textContent = cleared
+      ? "Stock files forgotten. Radio backups and saved ZIPs are separate."
+      : "Cleared from this tab only. Could not delete saved stock files. Check browser permissions and retry.";
+    $("btn-fw-clear").classList.toggle("hidden", cleared);
   });
 
   $("flash-mode-stock").addEventListener("click", () => {
@@ -2785,7 +2837,22 @@ function initFlashUi() {
         : manifest.bundleKind === "firmware-only"
           ? "ft891-firmware"
           : "ft891-bundle";
-    downloadBlob(zipBytes, `${prefix}-${tag}-${ymd}.zip`, "application/zip");
+    const filename = `${prefix}-${tag}-${ymd}.zip`;
+    downloadBlob(zipBytes, filename, "application/zip");
+    if ($("keep-zip").checked && !includedBackup && manifest.bundleKind === "firmware-only" && !zipBusy) {
+      zipBusy = true;
+      renderBundleSummaryHint();
+      $("zip-storage").textContent = "Saving a private copy…";
+      try {
+        const saved = await saveFirmwareZip({
+          bytes: zipBytes, filename, simulatorOnly: activeIds.includes("quick-tune"),
+        });
+        $("zip-storage").textContent = saved ? "" : "Could not save a copy in this browser. Check your download.";
+      } finally {
+        zipBusy = false;
+        await refreshSavedZip();
+      }
+    }
     if (includedBackup) {
       if (includedBackup.sessionOnly) {
         includedBackup.downloaded = true;
@@ -2975,9 +3042,12 @@ function initFlashUi() {
     renderPortStatus();
     renderFramBackups();
 
+    refreshSavedZip();
+
     // Load cached stock firmware (shared with simulator.html)
     const cached = await loadCachedFirmware();
-    if (cached) {
+    if (cached && firmwareSeq === 0 && !state.activeOp) {
+      $("fw-storage").textContent = "Verified stock files loaded from this browser.";
       state.stockMain = cached.mainBytes;
       state.stockPanel = cached.panelBytes;
       state.stockDsp = cached.dspBytes || null;
