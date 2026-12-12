@@ -2,7 +2,7 @@ address	size	kind	name	evidence	source	note
 0x118080a8		code	dsp_smeter_update	stock-binary	docs/dsp.md	Computes RX S-meter value into dsp_reg_smeter (0x1183204e) when MAIN polls opcode 0xa1.
 0x11809f80		code	dsp_tx_proc_meter_update	stock-binary	docs/dsp.md	Computes TX speech-processor COMP meter into dsp_reg_tx_comp_meter (0x11832056) when MAIN polls opcode 0xa5.
 0x1180eb20		code	dsp_uart0_cmd_task	cpu	tools/check_dsp_execution.py	One RX pop per call. Tested link-up, every write/poll pair, meter dispatch with supplied values and idle 0xc7 notifications. No ISR or meter computation.
-0x1180ef84		code	dsp_cmd_table_init	cpu	tools/check_dsp_execution.py	Isolated C674x schedule: clears 538 bytes through 0x11832221 using dsp_memset and enables 53 of 128 slots. No UART parser, startup or interrupts in this run.
+0x1180ef84		code	dsp_cmd_table_init	cpu	tools/check_dsp_execution.py	Clears 538 bytes through 0x11832221 using dsp_memset, enables 53 of 128 slots and initializes slot 0x52 to 0x0032 before any UART input.
 0x1180f100		code	dsp_uart0_tx_drain	cpu	tools/check_dsp_execution.py	With two bytes queued, a blocked call sends neither; each ready call writes one in FIFO order. The last clears busy and restores receive-only interrupts.
 0x1180f1e0		code	dsp_uart0_init	stock-binary	docs/dsp.md	Enables PSC0 LPSC 9, routes PINMUX3, and configures UART0 (0x01c42000) for 8N1 with divisor 0x012c.
 0x1180f254		code	dsp_uart0_ring_init	cpu	tools/check_dsp_execution.py	Two calls to dsp_memset fill both 32-byte rings with 0x5a. Indices, counts and TX busy start at zero; IER byte and shadow are 1. Isolated schedule, no interrupts.
@@ -43,7 +43,7 @@ address	size	kind	name	evidence	source	note
 0x118320a2	2	ram	dsp_reg_contour_level	stock-binary	docs/dsp.md	Opcode 0x4b register: Contour filter level.
 0x118320a4	2	ram	dsp_reg_contour_width	stock-binary	docs/dsp.md	Opcode 0x4c register: Contour filter width.
 0x118320ae	2	ram	dsp_reg_tx_mode	stock-binary	docs/dsp.md	Opcode 0x51 register: TX operating mode code.
-0x118320b0	2	ram	dsp_reg_cmd_52	cpu	tools/check_dsp_execution.py	Write 0x0032 stores the startup value. A probe-supplied 0xd2 poll reads it back. No processing consumer identified.
+0x118320b0	2	ram	dsp_reg_cmd_52	cpu	tools/check_dsp_execution.py	Initializer sets 0x0032. The parser stores the same word on the startup write even if unchanged. Probe poll 0xd2 reads it back. No processing consumer identified.
 0x118320b6	2	ram	dsp_reg_tx_passband	stock-binary	docs/dsp.md	Opcode 0x55 register: TX passband selector.
 0x118320b8	2	ram	dsp_reg_tx_proc_level	stock-binary	docs/dsp.md	Opcode 0x56 register: TX speech processor level.
 0x118320ba	2	ram	dsp_reg_fm_tx_ctcss	stock-binary	docs/dsp.md	Opcode 0x57 register: FM TX CTCSS subtone selector read by dsp_fm_tx_ctcss_gen (0x11816014).
@@ -70,13 +70,13 @@ address	size	kind	name	evidence	source	note
 0x118320f0	2	ram	dsp_reg_nb_level	stock-binary	docs/dsp.md	Opcode 0x72 register: Noise Blanker level.
 0x1183210c	256	ram	dsp_reg_valid_mask	cpu	tools/check_dsp_execution.py	53 of 128 slots enabled. Reversing permissions on 0x52 and 0x49 reverses stores but not ACKs.
 0x1183220c	2	ram	dsp_link_ready	cpu	tools/check_dsp_execution.py	With the flag clear, only 0xf0 opens the link and replies. Isolated parser run, no startup countdown.
-0x11833218	2	ram	dsp_uart0_ier_shadow	stock-binary	docs/dsp.md	Shadow copy of io_uart0_ier (1=RX only, 3=RX+TX).
+0x11833218	2	ram	dsp_uart0_ier_shadow	cpu	tools/check_dsp_execution.py	Starts at 1. The blocked version reply sets 3 (RX and TX); the last interrupt-driven drain restores 1 (RX only).
 0x1183321a	2	ram	dsp_uart0_tx_head	stock-binary	docs/dsp.md	UART0 TX ring buffer read index (0..31).
 0x1183321c	2	ram	dsp_uart0_tx_tail	stock-binary	docs/dsp.md	UART0 TX ring buffer write index (0..31).
 0x1183321e	2	ram	dsp_uart0_tx_count	stock-binary	docs/dsp.md	Number of bytes queued in dsp_uart0_tx_buf.
-0x11833220	2	ram	dsp_uart0_tx_busy	stock-binary	docs/dsp.md	Nonzero while UART0 TX interrupt draining is active.
+0x11833220	2	ram	dsp_uart0_tx_busy	cpu	tools/check_dsp_execution.py	Set to 1 when a blocked reply queues. Remains set through partial drains and clears after the last byte.
 0x11833222	32	ram	dsp_uart0_tx_buf	stock-binary	docs/dsp.md	32-byte circular UART0 TX buffer (filled with 0x5a at init).
 0x11833242	2	ram	dsp_uart0_rx_head	stock-binary	docs/dsp.md	UART0 RX ring buffer read index (0..31).
-0x11833244	2	ram	dsp_uart0_rx_tail	stock-binary	docs/dsp.md	UART0 RX ring buffer write index (0..31).
-0x11833246	2	ram	dsp_uart0_rx_count	stock-binary	docs/dsp.md	Number of unread bytes queued in dsp_uart0_rx_buf.
-0x11833248	32	ram	dsp_uart0_rx_buf	stock-binary	docs/dsp.md	32-byte circular UART0 RX buffer (filled with 0x5a at init).
+0x11833244	2	ram	dsp_uart0_rx_tail	cpu	tools/check_dsp_execution.py	INT6 advances the RX write index modulo 32 for both receive causes, including when the ring is full.
+0x11833246	2	ram	dsp_uart0_rx_count	cpu	tools/check_dsp_execution.py	INT6 increments this count even from 32 to 33 after a forced backlog. A successful RX pop decrements it.
+0x11833248	32	ram	dsp_uart0_rx_buf	cpu	tools/check_dsp_execution.py	INT6 stores each RBR byte at the old tail. With head and tail 0 and 32 bytes queued, the next arrival overwrites slot 0 without advancing the head.

@@ -113,6 +113,99 @@ def check_replies(actual):
         )
 
 
+def interrupt_trial(change_default):
+    """Ring block, slot 0x52, touched slot and ordered I/O at each boundary."""
+    tx = bytearray([0x5A]) * 32
+    rx = tx.copy()
+    word = 0x0032  # DSP initializer, before any input from MAIN.
+    start = received = consumed = queued = sent = 0
+
+    def record(events, written=0xFF):
+        busy = queued != sent
+        return struct.pack(
+            "<5H32s3H32sHBB",
+            3 if busy else 1,
+            (start + sent) % 32,
+            (start + queued) % 32,
+            queued - sent,
+            busy,
+            tx,
+            (start + consumed) % 32,
+            (start + received) % 32,
+            received - consumed,
+            rx,
+            word,
+            written,
+            len(events),
+        ) + bytes(events)
+
+    # EVTCLR1 store (tag and word); UART byte offsets have bit 7 set for reads.
+    clear = (0x40, 1 << 6, 0, 0, 0)
+    rbr, iir, lsr, msr = 0x80, 0x88, 0x94, 0x98
+    thr, ier = 0, 4
+    for value in range(256):
+        events = (*clear, iir, value)
+        if not value & 1:
+            cause = (value >> 1) & 7
+            data = value ^ 0x5B
+            if cause in (2, 6):
+                events += (rbr, data)
+                rx[received] = data
+                received += 1
+            elif cause in (0, 3):
+                events += (msr if cause == 0 else lsr, data)
+            events += (iir, 1)  # No further interrupt pending.
+        yield record(events)
+    rx[0] = 0x22  # Full: overwrite the head, but do not advance it or cap the count.
+    received += 1
+    yield record((*clear, iir, 4, rbr, 0x22, iir, 1))
+
+    # Reset both rings, then wrap them together. Only the second trial
+    # changes the initial slot so that the same store also changes its value.
+    start = 31
+    if change_default:
+        word = 0xD00D
+    rx = tx.copy()
+    received = 5
+    events = clear
+    for index, (cause, byte) in enumerate(
+        [(4, 0xF0), (0xCC, 0x52), (4, 0x32), (4, 0), (12, 0xD2)]
+    ):
+        rx[(start + index) % 32] = byte
+        events += (iir, cause, rbr, byte)
+    yield record((*events, iir, 1))
+    for consumed, reply in enumerate(((5, 2), (), (), (6,), (0x32, 0)), 1):
+        if consumed == 4:
+            word = 0x0032
+        for byte in reply:
+            tx[(start + queued) % 32] = byte
+            queued += 1
+        yield record((ier, 3) if consumed == 1 else (), 0x52 if consumed == 4 else 0xFF)
+    yield record((*clear, iir, 2, lsr, 0, iir, 1))  # Still blocked.
+    for batch in ((5, 2), (6, 0x32, 0)):
+        events = clear
+        for byte in batch:
+            events += (iir, 0xC2 if sent == 0 else 2, lsr, 0x20, thr, byte)
+            sent += 1
+        if sent == queued:
+            events += (ier, 1, iir, 2)  # Extra TX cause must not read LSR or send.
+        yield record((*events, iir, 1))
+
+
+def check_interrupts(actual):
+    offset = 0
+    for changed in (False, True):
+        for step, expected in enumerate(interrupt_trial(changed)):
+            end = offset + len(expected)
+            if actual[offset:end] != expected:
+                raise ValueError(
+                    f"unexpected UART0 INT6 result at step {step} (changed default: {changed})"
+                )
+            offset = end
+    if offset != len(actual):
+        raise ValueError("unexpected trailing UART0 INT6 data")
+
+
 def command_trial(mask, high_payloads):
     """Expected per-call snapshots. No expected data goes into the Ghidra run."""
     bank = [0x4100 + 0x101 * i for i in range(128)]
@@ -236,6 +329,7 @@ def check(image):
         work = Path(tmp)
         result = work / "result"
         commands = work / "commands"
+        interrupts = work / "interrupts"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -265,6 +359,7 @@ def check(image):
                 digest,
                 result,
                 commands,
+                interrupts,
                 "-deleteProject",
             ],
             env=env,
@@ -274,7 +369,7 @@ def check(image):
             check=True,
         )
         # Headless may return zero after a script exception.
-        if not result.is_file() or not commands.is_file():
+        if not all(path.is_file() for path in (result, commands, interrupts)):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
         data = result.read_bytes()
         # 128 enables, two ring records, eight key records, mode trials, RX and TX.
@@ -289,6 +384,7 @@ def check(image):
         check_replies(data[rx_end:])
         enabled = compare_masks(data[:128], model_mask(work))
         check_commands(commands.read_bytes(), data[:128])
+        check_interrupts(interrupts.read_bytes())
         return enabled
 
 
@@ -302,6 +398,9 @@ def main():
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
     print(
         "DSP 02-05 0x1180eb20: link gate, 128 writes and polls, mask controls and notifications match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x1180f454: 256 IIR inputs, full RX, 0x52 default/store and queued replies match (2 seeds)"
     )
     print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
     print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")

@@ -5,15 +5,62 @@ import unittest
 
 from tools.check_dsp_execution import (
     check_commands,
+    check_interrupts,
     check_receive,
     check_replies,
     check_rings,
     command_trial,
+    interrupt_trial,
     reply_trial,
 )
 
 
 class UartTests(unittest.TestCase):
+    def test_interrupt_causes_wrap_and_queued_exchange(self):
+        steps = list(interrupt_trial(True))
+        self.assertEqual(len(steps), 266)
+        # First event clears event 38. Odd IIR stops; status reads differ.
+        self.assertEqual(steps[1][84:], bytes([64, 64, 0, 0, 0, 0x88, 1]))
+        self.assertEqual(steps[0][91], 0x98)  # MSR
+        self.assertEqual(steps[6][91], 0x94)  # LSR
+        self.assertEqual(steps[0xC4][91], 0x80)  # RBR
+        self.assertEqual(steps[0xCC][91], 0x80)
+        self.assertEqual(steps[2][91:], bytes([0x88, 1]))  # No TX data, no LSR.
+        self.assertEqual(struct.unpack_from("<3H", steps[255], 42), (0, 0, 32))
+        self.assertEqual(struct.unpack_from("<3HB", steps[256], 42), (0, 1, 33, 0x22))
+        self.assertEqual(steps[256][49:80], steps[255][49:80])
+        self.assertEqual(steps[257][79:80] + steps[257][48:52], b"\xf0\x52\x32\x00\xd2")
+        self.assertEqual(steps[260][80:83], b"\x0d\xd0\xff")
+        self.assertEqual(steps[261][80:83], b"\x32\x00\x52")
+        self.assertEqual(steps[262][:80], steps[263][:80])  # Blocked drain.
+        self.assertEqual(struct.unpack_from("<5H", steps[264]), (3, 1, 4, 3, 1))
+        self.assertEqual(struct.unpack_from("<5H", steps[265]), (1, 4, 4, 0, 0))
+        self.assertEqual(steps[265][-8:], bytes([0, 0, 4, 1, 0x88, 2, 0x88, 1]))
+
+    def test_interrupt_rejects_wrong_cause_data_store_and_order(self):
+        steps = list(interrupt_trial(False)) + list(interrupt_trial(True))
+        good = bytearray().join(steps)
+        check_interrupts(good)
+        for step, field in (
+            (0, 80),  # initializer default
+            (1, 85),  # event clear mask
+            (6, 91),  # wrong status port
+            (256, 46),  # count after full ring
+            (257, 79),  # first received byte at slot 31
+            (261, 82),  # missing store even though value already matches
+            (264, 94),  # first THR byte
+            (266 + 260, 81),  # changed default must survive until high byte
+            (266 + 265, 84),  # out-of-order peripheral access
+        ):
+            with self.subTest(step=step, field=field):
+                bad = good.copy()
+                bad[sum(map(len, steps[:step])) + field] ^= 1
+                with self.assertRaisesRegex(ValueError, "UART0 INT6"):
+                    check_interrupts(bad)
+        for bad in (good[:-1], good + b"\x00"):
+            with self.assertRaisesRegex(ValueError, "UART0 INT6"):
+                check_interrupts(bad)
+
     def test_parser_ack_is_not_a_write_and_version_is_not_slot_70(self):
         mask = bytearray(128)
         mask[0x52] = mask[0x70] = 1

@@ -17,6 +17,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Added
 
+- Follow a DSP UART0 exchange from the INT6 handler through the parser and back to the transmit port. The DSP initializes slot `0x52` to the same `0x0032` that MAIN sends at startup. [#198](https://github.com/rwjblue/ft-891-firmware-study/pull/198)
 - Show the FT-891 rear connectors, PGM positions and board-specific power sequences before a dry run or write. [#188](https://github.com/rwjblue/ft-891-firmware-study/issues/188)
 - Verify the FT-891’s normal-mode CAT connection before reading a backup. [#183](https://github.com/rwjblue/ft-891-firmware-study/issues/183)
 - Follow the system theme by default and remember a light or dark choice across the site, independently of the simulator LCD.

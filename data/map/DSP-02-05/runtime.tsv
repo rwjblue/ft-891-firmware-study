@@ -17,7 +17,7 @@ address	size	kind	name	evidence	source	note
 0x11815000		code	dsp_main	stock-binary	docs/dsp.md	Primary DSP application entry: initializes PLL, GPIO/PINMUX, EMIFA, peripherals, DSP modules, then loops on dsp_uart0_cmd_task and dsp_main_process_task.
 0x11815a20		code	dsp_psc_module_config	stock-binary	docs/dsp.md	Transitions a PSC0/PSC1 LPSC module state via MDCTL (+0xa00), PTCMD (+0x120), and PTSTAT polling.
 0x11815cc8		code	dsp_intc_map_event	stock-binary	docs/dsp.md	Maps a C64x+ INTC event ID to CPU interrupt INT4..15 via INTMUX1..3 (0x01800100).
-0x11815d20		code	dsp_intc_event_clear	stock-binary	docs/dsp.md	Clears a C64x+ INTC event flag via EVTCLR0..3 (0x01800040).
+0x11815d20		code	dsp_intc_event_clear	cpu	tools/check_dsp_execution.py	INT6 passes event 0x26 and writes 0x40 to EVTCLR1 (0x01800044) once per entry before reading UART0 IIR.
 0x11815d38		code	dsp_intc_enable_int	stock-binary	docs/dsp.md	Enables a single CPU interrupt line in IER.
 0x11815d84		code	dsp_intc_global_enable	stock-binary	docs/dsp.md	Configures ISTP and enables global/NMI interrupts during dsp_main startup.
 0x118164e0		code	dsp_auto_init	stock-binary	docs/dsp.md	TI C6000 C runtime _auto_init: unpacks .cinit initialization records from dsp_boot_sec5 (0x11817400).

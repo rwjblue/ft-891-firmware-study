@@ -88,13 +88,58 @@ graph at that boundary and never executes. In the disposable import, two
 synthetic meter returns leave the supplied words in place. No meter math,
 DVS producer, interrupt delivery or physical UART timing is tested.
 
+### Executing the UART0 interrupt handler
+
+The [DSP probe](#executing-the-command-table-initializer) enters
+`dsp_isr_int6` at `0x1180f454` with scripted peripheral reads. It runs the
+stock event-clear and TX drain helpers in the same schedule. Each entry
+writes `0x40` to `EVTCLR1` (`0x01800044`, event 38) **before** reading the
+interrupt identification register (IIR). Bit 0 set ends the loop. Otherwise
+the low nibble selects an action, then the handler reads IIR again.
+
+| IIR low nibble | Observed action |
+| --- | --- |
+| `0x4` or `0xc` | Read one RBR byte into the RX ring, wrap the tail modulo 32 and increment the count. |
+| `0x2` | With TX data queued, read LSR and send one byte if THRE is set. With an empty queue, skip the LSR read. |
+| `0x0` or `0x6` | Read modem status (MSR) or line status (LSR), respectively. No queue change. |
+| `0x8`, `0xa` or `0xe` | Read IIR again without another UART access in between. |
+
+The sweep supplies all 256 initial IIR bytes, including combinations the
+peripheral may never produce. Its 32 receive causes fill the ring without
+any pops. **A 33rd byte overwrites slot 0, leaves the head at 0 and advances
+the tail to 1. The count becomes 33, not 32.** This describes the forced
+backlog, not whether the radio ever reaches it.
+
+A separate exchange starts both empty rings at slot 31 and keeps their RAM
+across the handler and [parser](#executing-the-uart0-command-parser):
+
+1. One INT6 entry queues `f0 52 32 00 d2` from RBR. These are a version
+   request, the startup write and a probe-supplied poll.
+2. Five task calls consume the five bytes. With THRE clear, the first reply
+   enables TX interrupts and all five reply bytes stay queued.
+3. A blocked TX interrupt sends nothing. Two more entries with two and three
+   ready causes write `05 02` (version), `06` (ACK) and `32 00` (readback) to
+   THR in order. The last byte clears busy and restores receive-only IER.
+   A further TX cause in that entry sends nothing.
+
+**Execution boundary:** With two register seeds, the check compares the
+complete 80-byte ring block, slot `0x52` and the touched register after each
+step, plus ordered handler I/O and parser port writes. The pinned scheduler
+cannot resolve the final IRP branch. In a disposable import the probe
+substitutes a B3 branch with the same delay window and restores the original
+word after compilation. It checks the saved registers, stack and captured
+branch target but never follows it. Vector dispatch, interrupt return and
+re-enable, UART timing and delivery on hardware remain untested.
+
 ### What reads slot 0x52?
 
 [MAIN sends it at startup](main-dsp-protocol.md#startup-command-0x52).
 The [executed initializer](#executing-the-command-table-initializer)
-enables writes at mask address `0x118321b0`.
-In the [separate DSP execution check](#executing-the-uart0-command-parser),
-the parser stores `0x0032` at `0x118320b0` and a generic `0xd2` poll
+enables writes at mask address `0x118321b0` and **already sets the slot at
+`0x118320b0` to `0x0032`**. The startup command repeats this default.
+The [INT6 exchange](#executing-the-uart0-interrupt-handler) checks that the
+parser still writes both bytes on receipt of the high byte. Starting the
+slot at `0xd00d` instead also ends at `0x0032`. A generic `0xd2` poll
 returns that word low byte first. The probe supplies the poll; no MAIN
 request for it has been observed. Readback demonstrates storage, not an
 audio or control function for the value.
