@@ -63,11 +63,11 @@ address	size	kind	name	evidence	source	note
 0x118330a8	96	ram	dsp_rx_lcut_state	stock-binary	docs/dsp.md	0x60-byte RX Low-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_lcut_init.
 0x11833108	96	ram	dsp_rx_hcut_state	stock-binary	docs/dsp.md	0x60-byte RX High-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_hcut_init.
 0x11833168	64	ram	dsp_rx_demod_ssb_state	stock-binary	docs/dsp.md	64-byte SSB/CW/RTTY/DATA quadrature product demodulator state initialized in dsp_rx_demod_ssb_init.
-0x11833208	16	ram	dsp_fm_tx_preemph_hist	stock-binary	docs/dsp.md	16-byte FM TX pre-emphasis biquad history zeroed in dsp_tx_mod_fm_init and stepped in dsp_fm_tx_preemph_run.
+0x11833208	16	ram	dsp_fm_tx_preemph_hist	cpu	tools/check_dsp_execution.py	FM pre-emphasis history. Mode 6 setup clears two consecutive doublewords before clearing the phase.
 0x118332b8	72	ram	dsp_contour_state	stock-binary	docs/dsp.md	72-byte RX Contour cached parameters, coefficients, and biquad history initialized in dsp_contour_init.
 0x11833328	32	ram	dsp_dvs_flash_io_buf	stock-binary	docs/dsp.md	32-byte DVS NOR flash read/write staging buffer used by dsp_dvs_flash_read and dsp_dvs_flash_write.
 0x11833348	64	ram	dsp_spi1_sample_ring	cpu	tools/check_dsp_execution.py	Sixteen SPIBUF words shifted right by two, newest stored before INT7 reads the complete ring as eight pairs.
 0x118333b8	24	ram	dsp_rx_demod_am_state	stock-binary	docs/dsp.md	24-byte AM RX demodulator state zeroed in dsp_rx_demod_am_init.
 0x118333d0	16	ram	dsp_tx_mod_ssb_state	cpu	tools/check_dsp_execution.py	SSB TX modulator working state. Initializer clears the first eight bytes before the sine phase store and the last eight after it.
 0x11833410	12	ram	dsp_fm_tx_ctcss_state	stock-binary	docs/dsp.md	12-byte FM TX CTCSS subtone generator state used by dsp_fm_tx_ctcss_gen.
-0x11833428	8	ram	dsp_tx_mod_am_dc_blocker_state	stock-binary	docs/dsp.md	8-byte AM TX modulator DC blocker state zeroed in dsp_tx_mod_am_init and passed to dsp_dc_blocker_step.
+0x11833428	8	ram	dsp_tx_mod_am_dc_blocker_state	cpu	tools/check_dsp_execution.py	AM DC blocker state. Mode 5 setup clears both words after the carrier phase.
