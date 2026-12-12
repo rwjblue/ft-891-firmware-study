@@ -63,6 +63,7 @@ class WasmWebTests(unittest.TestCase):
             "demo-walkthrough.webm",
             "demo-walkthrough-poster.jpg",
             "fw_cache.js",
+            "build_id.js",
             "wasm_api.c",
             "build_wasm.sh",
             "ft891sim.wasm",
@@ -80,6 +81,8 @@ class WasmWebTests(unittest.TestCase):
         pages_text = pages_wf.read_text(encoding="utf-8")
         self.assertIn("sim/core/**", pages_text)
         self.assertIn("mise run build-wasm", pages_text)
+        self.assertIn("mise run fetch-web-flasher", pages_text)
+        self.assertIn("mise run build-changelog-index", pages_text)
 
         if (REPO_ROOT / ".jj").is_dir() and shutil.which("jj"):
             proc = subprocess.run(
@@ -328,6 +331,134 @@ console.log("out-dir guard ok");
                 f"out-dir guard test failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}",
             )
             self.assertIn("out-dir guard ok", proc.stdout)
+
+    def test_web_flasher_manifest_fetcher_and_changelog_index(self) -> None:
+        from tools.build_changelog_index import (
+            build_changelog_index,
+            parse_changelog_markdown,
+        )
+        from tools.fetch_web_flasher import (
+            fetch_web_flasher,
+            load_manifest,
+            raw_file_url,
+            sha256_bytes,
+        )
+
+        # Spec doc exists and is referenced from AGENTS.md and sim/README.md.
+        spec_path = REPO_ROOT / "docs" / "build-version-spec.md"
+        self.assertTrue(spec_path.is_file(), f"missing {spec_path}")
+        self.assertIn(
+            "docs/build-version-spec.md",
+            (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8"),
+        )
+        self.assertIn(
+            "docs/build-version-spec.md",
+            (REPO_ROOT / "sim" / "README.md").read_text(encoding="utf-8"),
+        )
+
+        # data/891flash-web.toml stays in lockstep with FLASH_891_REF in catalog.js.
+        manifest = load_manifest()
+        catalog_text = (WEB_DIR / "catalog.js").read_text(encoding="utf-8")
+        self.assertIn(
+            f'export const FLASH_891_REF = "{manifest["ref"]}";', catalog_text
+        )
+        self.assertEqual(
+            set(manifest["files_sha256"].keys()),
+            {"transport.js", "flash.js", "util.js"},
+        )
+        self.assertEqual(
+            raw_file_url(manifest["repo"], manifest["ref"], "flash.js"),
+            f"https://raw.githubusercontent.com/{manifest['repo']}/refs/heads/{manifest['ref']}/cmd/891flash/web/src/flash.js",
+        )
+
+        # Generated vendor/891flash and changelog_index.json must be gitignored and untracked.
+        for gen_rel in (
+            "sim/web/vendor/891flash/flash.js",
+            "sim/web/changelog_index.json",
+        ):
+            ign = subprocess.run(
+                ["git", "check-ignore", "--no-index", "-q", gen_rel],
+                cwd=REPO_ROOT,
+                check=False,
+            )
+            self.assertEqual(ign.returncode, 0, f"{gen_rel} should be gitignored")
+            if (REPO_ROOT / ".jj").is_dir() and shutil.which("jj"):
+                proc = subprocess.run(
+                    ["jj", "--no-pager", "file", "list", "--", gen_rel],
+                    cwd=REPO_ROOT,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                tracked = proc.stdout.strip()
+            else:
+                tracked = subprocess.check_output(
+                    ["git", "ls-files", "--", gen_rel],
+                    cwd=REPO_ROOT,
+                    text=True,
+                ).strip()
+            self.assertEqual(tracked, "", f"{gen_rel} must not be committed to git/jj")
+
+        # Offline fetcher test against a temporary local fixture (valid + tampered).
+        with tempfile.TemporaryDirectory(prefix="ft891-web-fetcher-") as tmp:
+            tmp_path = Path(tmp)
+            src_dir = tmp_path / "src"
+            src_dir.mkdir()
+            dest_dir = tmp_path / "dest"
+            sample_files = {
+                "transport.js": b"export class WebSerialTransport {}\n",
+                "flash.js": b"export async function flashFirmware() {}\n",
+                "util.js": b"export const sleep = () => {};\n",
+            }
+            for fname, content in sample_files.items():
+                (src_dir / fname).write_bytes(content)
+
+            manifest_file = tmp_path / "manifest.toml"
+            manifest_lines = [
+                'repo = "rwjblue/891flash"',
+                'ref = "rwjblue/combined-fixes"',
+                "[files_sha256]",
+            ]
+            for fname, content in sample_files.items():
+                manifest_lines.append(f'"{fname}" = "{sha256_bytes(content)}"')
+            manifest_file.write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
+
+            meta = fetch_web_flasher(manifest_file, dest_dir, from_local=src_dir)
+            self.assertEqual(meta["source"], "local")
+            self.assertTrue((dest_dir / "flash.js").is_file())
+            self.assertTrue((dest_dir / "meta.json").is_file())
+
+            # Tampered byte must fail SHA-256 verification.
+            (src_dir / "flash.js").write_bytes(b"export const tampered = true;\n")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                fetch_web_flasher(
+                    manifest_file, dest_dir, from_local=src_dir, force=True
+                )
+
+        # Offline changelog indexer test on real CHANGELOG.md + synthetic fixture.
+        real_index = build_changelog_index(
+            [("ft-891-firmware-study", REPO_ROOT / "CHANGELOG.md")]
+        )
+        self.assertEqual(real_index["schemaVersion"], 1)
+        self.assertRegex(real_index["latestDate"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertGreater(len(real_index["entries"]), 0)
+
+        synthetic_md = """# Changelog
+
+## 2026-12-12
+
+### Fixed
+- Fix `quick-tune` TX teardown and `patches/atas-tune` settled SWR check.
+- Require two verified FRAM backups before flashing.
+- Internal Ghidra script cleanup unrelated to mods.
+"""
+        parsed = parse_changelog_markdown(
+            synthetic_md, {"quick-tune", "atas-tune"}, source="test"
+        )
+        self.assertEqual(len(parsed), 2)
+        self.assertEqual(parsed[0]["date"], "2026-12-12")
+        self.assertEqual(parsed[0]["mods"], ["atas-tune", "quick-tune"])
+        self.assertEqual(parsed[1]["mods"], ["*"])
 
 
 if __name__ == "__main__":

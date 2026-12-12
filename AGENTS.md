@@ -12,7 +12,8 @@ commit-message-default: auto
 
 - Publish original notes, code, maps, and aggregate fingerprints/counts only. Never commit Yaesu firmware (`.zip`, `.sfl`, `.dat`, `.bin`), manual PDFs or verbatim manual text, disassembly listings, Ghidra projects (`.gpr`/`.rep`), decompiled C, `strings.tsv`, image-backed `build-patch --image` JSON (contains stock `expect` bytes), private traces, or radio settings.
 - `tools/check_public_files.py` scans both tracked and untracked files and rejects top-level `private/`, `work/`, `build/`, **any subdirectory named `decomp/` anywhere in the repo**, `*.rep`, and vendor/binary extensions. Never create a `decomp/` folder inside this checkout.
-- Candidate preparation is strictly local-only and never contacts or updates a radio. Keep C models, H8 simulator observations, verified candidate files, and on-radio hardware results clearly distinct.
+- Candidate preparation and CLI/Python study tools are strictly local-only and never contact or update a radio. Keep C models, H8 simulator observations, verified candidate files, and on-radio hardware results clearly distinct.
+- Build-version codes (`sim/web/build_id.js`, specified in [docs/build-version-spec.md](docs/build-version-spec.md)): `bitIndex` values in `sim/web/catalog.js` are **append-only — never renumber or reuse** an existing index. Keep `FLASH_891_REF` in `sim/web/catalog.js` and `data/891flash-web.toml` in lockstep, and keep `sim/web/vendor/891flash/` and `sim/web/changelog_index.json` gitignored (generated at build time via `mise run fetch-web-flasher` and `mise run build-changelog-index`).
 
 ## Maps, evidence, and private decomp loop
 
@@ -25,4 +26,4 @@ commit-message-default: auto
 ## Changelog
 
 - This repository does not cut versioned releases and does **not** use an `[Unreleased]` section in [`CHANGELOG.md`](CHANGELOG.md).
-- Add entries directly under today's `## YYYY-MM-DD` heading (`### Added`, `### Changed`, `### Fixed`), creating the date heading at the top of `CHANGELOG.md` if it does not exist yet. Keep entries concise and scoped to meaningful findings, map additions, tooling changes, or docs updates.
+- Add entries directly under today's `## YYYY-MM-DD` heading (`### Added`, `### Changed`, `### Fixed`), creating the date heading at the top of `CHANGELOG.md` if it does not exist yet. Keep entries concise and scoped to meaningful findings, map additions, tooling changes, or docs updates. Cite affected catalog mod IDs in backticks (e.g. `` `quick-tune` ``) so `tools/build_changelog_index.py` associates updates automatically for the web version decoder.

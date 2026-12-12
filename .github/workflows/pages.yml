@@ -7,9 +7,15 @@ on:
     paths:
       - "sim/core/**"
       - "sim/web/**"
+      - "CHANGELOG.md"
+      - "data/891flash-web.toml"
+      - "tools/fetch_web_flasher.py"
+      - "tools/build_changelog_index.py"
       - "mise.toml"
       - "mise.lock"
       - "mise/tasks/build-wasm"
+      - "mise/tasks/fetch-web-flasher"
+      - "mise/tasks/build-changelog-index"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -30,8 +36,10 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
-          install_args: zig
+          install_args: zig python
       - run: mise run build-wasm --force
+      - run: mise run fetch-web-flasher --force
+      - run: mise run build-changelog-index
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Fetch and SHA-256-verify 891flash WebSerial JS into sim/web/vendor/891flash/"
+set -euo pipefail
+exec python tools/fetch_web_flasher.py "$@"

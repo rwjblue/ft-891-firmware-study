@@ -18,6 +18,8 @@ export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
   {
     id: "voltmeter",
+    bitIndex: 0,
+    addedDate: "2026-09-12",
     name: "Live Supply Voltage",
     shortName: "Voltmeter",
     author: "Franco Venturi (K4VZ)",
@@ -40,6 +42,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "bandupdown",
+    bitIndex: 1,
+    addedDate: "2026-11-24",
     name: "One-Press Band Up / Down",
     shortName: "Band Up/Down",
     author: "Franco Venturi (K4VZ)",
@@ -62,6 +66,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "quickdial_fine",
+    bitIndex: 2,
+    addedDate: "2026-11-16",
     name: "Fine Quick-Dial Steps",
     shortName: "Fine Quick Dial",
     author: "Franco Venturi (K4VZ)",
@@ -83,6 +89,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "waitdefer",
+    bitIndex: 3,
+    addedDate: "2026-11-17",
     name: "FC-50 WAIT Defer",
     shortName: "WAIT Defer (opt-in)",
     author: "Franco Venturi (K4VZ)",
@@ -106,6 +114,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "modekeys",
+    bitIndex: 4,
+    addedDate: "2026-11-29",
     name: "Per-Mode Soft Keys",
     shortName: "Per-Mode Soft Keys",
     author: "Franco Venturi (K4VZ)",
@@ -128,6 +138,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "ifshift_preserve",
+    bitIndex: 5,
+    addedDate: "2026-11-27",
     name: "IF-SHIFT / WIDTH Preserve",
     shortName: "IF-SHIFT Preserve",
     author: "Franco Venturi (K4VZ)",
@@ -150,6 +162,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "scope",
+    bitIndex: 6,
+    addedDate: "2026-12-08",
     name: "Live ±24 kHz Panadapter (DSP-FFT)",
     shortName: "DSP-FFT Panadapter",
     author: "Franco Venturi (K4VZ)",
@@ -174,6 +188,8 @@ export const PATCH_CATALOG = Object.freeze([
   // ── rwjblue/ft-891-patches (clean-room C/asm, simulator-tested) ───────────
   {
     id: "key-bus",
+    bitIndex: 7,
+    addedDate: "2026-12-10",
     name: "[F]-Shift Layer & Shared Key Bus",
     shortName: "[F]-Shift Layer",
     author: "Robert Jackson (N1RWJ)",
@@ -196,6 +212,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "menu-favorites",
+    bitIndex: 8,
+    addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
     author: "Robert Jackson (N1RWJ)",
@@ -218,6 +236,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "idle-multi",
+    bitIndex: 9,
+    addedDate: "2026-12-10",
     name: "Two-Dial MULTI Knob (Live Power)",
     shortName: "Live Power MULTI",
     author: "Robert Jackson (N1RWJ)",
@@ -240,6 +260,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "dual-tx-meter",
+    bitIndex: 10,
+    addedDate: "2026-12-10",
     name: "Simultaneous Dual TX Meters",
     shortName: "Dual TX Meters",
     author: "Robert Jackson (N1RWJ)",
@@ -262,6 +284,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "band-filters",
+    bitIndex: 11,
+    addedDate: "2026-12-11",
     name: "Per-Band Filter & DSP Memory",
     shortName: "Per-Band Filters",
     author: "Robert Jackson (N1RWJ)",
@@ -283,6 +307,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "softkey-pages",
+    bitIndex: 12,
+    addedDate: "2026-12-10",
     name: "Two-Page [A]/[B]/[C] Soft Keys",
     shortName: "2-Page Soft Keys",
     author: "Robert Jackson (N1RWJ)",
@@ -306,6 +332,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "profiles",
+    bitIndex: 13,
+    addedDate: "2026-12-11",
     name: "Operating Profiles (P1:SSB / P2:CW / P3:FT8 / P4:USR)",
     shortName: "Operating Profiles",
     author: "Robert Jackson (N1RWJ)",
@@ -328,6 +356,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "data-wide-default",
+    bitIndex: 14,
+    addedDate: "2026-12-11",
     name: "DATA Mode 3000 Hz Default Width",
     shortName: "DATA 3 kHz Default",
     author: "Robert Jackson (N1RWJ)",
@@ -349,6 +379,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "quick-tune",
+    bitIndex: 15,
+    addedDate: "2026-12-11",
     name: "One-Button 5 W CW Quick Tune",
     shortName: "5 W Quick Tune",
     author: "Robert Jackson (N1RWJ)",
@@ -371,6 +403,8 @@ export const PATCH_CATALOG = Object.freeze([
   },
   {
     id: "atas-tune",
+    bitIndex: 16,
+    addedDate: "2026-12-11",
     name: "Smart ATAS-120A Tuning (40 m Soft-Landing)",
     shortName: "Smart ATAS Tune",
     author: "Robert Jackson (N1RWJ)",
@@ -400,6 +434,7 @@ export const PATCH_BY_ID = Object.freeze(
 export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
+    presetCode: 1,
     name: "Recommended Pack (2-Page Soft Keys)",
     shortLabel: "★ Recommended (2-Page)",
     badge: "Best All-Around",
@@ -423,6 +458,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "recommended-modekeys",
+    presetCode: 2,
     name: "Recommended Alt (Per-Mode Soft Keys)",
     shortLabel: "Recommended (Per-Mode)",
     badge: "Auto Mode Keys",
@@ -446,6 +482,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "franco-proven",
+    presetCode: 3,
     name: "Radio-Tested Only (fventuri/891flash)",
     shortLabel: "Radio-Tested Only",
     badge: "100% On-Air Proven",
@@ -460,6 +497,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
   },
   {
     id: "rwjblue-suite",
+    presetCode: 4,
     name: "Lab Pack — Offline (ft-891-patches)",
     shortLabel: "Lab Pack (Offline)",
     badge: "Works Offline",
