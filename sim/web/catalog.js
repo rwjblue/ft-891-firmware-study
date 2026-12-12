@@ -8,7 +8,7 @@
  * bundled under ./patches/.
  */
 
-export const FLASH_891_COMMIT = "8f1286cfaae28bccdd0a60c2910ee3d6443c0dd6";
+export const FLASH_891_COMMIT = "4bde83403409bdc8af3edb7eaaded95ce8b5afbc";
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_COMMIT}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_COMMIT}`;
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/main";

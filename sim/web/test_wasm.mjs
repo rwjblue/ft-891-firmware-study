@@ -523,6 +523,10 @@ function testCatalogAndBundledPatches() {
   for (const p of localPatches) {
     const raw = fs.readFileSync(path.join(__dirname, p.source.url), "utf8");
     const obj = JSON.parse(raw);
+    assert.equal(obj.id, p.id);
+    for (const bucket of ["main_ram", "fram", "main_slots", "panel_slots"]) {
+      assert.ok(Array.isArray(obj.allocations?.[bucket]), `${p.id}: missing allocations.${bucket}`);
+    }
     localPatchObjs.push(obj);
     for (const [board, tgt] of Object.entries(obj.targets)) {
       for (const reg of tgt.regions) {

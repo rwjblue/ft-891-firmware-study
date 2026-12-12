@@ -2,7 +2,13 @@
   "id": "data-wide-default",
   "name": "FT-891 DATA Mode 3000 Hz Default Width",
   "version": "0.1",
-  "note": "Changes the stock DATA-U / DATA-L default IF filter width from 500 Hz (table index 9) to 3000 Hz (table index 16 / 0x10) across data_width_selector (WDH-off normal fallback at 0x01f62d), filter_reset (0x0033f9), function_reset_to_default (0x004867), and the factory-reset VFO template (0x001e75), while keeping NAR narrow fallback at stock 300 Hz (index 5) and preserving full 50 Hz..3000 Hz manual WDH adjustment. Uses 0 B code cave, 0 B RAM, and 0 B FRAM; stacks cleanly with band-filters and all other mods. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "note": "Changes the stock DATA-U / DATA-L default IF filter width from 500 Hz (table index 9) to 3000 Hz (table index 16 / 0x10) across data_width_selector (WDH-off normal fallback at 0x01f62d), filter_reset (0x0033f9), function_reset_to_default (0x004867), CAT SH0000; (0x01ccb7), and the factory-reset VFO template (0x001e75), while keeping NAR narrow fallback at stock 300 Hz (index 5) and preserving manual WDH adjustment (500..3000 Hz normal, 50..500 Hz narrow). Uses 0 B code cave, 0 B RAM, and 0 B FRAM; stacks cleanly with band-filters and all other mods. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "allocations": {
+    "main_ram": [],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
   "targets": {
     "main": {
       "base_name": "AH065_M_V0110.bin",
@@ -19,6 +25,10 @@
         },
         {
           "offset": "0x4867",
+          "hex": "10"
+        },
+        {
+          "offset": "0x1ccb7",
           "hex": "10"
         },
         {
