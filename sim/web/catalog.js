@@ -3,14 +3,15 @@
  * Recommended Pack presets spanning fventuri/891flash and rwjblue/ft-891-patches.
  *
  * Clean-room MIT metadata. 891flash patches are fetched
- * directly from GitHub Raw at the pinned combined-fixes commit in the user's browser;
+ * directly from GitHub Raw on the rwjblue/combined-fixes branch in the user's browser;
  * rwjblue/ft-891-patches public-mode JSONs (zero stock expect bytes) are
  * bundled under ./patches/.
  */
 
-export const FLASH_891_COMMIT = "4bde83403409bdc8af3edb7eaaded95ce8b5afbc";
-export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_COMMIT}/patches`;
-export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_COMMIT}`;
+export const FLASH_891_REF = "rwjblue/combined-fixes";
+export const FLASH_891_COMMIT = FLASH_891_REF;
+export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/refs/heads/${FLASH_891_REF}/patches`;
+export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
 export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/main";
 
 export const PATCH_CATALOG = Object.freeze([
