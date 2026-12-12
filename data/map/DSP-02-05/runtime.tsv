@@ -7,7 +7,7 @@ address	size	kind	name	evidence	source	note
 0x11811aa8		code	dsp_biquad_iir_section	stock-binary	docs/dsp.md	High-fan-in (24 callers, 139 sites) floating-point 2nd-order biquad IIR filter kernel shared across RX/TX filters.
 0x11812780		code	dsp_codec_spi_delay	stock-binary	docs/dsp.md	Busy-wait delay helper called by dsp_codec_spi_init between bit-banged 3-wire GPIO clock/data edges.
 0x11812a0c		code	dsp_codec_spi_init	stock-binary	docs/dsp.md	Bit-bangs seven 24-bit audio codec configuration words from 0x1181eb08 over GPIO0/1 bits 5..7 (CLK/DATA/CS) during dsp_main boot.
-0x11812d68		code	dsp_timer2_init	stock-binary	docs/dsp.md	Configures Timer64P2 (0x01f0c000), maps INTC event 0x19 (T64P2_ALL) to INT4, and initializes watchdog counters.
+0x11812d68		code	dsp_timer2_init	cpu	tools/check_dsp_execution.py	Programs Timer64P2, routes event 0x19 to INT4, sets IER bit 4 and starts the link countdown at 10 with previous EDMA counts and heartbeat zero.
 0x1181306c		code	dsp_spi1_init	stock-binary	docs/dsp.md	Enables PSC1 clock and configures SPI1 (0x01f0e000) and INT7 (event 0x2b).
 0x11814258		code	dsp_pllc0_init	stock-binary	docs/dsp.md	Configures PLLC0 multiplier (PLLM=0x27), pre/post dividers, and SYSCLK1..7 dividers.
 0x11814b20		code	dsp_fir_init	stock-binary	docs/dsp.md	Initializes a 4-word floating-point circular-buffer FIR filter descriptor (buf, coeffs, num_taps, index=0) and zeroes its buffer.
@@ -16,9 +16,9 @@ address	size	kind	name	evidence	source	note
 0x11814e84		code	dsp_epwm1_init	stock-binary	docs/dsp.md	Enables PSC1 LPSC 17, configures PINMUX5/CFGCHIP1, and initializes ePWM1 at 0x01f02000.
 0x11815000		code	dsp_main	stock-binary	docs/dsp.md	Primary DSP application entry: initializes PLL, GPIO/PINMUX, EMIFA, peripherals, DSP modules, then loops on dsp_uart0_cmd_task and dsp_main_process_task.
 0x11815a20		code	dsp_psc_module_config	stock-binary	docs/dsp.md	Transitions a PSC0/PSC1 LPSC module state via MDCTL (+0xa00), PTCMD (+0x120), and PTSTAT polling.
-0x11815cc8		code	dsp_intc_map_event	stock-binary	docs/dsp.md	Maps a C64x+ INTC event ID to CPU interrupt INT4..15 via INTMUX1..3 (0x01800100).
-0x11815d20		code	dsp_intc_event_clear	cpu	tools/check_dsp_execution.py	INT6 passes event 0x26 and writes 0x40 to EVTCLR1 (0x01800044) once per entry before reading UART0 IIR.
-0x11815d38		code	dsp_intc_enable_int	stock-binary	docs/dsp.md	Enables a single CPU interrupt line in IER.
+0x11815cc8		code	dsp_intc_map_event	cpu	tools/check_dsp_execution.py	Timer setup routes event 0x19 to INT4. INTMUX1 (0x01800104) changes from 0x123456f8 to 0x12345699 with other routes intact.
+0x11815d20		code	dsp_intc_event_clear	cpu	tools/check_dsp_execution.py	INT4 writes 0x02000000 to EVTCLR0 for event 0x19. INT6 writes 0x40 to EVTCLR1 for event 0x26. Each precedes peripheral status reads.
+0x11815d38		code	dsp_intc_enable_int	cpu	tools/check_dsp_execution.py	During Timer2 setup, CPU IER rises from 0x40 to 0x50 (INT4 enabled) and CSR returns to 1.
 0x11815d84		code	dsp_intc_global_enable	stock-binary	docs/dsp.md	Configures ISTP and enables global/NMI interrupts during dsp_main startup.
 0x118164e0		code	dsp_auto_init	stock-binary	docs/dsp.md	TI C6000 C runtime _auto_init: unpacks .cinit initialization records from dsp_boot_sec5 (0x11817400).
 0x118165c0		code	dsp_exit	stock-binary	docs/dsp.md	TI C6000 C runtime exit(): runs cleanup hooks and halts if dsp_main ever returns.
@@ -36,8 +36,8 @@ address	size	kind	name	evidence	source	note
 0x11835db0	4	ram	dsp_mcasp0_err_count	stock-binary	docs/dsp.md	McASP0 error counter incremented in dsp_isr_int8 (B14 + 0x88).
 0x11835db4	4	ram	dsp_mcasp0_rx_stat_last	stock-binary	docs/dsp.md	Last McASP0 RX status word latched in dsp_isr_int8 (B14 + 0x8c).
 0x11835db8	4	ram	dsp_mcasp0_tx_stat_last	stock-binary	docs/dsp.md	Last McASP0 TX status word latched in dsp_isr_int8 (B14 + 0x90).
-0x11835e48	4	ram	dsp_timer2_state_120	stock-binary	docs/dsp.md	Timer64P2 state word zeroed in dsp_timer2_init (B14 + 0x120).
-0x11835e4c	4	ram	dsp_edma_rx_last_count	stock-binary	docs/dsp.md	Previous EDMA RX completion counter checked by dsp_isr_int4 watchdog (B14 + 0x124).
-0x11835e50	4	ram	dsp_edma_tx_last_count	stock-binary	docs/dsp.md	Previous EDMA TX completion counter checked by dsp_isr_int4 watchdog (B14 + 0x128).
-0x11835e54	4	ram	dsp_boot_ready_countdown	stock-binary	docs/dsp.md	Startup tick countdown (initialized to 10 in dsp_timer2_init, B14 + 0x12c); sets dsp_link_ready when it reaches 0.
-0x11835e58	4	ram	dsp_heartbeat_toggle	stock-binary	docs/dsp.md	Heartbeat toggle flag driving GPIO6/7 bit 24 in dsp_isr_int4 (B14 + 0x130).
+0x11835e48	4	ram	dsp_timer2_state_120	cpu	tools/check_dsp_execution.py	Timer2 setup zeroes this word. It stays zero through the countdown and sixteen watchdog ticks.
+0x11835e4c	4	ram	dsp_edma_rx_last_count	cpu	tools/check_dsp_execution.py	After countdown, compares against the supplied RX completion count then saves it. Equality re-enables channel 0 after the TX check.
+0x11835e50	4	ram	dsp_edma_tx_last_count	cpu	tools/check_dsp_execution.py	After countdown, compares against the supplied TX completion count then saves it. Equality re-enables channel 1 before the RX check.
+0x11835e54	4	ram	dsp_boot_ready_countdown	cpu	tools/check_dsp_execution.py	Timer2 setup writes 10. Each nonzero tick decrements once. The 1-to-0 transition sets link ready even if an earlier version poll opened it.
+0x11835e58	4	ram	dsp_heartbeat_toggle	cpu	tools/check_dsp_execution.py	Starts at zero. From tick 11 alternates 1/0 with GPIO6/7 bit 24 set/clear writes.

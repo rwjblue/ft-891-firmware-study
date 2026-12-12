@@ -19,5 +19,5 @@ address	size	kind	name	evidence	source	note
 0x11803b98		code	dsp_isr_int5	stock-binary	docs/dsp.md	Interrupt service routine for INT5: EDMA3CC audio DMA completion handler.
 0x1180f454		code	dsp_isr_int6	cpu	tools/check_dsp_execution.py	With scripted IIR reads, clears event 0x26 then loops over RX, TX and status causes until bit 0 is set. Substitute return branch; no interrupt delivery.
 0x1180f6c0		code	dsp_isr_int8	stock-binary	docs/dsp.md	Interrupt service routine for INT8 (INTC event 0x3d = MCASP0_INT): McASP0 RX/TX status and error handler.
-0x11812ae0		code	dsp_isr_int4	stock-binary	docs/dsp.md	Interrupt service routine for INT4 (INTC event 0x19 = T64P2_ALL): Timer64P2 heartbeat, startup countdown, and EDMA watchdog.
+0x11812ae0		code	dsp_isr_int4	cpu	tools/check_dsp_execution.py	Timer64P2 event 0x19: ten entries count down and open the link. Later entries toggle the heartbeat and check TX then RX progress. Controlled status reads and substitute returns.
 0x11812e20		code	dsp_isr_int7	stock-binary	docs/dsp.md	Interrupt service routine for INT7 (INTC event 0x2b = SPI1_INT): SPI1 serial transfer handler.

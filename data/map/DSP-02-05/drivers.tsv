@@ -2,7 +2,7 @@ address	size	kind	name	evidence	source	note
 0x11804d48		code	edma3_set_param	stock-binary	docs/dsp.md	TI StarterWare EDMA3SetPaRAM: writes a 32-byte PaRAM entry at base + 0x4000 + param_id * 0x20.
 0x11804e64		code	edma3_request_channel	stock-binary	docs/dsp.md	TI StarterWare EDMA3RequestChannel: enables an EDMA3CC DMA/QDMA channel in DRAE and channel maps.
 0x11805100		code	edma3_init	stock-binary	docs/dsp.md	TI StarterWare EDMA3Init: clears EDMA3CC event, secondary-event, and missed-event registers across all 64 channels.
-0x11805260		code	edma3_enable_transfer	stock-binary	docs/dsp.md	TI StarterWare EDMA3EnableTransfer: sets EESR/EESRH (+0x2240/+0x2244) and clears event error flags (called by dsp_mcasp0_edma_start and dsp_isr_int4).
+0x11805260		code	edma3_enable_transfer	cpu	tools/check_dsp_execution.py	INT4 re-enables stalled channels 1 and 0 via EESR (+0x2240) and ORs the corresponding bit into the supplied error-clear word (+0x308). No hardware side effects modeled.
 0x118055e4		code	edma3_enable_evt_intr	stock-binary	docs/dsp.md	TI StarterWare EDMA3EnableEvtIntr: enables channel completion interrupt in IESR/IESRH (+0x2230/+0x2234).
 0x11809500		code	mcasp_write_fifo_enable	stock-binary	docs/dsp.md	TI StarterWare McASPWriteFifoEnable: configures AFIFO WFIFOCTL (+0x10) on McASP0 FIFO base 0x01d01000.
 0x11809520		code	mcasp_tx_slot_mask_set	stock-binary	docs/dsp.md	TI StarterWare McASPTxTimeSlotSet: writes McASP0 XTDM (+0xb8).
@@ -50,8 +50,8 @@ address	size	kind	name	evidence	source	note
 0x118138f0		code	epwm_aq_action_on_a_cfg	stock-binary	docs/dsp.md	TI StarterWare EHRPWMConfigureAQActionOnA: writes ePWM AQCTLA (+0x16) action-qualifier events.
 0x11813950		code	epwm_chopper_disable	stock-binary	docs/dsp.md	TI StarterWare EHRPWMChopperDisable: clears CHPEN bit 0 in ePWM PCCTL (+0x3c).
 0x11814200		code	dsp_pllc0_delay	stock-binary	docs/dsp.md	Busy-wait settling delay loop called during PLLC0 configuration in dsp_pllc0_init.
-0x11816300		code	timer_period_set	stock-binary	docs/dsp.md	TI StarterWare TimerPeriodSet: writes Timer64P PRD12 (+0x18) / PRD34 (+0x1c).
-0x11816324		code	timer_int_status_clear	stock-binary	docs/dsp.md	TI StarterWare TimerIntStatusClear: clears pending Timer64P status bits in INTCTLSTAT (+0x44, called by dsp_isr_int4).
-0x11816354		code	timer_int_enable	stock-binary	docs/dsp.md	TI StarterWare TimerIntEnable: enables Timer64P interrupt bits in INTCTLSTAT (+0x44).
-0x11816380		code	timer_enable	stock-binary	docs/dsp.md	TI StarterWare TimerEnable: sets ENAMODE bits in Timer64P TCR (+0x20).
-0x118163b0		code	timer_configure	stock-binary	docs/dsp.md	TI StarterWare TimerConfigure: resets TIM12/TIM34 and configures Timer64P TCR (+0x20) / TGCR (+0x24).
+0x11816300		code	timer_period_set	cpu	tools/check_dsp_execution.py	Timer2 setup writes PRD12 (+0x18) = 0x02000000 and PRD34 (+0x1c) = 0.
+0x11816324		code	timer_int_status_clear	cpu	tools/check_dsp_execution.py	On each INT4 entry, reads Timer64P2 INTCTLSTAT twice and writes back 0x50703 for two identical supplied reads of that value.
+0x11816354		code	timer_int_enable	cpu	tools/check_dsp_execution.py	Timer2 setup sets bit 0 in INTCTLSTAT (+0x44) on zero and nonzero inputs.
+0x11816380		code	timer_enable	cpu	tools/check_dsp_execution.py	Timer2 setup sets TCR (+0x20) to 0x80 after enabling INT4.
+0x118163b0		code	timer_configure	cpu	tools/check_dsp_execution.py	Timer2 setup zeroes TCR, TIM12 and TIM34 and programs TGCR (+0x24), yielding 0x13 from zero.

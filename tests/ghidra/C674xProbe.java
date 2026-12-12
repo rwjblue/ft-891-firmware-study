@@ -3,7 +3,6 @@
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -82,6 +81,18 @@ public class C674xProbe extends GhidraScript {
             var trial = new CommandTrial(seed, task, restore, interrupts);
             new InterruptTrial(trial, handler).exchange(init, rings, seed != 0);
         }
+        var timerInit = compileTimerInit();
+        var tick = compileTick();
+        var timers = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (boolean early : new boolean[]{false, true}) {
+                var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+                runUart(init, trial.state, 1);
+                runUart(rings, trial.state, 2);
+                new TimerTrial(trial, timers).run(timerInit, tick, seed, early);
+            }
+        }
+        Files.write(Path.of(args[4]), timers.toByteArray());
         Files.write(Path.of(args[3]), interrupts.toByteArray());
         Files.write(Path.of(args[2]), commands.toByteArray());
         Files.write(Path.of(args[1]), result.toByteArray());
@@ -138,7 +149,11 @@ public class C674xProbe extends GhidraScript {
 
     private void runUart(C6000PipelineCompiler.Result schedule, BytesPcodeExecutorState state,
             int expectedFills) throws Exception {
-        var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
+        runRoutine(schedule, state, new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ), expectedFills);
+    }
+
+    private void runRoutine(C6000PipelineCompiler.Result schedule, BytesPcodeExecutorState state,
+            PcodeExecutor<byte[]> cpu, int expectedFills) throws Exception {
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
         int fills = 0;
@@ -150,7 +165,7 @@ public class C674xProbe extends GhidraScript {
             state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
-            throw new IllegalStateException("Unexpected UART0 calls or return");
+            throw new IllegalStateException("Unexpected calls or return");
         }
     }
 
@@ -341,25 +356,68 @@ public class C674xProbe extends GhidraScript {
     private static final int INT6 = 0x1180f454, IRQ_RETURN = 0x1180f6a8, EVTCLR1 = 0x01800044;
     private static final int SLOT52 = BANK + 2 * 0x52;
 
-    private C6000PipelineCompiler.Result compileInterrupt() throws Exception {
+    private record Handler(C6000PipelineCompiler.Result schedule, Set<Long> exits) {}
+
+    private Handler compileInterrupt() throws Exception {
         var body = new AddressSet(toAddr(INT6), toAddr(0x1180f6bf));
         body.add(toAddr(0x11815d20), toAddr(0x11815d37)); // Event clear
         body.add(toAddr(0x1180f100), toAddr(0x1180f193)); // TX drain
+        return compileHandler(INT6, body, Set.of((long)IRQ_RETURN));
+    }
+
+    private Handler compileHandler(int entry, AddressSet body, Set<Long> exits) throws Exception {
         // The scheduler refuses IRP targets. In the disposable import only,
         // use a parallel B3 return with the same delay window. Check the
         // captured target but never follow it or model interrupt re-enable.
         var memory = currentProgram.getMemory();
-        var at = toAddr(IRQ_RETURN);
-        int saved = memory.getInt(at);
+        var saved = new java.util.HashMap<Address, Integer>();
         var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
-        if (!decoder.disassemble(at).toString().equals("B.S2 IRP") || (saved & 1) == 0) {
-            throw new IllegalStateException("Unexpected INT6 return packet");
-        }
         try {
-            memory.setInt(at, (3 << 18) | 0x362 | 1);
-            return compileRoutine(INT6, body);
+            for (long exit : exits) {
+                var at = toAddr(exit);
+                int word = memory.getInt(at);
+                if (!decoder.disassemble(at).toString().equals("B.S2 IRP") || (word & 1) == 0) {
+                    throw new IllegalStateException("Unexpected interrupt return packet");
+                }
+                saved.put(at, word);
+                memory.setInt(at, (3 << 18) | 0x362 | 1);
+            }
+            return new Handler(compileRoutine(entry, body), exits);
         } finally {
-            memory.setInt(at, saved);
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private int[] savedRegisters(BytesPcodeExecutorState state) {
+        int[] values = new int[66];
+        int index = 0;
+        for (String side : List.of("A", "B")) {
+            for (int i = 0; i < 32; i++) values[index++] = state.inspectInt(currentProgram.getRegister(side + i).getAddress());
+        }
+        for (String name : List.of("ILC", "RILC")) values[index++] = state.inspectInt(currentProgram.getRegister(name).getAddress());
+        return values;
+    }
+
+    private void runHandler(Handler handler, CommandTrial trial, PcodeExecutor<byte[]> cpu) throws Exception {
+        var state = trial.state;
+        state.setInt(currentProgram.getRegister("CSR").getAddress(), 0);
+        int[] before = savedRegisters(state);
+        trial.writes.clear();
+        var schedule = handler.schedule();
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(schedule.code()), library.getSymbols(cpu.getLanguage()));
+        Integer target = null;
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+            if (handler.exits().contains(schedule.cycleStarts().getOrDefault(frame.index(), -1L))) {
+                target = state.inspectInt(currentProgram.getRegister("B3").getAddress());
+            }
+            cpu.step(frame, library);
+        }
+        if (!frame.isBranch() || target == null ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != target ||
+            !Arrays.equals(before, savedRegisters(state)) ||
+            !trial.writes.contains(toAddr(SP - 212), toAddr(SP + 3))) {
+            throw new IllegalStateException("Unexpected handler return or register restore");
         }
     }
 
@@ -406,11 +464,10 @@ public class C674xProbe extends GhidraScript {
     private class InterruptTrial {
         private final CommandTrial trial;
         private final BytesPcodeExecutorState state;
-        private final C6000PipelineCompiler.Result handler;
+        private final Handler handler;
         private final AddressSet irqWrites = new AddressSet(toAddr(SP - 220), toAddr(SP + 3));
-        private final List<Address> preserved = new ArrayList<>();
 
-        InterruptTrial(CommandTrial trial, C6000PipelineCompiler.Result handler) {
+        InterruptTrial(CommandTrial trial, Handler handler) {
             this.trial = trial;
             this.state = trial.state;
             this.handler = handler;
@@ -420,31 +477,13 @@ public class C674xProbe extends GhidraScript {
             irqWrites.add(toAddr(RINGS), toAddr(RINGS + 3)); // IER shadow and TX head
             irqWrites.add(toAddr(RINGS + 6), toAddr(RINGS + 9)); // TX count and busy
             irqWrites.add(toAddr(RX + 2), toAddr(RINGS + 79)); // RX except head
-            for (String side : List.of("A", "B")) {
-                for (int i = 0; i < 32; i++) preserved.add(currentProgram.getRegister(side + i).getAddress());
-            }
-            for (String name : List.of("ILC", "RILC")) preserved.add(currentProgram.getRegister(name).getAddress());
         }
 
         private void interrupt(int... input) throws Exception {
-            state.setInt(currentProgram.getRegister("CSR").getAddress(), 0);
-            int[] before = preserved.stream().mapToInt(state::inspectInt).toArray();
-            trial.writes.clear();
             var cpu = new InterruptCpu(state, input);
-            var library = PcodeUseropLibrary.<byte[]>nil();
-            var frame = cpu.begin(Arrays.asList(handler.code()), library.getSymbols(cpu.getLanguage()));
-            Integer target = null;
-            for (int i = 0; !frame.isFinished() && i < 50000; i++) {
-                if (handler.cycleStarts().getOrDefault(frame.index(), -1L) == IRQ_RETURN) {
-                    target = state.inspectInt(currentProgram.getRegister("B3").getAddress());
-                }
-                cpu.step(frame, library);
-            }
-            if (!frame.isBranch() || target == null || cpu.next != input.length ||
-                state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != target ||
-                !Arrays.equals(before, preserved.stream().mapToInt(state::inspectInt).toArray()) ||
-                !irqWrites.contains(trial.writes) || !trial.writes.contains(toAddr(SP - 212), toAddr(SP + 3))) {
-                throw new IllegalStateException("Unexpected INT6 execution or register restore");
+            runHandler(handler, trial, cpu);
+            if (cpu.next != input.length || !irqWrites.contains(trial.writes)) {
+                throw new IllegalStateException("Unexpected INT6 I/O or writes");
             }
             snapshot(cpu.events);
         }
@@ -497,6 +536,126 @@ public class C674xProbe extends GhidraScript {
             interrupt(2, 0, 1); // Blocked.
             interrupt(0xc2, 0x20, 2, 0x20, 1);
             interrupt(2, 0x20, 2, 0x20, 2, 0x20, 2, 1); // Last cause sees an empty TX ring.
+        }
+    }
+
+    private static final int INT4 = 0x11812ae0, TIMER_INIT = 0x11812d68, TIMER = 0x01f0c000;
+    private static final int WATCH = 0x11835e48, EDMA_COUNTS = 0x11835d78;
+
+    private C6000PipelineCompiler.Result compileTimerInit() throws Exception {
+        var body = new AddressSet(toAddr(TIMER_INIT), toAddr(0x11812e13));
+        body.add(toAddr(0x11816300), toAddr(0x11816323)); // Period
+        body.add(toAddr(0x11816354), toAddr(0x11816367)); // Timer interrupt enable
+        body.add(toAddr(0x11816380), toAddr(0x118163f3)); // Enable and configure
+        body.add(toAddr(0x11815cc8), toAddr(0x11815d1f)); // Event mapping
+        body.add(toAddr(0x11815d38), toAddr(0x11815d5f)); // CPU interrupt enable
+        return compileRoutine(TIMER_INIT, body);
+    }
+
+    private Handler compileTick() throws Exception {
+        var body = new AddressSet(toAddr(INT4), toAddr(0x11812d67));
+        body.add(toAddr(0x11815d20), toAddr(0x11815d37)); // Event clear
+        body.add(toAddr(0x11816324), toAddr(0x11816353)); // Timer interrupt status
+        body.add(toAddr(0x11805260), toAddr(0x118052a3)); // EDMA enable transfer
+        return compileHandler(INT4, body, Set.of(0x11812cb0L, 0x11812d54L));
+    }
+
+    // Word-backed peripherals, not a running timer or DMA engine. Record
+    // every peripheral access and every non-stack store, including writes
+    // that leave the value unchanged. Bit 31 tags stores in the private log.
+    private static class TimerCpu extends PcodeExecutor<byte[]> {
+        final ByteArrayOutputStream events = new ByteArrayOutputStream();
+
+        TimerCpu(BytesPcodeExecutorState state) {
+            super(state, Reason.EXECUTE_READ);
+        }
+
+        private void event(int address, int size, byte[] data, boolean store) {
+            if (size != (address == READY ? 2 : 4)) throw new IllegalStateException("Bad timer access width");
+            int tag = store ? address | Integer.MIN_VALUE : address;
+            for (int i = 0; i < 4; i++) events.write(tag >>> (8 * i));
+            events.writeBytes(data);
+        }
+
+        @Override
+        protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            int address = (int)arithmetic.toLong(off, Purpose.LOAD);
+            if (address < 0x11800000) event(address, size, data, false);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            int address = (int)arithmetic.toLong(off, Purpose.STORE);
+            if (address < SP - 220 || address + size > SP + 4) event(address, size, data, true);
+        }
+    }
+
+    private class TimerTrial {
+        private final CommandTrial trial;
+        private final BytesPcodeExecutorState state;
+        private final ByteArrayOutputStream result;
+
+        TimerTrial(CommandTrial trial, ByteArrayOutputStream result) {
+            this.trial = trial;
+            this.state = trial.state;
+            this.result = result;
+        }
+
+        private void record(TimerCpu cpu, int poll) throws Exception {
+            if (cpu.events.size() > 255) throw new IllegalStateException("Unexpected timer event count");
+            result.write(cpu.events.size());
+            cpu.events.writeTo(result);
+            result.write(state.inspectConcrete(toAddr(WATCH), 20));
+            result.write(state.inspectConcrete(toAddr(READY), 2));
+            if (poll != 0) {
+                state.setInt(currentProgram.getRegister("CSR").getAddress(), 1);
+                trial.feed(poll);
+                result.write(state.inspectConcrete(toAddr(READY), 2));
+                result.write(trial.ports.size());
+                trial.ports.writeTo(result);
+            }
+        }
+
+        void run(C6000PipelineCompiler.Result setup, Handler tick, int seed, boolean early) throws Exception {
+            var csr = currentProgram.getRegister("CSR").getAddress();
+            var ier = currentProgram.getRegister("IER").getAddress();
+            state.setInt(csr, 1);
+            state.setInt(ier, 0x40);
+            state.setInt(currentProgram.getRegister("IFR").getAddress(), 0x70);
+            state.setInt(toAddr(0x01800104), 0x123456f8);
+            state.setInt(toAddr(TIMER + 0x24), seed);
+            state.setInt(toAddr(TIMER + 0x44), seed);
+            state.setInt(toAddr(LSR), 0x20);
+            var init = new TimerCpu(state);
+            runRoutine(setup, state, init, 0);
+            if (state.inspectInt(ier) != 0x50 || state.inspectInt(csr) != 1) {
+                throw new IllegalStateException("Timer setup did not enable INT4 or restore CSR");
+            }
+            record(init, 0xd2);
+            // Leave completion counters uninitialized until the countdown
+            // ends. An early watchdog read must fail, not see invented zeros.
+            state.setInt(toAddr(TIMER + 0x44), 0x50703);
+            for (int i = 1; i <= 10; i++) {
+                var cpu = new TimerCpu(state);
+                runHandler(tick, trial, cpu);
+                record(cpu, early && i == 3 ? 0xf0 : 0xd2);
+            }
+            // Cross independently moving/stationary RX and TX counters with
+            // all four pending masks. Preserve the handler's previous counts.
+            int rx = 0, tx = 0;
+            for (int stalled = 0; stalled < 4; stalled++) {
+                for (int pending = 0; pending < 4; pending++) {
+                    if ((stalled & 1) == 0) rx += 3;
+                    if ((stalled & 2) == 0) tx += 5;
+                    state.setInt(toAddr(EDMA_COUNTS), rx);
+                    state.setInt(toAddr(EDMA_COUNTS + 4), tx);
+                    state.setInt(toAddr(0x01c02268), 0x80 | pending);
+                    state.setInt(toAddr(0x01c00308), 0x40);
+                    var cpu = new TimerCpu(state);
+                    runHandler(tick, trial, cpu);
+                    record(cpu, 0);
+                }
+            }
         }
     }
 
