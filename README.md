@@ -5,7 +5,7 @@ the examples below without a radio, firmware files or programming experience.
 
 - [How does the radio work?](docs/how-the-radio-works.md) Follow a filter
   change from the front panel to the speaker.
-- [How did we do this?](docs/how-we-studied-it.md) See how we used the
+- [How we studied the FT-891](docs/how-we-studied-it.md) See how we used the
   manuals, an update and a virtual radio to check what the display tells us.
 
 ## What would you like to do?

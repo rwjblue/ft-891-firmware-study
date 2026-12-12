@@ -3,7 +3,7 @@
 New to the FT-891? [Follow a single knob turn](how-the-radio-works.md) first.
 This reference covers the three processors, their connections and the tools we
 use to study the December 2022 update. For the reasoning behind the maps, see
-[How did we do this?](how-we-studied-it.md).
+[How we studied the FT-891](how-we-studied-it.md).
 
 ## Three processors inside the FT-891
 

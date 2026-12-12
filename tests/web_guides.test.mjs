@@ -26,6 +26,16 @@ test("recovery links reach the stop instructions and evidence", async () => {
   );
 });
 
+test("the radio tour and study link to each other and the simulator locally", async () => {
+  const tour = renderGuide("how-the-radio-works", await Bun.file("docs/how-the-radio-works.md").text());
+  const study = renderGuide("how-we-studied-it", await Bun.file("docs/how-we-studied-it.md").text());
+  expect(tour).toContain('id="three-processors-two-paths"');
+  expect(tour).toContain('href="./simulator.html"');
+  expect(tour.split("<article>")[1]).toContain('href="./how-we-studied-it.html"');
+  expect(study.split("<article>")[1]).toContain('href="./how-the-radio-works.html"');
+  expect(study).toContain("/blob/main/docs/dsp.md#executing-the-rx-mode-change");
+});
+
 test("guide markup is text, not executable HTML", () => {
   const html = renderGuide("recovery", "<script>alert(1)</script>\n\nHi <em>x</em>");
   expect(html).toContain("&lt;script&gt;");

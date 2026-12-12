@@ -8,14 +8,8 @@ other station came back.
 
 ## Three processors, two paths
 
-```text
-keys and dials ──→ PANEL ⇄ MAIN ⇄ DSP
-LCD and LEDs   ←────┘       ↕
-                   settings and RF controls
-
-                     receive signal (simplified)
-antenna → radio-frequency circuits → intermediate frequency → DSP → audio → speaker
-```
+- **Controls:** keys and dials → PANEL ⇄ MAIN ⇄ DSP. PANEL also drives the display and LEDs. MAIN manages saved settings and RF controls.
+- **Receive signal:** antenna → radio-frequency circuits → intermediate frequency → DSP → audio → speaker.
 
 **PANEL** reads the keys and dials and draws the screen. **MAIN** decides what
 a button or dial means right now, keeps your settings and controls the
@@ -59,10 +53,10 @@ CW width it queued. When you return from single sideband voice (SSB), it
 can ask for CW mode **without sending the same width again**.
 
 That only works if DSP remembers the width too. In the [DSP firmware](dsp.md),
-the stored CW setting survives the mode change. DSP clears a separate
-record of which filter it last set up, so it rebuilds the filter using
-the saved value. We expect the narrow filter to return. We haven't
-measured the passband on a physical radio.
+the stored CW setting survives the mode change. DSP clears its record of
+the filter width it last set up for the mode you’re entering. That gives
+it a reason to rebuild the filter using the saved value. We expect the
+narrow filter to return, but we haven’t measured the passband on a radio.
 
 **Try the [receive-only comparison](studies/cw-width.md#receive-only-bench-card--still-open)**
 with a stock radio. Note the display *and* what you hear before touching
@@ -87,4 +81,4 @@ wide and a narrow filter; it won't tell you whether the edges moved.
 The [browser simulator](https://ft891.n1rwj.com/simulator.html) runs the
 MAIN and PANEL programs from your own update. It models DSP replies, not
 receiver audio. You can explore the controls there without connecting a radio.
-For the evidence behind this tour, read [How did we do this?](how-we-studied-it.md).
+For the evidence behind this tour, read [How we studied the FT-891](how-we-studied-it.md).
