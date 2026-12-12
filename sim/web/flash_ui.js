@@ -55,12 +55,43 @@ import {
   parseVsReply,
 } from "./build_id.js";
 
-const BOARD_ENTRY = Object.freeze({
-  main: "MAIN entry (19200 → 57600 baud, 8-N-2): power OFF and disconnect DC before moving rear PGM switch LEFT, then turn supply ON. Display stays blank — do NOT press POWER.",
-  panel:
-    "PANEL entry (19200 baud, 8-N-2): confirm rear PGM switch RIGHT (normal); with supply ON, hold [BAND] + [FAST] and press [PWR/LOCK] (display blank; TX/BUSY LED glows orange).",
-  dsp: 'DSP entry (38400 baud, 8-N-2): confirm rear PGM switch RIGHT (normal); hold [F] + [C] + [PWR/LOCK] at power-on (display reads "DSP WRITE MODE").',
-});
+// Rear view and entry sequences: Yaesu FT-891 Operating Manual pp. 17, 24–26;
+// Firmware Upgrade Manual 2212-C pp. 4, 6, 7 and 10. These are visual checks,
+// not evidence that the programming connection or target has been verified.
+export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {}) {
+  if (activeOp || uncertain) return null;
+  const main = target === "main";
+  const panel = target === "panel";
+  const pgm = main && !returnFromMain ? "left" : "right";
+  const keys = main ? [] : panel ? ["BAND", "FAST", "PWR/LOCK"] : ["F", "C", "PWR/LOCK"];
+  const steps = [
+    "Turn the radio off. Switch off the external power supply and unplug DC from the radio. Disconnect the other cables.",
+    `Connect USB-B to the computer. Facing the rear with DC still disconnected, set PGM ${pgm === "left" ? "LEFT" : "RIGHT (normal)"}.`,
+    "Reconnect DC with the supply off. Then turn on the supply, not the radio.",
+  ];
+  if (returnFromMain) {
+    return {
+      pgm, keys, title: "MAIN complete · return PGM to normal",
+      steps: [
+        "Turn off the external supply and unplug DC from the radio.",
+        "Move the rear PGM switch back RIGHT (normal).",
+        "For another board, select it above and follow its steps. For normal operation, restore normal cabling (including antenna or load) with power off. Reconnect DC, turn the supply on and hold PWR/LOCK.",
+      ],
+      check: "Check the versions in Menu 18-01 through 18-03 after normal startup.",
+    };
+  }
+  steps.push(main
+    ? "Do not press the radio’s PWR/LOCK button. Expect a blank display."
+    : panel
+      ? "Hold BAND and FAST on the top edge. While holding both, press and hold PWR/LOCK. Expect a blank display and an orange TX/BUSY light left of the screen."
+      : "Hold F and C below the display. While holding both, press and hold PWR/LOCK. Look for DSP WRITE MODE on the display.");
+  return {
+    pgm, keys, steps,
+    title: `${target.toUpperCase()} setup · before a dry run or write`,
+    check: (main || panel ? "A blank display alone doesn’t identify the board. " : "") +
+      "Stop if the controls or display don’t match. Otherwise select the Enhanced USB port below.",
+  };
+}
 
 export const STOCK_BOARD_VERSIONS = Object.freeze({
   main: "01-10",
@@ -391,21 +422,14 @@ export function resolveBoardRunStatus(runEntry, currentSha256 = "") {
  * multi-board flash (highlighting the rear PGM switch safety transition).
  */
 export function describeBoardTransition(prevBoard, nextBoard, allDone = false) {
-  if (allDone) {
-    if (prevBoard === "main") {
-      return "All required board writes complete! Power OFF and disconnect DC, slide the rear PGM switch back RIGHT (normal), then power ON normally to verify Menu 18-01 / 18-02 / 18-03.";
-    }
-    return "All required board writes complete! Confirm rear PGM switch is RIGHT (normal), then power cycle the radio to verify Menu 18-01 / 18-02 / 18-03.";
-  }
-  if (!nextBoard) return "";
-  const nextLabel = nextBoard.toUpperCase();
-  if (prevBoard === "main" && nextBoard !== "main") {
-    return `MAIN write complete! Before flashing ${nextLabel}: power OFF and disconnect DC, slide the rear PGM switch back RIGHT (normal), reconnect power, then enter ${nextLabel} mode.`;
-  }
-  if (prevBoard && prevBoard !== "main" && nextBoard === "main") {
-    return `Step complete! Before flashing MAIN: power OFF and disconnect DC, slide the rear PGM switch LEFT, then turn supply ON (do NOT press POWER).`;
-  }
-  return `Step complete! Power OFF and put the radio into ${nextLabel} entry mode for the next step.`;
+  const next = allDone
+    ? "For normal operation, restore cabling including the antenna or load with power off. Reconnect DC, turn the supply on and hold PWR/LOCK. Check Menu 18-01 through 18-03."
+    : nextBoard ? `Select ${nextBoard.toUpperCase()} and follow its setup steps.` : "";
+  if (!next) return "";
+  const reset = prevBoard === "main"
+    ? "MAIN write complete. Turn the external supply off and unplug DC before moving the rear PGM switch back RIGHT (normal). "
+    : "Write complete. Turn the radio and external supply off and unplug DC. ";
+  return reset + next;
 }
 
 export const UNCERTAIN_WRITE_STORAGE_KEY = "ft891-flash-uncertain-write";
@@ -512,6 +536,7 @@ export function resolveFlashButtonState({
   activeOp = null,
   serialBusy = false,
   hasUncertainWrite = false,
+  returningToNormal = false,
 }) {
   if (activeOp) {
     const activeLabel = String(activeOp.target || target || "main").toUpperCase();
@@ -539,6 +564,9 @@ export function resolveFlashButtonState({
       reason:
         "Resolve the uncertain write warning above (after reading the recovery guide) before starting another flash or dry run.",
     };
+  }
+  if (returningToNormal) {
+    return { disabled: true, isLiveWrite: false, label: "MAIN complete · select a board above", reason: "Select a board to see its entry steps first." };
   }
   if (dryRun) {
     return {
@@ -818,6 +846,7 @@ function initFlashUi() {
     boardDryRunStatus: { main: null, panel: null, dsp: null },
     lastCompletedBoard: "",
     lastCompletedKind: "", // "flashed" | "dry-run" | ""
+    returningToNormal: false,
     lastPlan: null,
     radioVersions: null,
     stockMain: null,
@@ -1413,10 +1442,6 @@ function initFlashUi() {
       }
 
       $(`plan-reason-${t}`).textContent = step.reason;
-      const svgNode = $(`svg-node-${t}`);
-      if (svgNode) {
-        svgNode.classList.toggle("is-active", active);
-      }
     }
 
     const banner = $("flash-transition-banner");
@@ -1445,7 +1470,10 @@ function initFlashUi() {
       dryRunStatusFor(state.lastCompletedBoard) === "dry-run"
     ) {
       msgEl.textContent =
-        `Dry Run handshake passed for ${state.lastCompletedBoard.toUpperCase()} — no firmware was written and no flash contents were verified.`;
+        `Dry Run handshake passed for ${state.lastCompletedBoard.toUpperCase()}. No firmware was written or verified.` +
+        (state.lastCompletedBoard === "main"
+          ? " If finished testing, turn the supply off, unplug DC, then return PGM to RIGHT (normal) as seen from the back. Restore cabling with power off."
+          : "");
       nextBtn.classList.add("hidden");
       banner.classList.remove("hidden");
     } else {
@@ -1455,9 +1483,36 @@ function initFlashUi() {
     const activeStep = plan.steps.find((s) => s.board === state.target);
     const skipNote =
       activeStep && !activeStep.required
-        ? ` Note: ${state.target.toUpperCase()} is marked Skip in your current plan (${activeStep.reason}).`
+        ? `Your plan skips ${state.target.toUpperCase()}: ${activeStep.reason}. `
         : "";
-    $("entry-instructions").textContent = BOARD_ENTRY[state.target] + skipNote;
+    state.returningToNormal = state.target === "main" && state.lastCompletedBoard === "main" &&
+      state.lastCompletedKind === "flashed" && isBoardFlashed("main");
+    const setup = boardSetup(state.target, {
+      activeOp: state.activeOp,
+      uncertain: readUncertainWrite(),
+      returnFromMain: state.returningToNormal,
+    });
+    const guide = $("board-setup");
+    guide.classList.toggle("hidden", !setup);
+    if (setup) {
+      guide.dataset.pgm = setup.pgm;
+      $("setup-title").textContent = setup.title;
+      $("entry-instructions").replaceChildren(...setup.steps.map(text => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        return li;
+      }));
+      const chord = $("entry-keys");
+      chord.replaceChildren();
+      for (const key of setup.keys) {
+        const cap = document.createElement("kbd");
+        cap.textContent = key;
+        chord.append(chord.childElementCount ? "+" : "Hold", cap);
+      }
+      $("entry-check").textContent = (state.returningToNormal ? "" : skipNote) + setup.check;
+    } else {
+      banner.classList.add("hidden");
+    }
     $("chk-readback").disabled =
       Boolean(state.activeOp) || state.target === "dsp" || $("chk-dry-run").checked;
     updateActionControls();
@@ -1795,6 +1850,7 @@ function initFlashUi() {
       activeOp: state.activeOp,
       serialBusy: state.serialBusy,
       hasUncertainWrite: unresolvedUncertain,
+      returningToNormal: state.returningToNormal,
     });
     const btn = $("btn-run-flash");
     btn.disabled = btnState.disabled;
@@ -2060,7 +2116,7 @@ function initFlashUi() {
       const verified = await verifyCatConnection(transport, baud);
       if (state.port !== port || Number($("fram-baud").value) !== baud) return;
       if (!verified) {
-        $("cat-verification").textContent = "No FT-891 reply. Check Menu 05-06 CAT RATE and choose Enhanced instead of Standard, then retry.";
+        $("cat-verification").textContent = "No FT-891 reply. Check Menu 05-06 CAT RATE. Retry uses the same port. To switch from Standard to Enhanced, choose Change Port, then Connect & Verify.";
         $("btn-fram-verify").textContent = "Retry";
         return;
       }
@@ -2517,7 +2573,7 @@ function initFlashUi() {
     const msg =
       `UNCERTAIN WRITE WARNING: A live write to ${String(rec.target || "board").toUpperCase()} ` +
       `(${String(rec.sha256 || "").slice(0, 16)}…) started at ${when} did not report clean completion` +
-      `${rec.error ? ` (${rec.error})` : ""}. STOP. Leave power and USB connected. Do not reset, move PGM or retry while a write may be active.`;
+      ". STOP. Leave power and USB connected. Do not reset, move PGM or retry while a write may be active.";
     $("uncertain-write-msg").textContent = msg;
     $("btn-dismiss-uncertain").classList.remove("hidden");
     banner.classList.remove("hidden");
@@ -2542,6 +2598,7 @@ function initFlashUi() {
       activeOp: state.activeOp,
       serialBusy: state.serialBusy,
       hasUncertainWrite: unresolvedUncertain,
+      returningToNormal: state.returningToNormal,
     });
     if (btnState.disabled) return;
 
@@ -2565,7 +2622,7 @@ function initFlashUi() {
     state.busy = true;
     state.serialBusy = true;
     state.activeOp = activeOp;
-    updateActionControls();
+    renderFlashingPlan();
     renderUncertainWriteBanner();
     setProgress(0, "Starting…");
 
@@ -2580,7 +2637,11 @@ function initFlashUi() {
       if (expected) {
         appendLog(`Verified digest: ${expected}`, "dim");
       }
-      const ui = buildSafeFlashUi(appendLog, setProgress);
+      // The engine's last log line describes power-off before transport.close().
+      // Show our board transition only after cleanup and confirmed success.
+      const ui = buildSafeFlashUi((message, level) => {
+        if (!message.startsWith("Power OFF")) appendLog(message, level);
+      }, setProgress);
       if (!dryRun) {
         liveWriteArmed = true;
         // Clear any prior completion for this board and invalidate only this
@@ -2701,6 +2762,11 @@ function initFlashUi() {
   $("decode-baud").addEventListener("change", () => {
     $("fram-baud").value = $("decode-baud").value;
     resetCat();
+  });
+  globalThis.addEventListener?.("storage", (event) => {
+    if (event.key !== UNCERTAIN_WRITE_STORAGE_KEY && event.key !== null) return;
+    renderUncertainWriteBanner();
+    renderFlashingPlan();
   });
   globalThis.addEventListener?.("hashchange", () => {
     const h = globalThis.location?.hash || "";
@@ -2841,15 +2907,16 @@ function initFlashUi() {
   for (const t of ["main", "panel", "dsp"]) {
     const selectTarget = () => {
       if (state.activeOp) return;
+      if (t === "main" && state.lastCompletedBoard === "main" && state.lastCompletedKind === "flashed") {
+        // Explicitly reselecting MAIN brings back its LEFT entry steps.
+        state.lastCompletedBoard = "";
+        state.lastCompletedKind = "";
+      }
       state.target = t;
       state.manualTargetOverride = true;
       renderPreparedArtifact();
     };
     $(`target-${t}`).addEventListener("click", selectTarget);
-    const svgNode = $(`svg-node-${t}`);
-    if (svgNode) {
-      svgNode.addEventListener("click", selectTarget);
-    }
   }
   $("btn-next-board").addEventListener("click", () => {
     if (state.activeOp) return;
@@ -3046,7 +3113,7 @@ function initFlashUi() {
     if (state.activeOp) return;
     clearUncertainWrite();
     renderUncertainWriteBanner();
-    updateActionControls();
+    renderFlashingPlan();
   });
   $("btn-clear-log").addEventListener("click", () => {
     if (state.activeOp) return;
