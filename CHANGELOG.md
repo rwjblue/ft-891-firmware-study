@@ -53,6 +53,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Move **Backup** to the first tab of `sim/web/flash.html` (dropping "FRAM" from operator-facing copy outside explicit technical details), route direct visits to **Backup** while keeping stack query links on **Build & Flash**, and feature **Fetch from Radio via CAT** (with a synced CAT baud selector) as the primary action in **Version Decoder**.
 - Redesign `sim/web/flash.html` (`sim/web/{flash.html,flash_ui.js,style.css,test_wasm.mjs}`) into a centered single-column 3-tab workbench (`Build & Flash`, `FRAM Backup`, `Version Decoder`) with first-class stock firmware upload UX, concise header prose, no redundant bottom provenance box, and custom inline SVG visuals (interactive 3-board FT-891 programming schematic, 32 KiB FRAM memory map, and live Menu `18-01 MAIN` dot-matrix LCD preview).
 - Slow the simulator walkthrough to 0.65× so cursor movements and LCD updates are easier to follow, without changing chapter timing. [#120](https://github.com/rwjblue/ft-891-firmware-study/pull/120)
 - Sync [atas-tune 0.2](https://github.com/rwjblue/ft-891-patches/pull/64) into the web simulator. It checks the settled match before saving a tune, including after a reverse step or final nudge.

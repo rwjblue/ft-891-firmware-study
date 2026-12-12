@@ -3983,6 +3983,51 @@ select {
   padding: 14px 16px;
 }
 
+.flash-tech-note {
+  margin: 4px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(34, 49, 73, 0.65);
+  line-height: 1.5;
+}
+
+.flash-cat-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, rgba(56, 189, 248, 0.1), rgba(11, 16, 25, 0.85));
+  border: 1px solid rgba(56, 189, 248, 0.36);
+}
+
+.flash-cat-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px 18px;
+}
+
+.flash-cat-card-head h3 {
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.flash-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.flash-divider::before,
+.flash-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
 .flash-svg-diagram {
   width: 100%;
   height: auto;
