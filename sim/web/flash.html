@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>FT-891 Web Flasher — Powered by Franco Venturi’s (K4VZ) 891flash</title>
+  <title>FT-891 Web Flasher — Powered by 891flash</title>
   <meta
     name="description"
-    content="Prepare verified FT-891 MAIN, PANEL, and DSP firmware stacks, capture read-only dual-pass FRAM backups, decode radio build versions, and flash over WebSerial using Franco Venturi’s (K4VZ) 891flash engine."
+    content="Build verified FT-891 MAIN, PANEL, and DSP firmware stacks, capture read-only dual-pass FRAM backups, decode radio build codes, and flash locally over WebSerial using Franco Venturi’s (K4VZ) 891flash."
   />
   <link rel="canonical" href="https://ft891.n1rwj.com/flash.html" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
@@ -15,7 +15,7 @@
   <meta property="og:title" content="FT-891 Web Flasher — Powered by 891flash" />
   <meta
     property="og:description"
-    content="Prepare verified FT-891 firmware images, back up FRAM read-only, decode radio build versions, and flash locally over WebSerial using Franco Venturi’s (K4VZ) 891flash."
+    content="Build verified FT-891 firmware stacks, back up FRAM read-only, decode build codes, and flash locally over WebSerial."
   />
   <meta name="theme-color" content="#070a10" />
   <meta property="og:url" content="https://ft891.n1rwj.com/flash.html" />
@@ -31,7 +31,7 @@
   <meta name="twitter:title" content="FT-891 Web Flasher — Powered by 891flash" />
   <meta
     name="twitter:description"
-    content="Prepare verified FT-891 firmware stacks, capture read-only FRAM backups, and decode build versions locally in your browser."
+    content="Build verified FT-891 firmware stacks, back up FRAM read-only, and decode build codes locally in your browser."
   />
   <meta name="twitter:image" content="https://ft891.n1rwj.com/og-card.png" />
   <meta
@@ -84,322 +84,488 @@
     </div>
   </nav>
 
-  <!-- Subpage Header -->
-  <header class="page-header">
+  <!-- Concise Page Header -->
+  <header class="page-header flash-header">
     <div class="container page-header-row">
       <div>
         <span class="section-tag">
-          Built on Franco Venturi’s (K4VZ) <code>891flash</code> · WebSerial Hardware Writer
+          Powered by <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">Franco Venturi’s (K4VZ) <code>891flash</code></a>
           <span id="experimental-mode-pill" class="flash-exp-pill hidden">Experimental Live Flashing Enabled</span>
         </span>
         <h1>FT-891 Web Flasher</h1>
-        <p class="section-sub">
-          This page is a hosted front-end to
-          <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener"><strong>Franco Venturi’s (K4VZ) <code>891flash</code></strong></a>
-          WebSerial writer, sharing the simulator’s local IndexedDB firmware cache and mod catalog.
-          Prepare verified MAIN / PANEL / DSP images, back up your radio’s FRAM read-only, decode
-          installed build codes, or export <code>.bin</code> files for offline flashing — 100% locally
-          in your browser. Flashing carries hardware risk;
-          <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md" target="_blank" rel="noopener">read the recovery guidance ↗</a>.
+        <p class="section-sub flash-header-sub">
+          Build verified firmware images, back up FRAM read-only, or decode your radio’s version — 100% locally in your browser.
+          <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md" target="_blank" rel="noopener">Recovery guide ↗</a>
         </p>
       </div>
       <div class="page-header-cta">
-        <a id="link-open-sim" href="./simulator.html" class="btn btn-secondary">Open Stack in Simulator →</a>
+        <a id="link-open-sim" href="./simulator.html" class="btn btn-secondary">Simulate Stack →</a>
         <a
           href="https://github.com/fventuri/891flash/releases"
           target="_blank"
           rel="noopener"
           class="btn btn-ghost"
-        >891flash Offline Releases ↗</a>
+        >Offline CLI ↗</a>
       </div>
     </div>
   </header>
 
   <main class="flash-main">
-    <div class="container">
-      <!-- Top Utility Strip: Step 0 FRAM Backup + Version Decoder -->
-      <div class="flash-top-strips">
-        <!-- Step 0: Read-Only Full FRAM Backup -->
-        <details id="fram-backup-card" class="panel flash-collapsible" open>
-          <summary class="flash-collapsible-summary">
-            <div class="flash-summary-title">
-              <span class="flash-step-badge">Step 0</span>
-              <strong>Pre-Flash Full FRAM Backup (32 KiB, Read-Only)</strong>
-              <span id="fram-backup-badge" class="fw-pill">Recommended before first flash</span>
-            </div>
-            <span class="muted small">Saves factory alignment (0x000a..0x0137) locally in browser first, then download .bin</span>
-          </summary>
-          <div class="flash-collapsible-body">
-            <p class="small muted">
-              Flashing MCU firmware does not back up external FRAM, and a factory reset (<code>17-01 ALL</code>)
-              cannot restore per-unit factory alignment. Keep the radio powered <strong>ON in normal mode</strong>
-              (rear PGM switch <strong>RIGHT</strong>, radio idle) on the Enhanced USB CAT port. This tool
-              sends <strong>only</strong> read-only <code>SPR</code> frames across two independent passes and
-              verifies byte-for-byte repeatability plus <code>0xA55A</code> alignment signatures.
-            </p>
-            <div class="flash-inline-controls">
-              <label class="flash-field-inline">
-                <span class="small muted">CAT Baud (Menu <code>05-06</code>):</span>
-                <select id="fram-baud" class="flash-select">
-                  <option value="38400" selected>38400 bps (fastest)</option>
-                  <option value="19200">19200 bps</option>
-                  <option value="9600">9600 bps</option>
-                  <option value="4800">4800 bps (slow)</option>
-                </select>
-              </label>
-              <button type="button" id="btn-fram-capture" class="btn btn-secondary btn-sm">
-                Capture Verified FRAM Backup (2-Pass)
-              </button>
-              <button type="button" id="btn-fram-cancel" class="btn btn-ghost btn-sm hidden">
-                Cancel Capture
-              </button>
-            </div>
-            <div id="fram-progress-wrap" class="flash-progress-wrap hidden">
-              <progress id="fram-progress" value="0" max="1"></progress>
-              <span id="fram-progress-label" class="mono small muted"></span>
-            </div>
-            <div id="fram-status-msg" class="small muted"></div>
-            <div id="fram-backup-list" class="flash-backup-list"></div>
-          </div>
-        </details>
-
-        <!-- Version Decoder & "What's New For Me?" -->
-        <details id="decode-card" class="panel flash-collapsible">
-          <summary class="flash-collapsible-summary">
-            <div class="flash-summary-title">
-              <span class="flash-step-badge flash-step-badge-info">Decode</span>
-              <strong>What’s On My Radio? &amp; “What’s New For Me?”</strong>
-            </div>
-            <span class="muted small">Decode Menu 18-01 code (DDD-MMMMMM), shareable URL, manifest JSON, or read via CAT</span>
-          </summary>
-          <div class="flash-collapsible-body">
-            <div class="flash-decode-row">
-              <input
-                id="decode-input"
-                type="text"
-                class="flash-text-input mono"
-                placeholder="Enter Menu 18-01 code (e.g. 0CB-000003), flash.html URL, or VS...; reply"
-                aria-label="Radio build version code or URL"
-              />
-              <button type="button" id="btn-decode-code" class="btn btn-primary btn-sm">Decode</button>
-              <button type="button" id="btn-decode-cat" class="btn btn-secondary btn-sm">Read from Radio (CAT)</button>
-              <button type="button" id="btn-decode-manifest" class="btn btn-ghost btn-sm">Load Manifest…</button>
-              <input id="decode-manifest-input" type="file" accept=".json,application/json" class="hidden" />
-            </div>
-            <div id="decode-error" class="flash-alert flash-alert-danger hidden"></div>
-            <div id="decode-result" class="flash-decode-result hidden">
-              <div class="flash-decode-summary" id="decode-summary"></div>
-              <div class="flash-decode-actions">
-                <button type="button" id="btn-decode-apply" class="btn btn-primary btn-sm">
-                  Load My Stack Here (Updated to Latest)
-                </button>
-                <a id="link-decode-sim" href="./simulator.html" class="btn btn-secondary btn-sm">
-                  Simulate My Stack →
-                </a>
-              </div>
-              <div id="decode-whats-new" class="flash-whats-new"></div>
-            </div>
-          </div>
-        </details>
+    <div class="container flash-shell">
+      <!-- Persistent Uncertain-Write Recovery Alert (survives reloads) -->
+      <div id="uncertain-write-banner" class="flash-alert flash-alert-danger flash-uncertain-banner hidden">
+        <div id="uncertain-write-msg"></div>
+        <button type="button" id="btn-dismiss-uncertain" class="btn btn-ghost btn-sm">
+          I have checked recovery guidance — dismiss warning
+        </button>
       </div>
 
-      <!-- Main Two-Column Workbench -->
-      <div class="flash-grid">
-        <!-- LEFT COLUMN: Prepare Firmware Image -->
-        <div class="flash-col">
-          <!-- 1. Stock Firmware Source -->
-          <section id="fw-card" class="panel flash-section">
-            <div class="flash-section-head">
-              <h2><span class="flash-num">1</span> Stock Firmware</h2>
+      <!-- Primary Tool Switcher -->
+      <div class="flash-tabs" role="tablist" aria-label="FT-891 Web Flasher tools">
+        <button
+          type="button"
+          id="tab-flash"
+          class="flash-tab active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-flash"
+          data-flash-tab="flash"
+        >
+          <svg class="flash-tab-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M11 2L4 11h5l-1 7 8-9h-5l0-7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          </svg>
+          <span>Build &amp; Flash</span>
+        </button>
+        <button
+          type="button"
+          id="tab-backup"
+          class="flash-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-backup"
+          data-flash-tab="backup"
+        >
+          <svg class="flash-tab-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="3" y="4" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.6" />
+            <path d="M6.5 8h7M6.5 12h4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+          <span>FRAM Backup</span>
+          <span id="fram-backup-badge" class="fw-pill">Recommended</span>
+        </button>
+        <button
+          type="button"
+          id="tab-decode"
+          class="flash-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-decode"
+          data-flash-tab="decode"
+        >
+          <svg class="flash-tab-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.6" />
+            <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+          <span>Version Decoder</span>
+        </button>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════════════════
+           TAB 1: BUILD & FLASH (Clean linear top-to-bottom flow)
+           ══════════════════════════════════════════════════════════════════════ -->
+      <div id="panel-flash" class="flash-tab-panel" role="tabpanel" aria-labelledby="tab-flash">
+        <!-- Stock Firmware Bar -->
+        <section id="fw-card" class="panel flash-section flash-fw-card">
+          <div class="flash-section-head">
+            <div>
+              <h2>Stock Yaesu Firmware</h2>
+              <p class="small muted flash-sub-tight">
+                Drop or upload the official <code>FT-891_Firmware_Update_2022_12.zip</code> (or individual <code>.SFL</code> / <code>.bin</code> / <code>.dat</code> files). Stays 100% local in your browser.
+              </p>
+            </div>
+            <div class="flash-head-actions">
+              <button type="button" id="btn-fw-upload" class="btn btn-secondary btn-sm">
+                Upload Firmware…
+              </button>
               <button type="button" id="btn-fw-clear" class="btn btn-ghost btn-sm hidden">
-                Forget Cached Firmware
+                Clear
               </button>
             </div>
-            <div id="fw-dropzone" class="flash-dropzone" tabindex="0" role="button" aria-label="Choose or drop Yaesu FT-891 firmware ZIP or files">
-              <div class="flash-dropzone-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> (or <code>.SFL</code> / <code>.bin</code> / <code>.dat</code>)</div>
-              <div class="small muted">Shared automatically with the Live Simulator via local browser storage — never uploaded.</div>
-            </div>
-            <input id="fw-file-input" type="file" multiple accept=".zip,.sfl,.bin,.dat" class="hidden" />
-            <div class="flash-fw-pills">
-              <span id="fw-pill-main" class="fw-pill">MAIN 01-10: not loaded</span>
-              <span id="fw-pill-panel" class="fw-pill">PANEL 01-01: not loaded</span>
-              <span id="fw-pill-dsp" class="fw-pill">DSP 02-05: not loaded</span>
-            </div>
-            <div id="fw-error" class="flash-alert flash-alert-danger hidden"></div>
-          </section>
+          </div>
 
-          <!-- 2. Mod Selection -->
-          <section id="mods-card" class="panel flash-section">
-            <div class="flash-section-head">
-              <h2><span class="flash-num">2</span> Firmware Stack</h2>
-              <div class="mode-segmented" role="group" aria-label="Stock or Patched mode">
-                <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Stock Only</button>
-                <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">Patched Stack</button>
+          <div id="fw-dropzone" class="flash-dropzone" tabindex="0" role="button" aria-label="Upload or drop Yaesu FT-891 firmware ZIP or files">
+            <div class="flash-dropzone-row">
+              <svg class="flash-upload-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 15V4m0 0l-4 4m4-4l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <div class="flash-dropzone-copy">
+                <div class="flash-dropzone-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> here, or click Upload Firmware</div>
+                <div class="small muted">
+                  Need the official archive?
+                  <a
+                    href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&CatName=HF%20Transceivers%2FAmplifiers"
+                    target="_blank"
+                    rel="noopener"
+                  >Yaesu FT-891 Files tab ↗</a>
+                </div>
               </div>
             </div>
-            <div id="flash-preset-row" class="flash-preset-row"></div>
-            <div id="lab-mod-warning" class="flash-alert flash-alert-warn hidden"></div>
-            <div id="stack-error-banner" class="flash-alert flash-alert-danger hidden"></div>
-            <div id="flash-mod-list" class="flash-mod-list"></div>
-            <div class="flash-custom-row">
-              <button type="button" id="btn-add-custom-patch" class="btn btn-ghost btn-sm">
-                + Add Custom <code>.patch.json</code>…
-              </button>
-              <input id="custom-patch-input" type="file" multiple accept=".json,application/json" class="hidden" />
-              <div id="custom-patch-list" class="flash-custom-list"></div>
-            </div>
-          </section>
+          </div>
+          <input id="fw-file-input" type="file" multiple accept=".zip,.sfl,.bin,.dat" class="hidden" />
+          <div class="flash-fw-pills">
+            <span id="fw-pill-main" class="fw-pill">MAIN 01-10: not loaded</span>
+            <span id="fw-pill-panel" class="fw-pill">PANEL 01-01: not loaded</span>
+            <span id="fw-pill-dsp" class="fw-pill">DSP 02-05: not loaded</span>
+          </div>
+          <div id="fw-error" class="flash-alert flash-alert-danger hidden"></div>
+        </section>
 
-          <!-- 3. Target Board, Build Code & Export -->
-          <section id="prepare-card" class="panel flash-section">
-            <div class="flash-section-head">
-              <h2><span class="flash-num">3</span> Target Board &amp; Artifact</h2>
-              <div class="mode-segmented" role="group" aria-label="Target board">
-                <button type="button" id="target-main" class="mode-seg active" data-target="main" aria-pressed="true">
-                  MAIN <span id="target-badge-main" class="flash-mod-dot hidden"></span>
+        <!-- Firmware Stack Selection -->
+        <section id="mods-card" class="panel flash-section">
+          <div class="flash-section-head">
+            <h2>Firmware Stack</h2>
+            <div class="mode-segmented" role="group" aria-label="Stock or Patched mode">
+              <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Stock Only</button>
+              <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">Patched Stack</button>
+            </div>
+          </div>
+          <div id="flash-preset-row" class="flash-preset-row"></div>
+          <div id="lab-mod-warning" class="flash-alert flash-alert-warn hidden"></div>
+          <div id="stack-error-banner" class="flash-alert flash-alert-danger hidden"></div>
+          <div id="flash-mod-list" class="flash-mod-list"></div>
+          <div class="flash-custom-row">
+            <button type="button" id="btn-add-custom-patch" class="btn btn-ghost btn-sm">
+              + Add Custom <code>.patch.json</code>…
+            </button>
+            <input id="custom-patch-input" type="file" multiple accept=".json,application/json" class="hidden" />
+            <div id="custom-patch-list" class="flash-custom-list"></div>
+          </div>
+        </section>
+
+        <!-- Target Board + Interactive Hardware Schematic -->
+        <section id="prepare-card" class="panel flash-section flash-board-hero">
+          <div class="flash-section-head">
+            <h2>Target Board &amp; Artifact</h2>
+            <div class="mode-segmented" role="group" aria-label="Target board">
+              <button type="button" id="target-main" class="mode-seg active" data-target="main" aria-pressed="true">
+                MAIN <span id="target-badge-main" class="flash-mod-dot hidden"></span>
+              </button>
+              <button type="button" id="target-panel" class="mode-seg" data-target="panel" aria-pressed="false">
+                PANEL <span id="target-badge-panel" class="flash-mod-dot hidden"></span>
+              </button>
+              <button type="button" id="target-dsp" class="mode-seg" data-target="dsp" aria-pressed="false">
+                DSP <span id="target-badge-dsp" class="flash-mod-dot hidden"></span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Interactive FT-891 Board Architecture & Entry Diagram -->
+          <div class="flash-visual-split">
+            <figure class="flash-diagram-card" aria-label="FT-891 three-board programming architecture">
+              <svg id="board-diagram-svg" class="flash-svg-diagram" viewBox="0 0 420 154" role="img" aria-label="FT-891 USB CAT to MAIN, PANEL, and DSP architecture">
+                <defs>
+                  <linearGradient id="boardBg" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#111b2b" />
+                    <stop offset="100%" stop-color="#0a101b" />
+                  </linearGradient>
+                </defs>
+                <!-- USB CAT Host -->
+                <rect x="8" y="48" width="76" height="58" rx="8" fill="url(#boardBg)" stroke="#334155" stroke-width="1.4" />
+                <text x="46" y="72" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="10" font-weight="700">USB CAT</text>
+                <text x="46" y="88" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="8.5">CP210x</text>
+                <text x="46" y="100" text-anchor="middle" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="8">8-N-2</text>
+
+                <!-- Serial bus line to MAIN -->
+                <line x1="84" y1="77" x2="128" y2="77" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" />
+                <polygon points="128,77 121,73 121,81" fill="#38bdf8" />
+
+                <!-- MAIN Board Node -->
+                <g id="svg-node-main" class="svg-board-node is-active" role="button" tabindex="0" aria-label="Select MAIN board target">
+                  <rect x="130" y="34" width="112" height="86" rx="10" fill="url(#boardBg)" stroke="#38bdf8" stroke-width="2" />
+                  <text x="186" y="56" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">MAIN</text>
+                  <text x="186" y="72" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">H8SX · 384 KiB</text>
+                  <text x="186" y="87" text-anchor="middle" fill="#38bdf8" font-family="JetBrains Mono, monospace" font-size="8.5">19200→57600</text>
+                  <rect x="148" y="96" width="76" height="16" rx="4" fill="rgba(56,189,248,0.14)" stroke="rgba(56,189,248,0.4)" stroke-width="1" />
+                  <text x="186" y="107" text-anchor="middle" fill="#bae6fd" font-family="JetBrains Mono, monospace" font-size="8">PGM ← LEFT</text>
+                </g>
+
+                <!-- Internal links MAIN -> PANEL & MAIN -> DSP -->
+                <path d="M242 58 L286 42" stroke="#475569" stroke-width="1.6" />
+                <path d="M242 96 L286 112" stroke="#475569" stroke-width="1.6" />
+
+                <!-- PANEL Board Node -->
+                <g id="svg-node-panel" class="svg-board-node" role="button" tabindex="0" aria-label="Select PANEL board target">
+                  <rect x="288" y="12" width="124" height="58" rx="9" fill="url(#boardBg)" stroke="#334155" stroke-width="1.4" />
+                  <text x="350" y="32" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">PANEL</text>
+                  <text x="350" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="8.5">H8SX · 384 KiB · 19200</text>
+                  <text x="350" y="60" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="8">PWR+BAND+FAST</text>
+                </g>
+
+                <!-- DSP Board Node -->
+                <g id="svg-node-dsp" class="svg-board-node" role="button" tabindex="0" aria-label="Select DSP board target">
+                  <rect x="288" y="84" width="124" height="58" rx="9" fill="url(#boardBg)" stroke="#334155" stroke-width="1.4" />
+                  <text x="350" y="104" text-anchor="middle" fill="#e2e8f0" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">DSP</text>
+                  <text x="350" y="118" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="8.5">TMS320 · .dat · 38400</text>
+                  <text x="350" y="132" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="8">PWR+F+C (DSP WRITE)</text>
+                </g>
+              </svg>
+            </figure>
+
+            <div class="flash-entry-panel">
+              <div class="small muted flash-eyebrow">Physical Entry Mode</div>
+              <div id="entry-instructions" class="flash-alert flash-alert-info"></div>
+              <div class="flash-artifact-box">
+                <div class="flash-kv">
+                  <span id="build-code-label" class="muted small">Build Code (Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)</span>
+                  <code id="build-code-display" class="mono flash-code-hero">—</code>
+                </div>
+                <label id="embed-build-version-row" class="flash-check-label small">
+                  <input type="checkbox" id="chk-embed-build-version" />
+                  <span>
+                    Embed build code on MAIN (Menu <code>18-01</code>, <code>0x71</code>, CAT <code>VS;</code>)
+                    <span class="flash-badge flash-badge-lab">Simulator Tested</span>
+                  </span>
+                </label>
+                <div class="flash-kv">
+                  <span class="muted small">Prepared Image SHA-256</span>
+                  <code id="prepared-sha256" class="mono flash-sha">Load stock firmware to compute</code>
+                </div>
+              </div>
+              <div class="flash-export-actions">
+                <button type="button" id="btn-download-bin" class="btn btn-secondary btn-sm" disabled>
+                  Download Image
                 </button>
-                <button type="button" id="target-panel" class="mode-seg" data-target="panel" aria-pressed="false">
-                  PANEL <span id="target-badge-panel" class="flash-mod-dot hidden"></span>
+                <button type="button" id="btn-download-manifest" class="btn btn-ghost btn-sm" disabled>
+                  Manifest (.json)
                 </button>
-                <button type="button" id="target-dsp" class="mode-seg" data-target="dsp" aria-pressed="false">
-                  DSP <span id="target-badge-dsp" class="flash-mod-dot hidden"></span>
+                <button type="button" id="btn-copy-link" class="btn btn-ghost btn-sm">
+                  Copy Stack Link
                 </button>
               </div>
+              <div id="copy-link-status" class="small muted"></div>
             </div>
+          </div>
+        </section>
 
-            <div id="entry-instructions" class="flash-alert flash-alert-info"></div>
+        <!-- Radio Connection, Safety & Console -->
+        <section id="connect-card" class="panel flash-section flash-console-card">
+          <div class="flash-section-head">
+            <h2>Connect &amp; Write Over WebSerial</h2>
+            <button type="button" id="btn-clear-log" class="btn btn-ghost btn-sm">Clear Log</button>
+          </div>
 
-            <div class="flash-artifact-box">
-              <div class="flash-kv">
-                <span id="build-code-label" class="muted small">Build Code (Menu 18-01 MAIN · 0x71 Version Info · CAT VS;)</span>
-                <code id="build-code-display" class="mono">—</code>
-              </div>
-              <label id="embed-build-version-row" class="flash-check small">
-                <input type="checkbox" id="chk-embed-build-version" />
-                <span>
-                  Embed build code on MAIN (Menu <code>18-01</code>, <code>0x71</code>, CAT <code>VS;</code>)
-                  <span class="flash-badge flash-badge-lab">Simulator Tested</span>
-                </span>
-              </label>
-              <div class="flash-kv">
-                <span class="muted small">Prepared Image SHA-256</span>
-                <code id="prepared-sha256" class="mono flash-sha">Load stock firmware to compute</code>
-              </div>
-            </div>
+          <div id="webserial-notice" class="flash-alert flash-alert-warn hidden">
+            WebSerial is unavailable in this browser (requires Chrome/Edge or Firefox 151+ over HTTPS/localhost).
+            Download your verified image above and flash with
+            <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>891flash</code> / <code>ft891flash</code> ↗</a>.
+          </div>
 
-            <div class="flash-export-actions">
-              <button type="button" id="btn-download-bin" class="btn btn-secondary btn-sm" disabled>
-                Download Prepared Image
-              </button>
-              <button type="button" id="btn-download-manifest" class="btn btn-ghost btn-sm" disabled>
-                Download Manifest (.json)
-              </button>
-              <button type="button" id="btn-copy-link" class="btn btn-ghost btn-sm">
-                Copy Exact Stack Link
-              </button>
-            </div>
-            <div id="copy-link-status" class="small muted"></div>
-          </section>
-        </div>
+          <div class="flash-port-row">
+            <button type="button" id="btn-select-port" class="btn btn-secondary">Select CAT Serial Port…</button>
+            <span id="port-status" class="small muted">Connect the Enhanced USB CAT port (CP210x), then select it.</span>
+          </div>
 
-        <!-- RIGHT COLUMN: Connect & Write to Radio -->
-        <div class="flash-col">
-          <!-- 4. Serial Port & Safety Controls -->
-          <section id="connect-card" class="panel flash-section">
-            <div class="flash-section-head">
-              <h2><span class="flash-num">4</span> Serial Port &amp; Safety</h2>
-            </div>
-            <div id="webserial-notice" class="flash-alert flash-alert-warn hidden">
-              WebSerial is not available in this browser (requires Chrome/Edge or Firefox 151+ over HTTPS/localhost).
-              You can still prepare &amp; download your verified <code>.bin</code>/<code>.dat</code> image on the left
-              and flash with Franco’s offline
-              <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>891flash</code> / <code>ft891flash</code> ↗</a>.
-            </div>
-            <div class="flash-port-row">
-              <button type="button" id="btn-select-port" class="btn btn-secondary">Select CAT Serial Port…</button>
-              <span id="port-status" class="small muted">Connect the radio’s Enhanced USB CAT port (CP210x), then select it.</span>
-            </div>
+          <div class="flash-safety-box">
+            <label class="flash-check-label">
+              <input type="checkbox" id="chk-dry-run" checked />
+              <span>
+                <strong>Dry Run (read-only handshake)</strong> — verifies serial sync &amp; programming mode without erasing or writing flash.
+              </span>
+            </label>
+            <label class="flash-check-label">
+              <input type="checkbox" id="chk-readback" checked />
+              <span>
+                <strong>Same-session readback verify</strong> (MAIN / PANEL) — reads flash back after write and compares byte-for-byte.
+              </span>
+            </label>
+          </div>
 
-            <div class="flash-safety-box">
-              <label class="flash-check-label">
-                <input type="checkbox" id="chk-dry-run" checked />
-                <span>
-                  <strong>Dry Run (read-only handshake)</strong> — verifies serial sync &amp; programming mode without erasing or writing flash.
-                </span>
-              </label>
-              <label class="flash-check-label">
-                <input type="checkbox" id="chk-readback" checked />
-                <span>
-                  <strong>Same-session MCU readback verify</strong> (MAIN / PANEL) — reads flash back after write and compares byte-for-byte.
-                </span>
-              </label>
-            </div>
+          <div id="live-write-gate-notice" class="flash-alert flash-alert-warn">
+            <strong>Live browser flashing is temporarily disabled</strong> while bench verification is in progress.
+            You can run a read-only <strong>Dry Run</strong> handshake, capture a <strong>FRAM Backup</strong>, or export your verified image for offline flashing with
+            <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>891flash</code> ↗</a>.
+          </div>
 
-            <div id="live-write-gate-notice" class="flash-alert flash-alert-warn">
-              <strong>Live browser flashing is temporarily disabled</strong> while bench verification is in progress.
-              You can run a read-only <strong>Dry Run</strong> handshake, capture a verified <strong>FRAM backup</strong>
-              above, or download your prepared image and flash with Franco’s offline
-              <a href="https://github.com/fventuri/891flash/releases" target="_blank" rel="noopener"><code>891flash</code> / <code>ft891flash</code> ↗</a>.
-            </div>
+          <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
+            <strong>Dry Run is OFF — this will ERASE and WRITE the selected board.</strong>
+            <div class="small mono">Target image: <code id="live-write-confirm-digest">—</code></div>
+            <label class="flash-check-label flash-confirm-check">
+              <input type="checkbox" id="chk-confirm-erase" />
+              <span>
+                Power &amp; USB are stable, physical board entry matches the selected target, the digest above matches my intended build, and I have a verified FRAM backup.
+              </span>
+            </label>
+          </div>
 
-            <div id="uncertain-write-banner" class="flash-alert flash-alert-danger hidden">
-              <div id="uncertain-write-msg"></div>
-              <button type="button" id="btn-dismiss-uncertain" class="btn btn-ghost btn-sm">
-                I have checked recovery guidance — dismiss warning
-              </button>
-            </div>
-
-            <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
-              <strong>Dry Run is OFF — this will ERASE and WRITE the selected board.</strong>
-              <div class="small mono">Target image: <code id="live-write-confirm-digest">—</code></div>
-              <label class="flash-check-label flash-confirm-check">
-                <input type="checkbox" id="chk-confirm-erase" />
-                <span>
-                  Power &amp; USB are stable, physical board entry matches the selected target, the digest above matches my intended build, and I have a verified FRAM backup.
-                </span>
-              </label>
-            </div>
-          </section>
-
-          <!-- 5. Flash Execution & Console -->
-          <section id="run-card" class="panel flash-section">
-            <div class="flash-section-head">
-              <h2><span class="flash-num">5</span> Execute &amp; Console</h2>
-              <button type="button" id="btn-clear-log" class="btn btn-ghost btn-sm">Clear Log</button>
-            </div>
-            <div class="flash-run-actions">
-              <button type="button" id="btn-run-flash" class="btn btn-primary btn-lg" disabled>
-                Connect &amp; Dry Run (MAIN)
-              </button>
-            </div>
-            <div class="flash-progress-wrap">
+          <div class="flash-run-bar">
+            <button type="button" id="btn-run-flash" class="btn btn-primary btn-lg" disabled>
+              Connect &amp; Dry Run (MAIN)
+            </button>
+            <div class="flash-progress-wrap flash-progress-flex">
               <progress id="flash-progress" value="0" max="1"></progress>
               <span id="flash-progress-label" class="mono small muted">Idle</span>
             </div>
-            <div id="flash-log" class="flash-console" role="log" aria-live="polite"></div>
+          </div>
 
-            <div class="flash-alert flash-alert-warn flash-recovery-box">
-              <strong>If erase or write stalls: STOP.</strong>
-              Do not unplug USB, flip PGM, or cycle power while an erase/write may still be active.
-              Preserve the console output above and follow
-              <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md" target="_blank" rel="noopener">docs/recovery.md ↗</a>.
-            </div>
-          </section>
-        </div>
+          <div id="flash-log" class="flash-console" role="log" aria-live="polite"></div>
+
+          <div class="flash-alert flash-alert-warn flash-recovery-box">
+            <strong>If erase or write stalls: STOP.</strong>
+            Do not unplug USB, flip PGM, or cycle power while an erase/write may still be active.
+            Preserve the console output above and follow
+            <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md" target="_blank" rel="noopener">docs/recovery.md ↗</a>.
+          </div>
+        </section>
       </div>
 
-      <!-- Provenance & Attribution Strip -->
-      <section id="provenance-strip" class="panel flash-provenance">
-        <div class="small">
-          <strong>Flashing engine attribution:</strong> Powered by
-          <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener"><strong>Franco Venturi’s (K4VZ) <code>891flash</code></strong></a>
-          (MIT License), fetched and SHA-256-verified at site build time.
-          <span id="provenance-meta" class="mono muted"></span>
-        </div>
-        <div class="small muted">
-          No Yaesu firmware is hosted or uploaded anywhere. Stock firmware, FRAM backups, and prepared images remain strictly inside your local browser.
-        </div>
-      </section>
+      <!-- ══════════════════════════════════════════════════════════════════════
+           TAB 2: READ-ONLY FRAM BACKUP (with 32 KiB FRAM Memory Map SVG)
+           ══════════════════════════════════════════════════════════════════════ -->
+      <div id="panel-backup" class="flash-tab-panel hidden" role="tabpanel" aria-labelledby="tab-backup">
+        <section id="fram-backup-card" class="panel flash-section">
+          <div class="flash-section-head">
+            <div>
+              <h2>Full 32 KiB FRAM Backup (Read-Only)</h2>
+              <p class="small muted flash-sub-tight">
+                Captures two independent read-only <code>SPR</code> passes over normal 8-N-2 CAT and verifies byte-for-byte repeatability plus <code>0xA55A</code> alignment signatures.
+              </p>
+            </div>
+          </div>
+
+          <!-- 32 KiB FRAM Memory Map Visual -->
+          <figure class="flash-diagram-card flash-fram-map" aria-label="FT-891 32 KiB external FRAM memory map">
+            <svg class="flash-svg-diagram" viewBox="0 0 680 96" role="img" aria-label="32 KiB FRAM map highlighting factory alignment at 0x000A to 0x0137">
+              <!-- Outer frame -->
+              <rect x="6" y="24" width="668" height="36" rx="7" fill="#0a101b" stroke="#24344d" stroke-width="1.4" />
+              <!-- Signatures 0x0000..0x0009 -->
+              <rect x="8" y="26" width="38" height="32" rx="5" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="1" />
+              <!-- Factory Alignment 0x000A..0x0137 (emphasized amber) -->
+              <rect x="50" y="26" width="166" height="32" rx="4" fill="rgba(245,158,11,0.24)" stroke="#f59e0b" stroke-width="1.4" />
+              <!-- Settings & Memory Channels 0x0138..0x57FF -->
+              <rect x="220" y="26" width="268" height="32" rx="4" fill="rgba(148,163,184,0.12)" stroke="#475569" stroke-width="1" />
+              <!-- Experimental Mod Arena 0x5800..0x5FFF -->
+              <rect x="492" y="26" width="96" height="32" rx="4" fill="rgba(52,211,153,0.18)" stroke="#34d399" stroke-width="1.2" />
+              <!-- Upper FRAM 0x6000..0x7FFF -->
+              <rect x="592" y="26" width="80" height="32" rx="5" fill="rgba(100,116,139,0.1)" stroke="#334155" stroke-width="1" />
+
+              <!-- Segment labels -->
+              <text x="27" y="46" text-anchor="middle" fill="#bae6fd" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">A55A</text>
+              <text x="133" y="46" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">Factory Alignment</text>
+              <text x="354" y="46" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">Radio Settings &amp; Memory Channels</text>
+              <text x="540" y="46" text-anchor="middle" fill="#a7f3d0" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">Mod Arena</text>
+              <text x="632" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">Upper</text>
+
+              <!-- Address markers -->
+              <text x="8" y="17" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x0000</text>
+              <text x="50" y="17" fill="#fbbf24" font-family="JetBrains Mono, monospace" font-size="9">0x000A..0x0137</text>
+              <text x="220" y="17" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x0138..0x57FF</text>
+              <text x="492" y="17" fill="#34d399" font-family="JetBrains Mono, monospace" font-size="9">0x5800..0x5FFF</text>
+              <text x="674" y="17" text-anchor="end" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x7FFF</text>
+
+              <!-- Bottom callout -->
+              <text x="50" y="80" fill="#fde68a" font-family="Space Grotesk, sans-serif" font-size="11">
+                Unique per-radio calibration — neither flashing firmware nor a 17-01 ALL reset can reconstruct it.
+              </text>
+            </svg>
+          </figure>
+
+          <p class="small muted">
+            Keep the radio powered <strong>ON in normal mode</strong> (rear PGM switch <strong>RIGHT</strong>, radio idle) on the Enhanced USB CAT port. Only read-only <code>SPR</code> commands are sent — <code>SPW</code> is never emitted.
+          </p>
+
+          <div class="flash-inline-controls">
+            <label class="flash-field-inline">
+              <span class="small muted">CAT Baud (Menu <code>05-06</code>):</span>
+              <select id="fram-baud" class="flash-select">
+                <option value="38400" selected>38400 bps (fastest)</option>
+                <option value="19200">19200 bps</option>
+                <option value="9600">9600 bps</option>
+                <option value="4800">4800 bps (slow)</option>
+              </select>
+            </label>
+            <button type="button" id="btn-fram-capture" class="btn btn-primary btn-sm">
+              Capture Verified 2-Pass Backup
+            </button>
+            <button type="button" id="btn-fram-cancel" class="btn btn-ghost btn-sm hidden">
+              Cancel Capture
+            </button>
+          </div>
+          <div id="fram-progress-wrap" class="flash-progress-wrap hidden">
+            <progress id="fram-progress" value="0" max="1"></progress>
+            <span id="fram-progress-label" class="mono small muted"></span>
+          </div>
+          <div id="fram-status-msg" class="small muted"></div>
+          <div id="fram-backup-list" class="flash-backup-list"></div>
+        </section>
+      </div>
+
+      <!-- ══════════════════════════════════════════════════════════════════════
+           TAB 3: VERSION DECODER (with FT-891 Menu 18-01 LCD SVG)
+           ══════════════════════════════════════════════════════════════════════ -->
+      <div id="panel-decode" class="flash-tab-panel hidden" role="tabpanel" aria-labelledby="tab-decode">
+        <section id="decode-card" class="panel flash-section">
+          <div class="flash-section-head">
+            <div>
+              <h2>What’s On My Radio? &amp; “What’s New For Me?”</h2>
+              <p class="small muted flash-sub-tight">
+                Decode a Menu <code>18-01 MAIN</code> code (<code>DDD-MMMMMM</code>), a shared link, a manifest JSON, or query <code>VS;</code> directly over CAT.
+              </p>
+            </div>
+          </div>
+
+          <!-- FT-891 Menu 18-01 LCD Preview Graphic -->
+          <div class="flash-decode-hero">
+            <figure class="flash-lcd-bezel" aria-label="FT-891 Menu 18-01 MAIN LCD example">
+              <svg class="flash-svg-lcd" viewBox="0 0 320 92" role="img" aria-label="FT-891 LCD showing Menu 18-01 MAIN build code">
+                <rect x="2" y="2" width="316" height="88" rx="9" fill="#07131e" stroke="#223750" stroke-width="2" />
+                <rect x="10" y="10" width="300" height="72" rx="4" fill="#0a2235" stroke="#1b4363" stroke-width="1" />
+                <!-- Active highlight bar on 18-01 MAIN -->
+                <rect x="14" y="15" width="292" height="20" rx="2" fill="#38bdf8" />
+                <text x="22" y="29" fill="#04131e" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">18-01 MAIN</text>
+                <text id="decode-lcd-code" x="298" y="29" text-anchor="end" fill="#04131e" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="700">0CB-000003</text>
+                <!-- Neighboring stock version rows -->
+                <text x="22" y="51" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">18-02 DSP</text>
+                <text x="298" y="51" text-anchor="end" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">V02-05</text>
+                <text x="22" y="71" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">18-03 PANEL</text>
+                <text x="298" y="71" text-anchor="end" fill="#7dd3fc" font-family="JetBrains Mono, monospace" font-size="11">V01-01</text>
+              </svg>
+            </figure>
+            <div class="flash-decode-hint small muted">
+              <strong>Where to find your code:</strong> Long-press <strong>[F]</strong> on the FT-891 and turn <strong>MULTI</strong> to <code>18-01 MAIN</code> (or click <strong>Read via CAT</strong> in normal mode).
+              <br />
+              A build code identifies the MAIN firmware recipe — check <code>18-02 DSP</code> and <code>18-03 PANEL</code> separately to confirm those boards.
+            </div>
+          </div>
+
+          <div class="flash-decode-row">
+            <input
+              id="decode-input"
+              type="text"
+              class="flash-text-input mono"
+              placeholder="Enter Menu 18-01 code (e.g. 0CB-000003), flash.html URL, or VS...; reply"
+              aria-label="Radio build version code or URL"
+            />
+            <button type="button" id="btn-decode-code" class="btn btn-primary btn-sm">Decode</button>
+            <button type="button" id="btn-decode-cat" class="btn btn-secondary btn-sm">Read via CAT</button>
+            <button type="button" id="btn-decode-manifest" class="btn btn-ghost btn-sm">Load Manifest…</button>
+            <input id="decode-manifest-input" type="file" accept=".json,application/json" class="hidden" />
+          </div>
+
+          <div id="decode-error" class="flash-alert flash-alert-danger hidden"></div>
+          <div id="decode-result" class="flash-decode-result hidden">
+            <div class="flash-decode-summary" id="decode-summary"></div>
+            <div class="flash-decode-actions">
+              <button type="button" id="btn-decode-apply" class="btn btn-primary btn-sm">
+                Load Stack in Builder →
+              </button>
+              <a id="link-decode-sim" href="./simulator.html" class="btn btn-secondary btn-sm">
+                Simulate Stack →
+              </a>
+            </div>
+            <div id="decode-whats-new" class="flash-whats-new"></div>
+          </div>
+        </section>
+      </div>
     </div>
   </main>
 

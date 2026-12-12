@@ -53,6 +53,7 @@ This is a continuous reverse-engineering study shipped directly from `main` with
 
 ### Changed
 
+- Redesign `sim/web/flash.html` (`sim/web/{flash.html,flash_ui.js,style.css,test_wasm.mjs}`) into a centered single-column 3-tab workbench (`Build & Flash`, `FRAM Backup`, `Version Decoder`) with first-class stock firmware upload UX, concise header prose, no redundant bottom provenance box, and custom inline SVG visuals (interactive 3-board FT-891 programming schematic, 32 KiB FRAM memory map, and live Menu `18-01 MAIN` dot-matrix LCD preview).
 - Slow the simulator walkthrough to 0.65× so cursor movements and LCD updates are easier to follow, without changing chapter timing. [#120](https://github.com/rwjblue/ft-891-firmware-study/pull/120)
 - Sync [atas-tune 0.2](https://github.com/rwjblue/ft-891-patches/pull/64) into the web simulator. It checks the settled match before saving a tune, including after a reverse step or final nudge.
 - Refresh all ten simulator patches from [ft-891-patches](https://github.com/rwjblue/ft-891-patches/commit/55779280bc0df8db1654308ad6372b095325ec5b) with complete allocation metadata and point the remote catalog at [rwjblue/891flash (`rwjblue/combined-fixes`)](https://github.com/rwjblue/891flash/tree/rwjblue/combined-fixes).

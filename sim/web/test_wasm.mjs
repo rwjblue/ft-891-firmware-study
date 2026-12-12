@@ -87,6 +87,7 @@ import {
   parseFlashPageQuery,
   readUncertainWrite,
   resolveFlashButtonState,
+  resolveInitialFlashTab,
   shouldDefaultEmbedBuildVersion,
   writeUncertainWrite,
 } from "./flash_ui.js";
@@ -1514,10 +1515,28 @@ function testFlashUiGateAndHelpers() {
     removeItem: (k) => memStore.delete(k),
   };
   assert.equal(readUncertainWrite(fakeStorage), null);
+
+  // Workbench tab hash routing
+  assert.equal(resolveInitialFlashTab(""), "flash");
+  assert.equal(resolveInitialFlashTab("#flash"), "flash");
+  assert.equal(resolveInitialFlashTab("#backup"), "backup");
+  assert.equal(resolveInitialFlashTab("#fram"), "backup");
+  assert.equal(resolveInitialFlashTab("#decode"), "decode");
+  assert.equal(resolveInitialFlashTab("#decoder"), "decode");
+  assert.equal(resolveInitialFlashTab("#unknown"), "flash");
   writeUncertainWrite({ target: "main", sha256: "deadbeef", startedAt: 123 }, fakeStorage);
   assert.equal(readUncertainWrite(fakeStorage).target, "main");
   clearUncertainWrite(fakeStorage);
   assert.equal(readUncertainWrite(fakeStorage), null);
+
+  // Workbench tab hash routing
+  assert.equal(resolveInitialFlashTab(""), "flash");
+  assert.equal(resolveInitialFlashTab("#flash"), "flash");
+  assert.equal(resolveInitialFlashTab("#backup"), "backup");
+  assert.equal(resolveInitialFlashTab("#fram"), "backup");
+  assert.equal(resolveInitialFlashTab("#decode"), "decode");
+  assert.equal(resolveInitialFlashTab("#decoder"), "decode");
+  assert.equal(resolveInitialFlashTab("#unknown"), "flash");
 
   // Frozen v2 presets remain immutable even if UI presets evolve
   assert.deepEqual(
