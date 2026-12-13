@@ -9,7 +9,8 @@
     "@ltd/j-toml": "1.38.0",
     "acorn": "8.19.2",
     "acorn-walk": "8.3.5",
-    "markdown-it": "15.0.3"
+    "markdown-it": "15.0.3",
+    "parse5": "8.1.1"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

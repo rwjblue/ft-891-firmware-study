@@ -1,0 +1,3 @@
+section = "Added"
+summary = "A Node checker compares a prepared site with the expected pages and assets and prints the verified SHA-256 manifest."
+mods = []
