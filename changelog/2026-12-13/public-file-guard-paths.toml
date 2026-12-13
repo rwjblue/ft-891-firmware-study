@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The public file guard now has regression tests for 13 paths it must reject and five public paths it must allow."
+mods = []
