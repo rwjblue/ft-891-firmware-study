@@ -1,0 +1,3 @@
+section = "Added"
+summary = "After building the offline site, run `node tools/node/website-tests.ts` to check the generated pages, web simulator and synthetic downloads without Python or Bun. Add `--published-patches DIR` to check the full build against pinned patch notes too."
+mods = []

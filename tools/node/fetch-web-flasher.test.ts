@@ -1,43 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
-  existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+  existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import { fetchWebFlasher, loadManifest } from "./fetch-web-flasher.ts";
-
-const repo = "example/demo";
-const ref = "a".repeat(40);
-const first = Buffer.from([0xff, 0, 13, 10]);
-const last = Buffer.from("// raw bytes\r\n");
-const hash = (data: Buffer) => createHash("sha256").update(data).digest("hex");
-const files_sha256 = { "a.js": hash(last), "z.js": hash(first) };
-const manifest = `repo = "${repo}"
-ref = "${ref}"
-[files_sha256]
-"z.js" = "${hash(first).toUpperCase()}"
-"a.js" = "${hash(last)}"
-`;
-
-function fixture(t: TestContext) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "ft891-vendor-")));
-  t.after(() => rmSync(root, { force: true, recursive: true }));
-  const fromLocal = join(root, "flat fixture");
-  const destDir = join(root, "output");
-  const manifestPath = join(root, "pin.toml");
-  mkdirSync(fromLocal);
-  writeFileSync(join(fromLocal, "z.js"), first);
-  writeFileSync(join(fromLocal, "a.js"), last);
-  writeFileSync(manifestPath, manifest);
-  return { manifestPath, fromLocal, destDir };
-}
-
-function snapshot(dir: string) {
-  return Object.fromEntries(readdirSync(dir).map(name => [name, readFileSync(join(dir, name))]));
-}
+import {
+  files_sha256, first, flasherFixture as fixture, hash, last, manifest, ref, repo, snapshot,
+} from "./website-fixtures.ts";
 
 test("published pin matches the catalog and both controller digests", () => {
   const pin = loadManifest();
@@ -83,32 +54,30 @@ test("reject unsafe manifest paths, malformed tables, duplicate keys and bad SHA
   assert.throws(() => loadManifest(manifestPath));
 });
 
-test("offline CLI matches Python's assets, metadata and pin failures without Python on Node's PATH", t => {
-  const { manifestPath, fromLocal, destDir } = fixture(t);
+test("writer metadata orders filenames by code point and escapes non-ASCII bytes", async t => {
+  const options = fixture(t);
   const names = ["2", "10", "__proto__", "📻.js", "\ue000.js"];
-  for (const name of names) writeFileSync(join(fromLocal, name), first);
-  writeFileSync(manifestPath, manifest + names.map(name => `"${name}" = "${hash(first)}"`).join("\n"));
-  const oracle = join(import.meta.dirname, "../fetch_web_flasher.py");
-  const tool = join(import.meta.dirname, "fetch-web-flasher.ts");
-  const oracleDir = `${destDir}-python`;
-  mkdirSync(destDir);
-  mkdirSync(oracleDir);
-  const compare = (status: number, ...flags: string[]) => {
-    const args = ["--manifest", manifestPath, "--from-local", fromLocal, "--dest-dir", "vendor", "--force", ...flags];
-    const node = spawnSync(process.execPath, [tool, ...args], {
-      cwd: destDir, encoding: "utf8", env: { ...process.env, PATH: "" },
-    });
-    const python = spawnSync("python", [oracle, ...args], { cwd: oracleDir, encoding: "utf8" });
-    assert.equal(python.status, status, python.error?.message ?? python.stderr);
-    assert.equal(node.status, status, node.stderr);
-    assert.equal(node.stdout, python.stdout);
-    assert.equal(node.stderr, python.stderr);
-    assert.deepEqual(snapshot(join(destDir, "vendor")), snapshot(join(oracleDir, "vendor")));
-  };
-  compare(0);
-  writeFileSync(join(fromLocal, "a.js"), first);
-  compare(1);
-  compare(0, "--allow-unpinned");
+  for (const name of names) writeFileSync(join(options.fromLocal, name), first);
+  writeFileSync(options.manifestPath, manifest + names.map(name => `"${name}" = "${hash(first)}"`).join("\n"));
+  await fetchWebFlasher(options);
+  const digest = "6375a1044d294c4efc761ce86b9c48d451d11bcf9ef4b586f56d833edb18f6da";
+  const expected = String.raw`{
+  "files_sha256": {
+    "10": "${digest}",
+    "2": "${digest}",
+    "__proto__": "${digest}",
+    "a.js": "d3941dbd9c2c754f3b60d0a94300e6f7df263cfcada94ca6944bbe641eef5574",
+    "z.js": "${digest}",
+    "\ue000.js": "${digest}",
+    "\ud83d\udcfb.js": "${digest}"
+  },
+  "ref": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "repo": "example/demo",
+  "source": "local",
+  "unpinned": false
+}
+`;
+  assert.deepEqual(readFileSync(join(options.destDir, "meta.json")), Buffer.from(expected));
 });
 
 test("CLI copies raw bytes, emits sorted metadata and preserves help and failure statuses", t => {

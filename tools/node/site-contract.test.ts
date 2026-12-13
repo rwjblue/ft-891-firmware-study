@@ -1,23 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { test, type TestContext } from "node:test";
-import { buildChangelogIndex } from "./build-changelog-index.ts";
-import { driftCases, lexicalErrors } from "./site-contract-fixtures.ts";
-import { assets, checkSite, checkWriter, routes, web } from "./site-contract.ts";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { test } from "node:test";
+import { temporaryRoot } from "./website-fixtures.ts";
+import { copyStudySite, driftCases, lexicalErrors, mutate } from "./site-contract-fixtures.ts";
+import { checkSite, checkWriter, web } from "./site-contract.ts";
 import { parsePage, semantics } from "./site-html.ts";
 
-const repo = resolve(import.meta.dirname, "../..");
 const cli = join(import.meta.dirname, "site-contract.ts");
-
-function temporaryRoot(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "site-contract-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  return root;
-}
 
 test("semantic HTML ignores layout, not literal content, structure or attributes", () => {
   const parsed = (html: string) => [...semantics(parsePage("fixture", "<!doctype html>" + html))];
@@ -72,44 +64,27 @@ test("writer requires exact remote metadata and matching bytes", t => {
   assert.throws(() => checkWriter(root, pin), /writer SHA-256/);
 });
 
-// Temporary differential oracle: check the very same fixture with both CLIs.
-function oracle(root: string, expectedStatus: number, ...options: string[]) {
-  const result = spawnSync("python", ["-m", "tests.site_contract", "--root", root, ...options], {
-    cwd: repo, encoding: "utf8",
-  });
-  assert.equal(result.status, expectedStatus, result.error?.message ?? result.stderr);
-  return result.stdout;
-}
-
 test("check a prepared offline site without touching the served HTML, index or writer", async t => {
-  const root = temporaryRoot(t);
-  const lines: string[] = [];
-  for (const name of [...assets].sort()) {
-    const dest = join(root, name);
-    mkdirSync(dirname(dest), { recursive: true });
-    copyFileSync(join(web, name), dest);
-    const digest = createHash("sha256").update(readFileSync(dest)).digest("hex");
-    lines.push(`${digest}  ${name}\n`);
-  }
-  for (const name of routes) copyFileSync(join(repo, "site/.check", name), join(root, name));
-  const index = buildChangelogIndex([["ft-891-firmware-study", join(repo, "CHANGELOG.md")]]);
-  writeFileSync(join(root, "changelog_index.json"), JSON.stringify(index));
+  const root = copyStudySite(t);
+  // Check the CLI's list against the actual copied files, not its own allowlist.
+  const copied = readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter(file => file.isFile() && !file.name.endsWith(".html") && file.name !== "changelog_index.json")
+    .map(file => relative(root, join(file.parentPath, file.name)));
+  assert.equal(copied.length, 44);
+  const lines = copied.sort().map(name => {
+    const digest = createHash("sha256").update(readFileSync(join(web, name))).digest("hex");
+    return `${digest}  ${name}\n`;
+  });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), oracle(root, 0));
+  assert.equal(run(), "8 routes, 44 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
-  assert.equal(manifest, oracle(root, 0, "--manifest"));
 
   for (const fixture of [...driftCases, ...lexicalErrors]) {
-    const [file, original, change, reason] = fixture;
+    const [file, original, , reason] = fixture;
     await t.test(`${file}: ${original} → ${reason.source}`, t => {
-      const path = join(root, file);
-      const before = readFileSync(path, "utf8");
-      assert(before.includes(original), `missing fixture: ${original}`);
-      t.after(() => writeFileSync(path, before));
-      writeFileSync(path, before.replace(original, change));
+      mutate(t, root, fixture);
       assert.throws(() => checkSite(root), reason);
-      if (driftCases.includes(fixture)) assert.equal(oracle(root, 2, "--manifest"), "");
     });
   }
 
@@ -127,7 +102,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     const args = ["--published-patches", root, "--manifest"];
     const result = spawnSync(process.execPath, [cli, "--root", root, ...args], { encoding: "utf8" });
     assert.equal(result.status, 2);
-    assert.equal(result.stdout, oracle(root, 2, ...args));
+    assert.equal(result.stdout, "");
     assert.match(result.stderr, /missing .*vendor\/891flash\/meta.json/);
   });
 
