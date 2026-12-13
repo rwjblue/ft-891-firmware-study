@@ -1,0 +1,10 @@
+---
+import scripts from "../../.stage/scripts.json";
+
+interface Props { page: keyof typeof scripts }
+const { src, imports } = scripts[Astro.props.page];
+// Only the scanner's flat module paths, content keys and pinned refs go here.
+const map = JSON.stringify({ imports }).replaceAll("<", "\\u003c");
+---
+<script is:inline type="importmap" set:html={map}></script>
+<script is:inline type="module" src={src}></script>

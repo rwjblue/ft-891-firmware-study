@@ -16,6 +16,12 @@ The [Node build](../site/build.ts) runs the existing producers once. The [stager
 
 `test-site` without arguments writes only the study index, ignores cached writer bytes and builds `site/.check`, **never** a publishable artifact. `build-site` uses a temporary sparse checkout of the pinned public notes (Git with `clone --revision`) and verified writer files, then produces `site/dist`. Pass `--published-patches "$notes"` to reuse the clean checkout below. `--force` rebuilds WASM and refreshes the writer. A bare npm build is only the intermediate Astro step. To roll back, stop running the parallel tasks and rebuild the legacy inputs. No deployment or preview setting needs to change.
 
+### Moving a page
+
+The [Bun preparation step](../site/prepare.mjs) writes guide fragments and per-page script data **outside** the public tree. It runs the same escaped Markdown renderer and module scanner as the original site. The [shared layout](../site/src/layouts/SiteLayout.astro) has a compact guide variant and full navigation. See [Overview](../site/src/pages/index.astro) for route-local metadata and the scripts slot. Keep the import map before the unbundled entry; don't import browser controllers into Astro.
+
+For each remaining page, add `site/src/pages/<slug>.astro`, use the original body class, CSS query, links, credits and footer variant, then delete just its fallback in [stage.ts](../site/stage.ts). The head and footer slots allow page-specific exceptions. Use `WalkthroughMedia` with prefix `onboarding` for Simulator. Keep the original page up to date for Pages and the comparison. Coordinate shared layout, module scanner or allowlist changes; don't switch the public producer here.
+
 The `css-what` override in [package.json](../site/package.json) keeps Astro’s build-time SVG optimizer on the [patched parser](https://github.com/advisories/GHSA-4x64-245j-54h4). Recheck it when upgrading Astro/SVGO.
 
 ## Offline legacy checks
@@ -92,6 +98,7 @@ ab close
 # Check progressive enhancement with the API absent, including in child frames.
 printf '%s\n' 'delete Navigator.prototype.serial;' > "$init"
 ab --init-script "$init" open "$base/flash.html"
+ab set media dark reduced-motion  # exercise the paused Overview walkthrough
 ab eval '"serial" in navigator'  # must be false
 ab eval --stdin < tests/site_browser.js
 ab errors

@@ -1,6 +1,6 @@
 import { runInNewContext } from "node:vm";
 import { expect, test } from "bun:test";
-import { guides, renderGuide } from "../tools/build_web_guides.mjs";
+import { guides, renderArticle, renderGuide } from "../tools/build_web_guides.mjs";
 
 test("all pages load the site preference before styles, independently of the LCD", async () => {
   for (const page of ["index", "mods", "simulator", "flash", "decoder"]) {
@@ -138,6 +138,15 @@ test("the radio tour and study link to each other and the simulator locally", as
   expect(tour.split("<article>")[1]).toContain('href="./how-we-studied-it.html"');
   expect(study.split("<article>")[1]).toContain('href="./how-the-radio-works.html"');
   expect(study).toContain("/blob/main/docs/dsp.md#executing-the-rx-mode-change");
+});
+
+test("both shells use the escaped, rewritten article without a second Markdown pass", () => {
+  const markdown = "# Read this\n\n[Radio](how-the-radio-works.md#three-processors-two-paths)\n\n<em>example</em>";
+  const article = renderArticle(markdown);
+  expect(article).toContain('id="read-this"');
+  expect(article).toContain('href="./how-the-radio-works.html#three-processors-two-paths"');
+  expect(article).toContain("&lt;em&gt;");
+  expect(renderGuide("recovery", markdown)).toContain(`<article>${article}</article>`);
 });
 
 test("guide markup is text, not executable HTML", () => {

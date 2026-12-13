@@ -1,0 +1,41 @@
+---
+interface Props { prefix: "hero" | "onboarding" }
+const { prefix } = Astro.props;
+const hero = prefix === "hero";
+---
+<div class="rig-bezel walkthrough-bezel" aria-label={hero ? "Recorded FT-891 simulator demo" : "Looping walkthrough of the live FT-891 simulator"}>
+  <div class="rig-bezel-top">
+    <span class="rig-model">YAESU <strong>FT-891</strong> · {hero ? "RECORDED DEMO" : "LIVE SIMULATOR WALKTHROUGH"}</span>
+    <button
+      type="button"
+      id={`btn-${prefix}-play`}
+      class="btn-wt-toggle"
+      aria-label="Pause walkthrough video"
+      aria-pressed="false"
+    >Pause</button>
+  </div>
+  <div class="walkthrough-frame">
+    <video
+      id={`${prefix}-video`}
+      class="walkthrough-video"
+      autoplay
+      loop
+      muted
+      playsinline
+      preload="auto"
+      poster="./demo-walkthrough-poster.jpg"
+      aria-label="Recorded walkthrough of the FT-891 WebAssembly simulator showing Hold [F] shift preview, Menu Favorites, Dual TX meters, and Compare vs. Stock"
+    >
+      <source src="./demo-walkthrough.webm" type="video/webm" />
+      <source src="./demo-walkthrough.mp4" type="video/mp4" />
+    </video>
+  </div>
+  <div class="walkthrough-progress-track" aria-hidden="true">
+    <div id={`${prefix}-wt-progress`} class="walkthrough-progress-bar"></div>
+  </div>
+  <div class="walkthrough-caption-row">
+    <span id={`${prefix}-wt-action`} class="walkthrough-action-badge"></span>
+    <span id={`${prefix}-lcd-caption`} class="walkthrough-caption-text"></span>
+  </div>
+  <div id={`${prefix}-preview-tabs`} class="hero-preview-tabs walkthrough-tabs" role="tablist" aria-label="Walkthrough chapters"></div>
+</div>

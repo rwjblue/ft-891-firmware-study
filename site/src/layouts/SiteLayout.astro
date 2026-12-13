@@ -1,0 +1,21 @@
+---
+import PageHead from "../components/PageHead.astro";
+import PrimaryNav from "../components/PrimaryNav.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import type { Page } from "../lib/pages";
+
+interface Props { page: Page }
+const { page } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <slot name="head"><PageHead page={page} /></slot>
+</head>
+<body class={page.guide ? undefined : page.bodyClass}>
+  <PrimaryNav page={page} />
+  <slot />
+  {!page.guide && <slot name="footer"><SiteFooter /></slot>}
+  <slot name="scripts" />
+</body>
+</html>

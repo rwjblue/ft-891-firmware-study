@@ -1,0 +1,19 @@
+---
+import guides from "../../.stage/guides.json";
+import GuideNav from "../components/GuideNav.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+export function getStaticPaths() {
+  return guides.map(guide => ({ params: { guide: guide.slug }, props: guide }));
+}
+
+const { slug, title, article } = Astro.props;
+---
+<SiteLayout page={{ guide: true, slug, title }}>
+  <main class="guide container">
+    <GuideNav current={slug} />
+    <article set:html={article} />
+    <SiteFooter guide={slug} />
+  </main>
+</SiteLayout>

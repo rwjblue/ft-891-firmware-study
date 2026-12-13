@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const pages = {
+export const pages = {
   index: "home", mods: "mods", simulator: "app", flash: "flash_ui", decoder: "decoder",
 };
 const engine = Bun.TOML.parse(readFileSync("data/891flash-web.toml", "utf8")).ref;
@@ -13,7 +13,7 @@ const scanner = new Bun.Transpiler({ loader: "js" });
 // Browsers don't propagate a parent's query to relative imports. Map each
 // dependency, including indirect imports, to its own content key. The entry
 // script needs a real src URL: import maps don't apply to script elements.
-export function moduleScripts(root, entry) {
+export function moduleGraph(root, entry) {
   const imports = new Map();
   function visit(path) {
     if (imports.has(path)) return;
@@ -26,7 +26,7 @@ export function moduleScripts(root, entry) {
   }
   const main = `./${entry}.js`;
   visit(main);
-  const src = imports.get(main).replaceAll("&", "&amp;");
+  const src = imports.get(main);
   imports.delete(main);
   // The writer is dynamically loaded by ref. Its two static imports must
   // resolve to that same ref even when the vendor directory isn't installed.
@@ -36,13 +36,18 @@ export function moduleScripts(root, entry) {
       imports.set(path, `${path}?ref=${engine}`);
     }
   }
-  const rows = [...imports.keys()].sort().map(path => `      "${path}": "${imports.get(path)}"`);
+  return { src, imports: Object.fromEntries([...imports.keys()].sort().map(path => [path, imports.get(path)])) };
+}
+
+export function moduleScripts(root, entry) {
+  const { src, imports } = moduleGraph(root, entry);
+  const rows = Object.entries(imports).map(([path, url]) => `      "${path}": "${url}"`);
   return `  <script type="importmap">
     {"imports": {
 ${rows.join(",\n")}
     }}
   </script>
-  <script type="module" src="${src}"></script>`;
+  <script type="module" src="${src.replaceAll("&", "&amp;")}"></script>`;
 }
 
 if (import.meta.main) {
