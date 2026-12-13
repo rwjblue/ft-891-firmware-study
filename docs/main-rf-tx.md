@@ -20,7 +20,7 @@ MAIN `01-10` drives the FT-891's RF synthesis, TX/RX relay/carrier sequencing, A
 
 - **Port A (`io_padr`) shared serial control bus:** Uses bit 6 (`DATA`), bit 5 (`CLK`), bits 4..3 (2-bit bus mux), and bits 2..0 (3-bit chip select / latch):
   - `port_a_select_pll_bus` (`0x029204`, bits 4..3 = `00`), `port_a_select_dds_bus` (`0x029218`, bits 4..3 = `01`), and `port_a_select_rf_bus` (`0x02922e`, bits 4..3 = `10`).
-  - `port_a_shift_byte_msb` (`0x02930c`, thunk `0x0292ee`, 9 callers) and `port_a_shift_byte` (`0x029314`) clock 8 bits using short busy-wait delay `delay_bus_pulse` (`0x02a856`, alongside 10×14-iteration `delay_short_loop` `0x02a844`).
+  - `port_a_shift_byte_msb` (`0x02930c`, thunk `0x0292ee`, 9 callers) set up an eight-bit transfer through `port_a_shift_bits` (`0x029314`). The same loop clocks four bits for an [audio DAC address](#fm-deviation-on-port-a). Both use the short busy-wait delay `delay_bus_pulse` (`0x02a856`, alongside 10×14-iteration `delay_short_loop` `0x02a844`).
   - `rf_bus_write_16` (`0x02c544`, 10 callers — completing **47 / 47** high-fan-in functions in MAIN) acquires the RF bus (`0x02922e`), shifts 2 bytes via `0x029314`, and pulses `port_a_latch_strobe` (`0x029288`).
 - **PLL + dual-AD9834 DDS synthesis (`vfo_frequency_synth_task` `0x026484`):**
   - Converts 32-bit Hz to 4-byte BCD via `freq_hz_to_bcd` (`0x027aa0`), computes LO/IF frequency targets in `synth_calc_lo_targets` (`0x028cbc`), computes PLL dividers in `pll_calc_dividers` (`0x0286c8`), and programs three RF synthesizer chips over Port A:
@@ -31,6 +31,54 @@ MAIN `01-10` drives the FT-891's RF synthesis, TX/RX relay/carrier sequencing, A
   - `af_gain_dac_update` (`0x02c560`) filters `panel_adc_an0_raw` (deadband > 3), arbitrates `cat_af_gain_value` and TX monitor/mute gating, and writes `io_dadr0` (DAC channel 0, clamping values `< 8` to `0`).
   - `rf_sql_encoder_update` (`0x0298a0`) integrates `panel_enc3_raw` deltas (`rf_sql_enc_prev` `0xff2424`) into RF gain (`0..30`, `0xff8d1e`) or squelch (`0..100` in steps of 5, `0xff8d1c`/`0xff8d1d`), synced via `rf_gain_sync_override` (`0x0299aa`).
   - `rx_mute_gate_update` (`0x029616`), `rx_mute_arm_timer` (`0x02968a`), `rx_squelch_gate_update` (`0x0296e2`), and `rx_audio_mute_assert` (`0x029776`) drive the hardware RX audio mute pin (`io_phdr` bit 4) and update `rx_busy_flags` bit 0 via `rx_busy_flag_update` (`0x029aa2`).
+
+### FM deviation on Port A
+
+**MAIN sets a deviation level separately from the DSP mode command.**
+The [mode producer](main-dsp-protocol.md#rx-and-tx-mode-commands-0x31-and-0x51)
+sends DSP code 5 for both AM and FM. In contrast, the MAIN 01-10 routine at
+`0x2be8c` uses TX VFO **options**, not its mode ID. Direct calls with IDs
+0–9 all follow the same rule. A write here does not mean FM is selected.
+
+The [H8SX check](../sim/tests/fm_deviation.c) executes the stock code from
+`0x2be8c` through return, including the VFO copy, serial transfer and delays:
+
+1. `vfo_load_tx` (`0x3a24`) copies 90 bytes to `0xff2070`. It chooses B
+   when active-B and split (bits 7 and 4 of `0xff8cd3`) differ, A otherwise.
+   It also records that choice in bit 3 of `0xff2012`.
+2. Read the wide calibration byte at `0xff8c72`. If bit 4 at `0xff2075`
+   is set, replace it with the narrow byte at `0xff8c73`. If the tone flag
+   (bit 6 at `0xff2073`) is set, multiply by 9 and divide by 10, dropping
+   the remainder. For example, 173 becomes 155, not 156.
+3. Compare **that result** with `0xff2450`. On equality only, check bit 2
+   of `0xff2012`. If clear, return without touching Port A. Otherwise, or
+   on a miss, store the result even if unchanged and enter `0x2c0e8`.
+4. Set Port A bits 4..3 to `10` and bits 2..0 to select 5. The address
+   helper at `0x292d6` shifts **four** bits of 3, low bit first
+   (`1, 1, 0, 0`). The value helper at `0x292ee` shifts **eight** bits,
+   high bit first. Bit 3 at `0xff2011` is set, then cleared for that change
+   of order. Each bit takes three writes to `0xffff59`: set data on bit 6,
+   raise clock bit 5, lower it after `0x2a856`. Clearing the select bits
+   completes the 39 writes.
+
+Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`
+with [verified MAIN](sources.md#decoding-local-main-panel-and-dsp-images).
+Of **43,008 trials**, 32,768 cross all byte values, both VFOs, split, width,
+tone, cache hit, forced refresh and two seeds in FM. Another 10,240 vary the
+whole split/active byte, option bits and mode ID at input 173. The saved
+VFOs disagree on both options. The probe supplies RAM and port state and
+checks the copy, cache, ordered writes and return stack. The scheduler and
+other DAC channels do not run.
+
+**Hardware context (`manual`).** Yaesu's FT-891 Technical Supplement
+EH065H90D, PDF p. 7, draws FM modulation from Q1111 through the deviation
+control at Q1109 to the FM MOD net at X1003, separate from the DSP codec.
+It also shows an FM detector at Q1094. The part numbers disagree: the
+block diagram calls Q1109 M62364FP, but the MAIN drawings for all four lot
+groups (PDF pp. 28, 31, 34, 37) mark it BU2502FS, with DEV at pins 9–10
+and select, clock and data at pins 6–8. The parts list (PDF p. 54) also
+specifies BU2502FS. The simulated writes do not identify a fitted part,
+measure deviation or establish which analog switches conduct on a radio.
 
 ## ATAS-120A and external SCI6 tuner (`data/map/MAIN-01-10/tuner.tsv`)
 

@@ -78,12 +78,12 @@ address	size	kind	name	evidence	source	note
 0x2925e		code	port_a_cs_assert_dds1	stock-binary	docs/main-rf-tx.md	Set Port A bit 5 high and assert CS 2 (1st LO ref AD9834 DDS)
 0x2926c		code	port_a_cs_assert_dds2	stock-binary	docs/main-rf-tx.md	Set Port A bit 5 high and assert CS 3 (2nd/3rd LO AD9834 DDS)
 0x2927a		code	port_a_latch_rf_dac	stock-binary	docs/main-rf-tx.md	Strobe Port A latch 4 (10-channel RF DAC)
-0x2927e		code	port_a_cs_assert_audio_dac	stock-binary	docs/main-rf-tx.md	Assert Port A CS 5 (8-channel audio DAC)
+0x2927e		code	port_a_cs_assert_audio_dac	cpu	sim/tests/fm_deviation.c	Select 5 through the common Port A chip-select helper before shifting the DAC address.
 0x29284		code	port_a_latch_rf_shift_reg	stock-binary	docs/main-rf-tx.md	Strobe Port A latch 6 (RF relay/BPF/LPF shift register)
 0x292ca		code	port_a_shift_byte_rf_dac_hi	stock-binary	docs/main-rf-tx.md	Shift high byte out on Port A with wait_display_flags bit 3 (rf_bus_write_16)
 0x292d2		code	port_a_shift_byte_rf_dac_lo	stock-binary	docs/main-rf-tx.md	Shift low byte out on Port A with wait_display_flags bit 3 (rf_bus_write_16)
-0x292d6		code	port_a_shift_byte_audio_dac	stock-binary	docs/main-rf-tx.md	Shift byte out on Port A for 8-channel audio DAC
-0x292e4		code	port_a_shift_byte_flagged	stock-binary	docs/main-rf-tx.md	Set wait_display_flags bit 3 and call port_a_shift_byte
+0x292d6		code	port_a_shift_audio_dac_address	cpu	sim/tests/fm_deviation.c	Shift four address bits LSB first, not a full byte. Address 3 gives 1, 1, 0, 0 in clock order.
+0x292e4		code	port_a_shift_lsb_first	cpu	sim/tests/fm_deviation.c	Set wait_display_flags bit 3 before the LSB-first loop. Audio DAC address caller supplies a count of four.
 0x292f2		code	port_a_shift_pll_byte0	stock-binary	docs/main-rf-tx.md	Shift PLL MSB byte via port_a_shift_byte_msb
 0x292f6		code	port_a_shift_pll_byte1	stock-binary	docs/main-rf-tx.md	Shift PLL middle byte via port_a_shift_byte_msb
 0x292fa		code	port_a_shift_pll_byte2	stock-binary	docs/main-rf-tx.md	Shift PLL low byte via port_a_shift_byte_msb

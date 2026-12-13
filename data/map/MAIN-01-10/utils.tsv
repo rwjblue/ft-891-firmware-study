@@ -1,7 +1,7 @@
 address	size	kind	name	evidence	source	note
 0x3988		code	vfo_mark_fram_dirty	stock-binary	docs/main-architecture.md	Marks active VFO-A (bit 7) or VFO-B (bit 5) dirty in dial_motion_flags for deferred FRAM persistence.
 0x3a1a		code	vfo_load_active	stock-binary	docs/main-architecture.md	Loads TX VFO when transmitting in split mode, otherwise RX VFO, into the 90-byte working buffer at operating_mode.
-0x3a24		code	vfo_load_tx	stock-binary	docs/main-architecture.md	Loads opposite VFO when split (proc_eq_and_split_flags bit 4) is active, otherwise RX VFO, into the working buffer.
+0x3a24		code	vfo_load_tx	cpu	sim/tests/fm_deviation.c	TX loader selects VFO-B when active-B bit 7 and split bit 4 of 0xff8cd3 differ, else VFO-A. Copies 90 bytes into the working buffer and updates bit 3 at 0xff2012.
 0x3a52		code	vfo_load_rx	cpu	docs/studies/vfo-band-copy.md	Loads VFO-A or VFO-B into the 90-byte working buffer based on proc_eq_and_split_flags bit 7.
 0x3a5e		code	vfo_load_opposite	cpu	docs/studies/vfo-band-copy.md	Loads the non-active VFO (VFO-B if VFO-A is active, or VFO-A if VFO-B is active) into the working buffer.
 0x3a74		code	vfo_load_a	cpu	docs/studies/vfo-band-copy.md	Copies 90 bytes from vfo_a_record (0xff20ca) to operating_mode (0xff2070) and clears vfo_synth_flags bit 3.
