@@ -1,6 +1,6 @@
 address	size	kind	name	evidence	source	note
 0x1f252		code	dsp_queue_nb	stock-binary	docs/main-dsp-protocol.md	Queues DSP Noise Blanker opcodes 0x71 (enable/width) and 0x72 (level) from vfo_rx_option_flags and nb_level_setting.
-0x1f358		code	dsp_store_a2_status	stock-binary	docs/main-dsp-protocol.md	Stores the 16-bit DSP 0xa2 poll reply word into dsp_rx_a2_status (0xff2d46).
+0x1f358		code	dsp_store_a2_status	cpu	sim/tests/dvs_receive.c	Mode 3 stores second then first reply byte at ascending addresses 0xff2d46..47, including for a supplied 0xc7 prefix.
 0x1f752		code	dsp_queue_dnr	stock-binary	docs/main-dsp-protocol.md	Queues DSP DNR opcode 0x45 (0=off or level 1..15) from noise_reduction_state when changed.
 0x1f78a		code	dsp_queue_apf	stock-binary	docs/main-dsp-protocol.md	Queues DSP CW APF opcode 0x69 (width code | pitch+30+apf_freq_offset) when changed.
 0x1f7fc		code	dsp_queue_contour	stock-binary	docs/main-dsp-protocol.md	Queues DSP Contour opcodes 0x4a (freq/enable), 0x4b (level), 0x4c (width) and falls through to TX EQ sync.
@@ -40,7 +40,7 @@ address	size	kind	name	evidence	source	note
 0xff2d40	1	ram	dsp_last_auto_notch	stock-binary	docs/main-dsp-protocol.md	Last Auto Notch enable byte queued for DSP opcode 0x46.
 0xff2d41	1	ram	dsp_last_cw_pitch	stock-binary	docs/main-dsp-protocol.md	Last CW pitch code queued for DSP opcode 0x42.
 0xff2d42	1	ram	dsp_last_tx_tone	stock-binary	docs/main-dsp-protocol.md	Last TX tone byte queued for DSP opcode 0x5b.
-0xff2d46	2	ram	dsp_rx_a2_status	stock-binary	docs/main-dsp-protocol.md	Last 16-bit status word received from DSP 0xa2 poll (stored by dsp_store_a2_status).
+0xff2d46	2	ram	dsp_rx_a2_status	cpu	sim/tests/dvs_receive.c	Mode 3 status word. Wire order is low then high: a supplied c7 22 becomes 0x22c7.
 0xff2d51	1	ram	dsp_last_dnr_level	stock-binary	docs/main-dsp-protocol.md	Last DNR level (0..15) queued for DSP opcode 0x45.
 0xff2e89	1	ram	dsp_last_hcut_freq	stock-binary	docs/main-dsp-protocol.md	Last RX High-Cut frequency queued for DSP opcode 0x65.
 0xff2e8a	1	ram	dsp_last_lcut_freq	stock-binary	docs/main-dsp-protocol.md	Last RX Low-Cut frequency queued for DSP opcode 0x67.

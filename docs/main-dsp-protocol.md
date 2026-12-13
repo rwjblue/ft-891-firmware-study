@@ -20,7 +20,7 @@ All 3-byte commands stream `[opcode, arg_lo, arg_hi]` via `vector_txi2` (`0x202b
 | `0x42` | 3 B | `dsp_queue_cw_pitch` (`0x201d4`) | `dsp_last_cw_pitch` (`0xff2d41`) | CW pitch in 10 Hz steps (`active_cw_pitch_code + 30`, i.e., `30..105` for 300–1050 Hz). |
 | `0x45` | 3 B | `dsp_queue_dnr` (`0x1f752`) | `dsp_last_dnr_level` (`0xff2d51`) | DNR level (`0` = off, `1..15` from `noise_reduction_state`). |
 | `0x46` | 3 B | `dsp_queue_auto_notch` (`0x20162`) | `dsp_last_auto_notch` (`0xff2d40`) | Auto Notch (`DNF`) enable (`0`/`1` from `auto_notch_is_enabled` `0x9d90`). |
-| `0x47` | 3 B | `dsp_queue_dvs_start` (`0x20254`), `dsp_queue_dvs_cmd_20` (`0x20268`), `dsp_queue_dvs_cmd_30` (`0x2026e`), `dsp_queue_dvs_init` (`0x20274`), `dsp_queue_dvs_stop` (`0x2027a`) | — | DVS voice memory control: `(ch \| 0x10) << 8` start, `((ch \| 0x20) << 8) \| 0x64` (`0x20268`), `(ch \| 0x30) << 8` (`0x2026e`), `0x3f00` at link init, `ch << 8` stop. [DSP parser checks](dsp.md#from-dvs-commands-to-uart-notifications) distinguish the ACK from later `0xc7` status replies. |
+| `0x47` | 3 B | `dsp_queue_dvs_start` (`0x20254`), `dsp_queue_dvs_cmd_20` (`0x20268`), `dsp_queue_dvs_cmd_30` (`0x2026e`), `dsp_queue_dvs_init` (`0x20274`), `dsp_queue_dvs_stop` (`0x2027a`) | — | DVS voice memory control: `(ch \| 0x10) << 8` start, `((ch \| 0x20) << 8) \| 0x64` (`0x20268`), `(ch \| 0x30) << 8` (`0x2026e`), `0x3f00` at link init, `ch << 8` stop. [DSP parser checks](dsp.md#from-dvs-commands-to-uart-notifications) distinguish the ACK from later [`0xc7` status replies](#dvs-notifications-on-main). |
 | `0x49` | 3 B | `dsp_queue_cmd_49` (`0x1ff8e`) | `dsp_last_cmd_49` (`0xff2d3d`) | Queues `0x49, 0` on forced/mode refresh; ACKed and ignored by DSP `02-05` (`dsp_reg_valid_mask` = 0). |
 | `0x4a`, `0x4b`, `0x4c` | 3 B | `dsp_queue_contour` (`0x1f7fc`) | `dsp_last_contour_freq` (`0xff2e92`, 2 B) | Contour filter: `0x4a` `frequency \| 0x1000` (`0x1000` when off), `0x4b` level (`0xff8db6`), `0x4c` width (`11 - (0xff8db2 & 0x0f)`). |
 | `0x51` | 3 B | `dsp_queue_mode` (`0x1fe32`) | `dsp_last_tx_mode` (`0xff2d3c`) | TX operating mode code mapped via `0x1fea6`. |
@@ -39,6 +39,55 @@ All 3-byte commands stream `[opcode, arg_lo, arg_hi]` via `vector_txi2` (`0x202b
 | `0xa2` | 1 B poll | `dsp_poll_status_a2` (`0x1f308`) | `dsp_rx_a2_status` (`0xff2d46`, 2 B) | Every 50 base ticks in RX; 2-byte reply stored by `dsp_store_a2_status` (`0x1f358`) — populated on DSP `02-05` by CW zero-beat FFT analyzer `dsp_cw_zerobeat_fft_run` (`0x1180e560`, `dsp_reg_a2_status` `0x11832050`). |
 | `0xa5` | 1 B poll | `dsp_poll_tx_proc_a5` (`0x1fb3e`) | `dsp_rx_tx_meter_raw` (`0xff2d49`) | Every 30 base ticks in TX when processor active; reply byte 0 feeds `meter_calc_comp` (`0x2b79a`). |
 | `0xf0` | 1 B poll | `dsp_link_init` (`0x1f158`) | `dsp_version_major`/`minor` (`0xff2004`–`0xff2005`) | Boot version query; sets DSP-ready bit 7 of `dsp_link_flags`. |
+
+## DVS notifications on MAIN
+
+The single-byte ACK and a voice-memory notification take different paths.
+For example, the [DSP stop trial](dsp.md#from-dvs-commands-to-uart-notifications)
+produced `c7 22`. Give those bytes to MAIN with channel 2 selected,
+no poll expected and DVS flags `0xa0`, and MAIN writes `0xa1`. Change just
+the expected reply to mode 3 and MAIN stores `0x22c7` as its poll result
+instead. The DVS flags do not change.
+
+**Framing.** The [H8SX probe](../sim/tests/dvs_receive.c) delivers one
+supplied byte per interrupt through vector 153 (RXI2, `0x2031e`). With
+link flags `0xa0` at `0xff202c`, MAIN stores the first byte at `0xff2e83`,
+sets bit 4 and loads 5 at `0xff2e82`. It stores the second at `0xff2e84`,
+clears bit 4 and calls `0x203de`. On return it zeroes the expected mode
+(`0xff2d43`) and clears bits 4 and 5 in separate writes. The timer stays
+at 5. No ticks run between interrupts.
+
+**Polls take priority.** With `c7 22`, mode 1 takes the RX-level path (no
+update with boot bit 3 supplied clear), mode 3 calls `0x1f358`, mode 5
+stores `0xc7` as the TX meter byte and mode 6 stores minor `0xc7` and
+major `0x22` as the version. All other tested mode bytes reach `0x2046c`.
+With mode 0 only a first byte of `0xc7` reaches that handler.
+
+**DVS flags.** The handler skips status `0x3f` even with selector 15.
+Otherwise **only the first enabled row** applies, even if the status
+does not match. MAIN compares the whole status byte with the family
+ORed with the selected channel at `0xff242f`.
+
+| Enabled bit at `0xff2041` | Family | Writes to the same flags on a match |
+| --- | --- | --- |
+| 4 | `0x30` | Clear bit 4, then set bit 3 |
+| 6 | `0x10` | Set bit 2 |
+| 5 | `0x40` or `0x20` | Set bit 1 or bit 0 respectively |
+
+**ACK pending.** With link flags `0xa8`, a complete `c7 22` pair leaves
+bit 3 set until the `0x06` ACK arrives. Supplying the ACK before the
+pair also works. In the synthetic order `c7 06 22` the ACK clears the
+partial pair and MAIN treats `0x22` as a new first byte. No status is
+latched. This does not show that DSP interleaves replies on the wire.
+
+Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bin`.
+Two register seeds, selectors 0–4 and 15, every status and every DVS flag
+byte give 786,432 pairs. The 1,030 controls sweep the first byte and
+expected mode separately and try the three ACK positions per seed.
+The probe checks ordered non-stack writes, register restoration and
+return from each interrupt. It supplies RDR2 and SSR2 (initially `0xff`),
+not a timed serial device. MAIN and DSP execute separately, not as a
+coupled simulation. The supplied combinations need not occur on a radio.
 
 ## Startup command 0x52
 
