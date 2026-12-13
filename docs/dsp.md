@@ -73,6 +73,59 @@ check](#executing-the-uart0-interrupt-handler), this uses substitute return
 branches for scheduling, not real interrupt delivery. Tick counts do not
 establish elapsed time or the order of events on a radio.
 
+### Executing ePWM1 time-base setup
+
+**Startup writes a period of 255 before loading compares 0 and 200.**
+The [probe](#executing-the-command-table-initializer) starts inside
+`dsp_epwm1_init` at `0x11814ea0`, after the PSC call. It stops on return
+to `0x11814f36`, where the separate [compare window](#executing-the-epwm1-compare-path)
+begins. The old clock and period helper names were reversed. The clock
+helper only touches `TBCTL`; the period helper also writes `TBPRD`.
+
+First the caller reads and rewrites two **words**, changing the low
+nibble of `PINMUX5` (`0x01c14134`) to 2, then setting `CFGCHIP1`
+(`0x01c14180`) bit 12. All ePWM1 accesses below are **halfwords**.
+Each `TBCTL` field update reads `0x01f02000` afresh and writes it back,
+even when unchanged. From an initial zero the seven writes are:
+
+| Startup call | Inputs and effect | `TBCTL` writes |
+| --- | --- | --- |
+| `epwm_tb_clk_freq_cfg` (`0x118136e8`) | `184,320,000 / 18,432,000 = 10`. Set `CLKDIV` (12:10) to 0, then `HSPCLKDIV` (9:7) to 5. | `0x0000`, `0x0280` |
+| `epwm_tb_pwm_freq_cfg` (`0x118137d4`) | Set `PRDLD` (3) to 1 and `CTRMODE` (1:0) to 0. Then store `floor(18,432,000 / 72,282) = 255` directly to `TBPRD` (`+0x0a`). | `0x0288`, `0x0288` |
+| `epwm_tb_sync_disable` (`0x118136e0`) | Clear `PHSEN` (2). | `0x0288` |
+| `epwm_tb_sync_out_mode_set` (`0x118137c0`) | Clear `SYNCOSEL` (5:4), then OR in `0x30`. | `0x02b8` |
+| `epwm_tb_emulation_mode_set` (`0x118137a8`) | Clear `FREE_SOFT` (15:14). | `0x02b8` |
+
+[TI SPRUH80C](https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf),
+Tables 15-52 and 15-56, describes a divide-by-1 and divide-by-10
+combination, immediate period load, up-counting, phase loading off and
+sync output disabled. These are **configured fields**, not measurements
+of the source clock, count rate, pin state or output frequency.
+
+**Isolated calls.** For tested integer ratios through 14 the clock
+helper sets `CLKDIV = 0` and `HSPCLKDIV = ratio >> 1`. Above 14 it
+uses `HSPCLKDIV = 7` and the low three bits of the index of the highest
+set bit in `floor(ratio / 14)` for `CLKDIV`. The field wraps from 7 to
+0 between ratios 3583 and 3584. The period helper takes the low bit of
+A8 and low two bits of B6 for the control fields. Only **B6 exactly 2**
+halves the low halfword of the quotient: `0x10002` selects the same
+counter mode without halving. The sync-out helper ORs in the low
+halfword of B4 without restricting it to bits 5:4; B4 = 3 can set
+both counter mode bits. The emulation helper uses only B4 bits 15:14.
+
+The [model](../tools/dsp_epwm_model.py) checks **984** isolated calls
+and **8** caller windows across two scratch seeds and four control
+patterns. It compares arguments, links, ordered accesses, final words
+and halfwords from `-2` through `+0x0e` (including `CMPCTL`). The clock
+and period schedules run the stock unsigned divider (`0x11816940`)
+and check operands and quotients against integer division for the tested
+nonzero divisors only. Nested `CALLP` is unsupported, so the caller
+runs each stock helper separately on the same state with two idle
+advances for pending stores. The probe checks the actual return PC and
+stack, then restores the link for a substitute return. This is not an
+uninterrupted boot trace. Registers are plain memory; no hardware clock,
+counter, synchronization or pin behavior is simulated.
+
 ### Executing the ePWM1 compare path
 
 **The duty wrapper writes compare B, not A.** The old helper names were
@@ -99,8 +152,9 @@ Even unchanged fields get the read/write pair.
   `0x11814f36` and stops before `0x11814f68`, after both helpers return.
   It forces A to 0 with mode 1 and load 3, then B to 200 with mode 1 and
   load `0x0c`. The latter supplies **zero** after masking. Starting from
-  zero, `CMPCTL` ends at `0x53`. Earlier clock and pin setup are outside
-  the window. The [next window](#executing-epwm1-output-setup) checks action selection.
+  zero, `CMPCTL` ends at `0x53`. Separate windows check the
+  [time base](#executing-epwm1-time-base-setup) and
+  [action selection](#executing-epwm1-output-setup).
 - **Duty:** `dsp_epwm1_set_duty` (`0x11814e60`) forces B with the same
   mode and load as startup. It does not limit its input to a byte:
   `0xffff` stores `0xffff` and `0x10000` stores zero. A is untouched.
@@ -160,9 +214,9 @@ after return to retire stores. Only the low two bits of B4, A6, B6, A8,
 B8 and A10 populate `ZRO`, `PRD`, `CAU`, `CAD`, `CBU` and `CBD`; B10
 supplies the two force-action bits. Dead-band also masks B4 to two bits,
 but trip selectors 2, `0x10000`, `0x10001` and `0xffffffff` produce no
-access. Peripheral registers are plain memory. The probe does not run the
-clock or pin setup, generate counter or trip events, resolve simultaneous
-matches, or establish a waveform or physical output.
+access. Peripheral registers are plain memory. This window does not
+generate counter or trip events, resolve simultaneous matches, or
+establish a waveform or physical output.
 
 ### Executing audio DMA setup and the INT5 prefix
 

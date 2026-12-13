@@ -1,4 +1,4 @@
-"""Offline controls for the DSP 02-05 ePWM1 compare and output probes."""
+"""Offline controls for the DSP 02-05 ePWM1 time-base, compare and output probes."""
 
 import struct
 import unittest
@@ -9,15 +9,23 @@ from tools.dsp_epwm_model import (
     CMPA,
     CMPB,
     DEADBAND,
+    TB_CLOCK,
+    TB_EMULATION,
+    TB_OUT,
+    TB_PERIOD,
+    TB_SYNC,
     TRIP,
     check_epwm,
     check_epwm_output,
+    check_epwm_timebase,
     duty,
     epwm_output_trials,
+    epwm_timebase_trials,
     epwm_trials,
     helper,
     output_record,
     startup,
+    timebase_record,
 )
 
 
@@ -195,3 +203,144 @@ class EpwmOutputTests(unittest.TestCase):
         for bad in (good[:-1], good + b"\0"):
             with self.assertRaisesRegex(ValueError, "ePWM1 output"):
                 check_epwm_output(bad)
+
+
+class EpwmTimebaseTests(unittest.TestCase):
+    def test_prescaler_division_thresholds_and_field_order(self):
+        for ratio, expected in (
+            (0, 0),
+            (1, 0),
+            (2, 0x80),
+            (13, 0x300),
+            (14, 0x380),
+            (15, 0x380),
+            (27, 0x380),
+            (28, 0x780),
+            (55, 0x780),
+            (56, 0xB80),
+            (1791, 0x1B80),
+            (1792, 0x1F80),
+            (3584, 0x380),
+        ):
+            record = timebase_record(0xFFFF, TB_CLOCK, 1000, ratio * 1000 + 999)
+            self.assertEqual(struct.unpack_from("<I", record, 12)[0], ratio)
+            self.assertEqual(len(record), 62 if ratio <= 14 else 78)
+            if ratio > 14:
+                self.assertEqual(
+                    struct.unpack_from("<4I", record, 16),
+                    (0x1181370C, ratio, 14, ratio // 14),
+                )
+            self.assertEqual(
+                struct.unpack_from("<H", record, -16)[0], 0xE07F | expected
+            )
+        startup = timebase_record(0xFFFF, TB_CLOCK, 18_432_000, 184_320_000)
+        self.assertEqual(
+            struct.unpack_from("<4I", startup),
+            (0x118136F4, 184_320_000, 18_432_000, 10),
+        )
+        self.assertEqual(
+            list(struct.iter_unpack("<IBH", startup[16:-18])),
+            [
+                (0x01F02000, 2, 0xFFFF),
+                (0x81F02000, 2, 0xE3FF),
+                (0x01F02000, 2, 0xE3FF),
+                (0x81F02000, 2, 0xE2FF),
+            ],
+        )
+
+    def test_period_truncates_before_halving_only_for_exact_mode_two(self):
+        for mode, load, bits, period in (
+            (0, 1, 8, 3),
+            (1, 8, 1, 3),
+            (2, 2, 2, 1),
+            (3, 0, 3, 3),
+            (0x10002, 0x10001, 10, 3),
+        ):
+            record = timebase_record(0xFFF4, TB_PERIOD, 0x10003, 1, mode, load)
+            self.assertEqual(
+                struct.unpack_from("<4I", record), (0x118137E4, 0x10003, 1, 0x10003)
+            )
+            self.assertEqual(struct.unpack_from("<H", record, -16)[0], 0xFFF4 | bits)
+            self.assertEqual(
+                struct.unpack_from("<IBH", record, -25), (0x81F0200A, 2, period)
+            )
+
+    def test_sync_out_can_set_bits_outside_its_field(self):
+        for target, args, expected in (
+            (TB_SYNC, (), 0x8080),
+            (TB_OUT, (3,), 0x8087),
+            (TB_OUT, (0x10040,), 0x80C4),
+            (TB_EMULATION, (3,), 0x84),
+            (TB_EMULATION, (0x4001,), 0x4084),
+        ):
+            record = timebase_record(0x8084, target, *args)
+            self.assertEqual(
+                list(struct.iter_unpack("<IBH", record[:-18])),
+                [
+                    (0x01F02000, 2, 0x8084),
+                    (0x81F02000, 2, expected),
+                ],
+            )
+
+    def test_startup_keeps_same_value_writes_and_stops_before_compares(self):
+        record = timebase_record(0)
+        self.assertEqual(
+            list(struct.iter_unpack("<IBI", record[:36])),
+            [
+                (0x01C14134, 4, 0),
+                (0x81C14134, 4, 2),
+                (0x01C14180, 4, 0xFFFFFFFF),
+                (0x81C14180, 4, 0xFFFFFFFF),
+            ],
+        )
+        self.assertEqual(
+            struct.unpack_from("<7I", record, 100),
+            (0x118137D4, 0x11814F0C, 0x01F02000, 18_432_000, 72_282, 0, 1),
+        )
+        self.assertEqual(
+            list(struct.iter_unpack("<IBH", record[144:179])),
+            [
+                (0x01F02000, 2, 0x280),
+                (0x81F02000, 2, 0x288),
+                (0x01F02000, 2, 0x288),
+                (0x81F02000, 2, 0x288),
+                (0x81F0200A, 2, 255),
+            ],
+        )
+        self.assertEqual(
+            struct.unpack_from("<9H", record, -18),
+            (0xA4FE, 0x2B8, 0xA502, 0xA504, 0xA506, 0xA508, 255, 0xA50C, 0xA50E),
+        )
+        self.assertEqual(
+            struct.unpack_from("<H", timebase_record(0xFFFF), -16)[0], 0x22F8
+        )
+
+    def test_reject_timebase_division_access_argument_and_guard_changes(self):
+        records = list(epwm_timebase_trials())
+        self.assertEqual(len(records), 992)
+        good = b"".join(records)
+        check_epwm_timebase(good)
+        for index, offset in (
+            (0, 8),  # Unsigned divisor
+            (15, 28),  # Second quotient
+            (36, 7),  # High bit of the source clock
+            (37, 20),  # TBCTL width
+            (94, 7),  # Sync-disable write
+            (123, 23),  # CFGCHIP1 read
+            (123, 40),  # Clock link
+            (123, 120),  # Counter mode argument
+            (123, 165),  # Same-value write
+            (123, 177),  # Period value
+            (-1, 239),  # Final link into compare startup
+            (-1, -18),  # Leading guard
+            (-1, -1),  # CMPCTL
+        ):
+            with self.subTest(index=index, offset=offset):
+                bad = records.copy()
+                bad[index] = bytearray(bad[index])
+                bad[index][offset] ^= 1
+                with self.assertRaisesRegex(ValueError, "ePWM1 time-base"):
+                    check_epwm_timebase(b"".join(bad))
+        for bad in (good[:-1], good + b"\0"):
+            with self.assertRaisesRegex(ValueError, "ePWM1 time-base"):
+                check_epwm_timebase(bad)
