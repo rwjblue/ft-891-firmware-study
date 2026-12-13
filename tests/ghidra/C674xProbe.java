@@ -181,7 +181,9 @@ public class C674xProbe extends GhidraScript {
         Files.write(Path.of(args[23]), outputRecords.toByteArray());
         var voice = new ByteArrayOutputStream();
         var erases = new ByteArrayOutputStream();
-        executeVoice(init, rings, task, restore, outputRun, voice, erases);
+        var recordings = new ByteArrayOutputStream();
+        executeVoice(init, rings, task, restore, outputRun, voice, erases, recordings);
+        Files.write(Path.of(args[27]), recordings.toByteArray());
         Files.write(Path.of(args[26]), erases.toByteArray());
         Files.write(Path.of(args[24]), voice.toByteArray());
         var rxResets = new ByteArrayOutputStream();
@@ -1501,18 +1503,71 @@ public class C674xProbe extends GhidraScript {
         for (int i = 0; i < 10; i++) state.setInt(toAddr(VOICE + 4 * i), 0x4e000011 + i);
     }
 
-    private void voiceCommand(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result active,
-            BytesPcodeExecutorState state, InputCpu cpu, ByteArrayOutputStream result) throws Exception {
+    private static final int VOICE_INPUT = 0x11825ea0;
+
+    private void recordVoice(CommandTrial trial, int channel, int blocks, int prior,
+            C6000PipelineCompiler.Result parse, C6000PipelineCompiler.Result active,
+            C6000PipelineCompiler.Result append, C6000PipelineCompiler.Result flush,
+            ByteArrayOutputStream result) throws Exception {
+        var state = trial.state;
+        var cpu = new InputCpu(state);
+        feedVoice(trial, 0x1000 | channel << 8);
+        voiceCommand(parse, active, state, cpu, result);
+        outputNotification(trial, result);
+        // Boundary controls change only the number of completed groups,
+        // not the pointer, staging count or stock comparison limit.
+        if (prior != 0) state.setInt(toAddr(VOICE + 36), prior);
+        for (int i = 0; i < blocks; i++) {
+            if (state.inspectShort(toAddr(VOICE + 16)) != 2) {
+                throw new IllegalStateException("Not recording");
+            }
+            // Supply four signed halfwords, rotating the marker through all lanes.
+            int[] samples = {-32768, 0, 32767, 1200 + i};
+            samples[i % 4] = -1;
+            for (int j = 0; j < samples.length; j++) {
+                state.setShort(toAddr(VOICE_INPUT + 2 * j), (short)samples[j]);
+            }
+            state.setInt(currentProgram.getRegister("A4").getAddress(), VOICE_INPUT);
+            runVoiceLeaf(append, state, cpu);
+            cpu.events.writeTo(result);
+            cpu.events.reset();
+            outputNotification(trial, result);
+        }
+        if (prior == 0) {
+            // Stop on a different channel. The data must still go to the
+            // recording address, even though the reply uses channel 3.
+            feedVoice(trial, 0x0300);
+            voiceCommand(parse, active, state, cpu, result);
+            outputNotification(trial, result);
+        }
+        if (state.inspectShort(toAddr(VOICE + 16)) != 3) {
+            throw new IllegalStateException("Missing DVS stop");
+        }
+        runRoutine(flush, state, cpu, 0);
+        if (state.inspectShort(toAddr(VOICE + 16)) != 0) {
+            throw new IllegalStateException("DVS flush did not finish");
+        }
+        cpu.events.writeTo(result);
+        outputNotification(trial, result);
+    }
+
+    private void runVoiceLeaf(C6000PipelineCompiler.Result run, BytesPcodeExecutorState state,
+            InputCpu cpu) throws Exception {
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
-        for (int i = 0; !frame.isFinished() && i < 10000; i++) cpu.step(frame, library);
-        // The parser can reuse B3 after taking the return address. Verify
-        // the actual destination and stack; supply a fresh link to the query.
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) cpu.step(frame, library);
+        // The parser and append helper can reuse B3 after taking the return
+        // address. Verify destination and stack, then supply a fresh link.
         if (!frame.isBranch() || state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
             throw new IllegalStateException("Unexpected DVS return");
         }
         state.setInt(currentProgram.getRegister("B3").getAddress(), RETURN);
+    }
+
+    private void voiceCommand(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result active,
+            BytesPcodeExecutorState state, InputCpu cpu, ByteArrayOutputStream result) throws Exception {
+        runVoiceLeaf(run, state, cpu);
         runRoutine(active, state, cpu, 0);
         int value = state.inspectInt(currentProgram.getRegister("A4").getAddress());
         if (value != 0 && value != 1) throw new IllegalStateException("Unexpected DVS predicate");
@@ -1576,7 +1631,9 @@ public class C674xProbe extends GhidraScript {
     private void executeVoice(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result rings,
             C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
             C6000PipelineCompiler.Result output, ByteArrayOutputStream result,
-            ByteArrayOutputStream erases) throws Exception {
+            ByteArrayOutputStream erases, ByteArrayOutputStream recordings) throws Exception {
+        var append = compileLeaf(0x1180ab28, 0x1180ac34);
+        var flush = compileLeaf(0x1180aa78, 0x1180ab28);
         var erase = compileLeaf(0x1180ac34, 0x1180ad00);
         var reset = compileLeaf(0x1180af44, 0x1180afb4);
         var active = compileLeaf(0x1180af30, 0x1180af44);
@@ -1601,6 +1658,17 @@ public class C674xProbe extends GhidraScript {
                     voiceCommand(run, active, state, cpu, erases);
                     outputNotification(trial, erases);
                     eraseSteps(erase, trial, cpu, erases);
+                }
+                for (int channel : new int[]{0, 2, 4, 15}) {
+                    for (int blocks = 0; blocks <= 8; blocks++) {
+                        var rec = startVoice(seed, tx, init, rings, task, restore, reset, recordings);
+                        recordVoice(rec, channel, blocks, 0, run, active, append, flush, recordings);
+                    }
+                    for (int prior : new int[]{14998, 14999, 15000}) {
+                        var rec = startVoice(seed, tx, init, rings, task, restore, reset, recordings);
+                        recordVoice(rec, channel, prior == 14998 ? 8 : 4, prior,
+                            run, active, append, flush, recordings);
+                    }
                 }
                 var trial = startVoice(seed, tx, init, rings, task, restore, reset, result);
                 var state = trial.state;

@@ -5,15 +5,19 @@ import unittest
 
 from tools.dsp_audio_model import STORE
 from tools.dsp_voice_model import (
+    BUFFER,
     COMMAND,
     FIRST,
     STATE,
     TABLE,
+    Recording,
     Voice,
     check_erase,
+    check_recordings,
     check_voice,
     erase_step,
     erase_trials,
+    recording_trials,
     voice_trials,
 )
 
@@ -94,6 +98,86 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual((v.stage, v.query()[-1]), (stage, active))
             self.assertEqual(v.parse(0x0300, header), status)
             self.assertEqual((v.stage, v.query()[-1]), (end, 0))
+
+    def test_recording_group_and_marker(self):
+        rec = Recording(2)
+        group = []
+        for i in range(4):
+            block = [-32768, 0, 32767, i + 20]
+            block[i] = -1
+            group.extend(x & 0xFFFF if x != -1 else 0xFFFE for x in block)
+            events, status = rec.append(block)
+            self.assertIsNone(status)
+            if i < 3:
+                self.assertFalse(any(a >= STORE | FIRST for a, _, _ in ops(events)))
+        base = 0x60280000
+        self.assertEqual((rec.address, rec.groups, rec.samples), (base + 32, 1, []))
+        self.assertEqual(
+            [(a - STORE - base, w, v) for a, w, v in ops(events) if a >= STORE | base],
+            [(0, 2, 0x25), (0, 2, 15)]
+            + [(2 * i, 2, v) for i, v in enumerate(group)]
+            + [(0, 2, 0x29)],
+        )
+
+    def test_flush_always_transfers_a_group(self):
+        for blocks in range(5):
+            rec = Recording(0)
+            for _ in range(blocks):
+                rec.append((-1, -2, 0, 1))
+            dest = rec.address
+            events = list(ops(rec.flush()))
+            used = 4 * blocks % 16
+            self.assertEqual(len(rec.samples), used)
+            self.assertEqual(events[0], (STATE + 32, 2, used))
+            self.assertEqual(
+                events[1 : 17 - used],
+                [(STORE | (BUFFER + 2 * i), 2, 0xFFFF) for i in range(used, 16)],
+            )
+            self.assertEqual(
+                [v for a, _, v in events if a >= STORE | dest][2:-1],
+                [0xFFFE, 0xFFFE, 0, 1] * (blocks % 4) + [0xFFFF] * (16 - used),
+            )
+            self.assertEqual(
+                events[-2:],
+                [(STORE | (STATE + 16), 2, 0), (STORE | (STATE + 12), 4, dest + 32)],
+            )
+            self.assertNotIn(STORE | (STATE + 36), [a for a, _, _ in events])
+
+    def test_full_groups_trigger_the_stop(self):
+        rec = Recording(4, 14998)
+        for i in range(8):
+            events, status = rec.append((0, 1, 2, 3))
+            self.assertEqual(status, 0x14 if i == 7 else None)
+        self.assertEqual(rec.groups, 15000)
+        self.assertEqual(
+            list(ops(events))[-3:],
+            [
+                (STATE + 8, 2, 4),
+                (STORE | (STATE + 16), 2, 3),
+                (STORE | 0x1183221C, 2, 5),
+            ],
+        )
+
+    def test_recording_replies_and_record_boundaries(self):
+        rows = list(recording_trials())
+        # One start and flush per trial, plus explicit stops and four-sample blocks.
+        self.assertEqual(len(rows), 2 * 4 * (24 + 9 + 52))
+        self.assertEqual(rows[:340], rows[340:])
+        for i, channel in enumerate((0, 2, 4, 15)):
+            group = rows[i * 85 : (i + 1) * 85]
+            self.assertEqual(group[1][-9::6], bytes([0xC7, 0x13]))
+            self.assertEqual(group[-2][-9::6], bytes([0xC7, 0x10 | channel]))
+            self.assertEqual(group[-1][-21:], bytes(21))
+        data = bytearray().join(rows) * 2
+        check_recordings(data)
+        for pos in (len(rows[0]) + len(rows[1]) + 4, -27):
+            bad = data.copy()
+            bad[pos] ^= 1
+            with self.assertRaisesRegex(ValueError, "unexpected DVS recording"):
+                check_recordings(bad)
+        for bad in (data[:-1], data + b"x"):
+            with self.assertRaises(ValueError):
+                check_recordings(bad)
 
     def test_erase_request_and_wait(self):
         request = list(ops(erase_step(FIRST, 1, 7, 0, None)))
