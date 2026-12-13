@@ -1,4 +1,6 @@
-"""DSP 02-05: predict DVS commands, erase and recording accesses, not NOR behavior."""
+"""DSP 02-05: predict DVS commands, erase and audio transfers, not NOR behavior."""
+
+import struct
 
 from tools.dsp_audio_model import STORE, access, f32
 from tools.dsp_output_model import notification, output_blocks
@@ -12,7 +14,8 @@ FIRST = 0x60180000
 class Voice:
     def __init__(self):
         self.events = bytearray()
-        self.cached = self.stage = 0
+        self.cached = self.stage = self.channel = 0
+        self.level = 0.0
         self.sources = [0, 0]
         access(self.events, TABLE, FIRST)
         access(self.events, DEFAULT, 7)
@@ -44,9 +47,12 @@ class Voice:
             channel = 4
             self.write(8, channel)
         self.read(2, op << 12)
-        self.write(4, bits(level * f32(0.01)))
+        self.channel = channel
+        self.level = f32(level * f32(0.01))
+        self.write(4, bits(self.level))
         if level > 100:
-            self.write(4, bits(1))
+            self.level = 1.0
+            self.write(4, bits(self.level))
         if op == 0:
             return self.stop(channel)
         if op not in (1, 2, 3):
@@ -92,6 +98,7 @@ class Voice:
             self.write(16, 3)
             access(self.events, STORE | 0x1183221C, channel + 1, 2)
             return 0x10 | channel
+        self.level = 0.0
         if self.stage == 4:
             self.read(8, channel)
             self.write(4, 0)
@@ -213,7 +220,7 @@ def erase_trials():
             yield silent  # second empty service, no repeat source armed
 
 
-VOICE_INPUT, BUFFER = 0x11825EA0, STATE + 40
+VOICE_SAMPLES, BUFFER = 0x11825EA0, STATE + 40
 GROUP_LIMIT = 15_000
 
 
@@ -256,7 +263,7 @@ class Recording:
     def append(self, block):
         events = bytearray()
         for i, sample in enumerate(block):
-            access(events, VOICE_INPUT + 2 * i, sample, 2)
+            access(events, VOICE_SAMPLES + 2 * i, sample, 2)
             pos = len(self.samples)
             access(events, STATE + 32, pos)
             self.samples.append(-2 if sample == -1 else sample)
@@ -308,6 +315,105 @@ def recording_trials():
 
 def check_recordings(actual):
     _check(actual, recording_trials, "DVS recording")
+
+
+RX_ROUTES, RX_PLAY, RX_IDLE = 0x1181EC20, 0x1180ADF6, 0x1180AE60
+
+
+def playback_block(voice, tx, address, samples, status=None):
+    """Predict one RX dispatch after parsing, including the following empty UART call."""
+    record, completion = rx_hook(voice, address, samples, VOICE_SAMPLES)
+    return record + voice.service(completion if status is None else status, tx)
+
+
+def rx_hook(voice, address, samples, dest):
+    events = voice.events
+    status = None
+    voice.read(16, voice.stage)
+    if voice.stage not in (0, 2, 4):
+        raise ValueError("unmodeled DVS route")
+    playing = voice.stage == 4
+    access(events, RX_ROUTES + 4 * voice.stage, RX_PLAY if playing else RX_IDLE)
+    output = False
+    if playing:
+        access(events, STATE + 12, address)
+        access(events, address, samples[0], 2)
+        if samples[0] == -1:
+            channel = voice.channel
+            voice.read(8, channel)
+            voice.stage = voice.cached = 0
+            voice.write(16, 0)
+            access(events, STORE | 0x1183220E, channel + 1, 2)
+            access(events, STORE | COMMAND, 0, 2)
+            voice.write(0, 0)
+            status = 0x20 | channel
+        else:
+            output = True
+            voice.write(12, address + 8)
+            gain = voice.level
+            for i, sample in enumerate(samples):
+                access(events, address + 2 * i, sample, 2)
+                access(events, STATE + 4, bits(gain))
+                value = f32(sample * f32(1 / 32767))
+                access(events, STORE | (dest + 4 * i), bits(value * gain))
+    events.append(output)
+    voice.events = bytearray()
+    return events, status
+
+
+def af_playback(blocks):
+    """One twelve-call AF window; no UART service between the calls."""
+    sp, base = 0x11834D20, FIRST + 2 * 0x80000
+    start = sp + 0xC08
+    image = [0x4F220000 + i for i in range(-1, 49)]
+    voice = Voice()
+    events, voice.events = voice.events, bytearray()
+    pending = None
+    command = 0x2264
+    for i in range(12):
+        dest = start + 16 * i
+        events.extend(struct.pack("<I", dest))
+        status = voice.parse(command, 0xFFFF if not blocks else (-16731 & 0xFFFF))
+        if status is not None:
+            pending = status
+        samples = (-1,)
+        if i < blocks:
+            samples = tuple(j * 707 - 16731 for j in range(4 * i, 4 * i + 4))
+            for j, sample in enumerate(samples):
+                image[1 + 4 * i + j] = bits(sample * f32(1 / 32767))
+        record, status = rx_hook(voice, base + 8 * i, samples, dest)
+        if status is not None:
+            pending = status
+        events.extend(record)
+        command = voice.cached
+    access(events, sp + 0xF08, 0x13579BDF)
+    events.extend(struct.pack("<50I", *image))
+    return events + voice.service(pending, True)
+
+
+def playback_trials():
+    blocks = ((-32768, -1, 32767, 0), (1, 2835, -1, -2374), (-2, 11, -18293, -1), (-1,))
+    for tx in (False, True):
+        for channel in (0, 2, 4, 15):
+            base = FIRST if channel == 15 else FIRST + 0x80000 * channel
+            for level in (0, 1, 37, 99, 100, 101, 255):
+                voice = Voice()
+                command = 0x2000 | channel << 8 | level
+                for i, block in enumerate(blocks):
+                    voice.parse(command, 0x8000)
+                    yield playback_block(voice, tx, base + 8 * i, block)
+                voice.parse(0, None)
+                yield playback_block(voice, tx, None, ())
+            for op in (0x2000, 0x1000):
+                voice = Voice()
+                status = voice.parse(op | channel << 8, 0xFFFF)
+                yield playback_block(voice, tx, None, (), status)
+    for blocks in (0, 1, 5, 11, 12):
+        yield af_playback(blocks)
+
+
+def check_playback(actual):
+    _check(actual, playback_trials, "DVS playback")
 
 
 def _check(actual, trials, name):

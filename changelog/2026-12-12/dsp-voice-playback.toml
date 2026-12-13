@@ -1,0 +1,4 @@
+section = "Added"
+summary = "Trace DSP voice playback from a UART command to four output samples. A leading marker ends playback, while the same value later in the block plays as −1."
+mods = []
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/316"]

@@ -26,7 +26,12 @@ from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_spi_model import check_spi
 from tools.dsp_stream_model import check_stream
 from tools.dsp_tx_input_model import check_tx_inputs
-from tools.dsp_voice_model import check_erase, check_recordings, check_voice
+from tools.dsp_voice_model import (
+    check_erase,
+    check_playback,
+    check_recordings,
+    check_voice,
+)
 from tools.dsp_wave_model import check_waves, cosine_table
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -468,6 +473,7 @@ def check(image, *, full_spi=False):
         rx_resets = work / "rx-resets"
         erases = work / "erases"
         recordings = work / "recordings"
+        playback = work / "playback"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -522,6 +528,7 @@ def check(image, *, full_spi=False):
                 rx_resets,
                 erases,
                 recordings,
+                playback,
                 "-deleteProject",
             ],
             env=env,
@@ -558,6 +565,7 @@ def check(image, *, full_spi=False):
             rx_resets,
             erases,
             recordings,
+            playback,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -599,6 +607,7 @@ def check(image, *, full_spi=False):
         check_rx_resets(rx_resets.read_bytes())
         check_erase(erases.read_bytes())
         check_recordings(recordings.read_bytes())
+        check_playback(playback.read_bytes())
         check_waves(ramps.read_bytes(), curve)
         return enabled
 
@@ -681,6 +690,10 @@ def main():
     print(
         "DSP 02-05 0x1180ab28 and 0x1180aa78: DVS staging and stop replies match "
         "(832 four-sample blocks, 192 final transfers)"
+    )
+    print(
+        "DSP 02-05 0x1180ae68: DVS playback matches with checked branch targets "
+        "(712 calls including 10 AF windows, 1,576 output samples)"
     )
     print(
         "DSP 02-05 0x11803a0c and 0x1180e500: RX IF and scope resets match (24 calls)"

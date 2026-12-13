@@ -18,7 +18,7 @@ address	size	kind	name	evidence	source	note
 0x11808860		code	dsp_nb_run	stock-binary	docs/dsp.md	Top-level IF Noise Blanker runner called by dsp_isr_int5.
 0x11808a34		code	dsp_nb_init	stock-binary	docs/dsp.md	Initializes IF Noise Blanker state buffers (0x118303dc..0x11830f28).
 0x11808ba0		code	dsp_nb_history_init	stock-binary	docs/dsp.md	Zeroes IF Noise Blanker delay/history buffers (0x11831de8..0x11832000) and B14 NB state words.
-0x11808c20		code	dsp_af_filter_chain_run	stock-binary	docs/dsp.md	Main-loop baseband AF processing chain: dispatches CW zero-beat FFT, FM CTCSS/de-emphasis, AM/FM manual notch, DNF, DNR, Contour, APF, HCUT, LCUT, and DVS audio tap.
+0x11808c20		code	dsp_af_filter_chain_run	cpu	tools/check_dsp_execution.py	AF window at 0x11809340 calls the DVS RX hook 12 times with successive four-float destinations, even after a playback stop. Other AF stages are outside this check.
 0x1180b28c		code	dsp_manual_notch_run	stock-binary	docs/dsp.md	IF-domain Manual Notch runner called by dsp_isr_int5 for SSB/CW/RTTY/DATA modes.
 0x1180b694		code	dsp_manual_notch_init	stock-binary	docs/dsp.md	Zeroes the two 0xe8-byte IF Manual Notch state buffers at 0x11832430.
 0x1180ca2c		code	dsp_af_manual_notch_init	stock-binary	docs/dsp.md	Zeroes the two 0x74-byte AM/FM baseband manual notch state structs at 0x11832c78 and sets cached sentinels to 999.
