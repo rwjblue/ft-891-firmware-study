@@ -1,5 +1,4 @@
-// Run after test-site. The root test:tools glob also runs the mandatory
-// Python comparisons and study CLI tests, which this selection excludes.
+// Run after test-site. The full root glob also covers the public file guard and study commands.
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -23,7 +22,6 @@ import { testPublishedSite } from "./website-output.test.ts";
 // suite or a lost import cannot quietly disappear from the website job.
 const rootOnly = [
   "check-public-files.test.ts", "study-dispatch.test.ts", "study-map.test.ts", "study-progress.test.ts",
-  "website-oracle.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));

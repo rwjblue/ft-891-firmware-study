@@ -4,7 +4,7 @@ Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages a
 
 ## Site build
 
-With Git and mise installed, `mise install node zig` provides the tools for the build, `test-site` and Pages. `sim-web` uses the same tools to serve the verified build on loopback. The full comparison suite still requires Python.
+With Git and mise installed, `mise install node zig` provides the tools for the build, `test-site` and Pages. `sim-web` uses the same tools to serve the verified build on loopback. The [website comparison](../CONTRIBUTING.md#node-tooling-comparison) needs no Python. The full study checks still do.
 
 ```sh
 # Provision once per lockfile (network required).
@@ -22,7 +22,7 @@ The [Node build](../site/build.ts) runs the existing producers once. The [stager
 
 ### Page sources
 
-The [Node build](../site/build.ts) writes [guide articles](../tools/node/build-web-guides.ts) and [per-page module graphs](../tools/node/sync-web-modules.ts) **outside** the public tree. CI compares the staged JSON and emitted HTML against [independent references](../tools/node/site-input-reference.ts) derived from the current Markdown and module bytes. The [Python validator](site_contract.py) uses those references too.
+The [Node build](../site/build.ts) writes [guide articles](../tools/node/build-web-guides.ts) and [per-page module graphs](../tools/node/sync-web-modules.ts) **outside** the public tree. CI compares the staged JSON and emitted HTML against [independent references](../tools/node/site-input-reference.ts) derived from the current Markdown and module bytes.
 
 The comparison checks each pageâ€™s expected imports with `es-module-lexer` rather than Acorn. It uses `satteri` rather than `markdown-it` for guides. A [small rendering fixture](../tools/node/site-input-reference.test.ts) pins the original link, escaping, heading and table behavior without freezing the articles themselves.
 
@@ -36,7 +36,7 @@ The `css-what` override in the root [package.json](../package.json) keeps Astroâ
 
 `mise run check`, `mise run test` and `mise run test-node` build `site/.check` before their HTML readers run. For direct invocations (Python discovery, Node's test runner or `sim/web/test_wasm.mjs`), run `mise run test-site` first. The [Node tools](../tools/node/README.md) use the same root install. No writer, sibling checkout or stock files are needed.
 
-With `--root`, `mise run test-site --root site/.check` only inspects an existing tree. The [contract](../tools/node/site-contract.ts) checks exact inventory, metadata, controls, IDs, links, theme order and module URLs. It regenerates guide articles from Markdown, rescans the candidate's modules, compares assets by SHA-256 and recomputes the index by field. [Negative tests](test_site_contract.py) mutate a temporary copy, not the served files.
+With `--root`, `mise run test-site --root site/.check` only inspects an existing tree. The [contract](../tools/node/site-contract.ts) checks exact inventory, metadata, controls, IDs, links, theme order and module URLs. It regenerates guide articles from Markdown, rescans the candidate's modules, compares assets by SHA-256 and recomputes the index by field. [Negative tests](../tools/node/site-contract.test.ts) mutate a temporary copy, not the served files.
 
 ## Full asset comparison
 
