@@ -26,7 +26,7 @@ address	size	kind	name	evidence	source	note
 0x11816860		code	dsp_pinmux_gpio_init	cpu	tools/check_dsp_execution.py	Writes PINMUX 0, 1, 2, 7, 16, 17 and 4 and sets GPIO directions, including outputs GP0[5:7] and GP0[13] for CS4270 control.
 0x11816e00		code	c6xabi_fixfi	cpu	tools/check_dsp_execution.py	Stock float-to-integer helper in RX meter update. The probe checks its input and the resulting packed level across fractional values and both edges of the byte range.
 0x11816f80		code	c6xabi_modff	stock-binary	docs/dsp.md	TI C6000 RTS single-precision modff(x, &intpart) helper called by sinf, cosf, tanf, roundf, and truncf.
-0x11816fe0		code	c6xabi_divf	stock-binary	docs/dsp.md	TI C6000 single-precision float division helper (12 indexed callers).
+0x11816fe0		code	c6xabi_divf	cpu	tools/check_dsp_execution.py	TI C6000 single-precision division (12 indexed callers). Finite A4/B4 trials and linked threshold/level divisions in TX compression.
 0x11817100		code	dsp_args_main	stock-binary	docs/dsp.md	TI C6000 C runtime _args_main trampoline invoking dsp_main(0, 0) at 0x11815000.
 0x11817240		code	dsp_pinmux_mcasp_init	cpu	tools/check_dsp_execution.py	Selects McASP0 functions in PINMUX0 and PINMUX2. Tested after the GPIO setup.
 0x11817280		code	dsp_pinmux_spi1_init	cpu	tools/check_dsp_execution.py	Selects SPI1_SOMI, SPI1_CLK and SPI1_SCS[0] via PINMUX5; checked through dsp_spi1_init.

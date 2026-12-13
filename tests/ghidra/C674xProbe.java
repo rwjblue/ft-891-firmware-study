@@ -217,8 +217,12 @@ public class C674xProbe extends GhidraScript {
         executeTxEq(restore, txEq);
         Files.write(Path.of(args[36]), txEq.toByteArray());
         var gainMath = new ByteArrayOutputStream();
-        executeGainMath(gainMath);
+        var gain = compileGainMath();
+        executeGainMath(gain, gainMath);
         Files.write(Path.of(args[37]), gainMath.toByteArray());
+        var compression = new ByteArrayOutputStream();
+        executeCompression(gain, restore, compression);
+        Files.write(Path.of(args[38]), compression.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -3510,10 +3514,11 @@ public class C674xProbe extends GhidraScript {
         if (entry == PROC_UPDATE) {
             return compileDispatch(entry, new AddressSet(toAddr(entry), toAddr(0x11809f7f)), Set.of(POW10, TX_DIV));
         }
-        var body = new AddressSet(toAddr(entry), toAddr(entry == PROC_COPY ? PROC_MAIN - 1 : 0x1180a6d7));
+        int end = entry == COMPRESS ? PROC_COPY : entry == PROC_COPY ? PROC_MAIN : 0x1180a6d8;
+        var body = new AddressSet(toAddr(entry), toAddr(end - 1));
         body.add(toAddr(SAVE), toAddr(SAVE + 19));
-        // Stop before issuing either COMPRESS or the bypass epilogue. The
-        // return stub and self-loop just close those edges in the import.
+        // Wrappers still stop at compression or bypass. The standalone
+        // compressor switches to the real helpers and restore at these edges.
         var at = toAddr(RESTORE);
         body.add(at, at.add(3));
         var memory = currentProgram.getMemory();
@@ -3521,6 +3526,7 @@ public class C674xProbe extends GhidraScript {
         try {
             memory.setInt(at.add(28), 0);
             memory.setInt(at, (5 << 13) | 0x120);
+            if (entry == COMPRESS) return compileDispatch(entry, body, Set.of(SQRT, TX_DIV));
             return compileDispatch(entry, body, Set.of(POW10, TX_DIV, COMPRESS));
         } finally {
             memory.setInt(at, saved);
@@ -3878,7 +3884,7 @@ public class C674xProbe extends GhidraScript {
     private record GainRuns(C6000PipelineCompiler.Result split, C6000PipelineCompiler.Result scale,
             C6000PipelineCompiler.Result first, C6000PipelineCompiler.Result second) {}
 
-    private void executeGainMath(ByteArrayOutputStream result) throws Exception {
+    private GainRuns compileGainMath() throws Exception {
         var split = compileRoutine(FREXP, 0x11816764, false);
         var scale = compileRoutine(LDEXP, 0x11816200, false);
         // The split helper exits to the linked continuation. Keep its complete
@@ -3888,7 +3894,10 @@ public class C674xProbe extends GhidraScript {
         first.add(toAddr(FREXP), toAddr(0x11816763));
         var second = new AddressSet(toAddr(SPLIT_RETURN), toAddr(0x11814e27));
         second.add(toAddr(LDEXP), toAddr(0x118161ff));
-        var runs = new GainRuns(split, scale, compileRoutine(SQRT, first), compileRoutine(SPLIT_RETURN, second));
+        return new GainRuns(split, scale, compileRoutine(SQRT, first), compileRoutine(SPLIT_RETURN, second));
+    }
+
+    private void executeGainMath(GainRuns runs, ByteArrayOutputStream result) throws Exception {
         int[] magnitudes = {0, 1, 0x7fffff, 0x800000, 0x800001, 0x3dcccccd, 0x3e800000,
             0x3f000000, 0x3f7fffff, 0x3f800000, 0x3f800001, 0x3fd183ef, 0x40000000,
             0x40400000, 0x40671c00, 0x40800000, 0x41100000, 0x41800000, 0x42c80000,
@@ -3923,7 +3932,7 @@ public class C674xProbe extends GhidraScript {
         switch (entry) {
             case FREXP -> runRoutine(runs.split(), state, cpu, 0);
             case LDEXP -> runRoutine(runs.scale(), state, cpu, 0);
-            case SQRT -> runRoot(runs, state, cpu);
+            case SQRT -> runRoot(runs, state, cpu, SP, RETURN);
             default -> throw new IllegalStateException("Bad gain math entry");
         }
         for (int i = 0; i < saved.length; i++) {
@@ -3937,7 +3946,8 @@ public class C674xProbe extends GhidraScript {
         result.writeBytes(state.inspectConcrete(toAddr(ERRNO - 4), 12));
     }
 
-    private void runRoot(GainRuns runs, BytesPcodeExecutorState state, InputCpu cpu) throws Exception {
+    private void runRoot(GainRuns runs, BytesPcodeExecutorState state, InputCpu cpu,
+            int stack, int resume) throws Exception {
         var library = PcodeUseropLibrary.<byte[]>nil();
         var pc = currentProgram.getLanguage().getProgramCounter().getAddress();
         var sp = currentProgram.getRegister("B15").getAddress();
@@ -3950,7 +3960,7 @@ public class C674xProbe extends GhidraScript {
             for (int i = 0; !frame.isFinished() && i < 10000; i++) {
                 int at = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
                 if (at == (first ? FREXP : LDEXP)) {
-                    if (called || state.inspectInt(sp) != SP - 32 ||
+                    if (called || state.inspectInt(sp) != stack - 32 ||
                         state.inspectInt(link) != (first ? SPLIT_RETURN : SCALE_RETURN)) {
                         throw new IllegalStateException("Bad square root call");
                     }
@@ -3959,7 +3969,7 @@ public class C674xProbe extends GhidraScript {
                     cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("B4").getAddress(), 4));
                 } else if (!first && called && at == SCALE_RETURN) {
                     // Delay cycles before the call also carry the resume address.
-                    if (resumed || state.inspectInt(link) != SCALE_RETURN || state.inspectInt(sp) != SP - 32) {
+                    if (resumed || state.inspectInt(link) != SCALE_RETURN || state.inspectInt(sp) != stack - 32) {
                         throw new IllegalStateException("Bad ldexpf return");
                     }
                     resumed = true;
@@ -3967,13 +3977,131 @@ public class C674xProbe extends GhidraScript {
                 }
                 cpu.step(frame, library);
             }
-            int target = first && called ? SPLIT_RETURN : RETURN;
+            int target = first && called ? SPLIT_RETURN : resume;
             if (!frame.isBranch() || state.inspectInt(pc) != target || state.inspectInt(link) != target ||
-                state.inspectInt(sp) != (target == RETURN ? SP : SP - 32) || (!first && !resumed)) {
+                state.inspectInt(sp) != (target == resume ? stack : stack - 32) || (!first && !resumed)) {
                 throw new IllegalStateException("Bad square root or frexpf return");
             }
-            if (target == RETURN) return;
+            if (target == resume) return;
             cpu.events.writeBytes(state.inspectConcrete(a4, 4));
+        }
+    }
+
+    private static final int COMP_SP = TX_SP - 56;
+    private record CompressionRuns(C6000PipelineCompiler.Result compressor, GainRuns gain,
+            C6000PipelineCompiler.Result divide, C6000PipelineCompiler.Result restore) {}
+
+    private void runCompression(CompressionRuns runs, BytesPcodeExecutorState state, InputCpu cpu,
+            int resume) throws Exception {
+        var run = runs.compressor();
+        var sp = currentProgram.getRegister("B15").getAddress();
+        var link = currentProgram.getRegister("B3").getAddress();
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        int roots = 0;
+        for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == SQRT || pc == TX_DIV) {
+                // The B3 stubs reconnect the caller only after each real helper
+                // returns on this same executor state. No result is supplied.
+                int target = pc == SQRT ? 0x1180a234 : 0x1180a284;
+                if (state.inspectInt(sp) != COMP_SP - 64 || state.inspectInt(link) != target) {
+                    throw new IllegalStateException("Bad compression math call");
+                }
+                cpu.events.writeBytes(state.inspectConcrete(link, 4));
+                cpu.events.writeBytes(state.inspectConcrete(a4, 4));
+                if (pc == SQRT) {
+                    roots++;
+                    runRoot(runs.gain(), state, cpu, COMP_SP - 64, target);
+                } else {
+                    cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("B4").getAddress(), 4));
+                    runRoutine(runs.divide(), state, cpu, 0, target, COMP_SP - 64);
+                }
+                cpu.events.writeBytes(state.inspectConcrete(a4, 4));
+            } else if (pc == RESTORE) {
+                if (roots != 4 || state.inspectInt(sp) != COMP_SP - 56 ||
+                        state.inspectInt(currentProgram.getRegister("A3").getAddress()) != PROC_COPY) {
+                    throw new IllegalStateException("Bad compression epilogue");
+                }
+                runRoutine(runs.restore(), state, cpu, 0, resume, COMP_SP);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Missing compression return");
+    }
+
+    private void executeCompression(GainRuns gain, C6000PipelineCompiler.Result restore,
+            ByteArrayOutputStream result) throws Exception {
+        var runs = new CompressionRuns(compileProcessor(COMPRESS), gain,
+            compileRoutine(TX_DIV, 0x11817034, false), restore);
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        var b4 = currentProgram.getRegister("B4").getAddress();
+        float[] quiet = new float[4];
+        float[][] blocks = {quiet, {1, 0, 0, 0}, {.125f, -.25f, .375f, -.5f},
+            {.13f, -.2f, .07f, .01f}, quiet, quiet, quiet};
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (float numerator : new float[]{1, -1, .106f, .5f, 3, -7}) {
+                for (float divisor : new float[]{.125f, -.5f, .75f, 1, 1.1f, 2.4f, 3, 7}) {
+                    var state = initialState(seed, new AddressSet());
+                    initAudioFloat(state);
+                    state.setInt(a4, Float.floatToRawIntBits(numerator));
+                    state.setInt(b4, Float.floatToRawIntBits(divisor));
+                    var cpu = new InputCpu(state);
+                    runRoutine(runs.divide(), state, cpu, 0);
+                    if (cpu.events.size() != 0) throw new IllegalStateException("Unexpected divf memory access");
+                    result.writeBytes(state.inspectConcrete(a4, 4));
+                }
+            }
+            for (boolean copy : new boolean[]{false, true}) {
+                byte[] image = null;
+                for (int i = 0; i < blocks.length + 3; i++) {
+                    var state = initialState(seed, new AddressSet());
+                    initAudioFloat(state);
+                    var start = toAddr(PROC_STATE - 4);
+                    boolean edge = i >= blocks.length;
+                    if (image == null || edge) {
+                        // Three independent constant-energy trials straddle the
+                        // threshold. Only the seven changing blocks carry RAM.
+                        int limit = edge ? Float.floatToRawIntBits(.6f) + i - blocks.length - 1 :
+                            Float.floatToRawIntBits(.106f);
+                        state.setInt(start, seed ^ (PROC_STATE - 4));
+                        state.setInt(toAddr(PROC_STATE), (37 << 16) | 37);
+                        float[] fields = {2, .5f, .125f, .125f, 0, 1, 1, 0, Float.intBitsToFloat(limit), 0};
+                        for (int j = 0; j < fields.length; j++) {
+                            state.setInt(toAddr(PROC_STATE + 4 + 4 * j), Float.floatToRawIntBits(fields[j]));
+                        }
+                        state.setShort(toAddr(PROC_STATE + 44), (short)1);
+                        state.setShort(toAddr(PROC_STATE + 46), (short)(edge ? 6 : 0));
+                        for (int j = 0; j < 7; j++) {
+                            state.setInt(toAddr(PROC_STATE + 48 + 4 * j), Float.floatToRawIntBits(edge ? .25f : 0));
+                        }
+                        for (int a = PROC_STATE + 76; a <= PROC_GAIN; a += 4) state.setInt(toAddr(a), seed ^ a);
+                    } else {
+                        state.setVar(start, image.length, false, image);
+                    }
+                    // Supply the active cache-hit boundary, not the wrappers.
+                    int resume = copy ? 0x1180a540 : 0x1180a6d4;
+                    int block = TX_FLOATS + (copy ? 16 : 0);
+                    if (copy) state.setInt(toAddr(PROC_STATE + 24), 0);
+                    state.setInt(currentProgram.getRegister("B15").getAddress(), COMP_SP);
+                    state.setInt(currentProgram.getRegister("B3").getAddress(), resume);
+                    state.setInt(a4, block);
+                    state.setInt(b4, PROC_STATE + (copy ? 0 : 44));
+                    for (int a = TX_FLOATS - 4; a <= TX_FLOATS + 32; a += 4) state.setInt(toAddr(a), seed ^ a);
+                    for (int j = 0; j < 4; j++) {
+                        float sample = edge ? .125f : blocks[i][j];
+                        state.setInt(toAddr(block + 4 * j), Float.floatToRawIntBits(sample));
+                    }
+                    var cpu = new InputCpu(state);
+                    runCompression(runs, state, cpu, resume);
+                    cpu.events.writeTo(result);
+                    image = state.inspectConcrete(start, PROC_GAIN - PROC_STATE + 8);
+                    result.writeBytes(image);
+                    result.writeBytes(state.inspectConcrete(toAddr(TX_FLOATS - 4), 40));
+                }
+            }
         }
     }
 
