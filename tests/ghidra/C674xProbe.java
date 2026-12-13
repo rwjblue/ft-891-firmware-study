@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import c6000.C6000PacketContext;
@@ -244,6 +245,9 @@ public class C674xProbe extends GhidraScript {
             }
         }
         Files.write(Path.of(args[13]), ramps.toByteArray());
+        var softDivision = new ByteArrayOutputStream();
+        executeSoftDivision(softDivision);
+        Files.write(Path.of(args[40]), softDivision.toByteArray());
         Files.write(Path.of(args[12]), blocks.toByteArray());
         Files.write(Path.of(args[11]), startup.toByteArray());
         Files.write(Path.of(args[10]), dma.toByteArray());
@@ -3142,6 +3146,148 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
+    private static final int DIVF = 0x11810660, CLASSIFY_F = 0x118170c0, MPY_HI = 0x11816b80;
+    private static final int DIV_PREPARE = 0x11810690, DIV_REFINE = 0x11810970;
+    private static final int DIV_ROUND = 0x118109c0, DIV_FINISH = 0x11810a18;
+
+    private Map<Integer, C6000PipelineCompiler.Result> compileSoftDivision() throws Exception {
+        var classify = new AddressSet(toAddr(CLASSIFY_F), toAddr(0x118170e3));
+        var multiply = new AddressSet(toAddr(MPY_HI), toAddr(0x11816c03));
+        var start = new AddressSet(toAddr(DIVF), toAddr(DIV_PREPARE - 1));
+        start.add(toAddr(0x11810810), toAddr(0x1181082b));
+        var prepare = new AddressSet(toAddr(DIV_PREPARE), toAddr(DIV_REFINE - 1));
+        prepare.add(toAddr(0x11810ae0), toAddr(0x11810af3));
+        var refine = new AddressSet(toAddr(0x1181096c), toAddr(DIV_ROUND - 1));
+        var round = new AddressSet(toAddr(DIV_ROUND), toAddr(DIV_FINISH - 1));
+        round.add(toAddr(0x11810a64), toAddr(0x11810af3));
+        // CALLP returns stay in the schedule. Ordinary B3 returns end a
+        // window; allow two idle advances for E3 stores before resuming.
+        return Map.of(CLASSIFY_F, compileRoutine(CLASSIFY_F, classify),
+            MPY_HI, compileLeaf(MPY_HI, multiply), DIVF, compileLeaf(DIVF, start.union(classify)),
+            DIV_PREPARE, compileLeaf(DIV_PREPARE, prepare.union(multiply)),
+            DIV_REFINE, compileLeaf(DIV_REFINE, refine.union(multiply)),
+            DIV_ROUND, compileLeaf(DIV_ROUND, round.union(multiply)),
+            DIV_FINISH, compileRoutine(DIV_FINISH, 0x11810af4, false));
+    }
+
+    private class SoftDivisionTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final ByteArrayOutputStream calls = new ByteArrayOutputStream();
+        final Address link = currentProgram.getRegister("B3").getAddress();
+        final Address sp = currentProgram.getRegister("B15").getAddress();
+        final Address a4 = currentProgram.getRegister("A4").getAddress();
+        final Address b4 = currentProgram.getRegister("B4").getAddress();
+
+        SoftDivisionTrial(int seed) {
+            this(initialState(seed, new AddressSet()));
+        }
+
+        SoftDivisionTrial(BytesPcodeExecutorState ram) {
+            super(ram);
+            this.ram = ram;
+            initAudioFloat(ram);
+        }
+
+        void boundary(int target) {
+            if (ram.inspectInt(link) != target || ram.inspectInt(sp) != (target == RETURN ? SP : SP - 64)) {
+                throw new IllegalStateException("Bad software division link or stack");
+            }
+        }
+
+        int window(C6000PipelineCompiler.Result run) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int resume = 0;
+            for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == CLASSIFY_F || pc == MPY_HI) {
+                    if (resume != 0) throw new IllegalStateException("Nested division helper");
+                    resume = ram.inspectInt(link);
+                    boundary(resume);
+                    calls.writeBytes(ram.inspectConcrete(link, 4));
+                    calls.writeBytes(ram.inspectConcrete(a4, 4));
+                    if (pc == MPY_HI) calls.writeBytes(ram.inspectConcrete(b4, 4));
+                } else if (pc == resume && (pc == 0x11810678 || pc == 0x11810984)) {
+                    // The same PC also marks idle cycles before the CALLP callee enters.
+                    boundary(resume);
+                    calls.writeBytes(ram.inspectConcrete(a4, 4));
+                    resume = 0;
+                }
+                step(frame, library);
+            }
+            int target = ram.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress());
+            if (!frame.isBranch() || target != (resume == 0 ? RETURN : resume)) {
+                throw new IllegalStateException("Unexpected software division return");
+            }
+            boundary(target);
+            if (resume != 0) calls.writeBytes(ram.inspectConcrete(a4, 4));
+            return target;
+        }
+
+        void trial(Map<Integer, C6000PipelineCompiler.Result> runs, int entry, int a, int b,
+                ByteArrayOutputStream result) throws Exception {
+            ram.setInt(toAddr(SP - 76), 0x5aa55aa5);
+            ram.setInt(toAddr(SP + 4), 0xa55aa55a);
+            ram.setInt(a4, a);
+            if (entry != CLASSIFY_F) ram.setInt(b4, b);
+            if (entry == DIVF) {
+                loadCoefficients(ram, 0x11833440, 8, 0x1181a9c0);
+                calls.writeBytes(ram.inspectConcrete(a4, 4));
+                calls.writeBytes(ram.inspectConcrete(b4, 4));
+            }
+            // At most the entry, preparation, five refinements, rounding and finish.
+            int pc = entry;
+            for (int i = 0; pc != RETURN && i < 9; i++) {
+                var run = runs.get(pc);
+                if (run == null) throw new IllegalStateException("Unknown division continuation");
+                pc = window(run);
+            }
+            if (pc != RETURN || ram.inspectInt(toAddr(SP - 76)) != 0x5aa55aa5 ||
+                    ram.inspectInt(toAddr(SP + 4)) != 0xa55aa55a) {
+                throw new IllegalStateException("Incomplete software division or stack overrun");
+            }
+            if (entry == DIVF) calls.writeBytes(ram.inspectConcrete(a4, 4));
+            calls.writeTo(result);
+            events.writeTo(result);
+        }
+    }
+
+    private void executeSoftDivision(ByteArrayOutputStream result) throws Exception {
+        var runs = compileSoftDivision();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int a : new int[]{0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x807fffff, 0x00800000,
+                    0x80800000, 0x3f800000, 0xbf800000, 0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000,
+                    0x7fc01234, 0xffc01234, 0x7fa01234, 0xffa01234}) {
+                new SoftDivisionTrial(seed).trial(runs, CLASSIFY_F, a, 0, result);
+            }
+            for (int[] pair : new int[][]{{0, -1}, {1, -1}, {0xffff, 0x10001}, {0x10001, 0x10001},
+                    {0x7fffffff, 2}, {0x80000000, 2}, {0x80000000, 0x80000000}, {0xaaaaaaaa, 0x55555555},
+                    {0xffff0001, 0x1ffff}, {-1, -1}}) {
+                new SoftDivisionTrial(seed).trial(runs, MPY_HI, pair[0], pair[1], result);
+            }
+            for (int low : new int[]{0, 1, 4095, 299, 300, 301}) {
+                new SoftDivisionTrial(seed).trial(runs, DIVF, Float.floatToRawIntBits(3000 - 10 * low),
+                    Float.floatToRawIntBits(12000), result);
+            }
+            for (float[] pair : new float[][]{{1, 1}, {1, 3}, {-1, -7}, {-7, 2}, {3, -5}, {7, 10}, {3, 7}, {1, 2.4f},
+                    {0.125f, 3}, {Float.MIN_NORMAL, 1}, {Float.MIN_NORMAL, 2}, {Float.MAX_VALUE, 0.5f},
+                    {Float.MAX_VALUE, Float.MIN_NORMAL}, {Float.MAX_VALUE, Float.MAX_VALUE}}) {
+                new SoftDivisionTrial(seed).trial(runs, DIVF, Float.floatToRawIntBits(pair[0]),
+                    Float.floatToRawIntBits(pair[1]), result);
+            }
+            int one = 0x3f800000, inf = 0x7f800000;
+            for (int[] pair : new int[][]{{one - 1, one + 1}, {one + 1, one - 1}, {0, 0x80000000},
+                    {0x80000000, one}, {1, one}, {0x007fffff, 0xbf800000}, {one, 0x80000000},
+                    {one, 0x807fffff}, {one, 0xff800000}, {inf, 0xbf800000}, {inf, inf},
+                    {0x7fc01234, one}, {one, 0xffa01234}, {0xffa01234, 0x7fc01234},
+                    // Both sides of the index 5 boundaries, plus a signed interior trial.
+                    {one, 0x3fcfffff}, {one, 0x3fd00000}, {0xc0400000, 0x3fd80000},
+                    {one, 0x3fdfffff}, {one, 0x3fe00000}}) {
+                new SoftDivisionTrial(seed).trial(runs, DIVF, pair[0], pair[1], result);
+            }
+        }
+    }
+
     private static final int APF_INIT = 0x118061a4, APF_UPDATE = 0x11805c60, APF_PROCESS = 0x11806570;
     private static final int APF_RUN = 0x1180692c, APF_COEFF = 0x118062d4, TAN = 0x11813fe0, FIR = 0x11814b20;
     private static final int APF_CONTROL = 0x1182b0a0, APF_FILTER = 0x1182c4bc, APF_COMMAND = 0x118320de;
@@ -4489,7 +4635,7 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private static final int WAVE = 0x1180c240, ENV = 0x11831a80, DIVF = 0x11810660;
+    private static final int WAVE = 0x1180c240, ENV = 0x11831a80;
     private static final int WAVE_INIT = 0x1180c100, SHAPE = 0x118320c0;
 
     private C6000PipelineCompiler.Result compileWave(boolean init) throws Exception {

@@ -1,4 +1,4 @@
-"""Check isolated C674x UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, TX processor and compression, EQ and gain math.
+"""Check isolated C674x UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, TX processor and compression, EQ, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -28,6 +28,7 @@ from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
 from tools.dsp_rx_reset_model import check_rx_resets
+from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_stream_model import check_stream
 from tools.dsp_tx_compression_model import check_tx_compression
@@ -494,6 +495,7 @@ def check(image, *, full_spi=False):
         gain_math = work / "gain-math"
         tx_compression = work / "tx-compression"
         apf = work / "apf"
+        soft_division = work / "soft-division"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -560,6 +562,7 @@ def check(image, *, full_spi=False):
                 gain_math,
                 tx_compression,
                 apf,
+                soft_division,
                 "-deleteProject",
             ],
             env=env,
@@ -608,6 +611,7 @@ def check(image, *, full_spi=False):
             gain_math,
             tx_compression,
             apf,
+            soft_division,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -655,6 +659,7 @@ def check(image, *, full_spi=False):
         check_gain_math(gain_math.read_bytes())
         check_tx_compression(tx_compression.read_bytes())
         check_apf(apf.read_bytes())
+        check_soft_division(soft_division.read_bytes(), tables)
         check_playback(playback.read_bytes())
         check_notches(notches.read_bytes())
         check_epwm(epwm.read_bytes())
@@ -779,6 +784,10 @@ def main():
     print(
         "DSP 02-05 0x118061a4/0x11805c60/0x11806570/0x1180692c: 64 CW APF windows, "
         "70 FIR setups and 72 linked divisions match (2 seeds, supplied tangent)"
+    )
+    print(
+        "DSP 02-05 0x11810660/0x118170c0/0x11816b80: 78 software divisions, "
+        "36 direct NaN checks and 20 direct high products match (2 seeds, split schedules)"
     )
     print(
         "DSP 02-05 0x1180ad50 and 0x1180ad00: DVS TX conversion and dispatch match "
