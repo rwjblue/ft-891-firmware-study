@@ -2,18 +2,12 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
-import re
 import shutil
 import subprocess
 import tempfile
-import tomllib
 import unittest
 from pathlib import Path
-
-from tests.site_contract import OFFLINE as SITE
-from tests.site_contract import parse_page
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = REPO_ROOT / "sim" / "web"
@@ -51,11 +45,6 @@ class WasmWebTests(unittest.TestCase):
 
     def test_web_assets_and_wasm_binary_present(self) -> None:
         for name in (
-            "index.html",
-            "mods.html",
-            "simulator.html",
-            "flash.html",
-            "decoder.html",
             "decoder.js",
             "version_report.js",
             "radio_lock.js",
@@ -84,7 +73,7 @@ class WasmWebTests(unittest.TestCase):
             "ft891sim.wasm",
             "test_wasm.mjs",
         ):
-            path = (SITE if name.endswith(".html") else WEB_DIR) / name
+            path = WEB_DIR / name
             self.assertTrue(path.is_file(), f"missing {path}")
 
         wasm_bytes = (WEB_DIR / "ft891sim.wasm").read_bytes()
@@ -129,180 +118,6 @@ class WasmWebTests(unittest.TestCase):
         self.assertEqual(
             ign.returncode, 0, "sim/web/ft891sim.wasm should be gitignored"
         )
-
-    def test_multipage_html_entry_points_and_wasm_isolation(self) -> None:
-        index_html = (SITE / "index.html").read_text(encoding="utf-8")
-        mods_html = (SITE / "mods.html").read_text(encoding="utf-8")
-        sim_html = (SITE / "simulator.html").read_text(encoding="utf-8")
-        flash_html = (SITE / "flash.html").read_text(encoding="utf-8")
-        decoder_html = (SITE / "decoder.html").read_text(encoding="utf-8")
-        decoder_js = (WEB_DIR / "decoder.js").read_text(encoding="utf-8")
-        home_js = (WEB_DIR / "home.js").read_text(encoding="utf-8")
-        mods_js = (WEB_DIR / "mods.js").read_text(encoding="utf-8")
-        flash_js = (WEB_DIR / "flash_ui.js").read_text(encoding="utf-8")
-
-        engine_ref = tomllib.loads((REPO_ROOT / "data/891flash-web.toml").read_text())[
-            "ref"
-        ]
-
-        def keyed(path: str, ref: bool = False) -> str:
-            digest = hashlib.sha256((WEB_DIR / path).read_bytes()).hexdigest()
-            pin = f"ref={engine_ref}&" if ref else ""
-            return f"{path}?{pin}v={digest[:16]}"
-
-        for html, entry in (
-            (index_html, "home"),
-            (mods_html, "mods"),
-            (sim_html, "app"),
-            (flash_html, "flash_ui"),
-            (decoder_html, "decoder"),
-        ):
-            with self.subTest(entry=entry):
-                flash = entry == "flash_ui"
-                doc = parse_page(entry, html)
-                theme, mapping, module = doc.iter("script")
-                self.assertEqual(theme.attrib, {"src": "./site_theme.js"})
-                self.assertEqual(mapping.attrib, {"type": "importmap"})
-                self.assertEqual(
-                    module.attrib,
-                    {"type": "module", "src": keyed(f"./{entry}.js", flash)},
-                )
-                imports = json.loads(mapping.text)["imports"]
-                # Every route, even indirect consumers, needs these exact keys.
-                for name in ("catalog", "patch_evidence", "sha256"):
-                    path = f"./{name}.js"
-                    self.assertEqual(
-                        imports[path], keyed(path, flash and name == "catalog")
-                    )
-                if flash:
-                    for path in ("./patcher.js", "./mod_previews.js", "./build_id.js"):
-                        self.assertEqual(
-                            imports[path], keyed(path, path == "./build_id.js")
-                        )
-
-        self.assertNotIn('src="./app.js', index_html)
-        self.assertIn('id="hero-video"', index_html)
-        self.assertIn("./demo-walkthrough.webm", index_html)
-        self.assertIn("./demo-walkthrough.mp4", index_html)
-        self.assertIn("./mods.html", index_html)
-        self.assertIn("./flash.html", index_html)
-        self.assertIn("./simulator.html", index_html)
-
-        self.assertNotIn('src="./app.js', mods_html)
-        self.assertIn("./index.html", mods_html)
-        self.assertIn("./flash.html", mods_html)
-        self.assertIn("./simulator.html", mods_html)
-
-        self.assertIn(f'id="panel-verification" data-ref="{engine_ref}"', flash_html)
-        hashes = tomllib.loads((REPO_ROOT / "data/891flash-web.toml").read_text())[
-            "files_sha256"
-        ]
-        for name, key in (("flash.js", "ENGINE"), ("transport.js", "TRANSPORT")):
-            self.assertIn(f'PANEL_{key}_SHA256 = "{hashes[name]}"', flash_js)
-        self.assertIn('id="btn-panel-map"', flash_html)
-        for module in ("vendor/891flash/patch", "vendor/891flash/util"):
-            self.assertIn(f'"./{module}.js?ref={engine_ref}"', flash_html)
-        self.assertNotIn('src="./app.js', flash_html)
-        self.assertIn("./index.html", flash_html)
-        self.assertIn("./mods.html", flash_html)
-        self.assertIn("./simulator.html", flash_html)
-        self.assertIn("Franco Venturi", flash_html)
-        self.assertNotIn('role="tablist"', flash_html)
-        self.assertNotIn('id="decode-input"', flash_html)
-        for asset in (decoder_html, decoder_js):
-            for forbidden in (
-                "flash_ui.js",
-                "vendor/891flash",
-                "fw_cache.js",
-                "innerHTML",
-            ):
-                self.assertNotIn(forbidden, asset)
-
-        for asset in (index_html, mods_html, sim_html, flash_html, flash_js):
-            self.assertNotIn("enable-experimental-flashing", asset)
-        self.assertLess(
-            flash_html.index('id="setup-cat"'), flash_html.index('id="board-setup"')
-        )
-        self.assertRegex(flash_html, r'id="chk-dry-run"[^>]* checked')
-        for control in ("chk-confirm-erase", "chk-skip-cat"):
-            self.assertNotRegex(flash_html, rf'id="{control}"[^>]* checked')
-            self.assertIn(f'id="{control}" autocomplete="off"', flash_html)
-
-        self.assertIn("./index.html", sim_html)
-        self.assertIn("./mods.html", sim_html)
-        self.assertIn("./flash.html", sim_html)
-        self.assertIn('id="mode-segmented"', sim_html)
-        self.assertIn('class="mode-seg active" data-view="patched"', sim_html)
-        self.assertIn('id="shared-deck"', sim_html)
-        self.assertIn('id="control-inspector"', sim_html)
-        self.assertIn('id="bench-tools-drawer"', sim_html)
-        self.assertIn("lcd-softkey-hotspots", sim_html)
-        self.assertIn('id="onboarding-stage"', sim_html)
-        self.assertIn('id="onboarding-video"', sim_html)
-        self.assertIn("./demo-walkthrough.webm", sim_html)
-        self.assertIn("./demo-walkthrough.mp4", sim_html)
-        self.assertIn("web.archive.org/web/20250531074125id_", sim_html)
-        self.assertIn("Yaesu FT-891 Page (Files Tab)", sim_html)
-        self.assertIn('class="yaesu-aside"', sim_html)
-        self.assertIn('id="btn-onboarding-boot"', sim_html)
-        self.assertIn('id="btn-setup-boot"', sim_html)
-        self.assertIn('id="page-drop-overlay"', sim_html)
-        self.assertIn('id="live-workbench"', sim_html)
-        self.assertIn('id="missions-grid"', sim_html)
-        self.assertIn('id="signal-presets"', sim_html)
-
-        for script_text in (home_js, mods_js, flash_js, decoder_js):
-            self.assertNotIn("ft891sim.wasm", script_text)
-            self.assertNotIn("app.js", script_text)
-        # Flasher UI handles untrusted manifests/URLs/serial replies — never use innerHTML.
-        self.assertNotIn("innerHTML", flash_js)
-
-        for html_text, expected_url in (
-            (index_html, "https://ft891.n1rwj.com/"),
-            (mods_html, "https://ft891.n1rwj.com/mods.html"),
-            (sim_html, "https://ft891.n1rwj.com/simulator.html"),
-            (flash_html, "https://ft891.n1rwj.com/flash.html"),
-            (decoder_html, "https://ft891.n1rwj.com/decoder.html"),
-        ):
-            head = parse_page(expected_url, html_text).find("head")
-            image = "https://ft891.n1rwj.com/og-card.png"
-            for tag, key, name, attr, value in (
-                ("link", "rel", "canonical", "href", expected_url),
-                ("link", "rel", "icon", "href", "./favicon.svg"),
-                ("meta", "property", "og:url", "content", expected_url),
-                ("meta", "property", "og:image", "content", image),
-                ("meta", "name", "twitter:card", "content", "summary_large_image"),
-                ("meta", "name", "twitter:image", "content", image),
-            ):
-                tags = head.findall(f"{tag}[@{key}='{name}']")
-                self.assertEqual([el.get(attr) for el in tags], [value], name)
-
-    def test_html_js_dom_id_integrity(self) -> None:
-        js_id_re = re.compile(
-            r'(?:\$|document\.getElementById)\(\s*["\']([a-zA-Z0-9_-]+)["\']\s*\)'
-        )
-        pairs = (
-            ("index.html", "home.js"),
-            ("mods.html", "mods.js"),
-            ("simulator.html", "app.js"),
-            ("flash.html", "flash_ui.js"),
-            ("decoder.html", "decoder.js"),
-        )
-        for html_name, js_name in pairs:
-            doc = parse_page(html_name, (SITE / html_name).read_text(encoding="utf-8"))
-            html_ids = {el.get("id") for el in doc.iter() if "id" in el.attrib}
-            js_text = (WEB_DIR / js_name).read_text(encoding="utf-8")
-            referenced_ids = set(js_id_re.findall(js_text))
-            self.assertTrue(
-                referenced_ids,
-                f"expected at least one DOM ID lookup in {js_name}",
-            )
-            missing = sorted(referenced_ids - html_ids)
-            self.assertEqual(
-                missing,
-                [],
-                f"{js_name} references DOM ID(s) missing from {html_name}: {missing}",
-            )
 
     def test_bundled_public_patches_have_no_stock_expect_bytes(self) -> None:
         from tools.sync_web_patches import validate_public_bundle
@@ -361,61 +176,6 @@ class WasmWebTests(unittest.TestCase):
                 }
             )
 
-    def mixed_changelog(self):
-        from tests.test_changelog import write_fixture
-        from tools.build_changelog_index import build_changelog_index
-
-        with tempfile.TemporaryDirectory() as tmp:
-            patches = write_fixture(Path(tmp) / "patches")
-            study = Path(tmp) / "study/CHANGELOG.md"
-            day = study.parent / "changelog/2026-12-11"
-            day.mkdir(parents=True)
-            study.write_text("## 2026-12-11\n### Changed\n- Legacy flasher note.\n")
-            (day / "page.toml").write_text(
-                'section = "Fixed"\nsummary = "Same-day fix."\nmods = ["softkey-pages"]'
-            )
-            sources = [("ft-891-firmware-study", study), ("ft-891-patches", patches)]
-            return build_changelog_index(sources)
-
-    def test_mixed_changelog(self):
-        from tools.build_changelog_index import build_changelog_index
-
-        index = self.mixed_changelog()
-        self.assertEqual(index, self.mixed_changelog())
-        self.assertEqual(index["sources"], ["ft-891-firmware-study", "ft-891-patches"])
-        self.assertEqual(index["repoVersions"], {})
-        self.assertEqual(index["latestDate"], "2026-12-12")
-        self.assertEqual(len(index["entries"]), 7)
-        self.assertEqual(
-            index["entries"][1],
-            {
-                "date": "2026-12-12",
-                "section": "Changed",
-                "source": "ft-891-patches",
-                "summary": "The screen now shows which soft-key page is active.",
-                "mods": ["softkey-pages"],
-            },
-        )
-        self.assertEqual(index["entries"][2]["mods"], ["menu-favorites"])
-        self.assertEqual(
-            index["entries"][3]["mods"], ["menu-favorites", "softkey-pages"]
-        )
-        with tempfile.TemporaryDirectory() as tmp:
-            archive = Path(tmp) / "CHANGELOG.md"
-            archive.write_text("## 2026-12-12\n### Added\n- Legacy `quick-tune`.\n")
-            sources = [("ft-891-patches", archive)]
-            self.assertEqual(
-                build_changelog_index(sources)["entries"][0]["mods"], ["quick-tune"]
-            )
-            day = archive.parent / "changelog/2026-12-12"
-            day.mkdir(parents=True)
-            for mod in ("no-such-mod", "panel-relay", "build-version", "recommended"):
-                (day / "invalid.toml").write_text(
-                    f'section = "Added"\nsummary = "Note."\nmods = ["{mod}"]'
-                )
-                with self.subTest(mod=mod), self.assertRaisesRegex(ValueError, mod):
-                    build_changelog_index(sources)
-
     @unittest.skipUnless(shutil.which("node"), "node not available on PATH")
     def test_superseded_choices(self) -> None:
         subprocess.run(["node", "tests/superseded.mjs"], cwd=REPO_ROOT, check=True)
@@ -429,8 +189,8 @@ class WasmWebTests(unittest.TestCase):
         if node is None:
             self.skipTest("node not available on PATH")
         proc = subprocess.run(
-            [node, str(WEB_DIR / "test_wasm.mjs"), "--changelog-stdin"],
-            input=json.dumps(self.mixed_changelog()),
+            [node, str(WEB_DIR / "test_wasm.mjs")],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             check=False,
@@ -490,46 +250,7 @@ console.log("out-dir guard ok");
             )
             self.assertIn("out-dir guard ok", proc.stdout)
 
-    def test_web_flasher_manifest_fetcher_and_changelog_index(self) -> None:
-        from tools.build_changelog_index import (
-            build_changelog_index,
-            parse_changelog_markdown,
-        )
-        from tools.fetch_web_flasher import (
-            fetch_web_flasher,
-            load_manifest,
-            raw_file_url,
-            sha256_bytes,
-        )
-
-        # Spec doc exists and is referenced from AGENTS.md and sim/README.md.
-        spec_path = REPO_ROOT / "docs" / "build-version-spec.md"
-        self.assertTrue(spec_path.is_file(), f"missing {spec_path}")
-        self.assertIn(
-            "docs/build-version-spec.md",
-            (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8"),
-        )
-        self.assertIn(
-            "docs/build-version-spec.md",
-            (REPO_ROOT / "sim" / "README.md").read_text(encoding="utf-8"),
-        )
-
-        # data/891flash-web.toml stays in lockstep with FLASH_891_REF in catalog.js.
-        manifest = load_manifest()
-        self.assertRegex(manifest["ref"], r"^[0-9a-f]{40}$")
-        catalog_text = (WEB_DIR / "catalog.js").read_text(encoding="utf-8")
-        self.assertIn(
-            f'export const FLASH_891_REF = "{manifest["ref"]}";', catalog_text
-        )
-        self.assertEqual(
-            set(manifest["files_sha256"].keys()),
-            {"transport.js", "flash.js", "patch.js", "util.js"},
-        )
-        self.assertEqual(
-            raw_file_url(manifest["repo"], manifest["ref"], "flash.js"),
-            f"https://raw.githubusercontent.com/{manifest['repo']}/{manifest['ref']}/cmd/891flash/web/src/flash.js",
-        )
-
+    def test_generated_web_assets_and_firmware_bundle(self) -> None:
         # Generated vendor/891flash and changelog_index.json must be gitignored and untracked.
         for gen_rel in (
             "sim/web/vendor/891flash/flash.js",
@@ -557,61 +278,6 @@ console.log("out-dir guard ok");
                     text=True,
                 ).strip()
             self.assertEqual(tracked, "", f"{gen_rel} must not be committed to git/jj")
-
-        # Offline fetcher test against a temporary local fixture (valid + tampered).
-        with tempfile.TemporaryDirectory(prefix="ft891-web-fetcher-") as tmp:
-            tmp_path = Path(tmp)
-            src_dir = tmp_path / "src"
-            src_dir.mkdir()
-            dest_dir = tmp_path / "dest"
-            sample_files = {
-                "transport.js": b"export class WebSerialTransport {}\n",
-                "flash.js": b"import { sha256hex } from './patch.js'; export async function flashFirmware() { return sha256hex; }\n",
-                "patch.js": b"export async function sha256hex() { return ''; }\n",
-                "util.js": b"export const sleep = () => {};\n",
-            }
-            for fname, content in sample_files.items():
-                (src_dir / fname).write_bytes(content)
-
-            manifest_file = tmp_path / "manifest.toml"
-            manifest_lines = [
-                'repo = "rwjblue/891flash"',
-                'ref = "' + "a" * 40 + '"',
-                "[files_sha256]",
-            ]
-            for fname, content in sample_files.items():
-                manifest_lines.append(f'"{fname}" = "{sha256_bytes(content)}"')
-            manifest_file.write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
-
-            meta = fetch_web_flasher(manifest_file, dest_dir, from_local=src_dir)
-            self.assertEqual(meta["source"], "local")
-            self.assertEqual(meta["ref"], "a" * 40)
-            self.assertTrue((dest_dir / "flash.js").is_file())
-            self.assertTrue((dest_dir / "meta.json").is_file())
-
-            # A new engine commit changes provenance even with identical files.
-            manifest_lines[1] = 'ref = "' + "b" * 40 + '"'
-            manifest_file.write_text("\n".join(manifest_lines), encoding="utf-8")
-            meta = fetch_web_flasher(manifest_file, dest_dir, from_local=src_dir)
-            self.assertEqual(meta["ref"], "b" * 40)
-
-            # Tampered byte must fail SHA-256 verification.
-            (src_dir / "flash.js").write_bytes(b"export const tampered = true;\n")
-            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-                fetch_web_flasher(
-                    manifest_file, dest_dir, from_local=src_dir, force=True
-                )
-
-        # Offline changelog indexer test on real CHANGELOG.md + synthetic fixture.
-        real_index = build_changelog_index(
-            [("ft-891-firmware-study", REPO_ROOT / "CHANGELOG.md")]
-        )
-        self.assertEqual(real_index["schemaVersion"], 1)
-        self.assertRegex(real_index["latestDate"], r"^\d{4}-\d{2}-\d{2}$")
-        self.assertGreater(len(real_index["entries"]), 0)
-        self.assertIn("bundledPatches", real_index)
-        self.assertIn("key-bus", real_index["bundledPatches"])
-        self.assertIn("repoVersions", real_index)
 
         # Cross-validate createZipArchive() + buildFirmwareBundleFiles() with Python zipfile.
         node = shutil.which("node")
@@ -667,23 +333,6 @@ console.log("out-dir guard ok");
                         zf.read("firmware/ft891-main-0CB-000003.bin"),
                         b"\x01\x02\x03\x04",
                     )
-
-        synthetic_md = """# Changelog
-
-## 2026-12-12
-
-### Fixed
-- Fix `quick-tune` TX teardown and `patches/atas-tune` settled SWR check.
-- Require two verified FRAM backups before flashing.
-- Internal Ghidra script cleanup unrelated to mods.
-"""
-        parsed = parse_changelog_markdown(
-            synthetic_md, {"quick-tune", "atas-tune"}, source="test"
-        )
-        self.assertEqual(len(parsed), 2)
-        self.assertEqual(parsed[0]["date"], "2026-12-12")
-        self.assertEqual(parsed[0]["mods"], ["atas-tune", "quick-tune"])
-        self.assertEqual(parsed[1]["mods"], ["*"])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { crc32 } from "node:zlib";
@@ -19,8 +19,9 @@ for (const file of ["superseded.mjs", "version_report.mjs"]) {
 
 test("generated web assets stay ignored and the build-version spec stays linked", () => {
   const spec = "docs/build-version-spec.md";
-  assert(existsSync(join(repo, spec)));
-  for (const file of ["AGENTS.md", "sim/README.md"]) assert(readFileSync(join(repo, file), "utf8").includes(spec));
+  assert(statSync(join(repo, spec)).isFile());
+  assert(readFileSync(join(repo, "AGENTS.md"), "utf8").includes(`](${spec})`));
+  assert(readFileSync(join(repo, "sim/README.md"), "utf8").includes(`](../${spec})`));
   for (const file of ["ft891sim.wasm", "vendor/891flash/flash.js", "changelog_index.json"]) {
     const path = `sim/web/${file}`;
     execFileSync("git", ["check-ignore", "--no-index", "-q", path], { cwd: repo });
@@ -103,10 +104,17 @@ links=["https://example.org/pull/1"]`);
   }
   // Only run the local, byte-verified build's own test script, never a user-supplied root.
   checkSite(root);
-  const stdout = execFileSync(process.execPath, [join(root, "test_wasm.mjs"), "--changelog-stdin"], {
+  const run = () => spawnSync(process.execPath, [join(root, "test_wasm.mjs"), "--changelog-stdin"], {
     cwd: repo, input: JSON.stringify(index), encoding: "utf8",
   });
-  assert.match(stdout, /tests passed/);
+  const valid = run();
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(valid.stdout, /tests passed/);
+  // The general simulator suite also passes without reading stdin.
+  index.entries[0].summary = "Wrong operator update.";
+  const invalid = run();
+  assert.equal(invalid.status, 1, invalid.stderr);
+  assert.match(invalid.stderr, /Wrong operator update\./);
 });
 
 const names = [

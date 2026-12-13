@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { linkSync, mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request, type IncomingMessage } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -57,6 +57,30 @@ async function start(t: TestContext, cwd: string) {
   }
   return { port, send, stop };
 }
+
+test("sim-web starts the preview only after a successful full build and forwards the port", t => {
+  const { cwd } = fixture(t); // A previous site/dist must not be served if the build fails.
+  const task = join(import.meta.dirname, "../../mise/tasks/sim-web");
+  mkdirSync(join(cwd, "mise/tasks"), { recursive: true });
+  writeFileSync(join(cwd, "mise/tasks/build-site"),
+    '#!/bin/sh\nprintf "%s\\n" build "$@" >> calls\nexit "$BUILD_STATUS"\n', { mode: 0o755 });
+  writeFileSync(join(cwd, "node"), '#!/bin/sh\nprintf "%s\\n" node "$@" >> calls\n', { mode: 0o755 });
+  const calls = join(cwd, "calls");
+  for (const [args, flags, port] of [
+    [[], [], "8892"],
+    [["--port", "9001", "--build"], ["--force"], "9001"],
+  ] as const) {
+    for (const status of [0, 17]) {
+      writeFileSync(calls, "");
+      const result = spawnSync(task, args, {
+        cwd, env: { PATH: `${cwd}:/usr/bin:/bin`, BUILD_STATUS: String(status) }, encoding: "utf8", timeout: 5000,
+      });
+      assert.equal(result.status, status, result.stderr);
+      const server = status === 0 ? ["node", "tools/node/preview-site.ts", "--port", port] : [];
+      assert.deepEqual(readFileSync(calls, "utf8").split("\n"), ["build", ...flags, ...server, ""]);
+    }
+  }
+});
 
 test("preview-site serves exact paths and bytes, GET/HEAD MIME and validators", async t => {
   const { cwd, dist } = fixture(t);

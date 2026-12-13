@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { hash } from "node:crypto";
-import { cpSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { cpSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { isAbsolute, join, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { checkSite } from "./site-contract.ts";
 import { elements, parsePage } from "./site-html.ts";
@@ -28,26 +28,51 @@ function checkModules(root: string) {
     const { src, imports } = expected[slug];
     const html = read(root, `${slug}.html`);
     const scripts = elements(parsePage(slug, html), "script");
-    assert.deepEqual(scripts.map(s => s.attrs.type), [undefined, "importmap", "module"], slug);
+    assert.deepEqual(scripts.map(s => s.attrs), [
+      { src: "./site_theme.js" }, { type: "importmap" }, { type: "module", src },
+    ], slug);
     assert.deepEqual(Object.entries(JSON.parse(scripts[1].text).imports), Object.entries(imports), slug);
-    assert.equal(scripts[2].attrs.src, src);
     assert(html.includes(`src="${src.replaceAll("&", "&amp;")}"`));
-    if (entry !== "app") assert.doesNotMatch(read(root, `${entry}.js`), /ft891sim\.wasm|app\.js/);
+    if (entry !== "app") {
+      assert.doesNotMatch(html, /src="\.\/app\.js/);
+      assert.doesNotMatch(read(root, `${entry}.js`), /ft891sim\.wasm|app\.js/);
+    }
     assert.doesNotMatch(html, /enable-experimental-flashing/);
   }
 }
+
+const readingPrefix = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/";
+
+function checkReadingLinks(slug: string, html: string) {
+  // Keep literal matches (including SVG xlink:href) alongside parsed attributes.
+  const hrefs = new Set(Array.from(html.matchAll(/href="([^"]+)"/g), match => match[1]));
+  for (const { attrs } of elements(parsePage(slug, html))) {
+    if (attrs.href) hrefs.add(attrs.href);
+  }
+  for (const href of hrefs) {
+    if (!href.startsWith(readingPrefix)) continue;
+    // A URL parser would normalize encoded parent segments across the ref.
+    const path = decodeURIComponent(href.slice(readingPrefix.length).split(/[?#]/, 1)[0]);
+    assert(!isAbsolute(path) && !path.split(/[\\/]/).includes(".."), `${slug}: not a repository path: ${href}`);
+    const target = realpathSync(join(repo, path));
+    assert(target.startsWith(repo + sep) && statSync(target).isFile(), `${slug}: ${path}`);
+  }
+}
+
+test("repository links must name files on main in both literal and parsed hrefs", () => {
+  const check = (tag: string) => checkReadingLinks("fixture", `<!doctype html><html>${tag}</html>`);
+  check(`<a href="${readingPrefix}%52EADME.md?plain=1#intro">README</a>`);
+  check(`<svg><use xlink:href="${readingPrefix}docs%2Fbuild-version-spec.md#overview"/></svg>`);
+  assert.throws(() => check(`<a href="${readingPrefix}%2e%2e/oops/README.md">wrong ref</a>`), /not a repository path/);
+  assert.throws(() => check(`<svg><use xlink:href="${readingPrefix}missing-reader.md"/></svg>`), /missing-reader\.md/);
+  assert.throws(() => check(`<link rel='help' href='${readingPrefix}missing-help.md'>`), /missing-help\.md/);
+});
 
 function checkPages(root: string) {
   const guides = new Map(referenceGuides().map(({ slug, article }) => [slug, article]));
   for (const slug of [...apps.map(([slug]) => slug), ...guides.keys()]) {
     const html = read(root, `${slug}.html`);
-    const prefix = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/";
-    for (const { attrs } of elements(parsePage(slug, html), "a")) {
-      if (attrs.href?.startsWith(prefix)) {
-        const path = decodeURIComponent(new URL(attrs.href).pathname).slice(new URL(prefix).pathname.length);
-        assert(statSync(join(repo, path)).isFile(), `${slug}: ${path}`);
-      }
-    }
+    checkReadingLinks(slug, html);
     if (guides.has(slug)) {
       assert(html.includes(`<article>${guides.get(slug)}</article>`), slug);
       assert.match(html, /<h1 /);
@@ -71,7 +96,9 @@ function checkPages(root: string) {
     "missions-grid", "signal-presets"]) assert(sim.includes(`id="${id}"`), id);
   for (const value of ['class="mode-seg active" data-view="patched"', "lcd-softkey-hotspots", 'class="yaesu-aside"',
     "web.archive.org/web/20250531074125id_", "Yaesu FT-891 Page (Files Tab)"]) assert(sim.includes(value), value);
-  for (const html of [sim, read(root, "index.html")]) {
+  const home = read(root, "index.html");
+  assert.match(home, /id="hero-video"/);
+  for (const html of [sim, home]) {
     for (const ext of ["webm", "mp4"]) assert(html.includes(`./demo-walkthrough.${ext}`));
   }
 }
