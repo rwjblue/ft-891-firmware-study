@@ -171,6 +171,14 @@ public class C674xProbe extends GhidraScript {
         var txBlocks = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeTxInput(txInput, seed, txBlocks);
         Files.write(Path.of(args[22]), txBlocks.toByteArray());
+        var outputRun = compileAudioOut();
+        var outputRecords = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (boolean dropTx : new boolean[]{false, true}) {
+                executeAudioOut(outputRun, init, rings, task, restore, seed, dropTx, outputRecords);
+            }
+        }
+        Files.write(Path.of(args[23]), outputRecords.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1386,6 +1394,131 @@ public class C674xProbe extends GhidraScript {
                 prepareInput(state, block == 1 ? 0 : 512, block, block & 1, true);
                 txInputBlock(run, state, true, result);
             }
+        }
+    }
+
+    private static final int AUDIO_OUT = 0x118042e4, INT5_RESTORE = 0x11804580;
+    private static final int SCOPE_SAMPLE = 0x1180e0a0, BLOCK_INDEX = SYNC + 16;
+
+    private C6000PipelineCompiler.Result compileAudioOut() throws Exception {
+        // Enter at the envelope call's continuation. The last DVS store can
+        // still be pending at the restore packet. Substitute two idle cycles
+        // there in the disposable import and never issue the closing branch.
+        var end = toAddr(INT5_RESTORE);
+        var body = new AddressSet(toAddr(AUDIO_OUT), end.add(11));
+        body.add(toAddr(SCOPE_SAMPLE), toAddr(0x1180e0cf));
+        var decoded = new AddressSet(body);
+        decoded.add(end.add(12), toAddr(0x118045ff));
+        var memory = currentProgram.getMemory();
+        var saved = new byte[32];
+        if (memory.getBytes(end, saved) != saved.length) throw new IllegalStateException();
+        try {
+            memory.setBytes(end, new byte[32]);
+            memory.setInt(end.add(8), (5 << 13) | 0x120);
+            return compileRoutine(AUDIO_OUT, body, decoded);
+        } finally {
+            memory.setBytes(end, saved);
+        }
+    }
+
+    private void outputBlock(C6000PipelineCompiler.Result run, BytesPcodeExecutorState state,
+            int block, ByteArrayOutputStream result) throws Exception {
+        // Supply the earlier INT5 register context, selected DMA pointer,
+        // staging cursor and post-envelope samples, not a real interrupt.
+        state.setInt(currentProgram.getRegister("A10").getAddress(), BLOCK_INDEX);
+        state.setInt(currentProgram.getRegister("A11").getAddress(), SYNC);
+        state.setInt(currentProgram.getRegister("A12").getAddress(), 0x11826020);
+        state.setInt(currentProgram.getRegister("B12").getAddress(), 100);
+        state.setInt(currentProgram.getRegister("B13").getAddress(), 252);
+        state.setInt(currentProgram.getRegister("B15").getAddress(), SP - 128);
+        int index = state.inspectShort(toAddr(BLOCK_INDEX));
+        int stage = state.inspectInt(toAddr(0x11835d68)) + 128 * index;
+        state.setInt(toAddr(0x11835d6c), stage);
+        state.setInt(toAddr(0x11835d54), 0x11825ca0 + (block & 1) * 256);
+        state.setInt(toAddr(0x11835d74), switch (block % 3) {
+            case 0 -> 0x404a62c2;
+            case 1 -> 0x3f800000;
+            default -> 0;
+        });
+        state.setShort(toAddr(SYNC), (short)((block >> 1) & 1));
+        state.setShort(toAddr(0x118329d2), (short)((block & 4) == 0 ? 0 : 0x8000));
+        state.setShort(toAddr(0x11832a26), (short)((block & 1) == 0 ? 0x1234 : 0x8123));
+        for (int i = 0; i < 32; i++) {
+            float audio = (i - 15 + block % 3) / 19f;
+            float staged = (16 - i - block % 5) / 21f;
+            state.setInt(toAddr(0x11826020 + 4 * i), Float.floatToRawIntBits(audio));
+            state.setInt(toAddr(stage + 4 * i), Float.floatToRawIntBits(staged));
+        }
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        int calls = 0, idle = 0;
+        for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == SCOPE_SAMPLE) {
+                if (state.inspectInt(currentProgram.getRegister("A4").getAddress()) != SP - 124) {
+                    throw new IllegalStateException("Unexpected scope sample pointer");
+                }
+                calls++;
+            }
+            if (pc == INT5_RESTORE || pc == INT5_RESTORE + 4) idle++;
+            if (pc == INT5_RESTORE + 8) {
+                if (calls != 1 || idle != 2 ||
+                    state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP - 128) {
+                    throw new IllegalStateException("Unexpected INT5 output path");
+                }
+                cpu.events.writeTo(result);
+                return;
+            }
+            if (pc > INT5_RESTORE + 8 && pc <= 0x118045ff) {
+                throw new IllegalStateException("Past the INT5 output window");
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Incomplete INT5 output");
+    }
+
+    private void outputNotification(CommandTrial trial, ByteArrayOutputStream result) throws Exception {
+        var state = trial.state;
+        state.setInt(currentProgram.getRegister("B15").getAddress(), SP);
+        state.setInt(currentProgram.getRegister("B3").getAddress(), RETURN);
+        trial.feed();
+        result.writeBytes(state.inspectConcrete(toAddr(DVS), 20));
+        result.write(trial.ports.size());
+        trial.ports.writeTo(result);
+    }
+
+    private void executeAudioOut(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result init,
+            C6000PipelineCompiler.Result rings, C6000PipelineCompiler.Result task,
+            C6000PipelineCompiler.Result restore, int seed, boolean dropTx, ByteArrayOutputStream result) throws Exception {
+        var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+        var state = trial.state;
+        runUart(init, state, 1);
+        runUart(rings, state, 2);
+        state.setInt(toAddr(LSR), 0x20);
+        initAudioFloat(state);
+        trial.feed(0xf0);
+        state.setShort(toAddr(TX_ACTIVE), (short)1);
+        // Inject two initial DVS requests, not the two periodic pending words.
+        state.setShort(toAddr(DVS), (short)0x12);
+        state.setShort(toAddr(DVS + 18), (short)0x13);
+        outputNotification(trial, result);
+        state.setInt(toAddr(0x11835d68), 0x11827ca0);
+        state.setShort(toAddr(BLOCK_INDEX), (short)0);
+        state.setShort(toAddr(BLOCK_INDEX + 2), (short)1);
+        for (int block = 0; block < 102; block++) {
+            outputBlock(run, state, block, result);
+            // In the control, drop TX only during service of the first repeat.
+            if (dropTx && block >= 100) state.setShort(toAddr(TX_ACTIVE), (short)(block - 100));
+            if (block >= 99) outputNotification(trial, result);
+        }
+        // Two controls: only one source active, with its counter about to wrap.
+        for (int i = 0; i < 2; i++) {
+            state.setShort(toAddr(DVS + 2), (short)(i == 0 ? 1 : 0));
+            state.setShort(toAddr(DVS + 12), (short)i);
+            state.setShort(toAddr(DVS + 4), (short)-1);
+            state.setShort(toAddr(DVS + 8), (short)-1);
+            outputBlock(run, state, 102 + i, result);
         }
     }
 

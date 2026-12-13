@@ -351,7 +351,8 @@ and ordered UART stores. The transmitter is always ready.
   pairs in status-class order `0x10`, `0x30`, `0x20`, `0x40`. A second
   empty call sends nothing. Two separately seeded pending notifications
   at `0x11832214` and `0x11832218` send only with the TX flag set. Neither
-  case loses the partial write. Injecting parser state 3 instead drops the
+  case loses the partial write. [INT5 posts those words](#following-dvs-repeats-from-int5-to-uart0) in a separate check.
+  Injecting parser state 3 instead drops the
   next byte and restores state 0.
 
 **Execution boundary:** The [packet schedule](../tests/ghidra/C674xProbe.java)
@@ -1051,6 +1052,76 @@ probe stops before the CW envelope call at `0x118042e0`. Neither closing
 branch nor the RX decoder lookahead through `0x11803fd3` runs. This does
 not identify the physical input, measure timing or produce an RF waveform.
 
+### Executing INT5 output and the frame handoff
+
+**INT5 fills the second word of each transmit frame first.** The
+[probe](../tests/ghidra/C674xProbe.java) enters at `0x118042e4`, after
+the CW envelope call. It supplies post-envelope samples and the earlier
+register context. This is not a continuation of the [TX input
+window](#executing-the-int5-tx-input-and-fade). TX below means McASP0
+output, not the radio's transmit flag.
+
+| Word in each of 32 frames | Source | Conversion to a 32-bit word |
+| --- | --- | --- |
+| `TX + 8*i + 4` | Float at `0x11826020 + 4*i` | Multiply by gain `0x11835d74`, then by 8,388,607. Round each product to binary32 and truncate toward zero. |
+| `TX + 8*i` normally | Float at the staging cursor `0x11835d6c` plus `4*i` | Multiply by 8,388,607, round to binary32 and truncate. No gain factor. |
+| `TX + 8*i` with scope active and key level high | Signed halfword at `0x11832a26` | Shift left eight bits and repeat in all 32 frames. No staging reads. |
+
+The stock scope helper (`0x1180e0a0`) zeroes a stack halfword before
+reading `0x118329d2`. With a supplied `0x8000` flag, it copies the sample
+there even if the saved GP0[9] level (`0x11825c88`) is low. **Only the
+high level selects that sample.** With a zero scope flag INT5 does not
+read the key level here. The tests use positive and negative scope
+samples, gains 0, 1 and approximately 3.1623, and non-overlapping
+staging and DMA buffers. Some products exceed the signed 24-bit range;
+the checks cover RAM words, not what reaches a codec.
+
+**Two different bank changes.** The probe alternates the supplied DMA
+pointer every block. INT5 itself advances the staging index at
+`0x11825c98`. After index 11 it resets the index, toggles `0x11825c9a`
+and publishes one pair of ready pointers. The other pair becomes the
+new active bases **and** cursors. Last it writes 1 to `0x11825c9c`,
+even when no task has cleared the previous ready flag.
+
+| New selector | Ready RX / TX (`0x11835d64` / `0x11835d70`) | Next active RX / TX |
+| --- | --- | --- |
+| 0 | `0x118264a0` / `0x11827ca0` | `0x11826aa0` / `0x118282a0` |
+| 1 | `0x11826aa0` / `0x118282a0` | `0x118264a0` / `0x11827ca0` |
+
+### Following DVS repeats from INT5 to UART0
+
+Two periodic notifications now have a checked producer. With the link
+open and TX active, supply `0x12` at `0x1183220e` and `0x13` at
+`0x11832220`. One [command task](#executing-the-uart0-command-parser)
+call with an empty RX ring sends `c7 21 c7 42` and arms these halfwords:
+
+| Source | Count | Pending |
+| --- | --- | --- |
+| `0x11832210` | `0x11832212` | `0x11832214` |
+| `0x1183221a` | `0x11832216` | `0x11832218` |
+
+For each nonzero source, INT5 increments its counter and reads back the
+stored halfword. If it exceeds 100, INT5 clears the counter and copies
+the source to the pending word. A seeded `0xffff` instead wraps to zero
+without posting. A zero source skips the counter entirely.
+
+With RAM shared across calls, empty task calls after blocks **100, 101
+and 102** send nothing, the same four bytes, then nothing. Lowering TX
+only for service after block 101 suppresses the repeat and clears both
+sources and pending words. Restoring TX does not replay the messages.
+The [model](../tools/dsp_output_model.py) checks both sequences for two
+register seeds: 102 blocks plus two counter controls each, **416 output
+blocks** total. It compares ordered memory accesses, notification state
+and UART port writes with transmitter readiness supplied.
+
+The probe supplies the staging cursor from the current base and index
+each block. It stops before register restore at `0x11804580`, allowing
+two idle cycles for the last pending store in the disposable import.
+The closing branch and decoder lookahead through `0x118045ff` do not
+execute. No physical DMA, interrupt timing, DVS recording or playback
+is established. The initial requests are injected, not inferred from
+an operator action.
+
 ### Executing CW key transitions
 
 The [same probe](#executing-the-command-table-initializer) also executes
@@ -1185,5 +1256,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 72 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 80 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 11 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).
