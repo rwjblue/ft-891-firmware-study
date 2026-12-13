@@ -25,6 +25,7 @@ from tools.dsp_output_model import check_audio_out
 from tools.dsp_spi_model import check_spi
 from tools.dsp_stream_model import check_stream
 from tools.dsp_tx_input_model import check_tx_inputs
+from tools.dsp_voice_model import check_voice
 from tools.dsp_wave_model import check_waves, cosine_table
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -462,6 +463,7 @@ def check(image, *, full_spi=False):
         baseband = work / "baseband"
         tx_input = work / "tx-input"
         audio_out = work / "audio-out"
+        voice = work / "voice"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -512,6 +514,7 @@ def check(image, *, full_spi=False):
                 baseband,
                 tx_input,
                 audio_out,
+                voice,
                 "-deleteProject",
             ],
             env=env,
@@ -544,6 +547,7 @@ def check(image, *, full_spi=False):
             baseband,
             tx_input,
             audio_out,
+            voice,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -581,6 +585,7 @@ def check(image, *, full_spi=False):
         curve = cosine_table(decoded)
         check_tx_inputs(tx_input.read_bytes(), curve)
         check_audio_out(audio_out.read_bytes())
+        check_voice(voice.read_bytes())
         check_waves(ramps.read_bytes(), curve)
         return enabled
 
@@ -651,6 +656,10 @@ def main():
     )
     print(
         "DSP 02-05 0x118042e4: DMA output, bank handoff and DVS repeats match (416 blocks)"
+    )
+    print(
+        "DSP 02-05 0x1180a804: DVS commands, states and UART notifications match "
+        "(3,124 parses, 404 INT5 blocks)"
     )
     print("DSP 02-05 0x11813164: TX passband setup and three AF resets match (2 seeds)")
     print(

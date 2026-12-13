@@ -179,6 +179,9 @@ public class C674xProbe extends GhidraScript {
             }
         }
         Files.write(Path.of(args[23]), outputRecords.toByteArray());
+        var voice = new ByteArrayOutputStream();
+        executeVoice(init, rings, task, restore, outputRun, voice);
+        Files.write(Path.of(args[24]), voice.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1476,6 +1479,93 @@ public class C674xProbe extends GhidraScript {
             cpu.step(frame, library);
         }
         throw new IllegalStateException("Incomplete INT5 output");
+    }
+
+    private static final int VOICE = 0x11833300, VOICE_CMD = BANK + 2 * 0x47, CHANNELS = 0x1181ea58;
+
+    private void voiceInputs(BytesPcodeExecutorState state, int header) throws Exception {
+        initAudioFloat(state);
+        for (int i = 0; i < 16; i++) {
+            var p = toAddr(CHANNELS + 4 * i);
+            int word = currentProgram.getMemory().getInt(p);
+            state.setInt(p, word);
+            // Supply only the first halfword of each ordinary channel. The
+            // special channel points to the first of those same locations.
+            if (i < 5) state.setShort(toAddr(word), (short)header);
+        }
+        for (int i = 0; i < 10; i++) state.setInt(toAddr(VOICE + 4 * i), 0x4e000011 + i);
+    }
+
+    private void voiceCommand(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result active,
+            BytesPcodeExecutorState state, InputCpu cpu, ByteArrayOutputStream result) throws Exception {
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 10000; i++) cpu.step(frame, library);
+        // The parser can reuse B3 after taking the return address. Verify
+        // the actual destination and stack; supply a fresh link to the query.
+        if (!frame.isBranch() || state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+            throw new IllegalStateException("Unexpected DVS return");
+        }
+        state.setInt(currentProgram.getRegister("B3").getAddress(), RETURN);
+        runRoutine(active, state, cpu, 0);
+        int value = state.inspectInt(currentProgram.getRegister("A4").getAddress());
+        if (value != 0 && value != 1) throw new IllegalStateException("Unexpected DVS predicate");
+        cpu.events.writeTo(result);
+        cpu.events.reset();
+        result.write(value);
+    }
+
+    private void executeVoice(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result rings,
+            C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
+            C6000PipelineCompiler.Result output, ByteArrayOutputStream result) throws Exception {
+        var reset = compileLeaf(0x1180af44, 0x1180afb4);
+        var active = compileLeaf(0x1180af30, 0x1180af44);
+        var run = compileLeaf(0x1180a804, 0x1180aa78);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int i = 0; i < 768; i++) {
+                int cmd = i < 512 ? (i & 255) << 8 | 100 : 0x2100 | (i & 255);
+                var state = initialState(seed, new AddressSet());
+                voiceInputs(state, i < 256 ? 0xffff : 0x5252);
+                var cpu = new InputCpu(state);
+                runRoutine(reset, state, cpu, 0);
+                state.setShort(toAddr(VOICE_CMD), (short)cmd);
+                voiceCommand(run, active, state, cpu, result);
+                voiceCommand(run, active, state, cpu, result);
+            }
+            for (int tx : new int[]{0, 1}) {
+                var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+                var state = trial.state;
+                runUart(init, state, 1);
+                runUart(rings, state, 2);
+                state.setInt(toAddr(LSR), 0x20);
+                voiceInputs(state, 0xffff);
+                state.setShort(toAddr(0x60200000), (short)0x5252);
+                var cpu = new InputCpu(state);
+                runRoutine(reset, state, cpu, 0);
+                trial.feed(0xf0);
+                state.setShort(toAddr(TX_ACTIVE), (short)tx);
+                for (int cmd : new int[]{0x1000, 0x1000, 0, 0x2164, 0x0100, 0x1100, 0x2064, 0x3f00, 0,
+                        0x1000, 0x0300, 0x2164, 0x0200}) {
+                    trial.feed(0x47, cmd & 255, cmd >>> 8);
+                    if (trial.touchedSlot() != 0x47 || state.inspectShort(toAddr(VOICE_CMD)) != cmd ||
+                        !Arrays.equals(trial.ports.toByteArray(), new byte[]{4, 3, 0, 6, 4, 1})) {
+                        throw new IllegalStateException("Missing DVS command or ACK");
+                    }
+                    voiceCommand(run, active, state, cpu, result);
+                    outputNotification(trial, result);
+                }
+                // No injected notification words. Keep the command and UART
+                // state while the post-envelope INT5 window counts blocks.
+                state.setInt(toAddr(0x11835d68), 0x11827ca0);
+                state.setShort(toAddr(BLOCK_INDEX), (short)0);
+                state.setShort(toAddr(BLOCK_INDEX + 2), (short)1);
+                for (int block = 0; block < 101; block++) {
+                    outputBlock(output, state, block, result);
+                    if (block >= 99) outputNotification(trial, result);
+                }
+            }
+        }
     }
 
     private void outputNotification(CommandTrial trial, ByteArrayOutputStream result) throws Exception {

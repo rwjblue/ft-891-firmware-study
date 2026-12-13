@@ -14,7 +14,7 @@ address	size	kind	name	evidence	source	note
 0x11807a48		code	dsp_agc_update	stock-binary	docs/dsp.md	Updates RX AGC parameters from opcodes 0x3c (enable), 0x3d (attenuation/gain), and 0x3e (band gain).
 0x11808308		code	dsp_nb_update	stock-binary	docs/dsp.md	Updates Noise Blanker parameters from opcodes 0x71 (config) and 0x72 (level).
 0x11809e00		code	dsp_tx_proc_update	stock-binary	docs/dsp.md	Updates TX speech processor parameters from opcode 0x56 (dsp_reg_tx_proc_level).
-0x1180adb8		code	dsp_dvs_dispatch	stock-binary	docs/dsp.md	DVS voice-memory state dispatcher reading opcode 0x47 (dsp_reg_dvs_cmd).
+0x1180adb8		code	dsp_dvs_dispatch	stock-binary	docs/dsp.md	Dispatch by DVS state at 0x11833310. Can clear slot 0x47 on completion; distinct from the command parser.
 0x1180afc0		code	dsp_manual_notch_update	stock-binary	docs/dsp.md	Updates Manual Notch filter from opcodes 0x31 (mode), 0x3b (notch freq), and 0x41 (IF shift).
 0x1180c240		code	dsp_cw_tx_wave_shape_update	cpu	tools/check_dsp_execution.py	INT5 call site 0x118042e0 (static). Shape 1 steps by 1/432. Shapes 2/3/4 interpolate one raised cosine with 2/4/6 subdivisions. A changed shape refreshes parameters without resetting both ramp positions.
 0x1180da0c		code	dsp_dnr_update	stock-binary	docs/dsp.md	Updates Digital Noise Reduction (DNR) state from opcode 0x45 (dsp_reg_dnr_level).
