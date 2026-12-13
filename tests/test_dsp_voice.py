@@ -8,15 +8,23 @@ from tools.dsp_voice_model import (
     BUFFER,
     COMMAND,
     FIRST,
+    RX_IDLE,
+    RX_PLAY,
+    RX_ROUTES,
     STATE,
     TABLE,
+    VOICE_SAMPLES,
     Recording,
     Voice,
+    af_playback,
     check_erase,
+    check_playback,
     check_recordings,
     check_voice,
     erase_step,
     erase_trials,
+    playback_block,
+    playback_trials,
     recording_trials,
     voice_trials,
 )
@@ -98,6 +106,109 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual((v.stage, v.query()[-1]), (stage, active))
             self.assertEqual(v.parse(0x0300, header), status)
             self.assertEqual((v.stage, v.query()[-1]), (end, 0))
+
+    def test_playback_first_lane_only(self):
+        voice = Voice()
+        voice.parse(0x2264, 0)
+        voice.query()  # isolate the dispatch accesses
+        addr = 0x60280000
+        for lane in (1, 2, 3):
+            block = [1, 2, 3, 4]
+            block[lane] = -1
+            row = playback_block(voice, False, addr, block)
+            self.assertEqual(row[-22:], b"\x01" + bytes(21))
+            traced = list(ops(row[:-22]))
+            self.assertEqual(traced[1], (RX_ROUTES + 16, 4, RX_PLAY))
+            self.assertEqual(
+                [a for a, _, _ in traced if FIRST <= a < STORE],
+                [addr, addr, addr + 2, addr + 4, addr + 6],
+            )
+            self.assertIn((STORE | (STATE + 12), 4, addr + 8), traced)
+            self.assertIn((STORE | (VOICE_SAMPLES + 4 * lane), 4, 0xB8000100), traced)
+            addr += 8
+        done = playback_block(voice, False, addr, (-1,))
+        self.assertEqual(done[-34], 0)
+        self.assertEqual(done[-9::6], bytes([0xC7, 0x22]))
+        self.assertEqual((voice.cached, voice.stage), (0, 0))
+        self.assertEqual(
+            list(ops(done[:-34]))[3:],
+            [
+                (addr, 2, 0xFFFF),
+                (STATE + 8, 2, 2),
+                (STORE | (STATE + 16), 2, 0),
+                (STORE | 0x1183220E, 2, 3),
+                (STORE | COMMAND, 2, 0),
+                (STORE | STATE, 2, 0),
+            ],
+        )
+
+    def test_playback_gain_and_sign(self):
+        def samples(level):
+            voice = Voice()
+            voice.parse(0x2000 | level, 0x8000)
+            row = playback_block(voice, False, FIRST, (-32768, -1, 32767, 0))
+            return [
+                v
+                for a, _, v in ops(row[:-22])
+                if STORE | VOICE_SAMPLES <= a < STORE | (VOICE_SAMPLES + 16)
+            ]
+
+        self.assertEqual(samples(0), [0x80000000, 0x80000000, 0, 0])
+        self.assertEqual(samples(37), [0xBEBD721F, 0xB73D721F, 0x3EBD70A4, 0])
+        for level in (100, 101, 255):
+            self.assertEqual(samples(level), [0xBF800100, 0xB8000100, 0x3F800000, 0])
+
+    def test_af_window_leaves_unplayed_floats_alone(self):
+        for blocks in (0, 1, 5, 11, 12):
+            record = af_playback(blocks)
+            tail = 21 if blocks == 12 else 33
+            if blocks == 12:
+                self.assertEqual(record[-tail:], bytes(21))
+            else:
+                status = 0x22 if blocks else 0x42
+                self.assertEqual(record[-9::6], bytes((0xC7, status)))
+            image = struct.unpack_from("<50I", record, len(record) - tail - 200)
+            self.assertEqual(image[0], 0x4F21FFFF)
+            for i, word in enumerate(image[1:]):
+                self.assertEqual(word == 0x4F220000 + i, i >= 4 * blocks)
+            # Every call gets its own four-float destination, even after a stop.
+            for block in range(12):
+                dest = 0x11835928 + 16 * block
+                self.assertEqual(record.count(struct.pack("<I", dest)), 1)
+                self.assertEqual(
+                    record.count(struct.pack("<IB", STORE | dest, 4)),
+                    int(block < blocks),
+                )
+
+    def test_playback_controls_and_boundaries(self):
+        rows = list(playback_trials())
+        self.assertEqual(len(rows), 2 * 4 * (7 * 5 + 2) + 5)
+        for i in range(8):
+            group = rows[i * 37 : (i + 1) * 37]
+            channel = (0, 2, 4, 15)[i % 4]
+            self.assertEqual(group[3][-9::6], bytes([0xC7, 0x20 | channel]))
+            self.assertEqual(group[4][-21 + 2], channel + 1 if i >= 4 else 0)
+            self.assertEqual(group[4][-1], 0)
+            self.assertEqual(group[-2][-9::6], bytes([0xC7, 0x40 | channel]))
+            for row, tail, stage in [
+                (group[4], 22, 0),
+                (group[-2], 34, 0),
+                (group[-1], 22, 2),
+            ]:
+                self.assertEqual(row[-tail], 0)
+                self.assertEqual(
+                    list(ops(row[:-tail]))[-1], (RX_ROUTES + stage * 4, 4, RX_IDLE)
+                )
+        data = bytearray().join(rows) * 2
+        check_playback(data)
+        for pos in (len(rows[0]) - 23, -23, -221):
+            bad = data.copy()
+            bad[pos] ^= 1
+            with self.assertRaisesRegex(ValueError, "unexpected DVS playback"):
+                check_playback(bad)
+        for bad in (data[:-1], data + b"x"):
+            with self.assertRaises(ValueError):
+                check_playback(bad)
 
     def test_recording_group_and_marker(self):
         rec = Recording(2)

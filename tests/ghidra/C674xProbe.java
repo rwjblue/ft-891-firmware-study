@@ -184,6 +184,9 @@ public class C674xProbe extends GhidraScript {
         var recordings = new ByteArrayOutputStream();
         executeVoice(init, rings, task, restore, outputRun, voice, erases, recordings);
         Files.write(Path.of(args[27]), recordings.toByteArray());
+        var playback = new ByteArrayOutputStream();
+        executePlayback(init, rings, task, restore, playback);
+        Files.write(Path.of(args[28]), playback.toByteArray());
         Files.write(Path.of(args[26]), erases.toByteArray());
         Files.write(Path.of(args[24]), voice.toByteArray());
         var rxResets = new ByteArrayOutputStream();
@@ -1503,7 +1506,222 @@ public class C674xProbe extends GhidraScript {
         for (int i = 0; i < 10; i++) state.setInt(toAddr(VOICE + 4 * i), 0x4e000011 + i);
     }
 
-    private static final int VOICE_INPUT = 0x11825ea0;
+    private static final int VOICE_SAMPLES = 0x11825ea0;
+
+    private static final int VOICE_RX = 0x1180ae68, VOICE_BRANCH = 0x1180ade0;
+    private static final int VOICE_PLAY = 0x1180adf6, VOICE_IDLE = 0x1180ae60;
+    private static final int VOICE_ROUTES = 0x1181ec20;
+
+    private static final int AF_VOICE = 0x11809340, AF_RESUME = 0x11809368;
+    private static final int AF_SP = SP - 0x1000;
+
+    private C6000PipelineCompiler.Result compileAfVoice() throws Exception {
+        var body = new AddressSet(toAddr(AF_VOICE), toAddr(AF_RESUME + 3));
+        var at = toAddr(AF_RESUME);
+        var memory = currentProgram.getMemory();
+        int saved = memory.getInt(at);
+        try {
+            // Stop before this graph-closing loop issues. At each call run
+            // the separate RX schedule, then resume via its return stub.
+            memory.setInt(at, (2 << 16) | (5 << 13) | 0x120);
+            return compileDispatch(AF_VOICE, body, Set.of(VOICE_RX));
+        } finally {
+            memory.setInt(at, saved);
+        }
+    }
+
+    private record Playback(C6000PipelineCompiler.Result run, int target, PcodeOp[] branch) {}
+
+    private Playback compilePlayback(int target) throws Exception {
+        // Each schedule covers just one target plus the invalid-stage path.
+        // Neither includes the nested calls to flush and erase.
+        var body = new AddressSet(toAddr(0x1180adb8), toAddr(0x1180af2f));
+        body.add(toAddr(0x1180a804), toAddr(0x1180aa77));
+        var decoded = new AddressSet(body);
+        decoded.delete(toAddr(0x1180ade4), toAddr(0x1180ade7));
+        decoded.delete(toAddr(0x1180ae5a), toAddr(0x1180ae5f));
+        if (target == VOICE_IDLE) {
+            decoded.delete(toAddr(0x1180adf6), toAddr(0x1180ae49));
+            decoded.delete(toAddr(0x1180ae50), toAddr(0x1180ae59));
+        }
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        var at = toAddr(VOICE_BRANCH);
+        var memory = currentProgram.getMemory();
+        var saved = memory.getInt(at);
+        var original = decoder.disassemble(at);
+        try {
+            if (!original.toString().equals("BNOP.S2 A0,0x5") || (saved & 1) != 0) {
+                throw new IllegalStateException("Unexpected DVS dispatch branch");
+            }
+            // The compiler cannot schedule the register branch. In the
+            // disposable import only, keep its unit and five idle cycles
+            // but specialize the destination. Check the original SLEIGH
+            // branch against live A0 at issue on every invocation.
+            var branch = original.getPcode();
+            int displacement = (target - VOICE_BRANCH) / 2;
+            memory.setInt(at, (displacement << 16) | (5 << 13) | 0x122);
+            if (!decoder.disassemble(at).toString().equals("BNOP.S2 0x" + Integer.toHexString(target) + ",0x5")) {
+                throw new IllegalStateException("Bad DVS branch specialization");
+            }
+            return new Playback(compileRoutine(VOICE_RX, body, decoded), target, branch);
+        } finally {
+            memory.setInt(at, saved);
+        }
+    }
+
+    private void checkVoiceJump(PcodeOp[] branch, int value, int expected) throws Exception {
+        var state = initialState(0, new AddressSet());
+        state.setInt(currentProgram.getRegister("A0").getAddress(), value);
+        var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(branch), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 100; i++) cpu.step(frame, library);
+        int actual = state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress());
+        if (!frame.isBranch() || actual != expected || actual != value) {
+            throw new IllegalStateException("Unexpected DVS playback target");
+        }
+    }
+
+    private void playbackBlock(CommandTrial trial, Playback path,
+            ByteArrayOutputStream result) throws Exception {
+        var state = trial.state;
+        state.setInt(currentProgram.getRegister("B3").getAddress(), RETURN);
+        state.setInt(currentProgram.getRegister("A4").getAddress(), VOICE_SAMPLES);
+        runPlayback(state, path, RETURN, SP, result);
+        outputNotification(trial, result);
+    }
+
+    private void runPlayback(BytesPcodeExecutorState state, Playback path, int link, int sp,
+            ByteArrayOutputStream result) throws Exception {
+        var run = path.run();
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        boolean reached = false;
+        int parses = 0, dispatches = 0, visits = 0;
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == 0x1180a804) parses++;
+            if (pc == 0x1180adb8) dispatches++;
+            // The preceding conditional branch has five idle cycles at the
+            // fall-through PC. Only the sixth visit issues the table branch.
+            if (pc == VOICE_BRANCH) visits++;
+            if (pc == VOICE_BRANCH && visits == 6) {
+                int value = state.inspectInt(currentProgram.getRegister("A0").getAddress());
+                checkVoiceJump(path.branch(), value, path.target());
+            }
+            if (visits == 6 && pc == path.target()) reached = true;
+            cpu.step(frame, library);
+        }
+        int value = state.inspectInt(currentProgram.getRegister("A4").getAddress());
+        if (parses != 1 || dispatches != 1 || visits != 6 || !reached || !frame.isBranch() ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != link ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != sp ||
+            (value != 0 && value != 1)) {
+            throw new IllegalStateException("Unexpected DVS playback return");
+        }
+        cpu.events.writeTo(result);
+        result.write(value);
+    }
+
+    private void loadVoiceRoutes(BytesPcodeExecutorState state) throws Exception {
+        for (int i = 0; i < 5; i++) {
+            var at = toAddr(VOICE_ROUTES + 4 * i);
+            state.setInt(at, currentProgram.getMemory().getInt(at));
+        }
+    }
+
+    private void afPlayback(C6000PipelineCompiler.Result caller, CommandTrial trial,
+            Playback play, Playback idle, int blocks, ByteArrayOutputStream result) throws Exception {
+        var state = trial.state;
+        for (int i = 0; i <= blocks * 4; i++) {
+            int sample = i == blocks * 4 ? -1 : i * 707 - 16731;
+            state.setShort(toAddr(0x60280000 + 2 * i), (short)sample);
+        }
+        feedVoice(trial, 0x2264);
+        // Supply a stack frame, a later control read and 48 distinct
+        // output sentinels, with a further word on either side.
+        state.setInt(currentProgram.getRegister("B15").getAddress(), AF_SP);
+        state.setInt(toAddr(AF_SP + 0xf08), 0x13579bdf);
+        for (int i = -1; i <= 48; i++) state.setInt(toAddr(AF_SP + 0xc08 + i * 4), 0x4f220000 + i);
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(caller.code()), library.getSymbols(cpu.getLanguage()));
+        int calls = 0, visits = 0;
+        for (int step = 0; !frame.isFinished() && step < 50000; step++) {
+            int pc = caller.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == VOICE_RX) {
+                if (calls >= 12 || (calls > 0 && visits != 5) ||
+                    state.inspectInt(currentProgram.getRegister("B3").getAddress()) != 0x11809350 ||
+                    state.inspectInt(currentProgram.getRegister("B15").getAddress()) != AF_SP) {
+                    throw new IllegalStateException("Unexpected AF playback call");
+                }
+                visits = 0;
+                cpu.events.writeTo(result);
+                cpu.events.reset();
+                result.writeBytes(state.inspectConcrete(currentProgram.getRegister("A4").getAddress(), 4));
+                var path = blocks != 0 && calls <= blocks ? play : idle;
+                runPlayback(state, path, 0x11809350, AF_SP, result);
+                // RX returns via B9 and reuses B3. Resume the caller schedule
+                // through its B3 return stub only after verifying the actual PC.
+                state.setInt(currentProgram.getRegister("B3").getAddress(), 0x11809350);
+                calls++;
+            }
+            // Five idle cycles at the fall-through PC for every loop branch.
+            if (pc == AF_RESUME && ++visits == 6) {
+                if (calls != 12 || state.inspectInt(currentProgram.getRegister("B15").getAddress()) != AF_SP) {
+                    throw new IllegalStateException("Incomplete AF playback loop");
+                }
+                cpu.events.writeTo(result);
+                result.writeBytes(state.inspectConcrete(toAddr(AF_SP + 0xc04), 200));
+                outputNotification(trial, result);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Missing AF playback exit");
+    }
+
+    private void executePlayback(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result rings,
+            C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
+            ByteArrayOutputStream result) throws Exception {
+        var reset = compileLeaf(0x1180af44, 0x1180afb4);
+        var caller = compileAfVoice();
+        var play = compilePlayback(VOICE_PLAY);
+        var idle = compilePlayback(VOICE_IDLE);
+        int[] samples = {-32768, -1, 32767, 0, 1, 2835, -1, -2374, -2, 11, -18293, -1, -1};
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int tx : new int[]{0, 1}) {
+                for (int channel : new int[]{0, 2, 4, 15}) {
+                    // Negative levels select the rejected header and stage 2 controls.
+                    for (int level : new int[]{0, 1, 37, 99, 100, 101, 255, -1, -2}) {
+                        var trial = startVoice(seed, tx, init, rings, task, restore, reset, result);
+                        var state = trial.state;
+                        loadVoiceRoutes(state);
+                        if (level >= 0) {
+                            int base = state.inspectInt(toAddr(CHANNELS + 4 * channel));
+                            for (int i = 0; i < samples.length; i++) {
+                                state.setShort(toAddr(base + 2 * i), (short)samples[i]);
+                            }
+                        }
+                        int cmd = level == -2 ? 0x1000 : 0x2000 | Math.max(level, 0);
+                        feedVoice(trial, cmd | channel << 8);
+                        if (level >= 0) {
+                            // Three sample blocks, then only the first halfword of the fourth.
+                            for (int i = 0; i < 4; i++) playbackBlock(trial, play, result);
+                        }
+                        playbackBlock(trial, idle, result);
+                    }
+                }
+            }
+            for (int blocks : new int[]{0, 1, 5, 11, 12}) {
+                var trial = startVoice(seed, 1, init, rings, task, restore, reset, result);
+                loadVoiceRoutes(trial.state);
+                afPlayback(caller, trial, play, idle, blocks, result);
+            }
+        }
+    }
 
     private void recordVoice(CommandTrial trial, int channel, int blocks, int prior,
             C6000PipelineCompiler.Result parse, C6000PipelineCompiler.Result active,
@@ -1525,9 +1743,9 @@ public class C674xProbe extends GhidraScript {
             int[] samples = {-32768, 0, 32767, 1200 + i};
             samples[i % 4] = -1;
             for (int j = 0; j < samples.length; j++) {
-                state.setShort(toAddr(VOICE_INPUT + 2 * j), (short)samples[j]);
+                state.setShort(toAddr(VOICE_SAMPLES + 2 * j), (short)samples[j]);
             }
-            state.setInt(currentProgram.getRegister("A4").getAddress(), VOICE_INPUT);
+            state.setInt(currentProgram.getRegister("A4").getAddress(), VOICE_SAMPLES);
             runVoiceLeaf(append, state, cpu);
             cpu.events.writeTo(result);
             cpu.events.reset();

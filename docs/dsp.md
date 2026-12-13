@@ -661,7 +661,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
   - **FM** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
   - **CW carrier** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
-- **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). `dsp_dvs_tx_run` (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and `dsp_dvs_rx_run` (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`).
+- **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). `dsp_dvs_tx_run` (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and [`dsp_dvs_rx_run`](#following-dvs-playback-through-the-rx-hook) (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`).
 
 ### Numerical checks against startup data
 
@@ -1296,6 +1296,78 @@ probe checks destination and stack and supplies a fresh link for the next
 call. It calls the helpers directly, not through the audio dispatchers.
 It does not execute float conversion, playback or NOR device behavior.
 
+### Following DVS playback through the RX hook
+
+**Only the first halfword of each four-sample block ends playback.**
+The recording helpers [reserve `0xffff` for padding](#staging-and-stopping-a-dvs-recording).
+In the RX hook, putting that value in position 2, 3 or 4 instead gives
+an ordinary signed sample of −1. The test supplies these out-of-pattern
+values to distinguish a block check from a per-sample check.
+
+The [CPU probe](../tests/ghidra/C674xProbe.java) feeds operation 2
+through UART0. It then calls `0x1180ae68` with A4 pointing to a test
+output buffer. Each call runs both the command parser and the RX
+dispatcher (`0x1180adb8`). The dispatcher uses the table at `0x1181ec20`,
+**not** the adjacent TX table at `0x1181ec0c`.
+
+- With stage 4, the dispatcher tests the first halfword at the current
+  pointer. If it is not `0xffff`, the dispatcher advances the pointer by
+  eight bytes and returns the **old** address. The hook reads the first
+  halfword again and the following three, multiplies each signed value by
+  the binary32 reciprocal of 32,767 and then by the level at `0x11833304`.
+  It writes four floats and returns 1, even at zero level. At unity gain,
+  −32,768 gives a value just below −1; there is no clamp in this hook.
+- A leading `0xffff` **after** a valid start clears the stage, posts
+  channel plus one at `0x1183220e` and clears both slot `0x47` and the
+  cached command. The hook returns 0 without advancing the pointer,
+  reading three more samples or writing output. The next empty UART call
+  sends `c7 22` for channel 2. Only with TX set does it arm the
+  [repeat source](#following-dvs-repeats-from-int5-to-uart0).
+- The same marker **on entry to operation 2** is a header rejection
+  (`c7 42` on channel 2). That leaves stage 0. A separate operation 1
+  control accepts the header and enters stage 2. Both stages take the
+  no-output target and return 0.
+
+**Execution boundary.** The scheduler cannot follow the computed branch
+at `0x1180ade0`. In a disposable import the probe compiles one schedule
+per target with a direct branch and the same five idle cycles, then
+restores the original instruction. On each call it separately executes
+the original branch’s SLEIGH operations with A0 from the issue cycle.
+The result must agree with the scheduled target, which the hook must
+reach. The [independent model](../tools/dsp_voice_model.py) also checks
+the address and value of the table load, every sample access and output
+bit, the return value and the notification state after UART service.
+
+Across channels 0, 2, 4 and 15, two TX flags and two register seeds,
+each of seven levels (0, 1, 37, 99, 100, 101 and 255) gets three audio
+blocks, a terminal marker and an idle call. With both controls that makes
+592 calls and 1,344 output samples. The test supplies the halfwords and
+call order. It does not run stages 1 or 3 through this dispatcher, the
+surrounding AF chain, a NOR device or an actual recording round trip.
+
+#### Where playback replaces AF samples
+
+A [separate caller window](../tests/ghidra/C674xProbe.java) starts at
+`0x11809340` inside `dsp_af_filter_chain_run`. It calls the hook **12 times**
+with consecutive four-float destinations beginning at the supplied stack
+pointer plus `0xc08`. Playback replaces the covered floats. The hook still
+runs after a stop, but leaves the remaining destinations alone. With the
+marker just after the fifth block, for example, the first 20 floats change
+and the last 28 retain their supplied values.
+
+The probe supplies a stack frame, a control word and distinct placeholders
+for all 48 floats plus guards. At each call it runs the RX schedule on the
+same state with the actual argument, checks the return to `0x11809350` and
+resumes the caller through a temporary return stub. It stops before
+`0x11809368`, after the loop branch’s five idle cycles. UART service runs
+**once after the window**, not between blocks.
+
+The five cases per seed supply 0, 1, 5, 11 or 12 playable blocks before the
+marker. Zero rejects the header. With 12 the marker is beyond the last
+call and no completion is posted. Those ten windows add 120 calls and
+232 output samples, bringing the total to **712 calls and 1,576 samples**.
+Neither the preceding AF processing nor the later filtering runs here.
+
 ### Executing CW key transitions
 
 The [same probe](#executing-the-command-table-initializer) also executes
@@ -1431,4 +1503,4 @@ All genuine module state structs, audio/filter buffers, `.cinit`-initialized fil
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
 - **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 94 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
-- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 11 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).
+- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 12 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).
