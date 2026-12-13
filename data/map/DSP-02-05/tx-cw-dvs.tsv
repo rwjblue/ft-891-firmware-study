@@ -17,9 +17,9 @@ address	size	kind	name	evidence	source	note
 0x1180c100		code	dsp_cw_tx_env_init	cpu	tools/check_dsp_execution.py	CW setup clears index and key-down, caches shape and binds the raised cosine. Shapes 1/2/3/4 set N to 2/2/4/6. Supplied 1/N at the division call. Input 999 skips parameter writes.
 0x1180c1d0		code	dsp_cw_tx_key_down	cpu	tools/check_dsp_execution.py	INT5 calls on a falling GP0[9] edge. Attack starts at index 0, substep 0, gain 0. Checked through the final hold with a stable shape.
 0x1180c208		code	dsp_cw_tx_key_up	cpu	tools/check_dsp_execution.py	INT5 calls on a rising GP0[9] edge. Release starts at index 94, substep N, gain 1. Checked through the final hold with a stable shape.
-0x11810f60		code	dsp_tx_eq_coeff_calc	stock-binary	docs/dsp.md	Computes biquad coefficients for one band of the TX 3-band parametric equalizer.
-0x118110b0		code	dsp_tx_eq_band_update	stock-binary	docs/dsp.md	Checks cached TX EQ band parameters (opcodes 0x5c..0x64) and rebuilds coefficients via dsp_tx_eq_coeff_calc on change.
-0x118111c4		code	dsp_tx_eq_init	stock-binary	docs/dsp.md	Initializes all three TX parametric equalizer bands (0x5c, 0x5f, 0x62) on boot and TX/RX switch.
+0x11810f60		code	dsp_tx_eq_coeff_calc	cpu	tools/check_dsp_execution.py	Reads the signed level, frequency and width, then writes two four-float groups. Division and sine operands checked before supplying results.
+0x118110b0		code	dsp_tx_eq_band_update	cpu	tools/check_dsp_execution.py	Compares three halfwords per band. A frequency-only change to zero closes the gate without rebuilding coefficients or clearing history.
+0x118111c4		code	dsp_tx_eq_init	cpu	tools/check_dsp_execution.py	Seeds three TX EQ records with 9999 and closed gates, updates from triplets starting at 0x5c, 0x5f and 0x62, then clears 16 history bytes per band.
 0x11812058		code	dsp_fm_tx_preemph_run	stock-binary	docs/dsp.md	FM TX pre-emphasis / splatter biquad filter and CTCSS subtone mixer (calls dsp_fm_tx_ctcss_gen) inside dsp_tx_baseband_run.
 0x118120cc		code	dsp_tx_mod_fm_run	stock-binary	docs/dsp.md	FM TX phase/frequency modulator NCO reading dsp_reg_fm_tx_dev (opcode 0x58) via dsp_nco_cos_step.
 0x1181226c		code	dsp_tx_mod_fm_init	cpu	tools/check_dsp_execution.py	Mode 6 initializer clears the auxiliary word, 16-bit deviation cache, gain, increment, pre-emphasis history and phase.

@@ -83,7 +83,7 @@ address	size	kind	name	evidence	source	note
 0x11832770	8	ram	dsp_fm_af_stage2_a	stock-binary	docs/dsp.md	FM AF stage 2 1-section biquad denominator coefficients (2 floats) used by dsp_fm_af_process.
 0x11832780	36	ram	dsp_fm_af_stage3_b	stock-binary	docs/dsp.md	FM AF stage 3 3-section biquad numerator coefficients (9 floats) used by dsp_fm_af_process.
 0x118327a8	24	ram	dsp_fm_af_stage3_a	stock-binary	docs/dsp.md	FM AF stage 3 3-section biquad denominator coefficients (6 floats) paired with dsp_fm_af_stage3_b.
-0x118327d0	324	ram	dsp_eq_contour_db_table	stock-binary	docs/dsp.md	81-float amplitude gains for integer dB from -40 to +40 (.cinit 324 B) shared by dsp_contour_coeff_calc and dsp_tx_eq_coeff_calc.
+0x118327d0	324	ram	dsp_eq_contour_db_table	cpu	tools/check_dsp_execution.py	81 binary32 gains. TX EQ reads entry 40 + signed level, including both ends. Contour use remains static.
 0x11832918	48	ram	dsp_scope_biquad0_b	stock-binary	docs/dsp.md	Scope 4-section biquad 0 numerator coefficients (12 floats) used by dsp_scope_gain_update.
 0x11832948	32	ram	dsp_scope_biquad0_a	stock-binary	docs/dsp.md	Scope 4-section biquad 0 denominator coefficients (8 floats) used by dsp_scope_gain_update.
 0x11832968	60	ram	dsp_scope_biquad1_b	stock-binary	docs/dsp.md	Scope 5-section biquad 1 numerator coefficients (15 floats) used by dsp_scope_gain_update.

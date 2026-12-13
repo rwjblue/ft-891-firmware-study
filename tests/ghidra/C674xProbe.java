@@ -213,6 +213,9 @@ public class C674xProbe extends GhidraScript {
         var processor = new ByteArrayOutputStream();
         executeProcessor(processor);
         Files.write(Path.of(args[35]), processor.toByteArray());
+        var txEq = new ByteArrayOutputStream();
+        executeTxEq(restore, txEq);
+        Files.write(Path.of(args[36]), txEq.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -3495,14 +3498,14 @@ public class C674xProbe extends GhidraScript {
     private static final int PROC_INIT = 0x1180a044, PROC_UPDATE = 0x11809e00;
     private static final int PROC_COPY = 0x1180a3ac, PROC_MAIN = 0x1180a544, COMPRESS = 0x1180a0c4;
     private static final int PROC_STATE = 0x11832b58, PROC_GAIN = 0x11832ba8, PROC_LEVEL = 0x118320b8;
-    private static final int PROC_DIV = 0x11816fe0;
+    private static final int TX_DIV = 0x11816fe0;
 
     private C6000PipelineCompiler.Result compileProcessor(int entry) throws Exception {
         if (entry == PROC_INIT) {
             return compileDispatch(entry, new AddressSet(toAddr(entry), toAddr(COMPRESS - 1)), Set.of(PROC_UPDATE));
         }
         if (entry == PROC_UPDATE) {
-            return compileDispatch(entry, new AddressSet(toAddr(entry), toAddr(0x11809f7f)), Set.of(POW10, PROC_DIV));
+            return compileDispatch(entry, new AddressSet(toAddr(entry), toAddr(0x11809f7f)), Set.of(POW10, TX_DIV));
         }
         var body = new AddressSet(toAddr(entry), toAddr(entry == PROC_COPY ? PROC_MAIN - 1 : 0x1180a6d7));
         body.add(toAddr(SAVE), toAddr(SAVE + 19));
@@ -3515,7 +3518,7 @@ public class C674xProbe extends GhidraScript {
         try {
             memory.setInt(at.add(28), 0);
             memory.setInt(at, (5 << 13) | 0x120);
-            return compileDispatch(entry, body, Set.of(POW10, PROC_DIV, COMPRESS));
+            return compileDispatch(entry, body, Set.of(POW10, TX_DIV, COMPRESS));
         } finally {
             memory.setInt(at, saved);
             memory.setInt(at.add(28), header);
@@ -3536,7 +3539,7 @@ public class C674xProbe extends GhidraScript {
         var b4 = currentProgram.getRegister("B4").getAddress();
         float numerator = call == 0 ? level * .12f * .05f : 1f;
         float divisor = call == 2 ? 2f * Short.toUnsignedInt(state.inspectShort(toAddr(PROC_GAIN + 2 * level))) : power;
-        if (call >= links.length || link != links[call] || pc != (call == 0 ? POW10 : PROC_DIV) ||
+        if (call >= links.length || link != links[call] || pc != (call == 0 ? POW10 : TX_DIV) ||
             state.inspectInt(a4) != Float.floatToRawIntBits(numerator) ||
             (call != 0 && state.inspectInt(b4) != Float.floatToRawIntBits(divisor))) {
             throw new IllegalStateException("Unexpected TX processor math call");
@@ -3577,7 +3580,7 @@ public class C674xProbe extends GhidraScript {
                         throw new IllegalStateException("Bad processor cache operands");
                     }
                 }
-            } else if (pc == POW10 || pc == PROC_DIV) {
+            } else if (pc == POW10 || pc == TX_DIV) {
                 if (state.inspectInt(sp) != stack - (wrapper ? 56 : 24)) {
                     throw new IllegalStateException("Bad processor math frame");
                 }
@@ -3657,6 +3660,212 @@ public class C674xProbe extends GhidraScript {
                     if (wrapper) result.writeBytes(state.inspectConcrete(toAddr(TX_FLOATS), 32));
                 }
             }
+        }
+    }
+
+    private static final int EQ_INIT = 0x118111c4, EQ_UPDATE = 0x118110b0, EQ_RUN = 0x118112c4;
+    private static final int EQ_COEFF = 0x11810f60, EQ_SIN = 0x11813960;
+    private static final int EQ_STATE = 0x11832d60, EQ_COMMAND = 0x118320c4, EQ_GAIN = 0x118327d0;
+
+    private C6000PipelineCompiler.Result compileEq(int entry) throws Exception {
+        boolean caller = entry == EQ_RUN;
+        var body = new AddressSet(toAddr(entry), toAddr(caller ? 0x11811397 : EQ_UPDATE - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var lookahead = new AddressSet();
+        if (caller) {
+            body.add(toAddr(SECTION), toAddr(0x11811be3));
+            lookahead.add(toAddr(0x11811398), toAddr(0x118113b3));
+        }
+        // As for the passband, close the graph but execute the real restore separately.
+        var at = toAddr(RESTORE);
+        body.add(at, at.add(3));
+        var memory = currentProgram.getMemory();
+        int saved = memory.getInt(at), header = memory.getInt(at.add(28));
+        try {
+            memory.setInt(at.add(28), 0);
+            memory.setInt(at, (5 << 13) | 0x120);
+            return compileDispatch(entry, body, caller ? Set.of(EQ_UPDATE) : Set.of(TX_DIV, EQ_SIN), lookahead);
+        } finally {
+            memory.setInt(at, saved);
+            memory.setInt(at.add(28), header);
+        }
+    }
+
+    private record EqRuns(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result update,
+            C6000PipelineCompiler.Result coeff, C6000PipelineCompiler.Result caller,
+            C6000PipelineCompiler.Result restore) {}
+
+    private class EqTrial extends InputCpu {
+        final EqRuns runs;
+        final BytesPcodeExecutorState ram;
+        final int seed;
+        int stack;
+
+        EqTrial(EqRuns runs, BytesPcodeExecutorState ram, int seed) throws Exception {
+            super(ram);
+            this.runs = runs;
+            this.ram = ram;
+            this.seed = seed;
+            initAudioFloat(ram);
+            loadCoefficients(ram, EQ_GAIN, 324, 0x11819e68);
+            int fill = seed == 0 ? 0xa5a5a5a5 : seed;
+            for (int a = EQ_STATE - 4; a < EQ_STATE + 220; a += 4) ram.setInt(toAddr(a), fill ^ a);
+            for (int a = TX_FLOATS - 4; a < TX_FLOATS + 36; a += 4) ram.setInt(toAddr(a), fill ^ a);
+        }
+
+        // Omit only the nested save areas, not the caller's two sample blocks.
+        private boolean inFrame(byte[] off, int size, Purpose purpose) {
+            long address = arithmetic.toLong(off, purpose);
+            return address >= stack - (stack == SP ? 88 : 120) && address + size <= stack + 4;
+        }
+
+        @Override
+        protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            if (!inFrame(off, size, Purpose.LOAD)) super.afterLoad(op, space, off, size, data);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            if (!inFrame(off, size, Purpose.STORE)) super.afterStore(op, space, off, size, data);
+        }
+
+        private Address reg(String name) {
+            return currentProgram.getRegister(name).getAddress();
+        }
+
+        private void math(int base, int pc, int call) {
+            int level = ram.inspectShort(toAddr(base + 2));
+            if (level < -40 || level > 40 || call > 2) throw new IllegalStateException("Unexpected EQ setup");
+            float gain = Float.intBitsToFloat(ram.inspectInt(toAddr(EQ_GAIN + 4 * (level + 40))));
+            float freq = Float.intBitsToFloat(ram.inspectInt(toAddr(base + 8)));
+            float width = Float.intBitsToFloat(ram.inspectInt(toAddr(base + 16)));
+            float angle = freq * (float)(2 * Math.PI) * (1f / 12000);
+            float[] supplied = seed == 0 ? new float[]{.375f, .25f, .5f} : new float[]{.125f, .375f, -.25f};
+            float top = call == 1 ? 1 - supplied[0] : angle;
+            float bottom = call == 1 ? 1 + supplied[0] : 2 * width * Math.min(1f, gain);
+            int[] links = {0x11810ff0, 0x11811004, 0x1181100c};
+            if (pc != (call == 2 ? EQ_SIN : TX_DIV) || ram.inspectInt(reg("B3")) != links[call] ||
+                ram.inspectInt(reg("A4")) != Float.floatToRawIntBits(top) ||
+                (call != 2 && ram.inspectInt(reg("B4")) != Float.floatToRawIntBits(bottom))) {
+                throw new IllegalStateException("Unexpected EQ math operands");
+            }
+            events.writeBytes(ram.inspectConcrete(reg("B3"), 4));
+            events.writeBytes(ram.inspectConcrete(reg("A4"), 4));
+            if (call != 2) events.writeBytes(ram.inspectConcrete(reg("B4"), 4));
+            ram.setInt(reg("A4"), Float.floatToRawIntBits(supplied[call]));
+        }
+
+        private void executeEq(int entry, int base) throws Exception {
+            var run = switch (entry) {
+                case EQ_INIT -> runs.init();
+                case EQ_UPDATE -> runs.update();
+                case EQ_COEFF -> runs.coeff();
+                case EQ_RUN -> runs.caller();
+                default -> throw new IllegalStateException("Unexpected EQ entry");
+            };
+            int sp = ram.inspectInt(reg("B15")), link = ram.inspectInt(reg("B3"));
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int calls = 0, idle = 0;
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == EQ_UPDATE && (entry == EQ_INIT || entry == EQ_RUN)) {
+                    if (calls >= 3 || ram.inspectInt(reg("B15")) != sp - (entry == EQ_INIT ? 24 : 56)) {
+                        throw new IllegalStateException("Bad EQ update frame");
+                    }
+                    // Run nested stock schedules on this same state. Only the B3
+                    // return edges are supplied in the enclosing schedule.
+                    for (String name : List.of("B3", "A4", "B4")) events.writeBytes(ram.inspectConcrete(reg(name), 4));
+                    executeEq(EQ_UPDATE, EQ_STATE + 72 * calls++);
+                } else if (pc == EQ_COEFF && entry == EQ_UPDATE) {
+                    if (++calls != 1 || ram.inspectInt(reg("B15")) != sp - 8 || ram.inspectInt(reg("B3")) != 0x11811188 ||
+                        ram.inspectInt(reg("A4")) != base) throw new IllegalStateException("Bad EQ setup frame");
+                    executeEq(EQ_COEFF, base);
+                } else if (pc == TX_DIV || pc == EQ_SIN) {
+                    if (ram.inspectInt(reg("B15")) != sp - 56) throw new IllegalStateException("Bad EQ math frame");
+                    math(base, pc, calls++);
+                } else if (pc == SECTION) {
+                    if (calls != 3 || ram.inspectInt(reg("B15")) != sp - 56) {
+                        throw new IllegalStateException("Bad EQ section frame");
+                    }
+                    int band = switch (ram.inspectInt(reg("B3"))) {
+                        case 0x11811338 -> 0;
+                        case 0x11811368 -> 1;
+                        case 0x11811394 -> 2;
+                        default -> throw new IllegalStateException("Bad EQ section link");
+                    };
+                    int at = EQ_STATE + 72 * band;
+                    checkBiquadArgs(ram, TX_FLOATS, at + 40, at + 60, at + 24, TX_FLOATS, 4);
+                    events.writeBytes(ram.inspectConcrete(reg("B3"), 4));
+                } else if (pc == RESTORE) {
+                    if (calls != 3 || idle != 5 || ram.inspectInt(reg("B15")) != sp - 56 ||
+                        ram.inspectInt(reg("A3")) != (entry == EQ_RUN ? 0x11811398 : EQ_UPDATE)) {
+                        throw new IllegalStateException("Bad EQ epilogue");
+                    }
+                    runRoutine(runs.restore(), ram, this, 0, link, sp);
+                    return;
+                } else if ((entry == EQ_COEFF && pc == EQ_UPDATE) || (entry == EQ_RUN && pc == 0x11811398)) {
+                    idle++;
+                } else if (entry == EQ_RUN && pc > 0x11811398 && pc <= 0x118113b3) {
+                    throw new IllegalStateException("Past EQ caller epilogue");
+                }
+                step(frame, library);
+            }
+            if ((entry != EQ_UPDATE && (entry != EQ_INIT || calls != 3)) || !frame.isBranch() ||
+                ram.inspectInt(reg("B15")) != sp ||
+                ram.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != link) {
+                throw new IllegalStateException("Bad EQ return");
+            }
+        }
+
+        void block(ByteArrayOutputStream result, boolean init, int[] words, int... gates) throws Exception {
+            for (int i = 0; i < 9; i++) ram.setShort(toAddr(EQ_COMMAND + 2 * i), (short)words[i]);
+            for (int i = 0; i < gates.length; i++) ram.setShort(toAddr(EQ_STATE + 72 * i + 20), (short)gates[i]);
+            for (int i = 0; i < 8; i++) {
+                float sample = (i - 3) * (seed == 0 ? .25f : -.125f);
+                ram.setInt(toAddr(TX_FLOATS + 4 * i), Float.floatToRawIntBits(sample));
+            }
+            stack = init ? SP : TX_SP;
+            ram.setInt(reg("B15"), stack);
+            ram.setInt(reg("B3"), init ? RETURN : 0x1180ba40);
+            ram.setInt(reg("A4"), init ? seed : TX_FLOATS);
+            events.reset();
+            executeEq(init ? EQ_INIT : EQ_RUN, EQ_STATE);
+            events.writeTo(result);
+            result.writeBytes(ram.inspectConcrete(toAddr(EQ_STATE - 4), 224));
+            result.writeBytes(ram.inspectConcrete(toAddr(TX_FLOATS - 4), 40));
+        }
+    }
+
+    private void executeTxEq(C6000PipelineCompiler.Result restore, ByteArrayOutputStream result) throws Exception {
+        var coeff = compileEq(EQ_COEFF);
+        var update = compileDispatch(EQ_UPDATE, new AddressSet(toAddr(EQ_UPDATE), toAddr(0x1181118b)), Set.of(EQ_COEFF));
+        var init = compileDispatch(EQ_INIT, new AddressSet(toAddr(EQ_INIT), toAddr(EQ_RUN - 1)), Set.of(EQ_UPDATE));
+        var runs = new EqRuns(init, update, coeff, compileEq(EQ_RUN), restore);
+        int[] sentinel = new int[9], off = new int[9];
+        Arrays.fill(sentinel, 9999);
+        int[] active = {1, -6, 0, 5, 0, 2, 17, 4, 3};
+        int[] changes = {2, -6, 0, 5, 2, 2, 17, 4, 4};
+        int[] skip = {2, -6, 0, 0, 2, 2, 17, 4, 4};
+        int[] limits = {0x8000, -40, 1, 2, -1, 0x8000, 0xffff, 40, 0xffff};
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var trial = new EqTrial(runs, initialState(seed, new AddressSet()), seed);
+            trial.block(result, true, sentinel);
+            trial.block(result, false, sentinel);
+            trial.block(result, true, active);
+            trial.block(result, false, active);
+            trial.block(result, false, active);
+            trial.block(result, false, changes);
+            trial.block(result, false, changes);
+            trial.block(result, false, skip);
+            trial.block(result, false, skip);
+            trial.block(result, false, skip, 0, 2, 0x8000);
+            trial.block(result, false, off);
+            trial.block(result, false, off);
+            trial.block(result, false, limits);
+            trial.block(result, false, limits);
+            trial.block(result, true, sentinel);
+            trial.block(result, true, off);
         }
     }
 
