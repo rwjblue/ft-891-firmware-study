@@ -2,6 +2,11 @@
 /private/
 /work/
 /build/
+/site/node_modules/
+/site/.astro/
+/site/.stage/
+/site/.check/
+/site/dist/
 /sim/web/ft891sim.wasm
 /sim/web/vendor/891flash/
 /sim/web/changelog_index.json
