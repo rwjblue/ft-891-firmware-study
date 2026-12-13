@@ -1,0 +1,3 @@
+section = "Added"
+summary = "After Node tools setup, run `mise exec -- node tools/node/fetch-web-flasher.ts --help` to compare pinned Web Flasher assets with the existing Python task offline."
+mods = []
