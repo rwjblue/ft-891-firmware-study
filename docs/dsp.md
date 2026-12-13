@@ -1196,6 +1196,8 @@ Each status follows `0xc7`. The parser posts channel **plus one** at
 `0x10`, `0x20` and `0x40` families. The stop word supplies the channel,
 even when it differs from the start. In particular, starting channel 1
 with `0x2164` then stopping with `0x0200` gives `c7 22`, not `c7 21`.
+[MAIN checks its own channel and expected reply](main-dsp-protocol.md#dvs-notifications-on-main)
+before latching that status.
 The first replies are the same with TX high or low. Only TX high arms
 repeats in this sequence. After 100 more [INT5 output blocks](#following-dvs-repeats-from-int5-to-uart0)
 there is no reply. After 101 the task repeats the last two eligible

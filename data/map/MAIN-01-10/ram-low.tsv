@@ -28,7 +28,7 @@ address	size	kind	name	evidence	source	note
 0xff203c	1	ram	cat_ai_shadow_flags_3	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 3 (SWR/etc.)
 0xff203d	1	ram	cat_ai_shadow_flags_4	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 4 (scan/TXW/etc.)
 0xff203e	1	ram	cat_ai_shadow_flags_5	stock-binary	docs/cat.md	CAT Auto-Information (AI) cached flag byte 5 (VFO A/B, contour/etc.)
-0xff2041	1	ram	dvs_dsp_ack_flags	stock-binary	docs/main-dsp-protocol.md	DVS playback/record active and DSP ack state flags (bits 0..7)
+0xff2041	1	ram	dvs_dsp_ack_flags	cpu	sim/tests/dvs_receive.c	DVS flags. Bit 4 accepts 0x30 family (clear bit 4 then set 3), else 6 accepts 0x10 (set 2), else 5 accepts 0x40/0x20 (set 1/0).
 0xff2042	1	ram	sidetone_active_flags	stock-binary	docs/main-dsp-protocol.md	Sidetone / beep TPU3 PWM active and source-select flags
 0xff2043	1	ram	beep_playback_flags	stock-binary	docs/main-dsp-protocol.md	Beep sequence stepping, mute, and TX-wait busy flags
 0xff2044	1	ram	sidetone_1750_flags	stock-binary	docs/main-dsp-protocol.md	1750 Hz tone burst sidetone active flags (bits 6..7)
@@ -133,7 +133,7 @@ address	size	kind	name	evidence	source	note
 0xff242c	1	ram	mic_adc_key_debounced	stock-binary	docs/main-controls.md	Debounced microphone resistor-ladder key code read by mic_key_matrix_decode
 0xff242d	1	ram	mic_adc_key_candidate	stock-binary	docs/main-controls.md	Candidate mic ADC key code awaiting 2 consecutive matches
 0xff242e	1	ram	mic_adc_debounce_cnt	stock-binary	docs/main-controls.md	Consecutive-match debounce counter (0..2) in mic_adc_key_scan_tick
-0xff242f	1	ram	keyer_or_dvs_sel_ch	stock-binary	docs/main-dsp-protocol.md	Selected CW memory keyer or DVS voice-memory channel index (0..4)
+0xff242f	1	ram	keyer_or_dvs_sel_ch	cpu	sim/tests/dvs_receive.c	Selected keyer or DVS channel. RXI2 matches the status against this byte ORed with the family. Tested 0..4 and special selector 15.
 0xff2430	1	ram	text_edit_repeat_timer	stock-binary	docs/main-controls.md	40-tick CW text / memory-tag editor auto-repeat timer
 0xff2431	1	ram	adc_fm_sql_noise_raw	stock-binary	docs/main-controls.md	Raw ADC channel sample for FM squelch noise detector
 0xff2432	1	ram	adc_fm_disc_raw	stock-binary	docs/main-controls.md	Raw ADC channel sample for FM discriminator/center-tune window
