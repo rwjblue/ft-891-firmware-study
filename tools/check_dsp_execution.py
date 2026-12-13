@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
+from tools.dsp_agc_model import check_agc
 from tools.dsp_audio_model import check_input, check_switch
 from tools.dsp_baseband_model import check_baseband
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
@@ -480,6 +481,7 @@ def check(image, *, full_spi=False):
         epwm = work / "epwm"
         epwm_output = work / "epwm-output"
         epwm_timebase = work / "epwm-timebase"
+        agc = work / "agc"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -539,6 +541,7 @@ def check(image, *, full_spi=False):
                 epwm,
                 epwm_output,
                 epwm_timebase,
+                agc,
                 "-deleteProject",
             ],
             env=env,
@@ -580,6 +583,7 @@ def check(image, *, full_spi=False):
             epwm,
             epwm_output,
             epwm_timebase,
+            agc,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -626,6 +630,7 @@ def check(image, *, full_spi=False):
         check_epwm(epwm.read_bytes())
         check_epwm_output(epwm_output.read_bytes())
         check_epwm_timebase(epwm_timebase.read_bytes())
+        check_agc(agc.read_bytes())
         check_waves(ramps.read_bytes(), curve)
         return enabled
 
@@ -667,6 +672,10 @@ def main():
     print(
         "DSP 02-05 0x11814ea0: ePWM1 time base matches "
         "(984 helper calls and 8 startup windows, 2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11808194/0x11807884/0x11807a48: RX AGC init, reset and command caches match "
+        "(4 initializations, 8 resets, 36 update prefixes, supplied power results, 2 seeds)"
     )
     mode = "continuous" if args.full_spi else "seeded counters"
     print(

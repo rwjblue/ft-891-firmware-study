@@ -24,7 +24,7 @@ address	size	kind	name	evidence	source	note
 0x11835d80	4	ram	dsp_agc_gain_scale	stock-binary	docs/dsp.md	Float RX AGC gain multiplier shared by dsp_agc_update and dsp_agc_pwm_output (B14 + 0x58).
 0x11835d84	4	ram	dsp_agc_pwm_scale	stock-binary	docs/dsp.md	Float ePWM1 AGC duty-cycle scaling constant read by dsp_agc_pwm_output (B14 + 0x5c).
 0x11835d88	4	ram	dsp_agc_thresh_level	stock-binary	docs/dsp.md	Float RX AGC threshold level read by dsp_agc_update (B14 + 0x60).
-0x11835d8c	2	ram	dsp_agc_mode_index	stock-binary	docs/dsp.md	16-bit RX AGC mode/decay selector written by dsp_agc_update (B14 + 0x64).
+0x11835d8c	2	ram	dsp_agc_atten_copy	cpu	tools/check_dsp_execution.py	On an AGC 0x3d cache miss the update prefix copies the full command halfword here before updating the cache. No mode or decay selection established.
 0x11835d8e	2	ram	dsp_agc_pwm_bits_13_6	cpu	tools/check_dsp_execution.py	Halfword holding bits 13:6 of the limited conversion result. The AGC tail also writes them to dsp_agc_state + 0x2c, the S-meter high-byte source.
 0x11835d90	2	ram	dsp_agc_pwm_bits_15_8	cpu	tools/check_dsp_execution.py	Halfword holding bits 15:8 of the limited conversion result. The AGC tail also writes them to dsp_agc_state + 0x30 and passes them to the CMPB wrapper.
 0x11835d94	4	ram	dsp_agc_pwm_filtered	stock-binary	docs/dsp.md	Float smoothed AGC control value computed in dsp_agc_pwm_output (B14 + 0x6c).
@@ -69,7 +69,7 @@ address	size	kind	name	evidence	source	note
 0x11835e60	2	ram	dsp_spi1_ring_index	cpu	tools/check_dsp_execution.py	Next 32-bit slot in the 16-entry SPI1 ring. Advances modulo 16 on non-scope receives; not reset by dsp_spi1_init.
 0x11835e62	2	ram	dsp_spi1_phase	cpu	tools/check_dsp_execution.py	Bit 1 toggles every 10,001 non-scope receives. The new bit selects GPIO set/clear and whether INT7 averages the ring.
 0x11835e64	2	ram	dsp_spi1_sample_count	cpu	tools/check_dsp_execution.py	Halfword cleared by dsp_spi1_init. Counts through 10,000, then resets as phase bit 1 toggles. The next halfword is untouched.
-0x11835e68	4	ram	dsp_spi1_agc_level_float	cpu	tools/check_dsp_execution.py	Float mean of all 16 ring entries, including the newest. SPI1 setup clears it; INT7 holds it when phase bit 1 is clear or scope is active.
+0x11835e68	4	ram	dsp_spi1_agc_level_float	cpu	tools/check_dsp_execution.py	Float mean of all 16 ring entries, including the newest. SPI1 setup and the in-use AGC reset clear it. INT7 holds it when phase bit 1 is clear or scope is active.
 0x11835e6c	2	ram	dsp_spi1_sample_ready	cpu	tools/check_dsp_execution.py	Set with each mean. Held when averaging stops, cleared by SPI1 setup or an active-scope receive. Zero forces the S-meter low byte to 0xff on update.
 0x11835e6e	2	ram	dsp_rx_demod_am_delay_idx	stock-binary	docs/dsp.md	16-bit AM RX demodulator circular buffer index reset in dsp_rx_demod_am_init and stepped in dsp_rx_demod_am_run (B14 + 0x146).
 0x11835e70	4	ram	dsp_auto_notch_leak_factor	stock-binary	docs/dsp.md	Float Auto Notch (DNF) LMS leakage factor (0x3f7ffff8 or 0x3dcccccd) shared by dsp_auto_notch_adapt/filter/run/update (B14 + 0x148).
