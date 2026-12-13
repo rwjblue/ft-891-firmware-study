@@ -1,7 +1,6 @@
-// One change at a time, applied to a temporary copy of the checked-in pages
-// and freshly rendered guides. A missing search string is a broken fixture.
+// Mutate temporary copies of emitted pages. A missing target is a broken fixture.
 const theme = '<script src="./site_theme.js"></script>';
-const css = '<link rel="stylesheet" href="./style.css" />';
+const css = '<link rel="stylesheet" href="./style.css">';
 
 type Changes = readonly [file: string, original: string, change: string, reason: RegExp][];
 
@@ -19,11 +18,12 @@ export const lexicalErrors: Changes = [
 
 export const driftCases: Changes = [
   ["index.html", '<html lang="en">', '<html lang="en" LANG="en">', /invalid HTML.*duplicate-attribute/],
-  ["index.html", "<!doctype html>", "<!doctype html><!doctype html>", /HTML5 doctype/],
+  ["index.html", "<!DOCTYPE html>", "<!DOCTYPE html><!DOCTYPE html>", /HTML5 doctype/],
   ["index.html", "</head>", "<div></head>", /invalid HTML/],
   ["index.html", theme, '<script src="./site_theme.js"/>', /self-closing script/],
   ["index.html", theme, '<script defer src="./site_theme.js"></script>', /blocking theme script/],
-  ["recovery.html", `${theme}\n  ${css}`, `${css}\n  ${theme}`, /theme before CSS/],
+  ["recovery.html", `${theme}\n\n${css}`, `${css}\n\n${theme}`, /theme before CSS/],
+  ["recovery.html", "<article>", "<article>changed", /guide article/],
   ["recovery.html", "</body>", "<script></script></body>", /guide script/],
   ["how-we-studied-it.html", "</head>", '<base href="./"></head>', /relative URL base/],
   ["index.html", 'id="hero-video"', 'id="missing"', /DOM IDs/],
@@ -56,6 +56,8 @@ export const driftCases: Changes = [
   ["flash.html", "./vendor/891flash/patch.js?ref=", "./vendor/891flash/patch.js?ref=old", /stale import map/],
   ["flash.html", "./flash_ui.js?ref=", "./flash_ui.js?ref=old", /stale module entry/],
   ["flash.html", 'id="panel-verification" data-ref="', 'id="panel-verification" data-ref="old', /engine ref/],
+  ["flash.html", "Flashing firmware carries risk;", "", /Flash risk notice/],
+  ["flash.html", 'id="btn-run-flash" class="btn btn-primary btn-lg" disabled', 'id="btn-run-flash"', /disabled Flash action/],
   ["flash.html", 'id="chk-skip-cat"', 'id="chk-skip-cat" checked', /chk-skip-cat/],
   ["flash.html", 'id="chk-dry-run" autocomplete="off" checked', 'id="chk-dry-run" autocomplete="off"', /chk-dry-run/],
   ["flash.html", 'id="chk-confirm-erase" autocomplete="off" disabled', 'id="chk-confirm-erase"', /chk-confirm-erase/],

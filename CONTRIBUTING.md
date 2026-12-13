@@ -12,29 +12,30 @@ This guide covers developer setup, the `mise` task matrix, public vs. private ar
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (browser tests and Astro), Bun (static guide rendering), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [site build and preview](tests/site.md) and the Node tools below have separate npm installs. Neither is required by `mise run check`.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (browser tests and Astro), Bun (static guide rendering), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [site build](tests/site.md) needs a locked npm install for emitted-page tests. Repeat `npm ci` after changes to `site/package-lock.json`. The separate Node tools below are not required by `mise run check`.
 
 ```sh
 mise trust
 mise install
+mise exec -- npm --prefix site ci --ignore-scripts --no-audit --no-fund
 mise run check
 ```
 
-`mise run check` runs the offline CI job on macOS and Linux (`build-wasm`, Python unit tests + Node.js WASM smoke tests, portable host C tests + `sim/core/` unit tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
+`mise run check` runs the offline CI job on macOS and Linux (`test-site` including WASM and the offline Astro build, Python unit tests + Node.js WASM smoke tests, portable host C tests + `sim/core/` unit tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
 
-For the site, run `mise exec -- npm --prefix site ci --ignore-scripts --no-audit --no-fund` after setup and whenever the site lockfile changes. `mise run sim-web` builds the same verified `site/dist` as Pages. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
+`mise run sim-web` builds the same verified `site/dist` as Pages. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
 
 ### Node tooling comparison
 
-Use the pinned Node 24 from mise. Provision [tools/node](tools/node/package.json) once per lockfile change (network required), then run its offline checks independently of Astro:
+After setup above, provision the [Node tools](tools/node/README.md) once per tools lockfile change. The tests run offline on pinned Node 24; the local compiler only type-checks.
 
 ```sh
-mise exec -- npm --prefix tools/node ci --ignore-scripts --no-audit --no-fund
-mise exec -- npm --prefix tools/node test
-mise exec -- node tools/node/sync-web-modules.ts --check
+mise run setup-node
+mise run test-node
+mise exec -- node tools/node/compare-site-inputs.ts
 ```
 
-Node runs `.ts` directly; the local compiler only type-checks. The tests compare every generated script block with the checked-in HTML and exercise the guide renderer and site theme. To repeat the full CI comparison, run the [offline site build](tests/site.md#site-build), then `mise exec -- node tools/node/compare-site-inputs.ts`. This compares the graphs and guide articles with the data Bun supplied to Astro and checks the complete guide pages byte for byte in a temporary directory. Keep using `mise run sync-web-modules` and `mise run build-web-guides` for edits during this comparison.
+`test-node` builds `site/.check` before testing the emitted pages. The last command compares all five module graphs and three guide articles with the actual inputs Bun supplied to Astro, then checks the output with the independent Node contract. Run it before another build replaces the staging files.
 
 ## Mise tasks and environments
 
@@ -44,8 +45,8 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
-| `mise run check` | default | No | Full CI gate: `build-wasm`, `test`, `test-c`, `test-panel-splash`, Ruff lint/format, `check_public_files.py`. |
-| `mise run test` | default | No | Builds `ft891sim.wasm` (`build-wasm`) and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
+| `mise run check` | default + site dependencies | No | Full CI gate: `test-site`, `test`, `test-c`, `test-panel-splash`, Ruff lint/format, `check_public_files.py`. |
+| `mise run test` | default + site dependencies | No | Builds the offline site including WASM and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
 | `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests plus `sim/core/` unit tests, `libft891sim`, and `h8sx_elf_run`. |
 | `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
 | `mise run test-ghidra` | default | No | Synthetic headless Ghidra smoke tests (TI C674x, H8SX, export, non-returning, inline tables, interactive `apply`). |
@@ -61,12 +62,10 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`sim/tui/ft891_tui.py`) with optional `--patch` stack and persistent `--fram`. |
 | `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`ft891study/scriptsim.py`) against stock or patched images. |
 | `mise run sim-web` | default + site dependencies | Browser-local `.ZIP`/`.bin` | Build and serve `site/dist` on loopback (`http://127.0.0.1:8892/`). `--port` changes the port; `--build` forces WASM and writer refresh. |
-| `mise run test-site` | default + site dependencies | No | Compare the offline Astro build in `site/.check` with the legacy site. `--root` only checks a prepared tree. |
+| `mise run test-site` | default + site dependencies | No | Build and validate all eight offline pages in `site/.check`. `--root` only checks a prepared tree. |
 | `mise run build-site` | default + site dependencies | No | Build and verify `site/dist` with pinned public notes and writer files. Does not deploy. |
 | `mise run fetch-web-flasher` | default | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
-| `mise run build-web-guides` | default | No | Render operator guides from `docs/` into ignored HTML in `sim/web/`. Edit the Markdown, not the generated pages. The site build still generates these for comparison and rollback. |
 | `mise run build-changelog-index` | default | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
-| `mise run sync-web-modules` | default | No | Refresh the five pages’ module URLs and import maps after changing web JS (`--check` verifies without writing). |
 | `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `sim/web/patches/` (`--check` verifies no drift). |
 
 ### Patch building & H8SX differential simulator tasks
@@ -131,7 +130,7 @@ Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --
 
 ### Refreshing the web catalog
 
-After reviewing the public patch bytes, SHA-256 pins, evidence and notes, run **`mise run sync-web-modules`** and commit the changed HTML with the JS. Repeat after resolving conflicts in the web modules or page scripts. Run `mise run check` before pushing. The check rejects stale maps; the refresh never changes an integrity pin. Neither step needs the vendor directory or a radio.
+After reviewing the public patch bytes, SHA-256 pins, evidence and notes, run `mise run check`. The site build generates script URLs and import maps and checks them against the emitted files. Commit changes to modules and [Astro pages](site/src/pages/), not generated HTML. Edit guide text in `docs/`. The offline build never changes an integrity pin or needs the vendor directory or a radio.
 
 Each page maps its direct and indirect imports to `?v=` plus the first 16 hex digits of that module’s SHA-256. The entry script needs its own keyed `src` because import maps don’t rewrite script tags. Keep the same contract for generated pages: serve the map before the entry, preserve the writer’s separate `ref` and check the URLs against the actual files. A bundled patch request uses its **full reviewed digest** as a cache key; verification still hashes the response. Canonical source paths and immutable upstream URLs stay unchanged.
 

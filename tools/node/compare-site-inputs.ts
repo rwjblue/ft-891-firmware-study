@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkSite } from "./site-contract.ts";
 import { buildGuides } from "./build-web-guides.ts";
 import { moduleGraph, pages } from "./sync-web-modules.ts";
 
@@ -14,17 +14,14 @@ if (import.meta.main) {
   assert.equal(JSON.stringify(scripts), readFileSync("site/.stage/scripts.json", "utf8"));
   console.log(`Matched ${Object.keys(scripts).length} staged module graphs byte for byte`);
 
-  // Don't let the comparison overwrite the legacy producer's pages.
-  const output = mkdtempSync(join(tmpdir(), "study-guides-"));
-  try {
-    const articles = buildGuides(output);
-    assert.equal(JSON.stringify(articles), readFileSync("site/.stage/guides.json", "utf8"));
-    for (const { slug } of articles) {
-      const page = `${slug}.html`;
-      assert.deepEqual(readFileSync(join(output, page)), readFileSync(join("sim/web", page)), page);
-    }
-    console.log(`Matched ${articles.length} staged articles and complete legacy pages byte for byte`);
-  } finally {
-    rmSync(output, { recursive: true, force: true });
+  const articles = buildGuides();
+  assert.equal(JSON.stringify(articles), readFileSync("site/.stage/guides.json", "utf8"));
+  for (const { slug, article } of articles) {
+    const page = `${slug}.html`;
+    const html = readFileSync(join("site/.check", page), "utf8");
+    assert.ok(html.includes(`<article>${article}</article>`), page);
   }
+  console.log(`Matched ${articles.length} staged and emitted guide articles byte for byte`);
+  checkSite("site/.check");
+  console.log("Verified the emitted site independently with Node");
 }

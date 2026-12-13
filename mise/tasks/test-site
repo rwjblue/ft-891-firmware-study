@@ -8,5 +8,9 @@ set -euo pipefail
 if [[ $# -gt 0 ]]; then
   exec python -m tests.site_contract "$@"
 fi
-npm --prefix site test
+if [[ ! -f site/node_modules/astro/package.json ]]; then
+  echo 'Missing site dependencies. Run npm --prefix site ci --ignore-scripts --no-audit --no-fund first.' >&2
+  exit 1
+fi
+npm --prefix site --offline test
 exec node site/build.ts --study-only

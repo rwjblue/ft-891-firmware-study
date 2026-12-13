@@ -1,5 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import MarkdownIt from "markdown-it";
 
 // Only publish the operator guides. Technical references stay on GitHub.
@@ -61,57 +60,10 @@ export function renderArticle(markdown: string): string {
   return md.render(markdown);
 }
 
-export function renderGuide(slug: string, markdown: string): string {
-  return guidePage(slug, renderArticle(markdown));
-}
-
-function guidePage(slug: string, article: string): string {
-  if (!Object.hasOwn(guides, slug)) throw new Error(`Unknown guide: ${slug}`);
-  const links = Object.entries(guides).map(([key, label]) =>
-    `<a href="./${key}.html"${key === slug ? ' aria-current="page"' : ''}>${label}</a>`
-  ).join(" ");
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${guides[slug]} — FT-891 Open Firmware</title>
-  <link rel="canonical" href="${site}${slug}.html" />
-  <link rel="icon" href="./favicon.svg" />
-  <meta name="color-scheme" content="light dark" />
-  <script src="./site_theme.js"></script>
-  <link rel="stylesheet" href="./style.css" />
-</head>
-<body>
-  <nav class="site-nav" aria-label="Primary">
-    <div class="nav-inner">
-      <a href="./index.html" class="brand">FT-891 <strong>Open Firmware</strong></a>
-      <div class="nav-links">
-        <a href="./mods.html">Mods</a>
-        <a href="./flash.html">Web Flasher</a>
-        <a href="./decoder.html">Version Decoder</a>
-        <a href="./simulator.html">Simulator</a>
-      </div>
-    </div>
-  </nav>
-  <main class="guide container">
-    <nav aria-label="Guides">${links}</nav>
-    <article>${article}</article>
-    <footer><a href="${repo}docs/${slug}.md">View this guide on GitHub ↗</a></footer>
-  </main>
-</body>
-</html>
-`;
-}
-
-// Both producers consume exactly the same escaped, link-rewritten article.
-export function buildGuides(output = "sim/web") {
+export function buildGuides() {
   return Object.entries(guides).map(([slug, title]) => {
     const source = readFileSync(`docs/${slug}.md`, "utf8");
     const article = renderArticle(source);
-    writeFileSync(join(output, `${slug}.html`), guidePage(slug, article));
     return { slug, title, article };
   });
 }
-
-if (import.meta.main) buildGuides();

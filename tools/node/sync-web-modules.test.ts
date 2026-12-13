@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { hash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -26,8 +25,8 @@ test("moduleScripts reproduces all five blocks exactly; every URL keys its own b
   const catalog = readFileSync(join(web, "catalog.js"), "utf8");
   const ref = catalog.match(/FLASH_891_REF = "([0-9a-f]{40})"/)![1];
   for (const [page, entry] of Object.entries(pages)) {
-    const html = readFileSync(join(web, `${page}.html`), "utf8");
-    const block = html.match(/  <script type="importmap">[^<]*<\/script>\s*<script type="module" [^>]*><\/script>/);
+    const html = readFileSync(new URL(`../../site/.check/${page}.html`, import.meta.url), "utf8");
+    const block = html.match(/<script type="importmap">[^<]*<\/script>\s*<script type="module" [^>]*><\/script>/);
     assert.equal(moduleScripts(web, entry), block?.[0], page);
     const { src, imports } = moduleGraph(web, entry);
     const pin = page === "flash" ? `ref=${ref}&` : "";
@@ -43,6 +42,22 @@ test("moduleScripts reproduces all five blocks exactly; every URL keys its own b
       }
     }
   }
+});
+
+test("recomputing module URLs never reads or rewrites an HTML template", t => {
+  const root = fixture(t);
+  writeFileSync(join(root, "main.js"), 'import "./dep.js";');
+  const dep = join(root, "dep.js");
+  writeFileSync(dep, "");
+  const before = moduleGraph(root, "main");
+  const stale = join(root, "main.html");
+  writeFileSync(stale, "stale");
+  writeFileSync(dep, "export const changed = true;");
+  const after = moduleGraph(root, "main");
+  assert.equal(after.src, before.src);
+  assert.notEqual(after.imports["./dep.js"], before.imports["./dep.js"]);
+  assert.equal(after.imports["./dep.js"], keyed(root, "./dep.js"));
+  assert.equal(readFileSync(stale, "utf8"), "stale");
 });
 
 test("moduleGraph follows imports, re-exports, cycles and dynamic literals without running JS", t => {
@@ -93,27 +108,4 @@ test("moduleGraph rejects invalid modules and unresolved edges", t => {
   assert.throws(() => moduleGraph(root, "main"), /literal import/);
   writeFileSync(file, `export {`);
   assert.throws(() => moduleGraph(root, "main"), SyntaxError);
-});
-
-test("sync-web-modules --check never writes; refresh replaces just the script blocks", t => {
-  const cwd = fixture(t);
-  const root = join(cwd, "sim/web");
-  mkdirSync(root, { recursive: true });
-  const tool = fileURLToPath(new URL("./sync-web-modules.ts", import.meta.url));
-  const run = (...args: string[]) => spawnSync(process.execPath, [tool, ...args], { cwd, encoding: "utf8" });
-  const stale = 'before\n  <script type="importmap">{}</script>\n  <script type="module" src="old"></script>\nafter';
-  for (const [page, entry] of Object.entries(pages)) {
-    writeFileSync(join(root, `${entry}.js`), "");
-    writeFileSync(join(root, `${page}.html`), stale);
-  }
-  assert.match(run("--unknown").stderr, /usage/);
-  assert.equal(run("--check").status, 1);
-  for (const page of Object.keys(pages)) assert.equal(readFileSync(join(root, `${page}.html`), "utf8"), stale);
-  assert.equal(run().status, 0);
-  assert.equal(run("--check").status, 0);
-  for (const [page, entry] of Object.entries(pages)) {
-    assert.equal(readFileSync(join(root, `${page}.html`), "utf8"), `before\n${moduleScripts(root, entry)}\nafter`);
-  }
-  writeFileSync(join(root, "index.html"), stale + stale);
-  assert.match(run().stderr, /expected one import map/);
 });

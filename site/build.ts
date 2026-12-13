@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { assets, checkDirectory, checkInputs, clean, compareAssets, copyFiles, fallbacks } from "./stage.ts";
+import { assets, checkDirectory, checkInputs, clean, compareAssets, copyFiles } from "./stage.ts";
 
 const { values } = parseArgs({ options: {
   "study-only": { type: "boolean" },
@@ -56,12 +56,15 @@ function build(notes?: string) {
   run("bun", "site/prepare.mjs");
 
   const check = ["-m", "tests.site_contract", ...source, "--root"];
-  const manifest = execFileSync("python", [...check, web, "--manifest"], { encoding: "utf8" });
-  const paths = assets(manifest, Boolean(notes));
+  // Stage the contract's positive list. The source tree is no longer a site.
+  const names = execFileSync("python", ["-c",
+    "from tests.site_contract import asset_paths; import sys; print(*sorted(asset_paths(sys.argv[1] == 'full')), sep='\\n')",
+    notes ? "full" : "offline",
+  ], { encoding: "utf8" });
+  const paths = assets(names);
   copyFiles(web, `${stage}/public`, paths);
-  run("npm", "--prefix", "site", "run", "build");
+  run("npm", "--prefix", "site", "--offline", "run", "build");
   checkInputs(output);
-  copyFiles(web, output, fallbacks);
   run("python", ...check, output);
   compareAssets(web, output, paths);
   renameSync(output, target);

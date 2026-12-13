@@ -11,31 +11,29 @@ function fixture(t: TestContext) {
   const source = join(root, "web");
   const out = join(root, "output");
   mkdirSync(source);
-  writeFileSync(join(source, "index.html"), "legacy");
+  writeFileSync(join(source, "index.html"), "not an asset");
+  writeFileSync(join(source, "home.js"), "module");
   writeFileSync(join(source, "unexpected.txt"), "ignore me");
   return { source, out };
 }
 
 test("stage contract files plus generated metadata, not arbitrary paths", () => {
-  const digest = "0".repeat(64);
-  const line = `${digest}  patches/one.patch.json`;
-  const offline = ["patches/one.patch.json", "changelog_index.json"];
-  assert.deepEqual(assets(line + "\n", false), offline);
-  assert.deepEqual(assets(line, true), [...offline, "vendor/891flash/meta.json"]);
-  for (const name of ["../local.js", "a/../../b.js", "/outside.png", "flash.html"]) {
-    assert.throws(() => assets(`${digest}  ${name}`, false), /Invalid asset/);
+  const names = ["patches/one.patch.json", "changelog_index.json", "vendor/891flash/meta.json"];
+  assert.deepEqual(assets(names.join("\n") + "\n"), names);
+  for (const name of ["", "../local.js", "a/../../b.js", "/outside.png", "flash.html"]) {
+    assert.throws(() => assets(name), /Invalid asset/);
   }
 });
 
 test("copy only named files, reject missing files, collisions and byte drift", t => {
   const { source, out } = fixture(t);
-  const files = ["index.html"];
+  const files = ["home.js"];
   copyFiles(source, out, files);
   compareAssets(source, out, files);
   assert.deepEqual(readdirSync(out), files);
   assert.throws(() => copyFiles(source, out, ["missing.js"]), /ENOENT/);
   assert.throws(() => copyFiles(source, out, files), /EEXIST/);
-  writeFileSync(join(out, "index.html"), "changed");
+  writeFileSync(join(out, "home.js"), "changed");
   assert.throws(() => compareAssets(source, out, files), /Changed asset/);
   clean(out);
   clean(out);

@@ -17,6 +17,7 @@ from tools.sync_web_patches import BUNDLED_PATCH_IDS
 
 REPO = Path(__file__).resolve().parents[1]
 WEB = REPO / "sim/web"
+OFFLINE = REPO / "site/.check"
 SITE = "https://ft891.n1rwj.com/"
 ENTRIES = {
     "index.html": "home.js",
@@ -27,7 +28,7 @@ ENTRIES = {
 }
 GUIDES = {"recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"}
 ROUTES = ENTRIES.keys() | GUIDES
-# Today Pages publishes these three source files too. Don't expand this to a glob.
+# Preserve these three historically published source files. Don't expand this to a glob.
 COMPATIBILITY = {"build_wasm.sh", "wasm_api.c", "test_wasm.mjs"}
 ASSETS = {
     "style.css",
@@ -98,15 +99,17 @@ def check_writer(root, pin):
     return hashes
 
 
+def asset_paths(full):
+    paths = ASSETS | {INDEX}
+    if full:
+        paths.update(VENDOR + name for name in load_manifest()["files_sha256"])
+        paths.add(VENDOR + "meta.json")
+    return paths
+
+
 def check_assets(root, published_patches, pin):
-    expected = ASSETS | ROUTES | {INDEX}
+    expected = asset_paths(bool(published_patches)) | ROUTES
     actual = inventory(root)
-    vendor = {VENDOR + name for name in [*pin["files_sha256"], "meta.json"]}
-    if published_patches:
-        expected |= vendor
-    elif root.resolve() == WEB.resolve():
-        # An offline run must not depend on a developer's cached writer.
-        actual -= vendor
     require(
         actual == expected,
         f"missing {sorted(expected - actual)}, extra {sorted(actual - expected)}",
@@ -136,15 +139,15 @@ def check_assets(root, published_patches, pin):
     return hashes
 
 
-def reference_pages(root):
-    # Re-render guides and scan the candidate's actual modules in memory.
-    # Don't use copied HTML as its own oracle, or execute candidate scripts.
+def generated_inputs(root):
+    # Re-render articles and scan the candidate's actual modules in memory.
+    # Never use the emitted HTML as its own oracle or execute its scripts.
     result = subprocess.run(
         [
             "bun",
             "-e",
             """
-          import { guides, renderGuide } from './tools/build_web_guides.mjs';
+          import { guides, renderArticle } from './tools/build_web_guides.mjs';
           import { moduleScripts } from './tools/sync_web_modules.mjs';
           const [, root, entries] = process.argv;
           const scripts = {};
@@ -153,7 +156,7 @@ def reference_pages(root):
           }
           const pages = {};
           for (const slug of Object.keys(guides)) {
-            pages[slug + '.html'] = renderGuide(slug, await Bun.file(`docs/${slug}.md`).text());
+            pages[slug + '.html'] = renderArticle(await Bun.file(`docs/${slug}.md`).text());
           }
           console.log(JSON.stringify({pages, scripts}));
         """,
@@ -167,8 +170,7 @@ def reference_pages(root):
     )
     data = json.loads(result.stdout)
     require(data["pages"].keys() == GUIDES, "unexpected guide routes")
-    pages = data["pages"] | {name: (WEB / name).read_text() for name in ENTRIES}
-    return pages, data["scripts"]
+    return data["pages"], data["scripts"]
 
 
 class Document(HTMLParser):
@@ -216,7 +218,7 @@ class Document(HTMLParser):
 
 
 def semantics(node, literal=False):
-    """Compare the two builds, ignoring comments, indentation and attribute order."""
+    """Compare markup ignoring comments, indentation and attribute order."""
     literal = literal or node.tag in ("pre", "textarea")
     yield node.tag, node.attrib
     if node.get("type") == "importmap":
@@ -239,12 +241,17 @@ def check_scripts(page, doc, root, generated):
     )
     styles = doc.findall('head/link[@rel="stylesheet"]')
     head = list(doc.find("head"))
+    query = {
+        "mods.html": "?ui=274",
+        "flash.html": "?ui=274",
+        "decoder.html": "?ui=274",
+        "simulator.html": "?ui=275",
+    }.get(page, "")
     require(
         styles
-        # Some routes key CSS separately. The semantic comparison checks the exact query.
-        and urlsplit(styles[-1].get("href", "")).path == "./style.css"
+        and styles[-1].get("href") == "./style.css" + query
         and head.index(theme) < head.index(styles[0]),
-        "theme before CSS",
+        "expected theme before CSS and exact stylesheet URL",
     )
     if page in GUIDES:
         require(scripts == [theme], "guide script")
@@ -429,10 +436,21 @@ def check_controls(page, doc, ref):
             doc.find('.//*[@id="panel-verification"]').get("data-ref") == ref,
             "engine ref",
         )
+        require(
+            doc.find('body//button[@id="btn-run-flash"][@disabled]') is not None,
+            "disabled Flash action",
+        )
+        require(
+            "Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand."
+            in " ".join(" ".join(doc.find("body/footer").itertext()).split()),
+            "Flash risk notice",
+        )
         for name in ("chk-dry-run", "chk-skip-cat", "chk-confirm-erase"):
             box = doc.find(f'.//*[@id="{name}"]')
             require(
-                ("checked" in box.attrib) == (name == "chk-dry-run")
+                box.tag == "input"
+                and box.get("type") == "checkbox"
+                and ("checked" in box.attrib) == (name == "chk-dry-run")
                 and box.get("autocomplete") == "off"
                 and "disabled" in box.attrib,
                 name,
@@ -451,10 +469,31 @@ def parse_page(name, html):
         raise ValueError(f"{name}: invalid HTML ({exc})") from exc
 
 
+def check_guide(name, doc, article):
+    main = doc.find("body/main[@class='guide container']")
+    require(main is not None, "guide container")
+    links = main.findall("nav[@aria-label='Guides']/a")
+    require(
+        {a.get("href") for a in links} == {"./" + page for page in GUIDES},
+        "guide links",
+    )
+    source = (
+        "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/"
+        + Path(name).stem
+        + ".md"
+    )
+    require(main.find(f"footer/a[@href='{source}']") is not None, "guide source")
+    articles = main.findall("article")
+    require(len(articles) == 1, "one guide article")
+    expected = parse_page(name, f"<!doctype html><article>{article}</article>")
+    for before, after in zip_longest(semantics(expected), semantics(articles[0])):
+        require(before == after, f"guide article: expected {before!r}, got {after!r}")
+
+
 def check_site(root, published_patches=None):
     pin = load_manifest()
     hashes = check_assets(root, published_patches, pin)
-    reference, generated = reference_pages(root)
+    articles, generated = generated_inputs(root)
     pages = {
         name: parse_page(name, (root / name).read_text()) for name in sorted(ROUTES)
     }
@@ -464,10 +503,8 @@ def check_site(root, published_patches=None):
             check_links(name, pages)
             check_controls(name, page, pin["ref"])
             check_scripts(name, page, root, generated)
-            before = parse_page(name, reference[name])
-            for expected, got in zip_longest(semantics(before), semantics(page)):
-                if expected != got:
-                    raise ValueError(f"expected {expected!r}, got {got!r}")
+            if name in GUIDES:
+                check_guide(name, page, articles[name])
         except (ValueError, KeyError, AttributeError, TypeError) as exc:
             raise ValueError(f"{name}: {exc}") from exc
     return hashes
@@ -478,8 +515,8 @@ def main():
     parser.add_argument(
         "--root",
         type=Path,
-        default=WEB,
-        help="prepared document root (default sim/web)",
+        default=OFFLINE,
+        help="prepared document root (default site/.check)",
     )
     parser.add_argument(
         "--published-patches",
