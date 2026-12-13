@@ -260,10 +260,10 @@ class Recording:
         self.address += 32
         access(events, STORE | (STATE + 12), self.address)
 
-    def append(self, block):
+    def append(self, block, *, source=VOICE_SAMPLES):
         events = bytearray()
         for i, sample in enumerate(block):
-            access(events, VOICE_SAMPLES + 2 * i, sample, 2)
+            access(events, source + 2 * i, sample, 2)
             pos = len(self.samples)
             access(events, STATE + 32, pos)
             self.samples.append(-2 if sample == -1 else sample)
@@ -315,6 +315,92 @@ def recording_trials():
 
 def check_recordings(actual):
     _check(actual, recording_trials, "DVS recording")
+
+
+TX_ROUTES = 0x1181EC0C
+TX_TARGETS = (0x1180AD4C, 0x1180AD48, 0x1180AD40, 0x1180AD36, 0x1180AD4C)
+TX_SP = 0x11835D20 - 384
+TX_FLOATS, TX_SHORTS = TX_SP + 264, TX_SP - 64
+
+
+def tx_samples(block):
+    """Binary32 multiply, truncate toward zero, then store the low halfword."""
+    if len(block) != 4:
+        raise ValueError("expected four DVS samples")
+    result = []
+    for sample in block:
+        word = int(f32(f32(sample) * 32767))
+        result.append((word + 32768) % 65536 - 32768)
+    return result
+
+
+def tx_hook(voice, recording, command, block, *, header=0xFFFF, poll=None):
+    """One baseband call after supplying the four floats and slot 0x47."""
+    events = voice.events
+    # DP followed by A15:A14, B13:B12, A13:A12, B11:B10, A11:A10 and B3:B2.
+    frame = [(TX_SP, 4, 0x11835D28)]
+    for i, low in enumerate((0xAE, 0xBC, 0xAC, 0xBA, 0xAA, 0xB2), 1):
+        high = 0x1180BA50 if i == 6 else low + 1
+        frame.append((TX_SP - 8 * i, 8, high << 32 | low))
+    for addr, size, value in frame:
+        access(events, STORE | addr, value, size)
+    voice.parse(command, header)
+    samples = tx_samples(block)
+    data = struct.pack("<4f", *block)
+    for i, sample in enumerate(samples):
+        # Two unaligned doubleword loads appear as byte reads. The second
+        # follows the first halfword store, before the second store.
+        if i < 2:
+            for j in range(i * 8, i * 8 + 8):
+                access(events, TX_FLOATS + j, data[j], 1)
+        access(events, STORE | (TX_SHORTS + 2 * i), sample, 2)
+    stage = voice.stage
+    voice.read(16, stage)
+    if stage == 5:
+        voice.stage = 0
+        voice.write(16, 0)
+    else:
+        access(events, TX_ROUTES + 4 * stage, TX_TARGETS[stage])
+        if stage == 1:
+            events += erase_step(recording.address, 0, 7, recording.channel, poll)
+        if stage == 2:
+            writes, _ = recording.append(samples, source=TX_SHORTS)
+            events += writes
+        if stage == 3:
+            events += recording.flush()
+            voice.stage = 0
+    for addr, size, value in reversed(frame):
+        access(events, addr, value, size)
+    voice.events = bytearray()
+    return events
+
+
+def tx_voice_trials():
+    blocks = (
+        (-1, 0, 1, -1.5 / 32767),
+        (0.5, -0.5, 0.25, -0.25),
+        (-0.5 / 32767, -1 / 32767, -2 / 32767, 1.5 / 32767),
+        (1.25, -1.25, 2, -2),
+        (0.3, -0.7, -1.5 / 32767, -1),
+    )
+    for level in (0, 37, 100, 255):
+        voice, rec = Voice(), Recording(2)
+        for block in blocks:
+            yield tx_hook(voice, rec, 0x1200 | level, block)
+        yield tx_hook(voice, rec, 0x0300, blocks[1])
+        yield tx_hook(voice, rec, 0x0300, blocks[2])
+    voice, rec = Voice(), Recording(2)
+    yield tx_hook(voice, rec, 0x3200, blocks[0])
+    yield tx_hook(voice, rec, 0x3200, blocks[1], poll=0xFFFE)
+    for command in (0x2264, 0x1100):
+        yield tx_hook(Voice(), Recording(2), command, blocks[0], header=0x5252)
+    voice = Voice()
+    voice.stage = 5
+    yield tx_hook(voice, Recording(2), 0, blocks[0])
+
+
+def check_tx_voice(actual):
+    _check(actual, tx_voice_trials, "DVS TX hook")
 
 
 RX_ROUTES, RX_PLAY, RX_IDLE = 0x1181EC20, 0x1180ADF6, 0x1180AE60

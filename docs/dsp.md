@@ -858,7 +858,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
   - **FM** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
   - **CW carrier** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
-- **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). `dsp_dvs_tx_run` (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and [`dsp_dvs_rx_run`](#following-dvs-playback-through-the-rx-hook) (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`).
+- **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). [`dsp_dvs_tx_run`](#from-four-tx-floats-to-a-dvs-recording) (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and [`dsp_dvs_rx_run`](#following-dvs-playback-through-the-rx-hook) (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`).
 
 ### Numerical checks against startup data
 
@@ -1539,6 +1539,54 @@ The parser and append helper can reuse B3 after taking their return; the
 probe checks destination and stack and supplies a fresh link for the next
 call. It calls the helpers directly, not through the audio dispatchers.
 It does not execute float conversion, playback or NOR device behavior.
+
+### From four TX floats to a DVS recording
+
+**The TX hook converts four samples even when it won’t record them.**
+The [CPU probe](../tests/ghidra/C674xProbe.java) starts at `0x1180ba48`
+with four supplied floats in the [first baseband block](#from-32-tx-samples-to-four)
+(stack offset 264). The caller passes that address to `0x1180ad50`.
+After parsing slot `0x47`, the hook multiplies each float by **32,767**
+in binary32, calls `c6xabi_fixfi` (`0x11816e00`) and stores the low
+halfword of the integer on its own stack. The command level changes
+[playback](#following-dvs-playback-through-the-rx-hook), but levels 0,
+37, 100 and 255 give identical recording samples here.
+
+- `−1.0` gives `−32767`, not the `0xffff` marker. `−0.5` gives `−16383`
+  (truncation toward zero). With an input of `−1.5 / 32767`, the stack
+  **does** hold `0xffff`. Only the [append helper](#staging-and-stopping-a-dvs-recording)
+  replaces it with `0xfffe` in the recording buffer.
+- The halfword store does not saturate. With the deliberately out-of-range
+  inputs `+2.0` and `−2.0`, the stored signed values are `−2` and `+2`.
+  This does not establish which amplitudes reach the hook on a radio.
+
+The dispatcher at `0x1180ad00` reads the stage at `0x11833310`. Only
+stage 2 consumes the four new halfwords.
+
+| Stage | Target from `0x1181ec0c` | Checked action |
+| --- | --- | --- |
+| 0 or 4 | `0x1180ad4c` | Return without a helper, including during playback. |
+| 1 | `0x1180ad48` | Call `0x1180ac34` to issue an erase request, then on another call poll a supplied `0xfffe`. |
+| 2 | `0x1180ad40` | Call `0x1180ab28` five times across five blocks: one full group and four more samples. |
+| 3 | `0x1180ad36` | Call `0x1180aa78` to pad and flush that partial group on stop. The next call sees stage 0. |
+
+A rejected recording header also gives stage 0. A separate control
+injects stage 5 with an unchanged command: no table read, just a stage
+clear. The isolated dispatch schedule allows two idle advances after
+return for that pending store.
+
+**Execution boundary.** The probe supplies the caller frame, floats,
+command words, headers and poll value. It splits the caller, hook,
+dispatch and register restore at call boundaries on shared state because
+the scheduler cannot nest these calls. The real handlers run inside the
+dispatch schedule. As on RX, the probe specializes the computed branch
+in a disposable import, restores it and checks the original branch with
+live A0 on the sixth visit to `0x1180ad28` (the first five are idle).
+It verifies target reach, helper links, stack guards and the return to
+`0x1180ba50`. Across two register seeds, all 66 calls and 264 conversion
+operands are checked, with every memory access compared in order to the
+[model](../tools/dsp_voice_model.py). This window does not run the earlier
+baseband filters, UART service, a NOR device or a live TX path.
 
 ### Following DVS playback through the RX hook
 

@@ -33,6 +33,7 @@ from tools.dsp_voice_model import (
     check_erase,
     check_playback,
     check_recordings,
+    check_tx_voice,
     check_voice,
 )
 from tools.dsp_wave_model import check_waves, cosine_table
@@ -482,6 +483,7 @@ def check(image, *, full_spi=False):
         epwm_output = work / "epwm-output"
         epwm_timebase = work / "epwm-timebase"
         agc = work / "agc"
+        tx_voice = work / "tx-voice"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -542,6 +544,7 @@ def check(image, *, full_spi=False):
                 epwm_output,
                 epwm_timebase,
                 agc,
+                tx_voice,
                 "-deleteProject",
             ],
             env=env,
@@ -584,6 +587,7 @@ def check(image, *, full_spi=False):
             epwm_output,
             epwm_timebase,
             agc,
+            tx_voice,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -625,6 +629,7 @@ def check(image, *, full_spi=False):
         check_rx_resets(rx_resets.read_bytes())
         check_erase(erases.read_bytes())
         check_recordings(recordings.read_bytes())
+        check_tx_voice(tx_voice.read_bytes())
         check_playback(playback.read_bytes())
         check_notches(notches.read_bytes())
         check_epwm(epwm.read_bytes())
@@ -729,6 +734,10 @@ def main():
     print(
         "DSP 02-05 0x1180ab28 and 0x1180aa78: DVS staging and stop replies match "
         "(832 four-sample blocks, 192 final transfers)"
+    )
+    print(
+        "DSP 02-05 0x1180ad50 and 0x1180ad00: DVS TX conversion and dispatch match "
+        "(66 calls, 264 conversions, stages 0–4 and invalid stage 5)"
     )
     print(
         "DSP 02-05 0x1180ae68: DVS playback matches with checked branch targets "
