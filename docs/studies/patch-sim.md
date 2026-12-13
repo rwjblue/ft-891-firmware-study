@@ -16,4 +16,4 @@ flash addresses. You can also run a synthetic image without firmware.
 - **Engine & CLI:** [`ft891study/patchsim.py`](../../ft891study/patchsim.py), [`mise/tasks/test-patch-sim`](../../mise/tasks/test-patch-sim), [`tests/h8/patch_sim/README.md`](../../tests/h8/patch_sim/README.md).
 - `mise run test-patch-sim --synthetic` runs three `patch.toml` patches and one `.patch.json` overlay together on the built-in `h8sx_elf_run` simulator.
 - **Offline CI coverage:** [`tests/test_patch_sim.py`](../../tests/test_patch_sim.py) (`mise run check`) verifies `patch.toml` and `.patch.json` parsing, `expect`-byte mismatch rejection, `requires`/`conflicts`, RAM/FRAM allocation overlap rejection, mixed flash overlap & non-erased byte rejection, and stub protection.
-- **Hardware status:** `bench = 0` (simulated only).
+- **[Patched radio](../bench-2026-12-12.md):** The operator tested specific features in a paired MAIN + PANEL build, not this synthetic stack or every patch combination. The model above was tested in simulation.

@@ -23,4 +23,4 @@ This study documents and differentially verifies the cross-board wire contract f
 - **Host C model:** [`c/panel_frame20.h`](../../c/panel_frame20.h), [`c/panel_frame20.c`](../../c/panel_frame20.c), [`tests/panel_frame20_test.c`](../../tests/panel_frame20_test.c) (`mise run test-c`).
 - **H8SX differential suite:** [`tests/h8/panel_frame20/README.md`](../../tests/h8/panel_frame20/README.md), [`ft891study/panelframe20sim.py`](../../ft891study/panelframe20sim.py) — **96 MAIN + 48 PANEL = 144** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` and `AH065_P_V0101.bin` in `h8sx_elf_run`.
 - **Offline CI coverage:** [`tests/test_panel_frame20_sim.py`](../../tests/test_panel_frame20_sim.py) (`mise run check`).
-- **Hardware status:** `bench = 0` (simulated only).
+- **[Patched radio](../bench-2026-12-12.md):** The voltage and dual TX meter displays worked. No wire capture identifies individual payload fields. The model above was tested in simulation.

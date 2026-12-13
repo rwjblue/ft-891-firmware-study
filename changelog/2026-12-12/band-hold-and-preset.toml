@@ -1,4 +1,4 @@
 section = "Fixed"
-summary = "Band Up/Down 1.1 restores MODE SELECT on a long BAND press without stepping on release. Simulator only; hardware retest pending. The radio-tested preset excludes it. Existing codes still decode the same way."
+summary = "Band Up/Down 1.1 restores MODE SELECT on a long BAND press without stepping on release. A later radio test confirmed MODE SELECT opened. The exact file was not recorded, so the individually tested preset still excludes it. Existing codes still decode the same way."
 mods = ["bandupdown"]
 links = ["https://github.com/rwjblue/891flash/pull/1"]

@@ -2,7 +2,7 @@
   "id": "softkey-pages",
   "name": "FT-891 Soft-Key Paging ([F]+[CLAR])",
   "version": "0.3",
-  "note": "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Tap a key twice in Menu browse to assign a numbered item after checking the destination. Hold still binds a shared Shift favorite with menu-favorites. Stores six independent menu overrides in 0x5b80..0x5b97. Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "note": "Toggles [A]/[B]/[C] between two independent soft-key pages (6 quick-access soft keys total) when pressing [F]+[CLAR] on the operating screen, leaving plain [CLAR] untouched for RIT/XIT. Persists both pages in external FRAM (0x5807..0x580e) and syncs stock FRAM (0x16e, 0x170). Tap a key twice in Menu browse to assign a numbered item after checking the destination. Hold still binds a shared Shift favorite with menu-favorites. Stores six independent menu overrides in 0x5b80..0x5b97. Shows P1/P2 in a free RX status slot and the inverted destination over CLAR during Shift. Requires patches/key-bus and conflicts semantically with upstream ft891_modekeys. Simulator-tested; on one FT-891, the page indicator worked, P2 returned after restart and one plain P1 key took a numbered assignment (0CC-000QC7, exact files unknown; see docs/bench-2026-12-12.md).",
   "requires": [
     "key-bus"
   ],

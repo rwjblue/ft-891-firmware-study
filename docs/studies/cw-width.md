@@ -56,7 +56,7 @@ codes plus four out-of-range CAT numbers with NAR both ways. CAT numbers start a
 
 ## Receive-only bench card — still open
 
-The [2026-12-12 patched MAIN trial](../bench-2026-12-12.md) checked CW settings across **band** changes and a restart. It did not test this stock **mode** change or measure audio.
+On [one patched FT-891](../bench-2026-12-12.md), the initial MAIN-only test checked **band** changes and a restart. With MAIN and PANEL patched, the same-band **mode** test showed 300 Hz in CW, WIDTH inactive in SSB and 300 Hz again in CW. That confirms the displayed value on this radio, not the received audio or the result with stock firmware.
 
 **Have a stock FT-891 on your desk?** You can help answer the open hardware question in about two minutes with **zero transmitting, zero firmware changes, and zero resets**:
 

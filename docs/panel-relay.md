@@ -1,7 +1,9 @@
 # Why PANEL short replies work but the erase map can stop
 
 **The experimental hosted browser uses short replies for PANEL.** This is
-a change in verification policy, not a relay fix or a hardware result.
+a change in verification policy, not a relay fix. An operator [reported a
+successful MAIN + PANEL installation](bench-2026-12-12.md), not a full
+readback, measured checksum or proof of which relay was running.
 A native inquiry received a correct prefix, not a complete map. A rate
 mismatch can produce that symptom in MAIN's actual polling code. Neither a
 fixed 32-byte limit nor the physical cause has been established. Full
@@ -187,7 +189,7 @@ This was not a capture of the inter-board wire.
 `4C03R5F61653R` identifies a boot product, **not a board or individual
 radio**. The physical entry and cabling matter. Never select MAIN as a
 workaround for a PANEL stop. No PANEL sum, readback or
-firmware transfer was observed. Increasing a host timeout cannot recreate
+firmware transfer was observed during these inquiries. Increasing a host timeout cannot recreate
 bytes already dropped upstream.
 
 ## What the three implementations require

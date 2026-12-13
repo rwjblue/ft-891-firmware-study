@@ -72,4 +72,8 @@ This confirms the exact stock fallback condition needed by `ft-891-patches#3`: a
 
 ## What this does not prove
 
+The [paired radio test](../bench-2026-12-12.md) used MULTI to adjust HF
+power through Menu Favorites. Idle MULTI was not in that recipe. Its
+programmable CW SPEED binding is a separate receive-side feature.
+
 This harness isolates the routing and dispatch decision tree by stubbing the 35 external helpers and the 18 downstream parameter-adjustment handler bodies (`0x00c150`–`0x00c7de`), and does not test on physical hardware (`bench = 0`).

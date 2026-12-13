@@ -129,7 +129,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 
 | Feature / Study | Board | Original C source | Installed vs. stock bytes | Simulation proof | Hardware bench status |
 | --- | --- | --- | --- | --- | --- |
-| **Voltmeter display** | PANEL 01-01 | [`c/voltmeter_display.c`](../c/voltmeter_display.c) | 206 C bytes + 36 B upstream font + 12 B asm entry (254 B total, byte-identical to community patch) | Host exhaustive (65,536 pairs) + H8 sim at release address | Untested here (community mod exists in `891flash`) |
+| **Voltmeter display** | PANEL 01-01 | [`c/voltmeter_display.c`](../c/voltmeter_display.c) | 206 C bytes + 36 B upstream font + 12 B asm entry (254 B total, byte-identical to community patch) | Host exhaustive (65,536 pairs) + H8 sim at release address | [Community display observed](bench-2026-12-12.md); study build not tested on hardware |
 | **CW WIDTH model** | MAIN 01-10 | [`c/cw_width.c`](../c/cw_width.c) | Not installed (behavioral model only) | 20,480 selector + 16,384 request-decision H8 comparisons | Untested on hardware |
 | **Front-panel key dispatcher model** | MAIN 01-10 | [`c/key_dispatch.c`](../c/key_dispatch.c) | Not installed (behavioral model only) | 1,091 differential H8SX stock-binary vectors (11 RAM bytes + ordered 14-callee trace) | Untested on hardware |
 | **MULTI knob router & idle classifier** | MAIN 01-10 | [`c/multi_knob.c`](../c/multi_knob.c) | Not installed (behavioral model only) | 1,063 differential H8SX stock-binary vectors (33 RAM bytes + steps + ordered callee/45-way switch trace) | Untested on hardware |
@@ -146,9 +146,9 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 
 ## Open bench questions (how FT-891 owners can help)
 
-[First physical MAIN trial, 2026-12-12](bench-2026-12-12.md): Shift preview, a numbered favorite, page changes and CW band recall were observed on one patched build. MULTI was inconclusive and the original BAND patch lost MODE SELECT. This does not verify any stock map row, complete patch, recovery path or combination.
+[December 12 radio tests](bench-2026-12-12.md): The MAIN-only trial found a BAND hold regression. On a later MAIN + PANEL installation, MODE SELECT worked again, CW returned to 300 Hz on screen, and the operator used both meters, Shift favorites and both soft-key pages. Menu 14-01 showed all six Quick Dial choices. These observations do not qualify individual patch files, the C models above, stock map rows or recovery.
 
-See the full staged [Hardware bench verification playbook](bench-playbook.md) (tracked in [#102](https://github.com/rwjblue/ft-891-firmware-study/issues/102)) for the zero-flash stock baseline, `891flash` recovery check, incremental patch bench order, and `bench` evidence promotion workflow. No firmware modification is needed for our highest-value hardware question:
+See the full staged [Hardware bench verification playbook](bench-playbook.md) for the zero-flash stock baseline, `891flash` recovery check, incremental patch bench order, and `bench` evidence promotion workflow. No firmware modification is needed for our highest-value hardware question:
 
 1. **CW WIDTH across a mode change (receive-only, stock firmware):** Does changing `CW → SSB → CW` on the same band and VFO keep both the displayed CW WIDTH number *and* the actual received audio passband? Follow the 2-minute [receive-only bench card](studies/cw-width.md#receive-only-bench-card--still-open) and share your observations in a GitHub issue.
 2. **PANEL startup display (requires hardware recovery plan — not yet tested):** See [Before any hardware testing](studies/panel-splash.md#before-any-hardware-testing--untested-on-a-radio) for what physical observations would be required before considering any custom PANEL build verified on a radio.

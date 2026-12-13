@@ -73,7 +73,9 @@ Never switch writers to retry an unresolved operation.
 
 A [buffered MAIN relay prototype](https://github.com/rwjblue/ft-891-firmware-study/issues/215#issuecomment-7659801137)
 passed the map and full byte comparison with synthetic traffic in simulation.
-It hasn’t shipped. Full PANEL verification on hardware remains open in
+New modified MAIN images include a [buffered relay](panel-relay-build.md).
+A [reported paired install](bench-2026-12-12.md) is not a recovery test.
+Full PANEL verification on hardware remains open in
 [#215](https://github.com/rwjblue/ft-891-firmware-study/issues/215).
 
 ## Evidence for the update paths
