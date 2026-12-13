@@ -85,7 +85,9 @@ address	size	kind	name	evidence	source	note
 0x11833314	4	ram	dsp_dvs_erase_index	cpu	tools/check_dsp_execution.py	Operation 3 starts at zero. A supplied ready result increments this word except at the final index.
 0x11833318	4	ram	dsp_dvs_erase_phase	cpu	tools/check_dsp_execution.py	Zero issues the request and sets 1. Remains 1 while polling and on final completion. Advancing to a new address clears it.
 0x1183331c	4	ram	dsp_dvs_limit	cpu	tools/check_dsp_execution.py	Inclusive last index for operation 3. Ordinary limit 7 covers eight addresses. Special channel 15 uses 39 and covers forty.
-0x11833328	32	ram	dsp_dvs_flash_io_buf	stock-binary	docs/dsp.md	32-byte DVS NOR flash read/write staging buffer used by dsp_dvs_flash_read and dsp_dvs_flash_write.
+0x11833320	4	ram	dsp_dvs_sample_count	cpu	tools/check_dsp_execution.py	Recording fill count. Append increments the word per sample and resets it at 16. Flush reads just the low halfword and does not reset the count.
+0x11833324	4	ram	dsp_dvs_group_count	cpu	tools/check_dsp_execution.py	Operation 1 clears this word. Append counts full 16-sample transfers toward the stop limit. Flush does not increment it.
+0x11833328	32	ram	dsp_dvs_flash_io_buf	cpu	tools/check_dsp_execution.py	Sixteen recording samples. Append fills four positions per call. The final transfer pads unused positions with 0xffff.
 0x11833348	64	ram	dsp_spi1_sample_ring	cpu	tools/check_dsp_execution.py	Sixteen SPIBUF words shifted right by two, newest stored before INT7 reads the complete ring as eight pairs.
 0x118333b8	24	ram	dsp_rx_demod_am_state	stock-binary	docs/dsp.md	24-byte AM RX demodulator state zeroed in dsp_rx_demod_am_init.
 0x118333d0	16	ram	dsp_tx_mod_ssb_state	cpu	tools/check_dsp_execution.py	SSB TX modulator working state. Initializer clears the first eight bytes before the sine phase store and the last eight after it.

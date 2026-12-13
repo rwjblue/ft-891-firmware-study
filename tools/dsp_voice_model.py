@@ -1,4 +1,4 @@
-"""DSP 02-05: predict DVS command and erase accesses, not NOR behavior."""
+"""DSP 02-05: predict DVS commands, erase and recording accesses, not NOR behavior."""
 
 from tools.dsp_audio_model import STORE, access, f32
 from tools.dsp_output_model import notification, output_blocks
@@ -211,6 +211,103 @@ def erase_trials():
                     else:
                         yield events + silent
             yield silent  # second empty service, no repeat source armed
+
+
+VOICE_INPUT, BUFFER = 0x11825EA0, STATE + 40
+GROUP_LIMIT = 15_000
+
+
+class Recording:
+    """Four supplied halfwords per append. No device, timing or readback."""
+
+    def __init__(self, channel, groups=0):
+        self.channel = channel
+        self.address = FIRST + (0 if channel == 15 else channel * 0x80000)
+        self.samples = []
+        self.groups = groups
+
+    def transfer(self, events, *, final):
+        addr = self.address
+        access(events, STORE | 0x60000AAA, 0xAA, 2)
+        access(events, STORE | 0x60000555, 0x55, 2)
+        for value in (0x25, 15):
+            access(events, STATE + 12, addr)
+            access(events, STORE | addr, value, 2)
+        for i in range(16):
+            sample = self.samples[i] if i < len(self.samples) else 0xFFFF
+            access(events, BUFFER + 2 * i, sample, 2)
+            access(events, STATE + 12, addr)
+            access(events, STORE | (addr + 2 * i), sample, 2)
+        access(events, STATE + 12, addr)
+        if not final:
+            access(events, DEFAULT + 4, GROUP_LIMIT)
+        access(events, STORE | addr, 0x29, 2)
+        if not final:
+            access(events, STATE + 36, self.groups)
+        access(events, STATE + 12, addr)
+        if final:
+            access(events, STORE | (STATE + 16), 0, 2)
+        else:
+            self.groups += 1
+            access(events, STORE | (STATE + 36), self.groups)
+        self.address += 32
+        access(events, STORE | (STATE + 12), self.address)
+
+    def append(self, block):
+        events = bytearray()
+        for i, sample in enumerate(block):
+            access(events, VOICE_INPUT + 2 * i, sample, 2)
+            pos = len(self.samples)
+            access(events, STATE + 32, pos)
+            self.samples.append(-2 if sample == -1 else sample)
+            access(events, STORE | (BUFFER + 2 * pos), self.samples[-1], 2)
+            access(events, STORE | (STATE + 32), pos + 1)
+        access(events, STATE + 32, len(self.samples))
+        if len(self.samples) < 16:
+            return events, None
+        access(events, STORE | (STATE + 32), 0)
+        self.transfer(events, final=False)
+        self.samples.clear()
+        if self.groups < GROUP_LIMIT:
+            return events, None
+        access(events, STATE + 8, self.channel, 2)
+        access(events, STORE | (STATE + 16), 3, 2)
+        access(events, STORE | 0x1183221C, self.channel + 1, 2)
+        return events, 0x10 + self.channel
+
+    def flush(self):
+        events = bytearray()
+        access(events, STATE + 32, len(self.samples), 2)
+        # Padding does not increment the fill counter in memory.
+        for i in range(len(self.samples), 16):
+            access(events, STORE | (BUFFER + 2 * i), 0xFFFF, 2)
+        self.transfer(events, final=True)
+        return events
+
+
+def recording_trials():
+    silent = notification(0, (), sources=(0, 0))
+    cases = [(n, 0) for n in range(9)] + [(8, 14998), (4, 14999), (4, 15000)]
+    for tx in (False, True):
+        for channel in (0, 2, 4, 15):
+            for blocks, prior in cases:
+                voice = Voice()
+                voice.parse(0x1000 | channel << 8, 0xFFFF)
+                yield voice.query() + silent
+                rec = Recording(channel, prior)
+                for i in range(blocks):
+                    block = [-32768, 0, 32767, 1200 + i]
+                    block[i % 4] = -1
+                    events, status = rec.append(block)
+                    yield events + voice.service(status, tx)
+                if not prior:
+                    status = voice.parse(0x0300, None)
+                    yield voice.query() + voice.service(status, tx)
+                yield rec.flush() + silent
+
+
+def check_recordings(actual):
+    _check(actual, recording_trials, "DVS recording")
 
 
 def _check(actual, trials, name):
