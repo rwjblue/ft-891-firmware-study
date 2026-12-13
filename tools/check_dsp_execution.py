@@ -21,6 +21,7 @@ from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
+from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
 from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_spi_model import check_spi
@@ -474,6 +475,7 @@ def check(image, *, full_spi=False):
         erases = work / "erases"
         recordings = work / "recordings"
         playback = work / "playback"
+        notches = work / "notches"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -529,6 +531,7 @@ def check(image, *, full_spi=False):
                 erases,
                 recordings,
                 playback,
+                notches,
                 "-deleteProject",
             ],
             env=env,
@@ -566,6 +569,7 @@ def check(image, *, full_spi=False):
             erases,
             recordings,
             playback,
+            notches,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -608,6 +612,7 @@ def check(image, *, full_spi=False):
         check_erase(erases.read_bytes())
         check_recordings(recordings.read_bytes())
         check_playback(playback.read_bytes())
+        check_notches(notches.read_bytes())
         check_waves(ramps.read_bytes(), curve)
         return enabled
 
@@ -694,6 +699,10 @@ def main():
     print(
         "DSP 02-05 0x1180ae68: DVS playback matches with checked branch targets "
         "(712 calls including 10 AF windows, 1,576 output samples)"
+    )
+    print(
+        "DSP 02-05 0x11807240, 0x1180b694 and 0x1180ca2c: notch resets match "
+        "(120 calls, IF updates return immediately); 0x1180afc4: 1,200 IF update windows match"
     )
     print(
         "DSP 02-05 0x11803a0c and 0x1180e500: RX IF and scope resets match (24 calls)"

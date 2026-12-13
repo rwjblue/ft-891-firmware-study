@@ -1,8 +1,8 @@
 address	size	kind	name	evidence	source	note
 0x11820000	8192	ram	dsp_auto_notch_work_buf	stock-binary	docs/dsp.md	2048-float Auto Notch (DNF) working buffer (0x11820000..0x11821fff; +0x1c used by dsp_auto_notch_adapt).
-0x11822000	3612	ram	dsp_auto_notch_bank0	stock-binary	docs/dsp.md	Auto Notch (DNF) primary 0xe1c-byte state/filter bank zeroed by dsp_memset in dsp_auto_notch_init.
-0x11822e1c	3612	ram	dsp_auto_notch_bank1	stock-binary	docs/dsp.md	Auto Notch (DNF) secondary 0xe1c-byte state/filter bank zeroed by dsp_memset in dsp_auto_notch_init.
-0x11823c38	64	ram	dsp_auto_notch_adapt_head	stock-binary	docs/dsp.md	64-byte Auto Notch (DNF) LMS adaptation header zeroed in dsp_auto_notch_init ahead of delay ring.
+0x11822000	3612	ram	dsp_auto_notch_bank0	cpu	tools/check_dsp_execution.py	First DNF bank. Init clears 3612 bytes and writes zero again at +0xe14.
+0x11822e1c	3612	ram	dsp_auto_notch_bank1	cpu	tools/check_dsp_execution.py	Second DNF bank. Init clears 3612 bytes then writes binary32 one at +0xe14.
+0x11823c38	64	ram	dsp_auto_notch_adapt_head	cpu	tools/check_dsp_execution.py	Eight doubleword zero stores in DNF init, ending just before the delay ring.
 0x11823c78	8192	ram	dsp_auto_notch_delay_ring	stock-binary	docs/dsp.md	2048-float Auto Notch (DNF) circular delay line indexed by dsp_auto_notch_ring_idx (& 0x7ff).
 0x11825c78	14	ram	dsp_tx_rx_switch_state	cpu	tools/check_dsp_execution.py	First halfword is the mode latch for reset dispatch (zero RX, nonzero TX), distinct from the previous GPIO sample at +8. Each call clears +2 and mirrors the current TX flag at +4.
 0x11825c7e	2	ram	dsp_tx_rx_recheck	cpu	tools/check_dsp_execution.py	Nonzero forces a mode latch comparison even with no change in GPIO0/1 bit 28. Cleared on every check. Producer not established.
@@ -59,15 +59,15 @@ address	size	kind	name	evidence	source	note
 0x11832228	8	ram	dsp_tx_baseband_dc_state	cpu	tools/check_dsp_execution.py	Previous input then output of the TX DC blocker. The AF resampler reset clears both words between staging index stores.
 0x11832230	256	ram	dsp_tx_baseband_buf_a	cpu	tools/check_dsp_execution.py	64-float TX baseband working buffer A. Baseband init interleaves its 32 doubleword clears with those of the following ring.
 0x11832330	256	ram	dsp_tx_baseband_ring_buf	cpu	tools/check_dsp_execution.py	64-float TX baseband ring. Baseband init clears all 256 bytes in groups of four doublewords in order 1, 2, 0, 3.
-0x11832430	232	ram	dsp_manual_notch_bank0	stock-binary	docs/dsp.md	Primary 0xe8-byte IF Manual Notch biquad bank zeroed by dsp_memset in dsp_manual_notch_init.
-0x11832518	232	ram	dsp_manual_notch_bank1	stock-binary	docs/dsp.md	Secondary 0xe8-byte IF Manual Notch biquad bank zeroed by dsp_memset in dsp_manual_notch_init.
+0x11832430	232	ram	dsp_manual_notch_bank0	cpu	tools/check_dsp_execution.py	IF notch bank 0. Both banks cleared in init. Update window caches shift, command, scaled frequency and mode in the newly selected bank.
+0x11832518	232	ram	dsp_manual_notch_bank1	cpu	tools/check_dsp_execution.py	IF notch bank 1. Update window chooses this bank when the incoming selector is 0.
 0x11832600	208	ram	dsp_rx_demod_fm_state_buf	stock-binary	docs/dsp.md	208-byte FM quadrature discriminator delay and biquad history zeroed in dsp_rx_demod_fm_init.
 0x118329d0	2	ram	dsp_scope_state_hdr	cpu	tools/check_dsp_execution.py	First halfword of the 104 bytes cleared by scope init. The preceding 40 coefficient bytes stay intact.
 0x118329d4	100	ram	dsp_scope_filter_state	cpu	tools/check_dsp_execution.py	Final 100 bytes of the scope clear, including output sample 0x11832a26. The following 108 coefficient bytes stay intact.
 0x11832a26	2	ram	dsp_scope_output_sample	cpu	tools/check_dsp_execution.py	Scope init clears this halfword. With scope active the sample helper copies it; with GP0[9] high INT5 sign-extends, shifts by eight and repeats it in the first slot.
 0x11832b8c	28	ram	dsp_tx_proc_compress_hist	stock-binary	docs/dsp.md	28-byte TX speech-processor compression history immediately following dsp_tx_proc_state.
-0x11832c78	116	ram	dsp_af_manual_notch_bank0	stock-binary	docs/dsp.md	Primary 0x74-byte AM/FM baseband manual notch bank zeroed by dsp_memset in dsp_af_manual_notch_init.
-0x11832cec	116	ram	dsp_af_manual_notch_bank1	stock-binary	docs/dsp.md	Secondary 0x74-byte AM/FM baseband manual notch bank zeroed by dsp_memset in dsp_af_manual_notch_init.
+0x11832c78	116	ram	dsp_af_manual_notch_bank0	cpu	tools/check_dsp_execution.py	First AF manual notch bank. Init clears 116 bytes then sets the first halfword to 999.
+0x11832cec	116	ram	dsp_af_manual_notch_bank1	cpu	tools/check_dsp_execution.py	Second AF manual notch bank. Same clear and sentinel as bank 0.
 0x11832d60	216	ram	dsp_tx_eq_state	stock-binary	docs/dsp.md	216-byte 3-band TX parametric EQ state and biquad history initialized in dsp_tx_eq_init.
 0x11832eb0	36	ram	dsp_cw_zerobeat_state	stock-binary	docs/dsp.md	0x24-byte CW zero-beat FFT control struct zeroed by dsp_memset in dsp_cw_zerobeat_init.
 0x11832ed8	48	ram	dsp_cw_zerobeat_biquad_hist	stock-binary	docs/dsp.md	48-byte CW zero-beat 6-section biquad history zeroed in dsp_cw_zerobeat_init and stepped in dsp_cw_zerobeat_fft_run.

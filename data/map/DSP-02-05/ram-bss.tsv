@@ -60,9 +60,9 @@ address	size	kind	name	evidence	source	note
 0x11835e28	4	ram	dsp_rx_demod_fm_prev_q	stock-binary	docs/dsp.md	Previous Q sample float (initialized to 0.0f in dsp_rx_demod_fm_init) for FM discriminator (B14 + 0x100).
 0x11835e2c	4	ram	dsp_rx_demod_fm_dev_scale	stock-binary	docs/dsp.md	Float FM discriminator deviation gain (2.4f wide / 4.8f narrow from dsp_reg_fm_narrow) set in dsp_rx_demod_fm_init (B14 + 0x104).
 0x11835e30	4	ram	dsp_rx_demod_fm_dc_state	stock-binary	docs/dsp.md	Float FM discriminator output smoothing/DC state reset in dsp_rx_demod_fm_init and updated in dsp_rx_demod_fm_run (B14 + 0x108).
-0x11835e34	4	ram	dsp_manual_notch_bank_idx	stock-binary	docs/dsp.md	Active IF manual-notch double-buffer bank index (0/1, toggled via ^ 1 in dsp_manual_notch_update; B14 + 0x10c).
-0x11835e38	4	ram	dsp_manual_notch_xfade_cnt	stock-binary	docs/dsp.md	IF manual-notch crossfade sample counter (0..0xb40, stepped by 0x20 per frame in dsp_manual_notch_run; B14 + 0x110).
-0x11835e3c	4	ram	dsp_manual_notch_xfade_gain	stock-binary	docs/dsp.md	Float IF manual-notch crossfade blend factor updated in dsp_manual_notch_run (B14 + 0x114).
+0x11835e34	2	ram	dsp_manual_notch_bank_idx	cpu	tools/check_dsp_execution.py	IF manual notch bank selector. Halfword cleared in init; update window flips bit 0. Adjacent two bytes untouched.
+0x11835e38	4	ram	dsp_manual_notch_xfade_cnt	cpu	tools/check_dsp_execution.py	IF manual notch crossfade counter. Init and update window clear this word. Static: stepped by 32 per frame in dsp_manual_notch_run.
+0x11835e3c	4	ram	dsp_manual_notch_xfade_gain	cpu	tools/check_dsp_execution.py	IF manual notch crossfade blend factor. Init and update window clear all four bytes.
 0x11835e40	4	ram	dsp_manual_notch_q_wide	stock-binary	docs/dsp.md	Float IF manual-notch primary Q/bandwidth parameter read in dsp_manual_notch_update (B14 + 0x118).
 0x11835e44	4	ram	dsp_manual_notch_q_narrow	stock-binary	docs/dsp.md	Float IF manual-notch secondary Q/bandwidth parameter read in dsp_manual_notch_update (B14 + 0x11c).
 0x11835e5c	4	ram	dsp_spi1_last	cpu	tools/check_dsp_execution.py	INTVEC1 shifted right by one. An active-scope receive replaces it with the full SPIBUF word.
@@ -73,9 +73,9 @@ address	size	kind	name	evidence	source	note
 0x11835e6c	2	ram	dsp_spi1_sample_ready	cpu	tools/check_dsp_execution.py	Set with each mean. Held when averaging stops, cleared by SPI1 setup or an active-scope receive. Zero forces the S-meter low byte to 0xff on update.
 0x11835e6e	2	ram	dsp_rx_demod_am_delay_idx	stock-binary	docs/dsp.md	16-bit AM RX demodulator circular buffer index reset in dsp_rx_demod_am_init and stepped in dsp_rx_demod_am_run (B14 + 0x146).
 0x11835e70	4	ram	dsp_auto_notch_leak_factor	stock-binary	docs/dsp.md	Float Auto Notch (DNF) LMS leakage factor (0x3f7ffff8 or 0x3dcccccd) shared by dsp_auto_notch_adapt/filter/run/update (B14 + 0x148).
-0x11835e74	2	ram	dsp_auto_notch_frame_cnt	stock-binary	docs/dsp.md	16-bit Auto Notch (DNF) adaptation frame counter incremented in dsp_auto_notch_run (B14 + 0x14c).
-0x11835e76	2	ram	dsp_auto_notch_adapt_flag	stock-binary	docs/dsp.md	16-bit Auto Notch (DNF) adaptation state flag used across dsp_auto_notch_* (B14 + 0x14e).
-0x11835e78	4	ram	dsp_auto_notch_step_mu	stock-binary	docs/dsp.md	Float Auto Notch (DNF) normalized LMS step-size/power accumulator updated in dsp_auto_notch_run (B14 + 0x150).
+0x11835e74	2	ram	dsp_auto_notch_frame_cnt	cpu	tools/check_dsp_execution.py	Auto Notch frame counter. Init clears this halfword after the flag and step word.
+0x11835e76	2	ram	dsp_auto_notch_adapt_flag	cpu	tools/check_dsp_execution.py	Auto Notch adaptation flag. Init clears this halfword before the step word.
+0x11835e78	4	ram	dsp_auto_notch_step_mu	cpu	tools/check_dsp_execution.py	Auto Notch step accumulator. Init clears this word between the two halfword stores.
 0x11835e7c	4	ram	dsp_auto_notch_ring_idx	stock-binary	docs/dsp.md	2048-sample Auto Notch (DNF) circular delay-line index (& 0x7ff) into 0x11823c78 in dsp_auto_notch_run (B14 + 0x154).
 0x11835e80	2	ram	dsp_tx_mod_cw_cached_shift	cpu	tools/check_dsp_execution.py	CW cached shift, signed halfword copied from the supplied command even for zero. No store to the next halfword (B14 + 0x158).
 0x11835e84	4	ram	dsp_tx_mod_cw_carrier_hz	cpu	tools/check_dsp_execution.py	CW floating-point carrier offset: ten times the signed shift, without the SSB fallback (B14 + 0x15c).
@@ -87,9 +87,9 @@ address	size	kind	name	evidence	source	note
 0x11835e9a	2	ram	dsp_af_delay_ring_wr_idx	cpu	tools/check_dsp_execution.py	Last halfword cleared by delay reset. Static: write index into 0x1182a8a0 in dsp_tx_baseband_run (B14 + 0x172).
 0x11835e9c	2	ram	dsp_af_delay_ring_rd_idx	cpu	tools/check_dsp_execution.py	Delay reset clears this after count. Static: read index into 0x1182a8a0 in dsp_af_filter_chain_run (B14 + 0x174).
 0x11835e9e	2	ram	dsp_af_delay_ring_count	cpu	tools/check_dsp_execution.py	First halfword cleared after the 512-word ring. Static: occupancy shared by TX baseband and RX AF, watermark 0x60 (B14 + 0x176).
-0x11835ea0	4	ram	dsp_af_manual_notch_bank_idx	stock-binary	docs/dsp.md	Active bank selector for the AM/FM baseband manual notch (0x11832c78) in dsp_af_manual_notch_init/run (B14 + 0x178).
-0x11835ea4	4	ram	dsp_af_manual_notch_xfade_cur	stock-binary	docs/dsp.md	Float current crossfade gain in dsp_af_manual_notch_run (B14 + 0x17c).
-0x11835ea8	4	ram	dsp_af_manual_notch_xfade_prev	stock-binary	docs/dsp.md	Float previous crossfade gain in dsp_af_manual_notch_run (B14 + 0x180).
+0x11835ea0	2	ram	dsp_af_manual_notch_bank_idx	cpu	tools/check_dsp_execution.py	AF manual notch bank selector. Init writes a zero halfword and leaves the following two bytes alone.
+0x11835ea4	4	ram	dsp_af_manual_notch_xfade_cur	cpu	tools/check_dsp_execution.py	Float current AF notch crossfade gain. Init clears this full word.
+0x11835ea8	4	ram	dsp_af_manual_notch_xfade_prev	cpu	tools/check_dsp_execution.py	Float previous AF notch crossfade gain. Init clears this full word.
 0x11835eac	4	ram	dsp_af_fir_tx_handle	cpu	tools/check_dsp_execution.py	First 71-tap dsp_fir_init result: TX descriptor 0x1183141c. Static: stepped by dsp_tx_baseband_run (B14 + 0x184).
 0x11835eb0	4	ram	dsp_af_fir_rx_handle	cpu	tools/check_dsp_execution.py	Second 71-tap dsp_fir_init result: RX descriptor 0x1183142c. Static: stepped by dsp_af_filter_chain_run (B14 + 0x188).
 0x11835eb4	2	ram	dsp_af_fir_ring_wr_idx	cpu	tools/check_dsp_execution.py	Cleared after the staging ring, before scratch. Static: write index into 0x11831440 in dsp_tx_baseband_run (B14 + 0x18c).
