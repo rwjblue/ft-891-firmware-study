@@ -204,6 +204,34 @@ addr = 0xff2b2c
 equals = 0x53 # S in SAVED
 
 [[step]]
+label = "move two rows from HF PWR to 50M AM PWR"
+action = "turn_multi"
+detents = 2
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8cd6
+equals = 0x88
+
+[[step]]
+label = "assign 16-05 to plain P1 C"
+action = "key_tap"
+key = "C"
+hold_ms = 100
+settle_ms = 350
+
+[[step]]
+action = "key_tap"
+key = "C"
+hold_ms = 100
+settle_ms = 250
+
+[[step]]
 label = "exit menu cleanly with [F] tap"
 action = "key_tap"
 key = "F"
@@ -262,6 +290,68 @@ hold_ms = 80
 settle_ms = 200
 
 [[step]]
+label = "plain C recalls 50M AM PWR while receiving HF SSB"
+action = "key_tap"
+key = "C"
+hold_ms = 100
+settle_ms = 220
+
+[[step]]
+label = "16-05 stays on RX"
+action = "assert_main_ram"
+addr = 0xff2023
+mask = 8
+equals = 0
+
+[[step]]
+label = "M in 50M, not HF AM"
+action = "assert_panel_ram"
+addr = 0xff29d9
+equals = 0x4d
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8dd0
+equals = 25
+
+[[step]]
+action = "turn_multi"
+detents = -1
+step_ms = 50
+
+[[step]]
+action = "step_ms"
+ms = 200
+
+[[step]]
+label = "one click changes only the named AM setting"
+action = "assert_main_ram"
+addr = 0xff8dd0
+equals = 24
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff8dcd
+equals = 25
+
+[[step]]
+label = "4 in 24W"
+action = "assert_panel_ram"
+addr = 0xff29e6
+equals = 0x34
+
+[[step]]
+action = "assert_panel_ram"
+addr = 0xff29e7
+equals = 0x57 # W
+
+[[step]]
+action = "key_tap"
+key = "MULTI"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
 label = "Shift A still opens KEYER TYPE"
 action = "key_chord"
 held_key = "F"
@@ -271,10 +361,10 @@ chord_ms = 120
 settle_ms = 200
 
 [[step]]
-label = "Shift A leaves the Menu cursor on the plain A assignment"
+label = "Shift A leaves the Menu cursor on the plain C assignment"
 action = "assert_main_ram"
 addr = 0xff8cd6
-equals = 0x86
+equals = 0x88
 
 [[step]]
 label = "ELEKEY-B before turning"

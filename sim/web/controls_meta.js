@@ -106,6 +106,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
       const parts = [];
       if (hasMenuFav) parts.push(`[F]+[${letter}] defaults to ${favLabel} (${favDesc}).`);
       if (hasMenuFav) {
+        if (controlId === "b") parts.push("Rebind to any power setting (16-01 through 16-06). Check the name before turning.");
         if (controlId === "c") parts.push("SSB BFO is global, not per VFO.");
         parts.push("On RX, release F and check the value. Turn MULTI to adjust and save.");
       }

@@ -1,4 +1,4 @@
 # Public patch notes verified with mise run sync-web-patches --check.
 # Refresh with the bundle, not per note. See docs/build-version-spec.md.
-revision = "37ba264210821e6060a5a4b61baf3367a199a969"
-bundle_sha256 = "01728ed33828b0c1164272e76be652e5f3f01da9aba48359ae5ed3499f014549"
+revision = "422e1e2a6b36d5d7ab1da395b912feadad68bf8d"
+bundle_sha256 = "b824133c890132a090afd922097c2a606a63adc402621e765bc7eae7da526d75"
