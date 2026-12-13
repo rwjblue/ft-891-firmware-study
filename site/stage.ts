@@ -4,11 +4,8 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-// Delete one line when the corresponding Astro page lands. Copy *after* Astro
-// with EXCL: a second producer (even a dynamic route) must fail, not win.
-export const fallbacks = [
-  "flash.html",
-];
+// All pages now render in Astro. Keep the fallback step until cutover.
+export const fallbacks: string[] = [];
 
 export function checkDirectory(path: string) {
   if (!lstatSync(path).isDirectory()) throw new Error(`Not a directory: ${path}`);

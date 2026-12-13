@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Render Web Flasher in the parallel Astro build. It now generates all eight pages without copying any legacy HTML."
+mods = []

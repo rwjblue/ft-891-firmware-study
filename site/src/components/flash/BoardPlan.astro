@@ -1,0 +1,215 @@
+---
+import scripts from "../../../.stage/scripts.json";
+
+// Stamp the HTML at build time. The controller checks it against the loaded module and metadata.
+const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref");
+---
+<section id="connect-card" class="panel flash-section flash-board-hero flash-console-card">
+  <div class="flash-section-head">
+    <div>
+      <h2>3. Review the board plan</h2>
+      <p class="small muted flash-sub-tight">
+        Select one board at a time. Progress covers this tab only.
+        <span id="panel-continuation" class="hidden">Continuing on PANEL? Compare both SHA-256 hashes with your saved pair. If MAIN already matches, select PANEL directly. A build code alone isn’t a match.</span>
+      </p>
+    </div>
+    <div class="flash-head-actions">
+      <span id="flash-plan-summary" class="fw-pill"></span>
+      <button type="button" id="btn-clear-log" class="btn btn-ghost btn-sm">Clear Log</button>
+    </div>
+  </div>
+
+  <!-- Guided Multi-Board Stepper -->
+  <div class="flash-plan-steps" role="group" aria-label="Board-by-board flashing steps">
+    <button type="button" id="target-main" class="flash-plan-step active" data-target="main" aria-pressed="true">
+      <div class="flash-plan-step-top">
+        <span id="plan-step-num-main" class="flash-plan-num">Step 1</span>
+        <strong class="mono">MAIN</strong>
+        <span id="target-badge-main" class="flash-plan-status">Required</span>
+      </div>
+      <div id="plan-reason-main" class="small muted flash-plan-reason">Modified by selected mods</div>
+    </button>
+    <button type="button" id="target-panel" class="flash-plan-step" data-target="panel" aria-pressed="false">
+      <div class="flash-plan-step-top">
+        <span id="plan-step-num-panel" class="flash-plan-num">Optional</span>
+        <strong class="mono">PANEL</strong>
+        <span id="target-badge-panel" class="flash-plan-status">Skip</span>
+      </div>
+      <div id="plan-reason-panel" class="small muted flash-plan-reason">Unchanged by your mods</div>
+    </button>
+    <button type="button" id="target-dsp" class="flash-plan-step" data-target="dsp" aria-pressed="false">
+      <div class="flash-plan-step-top">
+        <span id="plan-step-num-dsp" class="flash-plan-num">Optional</span>
+        <strong class="mono">DSP</strong>
+        <span id="target-badge-dsp" class="flash-plan-status">Skip</span>
+      </div>
+      <div id="plan-reason-dsp" class="small muted flash-plan-reason">Unchanged by your mods</div>
+    </button>
+  </div>
+
+  <!-- Transition / Next-Board Guidance -->
+  <div id="flash-transition-banner" role="status" class="flash-alert flash-alert-info flash-transition-banner hidden">
+    <div id="flash-transition-msg"></div>
+  </div>
+
+  <div id="setup-cat" tabindex="-1" class="flash-alert flash-alert-info hidden">
+    <strong id="setup-cat-state" role="status"></strong>
+    <div class="small">A reload, USB disconnect or change of port or baud clears the check. Selecting a port isn’t verification.</div>
+    <button type="button" id="setup-verify" class="btn btn-secondary btn-sm">Go to Connect &amp; Verify ↑</button>
+    <div class="small" id="setup-cat-alternative">Already in programming mode? Select the Enhanced port below. With Dry Run off, you can skip CAT for one attempt.</div>
+  </div>
+  <!-- Rear view, not a view through the front of the radio. -->
+  <div id="sync-failure" class="flash-alert flash-alert-warn hidden" role="alert" tabindex="-1">
+    <strong>Couldn’t connect to <span id="sync-target"></span>. No erase or write command was sent.</strong>
+    <span id="main-sync-note">MAIN may already be past the handshake. Fresh entry may help, but this hasn’t been confirmed. </span>
+    Save the log and any diagnostics before another attempt. Check the setup below. If the problem repeats, stop. A live write requires fresh confirmation.
+  </div>
+  <section id="board-setup" tabindex="-1" class="flash-setup hidden" aria-labelledby="setup-title">
+    <h3 id="setup-title"></h3>
+    <div class="flash-visual-split">
+      <figure class="rear-panel">
+        <figcaption>Looking directly at the back</figcaption>
+        <svg viewBox="0 0 340 222" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="5" y="32" width="330" height="102" rx="12" fill="var(--panel-2)" />
+          <g stroke="var(--muted)">
+            <circle cx="25" cy="58" r="8" /><path d="M20 58h10m-5-5v10" />
+            <circle cx="82" cy="58" r="13" /><circle cx="119" cy="58" r="13" />
+            <circle cx="82" cy="58" r="8" /><circle cx="119" cy="58" r="8" />
+            <circle cx="198" cy="58" r="9" /><circle cx="224" cy="58" r="9" /><circle cx="250" cy="58" r="9" />
+            <circle cx="50" cy="102" r="19" /><circle cx="50" cy="102" r="12" />
+            <path stroke-width="6" d="M88 83v37m15-37v37m15-37v37m15-37v37m15-37v37m15-37v37m15-37v37m15-37v37m15-37v37m15-37v37m15-37v37m15-37v37" />
+          </g>
+          <g stroke="var(--accent)" stroke-width="2">
+            <rect x="38" y="53" width="22" height="10" rx="4" />
+            <path d="M49 23v30M157 23v21M299 23v56" />
+            <path d="M144 71V52l7-7h12l7 7v19zM151 60h12v4h-12z" />
+            <rect x="278" y="79" width="42" height="42" rx="4" />
+            <path d="M285 87h11v11h-11zm17 0h11v11h-11zm-17 16h11v11h-11zm17 0h11v11h-11z" />
+          </g>
+          <g stroke="none" fill="currentColor" text-anchor="middle" font-size="16" font-weight="700">
+            <text x="49" y="18">PGM</text><text x="157" y="18">USB-B</text><text x="299" y="18">DC IN</text>
+          </g>
+          <text x="10" y="159" stroke="none" fill="currentColor" font-size="15">PGM enlarged</text>
+          <g class="pgm-left">
+            <rect x="9" y="169" width="155" height="44" rx="8" />
+            <rect x="19" y="182" width="39" height="18" rx="6" /><rect x="22" y="185" width="13" height="12" fill="currentColor" />
+            <text x="68" y="196">Left</text>
+          </g>
+          <g class="pgm-right">
+            <rect x="176" y="169" width="155" height="44" rx="8" />
+            <rect x="186" y="182" width="39" height="18" rx="6" /><rect x="209" y="185" width="13" height="12" fill="currentColor" />
+            <text x="235" y="196">Right</text>
+          </g>
+          <path class="pgm-check" d="M131 190l7 7 13-15" stroke="var(--accent)" stroke-width="4" />
+        </svg>
+        <p class="small muted">PGM is above the antenna socket, just right of the ground screw. USB-B is near the top center. DC IN is at the lower right.</p>
+      </figure>
+      <div class="flash-entry-panel">
+        <ol id="entry-instructions"></ol>
+        <div id="entry-keys" aria-hidden="true"></div>
+        <div id="entry-check" class="flash-alert flash-alert-warn"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="flash-artifact-box">
+    <div class="flash-kv">
+      <span class="muted small">Selected Board Image SHA-256</span>
+      <code id="prepared-sha256" class="mono flash-sha">Load stock firmware to compute</code>
+    </div>
+    <div class="flash-export-actions">
+      <button type="button" id="btn-download-bin" class="btn btn-secondary btn-sm" disabled>
+        Download MAIN (.bin)
+      </button>
+    </div>
+  </div>
+
+  <div id="webserial-notice" class="flash-alert flash-alert-warn hidden">
+    WebSerial is unavailable in this browser (requires Chrome/Edge or Firefox 151+ over HTTPS/localhost).
+    You can still prepare firmware offline.
+  </div>
+
+  <div class="flash-port-row">
+    <button type="button" id="btn-select-port" class="btn btn-secondary">Select CAT Serial Port…</button>
+    <span id="port-status" class="small muted">Connect the Enhanced USB CAT port (CP210x), then select it.</span>
+  </div>
+
+  <div id="flash-safety" class="flash-safety-box">
+    <label class="flash-check-label">
+      <input type="checkbox" id="chk-dry-run" autocomplete="off" checked disabled />
+      <span>
+        <strong>Dry Run (no write)</strong> — MAIN and PANEL check the boot product, programming unit and User MAT range. MAIN also checks the erase map. These identify compatible silicon, not the radio or board. No flash contents are read.
+      </span>
+    </label>
+    <p class="small muted hidden" id="panel-verification" data-ref={writerRef}>PANEL checks the checksum, not individual bytes, even after a MAIN update. A matching sum can miss errors. MAIN checks every byte. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
+    <p class="small muted">Keep power and USB connected through verification. This is not a backup.</p>
+  </div>
+
+  <div id="cat-required" class="flash-alert flash-alert-info hidden">
+    <strong>Verify CAT in normal mode (recommended).</strong> No backup starts.
+    <button type="button" id="live-verify" class="btn btn-secondary btn-sm">Go to Connect &amp; Verify ↑</button>
+    <label class="flash-check-label flash-confirm-check">
+      <input type="checkbox" id="chk-skip-cat" autocomplete="off" aria-describedby="skip-cat-help" disabled />
+      <span>Proceed without CAT verification</span>
+    </label>
+    <div class="small" id="skip-cat-help"></div>
+  </div>
+  <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
+    <strong>Dry Run is OFF — this will ERASE and WRITE the selected board.</strong>
+    <p>Experimental, not hardware-qualified. Confirm the physical radio and board. CAT cannot distinguish two FT-891s.</p>
+    <div class="small mono">Target image: <code id="live-write-confirm-digest">—</code></div>
+    <label class="flash-check-label flash-confirm-check">
+      <input type="checkbox" id="chk-confirm-erase" autocomplete="off" disabled />
+      <span>
+        Power &amp; USB are stable, physical board entry matches the selected target, the digest above matches my intended build, and I have a verified radio backup.
+      </span>
+    </label>
+  </div>
+
+  <div id="uncertain-write-inline-stop" class="flash-alert flash-alert-danger hidden" role="alert">
+    <span id="inline-stop-message"></span>
+    <a href="./recovery.html#if-programming-fails" target="_blank" rel="noopener">Read the recovery steps ↗</a>
+  </div>
+
+  <div id="flash-run-bar" class="flash-run-bar">
+    <button type="button" id="btn-run-flash" class="btn btn-primary btn-lg" disabled>
+      Connect &amp; Dry Run (MAIN)
+    </button>
+    <div class="flash-progress-wrap flash-progress-flex">
+      <progress id="flash-progress" value="0" max="1" aria-labelledby="flash-progress-label" aria-describedby="phase-note"></progress>
+      <span id="flash-progress-label" class="mono small">Idle</span>
+      <span id="phase-note" class="small muted">Percentages are per phase, not time remaining.</span>
+    </div>
+  </div>
+
+  <section id="flash-result" class="flash-alert flash-alert-info hidden" tabindex="-1" role="status" aria-atomic="true" aria-labelledby="result-title">
+    <h3 id="result-title"></h3>
+    <div id="result-checks"></div>
+    <strong id="result-action"></strong>
+    <div id="result-exit"></div>
+    <button type="button" id="btn-next-board" class="btn btn-primary btn-sm hidden"></button>
+  </section>
+  <div id="dry-next" class="flash-alert flash-alert-info hidden" role="status">
+    <strong>Dry run passed. No firmware written or verified.</strong>
+    <span id="dry-next-message"></span>
+    <button type="button" id="dry-show-setup" class="btn btn-secondary btn-sm">Review setup ↑</button>
+  </div>
+  <details class="small hidden" id="panel-map">
+    <summary>Read-only PANEL map diagnostic</summary>
+    <p>Start from a fresh PANEL entry, not after Dry Run. Checks all 14 erase ranges, not firmware. No write or next step.</p>
+    <button type="button" id="btn-panel-map" class="btn btn-secondary btn-sm" disabled>Check PANEL map only</button>
+  </details>
+  <p id="panel-map-stop" class="flash-alert flash-alert-info hidden" role="status" tabindex="-1"></p>
+  <div id="flash-log" class="flash-console" role="log" aria-live="polite"></div>
+  <div class="flash-port-row">
+    <button type="button" id="btn-diagnostics" class="btn btn-secondary btn-sm" disabled>Download last MCU diagnostics (.json)</button>
+    <span class="small muted">Last MAIN or PANEL attempt only, separate from the backup ZIP. Includes the image digest if available, not firmware, settings or port names. Save before another attempt or clearing the log.</span>
+  </div>
+
+  <div class="flash-alert flash-alert-warn flash-recovery-box">
+    <strong>If erase or write stalls: STOP.</strong>
+    Do not unplug USB, flip PGM, or cycle power while an erase/write may still be active.
+    Preserve the console output above and follow
+    <a href="./recovery.html#if-programming-fails" target="_blank" rel="noopener">the recovery guide ↗</a>.
+  </div>
+</section>
