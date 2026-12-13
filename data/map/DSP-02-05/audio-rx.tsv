@@ -3,10 +3,10 @@ address	size	kind	name	evidence	source	note
 0x118036e4		code	dsp_rx_if_filter_am_fm_apply	stock-binary	docs/dsp.md	Applies AM/FM RX IF filter stages inside dsp_rx_if_filter_run.
 0x11803a80		code	dsp_tx_rx_switch_check	cpu	tools/check_dsp_execution.py	Samples GPIO0/1 bit 28 (low means TX). Conditionally dispatches six RX or nine TX calls, then reloads mute on TX. Reset targets returned immediately in the probe.
 0x11804800		code	dsp_audio_pipeline_init	stock-binary	docs/dsp.md	Boot-time audio pipeline initializer called by dsp_main: zeroes DMA buffers and initializes TX/RX filter and modulator state.
-0x118061a4		code	dsp_apf_init	stock-binary	docs/dsp.md	Initializes CW Audio Peak Filter (APF) state and FIR filter buffers.
+0x118061a4		code	dsp_apf_init	cpu	tools/check_dsp_execution.py	Clear the control gate, set the cache to 0xffff and call update. Clear 2848 bytes with memset and initialize seven FIR descriptors sharing three delay lines.
 0x118062d4		code	dsp_apf_coeff_calc	stock-binary	docs/dsp.md	Computes CW APF filter coefficients from configured width and pitch frequency.
-0x11806570		code	dsp_apf_process	stock-binary	docs/dsp.md	Applies active CW APF filtering stages to the baseband audio block.
-0x1180692c		code	dsp_apf_run	stock-binary	docs/dsp.md	Top-level CW APF runner called by dsp_af_filter_chain_run: refreshes parameters via dsp_apf_update and invokes dsp_apf_process.
+0x11806570		code	dsp_apf_process	cpu	tools/check_dsp_execution.py	Check the 0x69 cache inline. Zero bypasses a stale gate; a hit for 1 with gate 2 reaches the 48-sample biquad call. Stops before the section; refresh uses a supplied tangent.
+0x1180692c		code	dsp_apf_run	cpu	tools/check_dsp_execution.py	Call process, not update. On bypass check a second 0x69 cache. Tested high nibbles 1, 2 and 3 reach the first software division; stop there or at the earlier biquad boundary.
 0x11806b74		code	dsp_auto_notch_adapt	stock-binary	docs/dsp.md	Adaptive weight update helper for Auto Notch (DNF).
 0x11806f20		code	dsp_auto_notch_filter	stock-binary	docs/dsp.md	Applies adaptive Auto Notch (DNF) filtering across the baseband sample block.
 0x11807240		code	dsp_auto_notch_init	cpu	tools/check_dsp_execution.py	Clear two 3612-byte DNF banks, set the second bank’s word at +0xe14 to binary32 one, and zero the 64-byte adaptation header and three near fields. No delay-ring clear.

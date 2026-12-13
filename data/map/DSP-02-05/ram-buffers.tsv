@@ -20,8 +20,8 @@ address	size	kind	name	evidence	source	note
 0x11827ca0	3072	ram	dsp_if_tx_stage_buf	cpu	tools/check_dsp_execution.py	Two 1536-byte staging banks. INT5 normally reads 32 floats per block for the first McASP0 transmit slot. A scope sample can replace this input.
 0x118288a0	8192	ram	dsp_fft_work_buf	stock-binary	docs/dsp.md	2048-float shared radix-2 FFT buffer cleared by dsp_fft_buf_clear and used by dsp_ctcss_detect and dsp_cw_zerobeat_fft_run.
 0x1182a8a0	2048	ram	dsp_af_delay_ring_buf	cpu	tools/check_dsp_execution.py	512-float AF delay ring. dsp_af_delay_ring_reset clears it in 256 doubleword stores.
-0x1182b0a0	112	ram	dsp_apf_control_state	stock-binary	docs/dsp.md	112-byte CW APF cached parameter and control struct used by dsp_apf_init/update/process.
-0x1182c4bc	2848	ram	dsp_apf_filter_state	stock-binary	docs/dsp.md	0xb20-byte CW APF biquad coefficient and history block zeroed by dsp_memset in dsp_apf_init.
+0x1182b0a0	112	ram	dsp_apf_control_state	cpu	tools/check_dsp_execution.py	Cache at +0, float at +4, history clear at +44..+107 and gate at +108. Init resets the gate and seeds the cache, not the entire block.
+0x1182c4bc	2848	ram	dsp_apf_filter_state	cpu	tools/check_dsp_execution.py	Init clears 2848 bytes, sets seven FIR descriptors and clears +2844/+2846 again. Runner uses a second cache at +0 and stores the tested selectors at +2846.
 0x1182dba2	1994	ram	dsp_rx_if_filter_state_buf	cpu	tools/check_dsp_execution.py	The 1994 bytes after the active mode and ten width halfwords stay zero after RX IF initialization.
 0x1182e370	384	ram	dsp_rx_if_filter_stage_table	stock-binary	docs/dsp.md	384-byte active RX IF filter stage/history array updated by dsp_rx_if_filter_mode_change, ssb_build, and fm_width.
 0x1182e540	56	ram	dsp_ctcss_state	stock-binary	docs/dsp.md	CTCSS 4-section biquad history (0x1182e540..0x1182e55f) and tone detector state (0x1182e560..0x1182e577).

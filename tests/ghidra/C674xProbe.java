@@ -223,6 +223,9 @@ public class C674xProbe extends GhidraScript {
         var compression = new ByteArrayOutputStream();
         executeCompression(gain, restore, compression);
         Files.write(Path.of(args[38]), compression.toByteArray());
+        var apf = new ByteArrayOutputStream();
+        executeApf(restore, apf);
+        Files.write(Path.of(args[39]), apf.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -3139,6 +3142,167 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
+    private static final int APF_INIT = 0x118061a4, APF_UPDATE = 0x11805c60, APF_PROCESS = 0x11806570;
+    private static final int APF_RUN = 0x1180692c, APF_COEFF = 0x118062d4, TAN = 0x11813fe0, FIR = 0x11814b20;
+    private static final int APF_CONTROL = 0x1182b0a0, APF_FILTER = 0x1182c4bc, APF_COMMAND = 0x118320de;
+    private static final int APF_BLOCK = SP - 512;
+
+    private C6000PipelineCompiler.Result compileApf(int entry) throws Exception {
+        if (entry == APF_INIT) {
+            var body = new AddressSet(toAddr(entry), toAddr(APF_COEFF - 1));
+            body.add(toAddr(MEMSET), toAddr(0x1181684f));
+            body.add(toAddr(FIR), toAddr(FIR + 47));
+            return compileDispatch(entry, body, Set.of(APF_UPDATE));
+        }
+        int end = entry == APF_UPDATE ? 0x11805ddc : entry == APF_PROCESS ? 0x11806784 : 0x11806ae8;
+        int decoded = entry == APF_UPDATE ? 0x11805df4 : entry == APF_PROCESS ? 0x118067a4 : 0x11806aec;
+        var body = new AddressSet(toAddr(entry), toAddr(end - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var calls = entry == APF_UPDATE ? Set.of(TAN, TX_DIV) : entry == APF_PROCESS ?
+            Set.of(TAN, TX_DIV, SECTION) : Set.of(APF_PROCESS, DIVF, APF_COEFF);
+        return compileToRestore(entry, body, calls, new AddressSet(toAddr(end), toAddr(decoded - 1)));
+    }
+
+    private record ApfRuns(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result update,
+            C6000PipelineCompiler.Result process, C6000PipelineCompiler.Result caller,
+            C6000PipelineCompiler.Result divide, C6000PipelineCompiler.Result restore) {}
+
+    private class ApfTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final ApfRuns runs;
+        final int word;
+
+        ApfTrial(BytesPcodeExecutorState ram, ApfRuns runs, int word) {
+            super(ram);
+            this.ram = ram;
+            this.runs = runs;
+            this.word = word;
+            initAudioFloat(ram);
+            ram.setShort(toAddr(APF_COMMAND), (short)word);
+            ram.setInt(reg("A4"), APF_BLOCK);
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+
+        void call(int link, int sp, String... args) {
+            if (ram.inspectInt(reg("B3")) != link || ram.inspectInt(reg("B15")) != sp) {
+                throw new IllegalStateException("Bad APF call boundary");
+            }
+            events.writeBytes(ram.inspectConcrete(reg("B3"), 4));
+            for (String name : args) events.writeBytes(ram.inspectConcrete(reg(name), 4));
+        }
+
+        // True only for a completed return. A nested sample boundary also stops its caller.
+        boolean executeWindow(int entry, int sp, int resume) throws Exception {
+            var routine = switch (entry) {
+                case APF_INIT -> runs.init();
+                case APF_UPDATE -> runs.update();
+                case APF_PROCESS -> runs.process();
+                case APF_RUN -> runs.caller();
+                default -> throw new IllegalArgumentException();
+            };
+            boolean process = entry == APF_PROCESS;
+            int mathSp = sp - (process ? 256 : 56);
+            int[] links = process ? new int[]{0x1180664c, 0x11806668, 0x11806684, 0x118066a0} :
+                new int[]{0x11805d30, 0x11805d4c, 0x11805d68, 0x11805d84};
+            int[] firLinks = {0x11806202, 0x11806228, 0x11806240, 0x11806258, 0x11806270, 0x1180628e, 0x118062b0};
+            int divisions = 0, clears = 0, setups = 0;
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(routine.code()), library.getSymbols(getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 200000; i++) {
+                int pc = routine.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == APF_UPDATE && entry == APF_INIT) {
+                    call(0x118061c8, sp - 24);
+                    if (!executeWindow(APF_UPDATE, sp - 24, 0x118061c8)) {
+                        throw new IllegalStateException("Missing APF update return");
+                    }
+                } else if (pc == MEMSET) {
+                    call(0x118061e2, sp - 24, "A4", "B4", "A6");
+                    clears++;
+                } else if (pc == FIR) {
+                    call(firLinks[setups++], sp - 24, "A4", "B4", "A6", "B6");
+                } else if (pc == APF_PROCESS && entry == APF_RUN) {
+                    call(0x11806938, sp - 56, "A4");
+                    if (!executeWindow(APF_PROCESS, sp - 56, 0x11806938)) return false;
+                } else if (pc == TAN) {
+                    call(process ? 0x11806604 : 0x11805ce8, mathSp, "A4");
+                    int angle = Float.floatToRawIntBits((float)(word * 10 * Math.PI / 12000));
+                    if (word < 1 || word > 4095 || ram.inspectInt(reg("A4")) != angle) {
+                        throw new IllegalStateException("Bad APF tangent input");
+                    }
+                    // Independent finite test values, not evaluations of tanf.
+                    ram.setInt(reg("A4"), Float.floatToRawIntBits(word == 1 ? .125f : .0625f));
+                } else if (pc == TX_DIV) {
+                    int link = links[divisions++];
+                    call(link, mathSp, "A4", "B4");
+                    runRoutine(runs.divide(), ram, this, 0, link, mathSp);
+                    events.writeBytes(ram.inspectConcrete(reg("A4"), 4));
+                } else if (pc == SECTION) {
+                    call(0x11806744, mathSp, "A4", "B4", "A6", "B6", "A8", "B8");
+                    return false;
+                } else if (pc == DIVF) {
+                    call(0x11806a08, sp - 56, "A4", "B4");
+                    return false;
+                } else if (entry == APF_RUN && pc == APF_COEFF) {
+                    throw new IllegalStateException("Past APF runner boundary");
+                } else if (pc == RESTORE) {
+                    int target = process ? 0x11806788 : entry == APF_UPDATE ? 0x11805de0 : 0x11806aec;
+                    if (ram.inspectInt(reg("A3")) != target || ram.inspectInt(reg("B15")) != sp - 56) {
+                        throw new IllegalStateException("Bad APF epilogue");
+                    }
+                    runRoutine(runs.restore(), ram, this, 0, resume, sp);
+                    return true;
+                }
+                step(frame, library);
+            }
+            if (entry != APF_INIT || clears != 1 || setups != 7 || !frame.isBranch() ||
+                    ram.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != resume ||
+                    ram.inspectInt(reg("B3")) != resume || ram.inspectInt(reg("B15")) != sp) {
+                throw new IllegalStateException("Bad APF reset return");
+            }
+            return true;
+        }
+    }
+
+    private void executeApf(C6000PipelineCompiler.Result restore, ByteArrayOutputStream result) throws Exception {
+        var runs = new ApfRuns(compileApf(APF_INIT), compileApf(APF_UPDATE), compileApf(APF_PROCESS),
+            compileApf(APF_RUN), compileRoutine(TX_DIV, 0x11817034, false), restore);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            byte[] control = new byte[120], filter = new byte[2856];
+            Arrays.fill(control, (byte)(seed == 0 ? 0xa5 : 0x5a));
+            Arrays.fill(filter, (byte)(seed == 0 ? 0x5a : 0xa5));
+            var c = toAddr(APF_CONTROL - 4);
+            var f = toAddr(APF_FILTER - 4);
+            for (int entry : new int[]{APF_INIT, APF_UPDATE, APF_PROCESS, APF_RUN}) {
+                int[] commands = switch (entry) {
+                    case APF_INIT -> new int[]{0, 0, 1, 1, 0xffff};
+                    case APF_UPDATE -> new int[]{0, 1, 1, 2, 0xfff, 0x1000, 0x1000, 0x8001, 0xffff, 0};
+                    case APF_PROCESS -> new int[]{0, 1, 1, 1, 2, 0xfff, 0x1000, 0x8001, 0xffff};
+                    default -> new int[]{0, 1, 0x1000, 0x1001, 0x2fff, 0x3001, 0x4001, 0xffff};
+                };
+                for (int i = 0; i < commands.length; i++) {
+                    var state = initialState(seed, new AddressSet());
+                    state.setVar(c, control.length, false, control);
+                    state.setVar(f, filter.length, false, filter);
+                    // Two explicit cache hits with the same command and opposite gate outcomes.
+                    if (entry == APF_PROCESS && (i == 2 || i == 3)) {
+                        state.setShort(toAddr(APF_CONTROL), (short)commands[i]);
+                        state.setShort(toAddr(APF_CONTROL + 108), (short)(i == 2 ? 0 : 2));
+                    }
+                    var trial = new ApfTrial(state, runs, commands[i]);
+                    boolean returned = trial.executeWindow(entry, SP, RETURN);
+                    trial.events.writeTo(result);
+                    byte[] next = state.inspectConcrete(c, control.length);
+                    byte[] bank = state.inspectConcrete(f, filter.length);
+                    result.writeBytes(next);
+                    result.writeBytes(bank);
+                    // Carry RAM, never an incomplete frame, into the next invocation.
+                    if (returned) { control = next; filter = bank; }
+                }
+            }
+        }
+    }
+
     private static final int AF_RESET = 0x1181180c, BIQUAD_RESET = 0x1181190c;
     private static final int DELAY_RESET = 0x11811958, BAND = 0x11813164;
 
@@ -3685,6 +3849,11 @@ public class C674xProbe extends GhidraScript {
             body.add(toAddr(SECTION), toAddr(0x11811be3));
             lookahead.add(toAddr(0x11811398), toAddr(0x118113b3));
         }
+        return compileToRestore(entry, body, caller ? Set.of(EQ_UPDATE) : Set.of(TX_DIV, EQ_SIN), lookahead);
+    }
+
+    private C6000PipelineCompiler.Result compileToRestore(int entry, AddressSet body,
+            Set<Integer> calls, AddressSet lookahead) throws Exception {
         // As for the passband, close the graph but execute the real restore separately.
         var at = toAddr(RESTORE);
         body.add(at, at.add(3));
@@ -3693,7 +3862,7 @@ public class C674xProbe extends GhidraScript {
         try {
             memory.setInt(at.add(28), 0);
             memory.setInt(at, (5 << 13) | 0x120);
-            return compileDispatch(entry, body, caller ? Set.of(EQ_UPDATE) : Set.of(TX_DIV, EQ_SIN), lookahead);
+            return compileDispatch(entry, body, calls, lookahead);
         } finally {
             memory.setInt(at, saved);
             memory.setInt(at.add(28), header);
