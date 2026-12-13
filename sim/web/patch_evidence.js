@@ -50,6 +50,11 @@ const TESTED = [
   },
   {
     id: "menu-favorites",
+    sha256: "81b768a37b8ce272df4831260f8e1cfc7ecd9527a3a1a5034451400c577acdb8",
+    status: "cpu",
+  },
+  {
+    id: "menu-favorites",
     sha256: "0ea07b82dd8f23f90e369557e2adea2c699315eaa2c3660cb5965861b005c977",
     status: "cpu",
   },

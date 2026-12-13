@@ -881,6 +881,7 @@ function testControlsMetaAndKeyboard() {
   for (const id of ["a", "b", "c"]) {
     assert.match(getControlInfo(id, rec).patched, /release F.*Turn MULTI to adjust and save/);
   }
+  assert.match(getControlInfo("b", rec).patched, /16-01 through 16-06/);
   assert.match(getControlInfo("c", rec).patched, /global, not per VFO/);
 
   // Peripheral control inspector metadata (CW, RF/SQL, AF, FC-50, Audio)
@@ -1731,6 +1732,7 @@ async function testFlashUiGateAndHelpers() {
   const partialIds = ["key-bus", "band-filters"];
   const simulated = ["menu-favorites", "idle-multi", "softkey-pages"];
   const oldFavorites = patchEvidence("menu-favorites", "8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff");
+  assert.equal(patchEvidence("menu-favorites", "0ea07b82dd8f23f90e369557e2adea2c699315eaa2c3660cb5965861b005c977").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "150d3851c9e6c37866bc3a84c4565203e133d218eefe8db622f2822a375127e8").status, "cpu");
   assert.equal(oldFavorites.status, "partial");
   assert.match(oldFavorites.radioNote, /8b090ed6.*highlighted row/);
@@ -2933,7 +2935,8 @@ function testModsPackBuilderAndPreviews() {
   // Power defaults are 16-01 HF SSB PWR (not 16-03), band-filters includes XIT & alignment warning,
   // and scope uses ZS301;/ZS7;/ZS300; PC-host polling (not bare ZS;).
   const favorite = MOD_PREVIEW_SPECS["menu-favorites"];
-  assert.match(favorite.caption, /16-01 HF SSB PWR.*16-03 HF PWR/);
+  assert.match(favorite.caption, /16-01 HF SSB PWR.*16-03 HF PWR.*16-05 50M AM PWR/);
+  assert.match(MOD_CHEAT_SHEET_ENTRIES["menu-favorites"][0].desc, /16-01 through 16-06.*not measured output/);
   assert.match(favorite.caption, /04-01 KEYER TYPE.*global 11-07 SSB BFO/);
   assert.match(formatCheatSheetText(["key-bus", "menu-favorites"]).replace(/\s+/g, " "), /keyer type.*global SSB sideband/);
   assert.equal(favorite.patched.banner, "HF SSB PWR");
