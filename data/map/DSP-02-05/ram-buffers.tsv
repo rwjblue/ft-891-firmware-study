@@ -16,7 +16,7 @@ address	size	kind	name	evidence	source	note
 0x11825ea0	512	ram	dsp_edma_rx_scratch_buf	cpu	tools/check_dsp_execution.py	Four 128-byte TX blocks: second RX DMA slot unpacked here, two baseband arguments at +128 and +256 (cleared instead for modes 2/3/7/8), third modulator argument at +384.
 0x118260a0	1024	ram	dsp_edma_rx_dma_buf	stock-binary	docs/dsp.md	McASP0 receive storage with 512-byte spacing. Each descriptor targets only 256 bytes at 0x118260a0 or 0x118262a0.
 0x118264a0	3072	ram	dsp_if_rx_stage_buf	cpu	tools/check_dsp_execution.py	Two 1536-byte RX staging buffers at 0x118264a0 and 0x11826aa0. INT5 checked at all twelve 128-byte block offsets in each supplied bank.
-0x118270a0	3072	ram	dsp_af_work_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte baseband RX/demod working buffers (0x118270a0 and 0x118276a0) used by dsp_main_process_task and dsp_rx_demod_ssb_run.
+0x118270a0	3072	ram	dsp_af_work_stage_buf	cpu	tools/check_dsp_execution.py	SSB receive work buffers: 384 direct products at 0x118270a0 and 384 outputs of the fourth section at 0x118276a0.
 0x11827ca0	3072	ram	dsp_if_tx_stage_buf	cpu	tools/check_dsp_execution.py	Two 1536-byte staging banks. INT5 normally reads 32 floats per block for the first McASP0 transmit slot. A scope sample can replace this input.
 0x118288a0	8192	ram	dsp_fft_work_buf	stock-binary	docs/dsp.md	2048-float shared radix-2 FFT buffer cleared by dsp_fft_buf_clear and used by dsp_ctcss_detect and dsp_cw_zerobeat_fft_run.
 0x1182a8a0	2048	ram	dsp_af_delay_ring_buf	cpu	tools/check_dsp_execution.py	512-float AF delay ring. dsp_af_delay_ring_reset clears it in 256 doubleword stores.
@@ -73,7 +73,7 @@ address	size	kind	name	evidence	source	note
 0x11832ed8	48	ram	dsp_cw_zerobeat_biquad_hist	stock-binary	docs/dsp.md	48-byte CW zero-beat 6-section biquad history zeroed in dsp_cw_zerobeat_init and stepped in dsp_cw_zerobeat_fft_run.
 0x118330a8	96	ram	dsp_rx_lcut_state	stock-binary	docs/dsp.md	0x60-byte RX Low-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_lcut_init.
 0x11833108	96	ram	dsp_rx_hcut_state	stock-binary	docs/dsp.md	0x60-byte RX High-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_hcut_init.
-0x11833168	64	ram	dsp_rx_demod_ssb_state	cpu	tools/check_dsp_execution.py	SSB init clears seven doublewords, then a word at +56. The word at +60 is unchanged, as are both adjacent quadrature tables.
+0x11833168	64	ram	dsp_rx_demod_ssb_state	cpu	tools/check_dsp_execution.py	SSB init clears seven doublewords and a word at +56. Four sections use the first 32 bytes. Neither setup nor the tested sample paths touch +60.
 0x11833208	16	ram	dsp_fm_tx_preemph_hist	cpu	tools/check_dsp_execution.py	FM pre-emphasis history. Mode 6 setup clears two consecutive doublewords before clearing the phase.
 0x118332b8	72	ram	dsp_contour_state	stock-binary	docs/dsp.md	72-byte RX Contour cached parameters, coefficients, and biquad history initialized in dsp_contour_init.
 0x11833302	2	ram	dsp_dvs_operation	cpu	tools/check_dsp_execution.py	Bits 15..12 of the decoded command, still in the high nibble. Not cleared by init.

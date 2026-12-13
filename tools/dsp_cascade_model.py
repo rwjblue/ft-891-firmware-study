@@ -8,9 +8,9 @@ from tools.dsp_filter_model import FILTERS
 
 
 def biquad(x, b, a, state):
-    """One continuous 4- or 32-sample section with ordinary finite binary32 values."""
-    if len(x) not in (4, 32):
-        raise ValueError("expected four or 32 biquad samples")
+    """One continuous 4-, 32- or 384-sample section with ordinary finite binary32 values."""
+    if len(x) not in (4, 32, 384):
+        raise ValueError("expected four, 32 or 384 biquad samples")
     b0, b1, b2 = b
     a1, a2 = a
     s0, s1 = state

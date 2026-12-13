@@ -99,4 +99,4 @@ address	size	kind	name	evidence	source	note
 0x11835ec4	4	ram	dsp_cw_tx_env_table_ptr	cpu	tools/check_dsp_execution.py	CW setup binds 0x11831aa0. Shape 1 reads the pointer but needs no curve data. INT5 uses the same pointer with its own index at 0x11825c92 for a fade before the mode test.
 0x11835ed0	4	ram	dsp_tx_mod_am_nco_phase	cpu	tools/check_dsp_execution.py	AM oscillator phase accumulator. Mode 5 setup clears it before the DC blocker state (B14 + 0x1a8).
 0x11835ed8	4	ram	dsp_codec_spi_delay_cnt	cpu	tools/check_dsp_execution.py	Volatile 32-bit delay counter. Codec setup increments it 19,780 times across helper calls and inlined loops, including wraparound in the control.
-0x11835edc	2	ram	dsp_rx_demod_ssb_phase_idx	stock-binary	docs/dsp.md	16-bit 4-phase quadrature decimation index (+1 & 3) in dsp_rx_demod_ssb_run (B14 + 0x1b4).
+0x11835edc	2	ram	dsp_rx_demod_ssb_phase_idx	cpu	tools/check_dsp_execution.py	RX SSB phase halfword (B14 + 0x1b4). Read once, advanced modulo four before each word's two lookups and stored once with the original value after 384 words.

@@ -1,4 +1,4 @@
-"""Check isolated C674x startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup and AM envelopes, TX processor and compression, EQ, gain math and software division.
+"""Check isolated C674x startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup, AM envelopes and SSB quadrature, TX processor and compression, EQ, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -31,6 +31,7 @@ from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_frame_model import check_rx_frames
 from tools.dsp_rx_reset_model import check_rx_resets
+from tools.dsp_rx_ssb_model import check_rx_ssb
 from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_startup_interrupts_model import check_startup_interrupts
@@ -470,6 +471,7 @@ def check(image, *, full_spi=False):
         rx_frames = work / "rx-frames"
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
+        rx_ssb = work / "rx-ssb-quadrature"
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -591,6 +593,7 @@ def check(image, *, full_spi=False):
             rx_frames,
             rx_demod_setup,
             rx_am,
+            rx_ssb,
             timers,
             meters,
             spi,
@@ -661,6 +664,7 @@ def check(image, *, full_spi=False):
         check_filters(filters.read_bytes())
         check_runs(runs.read_bytes())
         tables = coefficient_tables(decoded)
+        check_rx_ssb(rx_ssb.read_bytes(), tables)
         check_cascades(cascades.read_bytes(), tables)
         check_live_band(live.read_bytes(), tables)
         check_mod_resets(mod_resets.read_bytes())
@@ -727,6 +731,10 @@ def main():
     print(
         "DSP 02-05 0x1181562c/0x11816d60: 20 AM blocks, 1920 fast roots and DC steps, "
         "save/restore and 2 isolated pops match (2 seeds, paired slot 0x52 values on AM)"
+    )
+    print(
+        "DSP 02-05 0x11815784: 52 SSB-path blocks and 208 linked biquads match "
+        "(4 phases, 2 seeds, paired slot 0x52 values)"
     )
     print(
         "DSP 02-05 0x11814258/0x11814200: 2 linked and 1 isolated PLL setup, 12 delay returns match (supplied status)"
