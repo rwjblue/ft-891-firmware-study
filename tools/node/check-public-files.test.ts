@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -44,8 +44,38 @@ function fixture(t: TestContext) {
     assert.deepEqual(reference, Buffer.from(expected));
     assert.deepEqual(actual, reference);
   }
-  return { home, cwd, git, file, run, check };
+  return { home, cwd, env, git, file, run, check };
 }
+
+test("the check task runs the Node guard at the repo root and propagates failures", t => {
+  const { home, cwd, env, git, file } = fixture(t);
+  const task = join(import.meta.dirname, "../../mise/tasks/check");
+  mkdirSync(join(cwd, "tools/node"), { recursive: true });
+  symlinkSync(script, join(cwd, "tools/node/check-public-files.ts"));
+  // Stub only the unrelated checks. Keep Python and package installers off PATH.
+  for (const name of ["bun", "ruff"]) {
+    writeFileSync(join(home, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  }
+  function run(status: number) {
+    const result = spawnSync("/bin/bash", [task], { cwd, env: { ...env, PATH: home }, encoding: "utf8" });
+    assert.ifError(result.error);
+    assert.equal(result.status, status, result.stderr);
+    assert.equal(result.stdout, "");
+    return result.stderr;
+  }
+  assert.match(run(127), /node/);
+  symlinkSync(process.execPath, join(home, "node"));
+  assert.match(run(1), /git ENOENT/);
+  const gitPath = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  symlinkSync(gitPath, join(home, "git"));
+  file(".gitignore", "*.bin\n");
+  file("ignored.bin");
+  assert.equal(run(0), "");
+  git(["add", "-f", "ignored.bin"]);
+  file("-two lines\n雪.PDF");
+  assert.equal(run(1), "Private research input in public file inventory: -two lines\n雪.PDF\n" +
+    "Private research input in public file inventory: ignored.bin\n");
+});
 
 test("empty and public inventories honor Git excludes and exact path boundaries", t => {
   const { check, file } = fixture(t);

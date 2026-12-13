@@ -94,7 +94,7 @@ To execute your own freestanding H8SX patch or routine in the MIT simulator:
    /tmp/h8sx_elf_run --h8300sx /tmp/your-test.elf
    ```
 
-   `h8sx_elf_run` also supports `--watch-cycles-int` and `--watch-pc-int` (used by [`ft891study/splashsim.py`](../ft891study/splashsim.py) to bound execution and verify execution reached exact target PCs). Keep any ELF containing slices of Yaesu firmware strictly outside this Git checkout (`.elf` and `.o` are blocked by `tools/check_public_files.py`).
+   `h8sx_elf_run` also supports `--watch-cycles-int` and `--watch-pc-int` (used by [`ft891study/splashsim.py`](../ft891study/splashsim.py) to bound execution and verify execution reached exact target PCs). Keep any ELF containing slices of Yaesu firmware strictly outside this Git checkout (`.elf` and `.o` are blocked by `tools/node/check-public-files.ts`).
 
 ## Next steps
 

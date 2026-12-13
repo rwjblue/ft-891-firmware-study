@@ -23,7 +23,7 @@ mise run check
 
 `mise run setup` runs `npm ci` at the repository root with lifecycle scripts disabled. It needs network access on a cold cache. Repeat setup after a lockfile change. Tests never run setup.
 
-`mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python, Node.js and Bun tests read them. It also checks types, portable host C and `sim/core/` tests, Ruff lint/format, map validation and `tools/check_public_files.py`. No vendor files, radio access or credentials are needed.
+`mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python, Node.js and Bun tests read them. It also checks types, portable host C and `sim/core/` tests, Ruff lint/format, map validation and the [public file inventory](#public-vs-private-artifacts). No vendor files, radio access or credentials are needed.
 
 `mise run sim-web` builds the same verified `site/dist` as Pages, then serves it with Python’s `http.server`. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
 
@@ -47,7 +47,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
 | `mise run setup` | default | No | Install the locked Node tools and Astro workspace. |
-| `mise run check` | default + setup | No | Full CI gate: `test-site`, `test`, `test-node`, `test-c`, `test-panel-splash`, Bun guide tests, Ruff lint/format, `check_public_files.py`. |
+| `mise run check` | default + setup | No | Full CI gate: `test-site`, `test`, `test-node`, `test-c`, `test-panel-splash`, Bun guide tests, Ruff lint/format, `check-public-files.ts`. |
 | `mise run test-node` | default + setup | No | Run `test-site`, then type-check and test the Node tools. |
 | `mise run test` | default + setup | No | Builds the offline site including WASM and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
 | `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests plus `sim/core/` unit tests, `libft891sim`, and `h8sx_elf_run`. |
@@ -85,11 +85,11 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 
 ## Public vs. private artifacts
 
-Keep all local research inputs and vendor-derived outputs **outside** this checkout. `tools/check_public_files.py` runs in `mise run check` and scans **both tracked and untracked** files (`git ls-files --cached --others --exclude-standard`). It fails on:
+Keep all local research inputs and vendor-derived outputs **outside** this checkout. `mise run check` runs `node tools/node/check-public-files.ts` from the repository root. It checks **all tracked paths and nonignored untracked paths** (`git ls-files --cached --others --exclude-standard -z`). It fails on:
 
 - Top-level directories `private/`, `work/`, or `build/`
 - Any directory named `decomp/` anywhere in the repository path
-- Any `*.rep` directory component (Ghidra repositories)
+- Any `*.rep` path component (including Ghidra repositories)
 - Extensions `.zip`, `.sfl`, `.dat`, `.bin`, `.exe`, `.pdf`, `.lst`, `.elf`, `.o`, `.gpr`, `.gzf`, `.srec`
 
 | Public (safe to commit here) | Private (keep strictly outside this repo) |
