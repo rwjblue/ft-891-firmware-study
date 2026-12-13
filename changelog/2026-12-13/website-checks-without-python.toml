@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The standalone website checks now run without Python. They use Node to verify the generated pages, changelog and pinned writer. The full study checks still require Python."
+mods = []

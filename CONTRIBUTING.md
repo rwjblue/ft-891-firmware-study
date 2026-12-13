@@ -29,14 +29,17 @@ mise run check
 
 ### Node tooling comparison
 
-To run the website comparison separately after setup:
+To run the website comparison separately, install only `node zig` with mise, run `mise run setup` once, then:
 
 ```sh
-mise run test-node
+export MISE_AUTO_INSTALL=false
+mise run test-site
+mise exec -- node node_modules/typescript/bin/tsc --noEmit
+mise exec -- node tools/node/website-tests.ts
 mise exec -- node tools/node/compare-site-inputs.ts
 ```
 
-`test-node` builds `site/.check` before testing the emitted pages. The last command checks all five module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. The comparison uses independent JavaScript and Markdown parsers. CI also checks the site with the Python validator.
+`test-site` type-checks the site, tests staging and builds `site/.check` before the root type check and [website tests](tools/node/website-tests.ts). The last command checks all five module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. The comparison uses independent JavaScript and Markdown parsers. The full `test-node` suite still needs Python for the study and public file comparisons.
 
 ## Mise tasks and environments
 
