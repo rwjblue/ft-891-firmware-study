@@ -1,4 +1,4 @@
-"""Check isolated C674x UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, TX processor and compression, EQ, gain math and software division.
+"""Check isolated C674x startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, TX processor and compression, EQ, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -30,6 +30,7 @@ from tools.dsp_output_model import check_audio_out
 from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
+from tools.dsp_startup_interrupts_model import check_startup_interrupts
 from tools.dsp_stream_model import check_stream
 from tools.dsp_tx_compression_model import check_tx_compression
 from tools.dsp_tx_eq_model import check_tx_eq
@@ -462,6 +463,7 @@ def check(image, *, full_spi=False):
         commands = work / "commands"
         interrupts = work / "interrupts"
         uart_startup = work / "uart-startup"
+        startup_interrupts = work / "startup-interrupts"
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -579,6 +581,7 @@ def check(image, *, full_spi=False):
             commands,
             interrupts,
             uart_startup,
+            startup_interrupts,
             timers,
             meters,
             spi,
@@ -633,6 +636,7 @@ def check(image, *, full_spi=False):
         check_commands(commands.read_bytes(), data[:128])
         check_interrupts(interrupts.read_bytes())
         check_uart_startup(uart_startup.read_bytes())
+        check_startup_interrupts(startup_interrupts.read_bytes())
         check_timers(timers.read_bytes())
         check_meters(meters.read_bytes())
         check_spi(spi.read_bytes(), full=full_spi)
@@ -696,6 +700,12 @@ def main():
     )
     print(
         "DSP 02-05 0x11817200/0x1180f1e0: UART0 setup, supplied PSC polls, INT6 routing and port aliases match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11815000: caller GIE writes and links match (8 startup windows, 2 changed callbacks)"
+    )
+    print(
+        "DSP 02-05 0x11814258/0x11814200: 2 linked and 1 isolated PLL setup, 12 delay returns match (supplied status)"
     )
     print(
         "DSP 02-05 0x1180f454: 256 IIR inputs, full RX, 0x52 default/store and queued replies match (2 seeds)"

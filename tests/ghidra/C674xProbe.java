@@ -85,6 +85,8 @@ public class C674xProbe extends GhidraScript {
         // Keep startup next to the INT6 result without changing the existing positional outputs.
         Files.write(Path.of(args[3]).resolveSibling("uart-startup"), uartStartup(rings),
             java.nio.file.StandardOpenOption.CREATE_NEW);
+        Files.write(Path.of(args[3]).resolveSibling("startup-interrupts"), startupInterrupts(),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
         var timerInit = compileTimerInit();
         var tick = compileTick();
         var timers = new ByteArrayOutputStream();
@@ -2898,7 +2900,7 @@ public class C674xProbe extends GhidraScript {
         var memory = currentProgram.getMemory();
         var saved = new java.util.HashMap<Address, Integer>();
         // Only in the disposable import. Observe caller dispatch and arguments,
-        // not helper effects: each supplied target returns with the incoming B3 intact.
+        // not helper effects. The main prologue links through A3; other calls use B3.
         try {
             for (int target : targets) {
                 var at = toAddr(target);
@@ -2914,7 +2916,8 @@ public class C674xProbe extends GhidraScript {
                     }
                     memory.setInt(header, 0);
                 }
-                memory.setInt(at, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+                int cross = entry == DSP_MAIN && target == SAVE ? 1 << 12 : 0;
+                memory.setInt(at, (1 << 23) | cross | (3 << 18) | (5 << 13) | 0x362);
                 body.add(at, at.add(3));
             }
             return compileRoutine(entry, body, body.union(lookahead));
@@ -3288,9 +3291,9 @@ public class C674xProbe extends GhidraScript {
         try {
             var compiler = new C6000PipelineCompiler(currentProgram, owner, Set.of());
             // Each invocation starts drained, with no incoming E1 writes.
-            // These leaves still have pending stores when the return lands.
+            // The isolated schedule can still have pending stores when the return lands.
             var tail = new C6000PipelineCompiler.StoreTailContract(2,
-                "Isolated leaf: no caller, interrupt or observer issues during two idle advances");
+                "Isolated schedule: no caller, interrupt or observer issues during two idle advances");
             var schedule = compiler.compileStoreTail(tail).schedule();
             if (!schedule.covered().hasSameAddresses(body)) throw new IllegalStateException("Bad scope");
             return schedule;
@@ -5200,6 +5203,210 @@ public class C674xProbe extends GhidraScript {
         if (!writes.hasSameAddresses(expected)) throw new IllegalStateException("Bad mode write set");
         result.writeBytes(state.inspectConcrete(toAddr(active), 22));
         result.writeBytes(state.inspectConcrete(toAddr(cwWidth), 2));
+    }
+
+    private static final int DSP_MAIN = 0x11815000, PLLC0 = 0x11814258, PLL_DELAY = 0x11814200;
+    private static final int TX_BASEBAND_INIT = 0x1180b840;
+    private static final Set<Integer> STARTUP_CALLS = Set.of(
+        SAVE, PSC_CONFIG, 0x11815d84, PLLC0, GPIO_INIT, 0x1180f810, TIMER_INIT, 0x11814e84, SPI_INIT,
+        UART_SETUP, CODEC_INIT, 0x1180c100, 0x118119a0, ENTRY, 0x11804800, 0x11813440, 0x11803a0c,
+        0x11808194, 0x1180b694, 0x11808ba0, 0x1181190c, 0x1180e520, 0x1180ca2c, 0x11807240,
+        0x11811588, 0x11810cf8, 0x1180d800, 0x1180e500, 0x1180a044, 0x11811e6c, STREAM,
+        0x11808a34, 0x1180af44, TX_BASEBAND_INIT, TASK, 0x11804a84);
+
+    private class StartupTrial extends PcodeExecutor<byte[]> {
+        final BytesPcodeExecutorState ram;
+        final ByteArrayOutputStream result;
+        final Set<Address> controls = Set.of(reg("CSR"), reg("TSR"), reg("IER"), reg("ISTP"), reg("IFR"), reg("ICR"));
+        int delay = -1, reads, writes, counter;
+
+        StartupTrial(BytesPcodeExecutorState ram, ByteArrayOutputStream result) {
+            super(ram, Reason.EXECUTE_READ);
+            this.ram = ram;
+            this.result = result;
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+        int get(String name) { return ram.inspectInt(reg(name)); }
+
+        void words(int... values) {
+            for (int value : values) {
+                for (int shift = 0; shift < 32; shift += 8) result.write(value >>> shift);
+            }
+        }
+
+        void snapshot(int pc) {
+            words(pc, get("CSR"), get("TSR"), get("IER"), get("ISTP"), get("ICR"), get("IFR"));
+        }
+
+        @Override
+        protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] off, int size) {
+            int address = (int)arithmetic.toLong(off, Purpose.LOAD);
+            if (size != 4) throw new IllegalStateException("Bad startup read width");
+            if (address == SP - 4 && delay >= 0) reads++;
+            else words(address);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            int address = (int)arithmetic.toLong(off, Purpose.STORE);
+            int value = (int)arithmetic.toLong(data, Purpose.STORE);
+            if (size != 4) throw new IllegalStateException("Bad startup write width");
+            if (address == SP - 4 && delay >= 0) {
+                if (value != delay - writes++) throw new IllegalStateException("Bad PLL delay decrement");
+                counter = value;
+            } else words(address | Integer.MIN_VALUE, value);
+        }
+
+        void runPll(C6000PipelineCompiler.Result pll, int link) throws Exception {
+            snapshot(link);
+            // Plain memory with both PLL status polls ready. No clock or peripheral model.
+            for (int address : new int[]{0x01c1417c, 0x01c14188, 0x01c11100, 0x01c11138, 0x01c1113c}) {
+                ram.setInt(toAddr(address), 0);
+            }
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(pll.code()), library.getSymbols(getLanguage()));
+            int previous = -1, resume = 0, tail = 0, tsr = get("TSR");
+            for (int i = 0; !frame.isFinished() && i < 350000; i++) {
+                int pc = pll.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == -2) tail++; // Store-tail idle advance, not an instruction.
+                else if (pc != -1 && pc != previous) {
+                    if (pc == PLL_DELAY) {
+                        if (resume != 0 || get("B15") != SP) throw new IllegalStateException("Bad PLL delay entry");
+                        resume = get("B3");
+                        delay = get("A4");
+                        reads = writes = 0;
+                        words(resume, delay);
+                    } else if (pc >= PLLC0 && resume != 0) {
+                        if (pc != resume || get("A2") != pc || get("B15") != SP) {
+                            throw new IllegalStateException("Bad PLL delay return");
+                        }
+                        words(pc, get("A2"), get("B15"), writes, reads, counter);
+                        resume = 0;
+                        delay = -1;
+                    }
+                    previous = pc;
+                }
+                var dest = pll.code()[frame.index()].getOutput();
+                step(frame, library);
+                if (dest != null && dest.isRegister() && controls.contains(dest.getAddress())) {
+                    if (!dest.getAddress().equals(reg("TSR"))) throw new IllegalStateException("PLL control write");
+                    if (tsr != get("TSR")) {
+                        tsr = get("TSR");
+                        words(tsr);
+                    }
+                }
+            }
+            int target = ram.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress());
+            if (!frame.isBranch() || resume != 0 || target != link || get("A16") != link || get("B15") != SP) {
+                throw new IllegalStateException("Missing PLL return");
+            }
+            words(target, get("A16"), get("B3"), get("B15"), tail);
+            snapshot(target);
+        }
+
+        void runMain(C6000PipelineCompiler.Result main, C6000PipelineCompiler.Result pll,
+                boolean bridge, int callback) throws Exception {
+            snapshot(DSP_MAIN);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(main.code()), library.getSymbols(getLanguage()));
+            int previous = -1, resume = 0, idle = 0, tasks = 0;
+            for (int i = 0; !frame.isFinished() && i < 6000; i++) {
+                int pc = main.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (resume != 0 && pc == previous + 4) idle++;
+                else if (pc != -1 && pc != previous) {
+                    if (resume != 0) {
+                        if (pc != resume || idle != 5 || get("B15") != SP) {
+                            throw new IllegalStateException("Bad startup callback return");
+                        }
+                        words(pc, idle);
+                        resume = idle = 0;
+                    }
+                    if (STARTUP_CALLS.contains(pc)) {
+                        if (get("B15") != SP) throw new IllegalStateException("Bad startup stack");
+                        resume = get(pc == SAVE ? "A3" : "B3");
+                        words(pc, resume, get("CSR"), get("TSR"), get("IER"));
+                        if (pc == PSC_CONFIG || pc == PLLC0) words(get("A4"), get("B4"), get("A6"), get("B6"));
+                        if (pc == PLLC0) {
+                            words(get("A8"), get("B8"), get("A10"));
+                            if (bridge) {
+                                // No nested CALLP in a single schedule. Only the scheduling stub
+                                // needs B3 rearmed after the real A16 return and two idle advances.
+                                new StartupTrial(ram, result).runPll(pll, resume);
+                                ram.setInt(reg("B3"), resume);
+                            }
+                        }
+                        if (callback != 0 && (pc == SPI_INIT || pc == TX_BASEBAND_INIT)) {
+                            ram.setInt(reg("CSR"), pc == SPI_INIT ? 0x11000003 : callback);
+                        }
+                        if (pc == TASK && ++tasks == 2) {
+                            snapshot(pc);
+                            return;
+                        }
+                    } else if (pc == 0x11815020 || pc == 0x11815150 || pc == 0x11815170) {
+                        words(pc, get("CSR"));
+                    } else if (pc == 0x11815154 || pc == 0x11815158) {
+                        words(pc, get("CSR"), get("B0"));
+                    }
+                    previous = pc;
+                }
+                // 0x11815020 also labels idle cycles BEFORE controller entry. Record actual
+                // destinations, including same-value writes, not just changes or PC hits.
+                var dest = main.code()[frame.index()].getOutput();
+                step(frame, library);
+                if (dest != null && dest.isRegister() && controls.contains(dest.getAddress())) {
+                    if (dest.getAddress().equals(reg("CSR"))) words(1);
+                    else if (dest.getAddress().equals(reg("TSR"))) words(2);
+                    else throw new IllegalStateException("Unexpected startup control write");
+                    snapshot(previous);
+                }
+            }
+            throw new IllegalStateException("Missing second command dispatch");
+        }
+    }
+
+    private StartupTrial startupTrial(int seed, int low, ByteArrayOutputStream result) {
+        var trial = new StartupTrial(initialState(seed, new AddressSet()), result);
+        trial.ram.setInt(trial.reg("CSR"), (seed == 0 ? 0 : 0x12340040) | low);
+        trial.ram.setInt(trial.reg("TSR"), 0x50000000 | (low ^ (seed == 0 ? 0 : 1)));
+        trial.ram.setInt(trial.reg("IER"), seed == 0 ? 0 : 0x3fa);
+        trial.ram.setInt(trial.reg("ISTP"), 0x11800000);
+        trial.ram.setInt(trial.reg("ICR"), 0);
+        trial.ram.setInt(trial.reg("IFR"), 0x150);
+        return trial;
+    }
+
+    private byte[] startupInterrupts() throws Exception {
+        var body = new AddressSet(toAddr(DSP_MAIN), toAddr(0x11815177));
+        var main = compileDispatch(DSP_MAIN, body, STARTUP_CALLS);
+        var pll = compileLeaf(PLLC0, new AddressSet(toAddr(PLL_DELAY), toAddr(0x11814413)));
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int low = 0; low < 4; low++) {
+                boolean bridge = low == (seed == 0 ? 0 : 3);
+                startupTrial(seed, low, result).runMain(main, pll, bridge, 0);
+            }
+        }
+        // Counterexamples to preserving callbacks: let SPI set GIE before UART setup,
+        // then replace CSR just before the caller reads it, once clear and once set.
+        for (int gie : new int[]{0, 1}) {
+            var trial = startupTrial(0, gie, result);
+            trial.ram.setInt(trial.reg("TSR"), 0x50000002 | gie);
+            trial.runMain(main, pll, false, 0x24000002 | gie);
+        }
+        // GIE-set PLL entry is a separate control, not a path through main's DINT.
+        var direct = new StartupTrial(initialState(0x5a5a5a5a, new AddressSet()), result);
+        direct.ram.setInt(direct.reg("CSR"), 3);
+        direct.ram.setInt(direct.reg("TSR"), 2);
+        direct.ram.setInt(direct.reg("IER"), 0x130);
+        for (String name : List.of("ISTP", "ICR", "IFR")) direct.ram.setInt(direct.reg(name), 0);
+        int[] args = {1, 0x27, 0, 1, 0, 4, 5};
+        int index = 0;
+        for (String name : List.of("A4", "B4", "A6", "B6", "A8", "B8", "A10")) {
+            direct.ram.setInt(direct.reg(name), args[index++]);
+        }
+        direct.runPll(pll, RETURN);
+        return result.toByteArray();
     }
 
     private BytesPcodeExecutorState initialState(int seed, AddressSet writes) {

@@ -49,7 +49,7 @@ address	size	kind	name	evidence	source	note
 0x118138cc		code	epwm_db_output_mode_set	cpu	tools/check_dsp_execution.py	Replaces DBCTL (+0x1e) bits 1:0 with the low two bits of B4. Startup supplies zero.
 0x118138f0		code	epwm_aq_action_on_a_cfg	cpu	tools/check_dsp_execution.py	Writes six two-bit actions to AQCTLA (+0x16) and updates AQSFRC (+0x1a) bits 1:0. Startup writes 0x0120 to A without accessing AQCTLB.
 0x11813950		code	epwm_chopper_disable	cpu	tools/check_dsp_execution.py	Reads and rewrites PCCTL (+0x3c), clearing bit 0 only.
-0x11814200		code	dsp_pllc0_delay	stock-binary	docs/dsp.md	Busy-wait settling delay loop called during PLLC0 configuration in dsp_pllc0_init.
+0x11814200		code	dsp_pllc0_delay	cpu	tools/check_dsp_execution.py	For PLLC0 delay arguments 2, 300, 40 and 300 the stack counter decrements through -1. Returns via A2 with the stack restored; no elapsed time inferred.
 0x11816300		code	timer_period_set	cpu	tools/check_dsp_execution.py	Timer2 setup writes PRD12 (+0x18) = 0x02000000 and PRD34 (+0x1c) = 0.
 0x11816324		code	timer_int_status_clear	cpu	tools/check_dsp_execution.py	On each INT4 entry, reads Timer64P2 INTCTLSTAT twice and writes back 0x50703 for two identical supplied reads of that value.
 0x11816354		code	timer_int_enable	cpu	tools/check_dsp_execution.py	Timer2 setup sets bit 0 in INTCTLSTAT (+0x44) on zero and nonzero inputs.
