@@ -87,6 +87,8 @@ public class C674xProbe extends GhidraScript {
             java.nio.file.StandardOpenOption.CREATE_NEW);
         Files.write(Path.of(args[3]).resolveSibling("startup-interrupts"), startupInterrupts(),
             java.nio.file.StandardOpenOption.CREATE_NEW);
+        Files.write(Path.of(args[3]).resolveSibling("rx-frames"), rxFrames(restore),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
         var timerInit = compileTimerInit();
         var tick = compileTick();
         var timers = new ByteArrayOutputStream();
@@ -5406,6 +5408,192 @@ public class C674xProbe extends GhidraScript {
             direct.ram.setInt(direct.reg(name), args[index++]);
         }
         direct.runPll(pll, RETURN);
+        return result.toByteArray();
+    }
+
+    private static final int PROCESS = 0x11804a84, SCOPE_CHECK = 0x1180e08c, DVS_CHECK = 0x1180af30;
+    private static final int FRAME_READY = 0x11825c9c, DEMOD = 0x11813460, DEMOD_LINK = 0x11804b16;
+    private static final Set<Integer> DEMOD_CALLS = Set.of(0x11815760, 0x11815784, 0x118101a0,
+        0x11810270, 0x11815600, 0x1181562c);
+    private static final Set<Integer> SSB_CONTINUATIONS = Set.of(0x118134ee, 0x1181352e,
+        0x1181356e, 0x11813636, 0x11813676);
+
+    private C6000PipelineCompiler.Result compileFrameTask() throws Exception {
+        var body = new AddressSet(toAddr(PROCESS), toAddr(0x11804cc3));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(SCOPE_CHECK), toAddr(SCOPE_CHECK + 19));
+        var memory = currentProgram.getMemory();
+        var saved = new java.util.HashMap<Address, Integer>();
+        try {
+            // Close the graph in the disposable import. Never issue these loops:
+            // switch schedules at two drained calls and stop at the third.
+            for (int target : new int[]{RESTORE, DEMOD, DVS_CHECK}) {
+                var at = toAddr(target);
+                var header = toAddr((target & ~31) + 28);
+                saved.put(at, memory.getInt(at));
+                saved.put(header, memory.getInt(header));
+                memory.setInt(header, 0);
+                memory.setInt(at, (5 << 13) | 0x120);
+                body.add(at, at.add(3));
+            }
+            var decoded = new AddressSet(body);
+            decoded.add(toAddr(0x11804cc4), toAddr(0x11804cf7));
+            decoded.add(toAddr(0x1180af20), toAddr(DVS_CHECK - 1));
+            return compileRoutine(PROCESS, body, decoded);
+        } finally {
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private record FrameRuns(C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
+            C6000PipelineCompiler.Result demod) {}
+
+    private class FrameTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+
+        FrameTrial(BytesPcodeExecutorState ram, int slot) {
+            super(ram);
+            this.ram = ram;
+            ram.setShort(toAddr(SLOT52), (short)slot);
+            if ((ram.inspectShort(toAddr(0x118320b0)) & 0xffff) != slot) {
+                throw new IllegalStateException("Bad frame slot 0x52 input");
+            }
+        }
+
+        void guard(long address, int size) {
+            if (address < SLOT52 + 2 && address + size > SLOT52) {
+                throw new IllegalStateException("Frame window touched slot 0x52");
+            }
+        }
+
+        @Override
+        protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] off, int size) {
+            guard(arithmetic.toLong(off, Purpose.LOAD), size);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            guard(arithmetic.toLong(off, Purpose.STORE), size);
+            super.afterStore(op, space, off, size, data);
+        }
+
+        void boundary(int pc, String... registers) {
+            for (int i = 0; i < 4; i++) events.write(pc >>> (8 * i));
+            events.write(0); // Width zero: actual entry, continuation or stop, then register words.
+            for (String name : registers) {
+                events.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+            }
+        }
+
+        void process(FrameRuns runs) throws Exception {
+            var task = runs.task();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(task.code()), library.getSymbols(getLanguage()));
+            int popDelay = 0, demodDelay = 0;
+            boolean scope = false;
+            for (int i = 0; !frame.isFinished() && i < 5000; i++) {
+                int pc = task.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == 0x11804cc4) popDelay++;
+                if (pc == DEMOD_LINK) demodDelay++;
+                if (pc == SAVE) boundary(pc, "A3", "B15");
+                if (pc == RESTORE) {
+                    if (popDelay != 5) throw new IllegalStateException("Bad frame restore delay");
+                    boundary(pc, "A3", "B15");
+                    runRoutine(runs.restore(), ram, this, 0);
+                    return;
+                }
+                if (pc == SCOPE_CHECK) {
+                    boundary(pc, "B3", "B15");
+                    scope = true;
+                }
+                if (scope && pc == 0x11804ac4) {
+                    boundary(pc, "B3", "B15", "A4");
+                    scope = false;
+                }
+                if (pc == DEMOD) {
+                    if (demodDelay != 5) throw new IllegalStateException("Bad frame demod delay");
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                    demod(runs.demod());
+                    return;
+                }
+                // Scope, RX filter state or TX path: stop before any sample work or DVS call.
+                if (pc == 0x11804c88 || pc == 0x11804b20 || pc == 0x11804bf4 || pc == DVS_CHECK) {
+                    boundary(pc, "B3", "B15");
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing frame exit");
+        }
+
+        void demod(C6000PipelineCompiler.Result run) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 5000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                // A skipped SSB init reaches the continuation with the original B3.
+                // On a taken CALLP the same PC labels five idle cycles before entry.
+                if (DEMOD_CALLS.contains(pc) || (SSB_CONTINUATIONS.contains(pc) &&
+                        ram.inspectInt(currentProgram.getRegister("B3").getAddress()) == DEMOD_LINK)) {
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                    return; // No dispatch stub, initializer or sample body issues here.
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing RX demod dispatch");
+        }
+
+        void inputs(int ready, int scope, int tx, int key, int filter, int bank, int mode) {
+            ram.setShort(toAddr(FRAME_READY), (short)ready);
+            ram.setShort(toAddr(SCOPE), (short)scope);
+            ram.setShort(toAddr(TX_ACTIVE), (short)tx);
+            ram.setShort(toAddr(SYNC), (short)key);
+            ram.setShort(toAddr(0x11832a34), (short)filter);
+            ram.setInt(toAddr(0x11835d64), 0x118264a0 + 1536 * bank);
+            ram.setShort(toAddr(0x1183206e), (short)mode);
+        }
+
+        void cache(int last, int dirty) {
+            ram.setShort(toAddr(0x11835ec8), (short)last);
+            ram.setShort(toAddr(0x11835eca), (short)dirty);
+        }
+    }
+
+    private byte[] rxFrames(C6000PipelineCompiler.Result restore) throws Exception {
+        var init = compileLeaf(0x11813440, 0x11813450);
+        var body = new AddressSet(toAddr(DEMOD), toAddr(0x118136c7));
+        var runs = new FrameRuns(compileFrameTask(), restore, compileDispatch(DEMOD, body, DEMOD_CALLS));
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int slot : new int[]{0x0032, 0xab57}) {
+                // Two separate invocations sharing initialized RAM, not a boot sequence.
+                var cold = new FrameTrial(initialState(seed, new AddressSet()), slot);
+                runRoutine(init, cold.ram, cold, 0);
+                cold.inputs(1, 0, 0, 0, 0, 0, 5);
+                cold.process(runs);
+                cold.events.writeTo(result);
+                // Ready, scope, TX, saved key level and scope filter tail.
+                for (int[] g : new int[][]{
+                        {0, 0, 0, 0, 0}, {1, 0, 0, 0, 0}, {2, 0, 0, 0, 0}, {0x8000, 0, 0, 0, 0},
+                        {1, 1, 0, 0, 0}, {1, 0x8000, 1, 0, 0}, {1, 0, 1, 0, 0}, {1, 0, 1, 1, 0},
+                        {1, 0, 0x8000, 0, 0}, {1, 0, 0, 0, 1}, {1, 0, 0, 0, 0x8000}}) {
+                    var trial = new FrameTrial(initialState(seed, new AddressSet()), slot);
+                    trial.inputs(g[0], g[1], g[2], g[3], g[4], 0, 5);
+                    trial.cache(5, 0);
+                    trial.process(runs);
+                    trial.events.writeTo(result);
+                }
+                for (int mode : new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0x105, 0xffff}) {
+                    for (int[] cache : new int[][]{{mode, 0}, {mode ^ 0x100, 0}, {mode, 2}, {mode ^ 1, 0x8000}}) {
+                        var trial = new FrameTrial(initialState(seed, new AddressSet()), slot);
+                        trial.inputs(1, 0, 0, 0, 0, 1, mode);
+                        trial.cache(cache[0], cache[1]);
+                        trial.process(runs);
+                        trial.events.writeTo(result);
+                    }
+                }
+            }
+        }
         return result.toByteArray();
     }
 
