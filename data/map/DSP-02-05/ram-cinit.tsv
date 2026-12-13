@@ -107,8 +107,8 @@ address	size	kind	name	evidence	source	note
 0x118331d8	8	ram	dsp_fm_tx_preemph0_a	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 0 biquad denominator coefficients (2 floats) used by dsp_fm_tx_preemph_run.
 0x118331e8	12	ram	dsp_fm_tx_preemph1_b	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 1 biquad numerator coefficients (3 floats) used by dsp_fm_tx_preemph_run.
 0x118331f8	8	ram	dsp_fm_tx_preemph1_a	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 1 biquad denominator coefficients (2 floats) used by dsp_fm_tx_preemph_run.
-0x11833268	48	ram	dsp_shared_af_biquad_b	stock-binary	docs/dsp.md	Shared 4-section AF/SSB/TX biquad numerator coefficients (12 floats) used by dsp_af_filter_chain_run, dsp_rx_demod_ssb_run, and dsp_tx_baseband_run.
-0x11833298	32	ram	dsp_shared_af_biquad_a	stock-binary	docs/dsp.md	Shared 4-section AF/SSB/TX biquad denominator coefficients (8 floats) paired with dsp_shared_af_biquad_b.
+0x11833268	48	ram	dsp_shared_af_biquad_b	cpu	tools/check_dsp_execution.py	Shared numerator coefficients. The TX baseband prefix uses four triples, one per 32-sample biquad section. Also referenced by the AF and SSB receive chains.
+0x11833298	32	ram	dsp_shared_af_biquad_a	cpu	tools/check_dsp_execution.py	Shared denominator coefficients. The TX baseband prefix pairs four sets of two floats with the four numerator triples.
 0x11833388	24	ram	c6xabi_log_d_poly_num	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial numerator coefficients (.cinit 24 B).
 0x118333a0	24	ram	c6xabi_log_d_poly_den	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial denominator coefficients (.cinit 24 B).
 0x118333e0	16	ram	c6xabi_sinf_poly_coeffs	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_sinf minimax polynomial coefficients (.cinit 16 B).

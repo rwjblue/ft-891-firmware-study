@@ -615,11 +615,12 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
 During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) drives the TX baseband chain, CW keying envelope, and IF modulator directly at audio-block rate:
 
 - **TX baseband (`dsp_tx_baseband_run` `0x1180b8b0`, init `dsp_tx_baseband_init` `0x1180b840`):**
-  1. **TX speech processor** (`dsp_tx_proc_init` `0x1180a044`, `dsp_tx_proc_update` `0x11809e00`, `dsp_tx_proc_run_ssb` `0x1180a544`, `dsp_tx_proc_run_am` `0x1180a3ac`, `dsp_tx_proc_compress` `0x1180a0c4`, state `dsp_tx_proc_state` `0x11832b58`): driven by `dsp_reg_tx_proc_level` (`0x56`) and polled by MAIN via `0xa5` (`dsp_tx_proc_meter_update` `0x11809f80`).
-  2. **TX 3-band parametric equalizer** (`dsp_tx_eq_run` `0x118112c4`, init `dsp_tx_eq_init` `0x118111c4`, `dsp_tx_eq_band_update` `0x118110b0`, `dsp_tx_eq_coeff_calc` `0x11810f60`): applies bands 1–3 from `dsp_reg_tx_eq1_freq`..`dsp_reg_tx_eq3_bw` (opcodes `0x5c`–`0x64`) using `dsp_biquad_iir_section`.
-  3. **TX passband filter** (`dsp_tx_passband_run` `0x118132cc`, `dsp_tx_passband_apply` `0x11813200`, `dsp_tx_passband_update` `0x11813164`): driven by `dsp_reg_tx_mode` (`0x51`) and `dsp_reg_tx_passband` (`0x55`).
-  4. **FM TX pre-emphasis & CTCSS** (`dsp_fm_tx_preemph_run` `0x11812058` → `dsp_fm_tx_ctcss_gen` `0x11816014`): runs in TX mode 6 (FM), generating the CTCSS subtone from `dsp_reg_fm_tx_ctcss` (`0x57`).
-  5. **TX tone generator** driven by `dsp_reg_tx_tone` (`0x5b`).
+  1. **[DC blocker and four 32-sample biquads](#from-32-tx-samples-to-four)** produce two copies of every eighth output.
+  2. **TX speech processor** (`dsp_tx_proc_init` `0x1180a044`, `dsp_tx_proc_update` `0x11809e00`, `dsp_tx_proc_run_main` `0x1180a544`, `dsp_tx_proc_run_copy` `0x1180a3ac`, `dsp_tx_proc_compress` `0x1180a0c4`, state `dsp_tx_proc_state` `0x11832b58`): driven by `dsp_reg_tx_proc_level` (`0x56`) and polled by MAIN via `0xa5` (`dsp_tx_proc_meter_update` `0x11809f80`).
+  3. **TX 3-band parametric equalizer** (`dsp_tx_eq_run` `0x118112c4`, init `dsp_tx_eq_init` `0x118111c4`, `dsp_tx_eq_band_update` `0x118110b0`, `dsp_tx_eq_coeff_calc` `0x11810f60`): applies bands 1–3 from `dsp_reg_tx_eq1_freq`..`dsp_reg_tx_eq3_bw` (opcodes `0x5c`–`0x64`) using `dsp_biquad_iir_section`.
+  4. **TX passband filter** (`dsp_tx_passband_run` `0x118132cc`, `dsp_tx_passband_apply` `0x11813200`, `dsp_tx_passband_update` `0x11813164`): driven by `dsp_reg_tx_mode` (`0x51`) and `dsp_reg_tx_passband` (`0x55`).
+  5. **FM TX pre-emphasis & CTCSS** (`dsp_fm_tx_preemph_run` `0x11812058` → `dsp_fm_tx_ctcss_gen` `0x11816014`): runs in TX mode 6 (FM), generating the CTCSS subtone from `dsp_reg_fm_tx_ctcss` (`0x57`).
+  6. **TX tone generator** driven by `dsp_reg_tx_tone` (`0x5b`).
 - **CW TX envelope (`dsp_cw_tx_env_init` `0x1180c100`, `dsp_cw_tx_key_down` `0x1180c1d0`, `dsp_cw_tx_key_up` `0x1180c208`, `dsp_cw_tx_wave_shape_update` `0x1180c240`, state `dsp_cw_tx_env_state` `0x11831a80`):** Wire value 1 uses an arithmetic ramp. Values 2/3/4 interpolate the same raised cosine with 2/4/6 subdivisions per interval, not separate attack and decay tables. See the [sample-domain prediction](#cw-envelope-prediction).
 - **TX IF modulator (`dsp_tx_mod_run` `0x11815b94`, reset `dsp_tx_mod_reset` `0x11815b80`, state `dsp_tx_mod_dirty`/`dsp_tx_mod_last_mode` `0x11835ecc`–`0x11835ece`):** [Dispatches on `dsp_reg_tx_mode`](#executing-tx-modulator-dispatch) (`0x51`) to:
   - **AM** (`dsp_tx_mod_am_init` `0x11814ae8` / `dsp_tx_mod_am_run` `0x11814980`, mode 5)
@@ -813,14 +814,51 @@ survive unchanged, although both adjacent regions are cleared:
    four-word descriptor: delay pointer, shared coefficient pointer
    `0x11831150`, 71 taps and index zero. The caller clears both lines
    **again**, then the 288-byte staging ring at `0x11831440..0x1183155f`,
-   its indices and eight scratch bytes. Finally `dsp_af_stage_buf_clear`
-   (`0x11813140`) clears all 128 history bytes in ascending order.
+   its indices and the two DC blocker words at `0x11832228`. Finally
+   `dsp_af_stage_buf_clear` (`0x11813140`) clears all 128 history bytes in ascending order.
 
 The passband and delay leaves get two idle advances for pending stores.
 After the resampler's final call, the probe checks the link and five idle
 cycles, then runs the stock register restore separately. The temporary
 loop at the restore entry never executes. These checks cover setup and
 reset writes, not filter response, a continuous ISR or radio timing.
+
+### From 32 TX samples to four
+
+The first part of `dsp_tx_baseband_run` (`0x1180b8b0`) filters **all 32 inputs**
+before selecting **outputs 0, 8, 16 and 24**. It puts the same four floats
+in two adjacent blocks. That explains the block size at the
+[passband call](#executing-the-four-sample-tx-passband-cascade), but not
+the physical sample rate or which input the interrupt handler supplies.
+
+1. Each call to `dsp_dc_blocker_step` (`0x11811a70`) saves the current input
+   and output at `0x11832228` and `0x1183222c`. It adds `0.999 * previous_output`
+   to the input **before** subtracting the previous input. The constant
+   and every intermediate round to binary32. The [resampler reset](#executing-tx-passband-setup-and-the-shared-af-resets)
+   clears this pair in addition to the two FIR delay lines.
+2. Four calls to `dsp_biquad_iir_section` alternate two 128-byte buffers
+   at offsets 8 and 136 from the adjusted stack pointer (entry SP minus
+   384). The first 32-byte history at `0x118310b0` holds four pairs of
+   saved words. Coefficients come from the shared tables at `0x11833268`
+   and `0x11833298`. Each section uses the [same arithmetic](#executing-the-four-sample-tx-passband-cascade)
+   as the passband, but computes its saved pair **only after sample 31**.
+   Splitting it into eight four-sample calls can change the low bits.
+3. The caller makes the two four-sample copies at offsets 264 and 280.
+   Supplied DSP modes 0, 1 and 5 pass the first to `0x1180a544`. Modes
+   2, 3, 4, 6, 7, 8 and 9 pass the second to `0x1180a3ac`. All ten then
+   pass the **first** to EQ, passband and DVS in order. Only code 6 adds
+   the pre-emphasis call. Calling the passband runner does not imply
+   filtering: [code 6 bypasses its cascade](#executing-tx-passband-selection-per-block).
+
+The [probe](../tests/ghidra/C674xProbe.java) supplies an impulse with
+zero history and a varied block with nonzero history for each mode. The
+[model](../tools/dsp_baseband_model.py) checks the DC output, all four
+section outputs, final histories and both copies bit for bit. The probe
+checks all six section arguments and the write footprint. It records
+target, A4 and return link for the processor and later calls, **returning
+immediately** from those helpers. It stops before `0x1180ba60`, after the
+five pending call cycles and return in mode 6. Neither the helper bodies
+nor the rest of the interrupt run in this check.
 
 ### Executing TX passband selection per block
 
