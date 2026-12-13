@@ -9,14 +9,15 @@ address	size	kind	name	evidence	source	note
 0x11825c80	2	ram	dsp_tx_rx_previous	cpu	tools/check_dsp_execution.py	Previous active-low TX sample expressed as 0=RX, 1=TX. Compared for exact equality with the new TX flag, then overwritten.
 0x11825c88	20	ram	dsp_audio_pipeline_sync_state	cpu	tools/check_dsp_execution.py	INT5 stores GP0[9] at +0 and +2. TX switch clears fade gain (+4) and index (+10), sets hold (+8). Falling edge clears hold. RX switch clears +12. Halfword +16 selects the block.
 0x11825c8a	2	ram	dsp_key_previous_level	cpu	tools/check_dsp_execution.py	INT5 compares the previous GP0[9] level with the current bit, then stores the current level here even if unchanged.
-0x11825c98	2	ram	dsp_if_block_index	cpu	tools/check_dsp_execution.py	INT5 scales this halfword by 128 to select RX and TX staging cursors. Tested with supplied values 0 through 11.
+0x11825c98	2	ram	dsp_if_block_index	cpu	tools/check_dsp_execution.py	INT5 scales this index by 128 to select staging cursors. After block 11 the output window resets it to zero and toggles 0x11825c9a.
+0x11825c9a	2	ram	dsp_if_ready_bank	cpu	tools/check_dsp_execution.py	INT5 toggles this halfword before publishing staging pointers. New 0 selects the lower RX and TX banks as ready, 1 the higher.
 0x11825c9e	2	ram	dsp_tx_rx_mute_countdown	cpu	tools/check_dsp_execution.py	IF input mute in samples. TX/RX check reloads 480 on TX. The key window independently reloads 480 on low GP0[9] and spends one per zero it writes instead of reading a DMA sample.
-0x11825ca0	512	ram	dsp_edma_tx_dma_buf	stock-binary	docs/dsp.md	McASP0 transmit sources: two 256-byte blocks starting at 0x11825ca0 and 0x11825da0. The CPU probe checks their addresses, not the audio contents.
+0x11825ca0	512	ram	dsp_edma_tx_dma_buf	cpu	tools/check_dsp_execution.py	Two 256-byte transmit blocks. INT5 writes 32 second words from post-envelope floats, then 32 first words from TX staging or a repeated scope sample.
 0x11825ea0	512	ram	dsp_edma_rx_scratch_buf	cpu	tools/check_dsp_execution.py	Four 128-byte TX blocks: second RX DMA slot unpacked here, two baseband arguments at +128 and +256 (cleared instead for modes 2/3/7/8), third modulator argument at +384.
 0x118260a0	1024	ram	dsp_edma_rx_dma_buf	stock-binary	docs/dsp.md	McASP0 receive storage with 512-byte spacing. Each descriptor targets only 256 bytes at 0x118260a0 or 0x118262a0.
 0x118264a0	3072	ram	dsp_if_rx_stage_buf	cpu	tools/check_dsp_execution.py	Two 1536-byte RX staging buffers at 0x118264a0 and 0x11826aa0. INT5 checked at all twelve 128-byte block offsets in each supplied bank.
 0x118270a0	3072	ram	dsp_af_work_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte baseband RX/demod working buffers (0x118270a0 and 0x118276a0) used by dsp_main_process_task and dsp_rx_demod_ssb_run.
-0x11827ca0	3072	ram	dsp_if_tx_stage_buf	stock-binary	docs/dsp.md	Two 1536-byte IF TX ping-pong staging buffers (0x11827ca0 and 0x118282a0) drained by dsp_isr_int5.
+0x11827ca0	3072	ram	dsp_if_tx_stage_buf	cpu	tools/check_dsp_execution.py	Two 1536-byte staging banks. INT5 normally reads 32 floats per block for the first McASP0 transmit slot. A scope sample can replace this input.
 0x118288a0	8192	ram	dsp_fft_work_buf	stock-binary	docs/dsp.md	2048-float shared radix-2 FFT buffer cleared by dsp_fft_buf_clear and used by dsp_ctcss_detect and dsp_cw_zerobeat_fft_run.
 0x1182a8a0	2048	ram	dsp_af_delay_ring_buf	cpu	tools/check_dsp_execution.py	512-float AF delay ring. dsp_af_delay_ring_reset clears it in 256 doubleword stores.
 0x1182b0a0	112	ram	dsp_apf_control_state	stock-binary	docs/dsp.md	112-byte CW APF cached parameter and control struct used by dsp_apf_init/update/process.
@@ -45,7 +46,13 @@ address	size	kind	name	evidence	source	note
 0x11831576	10	ram	dsp_tx_passband_state	cpu	tools/check_dsp_execution.py	Active TX filter: halfword section count followed by numerator and denominator pointers at 0x11831578 and 0x1183157c.
 0x11831580	128	ram	dsp_af_stage_clear_buf	cpu	tools/check_dsp_execution.py	128 bytes cleared by setup, AF resampler reset and mode changes. Two floats per section: selector 4 to 0 leaves three pairs untouched. Returning to 4 in the same mode reuses them.
 0x11831de8	544	ram	dsp_nb_history_buf	stock-binary	docs/dsp.md	544-byte IF Noise Blanker delay/history ring (0x11831de8..0x11832007) zeroed by dsp_nb_history_init.
-0x1183220e	20	ram	dsp_dvs_uart_notify_state	stock-binary	docs/dsp.md	20-byte DVS async 0xc7 notification flag/counter block shared by dsp_dvs_*, dsp_isr_int5, and dsp_uart0_cmd_task.
+0x1183220e	20	ram	dsp_dvs_uart_notify_state	cpu	tools/check_dsp_execution.py	DVS notification block. With TX active, empty UART service of requests 0x12 here and 0x13 at +18 arms two repeat counters. INT5 posts both after 101 output blocks.
+0x11832210	2	ram	dsp_dvs_repeat_20_source	cpu	tools/check_dsp_execution.py	Nonzero enables the first repeat counter. UART service sets this to 0x12 in the paired request trial.
+0x11832212	2	ram	dsp_dvs_repeat_20_count	cpu	tools/check_dsp_execution.py	INT5 increments while 0x11832210 is nonzero, resets and posts the source when the stored count exceeds 100.
+0x11832214	2	ram	dsp_dvs_repeat_20_pending	cpu	tools/check_dsp_execution.py	INT5 posts 0x11832210 here. UART service with TX active emits status 0x21 for 0x12.
+0x11832216	2	ram	dsp_dvs_repeat_40_count	cpu	tools/check_dsp_execution.py	INT5 increments while 0x1183221a is nonzero, resets and posts the source when the stored count exceeds 100.
+0x11832218	2	ram	dsp_dvs_repeat_40_pending	cpu	tools/check_dsp_execution.py	INT5 posts 0x1183221a here. UART service with TX active emits status 0x42 for 0x13.
+0x1183221a	2	ram	dsp_dvs_repeat_40_source	cpu	tools/check_dsp_execution.py	Nonzero enables the second repeat counter. UART service sets this to 0x13 in the paired request trial.
 0x11832228	8	ram	dsp_tx_baseband_dc_state	cpu	tools/check_dsp_execution.py	Previous input then output of the TX DC blocker. The AF resampler reset clears both words between staging index stores.
 0x11832230	256	ram	dsp_tx_baseband_buf_a	cpu	tools/check_dsp_execution.py	64-float TX baseband working buffer A. Baseband init interleaves its 32 doubleword clears with those of the following ring.
 0x11832330	256	ram	dsp_tx_baseband_ring_buf	cpu	tools/check_dsp_execution.py	64-float TX baseband ring. Baseband init clears all 256 bytes in groups of four doublewords in order 1, 2, 0, 3.
@@ -54,6 +61,7 @@ address	size	kind	name	evidence	source	note
 0x11832600	208	ram	dsp_rx_demod_fm_state_buf	stock-binary	docs/dsp.md	208-byte FM quadrature discriminator delay and biquad history zeroed in dsp_rx_demod_fm_init.
 0x118329d0	2	ram	dsp_scope_state_hdr	stock-binary	docs/dsp.md	First 2 bytes of the 0x68-byte scope state block cleared in dsp_scope_state_init (before dsp_scope_active_flag).
 0x118329d4	100	ram	dsp_scope_filter_state	stock-binary	docs/dsp.md	Remaining 100 bytes of the 0x68-byte scope state block (0x118329d4..0x11832a37) cleared in dsp_scope_state_init.
+0x11832a26	2	ram	dsp_scope_output_sample	cpu	tools/check_dsp_execution.py	Scope helper copies this halfword when active. With GP0[9] high INT5 sign-extends it, shifts left eight bits and repeats it in all 32 first slots.
 0x11832b8c	28	ram	dsp_tx_proc_compress_hist	stock-binary	docs/dsp.md	28-byte TX speech-processor compression history immediately following dsp_tx_proc_state.
 0x11832c78	116	ram	dsp_af_manual_notch_bank0	stock-binary	docs/dsp.md	Primary 0x74-byte AM/FM baseband manual notch bank zeroed by dsp_memset in dsp_af_manual_notch_init.
 0x11832cec	116	ram	dsp_af_manual_notch_bank1	stock-binary	docs/dsp.md	Secondary 0x74-byte AM/FM baseband manual notch bank zeroed by dsp_memset in dsp_af_manual_notch_init.
