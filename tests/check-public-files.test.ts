@@ -6,8 +6,6 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 const script = join(import.meta.dirname, "../tools/check-public-files.ts");
-const oracle = join(import.meta.dirname, "../tools/check_public_files.py");
-const python = execFileSync("python", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).trim();
 
 function fixture(t: TestContext) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "public files-")));
@@ -16,7 +14,7 @@ function fixture(t: TestContext) {
   mkdirSync(cwd);
   const env = {
     PATH: process.env.PATH, HOME: home, GIT_CEILING_DIRECTORIES: home, GIT_CONFIG_NOSYSTEM: "1",
-    LC_ALL: "C", PYTHONUTF8: "1",
+    LC_ALL: "C",
   };
   function git(args: string[], input?: Buffer) {
     return execFileSync("git", args, { cwd, env, input });
@@ -29,20 +27,16 @@ function fixture(t: TestContext) {
   }
   function run(directory: string, status: number, path = env.PATH) {
     const options = { cwd: directory, env: { ...env, PATH: path } };
-    const reference = spawnSync(python, [oracle], options);
-    const actual = spawnSync(process.execPath, [script], options);
-    for (const result of [reference, actual]) {
-      assert.ifError(result.error);
-      assert.equal(result.status, status, result.stderr.toString());
-      assert.equal(result.stdout.length, 0);
-    }
-    return { reference: reference.stderr, actual: actual.stderr };
+    const result = spawnSync(process.execPath, [script], options);
+    assert.ifError(result.error);
+    assert.equal(result.status, status, result.stderr.toString());
+    assert.equal(result.stdout.length, 0);
+    return result.stderr;
   }
   function check(names: string[], directory = cwd) {
-    const { reference, actual } = run(directory, names.length ? 1 : 0);
+    const actual = run(directory, names.length ? 1 : 0);
     const expected = names.map(name => `Private research input in public file inventory: ${name}\n`).join("");
-    assert.deepEqual(reference, Buffer.from(expected));
-    assert.deepEqual(actual, reference);
+    assert.deepEqual(actual, Buffer.from(expected));
   }
   return { home, cwd, env, git, file, run, check };
 }
@@ -129,29 +123,22 @@ test("large NUL-delimited Git inventories preserve invalid bytes and literal rep
 test("only Git is needed on PATH, and an unterminated final name is still checked", t => {
   const { home, cwd, run } = fixture(t);
   writeFileSync(join(home, "git"), "#!/bin/sh\nprintf 'safe\\000\\000unsafe.zip'\n", { mode: 0o755 });
-  const { reference, actual } = run(cwd, 1, home);
-  assert.deepEqual(actual, reference);
-  assert.equal(actual.toString(), "Private research input in public file inventory: unsafe.zip\n");
+  const actual = run(cwd, 1, home);
+  assert.deepEqual(actual, Buffer.from("Private research input in public file inventory: unsafe.zip\n"));
 });
 
 test("Git failures preserve the diagnostic and fail without reporting a partial inventory", t => {
   const { home, cwd, run } = fixture(t);
-  const outside = run(home, 1);
-  for (const output of [outside.reference, outside.actual]) {
-    assert.match(output.toString(), /^fatal: not a git repository/);
-    assert.match(output.toString(), /returned non-zero exit status 128/);
-  }
-  const missing = run(cwd, 1, home);
-  assert.match(missing.reference.toString(), /No such file or directory: 'git'/);
-  assert.match(missing.actual.toString(), /git ENOENT/);
+  const outside = run(home, 1).toString();
+  assert.match(outside, /^fatal: not a git repository/);
+  assert.match(outside, /returned non-zero exit status 128/);
+  assert.match(run(cwd, 1, home).toString(), /git ENOENT/);
   for (const [exit, reason] of [["exit 7", /returned non-zero exit status 7/], ["kill -TERM $$", /SIGTERM/]] as const) {
     writeFileSync(join(home, "git"), `#!/bin/sh\nprintf 'partial.bin\\000'\necho 'failed' >&2\n${exit}\n`, { mode: 0o755 });
-    const { reference, actual } = run(cwd, 1, home);
-    for (const output of [reference, actual]) {
-      assert.match(output.toString(), /^failed\n/);
-      assert.match(output.toString(), reason);
-      assert.doesNotMatch(output.toString(), /partial.bin/);
-    }
+    const output = run(cwd, 1, home).toString();
+    assert.match(output, /^failed\n/);
+    assert.match(output, reason);
+    assert.doesNotMatch(output, /partial.bin/);
   }
 });
 
