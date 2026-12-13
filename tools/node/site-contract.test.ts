@@ -40,6 +40,28 @@ test("HTML must be explicitly closed with one HTML5 declaration and unique attri
   }
 });
 
+test("each application page has one icon and unambiguous social metadata", () => {
+  // A lookup by name alone would hide an earlier, conflicting card or icon.
+  for (const page of ["index", "mods", "simulator", "flash", "decoder"]) {
+    const html = readFileSync(join(import.meta.dirname, `../../site/.check/${page}.html`), "utf8");
+    const head = parsePage(page, html).children.find(el => el.tag === "head");
+    assert(head);
+    const site = "https://ft891.n1rwj.com/";
+    for (const [tag, key, name, attr, value] of [
+      ["link", "rel", "icon", "href", "./favicon.svg"],
+      ["meta", "property", "og:url", "content", page === "index" ? site : `${site}${page}.html`],
+      ["meta", "property", "og:image", "content", `${site}og-card.png`],
+      ["meta", "name", "twitter:card", "content", "summary_large_image"],
+      ["meta", "name", "twitter:image", "content", `${site}og-card.png`],
+    ] as const) {
+      assert.deepEqual(
+        head.children.filter(el => el.tag === tag && el.attrs[key] === name).map(el => el.attrs[attr]),
+        [value], `${page}: ${name}`,
+      );
+    }
+  }
+});
+
 test("writer requires exact remote metadata and matching bytes", t => {
   const root = temporaryRoot(t);
   const writer = join(root, "vendor/891flash");
