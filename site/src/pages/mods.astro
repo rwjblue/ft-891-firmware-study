@@ -1,0 +1,163 @@
+---
+import PageScripts from "../components/PageScripts.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+const title = "Community Mods & Pack Builder";
+const page = {
+  slug: "mods",
+  title,
+  description: "Explore open-source Yaesu FT-891 firmware mods with Stock vs. Patched LCD previews, assemble your custom mod pack, print a personalized operator cheat sheet, and launch straight into the Web Flasher or Simulator.",
+  socialTitle: `${title} — FT-891 Open Firmware`,
+  socialDescription: "Explore FT-891 firmware mods with Stock vs. Patched LCD previews, assemble your mod pack, and generate a personalized operator cheat sheet.",
+  bodyClass: "mods-page",
+  stylesheet: "./style.css?ui=274",
+} as const;
+const canonical = new URL("/mods.html", Astro.site);
+const image = new URL("/og-card.png", Astro.site);
+const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods and operator controls";
+---
+<SiteLayout page={page}>
+  <!-- Mods has distinct Open Graph and Twitter descriptions and its own image alt text. -->
+  <Fragment slot="head">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{page.socialTitle}</title>
+    <meta name="description" content={page.description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FT-891 Open Firmware" />
+    <meta property="og:title" content={page.socialTitle} />
+    <meta property="og:description" content={page.socialDescription} />
+    <meta name="color-scheme" content="light dark" />
+    <script is:inline src="./site_theme.js"></script>
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={page.socialTitle} />
+    <meta name="twitter:description" content="Explore FT-891 firmware mods, preview Stock vs. Patched LCD screens, assemble your mod pack, and print your personalized cheat sheet." />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={alt} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href={page.stylesheet} />
+  </Fragment>
+
+  <header class="page-header">
+    <div class="container page-header-row">
+      <div>
+        <h1>Choose mods</h1>
+        <p class="section-sub">Open Details to compare with stock. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-2026-12-12.md">Radio observations</a> describe specific actions. A radio report doesn’t verify the exact patch file.</p>
+        <a href="#controls-guide" class="small">Printable controls guide</a> ·
+        <a href="./recovery.html" class="small">Recovery</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="mods" class="section section-compact">
+      <div class="container">
+        <div class="mods-start">
+          <button type="button" id="btn-mods-recommended" class="btn btn-primary" aria-describedby="mods-start-help">Recommended</button>
+          <span id="mods-start-help" class="small muted">Replaces your selection. Edit it below.</span>
+        </div>
+        <div id="mods-selection-note" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
+
+        <div id="mods-supersessions" role="status"></div>
+
+        <div id="catalog-filters" class="filter-bar" role="tablist" aria-label="Filter mods by category">
+          <button type="button" class="filter-pill active" role="tab" id="filter-0" aria-controls="catalog-grid" aria-selected="true" tabindex="0" data-filter="all">All Mods</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-selected" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="selected">Selected</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-2" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Display & Metering">Display &amp; Metering</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-3" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Front-Panel Controls">Front-Panel Controls</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-4" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Tuning & Filters">Tuning &amp; Filters</button>
+          <button type="button" class="filter-pill" role="tab" id="filter-5" aria-controls="catalog-grid" aria-selected="false" tabindex="-1" data-filter="Panadapter">Panadapter</button>
+        </div>
+
+        <div id="catalog-grid" class="catalog-grid" role="tabpanel" aria-labelledby="filter-0" tabindex="0"></div>
+      </div>
+    </section>
+
+    <section id="controls-guide" class="section section-alt">
+      <div class="container">
+        <div class="section-head section-head-row">
+          <div>
+            <span class="section-tag">Personalized Operator Manual</span>
+            <h2 id="cheat-sheet-heading">Your Radio Cheat Sheet</h2>
+            <p id="cheat-sheet-sub" class="section-sub">
+              Every control, display indicator, menu option, and CAT command added on top of stock
+              FT-891 firmware by your selected mods.
+            </p>
+          </div>
+          <div class="section-head-cta">
+            <button type="button" id="btn-print-cheat" class="btn btn-secondary btn-sm">Print / Save PDF</button>
+          </div>
+        </div>
+
+        <div class="cheat-scope-bar" role="group" aria-label="Cheat sheet scope">
+          <button type="button" id="cheat-scope-selected" class="filter-pill active" aria-pressed="true">Selected</button>
+          <button type="button" id="cheat-scope-all" class="filter-pill" aria-pressed="false">All Catalog Mods</button>
+        </div>
+
+        <div id="cheat-sheet-host" class="cheat-sheet-host"></div>
+      </div>
+    </section>
+  </main>
+
+  <aside id="pack-dock" class="pack-dock" aria-label="Selected mod pack summary">
+    <div class="container pack-dock-inner">
+      <div class="pack-dock-info">
+        <strong id="pack-dock-count" aria-live="polite">0 mods selected</strong>
+        <span id="pack-dock-boards" class="small muted"></span>
+        <button type="button" id="btn-mods-clear" class="btn btn-ghost btn-sm">Clear</button>
+      </div>
+      <div class="pack-dock-actions">
+        <button type="button" id="btn-pack-copy" class="btn btn-ghost btn-sm">Copy link</button>
+        <a id="pack-dock-sim" href="./simulator.html?preset=stock" class="btn btn-secondary btn-sm">Try stock in simulator</a>
+        <a id="pack-dock-flash" href="./flash.html?preset=stock" class="btn btn-primary btn-sm">Review stock firmware</a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- mods.js makes the other body children inert while Details is open. -->
+  <div id="mod-detail-modal" class="mod-modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-mod-title">
+    <div id="mod-modal-backdrop" class="mod-modal-backdrop"></div>
+    <div class="mod-modal-dialog" role="document">
+      <div class="mod-modal-header">
+        <div>
+          <div id="modal-mod-badges" class="mod-badges"></div>
+          <h2 id="modal-mod-title" class="mod-modal-title"></h2>
+          <div id="modal-mod-author" class="mod-author small muted"></div>
+        </div>
+        <button type="button" id="btn-modal-close" class="btn btn-ghost btn-sm mod-modal-close" aria-label="Close mod details">✕</button>
+      </div>
+
+      <div id="modal-mod-preview" class="mod-modal-preview"></div>
+
+      <div class="mod-modal-body">
+        <div id="modal-selection-note" class="small" role="status"></div>
+        <div id="modal-mod-gesture" class="mod-gesture"></div>
+        <div id="modal-mod-compat" class="mod-modal-compat small muted"></div>
+      </div>
+
+      <div class="mod-modal-footer">
+        <div class="mod-modal-footer-left">
+          <button type="button" id="btn-modal-toggle-pack" class="btn btn-primary btn-sm">Select mod</button>
+          <button type="button" id="btn-modal-copy-link" class="btn btn-ghost btn-sm">Copy Mod Link</button>
+          <span id="modal-copy-status" class="small muted"></span>
+        </div>
+        <div class="mod-modal-footer-right">
+          <a id="link-modal-sim" href="./simulator.html" class="btn btn-secondary btn-sm">Try in simulator →</a>
+          <a id="link-modal-source" href="#" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Source &amp; README ↗</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <PageScripts slot="scripts" page={page.slug} />
+</SiteLayout>
