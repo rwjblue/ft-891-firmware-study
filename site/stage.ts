@@ -26,14 +26,13 @@ export function clean(path: string) {
 }
 
 // A stale source page or an unrelated file must never enter the public tree.
-export function assets(names: string) {
-  const paths = names.trimEnd().split("\n");
+export function checkAssetPaths(paths: readonly string[]) {
+  if (!paths.length) throw new Error("Empty asset list");
   for (const path of paths) {
     if (!/^[\w-]+(?:\/[\w-]+)*\.[\w.-]+$/.test(path) || path.endsWith(".html")) {
       throw new Error(`Invalid asset: ${path}`);
     }
   }
-  return paths;
 }
 
 export function copyFiles(source: string, destination: string, paths: string[]) {

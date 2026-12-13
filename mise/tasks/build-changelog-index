@@ -2,4 +2,5 @@
 #MISE description="Index Markdown history and dated notes for the web version decoder"
 #MISE raw_args=true
 set -euo pipefail
-exec python tools/build_changelog_index.py "$@"
+source mise/require-node-tools.sh
+exec node tools/node/build-changelog-index.ts "$@"

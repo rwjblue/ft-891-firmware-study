@@ -12,7 +12,7 @@ This guide covers developer setup, the `mise` task matrix, public vs. private ar
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (browser tests and Astro), Bun (static guide rendering), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [Node tools](tools/node/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (website build and browser tests), Bun (website comparison tests), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [Node tools](tools/node/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
 
 ```sh
 mise trust
@@ -25,7 +25,7 @@ mise run check
 
 `mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python, Node.js and Bun tests read them. It also checks types, portable host C and `sim/core/` tests, Ruff lint/format, map validation and `tools/check_public_files.py`. No vendor files, radio access or credentials are needed.
 
-`mise run sim-web` builds the same verified `site/dist` as Pages. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
+`mise run sim-web` builds the same verified `site/dist` as Pages, then serves it with Python’s `http.server`. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
 
 ### Node tooling comparison
 
@@ -36,7 +36,7 @@ mise run test-node
 mise exec -- node tools/node/compare-site-inputs.ts
 ```
 
-`test-node` builds `site/.check` before testing the emitted pages. The last command compares all five module graphs and three guide articles with the actual inputs Bun supplied to Astro, then checks the output with the independent Node contract. Run it before another build replaces the staging files.
+`test-node` builds `site/.check` before testing the emitted pages. The last command checks all five module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. CI also checks the site with the Python validator and compares the original Bun generators’ results with Node’s.
 
 ## Mise tasks and environments
 
@@ -67,8 +67,8 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | `mise run sim-web` | default + setup | Browser-local `.ZIP`/`.bin` | Build and serve `site/dist` on loopback (`http://127.0.0.1:8892/`). `--port` changes the port; `--build` forces WASM and writer refresh. |
 | `mise run test-site` | default + setup | No | Build and validate all eight offline pages in `site/.check`. `--root` only checks a prepared tree. |
 | `mise run build-site` | default + setup | No | Build and verify `site/dist` with pinned public notes and writer files. Does not deploy. |
-| `mise run fetch-web-flasher` | default | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
-| `mise run build-changelog-index` | default | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
+| `mise run fetch-web-flasher` | default + setup | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
+| `mise run build-changelog-index` | default + setup | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
 | `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `sim/web/patches/` (`--check` verifies no drift). |
 
 ### Patch building & H8SX differential simulator tasks
@@ -158,7 +158,7 @@ mods = ["softkey-pages"]
 - Use today’s calendar date and a descriptive lowercase slug with hyphens. No counter or PR number. Choose `Added`, `Changed` or `Fixed`. Describe the outcome on one line. Optional PR links go in a separate `links = ["https://…"]` array. If a same-day follow-up replaces the same note, edit just that file and keep both links.
 - Always specify `mods`: one or more exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/web/catalog.js), `["*"]` alone for all operators, or `[]` for the human log only (including tooling, non-catalog work and automatic `build-version` / `panel-relay` components). The decoder never guesses from new summaries.
 - Give each operator outcome one home across both repos: patches owns patch behavior; the study owns distinct website, eligibility and safety changes. A matching bundle announcement, test report or incidental mention uses `mods = []`. Split independent outcomes; list multiple IDs only for a real interaction. Keep separate improvements even on the same day.
-- Run `mise run changelog` offline to validate and print the full log as Markdown: newest day first, then Added / Changed / Fixed, historical entries followed by notes in filename order. Don’t commit the output. `mise run check` also validates notes.
+- After `mise run setup`, run `mise run changelog` offline to validate and print the full log as Markdown: newest day first, then Added / Changed / Fixed, historical entries followed by notes in filename order. Don’t commit the output. `mise run check` also validates notes.
 - **Cutover:** [CHANGELOG.md](CHANGELOG.md) stays as history. Already-open PRs can keep their Markdown bullets, even on a day with fragments. Don’t copy a bullet into a fragment too. New work uses only fragments.
 
 Use `mise run build-changelog-index --study-only` to preview just this checkout. Without that flag it also checks an optional `../ft-891-patches` against the shipping catalog. Specify `--patches-changelog PATH/CHANGELOG.md` to require a particular source. See the [decoder contract](docs/build-version-spec.md#changelog-inputs).

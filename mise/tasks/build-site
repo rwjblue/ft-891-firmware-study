@@ -3,4 +3,5 @@
 #USAGE flag "--force" help="Rebuild WASM and refresh the pinned writer"
 #USAGE flag "--published-patches <dir>" help="Use a clean public notes checkout at the bundle pin instead of the local cache"
 set -euo pipefail
+source mise/require-node-tools.sh
 exec node site/build.ts "$@"
