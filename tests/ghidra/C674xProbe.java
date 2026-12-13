@@ -195,6 +195,9 @@ public class C674xProbe extends GhidraScript {
         var notches = new ByteArrayOutputStream();
         executeNotches(notches);
         Files.write(Path.of(args[29]), notches.toByteArray());
+        var epwm = new ByteArrayOutputStream();
+        executeEpwm(epwm);
+        Files.write(Path.of(args[30]), epwm.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1270,6 +1273,142 @@ public class C674xProbe extends GhidraScript {
         @Override
         protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             access(off, size, data, true);
+        }
+    }
+
+    private static final int LOAD_B = 0x11813824, LOAD_A = 0x11813874, DUTY = 0x11814e60;
+    private static final int EPWM = 0x01f02000, EPWM_START = 0x11814f36, EPWM_END = 0x11814f68;
+    private static final int AGC_TAIL = 0x11807844;
+
+    private C6000PipelineCompiler.Result compileEpwmStartup() throws Exception {
+        var body = new AddressSet(toAddr(EPWM_START), toAddr(EPWM_END + 3));
+        body.add(toAddr(LOAD_B), toAddr(0x118138c7));
+        // Close the graph at the continuation of the second call. Preserve the
+        // shared compact header and stop before issuing this temporary loop.
+        var at = toAddr(EPWM_END);
+        var memory = currentProgram.getMemory();
+        int saved = memory.getInt(at);
+        try {
+            memory.setInt(at, (5 << 13) | 0x120);
+            return compileRoutine(EPWM_START, body);
+        } finally {
+            memory.setInt(at, saved);
+        }
+    }
+
+    private BytesPcodeExecutorState epwmState(int seed, int control) {
+        var state = initialState(seed, new AddressSet());
+        // Ordinary halfwords, not a peripheral model. Include both compare
+        // registers and guards on either side, even when the write is refused.
+        for (int i = 0; i < 6; i++) state.setShort(toAddr(EPWM + 12 + 2 * i), (short)(0xa500 + i));
+        state.setShort(toAddr(EPWM + 14), (short)control);
+        return state;
+    }
+
+    private void epwmResult(BytesPcodeExecutorState state, InputCpu cpu, ByteArrayOutputStream result)
+            throws Exception {
+        cpu.events.writeTo(result);
+        result.writeBytes(state.inspectConcrete(currentProgram.getRegister("A4").getAddress(), 4));
+        result.writeBytes(state.inspectConcrete(toAddr(EPWM + 12), 12));
+    }
+
+    private void epwmHelper(C6000PipelineCompiler.Result helper, int seed, int control,
+            ByteArrayOutputStream result) throws Exception {
+        for (int force : new int[]{0, 1, 2, 0x10000}) {
+            for (int mode = 0; mode < 4; mode++) {
+                for (int load : new int[]{0, 1, 2, 3, 12, 0xfffe}) {
+                    var state = epwmState(seed, control);
+                    state.setInt(currentProgram.getRegister("A4").getAddress(), EPWM);
+                    state.setInt(currentProgram.getRegister("B4").getAddress(), 0x67899abc);
+                    state.setInt(currentProgram.getRegister("A6").getAddress(), mode);
+                    state.setInt(currentProgram.getRegister("B6").getAddress(), load);
+                    state.setInt(currentProgram.getRegister("A8").getAddress(), force);
+                    var cpu = new InputCpu(state);
+                    runRoutine(helper, state, cpu, 0);
+                    epwmResult(state, cpu, result);
+                }
+            }
+        }
+    }
+
+    private void epwmCaller(int entry, C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result duty,
+            BytesPcodeExecutorState state, ByteArrayOutputStream result) throws Exception {
+        var link = currentProgram.getRegister("B3").getAddress();
+        var stack = currentProgram.getRegister("B15").getAddress();
+        if (entry == EPWM_START) state.setInt(link, EPWM_START);
+        if (entry == AGC_TAIL) {
+            // Supply the frame and conversion return, not the AGC computation.
+            state.setInt(toAddr(SP), RETURN);
+            state.setInt(stack, SP - 8);
+            state.setInt(link, AGC_TAIL);
+        }
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        boolean enteredA = false, enteredB = false;
+        for (int step = 0; !frame.isFinished() && step < 10000; step++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == LOAD_A || pc == LOAD_B) {
+                for (String reg : List.of("A4", "B4", "A6", "B6", "A8", "B3")) {
+                    cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+                }
+                enteredA = pc == LOAD_A;
+                enteredB = pc == LOAD_B;
+            }
+            // The call's five idle cycles also carry the continuation PC.
+            if (pc == 0x11814f4e && enteredA) {
+                if (state.inspectInt(link) != pc || state.inspectInt(stack) != SP ||
+                    state.inspectInt(currentProgram.getRegister("A4").getAddress()) != 1) {
+                    throw new IllegalStateException("Bad ePWM A return");
+                }
+            }
+            if (pc == EPWM_END && enteredB) {
+                if (entry != EPWM_START || state.inspectInt(link) != EPWM_END || state.inspectInt(stack) != SP) {
+                    throw new IllegalStateException("Bad ePWM startup continuation");
+                }
+                epwmResult(state, cpu, result);
+                return;
+            }
+            if (pc == DUTY && entry == AGC_TAIL) {
+                // Nested CALLP: run the stock wrapper and B helper as one separate
+                // schedule on the same state, then resume through the return stub.
+                cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("A4").getAddress(), 4));
+                runRoutine(duty, state, cpu, 0, 0x1180787a, SP - 8);
+            }
+            cpu.step(frame, library);
+        }
+        if (entry == EPWM_START || !frame.isBranch() || state.inspectInt(link) != RETURN ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+            state.inspectInt(stack) != SP) throw new IllegalStateException("Bad ePWM return");
+        epwmResult(state, cpu, result);
+    }
+
+    private void executeEpwm(ByteArrayOutputStream result) throws Exception {
+        var a = compileRoutine(LOAD_A, 0x118138c8, false);
+        var b = compileRoutine(LOAD_B, LOAD_A, false);
+        var body = new AddressSet(toAddr(DUTY), toAddr(0x11814e83));
+        body.add(toAddr(LOAD_B), toAddr(LOAD_A - 1));
+        var duty = compileRoutine(DUTY, body);
+        var startup = compileEpwmStartup();
+        var tail = compileDispatch(AGC_TAIL, new AddressSet(toAddr(AGC_TAIL), toAddr(0x11807883)), Set.of(DUTY));
+        var arg = currentProgram.getRegister("A4").getAddress();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int control : new int[]{0, 0xa1af, 0x5a55, 0xffff}) {
+                epwmHelper(a, seed, control, result);
+                epwmHelper(b, seed, control, result);
+                epwmCaller(EPWM_START, startup, null, epwmState(seed, control), result);
+                for (int value : new int[]{0, 1, 0xff, 0x8000, 0xffff, 0x10000, -1}) {
+                    var state = epwmState(seed, control);
+                    state.setInt(arg, value);
+                    epwmCaller(DUTY, duty, null, state, result);
+                }
+                for (int value : new int[]{0, 1, 63, 64, 255, 256, 0x3fff, 0x4000, 0x9abc, 0xfffe,
+                        0xffff, 0x10000, 0x10001, 0x7fffffff, 0x80000000, -1}) {
+                    var state = epwmState(seed, control);
+                    state.setInt(arg, value);
+                    epwmCaller(AGC_TAIL, tail, duty, state, result);
+                }
+            }
         }
     }
 

@@ -43,8 +43,8 @@ address	size	kind	name	evidence	source	note
 0x118137a8		code	epwm_tb_emulation_mode_set	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTBEmulationModeSet: sets FREE_SOFT bits 15:14 in ePWM TBCTL (+0x00).
 0x118137c0		code	epwm_tb_sync_out_mode_set	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTimebaseSyncOutModeSet: sets SYNCOSEL bits 5:4 in ePWM TBCTL (+0x00).
 0x118137d4		code	epwm_tb_clk_freq_cfg	stock-binary	docs/dsp.md	TI StarterWare EHRPWMTimebaseClkConfig: computes and sets ePWM TBCTL clock prescalers.
-0x11813824		code	epwm_load_cmpa	stock-binary	docs/dsp.md	TI StarterWare EHRPWMLoadCMPA: writes ePWM CMPA (+0x12) with shadow/immediate load control (called by dsp_epwm1_set_duty).
-0x11813874		code	epwm_load_cmpb	stock-binary	docs/dsp.md	TI StarterWare EHRPWMLoadCMPB: writes ePWM CMPB (+0x14) with shadow/immediate load control.
+0x11813824		code	epwm_load_cmpb	cpu	tools/check_dsp_execution.py	Tests CMPCTL bit 9 unless forced. Returns 0 if blocked; otherwise updates bit 6 and bits 3:2, writes CMPB (+0x14) and returns 1.
+0x11813874		code	epwm_load_cmpa	cpu	tools/check_dsp_execution.py	Tests CMPCTL bit 8 unless forced. Returns 0 if blocked; otherwise updates bit 4 and bits 1:0, writes CMPA (+0x12) and returns 1.
 0x118138c8		code	epwm_db_noop	stock-binary	docs/dsp.md	Empty ePWM dead-band helper stub (single B B3 return) called during dsp_epwm1_init.
 0x118138cc		code	epwm_db_output_mode_set	stock-binary	docs/dsp.md	TI StarterWare EHRPWMDBOutput: sets OUT_MODE bits 1:0 in ePWM DBCTL (+0x1e).
 0x118138f0		code	epwm_aq_action_on_a_cfg	stock-binary	docs/dsp.md	TI StarterWare EHRPWMConfigureAQActionOnA: writes ePWM AQCTLA (+0x16) action-qualifier events.
