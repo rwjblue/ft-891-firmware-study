@@ -22,6 +22,10 @@ jobs:
         with:
           version: 2026.12.2
       - run: mise run check
+      - run: mise run setup-node
+      - run: mise run test-node
+        env:
+          MISE_AUTO_INSTALL: "false"
 
   site:
     name: Compare static sites (ubuntu-latest)
