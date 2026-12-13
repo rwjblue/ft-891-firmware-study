@@ -1,8 +1,10 @@
 """Offline finite and signed boundary checks for the DSP 02-05 gain math probe."""
 
+import json
 import math
 import struct
 import unittest
+from pathlib import Path
 
 from tools.dsp_audio_model import STORE
 from tools.dsp_gain_math_model import (
@@ -67,6 +69,14 @@ class GainMathTests(unittest.TestCase):
         self.assertIn(
             struct.pack("<IBI", STORE | ERRNO, 4, 1), gain_trial(0, bits(-4), "root")
         )
+
+    def test_root_correction_vectors(self):
+        path = Path(__file__).parent / "dsp/gain-math.json"
+        vectors = json.loads(path.read_text(encoding="utf-8"))
+        self.assertTrue(vectors)
+        for word, expected in vectors:
+            with self.subTest(word=word):
+                self.assertEqual(root(int(word, 16)), (int(expected, 16), None))
 
     def test_rejects_changed_access_arguments_result_guards_and_length(self):
         records = list(gain_trials())

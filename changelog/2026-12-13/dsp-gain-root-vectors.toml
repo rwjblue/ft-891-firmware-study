@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can add DSP gain rounding cases in one shared file. Node checks the expected results and Python tests the model against them."
+mods = []

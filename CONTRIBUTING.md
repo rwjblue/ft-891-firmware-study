@@ -27,6 +27,19 @@ mise run check
 
 `mise run sim-web` builds the same verified `site/dist` as Pages, then serves it on loopback with Node.js. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
 
+### Adding a DSP numeric regression
+
+For another gain square root case, append a synthetic `[input, result]` pair to [the shared vectors](tests/dsp/gain-math.json). Use positive normal binary32 words as eight lowercase hex digits after `0x`. Derive the expected result independently of the model. For example, try `["0x3f800003", "0x3f800001"]`: the square root lies just below the midpoint between `0x3f800001` and `0x3f800002`.
+
+```sh
+node --test tests/dsp/gain-math.test.ts
+python -m unittest discover -s tests -p test_dsp_gain_math.py -v
+```
+
+The first command needs only Node 24.24.0. It checks exact rounding intervals and which inputs get corrections. The second tests the same vectors against the Python model. Adding a vector needs no Python edits.
+
+For a new native suite, use `node:test` in `tests/dsp/*.test.ts`. Add its path relative to `tests/` once to `rootOnly` in [the website selector](tests/website-tests.ts), not as a website import. `mise run test-node` type-checks and runs the full root glob after the site build; other suites still need Python.
+
 ### Node tooling comparison
 
 To run the website comparison separately, install only `node zig` with mise, run `mise run setup` once, then:
