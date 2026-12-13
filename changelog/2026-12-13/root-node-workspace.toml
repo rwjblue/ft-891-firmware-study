@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Run `mise run setup` once after `mise install` to install the Node tools and Astro together. `mise run check` now builds the offline site once and runs the Node tests alongside the other checks."
+mods = []

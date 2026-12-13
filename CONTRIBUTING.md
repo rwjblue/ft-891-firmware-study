@@ -12,25 +12,26 @@ This guide covers developer setup, the `mise` task matrix, public vs. private ar
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (browser tests and Astro), Bun (static guide rendering), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [site build](tests/site.md) needs a locked npm install for emitted-page tests. Repeat `npm ci` after changes to `site/package-lock.json`. The separate Node tools below are not required by `mise run check`.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (browser tests and Astro), Bun (static guide rendering), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [Node tools](tools/node/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
 
 ```sh
 mise trust
 mise install
-mise exec -- npm --prefix site ci --ignore-scripts --no-audit --no-fund
+mise run setup
 mise run check
 ```
 
-`mise run check` runs the offline CI job on macOS and Linux (`test-site` including WASM and the offline Astro build, Python unit tests + Node.js WASM smoke tests, portable host C tests + `sim/core/` unit tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
+`mise run setup` runs `npm ci` at the repository root with lifecycle scripts disabled. It needs network access on a cold cache. Repeat setup after a lockfile change. Tests never run setup.
+
+`mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python, Node.js and Bun tests read them. It also checks types, portable host C and `sim/core/` tests, Ruff lint/format, map validation and `tools/check_public_files.py`. No vendor files, radio access or credentials are needed.
 
 `mise run sim-web` builds the same verified `site/dist` as Pages. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
 
 ### Node tooling comparison
 
-After setup above, provision the [Node tools](tools/node/README.md) once per tools lockfile change. The tests run offline on pinned Node 24; the local compiler only type-checks.
+To run the website comparison separately after setup:
 
 ```sh
-mise run setup-node
 mise run test-node
 mise exec -- node tools/node/compare-site-inputs.ts
 ```
@@ -45,8 +46,10 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
-| `mise run check` | default + site dependencies | No | Full CI gate: `test-site`, `test`, `test-c`, `test-panel-splash`, Ruff lint/format, `check_public_files.py`. |
-| `mise run test` | default + site dependencies | No | Builds the offline site including WASM and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
+| `mise run setup` | default | No | Install the locked Node tools and Astro workspace. |
+| `mise run check` | default + setup | No | Full CI gate: `test-site`, `test`, `test-node`, `test-c`, `test-panel-splash`, Bun guide tests, Ruff lint/format, `check_public_files.py`. |
+| `mise run test-node` | default + setup | No | Run `test-site`, then type-check and test the Node tools. |
+| `mise run test` | default + setup | No | Builds the offline site including WASM and runs the Python `unittest` suite (`tests/test_*.py`, incl. Node WASM tests). |
 | `mise run test-c` | default | No | Compiles and runs all 12 portable host C behavioral model tests plus `sim/core/` unit tests, `libft891sim`, and `h8sx_elf_run`. |
 | `mise run test-panel-splash` | default | No | Portable host C test (`panel_splash_test.c`, 768 synthetic frames; run by `check`). |
 | `mise run test-ghidra` | default | No | Synthetic headless Ghidra smoke tests (TI C674x, H8SX, export, non-returning, inline tables, interactive `apply`). |
@@ -61,9 +64,9 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | `mise run build-wasm` | default | No | Compiles `sim/web/ft891sim.wasm` (gitignored) from `sim/core/*.c` + `sim/web/wasm_api.c` via pinned `zig` (`--force` rebuilds unconditionally). |
 | `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`sim/tui/ft891_tui.py`) with optional `--patch` stack and persistent `--fram`. |
 | `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`ft891study/scriptsim.py`) against stock or patched images. |
-| `mise run sim-web` | default + site dependencies | Browser-local `.ZIP`/`.bin` | Build and serve `site/dist` on loopback (`http://127.0.0.1:8892/`). `--port` changes the port; `--build` forces WASM and writer refresh. |
-| `mise run test-site` | default + site dependencies | No | Build and validate all eight offline pages in `site/.check`. `--root` only checks a prepared tree. |
-| `mise run build-site` | default + site dependencies | No | Build and verify `site/dist` with pinned public notes and writer files. Does not deploy. |
+| `mise run sim-web` | default + setup | Browser-local `.ZIP`/`.bin` | Build and serve `site/dist` on loopback (`http://127.0.0.1:8892/`). `--port` changes the port; `--build` forces WASM and writer refresh. |
+| `mise run test-site` | default + setup | No | Build and validate all eight offline pages in `site/.check`. `--root` only checks a prepared tree. |
+| `mise run build-site` | default + setup | No | Build and verify `site/dist` with pinned public notes and writer files. Does not deploy. |
 | `mise run fetch-web-flasher` | default | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
 | `mise run build-changelog-index` | default | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
 | `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `sim/web/patches/` (`--check` verifies no drift). |

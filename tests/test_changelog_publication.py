@@ -87,6 +87,11 @@ class PublicationTests(unittest.TestCase):
             "data/patches-web.toml",
             "data/891flash-web.toml",
             "site/**",
+            ".npmrc",
+            "package.json",
+            "package-lock.json",
+            "tsconfig.json",
+            "mise/tasks/setup",
             "tools/sync_web_modules.mjs",
             "tools/sync_web_patches.py",
             "tests/site_contract.py",
@@ -96,7 +101,10 @@ class PublicationTests(unittest.TestCase):
         self.assertIn("repository: rwjblue/ft-891-patches", workflow)
         self.assertIn("ref: ${{ steps.patches.outputs.revision }}", workflow)
         self.assertIn("path: patch-notes", workflow)
-        self.assertIn("npm --prefix site ci --ignore-scripts", workflow)
+        self.assertEqual(workflow.count("mise run setup"), 1)
+        self.assertLess(workflow.index("mise run setup"), workflow.index("id: patches"))
+        setup = (indexer.REPO_ROOT / "mise/tasks/setup").read_text()
+        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", setup)
         build = "mise run build-site --force --published-patches patch-notes"
         self.assertLess(workflow.index("path: patch-notes"), workflow.index(build))
         self.assertLess(

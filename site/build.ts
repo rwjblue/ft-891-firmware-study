@@ -9,6 +9,7 @@ const { values } = parseArgs({ options: {
   "published-patches": { type: "string" },
   force: { type: "boolean" },
 } });
+process.env.ASTRO_TELEMETRY_DISABLED = "1";
 const offline = values["study-only"];
 const force = values.force ? ["--force"] : [];
 const web = "sim/web";
@@ -63,7 +64,7 @@ function build(notes?: string) {
   ], { encoding: "utf8" });
   const paths = assets(names);
   copyFiles(web, `${stage}/public`, paths);
-  run("npm", "--prefix", "site", "--offline", "run", "build");
+  run("npm", "--offline", "--workspace", "site", "run", "build");
   checkInputs(output);
   run("python", ...check, output);
   compareAssets(web, output, paths);
@@ -72,7 +73,10 @@ function build(notes?: string) {
 }
 
 checkDirectory("site");
-checkDirectory("site/node_modules/astro");
+if (!existsSync("node_modules/.bin/astro")) {
+  throw new Error("Missing Node dependencies. Run mise run setup first.");
+}
+checkDirectory("node_modules/astro");
 checkDirectory("sim");
 checkInputs(web);
 clean(stage);

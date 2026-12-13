@@ -8,6 +8,11 @@ on:
       - "sim/core/**"
       - "sim/web/**"
       - "site/**"
+      - ".npmrc"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "mise/tasks/setup"
       - "mise/tasks/build-site"
       - "tests/site_contract.py"
       - "tools/sync_web_modules.mjs"
@@ -51,7 +56,7 @@ jobs:
         with:
           version: 2026.12.2
           install_args: node zig python bun
-      - run: npm --prefix site ci --ignore-scripts --no-audit --no-fund
+      - run: mise run setup
       - name: Verify the web bundle and read its patches revision
         id: patches
         run: |
@@ -68,6 +73,8 @@ jobs:
             /CHANGELOG.md
             /changelog/
       - run: mise run build-site --force --published-patches patch-notes
+        env:
+          MISE_AUTO_INSTALL: "false"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
