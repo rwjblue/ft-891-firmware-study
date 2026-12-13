@@ -1,0 +1,4 @@
+section = "Added"
+summary = "Check all three DSP notch resets and follow the IF update into the opposite bank. The automatic reset leaves one field at 1.0, and both manual selectors are halfwords."
+mods = []
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/319"]

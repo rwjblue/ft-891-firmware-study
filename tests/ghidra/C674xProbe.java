@@ -192,6 +192,9 @@ public class C674xProbe extends GhidraScript {
         var rxResets = new ByteArrayOutputStream();
         executeRxResets(rxResets);
         Files.write(Path.of(args[25]), rxResets.toByteArray());
+        var notches = new ByteArrayOutputStream();
+        executeNotches(notches);
+        Files.write(Path.of(args[29]), notches.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -3181,6 +3184,118 @@ public class C674xProbe extends GhidraScript {
             state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
             throw new IllegalStateException("Incomplete leaf or bad return");
+        }
+    }
+
+    private static final int IF_NOTCH = 0x11832430, AF_NOTCH = 0x11832c78, DNF = 0x11822000;
+    private static final int IF_INDEX = 0x11835e34, NOTCH_UPDATE = 0x1180afc0;
+    private static final int UPDATE_START = NOTCH_UPDATE + 4, UPDATE_END = 0x1180b0c0;
+
+    private C6000PipelineCompiler.Result compileNotchUpdate() throws Exception {
+        // Enter just after the register save. Close the graph before the
+        // coefficient math. Never issue this temporary loop.
+        var at = toAddr(UPDATE_END);
+        var memory = currentProgram.getMemory();
+        int saved = memory.getInt(at);
+        try {
+            memory.setInt(at, (5 << 13) | 0x120);
+            return compileRoutine(UPDATE_START, UPDATE_END + 4, false);
+        } finally {
+            memory.setInt(at, saved);
+        }
+    }
+
+    private void notchRegisters(BytesPcodeExecutorState state, int mode, int notch, int shift) {
+        state.setShort(toAddr(0x1183206e), (short)mode);
+        state.setShort(toAddr(0x11832082), (short)notch);
+        state.setShort(toAddr(0x1183208e), (short)shift);
+    }
+
+    private void notchReset(C6000PipelineCompiler.Result run, int seed, int base, int size, int near,
+            int mode, int notch, int shift, ByteArrayOutputStream result) throws Exception {
+        var state = initialState(seed, new AddressSet());
+        int fill = seed == 0 ? 0xa5a5a5a5 : 0x5a5a5a5a;
+        for (int p = base - 4; p < base + size + 4; p += 4) state.setInt(toAddr(p), fill);
+        for (int p = near - 4; p < near + 16; p += 4) state.setInt(toAddr(p), fill);
+        notchRegisters(state, mode, notch, shift);
+        for (int pass = 0; pass < 2; pass++) {
+            var cpu = new InputCpu(state);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+            int clears = 0;
+            // Two 3,612-byte DNF clears exceed runRoutine's 50k-step bound.
+            for (int step = 0; !frame.isFinished() && step < 350000; step++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == MEMSET) clears++;
+                if (pc == NOTCH_UPDATE) {
+                    // Record the link at the temporary return, not an update result.
+                    cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("B3").getAddress(), 4));
+                    cpu.events.write(0);
+                }
+                cpu.step(frame, library);
+            }
+            if (clears != 2 || !frame.isBranch() ||
+                state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
+                state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+                throw new IllegalStateException("Unexpected notch reset return");
+            }
+            cpu.events.writeTo(result);
+            result.writeBytes(state.inspectConcrete(toAddr(base - 4), size + 8));
+            result.writeBytes(state.inspectConcrete(toAddr(near - 4), 20));
+        }
+    }
+
+    private void notchUpdate(C6000PipelineCompiler.Result run, int seed, int bank, int mode,
+            int notch, int shift, ByteArrayOutputStream result) throws Exception {
+        var state = initialState(seed, new AddressSet());
+        initAudioFloat(state);
+        notchRegisters(state, mode, notch, shift);
+        state.setShort(toAddr(IF_INDEX), (short)bank);
+        state.setInt(toAddr(0x11835e40), 0x3f800000);
+        state.setInt(toAddr(0x11835e44), 0x40000000);
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        for (int step = 0; !frame.isFinished() && step < 10000; step++) {
+            if (run.cycleStarts().getOrDefault(frame.index(), -1L) == UPDATE_END) {
+                cpu.events.writeTo(result);
+                for (var reg : List.of("A0", "A5", "A11", "A10")) {
+                    result.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+                }
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Missing IF notch update boundary");
+    }
+
+    private void executeNotches(ByteArrayOutputStream result) throws Exception {
+        var automatic = compileInitializer(0x11807240, 0x118072c0);
+        var af = compileInitializer(0x1180ca2c, 0x1180ca8c);
+        var body = new AddressSet(toAddr(0x1180b694), toAddr(0x1180b837));
+        body.add(toAddr(MEMSET), toAddr(0x1181684f));
+        var manual = compileDispatch(0x1180b694, body, Set.of(NOTCH_UPDATE));
+        var update = compileNotchUpdate();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            notchReset(automatic, seed, DNF, 0x1c78, 0x11835e74, 9, 0xffff, -17, result);
+            notchReset(af, seed, AF_NOTCH, 0xe8, 0x11835ea0, 9, 0xffff, -17, result);
+            for (int mode : new int[]{0, 9}) {
+                for (int shift : new int[]{0, -17}) {
+                    for (int notch : new int[]{0, 0x8000, 2, 0x1002, 0x7fff, 0x8001, 0xffff}) {
+                        notchReset(manual, seed, IF_NOTCH, 0x1d0, IF_INDEX, mode, notch, shift, result);
+                    }
+                }
+            }
+            for (int bank = 0; bank < 2; bank++) {
+                for (int mode = 0; mode < 10; mode++) {
+                    for (int shift : new int[]{-17, 0, 23}) {
+                        for (int notch : new int[]{0, 1, 319, 320, 321, 0xfff, 0x1000, 0x1141, 0x8001, 0xffff}) {
+                            notchUpdate(update, seed, bank, mode, notch, shift, result);
+                        }
+                    }
+                }
+            }
         }
     }
 

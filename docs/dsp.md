@@ -599,6 +599,56 @@ the near-data fields and stack traffic. The access sizes describe the
 executed model, not bus transactions. These isolated calls do not run
 the boot dispatcher, filter builders, scope tap or hardware.
 
+### Executing notch initialization and IF bank selection
+
+The three notch resets leave different starting values. The
+[stock probe](../tests/ghidra/C674xProbe.java) follows both calls to the
+real clear helper in each routine. It checks the order, width and value
+of accesses against an [independent model](../tools/dsp_notch_model.py),
+then compares the banks and nearby fields, including guards. Each reset
+runs twice on the same state, so a second write of zero is observable.
+
+| Routine | Result after clearing the two banks |
+| --- | --- |
+| Auto Notch (DNF), `0x11807240` | Two 3,612-byte banks at `0x11822000` and `0x11822e1c`. At offset `0xe14` the first gets another zero and the second gets binary32 **1.0**. Eight doubleword stores clear the next 64 bytes, stopping just before the delay ring at `0x11823c78`. |
+| AF manual, `0x1180ca2c` | Two 116-byte banks at `0x11832c78` and `0x11832cec`. The first halfword of each becomes **999**. |
+| IF manual, `0x1180b694` | Two 232-byte banks at `0x11832430` and `0x11832518`. The low 12 bits of command word `0x3b` gate update requests. With zero in those bits the initializer writes zero twice at offset 2 of bank 0 and never calls the update. |
+
+The automatic reset clears the adaptation flag, step word and frame
+counter, **not** the ring index. Both manual resets clear two crossfade
+words and a **halfword** selector (IF `0x11835e34`, AF `0x11835ea0`).
+The next two bytes after each selector retain their supplied values.
+
+The IF probes supply three UART register values directly: RX mode
+(`0x31`), manual notch (`0x3b`) and signed IF shift (`0x41`). For the
+reset only, the probe temporarily makes the update return immediately.
+That keeps bank 0 selected during the second comparison.
+The incoming word is unsigned but the cached halfword is sign extended:
+`0x0002` requests one update, `0x8001` requests two and `0x8000` requests
+none. This counts calls **with the substitute**, not with a real update
+between comparisons. The 120 reset calls cover two register seeds, with
+IF controls varying mode (0 or 9), shift (0 or −17) and seven notch words.
+
+#### What changes when the IF update runs
+
+A separate window starts at `0x1180afc4`, after the register save in
+`dsp_manual_notch_update`. It stops before `0x1180b0c0`. The probe
+supplies the Q words at `0x11835e40` and `0x11835e44` as floats 1 and 2.
+It checks both starting banks, all ten mode codes, three shifts and
+ten notch words under two seeds: **1,200 windows**.
+
+- The update selects the **opposite** bank, clears both crossfade words
+  and caches the shift, notch word and mode. A nonzero upper nibble
+  selects the first Q word; zero selects the second. The bank flag at
+  offset 32 is 1 or 0 respectively.
+- Offset 4 in that bank receives ten times the low 12 bits as a float,
+  **before** the limit. For example, `0x1141` stores 3,210. At the stop,
+  A0 holds the value limited to 3,200 and negated for modes 0, 3, 4
+  and 7. This includes negative zero. A5 holds ten times the signed shift.
+
+This checks neither the later coefficient calculation nor the filter
+response. The Q inputs do not establish the radio’s actual Q settings.
+
 ### Executing the RX mode change
 
 The [packet probe](#executing-the-command-table-initializer) executes the
@@ -628,7 +678,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - `dsp_tx_rx_switch_check` (`0x11803a80`): [checks the previous level and mode latch](#executing-the-txrx-switch-check) before dispatching the RX or TX reset calls.
    - `dsp_scope_gain_update` (`0x1180e0d0`): spectrum scope IF tap and gain control (polled via `dsp_scope_is_active` `0x1180e08c` / `dsp_scope_sample_read` `0x1180e0a0`; initialized by `dsp_scope_state_init` `0x1180e500`).
    - `dsp_agc_pwm_output` (`0x118077a0`): converts the computed RX AGC control level to an integer duty cycle and drives **hardware ePWM1** (`dsp_epwm1_set_duty` `0x11814e60`) as the analog RF/IF AGC PWM DAC; AGC state (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
-   - `dsp_manual_notch_run` (`0x1180b28c`, init `dsp_manual_notch_init` `0x1180b694`): IF-domain manual notch filter for SSB/CW/RTTY/DATA modes.
+   - `dsp_manual_notch_run` (`0x1180b28c`, [init and bank selection](#executing-notch-initialization-and-if-bank-selection) at `0x1180b694` and `0x1180afc0`): IF-domain manual notch filter for SSB/CW/RTTY/DATA modes.
    - `dsp_nb_run` (`0x11808860` → `dsp_nb_update` `0x11808308` + `dsp_nb_process` `0x11808500`; init `dsp_nb_init` `0x11808a34` / `dsp_nb_history_init` `0x11808ba0`): IF impulse noise blanker.
    - `dsp_rx_if_filter_run` (`0x118037ec` → `dsp_rx_if_filter_apply` `0x118032d8` → `dsp_rx_if_filter_biquad_cascade` `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
