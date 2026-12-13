@@ -12,6 +12,7 @@ import {
   canonicalOrderPatchIds,
   catalogChoices,
   groupCatalogByCategory,
+  selectionConflict,
   visibleConflicts,
   catalogSelectionQuery,
   parseCatalogSelection,
@@ -27,7 +28,7 @@ import {
   renderModLcdPreviewDom,
   renderModOperatingGuideDom,
 } from "./mod_previews.js";
-import { encodeBuildCode } from "./build_id.js";
+import { decodeBuildCode, encodeBuildCode } from "./build_id.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 
 function needsEvidenceBadge(mod) {
@@ -56,8 +57,19 @@ export const MODS_RECOMMENDED_IDS = Object.freeze([
   "data-wide-default",
 ]);
 
+function normalizeCodeParam(raw) {
+  return String(raw || "").trim().replace(/ ([a-f\d]{4})$/i, "+$1");
+}
+
+function formatDecodedCode(decoded) {
+  if (!decoded?.canonicalCode) return "";
+  return decoded.canonicalCode + (decoded.commitSuffix ? `+${decoded.commitSuffix}` : "");
+}
+
 /**
- * Parse mods.html URL parameters (`?mod=<id>`, `#mod-<id>`, `?mods=...`, `?preset=...`).
+ * Parse mods.html URL parameters (`?mod=<id>`, `#mod-<id>`, `?mods=...`,
+ * `?preset=...`, `?code=<BUILD_CODE>`, `?view=manual|pdf`, `#controls-guide`,
+ * `?scope=all`, `?download=1`).
  */
 export function parseModsPageQuery(search = "", hash = "") {
   const params = new URLSearchParams(String(search || ""));
@@ -66,12 +78,145 @@ export function parseModsPageQuery(search = "", hash = "") {
   const hashMod = hashClean.startsWith("#mod-") ? hashClean.slice(5) : "";
   const modalModId = Object.hasOwn(PATCH_BY_ID, rawMod) ? rawMod
     : Object.hasOwn(PATCH_BY_ID, hashMod) ? hashMod : "";
+
+  const rawView = (params.get("view") || "").trim().toLowerCase();
+  const requestedView = rawView === "pdf"
+    ? "pdf"
+    : rawView === "manual" || (!rawView && hashClean === "#controls-guide")
+      ? "manual"
+      : "catalog";
+  const rawScope = (params.get("scope") || "").trim().toLowerCase();
+  const scope = rawScope === "all" ? "all" : "selected";
+  const rawDownload = (params.get("download") || "").trim().toLowerCase();
+  const autoDownload =
+    requestedView === "pdf" && (rawDownload === "1" || rawDownload === "true" || rawDownload === "pdf");
+
+  const codes = params.getAll("code");
+  const modsParams = params.getAll("mods");
+  const presetParams = params.getAll("preset");
+
+  if (codes.length > 0) {
+    if (codes.length > 1 || modsParams.length > 0 || presetParams.length > 0) {
+      const error = "This link has an unknown or ambiguous selection. Choose mods or a preset to continue.";
+      return {
+        modalModId,
+        view: "catalog",
+        scope,
+        autoDownload: false,
+        selectedIds: new Set(),
+        fromCode: null,
+        error,
+        note: error,
+      };
+    }
+    try {
+      const decoded = decodeBuildCode(normalizeCodeParam(codes[0]));
+      const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
+      if (unknownBits.length > 0) {
+        const error = `Build code ${decoded.canonicalCode} sets unrecognized catalog bit(s) [${unknownBits.join(", ")}] from a newer catalog. Showing recognized mods only.`;
+        return {
+          modalModId,
+          view: requestedView === "pdf" ? "manual" : requestedView,
+          scope,
+          autoDownload: false,
+          selectedIds: new Set(decoded.modIds),
+          fromCode: decoded,
+          error,
+          note: error,
+        };
+      }
+      const conflict = selectionConflict(decoded.modIds);
+      if (conflict) {
+        const error = `Build code ${decoded.canonicalCode} combines incompatible mods (${conflict.join(" + ")}). Choose mods explicitly to continue.`;
+        return {
+          modalModId,
+          view: "catalog",
+          scope,
+          autoDownload: false,
+          selectedIds: new Set(),
+          fromCode: null,
+          error,
+          note: error,
+        };
+      }
+      const note = decoded.custom
+        ? `Loaded catalog mods from build code ${decoded.canonicalCode} (custom patches aren’t included in links).`
+        : "";
+      return {
+        modalModId,
+        view: requestedView,
+        scope,
+        autoDownload,
+        selectedIds: new Set(decoded.modIds),
+        fromCode: decoded,
+        error: "",
+        note,
+      };
+    } catch (err) {
+      const error = err?.message || "Invalid build code in link.";
+      return {
+        modalModId,
+        view: "catalog",
+        scope,
+        autoDownload: false,
+        selectedIds: new Set(),
+        fromCode: null,
+        error,
+        note: error,
+      };
+    }
+  }
+
   const resolved = parseCatalogSelection(search);
+  if (resolved?.error) {
+    return {
+      modalModId,
+      view: "catalog",
+      scope,
+      autoDownload: false,
+      selectedIds: new Set(),
+      fromCode: null,
+      error: resolved.error,
+      note: resolved.error,
+    };
+  }
   return {
     modalModId,
+    view: requestedView,
+    scope,
+    autoDownload,
     selectedIds: resolved ? resolved.patchIds : new Set(MODS_RECOMMENDED_IDS),
-    note: resolved?.error || resolved?.note || "",
+    fromCode: null,
+    error: "",
+    note: resolved?.note || "",
   };
+}
+
+/**
+ * Build a shareable mods.html URL for a mod combo, detail modal, Operator Manual tab, or PDF view.
+ */
+export function buildModsUrl(
+  baseHref,
+  { modId = "", selectedIds = null, code = "", view = "catalog", scope = "selected" } = {}
+) {
+  const url = new URL(baseHref);
+  url.search = "";
+  url.hash = "";
+  if (code) {
+    url.searchParams.set("code", code);
+  } else if (selectedIds !== null) {
+    url.search = catalogSelectionQuery(selectedIds);
+  }
+  if (modId) {
+    url.searchParams.set("mod", modId);
+  }
+  if (view === "manual" || view === "pdf") {
+    url.searchParams.set("view", view);
+    if (scope === "all") {
+      url.searchParams.set("scope", "all");
+    }
+  }
+  return url.toString();
 }
 
 /**
@@ -90,17 +235,8 @@ export function summarizeSelectedBoards(modIds, catalog = PATCH_CATALOG) {
   return ["MAIN", "PANEL", "DSP"].filter((b) => touched.has(b));
 }
 
-function buildModShareUrl(baseHref, modId, selectedIds = null) {
-  const url = new URL(baseHref);
-  url.search = "";
-  url.hash = "";
-  if (modId) {
-    url.searchParams.set("mod", modId);
-  }
-  if (selectedIds !== null) {
-    url.search = catalogSelectionQuery(selectedIds);
-  }
-  return url.toString();
+function buildModShareUrl(baseHref, modId, selectedIds = null, opts = {}) {
+  return buildModsUrl(baseHref, { modId, selectedIds, ...opts });
 }
 
 function initModsPage() {
@@ -112,37 +248,49 @@ function initModsPage() {
 
   const state = {
     selectedIds: initial.selectedIds,
+    fromCode: initial.fromCode,
     activeFilter: "all",
-    cheatScope: "selected",
+    activeView: initial.view,
+    cheatScope: initial.scope,
     openModId: "",
     lastFocusEl: null,
     lastFocusTarget: null,
+    pdfBlobUrl: "",
   };
+
+  function currentCodeString() {
+    return formatDecodedCode(state.fromCode);
+  }
 
   function showSelectionNote(text) {
     $("modal-selection-note").textContent = state.openModId ? text : "";
-    const el = $("mods-selection-note");
-    if (!text) {
-      el.textContent = "";
-      el.classList.add("hidden");
-      return;
+    for (const id of ["mods-selection-note", "manual-share-status"]) {
+      const el = $(id);
+      if (!el) continue;
+      if (!text) {
+        el.textContent = "";
+        el.classList.add("hidden");
+      } else {
+        el.textContent = text;
+        el.classList.remove("hidden");
+      }
     }
-    el.textContent = text;
-    el.classList.remove("hidden");
   }
 
   function syncUrl({ replace = true } = {}) {
     if (!globalThis.history?.replaceState || !globalThis.location) return;
-    const url = new URL(globalThis.location.href);
-    url.hash = "";
-    url.search = catalogSelectionQuery(state.selectedIds);
-    if (state.openModId) {
-      url.searchParams.set("mod", state.openModId);
-    } else {
-      url.searchParams.delete("mod");
-    }
-    if (url.href === globalThis.location.href) return;
-    const nextHref = `${url.pathname}${url.search}`;
+    const code = currentCodeString();
+    const nextUrl = new URL(
+      buildModsUrl(globalThis.location.href, {
+        modId: state.openModId,
+        selectedIds: code ? null : state.selectedIds,
+        code,
+        view: state.activeView,
+        scope: state.cheatScope,
+      })
+    );
+    if (nextUrl.href === globalThis.location.href) return;
+    const nextHref = `${nextUrl.pathname}${nextUrl.search}`;
     if (replace) {
       globalThis.history.replaceState(null, "", nextHref);
     } else {
@@ -196,6 +344,7 @@ function initModsPage() {
       includeNonSimulatable: true,
     });
     state.selectedIds = res.nextIds;
+    state.fromCode = null;
     showSelectionNote(res.notes.join(" · "));
     syncUrl({ replace: true });
     renderAll();
@@ -411,21 +560,45 @@ function initModsPage() {
 
   function currentManualMeta(scopeIds) {
     const ordered = canonicalOrderPatchIds(scopeIds || [], { includeNonSimulatable: true });
-    const date = todayIsoLocal();
+    const usingCode = Boolean(state.fromCode && state.cheatScope !== "all");
+    const hasCustom = Boolean(usingCode && state.fromCode?.custom);
+    const unknownBits =
+      usingCode && Array.isArray(state.fromCode?.unknownBits) ? state.fromCode.unknownBits : [];
+    const hasUnknown = unknownBits.length > 0;
+    const isPartial = hasCustom || hasUnknown;
+    const date = (usingCode && state.fromCode.date) || todayIsoLocal();
     const boards = summarizeSelectedBoards(ordered);
     let buildCode = "";
-    if (ordered.length > 0 && state.cheatScope !== "all") {
+    if (usingCode && state.fromCode.canonicalCode) {
+      buildCode = state.fromCode.canonicalCode;
+    } else if (ordered.length > 0 && state.cheatScope !== "all") {
       try {
         buildCode = encodeBuildCode({ date, modIds: ordered, custom: false }).code;
       } catch {
         buildCode = "";
       }
     }
-    const shareUrl = buildModShareUrl(globalThis.location.href, "", ordered);
-    return { ordered, date, buildCode, boards, shareUrl, isStock: ordered.length === 0 };
+    const shareUrl = buildModsUrl(globalThis.location.href, {
+      selectedIds: usingCode ? null : ordered,
+      code: usingCode ? currentCodeString() : "",
+      view: "manual",
+      scope: state.cheatScope,
+    });
+    return {
+      ordered,
+      date,
+      buildCode,
+      boards,
+      shareUrl,
+      hasCustom,
+      unknownBits,
+      hasUnknown,
+      isPartial,
+      isStock: ordered.length === 0 && !isPartial,
+    };
   }
 
-  function downloadCurrentManualPdf() {
+  function generateCurrentManualPdf() {
     const scopeIds = state.cheatScope === "all"
       ? getAllCatalogModIds(state.selectedIds)
       : Array.from(state.selectedIds);
@@ -435,12 +608,63 @@ function initModsPage() {
       buildDate: meta.date,
       shareUrl: meta.shareUrl,
       bundleKind: "selection",
+      customPatchesIncluded: meta.hasCustom,
+      unknownBits: meta.unknownBits,
     });
     const filename = manualPdfFilename({
       buildCode: meta.buildCode,
       buildDate: meta.date,
       isStock: meta.isStock,
     });
+    return { pdfBytes, filename, meta };
+  }
+
+  function revokePdfBlobUrl() {
+    if (!state.pdfBlobUrl) return;
+    try {
+      URL.revokeObjectURL(state.pdfBlobUrl);
+    } catch {
+      /* ignore */
+    }
+    state.pdfBlobUrl = "";
+  }
+
+  function renderPdfView() {
+    const { pdfBytes, meta } = generateCurrentManualPdf();
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    const nextUrl = URL.createObjectURL(blob);
+    revokePdfBlobUrl();
+    state.pdfBlobUrl = nextUrl;
+
+    const frame = $("manual-pdf-frame");
+    frame.src = nextUrl;
+    $("link-pdf-view-raw").href = nextUrl;
+    const partialSuffix =
+      meta.hasUnknown && meta.hasCustom
+        ? " + custom + unknown bits"
+        : meta.hasUnknown
+          ? " + unknown bits"
+          : meta.hasCustom
+            ? " + custom"
+            : "";
+    $("pdf-view-title").textContent =
+      state.cheatScope === "all"
+        ? `FT-891 Complete Mod Manual (${meta.ordered.length} mods) · PDF`
+        : meta.isStock
+          ? "FT-891 Operator Manual (Stock V01-10) · PDF"
+          : meta.ordered.length === 0 && meta.isPartial
+            ? `FT-891 Operator Manual · ${meta.hasUnknown ? "Unrecognized bits" : "Custom patches"}${meta.buildCode ? ` · ${meta.buildCode}` : ""}`
+            : `FT-891 Operator Manual · ${meta.ordered.length} ${meta.ordered.length === 1 ? "mod" : "mods"}${partialSuffix}${meta.buildCode ? ` · ${meta.buildCode}` : ""}`;
+    const warnParts = [];
+    if (meta.hasCustom) warnParts.push("custom patches");
+    if (meta.hasUnknown) warnParts.push(`unrecognized bit(s) [${meta.unknownBits.join(", ")}]`);
+    $("pdf-copy-status").textContent = warnParts.length
+      ? `Partial reference · build code includes ${warnParts.join(" and ")} not documented here.`
+      : "";
+  }
+
+  function downloadCurrentManualPdf() {
+    const { pdfBytes, filename } = generateCurrentManualPdf();
     const blob = new Blob([pdfBytes], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -467,26 +691,43 @@ function initModsPage() {
     const sheet = buildOperatorCheatSheet(scopeIds);
     const meta = currentManualMeta(sheet.modIds);
     const boards = meta.boards;
+    const partialTag =
+      meta.hasUnknown && meta.hasCustom
+        ? " + Custom + Unknown"
+        : meta.hasUnknown
+          ? " + Unknown Bits"
+          : meta.hasCustom
+            ? " + Custom"
+            : "";
     $("cheat-sheet-heading").textContent =
       state.cheatScope === "all"
         ? `Complete Mod Manual (${sheet.modIds.length} Catalog Mods)`
         : sheet.modIds.length > 0
-          ? `Your FT-891 Operator Manual (${sheet.modIds.length} ${sheet.modIds.length === 1 ? "Mod" : "Mods"})`
-          : "FT-891 Operator Manual (Stock Firmware)";
+          ? `Your FT-891 Operator Manual (${sheet.modIds.length} ${sheet.modIds.length === 1 ? "Mod" : "Mods"}${partialTag})`
+          : meta.isPartial
+            ? `FT-891 Operator Manual (${meta.hasUnknown ? "Unrecognized Bits" : "Custom Patches"} · ${meta.buildCode})`
+            : "FT-891 Operator Manual (Stock Firmware)";
 
+    const partialReasons = [];
+    if (meta.hasCustom) partialReasons.push("custom patches");
+    if (meta.hasUnknown) partialReasons.push(`unrecognized catalog bit(s) [${meta.unknownBits.join(", ")}]`);
     $("cheat-sheet-sub").textContent =
       state.cheatScope === "all"
         ? "Reference guide for every mod in the catalog (includes mutually exclusive alternatives)."
         : sheet.modIds.length > 0
           ? `Tailored reference for ${sheet.modIds.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}` +
+            (partialReasons.length ? ` (+ ${partialReasons.join(" and ")} not documented here)` : "") +
             (boards.length > 0 ? ` · Boards: ${boards.join(" + ")}.` : ".")
-          : "No mods selected — unmodified stock Yaesu FT-891 controls, menus, and displays.";
+          : meta.isPartial
+            ? `This build code includes ${partialReasons.join(" and ")} with no recognized catalog mods. Controls or menus may differ from stock firmware.`
+            : "No mods selected — unmodified stock Yaesu FT-891 controls, menus, and displays.";
 
     if (sheet.modIds.length === 0) {
       const empty = document.createElement("div");
       empty.className = "panel small muted";
-      empty.textContent =
-        "Select mods above (or click Recommended) to generate your custom FT-891 operator manual.";
+      empty.textContent = meta.isPartial
+        ? `This build code includes ${partialReasons.join(" and ")} not documented in this catalog manual. Check your local files, manifest, or a newer version of the site.`
+        : "Select mods above (or click Recommended) to generate your custom FT-891 operator manual.";
       host.appendChild(empty);
       return;
     }
@@ -877,6 +1118,7 @@ function initModsPage() {
   recommended.textContent = `Recommended · ${MODS_RECOMMENDED_IDS.length} mods`;
   recommended.addEventListener("click", () => {
     state.selectedIds = new Set(MODS_RECOMMENDED_IDS);
+    state.fromCode = null;
     state.cheatScope = "selected";
     showSelectionNote("");
     syncUrl({ replace: false });
@@ -885,6 +1127,7 @@ function initModsPage() {
 
   $("btn-mods-clear").addEventListener("click", () => {
     state.selectedIds = new Set();
+    state.fromCode = null;
     showSelectionNote("Selection cleared.");
     syncUrl({ replace: true });
     renderAll();
@@ -920,19 +1163,45 @@ function initModsPage() {
   for (const sc of ["selected", "all"]) {
     $(`cheat-scope-${sc}`).addEventListener("click", () => {
       state.cheatScope = sc;
+      if (state.activeView !== "catalog") syncUrl({ replace: true });
       renderCheatSheet();
+      if (state.activeView === "pdf") renderPdfView();
     });
   }
 
-  function setModsView(view, { scroll = false } = {}) {
-    const isManual = view === "manual";
+  function setModsView(view, { scroll = false, sync = true, replace = false } = {}) {
+    const normalized = view === "pdf" ? "pdf" : view === "manual" ? "manual" : "catalog";
+    if (normalized === "pdf" && state.openModId) {
+      closeModModal({ sync: false });
+    }
+    state.activeView = normalized;
+    const isManual = normalized === "manual";
+    const isPdf = normalized === "pdf";
+    const isCatalog = normalized === "catalog";
+
     $("mods-main").classList.toggle("is-manual-view", isManual);
-    $("btn-view-catalog").classList.toggle("active", !isManual);
-    $("btn-view-catalog").setAttribute("aria-pressed", String(!isManual));
+    $("mods-main").classList.toggle("is-pdf-view", isPdf);
+    document.body.classList.toggle("pdf-view-open", isPdf);
+    $("manual-pdf-view").classList.toggle("hidden", !isPdf);
+
+    $("btn-view-catalog").classList.toggle("active", isCatalog);
+    $("btn-view-catalog").setAttribute("aria-pressed", String(isCatalog));
     $("btn-view-manual").classList.toggle("active", isManual);
     $("btn-view-manual").setAttribute("aria-pressed", String(isManual));
+    $("btn-view-pdf").classList.toggle("active", isPdf);
+    $("btn-view-pdf").setAttribute("aria-pressed", String(isPdf));
     $("btn-manual-back").classList.toggle("hidden", !isManual);
-    if (scroll) {
+
+    if (isPdf) {
+      renderPdfView();
+    } else {
+      revokePdfBlobUrl();
+      $("manual-pdf-frame").removeAttribute("src");
+    }
+    if (sync) {
+      syncUrl({ replace });
+    }
+    if (scroll && !isPdf) {
       const target = isManual ? $("controls-guide") : $("mods");
       target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     }
@@ -940,11 +1209,48 @@ function initModsPage() {
 
   $("btn-view-catalog").addEventListener("click", () => setModsView("catalog", { scroll: true }));
   $("btn-view-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
+  $("btn-view-pdf").addEventListener("click", () => setModsView("pdf"));
   $("btn-manual-back").addEventListener("click", () => setModsView("catalog", { scroll: true }));
   $("btn-dock-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
+  $("btn-open-pdf-view").addEventListener("click", () => setModsView("pdf"));
+  $("btn-pdf-view-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
+  $("btn-pdf-view-catalog").addEventListener("click", () => setModsView("catalog", { scroll: true }));
 
   $("btn-download-pdf").addEventListener("click", downloadCurrentManualPdf);
   $("btn-top-download-pdf").addEventListener("click", downloadCurrentManualPdf);
+  $("btn-pdf-view-download").addEventListener("click", downloadCurrentManualPdf);
+
+  $("btn-copy-manual-link").addEventListener("click", async () => {
+    const code = state.cheatScope !== "all" ? currentCodeString() : "";
+    const shareUrl = buildModsUrl(globalThis.location.href, {
+      selectedIds: code ? null : state.selectedIds,
+      code,
+      view: "manual",
+      scope: state.cheatScope,
+    });
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showSelectionNote(`Copied manual link: ${shareUrl}`);
+    } catch {
+      showSelectionNote(shareUrl);
+    }
+  });
+
+  $("btn-pdf-view-copy").addEventListener("click", async () => {
+    const code = state.cheatScope !== "all" ? currentCodeString() : "";
+    const shareUrl = buildModsUrl(globalThis.location.href, {
+      selectedIds: code ? null : state.selectedIds,
+      code,
+      view: "pdf",
+      scope: state.cheatScope,
+    });
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      $("pdf-copy-status").textContent = "PDF link copied!";
+    } catch {
+      $("pdf-copy-status").textContent = shareUrl;
+    }
+  });
 
   $("btn-print-cheat").addEventListener("click", () => {
     const scopeIds = state.cheatScope === "all"
@@ -968,10 +1274,20 @@ function initModsPage() {
   });
 
   $("btn-pack-copy").addEventListener("click", async () => {
-    const shareUrl = buildModShareUrl(globalThis.location.href, "", state.selectedIds);
+    const code = state.cheatScope !== "all" ? currentCodeString() : "";
+    const shareUrl = buildModsUrl(globalThis.location.href, {
+      selectedIds: code ? null : state.selectedIds,
+      code,
+      view: state.activeView,
+      scope: state.cheatScope,
+    });
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showSelectionNote(`Copied pack link: ${shareUrl}`);
+      showSelectionNote(
+        state.activeView === "manual"
+          ? `Copied manual link: ${shareUrl}`
+          : `Copied pack link: ${shareUrl}`
+      );
     } catch {
       showSelectionNote(shareUrl);
     }
@@ -1032,19 +1348,25 @@ function initModsPage() {
       return;
     }
     state.selectedIds = parsed.selectedIds;
+    state.fromCode = parsed.fromCode;
+    state.cheatScope = parsed.scope;
     showSelectionNote(parsed.note);
     renderAll();
-    if (parsed.modalModId && parsed.modalModId !== state.openModId) {
+    setModsView(parsed.view, { sync: false });
+    if (parsed.modalModId && parsed.modalModId !== state.openModId && parsed.view !== "pdf") {
       openModModal(parsed.modalModId, null, { sync: false });
     }
   });
 
+  globalThis.addEventListener?.("pagehide", revokePdfBlobUrl);
+
   if (initial.note) showSelectionNote(initial.note);
   renderAll();
-  if (globalThis.location?.hash === "#controls-guide") {
-    setModsView("manual");
+  setModsView(initial.view, { sync: false });
+  if (initial.autoDownload) {
+    downloadCurrentManualPdf();
   }
-  if (initial.modalModId) {
+  if (initial.modalModId && initial.view !== "pdf") {
     openModModal(initial.modalModId, null, { sync: false });
   }
 }

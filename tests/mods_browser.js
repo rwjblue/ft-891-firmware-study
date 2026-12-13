@@ -59,13 +59,43 @@
       }
       $("#btn-modal-close").click();
     }
-    // Direct Operator Manual view toggle + Print cover metadata
+    // Direct Operator Manual view toggle + URL sync + Print cover metadata
     $("#btn-view-manual").click();
     check($("#mods-main").classList.contains("is-manual-view"), "manual view active");
+    check(new URLSearchParams(frame.contentWindow.location.search).get("view") === "manual", "manual view URL param");
     check(Boolean($(".manual-print-cover")), "print cover rendered");
     check($(".manual-cover-meta").textContent.includes("MAIN + PANEL"), "cover boards");
+    // Direct inline PDF view toggle + shareable URL intact + blob iframe populated
+    $("#btn-view-pdf").click();
+    check($("#mods-main").classList.contains("is-pdf-view"), "pdf view active");
+    check(new URLSearchParams(frame.contentWindow.location.search).get("view") === "pdf", "pdf view URL param");
+    check($("#manual-pdf-frame").src.startsWith("blob:"), "pdf iframe blob url");
+    check($("#link-pdf-view-raw").href.startsWith("blob:"), "raw pdf blob link");
+    $("#btn-pdf-view-manual").click();
+    check($("#mods-main").classList.contains("is-manual-view"), "returned from pdf to manual");
     $("#btn-manual-back").click();
     check(!$("#mods-main").classList.contains("is-manual-view"), "returned to catalog");
+    check(!new URLSearchParams(frame.contentWindow.location.search).has("view"), "catalog URL clears view");
+    // Direct deep links for manual tab, build code, and PDF view
+    await load("./mods.html?mods=voltmeter,dual-tx-meter&view=manual");
+    check($("#mods-main").classList.contains("is-manual-view"), "direct manual deep link");
+    check([...frame.contentDocument.querySelectorAll("[data-cheat-mod-id]")].length === 2, "manual deep link mods");
+    await load("./mods.html?mods=voltmeter,dual-tx-meter&view=pdf", "#manual-pdf-frame[src^='blob:']");
+    check($("#mods-main").classList.contains("is-pdf-view"), "direct pdf deep link");
+    check($("#pdf-view-title").textContent.includes("2 mods"), "pdf view title");
+    await load("./mods.html?code=0CC-000QW3&view=manual");
+    check($("#mods-main").classList.contains("is-manual-view"), "build code manual deep link");
+    check($(".manual-cover-meta").textContent.includes("0CC-000QW3"), "build code preserved on cover");
+    await load("./mods.html?code=0CC-800000&view=pdf", "#manual-pdf-frame[src^='blob:']");
+    check($("#pdf-view-title").textContent.includes("Custom patches") && $("#pdf-view-title").textContent.includes("0CC-800000"), "custom-only pdf title");
+    check($("#pdf-copy-status").textContent.includes("custom patches"), "custom-only pdf warning");
+    await load("./mods.html?code=0CD-004000&view=pdf");
+    check($("#mods-main").classList.contains("is-manual-view") && $("#cheat-sheet-heading").textContent.includes("Unrecognized Bits"), "unknown-bit manual fallback");
+    $("#btn-view-pdf").click();
+    check($("#pdf-view-title").textContent.includes("Unrecognized bits") && $("#pdf-copy-status").textContent.includes("unrecognized bit"), "unknown-bit pdf warning");
+    await load("./mods.html");
+    $("#btn-mods-recommended").click();
+    selection(recommended);
     await load($("#pack-dock-flash").href, ".flash-mod-checkbox:checked");
     await load($("#link-open-sim").href, "#patch-checklist input:checked");
     await load($("#link-sim-to-flasher").href, ".flash-mod-checkbox:checked");

@@ -152,7 +152,7 @@ import {
 } from "./mod_previews.js";
 import { operatorEvidence, patchEvidence } from "./patch_evidence.js";
 import { buildOperatorManualPdf, manualPdfFilename, sanitizePdfText } from "./manual_pdf.js";
-import { MODS_RECOMMENDED_IDS, parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
+import { MODS_RECOMMENDED_IDS, buildModsUrl, parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
 import {
   WALKTHROUGH_CHAPTERS,
   WALKTHROUGH_DURATION_SEC,
@@ -1841,6 +1841,54 @@ async function testFlashUiGateAndHelpers() {
   });
   assert.match(new TextDecoder("latin1").decode(unknownDigestPdf), /Untested/);
 
+  // Custom-only and catalog+custom builds must preserve custom-patch warnings and NEVER claim stock
+  const customOnlyPdfText = new TextDecoder("latin1").decode(
+    buildOperatorManualPdf([], {
+      buildCode: "0CC-800000",
+      buildDate: "2026-12-12",
+      customPatchesIncluded: true,
+    })
+  );
+  assert.match(customOnlyPdfText, /0CC-800000/);
+  assert.match(customOnlyPdfText, /Custom patches/i);
+  assert.doesNotMatch(customOnlyPdfText, /V01-10 \\\(Stock\\\)/);
+  assert.doesNotMatch(customOnlyPdfText, /identically to stock/i);
+
+  const catalogPlusCustomPdfText = new TextDecoder("latin1").decode(
+    buildOperatorManualPdf(["voltmeter"], {
+      buildCode: "0CB-800001",
+      buildDate: "2026-12-11",
+      customPatchesIncluded: true,
+    })
+  );
+  assert.match(catalogPlusCustomPdfText, /0CB-800001/);
+  assert.match(catalogPlusCustomPdfText, /1 \+ custom/);
+  assert.match(catalogPlusCustomPdfText, /not documented in this catalog reference/i);
+
+  // Unknown catalog bits must likewise preserve partial-reference warnings and never claim stock
+  const unknownBitsOnlyPdfText = new TextDecoder("latin1").decode(
+    buildOperatorManualPdf([], {
+      buildCode: "0CD-004000",
+      buildDate: "2026-12-13",
+      unknownBits: [17],
+    })
+  );
+  assert.match(unknownBitsOnlyPdfText, /0CD-004000/);
+  assert.match(unknownBitsOnlyPdfText, /unrecognized.*\[17\]/i);
+  assert.doesNotMatch(unknownBitsOnlyPdfText, /V01-10 \\\(Stock\\\)/);
+  assert.doesNotMatch(unknownBitsOnlyPdfText, /identically to stock/i);
+
+  const catalogPlusUnknownPdfText = new TextDecoder("latin1").decode(
+    buildOperatorManualPdf(["voltmeter"], {
+      buildCode: "0CD-004001",
+      buildDate: "2026-12-13",
+      unknownBits: [17],
+    })
+  );
+  assert.match(catalogPlusUnknownPdfText, /0CD-004001/);
+  assert.match(catalogPlusUnknownPdfText, /1 \+ partial/);
+  assert.match(catalogPlusUnknownPdfText, /Unrecognized catalog bit\\\(s\\\) \[17\]/);
+
   const francoProven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   for (const selection of ["code=0CC-000QW3", "mods=voltmeter", ...DISTRIBUTION_PRESETS.map(p => "preset=" + p.id)]) {
     const query = "?" + selection + "&target=panel";
@@ -3035,6 +3083,78 @@ function testModsPackBuilderAndPreviews() {
   const q3 = parseModsPageQuery("?mod=nonexistent&preset=stock", "");
   assert.equal(q3.modalModId, "");
   assert.equal(q3.selectedIds.size, 0);
+
+  // Direct Operator Manual, PDF, and build-code deep links on mods.html
+  const recCode = encodeBuildCode({
+    date: "2026-12-13",
+    modIds: MODS_RECOMMENDED_IDS,
+    custom: false,
+  }).code;
+  const qManual = parseModsPageQuery("?mods=voltmeter,dual-tx-meter&view=manual", "");
+  assert.equal(qManual.view, "manual");
+  assert.equal(qManual.scope, "selected");
+  assert.equal(qManual.autoDownload, false);
+  assert.deepEqual(Array.from(qManual.selectedIds).sort(), ["dual-tx-meter", "voltmeter"]);
+
+  const qHashManual = parseModsPageQuery("?mods=voltmeter", "#controls-guide");
+  assert.equal(qHashManual.view, "manual");
+
+  const qPdf = parseModsPageQuery("?mods=voltmeter,dual-tx-meter&view=pdf&download=1", "");
+  assert.equal(qPdf.view, "pdf");
+  assert.equal(qPdf.autoDownload, true);
+  assert.deepEqual(Array.from(qPdf.selectedIds).sort(), ["dual-tx-meter", "voltmeter"]);
+
+  const qAllManual = parseModsPageQuery("?view=manual&scope=all", "");
+  assert.equal(qAllManual.view, "manual");
+  assert.equal(qAllManual.scope, "all");
+
+  const qCodeManual = parseModsPageQuery(`?code=${recCode}&view=manual`, "");
+  assert.equal(qCodeManual.view, "manual");
+  assert.equal(qCodeManual.error, "");
+  assert.equal(qCodeManual.fromCode?.canonicalCode, recCode);
+  assert.equal(qCodeManual.fromCode?.date, "2026-12-13");
+  assert.deepEqual(qCodeManual.selectedIds, new Set(MODS_RECOMMENDED_IDS));
+
+  const qCodePdf = parseModsPageQuery(`?code=${recCode} abcd&view=pdf`, "");
+  assert.equal(qCodePdf.view, "pdf");
+  assert.equal(qCodePdf.fromCode?.commitSuffix, "ABCD");
+  assert.deepEqual(qCodePdf.selectedIds, new Set(MODS_RECOMMENDED_IDS));
+
+  for (const badCodeQuery of [
+    "?code=not-a-code&view=pdf",
+    `?code=${recCode}&mods=voltmeter&view=manual`,
+    `?code=${recCode}&code=${recCode}`,
+    "?code=0CC-000210&view=pdf", // conflicting mods (band-filters + ifshift_preserve)
+  ]) {
+    const bad = parseModsPageQuery(badCodeQuery, "");
+    assert.equal(bad.selectedIds.size, 0, `expected empty selection for ${badCodeQuery}`);
+    assert.equal(bad.view, "catalog", `expected catalog fallback for ${badCodeQuery}`);
+    assert.ok(bad.error, `expected error for ${badCodeQuery}`);
+  }
+
+  // buildModsUrl round-trips cleanly across catalog, manual, PDF, and code links
+  const manualHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+    selectedIds: ["voltmeter", "dual-tx-meter"],
+    view: "manual",
+  });
+  assert.equal(
+    manualHref,
+    "https://ft891.n1rwj.com/mods.html?mods=voltmeter%2Cdual-tx-meter&view=manual"
+  );
+  const pdfCodeHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+    code: recCode,
+    view: "pdf",
+  });
+  assert.equal(pdfCodeHref, `https://ft891.n1rwj.com/mods.html?code=${recCode}&view=pdf`);
+  const allManualHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+    selectedIds: ["voltmeter"],
+    view: "manual",
+    scope: "all",
+  });
+  assert.equal(
+    allManualHref,
+    "https://ft891.n1rwj.com/mods.html?mods=voltmeter&view=manual&scope=all"
+  );
 
   // Board summary orders MAIN, PANEL, DSP cleanly
   assert.deepEqual(summarizeSelectedBoards(["voltmeter", "scope"]), ["MAIN", "PANEL", "DSP"]);

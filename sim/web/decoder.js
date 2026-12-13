@@ -213,6 +213,16 @@ function showReport(report, source, restoring = false) {
     } else {
       actions.append(element("span", "No simulatable mods in this recipe.", "small muted"));
     }
+    if (links.manual) {
+      const manual = element("a", "Operator Manual →", "btn btn-ghost btn-sm");
+      manual.href = links.manual;
+      actions.append(manual);
+    }
+    if (links.manualPdf) {
+      const pdf = element("a", "Manual PDF →", "btn btn-ghost btn-sm");
+      pdf.href = links.manualPdf;
+      actions.append(pdf);
+    }
   } else {
     actions.append(element("span", "Can’t transfer this recipe completely. Review the original files.", "small muted"));
   }

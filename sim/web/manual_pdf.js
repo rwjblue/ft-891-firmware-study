@@ -381,10 +381,10 @@ class PdfDoc {
     }
   }
 
-  toUint8Array() {
+  toUint8Array({ title = "FT-891 Custom Operator Manual" } = {}) {
     // Objects:
     // 1: Catalog, 2: Pages, 3..6: Standard Type 1 fonts (Helvetica, Helvetica-Bold, Courier, Courier-Bold)
-    // Then for each page: content stream obj, page obj
+    // Then for each page: content stream obj, page obj; finally Info dict
     const objs = [];
     const addObj = (body) => {
       objs.push(body);
@@ -410,7 +410,11 @@ class PdfDoc {
       pageIds.push(pageId);
     }
 
-    objs[0] = "<< /Type /Catalog /Pages 2 0 R >>";
+    const infoId = addObj(
+      `<< /Title (${pdfEscape(title)}) /Author (FT-891 Open Firmware) /Creator (ft891.n1rwj.com) >>`
+    );
+
+    objs[0] = "<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /DisplayDocTitle true >> >>";
     objs[1] = `<< /Type /Pages /Count ${pageIds.length} /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] >>`;
 
     const chunks = [];
@@ -435,7 +439,7 @@ class PdfDoc {
       pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
     }
     pushStr(
-      `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
+      `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info ${infoId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`
     );
 
     const totalLen = chunks.reduce((sum, c) => sum + c.length, 0);
@@ -461,6 +465,8 @@ export function buildOperatorManualPdf(
     shareUrl = "",
     bundleKind = "selection", // "prepared" | "backup-only" | "selection"
     customPatchNames = [],
+    customPatchesIncluded = false,
+    unknownBits = [],
     embeddedBuildVersion = null,
     patchMetas = null,
   } = {}
@@ -471,6 +477,11 @@ export function buildOperatorManualPdf(
   const evidenceFor = (mod) =>
     patchMetas ? operatorEvidence(mod.id, patchMetas[mod.id]?.sha256) : mod;
   const customList = Array.isArray(customPatchNames) ? customPatchNames.filter(Boolean) : [];
+  const unknownList = Array.isArray(unknownBits) ? unknownBits.filter((b) => b !== null && b !== undefined) : [];
+  const hasCustom = Boolean(customPatchesIncluded || customList.length > 0);
+  const hasUnknown = unknownList.length > 0;
+  const isPartial = hasCustom || hasUnknown;
+  const isPureStock = ordered.length === 0 && !isPartial;
 
   const boardSet = new Set();
   for (const mod of selectedMods) {
@@ -479,7 +490,13 @@ export function buildOperatorManualPdf(
   const boardsText =
     boardSet.size > 0
       ? ["MAIN", "PANEL", "DSP"].filter((b) => boardSet.has(b)).join(" + ")
-      : "Stock (no mods)";
+      : hasUnknown && hasCustom
+        ? "Custom + unknown"
+        : hasUnknown
+          ? "Unrecognized bits"
+          : hasCustom
+            ? "Custom patches"
+            : "Stock (no mods)";
 
   const doc = new PdfDoc();
 
@@ -510,18 +527,27 @@ export function buildOperatorManualPdf(
     doc.y - 84,
     { size: 10.5, font: "F1", color: [0.78, 0.85, 0.93] }
   );
+  const partialBits = [];
+  if (hasCustom) {
+    partialBits.push(customList.length ? `${customList.length} custom patch(es)` : "custom patches");
+  }
+  if (hasUnknown) {
+    partialBits.push(`unrecognized bit(s) [${unknownList.join(", ")}]`);
+  }
   const subtitleNote =
     bundleKind === "backup-only"
       ? "Backup-only archive - reflects your web picker selection (no modified firmware included)."
-      : ordered.length === 0 && customList.length === 0
+      : isPureStock
         ? "Stock Yaesu FT-891 firmware - all front-panel controls and menus behave stock."
-        : `${ordered.length} ${ordered.length === 1 ? "mod" : "mods"} included` +
-          (customList.length ? ` + ${customList.length} custom patch(es)` : "") +
-          " - keep with your station notes and radio backup.";
+        : ordered.length === 0 && isPartial
+          ? `Includes ${partialBits.join(" and ")} - behavior is not documented in this catalog reference.`
+          : `${ordered.length} ${ordered.length === 1 ? "mod" : "mods"} included` +
+            (isPartial ? ` + ${partialBits.join(" + ")} (partial reference)` : "") +
+            " - keep with your station notes and radio backup.";
   doc.text(subtitleNote, MARGIN + 22, doc.y - 106, {
     size: 9,
     font: "F3",
-    color: C.emeraldBright,
+    color: isPartial ? C.amberBright : C.emeraldBright,
   });
 
   doc.y -= bannerH + 18;
@@ -535,14 +561,23 @@ export function buildOperatorManualPdf(
     lineWidth: 0.9,
     radius: 7,
   });
-  const codeDisplay =
-    ordered.length === 0 && customList.length === 0
-      ? "V01-10 (Stock)"
-      : buildCode || "Selection only";
+  const codeDisplay = isPureStock ? "V01-10 (Stock)" : buildCode || "Selection only";
+  const includedLabel =
+    ordered.length > 0
+      ? hasUnknown
+        ? `${ordered.length} + partial`
+        : hasCustom
+          ? `${ordered.length} + custom`
+          : `${ordered.length} catalog`
+      : hasUnknown
+        ? "Unrecognized"
+        : hasCustom
+          ? "Custom only"
+          : "Stock (0)";
   const metaCols = [
     ["BUILD DATE", buildDate || "Unspecified"],
     ["MENU 18-01 CODE", codeDisplay],
-    ["INCLUDED MODS", ordered.length ? `${ordered.length} catalog` : "Stock (0)"],
+    ["INCLUDED MODS", includedLabel],
     ["BOARDS TOUCHED", boardsText],
   ];
   for (let i = 0; i < metaCols.length; i++) {
@@ -594,12 +629,27 @@ export function buildOperatorManualPdf(
   doc.y -= 22;
 
   if (selectedMods.length === 0) {
+    const emptyParts = [];
+    if (hasUnknown) {
+      emptyParts.push(
+        `This build code sets unrecognized catalog bit(s) [${unknownList.join(", ")}] from a newer catalog that are not documented in this reference.`
+      );
+    }
+    if (customList.length > 0) {
+      emptyParts.push(
+        `Local custom patches (${customList.join(", ")}) are not documented in this catalog guide.`
+      );
+    } else if (hasCustom) {
+      emptyParts.push(
+        "Custom patches are flagged in this build code; custom patch files are not included in links and are not documented in this catalog guide."
+      );
+    }
     const msg =
-      customList.length > 0
-        ? `Local custom patches only (${customList.join(", ")}). Custom behavior is not documented in this catalog guide.`
+      emptyParts.length > 0
+        ? `${emptyParts.join(" ")} Controls, meters, or menus may differ from stock firmware.`
         : "No catalog modifications selected. All radio controls, meters, and menus operate identically to stock Yaesu V01-10 / V01-01 firmware.";
     for (const ln of wrapText(msg, CONTENT_W, 10, "F1")) {
-      doc.text(ln, MARGIN, doc.y, { size: 10, font: "F1", color: C.text });
+      doc.text(ln, MARGIN, doc.y, { size: 10, font: "F1", color: isPartial ? C.amber : C.text });
       doc.y -= 14;
     }
     doc.y -= 10;
@@ -635,6 +685,30 @@ export function buildOperatorManualPdf(
       }
       doc.y -= 5;
     }
+    if (isPartial) {
+      const notices = [];
+      if (hasCustom) {
+        notices.push(
+          customList.length > 0
+            ? `+ Custom patches included (${customList.join(", ")}) - not documented in this catalog reference.`
+            : "+ Custom patch(es) flagged in this build code - not included in links and not documented in this catalog reference."
+        );
+      }
+      if (hasUnknown) {
+        notices.push(
+          `+ Unrecognized catalog bit(s) [${unknownList.join(", ")}] from a newer catalog - this reference is partial.`
+        );
+      }
+      for (const notice of notices) {
+        const lines = wrapText(notice, CONTENT_W, 8.8, "F2");
+        doc.ensureSpace(lines.length * 12 + 12);
+        for (const ln of lines) {
+          doc.text(ln, MARGIN, doc.y, { size: 8.8, font: "F2", color: C.amber });
+          doc.y -= 12;
+        }
+        doc.y -= 4;
+      }
+    }
   }
 
   // Quick-Start Legend box near bottom of cover page
@@ -646,7 +720,7 @@ export function buildOperatorManualPdf(
     embeddedBuildVersion === false
       ? "Version Check: This build has no patched MAIN build code. Verify board SHA-256 digests in manifest.json."
       : `Version Check: Hold [F] (${holdTime}) -> Menu 18-01 MAIN` +
-        (buildCode && ordered.length ? ` (expected: ${buildCode})` : "") +
+        (buildCode && !isPureStock ? ` (expected: ${buildCode})` : "") +
         ", or send CAT VS; over Enhanced USB and decode at ft891.n1rwj.com/decoder.html.",
   ];
   const legendWrapped = legendItems.flatMap((item) => wrapText(`- ${item}`, CONTENT_W - 28, 8.3, "F1"));
@@ -884,10 +958,20 @@ export function buildOperatorManualPdf(
   }
 
   const footerBits = ["FT-891 Custom Operator Manual"];
-  if (buildCode && ordered.length) footerBits.push(buildCode);
+  if (buildCode && !isPureStock) footerBits.push(buildCode);
   if (buildDate) footerBits.push(buildDate);
   footerBits.push("ft891.n1rwj.com");
   doc.addFooters(footerBits.join(" - "));
 
-  return doc.toUint8Array();
+  const docTitleParts = ["FT-891 Operator Manual"];
+  if (!isPureStock) {
+    docTitleParts.push(
+      buildCode || (ordered.length ? `${ordered.length} mods` : hasUnknown ? "Partial Build" : "Custom Build")
+    );
+  } else {
+    docTitleParts.push("Stock V01-10");
+  }
+  if (buildDate) docTitleParts.push(buildDate);
+
+  return doc.toUint8Array({ title: docTitleParts.join(" - ") });
 }

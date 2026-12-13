@@ -108,10 +108,16 @@ export function recipeLinks({ decoded, selection, custom, target }) {
   if (!ids || decoded?.unknownBits.length || (custom && !decoded) || selectionConflict(ids) ||
       canonicalOrderPatchIds(ids, { includeNonSimulatable: true }).length !== ids.length) return {};
   const query = decoded ? new URLSearchParams({ code: versionCode(decoded) }) : new URLSearchParams(catalogSelectionQuery(ids));
+  const manualQuery = new URLSearchParams(query);
+  manualQuery.set("view", "manual");
+  const pdfQuery = new URLSearchParams(query);
+  pdfQuery.set("view", "pdf");
   if (target) query.set("target", target);
   const sim = canonicalOrderPatchIds(ids);
   return {
     flash: `./flash.html?${query}`,
+    manual: `./mods.html?${manualQuery}`,
+    manualPdf: `./mods.html?${pdfQuery}`,
     simulator: sim.length || (!ids.length && !decoded?.custom) ? `./simulator.html?${catalogSelectionQuery(sim)}` : "",
     partial: Boolean(decoded?.custom || sim.length < ids.length),
   };
