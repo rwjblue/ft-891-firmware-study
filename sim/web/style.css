@@ -5336,3 +5336,223 @@ ul.mod-guide-list {
     flex: 1 1 130px;
   }
 }
+
+/* ── Web Flasher End-to-End Guided Walkthrough ────────────────────────────── */
+.flash-journey {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+
+.flash-journey-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.flash-journey-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}
+
+.flash-journey-rail {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.flash-journey-item {
+  position: relative;
+  display: flex;
+}
+
+.flash-journey-node {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-alt);
+  color: var(--text);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease;
+}
+
+.flash-journey-node:hover:not(:disabled) {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+}
+
+.flash-journey-node:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.flash-journey-item.is-current .flash-journey-node {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.flash-journey-item.is-done .flash-journey-node {
+  border-color: color-mix(in srgb, var(--emerald) 55%, var(--border));
+  background: color-mix(in srgb, var(--emerald) 9%, var(--panel));
+}
+
+.flash-journey-node-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.flash-journey-title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.flash-journey-num {
+  width: 21px;
+  height: 21px;
+  flex: 0 0 21px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--panel-2);
+  border: 1px solid var(--border-hi);
+  color: var(--muted);
+}
+
+.flash-journey-item.is-current .flash-journey-num {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: light-dark(#ffffff, #031521);
+}
+
+.flash-journey-item.is-done .flash-journey-num {
+  background: var(--emerald);
+  border-color: var(--emerald);
+  color: light-dark(#ffffff, #031f14);
+}
+
+.flash-journey-badge {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.flash-journey-item.is-current .flash-journey-badge {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+
+.flash-journey-item.is-done .flash-journey-badge {
+  background: color-mix(in srgb, var(--emerald) 18%, transparent);
+  color: var(--emerald);
+}
+
+.flash-journey-item.is-dry .flash-journey-badge {
+  background: color-mix(in srgb, var(--amber) 18%, transparent);
+  color: var(--amber);
+}
+
+.flash-journey-hint {
+  font-size: 0.71rem;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.flash-next-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-top: 6px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--emerald) 8%, var(--bg-alt));
+  border: 1px solid color-mix(in srgb, var(--emerald) 35%, var(--border));
+}
+
+.flash-stage-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+}
+
+.flash-stage-kicker {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.flash-transition-steps {
+  margin: 8px 0 6px;
+  padding-left: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.flash-result-handoff {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+}
+
+.flash-result-complete {
+  border-color: color-mix(in srgb, var(--emerald) 60%, var(--border));
+  background: color-mix(in srgb, var(--emerald) 10%, var(--panel));
+}
+
+.flash-result-actions,
+.flash-result-links,
+.flash-dry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.flash-result-actions #btn-next-board {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .flash-journey-rail {
+    grid-template-columns: 1fr;
+  }
+}

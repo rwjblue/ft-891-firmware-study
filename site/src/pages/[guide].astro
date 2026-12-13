@@ -9,8 +9,34 @@ export function getStaticPaths() {
 }
 
 const { slug, title, article } = Astro.props;
+const guideMeta: Record<string, { description: string; imageAlt: string }> = {
+  recovery: {
+    description: "Protect factory FRAM calibration, verify stock Yaesu firmware, and recover safely if an FT-891 update stalls.",
+    imageAlt: "FT-891 Open Firmware — Backups, Recovery & Safe Flashing Guide with FRAM memory map and PGM switch reference",
+  },
+  "how-the-radio-works": {
+    description: "Inside the Yaesu FT-891: how MAIN, PANEL, the TI C6746 DSP, and 32 KiB SPI FRAM divide radio control and display duties.",
+    imageAlt: "FT-891 Open Firmware — Three Processors, Two Boot Paths hardware architecture diagram",
+  },
+  "how-we-studied-it": {
+    description: "How public firmware maps, cycle-accurate H8SX and DSP simulation, and automated acceptance tests keep FT-891 mods verifiable.",
+    imageAlt: "FT-891 Open Firmware — Clean-room firmware study methodology and verification pipeline",
+  },
+};
+const meta = guideMeta[slug] ?? {
+  description: `${title} — FT-891 Open Firmware guide.`,
+  imageAlt: `${title} — FT-891 Open Firmware`,
+};
 ---
-<SiteLayout page={{ guide: true, slug, title }}>
+<SiteLayout page={{
+  guide: true,
+  slug,
+  title,
+  description: meta.description,
+  socialTitle: `${title} — FT-891 Open Firmware`,
+  socialDescription: meta.description,
+  imageAlt: meta.imageAlt,
+}}>
   <main class="guide container">
     <GuideNav current={slug} />
     <article set:html={article} />

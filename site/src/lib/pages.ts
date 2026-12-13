@@ -6,10 +6,19 @@ export const links = [
   { slug: "simulator", label: "Live Simulator" },
 ] as const;
 
+export function ogImagePath(slug: string): string {
+  return slug === "index" ? "/og-card.png" : `/og-${slug}.png`;
+}
+
 export type Page = {
   guide: true;
   slug: string;
   title: string;
+  description: string;
+  socialTitle: string;
+  socialDescription: string;
+  imageAlt: string;
+  ogImage?: string;
 } | {
   guide?: false;
   slug: typeof links[number]["slug"];
@@ -19,6 +28,7 @@ export type Page = {
   socialDescription: string;
   twitterDescription?: string;
   imageAlt?: string;
+  ogImage?: string;
   bodyClass?: string;
   stylesheet?: string;
 };

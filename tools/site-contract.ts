@@ -24,8 +24,18 @@ const bundledPatchIds = [
   "atas-tune", "band-filters", "build-version", "data-wide-default", "dual-tx-meter", "idle-multi",
   "key-bus", "menu-favorites", "panel-relay", "profiles", "quick-tune", "softkey-pages",
 ];
+const ogImages: Readonly<Record<string, string>> = {
+  "index.html": "og-card.png",
+  "mods.html": "og-mods.png",
+  "simulator.html": "og-simulator.png",
+  "flash.html": "og-flash.png",
+  "decoder.html": "og-decoder.png",
+  "recovery.html": "og-recovery.png",
+  "how-the-radio-works.html": "og-how-the-radio-works.png",
+  "how-we-studied-it.html": "og-how-we-studied-it.png",
+};
 export const assets = new Set([
-  "style.css", "favicon.svg", "og-card.png", "demo-walkthrough.mp4", "demo-walkthrough.webm",
+  "style.css", "favicon.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
   "demo-walkthrough-poster.jpg", "ft891sim.wasm", "build_id.js", "catalog.js", "controls_meta.js",
   "decoder_changes.js", "fram_backup.js", "fw_cache.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
@@ -162,10 +172,8 @@ function checkAttribution(page: string, doc: SiteElement, nav: SiteElement, foot
     assert(tag && text(tag).includes("Built on 891flash (K4VZ)")
       && tag.children.find(el => el.tag === "a")?.attrs.href === upstream + "/891flash", "Flash engine credit");
   }
-  if (page !== "decoder.html") {
-    const alt = meta.get("og:image:alt");
-    assert(alt && alt === meta.get("twitter:image:alt") && !alt.includes("K4VZ × N1RWJ"), "social alt text");
-  }
+  const alt = meta.get("og:image:alt");
+  assert(alt && alt === meta.get("twitter:image:alt") && !alt.includes("K4VZ × N1RWJ"), "social alt text");
 }
 
 function checkShell(page: string, doc: SiteElement) {
@@ -193,13 +201,17 @@ function checkShell(page: string, doc: SiteElement) {
     const names = new Set(elements(section, "a").filter(text).map(a => a.attrs.href));
     for (const name of entries.keys()) assert(names.has("./" + name), "navigation links or names");
   }
+  const meta = new Map(tags.map(({ attrs }) => [attrs.property || attrs.name, attrs.content]));
+  const expectedImage = ogImages[page];
+  assert(expectedImage && meta.get("og:url") === canonical && meta.get("twitter:card") === "summary_large_image"
+    && meta.get("og:image") === site.href + expectedImage && meta.get("twitter:image") === meta.get("og:image"),
+    "social metadata");
   if (entries.has(page)) {
-    const meta = new Map(tags.map(({ attrs }) => [attrs.property || attrs.name, attrs.content]));
-    assert(meta.get("og:url") === canonical && meta.get("twitter:card") === "summary_large_image"
-      && meta.get("og:image") === site.href + "og-card.png" && meta.get("twitter:image") === meta.get("og:image"),
-      "social metadata");
     assert(footer);
     checkAttribution(page, doc, nav, footer, meta);
+  } else {
+    const alt = meta.get("og:image:alt");
+    assert(alt && alt === meta.get("twitter:image:alt") && !alt.includes("K4VZ × N1RWJ"), "social alt text");
   }
   return { head, body };
 }
