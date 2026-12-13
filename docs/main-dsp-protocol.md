@@ -70,6 +70,46 @@ Run `mise exec -- python -m sim.tests.verify_dsp_queue /path/to/AH065_M_V0110.bi
 with [verified MAIN 01-10](sources.md#decoding-local-main-panel-and-dsp-images).
 The [simulator guide](../sim/README.md) covers the paired stock boot.
 
+## RX and TX mode commands 0x31 and 0x51
+
+**AM and FM read different entries but send the same DSP code.** In MAIN
+01-10, AM (ID 4) and FM (ID 5) both give 5 for RX and TX. None of the
+12 bytes in the table at `0x1fea6` equals 6. This happens in MAIN, before
+the simulator's DSP responder sees the command. The [DSP modulator](dsp.md#executing-tx-modulator-dispatch)
+selects its FM routines for 6, not 5. The tests do not identify another
+source of code 6 or establish how physical FM audio is routed.
+
+The [H8SX check](../sim/tests/dsp_queue.c) runs `dsp_queue_mode`
+(`0x1fe32`), its mode helpers and all queue pushes. It supplies a VFO
+state that permits fixed BFO selection. On **both** paths the caller:
+
+1. Applies the [effective-mode overrides](#tx-passband-command-0x55),
+   then selects the sideband for SSB, CW, RTTY or DATA. AM and FM pass
+   through the second step unchanged.
+2. Swaps RTTY IDs 6 and 7 if **RX** polarity is reversed (menu 10-06,
+   `0xff8da2` bit 3). This also applies to the TX mode command. Changing
+   the TX polarity bit (10-07, bit 2) does not change this lookup.
+3. Reads one table byte and compares the **translated code**, not the
+   MAIN ID, with the selected cache. Bit 6 at `0xff2011` selects TX.
+
+| Path | Cache | When the code matches |
+| --- | --- | --- |
+| RX (`0x31`) | `0xff2d3b` | Either bit 7 or bit 6 of `0xff201d` skips the cache read and forces a refresh. Otherwise no command. |
+| TX (`0x51`) | `0xff2d3c` | No command, even with both refresh bits set. |
+
+A send writes the selected cache before the mode push, clears **only
+bit 6** of `0xff201d` and then queues `0x3a = 0` followed by `0x39 = 1`.
+A skipped send leaves both caches and the flags unchanged.
+
+The probe checks all ten input IDs on RX and TX, hits and misses, and
+empty and full queues starting at slot 99. Each case crosses 16 override
+inputs with 64 fixed BFO and polarity combinations, then separately
+sweeps the 256 refresh flag bytes. All **102,400 trials** check the
+helper arguments, table index, cache accesses and every queue byte.
+Two additional controls substitute 6 for the FM table read only. With 5
+cached, both paths then queue 6. They do not modify the image or show a
+stock request for 6.
+
 ## TX passband command 0x55
 
 **MAIN mode IDs and DSP mode codes are different.** The [H8SX check](../sim/tests/dsp_queue.c)
