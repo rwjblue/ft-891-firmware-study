@@ -19,5 +19,4 @@ else
   mise/tasks/build-site
 fi
 
-echo "Serving FT-891 WebAssembly simulator at http://127.0.0.1:${PORT}/ (Ctrl-C to stop)"
-exec python3 -m http.server "$PORT" --bind 127.0.0.1 --directory site/dist
+exec node tools/node/preview-site.ts --port "$PORT"

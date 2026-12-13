@@ -4,7 +4,7 @@ Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages a
 
 ## Site build
 
-With Git and mise installed, `mise install node zig` provides the tools for the build, `test-site` and Pages. Serving with `sim-web` also requires Python 3. The full comparison suite still requires Python and Bun.
+With Git and mise installed, `mise install node zig` provides the tools for the build, `test-site` and Pages. `sim-web` uses the same tools to serve the verified build on loopback. The full comparison suite still requires Python and Bun.
 
 ```sh
 # Provision once per lockfile (network required).
