@@ -10,7 +10,10 @@ from tools.dsp_voice_model import (
     STATE,
     TABLE,
     Voice,
+    check_erase,
     check_voice,
+    erase_step,
+    erase_trials,
     voice_trials,
 )
 
@@ -91,6 +94,72 @@ class VoiceTests(unittest.TestCase):
             self.assertEqual((v.stage, v.query()[-1]), (stage, active))
             self.assertEqual(v.parse(0x0300, header), status)
             self.assertEqual((v.stage, v.query()[-1]), (end, 0))
+
+    def test_erase_request_and_wait(self):
+        request = list(ops(erase_step(FIRST, 1, 7, 0, None)))
+        self.assertEqual([width for _, width, _ in request], [4, 4] + [2] * 6 + [4])
+        self.assertEqual(
+            request[-2:],
+            [(STORE | (FIRST + 0x10000), 2, 0x30), (STORE | (STATE + 24), 4, 1)],
+        )
+        for sample in (0, 0xFFFE):
+            wait = list(ops(erase_step(FIRST, 1, 7, 0, sample)))
+            self.assertEqual(
+                wait,
+                [
+                    (STATE + 24, 4, 1),
+                    (STATE + 12, 4, FIRST + 0x10000),
+                    (FIRST + 0x10000, 2, sample),
+                ],
+            )
+
+    def test_erase_inclusive_limit(self):
+        for channel, limit, last in ((0, 7, 0x601F0000), (15, 39, 0x603F0000)):
+            advance = list(ops(erase_step(FIRST, limit - 1, limit, channel, 0xFFFF)))
+            self.assertEqual(
+                advance[-3:],
+                [
+                    (STORE | (STATE + 20), 4, limit),
+                    (STORE | (STATE + 12), 4, last),
+                    (STORE | (STATE + 24), 4, 0),
+                ],
+            )
+            done = list(ops(erase_step(FIRST, limit, limit, channel, 0xFFFF)))
+            self.assertEqual(
+                done[-4:],
+                [
+                    (STORE | (STATE + 16), 2, 0),
+                    (STORE | STATE, 2, 0),
+                    (STORE | 0x1183221E, 2, channel + 1),
+                    (STORE | COMMAND, 2, 0),
+                ],
+            )
+
+    def test_erase_notifications_and_record_boundaries(self):
+        records = list(erase_trials())
+        self.assertEqual(len(records), 2 * (640 + 32))
+        self.assertEqual(records[:672], records[672:])
+        offset = 0
+        for raw in range(16):
+            steps = 160 if raw == 15 else 32
+            expected = 0x3F if raw == 15 else 0x30 + min(4, raw)
+            self.assertTrue(
+                all(r[-21:] == bytes(21) for r in records[offset : offset + steps])
+            )
+            self.assertEqual(records[offset + steps][-33:-13], bytes(20))
+            self.assertEqual(records[offset + steps][-9::6], bytes([0xC7, expected]))
+            self.assertEqual(records[offset + steps + 1], bytes(21))
+            offset += steps + 2
+        data = bytearray().join(records) * 2
+        check_erase(data)
+        for i in (len(records[0]) + 4, -24):
+            bad = data.copy()
+            bad[i] ^= 1
+            with self.assertRaisesRegex(ValueError, "unexpected DVS erase"):
+                check_erase(bad)
+        for bad in (data[:-1], data + b"x"):
+            with self.assertRaises(ValueError):
+                check_erase(bad)
 
     def test_live_notifications_and_bad_records(self):
         rows = list(voice_trials())

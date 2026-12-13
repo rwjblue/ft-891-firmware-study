@@ -661,7 +661,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
   - **FM** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
   - **CW carrier** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
-- **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). `dsp_dvs_tx_run` (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and `dsp_dvs_rx_run` (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) convert float ↔ `int16` audio and read, program, and erase the external parallel NOR flash at `0x60000000` (`dsp_dvs_flash_read` `0x1180aa78`, `dsp_dvs_flash_write` `0x1180ab28`, `dsp_dvs_flash_erase` `0x1180ac34` using CFI `0x60000555`/`0x60000aaa` unlock sequences).
+- **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). `dsp_dvs_tx_run` (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and `dsp_dvs_rx_run` (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The roles of `0x1180aa78` and `0x1180ab28` in transferring audio still need execution checks.
 
 ### Numerical checks against startup data
 
@@ -1217,6 +1217,42 @@ advances allow pending stores to finish. The probe checks accesses, not task
 timing. These are synthetic channel headers and supplied post-envelope
 samples, not NOR operation, recorded audio, MAIN traffic or radio tests.
 
+### From DVS erase requests to completion
+
+Operation 3 starts an erase sequence, not an immediate completion reply.
+For channel 2 the UART task first sends the usual command ACK. The DSP
+later sends `c7 32` after the eighth address reports ready. Supplying
+`0x3f00` instead covers **40 addresses** and ends in `c7 3f`, the
+[status MAIN skips](main-dsp-protocol.md#dvs-notifications-on-main).
+These are separate CPU checks with supplied flash reads, not an observed
+boot sequence or evidence of any physical erase.
+
+The [stock probe](../tests/ghidra/C674xProbe.java) feeds operation 3 through
+UART0, executes the parser and active query, then calls `0x1180ac34`
+while the stage is 1. Each call returns before the next empty UART task
+call. The [model](../tools/dsp_voice_model.py) checks the ordered accesses:
+
+- With phase `0x11833318` clear, the helper issues six halfword stores in
+  simulated CS2 space. The last targets the current address. It sets phase
+  to 1 without advancing the pointer or reading a result.
+- With phase 1, supplied halfwords `0x0000` and `0xfffe` leave the entire
+  state alone. A supplied `0xffff` makes the helper read the limit and index.
+  If the index is still below the limit, it increments the index, advances
+  the pointer by `0x10000` and clears phase for the next request.
+- On the final address, it clears the stage and cached command, posts
+  selected channel plus one at `0x1183221e` and clears slot `0x47`. It
+  leaves the final index, pointer and phase intact. UART service emits
+  the completion once, with no repeat source armed even with TX set.
+  A second empty call sends nothing.
+
+The index starts at zero. Ordinary selectors use the inclusive limit 7;
+5–14 select channel 4. Selector 15 starts at channel 0's base and uses
+limit 39, spanning all five ordinary ranges. Across all 16 selectors,
+two TX settings and two register seeds, the probe checks 640 requests
+and 1,920 polls. It supplies the same two non-ready values and one ready
+value per address, not a device model or measured poll count. The probe
+invokes the helper directly, not through the RX or TX audio dispatchers.
+
 ### Executing CW key transitions
 
 The [same probe](#executing-the-command-table-initializer) also executes
@@ -1351,5 +1387,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 89 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 92 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 11 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).

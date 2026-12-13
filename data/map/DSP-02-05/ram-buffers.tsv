@@ -54,6 +54,7 @@ address	size	kind	name	evidence	source	note
 0x11832218	2	ram	dsp_dvs_repeat_40_pending	cpu	tools/check_dsp_execution.py	INT5 posts 0x1183221a here. UART service with TX active emits status 0x42 for 0x13.
 0x1183221a	2	ram	dsp_dvs_repeat_40_source	cpu	tools/check_dsp_execution.py	Nonzero enables the second repeat counter. UART service sets this to 0x13 in the paired request trial.
 0x1183221c	2	ram	dsp_dvs_stop_10	cpu	tools/check_dsp_execution.py	Operation 0 from state 2 posts channel plus one. UART emits 0x10 + channel without arming repeats.
+0x1183221e	2	ram	dsp_dvs_complete_30	cpu	tools/check_dsp_execution.py	Final operation 3 poll posts selected channel plus one. UART emits 0x30 + channel without arming repeats.
 0x11832220	2	ram	dsp_dvs_reject_40	cpu	tools/check_dsp_execution.py	A rejected operation 1 or 2 posts channel plus one. UART emits 0x40 + channel and can arm repeats.
 0x11832228	8	ram	dsp_tx_baseband_dc_state	cpu	tools/check_dsp_execution.py	Previous input then output of the TX DC blocker. The AF resampler reset clears both words between staging index stores.
 0x11832230	256	ram	dsp_tx_baseband_buf_a	cpu	tools/check_dsp_execution.py	64-float TX baseband working buffer A. Baseband init interleaves its 32 doubleword clears with those of the following ring.
@@ -81,7 +82,9 @@ address	size	kind	name	evidence	source	note
 0x1183330a	2	ram	dsp_dvs_selected_channel	cpu	tools/check_dsp_execution.py	Channel copied on operations 1..3, including a rejected header. Stop need not use this channel.
 0x1183330c	4	ram	dsp_dvs_flash_ptr	cpu	tools/check_dsp_execution.py	Pointer initialized from channel 0. Operations 1 and 2 read a halfword through the selected pointer.
 0x11833310	2	ram	dsp_dvs_stage	cpu	tools/check_dsp_execution.py	DVS state: operation 3 sets 1, accepted operations 1 and 2 set 2 and 4. Stop from 2 sets 3. Only 2 passes the active check among 0..4.
-0x1183331c	4	ram	dsp_dvs_limit	cpu	tools/check_dsp_execution.py	Init sets 7. Operation 3 uses 39 for special channel 15, otherwise 7.
+0x11833314	4	ram	dsp_dvs_erase_index	cpu	tools/check_dsp_execution.py	Operation 3 starts at zero. A supplied ready result increments this word except at the final index.
+0x11833318	4	ram	dsp_dvs_erase_phase	cpu	tools/check_dsp_execution.py	Zero issues the request and sets 1. Remains 1 while polling and on final completion. Advancing to a new address clears it.
+0x1183331c	4	ram	dsp_dvs_limit	cpu	tools/check_dsp_execution.py	Inclusive last index for operation 3. Ordinary limit 7 covers eight addresses. Special channel 15 uses 39 and covers forty.
 0x11833328	32	ram	dsp_dvs_flash_io_buf	stock-binary	docs/dsp.md	32-byte DVS NOR flash read/write staging buffer used by dsp_dvs_flash_read and dsp_dvs_flash_write.
 0x11833348	64	ram	dsp_spi1_sample_ring	cpu	tools/check_dsp_execution.py	Sixteen SPIBUF words shifted right by two, newest stored before INT7 reads the complete ring as eight pairs.
 0x118333b8	24	ram	dsp_rx_demod_am_state	stock-binary	docs/dsp.md	24-byte AM RX demodulator state zeroed in dsp_rx_demod_am_init.

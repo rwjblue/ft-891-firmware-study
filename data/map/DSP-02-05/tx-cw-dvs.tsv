@@ -6,7 +6,7 @@ address	size	kind	name	evidence	source	note
 0x1180a804		code	dsp_dvs_cmd_parse	cpu	tools/check_dsp_execution.py	Decode changed slot 0x47 words. Channel 5..14 selects 4 but 15 is special. Check the first halfword for operations 1 and 2; post stop or rejection status for UART service.
 0x1180aa78		code	dsp_dvs_flash_read	stock-binary	docs/dsp.md	Reads recorded voice-memory audio words from EMIFA CS2 parallel NOR flash (0x60000000).
 0x1180ab28		code	dsp_dvs_flash_write	stock-binary	docs/dsp.md	Buffers 16-sample blocks and programs DVS voice audio into EMIFA CS2 NOR flash via 0x60000555/0x60000aaa unlock sequences.
-0x1180ac34		code	dsp_dvs_flash_erase	stock-binary	docs/dsp.md	Issues EMIFA CS2 NOR flash erase/completion commands (0x60000555/0x60000aaa) and clears dsp_reg_dvs_cmd.
+0x1180ac34		code	dsp_dvs_flash_erase	cpu	tools/check_dsp_execution.py	Issue six CS2 halfword stores, then poll the current address. Supplied 0xffff advances by 0x10000 or posts the 0x30-family completion at the final index.
 0x1180ad00		code	dsp_dvs_tx_state_step	stock-binary	docs/dsp.md	Dispatches active DVS TX state (0x11833310) to dsp_dvs_flash_read, dsp_dvs_flash_write, or dsp_dvs_flash_erase.
 0x1180ad50		code	dsp_dvs_tx_run	stock-binary	docs/dsp.md	TX-side DVS voice-memory hook called by dsp_tx_baseband_run: scales float samples to int16 and invokes dsp_dvs_tx_state_step.
 0x1180ae68		code	dsp_dvs_rx_run	stock-binary	docs/dsp.md	RX/monitor DVS voice-memory playback hook called by dsp_af_filter_chain_run: scales int16 samples back to float.
