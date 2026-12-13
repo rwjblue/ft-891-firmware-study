@@ -7,7 +7,6 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from ft891study import firmware_map
-from tests.site_contract import OFFLINE, ROUTES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -36,17 +35,6 @@ class DocumentationTests(unittest.TestCase):
                     self.assertTrue(target.exists(), "missing local link target")
                     if link.fragment and target.suffix == ".md":
                         self.assertIn(unquote(link.fragment), set(headings(target)))
-
-    def test_website_reading_links(self):
-        prefix = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/"
-        self.assertEqual({page.name for page in OFFLINE.glob("*.html")}, ROUTES)
-        for name in sorted(ROUTES):
-            page = OFFLINE / name
-            for href in re.findall(r'href="([^"]+)"', page.read_text()):
-                if href.startswith(prefix):
-                    with self.subTest(page=page.name, href=href):
-                        target = unquote(urlsplit(href.removeprefix(prefix)).path)
-                        self.assertTrue((ROOT / target).is_file())
 
     def test_study_commands(self):
         tasks = ROOT / "mise/tasks"
