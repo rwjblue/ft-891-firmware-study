@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The `study map` tests now check listings, filters, coverage and diagnostics independently while still comparing Node and Python output byte for byte."
+mods = []
