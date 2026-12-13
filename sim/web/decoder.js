@@ -219,8 +219,10 @@ function showReport(report, source, restoring = false) {
       actions.append(manual);
     }
     if (links.manualPdf) {
-      const pdf = element("a", "Manual PDF →", "btn btn-ghost btn-sm");
+      const pdf = element("a", "Manual PDF ↗", "btn btn-ghost btn-sm");
       pdf.href = links.manualPdf;
+      pdf.target = "_blank";
+      pdf.rel = "noopener";
       actions.append(pdf);
     }
   } else {

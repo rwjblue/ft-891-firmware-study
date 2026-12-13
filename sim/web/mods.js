@@ -116,9 +116,9 @@ export function parseModsPageQuery(search = "", hash = "") {
         const error = `Build code ${decoded.canonicalCode} sets unrecognized catalog bit(s) [${unknownBits.join(", ")}] from a newer catalog. Showing recognized mods only.`;
         return {
           modalModId,
-          view: requestedView === "pdf" ? "manual" : requestedView,
+          view: requestedView,
           scope,
-          autoDownload: false,
+          autoDownload,
           selectedIds: new Set(decoded.modIds),
           fromCode: decoded,
           error,
@@ -250,16 +250,34 @@ function initModsPage() {
     selectedIds: initial.selectedIds,
     fromCode: initial.fromCode,
     activeFilter: "all",
-    activeView: initial.view,
+    activeView: initial.view === "manual" ? "manual" : "catalog",
     cheatScope: initial.scope,
     openModId: "",
     lastFocusEl: null,
     lastFocusTarget: null,
-    pdfBlobUrl: "",
   };
 
   function currentCodeString() {
     return formatDecodedCode(state.fromCode);
+  }
+
+  function currentPdfHref() {
+    const code = state.cheatScope !== "all" ? currentCodeString() : "";
+    const url = new URL(
+      buildModsUrl(globalThis.location.href, {
+        selectedIds: code ? null : state.selectedIds,
+        code,
+        view: "pdf",
+        scope: state.cheatScope,
+      })
+    );
+    return `./mods.html${url.search}`;
+  }
+
+  function updatePdfLinks() {
+    const pdfHref = currentPdfHref();
+    $("link-top-view-pdf").href = pdfHref;
+    $("link-open-pdf").href = pdfHref;
   }
 
   function showSelectionNote(text) {
@@ -337,6 +355,7 @@ function initModsPage() {
     $("btn-dock-manual").textContent = count ? `Manual (${count})` : "Manual";
     $("pack-dock-count").textContent = count ? `${label} selected` : "No mods selected";
     $("pack-dock-boards").textContent = count ? `Affects ${summarizeSelectedBoards(ordered).join(" + ")}` : "";
+    updatePdfLinks();
   }
 
   function toggleMod(modId, enable) {
@@ -617,50 +636,6 @@ function initModsPage() {
       isStock: meta.isStock,
     });
     return { pdfBytes, filename, meta };
-  }
-
-  function revokePdfBlobUrl() {
-    if (!state.pdfBlobUrl) return;
-    try {
-      URL.revokeObjectURL(state.pdfBlobUrl);
-    } catch {
-      /* ignore */
-    }
-    state.pdfBlobUrl = "";
-  }
-
-  function renderPdfView() {
-    const { pdfBytes, meta } = generateCurrentManualPdf();
-    const blob = new Blob([pdfBytes], { type: "application/pdf" });
-    const nextUrl = URL.createObjectURL(blob);
-    revokePdfBlobUrl();
-    state.pdfBlobUrl = nextUrl;
-
-    const frame = $("manual-pdf-frame");
-    frame.src = nextUrl;
-    $("link-pdf-view-raw").href = nextUrl;
-    const partialSuffix =
-      meta.hasUnknown && meta.hasCustom
-        ? " + custom + unknown bits"
-        : meta.hasUnknown
-          ? " + unknown bits"
-          : meta.hasCustom
-            ? " + custom"
-            : "";
-    $("pdf-view-title").textContent =
-      state.cheatScope === "all"
-        ? `FT-891 Complete Mod Manual (${meta.ordered.length} mods) · PDF`
-        : meta.isStock
-          ? "FT-891 Operator Manual (Stock V01-10) · PDF"
-          : meta.ordered.length === 0 && meta.isPartial
-            ? `FT-891 Operator Manual · ${meta.hasUnknown ? "Unrecognized bits" : "Custom patches"}${meta.buildCode ? ` · ${meta.buildCode}` : ""}`
-            : `FT-891 Operator Manual · ${meta.ordered.length} ${meta.ordered.length === 1 ? "mod" : "mods"}${partialSuffix}${meta.buildCode ? ` · ${meta.buildCode}` : ""}`;
-    const warnParts = [];
-    if (meta.hasCustom) warnParts.push("custom patches");
-    if (meta.hasUnknown) warnParts.push(`unrecognized bit(s) [${meta.unknownBits.join(", ")}]`);
-    $("pdf-copy-status").textContent = warnParts.length
-      ? `Partial reference · build code includes ${warnParts.join(" and ")} not documented here.`
-      : "";
   }
 
   function downloadCurrentManualPdf() {
@@ -1164,44 +1139,24 @@ function initModsPage() {
     $(`cheat-scope-${sc}`).addEventListener("click", () => {
       state.cheatScope = sc;
       if (state.activeView !== "catalog") syncUrl({ replace: true });
+      updatePdfLinks();
       renderCheatSheet();
-      if (state.activeView === "pdf") renderPdfView();
     });
   }
 
   function setModsView(view, { scroll = false, sync = true, replace = false } = {}) {
-    const normalized = view === "pdf" ? "pdf" : view === "manual" ? "manual" : "catalog";
-    if (normalized === "pdf" && state.openModId) {
-      closeModModal({ sync: false });
-    }
-    state.activeView = normalized;
-    const isManual = normalized === "manual";
-    const isPdf = normalized === "pdf";
-    const isCatalog = normalized === "catalog";
-
+    const isManual = view === "manual";
+    state.activeView = isManual ? "manual" : "catalog";
     $("mods-main").classList.toggle("is-manual-view", isManual);
-    $("mods-main").classList.toggle("is-pdf-view", isPdf);
-    document.body.classList.toggle("pdf-view-open", isPdf);
-    $("manual-pdf-view").classList.toggle("hidden", !isPdf);
-
-    $("btn-view-catalog").classList.toggle("active", isCatalog);
-    $("btn-view-catalog").setAttribute("aria-pressed", String(isCatalog));
+    $("btn-view-catalog").classList.toggle("active", !isManual);
+    $("btn-view-catalog").setAttribute("aria-pressed", String(!isManual));
     $("btn-view-manual").classList.toggle("active", isManual);
     $("btn-view-manual").setAttribute("aria-pressed", String(isManual));
-    $("btn-view-pdf").classList.toggle("active", isPdf);
-    $("btn-view-pdf").setAttribute("aria-pressed", String(isPdf));
     $("btn-manual-back").classList.toggle("hidden", !isManual);
-
-    if (isPdf) {
-      renderPdfView();
-    } else {
-      revokePdfBlobUrl();
-      $("manual-pdf-frame").removeAttribute("src");
-    }
     if (sync) {
       syncUrl({ replace });
     }
-    if (scroll && !isPdf) {
+    if (scroll) {
       const target = isManual ? $("controls-guide") : $("mods");
       target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     }
@@ -1209,16 +1164,10 @@ function initModsPage() {
 
   $("btn-view-catalog").addEventListener("click", () => setModsView("catalog", { scroll: true }));
   $("btn-view-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
-  $("btn-view-pdf").addEventListener("click", () => setModsView("pdf"));
   $("btn-manual-back").addEventListener("click", () => setModsView("catalog", { scroll: true }));
   $("btn-dock-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
-  $("btn-open-pdf-view").addEventListener("click", () => setModsView("pdf"));
-  $("btn-pdf-view-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
-  $("btn-pdf-view-catalog").addEventListener("click", () => setModsView("catalog", { scroll: true }));
 
   $("btn-download-pdf").addEventListener("click", downloadCurrentManualPdf);
-  $("btn-top-download-pdf").addEventListener("click", downloadCurrentManualPdf);
-  $("btn-pdf-view-download").addEventListener("click", downloadCurrentManualPdf);
 
   $("btn-copy-manual-link").addEventListener("click", async () => {
     const code = state.cheatScope !== "all" ? currentCodeString() : "";
@@ -1233,22 +1182,6 @@ function initModsPage() {
       showSelectionNote(`Copied manual link: ${shareUrl}`);
     } catch {
       showSelectionNote(shareUrl);
-    }
-  });
-
-  $("btn-pdf-view-copy").addEventListener("click", async () => {
-    const code = state.cheatScope !== "all" ? currentCodeString() : "";
-    const shareUrl = buildModsUrl(globalThis.location.href, {
-      selectedIds: code ? null : state.selectedIds,
-      code,
-      view: "pdf",
-      scope: state.cheatScope,
-    });
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      $("pdf-copy-status").textContent = "PDF link copied!";
-    } catch {
-      $("pdf-copy-status").textContent = shareUrl;
     }
   });
 
@@ -1358,15 +1291,20 @@ function initModsPage() {
     }
   });
 
-  globalThis.addEventListener?.("pagehide", revokePdfBlobUrl);
+  if (initial.view === "pdf" && !initial.autoDownload) {
+    const { pdfBytes } = generateCurrentManualPdf();
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    globalThis.location.replace(URL.createObjectURL(blob));
+    return;
+  }
 
   if (initial.note) showSelectionNote(initial.note);
   renderAll();
-  setModsView(initial.view, { sync: false });
+  setModsView(initial.view === "pdf" ? "manual" : initial.view, { sync: false });
   if (initial.autoDownload) {
     downloadCurrentManualPdf();
   }
-  if (initial.modalModId && initial.view !== "pdf") {
+  if (initial.modalModId) {
     openModModal(initial.modalModId, null, { sync: false });
   }
 }
