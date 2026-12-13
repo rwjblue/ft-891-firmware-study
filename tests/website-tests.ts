@@ -22,6 +22,7 @@ import { testPublishedSite } from "./website-output.test.ts";
 // suite or a lost import cannot quietly disappear from the website job.
 const rootOnly = [
   "check-public-files.test.ts", "study-dispatch.test.ts", "study-map.test.ts", "study-progress.test.ts",
+  "dsp/gain-math.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));
