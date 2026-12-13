@@ -6,7 +6,7 @@ address	size	kind	name	evidence	source	note
 0x1182c020	404	ram	dsp_apf_table_4	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 4 (404 B) used by dsp_apf_init.
 0x1182c1b8	404	ram	dsp_apf_table_5	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 5 (404 B) used by dsp_apf_init.
 0x1182c350	364	ram	dsp_apf_table_6	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 6 (364 B) used by dsp_apf_init.
-0x1182cfdc	4	ram	c6xabi_errno	stock-binary	docs/dsp.md	TI C6000 RTS math errno variable written on domain/range errors in c6xabi math routines.
+0x1182cfdc	4	ram	c6xabi_errno	cpu	tools/check_dsp_execution.py	Math error word. Single-precision square root stores 1 for tested negative normals; scaling overflow stores 2.
 0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	stock-binary	docs/dsp.md	21-entry float LSB RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_lsb_width.
 0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	stock-binary	docs/dsp.md	21-entry float USB RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_usb_width.
 0x1182d090	84	ram	dsp_rx_if_ssb_hi_edge_hz_table	stock-binary	docs/dsp.md	21-entry float SSB RX IF upper-edge frequency table (Hz) indexed by dsp_rx_if_filter_ssb_build.

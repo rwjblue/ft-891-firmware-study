@@ -1,4 +1,4 @@
-"""Check isolated C674x UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, RX cache, TX processor and EQ.
+"""Check isolated C674x UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, RX cache, TX processor, EQ and gain math.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -20,6 +20,7 @@ from tools.dsp_codec_model import check_codec
 from tools.dsp_dma_model import check_dma
 from tools.dsp_epwm_model import check_epwm, check_epwm_output, check_epwm_timebase
 from tools.dsp_filter_model import check_filters, check_runs
+from tools.dsp_gain_math_model import check_gain_math
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
@@ -488,6 +489,7 @@ def check(image, *, full_spi=False):
         tx_voice = work / "tx-voice"
         tx_processor = work / "tx-processor"
         tx_eq = work / "tx-eq"
+        gain_math = work / "gain-math"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -551,6 +553,7 @@ def check(image, *, full_spi=False):
                 tx_voice,
                 tx_processor,
                 tx_eq,
+                gain_math,
                 "-deleteProject",
             ],
             env=env,
@@ -596,6 +599,7 @@ def check(image, *, full_spi=False):
             tx_voice,
             tx_processor,
             tx_eq,
+            gain_math,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -640,6 +644,7 @@ def check(image, *, full_spi=False):
         check_tx_voice(tx_voice.read_bytes())
         check_tx_processor(tx_processor.read_bytes(), tables)
         check_tx_eq(tx_eq.read_bytes(), tables)
+        check_gain_math(gain_math.read_bytes())
         check_playback(playback.read_bytes())
         check_notches(notches.read_bytes())
         check_epwm(epwm.read_bytes())
@@ -752,6 +757,10 @@ def main():
     print(
         "DSP 02-05 0x118111c4/0x118110b0/0x11810f60/0x118112c4: TX EQ reset, cache, "
         "coefficients and in-place sections match (2 seeds, supplied division and sine)"
+    )
+    print(
+        "DSP 02-05 0x11814cc0/0x118166a0/0x11816100: 88 square roots with linked helpers, "
+        "88 splits and 1,056 scales match (2 seeds)"
     )
     print(
         "DSP 02-05 0x1180ad50 and 0x1180ad00: DVS TX conversion and dispatch match "

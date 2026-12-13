@@ -216,6 +216,9 @@ public class C674xProbe extends GhidraScript {
         var txEq = new ByteArrayOutputStream();
         executeTxEq(restore, txEq);
         Files.write(Path.of(args[36]), txEq.toByteArray());
+        var gainMath = new ByteArrayOutputStream();
+        executeGainMath(gainMath);
+        Files.write(Path.of(args[37]), gainMath.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -3866,6 +3869,111 @@ public class C674xProbe extends GhidraScript {
             trial.block(result, false, limits);
             trial.block(result, true, sentinel);
             trial.block(result, true, off);
+        }
+    }
+
+    private static final int SQRT = 0x11814cc0, FREXP = 0x118166a0, LDEXP = 0x11816100;
+    private static final int SPLIT_RETURN = 0x11814d34, SCALE_RETURN = 0x11814d80, ERRNO = 0x1182cfdc;
+
+    private record GainRuns(C6000PipelineCompiler.Result split, C6000PipelineCompiler.Result scale,
+            C6000PipelineCompiler.Result first, C6000PipelineCompiler.Result second) {}
+
+    private void executeGainMath(ByteArrayOutputStream result) throws Exception {
+        var split = compileRoutine(FREXP, 0x11816764, false);
+        var scale = compileRoutine(LDEXP, 0x11816200, false);
+        // The split helper exits to the linked continuation. Keep its complete
+        // return delay window and carry the same executor state across that edge.
+        var first = new AddressSet(toAddr(SQRT), toAddr(SPLIT_RETURN - 1));
+        first.add(toAddr(0x11814e28), toAddr(0x11814e43)); // early exit
+        first.add(toAddr(FREXP), toAddr(0x11816763));
+        var second = new AddressSet(toAddr(SPLIT_RETURN), toAddr(0x11814e27));
+        second.add(toAddr(LDEXP), toAddr(0x118161ff));
+        var runs = new GainRuns(split, scale, compileRoutine(SQRT, first), compileRoutine(SPLIT_RETURN, second));
+        int[] magnitudes = {0, 1, 0x7fffff, 0x800000, 0x800001, 0x3dcccccd, 0x3e800000,
+            0x3f000000, 0x3f7fffff, 0x3f800000, 0x3f800001, 0x3fd183ef, 0x40000000,
+            0x40400000, 0x40671c00, 0x40800000, 0x41100000, 0x41800000, 0x42c80000,
+            0x7effffff, 0x7f000000, 0x7f7fffff};
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int magnitude : magnitudes) {
+                for (int x : new int[]{magnitude, magnitude | Integer.MIN_VALUE}) {
+                    gainCall(runs, FREXP, seed, x, SP - 28, result);
+                    for (int power : new int[]{-128, -127, -126, -24, -23, -2, -1, 0, 1, 2, 127, 128}) {
+                        gainCall(runs, LDEXP, seed, x, power, result);
+                    }
+                    gainCall(runs, SQRT, seed, x, seed, result);
+                }
+            }
+        }
+    }
+
+    private void gainCall(GainRuns runs, int entry, int seed, int x, int b, ByteArrayOutputStream result)
+            throws Exception {
+        var state = initialState(seed, new AddressSet());
+        initAudioFloat(state);
+        for (int a = SP - 36; a <= SP + 4; a += 4) state.setInt(toAddr(a), seed ^ a);
+        for (int a = ERRNO - 4; a <= ERRNO + 4; a += 4) state.setInt(toAddr(a), seed ^ a);
+        String[] saved = {"A10", "A11", "B10", "B11"};
+        for (int i = 0; i < saved.length; i++) {
+            state.setInt(currentProgram.getRegister(saved[i]).getAddress(), seed ^ i);
+        }
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        state.setInt(a4, x);
+        state.setInt(currentProgram.getRegister("B4").getAddress(), b);
+        var cpu = new InputCpu(state);
+        switch (entry) {
+            case FREXP -> runRoutine(runs.split(), state, cpu, 0);
+            case LDEXP -> runRoutine(runs.scale(), state, cpu, 0);
+            case SQRT -> runRoot(runs, state, cpu);
+            default -> throw new IllegalStateException("Bad gain math entry");
+        }
+        for (int i = 0; i < saved.length; i++) {
+            if (state.inspectInt(currentProgram.getRegister(saved[i]).getAddress()) != (seed ^ i)) {
+                throw new IllegalStateException("Clobbered gain math register");
+            }
+        }
+        cpu.events.writeTo(result);
+        result.writeBytes(state.inspectConcrete(a4, 4));
+        result.writeBytes(state.inspectConcrete(toAddr(SP - 36), 44));
+        result.writeBytes(state.inspectConcrete(toAddr(ERRNO - 4), 12));
+    }
+
+    private void runRoot(GainRuns runs, BytesPcodeExecutorState state, InputCpu cpu) throws Exception {
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var pc = currentProgram.getLanguage().getProgramCounter().getAddress();
+        var sp = currentProgram.getRegister("B15").getAddress();
+        var link = currentProgram.getRegister("B3").getAddress();
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        for (var run : List.of(runs.first(), runs.second())) {
+            boolean first = run == runs.first();
+            boolean called = false, resumed = false;
+            var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+                int at = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (at == (first ? FREXP : LDEXP)) {
+                    if (called || state.inspectInt(sp) != SP - 32 ||
+                        state.inspectInt(link) != (first ? SPLIT_RETURN : SCALE_RETURN)) {
+                        throw new IllegalStateException("Bad square root call");
+                    }
+                    called = true;
+                    cpu.events.writeBytes(state.inspectConcrete(a4, 4));
+                    cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("B4").getAddress(), 4));
+                } else if (!first && called && at == SCALE_RETURN) {
+                    // Delay cycles before the call also carry the resume address.
+                    if (resumed || state.inspectInt(link) != SCALE_RETURN || state.inspectInt(sp) != SP - 32) {
+                        throw new IllegalStateException("Bad ldexpf return");
+                    }
+                    resumed = true;
+                    cpu.events.writeBytes(state.inspectConcrete(a4, 4));
+                }
+                cpu.step(frame, library);
+            }
+            int target = first && called ? SPLIT_RETURN : RETURN;
+            if (!frame.isBranch() || state.inspectInt(pc) != target || state.inspectInt(link) != target ||
+                state.inspectInt(sp) != (target == RETURN ? SP : SP - 32) || (!first && !resumed)) {
+                throw new IllegalStateException("Bad square root or frexpf return");
+            }
+            if (target == RETURN) return;
+            cpu.events.writeBytes(state.inspectConcrete(a4, 4));
         }
     }
 
