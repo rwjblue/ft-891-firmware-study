@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-#MISE description="Install the locked tools/node dependencies (requires network)"
-set -euo pipefail
-exec npm --prefix tools/node ci --ignore-scripts --no-audit --no-fund

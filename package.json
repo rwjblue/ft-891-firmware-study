@@ -1,0 +1,27 @@
+{
+  "name": "ft891-study-tools",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.24.0"
+  },
+  "workspaces": ["site"],
+  "scripts": {
+    "build": "mise/tasks/build-site",
+    "test": "mise/tasks/test-site && mise/tasks/test-node",
+    "test:tools": "node node_modules/typescript/bin/tsc --noEmit && node --test \"tools/node/**/*.test.ts\"",
+    "typecheck": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/typescript/bin/tsc --noEmit -p site"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
+  },
+  "devDependencies": {
+    "@ltd/j-toml": "1.38.0",
+    "@types/node": "24.19.5",
+    "acorn": "8.19.2",
+    "acorn-walk": "8.3.5",
+    "markdown-it": "15.0.3",
+    "parse5": "8.1.1",
+    "typescript": "7.0.2"
+  }
+}

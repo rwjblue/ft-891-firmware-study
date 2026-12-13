@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 #MISE description="Build and check site/.check offline, or inspect a prepared root without rebuilding"
-#MISE env={ASTRO_TELEMETRY_DISABLED="1"}
 #USAGE flag "--root <dir>" help="Check this prepared document root only"
 #USAGE flag "--published-patches <dir>" help="Check full writer and two-source index against these pinned notes"
 #USAGE flag "--manifest" help="Print the prepared tree's asset digests"
@@ -8,9 +7,9 @@ set -euo pipefail
 if [[ $# -gt 0 ]]; then
   exec python -m tests.site_contract "$@"
 fi
-if [[ ! -f site/node_modules/astro/package.json ]]; then
-  echo 'Missing site dependencies. Run npm --prefix site ci --ignore-scripts --no-audit --no-fund first.' >&2
+if [[ ! -f node_modules/typescript/bin/tsc || ! -x node_modules/.bin/astro ]]; then
+  echo 'Missing Node dependencies. Run mise run setup first.' >&2
   exit 1
 fi
-npm --prefix site --offline test
+npm --offline --workspace site test
 exec node site/build.ts --study-only

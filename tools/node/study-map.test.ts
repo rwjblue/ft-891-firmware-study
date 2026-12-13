@@ -63,10 +63,11 @@ image_writable = true
   }
   const tools = join(cwd, "tools/node");
   mkdirSync(tools, { recursive: true });
-  for (const file of ["package.json", "study-map.ts", "firmware-map.ts", "map-source.ts", "toml.ts"]) {
+  copyFileSync(join(root, "package.json"), join(cwd, "package.json"));
+  for (const file of ["study-map.ts", "firmware-map.ts", "map-source.ts", "toml.ts"]) {
     copyFileSync(join(import.meta.dirname, file), join(tools, file));
   }
-  symlinkSync(join(import.meta.dirname, "node_modules"), join(tools, "node_modules"), "dir");
+  symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "dir");
   function table(name: string, ...rows: string[]) {
     writeFileSync(join(maps, name), [header, ...rows, ""].join("\n"));
   }

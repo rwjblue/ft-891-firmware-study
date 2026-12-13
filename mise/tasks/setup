@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Install the locked Node tools and site workspace (requires network)"
+#MISE alias="setup-node"
+set -euo pipefail
+exec npm ci --ignore-scripts --no-audit --no-fund

@@ -1,18 +1,4 @@
 {
-  "compilerOptions": {
-    "module": "NodeNext",
-    "target": "ES2024",
-    "types": [
-      "node"
-    ],
-    "strict": true,
-    "noEmit": true,
-    "erasableSyntaxOnly": true,
-    "allowImportingTsExtensions": true,
-    "verbatimModuleSyntax": true
-  },
-  "include": [
-    "*.ts",
-    "src/lib/**/*.ts"
-  ]
+  "extends": "../tsconfig.json",
+  "include": ["*.ts", "src/lib/**/*.ts"]
 }

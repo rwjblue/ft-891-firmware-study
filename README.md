@@ -45,8 +45,8 @@ requires working programming entry and won't restore saved settings.
 
 ## From a checkout
 
-After [setup](CONTRIBUTING.md#setup), start with the public data. These
-commands need no radio, firmware, private repository or credentials:
+Follow [setup](CONTRIBUTING.md#setup) (`mise install` then `mise run setup`).
+These commands need no radio, firmware, private repository or credentials:
 
 ```sh
 mise run study progress         # live map counts alongside dated analysis snapshots
