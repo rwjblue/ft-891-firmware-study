@@ -780,7 +780,7 @@ function svgEl(doc, tag, attrs = {}, text = "") {
 // Physical layout verified against the FT-891 faceplate:
 //   Top edge (L→R): QMB, M►V, V►M, V/M, A/B, BAND, FAST  |  PWR
 //   Front face: AF/SQL + MULTI (left), LED + LCD + [F A B C CLAR] (center), MAIN DIAL (right)
-const FP_CONTROLS = Object.freeze({
+export const FP_CONTROLS = Object.freeze({
   // Top edge strip (y = 22..38)
   qmb:      { kind: "top", x: 56,  y: 22, w: 30, h: 16, label: "QMB" },
   mv:       { kind: "top", x: 90,  y: 22, w: 28, h: 16, label: "M▶V" },

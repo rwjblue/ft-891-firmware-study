@@ -9,6 +9,7 @@
 
 import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, isDiscoverable } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
+import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
 
 /**
@@ -845,10 +846,21 @@ export function buildFirmwareBundleFiles({
     embeddedBuildVersion: mainEmbedded,
   });
 
+  const manualPdfBytes = buildOperatorManualPdf(modIds, {
+    buildCode: hasPreparedBoards ? code || "V01-10" : "",
+    buildDate: date || "",
+    shareUrl,
+    bundleKind: hasPreparedBoards ? "prepared" : "backup-only",
+    customPatchNames,
+    embeddedBuildVersion: mainEmbedded,
+    patchMetas: hasPreparedBoards ? patchMetas : null,
+  });
+
   const manifestPaths = [
     "manifest.json",
     "README.txt",
     "CHEAT_SHEET.txt",
+    "OPERATOR_MANUAL.pdf",
     ...files.map((f) => f.name),
   ];
 
@@ -1072,6 +1084,7 @@ export function buildFirmwareBundleFiles({
       { name: "manifest.json", data: JSON.stringify(manifest, null, 2) + "\n" },
       { name: "README.txt", data: readmeLines.join("\n") },
       { name: "CHEAT_SHEET.txt", data: cheatSheetText },
+      { name: "OPERATOR_MANUAL.pdf", data: manualPdfBytes },
       ...files,
     ],
   };

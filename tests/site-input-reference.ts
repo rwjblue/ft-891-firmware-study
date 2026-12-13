@@ -65,12 +65,12 @@ export function referenceGuides() {
 const common = ["catalog", "patch_evidence", "sha256"];
 export const apps = [
   ["index", "home", ["walkthrough"]],
-  ["mods", "mods", ["mod_previews", "supersession"]],
-  ["simulator", "app", ["build_id", "controls_meta", "fram_backup", "fw_cache", "mod_previews", "patcher",
+  ["mods", "mods", ["build_id", "manual_pdf", "mod_previews", "supersession"]],
+  ["simulator", "app", ["build_id", "controls_meta", "fram_backup", "fw_cache", "manual_pdf", "mod_previews", "patcher",
     "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
-  ["flash", "flash_ui", ["build_id", "fram_backup", "fw_cache", "mod_previews", "patcher", "radio_lock",
+  ["flash", "flash_ui", ["build_id", "fram_backup", "fw_cache", "manual_pdf", "mod_previews", "patcher", "radio_lock",
     "sfl_zip", "supersession", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
-  ["decoder", "decoder", ["build_id", "decoder_changes", "fram_backup", "mod_previews", "radio_lock",
+  ["decoder", "decoder", ["build_id", "decoder_changes", "fram_backup", "manual_pdf", "mod_previews", "radio_lock",
     "supersession", "version_report"]],
 ] as const;
 

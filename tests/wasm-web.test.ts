@@ -118,11 +118,12 @@ links=["https://example.org/pull/1"]`);
 });
 
 const names = [
-  "manifest.json", "README.txt", "CHEAT_SHEET.txt", "firmware/ft891-main-0CB-000003.bin",
+  "manifest.json", "README.txt", "CHEAT_SHEET.txt", "OPERATOR_MANUAL.pdf",
+  "firmware/ft891-main-0CB-000003.bin",
   "backup/ft891-fram-pass1-20261211-deadbeef.bin", "backup/ft891-fram-pass2-20261211-deadbeef.bin",
 ];
 
-// Assert exactly this six-member, uncompressed ZIP layout. No extraction, input
+// Assert exactly this seven-member, uncompressed ZIP layout. No extraction, input
 // filenames or browser ZIP reader. zlib computes the CRC independently.
 function checkBundle(zip: Buffer) {
   const end = zip.length - 22;
@@ -163,8 +164,11 @@ function checkBundle(zip: Buffer) {
   assert.equal(manifest.commits["ft-891-firmware-study"], "abc12345");
   assert.deepEqual(manifest.bundleFiles, names);
   assert.match(data[2].toString(), /RM8;/);
-  assert.deepEqual(data[3], Buffer.from([1, 2, 3, 4]));
-  for (const pass of data.slice(4)) assert.deepEqual(pass, Buffer.from([0xa5, 0x5a, 0, 1]));
+  const manualPdf = data[3].toString("latin1");
+  assert.ok(manualPdf.startsWith("%PDF-1.4\n") && manualPdf.endsWith("%%EOF\n"), "valid PDF");
+  assert.match(manualPdf, /0CB-000003/);
+  assert.deepEqual(data[4], Buffer.from([1, 2, 3, 4]));
+  for (const pass of data.slice(5)) assert.deepEqual(pass, Buffer.from([0xa5, 0x5a, 0, 1]));
 }
 
 test("createZipArchive: browser bundle headers, names, CRC-32, payloads and damage", async () => {

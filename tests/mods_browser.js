@@ -52,13 +52,20 @@
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === (id !== "profiles"), "badge: " + id);
       check(Boolean($("#modal-mod-guide .fp-svg")), "front-panel diagram: " + id);
-      if (id === "quickdial_fine") check(badges.includes("Radio report") && $("#modal-mod-preview").textContent.includes("500 kHz"), "menu only");
+      if (id === "quickdial_fine") check(!badges.includes("Radio report") && !badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("500 kHz"), "menu only");
       if (id === "idle-multi") {
         check(badges.includes("Simulator tested"), "MULTI evidence");
         check($("#modal-mod-guide").textContent.includes("CW SPEED"), "programmable speed");
       }
       $("#btn-modal-close").click();
     }
+    // Direct Operator Manual view toggle + Print cover metadata
+    $("#btn-view-manual").click();
+    check($("#mods-main").classList.contains("is-manual-view"), "manual view active");
+    check(Boolean($(".manual-print-cover")), "print cover rendered");
+    check($(".manual-cover-meta").textContent.includes("MAIN + PANEL"), "cover boards");
+    $("#btn-manual-back").click();
+    check(!$("#mods-main").classList.contains("is-manual-view"), "returned to catalog");
     await load($("#pack-dock-flash").href, ".flash-mod-checkbox:checked");
     await load($("#link-open-sim").href, "#patch-checklist input:checked");
     await load($("#link-sim-to-flasher").href, ".flash-mod-checkbox:checked");

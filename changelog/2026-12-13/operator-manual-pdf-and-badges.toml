@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Add browser-generated vector OPERATOR_MANUAL.pdf downloads (also bundled inside Web Flasher ZIPs), a populated print cover page with dated build-code PDF filenames, a direct Choose Mods / Operator Manual view toggle, cleaner non-radio-only evidence badges, and a clearer half-filled system theme icon."
+mods = []

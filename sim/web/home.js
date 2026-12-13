@@ -9,8 +9,15 @@ import { mountWalkthroughPlayer } from "./walkthrough.js";
 
 for (const badge of document.querySelectorAll("[data-evidence]")) {
   const mod = PATCH_BY_ID[badge.dataset.evidence];
+  const needsBadge = mod.status !== "bench" && mod.status !== "reported";
+  if (!needsBadge) {
+    badge.hidden = true;
+    badge.textContent = "";
+    continue;
+  }
+  badge.hidden = false;
   badge.textContent = mod.statusLabel;
-  badge.classList.add(mod.status === "bench" ? "badge-bench" : ["cpu", "partial", "reported"].includes(mod.status) ? "badge-cpu" : "badge-untested");
+  badge.classList.add(mod.status === "cpu" || mod.status === "partial" ? "badge-cpu" : "badge-untested");
 }
 
 mountWalkthroughPlayer({

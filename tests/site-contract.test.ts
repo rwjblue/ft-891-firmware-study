@@ -111,19 +111,19 @@ test("check a prepared offline site without touching the served HTML, index or w
   assert.deepEqual(copied.sort(), [
     "app.js", "build_id.js", "build_wasm.sh", "catalog.js", "controls_meta.js", "decoder.js", "decoder_changes.js",
     "demo-walkthrough-poster.jpg", "demo-walkthrough.mp4", "demo-walkthrough.webm", "favicon.svg", "flash_ui.js",
-    "fram_backup.js", "ft891sim.wasm", "fw_cache.js", "home.js", "mod_previews.js", "mods.js", "og-card.png",
+    "fram_backup.js", "ft891sim.wasm", "fw_cache.js", "home.js", "manual_pdf.js", "mod_previews.js", "mods.js", "og-card.png",
     "og-decoder.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-mods.png",
     "og-recovery.png", "og-simulator.png",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js",
     "site_theme.js", "style.css", "supersession.js", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
   ].sort());
-  assert.equal(copied.length, 51);
+  assert.equal(copied.length, 52);
   const lines = copied.map(name => {
     const digest = createHash("sha256").update(readFileSync(join(web, name))).digest("hex");
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "8 routes, 51 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "8 routes, 52 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
