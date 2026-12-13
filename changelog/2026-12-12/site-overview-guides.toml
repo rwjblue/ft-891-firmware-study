@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Render Overview and three guides with a shared Astro layout in the comparison build. The live site still uses the original pages."
+mods = []

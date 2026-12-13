@@ -38,7 +38,7 @@ function build(notes?: string) {
   run("mise/tasks/build-wasm", ...force);
   if (notes) run("mise/tasks/fetch-web-flasher", ...force);
   run("mise/tasks/build-changelog-index", ...(notes ? source : ["--study-only"]));
-  run("mise/tasks/build-web-guides");
+  run("bun", "site/prepare.mjs");
 
   const check = ["-m", "tests.site_contract", ...source, "--root"];
   const manifest = execFileSync("python", [...check, web, "--manifest"], { encoding: "utf8" });

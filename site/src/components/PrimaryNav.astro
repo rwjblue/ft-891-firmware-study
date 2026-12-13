@@ -1,0 +1,41 @@
+---
+import { links, type Page } from "../lib/pages";
+
+interface Props { page: Page }
+const { page } = Astro.props;
+const primary = links.filter(({ slug }) => slug !== "simulator" && (!page.guide || slug !== "index"));
+const simulator = page.slug === "simulator";
+---
+<nav class="site-nav" aria-label="Primary">
+  <div class="nav-inner">
+    {page.guide ? (
+      <a href="./index.html" class="brand">FT-891 <strong>Open Firmware</strong></a>
+    ) : (
+      <div class="brand-group">
+        <a href="./index.html" class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span class="brand-title">FT-891 <strong>Open Firmware</strong></span>
+        </a>
+        <a href="https://github.com/rwjblue" target="_blank" rel="noopener"
+          class="collab-badge" title="Built by Robert Jackson (N1RWJ)">
+          <span class="collab-call collab-n1rwj">N1RWJ</span>
+        </a>
+      </div>
+    )}
+    <div class="nav-links">
+      {primary.map(({ slug, label }) => (
+        <a href={`./${slug}.html`} class={slug === page.slug ? "active" : undefined}
+          aria-current={slug === page.slug ? "page" : undefined}>{label}</a>
+      ))}
+      {page.guide ? (
+        <a href="./simulator.html">Simulator</a>
+      ) : (
+        <>
+          <a href={page.slug === "index" ? "#ecosystem" : "./index.html#ecosystem"} class="nav-secondary">Guides</a>
+          <a href="./simulator.html" class={simulator ? "nav-pill active" : "nav-pill"}
+            aria-current={simulator ? "page" : undefined}>Live Simulator</a>
+        </>
+      )}
+    </div>
+  </div>
+</nav>

@@ -21,18 +21,25 @@ function guideLink(href) {
   return target.href.startsWith(site) ? "./" + target.href.slice(site.length) : target.href;
 }
 
-export function renderGuide(slug, markdown) {
+export function renderArticle(markdown) {
   const html = Bun.markdown.html(markdown, {
     headings: { ids: true },
     noHtmlBlocks: true,
     noHtmlSpans: true,
     tables: true,
   });
-  const article = new HTMLRewriter().on("a[href]", {
+  return new HTMLRewriter().on("a[href]", {
     element(el) {
       el.setAttribute("href", guideLink(el.getAttribute("href")));
     },
   }).transform(html);
+}
+
+export function renderGuide(slug, markdown) {
+  return guidePage(slug, renderArticle(markdown));
+}
+
+function guidePage(slug, article) {
   const links = Object.entries(guides).map(([key, label]) =>
     `<a href="./${key}.html"${key === slug ? ' aria-current="page"' : ''}>${label}</a>`
   ).join(" ");
@@ -70,9 +77,16 @@ export function renderGuide(slug, markdown) {
 `;
 }
 
-if (import.meta.main) {
-  for (const slug of Object.keys(guides)) {
+// Both producers consume exactly the same escaped, link-rewritten article.
+export async function buildGuides() {
+  const articles = [];
+  for (const [slug, title] of Object.entries(guides)) {
     const source = await Bun.file(`docs/${slug}.md`).text();
-    await Bun.write(`sim/web/${slug}.html`, renderGuide(slug, source));
+    const article = renderArticle(source);
+    await Bun.write(`sim/web/${slug}.html`, guidePage(slug, article));
+    articles.push({ slug, title, article });
   }
+  return articles;
 }
+
+if (import.meta.main) await buildGuides();

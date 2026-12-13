@@ -82,6 +82,23 @@
       await checkType(path);
     }
   };
+  const checkOverview = async () => {
+    const { PATCH_BY_ID } = await loaded("catalog.js");
+    for (const id of ["dual-tx-meter", "voltmeter"]) {
+      check($(`[data-evidence="${id}"]`).textContent === PATCH_BY_ID[id].statusLabel, `Overview evidence: ${id}`);
+    }
+    const video = $("#hero-video");
+    if (win().matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      check(video.paused && !video.autoplay, "Overview reduced motion");
+    }
+    const first = $("#hero-lcd-caption").textContent;
+    const chapter = $('#hero-preview-tabs [role="tab"][aria-selected="false"]');
+    chapter.click();
+    await until(() => chapter.getAttribute("aria-selected") === "true" &&
+      $("#hero-lcd-caption").textContent !== first && !video.paused, "Overview chapter");
+    $("#btn-hero-play").click();
+    await until(() => video.paused && $("#btn-hero-play").textContent === "Play", "Overview pause");
+  };
   const coldVisit = async (page, files) => {
     await open(page);
     const names = ["site_theme.js", "style.css", ...files];
@@ -95,6 +112,7 @@
     const entry = $('script[type="module"]')?.src;
     const stylesheet = $('link[rel="stylesheet"][href^="./style.css"]').href;
     await frame.contentDocument.fonts.ready;
+    if (page === "index.html") await checkOverview();
     for (const request of resources()) {
       const url = new URL(request.name);
       if (["https://fonts.googleapis.com", "https://fonts.gstatic.com"].includes(url.origin)) continue;

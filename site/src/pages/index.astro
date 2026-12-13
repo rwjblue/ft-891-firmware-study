@@ -1,0 +1,122 @@
+---
+import PageScripts from "../components/PageScripts.astro";
+import WalkthroughMedia from "../components/WalkthroughMedia.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+const page = {
+  slug: "index",
+  title: "FT-891 mods and simulator",
+  description: "Compare unofficial FT-891 mods and try the controls with Yaesu’s December 2022 firmware in your browser.",
+  socialTitle: "FT-891 mods and simulator",
+  socialDescription: "Compare unofficial FT-891 mods and try the controls without connecting a radio.",
+} as const;
+---
+<SiteLayout page={page}>
+  <header id="top" class="hero">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <h1>FT-891 mods<br />and simulator</h1>
+        <p class="hero-byline">
+          <span class="byline-prefix">By</span>
+          <a href="https://github.com/rwjblue" target="_blank" rel="noopener">
+            <strong>Robert Jackson</strong>
+            <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
+          </a>
+        </p>
+        <p class="hero-lead">See supply voltage on the display or watch power and SWR together. Open Details in Mods to compare factory and modified displays without downloading firmware.</p>
+        <div class="hero-cta">
+          <a href="./mods.html" class="btn btn-primary btn-lg">Browse mods →</a>
+          <a href="./simulator.html" class="btn btn-secondary btn-lg">Try the simulator</a>
+        </div>
+        <p class="hero-trust">The simulator needs Yaesu’s December 2022 update ZIP. It runs in your browser and never connects to a radio.</p>
+      </div>
+
+      <!-- Live Simulator Walkthrough Bezel -->
+      <div class="hero-visual">
+        <WalkthroughMedia prefix="hero" />
+      </div>
+    </div>
+
+  </header>
+
+  <main>
+    <section id="highlights" class="section">
+      <div class="container">
+        <div class="section-head" id="distribution">
+          <h2>What changes on the display?</h2>
+          <p class="section-sub">On <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-2026-12-12.md">one FT-891</a>, both TX meters worked and the voltage display agreed with the power supply. The illustrations below aren’t measurements.</p>
+        </div>
+        <div class="bento-grid">
+          <!-- 1. Simultaneous Dual TX Meters -->
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <div class="bento-badges">
+                <span class="status-badge" data-evidence="dual-tx-meter">See test status</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
+            </div>
+            <div class="bento-visual bento-lcd">
+              <div class="bv-meter-row">
+                <span class="bv-tag">PO</span>
+                <div class="bv-track"><div class="bv-fill" style="width:74%"></div></div>
+                <span class="bv-val">75W</span>
+              </div>
+              <div class="bv-meter-row bv-hi">
+                <span class="bv-tag">SWR</span>
+                <div class="bv-track"><div class="bv-fill" style="width:22%"></div></div>
+                <span class="bv-val">1.3:1</span>
+              </div>
+            </div>
+            <h3>Power and SWR together</h3>
+            <p>Instead of switching meters, watch both bars as you transmit. The second bar disappears when you unkey.</p>
+            <a href="./mods.html?mod=dual-tx-meter">Compare the transmit displays →</a>
+          </article>
+
+          <!-- 2. Live Supply Voltage -->
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <div class="bento-badges">
+                <span class="status-badge" data-evidence="voltmeter">See test status</span>
+                <span class="callsign-tag callsign-k4vz" title="Franco Venturi (K4VZ) · fventuri/891flash">K4VZ</span>
+              </div>
+            </div>
+            <div class="bento-visual bento-lcd bento-volt-scene">
+              <div class="bv-top-row">
+                <span class="bv-freq-sm">7.032.00</span>
+                <span class="bv-volt-badge">13.2V</span>
+              </div>
+              <div class="bv-cat-line">CAT &gt; RM8; &nbsp;→&nbsp; <strong>RM8132;</strong></div>
+            </div>
+            <h3>Supply voltage on screen</h3>
+            <p>Watch for a voltage drop when you key up. The reading stays in the upper right on receive and transmit.</p>
+            <a href="./mods.html?mod=voltmeter">See where the reading appears →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Hardware updates and recovery -->
+    <section id="ecosystem" class="section section-alt">
+      <div class="container">
+        <section class="recovery-summary" id="recovery">
+          <h2>Can I go back to stock?</h2>
+          <p>The MAIN chip has its own programming mode. Even if an update stops the radio from starting, you may still be able to reinstall Yaesu’s firmware. That won’t bring back your saved settings.</p>
+          <a href="./recovery.html#before-changing-firmware">What to save before updating</a> ·
+          <a href="./recovery.html#if-programming-fails">What to do if an update stalls</a>
+        </section>
+
+        <section class="section-head">
+          <h2>How the radio works</h2>
+          <p class="section-sub">When you switch from CW to voice and back, does the narrow filter come back too?</p>
+          <p><a href="./how-the-radio-works.html">Follow a filter change from the dial to the speaker →</a></p>
+          <a href="./how-we-studied-it.html">How we tested what the display tells you →</a>
+        </section>
+
+        <h2>Working with a radio?</h2>
+        <p>Use <a href="./flash.html">Web Flasher</a> to prepare files or <a href="./flash.html#backup">back up your FT-891</a>. A backup needs a USB connection. Preparing files doesn’t.</p>
+      </div>
+    </section>
+  </main>
+  <PageScripts slot="scripts" page={page.slug} />
+</SiteLayout>

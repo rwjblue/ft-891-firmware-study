@@ -1,0 +1,11 @@
+---
+import guides from "../../.stage/guides.json";
+
+interface Props { current: string }
+const { current } = Astro.props;
+---
+<nav aria-label="Guides">
+  {guides.map(({ slug, title }) => (
+    <a href={`./${slug}.html`} aria-current={slug === current ? "page" : undefined}>{title}</a>
+  ))}
+</nav>
