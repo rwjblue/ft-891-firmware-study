@@ -154,3 +154,32 @@ test("Git failures preserve the diagnostic and fail without reporting a partial 
     }
   }
 });
+
+for (const [name, isPrivate] of [
+  ["notes/MAIN.SfL", true],
+  ["archive/DSP.DAT", true],
+  ["doc/Notes.PdF", true],
+  ["work/file", true],
+  ["decompile/MAIN.rep/idata", true],
+  ["decomp/MAIN-01-10/0x00/0x000400.c", true],
+  ["private/file.md", true],
+  ["sample.bin", true],
+  ["stock.o", true],
+  ["scenario.O", true],
+  ["frame.bin", true],
+  ["handoff.bin", true],
+  ["asset.bin", true],
+  ["docs/studies/cw-width.md", false],
+  ["docs/ghidra-decomp.md", false],
+  ["data/progress/MAIN-01-10.toml", false],
+  ["tests/test_stock.py", false],
+  ["data/stock-2022-12.toml", false],
+] as const) {
+  test(`${isPrivate ? "rejects" : "allows"} Git path ${name}`, t => {
+    const { file, git, check } = fixture(t);
+    file(name);
+    // A public name must pass classification, not just disappear from the inventory.
+    assert.deepEqual(git(["ls-files", "--others", "--exclude-standard", "-z"]), Buffer.from(`${name}\0`));
+    check(isPrivate ? [name] : []);
+  });
+}
