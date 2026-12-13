@@ -204,6 +204,9 @@ public class C674xProbe extends GhidraScript {
         var epwmTimebase = new ByteArrayOutputStream();
         executeEpwmTimebase(epwmTimebase);
         Files.write(Path.of(args[32]), epwmTimebase.toByteArray());
+        var agc = new ByteArrayOutputStream();
+        executeAgc(agc);
+        Files.write(Path.of(args[33]), agc.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1279,6 +1282,123 @@ public class C674xProbe extends GhidraScript {
         @Override
         protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             access(off, size, data, true);
+        }
+    }
+
+    private static final int AGC = 0x11832fa8, AGC_UPDATE = 0x11807a48, AGC_STOP = 0x11807b58;
+    private static final int POW10 = 0x118151ac;
+    // Guard the state, the near-data copy and PWM halfwords, and the SPI1 mean.
+    private static final int[][] AGC_WINDOWS = {{AGC - 4, 0x90}, {0x11835d88, 16}, {0x11835e64, 12}};
+
+    private C6000PipelineCompiler.Result compileAgcUpdate() throws Exception {
+        var body = new AddressSet(toAddr(AGC_UPDATE), toAddr(AGC_STOP + 7));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        // Include the compact header. Stop before issuing this graph-closing loop.
+        var memory = currentProgram.getMemory();
+        var at = toAddr(AGC_STOP);
+        int saved = memory.getInt(at);
+        try {
+            memory.setInt(at, (5 << 13) | 0x120);
+            return compileDispatch(AGC_UPDATE, body, Set.of(POW10));
+        } finally {
+            memory.setInt(at, saved);
+        }
+    }
+
+    private BytesPcodeExecutorState agcState(int seed, BytesPcodeExecutorState previous) {
+        // An update prefix has no epilogue. Carry only the guarded RAM into
+        // the next isolated entry, never a partial stack frame or registers.
+        var state = initialState(seed, new AddressSet());
+        initAudioFloat(state);
+        for (var window : AGC_WINDOWS) {
+            var start = toAddr(window[0]);
+            if (previous != null) {
+                state.setVar(start, window[1], false, previous.inspectConcrete(start, window[1]));
+            } else {
+                int fill = seed == 0 ? 0xa5a5a5a5 : 0x5a5a5a5a;
+                for (int a = window[0]; a < window[0] + window[1]; a += 4) state.setInt(toAddr(a), fill ^ a);
+            }
+        }
+        return state;
+    }
+
+    private void agcResult(BytesPcodeExecutorState state, InputCpu cpu, ByteArrayOutputStream result)
+            throws Exception {
+        cpu.events.writeTo(result);
+        for (var window : AGC_WINDOWS) result.writeBytes(state.inspectConcrete(toAddr(window[0]), window[1]));
+    }
+
+    private void agcUpdate(C6000PipelineCompiler.Result run, BytesPcodeExecutorState state,
+            int[] words, ByteArrayOutputStream result) throws Exception {
+        for (int i = 0; i < 3; i++) state.setShort(toAddr(BANK + 2 * (0x3c + i)), (short)words[i]);
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        var comparisons = new ByteArrayOutputStream();
+        int compareCycles = 0;
+        var link = currentProgram.getRegister("B3").getAddress();
+        var arg = currentProgram.getRegister("A4").getAddress();
+        for (int step = 0; !frame.isFinished() && step < 10000; step++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == 0x11807a68 || pc == 0x11807aa0 || pc == 0x11807af2) {
+                // Each PC spans two idle cycles and the comparison itself.
+                // Observe both extended operands, not just the equality branch.
+                if (++compareCycles % 3 == 0) {
+                    for (var reg : List.of("A0", pc == 0x11807aa0 ? "A1" : "B0")) {
+                        comparisons.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+                    }
+                }
+            } else if (pc == POW10) {
+                int resume = state.inspectInt(link);
+                boolean atten = resume == 0x11807ad4;
+                int delta = atten ? words[1] - 255 : 255 - words[2];
+                if ((!atten && resume != 0x11807b2c) ||
+                        state.inspectInt(arg) != Float.floatToRawIntBits(delta * 0.025f)) {
+                    throw new IllegalStateException("Unexpected AGC power argument or link");
+                }
+                cpu.events.writeBytes(state.inspectConcrete(link, 4));
+                cpu.events.writeBytes(state.inspectConcrete(arg, 4));
+                // Distinct supplied results, not a model of the power function.
+                state.setInt(arg, Float.floatToRawIntBits(atten ? 2.0f : 4.0f));
+            } else if (pc == AGC_STOP) {
+                if (compareCycles != 9) throw new IllegalStateException("Missing AGC comparison");
+                comparisons.writeTo(cpu.events);
+                agcResult(state, cpu, result);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Missing AGC cache boundary");
+    }
+
+    private void agcResetPair(C6000PipelineCompiler.Result run, BytesPcodeExecutorState state,
+            int fills, ByteArrayOutputStream result) throws Exception {
+        for (int pass = 0; pass < 2; pass++) {
+            var cpu = new InputCpu(state);
+            runRoutine(run, state, cpu, fills);
+            agcResult(state, cpu, result);
+        }
+    }
+
+    private void executeAgc(ByteArrayOutputStream result) throws Exception {
+        var init = compileInitializer(0x11808194, 0x11808220);
+        var reset = compileLeaf(0x11807884, 0x118078ac);
+        var update = compileAgcUpdate();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            // Test reset on dirty RAM and again on populated caches. Start
+            // initialization independently so its ADC guard is nonzero too.
+            agcResetPair(reset, agcState(seed, null), 0, result);
+            var state = agcState(seed, null);
+            agcResetPair(init, state, 1, result);
+            for (int[] words : new int[][]{{999, 999, 999}, {0, 0, 0}, {1, 0, 0}, {1, 254, 0},
+                    {1, 254, 256}, {1, 255, 255}, {0x7fff, 256, 254},
+                    {0x8000, 0x8001, 0xffff}, {0xffff, 0xffff, 0x8000}}) {
+                for (int pass = 0; pass < 2; pass++) {
+                    state = agcState(seed, state);
+                    agcUpdate(update, state, words, result);
+                }
+            }
+            agcResetPair(reset, agcState(seed, state), 0, result);
         }
     }
 

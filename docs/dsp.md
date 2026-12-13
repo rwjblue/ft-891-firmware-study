@@ -462,7 +462,7 @@ The following applies once the link is ready. Either the [version request](#exec
 - **3-byte commands (`opcode < 0x80`):** Latches `[opcode, arg_lo, arg_hi]`, writes `(arg_hi << 8) | arg_lo` into `dsp_reg_table[opcode]` **only when `dsp_reg_valid_mask[opcode] != 0`**, and always queues `0x06` ACK via `dsp_uart0_tx_push` (`0x1180f2e0`).
 - **Async notifications:** `dsp_uart0_cmd_task` also sends 2-byte `[0xc7, status]` notifications back to MAIN for DVS voice-memory state transitions.
 - **Resolution of open MAIN → DSP opcodes from [MAIN DSP protocol](main-dsp-protocol.md):**
-  - **`0x3d` (`dsp_reg_agc_atten`, `0x11832086`):** Write-enabled and read directly inside `dsp_agc_update` (`0x11807a48`) alongside `0x3c` (`dsp_reg_agc_enable`) and `0x3e` (`dsp_reg_band_gain`), converting `(val - 0xff)` through `c6xabi_pow10f` (`0x118151ac`).
+  - **`0x3d` (`dsp_reg_agc_atten`, `0x11832086`):** Write-enabled and read directly inside `dsp_agc_update` (`0x11807a48`) alongside `0x3c` (`dsp_reg_agc_enable`) and `0x3e` (`dsp_reg_band_gain`), forming the [power argument](#executing-rx-agc-initialization-reset-and-command-caches) `(val - 0xff) × 0.025f` for `c6xabi_pow10f` (`0x118151ac`).
   - **`0x39`, `0x3a`, `0x3f`, `0x49`:** Cleared (`0`) in `dsp_reg_valid_mask` (`0x1183210c`) — DSP `02-05` sends `0x06` ACK and ignores their payloads.
   - **`0x52` (`dsp_reg_cmd_52`, `0x118320b0`):** Write-enabled (`1`) in `dsp_reg_valid_mask` (`0x1183210c`); see [what reads the slot](#what-reads-slot-0x52).
 
@@ -824,7 +824,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
 1. **Tier 1 — IF / DMA block ISR (`dsp_isr_int5`, `0x11803b98`, EDMA3CC audio completion):**
    - `dsp_tx_rx_switch_check` (`0x11803a80`): [checks the previous level and mode latch](#executing-the-txrx-switch-check) before dispatching the RX or TX reset calls.
    - `dsp_scope_gain_update` (`0x1180e0d0`): spectrum scope IF tap and gain control (polled via `dsp_scope_is_active` `0x1180e08c` / `dsp_scope_sample_read` `0x1180e0a0`; initialized by `dsp_scope_state_init` `0x1180e500`).
-   - `dsp_agc_pwm_output` (`0x118077a0`): its [post-conversion tail](#executing-the-epwm1-compare-path) passes bits 15:8 of the limited word to the ePWM1 compare B wrapper (`dsp_epwm1_set_duty` `0x11814e60`); AGC state (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
+   - `dsp_agc_pwm_output` (`0x118077a0`): its [post-conversion tail](#executing-the-epwm1-compare-path) passes bits 15:8 of the limited word to the ePWM1 compare B wrapper (`dsp_epwm1_set_duty` `0x11814e60`); [AGC state](#executing-rx-agc-initialization-reset-and-command-caches) (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
    - `dsp_manual_notch_run` (`0x1180b28c`, [init and bank selection](#executing-notch-initialization-and-if-bank-selection) at `0x1180b694` and `0x1180afc0`): IF-domain manual notch filter for SSB/CW/RTTY/DATA modes.
    - `dsp_nb_run` (`0x11808860` → `dsp_nb_update` `0x11808308` + `dsp_nb_process` `0x11808500`; init `dsp_nb_init` `0x11808a34` / `dsp_nb_history_init` `0x11808ba0`): IF impulse noise blanker.
    - `dsp_rx_if_filter_run` (`0x118037ec` → `dsp_rx_if_filter_apply` `0x118032d8` → `dsp_rx_if_filter_biquad_cascade` `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
@@ -883,6 +883,53 @@ in memory (`stock-binary`, not audio measurements).
   `1.2e-7` relative error. The latter is about one binary32 epsilon.
   After rounding, 95/99 cosine, 98/99 linear and 77/81 EQ entries agree
   exactly. The other nine meet those tolerances, not bit equality.
+
+### Executing RX AGC initialization, reset and command caches
+
+**An in-use reset clears the ADC mean, not the S-meter or PWM fields.**
+The [stock probe](#executing-the-command-table-initializer) executes two
+separate routines through return on DSP `02-05` (`cpu`). Offsets below
+are from `dsp_agc_state` at `0x11832fa8`.
+
+- **Initialization (`0x11808194`):** One real `dsp_memset` clears 136
+  bytes (16 doubleword stores, then eight byte stores). The caller writes
+  halfword **999** at `+0x04`, `+0x00`, `+0x50`, `+0x5e` and `+0x0c`.
+  The other nonzero defaults are binary32 **1** at `+0x38` and `+0x64`,
+  **127** at `+0x48` and **1/60** at `+0x54`. This clears the two
+  [PWM tail](#executing-the-epwm1-compare-path) halfwords in the block
+  but leaves their near-data copies and the separate SPI1 mean alone.
+- **Reset (`0x11807884`):** Clear three words in order: the
+  [SPI1 mean](#executing-spi1-and-int7) at `0x11835e68`, `+0x1c`, then
+  `+0x28`. Write **20** as a halfword at `+0x02`. The sample-ready flag,
+  command caches, [meter source](#executing-the-two-meter-polls) at
+  `0x11832fd4` (`+0x2c`) and compare B source at `0x11832fd8` (`+0x30`)
+  all survive. The isolated leaf gets two idle cycles to retire stores.
+
+**The update compares signed command halfwords with unsigned caches.**
+The probe enters `dsp_agc_update` at `0x11807a48` with the three
+[command slots](#executing-the-uart0-command-parser) set directly. A
+match skips the reread and replacement. Thus **999** matches immediately
+on startup, but a repeated `0x8000` compares as −32768 against 32768 and
+misses again. On a miss the cache gets all 16 bits.
+
+| Slot | Cache | Additional work on a miss in this window |
+| --- | --- | --- |
+| `0x3c` | `+0x00` | None. |
+| `0x3d` | `+0x04` | First copy the raw word to `0x11835d8c`, previously labeled a mode index. Pass `(word − 255) × 0.025f` to the power helper. |
+| `0x3e` | `+0x0c` | Pass `(255 − word) × 0.025f` to the power helper. |
+
+Both arguments use **unsigned** words. At `0x118151ac` the probe checks
+argument bits and return links before supplying distinct results: **2**
+for `0x3d` and **4** for `0x3e`. The caller stores **2** at `+0x08` and
+**0.04** at `+0x10`. It stops before `0x11807b58`, without issuing the
+temporary loop used to close the graph in the disposable import.
+
+The [model](../tools/dsp_agc_model.py) checks ordered accesses, extended
+operands and guarded RAM for two seeds. Each seed repeats initialization,
+reset on dirty and populated state, and nine command triples. Only the
+guarded RAM carries across prefix calls, not partial stack frames. This
+window does not execute the power function, later gain or filter math,
+or a path through to the meter or hardware.
 
 ### Executing the TX/RX switch check
 

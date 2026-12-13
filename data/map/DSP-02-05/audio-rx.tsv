@@ -12,8 +12,8 @@ address	size	kind	name	evidence	source	note
 0x11807240		code	dsp_auto_notch_init	cpu	tools/check_dsp_execution.py	Clear two 3612-byte DNF banks, set the second bank’s word at +0xe14 to binary32 one, and zero the 64-byte adaptation header and three near fields. No delay-ring clear.
 0x118072c0		code	dsp_auto_notch_run	stock-binary	docs/dsp.md	Top-level Auto Notch (DNF) runner called by dsp_af_filter_chain_run.
 0x118077a0		code	dsp_agc_pwm_output	cpu	tools/check_dsp_execution.py	Tail from 0x11807844 only: limits a supplied unsigned conversion result to 0xffff, mirrors bits 13:6 and 15:8 into AGC state and passes bits 15:8 to dsp_epwm1_set_duty.
-0x11807884		code	dsp_agc_state_reset	stock-binary	docs/dsp.md	Resets RX AGC integrator/envelope state variables (0x11832faa, 0x11832fc4, 0x11832fd0, 0x11835e68).
-0x11808194		code	dsp_agc_init	stock-binary	docs/dsp.md	Zeroes the 0x88-byte RX AGC state struct at 0x11832fa8 and sets cached parameter sentinels to 999.
+0x11807884		code	dsp_agc_state_reset	cpu	tools/check_dsp_execution.py	Clear the SPI1 mean at 0x11835e68 and AGC words +0x1c and +0x28, then write halfword 20 at +2. Preserve the meter and PWM fields, command caches and sample-ready flag.
+0x11808194		code	dsp_agc_init	cpu	tools/check_dsp_execution.py	Clear 136 bytes at 0x11832fa8 through dsp_memset, then install five halfword sentinels (999) and four nonzero float defaults. Leaves the separate SPI1 mean intact.
 0x11808500		code	dsp_nb_process	stock-binary	docs/dsp.md	Impulse detection and blanking pass for the IF Noise Blanker.
 0x11808860		code	dsp_nb_run	stock-binary	docs/dsp.md	Top-level IF Noise Blanker runner called by dsp_isr_int5.
 0x11808a34		code	dsp_nb_init	stock-binary	docs/dsp.md	Initializes IF Noise Blanker state buffers (0x118303dc..0x11830f28).
@@ -58,7 +58,7 @@ address	size	kind	name	evidence	source	note
 0x11825c86	2	ram	dsp_tx_active_flag	cpu	tools/check_dsp_execution.py	TX/RX check stores inverted GPIO0/1 bit 28 (0=RX, 1=TX). After IF staging INT5 takes the RX exit for 0 or unpacks the second DMA slot for 1.
 0x11825c9c	2	ram	dsp_audio_frame_ready	cpu	tools/check_dsp_execution.py	INT5 writes 1 after publishing both staging banks and resetting the base pointers and cursors. Does not wait for the flag to clear.
 0x118329d2	2	ram	dsp_scope_active_flag	cpu	tools/check_dsp_execution.py	Scope init clears this halfword. A supplied 0x8000 prevents slot 0x21 and S-meter cache updates on poll 0xa1.
-0x11832fa8	136	ram	dsp_agc_state	stock-binary	docs/dsp.md	0x88-byte RX AGC state struct zeroed by dsp_agc_init. The separate CPU check of the PWM tail covers only halfword stores at +0x2c (bits 13:6) and +0x30 (bits 15:8), not initialization.
+0x11832fa8	136	ram	dsp_agc_state	cpu	tools/check_dsp_execution.py	RX AGC state. Init clears the block and sets defaults. Update compares the unsigned caches at +0, +4 and +0xc. Reset preserves those and the PWM tail halfwords at +0x2c (meter) and +0x30 (compare B).
 0x11835e0a	2	ram	dsp_cw_zerobeat_busy	stock-binary	docs/dsp.md	Near-data (B14 + 0xe2) busy flag set while dsp_cw_zerobeat_fft_run executes (checked by dsp_rx_if_filter_run).
 0x11835ec8	2	ram	dsp_rx_demod_last_mode	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a0) cached RX mode tracked by dsp_rx_demod_run.
 0x11835eca	2	ram	dsp_rx_demod_dirty	cpu	tools/check_dsp_execution.py	RX demodulator re-init flag. dsp_rx_demod_mark_dirty stores 1 here without reading the old value.
