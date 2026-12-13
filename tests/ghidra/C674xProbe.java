@@ -180,7 +180,9 @@ public class C674xProbe extends GhidraScript {
         }
         Files.write(Path.of(args[23]), outputRecords.toByteArray());
         var voice = new ByteArrayOutputStream();
-        executeVoice(init, rings, task, restore, outputRun, voice);
+        var erases = new ByteArrayOutputStream();
+        executeVoice(init, rings, task, restore, outputRun, voice, erases);
+        Files.write(Path.of(args[26]), erases.toByteArray());
         Files.write(Path.of(args[24]), voice.toByteArray());
         var rxResets = new ByteArrayOutputStream();
         executeRxResets(rxResets);
@@ -1519,9 +1521,63 @@ public class C674xProbe extends GhidraScript {
         result.write(value);
     }
 
+    private CommandTrial startVoice(int seed, int tx, C6000PipelineCompiler.Result init,
+            C6000PipelineCompiler.Result rings, C6000PipelineCompiler.Result task,
+            C6000PipelineCompiler.Result restore, C6000PipelineCompiler.Result reset,
+            ByteArrayOutputStream result) throws Exception {
+        var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+        var state = trial.state;
+        runUart(init, state, 1);
+        runUart(rings, state, 2);
+        state.setInt(toAddr(LSR), 0x20);
+        voiceInputs(state, 0xffff);
+        state.setShort(toAddr(0x60200000), (short)0x5252);
+        var cpu = new InputCpu(state);
+        runRoutine(reset, state, cpu, 0);
+        cpu.events.writeTo(result);
+        trial.feed(0xf0);
+        state.setShort(toAddr(TX_ACTIVE), (short)tx);
+        return trial;
+    }
+
+    private void feedVoice(CommandTrial trial, int cmd) throws Exception {
+        trial.feed(0x47, cmd & 255, cmd >>> 8);
+        if (trial.touchedSlot() != 0x47 || trial.state.inspectShort(toAddr(VOICE_CMD)) != cmd ||
+            !Arrays.equals(trial.ports.toByteArray(), new byte[]{4, 3, 0, 6, 4, 1})) {
+            throw new IllegalStateException("Missing DVS command or ACK");
+        }
+    }
+
+    private void eraseSteps(C6000PipelineCompiler.Result erase, CommandTrial trial,
+            InputCpu cpu, ByteArrayOutputStream result) throws Exception {
+        var state = trial.state;
+        // No flash model. Supply two non-ready reads and one ready
+        // read per address. Keep all RAM and the UART trial live.
+        int steps = 0;
+        while (state.inspectShort(toAddr(VOICE + 16)) == 1) {
+            if (steps >= 160) throw new IllegalStateException("DVS erase did not finish");
+            int ptr = state.inspectInt(toAddr(VOICE + 12));
+            if (ptr < 0x60180000 || ptr >= 0x60400000 || (ptr & 0xffff) != 0) {
+                throw new IllegalStateException("Unexpected DVS address");
+            }
+            if (steps % 4 != 0) {
+                int sample = steps % 4 == 1 ? 0 : steps % 4 == 2 ? 0xfffe : 0xffff;
+                state.setShort(toAddr(ptr), (short)sample);
+            }
+            runRoutine(erase, state, cpu, 0);
+            cpu.events.writeTo(result);
+            cpu.events.reset();
+            outputNotification(trial, result);
+            steps++;
+        }
+        outputNotification(trial, result);
+    }
+
     private void executeVoice(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result rings,
             C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
-            C6000PipelineCompiler.Result output, ByteArrayOutputStream result) throws Exception {
+            C6000PipelineCompiler.Result output, ByteArrayOutputStream result,
+            ByteArrayOutputStream erases) throws Exception {
+        var erase = compileLeaf(0x1180ac34, 0x1180ad00);
         var reset = compileLeaf(0x1180af44, 0x1180afb4);
         var active = compileLeaf(0x1180af30, 0x1180af44);
         var run = compileLeaf(0x1180a804, 0x1180aa78);
@@ -1537,24 +1593,21 @@ public class C674xProbe extends GhidraScript {
                 voiceCommand(run, active, state, cpu, result);
             }
             for (int tx : new int[]{0, 1}) {
-                var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+                for (int raw = 0; raw < 16; raw++) {
+                    var trial = startVoice(seed, tx, init, rings, task, restore, reset, erases);
+                    var state = trial.state;
+                    var cpu = new InputCpu(state);
+                    feedVoice(trial, 0x3000 | (raw << 8));
+                    voiceCommand(run, active, state, cpu, erases);
+                    outputNotification(trial, erases);
+                    eraseSteps(erase, trial, cpu, erases);
+                }
+                var trial = startVoice(seed, tx, init, rings, task, restore, reset, result);
                 var state = trial.state;
-                runUart(init, state, 1);
-                runUart(rings, state, 2);
-                state.setInt(toAddr(LSR), 0x20);
-                voiceInputs(state, 0xffff);
-                state.setShort(toAddr(0x60200000), (short)0x5252);
                 var cpu = new InputCpu(state);
-                runRoutine(reset, state, cpu, 0);
-                trial.feed(0xf0);
-                state.setShort(toAddr(TX_ACTIVE), (short)tx);
                 for (int cmd : new int[]{0x1000, 0x1000, 0, 0x2164, 0x0100, 0x1100, 0x2064, 0x3f00, 0,
                         0x1000, 0x0300, 0x2164, 0x0200}) {
-                    trial.feed(0x47, cmd & 255, cmd >>> 8);
-                    if (trial.touchedSlot() != 0x47 || state.inspectShort(toAddr(VOICE_CMD)) != cmd ||
-                        !Arrays.equals(trial.ports.toByteArray(), new byte[]{4, 3, 0, 6, 4, 1})) {
-                        throw new IllegalStateException("Missing DVS command or ACK");
-                    }
+                    feedVoice(trial, cmd);
                     voiceCommand(run, active, state, cpu, result);
                     outputNotification(trial, result);
                 }

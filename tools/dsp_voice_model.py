@@ -1,4 +1,4 @@
-"""DSP 02-05: predict the DVS parser's ordered accesses, not NOR behavior."""
+"""DSP 02-05: predict DVS command and erase accesses, not NOR behavior."""
 
 from tools.dsp_audio_model import STORE, access, f32
 from tools.dsp_output_model import notification, output_blocks
@@ -111,7 +111,7 @@ class Voice:
         return record
 
     def service(self, status, tx):
-        if status is not None and tx and status >= 0x20:
+        if status is not None and tx and (status & 0xF0) in (0x20, 0x40):
             self.sources[status >> 6] = (status & 15) + 1
         return notification(
             0, () if status is None else (0xC7, status), sources=self.sources
@@ -159,12 +159,74 @@ def voice_trials():
                 yield notification(count, reply, sources=sources)
 
 
-def check_voice(actual):
+def erase_step(base, index, limit, channel, sample):
+    """One isolated operation-3 call. None issues the request, otherwise poll."""
+    events = bytearray()
+    address = base + index * 0x10000
+    access(events, STATE + 24, int(sample is not None))
+    access(events, STATE + 12, address)
+    if sample is None:
+        # Expected halfword stores in the disposable address space, not a bus.
+        unlock, confirm = 0x60000AAA, 0x60000555
+        for target, value in ((unlock, 0x80), (address, 0x30)):
+            access(events, STORE | unlock, 0xAA, 2)
+            access(events, STORE | confirm, 0x55, 2)
+            access(events, STORE | target, value, 2)
+        access(events, STORE | (STATE + 24), 1)
+        return events
+    access(events, address, sample, 2)
+    if sample != 0xFFFF:
+        return events
+    access(events, STATE + 28, limit)
+    access(events, STATE + 20, index)
+    if index == limit:
+        access(events, STATE + 10, channel, 2)
+        access(events, STORE | (STATE + 16), 0, 2)
+        access(events, STORE | STATE, 0, 2)
+        access(events, STORE | 0x1183221E, channel + 1, 2)
+        access(events, STORE | COMMAND, 0, 2)
+    else:
+        access(events, STATE + 12, address)
+        access(events, STORE | (STATE + 20), index + 1)
+        access(events, STORE | (STATE + 12), address + 0x10000)
+        access(events, STORE | (STATE + 24), 0)
+    return events
+
+
+def erase_trials():
+    silent = notification(0, (), sources=(0, 0))
+    for tx in (False, True):
+        for raw in range(16):
+            voice = Voice()
+            voice.parse(0x3000 | raw << 8, None)
+            yield voice.query() + silent
+            channel = 15 if raw == 15 else min(raw, 4)
+            base = FIRST if channel == 15 else FIRST + 0x80000 * channel
+            limit = 39 if channel == 15 else 7
+            for index in range(limit + 1):
+                for sample in (None, 0, 0xFFFE, 0xFFFF):
+                    events = erase_step(base, index, limit, channel, sample)
+                    if index == limit and sample == 0xFFFF:
+                        yield events + voice.service(0x30 | channel, tx)
+                    else:
+                        yield events + silent
+            yield silent  # second empty service, no repeat source armed
+
+
+def _check(actual, trials, name):
     pos = 0
     for seed in (0, 0x5A5A5A5A):
-        for i, record in enumerate(voice_trials()):
+        for i, record in enumerate(trials()):
             if actual[pos : pos + len(record)] != record:
-                raise ValueError(f"unexpected DVS record {i} (seed={seed:#x})")
+                raise ValueError(f"unexpected {name} record {i} (seed={seed:#x})")
             pos += len(record)
     if pos != len(actual):
-        raise ValueError("extra DVS records")
+        raise ValueError(f"extra {name} records")
+
+
+def check_erase(actual):
+    _check(actual, erase_trials, "DVS erase")
+
+
+def check_voice(actual):
+    _check(actual, voice_trials, "DVS")
