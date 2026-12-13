@@ -785,6 +785,12 @@ export function groupCatalogByCategory(items, order = MOD_CATEGORY_ORDER) {
   return groups;
 }
 
+export class PatchIntegrityError extends Error {
+  constructor(message) {
+    super(`${message}. When no write is in progress, reload the page and prepare again. Don’t clear site data or backups.`);
+  }
+}
+
 const patchEntryCache = new Map();
 
 /**
@@ -799,15 +805,19 @@ export async function fetchCatalogPatchEntry(patchId) {
   if (patchEntryCache.has(patchId)) {
     return patchEntryCache.get(patchId);
   }
-  const resp = await fetch(entry.source.url, { cache: "no-cache" });
+  // The public URL stays canonical for provenance. Only bundled paths are
+  // mutable; remote sources already include an immutable commit.
+  const { type, url, sha256 } = entry.source;
+  const request = type === "local" ? `${url}?sha256=${sha256}` : url;
+  const resp = await fetch(request, { cache: "no-cache" });
   if (!resp.ok) {
     throw new Error(
-      `Failed to fetch ${entry.shortName} (${entry.source.type === "remote" ? "from GitHub" : "local"}): HTTP ${resp.status}`
+      `Failed to fetch ${entry.shortName} (${type === "remote" ? "from GitHub" : "local"}): HTTP ${resp.status}`
     );
   }
   const rawBytes = new Uint8Array(await resp.arrayBuffer());
-  if ((await sha256Hex(rawBytes)) !== entry.source.sha256) {
-    throw new Error(`${entry.shortName}: patch SHA-256 mismatch`);
+  if ((await sha256Hex(rawBytes)) !== sha256) {
+    throw new PatchIntegrityError(`${entry.shortName}: patch SHA-256 mismatch`);
   }
   const doc = JSON.parse(new TextDecoder().decode(rawBytes));
   const cached = { doc, rawBytes };

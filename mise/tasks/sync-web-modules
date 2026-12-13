@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="Refresh checked-in web module URLs and import maps (--check verifies without writing)"
+set -euo pipefail
+exec bun tools/sync_web_modules.mjs "$@"

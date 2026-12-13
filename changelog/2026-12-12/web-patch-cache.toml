@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "Loading an updated mod such as Menu Favorites no longer reuses an older catalog from the browser cache. A mismatched patch still stops preparation."
+mods = ["*"]

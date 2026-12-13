@@ -50,6 +50,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | `mise run fetch-web-flasher` | default | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
 | `mise run build-web-guides` | default | No | Render operator guides from `docs/` into ignored HTML in `sim/web/`. Edit the Markdown, not the generated pages. Pages and `sim-web` run this automatically. |
 | `mise run build-changelog-index` | default | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
+| `mise run sync-web-modules` | default | No | Refresh the five pages’ module URLs and import maps after changing web JS (`--check` verifies without writing). |
 | `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `sim/web/patches/` (`--check` verifies no drift). |
 
 ### Patch building & H8SX differential simulator tasks
@@ -111,6 +112,12 @@ Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --
 - `mise run check` runs [offline docs tests](tests/test_docs.py) for relative Markdown links, heading anchors, study task names and the [live evidence table](docs/status.md#evidence-breakdown-across-checked-in-map-rows). Use `mise run study progress` to get the counts. A snapshot is not a live count.
 - When changing the web catalog, follow the [build code registry](docs/build-version-spec.md#4-append-only-bitindex-registry). The Node tests compare its rows to `catalog.js`. To check bundled patch bytes, run `mise run sync-web-patches --check` with the [patch checkout](https://github.com/rwjblue/ft-891-patches) alongside this one and its H8 tools installed. Rebuild without `--check` only for an intentional refresh. [Refresh the patch notes pin with that bundle](docs/build-version-spec.md#publishing-patch-notes-with-a-bundle), not for ordinary notes.
 - The separate [simulator acceptance job](.github/workflows/check.yml) uses a private ZIP when its read-only token is available. It skips without that secret, including on external fork PRs. This is not part of `mise run check`.
+
+### Refreshing the web catalog
+
+After reviewing the public patch bytes, SHA-256 pins, evidence and notes, run **`mise run sync-web-modules`** and commit the changed HTML with the JS. Repeat after resolving conflicts in the web modules or page scripts. Run `mise run check` before pushing. The check rejects stale maps; the refresh never changes an integrity pin. Neither step needs the vendor directory or a radio.
+
+Each page maps its direct and indirect imports to `?v=` plus the first 16 hex digits of that module’s SHA-256. The entry script needs its own keyed `src` because import maps don’t rewrite script tags. Keep the same contract for generated pages: serve the map before the entry, preserve the writer’s separate `ref` and check the URLs against the actual files. A bundled patch request uses its **full reviewed digest** as a cache key; verification still hashes the response. Canonical source paths and immutable upstream URLs stay unchanged.
 
 ## Adding a finding or PR
 

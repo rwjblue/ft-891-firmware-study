@@ -6,6 +6,7 @@
 
 import { encodeBuildCode, spliceBuildVersionSlots } from "./build_id.js";
 import { sha256Hex } from "./sha256.js";
+import { PatchIntegrityError } from "./catalog.js";
 
 export { sha256Hex };
 
@@ -506,9 +507,16 @@ const BUILD_VERSION_SHA256 = "49dc4460306bb9e8e1ca0d0189cadc3d00372e5dfeef2d3d7a
 const PANEL_RELAY_SHA256 = "0494f2401e327fd75b14ab87aa080be7c3f3499f42e469434efc84c8049e611e";
 const PANEL_RELAY_SOURCE = "https://github.com/rwjblue/ft-891-patches/tree/6181e39bb35fe8e1921e1c1263e499fb6c731498/patches/panel-relay";
 
+const automaticPins = new Map([["build-version", BUILD_VERSION_SHA256], ["panel-relay", PANEL_RELAY_SHA256]]);
+
+export function automaticMainPatchUrl(id) {
+  const pin = automaticPins.get(id);
+  if (!pin) throw new Error(`Unknown automatic MAIN patch: ${id}`);
+  return `./patches/${id}.patch.json?sha256=${pin}`;
+}
+
 export function isAutomaticMainPatch(id) {
-  const key = idKey(String(id)).toLowerCase();
-  return key === "build-version" || key === "panel-relay";
+  return automaticPins.has(idKey(String(id)).toLowerCase());
 }
 
 async function verifiedBuildTemplate(build, patches) {
@@ -527,7 +535,7 @@ async function verifiedBuildTemplate(build, patches) {
     throw new Error("MAIN build code does not match the selected patches and date");
   }
   if (await sha256Hex(build.templateBytes) !== BUILD_VERSION_SHA256) {
-    throw new Error("Invalid build-version template: SHA-256 mismatch");
+    throw new PatchIntegrityError("Invalid build-version template: SHA-256 mismatch");
   }
   return JSON.parse(new TextDecoder().decode(build.templateBytes));
 }
@@ -590,7 +598,7 @@ export async function prepareFlashingImages(
     relayBytes = relayBytes instanceof Uint8Array ? new Uint8Array(relayBytes) : null;
     template = await verifiedBuildTemplate(buildVersion, validatedPatches);
     if (!relayBytes || await sha256Hex(relayBytes) !== PANEL_RELAY_SHA256) {
-      throw new Error("Patched MAIN requires the verified panel-relay patch (missing or SHA-256 mismatch)");
+      throw new PatchIntegrityError("Patched MAIN requires the verified panel-relay patch (missing or SHA-256 mismatch)");
     }
     const relay = JSON.parse(new TextDecoder().decode(relayBytes));
     validatedPatches.push(template, relay);
