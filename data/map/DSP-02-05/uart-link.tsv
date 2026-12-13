@@ -64,7 +64,7 @@ address	size	kind	name	evidence	source	note
 0x118320d8	2	ram	dsp_reg_rx_hcut_slope	stock-binary	docs/dsp.md	Opcode 0x66 register: RX High-Cut slope (0=6 dB/oct, 1=18 dB/oct).
 0x118320da	2	ram	dsp_reg_rx_lcut_freq	stock-binary	docs/dsp.md	Opcode 0x67 register: RX Low-Cut frequency code.
 0x118320dc	2	ram	dsp_reg_rx_lcut_slope	stock-binary	docs/dsp.md	Opcode 0x68 register: RX Low-Cut slope (0=6 dB/oct, 1=18 dB/oct).
-0x118320de	2	ram	dsp_reg_cw_apf	stock-binary	docs/dsp.md	Opcode 0x69 register: CW APF width/frequency word.
+0x118320de	2	ram	dsp_reg_cw_apf	cpu	tools/check_dsp_execution.py	Opcode 0x69 halfword read by APF update and process, then by the runner after a process bypass. Separate caches at 0x1182b0a0 and 0x1182c4bc.
 0x118320ec	2	ram	dsp_reg_scope_gain	stock-binary	docs/dsp.md	Opcode 0x70 register: spectrum scope gain/attenuation.
 0x118320ee	2	ram	dsp_reg_nb_cfg	stock-binary	docs/dsp.md	Opcode 0x71 register: Noise Blanker enable/width config.
 0x118320f0	2	ram	dsp_reg_nb_level	stock-binary	docs/dsp.md	Opcode 0x72 register: Noise Blanker level.

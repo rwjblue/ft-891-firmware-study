@@ -747,6 +747,63 @@ the near-data fields and stack traffic. The access sizes describe the
 executed model, not bus transactions. These isolated calls do not run
 the boot dispatcher, filter builders, scope tap or hardware.
 
+### Executing CW APF reset and control
+
+The CW Audio Peak Filter has **two command caches**. Initialization
+(`0x118061a4`) calls `dsp_apf_update` (`0x11805c60`). The block runner
+(`0x1180692c`) calls `dsp_apf_process` (`0x11806570`) instead. Process
+checks the first cache itself. When it returns, the runner checks a
+second cache. Both use the same halfword at `0x118320de` (opcode `0x69`),
+not the [CW WIDTH selector](studies/cw-width.md).
+
+**Reset.** Init clears the gate at `0x1182b0a0 + 108` and sets the cached
+word at `+0` to `0xffff` before calling update. This forces a refresh even
+on a second init with command 1, but `0xffff` itself is a hit. Init does
+**not** clear all 112 control bytes. After update, stock `dsp_memset`
+clears all 2,848 bytes starting at `0x1182c4bc`. Seven `dsp_fir_init`
+calls clear delay lines again and write four-word descriptors: delay
+pointer, coefficient pointer, tap count and index zero.
+
+| Call order | Descriptor offsets from `0x1182c4bc` | Delay offsets | APF table numbers | Taps per call |
+| --- | --- | --- | --- | ---: |
+| 1, 2 | 40, 1252 | 88, 1300 | 1, 0 | 291 |
+| 3, 4 | 56, 1268 | 88, 1300 | 3, 2 | 189 |
+| 5, 6 | 72, 1284 | 88, 1300 | 5, 4 | 101 |
+| 7 | 2464 | 2480 | 6 | 91 |
+
+The first six descriptors share just two lines. Init finishes by clearing
+the halfwords at offsets 2844 and 2846. The seven [table addresses](../data/map/DSP-02-05/ram-cinit.tsv)
+are passed as pointers. No table contents are supplied or read.
+
+**First cache.** Update reads the command before the cache; process reads
+the cache first. On a miss both reread the command and store it at `+0`.
+For 1, 2 and `0x0fff` they write ten times the word as a float at `+4`,
+clear `+110`, refresh coefficient fields and clear bytes 44–107 before
+setting the gate to 1. For zero and the tested misses at or above `0x1000`
+they overwrite the cache with zero **without** clearing the old gate.
+Thus `0x1000` misses again. A zero cache bypasses the section even with
+a stale gate. On a hit for 1, supplying gate 0 bypasses it while 2 reaches
+the same 48-sample biquad boundary as a refresh (`0x11811aa8`).
+
+**Second cache.** On the process bypass, the runner compares the word at
+`0x1182c4bc` with `0x69`'s value. For `0x1000`, `0x1001`, `0x2fff` and
+`0x3001` it saves the high nibble at `+2846` and ten times the low 12 bits
+at `+4` as a float. The probe stops at the first software division
+(`0x11810660`), with inputs 3000 minus that float and 12000. `0x4001`
+and `0xffff` instead leave a zero cache and zero at `+2844` and return.
+The later `dsp_apf_coeff_calc` call remains static evidence.
+
+The DSP `02-05` [probe](../tests/ghidra/C674xProbe.java) and [independent model](../tools/dsp_apf_model.py)
+check 64 windows across two register seeds (`cpu`), including ordered
+accesses, call links, operands and guarded state. Only completed windows
+carry RAM forward. Separate schedules run update, process, the register
+restore and 72 stock [divisions](#executing-four-sample-tx-compression)
+on the same executor state. Only `tanf` gets a supplied result: 1/8 for
+word 1 and 1/16 for the other refreshes, after checking its argument
+against π × (10 × word) / 12000 for those inputs. These synthetic commands
+and results do not establish menu ranges, operating coefficients, filter
+response, sample processing or radio behavior.
+
 ### Executing notch initialization and IF bank selection
 
 The three notch resets leave different starting values. The
@@ -838,7 +895,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
      6. **Contour** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
-     7. **CW Audio Peak Filter / APF** (`dsp_apf_run` `0x1180692c`, coeff `dsp_apf_coeff_calc` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
+     7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, coeff `dsp_apf_coeff_calc` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
      8. **RX High-Cut & Low-Cut** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).
      9. **Output FIR/biquad stages & DVS audio tap** (two 71-tap FIR filters via `dsp_fir_step` `0x11814b50`, five output biquad sections, and DVS voice-memory hook `dsp_dvs_rx_run` `0x1180ae68`).
 
