@@ -76,13 +76,17 @@ export function checkWriter(root: string, pin: Pin) {
   return hashes;
 }
 
+// Only these non-HTML paths may be copied into Astro's public directory.
+export function assetPaths(pin?: Pin) {
+  const names = [...assets, index];
+  if (pin) names.push(...Object.keys(pin.files_sha256).map(name => vendor + name), vendor + "meta.json");
+  return names.sort();
+}
+
 function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
-  const expected = new Set([...assets, ...routes, index]);
+  const paths = assetPaths(publishedPatches !== undefined ? pin : undefined);
+  const expected = new Set([...paths, ...routes]);
   const actual = inventory(root);
-  const writer = [...Object.keys(pin.files_sha256), "meta.json"].map(name => vendor + name);
-  if (publishedPatches !== undefined) {
-    for (const name of writer) expected.add(name);
-  }
   const missing = [...expected].filter(name => !actual.has(name)).sort();
   const extra = [...actual].filter(name => !expected.has(name)).sort();
   assert(!missing.length && !extra.length, `missing [${missing}], extra [${extra}]`);

@@ -193,16 +193,8 @@ Fetch and SHA-256-verify 891flash WebSerial JS files into sim/web/vendor/891flas
   --allow-unpinned         With --from-local, skip SHA-256 pin check for local prototyping
   --force                  Re-fetch/re-copy even if destination already matches manifest SHA-256s
 
-This opt-in Node command uses GitHub Raw on a cache miss unless --from-local
-is set. The default mise task still runs Python. After the Node tools setup
-in CONTRIBUTING.md, compare both offline using a previously fetched cache
-(or set src to a matching 891flash checkout). Neither writes to the source:
-
-  src=sim/web/vendor/891flash
-  out=$(mktemp -d)
-  mise exec -- node tools/node/fetch-web-flasher.ts --from-local "$src" --dest-dir "$out/node"
-  mise exec -- python tools/fetch_web_flasher.py --from-local "$src" --dest-dir "$out/python"
-  diff -r "$out/python" "$out/node"`;
+Uses GitHub Raw on a cache miss unless --from-local is set. The published
+site requires a pinned remote source, not a local or unpinned copy.`;
 
 async function main() {
   const { values } = parseArgs({ options: {

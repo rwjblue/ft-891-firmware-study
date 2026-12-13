@@ -82,8 +82,11 @@ class PublicationTests(unittest.TestCase):
         workflow = (indexer.REPO_ROOT / ".github/workflows/pages.yml").read_text()
         for trigger in (
             "changelog/**",
-            "tools/changelog.py",
-            "tools/build_changelog_index.py",
+            "tools/node/changelog.ts",
+            "tools/node/build-changelog-index.ts",
+            "tools/node/fetch-web-flasher.ts",
+            "tools/node/build-web-guides.ts",
+            "tools/node/toml.ts",
             "data/patches-web.toml",
             "data/891flash-web.toml",
             "site/**",
@@ -92,15 +95,30 @@ class PublicationTests(unittest.TestCase):
             "package-lock.json",
             "tsconfig.json",
             "mise/tasks/setup",
-            "tools/sync_web_modules.mjs",
+            "tools/node/sync-web-modules.ts",
             "tools/sync_web_patches.py",
-            "tests/site_contract.py",
+            "tools/node/site-contract.ts",
+            "tools/node/site-html.ts",
+            "mise/require-node-tools.sh",
+            "mise/tasks/build-changelog-index",
+            "mise/tasks/fetch-web-flasher",
             "mise/tasks/build-site",
         ):
             self.assertIn(f'"{trigger}"', workflow)
+        self.assertIn("  workflow_dispatch:", workflow)
+        self.assertIn("install_args: node zig\n", workflow)
+        lookup = "revision=$(mise run build-changelog-index --published-revision)"
+        self.assertLess(workflow.index("id: patches"), workflow.index(lookup))
+        self.assertIn('"$revision" >> "$GITHUB_OUTPUT"', workflow)
+        self.assertLess(
+            workflow.index(lookup), workflow.index("repository: rwjblue/ft-891-patches")
+        )
         self.assertIn("repository: rwjblue/ft-891-patches", workflow)
         self.assertIn("ref: ${{ steps.patches.outputs.revision }}", workflow)
         self.assertIn("path: patch-notes", workflow)
+        self.assertIn("sparse-checkout-cone-mode: false", workflow)
+        self.assertIn("/CHANGELOG.md\n            /changelog/", workflow)
+        self.assertEqual(workflow.count("persist-credentials: false"), 2)
         self.assertEqual(workflow.count("mise run setup"), 1)
         self.assertLess(workflow.index("mise run setup"), workflow.index("id: patches"))
         setup = (indexer.REPO_ROOT / "mise/tasks/setup").read_text()

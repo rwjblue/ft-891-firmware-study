@@ -4,6 +4,8 @@ Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages a
 
 ## Site build
 
+With Git and mise installed, `mise install node zig` provides the tools for the build, `test-site` and Pages. Serving with `sim-web` also requires Python 3. The full comparison suite still requires Python and Bun.
+
 ```sh
 # Provision once per lockfile (network required).
 mise run setup
@@ -12,7 +14,7 @@ mise run build-site --force                # full, including public downloads
 mise run sim-web --port 8893              # rebuild and serve on loopback
 ```
 
-The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the [contract’s explicit asset list](site_contract.py), not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all eight pages into `.stage/output`. No HTML is copied from `sim/web`. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
+The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the [contract’s explicit asset list](../tools/node/site-contract.ts), not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all eight pages into `.stage/output`. No HTML is copied from `sim/web`. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
 
 `test-site` without arguments writes only the study index, ignores cached writer bytes and builds `site/.check`, **never** a publishable artifact. `build-site` and `sim-web` cache sparse public notes by revision under `site/.patch-notes/` (Git with `clone --revision`). Initial setup and new pins require network access. Each build verifies the checkout and writer. Pages passes `--published-patches patch-notes` to use its own clean checkout at the bundle pin, not a sibling or the preview cache. `--force` rebuilds WASM and refreshes the writer. `npm run build` at the root runs the same verified build. Only the `site` workspace’s build script runs the intermediate Astro step alone.
 
@@ -20,7 +22,7 @@ The [Node build](../site/build.ts) runs the existing producers once. The [stager
 
 ### Page sources
 
-The [Bun preparation step](../site/prepare.mjs) writes guide fragments and per-page script data **outside** the public tree. It runs the same escaped Markdown renderer and module scanner as the original site. The [shared layout](../site/src/layouts/SiteLayout.astro) has a compact guide variant and full navigation. See [Overview](../site/src/pages/index.astro) for route-local metadata and the scripts slot. Keep the import map before the unbundled entry; don't import browser controllers into Astro.
+The [Node build](../site/build.ts) writes [guide articles](../tools/node/build-web-guides.ts) and [per-page module graphs](../tools/node/sync-web-modules.ts) **outside** the public tree. CI compares those inputs with the original [Bun generators](../site/prepare.mjs) and checks the emitted site with the [Python validator](site_contract.py). The [shared layout](../site/src/layouts/SiteLayout.astro) has a compact guide variant and full navigation. See [Overview](../site/src/pages/index.astro) for route-local metadata and the scripts slot. Keep the import map before the unbundled entry; don't import browser controllers into Astro.
 
 Each route has one source in [site/src/pages](../site/src/pages/). Edit guide Markdown in `docs/`, not generated HTML.
 
@@ -28,9 +30,9 @@ The `css-what` override in the root [package.json](../package.json) keeps Astro�
 
 ## Offline checks
 
-`mise run check`, `mise run test` and `mise run test-node` build `site/.check` before their HTML readers run. For direct invocations (Python discovery, Bun guide tests, Node's test runner or `sim/web/test_wasm.mjs`), run `mise run test-site` first. The independent [Node tools](../tools/node/README.md) use the same root install. No writer, sibling checkout or stock files are needed.
+`mise run check`, `mise run test` and `mise run test-node` build `site/.check` before their HTML readers run. For direct invocations (Python discovery, Bun guide tests, Node's test runner or `sim/web/test_wasm.mjs`), run `mise run test-site` first. The [Node tools](../tools/node/README.md) use the same root install. No writer, sibling checkout or stock files are needed.
 
-With `--root`, `mise run test-site --root site/.check` only inspects an existing tree. The [contract](site_contract.py) checks exact inventory, metadata, controls, IDs, links, theme order and module URLs. It regenerates guide articles from Markdown, rescans the candidate's modules, compares assets by SHA-256 and recomputes the index by field. [Negative tests](test_site_contract.py) mutate a temporary copy, not the served files.
+With `--root`, `mise run test-site --root site/.check` only inspects an existing tree. The [contract](../tools/node/site-contract.ts) checks exact inventory, metadata, controls, IDs, links, theme order and module URLs. It regenerates guide articles from Markdown, rescans the candidate's modules, compares assets by SHA-256 and recomputes the index by field. [Negative tests](test_site_contract.py) mutate a temporary copy, not the served files.
 
 ## Full asset comparison
 
@@ -38,7 +40,7 @@ Use a disposable sparse checkout of **public notes only**, outside the study, at
 
 ```sh
 notes=$(mktemp -d)
-rev=$(mise exec -- python -c 'from tools.build_changelog_index import published_revision; print(published_revision())')
+rev=$(mise run build-changelog-index --published-revision)
 git clone --depth=1 --filter=blob:none --no-checkout --revision="$rev" https://github.com/rwjblue/ft-891-patches.git "$notes"
 git -C "$notes" sparse-checkout set --no-cone '/CHANGELOG.md' '/changelog/'
 git -C "$notes" checkout --detach "$rev"

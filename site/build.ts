@@ -1,8 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { assets, checkDirectory, checkInputs, clean, compareAssets, copyFiles } from "./stage.ts";
+import { publishedRevision } from "../tools/node/build-changelog-index.ts";
+import { buildGuides } from "../tools/node/build-web-guides.ts";
+import { loadManifest } from "../tools/node/fetch-web-flasher.ts";
+import { assetPaths } from "../tools/node/site-contract.ts";
+import { moduleGraph, pages } from "../tools/node/sync-web-modules.ts";
+import { checkAssetPaths, checkDirectory, checkInputs, clean, compareAssets, copyFiles } from "./stage.ts";
 
 const { values } = parseArgs({ options: {
   "study-only": { type: "boolean" },
@@ -24,9 +29,7 @@ function run(command: string, ...args: string[]) {
 function localNotes() {
   // Use the same bundle check and sparse checkout as Pages. Never switch a
   // developer's patches checkout or guess the current revision of main.
-  const rev = execFileSync("python", ["-c",
-    "from tools.build_changelog_index import published_revision; print(published_revision())",
-  ], { encoding: "utf8" }).trim();
+  const rev = publishedRevision();
   // Like the writer, preview needs the network only on a cache miss.
   // The indexer still requires a clean checkout at the exact pin on every run.
   const cache = "site/.patch-notes";
@@ -54,19 +57,21 @@ function build(notes?: string) {
   run("mise/tasks/build-wasm", ...force);
   if (notes) run("mise/tasks/fetch-web-flasher", ...force);
   run("mise/tasks/build-changelog-index", ...(notes ? source : ["--study-only"]));
-  run("bun", "site/prepare.mjs");
 
-  const check = ["-m", "tests.site_contract", ...source, "--root"];
-  // Stage the contract's positive list. The source tree is no longer a site.
-  const names = execFileSync("python", ["-c",
-    "from tests.site_contract import asset_paths; import sys; print(*sorted(asset_paths(sys.argv[1] == 'full')), sep='\\n')",
-    notes ? "full" : "offline",
-  ], { encoding: "utf8" });
-  const paths = assets(names);
+  // Astro reads data, never the browser controllers or the tool modules.
+  const scripts = Object.fromEntries(Object.entries(pages).map(([page, entry]) =>
+    [page, moduleGraph(web, entry)]
+  ));
+  mkdirSync(stage);
+  writeFileSync(`${stage}/scripts.json`, JSON.stringify(scripts));
+  writeFileSync(`${stage}/guides.json`, JSON.stringify(buildGuides()));
+
+  const paths = assetPaths(notes ? loadManifest() : undefined);
+  checkAssetPaths(paths);
   copyFiles(web, `${stage}/public`, paths);
   run("npm", "--offline", "--workspace", "site", "run", "build");
   checkInputs(output);
-  run("python", ...check, output);
+  run(process.execPath, "tools/node/site-contract.ts", ...source, "--root", output);
   compareAssets(web, output, paths);
   renameSync(output, target);
   console.log(`Verified ${target}`);

@@ -14,20 +14,23 @@ on:
       - "tsconfig.json"
       - "mise/tasks/setup"
       - "mise/tasks/build-site"
-      - "tests/site_contract.py"
-      - "tools/sync_web_modules.mjs"
+      - "mise/require-node-tools.sh"
+      - "tools/node/toml.ts"
+      - "tools/node/sync-web-modules.ts"
+      - "tools/node/site-contract.ts"
+      - "tools/node/site-html.ts"
       - "tools/sync_web_patches.py"
       - "docs/recovery.md"
       - "docs/how-the-radio-works.md"
       - "docs/how-we-studied-it.md"
-      - "tools/build_web_guides.mjs"
+      - "tools/node/build-web-guides.ts"
       - "CHANGELOG.md"
       - "changelog/**"
-      - "tools/changelog.py"
+      - "tools/node/changelog.ts"
       - "data/891flash-web.toml"
       - "data/patches-web.toml"
-      - "tools/fetch_web_flasher.py"
-      - "tools/build_changelog_index.py"
+      - "tools/node/fetch-web-flasher.ts"
+      - "tools/node/build-changelog-index.ts"
       - "mise.toml"
       - "mise.lock"
       - "mise/tasks/build-wasm"
@@ -48,6 +51,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      MISE_AUTO_INSTALL: "false"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -55,12 +60,13 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
-          install_args: node zig python bun
+          install_args: node zig
       - run: mise run setup
       - name: Verify the web bundle and read its patches revision
         id: patches
         run: |
-          python -c 'from tools.build_changelog_index import published_revision; print("revision=" + published_revision())' >> "$GITHUB_OUTPUT"
+          revision=$(mise run build-changelog-index --published-revision)
+          printf 'revision=%s\n' "$revision" >> "$GITHUB_OUTPUT"
       - name: Check out only the matching public patch notes
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -73,8 +79,6 @@ jobs:
             /CHANGELOG.md
             /changelog/
       - run: mise run build-site --force --published-patches patch-notes
-        env:
-          MISE_AUTO_INSTALL: "false"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

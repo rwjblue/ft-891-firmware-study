@@ -13,6 +13,8 @@ The [root package](../../package.json) owns the tools and the `site` workspace. 
 
 `test-node` first runs `test-site` to type-check the site, test staging and emit `site/.check` with WASM. It then type-checks and runs `tools/node/**/*.test.ts` directly on Node 24. Python and Bun supply comparison results. The full [offline check](../../CONTRIBUTING.md#setup) includes both suites. None of these tests installs packages.
 
+For the [website build](../../tests/site.md) alone, install `node zig` with mise and run the same `mise run setup`. Node generates the changelog, module graphs and guide articles, verifies the pinned writer and checks the emitted site. The build and `mise run test-site` need neither Python nor Bun. `mise run sim-web` still serves the built site with Python.
+
 With the pinned tools on `PATH` (or via `mise exec --`), run these from the root:
 
 - `npm run typecheck` checks both TypeScript projects without emitting JavaScript.
