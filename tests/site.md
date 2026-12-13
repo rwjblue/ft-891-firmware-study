@@ -1,8 +1,26 @@
 # Check a prepared site
 
-Run from the repo root with the [study tools](../CONTRIBUTING.md#setup), Bun and Node. `test-site` reads the named document root; it **doesn't** rebuild it, fetch assets or open a browser. Use the same checkout, revision and inputs for the reference and candidate. Regenerate after a rebase. Don't copy over an old output directory.
+Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages and `sim-web` still use `sim/web`. Keep both builds on the same checkout, revision and inputs. Regenerate after a rebase. Don't run concurrent builds in one checkout: they share the same generated inputs.
 
-## Offline
+## Parallel build
+
+```sh
+# Provision once per lockfile (network required). Not part of mise run check.
+npm --prefix site ci --ignore-scripts --no-audit --no-fund
+mise run test-site                         # offline, including TypeScript checks
+mise run build-site --force                # full, including public downloads
+python3 -m http.server 8893 --bind 127.0.0.1 --directory site/dist
+```
+
+The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the checked legacy manifest, not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro builds into `.stage/output`. Each unconverted page is copied there **after** rendering, without replacing existing files. Remove its line from `fallbacks` when adding a route under `site/src/pages/`. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
+
+`test-site` without arguments writes only the study index, ignores cached writer bytes and builds `site/.check`, **never** a publishable artifact. `build-site` uses a temporary sparse checkout of the pinned public notes (Git with `clone --revision`) and verified writer files, then produces `site/dist`. Pass `--published-patches "$notes"` to reuse the clean checkout below. `--force` rebuilds WASM and refreshes the writer. A bare npm build is only the intermediate Astro step. To roll back, stop running the parallel tasks and rebuild the legacy inputs. No deployment or preview setting needs to change.
+
+The `css-what` override in [package.json](../site/package.json) keeps Astro’s build-time SVG optimizer on the [patched parser](https://github.com/advisories/GHSA-4x64-245j-54h4). Recheck it when upgrading Astro/SVGO.
+
+## Offline legacy checks
+
+With `--root`, `test-site` only reads a prepared tree. It doesn't rebuild it, install dependencies, fetch assets or open a browser.
 
 ```sh
 mise run build-wasm
@@ -31,7 +49,18 @@ mise run build-changelog-index --published-patches "$notes"
 mise run test-site --root sim/web --published-patches "$notes"
 ```
 
-Repeat the last command with `--root` pointing at the second build, if any. Use `--manifest` to print the copied-file digests in path order for `diff`. The full pass requires both source revisions, verified writer metadata and all pinned files. Keep the notes checkout until both checks finish. Neither the source checkout nor the digest listing goes in the artifact.
+To compare the two builds with the same inputs:
+
+```sh
+mise run build-site --published-patches "$notes"
+manifests=$(mktemp -d)
+for root in sim/web site/dist; do
+  mise run test-site --root "$root" --published-patches "$notes" --manifest > "$manifests/${root##*/}.sha256"
+done
+diff -u "$manifests/web.sha256" "$manifests/dist.sha256"
+```
+
+`--manifest` prints the copied-file digests in path order. The full pass requires both source revisions, verified writer metadata and all pinned files. Keep the notes checkout until both checks finish. Neither the source checkout nor the digest listing goes in the artifact.
 
 ## Browser pass
 

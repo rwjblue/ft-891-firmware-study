@@ -1,5 +1,12 @@
 #!/usr/bin/env bash
-#MISE description="Check a prepared FT-891 site against the current routes, assets and build inputs"
-#MISE raw_args=true
+#MISE description="Build and check site/.check offline, or inspect a prepared root without rebuilding"
+#MISE env={ASTRO_TELEMETRY_DISABLED="1"}
+#USAGE flag "--root <dir>" help="Check this prepared document root only"
+#USAGE flag "--published-patches <dir>" help="Check full writer and two-source index against these pinned notes"
+#USAGE flag "--manifest" help="Print the prepared tree's asset digests"
 set -euo pipefail
-exec python -m tests.site_contract "$@"
+if [[ $# -gt 0 ]]; then
+  exec python -m tests.site_contract "$@"
+fi
+npm --prefix site test
+exec node site/build.ts --study-only
