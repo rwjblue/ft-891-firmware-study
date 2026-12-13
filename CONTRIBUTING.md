@@ -32,7 +32,7 @@ mise exec -- npm --prefix tools/node test
 mise exec -- node tools/node/sync-web-modules.ts --check
 ```
 
-Node runs `.ts` directly; the local compiler only type-checks. The tests compare every generated script block with the checked-in HTML. To repeat the full CI comparison, run the [offline parallel build](tests/site.md#parallel-build), then `mise exec -- node tools/node/compare-site-inputs.ts` to compare the rebuilt graphs with the data Bun supplied to Astro. Keep using `mise run sync-web-modules` for edits during this comparison.
+Node runs `.ts` directly; the local compiler only type-checks. The tests compare every generated script block with the checked-in HTML and exercise the guide renderer and site theme. To repeat the full CI comparison, run the [offline parallel build](tests/site.md#parallel-build), then `mise exec -- node tools/node/compare-site-inputs.ts`. This compares the graphs and guide articles with the data Bun supplied to Astro and checks the complete guide pages byte for byte in a temporary directory. Keep using `mise run sync-web-modules` and `mise run build-web-guides` for edits during this comparison.
 
 ## Mise tasks and environments
 

@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The site comparison checks that Node reproduces all three operator guides byte for byte, including recovery links and heading IDs."
+mods = []
