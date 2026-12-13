@@ -612,7 +612,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
 
 ## TX audio chain, CW keying, and DVS EMIFA NOR voice memory (`tx-cw-dvs.tsv`)
 
-During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) drives the TX baseband chain, CW keying envelope, and IF modulator directly at audio-block rate:
+During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handles the [second audio slot and fade](#executing-the-int5-tx-input-and-fade) before dispatching the IF modulator. DSP codes 2, 3, 7 and 8 bypass the TX baseband chain:
 
 - **TX baseband (`dsp_tx_baseband_run` `0x1180b8b0`, init `dsp_tx_baseband_init` `0x1180b840`):**
   1. **[DC blocker and four 32-sample biquads](#from-32-tx-samples-to-four)** produce two copies of every eighth output.
@@ -1004,6 +1004,53 @@ banks, all 12 block indices, and mute counts 0, 1, 31, 32, 33 and 65535:
 synthetic input words. No physical key input, real DMA, automatic bank
 switching or end-to-end CW waveform is implied.
 
+### Executing the INT5 TX input and fade
+
+**The two words in a DMA frame have separate mute controls.** The
+[probe](../tests/ghidra/C674xProbe.java) starts again at `0x11803d24`
+and follows the branch after IF staging. With TX inactive it stops at
+`0x11803fa0` without touching the second slot. With TX active it writes
+bit 27 to GPIO `CLR_DATA67` (`0x01e26094`), then reads all 32 second words
+at `RX + 8*i + 4`, even when the countdown muted the first slot. It reads
+frames 1, 0, 3, 2 and so on, but stores floats in frame order starting
+at `0x11825ea0`. Scaling and clipping match the first slot.
+
+The TX [switch](#executing-the-txrx-switch-check) sets a separate hold
+at `0x11825c90`. With that halfword set to 1, INT5 zeroes the block it
+just unpacked with 16 doubleword writes. It does not read the fade gain
+or index. A **falling GP0[9] edge** releases this hold and reloads the
+first-slot mute in the same block.
+
+The fade uses the [CW curve](#executing-the-cw-envelope) but not the CW
+interpolator. It multiplies each sample by the **previous** gain before
+loading the next table entry. Starting with zero gain (`0x11825c8c`) and
+index (`0x11825c92`), the first two multipliers are zero. Three blocks
+leave index 96 and the gain from entry 95. Sample 97 still uses that
+gain, then loads unity from entry 96 and advances the index to 97. The
+remaining 31 floats and the next block need no multiplication. In the
+supplied sequence, a rising key edge on the second fade block does not
+restart or reverse this fade.
+
+Only **after** the fade does INT5 read mode `0x51`. The four consecutive
+128-byte buffers have distinct roles at these calls:
+
+| DSP code | Action | A4, B4, A6 at the call |
+| --- | --- | --- |
+| 0, 1, 4, 5, 6, 9 | Call [TX baseband](#from-32-tx-samples-to-four) | `0x11825ea0`, `0x11825f20`, `0x11825fa0` |
+| 2, 3, 7, 8 | Skip baseband and zero the middle two buffers in alternating doublewords | No baseband call |
+| All ten | Call the [modulator](#executing-tx-modulator-dispatch) | `0x11825f20`, `0x11825fa0`, `0x11826020` |
+
+The [model](../tools/dsp_tx_input_model.py) checks every data access,
+call target, register triple and link. Per seed: 40 TX combinations
+(ten codes, two hold values, two supplied banks), two RX controls and
+two six-block sequences with shared state (codes 0 and 7). The latter
+start held, take the falling edge, then stay high for four blocks.
+Both seeds use synthetic input and the stock curve. The key helpers run;
+baseband and modulation return immediately in the disposable import. The
+probe stops before the CW envelope call at `0x118042e0`. Neither closing
+branch nor the RX decoder lookahead through `0x11803fd3` runs. This does
+not identify the physical input, measure timing or produce an RF waveform.
+
 ### Executing CW key transitions
 
 The [same probe](#executing-the-command-table-initializer) also executes
@@ -1105,8 +1152,9 @@ nested helper returns through `c6xabi_divf_soft`. At each expected call
 the probe checks the numerator and divisor and supplies single-precision
 `1/N` through a temporary return. It executes the stock float-to-integer
 conversion and checks the exact parameter writes. These checks do not
-establish the divider's own rounding, the separate pre-modulation fade,
-physical keying time or the RF waveform.
+establish the divider's own rounding, physical keying time or the RF
+waveform. The [INT5 input fade](#executing-the-int5-tx-input-and-fade)
+is a separate use of the same table.
 
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 

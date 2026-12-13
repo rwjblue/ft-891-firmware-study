@@ -167,6 +167,10 @@ public class C674xProbe extends GhidraScript {
             for (int mode = 0; mode < 10; mode++) basebandBlock(front, seed, mode, baseband);
         }
         Files.write(Path.of(args[21]), baseband.toByteArray());
+        var txInput = compileTxInput();
+        var txBlocks = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) executeTxInput(txInput, seed, txBlocks);
+        Files.write(Path.of(args[22]), txBlocks.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1259,8 +1263,8 @@ public class C674xProbe extends GhidraScript {
         return state;
     }
 
-    private void inputBlock(C6000PipelineCompiler.Result input, BytesPcodeExecutorState state,
-            int gpio, int block, int bank, ByteArrayOutputStream result) throws Exception {
+    private void prepareInput(BytesPcodeExecutorState state, int gpio, int block, int bank,
+            boolean secondSlot) {
         int source = 0x118260a0 + 512 * bank;
         state.setInt(toAddr(GPIO_INPUT), gpio);
         state.setShort(toAddr(SYNC + 16), (short)block);
@@ -1270,8 +1274,17 @@ public class C674xProbe extends GhidraScript {
         for (int i = 0; i < 32; i++) {
             int value = i == 0 ? -8388608 : i == 31 ? 8388607 : (i - 16) * 530001 + 37 * block + bank;
             state.setInt(toAddr(source + i * 8), value);
-            // Leave the other word of each pair uninitialized.
+            // The first-slot check deliberately leaves the other word uninitialized.
+            if (secondSlot) {
+                int tx = i == 0 ? 8388607 : i == 31 ? -8388608 : (i - 16) * 530001 + 123 + bank;
+                state.setInt(toAddr(source + i * 8 + 4), tx);
+            }
         }
+    }
+
+    private void inputBlock(C6000PipelineCompiler.Result input, BytesPcodeExecutorState state,
+            int gpio, int block, int bank, ByteArrayOutputStream result) throws Exception {
+        prepareInput(state, gpio, block, bank, false);
         var cpu = new InputCpu(state);
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(input.code()), library.getSymbols(cpu.getLanguage()));
@@ -1283,6 +1296,97 @@ public class C674xProbe extends GhidraScript {
             cpu.step(frame, library);
         }
         throw new IllegalStateException("INT5 did not finish input staging");
+    }
+
+    private static final int RX_PATH = 0x11803fa0, END_TX = 0x118042e0, MOD_RUN = 0x11815b94;
+
+    private C6000PipelineCompiler.Result compileTxInput() throws Exception {
+        var body = new AddressSet(toAddr(INPUT), toAddr(RX_PATH + 3));
+        body.add(toAddr(DOWN), toAddr(0x1180c23f));
+        body.add(toAddr(0x11804124), toAddr(END_TX + 3));
+        body.add(toAddr(0x1180462c), toAddr(0x11804633)); // fade reaches unity mid-block
+        var memory = currentProgram.getMemory();
+        var saved = new java.util.HashMap<Address, Integer>();
+        try {
+            // Both exits start fresh fetch packets. Never issue these graph-closing loops.
+            for (int end : new int[]{RX_PATH, END_TX}) {
+                var at = toAddr(end);
+                saved.put(at, memory.getInt(at));
+                saved.put(at.add(28), memory.getInt(at.add(28)));
+                memory.setInt(at.add(28), 0);
+                memory.setInt(at, (5 << 13) | 0x120);
+            }
+            var lookahead = new AddressSet(toAddr(RX_PATH + 4), toAddr(0x11803fd3));
+            return compileDispatch(INPUT, body, Set.of(BASEBAND, MOD_RUN), lookahead);
+        } finally {
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private void txInputBlock(C6000PipelineCompiler.Result run, BytesPcodeExecutorState state,
+            boolean tx, ByteArrayOutputStream result) throws Exception {
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 200000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == BASEBAND || pc == MOD_RUN) {
+                // Width zero: target, then the incoming A4, B4, A6 and return link.
+                for (int j = 0; j < 4; j++) cpu.events.write(pc >>> (8 * j));
+                cpu.events.write(0);
+                for (String reg : List.of("A4", "B4", "A6", "B3")) {
+                    cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+                }
+            }
+            if (pc == RX_PATH || pc == END_TX) {
+                if (tx != (pc == END_TX) ||
+                    (tx && state.inspectInt(currentProgram.getRegister("A4").getAddress()) != 0x11826020) ||
+                    state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+                    throw new IllegalStateException("Unexpected INT5 audio dispatch");
+                }
+                cpu.events.writeTo(result);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Incomplete INT5 TX window");
+    }
+
+    private void executeTxInput(C6000PipelineCompiler.Result run, int seed,
+            ByteArrayOutputStream result) throws Exception {
+        for (int bank : new int[]{0, 1}) {
+            for (int held : new int[]{0, 1}) {
+                for (int mode = 0; mode < 10; mode++) {
+                    var state = inputState(seed, 1, bank * 480, 99, 4);
+                    state.setShort(toAddr(TX_ACTIVE), (short)1);
+                    state.setShort(toAddr(0x118320ae), (short)mode);
+                    state.setInt(toAddr(SYNC + 4), Float.floatToRawIntBits(1f));
+                    state.setShort(toAddr(SYNC + 8), (short)held);
+                    prepareInput(state, 512, mode, bank, true);
+                    txInputBlock(run, state, true, result);
+                }
+            }
+            var rx = inputState(seed, 1, 0, 99, 4);
+            rx.setShort(toAddr(TX_ACTIVE), (short)0);
+            prepareInput(rx, 512, 11, bank, false);
+            txInputBlock(run, rx, false, result);
+        }
+        // Start with the TX-switch latch set. A falling key edge releases it;
+        // preserve the stock index, gain, key and mute writes across the fade.
+        for (int mode : new int[]{0, 7}) {
+            var state = inputState(seed, 1, 480, 99, 4);
+            state.setShort(toAddr(TX_ACTIVE), (short)1);
+            state.setShort(toAddr(0x118320ae), (short)mode);
+            state.setInt(toAddr(SYNC + 4), 0);
+            state.setShort(toAddr(SYNC + 8), (short)1);
+            state.setShort(toAddr(SYNC + 10), (short)0);
+            state.setInt(toAddr(0x11835ec4), 0x11831aa0);
+            loadCoefficients(state, 0x11831aa0, 396, 0x118199d8);
+            for (int block = 0; block < 6; block++) {
+                prepareInput(state, block == 1 ? 0 : 512, block, block & 1, true);
+                txInputBlock(run, state, true, result);
+            }
+        }
     }
 
     private void executeInput(C6000PipelineCompiler.Result input, int seed, ByteArrayOutputStream result)
