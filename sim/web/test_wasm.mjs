@@ -99,9 +99,11 @@ import {
   classifySelectedMods,
   clearUncertainWrite,
   computeFlashingPlan,
+  computeJourneyStages,
   boardSetup,
   setupCatState,
   describeBoardTransition,
+  describeTransitionSteps,
   dryRunContinuation,
   formatExpectedDigest,
   groupFlashModsByEvidence,
@@ -2189,12 +2191,15 @@ async function testFlashUiGateAndHelpers() {
   install.boardWriteStatus.panel = { status: "flashed", sha256: "p", required: true, readback: false };
   install.lastCompletedBoard = "panel";
   const finalBoard = flashResult(install, []);
+  assert.equal(finalBoard.allDone, true);
   assert.match(finalBoard.title, /PANEL programmed · checksum matched.*2 of 2/);
   assert.match(finalBoard.checks, /No byte readback/);
   install.boardWriteStatus.panel.readback = true;
   assert.match(flashResult(install, []).checks, /Map and checksum.*393,216/);
   install.boardWriteStatus.panel.readback = false;
   const onlyPanel = flashResult({ ...install, boardWriteStatus: { panel: install.boardWriteStatus.panel } }, pairedPlan.requiredBoards);
+  assert.equal(onlyPanel.allDone, false);
+  assert.equal(onlyPanel.next, undefined);
   assert.match(onlyPanel.title, /1 of 2/);
   assert.match(onlyPanel.action, /MAIN wasn’t verified.*leave MAIN installed/);
   assert.doesNotMatch(onlyPanel.action, /All required|Select MAIN|needs to be flashed/);
@@ -2245,6 +2250,75 @@ async function testFlashUiGateAndHelpers() {
   assert.doesNotMatch(panelDone, /Select MAIN|plan complete/i);
   assert.match(describeBoardTransition("panel", null, true), /Check versions in Menu/);
   assert.match(describeBoardTransition("main", null, true), /PGM switch back RIGHT/i);
+
+  // Ordered physical transition steps and end-to-end journey roadmap
+  const mainToPanelSteps = describeTransitionSteps("main", "panel", false);
+  assert.equal(mainToPanelSteps.length, 3);
+  assert.match(mainToPanelSteps[1], /PGM switch back RIGHT/i);
+  assert.match(mainToPanelSteps[2], /BAND \+ FAST \+ PWR/);
+  assert.deepEqual(describeTransitionSteps("panel", "main", false), []);
+  const allDoneSteps = describeTransitionSteps("panel", null, true, "0CC-000QW3");
+  assert.equal(allDoneSteps.length, 4);
+  assert.match(allDoneSteps[3], /Menu 18-01 MAIN.*0CC-000QW3/);
+  const panelOnlyDoneSteps = describeTransitionSteps("panel", null, true, "");
+  assert.match(panelOnlyDoneSteps[3], /Menu 18-01 through 18-03/);
+  assert.doesNotMatch(panelOnlyDoneSteps[3], /build code/);
+
+  // Completed stock restore drops out of plan.requiredBoards, but journey stays complete
+  const journeyStockRestoreDone = computeJourneyStages({
+    plan: { requiredBoards: [] },
+    stockLoaded: { main: true, panel: true },
+    catVerified: true,
+    boardWriteStatus: {
+      main: { status: "flashed", required: true, sha256: "aaaa" },
+      panel: { status: "flashed", required: true, sha256: "bbbb" },
+    },
+    prepared: { boards: { main: { sha256: "aaaa" }, panel: { sha256: "bbbb" } } },
+    activeTarget: "panel",
+  });
+  assert.equal(journeyStockRestoreDone.allBoardsFlashed, true);
+  assert.equal(journeyStockRestoreDone.stages.find(s => s.id === "board-main").status, "done");
+  assert.equal(journeyStockRestoreDone.stages.find(s => s.id === "board-panel").status, "done");
+  assert.equal(journeyStockRestoreDone.stages.find(s => s.id === "verify").status, "current");
+  assert.match(journeyStockRestoreDone.summary, /All required boards flashed/);
+
+  const journeyEmpty = computeJourneyStages({
+    plan: { requiredBoards: ["main", "panel"] },
+    stockLoaded: { main: false, panel: false },
+  });
+  assert.equal(journeyEmpty.stages.length, 5);
+  assert.equal(journeyEmpty.stages[0].status, "current");
+  assert.equal(journeyEmpty.allStockLoaded, false);
+  assert.match(journeyEmpty.summary, /Step 1: Load/);
+
+  const journeyAfterMain = computeJourneyStages({
+    plan: { requiredBoards: ["main", "panel"] },
+    stockLoaded: { main: true, panel: true },
+    catVerified: true,
+    hasBackup: true,
+    boardWriteStatus: { main: { status: "flashed", sha256: "aaaa" }, panel: null },
+    prepared: { boards: { main: { sha256: "aaaa" }, panel: { sha256: "bbbb" } } },
+    activeTarget: "panel",
+  });
+  assert.equal(journeyAfterMain.stages.find(s => s.id === "board-main").status, "done");
+  assert.equal(journeyAfterMain.stages.find(s => s.id === "board-panel").status, "current");
+  assert.equal(journeyAfterMain.allBoardsFlashed, false);
+  assert.match(journeyAfterMain.summary, /Ready to flash PANEL \(board 2 of 2\)/);
+
+  const journeyAllDone = computeJourneyStages({
+    plan: { requiredBoards: ["main", "panel"] },
+    stockLoaded: { main: true, panel: true },
+    catVerified: true,
+    boardWriteStatus: {
+      main: { status: "flashed", sha256: "aaaa" },
+      panel: { status: "flashed", sha256: "bbbb" },
+    },
+    prepared: { boards: { main: { sha256: "aaaa" }, panel: { sha256: "bbbb" } } },
+    activeTarget: "panel",
+  });
+  assert.equal(journeyAllDone.allBoardsFlashed, true);
+  assert.equal(journeyAllDone.stages.find(s => s.id === "verify").status, "current");
+  assert.match(journeyAllDone.summary, /All required boards flashed/);
 
   // Per-board completion status stays bound to the exact transferred image SHA-256
   assert.equal(resolveBoardRunStatus({ status: "flashed", sha256: "aaaa" }, "aaaa"), "flashed");

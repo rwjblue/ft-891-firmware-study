@@ -465,6 +465,7 @@ export function flashResult(state, requiredBoards, uncertain) {
   const transition = describeBoardTransition(board, next, !next);
   return {
     board, transition, next: backToMain ? undefined : next,
+    allDone: !next,
     title: board === "panel" && !verified ? `PANEL programmed · checksum matched${count}`
       : `✓ ${board.toUpperCase()} flashed${verified ? " and verified" : ""}${count}`,
     checks: board === "panel" ? (verified ? "Map and checksum matched. All 393,216 bytes matched on readback."
@@ -476,6 +477,157 @@ export function flashResult(state, requiredBoards, uncertain) {
       : required.length ? "All required boards flashed." : "No other boards required.",
     exit: next ? "" : transition,
   };
+}
+
+export function describeTransitionSteps(prevBoard, nextBoard, allDone = false, buildCode = "") {
+  if (allDone) {
+    return [
+      prevBoard === "main"
+        ? "Turn off the external supply, unplug DC, and move the rear PGM switch back RIGHT (normal)."
+        : "Turn off the radio and external supply, and unplug DC.",
+      "With power off, confirm rear PGM is RIGHT and reconnect your antenna or dummy load.",
+      "Reconnect DC, turn on the supply, and hold PWR/LOCK to boot into normal RX.",
+      buildCode
+        ? `Hold [F] to open Menu 18-01 MAIN and confirm build code ${buildCode}.`
+        : "Hold [F] to check firmware versions in Menu 18-01 through 18-03.",
+    ];
+  }
+  if (!nextBoard || (prevBoard === "panel" && nextBoard === "main")) return [];
+  const steps = [
+    prevBoard === "main"
+      ? "Turn off the external power supply and unplug DC."
+      : "Turn off the radio and external power supply, and unplug DC.",
+  ];
+  if (prevBoard === "main") {
+    steps.push("Move the rear PGM switch back RIGHT (normal position).");
+  }
+  if (nextBoard === "panel") {
+    steps.push("Click Continue to PANEL below — PANEL uses BAND + FAST + PWR instead of PGM LEFT.");
+  } else if (nextBoard === "dsp") {
+    steps.push("Click Continue to DSP below — DSP enters write mode via F + C + PWR.");
+  } else {
+    steps.push(`Click Continue to ${nextBoard.toUpperCase()} below to view its entry steps.`);
+  }
+  return steps;
+}
+
+const BOARD_STAGE_HINTS = Object.freeze({
+  main: "Rear PGM LEFT",
+  panel: "BAND + FAST + PWR",
+  dsp: "F + C + PWR",
+});
+
+/**
+ * Pure end-to-end journey roadmap model for the Web Flasher top stepper.
+ * Dynamically adapts to the exact required boards in the current flashing plan.
+ */
+export function computeJourneyStages({
+  plan = { requiredBoards: [], steps: [] },
+  stockLoaded = {},
+  catVerified = false,
+  hasBackup = false,
+  boardWriteStatus = {},
+  boardDryRunStatus = {},
+  prepared = null,
+  activeTarget = "main",
+} = {}) {
+  const planBoards = Array.isArray(plan?.requiredBoards) ? plan.requiredBoards : [];
+  const writeDone = (b) =>
+    resolveBoardRunStatus(boardWriteStatus[b], prepared?.boards?.[b]?.sha256 || "") === "flashed";
+  const dryDone = (b) =>
+    resolveBoardRunStatus(boardDryRunStatus[b], prepared?.boards?.[b]?.sha256 || "") === "dry-run";
+  // Preserve boards that were required when written (e.g. Stock Only restores
+  // drop out of the recomputed plan once restored, just like flashResult()).
+  const requiredBoards = BOARD_ORDER.filter(
+    (b) => planBoards.includes(b) || (boardWriteStatus[b]?.required && writeDone(b))
+  );
+  const neededStock = requiredBoards.length ? requiredBoards : ["main", "panel"];
+  const allStockLoaded = neededStock.every((b) => Boolean(stockLoaded[b]));
+  const allBoardsFlashed = requiredBoards.length > 0 && requiredBoards.every(writeDone);
+  const firstPendingBoard = requiredBoards.find((b) => !writeDone(b)) || "";
+
+  const stages = [];
+  let num = 1;
+  stages.push({
+    id: "firmware",
+    num: num++,
+    title: "Stock Firmware",
+    hint: "Dec 2022 ZIP",
+    status: allStockLoaded ? "done" : "current",
+    badge: allStockLoaded ? "Loaded ✓" : "Step 1",
+    scrollTarget: "fw-card",
+  });
+  stages.push({
+    id: "backup",
+    num: num++,
+    title: "Backup & CAT",
+    hint: "PGM RIGHT · normal",
+    status: hasBackup ? "done" : catVerified ? "done" : allStockLoaded && !allBoardsFlashed ? "current" : "pending",
+    badge: hasBackup ? "2-Pass ✓" : catVerified ? "CAT ✓" : "Step 2",
+    scrollTarget: "fram-backup-card",
+  });
+
+  if (requiredBoards.length === 0) {
+    stages.push({
+      id: "boards-none",
+      num: num++,
+      title: "Flash Boards",
+      hint: "Up to date",
+      status: "done",
+      badge: "0 needed",
+      scrollTarget: "connect-card",
+    });
+  } else {
+    for (const board of requiredBoards) {
+      const done = writeDone(board);
+      const dry = dryDone(board);
+      const isNext = allStockLoaded && !done && (board === firstPendingBoard || board === activeTarget);
+      stages.push({
+        id: `board-${board}`,
+        board,
+        num: num++,
+        title: `Flash ${board.toUpperCase()}`,
+        hint: BOARD_STAGE_HINTS[board] || "",
+        status: done ? "done" : isNext ? "current" : "pending",
+        dryRun: !done && dry,
+        badge: done ? "Flashed ✓" : dry ? "Dry Run ✓" : board === activeTarget ? "Selected" : "Next",
+        scrollTarget: "connect-card",
+      });
+    }
+  }
+
+  stages.push({
+    id: "verify",
+    num: num++,
+    title: "Boot & Verify",
+    hint: "PGM RIGHT · Menu 18-01",
+    status: allBoardsFlashed ? "current" : "pending",
+    badge: allBoardsFlashed ? "Ready" : "Final",
+    scrollTarget: "connect-card",
+  });
+
+  let summary = "";
+  if (!allStockLoaded) {
+    summary = "Step 1: Load Yaesu’s December 2022 ZIP below to prepare your firmware images.";
+  } else if (requiredBoards.length === 0) {
+    summary = "Your selection requires no board writes — pick mods above or switch to Stock Only to restore.";
+  } else if (allBoardsFlashed) {
+    summary = "All required boards flashed — turn power off, confirm rear PGM is RIGHT, boot normally, and check Menu 18-01.";
+  } else if (!catVerified && !hasBackup) {
+    const seq = requiredBoards.map((b) => b.toUpperCase()).join(" → ");
+    summary = `Next: Back up FRAM & check CAT in normal mode (or jump straight to Step 3 to flash ${seq}).`;
+  } else {
+    const idx = requiredBoards.indexOf(firstPendingBoard) + 1;
+    summary =
+      `Ready to flash ${firstPendingBoard.toUpperCase()} (board ${idx} of ${requiredBoards.length})` +
+      (firstPendingBoard === "main"
+        ? " — flip rear PGM LEFT, apply DC power, and run Dry Run or Live Flash."
+        : firstPendingBoard === "panel"
+          ? " — confirm rear PGM is RIGHT, hold BAND + FAST + PWR until the orange LED lights, then flash."
+          : " — follow the DSP entry steps below.");
+  }
+
+  return { stages, summary, allStockLoaded, allBoardsFlashed, firstPendingBoard };
 }
 
 export function dryRunContinuation(target) {
@@ -1591,6 +1743,90 @@ function initFlashUi() {
     });
   }
 
+  function renderJourneyRoadmap(plan = state.lastPlan || currentFlashingPlan()) {
+    const journey = computeJourneyStages({
+      plan,
+      stockLoaded: {
+        main: Boolean(state.stockMain),
+        panel: Boolean(state.stockPanel),
+        dsp: Boolean(state.stockDsp),
+      },
+      catVerified: catVerified(),
+      hasBackup: Boolean(state.selectedBackup?.bytes && state.selectedBackup?.pass2Bytes),
+      boardWriteStatus: state.boardWriteStatus,
+      boardDryRunStatus: state.boardDryRunStatus,
+      prepared: state.prepared,
+      activeTarget: state.target,
+    });
+
+    $("flash-journey-summary").textContent = journey.summary;
+    const rail = $("flash-journey-rail");
+    rail.replaceChildren();
+    for (const stage of journey.stages) {
+      const li = document.createElement("li");
+      li.className = `flash-journey-item is-${stage.status}` + (stage.dryRun ? " is-dry" : "");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "flash-journey-node";
+      btn.disabled = Boolean(state.activeOp);
+      if (stage.status === "current") btn.setAttribute("aria-current", "step");
+
+      const top = document.createElement("span");
+      top.className = "flash-journey-node-top";
+      const numEl = document.createElement("span");
+      numEl.className = "flash-journey-num mono";
+      numEl.textContent = stage.status === "done" ? "✓" : String(stage.num);
+      const badgeEl = document.createElement("span");
+      badgeEl.className = "flash-journey-badge";
+      badgeEl.textContent = stage.badge;
+      top.append(numEl, badgeEl);
+
+      const titleEl = document.createElement("strong");
+      titleEl.className = "flash-journey-title";
+      titleEl.textContent = stage.title;
+
+      const hintEl = document.createElement("span");
+      hintEl.className = "flash-journey-hint mono";
+      hintEl.textContent = stage.hint;
+
+      btn.append(top, titleEl, hintEl);
+      btn.addEventListener("click", () => {
+        if (state.activeOp) return;
+        if (stage.board && stage.board !== state.target) {
+          state.writeIntent = null;
+          state.target = stage.board;
+          state.manualTargetOverride = true;
+          renderPreparedArtifact();
+        }
+        const el = $(stage.scrollTarget);
+        el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      });
+      li.appendChild(btn);
+      rail.appendChild(li);
+    }
+
+    // Step 1 continuation cue
+    $("step1-next-bar").classList.toggle("hidden", !journey.allStockLoaded);
+
+    // Step 2 continuation cue
+    const showStep2Next =
+      journey.allStockLoaded &&
+      !journey.allBoardsFlashed &&
+      plan.requiredBoards.length > 0 &&
+      (catVerified() || Boolean(state.selectedBackup?.bytes));
+    $("step2-next-bar").classList.toggle("hidden", !showStep2Next);
+    if (showStep2Next) {
+      const nextBoard = journey.firstPendingBoard || plan.requiredBoards[0];
+      const seq = plan.requiredBoards.map((b) => b.toUpperCase()).join(" → ");
+      $("step2-next-msg").textContent =
+        plan.requiredBoards.length > 1
+          ? `Ready for Step 3: flash ${seq} one board at a time.`
+          : `Ready for Step 3: flash ${nextBoard.toUpperCase()}.`;
+      $("btn-step2-next").textContent = `Continue to Step 3 — Flash ${nextBoard.toUpperCase()} ↓`;
+      $("btn-step2-next").dataset.nextBoard = nextBoard;
+    }
+  }
+
   function renderFlashingPlan() {
     const plan = currentFlashingPlan();
     state.lastPlan = plan;
@@ -1665,25 +1901,79 @@ function initFlashUi() {
       $(`plan-reason-${t}`).textContent = step.reason;
     }
 
+    // Active board orientation strip inside Step 3
+    const activePlanStep = plan.steps.find((s) => s.board === state.target);
+    const stageKicker = $("flash-stage-kicker");
+    const stageDesc = $("flash-stage-desc");
+    if (activePlanStep?.required) {
+      stageKicker.textContent = `Board ${activePlanStep.stepIndex} of ${totalReq} · ${state.target.toUpperCase()}`;
+      stageDesc.textContent =
+        state.target === "main"
+          ? "Flip rear PGM switch LEFT, then apply external DC power (no front-panel keys)."
+          : state.target === "panel"
+            ? "Confirm rear PGM switch is RIGHT, then hold BAND + FAST + PWR/LOCK until the orange LED lights."
+            : "Confirm rear PGM switch is RIGHT, then hold F + C + PWR/LOCK until the LCD shows DSP WRITE MODE.";
+    } else {
+      stageKicker.textContent = `Optional · ${state.target.toUpperCase()}`;
+      stageDesc.textContent = activePlanStep
+        ? `${activePlanStep.reason}. Select a required board above unless you specifically want to flash ${state.target.toUpperCase()}.`
+        : "";
+    }
+
     const banner = $("flash-transition-banner");
     const msgEl = $("flash-transition-msg");
     const result = flashResult(state, plan.requiredBoards, readUncertainWrite());
     if (!result && !state.activeOp && !$("flash-result").classList.contains("hidden")) {
       setProgress(0, "Idle");
     }
-    $("flash-result").classList.toggle("hidden", !result);
+    const resultEl = $("flash-result");
+    resultEl.classList.toggle("hidden", !result);
+    resultEl.classList.toggle("flash-result-handoff", Boolean(result?.next));
+    resultEl.classList.toggle("flash-result-complete", Boolean(result?.allDone));
     const nextBtn = $("btn-next-board");
+    const stepsEl = $("result-transition-steps");
+    const completeLinksEl = $("result-complete-links");
     nextBtn.classList.add("hidden");
     delete nextBtn.dataset.nextBoard;
+    stepsEl.classList.add("hidden");
+    stepsEl.replaceChildren();
+    completeLinksEl.classList.add("hidden");
     if (result) {
       $("result-title").textContent = result.title;
       $("result-checks").textContent = result.checks;
       $("result-action").textContent = result.action;
       $("result-exit").textContent = result.exit;
+      const embeddedMainCode =
+        state.prepared?.boards?.main?.embeddedBuildVersion?.code || "";
+      const tSteps = describeTransitionSteps(
+        result.board,
+        result.next || null,
+        Boolean(result.allDone),
+        embeddedMainCode
+      );
+      if (tSteps.length > 0) {
+        for (const stepText of tSteps) {
+          const li = document.createElement("li");
+          li.textContent = stepText;
+          stepsEl.appendChild(li);
+        }
+        stepsEl.classList.remove("hidden");
+      }
       if (result.next) {
-        nextBtn.textContent = `Show ${result.next.toUpperCase()} setup ↑`;
+        const nextIdx = plan.requiredBoards.indexOf(result.next) + 1;
+        nextBtn.textContent =
+          nextIdx > 0
+            ? `Continue to ${result.next.toUpperCase()} (${nextIdx} of ${totalReq}) →`
+            : `Continue to ${result.next.toUpperCase()} →`;
         nextBtn.dataset.nextBoard = result.next;
         nextBtn.classList.remove("hidden");
+      } else if (result.allDone) {
+        const manualUrl = `${buildContextualModsHref()}#controls-guide`;
+        $("result-link-manual").href = manualUrl;
+        $("result-link-decoder").href = decoderHref({
+          code: state.buildInfo?.extendedCode || state.buildInfo?.code,
+        });
+        completeLinksEl.classList.remove("hidden");
       }
       msgEl.textContent = result.transition;
       banner.classList.remove("hidden");
@@ -1703,6 +1993,8 @@ function initFlashUi() {
     } else {
       banner.classList.add("hidden");
     }
+
+    renderJourneyRoadmap(plan);
 
     const activeStep = plan.steps.find((s) => s.board === state.target);
     const skipNote =
@@ -2227,10 +2519,12 @@ function initFlashUi() {
       badge.title = "Capture a verified 2-pass read-only radio backup before your first flash";
       badge.className = "fw-pill";
       renderBundleSummaryHint();
+      renderJourneyRoadmap();
       return;
     }
     const sel = state.selectedBackup;
     renderBundleSummaryHint();
+    renderJourneyRoadmap();
     if (sel && sel.pass2Bytes) {
       badge.textContent = sel.sessionOnly ? "Captured (Download Now!)" : "2-Pass Ready ✓";
       badge.title = `Selected 2-pass backup (${sel.sha256.slice(0, 12)}…)`;
@@ -2359,6 +2653,7 @@ function initFlashUi() {
     $("btn-fram-verify").textContent = "Connect & Verify";
     $("cat-verification").textContent = message;
     updateActionControls();
+    renderJourneyRoadmap();
   }
 
   async function verifyBackupPort() {
@@ -2380,6 +2675,7 @@ function initFlashUi() {
       }
       state.verifiedCat = { port, baud };
       $("cat-verification").textContent = "FT-891 connected on Enhanced CAT. Keep the radio idle during backup.";
+      renderJourneyRoadmap();
     } catch (err) {
       $("cat-verification").textContent = err.name === "NotFoundError"
         ? "No port selected. Choose the Enhanced USB port."
@@ -3149,6 +3445,26 @@ function initFlashUi() {
     guide.scrollIntoView({ block: "start", behavior: "instant" });
   }
   $("dry-show-setup").addEventListener("click", showSetup);
+  $("dry-focus-toggle").addEventListener("click", () => {
+    if (state.activeOp || readUncertainWrite()) return;
+    const toggle = $("chk-dry-run");
+    toggle.focus({ preventScroll: true });
+    $("flash-safety").scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  $("btn-step1-next").addEventListener("click", () => {
+    $("fram-backup-card")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  });
+  $("btn-step2-next").addEventListener("click", () => {
+    if (state.activeOp) return;
+    const next = $("btn-step2-next").dataset.nextBoard;
+    if (next && BOARD_ORDER.includes(next) && state.target !== next) {
+      state.writeIntent = null;
+      state.target = next;
+      state.manualTargetOverride = true;
+      renderPreparedArtifact();
+    }
+    $("connect-card")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  });
   $("chk-skip-cat").addEventListener("change", ({ target }) => {
     if (target.disabled || state.activeOp) return;
     // Changing the CAT choice never supplies or retains erase confirmation.

@@ -46,7 +46,11 @@
     webm: ["video/webm"], mp4: ["video/mp4"], jpg: ["image/jpeg"],
     svg: ["image/svg+xml"], png: ["image/png"],
   };
-  const probes = new Set(["", "favicon.svg", "og-card.png", ...media, ...Object.keys(routes)]);
+  const ogCards = [
+    "og-card.png", "og-mods.png", "og-simulator.png", "og-flash.png",
+    "og-decoder.png", "og-recovery.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png",
+  ];
+  const probes = new Set(["", "favicon.svg", ...ogCards, ...media, ...Object.keys(routes)]);
   const checkType = async name => {
     const response = await fetch(`./${name}`, { method: "HEAD", redirect: "error" });
     const type = response.headers.get("Content-Type")?.split(";")[0];

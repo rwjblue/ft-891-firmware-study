@@ -64,6 +64,15 @@ const page = {
       </div>
 
       <div class="flash-section">
+        <!-- Guided End-to-End Journey Stepper -->
+        <nav id="flash-journey" class="panel flash-journey" aria-label="Flashing walkthrough">
+          <div class="flash-journey-head">
+            <span class="flash-journey-kicker">End-to-end walkthrough</span>
+            <span id="flash-journey-summary" class="small muted" role="status"></span>
+          </div>
+          <ol id="flash-journey-rail" class="flash-journey-rail"></ol>
+        </nav>
+
         <!-- Review catalog choices before loading firmware. -->
         <section id="mods-card" class="panel flash-section">
           <div class="flash-section-head">
@@ -160,6 +169,12 @@ const page = {
           </div>
           <div id="fw-storage" class="small muted" role="status"></div>
           <div id="fw-error" class="flash-alert flash-alert-danger hidden" role="alert"></div>
+          <div id="step1-next-bar" class="flash-next-bar hidden">
+            <span class="small flash-ok-text">✓ Required stock firmware loaded.</span>
+            <button type="button" id="btn-step1-next" class="btn btn-secondary btn-sm">
+              Next: Step 2 — Back up &amp; verify CAT ↓
+            </button>
+          </div>
         </section>
 
         <Backup />

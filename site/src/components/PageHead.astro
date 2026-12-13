@@ -1,25 +1,36 @@
 ---
-import type { Page } from "../lib/pages";
+import { ogImagePath, type Page } from "../lib/pages";
 
 interface Props { page: Page }
 const { page } = Astro.props;
 const canonical = new URL(page.slug === "index" ? "/" : `/${page.slug}.html`, Astro.site);
-const image = new URL("/og-card.png", Astro.site);
-const alt = page.guide ? undefined : page.imageAlt ??
+const image = new URL(page.ogImage ?? ogImagePath(page.slug), Astro.site);
+const alt = page.imageAlt ??
   "FT-891 Open Firmware — open-source Yaesu FT-891 mods and live WebAssembly browser simulator";
 ---
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>{page.title} — FT-891 Open Firmware</title>
-{!page.guide && <meta name="description" content={page.description} />}
+<meta name="description" content={page.description} />
 <link rel="canonical" href={canonical} />
 <link rel="icon" type={page.guide ? undefined : "image/svg+xml"} href="./favicon.svg" />
-{!page.guide && (
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="FT-891 Open Firmware" />
+<meta property="og:title" content={page.socialTitle} />
+<meta property="og:description" content={page.socialDescription} />
+{page.guide && (
   <>
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="FT-891 Open Firmware" />
-    <meta property="og:title" content={page.socialTitle} />
-    <meta property="og:description" content={page.socialDescription} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={page.socialTitle} />
+    <meta name="twitter:description" content={page.socialDescription} />
+    <meta name="twitter:image" content={image} />
+    <meta name="twitter:image:alt" content={alt} />
   </>
 )}
 <meta name="color-scheme" content="light dark" />

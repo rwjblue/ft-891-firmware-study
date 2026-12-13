@@ -47,6 +47,12 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     </button>
   </div>
 
+  <!-- Active Board Orientation Strip -->
+  <div id="flash-stage-banner" class="flash-stage-banner">
+    <span id="flash-stage-kicker" class="flash-stage-kicker mono"></span>
+    <span id="flash-stage-desc" class="small"></span>
+  </div>
+
   <!-- Transition / Next-Board Guidance -->
   <div id="flash-transition-banner" role="status" class="flash-alert flash-alert-info flash-transition-banner hidden">
     <div id="flash-transition-msg"></div>
@@ -183,13 +189,23 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <h3 id="result-title"></h3>
     <div id="result-checks"></div>
     <strong id="result-action"></strong>
+    <ol id="result-transition-steps" class="flash-transition-steps hidden"></ol>
     <div id="result-exit"></div>
-    <button type="button" id="btn-next-board" class="btn btn-primary btn-sm hidden"></button>
+    <div class="flash-result-actions">
+      <button type="button" id="btn-next-board" class="btn btn-primary btn-sm hidden"></button>
+      <div id="result-complete-links" class="flash-result-links hidden">
+        <a id="result-link-manual" href="./mods.html#controls-guide" class="btn btn-primary btn-sm">Open Operator Manual →</a>
+        <a id="result-link-decoder" href="./decoder.html" class="btn btn-secondary btn-sm">Check in Version Decoder →</a>
+      </div>
+    </div>
   </section>
   <div id="dry-next" class="flash-alert flash-alert-info hidden" role="status">
     <strong>Dry run passed (no firmware written).</strong>
     <span id="dry-next-message"></span>
-    <button type="button" id="dry-show-setup" class="btn btn-secondary btn-sm">Review setup ↑</button>
+    <div class="flash-dry-actions">
+      <button type="button" id="dry-focus-toggle" class="btn btn-primary btn-sm">Go to Dry Run toggle ↑</button>
+      <button type="button" id="dry-show-setup" class="btn btn-secondary btn-sm">Review setup ↑</button>
+    </div>
   </div>
   <details class="small hidden" id="panel-map">
     <summary>Read-only PANEL map diagnostic</summary>

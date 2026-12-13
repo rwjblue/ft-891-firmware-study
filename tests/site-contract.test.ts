@@ -40,26 +40,39 @@ test("HTML must be explicitly closed with one HTML5 declaration and unique attri
   }
 });
 
-test("each application page has one icon and unambiguous social metadata", () => {
+test("each page has one icon and unique, unambiguous social metadata", () => {
   // A lookup by name alone would hide an earlier, conflicting card or icon.
-  for (const page of ["index", "mods", "simulator", "flash", "decoder"]) {
+  const site = "https://ft891.n1rwj.com/";
+  const expectedImages: Record<string, string> = {
+    index: `${site}og-card.png`,
+    mods: `${site}og-mods.png`,
+    simulator: `${site}og-simulator.png`,
+    flash: `${site}og-flash.png`,
+    decoder: `${site}og-decoder.png`,
+    recovery: `${site}og-recovery.png`,
+    "how-the-radio-works": `${site}og-how-the-radio-works.png`,
+    "how-we-studied-it": `${site}og-how-we-studied-it.png`,
+  };
+  const seenImages = new Set<string>();
+  for (const [page, expectedImage] of Object.entries(expectedImages)) {
     const html = readFileSync(join(import.meta.dirname, `../site/.check/${page}.html`), "utf8");
     const head = parsePage(page, html).children.find(el => el.tag === "head");
     assert(head);
-    const site = "https://ft891.n1rwj.com/";
     for (const [tag, key, name, attr, value] of [
       ["link", "rel", "icon", "href", "./favicon.svg"],
       ["meta", "property", "og:url", "content", page === "index" ? site : `${site}${page}.html`],
-      ["meta", "property", "og:image", "content", `${site}og-card.png`],
+      ["meta", "property", "og:image", "content", expectedImage],
       ["meta", "name", "twitter:card", "content", "summary_large_image"],
-      ["meta", "name", "twitter:image", "content", `${site}og-card.png`],
+      ["meta", "name", "twitter:image", "content", expectedImage],
     ] as const) {
       assert.deepEqual(
         head.children.filter(el => el.tag === tag && el.attrs[key] === name).map(el => el.attrs[attr]),
         [value], `${page}: ${name}`,
       );
     }
+    seenImages.add(expectedImage);
   }
+  assert.equal(seenImages.size, 8);
 });
 
 test("writer requires exact remote metadata and matching bytes", t => {
@@ -99,16 +112,18 @@ test("check a prepared offline site without touching the served HTML, index or w
     "app.js", "build_id.js", "build_wasm.sh", "catalog.js", "controls_meta.js", "decoder.js", "decoder_changes.js",
     "demo-walkthrough-poster.jpg", "demo-walkthrough.mp4", "demo-walkthrough.webm", "favicon.svg", "flash_ui.js",
     "fram_backup.js", "ft891sim.wasm", "fw_cache.js", "home.js", "mod_previews.js", "mods.js", "og-card.png",
+    "og-decoder.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-mods.png",
+    "og-recovery.png", "og-simulator.png",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js",
     "site_theme.js", "style.css", "supersession.js", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
   ].sort());
-  assert.equal(copied.length, 44);
+  assert.equal(copied.length, 51);
   const lines = copied.map(name => {
     const digest = createHash("sha256").update(readFileSync(join(web, name))).digest("hex");
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "8 routes, 44 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "8 routes, 51 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
