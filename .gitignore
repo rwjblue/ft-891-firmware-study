@@ -2,6 +2,7 @@
 /private/
 /work/
 /build/
+/tools/node/node_modules/
 /site/node_modules/
 /site/.astro/
 /site/.stage/

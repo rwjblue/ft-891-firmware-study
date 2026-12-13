@@ -12,7 +12,7 @@ This guide covers developer setup, the `mise` task matrix, public vs. private ar
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (browser tests and Astro), Bun (static guide rendering), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. Only the [parallel site build](tests/site.md) needs `npm --prefix site ci --ignore-scripts --no-audit --no-fund`.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (browser tests and Astro), Bun (static guide rendering), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [parallel site build](tests/site.md) and the Node tools below have separate npm installs. Neither is required by `mise run check`.
 
 ```sh
 mise trust
@@ -21,6 +21,18 @@ mise run check
 ```
 
 `mise run check` runs the offline CI job on macOS and Linux (`build-wasm`, Python unit tests + Node.js WASM smoke tests, portable host C tests + `sim/core/` unit tests, Ruff lint/format, map validation, and `tools/check_public_files.py`) with zero vendor files, radio access, or credentials.
+
+### Node tooling comparison
+
+Use the pinned Node 24 from mise. Provision [tools/node](tools/node/package.json) once per lockfile change (network required), then run its offline checks independently of Astro:
+
+```sh
+mise exec -- npm --prefix tools/node ci --ignore-scripts --no-audit --no-fund
+mise exec -- npm --prefix tools/node test
+mise exec -- node tools/node/sync-web-modules.ts --check
+```
+
+Node runs `.ts` directly; the local compiler only type-checks. The tests compare every generated script block with the checked-in HTML. To repeat the full CI comparison, run the [offline parallel build](tests/site.md#parallel-build), then `mise exec -- node tools/node/compare-site-inputs.ts` to compare the rebuilt graphs with the data Bun supplied to Astro. Keep using `mise run sync-web-modules` for edits during this comparison.
 
 ## Mise tasks and environments
 

@@ -1,0 +1,17 @@
+{
+  "name": "ft891-study-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node node_modules/typescript/bin/tsc --noEmit && node --test"
+  },
+  "dependencies": {
+    "@ltd/j-toml": "1.38.0",
+    "acorn": "8.19.2",
+    "acorn-walk": "8.3.5"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.0.2"
+  }
+}
