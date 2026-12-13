@@ -92,8 +92,18 @@ test("check a prepared offline site without touching the served HTML, index or w
   const copied = readdirSync(root, { recursive: true, withFileTypes: true })
     .filter(file => file.isFile() && !file.name.endsWith(".html") && file.name !== "changelog_index.json")
     .map(file => relative(root, join(file.parentPath, file.name)));
+  // The Python authoring test ties these source files to the evaluated bundle IDs.
+  const patches = readdirSync(join(web, "patches")).filter(name => name.endsWith(".patch.json"))
+    .map(name => `patches/${name}`);
+  assert.deepEqual(copied.sort(), [
+    "app.js", "build_id.js", "build_wasm.sh", "catalog.js", "controls_meta.js", "decoder.js", "decoder_changes.js",
+    "demo-walkthrough-poster.jpg", "demo-walkthrough.mp4", "demo-walkthrough.webm", "favicon.svg", "flash_ui.js",
+    "fram_backup.js", "ft891sim.wasm", "fw_cache.js", "home.js", "mod_previews.js", "mods.js", "og-card.png",
+    "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js",
+    "site_theme.js", "style.css", "supersession.js", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
+  ].sort());
   assert.equal(copied.length, 44);
-  const lines = copied.sort().map(name => {
+  const lines = copied.map(name => {
     const digest = createHash("sha256").update(readFileSync(join(web, name))).digest("hex");
     return `${digest}  ${name}\n`;
   });
@@ -107,6 +117,10 @@ test("check a prepared offline site without touching the served HTML, index or w
     await t.test(`${file}: ${original} → ${reason.source}`, t => {
       mutate(t, root, fixture);
       assert.throws(() => checkSite(root), reason);
+      const result = spawnSync(process.execPath, [cli, "--root", root, "--manifest"], { encoding: "utf8" });
+      assert.equal(result.status, 2, result.error?.message ?? result.stderr);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, reason);
     });
   }
 

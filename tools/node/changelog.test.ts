@@ -101,7 +101,7 @@ test("readFragments reports the offending file on syntax, shape and audience err
   for (const id of ["unknown", "patches/softkey-pages", "recommended", "panel-relay", "build-version"]) {
     invalid.push([example.replace("softkey-pages", id), /unknown mod IDs/]);
   }
-  for (const links of ['"https://example.org/pr"', '[1]', '["http://example.org/pr"]',
+  for (const links of ['"https://example.org/pr"', '[1]', '["bad"]', '["http://example.org/pr"]',
     '["https:///pr"]', '["https://example.org/"]', '["https://host/path<>"]', '["https://host/a b"]']) {
     invalid.push([example + `links = ${links}`, /links must/]);
   }

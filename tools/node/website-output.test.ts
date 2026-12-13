@@ -4,8 +4,10 @@ import { hash } from "node:crypto";
 import { cpSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { test } from "node:test";
+import { parse } from "@ltd/j-toml";
+import { history, indexBytes } from "./changelog-reference.ts";
 import { checkSite } from "./site-contract.ts";
-import { elements, parsePage } from "./site-html.ts";
+import { elements, parsePage, text, type SiteElement } from "./site-html.ts";
 import { apps, referenceGuides, referenceScripts } from "./site-input-reference.ts";
 import { temporaryRoot } from "./website-fixtures.ts";
 
@@ -43,11 +45,22 @@ function checkModules(root: string) {
 
 const readingPrefix = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/";
 
-function checkReadingLinks(slug: string, html: string) {
+function checkPageLinks(slug: string, html: string) {
+  const doc = parsePage(slug, html);
   // Keep literal matches (including SVG xlink:href) alongside parsed attributes.
   const hrefs = new Set(Array.from(html.matchAll(/href="([^"]+)"/g), match => match[1]));
-  for (const { attrs } of elements(parsePage(slug, html))) {
+  for (const { attrs } of elements(doc)) {
     if (attrs.href) hrefs.add(attrs.href);
+    for (const name of ["href", "src", "poster"]) {
+      const value = attrs[name];
+      if (!value) continue;
+      // URL would turn a leading slash-backslash into an external authority.
+      const path = value.split(/[?#]/, 1)[0];
+      const host = /^(?:[a-z][a-z\d+.-]*:)?\/\/([^/]+)/i.exec(path)?.[1];
+      if (!host || host === "ft891.n1rwj.com") {
+        assert(!path.includes("\\"), `${slug}: invalid local ${name}: ${value}`);
+      }
+    }
   }
   for (const href of hrefs) {
     if (!href.startsWith(readingPrefix)) continue;
@@ -57,10 +70,21 @@ function checkReadingLinks(slug: string, html: string) {
     const target = realpathSync(join(repo, path));
     assert(target.startsWith(repo + sep) && statSync(target).isFile(), `${slug}: ${path}`);
   }
+  return doc;
 }
 
+test("local href, src and poster paths cannot become external during URL parsing", () => {
+  for (const name of ["href", "src", "poster"]) {
+    const check = (value: string) => checkPageLinks("fixture", `<!doctype html><a ${name}="${value}"></a>`);
+    for (const url of ["./mods.html", "/mods.html?view=all", "https://example.org/", "//example.org/", "#ecosystem"]) check(url);
+    for (const path of ["/\\example.org/mods.html", "&#92;\\example.org/mods.html", "./bad\\path"]) {
+      assert.throws(() => check(path), new RegExp(`invalid local ${name}`));
+    }
+  }
+});
+
 test("repository links must name files on main in both literal and parsed hrefs", () => {
-  const check = (tag: string) => checkReadingLinks("fixture", `<!doctype html><html>${tag}</html>`);
+  const check = (tag: string) => checkPageLinks("fixture", `<!doctype html><html>${tag}</html>`);
   check(`<a href="${readingPrefix}%52EADME.md?plain=1#intro">README</a>`);
   check(`<svg><use xlink:href="${readingPrefix}docs%2Fbuild-version-spec.md#overview"/></svg>`);
   assert.throws(() => check(`<a href="${readingPrefix}%2e%2e/oops/README.md">wrong ref</a>`), /not a repository path/);
@@ -68,11 +92,52 @@ test("repository links must name files on main in both literal and parsed hrefs"
   assert.throws(() => check(`<link rel='help' href='${readingPrefix}missing-help.md'>`), /missing-help\.md/);
 });
 
+const guideLinks = ["./how-the-radio-works.html", "./how-we-studied-it.html", "./recovery.html"];
+const riskNotice = "Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand.";
+
+function checkStructure(slug: string, doc: SiteElement) {
+  const body = doc.children.find(el => el.tag === "body");
+  assert(body, slug);
+  if (slug === "flash") {
+    const footer = body.children.find(el => el.tag === "footer");
+    assert(footer && text(footer).includes(riskNotice), "Flash risk notice in page footer");
+  }
+  if (!guideLinks.includes(`./${slug}.html`)) return;
+  const main = body.children.find(el => el.tag === "main" && el.attrs.class === "guide container");
+  assert(main, `${slug}: guide container`);
+  const navs = main.children.filter(el => el.tag === "nav" && el.attrs["aria-label"] === "Guides");
+  const links = navs.flatMap(nav => nav.children.filter(el => el.tag === "a").map(el => el.attrs.href));
+  assert.deepEqual(links.sort(), guideLinks, `${slug}: direct guide links`);
+  const url = `${readingPrefix}docs/${slug}.md`;
+  assert(main.children.some(el => el.tag === "footer" && el.children.some(a => a.tag === "a" && a.attrs.href === url)),
+    `${slug}: direct guide source`);
+}
+
+test("guide links are direct children and the risk notice is in the page footer", () => {
+  const check = (slug: string, body: string) => checkStructure(slug,
+    parsePage(slug, `<!doctype html><html><body>${body}</body></html>`));
+  const links = guideLinks.map(href => `<a href="${href}">Guide</a>`);
+  const nav = (body: string) => `<nav aria-label="Guides">${body}</nav>`;
+  const source = `<a href="${readingPrefix}docs/recovery.md">Source</a>`;
+  const guide = (navigation: string, anchor = source) => check("recovery",
+    `<main class="guide container">${navigation}<footer>${anchor}</footer></main>`);
+  const valid = nav(links.toReversed().join(""));
+  guide(valid);
+  for (const invalid of [valid + nav('<a href="./index.html">Home</a>'), nav(links.slice(1).join("")),
+    nav(`<span>${links.join("")}</span>`), valid.replace("./recovery.html", "./index.html")]) {
+    assert.throws(() => guide(invalid), /direct guide links/);
+  }
+  assert.throws(() => guide(valid, `<span>${source}</span>`), /direct guide source/);
+  check("flash", `<footer>${riskNotice}</footer>`);
+  assert.throws(() => check("flash", `<main><footer>${riskNotice}</footer></main><footer></footer>`), /page footer/);
+});
+
 function checkPages(root: string) {
   const guides = new Map(referenceGuides().map(({ slug, article }) => [slug, article]));
   for (const slug of [...apps.map(([slug]) => slug), ...guides.keys()]) {
     const html = read(root, `${slug}.html`);
-    checkReadingLinks(slug, html);
+    const doc = checkPageLinks(slug, html);
+    checkStructure(slug, doc);
     if (guides.has(slug)) {
       assert(html.includes(`<article>${guides.get(slug)}</article>`), slug);
       assert.match(html, /<h1 /);
@@ -142,7 +207,10 @@ test("public bundle rejects expect bytes, malformed regions and overlapping byte
 });
 
 function checkIndex(root: string, notes?: string) {
-  const index = JSON.parse(read(root, "changelog_index.json"));
+  const { entries, latestDate, repoVersions } = history(repo, notes);
+  const bytes = readFileSync(join(root, "changelog_index.json"));
+  assert.deepEqual(bytes, indexBytes(entries, latestDate, repoVersions, notes !== undefined));
+  const index = JSON.parse(bytes.toString());
   const sources = [["ft-891-firmware-study", repo]];
   if (notes !== undefined) sources.push(["ft-891-patches", notes]);
   assert.equal(index.schemaVersion, 1);
@@ -154,6 +222,14 @@ function checkIndex(root: string, notes?: string) {
     return [name, { commit: revision, short: revision.slice(0, 8) }];
   })));
   assert.deepEqual(Object.keys(index.bundledPatches), patches);
+  const pin = parse[1.0](read(repo, "data/patches-web.toml"));
+  const listing = patches.map(id => {
+    const path = `patches/${id}.patch.json`;
+    return `${sha256(path)}  sim/web/${path}\n`;
+  });
+  assert.match(String(pin.revision), /^[a-f0-9]{40}$/);
+  assert.equal(pin.bundle_sha256, hash("sha256", listing.join("")));
+  if (notes !== undefined) assert.equal(commit(notes), pin.revision);
   checkRegions(patches.map(id => {
     const path = `patches/${id}.patch.json`;
     const patch = JSON.parse(read(root, path));

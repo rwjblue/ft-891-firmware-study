@@ -1,6 +1,9 @@
 // Run after test-site. The root test:tools glob also runs the mandatory
 // Python comparisons and study CLI tests, which this selection excludes.
+import assert from "node:assert/strict";
+import { globSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { init, parse } from "es-module-lexer";
 import "./toml.test.ts";
 import "./changelog.test.ts";
 import "./build-changelog-index.test.ts";
@@ -15,6 +18,18 @@ import "./test-node.test.ts";
 import "./site-tasks.test.ts";
 import "./pages.test.ts";
 import { testPublishedSite } from "./website-output.test.ts";
+
+// Keep selection explicit. Compare imports to the root test glob so a new
+// suite or a lost import cannot quietly disappear from the website job.
+const rootOnly = [
+  "check-public-files.test.ts", "study-dispatch.test.ts", "study-map.test.ts", "study-progress.test.ts",
+  "website-oracle.test.ts",
+];
+await init();
+const [imports] = parse(readFileSync(import.meta.filename, "utf8"));
+const selected = imports.flatMap(edge => edge.type === "static" && !edge.typeOnly && edge.specifier?.endsWith(".test.ts")
+  ? [edge.specifier.slice(2)] : []);
+assert.deepEqual([...selected, ...rootOnly].sort(), globSync("**/*.test.ts", { cwd: import.meta.dirname }).sort());
 
 const { values } = parseArgs({ options: { "published-patches": { type: "string" } } });
 const notes = values["published-patches"];

@@ -120,9 +120,13 @@ class WasmWebTests(unittest.TestCase):
         )
 
     def test_bundled_public_patches_have_no_stock_expect_bytes(self) -> None:
-        from tools.sync_web_patches import validate_public_bundle
+        from tools.sync_web_patches import BUNDLED_PATCH_IDS, validate_public_bundle
 
         patches_dir = WEB_DIR / "patches"
+        self.assertCountEqual(
+            (f"{patch_id}.patch.json" for patch_id in BUNDLED_PATCH_IDS),
+            (path.name for path in patches_dir.glob("*.patch.json") if path.is_file()),
+        )
         docs: dict[str, dict] = {}
         for name in BUNDLED_PATCHES:
             path = patches_dir / name
