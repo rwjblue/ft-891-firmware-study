@@ -8,7 +8,7 @@ address	size	kind	name	evidence	source	note
 0x11802f04		code	dsp_rx_if_filter_mode_change	cpu	tools/check_dsp_execution.py	Isolated run across all 90 distinct old/new mode pairs: latches new mode, invalidates only its cache slot with 999, clears six ranges and leaves the CW register untouched.
 0x118032d8		code	dsp_rx_if_filter_apply	stock-binary	docs/dsp.md	Applies active RX IF filter stages to an audio sample block.
 0x118037ec		code	dsp_rx_if_filter_run	stock-binary	docs/dsp.md	Top-level RX IF filter dispatcher: invokes dsp_rx_if_filter_mode_change on 0x31 changes, rebuilds width on cache mismatch, and runs dsp_rx_if_filter_apply.
-0x11803a0c		code	dsp_rx_if_filter_init	stock-binary	docs/dsp.md	Zeroes the 0x7e0-byte RX IF filter state struct at 0x1182db8c and initializes dsp_rx_filter_cached_widths[0..9] to 999 (0x3e7).
+0x11803a0c		code	dsp_rx_if_filter_init	cpu	tools/check_dsp_execution.py	Clear the full 2016-byte RX IF state via memset, then set active mode, all ten widths and cached shift to 999. Clear shift in Hz and ready separately.
 0x11805c60		code	dsp_apf_update	stock-binary	docs/dsp.md	Updates CW Audio Peak Filter (APF) state from dsp_reg_cw_apf (opcode 0x69).
 0x11806ccc		code	dsp_auto_notch_update	stock-binary	docs/dsp.md	Updates Auto Notch (DNF) state from dsp_reg_auto_notch (opcode 0x46).
 0x11807a48		code	dsp_agc_update	stock-binary	docs/dsp.md	Updates RX AGC parameters from opcodes 0x3c (enable), 0x3d (attenuation/gain), and 0x3e (band gain).
@@ -23,5 +23,5 @@ address	size	kind	name	evidence	source	note
 0x118112c4		code	dsp_tx_eq_run	stock-binary	docs/dsp.md	Runs the 3-band TX parametric equalizer (opcodes 0x5c..0x64) inside dsp_tx_baseband_run via dsp_tx_eq_band_update and dsp_biquad_iir_section.
 0x11811d60		code	dsp_contour_update	stock-binary	docs/dsp.md	Updates RX Contour filter from opcodes 0x4a (freq), 0x4b (level), and 0x4c (width).
 0x11813164		code	dsp_tx_passband_update	cpu	tools/check_dsp_execution.py	Reads mode (0x51) and selector (0x55). Clears 128 history bytes, initializes ten slots to 999 and caches the selected filter (0..6, otherwise 3) for the current mode.
-0x1182db8c	2	ram	dsp_rx_filter_active_mode	cpu	tools/check_dsp_execution.py	Last RX operating mode latched by dsp_rx_if_filter_mode_change (0..9).
-0x1182db8e	20	ram	dsp_rx_filter_cached_widths	cpu	tools/check_dsp_execution.py	Per-mode cached RX filter width codes (10 x uint16_t; 999 = invalidated/rebuild required).
+0x1182db8c	2	ram	dsp_rx_filter_active_mode	cpu	tools/check_dsp_execution.py	Init writes 999 here after memset. Mode change instead latches the incoming mode (tested 0..9).
+0x1182db8e	20	ram	dsp_rx_filter_cached_widths	cpu	tools/check_dsp_execution.py	Ten cached halfwords. Init sets all to 999. Mode change invalidates only the incoming slot.

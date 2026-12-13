@@ -182,6 +182,9 @@ public class C674xProbe extends GhidraScript {
         var voice = new ByteArrayOutputStream();
         executeVoice(init, rings, task, restore, outputRun, voice);
         Files.write(Path.of(args[24]), voice.toByteArray());
+        var rxResets = new ByteArrayOutputStream();
+        executeRxResets(rxResets);
+        Files.write(Path.of(args[25]), rxResets.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -2839,6 +2842,56 @@ public class C674xProbe extends GhidraScript {
             state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
             state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
             throw new IllegalStateException("Incomplete leaf or bad return");
+        }
+    }
+
+    private void executeRxResets(ByteArrayOutputStream result) throws Exception {
+        // Each schedule owns its call to the same stock memset. Include
+        // the complete return delay slots, not the following padding.
+        var scope = compileInitializer(0x1180e500, 0x1180e518);
+        var filter = compileInitializer(0x11803a0c, 0x11803a74);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int pattern = 0; pattern < 3; pattern++) {
+                rxReset(scope, true, seed, pattern, result);
+                rxReset(filter, false, seed, pattern, result);
+            }
+        }
+    }
+
+    private void rxReset(C6000PipelineCompiler.Result run, boolean scope, int seed, int pattern,
+            ByteArrayOutputStream result) throws Exception {
+        int start = scope ? 0x118329d0 : 0x1182db8c;
+        int size = scope ? 104 : 2016;
+        int lo = start - (scope ? 40 : 12), hi = start + size + (scope ? 108 : 388);
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        int poison = new int[]{0xa5a5a5a5, 0x5a5a5a5a, -1}[pattern];
+        for (int a = lo; a < hi; a += 4) state.setInt(toAddr(a), poison);
+        for (int a = 0x11835df8; a < 0x11835e0c; a += 4) state.setInt(toAddr(a), 0x4c314d23);
+        if (scope) {
+            state.setShort(toAddr(start + 2), (short)new int[]{0, 0x8000, -1}[pattern]);
+            state.setShort(toAddr(start + 86), (short)new int[]{0x1234, -2, -1}[pattern]);
+        } else if (pattern == 1) {
+            state.setShort(toAddr(start), (short)9);
+            for (int i = 1; i <= 10; i++) state.setShort(toAddr(start + 2 * i), (short)i);
+        }
+        var footprint = new AddressSet(toAddr(start), toAddr(start + size - 1));
+        footprint.add(toAddr(scope ? SP : SP - 4), toAddr(SP + 3));
+        if (!scope) {
+            footprint.add(toAddr(0x11835dfc), toAddr(0x11835dfd));
+            footprint.add(toAddr(0x11835e00), toAddr(0x11835e03));
+            footprint.add(toAddr(0x11835e06), toAddr(0x11835e07));
+        }
+        // Re-enter against the completed reset. Check even same-value
+        // stores, including any crossing into adjacent coefficient tables.
+        for (int pass = 0; pass < 2; pass++) {
+            writes.clear();
+            var cpu = new InputCpu(state);
+            runRoutine(run, state, cpu, 1);
+            if (!writes.hasSameAddresses(footprint)) throw new IllegalStateException("RX reset footprint");
+            cpu.events.writeTo(result);
+            result.writeBytes(state.inspectConcrete(toAddr(lo), hi - lo));
+            result.writeBytes(state.inspectConcrete(toAddr(0x11835df8), 20));
         }
     }
 

@@ -1,0 +1,4 @@
+section = "Added"
+summary = "Check both RX IF and scope resets, including the 999 sentinels for the active mode, ten widths and cached shift."
+mods = []
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/302"]
