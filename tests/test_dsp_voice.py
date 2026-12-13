@@ -13,6 +13,9 @@ from tools.dsp_voice_model import (
     RX_ROUTES,
     STATE,
     TABLE,
+    TX_FLOATS,
+    TX_ROUTES,
+    TX_SHORTS,
     VOICE_SAMPLES,
     Recording,
     Voice,
@@ -20,12 +23,16 @@ from tools.dsp_voice_model import (
     check_erase,
     check_playback,
     check_recordings,
+    check_tx_voice,
     check_voice,
     erase_step,
     erase_trials,
     playback_block,
     playback_trials,
     recording_trials,
+    tx_hook,
+    tx_samples,
+    tx_voice_trials,
     voice_trials,
 )
 
@@ -209,6 +216,68 @@ class VoiceTests(unittest.TestCase):
         for bad in (data[:-1], data + b"x"):
             with self.assertRaises(ValueError):
                 check_playback(bad)
+
+    def test_tx_samples_truncate_then_narrow(self):
+        self.assertEqual(tx_samples((-1, 0, 1, -1.5 / 32767)), [-32767, 0, 32767, -1])
+        self.assertEqual(
+            tx_samples((-0.5, 0.5, -0.5 / 32767, 1.5 / 32767)),
+            [-16383, 16383, 0, 1],
+        )
+        self.assertEqual(tx_samples((1.25, -1.25, 2, -2)), [-24578, 24578, -2, 2])
+        with self.assertRaisesRegex(ValueError, "four DVS samples"):
+            tx_samples((1, 2, 3))
+
+    def test_tx_hook_level_and_marker(self):
+        for level in (0, 37, 100, 255):
+            voice, rec = Voice(), Recording(2)
+            block = (-1, 0, 1, -1.5 / 32767)
+            events = list(ops(tx_hook(voice, rec, 0x1200 | level, block)))
+            self.assertEqual(rec.samples, [-32767, 0, 32767, -2])
+            self.assertNotIn(STATE + 4, [addr for addr, _, _ in events])
+            # The marker is still -1 on the stack, and only changes at append.
+            marker = (STORE | (TX_SHORTS + 6), 2, 0xFFFF)
+            dispatch = (TX_ROUTES + 8, 4, 0x1180AD40)
+            self.assertLess(events.index(marker), events.index(dispatch))
+            self.assertLess(
+                events.index(dispatch), events.index((TX_SHORTS + 6, 2, 0xFFFF))
+            )
+            self.assertIn((STORE | (BUFFER + 6), 2, 0xFFFE), events)
+            self.assertEqual(
+                [addr for addr, _, _ in events if TX_FLOATS <= addr < TX_FLOATS + 16],
+                list(range(TX_FLOATS, TX_FLOATS + 16)),
+            )
+
+    def test_tx_voice_trials_and_negative_controls(self):
+        rows = list(tx_voice_trials())
+        self.assertEqual(len(rows), 33)
+        stages = ([2] * 5 + [3, 0]) * 4 + [1, 1, 4, 0, 5]
+        targets = (0x1180AD4C, 0x1180AD48, 0x1180AD40, 0x1180AD36, 0x1180AD4C)
+        for row, stage in zip(rows, stages, strict=True):
+            events = list(ops(row))
+            routes = [e for e in events if TX_ROUTES <= e[0] < TX_ROUTES + 20]
+            if stage == 5:
+                self.assertEqual(routes, [])
+                self.assertIn((STATE + 16, 2, 5), events)
+                self.assertIn((STORE | (STATE + 16), 2, 0), events)
+            else:
+                self.assertEqual(routes, [(TX_ROUTES + stage * 4, 4, targets[stage])])
+            reads = [a for a, _, _ in events if TX_SHORTS <= a < TX_SHORTS + 8]
+            self.assertEqual(
+                reads, list(range(TX_SHORTS, TX_SHORTS + 8, 2)) if stage == 2 else []
+            )
+        self.assertIn((STORE | 0x60280020, 2, 0x29), list(ops(rows[5])))
+        self.assertIn((0x60280000, 2, 0xFFFE), list(ops(rows[29])))
+        data = bytearray().join(rows) * 2
+        check_tx_voice(data)
+        for tag in (TX_ROUTES + 8, STORE | TX_SHORTS, STORE | BUFFER):
+            bad = data.copy()
+            pos = bad.index(struct.pack("<I", tag))
+            bad[pos + 5] ^= 1
+            with self.assertRaisesRegex(ValueError, "unexpected DVS TX hook"):
+                check_tx_voice(bad)
+        for bad in (data[:-1], data + b"x", b"".join(reversed(rows)) * 2):
+            with self.assertRaises(ValueError):
+                check_tx_voice(bad)
 
     def test_recording_group_and_marker(self):
         rec = Recording(2)

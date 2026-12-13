@@ -161,7 +161,7 @@ public class C674xProbe extends GhidraScript {
         var live = new ByteArrayOutputStream();
         executeLiveBand(init, rings, task, passband, bandRun, cascade, restore, live);
         Files.write(Path.of(args[18]), live.toByteArray());
-        var front = compileBaseband();
+        var front = compileBaseband(BASEBAND);
         var baseband = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             for (int mode = 0; mode < 10; mode++) basebandBlock(front, seed, mode, baseband);
@@ -207,6 +207,9 @@ public class C674xProbe extends GhidraScript {
         var agc = new ByteArrayOutputStream();
         executeAgc(agc);
         Files.write(Path.of(args[33]), agc.toByteArray());
+        var txVoice = new ByteArrayOutputStream();
+        executeTxVoice(restore, txVoice);
+        Files.write(Path.of(args[34]), txVoice.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -2061,9 +2064,9 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private record Playback(C6000PipelineCompiler.Result run, int target, PcodeOp[] branch) {}
+    private record VoicePath(C6000PipelineCompiler.Result run, int target, PcodeOp[] branch) {}
 
-    private Playback compilePlayback(int target) throws Exception {
+    private VoicePath compilePlayback(int target) throws Exception {
         // Each schedule covers just one target plus the invalid-stage path.
         // Neither includes the nested calls to flush and erase.
         var body = new AddressSet(toAddr(0x1180adb8), toAddr(0x1180af2f));
@@ -2075,9 +2078,14 @@ public class C674xProbe extends GhidraScript {
             decoded.delete(toAddr(0x1180adf6), toAddr(0x1180ae49));
             decoded.delete(toAddr(0x1180ae50), toAddr(0x1180ae59));
         }
+        return compileVoicePath(VOICE_BRANCH, target, body, decoded);
+    }
+
+    private VoicePath compileVoicePath(int address, int target, AddressSet body, AddressSet decoded)
+            throws Exception {
         C6000PacketContext.prime(currentProgram, body, monitor);
         var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
-        var at = toAddr(VOICE_BRANCH);
+        var at = toAddr(address);
         var memory = currentProgram.getMemory();
         var saved = memory.getInt(at);
         var original = decoder.disassemble(at);
@@ -2090,12 +2098,14 @@ public class C674xProbe extends GhidraScript {
             // but specialize the destination. Check the original SLEIGH
             // branch against live A0 at issue on every invocation.
             var branch = original.getPcode();
-            int displacement = (target - VOICE_BRANCH) / 2;
+            // The displacement is relative to the fetch packet, not the instruction.
+            int displacement = (target - (address & ~31)) / 2;
             memory.setInt(at, (displacement << 16) | (5 << 13) | 0x122);
             if (!decoder.disassemble(at).toString().equals("BNOP.S2 0x" + Integer.toHexString(target) + ",0x5")) {
                 throw new IllegalStateException("Bad DVS branch specialization");
             }
-            return new Playback(compileRoutine(VOICE_RX, body, decoded), target, branch);
+            var run = address == TX_BRANCH ? compileLeaf(TX_DISPATCH, body) : compileRoutine(VOICE_RX, body, decoded);
+            return new VoicePath(run, target, branch);
         } finally {
             memory.setInt(at, saved);
         }
@@ -2110,11 +2120,11 @@ public class C674xProbe extends GhidraScript {
         for (int i = 0; !frame.isFinished() && i < 100; i++) cpu.step(frame, library);
         int actual = state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress());
         if (!frame.isBranch() || actual != expected || actual != value) {
-            throw new IllegalStateException("Unexpected DVS playback target");
+            throw new IllegalStateException("Unexpected DVS branch target");
         }
     }
 
-    private void playbackBlock(CommandTrial trial, Playback path,
+    private void playbackBlock(CommandTrial trial, VoicePath path,
             ByteArrayOutputStream result) throws Exception {
         var state = trial.state;
         state.setInt(currentProgram.getRegister("B3").getAddress(), RETURN);
@@ -2123,7 +2133,7 @@ public class C674xProbe extends GhidraScript {
         outputNotification(trial, result);
     }
 
-    private void runPlayback(BytesPcodeExecutorState state, Playback path, int link, int sp,
+    private void runPlayback(BytesPcodeExecutorState state, VoicePath path, int link, int sp,
             ByteArrayOutputStream result) throws Exception {
         var run = path.run();
         var cpu = new InputCpu(state);
@@ -2156,15 +2166,15 @@ public class C674xProbe extends GhidraScript {
         result.write(value);
     }
 
-    private void loadVoiceRoutes(BytesPcodeExecutorState state) throws Exception {
+    private void loadVoiceRoutes(BytesPcodeExecutorState state, int table) throws Exception {
         for (int i = 0; i < 5; i++) {
-            var at = toAddr(VOICE_ROUTES + 4 * i);
+            var at = toAddr(table + 4 * i);
             state.setInt(at, currentProgram.getMemory().getInt(at));
         }
     }
 
     private void afPlayback(C6000PipelineCompiler.Result caller, CommandTrial trial,
-            Playback play, Playback idle, int blocks, ByteArrayOutputStream result) throws Exception {
+            VoicePath play, VoicePath idle, int blocks, ByteArrayOutputStream result) throws Exception {
         var state = trial.state;
         for (int i = 0; i <= blocks * 4; i++) {
             int sample = i == blocks * 4 ? -1 : i * 707 - 16731;
@@ -2229,7 +2239,7 @@ public class C674xProbe extends GhidraScript {
                     for (int level : new int[]{0, 1, 37, 99, 100, 101, 255, -1, -2}) {
                         var trial = startVoice(seed, tx, init, rings, task, restore, reset, result);
                         var state = trial.state;
-                        loadVoiceRoutes(state);
+                        loadVoiceRoutes(state, VOICE_ROUTES);
                         if (level >= 0) {
                             int base = state.inspectInt(toAddr(CHANNELS + 4 * channel));
                             for (int i = 0; i < samples.length; i++) {
@@ -2248,8 +2258,200 @@ public class C674xProbe extends GhidraScript {
             }
             for (int blocks : new int[]{0, 1, 5, 11, 12}) {
                 var trial = startVoice(seed, 1, init, rings, task, restore, reset, result);
-                loadVoiceRoutes(trial.state);
+                loadVoiceRoutes(trial.state, VOICE_ROUTES);
                 afPlayback(caller, trial, play, idle, blocks, result);
+            }
+        }
+    }
+
+    private static final int TX_VOICE_CALL = 0x1180ba48, TX_VOICE_LINK = 0x1180ba50;
+    private static final int TX_VOICE = 0x1180ad50, TX_DISPATCH = 0x1180ad00, TX_BRANCH = 0x1180ad28;
+    private static final int TX_ROUTES = 0x1181ec0c, TX_IDLE = 0x1180ad4c, TX_ERASE = 0x1180ad48;
+    private static final int TX_APPEND = 0x1180ad40, TX_FLUSH = 0x1180ad36;
+    private static final int TX_SP = SP - 384, TX_FLOATS = TX_SP + 264, TX_SHORTS = TX_SP - 64;
+
+    private static final int TX_RESUME = 0x1180adb0;
+    private static final int[] TX_FIX_LINKS = {0x1180ad78, 0x1180ad84, 0x1180ad98, 0x1180ada4};
+    private static final int[] TX_GUARDS = {TX_FLOATS - 4, TX_FLOATS + 16, TX_SHORTS - 4,
+        TX_SHORTS + 8, VOICE - 4, VOICE + 72};
+
+    private record TxRoute(VoicePath path, int helper, int resume) {}
+
+    private TxRoute compileTxRoute(int target, int helper, int end, int resume) throws Exception {
+        var body = new AddressSet(toAddr(TX_DISPATCH), toAddr(TX_VOICE - 1));
+        if (target == TX_IDLE || target == TX_ERASE) {
+            body.delete(toAddr(TX_FLUSH), toAddr(target - 1));
+        }
+        if (helper != 0) body.add(toAddr(helper), toAddr(end - 1));
+        return new TxRoute(compileVoicePath(TX_BRANCH, target, body, body), helper, resume);
+    }
+
+    private C6000PipelineCompiler.Result compileTxVoice() throws Exception {
+        var body = new AddressSet(toAddr(TX_VOICE), toAddr(0x1180adb7));
+        body.add(toAddr(0x1180a804), toAddr(0x1180aa77));
+        body.add(toAddr(FIX), toAddr(0x11816e7b));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var at = toAddr(RESTORE);
+        body.add(at, at.add(3));
+        var memory = currentProgram.getMemory();
+        int word = memory.getInt(at), header = memory.getInt(at.add(28));
+        try {
+            // No nested CALLP in one schedule. Run the real dispatch at its
+            // return stub and the real pop before this temporary loop issues.
+            memory.setInt(at.add(28), 0);
+            memory.setInt(at, (5 << 13) | 0x120);
+            return compileDispatch(TX_VOICE, body, Set.of(TX_DISPATCH));
+        } finally {
+            memory.setInt(at, word);
+            memory.setInt(at.add(28), header);
+        }
+    }
+
+    private void runTxRoute(BytesPcodeExecutorState state, InputCpu cpu, TxRoute route,
+            int stage) throws Exception {
+        var path = route.path();
+        var run = path.run();
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        int visits = 0, reached = 0, handlers = 0, invalid = 0, resumes = 0;
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == TX_BRANCH && ++visits == 6) {
+                checkVoiceJump(path.branch(), state.inspectInt(currentProgram.getRegister("A0").getAddress()),
+                    path.target());
+            }
+            if (pc == TX_BRANCH + 4) invalid++;
+            if (visits == 6 && pc == path.target()) reached++;
+            // The adjacent helper's address can label delay cycles at the
+            // end of this one. Only the selected helper is in this schedule.
+            if (pc == route.resume()) resumes++;
+            if (pc == route.helper()) {
+                handlers++;
+                if (reached != 1 || state.inspectInt(currentProgram.getRegister("B15").getAddress()) != TX_SP - 72 ||
+                    state.inspectInt(currentProgram.getRegister("A8").getAddress()) != TX_RESUME ||
+                    state.inspectInt(currentProgram.getRegister("B3").getAddress()) != route.resume() ||
+                    stage == 2 && state.inspectInt(currentProgram.getRegister("A4").getAddress()) != TX_SHORTS) {
+                    throw new IllegalStateException("Unexpected TX voice helper");
+                }
+            }
+            cpu.step(frame, library);
+        }
+        // Invalid stage 5 takes the preceding branch instead. Its final stage
+        // clear retires during compileLeaf's isolated post-return idle cycles.
+        if (visits != (stage == 5 ? 5 : 6) || invalid != (stage == 5 ? 1 : 5) ||
+            reached != (stage == 5 ? 0 : 1) || handlers != (route.helper() == 0 ? 0 : 1) || resumes != handlers * 6 ||
+            !frame.isBranch() || state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != TX_RESUME ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != TX_SP - 72) {
+            throw new IllegalStateException("Unexpected TX voice dispatch return");
+        }
+    }
+
+    private record TxVoice(C6000PipelineCompiler.Result caller, C6000PipelineCompiler.Result hook,
+        C6000PipelineCompiler.Result restore, TxRoute[] routes) {}
+
+    private void txVoiceBlock(TxVoice runs, BytesPcodeExecutorState state, int stage,
+            float[] samples, ByteArrayOutputStream result) throws Exception {
+        var sp = currentProgram.getRegister("B15").getAddress();
+        var link = currentProgram.getRegister("B3").getAddress();
+        var arg = currentProgram.getRegister("A4").getAddress();
+        state.setInt(sp, TX_SP);
+        for (int addr : TX_GUARDS) state.setInt(toAddr(addr), ~addr);
+        for (int i = 0; i < 4; i++) state.setInt(toAddr(TX_FLOATS + 4 * i), Float.floatToRawIntBits(samples[i]));
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var run = runs.caller();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        int calls = 0, parses = 0, fixes = 0, dispatches = 0, resumes = 0;
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == TX_VOICE && run == runs.caller()) {
+                if (++calls != 1 || state.inspectInt(arg) != TX_FLOATS || state.inspectInt(link) != TX_VOICE_LINK ||
+                    state.inspectInt(sp) != TX_SP) throw new IllegalStateException("Bad DVS caller");
+                run = runs.hook();
+                frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+                continue;
+            }
+            if (pc == 0x1180a804) {
+                if (++parses != 1 || state.inspectInt(link) != 0x1180ad60 || state.inspectInt(sp) != TX_SP - 72) {
+                    throw new IllegalStateException("Bad DVS parser entry");
+                }
+            }
+            if (pc == FIX) {
+                if (parses != 1 || fixes >= 4 || state.inspectInt(link) != TX_FIX_LINKS[fixes] ||
+                    state.inspectInt(arg) != Float.floatToRawIntBits(samples[fixes] * 32767f)) {
+                    throw new IllegalStateException("Bad DVS conversion input");
+                }
+                fixes++;
+            }
+            if (pc == TX_DISPATCH) {
+                if (++dispatches != 1 || fixes != 4 || state.inspectInt(arg) != TX_SHORTS ||
+                    state.inspectInt(link) != TX_RESUME || state.inspectInt(sp) != TX_SP - 72 ||
+                    state.inspectShort(toAddr(VOICE + 16)) != stage) throw new IllegalStateException("Bad DVS stage");
+                runTxRoute(state, cpu, runs.routes()[stage], stage);
+                // The dispatch returns via A8 and can reuse B3. Its real PC
+                // was checked above; resume the hook through the B3 stub.
+                state.setInt(link, TX_RESUME);
+            }
+            if (pc == TX_RESUME) resumes++;
+            if (pc == RESTORE) {
+                if (calls != 1 || parses != 1 || dispatches != 1 || resumes != 6 ||
+                    state.inspectInt(currentProgram.getRegister("A3").getAddress()) != 0x1180adb8 ||
+                    state.inspectInt(sp) != TX_SP - 56) throw new IllegalStateException("Bad DVS epilogue");
+                runRoutine(runs.restore(), state, cpu, 0, TX_VOICE_LINK, TX_SP);
+                for (int addr : TX_GUARDS) {
+                    if (state.inspectInt(toAddr(addr)) != ~addr) throw new IllegalStateException("DVS guard changed");
+                }
+                cpu.events.writeTo(result);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Missing DVS hook return");
+    }
+
+    private void executeTxVoice(C6000PipelineCompiler.Result restore, ByteArrayOutputStream result) throws Exception {
+        var reset = compileLeaf(0x1180af44, 0x1180afb4);
+        var idle = compileTxRoute(TX_IDLE, 0, 0, 0);
+        var routes = new TxRoute[]{idle,
+            compileTxRoute(TX_ERASE, 0x1180ac34, TX_DISPATCH, TX_IDLE),
+            compileTxRoute(TX_APPEND, 0x1180ab28, 0x1180ac34, 0x1180ad44),
+            compileTxRoute(TX_FLUSH, 0x1180aa78, 0x1180ab28, 0x1180ad38),
+            idle, idle};
+        var runs = new TxVoice(compileBaseband(TX_VOICE_CALL), compileTxVoice(), restore, routes);
+        float[][] blocks = {{-1, 0, 1, -1.5f/32767}, {.5f, -.5f, .25f, -.25f},
+            {-.5f/32767, -1f/32767, -2f/32767, 1.5f/32767}, {1.25f, -1.25f, 2, -2},
+            {.3f, -.7f, -1.5f/32767, -1}};
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int cmd : new int[]{0x1200, 0x1225, 0x1264, 0x12ff, 0x3200, 0x2264, 0x1100, 0}) {
+                var state = initialState(seed, new AddressSet());
+                voiceInputs(state, cmd == 0x2264 || cmd == 0x1100 ? 0x5252 : 0xffff);
+                loadVoiceRoutes(state, TX_ROUTES);
+                var cpu = new InputCpu(state);
+                runRoutine(reset, state, cpu, 0);
+                cpu.events.writeTo(result);
+                // Supply a caller frame with distinct saved-register markers.
+                for (int i = 10; i <= 15; i++) {
+                    state.setInt(currentProgram.getRegister("A" + i).getAddress(), 0xa0 + i);
+                }
+                for (int i : new int[]{2, 10, 11, 12, 13}) {
+                    state.setInt(currentProgram.getRegister("B" + i).getAddress(), 0xb0 + i);
+                }
+                state.setShort(toAddr(VOICE_CMD), (short)cmd);
+                if (cmd == 0x3200) {
+                    txVoiceBlock(runs, state, 1, blocks[0], result);
+                    state.setShort(toAddr(0x60280000), (short)0xfffe);
+                    txVoiceBlock(runs, state, 1, blocks[1], result);
+                } else if (cmd == 0) {
+                    state.setShort(toAddr(VOICE + 16), (short)5);
+                    txVoiceBlock(runs, state, 5, blocks[0], result);
+                } else if (cmd == 0x2264 || cmd == 0x1100) {
+                    txVoiceBlock(runs, state, cmd == 0x2264 ? 4 : 0, blocks[0], result);
+                } else {
+                    for (var block : blocks) txVoiceBlock(runs, state, 2, block, result);
+                    state.setShort(toAddr(VOICE_CMD), (short)0x0300);
+                    txVoiceBlock(runs, state, 3, blocks[1], result);
+                    txVoiceBlock(runs, state, 0, blocks[2], result);
+                }
             }
         }
     }
@@ -3292,18 +3494,21 @@ public class C674xProbe extends GhidraScript {
     private static final Set<Integer> BASEBAND_CALLS = Set.of(
         0x1180a3ac, 0x1180a544, 0x118112c4, BAND_RUN, 0x1180ad50, PREEMPH);
 
-    private C6000PipelineCompiler.Result compileBaseband() throws Exception {
+    private C6000PipelineCompiler.Result compileBaseband(int entry) throws Exception {
         // The decoder looks through 0x1180ba97. Never issue the next packet
         // at END_BASEBAND: a temporary self-loop only closes the graph.
-        var body = new AddressSet(toAddr(BASEBAND), toAddr(END_BASEBAND + 3));
-        body.add(toAddr(SAVE), toAddr(SAVE + 19));
-        body.add(toAddr(BLOCK_DC), toAddr(0x11811be3)); // DC blocker and biquad
+        var body = new AddressSet(toAddr(entry), toAddr(END_BASEBAND + 3));
         var memory = currentProgram.getMemory();
         var end = toAddr(END_BASEBAND);
         int word = memory.getInt(end), header = memory.getInt(end.add(28));
         try {
             memory.setInt(end.add(28), 0);
             memory.setInt(end, (5 << 13) | 0x120);
+            if (entry == TX_VOICE_CALL) {
+                return compileDispatch(entry, body, Set.of(TX_VOICE, PREEMPH));
+            }
+            body.add(toAddr(SAVE), toAddr(SAVE + 19));
+            body.add(toAddr(BLOCK_DC), toAddr(0x11811be3)); // DC blocker and biquad
             var lookahead = new AddressSet(toAddr(END_BASEBAND + 4), toAddr(0x1180ba97));
             return compileDispatch(BASEBAND, body, BASEBAND_CALLS, lookahead);
         } finally {

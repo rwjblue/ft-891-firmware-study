@@ -7,8 +7,8 @@ address	size	kind	name	evidence	source	note
 0x1180aa78		code	dsp_dvs_record_flush	cpu	tools/check_dsp_execution.py	Final transfer, not playback. Pad unused sample positions with 0xffff, issue 16 data stores even for an empty buffer, clear the stage and advance the pointer by 32 bytes.
 0x1180ab28		code	dsp_dvs_record_append	cpu	tools/check_dsp_execution.py	Append four halfwords, substituting 0xfffe for 0xffff. Each full group of 16 issues one transfer request. At 15,000 groups enter stage 3 and post a stop.
 0x1180ac34		code	dsp_dvs_flash_erase	cpu	tools/check_dsp_execution.py	Issue six CS2 halfword stores, then poll the current address. Supplied 0xffff advances by 0x10000 or posts the 0x30-family completion at the final index.
-0x1180ad00		code	dsp_dvs_tx_state_step	stock-binary	docs/dsp.md	TX dispatch table includes recording flush, recording append and erase targets. Their isolated checks do not execute this dispatcher.
-0x1180ad50		code	dsp_dvs_tx_run	stock-binary	docs/dsp.md	TX-side DVS voice-memory hook called by dsp_tx_baseband_run: scales float samples to int16 and invokes dsp_dvs_tx_state_step.
+0x1180ad00		code	dsp_dvs_tx_state_step	cpu	tools/check_dsp_execution.py	TX stage dispatch: 1 calls erase, 2 appends four halfwords, 3 flushes and 0 or 4 returns directly. Injected stage 5 clears without a table load.
+0x1180ad50		code	dsp_dvs_tx_run	cpu	tools/check_dsp_execution.py	TX hook parses slot 0x47, multiplies four floats by 32767, calls fixfi and stages the low halfwords before dispatch. Tested command levels do not scale the samples.
 0x1180ae68		code	dsp_dvs_rx_run	cpu	tools/check_dsp_execution.py	RX audio hook runs the parser and dispatch. With a playback pointer, scale four signed halfwords by the binary32 reciprocal of 32767 then the level, store floats and return 1. Otherwise return 0.
 0x1180af30		code	dsp_dvs_is_active	cpu	tools/check_dsp_execution.py	Return 1 for DVS state 2, 0 for states 0, 1, 3 and 4. Not a general busy indicator.
 0x1180af44		code	dsp_dvs_init	cpu	tools/check_dsp_execution.py	Make 11 stores in the DVS block including the first flash pointer and limit 7. Leave halfwords at offsets 2 and 18 (decimal) alone.
