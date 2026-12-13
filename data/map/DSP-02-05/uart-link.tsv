@@ -19,7 +19,7 @@ address	size	kind	name	evidence	source	note
 0x11832050	2	ram	dsp_reg_a2_status	stock-binary	docs/dsp.md	Writable slot 0x22: CW zero-beat / tuning status updated by dsp_cw_zerobeat_fft_run (0x1180e560); poll 0xa2 reads the word directly.
 0x11832052	2	ram	dsp_reg_ctcss_status	stock-binary	docs/dsp.md	Opcode 0x23 register: CTCSS tone-match status written by dsp_ctcss_detect (0x1180fca4).
 0x11832056	2	ram	dsp_reg_tx_comp_meter	cpu	tools/check_dsp_execution.py	Writable slot 0x25. Each 0xa5 poll stores and returns the truncated held COMP value low byte first, including the fifth-poll refresh.
-0x1183206e	2	ram	dsp_reg_rx_mode	stock-binary	docs/dsp.md	Opcode 0x31 register: RX operating mode code (0..9).
+0x1183206e	2	ram	dsp_reg_rx_mode	cpu	tools/check_dsp_execution.py	Opcode 0x31 RX mode (0..9). The demod prefix reads both bytes. Supplied 0x0105 takes the fallback SSB path, not the AM path for 5.
 0x11832070	2	ram	dsp_reg_lsb_width	stock-binary	docs/dsp.md	Opcode 0x32 register: LSB receive filter width code.
 0x11832072	2	ram	dsp_reg_usb_width	stock-binary	docs/dsp.md	Opcode 0x33 register: USB receive filter width code.
 0x11832074	2	ram	dsp_reg_cw_width	stock-binary	docs/dsp.md	Opcode 0x34 register: CW receive filter width code (preserved across 0x31 mode switches).
@@ -43,7 +43,7 @@ address	size	kind	name	evidence	source	note
 0x118320a2	2	ram	dsp_reg_contour_level	stock-binary	docs/dsp.md	Opcode 0x4b register: Contour filter level.
 0x118320a4	2	ram	dsp_reg_contour_width	stock-binary	docs/dsp.md	Opcode 0x4c register: Contour filter width.
 0x118320ae	2	ram	dsp_reg_tx_mode	cpu	tools/check_dsp_execution.py	Opcode 0x51: TX mode. INT5 skips baseband for 2/3/7/8 (0..9 tested). Passband uses it as a cache index. Modulator dispatch compares the full halfword with 0x11835ece.
-0x118320b0	2	ram	dsp_reg_cmd_52	cpu	tools/check_dsp_execution.py	Initialized to 0x0032. Startup write stores both bytes. Probe poll 0xd2 reads it back. Replacing it with 0xab57 did not change TX passband outputs or state in paired trials. No processing consumer identified.
+0x118320b0	2	ram	dsp_reg_cmd_52	cpu	tools/check_dsp_execution.py	Initialized to 0x0032. Startup write stores both bytes. Probe poll 0xd2 reads it back. Supplying 0xab57 instead did not change TX passband results or RX frame decisions. Neither byte accessed in the tested frame windows. No processing consumer identified.
 0x118320b6	2	ram	dsp_reg_tx_passband	cpu	tools/check_dsp_execution.py	Opcode 0x55: TX passband selector. Setup reads it for all tested modes; the runner reads it only in 0/1/5. Tested words above 6 select filter 3 on lookup.
 0x118320b8	2	ram	dsp_reg_tx_proc_level	cpu	tools/check_dsp_execution.py	Opcode 0x56: TX processor level. Signed halfword compared with an unsigned cache. A high-bit word misses even on repeat; tested levels use the low 15 bits capped at 100.
 0x118320ba	2	ram	dsp_reg_fm_tx_ctcss	stock-binary	docs/dsp.md	Opcode 0x57 register: FM TX CTCSS subtone selector read by dsp_fm_tx_ctcss_gen (0x11816014).

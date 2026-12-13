@@ -9,7 +9,7 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
 - **Linear addressing & constant `DP`:** Zero instructions in `DSP-02-05` write `AMR` (keeping hardware reset `AMR = 0`, linear addressing across `A4..A7`/`B4..B7`), and `dsp_entry_c_int00` is the sole initialization of `B14 = 0x11835d28`.
 - **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP ([`dsp_intc_init`](#executing-uart0-startup-and-int6-routing) `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the [CS4270 audio codec](#executing-the-cs4270-startup-writes) (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules (`dsp_audio_pipeline_init` `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
   1. `dsp_uart0_cmd_task` (`0x1180eb20`) — MAIN ↔ DSP UART0 command/poll parser and async notification sender.
-  2. `dsp_main_process_task` (`0x11804a84`) — main-loop signal-processing and parameter-update pass.
+  2. `dsp_main_process_task` (`0x11804a84`) — [checks the audio frame flag](#executing-the-rx-frame-handoff) before processing.
 
 ### Executing the startup interrupt window
 
@@ -705,8 +705,9 @@ confirms reads of `0x51` and `0x55` without a read of `0x52` in the tested
 cases. The [per-block passband check](#executing-tx-passband-selection-per-block)
 also runs without reading `0x52`. Changing the stored word in
 [paired UART trials](#following-uart-writes-into-the-tx-passband) did not
-change their outputs or history. **No processing consumer found** does
-not mean that the DSP ignores the command.
+change their outputs or history. The [RX frame windows](#executing-the-rx-frame-handoff)
+also check both bytes against a live mode control. **No processing consumer
+found** does not mean that the DSP ignores the command.
 
 ### Executing the command-table initializer
 
@@ -1785,6 +1786,56 @@ even when no task has cleared the previous ready flag.
 | --- | --- | --- |
 | 0 | `0x118264a0` / `0x11827ca0` | `0x11826aa0` / `0x118282a0` |
 | 1 | `0x11826aa0` / `0x118282a0` | `0x118264a0` / `0x11827ca0` |
+
+### Executing the RX frame handoff
+
+**The task clears the flag before it knows whether it will demodulate.**
+With `0x11825c9c` set to zero, `dsp_main_process_task` (`0x11804a84`)
+reads that halfword and returns through the stock restore helper. Apart
+from the stack there are no other data accesses. With 1, 2 or `0x8000`
+it writes `0x20000` to GPIO SET (`0x01e26018`), stores zero to the flag,
+then calls `dsp_scope_is_active` (`0x1180e08c`). This is a supplied frame,
+not a timed continuation of [INT5](#executing-int5-output-and-the-frame-handoff)
+or the [startup loop](#executing-the-startup-interrupt-window).
+
+| Supplied controls | First decision in the stock task |
+| --- | --- |
+| Scope flag `0x118329d2` = 1 or `0x8000` | The helper returns that value. The task reaches `0x11804c88` without reading the TX flag. |
+| Scope off, TX flag `0x11825c86` = 1 or `0x8000`, saved key `0x11825c88` = 0 | Reaches `dsp_dvs_is_active` (`0x1180af30`) without entering demod. With TX and key both 1 the probe stops instead at `0x11804bf4`. |
+| Scope off, RX, scope state halfword `0x11832a34` = 1 or `0x8000` | Reads the published RX pointer between two reads of that halfword. Stops at `0x11804b20` before buffer work. |
+| Scope off, RX, same halfword zero | Passes the word from `0x11835d64` (`0x118264a0` or `0x11826aa0`) in A4 and `0x118270a0` in B4 to `dsp_rx_demod_run` (`0x11813460`). |
+
+**The cache is updated even on a hit.** The isolated initializer
+`0x11813440` stores 1 to dirty (`0x11835eca`), then `0x00ff` to last
+mode (`0x11835ec8`). A fresh task entry with that RAM and mode 5 selects
+AM setup. In the demod prefix the halfword reads are mode (`0x31`,
+`0x1183206e`), last mode and dirty. It stores the current mode and then
+`dirty | (mode != last)`. Thus a matching mode with dirty 2 still selects
+setup, and a mismatch with `0x8000` stores `0x8001`, not 1. The check
+stops before any later change to dirty.
+
+| Mode | Nonzero result | Zero result |
+| --- | --- | --- |
+| 5 / 6 | AM / FM init at `0x11815600` / `0x118101a0` | AM / FM run at `0x1181562c` / `0x11810270` |
+| 0, 3, 4 / 7 | SSB init `0x11815760`, A4 = 1 | Skips init, reaches `0x11813636` / `0x1181356e` |
+| 1, 8, 9 / 2 | SSB init, A4 = 0 | Skips init, reaches `0x1181352e` / `0x11813676` |
+| 10, `0x0105`, `0xffff` (controls) | SSB init, A4 = 0 | Skips init, reaches `0x118134ee` |
+
+The [probe](../tests/ghidra/C674xProbe.java) and [independent model](../tools/dsp_rx_frame_model.py)
+check ordered accesses, widths, links and stack state in 256 task entries
+(two register seeds, paired `0x52` values). At 224 demod entries a separate
+schedule starts on the same state after the five call delay cycles, with
+B3 = `0x11804b16`. On a skipped SSB init that link distinguishes the
+continuation from idle cycles labeled with the same PC. The probe never
+issues a temporary graph-closing branch or dispatch stub. It stops before
+mode-specific bodies, DVS or AF processing. No sample result, peripheral
+response or interrupt timing is inferred.
+
+Changing `0x31` from 5 to `0x0105` with last mode 5 and dirty zero changes
+both the cache decision and target. In contrast, replacing `0x0032` with
+`0xab57` at [slot `0x52`](#what-reads-slot-0x52) changes none of the checked
+accesses or decisions. Neither byte was read or written in these windows;
+this says nothing about the paths beyond the stops.
 
 ### Following DVS repeats from INT5 to UART0
 
