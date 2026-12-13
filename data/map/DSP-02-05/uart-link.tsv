@@ -45,7 +45,7 @@ address	size	kind	name	evidence	source	note
 0x118320ae	2	ram	dsp_reg_tx_mode	cpu	tools/check_dsp_execution.py	Opcode 0x51: TX mode. INT5 skips baseband for 2/3/7/8 (0..9 tested). Passband uses it as a cache index. Modulator dispatch compares the full halfword with 0x11835ece.
 0x118320b0	2	ram	dsp_reg_cmd_52	cpu	tools/check_dsp_execution.py	Initialized to 0x0032. Startup write stores both bytes. Probe poll 0xd2 reads it back. Replacing it with 0xab57 did not change TX passband outputs or state in paired trials. No processing consumer identified.
 0x118320b6	2	ram	dsp_reg_tx_passband	cpu	tools/check_dsp_execution.py	Opcode 0x55: TX passband selector. Setup reads it for all tested modes; the runner reads it only in 0/1/5. Tested words above 6 select filter 3 on lookup.
-0x118320b8	2	ram	dsp_reg_tx_proc_level	stock-binary	docs/dsp.md	Opcode 0x56 register: TX speech processor level.
+0x118320b8	2	ram	dsp_reg_tx_proc_level	cpu	tools/check_dsp_execution.py	Opcode 0x56: TX processor level. Signed halfword compared with an unsigned cache. A high-bit word misses even on repeat; tested levels use the low 15 bits capped at 100.
 0x118320ba	2	ram	dsp_reg_fm_tx_ctcss	stock-binary	docs/dsp.md	Opcode 0x57 register: FM TX CTCSS subtone selector read by dsp_fm_tx_ctcss_gen (0x11816014).
 0x118320bc	2	ram	dsp_reg_fm_tx_dev	stock-binary	docs/dsp.md	Opcode 0x58 register: FM TX deviation scale read by dsp_tx_mod_fm_run (0x118120cc).
 0x118320be	2	ram	dsp_reg_tx_if_shift	cpu	tools/check_dsp_execution.py	Opcode 0x59: signed TX IF shift. SSB setup substitutes -150 for zero; CW setup uses zero as supplied.

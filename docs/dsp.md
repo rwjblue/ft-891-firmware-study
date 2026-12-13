@@ -847,7 +847,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
 
 - **TX baseband (`dsp_tx_baseband_run` `0x1180b8b0`, init `dsp_tx_baseband_init` `0x1180b840`):**
   1. **[DC blocker and four 32-sample biquads](#from-32-tx-samples-to-four)** produce two copies of every eighth output.
-  2. **TX speech processor** (`dsp_tx_proc_init` `0x1180a044`, `dsp_tx_proc_update` `0x11809e00`, `dsp_tx_proc_run_main` `0x1180a544`, `dsp_tx_proc_run_copy` `0x1180a3ac`, `dsp_tx_proc_compress` `0x1180a0c4`, state `dsp_tx_proc_state` `0x11832b58`): driven by `dsp_reg_tx_proc_level` (`0x56`) and polled by MAIN via `0xa5` (`dsp_tx_proc_meter_update` `0x11809f80`).
+  2. **[TX speech processor](#executing-tx-speech-processor-setup-and-dispatch)** (`dsp_tx_proc_init` `0x1180a044`, `dsp_tx_proc_update` `0x11809e00`, `dsp_tx_proc_run_main` `0x1180a544`, `dsp_tx_proc_run_copy` `0x1180a3ac`, `dsp_tx_proc_compress` `0x1180a0c4`, state `dsp_tx_proc_state` `0x11832b58`): driven by `dsp_reg_tx_proc_level` (`0x56`) and polled by MAIN via `0xa5` (`dsp_tx_proc_meter_update` `0x11809f80`).
   3. **TX 3-band parametric equalizer** (`dsp_tx_eq_run` `0x118112c4`, init `dsp_tx_eq_init` `0x118111c4`, `dsp_tx_eq_band_update` `0x118110b0`, `dsp_tx_eq_coeff_calc` `0x11810f60`): applies bands 1–3 from `dsp_reg_tx_eq1_freq`..`dsp_reg_tx_eq3_bw` (opcodes `0x5c`–`0x64`) using `dsp_biquad_iir_section`.
   4. **TX passband filter** (`dsp_tx_passband_run` `0x118132cc`, `dsp_tx_passband_apply` `0x11813200`, `dsp_tx_passband_update` `0x11813164`): driven by `dsp_reg_tx_mode` (`0x51`) and `dsp_reg_tx_passband` (`0x55`).
   5. **FM TX pre-emphasis & CTCSS** (`dsp_fm_tx_preemph_run` `0x11812058` → `dsp_fm_tx_ctcss_gen` `0x11816014`): runs in TX mode 6 (FM), generating the CTCSS subtone from `dsp_reg_fm_tx_ctcss` (`0x57`).
@@ -1140,6 +1140,58 @@ target, A4 and return link for the processor and later calls, **returning
 immediately** from those helpers. It stops before `0x1180ba60`, after the
 five pending call cycles and return in mode 6. Neither the helper bodies
 nor the rest of the interrupt run in this check.
+
+### Executing TX speech processor setup and dispatch
+
+The two entries do **not** choose a block based on mode. The
+[baseband caller](#from-32-tx-samples-to-four) already made that choice.
+With supplied mode and block pairs, neither wrapper reads the mode or
+accesses any sample before the compression call or bypass (`cpu`).
+
+| Entry | Caller modes | A4 at `0x1180a0c4` if active | Word at state +`0x18` |
+| --- | --- | --- | --- |
+| Main `0x1180a544` | 0, 1, 5 | First block `0x11835ca8`, also passed on to EQ, passband and DVS by the caller | Preserved |
+| Copy `0x1180a3ac` | 2, 3, 4, 6–9 | Second block `0x11835cb8` | Cleared even on a hit or bypass |
+
+**Initialization.** With dirty RAM at `0x11832b58`, `0x1180a044` sets the
+cache to 999, clears the level and gate, sets the floats at `+0x18` and
+`+0x1c` to one, and clears 24 of the 28 bytes at `0x11832b8c`. The final
+word stays dirty. The initializer calls `0x11809e00` on that same state.
+A supplied command of 999 therefore hits immediately, leaving the four
+words at `+4` through `+0x10` untouched. Reinitializing with 37 and then
+zero leaves the parameters from 37 in place but closes the gate.
+
+**Update and both wrappers.** Each compares the signed halfword in slot
+`0x56` (`0x118320b8`) with the unsigned cache at `+0`. A miss rereads the
+command, stores all 16 bits in the cache and stores the effective level at
+`+2`. Tested levels match `min(word & 0x7fff, 100)`. Thus 100 and 101 both
+select 100 but changing between them still refreshes the parameters.
+`0x8000` and `0x8001` select zero and one and miss even on repeat.
+
+- A zero level on a miss clears the halfword at `+0x2c` without a table
+  read or math calls. A nonzero level sets it to one after three calls.
+  On a hit the wrappers read this gate instead: forcing zero bypasses a
+  cached 37, while 2 or `0x8000` sends a cached zero to compression.
+- On the active refresh path the `pow10f` input is `level × 0.12 × 0.05`
+  with binary32 rounding at each multiply. The two division calls take
+  `1 / power` and `1 / (2 × table[level])`; the halfword table starts at
+  `0x11832ba8`. The [probe](../tests/ghidra/C674xProbe.java) checks links
+  and operands **before** supplying distinct results (2, 3, 4 or 8, 9, 10).
+  The first goes to `+4`, the second to `+8`, the third to both `+0xc` and
+  `+0x10`. The refresh also stores 0.106 at `+0x24`.
+- At compression after a refresh, B4 and B6 point to `+0x24` and `+0x10`.
+  On a hit, B4 points to `+0x2c` (main) or `+0` (copy), and B6 retains its
+  entry value. These are register observations, not evidence the callee
+  consumes them.
+
+The [independent model](../tools/dsp_tx_processor_model.py) checks ordered
+accesses, widths, guarded state, call records and both synthetic blocks.
+Two seeds give 6 initializations, 56 standalone updates and 124 wrapper
+windows (92 compression entries, 32 bypasses). The initializer and updater
+use separate schedules with a checked return. Wrappers stop before issuing
+compression or the restore helper; only processor RAM carries between
+entries. This does not run the math helpers, compression, EQ or a continuous
+audio path, or measure sound or RF output.
 
 ### Executing TX passband selection per block
 

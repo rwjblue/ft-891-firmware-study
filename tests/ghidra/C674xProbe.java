@@ -210,6 +210,9 @@ public class C674xProbe extends GhidraScript {
         var txVoice = new ByteArrayOutputStream();
         executeTxVoice(restore, txVoice);
         Files.write(Path.of(args[34]), txVoice.toByteArray());
+        var processor = new ByteArrayOutputStream();
+        executeProcessor(processor);
+        Files.write(Path.of(args[35]), processor.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -3487,6 +3490,174 @@ public class C674xProbe extends GhidraScript {
             throw new IllegalStateException("Bad TX modulator dispatch return");
         }
         cpu.events.writeTo(result);
+    }
+
+    private static final int PROC_INIT = 0x1180a044, PROC_UPDATE = 0x11809e00;
+    private static final int PROC_COPY = 0x1180a3ac, PROC_MAIN = 0x1180a544, COMPRESS = 0x1180a0c4;
+    private static final int PROC_STATE = 0x11832b58, PROC_GAIN = 0x11832ba8, PROC_LEVEL = 0x118320b8;
+    private static final int PROC_DIV = 0x11816fe0;
+
+    private C6000PipelineCompiler.Result compileProcessor(int entry) throws Exception {
+        if (entry == PROC_INIT) {
+            return compileDispatch(entry, new AddressSet(toAddr(entry), toAddr(COMPRESS - 1)), Set.of(PROC_UPDATE));
+        }
+        if (entry == PROC_UPDATE) {
+            return compileDispatch(entry, new AddressSet(toAddr(entry), toAddr(0x11809f7f)), Set.of(POW10, PROC_DIV));
+        }
+        var body = new AddressSet(toAddr(entry), toAddr(entry == PROC_COPY ? PROC_MAIN - 1 : 0x1180a6d7));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        // Stop before issuing either COMPRESS or the bypass epilogue. The
+        // return stub and self-loop just close those edges in the import.
+        var at = toAddr(RESTORE);
+        body.add(at, at.add(3));
+        var memory = currentProgram.getMemory();
+        int saved = memory.getInt(at), header = memory.getInt(at.add(28));
+        try {
+            memory.setInt(at.add(28), 0);
+            memory.setInt(at, (5 << 13) | 0x120);
+            return compileDispatch(entry, body, Set.of(POW10, PROC_DIV, COMPRESS));
+        } finally {
+            memory.setInt(at, saved);
+            memory.setInt(at.add(28), header);
+        }
+    }
+
+    private void processorMath(BytesPcodeExecutorState state, InputCpu cpu, int entry,
+            int word, int pc, int call, int link, int seed) throws Exception {
+        int[] links = switch (entry) {
+            case PROC_UPDATE -> new int[]{0x11809ef4, 0x11809f0c, 0x11809f50};
+            case PROC_COPY -> new int[]{0x1180a4ac, 0x1180a4c8, 0x1180a50a};
+            case PROC_MAIN -> new int[]{0x1180a638, 0x1180a654, 0x1180a696};
+            default -> throw new IllegalStateException("Unexpected processor caller");
+        };
+        int level = Math.min(word & 0x7fff, 100);
+        float power = seed == 0 ? 2f : 8f;
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        var b4 = currentProgram.getRegister("B4").getAddress();
+        float numerator = call == 0 ? level * .12f * .05f : 1f;
+        float divisor = call == 2 ? 2f * Short.toUnsignedInt(state.inspectShort(toAddr(PROC_GAIN + 2 * level))) : power;
+        if (call >= links.length || link != links[call] || pc != (call == 0 ? POW10 : PROC_DIV) ||
+            state.inspectInt(a4) != Float.floatToRawIntBits(numerator) ||
+            (call != 0 && state.inspectInt(b4) != Float.floatToRawIntBits(divisor))) {
+            throw new IllegalStateException("Unexpected TX processor math call");
+        }
+        cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("B3").getAddress(), 4));
+        cpu.events.writeBytes(state.inspectConcrete(a4, 4));
+        if (call != 0) cpu.events.writeBytes(state.inspectConcrete(b4, 4));
+        // Distinguishable supplied values, not implementations of the helpers.
+        state.setInt(a4, Float.floatToRawIntBits(power + call));
+    }
+
+    private void runProcessor(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result update,
+            BytesPcodeExecutorState state, InputCpu cpu, int entry, int word, int seed) throws Exception {
+        boolean copy = entry == PROC_COPY, wrapper = copy || entry == PROC_MAIN;
+        var sp = currentProgram.getRegister("B15").getAddress();
+        var link = currentProgram.getRegister("B3").getAddress();
+        int stack = state.inspectInt(sp), resume = state.inspectInt(link);
+        int comparison = copy ? 0x1180a3da : wrapper ? 0x1180a568 : 0x11809e26;
+        int checks = 0, calls = 0;
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 20000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (entry == PROC_INIT && pc == PROC_UPDATE) {
+                if (++checks != 1 || state.inspectInt(link) != 0x1180a0c0 || state.inspectInt(sp) != SP - 8) {
+                    throw new IllegalStateException("Bad processor initializer call");
+                }
+                // No nested CALLP in one schedule. Execute the stock updater on
+                // this frame's RAM and registers, then resume via the B3 stub.
+                runProcessor(update, update, state, cpu, PROC_UPDATE, word, seed);
+            } else if (pc == comparison) {
+                // Two idle cycles share the updater's comparison address.
+                int issued = wrapper ? 1 : 3;
+                if (++checks == issued) {
+                    int command = state.inspectInt(currentProgram.getRegister(copy ? "B1" : "A0").getAddress());
+                    int cache = state.inspectInt(currentProgram.getRegister("B0").getAddress());
+                    if (command != (short)word || cache != Short.toUnsignedInt(state.inspectShort(toAddr(PROC_STATE)))) {
+                        throw new IllegalStateException("Bad processor cache operands");
+                    }
+                }
+            } else if (pc == POW10 || pc == PROC_DIV) {
+                if (state.inspectInt(sp) != stack - (wrapper ? 56 : 24)) {
+                    throw new IllegalStateException("Bad processor math frame");
+                }
+                processorMath(state, cpu, entry, word, pc, calls++, state.inspectInt(link), seed);
+            } else if (wrapper && (pc == COMPRESS || pc == RESTORE)) {
+                if (checks != 1 || state.inspectInt(sp) != TX_SP - 56) {
+                    throw new IllegalStateException("Bad processor wrapper frame");
+                }
+                for (int j = 0; j < 4; j++) cpu.events.write(pc >>> (8 * j));
+                for (String reg : pc == COMPRESS ? List.of("B3", "A4", "B4", "B6") : List.of("A3")) {
+                    cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+                }
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        if (wrapper || checks != (entry == PROC_INIT ? 1 : 3) || !frame.isBranch() || state.inspectInt(sp) != stack ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != resume) {
+            throw new IllegalStateException("Bad processor return");
+        }
+    }
+
+    private void executeProcessor(ByteArrayOutputStream result) throws Exception {
+        var update = compileProcessor(PROC_UPDATE);
+        var memory = currentProgram.getMemory();
+        int source = 0x1181a210;
+        if (memory.getInt(toAddr(source - 8)) != 202 || memory.getInt(toAddr(source - 4)) != PROC_GAIN) {
+            throw new IllegalStateException("Bad processor table record");
+        }
+        byte[] gain = new byte[202];
+        if (memory.getBytes(toAddr(source), gain) != gain.length) throw new IllegalStateException("Short gain table");
+        byte[][] images = new byte[2][];
+        for (int entry : new int[]{PROC_INIT, PROC_UPDATE, PROC_MAIN, PROC_COPY}) {
+            var run = entry == PROC_UPDATE ? update : compileProcessor(entry);
+            boolean copy = entry == PROC_COPY, wrapper = copy || entry == PROC_MAIN;
+            int[] modes = copy ? new int[]{2, 3, 4, 6, 7, 8, 9} : new int[]{0, 1, 5};
+            int[] words = entry == PROC_INIT ? new int[]{999, 37, 0} :
+                new int[]{0, 1, 37, 99, 100, 101, 256, 999, 0x7fff, 0x8000, 0x8001, 0x8065, 0xffff, 0};
+            int repeats = entry == PROC_INIT ? 1 : 2;
+            int[] gates = wrapper ? new int[]{2, 0x8000, 0} : new int[0];
+            int count = words.length * repeats;
+            for (int bank = 0; bank < 2; bank++) {
+                int seed = bank == 0 ? 0 : 0x5a5a5a5a;
+                for (int i = 0; i < count + gates.length; i++) {
+                    // Only carry the guarded state across isolated entries. A
+                    // wrapper stopped at compression has no completed frame.
+                    var state = initialState(seed, new AddressSet());
+                    initAudioFloat(state);
+                    var start = toAddr(PROC_STATE - 4);
+                    if (images[bank] == null) {
+                        int fill = seed == 0 ? 0xa5a5a5a5 : seed;
+                        for (int a = PROC_STATE - 4; a < PROC_GAIN; a += 4) state.setInt(toAddr(a), fill ^ a);
+                    } else {
+                        state.setVar(start, images[bank].length, false, images[bank]);
+                    }
+                    state.setVar(toAddr(PROC_GAIN), gain.length, false, gain);
+                    int word = i < count ? words[i / repeats] : 0;
+                    state.setShort(toAddr(PROC_LEVEL), (short)word);
+                    if (wrapper) {
+                        // Break the normal level/gate correlation on cache hits.
+                        if (word == 37 && i % 2 == 1) state.setShort(toAddr(PROC_STATE + 44), (short)0);
+                        if (i >= count) state.setShort(toAddr(PROC_STATE + 44), (short)gates[i - count]);
+                        state.setShort(toAddr(0x118320ae), (short)modes[i % modes.length]);
+                        state.setInt(currentProgram.getRegister("B15").getAddress(), TX_SP);
+                        state.setInt(currentProgram.getRegister("B3").getAddress(), copy ? 0x1180ba2c : 0x1180ba38);
+                        state.setInt(currentProgram.getRegister("A4").getAddress(), TX_FLOATS + (copy ? 16 : 0));
+                        for (int j = 0; j < 8; j++) {
+                            float sample = (j - 3) * (bank == 0 ? .25f : -.125f);
+                            state.setInt(toAddr(TX_FLOATS + 4 * j), Float.floatToRawIntBits(sample));
+                        }
+                    }
+                    var cpu = new InputCpu(state);
+                    runProcessor(run, update, state, cpu, entry, word, seed);
+                    cpu.events.writeTo(result);
+                    images[bank] = state.inspectConcrete(start, PROC_GAIN - PROC_STATE + 4);
+                    result.writeBytes(images[bank]);
+                    if (wrapper) result.writeBytes(state.inspectConcrete(toAddr(TX_FLOATS), 32));
+                }
+            }
+        }
     }
 
     private static final int BASEBAND = 0x1180b8b0, END_BASEBAND = 0x1180ba60;

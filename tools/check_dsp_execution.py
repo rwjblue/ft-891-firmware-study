@@ -1,4 +1,4 @@
-"""Check isolated C674x UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and RX cache.
+"""Check isolated C674x UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, RX cache and TX processor.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -29,6 +29,7 @@ from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_spi_model import check_spi
 from tools.dsp_stream_model import check_stream
 from tools.dsp_tx_input_model import check_tx_inputs
+from tools.dsp_tx_processor_model import check_tx_processor
 from tools.dsp_voice_model import (
     check_erase,
     check_playback,
@@ -484,6 +485,7 @@ def check(image, *, full_spi=False):
         epwm_timebase = work / "epwm-timebase"
         agc = work / "agc"
         tx_voice = work / "tx-voice"
+        tx_processor = work / "tx-processor"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -545,6 +547,7 @@ def check(image, *, full_spi=False):
                 epwm_timebase,
                 agc,
                 tx_voice,
+                tx_processor,
                 "-deleteProject",
             ],
             env=env,
@@ -588,6 +591,7 @@ def check(image, *, full_spi=False):
             epwm_timebase,
             agc,
             tx_voice,
+            tx_processor,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -630,6 +634,7 @@ def check(image, *, full_spi=False):
         check_erase(erases.read_bytes())
         check_recordings(recordings.read_bytes())
         check_tx_voice(tx_voice.read_bytes())
+        check_tx_processor(tx_processor.read_bytes(), tables)
         check_playback(playback.read_bytes())
         check_notches(notches.read_bytes())
         check_epwm(epwm.read_bytes())
@@ -734,6 +739,10 @@ def main():
     print(
         "DSP 02-05 0x1180ab28 and 0x1180aa78: DVS staging and stop replies match "
         "(832 four-sample blocks, 192 final transfers)"
+    )
+    print(
+        "DSP 02-05 0x1180a044/0x11809e00 and 0x1180a544/0x1180a3ac: TX processor setup, "
+        "cache and both compression boundaries match (2 seeds, supplied power and division)"
     )
     print(
         "DSP 02-05 0x1180ad50 and 0x1180ad00: DVS TX conversion and dispatch match "
