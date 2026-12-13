@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
-import { guides, renderArticle, renderGuide } from "./build-web-guides.ts";
+import { guides, renderArticle } from "./build-web-guides.ts";
 
 function read(path: string): string {
   return readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
@@ -10,7 +10,7 @@ function read(path: string): string {
 
 test("all pages load the site preference before styles, independently of the LCD", () => {
   for (const page of ["index", "mods", "simulator", "flash", "decoder"]) {
-    const html = read(`sim/web/${page}.html`);
+    const html = read(`site/.check/${page}.html`);
     const script = html.indexOf('<script src="./site_theme.js"></script>');
     assert.ok(script > 0);
     assert.ok(html.split("</nav>")[0].includes('href="./decoder.html"'));
@@ -119,7 +119,8 @@ test("Space on the theme button stays out of the simulator's push-to-talk shortc
 for (const slug of Object.keys(guides)) {
   test(`${slug} works without scripts and has a Pages build trigger`, () => {
     const source = `docs/${slug}.md`;
-    const html = renderGuide(slug, read(source));
+    const html = read(`site/.check/${slug}.html`);
+    assert.ok(html.includes(`<article>${renderArticle(read(source))}</article>`));
     assert.ok(html.includes("<h1 "));
     assert.ok(html.split("</nav>")[0].includes('href="./decoder.html"'));
     assert.deepEqual(html.match(/<script[^>]*>/g), ['<script src="./site_theme.js">']);
@@ -130,19 +131,19 @@ for (const slug of Object.keys(guides)) {
 }
 
 test("recovery links reach the stop instructions and evidence", () => {
-  const html = renderGuide("recovery", read("docs/recovery.md"));
+  const html = read("site/.check/recovery.html");
   assert.ok(html.includes('id="if-programming-fails"'));
   assert.ok(html.includes('id="why-main-and-panel-differ"'));
   assert.ok(html.includes("/blob/main/data/stock-2022-12.toml"));
   assert.ok(html.includes("<pre>"));
   assert.ok(html.includes("<table>"));
-  assert.ok(read("sim/web/flash.html").includes("./recovery.html#if-programming-fails"));
+  assert.ok(read("site/.check/flash.html").includes("./recovery.html#if-programming-fails"));
   assert.ok(read("sim/web/build_id.js").includes("https://ft891.n1rwj.com/recovery.html#if-programming-fails"));
 });
 
 test("the radio tour and study link to each other and the simulator locally", () => {
-  const tour = renderGuide("how-the-radio-works", read("docs/how-the-radio-works.md"));
-  const study = renderGuide("how-we-studied-it", read("docs/how-we-studied-it.md"));
+  const tour = read("site/.check/how-the-radio-works.html");
+  const study = read("site/.check/how-we-studied-it.html");
   assert.ok(tour.includes('id="three-processors-two-paths"'));
   assert.ok(tour.includes('href="./simulator.html"'));
   assert.ok(tour.split("<article>")[1].includes('href="./how-we-studied-it.html"'));
@@ -150,13 +151,12 @@ test("the radio tour and study link to each other and the simulator locally", ()
   assert.ok(study.includes("/blob/main/docs/dsp.md#executing-the-rx-mode-change"));
 });
 
-test("both shells use the escaped, rewritten article without a second Markdown pass", () => {
+test("guide rendering escapes markup and rewrites links in a single pass", () => {
   const markdown = "# Read this\n\n[Radio](how-the-radio-works.md#three-processors-two-paths)\n\n<em>example</em>";
   const article = renderArticle(markdown);
   assert.ok(article.includes('id="read-this"'));
   assert.ok(article.includes('href="./how-the-radio-works.html#three-processors-two-paths"'));
   assert.ok(article.includes("&lt;em&gt;"));
-  assert.ok(renderGuide("recovery", markdown).includes(`<article>${article}</article>`));
 });
 
 test("guide markup is text, not executable HTML", () => {
@@ -165,7 +165,6 @@ test("guide markup is text, not executable HTML", () => {
   assert.ok(html.includes("&lt;em&gt;"));
   assert.ok(html.includes("&lt;img"));
   assert.doesNotMatch(html, /<(script|img|em)\b/);
-  assert.throws(() => renderGuide('recovery"><script>', ""), /Unknown guide/);
 });
 
 test("guide links reject unsupported schemes and escape attribute values", () => {

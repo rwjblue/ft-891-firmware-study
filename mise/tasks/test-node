@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 #MISE description="Type-check and test the Node tools offline"
+#MISE depends=["test-site"]
 set -euo pipefail
 if [[ ! -f tools/node/node_modules/typescript/bin/tsc ]]; then
-  echo 'Missing tools/node dependencies. Run `mise run setup-node` first.' >&2
+  echo 'Missing tools/node dependencies. Run mise run setup-node first.' >&2
   exit 1
 fi
 exec npm --prefix tools/node --offline test

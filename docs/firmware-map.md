@@ -22,7 +22,7 @@ mise exec -- node tools/node/study-map.ts --board PANEL --evidence cpu
 mise exec -- node tools/node/study-map.ts --coverage
 ```
 
-Both readers validate every board before filtering. `mise exec -- npm --prefix tools/node test` compares the output, diagnostics and exit status with the Python CLI on the public maps and malformed fixtures. `mise run study map` stays on Python until the default setup provisions the Node tools. Switching that one command won't retire the Python map library: `study progress` also needs snapshot validation and the [raw table digest](#export-digest-map_sha256) to report freshness.
+Both readers validate every board before filtering. [The Node test suite](../tools/node/README.md) compares the output, diagnostics and exit status with the Python CLI on the public maps and malformed fixtures. `mise run study map` stays on Python until the default setup provisions the Node tools. Switching that one command won't retire the Python map library: `study progress` also needs snapshot validation and the [raw table digest](#export-digest-map_sha256) to report freshness.
 
 ## Schema
 

@@ -1,11 +1,11 @@
 // Check a prepared document root without starting a server or fetching assets.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual as equal, parseArgs } from "node:util";
 import { buildChangelogIndex, publishedArchive, publishedRevision } from "./build-changelog-index.ts";
-import { guides, renderGuide } from "./build-web-guides.ts";
+import { guides, renderArticle } from "./build-web-guides.ts";
 import { loadManifest } from "./fetch-web-flasher.ts";
 import { elements, parsePage, semantics, text, words, type SiteElement } from "./site-html.ts";
 import { moduleScripts } from "./sync-web-modules.ts";
@@ -18,7 +18,7 @@ const entries = new Map([
   ["flash.html", "flash_ui"], ["decoder.html", "decoder"],
 ]);
 const guideRoutes = new Set(["recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
-const routes = new Set([...entries.keys(), ...guideRoutes]);
+export const routes = new Set([...entries.keys(), ...guideRoutes]);
 // Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
 const bundledPatchIds = [
   "atas-tune", "band-filters", "build-version", "data-wide-default", "dual-tx-meter", "idle-multi",
@@ -82,9 +82,6 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
   const writer = [...Object.keys(pin.files_sha256), "meta.json"].map(name => vendor + name);
   if (publishedPatches !== undefined) {
     for (const name of writer) expected.add(name);
-  } else if (realpathSync(root) === realpathSync(web)) {
-    // Ignore the developer's writer cache only in the legacy source directory.
-    for (const name of writer) actual.delete(name);
   }
   const missing = [...expected].filter(name => !actual.has(name)).sort();
   const extra = [...actual].filter(name => !expected.has(name)).sort();
@@ -118,14 +115,22 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
   return hashes;
 }
 
-export function referencePages() {
-  const pages = new Map<string, string>();
-  for (const slug of Object.keys(guides)) {
-    pages.set(`${slug}.html`, renderGuide(slug, readText(join(repo, `docs/${slug}.md`))));
-  }
-  assert(equal(new Set(pages.keys()), guideRoutes), "unexpected guide routes");
-  for (const name of entries.keys()) pages.set(name, readText(join(web, name)));
-  return pages;
+function checkGuide(page: string, body: SiteElement) {
+  const slug = page.slice(0, -5);
+  assert(Object.hasOwn(guides, slug), "unknown guide");
+  const main = body.children.find(el => el.tag === "main" && el.attrs.class === "guide container");
+  assert(main, "guide container");
+  const nav = main.children.find(el => el.tag === "nav" && el.attrs["aria-label"] === "Guides");
+  assert(nav && equal(new Set(elements(nav, "a").map(a => a.attrs.href)),
+    new Set([...guideRoutes].map(name => "./" + name))), "guide links");
+  const footer = main.children.find(el => el.tag === "footer");
+  const url = `https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/${slug}.md`;
+  assert(footer && elements(footer, "a").some(a => a.attrs.href === url), "guide source");
+  const articles = main.children.filter(el => el.tag === "article");
+  assert.equal(articles.length, 1, "one guide article");
+  const source = readText(join(repo, `docs/${slug}.md`));
+  const expected = parsePage(page, `<!doctype html><article>${renderArticle(source)}</article>`);
+  assert(equal([...semantics(articles[0])], [...semantics(expected)]), "guide article mismatch");
 }
 
 function checkAttribution(page: string, doc: SiteElement, nav: SiteElement, footer: SiteElement,
@@ -233,12 +238,17 @@ function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteEleme
 
 function checkControls(page: string, body: SiteElement, ref: string) {
   if (page === "flash.html") {
-    const byId = new Map(elements(body).map(el => [el.attrs.id, el.attrs]));
-    assert(byId.get("panel-verification")?.["data-ref"] === ref, "engine ref");
+    const byId = new Map(elements(body).map(el => [el.attrs.id, el]));
+    assert(byId.get("panel-verification")?.attrs["data-ref"] === ref, "engine ref");
+    const action = byId.get("btn-run-flash");
+    assert(action?.tag === "button" && "disabled" in action.attrs, "disabled Flash action");
+    assert(elements(body, "footer").some(footer => text(footer).includes(
+      "Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand.")), "Flash risk notice");
     for (const name of ["chk-dry-run", "chk-skip-cat", "chk-confirm-erase"]) {
       const box = byId.get(name);
-      assert(box && ("checked" in box) === (name === "chk-dry-run")
-        && box.autocomplete === "off" && "disabled" in box, name);
+      assert(box?.tag === "input" && box.attrs.type === "checkbox"
+        && ("checked" in box.attrs) === (name === "chk-dry-run")
+        && box.attrs.autocomplete === "off" && "disabled" in box.attrs, name);
     }
   }
   if (page === "mods.html") {
@@ -253,8 +263,11 @@ function checkScripts(page: string, doc: SiteElement, head: SiteElement, root: s
   assert(theme && equal(theme.attrs, { src: "./site_theme.js" }), "blocking theme script");
   const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
   const href = styles.at(-1)?.attrs.href;
-  assert(href && href.split(/[?#]/, 1)[0] === "./style.css"
-    && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "theme before CSS");
+  const query: Record<string, string> = {
+    "mods.html": "?ui=274", "flash.html": "?ui=274", "decoder.html": "?ui=274", "simulator.html": "?ui=275",
+  };
+  assert(href === "./style.css" + (query[page] ?? "")
+    && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "expected theme before CSS and exact stylesheet URL");
   const entry = entries.get(page);
   if (!entry) {
     assert(scripts.length === 1 && scripts[0] === theme, "guide script");
@@ -274,12 +287,11 @@ function checkScripts(page: string, doc: SiteElement, head: SiteElement, root: s
   assert(lookups.size && !missing.length, `${entry}.js: missing DOM IDs [${missing}]`);
 }
 
-export function checkSite(root = web, publishedPatches?: string) {
+export function checkSite(root = join(repo, "site/.check"), publishedPatches?: string) {
   root = resolve(root);
   // Only the default manifest enforces the published repo, immutable ref and four-file set.
   const pin = loadManifest();
   const hashes = checkAssets(root, pin, publishedPatches);
-  const reference = referencePages();
   const pages = new Map<string, SiteElement>();
   for (const name of [...routes].sort()) pages.set(name, parsePage(name, readText(join(root, name))));
   for (const [name, doc] of pages) {
@@ -288,13 +300,7 @@ export function checkSite(root = web, publishedPatches?: string) {
       const ids = checkLinks(name, doc, pages);
       checkControls(name, body, pin.ref);
       checkScripts(name, doc, head, root, ids);
-      const expected = [...semantics(parsePage(name, reference.get(name)!))];
-      const actual = [...semantics(doc)];
-      for (let i = 0; i < Math.max(expected.length, actual.length); i++) {
-        if (!equal(expected[i], actual[i])) {
-          throw new Error(`expected ${JSON.stringify(expected[i])}, got ${JSON.stringify(actual[i])}`);
-        }
-      }
+      if (guideRoutes.has(name)) checkGuide(name, body);
     } catch (error) {
       throw new Error(`${name}: ${error instanceof Error ? error.message : error}`);
     }
@@ -313,7 +319,7 @@ if (import.meta.main) {
       console.log(`Usage: ${usage}
 
 Check a prepared site without fetching assets or executing its scripts.
-  --root DIR               Site directory (default: sim/web)
+  --root DIR               Site directory (default: site/.check)
   --published-patches DIR  Require the pinned writer and two-source index using this clean notes checkout
   --manifest               Print verified asset digests instead of a summary`);
     } else {

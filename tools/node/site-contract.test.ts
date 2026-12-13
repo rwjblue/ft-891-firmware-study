@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { buildChangelogIndex } from "./build-changelog-index.ts";
 import { driftCases, lexicalErrors } from "./site-contract-fixtures.ts";
-import { assets, checkSite, checkWriter, referencePages, web } from "./site-contract.ts";
+import { assets, checkSite, checkWriter, routes, web } from "./site-contract.ts";
 import { parsePage, semantics } from "./site-html.ts";
 
 const repo = resolve(import.meta.dirname, "../..");
@@ -82,7 +82,6 @@ function oracle(root: string, expectedStatus: number, ...options: string[]) {
 }
 
 test("check a prepared offline site without touching the served HTML, index or writer", async t => {
-  execFileSync(join(repo, "mise/tasks/build-wasm"), { cwd: repo });
   const root = temporaryRoot(t);
   const lines: string[] = [];
   for (const name of [...assets].sort()) {
@@ -92,7 +91,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     const digest = createHash("sha256").update(readFileSync(dest)).digest("hex");
     lines.push(`${digest}  ${name}\n`);
   }
-  for (const [name, html] of referencePages()) writeFileSync(join(root, name), html);
+  for (const name of routes) copyFileSync(join(repo, "site/.check", name), join(root, name));
   const index = buildChangelogIndex([["ft-891-firmware-study", join(repo, "CHANGELOG.md")]]);
   writeFileSync(join(root, "changelog_index.json"), JSON.stringify(index));
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
@@ -132,7 +131,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     assert.match(result.stderr, /missing .*vendor\/891flash\/meta.json/);
   });
 
-  await t.test("reject even a known writer cache path outside sim/web", t => {
+  await t.test("reject a known writer cache path in offline output", t => {
     const writer = join(root, "vendor/891flash");
     mkdirSync(writer, { recursive: true });
     t.after(() => rmSync(writer, { recursive: true }));

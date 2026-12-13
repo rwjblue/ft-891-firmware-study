@@ -1,44 +1,36 @@
 # Check a prepared site
 
-Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages and `sim-web` serve only `site/dist`. Keep `sim/web` ready for rollback. Use the same checkout, revision and inputs for both builds. Regenerate after a rebase and never build them concurrently: they share generated inputs.
+Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages and `sim-web` serve only `site/dist`. Regenerate after a rebase and never build them concurrently: they share generated inputs.
 
 ## Site build
 
 ```sh
-# Provision once per lockfile (network required). Not part of mise run check.
+# Provision once per lockfile (network required).
 mise exec -- npm --prefix site ci --ignore-scripts --no-audit --no-fund
 mise run test-site                         # offline, including TypeScript checks
 mise run build-site --force                # full, including public downloads
 mise run sim-web --port 8893              # rebuild and serve on loopback
 ```
 
-The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the checked legacy manifest, not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all eight pages into `.stage/output`. No HTML is copied from `sim/web`. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
+The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the [contract’s explicit asset list](site_contract.py), not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all eight pages into `.stage/output`. No HTML is copied from `sim/web`. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
 
 `test-site` without arguments writes only the study index, ignores cached writer bytes and builds `site/.check`, **never** a publishable artifact. `build-site` and `sim-web` cache sparse public notes by revision under `site/.patch-notes/` (Git with `clone --revision`). Initial setup and new pins require network access. Each build verifies the checkout and writer. Pages passes `--published-patches patch-notes` to use its own clean checkout at the bundle pin, not a sibling or the preview cache. `--force` rebuilds WASM and refreshes the writer. A bare npm build is only the intermediate Astro step.
 
-**Rollback:** record the last green Pages SHA, deployment URL and complete file hashes before switching. Compare both roots below and check the live domain against the landing. On drift, revert the whole switch on current main through a reviewed PR. Let Pages build and deploy the complete legacy tree with the matching pins. Verify again. Never swap individual assets, reset main or clear browser data.
+**Rollback:** record the last green Pages SHA, deployment URL and complete file hashes. Check the live domain against the landing. On drift, revert the offending change on current main through a reviewed PR and let Pages rebuild a complete artifact. If restoring the pre-Astro producer, revert retirement before reverting the switch. Never swap individual assets, reset main or clear browser data.
 
 ### Page sources
 
 The [Bun preparation step](../site/prepare.mjs) writes guide fragments and per-page script data **outside** the public tree. It runs the same escaped Markdown renderer and module scanner as the original site. The [shared layout](../site/src/layouts/SiteLayout.astro) has a compact guide variant and full navigation. See [Overview](../site/src/pages/index.astro) for route-local metadata and the scripts slot. Keep the import map before the unbundled entry; don't import browser controllers into Astro.
 
-Until the rollback window closes, update both the route in `site/src/pages/` and the corresponding legacy page. Edit guide Markdown in `docs/`, not generated HTML.
+Each route has one source in [site/src/pages](../site/src/pages/). Edit guide Markdown in `docs/`, not generated HTML.
 
 The `css-what` override in [package.json](../site/package.json) keeps Astro’s build-time SVG optimizer on the [patched parser](https://github.com/advisories/GHSA-4x64-245j-54h4). Recheck it when upgrading Astro/SVGO.
 
-## Offline legacy checks
+## Offline checks
 
-With `--root`, `test-site` only reads a prepared tree. It doesn't rebuild it, install dependencies, fetch assets or open a browser.
+`mise run check`, `mise run test` and `mise run test-node` build `site/.check` before their HTML readers run. For direct invocations (Python discovery, Bun guide tests, Node's test runner or `sim/web/test_wasm.mjs`), run `mise run test-site` first. The independent [Node tools](../tools/node/README.md) require separate provisioning. No writer, sibling checkout or stock files are needed.
 
-```sh
-mise run build-wasm
-mise run build-web-guides
-mise run build-changelog-index --study-only
-mise run test-site --root sim/web
-mise run check
-```
-
-`check` includes [negative tests](test_site_contract.py) in a temporary copy. No writer, sibling checkout or stock files are required. The offline runner ignores the known writer cache only in `sim/web`; a separate offline output must not contain a writer. The [contract](site_contract.py) checks the flat routes, IDs, controls, links, entry and import-map URLs. It compares parsed markup with this checkout’s HTML and freshly rendered guides, copied files by SHA-256 and the index by field. It reruns [the module scanner](../tools/sync_web_modules.mjs) on the candidate’s bytes, not a list of old cache keys. `mise run sync-web-modules --check` independently checks the source pages without rewriting them.
+With `--root`, `mise run test-site --root site/.check` only inspects an existing tree. The [contract](site_contract.py) checks exact inventory, metadata, controls, IDs, links, theme order and module URLs. It regenerates guide articles from Markdown, rescans the candidate's modules, compares assets by SHA-256 and recomputes the index by field. [Negative tests](test_site_contract.py) mutate a temporary copy, not the served files.
 
 ## Full asset comparison
 
@@ -50,29 +42,15 @@ rev=$(mise exec -- python -c 'from tools.build_changelog_index import published_
 git clone --depth=1 --filter=blob:none --no-checkout --revision="$rev" https://github.com/rwjblue/ft-891-patches.git "$notes"
 git -C "$notes" sparse-checkout set --no-cone '/CHANGELOG.md' '/changelog/'
 git -C "$notes" checkout --detach "$rev"
-mise run build-wasm --force
-mise run build-web-guides
-mise run fetch-web-flasher --force
-mise run build-changelog-index --published-patches "$notes"
-mise run test-site --root sim/web --published-patches "$notes"
-```
-
-To compare the two builds with the same inputs:
-
-```sh
-mise run build-site --published-patches "$notes"
-manifests=$(mktemp -d)
-for root in sim/web site/dist; do
-  mise run test-site --root "$root" --published-patches "$notes" --manifest > "$manifests/${root##*/}.sha256"
-done
-diff -u "$manifests/web.sha256" "$manifests/dist.sha256"
+mise run build-site --force --published-patches "$notes"
+mise run test-site --root site/dist --published-patches "$notes" --manifest
 ```
 
 `--manifest` prints the copied-file digests in path order. The full pass requires both source revisions, verified writer metadata and all pinned files. Keep the notes checkout until both checks finish. Neither the source checkout nor the digest listing goes in the artifact.
 
 ## Browser pass
 
-Serve the full tree with `python3 -m http.server 0 --bind 127.0.0.1 --directory site/dist`. Use the printed port below. For comparison, serve `sim/web` on a different port with a fresh session. Do not use the public site, a saved browser profile, hardware, firmware or personal data.
+Serve the full tree with `python3 -m http.server 0 --bind 127.0.0.1 --directory site/dist`. Use the printed port below. Do not use the public site, a saved browser profile, hardware, firmware or personal data.
 
 ```sh
 base=http://127.0.0.1:PORT

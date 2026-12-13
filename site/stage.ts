@@ -4,15 +4,11 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-// All pages now render in Astro. Keep the fallback step until cutover.
-export const fallbacks: string[] = [];
-
 export function checkDirectory(path: string) {
   if (!lstatSync(path).isDirectory()) throw new Error(`Not a directory: ${path}`);
 }
 
-// Run before the legacy producers, not just before the copy: they write to
-// known locations in sim/web and must not follow a link out of the tree.
+// Producers write known locations in sim/web. Never follow a link out of it.
 export function checkInputs(path: string) {
   checkDirectory(path);
   for (const entry of readdirSync(path, { withFileTypes: true })) {
@@ -29,16 +25,14 @@ export function clean(path: string) {
   }
 }
 
-// The contract emits only verified, allowlisted assets, never the contents of
-// a directory. It validates generated JSON separately; include those bytes too.
-export function assets(manifest: string, full: boolean) {
-  const paths = manifest.trimEnd().split("\n").map(line => {
-    const match = /^[a-f0-9]{64}  ([\w-]+(?:\/[\w-]+)*\.[\w.-]+)$/.exec(line);
-    if (!match || match[1].endsWith(".html")) throw new Error(`Invalid asset: ${line}`);
-    return match[1];
-  });
-  paths.push("changelog_index.json");
-  if (full) paths.push("vendor/891flash/meta.json");
+// A stale source page or an unrelated file must never enter the public tree.
+export function assets(names: string) {
+  const paths = names.trimEnd().split("\n");
+  for (const path of paths) {
+    if (!/^[\w-]+(?:\/[\w-]+)*\.[\w.-]+$/.test(path) || path.endsWith(".html")) {
+      throw new Error(`Invalid asset: ${path}`);
+    }
+  }
   return paths;
 }
 

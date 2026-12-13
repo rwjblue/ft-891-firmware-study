@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Remove the old HTML templates and check the pages Astro emits, including guide content, module URLs and safety defaults."
+mods = []

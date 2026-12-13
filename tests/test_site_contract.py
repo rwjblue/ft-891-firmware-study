@@ -2,7 +2,6 @@
 
 import json
 import shutil
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,21 +12,10 @@ from tests import site_contract as site
 class SiteContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        subprocess.run([site.REPO / "mise/tasks/build-wasm"], cwd=site.REPO, check=True)
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         cls.root = Path(tmp.name)
-        for name in site.ASSETS:
-            dest = cls.root / name
-            dest.parent.mkdir(exist_ok=True, parents=True)
-            shutil.copyfile(site.WEB / name, dest)
-        pages, _ = site.reference_pages(cls.root)
-        for name, html in pages.items():
-            (cls.root / name).write_text(html)
-        index = site.changelog.build_changelog_index(
-            [("ft-891-firmware-study", site.REPO / "CHANGELOG.md")]
-        )
-        (cls.root / site.INDEX).write_text(json.dumps(index, sort_keys=True))
+        shutil.copytree(site.OFFLINE, cls.root, dirs_exist_ok=True, symlinks=True)
 
     def test_clean_offline_copy(self):
         self.assertEqual(site.check_site(self.root).keys(), site.ASSETS)
@@ -106,6 +94,7 @@ class SiteContractTests(unittest.TestCase):
                 'id="chk-skip-cat" checked',
                 "chk-skip-cat",
             ),
+            ("flash.html", "Flashing firmware carries risk;", "", "Flash risk notice"),
             ("index.html", "./recovery.html", "./lost.html", "bad local target"),
             ("decoder.html", 'id="decode-clear"', 'id="decode-input"', "duplicate IDs"),
             (site.INDEX, '"repoVersions":', '"stale":', "repoVersions"),
@@ -134,6 +123,14 @@ class SiteContractTests(unittest.TestCase):
                         site.check_site(self.root)
                 finally:
                     path.write_text(original)
+
+    def test_guide_must_match_the_markdown(self):
+        path = self.root / "recovery.html"
+        original = path.read_text()
+        self.addCleanup(path.write_text, original)
+        path.write_text(original.replace("<article>", "<article>changed"))
+        with self.assertRaisesRegex(ValueError, "guide article"):
+            site.check_site(self.root)
 
     def test_theme_must_block_before_styles(self):
         path = self.root / "recovery.html"

@@ -1,5 +1,6 @@
 /**
  * Offline Node.js verification for sim/web/ft891sim.wasm and sim/web/patcher.js.
+ * Run `mise run test-site` first for the emitted Flash page and WASM.
  * Uses only synthetic H8SX dual-MCU images (zero Yaesu firmware required).
  */
 
@@ -1813,7 +1814,7 @@ async function testFlashUiGateAndHelpers() {
     code: "0CC-000QW3", target: "panel", embedBuildVersion: false,
   });
   assert.equal(url, "https://ft891.n1rwj.com/flash.html?code=0CC-000QW3&target=panel");
-  const html = fs.readFileSync(path.join(__dirname, "flash.html"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "../../site/.check/flash.html"), "utf8");
   assert.doesNotMatch(html, /chk-embed|embed-build-version|embed build code/i);
 
   // Unrecognized ?mods= or ?preset= surfaces explicit queryError instead of silent fallback

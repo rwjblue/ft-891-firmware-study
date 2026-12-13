@@ -16,7 +16,6 @@ on:
       - "docs/how-the-radio-works.md"
       - "docs/how-we-studied-it.md"
       - "tools/build_web_guides.mjs"
-      - "mise/tasks/build-web-guides"
       - "CHANGELOG.md"
       - "changelog/**"
       - "tools/changelog.py"

@@ -1,10 +1,10 @@
 import { runInNewContext } from "node:vm";
 import { expect, test } from "bun:test";
-import { guides, renderArticle, renderGuide } from "../tools/build_web_guides.mjs";
+import { guides, renderArticle } from "../tools/build_web_guides.mjs";
 
 test("all pages load the site preference before styles, independently of the LCD", async () => {
   for (const page of ["index", "mods", "simulator", "flash", "decoder"]) {
-    const html = await Bun.file(`sim/web/${page}.html`).text();
+    const html = await Bun.file(`site/.check/${page}.html`).text();
     const script = html.indexOf('<script src="./site_theme.js"></script>');
     expect(script).toBeGreaterThan(0);
     expect(html.split("</nav>")[0]).toContain('href="./decoder.html"');
@@ -106,7 +106,9 @@ test("Space on the theme button stays out of the simulator's push-to-talk shortc
 for (const slug of Object.keys(guides)) {
   test(`${slug} works without scripts and has a Pages build trigger`, async () => {
     const source = `docs/${slug}.md`;
-    const html = renderGuide(slug, await Bun.file(source).text());
+    const html = await Bun.file(`site/.check/${slug}.html`).text();
+    const article = renderArticle(await Bun.file(source).text());
+    expect(html).toContain(`<article>${article}</article>`);
     expect(html).toContain("<h1 ");
     expect(html.split("</nav>")[0]).toContain('href="./decoder.html"');
     expect(html.match(/<script[^>]*>/g)).toEqual(['<script src="./site_theme.js">']);
@@ -117,13 +119,13 @@ for (const slug of Object.keys(guides)) {
 }
 
 test("recovery links reach the stop instructions and evidence", async () => {
-  const html = renderGuide("recovery", await Bun.file("docs/recovery.md").text());
+  const html = await Bun.file("site/.check/recovery.html").text();
   expect(html).toContain('id="if-programming-fails"');
   expect(html).toContain('id="why-main-and-panel-differ"');
   expect(html).toContain("/blob/main/data/stock-2022-12.toml");
   expect(html).toContain("<pre>");
   expect(html).toContain("<table>");
-  const flash = await Bun.file("sim/web/flash.html").text();
+  const flash = await Bun.file("site/.check/flash.html").text();
   expect(flash).toContain('./recovery.html#if-programming-fails');
   expect(await Bun.file("sim/web/build_id.js").text()).toContain(
     "https://ft891.n1rwj.com/recovery.html#if-programming-fails"
@@ -131,8 +133,8 @@ test("recovery links reach the stop instructions and evidence", async () => {
 });
 
 test("the radio tour and study link to each other and the simulator locally", async () => {
-  const tour = renderGuide("how-the-radio-works", await Bun.file("docs/how-the-radio-works.md").text());
-  const study = renderGuide("how-we-studied-it", await Bun.file("docs/how-we-studied-it.md").text());
+  const tour = await Bun.file("site/.check/how-the-radio-works.html").text();
+  const study = await Bun.file("site/.check/how-we-studied-it.html").text();
   expect(tour).toContain('id="three-processors-two-paths"');
   expect(tour).toContain('href="./simulator.html"');
   expect(tour.split("<article>")[1]).toContain('href="./how-we-studied-it.html"');
@@ -140,17 +142,16 @@ test("the radio tour and study link to each other and the simulator locally", as
   expect(study).toContain("/blob/main/docs/dsp.md#executing-the-rx-mode-change");
 });
 
-test("both shells use the escaped, rewritten article without a second Markdown pass", () => {
+test("guide rendering escapes markup and rewrites links in a single pass", () => {
   const markdown = "# Read this\n\n[Radio](how-the-radio-works.md#three-processors-two-paths)\n\n<em>example</em>";
   const article = renderArticle(markdown);
   expect(article).toContain('id="read-this"');
   expect(article).toContain('href="./how-the-radio-works.html#three-processors-two-paths"');
   expect(article).toContain("&lt;em&gt;");
-  expect(renderGuide("recovery", markdown)).toContain(`<article>${article}</article>`);
 });
 
 test("guide markup is text, not executable HTML", () => {
-  const html = renderGuide("recovery", "<script>alert(1)</script>\n\nHi <em>x</em>");
+  const html = renderArticle("<script>alert(1)</script>\n\nHi <em>x</em>");
   expect(html).toContain("&lt;script&gt;");
   expect(html).toContain("&lt;em&gt;");
 });

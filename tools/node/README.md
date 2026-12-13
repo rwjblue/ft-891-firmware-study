@@ -5,6 +5,7 @@ From the repository root, with Git and [mise](https://mise.jdx.dev/) installed:
 ```sh
 mise trust
 mise install node python bun zig
+mise exec -- npm --prefix site ci --ignore-scripts --no-audit --no-fund
 MISE_AUTO_INSTALL=false mise run setup-node
 ```
 
@@ -16,4 +17,4 @@ Run the same offline checks as the Linux and macOS CI jobs:
 MISE_AUTO_INSTALL=false mise run test-node
 ```
 
-The task runs the local TypeScript compiler with `--noEmit`, then Node's test runner directly on `.ts` files. It never installs packages. Python and Bun supply comparison results, and Zig builds the test WebAssembly module. The default `mise run check` doesn't require this setup.
+`test-node` first runs `test-site` to build the offline `site/.check` pages that the HTML tests read. When running `npm --prefix tools/node test` directly, run `mise run test-site` first. The task runs the local TypeScript compiler with `--noEmit`, then Node's test runner directly on `.ts` files. It never installs packages. Python and Bun supply comparison results, and Zig builds the test WebAssembly module. The default `mise run check` requires the site install, but not `setup-node`.

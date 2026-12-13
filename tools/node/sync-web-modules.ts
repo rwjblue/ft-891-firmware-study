@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "acorn";
 import type { Expression } from "acorn";
@@ -78,34 +78,6 @@ export function moduleGraph(root: string, entry: string) {
 
 export function moduleScripts(root: string, entry: string): string {
   const { src, imports } = moduleGraph(root, entry);
-  const rows = Object.entries(imports).map(([path, url]) => `      "${path}": "${url}"`);
-  return `  <script type="importmap">
-    {"imports": {
-${rows.join(",\n")}
-    }}
-  </script>
-  <script type="module" src="${src.replaceAll("&", "&amp;")}"></script>`;
-}
-
-if (import.meta.main) {
-  const args = process.argv.slice(2);
-  if (args.length && args.join(" ") !== "--check") throw new Error("usage: sync-web-modules.ts [--check]");
-  const root = "sim/web";
-  for (const [page, entry] of Object.entries(pages)) {
-    const file = join(root, `${page}.html`);
-    const html = readFileSync(file, "utf8");
-    const block = /  <script type="importmap">[^<]*<\/script>\s*<script type="module" src="[^"]+"><\/script>/;
-    if (!block.test(html) || html.match(/<script type="(?:importmap|module)"/g)?.length !== 2) {
-      throw new Error(`${file}: expected one import map immediately before the entry module`);
-    }
-    const updated = html.replace(block, moduleScripts(root, entry));
-    if (html === updated) continue;
-    if (args.length) {
-      console.error(`${file}: stale module URLs. Run mise run sync-web-modules and commit the updated pages.`);
-      process.exitCode = 1;
-    } else {
-      writeFileSync(file, updated);
-      console.log(`Updated ${file}`);
-    }
-  }
+  const map = JSON.stringify({ imports }).replaceAll("<", "\\u003c");
+  return `<script type="importmap">${map}</script>\n<script type="module" src="${src.replaceAll("&", "&amp;")}"></script>`;
 }

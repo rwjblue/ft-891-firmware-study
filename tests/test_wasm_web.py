@@ -12,6 +12,9 @@ import tomllib
 import unittest
 from pathlib import Path
 
+from tests.site_contract import OFFLINE as SITE
+from tests.site_contract import parse_page
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = REPO_ROOT / "sim" / "web"
 BUNDLED_PATCHES = (
@@ -81,7 +84,7 @@ class WasmWebTests(unittest.TestCase):
             "ft891sim.wasm",
             "test_wasm.mjs",
         ):
-            path = WEB_DIR / name
+            path = (SITE if name.endswith(".html") else WEB_DIR) / name
             self.assertTrue(path.is_file(), f"missing {path}")
 
         wasm_bytes = (WEB_DIR / "ft891sim.wasm").read_bytes()
@@ -128,11 +131,11 @@ class WasmWebTests(unittest.TestCase):
         )
 
     def test_multipage_html_entry_points_and_wasm_isolation(self) -> None:
-        index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-        mods_html = (WEB_DIR / "mods.html").read_text(encoding="utf-8")
-        sim_html = (WEB_DIR / "simulator.html").read_text(encoding="utf-8")
-        flash_html = (WEB_DIR / "flash.html").read_text(encoding="utf-8")
-        decoder_html = (WEB_DIR / "decoder.html").read_text(encoding="utf-8")
+        index_html = (SITE / "index.html").read_text(encoding="utf-8")
+        mods_html = (SITE / "mods.html").read_text(encoding="utf-8")
+        sim_html = (SITE / "simulator.html").read_text(encoding="utf-8")
+        flash_html = (SITE / "flash.html").read_text(encoding="utf-8")
+        decoder_html = (SITE / "decoder.html").read_text(encoding="utf-8")
         decoder_js = (WEB_DIR / "decoder.js").read_text(encoding="utf-8")
         home_js = (WEB_DIR / "home.js").read_text(encoding="utf-8")
         mods_js = (WEB_DIR / "mods.js").read_text(encoding="utf-8")
@@ -156,14 +159,15 @@ class WasmWebTests(unittest.TestCase):
         ):
             with self.subTest(entry=entry):
                 flash = entry == "flash_ui"
-                src = keyed(f"./{entry}.js", flash).replace("&", "&amp;")
-                script = f'<script type="module" src="{src}">'
-                self.assertLess(
-                    html.index('<script type="importmap">'), html.index(script)
+                doc = parse_page(entry, html)
+                theme, mapping, module = doc.iter("script")
+                self.assertEqual(theme.attrib, {"src": "./site_theme.js"})
+                self.assertEqual(mapping.attrib, {"type": "importmap"})
+                self.assertEqual(
+                    module.attrib,
+                    {"type": "module", "src": keyed(f"./{entry}.js", flash)},
                 )
-                imports = json.loads(
-                    html.split('<script type="importmap">')[1].split("</script>")[0]
-                )["imports"]
+                imports = json.loads(mapping.text)["imports"]
                 # Every route, even indirect consumers, needs these exact keys.
                 for name in ("catalog", "patch_evidence", "sha256"):
                     path = f"./{name}.js"
@@ -260,26 +264,20 @@ class WasmWebTests(unittest.TestCase):
             (flash_html, "https://ft891.n1rwj.com/flash.html"),
             (decoder_html, "https://ft891.n1rwj.com/decoder.html"),
         ):
-            self.assertIn(f'<link rel="canonical" href="{expected_url}" />', html_text)
-            self.assertIn(
-                f'<meta property="og:url" content="{expected_url}" />', html_text
-            )
-            self.assertIn(
-                '<meta property="og:image" content="https://ft891.n1rwj.com/og-card.png" />',
-                html_text,
-            )
-            self.assertIn(
-                '<meta name="twitter:card" content="summary_large_image" />',
-                html_text,
-            )
-            self.assertIn(
-                '<meta name="twitter:image" content="https://ft891.n1rwj.com/og-card.png" />',
-                html_text,
-            )
-            self.assertIn('href="./favicon.svg"', html_text)
+            head = parse_page(expected_url, html_text).find("head")
+            image = "https://ft891.n1rwj.com/og-card.png"
+            for tag, key, name, attr, value in (
+                ("link", "rel", "canonical", "href", expected_url),
+                ("link", "rel", "icon", "href", "./favicon.svg"),
+                ("meta", "property", "og:url", "content", expected_url),
+                ("meta", "property", "og:image", "content", image),
+                ("meta", "name", "twitter:card", "content", "summary_large_image"),
+                ("meta", "name", "twitter:image", "content", image),
+            ):
+                tags = head.findall(f"{tag}[@{key}='{name}']")
+                self.assertEqual([el.get(attr) for el in tags], [value], name)
 
     def test_html_js_dom_id_integrity(self) -> None:
-        id_attr_re = re.compile(r'\bid="([^"]+)"')
         js_id_re = re.compile(
             r'(?:\$|document\.getElementById)\(\s*["\']([a-zA-Z0-9_-]+)["\']\s*\)'
         )
@@ -291,9 +289,8 @@ class WasmWebTests(unittest.TestCase):
             ("decoder.html", "decoder.js"),
         )
         for html_name, js_name in pairs:
-            html_ids = set(
-                id_attr_re.findall((WEB_DIR / html_name).read_text(encoding="utf-8"))
-            )
+            doc = parse_page(html_name, (SITE / html_name).read_text(encoding="utf-8"))
+            html_ids = {el.get("id") for el in doc.iter() if "id" in el.attrib}
             js_text = (WEB_DIR / js_name).read_text(encoding="utf-8")
             referenced_ids = set(js_id_re.findall(js_text))
             self.assertTrue(
