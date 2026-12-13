@@ -14,7 +14,7 @@ timeout_ms = 4500
 label = "one startup command with the full argument"
 action = "assert_dsp_commands"
 since = "cold_reset"
-ops = [0x52]
+ops = [0x47, 0x52]
 equals = [[0x52, 0x0032]]
 
 [[step]]
@@ -175,7 +175,7 @@ equals = 0
 label = "no startup command during operating changes"
 action = "assert_dsp_commands"
 since = "operating"
-ops = [0x52]
+ops = [0x47, 0x52]
 equals = []
 
 [[step]]
@@ -194,7 +194,7 @@ timeout_ms = 4500
 label = "one startup command with the full argument"
 action = "assert_dsp_commands"
 since = "warm_reset"
-ops = [0x52]
+ops = [0x47, 0x52]
 equals = [[0x52, 0x0032]]
 
 [[step]]

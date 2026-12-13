@@ -20,7 +20,7 @@ All 3-byte commands stream `[opcode, arg_lo, arg_hi]` via `vector_txi2` (`0x202b
 | `0x42` | 3 B | `dsp_queue_cw_pitch` (`0x201d4`) | `dsp_last_cw_pitch` (`0xff2d41`) | CW pitch in 10 Hz steps (`active_cw_pitch_code + 30`, i.e., `30..105` for 300–1050 Hz). |
 | `0x45` | 3 B | `dsp_queue_dnr` (`0x1f752`) | `dsp_last_dnr_level` (`0xff2d51`) | DNR level (`0` = off, `1..15` from `noise_reduction_state`). |
 | `0x46` | 3 B | `dsp_queue_auto_notch` (`0x20162`) | `dsp_last_auto_notch` (`0xff2d40`) | Auto Notch (`DNF`) enable (`0`/`1` from `auto_notch_is_enabled` `0x9d90`). |
-| `0x47` | 3 B | `dsp_queue_dvs_start` (`0x20254`), `dsp_queue_dvs_cmd_20` (`0x20268`), `dsp_queue_dvs_cmd_30` (`0x2026e`), `dsp_queue_dvs_init` (`0x20274`), `dsp_queue_dvs_stop` (`0x2027a`) | — | DVS voice memory control: `(ch \| 0x10) << 8` start, `((ch \| 0x20) << 8) \| 0x64` (`0x20268`), `(ch \| 0x30) << 8` (`0x2026e`), `0x3f00` at link init, `ch << 8` stop. [DSP parser checks](dsp.md#from-dvs-commands-to-uart-notifications) distinguish the ACK from later [`0xc7` status replies](#dvs-notifications-on-main). |
+| `0x47` | 3 B | `dsp_queue_dvs_start` (`0x20254`), `dsp_queue_dvs_cmd_20` (`0x20268`), `dsp_queue_dvs_cmd_30` (`0x2026e`), `dsp_queue_dvs_init` (`0x20274`), `dsp_queue_dvs_stop` (`0x2027a`) | — | DVS voice memory control: `(ch \| 0x10) << 8` start, `((ch \| 0x20) << 8) \| 0x64` (`0x20268`), `(ch \| 0x30) << 8` (`0x2026e`), [`0x3f00` only on a flagged link init](#when-main-queues-the-dvs-initialization-command), `ch << 8` stop. [DSP parser checks](dsp.md#from-dvs-commands-to-uart-notifications) distinguish the ACK from later [`0xc7` status replies](#dvs-notifications-on-main). |
 | `0x49` | 3 B | `dsp_queue_cmd_49` (`0x1ff8e`) | `dsp_last_cmd_49` (`0xff2d3d`) | Queues `0x49, 0` on forced/mode refresh; ACKed and ignored by DSP `02-05` (`dsp_reg_valid_mask` = 0). |
 | `0x4a`, `0x4b`, `0x4c` | 3 B | `dsp_queue_contour` (`0x1f7fc`) | `dsp_last_contour_freq` (`0xff2e92`, 2 B) | Contour filter: `0x4a` `frequency \| 0x1000` (`0x1000` when off), `0x4b` level (`0xff8db6`), `0x4c` width (`11 - (0xff8db2 & 0x0f)`). |
 | `0x51` | 3 B | `dsp_queue_mode` (`0x1fe32`) | `dsp_last_tx_mode` (`0xff2d3c`) | TX operating mode code mapped via `0x1fea6`. |
@@ -39,6 +39,47 @@ All 3-byte commands stream `[opcode, arg_lo, arg_hi]` via `vector_txi2` (`0x202b
 | `0xa2` | 1 B poll | `dsp_poll_status_a2` (`0x1f308`) | `dsp_rx_a2_status` (`0xff2d46`, 2 B) | Every 50 base ticks in RX; 2-byte reply stored by `dsp_store_a2_status` (`0x1f358`) — populated on DSP `02-05` by CW zero-beat FFT analyzer `dsp_cw_zerobeat_fft_run` (`0x1180e560`, `dsp_reg_a2_status` `0x11832050`). |
 | `0xa5` | 1 B poll | `dsp_poll_tx_proc_a5` (`0x1fb3e`) | `dsp_rx_tx_meter_raw` (`0xff2d49`) | Every 30 base ticks in TX when processor active; reply byte 0 feeds `meter_calc_comp` (`0x2b79a`). |
 | `0xf0` | 1 B poll | `dsp_link_init` (`0x1f158`) | `dsp_version_major`/`minor` (`0xff2004`–`0xff2005`) | Boot version query; sets DSP-ready bit 7 of `dsp_link_flags`. |
+
+## When MAIN queues the DVS initialization command
+
+**Link setup alone does not request a voice-memory erase.** MAIN always
+queues the version query first. It follows with `0x47` and argument
+`0x3f00` only when bit 0 at `0xff202c` is set. It clears that bit before
+calling `0x20274`. A second setup on the same flags adds another version
+query but no second DVS request. The [DSP helper check](dsp.md#from-dvs-erase-requests-to-completion)
+starts with a supplied command. It does not imply that ordinary startup
+sends it.
+
+**Isolated MAIN execution.** The [H8SX test](../sim/tests/dvs_setup.c)
+runs `dsp_link_init` (`0x1f158`) through return, including the SCI2 setup,
+delays, byte copy and queue helper. The SCI2 control writes go from zero
+to `0x20`, `0x30` and `0x70`. The initializer reads **seven**, not eight,
+width defaults from `0x1f1f6` and writes `0xff2d4a..50`. On one seed the
+second call substitutes seven distinct bytes. All arrive in order; no
+write reaches the adjacent DNR cache at `0xff2d51`. These are simulated
+I/O writes, not measurements of baud rate or delay.
+
+The same test calls all five `0x47` producers separately. The four
+channel-dependent entries use the **whole byte** at `0xff242f`, not
+just its low nibble. For example, the `0x20` entry ORs that byte with
+`0x20` and supplies low byte 100. Only `0x20274` skips the channel read.
+
+Each entry starts with two register seeds, queue heads 0 and 99,
+occupancies 0, 98, 99 and 100, and all 256 link flag bytes (setup) or
+channel bytes (direct calls). That gives 4,096 two-setup trials and
+20,480 direct calls. The test compares the full queue after every call,
+including wraparound and replacement of the oldest entries. The extra
+channel values are controls, not available memories.
+
+**Paired simulation.** The [36-step smoke test](../sim/script/examples/stock_smoke.sim.toml)
+sees one complete `0x52` command and **no** `0x47` on both the initial boot
+and the power cycle retaining FRAM. Neither command appears during the
+intervening operating changes. This uses the DSP mock's command log,
+which excludes single-byte polls. It does not test factory reset paths,
+a physical radio or persistence of any recorded message.
+
+Run the [queue probe](#startup-command-0x52) with MAIN 01-10 and the
+[stock script](../sim/README.md) with MAIN 01-10 and PANEL 01-01.
 
 ## DVS notifications on MAIN
 

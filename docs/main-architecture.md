@@ -91,7 +91,7 @@ With no ready frame, stock MAIN's boot check can time out into the bridge even w
 
 ## MAIN ↔ DSP command queue (SCI2)
 
-- **UART setup (`dsp_sci2_init` `0x1f214`, `dsp_sci2_enable_rx` `0x1f1fe`):** `io_smr_2 = 0x00` (8N1), `io_brr_2 = 0x11` (17), `io_scr_2 = 0x70`, `io_scmr_2 = 0xf2`.
+- **UART setup (`dsp_sci2_init` `0x1f214`, `dsp_sci2_enable_rx` `0x1f1fe`):** `io_smr_2 = 0x00` (8N1), `io_brr_2 = 0x11` (17), `io_scr_2 = 0x70`, `io_scmr_2 = 0xf2`. [Link setup](main-dsp-protocol.md#when-main-queues-the-dvs-initialization-command) copies seven width defaults, queues the version query and checks bit 0 of `dsp_link_flags` before queuing any DVS initialization request.
 - **100-slot outbound queue (`dsp_tx_queue_buf` `0xff2d54`, 300 bytes):** `dsp_queue_push` (`0x1f0ec`, 32 callers) enqueues 3-byte `[cmd, arg_lo, arg_hi]` entries indexed by `dsp_tx_queue_head` (`0xff2d53`) and `dsp_tx_queue_count` (`0xff2d52`, dropping the oldest entry if full at 100).
 - **Dequeue & framing (`dsp_tx_dequeue_and_send` `0x1ef5c`, `vector_txi2` `0x202b2`):**
   - Pops one entry into `dsp_tx_frame_buf` (`0xff2e86`–`0xff2e88`), arms 3 attempts (`dsp_tx_retry_remaining` `0xff2e80`) and a 15-tick timeout (`dsp_tx_ack_timeout` `0xff2e81`).

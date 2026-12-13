@@ -1224,6 +1224,7 @@ For channel 2 the UART task first sends the usual command ACK. The DSP
 later sends `c7 32` after the eighth address reports ready. Supplying
 `0x3f00` instead covers **40 addresses** and ends in `c7 3f`, the
 [status MAIN skips](main-dsp-protocol.md#dvs-notifications-on-main).
+[MAIN queues that word only when requested](main-dsp-protocol.md#when-main-queues-the-dvs-initialization-command).
 These are separate CPU checks with supplied flash reads, not an observed
 boot sequence or evidence of any physical erase.
 

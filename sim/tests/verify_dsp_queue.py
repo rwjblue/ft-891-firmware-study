@@ -13,7 +13,13 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("main_image", type=Path)
     image = read_main(cli.parse_args().main_image)
-    for source in ("dsp_queue.c", "dvs_receive.c", "fm_deviation.c", "mode_gpio.c"):
+    for source in (
+        "dsp_queue.c",
+        "dvs_setup.c",
+        "dvs_receive.c",
+        "fm_deviation.c",
+        "mode_gpio.c",
+    ):
         run_probe(image, source)
 
 

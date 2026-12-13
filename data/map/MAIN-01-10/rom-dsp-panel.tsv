@@ -4,7 +4,7 @@ address	size	kind	name	evidence	source	note
 0x1edcf	76	data	cw_sidetone_pitch_index_table	stock-binary	docs/main-dsp-protocol.md	76-entry CW sidetone pitch index table (300..1050 Hz in 10 Hz steps) indexed by active_cw_pitch_code in sidetone_pitch_track_tick.
 0x1ee1b	9	data	rtty_sidetone_index_table	stock-binary	docs/main-dsp-protocol.md	9-byte RTTY mark/space tone index table read by sidetone_start_rtty_tone (preceding 1750 Hz tone index at 0x1ee25).
 0x1ee24	276	data	sidetone_phase_step_table	stock-binary	docs/main-dsp-protocol.md	138-entry uint16 TPU sidetone phase-step table indexed as (base + index * 2) in beep_sequence_step_next, sidetone_pitch_track_tick, and sidetone_start_rtty_tone (byte +1 holds 1750 Hz index).
-0x1f1f6	8	data	dsp_link_init_width_defaults	stock-binary	docs/main-dsp-protocol.md	8-byte default cached filter-width block copied into lsb_last_queued_width.. by dsp_link_init.
+0x1f1f6	8	data	dsp_link_init_width_defaults	cpu	sim/tests/dvs_setup.c	Of these eight bytes, link init copies only the first seven to 0xff2d4a..50. Substituting distinct values leaves the DNR byte at 0xff2d51 untouched.
 0x1fbe8	102	data	dsp_tx_comp_meter_scale_table	stock-binary	docs/main-dsp-protocol.md	102-byte TX speech-processor COMP meter scaling curve indexed in dsp_poll_tx_proc_a5.
 0x1fc8c	44	data	dsp_rx_hcut_menu_ptrs	stock-binary	docs/main-dsp-protocol.md	11 x 4-byte pointer table to per-mode RX HCUT menu configuration bytes used by dsp_queue_rx_hcut_freq and dsp_queue_rx_hcut_slope.
 0x1fcf6	44	data	dsp_rx_lcut_menu_ptrs	stock-binary	docs/main-dsp-protocol.md	11 x 4-byte pointer table to per-mode RX LCUT menu configuration bytes used by dsp_queue_rx_lcut_freq and dsp_queue_rx_lcut_slope.
