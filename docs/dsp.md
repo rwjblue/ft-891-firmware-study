@@ -11,6 +11,45 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
   1. `dsp_uart0_cmd_task` (`0x1180eb20`) — MAIN ↔ DSP UART0 command/poll parser and async notification sender.
   2. `dsp_main_process_task` (`0x11804a84`) — main-loop signal-processing and parameter-update pass.
 
+### Executing the startup interrupt window
+
+**`dsp_main` clears global interrupt enable after the controller call and
+forces it on before the command loop.** The second write does not restore
+an earlier value. The [stock probe](#executing-the-command-table-initializer)
+runs the caller from `0x11815000` to the second command dispatch (`cpu`).
+The [independent model](../tools/dsp_startup_interrupts_model.py) checks
+links, control writes and memory accesses with two scratch-register seeds
+and all four combinations of CSR.GIE (bit 0) and CSR.PGIE (bit 1).
+
+| Caller site | Observation |
+| --- | --- |
+| `0x11815018` → `0x11815020` | The [controller](#executing-uart0-startup-and-int6-routing) call links back to the disable packet. The same address labels idle cycles **before** controller entry. Only after return does DINT write TSR and clear CSR.GIE. |
+| `0x11815028` → `0x11815040` | PLLC0 setup receives GIE clear. With CSR-preserving substitutes, UART0 setup (`0x118150d0`) and [stream startup](#executing-mcasp0-stream-startup) (`0x11815124`) also enter with it clear. |
+| `0x11815150`–`0x11815158` | After the last initializer returns to `0x11815134`, the caller reads **current** CSR into B0, sets bit 0 and writes it back. Other CSR bits, including PGIE, survive both caller writes. |
+| `0x11815160` → `0x11815164` → `0x11815168` | Command and process dispatches see GIE set. The branch at `0x11815170` leads back to command dispatch. |
+
+The probe checks actual control destinations even on same-value writes.
+In the pinned processor model, DINT moves **TSR's own** low bit into bit 1
+and clears bit 0. That is not a save into CSR.PGIE. The caller does not
+write IER (NMI enable or individual interrupt masks), ISTP, ICR or IFR.
+The first dispatch links through A3, the rest through B3. Return substitutes
+stand in for the save helper, controller, UART, stream, loop tasks and other
+omitted bodies. Two extra cases let the SPI substitute set GIE before UART0,
+then replace CSR at the last initializer with `0x24000002` or `0x24000003`.
+Both yield `0x24000003`. This tests the caller, not uninterrupted masking.
+
+**PLLC0 boundary.** The packet scheduler cannot nest `CALLP`. In two windows
+the probe runs `dsp_pllc0_init` (`0x11814258`) separately on the live state; a third,
+isolated control enters with GIE set. With zero-initialized register inputs
+and two ready status reads, setup writes `PLLM = 0x27` and calls
+`dsp_pllc0_delay` (`0x11814200`) with 2, 300, 40 and 300. The helper
+decrements a stack counter through −1 and returns via A2. The loop transiently changes TSR
+bit 14. Neither routine writes CSR. Setup returns through saved A16, not B3.
+The probe allows two idle advances for the final store with no observer,
+then supplies B3 only for the caller's return substitute. This is not a
+reset-to-loop run, a clock or delay measurement, or evidence of peripheral
+behavior, interrupt delivery or audio on hardware.
+
 ## Interrupts and peripheral MMRs (`vectors.tsv`, `registers.tsv`)
 
 All five active ISTP interrupt slots (`INT4`–`INT8`) are mapped to their C64x+ INTC events and hardware peripherals via `dsp_intc_map_event` (`0x11815cc8`), `dsp_intc_event_clear` (`0x11815d20`), and `dsp_intc_enable_int` (`0x11815d38`):
@@ -469,12 +508,10 @@ The following applies once the link is ready. Either the [version request](#exec
 ### Executing UART0 startup and INT6 routing
 
 **Enabling INT6 is not the same as setting global interrupt enable.**
-The static `dsp_main` call sites for `dsp_intc_init` and `dsp_uart0_setup`
-are `0x11815018` and `0x118150d0`. The caller contains a separate interrupt
-disable between the first call and the PLL setup call at `0x11815028`
-(`stock-binary`). The [stock probe](#executing-the-command-table-initializer)
-executes the two routines **separately** on DSP `02-05` (`cpu`), not the
-caller. It does not establish when startup enables global interrupts.
+The [stock probe](#executing-the-command-table-initializer) executes
+`dsp_intc_init` and `dsp_uart0_setup` **separately** on DSP `02-05` (`cpu`).
+The [caller window](#executing-the-startup-interrupt-window) checks where
+`dsp_main` itself writes CSR, without running these two bodies inline.
 
 - **Earlier INTC call (`0x11815d84`).** From ISTP `0x1181fc00`, CPU IER
   `0` or `0xa5d2` and IFR `0` or `0xdeadfff7`, it returns ISTP `0x11802000`,
