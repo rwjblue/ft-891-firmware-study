@@ -1,4 +1,4 @@
-"""DSP 02-05 ePWM1 compare and output calls with plain halfwords in place of hardware."""
+"""DSP 02-05 ePWM1 time-base, compare and output calls with plain halfwords in place of hardware."""
 
 import struct
 
@@ -192,3 +192,153 @@ def check_epwm_output(actual):
         pos += len(record)
     if pos != len(actual):
         raise ValueError("extra ePWM1 output records")
+
+
+TB_CLOCK, TB_PERIOD, TB_SYNC = 0x118136E8, 0x118137D4, 0x118136E0
+TB_OUT, TB_EMULATION = 0x118137C0, 0x118137A8
+TIMEBASE_CALLS = (
+    (TB_CLOCK, 0x11814EE8, (18_432_000, 184_320_000)),
+    (TB_PERIOD, 0x11814F0C, (18_432_000, 72_282, 0, 1)),
+    (TB_SYNC, 0x11814F18, ()),
+    (TB_OUT, 0x11814F28, (0x30,)),
+    (TB_EMULATION, 0x11814F36, (0,)),
+)
+
+
+def timebase_record(control, helper=None, *args):
+    """Model TBCTL and TBPRD, including the stock unsigned division boundaries."""
+    events = bytearray()
+    image = {off: 0xA500 + off for off in range(-2, 16, 2)}
+    image[0] = control
+
+    def update(mask, bits=0):
+        access(events, EPWM, image[0], 2)
+        image[0] = ((image[0] & ~mask) | bits) & 0xFFFF
+        access(events, EPWM | STORE, image[0], 2)
+
+    def quotient(link, num, den):
+        value = num // den
+        events.extend(struct.pack("<4I", link, num, den, value))
+        return value
+
+    guards = b""
+    if helper is None:
+        pin = control * 0x10001
+        cfg = pin ^ 0xFFFFFFFF
+        pins = (pin & ~15) | 2
+        sync = cfg | 0x1000
+        for addr, old, new in ((0x01C14134, pin, pins), (0x01C14180, cfg, sync)):
+            access(events, addr, old)
+            access(events, addr | STORE, new)
+        guards = struct.pack("<II", pins, sync)
+    calls = TIMEBASE_CALLS if helper is None else ((helper, None, args),)
+    for target, link, fields in calls:
+        if link is not None:
+            events.extend(
+                struct.pack(f"<{3 + len(fields)}I", target, link, EPWM, *fields)
+            )
+        if target == TB_CLOCK:
+            requested, source = fields
+            ratio = quotient(0x118136F4, source, requested)
+            if ratio <= 14:
+                slow, fast = 0, ratio // 2
+            else:
+                scaled = quotient(0x1181370C, ratio, 14)
+                slow, fast = (scaled.bit_length() - 1) & 7, 7
+            update(0x1C00, slow << 10)
+            update(0x380, fast << 7)
+        elif target == TB_PERIOD:
+            clock, frequency, mode, load = fields
+            period = quotient(0x118137E4, clock, frequency) & 0xFFFF
+            update(8, (load & 1) << 3)
+            update(3, mode & 3)
+            image[10] = period // 2 if mode == 2 else period
+            access(events, (EPWM + 10) | STORE, image[10], 2)
+        elif target == TB_SYNC:
+            update(4)
+        elif target == TB_OUT:
+            update(0x30, fields[0])  # This helper does not mask the OR operand.
+        elif target == TB_EMULATION:
+            update(0xC000, fields[0] & 0xC000)
+        else:
+            raise ValueError("unknown ePWM1 time-base helper")
+    return events + guards + struct.pack("<9H", *image.values())
+
+
+def epwm_timebase_trials():
+    for _ in range(2):
+        for control in (0, 0xA4A5, 0x5B5A, 0xFFFF):
+            for ratio in (
+                *range(17),
+                27,
+                28,
+                41,
+                42,
+                55,
+                56,
+                111,
+                112,
+                223,
+                224,
+                447,
+                448,
+                895,
+                896,
+                1791,
+                1792,
+                3583,
+                3584,
+            ):
+                yield timebase_record(control, TB_CLOCK, 1000, ratio * 1000 + 999)
+            yield timebase_record(control, TB_CLOCK, 18_432_000, 184_320_000)
+            yield timebase_record(control, TB_CLOCK, 0x80000000, 0xFFFFFFFF)
+            for mode in (0, 1, 2, 3, 4, 0x10002, -1):
+                for load in (0, 1, 2, 8, 0x10001):
+                    yield timebase_record(
+                        control, TB_PERIOD, 18_432_000, 72_282, mode, load
+                    )
+            for value in (
+                0,
+                1,
+                2,
+                3,
+                0xFFFE,
+                0xFFFF,
+                0x10000,
+                0x10001,
+                0x10002,
+                0x7FFFFFFF,
+                0xFFFFFFFF,
+            ):
+                for mode in (0, 2):
+                    yield timebase_record(control, TB_PERIOD, value, 1, mode, 1)
+            yield timebase_record(control, TB_SYNC)
+            for value in (
+                0,
+                1,
+                2,
+                3,
+                4,
+                0x10,
+                0x20,
+                0x30,
+                0x40,
+                0x4000,
+                0x8000,
+                0xC000,
+                0x10000,
+                -1,
+            ):
+                yield timebase_record(control, TB_OUT, value)
+                yield timebase_record(control, TB_EMULATION, value)
+            yield timebase_record(control)
+
+
+def check_epwm_timebase(actual):
+    pos = 0
+    for i, record in enumerate(epwm_timebase_trials()):
+        if actual[pos : pos + len(record)] != record:
+            raise ValueError(f"unexpected ePWM1 time-base record {i}")
+        pos += len(record)
+    if pos != len(actual):
+        raise ValueError("extra ePWM1 time-base records")

@@ -201,6 +201,9 @@ public class C674xProbe extends GhidraScript {
         var epwmOutput = new ByteArrayOutputStream();
         executeEpwmOutput(epwmOutput);
         Files.write(Path.of(args[31]), epwmOutput.toByteArray());
+        var epwmTimebase = new ByteArrayOutputStream();
+        executeEpwmTimebase(epwmTimebase);
+        Files.write(Path.of(args[32]), epwmTimebase.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1283,8 +1286,8 @@ public class C674xProbe extends GhidraScript {
     private static final int EPWM = 0x01f02000, EPWM_START = 0x11814f36, EPWM_END = 0x11814f68;
     private static final int AGC_TAIL = 0x11807844;
 
-    private C6000PipelineCompiler.Result compileEpwmStartup() throws Exception {
-        var body = new AddressSet(toAddr(EPWM_START), toAddr(EPWM_END + 3));
+    private C6000PipelineCompiler.Result compileEpwmStartup(int first, Set<Integer> targets) throws Exception {
+        var body = new AddressSet(toAddr(first), toAddr(EPWM_END + 3));
         body.add(toAddr(LOAD_B), toAddr(0x118138c7));
         // Close the graph at the continuation of the second call. Preserve the
         // shared compact header and stop before issuing this temporary loop.
@@ -1293,7 +1296,7 @@ public class C674xProbe extends GhidraScript {
         int saved = memory.getInt(at);
         try {
             memory.setInt(at, (5 << 13) | 0x120);
-            return compileRoutine(EPWM_START, body);
+            return compileDispatch(first, body, targets);
         } finally {
             memory.setInt(at, saved);
         }
@@ -1392,7 +1395,7 @@ public class C674xProbe extends GhidraScript {
         var body = new AddressSet(toAddr(DUTY), toAddr(0x11814e83));
         body.add(toAddr(LOAD_B), toAddr(LOAD_A - 1));
         var duty = compileRoutine(DUTY, body);
-        var startup = compileEpwmStartup();
+        var startup = compileEpwmStartup(EPWM_START, Set.of());
         var tail = compileDispatch(AGC_TAIL, new AddressSet(toAddr(AGC_TAIL), toAddr(0x11807883)), Set.of(DUTY));
         var arg = currentProgram.getRegister("A4").getAddress();
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
@@ -1417,7 +1420,7 @@ public class C674xProbe extends GhidraScript {
 
     private static final int AQ_A = 0x118138f0, DEADBAND = 0x118138cc, CHOPPER = 0x11813950;
     private static final int TRIP = 0x11813774, DB_NOOP = 0x118138c8, OUTPUT_END = 0x11814fd8;
-    private static final List<String> OUTPUT_ARGS = List.of("B4", "A6", "B6", "A8", "B8", "A10", "B10");
+    private static final List<String> EPWM_ARGS = List.of("B4", "A6", "B6", "A8", "B8", "A10", "B10");
 
     private BytesPcodeExecutorState epwmOutputState(int seed, int control) {
         var state = initialState(seed, new AddressSet());
@@ -1442,7 +1445,7 @@ public class C674xProbe extends GhidraScript {
         var state = epwmOutputState(seed, control);
         state.setInt(currentProgram.getRegister("A4").getAddress(), EPWM);
         for (int i = 0; i < args.length; i++) {
-            state.setInt(currentProgram.getRegister(OUTPUT_ARGS.get(i)).getAddress(), args[i]);
+            state.setInt(currentProgram.getRegister(EPWM_ARGS.get(i)).getAddress(), args[i]);
         }
         var cpu = new InputCpu(state);
         runRoutine(leaf, state, cpu, 0);
@@ -1487,7 +1490,7 @@ public class C674xProbe extends GhidraScript {
                     for (int i = 0; i < 4; i++) cpu.events.write(pc >>> (8 * i));
                     cpu.events.writeBytes(state.inspectConcrete(link, 4));
                     cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("A4").getAddress(), 4));
-                    for (String reg : OUTPUT_ARGS.subList(0, count)) {
+                    for (String reg : EPWM_ARGS.subList(0, count)) {
                         cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
                     }
                 }
@@ -1528,6 +1531,152 @@ public class C674xProbe extends GhidraScript {
                     epwmOutputLeaf(trip, seed, control, result, selector);
                 }
                 epwmOutputCaller(startup, seed, control, result);
+            }
+        }
+    }
+
+    private static final int TB_START = 0x11814ea0, TB_SYNC = 0x118136e0, TB_CLOCK = 0x118136e8;
+    private static final int TB_EMULATION = 0x118137a8, TB_OUT = 0x118137c0, TB_PERIOD = 0x118137d4;
+    private static final int DIVU = 0x11816940, PINMUX5 = 0x01c14134, CFGCHIP1 = 0x01c14180;
+
+    private C6000PipelineCompiler.Result compileTimebaseDivider(int first, int end) throws Exception {
+        var body = new AddressSet(toAddr(first), toAddr(end - 1));
+        body.add(toAddr(DIVU), toAddr(0x118169e7));
+        return compileLeaf(first, body);
+    }
+
+    private BytesPcodeExecutorState timebaseState(int seed, int control) {
+        var state = initialState(seed, new AddressSet());
+        for (int off = -2; off <= 14; off += 2) {
+            state.setShort(toAddr(EPWM + off), (short)(off == 0 ? control : 0xa500 + off));
+        }
+        return state;
+    }
+
+    private void timebaseHelper(C6000PipelineCompiler.Result helper, BytesPcodeExecutorState state,
+            InputCpu cpu, int target) throws Exception {
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(helper.code()), library.getSymbols(cpu.getLanguage()));
+        var link = currentProgram.getRegister("B3").getAddress();
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        int resume = 0;
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+            int pc = helper.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == DIVU) {
+                if (resume != 0) throw new IllegalStateException("Nested ePWM division");
+                resume = state.inspectInt(link);
+                cpu.events.writeBytes(state.inspectConcrete(link, 4));
+                cpu.events.writeBytes(state.inspectConcrete(a4, 4));
+                cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("B4").getAddress(), 4));
+            } else if (resume != 0 && pc == resume) {
+                cpu.events.writeBytes(state.inspectConcrete(a4, 4));
+                resume = 0;
+            }
+            cpu.step(frame, library);
+        }
+        // The two non-leaves reuse B3. Check the actual return PC, not B3.
+        if (resume != 0 || !frame.isBranch() ||
+            state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != target ||
+            state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+            throw new IllegalStateException("Bad ePWM time-base return");
+        }
+    }
+
+    private void timebaseTrial(C6000PipelineCompiler.Result helper, int seed, int control,
+            ByteArrayOutputStream result, int... args) throws Exception {
+        var state = timebaseState(seed, control);
+        state.setInt(currentProgram.getRegister("A4").getAddress(), EPWM);
+        for (int i = 0; i < args.length; i++) {
+            state.setInt(currentProgram.getRegister(EPWM_ARGS.get(i)).getAddress(), args[i]);
+        }
+        var cpu = new InputCpu(state);
+        timebaseHelper(helper, state, cpu, RETURN);
+        result.writeBytes(cpu.events.toByteArray());
+        result.writeBytes(state.inspectConcrete(toAddr(EPWM - 2), 18));
+    }
+
+    private void timebaseCaller(C6000PipelineCompiler.Result run,
+            java.util.Map<Integer, C6000PipelineCompiler.Result> helpers, int seed, int control,
+            ByteArrayOutputStream result) throws Exception {
+        var state = timebaseState(seed, control);
+        state.setInt(toAddr(PINMUX5), control * 0x10001);
+        state.setInt(toAddr(CFGCHIP1), ~state.inspectInt(toAddr(PINMUX5)));
+        var link = currentProgram.getRegister("B3").getAddress();
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        int continuation = 0;
+        for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (continuation != 0 && pc == continuation) {
+                if (state.inspectInt(link) != pc || state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+                    throw new IllegalStateException("Bad time-base continuation");
+                }
+                if (pc == EPWM_START) {
+                    result.writeBytes(cpu.events.toByteArray());
+                    result.writeBytes(state.inspectConcrete(toAddr(PINMUX5), 4));
+                    result.writeBytes(state.inspectConcrete(toAddr(CFGCHIP1), 4));
+                    result.writeBytes(state.inspectConcrete(toAddr(EPWM - 2), 18));
+                    return;
+                }
+                continuation = 0;
+            }
+            if (helpers.containsKey(pc)) {
+                if (continuation != 0) throw new IllegalStateException("Missing time-base return");
+                continuation = state.inspectInt(link);
+                int count = switch (pc) {
+                    case TB_CLOCK -> 2;
+                    case TB_PERIOD -> 4;
+                    case TB_SYNC -> 0;
+                    default -> 1;
+                };
+                for (int j = 0; j < 4; j++) cpu.events.write(pc >>> (8 * j));
+                cpu.events.writeBytes(state.inspectConcrete(link, 4));
+                cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("A4").getAddress(), 4));
+                for (String reg : EPWM_ARGS.subList(0, count)) {
+                    cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+                }
+                // Nested CALLP is unsupported. Run each stock helper separately on
+                // this state, then give the caller's return stub its original link.
+                timebaseHelper(helpers.get(pc), state, cpu, continuation);
+                state.setInt(link, continuation);
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Missing ePWM compare startup");
+    }
+
+    private void executeEpwmTimebase(ByteArrayOutputStream result) throws Exception {
+        var clock = compileTimebaseDivider(TB_CLOCK, TRIP);
+        var period = compileTimebaseDivider(TB_PERIOD, LOAD_B);
+        var sync = compileLeaf(TB_SYNC, TB_CLOCK);
+        var out = compileLeaf(TB_OUT, TB_PERIOD);
+        var emulation = compileLeaf(TB_EMULATION, TB_OUT);
+        var helpers = java.util.Map.of(TB_CLOCK, clock, TB_PERIOD, period, TB_SYNC, sync,
+            TB_OUT, out, TB_EMULATION, emulation);
+        var startup = compileEpwmStartup(TB_START, helpers.keySet());
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int control : new int[]{0, 0xa4a5, 0x5b5a, 0xffff}) {
+                for (int ratio : new int[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
+                        27, 28, 41, 42, 55, 56, 111, 112, 223, 224, 447, 448, 895, 896, 1791, 1792, 3583, 3584}) {
+                    timebaseTrial(clock, seed, control, result, 1000, ratio * 1000 + 999);
+                }
+                timebaseTrial(clock, seed, control, result, 18432000, 184320000);
+                timebaseTrial(clock, seed, control, result, 0x80000000, -1);
+                for (int mode : new int[]{0, 1, 2, 3, 4, 0x10002, -1}) {
+                    for (int load : new int[]{0, 1, 2, 8, 0x10001}) {
+                        timebaseTrial(period, seed, control, result, 18432000, 72282, mode, load);
+                    }
+                }
+                for (int value : new int[]{0, 1, 2, 3, 0xfffe, 0xffff, 0x10000, 0x10001, 0x10002, 0x7fffffff, -1}) {
+                    for (int mode : new int[]{0, 2}) timebaseTrial(period, seed, control, result, value, 1, mode, 1);
+                }
+                timebaseTrial(sync, seed, control, result);
+                for (int value : new int[]{0, 1, 2, 3, 4, 0x10, 0x20, 0x30, 0x40, 0x4000, 0x8000, 0xc000, 0x10000, -1}) {
+                    timebaseTrial(out, seed, control, result, value);
+                    timebaseTrial(emulation, seed, control, result, value);
+                }
+                timebaseCaller(startup, helpers, seed, control, result);
             }
         }
     }
@@ -2259,7 +2408,8 @@ public class C674xProbe extends GhidraScript {
                 var at = toAddr(target);
                 var header = toAddr((target & ~31) + 28);
                 saved.put(at, memory.getInt(at));
-                saved.put(header, memory.getInt(header));
+                // Two ePWM targets can share the same compact header.
+                saved.putIfAbsent(header, memory.getInt(header));
                 if (memory.getInt(header) >>> 28 == 14) {
                     // Dropping a compact header must not change caller or
                     // initializer instructions earlier in the same packet.
@@ -2632,7 +2782,10 @@ public class C674xProbe extends GhidraScript {
     }
 
     private C6000PipelineCompiler.Result compileLeaf(int first, int end) throws Exception {
-        var body = new AddressSet(toAddr(first), toAddr(end - 1));
+        return compileLeaf(first, new AddressSet(toAddr(first), toAddr(end - 1)));
+    }
+
+    private C6000PipelineCompiler.Result compileLeaf(int first, AddressSet body) throws Exception {
         C6000PacketContext.prime(currentProgram, body, monitor);
         var owner = currentProgram.getFunctionManager().createFunction(
             "probe_" + Integer.toHexString(first), toAddr(first), body, SourceType.USER_DEFINED);
