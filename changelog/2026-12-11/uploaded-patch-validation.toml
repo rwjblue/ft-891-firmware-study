@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "Web Flasher checks uploaded patch identities and allocation conflicts, rejects out-of-flash S-records and labels simulator-only mods."
+mods = ["*"]

@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Implement H8SX `01 04` 32-bit memory-to-memory ALU/compare instructions (`add.l`/`cmp.l`/`sub.l src_ea, dst_ea` in `sim/core/h8sx.c`, tested in `sim/tests/h8sx_test.c`, unblocking CAT band-switch `BS` commands)."
+mods = []

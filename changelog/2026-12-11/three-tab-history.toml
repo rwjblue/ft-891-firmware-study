@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "An earlier `sim/web/flash.html` design (`sim/web/{flash.html,flash_ui.js,style.css,test_wasm.mjs}`) used a centered single-column 3-tab workbench (`Build & Flash`, `FRAM Backup`, `Version Decoder`) with first-class stock firmware upload UX, concise header prose, no redundant bottom provenance box, and custom inline SVG visuals (interactive 3-board FT-891 programming schematic, 32 KiB FRAM memory map, and live Menu `18-01 MAIN` dot-matrix LCD preview)."
+mods = []

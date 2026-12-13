@@ -1,0 +1,4 @@
+section = "Fixed"
+summary = "Experimental hosted PANEL writes use short inquiries and checksum verification, not full readback. This does not relax MAIN, CLI or kit checks."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/215"]

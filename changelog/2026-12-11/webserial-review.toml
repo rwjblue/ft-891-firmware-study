@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "Pin and fetch the 891flash `patch.js` dependency in `data/891flash-web.toml`. Pass `board:sha256` and `readback: false` during Dry Run, isolate UI log/progress callbacks from transfer exceptions, and store uncertain-write state in `localStorage`. Use stock 8-N-2 framing for normal CAT with `WebSerialCatTransport`, check cached backups with `verifyFramDump` and freeze prior selections in `FROZEN_V2_PRESETS`. Reject unknown patch targets and formats; validate `?mods=` and `?preset=`."
+mods = []

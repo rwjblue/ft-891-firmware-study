@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Bundle [`softkey-pages` 0.3](https://github.com/rwjblue/ft-891-patches/issues/71). Confirm a numbered row on any plain key without replacing Shift. With `menu-favorites` 0.3, tap to adjust HF power. Simulator only."
+mods = []

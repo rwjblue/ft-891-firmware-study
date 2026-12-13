@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "Retain allocation claims in `build-patch` with opt-in `--overwrite`."
+mods = []

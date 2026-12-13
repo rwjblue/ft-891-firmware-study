@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Sync `quick-tune` (one-button `[F]+[A/B]` 5 W CW tune carrier with live SWR+PO, 10 s auto-stop, and 0 V DC coax bias) from `rwjblue/ft-891-patches` into `sim/web/patches/` via `tools/sync_web_patches.py`, updating `sim/web/catalog.js` (16 mods / 13-mod Recommended Pack / 9-mod offline Lab Pack), `sim/web/controls_meta.js` (adding `[A/B]` to `ONE_SHOT_F_TARGETS` and `[F]=TUNE 5W` legends), Guided Demo #9 (`9. 5 W Quick Tune ([F] + [A/B])` / `?demo=quick-tune`), the `quick-tune` interactive mission, `sim/web/{index,simulator}.html`, `sim/web/test_wasm.mjs`, and `tests/test_wasm_web.py`."
+mods = []

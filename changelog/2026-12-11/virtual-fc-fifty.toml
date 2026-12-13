@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Complete the virtual FC-50 power-on handshake (`0xa1` announce on `SCI6 RE=1`, plus `0xe0`/`0xf4`/`0xf5` opcodes) so stock firmware emits genuine `WAIT` banners on tuner commands across `sim/core/{ft891_board.{h,c},ft891_api.{h,c}}`, `sim/web/{wasm_api.c,simulator.html,app.js,test_wasm.mjs}`, `ft891study/radiosim.py`, `sim/tests/board_test.c`, `tests/test_radiosim.py`, and `sim/README.md`."
+mods = []

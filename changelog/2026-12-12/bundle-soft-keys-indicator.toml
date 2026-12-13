@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Bundle [`softkey-pages` 0.2](https://github.com/rwjblue/ft-891-patches/pull/80). A free RX status slot shows the current page; Shift previews the destination. Simulator only. The [partial radio check](docs/bench-2026-12-12.md) applies to 0.1."
+mods = []

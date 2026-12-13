@@ -1,0 +1,4 @@
+section = "Added"
+summary = "Share a build code or read-only CAT result from the standalone Version Decoder. Open the link without firmware files or a radio."
+mods = ["*"]
+links = ["https://ft891.n1rwj.com/decoder.html?code=0CC-000QW3", "https://github.com/rwjblue/ft-891-firmware-study/issues/254"]

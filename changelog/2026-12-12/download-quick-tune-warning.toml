@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Web Flasher now repeats the Quick Tune warning at download. Simulator only: peak RF power is unverified. Do not install firmware with Quick Tune on a radio."
+mods = ["quick-tune"]

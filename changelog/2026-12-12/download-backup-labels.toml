@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Simplify the homepage and simulator setup. Distinguish private radio backups from firmware-only downloads in Web Flasher."
+mods = []
