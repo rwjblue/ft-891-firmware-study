@@ -10,7 +10,7 @@ address	size	kind	name	evidence	source	note
 0x11813fe0		code	c6xabi_tanf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision tanf() (2/pi range reduction) called by APF, Manual Notch, and filter coefficient builders.
 0x118141e0		code	c6xabi_delay_loop	stock-binary	docs/dsp.md	Short SPLOOPW delay helper called by c6xabi_tanf.
 0x11814420		code	c6xabi_atanf_poly	stock-binary	docs/dsp.md	Single-precision arctangent polynomial helper (Cody-Waite coefficients) called by c6xabi_divd.
-0x11814620		code	c6xabi_atan2f	stock-binary	docs/dsp.md	Single-precision atan2f() phase discriminator called by dsp_rx_demod_fm_run.
+0x11814620		code	c6xabi_atan2f	cpu	tools/check_dsp_execution.py	Finite phase controls and linked FM calls (A4 = y, B4 = x). Returns +0 for either zero y even at negative x. Zero x writes errno, 1 at the origin and 0 otherwise.
 0x118147e0		code	dsp_nco_sin_step	stock-binary	docs/dsp.md	Advances a floating-point NCO phase accumulator and returns sin(phase) via dsp_math_sinf.
 0x118148b0		code	dsp_nco_cos_step	stock-binary	docs/dsp.md	Advances a floating-point NCO phase accumulator and returns cos(phase) via dsp_math_cosf (6 callers across RX/TX NCOs).
 0x11814c10		code	dsp_fir_step_mod	stock-binary	docs/dsp.md	Circular-buffer floating-point FIR convolution step using c6xabi_remi wrap (called by dsp_apf_coeff_calc).
