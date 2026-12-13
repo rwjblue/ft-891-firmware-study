@@ -1194,6 +1194,48 @@ compression or the restore helper; only processor RAM carries between
 entries. This does not run the math helpers, compression, EQ or a continuous
 audio path, or measure sound or RF output.
 
+### Executing the shared gain square root
+
+TX compression (`0x1180a0c4`) calls `c6xabi_sqrtf` at `0x1180a22c`.
+The AGC output and update paths call the same routine at `0x11807808`
+and `0x11807c84` (`stock-binary`). The [probe](#executing-the-command-table-initializer)
+starts **at the math entries**, not those callers. The following `cpu`
+results use 22 supplied finite binary32 magnitudes with both signs and two
+register seeds. Each call starts with clean floating-point controls and
+guarded stack and `c6xabi_errno` (`0x1182cfdc`) words.
+
+| Entry | Direct calls | Observed A4 input → A4 result and side effects |
+| --- | ---: | --- |
+| `c6xabi_frexpf` `0x118166a0` | 88 | A normal input returns a signed fraction of magnitude `[0.5, 1)` and writes the biased exponent minus 126 as a signed word through B4. |
+| `c6xabi_ldexpf` `0x11816100` | 1,056 | Adds the signed B4 power to the biased exponent. Overflow saturates at signed maximum finite and stores 2 to `errno`. |
+| `c6xabi_sqrtf` `0x11814cc0` | 88 | The 38 positive normals call both helpers. Negative normals return +0 and store 1 to `errno`; neither helper runs. |
+
+**The exponent boundaries matter.** For both zeros and the smallest and
+largest subnormals of either sign, the splitter returns the input bits and
+writes exponent zero. Scaling leaves those inputs unchanged. The root
+returns +0 without helper calls or an error store. For normal inputs whose
+adjusted biased exponent falls to zero or below, the scale trials return
+signed zero down to −22 and +0 at −23 or below, without an error store.
+For example, scaling the negative minimum normal by powers −23 and −24
+returns −0 and +0 respectively.
+
+**Linked calls.** The first schedule includes the splitter and stops on
+its return to `0x11814d34`, with the signed exponent at the callee's SP+4.
+The next starts there with the same register and RAM state and runs the
+scaler through its return to `0x11814d80` and the root epilogue. No helper
+result is supplied. The [model](../tools/dsp_gain_math_model.py) checks the
+intermediate reciprocal-root estimate and power `−ceil(exponent / 2)` at
+the scale call, both helper results, ordered accesses and final memory.
+The [probe](../tests/ghidra/C674xProbe.java) checks the links, stack pointer
+and saved register restoration.
+
+**Rounding.** Against a host square root rounded to binary32, 17 of the 19
+positive normals match exactly per seed. Inputs `0x3fd183ef` and `0x40671c00`
+produce the next higher and next lower float respectively. The check pins
+those one-ULP differences rather than allowing a tolerance everywhere.
+This does not test nonfinite inputs, processor exceptions, division, the
+compressor or a live gain or audio path.
+
 ### Executing the three-band TX equalizer
 
 **All three bands update before any section runs.** In the
