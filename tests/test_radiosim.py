@@ -354,6 +354,26 @@ class RadioSimTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_key("not-a-key")
 
+    def test_main_io_shadow_is_separate_from_ram(self) -> None:
+        main, panel = _build_synthetic_pair()
+        rom = bytearray(main)
+        # Synthetic reset program: write the two I/O banks and RAM, then loop.
+        code = b"".join(
+            struct.pack(">II", 0x017D4800 | value, addr)
+            for addr, value in ((0xFFFF5C, 0x20), (0xFFEE51, 0xA1), (0xFF2449, 0x8A))
+        ) + bytes.fromhex("40fe")
+        rom[0x400 : 0x400 + len(code)] = code
+        with RadioSim(bytes(rom), panel) as sim:
+            sim.step_ms(1)
+            self.assertEqual(sim.main_io_shadow(0xFFFF5C), 0x20)
+            self.assertEqual(sim.main_io_shadow(0xFFEE51), 0xA1)
+            self.assertEqual(sim.read_main_ram(0xFFFF5C), 0)
+            self.assertEqual(sim.read_main_ram(0xFF2449), 0x8A)
+            self.assertEqual(sim.main_io_shadow(0xFF2449), 0)
+            for addr in (-1, 0x1000000, 0x100FFFF5C):
+                with self.assertRaises(ValueError):
+                    sim.main_io_shadow(addr)
+
     def test_synthetic_dual_mcu_runtime_and_tui_controller(self) -> None:
         main_img, panel_img = _build_synthetic_pair()
         with RadioSim(main_img, panel_img) as sim:

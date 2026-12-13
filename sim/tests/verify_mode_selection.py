@@ -13,6 +13,10 @@ from ft891study.stock import read_decoded
 OPERATING_MODE = 0xFF2070
 DSP_LAST_RX_MODE = 0xFF2D3B
 DSP_MODE_CODE_TABLE = 0x1FEA6
+PORT_D = 0xFFFF5C
+PORT_D_DIRECTION = 0xFFFB8C
+AM_SELECT = 0x10
+FM_SELECT = 0x20
 
 
 class ModeSelection(unittest.TestCase):
@@ -107,6 +111,14 @@ class ModeSelection(unittest.TestCase):
         self.check_mode("6", 6, 7)
         self.check_mode("9", 7, 7)
 
+    def check_mode_pins(self, md):
+        # Compare register shadows, not external pin levels or the mock's
+        # interpretation of DSP code 5. MD04/B are FM; MD05/D are AM.
+        mask = AM_SELECT | FM_SELECT
+        expected = {"4": FM_SELECT, "B": FM_SELECT, "5": AM_SELECT, "D": AM_SELECT}
+        self.assertEqual(self.sim.main_io_shadow(PORT_D_DIRECTION) & mask, mask)
+        self.assertEqual(self.sim.main_io_shadow(PORT_D) & mask, expected.get(md, 0))
+
     def test_passband_menu_and_mic_ptt(self):
         def commands(start):
             return [
@@ -149,6 +161,7 @@ class ModeSelection(unittest.TestCase):
                 self.assertEqual(self.sim.cat(f"MD0{md};", wait_ms=200), "")
                 self.assertEqual(self.sim.cat("MD0;"), f"MD0{md};")
                 self.assertEqual(commands(before), [])
+                self.check_mode_pins(md)
                 before = self.sim.dsp_summary()
                 expected = []
                 if before.tx_mode != expected_mode:
@@ -159,10 +172,12 @@ class ModeSelection(unittest.TestCase):
                 self.sim.step_ms(230)
                 self.assertEqual(commands(before.cmd_count), [*expected, (0x10, 1)])
                 self.assertEqual(self.sim.dsp_summary().tx_mode, expected_mode)
+                self.check_mode_pins(md)
                 before = self.sim.dsp_summary().cmd_count
                 self.sim.set_ptt()
                 self.sim.step_ms(230)
                 self.assertEqual(commands(before), [(0x10, 0)])
+                self.check_mode_pins(md)
 
     def test_am_fm_share_mode_code_not_width_command(self):
         for md, mode, width_op in (
@@ -173,6 +188,7 @@ class ModeSelection(unittest.TestCase):
         ):
             with self.subTest(md=md):
                 commands = self.check_mode(md, mode, mode)
+                self.check_mode_pins(md)
                 dsp = self.sim.dsp_summary()
                 self.assertEqual(dsp.rx_mode, 5)
                 modes = [c.arg for c in commands if c.op == 0x31]

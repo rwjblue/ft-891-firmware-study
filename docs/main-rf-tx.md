@@ -32,6 +32,60 @@ MAIN `01-10` drives the FT-891's RF synthesis, TX/RX relay/carrier sequencing, A
   - `rf_sql_encoder_update` (`0x0298a0`) integrates `panel_enc3_raw` deltas (`rf_sql_enc_prev` `0xff2424`) into RF gain (`0..30`, `0xff8d1e`) or squelch (`0..100` in steps of 5, `0xff8d1c`/`0xff8d1d`), synced via `rf_gain_sync_override` (`0x0299aa`).
   - `rx_mute_gate_update` (`0x029616`), `rx_mute_arm_timer` (`0x02968a`), `rx_squelch_gate_update` (`0x0296e2`), and `rx_audio_mute_assert` (`0x029776`) drive the hardware RX audio mute pin (`io_phdr` bit 4) and update `rx_busy_flags` bit 0 via `rx_busy_flag_update` (`0x029aa2`).
 
+### AM and FM selection on Port D
+
+**MAIN distinguishes AM from FM on two outputs even when both use DSP
+code 5.** The [DSP mode command](main-dsp-protocol.md#rx-and-tx-mode-commands-0x31-and-0x51)
+and the [deviation setting](#fm-deviation-on-port-a) are not the only
+controls. MAIN 01-10 also writes the following values to Port D
+(`0xffff5c`), masked here to bits 5 and 4:
+
+| Effective MAIN ID | PD5 (FM) | PD4 (AM) | Masked value |
+| --- | ---: | ---: | ---: |
+| 4 | 0 | 1 | `0x10` |
+| 5 | 1 | 0 | `0x20` |
+| 0–3, 6–9 | 0 | 0 | `0x00` |
+
+**Stock CPU check.** [The isolated probe](../sim/tests/mode_gpio.c)
+executes `0x280dc` through return, including both mode lookups and the
+inline switch. It supplies registers, RAM and port bytes. The first lookup
+uses the low nibble of `0xff2070`, then the [effective TX mode helper](main-dsp-protocol.md#tx-passband-command-0x55)
+at `0x2695c`, even when the TX flag is clear. The resulting ID indexes
+`0x28342`. Bit 7 selects FM; only if clear does bit 6 select AM. Changing
+just the table read for IDs 4 and 5 exercises all four bit pairs, including
+both set. These eight controls are not additional radio settings.
+
+The writes are separate. Starting with the AM bit set and requesting FM
+produces `0x10 → 0x30 → 0x20` because PD5 is written first. Starting with
+FM and requesting AM gives `0x20 → 0x00 → 0x10`. These are register states,
+not measured pulses. The full Port D write order is 6, 7, 5, 4, 3, 2, 1, 0.
+A mismatch between PD6/PD7 and their cache sets PM2 and reloads a timer;
+the AM/FM pair is not part of that comparison.
+
+The final switch at `0x28244` rereads the **original** mode for PD1/PD0.
+For example, forcing an FM input to effective ID 2 clears PD5/PD4 but still
+selects the FM menu pair in bits 3..2 of `0xff8d9e`. The same command as
+[the deviation check](#fm-deviation-on-port-a) covers 327,680 stock calls:
+10 mode IDs × 32 override combinations × four initial select/cache pairs ×
+256 patterns varying menu and option bytes together.
+
+**Paired simulator check.** Run
+`mise exec -- python -m sim.tests.verify_mode_selection /path/to/decoded`
+with MAIN 01-10 and PANEL 01-01. [The test](../sim/tests/verify_mode_selection.py)
+checks both direction bits (`0xfffb8c`) and data bits after CAT selection,
+during simulated MIC PTT and after release in 12 cycles. Both widths of AM
+and FM retain their own select throughout those samples. In the separate
+RX sequence the select changes even when no new `0x31` is queued. DSP is
+mocked; the port observations come from MAIN, not the mock.
+
+**Pin identities (`manual`).** Renesas H8SX/1653 Group Hardware Manual,
+Rev. 1.00, Table 1.1 and §9.2.7, identifies PD5 and PD4 as pins 27 and 28
+in the 120-pin package and describes their single-chip output setting.
+Yaesu's FT-891 Technical Supplement EH065H90D labels those Q1022 nets FM
+and AM respectively on every MAIN drawing (PDF pp. 28, 31, 34, 37).
+This connects the software selections to the schematic. It does not show
+pin voltages, prove the complete audio path or require a DSP code 6.
+
 ### FM deviation on Port A
 
 **MAIN sets a deviation level separately from the DSP mode command.**

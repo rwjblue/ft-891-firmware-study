@@ -1,4 +1,4 @@
-"""Run MAIN 01-10's DSP queue and separate FM deviation checks on the H8SX core."""
+"""Check MAIN 01-10's DSP queue, deviation and AM/FM GPIO paths on the H8SX core."""
 
 import argparse
 import os
@@ -13,7 +13,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("main_image", type=Path)
     image = read_main(cli.parse_args().main_image)
-    for source in ("dsp_queue.c", "fm_deviation.c"):
+    for source in ("dsp_queue.c", "fm_deviation.c", "mode_gpio.c"):
         run_probe(image, source)
 
 

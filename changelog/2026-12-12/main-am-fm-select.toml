@@ -1,0 +1,4 @@
+section = "Added"
+summary = "Verified that MAIN selects AM and FM on different Port D outputs even when both modes send the same DSP code."
+mods = []
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/296"]

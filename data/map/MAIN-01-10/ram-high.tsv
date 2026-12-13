@@ -182,8 +182,8 @@ address	size	kind	name	evidence	source	note
 0xff8d99	1	ram	menu_quick_split_freq	stock-binary	docs/main-controls.md	Menu 05-13 GENERAL QUICK SPL FREQ (kHz offset)
 0xff8d9a	1	ram	menu_cw_mem_type_flags	stock-binary	docs/main-controls.md	Menus 04-07..04-11 CW MEMORY 1..5 text vs paddle select bits
 0xff8d9c	1	ram	menu_tx_tot_minutes	stock-binary	docs/main-controls.md	Menu 05-14 GENERAL TX TOT (minutes bits 4..0)
-0xff8d9e	1	ram	menu_am_fm_ptt_select	stock-binary	docs/main-controls.md	Menus 06-07 AM PTT SELECT and 09-03 FM PKT PTT SELECT
-0xff8d9f	1	ram	menu_cw_data_rtty_ssb_ptt	stock-binary	docs/main-controls.md	Menus 07-12 CW PC KEYING, 08-10 DATA PTT, 10-05 RTTY SHIFT PORT, 11-08 SSB PTT
+0xff8d9e	1	ram	menu_am_fm_ptt_select	cpu	sim/tests/mode_gpio.c	PTT choice for PD1..0 at 0x28244: AM uses bits 1..0 (06-07), FM bits 3..2 (09-03), even if the effective ID changed.
+0xff8d9f	1	ram	menu_cw_data_rtty_ssb_ptt	cpu	sim/tests/mode_gpio.c	PD1..0 control at 0x28244: SSB uses bits 1..0 (11-08), CW 3..2 (07-12), RTTY 5..4 (10-05), DATA 7..6 (08-10). CW decodes the pair differently.
 0xff8da0	1	ram	menu_fm_rec_atas_flags	stock-binary	docs/main-controls.md	Menus 05-10 FM SETTING, 05-11 REC SETTING, 05-12 ATAS SETTING
 0xff8da2	1	ram	menu_scan_and_rtty_flags	stock-binary	docs/main-controls.md	Menus 05-15/16 MIC SCAN/RESUME and 10-06..10-10 RTTY polarity/shift/tone flags
 0xff8dab	1	ram	menu_dial_step_flags	stock-binary	docs/main-controls.md	Menus 14-02..14-05 SSB/AM/FM/general dial step flags

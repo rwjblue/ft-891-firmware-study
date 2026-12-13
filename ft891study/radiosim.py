@@ -441,6 +441,8 @@ def _load_lib(lib_path: Path | None = None) -> ctypes.CDLL:
 
     lib.ft891_sim_read_main_ram.argtypes = [vp, ctypes.c_uint32]
     lib.ft891_sim_read_main_ram.restype = ctypes.c_uint8
+    lib.ft891_sim_main_io_shadow.argtypes = [vp, ctypes.c_uint32]
+    lib.ft891_sim_main_io_shadow.restype = ctypes.c_uint8
     lib.ft891_sim_read_panel_ram.argtypes = [vp, ctypes.c_uint32]
     lib.ft891_sim_read_panel_ram.restype = ctypes.c_uint8
 
@@ -794,6 +796,12 @@ class RadioSim:
 
     def read_main_ram(self, addr: int) -> int:
         return int(self._lib.ft891_sim_read_main_ram(self._check_open(), addr))
+
+    def main_io_shadow(self, addr: int) -> int:
+        """Inspect MAIN's I/O backing byte without reading a device or sampling a pin."""
+        if not 0 <= addr <= 0xFFFFFF:
+            raise ValueError("expected a 24-bit MAIN address")
+        return int(self._lib.ft891_sim_main_io_shadow(self._check_open(), addr))
 
     def read_panel_ram(self, addr: int) -> int:
         return int(self._lib.ft891_sim_read_panel_ram(self._check_open(), addr))
