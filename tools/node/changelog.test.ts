@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
+import { loadCatalogModIds, readFragments, render } from "./changelog.ts";
+
+const modIds = new Set(["softkey-pages", "menu-favorites"]);
+const example = `section = "Changed"
+summary = "The screen now shows which soft-key page is active."
+mods = ["softkey-pages"]
+`;
+
+function fixture(t: TestContext) {
+  const root = mkdtempSync(join(tmpdir(), "ft891-changelog-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const archive = join(root, "CHANGELOG.md");
+  const day = join(root, "changelog/2026-12-12");
+  mkdirSync(day, { recursive: true });
+  const path = join(day, "page.toml");
+  writeFileSync(path, example + 'links = ["https://example.org/pull/1"]\n');
+  return { root, archive, day, path };
+}
+
+test("render keeps full history, continuations and links, then notes in filename order", t => {
+  const { archive, day } = fixture(t);
+  writeFileSync(archive, `# Old title
+## 2026-12-12
+### Fixed
+- Legacy [link](docs.md) for \`patches/menu-favorites\`.
+  Keep this continuation.
+
+## 2026-12-10
+### Added
+- Older \`softkey-pages\` note.
+`);
+  writeFileSync(join(day, "both.toml"),
+    'section = "Fixed"\nsummary = "Both keys work."\nmods = ["menu-favorites", "softkey-pages"]');
+  writeFileSync(join(day, "everyone.toml"),
+    'section = "Added"\nsummary = "All operators."\nmods = ["*"]');
+  writeFileSync(join(day, "docs.toml"),
+    'section = "Changed"\nsummary = "Flasher docs for `softkey-pages`."\nmods = []');
+  assert.equal(render(archive, modIds), `# Changelog
+
+## 2026-12-12
+
+### Added
+
+- All operators.
+
+### Changed
+
+- Flasher docs for \`softkey-pages\`.
+- The screen now shows which soft-key page is active. <https://example.org/pull/1>
+
+### Fixed
+
+- Legacy [link](docs.md) for \`patches/menu-favorites\`.
+  Keep this continuation.
+
+- Both keys work.
+
+## 2026-12-10
+
+### Added
+
+- Older \`softkey-pages\` note.
+`);
+});
+
+test("legacy-only render resets the section each day and preserves nonstandard sections", t => {
+  const { root, archive } = fixture(t);
+  rmSync(join(root, "changelog"), { recursive: true });
+  writeFileSync(archive, "## 2020-03-01\r\n### Other Notes\r\nold\r\n## 2020-03-02\r\nnew\r\n");
+  assert.equal(render(archive, modIds),
+    "# Changelog\n\n## 2020-03-02\n\n### Changed\n\nnew\n\n## 2020-03-01\n\n### Other Notes\n\nold\n");
+});
+
+test("readFragments reports the offending file on syntax, shape and audience errors", t => {
+  const { root, path } = fixture(t);
+  const invalid: [string | Buffer, RegExp][] = [
+    [Buffer.from([0xff]), /UTF-8/],
+    [example + 'section = "Fixed"', /page\.toml/],
+    [example + "links = [", /page\.toml/],
+    [example + 'source = "other"', /unknown fields: .*source/],
+    [example.replace("Changed", "Other"), /section must/],
+    [example.replace(/^summary.*$/m, ""), /summary must/],
+    [example.replace(/^summary.*$/m, "summary = 1"), /summary must/],
+    [example.replace(/^summary.*$/m, "summary = 2026-12-12"), /Quote TOML dates/],
+    [example.replace(/^summary.*$/m, 'summary = "  "'), /summary must/],
+    [example.replace("screen", "screen\\n"), /summary must/],
+    [example.replace("screen", "screen\\uD800"), /page\.toml/],
+    [example.replace("screen", "screen\\x41"), /page\.toml/],
+    ["\ufeff" + example, /page\.toml/],
+    [example.replace("screen", "screen\u2028"), /summary must/],
+    [example.replace(/^mods.*$/m, ""), /mods must/],
+  ];
+  for (const value of ['"*"', '[1]', '["*", "softkey-pages"]', '["softkey-pages", "softkey-pages"]']) {
+    invalid.push([example.replace('["softkey-pages"]', value), /mods must/]);
+  }
+  for (const id of ["unknown", "patches/softkey-pages", "recommended", "panel-relay", "build-version"]) {
+    invalid.push([example.replace("softkey-pages", id), /unknown mod IDs/]);
+  }
+  for (const links of ['"https://example.org/pr"', '[1]', '["http://example.org/pr"]',
+    '["https:///pr"]', '["https://example.org/"]', '["https://host/path<>"]', '["https://host/a b"]']) {
+    invalid.push([example + `links = ${links}`, /links must/]);
+  }
+  for (const [input, expected] of invalid) {
+    writeFileSync(path, input);
+    assert.throws(() => readFragments(root, modIds), error => {
+      assert.ok(error instanceof Error);
+      assert.ok(error.message.startsWith(`${path}: `));
+      assert.match(error.message, expected);
+      return true;
+    });
+  }
+});
+
+test("readFragments enforces calendar dates, lowercase slugs and regular paths at every level", t => {
+  const { root, day, path } = fixture(t);
+  const dir = join(root, "changelog");
+  for (const name of ["0000-01-01", "1900-02-29", "2026-02-29", "2026-04-31", "2026-13-01", "20261212", "2026-1-01"]) {
+    const bad = join(dir, name);
+    renameSync(day, bad);
+    assert.throws(() => readFragments(root, modIds), new RegExp(name));
+    renameSync(bad, day);
+  }
+  const leap = join(dir, "2000-02-29");
+  mkdirSync(leap);
+  writeFileSync(join(leap, "first.toml"), example);
+  assert.deepEqual(readFragments(root, modIds).map(note => note.date), ["2026-12-12", "2000-02-29"]);
+  for (const name of ["Not-valid.toml", "-bad.toml", "a--b.toml", "a_b.toml", "file.txt"]) {
+    const bad = join(day, name);
+    writeFileSync(bad, example);
+    assert.throws(() => readFragments(root, modIds), /lowercase descriptive-slug/);
+    rmSync(bad);
+  }
+  for (const target of [path, day, dir]) {
+    const saved = join(root, "saved");
+    renameSync(target, saved);
+    symlinkSync(saved, target);
+    assert.throws(() => readFragments(root, modIds), /expected/);
+    rmSync(target);
+    renameSync(saved, target);
+  }
+});
+
+test("loadCatalogModIds only reads the patch catalog, never executes the source", t => {
+  const { root } = fixture(t);
+  const catalog = join(root, "catalog.js");
+  writeFileSync(catalog, 'export const PATCH_BY_ID = {};\nexport const PATCH_CATALOG = [];');
+  assert.throws(() => loadCatalogModIds(catalog), /could not locate PATCH_CATALOG/);
+  writeFileSync(catalog, `throw new Error("do not run");
+export const PATCH_CATALOG = [{
+    id: "mod_1",
+}];
+export const PATCH_BY_ID = {};
+    id: "recommended",
+`);
+  assert.deepEqual(loadCatalogModIds(catalog), new Set(["mod_1"]));
+});
