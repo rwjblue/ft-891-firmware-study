@@ -1,0 +1,331 @@
+// Check a prepared document root without starting a server or fetching assets.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { isDeepStrictEqual as equal, parseArgs } from "node:util";
+import { buildChangelogIndex, publishedArchive, publishedRevision } from "./build-changelog-index.ts";
+import { guides, renderGuide } from "./build-web-guides.ts";
+import { loadManifest } from "./fetch-web-flasher.ts";
+import { elements, parsePage, semantics, text, words, type SiteElement } from "./site-html.ts";
+import { moduleScripts } from "./sync-web-modules.ts";
+
+const repo = resolve(import.meta.dirname, "../..");
+export const web = join(repo, "sim/web");
+const site = new URL("https://ft891.n1rwj.com/");
+const entries = new Map([
+  ["index.html", "home"], ["mods.html", "mods"], ["simulator.html", "app"],
+  ["flash.html", "flash_ui"], ["decoder.html", "decoder"],
+]);
+const guideRoutes = new Set(["recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
+const routes = new Set([...entries.keys(), ...guideRoutes]);
+// Match sync_web_patches.BUNDLED_PATCH_IDS, never a glob of the candidate.
+const bundledPatchIds = [
+  "atas-tune", "band-filters", "build-version", "data-wide-default", "dual-tx-meter", "idle-multi",
+  "key-bus", "menu-favorites", "panel-relay", "profiles", "quick-tune", "softkey-pages",
+];
+export const assets = new Set([
+  "style.css", "favicon.svg", "og-card.png", "demo-walkthrough.mp4", "demo-walkthrough.webm",
+  "demo-walkthrough-poster.jpg", "ft891sim.wasm", "build_id.js", "catalog.js", "controls_meta.js",
+  "decoder_changes.js", "fram_backup.js", "fw_cache.js", "mod_previews.js", "patch_evidence.js",
+  "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
+  "supersession.js", "version_report.js", "walkthrough.js",
+  ...Array.from(entries.values(), entry => `${entry}.js`),
+  ...bundledPatchIds.map(id => `patches/${id}.patch.json`),
+  // Compatibility paths published by Pages, not additional runtime dependencies.
+  "build_wasm.sh", "wasm_api.c", "test_wasm.mjs",
+]);
+const index = "changelog_index.json";
+const vendor = "vendor/891flash/";
+type Pin = ReturnType<typeof loadManifest>;
+
+function readText(path: string) {
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
+}
+
+function sha256(path: string) {
+  return createHash("sha256").update(readFileSync(path)).digest("hex");
+}
+
+function inventory(root: string) {
+  assert(lstatSync(root).isDirectory(), `not a site directory: ${root}`);
+  const files = new Set<string>();
+  function visit(prefix: string) {
+    for (const item of readdirSync(join(root, prefix), { withFileTypes: true })) {
+      const path = prefix + item.name;
+      assert(!item.isSymbolicLink(), `symlink: ${path}`);
+      if (item.isDirectory()) visit(`${path}/`);
+      else {
+        assert(item.isFile(), `not a regular file: ${path}`);
+        files.add(path);
+      }
+    }
+  }
+  visit("");
+  return files;
+}
+
+export function checkWriter(root: string, pin: Pin) {
+  const meta: unknown = JSON.parse(readText(join(root, vendor, "meta.json")));
+  assert(equal(meta, { ...pin, unpinned: false, source: "remote" }), "writer metadata mismatch");
+  const hashes = new Map<string, string>();
+  for (const [name, digest] of Object.entries(pin.files_sha256)) {
+    assert(sha256(join(root, vendor, name)) === digest, `writer SHA-256 mismatch: ${name}`);
+    hashes.set(vendor + name, digest);
+  }
+  return hashes;
+}
+
+function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
+  const expected = new Set([...assets, ...routes, index]);
+  const actual = inventory(root);
+  const writer = [...Object.keys(pin.files_sha256), "meta.json"].map(name => vendor + name);
+  if (publishedPatches !== undefined) {
+    for (const name of writer) expected.add(name);
+  } else if (realpathSync(root) === realpathSync(web)) {
+    // Ignore the developer's writer cache only in the legacy source directory.
+    for (const name of writer) actual.delete(name);
+  }
+  const missing = [...expected].filter(name => !actual.has(name)).sort();
+  const extra = [...actual].filter(name => !expected.has(name)).sort();
+  assert(!missing.length && !extra.length, `missing [${missing}], extra [${extra}]`);
+
+  const hashes = new Map<string, string>();
+  for (const name of [...assets].sort()) {
+    const digest = sha256(join(root, name));
+    assert(digest === sha256(join(web, name)), `SHA-256 mismatch: ${name}`);
+    hashes.set(name, digest);
+  }
+  assert(readFileSync(join(root, "ft891sim.wasm")).subarray(0, 4).equals(Buffer.from("\0asm")), "invalid WASM");
+
+  const revision = publishedRevision(undefined, root);
+  const sources: [string, string][] = [["ft-891-firmware-study", join(repo, "CHANGELOG.md")]];
+  if (publishedPatches !== undefined) {
+    sources.push(["ft-891-patches", publishedArchive(publishedPatches, revision)]);
+    for (const [name, digest] of checkWriter(root, pin)) hashes.set(name, digest);
+  }
+  const expectedIndex = buildChangelogIndex(sources);
+  if (publishedPatches !== undefined) {
+    assert(equal(new Set(Object.keys(expectedIndex.repoVersions)), new Set(expectedIndex.sources)),
+      "missing source revision");
+  }
+  const received: Record<string, unknown> = JSON.parse(readText(join(root, index)));
+  assert(received && typeof received === "object" && !Array.isArray(received), `${index}: expected an object`);
+  for (const [field, value] of Object.entries(expectedIndex)) {
+    assert(equal(received[field], value), `${index}: stale or missing ${field}`);
+  }
+  assert(equal(Object.keys(received).sort(), Object.keys(expectedIndex).sort()), `${index}: unexpected fields`);
+  return hashes;
+}
+
+export function referencePages() {
+  const pages = new Map<string, string>();
+  for (const slug of Object.keys(guides)) {
+    pages.set(`${slug}.html`, renderGuide(slug, readText(join(repo, `docs/${slug}.md`))));
+  }
+  assert(equal(new Set(pages.keys()), guideRoutes), "unexpected guide routes");
+  for (const name of entries.keys()) pages.set(name, readText(join(web, name)));
+  return pages;
+}
+
+function checkAttribution(page: string, doc: SiteElement, nav: SiteElement, footer: SiteElement,
+  meta: Map<string | undefined, string | undefined>) {
+  const owner = "https://github.com/rwjblue";
+  const upstream = "https://github.com/fventuri";
+  const badge = elements(nav, "a").find(el => el.attrs.class === "collab-badge");
+  const badges = elements(doc).filter(el => words(el.attrs.class).includes("collab-badge"));
+  assert(badge && badges.length === 1 && badges[0] === badge && text(badge) === "N1RWJ"
+    && badge.attrs.href === owner && badge.attrs.title === "Built by Robert Jackson (N1RWJ)"
+    && badge.attrs.target === "_blank" && words(badge.attrs.rel).includes("noopener"), "single N1RWJ nav badge");
+  const credits = [
+    owner + "/ft-891-firmware-study", owner + "/ft-891-patches", upstream + "/891flash",
+    upstream + "/ft891-internals", owner, upstream,
+  ];
+  const links = elements(footer, "a").map(a => a.attrs.href).filter(href => href && credits.includes(href));
+  assert(equal(links, credits), "footer credit order");
+  if (page === "index.html") {
+    const byline = elements(doc, "p").find(el => el.attrs.class === "hero-byline");
+    assert(byline && text(byline) === "By Robert Jackson N1RWJ"
+      && byline.children.find(el => el.tag === "a")?.attrs.href === owner, "Overview byline");
+  }
+  if (page === "flash.html") {
+    const tag = elements(doc, "span").find(el => el.attrs.class === "section-tag");
+    assert(tag && text(tag).includes("Built on 891flash (K4VZ)")
+      && tag.children.find(el => el.tag === "a")?.attrs.href === upstream + "/891flash", "Flash engine credit");
+  }
+  if (page !== "decoder.html") {
+    const alt = meta.get("og:image:alt");
+    assert(alt && alt === meta.get("twitter:image:alt") && !alt.includes("K4VZ × N1RWJ"), "social alt text");
+  }
+}
+
+function checkShell(page: string, doc: SiteElement) {
+  const canonical = page === "index.html" ? site.href : site.href + page;
+  const head = doc.children.find(el => el.tag === "head");
+  const body = doc.children.find(el => el.tag === "body");
+  assert(doc.attrs.lang === "en" && head && head.children.find(el => el.tag === "title")?.text, "language or title");
+  const links = head.children.filter(el => el.tag === "link");
+  assert(links.some(el => el.attrs.rel === "icon" && el.attrs.href === "./favicon.svg"), "favicon");
+  const tags = head.children.filter(el => el.tag === "meta");
+  assert(tags.some(el => el.attrs.name === "color-scheme" && el.attrs.content === "light dark"), "theme choices");
+  assert(!elements(doc, "base").length, "relative URL base");
+  assert(equal(links.filter(el => el.attrs.rel === "canonical").map(el => el.attrs.href), [canonical]), "canonical URL");
+  const classes: Record<string, string> = {
+    "mods.html": "mods-page", "simulator.html": "sim-page", "flash.html": "flash-page",
+  };
+  assert(body && body.attrs.class === classes[page], "body class");
+  const nav = body.children.find(el => el.tag === "nav" && el.attrs["aria-label"] === "Primary");
+  assert(nav && nav.children.some(el => el.tag === "div" && el.attrs.class === "nav-inner"), "theme mount");
+  const active = elements(doc, "a").filter(a => a.attrs["aria-current"] === "page").map(a => a.attrs.href);
+  assert(equal(active, ["./" + page]), "active route");
+  const footer = body.children.find(el => el.tag === "footer");
+  for (const section of entries.has(page) ? [nav, footer] : [nav]) {
+    assert(section, "missing navigation or footer");
+    const names = new Set(elements(section, "a").filter(text).map(a => a.attrs.href));
+    for (const name of entries.keys()) assert(names.has("./" + name), "navigation links or names");
+  }
+  if (entries.has(page)) {
+    const meta = new Map(tags.map(({ attrs }) => [attrs.property || attrs.name, attrs.content]));
+    assert(meta.get("og:url") === canonical && meta.get("twitter:card") === "summary_large_image"
+      && meta.get("og:image") === site.href + "og-card.png" && meta.get("twitter:image") === meta.get("og:image"),
+      "social metadata");
+    assert(footer);
+    checkAttribution(page, doc, nav, footer, meta);
+  }
+  return { head, body };
+}
+
+const anchors: Record<string, string[]> = {
+  "index.html": ["ecosystem"],
+  "mods.html": ["controls-guide"],
+  "recovery.html": ["before-changing-firmware", "if-programming-fails", "why-main-and-panel-differ"],
+  "how-the-radio-works.html": ["three-processors-two-paths"],
+};
+
+function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteElement>) {
+  const nodes = elements(doc);
+  const ids = new Set<string>();
+  for (const { attrs: { id } } of nodes) {
+    if (id === undefined) continue;
+    assert(!ids.has(id), `duplicate IDs: ${id}`);
+    ids.add(id);
+  }
+  for (const id of anchors[page] ?? []) assert(ids.has(id), `missing deep links: ${id}`);
+  for (const { attrs } of nodes) {
+    for (const attr of ["for", "aria-labelledby", "aria-controls", "aria-describedby"]) {
+      for (const label of words(attrs[attr])) assert(ids.has(label), `${attr} references missing ${label}`);
+    }
+    for (const attr of ["href", "src", "poster"]) {
+      const value = attrs[attr];
+      if (value === undefined) continue;
+      const url = new URL(value, site.href + page);
+      if (url.host !== site.host) continue;
+      const path = url.pathname.slice(1) || "index.html";
+      assert(routes.has(path) || assets.has(path), `bad local target: ${path}`);
+      const fragment = url.hash.slice(1);
+      if (!fragment || (path === "flash.html" && ["backup", "fram", "decode", "decoder"].includes(fragment))) continue;
+      const target = pages.get(path);
+      assert(target && elements(target).some(el => el.attrs.id === fragment), `bad anchor: ${fragment}`);
+    }
+  }
+  return ids;
+}
+
+function checkControls(page: string, body: SiteElement, ref: string) {
+  if (page === "flash.html") {
+    const byId = new Map(elements(body).map(el => [el.attrs.id, el.attrs]));
+    assert(byId.get("panel-verification")?.["data-ref"] === ref, "engine ref");
+    for (const name of ["chk-dry-run", "chk-skip-cat", "chk-confirm-erase"]) {
+      const box = byId.get(name);
+      assert(box && ("checked" in box) === (name === "chk-dry-run")
+        && box.autocomplete === "off" && "disabled" in box, name);
+    }
+  }
+  if (page === "mods.html") {
+    assert(body.children.some(el => el.tag === "div" && el.attrs.id === "mod-detail-modal"),
+      "dialog must be a body child");
+  }
+}
+
+function checkScripts(page: string, doc: SiteElement, head: SiteElement, root: string, ids: Set<string>) {
+  const scripts = elements(doc, "script");
+  const theme = head.children.find(el => el.tag === "script");
+  assert(theme && equal(theme.attrs, { src: "./site_theme.js" }), "blocking theme script");
+  const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
+  const href = styles.at(-1)?.attrs.href;
+  assert(href && href.split(/[?#]/, 1)[0] === "./style.css"
+    && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "theme before CSS");
+  const entry = entries.get(page);
+  if (!entry) {
+    assert(scripts.length === 1 && scripts[0] === theme, "guide script");
+    return;
+  }
+  assert(equal(scripts.map(el => el.attrs.type), [undefined, "importmap", "module"]), "script order");
+  assert(!elements(doc, "link").some(el => el.attrs.rel === "modulepreload"), "unexpected module preload");
+  // Scan the actual candidate bytes, without executing candidate scripts.
+  const generated = moduleScripts(root, entry);
+  const expected = parsePage(page, `<!doctype html><html>${generated}</html>`).children;
+  assert(equal([...semantics(scripts[1])], [...semantics(expected[0])]), "stale import map");
+  assert(equal([...semantics(scripts[2])], [...semantics(expected[1])]), "stale module entry");
+  const js = readText(join(root, `${entry}.js`));
+  const lookup = /(?:\$|document\.getElementById)\(\s*["']([\p{L}\p{N}_-]+)["']\s*\)/gu;
+  const lookups = new Set(Array.from(js.matchAll(lookup), match => match[1]));
+  const missing = [...lookups].filter(id => !ids.has(id)).sort();
+  assert(lookups.size && !missing.length, `${entry}.js: missing DOM IDs [${missing}]`);
+}
+
+export function checkSite(root = web, publishedPatches?: string) {
+  root = resolve(root);
+  // Only the default manifest enforces the published repo, immutable ref and four-file set.
+  const pin = loadManifest();
+  const hashes = checkAssets(root, pin, publishedPatches);
+  const reference = referencePages();
+  const pages = new Map<string, SiteElement>();
+  for (const name of [...routes].sort()) pages.set(name, parsePage(name, readText(join(root, name))));
+  for (const [name, doc] of pages) {
+    try {
+      const { head, body } = checkShell(name, doc);
+      const ids = checkLinks(name, doc, pages);
+      checkControls(name, body, pin.ref);
+      checkScripts(name, doc, head, root, ids);
+      const expected = [...semantics(parsePage(name, reference.get(name)!))];
+      const actual = [...semantics(doc)];
+      for (let i = 0; i < Math.max(expected.length, actual.length); i++) {
+        if (!equal(expected[i], actual[i])) {
+          throw new Error(`expected ${JSON.stringify(expected[i])}, got ${JSON.stringify(actual[i])}`);
+        }
+      }
+    } catch (error) {
+      throw new Error(`${name}: ${error instanceof Error ? error.message : error}`);
+    }
+  }
+  return hashes;
+}
+
+if (import.meta.main) {
+  const usage = "site-contract.ts [--root DIR] [--published-patches DIR] [--manifest]";
+  try {
+    const { values } = parseArgs({ options: {
+      root: { type: "string" }, "published-patches": { type: "string" },
+      manifest: { type: "boolean" }, help: { type: "boolean", short: "h" },
+    } });
+    if (values.help) {
+      console.log(`Usage: ${usage}
+
+Check a prepared site without fetching assets or executing its scripts.
+  --root DIR               Site directory (default: sim/web)
+  --published-patches DIR  Require the pinned writer and two-source index using this clean notes checkout
+  --manifest               Print verified asset digests instead of a summary`);
+    } else {
+      const hashes = checkSite(values.root, values["published-patches"]);
+      if (values.manifest) {
+        for (const name of [...hashes.keys()].sort()) console.log(`${hashes.get(name)}  ${name}`);
+      } else {
+        console.log(`${routes.size} routes, ${hashes.size} byte-matched assets and generated metadata passed`);
+      }
+    }
+  } catch (error) {
+    console.error(`Usage: ${usage}\nsite-contract.ts: error: ${error instanceof Error ? error.message : error}`);
+    process.exitCode = 2;
+  }
+}

@@ -1,0 +1,65 @@
+// One change at a time, applied to a temporary copy of the checked-in pages
+// and freshly rendered guides. A missing search string is a broken fixture.
+const theme = '<script src="./site_theme.js"></script>';
+const css = '<link rel="stylesheet" href="./style.css" />';
+
+type Changes = readonly [file: string, original: string, change: string, reason: RegExp][];
+
+// Python's HTMLParser recovers these lexical errors without changing its tree.
+// Generated pages must instead be clean tokens as well as structurally sound.
+export const lexicalErrors: Changes = [
+  ["index.html", "</head>", "</head junk>", /end-tag-with-attributes/],
+  ["index.html", "</head>", "<?xml?></head>", /unexpected-question-mark/],
+  ["flash.html", "&amp; Backup", "&amp Backup", /missing-semicolon-after-character-reference/],
+  ["recovery.html", 'rel="icon" href=', 'rel="icon"href=', /missing-whitespace-between-attributes/],
+  ["index.html", "</html>", "</html><script", /eof-in-tag/],
+  ["index.html", "</html>", "</html><!--", /eof-in-comment/],
+  ["index.html", "</html>", "</html/>", /end-tag-with-trailing-solidus/],
+];
+
+export const driftCases: Changes = [
+  ["index.html", '<html lang="en">', '<html lang="en" LANG="en">', /invalid HTML.*duplicate-attribute/],
+  ["index.html", "<!doctype html>", "<!doctype html><!doctype html>", /HTML5 doctype/],
+  ["index.html", "</head>", "<div></head>", /invalid HTML/],
+  ["index.html", theme, '<script src="./site_theme.js"/>', /self-closing script/],
+  ["index.html", theme, '<script defer src="./site_theme.js"></script>', /blocking theme script/],
+  ["recovery.html", `${theme}\n  ${css}`, `${css}\n  ${theme}`, /theme before CSS/],
+  ["recovery.html", "</body>", "<script></script></body>", /guide script/],
+  ["how-we-studied-it.html", "</head>", '<base href="./"></head>', /relative URL base/],
+  ["index.html", 'id="hero-video"', 'id="missing"', /DOM IDs/],
+  ["decoder.html", 'id="decode-clear"', 'id="decode-input"', /duplicate IDs/],
+  ["decoder.html", 'for="decode-input"', 'for="missing"', /for references missing/],
+  ["mods.html", 'aria-controls="catalog-grid"', 'aria-controls="missing"', /aria-controls/],
+  ["mods.html", 'aria-labelledby="filter-0"', 'aria-labelledby="filter-0 missing"', /aria-labelledby/],
+  ["flash.html", 'aria-describedby="skip-cat-help"', 'aria-describedby="missing"', /aria-describedby/],
+  ["recovery.html", 'id="if-programming-fails"', 'id="lost"', /if-programming-fails/],
+  ["index.html", "./recovery.html", "./lost.html", /bad local target/],
+  ["simulator.html", "./index.html#ecosystem", "./index.html#missing", /bad anchor/],
+  ["simulator.html", 'poster="./demo-walkthrough-poster.jpg"', 'poster="./missing.jpg"', /bad local target/],
+  ["index.html", "./flash.html#backup", "./flash.html#unknown", /bad anchor/],
+  ["index.html", 'https://github.com/rwjblue"', '#ecosystem"', /N1RWJ nav badge/],
+  ["index.html", "<strong>Robert Jackson</strong>", "<strong>Other</strong>", /Overview byline/],
+  ["flash.html", "Built on <a", "Powered by <a", /Flash engine credit/],
+  ["mods.html", 'href="https://github.com/rwjblue/ft-891-firmware-study"', 'href="./"', /footer credit order/],
+  ["mods.html", 'property="og:image:alt"', 'property="missing"', /social alt text/],
+  ["decoder.html", 'name="twitter:card"', 'name="missing"', /social metadata/],
+  ["simulator.html", 'rel="canonical"', 'rel="alternate"', /canonical URL/],
+  ["simulator.html", 'class="sim-page"', 'class="mods-page"', /body class/],
+  ["mods.html", 'aria-current="page"', 'aria-current="false"', /active route/],
+  ["mods.html", 'id="mod-detail-modal"', 'id="renamed"', /dialog must be a body child/],
+  ["mods.html", "./style.css?ui=", "./style.css?ui=0", /expected/],
+  ["mods.html", "./mods.js?v=", "./mods.js?v=0", /stale module entry/],
+  ["index.html", "./sha256.js?v=", "./sha256.js?v=0", /stale import map/],
+  ["index.html", 'type="importmap"', 'type="module"', /script order/],
+  ["index.html", "</head>", '<link rel="modulepreload" href="./home.js"></head>', /module preload/],
+  ["flash.html", "./catalog.js?ref=", "./catalog.js?ref=old", /stale import map/],
+  ["flash.html", "./vendor/891flash/patch.js?ref=", "./vendor/891flash/patch.js?ref=old", /stale import map/],
+  ["flash.html", "./flash_ui.js?ref=", "./flash_ui.js?ref=old", /stale module entry/],
+  ["flash.html", 'id="panel-verification" data-ref="', 'id="panel-verification" data-ref="old', /engine ref/],
+  ["flash.html", 'id="chk-skip-cat"', 'id="chk-skip-cat" checked', /chk-skip-cat/],
+  ["flash.html", 'id="chk-dry-run" autocomplete="off" checked', 'id="chk-dry-run" autocomplete="off"', /chk-dry-run/],
+  ["flash.html", 'id="chk-confirm-erase" autocomplete="off" disabled', 'id="chk-confirm-erase"', /chk-confirm-erase/],
+  ["changelog_index.json", '"repoVersions":', '"stale":', /repoVersions/],
+  ["changelog_index.json", '"sources":', '"unexpected":false,"sources":', /unexpected fields/],
+  ["catalog.js", "FLASH_891_REF", "stale", /SHA-256/],
+];
