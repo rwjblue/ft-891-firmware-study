@@ -556,7 +556,7 @@ or establish how the UART handles an overrun.
 
 Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) directly answers the DSP-side static question from [CW WIDTH across mode switches](studies/cw-width.md):
 
-1. `dsp_rx_if_filter_init` (`0x11803a0c`) zeroes the `0x7e0`-byte filter state block at `0x1182db8c` and fills the 10-entry per-mode cached width array `dsp_rx_filter_cached_widths` (`0x1182db8e`) with sentinel `999` (`0x3e7`).
+1. `dsp_rx_if_filter_init` (`0x11803a0c`) zeroes the `0x7e0`-byte filter state block at `0x1182db8c` and sets the active mode, cached shift and 10-entry per-mode cached width array `dsp_rx_filter_cached_widths` (`0x1182db8e`) with sentinel `999` (`0x3e7`).
 2. `dsp_rx_if_filter_run` (`0x118037ec`) checks `dsp_reg_rx_mode` (`0x1183206e`, opcode `0x31`) against `dsp_rx_filter_active_mode` (`0x1182db8c`). Whenever the mode changes, it calls **`dsp_rx_if_filter_mode_change` (`0x11802f04`)**.
 3. `dsp_rx_if_filter_mode_change` (`0x11802f04`) latches the new mode into `dsp_rx_filter_active_mode`, **writes `999` (`0x3e7`) into `dsp_rx_filter_cached_widths[new_mode]`** (via a parallel execute packet at `0x11802f60`–`0x11802f66`, which requires reading the parallel packet semantics rather than default sequential C lifting), and zeroes the filter delay lines.
 4. Immediately afterward, `dsp_rx_if_filter_run` dispatches on the active mode (`0x1181ebe4` switch table):
@@ -565,6 +565,39 @@ Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) direct
    - CW (`0x34`), RTTY (`0x35`), DATA (`0x36`) → `dsp_rx_if_filter_cw_rtty_data_build` (`0x118028a0`)
    - AM (`0x37` → `dsp_rx_if_filter_am_width` `0x11802c68`), FM (`0x38` → `dsp_rx_if_filter_fm_width` `0x11802798`)
 5. **Implication for `CW → SSB → CW` (`stock-binary`):** Because `dsp_reg_cw_width` (`0x11832074`) is never cleared on a `0x31` mode change and `dsp_rx_if_filter_mode_change` invalidates `dsp_rx_filter_cached_widths[CW] = 999` upon returning to CW, `dsp_rx_if_filter_run` sees `dsp_reg_cw_width != 999` and **rebuilds the CW filter from the preserved CW width code even when MAIN does not resend opcode `0x34`**. On-radio receive-only verification (`bench`) in [CW WIDTH across mode switches](studies/cw-width.md#receive-only-bench-card--still-open) remains the final check on physical hardware.
+
+### Executing RX IF and scope initialization
+
+The [stock probe](#executing-the-command-table-initializer) executes two
+startup routines through return, including one call each to the real
+`dsp_memset`. The [model](../tools/dsp_rx_reset_model.py) compares the
+ordered reads and writes separately from the final bytes.
+
+- **RX IF** (`0x11803a0c` up to `0x11803a74`, exclusive): clear 2,016
+  bytes from `0x1182db8c`. The helper writes a word to reach eight-byte
+  alignment, then 250 doublewords and twelve bytes. The caller writes
+  **999 to the active mode as well as all ten cached widths**. The
+  remaining 1,994 bytes stay zero. This differs from a mode change,
+  which invalidates only one width and latches a real mode.
+- Three more writes fall outside the block. Cached shift at `0x11835dfc`
+  gets a **halfword** 999, leaving the next two bytes alone. The shift
+  in Hz at `0x11835e00` gets a zero word and ready at `0x11835e06` a zero
+  halfword. Neither the intervening width selector nor the following
+  last command mode is reset here. The sequential C lift misses the
+  active-mode sentinel and suggests a zero shift cache. The store trace
+  and final halfwords agree on 999 for both.
+- **Scope** (`0x1180e500` up to `0x1180e518`, exclusive): twelve
+  doublewords and eight bytes clear `0x118329d0..0x11832a37`. Both the
+  active flag at +2 and the output sample at +86 are inside those 104
+  bytes. The latter is not a separate buffer after the clear.
+
+For each routine, two register seeds and three RAM patterns each get
+two consecutive calls without reseeding (24 calls total). Even the
+second call repeats the stores. The checks cover the neighboring FM
+pointers and stage table or the scope and Hilbert coefficients, plus
+the near-data fields and stack traffic. The access sizes describe the
+executed model, not bus transactions. These isolated calls do not run
+the boot dispatcher, filter builders, scope tap or hardware.
 
 ### Executing the RX mode change
 

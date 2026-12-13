@@ -27,7 +27,7 @@ address	size	kind	name	evidence	source	note
 0x1180d900		code	dsp_dnr_spectral_step	stock-binary	docs/dsp.md	Per-block spectral noise-estimation and attenuation helper called inside dsp_dnr_update.
 0x1180e08c		code	dsp_scope_is_active	cpu	tools/check_dsp_execution.py	Called by the stock S-meter helper. With scope flag 0x8000 the meter updates only its local level; with 0 it checks the AGC input.
 0x1180e0a0		code	dsp_scope_sample_read	cpu	tools/check_dsp_execution.py	Zero the output halfword and return 0 if scope is inactive. With flag 0x8000, copy 0x11832a26 there and select the INT5 key check.
-0x1180e500		code	dsp_scope_state_init	stock-binary	docs/dsp.md	Zeroes the 0x68-byte spectrum scope state struct at 0x118329d0.
+0x1180e500		code	dsp_scope_state_init	cpu	tools/check_dsp_execution.py	Call memset once to clear 104 bytes from 0x118329d0 including the active flag and output sample. Repeat even when already clear.
 0x1180e520		code	dsp_cw_zerobeat_init	stock-binary	docs/dsp.md	Zeroes the 0x24-byte CW zero-beat FFT state struct at 0x11832eb0, biquad history 0x11832ed8, and dsp_cw_zerobeat_busy.
 0x1180e560		code	dsp_cw_zerobeat_fft_run	stock-binary	docs/dsp.md	CW-mode FFT peak-frequency analyzer comparing received tone against dsp_reg_cw_pitch (0x42) and updating dsp_reg_a2_status (poll 0xa2).
 0x1180fca4		code	dsp_ctcss_detect	stock-binary	docs/dsp.md	FFT-based 50-tone EIA CTCSS decoder updating dsp_reg_ctcss_status (0x11832052, slot 0x23).
@@ -57,7 +57,7 @@ address	size	kind	name	evidence	source	note
 0x11815784		code	dsp_rx_demod_ssb_run	stock-binary	docs/dsp.md	SSB/CW/RTTY/DATA quadrature product demodulator (4-phase NCO + biquad LPF).
 0x11825c86	2	ram	dsp_tx_active_flag	cpu	tools/check_dsp_execution.py	TX/RX check stores inverted GPIO0/1 bit 28 (0=RX, 1=TX). After IF staging INT5 takes the RX exit for 0 or unpacks the second DMA slot for 1.
 0x11825c9c	2	ram	dsp_audio_frame_ready	cpu	tools/check_dsp_execution.py	INT5 writes 1 after publishing both staging banks and resetting the base pointers and cursors. Does not wait for the flag to clear.
-0x118329d2	2	ram	dsp_scope_active_flag	cpu	tools/check_dsp_execution.py	A supplied 0x8000 at the scope flag prevents slot 0x21 and S-meter cache updates on poll 0xa1.
+0x118329d2	2	ram	dsp_scope_active_flag	cpu	tools/check_dsp_execution.py	Scope init clears this halfword. A supplied 0x8000 prevents slot 0x21 and S-meter cache updates on poll 0xa1.
 0x11832fa8	136	ram	dsp_agc_state	stock-binary	docs/dsp.md	0x88-byte RX AGC state struct zeroed by dsp_agc_init.
 0x11835e0a	2	ram	dsp_cw_zerobeat_busy	stock-binary	docs/dsp.md	Near-data (B14 + 0xe2) busy flag set while dsp_cw_zerobeat_fft_run executes (checked by dsp_rx_if_filter_run).
 0x11835ec8	2	ram	dsp_rx_demod_last_mode	stock-binary	docs/dsp.md	Near-data (B14 + 0x1a0) cached RX mode tracked by dsp_rx_demod_run.

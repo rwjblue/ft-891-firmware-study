@@ -45,10 +45,10 @@ address	size	kind	name	evidence	source	note
 0x11835df0	4	ram	dsp_tx_mod_ssb_sideband_sign	cpu	tools/check_dsp_execution.py	SSB sideband sign. Setup stores -1.0 for A4 zero and +1.0 for the nonzero controls (B14 + 0xc8).
 0x11835df4	4	ram	dsp_rx_if_filter_desc_ptr	stock-binary	docs/dsp.md	Active RX IF filter descriptor pointer (0x1182d0e8 SSB or 0x1182d1d0 CW/RTTY/DATA) read by dsp_rx_if_filter_apply (B14 + 0xcc).
 0x11835df8	4	ram	dsp_rx_if_filter_coeff_ptr	stock-binary	docs/dsp.md	Active RX IF filter coefficient bank pointer (0x1182d218 LSB, 0x1182d270 USB, or 0x1182d2c8 CW/RTTY/DATA; B14 + 0xd0).
-0x11835dfc	4	ram	dsp_rx_if_filter_cached_shift	stock-binary	docs/dsp.md	Cached dsp_reg_rx_if_shift value compared in dsp_rx_if_filter_apply (reset in dsp_rx_if_filter_init; B14 + 0xd4).
-0x11835e00	4	ram	dsp_rx_if_filter_shift_hz	stock-binary	docs/dsp.md	Float RX IF shift frequency offset computed in dsp_rx_if_filter_ssb_build, cw_rtty_data_build, and apply (B14 + 0xd8).
+0x11835dfc	2	ram	dsp_rx_if_filter_cached_shift	cpu	tools/check_dsp_execution.py	RX IF init writes the halfword 999 here, not a 32-bit zero. Leaves the following two bytes untouched.
+0x11835e00	4	ram	dsp_rx_if_filter_shift_hz	cpu	tools/check_dsp_execution.py	RX IF shift in Hz. Init clears this word separately from the filter block.
 0x11835e04	2	ram	dsp_rx_if_filter_width_sel	stock-binary	docs/dsp.md	16-bit active RX IF width index latched by LSB/USB/CW/FM/AM width builders (B14 + 0xdc).
-0x11835e06	2	ram	dsp_rx_if_filter_ready_flag	stock-binary	docs/dsp.md	16-bit non-zero filter-ready flag set by width builders and tested by dsp_rx_if_filter_apply and dsp_rx_if_filter_run (B14 + 0xde).
+0x11835e06	2	ram	dsp_rx_if_filter_ready_flag	cpu	tools/check_dsp_execution.py	RX IF init clears this halfword, preserving the width selector at 0x11835e04 and last command mode at 0x11835e08.
 0x11835e08	2	ram	dsp_rx_if_filter_last_cmd_mode	stock-binary	docs/dsp.md	16-bit last RX mode word latched in dsp_rx_if_filter_run (B14 + 0xe0).
 0x11835e0c	4	ram	dsp_nb_ring_idx	stock-binary	docs/dsp.md	64-sample IF noise-blanker circular ring index (& 0x3f) reset in dsp_nb_history_init and stepped in dsp_af_filter_chain_run (B14 + 0xe4).
 0x11835e10	4	ram	dsp_nb_blank_hold_cnt	stock-binary	docs/dsp.md	IF noise-blanker gate hold counter reset in dsp_nb_history_init and updated in dsp_af_filter_chain_run (B14 + 0xe8).
