@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Render the Version Decoder with Astro in the comparison build. The live site still uses the original page."
+mods = []

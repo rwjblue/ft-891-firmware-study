@@ -8,7 +8,6 @@ import { dirname, join } from "node:path";
 // with EXCL: a second producer (even a dynamic route) must fail, not win.
 export const fallbacks = [
   "simulator.html",
-  "decoder.html",
   "flash.html",
 ];
 
