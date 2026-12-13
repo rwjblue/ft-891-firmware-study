@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Run `mise run setup-node` once, then `mise run test-node` offline to type-check and test the Node tools on Linux and macOS."
+mods = []
