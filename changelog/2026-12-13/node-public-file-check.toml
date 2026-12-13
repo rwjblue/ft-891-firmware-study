@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can run `node tools/node/check-public-files.ts` to check tracked and nonignored untracked paths for private research inputs."
+mods = []
