@@ -788,7 +788,7 @@ the same 48-sample biquad boundary as a refresh (`0x11811aa8`).
 **Second cache.** On the process bypass, the runner compares the word at
 `0x1182c4bc` with `0x69`'s value. For `0x1000`, `0x1001`, `0x2fff` and
 `0x3001` it saves the high nibble at `+2846` and ten times the low 12 bits
-at `+4` as a float. The probe stops at the first software division
+at `+4` as a float. The APF probe stops at the first [software division](#executing-software-division)
 (`0x11810660`), with inputs 3000 minus that float and 12000. `0x4001`
 and `0xffff` instead leave a zero cache and zero at `+2844` and return.
 The later `dsp_apf_coeff_calc` call remains static evidence.
@@ -803,6 +803,68 @@ word 1 and 1/16 for the other refreshes, after checking its argument
 against π × (10 × word) / 12000 for those inputs. These synthetic commands
 and results do not establish menu ranges, operating coefficients, filter
 response, sample processing or radio behavior.
+
+### Executing software division
+
+`c6xabi_divf_soft` (`0x11810660`) takes the numerator in A4 and the
+divisor in B4, and returns the result in A4. The DSP `02-05`
+[stock probe](../tests/ghidra/C674xProbe.java) starts at the divider,
+not in the APF runner. With 12000 as divisor, the three distinct
+[second-cache inputs](#executing-cw-apf-reset-and-control) give these
+binary32 results (`cpu`):
+
+| Low 12 bits | Numerator | A4 on return |
+| ---: | ---: | --- |
+| 0 | 3000 | `0x3e800000` |
+| 1 | 2990 | `0x3e7f258c` |
+| 4095 | −37950 | `0xc04a6666` |
+
+**The first helper tests for NaN, not zero.** In 36 direct calls,
+`0x118170c0` returns 1 for both signs of the quiet and signaling NaNs
+and 0 for both signs of zero, subnormals, normals and infinity. The
+map now names it `c6xabi_is_nan_f`. The divider checks the numerator
+first. A NaN there skips the second check. In the tested NaN cases it
+returns the original numerator, even for 1 divided by a signaling NaN.
+
+**The other helper takes an unsigned high product.** `0x11816b80` returns
+the upper 32 bits of A4 × B4 in A4, including the carries from the low
+halves. The [model](../tools/dsp_soft_division_model.py) checks 20 direct
+products and every intermediate product in the divider. On the normal
+input pairs the divider reads one byte of the eight-byte `.cinit` record
+at `0x11833440`, indexed by the top three fraction bits of the divisor.
+The probe copies just this checked record. Five pairs of products refine
+a reciprocal. A further product uses the numerator; 22 of the 52
+normal-input calls use one more product near a rounding boundary.
+
+**All eight indices are exercised.** The probe checks the source header
+and the model independently selects the record by destination. For seven
+indices the initial estimate matches a truncated reciprocal of the lower
+edge of the interval. At index 5 the loaded seed is smaller than that
+prediction. The one-byte access and first multiply agree with the parsed
+record; the reason for the different seed is unknown. The tests use the
+actual record, not a fitted correction. They straddle both boundaries
+of [1.625, 1.75) with adjacent binary32 divisors and include −3 / 1.6875
+inside the interval.
+
+The model rounds the exact integer ratio separately from those products.
+For 3 / 7 the software result is `0x3edb6db7`, one float below the
+[compression divider](#executing-four-sample-tx-compression) at `0x11816fe0`.
+For 1 divided by binary32 2.4 the order reverses: `0x3ed55555` versus
+`0x3ed55554`. These are not general IEEE guarantees. Half the smallest
+positive normal returns zero; dividing the largest finite positive number
+by 0.5 returns `0x7fffffff`. Both 1 / −0 and 1 divided by the negative
+largest subnormal return positive infinity.
+
+**Execution boundary.** The 78 divider trials across two register seeds
+execute 152 classifier calls and 594 high products. `CALLP` returns to
+`0x11810678` and `0x11810984` stay in their schedules. Ordinary B3 returns
+split execution at `0x11810690`, `0x11810970`, `0x118109c0` and, when
+needed, `0x11810a18`. The next schedule starts at the checked return PC
+on the same registers and RAM. Two modeled idle advances at the splits
+allow pending stack stores to retire. No arithmetic result is supplied.
+Checks cover links, operands, returns, the stack pointer, guards and
+ordered memory accesses. This does not establish uninterrupted pipeline
+timing, later APF coefficients, sample processing or hardware behavior.
 
 ### Executing notch initialization and IF bank selection
 
@@ -2032,8 +2094,8 @@ seeds all 9,984 output floats and 312 active flags match. The comparison
 covers a change at sample 33 only, not arbitrary switching or an observed
 MAIN command sequence.
 
-**Division is a controlled boundary.** The scheduler does not follow the
-nested helper returns through `c6xabi_divf_soft`. At each expected call
+**Division is a controlled boundary.** The CW shape probe does not follow
+the [software divider](#executing-software-division). At each expected call
 the probe checks the numerator and divisor and supplies single-precision
 `1/N` through a temporary return. It executes the stock float-to-integer
 conversion and checks the exact parameter writes. These checks do not
