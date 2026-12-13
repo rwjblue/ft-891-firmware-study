@@ -65,7 +65,7 @@ address	size	kind	name	evidence	source	note
 0x118329d0	2	ram	dsp_scope_state_hdr	cpu	tools/check_dsp_execution.py	First halfword of the 104 bytes cleared by scope init. The preceding 40 coefficient bytes stay intact.
 0x118329d4	100	ram	dsp_scope_filter_state	cpu	tools/check_dsp_execution.py	Final 100 bytes of the scope clear, including output sample 0x11832a26. The following 108 coefficient bytes stay intact.
 0x11832a26	2	ram	dsp_scope_output_sample	cpu	tools/check_dsp_execution.py	Scope init clears this halfword. With scope active the sample helper copies it; with GP0[9] high INT5 sign-extends, shifts by eight and repeats it in the first slot.
-0x11832b8c	28	ram	dsp_tx_proc_compress_hist	cpu	tools/check_dsp_execution.py	TX processor init clears the first 24 bytes of this 28-byte range and preserves the final word. Use by compression remains static only.
+0x11832b8c	28	ram	dsp_tx_proc_compress_hist	cpu	tools/check_dsp_execution.py	TX processor init clears the first six floats here. They follow ring slot zero at 0x11832b88. Neither init nor compression changes the final word.
 0x11832c78	116	ram	dsp_af_manual_notch_bank0	cpu	tools/check_dsp_execution.py	First AF manual notch bank. Init clears 116 bytes then sets the first halfword to 999.
 0x11832cec	116	ram	dsp_af_manual_notch_bank1	cpu	tools/check_dsp_execution.py	Second AF manual notch bank. Same clear and sentinel as bank 0.
 0x11832d60	216	ram	dsp_tx_eq_state	cpu	tools/check_dsp_execution.py	Three 72-byte TX EQ records: cached controls, parameters, gate, history at +24 and coefficient groups at +40 and +56.

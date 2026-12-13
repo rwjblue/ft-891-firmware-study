@@ -848,7 +848,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
 
 - **TX baseband (`dsp_tx_baseband_run` `0x1180b8b0`, init `dsp_tx_baseband_init` `0x1180b840`):**
   1. **[DC blocker and four 32-sample biquads](#from-32-tx-samples-to-four)** produce two copies of every eighth output.
-  2. **[TX speech processor](#executing-tx-speech-processor-setup-and-dispatch)** (`dsp_tx_proc_init` `0x1180a044`, `dsp_tx_proc_update` `0x11809e00`, `dsp_tx_proc_run_main` `0x1180a544`, `dsp_tx_proc_run_copy` `0x1180a3ac`, `dsp_tx_proc_compress` `0x1180a0c4`, state `dsp_tx_proc_state` `0x11832b58`): driven by `dsp_reg_tx_proc_level` (`0x56`) and polled by MAIN via `0xa5` (`dsp_tx_proc_meter_update` `0x11809f80`).
+  2. **[TX speech processor](#executing-tx-speech-processor-setup-and-dispatch)** (`dsp_tx_proc_init` `0x1180a044`, `dsp_tx_proc_update` `0x11809e00`, `dsp_tx_proc_run_main` `0x1180a544`, `dsp_tx_proc_run_copy` `0x1180a3ac`, [`dsp_tx_proc_compress`](#executing-four-sample-tx-compression) `0x1180a0c4`, state `dsp_tx_proc_state` `0x11832b58`): driven by `dsp_reg_tx_proc_level` (`0x56`) and polled by MAIN via `0xa5` (`dsp_tx_proc_meter_update` `0x11809f80`).
   3. **[TX 3-band parametric equalizer](#executing-the-three-band-tx-equalizer)** (`dsp_tx_eq_run` `0x118112c4`, init `dsp_tx_eq_init` `0x118111c4`, `dsp_tx_eq_band_update` `0x118110b0`, `dsp_tx_eq_coeff_calc` `0x11810f60`): applies enabled bands in order from `dsp_reg_tx_eq1_freq`..`dsp_reg_tx_eq3_bw` (opcodes `0x5c`–`0x64`) using `dsp_biquad_iir_section`.
   4. **TX passband filter** (`dsp_tx_passband_run` `0x118132cc`, `dsp_tx_passband_apply` `0x11813200`, `dsp_tx_passband_update` `0x11813164`): driven by `dsp_reg_tx_mode` (`0x51`) and `dsp_reg_tx_passband` (`0x55`).
   5. **FM TX pre-emphasis & CTCSS** (`dsp_fm_tx_preemph_run` `0x11812058` → `dsp_fm_tx_ctcss_gen` `0x11816014`): runs in TX mode 6 (FM), generating the CTCSS subtone from `dsp_reg_fm_tx_ctcss` (`0x57`).
@@ -1194,6 +1194,68 @@ compression or the restore helper; only processor RAM carries between
 entries. This does not run the math helpers, compression, EQ or a continuous
 audio path, or measure sound or RF output.
 
+### Executing four-sample TX compression
+
+**The compressor changes only the block in A4, and the output lags the
+input by six samples.** At `0x1180a0c4` an impulse in the first position
+reappears in the third position of the next block (`cpu`). With the
+[main entry conditions](#executing-tx-speech-processor-setup-and-dispatch)
+this changes the block the caller later passes to EQ. With the copy entry
+conditions it changes the second block instead. Neither case reads or
+writes the other block.
+
+**Where the delay lives.** The halfword at `0x11832b58 + 0x2e` indexes
+**seven** floats starting at `+0x30` (`0x11832b88`). The first is in the
+mapped state, not in the adjacent history range. Only the first six words
+of `0x11832b8c` participate; the dirty word at `0x11832ba4` stays untouched.
+For each of the four input floats:
+
+1. Multiply by `+4` and replace the indexed float. Starting at the next
+   slot, sum seven squares in ring order, ending with the new value.
+   The next slot becomes the new index and supplies the delayed sample.
+2. Multiply the sum by the binary32 reciprocal of seven, take the
+   [square root](#executing-the-shared-gain-square-root) and multiply by
+   2.4. Store this level at `+0x14`. The target at `+0x20` is one unless
+   the level **exceeds** `+0x24`, in which case it is threshold / level.
+   With seven values of 0.25 the level rounds to 0.6. Of three thresholds
+   one float below, equal to and one float above that level, only the
+   first calls the divider.
+3. If the target is below the gain at `+0x18`, adopt the target and set
+   the recovery step at `+0x10` to `(1 − target) × [+0xc]`. Otherwise add
+   the existing step and cap at **one**, not at the target. Even equality
+   can therefore produce an increase. Multiply the delayed sample by this
+   new gain and write it in place. Lower `+0x1c` only on a new minimum.
+   This is the [COMP meter's gain input](#executing-the-two-meter-polls),
+   not its held reply.
+
+**The copy reset matters.** At the equal threshold, with step 1/8, an
+incoming gain of one leaves all four main outputs at 0.25. Starting the
+copy with `+0x18` cleared instead gives 1/32, 2/32, 3/32 and 4/32. The
+[model](../tools/dsp_tx_compression_model.py) checks binary32 rounding,
+ordered accesses, call operands and results, guarded state and both
+blocks. For each of two register seeds and each block, seven windows
+carry state through silence, an impulse, varied inputs and recovery;
+the three threshold windows start independently. Only the copy gain is
+cleared again at each copy boundary.
+
+**Linked math.** In 40 windows the [probe](../tests/ghidra/C674xProbe.java)
+runs 160 roots and 84 calls to `c6xabi_divf` (`0x11816fe0`), not the
+software helper at `0x11810660`. Separate schedules share registers and
+RAM. Return stubs reconnect the caller only after checked helper returns
+to `0x1180a234` and `0x1180a284`; the root retains its split at the
+`frexpf` return. No math results are supplied. The model pins two further
+root inputs (`0x3f1db6dc`, `0x3b3b3ee7`) one float below a host square
+root rounded to binary32.
+
+Another 96 direct divisions use finite signed inputs and nonzero divisors.
+The results match a reciprocal rounded to binary32 with its low 15 fraction
+bits cleared, two `r × (2 − divisor × r)` refinements and a multiply by
+the numerator, rounding at each operation. Of 48 pairs per seed, 32 match
+a once-rounded host quotient, 11 are one float farther from zero and five
+one float nearer. This does not establish exceptional cases or silicon
+rounding. These entries supply synthetic parameters and active cache-hit
+conditions, not the wrappers, meter, EQ, a continuous chain or hardware.
+
 ### Executing the shared gain square root
 
 TX compression (`0x1180a0c4`) calls `c6xabi_sqrtf` at `0x1180a22c`.
@@ -1233,8 +1295,9 @@ and saved register restoration.
 positive normals match exactly per seed. Inputs `0x3fd183ef` and `0x40671c00`
 produce the next higher and next lower float respectively. The check pins
 those one-ULP differences rather than allowing a tolerance everywhere.
-This does not test nonfinite inputs, processor exceptions, division, the
-compressor or a live gain or audio path.
+These direct trials do not test nonfinite inputs, processor exceptions,
+[division or compression](#executing-four-sample-tx-compression), or a live
+gain or audio path.
 
 ### Executing the three-band TX equalizer
 

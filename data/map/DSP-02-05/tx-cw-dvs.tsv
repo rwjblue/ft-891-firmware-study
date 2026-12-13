@@ -1,6 +1,6 @@
 address	size	kind	name	evidence	source	note
 0x1180a044		code	dsp_tx_proc_init	cpu	tools/check_dsp_execution.py	Set the cache to 999, initialize the gate and history, then run the updater. Slot 0x56 equal to 999 leaves the four parameter words at +4 through +0x10 untouched.
-0x1180a0c4		code	dsp_tx_proc_compress	stock-binary	docs/dsp.md	Core TX speech processor gain compression, called from both processor paths.
+0x1180a0c4		code	dsp_tx_proc_compress	cpu	tools/check_dsp_execution.py	Compress four floats in A4 in place. A seven-slot history delays output by six samples. Linked square root and division set the gain target.
 0x1180a3ac		code	dsp_tx_proc_run_copy	cpu	tools/check_dsp_execution.py	Second four-sample block (caller modes 2, 3, 4, 6–9). Zero state +0x18 even on a cache hit. Stop before compression with this block in A4 or at the bypass epilogue.
 0x1180a544		code	dsp_tx_proc_run_main	cpu	tools/check_dsp_execution.py	First four-sample block (caller modes 0, 1 and 5). Preserve state +0x18. Stop before compression with this block in A4 or at the bypass epilogue. The caller also passes this block to EQ, passband and DVS.
 0x1180a804		code	dsp_dvs_cmd_parse	cpu	tools/check_dsp_execution.py	Decode changed slot 0x47 words. Channel 5..14 selects 4 but 15 is special. Check the first halfword for operations 1 and 2; post stop or rejection status for UART service.
@@ -40,7 +40,7 @@ address	size	kind	name	evidence	source	note
 0x11831a98	2	ram	dsp_cw_tx_env_cached_shape	cpu	tools/check_dsp_execution.py	Cached opcode 0x5a. A match bypasses parameter setup. Even 1 to 2 and 2 to 1 refresh both parameter pairs despite identical N.
 0x11831a9a	2	ram	dsp_cw_tx_env_active	cpu	tools/check_dsp_execution.py	INT5 sets this halfword to 1 at either key edge. The final ramp block clears it. The next call leaves the buffer untouched after attack or clears it after release.
 0x11831a9c	2	ram	dsp_cw_tx_env_key_down	cpu	tools/check_dsp_execution.py	INT5 direction flag set to 1 on a falling GP0[9] edge (attack) or 0 on a rising edge (release).
-0x11832b58	52	ram	dsp_tx_proc_state	cpu	tools/check_dsp_execution.py	TX speech processor state. Raw cache, clipped level and gate are halfwords at +0, +2 and +0x2c. The copy path also clears the word at +0x18.
+0x11832b58	52	ram	dsp_tx_proc_state	cpu	tools/check_dsp_execution.py	TX speech processor state. Raw cache, clipped level and gate are halfwords at +0, +2 and +0x2c. Copy clears gain at +0x18. Compression tracks minimum gain at +0x1c, the history index at +0x2e and the first ring float at +0x30.
 0x11833300	40	ram	dsp_dvs_state	cpu	tools/check_dsp_execution.py	40-byte DVS state block. The first halfword caches the command. A matching command below 0x8000 skips decoding; a rejected operation 1 or 2 clears both words.
 0x11835ecc	2	ram	dsp_tx_mod_dirty	cpu	tools/check_dsp_execution.py	TX reset writes 1. Dispatcher stores dirty OR (old mode != new mode), initializes if nonzero and clears the halfword after the sample call returns.
 0x11835ece	2	ram	dsp_tx_mod_last_mode	cpu	tools/check_dsp_execution.py	Cached TX mode. Dispatcher reads this halfword before 0x51 and writes back the new code even when unchanged.
