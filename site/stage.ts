@@ -7,7 +7,6 @@ import { dirname, join } from "node:path";
 // Delete one line when the corresponding Astro page lands. Copy *after* Astro
 // with EXCL: a second producer (even a dynamic route) must fail, not win.
 export const fallbacks = [
-  "simulator.html",
   "flash.html",
 ];
 

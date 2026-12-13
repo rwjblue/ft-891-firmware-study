@@ -17,6 +17,8 @@ export type Page = {
   description: string;
   socialTitle: string;
   socialDescription: string;
+  twitterDescription?: string;
+  imageAlt?: string;
   bodyClass?: string;
   stylesheet?: string;
 };

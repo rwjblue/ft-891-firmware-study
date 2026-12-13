@@ -1,0 +1,75 @@
+---
+import WalkthroughMedia from "../WalkthroughMedia.astro";
+---
+<section id="onboarding-stage" class="panel onboarding-stage" aria-label="Simulator quick start">
+  <div class="onboarding-grid">
+    <div class="onboarding-copy">
+      <div class="eyebrow">
+        <span class="eyebrow-pulse" aria-hidden="true"></span>
+        Local simulator · No firmware uploads · No radio connection
+      </div>
+      <h2>Start the simulator</h2>
+      <p class="muted">
+        Keep the update file zipped. Your browser checks the firmware and starts the selected setup. It can remember verified stock files for this simulator and Web Flasher, not your ZIP, custom inputs or virtual settings.
+      </p>
+
+      <div id="onboarding-cue" class="onboarding-cue hidden" role="status"></div>
+
+      <div class="onboarding-steps">
+        <div class="onboarding-step-row">
+          <span class="step-num">1</span>
+          <div class="onboarding-step-body">
+            <strong>Download Yaesu’s December 2022 update</strong>
+            <div class="yaesu-get-row">
+              <a
+                class="btn btn-primary btn-sm"
+                href="https://web.archive.org/web/20250531074125id_/https://yaesu.com/Files/BB2B47AE-1018-01AF-FAE48FDCB1919193/FT-891_Firmware_Update_2022_12.zip"
+                target="_blank"
+                rel="noopener"
+              >Download Official .ZIP (Internet Archive Mirror) ↗</a>
+              <a
+                class="btn btn-secondary btn-sm"
+                href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&amp;CatName=HF+Transceivers%2FAmplifiers"
+                target="_blank"
+                rel="noopener"
+              >Yaesu FT-891 Page (Files Tab) ↗</a>
+            </div>
+            <p class="yaesu-aside">
+              If Yaesu’s Files tab is unavailable, try the archived copy of the same update.
+            </p>
+          </div>
+        </div>
+
+        <div class="onboarding-step-row">
+          <span class="step-num">2</span>
+          <div class="onboarding-step-body">
+            <strong>Drop the <code>.ZIP</code> anywhere on this page (or click below)</strong>
+            <button type="button" id="onboarding-dropzone" class="zip-dropzone onboarding-dropzone">
+              <div class="drop-icon" aria-hidden="true">📦</div>
+              <div class="drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> here</div>
+              <div class="drop-sub">or click to choose the ZIP</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="onboarding-status" class="status-line">Loading WebAssembly simulator…</div>
+
+      <div class="onboarding-footer-row">
+        <span id="onboarding-pack-summary" class="small muted mono"></span>
+        <div class="onboarding-footer-actions">
+          <button type="button" id="btn-onboarding-boot" class="btn btn-primary btn-sm hidden" disabled>
+            Start simulator
+          </button>
+          <button type="button" id="btn-onboarding-customize" class="btn btn-ghost btn-sm">
+            Customize mods or load .SFL / .bin ▾
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="onboarding-preview">
+      <WalkthroughMedia prefix="onboarding" />
+    </div>
+  </div>
+</section>

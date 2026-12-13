@@ -1,0 +1,53 @@
+---
+import RadioUnit from "./RadioUnit.astro";
+---
+<section id="radio-stage" class="radio-stage" aria-label="Virtual FT-891 radio">
+  <div id="radios-grid" class="radios-grid single">
+    <RadioUnit unit={0} />
+    <RadioUnit unit={1} />
+  </div>
+
+  <!-- Unified Shared FT-891 Faceplate (Single mode + Synced Compare mode) -->
+  <section id="shared-deck" class="panel shared-deck" aria-label="FT-891 front panel controls">
+    <div id="chord-banner" class="chord-banner hidden" role="status" aria-live="polite">
+      <span id="chord-banner-text"></span>
+      <button type="button" id="btn-release-chord" class="btn btn-tiny">Release (Esc)</button>
+    </div>
+
+    <div id="controls-shared" class="front-panel"></div>
+
+    <!-- Instant Stock vs. Patched Control Inspector -->
+    <div id="control-inspector" class="control-inspector" aria-live="polite">
+      <div class="inspector-head">
+        <strong id="inspector-name">FT-891 Controls</strong>
+        <span id="inspector-keycap" class="keycap-badge hidden"></span>
+        <span id="inspector-gesture" class="inspector-gesture muted small"></span>
+      </div>
+      <div class="inspector-compare">
+        <div class="inspector-col">
+          <span class="inspector-tag tag-stock">Stock</span>
+          <span id="inspector-stock">Hover any button or rotary knob to inspect Stock vs. Patched behavior.</span>
+        </div>
+        <div class="inspector-col">
+          <span class="inspector-tag tag-patched">Patched</span>
+          <span id="inspector-patched">Use Hold [F] (or keyboard F) for combos, drag/scroll knobs, or click LCD soft keys directly.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="kbd-hint-strip">
+      <span><strong>Keyboard:</strong></span>
+      <span><kbd>F</kbd> hold Shift</span>
+      <span><kbd>A</kbd><kbd>B</kbd><kbd>C</kbd> soft keys</span>
+      <span><kbd>R</kbd> CLAR</span>
+      <span><kbd>Q</kbd> QMB</span>
+      <span><kbd>X</kbd> A/B</span>
+      <span><kbd>V</kbd> V/M</span>
+      <span><kbd>D</kbd> Band (<kbd>S</kbd>+<kbd>D</kbd> ↓)</span>
+      <span><kbd>←</kbd><kbd>→</kbd> VFO</span>
+      <span><kbd>↑</kbd><kbd>↓</kbd> MULTI (<kbd>Enter</kbd> push)</span>
+      <span><kbd>Space</kbd> PTT</span>
+      <span><kbd>Esc</kbd> release</span>
+    </div>
+  </section>
+</section>

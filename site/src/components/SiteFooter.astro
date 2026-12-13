@@ -30,8 +30,10 @@ const { guide, wishlist = true } = Astro.props;
       <a href="https://github.com/fventuri" target="_blank" rel="noopener"><strong>Franco Venturi (K4VZ)</strong></a>
       (<code>ft891-internals</code> &amp; <code>891flash</code>), with testing and ideas
       from community contributors (M5TEA, VK2XB, HB9PJT, N9PUZ). Hosted at <code>ft891.n1rwj.com</code>.
-      No Yaesu firmware, manuals, or graphics are hosted on this site; any firmware you load stays
-      strictly inside your local browser.
+      <slot>
+        No Yaesu firmware, manuals, or graphics are hosted on this site; any firmware you load stays
+        strictly inside your local browser.
+      </slot>
     </div>
   </footer>
 )}

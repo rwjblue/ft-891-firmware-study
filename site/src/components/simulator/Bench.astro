@@ -1,0 +1,109 @@
+<!-- Simulated Signals & Power Strip (Ham Units + Quick Scenarios) -->
+<section class="panel signals-panel" aria-label="Simulated RF signals and battery">
+  <div class="signals-head">
+    <div>
+      <h3>Simulated Signals &amp; Power</h3>
+      <span class="muted small">Drag live during RX or TX — or pick a quick shack/field preset:</span>
+    </div>
+    <div id="signal-presets" class="signal-presets" role="group" aria-label="Signal presets"></div>
+  </div>
+  <div class="sliders sliders-grid">
+    <label>
+      <span>S-Meter Signal</span>
+      <input id="sl-smeter" type="range" min="0" max="255" value="53" />
+      <code id="val-smeter">S3 (21%)</code>
+    </label>
+    <label>
+      <span>Battery Voltage</span>
+      <input id="sl-vdd" type="range" min="90" max="155" value="138" />
+      <code id="val-vdd">13.8 V</code>
+    </label>
+    <label>
+      <span>TX Forward Power</span>
+      <input id="sl-fwd" type="range" min="0" max="255" value="128" />
+      <code id="val-fwd">50W (50%)</code>
+    </label>
+    <label>
+      <span>TX Reflected / SWR</span>
+      <input id="sl-rev" type="range" min="0" max="255" value="32" />
+      <code id="val-rev">1.5:1 (13%)</code>
+    </label>
+    <label>
+      <span>AF Gain Pot</span>
+      <input id="sl-af" type="range" min="0" max="255" value="128" />
+      <code id="val-af">50%</code>
+    </label>
+  </div>
+  <div class="periph-row">
+    <button type="button" id="btn-cw-dot" class="fp-btn" disabled title="Hold to key CW Dot / straight key (IO_PORT2 bit 3; Shift+Click to latch)">
+      CW Dot
+    </button>
+    <button type="button" id="btn-cw-dash" class="fp-btn" disabled title="Hold to key CW Dash paddle (IO_PORT2 bit 2; Shift+Click to latch)">
+      CW Dash
+    </button>
+    <div class="dial-box" title="RF/SQL Encoder (PANEL 0xfffb26)">
+      <button type="button" id="btn-rfsql-down" class="fp-btn" disabled>−</button>
+      <span>RF/SQL</span>
+      <button type="button" id="btn-rfsql-up" class="fp-btn" disabled>+</button>
+    </div>
+    <label class="toggle small" title="Attach virtual FC-50 external tuner on MAIN SCI6 (emits WAIT banner, matches antenna SWR on tune, and stores 32-slot frequency memories)">
+      <input id="chk-fc50" type="checkbox" />
+      Virtual FC-50 Tuner
+    </label>
+    <label class="toggle small" title="Attach virtual ATAS-120A motorized antenna (models resonant whip extension, sharp 40 m vs. broad 20 m SWR valleys, and motor coast inertia)">
+      <input id="chk-atas" type="checkbox" />
+      Virtual ATAS-120A
+    </label>
+  </div>
+</section>
+
+<!-- Collapsible Bench & Dev Tools (DSP Telemetry, CAT Console, FRAM Settings) -->
+<details id="bench-tools-drawer" class="panel bench-drawer">
+  <summary class="bench-summary">
+    <span><strong>Bench &amp; Developer Tools</strong> <span class="muted small">· CAT Console (38400 8N1) · Live DSP Telemetry · FRAM Settings Export</span></span>
+  </summary>
+  <div class="bench-body">
+    <div class="bench-dsp-grid">
+      <div class="bench-dsp-block">
+        <div class="bench-dsp-title"><span class="badge badge-stock">STOCK</span> DSP State</div>
+        <div class="dsp-strip" id="dsp-0"></div>
+      </div>
+      <div class="bench-dsp-block">
+        <div class="bench-dsp-title"><span class="badge badge-patched">PATCHED</span> DSP State</div>
+        <div class="dsp-strip" id="dsp-1"></div>
+      </div>
+    </div>
+
+    <div class="bench-tools-row">
+      <div class="tool-block">
+        <h3>CAT Control Console (38400 8N1)</h3>
+        <div class="cat-row">
+          <input id="cat-input" type="text" placeholder="e.g. FA; MD0; RM8; EX1401; RM5;" />
+          <button id="btn-cat-send" class="btn btn-secondary btn-sm" disabled>Send</button>
+        </div>
+        <div class="cat-presets">
+          <button type="button" class="btn btn-tiny cat-preset" data-cmd="FA;" disabled>FA; Freq</button>
+          <button type="button" class="btn btn-tiny cat-preset" data-cmd="MD0;" disabled>MD0; Mode</button>
+          <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM8;" disabled>RM8; Volt</button>
+          <button type="button" class="btn btn-tiny cat-preset" data-cmd="EX1401;" disabled>EX1401;</button>
+          <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM5;" disabled>RM5; PO</button>
+          <button type="button" class="btn btn-tiny cat-preset" data-cmd="RM6;" disabled>RM6; SWR</button>
+        </div>
+        <pre id="cat-log" class="cat-log"></pre>
+      </div>
+
+      <div class="tool-block">
+        <h3>Saved Settings (32 KiB FRAM)</h3>
+        <div class="fram-buttons">
+          <button id="btn-fram-save" class="btn btn-secondary btn-sm" disabled>Export Settings (.bin)</button>
+          <button id="btn-fram-copy" class="btn btn-secondary btn-sm" disabled>Copy Stock Settings → Patched</button>
+        </div>
+        <ul class="hint-list">
+          <li><strong>Power Cycle</strong> restarts the virtual radio with its settings intact. Booting a new setup starts with fresh virtual settings.</li>
+          <li>Pink pixels in <strong>Compare vs. Stock</strong> highlight everything drawn differently on the Patched LCD.</li>
+          <li>Hold <code>Shift</code> while clicking any button to persistently latch it, or use the one-shot <code>Hold [F]</code> / <code>Hold [FAST]</code> buttons.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</details>

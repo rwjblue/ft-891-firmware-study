@@ -1,0 +1,152 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import PageScripts from "../components/PageScripts.astro";
+import SiteFooter from "../components/SiteFooter.astro";
+import Activities from "../components/simulator/Activities.astro";
+import Bench from "../components/simulator/Bench.astro";
+import ButtonGuide from "../components/simulator/ButtonGuide.astro";
+import Onboarding from "../components/simulator/Onboarding.astro";
+import RadioStage from "../components/simulator/RadioStage.astro";
+import Setup from "../components/simulator/Setup.astro";
+
+const title = "Live Browser Simulator";
+const description = "Run Stock vs. Patched Yaesu FT-891 firmware side-by-side locally in your browser with WebAssembly — test buttons, dials, dual TX meters, and CAT commands without connecting to a radio.";
+const page = {
+  slug: "simulator",
+  title,
+  description,
+  socialTitle: `${title} — FT-891 Open Firmware`,
+  socialDescription: description,
+  imageAlt: "FT-891 Open Firmware — live Stock vs. Patched WebAssembly FT-891 browser simulator",
+  twitterDescription: "Run Stock vs. Patched Yaesu FT-891 firmware side-by-side locally in your browser with WebAssembly.",
+  bodyClass: "sim-page",
+  stylesheet: "./style.css?ui=274",
+} as const;
+---
+<SiteLayout page={page}>
+  <div slot="before-nav" id="page-drop-overlay" class="page-drop-overlay hidden" aria-hidden="true">
+    <div class="page-drop-card">
+      <div class="drop-icon" aria-hidden="true">📦</div>
+      <div class="page-drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> anywhere</div>
+      <div class="muted small">Unpacked, verified, and booted 100% locally in WebAssembly — never uploaded.</div>
+    </div>
+  </div>
+
+  <main class="sim-main">
+    <div class="container">
+      <!-- Compact Workbench Header -->
+      <header class="sim-header">
+        <div>
+          <h1>Live FT-891 Browser Simulator</h1>
+          <p class="muted small">
+            Try the controls on one virtual radio or use <strong>Compare vs. Stock</strong> to operate both at once.
+            For a physical radio, see <a href="./recovery.html">recovery and backups</a>.
+          </p>
+        </div>
+        <div class="sim-header-actions">
+          <button
+            type="button"
+            id="btn-toggle-setup"
+            class="btn btn-secondary btn-sm"
+            aria-expanded="false"
+            aria-controls="setup-workbench"
+          >Configure Setup &amp; Mods ▾</button>
+          <button
+            type="button"
+            id="btn-toggle-cheat"
+            class="btn btn-ghost btn-sm"
+            aria-expanded="false"
+            aria-controls="sim-cheat-drawer"
+          >Button Cheat Sheet</button>
+          <a
+            id="link-sim-to-flasher"
+            href="./flash.html"
+            class="btn btn-ghost btn-sm"
+          >Open in Web Flasher →</a>
+        </div>
+      </header>
+
+      <div id="sim-supersessions" class="hidden" role="status"></div>
+      <ButtonGuide />
+      <Onboarding />
+      <Setup />
+
+      <div id="live-workbench" class="live-workbench hidden">
+        <!-- Always-Visible Mode Switch & Runtime Bar -->
+        <section class="panel workbench-bar" aria-label="Simulator controls">
+          <div class="mode-toolbar">
+            <div class="mode-segmented" id="mode-segmented" role="group" aria-label="View mode">
+              <button type="button" class="mode-seg active" data-view="patched" aria-pressed="true">
+                Patched Radio
+              </button>
+              <button type="button" class="mode-seg" data-view="both" aria-pressed="false">
+                Compare vs. Stock
+              </button>
+              <button type="button" class="mode-seg" data-view="stock" aria-pressed="false">
+                Stock Only
+              </button>
+            </div>
+
+            <label class="select-wrap">
+              Pack
+              <select id="select-quick-pack" aria-label="Quick mod pack selector"></select>
+            </label>
+
+            <div id="compare-options" class="compare-options hidden">
+              <label class="toggle">
+                <input id="chk-sync" type="checkbox" checked />
+                Shared faceplate
+              </label>
+              <label class="toggle">
+                <input id="chk-diff" type="checkbox" checked />
+                Highlight changes
+              </label>
+            </div>
+
+            <div class="toolbar-spacer"></div>
+
+            <div class="runtime-actions">
+              <button id="btn-boot" class="btn btn-primary btn-sm" disabled>Start simulator</button>
+              <button id="btn-pause" class="btn btn-secondary btn-sm" disabled>Pause</button>
+              <button id="btn-power-cycle" class="btn btn-secondary btn-sm" disabled title="Warm reboot preserving saved settings">
+                Power Cycle
+              </button>
+              <button
+                type="button"
+                id="btn-audio"
+                class="btn btn-secondary btn-sm"
+                aria-pressed="false"
+                disabled
+                title="Play real-time FT-891 key beeps, CW sidetone, and simulated HF band noise/signals via WebAudio (muted by default)"
+              >
+                Audio: Off
+              </button>
+              <label class="select-wrap">
+                LCD
+                <select id="select-theme" aria-label="LCD color theme">
+                  <option value="cyan" selected>FT-891 Cyan</option>
+                  <option value="amber">Amber Field</option>
+                  <option value="ice">Ice Blue</option>
+                  <option value="classic">Classic Mono</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <div class="workbench-status-row">
+            <div id="status-global" class="status-line">Loading WebAssembly simulator…</div>
+            <div id="setup-summary" class="setup-summary mono"></div>
+          </div>
+        </section>
+        <RadioStage />
+        <Activities />
+        <Bench />
+      </div>
+    </div>
+  </main>
+
+  <SiteFooter slot="footer">
+    No Yaesu firmware, disassembly, or manuals are distributed by this site; all decoding and H8SX/1653
+    simulation run strictly in your browser using official firmware files you provide.
+  </SiteFooter>
+  <PageScripts slot="scripts" page={page.slug} />
+</SiteLayout>
