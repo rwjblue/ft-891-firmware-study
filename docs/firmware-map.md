@@ -4,6 +4,8 @@ The checked-in maps record known addresses, ranges, original names, and evidence
 
 Each board's map combines `data/map/<BOARD>-<VERSION>.tsv` and every `*.tsv` directly inside `data/map/<BOARD>-<VERSION>/`. The board and version select the decoded image base, size, and SHA-256 from [`data/stock-2022-12.toml`](../data/stock-2022-12.toml). MAIN, PANEL, and DSP have **separate address spaces**, even when a hex number is the same. No firmware image is needed to read or query the maps.
 
+After [setup](../CONTRIBUTING.md#setup) (`mise install` then `mise run setup`), these queries run offline without Python:
+
 ```sh
 mise run study map
 mise run study map --board PANEL --evidence cpu
@@ -15,14 +17,16 @@ mise run study progress
 
 ## Compare the Node reader
 
-After the [Node tools setup](../CONTRIBUTING.md#setup), run the same read-only queries without Python:
+`mise run study map` and read-only `mise run study progress` use Node. Both validate every board before filtering. Progress compares the [raw table digest](#export-digest-map_sha256) with each snapshot and requires `format_version` to be the integer `1`, not `true` or `1.0`. A missing install or failed read stops the command. It never installs dependencies or retries with Python.
+
+The full `study progress --help`, `study progress --update-from`, top-level help and all other study commands still use Python. To compare a report with the Python reader, run:
 
 ```sh
-mise exec -- node tools/node/study-map.ts --board PANEL --evidence cpu
-mise exec -- node tools/node/study-map.ts --coverage
+mise run study progress --board PANEL
+mise exec -- python -m ft891study progress --board PANEL
 ```
 
-Both readers validate every board before filtering. [The Node test suite](../tools/node/README.md) compares the output, diagnostics and exit status with the Python CLI on the public maps and malformed fixtures. `mise run study map` still uses Python. Switching that one command won't retire the Python map library: `study progress` also needs snapshot validation and the [raw table digest](#export-digest-map_sha256) to report freshness.
+[The Node test suite](../tools/node/README.md) compares reports, diagnostics and exit status on public maps and malformed fixtures. The direct `node tools/node/study-progress.ts` entry point only supports reads.
 
 ## Schema
 

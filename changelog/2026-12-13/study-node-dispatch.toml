@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Run `mise run setup` once before using `mise run study map` or read-only `mise run study progress`. Both reports now use Node offline. Snapshot updates still use Python."
+mods = []
