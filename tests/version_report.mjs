@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { computeWhatsNew } from "../sim/web/build_id.js";
+import { groupUpdates, noteText } from "../sim/web/decoder_changes.js";
 import { parseFlashPageQuery } from "../sim/web/flash_ui.js";
 import {
   catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, recipeLinks,
@@ -66,3 +68,35 @@ assert.throws(() => manifestReport({ ...manifest, bundleKind: "backup-only" }));
 assert.throws(() => manifestReport({ ...manifest, mods: [] }));
 assert.deepEqual(recipeLinks(manifestReport({ ...manifest, buildCode: "0CB-400000" })), {});
 assert.equal(flash(manifestReport({ schemaVersion: 1, mods: [], buildCode: "V01-10" })).mode, "stock");
+
+// The same published entry can be shared in one recipe and specific to just
+// one mod in another. No dependence on the current index or its size.
+const note = (summary, ...mods) => ({ date: "2026-12-12", source: "ft-891-patches", summary, mods });
+const keys = note("Show `P1` and `P2`.", "softkey-pages");
+const assign = note("Assign a **numbered** item.", "softkey-pages");
+const power = note("Adjust power.", "menu-favorites");
+const shared = note("Use the keys together.", "softkey-pages", "bandupdown", "profiles");
+const general = note("Shared by everyone.", "*");
+const earlier = { ...note("Read voltage.", "voltmeter"), date: "2026-12-11" };
+const changelogIndex = { entries: [keys, shared, general, power, assign, earlier] };
+const changes = code => computeWhatsNew({ decoded: parseVersionInput(code).decoded, changelogIndex });
+const today = changes("0CC-000QW3+ABCD");
+assert.deepEqual(today.updatesAfterDate, []);
+assert.deepEqual(groupUpdates(today.installedMods, today.sameDayUpdates), {
+  groups: [
+    { title: "Menu Favorites", entries: [power] },
+    { title: "2-Page Soft Keys", entries: [keys, assign] },
+    { title: "Band Up/Down + 2-Page Soft Keys", entries: [shared] },
+  ],
+  general: [general],
+});
+const previous = changes("0CB-000003");
+assert.deepEqual(groupUpdates(previous.installedMods, previous.updatesAfterDate), {
+  groups: [{ title: "Band Up/Down", entries: [shared] }], general: [general],
+});
+assert.deepEqual(previous.sameDayUpdates, [earlier]);
+const future = changes("0CD-000QW3");
+assert.deepEqual([...future.updatesAfterDate, ...future.sameDayUpdates], []);
+assert.deepEqual(groupUpdates(future.installedMods, []), { groups: [], general: [] });
+assert.deepEqual(noteText(keys), { summary: "Show P1 and P2.", source: "Patches" });
+assert.equal(noteText(assign).summary, "Assign a numbered item.");
