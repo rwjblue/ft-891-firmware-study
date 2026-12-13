@@ -5,13 +5,27 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { parse } from "@ltd/j-toml";
 import { fetchWebFlasher, loadManifest } from "./fetch-web-flasher.ts";
 import {
   files_sha256, first, flasherFixture as fixture, hash, last, manifest, ref, repo, snapshot,
 } from "./website-fixtures.ts";
 
+function expectedManifest(source: string) {
+  const { files_sha256: hashes, ...fields } = parse[1.0](source);
+  assert(hashes && typeof hashes === "object");
+  const files_sha256 = Object.fromEntries(Object.entries(hashes).map(([name, digest]) => {
+    assert.equal(typeof digest, "string");
+    assert.match(digest.trim(), /^[\da-f]{64}$/i);
+    return [name, digest.trim().toLowerCase()];
+  }));
+  return { ...fields, files_sha256 };
+}
+
 test("published pin matches the catalog and both controller digests", () => {
   const pin = loadManifest();
+  const source = readFileSync(join(import.meta.dirname, "../../data/891flash-web.toml"), "utf8");
+  assert.deepEqual(pin, expectedManifest(source));
   assert.equal(pin.repo, "rwjblue/891flash");
   assert.match(pin.ref, /^[a-f0-9]{40}$/);
   assert.deepEqual(Object.keys(pin.files_sha256).sort(), ["flash.js", "patch.js", "transport.js", "util.js"]);
@@ -21,6 +35,14 @@ test("published pin matches the catalog and both controller digests", () => {
   assert.ok(catalog.includes(`export const FLASH_891_REF = "${pin.ref}";`));
   assert.ok(ui.includes(`PANEL_ENGINE_SHA256 = "${pin.files_sha256["flash.js"]}"`));
   assert.ok(ui.includes(`PANEL_TRANSPORT_SHA256 = "${pin.files_sha256["transport.js"]}"`));
+});
+
+test("writer pins accept uppercase SHA-256 without changing the digest", t => {
+  const { manifestPath } = fixture(t);
+  const expected = expectedManifest(readFileSync(manifestPath, "utf8"));
+  assert.deepEqual(expected, { files_sha256, ref, repo });
+  assert.deepEqual(loadManifest(manifestPath), expected);
+  assert.throws(() => expectedManifest(manifest.replace(hash(last), "g".repeat(64))), /match/);
 });
 
 test("reject unsafe manifest paths, malformed tables, duplicate keys and bad SHA-256", t => {
@@ -78,6 +100,30 @@ test("writer metadata orders filenames by code point and escapes non-ASCII bytes
 }
 `;
   assert.deepEqual(readFileSync(join(options.destDir, "meta.json")), Buffer.from(expected));
+
+  // Exercise the actual CLI with a relative destination and a warm cache. A
+  // rejected force must leave every previous file intact, with no part files.
+  const { destDir, manifestPath, fromLocal } = options;
+  const vendor = join(destDir, "vendor");
+  const ready = `Ready: 7 891flash web files in vendor (${repo}@${ref}, source=local)\n`;
+  const run = (status: number, stderr: string, ...flags: string[]) => {
+    const args = ["--manifest", manifestPath, "--from-local", fromLocal, "--dest-dir", "vendor", "--force", ...flags];
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, "fetch-web-flasher.ts"), ...args], {
+      cwd: destDir, env: { ...process.env, PATH: "" },
+    });
+    assert.equal(result.status, status, result.error?.message ?? result.stderr.toString());
+    assert.deepEqual(result.stdout, Buffer.from(status === 0 ? ready : ""));
+    assert.deepEqual(result.stderr, Buffer.from(stderr));
+    return snapshot(vendor);
+  };
+  const files = Object.fromEntries([...names, "z.js"].map(name => [name, first]));
+  const pinned = { ...files, "a.js": last, "meta.json": Buffer.from(expected) };
+  assert.deepEqual(run(0, ""), pinned);
+  const changed = join(fromLocal, "a.js");
+  writeFileSync(changed, first);
+  assert.deepEqual(run(1, `error: SHA-256 mismatch for a.js from ${changed}: expected ${hash(last)}, got ${digest}\n`), pinned);
+  const unpinned = expected.replace(hash(last), digest).replace('"unpinned": false', '"unpinned": true');
+  assert.deepEqual(run(0, "", "--allow-unpinned"), { ...files, "a.js": first, "meta.json": Buffer.from(unpinned) });
 });
 
 test("CLI copies raw bytes, emits sorted metadata and preserves help and failure statuses", t => {

@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Node tests now check website links, guide navigation and changelog and writer output alongside the Python comparisons."
+mods = []

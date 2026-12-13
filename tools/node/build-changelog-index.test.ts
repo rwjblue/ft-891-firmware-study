@@ -6,11 +6,12 @@ import {
   symlinkSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
   buildChangelogIndex, parseChangelogMarkdown, publishedArchive, publishedRevision,
 } from "./build-changelog-index.ts";
+import { history, indexBytes } from "./changelog-reference.ts";
 import { orderedSources } from "./website-fixtures.ts";
 
 const repo = join(import.meta.dirname, "../..");
@@ -131,6 +132,98 @@ links=["https://example.org/1"]`);
   ]
 }
 `));
+});
+
+test("real study CLI renders the complete history and operator index byte for byte", t => {
+  const out = join(fixture(t), "out/index.json");
+  const { render, entries, latestDate, repoVersions } = history();
+  assert.deepEqual(execFileSync(process.execPath, [cli, "--render"]), render);
+  assert.deepEqual(execFileSync(process.execPath, [cli, "--study-only", "--out", out]),
+    Buffer.from(`Wrote ${entries.length} changelog entries (latest ${latestDate}) from ft-891-firmware-study -> ${out}\n`));
+  assert.deepEqual(readFileSync(out), indexBytes(entries, latestDate, repoVersions, false));
+});
+
+test("mixed CLI preserves ties, explicit key order, escapes, patch bytes and final LF", t => {
+  const root = fixture(t);
+  const [[, study], [, patches]] = orderedSources(root);
+  const out = join(root, "out/index.json");
+  const date = "2026-12-12";
+  const sources = ["ft-891-firmware-study", "ft-891-patches"];
+  const entries = [
+    ...sources.flatMap(source => [
+      { date, section: "Changed", source, mods: ["*"], summary: "Legacy flasher." },
+      { source, date, mods: ["softkey-pages", "menu-favorites"], summary: "A → B, not quick-tune.", section: "Changed" },
+      { source, date, section: "Changed", summary: "Everyone.", mods: ["*"] },
+    ]),
+    ...sources.map(source => ({ date, section: "Other", source, mods: ["*"], summary: "Readback." })),
+    ...sources.map(source => ({ date: "2026-12-11", section: "Changed", source, mods: ["*"], summary: "Recovery." })),
+  ];
+  const expected = history(dirname(study), dirname(patches));
+  assert.deepEqual(indexBytes(expected.entries, expected.latestDate, expected.repoVersions, true), indexBytes(entries, date, {}, true));
+  assert.deepEqual(execFileSync(process.execPath, [cli, "--study-changelog", study, "--patches-changelog", patches, "--out", out]),
+    Buffer.from(`Wrote 10 changelog entries (latest 2026-12-12) from ft-891-firmware-study, ft-891-patches -> ${out}\n`));
+  assert.deepEqual(readFileSync(out), indexBytes(entries, date, {}, true));
+});
+
+test("archive rendering groups full Markdown while the index keeps operator continuations in source order", t => {
+  const root = fixture(t);
+  const [[, study], [, patches]] = orderedSources(root);
+  appendFileSync(study, `  See [instructions](docs.md).
+  - Nested quick-tune.
+\tContinue here.
+### Other Notes
+- Reinstall.
+### Other
+- Erase.
+`);
+  const expected = history(dirname(study), dirname(patches));
+  const render = Buffer.from(`# Changelog
+
+## 2026-12-12
+
+### Added
+
+- Flasher docs.
+
+### Changed
+
+- Legacy flasher.
+- A → B, not quick-tune. <https://host/pr>
+- Everyone.
+
+### Other
+
+- Readback.
+  See [instructions](docs.md).
+  - Nested quick-tune.
+\tContinue here.
+- Erase.
+
+### Other Notes
+
+- Reinstall.
+
+## 2026-12-11
+
+### Changed
+
+- Recovery.
+`);
+  assert.deepEqual(expected.render, render);
+  const args = [cli, "--study-changelog", study];
+  assert.deepEqual(execFileSync(process.execPath, [...args, "--render"]), render);
+  const date = "2026-12-12";
+  const source = "ft-891-firmware-study";
+  assert.deepEqual(expected.entries.slice(6, 10), [
+    { date, section: "Other", source, mods: ["*"], summary: "Readback. See instructions. Continue here." },
+    { date, section: "Other Notes", source, mods: ["*"], summary: "Reinstall." },
+    { date, section: "Other", source, mods: ["*"], summary: "Erase." },
+    { date, section: "Other", source: "ft-891-patches", mods: ["*"], summary: "Readback." },
+  ]);
+  const out = join(root, "index.json");
+  assert.deepEqual(execFileSync(process.execPath, [...args, "--patches-changelog", patches, "--out", out]),
+    Buffer.from(`Wrote 12 changelog entries (latest ${date}) from ft-891-firmware-study, ft-891-patches -> ${out}\n`));
+  assert.deepEqual(readFileSync(out), indexBytes(expected.entries, date, {}, true));
 });
 
 test("custom catalog: preview hashes raw bytes, falls back to filenames and skips malformed files", t => {
