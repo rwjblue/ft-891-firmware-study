@@ -49,7 +49,7 @@ class PublicationTests(unittest.TestCase):
             root = Path(tmp)
             build = root / "mise/tasks/build-site"
             build.parent.mkdir(parents=True)
-            server = root / "python3"
+            server = root / "node"
             for command in (build, server):
                 command.write_text('#!/bin/sh\necho "$*" >> calls\n')
                 command.chmod(0o755)
@@ -67,7 +67,7 @@ class PublicationTests(unittest.TestCase):
                     calls.read_text().splitlines(),
                     [
                         force,
-                        f"-m http.server {port} --bind 127.0.0.1 --directory site/dist",
+                        f"tools/node/preview-site.ts --port {port}",
                     ],
                 )
             calls.unlink()
