@@ -31,6 +31,7 @@ export const MODS_RECOMMENDED_IDS = Object.freeze([
   "quickdial_fine",
   "key-bus",
   "menu-favorites",
+  "idle-multi",
   "dual-tx-meter",
   "band-filters",
   "softkey-pages",

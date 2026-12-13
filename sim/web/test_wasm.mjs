@@ -2815,12 +2815,20 @@ async function testZipWriterAndBundle() {
 function testModsRecommendation() {
   const expected = [
     "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
-    "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
+    "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
   ];
   assert.deepEqual(MODS_RECOMMENDED_IDS, expected);
   assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
   const legacy = parseModsPageQuery("?preset=recommended");
-  assert.deepEqual(legacy.selectedIds, new Set([...expected, "idle-multi", "profiles", "quick-tune", "atas-tune"]));
+  assert.deepEqual(legacy.selectedIds, new Set([...expected, "profiles", "quick-tune", "atas-tune"]));
+
+  // The original Mods action shared nine explicit IDs, not a named preset.
+  const previous = expected.filter(id => id !== "idle-multi");
+  assert.deepEqual(decodeBuildCode("0CC-000QC7").modIds, previous);
+  const oldQuery = catalogSelectionQuery(previous);
+  assert.deepEqual(parseModsPageQuery(oldQuery).selectedIds, new Set(previous));
+  assert.deepEqual(parseFlashPageQuery(oldQuery).selectedIds, new Set(previous));
+  assert.deepEqual(resolveSelectionFromQuery(oldQuery).patchIds, new Set(previous));
 
   const query = catalogSelectionQuery(MODS_RECOMMENDED_IDS);
   assert.equal(query, "mods=" + encodeURIComponent(expected.join(",")));

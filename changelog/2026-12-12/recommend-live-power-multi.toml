@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Recommended now selects ten mods, including Live Power MULTI alongside Fine Quick Dial. Saved selections stay unchanged (#287)."
+mods = ["idle-multi"]
