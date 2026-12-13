@@ -38,7 +38,7 @@ address	size	kind	name	evidence	source	note
 0x11832094	2	ram	dsp_reg_ctcss_tone	stock-binary	docs/dsp.md	Opcode 0x44 register: CTCSS tone index (0=off, 1..50=EIA tone table entry) read by dsp_ctcss_tap_run (0x1180ffa0) and dsp_fm_af_process (0x11810510).
 0x11832096	2	ram	dsp_reg_dnr_level	stock-binary	docs/dsp.md	Opcode 0x45 register: DNR level (0..15).
 0x11832098	2	ram	dsp_reg_auto_notch	stock-binary	docs/dsp.md	Opcode 0x46 register: Auto Notch (DNF) enable.
-0x1183209a	2	ram	dsp_reg_dvs_cmd	stock-binary	docs/dsp.md	Opcode 0x47 register: DVS voice memory command word.
+0x1183209a	2	ram	dsp_reg_dvs_cmd	cpu	tools/check_dsp_execution.py	Slot 0x47. UART accepts low byte then high byte and ACKs before DVS parsing. Header rejection clears this word and the command cache.
 0x118320a0	2	ram	dsp_reg_contour_freq	stock-binary	docs/dsp.md	Opcode 0x4a register: Contour filter center frequency / enable.
 0x118320a2	2	ram	dsp_reg_contour_level	stock-binary	docs/dsp.md	Opcode 0x4b register: Contour filter level.
 0x118320a4	2	ram	dsp_reg_contour_width	stock-binary	docs/dsp.md	Opcode 0x4c register: Contour filter width.

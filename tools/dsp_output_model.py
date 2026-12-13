@@ -100,18 +100,18 @@ def notify(events, source, count_addr, pending, value, count):
     return count
 
 
-def notification(count, reply, active=True):
+def notification(count, reply, *, sources):
     ports = b"".join(bytes((4, 3, 0, byte, 4, 1)) for byte in reply)
     return (
         struct.pack(
             "<10HB",
             0,
-            0x12 if active else 0,
+            sources[0],
             count,
             0,
             count,
             0,
-            0x13 if active else 0,
+            sources[1],
             0,
             0,
             0,
@@ -125,10 +125,23 @@ def outputs(drop_tx):
     """102 shared-state blocks, two wrap controls and four task snapshots."""
     # Empty task call after supplying the two initial DVS requests.
     repeat = (0xC7, 0x21, 0xC7, 0x42)
-    yield notification(0, repeat)
+    sources = (0x12, 0x13)
+    yield notification(0, repeat, sources=sources)
+    for block, (events, count, active) in enumerate(
+        output_blocks(104, sources, drop_tx)
+    ):
+        yield events
+        if 99 <= block <= 101:
+            reply = repeat if block == 100 and not drop_tx else ()
+            yield notification(
+                count, reply, sources=(0, 0) if drop_tx and block >= 100 else active
+            )
+
+
+def output_blocks(blocks, sources, drop_tx=False):
     index, bank = 0, 1
     left = right = 0
-    for block in range(104):
+    for block in range(blocks):
         events = bytearray()
         base = TX[block & 1]
         stage = TX_BASE[1 - bank] + 128 * index
@@ -141,7 +154,7 @@ def outputs(drop_tx):
         second_slot(events, base, audio, gain)
         first_slot(events, base, stage, staged, scope, key, value)
         index, bank = handoff(events, index, bank)
-        a, b = 0x12, 0x13
+        a, b = sources
         # The empty task call while TX was low cleared the sources, too.
         if block == 101 and drop_tx:
             a = b = 0
@@ -150,10 +163,7 @@ def outputs(drop_tx):
             a, b = (1, 0) if block == 102 else (0, 1)
         left = notify(events, 0x11832210, 0x11832212, 0x11832214, a, left)
         right = notify(events, 0x1183221A, 0x11832216, 0x11832218, b, right)
-        yield events
-        if 99 <= block <= 101:
-            reply = repeat if block == 100 and not drop_tx else ()
-            yield notification(left, reply, not drop_tx or block < 100)
+        yield events, left, (a, b)
 
 
 def check_audio_out(actual):

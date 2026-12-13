@@ -585,7 +585,7 @@ two idle advances at return let pending stores finish without a caller.
   The probe calls the routine directly: it does not run its dispatcher,
   calculate new coefficients or measure a filter response.
 
-Additional opcode-anchored DSP subsystem entry points mapped in `data/map/DSP-02-05/filters.tsv` include `dsp_apf_update` (`0x11805c60`, `0x69`), `dsp_auto_notch_update` (`0x11806ccc`, `0x46`), `dsp_agc_update` (`0x11807a48`, `0x3c`–`0x3e`), `dsp_nb_update` (`0x11808308`, `0x71`–`0x72`), `dsp_tx_proc_update` (`0x11809e00`, `0x56`), `dsp_dvs_dispatch` (`0x1180adb8`, `0x47`), `dsp_manual_notch_update` (`0x1180afc0`, `0x3b`), `dsp_cw_tx_wave_shape_update` (`0x1180c240`, `0x5a`), `dsp_dnr_update` (`0x1180da0c`, `0x45`), `dsp_scope_gain_update` (`0x1180e0d0`, `0x70`), `dsp_rx_lcut_update` (`0x11810b00`, `0x67`–`0x68`), `dsp_tx_eq_run` (`0x118112c4`, `0x5c`–`0x64`), `dsp_contour_update` (`0x11811d60`, `0x4a`–`0x4c`), and `dsp_tx_passband_update` (`0x11813164`, `0x51`/`0x55`).
+Additional opcode-anchored DSP subsystem entry points mapped in `data/map/DSP-02-05/filters.tsv` include `dsp_apf_update` (`0x11805c60`, `0x69`), `dsp_auto_notch_update` (`0x11806ccc`, `0x46`), `dsp_agc_update` (`0x11807a48`, `0x3c`–`0x3e`), `dsp_nb_update` (`0x11808308`, `0x71`–`0x72`), `dsp_tx_proc_update` (`0x11809e00`, `0x56`), `dsp_dvs_dispatch` (`0x1180adb8`, downstream of the [DVS parser](#from-dvs-commands-to-uart-notifications) for `0x47`), `dsp_manual_notch_update` (`0x1180afc0`, `0x3b`), `dsp_cw_tx_wave_shape_update` (`0x1180c240`, `0x5a`), `dsp_dnr_update` (`0x1180da0c`, `0x45`), `dsp_scope_gain_update` (`0x1180e0d0`, `0x70`), `dsp_rx_lcut_update` (`0x11810b00`, `0x67`–`0x68`), `dsp_tx_eq_run` (`0x118112c4`, `0x5c`–`0x64`), `dsp_contour_update` (`0x11811d60`, `0x4a`–`0x4c`), and `dsp_tx_passband_update` (`0x11813164`, `0x51`/`0x55`).
 
 ## Two-tier real-time RX audio pipeline (`audio-rx.tsv`)
 
@@ -1124,6 +1124,64 @@ execute. No physical DMA, interrupt timing, DVS recording or playback
 is established. The initial requests are injected, not inferred from
 an operator action.
 
+### From DVS commands to UART notifications
+
+The [probe](#executing-the-command-table-initializer) and its
+[ordered model](../tools/dsp_voice_model.py) trace the initial requests
+from the stock command parser, **without writing the notification words**.
+A write to slot `0x47` is still just a register write. The UART task
+ACKs it before the separately invoked DVS parser decides what to do.
+
+The initializer at `0x1180af44` makes 11 stores in the 40-byte block at
+`0x11833300`. It sets the first flash pointer and a limit of 7, clears
+the cached command, level, channel fields, state and four working words,
+but leaves halfwords at +2 and +18 alone (decimal offsets). The query
+at `0x1180af30` returns 1 only for state **2** among states 0–4 tested.
+It isn't a general busy flag: it returns 0 even in state 4.
+
+The parser (`0x1180a804`) compares the signed command at `0x1183209a`
+with the unsigned cached halfword. Repeating an identical word normally
+skips decoding, but words with bit 15 set are decoded again. Bits 15–12
+select the operation. Bits 11–8 select a channel: **5–14 become 4, but
+15 stays 15**. Its pointer at `0x1181ea94` aliases channel 0's destination,
+not channel 4's. The low byte times binary32 0.01 is stored at
+`0x11833304` before a second store caps values above 1. This does not
+establish how audio uses that level.
+
+| Operation | Observed transition | Initial status on empty UART service |
+| --- | --- | --- |
+| 1 | Supplied first flash halfword `0xffff` → state 2, clear two working words | None |
+| 2 | Supplied `0x5252` → state 4 | None |
+| 1 with `0x5252` or 2 with `0xffff` | State 0, clear both command and cache | `0x40 + channel` |
+| 3 | State 1 without reading flash; limit 7, or 39 on channel 15 | None |
+| 0 from state 2 | State 3 | `0x10 + channel` |
+| 0 from state 4 | Zero level and state | `0x20 + channel` |
+| 0 from 0 or 1 | Zero state and level | None |
+
+Each status follows `0xc7`. The parser posts channel **plus one** at
+`0x1183221c`, `0x1183220e` or `0x11832220` respectively for the
+`0x10`, `0x20` and `0x40` families. The stop word supplies the channel,
+even when it differs from the start. In particular, starting channel 1
+with `0x2164` then stopping with `0x0200` gives `c7 22`, not `c7 21`.
+The first replies are the same with TX high or low. Only TX high arms
+repeats in this sequence. After 100 more [INT5 output blocks](#following-dvs-repeats-from-int5-to-uart0)
+there is no reply. After 101 the task repeats the last two eligible
+statuses, `c7 22 c7 40`, not the earlier `0x10`-family stop.
+
+Per register seed the isolated sweep tries all 256 high bytes against
+both supplied headers at level 100 and all 256 low bytes for high byte
+`0x21`, parsing twice per case. Operations 4–15 update decoded fields
+but leave the state at 0 in this sweep. Two more trials each feed 13
+writes through the stock UART receive ring, low byte first, with link
+open and transmitter ready. They retain RAM across the parser, query,
+empty UART calls and 101 output blocks. Across two seeds that's 3,124
+parser/query pairs and 404 output blocks. The parser can reuse B3 after
+taking its return: check the actual destination and stack, then supply
+a fresh link for the query. As in other isolated routines, two idle
+advances allow pending stores to finish. The probe checks accesses, not task
+timing. These are synthetic channel headers and supplied post-envelope
+samples, not NOR operation, recorded audio, MAIN traffic or radio tests.
+
 ### Executing CW key transitions
 
 The [same probe](#executing-the-command-table-initializer) also executes
@@ -1258,5 +1316,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 80 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 89 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 11 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and `dsp_dvs_tx_switch_table` (`0x1181ec0c`).
