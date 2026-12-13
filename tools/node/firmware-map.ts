@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { checkSource, quoted } from "./map-source.ts";
 import { parseToml } from "./toml.ts";
 
@@ -27,6 +28,7 @@ interface Row {
 }
 
 export interface FirmwareMap extends Image {
+  mapSha256: string;
   rows: Row[];
 }
 
@@ -86,8 +88,7 @@ function checkBounds({ address, size, kind }: Row, image: Image): void {
   }
 }
 
-function readText(path: string): string {
-  const data = readFileSync(path);
+export function decodeUtf8(data: Buffer): string {
   const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
   try {
     return decoder.decode(data);
@@ -107,8 +108,8 @@ function readText(path: string): string {
   }
 }
 
-function readRows(root: string, path: string, image: Image): Row[] {
-  const text = readText(path);
+function readRows(root: string, path: string, image: Image, data: Buffer): Row[] {
+  const text = decodeUtf8(data);
   const lines = text.split(/\r\n?|\n/);
   if (lines.at(-1) === "") lines.pop();
   if (lines[0] !== columns.join("\t")) throw new Error(`${path}:1: expected header: ${columns.join(" ")}`);
@@ -164,18 +165,34 @@ function tables(directory: string): string[] {
     .map(name => join(directory, name));
 }
 
-export function loadMaps(root: string): FirmwareMap[] {
-  const profile = parseToml(readText(join(root, "data/stock-2022-12.toml")));
-  return tables(join(root, "data/map")).map(path => {
+export function loadStockProfile(root: string) {
+  return parseToml(decodeUtf8(readFileSync(join(root, "data/stock-2022-12.toml"))));
+}
+
+export function loadMaps(root: string, profile = loadStockProfile(root)): FirmwareMap[] {
+  const directory = join(root, "data/map");
+  return tables(directory).map(path => {
     const image = decodedImage(path, profile.component);
     const paths = [path];
     const shards = path.slice(0, -4);
     if (statSync(shards, { throwIfNoEntry: false })?.isDirectory()) {
       paths.push(...tables(shards).filter(file => statSync(file, { throwIfNoEntry: false })?.isFile()));
     }
-    const rows = paths.flatMap(file => readRows(root, file, image)).sort(rowOrder);
+    // The base '.tsv' sorts before the '/' of its UTF-8-sorted shards.
+    // Hash the same bytes we validate, before decoding or normalizing lines.
+    const digest = createHash("sha256");
+    const length = Buffer.alloc(8);
+    const rows = paths.flatMap(file => {
+      const name = Buffer.from(relative(directory, file).split(sep).join("/"));
+      const data = readFileSync(file);
+      for (const field of [name, data]) {
+        length.writeBigUInt64BE(BigInt(field.length));
+        digest.update(length).update(field);
+      }
+      return readRows(root, file, image, data);
+    }).sort(rowOrder);
     checkMerged(rows, image);
-    return { ...image, rows };
+    return { ...image, mapSha256: digest.digest("hex"), rows };
   });
 }
 

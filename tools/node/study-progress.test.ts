@@ -1,0 +1,302 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test, type TestContext } from "node:test";
+import { loadMaps } from "./firmware-map.ts";
+import { formatProgress } from "./study-progress.ts";
+
+const root = resolve(import.meta.dirname, "../..");
+const script = "tools/node/study-progress.ts";
+
+function compare(cwd: string, args: string[], status = 0, width = 80) {
+  const env = { ...process.env, COLUMNS: String(width), NO_COLOR: "1", PYTHONDONTWRITEBYTECODE: "1" };
+  const expected = spawnSync("python", ["-m", "ft891study", "progress", ...args], { cwd, env });
+  const actual = spawnSync(process.execPath, [script, ...args], { cwd, env });
+  assert.ifError(expected.error);
+  assert.ifError(actual.error);
+  assert.equal(expected.status, status, `unexpected oracle result: ${expected.stderr}`);
+  assert.equal(actual.status, status, `${args.join(" ")}: ${actual.stderr}`);
+  assert.deepEqual(actual.stdout, expected.stdout, args.join(" "));
+  assert.deepEqual(actual.stderr, expected.stderr, args.join(" "));
+  if (status) assert.equal(actual.stdout.length, 0);
+  return actual.stdout.toString();
+}
+
+// The Python table_digest for the three synthetic MAIN tables below.
+const mapSha256 = "b1ce9d2575bffc82ea958f4e284af5638f6646bc00a893b73f7ae29bb44431a5";
+const header = "address\tsize\tkind\tname\tevidence\tsource\tnote\n";
+const snapshot = `format_version = 1
+board = "MAIN"
+version = "test"
+image_sha256 = "${"a".repeat(64)}"
+study_commit = "0123456789abcde"
+map_sha256 = "${mapSha256}"
+ghidra_version = "example"
+processor_module = "example"
+processor_module_version = "1"
+
+[counts]
+calls = 9007199254740993
+data_refs = 3
+failed = 1
+functions = 16
+map_named = 1
+noreturn = 0
+ok = 14
+strings = 0
+timeout = 1
+top_called_min_callers = 10
+top_called_named = 0
+top_called_total = 0
+undefined_ranges = 1
+warnings = 3
+
+[bytes]
+defined_data = 1
+free = 2
+functions = 8
+map_named_functions = 5
+other_code = 1
+total = 16
+undefined = 4
+used = 14
+
+[references]
+data_named = 1
+data_total = 3
+flash_named = 3
+flash_total = 16
+function_named = 0
+function_total = 9007199254740993
+io_named = 0
+io_total = 0
+ram_named = 1
+ram_total = 2
+
+[warnings]
+first = 1
+second = 2
+`;
+
+function fixture(t: TestContext) {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "study-progress-")));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  // Both entry points resolve data relative to their package, not the cwd.
+  mkdirSync(join(cwd, "ft891study"));
+  for (const file of readdirSync(join(root, "ft891study"))) {
+    if (file.endsWith(".py")) copyFileSync(join(root, "ft891study", file), join(cwd, "ft891study", file));
+  }
+  const tools = join(cwd, "tools/node");
+  mkdirSync(tools, { recursive: true });
+  for (const file of ["package.json", "study-progress.ts", "study-progress-snapshot.ts", "firmware-map.ts", "map-source.ts", "toml.ts"]) {
+    copyFileSync(join(import.meta.dirname, file), join(tools, file));
+  }
+  symlinkSync(join(import.meta.dirname, "node_modules"), join(tools, "node_modules"), "dir");
+  const maps = join(cwd, "data/map");
+  const progress = join(cwd, "data/progress");
+  mkdirSync(join(maps, "MAIN-test"), { recursive: true });
+  mkdirSync(progress);
+  writeFileSync(join(cwd, "source.md"), "");
+  writeFileSync(join(cwd, "data/stock-2022-12.toml"), `[[component]]
+board = "PANEL"
+version = "test"
+name = "undecoded"
+bytes = 12345
+[[component]]
+board = "MAIN"
+version = "test"
+name = "main"
+bytes = 32
+decoded_bytes = 16
+decoded_sha256 = "${"a".repeat(64)}"
+[[component]]
+board = "DSP"
+version = "test"
+name = "dsp"
+bytes = 24
+decoded_bytes = 12
+decoded_sha256 = "${"b".repeat(64)}"
+`);
+  writeFileSync(join(maps, "MAIN-test.tsv"), header + "0x0\t1\tcode\tstart\tcpu\tsource.md\t\n");
+  writeFileSync(join(maps, "MAIN-test/α.tsv"), header + "0x2\t\tlabel\tother\tbench\tsource.md\tcafé\n");
+  writeFileSync(join(maps, "MAIN-test/z.tsv"), header + "0x1\t\tlabel\tpoint\tmanual\tsource.md\t\n");
+  writeFileSync(join(maps, "DSP-test.tsv"), header + "0x0\t12\tfree\terased\tcpu\tsource.md\t\n");
+  const path = join(progress, "MAIN-test.toml");
+  writeFileSync(path, snapshot);
+  return { cwd, maps, progress, path };
+}
+
+test("study progress matches the complete public report, filters, abbreviations and repeated flags", () => {
+  const report = compare(root, []);
+  for (const board of ["MAIN", "DSP", "PANEL"]) {
+    const block = compare(root, ["--board", board]);
+    assert.ok(block.startsWith(`${board} `) && report.includes(block));
+  }
+  compare(root, ["--bo=DSP", "--board=PANEL"]);
+  compare(root, ["--b", "MAIN"]);
+  const result = spawnSync(process.execPath, [join(root, script)], { cwd: import.meta.dirname, env: { PATH: "" } });
+  assert.equal(result.status, 0, result.stderr.toString());
+  assert.equal(result.stdout.toString(), report);
+});
+
+test("study progress preserves argument errors, status 2 and quoted values", () => {
+  for (const args of [
+    ["--board"], ["--board=main"], ["--board", "MAIN DSP"], ["--board", "'quoted'"], ["--board", "--help"],
+    ["--help=no"], ["--=foo"], ["--unknown", "value"], ["--", "--board", "MAIN"], ["--coverage"],
+  ]) compare(root, args, 2);
+  compare(root, ["--board", "-1"], 2, 65);
+  compare(root, ["--board", "dsp"], 2, 120);
+});
+
+test("direct study progress help is read-only and update attempts redirect without writing", t => {
+  const { cwd, path } = fixture(t);
+  for (const arg of ["--help", "-h"]) {
+    const result = spawnSync(process.execPath, [script, arg], { cwd, encoding: "utf8" });
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /--board \{MAIN,DSP,PANEL\}/);
+    assert.match(result.stdout, /read-only/);
+    assert.doesNotMatch(result.stdout, /update-from/);
+    assert.equal(result.stderr, "");
+  }
+  for (const args of [["--update-from", "missing"], ["--update-from=missing"], ["--u", "missing"]]) {
+    const result = spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8" });
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /read-only; use mise run study progress --update-from PATH/);
+    assert.equal(readFileSync(path, "utf8"), snapshot);
+  }
+});
+
+test("progress uses stock order, unmeasured truncation, zero denominators and ties to even", t => {
+  const { cwd, maps, progress, path } = fixture(t);
+  const report = compare(cwd, []);
+  assert.match(report, /^PANEL test\n  stock file: undecoded \(12,345 B\) — not decoded yet/);
+  assert.match(report, /1\/16 used flash bytes mapped \(6\.2%\)/);
+  assert.match(report, /truncation not measured, 1 failed, 1 timeout, 3 warnings/);
+  assert.match(report, /0\/9,007,199,254,740,993 \(0\.0%\)/);
+  assert.match(report, /flash 3\/16 \(18\.8%\)/);
+  assert.match(report, /DSP test\n  public map: 0\/0 used flash bytes mapped \(0\.0%\)/);
+  assert.match(report, /static snapshot: none checked in/);
+  writeFileSync(path, snapshot.replace("ok = 14", "ok = 13\ntruncated = 1\ninline_call_sites = 0\ninline_switch_sites = 0\ninline_handler_entries = 1234"));
+  assert.match(compare(cwd, []), /1 truncated, .*\n    inline switches:  0 call sites, 0 switches recovered, 1,234 handler entries/);
+  rmSync(progress, { recursive: true });
+  assert.match(compare(cwd, ["--board=MAIN"]), /none checked in/);
+  rmSync(maps, { recursive: true });
+  assert.match(compare(cwd, ["--board=MAIN"]), /stock file: main/);
+});
+
+test("map_sha256 binds raw newlines, UTF-8 relative paths and shard membership without caching", t => {
+  const { cwd, maps } = fixture(t);
+  const digest = () => loadMaps(cwd).find(table => table.board === "MAIN")!.mapSha256;
+  const fresh = () => assert.match(compare(cwd, []), /matches current map/);
+  const stale = () => assert.match(compare(cwd, []), /milestone 01234567; map updated since/);
+  const shard = join(maps, "MAIN-test/α.tsv");
+  const renamed = join(maps, "MAIN-test/a.tsv");
+  const original = readFileSync(shard, "utf8");
+  assert.equal(digest(), mapSha256);
+  fresh();
+  writeFileSync(shard, original.replaceAll("\n", "\r\n"));
+  assert.notEqual(digest(), mapSha256);
+  stale();
+  writeFileSync(shard, original);
+  renameSync(shard, renamed);
+  stale();
+  rmSync(renamed);
+  stale();
+  writeFileSync(shard, original);
+  writeFileSync(join(maps, "MAIN-test/ignored.txt"), "not a table");
+  assert.equal(digest(), mapSha256);
+  fresh();
+});
+
+test("progress validates unselected snapshots before printing, with exact semantic errors", t => {
+  const { cwd, progress, path } = fixture(t);
+  const fail = () => compare(cwd, ["--board", "DSP"], 1);
+  for (const [before, after] of [
+    ["format_version = 1", "format_version = 2"], ["version = \"test\"", "version = \"\""],
+    ["processor_module =", "other ="], ["a".repeat(64), "c".repeat(64)], ["[counts]", "[wrong]"],
+    ["calls = 9007199254740993\ndata_refs = 3", "unknown = 1"], ["[counts]", "[counts]\nz = 1\na = 2"],
+    ["ok = 14", "ok = -1"], ["failed = 1", "failed = true"], ["failed = 1", "failed = 1.0"],
+    ["ok = 14", "ok = 13"], ["map_named = 1", "map_named = 17"], ["top_called_named = 0", "top_called_named = 1"],
+    ["total = 16", "total = 17"], ["free = 2", "free = 1"], ["undefined = 4", "undefined = 5"],
+    ["map_named_functions = 5", "map_named_functions = 9"], ["flash_named = 3", "flash_named = 17"],
+    ["function_total = 9007199254740993", "function_total = 9007199254740992"], ["data_total = 3", "data_total = 4"],
+    ["first = 1", "first = 1.0"], ["first = 1", "first = -1"], ["second = 2", "second = 3"], ["[warnings]", "[other]"],
+  ]) {
+    assert.ok(snapshot.includes(before));
+    writeFileSync(path, snapshot.replace(before, after));
+    fail();
+  }
+  writeFileSync(path, Buffer.from([0xff]));
+  fail();
+  writeFileSync(path, snapshot);
+  const wrong = join(progress, "PANEL-test.toml");
+  renameSync(path, wrong);
+  fail();
+  writeFileSync(wrong, snapshot.replace("MAIN", "PANEL"));
+  fail();
+});
+
+test("progress reports missing stock files, dangling snapshots and directories with their paths", t => {
+  const { cwd, path } = fixture(t);
+  rmSync(path);
+  symlinkSync("missing.toml", path);
+  compare(cwd, [], 1);
+  rmSync(path);
+  mkdirSync(path);
+  compare(cwd, [], 1);
+  rmSync(join(cwd, "data/stock-2022-12.toml"));
+  compare(cwd, [], 1);
+});
+
+test("progress requires a TOML integer version, not Python's numerically equal true or 1.0", t => {
+  const { cwd, path } = fixture(t);
+  for (const value of ["true", "1.0"]) {
+    writeFileSync(path, snapshot.replace("format_version = 1", `format_version = ${value}`));
+    const expected = spawnSync("python", ["-m", "ft891study", "progress"], { cwd, encoding: "utf8" });
+    assert.equal(expected.status, 0, expected.stderr);
+    assert.match(expected.stdout, /matches current map/);
+    const actual = spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
+    assert.equal(actual.status, 1);
+    assert.equal(actual.stdout, "");
+    assert.equal(actual.stderr, `study: ${path}: expected format_version = 1\n`);
+  }
+});
+
+test("malformed maps fail first; broken TOML and incomplete inline counts never yield partial reports", t => {
+  const { cwd, maps, path } = fixture(t);
+  const base = join(maps, "MAIN-test.tsv");
+  const original = readFileSync(base);
+  writeFileSync(path, snapshot + "first = 2\n");
+  writeFileSync(base, "bad header\n");
+  compare(cwd, ["--board=DSP"], 1);
+  writeFileSync(base, original);
+  // Use native parser locations and a direct diagnostic instead of a Python traceback.
+  for (const [bad, pythonError, nodeError] of [
+    [snapshot + "first = 2\n", /Cannot overwrite a value/, /Duplicate property definition/],
+    ["[counts", /Expected '\]'/, /Table header is not closed/],
+    [snapshot.replace("[counts]", "[counts]\ninline_call_sites = 1"), /KeyError: 'inline_switch_sites'/,
+      /inline_call_sites requires inline_switch_sites and inline_handler_entries/],
+    [snapshot.replace("[counts]", "[counts]\ninline_call_sites = 1\ninline_switch_sites = 0"), /KeyError: 'inline_handler_entries'/,
+      /inline_call_sites requires inline_switch_sites and inline_handler_entries/],
+  ] as const) {
+    writeFileSync(path, bad);
+    assert.throws(() => formatProgress(cwd), nodeError);
+    const expected = spawnSync("python", ["-m", "ft891study", "progress"], { cwd, encoding: "utf8" });
+    const actual = spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
+    for (const result of [expected, actual]) {
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, "");
+    }
+    assert.match(expected.stderr, pythonError);
+    assert.match(actual.stderr, nodeError);
+    if (!bad.includes("inline_call_sites")) {
+      assert.ok(actual.stderr.includes(path));
+      assert.match(actual.stderr, /MAIN-test\.toml:\d+:\d+/);
+    }
+  }
+});
