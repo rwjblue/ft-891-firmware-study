@@ -4,7 +4,7 @@ address	size	kind	name	evidence	source	note
 0x118098a0		code	dsp_mcasp0_rx_status	cpu	tools/check_dsp_execution.py	Reads the full McASP0 RSTAT word at +0x80 before INT8 fetches XSTAT.
 0x1180f810		code	dsp_mcasp0_psc_init	cpu	tools/check_dsp_execution.py	Requests enable for PSC1 module 7 and PSC0 modules 0 and 1. Configures the pins then writes zero to McASP0 RGBLCTL and XGBLCTL in that order.
 0x1180f9c0		code	dsp_mcasp0_edma_start	cpu	tools/check_dsp_execution.py	Sets up EDMA and a two-slot McASP0 stream. Polls XDATA clear before event enables and after serializer activation. Scripted status and separate FIFO multiplies.
-0x11811aa8		code	dsp_biquad_iir_section	cpu	tools/check_dsp_execution.py	Shared floating-point biquad. Four-sample TX passband and 32-sample TX baseband calls match the binary32 model, including both saved words.
+0x11811aa8		code	dsp_biquad_iir_section	cpu	tools/check_dsp_execution.py	Shared floating-point biquad. Four-sample TX passband and in-place EQ calls and 32-sample TX baseband calls match the binary32 model, including both saved words.
 0x11812780		code	dsp_codec_spi_delay	cpu	tools/check_dsp_execution.py	Increments the shared delay word 46 times per unit. Called 190 times by the codec setup; this is not a timing measurement.
 0x11812a0c		code	dsp_codec_spi_init	cpu	tools/check_dsp_execution.py	Sets GP0[13] then drives seven 24-bit CS4270 writes (registers 2 through 8) on GP0[5] clock, GP0[6] data and GP0[7] select.
 0x11812d68		code	dsp_timer2_init	cpu	tools/check_dsp_execution.py	Programs Timer64P2, routes event 0x19 to INT4, sets IER bit 4 and starts the link countdown at 10 with previous EDMA counts and heartbeat zero.

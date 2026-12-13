@@ -68,7 +68,7 @@ address	size	kind	name	evidence	source	note
 0x11832b8c	28	ram	dsp_tx_proc_compress_hist	cpu	tools/check_dsp_execution.py	TX processor init clears the first 24 bytes of this 28-byte range and preserves the final word. Use by compression remains static only.
 0x11832c78	116	ram	dsp_af_manual_notch_bank0	cpu	tools/check_dsp_execution.py	First AF manual notch bank. Init clears 116 bytes then sets the first halfword to 999.
 0x11832cec	116	ram	dsp_af_manual_notch_bank1	cpu	tools/check_dsp_execution.py	Second AF manual notch bank. Same clear and sentinel as bank 0.
-0x11832d60	216	ram	dsp_tx_eq_state	stock-binary	docs/dsp.md	216-byte 3-band TX parametric EQ state and biquad history initialized in dsp_tx_eq_init.
+0x11832d60	216	ram	dsp_tx_eq_state	cpu	tools/check_dsp_execution.py	Three 72-byte TX EQ records: cached controls, parameters, gate, history at +24 and coefficient groups at +40 and +56.
 0x11832eb0	36	ram	dsp_cw_zerobeat_state	stock-binary	docs/dsp.md	0x24-byte CW zero-beat FFT control struct zeroed by dsp_memset in dsp_cw_zerobeat_init.
 0x11832ed8	48	ram	dsp_cw_zerobeat_biquad_hist	stock-binary	docs/dsp.md	48-byte CW zero-beat 6-section biquad history zeroed in dsp_cw_zerobeat_init and stepped in dsp_cw_zerobeat_fft_run.
 0x118330a8	96	ram	dsp_rx_lcut_state	stock-binary	docs/dsp.md	0x60-byte RX Low-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_lcut_init.

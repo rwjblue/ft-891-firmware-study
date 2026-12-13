@@ -614,8 +614,9 @@ returns that word low byte first. The probe supplies the poll; no MAIN
 request for it has been observed. Readback demonstrates storage, not an
 audio or control function for the value.
 
-The six indexed calls to the TX EQ helper (`0x118110b0`) cover slots
-`0x5c`–`0x64`, not `0x52`. No direct reference to either byte at
+The six [TX EQ update sites](#executing-the-three-band-tx-equalizer)
+calling `0x118110b0` cover slots `0x5c`–`0x64`, not `0x52`. No direct
+reference to either byte at
 `0x118320b0`–`0x118320b1` appears in the DSP 02-05 reference index.
 That index also misses known consumers of `0x55` such as the passband
 update at `0x11813164`. [Executing that update](#executing-tx-passband-setup-and-the-shared-af-resets)
@@ -848,7 +849,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
 - **TX baseband (`dsp_tx_baseband_run` `0x1180b8b0`, init `dsp_tx_baseband_init` `0x1180b840`):**
   1. **[DC blocker and four 32-sample biquads](#from-32-tx-samples-to-four)** produce two copies of every eighth output.
   2. **[TX speech processor](#executing-tx-speech-processor-setup-and-dispatch)** (`dsp_tx_proc_init` `0x1180a044`, `dsp_tx_proc_update` `0x11809e00`, `dsp_tx_proc_run_main` `0x1180a544`, `dsp_tx_proc_run_copy` `0x1180a3ac`, `dsp_tx_proc_compress` `0x1180a0c4`, state `dsp_tx_proc_state` `0x11832b58`): driven by `dsp_reg_tx_proc_level` (`0x56`) and polled by MAIN via `0xa5` (`dsp_tx_proc_meter_update` `0x11809f80`).
-  3. **TX 3-band parametric equalizer** (`dsp_tx_eq_run` `0x118112c4`, init `dsp_tx_eq_init` `0x118111c4`, `dsp_tx_eq_band_update` `0x118110b0`, `dsp_tx_eq_coeff_calc` `0x11810f60`): applies bands 1–3 from `dsp_reg_tx_eq1_freq`..`dsp_reg_tx_eq3_bw` (opcodes `0x5c`–`0x64`) using `dsp_biquad_iir_section`.
+  3. **[TX 3-band parametric equalizer](#executing-the-three-band-tx-equalizer)** (`dsp_tx_eq_run` `0x118112c4`, init `dsp_tx_eq_init` `0x118111c4`, `dsp_tx_eq_band_update` `0x118110b0`, `dsp_tx_eq_coeff_calc` `0x11810f60`): applies enabled bands in order from `dsp_reg_tx_eq1_freq`..`dsp_reg_tx_eq3_bw` (opcodes `0x5c`–`0x64`) using `dsp_biquad_iir_section`.
   4. **TX passband filter** (`dsp_tx_passband_run` `0x118132cc`, `dsp_tx_passband_apply` `0x11813200`, `dsp_tx_passband_update` `0x11813164`): driven by `dsp_reg_tx_mode` (`0x51`) and `dsp_reg_tx_passband` (`0x55`).
   5. **FM TX pre-emphasis & CTCSS** (`dsp_fm_tx_preemph_run` `0x11812058` → `dsp_fm_tx_ctcss_gen` `0x11816014`): runs in TX mode 6 (FM), generating the CTCSS subtone from `dsp_reg_fm_tx_ctcss` (`0x57`).
   6. **TX tone generator** driven by `dsp_reg_tx_tone` (`0x5b`).
@@ -1192,6 +1193,67 @@ use separate schedules with a checked return. Wrappers stop before issuing
 compression or the restore helper; only processor RAM carries between
 entries. This does not run the math helpers, compression, EQ or a continuous
 audio path, or measure sound or RF output.
+
+### Executing the three-band TX equalizer
+
+**All three bands update before any section runs.** In the
+[baseband caller](#from-32-tx-samples-to-four), EQ follows the speech
+processor call and precedes passband selection. The separate EQ check
+starts at `0x118112c4` with the same first-block address (`0x11835ca8`)
+and return link (`0x1180ba40`), but supplies the samples (`cpu`).
+
+| Band | Slots: frequency, level, width | First halfword | 72-byte state | Section return |
+| --- | --- | --- | --- | --- |
+| 1 | `0x5c`, `0x5d`, `0x5e` | `0x118320c4` | `0x11832d60` | `0x11811338` |
+| 2 | `0x5f`, `0x60`, `0x61` | `0x118320ca` | `0x11832da8` | `0x11811368` |
+| 3 | `0x62`, `0x63`, `0x64` | `0x118320d0` | `0x11832df0` | `0x11811394` |
+
+**Reset.** `0x118111c4` seeds all three records: 9999 in each halfword
+cache (`+0`, `+2`, `+4`) and each float (`+8`, `+12`, `+16`), zero in
+the halfword gate (`+20`). It calls `0x118110b0` for bands 1–3, then
+clears 16 bytes per band at `+24`. Supplying nine 9999s hits immediately:
+coefficients stay dirty even on reinitialization, but history clears.
+
+**Update.** Each cache miss rereads the command and stores all 16 bits.
+Frequency and width `0x8000` and `0xffff` miss even on repeat; signed
+levels including −40 and −1 hit on repeat. These are probe inputs, not
+claims about values MAIN sends.
+
+- A changed nonzero frequency opens the gate and writes 100 times the
+  unsigned word at `+8`. Changing only frequency to zero closes the gate
+  without replacing that float, rebuilding coefficients or clearing history.
+- A level or width change triggers setup even with the gate closed. Width
+  zero gives 0.5 at `+16`; nonzero uses the unsigned value. A changed level
+  first writes its signed value as a float at `+12`. Setup replaces this
+  with gain from `0x118327d0`, indexed by 40 plus the signed cache. The
+  trials include both ends of the 81-float table, not out-of-range lookup.
+
+**Bounded coefficient setup.** `0x11810f60` runs with two division results
+and one sine result supplied. The [probe](../tests/ghidra/C674xProbe.java)
+checks targets, links and binary32 operands **before** each return. The
+first division takes `angle / (2 × width × min(1, gain))`, where `angle`
+is frequency times 2π times 1/12000. The second takes `(1 − r) / (1 + r)`
+for the first supplied result `r`. Sine takes `angle`. Distinct results
+across seeds test the writes at `+40` and `+56` without validating the
+math helpers or predicting a filter response.
+
+**Four samples in place.** The caller reads gates in band order, running
+[the stock biquad](#executing-the-four-sample-tx-passband-cascade) on
+each nonzero gate before checking the next. It passes the same block as
+input and output, three numerator floats at `+40`, two feedback floats at
+`+60` and the saved pair at `+24`. With band 2 disabled, band 3 receives
+band 1's output and band 2 retains its history. Forcing gates to 0, 2 and
+`0x8000` on cache hits instead runs bands 2 and 3. The forced 2 persists
+when all nine commands go to zero: band 2 already had frequency zero, so
+the level and width changes rebuild its coefficients without closing the
+gate. The second block stays untouched.
+
+The [model](../tools/dsp_tx_eq_model.py) checks ordered data accesses
+outside the save frames, guards, intermediate outputs and saved words.
+Two seeds cover 8 initializations and 24 block calls: 96 band updates,
+36 coefficient setups and 52 sections. Nested updates, setup and register
+restore use separate stock schedules on shared state with checked returns.
+This is not a continuous audio path or a hardware test.
 
 ### Executing TX passband selection per block
 
