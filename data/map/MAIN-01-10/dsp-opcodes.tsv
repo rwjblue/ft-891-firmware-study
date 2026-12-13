@@ -24,11 +24,11 @@ address	size	kind	name	evidence	source	note
 0x201d4		code	dsp_queue_cw_pitch	stock-binary	docs/main-dsp-protocol.md	Queues DSP CW pitch opcode 0x42 (active_cw_pitch_code + 30) in CW modes.
 0x20206		code	dsp_queue_tx_tone	stock-binary	docs/main-dsp-protocol.md	Queues DSP TX tone opcode 0x5b when changed.
 0x2023e		code	dsp_queue_cmd_52	cpu	sim/tests/dsp_queue.c	Across all 256 flag values, calls dsp_queue_push once with 0x52 and argument 0x0032 only when bit 5 of cw_force_request_flags is set. Leaves flags unchanged.
-0x20254		code	dsp_queue_dvs_start	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with (channel | 0x10) << 8 to start DVS playback/recording.
-0x20268		code	dsp_queue_dvs_cmd_20	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with ((channel | 0x20) << 8) | 0x64 (via 0x20262 tail jump).
-0x2026e		code	dsp_queue_dvs_cmd_30	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with (channel | 0x30) << 8 (via 0x20262 tail jump).
-0x20274		code	dsp_queue_dvs_init	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with 0x3f00 during dsp_link_init.
-0x2027a		code	dsp_queue_dvs_stop	stock-binary	docs/main-dsp-protocol.md	Queues DSP DVS opcode 0x47 with channel << 8 to stop DVS playback/recording.
+0x20254		code	dsp_queue_dvs_start	cpu	sim/tests/dvs_setup.c	Queue opcode 0x47, low byte 0, high byte selected channel OR 0x10. The channel byte is not masked first.
+0x20268		code	dsp_queue_dvs_cmd_20	cpu	sim/tests/dvs_setup.c	Queue opcode 0x47, low byte 100, high byte selected channel OR 0x20.
+0x2026e		code	dsp_queue_dvs_cmd_30	cpu	sim/tests/dvs_setup.c	Queue opcode 0x47, low byte 0, high byte selected channel OR 0x30.
+0x20274		code	dsp_queue_dvs_init	cpu	sim/tests/dvs_setup.c	Queue opcode 0x47 with 0x3f00 without reading the selected channel. Link init calls this only after consuming link bit 0.
+0x2027a		code	dsp_queue_dvs_stop	cpu	sim/tests/dvs_setup.c	Queue opcode 0x47, low byte 0, high byte the full selected channel byte.
 0xff2d32	2	ram	dsp_last_manual_notch	stock-binary	docs/main-dsp-protocol.md	Last 16-bit manual notch value queued for DSP opcode 0x3b.
 0xff2d34	2	ram	dsp_last_agc_delay	stock-binary	docs/main-dsp-protocol.md	Last 16-bit AGC delay value queued for DSP opcode 0x40.
 0xff2d36	2	ram	dsp_last_agc_slope	stock-binary	docs/main-dsp-protocol.md	Last 16-bit AGC parameter cached alongside dsp_last_agc_delay in dsp_queue_agc.

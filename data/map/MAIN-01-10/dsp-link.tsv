@@ -3,9 +3,9 @@ address	size	kind	name	evidence	source	note
 0x1ef5c		code	dsp_tx_dequeue_and_send	stock-binary	docs/main-architecture.md	Dequeues one 3-byte entry from dsp_tx_queue_buf and sends 1-byte poll or 3-byte command over SCI2.
 0x1f05c		code	dsp_link_timeout_tick	stock-binary	docs/main-architecture.md	Decrements DSP RX/TX timeouts; sets retry bit 6 on timeout and resets via vector_wovi on post-ready 0x15 NAK.
 0x1f0ec		code	dsp_queue_push	cpu	sim/tests/dsp_queue.c	With the 0x52 producer, appends at (head + count) mod 100. At capacity the new entry replaces the oldest and advances the head; checked all valid heads and counts.
-0x1f158		code	dsp_link_init	stock-binary	docs/main-architecture.md	Initializes SCI2 and DSP shadow caches, then queues initial 0xf0 DSP version query via dsp_queue_push.
-0x1f1fe		code	dsp_sci2_enable_rx	stock-binary	docs/main-architecture.md	Calls dsp_sci2_init and enables SCI2 RX and RXI2 interrupt.
-0x1f214		code	dsp_sci2_init	stock-binary	docs/main-architecture.md	Configures SCI2 UART (SMR=0x00 8N1, BRR=0x11, SCR=0x20, SCMR=0xf2) for DSP link.
+0x1f158		code	dsp_link_init	cpu	sim/tests/dvs_setup.c	Set up SCI2 and caches, enqueue 0xf0, then check link bit 0. Only if set, clear it and enqueue 0x47 with 0x3f00. A second setup without rearming only adds 0xf0.
+0x1f1fe		code	dsp_sci2_enable_rx	cpu	sim/tests/dvs_setup.c	Call SCI2 setup, then set SCR2 bits 4 and 6 in order. The observed control byte goes from 0x20 to 0x30 to 0x70.
+0x1f214		code	dsp_sci2_init	cpu	sim/tests/dvs_setup.c	Write SCR2=0, SMR2=0 and BRR2=17. Call the delay loop three times before SCR2=0x20, SSR2=0, SCMR2=0xf2. Supplied I/O backing only.
 0x1f2c6		code	dsp_poll_rx_level_a1	stock-binary	docs/main-architecture.md	Queues 0xa1 DSP RX level poll every 30 base ticks while receiving.
 0x1f308		code	dsp_poll_status_a2	stock-binary	docs/main-architecture.md	Queues 0xa2 DSP status poll every 50 base ticks while receiving.
 0x1f360		code	dsp_queue_filter_width	stock-binary	docs/main-architecture.md	Selects active mode's bandwidth code, compares against 0xff2d4a..0xff2d50 (contains cw_request_decision at 0x1f3f8), and queues DSP commands 0x32..0x38.
@@ -21,7 +21,7 @@ address	size	kind	name	evidence	source	note
 0x1fe18		code	dsp_queue_tx_rx_state	stock-binary	docs/main-architecture.md	Queues DSP command 0x10 with current TX/RX state from wait_display_flags bit 6.
 0x20280		code	dsp_queue_scope_gain	stock-binary	docs/main-architecture.md	Queues DSP command 0x70 when scope gain parameter differs from dsp_last_queued_70.
 0x203de		code	dsp_rx_dispatch	cpu	sim/tests/dvs_receive.c	Expected modes 1/3/5/6 take priority over the DVS prefix. Other modes route first byte 0xc7 to 0x2046c.
-0xff202c	1	ram	dsp_link_flags	cpu	sim/tests/dvs_receive.c	SCI2 link flags. With bit 7 supplied, bit 3 qualifies ACK. First byte sets bit 4. Completing a pair clears bits 4 and 5, not bit 3. Static: bit 6 retry.
+0xff202c	1	ram	dsp_link_flags	cpu	docs/main-dsp-protocol.md	SCI2 link flags. Link init consumes bit 0 for the DVS request. With bit 7 supplied, bit 3 qualifies ACK. First byte sets bit 4. Completing a pair clears bits 4 and 5, not bit 3. Static: bit 6 retry.
 0xff2d38	1	ram	dsp_poll_a1_accum	stock-binary	docs/main-architecture.md	30-base-tick accumulator pacing 0xa1 DSP RX level polls.
 0xff2d39	1	ram	dsp_poll_a2_accum	stock-binary	docs/main-architecture.md	50-base-tick accumulator pacing 0xa2 DSP status polls.
 0xff2d3a	1	ram	dsp_poll_a5_accum	stock-binary	docs/main-architecture.md	30-base-tick accumulator pacing 0xa5/0x56 TX DSP polls.
