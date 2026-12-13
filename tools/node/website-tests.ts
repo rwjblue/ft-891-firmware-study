@@ -7,6 +7,7 @@ import "./build-changelog-index.test.ts";
 import "./fetch-web-flasher.test.ts";
 import "./build-web-guides.test.ts";
 import "./sync-web-modules.test.ts";
+import "./site-input-reference.test.ts";
 import "./preview-site.test.ts";
 import "./site-contract.test.ts";
 import "./wasm-web.test.ts";

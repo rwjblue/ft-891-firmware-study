@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { checkSite } from "./site-contract.ts";
 import { elements, parsePage } from "./site-html.ts";
+import { apps, referenceGuides, referenceScripts } from "./site-input-reference.ts";
 import { temporaryRoot } from "./website-fixtures.ts";
 
 const repo = resolve(import.meta.dirname, "../..");
@@ -16,51 +17,29 @@ const read = (root: string, path: string) => readFileSync(join(root, path), "utf
 const sha256 = (path: string) => hash("sha256", readFileSync(join(source, path)));
 const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
 
-// Explicit browser boundaries, not the scanner's dependency graph. Each URL
-// below is checked against the original file's bytes, not the emitted map.
-const common = ["catalog", "patch_evidence", "sha256"];
-const apps = [
-  ["index", "home", ["walkthrough"]],
-  ["mods", "mods", ["mod_previews", "supersession"]],
-  ["simulator", "app", ["build_id", "controls_meta", "fram_backup", "fw_cache", "mod_previews", "patcher",
-    "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
-  ["flash", "flash_ui", ["build_id", "fram_backup", "fw_cache", "mod_previews", "patcher", "radio_lock",
-    "sfl_zip", "supersession", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
-  ["decoder", "decoder", ["build_id", "decoder_changes", "fram_backup", "mod_previews", "radio_lock",
-    "supersession", "version_report"]],
-] as const;
-const guides = ["recovery", "how-the-radio-works", "how-we-studied-it"];
 const patches = [
   "atas-tune", "band-filters", "build-version", "data-wide-default", "dual-tx-meter", "idle-multi",
   "key-bus", "menu-favorites", "panel-relay", "profiles", "quick-tune", "softkey-pages",
 ];
 
 function checkModules(root: string) {
-  const pin = read(repo, "data/891flash-web.toml").match(/^ref = "([a-f0-9]{40})"$/m);
-  assert(pin);
-  const ref = `ref=${pin[1]}`;
-  for (const [slug, entry, imports] of apps) {
+  const expected = referenceScripts(source);
+  for (const [slug, entry] of apps) {
+    const { src, imports } = expected[slug];
     const html = read(root, `${slug}.html`);
     const scripts = elements(parsePage(slug, html), "script");
     assert.deepEqual(scripts.map(s => s.attrs.type), [undefined, "importmap", "module"], slug);
-    function url(name: string) {
-      const path = `./${name}.js`;
-      if (name.startsWith("vendor/")) return `${path}?${ref}`;
-      const pinned = slug === "flash" && ["build_id", "catalog", "flash_ui"].includes(name);
-      return `${path}?${pinned ? `${ref}&` : ""}v=${sha256(path).slice(0, 16)}`;
-    }
-    const expected = [...common, ...imports].sort().map(name => [`./${name}.js`, url(name)]);
-    const map = JSON.parse(scripts[1].text);
-    assert.deepEqual(Object.entries(map.imports), expected, slug);
-    assert.equal(scripts[2].attrs.src, url(entry));
-    assert(html.includes(`src="${url(entry).replaceAll("&", "&amp;")}"`));
+    assert.deepEqual(Object.entries(JSON.parse(scripts[1].text).imports), Object.entries(imports), slug);
+    assert.equal(scripts[2].attrs.src, src);
+    assert(html.includes(`src="${src.replaceAll("&", "&amp;")}"`));
     if (entry !== "app") assert.doesNotMatch(read(root, `${entry}.js`), /ft891sim\.wasm|app\.js/);
     assert.doesNotMatch(html, /enable-experimental-flashing/);
   }
 }
 
 function checkPages(root: string) {
-  for (const slug of [...apps.map(([slug]) => slug), ...guides]) {
+  const guides = new Map(referenceGuides().map(({ slug, article }) => [slug, article]));
+  for (const slug of [...apps.map(([slug]) => slug), ...guides.keys()]) {
     const html = read(root, `${slug}.html`);
     const prefix = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/";
     for (const { attrs } of elements(parsePage(slug, html), "a")) {
@@ -69,7 +48,8 @@ function checkPages(root: string) {
         assert(statSync(join(repo, path)).isFile(), `${slug}: ${path}`);
       }
     }
-    if (guides.includes(slug)) {
+    if (guides.has(slug)) {
+      assert(html.includes(`<article>${guides.get(slug)}</article>`), slug);
       assert.match(html, /<h1 /);
       assert.deepEqual(html.match(/<script[^>]*>/g), ['<script src="./site_theme.js">']);
       assert.doesNotMatch(html, /href="(?:\.\.?\/)?[^":]+\.md(?:#|")/);
