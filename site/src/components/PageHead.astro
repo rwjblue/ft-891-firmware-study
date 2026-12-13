@@ -5,7 +5,8 @@ interface Props { page: Page }
 const { page } = Astro.props;
 const canonical = new URL(page.slug === "index" ? "/" : `/${page.slug}.html`, Astro.site);
 const image = new URL("/og-card.png", Astro.site);
-const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 mods and live WebAssembly browser simulator";
+const alt = page.guide ? undefined : page.imageAlt ??
+  "FT-891 Open Firmware — open-source Yaesu FT-891 mods and live WebAssembly browser simulator";
 ---
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -33,7 +34,7 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 mods and live Web
     <meta property="og:image:alt" content={alt} />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={page.socialTitle} />
-    <meta name="twitter:description" content={page.socialDescription} />
+    <meta name="twitter:description" content={page.twitterDescription ?? page.socialDescription} />
     <meta name="twitter:image" content={image} />
     <meta name="twitter:image:alt" content={alt} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />

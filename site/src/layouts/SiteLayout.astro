@@ -13,6 +13,7 @@ const { page } = Astro.props;
   <slot name="head"><PageHead page={page} /></slot>
 </head>
 <body class={page.guide ? undefined : page.bodyClass}>
+  <slot name="before-nav" />
   <PrimaryNav page={page} />
   <slot />
   {!page.guide && <slot name="footer"><SiteFooter /></slot>}

@@ -1,0 +1,61 @@
+<section id="guided-bar" class="panel guided-bar" aria-label="Guided feature demonstrations and hands-on missions">
+  <div class="guided-head">
+    <div class="guided-head-left">
+      <div class="guided-tabs" role="tablist" aria-label="Demos or hands-on missions">
+        <button type="button" class="guided-tab active" data-guided-tab="demos" role="tab" aria-selected="true">
+          Watch Demos
+        </button>
+        <button type="button" class="guided-tab" data-guided-tab="missions" role="tab" aria-selected="false">
+          Try It Yourself <span id="mission-count-badge" class="mission-badge">0/8</span>
+        </button>
+      </div>
+      <span id="guided-subtitle" class="muted small">One-click animated demos — watch the buttons and knobs move as each mod runs:</span>
+    </div>
+    <button type="button" id="btn-nudge-compare" class="btn btn-tiny">Compare vs. Stock →</button>
+  </div>
+
+  <!-- Panel 1: 1-Click Animated Demos -->
+  <div id="panel-demos">
+    <div class="guided-actions">
+      <button type="button" class="btn btn-demo" data-demo="shift-preview" disabled>
+        1. Hold [F] Shift Preview
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="dual-tx" disabled>
+        2. Dual TX Meters (PO + SWR)
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="band-up" disabled>
+        3. One-Press Band Up
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="multi-power" disabled>
+        4. Live RF Power ([F] + MULTI)
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="softkey-flip" disabled>
+        5. Flip Soft-Key Page
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="volt-sag" disabled>
+        6. Battery Sag (11.2V) + RM8;
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="profiles" disabled>
+        7. Operating Profiles ([F] + [QMB])
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="fc50-waitdefer" disabled>
+        8. FC-50 WAIT Defer
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="quick-tune" disabled>
+        9. 5 W Quick Tune ([F] + [A/B])
+      </button>
+      <button type="button" class="btn btn-demo" data-demo="atas-tune" disabled>
+        10. ATAS SWR Target ([F] + [V/M])
+      </button>
+    </div>
+    <div id="guided-note" class="status-line" role="status">
+      Ready! Click any demo above to watch the controls animate live.
+    </div>
+  </div>
+
+  <!-- Panel 2: Interactive Hands-On Mini-Missions -->
+  <div id="panel-missions" class="hidden">
+    <div id="missions-grid" class="missions-grid"></div>
+    <div id="missions-status" class="status-line"></div>
+  </div>
+</section>

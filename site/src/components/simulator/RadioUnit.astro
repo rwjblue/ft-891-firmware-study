@@ -1,0 +1,35 @@
+---
+interface Props { unit: 0 | 1 }
+const { unit } = Astro.props;
+const stock = unit === 0;
+---
+<article id={`unit-${unit}`} class={stock ? "radio-unit panel hidden" : "radio-unit panel"}>
+  <div class="unit-header">
+    <div>
+      {stock ? <span class="badge badge-stock">STOCK</span> : (
+        <span id="badge-1" class="badge badge-patched">RECOMMENDED</span>
+      )}
+      <strong>{stock ? "Factory Firmware (Dec 2022)" : "Patched FT-891"}</strong>
+    </div>
+    <div class="unit-meta">
+      <span id={`led-rx-${unit}`} class="led" title="RX / Busy LED">RX</span>
+      <span id={`led-tx-${unit}`} class="led" title="TX LED">TX</span>
+      <span id={`meta-vdd-${unit}`} class="mono">13.8V</span>
+      <span id={`meta-time-${unit}`} class="mono">0.00s</span>
+    </div>
+  </div>
+
+  <div class="lcd-bezel">
+    <div class="lcd-canvas-wrap">
+      <canvas id={`lcd-${unit}`} width="480" height="144" aria-label={stock ? "Stock FT-891 160x48 LCD" : "Patched FT-891 160x48 LCD"}></canvas>
+      <div class="lcd-softkey-hotspots" data-slot={unit} aria-label="Clickable LCD soft keys">
+        <button type="button" class="lcd-hotspot" data-key-id="2" data-control-id="a" title="Click to press [A]"><span>[A]</span></button>
+        <button type="button" class="lcd-hotspot" data-key-id="3" data-control-id="b" title="Click to press [B]"><span>[B]</span></button>
+        <button type="button" class="lcd-hotspot" data-key-id="5" data-control-id="c" title="Click to press [C]"><span>[C]</span></button>
+        <button type="button" class="lcd-hotspot" data-key-id="4" data-control-id="clar" title="Click to press [CLAR]"><span>CLAR</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="front-panel per-unit-controls hidden" id={`controls-${unit}`}></div>
+</article>

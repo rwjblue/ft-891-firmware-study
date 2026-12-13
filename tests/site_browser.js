@@ -99,6 +99,34 @@
     $("#btn-hero-play").click();
     await until(() => video.paused && $("#btn-hero-play").textContent === "Play", "Overview pause");
   };
+  const checkSimulator = async () => {
+    await open("simulator.html?mods=dual-tx-meter&view=both&theme=amber&demo=dual-tx");
+    await until(() => $("#status-global").textContent.includes("ready"), "WASM startup");
+    check($("#select-theme").value === "amber" && $('[data-view="both"]').getAttribute("aria-pressed") === "true", "simulator view");
+    check($("#onboarding-cue").textContent.includes("Auto-demo"), "pending demo");
+    check($("#link-sim-to-flasher").search === "?mods=dual-tx-meter", "simulator handoff");
+    for (const name of ["setup", "cheat"]) {
+      const toggle = $(`#btn-toggle-${name}`);
+      const drawer = $(`#${toggle.getAttribute("aria-controls")}`);
+      for (const expanded of [true, false]) {
+        toggle.click();
+        check(toggle.getAttribute("aria-expanded") === String(expanded) &&
+          Boolean(drawer.offsetHeight) === expanded, `simulator drawer: ${name}`);
+      }
+    }
+
+    const overlay = $("#page-drop-overlay");
+    const { DataTransfer, DragEvent, File } = win();
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(new File(["not a ZIP"], "bad.zip"));
+    win().dispatchEvent(new DragEvent("dragenter", { dataTransfer }));
+    check(overlay.getAttribute("aria-hidden") === "false" && overlay.offsetHeight, "simulator drop target");
+    win().dispatchEvent(new DragEvent("drop", { dataTransfer }));
+    await until(() => $("#onboarding-status").textContent.includes("ZIP load failed"), "bad ZIP");
+    check(overlay.getAttribute("aria-hidden") === "true" && !overlay.offsetHeight &&
+      !$("#live-workbench").offsetHeight && $("#btn-setup-boot").disabled && $("#btn-cat-send").disabled,
+      "bad ZIP must leave the simulator stopped");
+  };
   const coldVisit = async (page, files) => {
     await open(page);
     const names = ["site_theme.js", "style.css", ...files];
@@ -215,10 +243,7 @@
         check($(`${section} a[href^='./simulator.html']`).search === `?${expected || "preset=stock"}`, `${section}: ${query}`);
       }
     }
-    await open("simulator.html?mods=dual-tx-meter&view=both&theme=amber&demo=dual-tx");
-    await until(() => $("#status-global").textContent.includes("ready"), "WASM startup");
-    check($("#select-theme").value === "amber" && $('[data-view="both"]').getAttribute("aria-pressed") === "true", "simulator view");
-    check($("#onboarding-cue").textContent.includes("Auto-demo"), "pending demo");
+    await checkSimulator();
     // A fresh Flash visit is not the historical, explicitly requested pack.
     const named = ["voltmeter", "modekeys", "ifshift_preserve"];
     for (const [query, ids] of [
