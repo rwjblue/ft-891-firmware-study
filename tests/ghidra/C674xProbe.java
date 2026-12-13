@@ -12,6 +12,7 @@ import c6000.C6000PacketContext;
 import c6000.C6000PipelineCompiler;
 import ghidra.app.script.GhidraScript;
 import ghidra.pcode.exec.BytesPcodeExecutorState;
+import ghidra.pcode.exec.BytesPcodeExecutorStatePiece;
 import ghidra.pcode.exec.PcodeArithmetic.Purpose;
 import ghidra.pcode.exec.PcodeExecutor;
 import ghidra.pcode.exec.PcodeExecutorStatePiece;
@@ -22,6 +23,7 @@ import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.lang.Language;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.symbol.SourceType;
 
@@ -93,6 +95,8 @@ public class C674xProbe extends GhidraScript {
         Files.write(Path.of(args[3]).resolveSibling("rx-demod-setup"), rxDemodSetup(frameTask, restore),
             java.nio.file.StandardOpenOption.CREATE_NEW);
         Files.write(Path.of(args[3]).resolveSibling("rx-am-envelope"), rxAmEnvelope(restore),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+        Files.write(Path.of(args[3]).resolveSibling("rx-ssb-quadrature"), rxSsbQuadrature(frameTask, restore),
             java.nio.file.StandardOpenOption.CREATE_NEW);
         var timerInit = compileTimerInit();
         var tick = compileTick();
@@ -5718,7 +5722,7 @@ public class C674xProbe extends GhidraScript {
     private static final int AM_SOURCE = 0x11826aa0, AM_WORK = 0x118270a0, AM_STATE = 0x118333b8;
     private static final int AM_INDEX = 0x11835e6e, AM_SP = SP - 72, AM_LINK = 0x118135f8;
     private static final int FAST_SQRT = 0x11816d60, ROOT_LINK = 0x118156cc, DC_LINK = 0x118156d4;
-    private static final String[] AM_SAVED = {"B2", "B3", "A10", "A11", "B10", "B11", "A12", "A13",
+    private static final String[] DEMOD_SAVED = {"B2", "B3", "A10", "A11", "B10", "B11", "A12", "A13",
         "B12", "B13", "A14", "A15", "B14"};
 
     private class AmTrial extends FrameTrial {
@@ -5753,14 +5757,14 @@ public class C674xProbe extends GhidraScript {
 
         // A separate synthetic stack, not the frame produced by the save under test.
         void isolatedRestore(C6000PipelineCompiler.Result restore) throws Exception {
-            for (int i = 0; i < AM_SAVED.length; i++) {
-                reg(AM_SAVED[i], seed ^ (0x71710000 + i));
+            for (int i = 0; i < DEMOD_SAVED.length; i++) {
+                reg(DEMOD_SAVED[i], seed ^ (0x71710000 + i));
                 ram.setInt(toAddr(AM_SP - 48 + 4 * i), i == 1 ? AM_LINK : seed ^ (0x32320000 + i));
             }
             reg("B15", AM_SP - 56);
-            boundary(RESTORE, AM_SAVED);
+            boundary(RESTORE, DEMOD_SAVED);
             runRoutine(restore, ram, this, 0, AM_LINK, AM_SP);
-            boundary(AM_LINK, AM_SAVED);
+            boundary(AM_LINK, DEMOD_SAVED);
             events.writeBytes(ram.inspectConcrete(toAddr(AM_SP - 56), 68));
         }
 
@@ -5782,7 +5786,7 @@ public class C674xProbe extends GhidraScript {
                 };
                 ram.setInt(toAddr(AM_SOURCE + 4 * i), Float.floatToRawIntBits(sample));
             }
-            for (int i = 0; i < AM_SAVED.length; i++) reg(AM_SAVED[i], seed ^ (0x61610000 + i));
+            for (int i = 0; i < DEMOD_SAVED.length; i++) reg(DEMOD_SAVED[i], seed ^ (0x61610000 + i));
             reg("B14", 0x11835d28);
             reg("B15", AM_SP);
             reg("B3", AM_LINK);
@@ -5811,7 +5815,7 @@ public class C674xProbe extends GhidraScript {
                         // Stop before the graph closer. Execute the stock pop on this same state.
                         boundary(pc, "A3", "B15", "B3");
                         runRoutine(restore, ram, this, 0, AM_LINK, AM_SP);
-                        boundary(AM_LINK, AM_SAVED);
+                        boundary(AM_LINK, DEMOD_SAVED);
                         snapshot();
                         return;
                     } else if (pc == FAST_SQRT) {
@@ -5851,13 +5855,255 @@ public class C674xProbe extends GhidraScript {
         return result.toByteArray();
     }
 
+    private static final int SSB_STATE = 0x11833168, SSB_PHASE = 0x11835edc, SSB_LINK = 0x118136b0;
+    private static final int SSB_STACK = 0x11834a98, SSB_SOURCE = 0x11826aa0;
+    private static final int[][] SSB_WINDOWS = {{SSB_SOURCE - 8, 4624}, {SSB_STATE - 8, 112},
+        {0x11833260, 96}, {SSB_PHASE - 4, 12}, {SSB_STACK, SP - 64 - SSB_STACK}};
+    private static final int[] SSB_LINKS = {SSB_RUN + 4, 0x11815850, 0x1181586c, 0x1181588c, 0x118158b4, 0x118158c0};
+
+    // The 384-word sections spend most of their time tracking initialized spans
+    // of p-code temporaries. Only UNIQUE uses these pages, never registers or RAM.
+    private static class SsbTemporaries extends BytesPcodeExecutorStatePiece {
+        static final int PAGE_BITS = 12, PAGE_SIZE = 1 << PAGE_BITS;
+        // Bit 8 marks an initialized byte, including a stored zero.
+        private final Map<Long, short[]> pages = new java.util.HashMap<>();
+
+        SsbTemporaries(Language language, PcodeStateCallbacks callbacks) {
+            super(language, callbacks);
+        }
+
+        @Override
+        protected void setUnique(long offset, int size, byte[] value, PcodeStateCallbacks cb) {
+            for (int i = 0; i < size;) {
+                long at = offset + i;
+                short[] page = pages.computeIfAbsent(at >>> PAGE_BITS, k -> new short[PAGE_SIZE]);
+                for (int j = (int)at & (PAGE_SIZE - 1); j < PAGE_SIZE && i < size; j++, i++) {
+                    page[j] = (short)(0x100 | (value[i] & 0xff));
+                }
+            }
+            cb.dataWritten(this, uniqueSpace.getAddress(offset), size, value);
+        }
+
+        @Override
+        protected byte[] getUnique(long offset, int size, Reason reason, PcodeStateCallbacks cb) {
+            byte[] result = new byte[size];
+            AddressSet missing = null;
+            for (int i = 0; i < size;) {
+                long at = offset + i;
+                short[] page = pages.get(at >>> PAGE_BITS);
+                for (int j = (int)at & (PAGE_SIZE - 1); j < PAGE_SIZE && i < size; j++, i++) {
+                    if (page == null || page[j] == 0) {
+                        if (missing == null) missing = new AddressSet();
+                        missing.add(uniqueSpace.getAddress(offset + i));
+                    } else result[i] = (byte)page[j];
+                }
+            }
+            if (missing != null) {
+                cb.readUninitialized(this, missing, reason);
+                throw new IllegalStateException("Missing SSB temporary");
+            }
+            return result;
+        }
+
+        @Override
+        public void clear() {
+            super.clear();
+            pages.clear();
+        }
+    }
+
+    private static class SsbState extends BytesPcodeExecutorState {
+        SsbState(Language language, PcodeStateCallbacks callbacks) {
+            super(new SsbTemporaries(language, callbacks));
+        }
+    }
+
+    private BytesPcodeExecutorState ssbState(int seed) {
+        return initializeRegisters(seed, new SsbState(currentProgram.getLanguage(),
+            stateCallbacks(new AddressSet(), null)));
+    }
+
+    private void requireMissingTemporary(BytesPcodeExecutorState state, Address at, int size) {
+        try {
+            state.getVar(at, size, false, Reason.EXECUTE_READ);
+        } catch (IllegalStateException e) {
+            if ("Uninitialized read".equals(e.getMessage())) return;
+            throw e;
+        }
+        throw new IllegalStateException("SSB temporary hole went undetected");
+    }
+
+    private void checkSsbTemporaries() {
+        var at = currentProgram.getLanguage().getAddressFactory().getUniqueSpace()
+            .getAddress(SsbTemporaries.PAGE_SIZE - 4);
+        var ssb = ssbState(0);
+        requireMissingTemporary(ssb, at, 1);
+        for (var state : List.of(initialState(0, new AddressSet()), ssb)) {
+            byte[] input = {0, 1, 2, 3, 4, 5, 6, 7};
+            state.setVar(at, 8, false, input);
+            input[0] = 1;
+            state.getVar(at, 8, false, Reason.EXECUTE_READ)[7] = 0;
+            state.setVar(at.add(3), 2, false, new byte[]{-1, 0});
+            byte[] expected = {0, 1, 2, -1, 0, 5, 6, 7};
+            for (int width : new int[]{1, 2, 4, 8}) {
+                for (int i = 0; i + width <= expected.length; i++) {
+                    if (!Arrays.equals(state.getVar(at.add(i), width, false, Reason.EXECUTE_READ),
+                            Arrays.copyOfRange(expected, i, i + width))) {
+                        throw new IllegalStateException("SSB temporary overlap or alias");
+                    }
+                }
+            }
+            state.setVar(at.add(9), 1, false, new byte[]{0});
+            requireMissingTemporary(state, at.add(6), 4);
+            requireMissingTemporary(state, at.subtract(1), 8);
+            state.clear();
+            requireMissingTemporary(state, at, 8);
+        }
+    }
+
+    private class SsbTrial extends FrameTrial {
+        SsbTrial(int seed, int slot, int block) throws Exception {
+            super(ssbState(seed), slot);
+            initAudioFloat(ram);
+            for (var window : SSB_WINDOWS) {
+                var guard = new byte[window[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | ((window[0] + i) ^ seed));
+                ram.setVar(toAddr(window[0]), guard.length, false, guard);
+            }
+            loadCoefficients(ram, SSB_STATE + 64, 16, 0x1181a7d0);
+            loadCoefficients(ram, SSB_STATE + 80, 16, 0x1181a7e8);
+            loadCoefficients(ram, 0x11833268, 48, 0x1181a680);
+            loadCoefficients(ram, 0x11833298, 32, 0x1181a6b8);
+            int mode = switch (block) { case 8 -> 1; case 9 -> 2; case 10 -> 7; default -> 0; };
+            inputs(1, 0, 0, 0, 0, 1, mode);
+            if (block >= 4 && block < 8) cache(mode, 0);
+            else cache(mode ^ 1, 0x8000);
+            ram.setShort(toAddr(SSB_PHASE), (short)(block < 8 ? block % 4 : 0));
+            for (int i = 0; i < 16; i++) {
+                float value = ((i & 1) == 0 ? i + 1 : -i - 1) / 1024f;
+                if (i == 15 && block == 11) value = 0.375f;
+                ram.setInt(toAddr(SSB_STATE + 4 * i), Float.floatToRawIntBits(value));
+            }
+            for (int i = 0; i < 384; i++) {
+                float value = block == 12 ? (i == 352 ? 1 : i == 353 ? -1 : 0) : ((i * 71 + 11) % 509 - 254) / 263f;
+                ram.setInt(toAddr(SSB_SOURCE + 4 * i), Float.floatToRawIntBits(value));
+            }
+        }
+
+        void snapshot() {
+            for (var window : SSB_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+        }
+
+        @Override
+        void demod(C6000PipelineCompiler.Result run) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            boolean initialized = false, scaling = false;
+            int delay = 0;
+            for (int i = 0; !frame.isFinished() && i < 500000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (SSB_CONTINUATIONS.contains(pc)) {
+                    if (initialized) {
+                        if (delay != 3) throw new IllegalStateException("Bad SSB init return delay");
+                        boundary(pc, "B3", "B15");
+                        delay = 0;
+                        scaling = true;
+                    } else if (ram.inspectInt(currentProgram.getRegister("B3").getAddress()) == DEMOD_LINK) {
+                        boundary(pc, "B3", "B15", "A4", "B4");
+                        scaling = true;
+                    } else delay++;
+                } else if (pc == SSB_INIT) {
+                    if (delay != 5) throw new IllegalStateException("Bad SSB init call delay");
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                    initialized = true;
+                    delay = 0;
+                } else if (pc == SSB_RUN && !scaling && initialized) {
+                    delay++; // Adjacent PC during the initializer's return, not a call.
+                } else if (pc == SSB_LINK) {
+                    // The last scaled pair is still in flight on the first of these cycles.
+                    if (++delay == 1) boundary(pc, "B3", "B15");
+                } else if (DEMOD_CALLS.contains(pc)) {
+                    if (pc != SSB_RUN || !scaling || delay != 5) throw new IllegalStateException("Bad SSB call");
+                    boundary(pc, "B3", "B15", "A4", "B4", "A9");
+                    return; // The nested CALLP needs its own schedule. Never issue the graph closer.
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing SSB entry");
+        }
+
+        void samples(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result restore) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int call = 0, delay = 0, resume = 0;
+            for (int i = 0; !frame.isFinished() && i < 10000000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == resume && resume != 0) {
+                    // The section uses B3 as scratch after taking its return branch.
+                    if (call == 1) boundary(pc, "A3", "B15");
+                    else boundary(pc, "B15");
+                    resume = 0;
+                } else if (pc == SSB_LINKS[call]) {
+                    if (++delay == 1) boundary(pc, "B15");
+                } else if (pc == SAVE || pc == SECTION || pc == RESTORE) {
+                    int expected = call == 0 ? SAVE : call == 5 ? RESTORE : SECTION;
+                    if (pc != expected || delay != 5 || resume != 0) throw new IllegalStateException("Bad SSB path");
+                    if (pc == RESTORE) {
+                        boundary(pc, "A3", "B15");
+                        runRoutine(restore, ram, this, 0, SSB_LINK, SP - 72);
+                        boundary(SSB_LINK, DEMOD_SAVED);
+                        return;
+                    }
+                    if (pc == SAVE) boundary(pc, "A3", "B15", "B3");
+                    else boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    resume = SSB_LINKS[call++];
+                    delay = 0;
+                } else if (pc > 0x118158b4 && pc <= 0x118158c7) {
+                    throw new IllegalStateException("Past SSB epilogue");
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing SSB restore");
+        }
+    }
+
+    private byte[] rxSsbQuadrature(C6000PipelineCompiler.Result frameTask, C6000PipelineCompiler.Result restore)
+            throws Exception {
+        checkSsbTemporaries();
+        var runs = new FrameRuns(frameTask, restore, compileDemodSetup());
+        var body = new AddressSet(toAddr(SSB_RUN), toAddr(0x118158b7));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        var lookahead = new AddressSet(toAddr(0x118158b8), toAddr(0x118158c7));
+        var run = compileToRestore(SSB_RUN, body, Set.of(), lookahead);
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int slot : new int[]{0x32, 0xab57}) {
+                for (int block = 0; block < 13; block++) {
+                    var trial = new SsbTrial(seed, slot, block);
+                    trial.snapshot();
+                    trial.process(runs);
+                    trial.samples(run, restore);
+                    trial.snapshot();
+                    trial.events.writeTo(result);
+                }
+            }
+        }
+        return result.toByteArray();
+    }
+
     private BytesPcodeExecutorState initialState(int seed, AddressSet writes) {
         return initialState(seed, writes, null);
     }
 
     private BytesPcodeExecutorState initialState(int seed, AddressSet writes, ByteArrayOutputStream ports) {
         // No RAM is imported into executor state, not even zero-filled L2 gaps.
-        var state = new BytesPcodeExecutorState(currentProgram.getLanguage(), new PcodeStateCallbacks() {
+        return initializeRegisters(seed, new BytesPcodeExecutorState(currentProgram.getLanguage(),
+            stateCallbacks(writes, ports)));
+    }
+
+    private PcodeStateCallbacks stateCallbacks(AddressSet writes, ByteArrayOutputStream ports) {
+        return new PcodeStateCallbacks() {
             @Override
             public <A, T> AddressSetView readUninitialized(PcodeExecutorStatePiece<A, T> piece,
                     AddressSetView missing, Reason reason) {
@@ -5877,7 +6123,10 @@ public class C674xProbe extends GhidraScript {
                     ports.write(((byte[])value)[0]);
                 }
             }
-        });
+        };
+    }
+
+    private BytesPcodeExecutorState initializeRegisters(int seed, BytesPcodeExecutorState state) {
         for (String side : List.of("A", "B")) {
             for (int i = 0; i < 32; i++) {
                 var reg = currentProgram.getRegister(side + i).getAddress();

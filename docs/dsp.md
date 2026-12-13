@@ -707,7 +707,8 @@ also runs without reading `0x52`. Changing the stored word in
 [paired UART trials](#following-uart-writes-into-the-tx-passband) did not
 change their outputs or history. The [RX frame windows](#executing-the-rx-frame-handoff)
 also check both bytes against a live mode control. [AM sample processing](#executing-the-am-receive-envelope)
-reads neither byte in 20 complete blocks. **No processing consumer
+reads neither byte in 20 complete blocks, nor does the [SSB path](#executing-ssb-receive-quadrature)
+in 52 blocks. **No processing consumer
 found** does not mean that the DSP ignores the command.
 
 ### Executing the command-table initializer
@@ -1032,7 +1033,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - `dsp_nb_run` (`0x11808860` → `dsp_nb_update` `0x11808308` + `dsp_nb_process` `0x11808500`; init `dsp_nb_init` `0x11808a34` / `dsp_nb_history_init` `0x11808ba0`): IF impulse noise blanker.
    - `dsp_rx_if_filter_run` (`0x118037ec` → `dsp_rx_if_filter_apply` `0x118032d8` → `dsp_rx_if_filter_biquad_cascade` `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
-   - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the FM quadrature I/Q + `atan2` phase discriminator (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA 4-phase product demodulator (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
+   - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the FM quadrature I/Q + `atan2` phase discriminator (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
      1. **CW zero-beat FFT** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`, busy flag `dsp_cw_zerobeat_busy` `0x11835e0a`): runs in CW-L (`2`) and CW-U (`7`), comparing peak audio tone against `dsp_reg_cw_pitch` (`0x42`) and updating `dsp_reg_a2_status` (`0x11832050`, polled by MAIN via `0xa2`).
      2. **FM baseband & CTCSS** (`dsp_fm_af_process` `0x11810510` → `dsp_ctcss_tap_run` `0x1180ffa0` → `dsp_ctcss_detect` `0x1180fca4`): runs in FM (`6`), decimating 1024 sub-audible samples for FFT-based 50-tone EIA CTCSS detection (`dsp_reg_ctcss_tone` `0x44` → `dsp_reg_ctcss_status` `0x11832052`, slot `0x23`) and applying FM de-emphasis / 300 Hz HPF biquads.
@@ -1872,7 +1873,8 @@ seven consecutive doublewords, then a word at +56. Neither the last word
 nor the phase halfword at `0x11835edc` is read or written. Isolated A4
 inputs 0, 1, 2, `0x100`, `0x8000`, `0x10000`, `0x80000000` and `0xffffffff`
 produce the same RAM accesses. There is no observable sideband choice or
-argument width in this reset. Phase stepping in the run body remains static.
+argument width in this reset. The [sample check](#executing-ssb-receive-quadrature)
+follows the phase beyond this return.
 
 The [stock probe](../tests/ghidra/C674xProbe.java) keeps the dispatcher
 and initializers in one schedule. Five FM and three SSB return-delay
@@ -1883,7 +1885,7 @@ ordered accesses, links and guarded RAM before and after all 64 linked
 and 40 isolated calls. Both register seeds start with nonzero histories.
 Unlike `0x43`, changing [slot `0x52`](#what-reads-slot-0x52) from `0x0032`
 to `0xab57` changes nothing checked; neither byte is accessed in these
-windows. No demodulated samples, timing or hardware behavior were tested.
+windows. Setup alone does not test samples, timing or hardware behavior.
 
 ### Executing the AM receive envelope
 
@@ -1941,6 +1943,78 @@ B3 target. Two isolated restores also use independently poisoned registers
 and guarded frames. Five delay cycles per call are not new entries. No
 extra idle advances or substituted math calls are used. This is not a
 continuous run from setup through the AF chain, or a timing or audio test.
+
+### Executing SSB receive quadrature
+
+**The sample routine reads one stream twice. Only the second product goes
+through the four biquads.** In these DSP 02-05 `cpu` windows, changing
+from mode 0 to 1 changes the caller path and the [setup](#executing-rx-demodulator-setup)
+argument, **not** either result. The halfword at `0x1183206e` selects the
+path. With the same varied input, phase zero and reset history, the two
+SSB paths produce identical samples, as do the two CW controls:
+
+| Mode | A4 at init | Caller continuation | Multiplier in A9 at sample entry |
+| --- | ---: | --- | ---: |
+| 0 / 1 | 1 / 0 | `0x11813636` / `0x1181352e` | 1.93 |
+| 2 / 7 | 0 / 1 | `0x11813676` / `0x1181356e` | 2.05 |
+
+The caller (`0x11813460`) scales 384 binary32 words **in place** at
+`0x11826aa0`. The last pair commits during the five call-delay cycles.
+At `dsp_rx_demod_ssb_run` (`0x11815784`), A4 is now this **address**, not
+a sideband flag. B4 is `0x118270a0`, B3 is `0x118136b0` and B15 is
+`0x11835cd8`. The [separate IF bank](#rx-if-filter-bank-and-cw--ssb--cw-mode-switching-filterstsv)
+has distinct sideband selections (`stock-binary`). These windows start
+with a supplied ready bank; they do not establish how the radio separates
+sidebands.
+
+**Advance before lookup.** A single halfword read at `0x11835edc` gives
+`p`. Word `i` uses `(p + 1 + i) mod 4` for **both** tables. The single
+halfword store, during the first section's call delay, puts back `p`
+after 384 steps. For phase zero and positive inputs, the first product
+is nonzero on even word indices, alternating from positive. The second
+is nonzero on odd indices, alternating from negative.
+There is no decimation here. The [model](../tools/dsp_rx_ssb_model.py)
+uses the actual `.cinit` records, not unit sinusoids or fitted gains.
+Each multiplication rounds to binary32, including the sign of zero.
+
+- The product with `0x118331a8` stays at `0x118270a0`.
+- The product with `0x118331b8` goes to `0x118356a0` on the stack. Four
+  calls to `0x11811aa8` each process **all 384 words**, writing in turn
+  to `0x11834aa0`, `0x118350a0`, `0x11834aa0` again and finally
+  `0x118276a0` (B4 + 1536). Each takes the next numerator triple at
+  `0x11833268`, denominator pair at `0x11833298` and history pair at
+  `0x11833168`. The second history store lands **after** each return to
+  `0x11815850`, `0x1181586c`, `0x1181588c` or `0x118158b4`.
+
+**Only the first 32 of the 64 state bytes participate in filtering.**
+Mode 0 runs from phases 0–3 both with stock reset and with reset skipped
+and all 16 words distinct and nonzero. History changes the cascade, not
+the direct product. Changing just the word at +60, which survives reset,
+changes neither result. No sample access touches that word. Modes 1, 2
+and 7 and an impulse pair (+1 at word 352, −1 at 353) complete the 13
+cases. Two register seeds and two [slot `0x52`](#what-reads-slot-0x52)
+values give 52 blocks and 208 sections. At phase 0, changing mode 0 to 2 on
+the varied input changes 383 scaled words, 191 direct products and 383
+terminal words. Neither byte of `0x52` is accessed for `0x0032` or `0xab57`.
+
+The [probe](../tests/ghidra/C674xProbe.java) starts at the [frame gate](#executing-the-rx-frame-handoff).
+The dispatcher and initializer share a schedule. Nested calls require a
+separate sample schedule on the same state after the five delay cycles.
+It includes the stock save and all four sections. The stock restore runs
+separately after its call delay and returns to `0x118136b0`, where the
+check stops. No graph-closing stub issues. Ordered accesses, widths,
+arguments, links, intermediate stores (including the overwritten array),
+guarded RAM and restored registers are checked exactly. This does not run
+the following AF chain or test continuous execution, filter response,
+audio or hardware.
+
+**Probe cost:** Only these SSB trials use paged storage for Ghidra's
+`UNIQUE` space (p-code temporaries), with an initialization bit per byte.
+The executor, registers, RAM, access guards and step limits are unchanged.
+Four private comparisons against the standard storage (reset, retained
+history, impulses and a CW control) matched every event and snapshot byte.
+The probe also checks overlapping and cross-page transfers, holes and
+reset for the 1-, 2-, 4- and 8-byte temporary widths.
 
 ### Following DVS repeats from INT5 to UART0
 
