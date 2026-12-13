@@ -11,9 +11,9 @@ address	size	kind	name	evidence	source	note
 0x1fd62		code	dsp_queue_rx_lcut_slope	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX Low-Cut slope opcode 0x68 (6 or 18 dB/oct) for the active mode.
 0x1fda2		code	dsp_queue_if_shift	stock-binary	docs/main-dsp-protocol.md	Queues DSP RX (0x41) or TX (0x59) IF shift/BFO offset (0xff2358 / 10) when changed.
 0x1fde0		code	dsp_queue_if_shift_forced	stock-binary	docs/main-dsp-protocol.md	Unconditionally queues DSP 0x41 or 0x59 when cw_force_request_flags bits 7..6 are set.
-0x1fe32		code	dsp_queue_mode	stock-binary	sim/tests/verify_mode_selection.py	Translates the effective MAIN ID after BFO and RTTY polarity selection via 0x1fea6. Queues RX (0x31) or TX (0x51) on change or forced RX refresh, then calls dsp_queue_mode_sync.
+0x1fe32		code	dsp_queue_mode	cpu	sim/tests/dsp_queue.c	Selects a table entry after TX overrides, BFO and RTTY polarity. Queues 0x31 or 0x51 and the sync pair on a cache miss or forced RX refresh. MAIN IDs 4 and 5 both map to DSP code 5.
 0x1fecc		code	dsp_queue_tx_passband	cpu	sim/tests/dsp_queue.c	Request flags at 0xff202d bit 7 or 4 gate TX passband 0x55. Effective MAIN IDs 0/1 use menu bits 2..0, 4 queues 2, 2/3/6..9 queue 3. IDs 5 and 10..15 queue nothing.
-0x1ff3c		code	dsp_queue_mode_sync	stock-binary	docs/main-dsp-protocol.md	Queues fixed post-mode-change DSP pair (0x3a, 0) and (0x39, 1).
+0x1ff3c		code	dsp_queue_mode_sync	cpu	sim/tests/dsp_queue.c	After the mode command, pushes (0x3a, 0) then (0x39, 1). No pushes on an unforced mode cache hit.
 0x1ff52		code	dsp_queue_cw_wave_shape	stock-binary	docs/main-dsp-protocol.md	Queues DSP CW wave-shape opcode 0x5a from Menu 07-10 bits (0xff8d6e bits 3..2).
 0x1ff8e		code	dsp_queue_cmd_49	stock-binary	docs/main-dsp-protocol.md	Queues DSP opcode (0x49, 0) on forced refresh.
 0x1ffbe		code	dsp_queue_band_gain	stock-binary	docs/main-dsp-protocol.md	Queues DSP band alignment opcode 0x3e from 0xff8bb1[band] when changed.
@@ -32,8 +32,8 @@ address	size	kind	name	evidence	source	note
 0xff2d32	2	ram	dsp_last_manual_notch	stock-binary	docs/main-dsp-protocol.md	Last 16-bit manual notch value queued for DSP opcode 0x3b.
 0xff2d34	2	ram	dsp_last_agc_delay	stock-binary	docs/main-dsp-protocol.md	Last 16-bit AGC delay value queued for DSP opcode 0x40.
 0xff2d36	2	ram	dsp_last_agc_slope	stock-binary	docs/main-dsp-protocol.md	Last 16-bit AGC parameter cached alongside dsp_last_agc_delay in dsp_queue_agc.
-0xff2d3b	1	ram	dsp_last_rx_mode	stock-binary	docs/main-dsp-protocol.md	Last RX mode byte queued for DSP opcode 0x31.
-0xff2d3c	1	ram	dsp_last_tx_mode	stock-binary	docs/main-dsp-protocol.md	Last TX mode byte queued for DSP opcode 0x51.
+0xff2d3b	1	ram	dsp_last_rx_mode	cpu	sim/tests/dsp_queue.c	Last queued RX code (0x31). Either high bit at 0xff201d skips this comparison and forces a store and queue push.
+0xff2d3c	1	ram	dsp_last_tx_mode	cpu	sim/tests/dsp_queue.c	Last queued TX code (0x51). The TX comparison still runs with either or both RX refresh bits set.
 0xff2d3d	1	ram	dsp_last_cmd_49	stock-binary	docs/main-dsp-protocol.md	Shadow cache for DSP opcode 0x49.
 0xff2d3e	1	ram	dsp_last_band_gain	stock-binary	docs/main-dsp-protocol.md	Last band alignment byte queued for DSP opcode 0x3e.
 0xff2d3f	1	ram	dsp_last_agc_mode	stock-binary	docs/main-dsp-protocol.md	Last AGC mode (0=off, 1=fast, 2=mid, 3=slow) queued by dsp_queue_agc.

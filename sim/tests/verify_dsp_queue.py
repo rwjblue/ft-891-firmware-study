@@ -1,4 +1,4 @@
-"""Run MAIN 01-10's DSP startup and TX passband producers on the host H8SX core."""
+"""Run MAIN 01-10's DSP startup, mode and TX passband producers on the host H8SX core."""
 
 import argparse
 import os
