@@ -1,0 +1,197 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+import PageScripts from "../components/PageScripts.astro";
+import Backup from "../components/flash/Backup.astro";
+import BoardPlan from "../components/flash/BoardPlan.astro";
+import { links } from "../lib/pages";
+
+const title = "FT-891 Web Flasher & Backup";
+const page = {
+  slug: "flash",
+  title,
+  description: "Build verified FT-891 MAIN, PANEL, and DSP firmware stacks, back up radio calibration and settings read-only, download an all-in-one bundle ZIP, and flash board-by-board over WebSerial, built on 891flash by Franco Venturi (K4VZ).",
+  socialTitle: `${title} — FT-891 Open Firmware`,
+  socialDescription: "Back up your FT-891’s calibration and settings, build verified firmware stacks, download an all-in-one bundle ZIP, and flash board-by-board over WebSerial.",
+  imageAlt: "FT-891 Open Firmware — WebSerial flasher and radio backup tool built on 891flash",
+  twitterDescription: "Back up FT-891 calibration and settings, build verified firmware stacks, and flash board-by-board in your browser.",
+  bodyClass: "flash-page",
+  stylesheet: "./style.css?ui=274",
+} as const;
+---
+<SiteLayout page={page}>
+  <div slot="before-nav" id="flash-drop-overlay" class="page-drop-overlay hidden" aria-hidden="true">
+    <div class="page-drop-card">
+      <div class="drop-icon" aria-hidden="true">📦</div>
+      <div class="page-drop-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> or firmware files</div>
+      <div class="muted small">Decoded and verified 100% locally in your browser — never uploaded.</div>
+    </div>
+  </div>
+
+  <header class="page-header flash-header">
+    <div class="container page-header-row">
+      <div>
+        <span class="section-tag">
+          WebSerial Flasher · Built on <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener"><code>891flash</code></a> (K4VZ)
+        </span>
+        <h1>FT-891 Web Flasher</h1>
+        <p class="section-sub flash-header-sub">
+          Review your mods and prepare firmware here. You can also back up a connected radio.
+          Flashing is experimental. Dry Run is on by default.
+          <a href="./recovery.html" target="_blank" rel="noopener">Recovery guide ↗</a>
+        </p>
+      </div>
+      <div class="page-header-cta">
+        <a id="link-open-sim" href="./simulator.html" class="btn btn-secondary">Try in simulator</a>
+        <a
+          href="https://github.com/fventuri/891flash/releases"
+          target="_blank"
+          rel="noopener"
+          class="btn btn-ghost"
+        >Command-line updater ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flash-main">
+    <div class="container flash-shell">
+      <!-- Persistent Uncertain-Write Recovery Alert (survives reloads) -->
+      <div id="uncertain-write-banner" class="flash-alert flash-alert-danger flash-uncertain-banner hidden">
+        <div id="uncertain-write-msg"></div>
+        <a href="./recovery.html#if-programming-fails" target="_blank" rel="noopener">What to do if an update stalls ↗</a>
+        <button type="button" id="btn-dismiss-uncertain" class="btn btn-ghost btn-sm">
+          I have checked recovery guidance — dismiss warning
+        </button>
+      </div>
+
+      <div class="flash-section">
+        <!-- Review catalog choices before loading firmware. -->
+        <section id="mods-card" class="panel flash-section">
+          <div class="flash-section-head">
+            <div>
+              <div class="flash-head-actions">
+                <h2>Review your selection</h2>
+                <span id="flash-selected-count" class="fw-pill ok"></span>
+                <code id="build-code-display" class="mono flash-code-pill-sm">—</code>
+                <a id="link-decode-build" class="small" href="./decoder.html">Version Decoder →</a>
+              </div>
+              <p id="build-code-label" class="small muted flash-sub-tight">
+                Build code: Menu 18-01 MAIN (seen in one paired trial) · Power-on Version Info and CAT <code>VS;</code> (simulator tested)
+              </p>
+            </div>
+            <div class="flash-head-actions">
+              <a id="link-browse-mods" href="./mods.html" class="btn btn-ghost btn-sm">
+                Edit in Mods →
+              </a>
+              <div class="mode-segmented" role="group" aria-label="Stock or Patched mode">
+                <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Stock Only</button>
+                <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">With mods</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="selection-summary" aria-live="polite"></div>
+          <div id="selection-changes" class="small" role="status"></div>
+          <div id="lab-mod-warning" class="flash-alert flash-alert-warn hidden"></div>
+          <div id="stack-error-banner" class="flash-alert flash-alert-danger hidden"></div>
+          <details id="quick-edit">
+            <summary>Change mods here</summary>
+            <p class="small muted">A preset replaces all selected mods and custom patches. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-2026-12-12.md">Radio observations</a> describe specific actions. A radio report doesn’t verify the exact patch file.</p>
+            <div id="flash-preset-row" class="flash-preset-row"></div>
+            <div id="flash-mod-list" class="flash-mod-list"></div>
+          </details>
+          <p class="small muted flash-sub-tight">Only catalog choices travel with the link. Download your work before leaving. You’ll need to reopen custom files and reconnect the radio.</p>
+
+          <div class="flash-stack-footer">
+            <div class="flash-custom-row">
+              <button type="button" id="btn-add-custom-patch" class="btn btn-ghost btn-sm">
+                + Add Custom <code>.patch.json</code>…
+              </button>
+              <input id="custom-patch-input" type="file" multiple accept=".json,application/json" class="hidden" />
+              <div id="custom-patch-list" class="flash-custom-list"></div>
+            </div>
+            <div id="build-board-summary" class="flash-fw-pills"></div>
+          </div>
+        </section>
+
+        <!-- Step 1: Stock Firmware -->
+        <section id="fw-card" class="panel flash-section flash-fw-card">
+          <div class="flash-section-head">
+            <div>
+              <h2>1. Stock Yaesu Firmware</h2>
+              <p class="small muted flash-sub-tight">
+                Choose the official <code>FT-891_Firmware_Update_2022_12.zip</code> (or individual <code>.SFL</code> / <code>.bin</code> / <code>.dat</code> files). This browser can remember verified MAIN and PANEL together, plus DSP if supplied. The simulator shares the stock files. Keep the original ZIP yourself.
+              </p>
+            </div>
+            <div class="flash-head-actions">
+              <button type="button" id="btn-fw-upload" class="btn btn-secondary btn-sm">
+                Choose local firmware…
+              </button>
+              <button type="button" id="btn-fw-clear" class="btn btn-ghost btn-sm hidden">
+                Forget stock files
+              </button>
+            </div>
+          </div>
+
+          <div id="fw-dropzone" class="flash-dropzone" tabindex="0" role="button" aria-label="Choose or drop local Yaesu FT-891 firmware ZIP or files">
+            <div class="flash-dropzone-row">
+              <svg class="flash-upload-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 15V4m0 0l-4 4m4-4l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <div class="flash-dropzone-copy">
+                <div class="flash-dropzone-title">Drop <code>FT-891_Firmware_Update_2022_12.zip</code> here, or click Choose Local Firmware</div>
+                <div class="small muted">Decoded and verified 100% locally in your browser — never uploaded.</div>
+              </div>
+            </div>
+          </div>
+          <input id="fw-file-input" type="file" multiple accept=".zip,.sfl,.bin,.dat" class="hidden" />
+          <div class="flash-fw-pills">
+            <span id="fw-pill-main" class="fw-pill">MAIN 01-10: not loaded</span>
+            <span id="fw-pill-panel" class="fw-pill">PANEL 01-01: not loaded</span>
+            <span id="fw-pill-dsp" class="fw-pill">DSP 02-05: not loaded</span>
+          </div>
+          <div class="small muted">
+            Need the official Dec 2022 archive (or missing DSP <code>.dat</code>)?
+            <a
+              href="https://www.yaesu.com/product-detail.aspx?Model=FT-891&CatName=HF%20Transceivers%2FAmplifiers"
+              target="_blank"
+              rel="noopener"
+            >Yaesu FT-891 Files tab ↗</a>
+          </div>
+          <div id="fw-storage" class="small muted" role="status"></div>
+          <div id="fw-error" class="flash-alert flash-alert-danger hidden" role="alert"></div>
+        </section>
+
+        <Backup />
+        <BoardPlan />
+      </div>
+    </div>
+  </main>
+
+  <!-- Flash has shorter credits, no wishlist and its own risk notice. -->
+  <footer slot="footer" class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>FT-891 Open Firmware</strong>
+        <span class="muted">· MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.</span>
+      </div>
+      <div class="footer-links">
+        {links.map(({ slug, label }) => <a href={`./${slug}.html`}>{label}</a>)}
+        <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo ↗</a>
+        <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo ↗</a>
+        <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash ↗</a>
+        <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
+      </div>
+    </div>
+    <div class="container footer-fine muted small">
+      Built by
+      <a href="https://github.com/rwjblue" target="_blank" rel="noopener"><strong>Robert Jackson (N1RWJ)</strong></a>
+      (<code>ft-891-firmware-study</code> &amp; <code>ft-891-patches</code>), building on foundational FT-891 research
+      and <code>891flash</code> by
+      <a href="https://github.com/fventuri" target="_blank" rel="noopener"><strong>Franco Venturi (K4VZ)</strong></a>
+      (<code>ft891-internals</code> &amp; <code>891flash</code>). Hosted at <code>ft891.n1rwj.com</code>.
+      Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand.
+    </div>
+  </footer>
+  <PageScripts slot="scripts" page={page.slug} />
+</SiteLayout>

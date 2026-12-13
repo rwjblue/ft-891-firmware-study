@@ -1,0 +1,99 @@
+<section id="fram-backup-card" class="panel flash-section flash-build-summary">
+  <div class="flash-section-head">
+    <div>
+      <div class="flash-head-actions">
+        <h2>2. Download files and back up before installing</h2>
+        <span id="fram-backup-badge" class="fw-pill">Back up before installing</span>
+      </div>
+      <p class="small muted flash-sub-tight">
+        No radio needed to download firmware. To back up settings, memories and factory calibration (FRAM), turn the radio on in normal mode (rear <code>PGM</code> switch <strong>right</strong>). Close other CAT programs. Match Menu <code>05-06 CAT RATE</code> below. Choose <strong>Enhanced</strong>, not Standard. If the browser cuts off the names, match the port number in your system’s device list (Device Manager on Windows). Don’t rely on their order.
+      </p>
+    </div>
+  </div>
+
+  <div id="radio-snapshot-bar" class="flash-radio-snapshot hidden"></div>
+
+  <details>
+    <summary>What’s in the radio’s memory?</summary>
+    <figure class="flash-diagram-card flash-fram-map" aria-label="FT-891 32 KiB internal FRAM calibration and settings memory map">
+      <svg class="flash-svg-diagram" viewBox="0 0 680 96" role="img" aria-label="32 KiB FRAM memory map highlighting factory alignment at 0x000A to 0x0137">
+        <rect x="6" y="24" width="668" height="36" rx="7" fill="#0a101b" stroke="#24344d" stroke-width="1.4" />
+        <rect x="8" y="26" width="38" height="32" rx="5" fill="rgba(56,189,248,0.22)" stroke="#38bdf8" stroke-width="1" />
+        <rect x="50" y="26" width="166" height="32" rx="4" fill="rgba(245,158,11,0.24)" stroke="#f59e0b" stroke-width="1.4" />
+        <rect x="220" y="26" width="268" height="32" rx="4" fill="rgba(148,163,184,0.12)" stroke="#475569" stroke-width="1" />
+        <rect x="492" y="26" width="96" height="32" rx="4" fill="rgba(52,211,153,0.18)" stroke="#34d399" stroke-width="1.2" />
+        <rect x="592" y="26" width="80" height="32" rx="5" fill="rgba(100,116,139,0.1)" stroke="#334155" stroke-width="1" />
+
+        <text x="27" y="46" text-anchor="middle" fill="#bae6fd" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700">A55A</text>
+        <text x="133" y="46" text-anchor="middle" fill="#fde68a" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="700">Factory Alignment</text>
+        <text x="354" y="46" text-anchor="middle" fill="#cbd5e1" font-family="JetBrains Mono, monospace" font-size="10.5" font-weight="600">Radio Settings &amp; Memory Channels</text>
+        <text x="540" y="46" text-anchor="middle" fill="#a7f3d0" font-family="JetBrains Mono, monospace" font-size="9.5" font-weight="700">Mod Arena</text>
+        <text x="632" y="46" text-anchor="middle" fill="#94a3b8" font-family="JetBrains Mono, monospace" font-size="9">Upper</text>
+
+        <text x="8" y="17" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x0000</text>
+        <text x="50" y="17" fill="#fbbf24" font-family="JetBrains Mono, monospace" font-size="9">0x000A..0x0137</text>
+        <text x="220" y="17" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x0138..0x57FF</text>
+        <text x="492" y="17" fill="#34d399" font-family="JetBrains Mono, monospace" font-size="9">0x5800..0x5FFF</text>
+        <text x="674" y="17" text-anchor="end" fill="#64748b" font-family="JetBrains Mono, monospace" font-size="9">0x7FFF</text>
+
+        <text x="50" y="80" fill="#fde68a" font-family="Space Grotesk, sans-serif" font-size="11">
+          Unique per-radio calibration — neither flashing firmware nor a 17-01 ALL reset can reconstruct it.
+        </text>
+      </svg>
+    </figure>
+  </details>
+  <p class="small muted flash-sub-tight">
+    <strong>Download both matching reads and keep them private.</strong> This tool can’t restore settings. Keep Yaesu’s original ZIP separately from the firmware you prepare here.
+  </p>
+
+  <div class="flash-inline-controls">
+    <label class="flash-field-inline">
+      <span class="small muted">CAT Baud (Menu <code>05-06</code>):</span>
+      <select id="fram-baud" class="flash-select">
+        <option value="38400" selected>38400 bps</option>
+        <option value="19200">19200 bps</option>
+        <option value="9600">9600 bps</option>
+        <option value="4800">4800 bps</option>
+      </select>
+    </label>
+    <button type="button" id="btn-fram-verify" class="btn btn-secondary btn-sm">Connect &amp; Verify</button>
+    <button type="button" id="btn-fram-change-port" class="btn btn-ghost btn-sm">Change Port…</button>
+  </div>
+  <p id="cat-verification" class="small muted" role="status">Checks normal-mode CAT only. No backup, download or programming-mode check.</p>
+  <div class="flash-inline-controls">
+    <button type="button" id="btn-fram-capture" class="btn btn-primary btn-sm" disabled>
+      Inspect &amp; Capture Verified Backup
+    </button>
+    <button type="button" id="btn-fram-cancel" class="btn btn-ghost btn-sm hidden">
+      Cancel Capture
+    </button>
+  </div>
+  <div id="fram-progress-wrap" class="flash-progress-wrap hidden">
+    <progress id="fram-progress" value="0" max="1"></progress>
+    <span id="fram-progress-label" class="mono small muted"></span>
+  </div>
+  <div id="fram-status-msg" class="small muted"></div>
+  <p class="small muted">Backups stay in this browser when storage is available. On a return visit, select the backup for this radio again. Forgetting stock files doesn’t delete backups. Clearing site data removes both.</p>
+  <div id="fram-backup-list" class="flash-backup-list"></div>
+
+  <!-- Single Unified Bundle Download Bar -->
+  <div class="flash-bundle-bar">
+    <div class="flash-export-actions">
+      <button type="button" id="btn-download-bundle" class="btn btn-primary btn-sm" disabled>
+        Download ZIP
+      </button>
+      <button type="button" id="btn-copy-link" class="btn btn-secondary btn-sm">
+        Copy mod link (no backup files)
+      </button>
+      <button type="button" id="btn-download-manifest" class="btn btn-ghost btn-sm" disabled>
+        Manifest (.json)
+      </button>
+    </div>
+    <div id="bundle-summary-hint" class="small muted" role="status"></div>
+    <div id="copy-link-status" class="small muted"></div>
+  </div>
+
+  <p class="small muted flash-tech-note">
+    <strong>Technical detail:</strong> reads the FT-891’s 32 KiB internal FRAM twice via read-only <code>SPR</code> CAT commands (<code>SPW</code> is never emitted) and verifies byte-for-byte repeatability plus <code>0xA55A</code> alignment signatures.
+  </p>
+</section>
