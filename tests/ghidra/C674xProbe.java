@@ -198,6 +198,9 @@ public class C674xProbe extends GhidraScript {
         var epwm = new ByteArrayOutputStream();
         executeEpwm(epwm);
         Files.write(Path.of(args[30]), epwm.toByteArray());
+        var epwmOutput = new ByteArrayOutputStream();
+        executeEpwmOutput(epwmOutput);
+        Files.write(Path.of(args[31]), epwmOutput.toByteArray());
         var trials = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
         Files.write(Path.of(args[16]), trials.toByteArray());
@@ -1408,6 +1411,123 @@ public class C674xProbe extends GhidraScript {
                     state.setInt(arg, value);
                     epwmCaller(AGC_TAIL, tail, duty, state, result);
                 }
+            }
+        }
+    }
+
+    private static final int AQ_A = 0x118138f0, DEADBAND = 0x118138cc, CHOPPER = 0x11813950;
+    private static final int TRIP = 0x11813774, DB_NOOP = 0x118138c8, OUTPUT_END = 0x11814fd8;
+    private static final List<String> OUTPUT_ARGS = List.of("B4", "A6", "B6", "A8", "B8", "A10", "B10");
+
+    private BytesPcodeExecutorState epwmOutputState(int seed, int control) {
+        var state = initialState(seed, new AddressSet());
+        // Guard every gap, including CMPB and the other action qualifier.
+        for (int off = 0x14; off <= 0x3e; off += 2) {
+            state.setShort(toAddr(EPWM + off), (short)(0xa500 + off));
+        }
+        for (int off : new int[]{0x16, 0x1a, 0x1e, 0x24, 0x3c}) {
+            state.setShort(toAddr(EPWM + off), (short)control);
+        }
+        return state;
+    }
+
+    private void epwmOutputResult(BytesPcodeExecutorState state, InputCpu cpu, ByteArrayOutputStream result)
+            throws Exception {
+        cpu.events.writeTo(result);
+        result.writeBytes(state.inspectConcrete(toAddr(EPWM + 0x14), 0x2c));
+    }
+
+    private void epwmOutputLeaf(C6000PipelineCompiler.Result leaf, int seed, int control,
+            ByteArrayOutputStream result, int... args) throws Exception {
+        var state = epwmOutputState(seed, control);
+        state.setInt(currentProgram.getRegister("A4").getAddress(), EPWM);
+        for (int i = 0; i < args.length; i++) {
+            state.setInt(currentProgram.getRegister(OUTPUT_ARGS.get(i)).getAddress(), args[i]);
+        }
+        var cpu = new InputCpu(state);
+        runRoutine(leaf, state, cpu, 0);
+        epwmOutputResult(state, cpu, result);
+    }
+
+    private void epwmOutputCaller(C6000PipelineCompiler.Result run, int seed, int control,
+            ByteArrayOutputStream result) throws Exception {
+        var state = epwmOutputState(seed, control);
+        var link = currentProgram.getRegister("B3").getAddress();
+        var stack = currentProgram.getRegister("B15").getAddress();
+        state.setInt(link, EPWM_END);
+        state.setInt(currentProgram.getRegister("A4").getAddress(), 1); // compare B success
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        int active = 0, continuation = 0;
+        for (int step = 0; !frame.isFinished() && step < 10000; step++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (active != 0) {
+                // Idle cycles of the no-op return share the dead-band entry PC.
+                if (pc == continuation) {
+                    if (state.inspectInt(link) != pc || state.inspectInt(stack) != SP) {
+                        throw new IllegalStateException("Bad ePWM output return");
+                    }
+                    if (active == DB_NOOP && pc == OUTPUT_END) {
+                        epwmOutputResult(state, cpu, result);
+                        return;
+                    }
+                    active = 0;
+                }
+            } else {
+                int count = switch (pc) {
+                    case AQ_A -> 7;
+                    case DEADBAND, TRIP -> 1;
+                    case CHOPPER, DB_NOOP -> 0;
+                    default -> -1;
+                };
+                if (count >= 0) {
+                    active = pc;
+                    continuation = state.inspectInt(link);
+                    for (int i = 0; i < 4; i++) cpu.events.write(pc >>> (8 * i));
+                    cpu.events.writeBytes(state.inspectConcrete(link, 4));
+                    cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister("A4").getAddress(), 4));
+                    for (String reg : OUTPUT_ARGS.subList(0, count)) {
+                        cpu.events.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+                    }
+                }
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Missing ePWM output continuation");
+    }
+
+    private void executeEpwmOutput(ByteArrayOutputStream result) throws Exception {
+        // Only standalone calls need idle advances to retire pending stores.
+        var aq = compileLeaf(AQ_A, CHOPPER);
+        var db = compileLeaf(DEADBAND, AQ_A);
+        var chopper = compileLeaf(CHOPPER, 0x11813960);
+        var trip = compileLeaf(TRIP, 0x118137a8);
+        // One unmodified schedule, including both trips and the final stub.
+        // Stop on its return, before issuing the initializer's epilogue.
+        var body = new AddressSet(toAddr(EPWM_END), toAddr(0x11814feb));
+        body.add(toAddr(TRIP), toAddr(0x118137a7));
+        body.add(toAddr(DB_NOOP), toAddr(0x1181395f));
+        var startup = compileRoutine(EPWM_END, body);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int control : new int[]{0, 0xa4a5, 0x5b5a, 0xffff}) {
+                epwmOutputLeaf(aq, seed, control, result, new int[7]);
+                for (int field = 0; field < 7; field++) {
+                    for (int value = 1; value <= 4; value++) {
+                        int[] args = new int[7];
+                        args[field] = value;
+                        epwmOutputLeaf(aq, seed, control, result, args);
+                    }
+                }
+                epwmOutputLeaf(aq, seed, control, result, -1, 0x10000, 0xfffe, 5, 6, 7, 0x10001);
+                for (int mode : new int[]{0, 1, 2, 3, 4, 0x10001, -1}) {
+                    epwmOutputLeaf(db, seed, control, result, mode);
+                }
+                epwmOutputLeaf(chopper, seed, control, result);
+                for (int selector : new int[]{0, 1, 2, 0x10000, 0x10001, -1}) {
+                    epwmOutputLeaf(trip, seed, control, result, selector);
+                }
+                epwmOutputCaller(startup, seed, control, result);
             }
         }
     }

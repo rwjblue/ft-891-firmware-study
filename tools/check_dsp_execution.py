@@ -17,7 +17,7 @@ from tools.dsp_baseband_model import check_baseband
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
 from tools.dsp_codec_model import check_codec
 from tools.dsp_dma_model import check_dma
-from tools.dsp_epwm_model import check_epwm
+from tools.dsp_epwm_model import check_epwm, check_epwm_output
 from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
@@ -478,6 +478,7 @@ def check(image, *, full_spi=False):
         playback = work / "playback"
         notches = work / "notches"
         epwm = work / "epwm"
+        epwm_output = work / "epwm-output"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -535,6 +536,7 @@ def check(image, *, full_spi=False):
                 playback,
                 notches,
                 epwm,
+                epwm_output,
                 "-deleteProject",
             ],
             env=env,
@@ -574,6 +576,7 @@ def check(image, *, full_spi=False):
             playback,
             notches,
             epwm,
+            epwm_output,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -618,6 +621,7 @@ def check(image, *, full_spi=False):
         check_playback(playback.read_bytes())
         check_notches(notches.read_bytes())
         check_epwm(epwm.read_bytes())
+        check_epwm_output(epwm_output.read_bytes())
         check_waves(ramps.read_bytes(), curve)
         return enabled
 
@@ -651,6 +655,10 @@ def main():
     print(
         "DSP 02-05 0x11813824/0x11813874: ePWM1 A/B compares match "
         "(1,536 helper calls, 56 duty calls, 8 startup and 128 AGC tail windows)"
+    )
+    print(
+        "DSP 02-05 0x11814f68: ePWM1 output setup matches "
+        "(352 helper calls and 8 startup windows, 2 seeds)"
     )
     mode = "continuous" if args.full_spi else "seeded counters"
     print(
