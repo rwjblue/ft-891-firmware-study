@@ -4934,6 +4934,21 @@ ul.mod-guide-list {
   }
 }
 
+.mods-view-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+#mods-main.is-manual-view #mods {
+  display: none;
+}
+
+.manual-print-cover {
+  display: none;
+}
+
 @media print {
   .mods-page .site-nav,
   .mods-page .page-header,
@@ -4941,9 +4956,89 @@ ul.mod-guide-list {
   .mods-page .pack-dock,
   .mods-page .mod-modal,
   .mods-page .site-footer,
+  .mods-page .section-head,
   .mods-page .section-head-cta,
   .mods-page .cheat-scope-bar {
     display: none !important;
+  }
+  .mods-page .manual-print-cover {
+    display: flex !important;
+    flex-direction: column;
+    gap: 16px;
+    padding: 26px 28px;
+    border: 1.5px solid #0f172a;
+    border-top: 6px solid #0284c7;
+    border-radius: 10px;
+    background: #fff !important;
+    color: #0f172a !important;
+    break-after: page;
+    page-break-after: always;
+  }
+  .mods-page .manual-cover-brand {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #0284c7 !important;
+  }
+  .mods-page .manual-cover-title {
+    margin: 0;
+    font-size: 1.9rem;
+    line-height: 1.15;
+    color: #0f172a !important;
+  }
+  .mods-page .manual-cover-lead {
+    margin: 0;
+    font-size: 0.96rem;
+    color: #334155 !important;
+  }
+  .mods-page .manual-cover-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc !important;
+  }
+  .mods-page .manual-cover-meta dt {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #475569 !important;
+    margin-bottom: 3px;
+  }
+  .mods-page .manual-cover-meta dd {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #0f172a !important;
+  }
+  .mods-page .manual-cover-toc-title {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #0284c7 !important;
+  }
+  .mods-page .manual-cover-toc {
+    margin: 0;
+    padding-left: 1.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.88rem;
+    line-height: 1.4;
+    color: #1e293b !important;
+  }
+  .mods-page .manual-cover-legend {
+    margin-top: auto;
+    padding: 10px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc !important;
+    color: #334155 !important;
+    line-height: 1.45;
   }
   body.mods-page {
     background: #fff !important;

@@ -151,6 +151,7 @@ import {
   formatCheatSheetText,
 } from "./mod_previews.js";
 import { operatorEvidence, patchEvidence } from "./patch_evidence.js";
+import { buildOperatorManualPdf, manualPdfFilename, sanitizePdfText } from "./manual_pdf.js";
 import { MODS_RECOMMENDED_IDS, parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
 import {
   WALKTHROUGH_CHAPTERS,
@@ -1805,6 +1806,40 @@ async function testFlashUiGateAndHelpers() {
   assert.match(sheet, /CW SPEED/);
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
   assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
+
+  // Browser-side vector OPERATOR_MANUAL.pdf generator & filename helper
+  assert.equal(
+    manualPdfFilename({ buildCode: "0CD-000QW3", buildDate: "2026-12-13" }),
+    "FT-891-Operator-Manual-0CD-000QW3-2026-12-13.pdf"
+  );
+  assert.equal(
+    manualPdfFilename({ buildDate: "2026-12-13", isStock: true }),
+    "FT-891-Operator-Manual-Stock-2026-12-13.pdf"
+  );
+  assert.equal(sanitizePdfText("F-LIST → MTR · ±24 kHz"), "F-LIST -> MTR - +/-24 kHz");
+  const manualPdf = buildOperatorManualPdf(MODS_RECOMMENDED_IDS, {
+    buildCode: "0CD-000QW3",
+    buildDate: "2026-12-13",
+    shareUrl: "https://ft891.n1rwj.com/mods.html?preset=recommended",
+    bundleKind: "prepared",
+  });
+  const pdfText = new TextDecoder("latin1").decode(manualPdf);
+  assert.ok(pdfText.startsWith("%PDF-1.4\n"));
+  assert.ok(pdfText.endsWith("%%EOF\n"));
+  assert.match(pdfText, /FT-891 Custom Operator Manual/);
+  assert.match(pdfText, /0CD-000QW3/);
+  assert.match(pdfText, /2026-12-13/);
+  assert.match(pdfText, /MAIN \+ PANEL/);
+  assert.match(pdfText, /Front-Panel Control Map/);
+  const stockPdf = buildOperatorManualPdf([], { buildDate: "2026-12-13", bundleKind: "prepared" });
+  assert.match(new TextDecoder("latin1").decode(stockPdf), /V01-10 \\\(Stock\\\)/);
+  // Unknown prepared digest must show Untested in the PDF instead of inheriting catalog bench status
+  const unknownDigestPdf = buildOperatorManualPdf(["voltmeter"], {
+    buildDate: "2026-12-13",
+    bundleKind: "prepared",
+    patchMetas: { voltmeter: { sha256: "0".repeat(64) } },
+  });
+  assert.match(new TextDecoder("latin1").decode(unknownDigestPdf), /Untested/);
 
   const francoProven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   for (const selection of ["code=0CC-000QW3", "mods=voltmeter", ...DISTRIBUTION_PRESETS.map(p => "preset=" + p.id)]) {

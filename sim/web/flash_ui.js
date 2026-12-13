@@ -25,6 +25,7 @@ import {
 } from "./catalog.js";
 import { appendSupersession } from "./supersession.js";
 import { renderFrontPanelSvg } from "./mod_previews.js";
+import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 import { catReport, codeFromQuery, decoderHref } from "./version_report.js";
 import { UNCERTAIN_WRITE_STORAGE_KEY, withRadioLock as withWriteLock } from "./radio_lock.js";
 import {
@@ -2138,7 +2139,7 @@ function initFlashUi() {
     if (hasAnyBoard) {
       parts.push(`${boardsReady.map((b) => b.toUpperCase()).join(" + ")} firmware`);
     }
-    parts.push("CHEAT_SHEET.txt", "manifest.json", "README.txt");
+    parts.push("OPERATOR_MANUAL.pdf", "CHEAT_SHEET.txt", "manifest.json", "README.txt");
     if (hasAnyBoard && state.mode === "patched" && state.customPatches.length > 0) {
       parts.push(`${state.customPatches.length} custom patch(es)`);
     }
@@ -3366,7 +3367,45 @@ function initFlashUi() {
     }
   }
 
+  function downloadOperatorManualPdf() {
+    const { activeIds } = syncBuildInfo();
+    const bi = state.prepared?.buildInfo || state.buildInfo;
+    const buildDate = state.prepared?.buildDate || todayIsoLocal();
+    const hasBoards = Boolean(
+      state.prepared &&
+        ["main", "panel", "dsp"].some((k) => Boolean(state.prepared.boards?.[k]))
+    );
+    const shareUrl = buildShareUrl(globalThis.location.href, {
+      code: hasBoards ? bi?.code || "" : "",
+      modIds: activeIds,
+      target: state.manualTargetOverride ? state.target : "",
+    });
+    const customNames =
+      state.mode === "patched" ? state.customPatches.map((cp) => cp.name).filter(Boolean) : [];
+    const buildCode = state.mode === "stock" ? "" : bi?.code || "";
+    const embeddedMain = hasBoards
+      ? Boolean(state.prepared?.boards?.main?.embeddedBuildVersion)
+      : null;
+    const pdfBytes = buildOperatorManualPdf(activeIds, {
+      buildCode,
+      buildDate,
+      shareUrl,
+      bundleKind: hasBoards ? "prepared" : "selection",
+      customPatchNames: customNames,
+      embeddedBuildVersion: embeddedMain,
+      patchMetas: hasBoards ? state.prepared?.patchMetas || null : null,
+    });
+    const filename = manualPdfFilename({
+      buildCode,
+      buildDate,
+      isStock: state.mode === "stock" || activeIds.length === 0,
+    });
+    downloadBlob(pdfBytes, filename, "application/pdf");
+  }
+
   $("btn-download-bundle").addEventListener("click", downloadBundleZip);
+  $("btn-download-manual-pdf").addEventListener("click", downloadOperatorManualPdf);
+  $("result-btn-manual-pdf").addEventListener("click", downloadOperatorManualPdf);
 
   $("btn-download-bin").addEventListener("click", () => {
     const board = state.prepared?.boards?.[state.target];

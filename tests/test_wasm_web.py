@@ -74,6 +74,7 @@ class WasmWebTests(unittest.TestCase):
             "demo-walkthrough-poster.jpg",
             "fw_cache.js",
             "build_id.js",
+            "manual_pdf.js",
             "fram_backup.js",
             "wasm_api.c",
             "build_wasm.sh",
@@ -325,6 +326,7 @@ console.log("out-dir guard ok");
                     self.assertIn("manifest.json", names)
                     self.assertIn("README.txt", names)
                     self.assertIn("CHEAT_SHEET.txt", names)
+                    self.assertIn("OPERATOR_MANUAL.pdf", names)
                     self.assertIn("firmware/ft891-main-0CB-000003.bin", names)
                     self.assertIn(
                         "backup/ft891-fram-pass1-20261211-deadbeef.bin", names
@@ -340,6 +342,10 @@ console.log("out-dir guard ok");
                     self.assertIn("CHEAT_SHEET.txt", manifest_doc["bundleFiles"])
                     cheat_text = zf.read("CHEAT_SHEET.txt").decode("utf-8")
                     self.assertIn("RM8;", cheat_text)
+                    pdf_bytes = zf.read("OPERATOR_MANUAL.pdf")
+                    self.assertTrue(pdf_bytes.startswith(b"%PDF-1.4\n"))
+                    self.assertTrue(pdf_bytes.endswith(b"%%EOF\n"))
+                    self.assertIn(b"0CB-000003", pdf_bytes)
                     self.assertEqual(
                         zf.read("firmware/ft891-main-0CB-000003.bin"),
                         b"\x01\x02\x03\x04",

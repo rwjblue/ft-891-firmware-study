@@ -53,13 +53,19 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
       <div>
         <h1>Choose mods</h1>
         <p class="section-sub">Starts with the recommended 10-mod pack. Open any card for front-panel diagrams, setup instructions, and before/after display comparisons.</p>
-        <a href="#controls-guide" class="small">Custom Operator Manual ↓</a> ·
         <a href="./recovery.html" class="small">Recovery guide</a>
+      </div>
+      <div class="mods-view-bar" role="group" aria-label="Mods or Operator Manual view">
+        <div class="mode-segmented">
+          <button type="button" id="btn-view-catalog" class="mode-seg active" aria-pressed="true">Choose Mods</button>
+          <button type="button" id="btn-view-manual" class="mode-seg" aria-pressed="false">Operator Manual</button>
+        </div>
+        <button type="button" id="btn-top-download-pdf" class="btn btn-secondary btn-sm">Download PDF</button>
       </div>
     </div>
   </header>
 
-  <main>
+  <main id="mods-main">
     <section id="mods" class="section section-compact">
       <div class="container">
         <div class="mods-start">
@@ -94,7 +100,9 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
             </p>
           </div>
           <div class="section-head-cta">
-            <button type="button" id="btn-print-cheat" class="btn btn-secondary btn-sm">Print / Save PDF</button>
+            <button type="button" id="btn-manual-back" class="btn btn-ghost btn-sm hidden">← Back to Mods</button>
+            <button type="button" id="btn-download-pdf" class="btn btn-primary btn-sm">Download PDF</button>
+            <button type="button" id="btn-print-cheat" class="btn btn-secondary btn-sm">Print</button>
           </div>
         </div>
 
@@ -116,6 +124,7 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
         <button type="button" id="btn-mods-clear" class="btn btn-ghost btn-sm">Clear</button>
       </div>
       <div class="pack-dock-actions">
+        <button type="button" id="btn-dock-manual" class="btn btn-ghost btn-sm">Operator Manual</button>
         <button type="button" id="btn-pack-copy" class="btn btn-ghost btn-sm">Copy link</button>
         <a id="pack-dock-sim" href="./simulator.html?preset=stock" class="btn btn-secondary btn-sm">Try stock in simulator</a>
         <a id="pack-dock-flash" href="./flash.html?preset=stock" class="btn btn-primary btn-sm">Review stock firmware</a>

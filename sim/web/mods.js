@@ -27,6 +27,20 @@ import {
   renderModLcdPreviewDom,
   renderModOperatingGuideDom,
 } from "./mod_previews.js";
+import { encodeBuildCode } from "./build_id.js";
+import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
+
+function needsEvidenceBadge(mod) {
+  return Boolean(mod && mod.status !== "bench" && mod.status !== "reported");
+}
+
+function todayIsoLocal() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 
 // A starting selection for Mods, not the historical ?preset=recommended simulator pack.
 export const MODS_RECOMMENDED_IDS = Object.freeze([
@@ -171,6 +185,8 @@ function initModsPage() {
     $("btn-pack-copy").hidden = !count;
     $("filter-selected").textContent = `Selected (${count})`;
     $("cheat-scope-selected").textContent = `Selected (${count})`;
+    $("btn-view-manual").textContent = count ? `Operator Manual (${count})` : "Operator Manual";
+    $("btn-dock-manual").textContent = count ? `Manual (${count})` : "Manual";
     $("pack-dock-count").textContent = count ? `${label} selected` : "No mods selected";
     $("pack-dock-boards").textContent = count ? `Affects ${summarizeSelectedBoards(ordered).join(" + ")}` : "";
   }
@@ -194,11 +210,17 @@ function initModsPage() {
     title.textContent = p.name;
     const summary = document.createElement("p");
     summary.textContent = p.summary;
-    const status = document.createElement("span");
-    status.className = "mod-evidence";
-    status.textContent = p.supersededBy ? `${p.statusLabel} · Superseded` : p.statusLabel;
-    if (p.radioNote) status.title = p.radioNote;
-    card.append(status, title, summary);
+    const badgeParts = [];
+    if (needsEvidenceBadge(p)) badgeParts.push(p.statusLabel);
+    if (p.supersededBy) badgeParts.push("Superseded");
+    if (badgeParts.length) {
+      const status = document.createElement("span");
+      status.className = "mod-evidence";
+      status.textContent = badgeParts.join(" · ");
+      card.append(status, title, summary);
+    } else {
+      card.append(title, summary);
+    }
 
     const notes = [];
     for (const id of p.requires) {
@@ -387,6 +409,47 @@ function initModsPage() {
     }
   }
 
+  function currentManualMeta(scopeIds) {
+    const ordered = canonicalOrderPatchIds(scopeIds || [], { includeNonSimulatable: true });
+    const date = todayIsoLocal();
+    const boards = summarizeSelectedBoards(ordered);
+    let buildCode = "";
+    if (ordered.length > 0 && state.cheatScope !== "all") {
+      try {
+        buildCode = encodeBuildCode({ date, modIds: ordered, custom: false }).code;
+      } catch {
+        buildCode = "";
+      }
+    }
+    const shareUrl = buildModShareUrl(globalThis.location.href, "", ordered);
+    return { ordered, date, buildCode, boards, shareUrl, isStock: ordered.length === 0 };
+  }
+
+  function downloadCurrentManualPdf() {
+    const scopeIds = state.cheatScope === "all"
+      ? getAllCatalogModIds(state.selectedIds)
+      : Array.from(state.selectedIds);
+    const meta = currentManualMeta(scopeIds);
+    const pdfBytes = buildOperatorManualPdf(meta.ordered, {
+      buildCode: meta.buildCode,
+      buildDate: meta.date,
+      shareUrl: meta.shareUrl,
+      bundleKind: "selection",
+    });
+    const filename = manualPdfFilename({
+      buildCode: meta.buildCode,
+      buildDate: meta.date,
+      isStock: meta.isStock,
+    });
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
   function renderCheatSheet() {
     const host = $("cheat-sheet-host");
     host.replaceChildren();
@@ -402,7 +465,8 @@ function initModsPage() {
     }
 
     const sheet = buildOperatorCheatSheet(scopeIds);
-    const boards = summarizeSelectedBoards(sheet.modIds);
+    const meta = currentManualMeta(sheet.modIds);
+    const boards = meta.boards;
     $("cheat-sheet-heading").textContent =
       state.cheatScope === "all"
         ? `Complete Mod Manual (${sheet.modIds.length} Catalog Mods)`
@@ -426,6 +490,62 @@ function initModsPage() {
       host.appendChild(empty);
       return;
     }
+
+    // Print-only Cover Page (replaces blank Page 1 when printing directly from browser)
+    const printCover = document.createElement("section");
+    printCover.className = "manual-print-cover";
+    printCover.setAttribute("aria-label", "Printed operator manual cover page");
+    const coverBrand = document.createElement("div");
+    coverBrand.className = "manual-cover-brand mono";
+    coverBrand.textContent = "FT-891 OPEN FIRMWARE · ft891.n1rwj.com";
+    const coverTitle = document.createElement("h2");
+    coverTitle.className = "manual-cover-title";
+    coverTitle.textContent = "FT-891 Custom Operator Manual";
+    const coverLead = document.createElement("p");
+    coverLead.className = "manual-cover-lead";
+    coverLead.textContent =
+      "Personalized front-panel controls, setup steps, and quick reference tailored to your firmware pack.";
+    const coverMeta = document.createElement("dl");
+    coverMeta.className = "manual-cover-meta";
+    for (const [k, v] of [
+      ["Date", meta.date],
+      ["Expected Menu 18-01 Code", meta.buildCode || (state.cheatScope === "all" ? "Catalog reference" : "Stock V01-10")],
+      ["Included Mods", `${sheet.modIds.length} ${sheet.modIds.length === 1 ? "mod" : "mods"}`],
+      ["Boards Touched", boards.length ? boards.join(" + ") : "Stock"],
+    ]) {
+      const pair = document.createElement("div");
+      const dt = document.createElement("dt");
+      dt.textContent = k;
+      const dd = document.createElement("dd");
+      dd.className = k.includes("Code") ? "mono" : "";
+      dd.textContent = v;
+      pair.append(dt, dd);
+      coverMeta.appendChild(pair);
+    }
+    const coverTocTitle = document.createElement("h3");
+    coverTocTitle.className = "manual-cover-toc-title";
+    coverTocTitle.textContent = "Included Mods";
+    const coverToc = document.createElement("ol");
+    coverToc.className = "manual-cover-toc";
+    for (const id of sheet.modIds) {
+      const m = PATCH_BY_ID[id];
+      if (!m) continue;
+      const li = document.createElement("li");
+      const strong = document.createElement("strong");
+      strong.textContent = m.name;
+      const desc = document.createElement("span");
+      desc.textContent = ` — ${m.summary}`;
+      li.append(strong, desc);
+      coverToc.appendChild(li);
+    }
+    const coverLegend = document.createElement("div");
+    coverLegend.className = "manual-cover-legend small";
+    const holdTimeCover = sheet.modIds.includes("key-bus") ? "~2 s" : "~1 s";
+    coverLegend.textContent =
+      `Quick-Start Legend: Tap [F] for F-LIST · Hold [F] (${holdTimeCover}) for numbered Menu · ` +
+      "Diagram colors: Amber = hold modifier, Blue = tap or turn · Check Menu 18-01 MAIN or CAT VS; to verify installed code.";
+    printCover.append(coverBrand, coverTitle, coverLead, coverMeta, coverTocTitle, coverToc, coverLegend);
+    host.appendChild(printCover);
 
     if (sheet.warnings.length > 0) {
       const warnBox = document.createElement("div");
@@ -536,7 +656,7 @@ function initModsPage() {
         modBtn.className = "cheat-mod-tag";
         modBtn.dataset.cheatModId = mod.id;
         modBtn.dataset.cheatEntryKey = MOD_GUIDES[mod.id]?.use?.[0]?.keys || mod.shortName;
-        modBtn.textContent = `Details · ${mod.statusLabel}`;
+        modBtn.textContent = needsEvidenceBadge(mod) ? `Details · ${mod.statusLabel}` : "Details";
         modBtn.addEventListener("click", () => openModModal(mod.id, modBtn));
         actions.appendChild(modBtn);
 
@@ -571,13 +691,14 @@ function initModsPage() {
 
     const badges = $("modal-mod-badges");
     badges.replaceChildren();
-    const stBadge = document.createElement("span");
-    stBadge.className = `status-badge ${
-      p.status === "bench" ? "badge-bench" : ["cpu", "partial", "reported"].includes(p.status) ? "badge-cpu" : "badge-untested"
-    }`;
-    stBadge.textContent = p.statusLabel;
-    if (p.radioNote) stBadge.title = p.radioNote;
-    badges.appendChild(stBadge);
+    if (needsEvidenceBadge(p)) {
+      const stBadge = document.createElement("span");
+      stBadge.className = `status-badge ${
+        ["cpu", "partial"].includes(p.status) ? "badge-cpu" : "badge-untested"
+      }`;
+      stBadge.textContent = p.statusLabel;
+      badges.appendChild(stBadge);
+    }
     for (const b of p.boards || []) {
       const bb = document.createElement("span");
       bb.className = "status-badge badge-board";
@@ -803,8 +924,47 @@ function initModsPage() {
     });
   }
 
+  function setModsView(view, { scroll = false } = {}) {
+    const isManual = view === "manual";
+    $("mods-main").classList.toggle("is-manual-view", isManual);
+    $("btn-view-catalog").classList.toggle("active", !isManual);
+    $("btn-view-catalog").setAttribute("aria-pressed", String(!isManual));
+    $("btn-view-manual").classList.toggle("active", isManual);
+    $("btn-view-manual").setAttribute("aria-pressed", String(isManual));
+    $("btn-manual-back").classList.toggle("hidden", !isManual);
+    if (scroll) {
+      const target = isManual ? $("controls-guide") : $("mods");
+      target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  $("btn-view-catalog").addEventListener("click", () => setModsView("catalog", { scroll: true }));
+  $("btn-view-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
+  $("btn-manual-back").addEventListener("click", () => setModsView("catalog", { scroll: true }));
+  $("btn-dock-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
+
+  $("btn-download-pdf").addEventListener("click", downloadCurrentManualPdf);
+  $("btn-top-download-pdf").addEventListener("click", downloadCurrentManualPdf);
+
   $("btn-print-cheat").addEventListener("click", () => {
+    const scopeIds = state.cheatScope === "all"
+      ? getAllCatalogModIds(state.selectedIds)
+      : Array.from(state.selectedIds);
+    const meta = currentManualMeta(scopeIds);
+    const prevTitle = document.title;
+    const printName = manualPdfFilename({
+      buildCode: meta.buildCode,
+      buildDate: meta.date,
+      isStock: meta.isStock,
+    }).replace(/\.pdf$/i, "");
+    document.title = printName;
+    const restore = () => {
+      document.title = prevTitle;
+      globalThis.removeEventListener?.("afterprint", restore);
+    };
+    globalThis.addEventListener?.("afterprint", restore);
     globalThis.print?.();
+    setTimeout(restore, 1500);
   });
 
   $("btn-pack-copy").addEventListener("click", async () => {
@@ -881,6 +1041,9 @@ function initModsPage() {
 
   if (initial.note) showSelectionNote(initial.note);
   renderAll();
+  if (globalThis.location?.hash === "#controls-guide") {
+    setModsView("manual");
+  }
   if (initial.modalModId) {
     openModModal(initial.modalModId, null, { sync: false });
   }

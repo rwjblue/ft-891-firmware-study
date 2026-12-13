@@ -15,7 +15,8 @@
     const themes = {
       system: {
         label: "System", next: "light",
-        path: "M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z M12 17v4 M8 21h8",
+        path: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z",
+        fillPath: "M12 3a9 9 0 0 1 0 18Z",
       },
       light: {
         label: "Light", next: "dark",
@@ -33,15 +34,19 @@
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("aria-hidden", "true");
     const icon = document.createElementNS(svg.namespaceURI, "path");
-    svg.append(icon);
+    const fillIcon = document.createElementNS(svg.namespaceURI, "path");
+    fillIcon.setAttribute("fill", "currentColor");
+    fillIcon.setAttribute("stroke", "none");
+    svg.append(icon, fillIcon);
     button.append(svg);
 
     let preference = root.style.colorScheme || "system";
     function render() {
-      const { label, next, path } = themes[preference];
+      const { label, next, path, fillPath } = themes[preference];
       button.title = `Theme: ${label}. Switch to ${themes[next].label}.`;
       button.setAttribute("aria-label", button.title);
       icon.setAttribute("d", path);
+      fillIcon.setAttribute("d", fillPath || "");
     }
     render();
     button.addEventListener("keydown", (event) => {
