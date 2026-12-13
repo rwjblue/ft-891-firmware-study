@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "Keep Simulator signal labels and readings visible on phones by putting each slider on its own line."
+mods = []

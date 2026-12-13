@@ -126,6 +126,38 @@
     check(overlay.getAttribute("aria-hidden") === "true" && !overlay.offsetHeight &&
       !$("#live-workbench").offsetHeight && $("#btn-setup-boot").disabled && $("#btn-cat-send").disabled,
       "bad ZIP must leave the simulator stopped");
+
+    // Cold visits hide the workbench. Exercise its two-radio layout with
+    // full-scale readings without loading firmware or starting either radio.
+    $("#onboarding-stage").classList.add("hidden");
+    $("#live-workbench").classList.remove("hidden");
+    const panel = $(".signals-panel");
+    const sliders = panel.querySelectorAll('input[type="range"]');
+    check(sliders.length === 5, "signal controls");
+    for (const slider of sliders) {
+      const reading = slider.labels[0].querySelector("code");
+      const before = reading.textContent;
+      slider.value = slider.max;
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+      check(reading.textContent && reading.textContent !== before, `stale reading: ${slider.id}`);
+    }
+    await frame.contentDocument.fonts.ready;
+    for (const width of [320, 390, 1280]) {
+      frame.width = String(width);
+      await until(() => win().innerWidth === width, `meter viewport: ${width}`);
+      const bounds = panel.getBoundingClientRect();
+      check(frame.contentDocument.documentElement.scrollWidth <= width, `workbench overflow: ${width}`);
+      for (const slider of sliders) {
+        const label = slider.labels[0];
+        for (const item of [label.querySelector("span"), slider, label.querySelector("code")]) {
+          const box = item.getBoundingClientRect();
+          check(box.width && box.left >= bounds.left && box.right <= bounds.right &&
+            item.scrollWidth <= item.clientWidth, `clipped ${slider.id}: ${width}`);
+        }
+        const track = slider.getBoundingClientRect();
+        check(track.width >= 120 && (width === 1280 || track.height >= 44), `small ${slider.id}: ${width}`);
+      }
+    }
   };
   const coldVisit = async (page, files) => {
     await open(page);
