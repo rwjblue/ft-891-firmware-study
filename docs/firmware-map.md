@@ -13,6 +13,17 @@ mise run study progress
 
 `study map` prints a tab-separated table prefixed with `board` and `version`. `study map --coverage` counts rows by [evidence level](sources.md#evidence-levels) and calculates non-erased flash coverage by dividing top-level sized `code` and `data` bytes by `decoded_bytes - free`. Erased bytes (`free`) and nested rows (such as upstream patch-cave allocations inside erased stock flash) do not add bytes. Unsized rows also contribute 0 bytes to `--coverage`, so use `mise run study progress` (and [Progress & status](status.md)) to see both public map bytes and static function/call-graph naming shares together.
 
+## Compare the Node reader
+
+After the [Node tools setup](../CONTRIBUTING.md#setup), run the same read-only queries without Python:
+
+```sh
+mise exec -- node tools/node/study-map.ts --board PANEL --evidence cpu
+mise exec -- node tools/node/study-map.ts --coverage
+```
+
+Both readers validate every board before filtering. `mise exec -- npm --prefix tools/node test` compares the output, diagnostics and exit status with the Python CLI on the public maps and malformed fixtures. `mise run study map` stays on Python until the default setup provisions the Node tools. Switching that one command won't retire the Python map library: `study progress` also needs snapshot validation and the [raw table digest](#export-digest-map_sha256) to report freshness.
+
 ## Schema
 
 Each TSV file has seven tab-separated columns:
