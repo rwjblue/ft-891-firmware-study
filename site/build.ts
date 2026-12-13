@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, renameSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { assets, checkDirectory, checkInputs, clean, compareAssets, copyFiles, fallbacks } from "./stage.ts";
@@ -21,16 +20,32 @@ function run(command: string, ...args: string[]) {
   execFileSync(command, args, { stdio: "inherit" });
 }
 
-function fetchNotes(dir: string) {
+function localNotes() {
   // Use the same bundle check and sparse checkout as Pages. Never switch a
   // developer's patches checkout or guess the current revision of main.
   const rev = execFileSync("python", ["-c",
     "from tools.build_changelog_index import published_revision; print(published_revision())",
   ], { encoding: "utf8" }).trim();
-  run("git", "clone", "--depth=1", "--filter=blob:none", "--no-checkout", `--revision=${rev}`,
-    "https://github.com/rwjblue/ft-891-patches.git", dir);
-  run("git", "-C", dir, "sparse-checkout", "set", "--no-cone", "/CHANGELOG.md", "/changelog/");
-  run("git", "-C", dir, "checkout", "--detach", rev);
+  // Like the writer, preview needs the network only on a cache miss.
+  // The indexer still requires a clean checkout at the exact pin on every run.
+  const cache = "site/.patch-notes";
+  mkdirSync(cache, { recursive: true });
+  checkDirectory(cache);
+  const notes = join(cache, rev);
+  if (!existsSync(notes)) {
+    const dir = mkdtempSync(join(cache, "fetch-"));
+    try {
+      run("git", "clone", "--depth=1", "--filter=blob:none", "--no-checkout", `--revision=${rev}`,
+        "https://github.com/rwjblue/ft-891-patches.git", dir);
+      run("git", "-C", dir, "sparse-checkout", "set", "--no-cone", "/CHANGELOG.md", "/changelog/");
+      run("git", "-C", dir, "checkout", "--detach", rev);
+      renameSync(dir, notes);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  checkDirectory(notes);
+  return notes;
 }
 
 function build(notes?: string) {
@@ -60,17 +75,10 @@ checkInputs(web);
 clean(stage);
 clean(target);
 const notes = values["published-patches"];
+if (notes !== undefined && !notes.trim()) throw new Error("Expected a patches checkout");
 if (offline) {
   if (notes) throw new Error("Offline checks must not use a patches checkout");
   build();
-} else if (notes) {
-  build(notes);
 } else {
-  const dir = mkdtempSync(join(tmpdir(), "ft891-notes-"));
-  try {
-    fetchNotes(dir);
-    build(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  build(notes ?? localNotes());
 }

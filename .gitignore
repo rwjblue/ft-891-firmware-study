@@ -6,6 +6,7 @@
 /site/node_modules/
 /site/.astro/
 /site/.stage/
+/site/.patch-notes/
 /site/.check/
 /site/dist/
 /sim/web/ft891sim.wasm

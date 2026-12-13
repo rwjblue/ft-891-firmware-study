@@ -92,9 +92,11 @@ class WasmWebTests(unittest.TestCase):
         self.assertTrue(pages_wf.is_file(), f"missing {pages_wf}")
         pages_text = pages_wf.read_text(encoding="utf-8")
         self.assertIn("sim/core/**", pages_text)
-        self.assertIn("mise run build-wasm", pages_text)
-        self.assertIn("mise run fetch-web-flasher", pages_text)
-        self.assertIn("mise run build-changelog-index", pages_text)
+        self.assertIn("mise run build-site --force", pages_text)
+        build = (REPO_ROOT / "site/build.ts").read_text(encoding="utf-8")
+        self.assertIn('run("mise/tasks/build-wasm", ...force)', build)
+        self.assertIn('run("mise/tasks/fetch-web-flasher", ...force)', build)
+        self.assertIn('run("mise/tasks/build-changelog-index",', build)
 
         if (REPO_ROOT / ".jj").is_dir() and shutil.which("jj"):
             proc = subprocess.run(
