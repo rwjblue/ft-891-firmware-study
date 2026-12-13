@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "CI now allows the stock simulator acceptance job up to 15 minutes instead of 10."
+mods = []
