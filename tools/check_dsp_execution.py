@@ -1,4 +1,4 @@
-"""Check isolated C674x UART, SPI, audio DMA, codec and timer routines, command mask, CW ramps and RX cache.
+"""Check isolated C674x UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and RX cache.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -17,6 +17,7 @@ from tools.dsp_baseband_model import check_baseband
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
 from tools.dsp_codec_model import check_codec
 from tools.dsp_dma_model import check_dma
+from tools.dsp_epwm_model import check_epwm
 from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
@@ -476,6 +477,7 @@ def check(image, *, full_spi=False):
         recordings = work / "recordings"
         playback = work / "playback"
         notches = work / "notches"
+        epwm = work / "epwm"
         settings = ghidraproject.settings_for("DSP", "02-05")
         env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
         # Keep any firmware-derived diagnostics private. No auto-analysis or
@@ -532,6 +534,7 @@ def check(image, *, full_spi=False):
                 recordings,
                 playback,
                 notches,
+                epwm,
                 "-deleteProject",
             ],
             env=env,
@@ -570,6 +573,7 @@ def check(image, *, full_spi=False):
             recordings,
             playback,
             notches,
+            epwm,
         )
         if not all(path.is_file() for path in outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
@@ -613,6 +617,7 @@ def check(image, *, full_spi=False):
         check_recordings(recordings.read_bytes())
         check_playback(playback.read_bytes())
         check_notches(notches.read_bytes())
+        check_epwm(epwm.read_bytes())
         check_waves(ramps.read_bytes(), curve)
         return enabled
 
@@ -642,6 +647,10 @@ def main():
     )
     print(
         "DSP 02-05 0x118080a8/0x11809f80: 301 S-meter and COMP polls match per seed (supplied log10, 2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11813824/0x11813874: ePWM1 A/B compares match "
+        "(1,536 helper calls, 56 duty calls, 8 startup and 128 AGC tail windows)"
     )
     mode = "continuous" if args.full_spi else "seeded counters"
     print(

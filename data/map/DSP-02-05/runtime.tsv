@@ -12,8 +12,8 @@ address	size	kind	name	evidence	source	note
 0x11814258		code	dsp_pllc0_init	stock-binary	docs/dsp.md	Configures PLLC0 multiplier (PLLM=0x27), pre/post dividers, and SYSCLK1..7 dividers.
 0x11814b20		code	dsp_fir_init	cpu	tools/check_dsp_execution.py	For each AF reset call, clears 71 words and sets four descriptor words: delay pointer, coefficient pointer, 71 and index zero. Returns the descriptor.
 0x11814b50		code	dsp_fir_step	stock-binary	docs/dsp.md	Runs one per-sample floating-point circular-buffer FIR convolution step.
-0x11814e60		code	dsp_epwm1_set_duty	stock-binary	docs/dsp.md	Updates ePWM1 compare/duty cycle at 0x01f02000.
-0x11814e84		code	dsp_epwm1_init	stock-binary	docs/dsp.md	Enables PSC1 LPSC 17, configures PINMUX5/CFGCHIP1, and initializes ePWM1 at 0x01f02000.
+0x11814e60		code	dsp_epwm1_set_duty	cpu	tools/check_dsp_execution.py	Forces ePWM1 CMPB to the low halfword of the argument, setting CMPCTL bit 6 and clearing bits 3:2. Does not write CMPA.
+0x11814e84		code	dsp_epwm1_init	cpu	tools/check_dsp_execution.py	Compare window only (0x11814f36 to before 0x11814f68): forces ePWM1 CMPA to 0 then CMPB to 200. Earlier PSC1 and pin setup not executed.
 0x11815000		code	dsp_main	stock-binary	docs/dsp.md	Primary DSP application entry: initializes PLL, GPIO/PINMUX, EMIFA, peripherals, DSP modules, then loops on dsp_uart0_cmd_task and dsp_main_process_task.
 0x11815a20		code	dsp_psc_module_config	cpu	tools/check_dsp_execution.py	PSC module transition helper. Executed the PSC1 module 10 path with supplied idle and enabled status; no physical clock transition tested.
 0x11815cc8		code	dsp_intc_map_event	cpu	tools/check_dsp_execution.py	Routes Timer2 event 0x19 to INT4. Audio startup routes event 8 to INT5 and 0x3d to INT8 with the other routes preserved.
