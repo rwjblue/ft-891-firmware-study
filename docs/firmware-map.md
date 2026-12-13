@@ -26,7 +26,7 @@ mise run study progress --board PANEL
 mise exec -- python -m ft891study progress --board PANEL
 ```
 
-[The Node test suite](../tools/node/README.md) compares reports, diagnostics and exit status on public maps and malformed fixtures. The direct `node tools/node/study-progress.ts` entry point only supports reads.
+[The Node test suite](../tools/README.md) compares reports, diagnostics and exit status on public maps and malformed fixtures. The direct `node tools/study-progress.ts` entry point only supports reads.
 
 ## Schema
 

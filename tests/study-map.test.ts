@@ -6,11 +6,11 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import { loadMaps } from "./firmware-map.ts";
-import { checkSource } from "./map-source.ts";
+import { loadMaps } from "../tools/firmware-map.ts";
+import { checkSource } from "../tools/map-source.ts";
 
-const root = resolve(import.meta.dirname, "../..");
-const script = "tools/node/study-map.ts";
+const root = resolve(import.meta.dirname, "..");
+const script = "tools/study-map.ts";
 const header = "address\tsize\tkind\tname\tevidence\tsource\tnote";
 const example = { address: "0x10", size: "8", kind: "code", name: "example", evidence: "cpu", source: "example.md", note: "" };
 
@@ -61,11 +61,11 @@ image_writable = true
   for (const name of readdirSync(join(root, "ft891study"))) {
     if (name.endsWith(".py")) copyFileSync(join(root, "ft891study", name), join(cwd, "ft891study", name));
   }
-  const tools = join(cwd, "tools/node");
+  const tools = join(cwd, "tools");
   mkdirSync(tools, { recursive: true });
   copyFileSync(join(root, "package.json"), join(cwd, "package.json"));
   for (const file of ["study-map.ts", "firmware-map.ts", "map-source.ts", "toml.ts"]) {
-    copyFileSync(join(import.meta.dirname, file), join(tools, file));
+    copyFileSync(join(root, "tools", file), join(tools, file));
   }
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "dir");
   function table(name: string, ...rows: string[]) {

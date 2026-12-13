@@ -9,5 +9,5 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["tools/node/**/*.ts"]
+  "include": ["tools/**/*.ts", "tests/**/*.ts"]
 }

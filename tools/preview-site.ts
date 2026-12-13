@@ -90,7 +90,7 @@ function preview(port: number) {
   });
 }
 
-const usage = `usage: node tools/node/preview-site.ts [--port 8892]
+const usage = `usage: node tools/preview-site.ts [--port 8892]
 
 Serve site/dist on 127.0.0.1 after running mise run build-site.
 Use --port 0 for an available port. Restart to preview a new build.`;

@@ -3,4 +3,4 @@
 #MISE raw_args=true
 set -euo pipefail
 source mise/require-node-tools.sh
-exec node tools/node/build-changelog-index.ts "$@"
+exec node tools/build-changelog-index.ts "$@"

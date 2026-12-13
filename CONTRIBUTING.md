@@ -12,7 +12,7 @@ This guide covers developer setup, the `mise` task matrix, public vs. private ar
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (website build and browser tests), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [Node tools](tools/node/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (website build and browser tests), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [Node tools](tools/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
 
 ```sh
 mise trust
@@ -35,11 +35,11 @@ To run the website comparison separately, install only `node zig` with mise, run
 export MISE_AUTO_INSTALL=false
 mise run test-site
 mise exec -- node node_modules/typescript/bin/tsc --noEmit
-mise exec -- node tools/node/website-tests.ts
-mise exec -- node tools/node/compare-site-inputs.ts
+mise exec -- node tests/website-tests.ts
+mise exec -- node tests/compare-site-inputs.ts
 ```
 
-`test-site` type-checks the site, tests staging and builds `site/.check` before the root type check and [website tests](tools/node/website-tests.ts). The last command checks all five module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. The comparison uses independent JavaScript and Markdown parsers. The full `test-node` suite still needs Python for the study and public file comparisons.
+`test-site` type-checks the site, tests staging and builds `site/.check` before the root type check and [website tests](tests/website-tests.ts). The last command checks all five module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. The comparison uses independent JavaScript and Markdown parsers. The full `test-node` suite still needs Python for the study and public file comparisons.
 
 ## Mise tasks and environments
 
@@ -88,7 +88,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 
 ## Public vs. private artifacts
 
-Keep all local research inputs and vendor-derived outputs **outside** this checkout. `mise run check` runs `node tools/node/check-public-files.ts` from the repository root. It checks **all tracked paths and nonignored untracked paths** (`git ls-files --cached --others --exclude-standard -z`). It fails on:
+Keep all local research inputs and vendor-derived outputs **outside** this checkout. `mise run check` runs `node tools/check-public-files.ts` from the repository root. It checks **all tracked paths and nonignored untracked paths** (`git ls-files --cached --others --exclude-standard -z`). It fails on:
 
 - Top-level directories `private/`, `work/`, or `build/`
 - Any directory named `decomp/` anywhere in the repository path

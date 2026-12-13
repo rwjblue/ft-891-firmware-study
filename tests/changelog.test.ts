@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { loadCatalogModIds, readFragments, render } from "./changelog.ts";
+import { loadCatalogModIds, readFragments, render } from "../tools/changelog.ts";
 
 const modIds = new Set(["softkey-pages", "menu-favorites"]);
 const example = `section = "Changed"

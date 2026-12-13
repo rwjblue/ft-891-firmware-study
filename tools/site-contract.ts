@@ -10,7 +10,7 @@ import { loadManifest } from "./fetch-web-flasher.ts";
 import { elements, parsePage, semantics, text, words, type SiteElement } from "./site-html.ts";
 import { moduleScripts } from "./sync-web-modules.ts";
 
-const repo = resolve(import.meta.dirname, "../..");
+const repo = resolve(import.meta.dirname, "..");
 export const web = join(repo, "sim/web");
 const site = new URL("https://ft891.n1rwj.com/");
 const entries = new Map([

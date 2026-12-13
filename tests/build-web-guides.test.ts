@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { runInNewContext } from "node:vm";
-import { guides, renderArticle } from "./build-web-guides.ts";
+import { guides, renderArticle } from "../tools/build-web-guides.ts";
 
 function read(path: string): string {
-  return readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+  return readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 }
 
 test("all pages load the site preference before styles, independently of the LCD", () => {

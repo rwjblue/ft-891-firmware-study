@@ -46,9 +46,9 @@ jobs:
         run: |
           mise run test-site
           node node_modules/typescript/bin/tsc --noEmit
-          node tools/node/website-tests.ts
+          node tests/website-tests.ts
       - name: Compare staged and emitted guides and module graphs with independent parsers
-        run: node tools/node/compare-site-inputs.ts
+        run: node tests/compare-site-inputs.ts
 
   sim-acceptance:
     name: Sim Acceptance (ubuntu-latest)

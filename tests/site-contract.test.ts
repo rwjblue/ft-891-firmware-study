@@ -6,10 +6,10 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import { temporaryRoot } from "./website-fixtures.ts";
 import { copyStudySite, driftCases, lexicalErrors, mutate } from "./site-contract-fixtures.ts";
-import { checkSite, checkWriter, web } from "./site-contract.ts";
-import { parsePage, semantics } from "./site-html.ts";
+import { checkSite, checkWriter, web } from "../tools/site-contract.ts";
+import { parsePage, semantics } from "../tools/site-html.ts";
 
-const cli = join(import.meta.dirname, "site-contract.ts");
+const cli = join(import.meta.dirname, "../tools/site-contract.ts");
 
 test("semantic HTML ignores layout, not literal content, structure or attributes", () => {
   const parsed = (html: string) => [...semantics(parsePage("fixture", "<!doctype html>" + html))];
@@ -43,7 +43,7 @@ test("HTML must be explicitly closed with one HTML5 declaration and unique attri
 test("each application page has one icon and unambiguous social metadata", () => {
   // A lookup by name alone would hide an earlier, conflicting card or icon.
   for (const page of ["index", "mods", "simulator", "flash", "decoder"]) {
-    const html = readFileSync(join(import.meta.dirname, `../../site/.check/${page}.html`), "utf8");
+    const html = readFileSync(join(import.meta.dirname, `../site/.check/${page}.html`), "utf8");
     const head = parsePage(page, html).children.find(el => el.tag === "head");
     assert(head);
     const site = "https://ft891.n1rwj.com/";

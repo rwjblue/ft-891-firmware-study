@@ -6,12 +6,12 @@ import { isAbsolute, join, resolve, sep } from "node:path";
 import { test } from "node:test";
 import { parse } from "@ltd/j-toml";
 import { history, indexBytes } from "./changelog-reference.ts";
-import { checkSite } from "./site-contract.ts";
-import { elements, parsePage, text, type SiteElement } from "./site-html.ts";
+import { checkSite } from "../tools/site-contract.ts";
+import { elements, parsePage, text, type SiteElement } from "../tools/site-html.ts";
 import { apps, referenceGuides, referenceScripts } from "./site-input-reference.ts";
 import { temporaryRoot } from "./website-fixtures.ts";
 
-const repo = resolve(import.meta.dirname, "../..");
+const repo = resolve(import.meta.dirname, "..");
 const study = join(repo, "site/.check");
 const published = join(repo, "site/dist");
 const source = join(repo, "sim/web");

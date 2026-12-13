@@ -2,11 +2,11 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { publishedRevision } from "../tools/node/build-changelog-index.ts";
-import { buildGuides } from "../tools/node/build-web-guides.ts";
-import { loadManifest } from "../tools/node/fetch-web-flasher.ts";
-import { assetPaths } from "../tools/node/site-contract.ts";
-import { moduleGraph, pages } from "../tools/node/sync-web-modules.ts";
+import { publishedRevision } from "../tools/build-changelog-index.ts";
+import { buildGuides } from "../tools/build-web-guides.ts";
+import { loadManifest } from "../tools/fetch-web-flasher.ts";
+import { assetPaths } from "../tools/site-contract.ts";
+import { moduleGraph, pages } from "../tools/sync-web-modules.ts";
 import { checkAssetPaths, checkDirectory, checkInputs, clean, compareAssets, copyFiles } from "./stage.ts";
 
 const { values } = parseArgs({ options: {
@@ -71,7 +71,7 @@ function build(notes?: string) {
   copyFiles(web, `${stage}/public`, paths);
   run("npm", "--offline", "--workspace", "site", "run", "build");
   checkInputs(output);
-  run(process.execPath, "tools/node/site-contract.ts", ...source, "--root", output);
+  run(process.execPath, "tools/site-contract.ts", ...source, "--root", output);
   compareAssets(web, output, paths);
   renameSync(output, target);
   console.log(`Verified ${target}`);

@@ -6,9 +6,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { moduleGraph, moduleScripts, pages } from "./sync-web-modules.ts";
+import { moduleGraph, moduleScripts, pages } from "../tools/sync-web-modules.ts";
 
-const web = fileURLToPath(new URL("../../sim/web/", import.meta.url));
+const web = fileURLToPath(new URL("../sim/web/", import.meta.url));
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "web-modules-"));
@@ -25,7 +25,7 @@ test("moduleScripts reproduces all five blocks exactly; every URL keys its own b
   const catalog = readFileSync(join(web, "catalog.js"), "utf8");
   const ref = catalog.match(/FLASH_891_REF = "([0-9a-f]{40})"/)![1];
   for (const [page, entry] of Object.entries(pages)) {
-    const html = readFileSync(new URL(`../../site/.check/${page}.html`, import.meta.url), "utf8");
+    const html = readFileSync(new URL(`../site/.check/${page}.html`, import.meta.url), "utf8");
     const block = html.match(/<script type="importmap">[^<]*<\/script>\s*<script type="module" [^>]*><\/script>/);
     assert.equal(moduleScripts(web, entry), block?.[0], page);
     const { src, imports } = moduleGraph(web, entry);

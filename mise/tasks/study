@@ -22,7 +22,7 @@ case "${1-}" in
     fi
     subcommand=$1
     shift
-    exec node "tools/node/study-$subcommand.ts" "$@"
+    exec node "tools/study-$subcommand.ts" "$@"
     ;;
   *) exec python -m ft891study "$@" ;;
 esac

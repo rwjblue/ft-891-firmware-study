@@ -8,7 +8,7 @@ import {
 } from "./changelog.ts";
 import { parseToml } from "./toml.ts";
 
-const repoRoot = join(import.meta.dirname, "../..");
+const repoRoot = join(import.meta.dirname, "..");
 const web = join(repoRoot, "sim/web");
 const defaultCatalog = join(web, "catalog.js");
 const patchesPin = join(repoRoot, "data/patches-web.toml");

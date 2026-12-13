@@ -6,11 +6,11 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import { loadMaps } from "./firmware-map.ts";
-import { formatProgress } from "./study-progress.ts";
+import { loadMaps } from "../tools/firmware-map.ts";
+import { formatProgress } from "../tools/study-progress.ts";
 
-const root = resolve(import.meta.dirname, "../..");
-const script = "tools/node/study-progress.ts";
+const root = resolve(import.meta.dirname, "..");
+const script = "tools/study-progress.ts";
 
 function compare(cwd: string, args: string[], status = 0, width = 80) {
   const env = { ...process.env, COLUMNS: String(width), NO_COLOR: "1", PYTHONDONTWRITEBYTECODE: "1" };
@@ -90,11 +90,11 @@ function fixture(t: TestContext) {
   for (const file of readdirSync(join(root, "ft891study"))) {
     if (file.endsWith(".py")) copyFileSync(join(root, "ft891study", file), join(cwd, "ft891study", file));
   }
-  const tools = join(cwd, "tools/node");
+  const tools = join(cwd, "tools");
   mkdirSync(tools, { recursive: true });
   copyFileSync(join(root, "package.json"), join(cwd, "package.json"));
   for (const file of ["study-progress.ts", "study-progress-snapshot.ts", "firmware-map.ts", "map-source.ts", "toml.ts"]) {
-    copyFileSync(join(import.meta.dirname, file), join(tools, file));
+    copyFileSync(join(root, "tools", file), join(tools, file));
   }
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "dir");
   const maps = join(cwd, "data/map");

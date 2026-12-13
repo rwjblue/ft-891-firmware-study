@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 
-const root = resolve(import.meta.dirname, "../..");
+const root = resolve(import.meta.dirname, "..");
 const task = join(root, "mise/tasks/study");
 const env = { ...process.env, COLUMNS: "80", NO_COLOR: "1", PYTHONDONTWRITEBYTECODE: "1" };
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkSite } from "./site-contract.ts";
+import { checkSite } from "../tools/site-contract.ts";
 import { referenceGuides, referenceScripts, scriptTags } from "./site-input-reference.ts";
 
 // Test both sides of Astro against the same independent references. In

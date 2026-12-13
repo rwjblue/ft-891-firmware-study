@@ -7,7 +7,7 @@ import { existsSync, globSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "@ltd/j-toml";
 
-const repo = join(import.meta.dirname, "../..");
+const repo = join(import.meta.dirname, "..");
 const web = join(repo, "sim/web");
 const study = "ft-891-firmware-study";
 const patches = "ft-891-patches";

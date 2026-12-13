@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { test, type TestContext } from "node:test";
 
-const tool = join(import.meta.dirname, "preview-site.ts");
+const tool = join(import.meta.dirname, "../tools/preview-site.ts");
 const env = { ...process.env, PATH: "" };
 const index = Buffer.from("<title>Preview</title>\n");
 
@@ -60,7 +60,7 @@ async function start(t: TestContext, cwd: string) {
 
 test("sim-web starts the preview only after a successful full build and forwards the port", t => {
   const { cwd } = fixture(t); // A previous site/dist must not be served if the build fails.
-  const task = join(import.meta.dirname, "../../mise/tasks/sim-web");
+  const task = join(import.meta.dirname, "../mise/tasks/sim-web");
   mkdirSync(join(cwd, "mise/tasks"), { recursive: true });
   writeFileSync(join(cwd, "mise/tasks/build-site"),
     '#!/bin/sh\nprintf "%s\\n" build "$@" >> calls\nexit "$BUILD_STATUS"\n', { mode: 0o755 });
@@ -76,7 +76,7 @@ test("sim-web starts the preview only after a successful full build and forwards
         cwd, env: { PATH: `${cwd}:/usr/bin:/bin`, BUILD_STATUS: String(status) }, encoding: "utf8", timeout: 5000,
       });
       assert.equal(result.status, status, result.stderr);
-      const server = status === 0 ? ["node", "tools/node/preview-site.ts", "--port", port] : [];
+      const server = status === 0 ? ["node", "tools/preview-site.ts", "--port", port] : [];
       assert.deepEqual(readFileSync(calls, "utf8").split("\n"), ["build", ...flags, ...server, ""]);
     }
   }
