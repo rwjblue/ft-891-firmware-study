@@ -61,7 +61,7 @@ address	size	kind	name	evidence	source	note
 0x11832330	256	ram	dsp_tx_baseband_ring_buf	cpu	tools/check_dsp_execution.py	64-float TX baseband ring. Baseband init clears all 256 bytes in groups of four doublewords in order 1, 2, 0, 3.
 0x11832430	232	ram	dsp_manual_notch_bank0	cpu	tools/check_dsp_execution.py	IF notch bank 0. Both banks cleared in init. Update window caches shift, command, scaled frequency and mode in the newly selected bank.
 0x11832518	232	ram	dsp_manual_notch_bank1	cpu	tools/check_dsp_execution.py	IF notch bank 1. Update window chooses this bank when the incoming selector is 0.
-0x11832600	208	ram	dsp_rx_demod_fm_state_buf	stock-binary	docs/dsp.md	208-byte FM quadrature discriminator delay and biquad history zeroed in dsp_rx_demod_fm_init.
+0x11832600	208	ram	dsp_rx_demod_fm_state_buf	cpu	tools/check_dsp_execution.py	FM init clears all 208 bytes in 26 doubleword stores, including the last at 0x118326c8. The following coefficients are untouched.
 0x118329d0	2	ram	dsp_scope_state_hdr	cpu	tools/check_dsp_execution.py	First halfword of the 104 bytes cleared by scope init. The preceding 40 coefficient bytes stay intact.
 0x118329d4	100	ram	dsp_scope_filter_state	cpu	tools/check_dsp_execution.py	Final 100 bytes of the scope clear, including output sample 0x11832a26. The following 108 coefficient bytes stay intact.
 0x11832a26	2	ram	dsp_scope_output_sample	cpu	tools/check_dsp_execution.py	Scope init clears this halfword. With scope active the sample helper copies it; with GP0[9] high INT5 sign-extends, shifts by eight and repeats it in the first slot.
@@ -73,7 +73,7 @@ address	size	kind	name	evidence	source	note
 0x11832ed8	48	ram	dsp_cw_zerobeat_biquad_hist	stock-binary	docs/dsp.md	48-byte CW zero-beat 6-section biquad history zeroed in dsp_cw_zerobeat_init and stepped in dsp_cw_zerobeat_fft_run.
 0x118330a8	96	ram	dsp_rx_lcut_state	stock-binary	docs/dsp.md	0x60-byte RX Low-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_lcut_init.
 0x11833108	96	ram	dsp_rx_hcut_state	stock-binary	docs/dsp.md	0x60-byte RX High-Cut filter state and biquad history zeroed by dsp_memset in dsp_rx_hcut_init.
-0x11833168	64	ram	dsp_rx_demod_ssb_state	stock-binary	docs/dsp.md	64-byte SSB/CW/RTTY/DATA quadrature product demodulator state initialized in dsp_rx_demod_ssb_init.
+0x11833168	64	ram	dsp_rx_demod_ssb_state	cpu	tools/check_dsp_execution.py	SSB init clears seven doublewords, then a word at +56. The word at +60 is unchanged, as are both adjacent quadrature tables.
 0x11833208	16	ram	dsp_fm_tx_preemph_hist	cpu	tools/check_dsp_execution.py	FM pre-emphasis history. Mode 6 setup clears two consecutive doublewords before clearing the phase.
 0x118332b8	72	ram	dsp_contour_state	stock-binary	docs/dsp.md	72-byte RX Contour cached parameters, coefficients, and biquad history initialized in dsp_contour_init.
 0x11833302	2	ram	dsp_dvs_operation	cpu	tools/check_dsp_execution.py	Bits 15..12 of the decoded command, still in the high nibble. Not cleared by init.
@@ -89,7 +89,7 @@ address	size	kind	name	evidence	source	note
 0x11833324	4	ram	dsp_dvs_group_count	cpu	tools/check_dsp_execution.py	Operation 1 clears this word. Append counts full 16-sample transfers toward the stop limit. Flush does not increment it.
 0x11833328	32	ram	dsp_dvs_flash_io_buf	cpu	tools/check_dsp_execution.py	Sixteen recording samples. Append fills four positions per call. The final transfer pads unused positions with 0xffff.
 0x11833348	64	ram	dsp_spi1_sample_ring	cpu	tools/check_dsp_execution.py	Sixteen SPIBUF words shifted right by two, newest stored before INT7 reads the complete ring as eight pairs.
-0x118333b8	24	ram	dsp_rx_demod_am_state	stock-binary	docs/dsp.md	24-byte AM RX demodulator state zeroed in dsp_rx_demod_am_init.
+0x118333b8	24	ram	dsp_rx_demod_am_state	cpu	tools/check_dsp_execution.py	AM init clears 24 bytes in doubleword order +16, +0, +8. The delay halfword is cleared between the last two stores.
 0x118333d0	16	ram	dsp_tx_mod_ssb_state	cpu	tools/check_dsp_execution.py	SSB TX modulator working state. Initializer clears the first eight bytes before the sine phase store and the last eight after it.
 0x11833410	12	ram	dsp_fm_tx_ctcss_state	stock-binary	docs/dsp.md	12-byte FM TX CTCSS subtone generator state used by dsp_fm_tx_ctcss_gen.
 0x11833428	8	ram	dsp_tx_mod_am_dc_blocker_state	cpu	tools/check_dsp_execution.py	AM DC blocker state. Mode 5 setup clears both words after the carrier phase.

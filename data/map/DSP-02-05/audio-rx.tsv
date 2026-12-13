@@ -32,7 +32,7 @@ address	size	kind	name	evidence	source	note
 0x1180e560		code	dsp_cw_zerobeat_fft_run	stock-binary	docs/dsp.md	CW-mode FFT peak-frequency analyzer comparing received tone against dsp_reg_cw_pitch (0x42) and updating dsp_reg_a2_status (poll 0xa2).
 0x1180fca4		code	dsp_ctcss_detect	stock-binary	docs/dsp.md	FFT-based 50-tone EIA CTCSS decoder updating dsp_reg_ctcss_status (0x11832052, slot 0x23).
 0x1180ffa0		code	dsp_ctcss_tap_run	stock-binary	docs/dsp.md	Sub-audible low-pass decimation and 1024-sample buffer collector feeding dsp_ctcss_detect (gated by dsp_reg_ctcss_tone 0x44).
-0x118101a0		code	dsp_rx_demod_fm_init	stock-binary	docs/dsp.md	Initializes FM quadrature discriminator state (0x11832600..0x118326b8) and selects wide/narrow deviation gain from dsp_reg_fm_narrow (0x43).
+0x118101a0		code	dsp_rx_demod_fm_init	cpu	tools/check_dsp_execution.py	Clears 208 history bytes and the delay halfword. Reads the 0x43 halfword and stores a binary32 scale before clearing the last eight doublewords.
 0x11810270		code	dsp_rx_demod_fm_run	stock-binary	docs/dsp.md	FM quadrature I/Q low-pass filter and arctangent phase discriminator demodulator.
 0x11810510		code	dsp_fm_af_process	stock-binary	docs/dsp.md	FM baseband post-demodulator running dsp_ctcss_tap_run and FM de-emphasis / 300 Hz HPF biquad stages.
 0x11810cf8		code	dsp_rx_lcut_init	stock-binary	docs/dsp.md	Zeroes the 0x60-byte RX Low-Cut filter struct at 0x118330a8 and sets cached sentinels to 999.
@@ -50,10 +50,10 @@ address	size	kind	name	evidence	source	note
 0x11813140		code	dsp_af_stage_buf_clear	cpu	tools/check_dsp_execution.py	Clears the full 128-byte TX passband history at 0x11831580 in ascending byte order during AF resampler reset.
 0x11813440		code	dsp_rx_demod_init	cpu	tools/check_dsp_execution.py	Writes 1 to the dirty halfword, then 0x00ff to the cached mode and returns. Tested separately from startup.
 0x11813450		code	dsp_rx_demod_mark_dirty	cpu	tools/check_dsp_execution.py	The RX switch target writes the 16-bit value 1 at 0x11835eca with no other data accesses.
-0x11813460		code	dsp_rx_demod_run	cpu	tools/check_dsp_execution.py	From the RX task, reads mode, cached mode and dirty, then updates both cache words. First AM, FM or SSB dispatch decision only, not demodulation or gain.
-0x11815600		code	dsp_rx_demod_am_init	stock-binary	docs/dsp.md	Initializes AM demodulator state (0x118333b8).
+0x11813460		code	dsp_rx_demod_run	cpu	tools/check_dsp_execution.py	From the RX task, updates the mode and dirty halfwords before dispatch. The stored 0x8001 survives setup through AM/FM sample entry or the SSB continuation.
+0x11815600		code	dsp_rx_demod_am_init	cpu	tools/check_dsp_execution.py	Clears three doublewords and a delay halfword. The final three stores retire after the caller resumes at 0x118135f0, before the AM sample call.
 0x1181562c		code	dsp_rx_demod_am_run	stock-binary	docs/dsp.md	AM envelope/quadrature demodulator called by dsp_rx_demod_run for mode 5.
-0x11815760		code	dsp_rx_demod_ssb_init	stock-binary	docs/dsp.md	Initializes SSB/CW/RTTY/DATA quadrature product demodulator state (0x11833168) for upper or lower sideband.
+0x11815760		code	dsp_rx_demod_ssb_init	cpu	tools/check_dsp_execution.py	Clears the first 60 bytes at 0x11833168. The last word and phase halfword survive both caller polarities and isolated A4 controls.
 0x11815784		code	dsp_rx_demod_ssb_run	stock-binary	docs/dsp.md	SSB/CW/RTTY/DATA quadrature product demodulator (4-phase NCO + biquad LPF).
 0x11825c86	2	ram	dsp_tx_active_flag	cpu	tools/check_dsp_execution.py	TX/RX check stores inverted GPIO0/1 bit 28 (0=RX, 1=TX). After IF staging INT5 takes the RX exit for 0 or unpacks the second DMA slot for 1.
 0x11825c9c	2	ram	dsp_audio_frame_ready	cpu	tools/check_dsp_execution.py	INT5 writes 1 after publishing both staging banks and resetting bases and cursors, without waiting. The task reads this halfword and clears tested nonzero values before checking scope.

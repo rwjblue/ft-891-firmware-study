@@ -87,7 +87,10 @@ public class C674xProbe extends GhidraScript {
             java.nio.file.StandardOpenOption.CREATE_NEW);
         Files.write(Path.of(args[3]).resolveSibling("startup-interrupts"), startupInterrupts(),
             java.nio.file.StandardOpenOption.CREATE_NEW);
-        Files.write(Path.of(args[3]).resolveSibling("rx-frames"), rxFrames(restore),
+        var frameTask = compileFrameTask();
+        Files.write(Path.of(args[3]).resolveSibling("rx-frames"), rxFrames(frameTask, restore),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+        Files.write(Path.of(args[3]).resolveSibling("rx-demod-setup"), rxDemodSetup(frameTask, restore),
             java.nio.file.StandardOpenOption.CREATE_NEW);
         var timerInit = compileTimerInit();
         var tick = compileTick();
@@ -5413,8 +5416,9 @@ public class C674xProbe extends GhidraScript {
 
     private static final int PROCESS = 0x11804a84, SCOPE_CHECK = 0x1180e08c, DVS_CHECK = 0x1180af30;
     private static final int FRAME_READY = 0x11825c9c, DEMOD = 0x11813460, DEMOD_LINK = 0x11804b16;
-    private static final Set<Integer> DEMOD_CALLS = Set.of(0x11815760, 0x11815784, 0x118101a0,
-        0x11810270, 0x11815600, 0x1181562c);
+    private static final int AM_INIT = 0x11815600, FM_INIT = 0x118101a0, SSB_INIT = 0x11815760;
+    private static final int AM_RUN = 0x1181562c, FM_RUN = 0x11810270, SSB_RUN = 0x11815784;
+    private static final Set<Integer> DEMOD_CALLS = Set.of(SSB_INIT, SSB_RUN, FM_INIT, FM_RUN, AM_INIT, AM_RUN);
     private static final Set<Integer> SSB_CONTINUATIONS = Set.of(0x118134ee, 0x1181352e,
         0x1181356e, 0x11813636, 0x11813676);
 
@@ -5559,10 +5563,11 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private byte[] rxFrames(C6000PipelineCompiler.Result restore) throws Exception {
+    private byte[] rxFrames(C6000PipelineCompiler.Result frameTask, C6000PipelineCompiler.Result restore)
+            throws Exception {
         var init = compileLeaf(0x11813440, 0x11813450);
         var body = new AddressSet(toAddr(DEMOD), toAddr(0x118136c7));
-        var runs = new FrameRuns(compileFrameTask(), restore, compileDispatch(DEMOD, body, DEMOD_CALLS));
+        var runs = new FrameRuns(frameTask, restore, compileDispatch(DEMOD, body, DEMOD_CALLS));
         var result = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             for (int slot : new int[]{0x0032, 0xab57}) {
@@ -5589,6 +5594,117 @@ public class C674xProbe extends GhidraScript {
                         trial.inputs(1, 0, 0, 0, 0, 1, mode);
                         trial.cache(cache[0], cache[1]);
                         trial.process(runs);
+                        trial.events.writeTo(result);
+                    }
+                }
+            }
+        }
+        return result.toByteArray();
+    }
+
+    private static final Map<Integer, Integer> DEMOD_INITS = Map.of(
+        AM_INIT, AM_RUN, FM_INIT, FM_RUN, SSB_INIT, SSB_RUN);
+    // Guard all three histories and near-data fields even when only one mode is active.
+    private static final int[][] DEMOD_WINDOWS = {{0x118325f8, 288}, {0x11833160, 112}, {0x118333b0, 40},
+        {0x11835e18, 36}, {0x11835e68, 16}, {0x11835ed8, 16}};
+
+    private C6000PipelineCompiler.Result compileDemodSetup() throws Exception {
+        var body = new AddressSet(toAddr(DEMOD), toAddr(0x118136c7));
+        var memory = currentProgram.getMemory();
+        var saved = new java.util.HashMap<Address, Integer>();
+        try {
+            // Keep each initializer and its return in the caller's schedule. The first
+            // full word of each sample routine closes the graph only. Unlike compileDispatch,
+            // preserve the compact header shared with the end of the initializer.
+            for (var init : DEMOD_INITS.entrySet()) {
+                var at = toAddr(init.getValue());
+                body.add(toAddr(init.getKey()), at.add(3));
+                saved.put(at, memory.getInt(at));
+                memory.setInt(at, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+            }
+            return compileRoutine(DEMOD, body);
+        } finally {
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private class DemodTrial extends FrameTrial {
+        DemodTrial(int seed, int slot) {
+            super(initialState(seed, new AddressSet()), slot);
+            for (var window : DEMOD_WINDOWS) {
+                var poison = new byte[window[1]];
+                for (int i = 0; i < poison.length; i++) poison[i] = (byte)(0x80 | ((window[0] + i) ^ seed));
+                ram.setVar(toAddr(window[0]), poison.length, false, poison);
+            }
+            snapshot();
+        }
+
+        void snapshot() {
+            for (var window : DEMOD_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+        }
+
+        @Override
+        void demod(C6000PipelineCompiler.Result run) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int sample = 0, resume = 0, idle = 0;
+            for (int i = 0; !frame.isFinished() && i < 5000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                // Return-delay cycles carry the adjacent sample PC, not a new call.
+                if (pc == sample && idle > 0) {
+                    idle--;
+                } else if (pc == resume && resume != 0) {
+                    if (idle != 0) throw new IllegalStateException("Short demod return delay");
+                    boundary(pc, "B3", "B15");
+                    if (sample == SSB_RUN) return; // Caller starts reading samples here.
+                    resume = 0;
+                } else if (DEMOD_CALLS.contains(pc)) {
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                    if (pc == sample && resume == 0) return; // Never issue a sample stub.
+                    if (sample != 0 || !DEMOD_INITS.containsKey(pc)) throw new IllegalStateException("Bad demod call");
+                    sample = DEMOD_INITS.get(pc);
+                    resume = ram.inspectInt(currentProgram.getRegister("B3").getAddress());
+                    idle = sample == FM_RUN ? 5 : sample == SSB_RUN ? 3 : 0;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing demod return");
+        }
+    }
+
+    private byte[] rxDemodSetup(C6000PipelineCompiler.Result frameTask, C6000PipelineCompiler.Result restore)
+            throws Exception {
+        var runs = new FrameRuns(frameTask, restore, compileDemodSetup());
+        var leaves = Map.of(AM_INIT, compileLeaf(AM_INIT, AM_RUN), FM_INIT, compileLeaf(FM_INIT, FM_RUN),
+            SSB_INIT, compileLeaf(SSB_INIT, SSB_RUN));
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int slot : new int[]{0x0032, 0xab57}) {
+                for (int mode = 0; mode <= 10; mode++) {
+                    for (int narrow : mode == 6 ? new int[]{0, 1, 2, 0x100, 0x8000, 0xffff} : new int[]{0}) {
+                        var trial = new DemodTrial(seed, slot);
+                        trial.inputs(1, 0, 0, 0, 0, 1, mode);
+                        trial.cache(mode ^ 1, 0x8000);
+                        trial.ram.setShort(toAddr(0x11832092), (short)narrow);
+                        trial.process(runs);
+                        trial.snapshot();
+                        trial.events.writeTo(result);
+                        result.writeBytes(trial.ram.inspectConcrete(toAddr(0x11835ec8), 4));
+                    }
+                }
+                // Attribute pending stores without a caller. For SSB also supply
+                // full-width A4 controls which the dispatcher never produces.
+                for (int init : new int[]{AM_INIT, FM_INIT, SSB_INIT}) {
+                    int[] args = init == SSB_INIT ? new int[]{0, 1, 2, 0x100, 0x8000, 0x10000, Integer.MIN_VALUE, -1}
+                        : new int[]{0x11826aa0};
+                    for (int arg : args) {
+                        var trial = new DemodTrial(seed, slot);
+                        trial.ram.setShort(toAddr(0x11832092), (short)0x100);
+                        trial.ram.setInt(currentProgram.getRegister("A4").getAddress(), arg);
+                        trial.boundary(init, "B3", "B15", "A4");
+                        runRoutine(leaves.get(init), trial.ram, trial, 0);
+                        trial.boundary(RETURN, "B3", "B15");
+                        trial.snapshot();
                         trial.events.writeTo(result);
                     }
                 }

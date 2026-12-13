@@ -1031,7 +1031,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - `dsp_nb_run` (`0x11808860` → `dsp_nb_update` `0x11808308` + `dsp_nb_process` `0x11808500`; init `dsp_nb_init` `0x11808a34` / `dsp_nb_history_init` `0x11808ba0`): IF impulse noise blanker.
    - `dsp_rx_if_filter_run` (`0x118037ec` → `dsp_rx_if_filter_apply` `0x118032d8` → `dsp_rx_if_filter_biquad_cascade` `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
-   - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the AM envelope/quadrature demodulator (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the FM quadrature I/Q + `atan2` phase discriminator (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, selecting wide `2.4x` vs. narrow `4.8x` gain from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA 4-phase product demodulator (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
+   - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the AM envelope/quadrature demodulator (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the FM quadrature I/Q + `atan2` phase discriminator (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA 4-phase product demodulator (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
      1. **CW zero-beat FFT** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`, busy flag `dsp_cw_zerobeat_busy` `0x11835e0a`): runs in CW-L (`2`) and CW-U (`7`), comparing peak audio tone against `dsp_reg_cw_pitch` (`0x42`) and updating `dsp_reg_a2_status` (`0x11832050`, polled by MAIN via `0xa2`).
      2. **FM baseband & CTCSS** (`dsp_fm_af_process` `0x11810510` → `dsp_ctcss_tap_run` `0x1180ffa0` → `dsp_ctcss_detect` `0x1180fca4`): runs in FM (`6`), decimating 1024 sub-audible samples for FFT-based 50-tone EIA CTCSS detection (`dsp_reg_ctcss_tone` `0x44` → `dsp_reg_ctcss_status` `0x11832052`, slot `0x23`) and applying FM de-emphasis / 300 Hz HPF biquads.
@@ -1836,6 +1836,53 @@ both the cache decision and target. In contrast, replacing `0x0032` with
 `0xab57` at [slot `0x52`](#what-reads-slot-0x52) changes none of the checked
 accesses or decisions. Neither byte was read or written in these windows;
 this says nothing about the paths beyond the stops.
+
+### Executing RX demodulator setup
+
+**Setup does not clear the dirty flag.** In 64 more entries through the
+[frame gate](#executing-the-rx-frame-handoff), the supplied mode differs
+from the cache by one bit and dirty starts at `0x8000`. The dispatcher
+stores `0x8001`. That value survives the initializer and is still present
+at each stop below. A later clear is outside the check.
+
+| Mode | Initializer | Return link (B3) | Stop before sample processing |
+| --- | --- | --- | --- |
+| 5 | AM `0x11815600` | `0x118135f0` | `0x1181562c`, B3 = `0x118135f8` |
+| 6 | FM `0x118101a0` | `0x118135ac` | `0x11810270`, B3 = `0x118135b4` |
+| 0, 3, 4 / 7 | SSB `0x11815760`, A4 = 1 | `0x11813636` / `0x1181356e` | At that return, before the caller reads samples |
+| 1, 8, 9 / 2 / 10 (control) | SSB, A4 = 0 | `0x1181352e` / `0x11813676` / `0x118134ee` | At that return |
+
+**AM:** Only the doubleword at `0x118333b8 + 16` has cleared when the
+caller resumes. Three pending stores then clear the doubleword at +0,
+the halfword at `0x11835e6e` and the doubleword at +8. Running the
+initializer alone with two idle advances gives the same four stores.
+
+**FM:** All 208 bytes at `0x11832600` clear, through the doubleword at
+`0x118326c8`. But the delay index store at `0x11835e20` is only **two
+bytes**. The next halfword retains its input. The first two stores clear
+previous Q and DC (`0x11835e28`, `0x11835e30`); previous I (`0x11835e24`)
+gets binary32 1.0 after the first two history doublewords. With eight
+doublewords left to clear, setup reads the `0x43` halfword at `0x11832092`
+and writes a binary32 scale to `0x11835e2c`: 2.4 for zero, 4.8 for 1,
+2, `0x0100`, `0x8000` or `0xffff`. This checks stored values, not deviation.
+
+**SSB:** Both caller polarities clear **60 of 64 bytes** at `0x11833168`:
+seven consecutive doublewords, then a word at +56. Neither the last word
+nor the phase halfword at `0x11835edc` is read or written. Isolated A4
+inputs 0, 1, 2, `0x100`, `0x8000`, `0x10000`, `0x80000000` and `0xffffffff`
+produce the same RAM accesses. There is no observable sideband choice or
+argument width in this reset. Phase stepping in the run body remains static.
+
+The [stock probe](../tests/ghidra/C674xProbe.java) keeps the dispatcher
+and initializers in one schedule. Five FM and three SSB return-delay
+cycles carry the adjacent sample PC, not a sample call. No graph-closing
+stub issues. AM and FM reach their sample entries with A4 = `0x11826aa0`
+and B4 = `0x118270a0`. The [model](../tools/dsp_rx_demod_model.py) checks
+ordered accesses, links and guarded RAM before and after all 64 linked
+and 40 isolated calls. Both register seeds start with nonzero histories.
+Unlike `0x43`, changing [slot `0x52`](#what-reads-slot-0x52) from `0x0032`
+to `0xab57` changes nothing checked; neither byte is accessed in these
+windows. No demodulated samples, timing or hardware behavior were tested.
 
 ### Following DVS repeats from INT5 to UART0
 

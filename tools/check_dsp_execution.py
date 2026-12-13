@@ -1,4 +1,4 @@
-"""Check isolated C674x startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache and frame dispatch, TX processor and compression, EQ, gain math and software division.
+"""Check isolated C674x startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch and demodulator setup, TX processor and compression, EQ, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -27,6 +27,7 @@ from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
+from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_frame_model import check_rx_frames
 from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_soft_division_model import check_soft_division
@@ -466,6 +467,7 @@ def check(image, *, full_spi=False):
         uart_startup = work / "uart-startup"
         startup_interrupts = work / "startup-interrupts"
         rx_frames = work / "rx-frames"
+        rx_demod_setup = work / "rx-demod-setup"
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -585,6 +587,7 @@ def check(image, *, full_spi=False):
             uart_startup,
             startup_interrupts,
             rx_frames,
+            rx_demod_setup,
             timers,
             meters,
             spi,
@@ -641,6 +644,7 @@ def check(image, *, full_spi=False):
         check_uart_startup(uart_startup.read_bytes())
         check_startup_interrupts(startup_interrupts.read_bytes())
         check_rx_frames(rx_frames.read_bytes())
+        check_rx_demod_setup(rx_demod_setup.read_bytes())
         check_timers(timers.read_bytes())
         check_meters(meters.read_bytes())
         check_spi(spi.read_bytes(), full=full_spi)
@@ -710,6 +714,10 @@ def main():
     )
     print(
         "DSP 02-05 0x11804a84/0x11813440/0x11813460: 256 frame gates and 224 RX dispatch prefixes match "
+        "(2 seeds, paired slot 0x52 values)"
+    )
+    print(
+        "DSP 02-05 0x11815600/0x118101a0/0x11815760: 64 linked and 40 isolated RX demod setups match "
         "(2 seeds, paired slot 0x52 values)"
     )
     print(
