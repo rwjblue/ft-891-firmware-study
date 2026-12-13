@@ -16,6 +16,10 @@ The 42-byte MAIN addition (`RM8` CAT meter-read / operating-message voltage hook
 
 ## Evidence summary
 
+The [community mod on a paired radio](../bench-2026-12-12.md) showed a
+voltage consistent with the supply meter. This was a visual comparison,
+not a calibration or a hardware test of the separate study package below.
+
 | What ran | What was established | What was **not** established |
 | --- | --- | --- |
 | Reference and study voltmeter builds (`stock-binary` / link check) | Both links produce the same published MAIN and PANEL regions; the study's freshly linked bytes go into the package. On private stock inputs, both decoded images and finished `.SFL` wrappers matched the expected SHA-256s below. | No physical updater acceptance, on-radio display reading, voltage accuracy, or recovery test. Most of both images is still Yaesu stock firmware. |

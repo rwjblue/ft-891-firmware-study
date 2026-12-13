@@ -857,7 +857,8 @@ const BUILD_CODE_NOTE = "A code selects mods, not exact files. Rebuilding an old
 
 const EVIDENCE_GROUPS = [
   ["bench", "Radio tested upstream", "radioTested"],
-  ["partial", "Partial radio tests (simulator tested)", "partial"],
+  ["partial", "Partial radio tests (matching files)", "partial"],
+  ["reported", "Radio reports (exact files unconfirmed)", "reported"],
   ["issue", "Known or suspected radio issues", "issues"],
   ["cpu", "Simulator tested only", "simTested"],
   ["untested", "Untested mods", "untested"],
@@ -1369,7 +1370,7 @@ function initFlashUi() {
         if (item.status !== "bench" && item.statusLabel) {
           const badge = document.createElement("span");
           badge.className =
-            ["cpu", "partial"].includes(item.status)
+            ["cpu", "partial", "reported"].includes(item.status)
               ? "flash-badge flash-badge-lab flash-mod-status-pill"
               : "flash-badge flash-badge-untested flash-mod-status-pill";
           badge.textContent = item.statusLabel;
@@ -1758,7 +1759,7 @@ function initFlashUi() {
     $("build-code-label").textContent = !hasModsOrCustom
       ? state.queryError || "Stock firmware · no build code added"
       : patchesMain
-        ? "Build code: Menu 18-01 MAIN · Power-on Version Info · CAT VS; (simulator tested)"
+        ? "Build code: Menu 18-01 MAIN (seen in one paired trial) · Power-on Version Info and CAT VS; (simulator tested)"
         : "Selection code only. No patched MAIN selected.";
     try {
       if (activeIds.length === 0 && !hasCustom) {

@@ -42,11 +42,20 @@
     selection(recommended);
     check($("[data-filter=all]").getAttribute("aria-selected") === "true", "still browsing");
     check($("#pack-dock-boards").textContent === "Affects MAIN + PANEL", "boards");
+    for (const id of recommended) {
+      const card = $("#mod-" + id);
+      const reported = !["idle-multi", "data-wide-default"].includes(id);
+      check(card.textContent.includes("0CC-000QC7") === reported, "radio report: " + id);
+    }
     for (const id of ["quickdial_fine", "idle-multi", "profiles"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === (id !== "profiles"), "badge: " + id);
-      if (id === "idle-multi") check(badges.includes("Simulator tested"), "MULTI evidence");
+      if (id === "quickdial_fine") check(badges.includes("Radio report") && $("#modal-mod-preview").textContent.includes("500 kHz"), "menu only");
+      if (id === "idle-multi") {
+        check(badges.includes("Simulator tested"), "MULTI evidence");
+        check($("#modal-mod-gesture").textContent.includes("CW speed"), "programmable speed");
+      }
       $("#btn-modal-close").click();
     }
     await load($("#pack-dock-flash").href, ".flash-mod-checkbox:checked");

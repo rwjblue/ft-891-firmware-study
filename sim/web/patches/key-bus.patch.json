@@ -2,7 +2,7 @@
   "id": "key-bus",
   "name": "FT-891 Shared 32-Key Dispatch Bus & [F]-Shift Preview",
   "version": "0.3",
-  "note": "Base hook bus for MAIN 01-10 that wraps the 4 stock key_dispatch_hook call sites plus the tail soft-key formatter (0x022f62), exposing erased (0xFF) handler pointer tables at 0x40000..0x402af (press, short_release, long_hold, multi_press, [F]-chord, 8-slot [F]-Shift preview, and 4-slot modal_key interceptor). Extends normal-screen [F] Menu long-hold from 1.0 s to 2.0 s, triggers live Shift-layer preview after 250 ms, and quietly cancels preview on release between 250 ms and 2.0 s without opening F-LIST. Uses 1 B RAM (0xFF9016) and 0 B FRAM. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "note": "Base hook bus for MAIN 01-10 that wraps the 4 stock key_dispatch_hook call sites plus the tail soft-key formatter (0x022f62), exposing erased (0xFF) handler pointer tables at 0x40000..0x402af (press, short_release, long_hold, multi_press, [F]-chord, 8-slot [F]-Shift preview, and 4-slot modal_key interceptor). Extends normal-screen [F] Menu long-hold from 1.0 s to 2.0 s, triggers live Shift-layer preview after 250 ms, and quietly cancels preview on release between 250 ms and 2.0 s without opening F-LIST. Uses 1 B RAM (0xFF9016) and 0 B FRAM. Simulator-tested; on one FT-891, Shift shortcuts worked (0CC-000QC7, exact files unknown; see docs/bench-2026-12-12.md).",
   "allocations": {
     "main_ram": [
       {

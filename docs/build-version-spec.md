@@ -6,7 +6,11 @@ every new patched MAIN image, including custom builds. Look in Menu
 Stock restores stay byte-for-byte stock. A PANEL or DSP patch alone never
 adds a MAIN write, even when the whole stock ZIP is loaded.
 
-Open the [Version Decoder](https://ft891.n1rwj.com/decoder.html?code=0CC-000QW3)
+On the [paired radio](bench-2026-12-12.md), Menu `18-01 MAIN` showed
+`0CC-000QC7` without a suffix. Neither power-on Version Info nor CAT `VS;`
+was checked in that trial. The code identifies a recipe, not installed files.
+
+Open the [Version Decoder](https://ft891.n1rwj.com/decoder.html?code=0CC-000QC7)
 to look up a code and see what’s changed. After decoding or a read-only CAT
 check, copy the address bar. Only the normalized code (including an optional
 `%2BSSSS` suffix) and known `main`, `panel` and `dsp` labels travel with the

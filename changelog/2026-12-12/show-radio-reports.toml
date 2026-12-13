@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The site distinguishes reports from a paired MAIN and PANEL installation from tests of exact patch files."
+mods = []

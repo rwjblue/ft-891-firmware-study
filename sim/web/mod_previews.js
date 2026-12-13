@@ -8,7 +8,7 @@
  */
 
 import { PATCH_BY_ID, canonicalOrderPatchIds, catalogChoices } from "./catalog.js";
-import { patchEvidence } from "./patch_evidence.js";
+import { operatorEvidence } from "./patch_evidence.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -215,7 +215,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
   },
   "idle-multi": {
     caption:
-      "In simulated RX, idle MULTI adjusts enabled WIDTH. Check MLT: before turning. [F]+turn replaces the preview with the Menu name above the saved value for 16-01 HF SSB PWR by default (SSB only — does not follow current mode; HF AM is 16-02, HF CW/RTTY/DATA/FM is 16-03). Both dials are rebindable.",
+      "In this example, [F] + turn adjusts 16-01 HF SSB PWR. It saves on the first click, even in other modes. Bind CW SPEED instead and look for MLT:SPD. Binding a function doesn’t turn it on.",
     stock: {
       topLeft: "USB  VFO-A",
       topRight: "IDLE",
@@ -999,7 +999,7 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
     {
       group: "Controls & Shortcuts",
       key: "Turn MULTI (idle RX)",
-      desc: "Enable WIDTH first. Stock focus wins, including WDH/DNR/MON on page 2. Rebind: hold MULTI ~1 s on an adjustable item.",
+      desc: "Defaults to WIDTH. Stock focus wins, including WDH/DNR/MON on page 2. Hold MULTI ~1 s on an adjustable F-LIST or editable Menu item to rebind. Enable the function first, e.g. SPEED (SPD) for CW. Both dials defer to stock on TX.",
     },
     {
       group: "Controls & Shortcuts",
@@ -1098,7 +1098,7 @@ export function buildOperatorCheatSheet(modIds, patchMetas = null) {
   const observations = [];
   for (const id of ordered) {
     const mod = PATCH_BY_ID[id];
-    const result = patchMetas ? patchEvidence(id, patchMetas[id]?.sha256) : mod;
+    const result = patchMetas ? operatorEvidence(id, patchMetas[id]?.sha256) : mod;
     // Keep independent restrictions (e.g. Quick Tune) even without a receipt.
     const warning = result.hardwareWarning || (mod.status !== "issue" && mod.hardwareWarning);
     if (warning) warnings.push({ modId: id, modName: mod.shortName, text: warning });

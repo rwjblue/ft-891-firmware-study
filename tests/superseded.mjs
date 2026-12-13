@@ -20,7 +20,7 @@ assert.deepEqual(catalogChoices(new Set([old])), PATCH_CATALOG);
 assert.equal(PATCH_BY_ID[old].supersededBy, current);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[current], new Set()), []);
 assert.deepEqual(visibleConflicts(PATCH_BY_ID[current], new Set([old])), [old]);
-assert.deepEqual([PATCH_BY_ID[old].status, PATCH_BY_ID[current].status], ["bench", "partial"]);
+assert.deepEqual([PATCH_BY_ID[old].status, PATCH_BY_ID[current].status], ["bench", "reported"]);
 assert.match(formatCheatSheetText([old]).replace(/\s+/g, " "), /SSB IF SHIFT.*Superseded by Per-Band Filters/);
 assert.match(formatCheatSheetText([current]).replace(/\s+/g, " "), /XIT.*stock MAIN.*Service Alignment/);
 assert.ok(ACTIVE_PRESETS.every(p => !p.patchIds.includes(old)));

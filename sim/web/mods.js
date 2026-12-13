@@ -520,7 +520,7 @@ function initModsPage() {
     badges.replaceChildren();
     const stBadge = document.createElement("span");
     stBadge.className = `status-badge ${
-      p.status === "bench" ? "badge-bench" : ["cpu", "partial"].includes(p.status) ? "badge-cpu" : "badge-untested"
+      p.status === "bench" ? "badge-bench" : ["cpu", "partial", "reported"].includes(p.status) ? "badge-cpu" : "badge-untested"
     }`;
     stBadge.textContent = p.statusLabel;
     badges.appendChild(stBadge);

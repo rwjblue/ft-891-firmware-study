@@ -6,7 +6,7 @@ This playbook gives a staged, lowest-risk-first sequence for breaking `bench = 0
 
 ---
 
-**First [MAIN-only observations](bench-2026-12-12.md) (2026-12-12):** four partial checks, a suspected MULTI issue and a BAND regression on the original file. No complete patch card, verified recovery or stock map promotion.
+**[December 12 radio tests](bench-2026-12-12.md):** After the MAIN-only trial, a paired MAIN + PANEL install showed both meters, programmable shortcuts, MODE SELECT and CW WIDTH recall. These are partial observations, not completed cards, recovery tests or stock map evidence.
 
 ## Bench setup checklist
 
@@ -137,11 +137,11 @@ Only after hardening and simulator abort tests, use `key-bus` and `atas-tune` wi
 
 ## Stage 3 — Promoting `bench` evidence back into the repos
 
-After a bench session, turn observations into durable, honest repo updates (tracked in [#102](https://github.com/rwjblue/ft-891-firmware-study/issues/102)):
+After a bench session, record observations separately from [stock map promotions](https://github.com/rwjblue/ft-891-firmware-study/issues/220):
 
 1. **Promote `data/map/` rows to `bench`:** For symbols directly observed on physical hardware (e.g., CW WIDTH behavior, key timings, `VDD` ADC channel, `0x20` wire/LCD slots, FRAM persistence), change their evidence column from `stock-binary` or `cpu` to `bench` in `data/map/<BOARD>-<VERSION>/*.tsv` and record the concise bench observation in the row note and relevant `docs/studies/*.md` page.
 2. **Reconcile simulator deltas:** If real-radio splash time, `[F]` hold thresholds, ADC scaling, or LCD contrast/redraw behavior differs from `sim/core/ft891_board.c`, file or land a calibration fix with a unit test.
 3. **Update `docs/status.md` and `sim/web/catalog.js`:**
    - Read `mise run study progress`, update the live evidence table in `docs/status.md` and run `mise run check`. The report does not edit Markdown.
-   - Record partial checks and problems separately from a complete card. Pin the raw patch JSON SHA-256 in [the catalog](../sim/web/catalog.js); [test records](../sim/web/patch_evidence.js) match both ID and digest. A new artifact starts untested. Do not copy observations or upstream results to it.
+   - Record partial checks and problems separately from a complete card. Pin the raw patch JSON SHA-256 in [the catalog](../sim/web/catalog.js); [test records](../sim/web/patch_evidence.js) match both ID and digest. A new artifact starts untested. Do not copy observations or upstream results to it. Without a matching receipt, report only the observed behavior and recipe, never a file-level pass.
    - Only after the exact patch passes its full card, update its README, record the full result separately from upstream reports and consider an upstream PR to [`fventuri/891flash`](https://github.com/fventuri/891flash).

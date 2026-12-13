@@ -145,7 +145,7 @@ import {
   buildOperatorCheatSheet,
   formatCheatSheetText,
 } from "./mod_previews.js";
-import { patchEvidence } from "./patch_evidence.js";
+import { operatorEvidence, patchEvidence } from "./patch_evidence.js";
 import { MODS_RECOMMENDED_IDS, parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
 import {
   WALKTHROUGH_CHAPTERS,
@@ -654,7 +654,8 @@ async function testCatalogAndBundledPatches() {
   assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
   assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
-  assert.equal(band.status, "cpu");
+  assert.equal(band.status, "reported");
+  assert.match(band.radioNote, /holding BAND opened MODE SELECT/);
   assert.match(band.gesture, /main dial/);
   assert.match(FLASH_891_REF, /^[0-9a-f]{40}$/);
   assert.equal(band.source.url, `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches/ft891_bandupdown.patch.json`);
@@ -1728,19 +1729,35 @@ async function testFlashUiGateAndHelpers() {
   const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
-  assert.ok(cpuGroup.items.some((m) => m.id === "dual-tx-meter"));
-  const partialIds = ["key-bus", "band-filters"];
-  const simulated = ["menu-favorites", "idle-multi", "softkey-pages"];
+  const reported = ["bandupdown", "quickdial_fine", "key-bus", "menu-favorites", "dual-tx-meter", "band-filters", "softkey-pages"];
+  const simulated = ["idle-multi", "quick-tune"];
+  const voltmeter = benchGroup.items.find((m) => m.id === "voltmeter");
+  assert.match(voltmeter.radioNote, /supply meter.*calibration/);
+  assert.match(patchEvidence(voltmeter.id, voltmeter.source.sha256).radioNote, /0CC-000QW3.*no meter test/);
+  const originalMeters = patchEvidence("dual-tx-meter", "b2491b803a1636cd72db757fc6860ee97c1d9fe76c15c78e83680c6afdbe7164");
+  assert.match(originalMeters.radioNote, /0CC-000QW3.*no PANEL or transmit test/);
+  const current = evidenceGroups.find((g) => g.id === "reported").items;
+  assert.deepEqual(current.map((m) => m.id), reported);
+  for (const mod of current) {
+    assert.equal(mod.statusLabel, "Radio report");
+    assert.match(mod.radioNote, /0CC-000QC7 .*files unconfirmed/);
+    assert.equal(patchEvidence(mod.id, mod.source.sha256).status, "cpu");
+  }
+  const metas = Object.fromEntries(current.map((m) => [m.id, { sha256: m.source.sha256 }]));
+  const manifest = buildArtifactManifest({ modIds: reported, patchMetas: metas });
+  assert.deepEqual(manifest.mods.map((m) => m.status), reported.map(() => "cpu"));
+  assert.deepEqual(buildOperatorCheatSheet(reported, metas).observations.map((m) => m.id), reported);
   const oldFavorites = patchEvidence("menu-favorites", "8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff");
   assert.equal(patchEvidence("menu-favorites", "0ea07b82dd8f23f90e369557e2adea2c699315eaa2c3660cb5965861b005c977").status, "cpu");
   assert.equal(patchEvidence("menu-favorites", "150d3851c9e6c37866bc3a84c4565203e133d218eefe8db622f2822a375127e8").status, "cpu");
   assert.equal(oldFavorites.status, "partial");
   assert.match(oldFavorites.radioNote, /8b090ed6.*highlighted row/);
-  const selections = [...partialIds, ...simulated];
+  const selections = [...reported, ...simulated];
   const observed = classifySelectedMods(selections);
-  assert.deepEqual(observed.partial.map((m) => m.id), partialIds);
+  assert.deepEqual(observed.reported, current);
+  assert.equal(observed.partial.length, 0);
   assert.deepEqual(observed.simTested.map((m) => m.id), simulated);
-  assert.equal(observed.labMods.length, 5);
+  assert.equal(observed.labMods.length, selections.length);
   assert.equal(observed.radioTested.length + observed.issues.length + observed.untested.length, 0);
   assert.equal(patchEvidence("softkey-pages", "c760dbd955f89ff3973770a1cd909192dd0c899225fa399b28570f92bb023765").status, "cpu");
   const originalPages = patchEvidence("softkey-pages", "7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10");
@@ -1762,8 +1779,8 @@ async function testFlashUiGateAndHelpers() {
   assert.deepEqual(printed.observations.map((m) => m.id), ["key-bus"]);
   assert.deepEqual(printed.warnings.map((w) => w.modId), ["quick-tune"]);
   assert.doesNotMatch(formatCheatSheetText(["bandupdown"]), /885aa0c5|Known issue|#73/);
-  assert.ok(observed.partial.every((m) => m.statusLabel === "Partial radio test"));
-  assert.deepEqual(evidenceGroups.find((g) => g.id === "partial").items, observed.partial);
+  assert.equal(oldFavorites.statusLabel, "Partial radio test");
+  assert.match(printed.observations[0].radioNote, /MAIN 0CC-000QW3/);
   assert.ok(!evidenceGroups.some((g) => g.id === "issue"));
   assert.equal(evidenceGroups.flatMap((g) => g.items).length, PATCH_CATALOG.length);
   assert.equal(groupFlashModsByEvidence([{ id: "new", status: "unknown" }])[0].id, "untested");
@@ -1771,14 +1788,17 @@ async function testFlashUiGateAndHelpers() {
     assert.match(mod.source.sha256, /^[a-f0-9]{64}$/);
     assert.deepEqual(patchEvidence(mod.id, "0".repeat(64)), { status: "untested", statusLabel: "Untested" });
     assert.equal(patchEvidence("another-mod", mod.source.sha256).status, "untested");
+    assert.deepEqual(operatorEvidence(mod.id, "0".repeat(64)), { status: "untested", statusLabel: "Untested" });
   }
-  assert.deepEqual(buildOperatorCheatSheet(selections).observations.map((m) => m.id), partialIds);
+  assert.deepEqual(buildOperatorCheatSheet(selections).observations.map((m) => m.id), reported);
   const sheet = formatCheatSheetText(selections).replace(/\s+/g, " ");
   assert.doesNotMatch(sheet, /5e7769b3|value changes unknown|7e9b167f|double beep/);
   assert.match(sheet, /P1\/P2.*current page.*PG2\/PG1/);
   assert.match(sheet, /Check MLT: before turning/);
-  assert.match(sheet, /20 m and 40 m recalled separate DNR and WIDTH/);
-  assert.match(sheet, /Partial radio test/);
+  assert.match(sheet, /300 Hz again after switching to SSB and back/);
+  assert.match(sheet, /Menu 14-01 offered 1, 5, 10, 50, 100 and 500 kHz/);
+  assert.match(sheet, /Radio report/);
+  assert.match(sheet, /SPEED .*Both dials defer to stock on TX/);
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
   assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
 
@@ -2636,7 +2656,7 @@ async function testZipWriterAndBundle() {
   assert.equal(manifest.mods.length, 2);
   assert.equal(manifest.mods[0].patchSha256, "aaaaaaaaaaaaaaaa");
   assert.deepEqual(manifest.mods.map((m) => m.status), ["untested", "untested"]);
-  assert.doesNotMatch(entries.find((e) => e.name === "CHEAT_SHEET.txt").data, /Radio tested upstream|0CC-000QW3/);
+  assert.doesNotMatch(entries.find((e) => e.name === "CHEAT_SHEET.txt").data, /Radio tested upstream|0CC-000QW3|0CC-000QC7/);
   assert.equal(manifest.customPatches.length, 2);
   assert.deepEqual(manifest.radioBackup.files, [
     "backup/ft891-fram-pass1-20261211-deadbeef.bin",

@@ -26,4 +26,4 @@ This study documents and differentially verifies **11,718 bytes** of stock **MAI
 - **Host C model:** [`c/menu_items.h`](../../c/menu_items.h), [`c/menu_items.c`](../../c/menu_items.c), [`tests/menu_items_test.c`](../../tests/menu_items_test.c) (`mise run test-c`).
 - **H8SX differential suite:** [`tests/h8/menu_items/README.md`](../../tests/h8/menu_items/README.md), [`ft891study/menuitemssim.py`](../../ft891study/menuitemssim.py) — **1,224** vectors matched bit-for-bit against stock `AH065_M_V0110.bin` in `h8sx_elf_run`.
 - **Offline CI coverage:** [`tests/test_menu_items_sim.py`](../../tests/test_menu_items_sim.py) (`mise run check`).
-- **Hardware status:** `bench = 0` (simulated only).
+- **[Patched radio](../bench-2026-12-12.md):** The operator adjusted HF power and SSB BFO with favorites. That checks the controls, not RF output or every power setting. The model above was tested in simulation.

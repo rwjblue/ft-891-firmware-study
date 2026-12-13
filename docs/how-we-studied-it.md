@@ -106,8 +106,10 @@ sets up a filter on 40 meters, switches to 20 meters and comes back. On
 
 On [one patched FT-891](bench-2026-12-12.md), the operator saw each CW
 band recall its own DNR and WIDTH settings on 20 and 40 meters, even
-after a restart. That checks the settings, not the audio passband or
-what stock firmware does when you change modes on the same band.
+after a restart. In a later test with both MAIN and PANEL patched, CW
+showed 300 Hz, SSB showed WIDTH off, and CW showed 300 Hz again on the
+same band. This checks the display, not the audio passband or how an
+unmodified radio handles the same mode change.
 
 Skipping that reset can also restore a transmit frequency offset. Service
 alignment depends on the reset, too. Before testing a change on a radio,

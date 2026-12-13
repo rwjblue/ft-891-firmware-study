@@ -30,7 +30,7 @@ Examples of what we can check include [CW WIDTH](docs/studies/cw-width.md),
 the [voltmeter renderer](docs/studies/voltmeter-c.md) and the
 [PANEL startup display](docs/studies/panel-splash.md). Naming a function,
 executing a test and observing hardware are [different kinds of evidence](docs/status.md).
-See [what the operator observed on one MAIN build](docs/bench-2026-12-12.md).
+See the [MAIN-only and paired MAIN + PANEL radio tests](docs/bench-2026-12-12.md), including both meters, shortcuts and CW WIDTH.
 
 Have a Menu `18-01 MAIN` code? Open the [Version Decoder](https://ft891.n1rwj.com/decoder.html)
 to see the recipe and what’s changed. Share the address bar after entering

@@ -376,7 +376,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           const notes = [];
           if (hasMenuFav) notes.push("With a power favorite open on RX, turn to save each change. Push to dismiss, or wait about 3 seconds.");
           if (hasIdleMulti) {
-            notes.push("An idle turn adjusts IF Width when enabled. Stock focus wins. Check MLT: before turning: [F]+turn saves HF SSB power by default, even before the preview appears. Look for the value below the Menu name.");
+            notes.push("Both RX dials are programmable, including CW SPEED (SPD). An idle turn defaults to IF Width when enabled. Stock focus wins. Check MLT: before turning: [F]+turn saves HF SSB power by default, even before the preview appears. Look for the value below the Menu name.");
             const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }

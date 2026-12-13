@@ -8,7 +8,7 @@
  * bundled under ./patches/.
  */
 
-import { patchEvidence } from "./patch_evidence.js";
+import { operatorEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
 export const FLASH_891_REF = "76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a";
@@ -64,7 +64,7 @@ export const PATCH_CATALOG = Object.freeze([
     footprint: "Main · One-press band stepping",
     summary: "Tap [BAND/MODE] to step up, or hold [FAST] and tap it to step down. Hold [BAND/MODE] alone for MODE SELECT.",
     stock: "Tap [BAND/MODE] and turn the main dial to choose a band. Hold the key to choose a mode.",
-    solution: "Version 1.1 restores the stock long press. Both band shortcuts are disabled while transmitting. This revision has not been tested on a radio.",
+    solution: "Version 1.1 restores the stock long press. Both band shortcuts are disabled while transmitting.",
     gesture: "Hold [BAND/MODE] for about a second. Release without changing bands, then turn the main dial to select a mode.",
     demoId: "band-up",
     source: {
@@ -236,7 +236,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/key-bus.patch.json",
-      sha256: "a2835f34e5a8e35e44fe95a21e16d8955b5ce9955da316858a47cead4e3602f6",
+      sha256: "fd7bb1a4a6a37c45da12d8768e08f1c485ecd70d87763c18ca46b0c248414d71",
     },
   },
   {
@@ -263,15 +263,15 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "81b768a37b8ce272df4831260f8e1cfc7ecd9527a3a1a5034451400c577acdb8",
+      sha256: "bd16bef6ac0d34edc7811b52244eceb018cb5a0b49e2e72b3953a9365f523a98",
     },
   },
   {
     id: "idle-multi",
     bitIndex: 9,
     addedDate: "2026-12-10",
-    name: "MULTI knob power control",
-    shortName: "Live Power MULTI",
+    name: "Programmable MULTI knob",
+    shortName: "Idle MULTI",
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
     docUrl: `${PATCHES_REPO_BASE}/patches/idle-multi/README.md`,
@@ -282,10 +282,10 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: [],
     footprint: "Main · Saves both dials across power-off",
-    summary: "In the simulator, hold [F] and turn MULTI in receive to adjust HF SSB power by default.",
-    stock: "When MULTI has no active function, turning it does not adjust power.",
-    solution: "Plain MULTI adjusts enabled WIDTH only when idle. A focused adjustable key (WDH, DNR or MON, for example) takes priority. Both dials are rebindable.",
-    gesture: "Check MLT: before turning. The first click replaces the preview with the Menu name and saved value. The default is 16-01 HF SSB PWR, not measured RF output.",
+    summary: "On receive, assign CW speed, width, power or another setting to idle MULTI or [F] + turn.",
+    stock: "When MULTI has no job, turning it does nothing. A focused adjustable key still takes priority over the idle dial.",
+    solution: "Idle MULTI defaults to WIDTH (enable it separately). [F] + turn defaults to HF SSB power. Both defer to stock during transmit.",
+    gesture: "For CW speed, activate SPEED, then tap [F] to return to the grid. With an adjustable function or editable Menu row highlighted, hold MULTI for 1 second to bind idle, or hold [F] and promptly push MULTI to bind shifted. Check MLT: before turning with [F].",
     demoId: "multi-power",
     source: {
       type: "local",
@@ -317,7 +317,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/dual-tx-meter.patch.json",
-      sha256: "b2491b803a1636cd72db757fc6860ee97c1d9fe76c15c78e83680c6afdbe7164",
+      sha256: "c26f9c1bef8e71dfff993b7b6d104a7c0a1a85fc8db01cc75b0f4dcce976ded7",
     },
   },
   {
@@ -343,7 +343,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/band-filters.patch.json",
-      sha256: "ba90458a75b6f377815e90c12e6038431c5a243ab106663884dc663ca963e53f",
+      sha256: "057fd662e90eb6326e093ca67d54d000216fa7c391e80791fb093dd540141da2",
     },
   },
   {
@@ -371,7 +371,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "78b516080d174223b41e12356a82d6f18308064cff4fff243967acae028db68d",
+      sha256: "9c0e1260a1ae398b61eec5c75829831c9c96ef7e04d62c257ccb18cca5eeacb5",
     },
   },
   {
@@ -482,7 +482,7 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "8e761983271f700e3b5455f5d60265830415984c66e5806da60ab964f7cb6721",
     },
   },
-].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.source.sha256) })));
+].map((mod) => ({ ...mod, ...operatorEvidence(mod.id, mod.source.sha256) })));
 
 export const PATCH_BY_ID = Object.freeze(
   Object.fromEntries(PATCH_CATALOG.map((p) => [p.id, p]))
