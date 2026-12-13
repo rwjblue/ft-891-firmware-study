@@ -6,7 +6,7 @@ import {
 import { join } from "node:path";
 import { test } from "node:test";
 import { parse } from "@ltd/j-toml";
-import { fetchWebFlasher, loadManifest } from "./fetch-web-flasher.ts";
+import { fetchWebFlasher, loadManifest } from "../tools/fetch-web-flasher.ts";
 import {
   files_sha256, first, flasherFixture as fixture, hash, last, manifest, ref, repo, snapshot,
 } from "./website-fixtures.ts";
@@ -24,12 +24,12 @@ function expectedManifest(source: string) {
 
 test("published pin matches the catalog and both controller digests", () => {
   const pin = loadManifest();
-  const source = readFileSync(join(import.meta.dirname, "../../data/891flash-web.toml"), "utf8");
+  const source = readFileSync(join(import.meta.dirname, "../data/891flash-web.toml"), "utf8");
   assert.deepEqual(pin, expectedManifest(source));
   assert.equal(pin.repo, "rwjblue/891flash");
   assert.match(pin.ref, /^[a-f0-9]{40}$/);
   assert.deepEqual(Object.keys(pin.files_sha256).sort(), ["flash.js", "patch.js", "transport.js", "util.js"]);
-  const web = join(import.meta.dirname, "../../sim/web");
+  const web = join(import.meta.dirname, "../sim/web");
   const catalog = readFileSync(join(web, "catalog.js"), "utf8");
   const ui = readFileSync(join(web, "flash_ui.js"), "utf8");
   assert.ok(catalog.includes(`export const FLASH_891_REF = "${pin.ref}";`));
@@ -108,7 +108,7 @@ test("writer metadata orders filenames by code point and escapes non-ASCII bytes
   const ready = `Ready: 7 891flash web files in vendor (${repo}@${ref}, source=local)\n`;
   const run = (status: number, stderr: string, ...flags: string[]) => {
     const args = ["--manifest", manifestPath, "--from-local", fromLocal, "--dest-dir", "vendor", "--force", ...flags];
-    const result = spawnSync(process.execPath, [join(import.meta.dirname, "fetch-web-flasher.ts"), ...args], {
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, "../tools/fetch-web-flasher.ts"), ...args], {
       cwd: destDir, env: { ...process.env, PATH: "" },
     });
     assert.equal(result.status, status, result.error?.message ?? result.stderr.toString());
@@ -129,7 +129,7 @@ test("writer metadata orders filenames by code point and escapes non-ASCII bytes
 test("CLI copies raw bytes, emits sorted metadata and preserves help and failure statuses", t => {
   const { fromLocal, destDir, manifestPath } = fixture(t);
   const cli = (...args: string[]) => spawnSync(process.execPath,
-    [join(import.meta.dirname, "fetch-web-flasher.ts"), ...args], { encoding: "utf8" });
+    [join(import.meta.dirname, "../tools/fetch-web-flasher.ts"), ...args], { encoding: "utf8" });
   const args = ["--manifest", manifestPath, "--dest-dir", destDir, "--from-local", fromLocal];
   assert.match(cli("-h").stdout, /--from-local/);
   for (const option of ["--unknown", "--from-local", "--force=false", "positional"]) {

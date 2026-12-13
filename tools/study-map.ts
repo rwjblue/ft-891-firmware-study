@@ -112,7 +112,7 @@ function percent(mapped: bigint, available: bigint): string {
 
 function report(options: Options): string {
   // Validate every board, including unselected rows, before emitting anything.
-  const tables = loadMaps(resolve(import.meta.dirname, "../.."));
+  const tables = loadMaps(resolve(import.meta.dirname, ".."));
   const lines = options.coverage ? [] : [["board", "version", ...columns].join("\t")];
   for (const table of tables) {
     const { board, version } = table;

@@ -11,7 +11,7 @@ export const pages = {
 };
 
 function engineRef(): string {
-  const pin = new URL("../../data/891flash-web.toml", import.meta.url);
+  const pin = new URL("../data/891flash-web.toml", import.meta.url);
   const { ref } = parseToml(readFileSync(pin, "utf8"));
   if (typeof ref !== "string" || !/^[0-9a-f]{40}$/.test(ref)) throw new Error("Invalid 891flash ref");
   return ref;

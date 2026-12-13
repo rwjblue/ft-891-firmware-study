@@ -4,11 +4,11 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSyn
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { crc32 } from "node:zlib";
-import { buildChangelogIndex } from "./build-changelog-index.ts";
-import { checkSite } from "./site-contract.ts";
+import { buildChangelogIndex } from "../tools/build-changelog-index.ts";
+import { checkSite } from "../tools/site-contract.ts";
 import { temporaryRoot } from "./website-fixtures.ts";
 
-const repo = resolve(import.meta.dirname, "../..");
+const repo = resolve(import.meta.dirname, "..");
 const root = join(repo, "site/.check");
 
 for (const file of ["superseded.mjs", "version_report.mjs"]) {
@@ -30,7 +30,7 @@ test("generated web assets stay ignored and the build-version spec stays linked"
 });
 
 test("verify_stock_wasm output rejects dotdot prefixes, dangling links and symlink/.. escapes", async t => {
-  const { assertSafeOutDir, writeDecodedBinarySafe } = await import(new URL("../../sim/tests/verify_stock_wasm.mjs", import.meta.url).href);
+  const { assertSafeOutDir, writeDecodedBinarySafe } = await import(new URL("../sim/tests/verify_stock_wasm.mjs", import.meta.url).href);
   // Even a regression can only write to the synthetic checkout.
   const dir = realpathSync(temporaryRoot(t));
   const checkout = join(dir, "checkout");
@@ -168,8 +168,8 @@ function checkBundle(zip: Buffer) {
 }
 
 test("createZipArchive: browser bundle headers, names, CRC-32, payloads and damage", async () => {
-  const { buildFirmwareBundleFiles } = await import(new URL("../../sim/web/build_id.js", import.meta.url).href);
-  const { createZipArchive } = await import(new URL("../../sim/web/sfl_zip.js", import.meta.url).href);
+  const { buildFirmwareBundleFiles } = await import(new URL("../sim/web/build_id.js", import.meta.url).href);
+  const { createZipArchive } = await import(new URL("../sim/web/sfl_zip.js", import.meta.url).href);
   const backup = Uint8Array.of(0xa5, 0x5a, 0, 1);
   const { entries } = buildFirmwareBundleFiles({
     code: "0CB-000003", date: "2026-12-11", commits: { "ft-891-firmware-study": "abc12345" }, modIds: ["voltmeter"],

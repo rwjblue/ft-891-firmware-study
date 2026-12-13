@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { parseToml } from "./toml.ts";
 
-const root = resolve(import.meta.dirname, "../..");
+const root = resolve(import.meta.dirname, "..");
 const defaultManifest = join(root, "data/891flash-web.toml");
 const defaultDest = join(root, "sim/web/vendor/891flash");
 const sourceDir = "cmd/891flash/web/src";

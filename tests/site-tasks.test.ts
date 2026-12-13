@@ -5,9 +5,9 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { parseToml } from "./toml.ts";
+import { parseToml } from "../tools/toml.ts";
 
-const cwd = join(import.meta.dirname, "../..");
+const cwd = join(import.meta.dirname, "..");
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "site tasks-"));

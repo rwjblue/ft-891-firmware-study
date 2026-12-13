@@ -3,4 +3,4 @@
 #MISE raw_args=true
 set -euo pipefail
 source mise/require-node-tools.sh
-exec node tools/node/fetch-web-flasher.ts "$@"
+exec node tools/fetch-web-flasher.ts "$@"

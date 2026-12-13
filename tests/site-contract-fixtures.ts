@@ -6,7 +6,7 @@ import { temporaryRoot } from "./website-fixtures.ts";
 
 export function copyStudySite(t: TestContext) {
   const root = join(temporaryRoot(t), "site");
-  cpSync(join(import.meta.dirname, "../../site/.check"), root, {
+  cpSync(join(import.meta.dirname, "../site/.check"), root, {
     recursive: true,
     filter(path) {
       assert(!lstatSync(path).isSymbolicLink(), `refusing to mutate a symlink: ${path}`);

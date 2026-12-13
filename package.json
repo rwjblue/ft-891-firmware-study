@@ -9,7 +9,7 @@
   "scripts": {
     "build": "mise/tasks/build-site",
     "test": "mise/tasks/test-site && mise/tasks/test-node",
-    "test:tools": "node node_modules/typescript/bin/tsc --noEmit && node --test \"tools/node/**/*.test.ts\"",
+    "test:tools": "node node_modules/typescript/bin/tsc --noEmit && node --test \"tests/**/*.test.ts\"",
     "typecheck": "node node_modules/typescript/bin/tsc --noEmit && node node_modules/typescript/bin/tsc --noEmit -p site"
   },
   "overrides": {

@@ -27,7 +27,7 @@ function usage(command: string, flags: string[]): string {
 }
 
 function help(): string {
-  return `${usage("node tools/node/study-progress.ts", [`[${boardFlag}]`])}
+  return `${usage("node tools/study-progress.ts", [`[${boardFlag}]`])}
 
 Summarize public map coverage and static milestones (read-only).
 
@@ -177,7 +177,7 @@ function diagnostic(error: unknown): string {
 if (import.meta.main) {
   try {
     const options = parseOptions(process.argv.slice(2));
-    process.stdout.write(options ? formatProgress(resolve(import.meta.dirname, "../.."), options.board) + "\n" : help());
+    process.stdout.write(options ? formatProgress(resolve(import.meta.dirname, ".."), options.board) + "\n" : help());
   } catch (error) {
     if (error instanceof UsageError) {
       console.error(error.message);

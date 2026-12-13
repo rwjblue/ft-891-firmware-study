@@ -19,4 +19,4 @@ else
   mise/tasks/build-site
 fi
 
-exec node tools/node/preview-site.ts --port "$PORT"
+exec node tools/preview-site.ts --port "$PORT"

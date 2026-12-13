@@ -10,12 +10,12 @@ import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
   buildChangelogIndex, parseChangelogMarkdown, publishedArchive, publishedRevision,
-} from "./build-changelog-index.ts";
+} from "../tools/build-changelog-index.ts";
 import { history, indexBytes } from "./changelog-reference.ts";
 import { orderedSources } from "./website-fixtures.ts";
 
-const repo = join(import.meta.dirname, "../..");
-const cli = join(import.meta.dirname, "build-changelog-index.ts");
+const repo = join(import.meta.dirname, "..");
+const cli = join(import.meta.dirname, "../tools/build-changelog-index.ts");
 const web = join(repo, "sim/web");
 
 function fixture(t: TestContext) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseToml } from "./toml.ts";
+import { parseToml } from "../tools/toml.ts";
 
 test("parseToml reads study tables, lists, quoted dates and exact integer bases", () => {
   const text = `date = "2026-12-12"

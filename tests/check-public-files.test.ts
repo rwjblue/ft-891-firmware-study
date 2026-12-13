@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-const script = join(import.meta.dirname, "check-public-files.ts");
-const oracle = join(import.meta.dirname, "../check_public_files.py");
+const script = join(import.meta.dirname, "../tools/check-public-files.ts");
+const oracle = join(import.meta.dirname, "../tools/check_public_files.py");
 const python = execFileSync("python", ["-c", "import sys; print(sys.executable)"], { encoding: "utf8" }).trim();
 
 function fixture(t: TestContext) {
@@ -49,9 +49,9 @@ function fixture(t: TestContext) {
 
 test("the check task runs the Node guard at the repo root and propagates failures", t => {
   const { home, cwd, env, git, file } = fixture(t);
-  const task = join(import.meta.dirname, "../../mise/tasks/check");
-  mkdirSync(join(cwd, "tools/node"), { recursive: true });
-  symlinkSync(script, join(cwd, "tools/node/check-public-files.ts"));
+  const task = join(import.meta.dirname, "../mise/tasks/check");
+  mkdirSync(join(cwd, "tools"), { recursive: true });
+  symlinkSync(script, join(cwd, "tools/check-public-files.ts"));
   // Stub only Ruff. Keep Python and package installers off PATH.
   writeFileSync(join(home, "ruff"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   function run(status: number) {

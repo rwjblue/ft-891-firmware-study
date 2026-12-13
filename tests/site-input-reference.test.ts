@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { buildGuides, renderArticle } from "./build-web-guides.ts";
+import { buildGuides, renderArticle } from "../tools/build-web-guides.ts";
 import { compareSiteInputs } from "./compare-site-inputs.ts";
 import { copyStudySite, mutate } from "./site-contract-fixtures.ts";
 import { referenceArticle, referenceScripts } from "./site-input-reference.ts";
-import { moduleGraph, pages } from "./sync-web-modules.ts";
+import { moduleGraph, pages } from "../tools/sync-web-modules.ts";
 import { temporaryRoot } from "./website-fixtures.ts";
 
 // Exact output captured with the original Bun 1.4.5 renderer, not generated at test time.

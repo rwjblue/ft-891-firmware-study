@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-const repo = join(import.meta.dirname, "../..");
+const repo = join(import.meta.dirname, "..");
 const workflow = readFileSync(join(repo, ".github/workflows/pages.yml"), "utf8");
 
 test("Pages can be dispatched and rebuilds when its inputs change", () => {
@@ -16,9 +16,9 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
     "mise/require-node-tools.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
     "mise/tasks/build-changelog-index", "mise/tasks/fetch-web-flasher",
-    "tools/node/toml.ts", "tools/node/changelog.ts", "tools/node/build-changelog-index.ts",
-    "tools/node/fetch-web-flasher.ts", "tools/node/build-web-guides.ts", "tools/node/sync-web-modules.ts",
-    "tools/node/site-contract.ts", "tools/node/site-html.ts",
+    "tools/toml.ts", "tools/changelog.ts", "tools/build-changelog-index.ts",
+    "tools/fetch-web-flasher.ts", "tools/build-web-guides.ts", "tools/sync-web-modules.ts",
+    "tools/site-contract.ts", "tools/site-html.ts",
   ]) assert(paths[1].includes(`      - "${path}"\n`), path);
 });
 

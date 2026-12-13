@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { init, parse } from "es-module-lexer";
 import { hastToHtml, markdownToHast, type HastNode } from "satteri";
 
-const repo = resolve(import.meta.dirname, "../..");
+const repo = resolve(import.meta.dirname, "..");
 const docs = "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/";
 const titles = {
   recovery: "Recovery",
