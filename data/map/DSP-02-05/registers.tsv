@@ -85,6 +85,11 @@ address	size	kind	name	evidence	source	note
 0x01f0200e	2	io	io_epwm1_cmpctl	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	ePWM1 compare control and shadow-full flags (CMPCTL); SPRUH80C p. 515 and Table 15-58.
 0x01f02012	2	io	io_epwm1_cmpa	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	ePWM1 compare A (CMPA); SPRUH80C p. 515 and Table 15-59.
 0x01f02014	2	io	io_epwm1_cmpb	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	ePWM1 compare B (CMPB); SPRUH80C p. 515 and Table 15-60.
+0x01f02016	2	io	io_epwm1_aqctla	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	ePWM1 action qualifier control A (AQCTLA); SPRUH80C Tables 15-61 and 15-62.
+0x01f0201a	2	io	io_epwm1_aqsfrc	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	ePWM1 action qualifier software force (AQSFRC); SPRUH80C Tables 15-61 and 15-64.
+0x01f0201e	2	io	io_epwm1_dbctl	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	ePWM1 dead-band control (DBCTL); SPRUH80C Tables 15-66 and 15-67.
+0x01f02024	2	io	io_epwm1_tzsel	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	ePWM1 trip-zone select (TZSEL); SPRUH80C Tables 15-71 and 15-72.
+0x01f0203c	2	io	io_epwm1_pcctl	manual	https://www.ti.com/lit/ug/spruh80c/spruh80c.pdf	ePWM1 chopper control (PCCTL); SPRUH80C p. 468 and Table 15-70.
 0x01f0c000	4	io	io_timer2_revid	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	Timer64P2 revision ID and register base (periodic heartbeat / EDMA watchdog).
 0x01f0e000	4	io	io_spi1_spigcr0	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	SPI1 global control register 0 (SPIGCR0) and register base.
 0x01f0e004	4	io	io_spi1_spigcr1	manual	https://www.ti.com/lit/ds/symlink/tms320c6746.pdf	SPI1 global control register 1 (SPIGCR1).

@@ -1,15 +1,22 @@
-"""Offline controls for the DSP 02-05 ePWM1 compare probe."""
+"""Offline controls for the DSP 02-05 ePWM1 compare and output probes."""
 
 import struct
 import unittest
 
 from tools.dsp_epwm_model import (
+    AQ_A,
+    CHOPPER,
     CMPA,
     CMPB,
+    DEADBAND,
+    TRIP,
     check_epwm,
+    check_epwm_output,
     duty,
+    epwm_output_trials,
     epwm_trials,
     helper,
+    output_record,
     startup,
 )
 
@@ -107,3 +114,84 @@ class EpwmTests(unittest.TestCase):
         for bad in (good[:-1], good + b"\0"):
             with self.assertRaisesRegex(ValueError, "ePWM1"):
                 check_epwm(bad)
+
+
+class EpwmOutputTests(unittest.TestCase):
+    def test_action_fields_replace_a_but_only_mask_the_force_action(self):
+        record = output_record(0xFFFF, AQ_A, 1, 2, 3, 4, 5, 6, 0x10002)
+        self.assertEqual(
+            list(struct.iter_unpack("<IBH", record[:-44])),
+            [
+                (0x81F02016, 2, 0x939),
+                (0x01F0201A, 2, 0xFFFF),
+                (0x81F0201A, 2, 0xFFFE),
+            ],
+        )
+        self.assertEqual(
+            struct.unpack_from("<4H", record, -44), (0xA514, 0x939, 0xA518, 0xFFFE)
+        )
+
+    def test_mode_chopper_and_trip_masks(self):
+        for target, arg, address, expected in (
+            (DEADBAND, (4,), 0x01F0201E, 0xFFFC),
+            (DEADBAND, (0x10001,), 0x01F0201E, 0xFFFD),
+            (CHOPPER, (), 0x01F0203C, 0xFFFE),
+            (TRIP, (0,), 0x01F02024, 0xFEFF),
+            (TRIP, (1,), 0x01F02024, 0xFFFE),
+        ):
+            record = output_record(0xFFFF, target, *arg)
+            self.assertEqual(
+                list(struct.iter_unpack("<IBH", record[:-44])),
+                [(address, 2, 0xFFFF), (address | 1 << 31, 2, expected)],
+            )
+        for selector in (2, 0x10000, 0x10001, -1):
+            # Do not truncate the selector or touch TZSEL for invalid values.
+            record = output_record(0xFFFF, TRIP, selector)
+            self.assertEqual(len(record), 44)
+            self.assertEqual(struct.unpack_from("<H", record, 16)[0], 0xFFFF)
+
+    def test_output_startup_selects_both_up_events_on_a_and_rereads_trip(self):
+        record = output_record(0xFFFF)
+        self.assertEqual(struct.unpack_from("<IBH", record, 40), (0x81F02016, 2, 0x120))
+        self.assertEqual(
+            struct.unpack_from("<4H", record, -44), (0xA514, 0x120, 0xA518, 0xFFFC)
+        )
+        self.assertEqual(
+            list(struct.iter_unpack("<IBH", record[133:147] + record[163:177])),
+            [
+                (0x01F02024, 2, 0xFFFF),
+                (0x81F02024, 2, 0xFEFF),
+                (0x01F02024, 2, 0xFEFF),
+                (0x81F02024, 2, 0xFEFE),
+            ],
+        )
+        self.assertEqual(
+            record[177:-44], struct.pack("<3I", 0x118138C8, 0x11814FD8, 0x01F02000)
+        )
+
+    def test_reject_output_access_argument_return_and_guard_changes(self):
+        records = list(epwm_output_trials())
+        self.assertEqual(len(records), 360)
+        good = b"".join(records)
+        check_epwm_output(good)
+        for index, offset in (
+            (0, 4),  # Store width
+            (0, 7),  # Force read
+            (30, 7),  # Dead-band store
+            (37, 12),  # Chopper value
+            (44, 4),  # Action helper link
+            (44, 28),  # B up action argument
+            (-1, 168),  # Second trip read
+            (-1, 177),  # No-op entry
+            (-1, -40),  # Untouched AQCTLB
+            (-1, -1),  # Far guard
+        ):
+            with self.subTest(index=index, offset=offset):
+                bad = records.copy()
+                bad[index] = bytearray(bad[index])
+                bad[index][offset] ^= 1
+                with self.assertRaisesRegex(ValueError, "ePWM1 output"):
+                    check_epwm_output(b"".join(bad))
+        for bad in (good[:-1], good + b"\0"):
+            with self.assertRaisesRegex(ValueError, "ePWM1 output"):
+                check_epwm_output(bad)

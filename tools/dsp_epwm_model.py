@@ -1,4 +1,4 @@
-"""DSP 02-05 ePWM1 compare calls with plain halfwords in place of hardware."""
+"""DSP 02-05 ePWM1 compare and output calls with plain halfwords in place of hardware."""
 
 import struct
 
@@ -116,3 +116,79 @@ def check_epwm(actual):
         pos += len(record)
     if pos != len(actual):
         raise ValueError("extra ePWM1 compare records")
+
+
+AQ_A, DEADBAND, CHOPPER = 0x118138F0, 0x118138CC, 0x11813950
+TRIP, DB_NOOP = 0x11813774, 0x118138C8
+AQCTLA, AQSFRC, DBCTL, TZSEL, PCCTL = 0x16, 0x1A, 0x1E, 0x24, 0x3C
+OUTPUT_CALLS = (
+    (AQ_A, 0x11814F90, (0, 0, 2, 0, 1, 0, 0)),
+    (DEADBAND, 0x11814FA0, (0,)),
+    (CHOPPER, 0x11814FAC, ()),
+    (TRIP, 0x11814FBC, (0,)),
+    (TRIP, 0x11814FCC, (1,)),
+    (DB_NOOP, 0x11814FD8, ()),
+)
+
+
+def output_record(control, helper=None, *args):
+    """Model one isolated helper or the whole post-compare caller window."""
+    events = bytearray()
+    image = {off: 0xA500 + off for off in range(0x14, 0x40, 2)}
+    for off in (AQCTLA, AQSFRC, DBCTL, TZSEL, PCCTL):
+        image[off] = control
+
+    def update(off, mask, value=0):
+        access(events, EPWM + off, image[off], 2)
+        image[off] = (image[off] & ~mask) | (value & mask)
+        access(events, (EPWM + off) | STORE, image[off], 2)
+
+    calls = OUTPUT_CALLS if helper is None else ((helper, None, args),)
+    for target, link, fields in calls:
+        if link is not None:
+            events.extend(
+                struct.pack(f"<{3 + len(fields)}I", target, link, EPWM, *fields)
+            )
+        if target == AQ_A:
+            # ZRO, PRD, CAU, CAD, CBU, CBD replace the entire halfword.
+            image[AQCTLA] = sum((v & 3) << (2 * i) for i, v in enumerate(fields[:6]))
+            access(events, (EPWM + AQCTLA) | STORE, image[AQCTLA], 2)
+            update(AQSFRC, 3, fields[6])
+        elif target == DEADBAND:
+            update(DBCTL, 3, fields[0])
+        elif target == CHOPPER:
+            update(PCCTL, 1)
+        elif target == TRIP:
+            if fields[0] in (0, 1):
+                update(TZSEL, 0x100 if fields[0] == 0 else 1)
+        elif target != DB_NOOP:
+            raise ValueError("unknown ePWM1 output helper")
+    return events + struct.pack("<22H", *image.values())
+
+
+def epwm_output_trials():
+    for _ in range(2):
+        for control in (0, 0xA4A5, 0x5B5A, 0xFFFF):
+            yield output_record(control, AQ_A, *([0] * 7))
+            for field in range(7):
+                for value in (1, 2, 3, 4):
+                    args = [0] * 7
+                    args[field] = value
+                    yield output_record(control, AQ_A, *args)
+            yield output_record(control, AQ_A, -1, 0x10000, 0xFFFE, 5, 6, 7, 0x10001)
+            for mode in (0, 1, 2, 3, 4, 0x10001, -1):
+                yield output_record(control, DEADBAND, mode)
+            yield output_record(control, CHOPPER)
+            for selector in (0, 1, 2, 0x10000, 0x10001, -1):
+                yield output_record(control, TRIP, selector)
+            yield output_record(control)
+
+
+def check_epwm_output(actual):
+    pos = 0
+    for i, record in enumerate(epwm_output_trials()):
+        if actual[pos : pos + len(record)] != record:
+            raise ValueError(f"unexpected ePWM1 output record {i}")
+        pos += len(record)
+    if pos != len(actual):
+        raise ValueError("extra ePWM1 output records")
