@@ -2,7 +2,6 @@
 #MISE description="Lint, test and check the public file inventory"
 #MISE depends=["test", "test-node", "test-c", "test-panel-splash"]
 set -euo pipefail
-bun test tests/web_guides.test.mjs
 ruff check .
 ruff format --check .
 node tools/node/check-public-files.ts

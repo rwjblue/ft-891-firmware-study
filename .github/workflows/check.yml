@@ -36,19 +36,15 @@ jobs:
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
-          install_args: node zig python bun
+          install_args: node zig python
       - run: mise run setup
       - run: mise run test-node
         env:
           MISE_AUTO_INSTALL: "false"
-      - run: node tools/node/compare-site-inputs.ts
-      - name: Compare the Node build with the Python validator and Bun generators
-        run: |
-          python -m tests.site_contract --root site/.check
-          mv site/.stage/{guides,scripts}.json "$RUNNER_TEMP/"
-          bun site/prepare.mjs
-          cmp "$RUNNER_TEMP/scripts.json" site/.stage/scripts.json
-          cmp "$RUNNER_TEMP/guides.json" site/.stage/guides.json
+      - name: Compare staged and emitted guides and module graphs with independent parsers
+        run: node tools/node/compare-site-inputs.ts
+      - name: Check the Node build with the Python validator
+        run: python -m tests.site_contract --root site/.check
 
   sim-acceptance:
     name: Sim Acceptance (ubuntu-latest)

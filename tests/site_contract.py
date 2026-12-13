@@ -143,26 +143,7 @@ def generated_inputs(root):
     # Re-render articles and scan the candidate's actual modules in memory.
     # Never use the emitted HTML as its own oracle or execute its scripts.
     result = subprocess.run(
-        [
-            "bun",
-            "-e",
-            """
-          import { guides, renderArticle } from './tools/build_web_guides.mjs';
-          import { moduleScripts } from './tools/sync_web_modules.mjs';
-          const [, root, entries] = process.argv;
-          const scripts = {};
-          for (const [page, file] of Object.entries(JSON.parse(entries))) {
-            scripts[page] = moduleScripts(root, file.slice(0, -3));
-          }
-          const pages = {};
-          for (const slug of Object.keys(guides)) {
-            pages[slug + '.html'] = renderArticle(await Bun.file(`docs/${slug}.md`).text());
-          }
-          console.log(JSON.stringify({pages, scripts}));
-        """,
-            str(root.resolve()),
-            json.dumps(ENTRIES),
-        ],
+        ["node", "tools/node/site-input-reference.ts", str(root.resolve())],
         cwd=REPO,
         check=True,
         capture_output=True,
@@ -170,6 +151,7 @@ def generated_inputs(root):
     )
     data = json.loads(result.stdout)
     require(data["pages"].keys() == GUIDES, "unexpected guide routes")
+    require(data["scripts"].keys() == ENTRIES.keys(), "unexpected module routes")
     return data["pages"], data["scripts"]
 
 

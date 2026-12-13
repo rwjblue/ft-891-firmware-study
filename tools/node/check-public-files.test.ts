@@ -52,10 +52,8 @@ test("the check task runs the Node guard at the repo root and propagates failure
   const task = join(import.meta.dirname, "../../mise/tasks/check");
   mkdirSync(join(cwd, "tools/node"), { recursive: true });
   symlinkSync(script, join(cwd, "tools/node/check-public-files.ts"));
-  // Stub only the unrelated checks. Keep Python and package installers off PATH.
-  for (const name of ["bun", "ruff"]) {
-    writeFileSync(join(home, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-  }
+  // Stub only Ruff. Keep Python and package installers off PATH.
+  writeFileSync(join(home, "ruff"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   function run(status: number) {
     const result = spawnSync("/bin/bash", [task], { cwd, env: { ...env, PATH: home }, encoding: "utf8" });
     assert.ifError(result.error);
