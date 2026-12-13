@@ -11,6 +11,7 @@ import { test, type TestContext } from "node:test";
 import {
   buildChangelogIndex, parseChangelogMarkdown, publishedArchive, publishedRevision,
 } from "./build-changelog-index.ts";
+import { orderedSources } from "./website-fixtures.ts";
 
 const repo = join(import.meta.dirname, "../..");
 const cli = join(import.meta.dirname, "build-changelog-index.ts");
@@ -50,20 +51,7 @@ test("legacy inference respects whole IDs, paths, continuations, links, keywords
 
 test("index preserves section, source and filename order, explicit audiences and TOML key order", t => {
   const root = fixture(t);
-  const sources: [string, string][] = [];
-  for (const label of ["study", "patches"]) {
-    const archive = join(root, label, "CHANGELOG.md");
-    const day = join(root, label, "changelog/2026-12-12");
-    mkdirSync(day, { recursive: true });
-    writeFileSync(archive, `## 2026-12-11\n- Recovery.\n## 2026-12-12\n- Legacy flasher.\n### Other\n- Readback.\n`);
-    writeFileSync(join(day, "z.toml"), 'section="Changed"\nsummary="Everyone."\nmods=["*"]');
-    writeFileSync(join(day, "a.toml"), `mods = ["softkey-pages", "menu-favorites"]
-links = ["https://host/pr"]
-summary = "A → B, not quick-tune."
-section = "Changed"`);
-    writeFileSync(join(day, "docs.toml"), 'section="Added"\nsummary="Flasher docs."\nmods=[]');
-    sources.push([label, archive]);
-  }
+  const sources = orderedSources(root);
   const index = buildChangelogIndex(sources);
   assert.deepEqual(index.sources, ["study", "patches"]);
   assert.deepEqual(index.repoVersions, {});
@@ -76,26 +64,73 @@ section = "Changed"`);
   assert.deepEqual(index.entries[1].mods, ["softkey-pages", "menu-favorites"]);
   assert.deepEqual(Object.keys(index.entries[1]), ["source", "date", "mods", "summary", "section"]);
   assert.equal(buildChangelogIndex(sources.toReversed()).entries[0].source, "patches");
-  compareWithPython(root, ["--study-changelog", sources[0][1], "--patches-changelog", sources[1][1]]);
 });
 
-// Temporary differential oracle while both producers are present. Compare CLI bytes,
-// not parsed JSON: indentation, key order, escaping, links and the final LF all matter.
-function compareWithPython(root: string, args: string[]) {
-  const out = join(root, "out/index.json");
-  const options = [...args, "--out", out];
-  const expected = execFileSync("python", [join(repo, "tools/build_changelog_index.py"), ...options]);
-  const bytes = readFileSync(out);
-  rmSync(out);
-  assert.deepEqual(execFileSync(process.execPath, [cli, ...options]), expected);
-  assert.deepEqual(readFileSync(out), bytes);
-}
-
-test("study render and Decoder index match the shipped producer byte for byte", t => {
+test("CLI renders human links but writes only operator entries, byte for byte", t => {
   const root = fixture(t);
-  const expected = execFileSync("python", [join(repo, "tools/build_changelog_index.py"), "--render"]);
-  assert.deepEqual(execFileSync(process.execPath, [cli, "--render"]), expected);
-  compareWithPython(root, ["--study-only"]);
+  const catalog = join(root, "catalog.js");
+  const day = join(root, "changelog/2026-12-12");
+  const study = join(root, "CHANGELOG.md");
+  const out = join(root, "index.json");
+  mkdirSync(day, { recursive: true });
+  writeFileSync(catalog, 'export const PATCH_CATALOG = [];\nexport const PATCH_BY_ID = {};');
+  writeFileSync(study, "## 2026-12-12\r\n- Flasher docs.\r\n");
+  writeFileSync(join(day, "docs.toml"), 'section="Fixed"\nsummary="Flasher link."\nmods=[]');
+  writeFileSync(join(day, "new.toml"), `section="Added"
+summary='A → "B".'
+mods=["*"]
+links=["https://example.org/1"]`);
+  const run = (...args: string[]) => execFileSync(process.execPath, [cli, "--study-changelog", study,
+    "--catalog-js", catalog, "--out", out, ...args]);
+  assert.deepEqual(run("--render"), Buffer.from(`# Changelog
+
+## 2026-12-12
+
+### Added
+
+- A → "B". <https://example.org/1>
+
+### Changed
+
+- Flasher docs.
+
+### Fixed
+
+- Flasher link.
+`));
+  assert(!existsSync(out));
+  assert.equal(run("--study-only").toString(),
+    `Wrote 2 changelog entries (latest 2026-12-12) from ft-891-firmware-study -> ${out}\n`);
+  assert.deepEqual(readFileSync(out), Buffer.from(String.raw`{
+  "schemaVersion": 1,
+  "latestDate": "2026-12-12",
+  "sources": [
+    "ft-891-firmware-study"
+  ],
+  "repoVersions": {},
+  "bundledPatches": {},
+  "entries": [
+    {
+      "source": "ft-891-firmware-study",
+      "date": "2026-12-12",
+      "section": "Added",
+      "summary": "A → \"B\".",
+      "mods": [
+        "*"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "section": "Changed",
+      "source": "ft-891-firmware-study",
+      "mods": [
+        "*"
+      ],
+      "summary": "Flasher docs."
+    }
+  ]
+}
+`));
 });
 
 test("custom catalog: preview hashes raw bytes, falls back to filenames and skips malformed files", t => {

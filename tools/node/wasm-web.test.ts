@@ -1,0 +1,186 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { crc32 } from "node:zlib";
+import { buildChangelogIndex } from "./build-changelog-index.ts";
+import { checkSite } from "./site-contract.ts";
+import { temporaryRoot } from "./website-fixtures.ts";
+
+const repo = resolve(import.meta.dirname, "../..");
+const root = join(repo, "site/.check");
+
+for (const file of ["superseded.mjs", "version_report.mjs"]) {
+  test(`tests/${file}`, () => {
+    execFileSync(process.execPath, [`tests/${file}`], { cwd: repo });
+  });
+}
+
+test("generated web assets stay ignored and the build-version spec stays linked", () => {
+  const spec = "docs/build-version-spec.md";
+  assert(existsSync(join(repo, spec)));
+  for (const file of ["AGENTS.md", "sim/README.md"]) assert(readFileSync(join(repo, file), "utf8").includes(spec));
+  for (const file of ["ft891sim.wasm", "vendor/891flash/flash.js", "changelog_index.json"]) {
+    const path = `sim/web/${file}`;
+    execFileSync("git", ["check-ignore", "--no-index", "-q", path], { cwd: repo });
+    assert.equal(execFileSync("git", ["ls-files", "--", path], { cwd: repo, encoding: "utf8" }), "");
+  }
+});
+
+test("verify_stock_wasm output rejects dotdot prefixes, dangling links and symlink/.. escapes", async t => {
+  const { assertSafeOutDir, writeDecodedBinarySafe } = await import(new URL("../../sim/tests/verify_stock_wasm.mjs", import.meta.url).href);
+  // Even a regression can only write to the synthetic checkout.
+  const dir = realpathSync(temporaryRoot(t));
+  const checkout = join(dir, "checkout");
+  const out = join(dir, "out");
+  mkdirSync(join(checkout, "sim"), { recursive: true });
+  mkdirSync(out);
+  symlinkSync(checkout, join(dir, "repo-link"));
+  symlinkSync(join(checkout, "missing"), join(dir, "dangling"));
+  symlinkSync(join(checkout, "sim"), join(out, "bridge"));
+  symlinkSync(`${out}/bridge/../leaked.bin`, join(out, "result.bin"));
+  for (const path of [checkout, join(checkout, "..decoded"), join(dir, "repo-link/sub"), join(dir, "dangling/leaf")]) {
+    assert.throws(() => assertSafeOutDir(path, checkout), /Refusing/);
+  }
+  assert.throws(() => writeDecodedBinarySafe(out, "result.bin", Uint8Array.of(1), checkout), /Refusing/);
+  assert(!existsSync(join(checkout, "leaked.bin")));
+  const safe = join(dir, "decoded");
+  assert.equal(assertSafeOutDir(safe, checkout), safe);
+});
+
+test("emitted test_wasm.mjs receives the seven mixed Decoder entries via --changelog-stdin", t => {
+  const dir = temporaryRoot(t);
+  const study = "ft-891-firmware-study";
+  const patches = "ft-891-patches";
+  const notes = join(dir, patches, "changelog/2026-12-12");
+  const day = join(dir, study, "changelog/2026-12-11");
+  mkdirSync(notes, { recursive: true });
+  mkdirSync(day, { recursive: true });
+  const archive = (name: string) => join(dir, name, "CHANGELOG.md");
+  writeFileSync(archive(study), "## 2026-12-11\n### Changed\n- Legacy flasher note.\n");
+  writeFileSync(archive(patches), `## 2026-12-12
+### Fixed
+- Legacy [link](docs.md) for \`patches/menu-favorites\`.
+  Keep this continuation.
+
+## 2026-12-10
+### Added
+- Older \`softkey-pages\` note.
+`);
+  writeFileSync(join(day, "page.toml"), 'section="Fixed"\nsummary="Same-day fix."\nmods=["softkey-pages"]');
+  writeFileSync(join(notes, "page.toml"), `section="Changed"
+summary="The screen now shows which soft-key page is active."
+mods=["softkey-pages"]
+links=["https://example.org/pull/1"]`);
+  writeFileSync(join(notes, "both.toml"), 'section="Fixed"\nsummary="Both keys work."\nmods=["menu-favorites","softkey-pages"]');
+  writeFileSync(join(notes, "everyone.toml"), 'section="Added"\nsummary="All operators."\nmods=["*"]');
+  writeFileSync(join(notes, "docs.toml"), 'section="Changed"\nsummary="Flasher docs for `softkey-pages`."\nmods=[]');
+  const sources = [study, patches].map(name => [name, archive(name)] as const);
+  const index = buildChangelogIndex(sources);
+  assert.deepEqual(index.sources, [study, patches]);
+  assert.deepEqual(index.repoVersions, {});
+  assert.equal(index.latestDate, "2026-12-12");
+  assert.deepEqual(index.entries, [
+    { source: patches, date: "2026-12-12", section: "Added", summary: "All operators.", mods: ["*"] },
+    { source: patches, date: "2026-12-12", section: "Changed", mods: ["softkey-pages"],
+      summary: "The screen now shows which soft-key page is active." },
+    { source: patches, date: "2026-12-12", section: "Fixed", mods: ["menu-favorites"],
+      summary: "Legacy link for `patches/menu-favorites`. Keep this continuation." },
+    { source: patches, date: "2026-12-12", section: "Fixed", mods: ["menu-favorites", "softkey-pages"], summary: "Both keys work." },
+    { source: study, date: "2026-12-11", section: "Changed", summary: "Legacy flasher note.", mods: ["*"] },
+    { source: study, date: "2026-12-11", section: "Fixed", summary: "Same-day fix.", mods: ["softkey-pages"] },
+    { source: patches, date: "2026-12-10", section: "Added", summary: "Older `softkey-pages` note.", mods: ["softkey-pages"] },
+  ]);
+  // A newer human-only note must not change the operator index or its latest date.
+  const next = join(dir, patches, "changelog/2026-12-13");
+  mkdirSync(next);
+  writeFileSync(join(next, "docs.toml"), 'section="Added"\nsummary="New docs."\nmods=[]');
+  assert.deepEqual(buildChangelogIndex(sources), index);
+  for (const id of ["no-such-mod", "panel-relay", "build-version", "recommended"]) {
+    writeFileSync(join(notes, "invalid.toml"), `section="Added"\nsummary="Note."\nmods=["${id}"]`);
+    assert.throws(() => buildChangelogIndex(sources), new RegExp(`unknown mod IDs: .*${id}`));
+  }
+  // Only run the local, byte-verified build's own test script, never a user-supplied root.
+  checkSite(root);
+  const stdout = execFileSync(process.execPath, [join(root, "test_wasm.mjs"), "--changelog-stdin"], {
+    cwd: repo, input: JSON.stringify(index), encoding: "utf8",
+  });
+  assert.match(stdout, /tests passed/);
+});
+
+const names = [
+  "manifest.json", "README.txt", "CHEAT_SHEET.txt", "firmware/ft891-main-0CB-000003.bin",
+  "backup/ft891-fram-pass1-20261211-deadbeef.bin", "backup/ft891-fram-pass2-20261211-deadbeef.bin",
+];
+
+// Assert exactly this six-member, uncompressed ZIP layout. No extraction, input
+// filenames or browser ZIP reader. zlib computes the CRC independently.
+function checkBundle(zip: Buffer) {
+  const end = zip.length - 22;
+  assert.equal(zip.readUInt32LE(end), 0x06054b50, "end record");
+  assert.equal(zip.readUInt32LE(end + 4), 0);
+  assert.equal(zip.readUInt16LE(end + 8), names.length);
+  assert.equal(zip.readUInt16LE(end + 10), names.length);
+  assert.equal(zip.readUInt16LE(end + 20), 0);
+  const start = zip.readUInt32LE(end + 16);
+  assert.equal(start + zip.readUInt32LE(end + 12), end);
+  let central = start;
+  let local = 0;
+  const data = names.map(name => {
+    assert.equal(zip.readUInt32LE(central), 0x02014b50);
+    assert.equal(zip.readUInt32LE(central + 42), local, "local offset");
+    assert.equal(zip.readUInt32LE(local), 0x04034b50);
+    assert.equal(zip.readUInt16LE(local + 6), 0x0800, "UTF-8");
+    assert.equal(zip.readUInt16LE(local + 8), 0, "store");
+    assert.equal(zip.readUInt16LE(local + 26), name.length);
+    assert.equal(zip.readUInt16LE(local + 28), 0);
+    assert.equal(zip.readUInt32LE(central + 30), 0);
+    assert.deepEqual(zip.subarray(local + 4, local + 30), zip.subarray(central + 6, central + 32), "header mismatch");
+    const payload = local + 30 + name.length;
+    assert.equal(zip.toString("utf8", local + 30, payload), name);
+    assert.equal(zip.toString("utf8", central + 46, central + 46 + name.length), name);
+    const size = zip.readUInt32LE(local + 18);
+    assert.equal(size, zip.readUInt32LE(local + 22));
+    const bytes = zip.subarray(payload, payload + size);
+    assert.equal(crc32(bytes), zip.readUInt32LE(local + 14), `CRC: ${name}`);
+    central += 46 + name.length;
+    local = payload + size;
+    return bytes;
+  });
+  assert.equal(local, start);
+  assert.equal(central, end);
+  const manifest = JSON.parse(data[0].toString());
+  assert.equal(manifest.buildCode, "0CB-000003");
+  assert.equal(manifest.commits["ft-891-firmware-study"], "abc12345");
+  assert.deepEqual(manifest.bundleFiles, names);
+  assert.match(data[2].toString(), /RM8;/);
+  assert.deepEqual(data[3], Buffer.from([1, 2, 3, 4]));
+  for (const pass of data.slice(4)) assert.deepEqual(pass, Buffer.from([0xa5, 0x5a, 0, 1]));
+}
+
+test("createZipArchive: browser bundle headers, names, CRC-32, payloads and damage", async () => {
+  const { buildFirmwareBundleFiles } = await import(new URL("../../sim/web/build_id.js", import.meta.url).href);
+  const { createZipArchive } = await import(new URL("../../sim/web/sfl_zip.js", import.meta.url).href);
+  const backup = Uint8Array.of(0xa5, 0x5a, 0, 1);
+  const { entries } = buildFirmwareBundleFiles({
+    code: "0CB-000003", date: "2026-12-11", commits: { "ft-891-firmware-study": "abc12345" }, modIds: ["voltmeter"],
+    boards: { main: { bytes: Uint8Array.of(1, 2, 3, 4), baseSha256: "aa", sha256: "bb", modified: true, appliedPatches: ["voltmeter"] } },
+    latestBackup: { bytes: backup, pass2Bytes: backup.slice(), sha256: "deadbeef00", arenaUsedBytes: 0,
+      baud: 38400, radioIdentity: "ID0650;", capturedAt: Date.UTC(2026, 11, 11) },
+    shareUrl: "https://ft891.n1rwj.com/flash.html?code=0CB-000003",
+  });
+  const zip = Buffer.from(createZipArchive(entries, { date: new Date("2026-12-11T00:00:00Z") }));
+  checkBundle(zip);
+  assert.throws(() => checkBundle(zip.subarray(0, -1)), /end record/);
+  const central = zip.readUInt32LE(zip.length - 6);
+  const wrongOffset = Buffer.from(zip);
+  wrongOffset[central + 42] ^= 1;
+  assert.throws(() => checkBundle(wrongOffset), /local offset/);
+  zip[central - 1] ^= 1;
+  assert.throws(() => checkBundle(zip), /CRC: backup/);
+  assert.throws(() => createZipArchive([entries[0], entries[0]]), /duplicate entry/);
+  for (const name of ["../x", "a/../x", "a\\..\\x", "a//x"]) {
+    assert.throws(() => createZipArchive([{ name, data: "" }]), /Unsafe ZIP entry path/);
+  }
+});

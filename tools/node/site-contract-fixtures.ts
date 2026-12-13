@@ -1,4 +1,30 @@
-// Mutate temporary copies of emitted pages. A missing target is a broken fixture.
+import assert from "node:assert/strict";
+import { cpSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { TestContext } from "node:test";
+import { temporaryRoot } from "./website-fixtures.ts";
+
+export function copyStudySite(t: TestContext) {
+  const root = join(temporaryRoot(t), "site");
+  cpSync(join(import.meta.dirname, "../../site/.check"), root, {
+    recursive: true,
+    filter(path) {
+      assert(!lstatSync(path).isSymbolicLink(), `refusing to mutate a symlink: ${path}`);
+      return true;
+    },
+  });
+  return root;
+}
+
+// One change at a time in a disposable copy. A missing search string is a broken fixture.
+export function mutate(t: TestContext, root: string, [file, original, change]: Changes[number]) {
+  const path = join(root, file);
+  const before = readFileSync(path, "utf8");
+  assert(before.includes(original), `missing fixture: ${original}`);
+  t.after(() => writeFileSync(path, before));
+  writeFileSync(path, before.replace(original, change));
+}
+
 const theme = '<script src="./site_theme.js"></script>';
 const css = '<link rel="stylesheet" href="./style.css">';
 
