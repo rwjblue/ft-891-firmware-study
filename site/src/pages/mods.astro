@@ -55,10 +55,11 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
         <p class="section-sub">Starts with the recommended 10-mod pack. Open any card for front-panel diagrams, setup instructions, and before/after display comparisons.</p>
         <a href="./recovery.html" class="small">Recovery guide</a>
       </div>
-      <div class="mods-view-bar" role="group" aria-label="Mods or Operator Manual view">
+      <div class="mods-view-bar" role="group" aria-label="Mods, Operator Manual, or PDF view">
         <div class="mode-segmented">
           <button type="button" id="btn-view-catalog" class="mode-seg active" aria-pressed="true">Choose Mods</button>
           <button type="button" id="btn-view-manual" class="mode-seg" aria-pressed="false">Operator Manual</button>
+          <button type="button" id="btn-view-pdf" class="mode-seg" aria-pressed="false">PDF</button>
         </div>
         <button type="button" id="btn-top-download-pdf" class="btn btn-secondary btn-sm">Download PDF</button>
       </div>
@@ -101,10 +102,13 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
           </div>
           <div class="section-head-cta">
             <button type="button" id="btn-manual-back" class="btn btn-ghost btn-sm hidden">← Back to Mods</button>
+            <button type="button" id="btn-copy-manual-link" class="btn btn-ghost btn-sm">Copy Manual Link</button>
+            <button type="button" id="btn-open-pdf-view" class="btn btn-secondary btn-sm">View PDF</button>
             <button type="button" id="btn-download-pdf" class="btn btn-primary btn-sm">Download PDF</button>
             <button type="button" id="btn-print-cheat" class="btn btn-secondary btn-sm">Print</button>
           </div>
         </div>
+        <div id="manual-share-status" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
 
         <div class="cheat-scope-bar" role="group" aria-label="Manual scope">
           <button type="button" id="cheat-scope-selected" class="filter-pill active" aria-pressed="true">Selected</button>
@@ -112,6 +116,27 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
         </div>
 
         <div id="cheat-sheet-host" class="cheat-sheet-host"></div>
+      </div>
+    </section>
+
+    <section id="manual-pdf-view" class="manual-pdf-view hidden" aria-label="Operator Manual PDF Viewer">
+      <div class="manual-pdf-toolbar">
+        <div class="container manual-pdf-toolbar-inner">
+          <div class="manual-pdf-toolbar-meta">
+            <strong id="pdf-view-title">FT-891 Operator Manual PDF</strong>
+            <span id="pdf-copy-status" class="small muted" role="status" aria-live="polite"></span>
+          </div>
+          <div class="manual-pdf-toolbar-actions">
+            <button type="button" id="btn-pdf-view-download" class="btn btn-primary btn-sm">Download PDF</button>
+            <button type="button" id="btn-pdf-view-copy" class="btn btn-secondary btn-sm">Copy PDF Link</button>
+            <a id="link-pdf-view-raw" href="#" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Open Raw PDF ↗</a>
+            <button type="button" id="btn-pdf-view-manual" class="btn btn-ghost btn-sm">Web Manual</button>
+            <button type="button" id="btn-pdf-view-catalog" class="btn btn-ghost btn-sm">Choose Mods</button>
+          </div>
+        </div>
+      </div>
+      <div class="manual-pdf-stage">
+        <iframe id="manual-pdf-frame" class="manual-pdf-frame" title="FT-891 Operator Manual PDF"></iframe>
       </div>
     </section>
   </main>

@@ -230,7 +230,8 @@
     await open("mods.html?mods=voltmeter#controls-guide");
     Object.defineProperty(win().navigator, "clipboard", { value: { writeText: async () => { throw Error("denied"); } } });
     $("#btn-pack-copy").click();
-    await until(() => $("#mods-selection-note").textContent === `${location.origin}/mods.html?mods=voltmeter`, "copy fallback");
+    await until(() => $("#mods-selection-note").textContent === `${location.origin}/mods.html?mods=voltmeter&view=manual`, "copy fallback");
+    check($("#manual-share-status").textContent === `${location.origin}/mods.html?mods=voltmeter&view=manual`, "visible manual copy fallback");
     let printed = false;
     win().print = () => { printed = true; };
     $("#btn-print-cheat").click();

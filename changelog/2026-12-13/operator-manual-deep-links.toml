@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Support shareable deep links on Mods directly to a mod combo's Operator Manual tab (`?view=manual`), built-in PDF viewer (`?view=pdf`), and Menu 18-01 build codes (`?code=...`), plus Operator Manual and PDF links from Version Decoder."
+mods = []
