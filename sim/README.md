@@ -104,6 +104,12 @@ panel mode, schedule the C674x, calculate coefficients or measure sound.
 
 ## Timing and hardware limits
 
+For [MAIN mode selection](../docs/main-rf-tx.md#am-and-fm-selection-on-port-d),
+use `RadioSim.main_io_shadow(addr)` to inspect the stored byte in either
+MAIN I/O bank without a bus read. It returns zero outside those banks for
+valid 24-bit addresses. This is not a pin sample: a peripheral such as SCI
+can maintain separate state that the backing byte does not reflect.
+
 Both MCUs map 40 KiB of RAM (0xff2000–0xffbfff) and count rejected ROM and unmapped byte writes in `invalid_writes`. The flat ELF harness remains permissive for synthetic linker layouts; `--strict` accepts writes only to board RAM and I/O, and `--stack-floor ADDR` checks ER7 after stack initialization.
 
 The board budgets 16 × 691 instructions/ms per CPU (roughly two clocks per instruction at 22.1184 MHz, **not** cycle accurate). WDT time advances independently within each slice, accounting for reloads using [TCSR.CKS](https://www.renesas.com/en/document/mah/h8sx1653-group-hardware-manual#page=584) and TCNT. With 0x26 and TCNT zero, 256 × 32768 clocks take 379.26 ms: the simulator stops with `H8SX_FAULT_WDT` at tick 380 instead of executing WOVI recovery. A positive timeout overrides that deadline; zero restores hardware timing.

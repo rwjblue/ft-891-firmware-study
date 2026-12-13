@@ -20,7 +20,7 @@ address	size	kind	name	evidence	source	note
 0xbc9e		code	toast_overlay_clear_if_active	stock-binary	docs/main-architecture.md	Calls toast_overlay_clear when toast countdown 0xff247a is nonzero.
 0xbcdc		code	toast_overlay_clear	stock-binary	docs/main-architecture.md	Clears toast active bit 1 of 0xff2024 and zeroes toast countdown 0xff247a.
 0x24024		code	copy_toast_text_entry	cpu	docs/studies/toast-menu.md	Copies one 14-byte toast string entry from the table at 0x2403a using memcpy_bytes.
-0x26952		code	get_operating_mode_id	stock-binary	docs/main-architecture.md	Returns operating_mode & 0x0f (highest-fan-in utility in MAIN, 58 callers).
+0x26952		code	get_operating_mode_id	cpu	sim/tests/mode_gpio.c	Return operating_mode & 0x0f. The GPIO update uses it before the effective-mode helper and reads it again for the final PTT switch.
 0x2695c		code	get_effective_tx_mode_id	cpu	sim/tests/dsp_queue.c	TX passband switch receives ID 2 for 0xff2055 bit 7, 0xff2054 bit 4 or 0xff2019 bit 1. The combination of 0xff2011 bit 6 and 0xff2027 bit 7 also selects 2 except for input 3.
 0x269d6		code	get_effective_rx_mode_id	cpu	sim/tests/dsp_queue.c	Runs on both mode queue paths. With BFO selection permitted, fixed settings resolve SSB, CW, RTTY and DATA sideband pairs. AM and FM pass through. Result is a MAIN ID before RTTY polarity and DSP translation.
 0x27c5e		code	bcd2_to_bin	stock-binary	docs/main-architecture.md	2-digit packed BCD to binary entry into bcd_to_bin.

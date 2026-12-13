@@ -6,7 +6,7 @@ address	size	kind	name	evidence	source	note
 0xff200c	1	ram	region_band_config_flags	stock-binary	docs/main-architecture.md	Region jumper-derived band/memory-group capability flags set by boot_apply_region_limits
 0xff200e	1	ram	boot_link_ready_flags	cpu	docs/studies/key-dispatch.md	Boot handshake & main-loop ready flags (bit 3 key-dispatch ready gate verified in H8SX sim)
 0xff2010	1	ram	vfo_write_inhibit_flags	stock-binary	docs/main-vfo-memory.md	Transient VFO/memory write-in-progress and hardware power-off mute flags
-0xff2014	1	ram	synth_change_flags	stock-binary	docs/main-rf-tx.md	Synth change-detection flags (bit 7 mute-timer, bit 6 mode/NAR changed, bit 4 band changed)
+0xff2014	1	ram	synth_change_flags	cpu	sim/tests/mode_gpio.c	Bits 1..0 cache PD6 and PD7 respectively. Static: bit 7 mute timer, bit 6 mode/NAR changed, bit 4 band changed.
 0xff2015	1	ram	rx_audio_mute_flags	cpu	docs/studies/key-dispatch.md	RX audio mute / squelch gate flags (bits 3..2 cleared on key-dispatch teardown verified in H8SX sim)
 0xff201a	1	ram	vfo_temp_and_tx_flags	cpu	docs/studies/multi-knob.md	Temp-memory preview (bit 6), CW auto-mode (bits 5..4), and TX-active shadow (bit 0) flags
 0xff201b	1	ram	tx_band_and_1750_flags	cpu	docs/studies/key-dispatch.md	TX out-of-band inhibit (bit 7) and 1750 Hz tone burst active (bit 1, cleared on key-dispatch teardown verified in H8SX sim)
@@ -37,7 +37,7 @@ address	size	kind	name	evidence	source	note
 0xff204a	1	ram	cat_ai_and_agc_flags	stock-binary	docs/cat.md	CAT AI cached AGC/mode flags and DSP AGC update flags
 0xff204c	1	ram	boot_update_bridge_flags	stock-binary	docs/main-architecture.md	Boot-mode DSP/PANEL firmware-update bridge status flags
 0xff204d	1	ram	panel_refresh_req_flags	cpu	docs/studies/multi-knob.md	PANEL screen/scope refresh request flags (bit 5 redraw, bit 6 auto-resweep)
-0xff204e	1	ram	rf_frontend_ph7_flag	stock-binary	docs/main-rf-tx.md	RF frontend Port H bit 7 output state flag set by rf_shift_reg_build_tx_rx_byte
+0xff204e	1	ram	rf_frontend_ph7_flag	cpu	sim/tests/mode_gpio.c	Bit 7 is copied to Port H bit 7 at 0x280dc. Static producer: rf_shift_reg_build_tx_rx_byte.
 0xff2054	1	ram	atas_active_and_tx_flags	stock-binary	docs/main-rf-tx.md	ATAS-120A tune-active (bit 5), TX-request (bit 4), and start/motor flags
 0xff2055	1	ram	atas_manual_ctrl_flags	stock-binary	docs/main-rf-tx.md	ATAS-120A manual UP/DOWN direction (bit 5), hold (bit 6), and active (bit 7) flags
 0xff205c	1	ram	memory_group_nav_flags	stock-binary	docs/main-vfo-memory.md	Memory-group list navigation filter flag (bit 0)
@@ -99,7 +99,7 @@ address	size	kind	name	evidence	source	note
 0xff23d0	1	ram	key_step_repeat_timer	stock-binary	docs/main-controls.md	Mic/panel UP/DOWN auto-repeat countdown timer
 0xff23d1	1	ram	dial_debounce_timer	stock-binary	docs/main-controls.md	Main dial / encoder debounce countdown timer
 0xff23d2	1	ram	memory_write_banner_timer	stock-binary	docs/main-vfo-memory.md	200-tick (2s) memory-write confirmation banner countdown timer
-0xff23d3	1	ram	band_change_pulse_timer	stock-binary	docs/main-rf-tx.md	RF band-change blanking pulse countdown driving io_pmdr bit 2
+0xff23d3	1	ram	band_change_pulse_timer	cpu	sim/tests/mode_gpio.c	Reloaded with 14 when PD6 or PD7 differs from the cached pair; this also sets Port M bit 2.
 0xff23d4	2	ram	mode_popup_timer	stock-binary	docs/main-controls.md	Mode-selection popup timeout counter (300 ticks / 50 ticks on dial)
 0xff23d6	2	ram	factory_reset_popup_timer	stock-binary	docs/main-architecture.md	200-tick factory-reset popup countdown timer
 0xff23d8	2	ram	memory_temp_channel_timer	stock-binary	docs/main-vfo-memory.md	1000-tick (10s) temporary memory preview restore timer

@@ -77,7 +77,9 @@ The [simulator guide](../sim/README.md) covers the paired stock boot.
 12 bytes in the table at `0x1fea6` equals 6. This happens in MAIN, before
 the simulator's DSP responder sees the command. The [DSP modulator](dsp.md#executing-tx-modulator-dispatch)
 selects its FM routines for 6, not 5. The tests do not identify another
-source of code 6 or establish how physical FM audio is routed. MAIN also
+source of code 6 or establish how physical FM audio is routed. MAIN
+[selects AM and FM on different Port D bits](main-rf-tx.md#am-and-fm-selection-on-port-d)
+even when the DSP mode byte is unchanged. It also
 [sets the deviation level over Port A](main-rf-tx.md#fm-deviation-on-port-a)
 without consulting the mode byte in that routine.
 

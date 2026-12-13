@@ -169,6 +169,10 @@ FT891_API void ft891_sim_seed_fram_power_on(struct ft891_sim *sim);
 FT891_API uint8_t ft891_sim_read_main_ram(const struct ft891_sim *sim, uint32_t addr);
 FT891_API uint8_t ft891_sim_read_panel_ram(const struct ft891_sim *sim, uint32_t addr);
 
+/* Raw MAIN I/O backing byte, not a bus read or a pin level. Returns zero
+ * outside the two backing arrays and need not reflect modeled peripherals. */
+FT891_API uint8_t ft891_sim_main_io_shadow(const struct ft891_sim *sim, uint32_t addr);
+
 /* Telemetry snapshots */
 FT891_API void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *out);
 FT891_API void ft891_sim_get_dsp_summary(const struct ft891_sim *sim, struct ft891_sim_dsp_summary *out);

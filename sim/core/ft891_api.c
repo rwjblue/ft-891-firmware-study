@@ -252,6 +252,20 @@ uint8_t ft891_sim_read_panel_ram(const struct ft891_sim *sim, uint32_t addr)
     return ft891_board_read_panel_ram(&sim->board, addr);
 }
 
+uint8_t ft891_sim_main_io_shadow(const struct ft891_sim *sim, uint32_t addr)
+{
+    if (sim == NULL) {
+        return 0u;
+    }
+    if (addr >= FT891_IO_BASE && addr < FT891_IO_BASE + FT891_IO_SIZE) {
+        return sim->board.main_mcu.io[addr - FT891_IO_BASE];
+    }
+    if (addr >= FT891_IO_EXT_BASE && addr < FT891_IO_EXT_BASE + FT891_IO_EXT_SIZE) {
+        return sim->board.main_mcu.io_ext[addr - FT891_IO_EXT_BASE];
+    }
+    return 0u;
+}
+
 void ft891_sim_get_status(const struct ft891_sim *sim, struct ft891_sim_status *out)
 {
     const struct ft891_board *b;
