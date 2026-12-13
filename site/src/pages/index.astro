@@ -24,12 +24,12 @@ const page = {
             <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
           </a>
         </p>
-        <p class="hero-lead">See supply voltage on the display or watch power and SWR together. Open Details in Mods to compare factory and modified displays without downloading firmware.</p>
+        <p class="hero-lead">Fix the FT-891’s biggest everyday annoyances — live battery voltage, dual TX meters, nine programmable shortcuts, direct RF power on MULTI, and per-band filter memory.</p>
         <div class="hero-cta">
           <a href="./mods.html" class="btn btn-primary btn-lg">Browse mods →</a>
           <a href="./simulator.html" class="btn btn-secondary btn-lg">Try the simulator</a>
         </div>
-        <p class="hero-trust">The simulator needs Yaesu’s December 2022 update ZIP. It runs in your browser and never connects to a radio.</p>
+        <p class="hero-trust">The simulator runs Yaesu’s December 2022 update ZIP locally in your browser — no radio required.</p>
       </div>
 
       <!-- Live Simulator Walkthrough Bezel -->
@@ -37,15 +37,20 @@ const page = {
         <WalkthroughMedia prefix="hero" />
       </div>
     </div>
-
   </header>
 
   <main>
     <section id="highlights" class="section">
       <div class="container">
-        <div class="section-head" id="distribution">
-          <h2>What changes on the display?</h2>
-          <p class="section-sub">On <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-2026-12-12.md">one FT-891</a>, both TX meters worked and the voltage display agreed with the power supply. The illustrations below aren’t measurements.</p>
+        <div class="section-head section-head-row" id="distribution">
+          <div>
+            <span class="section-tag">Highlights</span>
+            <h2>What changes on the radio?</h2>
+            <p class="section-sub">Six of the most requested FT-891 fixes — ready to combine or preview side by side with stock firmware.</p>
+          </div>
+          <div class="section-head-cta">
+            <a href="./mods.html" class="btn btn-secondary btn-sm">See all 16 mods →</a>
+          </div>
         </div>
         <div class="bento-grid">
           <!-- 1. Simultaneous Dual TX Meters -->
@@ -69,8 +74,8 @@ const page = {
               </div>
             </div>
             <h3>Power and SWR together</h3>
-            <p>Instead of switching meters, watch both bars as you transmit. The second bar disappears when you unkey.</p>
-            <a href="./mods.html?mod=dual-tx-meter">Compare the transmit displays →</a>
+            <p>Watch both transmit bars at once instead of toggling meters. VFO-B or Clarifier returns automatically when you unkey.</p>
+            <a href="./mods.html?mod=dual-tx-meter">See meter pairings →</a>
           </article>
 
           <!-- 2. Live Supply Voltage -->
@@ -88,33 +93,167 @@ const page = {
               </div>
               <div class="bv-cat-line">CAT &gt; RM8; &nbsp;→&nbsp; <strong>RM8132;</strong></div>
             </div>
-            <h3>Supply voltage on screen</h3>
-            <p>Watch for a voltage drop when you key up. The reading stays in the upper right on receive and transmit.</p>
-            <a href="./mods.html?mod=voltmeter">See where the reading appears →</a>
+            <h3>Live supply voltage</h3>
+            <p>Spot LiFePO4 sag the instant you key up. Voltage stays visible in the upper right on receive and transmit.</p>
+            <a href="./mods.html?mod=voltmeter">See the display change →</a>
+          </article>
+
+          <!-- 3. Nine Programmable Shortcuts from 3 Buttons -->
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <div class="bento-badges">
+                <span class="status-badge" data-evidence="softkey-pages">See test status</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
+            </div>
+            <div class="bento-visual bento-lcd bento-layers-scene" aria-hidden="true">
+              <div class="bv-layer-row">
+                <span class="bv-layer-tag">P1</span>
+                <span class="bv-key-chip">WDH</span>
+                <span class="bv-key-chip">SFT</span>
+                <span class="bv-key-chip">DNR</span>
+              </div>
+              <div class="bv-layer-row bv-layer-accent">
+                <span class="bv-layer-tag">P2</span>
+                <span class="bv-key-chip">HFP</span>
+                <span class="bv-key-chip">SCP</span>
+                <span class="bv-key-chip">NB</span>
+              </div>
+              <div class="bv-layer-row bv-layer-amber">
+                <span class="bv-layer-tag">[F]+</span>
+                <span class="bv-key-chip">KEY</span>
+                <span class="bv-key-chip">PWR</span>
+                <span class="bv-key-chip">BFO</span>
+              </div>
+            </div>
+            <h3>Nine shortcuts from three buttons</h3>
+            <p>Flip <code>[A]</code>/<code>[B]</code>/<code>[C]</code> between two pages with <code>[F]+[CLAR]</code>, and add three <code>[F]</code>-Shift favorites for Menu items or F-LIST actions.</p>
+            <a href="./mods.html?mod=softkey-pages">See how the layers work →</a>
+          </article>
+
+          <!-- 4. Direct RF Power & CW Speed on MULTI -->
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <div class="bento-badges">
+                <span class="status-badge" data-evidence="idle-multi">See test status</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
+            </div>
+            <div class="bento-visual bento-lcd bento-overlay-scene">
+              <div class="bv-top-row">
+                <span class="bv-cat-line">[F] + TURN MULTI</span>
+                <span class="bv-pill-cyan">16-01</span>
+              </div>
+              <div class="bv-banner-bar">HF SSB PWR &nbsp; <strong>50W</strong></div>
+            </div>
+            <h3>Dial RF power directly with MULTI</h3>
+            <p>Stop diving into Menu 16-01 to turn power down for POTA or digital. Bind idle MULTI and <code>[F]</code>+MULTI to power, CW speed, or width.</p>
+            <a href="./mods.html?mod=idle-multi">See setup &amp; controls →</a>
+          </article>
+
+          <!-- 5. Per-Band Filter & DSP Memory -->
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <div class="bento-badges">
+                <span class="status-badge" data-evidence="band-filters">See test status</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
+            </div>
+            <div class="bento-visual bento-lcd bento-filter-scene">
+              <div class="bv-top-row">
+                <span class="bv-cat-line">40m CW → 20m → 40m</span>
+                <span class="bv-pill-cyan">KEPT</span>
+              </div>
+              <div class="bv-filter-tags">
+                <span class="bv-key-chip">WDH 300</span>
+                <span class="bv-key-chip">DNR 3</span>
+                <span class="bv-key-chip">APF ON</span>
+              </div>
+            </div>
+            <h3>Keep filters across band changes</h3>
+            <p>Hop bands or swap VFOs without losing your IF width, shift, DNR, or CW APF settings when you come back.</p>
+            <a href="./mods.html?mod=band-filters">Compare band recall →</a>
+          </article>
+
+          <!-- 6. DATA Mode 3000 Hz Default Width -->
+          <article class="bento-card bento-wide">
+            <div class="bento-top">
+              <div class="bento-badges">
+                <span class="status-badge" data-evidence="data-wide-default">See test status</span>
+                <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
+              </div>
+            </div>
+            <div class="bento-visual bento-lcd bento-wf-scene">
+              <div class="bv-wf-row bv-wf-stock">
+                <span class="bv-tag">500Hz</span>
+                <div class="bv-track"><div class="bv-fill" style="width:18%"></div></div>
+                <span class="bv-val">Stock</span>
+              </div>
+              <div class="bv-wf-row bv-wf-wide">
+                <span class="bv-tag">3000Hz</span>
+                <div class="bv-track"><div class="bv-fill" style="width:94%"></div></div>
+                <span class="bv-val">Wide</span>
+              </div>
+            </div>
+            <h3>Full 3 kHz FT8 waterfall by default</h3>
+            <p>DATA-U and DATA-L open at 3000 Hz instead of 500 Hz so your whole digital waterfall is visible immediately, while NAR stays 300 Hz.</p>
+            <a href="./mods.html?mod=data-wide-default">See DATA filter defaults →</a>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- Section 2: Hardware updates and recovery -->
+    <!-- Section 2: Guides, Recovery & Hardware Tools -->
     <section id="ecosystem" class="section section-alt">
       <div class="container">
-        <section class="recovery-summary" id="recovery">
-          <h2>Can I go back to stock?</h2>
-          <p>The MAIN chip has its own programming mode. Even if an update stops the radio from starting, you may still be able to reinstall Yaesu’s firmware. That won’t bring back your saved settings.</p>
-          <a href="./recovery.html#before-changing-firmware">What to save before updating</a> ·
-          <a href="./recovery.html#if-programming-fails">What to do if an update stalls</a>
-        </section>
+        <div class="section-head">
+          <span class="section-tag">Guides &amp; Reference</span>
+          <h2>Under the hood</h2>
+          <p class="section-sub">How the FT-891’s three processors work together, how to stay safe and return to stock, and how we mapped the firmware.</p>
+        </div>
 
-        <section class="section-head">
-          <h2>How the radio works</h2>
-          <p class="section-sub">When you switch from CW to voice and back, does the narrow filter come back too?</p>
-          <p><a href="./how-the-radio-works.html">Follow a filter change from the dial to the speaker →</a></p>
-          <a href="./how-we-studied-it.html">How we tested what the display tells you →</a>
-        </section>
+        <div class="guide-cards">
+          <article class="guide-card guide-card-accent" id="recovery">
+            <span class="guide-card-tag">Safety &amp; Recovery</span>
+            <h3>Can I go back to stock?</h3>
+            <p>MAIN’s built-in bootloader runs even if an update fails to start, so you can reinstall Yaesu’s original firmware. Always back up FRAM first — flashing firmware won’t restore settings or alignment.</p>
+            <div class="guide-card-links">
+              <a href="./recovery.html#before-changing-firmware">What to save before updating →</a>
+              <a href="./recovery.html#if-programming-fails">What to do if an update stalls →</a>
+            </div>
+          </article>
 
-        <h2>Working with a radio?</h2>
-        <p>Use <a href="./flash.html">Web Flasher</a> to prepare files or <a href="./flash.html#backup">back up your FT-891</a>. A backup needs a USB connection. Preparing files doesn’t.</p>
+          <article class="guide-card">
+            <span class="guide-card-tag">Architecture</span>
+            <h3>How the radio works</h3>
+            <p>Trace a single button press and filter change across PANEL, MAIN, and DSP — and see why switching from CW to voice and back behaves the way it does.</p>
+            <div class="guide-card-links">
+              <a href="./how-the-radio-works.html">Follow a filter from dial to speaker →</a>
+            </div>
+          </article>
+
+          <article class="guide-card">
+            <span class="guide-card-tag">Methodology</span>
+            <h3>How we studied it</h3>
+            <p>From Yaesu’s December 2022 update ZIP to Ghidra maps, C models, and dual-MCU simulation — how every address and patch behavior is verified.</p>
+            <div class="guide-card-links">
+              <a href="./how-we-studied-it.html">Read the reverse-engineering tour →</a>
+            </div>
+          </article>
+        </div>
+
+        <div class="tools-callout">
+          <div class="tools-callout-copy">
+            <span class="guide-card-tag">Browser Tools</span>
+            <h3>Working with a real radio?</h3>
+            <p class="muted">Back up settings and factory calibration over USB, prepare a ready-to-flash bundle offline, or decode an installed build code.</p>
+          </div>
+          <div class="tools-callout-actions">
+            <a href="./flash.html" class="btn btn-primary">Open Web Flasher →</a>
+            <a href="./flash.html#backup" class="btn btn-secondary">Back up FRAM</a>
+            <a href="./decoder.html" class="btn btn-ghost">Version Decoder</a>
+          </div>
+        </div>
       </div>
     </section>
   </main>

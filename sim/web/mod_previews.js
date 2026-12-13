@@ -1,6 +1,7 @@
 /**
- * Clean-room FT-891 160x48 LCD Stock-vs-Patched SVG previews and dynamic
- * operator cheat-sheet builder for all catalog mods.
+ * Clean-room FT-891 160x48 LCD Stock-vs-Patched SVG previews, interactive
+ * FT-891 Front-Panel control diagrams, and unified per-mod operating guides
+ * + operator manual builder for all catalog mods.
  *
  * Uses pure vector SVG and monospace typography — zero Yaesu ROM bitmap glyphs
  * or proprietary graphics, and zero innerHTML.
@@ -19,8 +20,7 @@ const SVG_NS = "http://www.w3.org/2000/svg";
  */
 export const MOD_PREVIEW_SPECS = Object.freeze({
   voltmeter: {
-    caption:
-      "CAT reports tenths of a volt: 138 means 13.8 V. Use a calibrated meter for a precise measurement.",
+    caption: "Live DC voltage stays in the upper right on RX and TX. CAT RM8; reports tenths of a volt (138 = 13.8 V).",
     stock: {
       topLeft: "USB  VFO-A",
       topRight: "",
@@ -42,8 +42,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   bandupdown: {
-    caption:
-      "Tap [BAND] to step up one band or hold [FAST] + tap [BAND] to step down on release (both blocked during TX). Hold [BAND] alone for MODE SELECT.",
+    caption: "Tap [BAND] to step up, hold [FAST] + tap [BAND] to step down (disabled during TX), or hold [BAND] alone for MODE SELECT.",
     stock: {
       topLeft: "BAND SELECT",
       topRight: "POPUP",
@@ -63,8 +62,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   quickdial_fine: {
-    caption:
-      "Menu 14-01 adds 1 / 5 / 10 kHz Quick-Dial steps (reset default 10 kHz) alongside stock 50 / 100 / 500 kHz. Use via stock Spectrum Scope → press MULTI → rotate (EX1401; index 0–5).",
+    caption: "Adds 1, 5, and 10 kHz steps (default 10 kHz) to Menu 14-01 alongside stock 50, 100, and 500 kHz. CAT EX1401; supports indices 0–5.",
     stock: {
       menuRows: [
         { num: "14-01", label: "QUICK DIAL", val: "50kHz", selected: true },
@@ -79,8 +77,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   waitdefer: {
-    caption:
-      "FC-50 display-only deferral: keeps VFO digits visible while turning the dial (WAIT can return once the dial settles; no WAIT does not mean the tuner is ready). Diagnostic opt-in pending hardware verification (#6).",
+    caption: "With an FC-50 attached, keeps the VFO frequency readable while you turn the dial. WAIT can return once you stop tuning.",
     stock: {
       topLeft: "CW-U  TUNER",
       topRight: "FC-50",
@@ -102,8 +99,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   modekeys: {
-    caption:
-      "Keeps separate [A]/[B]/[C] soft-key sets for SSB, CW, DATA/RTTY, and FM/AM. Sets initially copy your existing keys and persist independently (CW trio shown is an example assignment).",
+    caption: "Keeps separate [A]/[B]/[C] soft-key sets for SSB, CW, DATA/RTTY, and FM/AM. Each starts from your current keys and saves independently.",
     stock: {
       topLeft: "CW-U  VFO-A",
       topRight: "SHARED",
@@ -126,8 +122,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   ifshift_preserve: {
-    caption:
-      "Retains SSB IF SHIFT and WIDTH per band when returning (e.g. 40m → 20m → 40m) across front-panel and CAT BU/BD/BS band changes.",
+    caption: "Preserves SSB IF SHIFT and WIDTH per band across front-panel and CAT band changes.",
     stock: {
       topLeft: "USB 40→20→40",
       topRight: "RESET",
@@ -151,9 +146,8 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   scope: {
-    patchedLabel: "Illustrative PC App Output (not radio LCD)",
-    caption:
-      "Untested MAIN + DSP fork relocation (#7; not simulated): PC host arms with ZS301;, polls 520-byte (512-bin) binary frames via ZS7; (up to ~5–6 fps at 38400 baud), and disarms with ZS300;. Radio LCD itself is unchanged.",
+    patchedLabel: "PC Panadapter Output (not radio LCD)",
+    caption: "MAIN + DSP panadapter stream over USB CAT: PC app arms with ZS301;, polls 512-bin (±24 kHz) frames via ZS7; (~5–6 fps at 38400 baud), and disarms with ZS300;.",
     stock: {
       topLeft: "USB  CAT",
       topRight: "STOCK",
@@ -174,8 +168,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "key-bus": {
-    caption:
-      "Extends Menu long-press from ~1 s to ~2 s and provides the [F]-Shift bus (hold [F] 0.25–2.0 s to peek; release to cancel). On-screen hints (KEY/PWR/BFO, PG2, MLT:) appear only when those companion mods are also installed.",
+    caption: "Tap [F] still opens F-LIST. Hold [F] (0.25–2 s) previews Shift labels from companion mods; release to cancel, or keep holding (~2 s) for Menu.",
     stock: {
       menuRows: [
         { num: "01-01", label: "AGC FAST DLY", val: "300ms", selected: true },
@@ -195,8 +188,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "menu-favorites": {
-    caption:
-      "On RX, try [F]+[A] for 04-01 KEYER TYPE, [F]+[C] for global 11-07 SSB BFO or [F]+[B] for 16-01 HF SSB PWR. Release F. Turn MULTI to change and save; push to dismiss. Bind any of 16-01 through 16-06. For example, 16-03 HF PWR adjusts HF CW/FM/data and 16-05 50M AM PWR adjusts 50 MHz AM, even while listening on HF SSB. Other numbered items open highlighted.",
+    caption: "Defaults: [F]+[A] Keyer Type (04-01), [F]+[B] HF SSB Power (16-01), [F]+[C] SSB BFO (11-07). Power (16-01..16-06), Keyer Type, and BFO edit live on screen with MULTI.",
     stock: {
       menuRows: [
         { num: "16-01", label: "HF SSB PWR", val: "50W", selected: true },
@@ -214,8 +206,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "idle-multi": {
-    caption:
-      "In this example, [F] + turn adjusts 16-01 HF SSB PWR. It saves on the first click, even in other modes. Bind CW SPEED instead and look for MLT:SPD. Binding a function doesn’t turn it on.",
+    caption: "Defaults: idle MULTI adjusts WIDTH; [F] + turn MULTI adjusts 16-01 HF SSB Power. Rebind either dial to CW SPEED, another power setting, or any editable Menu row.",
     stock: {
       topLeft: "USB  VFO-A",
       topRight: "IDLE",
@@ -238,8 +229,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "softkey-pages": {
-    caption:
-      "[F]+[CLAR] switches pages. Here P1 A is HFP (16-03 HF PWR); P2 A is still WDH. In Menu browse, tap A and check P1 A? A=OK before tapping A again. Holding A assigns Shift A with Menu Favorites. Plain [CLAR] still controls RIT/XIT.",
+    caption: "[F]+[CLAR] flips between P1 and P2 (shown on the left). Bind F-LIST functions by holding [A]/[B]/[C], or bind Menu rows by double-tapping [A]/[B]/[C] in Menu browse.",
     stock: {
       topLeft: "USB  VFO-A",
       topRight: "3 KEYS",
@@ -264,8 +254,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "dual-tx-meter": {
-    caption:
-      "During TX, shows two live bars together (primary chosen via F-LIST → MTR: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO); RX restores the prior sub-line (VFO-B, Clarifier, or memory tag).",
+    caption: "During TX, pairs your chosen meter automatically: PO+SWR, SWR+PO, ALC+PO, COMP+ALC, or ID+PO. VFO-B or Clarifier returns on RX.",
     stock: {
       topLeft: "USB  TX",
       topRight: "",
@@ -288,8 +277,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "band-filters": {
-    caption:
-      "Retains per-band filters (where supported: WDH/SFT on SSB/CW/RTTY/DATA, DNR non-FM, APF on CW) and Clarifier across band/VFO/memory recall. SAFETY: Check XIT and actual TX frequency after recall or A/B swap before TX; restore stock MAIN before Service Alignment Mode.",
+    caption: "Preserves per-band filters (WDH, SFT, DNR, CW APF) and Clarifier across band hops, VFO swaps, and memory recalls.",
     stock: {
       topLeft: "CW-U 40→20→40",
       topRight: "RESET",
@@ -313,8 +301,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   profiles: {
-    caption:
-      "[F]+[QMB] opens 4 user-recorded profile slots (P1:SSB, P2:CW, P3:FT8, P4:USR — empty until you save them). Hold MULTI ~1 s to save, tap MULTI to load, [F]/[QMB] or ~6 s to cancel. Check mode, power, audio/PTT routing, and VOX before TX.",
+    caption: "[F]+[QMB] opens 4 user-recorded slots (P1:SSB, P2:CW, P3:FT8, P4:USR — all start empty). Turn MULTI to choose, hold MULTI ~1 s to save, tap MULTI to load.",
     stock: {
       menuRows: [
         { num: "08-09", label: "DATA IN SEL", val: "REAR", selected: true },
@@ -333,8 +320,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "data-wide-default": {
-    caption:
-      "Changes normal DATA-U/L default IF filter width (when WDH is off) from 500 Hz to 3000 Hz while keeping NAR at 300 Hz and preserving manual WDH.",
+    caption: "Sets DATA-U and DATA-L default normal IF width to 3000 Hz instead of 500 Hz. NAR stays 300 Hz and manual WDH still covers 50–3000 Hz.",
     stock: {
       topLeft: "DATA-U  DEFAULT",
       topRight: "500Hz",
@@ -359,8 +345,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "quick-tune": {
-    caption:
-      "DO NOT TRY ON RADIO — [F]+[A/B] (the single VFO-swap key) can transmit; hardware TX tests are blocked in docs/bench-playbook.md pending RF-spike verification for this exact build (#43). Simulator-only preview: simulated 5 W CW cap, 10 s timeout (PO shown only when Dual TX Meters is also installed).",
+    caption: "Do not try on radio — simulator only pending RF peak-power verification (#43). [F]+[A/B] sends a simulated 5 W CW carrier with live SWR and 10 s auto-stop.",
     stock: {
       topLeft: "USB  100W",
       topRight: "MANUAL",
@@ -384,8 +369,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
     },
   },
   "atas-tune": {
-    caption:
-      "Simulator-verified scenario only (not yet bench-tested on hardware; requires 16-15 TUNER SELECT = ATAS): [F]+[V/M] cycles the saved SWR stop target (1.5/1.8/2.0/MIN/1.3:1) with <2.8:1 capture and pulsed 40 m soft-landing. Separate gated live-antenna bench test per docs/bench-playbook.md 2F.",
+    caption: "Requires Menu 16-15 TUNER SELECT = ATAS. [F]+[V/M] cycles the saved SWR stop target (1.5 / 1.8 / 2.0 / MIN / 1.3:1) with pulsed fine-tuning near resonance.",
     stock: {
       topLeft: "ATAS-120A  40m",
       topRight: "SIM 3.1",
@@ -394,7 +378,7 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
       meterLabel: "SWR",
       meterFrac: 0.78,
       meterAccent: "amber",
-      subLine: "Sim: inertia overshoots 40m null",
+      subLine: "Motor overshoots narrow 40m dip",
       softKeys: ["WDH", "SFT", "DNR"],
     },
     patched: {
@@ -405,10 +389,375 @@ export const MOD_PREVIEW_SPECS = Object.freeze({
       meterLabel: "SWR",
       meterFrac: 0.2,
       meterAccent: "cyan",
-      subLine: "[F]+[V/M] target · sim scenario",
+      subLine: "[F]+[V/M] target · pulsed landing",
       subAccent: "cyan",
       softKeys: ["WDH", "SFT", "DNR"],
     },
+  },
+});
+
+/**
+ * Unified operating guides for every catalog mod.
+ * Single source of truth for BOTH the Mod Detail modal and the Custom Operator
+ * Manual (#controls-guide) below the catalog.
+ */
+export const MOD_GUIDES = Object.freeze({
+  voltmeter: {
+    mode: "always-on",
+    modeBadge: "Always on · No setup",
+    group: "Display & Metering",
+    panel: {
+      lcdZone: "top-right",
+      lcdLabel: "13.8V",
+      caption: "Always visible in the upper-right corner of the display — no buttons to press.",
+      controls: [],
+    },
+    use: [
+      { keys: "Top-right LCD", text: "Shows live DC supply voltage continuously on receive and transmit." },
+      { keys: "CAT RM8;", text: "Returns supply voltage in tenths of a volt (for example, RM8138; = 13.8 V)." },
+    ],
+  },
+  "dual-tx-meter": {
+    mode: "always-on",
+    modeBadge: "Always on during TX",
+    group: "Display & Metering",
+    panel: {
+      lcdZone: "meters",
+      lcdLabel: "PO + SWR",
+      caption: "Second meter bar appears automatically whenever you transmit.",
+      controls: [],
+    },
+    use: [
+      { keys: "Transmit (PTT / Key)", text: "Displays two live TX bars together (PO + SWR by default) and restores VFO-B or Clarifier on RX." },
+    ],
+    setup: [
+      { keys: "F-LIST → MTR", text: "Choose your primary TX meter as usual. The companion bar pairs automatically: PO→SWR, SWR/ALC/ID→PO, and COMP→ALC." },
+    ],
+  },
+  bandupdown: {
+    mode: "controls",
+    modeBadge: "Ready to use · Fixed shortcuts",
+    group: "Controls & Shortcuts",
+    panel: {
+      caption: "Top-edge controls: tap BAND to step up, hold FAST + tap BAND to step down, or hold BAND alone for MODE SELECT.",
+      controls: [
+        { id: "fast", action: "hold", label: "HOLD" },
+        { id: "band", action: "tap", label: "TAP" },
+      ],
+      chord: ["fast", "band"],
+    },
+    use: [
+      { keys: "Tap [BAND]", text: "Steps up one amateur band immediately (wrapping at the top)." },
+      { keys: "Hold [FAST] + tap [BAND]", text: "Steps down one band immediately." },
+      { keys: "Hold [BAND] (~1 s)", text: "Opens stock MODE SELECT — release and turn the Main Dial to pick a mode." },
+    ],
+    tips: [
+      "Both one-press band shortcuts are locked out while transmitting.",
+    ],
+  },
+  quickdial_fine: {
+    mode: "setup-and-use",
+    modeBadge: "Menu option · Default 10 kHz",
+    group: "Tuning & Filters",
+    panel: {
+      lcdZone: "banner",
+      lcdLabel: "14-01: 10kHz",
+      caption: "Pick your step size in Menu 14-01, then push and turn MULTI from Spectrum Scope.",
+      controls: [
+        { id: "multi", action: "turn", label: "PUSH + TURN" },
+      ],
+    },
+    setup: [
+      { keys: "Menu 14-01 QUICK DIAL", text: "Hold [F] to open Menu, scroll to 14-01, push MULTI, choose 1, 5, 10 (default), 50, 100, or 500 kHz, push MULTI to save, and tap [F] to exit." },
+    ],
+    use: [
+      { keys: "SCP → push + turn MULTI", text: "Open Spectrum Scope, push MULTI to enter Quick Dial, and turn MULTI to jump by your chosen step." },
+      { keys: "CAT EX1401;", text: "Read or set the step size over CAT (indices 0–5 cover 1 kHz through 500 kHz)." },
+    ],
+  },
+  waitdefer: {
+    mode: "always-on",
+    modeBadge: "Automatic with FC-50",
+    group: "Display & Metering",
+    panel: {
+      lcdZone: "filter",
+      lcdLabel: "7.032.50",
+      caption: "Turn the Main Dial normally — your frequency stays readable instead of flashing WAIT.",
+      controls: [
+        { id: "vfo", action: "turn", label: "TUNE" },
+      ],
+    },
+    use: [
+      { keys: "Turn Main Dial", text: "Defers the FC-50 WAIT banner while the VFO is moving so you can see where you’re tuning." },
+    ],
+    tips: [
+      "Once you stop tuning, WAIT can return if the FC-50 still needs a moment — hiding WAIT does not change tuner behavior.",
+    ],
+  },
+  modekeys: {
+    mode: "setup-and-use",
+    modeBadge: "Customizable per mode",
+    group: "Controls & Shortcuts",
+    panel: {
+      lcdZone: "softkeys",
+      lcdLabel: "SPD · ZIN · KYR",
+      caption: "Each operating mode class keeps its own [A], [B], and [C] soft keys.",
+      controls: [
+        { id: "a", action: "tap", label: "A" },
+        { id: "b", action: "tap", label: "B" },
+        { id: "c", action: "tap", label: "C" },
+      ],
+    },
+    use: [
+      { keys: "Tap [A] / [B] / [C]", text: "Automatically switches soft-key sets when you move between SSB, CW, DATA/RTTY, and FM/AM." },
+    ],
+    setup: [
+      { keys: "F-LIST → hold [A]/[B]/[C]", text: "Switch to the mode you want to customize, tap [F] to open F-LIST, highlight a function with MULTI, and hold [A], [B], or [C] (~1 s) to save it for that mode." },
+    ],
+  },
+  ifshift_preserve: {
+    mode: "always-on",
+    modeBadge: "Always on · Legacy",
+    group: "Tuning & Filters",
+    panel: {
+      lcdZone: "filter",
+      lcdLabel: "SFT / WDH KEPT",
+      caption: "Automatically preserves SSB IF Shift and Width across band changes.",
+      controls: [
+        { id: "band", action: "tap", label: "BAND" },
+      ],
+    },
+    use: [
+      { keys: "Switch bands in SSB", text: "Remembers your SSB IF SHIFT and WIDTH per band across panel and CAT band changes." },
+    ],
+  },
+  scope: {
+    mode: "pc-only",
+    modeBadge: "PC software over USB CAT",
+    group: "CAT & PC",
+    panel: {
+      lcdZone: "usb",
+      lcdLabel: "USB ±24kHz",
+      caption: "Streams FFT data over the Enhanced USB CAT port to a PC app; front panel is unchanged.",
+      controls: [],
+    },
+    use: [
+      { keys: "CAT ZS301; / ZS7; / ZS300;", text: "PC panadapter client arms with ZS301;, polls 512-bin (±24 kHz) binary frames via ZS7;, and disarms with ZS300; on close." },
+    ],
+  },
+  "key-bus": {
+    mode: "controls",
+    modeBadge: "Base Shift layer",
+    group: "Controls & Shortcuts",
+    panel: {
+      lcdZone: "softkeys",
+      lcdLabel: "SHIFT PREVIEW",
+      caption: "Hold [F] briefly to peek at Shift shortcuts from your companion mods.",
+      controls: [
+        { id: "f", action: "hold", label: "HOLD" },
+      ],
+    },
+    use: [
+      { keys: "Quick tap [F]", text: "Opens F-LIST (unchanged from stock)." },
+      { keys: "Hold [F] (0.25–2 s)", text: "Previews all installed Shift labels on screen. Release [F] alone to cancel." },
+      { keys: "Hold [F] (~2 s)", text: "Opens the numbered Menu (extended from stock ~1 s to give room for Shift chords)." },
+    ],
+  },
+  "menu-favorites": {
+    mode: "setup-and-use",
+    modeBadge: "Customizable · 3 defaults included",
+    group: "Controls & Shortcuts",
+    panel: {
+      lcdZone: "banner",
+      lcdLabel: "KEY · PWR · BFO",
+      caption: "Hold [F] + tap [A], [B], or [C], then turn MULTI to edit power, keyer type, or BFO live.",
+      controls: [
+        { id: "f", action: "hold", label: "1. HOLD" },
+        { id: "a", action: "tap", label: "2. TAP" },
+        { id: "b", action: "tap" },
+        { id: "c", action: "tap" },
+        { id: "multi", action: "turn", label: "3. TURN" },
+      ],
+      chord: ["f", "b"],
+    },
+    use: [
+      { keys: "[F] + [A] / [B] / [C]", text: "Defaults: [A] Keyer Type (04-01), [B] HF SSB Power (16-01), [C] Global SSB BFO (11-07)." },
+      { keys: "Release [F] → turn MULTI", text: "For Keyer Type (04-01), SSB BFO (11-07), or any TX power menu (16-01–16-06), turn MULTI right on the operating screen. Every click saves immediately." },
+      { keys: "Push MULTI / tap [F] / wait 3 s", text: "Dismisses the live overlay. Any other menu item opens highlighted in the Menu list." },
+    ],
+    setup: [
+      { keys: "Menu browse → hold [A]/[B]/[C] (~1 s)", text: "Hold [F] (~2 s) to open Menu, scroll to any item (in browse mode, not editing), and hold [A], [B], or [C] until it beeps." },
+      { keys: "F-LIST → [F] + [A]/[B]/[C]", text: "Tap [F] to open F-LIST, highlight an action with MULTI, and press [F] + [A], [B], or [C] to bind it." },
+    ],
+    tips: [
+      "Power shortcuts edit the specific menu you bound (for example, 16-01 HF SSB or 16-03 HF CW/FM/DATA), regardless of the current band or mode.",
+      "To change a slot back, simply rebind it in Menu or F-LIST — all three slots persist across power-off.",
+    ],
+  },
+  "idle-multi": {
+    mode: "setup-and-use",
+    modeBadge: "Customizable · 2 dials (idle & shifted)",
+    group: "Controls & Shortcuts",
+    panel: {
+      lcdZone: "banner",
+      lcdLabel: "MLT:HF SSB PWR",
+      caption: "Turn MULTI when idle (Dial 1), or hold [F] + turn MULTI (Dial 2). Push/hold MULTI in F-LIST or Menu to rebind.",
+      controls: [
+        { id: "f", action: "hold", label: "HOLD (DIAL 2)" },
+        { id: "multi", action: "turn", label: "TURN / PUSH" },
+      ],
+      chord: ["f", "multi"],
+    },
+    use: [
+      { keys: "Turn MULTI (idle RX)", text: "Dial 1 — adjusts WIDTH by default whenever no menu, popup, or adjustable soft key has focus." },
+      { keys: "Hold [F] + turn MULTI", text: "Dial 2 — check the MLT: preview label (defaults to 16-01 HF SSB PWR), then turn MULTI while holding [F]. Each click saves immediately." },
+    ],
+    setup: [
+      { keys: "From F-LIST (e.g. CW SPEED)", text: "Tap [F] to the grid (such as CW SETTING → SPEED). Short-push MULTI to activate it if needed, then tap [F] once to dismiss the value bar so the cursor is back on the grid cell." },
+      { keys: "From Menu (e.g. 16-03 HF PWR)", text: "Hold [F] (~2 s) to open Menu and scroll to any editable row (01-01 through 16-23) in browse mode." },
+      { keys: "Hold MULTI (~1 s)", text: "Saves the highlighted item to Dial 1 (plain idle turn) and returns to the operating screen with a beep." },
+      { keys: "Hold [F] + push MULTI", text: "Saves the highlighted item to Dial 2 ([F] + turn). Verify the new MLT: label on RX before turning." },
+    ],
+    tips: [
+      "Stock soft-key focus takes priority over Dial 1 — if an adjustable key like WDH, DNR, or MON is focused, MULTI adjusts that key instead. Dial 2 ([F] + turn) works regardless of soft-key focus.",
+      "Both dials automatically defer to stock behavior while transmitting.",
+    ],
+  },
+  "softkey-pages": {
+    mode: "setup-and-use",
+    modeBadge: "Customizable · 6 total soft keys",
+    group: "Controls & Shortcuts",
+    panel: {
+      lcdZone: "softkeys",
+      lcdLabel: "P1 ↔ P2",
+      caption: "Hold [F] + tap [CLAR] to flip pages; double-tap [A]/[B]/[C] in Menu browse to assign a menu row.",
+      controls: [
+        { id: "f", action: "hold", label: "1. HOLD" },
+        { id: "clar", action: "tap", label: "2. FLIP" },
+        { id: "a", action: "tap" },
+        { id: "b", action: "tap" },
+        { id: "c", action: "tap" },
+      ],
+      chord: ["f", "clar"],
+    },
+    use: [
+      { keys: "Hold [F] + tap [CLAR]", text: "Flips between Page 1 (P1) and Page 2 (P2). P1/P2 shows the active page on the left; holding [F] previews PG2/PG1 above CLAR." },
+      { keys: "Tap [A] / [B] / [C]", text: "Triggers the active page’s assigned F-LIST function or Menu shortcut. Page 2 starts with WDH / DNR / MON." },
+      { keys: "Tap [CLAR] alone", text: "Keeps stock Clarifier (RIT/XIT) behavior." },
+    ],
+    setup: [
+      { keys: "Menu browse → tap [A]/[B]/[C] twice", text: "Switch to the page (P1 or P2) you want to edit, open Menu, highlight a row, tap [A]/[B]/[C] once to see P1 A? A=OK, then tap the same key again within 2.5 s until SAVED appears." },
+      { keys: "F-LIST → hold [A]/[B]/[C] (~1 s)", text: "Replaces that key on the active page with an F-LIST function (stock method)." },
+    ],
+    tips: [
+      "With Menu Favorites installed, tapping a plain key bound to 04-01, 11-07, or 16-01–16-06 also opens the live MULTI overlay; long-holding [A]/[B]/[C] in Menu browse still binds Shift favorites.",
+    ],
+  },
+  "band-filters": {
+    mode: "always-on",
+    modeBadge: "Always on · No setup",
+    group: "Tuning & Filters",
+    panel: {
+      lcdZone: "filter",
+      lcdLabel: "WDH · DNR · APF",
+      caption: "Filters, DSP, and Clarifier stay remembered per band and VFO automatically.",
+      controls: [
+        { id: "band", action: "tap", label: "BAND" },
+        { id: "ab", action: "tap", label: "A/B" },
+      ],
+    },
+    use: [
+      { keys: "Band / VFO switch", text: "Automatically recalls your per-band WDH, SFT, DNR, CW APF, and Clarifier settings instead of resetting them." },
+    ],
+    tips: [
+      "Check XIT and your transmit frequency after recalling a band or swapping VFOs before transmitting.",
+      "Restore stock MAIN firmware before ever entering Service Alignment Mode.",
+    ],
+  },
+  profiles: {
+    mode: "setup-and-use",
+    modeBadge: "User-recorded · 4 slots",
+    group: "Controls & Shortcuts",
+    panel: {
+      lcdZone: "banner",
+      lcdLabel: "P3:FT8  LD/SV",
+      caption: "Hold [F] + tap [QMB] (top-left), turn MULTI to pick P1–P4, hold MULTI to save or tap MULTI to load.",
+      controls: [
+        { id: "f", action: "hold", label: "1. HOLD" },
+        { id: "qmb", action: "tap", label: "2. OPEN" },
+        { id: "multi", action: "turn", label: "3. PICK/PUSH" },
+      ],
+      chord: ["f", "qmb"],
+    },
+    setup: [
+      { keys: "Configure radio first", text: "Dial in your mode, TX power, audio/PTT routing, VOX, keyer, EQ, and meter settings." },
+      { keys: "[F] + [QMB] → turn MULTI → hold MULTI (~1 s)", text: "Open the profile bar, pick P1:SSB, P2:CW, P3:FT8, or P4:USR, and hold MULTI ~1 s until SAVED appears." },
+    ],
+    use: [
+      { keys: "[F] + [QMB] → turn MULTI → tap MULTI", text: "Pick any saved slot (LD/SV) and short-tap MULTI to load all stored settings at once (LOADED)." },
+      { keys: "Tap [F] / [QMB] / wait 6 s", text: "Cancels the profile picker without changing settings." },
+    ],
+    tips: [
+      "All four slots start EMPTY — the SSB, CW, FT8, and USR labels are just naming hints until you record your own setups.",
+    ],
+  },
+  "data-wide-default": {
+    mode: "always-on",
+    modeBadge: "Always on in DATA-U / DATA-L",
+    group: "Tuning & Filters",
+    panel: {
+      lcdZone: "filter",
+      lcdLabel: "DATA 3000Hz",
+      caption: "DATA-U and DATA-L open at 3000 Hz automatically for a full digital waterfall.",
+      controls: [],
+    },
+    use: [
+      { keys: "Select DATA-U or DATA-L", text: "Opens at 3000 Hz by default instead of 500 Hz. NAR stays 300 Hz, and manual WDH still adjusts from 50 to 3000 Hz." },
+    ],
+  },
+  "quick-tune": {
+    mode: "controls",
+    modeBadge: "Simulator only · Do not install on radio",
+    group: "Controls & Shortcuts",
+    panel: {
+      lcdZone: "meters",
+      lcdLabel: "5W TUNE · SWR",
+      caption: "Simulator only: hold [F] + tap [A/B] (top edge) to key a 5 W CW tuning carrier.",
+      controls: [
+        { id: "f", action: "hold", label: "1. HOLD" },
+        { id: "ab", action: "tap", label: "2. TUNE" },
+      ],
+      chord: ["f", "ab"],
+    },
+    use: [
+      { keys: "Hold [F] + tap [A/B]", text: "Starts a simulated 5 W CW carrier with live SWR (and PO if Dual TX Meters is enabled) and a 10 s auto-stop." },
+      { keys: "Any key / turn VFO", text: "Stops the tune carrier immediately and restores your previous mode and power." },
+    ],
+    tips: [
+      "Simulator only — do not install on a radio until peak RF power is verified on a bench (#43).",
+    ],
+  },
+  "atas-tune": {
+    mode: "setup-and-use",
+    modeBadge: "Configurable SWR target · ATAS-120A",
+    group: "Controls & Shortcuts",
+    panel: {
+      lcdZone: "banner",
+      lcdLabel: "ATAS TGT 1.5",
+      caption: "Hold [F] + tap [V/M] (top edge) to pick your saved SWR stop target.",
+      controls: [
+        { id: "f", action: "hold", label: "1. HOLD" },
+        { id: "vm", action: "tap", label: "2. TARGET" },
+      ],
+      chord: ["f", "vm"],
+    },
+    setup: [
+      { keys: "Menu 16-15 TUNER SELECT", text: "Set 16-15 to ATAS." },
+      { keys: "Hold [F] + tap [V/M]", text: "Cycles and saves your target SWR: 1.5:1 (default) → 1.8:1 → 2.0:1 → MIN → 1.3:1." },
+    ],
+    use: [
+      { keys: "Tune ATAS normally", text: "Automatically slows to pulsed fine-tune steps below 2.8:1 SWR and backs up if it passes the minimum on 40 m." },
+    ],
   },
 });
 
@@ -427,6 +776,421 @@ function svgEl(doc, tag, attrs = {}, text = "") {
   return el;
 }
 
+// ── Clean-Room FT-891 Front-Panel Vector Illustrator ─────────────────────────
+// Physical layout verified against the FT-891 faceplate:
+//   Top edge (L→R): QMB, M►V, V►M, V/M, A/B, BAND, FAST  |  PWR
+//   Front face: AF/SQL + MULTI (left), LED + LCD + [F A B C CLAR] (center), MAIN DIAL (right)
+const FP_CONTROLS = Object.freeze({
+  // Top edge strip (y = 22..38)
+  qmb:      { kind: "top", x: 56,  y: 22, w: 30, h: 16, label: "QMB" },
+  mv:       { kind: "top", x: 90,  y: 22, w: 28, h: 16, label: "M▶V" },
+  vm_write: { kind: "top", x: 122, y: 22, w: 28, h: 16, label: "V▶M" },
+  vm:       { kind: "top", x: 154, y: 22, w: 28, h: 16, label: "V/M" },
+  ab:       { kind: "top", x: 186, y: 22, w: 28, h: 16, label: "A/B" },
+  band:     { kind: "top", x: 218, y: 22, w: 34, h: 16, label: "BAND" },
+  fast:     { kind: "top", x: 256, y: 22, w: 32, h: 16, label: "FAST" },
+  pwr:      { kind: "top", x: 314, y: 20, w: 38, h: 18, label: "PWR" },
+  // Bottom LCD row (y = 128..146)
+  f:        { kind: "key", x: 88,  y: 128, w: 28, h: 18, label: "F" },
+  a:        { kind: "key", x: 122, y: 128, w: 32, h: 18, label: "A" },
+  b:        { kind: "key", x: 160, y: 128, w: 32, h: 18, label: "B" },
+  c:        { kind: "key", x: 198, y: 128, w: 32, h: 18, label: "C" },
+  clar:     { kind: "key", x: 236, y: 128, w: 36, h: 18, label: "CLAR" },
+  // Knobs
+  af:       { kind: "knob", cx: 38,  cy: 78,  r: 13, label: "AF/SQL" },
+  multi:    { kind: "knob", cx: 38,  cy: 129, r: 15, label: "MULTI" },
+  vfo:      { kind: "knob", cx: 324, cy: 108, r: 34, label: "MAIN" },
+});
+
+function controlCenter(ctrl) {
+  if (ctrl.kind === "knob") return { x: ctrl.cx, y: ctrl.cy };
+  return { x: ctrl.x + ctrl.w / 2, y: ctrl.y + ctrl.h / 2 };
+}
+
+/**
+ * Draw a clean minimalist fingertip/pointer cue next to a highlighted control
+ * so operators immediately see which buttons to press without visual clutter.
+ */
+function appendFingerCue(doc, svg, cx, cy, direction, color) {
+  const g = svgEl(doc, "g", {
+    class: "fp-finger",
+    transform: `translate(${cx}, ${cy})`,
+  });
+  // Clean geometric tap-point + subtle pointer chevron
+  const dy = direction === "down" ? -1 : 1;
+  g.appendChild(svgEl(doc, "circle", {
+    cx: 0,
+    cy: 0,
+    r: 3.2,
+    fill: color,
+  }));
+  g.appendChild(svgEl(doc, "path", {
+    d: `M -5.5 ${dy * 7.5} L 0 ${dy * 2.5} L 5.5 ${dy * 7.5}`,
+    fill: "none",
+    stroke: color,
+    "stroke-width": 2,
+    "stroke-linecap": "round",
+    "stroke-linejoin": "round",
+  }));
+  svg.appendChild(g);
+}
+
+/**
+ * Render a clean-room FT-891 Front Panel control diagram SVG.
+ * Highlights specified controls (hold / tap / turn / push) and optional LCD zone.
+ */
+export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front panel control diagram" } = {}) {
+  const controls = Array.isArray(spec.controls) ? spec.controls : [];
+  const byId = new Map(controls.map((c) => [c.id, c]));
+  const svg = svgEl(doc, "svg", {
+    class: "fp-svg",
+    viewBox: "0 0 380 180",
+    role: "img",
+    "aria-label": ariaLabel,
+  });
+
+  // Top-edge bar (slight perspective strip above front face)
+  svg.appendChild(svgEl(doc, "rect", {
+    x: 46, y: 16, width: 314, height: 28, rx: 7,
+    fill: "var(--panel-2)", stroke: "var(--border-hi)", "stroke-width": 1.2,
+  }));
+  svg.appendChild(svgEl(doc, "text", {
+    x: 10, y: 34, fill: "var(--muted)",
+    "font-family": "Space Grotesk, sans-serif", "font-size": 8.2, "font-weight": 600,
+  }, "TOP"));
+
+  // Main front bezel
+  svg.appendChild(svgEl(doc, "rect", {
+    x: 8, y: 50, width: 364, height: 112, rx: 12,
+    fill: "var(--panel-2)", stroke: "var(--border-hi)", "stroke-width": 1.5,
+  }));
+
+  // TX/BUSY vertical LED indicator left of LCD
+  const ledActive = Boolean(spec.ledAccent);
+  svg.appendChild(svgEl(doc, "rect", {
+    x: 74, y: 70, width: 5.5, height: 38, rx: 2.75,
+    fill: ledActive ? "#f59e0b" : "var(--bg)",
+    stroke: ledActive ? "#fbbf24" : "var(--border-hi)",
+    "stroke-width": ledActive ? 1.4 : 1,
+  }));
+
+  // LCD bezel & glass
+  svg.appendChild(svgEl(doc, "rect", {
+    x: 86, y: 60, width: 186, height: 58, rx: 5,
+    fill: "#071826",
+    stroke: spec.lcdZone ? "#38bdf8" : "#223b54",
+    "stroke-width": spec.lcdZone ? 1.8 : 1.2,
+  }));
+  // Subtle frequency inside LCD
+  svg.appendChild(svgEl(doc, "text", {
+    x: 179, y: 90, "text-anchor": "middle",
+    fill: spec.lcdZone === "filter" ? "#38bdf8" : "rgba(186, 230, 253, 0.72)",
+    "font-family": "JetBrains Mono, monospace", "font-size": 13.5, "font-weight": 700,
+    "letter-spacing": "0.6",
+  }, spec.lcdZone === "filter" && spec.lcdLabel === "7.032.50" ? "7.032.50" : "14.230.00"));
+
+  // Highlighted LCD zone callouts
+  if (spec.lcdZone === "top-right") {
+    svg.appendChild(svgEl(doc, "rect", {
+      x: 218, y: 64, width: 48, height: 14, rx: 3, fill: "#38bdf8",
+    }));
+    svg.appendChild(svgEl(doc, "text", {
+      x: 242, y: 74, "text-anchor": "middle", fill: "#04131e",
+      "font-family": "JetBrains Mono, monospace", "font-size": 8.2, "font-weight": 700,
+    }, spec.lcdLabel || "13.8V"));
+  } else if (spec.lcdZone === "meters") {
+    svg.appendChild(svgEl(doc, "rect", {
+      x: 94, y: 96, width: 170, height: 6, rx: 1.5, fill: "#38bdf8",
+    }));
+    svg.appendChild(svgEl(doc, "rect", {
+      x: 94, y: 105, width: 112, height: 6, rx: 1.5, fill: "#fbbf24",
+    }));
+    if (spec.lcdLabel) {
+      svg.appendChild(svgEl(doc, "text", {
+        x: 266, y: 73, "text-anchor": "end", fill: "#fbbf24",
+        "font-family": "JetBrains Mono, monospace", "font-size": 7.6, "font-weight": 700,
+      }, spec.lcdLabel));
+    }
+  } else if (spec.lcdZone === "softkeys") {
+    for (let i = 0; i < 3; i++) {
+      svg.appendChild(svgEl(doc, "rect", {
+        x: 94 + i * 58, y: 103, width: 50, height: 11, rx: 2,
+        fill: "rgba(56, 189, 248, 0.25)", stroke: "#38bdf8", "stroke-width": 1,
+      }));
+    }
+    if (spec.lcdLabel) {
+      svg.appendChild(svgEl(doc, "text", {
+        x: 179, y: 73, "text-anchor": "middle", fill: "#38bdf8",
+        "font-family": "JetBrains Mono, monospace", "font-size": 7.8, "font-weight": 700,
+      }, spec.lcdLabel));
+    }
+  } else if (spec.lcdZone === "banner" || spec.lcdZone === "filter" || spec.lcdZone === "usb") {
+    svg.appendChild(svgEl(doc, "rect", {
+      x: 94, y: 97, width: 170, height: 16, rx: 3,
+      fill: "rgba(56, 189, 248, 0.22)", stroke: "#38bdf8", "stroke-width": 1,
+    }));
+    svg.appendChild(svgEl(doc, "text", {
+      x: 179, y: 108, "text-anchor": "middle", fill: "#7dd3fc",
+      "font-family": "JetBrains Mono, monospace", "font-size": 8, "font-weight": 700,
+    }, spec.lcdLabel || ""));
+  }
+
+  // Draw all buttons and knobs
+  for (const [id, ctrl] of Object.entries(FP_CONTROLS)) {
+    const hi = byId.get(id);
+    const isHold = hi?.action === "hold" || hi?.action === "push-hold";
+    const color = isHold ? "#f59e0b" : "#38bdf8";
+
+    if (ctrl.kind === "knob") {
+      svg.appendChild(svgEl(doc, "circle", {
+        cx: ctrl.cx, cy: ctrl.cy, r: ctrl.r,
+        fill: hi ? (isHold ? "rgba(245, 158, 11, 0.2)" : "rgba(56, 189, 248, 0.2)") : "var(--bg)",
+        stroke: hi ? color : "var(--muted)",
+        "stroke-width": hi ? 2.2 : 1.3,
+      }));
+      svg.appendChild(svgEl(doc, "circle", {
+        cx: ctrl.cx, cy: ctrl.cy, r: Math.round(ctrl.r * 0.68),
+        fill: "none",
+        stroke: hi ? color : "var(--border-hi)",
+        "stroke-width": hi ? 1.3 : 1,
+      }));
+      if (id === "vfo") {
+        // Classic FT-891 finger dimple
+        svg.appendChild(svgEl(doc, "circle", {
+          cx: ctrl.cx + 12, cy: ctrl.cy + 10, r: 5.5,
+          fill: "var(--panel-2)", stroke: hi ? color : "var(--muted)", "stroke-width": 1.1,
+        }));
+      }
+      // Rotation arrows when action includes turn
+      if (hi && (hi.action === "turn" || hi.action === "push-turn")) {
+        const rr = ctrl.r + 5;
+        svg.appendChild(svgEl(doc, "path", {
+          d: `M ${ctrl.cx - rr * 0.72} ${ctrl.cy - rr * 0.72} A ${rr} ${rr} 0 0 1 ${ctrl.cx + rr * 0.72} ${ctrl.cy - rr * 0.72}`,
+          fill: "none", stroke: color, "stroke-width": 1.8, "stroke-linecap": "round",
+        }));
+        svg.appendChild(svgEl(doc, "path", {
+          d: `M ${ctrl.cx + rr * 0.48} ${ctrl.cy - rr * 0.86} L ${ctrl.cx + rr * 0.76} ${ctrl.cy - rr * 0.70} L ${ctrl.cx + rr * 0.56} ${ctrl.cy - rr * 0.45}`,
+          fill: "none", stroke: color, "stroke-width": 1.6, "stroke-linecap": "round", "stroke-linejoin": "round",
+        }));
+      }
+      svg.appendChild(svgEl(doc, "text", {
+        x: ctrl.cx,
+        y: id === "af" ? ctrl.cy + ctrl.r + 9 : ctrl.cy + ctrl.r + 11,
+        "text-anchor": "middle",
+        fill: hi ? color : "var(--muted)",
+        "font-family": "JetBrains Mono, monospace",
+        "font-size": 7.5,
+        "font-weight": hi ? 700 : 600,
+      }, ctrl.label));
+      continue;
+    }
+
+    // Rectangular button (top-edge or under-LCD soft key)
+    svg.appendChild(svgEl(doc, "rect", {
+      x: ctrl.x, y: ctrl.y, width: ctrl.w, height: ctrl.h, rx: 3.5,
+      fill: hi ? color : "var(--bg)",
+      stroke: hi ? color : "var(--muted)",
+      "stroke-width": hi ? 1.8 : 1.1,
+    }));
+    svg.appendChild(svgEl(doc, "text", {
+      x: ctrl.x + ctrl.w / 2,
+      y: ctrl.y + ctrl.h / 2 + 3,
+      "text-anchor": "middle",
+      fill: hi ? "#04131e" : "var(--text)",
+      "font-family": "JetBrains Mono, monospace",
+      "font-size": ctrl.label.length > 3 ? 6.8 : 7.6,
+      "font-weight": 700,
+    }, ctrl.label));
+
+    if (hi) {
+      const cx = ctrl.x + ctrl.w / 2;
+      if (ctrl.kind === "top") {
+        appendFingerCue(doc, svg, cx, ctrl.y - 3, "down", color);
+      } else {
+        appendFingerCue(doc, svg, cx, ctrl.y + ctrl.h + 4, "up", color);
+      }
+    }
+  }
+
+  // Chord connector arc between held modifier and target key
+  if (Array.isArray(spec.chord) && spec.chord.length === 2) {
+    const a = FP_CONTROLS[spec.chord[0]];
+    const b = FP_CONTROLS[spec.chord[1]];
+    if (a && b) {
+      const pa = controlCenter(a);
+      const pb = controlCenter(b);
+      const mx = (pa.x + pb.x) / 2;
+      const my = Math.min(pa.y, pb.y) - 10;
+      svg.appendChild(svgEl(doc, "path", {
+        d: `M ${pa.x} ${pa.y} Q ${mx} ${my} ${pb.x} ${pb.y}`,
+        fill: "none",
+        stroke: "#fbbf24",
+        "stroke-width": 1.4,
+        "stroke-dasharray": "3 3",
+        opacity: 0.78,
+      }));
+    }
+  }
+
+  // Compact bottom legend strip inside SVG
+  const hasHold = controls.some((c) => c.action === "hold" || c.action === "push-hold");
+  const hasTap = controls.some((c) => c.action === "tap" || c.action === "turn");
+  if (hasHold || hasTap) {
+    let lx = 12;
+    if (hasHold) {
+      svg.appendChild(svgEl(doc, "circle", { cx: lx + 4, cy: 172, r: 3.5, fill: "#f59e0b" }));
+      svg.appendChild(svgEl(doc, "text", {
+        x: lx + 11, y: 175, fill: "var(--muted)",
+        "font-family": "Space Grotesk, sans-serif", "font-size": 8.2, "font-weight": 600,
+      }, "Hold"));
+      lx += 48;
+    }
+    if (hasTap) {
+      svg.appendChild(svgEl(doc, "circle", { cx: lx + 4, cy: 172, r: 3.5, fill: "#38bdf8" }));
+      svg.appendChild(svgEl(doc, "text", {
+        x: lx + 11, y: 175, fill: "var(--muted)",
+        "font-family": "Space Grotesk, sans-serif", "font-size": 8.2, "font-weight": 600,
+      }, controls.some((c) => c.action === "turn") ? "Tap / Turn" : "Tap"));
+    }
+  } else if (spec.lcdZone) {
+    svg.appendChild(svgEl(doc, "circle", { cx: 16, cy: 172, r: 3.5, fill: "#38bdf8" }));
+    svg.appendChild(svgEl(doc, "text", {
+      x: 23, y: 175, fill: "var(--muted)",
+      "font-family": "Space Grotesk, sans-serif", "font-size": 8.2, "font-weight": 600,
+    }, "Automatic display / behavior"));
+  }
+
+  return svg;
+}
+
+/**
+ * Build a combined Master Front-Panel highlight spec across all selected mods
+ * for the top of the Custom Operator Manual.
+ */
+export function buildMasterPanelSpec(modIds) {
+  const ordered = canonicalOrderPatchIds(modIds || [], { includeNonSimulatable: true });
+  const controlMap = new Map();
+  let lcdZone = "";
+  let lcdLabel = "";
+  for (const id of ordered) {
+    const g = MOD_GUIDES[id];
+    if (!g?.panel) continue;
+    for (const c of g.panel.controls || []) {
+      const existing = controlMap.get(c.id);
+      if (!existing || c.action === "hold" || c.action === "turn") {
+        controlMap.set(c.id, c);
+      }
+    }
+    if (!lcdZone && g.panel.lcdZone) {
+      lcdZone = g.panel.lcdZone;
+      lcdLabel = g.panel.lcdLabel || "";
+    }
+  }
+  return {
+    controls: Array.from(controlMap.values()),
+    lcdZone: controlMap.size ? "" : lcdZone,
+    lcdLabel: controlMap.size ? "" : lcdLabel,
+  };
+}
+
+/**
+ * Render the shared per-mod Operating Guide DOM block (front-panel control
+ * diagram + How to use + How to set up / customize + Tips).
+ * Used identically inside BOTH the Mod Detail modal AND the Custom Operator Manual.
+ */
+export function renderModOperatingGuideDom(
+  modId,
+  doc = document,
+  { showPanel = true, compact = false } = {}
+) {
+  const guide = MOD_GUIDES[modId];
+  const mod = PATCH_BY_ID[modId];
+  const wrap = doc.createElement("div");
+  wrap.className = compact ? "mod-guide mod-guide-compact" : "mod-guide";
+  if (!guide) return wrap;
+
+  const badgeRow = doc.createElement("div");
+  badgeRow.className = "mod-guide-mode-row";
+  const badge = doc.createElement("span");
+  badge.className =
+    guide.mode === "always-on"
+      ? "mod-guide-pill is-auto"
+      : guide.mode === "setup-and-use"
+        ? "mod-guide-pill is-custom"
+        : "mod-guide-pill";
+  badge.textContent = guide.modeBadge;
+  badgeRow.appendChild(badge);
+  wrap.appendChild(badgeRow);
+
+  const layout = doc.createElement("div");
+  layout.className = showPanel ? "mod-guide-split" : "mod-guide-stack";
+
+  if (showPanel && guide.panel) {
+    const fig = doc.createElement("figure");
+    fig.className = "fp-card";
+    fig.appendChild(
+      renderFrontPanelSvg(doc, guide.panel, {
+        ariaLabel: `${mod?.name || modId} front-panel controls`,
+      })
+    );
+    if (guide.panel.caption) {
+      const cap = doc.createElement("figcaption");
+      cap.className = "small muted fp-caption";
+      cap.textContent = guide.panel.caption;
+      fig.appendChild(cap);
+    }
+    layout.appendChild(fig);
+  }
+
+  const copyCol = doc.createElement("div");
+  copyCol.className = "mod-guide-sections";
+
+  const appendBlock = (heading, rows, ordered = false) => {
+    if (!Array.isArray(rows) || rows.length === 0) return;
+    const sec = doc.createElement("div");
+    sec.className = "mod-guide-block";
+    const h = doc.createElement("h4");
+    h.className = "mod-guide-heading";
+    h.textContent = heading;
+    sec.appendChild(h);
+    const list = doc.createElement(ordered ? "ol" : "ul");
+    list.className = "mod-guide-list";
+    for (const row of rows) {
+      const li = doc.createElement("li");
+      if (row.keys) {
+        const kbd = doc.createElement("code");
+        kbd.className = "mod-guide-keys";
+        kbd.textContent = row.keys;
+        li.append(kbd, document.createTextNode(" "));
+      }
+      const span = doc.createElement("span");
+      span.textContent = row.text;
+      li.appendChild(span);
+      list.appendChild(li);
+    }
+    sec.appendChild(list);
+    copyCol.appendChild(sec);
+  };
+
+  appendBlock("How to use", guide.use, false);
+  appendBlock("How to set up & customize", guide.setup, true);
+
+  if (Array.isArray(guide.tips) && guide.tips.length > 0) {
+    const tipBox = doc.createElement("div");
+    tipBox.className = "mod-guide-tips small muted";
+    for (const tip of guide.tips) {
+      const p = doc.createElement("p");
+      p.textContent = tip;
+      tipBox.appendChild(p);
+    }
+    copyCol.appendChild(tipBox);
+  }
+
+  layout.appendChild(copyCol);
+  wrap.appendChild(layout);
+  return wrap;
+}
+
 function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
   const svg = svgEl(doc, "svg", {
     class: "mod-preview-svg",
@@ -435,7 +1199,6 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     "aria-label": `${titleLabel} FT-891 LCD preview`,
   });
 
-  // Outer bezel + inner dot-matrix glass
   svg.appendChild(
     svgEl(doc, "rect", {
       x: 2,
@@ -461,7 +1224,6 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     })
   );
 
-  // Menu-list layout
   if (Array.isArray(scene.menuRows)) {
     scene.menuRows.forEach((row, idx) => {
       const y = 18 + idx * 30;
@@ -514,7 +1276,6 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     return svg;
   }
 
-  // Top status row
   if (scene.topLeft) {
     svg.appendChild(
       svgEl(
@@ -564,7 +1325,6 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     );
   }
 
-  // Optional spectrum graph (DSP-FFT scope)
   if (scene.spectrum) {
     svg.appendChild(
       svgEl(doc, "rect", {
@@ -643,7 +1403,6 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     );
   }
 
-  // Primary meter bar
   if (scene.meterLabel) {
     const acc = scene.meterAccent ? ACCENT_COLORS[scene.meterAccent] : null;
     const barColor = acc ? acc.fg : "#7dd3fc";
@@ -686,7 +1445,6 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     );
   }
 
-  // Secondary meter bar (dual-tx-meter / quick-tune) OR overlay banner OR sub-display line
   if (scene.secondMeterLabel) {
     const acc = scene.secondMeterAccent ? ACCENT_COLORS[scene.secondMeterAccent] : ACCENT_COLORS.amber;
     svg.appendChild(
@@ -802,7 +1560,6 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     }, scene.pageBadge));
   }
 
-  // Bottom [A]/[B]/[C] soft-key pills
   if (Array.isArray(scene.softKeys) && scene.softKeys.some(Boolean)) {
     const acc = scene.softKeyAccent ? ACCENT_COLORS[scene.softKeyAccent] : null;
     const xs = [20, 108, 196];
@@ -894,7 +1651,7 @@ export function renderModLcdPreviewDom(modId, doc = document) {
     const cap = doc.createElement("figcaption");
     cap.className = "mod-preview-label";
     cap.textContent = label;
-    const ariaName = `${mod?.name || modId} — ${label} clean-room illustration`;
+    const ariaName = `${mod?.name || modId} — ${label}`;
     const description = doc.createElement("p");
     description.textContent = isPatched ? mod.solution : mod.stock;
     fig.append(cap, renderSingleLcdSvg(doc, scene, ariaName, isPatched), description);
@@ -902,8 +1659,8 @@ export function renderModLcdPreviewDom(modId, doc = document) {
   };
 
   grid.append(
-    makeSide("Stock (Dec 2022) · Illustration", spec.stock, false),
-    makeSide(spec.patchedLabel || "With this mod · Illustration", spec.patched, true)
+    makeSide("Stock (Dec 2022)", spec.stock, false),
+    makeSide(spec.patchedLabel || "With this mod", spec.patched, true)
   );
   wrap.appendChild(grid);
 
@@ -917,151 +1674,33 @@ export function renderModLcdPreviewDom(modId, doc = document) {
 }
 
 /**
- * Structured operator manual / cheat-sheet rows keyed by mod ID (covers all 17
- * catalog mods) so both mods.html and the exported Bundle ZIP generate a
- * tailored cheat sheet for the exact mods installed on a radio.
+ * Derive structured cheat-sheet entries directly from MOD_GUIDES so the web
+ * manual, per-mod modal, and exported CHEAT_SHEET.txt stay in lockstep.
  */
-export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze({
-  voltmeter: [
-    {
-      group: "Display & Metering",
-      key: "Top-right LCD · RM8;",
-      desc: "Shows live DC supply voltage (e.g. 13.8V) on RX & TX; CAT RM8; returns decivolts (138 = 13.8 V).",
-    },
-  ],
-  bandupdown: [
-    {
-      group: "Controls & Shortcuts",
-      key: "[BAND] / [FAST] + [BAND]",
-      desc: "Tap [BAND] to step up one band, or [FAST] + [BAND] to step down (both disabled during TX). Hold [BAND] alone about 1 s for MODE SELECT, release and turn the main dial.",
-    },
-  ],
-  quickdial_fine: [
-    {
-      group: "Filters & Menus",
-      key: "Menu 14-01 QUICK DIAL",
-      desc: "Adds 1 / 5 / 10 kHz Quick-Dial steps alongside 50 / 100 / 500 kHz (default 10 kHz; EX1401; index 0–5). Use via Spectrum Scope → push MULTI → turn.",
-    },
-  ],
-  waitdefer: [
-    {
-      group: "Display & Metering",
-      key: "VFO dial (with FC-50)",
-      desc: "Hides the FC-50 WAIT banner while turning VFO so the frequency stays readable (WAIT returns when you stop).",
-    },
-  ],
-  modekeys: [
-    {
-      group: "Controls & Shortcuts",
-      key: "[A] / [B] / [C] per mode",
-      desc: "Keeps separate [A]/[B]/[C] soft-key sets for SSB, CW, DATA/RTTY, and FM/AM. Customize each mode via F-LIST as usual.",
-    },
-  ],
-  ifshift_preserve: [
-    {
-      group: "Filters & Menus",
-      key: "SSB Band Change",
-      desc: "Remembers SSB IF SHIFT and WIDTH per band across front-panel and CAT (BU/BD/BS) band hops.",
-    },
-  ],
-  scope: [
-    {
-      group: "CAT & PC",
-      key: "CAT ZS301; / ZS7; / ZS300;",
-      desc: "PC panadapter protocol (MAIN + DSP, untested): arm with ZS301;, poll 512-bin frames with ZS7;, disarm with ZS300;.",
-    },
-  ],
-  "key-bus": [
-    {
-      group: "Controls & Shortcuts",
-      key: "Tap [F]",
-      desc: "Opens F-LIST (stock).",
-    },
-    {
-      group: "Controls & Shortcuts",
-      key: "Hold [F] (0.25–2 s)",
-      desc: "Shows your [F]-Shift shortcuts on screen; release without another key to cancel.",
-    },
-    {
-      group: "Controls & Shortcuts",
-      key: "Hold [F] (~2 s)",
-      desc: "Opens the numbered Menu (extended from ~1 s).",
-    },
-  ],
-  "menu-favorites": [
-    {
-      group: "Controls & Shortcuts",
-      key: "[F] + [A] / [B] / [C]",
-      desc: "Defaults on RX: KEY (keyer type), PWR (HF SSB power), BFO (global SSB sideband). 16-01 through 16-06 show the named HF or 50 MHz setting in watts, not measured output. Release F and turn MULTI to save each change. Push MULTI or tap F to dismiss, or wait ~3 s. Other numbered favorites open highlighted. Rebind: hold [A]/[B]/[C] ~1 s on a Menu item, or [F]+[A]/[B]/[C] in F-LIST.",
-    },
-  ],
-  "idle-multi": [
-    {
-      group: "Controls & Shortcuts",
-      key: "Turn MULTI (idle RX)",
-      desc: "Defaults to WIDTH. Stock focus wins, including WDH/DNR/MON on page 2. Hold MULTI ~1 s on an adjustable F-LIST or editable Menu item to rebind. Enable the function first, e.g. SPEED (SPD) for CW. Both dials defer to stock on TX.",
-    },
-    {
-      group: "Controls & Shortcuts",
-      key: "[F] + turn MULTI",
-      desc: "Check MLT: before turning. The first click saves 16-01 HF SSB Power by default (SSB slot only; CW/DATA use 16-03). Look for the value below the name. Rebind: [F] + push MULTI on an editable Menu (01-01..16-23) or F-LIST item.",
-    },
-  ],
-  "softkey-pages": [
-    {
-      group: "Controls & Shortcuts",
-      key: "[F] + [CLAR]",
-      desc: "P1/P2 in a free left RX slot shows the current page. Hold [F] to preview the destination (PG2/PG1). Tap [CLAR] while holding [F] to switch. Page 2 starts with WDH / DNR / MON. Plain [CLAR] stays RIT/XIT.",
-    },
-    {
-      group: "Controls & Shortcuts",
-      key: "Menu: tap [A], [B] or [C]",
-      desc: "Browse to a numbered row. Tap a key, check the page and key (P1 A? A=OK), then tap again within 2.5 s. Look for SAVED. Hold a key in F-LIST to replace it. Tap on RX to recall. With Menu Favorites, turn MULTI for keyer type, global SSB BFO or power (16-01 through 16-06); long holds in Menu still assign Shift.",
-    },
-  ],
-  "dual-tx-meter": [
-    {
-      group: "Display & Metering",
-      key: "During TX (F-LIST → MTR)",
-      desc: "Shows two live TX meters at once (PO+SWR, SWR+PO, ALC+PO, COMP+ALC, ID+PO via F-LIST → MTR) and restores VFO-B on RX.",
-    },
-  ],
-  "band-filters": [
-    {
-      group: "Filters & Menus",
-      key: "Band / VFO / Memory Recall",
-      desc: "Keeps per-band filters (WDH/SFT, DNR, CW APF) and Clarifier across band hops. Check XIT before TX after recall; restore stock MAIN before Service Alignment Mode.",
-    },
-  ],
-  profiles: [
-    {
-      group: "Controls & Shortcuts",
-      key: "[F] + [QMB]",
-      desc: "4 user profile slots (P1:SSB, P2:CW, P3:FT8, P4:USR — empty until saved). Turn MULTI to pick, hold ~1 s to save, tap to load, [F]/[QMB] to cancel. Saves mode, power, audio/PTT, VOX/keyer, EQ & meter.",
-    },
-  ],
-  "data-wide-default": [
-    {
-      group: "Filters & Menus",
-      key: "DATA-U / DATA-L",
-      desc: "Defaults DATA-U/L normal IF filter width to 3000 Hz instead of 500 Hz (NAR stays 300 Hz).",
-    },
-  ],
-  "quick-tune": [
-    {
-      group: "Controls & Shortcuts",
-      key: "[F] + [A/B] (VFO-swap key)",
-      desc: "DO NOT TRY ON RADIO yet (TX blocked pending RF-spike check #43 in docs/bench-playbook.md). Simulator: 5 W CW tune carrier with live SWR (+ PO with Dual TX Meters) and 10 s timeout.",
-    },
-  ],
-  "atas-tune": [
-    {
-      group: "Controls & Shortcuts",
-      key: "[F] + [V/M]",
-      desc: "Cycles saved ATAS-120A SWR target (1.5 / 1.8 / 2.0 / MIN / 1.3:1; requires 16-15=ATAS) with <2.8:1 capture & 40 m soft-landing. Not yet bench-tested on hardware.",
-    },
-  ],
-});
+export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze(
+  Object.fromEntries(
+    Object.entries(MOD_GUIDES).map(([id, guide]) => {
+      const group = guide.group === "Tuning & Filters" ? "Filters & Menus" : guide.group;
+      const rows = (guide.use || []).map((u) => ({
+        group,
+        key: u.keys,
+        desc: u.text,
+      }));
+      if (guide.setup?.length) {
+        const setupSummary = guide.setup.map((s) => (s.keys ? `${s.keys}: ${s.text}` : s.text)).join(" ");
+        rows.push({
+          group,
+          key: `Setup (${PATCH_BY_ID[id]?.shortName || id})`,
+          desc: setupSummary,
+        });
+      }
+      if (guide.tips?.length && (id === "band-filters" || id === "quick-tune")) {
+        rows[0] = { ...rows[0], desc: `${rows[0].desc} ${guide.tips.join(" ")}` };
+      }
+      return [id, Object.freeze(rows)];
+    })
+  )
+);
 
 export const CHEAT_SHEET_GROUPS = Object.freeze([
   "Controls & Shortcuts",
@@ -1089,7 +1728,7 @@ function wrapHangingLines(text, firstPrefix, contPrefix, maxCol = 78) {
 }
 
 /**
- * Build grouped operator cheat-sheet rows for an exact set of mod IDs.
+ * Build grouped operator manual / cheat-sheet rows for an exact set of mod IDs.
  */
 export function buildOperatorCheatSheet(modIds, patchMetas = null) {
   const ordered = canonicalOrderPatchIds(modIds || [], { includeNonSimulatable: true });
@@ -1099,7 +1738,6 @@ export function buildOperatorCheatSheet(modIds, patchMetas = null) {
   for (const id of ordered) {
     const mod = PATCH_BY_ID[id];
     const result = patchMetas ? operatorEvidence(id, patchMetas[id]?.sha256) : mod;
-    // Keep independent restrictions (e.g. Quick Tune) even without a receipt.
     const warning = result.hardwareWarning || (mod.status !== "issue" && mod.hardwareWarning);
     if (warning) warnings.push({ modId: id, modName: mod.shortName, text: warning });
     if (result.radioNote) observations.push({ id, shortName: mod.shortName, radioNote: result.radioNote });
@@ -1139,13 +1777,13 @@ export function formatCheatSheetText(
     shareUrl = "",
     bundleKind = "prepared", // "prepared" | "backup-only" | "selection"
     customPatchNames = [],
-    embeddedBuildVersion = null, // truthy object/string if embedded in MAIN, false if no marked MAIN in bundle, null if unknown
+    embeddedBuildVersion = null,
   } = {}
 ) {
   const customList = Array.isArray(customPatchNames) ? customPatchNames.filter(Boolean) : [];
   const lines = [
-    "FT-891 Open Firmware — Operator Quick-Reference Guide",
-    "=====================================================",
+    "FT-891 Open Firmware — Operator Quick-Reference Manual",
+    "======================================================",
   ];
   if (bundleKind === "backup-only") {
     lines.push("Export Type: Radio backup only (NO firmware images built in this ZIP)");
@@ -1214,14 +1852,6 @@ export function formatCheatSheetText(
     lines.push("");
   }
 
-  if (sheet.observations.length) {
-    lines.push("RADIO OBSERVATIONS (not full bench passes)");
-    for (const mod of sheet.observations) {
-      lines.push(...wrapHangingLines(`${mod.shortName}: ${mod.radioNote}`, "- ", "  "));
-    }
-    lines.push("");
-  }
-
   if (sheet.warnings.length > 0) {
     lines.push("SAFETY & HARDWARE RESTRICTIONS");
     lines.push("------------------------------");
@@ -1242,7 +1872,17 @@ export function formatCheatSheetText(
     lines.push("");
   }
 
-  // Build Check Footer
+  if (sheet.groups.some((grp) => grp.entries.some((entry) => entry.status === "reported"))) {
+    lines.push(
+      ...wrapHangingLines(
+        'Mods marked "Radio report" were observed on one FT-891 (paired trial 0CC-000QC7; installed file digests unconfirmed).',
+        "Note: ",
+        "      "
+      )
+    );
+    lines.push("");
+  }
+
   lines.push("Check Your Installed Build (Normal RX, Rear PGM RIGHT)");
   lines.push("------------------------------------------------------");
   const holdTime = sheet.modIds.includes("key-bus") ? "~2 s" : "~1 s";

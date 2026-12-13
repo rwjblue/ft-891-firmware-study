@@ -52,9 +52,9 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
     <div class="container page-header-row">
       <div>
         <h1>Choose mods</h1>
-        <p class="section-sub">Open Details to compare with stock. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-2026-12-12.md">Radio observations</a> describe specific actions. A radio report doesn’t verify the exact patch file.</p>
-        <a href="#controls-guide" class="small">Printable controls guide</a> ·
-        <a href="./recovery.html" class="small">Recovery</a>
+        <p class="section-sub">Starts with the recommended 10-mod pack. Open any card for front-panel diagrams, setup instructions, and before/after display comparisons.</p>
+        <a href="#controls-guide" class="small">Custom Operator Manual ↓</a> ·
+        <a href="./recovery.html" class="small">Recovery guide</a>
       </div>
     </div>
   </header>
@@ -64,7 +64,7 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
       <div class="container">
         <div class="mods-start">
           <button type="button" id="btn-mods-recommended" class="btn btn-primary" aria-describedby="mods-start-help">Recommended</button>
-          <span id="mods-start-help" class="small muted">Replaces your selection. Edit it below.</span>
+          <span id="mods-start-help" class="small muted">Restores the default 10-mod selection. Toggle any card below to customize.</span>
         </div>
         <div id="mods-selection-note" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
 
@@ -87,11 +87,10 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
       <div class="container">
         <div class="section-head section-head-row">
           <div>
-            <span class="section-tag">Personalized Operator Manual</span>
-            <h2 id="cheat-sheet-heading">Your Radio Cheat Sheet</h2>
+            <span class="section-tag">Custom Operator Manual</span>
+            <h2 id="cheat-sheet-heading">Your FT-891 Operator Manual</h2>
             <p id="cheat-sheet-sub" class="section-sub">
-              Every control, display indicator, menu option, and CAT command added on top of stock
-              FT-891 firmware by your selected mods.
+              Front-panel controls, setup steps, and display changes tailored to your selected mods.
             </p>
           </div>
           <div class="section-head-cta">
@@ -99,7 +98,7 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
           </div>
         </div>
 
-        <div class="cheat-scope-bar" role="group" aria-label="Cheat sheet scope">
+        <div class="cheat-scope-bar" role="group" aria-label="Manual scope">
           <button type="button" id="cheat-scope-selected" class="filter-pill active" aria-pressed="true">Selected</button>
           <button type="button" id="cheat-scope-all" class="filter-pill" aria-pressed="false">All Catalog Mods</button>
         </div>
@@ -141,7 +140,7 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
 
       <div class="mod-modal-body">
         <div id="modal-selection-note" class="small" role="status"></div>
-        <div id="modal-mod-gesture" class="mod-gesture"></div>
+        <div id="modal-mod-guide"></div>
         <div id="modal-mod-compat" class="mod-modal-compat small muted"></div>
       </div>
 

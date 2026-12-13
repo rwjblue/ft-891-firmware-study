@@ -38,7 +38,7 @@
     fresh("#catalog-grid");
     $("#mod-band-filters .mod-preview-btn").click();
     fresh("#mod-detail-modal");
-    check(/XIT/.test($("#modal-mod-preview").textContent), "replacement caveat");
+    check(/XIT/.test($("#modal-mod-guide").textContent), "replacement caveat");
 
     await load("./flash.html", ".flash-mod-checkbox:checked");
     fresh("#mods-card");
@@ -49,9 +49,9 @@
 
     for (const suffix of [`?mod=${old}`, `#mod-${old}`]) {
       await load("./mods.html" + suffix, "#modal-mod-preview .supersession a");
-      check(!selection(), "preview must not select");
+      check(!input(old)?.checked, "preview must not select legacy mod");
       notice("#modal-mod-preview").click();
-      check(!selection() && $("#modal-mod-title").textContent.includes("DSP"), "inspect before choosing");
+      check(!input(old)?.checked && $("#modal-mod-title").textContent.includes("DSP"), "inspect before choosing");
     }
     await load(`./mods.html?mods=${old}`, `#mod-${old} input:checked`);
     check($("#cheat-sheet-host").textContent.includes("Superseded by Per-Band Filters"), "selected guide");

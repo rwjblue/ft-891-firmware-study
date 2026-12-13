@@ -174,7 +174,7 @@ code {
   z-index: 40;
   background: var(--bg);
   backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(34, 49, 73, 0.8);
+  border-bottom: 1px solid var(--border);
 }
 
 .nav-inner {
@@ -1965,6 +1965,105 @@ select {
   color: var(--text);
 }
 
+.bento-card > a {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.bento-layers-scene,
+.bento-overlay-scene,
+.bento-filter-scene,
+.bento-wf-scene {
+  gap: 6px;
+}
+
+.bv-layer-row {
+  display: grid;
+  grid-template-columns: 34px repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.bv-layer-tag {
+  color: #93c5fd;
+  letter-spacing: 0.02em;
+}
+
+.bv-key-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #bae6fd;
+  background: #10324e;
+  border: 1px solid #24557a;
+}
+
+.bv-layer-accent .bv-layer-tag { color: #38bdf8; }
+.bv-layer-accent .bv-key-chip {
+  color: #04131e;
+  background: #38bdf8;
+  border-color: #38bdf8;
+}
+
+.bv-layer-amber .bv-layer-tag { color: #fbbf24; }
+.bv-layer-amber .bv-key-chip {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.bv-pill-cyan {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #04131e;
+  background: #38bdf8;
+  border-radius: 4px;
+  padding: 1px 7px;
+}
+
+.bv-banner-bar {
+  background: #38bdf8;
+  color: #04131e;
+  border-radius: 5px;
+  padding: 6px 10px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.bv-filter-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bv-filter-tags .bv-key-chip {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+.bv-wf-row {
+  display: grid;
+  grid-template-columns: 52px 1fr 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.bv-wf-stock { color: #fbbf24; }
+.bv-wf-wide { color: #38bdf8; }
+
 .bento-visual {
   border-radius: 10px;
   padding: 12px 14px;
@@ -2077,19 +2176,113 @@ select {
   color: var(--text);
 }
 
-/* Operator guides and the original home-page recovery bookmark. */
+/* Operator guides and landing page Guides & Tools section */
 #recovery, #fram-backup-card, #ecosystem, .guide :is(h1, h2, h3) {
   scroll-margin-top: 8rem;
 }
 
-.recovery-summary {
-  margin: 0 0 48px;
-  padding: 0 0 0 20px;
-  border-left: 3px solid var(--accent);
-  max-width: 68ch;
+.guide-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-bottom: 24px;
 }
 
-.recovery-summary h2 { margin: 0; }
+.guide-card {
+  background: linear-gradient(160deg, var(--panel), var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.guide-card:hover {
+  border-color: var(--border-hi);
+  transform: translateY(-2px);
+}
+
+.guide-card-accent {
+  border-top: 3px solid var(--accent);
+}
+
+.guide-card-tag {
+  display: inline-block;
+  width: fit-content;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.guide-card h3 {
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+
+.guide-card p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.guide-card-links {
+  margin-top: auto;
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.tools-callout {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), var(--panel));
+  border: 1px solid var(--border-hi);
+  border-radius: 16px;
+  padding: 22px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+
+.tools-callout-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 58ch;
+}
+
+.tools-callout-copy h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.tools-callout-copy p {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.tools-callout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 880px) {
+  .guide-cards {
+    grid-template-columns: 1fr;
+  }
+}
 
 .guide.container {
   max-width: 76ch;
@@ -2101,11 +2294,33 @@ select {
 
 .guide nav {
   display: flex;
-  gap: 8px 20px;
+  gap: 8px;
   flex-wrap: wrap;
+  margin-bottom: 24px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
 }
 
-.guide nav [aria-current] { color: var(--muted); }
+.guide nav a {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.guide nav a:hover {
+  border-color: var(--border-hi);
+  text-decoration: none;
+}
+
+.guide nav [aria-current] {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent);
+}
 .guide h1, .guide h2 { line-height: 1.2; text-wrap: balance; }
 .guide h2 { margin: 2em 0 0.5em; }
 .guide li + li { margin-top: 0.8em; }
@@ -4251,7 +4466,7 @@ select {
 .mod-modal-dialog {
   position: relative;
   z-index: 1;
-  width: min(760px, 100%);
+  width: min(820px, 100%);
   max-height: 90vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
@@ -4366,7 +4581,276 @@ select {
 .cheat-sheet-host {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 24px;
+}
+
+/* ── Front-Panel Control Diagram & Unified Per-Mod Operating Guide ──────── */
+.mod-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mod-guide-mode-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mod-guide-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--border-hi);
+  color: var(--text);
+}
+
+.mod-guide-pill.is-auto {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.42);
+  color: var(--emerald);
+}
+
+.mod-guide-pill.is-custom {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.42);
+  color: var(--accent);
+}
+
+.mod-guide-split {
+  display: grid;
+  grid-template-columns: minmax(220px, 290px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.mod-guide-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fp-card {
+  margin: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fp-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.fp-caption {
+  line-height: 1.4;
+}
+
+.mod-guide-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mod-guide-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mod-guide-heading {
+  margin: 0;
+  font-size: 0.76rem;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.mod-guide-list {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+ul.mod-guide-list {
+  list-style: none;
+  padding-left: 0;
+}
+
+.mod-guide-keys {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--amber);
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.34);
+  border-radius: 5px;
+  padding: 1px 6px;
+  margin-right: 4px;
+}
+
+.mod-guide-tips {
+  padding: 8px 12px;
+  border-left: 3px solid var(--border-hi);
+  background: var(--bg-alt);
+  border-radius: 0 8px 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mod-guide-tips p {
+  margin: 0;
+  line-height: 1.45;
+}
+
+/* ── Custom Operator Manual Layout (#controls-guide) ────────────────────── */
+.manual-overview {
+  display: grid;
+  grid-template-columns: minmax(260px, 420px) minmax(0, 1fr);
+  gap: 20px;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border-hi);
+}
+
+.manual-overview-map,
+.manual-overview-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manual-overview-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.manual-overview-map p {
+  margin: 0;
+}
+
+.manual-quick-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.manual-quick-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-alt);
+  border: 1px solid var(--border);
+}
+
+.manual-quick-row .mod-guide-keys {
+  width: fit-content;
+  margin-right: 0;
+}
+
+.manual-chapter {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.manual-entries {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.manual-entry {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.manual-entry-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.manual-entry-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.manual-entry-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.manual-entry-summary {
+  margin: 0;
+}
+
+.entry-key-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.entry-fp-diagram {
+  margin-top: 10px;
+  max-width: 300px;
+}
+
+.flash-details-note {
+  margin: 4px 0;
+}
+
+.flash-details-note summary {
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+@media (max-width: 820px) {
+  .manual-overview {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .mod-guide-split {
+    grid-template-columns: 1fr;
+  }
+  .manual-entry {
+    padding: 14px;
+  }
 }
 
 .cheat-group {
@@ -4504,10 +4988,28 @@ select {
   }
   .mods-page .cheat-mod-tag,
   .mods-page .cheat-footer-box,
-  .mods-page .cheat-warnings {
-    background: #f8fafc !important;
+  .mods-page .cheat-warnings,
+  .mods-page .manual-overview,
+  .mods-page .manual-entry,
+  .mods-page .fp-card,
+  .mods-page .manual-quick-row,
+  .mods-page .mod-guide-tips {
+    background: #fff !important;
     border-color: #94a3b8 !important;
     color: #0f172a !important;
+    break-inside: avoid;
+  }
+  .mods-page .mod-guide-keys,
+  .mods-page .mod-guide-pill {
+    background: #f1f5f9 !important;
+    border-color: #64748b !important;
+    color: #0f172a !important;
+  }
+  .mods-page .mod-guide-heading {
+    color: #0f172a !important;
+  }
+  .mods-page .manual-entry-actions {
+    display: none !important;
   }
 }
 

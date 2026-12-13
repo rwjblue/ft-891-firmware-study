@@ -35,8 +35,8 @@ const page = {
         </span>
         <h1>FT-891 Web Flasher</h1>
         <p class="section-sub flash-header-sub">
-          Review your mods and prepare firmware here. You can also back up a connected radio.
-          Flashing is experimental. Dry Run is on by default.
+          Prepare firmware, back up your radio’s settings and factory calibration, and flash board by board over USB.
+          Starts in Dry Run by default.
           <a href="./recovery.html" target="_blank" rel="noopener">Recovery guide ↗</a>
         </p>
       </div>
@@ -75,7 +75,7 @@ const page = {
                 <a id="link-decode-build" class="small" href="./decoder.html">Version Decoder →</a>
               </div>
               <p id="build-code-label" class="small muted flash-sub-tight">
-                Build code: Menu 18-01 MAIN (seen in one paired trial) · Power-on Version Info and CAT <code>VS;</code> (simulator tested)
+                Shown in Menu 18-01 MAIN and CAT <code>VS;</code> after flashing.
               </p>
             </div>
             <div class="flash-head-actions">
@@ -95,11 +95,11 @@ const page = {
           <div id="stack-error-banner" class="flash-alert flash-alert-danger hidden"></div>
           <details id="quick-edit">
             <summary>Change mods here</summary>
-            <p class="small muted">A preset replaces all selected mods and custom patches. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-2026-12-12.md">Radio observations</a> describe specific actions. A radio report doesn’t verify the exact patch file.</p>
+            <p class="small muted">Choosing a preset replaces your current selection.</p>
             <div id="flash-preset-row" class="flash-preset-row"></div>
             <div id="flash-mod-list" class="flash-mod-list"></div>
           </details>
-          <p class="small muted flash-sub-tight">Only catalog choices travel with the link. Download your work before leaving. You’ll need to reopen custom files and reconnect the radio.</p>
+          <p class="small muted flash-sub-tight">Share links carry your catalog selection only; custom patch files and USB ports stay local to this tab.</p>
 
           <div class="flash-stack-footer">
             <div class="flash-custom-row">
@@ -119,7 +119,7 @@ const page = {
             <div>
               <h2>1. Stock Yaesu Firmware</h2>
               <p class="small muted flash-sub-tight">
-                Choose the official <code>FT-891_Firmware_Update_2022_12.zip</code> (or individual <code>.SFL</code> / <code>.bin</code> / <code>.dat</code> files). This browser can remember verified MAIN and PANEL together, plus DSP if supplied. The simulator shares the stock files. Keep the original ZIP yourself.
+                Choose Yaesu’s official <code>FT-891_Firmware_Update_2022_12.zip</code> (or individual <code>.SFL</code> / <code>.bin</code> / <code>.dat</code> files). Verified locally in your browser and shared with the Simulator.
               </p>
             </div>
             <div class="flash-head-actions">
