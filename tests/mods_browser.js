@@ -32,7 +32,8 @@
   };
   try {
     await load("./mods.html");
-    check(!$("input[data-mod-id]:checked") && !frame.contentWindow.location.search, "empty first visit");
+    const defaultChecked = [...frame.contentDocument.querySelectorAll("input[data-mod-id]:checked")];
+    check(defaultChecked.length === recommended.length && defaultChecked.every(el => recommended.includes(el.dataset.modId)) && !frame.contentWindow.location.search, "recommended default on first visit");
     await load("./mods.html?mods=modekeys");
     selection(["modekeys"]);
     const button = $("#btn-mods-recommended");
@@ -44,17 +45,17 @@
     check($("#pack-dock-boards").textContent === "Affects MAIN + PANEL", "boards");
     for (const id of recommended) {
       const card = $("#mod-" + id);
-      const reported = !["idle-multi", "data-wide-default"].includes(id);
-      check(card.textContent.includes("0CC-000QC7") === reported, "radio report: " + id);
+      check(!card.textContent.includes("0CC-000QC7"), "no unconfirmed caveat clutter: " + id);
     }
     for (const id of ["quickdial_fine", "idle-multi", "profiles"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === (id !== "profiles"), "badge: " + id);
+      check(Boolean($("#modal-mod-guide .fp-svg")), "front-panel diagram: " + id);
       if (id === "quickdial_fine") check(badges.includes("Radio report") && $("#modal-mod-preview").textContent.includes("500 kHz"), "menu only");
       if (id === "idle-multi") {
         check(badges.includes("Simulator tested"), "MULTI evidence");
-        check($("#modal-mod-gesture").textContent.includes("CW speed"), "programmable speed");
+        check($("#modal-mod-guide").textContent.includes("CW SPEED"), "programmable speed");
       }
       $("#btn-modal-close").click();
     }

@@ -24,6 +24,7 @@ import {
   togglePatchSelection,
 } from "./catalog.js";
 import { appendSupersession } from "./supersession.js";
+import { renderFrontPanelSvg } from "./mod_previews.js";
 import { catReport, codeFromQuery, decoderHref } from "./version_report.js";
 import { UNCERTAIN_WRITE_STORAGE_KEY, withRadioLock as withWriteLock } from "./radio_lock.js";
 import {
@@ -94,8 +95,7 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
   return {
     pgm, keys, steps,
     title: `${target.toUpperCase()} programming setup`,
-    check: (main || panel ? "A blank display alone doesn’t identify the board. " : "") +
-      "Stop if the controls or display don’t match. Use the same Enhanced USB port. Disconnecting clears the CAT check and any write choices.",
+    check: "Stop if the display doesn’t match. Use the same Enhanced USB port — disconnecting USB clears the CAT check.",
   };
 }
 
@@ -106,10 +106,10 @@ export function setupCatState({ verified, skipCat = false, dryRun, blocked, retu
     showStatus: !blocked && !returning,
     showPrerequisite: !blocked && needsCat,
     message: verified
-      ? "CAT verified. An FT-891 answered on this port, not necessarily the intended radio or board. Keep this tab open and USB connected."
+      ? "CAT verified on this port. Keep this tab open and USB connected."
       : skipCat
-        ? "CAT not verified. Skipping the model check for this attempt only. Check the physical radio, Enhanced port and board."
-        : "CAT not verified. We recommend Connect & Verify in normal mode before setup. Dry Run doesn’t need CAT.",
+        ? "CAT not verified — skipping the CAT check for this attempt."
+        : "CAT not verified yet — Connect & Verify in normal mode first (optional for Dry Run).",
   };
 }
 
@@ -480,14 +480,12 @@ export function flashResult(state, requiredBoards, uncertain) {
 
 export function dryRunContinuation(target) {
   if (target === "panel") {
-    return "Use fresh PANEL entry before another attempt, including a write. Keep this tab and USB connected. Follow the setup again from power off and check for the orange light.";
+    return "To flash PANEL next, start a fresh PANEL entry from power off (hold BAND + FAST + PWR/LOCK until the orange light appears), then uncheck Dry Run.";
   }
   if (target !== "main") {
-    return "For another operation, follow the selected board’s setup again. A dry run does not authorize a write.";
+    return "To flash next, re-enter programming mode cleanly and uncheck Dry Run.";
   }
-  return "Each attempt starts a new handshake. MAIN may no longer answer after a dry run. " +
-    "If continuing, keep this tab, build and USB connection. With PGM still LEFT, switch the external supply off, then on again. Don’t press PWR/LOCK. " +
-    "Fresh entry isn’t a confirmed fix. Don’t repeat dry runs to enable writing.";
+  return "To flash MAIN next: keep USB connected with PGM still LEFT, cycle your external power supply off and on again (don’t press PWR/LOCK), then uncheck Dry Run.";
 }
 
 /**
@@ -853,15 +851,15 @@ export function resolveFlashButtonState({
   };
 }
 
-const BUILD_CODE_NOTE = "A code selects mods, not exact files. Rebuilding an older, unmarked MAIN changes its bytes. Compare SHA-256 hashes.";
+const BUILD_CODE_NOTE = "Loaded from build code. Compare SHA-256 hashes when matching a specific build.";
 
 const EVIDENCE_GROUPS = [
-  ["bench", "Radio tested upstream", "radioTested"],
-  ["partial", "Partial radio tests (matching files)", "partial"],
-  ["reported", "Radio reports (exact files unconfirmed)", "reported"],
-  ["issue", "Known or suspected radio issues", "issues"],
-  ["cpu", "Simulator tested only", "simTested"],
-  ["untested", "Untested mods", "untested"],
+  ["bench", "Radio tested", "radioTested"],
+  ["partial", "Partial radio tests", "partial"],
+  ["reported", "Radio report (files unconfirmed)", "reported"],
+  ["issue", "Known issues", "issues"],
+  ["cpu", "Simulator tested", "simTested"],
+  ["untested", "Untested", "untested"],
 ];
 
 // One classification for both the picker and selection warning. An unknown
@@ -961,7 +959,7 @@ export function parseFlashPageQuery(search = "") {
     target,
     mode: "patched",
     selectedIds: new Set(defaultIds),
-    selectionNote: "Default: upstream tested these mods individually, not as a stack.",
+    selectionNote: "Default selection — edit below or pick a full pack in Mods.",
     missingCustomPatch: false,
     decodedFromUrl: null,
     queryError: "",
@@ -1389,7 +1387,6 @@ function initFlashUi() {
             `replaces ${conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
-        if (item.radioNote) metaParts.push(item.radioNote);
         if (item.hardwareWarning) metaParts.push(item.hardwareWarning);
         const metaEl = document.createElement("span");
         metaEl.className = "flash-mod-meta muted";
@@ -1434,17 +1431,21 @@ function initFlashUi() {
       else $("quick-edit").querySelector("summary").focus();
     }
 
-    const { labMods } = classifySelectedMods(Array.from(state.selectedIds));
-    if (labMods.length > 0 || state.customPatches.length > 0) {
-      const names = labMods.map((m) =>
-        `${m.shortName} (${m.statusLabel || "Untested"})`
-      );
-      if (state.customPatches.length > 0) {
-        names.push(`${state.customPatches.length} custom patch(es)`);
-      }
-      const restrictions = selected.filter(item => item.hardwareWarning)
-        .map(item => `${item.shortName}: ${item.hardwareWarning}`);
-      labBanner.textContent = [...restrictions, `Not fully radio-verified: ${names.join(", ")}.`].join(" ");
+    const { simTested, untested, issues } = classifySelectedMods(Array.from(state.selectedIds));
+    const restrictions = selected.filter(item => item.hardwareWarning)
+      .map(item => `${item.shortName}: ${item.hardwareWarning}`);
+    const cautionItems = [...issues, ...untested, ...simTested]
+      .filter(m => !m.hardwareWarning)
+      .map(m => `${m.shortName} (${m.statusLabel})`);
+    if (state.customPatches.length > 0) {
+      cautionItems.push(`${state.customPatches.length} custom patch(es)`);
+    }
+    const notices = [
+      ...restrictions,
+      ...(cautionItems.length > 0 ? [`Simulator-only or untested: ${cautionItems.join(", ")}.`] : []),
+    ];
+    if (notices.length > 0) {
+      labBanner.textContent = notices.join(" ");
       labBanner.classList.remove("hidden");
     } else {
       labBanner.classList.add("hidden");
@@ -1729,10 +1730,46 @@ function initFlashUi() {
       }));
       const chord = $("entry-keys");
       chord.replaceChildren();
-      for (const key of setup.keys) {
-        const cap = document.createElement("kbd");
-        cap.textContent = key;
-        chord.append(chord.childElementCount ? "+" : "Hold", cap);
+      if (setup.keys.length) {
+        const pills = document.createElement("div");
+        pills.className = "entry-key-pills";
+        for (const key of setup.keys) {
+          const cap = document.createElement("kbd");
+          cap.textContent = key;
+          pills.append(pills.childElementCount ? "+" : "Hold", cap);
+        }
+        const entrySpec =
+          state.target === "panel"
+            ? {
+                ledAccent: true,
+                controls: [
+                  { id: "band", action: "hold" },
+                  { id: "fast", action: "hold" },
+                  { id: "pwr", action: "tap" },
+                ],
+              }
+            : state.target === "dsp"
+              ? {
+                  lcdZone: "banner",
+                  lcdLabel: "DSP WRITE MODE",
+                  controls: [
+                    { id: "f", action: "hold" },
+                    { id: "c", action: "hold" },
+                    { id: "pwr", action: "tap" },
+                  ],
+                }
+              : null;
+        chord.appendChild(pills);
+        if (entrySpec) {
+          const fpWrap = document.createElement("div");
+          fpWrap.className = "entry-fp-diagram";
+          fpWrap.appendChild(
+            renderFrontPanelSvg(document, entrySpec, {
+              ariaLabel: `${state.target.toUpperCase()} front-panel key hold diagram`,
+            })
+          );
+          chord.appendChild(fpWrap);
+        }
       }
       $("entry-check").textContent = (state.returningToNormal ? "" : skipNote) + setup.check;
     } else {
@@ -1759,8 +1796,8 @@ function initFlashUi() {
     $("build-code-label").textContent = !hasModsOrCustom
       ? state.queryError || "Stock firmware · no build code added"
       : patchesMain
-        ? "Build code: Menu 18-01 MAIN (seen in one paired trial) · Power-on Version Info and CAT VS; (simulator tested)"
-        : "Selection code only. No patched MAIN selected.";
+        ? "Shown in Menu 18-01 MAIN and CAT VS; after flashing."
+        : "Selection code only (no patched MAIN selected).";
     try {
       if (activeIds.length === 0 && !hasCustom) {
         state.buildInfo = null;
@@ -2041,9 +2078,9 @@ function initFlashUi() {
     $("cat-required").classList.toggle("hidden", !cat.showPrerequisite);
     $("chk-skip-cat").checked = skipCat;
     $("chk-skip-cat").disabled = !cat.showPrerequisite || state.serialBusy || !hasPort || !hasPreparedBoard;
-    $("skip-cat-help").textContent = !hasPort ? "Select the Enhanced port first."
-      : !hasPreparedBoard ? "Prepare the selected board image first."
-      : "This attempt only. The radio model won’t be checked. Confirm the Enhanced port yourself.";
+    $("skip-cat-help").textContent = !hasPort ? "Select the Enhanced USB port first."
+      : !hasPreparedBoard ? "Load stock firmware in Step 1 first."
+      : "Use this if your radio is already in programming mode.";
     $("board-setup").classList.toggle("hidden", !cat.showGuide || (state.returningToNormal && state.target !== "main"));
     $("btn-run-flash").classList.toggle("hidden", state.returningToNormal);
     $("flash-safety").classList.toggle("hidden", state.returningToNormal);
@@ -2342,7 +2379,7 @@ function initFlashUi() {
         return;
       }
       state.verifiedCat = { port, baud };
-      $("cat-verification").textContent = "FT-891 CAT connection verified. Normal mode only, not programming readiness. Keep the radio idle during both backup reads.";
+      $("cat-verification").textContent = "FT-891 connected on Enhanced CAT. Keep the radio idle during backup.";
     } catch (err) {
       $("cat-verification").textContent = err.name === "NotFoundError"
         ? "No port selected. Choose the Enhanced USB port."

@@ -84,7 +84,7 @@
   };
   const checkOverview = async () => {
     const { PATCH_BY_ID } = await loaded("catalog.js");
-    for (const id of ["dual-tx-meter", "voltmeter"]) {
+    for (const id of ["dual-tx-meter", "voltmeter", "softkey-pages", "idle-multi", "band-filters", "data-wide-default"]) {
       check($(`[data-evidence="${id}"]`).textContent === PATCH_BY_ID[id].statusLabel, `Overview evidence: ${id}`);
     }
     const video = $("#hero-video");
@@ -213,10 +213,11 @@
       if (link.startsWith("?")) check(doc.activeElement === $("#btn-modal-close"), "initial modal focus");
       doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true }));
       check($("#mod-detail-modal").contains(doc.activeElement), "dialog focus trap");
+      const wasChecked = $(`input[data-mod-id="${id}"]`).checked;
       $("#btn-modal-toggle-pack").click();
       doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       check(!$(".site-nav").inert && doc.activeElement.dataset.modId === id, "restore focus after edit");
-      check($(`input[data-mod-id="${id}"]`).checked && win().location.search === $("#pack-dock-flash").search, "selection after modal edit");
+      check($(`input[data-mod-id="${id}"]`).checked === !wasChecked && win().location.search === $("#pack-dock-flash").search, "selection after modal edit");
     }
     await open("mods.html?mods=voltmeter#controls-guide");
     Object.defineProperty(win().navigator, "clipboard", { value: { writeText: async () => { throw Error("denied"); } } });

@@ -19,9 +19,13 @@ import {
 } from "./catalog.js";
 import { appendSupersession } from "./supersession.js";
 import {
+  MOD_GUIDES,
+  buildMasterPanelSpec,
   buildOperatorCheatSheet,
   getAllCatalogModIds,
+  renderFrontPanelSvg,
   renderModLcdPreviewDom,
+  renderModOperatingGuideDom,
 } from "./mod_previews.js";
 
 // A starting selection for Mods, not the historical ?preset=recommended simulator pack.
@@ -51,7 +55,7 @@ export function parseModsPageQuery(search = "", hash = "") {
   const resolved = parseCatalogSelection(search);
   return {
     modalModId,
-    selectedIds: resolved?.patchIds ?? new Set(),
+    selectedIds: resolved ? resolved.patchIds : new Set(MODS_RECOMMENDED_IDS),
     note: resolved?.error || resolved?.note || "",
   };
 }
@@ -181,13 +185,6 @@ function initModsPage() {
     renderAll();
   }
 
-  function radioNote(p) {
-    const note = document.createElement("p");
-    note.className = "small muted";
-    note.textContent = p.radioNote;
-    return note;
-  }
-
   function buildModCard(p) {
     const inPack = state.selectedIds.has(p.id);
     const card = document.createElement("article");
@@ -200,8 +197,8 @@ function initModsPage() {
     const status = document.createElement("span");
     status.className = "mod-evidence";
     status.textContent = p.supersededBy ? `${p.statusLabel} · Superseded` : p.statusLabel;
+    if (p.radioNote) status.title = p.radioNote;
     card.append(status, title, summary);
-    if (p.radioNote) card.appendChild(radioNote(p));
 
     const notes = [];
     for (const id of p.requires) {
@@ -408,24 +405,24 @@ function initModsPage() {
     const boards = summarizeSelectedBoards(sheet.modIds);
     $("cheat-sheet-heading").textContent =
       state.cheatScope === "all"
-        ? "All Catalog Mods — Reference Guide (Not One Installable Stack)"
+        ? `Complete Mod Manual (${sheet.modIds.length} Catalog Mods)`
         : sheet.modIds.length > 0
-          ? `Planned Mod Pack Cheat Sheet (${sheet.modIds.length} ${sheet.modIds.length === 1 ? "Mod" : "Mods"})`
-          : "Planned Pack Cheat Sheet (Stock Firmware)";
+          ? `Your FT-891 Operator Manual (${sheet.modIds.length} ${sheet.modIds.length === 1 ? "Mod" : "Mods"})`
+          : "FT-891 Operator Manual (Stock Firmware)";
 
     $("cheat-sheet-sub").textContent =
       state.cheatScope === "all"
-        ? `Reference for ${sheet.modIds.length} mods, including incompatible and untested choices.`
+        ? "Reference guide for every mod in the catalog (includes mutually exclusive alternatives)."
         : sheet.modIds.length > 0
-          ? `Changes from stock for ${sheet.modIds.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}` +
-            (boards.length > 0 ? ` · Expected boards: ${boards.join(" + ")}.` : ".")
-          : "No mods selected — unmodified stock Yaesu FT-891 controls, menus, and CAT behavior.";
+          ? `Tailored reference for ${sheet.modIds.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}` +
+            (boards.length > 0 ? ` · Boards: ${boards.join(" + ")}.` : ".")
+          : "No mods selected — unmodified stock Yaesu FT-891 controls, menus, and displays.";
 
-    if (sheet.groups.length === 0) {
+    if (sheet.modIds.length === 0) {
       const empty = document.createElement("div");
       empty.className = "panel small muted";
       empty.textContent =
-        "Select mods above to see what changes on the radio.";
+        "Select mods above (or click Recommended) to generate your custom FT-891 operator manual.";
       host.appendChild(empty);
       return;
     }
@@ -434,7 +431,7 @@ function initModsPage() {
       const warnBox = document.createElement("div");
       warnBox.className = "cheat-warnings";
       const warnTitle = document.createElement("strong");
-      warnTitle.textContent = "Safety & Hardware Restrictions for This Selection";
+      warnTitle.textContent = "Safety & Hardware Notices";
       warnBox.appendChild(warnTitle);
       const ul = document.createElement("ul");
       for (const w of sheet.warnings) {
@@ -448,54 +445,110 @@ function initModsPage() {
       host.appendChild(warnBox);
     }
 
-    if (sheet.observations.length) {
-      const notes = document.createElement("div");
-      notes.className = "cheat-footer-box small";
-      notes.textContent = "Radio observations (not full bench passes)";
-      for (const mod of sheet.observations) {
-        const line = document.createElement("p");
-        line.textContent = `${mod.shortName}: ${mod.radioNote}`;
-        notes.appendChild(line);
-      }
-      host.appendChild(notes);
-    }
+    // At-a-glance Master Front-Panel Control Map + Quick-Reference Shortcut Strip
+    const overview = document.createElement("section");
+    overview.className = "manual-overview";
+    overview.setAttribute("aria-label", "Front-panel control overview");
 
-    for (const grp of sheet.groups) {
-      const section = document.createElement("div");
-      section.className = "cheat-group";
+    const mapCol = document.createElement("div");
+    mapCol.className = "manual-overview-map";
+    const mapTitle = document.createElement("h3");
+    mapTitle.className = "manual-overview-title";
+    mapTitle.textContent = "Front-Panel Control Map";
+    const mapSub = document.createElement("p");
+    mapSub.className = "small muted";
+    mapSub.textContent =
+      "Every button and knob touched by your selected mods. Amber = hold modifier, blue = tap or turn.";
+    const masterSpec = buildMasterPanelSpec(sheet.modIds);
+    const mapFig = document.createElement("figure");
+    mapFig.className = "fp-card fp-card-master";
+    mapFig.appendChild(
+      renderFrontPanelSvg(document, masterSpec, {
+        ariaLabel: "Combined FT-891 front-panel map for your selected mods",
+      })
+    );
+    mapCol.append(mapTitle, mapSub, mapFig);
+
+    const quickCol = document.createElement("div");
+    quickCol.className = "manual-overview-quick";
+    const quickTitle = document.createElement("h3");
+    quickTitle.className = "manual-overview-title";
+    quickTitle.textContent = "Quick-Reference Summary";
+    const quickList = document.createElement("div");
+    quickList.className = "manual-quick-list";
+    for (const id of sheet.modIds) {
+      const mod = PATCH_BY_ID[id];
+      const guide = MOD_GUIDES[id];
+      if (!mod || !guide) continue;
+      const primary = guide.use?.[0];
+      if (!primary) continue;
+      const row = document.createElement("div");
+      row.className = "manual-quick-row";
+      const k = document.createElement("code");
+      k.className = "mod-guide-keys";
+      k.textContent = primary.keys;
+      const label = document.createElement("span");
+      label.className = "small";
+      label.textContent = mod.shortName;
+      row.append(k, label);
+      quickList.appendChild(row);
+    }
+    quickCol.append(quickTitle, quickList);
+    overview.append(mapCol, quickCol);
+    host.appendChild(overview);
+
+    // Full Per-Mod Manual Chapters composed from the exact same operating guide component
+    const selectedMods = sheet.modIds.map((id) => PATCH_BY_ID[id]).filter(Boolean);
+    for (const group of groupCatalogByCategory(selectedMods)) {
+      const chapter = document.createElement("section");
+      chapter.className = "manual-chapter";
+      chapter.setAttribute("aria-label", group.category);
+
       const h3 = document.createElement("h3");
       h3.className = "cheat-group-title";
-      h3.textContent = grp.group;
-      section.appendChild(h3);
+      h3.textContent = group.category;
+      chapter.appendChild(h3);
 
-      const grid = document.createElement("div");
-      grid.className = "cheat-grid";
-      for (const entry of grp.entries) {
-        const row = document.createElement("div");
-        row.className = "cheat-row";
-        const keyWrap = document.createElement("div");
-        keyWrap.className = "cheat-key";
-        const code = document.createElement("code");
-        code.textContent = entry.key;
-        keyWrap.appendChild(code);
+      const entriesWrap = document.createElement("div");
+      entriesWrap.className = "manual-entries";
+      for (const mod of group.items) {
+        const entry = document.createElement("article");
+        entry.className = "manual-entry";
 
-        const descWrap = document.createElement("div");
-        descWrap.className = "cheat-desc";
-        descWrap.append(document.createTextNode(`${entry.desc} `));
+        const head = document.createElement("div");
+        head.className = "manual-entry-head";
+        const titleWrap = document.createElement("div");
+        titleWrap.className = "manual-entry-titles";
+        const h4 = document.createElement("h4");
+        h4.className = "manual-entry-title";
+        h4.textContent = mod.name;
+        const sub = document.createElement("p");
+        sub.className = "small muted manual-entry-summary";
+        sub.textContent = mod.supersededBy
+          ? `${mod.summary} Superseded by ${PATCH_BY_ID[mod.supersededBy].shortName}.`
+          : mod.summary;
+        titleWrap.append(h4, sub);
+
+        const actions = document.createElement("div");
+        actions.className = "manual-entry-actions";
         const modBtn = document.createElement("button");
         modBtn.type = "button";
         modBtn.className = "cheat-mod-tag";
-        modBtn.dataset.cheatModId = entry.modId;
-        modBtn.dataset.cheatEntryKey = entry.key;
-        modBtn.textContent = `${entry.modName} · ${entry.evidence}`;
-        modBtn.addEventListener("click", () => openModModal(entry.modId, modBtn));
-        descWrap.appendChild(modBtn);
+        modBtn.dataset.cheatModId = mod.id;
+        modBtn.dataset.cheatEntryKey = MOD_GUIDES[mod.id]?.use?.[0]?.keys || mod.shortName;
+        modBtn.textContent = `Details · ${mod.statusLabel}`;
+        modBtn.addEventListener("click", () => openModModal(mod.id, modBtn));
+        actions.appendChild(modBtn);
 
-        row.append(keyWrap, descWrap);
-        grid.appendChild(row);
+        head.append(titleWrap, actions);
+        entry.appendChild(head);
+        entry.appendChild(
+          renderModOperatingGuideDom(mod.id, document, { showPanel: true, compact: true })
+        );
+        entriesWrap.appendChild(entry);
       }
-      section.appendChild(grid);
-      host.appendChild(section);
+      chapter.appendChild(entriesWrap);
+      host.appendChild(chapter);
     }
 
     const footerBox = document.createElement("div");
@@ -506,7 +559,7 @@ function initModsPage() {
     footerBox.append(
       fStrong,
       document.createTextNode(
-        `Hold [F] (${holdTime}) for Menu 18-01 MAIN (new patched MAIN images show the build code; 18-02 DSP and 18-03 LCD show base versions), or send CAT VS; over Enhanced USB and paste into Web Flasher → Version Decoder. Installed code: __________.`
+        `Hold [F] (${holdTime}) for Menu 18-01 MAIN to view your build code (18-02 DSP and 18-03 LCD show base versions), or send CAT VS; over Enhanced USB and paste into Version Decoder. Installed code: __________.`
       )
     );
     host.appendChild(footerBox);
@@ -523,6 +576,7 @@ function initModsPage() {
       p.status === "bench" ? "badge-bench" : ["cpu", "partial", "reported"].includes(p.status) ? "badge-cpu" : "badge-untested"
     }`;
     stBadge.textContent = p.statusLabel;
+    if (p.radioNote) stBadge.title = p.radioNote;
     badges.appendChild(stBadge);
     for (const b of p.boards || []) {
       const bb = document.createElement("span");
@@ -552,7 +606,6 @@ function initModsPage() {
     const previewHost = $("modal-mod-preview");
     previewHost.replaceChildren();
     appendSupersession(previewHost, p, state.selectedIds, openModModal);
-    if (p.radioNote) previewHost.appendChild(radioNote(p));
     if (p.hardwareWarning) {
       const warn = document.createElement("div");
       warn.className = "mod-hw-warn small";
@@ -561,7 +614,10 @@ function initModsPage() {
     }
     previewHost.appendChild(renderModLcdPreviewDom(p.id, document));
 
-    $("modal-mod-gesture").textContent = p.gesture;
+    const guideHost = $("modal-mod-guide");
+    guideHost.replaceChildren(
+      renderModOperatingGuideDom(p.id, document, { showPanel: true, compact: false })
+    );
 
     const compatParts = [p.footprint];
     if (p.requires?.length) {

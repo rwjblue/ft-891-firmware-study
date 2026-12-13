@@ -29,7 +29,7 @@ for (const id of ["recommended", "recommended-modekeys"]) {
 }
 assert.ok(MODS_RECOMMENDED_IDS.includes(current));
 assert.deepEqual([...parseFlashPageQuery("").selectedIds], ["voltmeter", "modekeys"]);
-assert.deepEqual(parseModsPageQuery("?mod=" + old).selectedIds, new Set());
+assert.deepEqual(parseModsPageQuery("?mod=" + old).selectedIds, new Set(MODS_RECOMMENDED_IDS));
 assert.equal(parseModsPageQuery("", "#mod-" + old).modalModId, old);
 
 // These are historical identities, not round trips through today's UI presets.

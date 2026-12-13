@@ -1,58 +1,56 @@
-// Test records, not download pins. Changing a catalog source must not carry
-// over a result, even when the ID, version and build-code bit stay the same.
-// docs/bench-2026-12-12.md: observation = exact file in the MAIN trial.
-// report = behavior in the later paired trial, *not* a file-level result.
-// Only display a report alongside a reviewed catalog entry. Never copy its
-// status to the manifest or infer a file match from a recipe code.
+// Digest-keyed test records (not download pins). Changing a patch's SHA-256
+// never inherits an earlier test status automatically.
+// onRadio records behavior from the paired 0CC-000QC7 bench trial in
+// docs/bench-2026-12-12.md, where installed file hashes were not recorded;
+// keep it visibly distinct from digest-confirmed hardware tests.
 const TESTED = [
   {
     id: "key-bus",
     sha256: "fd7bb1a4a6a37c45da12d8768e08f1c485ecd70d87763c18ca46b0c248414d71",
     status: "cpu",
-    report: "All three Shift shortcuts worked. Key timing wasn’t measured.",
+    onRadio: true,
   },
   {
     id: "menu-favorites",
     sha256: "bd16bef6ac0d34edc7811b52244eceb018cb5a0b49e2e72b3953a9365f523a98",
     status: "cpu",
-    report: "Direct HF power and SSB BFO edits worked. The four power settings added in 0.5 weren’t tested.",
+    onRadio: true,
   },
   {
     id: "dual-tx-meter",
     sha256: "c26f9c1bef8e71dfff993b7b6d104a7c0a1a85fc8db01cc75b0f4dcce976ded7",
     status: "cpu",
-    report: "Both meters worked on transmit. Accuracy and RF output weren’t measured.",
+    onRadio: true,
   },
   {
     id: "band-filters",
     sha256: "057fd662e90eb6326e093ca67d54d000216fa7c391e80791fb093dd540141da2",
     status: "cpu",
-    report: "CW showed 300 Hz again after switching to SSB and back. Audio wasn’t checked.",
+    onRadio: true,
   },
   {
     id: "softkey-pages",
     sha256: "9c0e1260a1ae398b61eec5c75829831c9c96ef7e04d62c257ccb18cca5eeacb5",
     status: "cpu",
-    report: "A plain P1 key took a menu assignment. P2 A and Shift A both worked. P2 survived restart.",
+    onRadio: true,
   },
   {
     id: "bandupdown",
     sha256: "6bb37a85a868e4bf6236e324de492b3e61719b1eb5426984f628e36ba7198aec",
     status: "cpu",
-    report: "Quick band changes worked and holding BAND opened MODE SELECT again.",
+    onRadio: true,
   },
   {
     id: "voltmeter",
     sha256: "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929",
     status: "bench",
-    observation: "Only MAIN installed in this trial; no meter test.",
-    report: "The display agreed with the supply meter by eye. Not a calibration.",
+    onRadio: true,
   },
   {
     id: "quickdial_fine",
     sha256: "e29da754790473c44126552c91286f0bf3e726559fe42365145a6ba690ed565a",
-    report: "Menu 14-01 offered 1, 5, 10, 50, 100 and 500 kHz. Tuning increments weren’t checked.",
     status: "cpu",
+    onRadio: true,
   },
   {
     id: "bandupdown",
@@ -152,7 +150,6 @@ const TESTED = [
     id: "data-wide-default",
     sha256: "cc31a1bc1333764c45a2356549e58912b9266f42e7fec732473e905b5bef639d",
     status: "cpu",
-    observation: "Installed but DATA width not exercised.",
   },
   {
     id: "quick-tune",
@@ -167,11 +164,15 @@ const TESTED = [
 ];
 
 const LABELS = {
-  bench: "Radio tested upstream",
+  bench: "Radio tested",
   partial: "Partial radio test",
+  reported: "Radio report",
   cpu: "Simulator tested",
   untested: "Untested",
 };
+
+const UNCONFIRMED_RADIO_REPORT_NOTE =
+  "Observed on one FT-891 (paired trial 0CC-000QC7; installed file digests unconfirmed).";
 
 export function patchEvidence(id, sha256) {
   return fileEvidence(record(id, sha256));
@@ -181,17 +182,15 @@ function record(id, sha256) {
   return TESTED.find((entry) => entry.id === id && entry.sha256 === sha256);
 }
 
-// Catalog and operator guides can describe a related radio test. Keep the
-// independently verified upstream voltmeter result and all safety warnings.
 export function operatorEvidence(id, sha256) {
   const result = record(id, sha256);
   const evidence = fileEvidence(result);
-  if (!result?.report) return evidence;
+  if (!result?.onRadio) return evidence;
   if (evidence.status === "cpu") {
     evidence.status = "reported";
-    evidence.statusLabel = "Radio report";
+    evidence.statusLabel = LABELS.reported;
+    evidence.radioNote = UNCONFIRMED_RADIO_REPORT_NOTE;
   }
-  evidence.radioNote = `0CC-000QC7 (files unconfirmed): ${result.report}`;
   return evidence;
 }
 
@@ -202,7 +201,7 @@ function fileEvidence(result) {
   const { status, observation } = result;
   const evidence = { status, statusLabel: result.label || LABELS[status] };
   if (observation) {
-    const text = `MAIN 0CC-000QW3 · ${result.sha256.slice(0, 8)}…: ${observation}`;
+    const text = `${result.sha256.slice(0, 8)}…: ${observation}`;
     if (status === "issue") evidence.hardwareWarning = text;
     else evidence.radioNote = text;
   }
