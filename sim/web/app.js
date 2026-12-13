@@ -5,12 +5,14 @@
  * Clean-room MIT implementation.
  */
 
+import { appendSupersession } from "./supersession.js";
 import { FLASH_SIZE, inspectFirmwareImage, applyPatchJsonStack } from "./patcher.js";
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
 import {
   PATCH_CATALOG,
-  DISTRIBUTION_PRESETS,
+  ACTIVE_PRESETS,
+  catalogChoices,
   togglePatchSelection,
   canonicalOrderPatchIds,
   resolveSelectionFromQuery,
@@ -76,7 +78,7 @@ const state = {
   firmwareSeq: { main: 0, panel: 0 },
   cacheSeq: 0,
   selectedPresetId: "recommended",
-  selectedPatchIds: new Set(DISTRIBUTION_PRESETS[0].patchIds),
+  selectedPatchIds: new Set(ACTIVE_PRESETS[0].patchIds),
   extraPatchJsonFiles: [],
   prebuiltMain: null,
   prebuiltPanel: null,
@@ -230,7 +232,7 @@ function updateSetupSummary() {
   if (state.prebuiltMain || state.prebuiltPanel) {
     packText = "Custom .bin/.SFL";
   } else {
-    const activePreset = DISTRIBUTION_PRESETS.find((p) => p.id === state.selectedPresetId);
+    const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
     if (activePreset && state.extraPatchJsonFiles.length === 0) {
       packText = activePreset.shortLabel.replace(/^★\s*/, "");
     } else if (state.selectedPatchIds.size + state.extraPatchJsonFiles.length === 0) {
@@ -701,7 +703,7 @@ function updateFaceplateLegends() {
 
 function matchActivePresetId() {
   const ordered = canonicalOrderPatchIds(state.selectedPatchIds).join(",");
-  for (const preset of DISTRIBUTION_PRESETS) {
+  for (const preset of ACTIVE_PRESETS) {
     const pOrd = canonicalOrderPatchIds(preset.patchIds).join(",");
     if (pOrd === ordered) return preset.id;
   }
@@ -712,7 +714,7 @@ function syncQuickPackSelect() {
   const sel = $("select-quick-pack");
   if (!sel) return;
   sel.innerHTML = "";
-  for (const preset of DISTRIBUTION_PRESETS) {
+  for (const preset of ACTIVE_PRESETS) {
     const opt = document.createElement("option");
     opt.value = preset.id;
     opt.textContent = preset.shortLabel;
@@ -739,7 +741,7 @@ function renderPresetAndChecklist(noteMsg = "") {
 
   const bar = $("preset-bar");
   bar.innerHTML = "";
-  for (const preset of DISTRIBUTION_PRESETS) {
+  for (const preset of ACTIVE_PRESETS) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "preset-btn" + (state.selectedPresetId === preset.id ? " active" : "");
@@ -758,7 +760,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   });
   bar.appendChild(clearBtn);
 
-  const activePreset = DISTRIBUTION_PRESETS.find((p) => p.id === state.selectedPresetId);
+  const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
   $("preset-desc").textContent = activePreset
     ? activePreset.description
     : state.selectedPatchIds.size > 0
@@ -767,8 +769,11 @@ function renderPresetAndChecklist(noteMsg = "") {
 
   const list = $("patch-checklist");
   list.innerHTML = "";
-  for (const p of PATCH_CATALOG) {
+  const notices = $("sim-supersessions");
+  notices.replaceChildren();
+  for (const p of catalogChoices(state.selectedPatchIds)) {
     if (!p.simulatable) continue;
+    appendSupersession(notices, p, state.selectedPatchIds);
     const checked = state.selectedPatchIds.has(p.id);
     const lbl = document.createElement("label");
     lbl.className = "patch-check" + (checked ? " checked" : "");
@@ -779,16 +784,19 @@ function renderPresetAndChecklist(noteMsg = "") {
     const cb = document.createElement("input");
     cb.type = "checkbox";
     cb.checked = checked;
+    cb.dataset.modId = p.id;
     cb.addEventListener("change", () => {
       const res = togglePatchSelection(state.selectedPatchIds, p.id, cb.checked);
       state.selectedPatchIds = res.nextIds;
       renderPresetAndChecklist(res.notes.join(" · "));
+      const next = list.querySelector(`input[data-mod-id="${p.id}"]`);
+      (next || $("preset-bar").querySelector("button")).focus();
     });
     const txt = document.createElement("span");
-    txt.textContent = p.shortName;
+    txt.textContent = p.supersededBy ? `${p.shortName} · Superseded` : p.shortName;
+    if (p.supersededBy || p.hardwareWarning || p.radioNote) txt.className = "patch-warning";
     if (p.hardwareWarning || p.radioNote) {
       txt.append(document.createElement("br"), p.hardwareWarning || p.radioNote);
-      txt.className = "patch-warning";
     }
     left.append(cb, txt);
 
@@ -800,6 +808,7 @@ function renderPresetAndChecklist(noteMsg = "") {
     list.appendChild(lbl);
   }
 
+  notices.classList.toggle("hidden", !notices.childElementCount);
   $("patch-selection-note").textContent =
     noteMsg || (state.running ? "Restart the simulator to apply changes. This resets virtual settings." : "");
   $("patch-selection-note").className = "status-line" + (noteMsg || state.running ? " ok" : "");
@@ -814,7 +823,7 @@ function selectPreset(presetId, { autoReboot = false } = {}) {
     state.selectedPatchIds.clear();
     renderPresetAndChecklist("Selected Stock Only.");
   } else {
-    const preset = DISTRIBUTION_PRESETS.find((p) => p.id === presetId);
+    const preset = ACTIVE_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
     state.selectedPatchIds = new Set(preset.patchIds);
     renderPresetAndChecklist(`Selected ${preset.name}.`);
@@ -1743,7 +1752,7 @@ async function bootRadios() {
         patchedPanel = res.panelBytes;
         appliedPatches = res.appliedPatches;
         hasPatched = true;
-        const activePreset = DISTRIBUTION_PRESETS.find((p) => p.id === snapshotPresetId);
+        const activePreset = ACTIVE_PRESETS.find((p) => p.id === snapshotPresetId);
         patchedBadge =
           activePreset && extraPatches.length === 0
             ? `${activePreset.shortLabel.replace(/^★\s*/, "").toUpperCase()}`

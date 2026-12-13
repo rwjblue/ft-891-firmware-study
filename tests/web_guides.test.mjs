@@ -8,7 +8,7 @@ test("all pages load the site preference before styles, independently of the LCD
     const script = html.indexOf('<script src="./site_theme.js"></script>');
     expect(script).toBeGreaterThan(0);
     expect(html.split("</nav>")[0]).toContain('href="./decoder.html"');
-    expect(script).toBeLessThan(html.indexOf('href="./style.css"'));
+    expect(script).toBeLessThan(html.search(/href="\.\/style\.css(?:\?ui=\d+)?"/));
   }
 });
 

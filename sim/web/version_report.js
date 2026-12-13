@@ -1,7 +1,7 @@
 // Public version fields are the only state shared by decoder links. In
 // particular, a recipe is not a verified radio or a set of exact patch files.
 import { decodeBuildCode, parseVsReply } from "./build_id.js";
-import { canonicalOrderPatchIds, catalogSelectionQuery, parseCatalogSelection } from "./catalog.js";
+import { canonicalOrderPatchIds, catalogSelectionQuery, parseCatalogSelection, selectionConflict } from "./catalog.js";
 
 const BOARDS = ["main", "panel", "dsp"];
 
@@ -105,7 +105,7 @@ export function manifestReport(manifest) {
 
 export function recipeLinks({ decoded, selection, custom, target }) {
   const ids = selection ?? decoded?.modIds;
-  if (!ids || decoded?.unknownBits.length || (custom && !decoded) ||
+  if (!ids || decoded?.unknownBits.length || (custom && !decoded) || selectionConflict(ids) ||
       canonicalOrderPatchIds(ids, { includeNonSimulatable: true }).length !== ids.length) return {};
   const query = decoded ? new URLSearchParams({ code: versionCode(decoded) }) : new URLSearchParams(catalogSelectionQuery(ids));
   if (target) query.set("target", target);

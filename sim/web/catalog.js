@@ -167,7 +167,8 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Tuning & Filters",
     simulatable: true,
     inRecommended: false,
-    recommendedNote: "The two-page simulator preset uses Per-Band Filters instead.",
+    supersededBy: "band-filters",
+    supersessionReason: "It also remembers DSP and Clarifier settings.",
     requires: [],
     conflicts: ["band-filters"],
     footprint: "Main · SSB filter persistence",
@@ -487,6 +488,41 @@ export const PATCH_BY_ID = Object.freeze(
   Object.fromEntries(PATCH_CATALOG.map((p) => [p.id, p]))
 );
 
+// Discovery is narrower than identity: codes, old links and receipts always
+// resolve against the full catalog, including every original bit and pin.
+export function isDiscoverable(mod) {
+  return mod.supersededBy === undefined;
+}
+
+for (const mod of PATCH_CATALOG) {
+  if (isDiscoverable(mod)) continue;
+  const target = PATCH_BY_ID[mod.supersededBy];
+  if (typeof mod.supersededBy !== "string" || !Object.hasOwn(PATCH_BY_ID, mod.supersededBy) || !isDiscoverable(target) ||
+      !mod.supersessionReason?.trim()) {
+    throw new Error(`Invalid supersession for ${mod.id}`);
+  }
+}
+
+export function catalogChoices(selectedIds = new Set()) {
+  return PATCH_CATALOG.filter(mod => isDiscoverable(mod) || selectedIds.has(mod.id));
+}
+
+// A code or manifest describes an exact set, not a sequence of user toggles.
+// Don't let a transfer silently pick a winner between conflicting bits.
+export function selectionConflict(ids) {
+  const selected = new Set(ids);
+  for (const mod of PATCH_CATALOG) {
+    if (!selected.has(mod.id)) continue;
+    const other = mod.conflicts.find(id => selected.has(id));
+    if (other) return `${mod.shortName} conflicts with ${PATCH_BY_ID[other].shortName}.`;
+  }
+  return "";
+}
+
+export function visibleConflicts(mod, selectedIds) {
+  return mod.conflicts.filter(id => isDiscoverable(PATCH_BY_ID[id]) || selectedIds.has(id));
+}
+
 export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
@@ -568,6 +604,11 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     ],
   },
 ]);
+
+// Hide a historical pack as a unit. Never change its recipe to make it current.
+export const ACTIVE_PRESETS = Object.freeze(DISTRIBUTION_PRESETS.filter(preset =>
+  preset.patchIds.every(id => isDiscoverable(PATCH_BY_ID[id]))
+));
 
 /**
  * Toggle a patch in a selection Set while enforcing dependencies (`requires`)
@@ -743,7 +784,7 @@ export function resolveSelectionFromQuery(
   }
 
   return {
-    patchIds: new Set(DISTRIBUTION_PRESETS[0].patchIds),
+    patchIds: new Set(ACTIVE_PRESETS[0].patchIds),
     view,
     theme,
     demo,

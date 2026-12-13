@@ -10,11 +10,14 @@ import {
   PATCH_BY_ID,
   PATCH_CATALOG,
   canonicalOrderPatchIds,
+  catalogChoices,
   groupCatalogByCategory,
+  visibleConflicts,
   catalogSelectionQuery,
   parseCatalogSelection,
   togglePatchSelection,
 } from "./catalog.js";
+import { appendSupersession } from "./supersession.js";
 import {
   buildOperatorCheatSheet,
   getAllCatalogModIds,
@@ -137,6 +140,9 @@ function initModsPage() {
     });
     const flashHref = `./flash.html?${catalogSelectionQuery(ordered)}`;
     const simHref = `./simulator.html?${catalogSelectionQuery(simOrdered)}`;
+    const notices = $("mods-supersessions");
+    notices.replaceChildren();
+    for (const id of ordered) appendSupersession(notices, PATCH_BY_ID[id], ordered, openModModal);
     const count = ordered.length;
     const label = `${count} ${count === 1 ? "mod" : "mods"}`;
     for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
@@ -192,7 +198,7 @@ function initModsPage() {
     summary.textContent = p.summary;
     const status = document.createElement("span");
     status.className = "mod-evidence";
-    status.textContent = p.statusLabel;
+    status.textContent = p.supersededBy ? `${p.statusLabel} · Superseded` : p.statusLabel;
     card.append(status, title, summary);
     if (p.radioNote) card.appendChild(radioNote(p));
 
@@ -200,7 +206,7 @@ function initModsPage() {
     for (const id of p.requires) {
       if (!state.selectedIds.has(id)) notes.push(`Also selects ${PATCH_BY_ID[id].shortName}`);
     }
-    for (const id of p.conflicts) {
+    for (const id of visibleConflicts(p, state.selectedIds)) {
       notes.push(`${state.selectedIds.has(id) ? "Replaces" : "Incompatible with"} ${PATCH_BY_ID[id].shortName}`);
     }
     if (inPack) {
@@ -312,7 +318,7 @@ function initModsPage() {
     host.replaceChildren();
 
     const filter = state.activeFilter;
-    const items = PATCH_CATALOG.filter((p) => {
+    const items = catalogChoices(state.selectedIds).filter((p) => {
       if (filter === "all") return true;
       if (filter === "selected") return state.selectedIds.has(p.id);
       return p.category === filter;
@@ -387,7 +393,8 @@ function initModsPage() {
     const host = $("cheat-sheet-host");
     host.replaceChildren();
 
-    const scopeIds = state.cheatScope === "all" ? getAllCatalogModIds() : Array.from(state.selectedIds);
+    const scopeIds = state.cheatScope === "all"
+      ? getAllCatalogModIds(state.selectedIds) : Array.from(state.selectedIds);
 
     for (const sc of ["selected", "all"]) {
       const btn = $(`cheat-scope-${sc}`);
@@ -407,7 +414,7 @@ function initModsPage() {
 
     $("cheat-sheet-sub").textContent =
       state.cheatScope === "all"
-        ? "Catalog reference covering all 17 mods — includes mutually exclusive pairs (Per-Mode Soft Keys vs 2-Page Soft Keys, SSB IF Shift vs Per-Band Filters) and experimental/untested items."
+        ? `Reference for ${sheet.modIds.length} mods, including incompatible and untested choices.`
         : sheet.modIds.length > 0
           ? `Changes from stock for ${sheet.modIds.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}` +
             (boards.length > 0 ? ` · Expected boards: ${boards.join(" + ")}.` : ".")
@@ -543,6 +550,7 @@ function initModsPage() {
 
     const previewHost = $("modal-mod-preview");
     previewHost.replaceChildren();
+    appendSupersession(previewHost, p, state.selectedIds, openModModal);
     if (p.radioNote) previewHost.appendChild(radioNote(p));
     if (p.hardwareWarning) {
       const warn = document.createElement("div");
@@ -560,9 +568,10 @@ function initModsPage() {
         `Requires: ${p.requires.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
       );
     }
-    if (p.conflicts?.length) {
+    const conflicts = visibleConflicts(p, state.selectedIds);
+    if (conflicts.length) {
       compatParts.push(
-        `Conflicts with: ${p.conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
+        `Conflicts with: ${conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
       );
     } else if (p.recommendedNote) {
       compatParts.push(p.recommendedNote);
@@ -571,7 +580,10 @@ function initModsPage() {
 
     const inPack = state.selectedIds.has(p.id);
     const toggleBtn = $("btn-modal-toggle-pack");
-    toggleBtn.textContent = inPack ? "Remove from selection" : "Select mod";
+    const replaced = conflicts.find(id => state.selectedIds.has(id) && PATCH_BY_ID[id].supersededBy === p.id);
+    if (inPack) toggleBtn.textContent = "Remove from selection";
+    else if (replaced) toggleBtn.textContent = `Replace ${PATCH_BY_ID[replaced].shortName}`;
+    else toggleBtn.textContent = p.supersededBy ? "Select legacy mod" : "Select mod";
     toggleBtn.className = inPack ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm";
 
     const singleWithDeps = canonicalOrderPatchIds(

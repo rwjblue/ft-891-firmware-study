@@ -4044,6 +4044,19 @@ select {
   min-height: 44px;
 }
 
+.supersession {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--accent);
+  background: var(--panel-2);
+  overflow-wrap: anywhere;
+}
+
+.supersession a {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 #quick-edit summary {
   color: var(--accent);
   font-weight: 600;
