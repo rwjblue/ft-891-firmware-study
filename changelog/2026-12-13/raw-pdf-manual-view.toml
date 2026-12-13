@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Replace the embedded PDF iframe wrapper on Mods with direct raw PDF viewing (`View PDF` and `?view=pdf` now open the native full-screen browser PDF directly so visitors can read, print, or download it natively)."
+mods = []

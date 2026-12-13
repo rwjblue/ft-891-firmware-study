@@ -65,34 +65,43 @@
     check(new URLSearchParams(frame.contentWindow.location.search).get("view") === "manual", "manual view URL param");
     check(Boolean($(".manual-print-cover")), "print cover rendered");
     check($(".manual-cover-meta").textContent.includes("MAIN + PANEL"), "cover boards");
-    // Direct inline PDF view toggle + shareable URL intact + blob iframe populated
-    $("#btn-view-pdf").click();
-    check($("#mods-main").classList.contains("is-pdf-view"), "pdf view active");
-    check(new URLSearchParams(frame.contentWindow.location.search).get("view") === "pdf", "pdf view URL param");
-    check($("#manual-pdf-frame").src.startsWith("blob:"), "pdf iframe blob url");
-    check($("#link-pdf-view-raw").href.startsWith("blob:"), "raw pdf blob link");
-    $("#btn-pdf-view-manual").click();
-    check($("#mods-main").classList.contains("is-manual-view"), "returned from pdf to manual");
+    // View PDF links stay synced to the shareable ?view=pdf URL
+    const topPdfParams = new URLSearchParams(new URL($("#link-top-view-pdf").href).search);
+    const manualPdfParams = new URLSearchParams(new URL($("#link-open-pdf").href).search);
+    check(topPdfParams.get("view") === "pdf" && manualPdfParams.get("view") === "pdf", "view pdf links synced");
+    check($("#link-open-pdf").target === "_blank", "view pdf opens raw PDF in new tab");
     $("#btn-manual-back").click();
     check(!$("#mods-main").classList.contains("is-manual-view"), "returned to catalog");
     check(!new URLSearchParams(frame.contentWindow.location.search).has("view"), "catalog URL clears view");
-    // Direct deep links for manual tab, build code, and PDF view
+    // Direct deep links for manual tab, build code, and raw PDF redirect
     await load("./mods.html?mods=voltmeter,dual-tx-meter&view=manual");
     check($("#mods-main").classList.contains("is-manual-view"), "direct manual deep link");
     check([...frame.contentDocument.querySelectorAll("[data-cheat-mod-id]")].length === 2, "manual deep link mods");
-    await load("./mods.html?mods=voltmeter,dual-tx-meter&view=pdf", "#manual-pdf-frame[src^='blob:']");
-    check($("#mods-main").classList.contains("is-pdf-view"), "direct pdf deep link");
-    check($("#pdf-view-title").textContent.includes("2 mods"), "pdf view title");
+    check(new URL($("#link-open-pdf").href).search === "?mods=voltmeter%2Cdual-tx-meter&view=pdf", "manual pdf href");
     await load("./mods.html?code=0CC-000QW3&view=manual");
     check($("#mods-main").classList.contains("is-manual-view"), "build code manual deep link");
     check($(".manual-cover-meta").textContent.includes("0CC-000QW3"), "build code preserved on cover");
-    await load("./mods.html?code=0CC-800000&view=pdf", "#manual-pdf-frame[src^='blob:']");
-    check($("#pdf-view-title").textContent.includes("Custom patches") && $("#pdf-view-title").textContent.includes("0CC-800000"), "custom-only pdf title");
-    check($("#pdf-copy-status").textContent.includes("custom patches"), "custom-only pdf warning");
-    await load("./mods.html?code=0CD-004000&view=pdf");
-    check($("#mods-main").classList.contains("is-manual-view") && $("#cheat-sheet-heading").textContent.includes("Unrecognized Bits"), "unknown-bit manual fallback");
-    $("#btn-view-pdf").click();
-    check($("#pdf-view-title").textContent.includes("Unrecognized bits") && $("#pdf-copy-status").textContent.includes("unrecognized bit"), "unknown-bit pdf warning");
+    check(new URL($("#link-open-pdf").href).search === "?code=0CC-000QW3&view=pdf", "build code pdf href");
+    await load("./mods.html?code=0CD-004000&view=manual");
+    check($("#mods-main").classList.contains("is-manual-view") && $("#cheat-sheet-heading").textContent.includes("Unrecognized Bits"), "unknown-bit manual warning");
+    // Direct ?view=pdf links redirect straight to the raw native browser PDF
+    const checkRawPdfRedirect = async (href) => {
+      frame.src = href;
+      for (let i = 0; i < 100; i++) {
+        try {
+          if (frame.contentWindow.location.href.startsWith("blob:") && frame.contentDocument?.contentType === "application/pdf") {
+            return;
+          }
+        } catch {
+          /* navigating */
+        }
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+      check(false, `raw pdf redirect: ${href} -> ${frame.contentWindow.location.href} (${frame.contentDocument?.contentType})`);
+    };
+    await checkRawPdfRedirect("./mods.html?mods=voltmeter,dual-tx-meter&view=pdf");
+    await checkRawPdfRedirect("./mods.html?code=0CC-800000&view=pdf");
+    await checkRawPdfRedirect("./mods.html?code=0CD-004000&view=pdf");
     await load("./mods.html");
     $("#btn-mods-recommended").click();
     selection(recommended);
