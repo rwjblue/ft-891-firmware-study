@@ -7,6 +7,11 @@ on:
     paths:
       - "sim/core/**"
       - "sim/web/**"
+      - "site/**"
+      - "mise/tasks/build-site"
+      - "tests/site_contract.py"
+      - "tools/sync_web_modules.mjs"
+      - "tools/sync_web_patches.py"
       - "docs/recovery.md"
       - "docs/how-the-radio-works.md"
       - "docs/how-we-studied-it.md"
@@ -41,12 +46,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
         with:
           version: 2026.12.2
-          install_args: zig python bun
-      - run: mise run build-wasm --force
-      - run: mise run fetch-web-flasher --force
+          install_args: node zig python bun
+      - run: npm --prefix site ci --ignore-scripts --no-audit --no-fund
       - name: Verify the web bundle and read its patches revision
         id: patches
         run: |
@@ -62,12 +68,11 @@ jobs:
           sparse-checkout: |
             /CHANGELOG.md
             /changelog/
-      - run: mise run build-changelog-index --published-patches patch-notes
-      - run: mise run build-web-guides
+      - run: mise run build-site --force --published-patches patch-notes
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: sim/web
+          path: site/dist
 
   deploy:
     environment:

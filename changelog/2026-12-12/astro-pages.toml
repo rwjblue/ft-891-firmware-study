@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Serve the same verified Astro build on GitHub Pages and in the local web preview."
+mods = []

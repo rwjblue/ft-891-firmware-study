@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-#MISE description="Serve (and optionally rebuild) the client-side WebAssembly FT-891 simulator web demo"
+#MISE description="Build and serve the verified Pages site on loopback"
+#MISE env={ASTRO_TELEMETRY_DISABLED="1"}
 set -euo pipefail
 
 PORT="8892"
@@ -13,14 +14,10 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "$REBUILD" -eq 1 ]]; then
-  mise/tasks/build-wasm --force
-  mise/tasks/fetch-web-flasher --force
+  mise/tasks/build-site --force
 else
-  mise/tasks/build-wasm
-  mise/tasks/fetch-web-flasher
+  mise/tasks/build-site
 fi
-mise/tasks/build-changelog-index
-mise/tasks/build-web-guides
 
 echo "Serving FT-891 WebAssembly simulator at http://127.0.0.1:${PORT}/ (Ctrl-C to stop)"
-exec python3 -m http.server "$PORT" --bind 127.0.0.1 --directory sim/web
+exec python3 -m http.server "$PORT" --bind 127.0.0.1 --directory site/dist

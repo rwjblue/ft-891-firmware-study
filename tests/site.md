@@ -1,26 +1,28 @@
 # Check a prepared site
 
-Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages and `sim-web` still use `sim/web`. Keep both builds on the same checkout, revision and inputs. Regenerate after a rebase. Don't run concurrent builds in one checkout: they share the same generated inputs.
+Run from the repo root with the [study tools](../CONTRIBUTING.md#setup). Pages and `sim-web` serve only `site/dist`. Keep `sim/web` ready for rollback. Use the same checkout, revision and inputs for both builds. Regenerate after a rebase and never build them concurrently: they share generated inputs.
 
-## Parallel build
+## Site build
 
 ```sh
 # Provision once per lockfile (network required). Not part of mise run check.
-npm --prefix site ci --ignore-scripts --no-audit --no-fund
+mise exec -- npm --prefix site ci --ignore-scripts --no-audit --no-fund
 mise run test-site                         # offline, including TypeScript checks
 mise run build-site --force                # full, including public downloads
-python3 -m http.server 8893 --bind 127.0.0.1 --directory site/dist
+mise run sim-web --port 8893              # rebuild and serve on loopback
 ```
 
-The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the checked legacy manifest, not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro builds into `.stage/output`. Each unconverted page is copied there **after** rendering, without replacing existing files. Remove its line from `fallbacks` when adding a route under `site/src/pages/`. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
+The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the checked legacy manifest, not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all eight pages into `.stage/output`. No HTML is copied from `sim/web`. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
 
-`test-site` without arguments writes only the study index, ignores cached writer bytes and builds `site/.check`, **never** a publishable artifact. `build-site` uses a temporary sparse checkout of the pinned public notes (Git with `clone --revision`) and verified writer files, then produces `site/dist`. Pass `--published-patches "$notes"` to reuse the clean checkout below. `--force` rebuilds WASM and refreshes the writer. A bare npm build is only the intermediate Astro step. To roll back, stop running the parallel tasks and rebuild the legacy inputs. No deployment or preview setting needs to change.
+`test-site` without arguments writes only the study index, ignores cached writer bytes and builds `site/.check`, **never** a publishable artifact. `build-site` and `sim-web` cache sparse public notes by revision under `site/.patch-notes/` (Git with `clone --revision`). Initial setup and new pins require network access. Each build verifies the checkout and writer. Pages passes `--published-patches patch-notes` to use its own clean checkout at the bundle pin, not a sibling or the preview cache. `--force` rebuilds WASM and refreshes the writer. A bare npm build is only the intermediate Astro step.
 
-### Moving a page
+**Rollback:** record the last green Pages SHA, deployment URL and complete file hashes before switching. Compare both roots below and check the live domain against the landing. On drift, revert the whole switch on current main through a reviewed PR. Let Pages build and deploy the complete legacy tree with the matching pins. Verify again. Never swap individual assets, reset main or clear browser data.
+
+### Page sources
 
 The [Bun preparation step](../site/prepare.mjs) writes guide fragments and per-page script data **outside** the public tree. It runs the same escaped Markdown renderer and module scanner as the original site. The [shared layout](../site/src/layouts/SiteLayout.astro) has a compact guide variant and full navigation. See [Overview](../site/src/pages/index.astro) for route-local metadata and the scripts slot. Keep the import map before the unbundled entry; don't import browser controllers into Astro.
 
-For each remaining page, add `site/src/pages/<slug>.astro`, use the original body class, CSS query, links, credits and footer variant, then delete just its fallback in [stage.ts](../site/stage.ts). The head and footer slots allow page-specific exceptions. Use `WalkthroughMedia` with prefix `onboarding` for Simulator. Keep the original page up to date for Pages and the comparison. Coordinate shared layout, module scanner or allowlist changes; don't switch the public producer here.
+Until the rollback window closes, update both the route in `site/src/pages/` and the corresponding legacy page. Edit guide Markdown in `docs/`, not generated HTML.
 
 The `css-what` override in [package.json](../site/package.json) keeps Astro’s build-time SVG optimizer on the [patched parser](https://github.com/advisories/GHSA-4x64-245j-54h4). Recheck it when upgrading Astro/SVGO.
 
@@ -70,7 +72,7 @@ diff -u "$manifests/web.sha256" "$manifests/dist.sha256"
 
 ## Browser pass
 
-Serve the full tree with `python3 -m http.server 0 --bind 127.0.0.1 --directory sim/web`. Use the printed port below. For a second build, use a different port and a new session. Don't use the public site, a saved browser profile, hardware, firmware or personal data.
+Serve the full tree with `python3 -m http.server 0 --bind 127.0.0.1 --directory site/dist`. Use the printed port below. For comparison, serve `sim/web` on a different port with a fresh session. Do not use the public site, a saved browser profile, hardware, firmware or personal data.
 
 ```sh
 base=http://127.0.0.1:PORT
