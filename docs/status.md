@@ -25,9 +25,9 @@ digests with the current maps.
 
 | Snapshot | Study commit | Study build | Processor module |
 | --- | --- | --- | --- |
-| [MAIN 01-10](../data/progress/MAIN-01-10.toml) | `c2b07344` | `cpkt.3` | `http:ft891-h8` v1.1.0-ghidra12.2 |
+| [MAIN 01-10](../data/progress/MAIN-01-10.toml) | `28fb82b4` | `cpkt.3` | `http:ft891-h8` v1.1.0-ghidra12.2 |
 | [PANEL 01-01](../data/progress/PANEL-01-01.toml) | `f785c41f` | `cpkt.2` | `http:ft891-h8` v1.1.0-ghidra12.2 |
-| [DSP 02-05](../data/progress/DSP-02-05.toml) | `6e5506c8` | `cpkt.3` | `http:ft891-c6000` v1.3.0-ghidra12.2 |
+| [DSP 02-05](../data/progress/DSP-02-05.toml) | `f758d5d3` | `cpkt.3` | `http:ft891-c6000` v1.3.0-ghidra12.2 |
 
 All three boards lift cleanly with **0 truncated, 0 failed, and 0 timed-out** functions: MAIN resolves 144 inline switch call sites (142 switches, including the 16-bit selector at `0xd99c` → `0x2a6ac`), PANEL drops the non-function fixture boundary at `0x001a00` (168 functions), and DSP lifts all 277 functions without truncation under the [study’s decoder corrections](ghidra-decomp.md#pinned-ghidra-toolchain). These are static lifting checks, not executed runtime behavior. Naming coverage is independent of these checks.
 
