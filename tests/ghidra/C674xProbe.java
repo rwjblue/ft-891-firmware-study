@@ -43,7 +43,7 @@ public class C674xProbe extends GhidraScript {
         var result = new ByteArrayOutputStream();
         var init = compileInitializer(ENTRY, 0x1180f0fc);
         result.writeBytes(commandMask(init));
-        var rings = compileInitializer(0x1180f254, 0x1180f2e0);
+        var rings = compileInitializer(RING_INIT, 0x1180f2e0);
         for (int seed : new int[]{0, 0x5a5a5a5a}) executeRings(rings, seed, result);
         var down = compileLeaf(DOWN, UP);
         var up = compileLeaf(UP, 0x1180c240);
@@ -82,6 +82,9 @@ public class C674xProbe extends GhidraScript {
             var trial = new CommandTrial(seed, task, restore, interrupts);
             new InterruptTrial(trial, handler).exchange(init, rings, seed != 0);
         }
+        // Keep startup next to the INT6 result without changing the existing positional outputs.
+        Files.write(Path.of(args[3]).resolveSibling("uart-startup"), uartStartup(rings),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
         var timerInit = compileTimerInit();
         var tick = compileTick();
         var timers = new ByteArrayOutputStream();
@@ -313,6 +316,157 @@ public class C674xProbe extends GhidraScript {
         if (!writes.hasSameAddresses(expected)) throw new IllegalStateException("Bad UART0 init writes");
         result.writeBytes(state.inspectConcrete(toAddr(RINGS), 80));
         result.writeBytes(state.inspectConcrete(toAddr(IER), 1));
+    }
+
+    private static final int UART_SETUP = 0x11817200, UART_INIT = 0x1180f1e0, RING_INIT = 0x1180f254;
+    private static final int PSC_CONFIG = 0x11815a20, MAP_EVENT = 0x11815cc8, ENABLE_INT = 0x11815d38;
+    private static final int PTSTAT = 0x01c10128, MDSTAT9 = 0x01c10824;
+
+    private record UartRuns(C6000PipelineCompiler.Result setup, C6000PipelineCompiler.Result init,
+        C6000PipelineCompiler.Result rings) {}
+
+    private class UartStartup extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final int[] pt, md;
+        final int rbr;
+        int polls, states, receives;
+        boolean filling;
+
+        UartStartup(BytesPcodeExecutorState ram, boolean delayed) {
+            super(ram);
+            this.ram = ram;
+            pt = delayed ? new int[]{0x40000003, 0x40000002} : new int[]{0};
+            md = delayed ? new int[]{0x8302, 0x8323, 0x8303} : new int[]{3};
+            rbr = delayed ? 0x83 : 0x7f;
+            ram.setInt(toAddr(0x01c1412c), delayed ? -1 : 0);
+            ram.setInt(toAddr(0x01800104), delayed ? 0xc2f75619 : 0);
+            ram.setInt(reg("ISTP"), 0x11802000);
+            ram.setInt(reg("IER"), delayed ? 0xa5d2 : 0x92);
+            ram.setInt(reg("IFR"), delayed ? 0xcafefffb : 0xf0);
+            ram.setInt(reg("CSR"), delayed ? 0x20001111 : 0);
+        }
+
+        @Override
+        protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] off, int size) {
+            int address = (int)arithmetic.toLong(off, Purpose.LOAD);
+            if (address >= 0x11800000 || address == 0x01c1412c || address == 0x01800104) return;
+            int value;
+            if (address == PTSTAT && size == 4 && polls < pt.length) value = pt[polls++];
+            else if (address == MDSTAT9 && size == 4 && states < md.length) value = md[states++];
+            // A read at THR is RBR, not a readback of the preceding store.
+            else if (address == THR && size == 1 && receives++ == 0) value = rbr;
+            else throw new IllegalStateException("Unexpected UART0 startup read");
+            state.setVarInternal(space, off, size, arithmetic.fromConst(value, size));
+        }
+
+        private boolean stack(int address, int size) {
+            return size == 4 && (address == SP || address == SP - 8 || address == SP - 12 || address == SP - 20);
+        }
+
+        @Override
+        protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            if (!stack((int)arithmetic.toLong(off, Purpose.LOAD), size)) super.afterLoad(op, space, off, size, data);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            int address = (int)arithmetic.toLong(off, Purpose.STORE);
+            if (stack(address, size) || (filling && address >= RINGS && address + size <= RINGS + 80)) return;
+            super.afterStore(op, space, off, size, data);
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+
+        void record(String... names) {
+            for (String name : names) events.writeBytes(ram.inspectConcrete(reg(name), 4));
+        }
+
+        void boundary(int link, int sp) {
+            if (ram.inspectInt(reg("B3")) != link || ram.inspectInt(reg("B15")) != sp ||
+                ram.inspectInt(reg("B14")) != 0x11835d28) throw new IllegalStateException("Bad UART0 startup frame");
+        }
+
+        void execute(UartRuns runs, boolean setup) throws Exception {
+            var routine = setup ? runs.setup() : runs.init();
+            int[] targets = setup ? new int[]{UART_INIT, MAP_EVENT, ENABLE_INT, RING_INIT} : new int[]{PSC_CONFIG};
+            int[] links = setup ? new int[]{0x11817208, 0x11817210, 0x11817218, 0x11817220} : new int[]{0x1180f1f4};
+            int sp = setup ? SP : SP - 8;
+            int link = setup ? RETURN : 0x11817208;
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(routine.code()), library.getSymbols(getLanguage()));
+            int calls = 0, idle = 0, resume = 0, tail = 0;
+            for (int step = 0; !frame.isFinished() && step < 50000; step++) {
+                int pc = routine.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                // CALLP's five idle cycles share the link PC with the actual continuation.
+                if (resume != 0 && pc == resume) {
+                    boundary(resume, sp - 8);
+                    resume = 0;
+                }
+                if (pc == (setup ? 0x11817234 : RING_INIT)) tail++;
+                if (calls < targets.length && pc == links[calls]) idle++;
+                if (calls < targets.length && pc == targets[calls]) {
+                    if (idle != 5 || resume != 0) throw new IllegalStateException("Bad UART0 call delay");
+                    idle = 0;
+                    resume = links[calls++];
+                    boundary(resume, sp - 8);
+                    record("B3");
+                    // No nested CALLP in one schedule. Run the two real initializers on
+                    // the live state before the enclosing schedule's B3 return edges.
+                    switch (pc) {
+                        case UART_INIT -> execute(runs, false);
+                        case PSC_CONFIG -> record("A4", "B4", "A6", "B6");
+                        case MAP_EVENT -> record("IER", "IFR", "CSR", "A4", "B4");
+                        case ENABLE_INT -> record("IER", "IFR", "CSR", "A4");
+                        case RING_INIT -> {
+                            record("IER", "IFR", "CSR");
+                            filling = true;
+                            runRoutine(runs.rings(), ram, this, 2, resume, sp - 8);
+                            filling = false;
+                        }
+                    }
+                }
+                step(frame, library);
+            }
+            if (!frame.isBranch() || calls != targets.length || resume != 0 || tail != 5 ||
+                ram.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != link) {
+                throw new IllegalStateException("Missing UART0 startup return");
+            }
+            boundary(link, sp);
+        }
+    }
+
+    private byte[] uartStartup(C6000PipelineCompiler.Result rings) throws Exception {
+        var global = compileRoutine(0x11815d84, 0x11815dac, false);
+        var hardware = new AddressSet(toAddr(UART_INIT), toAddr(RING_INIT - 1));
+        hardware.add(toAddr(PSC_CONFIG), toAddr(0x11815b7f));
+        var init = compileRoutine(UART_INIT, hardware);
+        var body = new AddressSet(toAddr(UART_SETUP), toAddr(0x11817233));
+        body.add(toAddr(MAP_EVENT), toAddr(0x11815d1f));
+        body.add(toAddr(ENABLE_INT), toAddr(0x11815d5f));
+        var runs = new UartRuns(compileDispatch(UART_SETUP, body, Set.of(UART_INIT, RING_INIT)), init, rings);
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            // Separate earlier startup call, not a direct predecessor of UART setup.
+            var state = initialState(seed, new AddressSet());
+            state.setInt(currentProgram.getRegister("ISTP").getAddress(), 0x1181fc00);
+            state.setInt(currentProgram.getRegister("IER").getAddress(), seed == 0 ? 0 : 0xa5d2);
+            state.setInt(currentProgram.getRegister("IFR").getAddress(), seed == 0 ? 0 : 0xdeadfff7);
+            state.setInt(currentProgram.getRegister("CSR").getAddress(), seed == 0 ? 0 : 0x20001111);
+            var cpu = new InputCpu(state);
+            runRoutine(global, state, cpu, 0);
+            if (cpu.events.size() != 0) throw new IllegalStateException("Unexpected INTC startup memory access");
+            for (String name : List.of("ISTP", "IER", "IFR", "CSR")) {
+                result.writeBytes(state.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+            }
+            for (boolean delayed : new boolean[]{false, true}) {
+                var trial = new UartStartup(initialState(seed, new AddressSet()), delayed);
+                trial.execute(runs, true);
+                trial.record("ISTP", "IER", "IFR", "CSR", "A4");
+                trial.events.writeTo(result);
+                result.writeBytes(trial.ram.inspectConcrete(toAddr(RINGS), 80));
+            }
+        }
+        return result.toByteArray();
     }
 
     private void runUart(C6000PipelineCompiler.Result schedule, BytesPcodeExecutorState state,

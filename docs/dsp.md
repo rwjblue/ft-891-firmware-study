@@ -7,7 +7,7 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
 - **Entry & C runtime:** The TI boot-table entry point `dsp_entry_c_int00` (`0x11816f00`) initializes the stack pointer `B15` (`0x11835d20` after 8-byte alignment), the constant near-data pointer **`B14` (`dsp_near_data_base`, `0x11835d28`)**, and floating-point control registers `FADCR`/`FMCR = 0`. It then calls `dsp_auto_init` (`0x118164e0`) to unpack `.cinit` records from `dsp_boot_sec5` (`0x11817400`), invokes `dsp_args_main` (`0x11817100`) → **`dsp_main` (`0x11815000`)**, and falls back to `dsp_exit` (`0x118165c0`).
 - **Compiler & DSP helpers:** The DSP 02-05 `cpkt.3` call index has five routines with at least ten distinct callers (counts are static, not runtime call frequencies): TI CGT `-ms` out-of-line prolog/epilog helpers `c6xabi_push_rts` (`0x11817380`, 45 callers via `CALLP ..., A3`, returns via `B.S2 A3`) and `c6xabi_pop_rts` (`0x11817360`, 44 callers / 44 sites), the shared 2nd-order floating-point biquad kernel `dsp_biquad_iir_section` (`0x11811aa8`, 25 callers / 139 sites), `dsp_memset` (`0x11816780`, 14 callers / 18 sites), and `c6xabi_divf` (`0x11816fe0`, 12 callers / 26 sites) alongside `c6xabi_fixfi` (`0x11816e00`), `c6xabi_modff` (`0x11816f80`), `dsp_memcpy` (`0x11816c20`), and the circular-buffer FIR helpers `dsp_fir_init` (`0x11814b20`) and `dsp_fir_step` (`0x11814b50`).
 - **Linear addressing & constant `DP`:** Zero instructions in `DSP-02-05` write `AMR` (keeping hardware reset `AMR = 0`, linear addressing across `A4..A7`/`B4..B7`), and `dsp_entry_c_int00` is the sole initialization of `B14 = 0x11835d28`.
-- **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP (`dsp_intc_global_enable` `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the [CS4270 audio codec](#executing-the-cs4270-startup-writes) (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules (`dsp_audio_pipeline_init` `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
+- **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP ([`dsp_intc_init`](#executing-uart0-startup-and-int6-routing) `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the [CS4270 audio codec](#executing-the-cs4270-startup-writes) (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules (`dsp_audio_pipeline_init` `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
   1. `dsp_uart0_cmd_task` (`0x1180eb20`) — MAIN ↔ DSP UART0 command/poll parser and async notification sender.
   2. `dsp_main_process_task` (`0x11804a84`) — main-loop signal-processing and parameter-update pass.
 
@@ -465,6 +465,50 @@ The following applies once the link is ready. Either the [version request](#exec
   - **`0x3d` (`dsp_reg_agc_atten`, `0x11832086`):** Write-enabled and read directly inside `dsp_agc_update` (`0x11807a48`) alongside `0x3c` (`dsp_reg_agc_enable`) and `0x3e` (`dsp_reg_band_gain`), forming the [power argument](#executing-rx-agc-initialization-reset-and-command-caches) `(val - 0xff) × 0.025f` for `c6xabi_pow10f` (`0x118151ac`).
   - **`0x39`, `0x3a`, `0x3f`, `0x49`:** Cleared (`0`) in `dsp_reg_valid_mask` (`0x1183210c`) — DSP `02-05` sends `0x06` ACK and ignores their payloads.
   - **`0x52` (`dsp_reg_cmd_52`, `0x118320b0`):** Write-enabled (`1`) in `dsp_reg_valid_mask` (`0x1183210c`); see [what reads the slot](#what-reads-slot-0x52).
+
+### Executing UART0 startup and INT6 routing
+
+**Enabling INT6 is not the same as setting global interrupt enable.**
+The static `dsp_main` call sites for `dsp_intc_init` and `dsp_uart0_setup`
+are `0x11815018` and `0x118150d0`. The caller contains a separate interrupt
+disable between the first call and the PLL setup call at `0x11815028`
+(`stock-binary`). The [stock probe](#executing-the-command-table-initializer)
+executes the two routines **separately** on DSP `02-05` (`cpu`), not the
+caller. It does not establish when startup enables global interrupts.
+
+- **Earlier INTC call (`0x11815d84`).** From ISTP `0x1181fc00`, CPU IER
+  `0` or `0xa5d2` and IFR `0` or `0xdeadfff7`, it returns ISTP `0x11802000`,
+  IER `2` (NMI enable) and IFR `0` or `0xdead0007`. The three control
+  writes target ISTP, ICR and IER. The pinned C6000 model applies the
+  ICR mask to IFR bits 15:4, not to CSR.GIE. Neither the decoded operations
+  nor the packet schedule has a CSR write. Across all ten packets and five
+  return delay cycles, CSR stays at its input value (`0` or `0x20001111`).
+- **Hardware call (`0x1180f1e0` from `0x11817200`).** The stock PSC helper
+  requests state 3 for PSC0 module 9 and writes 1 to PTCMD. The immediate
+  case supplies PTSTAT `0` and MDSTAT9 `3`. The delayed case supplies
+  PTSTAT `0x40000003 → 0x40000002`, then MDSTAT9 `0x8302 → 0x8323 → 0x8303`.
+  Only then does the code replace PINMUX3 bits 23:16 with `0x22`, preserving
+  the other bits on zero and all-ones inputs. Relative to UART0 `0x01c42000`,
+  it writes `0x6001` as a halfword at `+0x30`, then bytes to MDR (`0`),
+  DLL (`0x2c`), DLH (`1`), LCR (`3`) and FCR (`7`, then `1`). Both accesses
+  at `+8` are writes, not IIR reads.
+- **Routing and return.** Setup maps event `0x26` to INT6. INTMUX1 changes
+  from `0` to `0x00260000` or `0xc2f75619` to `0xc2a65619` (bit 23 survives).
+  CPU IFR bit 6 is already clear on entry to the enable helper. At
+  [ring initialization](#executing-the-uart0-ring-initializer), CPU IER
+  has gone from `0x92` to `0xd2` or stayed `0xa5d2`. UART IER gets byte `1`.
+  Setup writes a zero byte to THR, then reads **RBR at that same address**.
+  The supplied `0x7f` or `0x83` is in A4 at return; both queues remain empty.
+
+The [independent model](../tools/dsp_uart_startup_model.py) checks ordered
+peripheral accesses, arguments, links and control state for both scratch
+seeds. The packet compiler cannot nest `CALLP`, so setup runs the hardware
+and ring initializers as separate stock schedules on the same state. Only
+those two return edges in the outer schedule are supplied. The probe checks
+five idle cycles before each call target, the actual continuations, stack
+and returns. It does not run the whole boot sequence, simulate a PSC timeout,
+determine the UART clock or baud rate, or show interrupt delivery or serial
+traffic on hardware.
 
 ### Executing the UART0 command parser
 

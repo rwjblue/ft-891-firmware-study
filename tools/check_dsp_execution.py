@@ -35,6 +35,7 @@ from tools.dsp_tx_compression_model import check_tx_compression
 from tools.dsp_tx_eq_model import check_tx_eq
 from tools.dsp_tx_input_model import check_tx_inputs
 from tools.dsp_tx_processor_model import check_tx_processor
+from tools.dsp_uart_startup_model import check_uart_startup
 from tools.dsp_voice_model import (
     check_erase,
     check_playback,
@@ -460,6 +461,7 @@ def check(image, *, full_spi=False):
         result = work / "result"
         commands = work / "commands"
         interrupts = work / "interrupts"
+        uart_startup = work / "uart-startup"
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -576,6 +578,7 @@ def check(image, *, full_spi=False):
             result,
             commands,
             interrupts,
+            uart_startup,
             timers,
             meters,
             spi,
@@ -629,6 +632,7 @@ def check(image, *, full_spi=False):
         enabled = compare_masks(data[:128], model_mask(work))
         check_commands(commands.read_bytes(), data[:128])
         check_interrupts(interrupts.read_bytes())
+        check_uart_startup(uart_startup.read_bytes())
         check_timers(timers.read_bytes())
         check_meters(meters.read_bytes())
         check_spi(spi.read_bytes(), full=full_spi)
@@ -686,6 +690,12 @@ def main():
     print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
     print(
         "DSP 02-05 0x1180eb20: link gate, 128 writes and polls, mask controls and notifications match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11815d84: isolated ISTP, IER, IFR and CSR results match (2 seeds)"
+    )
+    print(
+        "DSP 02-05 0x11817200/0x1180f1e0: UART0 setup, supplied PSC polls, INT6 routing and port aliases match (2 seeds)"
     )
     print(
         "DSP 02-05 0x1180f454: 256 IIR inputs, full RX, 0x52 default/store and queued replies match (2 seeds)"
