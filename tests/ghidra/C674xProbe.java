@@ -92,6 +92,8 @@ public class C674xProbe extends GhidraScript {
             java.nio.file.StandardOpenOption.CREATE_NEW);
         Files.write(Path.of(args[3]).resolveSibling("rx-demod-setup"), rxDemodSetup(frameTask, restore),
             java.nio.file.StandardOpenOption.CREATE_NEW);
+        Files.write(Path.of(args[3]).resolveSibling("rx-am-envelope"), rxAmEnvelope(restore),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
         var timerInit = compileTimerInit();
         var tick = compileTick();
         var timers = new ByteArrayOutputStream();
@@ -5707,6 +5709,142 @@ public class C674xProbe extends GhidraScript {
                         trial.snapshot();
                         trial.events.writeTo(result);
                     }
+                }
+            }
+        }
+        return result.toByteArray();
+    }
+
+    private static final int AM_SOURCE = 0x11826aa0, AM_WORK = 0x118270a0, AM_STATE = 0x118333b8;
+    private static final int AM_INDEX = 0x11835e6e, AM_SP = SP - 72, AM_LINK = 0x118135f8;
+    private static final int FAST_SQRT = 0x11816d60, ROOT_LINK = 0x118156cc, DC_LINK = 0x118156d4;
+    private static final String[] AM_SAVED = {"B2", "B3", "A10", "A11", "B10", "B11", "A12", "A13",
+        "B12", "B13", "A14", "A15", "B14"};
+
+    private class AmTrial extends FrameTrial {
+        final int seed;
+
+        AmTrial(int seed, int slot) {
+            super(initialState(seed, new AddressSet()), slot);
+            this.seed = seed;
+            initAudioFloat(ram);
+            poison(AM_SP - 56, 68);
+            poison(AM_STATE - 8, 40);
+            poison(AM_INDEX - 2, 8);
+            poison(AM_SOURCE - 8, 3088);
+        }
+
+        void poison(int at, int size) {
+            byte[] guard = new byte[size];
+            for (int i = 0; i < size; i++) guard[i] = (byte)(0x80 | (seed ^ (at + i)));
+            ram.setVar(toAddr(at), size, false, guard);
+        }
+
+        void reg(String name, int value) {
+            ram.setInt(currentProgram.getRegister(name).getAddress(), value);
+        }
+
+        void snapshot() {
+            events.writeBytes(ram.inspectConcrete(toAddr(AM_STATE - 8), 40));
+            events.writeBytes(ram.inspectConcrete(toAddr(AM_INDEX - 2), 8));
+            events.writeBytes(ram.inspectConcrete(toAddr(AM_SOURCE - 8), 3088));
+            events.writeBytes(ram.inspectConcrete(toAddr(AM_SP - 56), 68));
+        }
+
+        // A separate synthetic stack, not the frame produced by the save under test.
+        void isolatedRestore(C6000PipelineCompiler.Result restore) throws Exception {
+            for (int i = 0; i < AM_SAVED.length; i++) {
+                reg(AM_SAVED[i], seed ^ (0x71710000 + i));
+                ram.setInt(toAddr(AM_SP - 48 + 4 * i), i == 1 ? AM_LINK : seed ^ (0x32320000 + i));
+            }
+            reg("B15", AM_SP - 56);
+            boundary(RESTORE, AM_SAVED);
+            runRoutine(restore, ram, this, 0, AM_LINK, AM_SP);
+            boundary(AM_LINK, AM_SAVED);
+            events.writeBytes(ram.inspectConcrete(toAddr(AM_SP - 56), 68));
+        }
+
+        void block(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result restore, int block)
+                throws Exception {
+            // Re-supply only the caller and input on the follow-on. The ring, index and DC pair survive.
+            if (block != 4) {
+                float[] history = block == 3 ? new float[]{-0.125f, 0.5f, -0.75f, 0.25f, 0.375f, -0.0625f}
+                    : new float[6];
+                for (int i = 0; i < 6; i++) ram.setInt(toAddr(AM_STATE + 4 * i), Float.floatToRawIntBits(history[i]));
+                ram.setShort(toAddr(AM_INDEX), (short)(block == 3 ? 3 : 0));
+            }
+            for (int i = 0; i < 384; i++) {
+                float sample = switch (block) {
+                    case 0 -> 0;
+                    case 1 -> i == 2 ? 1 : 0;
+                    case 4 -> ((i * 17 + 31) % 257 - 128) / 133f;
+                    default -> ((i * 71 + 11) % 509 - 254) / 263f;
+                };
+                ram.setInt(toAddr(AM_SOURCE + 4 * i), Float.floatToRawIntBits(sample));
+            }
+            for (int i = 0; i < AM_SAVED.length; i++) reg(AM_SAVED[i], seed ^ (0x61610000 + i));
+            reg("B14", 0x11835d28);
+            reg("B15", AM_SP);
+            reg("B3", AM_LINK);
+            reg("A4", AM_SOURCE);
+            reg("B4", AM_WORK);
+            snapshot();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int resume = 0, delay = 0;
+            for (int i = 0; !frame.isFinished() && i < 2000000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == AM_RUN) boundary(pc, "B3", "B15", "A4", "B4");
+                if (pc == resume && resume != 0) {
+                    if (pc == AM_RUN + 4) boundary(pc, "A3", "B15");
+                    else boundary(pc, "B3", "B15", "A4");
+                    resume = 0;
+                } else if (pc == AM_RUN + 4 || pc == ROOT_LINK || pc == DC_LINK || pc == 0x1181574c) {
+                    delay++;
+                } else if (pc == SAVE || pc == FAST_SQRT || pc == BLOCK_DC || pc == RESTORE) {
+                    if (delay != 5 || resume != 0) throw new IllegalStateException("Bad AM call delay");
+                    delay = 0;
+                    if (pc == SAVE) {
+                        boundary(pc, "A3", "B15", "B3");
+                        resume = AM_RUN + 4;
+                    } else if (pc == RESTORE) {
+                        // Stop before the graph closer. Execute the stock pop on this same state.
+                        boundary(pc, "A3", "B15", "B3");
+                        runRoutine(restore, ram, this, 0, AM_LINK, AM_SP);
+                        boundary(AM_LINK, AM_SAVED);
+                        snapshot();
+                        return;
+                    } else if (pc == FAST_SQRT) {
+                        boundary(pc, "B3", "B15", "A4");
+                        resume = ROOT_LINK;
+                    } else {
+                        boundary(pc, "B3", "B15", "A4", "B4");
+                        resume = DC_LINK;
+                    }
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing AM epilogue");
+        }
+    }
+
+    private byte[] rxAmEnvelope(C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(AM_RUN), toAddr(0x1181574b));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(FAST_SQRT), toAddr(0x11816deb));
+        body.add(toAddr(BLOCK_DC), toAddr(0x11811aa7));
+        var run = compileToRestore(AM_RUN, body, Set.of(), new AddressSet());
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var isolated = new AmTrial(seed, 0x32);
+            isolated.isolatedRestore(restore);
+            isolated.events.writeTo(result);
+            for (int slot : new int[]{0x32, 0xab57}) {
+                for (int block = 0; block < 4; block++) {
+                    var trial = new AmTrial(seed, slot);
+                    trial.block(run, restore, block);
+                    if (block == 3) trial.block(run, restore, 4);
+                    trial.events.writeTo(result);
                 }
             }
         }

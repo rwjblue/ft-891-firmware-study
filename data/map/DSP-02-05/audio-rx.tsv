@@ -52,7 +52,7 @@ address	size	kind	name	evidence	source	note
 0x11813450		code	dsp_rx_demod_mark_dirty	cpu	tools/check_dsp_execution.py	The RX switch target writes the 16-bit value 1 at 0x11835eca with no other data accesses.
 0x11813460		code	dsp_rx_demod_run	cpu	tools/check_dsp_execution.py	From the RX task, updates the mode and dirty halfwords before dispatch. The stored 0x8001 survives setup through AM/FM sample entry or the SSB continuation.
 0x11815600		code	dsp_rx_demod_am_init	cpu	tools/check_dsp_execution.py	Clears three doublewords and a delay halfword. The final three stores retire after the caller resumes at 0x118135f0, before the AM sample call.
-0x1181562c		code	dsp_rx_demod_am_run	stock-binary	docs/dsp.md	AM envelope/quadrature demodulator called by dsp_rx_demod_run for mode 5.
+0x1181562c		code	dsp_rx_demod_am_run	cpu	tools/check_dsp_execution.py	Mode 5 sample entry. On each four-word ring wrap, calls the fast root and DC blocker. Writes one scaled value then three zeros, 96 groups per 384-word block.
 0x11815760		code	dsp_rx_demod_ssb_init	cpu	tools/check_dsp_execution.py	Clears the first 60 bytes at 0x11833168. The last word and phase halfword survive both caller polarities and isolated A4 controls.
 0x11815784		code	dsp_rx_demod_ssb_run	stock-binary	docs/dsp.md	SSB/CW/RTTY/DATA quadrature product demodulator (4-phase NCO + biquad LPF).
 0x11825c86	2	ram	dsp_tx_active_flag	cpu	tools/check_dsp_execution.py	TX/RX check stores inverted GPIO0/1 bit 28 (0=RX, 1=TX). After IF staging INT5 takes the RX exit for 0 or unpacks the second DMA slot for 1.
