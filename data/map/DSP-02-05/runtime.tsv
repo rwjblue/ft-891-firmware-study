@@ -19,7 +19,7 @@ address	size	kind	name	evidence	source	note
 0x11815cc8		code	dsp_intc_map_event	cpu	tools/check_dsp_execution.py	Routes Timer2 event 0x19 to INT4. Audio startup routes event 8 to INT5 and 0x3d to INT8 with the other routes preserved.
 0x11815d20		code	dsp_intc_event_clear	cpu	tools/check_dsp_execution.py	INT4 writes 0x02000000 to EVTCLR0 for event 0x19. INT6 writes 0x40 to EVTCLR1 for event 0x26. Each precedes peripheral status reads.
 0x11815d38		code	dsp_intc_enable_int	cpu	tools/check_dsp_execution.py	Timer setup enables INT4. Audio startup sets IER bits 5 and 8, leaving 0x170 from 0x50 and restoring CSR to 1.
-0x11815d84		code	dsp_intc_global_enable	stock-binary	docs/dsp.md	Configures ISTP and enables global/NMI interrupts during dsp_main startup.
+0x11815d84		code	dsp_intc_init	cpu	tools/check_dsp_execution.py	Sets ISTP to 0x11802000, clears IFR bits 15:4 via ICR and sets IER to 2 (NMI enable). Isolated calls preserve both clear and set CSR.GIE inputs.
 0x118164e0		code	dsp_auto_init	stock-binary	docs/dsp.md	TI C6000 C runtime _auto_init: unpacks .cinit initialization records from dsp_boot_sec5 (0x11817400).
 0x118165c0		code	dsp_exit	stock-binary	docs/dsp.md	TI C6000 C runtime exit(): runs cleanup hooks and halts if dsp_main ever returns.
 0x11816780		code	dsp_memset	stock-binary	docs/dsp.md	TI C6000 C runtime memset(dst, byte, len) (14 callers).
