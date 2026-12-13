@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The standalone Node website tests now cover the build tasks and verify that Pages checks out pinned patch notes and uploads only `site/dist`."
+mods = []

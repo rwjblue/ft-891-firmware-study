@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+const repo = join(import.meta.dirname, "../..");
+const workflow = readFileSync(join(repo, ".github/workflows/pages.yml"), "utf8");
+
+test("Pages can be dispatched and rebuilds when its inputs change", () => {
+  assert.match(workflow, /^  workflow_dispatch:$/m);
+  const paths = workflow.match(/^  push:\n    branches:\n      - main\n    paths:\n((?:      - "[^"\n]+"\n)+)/m);
+  assert(paths);
+  for (const path of [
+    "sim/core/**", "sim/web/**", "site/**", "CHANGELOG.md", "changelog/**",
+    "data/patches-web.toml", "data/891flash-web.toml", "tools/sync_web_patches.py",
+    ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
+    "mise/require-node-tools.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
+    "mise/tasks/build-changelog-index", "mise/tasks/fetch-web-flasher",
+    "tools/node/toml.ts", "tools/node/changelog.ts", "tools/node/build-changelog-index.ts",
+    "tools/node/fetch-web-flasher.ts", "tools/node/build-web-guides.ts", "tools/node/sync-web-modules.ts",
+    "tools/node/site-contract.ts", "tools/node/site-html.ts",
+  ]) assert(paths[1].includes(`      - "${path}"\n`), path);
+});
+
+test("Pages verifies the pin before sparse checkout, then builds and uploads only site/dist", () => {
+  const setup = readFileSync(join(repo, "mise/tasks/setup"), "utf8");
+  assert.match(setup, /^exec npm ci --ignore-scripts --no-audit --no-fund$/m);
+
+  // Match whole steps in the build job. A comment or another step mentioning
+  // a pin, sparse path or artifact must not satisfy the corresponding check.
+  const job = workflow.match(/^  build:\n([\s\S]*?)^  deploy:/m);
+  assert(job);
+  const steps = job[1].split(/^      - /m).slice(1).map(step => step.trim());
+  function one(pattern: RegExp) {
+    const matches = steps.filter(step => pattern.test(step));
+    assert.equal(matches.length, 1, pattern.source);
+    return matches[0];
+  }
+  const study = one(/^uses: actions\/checkout@/);
+  assert(study.endsWith("\n        with:\n          persist-credentials: false"));
+  const install = one(/^uses: jdx\/mise-action@/);
+  assert.match(install, /^          install_args: node zig$/m);
+  const provision = one(/^run: mise run setup$/);
+  const pin = one(/^        id: patches$/m);
+  assert(pin.endsWith(`        run: |
+          revision=$(mise run build-changelog-index --published-revision)
+          printf 'revision=%s\\n' "$revision" >> "$GITHUB_OUTPUT"`),
+    "Pages must export the verified patches revision as a step output");
+  const notes = one(/^          repository: rwjblue\/ft-891-patches$/m);
+  assert.match(notes, /^        uses: actions\/checkout@/m);
+  assert(notes.endsWith(`        with:
+          repository: rwjblue/ft-891-patches
+          ref: \${{ steps.patches.outputs.revision }}
+          persist-credentials: false
+          path: patch-notes
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /CHANGELOG.md
+            /changelog/`),
+    "Pages must check out only the pinned patch notes in patch-notes without persisting credentials");
+  const build = one(/^run: mise run build-site --force --published-patches patch-notes$/);
+  const upload = one(/^uses: actions\/upload-pages-artifact@/);
+  assert(upload.endsWith("\n        with:\n          path: site/dist"));
+  const ordered = [study, install, provision, pin, notes, build, upload];
+  assert.deepEqual(steps.filter(step => ordered.includes(step)), ordered);
+  assert.equal(workflow.match(/mise run setup/g)?.length, 1);
+  assert.equal(workflow.match(/actions\/upload-pages-artifact@/g)?.length, 1);
+  assert.deepEqual(workflow.match(/^ +path: .*$/gm), ["          path: patch-notes", "          path: site/dist"]);
+  assert.equal(workflow.match(/^ +persist-credentials: false$/gm)?.length, 2);
+});

@@ -11,6 +11,9 @@ import "./site-input-reference.test.ts";
 import "./preview-site.test.ts";
 import "./site-contract.test.ts";
 import "./wasm-web.test.ts";
+import "./test-node.test.ts";
+import "./site-tasks.test.ts";
+import "./pages.test.ts";
 import { testPublishedSite } from "./website-output.test.ts";
 
 const { values } = parseArgs({ options: { "published-patches": { type: "string" } } });
