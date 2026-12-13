@@ -21,7 +21,7 @@ address	size	kind	name	evidence	source	note
 0x2d7dc		code	external_tuner_task	stock-binary	docs/main-architecture.md	Main-loop task #9: 8-state external antenna tuner (SCI6) state machine driven by ext_tuner_state.
 0x2e64e		code	tx_rx_sequencer_task	stock-binary	docs/main-architecture.md	Main-loop task #4: 12-state TX/RX transmit sequencer (PTT/MOX/CAT/CW/tuner arbitration, QSK/break-in hang, TX/RX teardown) driven by tx_rx_seq_state.
 0xff2000	1	ram	boot_control_flags	stock-binary	docs/main-architecture.md	Boot/standby flags preserved across main_ram_clear (bit 2=IRQ9 CAT wake, bit 5=init complete, bit 7=standby wake).
-0xff2012	1	ram	vfo_synth_flags	stock-binary	docs/main-architecture.md	Bit 3=working buffer holds VFO-B (1) vs VFO-A (0); bits 5 and 7 trigger vfo_frequency_synth_task refresh.
+0xff2012	1	ram	vfo_synth_flags	cpu	sim/tests/fm_deviation.c	Bit 3 records VFO-B in the working buffer. Bit 2 forces an audio DAC address 3 write on a cache hit. Static: bits 5 and 7 trigger synth refresh.
 0xff23c5	1	ram	tick_prev_isr_count	stock-binary	docs/main-architecture.md	Previous TGI0A base tick counter observed by scheduler_update_ticks.
 0xff23c6	1	ram	tick_elapsed_delta	stock-binary	docs/main-architecture.md	Base ticks elapsed since the previous scheduler_update_ticks call.
 0xff23c7	1	ram	tick_accum_2x	stock-binary	docs/main-architecture.md	2-base-tick accumulator driving dial_motion_flags bit 2.

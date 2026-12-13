@@ -144,7 +144,7 @@ address	size	kind	name	evidence	source	note
 0xff244b	1	ram	rf_dac_ch9_work_val	stock-binary	docs/main-rf-tx.md	Working scaled value staged inside rf_dac_ch9_rf_gain
 0xff244e	1	ram	audio_dac_ch1_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 1 (TX gain)
 0xff244f	1	ram	audio_dac_ch2_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 2 (VOX anti-trip)
-0xff2450	1	ram	audio_dac_ch3_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 3 (FM deviation)
+0xff2450	1	ram	audio_dac_ch3_cache	cpu	sim/tests/fm_deviation.c	Cached audio DAC address 3 value after optional 9/10 scaling. Updated before bus selection, including a forced resend of the same value.
 0xff2451	1	ram	audio_dac_ch4_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 4 (mode gain)
 0xff2452	1	ram	audio_dac_ch5_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 5 (VOX gain)
 0xff2453	1	ram	audio_dac_ch6_cache	stock-binary	docs/main-rf-tx.md	Cached last-written byte for audio DAC channel 6 (DATA out level)

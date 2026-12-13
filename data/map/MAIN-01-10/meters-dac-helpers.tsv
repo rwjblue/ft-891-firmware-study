@@ -33,7 +33,7 @@ address	size	kind	name	evidence	source	note
 0x2bd72		code	audio_dac_update_all	stock-binary	docs/main-rf-tx.md	Refresh all 8 Port-A CS5 audio DAC channels (mic/VOX/FM-dev/DATA/beep/monitor levels)
 0x2bd94		code	audio_dac_ch1_tx_gain	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 1 (per-mode TX audio gain via pointer table 0x2bdd0)
 0x2be50		code	audio_dac_ch2_vox_antitrip	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 2 (mic/data anti-trip or auxiliary gain from 0xff8e01/0xff8db1)
-0x2be8c		code	audio_dac_ch3_fm_deviation	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 3 (FM wide/narrow deviation 0xff8c72/0xff8c73, 0.9x with CTCSS/DCS)
+0x2be8c		code	audio_dac_ch3_fm_deviation	cpu	sim/tests/fm_deviation.c	Loads the TX VFO. Bit 4 at +5 selects wide/narrow calibration, bit 6 at +3 scales by 9/10 with truncation. A changed byte or forced refresh sends address 3 and the result via Port A.
 0x2beda		code	audio_dac_ch4_mode_gain	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 4 (secondary per-mode gain via pointer table 0x2bf18)
 0x2bf98		code	audio_dac_ch5_vox_gain	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 5 (mic_vox_gain or data_vox_gain)
 0x2c016		code	audio_dac_ch6_data_out_level	stock-binary	docs/main-rf-tx.md	Update audio DAC channel 6 (DATA/RTTY output level 0xff8d7d)

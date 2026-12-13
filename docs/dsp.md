@@ -778,7 +778,8 @@ are controls, not additional operating modes.
 AM and FM both produced DSP code 5. Supplying 5 here selects the AM
 routines, not the FM routines. The [MAIN mode producer](main-dsp-protocol.md#rx-and-tx-mode-commands-0x31-and-0x51)
 reads 5 from separate AM and FM entries before the DSP mock sees a
-command. This does not establish the physical FM audio path.
+command. The [MAIN deviation control and Yaesu block diagram](main-rf-tx.md#fm-deviation-on-port-a)
+provide separate evidence for an analog FM path, not a DSP code 6 command.
 
 ### Executing TX passband setup and the shared AF resets
 
