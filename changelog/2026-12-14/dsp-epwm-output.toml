@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Node.js can now check synthetic DSP ePWM1 output reports for action, dead-band, chopper and trip settings without Python or firmware."
+mods = []
