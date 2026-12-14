@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can generate and check all 86 synthetic DSP FIR step and signed remainder trials in Node.js without Python."
+mods = []
