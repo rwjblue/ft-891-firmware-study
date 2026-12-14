@@ -1,18 +1,24 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { isIPv6 } from "node:net";
-import { dirname, extname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { unescape } from "node:querystring";
 import { test } from "node:test";
 import { documents, readDocument, root } from "./docs.ts";
+import { lowerHeading } from "./docs-unicode.ts";
 
 function headings(text: string) {
   const anchors = new Set<string>();
   for (const line of text.split(/\r\n?|\n/)) {
     const title = /^#+ (.+)$/s.exec(line)?.[1];
-    if (title) anchors.add(title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-"));
+    if (title) anchors.add(lowerHeading(title).replace(/[^\p{L}\p{N}_ -]/gu, "").replaceAll(" ", "-"));
   }
   return anchors;
+}
+
+function hasMarkdownSuffix(target: string) {
+  // pathlib ignores all leading dots when looking for a suffix.
+  return basename(target).replace(/^\.+/, "").endsWith(".md");
 }
 
 // Decode byte runs only: malformed escapes must not corrupt adjacent Unicode text.
@@ -53,7 +59,7 @@ test("local Markdown links point to existing targets and headings", async t => {
       const path = join(root, page);
       for (const { href, target, fragment } of localLinks(path, readDocument(path))) {
         assert.ok(existsSync(target), `Missing local link target: ${href}`);
-        if (fragment && extname(target) === ".md") {
+        if (fragment && hasMarkdownSuffix(target)) {
           assert.ok(headings(readDocument(target)).has(fragment), `Missing heading: ${href}`);
         }
       }
@@ -68,6 +74,20 @@ test("local links split query and fragment before decoding and preserve Unicode 
     { href: "#here", target: "docs/page.md", fragment: "here" },
   ]);
   assert.deepEqual(headings("## É & `A_2`\r\n#Here"), new Set(["é--a_2"]));
+});
+
+test("headings use Unicode 16 word and casing rules without rewriting link text", () => {
+  assert.deepEqual(headings("# a\u088fb\n# É\ua7d2_Ⅲ\u{16ea0}中\u{33479}"), new Set(["ab", "é_ⅲ中"]));
+  assert.deepEqual(headings("# AΣ\u088fA AΣ\u1acfA AΣ\u0301A ʕΣ AΣʕ"), new Set(["aςa-aςa-aσa-ʕς-aσʕ"]));
+  const href = "a\u088fb.md#a\u088fb";
+  assert.deepEqual([...localLinks("docs/page.md", `[](${href})`)], [
+    { href, target: "docs/a\u088fb.md", fragment: "a\u088fb" },
+  ]);
+});
+
+test("a Markdown suffix needs a name before the extension, not just dots", () => {
+  for (const name of [".md", "..md", "...md"]) assert.equal(hasMarkdownSuffix(`docs/${name}`), false);
+  for (const name of ["a.md", "..a.md", ".md.md"]) assert.equal(hasMarkdownSuffix(`docs/${name}`), true);
 });
 
 test("malformed authorities fail before external links are skipped", () => {
