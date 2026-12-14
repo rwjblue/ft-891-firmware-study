@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Node.js can now check all 602 synthetic DSP meter polls, including S-meter inversion and the speech processor’s five-poll refresh cycle."
+mods = []
