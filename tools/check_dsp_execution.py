@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -24,6 +24,7 @@ from tools.dsp_baseband_model import check_baseband
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
 from tools.dsp_codec_model import check_codec
 from tools.dsp_ctcss_model import check_ctcss
+from tools.dsp_cw_zerobeat_model import check_cw_zerobeat
 from tools.dsp_dma_model import check_dma
 from tools.dsp_epwm_model import check_epwm, check_epwm_output, check_epwm_timebase
 from tools.dsp_fft_model import check_fft
@@ -503,6 +504,7 @@ GROUP_OUTPUTS = {
         "rx-fm-phase",
         "rx-fm-af",
         "ctcss",
+        "cw-zerobeat",
         "rx-resets",
         "notches",
         "nb-setup",
@@ -628,6 +630,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         rx_fm = work / "rx-fm-phase"
         rx_fm_af = work / "rx-fm-af"
         ctcss = work / "ctcss"
+        cw_zerobeat = work / "cw-zerobeat"
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -821,6 +824,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 rx_fm,
                 rx_fm_af,
                 ctcss,
+                cw_zerobeat,
                 timers,
                 meters,
                 spi,
@@ -923,6 +927,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_rx_fm(rx_fm.read_bytes())
             check_rx_fm_af(rx_fm_af.read_bytes(), tables)
             check_ctcss(ctcss.read_bytes(), decoded)
+            check_cw_zerobeat(cw_zerobeat.read_bytes(), decoded, tables)
             check_rx_ssb(rx_ssb.read_bytes(), tables)
             check_rx_resets(rx_resets.read_bytes())
             check_apf(apf.read_bytes())
@@ -1057,6 +1062,10 @@ def main():
         print(
             "DSP 02-05 0x1180fc40/0x1180fca4: 2 CTCSS resets, 2 linked FFTs and 11 supplied spectra "
             "match (separate peak schedule, no tap caller)"
+        )
+        print(
+            "DSP 02-05 0x1180e520/0x1180e560: 2 CW zero-beat resets, 4 blocks (24 linked biquads, "
+            "2 linked 512-point FFTs) and 11 supplied spectra match"
         )
     if "core" in selected:
         print(

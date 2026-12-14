@@ -286,6 +286,8 @@ public class C674xProbe extends GhidraScript {
         if (groups.contains("rx")) {
             Files.write(Path.of(args[3]).resolveSibling("ctcss"), ctcss(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("cw-zerobeat"), cwZeroBeat(restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         }
 
         if (groups.contains("tx")) {
@@ -8187,6 +8189,181 @@ public class C674xProbe extends GhidraScript {
             trial.search(supplied, false);
             trial.finish(peak, result);
         }
+        return result.toByteArray();
+    }
+
+    private static final int ZERO_INIT = 0x1180e520, ZERO_RUN = 0x1180e560, ZERO_SEARCH = 0x1180e798;
+    private static final int ZERO_STATE = 0x11832eb0, ZERO_BUSY = 0x11835e0a, ZERO_PTR = 0x11835e90;
+    private static final int ZERO_INPUT = FFT_BUFFER + 4096, ZERO_POWER = FFT_BUFFER + 6144;
+    private static final int ZERO_PITCH = 0x11832090, ZERO_POP = 0x1180eb10;
+    private static final int[][] ZERO_WINDOWS = {
+        {ZERO_STATE - 8, 104}, {ZERO_BUSY - 8, 18}, {ZERO_PTR - 8, 24}, {0x11832048, 80},
+        {FM_WORK - 8, 208}, {FFT_BUFFER - 8, 8208}, {SP - 456, 8}, {SP + 4, 8}
+    };
+
+    private C6000PipelineCompiler.Result compileZeroBeat(int start) throws Exception {
+        var body = new AddressSet(toAddr(start), toAddr(ZERO_POP - 1));
+        if (start == ZERO_RUN) {
+            body.add(toAddr(SAVE), toAddr(SAVE + 19));
+            body.add(toAddr(SECTION), toAddr(0x11811be3));
+            body.add(toAddr(0x11816200), toAddr(0x118162fb));
+            body.add(toAddr(0x11816ac0), toAddr(0x11816b7b));
+        }
+        // Decode the adjacent UART task as lookahead, never issue it.
+        return compileToRestore(start, body, Set.of(), new AddressSet(toAddr(ZERO_POP), toAddr(0x1180eebf)));
+    }
+
+    private class ZeroBeatTrial extends FrameTrial {
+        ZeroBeatTrial(int seed) {
+            super(ssbState(seed), 0x32);
+            initAudioFloat(ram);
+            for (var area : ZERO_WINDOWS) {
+                var guard = new byte[area[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | ((area[0] + i) ^ seed));
+                ram.setVar(toAddr(area[0]), guard.length, false, guard);
+            }
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+        void sample(int at, float x) { ram.setInt(toAddr(at), Float.floatToRawIntBits(x)); }
+
+        void prepare(int pitch, int cache, int target, int cursor, boolean swap) {
+            ram.setShort(toAddr(ZERO_PITCH), (short)pitch);
+            ram.setShort(toAddr(ZERO_STATE), (short)cache);
+            sample(ZERO_STATE + 4, target);
+            ram.setShort(toAddr(ZERO_STATE + 16), (short)cursor);
+            ram.setInt(toAddr(ZERO_PTR), swap ? ZERO_POWER : ZERO_INPUT);
+            ram.setInt(toAddr(ZERO_PTR + 4), swap ? ZERO_INPUT : ZERO_POWER);
+        }
+
+        void block(int cursor, boolean silent) throws Exception {
+            boolean hit = cursor == 480 || (cursor == 496 && !silent);
+            // Swap the two supplied destinations on silence. The FFT pairs stay at the fixed base.
+            prepare(silent ? 105 : 50, hit ? 50 : 0, 600, cursor, silent);
+            loadCoefficients(ram, 0x11832e38, 72, 0x1181a490);
+            loadCoefficients(ram, 0x11832e80, 48, 0x1181a4e0);
+            ram.setVar(toAddr(0x1181e090), 2048, false, getBytes(toAddr(0x1181e090), 2048));
+            ram.setInt(reg("A4"), FM_WORK);
+            for (int i = 0; i < 48; i++) {
+                float x = cursor == 480 ? (i - 24) / 64f : (silent || i != 0 ? 0 : 1);
+                sample(FM_WORK + 4 * i, x);
+            }
+            for (int i = 0; i < 12; i++) sample(ZERO_STATE + 40 + 4 * i, cursor == 480 ? (i - 5) / 2048f : 0);
+            int input = ram.inspectInt(toAddr(ZERO_PTR));
+            for (int i = 0; i < cursor; i++) sample(input + 4 * i, silent ? 0 : (i % 8 < 4 ? 1 : -1) / 128f);
+        }
+
+        // Start at the permutation continuation with a synthetic frame, not a call to the FFT.
+        void supply(int target, int bin, float real, float imag) {
+            prepare(60, 60, target, 0, false);
+            ram.setShort(toAddr(ZERO_BUSY), (short)1);
+            for (int i = 0; i < DEMOD_SAVED.length; i++) {
+                ram.setInt(toAddr(SP - 48 + i * 4), ram.inspectInt(reg(DEMOD_SAVED[i])));
+            }
+            ram.setInt(reg("A10"), FFT_BUFFER);
+            ram.setInt(reg("A11"), ZERO_PITCH);
+            ram.setInt(reg("B10"), ZERO_STATE + 16);
+            ram.setInt(reg("B12"), ZERO_STATE);
+            ram.setInt(reg("B15"), SP - 448);
+            ram.setVar(toAddr(FFT_BUFFER), 4096, false, new byte[4096]);
+            sample(FFT_BUFFER + 8 * bin, real);
+            sample(FFT_BUFFER + 8 * bin + 4, imag);
+        }
+
+        void competition(int rivals, float y, float scale) {
+            supply(600, 64, 0, -scale);
+            for (int i = 512 - rivals; i < 512; i++) {
+                sample(FFT_BUFFER + 8 * i, 0.5f * scale);
+                sample(FFT_BUFFER + 8 * i + 4, y * scale);
+            }
+        }
+
+        void execute(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result restore,
+                ByteArrayOutputStream result) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int resume = 0, popDelay = 0;
+            boolean popped = false;
+            for (int i = 0; !frame.isFinished() && i < 20000000; i++) {
+                long pc = run.cycleStarts().getOrDefault(frame.index(), -1L);
+                if (pc == C6000PipelineCompiler.POST_RETURN_IDLE_PC) events.write(0);
+                if (pc == ZERO_POP) popDelay++;
+                if (pc > ZERO_POP && pc <= 0x1180eebf) throw new IllegalStateException("Past zero-beat epilogue");
+                if (pc == SAVE) boundary(SAVE, "A3", "B15", "B3");
+                if (pc == MEMSET || pc == 0x11816200) boundary((int)pc, "B3", "B15", "A4", "B4", "A6");
+                if (pc == 0x11816ac0) boundary((int)pc, "B3", "B15", "A4", "B4");
+                if (pc == SECTION) {
+                    boundary(SECTION, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    resume = ram.inspectInt(reg("B3"));
+                } else if (resume != 0 && pc == resume) {
+                    boundary(resume, "B15");
+                    resume = 0;
+                } else if (pc == RESTORE) {
+                    // Never issue the graph closer. Run the stock pop on the same state.
+                    if (restore == null || popDelay != 5) throw new IllegalStateException("Bad zero-beat pop delay");
+                    boundary(RESTORE, "A3", "B15");
+                    runRoutine(restore, ram, this, 0);
+                    boundary(RETURN, DEMOD_SAVED);
+                    popped = true;
+                    break;
+                }
+                step(frame, library);
+            }
+            if (restore == null) {
+                if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN) {
+                    throw new IllegalStateException("Bad CW zero-beat reset return");
+                }
+                boundary(RETURN, "B3", "B15");
+            } else if (!popped) {
+                throw new IllegalStateException("Missing CW zero-beat restore");
+            }
+            events.writeTo(result);
+            for (var area : ZERO_WINDOWS) result.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+        }
+    }
+
+    private byte[] cwZeroBeat(C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(ZERO_INIT), toAddr(ZERO_RUN - 1));
+        body.add(toAddr(MEMSET), toAddr(0x1181684f));
+        var init = compileLeaf(ZERO_INIT, body);
+        // The core startup probe stubs TASK after compileTask. Its bytes are restored,
+        // but both zero-beat schedules need the original first packet's decode context.
+        C6000PacketContext.prime(currentProgram, new AddressSet(toAddr(TASK), toAddr(TASK + 31)), monitor);
+        var run = compileZeroBeat(ZERO_RUN);
+        var search = compileZeroBeat(ZERO_SEARCH);
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            new ZeroBeatTrial(seed).execute(init, null, result);
+            for (int cursor : new int[]{seed == 0 ? 0 : 480, 496}) {
+                var trial = new ZeroBeatTrial(seed);
+                trial.block(cursor, seed == 0 && cursor == 496);
+                trial.execute(run, restore, result);
+            }
+        }
+        for (int bin : new int[]{76, 77, 78, 511}) {
+            var trial = new ZeroBeatTrial(0x5a5a5a5a);
+            trial.supply(600, bin, 0.1f, 0.2f);
+            trial.execute(search, restore, result);
+        }
+        var tie = new ZeroBeatTrial(0x5a5a5a5a);
+        tie.supply(600, 77, 3, -4);
+        tie.sample(FFT_BUFFER + 8 * 78, 5);
+        tie.execute(search, restore, result);
+        var changed = new ZeroBeatTrial(0x5a5a5a5a);
+        changed.supply(500, 78, 0.1f, 0.2f);
+        changed.execute(search, restore, result);
+        // 0.5^2 plus the rounded square of y is exactly binary32 0.707.
+        float y = 0.6760177612304688f;
+        for (int count : new int[]{9, 10}) {
+            for (float other : new float[]{y, Math.nextUp(y)}) {
+                var trial = new ZeroBeatTrial(0x5a5a5a5a);
+                trial.competition(count, other, 1);
+                trial.execute(search, restore, result);
+            }
+        }
+        var scaled = new ZeroBeatTrial(0x5a5a5a5a);
+        scaled.competition(10, Math.nextUp(y), 0.5f);
+        scaled.execute(search, restore, result);
         return result.toByteArray();
     }
 

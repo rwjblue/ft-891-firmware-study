@@ -99,7 +99,7 @@ function pair(events: Buffer[], address: number, x: number, y: number): void {
   for (const [i, byte] of words(bits(x), bits(y)).entries()) events.push(access(address + i, Buffer.of(byte)));
 }
 
-function section(
+export function biquad48Access(
   events: Buffer[], src: number, bp: number, ap: number, hp: number, dst: number,
   input: readonly number[], b: Triple, a: Pair, state: Pair,
 ): [number[], Pair] {
@@ -151,7 +151,7 @@ export function fmAfCascade(
     const b: Triple = [values.get(bp)!, values.get(bp + 4)!, values.get(bp + 8)!];
     const a: Pair = [values.get(ap)!, values.get(ap + 4)!];
     events.push(boundary(BIQUAD, link, sp, src, bp, ap, hp, dst, 48));
-    const [output, saved] = section(events, src, bp, ap, hp, dst, samples, b, a,
+    const [output, saved] = biquad48Access(events, src, bp, ap, hp, dst, samples, b, a,
       [history[2 * index], history[2 * index + 1]]);
     // The second history store retires after the caller resumes.
     events.push(boundary(link, sp), sample(STORE | (hp + 4), saved[1]));

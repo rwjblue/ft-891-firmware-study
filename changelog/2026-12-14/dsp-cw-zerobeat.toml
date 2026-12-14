@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Stock DSP checks show how CW zero-beat selects an FFT bin and reports a signed tuning offset. Zero can also mean that too many bins passed the power threshold."
+mods = []

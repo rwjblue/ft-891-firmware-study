@@ -56,9 +56,10 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 63)
+        self.assertEqual(len(seen), 64)
         self.assertIn("memory-helpers", probe.GROUP_OUTPUTS["core"])
         self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
+        self.assertIn("cw-zerobeat", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("apf-sample", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
         self.assertIn("istp-vectors", probe.GROUP_OUTPUTS["core"])
@@ -99,6 +100,7 @@ class DspCommandTableTests(unittest.TestCase):
                 ("tx", "tx-fm"),
                 ("io", "af-cut-init"),
                 ("rx", "ctcss"),
+                ("rx", "cw-zerobeat"),
                 ("rx", "apf-sample"),
             ):
                 with (
