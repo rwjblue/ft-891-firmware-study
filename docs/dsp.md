@@ -1635,6 +1635,51 @@ cycles, then runs the stock register restore separately. The temporary
 loop at the restore entry never executes. These checks cover setup and
 reset writes, not filter response, a continuous ISR or radio timing.
 
+### Executing boot AF and RX cut initialization
+
+**Boot clears the AF delay ring last, not first.** The DSP `02-05`
+[stock probe](#executing-the-command-table-initializer) executes three
+initializers separately through return (`cpu`). A separate [startup check](#executing-the-startup-interrupt-window)
+uses return substitutes at these dispatches. `dsp_main` calls the AF
+initializer at `0x118150dc`, runs other setup, then calls High-Cut and
+Low-Cut back to back at `0x1181510c` and `0x11815110`.
+
+1. `dsp_af_chain_init` (`0x118119a0`) clears five 32-byte histories
+   at `0x118310b0`, then two interleaved 72-byte spans at `0x11831020`
+   and `0x11831068`. Its call to `dsp_af_fir_resampler_reset` **clears
+   those 144 bytes again**. The [shared reset](#executing-tx-passband-setup-and-the-shared-af-resets)
+   runs on the caller's live state, including both FIR initializers,
+   the stage clear and the separate stock register restore. A synthetic
+   return edge resumes the caller at `0x11811a28` because the scheduler
+   cannot nest `CALLP`.
+2. The caller then clears all 2,048 bytes at `0x1182a8a0` in ascending
+   doublewords. It clears the halfwords in `0x11835e98..0x11835e9f`
+   in this order: **mode, read index, count, write index**. The
+   [switch](#executing-the-txrx-switch-check)
+   dispatches a separate delay reset before the biquads and resampler;
+   that reset clears **count, read index, mode, write index**.
+
+**The two cut blocks finish alike, but the sentinel order is reversed.**
+Each initializer calls the stock `dsp_memset` once with zero and length
+96. Twelve doubleword stores precede two **halfword** stores of 999.
+The remaining 92 bytes stay zero. Neither call touches the other block.
+
+| Entry | Cleared bytes (inclusive) | Sentinel offsets in order |
+| --- | --- | --- |
+| High-Cut `0x11811588` | `0x11833108..0x11833167` | `+8`, `+0` |
+| Low-Cut `0x11810cf8` | `0x118330a8..0x11833107` | `+0`, `+8` |
+
+The [stock checker](../tools/dsp_af_cut_init_model.py) compares links,
+ordered accesses and guarded RAM for two register seeds. Each trial
+starts with address-dependent nonzero bytes and repeats the routine
+without reseeding (12 calls). It predicts the final bytes by extent;
+the [Node model](../tools/dsp/af-cut-init.ts) instead replays the stores
+for the [synthetic tests](../tests/dsp/af-cut-init.test.ts).
+The four-byte gaps at `0x118312fc` and `0x1183143c`,
+the 144 bytes at `0x11831150` and the 32-byte passband cache retain their
+initial patterns. This does not test general `memset` behavior, coefficient
+calculations, sample processing, continuous startup or hardware.
+
 ### Executing the shared FIR steps
 
 **The 71-word AF delay line takes 36 products, not 71.** In the DSP 02-05
