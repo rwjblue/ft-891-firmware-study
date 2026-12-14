@@ -38,6 +38,7 @@ const rootOnly = [
   "dsp/startup-interrupts.test.ts",
   "study-linkers.test.ts",
   "dsp/epwm-output.test.ts",
+  "dsp/epwm-timebase.test.ts",
   "dsp/agc.test.ts",
   "dsp/mcasp.test.ts",
   "dsp/uart-startup.test.ts",
