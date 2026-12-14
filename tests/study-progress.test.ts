@@ -6,7 +6,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import { coverage, decodeUtf8, evidence, loadMaps } from "../tools/firmware-map.ts";
+import { coverage, decodeUtf8, evidence, loadMaps, loadStockProfile } from "../tools/firmware-map.ts";
+import { loadSnapshots } from "../tools/study-progress-snapshot.ts";
 import { formatProgress } from "../tools/study-progress.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -144,11 +145,29 @@ test("the docs/status.md evidence table tracks live maps", () => {
   }
 });
 
+test("checked-in progress snapshots validate against the stock profile and account for every function", () => {
+  const { component } = loadStockProfile(root);
+  assert.ok(Array.isArray(component));
+  const snapshots = loadSnapshots(root, component);
+  assert.deepEqual([...snapshots.keys()].sort(), ["DSP", "MAIN", "PANEL"]);
+  for (const [board, { counts }] of snapshots) {
+    assert.equal(counts.failed, 0n, `${board} failed`);
+    assert.equal(counts.timeout, 0n, `${board} timeout`);
+    assert.equal(counts.ok + (counts.truncated ?? 0n), counts.functions, board);
+    assert.ok(counts.functions > 0n, `${board} has no functions`);
+  }
+});
+
 test("study progress matches the complete public report, filters, abbreviations and repeated flags", () => {
   const report = compare(root, []);
-  for (const board of ["MAIN", "DSP", "PANEL"]) {
+  for (const [board, version] of Object.entries({ MAIN: "01-10", DSP: "02-05", PANEL: "01-01" })) {
     const block = compare(root, ["--board", board]);
-    assert.ok(block.startsWith(`${board} `) && report.includes(block));
+    assert.ok(block.startsWith(`${board} ${version}\n`), block);
+    assert.match(block, /static snapshot \(/);
+    assert.match(block, /decompile health:/);
+    assert.match(block, /functions named:/);
+    if (board === "DSP") assert.doesNotMatch(block, /MAIN|PANEL/);
+    assert.ok(report.includes(block), board);
   }
   compare(root, ["--bo=DSP", "--board=PANEL"]);
   compare(root, ["--b", "MAIN"]);
