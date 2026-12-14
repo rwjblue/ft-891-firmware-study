@@ -30,6 +30,7 @@ const rootOnly = [
   "docs-commands.test.ts",
   "docs-links.test.ts",
   "study-linkers.test.ts",
+  "dsp/agc.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));
