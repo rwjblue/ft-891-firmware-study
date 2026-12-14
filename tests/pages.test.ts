@@ -58,7 +58,7 @@ test("Pages verifies the pin before sparse checkout, then builds and uploads onl
             /CHANGELOG.md
             /changelog/`),
     "Pages must check out only the pinned patch notes in patch-notes without persisting credentials");
-  const build = one(/^run: mise run build-site --force --published-patches patch-notes$/);
+  const build = one(/^run: mise run build-site --force --published-patches patch-notes\n        env:\n          FT891_CF_WEB_ANALYTICS_TOKEN: "[0-9a-f]{32}"$/);
   const upload = one(/^uses: actions\/upload-pages-artifact@/);
   assert(upload.endsWith("\n        with:\n          path: site/dist"));
   const ordered = [study, install, provision, pin, notes, build, upload];

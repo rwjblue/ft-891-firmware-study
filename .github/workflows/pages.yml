@@ -82,6 +82,8 @@ jobs:
             /CHANGELOG.md
             /changelog/
       - run: mise run build-site --force --published-patches patch-notes
+        env:
+          FT891_CF_WEB_ANALYTICS_TOKEN: "73c2d79fa2114ea3b06ee88ecd40a86f"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

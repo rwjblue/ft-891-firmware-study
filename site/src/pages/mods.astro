@@ -1,4 +1,5 @@
 ---
+import FeedbackLinks from "../components/FeedbackLinks.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 
@@ -86,6 +87,14 @@ const alt = "FT-891 Open Firmware — open-source Yaesu FT-891 community mods an
         </div>
 
         <div id="catalog-grid" class="catalog-grid" role="tabpanel" aria-labelledby="filter-0" tabindex="0"></div>
+
+        <div class="feedback-strip">
+          <div class="feedback-strip-copy">
+            <strong>Missing an FT-891 tweak?</strong>
+            <span class="small muted">Tell me what slows you down on stock firmware and how you wish it behaved.</span>
+          </div>
+          <FeedbackLinks topic="mod-idea" variant="strip" emailLabel="Suggest by email" />
+        </div>
       </div>
     </section>
 

@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Add cookieless Cloudflare Web Analytics on production Pages builds and subtle GitHub and pre-populated email feedback CTAs across the website without exposing a static email address in HTML."
+mods = []

@@ -116,6 +116,65 @@ test("Space on the theme button stays out of the simulator's push-to-talk shortc
   check("System", "Light"); // The native click, not keydown, advances the theme.
 });
 
+test("feedback email buttons assemble pre-populated mailto URLs without static email addresses", () => {
+  for (const page of ["index", "mods", "simulator", "flash", "decoder", "recovery", "how-the-radio-works", "how-we-studied-it"]) {
+    const html = read(`site/.check/${page}.html`);
+    assert.ok(html.includes("data-feedback-email"), `${page}: feedback email trigger`);
+    assert.doesNotMatch(html, /mailto:|ft891@n1rwj\.com/i, `${page}: no static mailto or address`);
+  }
+  const nav = new ThemeElement("div");
+  const location = { pathname: "/flash.html", search: "?mods=voltmeter", href: "" };
+  const byId: Record<string, { textContent?: string; value?: string; dataset?: Record<string, string> }> = {
+    "build-code-display": { textContent: "0CC-000QC7 (v2)" },
+  };
+  const document = Object.assign(new ThemeElement("document"), {
+    documentElement: { style: { colorScheme: "" } },
+    createElement: (tag: string) => new ThemeElement(tag),
+    createElementNS: (_ns: string, tag: string) => new ThemeElement(tag),
+    querySelector: (selector: string) => selector === ".nav-inner" ? nav : null,
+    getElementById: (id: string) => byId[id] ?? null,
+  });
+  runInNewContext(read("sim/web/site_theme.js"), { document, location });
+  document.listeners.DOMContentLoaded();
+
+  for (const [topic, expectedSubject, expectedBody] of [
+    ["build-report", "[FT-891] Radio build report (0CC-000QC7)", "Menu 18-01 MAIN code: 0CC-000QC7"],
+    ["mod-idea", "[FT-891] Mod idea / wishlist suggestion", "What slows you down on stock FT-891 firmware?"],
+    ["general", "[FT-891] Feedback or suggestion", "Page: https://ft891.n1rwj.com/flash.html?mods=voltmeter"],
+  ] as const) {
+    location.href = "";
+    let prevented = false;
+    const trigger = { getAttribute: (name: string) => name === "data-feedback-topic" ? topic : "" };
+    document.listeners.click({
+      target: { closest: (selector: string) => selector === "[data-feedback-email]" ? trigger : null },
+      preventDefault() { prevented = true; },
+    });
+    assert.equal(prevented, true);
+    assert.ok(location.href.startsWith("mailto:ft891@n1rwj.com?"));
+    const params = new URLSearchParams(location.href.split("?")[1]);
+    assert.equal(params.get("subject"), expectedSubject);
+    assert.ok(params.get("body")?.includes(expectedBody));
+    assert.ok(params.get("body")?.includes("do not attach Yaesu firmware files or FRAM backups"));
+  }
+
+  for (const [display, expectedSubject] of [
+    [{ textContent: "0CC-000QC7 (v2)", dataset: { buildCode: "0CC-000QC7+deadbeef" } }, "[FT-891] Radio build report (0CC-000QC7+deadbeef)"],
+    [{ textContent: "V01-10 (Stock)", dataset: { buildCode: "V01-10" } }, "[FT-891] Radio build report (V01-10)"],
+    [{ textContent: "Invalid selection", dataset: { buildCode: "" } }, "[FT-891] Radio build report"],
+    [{ textContent: "Custom (overflow)", dataset: { buildCode: "" } }, "[FT-891] Radio build report"],
+  ] as const) {
+    byId["build-code-display"] = display;
+    location.href = "";
+    const trigger = { getAttribute: (name: string) => name === "data-feedback-topic" ? "build-report" : "" };
+    document.listeners.click({
+      target: { closest: (selector: string) => selector === "[data-feedback-email]" ? trigger : null },
+      preventDefault() {},
+    });
+    const params = new URLSearchParams(location.href.split("?")[1]);
+    assert.equal(params.get("subject"), expectedSubject);
+  }
+});
+
 for (const slug of Object.keys(guides)) {
   test(`${slug} works without scripts and has a Pages build trigger`, () => {
     const source = `docs/${slug}.md`;

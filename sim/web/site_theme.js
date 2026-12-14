@@ -66,4 +66,84 @@
     });
     document.querySelector(".nav-inner").append(button);
   });
+
+  function extractBuildCode(raw) {
+    const trimmed = String(raw || "").trim();
+    const match = trimmed.match(
+      /^([0-9A-Za-z]{3}-[0-9A-Za-z]{6}(?:\+[0-9a-fA-F]+)?|V\d{2}-\d{2})(?:\s+\([^)]*\))?$/,
+    );
+    return match ? match[1] : "";
+  }
+
+  function readFeedbackContext() {
+    const displayEl = document.getElementById?.("build-code-display");
+    const decodeLcdEl = document.getElementById?.("decode-lcd-code");
+    const decodeInputEl = document.getElementById?.("decode-input");
+    const candidates = [
+      displayEl?.dataset?.buildCode,
+      displayEl?.textContent,
+      decodeLcdEl?.textContent,
+      decodeInputEl && ("value" in decodeInputEl ? decodeInputEl.value : decodeInputEl.textContent),
+    ];
+    let code = "";
+    for (const candidate of candidates) {
+      code = extractBuildCode(candidate);
+      if (code) break;
+    }
+    const loc = typeof location !== "undefined" ? location : { pathname: "", search: "" };
+    const page = `${loc.pathname || ""}${loc.search || ""}`;
+    return { code, page };
+  }
+
+  function buildFeedbackMailto(topic) {
+    const addr = ["ft891", ["n1rwj", "com"].join(".")].join("@");
+    const { code, page } = readFeedbackContext();
+    let subject = "[FT-891] Feedback or suggestion";
+    const lines = [];
+    if (topic === "mod-idea") {
+      subject = "[FT-891] Mod idea / wishlist suggestion";
+      lines.push(
+        "What slows you down on stock FT-891 firmware?",
+        "",
+        "",
+        "Desired behavior:",
+        "",
+        "",
+        "Modes / bands / external gear (optional):",
+        "",
+      );
+    } else if (topic === "build-report") {
+      subject = code ? `[FT-891] Radio build report (${code})` : "[FT-891] Radio build report";
+      lines.push(
+        `Menu 18-01 MAIN code: ${code || "(fill in)"}`,
+        "Boards flashed (MAIN / PANEL / DSP):",
+        "What worked / any issues:",
+        "",
+      );
+    } else {
+      lines.push(
+        "What are you writing about? (mod idea, site/simulator feedback, or radio test note)",
+        "",
+        "",
+      );
+    }
+    if (code && topic !== "build-report") lines.push(`Build code: ${code}`);
+    if (page) lines.push(`Page: https://ft891.n1rwj.com${page}`);
+    lines.push("Note: Please do not attach Yaesu firmware files or FRAM backups.");
+    return `mailto:${addr}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event?.key === " " && event?.target?.closest?.("[data-feedback-email]")) {
+      event.stopPropagation?.();
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    const trigger = event?.target?.closest?.("[data-feedback-email]");
+    if (!trigger) return;
+    event.preventDefault?.();
+    const url = buildFeedbackMailto(trigger.getAttribute("data-feedback-topic") || "general");
+    if (typeof location !== "undefined") location.href = url;
+  });
 })();

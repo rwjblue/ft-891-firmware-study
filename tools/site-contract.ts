@@ -48,6 +48,7 @@ export const assets = new Set([
 ]);
 const index = "changelog_index.json";
 const vendor = "vendor/891flash/";
+const cfBeaconSrc = "https://static.cloudflareinsights.com/beacon.min.js";
 type Pin = ReturnType<typeof loadManifest>;
 
 function readText(path: string) {
@@ -245,6 +246,7 @@ function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteEleme
     for (const attr of ["href", "src", "poster"]) {
       const value = attrs[attr];
       if (value === undefined) continue;
+      assert(!/^mailto:/i.test(value.trim()), `raw mailto link in HTML: ${value}`);
       const url = new URL(value, site.href + page);
       if (url.host !== site.host) continue;
       const path = url.pathname.slice(1) || "index.html";
@@ -279,9 +281,12 @@ function checkControls(page: string, body: SiteElement, ref: string) {
   }
 }
 
-function checkScripts(page: string, doc: SiteElement, head: SiteElement, root: string, ids: Set<string>) {
-  const scripts = elements(doc, "script");
-  const theme = head.children.find(el => el.tag === "script");
+function checkScripts(
+  page: string, doc: SiteElement, head: SiteElement, root: string, ids: Set<string>, analyticsToken: string,
+) {
+  const allScripts = elements(doc, "script");
+  const headScripts = head.children.filter(el => el.tag === "script");
+  const theme = headScripts[0];
   assert(theme && equal(theme.attrs, { src: "./site_theme.js" }), "blocking theme script");
   const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
   const href = styles.at(-1)?.attrs.href;
@@ -290,6 +295,20 @@ function checkScripts(page: string, doc: SiteElement, head: SiteElement, root: s
   };
   assert(href === "./style.css" + (query[page] ?? "")
     && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "expected theme before CSS and exact stylesheet URL");
+  let beacon: SiteElement | undefined;
+  if (analyticsToken) {
+    assert(headScripts.length === 2, "expected Cloudflare Web Analytics beacon");
+    beacon = headScripts[1];
+    assert(
+      equal(beacon.attrs, {
+        defer: "",
+        src: cfBeaconSrc,
+        "data-cf-beacon": JSON.stringify({ token: analyticsToken }),
+      }) && head.children.indexOf(beacon) > head.children.indexOf(styles.at(-1)!),
+      "unexpected Cloudflare Web Analytics beacon",
+    );
+  }
+  const scripts = beacon ? allScripts.filter(el => el !== beacon) : allScripts;
   const entry = entries.get(page);
   if (!entry) {
     assert(scripts.length === 1 && scripts[0] === theme, "guide script");
@@ -309,19 +328,27 @@ function checkScripts(page: string, doc: SiteElement, head: SiteElement, root: s
   assert(lookups.size && !missing.length, `${entry}.js: missing DOM IDs [${missing}]`);
 }
 
-export function checkSite(root = join(repo, "site/.check"), publishedPatches?: string) {
+export function checkSite(
+  root = join(repo, "site/.check"),
+  publishedPatches?: string,
+  analyticsToken = process.env.FT891_CF_WEB_ANALYTICS_TOKEN?.trim() || "",
+) {
   root = resolve(root);
   // Only the default manifest enforces the published repo, immutable ref and four-file set.
   const pin = loadManifest();
   const hashes = checkAssets(root, pin, publishedPatches);
   const pages = new Map<string, SiteElement>();
-  for (const name of [...routes].sort()) pages.set(name, parsePage(name, readText(join(root, name))));
+  for (const name of [...routes].sort()) {
+    const html = readText(join(root, name));
+    assert(!/ft891@n1rwj\.com/i.test(html), `${name}: plaintext feedback email in HTML`);
+    pages.set(name, parsePage(name, html));
+  }
   for (const [name, doc] of pages) {
     try {
       const { head, body } = checkShell(name, doc);
       const ids = checkLinks(name, doc, pages);
       checkControls(name, body, pin.ref);
-      checkScripts(name, doc, head, root, ids);
+      checkScripts(name, doc, head, root, ids, analyticsToken);
       if (guideRoutes.has(name)) checkGuide(name, body);
     } catch (error) {
       throw new Error(`${name}: ${error instanceof Error ? error.message : error}`);

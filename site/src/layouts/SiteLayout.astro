@@ -6,11 +6,20 @@ import type { Page } from "../lib/pages";
 
 interface Props { page: Page }
 const { page } = Astro.props;
+const cfAnalyticsToken = process.env.FT891_CF_WEB_ANALYTICS_TOKEN?.trim() || "";
 ---
 <!doctype html>
 <html lang="en">
 <head>
   <slot name="head"><PageHead page={page} /></slot>
+  {cfAnalyticsToken && (
+    <script
+      is:inline
+      defer
+      src="https://static.cloudflareinsights.com/beacon.min.js"
+      data-cf-beacon={JSON.stringify({ token: cfAnalyticsToken })}
+    ></script>
+  )}
 </head>
 <body class={page.guide ? undefined : page.bodyClass}>
   <slot name="before-nav" />
