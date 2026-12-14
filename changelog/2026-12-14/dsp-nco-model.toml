@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can generate and check all 304 synthetic DSP oscillator and fast sine and cosine trials in Node.js without Python."
+mods = []
