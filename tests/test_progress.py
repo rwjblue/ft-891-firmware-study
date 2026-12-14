@@ -1,8 +1,6 @@
-"""Verify public-safe progress snapshots and the offline progress CLI."""
+"""Verify public-safe progress snapshots."""
 
 import re
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -165,32 +163,3 @@ call_fixup_injection = 1
                     path.write_text(text, encoding="utf-8")
                     with self.assertRaisesRegex(ValueError, pattern):
                         progress.load(path, profile=profile)
-
-    def test_cli_progress_reports_all_three_boards_offline(self):
-        proc = subprocess.run(
-            [sys.executable, "-m", "ft891study", "progress"],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        for expected in (
-            "MAIN 01-10",
-            "PANEL 01-01",
-            "DSP 02-05",
-            "decompile health:",
-            "functions named:",
-            "static snapshot (",
-        ):
-            self.assertIn(expected, proc.stdout)
-
-        dsp = subprocess.run(
-            [sys.executable, "-m", "ft891study", "progress", "--board", "DSP"],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        self.assertEqual(dsp.returncode, 0, dsp.stderr)
-        self.assertIn("DSP 02-05", dsp.stdout)
-        self.assertIn("static snapshot (", dsp.stdout)
-        self.assertNotIn("MAIN 01-10", dsp.stdout)

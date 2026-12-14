@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The Node suite checks both `study progress` CLIs without repeating the same report checks in Python."
+mods = []
