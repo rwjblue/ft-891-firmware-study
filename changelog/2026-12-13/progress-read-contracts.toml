@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Node tests now check `study progress` board versions, report labels, DSP filtering and the health of all three checked-in snapshots independently of Python output."
+mods = []
