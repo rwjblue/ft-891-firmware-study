@@ -109,7 +109,7 @@ test("build-site forwards force and the pinned notes path, and stops on producer
     symlinkSync(join(cwd, path), join(root, path));
   }
   writeFileSync(join(root, "git"), "#!/bin/sh\nexit 97\n", { mode: 0o755 });
-  for (const task of ["build-wasm", "fetch-web-flasher", "build-changelog-index"]) {
+  for (const task of ["build-wasm", "build-mod-guides", "fetch-web-flasher", "build-changelog-index"]) {
     const stop = task === "build-changelog-index" ? "exit 17" : "";
     writeFileSync(join(root, "mise/tasks", task), `#!/bin/sh\nprintf '%s\\n' "$0" "$@" >> calls\n${stop}\n`, { mode: 0o755 });
   }
@@ -128,7 +128,7 @@ test("build-site forwards force and the pinned notes path, and stops on producer
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Command failed: mise\/tasks\/build-changelog-index/);
   assert.deepEqual(readFileSync(join(root, "calls"), "utf8").trimEnd().split("\n"), [
-    "mise/tasks/build-wasm", "--force", "mise/tasks/fetch-web-flasher", "--force",
+    "mise/tasks/build-wasm", "--force", "mise/tasks/build-mod-guides", "mise/tasks/fetch-web-flasher", "--force",
     "mise/tasks/build-changelog-index", "--published-patches", join(realpathSync(root), "patch notes"),
   ]);
 });

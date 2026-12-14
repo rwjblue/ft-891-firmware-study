@@ -1,0 +1,42 @@
+# Operator manual & LCD preview specification for IF-SHIFT / WIDTH Preserve (ifshift_preserve).
+
+[preview]
+caption = "Preserves SSB IF SHIFT and WIDTH per band across front-panel and CAT band changes."
+
+[preview.stock]
+topLeft = "USB 40→20→40"
+topRight = "RESET"
+freq = "7.185.00"
+meterLabel = "S"
+meterPercent = 40
+subLine = "WDH 2400Hz · SFT 0Hz (reset)"
+subAccent = "amber"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB 40→20→40"
+topRight = "KEPT"
+topRightAccent = "cyan"
+freq = "7.185.00"
+meterLabel = "S"
+meterPercent = 40
+subLine = "WDH 1800Hz · SFT +200Hz (kept)"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "Always on · Legacy"
+group = "Tuning & Filters"
+
+[guide.panel]
+lcdZone = "filter"
+lcdLabel = "SFT / WDH KEPT"
+caption = "Automatically preserves SSB IF Shift and Width across band changes."
+controls = [
+  { id = "band", action = "tap", label = "BAND" },
+]
+
+[[guide.use]]
+keys = "Switch bands in SSB"
+text = "Remembers your SSB IF SHIFT and WIDTH per band across panel and CAT band changes."

@@ -1,0 +1,68 @@
+# Operator manual & LCD preview specification for 3 Programmable Menu Favorites (menu-favorites).
+
+[preview]
+caption = "Defaults: [F]+[A] Keyer Type (04-01), [F]+[B] HF SSB Power (16-01), [F]+[C] SSB BFO (11-07). Power (16-01..16-06), Keyer Type, and BFO edit live on screen with MULTI."
+
+[preview.stock]
+
+[[preview.stock.menuRows]]
+num = "16-01"
+label = "HF SSB PWR"
+val = "50W"
+selected = true
+
+[[preview.stock.menuRows]]
+num = "16-02"
+label = "HF AM PWR"
+val = "25W"
+
+[preview.patched]
+topLeft = "LSB  VFO-A"
+topRight = "RX"
+freq = "7.000.00"
+banner = "HF SSB PWR"
+bannerAccent = "cyan"
+subLine = "50W"
+softKeys = ["SFT", "SCP", "NB"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Customizable · 3 defaults included"
+group = "Controls & Shortcuts"
+tips = [
+  "Power shortcuts edit the specific menu you bound (for example, 16-01 HF SSB or 16-03 HF CW/FM/DATA), regardless of the current band or mode.",
+  "To change a slot back, simply rebind it in Menu or F-LIST — all three slots persist across power-off.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "KEY · PWR · BFO"
+caption = "Hold [F] + tap [A], [B], or [C], then turn MULTI to edit power, keyer type, or BFO live."
+chord = ["f", "b"]
+controls = [
+  { id = "f", action = "hold", label = "1. HOLD" },
+  { id = "a", action = "tap", label = "2. TAP" },
+  { id = "b", action = "tap" },
+  { id = "c", action = "tap" },
+  { id = "multi", action = "turn", label = "3. TURN" },
+]
+
+[[guide.use]]
+keys = "[F] + [A] / [B] / [C]"
+text = "Defaults: [A] Keyer Type (04-01), [B] HF SSB Power (16-01), [C] Global SSB BFO (11-07)."
+
+[[guide.use]]
+keys = "Release [F] → turn MULTI"
+text = "For Keyer Type (04-01), SSB BFO (11-07), or any TX power menu (16-01–16-06), turn MULTI right on the operating screen. Every click saves immediately."
+
+[[guide.use]]
+keys = "Push MULTI / tap [F] / wait 3 s"
+text = "Dismisses the live overlay. Any other menu item opens highlighted in the Menu list."
+
+[[guide.setup]]
+keys = "Menu browse → hold [A]/[B]/[C] (~1 s)"
+text = "Hold [F] (~2 s) to open Menu, scroll to any item (in browse mode, not editing), and hold [A], [B], or [C] until it beeps."
+
+[[guide.setup]]
+keys = "F-LIST → [F] + [A]/[B]/[C]"
+text = "Tap [F] to open F-LIST, highlight an action with MULTI, and press [F] + [A], [B], or [C] to bind it."

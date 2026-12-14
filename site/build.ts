@@ -55,6 +55,7 @@ function localNotes() {
 function build(notes?: string) {
   const source = notes ? ["--published-patches", resolve(notes)] : [];
   run("mise/tasks/build-wasm", ...force);
+  run("mise/tasks/build-mod-guides");
   if (notes) run("mise/tasks/fetch-web-flasher", ...force);
   run("mise/tasks/build-changelog-index", ...(notes ? source : ["--study-only"]));
 

@@ -5,6 +5,7 @@ import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual as equal, parseArgs } from "node:util";
 import { buildChangelogIndex, publishedArchive, publishedRevision } from "./build-changelog-index.ts";
+import { loadModGuides, renderModGuidesModule } from "./build-mod-guides.ts";
 import { guides, renderArticle } from "./build-web-guides.ts";
 import { loadManifest } from "./fetch-web-flasher.ts";
 import { elements, parsePage, semantics, text, words, type SiteElement } from "./site-html.ts";
@@ -37,7 +38,7 @@ const ogImages: Readonly<Record<string, string>> = {
 export const assets = new Set([
   "style.css", "favicon.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
   "demo-walkthrough-poster.jpg", "ft891sim.wasm", "build_id.js", "catalog.js", "controls_meta.js",
-  "decoder_changes.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_previews.js", "patch_evidence.js",
+  "decoder_changes.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
   "supersession.js", "version_report.js", "walkthrough.js",
   ...Array.from(entries.values(), entry => `${entry}.js`),
@@ -108,6 +109,11 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
     hashes.set(name, digest);
   }
   assert(readFileSync(join(root, "ft891sim.wasm")).subarray(0, 4).equals(Buffer.from("\0asm")), "invalid WASM");
+  assert.equal(
+    readText(join(root, "mod_guides_data.js")),
+    renderModGuidesModule(loadModGuides()),
+    "stale or mismatched mod_guides_data.js",
+  );
 
   const revision = publishedRevision(undefined, root);
   const sources: [string, string][] = [["ft-891-firmware-study", join(repo, "CHANGELOG.md")]];

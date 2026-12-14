@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="Compile data/mods/*.toml into sim/web/mod_guides_data.js"
+#MISE raw_args=true
+set -euo pipefail
+source mise/require-node-tools.sh
+exec node tools/build-mod-guides.ts "$@"

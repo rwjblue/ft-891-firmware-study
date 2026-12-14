@@ -1,0 +1,53 @@
+# Operator manual & LCD preview specification for [F]-Shift shortcuts (key-bus).
+
+[preview]
+caption = "Tap [F] still opens F-LIST. Hold [F] (0.25–2 s) previews Shift labels from companion mods; release to cancel, or keep holding (~2 s) for Menu."
+
+[preview.stock]
+
+[[preview.stock.menuRows]]
+num = "01-01"
+label = "AGC FAST DLY"
+val = "300ms"
+selected = true
+
+[[preview.stock.menuRows]]
+num = "01-02"
+label = "AGC MID DLY"
+val = "700ms"
+
+[preview.patched]
+topLeft = "USB  [F]-SHIFT"
+topRight = "2.0s→MENU"
+topRightAccent = "cyan"
+freq = "14.230.00"
+subLine = "MLT:HF SSB PWR (with Idle MULTI)"
+subAccent = "cyan"
+softKeys = ["KEY", "PWR", "BFO"]
+softKeyAccent = "cyan"
+clarTag = "PG2"
+
+[guide]
+mode = "controls"
+modeBadge = "Base Shift layer"
+group = "Controls & Shortcuts"
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "SHIFT PREVIEW"
+caption = "Hold [F] briefly to peek at Shift shortcuts from your companion mods."
+controls = [
+  { id = "f", action = "hold", label = "HOLD" },
+]
+
+[[guide.use]]
+keys = "Quick tap [F]"
+text = "Opens F-LIST (unchanged from stock)."
+
+[[guide.use]]
+keys = "Hold [F] (0.25–2 s)"
+text = "Previews all installed Shift labels on screen. Release [F] alone to cancel."
+
+[[guide.use]]
+keys = "Hold [F] (~2 s)"
+text = "Opens the numbered Menu (extended from stock ~1 s to give room for Shift chords)."

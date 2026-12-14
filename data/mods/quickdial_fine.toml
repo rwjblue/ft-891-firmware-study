@@ -1,0 +1,56 @@
+# Operator manual & LCD preview specification for Fine Quick-Dial Steps (quickdial_fine).
+
+[preview]
+caption = "Adds 1, 5, and 10 kHz steps (default 10 kHz) to Menu 14-01 alongside stock 50, 100, and 500 kHz. CAT EX1401; supports indices 0–5."
+
+[preview.stock]
+
+[[preview.stock.menuRows]]
+num = "14-01"
+label = "QUICK DIAL"
+val = "50kHz"
+selected = true
+
+[[preview.stock.menuRows]]
+num = "14-01"
+label = "OPTIONS"
+val = "50/100/500"
+
+[preview.patched]
+
+[[preview.patched.menuRows]]
+num = "14-01"
+label = "QUICK DIAL"
+val = "10kHz"
+selected = true
+accent = "cyan"
+
+[[preview.patched.menuRows]]
+num = "14-01"
+label = "OPTIONS"
+val = "1/5/10/50+"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Menu option · Default 10 kHz"
+group = "Tuning & Filters"
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "14-01: 10kHz"
+caption = "Pick your step size in Menu 14-01, then push and turn MULTI from Spectrum Scope."
+controls = [
+  { id = "multi", action = "turn", label = "PUSH + TURN" },
+]
+
+[[guide.use]]
+keys = "SCP → push + turn MULTI"
+text = "Open Spectrum Scope, push MULTI to enter Quick Dial, and turn MULTI to jump by your chosen step."
+
+[[guide.use]]
+keys = "CAT EX1401;"
+text = "Read or set the step size over CAT (indices 0–5 cover 1 kHz through 500 kHz)."
+
+[[guide.setup]]
+keys = "Menu 14-01 QUICK DIAL"
+text = "Hold [F] to open Menu, scroll to 14-01, push MULTI, choose 1, 5, 10 (default), 50, 100, or 500 kHz, push MULTI to save, and tap [F] to exit."

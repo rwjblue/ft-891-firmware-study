@@ -1,0 +1,62 @@
+# Operator manual & LCD preview specification for Operating Profiles (profiles).
+
+[preview]
+caption = "[F]+[QMB] opens 4 user-recorded slots (P1:SSB, P2:CW, P3:FT8, P4:USR — all start empty). Turn MULTI to choose, hold MULTI ~1 s to save, tap MULTI to load."
+
+[preview.stock]
+
+[[preview.stock.menuRows]]
+num = "08-09"
+label = "DATA IN SEL"
+val = "REAR"
+selected = true
+
+[[preview.stock.menuRows]]
+num = "08-10"
+label = "DATA PTT SEL"
+val = "RTS"
+
+[preview.patched]
+topLeft = "DATA-U  PROFILES"
+topRight = "[F]+QMB"
+topRightAccent = "cyan"
+freq = "14.074.00"
+banner = "P3:FT8   LD/SV"
+bannerAccent = "cyan"
+subLine = "Hold MULTI ~1s: Save · Tap: Load"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "User-recorded · 4 slots"
+group = "Controls & Shortcuts"
+tips = [
+  "All four slots start EMPTY — the SSB, CW, FT8, and USR labels are just naming hints until you record your own setups.",
+]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "P3:FT8  LD/SV"
+caption = "Hold [F] + tap [QMB] (top-left), turn MULTI to pick P1–P4, hold MULTI to save or tap MULTI to load."
+chord = ["f", "qmb"]
+controls = [
+  { id = "f", action = "hold", label = "1. HOLD" },
+  { id = "qmb", action = "tap", label = "2. OPEN" },
+  { id = "multi", action = "turn", label = "3. PICK/PUSH" },
+]
+
+[[guide.use]]
+keys = "[F] + [QMB] → turn MULTI → tap MULTI"
+text = "Pick any saved slot (LD/SV) and short-tap MULTI to load all stored settings at once (LOADED)."
+
+[[guide.use]]
+keys = "Tap [F] / [QMB] / wait 6 s"
+text = "Cancels the profile picker without changing settings."
+
+[[guide.setup]]
+keys = "Configure radio first"
+text = "Dial in your mode, TX power, audio/PTT routing, VOX, keyer, EQ, and meter settings."
+
+[[guide.setup]]
+keys = "[F] + [QMB] → turn MULTI → hold MULTI (~1 s)"
+text = "Open the profile bar, pick P1:SSB, P2:CW, P3:FT8, or P4:USR, and hold MULTI ~1 s until SAVED appears."

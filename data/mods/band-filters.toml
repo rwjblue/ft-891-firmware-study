@@ -1,0 +1,47 @@
+# Operator manual & LCD preview specification for Per-Band Filter & DSP Memory (band-filters).
+
+[preview]
+caption = "Preserves per-band filters (WDH, SFT, DNR, CW APF) and Clarifier across band hops, VFO swaps, and memory recalls."
+
+[preview.stock]
+topLeft = "CW-U 40→20→40"
+topRight = "RESET"
+freq = "7.032.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "WDH 500 · DNR OFF · APF OFF"
+subAccent = "amber"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "CW-U 40→20→40"
+topRight = "KEPT"
+topRightAccent = "cyan"
+freq = "7.032.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "WDH 400 · DNR 3 · APF ON"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "Always on · No setup"
+group = "Tuning & Filters"
+tips = [
+  "Check XIT and your transmit frequency after recalling a band or swapping VFOs before transmitting.",
+  "Restore stock MAIN firmware before ever entering Service Alignment Mode.",
+]
+
+[guide.panel]
+lcdZone = "filter"
+lcdLabel = "WDH · DNR · APF"
+caption = "Filters, DSP, and Clarifier stay remembered per band and VFO automatically."
+controls = [
+  { id = "band", action = "tap", label = "BAND" },
+  { id = "ab", action = "tap", label = "A/B" },
+]
+
+[[guide.use]]
+keys = "Band / VFO switch"
+text = "Automatically recalls your per-band WDH, SFT, DNR, CW APF, and Clarifier settings instead of resetting them."
