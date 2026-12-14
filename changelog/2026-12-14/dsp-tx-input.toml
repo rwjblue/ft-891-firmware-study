@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can check all 108 synthetic DSP transmit input blocks in Node.js, including second-slot sample order, gain fades and CW dispatch."
+mods = []
