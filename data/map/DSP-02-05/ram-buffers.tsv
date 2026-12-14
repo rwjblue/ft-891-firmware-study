@@ -13,7 +13,7 @@ address	size	kind	name	evidence	source	note
 0x11825c9a	2	ram	dsp_if_ready_bank	cpu	tools/check_dsp_execution.py	INT5 toggles this halfword before publishing staging pointers. New 0 selects the lower RX and TX banks as ready, 1 the higher.
 0x11825c9e	2	ram	dsp_tx_rx_mute_countdown	cpu	tools/check_dsp_execution.py	IF input mute in samples. TX/RX check reloads 480 on TX. The key window independently reloads 480 on low GP0[9] and spends one per zero it writes instead of reading a DMA sample.
 0x11825ca0	512	ram	dsp_edma_tx_dma_buf	cpu	tools/check_dsp_execution.py	Two 256-byte transmit blocks. INT5 writes 32 second words from post-envelope floats, then 32 first words from TX staging or a repeated scope sample.
-0x11825ea0	512	ram	dsp_edma_rx_scratch_buf	cpu	tools/check_dsp_execution.py	Four 128-byte TX blocks: second RX DMA slot unpacked here, two baseband arguments at +128 and +256 (cleared instead for modes 2/3/7/8), third modulator argument at +384.
+0x11825ea0	512	ram	dsp_edma_rx_scratch_buf	cpu	tools/check_dsp_execution.py	Four 128-byte TX blocks: second RX DMA slot unpacked here, two baseband arguments at +128 and +256 (cleared instead for modes 2/3/7/8), third modulator argument at +384. At the supplied mode-5 sample boundary AM reads +128 and writes +384.
 0x118260a0	1024	ram	dsp_edma_rx_dma_buf	stock-binary	docs/dsp.md	McASP0 receive storage with 512-byte spacing. Each descriptor targets only 256 bytes at 0x118260a0 or 0x118262a0.
 0x118264a0	3072	ram	dsp_if_rx_stage_buf	cpu	tools/check_dsp_execution.py	Two 1536-byte RX staging buffers at 0x118264a0 and 0x11826aa0. INT5 checked at all twelve 128-byte block offsets in each supplied bank.
 0x118270a0	3072	ram	dsp_af_work_stage_buf	cpu	tools/check_dsp_execution.py	SSB receive work buffers: 384 direct products at 0x118270a0 and 384 outputs of the fourth section at 0x118276a0.
@@ -35,7 +35,7 @@ address	size	kind	name	evidence	source	note
 0x118301d8	512	ram	dsp_dnr_scratch_buf	stock-binary	docs/dsp.md	128-float DNR auxiliary spectrum buffer updated in dsp_dnr_update.
 0x118303d8	2864	ram	dsp_nb_state_buf	cpu	tools/check_dsp_execution.py	Config at +0, width and depth indices at +2/+4, level cache at +6. Init leaves 20 bytes untouched including +2. A nonzero config miss sets +2 but does not reset +6.
 0x11830f20	72	ram	dsp_nb_biquad_hist	cpu	tools/check_dsp_execution.py	Init and nonzero config misses clear 0x11830f28..0x11830f67, preserving the first eight bytes and preceding coefficients.
-0x11831020	304	ram	dsp_af_biquad_hist_buf	cpu	tools/check_dsp_execution.py	Resampler reset clears the first 144 bytes. Output biquad reset clears five 32-byte histories. TX baseband uses the first of those five (0x118310b0) for four sections.
+0x11831020	304	ram	dsp_af_biquad_hist_buf	cpu	tools/check_dsp_execution.py	Resampler reset clears the first 144 bytes, including the five TX AM history pairs at 0x11831068. Output biquad reset clears five 32-byte histories. TX baseband uses the first of those five (0x118310b0) for four sections.
 0x118311e0	284	ram	dsp_af_fir_tx_delay_buf	cpu	tools/check_dsp_execution.py	71-word TX FIR delay line cleared twice during AF resampler reset. The following four bytes are untouched.
 0x11831300	284	ram	dsp_af_fir_rx_delay_buf	cpu	tools/check_dsp_execution.py	71-word RX FIR delay line cleared twice during AF resampler reset.
 0x1183141c	16	ram	dsp_af_fir_tx_desc	cpu	tools/check_dsp_execution.py	TX FIR descriptor: delay 0x118311e0, coefficients 0x11831150, 71 taps, index zero at reset.
@@ -92,4 +92,4 @@ address	size	kind	name	evidence	source	note
 0x118333b8	24	ram	dsp_rx_demod_am_state	cpu	tools/check_dsp_execution.py	AM init clears 24 bytes in doubleword order +16, +0, +8. The delay halfword is cleared between the last two stores.
 0x118333d0	16	ram	dsp_tx_mod_ssb_state	cpu	tools/check_dsp_execution.py	SSB TX modulator working state. Initializer clears the first eight bytes before the sine phase store and the last eight after it.
 0x11833410	12	ram	dsp_fm_tx_ctcss_state	stock-binary	docs/dsp.md	12-byte FM TX CTCSS subtone generator state used by dsp_fm_tx_ctcss_gen.
-0x11833428	8	ram	dsp_tx_mod_am_dc_blocker_state	cpu	tools/check_dsp_execution.py	AM DC blocker state. Mode 5 setup clears both words after the carrier phase.
+0x11833428	8	ram	dsp_tx_mod_am_dc_blocker_state	cpu	tools/check_dsp_execution.py	TX AM previous input then DC-blocked output, updated once per sample. Mode 5 setup clears both words after the carrier phase.

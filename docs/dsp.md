@@ -1147,7 +1147,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
   6. **TX tone generator** driven by `dsp_reg_tx_tone` (`0x5b`).
 - **CW TX envelope (`dsp_cw_tx_env_init` `0x1180c100`, `dsp_cw_tx_key_down` `0x1180c1d0`, `dsp_cw_tx_key_up` `0x1180c208`, `dsp_cw_tx_wave_shape_update` `0x1180c240`, state `dsp_cw_tx_env_state` `0x11831a80`):** Wire value 1 uses an arithmetic ramp. Values 2/3/4 interpolate the same raised cosine with 2/4/6 subdivisions per interval, not separate attack and decay tables. See the [sample-domain prediction](#cw-envelope-prediction).
 - **TX IF modulator (`dsp_tx_mod_run` `0x11815b94`, reset `dsp_tx_mod_reset` `0x11815b80`, state `dsp_tx_mod_dirty`/`dsp_tx_mod_last_mode` `0x11835ecc`–`0x11835ece`):** [Dispatches on `dsp_reg_tx_mode`](#executing-tx-modulator-dispatch) (`0x51`) to:
-  - **AM** (`dsp_tx_mod_am_init` `0x11814ae8` / `dsp_tx_mod_am_run` `0x11814980`, mode 5)
+  - **[AM](#executing-the-am-transmit-modulator)** (`dsp_tx_mod_am_init` `0x11814ae8` / `dsp_tx_mod_am_run` `0x11814980`, mode 5)
   - **FM** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
   - **[CW carrier](#executing-the-cw-carrier-loop)** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
@@ -1454,6 +1454,63 @@ restore runs separately. No sample is supplied. These finite synthetic
 controls start at the CW entry, not at the dispatcher. They do not
 establish MAIN settings, continuity through keying, physical frequency,
 timing or hardware behavior.
+
+### Executing the AM transmit modulator
+
+**Mode 5 reads 32 floats from X and writes 32 to Z.** The DSP `02-05`
+`cpu` check starts at `dsp_tx_mod_am_run` (`0x11814980`), supplying the
+[dispatcher’s X/Z pair](#executing-tx-modulator-dispatch) in A4/B4 with
+the [INT5 buffer addresses](#executing-the-int5-tx-input-and-fade).
+X (`0x11825f20`) stays intact and Y (`0x11825fa0`) is untouched.
+Only the final filter accesses Z (`0x11826020`). It writes the first
+two results and reads them back, not the incoming contents of Z.
+
+For each input `x`, constants and each arithmetic operation round to
+binary32, in this order:
+
+1. `dsp_dc_blocker_step` (`0x11811a70`) returns
+   `d = (x + 0.999 × previous d) − previous x`. The two words at
+   `0x11833428` become `x, d`.
+2. The [cosine step](#executing-the-shared-nco-steps-and-fast-trigonometry)
+   at `0x118148b0` advances `0x11835ed0` by a rounded π/2 and samples the
+   new phase. From zero, step 4 leaves a full turn, step 5 lands one
+   binary32 value above π/2 rounded to single precision, and step 8
+   leaves 2⁻²¹ radians. Repeating a four-entry carrier table would differ.
+3. The signed envelope is `1 + (6.23 × d)`. The first filter receives
+   `(cosine × envelope) × 0.02`. The [synthetic controls](../tests/dsp/tx-am.test.ts)
+   distinguish subtracting before adding in the DC step, fusing the
+   envelope multiply and add, clamping negative envelopes and scaling
+   before multiplying by the carrier.
+
+**All five calls reach `dsp_biquad_iir_section` (`0x11811aa8`).** With
+entry B15 = `0x11835d08`, the mixed block starts at `0x11835bd0`. The
+first four 32-word sections alternate between that buffer and `0x11835c50`.
+The fifth reads `0x11835bd0` and writes Z. For section `j` from 0 to 4,
+the numerator triple starts at `0x11832af0 + 12j`, the denominator pair
+at `0x11832b30 + 8j` and its own history pair at `0x11831068 + 8j`.
+The second history store follows each return to the caller.
+
+The [probe](../tests/ghidra/C674xProbe.java) runs silence and changing
+signed samples with clear state, then the same changing samples with
+nonzero DC and filter histories and phase 5/8. A silent follow-on keeps
+all three kinds of state. The last two blocks end at 5/8 + 2⁻¹⁸ and
+5/8 + 2⁻¹⁷ radians, respectively. The [model](../tools/dsp_tx_am_model.py)
+checks ordered accesses, call arguments and results, guards and the
+return to `0x11815c60` across 128 DC steps, 128 cosine steps with fast
+cosine and 20 sections. The save, DC and biquad calls run with the
+sample loop. The nested oscillator and fast cosine run on the same state
+in a separate schedule before a return bridge resumes AM. The stock
+register restore also runs separately. No math result is supplied.
+
+The private `tx-am` report starts with the 60-byte numerator record and
+40-byte denominator record, without padding. The Python stock runner
+compares both with the decoded `.cinit` tables and predicts the blocks
+from those tables. The [Node checker](../tools/dsp/tx-am.ts) verifies one
+SHA-256 over the ordered pair before using stock coefficients. It accepts
+only one other pair, five synthetic unit delays for offline tests, and
+counts those blocks separately. This check starts at the AM sample entry,
+not at INT5 or setup. It does not establish the physical sample rate or
+test transmitted audio or RF.
 
 ### Executing TX passband setup and the shared AF resets
 

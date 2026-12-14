@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, CW carrier, FFT helpers, FIR steps, NCO math, gain math, RTS rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT helpers, FIR steps, NCO math, gain math, RTS rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -47,6 +47,7 @@ from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_startup_interrupts_model import check_startup_interrupts
 from tools.dsp_stream_model import check_stream
+from tools.dsp_tx_am_model import check_tx_am
 from tools.dsp_tx_compression_model import check_tx_compression
 from tools.dsp_tx_cw_model import check_tx_cw
 from tools.dsp_tx_eq_model import check_tx_eq
@@ -529,6 +530,7 @@ GROUP_OUTPUTS = {
         "tx-eq",
         "nco-math",
         "tx-cw",
+        "tx-am",
         "gain-math",
         "tx-compression",
     ),
@@ -645,6 +647,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         tx_eq = work / "tx-eq"
         nco_math = work / "nco-math"
         tx_cw = work / "tx-cw"
+        tx_am = work / "tx-am"
         gain_math = work / "gain-math"
         tx_compression = work / "tx-compression"
         apf = work / "apf"
@@ -829,6 +832,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 tx_eq,
                 nco_math,
                 tx_cw,
+                tx_am,
                 gain_math,
                 tx_compression,
                 apf,
@@ -919,6 +923,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_tx_eq(tx_eq.read_bytes(), tables)
             check_nco_math(nco_math.read_bytes())
             check_tx_cw(tx_cw.read_bytes())
+            check_tx_am(tx_am.read_bytes(), tables)
             check_gain_math(gain_math.read_bytes())
             check_tx_compression(tx_compression.read_bytes())
             check_playback(playback.read_bytes())
@@ -1119,6 +1124,9 @@ def main():
         print(
             "DSP 02-05 0x11816470: 24 CW carrier blocks, 18 linked initializations, "
             "768 oscillator steps and 576 fast cosine calls match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11814980: TX AM routing, DC and cosine steps and five sections match (4 blocks)"
         )
         print(
             "DSP 02-05 0x11814cc0/0x118166a0/0x11816100: 88 square roots with linked helpers, "

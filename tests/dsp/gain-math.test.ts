@@ -9,6 +9,7 @@ import {
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
+import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
 
@@ -207,8 +208,9 @@ const nco = { source: "nco-math", bytes: 30708, data: Buffer.concat([...ncoTrial
 const rounding = { source: "rts-rounding", bytes: 57720, data: Buffer.concat([...roundingTrials()]) };
 const cw = { source: "tx-cw", bytes: 138276, data: Buffer.concat([...txCwTrials()]) };
 const compression = { source: "tx-compression", bytes: 66628, data: Buffer.concat([...compressionTrials()]) };
+const am = { source: "tx-am", bytes: 61824, data: syntheticTxAmReport() };
 // Pin the wire order independently of the checker registry.
-const reports = [gain, istp, nco, rounding, cw, compression];
+const reports = [gain, istp, nco, rounding, cw, compression, am];
 type Report = (typeof reports)[number];
 const selections = Array.from({ length: 2 ** reports.length - 1 }, (_, i) =>
   reports.filter((_, slot) => (i + 1) & (1 << slot)));
@@ -227,7 +229,9 @@ test("the restricted DSP checker returns one ordered response for every nonempty
   const registry = reports.map(report => report.source);
   for (const { data, bytes } of reports) assert.equal(data.length, bytes);
   for (const selected of selections) {
-    const checked = selected.map(({ source, bytes }) => ({ source, bytes, counts: {} }));
+    const checked = selected.map(({ source, bytes }) => ({
+      source, bytes, counts: source === "tx-am" ? { syntheticBlocks: 4, stockBlocks: 0 } : {},
+    }));
     assert.deepEqual(await runChecker(batch(selected)), {
       status: 0,
       stdout: JSON.stringify({ version: 1, registry, checked }) + "\n",
