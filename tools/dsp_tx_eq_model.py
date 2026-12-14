@@ -85,12 +85,12 @@ class TxEq:
         width = self.load_float(base + 16)
         angle = f32(f32(freq * f32(math.tau)) * f32(1 / 12000))
         divisor = f32(2 * width * min(1, gain))
-        # Controlled results, not division or sine implementations.
-        ratio, pole, sine = (0.125, 0.375, -0.25) if self.seed else (0.375, 0.25, 0.5)
+        # Controlled results, not division or cosine implementations.
+        ratio, pole, cosine = (0.125, 0.375, -0.25) if self.seed else (0.375, 0.25, 0.5)
         self.events.extend(struct.pack("<Iff", 0x11810FF0, angle, divisor))
         self.events.extend(struct.pack("<Iff", 0x11811004, 1 - ratio, 1 + ratio))
         self.events.extend(struct.pack("<If", 0x1181100C, angle))
-        middle = f32(-sine * (1 + pole))
+        middle = f32(-cosine * (1 + pole))
         change = f32(f32(gain - 1) * (1 - pole) / 2)
         for offset, pair in (
             (56, (1, middle)),

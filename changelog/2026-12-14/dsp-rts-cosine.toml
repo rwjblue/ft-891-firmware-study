@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "The DSP 02-05 map now identifies the helper at 0x11813960 as cosine rather than sine. Direct calls check both signs and the change in range reduction at π."
+mods = []

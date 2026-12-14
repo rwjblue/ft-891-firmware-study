@@ -117,6 +117,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rts-rounding"), rtsRounding(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rts-cosine"), rtsCosine(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var timerInit = compileTimerInit();
             var tick = compileTick();
             var timers = new ByteArrayOutputStream();
@@ -2142,7 +2144,7 @@ public class C674xProbe extends GhidraScript {
         // Only standalone calls need idle advances to retire pending stores.
         var aq = compileLeaf(AQ_A, CHOPPER);
         var db = compileLeaf(DEADBAND, AQ_A);
-        var chopper = compileLeaf(CHOPPER, 0x11813960);
+        var chopper = compileLeaf(CHOPPER, RTS_COSINE);
         var trip = compileLeaf(TRIP, 0x118137a8);
         // One unmodified schedule, including both trips and the final stub.
         // Stop on its return, before issuing the initializer's epilogue.
@@ -3733,6 +3735,91 @@ public class C674xProbe extends GhidraScript {
         return result.toByteArray();
     }
 
+    private static final int RTS_COSINE = 0x11813960, COS_TABLE = 0x118333e0;
+    private static final int COS_RESUME = 0x11813a04, COS_REDUCED = 0x11813ae8;
+
+    private byte[] rtsCosine() throws Exception {
+        // The first schedule can return directly or exit on truncf's B3 edge.
+        // Keep the whole wrapper and splitter, including their return windows.
+        var first = new AddressSet(toAddr(RTS_COSINE), toAddr(COS_RESUME - 1));
+        first.add(toAddr(0x11813a40), toAddr(0x11813a47));
+        first.add(toAddr(0x11813adc), toAddr(0x11813b93));
+        first.add(toAddr(MODFF), toAddr(0x11816fd7));
+        first.add(toAddr(ROUNDF), toAddr(0x11816ef3));
+        first.add(toAddr(TRUNCF), toAddr(0x118173db));
+        var second = new AddressSet(toAddr(COS_RESUME), toAddr(0x11813a3f));
+        second.add(toAddr(0x11813a98), toAddr(0x11813b93));
+        var entry = compileRoutine(RTS_COSINE, first);
+        var resume = compileRoutine(COS_RESUME, second);
+        var magnitudes = new ArrayList<Float>(List.of(0f, .25f, .28125f, .75f, 1.25f, 2f, 2.5f,
+            3.75f, 4f, 5.5f, 5.953125f, 32.25f, 127.5f, 4096.5f));
+        for (int k : new int[]{1, 2, 3, 4, 5, 8}) {
+            float axis = (float)(k * Math.PI / 2);
+            magnitudes.addAll(List.of(Math.nextDown(axis), axis, Math.nextUp(axis)));
+        }
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (float magnitude : magnitudes) {
+                for (float angle : new float[]{magnitude, -magnitude}) {
+                    cosineCall(entry, resume, seed, angle, result);
+                }
+            }
+        }
+        return result.toByteArray();
+    }
+
+    private void cosineCall(C6000PipelineCompiler.Result entry, C6000PipelineCompiler.Result resume,
+            int seed, float angle, ByteArrayOutputStream result) throws Exception {
+        var ram = initialState(seed, new AddressSet());
+        var cpu = new RoundingTrial(ram);
+        initAudioFloat(ram);
+        loadCoefficients(ram, COS_TABLE, 16, 0x1181a980);
+        if (result.size() == 0) result.writeBytes(ram.inspectConcrete(toAddr(COS_TABLE), 16));
+        int sp = seed == 0 ? SP : SP - 256;
+        String[] saved = {"A10", "A11", "A12", "A13", "A14", "A15", "B10", "B11", "B12", "B13"};
+        for (int i = 0; i < saved.length; i++) ram.setInt(cpu.reg(saved[i]), seed ^ (i + 1));
+        ram.setInt(cpu.reg("B15"), sp);
+        ram.setInt(cpu.reg("A4"), Float.floatToRawIntBits(angle));
+        for (int a = sp - 72; a <= sp + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+        for (int a = ERRNO - 4; a <= ERRNO + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        int target = RTS_COSINE;
+        for (var run : List.of(entry, resume)) {
+            boolean split = false;
+            var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 20000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == ROUNDF) throw new IllegalStateException("Unexpected RTS cosine rounding call");
+                // The splitter link labels idle cycles before the call, too.
+                if (pc == MODFF) split = true;
+                if (pc == RTS_COSINE || pc == TRUNCF || pc == MODFF || (split && pc == 0x118173cc) ||
+                        pc == COS_REDUCED) cpu.boundary(pc);
+                if (pc == TRUNCF || pc == COS_REDUCED) {
+                    cpu.events.writeBytes(ram.inspectConcrete(cpu.reg("B10"), 4));
+                    cpu.events.writeBytes(ram.inspectConcrete(cpu.reg(pc == TRUNCF ? "B11" : "B0"), 4));
+                    if (pc == COS_REDUCED) cpu.events.writeBytes(ram.inspectConcrete(cpu.reg("A5"), 4));
+                }
+                cpu.step(frame, library);
+            }
+            if (!frame.isBranch()) throw new IllegalStateException("Incomplete RTS cosine schedule");
+            target = ram.inspectInt(cpu.getLanguage().getProgramCounter().getAddress());
+            cpu.boundary(target);
+            if (target == RETURN) break;
+            if (target != COS_RESUME || !split) throw new IllegalStateException("Bad RTS cosine link");
+        }
+        if (target != RETURN || ram.inspectInt(cpu.reg("B14")) != 0x11835d28) {
+            throw new IllegalStateException("Bad RTS cosine return");
+        }
+        for (int i = 0; i < saved.length; i++) {
+            if (ram.inspectInt(cpu.reg(saved[i])) != (seed ^ (i + 1))) {
+                throw new IllegalStateException("Clobbered RTS cosine register");
+            }
+        }
+        cpu.events.writeTo(result);
+        result.writeBytes(ram.inspectConcrete(toAddr(sp - 72), 80));
+        result.writeBytes(ram.inspectConcrete(toAddr(ERRNO - 4), 12));
+    }
+
     private static final int DIVF = 0x11810660, CLASSIFY_F = 0x118170c0, MPY_HI = 0x11816b80;
     private static final int DIV_PREPARE = 0x11810690, DIV_REFINE = 0x11810970;
     private static final int DIV_ROUND = 0x118109c0, DIV_FINISH = 0x11810a18;
@@ -4998,7 +5085,7 @@ public class C674xProbe extends GhidraScript {
     }
 
     private static final int EQ_INIT = 0x118111c4, EQ_UPDATE = 0x118110b0, EQ_RUN = 0x118112c4;
-    private static final int EQ_COEFF = 0x11810f60, EQ_SIN = 0x11813960;
+    private static final int EQ_COEFF = 0x11810f60;
     private static final int EQ_STATE = 0x11832d60, EQ_COMMAND = 0x118320c4, EQ_GAIN = 0x118327d0;
 
     private C6000PipelineCompiler.Result compileEq(int entry) throws Exception {
@@ -5010,7 +5097,7 @@ public class C674xProbe extends GhidraScript {
             body.add(toAddr(SECTION), toAddr(0x11811be3));
             lookahead.add(toAddr(0x11811398), toAddr(0x118113b3));
         }
-        return compileToRestore(entry, body, caller ? Set.of(EQ_UPDATE) : Set.of(TX_DIV, EQ_SIN), lookahead);
+        return compileToRestore(entry, body, caller ? Set.of(EQ_UPDATE) : Set.of(TX_DIV, RTS_COSINE), lookahead);
     }
 
     private C6000PipelineCompiler.Result compileToRestore(int entry, AddressSet body,
@@ -5083,7 +5170,7 @@ public class C674xProbe extends GhidraScript {
             float top = call == 1 ? 1 - supplied[0] : angle;
             float bottom = call == 1 ? 1 + supplied[0] : 2 * width * Math.min(1f, gain);
             int[] links = {0x11810ff0, 0x11811004, 0x1181100c};
-            if (pc != (call == 2 ? EQ_SIN : TX_DIV) || ram.inspectInt(reg("B3")) != links[call] ||
+            if (pc != (call == 2 ? RTS_COSINE : TX_DIV) || ram.inspectInt(reg("B3")) != links[call] ||
                 ram.inspectInt(reg("A4")) != Float.floatToRawIntBits(top) ||
                 (call != 2 && ram.inspectInt(reg("B4")) != Float.floatToRawIntBits(bottom))) {
                 throw new IllegalStateException("Unexpected EQ math operands");
@@ -5120,7 +5207,7 @@ public class C674xProbe extends GhidraScript {
                     if (++calls != 1 || ram.inspectInt(reg("B15")) != sp - 8 || ram.inspectInt(reg("B3")) != 0x11811188 ||
                         ram.inspectInt(reg("A4")) != base) throw new IllegalStateException("Bad EQ setup frame");
                     executeEq(EQ_COEFF, base);
-                } else if (pc == TX_DIV || pc == EQ_SIN) {
+                } else if (pc == TX_DIV || pc == RTS_COSINE) {
                     if (ram.inspectInt(reg("B15")) != sp - 56) throw new IllegalStateException("Bad EQ math frame");
                     math(base, pc, calls++);
                 } else if (pc == SECTION) {
