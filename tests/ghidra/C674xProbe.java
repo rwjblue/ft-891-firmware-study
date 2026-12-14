@@ -34,6 +34,25 @@ public class C674xProbe extends GhidraScript {
     private static final int RINGS = 0x11833218, THR = 0x01c42000, IER = THR + 4, LSR = THR + 20;
     private static final int SP = 0x11835d20, RETURN = 0x11800000;
 
+    private static final Set<String> VALID_GROUPS = Set.of("core", "rx", "io", "tx");
+
+    private static Set<String> parseGroups(String[] args) {
+        if (args.length <= 41 || args[41].isEmpty() || args[41].equals("all")) {
+            return VALID_GROUPS;
+        }
+        var selected = new java.util.HashSet<String>();
+        for (var part : args[41].split(",")) {
+            if (!VALID_GROUPS.contains(part)) {
+                throw new IllegalArgumentException("Unknown C674xProbe group: " + part);
+            }
+            selected.add(part);
+        }
+        if (selected.isEmpty()) {
+            throw new IllegalArgumentException("Empty C674xProbe group selection");
+        }
+        return selected;
+    }
+
     @Override
     protected void run() throws Exception {
         var args = getScriptArgs();
@@ -42,241 +61,254 @@ public class C674xProbe extends GhidraScript {
             !args[0].equals(currentProgram.getExecutableSHA256())) {
             throw new IllegalStateException("Expected verified DSP 02-05 L2 import");
         }
-        var result = new ByteArrayOutputStream();
+        var groups = parseGroups(args);
         var init = compileInitializer(ENTRY, 0x1180f0fc);
-        result.writeBytes(commandMask(init));
         var rings = compileInitializer(RING_INIT, 0x1180f2e0);
-        for (int seed : new int[]{0, 0x5a5a5a5a}) executeRings(rings, seed, result);
-        var down = compileLeaf(DOWN, UP);
-        var up = compileLeaf(UP, 0x1180c240);
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            executeEdge(down, 0, seed, result);
-            for (int n : new int[]{2, 4, 6}) executeEdge(up, n, seed, result);
-        }
-        // Include the return's complete delay window, not just the shorter
-        // decompiler body. The next function starts at the exclusive end.
-        var change = compileLeaf(0x11802f04, 0x11802fa8);
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            for (int old = 0; old < 10; old++) {
-                for (int mode = 0; mode < 10; mode++) {
-                    if (old != mode) executeModeChange(change, old, mode, seed, result);
-                }
-            }
-        }
-        var pop = compileRoutine(0x1180f3f4, 0x1180f454, false);
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            for (int head = 0; head < 32; head++) executeReceive(pop, head, seed, result);
-        }
-        var push = compileRoutine(0x1180f2e0, 0x1180f3c0, false);
-        var drain = compileRoutine(0x1180f100, 0x1180f194, false);
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            for (int head = 0; head < 32; head++) executeReplies(push, drain, head, seed, result);
-        }
         var restore = compileRoutine(RESTORE, RESTORE + 20, false);
         var task = compileTask();
-        var commands = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            new CommandTrial(seed, task, restore, commands).run(init, rings, seed != 0);
-        }
-        var handler = compileInterrupt();
-        var interrupts = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            var trial = new CommandTrial(seed, task, restore, interrupts);
-            new InterruptTrial(trial, handler).exchange(init, rings, seed != 0);
-        }
-        // Keep startup next to the INT6 result without changing the existing positional outputs.
-        Files.write(Path.of(args[3]).resolveSibling("uart-startup"), uartStartup(rings),
-            java.nio.file.StandardOpenOption.CREATE_NEW);
-        Files.write(Path.of(args[3]).resolveSibling("startup-interrupts"), startupInterrupts(),
-            java.nio.file.StandardOpenOption.CREATE_NEW);
-        var frameTask = compileFrameTask();
-        Files.write(Path.of(args[3]).resolveSibling("rx-frames"), rxFrames(frameTask, restore),
-            java.nio.file.StandardOpenOption.CREATE_NEW);
-        Files.write(Path.of(args[3]).resolveSibling("rx-demod-setup"), rxDemodSetup(frameTask, restore),
-            java.nio.file.StandardOpenOption.CREATE_NEW);
-        Files.write(Path.of(args[3]).resolveSibling("rx-am-envelope"), rxAmEnvelope(restore),
-            java.nio.file.StandardOpenOption.CREATE_NEW);
-        Files.write(Path.of(args[3]).resolveSibling("rx-ssb-quadrature"), rxSsbQuadrature(frameTask, restore),
-            java.nio.file.StandardOpenOption.CREATE_NEW);
-        Files.write(Path.of(args[3]).resolveSibling("rx-fm-phase"), rxFmPhase(),
-            java.nio.file.StandardOpenOption.CREATE_NEW);
-        var timerInit = compileTimerInit();
-        var tick = compileTick();
-        var timers = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            for (boolean early : new boolean[]{false, true}) {
+
+        if (groups.contains("core")) {
+            var result = new ByteArrayOutputStream();
+            result.writeBytes(commandMask(init));
+            for (int seed : new int[]{0, 0x5a5a5a5a}) executeRings(rings, seed, result);
+            var down = compileLeaf(DOWN, UP);
+            var up = compileLeaf(UP, 0x1180c240);
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                executeEdge(down, 0, seed, result);
+                for (int n : new int[]{2, 4, 6}) executeEdge(up, n, seed, result);
+            }
+            // Include the return's complete delay window, not just the shorter
+            // decompiler body. The next function starts at the exclusive end.
+            var change = compileLeaf(0x11802f04, 0x11802fa8);
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (int old = 0; old < 10; old++) {
+                    for (int mode = 0; mode < 10; mode++) {
+                        if (old != mode) executeModeChange(change, old, mode, seed, result);
+                    }
+                }
+            }
+            var pop = compileRoutine(0x1180f3f4, 0x1180f454, false);
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (int head = 0; head < 32; head++) executeReceive(pop, head, seed, result);
+            }
+            var push = compileRoutine(0x1180f2e0, 0x1180f3c0, false);
+            var drain = compileRoutine(0x1180f100, 0x1180f194, false);
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (int head = 0; head < 32; head++) executeReplies(push, drain, head, seed, result);
+            }
+            var commands = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                new CommandTrial(seed, task, restore, commands).run(init, rings, seed != 0);
+            }
+            var handler = compileInterrupt();
+            var interrupts = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                var trial = new CommandTrial(seed, task, restore, interrupts);
+                new InterruptTrial(trial, handler).exchange(init, rings, seed != 0);
+            }
+            // Keep startup next to the INT6 result without changing the existing positional outputs.
+            Files.write(Path.of(args[3]).resolveSibling("uart-startup"), uartStartup(rings),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("startup-interrupts"), startupInterrupts(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            var timerInit = compileTimerInit();
+            var tick = compileTick();
+            var timers = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (boolean early : new boolean[]{false, true}) {
+                    var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+                    runUart(init, trial.state, 1);
+                    runUart(rings, trial.state, 2);
+                    new TimerTrial(trial, timers).run(timerInit, tick, seed, early);
+                }
+            }
+            var smeter = compileMeter(SMETER);
+            var comp = compileMeter(COMP);
+            var meters = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
                 var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
                 runUart(init, trial.state, 1);
                 runUart(rings, trial.state, 2);
-                new TimerTrial(trial, timers).run(timerInit, tick, seed, early);
+                new MeterTrial(trial, smeter, comp, meters).run(seed);
             }
-        }
-        var smeter = compileMeter(SMETER);
-        var comp = compileMeter(COMP);
-        var meters = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
-            runUart(init, trial.state, 1);
-            runUart(rings, trial.state, 2);
-            new MeterTrial(trial, smeter, comp, meters).run(seed);
-        }
-        var spiInit = compileSpiInit();
-        var spi = compileSpi();
-        var samples = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
-            runUart(init, trial.state, 1);
-            runUart(rings, trial.state, 2);
-            new MeterTrial(trial, smeter, comp, samples);
-            new SpiTrial(trial, spi, samples).run(spiInit, seed, Boolean.parseBoolean(args[7]));
-        }
-        var pins = compileLeaf(GPIO_INIT, 0x1181692c);
-        var codec = compileRoutine(CODEC_INIT, new AddressSet(toAddr(DELAY), toAddr(0x11812adf)));
-        var control = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a, -1}) executeCodec(pins, codec, seed, control);
-        var mcaspReset = compileMcaspReset();
-        var int8 = compileMcaspInterrupt();
-        var mcasp = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) executeMcasp(pins, mcaspReset, int8, seed, mcasp);
-        var dmaSetup = compileDma(true);
-        var int5 = compileDma(false);
-        var dma = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0xa5a5a5a5}) executeDma(dmaSetup, int5, seed, dma);
-        var stream = compileStream();
-        var startup = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            executeStream(stream, dmaSetup, restore, seed, new int[]{0, 0}, startup);
-            executeStream(stream, dmaSetup, restore, seed, new int[]{32, -1, -33, -1, 32, 32, 0}, startup);
-        }
-        var input = compileInput();
-        var blocks = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) executeInput(input, seed, blocks);
-        var modResets = new ByteArrayOutputStream();
-        executeModResets(modResets);
-        Files.write(Path.of(args[19]), modResets.toByteArray());
-        var dispatch = new ByteArrayOutputStream();
-        executeModDispatch(dispatch);
-        Files.write(Path.of(args[20]), dispatch.toByteArray());
-        var check = compileDispatch(SWITCH, new AddressSet(toAddr(SWITCH), toAddr(0x11803b97)), RESET_CALLS);
-        var switches = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) executeSwitch(check, input, seed, switches);
-        Files.write(Path.of(args[14]), switches.toByteArray());
-        // Compile before the adjacent output biquad. Priming its packet
-        // first extends the decoder's lookahead beyond the AF epilogue.
-        var afReset = compileAfReset();
-        var delayReset = compileLeaf(DELAY_RESET, 0x118119a0);
-        var biquadReset = compileRoutine(BIQUAD_RESET, DELAY_RESET, false);
-        var passband = compileLeaf(BAND, 0x11813200);
-        var filters = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            executeFilters(passband, delayReset, biquadReset, afReset, restore, seed, filters);
-        }
-        Files.write(Path.of(args[15]), filters.toByteArray());
-        var cascade = compileCascade();
-        var outputs = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) executeCascade(cascade, restore, seed, outputs);
-        Files.write(Path.of(args[17]), outputs.toByteArray());
-        var bandRun = compileBandRun();
-        var live = new ByteArrayOutputStream();
-        executeLiveBand(init, rings, task, passband, bandRun, cascade, restore, live);
-        Files.write(Path.of(args[18]), live.toByteArray());
-        var front = compileBaseband(BASEBAND);
-        var baseband = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            for (int mode = 0; mode < 10; mode++) basebandBlock(front, seed, mode, baseband);
-        }
-        Files.write(Path.of(args[21]), baseband.toByteArray());
-        var txInput = compileTxInput();
-        var txBlocks = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) executeTxInput(txInput, seed, txBlocks);
-        Files.write(Path.of(args[22]), txBlocks.toByteArray());
-        var outputRun = compileAudioOut();
-        var outputRecords = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            for (boolean dropTx : new boolean[]{false, true}) {
-                executeAudioOut(outputRun, init, rings, task, restore, seed, dropTx, outputRecords);
+            var spiInit = compileSpiInit();
+            var spi = compileSpi();
+            var samples = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+                runUart(init, trial.state, 1);
+                runUart(rings, trial.state, 2);
+                new MeterTrial(trial, smeter, comp, samples);
+                new SpiTrial(trial, spi, samples).run(spiInit, seed, Boolean.parseBoolean(args[7]));
             }
-        }
-        Files.write(Path.of(args[23]), outputRecords.toByteArray());
-        var voice = new ByteArrayOutputStream();
-        var erases = new ByteArrayOutputStream();
-        var recordings = new ByteArrayOutputStream();
-        executeVoice(init, rings, task, restore, outputRun, voice, erases, recordings);
-        Files.write(Path.of(args[27]), recordings.toByteArray());
-        var playback = new ByteArrayOutputStream();
-        executePlayback(init, rings, task, restore, playback);
-        Files.write(Path.of(args[28]), playback.toByteArray());
-        Files.write(Path.of(args[26]), erases.toByteArray());
-        Files.write(Path.of(args[24]), voice.toByteArray());
-        var rxResets = new ByteArrayOutputStream();
-        executeRxResets(rxResets);
-        Files.write(Path.of(args[25]), rxResets.toByteArray());
-        var notches = new ByteArrayOutputStream();
-        executeNotches(notches);
-        Files.write(Path.of(args[29]), notches.toByteArray());
-        var epwm = new ByteArrayOutputStream();
-        executeEpwm(epwm);
-        Files.write(Path.of(args[30]), epwm.toByteArray());
-        var epwmOutput = new ByteArrayOutputStream();
-        executeEpwmOutput(epwmOutput);
-        Files.write(Path.of(args[31]), epwmOutput.toByteArray());
-        var epwmTimebase = new ByteArrayOutputStream();
-        executeEpwmTimebase(epwmTimebase);
-        Files.write(Path.of(args[32]), epwmTimebase.toByteArray());
-        var agc = new ByteArrayOutputStream();
-        executeAgc(agc);
-        Files.write(Path.of(args[33]), agc.toByteArray());
-        var txVoice = new ByteArrayOutputStream();
-        executeTxVoice(restore, txVoice);
-        Files.write(Path.of(args[34]), txVoice.toByteArray());
-        var processor = new ByteArrayOutputStream();
-        executeProcessor(processor);
-        Files.write(Path.of(args[35]), processor.toByteArray());
-        var txEq = new ByteArrayOutputStream();
-        executeTxEq(restore, txEq);
-        Files.write(Path.of(args[36]), txEq.toByteArray());
-        var gainMath = new ByteArrayOutputStream();
-        var gain = compileGainMath();
-        executeGainMath(gain, gainMath);
-        Files.write(Path.of(args[37]), gainMath.toByteArray());
-        var compression = new ByteArrayOutputStream();
-        executeCompression(gain, restore, compression);
-        Files.write(Path.of(args[38]), compression.toByteArray());
-        var apf = new ByteArrayOutputStream();
-        executeApf(restore, apf);
-        Files.write(Path.of(args[39]), apf.toByteArray());
-        var trials = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
-        Files.write(Path.of(args[16]), trials.toByteArray());
-        var waveInit = compileWave(true);
-        var wave = compileWave(false);
-        var ramps = new ByteArrayOutputStream();
-        for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            for (int shape : new int[]{0, 5, 998, 999, 1000, 0xffff}) {
-                initWave(waveInit, seed, shape, new AddressSet());
-            }
-            for (int shape = 1; shape <= 4; shape++) {
-                for (int next = 1; next <= 4; next++) {
-                    executeWave(waveInit, wave, restore, down, seed, shape, next, true, ramps);
-                    executeWave(waveInit, wave, restore, up, seed, shape, next, false, ramps);
+            var waveInit = compileWave(true);
+            var wave = compileWave(false);
+            var ramps = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (int shape : new int[]{0, 5, 998, 999, 1000, 0xffff}) {
+                    initWave(waveInit, seed, shape, new AddressSet());
+                }
+                for (int shape = 1; shape <= 4; shape++) {
+                    for (int next = 1; next <= 4; next++) {
+                        executeWave(waveInit, wave, restore, down, seed, shape, next, true, ramps);
+                        executeWave(waveInit, wave, restore, up, seed, shape, next, false, ramps);
+                    }
                 }
             }
+            Files.write(Path.of(args[13]), ramps.toByteArray());
+            Files.write(Path.of(args[6]), samples.toByteArray());
+            Files.write(Path.of(args[5]), meters.toByteArray());
+            Files.write(Path.of(args[4]), timers.toByteArray());
+            Files.write(Path.of(args[3]), interrupts.toByteArray());
+            Files.write(Path.of(args[2]), commands.toByteArray());
+            Files.write(Path.of(args[1]), result.toByteArray());
         }
-        Files.write(Path.of(args[13]), ramps.toByteArray());
-        var softDivision = new ByteArrayOutputStream();
-        executeSoftDivision(softDivision);
-        Files.write(Path.of(args[40]), softDivision.toByteArray());
-        Files.write(Path.of(args[12]), blocks.toByteArray());
-        Files.write(Path.of(args[11]), startup.toByteArray());
-        Files.write(Path.of(args[10]), dma.toByteArray());
-        Files.write(Path.of(args[9]), mcasp.toByteArray());
-        Files.write(Path.of(args[8]), control.toByteArray());
-        Files.write(Path.of(args[6]), samples.toByteArray());
-        Files.write(Path.of(args[5]), meters.toByteArray());
-        Files.write(Path.of(args[4]), timers.toByteArray());
-        Files.write(Path.of(args[3]), interrupts.toByteArray());
-        Files.write(Path.of(args[2]), commands.toByteArray());
-        Files.write(Path.of(args[1]), result.toByteArray());
+
+        if (groups.contains("rx")) {
+            var frameTask = compileFrameTask();
+            Files.write(Path.of(args[3]).resolveSibling("rx-frames"), rxFrames(frameTask, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-demod-setup"), rxDemodSetup(frameTask, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-am-envelope"), rxAmEnvelope(restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-ssb-quadrature"), rxSsbQuadrature(frameTask, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-fm-phase"), rxFmPhase(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            var rxResets = new ByteArrayOutputStream();
+            executeRxResets(rxResets);
+            Files.write(Path.of(args[25]), rxResets.toByteArray());
+            var notches = new ByteArrayOutputStream();
+            executeNotches(notches);
+            Files.write(Path.of(args[29]), notches.toByteArray());
+            var agc = new ByteArrayOutputStream();
+            executeAgc(agc);
+            Files.write(Path.of(args[33]), agc.toByteArray());
+            var apf = new ByteArrayOutputStream();
+            executeApf(restore, apf);
+            Files.write(Path.of(args[39]), apf.toByteArray());
+            var softDivision = new ByteArrayOutputStream();
+            executeSoftDivision(softDivision);
+            Files.write(Path.of(args[40]), softDivision.toByteArray());
+        }
+
+        if (groups.contains("io")) {
+            var pins = compileLeaf(GPIO_INIT, 0x1181692c);
+            var codec = compileRoutine(CODEC_INIT, new AddressSet(toAddr(DELAY), toAddr(0x11812adf)));
+            var control = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a, -1}) executeCodec(pins, codec, seed, control);
+            var mcaspReset = compileMcaspReset();
+            var int8 = compileMcaspInterrupt();
+            var mcasp = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) executeMcasp(pins, mcaspReset, int8, seed, mcasp);
+            var dmaSetup = compileDma(true);
+            var int5 = compileDma(false);
+            var dma = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0xa5a5a5a5}) executeDma(dmaSetup, int5, seed, dma);
+            var stream = compileStream();
+            var startup = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                executeStream(stream, dmaSetup, restore, seed, new int[]{0, 0}, startup);
+                executeStream(stream, dmaSetup, restore, seed, new int[]{32, -1, -33, -1, 32, 32, 0}, startup);
+            }
+            var input = compileInput();
+            var blocks = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) executeInput(input, seed, blocks);
+            var modResets = new ByteArrayOutputStream();
+            executeModResets(modResets);
+            Files.write(Path.of(args[19]), modResets.toByteArray());
+            var dispatch = new ByteArrayOutputStream();
+            executeModDispatch(dispatch);
+            Files.write(Path.of(args[20]), dispatch.toByteArray());
+            var check = compileDispatch(SWITCH, new AddressSet(toAddr(SWITCH), toAddr(0x11803b97)), RESET_CALLS);
+            var switches = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) executeSwitch(check, input, seed, switches);
+            Files.write(Path.of(args[14]), switches.toByteArray());
+            // Compile before the adjacent output biquad. Priming its packet
+            // first extends the decoder's lookahead beyond the AF epilogue.
+            var afReset = compileAfReset();
+            var delayReset = compileLeaf(DELAY_RESET, 0x118119a0);
+            var biquadReset = compileRoutine(BIQUAD_RESET, DELAY_RESET, false);
+            var passband = compileLeaf(BAND, 0x11813200);
+            var filters = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                executeFilters(passband, delayReset, biquadReset, afReset, restore, seed, filters);
+            }
+            Files.write(Path.of(args[15]), filters.toByteArray());
+            var cascade = compileCascade();
+            var outputs = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) executeCascade(cascade, restore, seed, outputs);
+            Files.write(Path.of(args[17]), outputs.toByteArray());
+            var bandRun = compileBandRun();
+            var live = new ByteArrayOutputStream();
+            executeLiveBand(init, rings, task, passband, bandRun, cascade, restore, live);
+            Files.write(Path.of(args[18]), live.toByteArray());
+            var trials = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) executeBandRun(passband, bandRun, seed, trials);
+            Files.write(Path.of(args[16]), trials.toByteArray());
+            Files.write(Path.of(args[12]), blocks.toByteArray());
+            Files.write(Path.of(args[11]), startup.toByteArray());
+            Files.write(Path.of(args[10]), dma.toByteArray());
+            Files.write(Path.of(args[9]), mcasp.toByteArray());
+            Files.write(Path.of(args[8]), control.toByteArray());
+        }
+
+        if (groups.contains("tx")) {
+            var front = compileBaseband(BASEBAND);
+            var baseband = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (int mode = 0; mode < 10; mode++) basebandBlock(front, seed, mode, baseband);
+            }
+            Files.write(Path.of(args[21]), baseband.toByteArray());
+            var txInput = compileTxInput();
+            var txBlocks = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) executeTxInput(txInput, seed, txBlocks);
+            Files.write(Path.of(args[22]), txBlocks.toByteArray());
+            var outputRun = compileAudioOut();
+            var outputRecords = new ByteArrayOutputStream();
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (boolean dropTx : new boolean[]{false, true}) {
+                    executeAudioOut(outputRun, init, rings, task, restore, seed, dropTx, outputRecords);
+                }
+            }
+            Files.write(Path.of(args[23]), outputRecords.toByteArray());
+            var voice = new ByteArrayOutputStream();
+            var erases = new ByteArrayOutputStream();
+            var recordings = new ByteArrayOutputStream();
+            executeVoice(init, rings, task, restore, outputRun, voice, erases, recordings);
+            Files.write(Path.of(args[27]), recordings.toByteArray());
+            var playback = new ByteArrayOutputStream();
+            executePlayback(init, rings, task, restore, playback);
+            Files.write(Path.of(args[28]), playback.toByteArray());
+            Files.write(Path.of(args[26]), erases.toByteArray());
+            Files.write(Path.of(args[24]), voice.toByteArray());
+            var epwm = new ByteArrayOutputStream();
+            executeEpwm(epwm);
+            Files.write(Path.of(args[30]), epwm.toByteArray());
+            var epwmOutput = new ByteArrayOutputStream();
+            executeEpwmOutput(epwmOutput);
+            Files.write(Path.of(args[31]), epwmOutput.toByteArray());
+            var epwmTimebase = new ByteArrayOutputStream();
+            executeEpwmTimebase(epwmTimebase);
+            Files.write(Path.of(args[32]), epwmTimebase.toByteArray());
+            var txVoice = new ByteArrayOutputStream();
+            executeTxVoice(restore, txVoice);
+            Files.write(Path.of(args[34]), txVoice.toByteArray());
+            var processor = new ByteArrayOutputStream();
+            executeProcessor(processor);
+            Files.write(Path.of(args[35]), processor.toByteArray());
+            var txEq = new ByteArrayOutputStream();
+            executeTxEq(restore, txEq);
+            Files.write(Path.of(args[36]), txEq.toByteArray());
+            var gainMath = new ByteArrayOutputStream();
+            var gain = compileGainMath();
+            executeGainMath(gain, gainMath);
+            Files.write(Path.of(args[37]), gainMath.toByteArray());
+            var compression = new ByteArrayOutputStream();
+            executeCompression(gain, restore, compression);
+            Files.write(Path.of(args[38]), compression.toByteArray());
+        }
     }
 
     private C6000PipelineCompiler.Result compileInitializer(int first, int end) throws Exception {
