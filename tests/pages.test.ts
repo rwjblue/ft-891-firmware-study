@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { readDocument } from "./docs.ts";
 
 const repo = join(import.meta.dirname, "..");
-const workflow = readFileSync(join(repo, ".github/workflows/pages.yml"), "utf8");
+const workflowPath = join(repo, ".github/workflows/pages.yml");
+assert(statSync(workflowPath).isFile(), workflowPath);
+const workflow = readDocument(workflowPath);
 
 test("Pages can be dispatched and rebuilds when its inputs change", () => {
   assert.match(workflow, /^  workflow_dispatch:$/m);
@@ -20,6 +23,15 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
     "tools/fetch-web-flasher.ts", "tools/build-web-guides.ts", "tools/sync-web-modules.ts",
     "tools/site-contract.ts", "tools/site-html.ts",
   ]) assert(paths[1].includes(`      - "${path}"\n`), path);
+});
+
+test("the Pages build calls the WASM, flasher and changelog tasks directly", () => {
+  const build = readDocument(join(repo, "site/build.ts"));
+  for (const call of [
+    'run("mise/tasks/build-wasm", ...force)',
+    'run("mise/tasks/fetch-web-flasher", ...force)',
+    'run("mise/tasks/build-changelog-index",',
+  ]) assert(build.includes(call), call);
 });
 
 test("Pages verifies the pin before sparse checkout, then builds and uploads only site/dist", () => {
