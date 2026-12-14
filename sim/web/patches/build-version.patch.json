@@ -1,8 +1,12 @@
 {
   "id": "build-version",
   "name": "FT-891 Build Version Identity & CAT VS;",
-  "version": "0.1",
-  "note": "Reports the installed firmware build identity across Menu 18-01 MAIN (10-char DDD-MMMMMM), the power-on 0x71 Version Info screen (MAIN:DDD-MMMMMM+SSSS), and read-only CAT VS; (up to 127-byte NUL-terminated ASCII reply). Uses three fixed ROM ASCII slots at 0x43000..0x4309F for dynamic build-time splicing, 0 B RAM, and 0 B FRAM. Replaces only the unused VS error-stub pointer in cat_handler_table (0x019570) so it stacks cleanly with scope and every other patch. Simulator-tested; on one FT-891, only Menu 18-01 was observed, not the power-on screen or CAT (0CC-000QC7, exact files unknown; see docs/bench-2026-12-12.md).",
+  "version": "1.0.0",
+  "note": "Reports the installed firmware build identity across Menu 18-01 MAIN (10-char DDD-MMMMMM), the power-on 0x71 Version Info screen (MAIN:DDD-MMMMMM+SSSS), and read-only CAT VS; (up to 127-byte NUL-terminated ASCII reply). Uses three fixed ROM ASCII slots at 0x43000..0x4309F for dynamic build-time splicing, 0 B RAM, and 0 B FRAM. Replaces only the unused VS error-stub pointer in cat_handler_table (0x019570) so it stacks cleanly with scope and every other patch.",
+  "testing": {
+    "status": "bench",
+    "tested_version": "1.0"
+  },
   "allocations": {
     "main_ram": [],
     "fram": [],

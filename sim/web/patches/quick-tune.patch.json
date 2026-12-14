@@ -1,11 +1,16 @@
 {
   "id": "quick-tune",
   "name": "FT-891 One-Button 5 W CW Quick Tune Carrier",
-  "version": "0.1",
-  "note": "Adds a one-button [F]+[A/B] toggle emitting a clean 5 W CW tune carrier from any operating mode (SSB/CW/DATA/AM/FM) with live SWR display (auto-paired SWR+PO with dual-tx-meter), a hard 10-second auto-stop timer, and instant abort on any front-panel key (including BAND/FAST with ft891_bandupdown), VFO dial spin, PTT/MOX/CW/CAT TX, Hi-SWR alarm, or out-of-band frequency. Never modifies FRAM, operating mode, power, or meter settings, and never touches ATAS bias flags or rf_dac_ch10 (0 V DC on SO-239 coax). Requires key-bus; uses 6 B RAM (0xFF9030..0xFF9035) and 0 B FRAM. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "version": "1.0.0",
+  "note": "Adds a one-button [F]+[A/B] toggle emitting a clean 5 W CW tune carrier from any operating mode (SSB/CW/DATA/AM/FM) with live SWR display (auto-paired SWR+PO with dual-tx-meter), a hard 10-second auto-stop timer, and instant abort on any front-panel key (including BAND/FAST with ft891_bandupdown), VFO dial spin, PTT/MOX/CW/CAT TX, Hi-SWR alarm, or out-of-band frequency. Never modifies FRAM, operating mode, power, or meter settings, and never touches ATAS bias flags or rf_dac_ch10 (0 V DC on SO-239 coax). Requires key-bus; uses 6 B RAM (0xFF9030..0xFF9035) and 0 B FRAM.",
   "requires": [
     "key-bus"
   ],
+  "testing": {
+    "status": "bench",
+    "tested_version": "1.0",
+    "note": "Tested on physical FT-891 (2026-12-13); CW tune carrier stayed <= 5 W on an external wattmeter."
+  },
   "allocations": {
     "main_ram": [
       {

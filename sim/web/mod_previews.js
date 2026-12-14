@@ -9,7 +9,7 @@
  */
 
 import { PATCH_BY_ID, canonicalOrderPatchIds, catalogChoices } from "./catalog.js";
-import { operatorEvidence } from "./patch_evidence.js";
+import { patchEvidence } from "./patch_evidence.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -992,9 +992,10 @@ export function buildOperatorCheatSheet(modIds, patchMetas = null) {
   const buckets = new Map(CHEAT_SHEET_GROUPS.map((g) => [g, []]));
   const warnings = [];
   const observations = [];
+  const hasPatchMetas = Boolean(patchMetas && Object.keys(patchMetas).length > 0);
   for (const id of ordered) {
     const mod = PATCH_BY_ID[id];
-    const result = patchMetas ? operatorEvidence(id, patchMetas[id]?.sha256) : mod;
+    const result = hasPatchMetas ? patchEvidence(id, patchMetas[id]?.version) : mod;
     const warning = result.hardwareWarning || (mod.status !== "issue" && mod.hardwareWarning);
     if (warning) warnings.push({ modId: id, modName: mod.shortName, text: warning });
     if (result.radioNote) observations.push({ id, shortName: mod.shortName, radioNote: result.radioNote });
@@ -1126,17 +1127,6 @@ export function formatCheatSheetText(
       lines.push(`  ${entry.key}`);
       lines.push(...wrapHangingLines(`${entry.desc} ${tag}`, "    ", "    "));
     }
-    lines.push("");
-  }
-
-  if (sheet.groups.some((grp) => grp.entries.some((entry) => entry.status === "reported"))) {
-    lines.push(
-      ...wrapHangingLines(
-        'Mods marked "Radio report" were observed on one FT-891 (paired trial 0CC-000QC7; installed file digests unconfirmed).',
-        "Note: ",
-        "      "
-      )
-    );
     lines.push("");
   }
 

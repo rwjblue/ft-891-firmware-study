@@ -2361,7 +2361,7 @@ async function runGuidedDemo(demoId) {
       scheduleHold(s, KEY_IDS.AB, 3200, 120);
     }
     setGuidedNote(
-      overrideNote ?? "Quick Tune simulates a 5 W CW carrier for up to 10 seconds. Tap any key to stop. Stock ignores this shortcut. Do not install Quick Tune on a radio.",
+      overrideNote ?? "Quick Tune keys a 5 W CW tuning carrier for up to 10 seconds with live SWR. Tap any key or turn VFO to stop. Stock ignores this shortcut.",
       "ok"
     );
   } else if (demoId === "atas-tune") {

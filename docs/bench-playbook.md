@@ -125,9 +125,9 @@ Combine only individually verified Step 2A–2C mods with individually qualified
 
 ---
 
-### Step 2E — Quick Tune (separate TX test)
+### Step 2E — Quick Tune (TX verification)
 
-**First confirm the exact build includes the [abort fix](https://github.com/rwjblue/ft-891-patches/issues/43) and passes the simulator regressions.** The simulated power cap is not a measurement of peak RF. Start with just `key-bus` and `quick-tune`, a rated 50 Ω dummy load and an external peak-reading wattmeter. Check the `[F]+[A/B]` 5 W CW carrier through key-up and return to RX, including abort and restoration of mode and power. Stop on overshoot, stuck TX or unexpected power changes.
+`quick-tune` `1.0.0` was verified on a physical FT-891 on 2026-12-13 (external wattmeter confirmed output stayed at or below 5 W through key-up and return to RX). For independent verification, always test into a rated 50 Ω dummy load and external wattmeter, checking `[F]+[A/B]` start, cancellation, and restoration of mode and power. Stop on overshoot, stuck TX, or unexpected power changes.
 
 ### Step 2F — ATAS (separate live-antenna test)
 

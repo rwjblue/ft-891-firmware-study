@@ -8,7 +8,9 @@ entire bundle, and writes deterministic formatted JSON to `sim/web/patches/`.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,10 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WEB_PATCHES_DIR = REPO_ROOT / "sim" / "web" / "patches"
+PATCH_EVIDENCE_PATH = REPO_ROOT / "sim" / "web" / "patch_evidence.js"
+CATALOG_PATH = REPO_ROOT / "sim" / "web" / "catalog.js"
+PATCHER_PATH = REPO_ROOT / "sim" / "web" / "patcher.js"
+MAJOR_MINOR_RE = re.compile(r"^(\d+\.\d+)(?:\.\d+)?$")
 
 BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "atas-tune",
@@ -113,6 +119,120 @@ def format_patch_json(doc: dict) -> str:
     return json.dumps(doc, indent=2) + "\n"
 
 
+def _major_minor(version: str) -> str:
+    match = MAJOR_MINOR_RE.fullmatch(str(version).strip())
+    if not match:
+        raise ValueError(f"invalid patch version {version!r}")
+    return match.group(1)
+
+
+def render_local_evidence_block(patch_docs: dict[str, dict]) -> str:
+    lines = ["const LOCAL_TESTED = ["]
+    for patch_id in sorted(patch_docs):
+        doc = patch_docs[patch_id]
+        mm = _major_minor(doc["version"])
+        testing = doc.get("testing") or {}
+        status = testing.get("status", "untested")
+        note = testing.get("note")
+        if note:
+            lines.append("  {")
+            lines.append(f"    id: {json.dumps(patch_id)},")
+            lines.append(f"    version: {json.dumps(mm)},")
+            lines.append(f"    status: {json.dumps(status)},")
+            lines.append(f"    note: {json.dumps(note)},")
+            lines.append("  },")
+        else:
+            lines.append(
+                f"  {{ id: {json.dumps(patch_id)}, version: {json.dumps(mm)}, status: {json.dumps(status)} }},"
+            )
+    lines.append("];")
+    return "\n".join(lines)
+
+
+def sync_patch_evidence(
+    patch_docs: dict[str, dict],
+    evidence_path: Path = PATCH_EVIDENCE_PATH,
+    *,
+    check_only: bool = False,
+) -> bool:
+    if not evidence_path.is_file():
+        return False
+    text = evidence_path.read_text(encoding="utf-8")
+    start_marker = "// local-evidence:start"
+    end_marker = "// local-evidence:end"
+    if start_marker not in text or end_marker not in text:
+        raise ValueError(f"{evidence_path}: missing local-evidence markers")
+    before, rest = text.split(start_marker, 1)
+    _, after = rest.split(end_marker, 1)
+    rendered = f"{before}{start_marker}\n{render_local_evidence_block(patch_docs)}\n{end_marker}{after}"
+    if rendered == text:
+        return False
+    if not check_only:
+        evidence_path.write_text(rendered, encoding="utf-8")
+    return True
+
+
+def sync_catalog_metadata(
+    patch_docs: dict[str, dict],
+    rendered_jsons: dict[str, str],
+    catalog_path: Path = CATALOG_PATH,
+    *,
+    check_only: bool = False,
+) -> bool:
+    if not catalog_path.is_file():
+        return False
+    text = catalog_path.read_text(encoding="utf-8")
+    updated = text
+    for patch_id, doc in patch_docs.items():
+        version = doc["version"]
+        sha256 = hashlib.sha256(rendered_jsons[patch_id].encode("utf-8")).hexdigest()
+        # Update version and sha256 inside the matching local catalog block.
+        pattern = re.compile(
+            rf'(id:\s*"{re.escape(patch_id)}",\n\s*bitIndex:.*?\n\s*version:\s*")[^"]*(".*?url:\s*"\./patches/{re.escape(patch_id)}\.patch\.json",\n\s*sha256:\s*")[0-9a-f]{{64}}(")',
+            re.DOTALL,
+        )
+        updated, count = pattern.subn(
+            rf"\g<1>{version}\g<2>{sha256}\g<3>", updated, count=1
+        )
+        if count == 0 and f"./patches/{patch_id}.patch.json" in updated:
+            raise ValueError(
+                f"{catalog_path}: could not update version/sha256 for {patch_id}"
+            )
+    if updated == text:
+        return False
+    if not check_only:
+        catalog_path.write_text(updated, encoding="utf-8")
+    return True
+
+
+def sync_patcher_pins(
+    rendered_jsons: dict[str, str],
+    patcher_path: Path = PATCHER_PATH,
+    *,
+    check_only: bool = False,
+) -> bool:
+    if not patcher_path.is_file():
+        return False
+    text = patcher_path.read_text(encoding="utf-8")
+    updated = text
+    for patch_id, const_name in (
+        ("build-version", "BUILD_VERSION_SHA256"),
+        ("panel-relay", "PANEL_RELAY_SHA256"),
+    ):
+        if patch_id not in rendered_jsons:
+            continue
+        sha256 = hashlib.sha256(rendered_jsons[patch_id].encode("utf-8")).hexdigest()
+        pattern = re.compile(rf'(const {const_name} = ")[0-9a-f]{{64}}(";)')
+        updated, count = pattern.subn(rf"\g<1>{sha256}\g<2>", updated, count=1)
+        if count == 0:
+            raise ValueError(f"{patcher_path}: missing {const_name} pin")
+    if updated == text:
+        return False
+    if not check_only:
+        patcher_path.write_text(updated, encoding="utf-8")
+    return True
+
+
 def sync_web_patches(
     patches_dir: Path,
     dest_dir: Path = WEB_PATCHES_DIR,
@@ -128,15 +248,25 @@ def sync_web_patches(
     validate_public_bundle(built)
 
     changed: list[str] = []
+    rendered_jsons: dict[str, str] = {}
     dest_dir.mkdir(parents=True, exist_ok=True)
     for patch_id in patch_ids:
         rendered = format_patch_json(built[patch_id])
+        rendered_jsons[patch_id] = rendered
         target = dest_dir / f"{patch_id}.patch.json"
         current = target.read_text(encoding="utf-8") if target.is_file() else None
         if current != rendered:
             changed.append(patch_id)
             if not check_only:
                 target.write_text(rendered, encoding="utf-8")
+
+    if dest_dir.resolve() == WEB_PATCHES_DIR.resolve():
+        if sync_patch_evidence(built, check_only=check_only):
+            changed.append("patch_evidence.js")
+        if sync_catalog_metadata(built, rendered_jsons, check_only=check_only):
+            changed.append("catalog.js")
+        if sync_patcher_pins(rendered_jsons, check_only=check_only):
+            changed.append("patcher.js")
     return changed
 
 

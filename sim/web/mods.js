@@ -33,7 +33,7 @@ import { groupUpdates, noteText } from "./decoder_changes.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 
 function needsEvidenceBadge(mod) {
-  return Boolean(mod && mod.status !== "bench" && mod.status !== "reported");
+  return Boolean(mod && mod.status !== "bench");
 }
 
 function todayIsoLocal() {

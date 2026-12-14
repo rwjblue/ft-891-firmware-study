@@ -20,7 +20,7 @@ import {
   buildMasterPanelSpec,
   buildOperatorCheatSheet,
 } from "./mod_previews.js";
-import { operatorEvidence } from "./patch_evidence.js";
+import { patchEvidence } from "./patch_evidence.js";
 
 const PAGE_W = 612; // US Letter width (8.5 in @ 72 pt/in)
 const PAGE_H = 792; // US Letter height (11 in @ 72 pt/in)
@@ -475,8 +475,9 @@ export function buildOperatorManualPdf(
   const ordered = canonicalOrderPatchIds(modIds || [], { includeNonSimulatable: true });
   const sheet = buildOperatorCheatSheet(ordered, patchMetas);
   const selectedMods = ordered.map((id) => PATCH_BY_ID[id]).filter(Boolean);
+  const hasPatchMetas = Boolean(patchMetas && Object.keys(patchMetas).length > 0);
   const evidenceFor = (mod) =>
-    patchMetas ? operatorEvidence(mod.id, patchMetas[mod.id]?.sha256) : mod;
+    hasPatchMetas ? patchEvidence(mod.id, patchMetas[mod.id]?.version) : mod;
   const customList = Array.isArray(customPatchNames) ? customPatchNames.filter(Boolean) : [];
   const unknownList = Array.isArray(unknownBits) ? unknownBits.filter((b) => b !== null && b !== undefined) : [];
   const hasCustom = Boolean(customPatchesIncluded || customList.length > 0);

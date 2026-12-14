@@ -8,7 +8,7 @@
  * bundled under ./patches/.
  */
 
-import { operatorEvidence } from "./patch_evidence.js";
+import { patchEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
 export const FLASH_891_REF = "76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a";
@@ -22,6 +22,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "voltmeter",
     bitIndex: 0,
+    version: "1.0",
     addedDate: "2026-09-12",
     name: "Live Supply Voltage",
     shortName: "Voltmeter",
@@ -49,6 +50,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "bandupdown",
     bitIndex: 1,
+    version: "1.1",
     addedDate: "2026-11-24",
     name: "One-Press Band Up / Down",
     shortName: "Band Up/Down",
@@ -76,6 +78,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "quickdial_fine",
     bitIndex: 2,
+    version: "1.4",
     addedDate: "2026-11-16",
     name: "Fine Quick-Dial Steps",
     shortName: "Fine Quick Dial",
@@ -102,6 +105,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "waitdefer",
     bitIndex: 3,
+    version: "1.3",
     addedDate: "2026-11-17",
     name: "Delayed FC-50 WAIT message",
     shortName: "WAIT Defer (opt-in)",
@@ -130,6 +134,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "modekeys",
     bitIndex: 4,
+    version: "1.0",
     addedDate: "2026-11-29",
     name: "Per-Mode Soft Keys",
     shortName: "Per-Mode Soft Keys",
@@ -157,6 +162,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "ifshift_preserve",
     bitIndex: 5,
+    version: "3.1",
     addedDate: "2026-11-27",
     name: "IF-SHIFT / WIDTH Preserve",
     shortName: "IF-SHIFT Preserve",
@@ -185,6 +191,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "scope",
     bitIndex: 6,
+    version: "1.1",
     addedDate: "2026-12-08",
     name: "Live ±24 kHz Panadapter (DSP-FFT)",
     shortName: "DSP-FFT Panadapter",
@@ -215,6 +222,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "key-bus",
     bitIndex: 7,
+    version: "1.0.0",
     addedDate: "2026-12-10",
     name: "[F]-Shift shortcuts",
     shortName: "[F]-Shift Layer",
@@ -236,12 +244,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/key-bus.patch.json",
-      sha256: "fd7bb1a4a6a37c45da12d8768e08f1c485ecd70d87763c18ca46b0c248414d71",
+      sha256: "38002b1b6c005985aaed766ae78042bd45d09bd233b40a3b7b8ab4b1291fc4eb",
     },
   },
   {
     id: "menu-favorites",
     bitIndex: 8,
+    version: "1.0.0",
     addedDate: "2026-12-10",
     name: "3 Programmable Menu Favorites",
     shortName: "Menu Favorites",
@@ -263,12 +272,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/menu-favorites.patch.json",
-      sha256: "bd16bef6ac0d34edc7811b52244eceb018cb5a0b49e2e72b3953a9365f523a98",
+      sha256: "e009d6d4d3521aabc29a550f6b2be0bb042eca942fe50b5bd9255e011c850cff",
     },
   },
   {
     id: "idle-multi",
     bitIndex: 9,
+    version: "0.2.0",
     addedDate: "2026-12-10",
     name: "Programmable MULTI knob",
     shortName: "Idle MULTI",
@@ -290,12 +300,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/idle-multi.patch.json",
-      sha256: "223b4bd434d7225c84cd39fc4f16ac1a6037e77f16b9b918a03b7f2dc2a4ebe1",
+      sha256: "943d40fd24adff128a70e331859945760784760dff5dbf195572c29a03c69efd",
     },
   },
   {
     id: "dual-tx-meter",
     bitIndex: 10,
+    version: "1.0.0",
     addedDate: "2026-12-10",
     name: "Simultaneous Dual TX Meters",
     shortName: "Dual TX Meters",
@@ -317,12 +328,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/dual-tx-meter.patch.json",
-      sha256: "c26f9c1bef8e71dfff993b7b6d104a7c0a1a85fc8db01cc75b0f4dcce976ded7",
+      sha256: "29238494536573057a897eeb2d61ec905726689136f4da789d7dadee62a5dca6",
     },
   },
   {
     id: "band-filters",
     bitIndex: 11,
+    version: "1.0.0",
     addedDate: "2026-12-11",
     name: "Per-Band Filter & DSP Memory",
     shortName: "Per-Band Filters",
@@ -343,12 +355,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/band-filters.patch.json",
-      sha256: "057fd662e90eb6326e093ca67d54d000216fa7c391e80791fb093dd540141da2",
+      sha256: "22c5984110646c9d799b5e8760721b95e483cc6b20d219074a52843d572f1122",
     },
   },
   {
     id: "softkey-pages",
     bitIndex: 12,
+    version: "1.0.0",
     addedDate: "2026-12-10",
     name: "Two-Page [A]/[B]/[C] Soft Keys",
     shortName: "2-Page Soft Keys",
@@ -371,12 +384,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/softkey-pages.patch.json",
-      sha256: "9c0e1260a1ae398b61eec5c75829831c9c96ef7e04d62c257ccb18cca5eeacb5",
+      sha256: "5c594971d0bfbc481301a7276f6eb24fdab521ffd6914013427fdcfa326344e0",
     },
   },
   {
     id: "profiles",
     bitIndex: 13,
+    version: "0.2.0",
     addedDate: "2026-12-11",
     name: "Operating Profiles",
     shortName: "Operating Profiles",
@@ -398,12 +412,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/profiles.patch.json",
-      sha256: "209abd84665ba8c71029cb2de1fefc58c69e191aeeac36eb431dc383605e787f",
+      sha256: "4a87851146781fd57f834c1acc4f24eea149880f86b24152f016b1210fe2ee9c",
     },
   },
   {
     id: "data-wide-default",
     bitIndex: 14,
+    version: "0.1.0",
     addedDate: "2026-12-11",
     name: "DATA Mode 3000 Hz Default Width",
     shortName: "DATA 3 kHz Default",
@@ -424,12 +439,13 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/data-wide-default.patch.json",
-      sha256: "cc31a1bc1333764c45a2356549e58912b9266f42e7fec732473e905b5bef639d",
+      sha256: "52c63a4308f54e7ac01d64fa5e594c0a0d81b7c7ab7b81a7a22d7438b29ea19e",
     },
   },
   {
     id: "quick-tune",
     bitIndex: 15,
+    version: "1.0.0",
     addedDate: "2026-12-11",
     name: "One-Button 5 W CW Quick Tune",
     shortName: "5 W Quick Tune",
@@ -443,21 +459,21 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: [],
     footprint: "Main · 5 W CW carrier · 10 s auto-stop · 0 V DC coax",
-    summary: "Simulator only: [F] + [A/B] sends a 5 W CW tuning carrier with live SWR.",
+    summary: "Hold [F] + tap [A/B] to send a 5 W CW tuning carrier with live SWR.",
     stock: "Tuning a manual tuner requires switching to CW/AM, dropping power, keying, and switching back.",
     solution: "Keys a 5 W CW carrier with SWR display and 10 s auto-stop, then restores your previous mode and power.",
-    gesture: "Simulator only: hold [F] + tap [A/B] to start; press any key or turn VFO to stop.",
-    hardwareWarning: "Simulator only — do not install on a radio until peak RF power is verified on a bench (#43).",
+    gesture: "Hold [F] + tap [A/B] to start; press any key or turn VFO to stop.",
     demoId: "quick-tune",
     source: {
       type: "local",
       url: "./patches/quick-tune.patch.json",
-      sha256: "f751de0d594212f2d48d57eb24db52f2bb9650a31dc404dc5d5ff025818f369b",
+      sha256: "a39e8a327cc1ecf64aa91ecc65620fcd364c2d5b499e2a72b6ed097615066da2",
     },
   },
   {
     id: "atas-tune",
     bitIndex: 16,
+    version: "0.2.0",
     addedDate: "2026-12-11",
     name: "ATAS-120A tuning",
     shortName: "Smart ATAS Tune",
@@ -479,10 +495,10 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/atas-tune.patch.json",
-      sha256: "8e761983271f700e3b5455f5d60265830415984c66e5806da60ab964f7cb6721",
+      sha256: "bdd6344adbdcdac3c485b8dc29e46c1ebfc1dfaec980541f5680b2e6ee60cd7a",
     },
   },
-].map((mod) => ({ ...mod, ...operatorEvidence(mod.id, mod.source.sha256) })));
+].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
   Object.fromEntries(PATCH_CATALOG.map((p) => [p.id, p]))
@@ -530,7 +546,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     name: "Simulator preset (2-page soft keys)",
     shortLabel: "Simulator: two pages",
     badge: "Simulator preset",
-    description: "Switch between two sets of soft keys manually. Includes simulator-only tests and Quick Tune; do not try Quick Tune on a radio.",
+    description: "Switch between two sets of soft keys manually. Includes both radio-tested and simulator-only mods.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -553,7 +569,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     name: "Simulator preset (per-mode soft keys)",
     shortLabel: "Simulator: per mode",
     badge: "Simulator preset",
-    description: "Change soft keys automatically with the operating mode. Includes Quick Tune; do not try Quick Tune on a radio.",
+    description: "Change soft keys automatically with the operating mode. Includes both radio-tested and simulator-only mods.",
     patchIds: [
       "voltmeter",
       "bandupdown",
@@ -589,7 +605,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     name: "Bundled simulator mods",
     shortLabel: "Simulator: bundled mods",
     badge: "Bundled patches",
-    description: "These patch files come with the site. Includes Quick Tune; do not try Quick Tune on a radio.",
+    description: "These patch files come bundled with the site.",
     patchIds: [
       "key-bus",
       "menu-favorites",

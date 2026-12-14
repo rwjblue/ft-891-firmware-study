@@ -1008,8 +1008,6 @@ const BUILD_CODE_NOTE = "Loaded from build code. Compare SHA-256 hashes when mat
 
 const EVIDENCE_GROUPS = [
   ["bench", "Radio tested", "radioTested"],
-  ["partial", "Partial radio tests", "partial"],
-  ["reported", "Radio report (files unconfirmed)", "reported"],
   ["issue", "Known issues", "issues"],
   ["cpu", "Simulator tested", "simTested"],
   ["untested", "Untested", "untested"],
@@ -1521,7 +1519,7 @@ function initFlashUi() {
         if (item.status !== "bench" && item.statusLabel) {
           const badge = document.createElement("span");
           badge.className =
-            ["cpu", "partial", "reported"].includes(item.status)
+            item.status === "cpu"
               ? "flash-badge flash-badge-lab flash-mod-status-pill"
               : "flash-badge flash-badge-untested flash-mod-status-pill";
           badge.textContent = item.statusLabel;
@@ -2161,10 +2159,6 @@ function initFlashUi() {
             ? " Backup is single-pass only."
             : "";
       hintEl.textContent = `Partial ZIP: ${parts.join(" · ")}.${gap}`;
-    }
-    if (hasAnyBoard && state.mode === "patched" && state.selectedIds.has("quick-tune")) {
-      dlBtn.textContent += " — simulator only";
-      hintEl.textContent += ` ${PATCH_BY_ID["quick-tune"].hardwareWarning}`;
     }
   }
 

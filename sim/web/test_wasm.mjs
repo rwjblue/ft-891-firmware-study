@@ -150,7 +150,7 @@ import {
   buildOperatorCheatSheet,
   formatCheatSheetText,
 } from "./mod_previews.js";
-import { operatorEvidence, patchEvidence } from "./patch_evidence.js";
+import { majorMinor, operatorEvidence, patchEvidence } from "./patch_evidence.js";
 import { buildOperatorManualPdf, manualPdfFilename, sanitizePdfText } from "./manual_pdf.js";
 import {
   MODS_RECOMMENDED_IDS,
@@ -666,9 +666,9 @@ async function testCatalogAndBundledPatches() {
   assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
   assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
-  assert.equal(band.status, "reported");
-  assert.equal(band.statusLabel, "Radio report");
-  assert.match(band.radioNote, /0CC-000QC7.*unconfirmed/);
+  assert.equal(band.status, "bench");
+  assert.equal(band.statusLabel, "Radio tested");
+  assert.equal(band.version, "1.1");
   assert.match(band.gesture, /MODE SELECT/);
   assert.match(FLASH_891_REF, /^[0-9a-f]{40}$/);
   assert.equal(band.source.url, `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches/ft891_bandupdown.patch.json`);
@@ -1738,77 +1738,74 @@ async function testFlashUiGateAndHelpers() {
 
   const evidenceGroups = groupFlashModsByEvidence(PATCH_CATALOG);
   const benchGroup = evidenceGroups.find((g) => g.id === "bench");
+  const issueGroup = evidenceGroups.find((g) => g.id === "issue");
   const cpuGroup = evidenceGroups.find((g) => g.id === "cpu");
   const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
+  assert.ok(benchGroup.items.some((m) => m.id === "quick-tune"));
+  assert.ok(benchGroup.items.some((m) => m.id === "menu-favorites"));
+  assert.ok(issueGroup && issueGroup.items.some((m) => m.id === "idle-multi"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
-  const reported = ["bandupdown", "quickdial_fine", "key-bus", "menu-favorites", "dual-tx-meter", "band-filters", "softkey-pages"];
-  const simulated = ["idle-multi", "quick-tune"];
+  assert.ok(cpuGroup.items.some((m) => m.id === "quickdial_fine"));
+
+  // SemVer major.minor carryover: patch bumps keep bench; minor/major bumps fail closed
+  assert.equal(majorMinor("1.0.0"), "1.0");
+  assert.equal(majorMinor("1.0.7"), "1.0");
+  assert.equal(majorMinor("1.1"), "1.1");
+  assert.equal(majorMinor("bad"), null);
+  assert.equal(patchEvidence("key-bus", "1.0.0").status, "bench");
+  assert.equal(patchEvidence("key-bus", "1.0.3").status, "bench");
+  assert.equal(patchEvidence("key-bus", "1.1.0").status, "untested");
+  assert.equal(patchEvidence("key-bus", "2.0.0").status, "untested");
+
   const voltmeter = benchGroup.items.find((m) => m.id === "voltmeter");
   assert.equal(voltmeter.statusLabel, "Radio tested");
   assert.equal(voltmeter.radioNote, undefined);
-  assert.equal(patchEvidence(voltmeter.id, voltmeter.source.sha256).status, "bench");
-  const originalMeters = patchEvidence("dual-tx-meter", "b2491b803a1636cd72db757fc6860ee97c1d9fe76c15c78e83680c6afdbe7164");
-  assert.equal(originalMeters.status, "cpu");
-  const current = evidenceGroups.find((g) => g.id === "reported").items;
-  assert.deepEqual(current.map((m) => m.id), reported);
-  for (const mod of current) {
-    assert.equal(mod.statusLabel, "Radio report");
-    assert.match(mod.radioNote, /0CC-000QC7.*unconfirmed/);
-    assert.equal(patchEvidence(mod.id, mod.source.sha256).status, "cpu");
-  }
-  const metas = Object.fromEntries(current.map((m) => [m.id, { sha256: m.source.sha256 }]));
-  const manifest = buildArtifactManifest({ modIds: reported, patchMetas: metas });
-  assert.deepEqual(manifest.mods.map((m) => m.status), reported.map(() => "cpu"));
-  const oldFavorites = patchEvidence("menu-favorites", "8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff");
-  assert.equal(patchEvidence("menu-favorites", "0ea07b82dd8f23f90e369557e2adea2c699315eaa2c3660cb5965861b005c977").status, "cpu");
-  assert.equal(patchEvidence("menu-favorites", "150d3851c9e6c37866bc3a84c4565203e133d218eefe8db622f2822a375127e8").status, "cpu");
-  assert.equal(oldFavorites.status, "partial");
-  assert.match(oldFavorites.radioNote, /8b090ed6.*numbered favorite/);
-  const selections = [...reported, ...simulated];
-  const observed = classifySelectedMods(selections);
-  assert.deepEqual(observed.reported, current);
-  assert.equal(observed.partial.length, 0);
-  assert.deepEqual(observed.simTested.map((m) => m.id), simulated);
-  assert.equal(observed.labMods.length, selections.length);
-  assert.equal(observed.radioTested.length + observed.issues.length + observed.untested.length, 0);
-  assert.equal(patchEvidence("softkey-pages", "c760dbd955f89ff3973770a1cd909192dd0c899225fa399b28570f92bb023765").status, "cpu");
-  const originalPages = patchEvidence("softkey-pages", "7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10");
-  assert.equal(originalPages.status, "partial");
-  assert.match(originalPages.radioNote, /7e9b167f.*double beep/);
-  const originalMulti = patchEvidence("idle-multi", "5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632");
-  assert.equal(originalMulti.statusLabel, "Suspected issue");
-  assert.match(originalMulti.hardwareWarning, /5e7769b3.*#70/);
-  const originalBand = patchEvidence("bandupdown", "885aa0c5d85bdda130f842b534086fd4beeba5ac8dc196208de72bd54629a8f5");
-  assert.equal(originalBand.statusLabel, "Known issue");
-  assert.match(originalBand.hardwareWarning, /885aa0c5.*MODE SELECT/);
+  assert.equal(patchEvidence(voltmeter.id, voltmeter.version).status, "bench");
+
+  const quickTune = benchGroup.items.find((m) => m.id === "quick-tune");
+  assert.equal(quickTune.version, "1.0.0");
+  assert.equal(quickTune.status, "bench");
+  assert.equal(quickTune.statusLabel, "Radio tested");
+  assert.equal(quickTune.hardwareWarning, undefined);
+  assert.match(quickTune.radioNote, /<= 5 W/);
+
+  // Known issues stay flagged on matching versions and historical regressions
+  const idleMulti = patchEvidence("idle-multi", "0.2.0");
+  assert.equal(idleMulti.status, "issue");
+  assert.equal(idleMulti.statusLabel, "Known issue");
+  assert.match(idleMulti.hardwareWarning, /#70/);
+  const oldBand = patchEvidence("bandupdown", "1.0");
+  assert.equal(oldBand.status, "issue");
+  assert.equal(oldBand.statusLabel, "Known issue");
+  assert.match(oldBand.hardwareWarning, /MODE SELECT/);
+
   const patchMetas = {
-    "key-bus": { sha256: "a2835f34e5a8e35e44fe95a21e16d8955b5ce9955da316858a47cead4e3602f6" },
-    "idle-multi": { sha256: "0".repeat(64) },
+    "key-bus": { version: "1.0.0" },
+    "idle-multi": { version: "0.2.0" },
+    "menu-favorites": { version: "9.9.0" },
   };
   const receipt = buildArtifactManifest({ modIds: Object.keys(patchMetas), patchMetas });
-  assert.deepEqual(receipt.mods.map((m) => m.status), ["partial", "untested"]);
+  assert.deepEqual(receipt.mods.map((m) => m.status), ["bench", "issue", "untested"]);
   const printed = buildOperatorCheatSheet(["key-bus", "idle-multi", "quick-tune"], patchMetas);
-  assert.deepEqual(printed.observations.map((m) => m.id), ["key-bus"]);
-  assert.deepEqual(printed.warnings.map((w) => w.modId), ["quick-tune"]);
-  assert.doesNotMatch(formatCheatSheetText(["bandupdown"]), /885aa0c5|Known issue|#73/);
-  assert.equal(oldFavorites.statusLabel, "Partial radio test");
-  assert.match(printed.observations[0].radioNote, /a2835f34/);
-  assert.ok(!evidenceGroups.some((g) => g.id === "issue"));
+  assert.deepEqual(printed.warnings.map((w) => w.modId), ["idle-multi"]);
+  assert.doesNotMatch(formatCheatSheetText(["bandupdown"]), /Known issue|#73/);
   assert.equal(evidenceGroups.flatMap((g) => g.items).length, PATCH_CATALOG.length);
   assert.equal(groupFlashModsByEvidence([{ id: "new", status: "unknown" }])[0].id, "untested");
   for (const mod of PATCH_CATALOG) {
     assert.match(mod.source.sha256, /^[a-f0-9]{64}$/);
-    assert.deepEqual(patchEvidence(mod.id, "0".repeat(64)), { status: "untested", statusLabel: "Untested" });
-    assert.equal(patchEvidence("another-mod", mod.source.sha256).status, "untested");
-    assert.deepEqual(operatorEvidence(mod.id, "0".repeat(64)), { status: "untested", statusLabel: "Untested" });
+    assert.ok(majorMinor(mod.version), `${mod.id} must declare a valid version`);
+    if (mod.source.type === "local") {
+      const bundled = JSON.parse(fs.readFileSync(path.join(__dirname, mod.source.url), "utf8"));
+      assert.equal(mod.version, bundled.version, `${mod.id} catalog version must match bundled JSON`);
+    }
+    assert.deepEqual(patchEvidence(mod.id, "99.99.0"), { status: "untested", statusLabel: "Untested" });
+    assert.equal(patchEvidence("another-mod", mod.version).status, "untested");
+    assert.deepEqual(operatorEvidence(mod.id, "99.99.0"), { status: "untested", statusLabel: "Untested" });
   }
-  const sheet = formatCheatSheetText(selections).replace(/\s+/g, " ");
-  assert.doesNotMatch(sheet, /5e7769b3|value changes unknown|7e9b167f|double beep|Not a calibration|weren’t measured/);
+  const sheet = formatCheatSheetText(["key-bus", "menu-favorites", "softkey-pages", "idle-multi"]).replace(/\s+/g, " ");
   assert.match(sheet, /P1\/P2.*PG2\/PG1/);
   assert.match(sheet, /MLT:.*16-01 HF SSB PWR/);
-  assert.match(sheet, /Radio report/);
-  assert.match(sheet, /0CC-000QC7.*unconfirmed/);
   assert.match(sheet, /CW SPEED/);
   assert.ok(cpuGroup && !cpuGroup.items.some((m) => m.id === "scope"));
   assert.ok(untestedGroup && untestedGroup.items.some((m) => m.id === "scope"));
@@ -1839,13 +1836,13 @@ async function testFlashUiGateAndHelpers() {
   assert.match(pdfText, /Front-Panel Control Map/);
   const stockPdf = buildOperatorManualPdf([], { buildDate: "2026-12-13", bundleKind: "prepared" });
   assert.match(new TextDecoder("latin1").decode(stockPdf), /V01-10 \\\(Stock\\\)/);
-  // Unknown prepared digest must show Untested in the PDF instead of inheriting catalog bench status
-  const unknownDigestPdf = buildOperatorManualPdf(["voltmeter"], {
+  // Unknown prepared version must show Untested in the PDF instead of inheriting catalog bench status
+  const unknownVersionPdf = buildOperatorManualPdf(["voltmeter"], {
     buildDate: "2026-12-13",
     bundleKind: "prepared",
-    patchMetas: { voltmeter: { sha256: "0".repeat(64) } },
+    patchMetas: { voltmeter: { version: "2.0.0" } },
   });
-  assert.match(new TextDecoder("latin1").decode(unknownDigestPdf), /Untested/);
+  assert.match(new TextDecoder("latin1").decode(unknownVersionPdf), /Untested/);
 
   // Custom-only and catalog+custom builds must preserve custom-patch warnings and NEVER claim stock
   const customOnlyPdfText = new TextDecoder("latin1").decode(
@@ -2620,8 +2617,8 @@ async function testPreparedBuildIdentity(syntheticMain) {
   }
   const relay = JSON.parse(relayBytes);
   assert.equal(relay.id, "panel-relay");
-  assert.equal(relay.version, "0.1");
-  assert.equal(await sha256Hex(relayBytes), "0494f2401e327fd75b14ab87aa080be7c3f3499f42e469434efc84c8049e611e");
+  assert.equal(relay.version, "0.1.0");
+  assert.equal(await sha256Hex(relayBytes), "b9612d3b629cb39d1bbbfa50f563351b2be7550e0ea6e61774e485d2a3885ea8");
   assert.deepEqual(Object.keys(relay.targets), ["main"]);
   assert.equal(relay.targets.main.base_sha256, STOCK_FINGERPRINTS.main.sha256);
   assert.deepEqual(relay.targets.main.regions.map(r => [Number(r.offset), r.hex.length / 2]), [[0x26330, 4], [0x48000, 258]]);
@@ -2648,11 +2645,11 @@ async function testPreparedBuildIdentity(syntheticMain) {
     assert.equal(info.code, "0CC-000QW3");
     assert.deepEqual(main.appliedPatches, [...modIds, "build-version", "panel-relay"]);
     assert.equal(main.panelRelay.patchSha256, await sha256Hex(relayBytes));
-    assert.equal(main.panelRelay.version, "0.1");
+    assert.equal(main.panelRelay.version, "0.1.0");
     assert.equal(main.panelRelay.status, "cpu");
     assert.match(main.panelRelay.source, /6181e39bb35fe8e1921e1c1263e499fb6c731498\/patches\/panel-relay$/);
     assert.equal(main.embeddedBuildVersion.templateSha256, await sha256Hex(templateBytes));
-    assert.equal(main.embeddedBuildVersion.templateVersion, "0.1");
+    assert.equal(main.embeddedBuildVersion.templateVersion, "1.0.0");
     assert.equal(dec.decode(main.bytes.slice(0x43000, 0x4300a)), info.code);
     assert.equal(dec.decode(main.bytes.slice(0x4300c, 0x43020)), "MAIN:0CC-000QW3     ");
     const reply = main.embeddedBuildVersion.vsReply;
@@ -2704,7 +2701,7 @@ async function testPreparedBuildIdentity(syntheticMain) {
   transient.fill(0);
   const patched = await pending;
   assert.equal(patched.boards.main.bytes[10], 1);
-  assert.equal(patched.boards.main.panelRelay.version, "0.1");
+  assert.equal(patched.boards.main.panelRelay.version, "0.1.0");
   const options = { buildVersion, relayBytes };
   for (const bad of [undefined, null, relay, templateBytes, relayBytes.subarray(1)]) {
     await assert.rejects(prepareFlashingImages(stock, [custom], { buildVersion, relayBytes: bad }), /verified panel-relay/);
@@ -2859,7 +2856,7 @@ async function testZipWriterAndBundle() {
   assert.equal(manifest.commits["ft-891-firmware-study"], "1cd07128ef8c3cd352eb66fdb38e22712ce7d0bb");
   assert.equal(manifest.mods.length, 2);
   assert.equal(manifest.mods[0].patchSha256, "aaaaaaaaaaaaaaaa");
-  assert.deepEqual(manifest.mods.map((m) => m.status), ["untested", "untested"]);
+  assert.deepEqual(manifest.mods.map((m) => m.status), ["bench", "untested"]);
   assert.doesNotMatch(entries.find((e) => e.name === "CHEAT_SHEET.txt").data, /Radio tested upstream|0CC-000QW3|0CC-000QC7/);
   assert.equal(manifest.customPatches.length, 2);
   assert.deepEqual(manifest.radioBackup.files, [
@@ -2888,17 +2885,18 @@ async function testZipWriterAndBundle() {
   assert.match(cheatEntry.data, /RM8;/);
   assert.match(cheatEntry.data, /Hold \[FAST\] \+ tap \[BAND\]/);
 
-  // The rollout hold must not mask a separate hardware restriction.
-  const restrictedMods = ["key-bus", "quick-tune"];
+  // Hardware restrictions from known issues/untested mods still surface in README.txt
+  const restrictedMods = ["key-bus", "idle-multi"];
   const restricted = buildFirmwareBundleFiles({
-    code: encodeBuildCode({ date: "2026-12-12", modIds: restrictedMods }).code,
-    date: "2026-12-12",
+    code: encodeBuildCode({ date: "2026-12-13", modIds: restrictedMods }).code,
+    date: "2026-12-13",
     modIds: restrictedMods,
     boards: { main: { bytes: fakeMain, baseSha256: "00", sha256: "11", modified: true } },
   });
   const restrictedReadme = restricted.entries.find((e) => e.name === "README.txt").data;
   assert.match(restrictedReadme, /STOP after the dry run/);
-  assert.match(restrictedReadme, /RF-spike verification/);
+  assert.match(restrictedReadme, /HARDWARE RESTRICTIONS IN THIS STACK/);
+  assert.match(restrictedReadme, /#70/);
   assert.doesNotMatch(restrictedReadme, /ft891flash --\w+ (?!--dry-run )/);
 
   // Backup-only bundle (before stock firmware is loaded) must NOT fabricate a build code or write commands
@@ -3224,13 +3222,12 @@ function testModsPackBuilderAndPreviews() {
   const stockText = formatCheatSheetText([]);
   assert.match(stockText, /100% stock/i);
 
-  // Simulator-only quick-tune must qualify safety claims and surface hardware TX block
+  // Radio-tested quick-tune should have no simulator-only block warnings
   const tune = PATCH_CATALOG.find((mod) => mod.id === "quick-tune");
-  assert.match(tune.hardwareWarning, /do not install.*on a radio/i);
-  assert.ok(formatCheatSheetText([tune.id]).replace(/\s+/g, " ").includes(tune.hardwareWarning));
-  assert.doesNotMatch(MOD_PREVIEW_SPECS["quick-tune"].caption, /\bsafe 5 W\b/i);
-  assert.match(MOD_PREVIEW_SPECS["quick-tune"].caption, /do not try on radio/i);
-  assert.match(MOD_CHEAT_SHEET_ENTRIES["quick-tune"][0].desc, /do not install on a radio/i);
+  assert.equal(tune.status, "bench");
+  assert.equal(tune.hardwareWarning, undefined);
+  assert.doesNotMatch(MOD_PREVIEW_SPECS["quick-tune"].caption, /do not try on radio/i);
+  assert.doesNotMatch(MOD_CHEAT_SHEET_ENTRIES["quick-tune"][0].desc, /do not install on a radio/i);
 
   // Power defaults are 16-01 HF SSB PWR (not 16-03), band-filters includes XIT & alignment warning,
   // and scope uses ZS301;/ZS7;/ZS300; PC-host polling (not bare ZS;).

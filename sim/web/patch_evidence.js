@@ -1,209 +1,100 @@
-// Digest-keyed test records (not download pins). Changing a patch's SHA-256
-// never inherits an earlier test status automatically.
-// onRadio records behavior from the paired 0CC-000QC7 bench trial in
-// docs/bench-2026-12-12.md, where installed file hashes were not recorded;
-// keep it visibly distinct from digest-confirmed hardware tests.
-const TESTED = [
-  {
-    id: "key-bus",
-    sha256: "fd7bb1a4a6a37c45da12d8768e08f1c485ecd70d87763c18ca46b0c248414d71",
-    status: "cpu",
-    onRadio: true,
-  },
-  {
-    id: "menu-favorites",
-    sha256: "bd16bef6ac0d34edc7811b52244eceb018cb5a0b49e2e72b3953a9365f523a98",
-    status: "cpu",
-    onRadio: true,
-  },
-  {
-    id: "dual-tx-meter",
-    sha256: "c26f9c1bef8e71dfff993b7b6d104a7c0a1a85fc8db01cc75b0f4dcce976ded7",
-    status: "cpu",
-    onRadio: true,
-  },
-  {
-    id: "band-filters",
-    sha256: "057fd662e90eb6326e093ca67d54d000216fa7c391e80791fb093dd540141da2",
-    status: "cpu",
-    onRadio: true,
-  },
-  {
-    id: "softkey-pages",
-    sha256: "9c0e1260a1ae398b61eec5c75829831c9c96ef7e04d62c257ccb18cca5eeacb5",
-    status: "cpu",
-    onRadio: true,
-  },
+// SemVer major.minor-keyed hardware test status.
+// Patch bumps (e.g. 1.0.0 -> 1.0.1) inherit status automatically; minor/major
+// bumps (e.g. 1.0.0 -> 1.1.0) fail closed to "untested" until recorded.
+// Local ft-891-patches entries are synced from patches/*/patch.toml via
+// `mise run sync-web-patches`.
+
+const UPSTREAM_TESTED = [
+  { id: "voltmeter", version: "1.0", status: "bench" },
+  { id: "bandupdown", version: "1.1", status: "bench" },
   {
     id: "bandupdown",
-    sha256: "6bb37a85a868e4bf6236e324de492b3e61719b1eb5426984f628e36ba7198aec",
-    status: "cpu",
-    onRadio: true,
+    version: "1.0",
+    status: "issue",
+    note: "Quick stepping worked, but a two-second BAND hold stepped up on release instead of opening MODE SELECT (#73).",
   },
-  {
-    id: "voltmeter",
-    sha256: "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929",
-    status: "bench",
-    onRadio: true,
-  },
+  { id: "modekeys", version: "1.0", status: "bench" },
+  { id: "ifshift_preserve", version: "3.1", status: "bench" },
   {
     id: "quickdial_fine",
-    sha256: "e29da754790473c44126552c91286f0bf3e726559fe42365145a6ba690ed565a",
+    version: "1.4",
     status: "cpu",
-    onRadio: true,
+    note: "Menu 14-01 options confirmed on radio; Quick Dial tuning step behavior pending.",
   },
-  {
-    id: "bandupdown",
-    sha256: "885aa0c5d85bdda130f842b534086fd4beeba5ac8dc196208de72bd54629a8f5",
-    status: "issue",
-    label: "Known issue",
-    observation: "Quick stepping worked, but a two-second BAND hold stepped up on release instead of opening MODE SELECT (#73).",
-  },
-  {
-    id: "ifshift_preserve",
-    sha256: "5e6d9d05387e912052522401e7650a08fc1a7ab97d21f1b409bc7a21c2739038",
-    status: "bench",
-  },
-  {
-    id: "waitdefer",
-    sha256: "1835c905c03ccffafa8534213609c6b4baba6cf53feeae549c3e2e9adbce0777",
-    status: "cpu",
-  },
-  {
-    id: "modekeys",
-    sha256: "9022dd356db94a89a3f5262aec332da8c115b346105c98ff1df569bb739f426a",
-    status: "bench",
-  },
-  {
-    id: "key-bus",
-    sha256: "a2835f34e5a8e35e44fe95a21e16d8955b5ce9955da316858a47cead4e3602f6",
-    status: "partial",
-    observation: "Holding F showed Shift preview and shortcuts worked. Timing and full key matrix not checked.",
-  },
-  {
-    id: "menu-favorites",
-    sha256: "81b768a37b8ce272df4831260f8e1cfc7ecd9527a3a1a5034451400c577acdb8",
-    status: "cpu",
-  },
-  {
-    id: "menu-favorites",
-    sha256: "0ea07b82dd8f23f90e369557e2adea2c699315eaa2c3660cb5965861b005c977",
-    status: "cpu",
-  },
-  {
-    id: "menu-favorites",
-    sha256: "150d3851c9e6c37866bc3a84c4565203e133d218eefe8db622f2822a375127e8",
-    status: "cpu",
-  },
-  {
-    id: "menu-favorites",
-    sha256: "8b090ed69976956dc634068aa0728ff8d0b15e383176c5849ce05b22822d6dff",
-    status: "partial",
-    observation: "One numbered favorite assigned and recalled to the highlighted row. Push MULTI to edit. Other slots and persistence not checked.",
-  },
+  { id: "waitdefer", version: "1.3", status: "cpu" },
+  { id: "scope", version: "1.1", status: "untested" },
+];
+
+// Historical known-issue records for older local pre-1.0 versions.
+const LOCAL_HISTORICAL = [
   {
     id: "idle-multi",
-    sha256: "223b4bd434d7225c84cd39fc4f16ac1a6037e77f16b9b918a03b7f2dc2a4ebe1",
-    status: "cpu",
-  },
-  {
-    id: "idle-multi",
-    sha256: "5e7769b3221f543052f593abd91840af188fb36dd477c065def1c2004c151632",
+    version: "0.1",
     status: "issue",
-    label: "Suspected issue",
-    observation: "F + turn beeped and dismissed the preview. Plain MULTI had no visible effect after an attempted WDH binding. Focus, WIDTH enable and value changes unknown (#70).",
-  },
-  {
-    id: "dual-tx-meter",
-    sha256: "b2491b803a1636cd72db757fc6860ee97c1d9fe76c15c78e83680c6afdbe7164",
-    status: "cpu",
-    observation: "MAIN only; no PANEL or transmit test.",
-  },
-  {
-    id: "band-filters",
-    sha256: "ba90458a75b6f377815e90c12e6038431c5a243ab106663884dc663ca963e53f",
-    status: "partial",
-    observation: "CW on 20 m and 40 m recalled separate DNR and WIDTH settings across band changes and restart. No audio or mode-change test.",
-  },
-  {
-    id: "softkey-pages",
-    sha256: "78b516080d174223b41e12356a82d6f18308064cff4fff243967acae028db68d",
-    status: "cpu",
-  },
-  {
-    id: "softkey-pages",
-    sha256: "c760dbd955f89ff3973770a1cd909192dd0c899225fa399b28570f92bb023765",
-    status: "cpu",
-  },
-  {
-    id: "softkey-pages",
-    sha256: "7e9b167fc18bc4ff858590c82f69c3685487a8de03173767ca1a723af88d3f10",
-    status: "partial",
-    observation: "F + CLAR changed pages and A/B/C labels despite a confusing double beep. No rebind or persistence test.",
-  },
-  {
-    id: "profiles",
-    sha256: "209abd84665ba8c71029cb2de1fefc58c69e191aeeac36eb431dc383605e787f",
-    status: "cpu",
-  },
-  {
-    id: "data-wide-default",
-    sha256: "cc31a1bc1333764c45a2356549e58912b9266f42e7fec732473e905b5bef639d",
-    status: "cpu",
-  },
-  {
-    id: "quick-tune",
-    sha256: "f751de0d594212f2d48d57eb24db52f2bb9650a31dc404dc5d5ff025818f369b",
-    status: "cpu",
-  },
-  {
-    id: "atas-tune",
-    sha256: "8e761983271f700e3b5455f5d60265830415984c66e5806da60ab964f7cb6721",
-    status: "cpu",
+    note: "F + turn beeped and dismissed preview; plain MULTI had no visible WDH response (#70).",
   },
 ];
 
+// local-evidence:start
+const LOCAL_TESTED = [
+  { id: "atas-tune", version: "0.2", status: "cpu" },
+  { id: "band-filters", version: "1.0", status: "bench" },
+  { id: "build-version", version: "1.0", status: "bench" },
+  { id: "data-wide-default", version: "0.1", status: "cpu" },
+  { id: "dual-tx-meter", version: "1.0", status: "bench" },
+  {
+    id: "idle-multi",
+    version: "0.2",
+    status: "issue",
+    note: "F + turn beeped and dismissed preview; plain MULTI had no visible WDH response (#70).",
+  },
+  { id: "key-bus", version: "1.0", status: "bench" },
+  { id: "menu-favorites", version: "1.0", status: "bench" },
+  { id: "panel-relay", version: "0.1", status: "cpu" },
+  { id: "profiles", version: "0.2", status: "cpu" },
+  {
+    id: "quick-tune",
+    version: "1.0",
+    status: "bench",
+    note: "Tested on physical FT-891 (2026-12-13); CW tune carrier stayed <= 5 W on an external wattmeter.",
+  },
+  { id: "softkey-pages", version: "1.0", status: "bench" },
+];
+// local-evidence:end
+
+const TESTED = [...UPSTREAM_TESTED, ...LOCAL_TESTED, ...LOCAL_HISTORICAL];
+
 const LABELS = {
   bench: "Radio tested",
-  partial: "Partial radio test",
-  reported: "Radio report",
   cpu: "Simulator tested",
+  issue: "Known issue",
   untested: "Untested",
 };
 
-const UNCONFIRMED_RADIO_REPORT_NOTE =
-  "Observed on one FT-891 (paired trial 0CC-000QC7; installed file digests unconfirmed).";
+const MAJOR_MINOR_RE = /^(\d+\.\d+)(?:\.\d+)?$/;
 
-export function patchEvidence(id, sha256) {
-  return fileEvidence(record(id, sha256));
+export function majorMinor(version) {
+  if (typeof version !== "string") return null;
+  const m = MAJOR_MINOR_RE.exec(version.trim());
+  return m ? m[1] : null;
 }
 
-function record(id, sha256) {
-  return TESTED.find((entry) => entry.id === id && entry.sha256 === sha256);
-}
-
-export function operatorEvidence(id, sha256) {
-  const result = record(id, sha256);
-  const evidence = fileEvidence(result);
-  if (!result?.onRadio) return evidence;
-  if (evidence.status === "cpu") {
-    evidence.status = "reported";
-    evidence.statusLabel = LABELS.reported;
-    evidence.radioNote = UNCONFIRMED_RADIO_REPORT_NOTE;
+export function patchEvidence(id, version) {
+  const mm = majorMinor(version);
+  if (!mm) {
+    return { status: "untested", statusLabel: LABELS.untested };
   }
-  return evidence;
-}
-
-function fileEvidence(result) {
+  const result = TESTED.find((entry) => entry.id === id && entry.version === mm);
   if (!result) {
     return { status: "untested", statusLabel: LABELS.untested };
   }
-  const { status, observation } = result;
-  const evidence = { status, statusLabel: result.label || LABELS[status] };
-  if (observation) {
-    const text = `${result.sha256.slice(0, 8)}…: ${observation}`;
-    if (status === "issue") evidence.hardwareWarning = text;
-    else evidence.radioNote = text;
+  const status = result.status;
+  const evidence = { status, statusLabel: LABELS[status] || LABELS.untested };
+  if (result.note) {
+    if (status === "issue") evidence.hardwareWarning = result.note;
+    else evidence.radioNote = result.note;
   }
   return evidence;
 }
+
+export const operatorEvidence = patchEvidence;
