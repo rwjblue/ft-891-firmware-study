@@ -29,6 +29,7 @@ from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
 from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_demod_model import check_rx_demod_setup
+from tools.dsp_rx_fm_model import check_rx_fm
 from tools.dsp_rx_frame_model import check_rx_frames
 from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_rx_ssb_model import check_rx_ssb
@@ -472,6 +473,7 @@ def check(image, *, full_spi=False):
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
         rx_ssb = work / "rx-ssb-quadrature"
+        rx_fm = work / "rx-fm-phase"
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -594,6 +596,7 @@ def check(image, *, full_spi=False):
             rx_demod_setup,
             rx_am,
             rx_ssb,
+            rx_fm,
             timers,
             meters,
             spi,
@@ -652,6 +655,7 @@ def check(image, *, full_spi=False):
         check_rx_frames(rx_frames.read_bytes())
         check_rx_demod_setup(rx_demod_setup.read_bytes())
         check_rx_am(rx_am.read_bytes())
+        check_rx_fm(rx_fm.read_bytes())
         check_timers(timers.read_bytes())
         check_meters(meters.read_bytes())
         check_spi(spi.read_bytes(), full=full_spi)
@@ -735,6 +739,10 @@ def main():
     print(
         "DSP 02-05 0x11815784: 52 SSB-path blocks and 208 linked biquads match "
         "(4 phases, 2 seeds, paired slot 0x52 values)"
+    )
+    print(
+        "DSP 02-05 0x11814620/0x11810488: 120 isolated and 68 linked phase calls match "
+        "(24 four-pair FM windows, supplied I/Q, 2 seeds)"
     )
     print(
         "DSP 02-05 0x11814258/0x11814200: 2 linked and 1 isolated PLL setup, 12 delay returns match (supplied status)"

@@ -98,6 +98,8 @@ public class C674xProbe extends GhidraScript {
             java.nio.file.StandardOpenOption.CREATE_NEW);
         Files.write(Path.of(args[3]).resolveSibling("rx-ssb-quadrature"), rxSsbQuadrature(frameTask, restore),
             java.nio.file.StandardOpenOption.CREATE_NEW);
+        Files.write(Path.of(args[3]).resolveSibling("rx-fm-phase"), rxFmPhase(),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
         var timerInit = compileTimerInit();
         var tick = compileTick();
         var timers = new ByteArrayOutputStream();
@@ -6086,6 +6088,142 @@ public class C674xProbe extends GhidraScript {
                     trial.samples(run, restore);
                     trial.snapshot();
                     trial.events.writeTo(result);
+                }
+            }
+        }
+        return result.toByteArray();
+    }
+
+    private static final int FM_ATAN2 = 0x11814620, FM_REDUCED = 0x11814708, FM_LINK = 0x11810490;
+    private static final int FM_WINDOW = 0x11810410, FM_STOP = 0x11810500, FM_STACK = SP - 160;
+    private static final int FM_HISTORY = 0x11835e24, FM_WORK = 0x118270a0;
+    private static final int[][] FM_RAM = {{FM_STACK, 128}, {FM_HISTORY - 4, 24}, {FM_WORK + 12, 24}};
+
+    private class FmTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+
+        FmTrial(int seed) {
+            this(seed, initialState(seed, new AddressSet()));
+        }
+
+        FmTrial(int seed, BytesPcodeExecutorState ram) {
+            super(ram);
+            this.ram = ram;
+            initAudioFloat(ram);
+            for (int a = ERRNO - 4; a <= ERRNO + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+        }
+
+        void boundary(int pc, String... registers) {
+            for (int i = 0; i < 4; i++) events.write(pc >>> (8 * i));
+            events.write(0);
+            for (String name : registers) {
+                events.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+            }
+        }
+
+        void window(int seed, float scale, float[] pairs) {
+            for (var area : FM_RAM) {
+                for (int a = area[0]; a < area[0] + area[1]; a += 4) ram.setInt(toAddr(a), seed ^ a);
+            }
+            ram.setInt(currentProgram.getRegister("B15").getAddress(), FM_STACK);
+            ram.setInt(currentProgram.getRegister("A0").getAddress(), FM_WORK);
+            ram.setInt(currentProgram.getRegister("A11").getAddress(), 4);
+            ram.setInt(toAddr(FM_STACK + 80), 8);
+            float[] history = {pairs[0], pairs[1], scale, pairs[2]};
+            for (int i = 0; i < 4; i++) {
+                ram.setInt(toAddr(FM_HISTORY + 4 * i), Float.floatToRawIntBits(history[i]));
+                ram.setInt(toAddr(FM_STACK + 8 + 4 * i), Float.floatToRawIntBits(pairs[3 + 2 * i]));
+                ram.setInt(toAddr(FM_STACK + 24 + 4 * i), Float.floatToRawIntBits(pairs[4 + 2 * i]));
+            }
+        }
+
+        void execute(C6000PipelineCompiler.Result run, boolean isolated, ByteArrayOutputStream result) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            boolean called = false, stopped = false;
+            int delay = 0;
+            for (int i = 0; !frame.isFinished() && i < 200000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == FM_LINK) {
+                    // The continuation also labels the five idle cycles before the call.
+                    if (called) {
+                        boundary(pc, "B3", "B15", "A4");
+                        called = false;
+                    } else delay++;
+                } else if (pc == FM_ATAN2) {
+                    if (called || delay != (isolated ? 0 : 5)) throw new IllegalStateException("Bad FM phase call");
+                    delay = 0;
+                    called = true;
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                } else if (pc == FM_REDUCED) {
+                    boundary(pc, "B3", "B15", "A4", "B0");
+                } else if (pc == FM_STOP) {
+                    boundary(pc, "B15", "B14", "A10", "B10", "A11", "B11", "A0", "B0");
+                    stopped = true;
+                    break; // No outer-loop issue, including the temporary graph closer.
+                }
+                step(frame, library);
+            }
+            if (delay != 0 || called != isolated || stopped == isolated) {
+                throw new IllegalStateException("Missing FM boundary");
+            }
+            if (isolated) {
+                if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN) {
+                    throw new IllegalStateException("Missing phase return");
+                }
+                boundary(RETURN, "B3", "B15", "A4");
+            } else {
+                for (var area : FM_RAM) events.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+            }
+            events.writeBytes(ram.inspectConcrete(toAddr(ERRNO - 4), 12));
+            events.writeTo(result);
+        }
+    }
+
+    private byte[] rxFmPhase() throws Exception {
+        var math = new AddressSet(toAddr(FM_ATAN2), toAddr(0x118146bf));
+        math.add(toAddr(FM_REDUCED), toAddr(0x118147db));
+        var isolated = compileRoutine(FM_ATAN2, math);
+        var body = math.union(new AddressSet(toAddr(FM_WINDOW), toAddr(FM_STOP + 3)));
+        var memory = currentProgram.getMemory();
+        var stop = toAddr(FM_STOP);
+        int saved = memory.getInt(stop);
+        C6000PipelineCompiler.Result linked;
+        try {
+            memory.setInt(stop, (5 << 13) | 0x120);
+            linked = compileRoutine(FM_WINDOW, body);
+        } finally {
+            memory.setInt(stop, saved);
+        }
+        float cut = 1f / 256, below = Math.nextDown(1f);
+        float[][] magnitudes = {{0, 0}, {0, 1}, {1, 0}, {cut, 1}, {1, cut}, {.5f, 1}, {1, .5f},
+            {.75f, 1}, {1, 1}, {below, 1}, {1, below}, {.731f, .821f}, {.821f, .731f}, {.5f, .75f}, {cut, 9f / 16}};
+        // Previous I/Q and held phase, then four synthetic pairs after filtering.
+        float[][] windows = {
+            {1, 0, .5f, cut, -1, 1, 0, 0, 0, 1, 0},
+            {1, 0, .5f, -cut, 1, 1, 0, 0, 0, 1, 0},
+            {1, 0, .5f, 1, 0, 0, 1, 0, -1, -1, 0},
+            {1, 0, .5f, 0, 0, 0, 0, 1, 0, 1, 0},
+            {1, 0, .5f, -.5f, -1, 0, 1, -1, 0, .5f, 1},
+            {.5f, -.5f, -.25f, .5f, .5f, 1, .5f, .5f, 0, -.5f, 1}
+        };
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (float[] pair : magnitudes) {
+                for (float y : new float[]{pair[0], -pair[0]}) {
+                    for (float x : new float[]{pair[1], -pair[1]}) {
+                        var trial = new FmTrial(seed);
+                        trial.ram.setInt(currentProgram.getRegister("A4").getAddress(), Float.floatToRawIntBits(y));
+                        trial.ram.setInt(currentProgram.getRegister("B4").getAddress(), Float.floatToRawIntBits(x));
+                        trial.execute(isolated, true, result);
+                    }
+                }
+            }
+            for (float scale : new float[]{2.4f, 4.8f}) {
+                for (float[] pairs : windows) {
+                    var trial = new FmTrial(seed);
+                    trial.window(seed, scale, pairs);
+                    trial.execute(linked, false, result);
                 }
             }
         }

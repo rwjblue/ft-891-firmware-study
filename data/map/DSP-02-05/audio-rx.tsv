@@ -33,7 +33,7 @@ address	size	kind	name	evidence	source	note
 0x1180fca4		code	dsp_ctcss_detect	stock-binary	docs/dsp.md	FFT-based 50-tone EIA CTCSS decoder updating dsp_reg_ctcss_status (0x11832052, slot 0x23).
 0x1180ffa0		code	dsp_ctcss_tap_run	stock-binary	docs/dsp.md	Sub-audible low-pass decimation and 1024-sample buffer collector feeding dsp_ctcss_detect (gated by dsp_reg_ctcss_tone 0x44).
 0x118101a0		code	dsp_rx_demod_fm_init	cpu	tools/check_dsp_execution.py	Clears 208 history bytes and the delay halfword. Reads the 0x43 halfword and stores a binary32 scale before clearing the last eight doublewords.
-0x11810270		code	dsp_rx_demod_fm_run	stock-binary	docs/dsp.md	FM quadrature I/Q low-pass filter and arctangent phase discriminator demodulator.
+0x11810270		code	dsp_rx_demod_fm_run	cpu	tools/check_dsp_execution.py	Inner loop only (0x11810410 to before 0x11810500). Four supplied I/Q pairs update history and produce scaled phase words. Holds phase when both atan2f operands vanish. No input filters run.
 0x11810510		code	dsp_fm_af_process	stock-binary	docs/dsp.md	FM baseband post-demodulator running dsp_ctcss_tap_run and FM de-emphasis / 300 Hz HPF biquad stages.
 0x11810cf8		code	dsp_rx_lcut_init	stock-binary	docs/dsp.md	Zeroes the 0x60-byte RX Low-Cut filter struct at 0x118330a8 and sets cached sentinels to 999.
 0x11810d38		code	dsp_rx_lcut_run	stock-binary	docs/dsp.md	Top-level RX Low-Cut filter runner called by dsp_af_filter_chain_run.

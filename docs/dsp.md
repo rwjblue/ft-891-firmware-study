@@ -1033,7 +1033,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - `dsp_nb_run` (`0x11808860` → `dsp_nb_update` `0x11808308` + `dsp_nb_process` `0x11808500`; init `dsp_nb_init` `0x11808a34` / `dsp_nb_history_init` `0x11808ba0`): IF impulse noise blanker.
    - `dsp_rx_if_filter_run` (`0x118037ec` → `dsp_rx_if_filter_apply` `0x118032d8` → `dsp_rx_if_filter_biquad_cascade` `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
-   - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the FM quadrature I/Q + `atan2` phase discriminator (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
+   - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the [FM phase discriminator](#executing-the-fm-phase-discriminator) (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
      1. **CW zero-beat FFT** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`, busy flag `dsp_cw_zerobeat_busy` `0x11835e0a`): runs in CW-L (`2`) and CW-U (`7`), comparing peak audio tone against `dsp_reg_cw_pitch` (`0x42`) and updating `dsp_reg_a2_status` (`0x11832050`, polled by MAIN via `0xa2`).
      2. **FM baseband & CTCSS** (`dsp_fm_af_process` `0x11810510` → `dsp_ctcss_tap_run` `0x1180ffa0` → `dsp_ctcss_detect` `0x1180fca4`): runs in FM (`6`), decimating 1024 sub-audible samples for FFT-based 50-tone EIA CTCSS detection (`dsp_reg_ctcss_tone` `0x44` → `dsp_reg_ctcss_status` `0x11832052`, slot `0x23`) and applying FM de-emphasis / 300 Hz HPF biquads.
@@ -1943,6 +1943,70 @@ B3 target. Two isolated restores also use independently poisoned registers
 and guarded frames. Five delay cycles per call are not new entries. No
 extra idle advances or substituted math calls are used. This is not a
 continuous run from setup through the AF chain, or a timing or audio test.
+
+### Executing the FM phase discriminator
+
+**The FM caller passes the dot product as `y`, not `x`.** In the DSP
+02-05 `cpu` window inside `dsp_rx_demod_fm_run` (`0x11810270`), let
+`(p, q)` be the previous I/Q at `0x11835e24` and `0x11835e28`. For the
+next pair `(I, Q)`, the call at `0x11810488` reaches `c6xabi_atan2f`
+(`0x11814620`) with these binary32 operands:
+
+| Register | Argument | Value (round products before combining) |
+| --- | --- | --- |
+| A4 | `y` | `p × I + q × Q` |
+| B4 | `x` | `q × I − p × Q` |
+
+For example, starting from `(1, 0)`, feed `(1/256, −1)` then `(1, 0)`.
+Both calls have `y = 1/256`; `x` goes from +1 to −1, moving the angle
+from near zero to near **+π**. Negating the first pair gives `y = −1/256`
+and reverses the order: near **−π**, then near zero.
+The [synthetic vectors](../tests/dsp/fm-phase.json) check all four
+combinations. The [Node test](../tests/dsp/fm-phase.test.ts) bounds the
+small angle by consecutive alternating sums and reflects it for negative
+x. The [Python tests](../tests/test_dsp_rx_fm.py) check the same words
+against the model, including the call arguments and linked returns.
+
+The caller updates **both** history words on every pair. If both operands
+are zero, it skips the call and stores the held phase unchanged. Otherwise
+A4 returns to `0x11810490` via B3. The caller subtracts the binary64
+constant `1.57079632675` from the widened result, then rounds to binary32
+at `0x11835e30`. This leaves about `4.38e-8` after a return of binary32
+π/2, not zero. There is no rewrap in this window: a return
+near −π gives a held value near −3π/2. Each output is that held value
+times the supplied [setup scale](#executing-rx-demodulator-setup) at
+`0x11835e2c` (2.4 or 4.8), rounded to binary32.
+
+**The helper is not interchangeable with host `atan2`.** In the finite
+controls, either sign of zero `y` returns **+0**, even for negative `x`.
+With zero `x` and nonzero `y`, it returns π/2 with the sign of `y`. Only
+zero `x` writes `errno` (`0x1182cfdc`): 1 at the origin, 0 otherwise.
+The origin reaches the helper only in the isolated tests.
+
+For nonzero inputs the [model](../tools/dsp_rx_fm_model.py) checks the
+signed ratio and branch flag at `0x11814708`. When `|y| > |x|` the ratio
+is based on `x/y`; the helper subtracts an odd polynomial from signed
+π/2. Otherwise it uses `y/x` and adds signed π only for negative `x`.
+The model keeps eight fraction bits in the reciprocal estimate and applies
+two corrections, multiplying by the numerator before the second. For
+`(y, x) = (1/256, 9/16)` the ratio is one binary32 word below rounded
+`1/144`. The polynomial uses the helper's eight coefficients and rounded
+partial sums. At `(1/2, 1)` the result is one word **above** correctly
+rounded `atan(1/2)`. The checks use exact words, not a tolerance.
+
+**Boundary:** The [probe](../tests/ghidra/C674xProbe.java) runs 120
+isolated calls (15 magnitude pairs, four sign choices, two register
+seeds) and 24 four-pair windows (six histories/input sequences, both
+scales and both seeds). The latter begin at `0x11810410` with separate
+supplied I and Q arrays at B15 + 8 and + 24, supplied history, scale,
+stack and output base/index. They execute **68 stock calls and 28 holds**
+in the caller's schedule and stop before `0x11810500`, without issuing
+the temporary graph closer. Ordered accesses, links, arguments, results,
+terminal pointers and guarded RAM match exactly. The tested operands
+are signed zeros or binary32 magnitudes from 1/256 to 1. This is not a
+general IEEE or accuracy guarantee. The input filters, outer loop and
+following AF stages do not run here. No continuous receive, deviation,
+audio quality or hardware result follows.
 
 ### Executing SSB receive quadrature
 
