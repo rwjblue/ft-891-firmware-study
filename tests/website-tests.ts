@@ -33,6 +33,7 @@ const rootOnly = [
   "docs-commands.test.ts",
   "docs-links.test.ts",
   "dsp/codec.test.ts",
+  "dsp/dma.test.ts",
   "study-linkers.test.ts",
   "dsp/agc.test.ts",
   "dsp/mcasp.test.ts",
