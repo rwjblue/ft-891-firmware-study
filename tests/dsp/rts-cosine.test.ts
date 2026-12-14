@@ -2,13 +2,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { checkRtsCosine, cosineTrials, rtsCosine } from "../../tools/dsp/rts-cosine.ts";
+import { syntheticCosineCoefficients as coefficients, syntheticCosineTable as table } from "./rts-cosine-fixtures.ts";
 
-// Start with the degree-11 sine series in units of 1/11!. For the correction
-// after r³, replace -z^4 by -6z³ + 13z² - 12z + 4 (same value and slope at 1, 2).
 const f = Math.fround;
-const coefficients = [f(104 / 39916800), f(-7907 / 39916800), f(332628 / 39916800), f(-6652796 / 39916800)] as const;
-const table = Buffer.alloc(16);
-coefficients.forEach((c, i) => table.writeFloatLE(c, 4 * i));
 const trials = [...cosineTrials(table)];
 const report = Buffer.concat([table, ...trials]);
 const pi = f(Math.PI);

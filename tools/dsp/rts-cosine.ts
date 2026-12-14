@@ -7,10 +7,15 @@ const COSINE = 0x11813960, RESUME = 0x11813a04, REDUCED = 0x11813ae8, TABLE = 0x
 const TRUNCF = 0x118173c0, MODFF = 0x11816f80, TRUNC_LINK = 0x118173cc;
 const RETURN = 0x11800000, STACK = 0x11835d20, ERRNO = 0x1182cfdc, STORE = 0x80000000;
 const f = Math.fround, PI = f(Math.PI);
-const magnitudes = [0, 0.25, 0.28125, 0.75, 1.25, 2, 2.5, 3.75, 4, 5.5, 5.953125, 32.25, 127.5, 4096.5];
-for (const k of [1, 2, 3, 4, 5, 8]) {
-  for (const delta of [-1, 0, 1]) magnitudes.push(value(bits(k * Math.PI / 2) + delta));
+function axisNeighbors(quarterTurns: readonly number[]): number[] {
+  return quarterTurns.flatMap(k => [-1, 0, 1].map(delta => value(bits(k * Math.PI / 2) + delta)));
 }
+
+const magnitudes = [0, 0.25, 0.28125, 0.75, 1.25, 2, 2.5, 3.75, 4, 5.5, 5.953125, 32.25, 127.5, 4096.5,
+  ...axisNeighbors([1, 2, 3, 4, 5, 8])];
+// Two zeros with opposite slopes, and two half-turn folds: at the nearest
+// binary32 value to 6π and one step above the nearest value to 1303π.
+const foldMagnitudes = axisNeighbors([9, 12, 2606, 2607]);
 
 // Only the private .cinit fingerprint and one synthetic table are accepted.
 // For the latter, reduce the degree-11 sine series modulo (z-1)^2 (z-2)^2
@@ -49,7 +54,7 @@ function access(address: number, ...data: number[]): Buffer {
   return Buffer.concat([words(address), Buffer.of(4 * data.length), words(...data)]);
 }
 
-export function* cosineTrials(table: Buffer): Generator<Buffer> {
+function* cosineTrialsForMagnitudes(table: Buffer, inputs: readonly number[]): Generator<Buffer> {
   if (table.length !== 16) throw new Error("expected four RTS cosine coefficients");
   const coefficients: Coefficients = [table.readFloatLE(), table.readFloatLE(4), table.readFloatLE(8), table.readFloatLE(12)];
   // Only the middle pair is reported as eight separate byte accesses.
@@ -63,7 +68,7 @@ export function* cosineTrials(table: Buffer): Generator<Buffer> {
       [sp - 24, seed ^ 7, seed ^ 8], [sp - 32, seed ^ 5, seed ^ 6], [sp - 40, seed ^ 3, seed ^ 4],
       [sp - 48, RETURN],
     ];
-    for (const x of magnitudes) {
+    for (const x of inputs) {
       for (const angle of [x, -x]) {
         const [halfTurns, n, r, sample] = rtsCosine(angle, coefficients);
         const events = [boundary(COSINE, RETURN, sp, bits(angle))];
@@ -99,14 +104,22 @@ export function* cosineTrials(table: Buffer): Generator<Buffer> {
   }
 }
 
-export function checkRtsCosine(bytes: Uint8Array): Record<string, number> {
+export function cosineTrials(table: Buffer): Generator<Buffer> {
+  return cosineTrialsForMagnitudes(table, magnitudes);
+}
+
+export function cosineFoldTrials(table: Buffer): Generator<Buffer> {
+  return cosineTrialsForMagnitudes(table, foldMagnitudes);
+}
+
+function checkCosineReport(bytes: Uint8Array, inputs: readonly number[]): Record<string, number> {
   const table = Buffer.from(bytes.subarray(0, 16));
   const offline = table.equals(synthetic);
   if (!offline && createHash("sha256").update(table).digest("hex") !== STOCK_SHA256) {
     throw new Error("unexpected RTS cosine coefficients");
   }
   let offset = table.length, trial = 0;
-  for (const expected of cosineTrials(table)) {
+  for (const expected of cosineTrialsForMagnitudes(table, inputs)) {
     const end = offset + expected.length;
     if (!expected.equals(bytes.subarray(offset, end))) throw new Error(`RTS cosine trial ${trial} mismatch`);
     offset = end;
@@ -114,4 +127,12 @@ export function checkRtsCosine(bytes: Uint8Array): Record<string, number> {
   }
   if (offset !== bytes.length) throw new Error("unexpected trailing RTS cosine data");
   return offline ? { syntheticCalls: trial, stockCalls: 0 } : { syntheticCalls: 0, stockCalls: trial };
+}
+
+export function checkRtsCosine(bytes: Uint8Array): Record<string, number> {
+  return checkCosineReport(bytes, magnitudes);
+}
+
+export function checkRtsCosineFolds(bytes: Uint8Array): Record<string, number> {
+  return checkCosineReport(bytes, foldMagnitudes);
 }
