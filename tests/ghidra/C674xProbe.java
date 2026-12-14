@@ -253,6 +253,8 @@ public class C674xProbe extends GhidraScript {
                 executeFilters(passband, delayReset, biquadReset, afReset, restore, seed, filters);
             }
             Files.write(Path.of(args[15]), filters.toByteArray());
+            Files.write(Path.of(args[15]).resolveSibling("af-cut-init"), afCutInit(afReset, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[15]).resolveSibling("fir-steps"), firSteps(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var cascade = compileCascade();
@@ -4055,7 +4057,7 @@ public class C674xProbe extends GhidraScript {
     }
 
     private void executeAfReset(C6000PipelineCompiler.Result reset, C6000PipelineCompiler.Result restore,
-            BytesPcodeExecutorState state, InputCpu cpu) throws Exception {
+            BytesPcodeExecutorState state, InputCpu cpu, int target, int sp) throws Exception {
         var library = PcodeUseropLibrary.<byte[]>nil();
         var frame = cpu.begin(Arrays.asList(reset.code()), library.getSymbols(cpu.getLanguage()));
         int inits = 0, clears = 0, idle = 0;
@@ -4072,7 +4074,7 @@ public class C674xProbe extends GhidraScript {
                     state.inspectInt(currentProgram.getRegister("A3").getAddress()) != 0x1181190c) {
                     throw new IllegalStateException("Unexpected AF reset path");
                 }
-                runRoutine(restore, state, cpu, 0);
+                runRoutine(restore, state, cpu, 0, target, sp);
                 return;
             }
             cpu.step(frame, library);
@@ -4113,7 +4115,7 @@ public class C674xProbe extends GhidraScript {
                     var before = state.inspectConcrete(cache, 32);
                     runRoutine(delay, state, cpu, 0);
                     runRoutine(biquad, state, cpu, 0);
-                    executeAfReset(reset, restore, state, cpu);
+                    executeAfReset(reset, restore, state, cpu, RETURN, SP);
                     if (!Arrays.equals(before, state.inspectConcrete(cache, 32))) {
                         throw new IllegalStateException("AF reset changed passband state");
                     }
@@ -4121,6 +4123,90 @@ public class C674xProbe extends GhidraScript {
                 cpu.events.writeTo(result);
             }
         }
+    }
+
+    // Half-open windows include both sides of each clear, the internal gaps and the stack frame.
+    private static final int[][] AF_INIT_WINDOWS = {{0x1182a898, 0x1182b0a8}, {0x11831018, 0x11831608},
+        {0x11832220, 0x11832238}, {0x11835e90, 0x11835ec0}, {SP - 72, SP + 8}};
+    private static final int[][] CUT_INIT_WINDOWS = {{0x118330a0, 0x11833170}, {SP - 12, SP + 8}};
+
+    private class AfInitTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final int[][] windows;
+
+        AfInitTrial(BytesPcodeExecutorState ram, int seed, int[][] windows) {
+            super(ram);
+            this.ram = ram;
+            this.windows = windows;
+            for (var window : windows) {
+                byte[] data = new byte[window[1] - window[0]];
+                for (int i = 0; i < data.length; i++) data[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), data.length, false, data);
+            }
+        }
+
+        void boundary(int pc) {
+            for (int i = 0; i < 4; i++) events.write(pc >>> (8 * i));
+            events.write(0);
+            for (var name : pc == MEMSET ? List.of("B3", "B15", "A4", "B4", "A6") : List.of("B3", "B15")) {
+                events.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+            }
+        }
+
+        void run(C6000PipelineCompiler.Result caller, int link, C6000PipelineCompiler.Result reset,
+                C6000PipelineCompiler.Result restore, ByteArrayOutputStream result) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(caller.code()), library.getSymbols(getLanguage()));
+            var before = savedRegisters(ram);
+            int idle = 0;
+            boolean called = false, resumed = false;
+            events.reset();
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = caller.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == link && !called) {
+                    idle++;
+                } else if (pc == (reset == null ? MEMSET : AF_RESET)) {
+                    if (idle != 5 || called) throw new IllegalStateException("Unexpected AF init call");
+                    called = true;
+                    boundary(pc);
+                    // The cut schedules include memset. For the nested CALLP, execute the real
+                    // resampler on live state before the caller's synthetic B3 return edge.
+                    if (reset != null) executeAfReset(reset, restore, ram, this, link, SP - 16);
+                } else if (pc == link) {
+                    if (resumed) throw new IllegalStateException("Repeated AF init continuation");
+                    resumed = true;
+                    boundary(pc);
+                }
+                step(frame, library);
+            }
+            var after = savedRegisters(ram);
+            if (!resumed || !frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                ram.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
+                !Arrays.equals(before, 10, 16, after, 10, 16) || !Arrays.equals(before, 42, 48, after, 42, 48)) {
+                throw new IllegalStateException("Bad AF init return or changed A10-A15/B10-B15");
+            }
+            events.writeTo(result);
+            for (var window : windows) result.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+        }
+    }
+
+    private byte[] afCutInit(C6000PipelineCompiler.Result reset, C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(0x118119a0), toAddr(0x11811a6f));
+        var chain = compileDispatch(0x118119a0, body, Set.of(AF_RESET));
+        var high = compileInitializer(0x11811588, 0x118115c8);
+        var low = compileInitializer(0x11810cf8, 0x11810d38);
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            // Isolated entries, not contiguous execution from main. Repeat on the returned state.
+            var af = new AfInitTrial(initialState(seed, new AddressSet()), seed, AF_INIT_WINDOWS);
+            for (int pass = 0; pass < 2; pass++) af.run(chain, 0x11811a28, reset, restore, result);
+            for (var cut : List.of(high, low)) {
+                var trial = new AfInitTrial(initialState(seed, new AddressSet()), seed, CUT_INIT_WINDOWS);
+                int link = cut == high ? 0x118115a8 : 0x11810d18;
+                for (int pass = 0; pass < 2; pass++) trial.run(cut, link, null, null, result);
+            }
+        }
+        return result.toByteArray();
     }
 
     private static final int BAND_RUN = 0x118132cc, APPLY = 0x11813200;

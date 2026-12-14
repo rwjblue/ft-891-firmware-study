@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT helpers, FIR steps, NCO math, gain math, RTS rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
+from tools.dsp_af_cut_init_model import check_af_cut_init
 from tools.dsp_agc_model import check_agc
 from tools.dsp_apf_model import check_apf
 from tools.dsp_audio_model import check_input, check_switch
@@ -509,6 +510,7 @@ GROUP_OUTPUTS = {
         "blocks",
         "switches",
         "filters",
+        "af-cut-init",
         "fir-steps",
         "runs",
         "cascades",
@@ -624,6 +626,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         fft = work / "fft"
         switches = work / "switches"
         filters = work / "filters"
+        af_cut_init = work / "af-cut-init"
         fir_steps = work / "fir-steps"
         runs = work / "runs"
         cascades = work / "cascades"
@@ -810,6 +813,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 fft,
                 switches,
                 filters,
+                af_cut_init,
                 fir_steps,
                 runs,
                 cascades,
@@ -909,6 +913,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_input(blocks.read_bytes())
             check_switch(switches.read_bytes())
             check_filters(filters.read_bytes())
+            check_af_cut_init(af_cut_init.read_bytes())
             check_fir_steps(fir_steps.read_bytes(), tables)
             check_runs(runs.read_bytes())
             check_cascades(cascades.read_bytes(), tables)
@@ -1174,6 +1179,10 @@ def main():
     if "io" in selected:
         print(
             "DSP 02-05 0x11813164: TX passband setup and three AF resets match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x118119a0/0x11811588/0x11810cf8: boot AF chain and RX high/low cut "
+            "initializers match (12 isolated calls, 2 seeds)"
         )
         print(
             "DSP 02-05 0x11814b50/0x11814c10/0x11816a00: stride-two and full FIR steps, "

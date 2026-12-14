@@ -83,10 +83,10 @@ address	size	kind	name	evidence	source	note
 0x11835e8c	4	ram	dsp_tx_mod_cw_nco_phase	cpu	tools/check_dsp_execution.py	CW oscillator phase accumulator. Setup clears it before writing the cached shift. The next unchanged block continues from the previous phase (B14 + 0x164).
 0x11835e90	4	ram	dsp_cw_zerobeat_in_ptr	stock-binary	docs/dsp.md	Input sample buffer pointer used by dsp_cw_zerobeat_fft_run (B14 + 0x168).
 0x11835e94	4	ram	dsp_cw_zerobeat_fft_ptr	stock-binary	docs/dsp.md	FFT working buffer pointer used by dsp_cw_zerobeat_fft_run (B14 + 0x16c).
-0x11835e98	2	ram	dsp_af_delay_ring_mode	cpu	tools/check_dsp_execution.py	Delay reset clears this mode latch after count and read index. Static: latches dsp_reg_tx_tone (B14 + 0x170).
+0x11835e98	2	ram	dsp_af_delay_ring_mode	cpu	tools/check_dsp_execution.py	Boot AF init clears this mode latch first after the ring. Delay reset clears it after count and read index. Static: latches dsp_reg_tx_tone (B14 + 0x170).
 0x11835e9a	2	ram	dsp_af_delay_ring_wr_idx	cpu	tools/check_dsp_execution.py	Last halfword cleared by delay reset. Static: write index into 0x1182a8a0 in dsp_tx_baseband_run (B14 + 0x172).
 0x11835e9c	2	ram	dsp_af_delay_ring_rd_idx	cpu	tools/check_dsp_execution.py	Delay reset clears this after count. Static: read index into 0x1182a8a0 in dsp_af_filter_chain_run (B14 + 0x174).
-0x11835e9e	2	ram	dsp_af_delay_ring_count	cpu	tools/check_dsp_execution.py	First halfword cleared after the 512-word ring. Static: occupancy shared by TX baseband and RX AF, watermark 0x60 (B14 + 0x176).
+0x11835e9e	2	ram	dsp_af_delay_ring_count	cpu	tools/check_dsp_execution.py	First halfword cleared after the 512-word ring by delay reset, third by boot AF init. Static: occupancy shared by TX baseband and RX AF, watermark 0x60 (B14 + 0x176).
 0x11835ea0	2	ram	dsp_af_manual_notch_bank_idx	cpu	tools/check_dsp_execution.py	AF manual notch bank selector. Init writes a zero halfword and leaves the following two bytes alone.
 0x11835ea4	4	ram	dsp_af_manual_notch_xfade_cur	cpu	tools/check_dsp_execution.py	Float current AF notch crossfade gain. Init clears this full word.
 0x11835ea8	4	ram	dsp_af_manual_notch_xfade_prev	cpu	tools/check_dsp_execution.py	Float previous AF notch crossfade gain. Init clears this full word.

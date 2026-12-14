@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The DSP study shows how boot clears AF history differently from a TX/RX switch and how RX High-Cut and Low-Cut write the same two sentinels in opposite order."
+mods = []

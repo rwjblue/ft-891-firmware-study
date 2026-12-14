@@ -58,28 +58,25 @@ def saved_registers(seed):
     yield STACK - 48, 0x11800000 << 32 | 2, 8
 
 
-def af_resets(seed):
-    events = bytearray()
+def clear_output_biquads(events):
+    for i in range(0, 32, 8):
+        for section in (2, 0, 3, 1, 4):
+            access(events, STORE | (0x118310B0 + 32 * section + i), 0, 8)
 
+
+def clear_biquad_prefix(events):
+    for i in range(0, 72, 8):
+        access(events, STORE | (0x11831020 + i), 0, 8)
+        access(events, STORE | (0x11831068 + i), 0, 8)
+
+
+def reset_resampler(events, stack):
     def store(addr, value=0, size=8):
         access(events, STORE | addr, value, size)
 
-    # Delay ring, then the five output biquads.
-    for i in range(0, 2048, 8):
-        store(0x1182A8A0 + i)
-    for addr in (0x11835E9E, 0x11835E9C, 0x11835E98, 0x11835E9A):
-        store(addr, 0, 2)
-    for i in range(0, 32, 8):
-        for section in (2, 0, 3, 1, 4):
-            store(0x118310B0 + 32 * section + i)
-
-    # Resampler, including two stock FIR initializers and the stage clear.
-    stack = list(saved_registers(seed))
     for slot in stack:
         store(*slot)
-    for i in range(0, 72, 8):
-        store(0x11831020 + i)
-        store(0x11831068 + i)
+    clear_biquad_prefix(events)
     tx, rx = 0x118311E0, 0x11831300
     for line, desc, handle in (
         (tx, 0x1183141C, 0x11835EAC),
@@ -106,6 +103,17 @@ def af_resets(seed):
         store(HISTORY + i, 0, 1)
     for slot in reversed(stack):
         access(events, *slot)
+
+
+def af_resets(seed):
+    events = bytearray()
+    # Switch order, not the boot-time AF initializer.
+    for i in range(0, 2048, 8):
+        access(events, STORE | (0x1182A8A0 + i), 0, 8)
+    for addr in (0x11835E9E, 0x11835E9C, 0x11835E98, 0x11835E9A):
+        access(events, STORE | addr, 0, 2)
+    clear_output_biquads(events)
+    reset_resampler(events, list(saved_registers(seed)))
     return bytes(events)
 
 

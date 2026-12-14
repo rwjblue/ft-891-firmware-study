@@ -56,23 +56,24 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 56)
+        self.assertEqual(len(seen), 57)
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
         self.assertIn("istp-vectors", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rts-rounding", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rx-fm-af", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("nb-setup", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("nb-samples", probe.GROUP_OUTPUTS["rx"])
+        self.assertIn("af-cut-init", probe.GROUP_OUTPUTS["io"])
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
         self.assertIn("nco-math", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-cw", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-am", probe.GROUP_OUTPUTS["tx"])
 
-    def test_tx_requires_each_modulator_output_even_if_the_other_schedules_finish(self):
-        def incomplete_tx(cmd, **kwargs):
-            self.assertEqual(cmd[-2], "tx")
+    def test_missing_modulator_or_initializer_output_fails_its_group(self):
+        def incomplete_group(cmd, **kwargs):
+            self.assertEqual(cmd[-2], group)
             work = cmd[1].parent
-            for name in probe.GROUP_OUTPUTS["tx"]:
+            for name in probe.GROUP_OUTPUTS[group]:
                 if name != missing:
                     (work / name).touch()
 
@@ -81,14 +82,18 @@ class DspCommandTableTests(unittest.TestCase):
             patch.object(probe.stock, "read_decoded", return_value=b"synthetic"),
             patch.object(probe.localfiles, "private_parent", return_value=Path(tmp)),
             patch.object(probe.ghidraproject, "headless", return_value="unused"),
-            patch.object(probe.subprocess, "run", side_effect=incomplete_tx),
+            patch.object(probe.subprocess, "run", side_effect=incomplete_group),
         ):
-            for missing in ("tx-cw", "tx-am"):
+            for group, missing in (
+                ("tx", "tx-cw"),
+                ("tx", "tx-am"),
+                ("io", "af-cut-init"),
+            ):
                 with (
                     self.subTest(missing=missing),
                     self.assertRaisesRegex(RuntimeError, "did not complete"),
                 ):
-                    probe.check(Path(__file__), groups="tx")
+                    probe.check(Path(__file__), groups=group)
 
     def test_parallel_jobs_dispatches_all_groups_with_isolated_dirs(self):
         calls = []
