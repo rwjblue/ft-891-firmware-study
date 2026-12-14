@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Node.js can now check synthetic DSP UART0 startup reports, including interrupt setup, polling and ring state, without Python or firmware."
+mods = []
