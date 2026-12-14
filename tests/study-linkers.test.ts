@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { decodeUtf8, loadMaps } from "../tools/firmware-map.ts";
+import { unicode16Boundaries } from "./docs-unicode.ts";
 
 // Check the fixed placements used here, not a full GNU ld grammar.
 const literal = "0[xX][0-9a-fA-F]+|[0-9]+";
@@ -14,6 +15,14 @@ const fixed = new RegExp(String.raw`^(?:(${literal})|ADDR\(${space}*(\.[\p{L}\p{
 const assignment = new RegExp(String.raw`(?<![\p{L}\p{N}_])([A-Za-z_][\p{L}\p{N}_.]*)${space}*=(?!=)([^;]+);`, "gu");
 const fixtureSections = new Set([".fixture", ".input"]);
 
+function linkerNumber(token: string) {
+  // Python's int() counts leading zeros but exempts hexadecimal literals.
+  if (token.length > 4300 && !/^0[xX]/.test(token)) {
+    throw new Error(`Exceeds the limit (4300 digits) for integer string conversion: value has ${token.length} digits`);
+  }
+  return BigInt(token);
+}
+
 function linkerAddresses(source: string) {
   const sections = new Map<string, bigint>();
   const addresses: [string, bigint][] = [];
@@ -22,13 +31,13 @@ function linkerAddresses(source: string) {
     const match = fixed.exec(expression);
     if (!match) throw new Error(`unsupported linker address for ${name}: ${expression}`);
     const [, base, section, op, offset] = match;
-    let address = section ? sections.get(section) : BigInt(base);
+    let address = section ? sections.get(section) : linkerNumber(base);
     if (address === undefined) throw new Error(`${name} refers to ${section}, which has no fixed address`);
-    if (offset) address += op === "-" ? -BigInt(offset) : BigInt(offset);
+    if (offset) address += linkerNumber(offset) * (op === "-" ? -1n : 1n);
     return { address, section };
   }
 
-  source = source.replace(/\/\*.*?\*\//gs, "");
+  source = unicode16Boundaries(source.replace(/\/\*.*?\*\//gs, ""));
   // Resolve sections first, including fixture bases needed to recognize their aliases.
   for (const [, section, expression] of source.matchAll(/(?:^|\n)[ \t]*(\.[\p{L}\p{N}_.]+)[ \t]*([^:{\n]*):/gu)) {
     const value = expression.replace(trim, "");
@@ -68,6 +77,24 @@ SECTIONS {
     ["_previous", 0xff24e5n],
     ["_word.é", 9n],
   ]);
+});
+
+test("linker limits decimal bases and offsets to 4300 digits including leading zeros", () => {
+  const decimal = "7".padStart(4300, "0");
+  assert.deepEqual(linkerAddresses(`_sum = ${decimal} + ${decimal};`), [["_sum", 14n]]);
+  assert.throws(() => linkerAddresses(`.seed 0${decimal} :`), /4300 digits/);
+  assert.throws(() => linkerAddresses(`.seed 10 :\n_delta = ADDR(.seed) - 0${decimal};`), /4300 digits/);
+});
+
+test("linker accepts longer hexadecimal bases and offsets without losing precision", () => {
+  const hex = "f".repeat(4300);
+  assert.deepEqual(linkerAddresses(`_delta = 0X${hex}1 - 0x${hex}0;`), [["_delta", 1n]]);
+});
+
+test("linker uses Unicode 16 word boundaries for symbols and section names", () => {
+  assert.deepEqual(linkerAddresses("a\u088f_bad = 7; b\u{10940}word.é = 8;"), [["_bad", 7n], ["word.é", 8n]]);
+  assert.throws(() => linkerAddresses(".seed\u088f 7 :"), /unsupported linker address for \.seed:/);
+  assert.throws(() => linkerAddresses("_ref = ADDR(.seed\u088f);"), /unsupported linker address for _ref/);
 });
 
 test("linker rejects unsupported assignments and references without fixed addresses", () => {
