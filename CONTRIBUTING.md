@@ -29,26 +29,24 @@ mise run check
 
 ### Adding a DSP numeric regression
 
-For another gain square root case, append a synthetic `[input, result]` pair to [the shared vectors](tests/dsp/gain-math.json). Use positive normal binary32 words as eight lowercase hex digits after `0x`. Derive the expected result independently of the model. For example, try `["0x3f800003", "0x3f800001"]`: the square root lies just below the midpoint between `0x3f800001` and `0x3f800002`.
+Write **new DSP checkers in TypeScript**, without a Python twin or a per-report Python import, path, dispatch call, or inventory entry. Follow [`rts-cosine-folds` (#471)](https://github.com/rwjblue/ft-891-firmware-study/pull/471), which added a stock report without changing the runner or replacing the legacy cosine check.
+
+1. Put the model and checker in `tools/dsp/` (see [RTS cosine](tools/dsp/rts-cosine.ts)). Check the complete report and throw on mismatch. In `tests/dsp/<name>.test.ts`, pin expected values independently of the model and test corrupted fields, reordered records, truncation, and trailing data as applicable (see [the fold tests](tests/dsp/rts-cosine-folds.test.ts)). Add `dsp/<name>.test.ts` once to `rootOnly` in [the website selector](tests/website-tests.ts), not as a website import.
+2. Register `["<name>", checkName]` in [the flat registry](tools/dsp/registry.ts) under a unique lowercase name, and add `{ source, bytes, counts, data }` to [the synthetic fixtures](tests/dsp/checker-reports.ts). Pin the expected size and counts independently of the checker. [Dispatch tests](tests/dsp/checker-batch.test.ts) exercise each registration alone and with corruption, plus a few representative multi-report cases; don't add every possible subset. There are no registry slots, groups, or fixed capacity. The [generic transport](tools/dsp_transport.py) batches selected reports automatically at 1 MiB of payload or 2048 bytes of expected response per request.
+3. For stock coverage, add a row in [the report catalog](data/dsp-reports.toml) keyed by the same name. Set `group` to the actual probe shard (`core`, `rx`, `io`, or `tx`), `route = "check"`, and pin the **stock** byte length and expected counts in checker response order. In [the Java producer](tests/ghidra/C674xProbe.java), write `existingOutput.resolveSibling("<name>")` in that shard, with no new positional argument. A probe shard selects what Ghidra runs, not how TypeScript batches its checks. A registry entry alone is only synthetic coverage; the [stock runner](tools/check_dsp_execution.py) discovers the new report from the catalog.
+4. Keep synthetic fixtures public and independent of private inputs. For a table-backed report, validate the table against the intended fingerprint or other independent expectation before checking records. Where a synthetic table is also accepted, distinguish it in the returned summary so it cannot satisfy the stock catalog: `rts-cosine-folds` checks the complete call traces and reports `stockCalls` and `syntheticCalls` separately, with a test that the synthetic table cannot meet stock expectations.
+
+After `mise run setup`, run:
 
 ```sh
-node --test tests/dsp/gain-math.test.ts
-python -m unittest discover -s tests -p test_dsp_gain_math.py -v
+mise exec -- node --test "tests/dsp/*.test.ts"
+mise exec -- python -m unittest discover -s tests -p 'test_dsp_*.py' -v
+mise run check
 ```
 
-The first command needs only Node 24.24.0. The [gain tests](tests/dsp/gain-math.test.ts) check exact rounding intervals and corrections, then compare the [TypeScript model](tools/dsp/gain-math.ts) with the same vectors. The second command checks the Python model. Adding a vector needs no Python edits.
+The Node command needs no Python. These are offline checks, not evidence of stock execution. For a stock report, cite the matching **Sim Acceptance DSP** shard result on the PR head when it runs; say when it was skipped. `rts-cosine-folds` ran in the `core` shard. Neither check is an on-radio result.
 
-For a new synthetic numeric regression, start in TypeScript:
-
-1. Put the model in `tools/dsp/` and its `node:test` suite in `tests/dsp/*.test.ts`. Derive expected values independently, not by calling the model. The [ISTP tests](tests/dsp/istp-vectors.test.ts), for example, compare the [ISTP model](tools/dsp/istp-vectors.ts) against known destinations and verify that its checker rejects changed bytes, reordered trials, truncation and extra data.
-2. Add each new suite’s path relative to `tests/` once to `rootOnly` in [the website selector](tests/website-tests.ts), not as a website import.
-3. For a bounded, complete report, export a checker that throws on any mismatch and add one entry under a unique lowercase name in [the registry](tools/dsp/registry.ts). Add its synthetic report and independently expected name, byte size and counts to [the shared fixtures](tests/dsp/checker-reports.ts). The dispatch tests automatically exercise the new checker and a corrupt report; no Python code or dispatch combinations need updating.
-
-The [Python offline transport](tools/dsp_transport.py) takes the trusted expectations for the selected reports and a matching mapping of report bytes. It sends only those named reports to [the restricted Node checker](tools/dsp/main.ts) and splits requests automatically at 1 MiB of report payload or 2048 bytes of expected response. Registry order does not matter.
-
-For a new stock report, write a sibling of the matching probe group's existing output and add a `route = "check"` row to [the report catalog](data/dsp-reports.toml), with the exact stock byte length and counts. See `rts-cosine-folds` for a table-backed example. Registration alone does **not** connect a checker to the [Python stock runner](tools/check_dsp_execution.py). Keep existing checks until a replacement covers the same cases and failures and the runner actually uses it.
-
-After `mise run setup`, run `node --test "tests/dsp/*.test.ts"` without Python. `mise run test-node` type-checks and runs the full root glob after the site build; other suites still need Python.
+Maintain existing Python models and tests or the generic runner and transport as needed. For example, a new gain square root vector can go in [the shared vectors](tests/dsp/gain-math.json) without touching either model. Keep legacy coverage until the replacement checks the same cases and failures and is actually used by the stock runner. The [offline authoring guard](tests/test_dsp_authoring.py) detects new Python model files at the usual paths, model imports in the runner, and new names in its legacy output inventory or literal report paths. It does not freeze Python source. If a transition really needs Python, ask for maintainer review in that PR and add only the exact model path and/or report name to `TRANSITIONAL_MODELS` / `TRANSITIONAL_REPORTS` in the guard, with why TypeScript cannot cover it yet and when the exception can be removed. Remove the exception when the bridge goes away; don't expand the legacy lists or disable the check.
 
 ### Node tooling comparison
 

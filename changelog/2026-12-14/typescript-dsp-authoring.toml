@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Document the TypeScript-only workflow for new DSP checkers and catch new per-report Python wiring in offline CI."
+mods = []
