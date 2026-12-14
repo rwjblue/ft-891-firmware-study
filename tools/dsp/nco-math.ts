@@ -1,5 +1,5 @@
 // DSP 02-05 oscillator steps and fast sine/cosine, not the RTS pair.
-import { value } from "./gain-math.ts";
+import { bits, value, words } from "./words.ts";
 
 const STACK = 0x11835d20;
 const WORK = 0x118270a0;
@@ -10,12 +10,6 @@ const paths = {
   cosine: { step: 0x118148b0, link: 0x11814976, math: 0x11815dc0, reduced: 0x11815eac },
 };
 type Path = keyof typeof paths;
-
-const binary32 = new DataView(new ArrayBuffer(4));
-function bits(x: number): number {
-  binary32.setFloat32(0, x);
-  return binary32.getUint32(0);
-}
 
 const f = Math.fround;
 const TURN = f(2 * Math.PI);
@@ -77,12 +71,6 @@ export function fastTrig(angle: number, path: Path): [arg: number, fold: number,
   }
   if ((n & 1) ^ (bits(arg) >>> 31)) sample = -sample;
   return [arg, n, r, sample];
-}
-
-function words(...values: number[]): Buffer {
-  const data = Buffer.alloc(4 * values.length);
-  values.forEach((word, i) => data.writeUInt32LE(word >>> 0, i * 4));
-  return data;
 }
 
 function boundary(pc: number, link: number, sp: number, ...args: number[]): Buffer {
