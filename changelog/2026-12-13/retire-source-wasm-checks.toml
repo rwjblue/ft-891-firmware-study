@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The Node.js suite checks the source WASM simulator, patcher, web assets and Pages build without repeating those checks in Python."
+mods = []
