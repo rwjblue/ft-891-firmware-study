@@ -1,8 +1,4 @@
-import { serveChecker, validateCheckerSlots } from "./checker-batch.ts";
+import { serveChecker } from "./checker-batch.ts";
 import { registrations } from "./registry.ts";
 
-serveChecker(import.meta.dirname, () => {
-  const slots = Object.entries(registrations);
-  validateCheckerSlots(slots);
-  return { slots, responseHeader: { version: 1 } };
-});
+serveChecker(import.meta.dirname, registrations);

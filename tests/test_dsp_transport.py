@@ -1,4 +1,4 @@
-"""Offline transport tests. All registered report data and expectations live in TS."""
+"""Offline tests of the restricted DSP checker and its generic host transport."""
 
 import base64
 import contextlib
@@ -15,10 +15,23 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools import dsp_transport as transport
-from tools.dsp_transport import Slot, check_reports
+from tools.dsp_transport import ExpectedReport, check_reports
 
 ROOT = Path(__file__).resolve().parents[1]
 FAILURE = "^DSP report check failed$"
+NODE_ARGS = [
+    "--experimental-strip-types",
+    "--permission",
+    "--allow-fs-read=.",
+    "--disable-sigusr1",
+    "main.ts",
+]
+ONE = ExpectedReport("one", 1, {"someCount": 0, "otherCount": 1})
+TWO = ExpectedReport("two", 2, {})
+DATA = {"one": b"x", "two": b"yz"}
+ROW_ONE = b'{"source":"one","bytes":1,"counts":{"someCount":0,"otherCount":1}}'
+ROW_TWO = b'{"source":"two","bytes":2,"counts":{}}'
+REPLY = b'{"version":3,"checked":[' + ROW_ONE + b"," + ROW_TWO + b"]}\n"
 
 
 class RestrictedCheckerTests(unittest.TestCase):
@@ -26,99 +39,200 @@ class RestrictedCheckerTests(unittest.TestCase):
     def setUpClass(cls):
         fixture = ROOT / "tests/dsp/checker-reports.ts"
         rows = json.loads(subprocess.check_output(["node", fixture], timeout=10))
-        cls.slots = [Slot(r["source"], r["bytes"], r["counts"]) for r in rows]
-        cls.reports = {r["source"]: base64.b64decode(r["data"]) for r in rows}
+        cls.expected = {
+            r["source"]: ExpectedReport(r["source"], r["bytes"], r["counts"])
+            for r in rows
+        }
+        cls.reports = {
+            r["source"]: base64.b64decode(r["data"], validate=True) for r in rows
+        }
 
     def test_same_restricted_launch_for_single_and_mixed_selections(self):
         node = Path(shutil.which("node")).resolve()
-        first, second, *_ = self.reports
+        gain = self.expected["gain-math"]
+        phase = self.expected["rx-fm-phase"]
         with (
             tempfile.TemporaryDirectory() as work,
             contextlib.chdir(work),
             patch.dict(os.environ, PATH="", HOME=work, NODE_OPTIONS="--bad-option"),
             patch.object(subprocess, "Popen", wraps=subprocess.Popen) as launch,
         ):
-            for selected in ({first}, {second}, {first, second}, set(self.reports)):
-                data = {name: self.reports[name] for name in selected}
-                self.assertIsNone(check_reports(self.slots, selected, data))
+            for expected in ([gain], [phase], [phase, gain]):
+                data = {r.source: self.reports[r.source] for r in reversed(expected)}
+                self.assertIsNone(check_reports(expected, data))
                 (args,), options = launch.call_args
-                self.assertEqual(
-                    args,
-                    [
-                        node,
-                        "--experimental-strip-types",
-                        "--permission",
-                        "--allow-fs-read=.",
-                        "--disable-sigusr1",
-                        "main.ts",
-                    ],
-                )
+                self.assertEqual(args, [node, *NODE_ARGS])
                 self.assertEqual(options["env"], {})
                 self.assertEqual(options["cwd"], ROOT / "tools/dsp")
-            self.assertEqual(launch.call_count, 4)
+            self.assertEqual(launch.call_count, 3)
 
-    def test_checker_rejects_corruption_and_host_rejects_drift_even_in_skips(self):
-        first, second, *rest = self.slots
-        pair = {s.source: self.reports[s.source] for s in (first, second)}
-        for name, data in pair.items():
-            bad = data[:-1] + bytes([data[-1] ^ 1])
-            with self.assertRaisesRegex(RuntimeError, FAILURE):
-                check_reports(self.slots, set(pair), pair | {name: bad})
-        for slots in (
-            [first, second, *reversed(rest)],
-            [first, second._replace(source="stale"), *rest],
-            [first._replace(counts={"unexpectedCount": 0}), second, *rest],
-            self.slots[:-1],
+    def test_checker_rejects_corruption_and_host_rejects_metadata_drift(self):
+        gain = self.expected["gain-math"]
+        phase = self.expected["rx-fm-phase"]
+        pair = {r.source: self.reports[r.source] for r in (gain, phase)}
+        data = pair[phase.source]
+        with self.assertRaisesRegex(RuntimeError, FAILURE):
+            check_reports(
+                [gain, phase], pair | {phase.source: data[:-1] + bytes([data[-1] ^ 1])}
+            )
+        with self.assertRaisesRegex(RuntimeError, FAILURE):
+            check_reports([gain._replace(counts={"unexpectedCount": 0}), phase], pair)
+        with self.assertRaisesRegex(RuntimeError, FAILURE):
+            check_reports(
+                [gain, phase._replace(source="stale")],
+                {gain.source: pair[gain.source], "stale": data},
+            )
+
+
+class ScalingCheckerTests(unittest.TestCase):
+    def setUp(self):
+        self.code = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        shutil.copyfile(
+            ROOT / "tools/dsp/checker-batch.ts", self.code / "checker-batch.ts"
+        )
+        shutil.copyfile(
+            ROOT / "tests/dsp/scaling-checkers.ts", self.code / "scaling-checkers.ts"
+        )
+        (self.code / "main.ts").write_text(
+            'import { serveChecker } from "./checker-batch.ts";\n'
+            'import { registrations } from "./scaling-checkers.ts";\n'
+            "serveChecker(import.meta.dirname, registrations);\n",
+            encoding="utf-8",
+        )
+        self.enterContext(patch.object(transport, "_CODE", self.code))
+        self.expected = [
+            ExpectedReport(
+                f"synthetic-checker-{i:03}", 524288 if i < 3 else 1, {"trial": i + 1}
+            )
+            for i in range(125)
+        ]
+        self.reports = {
+            r.source: bytes([i]) * r.size for i, r in enumerate(self.expected)
+        }
+
+    def test_125_names_checked_once_across_payload_and_response_splits(self):
+        with patch.object(
+            transport, "_exchange", wraps=transport._exchange
+        ) as exchange:
+            self.assertIsNone(check_reports(self.expected, self.reports))
+        checked = []
+        boundaries = set()
+        previous = None
+        for _, packet, reply, _ in (call.args for call in exchange.call_args_list):
+            self.assertLessEqual(len(reply), 2048)
+            rows = json.loads(reply)["checked"]
+            self.assertEqual(int.from_bytes(packet[:4], "little"), len(rows))
+            cursor = 4
+            payload = 0
+            for row in rows:
+                length = packet[cursor]
+                source = bytes(packet[cursor + 1 : cursor + 1 + length]).decode("ascii")
+                cursor += 1 + length
+                size = int.from_bytes(packet[cursor : cursor + 4], "little")
+                cursor += 4
+                self.assertEqual((source, size), (row["source"], row["bytes"]))
+                self.assertEqual(packet[cursor : cursor + size], self.reports[source])
+                cursor += size
+                payload += size
+                checked.append((source, size, row["counts"]))
+            self.assertEqual(cursor, len(packet))
+            self.assertLessEqual(payload, 1024 * 1024)
+            if previous is not None:
+                prior_payload, prior_response = previous
+                first_row_size = len(json.dumps(rows[0], separators=(",", ":")))
+                boundaries.add(
+                    (
+                        prior_payload + rows[0]["bytes"] > 1024 * 1024,
+                        prior_response + 1 + first_row_size > 2048,
+                    )
+                )
+            else:
+                self.assertEqual(payload, 1024 * 1024)
+            previous = payload, len(reply)
+        self.assertEqual(checked, self.expected)
+        self.assertEqual(boundaries, {(True, False), (False, True)})
+
+    def test_bad_report_or_counts_in_last_batch_fails_the_whole_selection(self):
+        last = self.expected[-1]
+        for expected, reports in (
+            (self.expected, self.reports | {last.source: b"x"}),
+            ([*self.expected[:-1], last._replace(counts={"trial": 0})], self.reports),
         ):
-            with self.assertRaisesRegex(RuntimeError, FAILURE):
-                check_reports(slots, {first.source}, {first.source: pair[first.source]})
+            with (
+                patch.object(
+                    transport, "_exchange", wraps=transport._exchange
+                ) as exchange,
+                self.assertRaisesRegex(RuntimeError, FAILURE),
+            ):
+                check_reports(expected, reports)
+            self.assertGreater(exchange.call_count, 2)
+            self.assertIn(last.source.encode("ascii"), exchange.call_args.args[2])
 
-
-SLOT = Slot("one", 1, {"someCount": 0})
-SKIP = Slot("two", 2, {})
-REPLY = (
-    b'{"version":1,"registry":["one","two"],"checked":['
-    b'{"source":"one","bytes":1,"counts":{"someCount":0}}]}\n'
-)
+    def test_child_independently_caps_response_bytes(self):
+        # This unsplit selection fits the payload and count bounds, but not the response.
+        frames = [
+            (r.source.encode("ascii"), self.reports[r.source])
+            for r in self.expected[3:43]
+        ]
+        child = subprocess.run(
+            [Path(shutil.which("node")).resolve(), *NODE_ARGS],
+            cwd=self.code,
+            env={},
+            input=transport._packet(frames),
+            capture_output=True,
+            timeout=5,
+            check=False,
+        )
+        self.assertEqual((child.returncode, child.stdout, child.stderr), (1, b"", b""))
 
 
 class TransportTests(unittest.TestCase):
-    def test_wire_bytes_and_maximum_payload(self):
-        packet, expected = transport._batch([SLOT, SKIP], {"one"}, {"one": b"x"})
-        self.assertEqual(packet, b"\x01\0\0\0x\0\0\0\0")
-        self.assertEqual(expected, REPLY)
-        limit = 1024 * 1024
-        packet, _ = transport._batch(
-            [Slot("all", limit, {})], {"all"}, {"all": bytes(limit)}
+    def test_wire_bytes(self):
+        (batch,) = transport._prepare_batches([ONE, TWO], DATA)
+        self.assertEqual(
+            transport._packet(batch.frames),
+            b"\x02\0\0\0\x03one\x01\0\0\0x\x03two\x02\0\0\0yz",
         )
-        self.assertEqual(len(packet), limit + 4)
+        self.assertEqual(batch.response, REPLY)
 
-    def test_invalid_batches_never_launch(self):
-        rows = [Slot(f"s{i}", 1, {}) for i in range(9)]
+    def test_maximum_response_is_allowed_and_next_report_starts_a_batch(self):
+        metadata = ExpectedReport("one", 1, {"a": 0})
+        (small,) = transport._prepare_batches([metadata], {"one": b"x"})
+        metadata = metadata._replace(counts={"a" * (2049 - len(small.response)): 0})
+        first, second = transport._prepare_batches([metadata, TWO], DATA)
+        self.assertEqual(len(first.response), 2048)
+        self.assertEqual(second.frames, [(b"two", b"yz")])
+
+    def test_invalid_selections_never_launch_even_if_error_is_in_a_later_batch(self):
+        large = ExpectedReport("large", 1024 * 1024, {})
         with patch.object(subprocess, "Popen") as launch:
-            for slots, selected, data in (
-                ([], set(), {}),
-                ([SLOT], set(), {}),
-                ([SLOT, SLOT], {"one"}, {"one": b"x"}),
-                (rows, {"s0"}, {"s0": b"x"}),
-                ([SLOT], {"other"}, {"other": b"x"}),
-                ([SLOT, SKIP], {"one", "two"}, {"one": b"x"}),
-                ([SLOT, SKIP], {"one"}, {"one": b"x", "two": b"yz"}),
-                ([SLOT], {"one"}, {"one": b""}),
-                ([SLOT], {"one"}, {"one": b"xx"}),
-                ([SLOT._replace(size=0)], {"one"}, {"one": b""}),
-                ([SLOT._replace(size=True)], {"one"}, {"one": b"x"}),
-                ([SLOT._replace(counts={"a": False})], {"one"}, {"one": b"x"}),
-                ([SLOT._replace(counts={"a": -1})], {"one"}, {"one": b"x"}),
-                ([SLOT._replace(counts={"a" * 2048: 1})], {"one"}, {"one": b"x"}),
+            for expected, data in (
+                ([], {}),
+                ([ONE, ONE], {"one": b"x"}),
+                ([ONE, TWO], {"one": b"x"}),
+                ([ONE], DATA),
+                ([ONE], {"one": b""}),
+                ([ONE], {"one": b"xx"}),
+                ([ONE], {"one": bytearray(b"x")}),
+                ([ONE._replace(source="a" * 33)], {"a" * 33: b"x"}),
+                ([ONE._replace(source="one\n")], {"one\n": b"x"}),
+                ([ONE._replace(size=0)], {"one": b""}),
+                ([ONE._replace(size=True)], {"one": b"x"}),
                 (
-                    [SLOT, Slot("two", 1048576, {})],
-                    {"one", "two"},
-                    {"one": b"x", "two": bytes(1048576)},
+                    [large._replace(size=large.size + 1)],
+                    {"large": bytes(large.size + 1)},
+                ),
+                ([ONE._replace(counts={"a": False})], {"one": b"x"}),
+                ([ONE._replace(counts={"a": -1})], {"one": b"x"}),
+                ([ONE._replace(counts={"a": 2**53})], {"one": b"x"}),
+                ([ONE._replace(counts={"bad-key": 0})], {"one": b"x"}),
+                (
+                    [large, ONE._replace(counts={"a" * 2048: 1})],
+                    {"large": bytes(large.size), "one": b"x"},
                 ),
             ):
                 with self.assertRaisesRegex(RuntimeError, FAILURE):
-                    check_reports(slots, selected, data)
+                    check_reports(expected, data)
             launch.assert_not_called()
 
     def test_no_links_or_fixtures_in_read_grant(self):
@@ -135,11 +249,11 @@ class TransportTests(unittest.TestCase):
                 for link in (path.symlink_to, path.hardlink_to):
                     link(outside)
                     with self.assertRaisesRegex(RuntimeError, FAILURE):
-                        check_reports([SLOT], {"one"}, {"one": b"x"})
+                        check_reports([ONE, TWO], DATA)
                     path.unlink()
                 (code / "fixture.json").touch()
                 with self.assertRaisesRegex(RuntimeError, FAILURE):
-                    check_reports([SLOT], {"one"}, {"one": b"x"})
+                    check_reports([ONE, TWO], DATA)
             launch.assert_not_called()
 
     def rejected_child(self, script, *, blocked=False, timeout=5):
@@ -151,14 +265,16 @@ class TransportTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             bufsize=0,
         )
-        data = bytes(1024 * 1024) if blocked else b"x"
-        slots = [SLOT._replace(size=len(data))] if blocked else [SLOT, SKIP]
+        expected, reports = [ONE, TWO], DATA
+        if blocked:
+            data = bytes(1024 * 1024)
+            expected, reports = [ONE._replace(size=len(data))], {ONE.source: data}
         with (
             patch.object(subprocess, "Popen", return_value=child),
             patch.object(transport, "_TIMEOUT", timeout),
             self.assertRaisesRegex(RuntimeError, FAILURE),
         ):
-            check_reports(slots, {"one"}, {"one": data})
+            check_reports(expected, reports)
         self.assertTrue(
             all(pipe.closed for pipe in (child.stdin, child.stdout, child.stderr))
         )
@@ -167,7 +283,6 @@ class TransportTests(unittest.TestCase):
         return child.returncode
 
     def test_only_exact_success_is_accepted(self):
-        row = b'{"source":"one","bytes":1,"counts":{"someCount":0}}'
         for output in (
             b"",
             b"\xff",
@@ -175,16 +290,22 @@ class TransportTests(unittest.TestCase):
             REPLY[:-1],
             REPLY + b"\n",
             REPLY * 2,
-            REPLY.replace(b'"version":1', b'"version":2'),
-            REPLY.replace(b'"version":1', b'"version":1,"version":1'),
-            REPLY.replace(b'"one","two"', b'"two","one"'),
-            REPLY.replace(row, b""),
-            REPLY.replace(row, row + b"," + row),
-            REPLY.replace(b'"source":"one"', b'"source":"two"'),
+            REPLY.replace(b'"version":3', b'"version":2'),
+            REPLY.replace(b'"version":3', b'"version":3,"version":3'),
+            REPLY.replace(ROW_ONE + b"," + ROW_TWO, ROW_TWO + b"," + ROW_ONE),
+            REPLY.replace(ROW_ONE + b",", b""),
+            REPLY.replace(ROW_ONE, ROW_ONE + b"," + ROW_ONE),
+            REPLY.replace(
+                ROW_ONE, ROW_ONE + b"," + ROW_ONE.replace(b'"one"', b'"three"')
+            ),
+            REPLY.replace(b'"source":"one"', b'"source":"other"'),
             REPLY.replace(b'"bytes":1', b'"bytes":2'),
             REPLY.replace(b'"someCount":0', b'"someCount":false'),
             REPLY.replace(b'"someCount":0', b'"someCount":1'),
-            REPLY.replace(b'"someCount":0', b""),
+            REPLY.replace(
+                b'"someCount":0,"otherCount":1', b'"otherCount":1,"someCount":0'
+            ),
+            REPLY.replace(b'"someCount":0,', b""),
         ):
             self.rejected_child(f"sys.stdin.buffer.read();os.write(1,{output!r})")
         success = f"sys.stdin.buffer.read();os.write(1,{REPLY!r});"

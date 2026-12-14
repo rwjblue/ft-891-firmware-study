@@ -42,7 +42,9 @@ For a new synthetic numeric regression, start in TypeScript:
 
 1. Put the model in `tools/dsp/` and its `node:test` suite in `tests/dsp/*.test.ts`. Derive expected values independently, not by calling the model. The [ISTP tests](tests/dsp/istp-vectors.test.ts), for example, compare the [ISTP model](tools/dsp/istp-vectors.ts) against known destinations and verify that its checker rejects changed bytes, reordered trials, truncation and extra data.
 2. Add each new suite’s path relative to `tests/` once to `rootOnly` in [the website selector](tests/website-tests.ts), not as a website import.
-3. For a bounded, complete report, export a checker that throws on any mismatch and add it to [the registry](tools/dsp/registry.ts). The [restricted Node checker](tools/dsp/main.ts) reads one frame per entry in registry order: a little-endian 32-bit byte count followed by the report, or a zero count to skip that entry. Include at least one report. Update the frame fixtures and expected response order in the gain tests whenever the registry changes.
+3. For a bounded, complete report, export a checker that throws on any mismatch and add one entry under a unique lowercase name in [the registry](tools/dsp/registry.ts). Add its synthetic report and independently expected name, byte size and counts to [the shared fixtures](tests/dsp/checker-reports.ts). The dispatch tests automatically exercise the new checker and a corrupt report; no Python code or dispatch combinations need updating.
+
+The [Python offline transport](tools/dsp_transport.py) takes the trusted expectations for the selected reports and a matching mapping of report bytes. It sends only those named reports to [the restricted Node checker](tools/dsp/main.ts) and splits requests automatically at 1 MiB of report payload or 2048 bytes of expected response. Registry order does not matter.
 
 Registration does **not** connect a checker to the [Python stock runner](tools/check_dsp_execution.py). Keep existing checks until the runner actually uses the replacement and it covers the same cases and failures.
 

@@ -1,14 +1,23 @@
+import { fmTrials } from "../../tools/dsp/fm-phase.ts";
 import { gainTrials } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
 import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
+import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
 
-// Pin the wire order independently of the checker registry.
-export const reports = [
+export interface CheckerReport {
+  source: string;
+  bytes: number;
+  counts: Record<string, number>;
+  data: Buffer;
+}
+
+// Pin names, sizes and counts independently of the checker registry and response.
+export const reports: readonly CheckerReport[] = [
   { source: "gain-math", bytes: 83456, counts: {}, data: Buffer.concat([...gainTrials()]) },
   { source: "istp-vectors", bytes: 2496, counts: {}, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) },
   { source: "nco-math", bytes: 30708, counts: {}, data: Buffer.concat([...ncoTrials()]) },
@@ -17,9 +26,14 @@ export const reports = [
   { source: "tx-compression", bytes: 66628, counts: {}, data: Buffer.concat([...compressionTrials()]) },
   { source: "tx-am", bytes: 61824, counts: { syntheticBlocks: 4, stockBlocks: 0 }, data: syntheticTxAmReport() },
   { source: "nb-samples", bytes: 409819, counts: { syntheticRecords: 37, stockRecords: 0 }, data: syntheticNbSamplesReport() },
+  { source: "rx-frames", bytes: 69304, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
+    const windows = [...frameWindows(seed)].map(([, data]) => data);
+    return [...windows, ...windows]; // Both slot 0x52 values produce the same frame windows.
+  })) },
+  { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) },
 ];
 
 // Export synthetic inputs only when the host transport tests request them.
 if (import.meta.main) {
-  process.stdout.write(JSON.stringify(reports.map(({ data, ...slot }) => ({ ...slot, data: data.toString("base64") }))));
+  process.stdout.write(JSON.stringify(reports.map(({ data, ...expected }) => ({ ...expected, data: data.toString("base64") }))));
 }
