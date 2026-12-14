@@ -52,6 +52,7 @@ const rootOnly = [
   "dsp/mod-dispatch.test.ts",
   "dsp/soft-division.test.ts",
   "dsp/rx-frame.test.ts",
+  "dsp/rx-demod.test.ts",
   "dsp/mcasp.test.ts",
   "dsp/uart-startup.test.ts",
   "dsp/epwm-compare.test.ts",
