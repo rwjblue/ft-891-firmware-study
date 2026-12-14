@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can check all 324 synthetic DSP first-slot audio input blocks in Node.js, including key transitions, mute timing and sample clipping."
+mods = []
