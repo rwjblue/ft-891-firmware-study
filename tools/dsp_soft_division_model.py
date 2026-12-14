@@ -70,7 +70,7 @@ def multiply(events, sp, link, a, b):
     return struct.pack("<4I", link, a, b, product)
 
 
-def refinements(events, calls, a, b, table):
+def refinements(events, calls, sp, a, b, table):
     ma, mb = significand(a) << 8, significand(b) << 8
     bucket = (b >> 20) & 7
     # The starting estimate is an input from .cinit, not an inferred reciprocal.
@@ -78,42 +78,48 @@ def refinements(events, calls, a, b, table):
     estimate = (table[bucket] or 256) << 23
 
     def high(link, x, y):
-        calls.extend(multiply(events, STACK - 64, link, x, y))
+        calls.extend(multiply(events, sp - 64, link, x, y))
         return (x * y) >> 32
 
     for _ in range(5):
         correction = (-2 * high(0x11810970, mb, estimate)) & MASK
         estimate = 2 * high(0x11810984, estimate, correction)
-    access(events, STACK - 56, ma)
+    access(events, sp - 56, ma)
     candidate = high(0x118109C0, ma, estimate) << (1 + (ma < mb))
     if 64 <= (candidate & 255) < 192:
         high(0x11810A18, mb, (candidate & ~255) | 128)
-        access(events, STACK - 56, ma)
-    access(events, STACK - 60, b >> 31)
+        access(events, sp - 56, ma)
+    access(events, sp - 60, b >> 31)
+
+
+def division_accesses(sp, saved, a, b, table):
+    """Use the caller's live save slots and stack for a linked or direct division."""
+    events = bytearray()
+    calls = bytearray(struct.pack("<2I", a, b))
+    for address, value, size in saved:
+        access(events, STORE | address, value, size)
+    calls.extend(classify(events, sp - 64, 0x11810678, a))
+    if not is_nan(a):
+        calls.extend(classify(events, sp - 64, 0x11810690, b))
+    if (a & ~SIGN) < INF and MIN_NORMAL <= (b & ~SIGN) <= INF:
+        access(events, STORE | (sp - 56), significand(a) << 8)
+        access(events, STORE | (sp - 60), b >> 31)
+        if (a & ~SIGN) >= MIN_NORMAL and (b & ~SIGN) < INF:
+            refinements(events, calls, sp, a, b, table)
+    for slot in reversed(saved):
+        access(events, *slot)
+    return calls, events
 
 
 def division_trial(seed, a, b, table):
     def reg(offset):
         return (seed ^ offset) if seed else 0
 
-    events = bytearray()
-    calls = bytearray(struct.pack("<2I", a, b))
     saved = [(STACK, reg(44), 4), (STACK - 8, reg(40), 4)]
     for i, low in enumerate((0x1030, 0x1028, 0x38, 0x30), 2):
         saved.append((STACK - 8 * i, reg(low + 4) << 32 | reg(low), 8))
     saved.append((STACK - 48, RETURN, 4))
-    for address, value, size in saved:
-        access(events, STORE | address, value, size)
-    calls.extend(classify(events, STACK - 64, 0x11810678, a))
-    if not is_nan(a):
-        calls.extend(classify(events, STACK - 64, 0x11810690, b))
-    if (a & ~SIGN) < INF and MIN_NORMAL <= (b & ~SIGN) <= INF:
-        access(events, STORE | (STACK - 56), significand(a) << 8)
-        access(events, STORE | (STACK - 60), b >> 31)
-        if (a & ~SIGN) >= MIN_NORMAL and (b & ~SIGN) < INF:
-            refinements(events, calls, a, b, table)
-    for slot in reversed(saved):
-        access(events, *slot)
+    calls, events = division_accesses(STACK, saved, a, b, table)
     return calls + struct.pack("<I", quotient(a, b)) + events
 
 

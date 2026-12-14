@@ -7,8 +7,8 @@ address	size	kind	name	evidence	source	note
 0x11813960		code	c6xabi_cosf	cpu	tools/check_dsp_execution.py	Even cosine on the tested finite A4 inputs. Both zeros return 1. At and above binary32 pi the tested magnitudes pass through c6xabi_truncf and c6xabi_modff before split-pi reduction.
 0x11813ba0		code	c6xabi_math_log_d	stock-binary	docs/dsp.md	Double-precision transcendental log helper called by c6xabi_log10_d (uses c6xabi_frexp_d, c6xabi_ldexp_d, and c6xabi_divd).
 0x11813dc0		code	dsp_apf_sine	cpu	tools/check_dsp_execution.py	Signed sine for the APF sample step, not cosine. Direct A4 trials through one turn return +0 at zero and opposite signs for opposite half-radian inputs.
-0x11813fe0		code	c6xabi_tanf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision tanf() (2/pi range reduction) called by APF, Manual Notch, and filter coefficient builders.
-0x118141e0		code	c6xabi_delay_loop	stock-binary	docs/dsp.md	Short SPLOOPW delay helper called by c6xabi_tanf.
+0x11813fe0		code	c6xabi_tanf	cpu	tools/check_dsp_execution.py	Signed binary32 tangent on the finite A4 controls. Truncates the original argument and reduces with split pi/2. Odd folds swap the software division operands and negate the result. Both zeros return +0.
+0x118141e0		code	c6xabi_tanf_return_tail	cpu	tools/check_dsp_execution.py	Shared tangent epilogue on both tested division paths, not a delay call. A4 holds the result and B3 the original link while B15 is still eight bytes low. Not tested as an entry.
 0x11814420		code	c6xabi_atanf_poly	stock-binary	docs/dsp.md	Single-precision arctangent polynomial helper (Cody-Waite coefficients) called by c6xabi_divd.
 0x11814620		code	c6xabi_atan2f	cpu	tools/check_dsp_execution.py	Finite phase controls and linked FM calls (A4 = y, B4 = x). Returns +0 for either zero y even at negative x. Zero x writes errno, 1 at the origin and 0 otherwise.
 0x118147e0		code	dsp_nco_sin_step	cpu	tools/check_dsp_execution.py	Adds the accepted B4 step to the phase word at A4 and calls dsp_math_sinf on the new phase. A rounded full turn survives; strictly larger sums wrap.
