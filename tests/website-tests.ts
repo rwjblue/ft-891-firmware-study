@@ -48,6 +48,7 @@ const rootOnly = [
   "dsp/tx-input.test.ts",
   "dsp/audio-output.test.ts",
   "dsp/audio-switch.test.ts",
+  "dsp/mod-reset.test.ts",
   "dsp/mcasp.test.ts",
   "dsp/uart-startup.test.ts",
   "dsp/epwm-compare.test.ts",
