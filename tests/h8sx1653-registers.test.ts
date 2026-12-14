@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -174,11 +176,12 @@ function cli(t: TestContext) {
   }
   const maps = join(root, "data/map");
   mkdirSync(maps);
-  function run(args: string[], status = 0, error?: RegExp) {
+  function run(args: string[], status = 0, error?: RegExp | string) {
     const result = spawnSync(process.execPath, [join(root, script), ...args], { cwd });
     assert.ifError(result.error);
     assert.equal(result.status, status, `${args.join(" ")}: ${result.stderr}`);
-    if (error) assert.match(result.stderr.toString(), error);
+    if (typeof error === "string") assert.equal(result.stderr.toString(), error, JSON.stringify(args));
+    else if (error) assert.match(result.stderr.toString(), error);
     else assert.equal(result.stderr.length, 0);
     if (status) assert.equal(result.stdout.length, 0);
     return result.stdout;
@@ -186,16 +189,70 @@ function cli(t: TestContext) {
   return { run, cwd, maps, source: join(root, source) };
 }
 
-test("register CLI shows help, rejects usage errors and never generates on extra arguments", t => {
-  const { run, maps } = cli(t);
-  assert.match(run(["--help"]).toString(), /^usage: .*extract text.*generate.*-h, --help/s);
-  assert.match(run(["extract", "-h"]).toString(), /^usage: .* extract \[-h\] text/);
-  assert.match(run(["generate", "--help"]).toString(), /^usage: .* generate \[-h\]/);
-  for (const args of [[], ["other"], ["other", "--help"], ["extract"], ["extract", "a", "b"],
-    ["extract", "--bad"], ["generate", "extra"], ["generate", "--"], ["generate", "--bad"]]) {
-    run(args, 2, /^usage: /);
+const program = "node tools/h8sx1653-registers.ts";
+const usage = `usage: ${program} [-h] {extract,generate} ...`;
+const extractUsage = `usage: ${program} extract [-h] text`;
+const generateUsage = `usage: ${program} generate [-h]`;
+
+test("register CLI shows help for the active command without reading or generating tables", t => {
+  const { run, maps, source } = cli(t);
+  rmSync(source);
+  const top = `${usage}
+
+Extract H8SX/1653 register facts and generate both boards' I/O maps.
+
+positional arguments:
+  {extract,generate}
+    extract           print the source TSV from local manual text
+    generate          regenerate both board tables from the source TSV
+
+options:
+  -h, --help          show this help message and exit
+`;
+  const options = "\n\noptions:\n  -h, --help  show this help message and exit\n";
+  for (const args of [["--help"], ["-h", "generate"], ["--bad", "--he"], ["-hh"]]) {
+    assert.equal(run(args).toString(), top);
   }
-  assert(!existsSync(join(maps, "MAIN-01-10")));
+  for (const args of [["extract", "-h"], ["extract", "missing", "--hel"], ["--", "extract", "--help"]]) {
+    assert.equal(run(args).toString(), `${extractUsage}\n\npositional arguments:\n  text${options}`);
+  }
+  for (const args of [["generate", "--help"], ["generate", "--h", "--bad"], ["--bad", "generate", "-hx"]]) {
+    assert.equal(run(args).toString(), generateUsage + options);
+  }
+  assert.deepEqual(readdirSync(maps), []);
+});
+
+test("register CLI reports usage errors before file access and never generates on extra arguments", t => {
+  const { run, maps } = cli(t);
+  const root = `${usage}\n${program}: error: `;
+  const extract = `${extractUsage}\n${program} extract: error: `;
+  const generate = `${generateUsage}\n${program} generate: error: `;
+  for (const args of [[], ["--"], ["--bad"]]) {
+    run(args, 2, root + "the following arguments are required: action\n");
+  }
+  const invalid = root + "argument action: invalid choice: ";
+  const choices = " (choose from 'extract', 'generate')\n";
+  run(["other"], 2, invalid + "'other'" + choices);
+  run(["other", "--help"], 2, invalid + "'other'" + choices);
+  run(["--", "-h"], 2, invalid + "'-h'" + choices);
+  for (const args of [["extract"], ["extract", "--bad"], ["extract", "--"]]) {
+    run(args, 2, extract + "the following arguments are required: text\n");
+  }
+  const ignored = "argument -h/--help: ignored explicit argument ";
+  run(["--he=yes", "generate"], 2, root + ignored + "'yes'\n");
+  run(["extract", "-h="], 2, extract + ignored + "''\n");
+  run(["generate", "--help=no"], 2, generate + ignored + "'no'\n");
+  run(["generate", "-h-h"], 2, generate + ignored + "'-h'\n");
+  const unknown = root + "unrecognized arguments: ";
+  run(["extract", "a", "b"], 2, unknown + "b\n");
+  run(["--bad", "extract", "a", "--wrong", "b"], 2, unknown + "--bad --wrong b\n");
+  run(["extract", "a", "--", "--help"], 2, unknown + "--help\n");
+  run(["extract", "--", "a", "--"], 2, unknown + "--\n");
+  run(["--bad", "generate"], 2, unknown + "--bad\n");
+  for (const extra of [["extra"], ["--"], ["--bad"], ["--", "-h"], ["--helpx"], ["-xh"]]) {
+    run(["generate", ...extra], 2, unknown + extra.join(" ") + "\n");
+  }
+  assert.deepEqual(readdirSync(maps), []);
 });
 
 test("extract reads a cwd-relative UTF-8 file and writes only the complete TSV to stdout", t => {
@@ -205,8 +262,16 @@ test("extract reads a cwd-relative UTF-8 file and writes only the complete TSV t
   writeFileSync(input, text);
   const expected = Buffer.from(registerTsv(extract(text)));
   assert.deepEqual(run(["extract", "sample text"]), expected);
-  writeFileSync(join(cwd, "--help"), text);
-  assert.deepEqual(run(["extract", "--", "--help"]), expected);
+  assert.deepEqual(run(["extract", `${input}/.`, "--"]), expected);
+  for (const name of ["-", "-2.txt", "-.５", "--sample text"]) {
+    writeFileSync(join(cwd, name), text);
+    assert.deepEqual(run(["extract", name]), expected);
+  }
+  for (const name of ["--help", "--"]) {
+    writeFileSync(join(cwd, name), text);
+    assert.deepEqual(run(["extract", "--", name]), expected);
+  }
+  run(["extract", "missing/../sample text"], 1, /^register tables: .*missing/);
   writeFileSync(input, Buffer.concat([Buffer.from(text), Buffer.from([0xff])]));
   run(["extract", "sample text"], 1, /^register tables: 'utf-8' codec can't decode/);
   writeFileSync(input, text.replace("R0 8", "R0 16"));
@@ -218,13 +283,15 @@ test("generate creates and replaces both module-relative 372-row tables byte for
   const { run, maps, cwd } = cli(t);
   const main = join(maps, "MAIN-01-10");
   mkdirSync(main);
-  writeFileSync(join(main, "registers.tsv"), "stale");
-  assert.equal(run(["generate"]).length, 0);
-  assert(!existsSync(join(cwd, "data")));
-  for (const board of ["MAIN-01-10", "PANEL-01-01"]) {
-    const actual = readFileSync(join(maps, board, "registers.tsv"));
-    assert.equal(actual.toString().trimEnd().split("\n").length, 373);
-    assert.ok(actual.equals(readFileSync(resolve(import.meta.dirname, "../data/map", board, "registers.tsv"))), board);
+  for (const args of [["generate"], ["--", "generate"]]) {
+    writeFileSync(join(main, "registers.tsv"), "stale");
+    assert.equal(run(args).length, 0);
+    assert(!existsSync(join(cwd, "data")));
+    for (const board of ["MAIN-01-10", "PANEL-01-01"]) {
+      const actual = readFileSync(join(maps, board, "registers.tsv"));
+      assert.equal(actual.toString().trimEnd().split("\n").length, 373);
+      assert.ok(actual.equals(readFileSync(resolve(import.meta.dirname, "../data/map", board, "registers.tsv"))), board);
+    }
   }
 });
 
