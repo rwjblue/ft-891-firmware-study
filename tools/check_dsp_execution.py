@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, gain math and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, NCO math, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -29,6 +29,7 @@ from tools.dsp_istp_model import check_istp_vectors
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
+from tools.dsp_nco_model import check_nco_math
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
 from tools.dsp_rx_am_model import check_rx_am
@@ -517,6 +518,7 @@ GROUP_OUTPUTS = {
         "tx-voice",
         "tx-processor",
         "tx-eq",
+        "nco-math",
         "gain-math",
         "tx-compression",
     ),
@@ -627,6 +629,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         tx_voice = work / "tx-voice"
         tx_processor = work / "tx-processor"
         tx_eq = work / "tx-eq"
+        nco_math = work / "nco-math"
         gain_math = work / "gain-math"
         tx_compression = work / "tx-compression"
         apf = work / "apf"
@@ -805,6 +808,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 tx_voice,
                 tx_processor,
                 tx_eq,
+                nco_math,
                 gain_math,
                 tx_compression,
                 apf,
@@ -889,6 +893,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_tx_voice(tx_voice.read_bytes())
             check_tx_processor(tx_processor.read_bytes(), tables)
             check_tx_eq(tx_eq.read_bytes(), tables)
+            check_nco_math(nco_math.read_bytes())
             check_gain_math(gain_math.read_bytes())
             check_tx_compression(tx_compression.read_bytes())
             check_playback(playback.read_bytes())
@@ -1069,6 +1074,10 @@ def main():
         print(
             "DSP 02-05 0x118111c4/0x118110b0/0x11810f60/0x118112c4: TX EQ reset, cache, "
             "coefficients and in-place sections match (2 seeds, supplied division and sine)"
+        )
+        print(
+            "DSP 02-05 0x118147e0/0x118148b0/0x11815ef4/0x11815dc0: 120 NCO steps, "
+            "108 linked and 184 isolated fast sine/cosine calls match (2 seeds)"
         )
         print(
             "DSP 02-05 0x11814cc0/0x118166a0/0x11816100: 88 square roots with linked helpers, "

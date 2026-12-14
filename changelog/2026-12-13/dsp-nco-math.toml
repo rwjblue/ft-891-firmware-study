@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The DSP study shows that the sine and cosine oscillators sample the updated phase and keep an exact full turn instead of wrapping it to zero."
+mods = []

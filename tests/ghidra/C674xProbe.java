@@ -3,6 +3,7 @@
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -307,6 +308,8 @@ public class C674xProbe extends GhidraScript {
             var txEq = new ByteArrayOutputStream();
             executeTxEq(restore, txEq);
             Files.write(Path.of(args[36]), txEq.toByteArray());
+            Files.write(Path.of(args[37]).resolveSibling("nco-math"), ncoMath(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var gainMath = new ByteArrayOutputStream();
             var gain = compileGainMath();
             executeGainMath(gain, gainMath);
@@ -4399,6 +4402,105 @@ public class C674xProbe extends GhidraScript {
             trial.block(result, true, sentinel);
             trial.block(result, true, off);
         }
+    }
+
+    private record Nco(int step, int stepEnd, int link, int math, int mathEnd, int reduced) {}
+
+    private class NcoTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+
+        NcoTrial(BytesPcodeExecutorState ram) {
+            super(ram);
+            this.ram = ram;
+            initAudioFloat(ram);
+        }
+
+        void boundary(int pc, String... registers) {
+            for (int i = 0; i < 4; i++) events.write(pc >>> (8 * i));
+            events.write(0);
+            for (String name : registers) {
+                events.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+            }
+        }
+
+        void execute(Nco path, C6000PipelineCompiler.Result run, ByteArrayOutputStream result) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            boolean called = false;
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == path.step()) boundary(pc, "B3", "B15", "A4", "B4");
+                if (pc == path.math()) {
+                    called = true;
+                    boundary(pc, "B3", "B15", "A4");
+                }
+                if (pc == path.reduced()) boundary(pc, "B3", "B15", "A4", "B5", "A3", "B1");
+                // The link address also labels idle cycles before entering the helper.
+                if (pc == path.link() && called) boundary(pc, "B3", "B15", "A4");
+                step(frame, library);
+            }
+            if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN) {
+                throw new IllegalStateException("Missing NCO return");
+            }
+            boundary(RETURN, "B3", "B15", "A4");
+            events.writeTo(result);
+            events.reset();
+        }
+    }
+
+    private byte[] ncoMath() throws Exception {
+        var result = new ByteArrayOutputStream();
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        var b4 = currentProgram.getRegister("B4").getAddress();
+        float turn = (float)(2 * Math.PI), quarter = (float)(Math.PI / 2);
+        var magnitudes = new ArrayList<>(List.of(0f, .375f, .75f, 1.25f, 2.25f));
+        // Straddle the small-residue selector directly for sine and after cosine's shift.
+        for (float x : new float[]{0x1p-12f, quarter - 0x1p-12f, quarter, (float)Math.PI,
+                (float)(3 * Math.PI / 2), turn}) {
+            magnitudes.addAll(List.of(Math.nextDown(x), x, Math.nextUp(x)));
+        }
+        // Initial phase, then one or more steps on the same word.
+        float[][] sequences = {
+            {.25f, .5f, -.5f, .25f}, {.5f, .25f}, {.25f, .25f}, {6, .5f, .5f},
+            {0, quarter, quarter, quarter, quarter},
+            {0, Math.nextDown(turn)}, {0, turn, turn}, {.25f, turn}, {.25f, Math.nextUp(turn)},
+            {turn, 0x1p-23f}, {turn, 0x1p-22f}, {turn, 0x1p-21f},
+            {-.5f, Math.nextDown(.5f)}, {-.5f, .5f}, {-.5f, Math.nextUp(.5f)}, {-20, 1}, {20, 1},
+            {-0f, -0f}, {.5f, -Float.MIN_NORMAL, -Float.MIN_VALUE, 0f, Float.MIN_VALUE, Float.MIN_NORMAL}
+        };
+        for (Nco path : List.of(new Nco(0x118147e0, 0x118148b0, 0x118148aa, 0x11815ef4, 0x11815fec, 0x11815fcc),
+                                new Nco(0x118148b0, 0x11814980, 0x11814976, 0x11815dc0, 0x11815ecc, 0x11815eac))) {
+            var math = new AddressSet(toAddr(path.math()), toAddr(path.mathEnd() - 1));
+            var isolated = compileRoutine(path.math(), math);
+            var body = math.union(new AddressSet(toAddr(path.step()), toAddr(path.stepEnd() - 1)));
+            var linked = compileRoutine(path.step(), body);
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (float magnitude : magnitudes) {
+                    for (float angle : new float[]{magnitude, -magnitude}) {
+                        var trial = new NcoTrial(initialState(seed, new AddressSet()));
+                        trial.ram.setInt(a4, Float.floatToRawIntBits(angle));
+                        trial.execute(path, isolated, result);
+                    }
+                }
+                int phase = seed == 0 ? 0x118270a0 : 0x118276a0;
+                for (float[] sequence : sequences) {
+                    var trial = new NcoTrial(initialState(seed, new AddressSet()));
+                    var ram = trial.ram;
+                    for (int addr = SP - 8; addr <= SP + 4; addr += 4) ram.setInt(toAddr(addr), seed ^ addr);
+                    ram.setInt(toAddr(phase - 4), seed ^ (phase - 4));
+                    ram.setInt(toAddr(phase + 4), seed ^ (phase + 4));
+                    ram.setInt(toAddr(phase), Float.floatToRawIntBits(sequence[0]));
+                    for (int i = 1; i < sequence.length; i++) {
+                        ram.setInt(a4, phase);
+                        ram.setInt(b4, Float.floatToRawIntBits(sequence[i]));
+                        trial.execute(path, linked, result);
+                        result.writeBytes(ram.inspectConcrete(toAddr(phase - 4), 12));
+                        result.writeBytes(ram.inspectConcrete(toAddr(SP - 8), 16));
+                    }
+                }
+            }
+        }
+        return result.toByteArray();
     }
 
     private static final int SQRT = 0x11814cc0, FREXP = 0x118166a0, LDEXP = 0x11816100;
