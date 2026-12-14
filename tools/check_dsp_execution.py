@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, RX Contour reset and control, IF noise blanker setup and samples, RX cache, IF width selection and stage loading, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, tangent, rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, RX Contour reset and control, IF noise blanker setup and samples, RX cache, IF width selection, stage loading and CW/RTTY/DATA builds, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, tangent, rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -50,6 +50,7 @@ from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_fm_af_model import check_rx_fm_af
 from tools.dsp_rx_fm_model import check_rx_fm
 from tools.dsp_rx_frame_model import check_rx_frames
+from tools.dsp_rx_if_cw_data_model import check_rx_if_cw_data
 from tools.dsp_rx_if_stages_model import check_rx_if_stages
 from tools.dsp_rx_if_width_model import check_rx_if_width
 from tools.dsp_rx_reset_model import check_rx_resets
@@ -512,6 +513,7 @@ GROUP_OUTPUTS = {
         "cw-zerobeat",
         "rx-if-width",
         "rx-if-stages",
+        "rx-if-cw-data",
         "rx-resets",
         "notches",
         "nb-setup",
@@ -668,6 +670,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         voice = work / "voice"
         rx_if_width = work / "rx-if-width"
         rx_if_stages = work / "rx-if-stages"
+        rx_if_cw_data = work / "rx-if-cw-data"
         rx_resets = work / "rx-resets"
         erases = work / "erases"
         recordings = work / "recordings"
@@ -868,6 +871,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 voice,
                 rx_if_width,
                 rx_if_stages,
+                rx_if_cw_data,
                 rx_resets,
                 erases,
                 recordings,
@@ -954,6 +958,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_rx_ssb(rx_ssb.read_bytes(), tables)
             check_rx_if_width(rx_if_width.read_bytes(), tables)
             check_rx_if_stages(rx_if_stages.read_bytes(), tables)
+            check_rx_if_cw_data(rx_if_cw_data.read_bytes(), tables)
             check_rx_resets(rx_resets.read_bytes())
             check_apf(apf.read_bytes())
             check_apf_linked(apf_linked.read_bytes(), tables)
@@ -1290,6 +1295,10 @@ def main():
         print(
             "DSP 02-05 0x118024d0/0x11802320: 116 SSB builds with linked stage loads and "
             "32 direct loads match (2 seeds, supplied widths, pointers and shifts)"
+        )
+        print(
+            "DSP 02-05 0x118028a0: 364 CW/RTTY/DATA RX IF switch-arm windows match "
+            "(304 linked builds, 48 cache hits, 12 bypasses, 2 seeds, stop before sample processing)"
         )
         print(
             "DSP 02-05 0x11803a0c and 0x1180e500: RX IF and scope resets match (24 calls)"

@@ -22,9 +22,9 @@ address	size	kind	name	evidence	source	note
 0x1183206e	2	ram	dsp_reg_rx_mode	cpu	tools/check_dsp_execution.py	Opcode 0x31 RX mode (0..9). The demod prefix reads both bytes. Supplied 0x0105 takes the fallback SSB path, not the AM path for 5.
 0x11832070	2	ram	dsp_reg_lsb_width	cpu	tools/check_dsp_execution.py	Opcode 0x32: LSB selector reads this halfword. Tested words above 20 select entry 20, including 0x0100.
 0x11832072	2	ram	dsp_reg_usb_width	cpu	tools/check_dsp_execution.py	Opcode 0x33: USB selector reads this halfword. Tested words above 20 select entry 20, including 0x0100.
-0x11832074	2	ram	dsp_reg_cw_width	stock-binary	docs/dsp.md	Opcode 0x34 register: CW receive filter width code (preserved across 0x31 mode switches).
-0x11832076	2	ram	dsp_reg_rtty_width	stock-binary	docs/dsp.md	Opcode 0x35 register: RTTY receive filter width code.
-0x11832078	2	ram	dsp_reg_data_width	stock-binary	docs/dsp.md	Opcode 0x36 register: DATA receive filter width code.
+0x11832074	2	ram	dsp_reg_cw_width	cpu	tools/check_dsp_execution.py	Slot 0x34. The CW arm at 0x118038ac reads this halfword before the cached width and again on a miss. Mode change leaves the command untouched.
+0x11832076	2	ram	dsp_reg_rtty_width	cpu	tools/check_dsp_execution.py	Slot 0x35. The RTTY arm at 0x11803880 reads this halfword after the cached width and again on a miss, passing all 16 bits to the builder.
+0x11832078	2	ram	dsp_reg_data_width	cpu	tools/check_dsp_execution.py	Slot 0x36. The DATA arm at 0x1180384c reads this halfword after the cached width and again on a miss, passing all 16 bits to the builder.
 0x1183207a	2	ram	dsp_reg_am_width	cpu	tools/check_dsp_execution.py	Opcode 0x37: AM selector reads this halfword. Tested words above 3 select entry 3, including 0x0100.
 0x1183207c	2	ram	dsp_reg_fm_width	cpu	tools/check_dsp_execution.py	Opcode 0x38: FM selector reads this halfword. Zero selects entry 0. Tested nonzero words, including 2 and 0x0100, select entry 1.
 0x11832082	2	ram	dsp_reg_manual_notch	stock-binary	docs/dsp.md	Opcode 0x3b register: manual notch enable/frequency.
@@ -32,7 +32,7 @@ address	size	kind	name	evidence	source	note
 0x11832086	2	ram	dsp_reg_agc_atten	cpu	tools/check_dsp_execution.py	Opcode 0x3d: signed comparison with unsigned cache at 0x11832fac. On mismatch the unsigned value minus 255 feeds the scaled power argument.
 0x11832088	2	ram	dsp_reg_band_gain	cpu	tools/check_dsp_execution.py	Opcode 0x3e: signed comparison with unsigned cache at 0x11832fb4. On mismatch 255 minus the unsigned value feeds the scaled power argument.
 0x1183208c	2	ram	dsp_reg_agc_delay	stock-binary	docs/dsp.md	Opcode 0x40 register: AGC decay delay.
-0x1183208e	2	ram	dsp_reg_rx_if_shift	cpu	tools/check_dsp_execution.py	Opcode 0x41 RX IF shift. SSB builder reads the supplied halfword twice and scales it as signed by ten. No UART exchange in this check.
+0x1183208e	2	ram	dsp_reg_rx_if_shift	cpu	tools/check_dsp_execution.py	Opcode 0x41 RX IF shift. SSB and CW/RTTY/DATA builders read the supplied halfword twice and scale it as signed by ten. No shift read on a CW/RTTY/DATA width hit. No UART exchange in these checks.
 0x11832090	2	ram	dsp_reg_cw_pitch	cpu	tools/check_dsp_execution.py	Slot 0x42. On tested misses, CW zero-beat reads the halfword twice and caches ten times the code as binary32. A hit for 50 leaves a supplied target of 600 unchanged.
 0x11832092	2	ram	dsp_reg_fm_narrow	cpu	tools/check_dsp_execution.py	Opcode 0x43 register: FM init reads both bytes. Changing 0 to 0x0100 changes the scale at 0x11835e2c from binary32 2.4 to 4.8.
 0x11832094	2	ram	dsp_reg_ctcss_tone	cpu	tools/check_dsp_execution.py	Opcode 0x44 tone halfword. The tap checks its cache even for zero. FM AF rereads this after two common sections (tested 0 and 3). Detector reads the cache and gate instead.
