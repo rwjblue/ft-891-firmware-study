@@ -9,21 +9,21 @@ address	size	kind	name	evidence	source	note
 0x1182cfdc	4	ram	c6xabi_errno	cpu	tools/check_dsp_execution.py	Math error word. Single-precision square root stores 1 for tested negative normals; scaling overflow stores 2.
 0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	cpu	tools/check_dsp_execution.py	LSB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
 0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	cpu	tools/check_dsp_execution.py	USB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
-0x1182d090	84	ram	dsp_rx_if_ssb_hi_edge_hz_table	stock-binary	docs/dsp.md	21-entry float SSB RX IF upper-edge frequency table (Hz) indexed by dsp_rx_if_filter_ssb_build.
-0x1182d0e8	84	ram	dsp_rx_if_ssb_lo_edge_hz_table	stock-binary	docs/dsp.md	21-entry float SSB RX IF lower-edge/reference frequency table (Hz) loaded into dsp_rx_if_filter_desc_ptr.
+0x1182d090	84	ram	dsp_rx_if_ssb_hi_edge_hz_table	cpu	tools/check_dsp_execution.py	The SSB builder reads the B4-selected word twice for the first value and step, even when the cached width differs. Checked rows 0..20.
+0x1182d0e8	84	ram	dsp_rx_if_ssb_lo_edge_hz_table	cpu	tools/check_dsp_execution.py	The SSB builder saves this address, copies the active cached row to state offsets 2000 and 2004 and adjusts the second step by offset and shift. Checked rows 0..20.
 0x1182d140	68	ram	dsp_rx_if_cw_center_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
 0x1182d188	68	ram	dsp_rx_if_cw_hi_edge_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF upper-edge frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
 0x1182d1d0	68	ram	dsp_rx_if_cw_lo_edge_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF lower-edge frequency table (Hz) loaded into dsp_rx_if_filter_desc_ptr.
-0x1182d218	84	ram	dsp_rx_if_lsb_center_offset_table	stock-binary	docs/dsp.md	21-entry float LSB offset from the shared SSB reference (opposite of USB), loaded into dsp_rx_if_filter_coeff_ptr by dsp_rx_if_filter_lsb_width.
-0x1182d270	84	ram	dsp_rx_if_usb_center_offset_table	stock-binary	docs/dsp.md	21-entry float USB offset from the shared SSB reference (opposite of LSB), loaded into dsp_rx_if_filter_coeff_ptr by dsp_rx_if_filter_usb_width.
+0x1182d218	84	ram	dsp_rx_if_lsb_center_offset_table	cpu	tools/check_dsp_execution.py	LSB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 0.
+0x1182d270	84	ram	dsp_rx_if_usb_center_offset_table	cpu	tools/check_dsp_execution.py	USB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 1.
 0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	stock-binary	docs/dsp.md	21 floats initialized to zero, loaded via dsp_rx_if_filter_coeff_ptr. Not a list of nominal CW widths; later changes not established.
 0x1182d320	104	ram	dsp_rx_if_cw_proto0_b	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad numerator coefficients (.cinit 104 B).
 0x1182d388	192	ram	dsp_rx_if_cw_proto0_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad denominator coefficients (.cinit 192 B).
-0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 0 biquad numerator coefficients (.cinit 56 B).
+0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	cpu	tools/check_dsp_execution.py	SSB builder selects this numerator for the first bank. On a pointer miss the linked loader expands 14 words to 12 triples. CW use remains static evidence.
 0x1182d480	96	ram	dsp_rx_if_ssb_proto0_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 0 biquad denominator coefficients (.cinit 96 B).
 0x1182d4e0	104	ram	dsp_rx_if_cw_proto1_b	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad numerator coefficients (.cinit 104 B).
 0x1182d548	192	ram	dsp_rx_if_cw_proto1_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad denominator coefficients (.cinit 192 B).
-0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad numerator coefficients (.cinit 56 B).
+0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	cpu	tools/check_dsp_execution.py	SSB builder selects this numerator for the second bank. On a pointer miss the linked loader expands 14 words to 12 triples. CW use remains static evidence.
 0x1182d640	96	ram	dsp_rx_if_ssb_proto1_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad denominator coefficients (.cinit 96 B).
 0x1182d6a0	104	ram	dsp_rx_if_am_filt0_b	cpu	tools/check_dsp_execution.py	AM row 0: each bank with a changed numerator pointer reads all 26 words and expands them into 24 triples.
 0x1182d708	192	ram	dsp_rx_if_am_filt0_a	stock-binary	docs/dsp.md	AM RX IF filter 0 (24-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[0].
@@ -36,9 +36,9 @@ address	size	kind	name	evidence	source	note
 0x1182da08	8	ram	dsp_rx_if_am_stage_counts	cpu	tools/check_dsp_execution.py	AM selector copies one of four halfword counts (24, 15, 15, 15) into both banks even when the cached numerator pointers match.
 0x1182da10	16	ram	dsp_rx_if_am_b_ptrs	cpu	tools/check_dsp_execution.py	AM selector copies one of four numerator pointers to both banks. A separate saved pointer in each bank gates expansion.
 0x1182da20	16	ram	dsp_rx_if_am_a_ptrs	cpu	tools/check_dsp_execution.py	AM selector copies one of four denominator pointers to both banks. It does not read the pointed-to coefficients.
-0x1182da30	36	ram	dsp_rx_if_fm_filt0_b	stock-binary	docs/dsp.md	FM RX IF filter 0 (7-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[0].
+0x1182da30	36	ram	dsp_rx_if_fm_filt0_b	cpu	tools/check_dsp_execution.py	FM row 0 numerator. With this address supplied in both descriptors the direct stage loader expands nine words to seven triples per pointer miss.
 0x1182da58	56	ram	dsp_rx_if_fm_filt0_a	stock-binary	docs/dsp.md	FM RX IF filter 0 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[0].
-0x1182da90	36	ram	dsp_rx_if_fm_filt1_b	stock-binary	docs/dsp.md	FM RX IF filter 1 (7-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[1].
+0x1182da90	36	ram	dsp_rx_if_fm_filt1_b	cpu	tools/check_dsp_execution.py	FM row 1 numerator. With this address supplied in both descriptors the direct stage loader expands nine words to seven triples per pointer miss.
 0x1182dab8	56	ram	dsp_rx_if_fm_filt1_a	stock-binary	docs/dsp.md	FM RX IF filter 1 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[1].
 0x1182daf0	44	ram	dsp_rx_if_fm_filt2_b	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[2].
 0x1182db20	72	ram	dsp_rx_if_fm_filt2_a	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[2].
