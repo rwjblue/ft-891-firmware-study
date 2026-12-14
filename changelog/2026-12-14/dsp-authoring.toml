@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The contributor guide now shows how to write synthetic DSP regressions in TypeScript and when to register a Node.js report checker."
+mods = []

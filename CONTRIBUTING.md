@@ -36,9 +36,17 @@ node --test tests/dsp/gain-math.test.ts
 python -m unittest discover -s tests -p test_dsp_gain_math.py -v
 ```
 
-The first command needs only Node 24.24.0. It checks exact rounding intervals and which inputs get corrections. The second tests the same vectors against the Python model. Adding a vector needs no Python edits.
+The first command needs only Node 24.24.0. The [gain tests](tests/dsp/gain-math.test.ts) check exact rounding intervals and corrections, then compare the [TypeScript model](tools/dsp/gain-math.ts) with the same vectors. The second command checks the Python model. Adding a vector needs no Python edits.
 
-For a new native suite, use `node:test` in `tests/dsp/*.test.ts`. Add its path relative to `tests/` once to `rootOnly` in [the website selector](tests/website-tests.ts), not as a website import. `mise run test-node` type-checks and runs the full root glob after the site build; other suites still need Python.
+For a new synthetic numeric regression, start in TypeScript:
+
+1. Put the model in `tools/dsp/` and its `node:test` suite in `tests/dsp/*.test.ts`. Derive expected values independently, not by calling the model. The [ISTP tests](tests/dsp/istp-vectors.test.ts), for example, compare the [ISTP model](tools/dsp/istp-vectors.ts) against known destinations and verify that its checker rejects changed bytes, reordered trials, truncation and extra data.
+2. Add each new suite’s path relative to `tests/` once to `rootOnly` in [the website selector](tests/website-tests.ts), not as a website import.
+3. For a bounded, complete report, export a checker that throws on any mismatch and add it to [the registry](tools/dsp/registry.ts). The [restricted Node checker](tools/dsp/main.ts) reads one frame per entry in registry order: a little-endian 32-bit byte count followed by the report, or a zero count to skip that entry. Include at least one report. Update the frame fixtures and expected response order in the gain tests whenever the registry changes.
+
+Registration does **not** connect a checker to the [Python stock runner](tools/check_dsp_execution.py). Keep existing checks until the runner actually uses the replacement and it covers the same cases and failures.
+
+After `mise run setup`, run `node --test "tests/dsp/*.test.ts"` without Python. `mise run test-node` type-checks and runs the full root glob after the site build; other suites still need Python.
 
 ### Node tooling comparison
 
