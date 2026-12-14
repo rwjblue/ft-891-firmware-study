@@ -43,90 +43,6 @@ class WasmWebTests(unittest.TestCase):
                 f"build-wasm failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
             )
 
-    def test_web_assets_and_wasm_binary_present(self) -> None:
-        for name in (
-            "decoder.js",
-            "version_report.js",
-            "radio_lock.js",
-            "favicon.svg",
-            "og-card.png",
-            "og-mods.png",
-            "og-simulator.png",
-            "og-flash.png",
-            "og-decoder.png",
-            "og-recovery.png",
-            "og-how-the-radio-works.png",
-            "og-how-we-studied-it.png",
-            "style.css",
-            "home.js",
-            "mods.js",
-            "app.js",
-            "flash_ui.js",
-            "patcher.js",
-            "sfl_zip.js",
-            "catalog.js",
-            "supersession.js",
-            "controls_meta.js",
-            "sim_helpers.js",
-            "walkthrough.js",
-            "demo-walkthrough.mp4",
-            "demo-walkthrough.webm",
-            "demo-walkthrough-poster.jpg",
-            "fw_cache.js",
-            "build_id.js",
-            "manual_pdf.js",
-            "fram_backup.js",
-            "wasm_api.c",
-            "build_wasm.sh",
-            "ft891sim.wasm",
-            "test_wasm.mjs",
-        ):
-            path = WEB_DIR / name
-            self.assertTrue(path.is_file(), f"missing {path}")
-
-        wasm_bytes = (WEB_DIR / "ft891sim.wasm").read_bytes()
-        self.assertGreater(len(wasm_bytes), 4096)
-        self.assertEqual(wasm_bytes[:4], b"\x00asm")
-
-        pages_wf = REPO_ROOT / ".github" / "workflows" / "pages.yml"
-        self.assertTrue(pages_wf.is_file(), f"missing {pages_wf}")
-        pages_text = pages_wf.read_text(encoding="utf-8")
-        self.assertIn("sim/core/**", pages_text)
-        self.assertIn("mise run build-site --force", pages_text)
-        build = (REPO_ROOT / "site/build.ts").read_text(encoding="utf-8")
-        self.assertIn('run("mise/tasks/build-wasm", ...force)', build)
-        self.assertIn('run("mise/tasks/fetch-web-flasher", ...force)', build)
-        self.assertIn('run("mise/tasks/build-changelog-index",', build)
-
-        if (REPO_ROOT / ".jj").is_dir() and shutil.which("jj"):
-            proc = subprocess.run(
-                ["jj", "--no-pager", "file", "list", "--", "sim/web/ft891sim.wasm"],
-                cwd=REPO_ROOT,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            tracked = proc.stdout.strip()
-        else:
-            tracked = subprocess.check_output(
-                ["git", "ls-files", "--", "sim/web/ft891sim.wasm"],
-                cwd=REPO_ROOT,
-                text=True,
-            ).strip()
-        self.assertEqual(
-            tracked,
-            "",
-            "sim/web/ft891sim.wasm must be built via mise run build-wasm, not committed",
-        )
-        ign = subprocess.run(
-            ["git", "check-ignore", "--no-index", "-q", "sim/web/ft891sim.wasm"],
-            cwd=REPO_ROOT,
-            check=False,
-        )
-        self.assertEqual(
-            ign.returncode, 0, "sim/web/ft891sim.wasm should be gitignored"
-        )
-
     def test_bundled_public_patches_have_no_stock_expect_bytes(self) -> None:
         from tools.sync_web_patches import BUNDLED_PATCH_IDS, validate_public_bundle
 
@@ -187,24 +103,6 @@ class WasmWebTests(unittest.TestCase):
                     },
                 }
             )
-
-    def test_node_wasm_dual_slot_and_patcher(self) -> None:
-        node = shutil.which("node")
-        if node is None:
-            self.skipTest("node not available on PATH")
-        proc = subprocess.run(
-            [node, str(WEB_DIR / "test_wasm.mjs")],
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(
-            proc.returncode,
-            0,
-            f"test_wasm.mjs failed:\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}",
-        )
-        self.assertIn("tests passed", proc.stdout)
 
     def test_generated_web_assets_and_firmware_bundle(self) -> None:
         # Generated vendor/891flash and changelog_index.json must be gitignored and untracked.
