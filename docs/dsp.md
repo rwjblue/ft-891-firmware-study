@@ -2740,6 +2740,60 @@ is a separate use of the same table.
 - **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_clear_channel_events`, `edma3_enable_channel_event`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
 - **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_sinf`, `c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `c6xabi_frexp_d`, `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
 
+### Executing the FFT helpers
+
+**The first pass leaves the frequency bins in bit-reversed order.** For
+example, with eight complex samples the pairs in memory represent bins
+`0, 4, 2, 6, 1, 5, 3, 7`. The second pass swaps pairs 1 and 4, then 3
+and 6. Neither pass divides by the sample count. A unit impulse at sample
+1 gives `−i` in bin 2 and `+i` in bin 6, distinguishing the forward
+transform from the opposite sign.
+
+The `core` [probe](../tests/ghidra/C674xProbe.java) runs three DSP 02-05
+entries **separately** (`cpu`). Each starts with a drained pipeline,
+linear addressing and zero floating-point controls. It checks the return
+target, restored stack pointer and A10, and records ordered data accesses
+and the whole output with eight guard bytes at each end. The harness
+copies the first pass's bytes to fresh state for the second. No stock
+caller links the passes here.
+
+- **`dsp_fft_radix2` (`0x11816200`, 12 calls):** A4 points to `N` pairs
+  of binary32 words (real first), B4 to the twiddles and A6 holds `N`.
+  Start with one group of `N` and halve the group size each stage. Group
+  `g`, numbered from zero again each stage, reads pair `(c, s)` at
+  `B4 + 8g` once. Pair each lower-half value `u` with its upper-half
+  partner `v`. Form `t = (c − i·s) × v`, store `u − t` in the upper
+  slot, reread `u` and store `u + t` in the lower slot. Products and
+  sums round separately. The only other data accesses save and reload A10.
+- **`dsp_fft_bitrev` (`0x11816ac0`, 13 calls):** A4 points to the data
+  and **B4 now holds `N`**. Reverse the `log2(N)` index bits and swap
+  only if the reversed index is larger. The two-pair case makes no data
+  accesses. A separate 16-pair test with distinct raw word tags checks
+  that both words move intact, with no accesses at fixed points.
+- **`dsp_fft_buf_clear` (`0x11817040`, two calls):** With nonzero fill
+  and A4 pointing inside rather than at the start of the buffer, both
+  runs write exactly 1,024 consecutive zero doublewords starting at
+  `0x118288a0`. There are no data reads or writes beyond that span.
+
+**Inputs and checks.** With two scratch-register seeds the probe uses
+relocated 2-, 4- and 8-point synthetic inputs and mathematical twiddles.
+Two extra eight-point controls per seed use the shifted impulse or change
+only the sine component of twiddle 1 from 1 to −0.5. The latter changes
+all bins except DC and Nyquist. A [direct DFT](../tests/dsp/fft.test.ts)
+checks the [asymmetric eight-point example](../tests/dsp/fft.json)
+independently of the [Python butterfly and access model](../tools/dsp_fft_model.py).
+
+The 512- and 1024-point sizes come from static call sites (`stock-binary`).
+One trial each uses synthetic complex inputs at `0x118288a0` with the
+private tables at `0x1181e090` and `0x1181d090`, respectively. Entry `g`
+approximates cosine and sine at `2π × reverse(g) / N`, reversing **one
+fewer bit** than the data permutation. The geometric check allows `1e−6`
+absolute error per component. The execution check uses the table words
+themselves and requires **exact** access and result bytes. This is not a
+continuation of the [CTCSS tap](#executing-fm-af-and-the-ctcss-tap).
+Neither detector nor CW caller, pipeline initialization, live samples or
+hardware ran.
+
 ## Near-data `.bss` layout (`ram-bss.tsv`, `0x11835d28`–`0x11835edf`)
 
 All 115 genuine `B14`-relative (`DP = 0x11835d28`) near-data `.bss` scalars are mapped across `runtime.tsv`, `audio-rx.tsv`, `tx-cw-dvs.tsv`, and `data/map/DSP-02-05/ram-bss.tsv` (101 symbols):
@@ -2761,8 +2815,8 @@ purpose. The audit checks both stock fingerprints and each RAM extent, and
 prints counts and hashes, not the data. This `stock-binary` reconstruction
 stops before module initialization; it does not model live RAM.
 
-All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181e958`–`0x11833447`) are mapped:
+All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181d090`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
 - **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 94 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
-- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 12 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).
+- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 14 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: [FFT twiddles](#executing-the-fft-helpers) (`0x1181d090`/`0x1181e090`), CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).
