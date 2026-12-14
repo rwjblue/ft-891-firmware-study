@@ -95,6 +95,33 @@ test("repository links must name files on main in both literal and parsed hrefs"
 const guideLinks = ["./how-the-radio-works.html", "./how-we-studied-it.html", "./recovery.html"];
 const riskNotice = "Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand.";
 
+test("the five app footers group feedback, mod ideas and coffee without changing guide footers", () => {
+  const coffee = "https://buymeacoffee.com/n1rwj";
+  const topics = (node: SiteElement) => elements(node, "button")
+    .filter(el => "data-feedback-email" in el.attrs).map(el => el.attrs["data-feedback-topic"]);
+  for (const slug of [...apps.map(([name]) => name), ...referenceGuides().map(({ slug }) => slug)]) {
+    const doc = parsePage(slug, read(study, `${slug}.html`));
+    const guide = guideLinks.includes(`./${slug}.html`);
+    const support = elements(doc, "a").filter(a => a.attrs.href === coffee);
+    assert.equal(support.length, guide ? 0 : 1, slug);
+    const help = elements(doc).find(el => el.attrs.id === "help");
+    if (guide) {
+      assert(!help, slug);
+      continue;
+    }
+    assert(help && elements(doc, "footer").some(footer => elements(footer).includes(help)), slug);
+    assert.equal(text(elements(help, "h2")[0]), "How can I help?");
+    assert.deepEqual(elements(help, "a").map(a => a.attrs.href), [
+      "https://github.com/rwjblue/ft-891-firmware-study/issues/new",
+      "https://github.com/rwjblue/ft-891-patches/issues/new?template=patch-idea.md",
+      coffee,
+    ], slug);
+    assert.deepEqual(topics(help), [slug === "flash" ? "build-report" : "general", "mod-idea"], slug);
+    if (slug === "index") assert.deepEqual(topics(doc), topics(help), "no duplicate homepage prompts");
+    if (slug === "mods") assert(topics(elements(doc, "main")[0]).includes("mod-idea"), "catalog suggestions");
+  }
+});
+
 function checkStructure(slug: string, doc: SiteElement) {
   const body = doc.children.find(el => el.tag === "body");
   assert(body, slug);

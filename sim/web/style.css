@@ -5685,7 +5685,7 @@ ul.mod-guide-list {
   }
 }
 
-/* ── Feedback CTAs & Footer Feedback Row ───────────────────────────────── */
+/* ── Catalog suggestions and footer help ───────────────────────────────── */
 .feedback-strip {
   margin-top: 20px;
   padding: 16px 20px;
@@ -5713,19 +5713,92 @@ ul.mod-guide-list {
   gap: 8px;
 }
 
-.footer-feedback {
+.footer-help {
+  scroll-margin-top: 10rem;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 32px;
+  margin-bottom: 28px;
+}
+
+.footer-help h2 {
+  margin: 0 0 24px;
+  font-size: clamp(1.55rem, 2.3vw, 2rem);
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.help-options {
+  --gutter: clamp(18px, 2.25vw, 32px);
+  display: flex;
+  gap: var(--gutter);
+}
+
+.help-option {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.help-option + .help-option {
+  border-left: 1px solid var(--border);
+  padding-left: var(--gutter);
+}
+
+.help-option h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+
+.help-option svg {
+  width: 1.2em;
+  height: 1.2em;
+  color: var(--accent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.help-option p {
+  margin: 8px 0 14px;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.help-links {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  margin-bottom: 10px;
+  gap: 6px 10px;
+  margin-top: auto;
+  font-size: 0.9rem;
+  font-weight: 600;
 }
 
-.footer-feedback-links {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
+@media (max-width: 1160px) {
+  .help-links { font-size: 0.86rem; gap: 6px 8px; }
+}
+
+@media (max-width: 1080px) {
+  .help-options { flex-direction: column; gap: 18px; }
+  .help-option + .help-option {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    padding: 18px 0 0;
+  }
+
+  .help-option h3 { font-size: 1.07rem; }
+  .help-option p { margin: 6px 0 9px; font-size: 0.91rem; }
+}
+
+@media (max-width: 370px) {
+  .help-links { flex-direction: column; align-items: start; }
+  .help-links span { display: none; }
 }
 
 .guide-footer {
@@ -5758,7 +5831,7 @@ ul.mod-guide-list {
 
 @media print {
   .feedback-strip,
-  .footer-feedback {
+  .footer-help {
     display: none !important;
   }
 }
