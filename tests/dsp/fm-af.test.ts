@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { checkRxFmAf, collectTap, fmAfBiquad, fmAfCascade, fmAfWindows } from "../../tools/dsp/fm-af.ts";
+import { biquadEvents } from "../../tools/dsp/biquad.ts";
+import { biquad48Access, checkRxFmAf, collectTap, fmAfBiquad, fmAfCascade, fmAfWindows } from "../../tools/dsp/fm-af.ts";
 
 const vectors: Record<string, unknown> = JSON.parse(readFileSync(new URL("./fm-af.json", import.meta.url), "utf8"));
 
@@ -104,7 +105,7 @@ const blocks = [...fmAfWindows(tables())];
 const report = Buffer.concat(blocks);
 
 test("fmAfBiquad and fmAfCascade require 48 samples, distinct from a 384-sample SSB section", () => {
-  for (const n of [47, 49, 384]) {
+  for (const n of [4, 32, 47, 49, 384]) {
     const x = Array(n).fill(0);
     assert.throws(() => fmAfBiquad(x, [1, 0, 0], [0, 0], [0, 0]), /48 FM AF/);
     assert.throws(() => fmAfCascade([], x, Array(8).fill(0), new Map()), /48 FM AF/);
@@ -118,6 +119,33 @@ test("fmAfBiquad and fmAfCascade require 48 samples, distinct from a 384-sample 
   assert.deepEqual(fmAfCascade([], ramp, history, input), delayed);
   assert.deepEqual(history, [46, 47, 0, 0, 0, 0, 0, 0]);
   assert.throws(() => fmAfBiquad(ramp, [2 ** 127, 0, 0], [0, 0], [0, 0]), /finite FM AF/);
+  // The last input only reaches the second saved word, not any output sample.
+  assert.throws(() => fmAfBiquad(Array(47).fill(0).concat(2), [0, 0, 2 ** 127], [0, 0], [0, 0]), /finite FM AF/);
+});
+
+test("biquadEvents links 4 and 32 samples; biquad48Access leaves the return and last store to its caller", () => {
+  const call = { link: 4, sp: 8, src: 0x100, bp: 0x200, ap: 0x210, hp: 0x220, dst: 0x300 };
+  const { link, sp, src, bp, ap, hp, dst } = call;
+  const events: Buffer[] = [];
+  const linked = (x: number[]) => biquadEvents(events, call, x, [0, 0, 1], [0, 0], [9, -2]);
+  const body = (x: number[]) => biquad48Access(events, src, bp, ap, hp, dst, x, [0, 0, 1], [0, 0], [9, -2]);
+  assert.throws(() => linked(ramp), /four or 32 biquad/);
+  for (const n of [4, 32]) assert.throws(() => body(ramp.slice(0, n)), /48 FM AF/);
+  assert.throws(() => body(ramp.with(47, Infinity)), /finite FM AF/);
+  assert.equal(events.length, 0);
+  for (const n of [4, 32]) {
+    events.length = 0;
+    const output = [9, -2, ...ramp.slice(0, n - 2)];
+    assert.deepEqual(linked(ramp.slice(0, n)), { output, next0: n - 2, next1: n - 1 });
+    assert.deepEqual(events[0], Buffer.concat([header(0x11811aa8, 0), words(link, sp, src, bp, ap, hp, dst, n)]));
+    assert.equal(events[1].length, 8 * 6);
+    assert.deepEqual(events.slice(-2), [Buffer.concat([header(link, 0), words(sp)]), sample(STORE + hp + 4, n - 1)]);
+  }
+  events.length = 0;
+  assert.deepEqual(body(ramp), [[9, -2, ...ramp.slice(0, 46)], [46, 47]]);
+  const reads = [...floats(0, 1)].map((byte, i) => Buffer.concat([header(src + i, 1), Buffer.of(byte)]));
+  assert.deepEqual(events.slice(0, 8), reads);
+  assert.deepEqual(events.slice(-3), [sample(STORE + hp, 46), sample(bp + 8, 1), sample(ap + 4, 0)]);
 });
 
 test("fmAfBiquad rounds products before addition and reverses feedback order only for saved state", () => {

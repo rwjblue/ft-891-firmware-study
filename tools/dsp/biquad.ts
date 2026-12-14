@@ -1,4 +1,4 @@
-// DSP 02-05, one linked 4- or 32-sample call to dsp_biquad_iir_section.
+// DSP 02-05, 4-, 32- and 48-sample calls to dsp_biquad_iir_section.
 import { bits, words } from "./words.ts";
 
 const f = Math.fround, STORE = 0x80000000;
@@ -12,17 +12,22 @@ function access(address: number, ...data: number[]): Buffer {
 }
 
 // The executor exposes unaligned-capable doubleword transfers as eight bytes.
-export function pair(address: number, a: number, b: number): Buffer {
-  const data = words(bits(a), bits(b));
-  return Buffer.concat([...data].flatMap((byte, i) => [words(address + i), Buffer.of(1, byte)]));
+function pairAccesses(address: number, a: number, b: number): Buffer[] {
+  return [...words(bits(a), bits(b))].map((byte, i) => Buffer.concat([words(address + i), Buffer.of(1, byte)]));
 }
 
-type Call = { link: number; sp: number; src: number; bp: number; ap: number; hp: number; dst: number };
+export function pair(address: number, a: number, b: number): Buffer {
+  return Buffer.concat(pairAccesses(address, a, b));
+}
 
-export function biquadEvents(events: Buffer[], { link, sp, src, bp, ap, hp, dst }: Call, x: number[],
-  [b0, b1, b2]: number[], [a1, a2]: number[], [s0, s1]: number[]) {
+type Addresses = { src: number; bp: number; ap: number; hp: number; dst: number };
+type Call = Addresses & { link: number; sp: number };
+type Accesses = Addresses & { events: Buffer[] };
+type Pair = [number, number];
+
+function section(x: readonly number[], [b0, b1, b2]: number[], [a1, a2]: number[], [s0, s1]: number[],
+  io?: Accesses): [output: number[], saved: Pair] {
   const n = x.length;
-  if (n !== 4 && n !== 32) throw new Error("expected four or 32 biquad samples");
   const y = [f(s0 + f(b0 * x[0]))];
   y.push(f(f(f(s1 + f(b0 * x[1])) + f(b1 * x[0])) - f(a1 * y[0])));
   for (let i = 2; i < n; i++) {
@@ -33,18 +38,42 @@ export function biquadEvents(events: Buffer[], { link, sp, src, bp, ap, hp, dst 
   const tail = f(f(b2 * x[n - 2]) + f(b1 * x[n - 1]));
   const next0 = f(f(tail - f(a1 * y[n - 1])) - f(a2 * y[n - 2]));
   const next1 = f(f(b2 * x[n - 1]) - f(a2 * y[n - 1]));
+  const saved: Pair = [next0, next1];
+  if (n === 48 && (!y.every(Number.isFinite) || !saved.every(Number.isFinite))) {
+    throw new Error("expected finite FM AF results");
+  }
+  if (!io) return [y, saved];
+
+  const { events, src, bp, ap, hp, dst } = io;
+  // The 48-sample callers keep each byte access separate; biquadEvents groups each pair.
+  const reads = n === 48 ? pairAccesses : (addr: number, a: number, b: number) => [pair(addr, a, b)];
   events.push(
-    boundary(0x11811aa8, link, sp, src, bp, ap, hp, dst, n),
-    pair(src, x[0], x[1]), pair(bp, b0, b1), access(bp, bits(b0)), access(src, bits(x[0])),
-    pair(hp, s0, s1), access(ap, bits(a1)), pair(src, x[0], x[1]), pair(ap, a1, a2),
+    ...reads(src, x[0], x[1]), ...reads(bp, b0, b1), access(bp, bits(b0)), access(src, bits(x[0])),
+    ...reads(hp, s0, s1), access(ap, bits(a1)), ...reads(src, x[0], x[1]), ...reads(ap, a1, a2),
     access(STORE | dst, bits(y[0])), access(STORE | (dst + 4), bits(y[1])),
-    pair(dst, y[0], y[1]), pair(bp + 4, b1, b2),
+    ...reads(dst, y[0], y[1]), ...reads(bp + 4, b1, b2),
   );
+  // Reads lead stores by two samples until the last two outputs drain.
   for (let i = 2; i < n + 2; i++) {
     if (i < n) events.push(access(src + 4 * i, bits(x[i])));
     if (i >= 4) events.push(access(STORE | (dst + 4 * (i - 2)), bits(y[i - 2])));
   }
-  events.push(access(STORE | hp, bits(next0)), access(bp + 8, bits(b2)), access(ap + 4, bits(a2)),
-    boundary(link, sp), access(STORE | (hp + 4), bits(next1)));
-  return { output: y, next0, next1 };
+  events.push(access(STORE | hp, bits(next0)), access(bp + 8, bits(b2)), access(ap + 4, bits(a2)));
+  return [y, saved];
+}
+
+export function biquadEvents(events: Buffer[], call: Call, x: number[], b: number[], a: number[], state: number[]) {
+  const n = x.length;
+  if (n !== 4 && n !== 32) throw new Error("expected four or 32 biquad samples");
+  const { link, sp, src, bp, ap, hp, dst } = call;
+  events.push(boundary(0x11811aa8, link, sp, src, bp, ap, hp, dst, n));
+  const [output, [next0, next1]] = section(x, b, a, state, { events, src, bp, ap, hp, dst });
+  events.push(boundary(link, sp), access(STORE | (hp + 4), bits(next1)));
+  return { output, next0, next1 };
+}
+
+// FM AF and CW emit their own boundaries and the second history store after return.
+export function biquad48(x: readonly number[], b: [number, number, number], a: Pair, state: Pair, io?: Accesses) {
+  if (x.length !== 48) throw new Error("expected 48 FM AF samples");
+  return section(x, b, a, state, io);
 }
