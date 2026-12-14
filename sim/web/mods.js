@@ -28,7 +28,8 @@ import {
   renderModLcdPreviewDom,
   renderModOperatingGuideDom,
 } from "./mod_previews.js";
-import { decodeBuildCode, encodeBuildCode } from "./build_id.js";
+import { computeWhatsNew, decodeBuildCode, encodeBuildCode } from "./build_id.js";
+import { groupUpdates, noteText } from "./decoder_changes.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 
 function needsEvidenceBadge(mod) {
@@ -64,6 +65,59 @@ function normalizeCodeParam(raw) {
 function formatDecodedCode(decoded) {
   if (!decoded?.canonicalCode) return "";
   return decoded.canonicalCode + (decoded.commitSuffix ? `+${decoded.commitSuffix}` : "");
+}
+
+function isValidChangelogIndex(index) {
+  return (
+    Array.isArray(index?.entries) &&
+    index.entries.every(
+      (entry) =>
+        Array.isArray(entry?.mods) &&
+        typeof entry.date === "string" &&
+        typeof entry.summary === "string" &&
+        typeof entry.source === "string"
+    )
+  );
+}
+
+/**
+ * Summarize mod-specific changelog updates that landed on or after a dated build
+ * code. Ignores "*" general site entries so unrelated web/tooling tweaks never
+ * trigger a false manual-drift warning.
+ */
+export function summarizeManualBuildChanges({ decoded, changelogIndex } = {}) {
+  if (!decoded?.date || !isValidChangelogIndex(changelogIndex)) return null;
+  const { installedMods, updatesAfterDate, sameDayUpdates } = computeWhatsNew({
+    decoded,
+    changelogIndex,
+  });
+  const flatten = (entries) => {
+    const { groups } = groupUpdates(installedMods, entries);
+    const items = [];
+    for (const group of groups) {
+      for (const entry of group.entries) {
+        const { summary, source } = noteText(entry);
+        items.push({
+          date: entry.date,
+          modTitle: group.title,
+          summary,
+          source,
+        });
+      }
+    }
+    return items;
+  };
+  const later = flatten(updatesAfterDate);
+  const sameDay = flatten(sameDayUpdates);
+  if (later.length === 0 && sameDay.length === 0) return null;
+  const buildCode = formatDecodedCode(decoded);
+  return {
+    buildCode,
+    buildDate: decoded.date,
+    later,
+    sameDay,
+    decoderHref: `./decoder.html?code=${encodeURIComponent(buildCode)}`,
+  };
 }
 
 /**
@@ -249,6 +303,7 @@ function initModsPage() {
   const state = {
     selectedIds: initial.selectedIds,
     fromCode: initial.fromCode,
+    buildChanges: null,
     activeFilter: "all",
     activeView: initial.view === "manual" ? "manual" : "catalog",
     cheatScope: initial.scope,
@@ -256,6 +311,33 @@ function initModsPage() {
     lastFocusEl: null,
     lastFocusTarget: null,
   };
+
+  let changelogPromise = null;
+  let buildChangesSeq = 0;
+
+  function loadChangelogIndexOnce() {
+    if (changelogPromise) return changelogPromise;
+    changelogPromise = fetch("./changelog_index.json", { cache: "no-cache" })
+      .then((resp) => (resp.ok ? resp.json() : null))
+      .then((index) => (isValidChangelogIndex(index) ? index : null))
+      .catch(() => null);
+    return changelogPromise;
+  }
+
+  function refreshBuildChanges() {
+    const seq = ++buildChangesSeq;
+    const decoded = state.fromCode;
+    if (!decoded?.date) {
+      state.buildChanges = null;
+      return Promise.resolve(null);
+    }
+    return loadChangelogIndexOnce().then((index) => {
+      if (seq !== buildChangesSeq) return null;
+      state.buildChanges = summarizeManualBuildChanges({ decoded, changelogIndex: index });
+      renderCheatSheet();
+      return state.buildChanges;
+    });
+  }
 
   function currentCodeString() {
     return formatDecodedCode(state.fromCode);
@@ -364,6 +446,8 @@ function initModsPage() {
     });
     state.selectedIds = res.nextIds;
     state.fromCode = null;
+    state.buildChanges = null;
+    buildChangesSeq++;
     showSelectionNote(res.notes.join(" · "));
     syncUrl({ replace: true });
     renderAll();
@@ -617,11 +701,17 @@ function initModsPage() {
     };
   }
 
-  function generateCurrentManualPdf() {
+  function generateCurrentManualPdf(buildChangesOverride = undefined) {
     const scopeIds = state.cheatScope === "all"
       ? getAllCatalogModIds(state.selectedIds)
       : Array.from(state.selectedIds);
     const meta = currentManualMeta(scopeIds);
+    const activeBuildChanges =
+      state.cheatScope === "all"
+        ? null
+        : buildChangesOverride !== undefined
+          ? buildChangesOverride
+          : state.buildChanges;
     const pdfBytes = buildOperatorManualPdf(meta.ordered, {
       buildCode: meta.buildCode,
       buildDate: meta.date,
@@ -629,6 +719,7 @@ function initModsPage() {
       bundleKind: "selection",
       customPatchesIncluded: meta.hasCustom,
       unknownBits: meta.unknownBits,
+      buildChanges: activeBuildChanges,
     });
     const filename = manualPdfFilename({
       buildCode: meta.buildCode,
@@ -638,8 +729,13 @@ function initModsPage() {
     return { pdfBytes, filename, meta };
   }
 
-  function downloadCurrentManualPdf() {
-    const { pdfBytes, filename } = generateCurrentManualPdf();
+  async function downloadCurrentManualPdf() {
+    let changes = state.cheatScope === "all" ? null : state.buildChanges;
+    if (state.cheatScope !== "all" && state.fromCode?.date && !changes) {
+      const index = await loadChangelogIndexOnce();
+      changes = summarizeManualBuildChanges({ decoded: state.fromCode, changelogIndex: index });
+    }
+    const { pdfBytes, filename } = generateCurrentManualPdf(changes);
     const blob = new Blob([pdfBytes], { type: "application/pdf" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -762,6 +858,64 @@ function initModsPage() {
       "Diagram colors: Amber = hold modifier, Blue = tap or turn · Check Menu 18-01 MAIN or CAT VS; to verify installed code.";
     printCover.append(coverBrand, coverTitle, coverLead, coverMeta, coverTocTitle, coverToc, coverLegend);
     host.appendChild(printCover);
+
+    // Build-date notice when viewing an older dated build code with later mod updates
+    if (state.cheatScope !== "all" && state.buildChanges) {
+      const bc = state.buildChanges;
+      const notice = document.createElement("section");
+      notice.className = "manual-version-notice";
+      notice.setAttribute("aria-label", "Build-date notice");
+
+      const heading = document.createElement("strong");
+      heading.className = "manual-version-notice-title";
+      heading.textContent =
+        bc.later.length > 0
+          ? `Current manual · ${bc.later.length} ${bc.later.length === 1 ? "update" : "updates"} to these mods since ${bc.buildDate}` +
+            (bc.sameDay.length > 0 ? ` (+ ${bc.sameDay.length} on ${bc.buildDate})` : "")
+          : `Current manual · ${bc.sameDay.length} ${bc.sameDay.length === 1 ? "update" : "updates"} to these mods on ${bc.buildDate}`;
+
+      const lead = document.createElement("p");
+      lead.className = "small";
+      lead.append(
+        document.createTextNode(
+          bc.later.length > 0
+            ? `This manual reflects current firmware. Your build (${bc.buildCode}, ${bc.buildDate}) may differ — check OPERATOR_MANUAL.pdf in your backup ZIP for exact build-time instructions, or `
+            : `This manual reflects current firmware. Build code ${bc.buildCode} (${bc.buildDate}) doesn’t indicate whether same-day changes were included — check OPERATOR_MANUAL.pdf in your backup ZIP or `
+        )
+      );
+      const decLink = document.createElement("a");
+      decLink.href = bc.decoderHref;
+      decLink.textContent = "review changes in Version Decoder →";
+      lead.append(decLink, document.createTextNode("."));
+
+      notice.append(heading, lead);
+
+      const items = bc.later.length > 0 ? bc.later : bc.sameDay;
+      const details = document.createElement("details");
+      details.className = "manual-version-details";
+      if (bc.later.length > 0 && bc.later.length <= 5) details.open = true;
+      const summary = document.createElement("summary");
+      summary.className = "small";
+      summary.textContent =
+        bc.later.length > 0
+          ? `Changes after ${bc.buildDate} (${bc.later.length})`
+          : `Changes on ${bc.buildDate} (${bc.sameDay.length})`;
+      const list = document.createElement("ul");
+      list.className = "manual-version-list small";
+      for (const item of items) {
+        const li = document.createElement("li");
+        const modStrong = document.createElement("strong");
+        modStrong.textContent = `${item.modTitle}: `;
+        const metaSpan = document.createElement("span");
+        metaSpan.className = "muted";
+        metaSpan.textContent = ` (${item.date} · ${item.source})`;
+        li.append(modStrong, document.createTextNode(item.summary), metaSpan);
+        list.appendChild(li);
+      }
+      details.append(summary, list);
+      notice.appendChild(details);
+      host.appendChild(notice);
+    }
 
     if (sheet.warnings.length > 0) {
       const warnBox = document.createElement("div");
@@ -1094,6 +1248,8 @@ function initModsPage() {
   recommended.addEventListener("click", () => {
     state.selectedIds = new Set(MODS_RECOMMENDED_IDS);
     state.fromCode = null;
+    state.buildChanges = null;
+    buildChangesSeq++;
     state.cheatScope = "selected";
     showSelectionNote("");
     syncUrl({ replace: false });
@@ -1103,6 +1259,8 @@ function initModsPage() {
   $("btn-mods-clear").addEventListener("click", () => {
     state.selectedIds = new Set();
     state.fromCode = null;
+    state.buildChanges = null;
+    buildChangesSeq++;
     showSelectionNote("Selection cleared.");
     syncUrl({ replace: true });
     renderAll();
@@ -1282,25 +1440,39 @@ function initModsPage() {
     }
     state.selectedIds = parsed.selectedIds;
     state.fromCode = parsed.fromCode;
+    state.buildChanges = null;
     state.cheatScope = parsed.scope;
     showSelectionNote(parsed.note);
     renderAll();
     setModsView(parsed.view, { sync: false });
+    refreshBuildChanges();
     if (parsed.modalModId && parsed.modalModId !== state.openModId && parsed.view !== "pdf") {
       openModModal(parsed.modalModId, null, { sync: false });
     }
   });
 
   if (initial.view === "pdf" && !initial.autoDownload) {
-    const { pdfBytes } = generateCurrentManualPdf();
-    const blob = new Blob([pdfBytes], { type: "application/pdf" });
-    globalThis.location.replace(URL.createObjectURL(blob));
+    const emitRawPdf = (changes) => {
+      const { pdfBytes } = generateCurrentManualPdf(changes);
+      const blob = new Blob([pdfBytes], { type: "application/pdf" });
+      globalThis.location.replace(URL.createObjectURL(blob));
+    };
+    if (state.fromCode?.date && state.cheatScope !== "all") {
+      loadChangelogIndexOnce().then((index) => {
+        emitRawPdf(summarizeManualBuildChanges({ decoded: state.fromCode, changelogIndex: index }));
+      });
+    } else {
+      emitRawPdf(null);
+    }
     return;
   }
 
   if (initial.note) showSelectionNote(initial.note);
   renderAll();
   setModsView(initial.view === "pdf" ? "manual" : initial.view, { sync: false });
+  if (state.fromCode?.date) {
+    refreshBuildChanges();
+  }
   if (initial.autoDownload) {
     downloadCurrentManualPdf();
   }

@@ -82,6 +82,18 @@
     check($("#mods-main").classList.contains("is-manual-view"), "build code manual deep link");
     check($(".manual-cover-meta").textContent.includes("0CC-000QW3"), "build code preserved on cover");
     check(new URL($("#link-open-pdf").href).search === "?code=0CC-000QW3&view=pdf", "build code pdf href");
+    // Older dated build code surfaces date-aware changelog notice, clears when edited or scoped to all
+    await load("./mods.html?code=0CB-000003&view=manual");
+    for (let i = 0; i < 60 && !$(".manual-version-notice"); i++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    check(Boolean($(".manual-version-notice")), "dated build-code version notice rendered");
+    check($(".manual-version-notice").textContent.includes("2026-12-11"), "version notice mentions build date");
+    check($(".manual-version-notice a").href.includes("decoder.html?code=0CB-000003"), "version notice links to decoder");
+    $("#cheat-scope-all").click();
+    check(!$(".manual-version-notice"), "all-mods scope hides build-date notice");
+    $("#cheat-scope-selected").click();
+    check(Boolean($(".manual-version-notice")), "selected scope restores build-date notice");
     await load("./mods.html?code=0CD-004000&view=manual");
     check($("#mods-main").classList.contains("is-manual-view") && $("#cheat-sheet-heading").textContent.includes("Unrecognized Bits"), "unknown-bit manual warning");
     // Direct ?view=pdf links redirect straight to the raw native browser PDF
