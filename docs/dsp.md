@@ -866,6 +866,65 @@ the near-data fields and stack traffic. The access sizes describe the
 executed model, not bus transactions. These isolated calls do not run
 the boot dispatcher, filter builders, scope tap or hardware.
 
+### Executing RX IF width selection
+
+**A matching cached width does not stop a direct selector call.** The
+[stock probe](#executing-the-command-table-initializer) enters each DSP
+`02-05` selector separately (`cpu`), not through the dispatcher. The entry
+point determines which command halfword to read. The active mode at the
+supplied state pointer `A4` determines **where to store** the selected
+index: `A4 + 2 + 2 × mode`. None of the four reads the old slot. All four
+also write the index to `0x11835e04` and set ready at `0x11835e06` to 1.
+This is separate from [invalidating an incoming slot on a mode change](#executing-the-rx-mode-change).
+
+| Direct entry | Command halfword | Index on tested words | Calls |
+| --- | --- | --- | ---: |
+| USB `0x11802698` | `0x33` at `0x11832072` | 0–20, higher → 20 | 94 |
+| LSB `0x11802718` | `0x32` at `0x11832070` | 0–20, higher → 20 | 94 |
+| FM `0x11802798` | `0x38` at `0x1183207c` | 0 or 1, higher → 1 | 56 |
+| AM `0x11802c68` | `0x37` at `0x1183207a` | 0–3, higher → 3 | 76 |
+
+**USB and LSB.** Each reads its selected binary32 center twice, from
+`0x1182d038` (USB) or `0x1182cfe0` (LSB). The center goes to `A4 + 24`,
+its scaled step to `A4 + 28`. Rounding to binary32 at each `f`, the step
+matches `f(f(center × f(1/96000)) × f(2π))`. The offset pointer at
+`0x11835df8` becomes `0x1182d270` or `0x1182d218`, respectively. At the
+shared builder `0x118024d0`, `A4` still points to the state and `B4` holds
+the **limited** index. The links are `0x11802710` and `0x11802790`.
+
+**FM and AM.** Both refresh two banks at `A4 + 36` and `A4 + 1024`:
+a halfword section count at bank offset 0, numerator and denominator
+pointers at +4 and +12. They do not read the denominator coefficients.
+
+- FM code **2 selects row 1**, not the third row present in the initialized
+  tables. Both selected rows have seven sections. Before clearing history,
+  FM reaches the stage loader `0x11802320` with the state in `A4`, the
+  second bank in `B4`, `0x1182db70` in `A6` and link `0x1180281a`.
+- AM selects 24 sections for index 0 and 15 for 1–3. It checks each
+  bank's **previous numerator pointer** at +8 independently. A match leaves
+  the triples at +16 untouched, even when seeded with unrelated data. On
+  a miss it saves the new pointer, copies the first three numerator words,
+  then wraps each remaining word between two binary32 ones. No helper is
+  needed. With both counts seeded to 15, tests match neither, either or
+  both pointers for row 0 or 2. Even a change from 15 to 24 sections does
+  not force expansion when the pointer matches.
+- Both selectors clear the words at `A4 + 32`, `+1020` and `+2012` and
+  three 384-byte ranges: `A4 + 628`, `A4 + 1616` and the **fixed** table at
+  `0x1182e370`. The clears still occur on pointer hits.
+
+**Bounds.** The [Python oracle](../tools/dsp_rx_if_width_model.py) checks
+ordered accesses, helper entries and guarded final state on 320 calls.
+Two register seeds cover each row, one past the last selected index,
+`0x0100`, 999, `0x7fff`, `0x8000` and `0xffff`. Additional width-1 pairs
+set each slot 0–9 to 1 or 999, using `A4 = 0x1182db8c` or a synthetic
+copy 4096 bytes higher. The [standalone TypeScript model](../tools/dsp/rx-if-width.ts)
+checks final effects with [synthetic tables](../tests/dsp/rx-if-width.test.ts).
+The builder and loader **return immediately** in the disposable import:
+no helper body runs and no result is supplied. Two idle advances after
+selector return retire the last store (SSB ready or the AM/FM word at
+`+1020`). These calls do not test dispatcher cache decisions, CW rebuilding,
+filter response, menu limits, timing, continuous processing or hardware.
+
 ### Executing IF noise blanker setup and updates
 
 **Changing the configuration can replace the level factor even when the

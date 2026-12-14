@@ -7,8 +7,8 @@ address	size	kind	name	evidence	source	note
 0x1182c1b8	404	ram	dsp_apf_table_5	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 5 (404 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
 0x1182c350	364	ram	dsp_apf_table_6	cpu	tools/check_dsp_execution.py	APF setup passes this pointer to dsp_fir_init without reading the table. Given a 91-word delay line, isolated dsp_fir_step_mod reads all 91 coefficients in order.
 0x1182cfdc	4	ram	c6xabi_errno	cpu	tools/check_dsp_execution.py	Math error word. Single-precision square root stores 1 for tested negative normals; scaling overflow stores 2.
-0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	stock-binary	docs/dsp.md	21-entry float LSB RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_lsb_width.
-0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	stock-binary	docs/dsp.md	21-entry float USB RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_usb_width.
+0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	cpu	tools/check_dsp_execution.py	LSB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
+0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	cpu	tools/check_dsp_execution.py	USB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
 0x1182d090	84	ram	dsp_rx_if_ssb_hi_edge_hz_table	stock-binary	docs/dsp.md	21-entry float SSB RX IF upper-edge frequency table (Hz) indexed by dsp_rx_if_filter_ssb_build.
 0x1182d0e8	84	ram	dsp_rx_if_ssb_lo_edge_hz_table	stock-binary	docs/dsp.md	21-entry float SSB RX IF lower-edge/reference frequency table (Hz) loaded into dsp_rx_if_filter_desc_ptr.
 0x1182d140	68	ram	dsp_rx_if_cw_center_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
@@ -25,26 +25,26 @@ address	size	kind	name	evidence	source	note
 0x1182d548	192	ram	dsp_rx_if_cw_proto1_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad denominator coefficients (.cinit 192 B).
 0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad numerator coefficients (.cinit 56 B).
 0x1182d640	96	ram	dsp_rx_if_ssb_proto1_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad denominator coefficients (.cinit 96 B).
-0x1182d6a0	104	ram	dsp_rx_if_am_filt0_b	stock-binary	docs/dsp.md	AM RX IF filter 0 (24-section) biquad numerator coefficients pointed to by dsp_rx_if_am_b_ptrs[0].
+0x1182d6a0	104	ram	dsp_rx_if_am_filt0_b	cpu	tools/check_dsp_execution.py	AM row 0: each bank with a changed numerator pointer reads all 26 words and expands them into 24 triples.
 0x1182d708	192	ram	dsp_rx_if_am_filt0_a	stock-binary	docs/dsp.md	AM RX IF filter 0 (24-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[0].
-0x1182d7c8	68	ram	dsp_rx_if_am_filt1_b	stock-binary	docs/dsp.md	AM RX IF filter 1 (15-section) biquad numerator coefficients pointed to by dsp_rx_if_am_b_ptrs[1].
+0x1182d7c8	68	ram	dsp_rx_if_am_filt1_b	cpu	tools/check_dsp_execution.py	AM row 1: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
 0x1182d810	120	ram	dsp_rx_if_am_filt1_a	stock-binary	docs/dsp.md	AM RX IF filter 1 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[1].
-0x1182d888	68	ram	dsp_rx_if_am_filt2_b	stock-binary	docs/dsp.md	AM RX IF filter 2 (15-section) biquad numerator coefficients pointed to by dsp_rx_if_am_b_ptrs[2].
+0x1182d888	68	ram	dsp_rx_if_am_filt2_b	cpu	tools/check_dsp_execution.py	AM row 2: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
 0x1182d8d0	120	ram	dsp_rx_if_am_filt2_a	stock-binary	docs/dsp.md	AM RX IF filter 2 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[2].
-0x1182d948	68	ram	dsp_rx_if_am_filt3_b	stock-binary	docs/dsp.md	AM RX IF filter 3 (15-section) biquad numerator coefficients pointed to by dsp_rx_if_am_b_ptrs[3].
+0x1182d948	68	ram	dsp_rx_if_am_filt3_b	cpu	tools/check_dsp_execution.py	AM row 3: each bank with a changed numerator pointer reads all 17 words and expands them into 15 triples.
 0x1182d990	120	ram	dsp_rx_if_am_filt3_a	stock-binary	docs/dsp.md	AM RX IF filter 3 (15-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[3].
-0x1182da08	8	ram	dsp_rx_if_am_stage_counts	stock-binary	docs/dsp.md	4-entry uint16 AM RX IF biquad section-count table (24, 15, 15, 15) read by dsp_rx_if_filter_am_width.
-0x1182da10	16	ram	dsp_rx_if_am_b_ptrs	stock-binary	docs/dsp.md	4-entry pointer table to AM RX IF biquad numerator tables read by dsp_rx_if_filter_am_width.
-0x1182da20	16	ram	dsp_rx_if_am_a_ptrs	stock-binary	docs/dsp.md	4-entry pointer table to AM RX IF biquad denominator tables read by dsp_rx_if_filter_am_width.
+0x1182da08	8	ram	dsp_rx_if_am_stage_counts	cpu	tools/check_dsp_execution.py	AM selector copies one of four halfword counts (24, 15, 15, 15) into both banks even when the cached numerator pointers match.
+0x1182da10	16	ram	dsp_rx_if_am_b_ptrs	cpu	tools/check_dsp_execution.py	AM selector copies one of four numerator pointers to both banks. A separate saved pointer in each bank gates expansion.
+0x1182da20	16	ram	dsp_rx_if_am_a_ptrs	cpu	tools/check_dsp_execution.py	AM selector copies one of four denominator pointers to both banks. It does not read the pointed-to coefficients.
 0x1182da30	36	ram	dsp_rx_if_fm_filt0_b	stock-binary	docs/dsp.md	FM RX IF filter 0 (7-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[0].
 0x1182da58	56	ram	dsp_rx_if_fm_filt0_a	stock-binary	docs/dsp.md	FM RX IF filter 0 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[0].
 0x1182da90	36	ram	dsp_rx_if_fm_filt1_b	stock-binary	docs/dsp.md	FM RX IF filter 1 (7-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[1].
 0x1182dab8	56	ram	dsp_rx_if_fm_filt1_a	stock-binary	docs/dsp.md	FM RX IF filter 1 (7-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[1].
 0x1182daf0	44	ram	dsp_rx_if_fm_filt2_b	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad numerator coefficients pointed to by dsp_rx_if_fm_b_ptrs[2].
 0x1182db20	72	ram	dsp_rx_if_fm_filt2_a	stock-binary	docs/dsp.md	FM RX IF filter 2 (9-section) biquad denominator coefficients pointed to by dsp_rx_if_fm_a_ptrs[2].
-0x1182db68	6	ram	dsp_rx_if_fm_stage_counts	stock-binary	docs/dsp.md	3-entry uint16 FM RX IF biquad section-count table (7, 7, 9) read by dsp_rx_if_filter_fm_width.
-0x1182db70	12	ram	dsp_rx_if_fm_b_ptrs	stock-binary	docs/dsp.md	3-entry pointer table to FM RX IF biquad numerator tables read by dsp_rx_if_filter_fm_width.
-0x1182db80	12	ram	dsp_rx_if_fm_a_ptrs	stock-binary	docs/dsp.md	3-entry pointer table to FM RX IF biquad denominator tables read by dsp_rx_if_filter_fm_width.
+0x1182db68	6	ram	dsp_rx_if_fm_stage_counts	cpu	tools/check_dsp_execution.py	FM selector reads entry 0 or 1 (both 7) and writes both bank counts. Entry 2 (9) is static only.
+0x1182db70	12	ram	dsp_rx_if_fm_b_ptrs	cpu	tools/check_dsp_execution.py	FM selector copies numerator pointer 0 or 1 into both banks before stage loader entry. Third pointer not selected in the trials.
+0x1182db80	12	ram	dsp_rx_if_fm_a_ptrs	cpu	tools/check_dsp_execution.py	FM selector copies denominator pointer 0 or 1 into both banks before stage loader entry. Third pointer not selected in the trials.
 0x1182e4f0	48	ram	dsp_ctcss_biquad_b	cpu	tools/check_dsp_execution.py	Four numerator triples for the 48-word CTCSS tap, in ascending order even with tone zero.
 0x1182e520	32	ram	dsp_ctcss_biquad_a	cpu	tools/check_dsp_execution.py	Four denominator pairs for the CTCSS tap. Each section advances this pointer by eight bytes.
 0x11830f08	12	ram	dsp_nb_biquad_b	cpu	tools/check_dsp_execution.py	Numerator triple for the IF noise blanker's 32-sample section. Bypass does not read it.

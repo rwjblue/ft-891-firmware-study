@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Direct DSP 02-05 calls check USB, LSB, FM and AM RX IF width selection. FM code 2 selects row 1, and AM checks each bank’s saved numerator pointer before expanding coefficients."
+mods = []

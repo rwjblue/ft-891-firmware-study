@@ -32,6 +32,7 @@ const rootOnly = [
   "study-progress.test.ts", "dsp/fft.test.ts", "dsp/fir-steps.test.ts", "dsp/fm-af.test.ts", "dsp/fm-phase.test.ts", "dsp/gain-math.test.ts",
   "dsp/istp-vectors.test.ts", "dsp/nb-controls.test.ts", "dsp/nb-samples.test.ts", "dsp/nco-math.test.ts", "dsp/rts-rounding.test.ts",
   "dsp/rts-cosine.test.ts",
+  "dsp/rx-if-width.test.ts",
   "docs-commands.test.ts",
   "docs-links.test.ts",
   "dsp/codec.test.ts",
