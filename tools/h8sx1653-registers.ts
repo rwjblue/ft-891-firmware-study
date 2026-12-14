@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { columns, decodeUtf8 } from "./firmware-map.ts";
+import { unicode16Boundaries } from "./unicode16.ts";
 
 const source = resolve(import.meta.dirname, "../data/h8sx1653/registers.tsv");
 const header = "address\tbits\tabbreviation\tmodule\tregister";
@@ -27,6 +28,62 @@ export function validateRegisters(registers: readonly Register[]): void {
     }
     end = next;
   }
+}
+
+// Python whitespace includes the ASCII separators but not the BOM. Keep the
+// literal space in a two-word port module distinct from column separators.
+const space = String.raw`[\p{White_Space}\x1c-\x1f]`;
+const token = String.raw`[^\p{White_Space}\x1c-\x1f]+`;
+const trim = new RegExp(`^${space}+|${space}+$`, "gu");
+const spaces = new RegExp(`${space}+`, "u");
+const manualRow = new RegExp(
+  `^${space}*(.+?)${space}{2,}([A-Za-z][A-Za-z0-9_]*)${space}+(8|16|32)${space}+H'([0-9A-F]{5})`
+  + `${space}+(${token}(?: port)?)${space}+(?:(?:8|16|32)${space}+)?${token}/${token}${space}*$`, "u",
+);
+
+export function parseManualPage(page: string): Register[] {
+  const registers: Register[] = [];
+  for (const line of page.split(/\r\n|[\n-\r\x1c-\x1e\x85\u2028\u2029]/)) {
+    const text = line.replace(trim, "");
+    if (text.startsWith("Note:")) break;
+    if (text === "register" && registers.length) {
+      registers.at(-1)!.register += " register";
+    } else if (/H'[0-9A-F]{5}(?![\p{L}\p{N}_])/u.test(unicode16Boundaries(line))) {
+      const match = manualRow.exec(line);
+      if (!match) throw new Error(`unrecognized register row: ${text}`);
+      // Only the low 20 address bits are printed. The optional bus width is not the register size.
+      const [, name, abbreviation, bits, address, module] = match;
+      registers.push({
+        address: 0xf00000 | parseInt(address, 16), bits: Number(bits), abbreviation, module,
+        register: name.split(spaces).filter(Boolean).join(" ").replace(/\*$/, ""),
+      });
+    }
+  }
+  return registers;
+}
+
+export function extract(text: string): Register[] {
+  const revision = "REJ09B0219-0100";
+  const pages = text.split("\f").slice(927, 938);
+  if (pages.length !== 11 || pages.some(page => !page.includes(revision) || !page.includes("Rev.1.00"))) {
+    throw new Error(`expected form-feed-separated PDF pages 928–938 of ${revision} Rev. 1.00`);
+  }
+  const registers = pages.flatMap(parseManualPage).sort((a, b) => a.address - b.address);
+  if (registers.length !== 370) throw new Error(`expected 370 register entries, found ${registers.length}`);
+  validateRegisters(registers);
+  return registers;
+}
+
+function quoteField(field: string): string {
+  return /[\t\r\n"]/.test(field) ? `"${field.replaceAll('"', '""')}"` : field;
+}
+
+export function registerTsv(registers: readonly Register[]): string {
+  const lines = [header];
+  for (const { address, bits, abbreviation, module, register } of registers) {
+    lines.push([`0x${address.toString(16)}`, String(bits), abbreviation, module, register].map(quoteField).join("\t"));
+  }
+  return lines.join("\n") + "\n";
 }
 
 // Python's int accepts decimal digits from any script and separators between digits.
