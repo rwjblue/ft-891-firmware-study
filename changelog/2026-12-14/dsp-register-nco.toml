@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The restricted Node.js DSP checker can validate synthetic NCO math trials alone or in a batch with gain math or ISTP vectors."
+mods = []

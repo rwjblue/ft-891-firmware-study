@@ -1,5 +1,6 @@
 import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
+import { checkNcoMath } from "./nco-math.ts";
 
 type Checker = (bytes: Buffer) => void | Record<string, number>;
 
@@ -7,4 +8,5 @@ type Checker = (bytes: Buffer) => void | Record<string, number>;
 export const registrations: Readonly<Record<string, Checker>> = {
   "gain-math": checkGainMath,
   "istp-vectors": checkIstpVectors,
+  "nco-math": checkNcoMath,
 };
