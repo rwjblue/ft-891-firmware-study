@@ -143,7 +143,7 @@ Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --
 
 ## Keeping the docs in sync
 
-- `mise run check` runs [offline docs tests](tests/test_docs.py) for relative Markdown links, heading anchors, study task names and the [live evidence table](docs/status.md#evidence-breakdown-across-checked-in-map-rows). Use `mise run study progress` to get the counts. A snapshot is not a live count.
+- `mise run check` validates [documented mise commands](tests/docs-commands.test.ts) and runs [offline docs tests](tests/test_docs.py) for relative Markdown links, heading anchors and the [live evidence table](docs/status.md#evidence-breakdown-across-checked-in-map-rows). Use `mise run study progress` to get the counts. A snapshot is not a live count.
 - When changing the web catalog, follow the [build code registry](docs/build-version-spec.md#4-append-only-bitindex-registry). The Node tests compare its rows to `catalog.js`. To check bundled patch bytes, run `mise run sync-web-patches --check` with the [patch checkout](https://github.com/rwjblue/ft-891-patches) alongside this one and its H8 tools installed. Rebuild without `--check` only for an intentional refresh. [Refresh the patch notes pin with that bundle](docs/build-version-spec.md#publishing-patch-notes-with-a-bundle), not for ordinary notes.
 - The separate [simulator acceptance job](.github/workflows/check.yml) uses a private ZIP when its read-only token is available. It skips without that secret, including on external fork PRs. This is not part of `mise run check`.
 

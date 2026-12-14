@@ -36,21 +36,6 @@ class DocumentationTests(unittest.TestCase):
                     if link.fragment and target.suffix == ".md":
                         self.assertIn(unquote(link.fragment), set(headings(target)))
 
-    def test_study_commands(self):
-        tasks = ROOT / "mise/tasks"
-        for page in documents():
-            if page.name == "CHANGELOG.md":  # Historical invocations stay historical.
-                continue
-            with self.subTest(page=str(page.relative_to(ROOT))):
-                for command in re.finditer(
-                    r"mise ((?:-E [\w-]+ )*)run ([\w-]+)( -- )?", page.read_text()
-                ):
-                    envs, task, separator = command.groups()
-                    for env in re.findall(r"-E ([\w-]+)", envs):
-                        self.assertTrue((ROOT / f"mise.{env}.toml").is_file(), env)
-                    self.assertTrue((tasks / task).is_file(), command[0])
-                    self.assertIsNone(separator, f"Pass flags directly: {command[0]}")
-
     def test_evidence_table_tracks_live_maps(self):
         status = (ROOT / "docs/status.md").read_text().splitlines()
         for board in firmware_map.load_all():
