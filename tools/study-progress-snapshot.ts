@@ -73,8 +73,8 @@ function loadSnapshot(path: string, components: readonly Component[]) {
   const studyCommit = field("study_commit");
   const mapSha256 = field("map_sha256");
   const ghidraVersion = field("ghidra_version");
-  field("processor_module");
-  field("processor_module_version");
+  const processorModule = field("processor_module");
+  const processorModuleVersion = field("processor_module_version");
   const filename = `${board}-${version}.toml`;
   if (basename(path) !== filename) throw new Error(`${path}: filename must match ${filename}`);
   const component = components.find(c => c.board === board && c.version === version && "decoded_sha256" in c);
@@ -117,15 +117,58 @@ function loadSnapshot(path: string, components: readonly Component[]) {
     throw new Error(`${path}: references.data_total must equal counts.data_refs`);
   }
 
-  const warnings = table(raw.warnings) ? Object.values(raw.warnings) : undefined;
-  if (!warnings?.every(integer)) throw new Error(`${path}: [warnings] must map names to non-negative integers`);
-  if (warnings.reduce((sum, value) => sum + value, 0n) !== counts.warnings) {
+  const warningCounts = table(raw.warnings) ? Object.values(raw.warnings) : undefined;
+  if (!warningCounts?.every(integer)) throw new Error(`${path}: [warnings] must map names to non-negative integers`);
+  if (warningCounts.reduce((sum, value) => sum + value, 0n) !== counts.warnings) {
     throw new Error(`${path}: sum of [warnings] must equal counts.warnings`);
   }
-  return { board, studyCommit, mapSha256, ghidraVersion, counts, bytes, references };
+  return {
+    board, version, imageSha256, studyCommit, mapSha256, ghidraVersion, processorModule, processorModuleVersion,
+    counts, bytes, references, warnings: raw.warnings as Record<string, bigint>,
+  };
 }
 
 export type ProgressSnapshot = ReturnType<typeof loadSnapshot>;
+
+function snapshotString(value: string): string {
+  // Python's json.dumps escapes non-BMP characters as surrogate pairs, invalid in TOML.
+  if (/[\ud800-\udfff]/.test(value)) throw new Error("Snapshot metadata cannot use surrogate escapes in TOML");
+  return JSON.stringify(value).replace(/[\x7f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+// Match progress.format_toml only for canonical public snapshots. The Python
+// header and keys are unquoted; reject inputs that cannot round-trip there.
+export function formatSnapshotToml(snapshot: ProgressSnapshot): string {
+  const { board, version } = snapshot;
+  if (/[\x00-\x08\x0a-\x1f\x7f]/.test(board + version)) {
+    throw new Error("Invalid control character in snapshot header");
+  }
+  const lines = [
+    `# Aggregate, public-safe static-analysis milestone snapshot for ${board} ${version}.`,
+    "# Generated from a private decomp-export board directory with:",
+    '#   mise run study progress --update-from "$DECOMP/decomp"',
+    "# Contains integer counts, tool versions and digests only — no code or strings.",
+    "",
+    "format_version = 1",
+    `board = ${snapshotString(board)}`,
+    `version = ${snapshotString(version)}`,
+    `image_sha256 = ${snapshotString(snapshot.imageSha256)}`,
+    `study_commit = ${snapshotString(snapshot.studyCommit)}`,
+    `map_sha256 = ${snapshotString(snapshot.mapSha256)}`,
+    `ghidra_version = ${snapshotString(snapshot.ghidraVersion)}`,
+    `processor_module = ${snapshotString(snapshot.processorModule)}`,
+    `processor_module_version = ${snapshotString(snapshot.processorModuleVersion)}`,
+  ];
+  for (const name of ["counts", "bytes", "references", "warnings"] as const) {
+    lines.push("", `[${name}]`);
+    const values: Record<string, bigint> = snapshot[name];
+    for (const key of Object.keys(values).sort()) {
+      if (!/^[A-Za-z0-9_-]+$/.test(key)) throw new Error(`[${name}] requires bare TOML keys`);
+      lines.push(`${key} = ${values[key]}`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}
 
 export function loadSnapshots(root: string, components: readonly Component[]) {
   const directory = join(root, "data/progress");

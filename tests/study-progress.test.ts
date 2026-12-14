@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { coverage, decodeUtf8, evidence, loadMaps, loadStockProfile } from "../tools/firmware-map.ts";
-import { loadSnapshots } from "../tools/study-progress-snapshot.ts";
+import { formatSnapshotToml, loadSnapshots } from "../tools/study-progress-snapshot.ts";
 import { formatProgress } from "../tools/study-progress.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -83,9 +83,22 @@ first = 1
 second = 2
 `;
 
-function fixture(t: TestContext) {
+function snapshotFixture(t: TestContext) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), "study-progress-")));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const progress = join(cwd, "data/progress");
+  mkdirSync(progress, { recursive: true });
+  const path = join(progress, "MAIN-test.toml");
+  function read(source: string) {
+    writeFileSync(path, source);
+    const component = { board: "MAIN", version: "test", decoded_bytes: 16, decoded_sha256: "a".repeat(64) };
+    return loadSnapshots(cwd, [component]).get("MAIN")!;
+  }
+  return { cwd, progress, path, read };
+}
+
+function fixture(t: TestContext) {
+  const { cwd, progress, path } = snapshotFixture(t);
   // Both entry points resolve data relative to their package, not the cwd.
   mkdirSync(join(cwd, "ft891study"));
   for (const file of readdirSync(join(root, "ft891study"))) {
@@ -99,9 +112,7 @@ function fixture(t: TestContext) {
   }
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "dir");
   const maps = join(cwd, "data/map");
-  const progress = join(cwd, "data/progress");
   mkdirSync(join(maps, "MAIN-test"), { recursive: true });
-  mkdirSync(progress);
   writeFileSync(join(cwd, "source.md"), "");
   writeFileSync(join(cwd, "data/stock-2022-12.toml"), `[[component]]
 board = "PANEL"
@@ -127,7 +138,6 @@ decoded_sha256 = "${"b".repeat(64)}"
   writeFileSync(join(maps, "MAIN-test/α.tsv"), header + "0x2\t\tlabel\tother\tbench\tsource.md\tcafé\n");
   writeFileSync(join(maps, "MAIN-test/z.tsv"), header + "0x1\t\tlabel\tpoint\tmanual\tsource.md\t\n");
   writeFileSync(join(maps, "DSP-test.tsv"), header + "0x0\t12\tfree\terased\tcpu\tsource.md\t\n");
-  const path = join(progress, "MAIN-test.toml");
   writeFileSync(path, snapshot);
   return { cwd, maps, progress, path };
 }
@@ -155,6 +165,64 @@ test("checked-in progress snapshots validate against the stock profile and accou
     assert.equal(counts.timeout, 0n, `${board} timeout`);
     assert.equal(counts.ok + (counts.truncated ?? 0n), counts.functions, board);
     assert.ok(counts.functions > 0n, `${board} has no functions`);
+  }
+});
+
+test("formatSnapshotToml reproduces all three checked-in snapshots byte for byte", () => {
+  const { component } = loadStockProfile(root);
+  assert.ok(Array.isArray(component));
+  const snapshots = loadSnapshots(root, component);
+  assert.equal(snapshots.size, 3);
+  for (const loaded of snapshots.values()) {
+    const original = readFileSync(join(root, `data/progress/${loaded.board}-${loaded.version}.toml`));
+    assert.deepEqual(Buffer.from(formatSnapshotToml(loaded)), original, loaded.board);
+  }
+});
+
+test("formatSnapshotToml orders fields and preserves exact counts, warning names and escapes", t => {
+  const { read } = snapshotFixture(t);
+  const header = `# Aggregate, public-safe static-analysis milestone snapshot for MAIN test.
+# Generated from a private decomp-export board directory with:
+#   mise run study progress --update-from "$DECOMP/decomp"
+# Contains integer counts, tool versions and digests only — no code or strings.
+
+`;
+  const canonical = snapshot
+    .replace('processor_module = "example"', String.raw`processor_module = "caf\u00e9 \"v\" \\ \b\t\n\f\r\u001b\u007f"`)
+    .replace("map_named = 1", "inline_call_sites = 0\ninline_handler_entries = 2\ninline_switch_sites = 1\nmap_named = 1")
+    .replace("undefined_ranges = 1", "truncated = 0\nundefined_ranges = 1")
+    .replace("warnings = 3", "warnings = 9007199254740995")
+    .replace("first = 1\nsecond = 2", "10 = 1\n2 = 0\nZ = 1\n__proto__ = 9007199254740993\na-b = 0");
+  const unordered = canonical.trimEnd().split("\n\n").map(block => {
+    const lines = block.split("\n");
+    const first = block.startsWith("[") ? lines.shift() : 'ignored = "not metadata"';
+    return [first, ...lines.reverse()].join("\n");
+  }).join("\n\n");
+  const loaded = read(unordered.replace("\\u00e9", "é"));
+  assert.ok(!Object.hasOwn(loaded, "ignored"));
+  assert.equal(loaded.processorModule, 'café "v" \\ \b\t\n\f\r\x1b\x7f');
+  assert.equal(loaded.warnings.__proto__, 9007199254740993n);
+  const rendered = formatSnapshotToml(loaded);
+  assert.equal(rendered, header + canonical);
+  assert.deepEqual(read(rendered), loaded);
+  const empty = snapshot.replace("warnings = 3", "warnings = 0").replace("first = 1\nsecond = 2\n", "");
+  assert.equal(formatSnapshotToml(read(empty)), header + empty);
+  assert.throws(() => read(canonical.replace("10 = 1", "10 = 2")), /sum of \[warnings\] must equal counts.warnings/);
+});
+
+test("formatSnapshotToml rejects inputs that cannot round-trip through the Python format", t => {
+  const { read } = snapshotFixture(t);
+  for (const key of ["", "a.b", "two words", "é", "line\nbreak"]) {
+    const loaded = read(snapshot.replace("first = 1", `${JSON.stringify(key)} = 1`));
+    assert.equal(loaded.warnings[key], 1n);
+    assert.throws(() => formatSnapshotToml(loaded), /\[warnings\] requires bare TOML keys/);
+  }
+  const loaded = read(snapshot.replace("example", "😀"));
+  assert.equal(loaded.ghidraVersion, "😀");
+  assert.throws(() => formatSnapshotToml(loaded), /surrogate escapes/);
+  const valid = read(snapshot);
+  for (const override of [{ board: "MAIN\nx = 1" }, { version: "test\r" }, { board: "MAIN\x7f" }]) {
+    assert.throws(() => formatSnapshotToml({ ...valid, ...override }), /control character in snapshot header/);
   }
 });
 
