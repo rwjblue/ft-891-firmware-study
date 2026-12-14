@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The restricted Node.js DSP checker can validate synthetic ISTP vector transfers alone or alongside gain math trials in one batch."
+mods = []

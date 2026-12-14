@@ -1,8 +1,10 @@
 import { checkGainMath } from "./gain-math.ts";
+import { checkIstpVectors } from "./istp-vectors.ts";
 
 type Checker = (bytes: Buffer) => void | Record<string, number>;
 
 // Insertion order defines both the input frame slots and the response order.
 export const registrations: Readonly<Record<string, Checker>> = {
   "gain-math": checkGainMath,
+  "istp-vectors": checkIstpVectors,
 };
