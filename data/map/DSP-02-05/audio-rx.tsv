@@ -1,5 +1,5 @@
 address	size	kind	name	evidence	source	note
-0x11802fa8		code	dsp_rx_if_filter_biquad_cascade	stock-binary	docs/dsp.md	Multi-section floating-point biquad cascade called by dsp_rx_if_filter_apply.
+0x11802fa8		code	dsp_rx_if_filter_biquad_cascade	cpu	tools/dsp/rx-if-cascade.ts	Direct 32-sample calls with supplied state in A4, input in B4 and output in A6. Three cosine mixes bracket two biquad banks, with separate scaling after the last mix. Tested up to 24 sections per bank.
 0x118036e4		code	dsp_rx_if_filter_am_fm_apply	stock-binary	docs/dsp.md	Applies AM/FM RX IF filter stages inside dsp_rx_if_filter_run.
 0x11803a80		code	dsp_tx_rx_switch_check	cpu	tools/check_dsp_execution.py	Samples GPIO0/1 bit 28 (low means TX). Conditionally dispatches six RX or nine TX calls, then reloads mute on TX. Reset targets returned immediately in the probe.
 0x11804800		code	dsp_audio_pipeline_init	stock-binary	docs/dsp.md	Boot-time audio pipeline initializer called by dsp_main: zeroes DMA buffers and initializes TX/RX filter and modulator state.

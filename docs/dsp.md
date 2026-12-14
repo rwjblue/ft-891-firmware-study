@@ -1054,6 +1054,56 @@ return substitute for compilation only. The probe never issues it.
 These checks do not run the sample cascade or a continuous mode transition,
 or establish timing, menu behavior or physical bandwidth.
 
+### Executing the RX IF sample cascade
+
+**Two section banks sit between three cosine mixes.** The [packet probe](../tests/ghidra/C674xProbe.java)
+enters DSP `02-05` at `0x11802fa8` with state in `A4`, 32 binary32 inputs
+at `B4` and the destination in `A6` (`cpu`). Even with both section counts
+zero, all three mixes run. Offsets below are bytes from `A4`.
+
+| Operation in order | State | Return link | Sample destination |
+| --- | --- | --- | --- |
+| First cosine mix | Step `+28`, phase `+32` | `0x11802fd4` | First stack buffer, entry SP − 312 |
+| First bank | Descriptor `+36`, histories `+628` | `0x1180304e` | Alternate with the second buffer, entry SP − 184 |
+| Middle cosine mix | Step `+1016`, phase `+1020` | `0x118030d8` | Current buffer, in place |
+| Second bank | Descriptor `+1024`, histories `+1616` | `0x11803178` | Continue alternating from the current buffer |
+| Last cosine mix and scale | Step `+2008`, phase `+2012` | `0x118032a0` | Supplied `A6` buffer |
+
+Each bank reads its own halfword count. Section `j` (zero-based) takes
+an [expanded numerator triple](#executing-the-ssb-builder-and-rx-if-stage-loader)
+at descriptor `+16 + 12j`, a denominator pair at the pointer from descriptor
+`+12` plus `8j`, and a history pair at the bank's history base plus `8j`.
+The source pointers at descriptor `+4` and `+8` are not read. Each
+[biquad](#executing-the-four-sample-tx-passband-cascade) (`0x11811aa8`)
+processes all 32 samples. Its second history store finishes after the
+return to the bank loop. With 24 sections, each bank updates **192 of the
+384 history bytes** cleared by the builders.
+
+The [oscillator](#executing-the-shared-nco-steps-and-fast-trigonometry)
+(`0x118148b0`) advances the phase before fast cosine (`0x11815dc0`).
+Each mix rounds the sample times the cosine to binary32. The last mix
+then multiplies that rounded product by `f32(7.07945776)` and rounds
+again. With zero steps, zero phases and no sections, a unit input gives
+that scale, not one. Moving the scale before the cosine changes low bits
+on the nonzero-step controls.
+
+The [TypeScript checker](../tools/dsp/rx-if-cascade.ts) compares every
+linked call, ordered access and guarded result for **22 blocks, 350
+sections and 2,112 oscillator steps**. The [controls](../tests/dsp/rx-if-cascade.test.ts)
+supply count pairs `0/0`, `1/0`, `0/1`, `1/2`, `2/1`, `7/7`, `12/12`,
+`15/15` and `24/24`. One series uses `A4 = 0x1182db8c`, zero histories
+and separate buffers. The other moves state 4096 bytes higher, swaps the
+denominator table addresses and uses distinct nonzero histories, unequal
+phases and `B4 = A6`. In each series `1/2` and `24/24` get a second,
+silent input block without resetting state. Both produce nonzero output.
+
+The stock save and biquads run in the cascade schedule. The nested
+oscillator and fast cosine run on the same registers and RAM before a
+return bridge resumes the loop. The stock restore runs separately. The
+probe supplies coefficients and state, not helper results. It does not
+run the dispatcher or `dsp_rx_if_filter_apply`, determine a menu setting
+or physical passband, or test continuous timing or radio hardware.
+
 ### Executing IF noise blanker setup and updates
 
 **Changing the configuration can replace the level factor even when the
@@ -1613,7 +1663,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - `dsp_agc_pwm_output` (`0x118077a0`): its [post-conversion tail](#executing-the-epwm1-compare-path) passes bits 15:8 of the limited word to the ePWM1 compare B wrapper (`dsp_epwm1_set_duty` `0x11814e60`); [AGC state](#executing-rx-agc-initialization-reset-and-command-caches) (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
    - `dsp_manual_notch_run` (`0x1180b28c`, [init and bank selection](#executing-notch-initialization-and-if-bank-selection) at `0x1180b694` and `0x1180afc0`): IF-domain manual notch filter for SSB/CW/RTTY/DATA modes.
    - [IF noise blanker](#executing-if-noise-blanker-samples) (`dsp_nb_run` `0x11808860`): [update](#executing-if-noise-blanker-setup-and-updates) first, then one biquad and `dsp_nb_process` (`0x11808500`) when enabled.
-   - `dsp_rx_if_filter_run` (`0x118037ec` → `dsp_rx_if_filter_apply` `0x118032d8` → `dsp_rx_if_filter_biquad_cascade` `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
+   - `dsp_rx_if_filter_run` (`0x118037ec` → `dsp_rx_if_filter_apply` `0x118032d8` → [`dsp_rx_if_filter_biquad_cascade`](#executing-the-rx-if-sample-cascade) `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
    - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the [FM phase discriminator](#executing-the-fm-phase-discriminator) (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
