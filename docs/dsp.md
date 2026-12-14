@@ -2794,6 +2794,42 @@ continuation of the [CTCSS tap](#executing-fm-af-and-the-ctcss-tap).
 Neither detector nor CW caller, pipeline initialization, live samples or
 hardware ran.
 
+### Executing RTS rounding and truncation
+
+**The rounding wrapper splits the original input first.** Adding a signed
+half in binary32 before truncating would change two useful controls. The
+float just below 0.5 (`0x3effffff`) would round up to 1 instead of +0,
+and the already integral 8,388,609 would become 8,388,610. The DSP `02-05`
+[stock probe](../tests/ghidra/C674xProbe.java) checks both signs of those
+inputs and 28 other finite magnitudes with two register seeds (`cpu`).
+
+| Entry | A4 input and result in 120 calls per entry |
+| --- | --- |
+| `c6xabi_modff` `0x11816f80` | Stores the integral part as one binary32 word through B4 and returns the fraction in A4. Below unit magnitude it stores +0 and returns the original bits, even for −0 and the subnormal controls. Nonzero integers return a +0 fraction. |
+| `c6xabi_roundf` `0x11816e80` | Returns the nearest integral float. Ties at ±0.5, ±1.5, ±2.5 and ±8,388,607.5 go away from zero. Zero results are +0. |
+| `c6xabi_truncf` `0x118173c0` | Returns the stored float, truncating toward zero. For example, −2.5 gives −2 here and −3 in the rounding wrapper. |
+
+Each wrapper runs together with the stock splitter in one packet schedule.
+Both pass the original A4 and a pointer four bytes above the new stack
+pointer in B4. Rounding reserves 24 bytes and links back to `0x11816e92`;
+truncation reserves eight and links back to `0x118173cc`. The probe checks
+that the store precedes the return with the fraction in A4, then the
+wrapper reloads the integral word. It also checks the ordered saves and
+restores (B10 and A11:A10 for rounding, B3 for truncation), the return
+link, stack pointer, surrounding words and untouched `errno`.
+
+Each pair starts with clear floating-point controls. The second call
+changes the input sign on the same state, so it must overwrite the first
+integral word even when both stores write +0. The second seed reverses
+the sign order and moves the stack and direct output pointer. The
+[stock oracle](../tools/dsp_rts_rounding_model.py) uses exact integer
+ratios. The [Node checker](../tools/dsp/rts-rounding.ts) models the same
+report using the binary32 exponent and fraction. [Independent interval
+checks](../tests/dsp/rts-rounding.test.ts) cover the immediate neighbors
+of half ties and both signs of the largest finite float. These trials
+start at the three entries, not their callers. They do not cover
+infinities, NaNs, other floating-point modes or hardware.
+
 ## Near-data `.bss` layout (`ram-bss.tsv`, `0x11835d28`–`0x11835edf`)
 
 All 115 genuine `B14`-relative (`DP = 0x11835d28`) near-data `.bss` scalars are mapped across `runtime.tsv`, `audio-rx.tsv`, `tx-cw-dvs.tsv`, and `data/map/DSP-02-05/ram-bss.tsv` (101 symbols):
