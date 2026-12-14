@@ -1,5 +1,5 @@
 address	size	kind	name	evidence	source	note
-0x118024d0		code	dsp_rx_if_filter_ssb_build	stock-binary	docs/dsp.md	Shared LSB/USB RX IF filter coefficient builder called by dsp_rx_if_filter_lsb_width and dsp_rx_if_filter_usb_width.
+0x118024d0		code	dsp_rx_if_filter_ssb_build	cpu	tools/check_dsp_execution.py	SSB builder uses B4 for the first step, the active cached width and signed shift for the second. Sets two 12-section descriptors, calls the real stage loader and clears histories.
 0x11802698		code	dsp_rx_if_filter_usb_width	cpu	tools/check_dsp_execution.py	Direct USB selector reads 0x33 and stores a tested index up to 20 in the active slot. Passes the state and index to the stopped SSB builder.
 0x11802718		code	dsp_rx_if_filter_lsb_width	cpu	tools/check_dsp_execution.py	Direct LSB selector reads 0x32 and stores a tested index up to 20 in the active slot. Passes the state and index to the stopped SSB builder.
 0x11802798		code	dsp_rx_if_filter_fm_width	cpu	tools/check_dsp_execution.py	Direct FM selector reads 0x38. Even code 2 selects row 1. Writes two bank descriptors, calls the stopped stage loader and clears three histories.

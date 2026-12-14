@@ -192,6 +192,9 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-fm-phase"), rxFmPhase(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            // Compile the real helper bodies before the selector schedules substitute returns.
+            Files.write(Path.of(args[3]).resolveSibling("rx-if-stages"), rxIfStages(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-if-width"), rxIfWidths(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var rxResets = new ByteArrayOutputStream();
@@ -7098,6 +7101,126 @@ public class C674xProbe extends GhidraScript {
         }
         cpu.events.writeTo(out);
         for (var window : windows) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+    }
+
+    private byte[] rxIfStages() throws Exception {
+        var out = new ByteArrayOutputStream();
+        var load = compileLeaf(IF_STAGE_LOAD, SSB_BUILD);
+        // Keep pending writes in flight through the real call and return.
+        var body = new AddressSet(toAddr(IF_STAGE_LOAD), toAddr(0x11802697));
+        var build = compileLeaf(SSB_BUILD, body);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int layout = 0; layout < 4; layout++) {
+                for (int mask = 0; mask < 4; mask++) {
+                    var trial = new IfStageTrial(seed);
+                    trial.descriptors(layout, mask);
+                    trial.execute(load, out);
+                }
+            }
+            for (int mode : new int[]{0, 1}) {
+                for (int width = 0; width <= 20; width++) {
+                    var trial = new IfStageTrial(seed);
+                    trial.controls(mode, width, width, mode, 0, 0);
+                    trial.execute(build, out);
+                }
+                for (int shift : new int[]{1, -1, 32767, -32768}) {
+                    var trial = new IfStageTrial(seed);
+                    trial.controls(mode, 20, 0, 1 - mode, shift, 0);
+                    trial.execute(build, out);
+                }
+                for (int mask = 0; mask < 4; mask++) {
+                    var trial = new IfStageTrial(seed);
+                    trial.controls(mode, 3, 19, 1 - mode, -7, mask);
+                    trial.execute(build, out);
+                }
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private class IfStageTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final int base;
+        final int[][] windows;
+
+        IfStageTrial(int seed) throws Exception {
+            this(seed, initialState(seed, new AddressSet()));
+        }
+
+        IfStageTrial(int seed, BytesPcodeExecutorState ram) throws Exception {
+            super(ram);
+            this.ram = ram;
+            initAudioFloat(ram);
+            base = IF_STATE + (seed == 0 ? 0 : 4096);
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), base);
+            windows = new int[][]{{base - 4, 2024}, {0x1182e36c, 392}, {0x1183208c, 8}, {0x11835df0, 28}};
+            for (var window : windows) {
+                var guard = new byte[window[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), guard.length, false, guard);
+            }
+            loadCoefficients(ram, 0x1182d448, 56, 0x11818cb8);
+            loadCoefficients(ram, 0x1182d608, 56, 0x11818e98);
+        }
+
+        void descriptors(int layout, int mask) throws Exception {
+            loadCoefficients(ram, 0x1182da30, 36, 0x11819328);
+            loadCoefficients(ram, 0x1182da90, 36, 0x11819398);
+            // First two layouts supply FM-like descriptors. Mix counts and poison
+            // B4/A6 in the others to distinguish arguments from incidental registers.
+            boolean fm = layout < 2;
+            ram.setInt(currentProgram.getRegister("B4").getAddress(), fm ? base + 1024 : 0);
+            ram.setInt(currentProgram.getRegister("A6").getAddress(), fm ? 0x1182db70 : -1);
+            for (int i = 0; i < 2; i++) {
+                int bank = base + 36 + i * 988;
+                int count = fm ? 7 : (i == layout - 2 ? 1 : 12);
+                int src = fm ? (layout == 0 ? 0x1182da30 : 0x1182da90) :
+                    (i == 0 ? 0x1182d448 : 0x1182d608);
+                ram.setShort(toAddr(bank), (short)count);
+                ram.setInt(toAddr(bank + 4), src);
+                if ((mask & (1 << i)) != 0) ram.setInt(toAddr(bank + 8), src);
+                if (fm) ram.setInt(toAddr(bank + 12), layout == 0 ? 0x1182da58 : 0x1182dab8);
+            }
+        }
+
+        void controls(int mode, int width, int cached, int offsets, int shift, int mask) throws Exception {
+            loadCoefficients(ram, 0x1182d090, 84, 0x118188b0);
+            loadCoefficients(ram, 0x1182d0e8, 84, 0x11818910);
+            loadCoefficients(ram, 0x1182d218, 84, 0x11818a60);
+            loadCoefficients(ram, 0x1182d270, 84, 0x11818ac0);
+            ram.setInt(currentProgram.getRegister("B4").getAddress(), width);
+            ram.setShort(toAddr(base), (short)mode);
+            ram.setShort(toAddr(base + 2 + 2 * mode), (short)cached);
+            ram.setInt(toAddr(0x11835df8), offsets == 0 ? 0x1182d270 : 0x1182d218);
+            ram.setShort(toAddr(0x1183208e), (short)shift);
+            if ((mask & 1) != 0) ram.setInt(toAddr(base + 44), 0x1182d448);
+            if ((mask & 2) != 0) ram.setInt(toAddr(base + 1032), 0x1182d608);
+        }
+
+        void execute(C6000PipelineCompiler.Result run, ByteArrayOutputStream out) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                // The loader's return delay also maps to SSB_BUILD. Observe
+                // the actual loader entry, not those adjacent delay cycles.
+                if (pc == IF_STAGE_LOAD) {
+                    for (int j = 0; j < 4; j++) events.write(pc >>> (8 * j));
+                    events.write(0);
+                    for (String reg : List.of("B3", "B15", "A4", "B4", "A6")) {
+                        events.writeBytes(ram.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+                    }
+                }
+                if (pc == C6000PipelineCompiler.POST_RETURN_IDLE_PC) events.write(0);
+                step(frame, library);
+            }
+            if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                    ram.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+                throw new IllegalStateException("Bad RX IF stage return");
+            }
+            events.writeTo(out);
+            for (var window : windows) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+        }
     }
 
     private void executeRxResets(ByteArrayOutputStream result) throws Exception {

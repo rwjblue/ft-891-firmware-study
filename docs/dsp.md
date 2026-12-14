@@ -925,6 +925,67 @@ selector return retire the last store (SSB ready or the AM/FM word at
 `+1020`). These calls do not test dispatcher cache decisions, CW rebuilding,
 filter response, menu limits, timing, continuous processing or hardware.
 
+### Executing the SSB builder and RX IF stage loader
+
+**The SSB builder uses two width indices.** The [stock probe](#executing-the-command-table-initializer)
+enters DSP `02-05` at `0x118024d0` with a state pointer in `A4` and a
+width in `B4`. Supplying different values for `B4` and the cached width
+separates their effects (`cpu`). Offsets below are bytes from `A4`.
+
+- `B4` indexes `0x1182d090`. The builder reads that entry twice, stores
+  its value at `+1012` and its step at `+1016`.
+- The mode halfword at `+0` selects the **cached** width at `+2 + 2 × mode`.
+  That width indexes both the reference table at `0x1182d0e8` and the
+  offset table supplied through `0x11835df8` (`0x1182d270` for USB or
+  `0x1182d218` for LSB). The reference goes to both `+2000` and `+2004`,
+  its table address to `0x11835df4`.
+- The builder copies the `0x41` halfword at `0x1183208e` to `0x11835dfc`
+  and stores ten times its **signed** value as binary32 at `0x11835e00`.
+  The step at `+2008` uses `reference − offset + scaled shift`, not the
+  unadjusted reference. Both steps match `f(f(x × f(1/96000)) × f(2π))`
+  with `f` rounding to binary32. Neither the selector at `0x11835e04` nor
+  the ready flag at `0x11835e06` participates.
+
+**The builder writes the descriptors. The loader expands numerators.**
+For both modes the builder sets a halfword count of 12 and the following
+pointers before calling `0x11802320` with the same `A4`. At this real call
+(link `0x11802620`), `B4` holds the adjusted value for the second step,
+not the incoming width or a bank pointer.
+
+| Bank | Numerator at bank +4 | Denominator at bank +12 |
+| --- | --- | --- |
+| `+36` | `0x1182d448` | `0x1182d480` |
+| `+1024` | `0x1182d608` | `0x1182d640` |
+
+Each bank has its own saved numerator pointer at bank `+8`. A match skips
+both the count read and the expansion, even with stale triples. On a miss
+the loader saves the new pointer and copies the first three words to bank
+`+16`. Each subsequent triple contains binary32 one, the next source word
+and one. Neither routine reads the denominator coefficients. After the
+loader returns, even on two hits, the builder clears 384 bytes each at
+`+628`, `+1616` and the fixed address `0x1182e370`, plus three words at
+`+32`, `+2012` and `+1020`. The last store retires during the two idle
+advances after return. Direct loader calls do not clear history.
+
+The [Python oracle](../tools/dsp_rx_if_stages_model.py) compares ordered
+accesses, loader entries and guarded RAM with two register seeds and state
+at `0x1182db8c` or 4096 bytes higher. The **116 builds** include rows
+0–20 for modes 0 and 1, then mismatched argument/cache pairs `20/0` and
+`3/19` with the offset pointers swapped, signed shifts including both
+extremes and all four pointer hit combinations. **32 direct loads** use
+supplied FM-style seven-section descriptors or mixed one- and 12-section
+counts. The FM-style trials supply `B4 = A4 + 1024` and `A6 = 0x1182db70`.
+The mixed pairs still use both banks with `B4` zero and `A6` all ones.
+The [standalone TypeScript model](../tools/dsp/rx-if-stages.ts) checks
+final RAM with [synthetic tables](../tests/dsp/rx-if-stages.test.ts).
+
+These are separate from the [320 direct selector calls](#executing-rx-if-width-selection),
+which stop the shared helpers at entry. Here the builder and loader run
+through return with supplied controls and no substitutes. The width
+selectors, dispatcher, sample cascade and UART do not run in these windows.
+They establish no physical bandwidth, menu limits, timing, continuous
+operation or hardware behavior.
+
 ### Executing IF noise blanker setup and updates
 
 **Changing the configuration can replace the level factor even when the
