@@ -1,4 +1,4 @@
-"""Check isolated C674x startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, gain math and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -25,6 +25,7 @@ from tools.dsp_dma_model import check_dma
 from tools.dsp_epwm_model import check_epwm, check_epwm_output, check_epwm_timebase
 from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_gain_math_model import check_gain_math
+from tools.dsp_istp_model import check_istp_vectors
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
@@ -469,6 +470,7 @@ GROUP_OUTPUTS = {
         "interrupts",
         "uart-startup",
         "startup-interrupts",
+        "istp-vectors",
         "timers",
         "meters",
         "spi",
@@ -586,6 +588,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         interrupts = work / "interrupts"
         uart_startup = work / "uart-startup"
         startup_interrupts = work / "startup-interrupts"
+        istp_vectors = work / "istp-vectors"
         rx_frames = work / "rx-frames"
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
@@ -763,6 +766,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 interrupts,
                 uart_startup,
                 startup_interrupts,
+                istp_vectors,
                 rx_frames,
                 rx_demod_setup,
                 rx_am,
@@ -842,6 +846,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_interrupts(interrupts.read_bytes())
             check_uart_startup(uart_startup.read_bytes())
             check_startup_interrupts(startup_interrupts.read_bytes())
+            check_istp_vectors(istp_vectors.read_bytes())
             check_timers(timers.read_bytes())
             check_meters(meters.read_bytes())
             check_spi(spi.read_bytes(), full=full_spi)
@@ -937,6 +942,9 @@ def main():
         )
         print(
             "DSP 02-05 0x11815000: caller GIE writes and links match (8 startup windows, 2 changed callbacks)"
+        )
+        print(
+            "DSP 02-05 0x11802000: all 16 ISTP first transfers and stack saves/restores match (2 seeds)"
         )
     if "rx" in selected:
         print(
