@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, FFT helpers, FIR steps, NCO math, gain math and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, FFT helpers, FIR steps, NCO math, gain math, RTS rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -35,6 +35,7 @@ from tools.dsp_nb_model import check_nb
 from tools.dsp_nco_model import check_nco_math
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
+from tools.dsp_rts_rounding_model import check_rts_rounding
 from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_fm_af_model import check_rx_fm_af
@@ -475,6 +476,7 @@ GROUP_OUTPUTS = {
         "uart-startup",
         "startup-interrupts",
         "istp-vectors",
+        "rts-rounding",
         "timers",
         "meters",
         "spi",
@@ -597,6 +599,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         uart_startup = work / "uart-startup"
         startup_interrupts = work / "startup-interrupts"
         istp_vectors = work / "istp-vectors"
+        rts_rounding = work / "rts-rounding"
         rx_frames = work / "rx-frames"
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
@@ -779,6 +782,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 uart_startup,
                 startup_interrupts,
                 istp_vectors,
+                rts_rounding,
                 rx_frames,
                 rx_demod_setup,
                 rx_am,
@@ -863,6 +867,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_uart_startup(uart_startup.read_bytes())
             check_startup_interrupts(startup_interrupts.read_bytes())
             check_istp_vectors(istp_vectors.read_bytes())
+            check_rts_rounding(rts_rounding.read_bytes())
             check_timers(timers.read_bytes())
             check_meters(meters.read_bytes())
             check_spi(spi.read_bytes(), full=full_spi)
@@ -965,6 +970,10 @@ def main():
         )
         print(
             "DSP 02-05 0x11802000: all 16 ISTP first transfers and stack saves/restores match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11816f80/0x11816e80/0x118173c0: 120 direct splits and 240 linked "
+            "rounding and truncation calls match (2 seeds)"
         )
     if "rx" in selected:
         print(

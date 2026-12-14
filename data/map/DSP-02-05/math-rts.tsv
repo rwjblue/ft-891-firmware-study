@@ -31,12 +31,12 @@ address	size	kind	name	evidence	source	note
 0x11816c20		code	dsp_memcpy	stock-binary	docs/dsp.md	TI C6000 C runtime memcpy(dst, src, len) called by dsp_auto_init, dsp_auto_notch_run, and dsp_rx_if_filter_am_fm_apply.
 0x11816cc0		code	c6xabi_frexp_d	stock-binary	docs/dsp.md	TI C6000 RTS double-precision frexp() mantissa/exponent splitter called by c6xabi_math_log_d.
 0x11816d60		code	dsp_fast_sqrtf	cpu	tools/check_dsp_execution.py	AM envelope root, distinct from c6xabi_sqrtf. On the tested nonnegative powers two reciprocal-root refinements match exactly. Some outputs differ by two binary32 steps from rounded sqrt.
-0x11816e80		code	c6xabi_roundf	stock-binary	docs/dsp.md	Single-precision rounding helper (+/-0.5 + c6xabi_modff) called by sinf, cosf, and tanf.
+0x11816e80		code	c6xabi_roundf	cpu	tools/check_dsp_execution.py	Calls c6xabi_modff on the original A4 and rounds to the nearest integral float in A4. Tested half ties go away from zero; zero results are +0.
 0x11817040		code	dsp_fft_buf_clear	cpu	tools/check_dsp_execution.py	Isolated clear writes 1024 consecutive zero doublewords at 0x118288a0, not the supplied A4. No data reads or other writes.
 0x11817080		code	c6xabi_is_zero_d	stock-binary	docs/dsp.md	Double-precision zero/denormal/NaN classifier called by c6xabi_divd.
 0x118170c0		code	c6xabi_is_nan_f	cpu	tools/check_dsp_execution.py	Return 1 for the tested quiet and signaling NaNs of either sign, 0 for signed zeros, subnormals, normals and infinities. Software division checks the numerator first.
 0x11817180		code	dsp_copy_float_block	stock-binary	docs/dsp.md	Copies a 32-bit float block (called by dsp_rx_if_filter_am_fm_apply).
 0x118171c0		code	c6xabi_log10_d	stock-binary	docs/dsp.md	Double-precision base-10 log scaling (ln(10)) helper called by dsp_scope_gain_update.
-0x118173c0		code	c6xabi_truncf	stock-binary	docs/dsp.md	Single-precision truncation wrapper calling c6xabi_modff (used by sinf, cosf, and tanf).
+0x118173c0		code	c6xabi_truncf	cpu	tools/check_dsp_execution.py	Calls c6xabi_modff and returns its stored integral float in A4. Tested finite inputs truncate toward zero, including +0 for either sign below unit magnitude.
 0x118173e0		code	c6xabi_abort	stock-binary	docs/dsp.md	TI C6000 C runtime abort() thunk branching to c6xabi_halt (called by dsp_exit).
 0x118173e4		code	c6xabi_halt	stock-binary	docs/dsp.md	TI C6000 C runtime C$$EXIT infinite halt loop at end of .text.

@@ -8,6 +8,7 @@ import {
 } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
+import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
 
 // DSP 02-05 model assumptions: only these inputs differ from nearest by one ULP.
 const corrections = new Map([
@@ -178,7 +179,11 @@ function runChecker(input: Buffer, { cwd = checkerDir, args = checkerArgs, keepO
       else resolve({ status: error ? 1 : 0, stdout, stderr });
     });
     assert.ok(child.stdin);
-    child.stdin.on("error", reject);
+    // A bad early slot can close the pipe before a large batch finishes
+    // writing. Still require the checker's actual exit status and output.
+    child.stdin.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EPIPE" && error.code !== "ECONNRESET") reject(error);
+    });
     if (keepOpen) child.stdin.write(input);
     else child.stdin.end(input);
   });
@@ -197,14 +202,12 @@ function frame(data: Buffer): Buffer {
 const gain = { source: "gain-math", bytes: 83456, data: Buffer.concat([...gainTrials()]) };
 const istp = { source: "istp-vectors", bytes: 2496, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) };
 const nco = { source: "nco-math", bytes: 30708, data: Buffer.concat([...ncoTrials()]) };
+const rounding = { source: "rts-rounding", bytes: 57720, data: Buffer.concat([...roundingTrials()]) };
 // Pin the wire order independently of the checker registry.
-const reports = [gain, istp, nco];
+const reports = [gain, istp, nco, rounding];
 type Report = (typeof reports)[number];
-const selections = [
-  [gain], [istp], [nco],
-  [gain, istp], [gain, nco], [istp, nco],
-  [gain, istp, nco],
-];
+const selections = Array.from({ length: 2 ** reports.length - 1 }, (_, i) =>
+  reports.filter((_, slot) => (i + 1) & (1 << slot)));
 const skip = lengthWord(0);
 
 function batch(selected: Report[], corrupt?: Report): Buffer {

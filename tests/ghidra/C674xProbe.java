@@ -114,6 +114,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("istp-vectors"), istpVectors(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rts-rounding"), rtsRounding(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var timerInit = compileTimerInit();
             var tick = compileTick();
             var timers = new ByteArrayOutputStream();
@@ -3456,6 +3458,97 @@ public class C674xProbe extends GhidraScript {
             // The INT5 input schedule also owns both CW edge helpers.
             currentProgram.getFunctionManager().removeFunction(toAddr(first));
         }
+    }
+
+    private static final int MODFF = 0x11816f80, ROUNDF = 0x11816e80, TRUNCF = 0x118173c0;
+
+    private class RoundingTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+
+        RoundingTrial(BytesPcodeExecutorState ram) {
+            super(ram);
+            this.ram = ram;
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+
+        void boundary(int pc) {
+            for (int i = 0; i < 4; i++) events.write(pc >>> (8 * i));
+            events.write(0);
+            for (String name : List.of("B3", "B15", "A4")) events.writeBytes(ram.inspectConcrete(reg(name), 4));
+            if (pc == MODFF) {
+                events.writeBytes(ram.inspectConcrete(reg("B4"), 4));
+                // Inspect the previous destination without adding a CPU load.
+                events.writeBytes(ram.inspectConcrete(toAddr(ram.inspectInt(reg("B4"))), 4));
+            }
+        }
+
+        void call(C6000PipelineCompiler.Result run, int entry) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int resume = RETURN;
+            for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                // The link PC also labels idle cycles before the call. Only
+                // start watching for it on actual entry to the splitter.
+                if (pc == MODFF) resume = ram.inspectInt(reg("B3"));
+                if (pc == entry || pc == MODFF || pc == resume) boundary(pc);
+                step(frame, library);
+            }
+            if (!frame.isBranch()) throw new IllegalStateException("Incomplete RTS rounding call");
+            boundary(ram.inspectInt(getLanguage().getProgramCounter().getAddress()));
+        }
+
+        void pair(C6000PipelineCompiler.Result run, int entry, int seed, int magnitude,
+                ByteArrayOutputStream result) throws Exception {
+            initAudioFloat(ram);
+            int sp = seed == 0 ? SP : SP - 256;
+            ram.setInt(reg("B15"), sp);
+            ram.setInt(reg("A10"), seed ^ 0xa10);
+            ram.setInt(reg("A11"), seed ^ 0xa11);
+            ram.setInt(reg("B10"), seed ^ 0xb10);
+            for (int a = sp - 40; a <= sp + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+            for (int a = ERRNO - 4; a <= ERRNO + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+            // Supply only the arguments on the second call. Carry the actual
+            // registers and stack across the sign change, reversing order by seed.
+            int first = seed == 0 ? magnitude : magnitude | Integer.MIN_VALUE;
+            for (int word : new int[]{first, first ^ Integer.MIN_VALUE}) {
+                ram.setInt(reg("A4"), word);
+                if (entry == MODFF) ram.setInt(reg("B4"), sp - (seed == 0 ? 32 : 36));
+                call(run, entry);
+                if (ram.inspectInt(reg("A10")) != (seed ^ 0xa10) || ram.inspectInt(reg("A11")) != (seed ^ 0xa11) ||
+                        ram.inspectInt(reg("B10")) != (seed ^ 0xb10) || ram.inspectInt(reg("B14")) != 0x11835d28) {
+                    throw new IllegalStateException("Clobbered RTS rounding register");
+                }
+                events.writeBytes(ram.inspectConcrete(toAddr(sp - 40), 48));
+                events.writeBytes(ram.inspectConcrete(toAddr(ERRNO - 4), 12));
+            }
+            events.writeTo(result);
+        }
+    }
+
+    private byte[] rtsRounding() throws Exception {
+        // Compile each wrapper and the full splitter return windows together.
+        var split = new AddressSet(toAddr(MODFF), toAddr(0x11816fd7));
+        var round = split.union(new AddressSet(toAddr(ROUNDF), toAddr(0x11816ef3)));
+        var trunc = split.union(new AddressSet(toAddr(TRUNCF), toAddr(0x118173db)));
+        var runs = Map.of(MODFF, compileRoutine(MODFF, split), ROUNDF, compileRoutine(ROUNDF, round),
+            TRUNCF, compileRoutine(TRUNCF, trunc));
+        int[] magnitudes = {0, 1, 0x7fffff, 0x800000, 0x3e800000, 0x3effffff, 0x3f000000,
+            0x3f000001, 0x3f7fffff, 0x3f800000, 0x3f800001, 0x3fbfffff, 0x3fc00000, 0x3fc00001,
+            0x40000000, 0x401fffff, 0x40200000, 0x40200001, 0x40300000, 0x4a7fffff, 0x4a800000,
+            0x4a800001, 0x4afffffe, 0x4affffff, 0x4b000000, 0x4b000001, 0x4b7fffff, 0x4b800000,
+            0x4f000000, 0x7f7fffff};
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int magnitude : magnitudes) {
+                for (int entry : new int[]{MODFF, ROUNDF, TRUNCF}) {
+                    var trial = new RoundingTrial(initialState(seed, new AddressSet()));
+                    trial.pair(runs.get(entry), entry, seed, magnitude, result);
+                }
+            }
+        }
+        return result.toByteArray();
     }
 
     private static final int DIVF = 0x11810660, CLASSIFY_F = 0x118170c0, MPY_HI = 0x11816b80;
