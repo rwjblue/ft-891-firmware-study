@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The Node.js public file guard replaces the duplicate Python script and covers all 18 path cases."
+mods = []
