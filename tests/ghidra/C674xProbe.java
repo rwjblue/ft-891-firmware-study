@@ -3,6 +3,7 @@
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -193,7 +194,10 @@ public class C674xProbe extends GhidraScript {
             var notches = new ByteArrayOutputStream();
             executeNotches(notches);
             Files.write(Path.of(args[29]), notches.toByteArray());
-            Files.write(Path.of(args[3]).resolveSibling("nb-setup"), nbSetup(),
+            var nbUpdate = compileLeaf(0x11808308, 0x11808500);
+            Files.write(Path.of(args[3]).resolveSibling("nb-setup"), nbSetup(nbUpdate),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("nb-samples"), nbSamples(nbUpdate),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var agc = new ByteArrayOutputStream();
             executeAgc(agc);
@@ -1545,15 +1549,25 @@ public class C674xProbe extends GhidraScript {
             this.seed = seed;
             this.result = result;
             state = initialState(seed, new AddressSet());
-            for (var window : NB_WINDOWS) {
-                byte[] guard = new byte[window[1] - window[0]];
-                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
-                state.setVar(toAddr(window[0]), guard.length, false, guard);
-            }
+            guard(NB_WINDOWS);
             for (var table : new int[][]{{0x1181ead8, 0x1181eb04}, {0x1181eb28, 0x1181eb58}}) {
                 for (int p = table[0]; p < table[1]; p += 4) {
                     state.setInt(toAddr(p), currentProgram.getMemory().getInt(toAddr(p)));
                 }
+            }
+        }
+
+        void guard(int[][] windows) {
+            for (var window : windows) {
+                byte[] guard = new byte[window[1] - window[0]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                state.setVar(toAddr(window[0]), guard.length, false, guard);
+            }
+        }
+
+        void snapshot(ByteArrayOutputStream out, int[][] windows) {
+            for (var window : windows) {
+                out.writeBytes(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
             }
         }
 
@@ -1580,17 +1594,18 @@ public class C674xProbe extends GhidraScript {
                     state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
                 throw new IllegalStateException("Incomplete NB leaf or bad return");
             }
-            cpu.events.writeTo(result);
-            for (var window : NB_WINDOWS) {
-                result.writeBytes(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
-            }
+            snapshot(cpu.events, NB_WINDOWS);
+            emitLeaf(cpu.events);
+        }
+
+        void emitLeaf(ByteArrayOutputStream events) throws Exception {
+            events.writeTo(result);
         }
     }
 
-    private byte[] nbSetup() throws Exception {
+    private byte[] nbSetup(C6000PipelineCompiler.Result update) throws Exception {
         var history = compileLeaf(0x11808ba0, 0x11808c20);
         var init = compileLeaf(0x11808a34, 0x11808ba0);
-        var update = compileLeaf(0x11808308, 0x11808500);
         var result = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             var trial = new NbTrial(seed, result);
@@ -1622,6 +1637,155 @@ public class C674xProbe extends GhidraScript {
             dirty.call(history);
             dirty.call(history);
             dirty.call(init);
+        }
+        return result.toByteArray();
+    }
+
+    private static final int NB_BLOCK = 0x118264a0;
+    private static final int[][] NB_SAMPLE_WINDOWS = {{NB_BLOCK - 8, NB_BLOCK + 136},
+        {SP - 160, SP + 8}, {0x11832068, 0x11832078}};
+
+    private class NbSampleTrial extends NbTrial {
+        final C6000PipelineCompiler.Result run;
+
+        NbSampleTrial(int seed, ByteArrayOutputStream result, C6000PipelineCompiler.Result run) throws Exception {
+            super(seed, result);
+            this.run = run;
+            loadCoefficients(state, 0x11830f08, 12, 0x1181a878);
+            loadCoefficients(state, 0x11830f18, 8, 0x1181a890);
+            state.setInt(toAddr(0x11830d3c), 0); // Previous short power survives configuration changes.
+        }
+
+        @Override
+        void emitLeaf(ByteArrayOutputStream events) throws Exception {
+            // Only preparatory updates are isolated leaves here. Keep linked blocks verbatim.
+            result.writeBytes(MessageDigest.getInstance("SHA-256").digest(events.toByteArray()));
+        }
+
+        void block(int config, int level, int mode, int impulse) throws Exception {
+            guard(NB_SAMPLE_WINDOWS);
+            initAudioFloat(initializeRegisters(seed, state));
+            state.setInt(currentProgram.getRegister("A4").getAddress(), NB_BLOCK);
+            state.setShort(toAddr(BANK + 2 * 0x31), (short)mode);
+            state.setShort(toAddr(BANK + 2 * 0x71), (short)config);
+            state.setShort(toAddr(BANK + 2 * 0x72), (short)level);
+            for (int i = 0; i < 32; i++) {
+                state.setInt(toAddr(NB_BLOCK + 4 * i), Float.floatToRawIntBits(i == impulse ? 1 : 0));
+            }
+            var cpu = new FrameTrial(state, 0x32);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+            int resume = 0, delay = 0;
+            boolean filtered = false;
+            for (int step = 0; !frame.isFinished() && step < 2200000; step++) {
+                long cycle = run.cycleStarts().getOrDefault(frame.index(), -1L);
+                int pc = (int)cycle;
+                if (resume != 0) {
+                    // The update's own return delay can carry the process entry PC.
+                    if (pc == resume) {
+                        cpu.boundary(pc, "B15");
+                        resume = 0;
+                    }
+                } else if (pc == 0x11808308 || pc == SECTION || pc == 0x11808500) {
+                    if (delay != 5) throw new IllegalStateException("Bad NB call delay");
+                    resume = state.inspectInt(currentProgram.getRegister("B3").getAddress());
+                    delay = 0;
+                    if (pc == SECTION) {
+                        filtered = true;
+                        cpu.boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    } else if (pc == 0x11808500) {
+                        cpu.boundary(pc, "B3", "B15", "A4", "B4", "A6");
+                    } else {
+                        cpu.boundary(pc, "B3", "B15");
+                    }
+                } else if (pc == 0x118088b4 && !filtered) {
+                    cpu.boundary(pc, "B15"); // Bypass directly to the epilogue.
+                } else if (pc == 0x11808870 || pc == 0x118088aa || pc == 0x118088b4) {
+                    delay++;
+                } else if (cycle == C6000PipelineCompiler.POST_RETURN_IDLE_PC) {
+                    cpu.events.write(0);
+                }
+                cpu.step(frame, library);
+            }
+            if (!frame.isBranch() || resume != 0 || delay != 0 ||
+                    state.inspectInt(cpu.getLanguage().getProgramCounter().getAddress()) != RETURN) {
+                throw new IllegalStateException("Incomplete NB runner");
+            }
+            cpu.boundary(RETURN, "B3", "B15", "A10", "A11", "B13");
+            cpu.events.writeTo(result);
+            snapshot(result, NB_WINDOWS);
+            snapshot(result, NB_SAMPLE_WINDOWS);
+        }
+
+        void primeRings(int head) {
+            state.setShort(toAddr(0x11830b6c), (short)479);
+            state.setShort(toAddr(0x11830b70), (short)479);
+            state.setInt(toAddr(0x11830b74), Float.floatToRawIntBits(15));
+            state.setInt(toAddr(0x11830b78), Float.floatToRawIntBits(0.125f));
+            state.setInt(toAddr(0x11830d3c), Float.floatToRawIntBits(0.25f));
+            state.setInt(toAddr(0x11830b7c + 20), Float.floatToRawIntBits(0.0625f));
+            for (int i = 0; i < 480; i++) {
+                state.setInt(toAddr(0x118303ec + 4 * i), Float.floatToRawIntBits((i + 1) / 512f));
+            }
+            for (int i = 0; i < 110; i++) {
+                state.setInt(toAddr(0x11830d44 + 4 * i), Float.floatToRawIntBits(-(i + 1) / 128f));
+            }
+            state.setShort(toAddr(0x11830efc), (short)head);
+        }
+    }
+
+    private byte[] nbSamples(C6000PipelineCompiler.Result update) throws Exception {
+        // One schedule, no stubs or drains between the runner and its three callees.
+        var body = new AddressSet(toAddr(0x11808308), toAddr(0x118088c3));
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        var run = compileLeaf(0x11808860, body);
+        var result = new ByteArrayOutputStream();
+        var cold = new NbSampleTrial(0, result, run);
+        // Private report prefix: both .cinit records, levels 5/7/10 and three settings
+        // each for scale, depth, delay length and width, without alignment padding.
+        cold.snapshot(result, new int[][]{{0x11830f08, 0x11830f14}, {0x11830f18, 0x11830f20},
+            {0x1181eaec, 0x1181eaf0}, {0x1181eaf4, 0x1181eaf8}, {0x1181eb00, 0x1181eb04},
+            {0x1181eb28, 0x1181eb34}, {0x1181eb38, 0x1181eb44},
+            {0x1181eb48, 0x1181eb4e}, {0x1181eb50, 0x1181eb56}});
+        cold.block(0, 0x1005, 0, 26);
+        cold.block(1, 5, 0, -1);
+        cold.block(1, 0x1005, 0, 26);
+        cold.block(1, 5, 0, -1);
+        cold.block(0, 5, 0, 26);
+        cold.block(0x1001, 5, 0, -1);
+
+        for (var words : new int[][]{{0x1001, 0x1005, 0}, {0x1001, 0x100a, 0}, {0x1000, 0x100a, 0},
+                {0x1001, 0x100a, 5}, {0x1001, 0x100a, 0x105}, {0x1002, 0x100a, 0},
+                {0x1011, 0x100a, 0}, {0x1021, 0x100a, 0}}) {
+            var trial = new NbSampleTrial(0x5a5a5a5a, result, run);
+            trial.update(update, words[0], words[1]);
+            trial.primeRings(words[0] == 0x1021 ? 109 : 0);
+            trial.block(words[0], words[1], words[2], 6);
+        }
+        var carry = new NbSampleTrial(0x5a5a5a5a, result, run);
+        carry.update(update, 0x1001, 0x100a);
+        carry.primeRings(0);
+        carry.block(0x1001, 0x100a, 5, 24);
+        carry.block(0x1001, 0x100a, 0, -1);
+
+        // Seed the first filtered sample through the actual biquad's saved state.
+        for (boolean reference : new boolean[]{true, false}) {
+            for (int delta : new int[]{-1, 0, 1}) {
+                var edge = new NbSampleTrial(0x5a5a5a5a, result, run);
+                edge.update(update, 0x1001, 0x1007);
+                edge.state.setInt(toAddr(0x11830f28), Float.floatToRawIntBits(reference ? 1 : 1.25f));
+                if (reference) {
+                    edge.state.setInt(toAddr(0x11830b78), 0x3d2b7a66 + delta);
+                    edge.state.setInt(toAddr(0x11830d3c), Float.floatToRawIntBits(0.4f));
+                } else {
+                    edge.state.setShort(toAddr(0x11830b70), (short)480);
+                    edge.state.setInt(toAddr(0x11830b74), Float.floatToRawIntBits(15));
+                    edge.state.setInt(toAddr(0x11830b78), Float.floatToRawIntBits(0.125f));
+                    edge.state.setInt(toAddr(0x11830d3c), Float.floatToRawIntBits(0.625f) + delta);
+                }
+                edge.state.setInt(toAddr(0x11830d44), Float.floatToRawIntBits(-0.5f));
+                edge.block(0x1001, 0x1007, 0, -1);
+            }
         }
         return result.toByteArray();
     }

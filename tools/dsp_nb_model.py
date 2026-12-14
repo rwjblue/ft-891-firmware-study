@@ -1,4 +1,4 @@
-"""DSP 02-05 IF noise blanker resets and command caches, not the sample path."""
+"""DSP 02-05 IF noise blanker resets and command caches."""
 
 import struct
 
@@ -139,7 +139,7 @@ class NbState:
         self.store(STATE + 16, depth, 4)
         self.store(0x11830D40, scale, 4)
 
-    def update(self, config, level):
+    def update_events(self, config, level):
         struct.pack_into("<HH", self.ram, CONFIG - START, config, level)
         self.events = bytearray()
         raw = self.load(CONFIG)
@@ -156,6 +156,9 @@ class NbState:
                 index = 10
                 self.store(STATE + 6, index)
             self.store(STATE + 12, self.load(LEVEL_TABLE + 4 * index, 4), 4)
+
+    def update(self, config, level):
+        self.update_events(config, level)
         return self.events + IDLE * 2 + self.image()
 
 

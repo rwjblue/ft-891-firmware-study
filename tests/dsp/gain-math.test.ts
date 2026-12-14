@@ -7,6 +7,7 @@ import {
   checkGainMath, gainTrial, gainTrials, root, rootEvents, scale, split, value,
 } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
+import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
@@ -209,8 +210,9 @@ const rounding = { source: "rts-rounding", bytes: 57720, data: Buffer.concat([..
 const cw = { source: "tx-cw", bytes: 138276, data: Buffer.concat([...txCwTrials()]) };
 const compression = { source: "tx-compression", bytes: 66628, data: Buffer.concat([...compressionTrials()]) };
 const am = { source: "tx-am", bytes: 61824, data: syntheticTxAmReport() };
+const nb = { source: "nb-samples", bytes: 409819, data: syntheticNbSamplesReport() };
 // Pin the wire order independently of the checker registry.
-const reports = [gain, istp, nco, rounding, cw, compression, am];
+const reports = [gain, istp, nco, rounding, cw, compression, am, nb];
 type Report = (typeof reports)[number];
 const selections = Array.from({ length: 2 ** reports.length - 1 }, (_, i) =>
   reports.filter((_, slot) => (i + 1) & (1 << slot)));
@@ -228,10 +230,12 @@ function batch(selected: Report[], corrupt?: Report): Buffer {
 test("the restricted DSP checker returns one ordered response for every nonempty selection", async () => {
   const registry = reports.map(report => report.source);
   for (const { data, bytes } of reports) assert.equal(data.length, bytes);
+  const counts: Record<string, Record<string, number>> = {
+    "tx-am": { syntheticBlocks: 4, stockBlocks: 0 },
+    "nb-samples": { syntheticRecords: 37, stockRecords: 0 },
+  };
   for (const selected of selections) {
-    const checked = selected.map(({ source, bytes }) => ({
-      source, bytes, counts: source === "tx-am" ? { syntheticBlocks: 4, stockBlocks: 0 } : {},
-    }));
+    const checked = selected.map(({ source, bytes }) => ({ source, bytes, counts: counts[source] ?? {} }));
     assert.deepEqual(await runChecker(batch(selected)), {
       status: 0,
       stdout: JSON.stringify({ version: 1, registry, checked }) + "\n",
