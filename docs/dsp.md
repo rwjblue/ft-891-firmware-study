@@ -1285,7 +1285,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
 - **CW TX envelope (`dsp_cw_tx_env_init` `0x1180c100`, `dsp_cw_tx_key_down` `0x1180c1d0`, `dsp_cw_tx_key_up` `0x1180c208`, `dsp_cw_tx_wave_shape_update` `0x1180c240`, state `dsp_cw_tx_env_state` `0x11831a80`):** Wire value 1 uses an arithmetic ramp. Values 2/3/4 interpolate the same raised cosine with 2/4/6 subdivisions per interval, not separate attack and decay tables. See the [sample-domain prediction](#cw-envelope-prediction).
 - **TX IF modulator (`dsp_tx_mod_run` `0x11815b94`, reset `dsp_tx_mod_reset` `0x11815b80`, state `dsp_tx_mod_dirty`/`dsp_tx_mod_last_mode` `0x11835ecc`–`0x11835ece`):** [Dispatches on `dsp_reg_tx_mode`](#executing-tx-modulator-dispatch) (`0x51`) to:
   - **[AM](#executing-the-am-transmit-modulator)** (`dsp_tx_mod_am_init` `0x11814ae8` / `dsp_tx_mod_am_run` `0x11814980`, mode 5)
-  - **FM** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
+  - **[FM](#executing-the-fm-transmit-modulator)** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
   - **[CW carrier](#executing-the-cw-carrier-loop)** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
 - **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). [`dsp_dvs_tx_run`](#from-four-tx-floats-to-a-dvs-recording) (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and [`dsp_dvs_rx_run`](#following-dvs-playback-through-the-rx-hook) (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`).
@@ -1650,6 +1650,55 @@ counts those blocks separately. This check starts at the AM sample entry,
 not at INT5 or setup. It does not establish the physical sample rate or
 test transmitted audio or RF.
 
+### Executing the FM transmit modulator
+
+**Changing deviation does not restart phase.** The DSP `02-05` `cpu`
+check starts at `dsp_tx_mod_fm_run` (`0x118120cc`), not at the
+[mode 6 dispatcher or initializer](#executing-tx-modulator-dispatch).
+It reads 32 floats from A4 and writes 32 to B4. With the dispatcher's
+arguments, X (`0x11825f20`) is the source and Z (`0x11826020`) the
+output. Swapping them and pointing A6 at Y (`0x11825fa0`) reverses the
+transfer. The source stays intact and neither trial accesses Y.
+
+The entry reads the cache halfword at `0x11835dcc`, then command `0x58`
+at `0x118320bc`. On a mismatch it rereads the command and stores the
+halfword, gain (`0x11835dd0`) and increment (`0x11835dd4`), in that order.
+For signed command `d`, the [model](../tools/dsp_tx_fm_model.py) matches
+`gain = d × (500 / 17)` and `increment = (gain × (1 / 96000)) × (2π)`,
+rounding each constant and operation to binary32. At 220, dividing the
+gain by 96000 instead of multiplying by the rounded reciprocal differs.
+The increment is a scale for the input, **not** the entire oscillator step.
+
+After one initial increment read, each sample proceeds as follows:
+
+1. Read `x`, reload the increment and form `π/2 + ((1.4 × x) × increment)`
+   with the same rounding rule. The [numeric controls](../tests/dsp/tx-fm.test.ts)
+   distinguish multiplying `x` by the increment first.
+2. Call [`dsp_nco_cos_step`](#executing-the-shared-nco-steps-and-fast-trigonometry)
+   with A4 = `0x11835dd8` (phase) and B4 = step. Accepted steps sample
+   the updated phase. A negative step returns +0 without accessing phase.
+3. Multiply the result at `0x1181224c` by rounded `0.07315`. Store the
+   rounded product before loading the next input.
+
+| Supplied `0x58` sequence | Observation |
+| --- | --- |
+| 0, 220, 220, 0 | Starting with clear state, even changing signed inputs give quarter-turn steps at zero deviation. After 32 steps the phase is 2⁻²¹. The last change clears the scale, not the phase. |
+| 220, 476, 476, −1024 | An initial hit uses the supplied increment 0.25 without reading the deliberately inconsistent gain −7.5. Changing only the high byte refreshes both words. The synthetic negative command gives seven rejected steps and seven zero outputs. |
+
+The third block in **each** sequence supplies silence. Both resume at
+the preceding phase and end 2⁻¹⁸ above it after 32 rounded quarter turns.
+The [probe](../tests/ghidra/C674xProbe.java) and [standalone Node checker](../tools/dsp/tx-fm.ts)
+cover eight blocks, four updates, 256 steps and 249 fast cosine calls,
+including ordered accesses, buffer and state guards and the return to
+`0x11815c48`. The Python runner checks the stock report. The nested step
+and fast cosine run on the same state before a return bridge resumes FM;
+the stock register restore runs separately. No cosine result is supplied.
+
+These calls use disjoint buffers and supplied samples, not INT5 or the
+four-word [pre-emphasis and CTCSS path](#executing-tx-fm-pre-emphasis-and-ctcss).
+They do not establish a continuous audio path, a MAIN command sequence
+for front-panel FM, physical frequency, timing or radio behavior.
+
 ### Executing TX passband setup and the shared AF resets
 
 The first four TX targets above also run as **separate stock routines**
@@ -1882,8 +1931,8 @@ verified image. The [standalone Node checker](../tools/dsp/tx-fm-subtone.ts)
 verifies their combined SHA-256 or recognizes a separate [synthetic test](../tests/dsp/tx-fm-subtone.test.ts)
 with feedback, a unit delay and a ramp. It is not registered in the
 restricted transport. Neither check runs the continuous baseband path or
-FM modulator `0x118120cc`, or establishes physical tone frequencies,
-sample rate or radio behavior.
+[FM modulator](#executing-the-fm-transmit-modulator) `0x118120cc`, or
+establishes physical tone frequencies, sample rate or radio behavior.
 
 ### Executing TX speech processor setup and dispatch
 

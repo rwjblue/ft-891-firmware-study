@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis and CTCSS, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -57,6 +57,7 @@ from tools.dsp_tx_am_model import check_tx_am
 from tools.dsp_tx_compression_model import check_tx_compression
 from tools.dsp_tx_cw_model import check_tx_cw
 from tools.dsp_tx_eq_model import check_tx_eq
+from tools.dsp_tx_fm_model import check_tx_fm
 from tools.dsp_tx_fm_subtone_model import check_tx_fm_subtone
 from tools.dsp_tx_input_model import check_tx_inputs
 from tools.dsp_tx_processor_model import check_tx_processor
@@ -545,6 +546,7 @@ GROUP_OUTPUTS = {
         "tx-cw",
         "tx-am",
         "tx-fm-subtone",
+        "tx-fm",
         "gain-math",
         "tx-compression",
     ),
@@ -668,6 +670,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         tx_cw = work / "tx-cw"
         tx_am = work / "tx-am"
         tx_fm_subtone = work / "tx-fm-subtone"
+        tx_fm = work / "tx-fm"
         gain_math = work / "gain-math"
         tx_compression = work / "tx-compression"
         apf = work / "apf"
@@ -860,6 +863,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 tx_cw,
                 tx_am,
                 tx_fm_subtone,
+                tx_fm,
                 gain_math,
                 tx_compression,
                 apf,
@@ -959,6 +963,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_tx_cw(tx_cw.read_bytes())
             check_tx_am(tx_am.read_bytes(), tables)
             check_tx_fm_subtone(tx_fm_subtone.read_bytes(), decoded, tables)
+            check_tx_fm(tx_fm.read_bytes())
             check_gain_math(gain_math.read_bytes())
             check_tx_compression(tx_compression.read_bytes())
             check_playback(playback.read_bytes())
@@ -1185,6 +1190,10 @@ def main():
         print(
             "DSP 02-05 0x11812058/0x11816014: TX FM pre-emphasis and CTCSS match "
             "(62 four-word blocks, 224 cosine steps, 124 biquad calls)"
+        )
+        print(
+            "DSP 02-05 0x118120cc: 8 TX FM blocks, 4 deviation updates, 256 oscillator steps "
+            "and 249 fast cosine calls match (2 seeds)"
         )
         print(
             "DSP 02-05 0x11814cc0/0x118166a0/0x11816100: 88 square roots with linked helpers, "

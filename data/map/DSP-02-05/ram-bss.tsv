@@ -33,10 +33,10 @@ address	size	kind	name	evidence	source	note
 0x11835da0	2	ram	dsp_smeter_last_value	cpu	tools/check_dsp_execution.py	Receives the same packed word as slot 0x21 on a successful update. Scope-active and zero-input exits leave both words alone.
 0x11835da2	2	ram	dsp_tx_comp_meter_avg_cnt	cpu	tools/check_dsp_execution.py	Poll counter, not a sum. Starting from zero it steps through 1..4, then resets to 0 when the held COMP value refreshes.
 0x11835dc4	4	ram	dsp_tx_mod_fm_aux_state	cpu	tools/check_dsp_execution.py	FM modulator auxiliary state. First word cleared by mode 6 setup (B14 + 0x9c).
-0x11835dcc	2	ram	dsp_tx_mod_fm_cached_dev	cpu	tools/check_dsp_execution.py	FM deviation cache. Mode 6 setup clears a halfword, leaving the next two bytes untouched (B14 + 0xa4).
-0x11835dd0	4	ram	dsp_tx_mod_fm_dev_gain	cpu	tools/check_dsp_execution.py	FM deviation gain. Mode 6 setup clears it immediately after the deviation cache (B14 + 0xa8).
-0x11835dd4	4	ram	dsp_tx_mod_fm_phase_inc	cpu	tools/check_dsp_execution.py	FM phase increment. Mode 6 setup clears it before the pre-emphasis history (B14 + 0xac).
-0x11835dd8	4	ram	dsp_tx_mod_fm_nco_phase	cpu	tools/check_dsp_execution.py	FM oscillator phase accumulator. Last word cleared in mode 6 setup (B14 + 0xb0).
+0x11835dcc	2	ram	dsp_tx_mod_fm_cached_dev	cpu	tools/check_dsp_execution.py	FM deviation cache. Setup clears a halfword. A high-byte-only change from 220 to 476 refreshes it without touching the next two bytes (B14 + 0xa4).
+0x11835dd0	4	ram	dsp_tx_mod_fm_dev_gain	cpu	tools/check_dsp_execution.py	FM deviation gain. Setup clears it after the cache. The sample loop writes it on a change of 0x58 but does not reload it (B14 + 0xa8).
+0x11835dd4	4	ram	dsp_tx_mod_fm_phase_inc	cpu	tools/check_dsp_execution.py	FM deviation contribution to the phase step. Setup clears it before pre-emphasis history. The sample entry reads it once before the loop and once per input (B14 + 0xac).
+0x11835dd8	4	ram	dsp_tx_mod_fm_nco_phase	cpu	tools/check_dsp_execution.py	FM oscillator phase. Setup clears it last. Accepted cosine steps advance this word across supplied blocks, including deviation changes and silent inputs (B14 + 0xb0).
 0x11835ddc	2	ram	dsp_tx_mod_ssb_cached_shift	cpu	tools/check_dsp_execution.py	SSB cached shift, signed halfword. Setup stores -150 for a zero command. No store to the next halfword (B14 + 0xb4).
 0x11835de0	4	ram	dsp_tx_mod_ssb_carrier_hz	cpu	tools/check_dsp_execution.py	SSB floating-point carrier offset: ten times the signed cached shift. Zero command gives -1500 (B14 + 0xb8).
 0x11835de4	4	ram	dsp_tx_mod_ssb_phase_inc	cpu	tools/check_dsp_execution.py	SSB phase increment. Setup uses 24000 plus carrier offset, independent of sideband sign (B14 + 0xbc).
