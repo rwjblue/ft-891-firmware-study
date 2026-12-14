@@ -112,7 +112,7 @@ address	size	kind	name	evidence	source	note
 0x11833388	24	ram	c6xabi_log_d_poly_num	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial numerator coefficients (.cinit 24 B).
 0x118333a0	24	ram	c6xabi_log_d_poly_den	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial denominator coefficients (.cinit 24 B).
 0x118333e0	16	ram	c6xabi_sinf_poly_coeffs	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_sinf minimax polynomial coefficients (.cinit 16 B).
-0x118333f0	16	ram	c6xabi_cosf_poly_coeffs	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_cosf minimax polynomial coefficients (.cinit 16 B).
+0x118333f0	16	ram	dsp_apf_sine_poly_coeffs	cpu	tools/check_dsp_execution.py	Four binary32 weights read by dsp_apf_sine on direct and linked calls. The two middle words appear as eight byte loads.
 0x11833400	4	ram	c6xabi_tanf_const_a	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_tanf range/polynomial constant A (.cinit 4 B).
 0x11833408	8	ram	c6xabi_tanf_const_b	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_tanf range/polynomial constant B (.cinit 8 B).
 0x1183341c	4	ram	c6xabi_cleanup_ptr	stock-binary	docs/dsp.md	TI C6000 RTS _cleanup_ptr function pointer invoked by dsp_exit.

@@ -11,6 +11,11 @@ const paths = {
 };
 type Path = keyof typeof paths;
 
+// Fast NCO trig and APF sine share these weights but group the products differently.
+export const sineWeights = {
+  third: value(0xbe2aaaa4), seventh: value(0xb94fb222),
+  fifth: value(0x3c08873e), ninth: value(0x362e9c5b),
+} as const;
 const f = Math.fround;
 const TURN = f(2 * Math.PI);
 const QUARTER = f(Math.PI / 2);
@@ -64,8 +69,9 @@ export function fastTrig(angle: number, path: Path): [arg: number, fold: number,
   if (Math.abs(r) >= CUTOFF) {
     const square = f(r * r);
     const fourth = f(square * square);
-    const a = f(value(0xbe2aaaa4) + f(fourth * value(0xb94fb222)));
-    const b = f(value(0x3c08873e) + f(fourth * value(0x362e9c5b)));
+    const { third, seventh, fifth, ninth } = sineWeights;
+    const a = f(third + f(fourth * seventh));
+    const b = f(fifth + f(fourth * ninth));
     const correction = f(f(square * a) + f(fourth * b));
     sample = f(r + f(r * correction));
   }

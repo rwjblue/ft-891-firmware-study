@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "The DSP study corrects two CW APF labels: the routine processes one sample rather than building coefficients, and its three phase calls compute sine, not cosine."
+mods = []

@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -18,6 +18,7 @@ from ft891study import ghidraproject, localfiles, stock
 from tools.dsp_af_cut_init_model import check_af_cut_init
 from tools.dsp_agc_model import check_agc
 from tools.dsp_apf_model import check_apf
+from tools.dsp_apf_sample_model import check_apf_sample
 from tools.dsp_audio_model import check_input, check_switch
 from tools.dsp_baseband_model import check_baseband
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
@@ -504,6 +505,7 @@ GROUP_OUTPUTS = {
         "nb-samples",
         "agc",
         "apf",
+        "apf-sample",
         "soft-division",
     ),
     "io": (
@@ -663,6 +665,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         gain_math = work / "gain-math"
         tx_compression = work / "tx-compression"
         apf = work / "apf"
+        apf_sample = work / "apf-sample"
         soft_division = work / "soft-division"
         settings = ghidraproject.settings_for("DSP", "02-05")
         headless = ghidraproject.headless()
@@ -852,6 +855,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 gain_math,
                 tx_compression,
                 apf,
+                apf_sample,
                 soft_division,
             )
         }
@@ -909,6 +913,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_rx_ssb(rx_ssb.read_bytes(), tables)
             check_rx_resets(rx_resets.read_bytes())
             check_apf(apf.read_bytes())
+            check_apf_sample(apf_sample.read_bytes(), tables)
             check_soft_division(soft_division.read_bytes(), tables)
             check_notches(notches.read_bytes())
             check_nb(nb_setup.read_bytes(), decoded)
@@ -1175,6 +1180,10 @@ def main():
         print(
             "DSP 02-05 0x118061a4/0x11805c60/0x11806570/0x1180692c: 64 CW APF windows, "
             "70 FIR setups and 72 linked divisions match (2 seeds, supplied tangent)"
+        )
+        print(
+            "DSP 02-05 0x118062d4/0x11813dc0: 34 APF sample steps, 32 direct and 102 linked sine calls, "
+            "90 FIR steps with signed remainder match (2 seeds, synthetic filters)"
         )
         print(
             "DSP 02-05 0x11810660/0x118170c0/0x11816b80: 78 software divisions, "

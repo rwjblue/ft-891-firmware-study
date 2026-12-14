@@ -1039,10 +1039,11 @@ the same 48-sample biquad boundary as a refresh (`0x11811aa8`).
 **Second cache.** On the process bypass, the runner compares the word at
 `0x1182c4bc` with `0x69`'s value. For `0x1000`, `0x1001`, `0x2fff` and
 `0x3001` it saves the high nibble at `+2846` and ten times the low 12 bits
-at `+4` as a float. The APF probe stops at the first [software division](#executing-software-division)
+at `+4` as a float. The runner probe stops at the first [software division](#executing-software-division)
 (`0x11810660`), with inputs 3000 minus that float and 12000. `0x4001`
 and `0xffff` instead leave a zero cache and zero at `+2844` and return.
-The later `dsp_apf_coeff_calc` call remains static evidence.
+The later call from the runner into the [sample step](#executing-one-cw-apf-sample)
+remains static evidence.
 
 The DSP `02-05` [probe](../tests/ghidra/C674xProbe.java) and [independent model](../tools/dsp_apf_model.py)
 check 64 windows across two register seeds (`cpu`), including ordered
@@ -1054,6 +1055,64 @@ word 1 and 1/16 for the other refreshes, after checking its argument
 against π × (10 × word) / 12000 for those inputs. These synthetic commands
 and results do not establish menu ranges, operating coefficients, filter
 response, sample processing or radio behavior.
+
+### Executing one CW APF sample
+
+**`0x118062d4` processes one sample, not a set of coefficients.** In the
+DSP `02-05` `cpu` checks, `dsp_apf_sample_step` takes a binary32 input in
+A4 and returns a binary32 result in A4. It advances three phases, calls
+`dsp_apf_sine` (`0x11813dc0`) on each new phase and then runs one or three
+[full FIR steps](#executing-the-shared-fir-steps). No width, pitch or
+command read appears in these calls.
+
+**Phase and sine.** Relative to `0x1182c4bc`, the phase/step pairs are
+`+16/+20`, `+24/+28` and `+32/+36`. Each phase gets the rounded sum before
+its sine call. For sums above `T = f32(2π)` there is a second store after
+repeated binary32 subtractions of T. A sum of 21 takes three subtractions.
+T stays T, and −0.75 stays negative. Changing just one step changes only
+that call's angle. The three return links are `0x11806354`, `0x118063c8`
+and `0x11806430` in order.
+
+The former cosine label fails at zero: **A4 returns +0, not 1**. Opposite
+half-radian inputs give opposite signs, and ±`f32(π/2)` give ±1. Through
+that quarter turn the signed input reaches the polynomial unchanged. On
+larger tested magnitudes through T, the helper calls [truncation](#executing-rts-rounding-and-truncation)
+on the magnitude, then reduces by multiples of split π and applies sign
+and fold parity. It reads all four weights at `0x118333f0` and evaluates
+the odd correction in powers of the squared residue, rounding each product
+and sum. The [fast NCO routines](#executing-the-shared-nco-steps-and-fast-trigonometry)
+use the same weights but group the products differently: at 1.5 radians
+the APF result is one binary32 step below fast sine.
+
+**Sample path.** The halfword at `+2846` selects one row below. At each
+stage, multiply by the corresponding sine, then run the indicated FIR and
+double its return. A dash skips the FIR and doubling, not the multiplication.
+The step rereads the selector after the first FIR when present and after
+the last FIR before applying the final factor. Each operation rounds to
+binary32.
+
+| Halfword at +2846 | First descriptor | Second descriptor | Last descriptor | Final factor |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | +1252 | +40 | +2464 | 1.7782794 |
+| 2 | +1268 | +56 | +2464 | 1.5848932 |
+| 3 | +1284 | +72 | +2464 | 1.4125376 |
+| 0, 4, `0x0101` | — | — | +2464 | 1 |
+
+The [probe](../tests/ghidra/C674xProbe.java) checks 34 isolated steps,
+102 linked and 32 direct sine calls and 90 FIR calls under two register
+seeds. It supplies asymmetric three-tap filters at the [reset descriptor locations](#executing-cw-apf-reset-and-control),
+not the seven operating tables. Three consecutive calls for each of 1–3
+carry the delay lines and indices across wrap. Each FIR executes the real
+signed remainder, including 3 modulo 3 returning zero. The packet compiler
+cannot nest `CALLP`, so the probe runs separate helper schedules on the
+same registers and RAM before issuing each continuation. No arithmetic
+result is supplied.
+
+The [Python stock check](../tools/dsp_apf_sample_model.py) uses the private
+`.cinit` weights. A [standalone TypeScript checker](../tools/dsp/apf-sample.ts)
+uses the existing NCO model weights. Both compare ordered accesses, links,
+arguments, results and guarded memory. These checks do not run the caller
+into this step, establish continuous timing or measure a radio's filter response.
 
 ### Executing software division
 
@@ -1115,7 +1174,7 @@ on the same registers and RAM. Two modeled idle advances at the splits
 allow pending stack stores to retire. No arithmetic result is supplied.
 Checks cover links, operands, returns, the stack pointer, guards and
 ordered memory accesses. This does not establish uninterrupted pipeline
-timing, later APF coefficients, sample processing or hardware behavior.
+timing, later APF setup, sample processing or hardware behavior.
 
 ### Executing notch initialization and IF bank selection
 
@@ -1208,7 +1267,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
      6. **Contour** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
-     7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, coeff `dsp_apf_coeff_calc` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
+     7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
      8. **RX High-Cut & Low-Cut** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).
      9. **Output FIR/biquad stages & DVS audio tap** ([stride-two FIR step](#executing-the-shared-fir-steps) `dsp_fir_step` `0x11814b50`, five output biquad sections, and DVS voice-memory hook `dsp_dvs_rx_run` `0x1180ae68`).
 
@@ -1436,7 +1495,7 @@ word for word. Each step saves and reloads B3 at the incoming stack pointer;
 B15 is eight bytes lower at the math call. The fast targets make no data
 accesses. The probe checks ordered accesses and guards around the stack
 slot and synthetic phase word. These bounded controls do not exercise
-nonfinite or very large phases, the `c6xabi_sinf` or `c6xabi_cosf` routines,
+nonfinite or very large phases, `c6xabi_sinf` or [APF sine](#executing-one-cw-apf-sample),
 oscillator callers or radio hardware.
 
 ### Executing TX modulator dispatch
@@ -1719,9 +1778,9 @@ Across two register seeds the [model](../tools/dsp_fir_model.py) checks
 68 steps (34 linked remainder calls) and 18 direct remainders. It compares
 ordered accesses, links, results, stack and guarded buffers after each call.
 The short runs carry the actual line and index across wrap. The longer lines
-use private `.cinit` tables with supplied descriptors and samples. These are
-isolated finite controls, not execution of the AF, TX or APF callers,
-continuous filtering or hardware measurements.
+use private `.cinit` tables with supplied descriptors and samples. These isolated
+controls do not run callers or measure hardware. A [separate APF check](#executing-one-cw-apf-sample)
+runs the sample step with short synthetic filters.
 
 ### From 32 TX samples to four
 
@@ -3037,7 +3096,7 @@ is a separate use of the same table.
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
 - **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_clear_channel_events`, `edma3_enable_channel_event`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
-- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_sinf`, `c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `c6xabi_frexp_d`, `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
+- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_sinf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `c6xabi_frexp_d`, `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
 
 ### Executing the memory helpers
 
