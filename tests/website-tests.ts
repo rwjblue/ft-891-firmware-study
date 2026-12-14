@@ -35,6 +35,7 @@ const rootOnly = [
   "dsp/codec.test.ts",
   "study-linkers.test.ts",
   "dsp/agc.test.ts",
+  "dsp/mcasp.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));
