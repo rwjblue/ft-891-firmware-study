@@ -7,9 +7,9 @@ import { checkTxAm } from "./tx-am.ts";
 import { checkTxCompression } from "./tx-compression.ts";
 import { checkTxCw } from "./tx-cw.ts";
 
-type Checker = (bytes: Buffer) => void | Record<string, number>;
+export type Checker = (bytes: Buffer) => void | Record<string, number>;
 
-// Insertion order defines both the input frame slots and the response order.
+// Insertion order is the fixed v1 wire order. Add grouped checkers in checker-groups.ts.
 export const registrations: Readonly<Record<string, Checker>> = {
   "gain-math": checkGainMath,
   "istp-vectors": checkIstpVectors,
