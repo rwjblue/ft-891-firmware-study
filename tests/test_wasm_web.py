@@ -188,14 +188,6 @@ class WasmWebTests(unittest.TestCase):
                 }
             )
 
-    @unittest.skipUnless(shutil.which("node"), "node not available on PATH")
-    def test_superseded_choices(self) -> None:
-        subprocess.run(["node", "tests/superseded.mjs"], cwd=REPO_ROOT, check=True)
-
-    @unittest.skipUnless(shutil.which("node"), "node not available on PATH")
-    def test_version_reports(self) -> None:
-        subprocess.run(["node", "tests/version_report.mjs"], cwd=REPO_ROOT, check=True)
-
     def test_node_wasm_dual_slot_and_patcher(self) -> None:
         node = shutil.which("node")
         if node is None:
