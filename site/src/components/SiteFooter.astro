@@ -2,8 +2,11 @@
 import FeedbackLinks from "./FeedbackLinks.astro";
 import { links } from "../lib/pages";
 
-interface Props { guide?: string; wishlist?: boolean }
-const { guide, wishlist = true } = Astro.props;
+interface Props {
+  guide?: string;
+  variant?: "default" | "flash" | "decoder";
+}
+const { guide, variant = "default" } = Astro.props;
 ---
 {guide ? (
   <footer class="guide-footer">
@@ -19,6 +22,39 @@ const { guide, wishlist = true } = Astro.props;
   </footer>
 ) : (
   <footer class="site-footer">
+    <div class="container">
+      <section id="help" class="footer-help" aria-labelledby="help-heading">
+        <h2 id="help-heading">How can I help?</h2>
+        <div class="help-options">
+          <div class="help-option">
+            <h3>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 17H5a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 5 3h14a2.5 2.5 0 0 1 2.5 2.5v9A2.5 2.5 0 0 1 19 17h-7l-6 4Z M7 8h10 M7 12h6" /></svg>
+              Share feedback
+            </h3>
+            <p>I’d love to hear what worked on your radio, what didn’t, or where the instructions lost you.</p>
+            <FeedbackLinks topic={variant === "flash" ? "build-report" : "general"} />
+          </div>
+          <div class="help-option">
+            <h3>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 16.5c0-2.8-3.6-3.5-3.6-8a6.6 6.6 0 0 1 13.2 0c0 4.4-3.6 5.4-3.6 8z M9.5 19.5h5 M11 22h2 M9 8.5q.4-2.3 2.8-2.8" /></svg>
+              Suggest a mod
+            </h3>
+            <p>Tell me about the menu you keep digging through or the shortcut you wish you had.</p>
+            <FeedbackLinks topic="mod-idea" />
+          </div>
+          <div class="help-option">
+            <h3>
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 9h15v4.6a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6z M17 10h2a3 3 0 0 1 0 6h-2.3 M5 2c-1.5 1.8 1.6 2.35.3 4.1 M9.5 1.5C8 3.3 11.1 3.85 9.8 5.6 M14 2c-1.5 1.8 1.6 2.35.3 4.1 M3 22h14" /></svg>
+              Support the project
+            </h3>
+            <p>If you’ve found a mod or the simulator useful, a coffee is a nice way to say thanks.</p>
+            <div class="help-links">
+              <a href="https://buymeacoffee.com/n1rwj" target="_blank" rel="noopener noreferrer">Buy me a coffee ↗</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
     <div class="container footer-inner">
       <div class="footer-brand">
         <strong>FT-891 Open Firmware</strong>
@@ -28,14 +64,10 @@ const { guide, wishlist = true } = Astro.props;
         {links.map(({ slug, label }) => <a href={`./${slug}.html`}>{label}</a>)}
         <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo ↗</a>
         <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo ↗</a>
-        {wishlist && <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist ↗</a>}
+        {variant === "default" && <a href="https://github.com/rwjblue/ft-891-patches/issues?q=is%3Aissue+is%3Aopen+label%3Awishlist" target="_blank" rel="noopener">Mod Wishlist ↗</a>}
         <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash ↗</a>
         <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
       </div>
-    </div>
-    <div class="container footer-feedback small">
-      <span class="muted">Have feedback, a mod idea, or a radio test note?</span>
-      <FeedbackLinks topic="general" variant="footer" />
     </div>
     <div class="container footer-fine muted small">
       Built by
@@ -43,12 +75,15 @@ const { guide, wishlist = true } = Astro.props;
       (<code>ft-891-firmware-study</code> &amp; <code>ft-891-patches</code>), building on foundational FT-891 research
       and <code>891flash</code> by
       <a href="https://github.com/fventuri" target="_blank" rel="noopener"><strong>Franco Venturi (K4VZ)</strong></a>
-      (<code>ft891-internals</code> &amp; <code>891flash</code>), with testing and ideas
-      from community contributors (M5TEA, VK2XB, HB9PJT, N9PUZ). Hosted at <code>ft891.n1rwj.com</code>.
-      <slot>
-        No Yaesu firmware, manuals, or graphics are hosted on this site; any firmware you load stays
-        strictly inside your local browser.
-      </slot>
+      (<code>ft891-internals</code> &amp; <code>891flash</code>){variant === "default" &&
+        ", with testing and ideas from community contributors (M5TEA, VK2XB, HB9PJT, N9PUZ)"}.
+      Hosted at <code>ft891.n1rwj.com</code>.
+      {variant !== "decoder" && (
+        <slot>
+          No Yaesu firmware, manuals, or graphics are hosted on this site; any firmware you load stays
+          strictly inside your local browser.
+        </slot>
+      )}
       Cookieless pageview counts via Cloudflare Web Analytics; no cookies or firmware uploads.
     </div>
   </footer>

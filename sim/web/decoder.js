@@ -156,12 +156,18 @@ function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
   }
 }
 
+// Keep the footer deep link when normalizing an incoming URL, not on new reports.
+function restoreUrl(href) {
+  history.replaceState(null, "", href + (location.hash === "#help" ? "#help" : ""));
+}
+
 function showReport(report, source, restoring = false) {
   const { decoded, versions = {}, selection, manifestMods } = report;
   const code = versionCode(decoded);
   const href = decoderHref(report);
   const shareable = href !== decoderHref();
-  if (restoring || draft) history.replaceState(null, "", href);
+  if (restoring) restoreUrl(href);
+  else if (draft) history.replaceState(null, "", href);
   else if (shareable) history.pushState(null, "", href);
   draft = false;
   input.value = code || (versions.main ? `V${versions.main}` : "");
@@ -236,9 +242,9 @@ function restore() {
   try {
     const report = parseVersionQuery(location.search);
     if (report) showReport(report, "Shared report · No radio connected", true);
-    else history.replaceState(null, "", decoderHref());
+    else restoreUrl(decoderHref());
   } catch (error) {
-    history.replaceState(null, "", decoderHref());
+    restoreUrl(decoderHref());
     showError(error);
   }
 }

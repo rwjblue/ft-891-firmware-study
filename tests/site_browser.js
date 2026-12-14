@@ -199,6 +199,9 @@
       await until(() => win().innerWidth === width, `resize ${page}: ${width}`);
       check(frame.contentDocument.documentElement.scrollWidth <= width, `${page}: overflow at ${width}`);
       if (!entry) continue; // Compact guide nav has no attribution badge.
+      const options = [...frame.contentDocument.querySelectorAll(".site-footer #help h3")];
+      const rows = new Set(options.map(el => el.getBoundingClientRect().top));
+      check(options.length === 3 && rows.size === (width === 1280 ? 1 : 3), `${page}: footer layout at ${width}`);
       const badge = $(".site-nav .collab-badge");
       check(badge && Boolean(badge.offsetWidth) === (width === 1280), `${page}: badge at ${width}`);
       if (page === "index.html") {
@@ -212,6 +215,10 @@
   try {
     for (const [page, files] of Object.entries(routes)) await coldVisit(page, files);
     for (const asset of probes) await checkType(asset);
+    for (const query of ["", "?code=0CC-000QW3"]) {
+      await open(`decoder.html${query}#help`);
+      check(win().location.search === query && win().location.hash === "#help", "preserve decoder help link");
+    }
 
     for (const [link, id] of [["?mod=voltmeter", "voltmeter"], ["#mod-dual-tx-meter", "dual-tx-meter"]]) {
       await open(`mods.html${link}`);

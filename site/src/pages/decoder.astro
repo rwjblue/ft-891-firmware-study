@@ -1,8 +1,7 @@
 ---
-import FeedbackLinks from "../components/FeedbackLinks.astro";
+import SiteFooter from "../components/SiteFooter.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
-import { links } from "../lib/pages";
 
 const description = "Look up an FT-891 build code, review its mods and see what’s changed. No firmware files or radio required.";
 const page = {
@@ -118,33 +117,6 @@ const alt = "FT-891 Open Firmware — Version Decoder for Menu 18-01 build codes
     </div>
   </main>
 
-  <footer slot="footer" class="site-footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <strong>FT-891 Open Firmware</strong>
-        <span class="muted">· MIT Licensed · Not affiliated with Yaesu Musen Co., Ltd.</span>
-      </div>
-      <div class="footer-links">
-        {links.map(({ slug, label }) => <a href={`./${slug}.html`}>{label}</a>)}
-        <a href="https://github.com/rwjblue/ft-891-firmware-study" target="_blank" rel="noopener">Study Repo ↗</a>
-        <a href="https://github.com/rwjblue/ft-891-patches" target="_blank" rel="noopener">Patches Repo ↗</a>
-        <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener">891flash ↗</a>
-        <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
-      </div>
-    </div>
-    <div class="container footer-feedback small">
-      <span class="muted">Have feedback, a mod idea, or a radio test note?</span>
-      <FeedbackLinks topic="general" variant="footer" />
-    </div>
-    <div class="container footer-fine muted small">
-      Built by
-      <a href="https://github.com/rwjblue" target="_blank" rel="noopener"><strong>Robert Jackson (N1RWJ)</strong></a>
-      (<code>ft-891-firmware-study</code> &amp; <code>ft-891-patches</code>), building on foundational FT-891 research
-      and <code>891flash</code> by
-      <a href="https://github.com/fventuri" target="_blank" rel="noopener"><strong>Franco Venturi (K4VZ)</strong></a>
-      (<code>ft891-internals</code> &amp; <code>891flash</code>). Hosted at <code>ft891.n1rwj.com</code>.
-      Cookieless pageview counts via Cloudflare Web Analytics; no cookies or firmware uploads.
-    </div>
-  </footer>
+  <SiteFooter slot="footer" variant="decoder" />
   <PageScripts slot="scripts" page={page.slug} />
 </SiteLayout>
