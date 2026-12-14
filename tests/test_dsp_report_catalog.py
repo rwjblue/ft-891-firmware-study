@@ -1,0 +1,252 @@
+"""Stock-runner inventory and shadow checks with synthetic probe outputs only."""
+
+import contextlib
+import io
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import DEFAULT, patch
+
+from tools import check_dsp_execution as probe
+from tools import dsp_transport
+from tools.dsp_gain_math_model import gain_trials
+
+GAIN_MATH_REPORT = dsp_transport.ExpectedReport("gain-math", 83456, {})
+SHADOW_ROW = """
+[gain-math]
+group = "tx"
+route = "shadow"
+bytes = 83456
+counts = {}
+"""
+FUTURE = "synthetic-checker-003"
+FUTURE_ROW = f"""
+[{FUTURE}]
+group = "io"
+route = "check"
+bytes = 1
+counts = {{ trial = 4 }}
+"""
+
+
+class StockDspReportCatalogTests(unittest.TestCase):
+    def test_stock_catalog_is_valid_and_declares_gain_math_shadow(self):
+        self.assertIn(
+            probe.CatalogReport("tx", "shadow", GAIN_MATH_REPORT),
+            probe.load_report_catalog(),
+        )
+
+
+class DspReportCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.catalog = self.temp / "catalog.toml"
+        self.write_catalog(SHADOW_ROW)
+        self.gain = b"".join(gain_trials())
+        self.extra = {}
+        self.omit = set()
+        self.enterContext(patch.object(probe, "REPORT_CATALOG", self.catalog))
+        self.enterContext(
+            patch.object(probe.stock, "read_decoded", return_value=b"synthetic")
+        )
+        self.enterContext(
+            patch.object(probe.localfiles, "private_parent", return_value=self.temp)
+        )
+        self.enterContext(
+            patch.object(probe.ghidraproject, "headless", return_value="unused")
+        )
+        self.enterContext(patch.object(probe, "coefficient_tables"))
+        self.enterContext(patch.object(probe, "cosine_table"))
+        # Keep all other legacy model checks out of this synthetic producer test.
+        self.enterContext(
+            patch.multiple(
+                probe,
+                **{
+                    name: DEFAULT
+                    for name, check in vars(probe).items()
+                    if name.startswith("check_")
+                    and name != "check_gain_math"
+                    and getattr(check, "__module__", "").endswith("_model")
+                },
+            )
+        )
+        self.run_probe = self.enterContext(
+            patch.object(probe.subprocess, "run", side_effect=self.produce)
+        )
+        self.python = self.enterContext(
+            patch.object(probe, "check_gain_math", wraps=probe.check_gain_math)
+        )
+        self.ts = self.enterContext(
+            patch.object(probe, "check_reports", wraps=probe.check_reports)
+        )
+
+    def write_catalog(self, text):
+        self.catalog.write_text(text, encoding="utf-8")
+
+    def produce(self, cmd, **kwargs):
+        args = cmd[cmd.index("C674xProbe.java") + 1 : -1]
+        self.assertEqual(len(args), 42)
+        work = args[1].parent
+        groups = probe.PROBE_GROUPS if args[41] == "all" else args[41].split(",")
+        for group in groups:
+            for name in probe.GROUP_OUTPUTS[group]:
+                if name not in self.omit and name != "gain-math":
+                    (work / name).touch()
+        if "tx" in groups and "gain-math" not in self.omit:
+            self.assertEqual(args[37], work / "gain-math")
+            args[37].write_bytes(self.gain)
+        for name, produce in self.extra.items():
+            produce(work / name)
+
+    def test_gain_math_shadow_reads_once_and_passes_same_bytes_to_both_checkers(self):
+        reads = []
+        path_open = Path.open
+
+        def track_read(path, mode, *args, **kwargs):
+            if path.name == "gain-math" and mode == "rb":
+                reads.append(path.name)
+            return path_open(path, mode, *args, **kwargs)
+
+        with (
+            patch.object(Path, "open", track_read),
+            contextlib.redirect_stdout(io.StringIO()) as out,
+        ):
+            probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
+        self.run_probe.assert_called_once()
+        self.assertEqual(reads, ["gain-math"])
+        self.python.assert_called_once_with(self.gain)
+        self.ts.assert_called_once()
+        expected, reports = self.ts.call_args.args
+        self.assertEqual(expected, [GAIN_MATH_REPORT])
+        self.assertEqual(reports.keys(), {"gain-math"})
+        self.assertIs(reports["gain-math"], self.python.call_args.args[0])
+        self.assertIn("gain-math shadow: same report passed", out.getvalue())
+        self.assertNotIn(str(self.temp), out.getvalue())
+
+    def test_default_tx_and_opt_in_non_tx_do_not_run_gain_math_shadow(self):
+        probe.check(Path(__file__), groups="tx")
+        self.python.assert_called_once_with(self.gain)
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.python.assert_called_once()
+        self.ts.assert_not_called()
+
+    def test_gain_math_shadow_fails_on_wrong_counts_or_missing_catalog_row(self):
+        for catalog in (SHADOW_ROW.replace("{}", "{ trial = 1 }"), ""):
+            with (
+                self.subTest(catalog=catalog),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+            ):
+                self.write_catalog(catalog)
+                with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+                    probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
+                self.assertEqual(out.getvalue(), "")
+        self.assertEqual(self.python.call_count, 2)
+        self.assertEqual(self.ts.call_count, 2)
+
+    def test_gain_math_shadow_does_not_bypass_legacy_python_failure(self):
+        self.gain = self.gain[:-1]
+        with self.assertRaisesRegex(ValueError, "unexpected DSP gain math trial"):
+            probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+    def test_future_report_is_discovered_in_its_group_and_checked_by_name(self):
+        self.write_catalog(SHADOW_ROW + FUTURE_ROW)
+        probe.check(Path(__file__), groups="tx")
+        self.ts.assert_not_called()
+        self.extra[FUTURE] = lambda path: path.write_bytes(b"\x03")
+        code = self.temp / "code"
+        code.mkdir()
+        shutil.copyfile(
+            probe.ROOT / "tools/dsp/checker-batch.ts", code / "checker-batch.ts"
+        )
+        shutil.copyfile(
+            probe.ROOT / "tests/dsp/scaling-checkers.ts", code / "scaling-checkers.ts"
+        )
+        (code / "main.ts").write_text(
+            'import { serveChecker } from "./checker-batch.ts";\n'
+            'import { registrations } from "./scaling-checkers.ts";\n'
+            "serveChecker(import.meta.dirname, registrations);\n",
+            encoding="utf-8",
+        )
+        with patch.object(dsp_transport, "_CODE", code):
+            probe.check(Path(__file__), groups="tx,io")
+            self.ts.assert_called_once_with(
+                [dsp_transport.ExpectedReport(FUTURE, 1, {"trial": 4})],
+                {FUTURE: b"\x03"},
+            )
+            self.write_catalog(
+                SHADOW_ROW + FUTURE_ROW.replace("trial = 4", "trial = 5")
+            )
+            with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+                probe.check(Path(__file__), groups="io")
+
+    def test_catalog_rejects_bad_names_shards_collisions_routes_sizes_and_counts(self):
+        for bad in (
+            FUTURE_ROW.replace(FUTURE, '"../escaped"'),
+            FUTURE_ROW.replace(FUTURE, '"/escaped"'),
+            FUTURE_ROW.replace(FUTURE, "startup"),
+            FUTURE_ROW.replace('"io"', '"not-a-group"'),
+            FUTURE_ROW.replace('"check"', '"shadow"'),
+            FUTURE_ROW.replace('"check"', '"ignored"'),
+            FUTURE_ROW.replace("bytes = 1", "bytes = true"),
+            FUTURE_ROW.replace("bytes = 1", "bytes = 1048577"),
+            FUTURE_ROW.replace("trial = 4", "trial = -1"),
+            FUTURE_ROW.replace("trial = 4", "trial = false"),
+            FUTURE_ROW + FUTURE_ROW,
+            FUTURE_ROW + 'path = "different"\n',
+            SHADOW_ROW.replace('"tx"', '"rx"'),
+        ):
+            with self.subTest(bad=bad):
+                self.write_catalog(bad)
+                with self.assertRaisesRegex(
+                    RuntimeError, "^Invalid DSP report catalog$"
+                ):
+                    probe.check(Path(__file__), groups="tx")
+        self.run_probe.assert_not_called()
+
+    def test_report_inventory_and_size_fail_before_dispatch(self):
+        self.write_catalog(SHADOW_ROW + FUTURE_ROW)
+        target = self.temp / "outside-report"
+        target.write_bytes(b"\x03")
+        for group, produce, message in (
+            ("io", None, "missing report"),
+            (
+                "tx",
+                lambda path: path.write_bytes(b"\x03"),
+                "Unexpected DSP report output",
+            ),
+            ("io", lambda path: path.symlink_to(target), "Invalid DSP report file"),
+            ("io", lambda path: path.hardlink_to(target), "Invalid DSP report file"),
+            ("io", lambda path: path.mkdir(), "Invalid DSP report file"),
+            ("io", lambda path: path.write_bytes(b""), "Unexpected DSP report size"),
+            (
+                "io",
+                lambda path: path.write_bytes(b"\x03\x04"),
+                "Unexpected DSP report size",
+            ),
+        ):
+            with self.subTest(group=group, message=message):
+                self.extra = {FUTURE: produce} if produce else {}
+                with self.assertRaisesRegex(RuntimeError, message):
+                    probe.check(Path(__file__), groups=group)
+        self.ts.assert_not_called()
+
+    def test_cli_hides_headless_failure_argv(self):
+        self.run_probe.side_effect = subprocess.CalledProcessError(
+            1, ["headless", str(self.temp)]
+        )
+        with (
+            patch.object(
+                probe.sys,
+                "argv",
+                ["probe", __file__, "--groups", "tx", "--check-ts-shadow"],
+            ),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+            self.assertRaises(SystemExit) as exit_status,
+        ):
+            probe.main()
+        self.assertEqual(exit_status.exception.code, 2)
+        self.assertIn("DSP probe file access or subprocess failed", err.getvalue())
+        self.assertNotIn(str(self.temp), err.getvalue())

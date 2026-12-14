@@ -136,6 +136,8 @@ jobs:
             --output "$RUNNER_TEMP/ft891-stock.zip"
 
       - name: Verify stock archive SHA-256 and run DSP execution group ${{ matrix.group }}
+        env:
+          DSP_GROUP: ${{ matrix.group }}
         run: |
           python - <<'PY'
           import hashlib, os, tomllib
@@ -152,9 +154,17 @@ jobs:
           chmod 700 "$RUNNER_TEMP/decoded"
           # The verified archive's DSP member is not part of the H8 decoder.
           (umask 077; unzip -p "$RUNNER_TEMP/ft891-stock.zip" '*/AH065_V0205.dat' > "$RUNNER_TEMP/decoded/AH065_V0205.dat")
-          mise run study dsp "$RUNNER_TEMP/decoded/AH065_V0205.dat" \
-            --decode "$RUNNER_TEMP/decoded/AH065_V0205.bin"
-          python -m tools.check_dsp_execution --groups "${{ matrix.group }}" "$RUNNER_TEMP/decoded/AH065_V0205.bin"
+          if ! mise run study dsp "$RUNNER_TEMP/decoded/AH065_V0205.dat" \
+            --decode "$RUNNER_TEMP/decoded/AH065_V0205.bin" > /dev/null 2>&1; then
+            echo "Could not decode verified stock DSP image" >&2
+            exit 1
+          fi
+          shadow=()
+          if [ "$DSP_GROUP" = tx ]; then
+            shadow+=(--check-ts-shadow)
+          fi
+          mise exec -- python -m tools.check_dsp_execution --groups "$DSP_GROUP" \
+            "${shadow[@]}" "$RUNNER_TEMP/decoded/AH065_V0205.bin"
 
       - name: Clean up stock firmware files
         if: always()

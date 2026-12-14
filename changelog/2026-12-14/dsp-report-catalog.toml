@@ -1,0 +1,3 @@
+section = "Added"
+summary = "New DSP probe reports can name their TypeScript check in a catalog. Stock TX CI also checks the same gain-math report in Python and TypeScript without replacing the Python check."
+mods = []

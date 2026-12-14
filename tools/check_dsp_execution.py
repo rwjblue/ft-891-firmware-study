@@ -7,12 +7,16 @@ import argparse
 import concurrent.futures
 import hashlib
 import os
+import re
+import stat
 import struct
 import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from pathlib import Path
+from typing import NamedTuple
 
 from ft891study import ghidraproject, localfiles, stock
 from tools.dsp_af_cut_init_model import check_af_cut_init
@@ -60,6 +64,7 @@ from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_startup_interrupts_model import check_startup_interrupts
 from tools.dsp_stream_model import check_stream
+from tools.dsp_transport import ExpectedReport, check_reports
 from tools.dsp_tx_am_model import check_tx_am
 from tools.dsp_tx_compression_model import check_tx_compression
 from tools.dsp_tx_cw_model import check_tx_cw
@@ -81,6 +86,7 @@ from tools.dsp_wave_model import check_waves, cosine_table
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
+REPORT_CATALOG = ROOT / "data" / "dsp-reports.toml"
 MODE_RECORD = struct.Struct("<12H")
 MODE_BYTES = 2 * 90 * MODE_RECORD.size
 RX_RECORD = struct.Struct("<i3H")
@@ -570,6 +576,83 @@ GROUP_OUTPUTS = {
 }
 
 
+class CatalogReport(NamedTuple):
+    group: str
+    route: str
+    expected: ExpectedReport
+
+
+def load_report_catalog():
+    legacy = {
+        source: group for group, names in GROUP_OUTPUTS.items() for source in names
+    }
+    try:
+        with REPORT_CATALOG.open("rb") as stream:
+            rows = tomllib.load(stream)
+        reports = []
+        for source, row in rows.items():
+            if (
+                not re.fullmatch(r"[a-z][a-z0-9-]{0,31}", source)
+                or not isinstance(row, dict)
+                or row.keys() != {"group", "route", "bytes", "counts"}
+            ):
+                raise ValueError
+            group, route, size, counts = (
+                row[key] for key in ("group", "route", "bytes", "counts")
+            )
+            if (
+                group not in PROBE_GROUPS
+                or route not in ("check", "shadow")
+                or (route == "check" and source in legacy)
+                or (route == "shadow" and legacy.get(source) != group)
+                or type(size) is not int
+                or not 0 < size <= 1024 * 1024
+                or not isinstance(counts, dict)
+                or any(
+                    not re.fullmatch(r"[a-z][a-zA-Z0-9]*", key)
+                    or type(value) is not int
+                    or not 0 <= value < 2**53
+                    for key, value in counts.items()
+                )
+            ):
+                raise ValueError
+            reports.append(
+                CatalogReport(group, route, ExpectedReport(source, size, counts))
+            )
+        return reports
+    except OSError, ValueError:
+        raise RuntimeError("Invalid DSP report catalog") from None
+
+
+def require_report_inventory(work, expected):
+    # Keep project and log files outside the report directory.
+    try:
+        if not stat.S_ISDIR(work.lstat().st_mode):
+            raise RuntimeError("Invalid DSP report directory")
+        outputs = {path.name: path.lstat() for path in work.iterdir()}
+    except OSError:
+        raise RuntimeError("Could not inspect DSP report inventory") from None
+    if expected - outputs.keys():
+        raise RuntimeError(
+            "Ghidra did not complete the isolated DSP schedule (missing report)"
+        )
+    if outputs.keys() - expected:
+        raise RuntimeError("Unexpected DSP report output")
+    if any(
+        not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+        for info in outputs.values()
+    ):
+        raise RuntimeError("Invalid DSP report file")
+
+
+def read_catalog_report(path, size):
+    with path.open("rb") as stream:
+        data = stream.read(size + 1)
+    if len(data) != size:
+        raise RuntimeError("Unexpected DSP report size")
+    return data
+
+
 def parse_jobs(raw):
     """Parse ``--jobs`` (positive integer or ``auto``; default 1)."""
     if raw is None:
@@ -620,16 +703,24 @@ def parse_groups(raw):
     return tuple(group for group in PROBE_GROUPS if group in wanted)
 
 
-def check(image, *, full_spi=False, jobs=1, groups="all"):
+def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False):
     jobs = parse_jobs(jobs)
     selected_groups = parse_groups(groups)
+    catalog = [
+        report
+        for report in load_report_catalog()
+        if report.group in selected_groups
+        and (report.route == "check" or check_ts_shadow)
+    ]
     image = image.resolve(strict=True)
     # The script also verifies the BinaryLoader digest against these checked bytes.
     decoded = stock.read_decoded(image, "DSP")
     digest = hashlib.sha256(decoded).hexdigest()
     temp = localfiles.private_parent(Path(tempfile.gettempdir()))
     with tempfile.TemporaryDirectory(prefix="ft891-dsp-", dir=temp) as tmp:
-        work = Path(tmp)
+        workspace = Path(tmp)
+        work = workspace / "reports"
+        work.mkdir(mode=0o700)
         result = work / "result"
         commands = work / "commands"
         interrupts = work / "interrupts"
@@ -750,13 +841,13 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
 
         def run_group(group_arg):
             if group_arg == "all":
-                proj_dir = work
-                xdg_dir = work
+                proj_dir = workspace
+                xdg_dir = workspace
                 proj_name = "DspProbe"
             else:
                 safe = group_arg.replace(",", "-")
-                proj_dir = work / f"ghidra-{safe}"
-                xdg_dir = work / f"xdg-{safe}"
+                proj_dir = workspace / f"ghidra-{safe}"
+                xdg_dir = workspace / f"xdg-{safe}"
                 proj_dir.mkdir(mode=0o700)
                 xdg_dir.mkdir(mode=0o700)
                 proj_name = f"DspProbe-{safe}"
@@ -911,18 +1002,17 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         }
         if set(all_outputs) != all_group_names:
             raise RuntimeError("GROUP_OUTPUTS does not match expected DSP outputs")
-        expected_outputs = tuple(
-            all_outputs[name]
-            for group in selected_groups
-            for name in GROUP_OUTPUTS[group]
+        require_report_inventory(
+            work,
+            {name for group in selected_groups for name in GROUP_OUTPUTS[group]}
+            | {report.expected.source for report in catalog},
         )
-        if not all(path.is_file() for path in expected_outputs):
-            raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
 
         selected = set(selected_groups)
         tables = coefficient_tables(decoded)
         curve = cosine_table(decoded) if selected & {"core", "tx"} else None
         enabled = None
+        reports = {}
 
         if "core" in selected:
             data = result.read_bytes()
@@ -936,7 +1026,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             rx_end = modes_end + RX_BYTES
             check_receive(data[modes_end:rx_end])
             check_replies(data[rx_end:])
-            enabled = compare_masks(data[:128], model_mask(work))
+            enabled = compare_masks(data[:128], model_mask(workspace))
             check_commands(commands.read_bytes(), data[:128])
             check_interrupts(interrupts.read_bytes())
             check_uart_startup(uart_startup.read_bytes())
@@ -1008,13 +1098,28 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_tx_fm_subtone(tx_fm_subtone.read_bytes(), decoded, tables)
             check_tx_fm(tx_fm.read_bytes())
             check_tx_ssb(tx_ssb.read_bytes(), tables)
-            check_gain_math(gain_math.read_bytes())
+            gain_data = gain_math.read_bytes()
+            check_gain_math(gain_data)
+            if check_ts_shadow:
+                reports[gain_math.name] = gain_data
             check_tx_compression(tx_compression.read_bytes())
             check_playback(playback.read_bytes())
             check_epwm(epwm.read_bytes())
             check_epwm_output(epwm_output.read_bytes())
             check_epwm_timebase(epwm_timebase.read_bytes())
 
+        for report in catalog:
+            source, size, _ = report.expected
+            if report.route == "check":
+                reports[source] = read_catalog_report(work / source, size)
+        # Even if the pilot's catalog row is lost, its selected bytes must not
+        # disappear silently: the transport requires identical name inventories.
+        if catalog or reports:
+            check_reports([report.expected for report in catalog], reports)
+        if check_ts_shadow and "tx" in selected:
+            print(
+                "DSP gain-math shadow: same report passed legacy Python and restricted TypeScript"
+            )
         return enabled
 
 
@@ -1037,6 +1142,11 @@ def main():
         default="all",
         help="comma-separated probe groups to run (core,rx,io,tx or 'all', default: all)",
     )
+    cli.add_argument(
+        "--check-ts-shadow",
+        action="store_true",
+        help="also require TypeScript shadow validation for the selected probe groups (stock CI pilot)",
+    )
     args = cli.parse_args()
     try:
         selected = set(parse_groups(args.groups))
@@ -1045,8 +1155,12 @@ def main():
             full_spi=args.full_spi,
             jobs=args.jobs,
             groups=args.groups,
+            check_ts_shadow=args.check_ts_shadow,
         )
-    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+    except OSError, subprocess.SubprocessError:
+        # Exception text can contain private paths and the complete headless argv.
+        cli.error("DSP probe file access or subprocess failed")
+    except (ValueError, RuntimeError) as error:
         cli.error(str(error))
     if "core" in selected:
         print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")

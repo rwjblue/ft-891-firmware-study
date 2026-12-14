@@ -9,6 +9,10 @@ from tools import check_dsp_execution as probe
 
 
 class DspCommandTableTests(unittest.TestCase):
+    def setUp(self):
+        # These fake producers exercise the legacy schedule, not catalog reports.
+        self.enterContext(patch.object(probe, "load_report_catalog", return_value=[]))
+
     def test_wrong_digest_stops_before_ghidra(self):
         with tempfile.TemporaryDirectory() as tmp:
             image = Path(tmp) / "synthetic"
@@ -87,7 +91,7 @@ class DspCommandTableTests(unittest.TestCase):
     def test_missing_output_fails_its_group(self):
         def incomplete_group(cmd, **kwargs):
             self.assertEqual(cmd[-2], group)
-            work = cmd[1].parent
+            work = cmd[cmd.index("C674xProbe.java") + 2].parent
             for name in probe.GROUP_OUTPUTS[group]:
                 if name != missing:
                     (work / name).touch()
@@ -121,7 +125,7 @@ class DspCommandTableTests(unittest.TestCase):
             ):
                 with (
                     self.subTest(missing=missing),
-                    self.assertRaisesRegex(RuntimeError, "did not complete"),
+                    self.assertRaisesRegex(RuntimeError, "missing report"),
                 ):
                     probe.check(Path(__file__), groups=group)
 
@@ -130,6 +134,8 @@ class DspCommandTableTests(unittest.TestCase):
 
         def fake_run(cmd, **kwargs):
             calls.append((cmd, kwargs["env"]))
+            self.assertEqual(cmd[cmd.index("C674xProbe.java") + 1 + 7], "true")
+            self.assertEqual(kwargs["timeout"], 3600)
 
         with tempfile.TemporaryDirectory() as tmp:
             with (
@@ -141,7 +147,7 @@ class DspCommandTableTests(unittest.TestCase):
                 patch.object(probe.subprocess, "run", side_effect=fake_run),
             ):
                 with self.assertRaisesRegex(RuntimeError, "did not complete"):
-                    probe.check(Path(__file__), jobs=4)
+                    probe.check(Path(__file__), jobs=4, full_spi=True)
 
         self.assertEqual(len(calls), len(probe.PROBE_GROUPS))
         groups = [cmd[-2] for cmd, _ in calls]
@@ -178,7 +184,7 @@ class DspCommandTableTests(unittest.TestCase):
                 patch.object(probe.ghidraproject, "headless", return_value="unused"),
                 patch.object(probe.subprocess, "run", side_effect=omit_nb_samples),
             ):
-                with self.assertRaisesRegex(RuntimeError, "did not complete"):
+                with self.assertRaisesRegex(RuntimeError, "missing report"):
                     probe.check(Path(__file__), groups="rx")
 
         self.assertEqual(len(calls), 1)
