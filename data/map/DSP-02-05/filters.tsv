@@ -19,7 +19,7 @@ address	size	kind	name	evidence	source	note
 0x1180c240		code	dsp_cw_tx_wave_shape_update	cpu	tools/check_dsp_execution.py	INT5 call site 0x118042e0 (static). Shape 1 steps by 1/432. Shapes 2/3/4 interpolate one raised cosine with 2/4/6 subdivisions. A changed shape refreshes parameters without resetting both ramp positions.
 0x1180da0c		code	dsp_dnr_update	stock-binary	docs/dsp.md	Updates Digital Noise Reduction (DNR) state from opcode 0x45 (dsp_reg_dnr_level).
 0x1180e0d0		code	dsp_scope_gain_update	stock-binary	docs/dsp.md	Updates spectrum scope gain/attenuation from opcode 0x70 (dsp_reg_scope_gain).
-0x11810b00		code	dsp_rx_lcut_update	stock-binary	docs/dsp.md	Updates RX Low-Cut filter from opcodes 0x67 (freq) and 0x68 (slope).
+0x11810b00		code	dsp_rx_lcut_update	cpu	tools/check_dsp_execution.py	Compare raw 0x67 first, then 0x68 on equality. A miss at nonzero frequency clears 24 history bytes and recalculates both coefficient sets with stock divisions and tangent. A miss at zero frequency clears the gate instead.
 0x118112c4		code	dsp_tx_eq_run	cpu	tools/check_dsp_execution.py	Updates all three TX EQ bands before reading their gates in order. Enabled sections run in place on the first four-sample block with supplied math in coefficient setup.
 0x11811d60		code	dsp_contour_update	cpu	tools/check_dsp_execution.py	Caches level, width and the low 12 bits of 0x4a. A change to code zero closes the gate and skips coefficient setup; a level or width change alone can request it even with zero cached.
 0x11813164		code	dsp_tx_passband_update	cpu	tools/check_dsp_execution.py	Reads mode (0x51) and selector (0x55). Clears 128 history bytes, initializes ten slots to 999 and caches the selected filter (0..6, otherwise 3) for the current mode.

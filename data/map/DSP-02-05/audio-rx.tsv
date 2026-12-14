@@ -36,7 +36,7 @@ address	size	kind	name	evidence	source	note
 0x11810270		code	dsp_rx_demod_fm_run	cpu	tools/check_dsp_execution.py	Inner loop only (0x11810410 to before 0x11810500). Four supplied I/Q pairs update history and produce scaled phase words. Holds phase when both atan2f operands vanish. No input filters run.
 0x11810510		code	dsp_fm_af_process	cpu	tools/check_dsp_execution.py	Passes the original 48 words to the CTCSS tap. On return, runs two common biquads then two or three more for tone 0 or 3 respectively. Last output overwrites the input.
 0x11810cf8		code	dsp_rx_lcut_init	cpu	tools/check_dsp_execution.py	Clear 96 bytes from 0x118330a8 through dsp_memset, then store halfword 999 at +0 and +8 in that order.
-0x11810d38		code	dsp_rx_lcut_run	stock-binary	docs/dsp.md	Top-level RX Low-Cut filter runner called by dsp_af_filter_chain_run.
+0x11810d38		code	dsp_rx_lcut_run	cpu	tools/check_dsp_execution.py	Calls the Low-Cut update before each supplied 48-sample block. Slope zero uses a direct recurrence; 1 and 0x0100 use two linked biquads. A clear gate copies input over filtered output without rolling back history.
 0x118113a0		code	dsp_rx_hcut_coeff_calc	stock-binary	docs/dsp.md	Computes RX High-Cut biquad filter coefficients from frequency (0x65) and slope (0x66).
 0x11811588		code	dsp_rx_hcut_init	cpu	tools/check_dsp_execution.py	Clear 96 bytes from 0x11833108 through dsp_memset, then store halfword 999 at +8 and +0 in that order.
 0x118115c8		code	dsp_rx_hcut_run	stock-binary	docs/dsp.md	Top-level RX High-Cut filter runner called by dsp_af_filter_chain_run.

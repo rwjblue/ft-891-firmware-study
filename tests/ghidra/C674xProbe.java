@@ -229,6 +229,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[39]).resolveSibling("apf-linked"), apfLinked(apf, tangent),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[40]).resolveSibling("rx-low-cut"), rxLowCut(restore, division, tangent),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         }
 
         if (groups.contains("io")) {
@@ -4035,10 +4037,14 @@ public class C674xProbe extends GhidraScript {
         return result.toByteArray();
     }
 
-    private void loadTangentTables(BytesPcodeExecutorState ram, ByteArrayOutputStream result) throws Exception {
+    private void loadTangentTables(BytesPcodeExecutorState ram) throws Exception {
         loadCoefficients(ram, 0x11833400, 4, 0x1181a8a0);
         loadCoefficients(ram, 0x11833408, 8, 0x1181a8b0);
         loadCoefficients(ram, 0x11833440, 8, 0x1181a9c0);
+    }
+
+    private void loadTangentTables(BytesPcodeExecutorState ram, ByteArrayOutputStream result) throws Exception {
+        loadTangentTables(ram);
         if (result.size() == 0) {
             result.writeBytes(ram.inspectConcrete(toAddr(0x11833400), 4));
             result.writeBytes(ram.inspectConcrete(toAddr(0x11833408), 8));
@@ -4200,6 +4206,155 @@ public class C674xProbe extends GhidraScript {
                     if (entry != CONTOUR_RUN) trial.window(entry, routine, update, result);
                 }
             }
+        }
+        return result.toByteArray();
+    }
+
+    private static final int LC_UPDATE = 0x11810b00, LC_RUN = 0x11810d38, LC_STATE = 0x118330a8;
+    private static final int LC_FREQ = 0x118320da, LC_X = 0x118270a0, LC_Y = LC_X + 256;
+    private static final int[][] LC_WINDOWS = {{LC_FREQ - 4, 12}, {LC_STATE - 8, 208},
+        {LC_X - 8, 208}, {LC_Y - 8, 208}, {SP - 440, 8}, {SP + 4, 8}};
+
+    private record LowCutRuns(C6000PipelineCompiler.Result update, C6000PipelineCompiler.Result samples,
+            C6000PipelineCompiler.Result restore, Map<Integer, C6000PipelineCompiler.Result> division,
+            Map<Integer, C6000PipelineCompiler.Result> tangent) {}
+
+    private class LowCutTrial extends FrameTrial {
+        final int src, dst;
+
+        LowCutTrial(int seed) throws Exception {
+            super(ssbState(seed), 0x32);
+            initAudioFloat(ram);
+            src = seed == 0 ? LC_X : LC_Y;
+            dst = seed == 0 ? LC_Y : LC_X;
+            loadTangentTables(ram);
+            for (var w : LC_WINDOWS) {
+                var guard = new byte[w[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (w[0] + i)));
+                ram.setVar(toAddr(w[0]), guard.length, false, guard);
+            }
+            if (seed == 0) {
+                // Supply the separately checked boot result. Do not run startup here.
+                ram.setVar(toAddr(LC_STATE), 96, false, new byte[96]);
+                ram.setShort(toAddr(LC_STATE), (short)999);
+                ram.setShort(toAddr(LC_STATE + 8), (short)999);
+            } else {
+                // Deliberately inconsistent hit: raw 19/0 but the gate is clear.
+                ram.setShort(toAddr(LC_STATE), (short)19);
+                ram.setInt(toAddr(LC_STATE + 4), Float.floatToRawIntBits(-7.5f));
+                ram.setInt(toAddr(LC_STATE + 8), 0);
+                for (int i = 0; i < 21; i++) {
+                    ram.setInt(toAddr(LC_STATE + 12 + 4 * i), Float.floatToRawIntBits((i - 6) / 32f));
+                }
+            }
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+
+        // At each B3 bridge, execute the real helper windows on this state. Compare
+        // operands and results here; the separate RTS probes check their internals.
+        void math(int pc, Map<Integer, C6000PipelineCompiler.Result> runs) throws Exception {
+            int link = ram.inspectInt(reg("B3")), sp = ram.inspectInt(reg("B15"));
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var cpu = new PcodeExecutor<byte[]>(ram, Reason.EXECUTE_READ) {
+                @Override
+                protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+                    long at = arithmetic.toLong(off, Purpose.STORE);
+                    if (at < sp - 120 || at + size > sp + 4) throw new IllegalStateException("Low-Cut math store");
+                }
+            };
+            for (int n = 0; n < 11 && pc != link; n++) {
+                var run = runs.get(pc);
+                if (run == null) throw new IllegalStateException("Unknown Low-Cut math continuation");
+                var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+                for (int i = 0; !frame.isFinished() && i < 50000; i++) cpu.step(frame, library);
+                pc = ram.inspectInt(getLanguage().getProgramCounter().getAddress());
+                if (!frame.isBranch() || pc != ram.inspectInt(reg("B3"))) {
+                    throw new IllegalStateException("Bad Low-Cut math link");
+                }
+            }
+            if (pc != link || ram.inspectInt(reg("B15")) != sp) throw new IllegalStateException("Low-Cut math return");
+            boundary(pc, "B3", "B15", "A4");
+        }
+
+        void execute(LowCutRuns runs, boolean update) throws Exception {
+            var run = update ? runs.update() : runs.samples();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int sp = ram.inspectInt(reg("B15")), link = ram.inspectInt(reg("B3"));
+            int end = update ? 0x11810cf8 : 0x11810f48, idle = 0, resume = 0;
+            for (int i = 0; !frame.isFinished() && i < 1500000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == SAVE) boundary(pc, "A3", "B15", "B3");
+                else if (pc == end) {
+                    if (++idle > 5) throw new IllegalStateException("Past Low-Cut epilogue");
+                } else if (pc == RESTORE) {
+                    if (idle != 5 || resume != 0) throw new IllegalStateException("Bad Low-Cut restore boundary");
+                    boundary(pc, "A3", "B15");
+                    runRoutine(runs.restore(), ram, this, 0, link, sp);
+                    boundary(link, DEMOD_SAVED);
+                    return;
+                } else if (pc == LC_UPDATE && !update) {
+                    boundary(pc, "B3", "B15");
+                    execute(runs, true);
+                } else if (pc == DIVF) {
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                    math(pc, runs.division());
+                } else if (pc == TAN) {
+                    boundary(pc, "B3", "B15", "A4");
+                    math(pc, runs.tangent());
+                } else if (pc == SECTION) {
+                    boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    resume = ram.inspectInt(reg("B3"));
+                } else if (pc == resume && resume != 0) {
+                    boundary(pc, "B15");
+                    resume = 0;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing Low-Cut return");
+        }
+
+        void block(LowCutRuns runs, int index, int freq, int slope) throws Exception {
+            ram.setShort(toAddr(LC_FREQ), (short)freq);
+            ram.setShort(toAddr(LC_FREQ + 2), (short)slope);
+            ram.setInt(reg("A4"), src);
+            ram.setInt(reg("B4"), dst);
+            for (int i = 0; i < 48; i++) {
+                float sample = index == 1 ? (i == 0 ? 1 : 0) : index == 2 ? 0 : ((37 * i + 3 * index) % 89 - 44) / 47f;
+                ram.setInt(toAddr(src + 4 * i), Float.floatToRawIntBits(sample));
+            }
+            boundary(LC_RUN, "B3", "B15", "A4", "B4");
+            execute(runs, false);
+            for (var w : LC_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(w[0]), w[1]));
+        }
+    }
+
+    private byte[] rxLowCut(C6000PipelineCompiler.Result restore, Map<Integer, C6000PipelineCompiler.Result> division,
+            Map<Integer, C6000PipelineCompiler.Result> tangent) throws Exception {
+        var control = new AddressSet(toAddr(LC_UPDATE), toAddr(0x11810cf7));
+        control.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var update = compileToRestore(LC_UPDATE, control, Set.of(DIVF, TAN),
+            new AddressSet(toAddr(0x11810cf8), toAddr(0x11810d13)));
+        var body = new AddressSet(toAddr(LC_RUN), toAddr(0x11810f43));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        // Decode into the adjacent EQ packet, but never issue it.
+        var samples = compileToRestore(LC_RUN, body, Set.of(LC_UPDATE),
+            new AddressSet(toAddr(0x11810f44), toAddr(0x11810f73)));
+        var runs = new LowCutRuns(update, samples, restore, division, tangent);
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var trial = new LowCutTrial(seed);
+            if (seed == 0) {
+                result.writeBytes(trial.ram.inspectConcrete(toAddr(0x11833400), 4));
+                result.writeBytes(trial.ram.inspectConcrete(toAddr(0x11833408), 8));
+            }
+            int[][] commands = seed == 0 ? new int[][]{{0,0}, {1,0}, {1,0}, {2,0}, {2,1}, {2,1},
+                {0,1}, {0,1}, {0,0}, {3,0}, {3,1}} : new int[][]{{19,0}, {19,1}, {20,1}, {21,1},
+                {21,0}, {21,0}, {0,0}, {0,256}, {5,256}, {5,1}, {5,1}};
+            for (int i = 0; i < commands.length; i++) trial.block(runs, i, commands[i][0], commands[i][1]);
+            trial.events.writeTo(result);
         }
         return result.toByteArray();
     }

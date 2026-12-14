@@ -22,7 +22,15 @@ const apfInputs = new Set(apfAngles.values());
 
 type Coefficients = readonly [a: number, b: number, c: number];
 
-export function rtsTangent(x: number, [a, b, c]: Coefficients) {
+export function tangentTerms(residue: number, [a, b, c]: Coefficients) {
+  const z = f(residue * residue);
+  const p = f(residue + f(residue * f(z * a)));
+  const correction = f(z * f(f(z * b) + c));
+  const q = f(f(correction + 0.5) + 0.5);
+  return { p, q };
+}
+
+export function rtsTangent(x: number, coefficients: Coefficients) {
   if (!magnitudes.includes(Math.abs(x)) && !apfInputs.has(x)) throw new Error("outside finite RTS tangent controls");
   const turns = f(x * f(2 / Math.PI));
   // Round the signed bias addition before truncation, even just below a half tie.
@@ -32,10 +40,7 @@ export function rtsTangent(x: number, [a, b, c]: Coefficients) {
   const head = f(value(whole) - f(fold * high));
   const raw = f(f(head + value(fraction)) - f(fold * low));
   const residue = Math.min(quarter, Math.max(-quarter, raw));
-  const z = f(residue * residue);
-  const p = f(residue + f(residue * f(z * a)));
-  const correction = f(z * f(f(z * b) + c));
-  const q = f(f(correction + 0.5) + 0.5);
+  const { p, q } = tangentTerms(residue, coefficients);
   const [dividend, divisor] = fold & 1 ? [q, p] : [p, q];
   const ratio = f(dividend / divisor);
   return { turns, fold, raw, residue, dividend, divisor, ratio, result: fold & 1 ? -ratio : ratio };
