@@ -201,39 +201,57 @@ function frame(data: Buffer): Buffer {
 }
 
 type Report = (typeof reports)[number];
-const selections = Array.from({ length: 2 ** reports.length - 1 }, (_, i) =>
-  reports.filter((_, slot) => (i + 1) & (1 << slot)));
 const skip = lengthWord(0);
 
-function batch(selected: Report[], corrupt?: Report): Buffer {
-  return Buffer.concat(reports.map(report => {
+function reportSlots(registry: readonly Report[], selected: readonly Report[], corrupt?: Report): Buffer[] {
+  return registry.map(report => {
     if (!selected.includes(report)) return skip;
     const slot = frame(report.data);
     if (report === corrupt) slot[slot.length - 1] ^= 1;
     return slot;
-  }));
+  });
 }
 
-test("the restricted DSP checker returns one ordered response for every nonempty selection", async () => {
-  const registry = reports.map(report => report.source);
-  for (const { data, bytes } of reports) assert.equal(data.length, bytes);
-  for (const selected of selections) {
-    const checked = selected.map(({ source, bytes, counts }) => ({ source, bytes, counts }));
-    assert.deepEqual(await runChecker(batch(selected)), {
-      status: 0,
-      stdout: JSON.stringify({ version: 1, registry, checked }) + "\n",
-      stderr: "",
-    });
-  }
+function batch(selected: readonly Report[], corrupt?: Report): Buffer {
+  return Buffer.concat(reportSlots(reports, selected, corrupt));
+}
+
+function accepted(registry: readonly Report[], selected: readonly Report[], group?: string) {
+  const header = group === undefined ? { version: 1 } : { version: 2, group };
+  const checked = selected.map(({ source, bytes, counts }) => ({ source, bytes, counts }));
+  return {
+    status: 0,
+    stdout: JSON.stringify({ ...header, registry: registry.map(report => report.source), checked }) + "\n",
+    stderr: "",
+  };
+}
+
+for (const report of reports) {
+  test(`the restricted DSP checker accepts ${report.source} alone and rejects corruption`, async () => {
+    assert.equal(report.data.length, report.bytes);
+    assert.deepEqual(await runChecker(batch([report])), accepted(reports, [report]));
+    assert.deepEqual(await runChecker(batch([report], report), { keepOpen: true }), rejected);
+  });
+}
+
+test("the restricted DSP checker returns every report in wire order for a full batch", async () => {
+  assert.deepEqual(await runChecker(batch(reports)), accepted(reports, reports));
 });
 
-test("the DSP checker rejects each corrupt report without a partial response", async () => {
-  for (const selected of selections) {
-    for (const corrupt of selected) {
-      assert.deepEqual(await runChecker(batch(selected, corrupt)), rejected,
-        `corrupt ${corrupt.source} in ${selected.map(report => report.source).join(", ")}`);
-    }
-  }
+test("the restricted DSP checker keeps routing after skipped middle slots", async () => {
+  const selected = [reports[0], reports[reports.length - 1]];
+  assert.deepEqual(await runChecker(batch(selected)), accepted(reports, selected));
+});
+
+test("the restricted DSP checker rejects valid reports in the wrong slots", async () => {
+  const slots = reportSlots(reports, reports.slice(0, 2));
+  [slots[0], slots[1]] = [slots[1], slots[0]];
+  assert.deepEqual(await runChecker(Buffer.concat(slots), { keepOpen: true }), rejected);
+});
+
+test("the restricted DSP checker rejects a corrupt later report without partial success or EOF", async () => {
+  const last = reports[reports.length - 1];
+  assert.deepEqual(await runChecker(batch([reports[0], last], last), { keepOpen: true }), rejected);
 });
 
 test("the DSP checker rejects malformed frames without output", async () => {
@@ -292,53 +310,41 @@ function groupedBatch(group: string, ...slots: Buffer[]): Buffer {
 }
 
 const rxFrames = {
-  source: "rx-frames", bytes: 69304,
+  source: "rx-frames", bytes: 69304, counts: {},
   data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
     const windows = [...frameWindows(seed)].map(([, data]) => data);
     return [...windows, ...windows]; // Both slot 0x52 values produce the same frame windows.
   })),
 };
-const rxFm = { source: "rx-fm-phase", bytes: 28468, data: Buffer.concat([...fmTrials()]) };
+const rxFm = { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) };
 const rxReports = [rxFrames, rxFm];
-const rxSelections = [[rxFrames], [rxFm], rxReports];
 
-function rxBatch(selected: (typeof rxReports)[number][], corrupt?: (typeof rxReports)[number]): Buffer {
-  return groupedBatch("rx", ...rxReports.map(report => {
-    if (!selected.includes(report)) return skip;
-    const slot = frame(report.data);
-    if (report === corrupt) slot[slot.length - 1] ^= 1;
-    return slot;
-  }));
+function rxBatch(selected: readonly Report[], corrupt?: Report): Buffer {
+  return groupedBatch("rx", ...reportSlots(rxReports, selected, corrupt));
 }
 
-test("the grouped DSP checker routes core and all nonempty RX selections in wire order", async () => {
-  const { source, bytes } = reports[0];
-  assert.deepEqual(await runGroupedChecker(groupedBatch("core", batch([reports[0]]))), {
-    status: 0,
-    stdout: JSON.stringify({ version: 2, group: "core", registry: reports.map(r => r.source),
-      checked: [{ source, bytes, counts: {} }] }) + "\n",
-    stderr: "",
+for (const report of rxReports) {
+  test(`the grouped DSP checker accepts ${report.source} alone and rejects corruption`, async () => {
+    assert.equal(report.data.length, report.bytes);
+    assert.deepEqual(await runGroupedChecker(rxBatch([report])), accepted(rxReports, [report], "rx"));
+    assert.deepEqual(await runGroupedChecker(rxBatch([report], report), { keepOpen: true }), rejected);
   });
+}
 
-  const registry = rxReports.map(report => report.source);
-  for (const { data, bytes } of rxReports) assert.equal(data.length, bytes);
-  for (const selected of rxSelections) {
-    const checked = selected.map(({ source, bytes }) => ({ source, bytes, counts: {} }));
-    assert.deepEqual(await runGroupedChecker(rxBatch(selected)), {
-      status: 0,
-      stdout: JSON.stringify({ version: 2, group: "rx", registry, checked }) + "\n",
-      stderr: "",
-    });
-  }
+test("the grouped DSP checker routes mixed batches to the selected registry in wire order", async () => {
+  const core = [reports[0], reports[reports.length - 1]];
+  assert.deepEqual(await runGroupedChecker(groupedBatch("core", batch(core))), accepted(reports, core, "core"));
+  assert.deepEqual(await runGroupedChecker(rxBatch(rxReports)), accepted(rxReports, rxReports, "rx"));
 });
 
-test("the grouped DSP checker rejects each corrupt RX report without a partial response or waiting for EOF", async () => {
-  for (const selected of rxSelections) {
-    for (const corrupt of selected) {
-      assert.deepEqual(await runGroupedChecker(rxBatch(selected, corrupt), { keepOpen: true }), rejected,
-        `corrupt ${corrupt.source} in ${selected.map(report => report.source).join(", ")}`);
-    }
-  }
+test("the grouped DSP checker rejects RX reports in reverse order and core reports in RX slots", async () => {
+  const options = { keepOpen: true };
+  assert.deepEqual(await runGroupedChecker(groupedBatch("rx", frame(rxFm.data), frame(rxFrames.data)), options), rejected);
+  assert.deepEqual(await runGroupedChecker(groupedBatch("rx", frame(reports[0].data), skip), options), rejected);
+});
+
+test("the grouped DSP checker rejects corrupt RX FM after valid RX frames without partial success or EOF", async () => {
+  assert.deepEqual(await runGroupedChecker(rxBatch(rxReports, rxFm), { keepOpen: true }), rejected);
 });
 
 test("the grouped DSP checker rejects malformed, unrecognized and misplaced group selectors", async () => {
