@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Node.js can now generate and check all 114 synthetic DSP IF noise blanker setup, history reset and command update trials without Python or firmware."
+mods = []
