@@ -16,7 +16,7 @@ address	size	kind	name	evidence	source	note
 0x1183200c	2	ram	dsp_reg_table	cpu	tools/check_dsp_execution.py	128 halfwords. Verified slot and value for every write and all poll replies with fixed meter inputs. Version poll 0xf0 does not read back slot 0x70.
 0x1183202c	2	ram	dsp_reg_tx_rx_state	stock-binary	docs/dsp.md	Opcode 0x10 register: TX/RX state (0=RX, 1=TX).
 0x1183204e	2	ram	dsp_reg_smeter	cpu	tools/check_dsp_execution.py	Writable slot 0x21. Poll 0xa1 returns the current word low byte first even on the two no-store meter exits.
-0x11832050	2	ram	dsp_reg_a2_status	stock-binary	docs/dsp.md	Writable slot 0x22: CW zero-beat / tuning status updated by dsp_cw_zerobeat_fft_run (0x1180e560); poll 0xa2 reads the word directly.
+0x11832050	2	ram	dsp_reg_a2_status	cpu	tools/check_dsp_execution.py	Slot 0x22, polled via 0xa2. CW reset and partial collections preserve it. Completed searches write the signed offset or zero on rejection; zero alone does not identify a match.
 0x11832052	2	ram	dsp_reg_ctcss_status	cpu	tools/check_dsp_execution.py	Slot 0x23. Detector writes zero, then one only for an accepted index matching the cache with gate nonzero. The isolated reset does not write status.
 0x11832056	2	ram	dsp_reg_tx_comp_meter	cpu	tools/check_dsp_execution.py	Writable slot 0x25. Each 0xa5 poll stores and returns the truncated held COMP value low byte first, including the fifth-poll refresh.
 0x1183206e	2	ram	dsp_reg_rx_mode	cpu	tools/check_dsp_execution.py	Opcode 0x31 RX mode (0..9). The demod prefix reads both bytes. Supplied 0x0105 takes the fallback SSB path, not the AM path for 5.
@@ -33,7 +33,7 @@ address	size	kind	name	evidence	source	note
 0x11832088	2	ram	dsp_reg_band_gain	cpu	tools/check_dsp_execution.py	Opcode 0x3e: signed comparison with unsigned cache at 0x11832fb4. On mismatch 255 minus the unsigned value feeds the scaled power argument.
 0x1183208c	2	ram	dsp_reg_agc_delay	stock-binary	docs/dsp.md	Opcode 0x40 register: AGC decay delay.
 0x1183208e	2	ram	dsp_reg_rx_if_shift	stock-binary	docs/dsp.md	Opcode 0x41 register: RX IF shift / BFO offset (10 Hz units).
-0x11832090	2	ram	dsp_reg_cw_pitch	stock-binary	docs/dsp.md	Opcode 0x42 register: CW pitch (10 Hz steps, 30..105).
+0x11832090	2	ram	dsp_reg_cw_pitch	cpu	tools/check_dsp_execution.py	Slot 0x42. On tested misses, CW zero-beat reads the halfword twice and caches ten times the code as binary32. A hit for 50 leaves a supplied target of 600 unchanged.
 0x11832092	2	ram	dsp_reg_fm_narrow	cpu	tools/check_dsp_execution.py	Opcode 0x43 register: FM init reads both bytes. Changing 0 to 0x0100 changes the scale at 0x11835e2c from binary32 2.4 to 4.8.
 0x11832094	2	ram	dsp_reg_ctcss_tone	cpu	tools/check_dsp_execution.py	Opcode 0x44 tone halfword. The tap checks its cache even for zero. FM AF rereads this after two common sections (tested 0 and 3). Detector reads the cache and gate instead.
 0x11832096	2	ram	dsp_reg_dnr_level	stock-binary	docs/dsp.md	Opcode 0x45 register: DNR level (0..15).

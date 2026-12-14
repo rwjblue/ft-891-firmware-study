@@ -93,8 +93,8 @@ address	size	kind	name	evidence	source	note
 0x11832af0	60	ram	dsp_tx_mod_am_biquad_b	cpu	tools/check_dsp_execution.py	TX AM reads five numerator triples in order, one per 32-sample section.
 0x11832b30	40	ram	dsp_tx_mod_am_biquad_a	cpu	tools/check_dsp_execution.py	TX AM reads five denominator pairs in order, with separate history pairs starting at 0x11831068.
 0x11832ba8	202	ram	dsp_tx_proc_gain_table	cpu	tools/check_dsp_execution.py	101 halfwords from .cinit. For tested nonzero levels the processor reads the clipped index and doubles the entry for the second division operand. Division results supplied.
-0x11832e38	72	ram	dsp_cw_zerobeat_biquad_b	stock-binary	docs/dsp.md	CW zero-beat 6-section bandpass biquad numerator coefficients (18 floats) used by dsp_cw_zerobeat_fft_run.
-0x11832e80	48	ram	dsp_cw_zerobeat_biquad_a	stock-binary	docs/dsp.md	CW zero-beat 6-section bandpass biquad denominator coefficients (12 floats) used by dsp_cw_zerobeat_fft_run.
+0x11832e38	72	ram	dsp_cw_zerobeat_biquad_b	cpu	tools/check_dsp_execution.py	Six numerator triples from the checked .cinit record, read at 12-byte strides in four isolated CW zero-beat blocks.
+0x11832e80	48	ram	dsp_cw_zerobeat_biquad_a	cpu	tools/check_dsp_execution.py	Six denominator pairs from the checked .cinit record, read at eight-byte strides in four isolated CW zero-beat blocks.
 0x11832f08	48	ram	dsp_agc_aux_biquad0_b	stock-binary	docs/dsp.md	4-section biquad numerator table (.cinit 48 B) adjacent to dsp_cw_zerobeat and dsp_agc_state.
 0x11832f38	32	ram	dsp_agc_aux_biquad0_a	stock-binary	docs/dsp.md	4-section biquad denominator table (.cinit 32 B) paired with dsp_agc_aux_biquad0_b.
 0x11832f58	48	ram	dsp_agc_aux_biquad1_b	stock-binary	docs/dsp.md	4-section biquad numerator table (.cinit 48 B) adjacent to dsp_agc_state.

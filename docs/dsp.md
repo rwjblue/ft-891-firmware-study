@@ -531,7 +531,7 @@ The following applies once the link is ready. Either the [version request](#exec
   - `0xf0`: sets `dsp_link_ready` (`0x1183220c = 1`) and replies `[0x05, 0x02]` (DSP version `02-05`).
   - `0xa1`: calls `dsp_smeter_update` (`0x118080a8`) and replies with the 2 bytes of `dsp_reg_smeter` (`0x1183204e`, slot `0x21`).
   - `0xa5`: calls `dsp_tx_proc_meter_update` (`0x11809f80`) and replies with the 2 bytes of `dsp_reg_tx_comp_meter` (`0x11832056`, slot `0x25`).
-  - `0xa2` (and any other poll): returns the 2 bytes of `dsp_reg_table[opcode & 0x7f]` (`dsp_reg_a2_status` `0x11832050` for `0xa2`, populated by the CW zero-beat FFT analyzer `dsp_cw_zerobeat_fft_run` `0x1180e560`; slot `0x23` `dsp_reg_ctcss_status` `0x11832052` is written by `dsp_ctcss_detect` `0x1180fca4`).
+  - `0xa2` (and any other poll): returns the 2 bytes of `dsp_reg_table[opcode & 0x7f]` (`dsp_reg_a2_status` `0x11832050` for `0xa2`, populated by the [CW zero-beat FFT analyzer](#executing-cw-zero-beat) `dsp_cw_zerobeat_fft_run` `0x1180e560`; slot `0x23` `dsp_reg_ctcss_status` `0x11832052` is written by `dsp_ctcss_detect` `0x1180fca4`).
 - **3-byte commands (`opcode < 0x80`):** Latches `[opcode, arg_lo, arg_hi]`, writes `(arg_hi << 8) | arg_lo` into `dsp_reg_table[opcode]` **only when `dsp_reg_valid_mask[opcode] != 0`**, and always queues `0x06` ACK via `dsp_uart0_tx_push` (`0x1180f2e0`).
 - **Async notifications:** `dsp_uart0_cmd_task` also sends 2-byte `[0xc7, status]` notifications back to MAIN for DVS voice-memory state transitions.
 - **Resolution of open MAIN → DSP opcodes from [MAIN DSP protocol](main-dsp-protocol.md):**
@@ -1261,7 +1261,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
    - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the [FM phase discriminator](#executing-the-fm-phase-discriminator) (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
-     1. **CW zero-beat FFT** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`, busy flag `dsp_cw_zerobeat_busy` `0x11835e0a`): runs in CW-L (`2`) and CW-U (`7`), comparing peak audio tone against `dsp_reg_cw_pitch` (`0x42`) and updating `dsp_reg_a2_status` (`0x11832050`, polled by MAIN via `0xa2`).
+     1. **[CW zero-beat FFT](#executing-cw-zero-beat)** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`): CW-L (`2`) and CW-U (`7`) routing is static evidence. The isolated checks follow the pitch cache and busy flag through collection and the signed `0xa2` status write.
      2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The tap checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called. [Separate detector trials](#executing-ctcss-initialization-and-detection) check the FFT calls and status slot `0x23`.
      3. **AM/FM AF manual notch** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): runs in AM (`5`) and FM (`6`) from `dsp_reg_manual_notch` (`0x3b`).
      4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
@@ -2741,6 +2741,82 @@ shared with the [offline Python tests](../tests/test_dsp_ctcss.py). These
 windows do not establish continuous execution from the tap, interrupt
 timing, physical tone frequencies or radio behavior.
 
+### Executing CW zero-beat
+
+**Slot `0x22` holds a signed offset, not a match flag.** In the DSP 02-05
+`cpu` checks, bins 76, 77 and 78 against a cached target of 600 give **−1,
+0 and +1**. A crowded spectrum can also give zero. MAIN polls this word
+at `0x11832050` via `0xa2`. These trials do not run the poll or the AF caller.
+
+**Reset (`dsp_cw_zerobeat_init`, `0x1180e520`).** With two register seeds
+and nonzero RAM fill, the linked `dsp_memset` clears 36 bytes starting at
+`0x11832eb0`. Six doubleword stores clear the 48-byte history at
+`0x11832ed8`, leaving the four intervening bytes untouched. Reset clears
+`dsp_cw_zerobeat_busy` (`0x11835e0a`) but leaves both pointers, the
+sample and FFT buffers and the old status word alone.
+
+**Four independent calls start at `dsp_cw_zerobeat_fft_run` (`0x1180e560`).**
+Each reads the cached pitch code and `dsp_reg_cw_pitch` (slot `0x42`,
+`0x11832090`), then writes 1 to busy without testing its prior value.
+On a miss the routine reads `0x42` again, saves the code at state offset
+`+0` and stores ten times that code as binary32 at `+4`. A hit for 50
+preserves a deliberately stale target of 600. All state offsets here are
+decimal byte counts from `0x11832eb0`.
+
+- A4 supplies **48 floats**. Six linked `dsp_biquad_iir_section` calls
+  use the numerator triples at `0x11832e38`, denominator pairs at
+  `0x11832e80` and successive history pairs. Two stack buffers alternate.
+  The last section contributes indices **0, 3, …, 45** to the collection
+  through the pointer at `0x11835e90`.
+- The halfword cursor at `+16` advances from 0 to 16 or 480 to 496
+  without changing status. Starting at 496 completes the collection and
+  resets the cursor to zero. Both complete calls copy all 512 floats
+  into complex pairs at `0x118288a0`, clearing each imaginary word first.
+  They link [the stock FFT helpers](#executing-the-fft-helpers) in order:
+  512-point butterflies with the table at `0x1181e090`, then permutation.
+- `0x11835e94` points to the **power output**, not the FFT pairs. The
+  probe supplies `0x118298a0` for collection and `0x1182a0a0` for powers
+  in one complete call and swaps those addresses for the other. The FFT
+  base stays fixed. Neither pointer advances. These calls do not establish
+  who sets the pointers.
+
+**Eleven more trials start at `0x1180e798` with supplied ordered spectra**
+and a saved frame. They skip filtering and both FFT passes. These and the
+two complete calls agree with the [Python model](../tools/dsp_cw_zerobeat_model.py):
+
+1. Store all 512 powers, rounding each square and the sum to binary32.
+   Keep the first maximum at `+18`: equal powers of 25 at bins 77 and 78
+   select 77. Bin 511 can win. Silence leaves bin 0.
+2. Count powers **strictly above** binary32 `0.707` times the peak,
+   including the peak itself when positive. With a unit peak at 64 and
+   ten other powers equal to the threshold, the offset survives. Raising
+   those ten imaginary components by one binary32 step suppresses it.
+   Raising only nine competitors does not. Halving all eleven amplitudes
+   in the rejected case still suppresses the offset.
+3. Store `7.8125 × bin + 0.5` at `+24`. Subtract the cached target, limit
+   the difference to `−990…+990` and bias nonzero differences by 5 away
+   from zero (`+28`). The tested offsets match multiplication by binary32
+   `0.1` and truncation toward zero. Changing only the supplied target
+   from 600 to 500 changes bin 78's result from +1 to +11.
+4. With at most ten qualifying powers, clear the flag at `+32` and store
+   the offset at `+8`. With eleven, store zero at `+8` and then set the
+   flag to 1. Copy the result to slot `0x22`. All returns clear busy.
+   The linked silence trial with pitch code 105 gives **−99**, not zero.
+   The other linked trial starts with 496 supplied samples alternating
+   four `+1/128` and four `−1/128`, then adds 16 results from filtering an
+   impulse. Bin 64 wins and the stale target of 600 gives **−10**.
+
+The [probe](../tests/ghidra/C674xProbe.java) checks ordered data accesses,
+call arguments, guarded RAM and returns. Reset has two isolated idle
+advances after return. The other trials stop before the temporary branch
+at the restore entry and run the stock register restore separately on the
+same state. The [Node model](../tools/dsp/cw-zerobeat.ts) uses synthetic
+coefficients and twiddles. Its [tests](../tests/dsp/cw-zerobeat.test.ts)
+check a direct DFT and share [offset cases](../tests/dsp/cw-zerobeat.json)
+with the [offline Python tests](../tests/test_dsp_cw_zerobeat.py). These
+checks do not establish continuous collection, mode dispatch, timing,
+physical frequencies or on-radio response.
+
 ### Executing SSB receive quadrature
 
 **The sample routine reads one stream twice. Only the second product goes
@@ -3316,9 +3392,10 @@ fewer bit** than the data permutation. The geometric check allows `1e−6`
 absolute error per component. The execution check uses the table words
 themselves and requires **exact** access and result bytes. This is not a
 continuation of the [CTCSS tap](#executing-fm-af-and-the-ctcss-tap).
-The [CTCSS detector](#executing-ctcss-initialization-and-detection) links
-the two passes in a separate check. The isolated helper trials do not
-exercise either caller, pipeline initialization, live samples or hardware.
+Separate checks link both passes in the [CTCSS detector](#executing-ctcss-initialization-and-detection)
+(1,024 points) and [CW zero-beat](#executing-cw-zero-beat) (512 points).
+The isolated helper trials do not exercise either caller, pipeline
+initialization, live samples or hardware.
 
 ### Executing RTS rounding and truncation
 
