@@ -30,7 +30,7 @@ address	size	kind	name	evidence	source	note
 0x1180e500		code	dsp_scope_state_init	cpu	tools/check_dsp_execution.py	Call memset once to clear 104 bytes from 0x118329d0 including the active flag and output sample. Repeat even when already clear.
 0x1180e520		code	dsp_cw_zerobeat_init	stock-binary	docs/dsp.md	Zeroes the 0x24-byte CW zero-beat FFT state struct at 0x11832eb0, biquad history 0x11832ed8, and dsp_cw_zerobeat_busy.
 0x1180e560		code	dsp_cw_zerobeat_fft_run	stock-binary	docs/dsp.md	CW-mode FFT peak-frequency analyzer comparing received tone against dsp_reg_cw_pitch (0x42) and updating dsp_reg_a2_status (poll 0xa2).
-0x1180fca4		code	dsp_ctcss_detect	stock-binary	docs/dsp.md	FFT-based 50-tone EIA CTCSS decoder updating dsp_reg_ctcss_status (0x11832052, slot 0x23).
+0x1180fca4		code	dsp_ctcss_detect	cpu	tools/check_dsp_execution.py	Calls the 1024-point FFT then the pair permutation. Searches 50 bins. A separate schedule checks the remaining peak, thresholds and slot 0x23 on the same state.
 0x1180ffa0		code	dsp_ctcss_tap_run	cpu	tools/check_dsp_execution.py	Filters 48 supplied words in four sections even with tone zero. Collects every fifth result. On tested wraps copies 1024 pairs before checking the detector gate. Stops at detector entry if taken.
 0x118101a0		code	dsp_rx_demod_fm_init	cpu	tools/check_dsp_execution.py	Clears 208 history bytes and the delay halfword. Reads the 0x43 halfword and stores a binary32 scale before clearing the last eight doublewords.
 0x11810270		code	dsp_rx_demod_fm_run	cpu	tools/check_dsp_execution.py	Inner loop only (0x11810410 to before 0x11810500). Four supplied I/Q pairs update history and produce scaled phase words. Holds phase when both atan2f operands vanish. No input filters run.

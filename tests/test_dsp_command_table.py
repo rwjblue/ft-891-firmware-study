@@ -56,7 +56,8 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 57)
+        self.assertEqual(len(seen), 58)
+        self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
         self.assertIn("istp-vectors", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rts-rounding", probe.GROUP_OUTPUTS["core"])
@@ -69,7 +70,7 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("tx-cw", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-am", probe.GROUP_OUTPUTS["tx"])
 
-    def test_missing_modulator_or_initializer_output_fails_its_group(self):
+    def test_missing_output_fails_its_group(self):
         def incomplete_group(cmd, **kwargs):
             self.assertEqual(cmd[-2], group)
             work = cmd[1].parent
@@ -88,6 +89,7 @@ class DspCommandTableTests(unittest.TestCase):
                 ("tx", "tx-cw"),
                 ("tx", "tx-am"),
                 ("io", "af-cut-init"),
+                ("rx", "ctcss"),
             ):
                 with (
                     self.subTest(missing=missing),
