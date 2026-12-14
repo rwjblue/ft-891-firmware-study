@@ -6,7 +6,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
-import { loadMaps } from "../tools/firmware-map.ts";
+import { coverage, decodeUtf8, evidence, loadMaps } from "../tools/firmware-map.ts";
 import { formatProgress } from "../tools/study-progress.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -130,6 +130,19 @@ decoded_sha256 = "${"b".repeat(64)}"
   writeFileSync(path, snapshot);
   return { cwd, maps, progress, path };
 }
+
+test("the docs/status.md evidence table tracks live maps", () => {
+  // Match Python's splitlines() without trimming the Markdown rows.
+  const status = decodeUtf8(readFileSync(join(root, "docs/status.md"))).split(/\r\n|[\n-\r\x1c-\x1e\x85\u2028\u2029]/);
+  const grouped = new Intl.NumberFormat("en-US").format;
+  for (const table of loadMaps(root)) {
+    const { counts } = coverage(table);
+    const label = `**${table.board} ${table.version}**`;
+    const values = evidence.map(tag => grouped(counts[tag]));
+    const row = `| ${[label, ...values, grouped(table.rows.length)].join(" | ")} |`;
+    assert.ok(status.includes(row), `Update docs/status.md from study progress: ${row}`);
+  }
+});
 
 test("study progress matches the complete public report, filters, abbreviations and repeated flags", () => {
   const report = compare(root, []);
