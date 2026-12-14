@@ -321,6 +321,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[37]).resolveSibling("tx-cw"), txCw(cosine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[37]).resolveSibling("tx-am"), txAm(cosine, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var gainMath = new ByteArrayOutputStream();
             var gain = compileGainMath();
             executeGainMath(gain, gainMath);
@@ -5164,6 +5166,106 @@ public class C674xProbe extends GhidraScript {
                 }
             }
         }
+    }
+
+    private static final int TX_AM = 0x11814980, TX_AM_END = 0x11814ae8, TX_AM_LINK = 0x11815c60;
+    private static final int TX_AM_SP = SP - 24, TX_AM_LOCAL = TX_AM_SP - 56 - 264;
+    private static final int TX_AM_COS_LINK = 0x118149e4;
+    private static final int TX_AM_INPUT = 0x11825f20, TX_AM_OUTPUT = 0x11826020;
+    private static final int TX_AM_DC = 0x11833428, TX_AM_PHASE = 0x11835ed0, TX_AM_HISTORY = 0x11831068;
+    private static final int[][] TX_AM_WINDOWS = {
+        {TX_AM_INPUT - 8, 400}, {TX_AM_DC - 8, 24}, {TX_AM_PHASE - 4, 12}, {TX_AM_HISTORY - 8, 56},
+        {TX_AM_LOCAL - 8, 8}, {TX_AM_SP + 4, 8}
+    };
+
+    private void txAmBlock(NcoTrial trial, C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result cosine,
+            C6000PipelineCompiler.Result restore, boolean silent) throws Exception {
+        var ram = trial.ram;
+        ram.setInt(currentProgram.getRegister("A4").getAddress(), TX_AM_INPUT);
+        ram.setInt(currentProgram.getRegister("B4").getAddress(), TX_AM_OUTPUT);
+        for (int i = 0; i < 32; i++) {
+            float x = silent ? 0 : ((17 * i + 3) % 67 - 33) / 83f;
+            ram.setInt(toAddr(TX_AM_INPUT + 4 * i), Float.floatToRawIntBits(x));
+        }
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = trial.begin(Arrays.asList(run.code()), library.getSymbols(trial.getLanguage()));
+        int resume = 0, idle = 0, steps = 0;
+        for (int i = 0; !frame.isFinished() && i < 750000; i++) {
+            int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc == TX_AM) trial.boundary(pc, "B3", "B15", "A4", "B4");
+            if (pc == resume && resume != 0) {
+                if (pc == 0x118149d6) trial.boundary(pc, "B3", "B15", "A4");
+                else trial.boundary(pc, "B15"); // The section's second history store is still pending.
+                resume = 0;
+            } else if (pc == SAVE) {
+                trial.boundary(pc, "A3", "B15", "B3");
+            } else if (pc == BLOCK_DC) {
+                trial.boundary(pc, "B3", "B15", "A4", "B4");
+                resume = ram.inspectInt(currentProgram.getRegister("B3").getAddress());
+            } else if (pc == COSINE.step()) {
+                // Reconnect only after the nested step and fast cosine return on this state.
+                if (++steps > 32) throw new IllegalStateException("Extra TX AM step");
+                trial.execute(COSINE, cosine, TX_AM_COS_LINK);
+            } else if (pc == SECTION && resume == 0) {
+                // The adjacent DC blocker's delay cycles also carry this address.
+                trial.boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                resume = ram.inspectInt(currentProgram.getRegister("B3").getAddress());
+            } else if (pc == TX_AM_END) {
+                if (++idle > 5) throw new IllegalStateException("Past TX AM epilogue");
+            } else if (pc == RESTORE) {
+                if (idle != 5 || resume != 0 || steps != 32) throw new IllegalStateException("Bad TX AM restore boundary");
+                trial.boundary(pc, "A3", "B15");
+                runRoutine(restore, ram, trial, 0, TX_AM_LINK, TX_AM_SP);
+                trial.boundary(TX_AM_LINK, DEMOD_SAVED);
+                for (var window : TX_AM_WINDOWS) {
+                    trial.events.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+                }
+                return;
+            }
+            trial.step(frame, library);
+        }
+        throw new IllegalStateException("Missing TX AM return");
+    }
+
+    private byte[] txAm(C6000PipelineCompiler.Result cosine, C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(TX_AM), toAddr(TX_AM_END - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(BLOCK_DC), toAddr(0x11811be3));
+        var lookahead = new AddressSet(toAddr(TX_AM_END), toAddr(0x11814b03));
+        var run = compileToRestore(TX_AM, body, Set.of(COSINE.step()), lookahead);
+        var result = new ByteArrayOutputStream();
+        for (int block = 0; block < 3; block++) {
+            int seed = block == 2 ? 0x5a5a5a5a : 0;
+            var ram = initialState(seed, new AddressSet());
+            var trial = new NcoTrial(ram);
+            for (var window : TX_AM_WINDOWS) {
+                var guard = new byte[window[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), guard.length, false, guard);
+            }
+            loadCoefficients(ram, 0x11832af0, 60, 0x1181a080);
+            loadCoefficients(ram, 0x11832b30, 40, 0x1181a0c8);
+            if (block == 0) {
+                // Only the private TX AM report carries these records. Omit the alignment gap.
+                result.writeBytes(ram.inspectConcrete(toAddr(0x11832af0), 60));
+                result.writeBytes(ram.inspectConcrete(toAddr(0x11832b30), 40));
+            }
+            ram.setInt(currentProgram.getRegister("B15").getAddress(), TX_AM_SP);
+            ram.setInt(currentProgram.getRegister("B3").getAddress(), TX_AM_LINK);
+            ram.setInt(toAddr(TX_AM_DC), Float.floatToRawIntBits(seed == 0 ? 0 : .125f));
+            ram.setInt(toAddr(TX_AM_DC + 4), Float.floatToRawIntBits(seed == 0 ? 0 : -.375f));
+            // At 5/8 radian, rounded quarter steps leave a different phase after 32 samples.
+            ram.setInt(toAddr(TX_AM_PHASE), Float.floatToRawIntBits(seed == 0 ? 0 : .625f));
+            for (int i = 0; i < 10; i++) {
+                float x = seed == 0 ? 0 : ((i & 1) == 0 ? i + 1 : -i - 1) / 1024f;
+                ram.setInt(toAddr(TX_AM_HISTORY + 4 * i), Float.floatToRawIntBits(x));
+            }
+            txAmBlock(trial, run, cosine, restore, block == 0);
+            // Re-supply silence without clearing phase, DC, or any section history.
+            if (block == 2) txAmBlock(trial, run, cosine, restore, true);
+            trial.events.writeTo(result);
+        }
+        return result.toByteArray();
     }
 
     private static final int BASEBAND = 0x1180b8b0, END_BASEBAND = 0x1180ba60;

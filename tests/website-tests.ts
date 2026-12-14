@@ -22,7 +22,7 @@ import { testPublishedSite } from "./website-output.test.ts";
 // Keep selection explicit. Compare imports to the root test glob so a new
 // suite or a lost import cannot quietly disappear from the website job.
 const rootOnly = [
-  "dsp/tx-compression.test.ts", "dsp/tx-cw.test.ts",
+  "dsp/tx-am.test.ts", "dsp/tx-compression.test.ts", "dsp/tx-cw.test.ts",
   "h8sx1653-registers.test.ts",
   "check-public-files.test.ts", "ci-sim-scope.test.ts", "study-dispatch.test.ts", "study-map.test.ts",
   "study-progress.test.ts", "dsp/fft.test.ts", "dsp/fir-steps.test.ts", "dsp/fm-af.test.ts", "dsp/fm-phase.test.ts", "dsp/gain-math.test.ts",

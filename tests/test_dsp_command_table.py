@@ -56,7 +56,7 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 54)
+        self.assertEqual(len(seen), 55)
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
         self.assertIn("istp-vectors", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rts-rounding", probe.GROUP_OUTPUTS["core"])
@@ -65,13 +65,14 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
         self.assertIn("nco-math", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-cw", probe.GROUP_OUTPUTS["tx"])
+        self.assertIn("tx-am", probe.GROUP_OUTPUTS["tx"])
 
-    def test_tx_requires_cw_output_even_if_the_other_schedules_finish(self):
+    def test_tx_requires_each_modulator_output_even_if_the_other_schedules_finish(self):
         def incomplete_tx(cmd, **kwargs):
             self.assertEqual(cmd[-2], "tx")
             work = cmd[1].parent
             for name in probe.GROUP_OUTPUTS["tx"]:
-                if name != "tx-cw":
+                if name != missing:
                     (work / name).touch()
 
         with (
@@ -81,8 +82,12 @@ class DspCommandTableTests(unittest.TestCase):
             patch.object(probe.ghidraproject, "headless", return_value="unused"),
             patch.object(probe.subprocess, "run", side_effect=incomplete_tx),
         ):
-            with self.assertRaisesRegex(RuntimeError, "did not complete"):
-                probe.check(Path(__file__), groups="tx")
+            for missing in ("tx-cw", "tx-am"):
+                with (
+                    self.subTest(missing=missing),
+                    self.assertRaisesRegex(RuntimeError, "did not complete"),
+                ):
+                    probe.check(Path(__file__), groups="tx")
 
     def test_parallel_jobs_dispatches_all_groups_with_isolated_dirs(self):
         calls = []

@@ -97,6 +97,6 @@ address	size	kind	name	evidence	source	note
 0x11835eb8	4	ram	dsp_dnr_alpha_coeff	stock-binary	docs/dsp.md	Float DNR spectral smoothing factor (default 0x3f7fbe77 ~0.999f, updated from 0x1181e9c8 table in dsp_dnr_update; B14 + 0x190).
 0x11835ebc	4	ram	dsp_dnr_gain_floor	stock-binary	docs/dsp.md	Float DNR attenuation floor read in dsp_dnr_spectral_step (B14 + 0x194).
 0x11835ec4	4	ram	dsp_cw_tx_env_table_ptr	cpu	tools/check_dsp_execution.py	CW setup binds 0x11831aa0. Shape 1 reads the pointer but needs no curve data. INT5 uses the same pointer with its own index at 0x11825c92 for a fade before the mode test.
-0x11835ed0	4	ram	dsp_tx_mod_am_nco_phase	cpu	tools/check_dsp_execution.py	AM oscillator phase accumulator. Mode 5 setup clears it before the DC blocker state (B14 + 0x1a8).
+0x11835ed0	4	ram	dsp_tx_mod_am_nco_phase	cpu	tools/check_dsp_execution.py	TX AM phase in radians (B14 + 0x1a8). Mode 5 setup clears it before the DC blocker state. The cosine step adds a rounded quarter turn before each of 32 samples.
 0x11835ed8	4	ram	dsp_codec_spi_delay_cnt	cpu	tools/check_dsp_execution.py	Volatile 32-bit delay counter. Codec setup increments it 19,780 times across helper calls and inlined loops, including wraparound in the control.
 0x11835edc	2	ram	dsp_rx_demod_ssb_phase_idx	cpu	tools/check_dsp_execution.py	RX SSB phase halfword (B14 + 0x1b4). Read once, advanced modulo four before each word's two lookups and stored once with the original value after 384 words.
