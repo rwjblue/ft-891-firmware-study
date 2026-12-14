@@ -189,4 +189,25 @@ test("check a prepared offline site without touching the served HTML, index or w
       copyFileSync(join(web, name), path);
     }
   });
+
+  await t.test("enforce Cloudflare Web Analytics beacon only when configured and reject raw mailto", t => {
+    const token = "73c2d79fa2114ea3b06ee88ecd40a86f";
+    const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script>`;
+    const pages = ["index.html", "mods.html", "simulator.html", "flash.html", "decoder.html",
+      "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"];
+    const originals = new Map(pages.map(name => [name, readFileSync(join(root, name), "utf8")]));
+    t.after(() => {
+      for (const [name, html] of originals) writeFileSync(join(root, name), html);
+    });
+    assert.throws(() => checkSite(root, undefined, token), /Cloudflare Web Analytics beacon/);
+    for (const name of pages) {
+      writeFileSync(join(root, name), originals.get(name)!.replace("</head>", `${beacon}</head>`));
+    }
+    checkSite(root, undefined, token);
+    assert.throws(() => checkSite(root, undefined, ""), /script order|guide script/);
+    assert.throws(() => checkSite(root, undefined, "0".repeat(32)), /unexpected Cloudflare Web Analytics beacon/);
+    for (const [name, html] of originals) writeFileSync(join(root, name), html);
+    writeFileSync(join(root, "index.html"), originals.get("index.html")!.replace("</body>", '<a href="mailto:test@example.com">x</a></body>'));
+    assert.throws(() => checkSite(root), /raw mailto link/);
+  });
 });

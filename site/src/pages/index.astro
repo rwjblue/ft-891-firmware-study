@@ -1,4 +1,5 @@
 ---
+import FeedbackLinks from "../components/FeedbackLinks.astro";
 import PageScripts from "../components/PageScripts.astro";
 import WalkthroughMedia from "../components/WalkthroughMedia.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
@@ -253,6 +254,14 @@ const page = {
             <a href="./flash.html#backup" class="btn btn-secondary">Back up FRAM</a>
             <a href="./decoder.html" class="btn btn-ghost">Version Decoder</a>
           </div>
+        </div>
+
+        <div class="feedback-strip">
+          <div class="feedback-strip-copy">
+            <strong>Ideas, bugs, or bench reports?</strong>
+            <span class="small muted">Open a GitHub issue or send a quick pre-filled email — no GitHub account required.</span>
+          </div>
+          <FeedbackLinks topic="general" variant="strip" />
         </div>
       </div>
     </section>

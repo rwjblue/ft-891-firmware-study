@@ -1,0 +1,43 @@
+---
+interface Props {
+  topic?: "general" | "mod-idea" | "build-report";
+  variant?: "footer" | "strip";
+  emailLabel?: string;
+}
+
+const {
+  topic = "general",
+  variant = "footer",
+  emailLabel = topic === "mod-idea" ? "Suggest by email" : "Email feedback",
+} = Astro.props;
+
+const modIdeaUrl = "https://github.com/rwjblue/ft-891-patches/issues/new?template=patch-idea.md";
+const siteIssueUrl = "https://github.com/rwjblue/ft-891-firmware-study/issues/new";
+---
+{variant === "strip" ? (
+  <div class="feedback-strip-actions">
+    <a href={modIdeaUrl} target="_blank" rel="noopener" class="btn btn-secondary btn-sm">Suggest a mod (GitHub) ↗</a>
+    {topic !== "mod-idea" && (
+      <a href={siteIssueUrl} target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Site / sim issue ↗</a>
+    )}
+    <button
+      type="button"
+      class="btn btn-ghost btn-sm"
+      data-feedback-email=""
+      data-feedback-topic={topic}
+      title="Opens your email client with a pre-filled message"
+    >{emailLabel}</button>
+  </div>
+) : (
+  <span class="footer-feedback-links">
+    <a href={modIdeaUrl} target="_blank" rel="noopener">Suggest a mod (GitHub) ↗</a>
+    <a href={siteIssueUrl} target="_blank" rel="noopener">Site / sim issue (GitHub) ↗</a>
+    <button
+      type="button"
+      class="link-btn"
+      data-feedback-email=""
+      data-feedback-topic={topic}
+      title="Opens your email client with a pre-filled message"
+    >{emailLabel}</button>
+  </span>
+)}

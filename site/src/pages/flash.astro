@@ -1,4 +1,5 @@
 ---
+import FeedbackLinks from "../components/FeedbackLinks.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 import PageScripts from "../components/PageScripts.astro";
 import Backup from "../components/flash/Backup.astro";
@@ -198,6 +199,10 @@ const page = {
         <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
       </div>
     </div>
+    <div class="container footer-feedback small">
+      <span class="muted">Have a build report, bug, or mod idea?</span>
+      <FeedbackLinks topic="build-report" variant="footer" emailLabel="Email build report" />
+    </div>
     <div class="container footer-fine muted small">
       Built by
       <a href="https://github.com/rwjblue" target="_blank" rel="noopener"><strong>Robert Jackson (N1RWJ)</strong></a>
@@ -206,6 +211,7 @@ const page = {
       <a href="https://github.com/fventuri" target="_blank" rel="noopener"><strong>Franco Venturi (K4VZ)</strong></a>
       (<code>ft891-internals</code> &amp; <code>891flash</code>). Hosted at <code>ft891.n1rwj.com</code>.
       Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand.
+      Cookieless pageview counts via Cloudflare Web Analytics; no cookies or firmware uploads.
     </div>
   </footer>
   <PageScripts slot="scripts" page={page.slug} />

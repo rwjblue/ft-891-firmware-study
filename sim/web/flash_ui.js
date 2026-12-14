@@ -2095,6 +2095,7 @@ function initFlashUi() {
       if (activeIds.length === 0 && !hasCustom) {
         state.buildInfo = null;
         $("build-code-display").textContent = state.queryError ? "Invalid selection" : "V01-10 (Stock)";
+        $("build-code-display").dataset.buildCode = state.queryError ? "" : "V01-10";
       } else {
         state.buildInfo = state.prepared?.buildInfo ?? encodeBuildCode({
           date: todayIsoLocal(),
@@ -2102,10 +2103,12 @@ function initFlashUi() {
           custom: hasCustom,
         });
         $("build-code-display").textContent = `${state.buildInfo.code} (v${state.buildInfo.version})`;
+        $("build-code-display").dataset.buildCode = state.buildInfo.extendedCode || state.buildInfo.code;
       }
     } catch (e) {
       state.buildInfo = null;
       $("build-code-display").textContent = `Custom (${e.message})`;
+      $("build-code-display").dataset.buildCode = "";
     }
     $("link-decode-build").href = decoderHref({ code: state.buildInfo?.extendedCode || state.buildInfo?.code });
     return { activeIds, hasCustom };

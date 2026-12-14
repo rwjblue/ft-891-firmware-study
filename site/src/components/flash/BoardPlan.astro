@@ -197,6 +197,13 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
         <button type="button" id="result-btn-manual-pdf" class="btn btn-primary btn-sm">Download Operator Manual (.pdf)</button>
         <a id="result-link-manual" href="./mods.html#controls-guide" class="btn btn-secondary btn-sm">Open Operator Manual →</a>
         <a id="result-link-decoder" href="./decoder.html" class="btn btn-ghost btn-sm">Check in Version Decoder →</a>
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          data-feedback-email=""
+          data-feedback-topic="build-report"
+          title="Opens your email client with your Menu 18-01 code pre-filled"
+        >Share build report (email)</button>
       </div>
     </div>
   </section>

@@ -1,11 +1,22 @@
 ---
+import FeedbackLinks from "./FeedbackLinks.astro";
 import { links } from "../lib/pages";
 
 interface Props { guide?: string; wishlist?: boolean }
 const { guide, wishlist = true } = Astro.props;
 ---
 {guide ? (
-  <footer><a href={`https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/${guide}.md`}>View this guide on GitHub ↗</a></footer>
+  <footer class="guide-footer">
+    <a href={`https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/${guide}.md`}>View this guide on GitHub ↗</a>
+    <span aria-hidden="true">·</span>
+    <button
+      type="button"
+      class="link-btn"
+      data-feedback-email=""
+      data-feedback-topic="general"
+      title="Opens your email client with a pre-filled message"
+    >Email feedback</button>
+  </footer>
 ) : (
   <footer class="site-footer">
     <div class="container footer-inner">
@@ -22,6 +33,10 @@ const { guide, wishlist = true } = Astro.props;
         <a href="https://github.com/fventuri/ft891-internals" target="_blank" rel="noopener">ft891-internals ↗</a>
       </div>
     </div>
+    <div class="container footer-feedback small">
+      <span class="muted">Have feedback, a mod idea, or a radio test note?</span>
+      <FeedbackLinks topic="general" variant="footer" />
+    </div>
     <div class="container footer-fine muted small">
       Built by
       <a href="https://github.com/rwjblue" target="_blank" rel="noopener"><strong>Robert Jackson (N1RWJ)</strong></a>
@@ -34,6 +49,7 @@ const { guide, wishlist = true } = Astro.props;
         No Yaesu firmware, manuals, or graphics are hosted on this site; any firmware you load stays
         strictly inside your local browser.
       </slot>
+      Cookieless pageview counts via Cloudflare Web Analytics; no cookies or firmware uploads.
     </div>
   </footer>
 )}
