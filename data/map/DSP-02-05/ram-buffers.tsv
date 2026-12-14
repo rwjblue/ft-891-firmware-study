@@ -74,7 +74,7 @@ address	size	kind	name	evidence	source	note
 0x118330a8	96	ram	dsp_rx_lcut_state	cpu	tools/check_dsp_execution.py	RX Low-Cut init leaves halfwords +0 and +8 at 999 and the other 92 bytes zero. The adjacent High-Cut block is untouched.
 0x11833108	96	ram	dsp_rx_hcut_state	cpu	tools/check_dsp_execution.py	RX High-Cut init leaves halfwords +8 and +0 at 999 and the other 92 bytes zero. The adjacent Low-Cut block is untouched.
 0x11833168	64	ram	dsp_rx_demod_ssb_state	cpu	tools/check_dsp_execution.py	SSB init clears seven doublewords and a word at +56. Four sections use the first 32 bytes. Neither setup nor the tested sample paths touch +60.
-0x11833208	16	ram	dsp_fm_tx_preemph_hist	cpu	tools/check_dsp_execution.py	FM pre-emphasis history. Mode 6 setup clears two consecutive doublewords before clearing the phase.
+0x11833208	16	ram	dsp_fm_tx_preemph_hist	cpu	tools/check_dsp_execution.py	Mode 6 setup clears two doublewords before clearing the modulator phase. Separate history pairs at +0 and +8 update before and after the TX CTCSS call.
 0x118332b8	72	ram	dsp_contour_state	stock-binary	docs/dsp.md	72-byte RX Contour cached parameters, coefficients, and biquad history initialized in dsp_contour_init.
 0x11833302	2	ram	dsp_dvs_operation	cpu	tools/check_dsp_execution.py	Bits 15..12 of the decoded command, still in the high nibble. Not cleared by init.
 0x11833304	4	ram	dsp_dvs_level	cpu	tools/check_dsp_execution.py	Command low byte times binary32 0.01, then capped at 1 with a second store. Operation 0 can clear it.
@@ -91,5 +91,5 @@ address	size	kind	name	evidence	source	note
 0x11833348	64	ram	dsp_spi1_sample_ring	cpu	tools/check_dsp_execution.py	Sixteen SPIBUF words shifted right by two, newest stored before INT7 reads the complete ring as eight pairs.
 0x118333b8	24	ram	dsp_rx_demod_am_state	cpu	tools/check_dsp_execution.py	AM init clears 24 bytes in doubleword order +16, +0, +8. The delay halfword is cleared between the last two stores.
 0x118333d0	16	ram	dsp_tx_mod_ssb_state	cpu	tools/check_dsp_execution.py	SSB TX modulator working state. Initializer clears the first eight bytes before the sine phase store and the last eight after it.
-0x11833410	12	ram	dsp_fm_tx_ctcss_state	stock-binary	docs/dsp.md	12-byte FM TX CTCSS subtone generator state used by dsp_fm_tx_ctcss_gen.
+0x11833410	12	ram	dsp_fm_tx_ctcss_state	cpu	tools/check_dsp_execution.py	TX CTCSS gate and cached selector halfwords at +0 and +2, then phase and step floats at +4 and +8. A change to zero leaves both floats intact.
 0x11833428	8	ram	dsp_tx_mod_am_dc_blocker_state	cpu	tools/check_dsp_execution.py	TX AM previous input then DC-blocked output, updated once per sample. Mode 5 setup clears both words after the carrier phase.

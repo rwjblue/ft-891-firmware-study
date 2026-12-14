@@ -342,6 +342,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[37]).resolveSibling("tx-am"), txAm(cosine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[37]).resolveSibling("tx-fm-subtone"), txFmSubtone(cosine, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var gainMath = new ByteArrayOutputStream();
             var gain = compileGainMath();
             executeGainMath(gain, gainMath);
@@ -5814,6 +5816,148 @@ public class C674xProbe extends GhidraScript {
             if (block == 2) txAmBlock(trial, run, cosine, restore, true);
             trial.events.writeTo(result);
         }
+        return result.toByteArray();
+    }
+
+    private static final int SUBTONE = 0x11816014, SUBTONE_LINK = 0x11812094, SUBTONE_STEP = 0x118160cc;
+    private static final int SUBTONE_COMMAND = 0x118320ba, SUBTONE_STATE = 0x11833410, SUBTONE_VALUES = 0x1181e894;
+    private static final int PRE_HISTORY = 0x11833208;
+    private static final int[][] SUBTONE_WINDOWS = {
+        {TX_FLOATS - 8, 48}, {SUBTONE_COMMAND - 2, 8}, {SUBTONE_STATE - 8, 28}, {PRE_HISTORY - 8, 32},
+        {TX_SP - 72, 8}, {TX_SP + 4, 8}
+    };
+
+    private record TxFmRuns(C6000PipelineCompiler.Result preemph, C6000PipelineCompiler.Result subtone,
+            C6000PipelineCompiler.Result cosine, C6000PipelineCompiler.Result restore) {}
+
+    private class TxFmTrial extends NcoTrial {
+        final TxFmRuns runs;
+
+        TxFmTrial(TxFmRuns runs, int seed, int gate, int cached) throws Exception {
+            super(initialState(seed, new AddressSet()));
+            this.runs = runs;
+            ram.setInt(currentProgram.getRegister("B15").getAddress(), TX_SP);
+            ram.setInt(currentProgram.getRegister("B3").getAddress(), END_BASEBAND);
+            for (var area : SUBTONE_WINDOWS) {
+                var guard = new byte[area[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (area[0] + i)));
+                ram.setVar(toAddr(area[0]), guard.length, false, guard);
+            }
+            loadCoefficients(ram, 0x118331c8, 12, 0x1181a6e0);
+            loadCoefficients(ram, 0x118331d8, 8, 0x1181a6f8);
+            loadCoefficients(ram, 0x118331e8, 12, 0x1181a708);
+            loadCoefficients(ram, 0x118331f8, 8, 0x1181a720);
+            ram.setVar(toAddr(SUBTONE_VALUES), 200, false, getBytes(toAddr(SUBTONE_VALUES), 200));
+            for (int i = 0; i < 4; i++) {
+                float x = seed == 0 ? 0 : ((i & 1) == 0 ? i + 1 : -i - 1) / 64f;
+                ram.setInt(toAddr(PRE_HISTORY + 4 * i), Float.floatToRawIntBits(x));
+            }
+            ram.setShort(toAddr(SUBTONE_STATE), (short)gate);
+            ram.setShort(toAddr(SUBTONE_STATE + 2), (short)cached);
+            // Deliberately inconsistent with the selector on a seeded cache hit.
+            int quarter = Float.floatToRawIntBits(seed == 0 ? 0 : (float)(Math.PI / 2));
+            ram.setInt(toAddr(SUBTONE_STATE + 4), quarter);
+            ram.setInt(toAddr(SUBTONE_STATE + 8), quarter);
+        }
+
+        void subtone() throws Exception {
+            var run = runs.subtone();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int steps = 0;
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == SAVE) boundary(pc, "A3", "B15", "B3");
+                if (pc == COSINE.step()) {
+                    if (++steps > 4) throw new IllegalStateException("Extra TX FM subtone step");
+                    execute(COSINE, runs.cosine(), SUBTONE_STEP);
+                } else if (pc == RESTORE) {
+                    if (steps != 0 && steps != 4) throw new IllegalStateException("Incomplete TX FM subtone");
+                    boundary(pc, "A3", "B15");
+                    runRoutine(runs.restore(), ram, this, 0, SUBTONE_LINK, TX_SP - 8);
+                    boundary(SUBTONE_LINK, DEMOD_SAVED);
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing TX FM subtone return");
+        }
+
+        void block(int command, boolean silent, int input) throws Exception {
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), input);
+            ram.setShort(toAddr(SUBTONE_COMMAND), (short)command);
+            float[] samples = {.5f, -.25f, .125f, -.0625f};
+            for (int i = 0; i < 4; i++) {
+                ram.setInt(toAddr(input + 4 * i), Float.floatToRawIntBits(silent ? 0 : samples[i]));
+            }
+            var run = runs.preemph();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int resume = 0, sections = 0, calls = 0;
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == PREEMPH) boundary(pc, "B3", "B15", "A4");
+                if (pc == resume && resume != 0) {
+                    boundary(pc, "B15"); // The second history store is pending.
+                    resume = 0;
+                } else if (pc == SECTION) {
+                    sections++;
+                    boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    resume = ram.inspectInt(currentProgram.getRegister("B3").getAddress());
+                } else if (pc == SUBTONE) {
+                    if (++calls != 1 || sections != 1) throw new IllegalStateException("Misplaced TX FM subtone");
+                    boundary(pc, "B3", "B15", "A4");
+                    subtone();
+                }
+                step(frame, library);
+            }
+            if (!frame.isBranch() || calls != 1 || sections != 2 || resume != 0 ||
+                ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != END_BASEBAND ||
+                ram.inspectInt(currentProgram.getRegister("B15").getAddress()) != TX_SP) {
+                throw new IllegalStateException("Bad TX FM pre-emphasis return");
+            }
+            boundary(END_BASEBAND, DEMOD_SAVED);
+            for (var area : SUBTONE_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+        }
+    }
+
+    private byte[] txFmSubtone(C6000PipelineCompiler.Result cosine, C6000PipelineCompiler.Result restore) throws Exception {
+        // Both sections stay in the caller graph. Nested B3 calls use return bridges
+        // only after their separate schedules have returned on the same executor.
+        var inner = new AddressSet(toAddr(SUBTONE), toAddr(0x118160ff));
+        inner.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var subtone = compileToRestore(SUBTONE, inner, Set.of(COSINE.step()), new AddressSet());
+        var outer = new AddressSet(toAddr(PREEMPH), toAddr(0x118120cb));
+        outer.add(toAddr(SECTION), toAddr(0x11811be3));
+        var runs = new TxFmRuns(compileDispatch(PREEMPH, outer, Set.of(SUBTONE)), subtone, cosine, restore);
+        var cold = new TxFmTrial(runs, 0, 0, 0);
+        var result = new ByteArrayOutputStream();
+        // Private report prefix: the four .cinit payloads and selector words 1..50.
+        for (int b : new int[]{0x118331c8, 0x118331e8}) {
+            result.writeBytes(cold.ram.inspectConcrete(toAddr(b), 12));
+            result.writeBytes(cold.ram.inspectConcrete(toAddr(b + 16), 8));
+        }
+        result.writeBytes(cold.ram.inspectConcrete(toAddr(SUBTONE_VALUES), 200));
+        for (int command : new int[]{0, 3, 3, 0, 0}) cold.block(command, true, TX_FLOATS);
+        cold.events.writeTo(result);
+        int seed = 0x5a5a5a5a;
+        var held = new TxFmTrial(runs, seed, 1, 3);
+        held.block(3, false, TX_FLOATS);
+        held.block(3, false, TX_FLOATS);
+        held.block(0, true, TX_FLOATS);
+        held.block(0, false, TX_FLOATS);
+        for (int command = 1; command <= 50; command++) held.block(command, false, TX_FLOATS);
+        held.events.writeTo(result);
+        // Independent hits: contradict the gate, contradict the selector, redirect A4.
+        var off = new TxFmTrial(runs, seed, 0, 3);
+        off.block(3, false, TX_FLOATS);
+        off.events.writeTo(result);
+        var on = new TxFmTrial(runs, seed, 1, 0);
+        on.block(0, false, TX_FLOATS);
+        on.events.writeTo(result);
+        var copy = new TxFmTrial(runs, seed, 1, 3);
+        copy.block(3, false, TX_FLOATS + 16);
+        copy.events.writeTo(result);
         return result.toByteArray();
     }
 

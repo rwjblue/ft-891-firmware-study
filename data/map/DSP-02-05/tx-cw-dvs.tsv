@@ -20,7 +20,7 @@ address	size	kind	name	evidence	source	note
 0x11810f60		code	dsp_tx_eq_coeff_calc	cpu	tools/check_dsp_execution.py	Reads the signed level, frequency and width, then writes two four-float groups. Division and cosine operands checked before supplying results; neither helper runs in this EQ trial.
 0x118110b0		code	dsp_tx_eq_band_update	cpu	tools/check_dsp_execution.py	Compares three halfwords per band. A frequency-only change to zero closes the gate without rebuilding coefficients or clearing history.
 0x118111c4		code	dsp_tx_eq_init	cpu	tools/check_dsp_execution.py	Seeds three TX EQ records with 9999 and closed gates, updates from triplets starting at 0x5c, 0x5f and 0x62, then clears 16 history bytes per band.
-0x11812058		code	dsp_fm_tx_preemph_run	stock-binary	docs/dsp.md	FM TX pre-emphasis / splatter biquad filter and CTCSS subtone mixer (calls dsp_fm_tx_ctcss_gen) inside dsp_tx_baseband_run.
+0x11812058		code	dsp_fm_tx_preemph_run	cpu	tools/check_dsp_execution.py	Four floats in place at A4. Run one biquad, call dsp_fm_tx_ctcss_gen on that block, then run a second biquad even with the mixer disabled.
 0x118120cc		code	dsp_tx_mod_fm_run	stock-binary	docs/dsp.md	FM TX phase/frequency modulator NCO reading dsp_reg_fm_tx_dev (opcode 0x58) via dsp_nco_cos_step.
 0x1181226c		code	dsp_tx_mod_fm_init	cpu	tools/check_dsp_execution.py	Mode 6 initializer clears the auxiliary word, 16-bit deviation cache, gain, increment, pre-emphasis history and phase.
 0x118123e0		code	dsp_tx_mod_ssb_run	stock-binary	docs/dsp.md	SSB/CW-L/RTTY/DATA quadrature TX modulator using dsp_nco_cos_step, dsp_nco_sin_step, Hilbert biquads, and dsp_reg_tx_if_shift (0x59).
@@ -31,7 +31,7 @@ address	size	kind	name	evidence	source	note
 0x11814ae8		code	dsp_tx_mod_am_init	cpu	tools/check_dsp_execution.py	Mode 5 initializer clears the carrier phase and then two DC blocker words.
 0x11815b80		code	dsp_tx_mod_reset	cpu	tools/check_dsp_execution.py	Writes 1 to dsp_tx_mod_dirty and runs the SSB initializer with negative sideband sign, even with incoming A4 = 1.
 0x11815b94		code	dsp_tx_mod_run	cpu	tools/check_dsp_execution.py	0x51 selects setup and sample targets: SSB 0/1/4/9, CW 2/3/7/8, AM 5, FM 6. Runs setup for a changed code or nonzero dirty word. Sample routines return immediately in this dispatch check.
-0x11816014		code	dsp_fm_tx_ctcss_gen	stock-binary	docs/dsp.md	Generates FM TX CTCSS subtone via dsp_nco_cos_step from dsp_reg_fm_tx_ctcss (opcode 0x57).
+0x11816014		code	dsp_fm_tx_ctcss_gen	cpu	tools/check_dsp_execution.py	Check slot 0x57 against the cached selector. With the gate set, take four cosine steps and store each sum with 0.005 times the cosine, then 0.9 times that sum.
 0x11816400		code	dsp_tx_mod_cw_init	cpu	tools/check_dsp_execution.py	CW setup caches signed 0x59 as supplied, including zero. Computes the phase increment using 24000 minus ten times the shift.
 0x11816470		code	dsp_tx_mod_cw_run	cpu	tools/check_dsp_execution.py	Calls CW setup on a 0x59 cache miss. Writes 32 consecutive floats at incoming A4, each the cosine step result times binary32 0.03.
 0x11831a80	32	ram	dsp_cw_tx_env_state	cpu	tools/check_dsp_execution.py	Halfword lower index at +0. CW init and shape changes store float 1/N and halfword N at +4/+8 (attack) and +12/+16 (release). The division result is supplied.

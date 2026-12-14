@@ -56,7 +56,7 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 61)
+        self.assertEqual(len(seen), 62)
         self.assertIn("memory-helpers", probe.GROUP_OUTPUTS["core"])
         self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("apf-sample", probe.GROUP_OUTPUTS["rx"])
@@ -72,6 +72,7 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("nco-math", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-cw", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-am", probe.GROUP_OUTPUTS["tx"])
+        self.assertIn("tx-fm-subtone", probe.GROUP_OUTPUTS["tx"])
 
     def test_missing_output_fails_its_group(self):
         def incomplete_group(cmd, **kwargs):
@@ -93,6 +94,7 @@ class DspCommandTableTests(unittest.TestCase):
                 ("core", "rts-cosine"),
                 ("tx", "tx-cw"),
                 ("tx", "tx-am"),
+                ("tx", "tx-fm-subtone"),
                 ("io", "af-cut-init"),
                 ("rx", "ctcss"),
                 ("rx", "apf-sample"),
