@@ -158,6 +158,8 @@ public class C674xProbe extends GhidraScript {
                     }
                 }
             }
+            Files.write(Path.of(args[13]).resolveSibling("fft"), fftKernels(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[13]), ramps.toByteArray());
             Files.write(Path.of(args[6]), samples.toByteArray());
             Files.write(Path.of(args[5]), meters.toByteArray());
@@ -6854,6 +6856,90 @@ public class C674xProbe extends GhidraScript {
             for (var area : AF_WINDOWS) trial.events.writeBytes(trial.ram.inspectConcrete(toAddr(area[0]), area[1]));
             trial.events.writeTo(result);
         }
+        return result.toByteArray();
+    }
+
+    private static final int FFT_BUFFER = 0x118288a0, FFT_TEST_ROOTS = FFT_BUFFER + 0x400;
+
+    private BytesPcodeExecutorState fftState(int seed, int data, int n) {
+        // Reuse the SSB paged temporaries for the long transforms. RAM still starts empty.
+        var ram = ssbState(seed);
+        initAudioFloat(ram);
+        var guard = new byte[8 * n + 16];
+        for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | ((data - 8 + i) ^ seed));
+        ram.setVar(toAddr(data - 8), guard.length, false, guard);
+        ram.setInt(currentProgram.getRegister("A4").getAddress(), data);
+        return ram;
+    }
+
+    private byte[] fftCall(C6000PipelineCompiler.Result run, BytesPcodeExecutorState ram,
+            int data, int n, ByteArrayOutputStream result) throws Exception {
+        var cpu = new InputCpu(ram);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        var saved = currentProgram.getRegister("A10").getAddress();
+        int a10 = ram.inspectInt(saved);
+        for (int i = 0; !frame.isFinished() && i < 40000 * n; i++) cpu.step(frame, library);
+        // Both transform passes reuse B3. Check the actual branch, not a preserved link.
+        if (!frame.isBranch() || ram.inspectInt(cpu.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                ram.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP || ram.inspectInt(saved) != a10) {
+            throw new IllegalStateException("Bad FFT return or saved register");
+        }
+        cpu.events.writeTo(result);
+        result.writeBytes(ram.inspectConcrete(toAddr(data - 8), 8 * n + 16));
+        return ram.inspectConcrete(toAddr(data), 8 * n);
+    }
+
+    private void fftTransform(C6000PipelineCompiler.Result radix, C6000PipelineCompiler.Result reverse,
+            int seed, int n, boolean impulse, boolean changed, ByteArrayOutputStream result) throws Exception {
+        int data = n <= 8 ? FFT_BUFFER + 0x100 : FFT_BUFFER;
+        var ram = fftState(seed, data, n);
+        int table = n <= 8 ? FFT_TEST_ROOTS : n == 512 ? 0x1181e090 : 0x1181d090;
+        ram.setInt(currentProgram.getRegister("B4").getAddress(), table);
+        ram.setInt(currentProgram.getRegister("A6").getAddress(), n);
+        if (n <= 8) {
+            float r = (float)Math.sqrt(0.5);
+            float[] roots = {1, 0, 0, changed ? -0.5f : 1, r, r, -r, r};
+            for (int i = 0; i < n; i++) ram.setInt(toAddr(table + 4 * i), Float.floatToRawIntBits(roots[i]));
+        } else {
+            ram.setVar(toAddr(table), 4 * n, false, getBytes(toAddr(table), 4 * n));
+        }
+        for (int i = 0; i < 2 * n; i++) {
+            float x = ((37 * i + 11) % 211 - 105) / 128f;
+            if (impulse) x = i == 2 ? 1 : 0;
+            ram.setInt(toAddr(data + 4 * i), Float.floatToRawIntBits(x));
+        }
+        var bins = fftCall(radix, ram, data, n, result);
+        // The harness copies only the buffer into a separate call, not a caller schedule.
+        var pass = fftState(seed, data, n);
+        pass.setInt(currentProgram.getRegister("B4").getAddress(), n);
+        pass.setVar(toAddr(data), bins.length, false, bins);
+        fftCall(reverse, pass, data, n, result);
+    }
+
+    private byte[] fftKernels() throws Exception {
+        var radix = compileLeaf(0x11816200, 0x118162fc);
+        var reverse = compileLeaf(0x11816ac0, 0x11816b7c);
+        var clear = compileLeaf(0x11817040, 0x11817074);
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var ram = fftState(seed, FFT_BUFFER, 1024);
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), FFT_BUFFER + 0x100);
+            fftCall(clear, ram, FFT_BUFFER, 1024, result);
+            for (int n : new int[]{2, 4, 8}) fftTransform(radix, reverse, seed, n, false, false, result);
+            fftTransform(radix, reverse, seed, 8, true, false, result);
+            fftTransform(radix, reverse, seed, 8, false, true, result);
+        }
+        // Bit reversal alone must move both words, including non-numeric payloads.
+        var tags = fftState(0, FFT_BUFFER, 16);
+        tags.setInt(currentProgram.getRegister("B4").getAddress(), 16);
+        for (int i = 0; i < 16; i++) {
+            tags.setInt(toAddr(FFT_BUFFER + 8 * i), 0x7fc00000 + i);
+            tags.setInt(toAddr(FFT_BUFFER + 8 * i + 4), 0x80000000 + i);
+        }
+        fftCall(reverse, tags, FFT_BUFFER, 16, result);
+        fftTransform(radix, reverse, 0, 512, false, false, result);
+        fftTransform(radix, reverse, 0x5a5a5a5a, 1024, false, false, result);
         return result.toByteArray();
     }
 

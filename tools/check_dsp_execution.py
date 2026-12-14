@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, FIR steps, NCO math, gain math and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, FFT helpers, FIR steps, NCO math, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -23,6 +23,7 @@ from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient
 from tools.dsp_codec_model import check_codec
 from tools.dsp_dma_model import check_dma
 from tools.dsp_epwm_model import check_epwm, check_epwm_output, check_epwm_timebase
+from tools.dsp_fft_model import check_fft
 from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
@@ -478,6 +479,7 @@ GROUP_OUTPUTS = {
         "meters",
         "spi",
         "ramps",
+        "fft",
     ),
     "rx": (
         "rx-frames",
@@ -610,6 +612,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         startup = work / "startup"
         blocks = work / "blocks"
         ramps = work / "ramps"
+        fft = work / "fft"
         switches = work / "switches"
         filters = work / "filters"
         fir_steps = work / "fir-steps"
@@ -791,6 +794,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 startup,
                 blocks,
                 ramps,
+                fft,
                 switches,
                 filters,
                 fir_steps,
@@ -863,6 +867,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_meters(meters.read_bytes())
             check_spi(spi.read_bytes(), full=full_spi)
             check_waves(ramps.read_bytes(), curve)
+            check_fft(fft.read_bytes(), decoded)
 
         if "rx" in selected:
             check_rx_frames(rx_frames.read_bytes())
@@ -1045,6 +1050,10 @@ def main():
     if "core" in selected:
         print(
             "DSP 02-05 0x1180c240: CW setup, stable ramps and shape changes match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11816200/0x11816ac0/0x11817040: 12 radix-2 passes, 13 permutations "
+            "and 2 buffer clears match (isolated calls, including 512 and 1024 points)"
         )
     if "io" in selected:
         print(

@@ -1,4 +1,6 @@
 address	size	kind	name	evidence	source	note
+0x1181d090	4096	data	dsp_fft_twiddles_1024	cpu	tools/check_dsp_execution.py	All 512 cosine/sine pairs read in the isolated 1024-point pass. Table order reverses nine index bits.
+0x1181e090	2048	data	dsp_fft_twiddles_512	cpu	tools/check_dsp_execution.py	All 256 cosine/sine pairs read in the isolated 512-point pass. Table order reverses eight index bits.
 0x1181e958	8	data	dsp_ctcss_detect_thresh_const	stock-binary	docs/dsp.md	Float CTCSS detector threshold constant block read by dsp_ctcss_detect.
 0x1181e960	104	data	dsp_ctcss_tone_bin_table	stock-binary	docs/dsp.md	52-entry uint16 CTCSS FFT bin lookup table indexed by dsp_ctcss_detect.
 0x1181e9c8	64	data	dsp_dnr_alpha_table	stock-binary	docs/dsp.md	16-entry float DNR spectral smoothing table indexed by dsp_dnr_update.
