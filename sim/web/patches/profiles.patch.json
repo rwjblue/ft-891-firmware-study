@@ -1,11 +1,14 @@
 {
   "id": "profiles",
   "name": "FT-891 Operating Profiles / Mode Presets ([F]+[QMB])",
-  "version": "0.2",
-  "note": "Adds 4 on-radio user-recordable operating profiles (P1:SSB, P2:CW, P3:FT8, P4:USR) for MAIN 01-10. Press [F]+[QMB] to open a Page 4 profile bar, turn MULTI to select P1..P4, short-tap MULTI to load, long-hold MULTI (~1 s) to save current settings, or tap [F]/[QMB] to cancel. Snapshots and restores the 200-byte numbered menu block (excluding 14 protected global/calibration/CAT/memory-group bytes), active operating mode (via vfo_set_operating_mode), MEQ/PROC/MONI, VOX/KEYER, monitor levels, CW pitch/speed, speech processor level, and TX meter choice in 848 B of unused SPI FRAM (0x5810..0x5b5f). Version 2 uses a full-slot CRC and rejects legacy slots. Requires patches/key-bus v0.3; stacks cleanly with menu-favorites, softkey-pages, idle-multi, dual-tx-meter, band-filters, and voltmeter. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "version": "0.2.0",
+  "note": "Adds 4 on-radio user-recordable operating profiles (P1:SSB, P2:CW, P3:FT8, P4:USR) for MAIN 01-10. Press [F]+[QMB] to open a Page 4 profile bar, turn MULTI to select P1..P4, short-tap MULTI to load, long-hold MULTI (~1 s) to save current settings, or tap [F]/[QMB] to cancel. Snapshots and restores the 200-byte numbered menu block (excluding 14 protected global/calibration/CAT/memory-group bytes), active operating mode (via vfo_set_operating_mode), MEQ/PROC/MONI, VOX/KEYER, monitor levels, CW pitch/speed, speech processor level, and TX meter choice in 848 B of unused SPI FRAM (0x5810..0x5b5f). Version 2 uses a full-slot CRC and rejects legacy slots. Requires patches/key-bus; stacks cleanly with menu-favorites, softkey-pages, idle-multi, dual-tx-meter, band-filters, and voltmeter.",
   "requires": [
     "key-bus"
   ],
+  "testing": {
+    "status": "cpu"
+  },
   "allocations": {
     "main_ram": [
       {

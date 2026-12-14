@@ -1,11 +1,15 @@
 {
   "id": "idle-multi",
   "name": "FT-891 Two-Dial Idle & Shifted MULTI Knob",
-  "version": "0.2",
-  "note": "Adds two on-radio customizable MULTI knob dials for MAIN 01-10: Dial 1 fires only when plain MULTI would otherwise be a stock no-op (non-adjustable focused soft key), and Dial 2 ([F] + turn MULTI) is available on the RX operating screen. Both dials support any adjustable F-LIST item or editable Menu item (e.g., 16-01 HF SSB PWR) with a live operating-screen toast. Stacks cleanly with patches/key-bus and patches/menu-favorites. Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "version": "0.2.0",
+  "note": "Adds two on-radio customizable MULTI knob dials for MAIN 01-10: Dial 1 fires only when plain MULTI would otherwise be a stock no-op (non-adjustable focused soft key), and Dial 2 ([F] + turn MULTI) is available on the RX operating screen. Both dials support any adjustable F-LIST item or editable Menu item (e.g., 16-01 HF SSB PWR) with a live operating-screen toast. Stacks cleanly with patches/key-bus and patches/menu-favorites.",
   "requires": [
     "key-bus"
   ],
+  "testing": {
+    "status": "issue",
+    "note": "F + turn beeped and dismissed preview; plain MULTI had no visible WDH response (#70)."
+  },
   "allocations": {
     "main_ram": [
       {

@@ -502,9 +502,9 @@ export function patchTargetsBoard(patch, board) {
 
 // Pin the entire bundled document, not just the slot offsets. A plausible slot
 // table without the three working hooks is not a build-version template.
-const BUILD_VERSION_SHA256 = "4faf7900b8a1c47c987f69fb5ea8d62f0ddc493a50fc596bb7faa435acdc1201";
+const BUILD_VERSION_SHA256 = "0d14c9f806d46c51b5d40edf3fdb2d8364d41dbca2da983a8c9cfda589f4b912";
 
-const PANEL_RELAY_SHA256 = "0494f2401e327fd75b14ab87aa080be7c3f3499f42e469434efc84c8049e611e";
+const PANEL_RELAY_SHA256 = "b9612d3b629cb39d1bbbfa50f563351b2be7550e0ea6e61774e485d2a3885ea8";
 const PANEL_RELAY_SOURCE = "https://github.com/rwjblue/ft-891-patches/tree/6181e39bb35fe8e1921e1c1263e499fb6c731498/patches/panel-relay";
 
 const automaticPins = new Map([["build-version", BUILD_VERSION_SHA256], ["panel-relay", PANEL_RELAY_SHA256]]);

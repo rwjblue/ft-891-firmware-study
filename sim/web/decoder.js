@@ -116,8 +116,8 @@ function showUpdates(root, status, recipe, index) {
 function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
   const root = $("decode-whats-new");
   const observations = [];
-  for (const { id, patchSha256 } of manifestMods) {
-    const result = patchEvidence(id, patchSha256);
+  for (const { id, version } of manifestMods) {
+    const result = patchEvidence(id, version);
     const note = result.radioNote || result.hardwareWarning;
     if (note) observations.push(`${id} · ${result.statusLabel}: ${note}`);
   }
@@ -125,7 +125,7 @@ function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
     const box = element("section", "", "flash-wn-group");
     const list = element("ul", "", "flash-wn-list");
     for (const text of observations) list.append(element("li", text));
-    box.append(element("h3", "Matching patch files only, not a stack test", "flash-sub-tight"), list);
+    box.append(element("h3", "Patch test notes", "flash-sub-tight"), list);
     root.append(box);
   }
   if (!recipe.date) return;

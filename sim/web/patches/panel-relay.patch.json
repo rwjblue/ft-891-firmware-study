@@ -1,8 +1,11 @@
 {
   "id": "panel-relay",
   "name": "FT-891 Buffered PANEL Update Relay (experimental MAIN only)",
-  "version": "0.1",
+  "version": "0.1.0",
   "note": "Opt-in MAIN 01-10 relay experiment. Two bounded queues; 516 bytes of stack only in update mode. No PANEL changes. Simulator evidence only, not approval to write PANEL.",
+  "testing": {
+    "status": "cpu"
+  },
   "allocations": {
     "main_ram": [],
     "fram": [],

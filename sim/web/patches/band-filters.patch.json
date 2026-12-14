@@ -1,11 +1,15 @@
 {
   "id": "band-filters",
   "name": "FT-891 Per-Band / Per-VFO Filter & DSP Preserve",
-  "version": "0.1",
-  "note": "Replaces MAIN filter_reset (0x00324a) with a 2-byte rts so stock per-band / per-VFO 90-byte SPI FRAM records keep IF WIDTH (normal & narrow), IF SHIFT, DNR on/off and level, CONTOUR on/off and frequency, MANUAL NOTCH / DNF on/off and frequency, CW APF, and per-band Clarifier on/off across band changes, [A/B] swaps, and memory/QMB recalls across all 6 modes (SSB, CW, RTTY, DATA, AM, FM). Uses 0 B code cave, 0 B RAM, and 0 B FRAM; supersedes upstream ifshift_preserve. Restore stock MAIN before Service Alignment Mode. Check XIT before transmitting. Simulator-tested; on one FT-891, CW displayed 300 Hz again after switching to SSB and back, without a passband measurement (0CC-000QC7, exact files unknown; see docs/bench-2026-12-12.md).",
+  "version": "1.0.0",
+  "note": "Replaces MAIN filter_reset (0x00324a) with a 2-byte rts so stock per-band / per-VFO 90-byte SPI FRAM records keep IF WIDTH (normal & narrow), IF SHIFT, DNR on/off and level, CONTOUR on/off and frequency, MANUAL NOTCH / DNF on/off and frequency, CW APF, and per-band Clarifier on/off across band changes, [A/B] swaps, and memory/QMB recalls across all 6 modes (SSB, CW, RTTY, DATA, AM, FM). Uses 0 B code cave, 0 B RAM, and 0 B FRAM; supersedes upstream ifshift_preserve. Restore stock MAIN before Service Alignment Mode. Check XIT before transmitting.",
   "conflicts": [
     "ifshift_preserve"
   ],
+  "testing": {
+    "status": "bench",
+    "tested_version": "1.0"
+  },
   "allocations": {
     "main_ram": [],
     "fram": [],

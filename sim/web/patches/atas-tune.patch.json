@@ -1,11 +1,14 @@
 {
   "id": "atas-tune",
   "name": "FT-891 Smart ATAS-120A Tuning (Configurable SWR Target & 40m Soft-Landing)",
-  "version": "0.2",
-  "note": "Fixes ATAS-120A 40 m overshoot and 2-minute runaway cycles: widens coarse capture to < 2.8:1 (catching sharp 40 m nulls and marginal ~2.2:1 mobile ground planes), brakes immediately on capture, crawls in band-aware pulsed micro-steps (20 ms on < 10 MHz / 40 ms on 30 m-6 m) with 80 ms coast+ADC settle and 1-tap reverse step-back, and lets the operator cycle a persisted SWR stop target ([F]+[V/M]: 1.5 / 1.8 / 2.0 / MIN / 1.3:1) with a live 1.5 s banner. Requires a valid settled match before saving (MIN: within 0.1 of best and at most 2.3:1). Leaves stock overcurrent safety (atas_overcurrent_check), 10 W TX cap, State 8 cooldown, and manual UP/DOWN (States 9-15) completely untouched. Requires key-bus; uses 10 B RAM (0xFF9036..0xFF903F) and 2 B FRAM (0x5B60..0x5B61). Simulator-tested; NOT yet bench-tested on a physical FT-891.",
+  "version": "0.2.0",
+  "note": "Fixes ATAS-120A 40 m overshoot and 2-minute runaway cycles: widens coarse capture to < 2.8:1 (catching sharp 40 m nulls and marginal ~2.2:1 mobile ground planes), brakes immediately on capture, crawls in band-aware pulsed micro-steps (20 ms on < 10 MHz / 40 ms on 30 m-6 m) with 80 ms coast+ADC settle and 1-tap reverse step-back, and lets the operator cycle a persisted SWR stop target ([F]+[V/M]: 1.5 / 1.8 / 2.0 / MIN / 1.3:1) with a live 1.5 s banner. Requires a valid settled match before saving (MIN: within 0.1 of best and at most 2.3:1). Leaves stock overcurrent safety (atas_overcurrent_check), 10 W TX cap, State 8 cooldown, and manual UP/DOWN (States 9-15) completely untouched. Requires key-bus; uses 10 B RAM (0xFF9036..0xFF903F) and 2 B FRAM (0x5B60..0x5B61).",
   "requires": [
     "key-bus"
   ],
+  "testing": {
+    "status": "cpu"
+  },
   "allocations": {
     "main_ram": [
       {

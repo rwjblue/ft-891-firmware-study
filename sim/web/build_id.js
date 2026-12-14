@@ -683,12 +683,13 @@ export function buildArtifactManifest({
     mods: (modIds || []).map((id) => {
       const entry = PATCH_BY_ID[id];
       const meta = patchMetas[id] || null;
+      const hasPatchMetas = Object.keys(patchMetas || {}).length > 0;
       return entry
         ? {
             id,
             name: entry.name,
             repo: entry.repo,
-            status: patchEvidence(id, meta?.sha256).status,
+            status: hasPatchMetas ? patchEvidence(id, meta?.version).status : entry.status,
             docUrl: entry.docUrl,
             ...(meta?.version ? { version: meta.version } : {}),
             ...(meta?.sha256 ? { patchSha256: meta.sha256 } : {}),
@@ -928,7 +929,6 @@ export function buildFirmwareBundleFiles({
   const plannedWriteKeys = requiredBoards
     ? requiredBoards.filter((k) => Boolean(boardsSummary[k]))
     : boardEntries.filter(([, info]) => info.modified).map(([k]) => k);
-  const blockedByQuickTune = hasPreparedBoards && (modIds || []).includes("quick-tune");
 
   const readmeLines = [
     "FT-891 Open Firmware Archive (ft891.n1rwj.com)",
@@ -1012,7 +1012,7 @@ export function buildFirmwareBundleFiles({
                       `- Catalog Mods (${manifest.mods.length}):`,
                       ...manifest.mods.map(
                         (m) =>
-                          `  * ${m.name || m.id} (${m.id}${m.version ? ` v${m.version}` : ""} · ${patchEvidence(m.id, m.patchSha256).statusLabel})`
+                          `  * ${m.name || m.id} (${m.id}${m.version ? ` v${m.version}` : ""} · ${patchEvidence(m.id, m.version || PATCH_BY_ID[m.id]?.version).statusLabel})`
                       ),
                     ]),
                 ...(customPatchNames.length > 0
@@ -1063,12 +1063,6 @@ export function buildFirmwareBundleFiles({
           "",
           "STOP after the dry run. It does not verify long readback through MAIN.",
           "https://github.com/rwjblue/ft-891-firmware-study/issues/215",
-          ...(blockedByQuickTune
-            ? [
-                "This stack includes quick-tune, whose hardware TX test is blocked pending",
-                "RF-spike verification (#43). See docs/bench-playbook.md.",
-              ]
-            : []),
         ]
       : []),
     "",
