@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseArgs } from "node:util";
 import { columns, decodeUtf8 } from "./firmware-map.ts";
+import { quoted } from "./map-source.ts";
 import { unicode16Boundaries } from "./unicode16.ts";
 
 const source = resolve(import.meta.dirname, "../data/h8sx1653/registers.tsv");
@@ -169,38 +169,96 @@ export function boardTsv(): string {
 }
 
 const program = "node tools/h8sx1653-registers.ts";
-const usage = `usage: ${program} [-h] {extract,generate} ...`;
-const extractUsage = `usage: ${program} extract [-h] text`;
-const generateUsage = `usage: ${program} generate [-h]`;
+type Action = "extract" | "generate";
+
+function usage(action?: Action): string {
+  if (!action) return `usage: ${program} [-h] {extract,generate} ...`;
+  return `usage: ${program} ${action} [-h]${action === "extract" ? " text" : ""}`;
+}
+
+function invalid(message: string, action?: Action): void {
+  const command = action ? `${program} ${action}` : program;
+  console.error(`${usage(action)}\n${command}: error: ${message}`);
+  process.exitCode = 2;
+}
+
+function help(action?: Action, value?: string): void {
+  if (value !== undefined) return invalid(`argument -h/--help: ignored explicit argument ${quoted(value)}`, action);
+  console.log(usage(action));
+  if (!action) {
+    console.log(`
+Extract H8SX/1653 register facts and generate both boards' I/O maps.
+
+positional arguments:
+  {extract,generate}
+    extract           print the source TSV from local manual text
+    generate          regenerate both board tables from the source TSV
+
+options:
+  -h, --help          show this help message and exit`);
+  } else {
+    if (action === "extract") console.log("\npositional arguments:\n  text");
+    console.log("\noptions:\n  -h, --help  show this help message and exit");
+  }
+}
 
 function main(args: string[]): void {
-  const { values, positionals: [action, ...paths] } = parseArgs({
-    args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } },
-  });
-  if (values.help && args[0].startsWith("-")) {
-    console.log(`${usage}
+  let action: Action | undefined;
+  let textIndex = -1;
+  let literal = false;
+  const extra: string[] = [];
+  for (const [i, arg] of args.entries()) {
+    if (!literal && arg === "--") {
+      literal = true;
+      // Only a positional argument can consume the separator, including one just after text.
+      if (action === "generate" || (textIndex >= 0 && i !== textIndex + 1)) extra.push(arg);
+      continue;
+    }
+    if (!literal && arg.startsWith("-") && arg !== "-") {
+      const [name, value] = arg.split(/=(.*)/s);
+      if (name.startsWith("--") && "--help".startsWith(name)) return help(action, value);
+      if (arg.startsWith("-h")) {
+        const suffix = arg.replace(/^-h+/, "");
+        if (suffix.startsWith("-")) return help(action, suffix);
+        return help(action, suffix.startsWith("=") ? value : undefined);
+      }
+      if (name === "-") return invalid(`ambiguous option: ${arg} could match -h, --help`, action);
+      // argparse treats negative-number prefixes and names containing a space as paths.
+      if (!arg.includes(" ") && !/^-\.?\p{Nd}/u.test(unicode16Boundaries(arg))) {
+        extra.push(arg);
+        continue;
+      }
+    }
+    if (!action) {
+      if (arg !== "extract" && arg !== "generate") {
+        return invalid(`argument action: invalid choice: ${quoted(arg)} (choose from 'extract', 'generate')`);
+      }
+      action = arg;
+      literal = false; // The subcommand parses its own options, even after a leading --.
+    } else if (action === "extract" && textIndex < 0) {
+      textIndex = i;
+    } else {
+      extra.push(arg);
+    }
+  }
+  if (!action) return invalid("the following arguments are required: action");
+  if (action === "extract" && textIndex < 0) return invalid("the following arguments are required: text", action);
+  if (extra.length) return invalid(`unrecognized arguments: ${extra.join(" ")}`);
 
-  extract text  print the source TSV from local manual text
-  generate      regenerate both board tables from the source TSV
-  -h, --help    show this help message and exit`);
-  } else if (values.help && (action === "extract" || action === "generate")) {
-    console.log(action === "extract" ? extractUsage : generateUsage);
-    console.log("\n  -h, --help    show this help message and exit");
-  } else if (action === "extract" && paths.length === 1) {
-    const text = decodeUtf8(readFileSync(paths[0]));
+  if (action === "extract") {
+    // Like Path, drop empty and '.' components without resolving '..' across symlinks.
+    const file = args[textIndex];
+    const parts = file.split("/").filter(part => part && part !== ".");
+    const path = (file.startsWith("/") ? "/" : "") + parts.join("/");
+    const text = decodeUtf8(readFileSync(path || "."));
     process.stdout.write(registerTsv(extract(text)));
-  } else if (action === "generate" && args.length === 1) {
+  } else {
     const tsv = boardTsv();
     for (const board of ["MAIN-01-10", "PANEL-01-01"]) {
       const dir = resolve(import.meta.dirname, "../data/map", board);
       if (!existsSync(dir)) mkdirSync(dir);
       writeFileSync(resolve(dir, "registers.tsv"), tsv);
     }
-  } else {
-    if (action === "extract") console.error(`${extractUsage}\nregister tables: expected one text path`);
-    else if (action === "generate") console.error(`${generateUsage}\nregister tables: unexpected arguments`);
-    else console.error(`${usage}\nregister tables: expected extract or generate`);
-    process.exitCode = 2;
   }
 }
 
@@ -208,9 +266,7 @@ if (import.meta.main) {
   try {
     main(process.argv.slice(2));
   } catch (error) {
-    const badArgs = error instanceof Error && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS_");
-    if (badArgs) console.error(usage);
     console.error(`register tables: ${error instanceof Error ? error.message : error}`);
-    process.exitCode = badArgs ? 2 : 1;
+    process.exitCode = 1;
   }
 }
