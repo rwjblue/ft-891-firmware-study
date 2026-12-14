@@ -245,6 +245,8 @@ public class C674xProbe extends GhidraScript {
                 executeFilters(passband, delayReset, biquadReset, afReset, restore, seed, filters);
             }
             Files.write(Path.of(args[15]), filters.toByteArray());
+            Files.write(Path.of(args[15]).resolveSibling("fir-steps"), firSteps(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var cascade = compileCascade();
             var outputs = new ByteArrayOutputStream();
             for (int seed : new int[]{0, 0x5a5a5a5a}) executeCascade(cascade, restore, seed, outputs);
@@ -4011,6 +4013,149 @@ public class C674xProbe extends GhidraScript {
         for (int offset = 0; offset < size; offset += 4) {
             state.setInt(toAddr(at + offset), memory.getInt(toAddr(source + offset)));
         }
+    }
+
+    private static final int FIR_STEP = 0x11814b50, FIR_MOD = 0x11814c10, FIR_LINK = 0x11814c32, REMI = 0x11816a00;
+    private static final int FIR_DESC = 0x11830000, FIR_LINE = 0x11830200, FIR_TAPS = 0x11830400;
+
+    private class FirTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final int seed;
+
+        FirTrial(int seed) {
+            this(seed, initialState(seed, new AddressSet()));
+        }
+
+        FirTrial(int seed, BytesPcodeExecutorState ram) {
+            super(ram);
+            this.seed = seed;
+            this.ram = ram;
+            initAudioFloat(ram);
+            ram.setInt(reg("A10"), seed ^ 1);
+            ram.setInt(reg("B10"), seed ^ 2);
+            for (int a = SP - 8; a <= SP + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+        }
+
+        Address reg(String name) {
+            return currentProgram.getRegister(name).getAddress();
+        }
+
+        void boundary(int pc, String... registers) {
+            for (int i = 0; i < 4; i++) events.write(pc >>> (8 * i));
+            events.write(0);
+            for (String name : registers) events.writeBytes(ram.inspectConcrete(reg(name), 4));
+        }
+
+        void call(C6000PipelineCompiler.Result run, int entry, int a, int b, ByteArrayOutputStream result)
+                throws Exception {
+            ram.setInt(reg("B3"), RETURN);
+            ram.setInt(reg("A4"), a);
+            ram.setInt(reg("B4"), b);
+            events.reset();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int idle = 0;
+            boolean called = false, resumed = false;
+            for (int i = 0; !frame.isFinished() && i < 120000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == entry) {
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                } else if (pc == REMI) {
+                    if (entry != FIR_MOD || called || idle != 5 || ram.inspectInt(reg("A8")) != RETURN) {
+                        throw new IllegalStateException("Unexpected FIR remainder call");
+                    }
+                    called = true;
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                } else if (pc == FIR_LINK) {
+                    // Five idle cycles have the same label as the actual continuation.
+                    if (!called) idle++;
+                    else {
+                        resumed = true;
+                        boundary(pc, "B3", "B15", "A4");
+                    }
+                } else if (pc >= SQRT && pc < REMI) {
+                    throw new IllegalStateException("Past FIR return");
+                }
+                step(frame, library);
+            }
+            if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                    resumed != (entry == FIR_MOD) || ram.inspectInt(reg("A10")) != (seed ^ 1) ||
+                    ram.inspectInt(reg("B10")) != (seed ^ 2)) {
+                throw new IllegalStateException("Bad FIR or remainder return");
+            }
+            boundary(RETURN, "B3", "B15", "A4");
+            events.writeTo(result);
+            result.writeBytes(ram.inspectConcrete(toAddr(SP - 8), 16));
+        }
+
+        void guard(int address, int count) {
+            int end = address + 4 * count;
+            ram.setInt(toAddr(address - 4), seed ^ (address - 4));
+            ram.setInt(toAddr(end), seed ^ end);
+        }
+
+        void series(C6000PipelineCompiler.Result run, int entry, int index, float[] delay, float[] taps,
+                float[] samples, ByteArrayOutputStream result) throws Exception {
+            int table = FIR_TAPS, count = taps.length;
+            if (count == 0) {
+                // The two private .cinit records have different tap-to-delay ratios.
+                table = entry == FIR_STEP ? 0x11831150 : 0x1182c350;
+                count = entry == FIR_STEP ? 36 : 91;
+                loadCoefficients(ram, table, 4 * count, entry == FIR_STEP ? 0x11819dd0 : 0x11818678);
+            }
+            guard(FIR_DESC, 4);
+            guard(FIR_LINE, delay.length);
+            guard(table, count);
+            ram.setInt(toAddr(FIR_DESC), FIR_LINE);
+            ram.setInt(toAddr(FIR_DESC + 4), table);
+            ram.setInt(toAddr(FIR_DESC + 8), delay.length);
+            ram.setInt(toAddr(FIR_DESC + 12), index);
+            for (int i = 0; i < delay.length; i++) ram.setInt(toAddr(FIR_LINE + 4 * i), Float.floatToRawIntBits(delay[i]));
+            for (int i = 0; i < taps.length; i++) ram.setInt(toAddr(table + 4 * i), Float.floatToRawIntBits(taps[i]));
+            for (float sample : samples) {
+                // Keep the actual descriptor and line across drained invocations.
+                call(run, entry, FIR_DESC, Float.floatToRawIntBits(sample), result);
+                result.writeBytes(ram.inspectConcrete(toAddr(FIR_DESC - 4), 24));
+                result.writeBytes(ram.inspectConcrete(toAddr(FIR_LINE - 4), 4 * delay.length + 8));
+                result.writeBytes(ram.inspectConcrete(toAddr(table - 4), 4 * count + 8));
+            }
+        }
+    }
+
+    private byte[] firSteps() throws Exception {
+        var step = compileRoutine(FIR_STEP, FIR_MOD, false);
+        var helper = new AddressSet(toAddr(REMI), toAddr(0x11816abb));
+        var remainder = compileRoutine(REMI, helper);
+        var body = helper.union(new AddressSet(toAddr(FIR_MOD), toAddr(0x11814cbb)));
+        // Decode lookahead includes the next function, not part of the executed window.
+        var decoded = body.union(new AddressSet(toAddr(0x11814cbc), toAddr(SQRT + 7)));
+        var linked = compileRoutine(FIR_MOD, body, decoded);
+        var result = new ByteArrayOutputStream();
+        int[][] controls = {{17, 5}, {-17, 5}, {17, -5}, {-17, -5}, {-2, 5}, {0, -5}, {-15, 5},
+            {Integer.MAX_VALUE, -91}, {Integer.MIN_VALUE, 91}};
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int[] pair : controls) new FirTrial(seed).call(remainder, REMI, pair[0], pair[1], result);
+            for (int entry : new int[]{FIR_STEP, FIR_MOD}) {
+                boolean mod = entry == FIR_MOD;
+                var run = mod ? linked : step;
+                float[] taps = mod ? new float[]{2, -3, 5, -7, 11} : new float[]{2, -3, 5};
+                new FirTrial(seed).series(run, entry, 3, new float[5], taps, new float[]{1, 0, 0, 0, 0, 0}, result);
+                new FirTrial(seed).series(run, entry, 2, new float[]{3, -2, 5, -8, 13}, taps,
+                    new float[]{-1, 4, 2, .5f, -5}, result);
+                float x = Math.nextUp(1f);
+                float[] rounding = mod ? new float[]{1, 1, x, 1, 1} : new float[]{1, x, 1};
+                new FirTrial(seed).series(run, entry, 2, new float[]{x, 0, 0, -Math.nextUp(x), 0}, rounding,
+                    new float[]{0}, result);
+                Arrays.fill(rounding, 1);
+                new FirTrial(seed).series(run, entry, 2, new float[]{0x1p-24f, 0, 0, 1, 0}, rounding,
+                    new float[]{-1}, result);
+                float[] delay = new float[mod ? 91 : 71];
+                for (int i = 0; i < delay.length; i++) delay[i] = (i - 33) / 64f;
+                new FirTrial(seed).series(run, entry, delay.length - 2, delay, new float[0],
+                    new float[]{-.75f, .125f, 1, -1.5f}, result);
+            }
+        }
+        return result.toByteArray();
     }
 
     private void executeLiveBand(C6000PipelineCompiler.Result init, C6000PipelineCompiler.Result rings,

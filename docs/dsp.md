@@ -5,7 +5,7 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
 ## Boot, C runtime and main loop (`data/map/DSP-02-05/runtime.tsv`)
 
 - **Entry & C runtime:** The TI boot-table entry point `dsp_entry_c_int00` (`0x11816f00`) initializes the stack pointer `B15` (`0x11835d20` after 8-byte alignment), the constant near-data pointer **`B14` (`dsp_near_data_base`, `0x11835d28`)**, and floating-point control registers `FADCR`/`FMCR = 0`. It then calls `dsp_auto_init` (`0x118164e0`) to unpack `.cinit` records from `dsp_boot_sec5` (`0x11817400`), invokes `dsp_args_main` (`0x11817100`) → **`dsp_main` (`0x11815000`)**, and falls back to `dsp_exit` (`0x118165c0`).
-- **Compiler & DSP helpers:** The DSP 02-05 `cpkt.3` call index has five routines with at least ten distinct callers (counts are static, not runtime call frequencies): TI CGT `-ms` out-of-line prolog/epilog helpers `c6xabi_push_rts` (`0x11817380`, 45 callers via `CALLP ..., A3`, returns via `B.S2 A3`) and `c6xabi_pop_rts` (`0x11817360`, 44 callers / 44 sites), the shared 2nd-order floating-point biquad kernel `dsp_biquad_iir_section` (`0x11811aa8`, 25 callers / 139 sites), `dsp_memset` (`0x11816780`, 14 callers / 18 sites), and `c6xabi_divf` (`0x11816fe0`, 12 callers / 26 sites) alongside `c6xabi_fixfi` (`0x11816e00`), `c6xabi_modff` (`0x11816f80`), `dsp_memcpy` (`0x11816c20`), and the circular-buffer FIR helpers `dsp_fir_init` (`0x11814b20`) and `dsp_fir_step` (`0x11814b50`).
+- **Compiler & DSP helpers:** The DSP 02-05 `cpkt.3` call index has five routines with at least ten distinct callers (counts are static, not runtime call frequencies): TI CGT `-ms` out-of-line prolog/epilog helpers `c6xabi_push_rts` (`0x11817380`, 45 callers via `CALLP ..., A3`, returns via `B.S2 A3`) and `c6xabi_pop_rts` (`0x11817360`, 44 callers / 44 sites), the shared 2nd-order floating-point biquad kernel `dsp_biquad_iir_section` (`0x11811aa8`, 25 callers / 139 sites), `dsp_memset` (`0x11816780`, 14 callers / 18 sites), and `c6xabi_divf` (`0x11816fe0`, 12 callers / 26 sites) alongside `c6xabi_fixfi` (`0x11816e00`), `c6xabi_modff` (`0x11816f80`), `dsp_memcpy` (`0x11816c20`), and the circular-buffer FIR initializer `dsp_fir_init` (`0x11814b20`) and [two FIR steps](#executing-the-shared-fir-steps).
 - **Linear addressing & constant `DP`:** Zero instructions in `DSP-02-05` write `AMR` (keeping hardware reset `AMR = 0`, linear addressing across `A4..A7`/`B4..B7`), and `dsp_entry_c_int00` is the sole initialization of `B14 = 0x11835d28`.
 - **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP ([`dsp_intc_init`](#executing-uart0-startup-and-int6-routing) `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the [CS4270 audio codec](#executing-the-cs4270-startup-writes) (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules (`dsp_audio_pipeline_init` `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
   1. `dsp_uart0_cmd_task` (`0x1180eb20`) — MAIN ↔ DSP UART0 command/poll parser and async notification sender.
@@ -945,7 +945,8 @@ pointer, coefficient pointer, tap count and index zero.
 
 The first six descriptors share just two lines. Init finishes by clearing
 the halfwords at offsets 2844 and 2846. The seven [table addresses](../data/map/DSP-02-05/ram-cinit.tsv)
-are passed as pointers. No table contents are supplied or read.
+are passed as pointers. No table contents are supplied or read during setup.
+The [isolated FIR step](#executing-the-shared-fir-steps) uses table 6 separately.
 
 **First cache.** Update reads the command before the cache; process reads
 the cache first. On a miss both reread the command and store it at `+0`.
@@ -1131,7 +1132,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      6. **Contour** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, coeff `dsp_apf_coeff_calc` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
      8. **RX High-Cut & Low-Cut** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).
-     9. **Output FIR/biquad stages & DVS audio tap** (two 71-tap FIR filters via `dsp_fir_step` `0x11814b50`, five output biquad sections, and DVS voice-memory hook `dsp_dvs_rx_run` `0x1180ae68`).
+     9. **Output FIR/biquad stages & DVS audio tap** ([stride-two FIR step](#executing-the-shared-fir-steps) `dsp_fir_step` `0x11814b50`, five output biquad sections, and DVS voice-memory hook `dsp_dvs_rx_run` `0x1180ae68`).
 
 ## TX audio chain, CW keying, and DVS EMIFA NOR voice memory (`tx-cw-dvs.tsv`)
 
@@ -1438,7 +1439,7 @@ survive unchanged, although both adjacent regions are cleared:
 3. Resampler reset (`0x1181180c`) clears the preceding 144 bytes. It
    calls `dsp_fir_init` twice. Each call clears 71 words and writes a
    four-word descriptor: delay pointer, shared coefficient pointer
-   `0x11831150`, 71 taps and index zero. The caller clears both lines
+   `0x11831150`, delay length 71 and index zero. The caller clears both lines
    **again**, then the 288-byte staging ring at `0x11831440..0x1183155f`,
    its indices and the two DC blocker words at `0x11832228`. Finally
    `dsp_af_stage_buf_clear` (`0x11813140`) clears all 128 history bytes in ascending order.
@@ -1448,6 +1449,49 @@ After the resampler's final call, the probe checks the link and five idle
 cycles, then runs the stock register restore separately. The temporary
 loop at the restore entry never executes. These checks cover setup and
 reset writes, not filter response, a continuous ISR or radio timing.
+
+### Executing the shared FIR steps
+
+**The 71-word AF delay line takes 36 products, not 71.** In the DSP 02-05
+`cpu` checks, `dsp_fir_step` skips alternate delay words. `dsp_fir_step_mod`
+uses every word. Both take a descriptor pointer in A4 and a binary32 sample
+in B4, then return the binary32 sum in A4. The [probe](../tests/ghidra/C674xProbe.java)
+runs the stock packet schedules from each entry through return.
+
+The descriptor holds the delay pointer, coefficient pointer, delay length
+`N` and next write index `i`, in that order. Both steps store `i + 1`
+**before** storing the sample at the old `i`. They reread the length and
+incremented index. Let `j` be the next index after wrapping. Starting at
+`j` (oldest), the two loops together visit these slots:
+
+| Entry | How `j` is stored | Delay slot for coefficient `k` | Private table trial |
+| --- | --- | --- | --- |
+| `dsp_fir_step` (`0x11814b50`) | Second store only at wrap, setting zero | `(j + 2k) mod N` | 71 words, 36 coefficients at `0x11831150` |
+| `dsp_fir_step_mod` (`0x11814c10`) | Always store the remainder, even when unchanged | `(j + k) mod N` | 91 words, 91 coefficients at `0x1182c350` |
+
+For example, with five words and `j = 4`, the stride-two order is **4, 1, 3**,
+not 4, 0, 2. Both steps end with the new sample. On crossing the end of
+the line they reload both pointers but continue the coefficient sequence
+and running sum. A zero `j` needs only the first loop. Each product rounds
+to binary32 before addition; each addition rounds again. The [synthetic controls](../tests/dsp/fir-steps.json)
+include an impulse, mixed history and cancellations that distinguish a fused
+multiply-add, reverse summation and rounding only at the end. The [Node test](../tests/dsp/fir-steps.test.ts)
+uses a chronological queue instead of circular addresses.
+
+**Signed remainder.** The full step keeps its outer return in A8. The real
+`c6xabi_remi` (`0x11816a00`) receives `i + 1` in A4 and `N` in B4. It
+returns in A4 to `0x11814c32` via B3. Five idle cycles with that same
+address precede helper entry. In separate signed controls `−17` divided
+by either `5` or `−5` leaves `−2`; `17` leaves `2`. No zero divisor or
+signed division overflow is tested.
+
+Across two register seeds the [model](../tools/dsp_fir_model.py) checks
+68 steps (34 linked remainder calls) and 18 direct remainders. It compares
+ordered accesses, links, results, stack and guarded buffers after each call.
+The short runs carry the actual line and index across wrap. The longer lines
+use private `.cinit` tables with supplied descriptors and samples. These are
+isolated finite controls, not execution of the AF, TX or APF callers,
+continuous filtering or hardware measurements.
 
 ### From 32 TX samples to four
 

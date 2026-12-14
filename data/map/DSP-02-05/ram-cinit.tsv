@@ -5,7 +5,7 @@ address	size	kind	name	evidence	source	note
 0x1182bd28	756	ram	dsp_apf_table_3	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 3 (756 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
 0x1182c020	404	ram	dsp_apf_table_4	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 4 (404 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
 0x1182c1b8	404	ram	dsp_apf_table_5	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 5 (404 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
-0x1182c350	364	ram	dsp_apf_table_6	stock-binary	docs/dsp.md	APF .cinit lookup/coefficient table 6 (364 B) whose address dsp_apf_init passes to dsp_fir_init; no table reads during setup.
+0x1182c350	364	ram	dsp_apf_table_6	cpu	tools/check_dsp_execution.py	APF setup passes this pointer to dsp_fir_init without reading the table. Given a 91-word delay line, isolated dsp_fir_step_mod reads all 91 coefficients in order.
 0x1182cfdc	4	ram	c6xabi_errno	cpu	tools/check_dsp_execution.py	Math error word. Single-precision square root stores 1 for tested negative normals; scaling overflow stores 2.
 0x1182cfe0	84	ram	dsp_rx_if_lsb_center_hz_table	stock-binary	docs/dsp.md	21-entry float LSB RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_lsb_width.
 0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	stock-binary	docs/dsp.md	21-entry float USB RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_usb_width.
@@ -51,7 +51,7 @@ address	size	kind	name	evidence	source	note
 0x11830f18	8	ram	dsp_nb_biquad_a	stock-binary	docs/dsp.md	IF Noise Blanker 1-section biquad denominator coefficients (2 floats) used by dsp_nb_run.
 0x11830f68	108	ram	dsp_rx_if_post_biquad_b	stock-binary	docs/dsp.md	RX IF 9-section biquad numerator coefficients (27 floats) used by dsp_rx_if_filter_apply.
 0x11830fd8	72	ram	dsp_rx_if_post_biquad_a	stock-binary	docs/dsp.md	RX IF 9-section biquad denominator coefficients (18 floats) used by dsp_rx_if_filter_apply.
-0x11831150	144	ram	dsp_af_fir_71tap_coeffs	stock-binary	docs/dsp.md	71-tap AF resampler FIR coefficient table (.cinit 144 B) passed to dsp_fir_init in dsp_af_fir_resampler_reset.
+0x11831150	144	ram	dsp_af_fir_71tap_coeffs	cpu	tools/check_dsp_execution.py	Shared AF resampler table. Given a 71-word delay line, isolated dsp_fir_step reads all 36 binary32 coefficients in ascending order, including across wrap.
 0x11831600	96	ram	dsp_tx_passband_filt0_b	cpu	tools/check_dsp_execution.py	TX passband filter 0: three numerator floats per section for 8 sections. Checked with four consecutive blocks.
 0x11831660	64	ram	dsp_tx_passband_filt0_a	cpu	tools/check_dsp_execution.py	TX passband filter 0: two denominator floats per section for 8 sections. Checked with four consecutive blocks.
 0x118316a0	96	ram	dsp_tx_passband_filt1_b	cpu	tools/check_dsp_execution.py	TX passband filter 1: three numerator floats per section for 8 sections. Checked with four consecutive blocks.

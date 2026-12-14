@@ -13,7 +13,7 @@ address	size	kind	name	evidence	source	note
 0x11814620		code	c6xabi_atan2f	cpu	tools/check_dsp_execution.py	Finite phase controls and linked FM calls (A4 = y, B4 = x). Returns +0 for either zero y even at negative x. Zero x writes errno, 1 at the origin and 0 otherwise.
 0x118147e0		code	dsp_nco_sin_step	cpu	tools/check_dsp_execution.py	Adds the accepted B4 step to the phase word at A4 and calls dsp_math_sinf on the new phase. A rounded full turn survives; strictly larger sums wrap.
 0x118148b0		code	dsp_nco_cos_step	cpu	tools/check_dsp_execution.py	Calls dsp_math_cosf on the updated phase at A4. Tested negative normal B4 steps and the first float above one turn return +0 without accessing phase.
-0x11814c10		code	dsp_fir_step_mod	stock-binary	docs/dsp.md	Circular-buffer floating-point FIR convolution step using c6xabi_remi wrap (called by dsp_apf_coeff_calc).
+0x11814c10		code	dsp_fir_step_mod	cpu	tools/check_dsp_execution.py	Stores one sample, calls c6xabi_remi for the next index and accumulates all 5 or 91 products from oldest to newest. Static caller: dsp_apf_coeff_calc.
 0x11814cc0		code	c6xabi_sqrtf	cpu	tools/check_dsp_execution.py	Shared TX processor and RX gain square root. Positive normal trials run both exponent helpers; negative normals return +0 and write 1 to errno.
 0x118151ac		code	c6xabi_pow10f	stock-binary	docs/dsp.md	Single-precision 10^x (16/log10(2) scaling) dB-to-linear helper called by AGC and TX speech processor.
 0x11815360		code	c6xabi_expf	stock-binary	docs/dsp.md	Single-precision expf() (16/ln(2) scaling) called by dsp_agc_update.
@@ -25,7 +25,7 @@ address	size	kind	name	evidence	source	note
 0x11816200		code	dsp_fft_radix2	stock-binary	docs/dsp.md	Radix-2 complex FFT butterfly engine shared by dsp_cw_zerobeat_fft_run and dsp_ctcss_detect.
 0x118166a0		code	c6xabi_frexpf	cpu	tools/check_dsp_execution.py	Splits normal A4 into a signed fraction and a signed exponent word through B4. Tested exponent-zero inputs return unchanged with a zero exponent store.
 0x11816940		code	c6xabi_divu	stock-binary	docs/dsp.md	TI C6000 RTS unsigned 32-bit integer division (__c6xabi_divu) called by ePWM clock/period config helpers.
-0x11816a00		code	c6xabi_remi	stock-binary	docs/dsp.md	TI C6000 RTS signed 32-bit integer remainder (__c6xabi_remi) called by dsp_fir_step_mod.
+0x11816a00		code	c6xabi_remi	cpu	tools/check_dsp_execution.py	Signed 32-bit remainder of A4 by B4 in A4. Nonzero results follow the dividend sign on direct controls. Linked FIR calls wrap 5 and 91 to zero.
 0x11816ac0		code	dsp_fft_bitrev	stock-binary	docs/dsp.md	Complex FFT bit-reversal permutation pass shared by dsp_cw_zerobeat_fft_run and dsp_ctcss_detect.
 0x11816b80		code	c6xabi_mpy32_hi	cpu	tools/check_dsp_execution.py	Return the high word of the unsigned A4 by B4 product in A4. Tested directly and during software division, including carries across halfwords.
 0x11816c20		code	dsp_memcpy	stock-binary	docs/dsp.md	TI C6000 C runtime memcpy(dst, src, len) called by dsp_auto_init, dsp_auto_notch_run, and dsp_rx_if_filter_am_fm_apply.

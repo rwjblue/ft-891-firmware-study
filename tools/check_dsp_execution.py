@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, NCO math, gain math and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, FIR steps, NCO math, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -24,6 +24,7 @@ from tools.dsp_codec_model import check_codec
 from tools.dsp_dma_model import check_dma
 from tools.dsp_epwm_model import check_epwm, check_epwm_output, check_epwm_timebase
 from tools.dsp_filter_model import check_filters, check_runs
+from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
 from tools.dsp_istp_model import check_istp_vectors
 from tools.dsp_mcasp_model import check_mcasp
@@ -500,6 +501,7 @@ GROUP_OUTPUTS = {
         "blocks",
         "switches",
         "filters",
+        "fir-steps",
         "runs",
         "cascades",
         "live",
@@ -610,6 +612,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         ramps = work / "ramps"
         switches = work / "switches"
         filters = work / "filters"
+        fir_steps = work / "fir-steps"
         runs = work / "runs"
         cascades = work / "cascades"
         live = work / "live"
@@ -790,6 +793,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 ramps,
                 switches,
                 filters,
+                fir_steps,
                 runs,
                 cascades,
                 live,
@@ -882,6 +886,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_input(blocks.read_bytes())
             check_switch(switches.read_bytes())
             check_filters(filters.read_bytes())
+            check_fir_steps(fir_steps.read_bytes(), tables)
             check_runs(runs.read_bytes())
             check_cascades(cascades.read_bytes(), tables)
             check_live_band(live.read_bytes(), tables)
@@ -1125,6 +1130,10 @@ def main():
     if "io" in selected:
         print(
             "DSP 02-05 0x11813164: TX passband setup and three AF resets match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11814b50/0x11814c10/0x11816a00: stride-two and full FIR steps, "
+            "wrap and signed remainder match (68 steps, 18 isolated remainders, 2 seeds)"
         )
         print(
             "DSP 02-05 0x118132cc: TX passband dispatch and cache match (410 calls per seed, 2 seeds)"
