@@ -28,6 +28,26 @@ test("generated web assets stay ignored and the build-version spec stays linked"
     execFileSync("git", ["check-ignore", "--no-index", "-q", path], { cwd: repo });
     assert.equal(execFileSync("git", ["ls-files", "--", path], { cwd: repo, encoding: "utf8" }), "");
   }
+  // A colocated jj working copy can track the WASM before it reaches Git's index.
+  if (statSync(join(repo, ".jj"), { throwIfNoEntry: false })?.isDirectory()) {
+    const tracked = spawnSync("jj", ["--no-pager", "file", "list", "--", "sim/web/ft891sim.wasm"], {
+      cwd: repo, encoding: "utf8",
+    });
+    if (tracked.error && "code" in tracked.error && tracked.error.code === "ENOENT") return;
+    assert.ifError(tracked.error);
+    assert.equal(tracked.status, 0, tracked.stderr);
+    assert.equal(tracked.stdout.trim(), "", "sim/web/ft891sim.wasm must not be tracked in jj");
+  }
+});
+
+test("sim/web/test_wasm.mjs completes the dual-slot and patcher tests without arguments", () => {
+  // test-site already built the source WASM and the Flash page this script reads.
+  const result = spawnSync(process.execPath, [join(repo, "sim/web/test_wasm.mjs")], {
+    cwd: repo, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8",
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assert.match(result.stdout, /^WASM web simulator: .* tests passed$/m);
 });
 
 test("verify_stock_wasm output rejects dotdot prefixes, dangling links and symlink/.. escapes", t => {
