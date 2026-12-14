@@ -24,7 +24,8 @@ import { testPublishedSite } from "./website-output.test.ts";
 const rootOnly = [
   "h8sx1653-registers.test.ts",
   "check-public-files.test.ts", "ci-sim-scope.test.ts", "study-dispatch.test.ts", "study-map.test.ts",
-  "study-progress.test.ts", "dsp/fm-af.test.ts", "dsp/fm-phase.test.ts", "dsp/gain-math.test.ts", "docs-commands.test.ts",
+  "study-progress.test.ts", "dsp/fm-af.test.ts", "dsp/fm-phase.test.ts", "dsp/gain-math.test.ts",
+  "dsp/istp-vectors.test.ts", "docs-commands.test.ts",
   "docs-links.test.ts",
   "study-linkers.test.ts",
 ];

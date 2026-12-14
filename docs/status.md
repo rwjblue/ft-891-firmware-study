@@ -71,7 +71,7 @@ Each row in [`data/map/`](../data/map/) carries one of five [evidence levels](so
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | **MAIN 01-10** | 373 | 2,226 | 188 | 0 | 35 | 2,822 |
 | **PANEL 01-01** | 373 | 416 | 49 | 0 | 1 | 839 |
-| **DSP 02-05** | 103 | 300 | 427 | 0 | 0 | 830 |
+| **DSP 02-05** | 103 | 284 | 443 | 0 | 0 | 830 |
 
 *Every verified stock symbol previously imported from `fventuri/891flash` has been promoted to `stock-binary`. The remaining `upstream` rows are 28 MAIN community patch allocations/bounds outside stock firmware (20 patch caves in erased flash `0x2f130`–`0x2fe00`, 7 patch-scratch RAM buffers `0xff6200`/`0xff8f00`–`0xff8f20`, 1 heuristic RAM bound `0xff8e37`), 7 inherited MAIN `upstream`-named rows (`display_task`, `mode_change_task`/`mode_change_call`, `frequency_tx_task`, `dial_motion_flags`, `main_dial_counter`/`dial_shadow_reference`) whose upstream labels differ from verified stock behavior documented in [MAIN core architecture](main-architecture.md), and 1 PANEL patch-cave placement (`0xc640`).*
 
@@ -113,7 +113,7 @@ Comprehension stages: **Unmapped** → **Anchored (`upstream`/labels)** → **Ma
 
 | Subsystem | Map files | Stage | Highest evidence | Study / C source | What is still unknown |
 | --- | --- | --- | --- | --- | --- |
-| Boot table, L2 memory map, ISTP vectors & C674x MMRs | `DSP-02-05/boot.tsv`, `vectors.tsv`, `registers.tsv`, `const-tables.tsv` | Mapped | `manual` / `stock-binary` | [DSP 02-05](dsp.md), [Ghidra & decomp](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup), [`dsp_image.py`](../ft891study/dsp_image.py) | Unreferenced `.cinit` / data padding bytes in `dsp_boot_sec2..7`; on-radio hardware timing (`bench`). |
+| Boot table, L2 memory map, ISTP vectors & C674x MMRs | `DSP-02-05/boot.tsv`, `vectors.tsv`, `registers.tsv`, `const-tables.tsv` | All 16 ISTP first transfers checked | `manual` / `stock-binary` / `cpu` | [ISTP vectors](dsp.md#executing-the-istp-vectors), [Ghidra & decomp](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup), [`dsp_image.py`](../ft891study/dsp_image.py) | Unreferenced `.cinit` / data padding bytes in `dsp_boot_sec2..7`; interrupt delivery and on-radio hardware timing (`bench`). |
 | SPI1 ADC, INT7 and S-meter readiness | `DSP-02-05/runtime.tsv`, `vectors.tsv`, `ram-bss.tsv`, `ram-buffers.tsv` | Ring, averaging and scope gate checked | `manual` / `cpu` | [SPI1 and INT7](dsp.md#executing-spi1-and-int7) | AGC response, peripheral timing and on-radio readings. |
 | McASP0 audio interface | `DSP-02-05/runtime.tsv`, `vectors.tsv`, `drivers.tsv` | Stream setup, reset requests and INT8 status checked | `manual` / `cpu` | [Stream setup](dsp.md#executing-mcasp0-stream-startup), [reset and INT8](dsp.md#executing-mcasp0-reset-and-int8) | DMA completion, clock lock and physical timing. |
 | McASP0 audio DMA | `DSP-02-05/drivers.tsv`, `const-tables.tsv`, `ram-bss.tsv`, `vectors.tsv` | Six PaRAM sets, INT5 block selection and output words checked | `manual` / `cpu` | [EDMA and INT5](dsp.md#executing-audio-dma-setup-and-the-int5-prefix), [DMA output and staging handoff](dsp.md#executing-int5-output-and-the-frame-handoff) | Real transfers, interrupt delivery and codec output. |

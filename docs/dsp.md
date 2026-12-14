@@ -70,6 +70,40 @@ not the C6747 map (SPI1 at `0x01e12000`). The C6746 has no shared SRAM at
 references and registers reached via computed addresses. Register names
 come from the manuals; the accesses below are separate execution evidence.
 
+### Executing the ISTP vectors
+
+**Each slot transfers through B0 but leaves the incoming B0 and stack
+pointer intact.** The [stock probe](#executing-the-command-table-initializer)
+starts separately at `0x11802000 + 32 × slot` with a drained pipeline.
+It checks the first transfer from every [slot](../data/map/DSP-02-05/vectors.tsv)
+with two register seeds, different B0 values per slot and stack pointers
+`0x11835d20` and `0x11835c20` (`cpu`).
+
+| Slot | First destination, not executed |
+| --- | --- |
+| RESET | `0x11800020` in [unloaded low L2](ghidra-decomp.md#dsp-02-05-boot-table-and-c674x-setup), not the boot-table entry |
+| NMI | Its own entry `0x11802020`, after one complete pass |
+| 2–3 and 9–14 | `0x11802020`, stopping before the NMI slot runs |
+| INT4–INT8 | The five distinct ISR addresses above, in slot order |
+| INT15 | `0x11816f00`, the boot-table entry |
+
+The only data accesses are a word store of the incoming B0 at entry SP
+minus four and a load of that word. At branch issue, B0 holds the target
+and SP is down four. At the start of the fifth delay cycle, SP is back
+but B0 still holds the target. At transfer, all 64 general registers match
+entry and the saved word remains between untouched guards. The
+[independent model](../tools/dsp_istp_model.py) checks these stack accesses,
+B0, SP and the resulting PC. The probe also checks the other general
+registers and unchanged IRP, NRP, ISTP, CSR, TSR, IER and IFR.
+
+The packet compiler cannot resolve the B0 jump. In the disposable import
+only, a B3 branch on the same unit schedules the delay window. The probe
+restores the original word before execution. It executes the original
+SLEIGH target capture at issue and its indirect transfer **instead of** the
+scheduler's return after five delay cycles. It never follows that PC.
+These are direct slot entries, not hardware interrupt delivery, a reset
+sequence or a run from vector through handler.
+
 ### Executing Timer2 startup and INT4
 
 **The DSP link can open without a version request.** The [probe](#executing-the-command-table-initializer)

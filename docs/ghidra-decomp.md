@@ -112,7 +112,7 @@ Stock `AH065_V0205.dat` (`124,260 B`) is an unencrypted little-endian TI C674x b
 | `0x11833448`–`0x11834d23` | 6,364 | Section 7 (`dsp_boot_sec7`) | Loaded section (file offset `0x01cc84`). |
 | `0x11834d24`–`0x1183ffff` | 45,788 | `l2_unloaded_high` (`free`) | Unloaded upper L2 RAM above section 7. |
 
-- **16-slot ISTP vector table (`data/map/DSP-02-05/vectors.tsv`, `0x11802000`–`0x118021ff`):** Every 32-byte slot runs an `STW`/`MVKL`/`MVKH`/`B B0` trampoline:
+- **16-slot ISTP vector table ([`vectors.tsv`](../data/map/DSP-02-05/vectors.tsv), `0x11802000`–`0x118021ff`):** [Isolated execution](dsp.md#executing-the-istp-vectors) checks the first transfer of each 32-byte trampoline (`cpu`), including restoration of B0 and SP. The setup script below only seeds addresses.
   - Slot 0 (`0x11802000`, `dsp_vec_reset`) → `0x11800020` (inside `l2_unloaded_low`).
   - Slot 1 (`0x11802020`, `dsp_vec_nmi_stub`) → `0x11802020` (self-branch loop); unused slots 2–3 (`0x11802040`–`0x11802060`) and 9–14 (`0x11802120`–`0x118021c0`) all branch to `0x11802020`.
   - Active ISRs: slot 4 (`0x11802080`) → `dsp_isr_int4` (`0x11812ae0`), slot 5 (`0x118020a0`) → `dsp_isr_int5` (`0x11803b98`), slot 6 (`0x118020c0`) → `dsp_isr_int6` (`0x1180f454`), slot 7 (`0x118020e0`) → `dsp_isr_int7` (`0x11812e20`), slot 8 (`0x11802100`) → `dsp_isr_int8` (`0x1180f6c0`).

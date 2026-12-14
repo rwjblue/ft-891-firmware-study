@@ -111,6 +111,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("startup-interrupts"), startupInterrupts(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("istp-vectors"), istpVectors(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var timerInit = compileTimerInit();
             var tick = compileTick();
             var timers = new ByteArrayOutputStream();
@@ -5252,6 +5254,107 @@ public class C674xProbe extends GhidraScript {
         if (!writes.hasSameAddresses(expected)) throw new IllegalStateException("Bad mode write set");
         result.writeBytes(state.inspectConcrete(toAddr(active), 22));
         result.writeBytes(state.inspectConcrete(toAddr(cwWidth), 2));
+    }
+
+    private static final int ISTP = 0x11802000;
+
+    private byte[] istpVectors() throws Exception {
+        var result = new ByteArrayOutputStream();
+        var memory = currentProgram.getMemory();
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        for (int slot = 0; slot < 16; slot++) {
+            int entry = ISTP + 32 * slot;
+            var body = new AddressSet(toAddr(entry), toAddr(entry + 31));
+            C6000PacketContext.prime(currentProgram, body, monitor);
+            var at = toAddr(entry + 12);
+            var terminal = currentProgram.getRegister("c_branch_terminal");
+            currentProgram.getProgramContext().setValue(terminal, at, at, java.math.BigInteger.ONE);
+            var jump = decoder.disassemble(at);
+            var branch = jump.getPcode();
+            int saved = memory.getInt(at);
+            if (!jump.getMnemonicString().equals("B.S2") || jump.getLength() != 4 || (saved & 1) != 0 ||
+                branch.length != 2 || branch[0].getOpcode() != PcodeOp.COPY ||
+                !branch[0].getInput(0).getAddress().equals(currentProgram.getRegister("B0").getAddress()) ||
+                !branch[0].getOutput().isUnique() || branch[1].getOpcode() != PcodeOp.BRANCHIND ||
+                !branch[1].getInput(0).equals(branch[0].getOutput())) {
+                throw new IllegalStateException("Unexpected ISTP branch");
+            }
+            // The compiler refuses unresolved B0 jumps. Use B3 only to schedule
+            // the same-unit delay window. Never issue the resulting RETURN.
+            C6000PipelineCompiler.Result schedule;
+            try {
+                memory.setInt(at, saved | (3 << 18));
+                schedule = compileRoutine(entry, body);
+            } finally {
+                memory.setInt(at, saved);
+            }
+            executeVector(entry, schedule, branch, 0x13579bdf ^ slot, SP, result);
+            executeVector(entry, schedule, branch, 0xeca86420 ^ slot, SP - 0x100, result);
+        }
+        return result.toByteArray();
+    }
+
+    private void executeVector(int entry, C6000PipelineCompiler.Result schedule, PcodeOp[] branch,
+            int seed, int sp, ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        // Keep B0 distinct from A0 and the other scratch-register guards.
+        var ram = initialState(seed ^ Integer.MIN_VALUE, writes);
+        var b0 = currentProgram.getRegister("B0").getAddress();
+        var b15 = currentProgram.getRegister("B15").getAddress();
+        ram.setInt(b0, seed);
+        ram.setInt(b15, sp);
+        var controls = Map.of("ISTP", ISTP, "CSR", seed & 3, "IER", seed & 0xfff2,
+            "IFR", seed & 0xfff0, "IRP", sp + 8, "NRP", sp + 16, "TSR", seed & 1);
+        controls.forEach((name, value) -> ram.setInt(currentProgram.getRegister(name).getAddress(), value));
+        var before = savedRegisters(ram);
+        ram.setInt(toAddr(sp - 8), seed ^ 0xaaaaaaaa);
+        ram.setInt(toAddr(sp - 4), ~seed);
+        ram.setInt(toAddr(sp), seed ^ 0x55555555);
+        writes.clear();
+
+        var cpu = new InputCpu(ram);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var symbols = library.getSymbols(cpu.getLanguage());
+        var frame = cpu.begin(Arrays.asList(schedule.code()), symbols);
+        var transfer = cpu.begin(Arrays.asList(branch), symbols);
+        int cycles = 0;
+        for (int step = 0; !frame.isFinished() && step < 512; step++) {
+            int pc = schedule.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            if (pc != -1) {
+                if (pc < entry || pc >= entry + 32) throw new IllegalStateException("Left ISTP slot");
+                cycles++;
+                if (cycles == 1 || cycles == 4 || cycles == 9) {
+                    for (int i = 0; i < 4; i++) cpu.events.write(pc >>> (8 * i));
+                    cpu.events.writeBytes(ram.inspectConcrete(b0, 4));
+                    cpu.events.writeBytes(ram.inspectConcrete(b15, 4));
+                }
+                if (cycles == 4) {
+                    if (pc != entry + 12) throw new IllegalStateException("Missed ISTP issue");
+                    // Execute the original target capture now, before the delay load restores B0.
+                    cpu.step(transfer, library);
+                }
+            }
+            if (schedule.code()[frame.index()].getOpcode() == PcodeOp.RETURN) {
+                if (cycles != 9 || transfer.index() != 1) throw new IllegalStateException("Bad ISTP delay");
+                cpu.step(transfer, library); // Original indirect transfer, even for NMI. No target packet.
+                break;
+            }
+            cpu.step(frame, library);
+        }
+        if (!transfer.isBranch() || !Arrays.equals(before, savedRegisters(ram)) ||
+            !writes.hasSameAddresses(new AddressSet(toAddr(sp - 4), toAddr(sp - 1)))) {
+            throw new IllegalStateException("Incomplete ISTP transfer, bad restore or unexpected write");
+        }
+        for (var control : controls.entrySet()) {
+            if (ram.inspectInt(currentProgram.getRegister(control.getKey()).getAddress()) != control.getValue()) {
+                throw new IllegalStateException("Changed ISTP control register");
+            }
+        }
+        cpu.events.writeTo(result);
+        result.writeBytes(ram.inspectConcrete(cpu.getLanguage().getProgramCounter().getAddress(), 4));
+        result.writeBytes(ram.inspectConcrete(b0, 4));
+        result.writeBytes(ram.inspectConcrete(b15, 4));
+        result.writeBytes(ram.inspectConcrete(toAddr(sp - 8), 12));
     }
 
     private static final int DSP_MAIN = 0x11815000, PLLC0 = 0x11814258, PLL_DELAY = 0x11814200;
