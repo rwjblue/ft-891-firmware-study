@@ -1280,7 +1280,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
   2. **[TX speech processor](#executing-tx-speech-processor-setup-and-dispatch)** (`dsp_tx_proc_init` `0x1180a044`, `dsp_tx_proc_update` `0x11809e00`, `dsp_tx_proc_run_main` `0x1180a544`, `dsp_tx_proc_run_copy` `0x1180a3ac`, [`dsp_tx_proc_compress`](#executing-four-sample-tx-compression) `0x1180a0c4`, state `dsp_tx_proc_state` `0x11832b58`): driven by `dsp_reg_tx_proc_level` (`0x56`) and polled by MAIN via `0xa5` (`dsp_tx_proc_meter_update` `0x11809f80`).
   3. **[TX 3-band parametric equalizer](#executing-the-three-band-tx-equalizer)** (`dsp_tx_eq_run` `0x118112c4`, init `dsp_tx_eq_init` `0x118111c4`, `dsp_tx_eq_band_update` `0x118110b0`, `dsp_tx_eq_coeff_calc` `0x11810f60`): applies enabled bands in order from `dsp_reg_tx_eq1_freq`..`dsp_reg_tx_eq3_bw` (opcodes `0x5c`–`0x64`) using `dsp_biquad_iir_section`.
   4. **TX passband filter** (`dsp_tx_passband_run` `0x118132cc`, `dsp_tx_passband_apply` `0x11813200`, `dsp_tx_passband_update` `0x11813164`): driven by `dsp_reg_tx_mode` (`0x51`) and `dsp_reg_tx_passband` (`0x55`).
-  5. **FM TX pre-emphasis & CTCSS** (`dsp_fm_tx_preemph_run` `0x11812058` → `dsp_fm_tx_ctcss_gen` `0x11816014`): runs in TX mode 6 (FM), generating the CTCSS subtone from `dsp_reg_fm_tx_ctcss` (`0x57`).
+  5. **[FM TX pre-emphasis & CTCSS](#executing-tx-fm-pre-emphasis-and-ctcss)** (`0x11812058` → `0x11816014`): mode 6 passes the first four-word block. The slot `0x57` mixer runs between two in-place biquads.
   6. **TX tone generator** driven by `dsp_reg_tx_tone` (`0x5b`).
 - **CW TX envelope (`dsp_cw_tx_env_init` `0x1180c100`, `dsp_cw_tx_key_down` `0x1180c1d0`, `dsp_cw_tx_key_up` `0x1180c208`, `dsp_cw_tx_wave_shape_update` `0x1180c240`, state `dsp_cw_tx_env_state` `0x11831a80`):** Wire value 1 uses an arithmetic ramp. Values 2/3/4 interpolate the same raised cosine with 2/4/6 subdivisions per interval, not separate attack and decay tables. See the [sample-domain prediction](#cw-envelope-prediction).
 - **TX IF modulator (`dsp_tx_mod_run` `0x11815b94`, reset `dsp_tx_mod_reset` `0x11815b80`, state `dsp_tx_mod_dirty`/`dsp_tx_mod_last_mode` `0x11835ecc`–`0x11835ece`):** [Dispatches on `dsp_reg_tx_mode`](#executing-tx-modulator-dispatch) (`0x51`) to:
@@ -1807,7 +1807,8 @@ the physical sample rate or which input the interrupt handler supplies.
    Supplied DSP modes 0, 1 and 5 pass the first to `0x1180a544`. Modes
    2, 3, 4, 6, 7, 8 and 9 pass the second to `0x1180a3ac`. All ten then
    pass the **first** to EQ, passband and DVS in order. Only code 6 adds
-   the pre-emphasis call. Calling the passband runner does not imply
+   the [pre-emphasis call](#executing-tx-fm-pre-emphasis-and-ctcss) on
+   that first block. Calling the passband runner does not imply
    filtering: [code 6 bypasses its cascade](#executing-tx-passband-selection-per-block).
 
 The [probe](../tests/ghidra/C674xProbe.java) supplies an impulse with
@@ -1819,6 +1820,70 @@ target, A4 and return link for the processor and later calls, **returning
 immediately** from those helpers. It stops before `0x1180ba60`, after the
 five pending call cycles and return in mode 6. Neither the helper bodies
 nor the rest of the interrupt run in this check.
+
+### Executing TX FM pre-emphasis and CTCSS
+
+**The mixer sits between two filters, not after both.** The DSP `02-05`
+[baseband check](#from-32-tx-samples-to-four) still returns immediately
+from `dsp_fm_tx_preemph_run` (`0x11812058`). A separate `cpu` check starts
+there with four supplied floats at the mode 6 call address (A4 =
+`0x11835ca8`, B15 = `0x11835ba0`, B3 = `0x1180ba60`). All three calls
+use those **same four words in place**. Redirecting A4 to `0x11835cb8`
+in a control moves all three operations to that block instead. The other
+block stays untouched.
+
+| Call | Return link | Numerator / denominator | History |
+| --- | --- | --- | --- |
+| First [biquad](#executing-the-four-sample-tx-passband-cascade) `0x11811aa8` | `0x1181208e` | `0x118331c8` / `0x118331d8` | `0x11833208` |
+| `dsp_fm_tx_ctcss_gen` `0x11816014` | `0x11812094` | — | `0x11833410` |
+| Second biquad `0x11811aa8` | `0x118120c0` | `0x118331e8` / `0x118331f8` | `0x11833210` |
+
+**Selector and gate.** The generator reads the `0x57` halfword at
+`0x118320ba` and compares it with the cached selector at `0x11833412`.
+A match uses the saved gate at `0x11833410` without a table read. Seeding
+selector 3 with gate 0 skips mixing; seeding selector 0 with gate 1
+mixes using the supplied phase and step. Both biquads run in either case.
+
+A miss rereads the command and writes the cache. Changing to zero clears
+the gate but leaves the phase (`0x11833414`) and step (`0x11833418`)
+intact. For each tested change to `s` from 1 through 50, the generator
+reads one float at `0x1181e894 + 4 × (s − 1)`, zeros phase, writes the
+float times a scale equivalent to `f32(f32(2π) / 12000)` as the step,
+then sets the gate to 1. This is not the same scale as rounding `2π / 12000`
+once. The sweep checks these inputs, not which selectors MAIN can send.
+
+Selector 50 reads `0x1181e958`, the first word of the eight bytes before
+the [RX bin table](#executing-ctcss-initialization-and-detection). The
+RX detector trials read neither word. The four bytes at `0x1181e95c`
+remain unused in both checks.
+
+**Two stores per active sample.** Each iteration reloads the step and
+calls the [cosine step](#executing-the-shared-nco-steps-and-fast-trigonometry)
+(`0x118148b0`, link `0x118160cc`). Only after it returns does the mixer
+read the first filter's sample `x`. It writes `x + (0.005 × cosine)` using
+the **advanced** phase, then overwrites the same word with `0.9 × sum`.
+Constants, products and sums round to binary32. A closed gate skips both
+stores and the oscillator. Neither filter history resets on selector
+changes; each section's second history store follows its return.
+
+The [probe](../tests/ghidra/C674xProbe.java) and [Python model](../tools/dsp_tx_fm_subtone_model.py)
+check ordered accesses, links, results and guarded memory across 62 blocks,
+124 biquad calls and 224 cosine steps with fast cosine. The trials include
+silence, signed samples, clear and seeded histories, a held quarter-turn
+step across wrap and the independent gate and pointer controls. The real
+sections run with the caller. Separate stock schedules for the generator,
+oscillator and register restore share the same state; return bridges
+resume the caller only after the corresponding stock return. No math
+result is supplied.
+
+The private `tx-fm-subtone` report starts with the four `.cinit` payloads
+in address order and the 50 lookup words. Python checks these against the
+verified image. The [standalone Node checker](../tools/dsp/tx-fm-subtone.ts)
+verifies their combined SHA-256 or recognizes a separate [synthetic test](../tests/dsp/tx-fm-subtone.test.ts)
+with feedback, a unit delay and a ramp. It is not registered in the
+restricted transport. Neither check runs the continuous baseband path or
+FM modulator `0x118120cc`, or establishes physical tone frequencies,
+sample rate or radio behavior.
 
 ### Executing TX speech processor setup and dispatch
 
@@ -2601,8 +2666,9 @@ the [independent model](../tools/dsp_ctcss_model.py):
    times that remaining power (rounded to binary32). The floor passes;
    its immediate predecessor fails. Powers 5 and 1 pass; increasing the
    rival's unit amplitude by one binary32 step fails. Larger values at 1
-   and 120 do not compete. No trial reads `0x1181e958`–`0x1181e95f`;
-   the old threshold label there was misleading.
+   and 120 do not compete. No detector trial reads `0x1181e958`–`0x1181e95f`.
+   The first word is a [TX CTCSS input](#executing-tx-fm-pre-emphasis-and-ctcss),
+   not evidence of an RX threshold load.
 4. Store the accepted index or **50** at `0x1182e560`. Only an accepted
    index causes cache and gate reads (`0x1182e566`, `0x1182e568`). Write
    zero to `0x11832052`, then one only for a matching cache and nonzero
@@ -3316,4 +3382,4 @@ All genuine module state structs, audio/filter buffers, `.cinit`-initialized fil
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
 - **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 94 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
-- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 14 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: [FFT twiddles](#executing-the-fft-helpers) (`0x1181d090`/`0x1181e090`), the span before the [CTCSS bin table](#executing-ctcss-initialization-and-detection) and the table itself (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).
+- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 15 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: [FFT twiddles](#executing-the-fft-helpers) (`0x1181d090`/`0x1181e090`), [TX CTCSS values](#executing-tx-fm-pre-emphasis-and-ctcss) (`0x1181e894`), the four-byte prefix and [RX CTCSS bin table](#executing-ctcss-initialization-and-detection) (`0x1181e95c`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).

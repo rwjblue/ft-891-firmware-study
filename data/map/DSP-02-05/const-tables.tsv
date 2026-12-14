@@ -1,7 +1,8 @@
 address	size	kind	name	evidence	source	note
 0x1181d090	4096	data	dsp_fft_twiddles_1024	cpu	tools/check_dsp_execution.py	All 512 cosine/sine pairs read in the isolated 1024-point pass. Table order reverses nine index bits.
 0x1181e090	2048	data	dsp_fft_twiddles_512	cpu	tools/check_dsp_execution.py	All 256 cosine/sine pairs read in the isolated 512-point pass. Table order reverses eight index bits.
-0x1181e958	8	data	dsp_ctcss_bin_table_prefix	stock-binary	docs/dsp.md	Eight bytes preceding the bin table. Static references do not establish a threshold load. No access in the tested detector windows.
+0x1181e894	200	data	dsp_fm_tx_ctcss_values	cpu	tools/check_dsp_execution.py	TX CTCSS step inputs. Changes to selectors 1..50 read one float each in order through 0x1181e958. A change to zero reads none.
+0x1181e95c	4	data	dsp_ctcss_bin_table_prefix	stock-binary	docs/dsp.md	Four bytes between the last tested TX CTCSS lookup and the RX bin table. Neither set of trials accesses this word.
 0x1181e960	104	data	dsp_ctcss_tone_bin_table	cpu	tools/check_dsp_execution.py	Detector reads the first 50 halfwords in order, selecting complex pairs from bin 29 through 108. No reads of the trailing four bytes.
 0x1181e9c8	64	data	dsp_dnr_alpha_table	stock-binary	docs/dsp.md	16-entry float DNR spectral smoothing table indexed by dsp_dnr_update.
 0x1181ea58	32	data	dsp_dvs_channel_flash_addrs	cpu	tools/check_dsp_execution.py	DVS flash pointers. Init reads the first word. Parser uses entries 0..4 and, for special channel 15, the separate word at 0x1181ea94.

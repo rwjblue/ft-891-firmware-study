@@ -103,10 +103,10 @@ address	size	kind	name	evidence	source	note
 0x11833078	48	ram	dsp_dnr_biquad_a	stock-binary	docs/dsp.md	DNR 6-section biquad denominator coefficients (12 floats) used by dsp_dnr_update.
 0x118331a8	16	ram	dsp_rx_demod_ssb_quad_cos	cpu	tools/check_dsp_execution.py	Four .cinit factors. Uses the advanced phase for the direct product at B4 in dsp_rx_demod_ssb_run.
 0x118331b8	16	ram	dsp_rx_demod_ssb_quad_sin	cpu	tools/check_dsp_execution.py	Four .cinit factors. The same advanced phase selects the product at 0x118356a0 that feeds the four sections.
-0x118331c8	12	ram	dsp_fm_tx_preemph0_b	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 0 biquad numerator coefficients (3 floats) used by dsp_fm_tx_preemph_run.
-0x118331d8	8	ram	dsp_fm_tx_preemph0_a	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 0 biquad denominator coefficients (2 floats) used by dsp_fm_tx_preemph_run.
-0x118331e8	12	ram	dsp_fm_tx_preemph1_b	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 1 biquad numerator coefficients (3 floats) used by dsp_fm_tx_preemph_run.
-0x118331f8	8	ram	dsp_fm_tx_preemph1_a	stock-binary	docs/dsp.md	FM TX pre-emphasis stage 1 biquad denominator coefficients (2 floats) used by dsp_fm_tx_preemph_run.
+0x118331c8	12	ram	dsp_fm_tx_preemph0_b	cpu	tools/check_dsp_execution.py	First TX FM numerator triple. Filters the four supplied samples in place before the CTCSS call.
+0x118331d8	8	ram	dsp_fm_tx_preemph0_a	cpu	tools/check_dsp_execution.py	First TX FM feedback pair. The section uses the history at 0x11833208.
+0x118331e8	12	ram	dsp_fm_tx_preemph1_b	cpu	tools/check_dsp_execution.py	Second TX FM numerator triple. Filters the same four words in place after the CTCSS call returns.
+0x118331f8	8	ram	dsp_fm_tx_preemph1_a	cpu	tools/check_dsp_execution.py	Second TX FM feedback pair. The section uses the history at 0x11833210.
 0x11833268	48	ram	dsp_shared_af_biquad_b	cpu	tools/check_dsp_execution.py	Four numerator triples for 32-word TX baseband and 384-word SSB receive sections. Also referenced by the AF chain.
 0x11833298	32	ram	dsp_shared_af_biquad_a	cpu	tools/check_dsp_execution.py	Four denominator pairs matched with the numerator triples in 32-word TX baseband and 384-word SSB receive sections.
 0x11833388	24	ram	c6xabi_log_d_poly_num	stock-binary	docs/dsp.md	TI C6000 RTS c6xabi_math_log_d rational polynomial numerator coefficients (.cinit 24 B).
