@@ -50,10 +50,13 @@ jobs:
       - name: Compare staged and emitted guides and module graphs with independent parsers
         run: node tests/compare-site-inputs.ts
 
-  sim-acceptance:
-    name: Sim Acceptance (ubuntu-latest)
+  sim-changes:
+    name: Sim Acceptance Scope (ubuntu-latest)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    outputs:
+      token_enabled: ${{ steps.gate.outputs.enabled }}
+      run_dsp: ${{ steps.scope.outputs.run_dsp }}
+      run_native: ${{ steps.scope.outputs.run_native }}
     steps:
       - name: Check whether private stock fixture token is available
         id: gate
@@ -68,17 +71,114 @@ jobs:
           fi
 
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        if: steps.gate.outputs.enabled == 'true'
+        if: steps.gate.outputs.enabled == 'true' && github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        if: steps.gate.outputs.enabled == 'true' && github.event_name == 'pull_request'
+        with:
+          version: 2026.12.2
+          install_args: node
+
+      - name: Classify required stock simulator lanes
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TOKEN_ENABLED: ${{ steps.gate.outputs.enabled }}
+        run: |
+          if [ "$TOKEN_ENABLED" != "true" ]; then
+            echo "run_dsp=false" >> "$GITHUB_OUTPUT"
+            echo "run_native=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "run_dsp=true" >> "$GITHUB_OUTPUT"
+            echo "run_native=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git rev-parse --verify HEAD^2 >/dev/null 2>&1 \
+            && out="$(git diff --no-renames --name-only -z HEAD^1 HEAD | node tools/ci-sim-scope.ts)"; then
+            printf '%s\n' "$out" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not classify PR diff cleanly; failing closed to run all stock lanes."
+            echo "run_dsp=true" >> "$GITHUB_OUTPUT"
+            echo "run_native=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  sim-acceptance-dsp:
+    name: Sim Acceptance DSP (ubuntu-latest)
+    needs: sim-changes
+    if: needs.sim-changes.outputs.token_enabled == 'true' && needs.sim-changes.outputs.run_dsp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ok: ${{ steps.verify.outputs.ok }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
-        if: steps.gate.outputs.enabled == 'true'
         with:
           version: 2026.12.2
 
       - name: Download private stock firmware archive into RUNNER_TEMP
-        if: steps.gate.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
+        run: |
+          gh release download fixtures \
+            --repo rwjblue/ft-891-private-fixtures \
+            --pattern "FT-891_Firmware_Update_2022_12.zip" \
+            --output "$RUNNER_TEMP/ft891-stock.zip"
+
+      - name: Verify stock archive SHA-256 and run DSP execution checks
+        id: verify
+        run: |
+          python - <<'PY'
+          import hashlib, os, tomllib
+          from pathlib import Path
+          profile = tomllib.loads(Path("data/stock-2022-12.toml").read_text("utf-8"))
+          zip_path = Path(os.environ["RUNNER_TEMP"]) / "ft891-stock.zip"
+          got = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+          want = profile["archive"]["sha256"]
+          if got != want:
+              raise SystemExit(f"stock archive SHA-256 mismatch: got {got}, expected {want}")
+          print(f"Verified stock archive SHA-256 ({got[:12]}...)")
+          PY
+          mkdir -p "$RUNNER_TEMP/decoded"
+          chmod 700 "$RUNNER_TEMP/decoded"
+          # The verified archive's DSP member is not part of the H8 decoder.
+          (umask 077; unzip -p "$RUNNER_TEMP/ft891-stock.zip" '*/AH065_V0205.dat' > "$RUNNER_TEMP/decoded/AH065_V0205.dat")
+          mise run study dsp "$RUNNER_TEMP/decoded/AH065_V0205.dat" \
+            --decode "$RUNNER_TEMP/decoded/AH065_V0205.bin"
+          python -m tools.check_dsp_execution "$RUNNER_TEMP/decoded/AH065_V0205.bin"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up stock firmware files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/ft891-stock.zip" "$RUNNER_TEMP/decoded"
+
+  sim-acceptance-native:
+    name: Sim Acceptance Native & WASM (ubuntu-latest)
+    needs: sim-changes
+    if: needs.sim-changes.outputs.token_enabled == 'true' && needs.sim-changes.outputs.run_native == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      ok: ${{ steps.verify.outputs.ok }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          version: 2026.12.2
+          install_args: node python zig
+
+      - name: Download private stock firmware archive into RUNNER_TEMP
         env:
           GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
         run: |
@@ -88,7 +188,9 @@ jobs:
             --output "$RUNNER_TEMP/ft891-stock.zip"
 
       - name: Verify stock archive SHA-256 and run native + WASM simulator acceptance checks
-        if: steps.gate.outputs.enabled == 'true'
+        id: verify
+        env:
+          MISE_AUTO_INSTALL: "false"
         run: |
           python - <<'PY'
           import hashlib, os, tomllib
@@ -107,38 +209,138 @@ jobs:
           node sim/tests/verify_stock_wasm.mjs \
             "$RUNNER_TEMP/ft891-stock.zip" \
             --out-dir "$RUNNER_TEMP/decoded"
-          node sim/tests/verify_relay_build.mjs "$RUNNER_TEMP/ft891-stock.zip"
           # The verified archive's DSP member is not part of the H8 decoder.
           (umask 077; unzip -p "$RUNNER_TEMP/ft891-stock.zip" '*/AH065_V0205.dat' > "$RUNNER_TEMP/decoded/AH065_V0205.dat")
-          mise run study dsp "$RUNNER_TEMP/decoded/AH065_V0205.dat" \
-            --check-models "$RUNNER_TEMP/decoded/AH065_M_V0110.bin"
-          mise run study dsp "$RUNNER_TEMP/decoded/AH065_V0205.dat" \
-            --decode "$RUNNER_TEMP/decoded/AH065_V0205.bin"
-          python -m tools.check_dsp_execution "$RUNNER_TEMP/decoded/AH065_V0205.bin"
-          python -m sim.tests.verify_panel_bridge "$RUNNER_TEMP/decoded"
-          python -m sim.tests.verify_dsp_queue "$RUNNER_TEMP/decoded/AH065_M_V0110.bin"
-          python -m sim.tests.verify_mode_selection "$RUNNER_TEMP/decoded"
-          python -m sim.tests.verify_rx_widths "$RUNNER_TEMP/decoded"
-          mise run sim-script \
-            --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
-            --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
-            --script sim/script/examples/stock_smoke.sim.toml \
-            --script sim/script/examples/cw_width_return.sim.toml \
-            --script sim/script/examples/stock_ssb_split.sim.toml \
-            --script sim/script/examples/stock_ssb_filters.sim.toml \
-            --script sim/script/examples/stock_data_memory.sim.toml
-          mise run sim-script \
-            --main "$RUNNER_TEMP/decoded/AH065_M_V0110.bin" \
-            --panel "$RUNNER_TEMP/decoded/AH065_P_V0101.bin" \
-            --patch sim/web/patches/key-bus.patch.json \
-            --patch sim/web/patches/menu-favorites.patch.json \
-            --patch sim/web/patches/softkey-pages.patch.json \
-            --patch sim/web/patches/idle-multi.patch.json \
-            --patch sim/web/patches/profiles.patch.json \
-            --patch sim/web/patches/dual-tx-meter.patch.json \
-            --patch sim/web/patches/band-filters.patch.json \
-            --script sim/script/examples/bundled_stack_smoke.sim.toml
+          python - <<'PY'
+          import concurrent.futures, os, subprocess, sys, time
+          from pathlib import Path
+          from ft891study.radiosim import build_shared_library
+
+          # Pre-build libft891sim once so parallel native tests reuse it without racing.
+          build_shared_library()
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          zip_path = str(temp / "ft891-stock.zip")
+          decoded = temp / "decoded"
+          main_bin = str(decoded / "AH065_M_V0110.bin")
+          panel_bin = str(decoded / "AH065_P_V0101.bin")
+          dsp_dat = str(decoded / "AH065_V0205.dat")
+
+          # Longest suites first to minimize wall-clock tail across 4 runner vCPUs.
+          checks = [
+              ("verify_rx_widths", ["python", "-m", "sim.tests.verify_rx_widths", str(decoded)]),
+              ("verify_dsp_queue", ["python", "-m", "sim.tests.verify_dsp_queue", main_bin]),
+              (
+                  "sim_script_stock",
+                  [
+                      "mise", "run", "sim-script",
+                      "--main", main_bin,
+                      "--panel", panel_bin,
+                      "--script", "sim/script/examples/stock_smoke.sim.toml",
+                      "--script", "sim/script/examples/cw_width_return.sim.toml",
+                      "--script", "sim/script/examples/stock_ssb_split.sim.toml",
+                      "--script", "sim/script/examples/stock_ssb_filters.sim.toml",
+                      "--script", "sim/script/examples/stock_data_memory.sim.toml",
+                  ],
+              ),
+              (
+                  "sim_script_bundled_stack",
+                  [
+                      "mise", "run", "sim-script",
+                      "--main", main_bin,
+                      "--panel", panel_bin,
+                      "--patch", "sim/web/patches/key-bus.patch.json",
+                      "--patch", "sim/web/patches/menu-favorites.patch.json",
+                      "--patch", "sim/web/patches/softkey-pages.patch.json",
+                      "--patch", "sim/web/patches/idle-multi.patch.json",
+                      "--patch", "sim/web/patches/profiles.patch.json",
+                      "--patch", "sim/web/patches/dual-tx-meter.patch.json",
+                      "--patch", "sim/web/patches/band-filters.patch.json",
+                      "--script", "sim/script/examples/bundled_stack_smoke.sim.toml",
+                  ],
+              ),
+              ("verify_panel_bridge", ["python", "-m", "sim.tests.verify_panel_bridge", str(decoded)]),
+              ("verify_mode_selection", ["python", "-m", "sim.tests.verify_mode_selection", str(decoded)]),
+              ("verify_relay_build", ["node", "sim/tests/verify_relay_build.mjs", zip_path]),
+              ("study_dsp_check_models", ["mise", "run", "study", "dsp", dsp_dat, "--check-models", main_bin]),
+          ]
+
+          def run_one(item):
+              name, cmd = item
+              t0 = time.monotonic()
+              proc = subprocess.run(cmd, capture_output=True, text=True)
+              return name, proc.returncode, time.monotonic() - t0, proc.stdout, proc.stderr
+
+          workers = min(len(checks), max(1, os.cpu_count() or 1))
+          t_start = time.monotonic()
+          failed = []
+          with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+              for name, rc, elapsed, out, err in pool.map(run_one, checks):
+                  status = "PASS" if rc == 0 else f"FAIL (rc={rc})"
+                  print(f"=== [{status}] {name} ({elapsed:.1f}s) ===", flush=True)
+                  if out:
+                      print(out.rstrip(), flush=True)
+                  if err:
+                      print(err.rstrip(), file=sys.stderr, flush=True)
+                  if rc != 0:
+                      failed.append(name)
+
+          print(f"Native checks finished in {time.monotonic() - t_start:.1f}s ({len(checks) - len(failed)}/{len(checks)} passed)")
+          if failed:
+              raise SystemExit(f"Failed native checks: {', '.join(failed)}")
+          PY
+          echo "ok=true" >> "$GITHUB_OUTPUT"
 
       - name: Clean up stock firmware files
-        if: always() && steps.gate.outputs.enabled == 'true'
+        if: always()
         run: rm -rf "$RUNNER_TEMP/ft891-stock.zip" "$RUNNER_TEMP/decoded"
+
+  sim-acceptance:
+    name: Sim Acceptance (ubuntu-latest)
+    needs: [sim-changes, sim-acceptance-dsp, sim-acceptance-native]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify stock simulator acceptance lanes
+        env:
+          CHANGES_RESULT: ${{ needs.sim-changes.result }}
+          TOKEN_ENABLED: ${{ needs.sim-changes.outputs.token_enabled }}
+          RUN_DSP: ${{ needs.sim-changes.outputs.run_dsp }}
+          RUN_NATIVE: ${{ needs.sim-changes.outputs.run_native }}
+          DSP_RESULT: ${{ needs.sim-acceptance-dsp.result }}
+          DSP_OK: ${{ needs.sim-acceptance-dsp.outputs.ok }}
+          NATIVE_RESULT: ${{ needs.sim-acceptance-native.result }}
+          NATIVE_OK: ${{ needs.sim-acceptance-native.outputs.ok }}
+        run: |
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "sim-changes failed or did not complete (result=$CHANGES_RESULT)" >&2
+            exit 1
+          fi
+          if [ "$TOKEN_ENABLED" != "true" ]; then
+            if [ "$TOKEN_ENABLED" != "false" ]; then
+              echo "Unexpected token_enabled output: '$TOKEN_ENABLED'" >&2
+              exit 1
+            fi
+            echo "::notice::Skipped real-firmware simulator acceptance tests (FT891_STOCK_TOKEN not configured — expected on fork PRs)."
+            exit 0
+          fi
+          case "$RUN_DSP:$RUN_NATIVE" in
+            true:true|true:false|false:true|false:false) ;;
+            *)
+              echo "Unexpected lane outputs: run_dsp='$RUN_DSP', run_native='$RUN_NATIVE'" >&2
+              exit 1
+              ;;
+          esac
+          if [ "$RUN_DSP" = "true" ]; then
+            if [ "$DSP_RESULT" != "success" ] || [ "$DSP_OK" != "true" ]; then
+              echo "DSP acceptance lane failed (result=$DSP_RESULT, ok=$DSP_OK)" >&2
+              exit 1
+            fi
+          fi
+          if [ "$RUN_NATIVE" = "true" ]; then
+            if [ "$NATIVE_RESULT" != "success" ] || [ "$NATIVE_OK" != "true" ]; then
+              echo "Native & WASM acceptance lane failed (result=$NATIVE_RESULT, ok=$NATIVE_OK)" >&2
+              exit 1
+            fi
+          fi
+          echo "Sim Acceptance passed (dsp=$RUN_DSP:$DSP_RESULT, native=$RUN_NATIVE:$NATIVE_RESULT)"
