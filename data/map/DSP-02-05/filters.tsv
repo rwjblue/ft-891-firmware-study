@@ -1,10 +1,10 @@
 address	size	kind	name	evidence	source	note
 0x118024d0		code	dsp_rx_if_filter_ssb_build	stock-binary	docs/dsp.md	Shared LSB/USB RX IF filter coefficient builder called by dsp_rx_if_filter_lsb_width and dsp_rx_if_filter_usb_width.
-0x11802698		code	dsp_rx_if_filter_usb_width	stock-binary	docs/dsp.md	Updates USB RX IF filter from dsp_reg_usb_width (opcode 0x33) via dsp_rx_if_filter_ssb_build.
-0x11802718		code	dsp_rx_if_filter_lsb_width	stock-binary	docs/dsp.md	Updates LSB RX IF filter from dsp_reg_lsb_width (opcode 0x32) via dsp_rx_if_filter_ssb_build.
-0x11802798		code	dsp_rx_if_filter_fm_width	stock-binary	docs/dsp.md	Updates FM RX IF filter from dsp_reg_fm_width (opcode 0x38).
+0x11802698		code	dsp_rx_if_filter_usb_width	cpu	tools/check_dsp_execution.py	Direct USB selector reads 0x33 and stores a tested index up to 20 in the active slot. Passes the state and index to the stopped SSB builder.
+0x11802718		code	dsp_rx_if_filter_lsb_width	cpu	tools/check_dsp_execution.py	Direct LSB selector reads 0x32 and stores a tested index up to 20 in the active slot. Passes the state and index to the stopped SSB builder.
+0x11802798		code	dsp_rx_if_filter_fm_width	cpu	tools/check_dsp_execution.py	Direct FM selector reads 0x38. Even code 2 selects row 1. Writes two bank descriptors, calls the stopped stage loader and clears three histories.
 0x118028a0		code	dsp_rx_if_filter_cw_rtty_data_build	stock-binary	docs/dsp.md	Updates CW/RTTY/DATA RX IF filter coefficients from dsp_reg_cw_width (0x34), dsp_reg_rtty_width (0x35), or dsp_reg_data_width (0x36).
-0x11802c68		code	dsp_rx_if_filter_am_width	stock-binary	docs/dsp.md	Updates AM RX IF filter from dsp_reg_am_width (opcode 0x37).
+0x11802c68		code	dsp_rx_if_filter_am_width	cpu	tools/check_dsp_execution.py	Direct AM selector reads 0x37 and selects rows 0..3. Each bank expands its numerator triples only on a pointer miss. Clears three histories even on hits.
 0x11802f04		code	dsp_rx_if_filter_mode_change	cpu	tools/check_dsp_execution.py	Isolated run across all 90 distinct old/new mode pairs: latches new mode, invalidates only its cache slot with 999, clears six ranges and leaves the CW register untouched.
 0x118032d8		code	dsp_rx_if_filter_apply	stock-binary	docs/dsp.md	Applies active RX IF filter stages to an audio sample block.
 0x118037ec		code	dsp_rx_if_filter_run	stock-binary	docs/dsp.md	Top-level RX IF filter dispatcher: invokes dsp_rx_if_filter_mode_change on 0x31 changes, rebuilds width on cache mismatch, and runs dsp_rx_if_filter_apply.
@@ -24,4 +24,4 @@ address	size	kind	name	evidence	source	note
 0x11811d60		code	dsp_contour_update	stock-binary	docs/dsp.md	Updates RX Contour filter from opcodes 0x4a (freq), 0x4b (level), and 0x4c (width).
 0x11813164		code	dsp_tx_passband_update	cpu	tools/check_dsp_execution.py	Reads mode (0x51) and selector (0x55). Clears 128 history bytes, initializes ten slots to 999 and caches the selected filter (0..6, otherwise 3) for the current mode.
 0x1182db8c	2	ram	dsp_rx_filter_active_mode	cpu	tools/check_dsp_execution.py	Init writes 999 here after memset. Mode change instead latches the incoming mode (tested 0..9).
-0x1182db8e	20	ram	dsp_rx_filter_cached_widths	cpu	tools/check_dsp_execution.py	Ten cached halfwords. Init sets all to 999. Mode change invalidates only the incoming slot.
+0x1182db8e	20	ram	dsp_rx_filter_cached_widths	cpu	tools/check_dsp_execution.py	Ten cached halfwords. Init sets all to 999. Mode change invalidates only the incoming slot. Direct USB, LSB, FM and AM selectors write the active slot without reading its old width.

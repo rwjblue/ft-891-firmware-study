@@ -44,11 +44,11 @@ address	size	kind	name	evidence	source	note
 0x11835dec	4	ram	dsp_tx_mod_ssb_nco_sin_phase	cpu	tools/check_dsp_execution.py	SSB sine phase. Cleared between the two working-state doublewords at setup. Advances by the same increment as cosine from its own state (B14 + 0xc4).
 0x11835df0	4	ram	dsp_tx_mod_ssb_sideband_sign	cpu	tools/check_dsp_execution.py	SSB sign. Setup stores -1.0 for A4 zero and +1.0 for the nonzero controls. The sample loop reads it for the B4 channel times sine (B14 + 0xc8).
 0x11835df4	4	ram	dsp_rx_if_filter_desc_ptr	stock-binary	docs/dsp.md	Active RX IF filter descriptor pointer (0x1182d0e8 SSB or 0x1182d1d0 CW/RTTY/DATA) read by dsp_rx_if_filter_apply (B14 + 0xcc).
-0x11835df8	4	ram	dsp_rx_if_filter_coeff_ptr	stock-binary	docs/dsp.md	Active RX IF filter coefficient bank pointer (0x1182d218 LSB, 0x1182d270 USB, or 0x1182d2c8 CW/RTTY/DATA; B14 + 0xd0).
+0x11835df8	4	ram	dsp_rx_if_filter_coeff_ptr	cpu	tools/check_dsp_execution.py	USB and LSB width selectors store 0x1182d270 and 0x1182d218 respectively before SSB builder entry. CW/RTTY/DATA pointer 0x1182d2c8 remains static evidence.
 0x11835dfc	2	ram	dsp_rx_if_filter_cached_shift	cpu	tools/check_dsp_execution.py	RX IF init writes the halfword 999 here, not a 32-bit zero. Leaves the following two bytes untouched.
 0x11835e00	4	ram	dsp_rx_if_filter_shift_hz	cpu	tools/check_dsp_execution.py	RX IF shift in Hz. Init clears this word separately from the filter block.
-0x11835e04	2	ram	dsp_rx_if_filter_width_sel	stock-binary	docs/dsp.md	16-bit active RX IF width index latched by LSB/USB/CW/FM/AM width builders (B14 + 0xdc).
-0x11835e06	2	ram	dsp_rx_if_filter_ready_flag	cpu	tools/check_dsp_execution.py	RX IF init clears this halfword, preserving the width selector at 0x11835e04 and last command mode at 0x11835e08.
+0x11835e04	2	ram	dsp_rx_if_filter_width_sel	cpu	tools/check_dsp_execution.py	Direct USB, LSB, FM and AM width selectors store the same limited halfword as in the active cache slot. CW use is static evidence only.
+0x11835e06	2	ram	dsp_rx_if_filter_ready_flag	cpu	tools/check_dsp_execution.py	RX IF init clears this halfword, preserving the width selector and last command mode. All four tested direct selectors set it to 1 with shared helpers returning immediately.
 0x11835e08	2	ram	dsp_rx_if_filter_last_cmd_mode	stock-binary	docs/dsp.md	16-bit last RX mode word latched in dsp_rx_if_filter_run (B14 + 0xe0).
 0x11835e0c	4	ram	dsp_nb_ring_idx	cpu	tools/check_dsp_execution.py	History init clears this word after the two interleaved 256-byte spans. Ring indexing in dsp_af_filter_chain_run is static evidence only.
 0x11835e10	4	ram	dsp_nb_blank_hold_cnt	cpu	tools/check_dsp_execution.py	First word cleared by history init. Hold-counter use in dsp_af_filter_chain_run is static evidence only.

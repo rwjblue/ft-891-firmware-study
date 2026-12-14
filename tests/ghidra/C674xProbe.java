@@ -192,6 +192,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-fm-phase"), rxFmPhase(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-if-width"), rxIfWidths(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var rxResets = new ByteArrayOutputStream();
             executeRxResets(rxResets);
             Files.write(Path.of(args[25]), rxResets.toByteArray());
@@ -3250,6 +3252,11 @@ public class C674xProbe extends GhidraScript {
 
     private C6000PipelineCompiler.Result compileDispatch(int entry, AddressSet body,
             Set<Integer> targets, AddressSet lookahead) throws Exception {
+        return compileDispatch(entry, body, targets, lookahead, false);
+    }
+
+    private C6000PipelineCompiler.Result compileDispatch(int entry, AddressSet body,
+            Set<Integer> targets, AddressSet lookahead, boolean storeTail) throws Exception {
         var memory = currentProgram.getMemory();
         var saved = new java.util.HashMap<Address, Integer>();
         // Only in the disposable import. Observe caller dispatch and arguments,
@@ -3273,7 +3280,7 @@ public class C674xProbe extends GhidraScript {
                 memory.setInt(at, (1 << 23) | cross | (3 << 18) | (5 << 13) | 0x362);
                 body.add(at, at.add(3));
             }
-            return compileRoutine(entry, body, body.union(lookahead));
+            return storeTail ? compileLeaf(entry, body) : compileRoutine(entry, body, body.union(lookahead));
         } finally {
             for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
         }
@@ -4773,8 +4780,13 @@ public class C674xProbe extends GhidraScript {
         if (memory.getInt(toAddr(source - 8)) != size || memory.getInt(toAddr(source - 4)) != at) {
             throw new IllegalStateException("Unexpected coefficient record");
         }
+        // The three FM stage counts occupy six bytes. Do not import alignment padding.
         for (int offset = 0; offset < size; offset += 4) {
-            state.setInt(toAddr(at + offset), memory.getInt(toAddr(source + offset)));
+            if (size - offset == 2) {
+                state.setShort(toAddr(at + offset), memory.getShort(toAddr(source + offset)));
+            } else {
+                state.setInt(toAddr(at + offset), memory.getInt(toAddr(source + offset)));
+            }
         }
     }
 
@@ -6830,6 +6842,115 @@ public class C674xProbe extends GhidraScript {
                 }
             }
         }
+    }
+
+    private static final int IF_STATE = 0x1182db8c, SSB_BUILD = 0x118024d0, IF_STAGE_LOAD = 0x11802320;
+
+    private byte[] rxIfWidths() throws Exception {
+        var out = new ByteArrayOutputStream();
+        record Selector(int entry, int end, int command, int mode, int lastIndex, int helper) {}
+        for (var path : List.of(
+                new Selector(0x11802698, 0x11802718, 0x33, 0, 20, SSB_BUILD),
+                new Selector(0x11802718, 0x11802798, 0x32, 1, 20, SSB_BUILD),
+                new Selector(0x11802798, 0x118028a0, 0x38, 6, 1, IF_STAGE_LOAD),
+                new Selector(0x11802c68, 0x11802f04, 0x37, 5, 3, 0))) {
+            var body = new AddressSet(toAddr(path.entry()), toAddr(path.end() - 1));
+            var run = path.helper() == 0 ? compileLeaf(path.entry(), body) :
+                compileDispatch(path.entry(), body, Set.of(path.helper()), new AddressSet(), true);
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (int width = 0; width <= path.lastIndex() + 1; width++) {
+                    rxIfWidth(run, out, seed, IF_STATE, path.command(), path.mode(), width, 999, -1);
+                }
+                for (int width : new int[]{256, 999, 0x7fff, 0x8000, 0xffff}) {
+                    rxIfWidth(run, out, seed, IF_STATE, path.command(), path.mode(), width, 999, -1);
+                }
+                // Vary the slot independently of the selector, including a relocated A4.
+                int base = seed == 0 ? IF_STATE : IF_STATE + 0x1000;
+                for (int mode = 0; mode < 10; mode++) {
+                    for (int old : new int[]{1, 999}) {
+                        rxIfWidth(run, out, seed, base, path.command(), mode, 1, old, -1);
+                    }
+                }
+                if (path.command() == 0x37) {
+                    for (int width : new int[]{0, 2}) {
+                        for (int mask = 0; mask < 4; mask++) {
+                            rxIfWidth(run, out, seed, base, path.command(), path.mode(), width, 999, mask);
+                        }
+                    }
+                }
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private void rxIfWidth(C6000PipelineCompiler.Result run, ByteArrayOutputStream out, int seed,
+            int base, int command, int mode, int width, int old, int matches) throws Exception {
+        var ram = initialState(seed, new AddressSet());
+        initAudioFloat(ram);
+        ram.setInt(currentProgram.getRegister("A4").getAddress(), base);
+        // At the stock base the next window already covers the trailing guard.
+        int[][] windows = {{base - 4, base + (base == IF_STATE ? 2016 : 2020)}, {0x1182e36c, 0x1182e4f4},
+            {0x1183206c, 0x11832080}, {0x11835df0, 0x11835e0c}};
+        for (var window : windows) {
+            byte[] guard = new byte[window[1] - window[0]];
+            for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+            ram.setVar(toAddr(window[0]), guard.length, false, guard);
+        }
+        // The last FM pointer also guards the ordinary state block on the left.
+        loadCoefficients(ram, 0x1182db80, 12, 0x118194b8);
+        if (command == 0x33) loadCoefficients(ram, 0x1182d038, 84, 0x11818850);
+        if (command == 0x32) loadCoefficients(ram, 0x1182cfe0, 84, 0x118187f0);
+        if (command == 0x38) {
+            loadCoefficients(ram, 0x1182db68, 6, 0x11819490);
+            loadCoefficients(ram, 0x1182db70, 12, 0x118194a0);
+        }
+        if (command == 0x37) {
+            loadCoefficients(ram, 0x1182da08, 8, 0x118192e8);
+            loadCoefficients(ram, 0x1182da10, 16, 0x118192f8);
+            loadCoefficients(ram, 0x1182da20, 16, 0x11819310);
+            loadCoefficients(ram, 0x1182d6a0, 104, 0x11818f40);
+            loadCoefficients(ram, 0x1182d7c8, 68, 0x11819078);
+            loadCoefficients(ram, 0x1182d888, 68, 0x11819148);
+            loadCoefficients(ram, 0x1182d948, 68, 0x11819218);
+            if (matches >= 0) {
+                for (int bank = 0; bank < 2; bank++) {
+                    // Hold the old count at 15, even on a pointer hit for the 24-section row.
+                    int previous = (matches & (1 << bank)) == 0 ? 1 : width;
+                    int descriptor = base + 36 + 988 * bank;
+                    ram.setShort(toAddr(descriptor), (short)15);
+                    ram.setInt(toAddr(descriptor + 8), ram.inspectInt(toAddr(0x1182da10 + 4 * previous)));
+                }
+            }
+        }
+        ram.setShort(toAddr(BANK + 2 * command), (short)width);
+        ram.setShort(toAddr(base), (short)mode);
+        var slot = toAddr(base + 2 + 2 * mode);
+        ram.setShort(slot, (short)old);
+        out.writeBytes(ram.inspectConcrete(slot, 2)); // Distinguish hit/miss even when overwritten identically.
+        var cpu = new InputCpu(ram);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        for (int step = 0; !frame.isFinished() && step < 100000; step++) {
+            long pc = run.cycleStarts().getOrDefault(frame.index(), -1L);
+            if (pc == SSB_BUILD || pc == IF_STAGE_LOAD) {
+                // Record the real transfer before the return substitute. No supplied result.
+                for (int i = 0; i < 4; i++) cpu.events.write((int)pc >>> (8 * i));
+                for (String name : List.of("B3", "B15", "A4", "B4")) {
+                    cpu.events.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+                }
+                if (pc == IF_STAGE_LOAD) {
+                    cpu.events.writeBytes(ram.inspectConcrete(currentProgram.getRegister("A6").getAddress(), 4));
+                }
+            }
+            if (pc == C6000PipelineCompiler.POST_RETURN_IDLE_PC) cpu.events.write(0);
+            cpu.step(frame, library);
+        }
+        if (!frame.isBranch() || ram.inspectInt(cpu.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                ram.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+            throw new IllegalStateException("Bad RX IF width return");
+        }
+        cpu.events.writeTo(out);
+        for (var window : windows) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
     }
 
     private void executeRxResets(ByteArrayOutputStream result) throws Exception {
