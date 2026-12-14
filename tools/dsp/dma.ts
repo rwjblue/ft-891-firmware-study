@@ -6,8 +6,8 @@ const CC = 0x01c00000, PARAM = CC + 0x4000, PORT = 0x01d02000;
 const TX = [0x11825ca0, 0x11825da0], RX = [0x118260a0, 0x118262a0];
 const COUNT = 0x11835d7c, FLAGS = 0x11835e58;
 
-function setup(seed: number): Buffer {
-  const registers = new Map<number, number>();
+export function dmaSetup(seed: number, access = seed): Buffer {
+  const registers = new Map([[CC + 0x348, access]]);
   const events: number[] = [];
   function update(address: number, clear = 0, bits = 0): void {
     const old = registers.get(address) ?? seed;
@@ -65,7 +65,7 @@ function probes([low, high]: number[]): number[] {
 }
 
 export function* dmaTrial(seed: number): Generator<Buffer> {
-  yield setup(seed);
+  yield dmaSetup(seed);
   yield prefix(1, TX[0], RX[0], 0, seed);
   for (const pending of [0, MAX - 1]) yield prefix(pending, 0, 0, 100, seed);
   for (const pending of [1, MAX]) {
