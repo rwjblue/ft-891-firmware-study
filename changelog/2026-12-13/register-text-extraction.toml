@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Extract H8SX/1653 register rows from local text and render the source TSV in memory with Node.js."
+mods = []
