@@ -47,8 +47,8 @@ address	size	kind	name	evidence	source	note
 0x1182db80	12	ram	dsp_rx_if_fm_a_ptrs	stock-binary	docs/dsp.md	3-entry pointer table to FM RX IF biquad denominator tables read by dsp_rx_if_filter_fm_width.
 0x1182e4f0	48	ram	dsp_ctcss_biquad_b	cpu	tools/check_dsp_execution.py	Four numerator triples for the 48-word CTCSS tap, in ascending order even with tone zero.
 0x1182e520	32	ram	dsp_ctcss_biquad_a	cpu	tools/check_dsp_execution.py	Four denominator pairs for the CTCSS tap. Each section advances this pointer by eight bytes.
-0x11830f08	12	ram	dsp_nb_biquad_b	stock-binary	docs/dsp.md	IF Noise Blanker 1-section biquad numerator coefficients (3 floats) used by dsp_nb_run.
-0x11830f18	8	ram	dsp_nb_biquad_a	stock-binary	docs/dsp.md	IF Noise Blanker 1-section biquad denominator coefficients (2 floats) used by dsp_nb_run.
+0x11830f08	12	ram	dsp_nb_biquad_b	cpu	tools/check_dsp_execution.py	Numerator triple for the IF noise blanker's 32-sample section. Bypass does not read it.
+0x11830f18	8	ram	dsp_nb_biquad_a	cpu	tools/check_dsp_execution.py	Denominator pair for the IF noise blanker's 32-sample section. The filtered block goes to stack scratch.
 0x11830f68	108	ram	dsp_rx_if_post_biquad_b	stock-binary	docs/dsp.md	RX IF 9-section biquad numerator coefficients (27 floats) used by dsp_rx_if_filter_apply.
 0x11830fd8	72	ram	dsp_rx_if_post_biquad_a	stock-binary	docs/dsp.md	RX IF 9-section biquad denominator coefficients (18 floats) used by dsp_rx_if_filter_apply.
 0x11831150	144	ram	dsp_af_fir_71tap_coeffs	cpu	tools/check_dsp_execution.py	Shared AF resampler table. Given a 71-word delay line, isolated dsp_fir_step reads all 36 binary32 coefficients in ascending order, including across wrap.

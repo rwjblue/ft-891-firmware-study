@@ -56,12 +56,13 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 55)
+        self.assertEqual(len(seen), 56)
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
         self.assertIn("istp-vectors", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rts-rounding", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rx-fm-af", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("nb-setup", probe.GROUP_OUTPUTS["rx"])
+        self.assertIn("nb-samples", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
         self.assertIn("nco-math", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-cw", probe.GROUP_OUTPUTS["tx"])
@@ -125,6 +126,14 @@ class DspCommandTableTests(unittest.TestCase):
                     probe.parse_groups(bad)
 
         calls = []
+
+        def omit_nb_samples(cmd, **kwargs):
+            calls.append(cmd)
+            result = Path(cmd[cmd.index("C674xProbe.java") + 2])
+            for name in probe.GROUP_OUTPUTS["rx"]:
+                if name != "nb-samples":
+                    result.with_name(name).touch()
+
         with tempfile.TemporaryDirectory() as tmp:
             with (
                 patch.object(probe.stock, "read_decoded", return_value=b"synthetic"),
@@ -132,11 +141,7 @@ class DspCommandTableTests(unittest.TestCase):
                     probe.localfiles, "private_parent", return_value=Path(tmp)
                 ),
                 patch.object(probe.ghidraproject, "headless", return_value="unused"),
-                patch.object(
-                    probe.subprocess,
-                    "run",
-                    side_effect=lambda cmd, **kw: calls.append(cmd),
-                ),
+                patch.object(probe.subprocess, "run", side_effect=omit_nb_samples),
             ):
                 with self.assertRaisesRegex(RuntimeError, "did not complete"):
                     probe.check(Path(__file__), groups="rx")

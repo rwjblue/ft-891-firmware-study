@@ -1,5 +1,6 @@
 import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
+import { checkNbSamples } from "./nb-samples.ts";
 import { checkNcoMath } from "./nco-math.ts";
 import { checkRtsRounding } from "./rts-rounding.ts";
 import { checkTxAm } from "./tx-am.ts";
@@ -17,4 +18,5 @@ export const registrations: Readonly<Record<string, Checker>> = {
   "tx-cw": checkTxCw,
   "tx-compression": checkTxCompression,
   "tx-am": checkTxAm,
+  "nb-samples": checkNbSamples,
 };

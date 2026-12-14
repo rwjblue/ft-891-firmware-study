@@ -14,8 +14,8 @@ address	size	kind	name	evidence	source	note
 0x118077a0		code	dsp_agc_pwm_output	cpu	tools/check_dsp_execution.py	Tail from 0x11807844 only: limits a supplied unsigned conversion result to 0xffff, mirrors bits 13:6 and 15:8 into AGC state and passes bits 15:8 to dsp_epwm1_set_duty.
 0x11807884		code	dsp_agc_state_reset	cpu	tools/check_dsp_execution.py	Clear the SPI1 mean at 0x11835e68 and AGC words +0x1c and +0x28, then write halfword 20 at +2. Preserve the meter and PWM fields, command caches and sample-ready flag.
 0x11808194		code	dsp_agc_init	cpu	tools/check_dsp_execution.py	Clear 136 bytes at 0x11832fa8 through dsp_memset, then install five halfword sentinels (999) and four nonzero float defaults. Leaves the separate SPI1 mean intact.
-0x11808500		code	dsp_nb_process	stock-binary	docs/dsp.md	Impulse detection and blanking pass for the IF Noise Blanker.
-0x11808860		code	dsp_nb_run	stock-binary	docs/dsp.md	Top-level IF Noise Blanker runner called by dsp_isr_int5.
+0x11808500		code	dsp_nb_process	cpu	tools/check_dsp_execution.py	Read 32 filtered samples from the stack. Write delayed samples to the caller's block. During a hold, depth index zero or RX mode 5 selects older samples instead of scaling the delay.
+0x11808860		code	dsp_nb_run	cpu	tools/check_dsp_execution.py	Run the command update first. Zero cached config bypasses the supplied block. Tested nonzero words including 1 call one 32-sample biquad then dsp_nb_process. Isolated from INT5.
 0x11808a34		code	dsp_nb_init	cpu	tools/check_dsp_execution.py	Initialize 2844 of 2864 state bytes and clear the last 64 of 72 biquad history bytes. Cache config 0 and level 5 but replace the level-table value with binary32 1.1.
 0x11808ba0		code	dsp_nb_history_init	cpu	tools/check_dsp_execution.py	No data reads. Clear all 544 bytes at 0x11831de8 and five words starting at 0x11835e0c, including stores that retire after return in isolation.
 0x11808c20		code	dsp_af_filter_chain_run	cpu	tools/check_dsp_execution.py	AF window at 0x11809340 calls the DVS RX hook 12 times with successive four-float destinations, even after a playback stop. Other AF stages are outside this check.

@@ -1,0 +1,8 @@
+[
+  [1, "0x3ecccccd", "0x3d2b7a65", 0, true, true],
+  [1, "0x3ecccccd", "0x3d2b7a66", 0, true, false],
+  [1, "0x3ecccccd", "0x3d2b7a67", 0, true, false],
+  [1.25, "0x3f1fffff", "0x3e000000", 480, false, false],
+  [1.25, "0x3f200000", "0x3e000000", 480, false, false],
+  [1.25, "0x3f200001", "0x3e000000", 480, true, true]
+]

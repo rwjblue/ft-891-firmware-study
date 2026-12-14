@@ -916,8 +916,86 @@ buffers, repeated calls and independent changes to each slot. Calls carry
 RAM but start with fresh registers and a drained pipeline. Two idle
 advances allow pending stores to retire: the last history doubleword and
 `0x11835e14` clear on the second advance. These are executor observations,
-not bus timing. No continuous caller, UART transfer, blanking of samples
-or radio behavior was tested.
+not bus timing. These isolated setup checks do not process samples.
+
+### Executing IF noise blanker samples
+
+**Bypass leaves the input alone. Enabled blocks replace it with delayed,
+filtered samples even when nothing triggers.** The [stock probe](#executing-the-command-table-initializer)
+starts at `dsp_nb_run` (`0x11808860`) with 32 supplied floats at `0x118264a0`.
+All 22 calls run the [command update](#executing-if-noise-blanker-setup-and-updates)
+first. Both zero configurations bypass without reading or writing a sample.
+The other 20 calls, including configuration **1** without bit 12, take this
+path in one DSP `02-05` packet schedule (`cpu`):
+
+1. The [biquad](#executing-the-four-sample-tx-passband-cascade) at `0x11811aa8`
+   reads the supplied block, the `.cinit` triple and pair at `0x11830f08`
+   and `0x11830f18`, and saved state at **`0x11830f28`**, not `0x11830f20`.
+   It writes 32 floats to the stack at `0x11835c90`. Its second history
+   word retires after the caller resumes at `0x118088aa`.
+2. `dsp_nb_process` (`0x11808500`) reads the stack copy and writes the
+   original block. Its third argument is `0x118303d8`. Neither the separate
+   history at `0x11831de8` nor the five near-data words cleared by history
+   reset are used here.
+
+**Two power comparisons.** Let `x` be the filtered sample, `q` its binary32
+square and `f` rounding to binary32. Each sample enters a 480-float ring at
+`0x118303ec`. The reference calculation and the output decision use
+*different* versions of short power (`0x11830d3c`):
+
+- Only `q < 2.5 × previous power` qualifies for accumulation. The product
+  stays double precision: binary32 `0.4` admits `q = 1`. With `x = 1.25`,
+  previous power `0.625` and its lower neighbor fail; the upper neighbor
+  qualifies. At count **480** that qualifying sample publishes the old sum
+  divided by 480, then clears sum and count. A seeded sum of 15 gives
+  `1/32` without adding this square. The new reference is used immediately.
+- The loop replaces one square at `0x11830b7c` and sums the active slots
+  from slot zero with binary32 rounding after each addition. It scales the
+  sum, then tests **new power > `f(f(reference × factor) × factor)`**.
+  With level 7 and a first filtered sample of 1, three adjacent reference
+  values give thresholds one binary32 step below, equal to and one step
+  above the new power. Only the first triggers. Squaring the factor first
+  would also trigger at equality.
+
+The previous power is one of the [setup holes](#executing-if-noise-blanker-setup-and-updates).
+A quiet block with zero previous power leaves the count at zero. After
+an impulse, a bypass and a nonzero configuration miss, the first quiet
+sample still sees positive power. It advances the reset count to one
+before overwriting that power with zero.
+
+**Output and hold.** The delay at `0x11830d44` returns the old sample
+before storing `x`. An impulse at index 6 first appears on that route at
+index 16 or 30 for widths 6 or 16 (delays **10** or **24**). Width 48
+uses length **110**: a seeded cursor reads slot 109 then wraps to zero.
+The probe does not wait 110 samples for the impulse to emerge.
+
+For width 6 and reference `1/32`, the same impulse gives no triggers at
+level 5 but seven consecutive triggers at level 10. Each reloads the hold
+at `0x11830f00` with the width, counting the current sample, for **12**
+held outputs. Depth indices 1 and 2 scale the delayed value by their
+respective table factors in mode 0. Depth index **0** skips the mode read
+and instead replays the 480-sample ring, starting four widths behind the
+current write on each trigger. Mode **5** with depth 1 also replays;
+`0x0105` does not. A later impulse at index 24 leaves four held outputs
+for the next block, which reads the newly supplied mode 0 instead of 5.
+
+**Checks and limits.** The private `nb-samples` report starts with the two
+`.cinit` records and selected control entries (68 bytes without padding).
+The [Python oracle](../tools/dsp_nb_samples_model.py) reads them independently
+from the verified image. The [Node checker](../tools/dsp/nb-samples.ts)
+accepts their combined SHA-256 or a distinct [synthetic fixture](../tests/dsp/nb-samples.test.ts)
+with a two-tap filter and no feedback. Only the stock filter leaves
+positive power at the end of the quiet block following the impulse.
+
+Both models compare all 22 runner records byte for byte, including calls,
+returns, ordered accesses and guarded memory. To keep the full Node batch
+within 1 MiB, the probe replaces each of 15 separate preparatory updates
+with its own SHA-256 over the entire access and guard record. Both models
+regenerate those digests in order. A mismatch identifies the update but
+not the individual access. Calls start with fresh registers and a drained
+pipeline. Selected runs carry RAM; others seed histories or counters.
+No UART delivery, continuous INT5 path, physical timing or on-radio effect
+was tested.
 
 ### Executing CW APF reset and control
 
@@ -1119,7 +1197,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - `dsp_scope_gain_update` (`0x1180e0d0`): spectrum scope IF tap and gain control (polled via `dsp_scope_is_active` `0x1180e08c` / `dsp_scope_sample_read` `0x1180e0a0`; initialized by `dsp_scope_state_init` `0x1180e500`).
    - `dsp_agc_pwm_output` (`0x118077a0`): its [post-conversion tail](#executing-the-epwm1-compare-path) passes bits 15:8 of the limited word to the ePWM1 compare B wrapper (`dsp_epwm1_set_duty` `0x11814e60`); [AGC state](#executing-rx-agc-initialization-reset-and-command-caches) (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
    - `dsp_manual_notch_run` (`0x1180b28c`, [init and bank selection](#executing-notch-initialization-and-if-bank-selection) at `0x1180b694` and `0x1180afc0`): IF-domain manual notch filter for SSB/CW/RTTY/DATA modes.
-   - `dsp_nb_run` (`0x11808860` → `dsp_nb_update` `0x11808308` + `dsp_nb_process` `0x11808500`; init `dsp_nb_init` `0x11808a34` / `dsp_nb_history_init` `0x11808ba0`): IF impulse noise blanker.
+   - [IF noise blanker](#executing-if-noise-blanker-samples) (`dsp_nb_run` `0x11808860`): [update](#executing-if-noise-blanker-setup-and-updates) first, then one biquad and `dsp_nb_process` (`0x11808500`) when enabled.
    - `dsp_rx_if_filter_run` (`0x118037ec` → `dsp_rx_if_filter_apply` `0x118032d8` → `dsp_rx_if_filter_biquad_cascade` `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
    - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the [FM phase discriminator](#executing-the-fm-phase-discriminator) (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).

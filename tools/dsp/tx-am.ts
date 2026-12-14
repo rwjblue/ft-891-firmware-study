@@ -1,5 +1,6 @@
 // DSP 02-05 AM sample entry, including the DC, cosine and five biquad calls.
 import { createHash } from "node:crypto";
+import { biquadEvents, pair } from "./biquad.ts";
 import { ncoStepEvents } from "./nco-math.ts";
 import { bits, words } from "./words.ts";
 
@@ -24,47 +25,19 @@ function access(address: number, ...data: number[]): Buffer {
   return Buffer.concat([words(address), Buffer.of(4 * data.length), words(...data)]);
 }
 
-// The executor exposes unaligned-capable doubleword transfers as eight bytes.
-function pair(address: number, a: number, b: number): Buffer {
-  const data = words(bits(a), bits(b));
-  return Buffer.concat([...data].flatMap((byte, i) => [words(address + i), Buffer.of(1, byte)]));
-}
-
 function cascade(events: Buffer[], tables: Buffer, history: number[], mixed: number[]): number[] {
   let x = mixed, src = LOW;
   for (const [j, link] of LINKS.entries()) {
     const dst = j === 4 ? OUTPUT : j % 2 ? LOW : HIGH;
     const bp = NUM + 12 * j, ap = DEN + 8 * j, hp = HISTORY + 8 * j;
-    const [b0, b1, b2] = [0, 4, 8].map(i => tables.readFloatLE(12 * j + i));
-    const [a1, a2] = [0, 4].map(i => tables.readFloatLE(60 + 8 * j + i));
-    const s0 = history[2 * j], s1 = history[2 * j + 1];
-    const y = [f(s0 + f(b0 * x[0]))];
-    y.push(f(f(f(s1 + f(b0 * x[1])) + f(b1 * x[0])) - f(a1 * y[0])));
-    for (let i = 2; i < 32; i++) {
-      const feed = f(f(f(b2 * x[i - 2]) + f(b1 * x[i - 1])) + f(b0 * x[i]));
-      y.push(f(f(feed - f(a2 * y[i - 2])) - f(a1 * y[i - 1])));
-    }
-    // The saved state subtracts the newer feedback term first, unlike the loop.
-    const tail = f(f(b2 * x[30]) + f(b1 * x[31]));
-    const next0 = f(f(tail - f(a1 * y[31])) - f(a2 * y[30]));
-    const next1 = f(f(b2 * x[31]) - f(a2 * y[31]));
+    const b = [0, 4, 8].map(i => tables.readFloatLE(12 * j + i));
+    const a = [0, 4].map(i => tables.readFloatLE(60 + 8 * j + i));
     if (dst === OUTPUT) events.push(access(LOCAL + 264, OUTPUT));
-    events.push(
-      boundary(0x11811aa8, link, LOCAL, src, bp, ap, hp, dst, 32),
-      pair(src, x[0], x[1]), pair(bp, b0, b1), access(bp, bits(b0)), access(src, bits(x[0])),
-      pair(hp, s0, s1), access(ap, bits(a1)), pair(src, x[0], x[1]), pair(ap, a1, a2),
-      access(STORE | dst, bits(y[0])), access(STORE | (dst + 4), bits(y[1])),
-      pair(dst, y[0], y[1]), pair(bp + 4, b1, b2),
-    );
-    for (let i = 2; i < 34; i++) {
-      if (i < 32) events.push(access(src + 4 * i, bits(x[i])));
-      if (i >= 4) events.push(access(STORE | (dst + 4 * (i - 2)), bits(y[i - 2])));
-    }
-    events.push(access(STORE | hp, bits(next0)), access(bp + 8, bits(b2)), access(ap + 4, bits(a2)),
-      boundary(link, LOCAL), access(STORE | (hp + 4), bits(next1)));
+    const { output, next0, next1 } = biquadEvents(events, { link, sp: LOCAL, src, bp, ap, hp, dst },
+      x, b, a, history.slice(2 * j, 2 * j + 2));
     history[2 * j] = next0;
     history[2 * j + 1] = next1;
-    x = y;
+    x = output;
     src = dst;
   }
   return x;
