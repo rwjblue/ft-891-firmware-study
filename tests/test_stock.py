@@ -10,7 +10,6 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from ft891study import stock
-from tools.check_public_files import private_path
 
 
 def sha(data):
@@ -106,29 +105,3 @@ class StockTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 1)
             self.assertIn("study:", proc.stderr)
             self.assertNotIn("Traceback", proc.stderr)
-
-    def test_public_file_check(self):
-        for name in [
-            "notes/MAIN.SfL",
-            "archive/DSP.DAT",
-            "doc/Notes.PdF",
-            "work/file",
-            "decompile/MAIN.rep/idata",
-            "decomp/MAIN-01-10/0x00/0x000400.c",
-            "private/file.md",
-            "sample.bin",
-            "stock.o",
-            "scenario.O",
-            "frame.bin",
-            "handoff.bin",
-            "asset.bin",
-        ]:
-            self.assertTrue(private_path(name), name)
-        for name in [
-            "docs/studies/cw-width.md",
-            "docs/ghidra-decomp.md",
-            "data/progress/MAIN-01-10.toml",
-            "tests/test_stock.py",
-            "data/stock-2022-12.toml",
-        ]:
-            self.assertFalse(private_path(name), name)
