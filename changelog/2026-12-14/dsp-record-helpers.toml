@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The TypeScript DSP gain and oscillator models now share binary32 conversions and little-endian word encoding."
+mods = []

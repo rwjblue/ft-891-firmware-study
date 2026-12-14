@@ -1,4 +1,8 @@
 // Finite DSP 02-05 gain trials: exponent helpers and the root shared with TX compression.
+import { bits, value, words } from "./words.ts";
+
+export { value };
+
 const STACK = 0x11835d20;
 const ERRNO = 0x1182cfdc;
 const STORE = 0x80000000;
@@ -10,18 +14,6 @@ const MAGNITUDES = [
   0x7f000000, 0x7f7fffff,
 ];
 const POWERS = [-128, -127, -126, -24, -23, -2, -1, 0, 1, 2, 127, 128];
-
-const binary32 = new DataView(new ArrayBuffer(4));
-
-export function value(word: number): number {
-  binary32.setUint32(0, word);
-  return binary32.getFloat32(0);
-}
-
-function bits(value: number): number {
-  binary32.setFloat32(0, value);
-  return binary32.getUint32(0);
-}
 
 function biasedExponent(word: number): number {
   const exponent = (word >>> 23) & 255;
@@ -55,12 +47,6 @@ export function root(word: number): [result: number, errno: 1 | null] {
   if (!biasedExponent(word)) return [0, null];
   if (word & SIGN) return [0, 1];
   return [bits(Math.sqrt(value(word))) + (rootDeltas.get(word) ?? 0), null];
-}
-
-function words(...values: number[]): Buffer {
-  const data = Buffer.alloc(4 * values.length);
-  values.forEach((word, i) => data.writeUInt32LE(word >>> 0, i * 4));
-  return data;
 }
 
 // Keep an eight-byte register pair as two words, but emit a single access.
