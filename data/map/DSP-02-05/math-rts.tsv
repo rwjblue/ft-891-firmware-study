@@ -11,16 +11,16 @@ address	size	kind	name	evidence	source	note
 0x118141e0		code	c6xabi_delay_loop	stock-binary	docs/dsp.md	Short SPLOOPW delay helper called by c6xabi_tanf.
 0x11814420		code	c6xabi_atanf_poly	stock-binary	docs/dsp.md	Single-precision arctangent polynomial helper (Cody-Waite coefficients) called by c6xabi_divd.
 0x11814620		code	c6xabi_atan2f	cpu	tools/check_dsp_execution.py	Finite phase controls and linked FM calls (A4 = y, B4 = x). Returns +0 for either zero y even at negative x. Zero x writes errno, 1 at the origin and 0 otherwise.
-0x118147e0		code	dsp_nco_sin_step	stock-binary	docs/dsp.md	Advances a floating-point NCO phase accumulator and returns sin(phase) via dsp_math_sinf.
-0x118148b0		code	dsp_nco_cos_step	stock-binary	docs/dsp.md	Advances a floating-point NCO phase accumulator and returns cos(phase) via dsp_math_cosf (6 callers across RX/TX NCOs).
+0x118147e0		code	dsp_nco_sin_step	cpu	tools/check_dsp_execution.py	Adds the accepted B4 step to the phase word at A4 and calls dsp_math_sinf on the new phase. A rounded full turn survives; strictly larger sums wrap.
+0x118148b0		code	dsp_nco_cos_step	cpu	tools/check_dsp_execution.py	Calls dsp_math_cosf on the updated phase at A4. Tested negative normal B4 steps and the first float above one turn return +0 without accessing phase.
 0x11814c10		code	dsp_fir_step_mod	stock-binary	docs/dsp.md	Circular-buffer floating-point FIR convolution step using c6xabi_remi wrap (called by dsp_apf_coeff_calc).
 0x11814cc0		code	c6xabi_sqrtf	cpu	tools/check_dsp_execution.py	Shared TX processor and RX gain square root. Positive normal trials run both exponent helpers; negative normals return +0 and write 1 to errno.
 0x118151ac		code	c6xabi_pow10f	stock-binary	docs/dsp.md	Single-precision 10^x (16/log10(2) scaling) dB-to-linear helper called by AGC and TX speech processor.
 0x11815360		code	c6xabi_expf	stock-binary	docs/dsp.md	Single-precision expf() (16/ln(2) scaling) called by dsp_agc_update.
 0x118154a0		code	c6xabi_log10f	stock-binary	docs/dsp.md	Single-precision log10f() (log10(e) scaling) called by AGC, TX COMP meter, and scope gain.
 0x118158c0		code	c6xabi_ldexp_d	stock-binary	docs/dsp.md	TI C6000 RTS double-precision ldexp() exponent scaler called by c6xabi_math_log_d.
-0x11815dc0		code	dsp_math_cosf	stock-binary	docs/dsp.md	Fast single-precision cosine approximation (pi/2 folding) called by dsp_nco_cos_step.
-0x11815ef4		code	dsp_math_sinf	stock-binary	docs/dsp.md	Fast single-precision sine approximation (1/pi folding) called by dsp_nco_sin_step.
+0x11815dc0		code	dsp_math_cosf	cpu	tools/check_dsp_execution.py	Fast cosine for dsp_nco_cos_step. Adds binary32 pi/2 to the magnitude before nearest-even pi reduction. Both signs give the same sample on the tested angles.
+0x11815ef4		code	dsp_math_sinf	cpu	tools/check_dsp_execution.py	Fast sine for dsp_nco_sin_step. Reduces magnitude with split pi, selects the residue alone below magnitude 2^-12 and applies input sign and fold parity.
 0x11816100		code	c6xabi_ldexpf	cpu	tools/check_dsp_execution.py	Single-precision scaler. Adds the signed B4 power to the A4 exponent for normal inputs; tested overflow saturates at signed maximum finite and writes 2 to errno.
 0x11816200		code	dsp_fft_radix2	stock-binary	docs/dsp.md	Radix-2 complex FFT butterfly engine shared by dsp_cw_zerobeat_fft_run and dsp_ctcss_detect.
 0x118166a0		code	c6xabi_frexpf	cpu	tools/check_dsp_execution.py	Splits normal A4 into a signed fraction and a signed exponent word through B4. Tested exponent-zero inputs return unchanged with a zero exponent store.

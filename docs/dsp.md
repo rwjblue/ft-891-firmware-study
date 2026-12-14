@@ -1253,6 +1253,59 @@ the result at an input of 23300. The constants do not establish a physical
 sample rate. The probe allows two idle advances to retire pending stores
 on isolated leaf returns; it does not run the oscillator sample loops.
 
+### Executing the shared NCO steps and fast trigonometry
+
+**Both oscillators sample the new phase** (`cpu`, DSP `02-05`). A4 points
+at one binary32 phase word in radians and B4 supplies the step. Starting
+at 0.25 with step 0.5 and starting at 0.5 with step 0.25 both pass 0.75
+to the fast math helper. Reducing just the first step to 0.25 passes 0.5
+instead. The helper's A4 result is also the oscillator's return value.
+
+| Step | Fast target | Return to step |
+| --- | --- | --- |
+| `dsp_nco_sin_step` `0x118147e0` | `dsp_math_sinf` `0x11815ef4` | `0x118148aa` |
+| `dsp_nco_cos_step` `0x118148b0` | `dsp_math_cosf` `0x11815dc0` | `0x11814976` |
+
+**Step gate and wrap.** Write `T = f32(2π)`. The tested range includes
+both 0 and T. The next float above T, −0.5 and the negative minimum normal
+return **+0 even for cosine**, without a phase load, phase store or math
+call. The two floats immediately adjacent to zero (subnormals) behave like
+zero steps at phase 0.5. In a sequence starting at 0.25, steps 0.5, −0.5,
+0.25 leave 0.75, 0.75, 1.0 in the same word.
+
+An accepted step loads the phase once and stores the rounded sum. Only
+if the sum exceeds T or is negative is there a second store: subtract or
+add T repeatedly, rounding after each operation, then store the final
+phase. T + T leaves T, not zero. At T, adding 2⁻²³ still stores T, but
+adding 2⁻²² rounds up to the next float and wraps to 2⁻²¹. Starting at
+−0.5, the step just below 0.5 wraps back to T while 0.5 gives zero.
+Synthetic sums 21 and −19 distinguish repeated rounding from a single
+remainder operation in both directions.
+
+**Fast math.** For sine use the magnitude, retaining the input sign for
+later. For cosine first add `f32(π/2)` to the magnitude and round. Multiply
+by `f32(1/π)` and round the binary32 product to the nearest integer `n`,
+ties to even. Subtract `n` times 3.140625, then `n` times `f32(π − 3.140625)`,
+rounding products and differences separately. Below magnitude 2⁻¹² the
+signed residue alone supplies the sample before sign correction. Otherwise
+the [model](../tools/dsp_nco_model.py) adds an odd polynomial correction.
+Odd `n` flips the sign, as does a negative input sign for sine, including
+−0. The [Node test](../tests/dsp/nco-math.test.ts) checks the folds and
+samples at each quarter turn and its two neighbors against host sine of
+the reduced angle. Direct host trigonometry is not bit-exact: at 1.25 the
+fast cosine is five binary32 steps below rounded cosine.
+
+**Boundary.** The [probe](../tests/ghidra/C674xProbe.java) runs 120 steps
+with 108 real linked calls and 184 isolated fast calls under two register
+seeds, with zero floating-point control registers. It compares the folded
+argument, integer, residue, small-residue selector, links and results
+word for word. Each step saves and reloads B3 at the incoming stack pointer;
+B15 is eight bytes lower at the math call. The fast targets make no data
+accesses. The probe checks ordered accesses and guards around the stack
+slot and synthetic phase word. These bounded controls do not exercise
+nonfinite or very large phases, the `c6xabi_sinf` or `c6xabi_cosf` routines,
+oscillator callers or radio hardware.
+
 ### Executing TX modulator dispatch
 
 The [probe](../tests/ghidra/C674xProbe.java) runs `dsp_tx_mod_run`
