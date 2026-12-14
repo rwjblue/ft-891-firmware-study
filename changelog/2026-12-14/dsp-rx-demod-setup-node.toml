@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can check 104 synthetic DSP receive demodulator setups in Node.js, including AM return timing, FM gain selection and SSB history resets."
+mods = []
