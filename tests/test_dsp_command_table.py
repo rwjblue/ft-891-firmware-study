@@ -38,3 +38,77 @@ class DspCommandTableTests(unittest.TestCase):
             with self.subTest(size=len(bad)):
                 with self.assertRaisesRegex(ValueError, "128 binary"):
                     probe.compare_masks(bad, bad)
+
+    def test_parse_jobs_and_disjoint_group_partition(self):
+        self.assertEqual(probe.parse_jobs(None), 1)
+        self.assertEqual(probe.parse_jobs(""), 1)
+        self.assertEqual(probe.parse_jobs(1), 1)
+        self.assertEqual(probe.parse_jobs("4"), 4)
+        self.assertGreaterEqual(probe.parse_jobs("auto"), 1)
+        for bad in (0, -1, True, "0", "-2", "abc"):
+            with self.subTest(raw=bad):
+                with self.assertRaises(ValueError):
+                    probe.parse_jobs(bad)
+
+        self.assertEqual(tuple(probe.GROUP_OUTPUTS), probe.PROBE_GROUPS)
+        seen = []
+        for group, names in probe.GROUP_OUTPUTS.items():
+            self.assertTrue(names, f"empty group {group}")
+            seen.extend(names)
+        self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
+        self.assertEqual(len(seen), 46)
+
+    def test_parallel_jobs_dispatches_all_groups_with_isolated_dirs(self):
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append((cmd, kwargs["env"]))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.object(probe.stock, "read_decoded", return_value=b"synthetic"),
+                patch.object(
+                    probe.localfiles, "private_parent", return_value=Path(tmp)
+                ),
+                patch.object(probe.ghidraproject, "headless", return_value="unused"),
+                patch.object(probe.subprocess, "run", side_effect=fake_run),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "did not complete"):
+                    probe.check(Path(__file__), jobs=4)
+
+        self.assertEqual(len(calls), len(probe.PROBE_GROUPS))
+        groups = [cmd[-2] for cmd, _ in calls]
+        self.assertEqual(set(groups), set(probe.PROBE_GROUPS))
+        proj_dirs = [cmd[1] for cmd, _ in calls]
+        xdg_dirs = [env["XDG_CONFIG_HOME"] for _, env in calls]
+        self.assertEqual(len(set(proj_dirs)), len(probe.PROBE_GROUPS))
+        self.assertEqual(len(set(xdg_dirs)), len(probe.PROBE_GROUPS))
+
+    def test_parse_groups_and_single_group_dispatch(self):
+        self.assertEqual(probe.parse_groups(None), probe.PROBE_GROUPS)
+        self.assertEqual(probe.parse_groups("all"), probe.PROBE_GROUPS)
+        self.assertEqual(probe.parse_groups("tx,core"), ("core", "tx"))
+        for bad in ("bogus", "core,,rx", ","):
+            with self.subTest(raw=bad):
+                with self.assertRaises(ValueError):
+                    probe.parse_groups(bad)
+
+        calls = []
+        with tempfile.TemporaryDirectory() as tmp:
+            with (
+                patch.object(probe.stock, "read_decoded", return_value=b"synthetic"),
+                patch.object(
+                    probe.localfiles, "private_parent", return_value=Path(tmp)
+                ),
+                patch.object(probe.ghidraproject, "headless", return_value="unused"),
+                patch.object(
+                    probe.subprocess,
+                    "run",
+                    side_effect=lambda cmd, **kw: calls.append(cmd),
+                ),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "did not complete"):
+                    probe.check(Path(__file__), groups="rx")
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][-2], "rx")

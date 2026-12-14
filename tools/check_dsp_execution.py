@@ -4,11 +4,14 @@ Optional private check: mise exec -- python -m tools.check_dsp_execution /path/t
 """
 
 import argparse
+import concurrent.futures
 import hashlib
 import os
 import struct
 import subprocess
+import sys
 import tempfile
+import time
 from pathlib import Path
 
 from ft891study import ghidraproject, localfiles, stock
@@ -456,7 +459,119 @@ def check_modes(actual):
                     )
 
 
-def check(image, *, full_spi=False):
+PROBE_GROUPS = ("core", "rx", "io", "tx")
+
+GROUP_OUTPUTS = {
+    "core": (
+        "result",
+        "commands",
+        "interrupts",
+        "uart-startup",
+        "startup-interrupts",
+        "timers",
+        "meters",
+        "spi",
+        "ramps",
+    ),
+    "rx": (
+        "rx-frames",
+        "rx-demod-setup",
+        "rx-am-envelope",
+        "rx-ssb-quadrature",
+        "rx-fm-phase",
+        "rx-resets",
+        "notches",
+        "agc",
+        "apf",
+        "soft-division",
+    ),
+    "io": (
+        "codec",
+        "mcasp",
+        "dma",
+        "startup",
+        "blocks",
+        "switches",
+        "filters",
+        "runs",
+        "cascades",
+        "live",
+        "mod-resets",
+        "mod-dispatch",
+    ),
+    "tx": (
+        "baseband",
+        "tx-input",
+        "audio-out",
+        "voice",
+        "erases",
+        "recordings",
+        "playback",
+        "epwm",
+        "epwm-output",
+        "epwm-timebase",
+        "tx-voice",
+        "tx-processor",
+        "tx-eq",
+        "gain-math",
+        "tx-compression",
+    ),
+}
+
+
+def parse_jobs(raw):
+    """Parse ``--jobs`` (positive integer or ``auto``; default 1)."""
+    if raw is None:
+        return 1
+    if isinstance(raw, int):
+        if isinstance(raw, bool) or raw < 1:
+            raise ValueError(
+                f"--jobs must be a positive integer or 'auto', got {raw!r}"
+            )
+        return raw
+    text = str(raw).strip().lower()
+    if not text:
+        return 1
+    if text == "auto":
+        return max(1, os.cpu_count() or 1)
+    try:
+        value = int(text)
+    except ValueError as exc:
+        raise ValueError(
+            f"--jobs must be a positive integer or 'auto', got {raw!r}"
+        ) from exc
+    if value < 1:
+        raise ValueError(f"--jobs must be >= 1, got {raw!r}")
+    return value
+
+
+def parse_groups(raw):
+    """Parse ``--groups`` (``all`` or comma-separated subset of PROBE_GROUPS)."""
+    if raw is None:
+        return PROBE_GROUPS
+    if isinstance(raw, (list, tuple, set, frozenset)):
+        tokens = [str(item).strip().lower() for item in raw]
+    else:
+        text = str(raw).strip().lower()
+        if not text or text == "all":
+            return PROBE_GROUPS
+        tokens = [part.strip() for part in text.split(",")]
+    if not tokens or any(not tok for tok in tokens):
+        raise ValueError(
+            f"--groups must be 'all' or a comma-separated list from {PROBE_GROUPS}, got {raw!r}"
+        )
+    unknown = [tok for tok in tokens if tok not in GROUP_OUTPUTS]
+    if unknown:
+        raise ValueError(
+            f"unknown --groups value(s) {unknown!r}; expected subset of {PROBE_GROUPS}"
+        )
+    wanted = set(tokens)
+    return tuple(group for group in PROBE_GROUPS if group in wanted)
+
+
+def check(image, *, full_spi=False, jobs=1, groups="all"):
+    jobs = parse_jobs(jobs)
+    selected_groups = parse_groups(groups)
     image = image.resolve(strict=True)
     # The script also verifies the BinaryLoader digest against these checked bytes.
     decoded = stock.read_decoded(image, "DSP")
@@ -511,95 +626,16 @@ def check(image, *, full_spi=False):
         apf = work / "apf"
         soft_division = work / "soft-division"
         settings = ghidraproject.settings_for("DSP", "02-05")
-        env = {**os.environ, "XDG_CONFIG_HOME": tmp, "XDG_CACHE_HOME": tmp}
-        # Keep any firmware-derived diagnostics private. No auto-analysis or
-        # saved project is needed for an isolated packet schedule.
-        subprocess.run(
-            [
-                ghidraproject.headless(),
-                work,
-                "DspProbe",
-                "-import",
-                image,
-                "-loader",
-                "BinaryLoader",
-                "-loader-baseAddr",
-                hex(settings.image_base),
-                "-processor",
-                settings.language,
-                "-noanalysis",
-                "-log",
-                work / "headless.log",
-                "-scriptlog",
-                work / "script.log",
-                "-scriptPath",
-                SCRIPTS,
-                "-postScript",
-                "C674xProbe.java",
-                digest,
-                result,
-                commands,
-                interrupts,
-                timers,
-                meters,
-                spi,
-                str(full_spi).lower(),
-                codec,
-                mcasp,
-                dma,
-                startup,
-                blocks,
-                ramps,
-                switches,
-                filters,
-                runs,
-                cascades,
-                live,
-                mod_resets,
-                dispatch,
-                baseband,
-                tx_input,
-                audio_out,
-                voice,
-                rx_resets,
-                erases,
-                recordings,
-                playback,
-                notches,
-                epwm,
-                epwm_output,
-                epwm_timebase,
-                agc,
-                tx_voice,
-                tx_processor,
-                tx_eq,
-                gain_math,
-                tx_compression,
-                apf,
-                soft_division,
-                "-deleteProject",
-            ],
-            env=env,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.STDOUT,
-            timeout=3600 if full_spi else 1200,
-            check=True,
-        )
-        # Headless may return zero after a script exception.
-        outputs = (
+        headless = ghidraproject.headless()
+        script_args = [
+            digest,
             result,
             commands,
             interrupts,
-            uart_startup,
-            startup_interrupts,
-            rx_frames,
-            rx_demod_setup,
-            rx_am,
-            rx_ssb,
-            rx_fm,
             timers,
             meters,
             spi,
+            str(full_spi).lower(),
             codec,
             mcasp,
             dma,
@@ -633,68 +669,223 @@ def check(image, *, full_spi=False):
             tx_compression,
             apf,
             soft_division,
+        ]
+
+        def run_group(group_arg):
+            if group_arg == "all":
+                proj_dir = work
+                xdg_dir = work
+                proj_name = "DspProbe"
+            else:
+                safe = group_arg.replace(",", "-")
+                proj_dir = work / f"ghidra-{safe}"
+                xdg_dir = work / f"xdg-{safe}"
+                proj_dir.mkdir(mode=0o700)
+                xdg_dir.mkdir(mode=0o700)
+                proj_name = f"DspProbe-{safe}"
+            env = {
+                **os.environ,
+                "XDG_CONFIG_HOME": str(xdg_dir),
+                "XDG_CACHE_HOME": str(xdg_dir),
+            }
+            t0 = time.monotonic()
+            # Keep any firmware-derived diagnostics private. No auto-analysis or
+            # saved project is needed for an isolated packet schedule.
+            subprocess.run(
+                [
+                    headless,
+                    proj_dir,
+                    proj_name,
+                    "-import",
+                    image,
+                    "-loader",
+                    "BinaryLoader",
+                    "-loader-baseAddr",
+                    hex(settings.image_base),
+                    "-processor",
+                    settings.language,
+                    "-noanalysis",
+                    "-log",
+                    proj_dir / "headless.log",
+                    "-scriptlog",
+                    proj_dir / "script.log",
+                    "-scriptPath",
+                    SCRIPTS,
+                    "-postScript",
+                    "C674xProbe.java",
+                    *script_args,
+                    group_arg,
+                    "-deleteProject",
+                ],
+                env=env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.STDOUT,
+                timeout=3600 if full_spi else 1200,
+                check=True,
+            )
+            return group_arg, time.monotonic() - t0
+
+        if jobs > 1 and len(selected_groups) > 1:
+            workers = min(jobs, len(selected_groups))
+            t_all = time.monotonic()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                for grp, elapsed in pool.map(run_group, selected_groups):
+                    print(
+                        f"[dsp-probe] group={grp} elapsed={elapsed:.1f}s",
+                        file=sys.stderr,
+                        flush=True,
+                    )
+            print(
+                f"[dsp-probe] {len(selected_groups)} groups finished in {time.monotonic() - t_all:.1f}s ({workers} workers)",
+                file=sys.stderr,
+                flush=True,
+            )
+        else:
+            arg = (
+                "all" if selected_groups == PROBE_GROUPS else ",".join(selected_groups)
+            )
+            grp, elapsed = run_group(arg)
+            if arg != "all":
+                print(
+                    f"[dsp-probe] group={grp} elapsed={elapsed:.1f}s",
+                    file=sys.stderr,
+                    flush=True,
+                )
+        # Headless may return zero after a script exception.
+        all_outputs = {
+            path.name: path
+            for path in (
+                result,
+                commands,
+                interrupts,
+                uart_startup,
+                startup_interrupts,
+                rx_frames,
+                rx_demod_setup,
+                rx_am,
+                rx_ssb,
+                rx_fm,
+                timers,
+                meters,
+                spi,
+                codec,
+                mcasp,
+                dma,
+                startup,
+                blocks,
+                ramps,
+                switches,
+                filters,
+                runs,
+                cascades,
+                live,
+                mod_resets,
+                dispatch,
+                baseband,
+                tx_input,
+                audio_out,
+                voice,
+                rx_resets,
+                erases,
+                recordings,
+                playback,
+                notches,
+                epwm,
+                epwm_output,
+                epwm_timebase,
+                agc,
+                tx_voice,
+                tx_processor,
+                tx_eq,
+                gain_math,
+                tx_compression,
+                apf,
+                soft_division,
+            )
+        }
+        all_group_names = {
+            name for group in PROBE_GROUPS for name in GROUP_OUTPUTS[group]
+        }
+        if set(all_outputs) != all_group_names:
+            raise RuntimeError("GROUP_OUTPUTS does not match expected DSP outputs")
+        expected_outputs = tuple(
+            all_outputs[name]
+            for group in selected_groups
+            for name in GROUP_OUTPUTS[group]
         )
-        if not all(path.is_file() for path in outputs):
+        if not all(path.is_file() for path in expected_outputs):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
-        data = result.read_bytes()
-        # 128 enables, two ring records, eight key records, mode trials, RX and TX.
-        rings_end = 128 + 2 * 81
-        edges_end = rings_end + 8 * 12
-        check_rings(data[128:rings_end])
-        check_edges(data[rings_end:edges_end])
-        modes_end = edges_end + MODE_BYTES
-        check_modes(data[edges_end:modes_end])
-        rx_end = modes_end + RX_BYTES
-        check_receive(data[modes_end:rx_end])
-        check_replies(data[rx_end:])
-        enabled = compare_masks(data[:128], model_mask(work))
-        check_commands(commands.read_bytes(), data[:128])
-        check_interrupts(interrupts.read_bytes())
-        check_uart_startup(uart_startup.read_bytes())
-        check_startup_interrupts(startup_interrupts.read_bytes())
-        check_rx_frames(rx_frames.read_bytes())
-        check_rx_demod_setup(rx_demod_setup.read_bytes())
-        check_rx_am(rx_am.read_bytes())
-        check_rx_fm(rx_fm.read_bytes())
-        check_timers(timers.read_bytes())
-        check_meters(meters.read_bytes())
-        check_spi(spi.read_bytes(), full=full_spi)
-        check_codec(codec.read_bytes())
-        check_mcasp(mcasp.read_bytes())
-        check_dma(dma.read_bytes())
-        check_stream(startup.read_bytes())
-        check_input(blocks.read_bytes())
-        check_switch(switches.read_bytes())
-        check_filters(filters.read_bytes())
-        check_runs(runs.read_bytes())
-        tables = coefficient_tables(decoded)
-        check_rx_ssb(rx_ssb.read_bytes(), tables)
-        check_cascades(cascades.read_bytes(), tables)
-        check_live_band(live.read_bytes(), tables)
-        check_mod_resets(mod_resets.read_bytes())
-        check_dispatch(dispatch.read_bytes())
-        check_baseband(baseband.read_bytes(), tables)
-        curve = cosine_table(decoded)
-        check_tx_inputs(tx_input.read_bytes(), curve)
-        check_audio_out(audio_out.read_bytes())
-        check_voice(voice.read_bytes())
-        check_rx_resets(rx_resets.read_bytes())
-        check_erase(erases.read_bytes())
-        check_recordings(recordings.read_bytes())
-        check_tx_voice(tx_voice.read_bytes())
-        check_tx_processor(tx_processor.read_bytes(), tables)
-        check_tx_eq(tx_eq.read_bytes(), tables)
-        check_gain_math(gain_math.read_bytes())
-        check_tx_compression(tx_compression.read_bytes())
-        check_apf(apf.read_bytes())
-        check_soft_division(soft_division.read_bytes(), tables)
-        check_playback(playback.read_bytes())
-        check_notches(notches.read_bytes())
-        check_epwm(epwm.read_bytes())
-        check_epwm_output(epwm_output.read_bytes())
-        check_epwm_timebase(epwm_timebase.read_bytes())
-        check_agc(agc.read_bytes())
-        check_waves(ramps.read_bytes(), curve)
+
+        selected = set(selected_groups)
+        tables = coefficient_tables(decoded) if selected & {"rx", "io", "tx"} else None
+        curve = cosine_table(decoded) if selected & {"core", "tx"} else None
+        enabled = None
+
+        if "core" in selected:
+            data = result.read_bytes()
+            # 128 enables, two ring records, eight key records, mode trials, RX and TX.
+            rings_end = 128 + 2 * 81
+            edges_end = rings_end + 8 * 12
+            check_rings(data[128:rings_end])
+            check_edges(data[rings_end:edges_end])
+            modes_end = edges_end + MODE_BYTES
+            check_modes(data[edges_end:modes_end])
+            rx_end = modes_end + RX_BYTES
+            check_receive(data[modes_end:rx_end])
+            check_replies(data[rx_end:])
+            enabled = compare_masks(data[:128], model_mask(work))
+            check_commands(commands.read_bytes(), data[:128])
+            check_interrupts(interrupts.read_bytes())
+            check_uart_startup(uart_startup.read_bytes())
+            check_startup_interrupts(startup_interrupts.read_bytes())
+            check_timers(timers.read_bytes())
+            check_meters(meters.read_bytes())
+            check_spi(spi.read_bytes(), full=full_spi)
+            check_waves(ramps.read_bytes(), curve)
+
+        if "rx" in selected:
+            check_rx_frames(rx_frames.read_bytes())
+            check_rx_demod_setup(rx_demod_setup.read_bytes())
+            check_rx_am(rx_am.read_bytes())
+            check_rx_fm(rx_fm.read_bytes())
+            check_rx_ssb(rx_ssb.read_bytes(), tables)
+            check_rx_resets(rx_resets.read_bytes())
+            check_apf(apf.read_bytes())
+            check_soft_division(soft_division.read_bytes(), tables)
+            check_notches(notches.read_bytes())
+            check_agc(agc.read_bytes())
+
+        if "io" in selected:
+            check_codec(codec.read_bytes())
+            check_mcasp(mcasp.read_bytes())
+            check_dma(dma.read_bytes())
+            check_stream(startup.read_bytes())
+            check_input(blocks.read_bytes())
+            check_switch(switches.read_bytes())
+            check_filters(filters.read_bytes())
+            check_runs(runs.read_bytes())
+            check_cascades(cascades.read_bytes(), tables)
+            check_live_band(live.read_bytes(), tables)
+            check_mod_resets(mod_resets.read_bytes())
+            check_dispatch(dispatch.read_bytes())
+
+        if "tx" in selected:
+            check_baseband(baseband.read_bytes(), tables)
+            check_tx_inputs(tx_input.read_bytes(), curve)
+            check_audio_out(audio_out.read_bytes())
+            check_voice(voice.read_bytes())
+            check_erase(erases.read_bytes())
+            check_recordings(recordings.read_bytes())
+            check_tx_voice(tx_voice.read_bytes())
+            check_tx_processor(tx_processor.read_bytes(), tables)
+            check_tx_eq(tx_eq.read_bytes(), tables)
+            check_gain_math(gain_math.read_bytes())
+            check_tx_compression(tx_compression.read_bytes())
+            check_playback(playback.read_bytes())
+            check_epwm(epwm.read_bytes())
+            check_epwm_output(epwm_output.read_bytes())
+            check_epwm_timebase(epwm_timebase.read_bytes())
+
         return enabled
 
 
@@ -706,183 +897,221 @@ def main():
         action="store_true",
         help="run both 10,001-sample phases without advancing the counter (several minutes)",
     )
+    cli.add_argument(
+        "-j",
+        "--jobs",
+        default="1",
+        help="parallel Ghidra probe groups (positive integer or 'auto', default: 1)",
+    )
+    cli.add_argument(
+        "--groups",
+        default="all",
+        help="comma-separated probe groups to run (core,rx,io,tx or 'all', default: all)",
+    )
     args = cli.parse_args()
     try:
-        enabled = check(args.decoded_image, full_spi=args.full_spi)
+        selected = set(parse_groups(args.groups))
+        enabled = check(
+            args.decoded_image,
+            full_spi=args.full_spi,
+            jobs=args.jobs,
+            groups=args.groups,
+        )
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         cli.error(str(error))
-    print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
-    print(
-        "DSP 02-05 0x1180eb20: link gate, 128 writes and polls, mask controls and notifications match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11815d84: isolated ISTP, IER, IFR and CSR results match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11817200/0x1180f1e0: UART0 setup, supplied PSC polls, INT6 routing and port aliases match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11815000: caller GIE writes and links match (8 startup windows, 2 changed callbacks)"
-    )
-    print(
-        "DSP 02-05 0x11804a84/0x11813440/0x11813460: 256 frame gates and 224 RX dispatch prefixes match "
-        "(2 seeds, paired slot 0x52 values)"
-    )
-    print(
-        "DSP 02-05 0x11815600/0x118101a0/0x11815760: 64 linked and 40 isolated RX demod setups match "
-        "(2 seeds, paired slot 0x52 values)"
-    )
-    print(
-        "DSP 02-05 0x1181562c/0x11816d60: 20 AM blocks, 1920 fast roots and DC steps, "
-        "save/restore and 2 isolated pops match (2 seeds, paired slot 0x52 values on AM)"
-    )
-    print(
-        "DSP 02-05 0x11815784: 52 SSB-path blocks and 208 linked biquads match "
-        "(4 phases, 2 seeds, paired slot 0x52 values)"
-    )
-    print(
-        "DSP 02-05 0x11814620/0x11810488: 120 isolated and 68 linked phase calls match "
-        "(24 four-pair FM windows, supplied I/Q, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11814258/0x11814200: 2 linked and 1 isolated PLL setup, 12 delay returns match (supplied status)"
-    )
-    print(
-        "DSP 02-05 0x1180f454: 256 IIR inputs, full RX, 0x52 default/store and queued replies match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11812d68/0x11812ae0: Timer2 setup, link gate and 16 watchdog cases match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x118080a8/0x11809f80: 301 S-meter and COMP polls match per seed (supplied log10, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11813824/0x11813874: ePWM1 A/B compares match "
-        "(1,536 helper calls, 56 duty calls, 8 startup and 128 AGC tail windows)"
-    )
-    print(
-        "DSP 02-05 0x11814f68: ePWM1 output setup matches "
-        "(352 helper calls and 8 startup windows, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11814ea0: ePWM1 time base matches "
-        "(984 helper calls and 8 startup windows, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11808194/0x11807884/0x11807a48: RX AGC init, reset and command caches match "
-        "(4 initializations, 8 resets, 36 update prefixes, supplied power results, 2 seeds)"
-    )
-    mode = "continuous" if args.full_spi else "seeded counters"
-    print(
-        f"DSP 02-05 0x1181306c/0x11812e20: SPI1 setup, INT7, both sample phases and meter gate match ({mode}, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11812a0c: CS4270 control, seven frames and 19,780 delay increments match (2 seeds + control)"
-    )
-    print(
-        "DSP 02-05 0x1180f810/0x1180f6c0: McASP0 reset and 256 INT8 status pairs match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x1180f868/0x11803b98: six EDMA sets and 363 INT5 prefixes match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x1180f9c0: McASP0 format, DMA enables and both XSTAT waits match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11803d24: key edges, mute and IF input match over 162 INT5 blocks (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x1180c240: CW setup, stable ramps and shape changes match (2 seeds)"
-    )
-    print("DSP 02-05 0x11803a80: TX/RX switch dispatch and input mute match (2 seeds)")
-    print(
-        "DSP 02-05 0x1180b840/0x11813450: baseband reset and RX dirty flag match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11815b80: TX reset and SSB/CW oscillator setup match (15 shifts, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11815b94: TX modulator dispatch and setup match (784 calls per seed, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x1180b8b0: TX baseband 32-to-4 filtering and calls match (10 modes, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11803d24: INT5 TX input, fade and dispatch match (54 blocks per seed, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x118042e4: DMA output, bank handoff and DVS repeats match (416 blocks)"
-    )
-    print(
-        "DSP 02-05 0x1180a804: DVS commands, states and UART notifications match "
-        "(3,124 parses, 404 INT5 blocks)"
-    )
-    print(
-        "DSP 02-05 0x1180ac34: DVS erase requests and notifications match "
-        "(2,560 calls with supplied poll results)"
-    )
-    print(
-        "DSP 02-05 0x1180ab28 and 0x1180aa78: DVS staging and stop replies match "
-        "(832 four-sample blocks, 192 final transfers)"
-    )
-    print(
-        "DSP 02-05 0x1180a044/0x11809e00 and 0x1180a544/0x1180a3ac: TX processor setup, "
-        "cache and both compression boundaries match (2 seeds, supplied power and division)"
-    )
-    print(
-        "DSP 02-05 0x118111c4/0x118110b0/0x11810f60/0x118112c4: TX EQ reset, cache, "
-        "coefficients and in-place sections match (2 seeds, supplied division and sine)"
-    )
-    print(
-        "DSP 02-05 0x11814cc0/0x118166a0/0x11816100: 88 square roots with linked helpers, "
-        "88 splits and 1,056 scales match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x1180a0c4/0x11816fe0: 40 compression windows with 160 linked roots, "
-        "84 linked and 96 direct divisions match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x118061a4/0x11805c60/0x11806570/0x1180692c: 64 CW APF windows, "
-        "70 FIR setups and 72 linked divisions match (2 seeds, supplied tangent)"
-    )
-    print(
-        "DSP 02-05 0x11810660/0x118170c0/0x11816b80: 78 software divisions, "
-        "36 direct NaN checks and 20 direct high products match (2 seeds, split schedules)"
-    )
-    print(
-        "DSP 02-05 0x1180ad50 and 0x1180ad00: DVS TX conversion and dispatch match "
-        "(66 calls, 264 conversions, stages 0–4 and invalid stage 5)"
-    )
-    print(
-        "DSP 02-05 0x1180ae68: DVS playback matches with checked branch targets "
-        "(712 calls including 10 AF windows, 1,576 output samples)"
-    )
-    print(
-        "DSP 02-05 0x11807240, 0x1180b694 and 0x1180ca2c: notch resets match "
-        "(120 calls, IF updates return immediately); 0x1180afc4: 1,200 IF update windows match"
-    )
-    print(
-        "DSP 02-05 0x11803a0c and 0x1180e500: RX IF and scope resets match (24 calls)"
-    )
-    print("DSP 02-05 0x11813164: TX passband setup and three AF resets match (2 seeds)")
-    print(
-        "DSP 02-05 0x118132cc: TX passband dispatch and cache match (410 calls per seed, 2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x11813200: four-sample TX cascades and section histories match (2 seeds)"
-    )
-    print(
-        "DSP 02-05 0x118132cc: UART-driven TX filter changes match (two 11-block trials)"
-    )
-    print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
-    print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")
-    print(
-        "DSP 02-05 0x1180f2e0/0x1180f100: UART0 reply order matches at 32 positions (2 seeds)"
-    )
-    print("DSP 02-05 0x1180c1d0/0x1180c208: 4/4 key edges match (2 seeds, 5 fields)")
-    print(
-        "DSP 02-05 0x11802f04: 90/90 RX mode changes invalidate only the incoming cache slot (2 seeds)"
-    )
+    if "core" in selected:
+        print(f"DSP 02-05 0x1180ef84: 128/128 write enables match ({enabled} enabled)")
+        print(
+            "DSP 02-05 0x1180eb20: link gate, 128 writes and polls, mask controls and notifications match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11815d84: isolated ISTP, IER, IFR and CSR results match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11817200/0x1180f1e0: UART0 setup, supplied PSC polls, INT6 routing and port aliases match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11815000: caller GIE writes and links match (8 startup windows, 2 changed callbacks)"
+        )
+    if "rx" in selected:
+        print(
+            "DSP 02-05 0x11804a84/0x11813440/0x11813460: 256 frame gates and 224 RX dispatch prefixes match "
+            "(2 seeds, paired slot 0x52 values)"
+        )
+        print(
+            "DSP 02-05 0x11815600/0x118101a0/0x11815760: 64 linked and 40 isolated RX demod setups match "
+            "(2 seeds, paired slot 0x52 values)"
+        )
+        print(
+            "DSP 02-05 0x1181562c/0x11816d60: 20 AM blocks, 1920 fast roots and DC steps, "
+            "save/restore and 2 isolated pops match (2 seeds, paired slot 0x52 values on AM)"
+        )
+        print(
+            "DSP 02-05 0x11815784: 52 SSB-path blocks and 208 linked biquads match "
+            "(4 phases, 2 seeds, paired slot 0x52 values)"
+        )
+        print(
+            "DSP 02-05 0x11814620/0x11810488: 120 isolated and 68 linked phase calls match "
+            "(24 four-pair FM windows, supplied I/Q, 2 seeds)"
+        )
+    if "core" in selected:
+        print(
+            "DSP 02-05 0x11814258/0x11814200: 2 linked and 1 isolated PLL setup, 12 delay returns match (supplied status)"
+        )
+        print(
+            "DSP 02-05 0x1180f454: 256 IIR inputs, full RX, 0x52 default/store and queued replies match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11812d68/0x11812ae0: Timer2 setup, link gate and 16 watchdog cases match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x118080a8/0x11809f80: 301 S-meter and COMP polls match per seed (supplied log10, 2 seeds)"
+        )
+    if "tx" in selected:
+        print(
+            "DSP 02-05 0x11813824/0x11813874: ePWM1 A/B compares match "
+            "(1,536 helper calls, 56 duty calls, 8 startup and 128 AGC tail windows)"
+        )
+        print(
+            "DSP 02-05 0x11814f68: ePWM1 output setup matches "
+            "(352 helper calls and 8 startup windows, 2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11814ea0: ePWM1 time base matches "
+            "(984 helper calls and 8 startup windows, 2 seeds)"
+        )
+    if "rx" in selected:
+        print(
+            "DSP 02-05 0x11808194/0x11807884/0x11807a48: RX AGC init, reset and command caches match "
+            "(4 initializations, 8 resets, 36 update prefixes, supplied power results, 2 seeds)"
+        )
+    if "core" in selected:
+        mode = "continuous" if args.full_spi else "seeded counters"
+        print(
+            f"DSP 02-05 0x1181306c/0x11812e20: SPI1 setup, INT7, both sample phases and meter gate match ({mode}, 2 seeds)"
+        )
+    if "io" in selected:
+        print(
+            "DSP 02-05 0x11812a0c: CS4270 control, seven frames and 19,780 delay increments match (2 seeds + control)"
+        )
+        print(
+            "DSP 02-05 0x1180f810/0x1180f6c0: McASP0 reset and 256 INT8 status pairs match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x1180f868/0x11803b98: six EDMA sets and 363 INT5 prefixes match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x1180f9c0: McASP0 format, DMA enables and both XSTAT waits match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11803d24: key edges, mute and IF input match over 162 INT5 blocks (2 seeds)"
+        )
+    if "core" in selected:
+        print(
+            "DSP 02-05 0x1180c240: CW setup, stable ramps and shape changes match (2 seeds)"
+        )
+    if "io" in selected:
+        print(
+            "DSP 02-05 0x11803a80: TX/RX switch dispatch and input mute match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x1180b840/0x11813450: baseband reset and RX dirty flag match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11815b80: TX reset and SSB/CW oscillator setup match (15 shifts, 2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11815b94: TX modulator dispatch and setup match (784 calls per seed, 2 seeds)"
+        )
+    if "tx" in selected:
+        print(
+            "DSP 02-05 0x1180b8b0: TX baseband 32-to-4 filtering and calls match (10 modes, 2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11803d24: INT5 TX input, fade and dispatch match (54 blocks per seed, 2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x118042e4: DMA output, bank handoff and DVS repeats match (416 blocks)"
+        )
+        print(
+            "DSP 02-05 0x1180a804: DVS commands, states and UART notifications match "
+            "(3,124 parses, 404 INT5 blocks)"
+        )
+        print(
+            "DSP 02-05 0x1180ac34: DVS erase requests and notifications match "
+            "(2,560 calls with supplied poll results)"
+        )
+        print(
+            "DSP 02-05 0x1180ab28 and 0x1180aa78: DVS staging and stop replies match "
+            "(832 four-sample blocks, 192 final transfers)"
+        )
+        print(
+            "DSP 02-05 0x1180a044/0x11809e00 and 0x1180a544/0x1180a3ac: TX processor setup, "
+            "cache and both compression boundaries match (2 seeds, supplied power and division)"
+        )
+        print(
+            "DSP 02-05 0x118111c4/0x118110b0/0x11810f60/0x118112c4: TX EQ reset, cache, "
+            "coefficients and in-place sections match (2 seeds, supplied division and sine)"
+        )
+        print(
+            "DSP 02-05 0x11814cc0/0x118166a0/0x11816100: 88 square roots with linked helpers, "
+            "88 splits and 1,056 scales match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x1180a0c4/0x11816fe0: 40 compression windows with 160 linked roots, "
+            "84 linked and 96 direct divisions match (2 seeds)"
+        )
+    if "rx" in selected:
+        print(
+            "DSP 02-05 0x118061a4/0x11805c60/0x11806570/0x1180692c: 64 CW APF windows, "
+            "70 FIR setups and 72 linked divisions match (2 seeds, supplied tangent)"
+        )
+        print(
+            "DSP 02-05 0x11810660/0x118170c0/0x11816b80: 78 software divisions, "
+            "36 direct NaN checks and 20 direct high products match (2 seeds, split schedules)"
+        )
+    if "tx" in selected:
+        print(
+            "DSP 02-05 0x1180ad50 and 0x1180ad00: DVS TX conversion and dispatch match "
+            "(66 calls, 264 conversions, stages 0–4 and invalid stage 5)"
+        )
+        print(
+            "DSP 02-05 0x1180ae68: DVS playback matches with checked branch targets "
+            "(712 calls including 10 AF windows, 1,576 output samples)"
+        )
+    if "rx" in selected:
+        print(
+            "DSP 02-05 0x11807240, 0x1180b694 and 0x1180ca2c: notch resets match "
+            "(120 calls, IF updates return immediately); 0x1180afc4: 1,200 IF update windows match"
+        )
+        print(
+            "DSP 02-05 0x11803a0c and 0x1180e500: RX IF and scope resets match (24 calls)"
+        )
+    if "io" in selected:
+        print(
+            "DSP 02-05 0x11813164: TX passband setup and three AF resets match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x118132cc: TX passband dispatch and cache match (410 calls per seed, 2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11813200: four-sample TX cascades and section histories match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x118132cc: UART-driven TX filter changes match (two 11-block trials)"
+        )
+    if "core" in selected:
+        print("DSP 02-05 0x1180f254: UART0 rings and interrupt enable match (2 seeds)")
+        print("DSP 02-05 0x1180f3f4: 1,056 UART0 pops match per seed (2 seeds)")
+        print(
+            "DSP 02-05 0x1180f2e0/0x1180f100: UART0 reply order matches at 32 positions (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x1180c1d0/0x1180c208: 4/4 key edges match (2 seeds, 5 fields)"
+        )
+        print(
+            "DSP 02-05 0x11802f04: 90/90 RX mode changes invalidate only the incoming cache slot (2 seeds)"
+        )
 
 
 if __name__ == "__main__":

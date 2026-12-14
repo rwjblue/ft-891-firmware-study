@@ -108,13 +108,15 @@ jobs:
           fi
 
   sim-acceptance-dsp:
-    name: Sim Acceptance DSP (ubuntu-latest)
+    name: Sim Acceptance DSP ${{ matrix.group }} (ubuntu-latest)
     needs: sim-changes
     if: needs.sim-changes.outputs.token_enabled == 'true' && needs.sim-changes.outputs.run_dsp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    outputs:
-      ok: ${{ steps.verify.outputs.ok }}
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core, rx, io, tx]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -133,8 +135,7 @@ jobs:
             --pattern "FT-891_Firmware_Update_2022_12.zip" \
             --output "$RUNNER_TEMP/ft891-stock.zip"
 
-      - name: Verify stock archive SHA-256 and run DSP execution checks
-        id: verify
+      - name: Verify stock archive SHA-256 and run DSP execution group ${{ matrix.group }}
         run: |
           python - <<'PY'
           import hashlib, os, tomllib
@@ -153,8 +154,7 @@ jobs:
           (umask 077; unzip -p "$RUNNER_TEMP/ft891-stock.zip" '*/AH065_V0205.dat' > "$RUNNER_TEMP/decoded/AH065_V0205.dat")
           mise run study dsp "$RUNNER_TEMP/decoded/AH065_V0205.dat" \
             --decode "$RUNNER_TEMP/decoded/AH065_V0205.bin"
-          python -m tools.check_dsp_execution "$RUNNER_TEMP/decoded/AH065_V0205.bin"
-          echo "ok=true" >> "$GITHUB_OUTPUT"
+          python -m tools.check_dsp_execution --groups "${{ matrix.group }}" "$RUNNER_TEMP/decoded/AH065_V0205.bin"
 
       - name: Clean up stock firmware files
         if: always()
@@ -308,7 +308,6 @@ jobs:
           RUN_DSP: ${{ needs.sim-changes.outputs.run_dsp }}
           RUN_NATIVE: ${{ needs.sim-changes.outputs.run_native }}
           DSP_RESULT: ${{ needs.sim-acceptance-dsp.result }}
-          DSP_OK: ${{ needs.sim-acceptance-dsp.outputs.ok }}
           NATIVE_RESULT: ${{ needs.sim-acceptance-native.result }}
           NATIVE_OK: ${{ needs.sim-acceptance-native.outputs.ok }}
         run: |
@@ -332,8 +331,8 @@ jobs:
               ;;
           esac
           if [ "$RUN_DSP" = "true" ]; then
-            if [ "$DSP_RESULT" != "success" ] || [ "$DSP_OK" != "true" ]; then
-              echo "DSP acceptance lane failed (result=$DSP_RESULT, ok=$DSP_OK)" >&2
+            if [ "$DSP_RESULT" != "success" ]; then
+              echo "DSP acceptance lane failed (result=$DSP_RESULT)" >&2
               exit 1
             fi
           fi
