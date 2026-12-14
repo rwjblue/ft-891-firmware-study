@@ -469,6 +469,7 @@ export function buildOperatorManualPdf(
     unknownBits = [],
     embeddedBuildVersion = null,
     patchMetas = null,
+    buildChanges = null,
   } = {}
 ) {
   const ordered = canonicalOrderPatchIds(modIds || [], { includeNonSimulatable: true });
@@ -615,6 +616,61 @@ export function buildOperatorManualPdf(
     for (const ln of warnLines) {
       doc.text(ln, MARGIN + 14, wy, { size: 8.8, font: "F1", color: C.text });
       wy -= 12.5;
+    }
+    doc.y -= boxH + 16;
+  }
+
+  // Build-date notice on cover when loaded from an older dated build code
+  const laterChanges = Array.isArray(buildChanges?.later) ? buildChanges.later : [];
+  const sameDayChanges = Array.isArray(buildChanges?.sameDay) ? buildChanges.sameDay : [];
+  if (laterChanges.length > 0 || sameDayChanges.length > 0) {
+    const noticeLines = [];
+    const codeLabel = buildChanges?.buildCode || buildCode || "this build";
+    const dateLabel = buildChanges?.buildDate || buildDate || "";
+    const intro =
+      laterChanges.length > 0
+        ? `This manual reflects current firmware. Build ${codeLabel}${dateLabel ? ` (${dateLabel})` : ""} predates ${laterChanges.length} later ${laterChanges.length === 1 ? "update" : "updates"} to these mods` +
+          (sameDayChanges.length > 0 ? ` (+ ${sameDayChanges.length} on ${dateLabel}).` : ".")
+        : `This manual reflects current firmware. ${sameDayChanges.length} ${sameDayChanges.length === 1 ? "update" : "updates"} to these mods landed on your build date (${dateLabel}); build code ${codeLabel} cannot confirm whether they were included.`;
+    noticeLines.push(...wrapText(intro, CONTENT_W - 28, 8.6, "F2"));
+
+    const shownItems = (laterChanges.length > 0 ? laterChanges : sameDayChanges).slice(0, 4);
+    for (const item of shownItems) {
+      const dateBit = item.date && item.date !== dateLabel ? ` (${item.date})` : "";
+      noticeLines.push(
+        ...wrapText(`- ${item.modTitle}${dateBit}: ${item.summary}`, CONTENT_W - 28, 8.3, "F1")
+      );
+    }
+    const remaining = (laterChanges.length > 0 ? laterChanges.length : sameDayChanges.length) - shownItems.length;
+    if (remaining > 0) {
+      noticeLines.push(`...and ${remaining} more ${remaining === 1 ? "update" : "updates"}.`);
+    }
+    noticeLines.push(
+      ...wrapText(
+        `For exact build-time instructions, see OPERATOR_MANUAL.pdf in your backup ZIP or ft891.n1rwj.com/decoder.html?code=${codeLabel}.`,
+        CONTENT_W - 28,
+        8.2,
+        "F3"
+      )
+    );
+
+    const boxH = 26 + noticeLines.length * 11.8 + 8;
+    doc.ensureSpace(boxH + 12);
+    doc.rect(MARGIN, doc.y, CONTENT_W, boxH, {
+      fill: C.amberTint,
+      stroke: C.amberBright,
+      lineWidth: 1,
+      radius: 6,
+    });
+    doc.text("BUILD-DATE NOTICE (CURRENT MANUAL)", MARGIN + 14, doc.y - 17, {
+      size: 8.5,
+      font: "F4",
+      color: C.amber,
+    });
+    let ny = doc.y - 31;
+    for (const ln of noticeLines) {
+      doc.text(ln, MARGIN + 14, ny, { size: 8.4, font: "F1", color: C.text });
+      ny -= 11.8;
     }
     doc.y -= boxH + 16;
   }

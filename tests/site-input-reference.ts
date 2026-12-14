@@ -65,7 +65,7 @@ export function referenceGuides() {
 const common = ["catalog", "patch_evidence", "sha256"];
 export const apps = [
   ["index", "home", ["walkthrough"]],
-  ["mods", "mods", ["build_id", "manual_pdf", "mod_guides_data", "mod_previews", "supersession"]],
+  ["mods", "mods", ["build_id", "decoder_changes", "manual_pdf", "mod_guides_data", "mod_previews", "supersession"]],
   ["simulator", "app", ["build_id", "controls_meta", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher",
     "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
   ["flash", "flash_ui", ["build_id", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher", "radio_lock",

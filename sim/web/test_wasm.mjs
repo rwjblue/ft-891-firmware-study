@@ -152,7 +152,13 @@ import {
 } from "./mod_previews.js";
 import { operatorEvidence, patchEvidence } from "./patch_evidence.js";
 import { buildOperatorManualPdf, manualPdfFilename, sanitizePdfText } from "./manual_pdf.js";
-import { MODS_RECOMMENDED_IDS, buildModsUrl, parseModsPageQuery, summarizeSelectedBoards } from "./mods.js";
+import {
+  MODS_RECOMMENDED_IDS,
+  buildModsUrl,
+  parseModsPageQuery,
+  summarizeManualBuildChanges,
+  summarizeSelectedBoards,
+} from "./mods.js";
 import {
   WALKTHROUGH_CHAPTERS,
   WALKTHROUGH_DURATION_SEC,
@@ -1888,6 +1894,46 @@ async function testFlashUiGateAndHelpers() {
   assert.match(catalogPlusUnknownPdfText, /0CD-004001/);
   assert.match(catalogPlusUnknownPdfText, /1 \+ partial/);
   assert.match(catalogPlusUnknownPdfText, /Unrecognized catalog bit\\\(s\\\) \[17\]/);
+
+  // Date-aware build-change notice (Option 2A) filters strictly to mod-specific updates
+  const sampleIndex = {
+    entries: [
+      { date: "2026-12-12", source: "ft-891-patches", mods: ["bandupdown"], summary: "Restore **MODE SELECT** on long press." },
+      { date: "2026-12-11", source: "ft-891-firmware-study", mods: ["voltmeter"], summary: "Read `RM8;` voltage." },
+      { date: "2026-12-13", source: "ft-891-firmware-study", mods: ["*"], summary: "General site styling update." },
+    ],
+  };
+  const decodedOlder = decodeBuildCode("0CB-000003"); // 2026-12-11: voltmeter + bandupdown
+  const changes = summarizeManualBuildChanges({ decoded: decodedOlder, changelogIndex: sampleIndex });
+  assert.ok(changes);
+  assert.equal(changes.buildCode, "0CB-000003");
+  assert.equal(changes.buildDate, "2026-12-11");
+  assert.equal(changes.later.length, 1);
+  assert.equal(changes.later[0].modTitle, "Band Up/Down");
+  assert.equal(changes.later[0].summary, "Restore MODE SELECT on long press.");
+  assert.equal(changes.sameDay.length, 1);
+  assert.equal(changes.sameDay[0].modTitle, "Voltmeter");
+  assert.equal(changes.decoderHref, "./decoder.html?code=0CB-000003");
+
+  // General "*" site notes alone must not trigger a manual build-date notice
+  const decodedCurrent = decodeBuildCode("0CD-000003"); // 2026-12-13
+  assert.equal(
+    summarizeManualBuildChanges({ decoded: decodedCurrent, changelogIndex: sampleIndex }),
+    null
+  );
+
+  // PDF cover renders BUILD-DATE NOTICE when buildChanges are provided
+  const datedPdfText = new TextDecoder("latin1").decode(
+    buildOperatorManualPdf(["voltmeter", "bandupdown"], {
+      buildCode: "0CB-000003",
+      buildDate: "2026-12-11",
+      buildChanges: changes,
+    })
+  );
+  assert.match(datedPdfText, /BUILD-DATE NOTICE/);
+  assert.match(datedPdfText, /predates 1 later update/);
+  assert.match(datedPdfText, /Restore MODE SELECT on long press/);
+  assert.match(datedPdfText, /decoder\.html\?code=0CB-000003/);
 
   const francoProven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   for (const selection of ["code=0CC-000QW3", "mods=voltmeter", ...DISTRIBUTION_PRESETS.map(p => "preset=" + p.id)]) {

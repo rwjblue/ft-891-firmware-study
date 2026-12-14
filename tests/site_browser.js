@@ -33,7 +33,7 @@
   const media = ["demo-walkthrough.mp4", "demo-walkthrough.webm", "demo-walkthrough-poster.jpg"];
   const routes = {
     "index.html": ["home.js", "walkthrough.js", ...catalog],
-    "mods.html": ["mods.js", ...build],
+    "mods.html": ["mods.js", "decoder_changes.js", ...build],
     "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "vendor/891flash/meta.json", ...files, ...report],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],

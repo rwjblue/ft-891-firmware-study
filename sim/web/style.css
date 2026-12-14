@@ -4946,6 +4946,38 @@ ul.mod-guide-list {
   display: none;
 }
 
+.manual-version-notice {
+  background: color-mix(in srgb, var(--amber) 10%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, var(--border));
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+}
+
+.manual-version-notice-title {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text);
+}
+
+.manual-version-notice p {
+  margin: 0 0 8px;
+  color: var(--text-soft, var(--text));
+}
+
+.manual-version-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.manual-version-list {
+  margin: 8px 0 0 18px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
 .manual-print-cover {
   display: none;
 }
