@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can check all 1,568 synthetic DSP transmit dispatch records in Node.js, including when mode changes and dirty flags trigger CW, SSB, AM or FM setup."
+mods = []
