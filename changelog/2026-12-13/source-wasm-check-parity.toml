@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "The Node.js checks now reject invalid UTF-8 from the WASM simulator tests and verify the exact task calls in the Pages build."
+mods = []

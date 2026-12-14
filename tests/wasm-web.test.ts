@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { isUtf8 } from "node:buffer";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,11 +44,13 @@ test("generated web assets stay ignored and the build-version spec stays linked"
 test("sim/web/test_wasm.mjs completes the dual-slot and patcher tests without arguments", () => {
   // test-site already built the source WASM and the Flash page this script reads.
   const result = spawnSync(process.execPath, [join(repo, "sim/web/test_wasm.mjs")], {
-    cwd: repo, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8",
+    cwd: repo, stdio: ["ignore", "pipe", "pipe"],
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  assert.match(result.stdout, /^WASM web simulator: .* tests passed$/m);
+  assert(isUtf8(result.stdout), "test_wasm.mjs stdout is not valid UTF-8");
+  assert(isUtf8(result.stderr), "test_wasm.mjs stderr is not valid UTF-8");
+  assert.match(result.stdout.toString(), /^WASM web simulator: .* tests passed$/m);
 });
 
 test("verify_stock_wasm output rejects dotdot prefixes, dangling links and symlink/.. escapes", t => {
