@@ -25,7 +25,7 @@ const rootOnly = [
   "dsp/spi.test.ts",
   "dsp/tx-am.test.ts", "dsp/tx-compression.test.ts", "dsp/tx-cw.test.ts", "dsp/tx-fm-subtone.test.ts", "dsp/tx-fm.test.ts",
   "dsp/tx-ssb.test.ts",
-  "dsp/af-cut-init.test.ts", "dsp/apf-sample.test.ts", "dsp/ctcss.test.ts", "dsp/cw-zerobeat.test.ts",
+  "dsp/af-cut-init.test.ts", "dsp/apf-linked.test.ts", "dsp/apf-sample.test.ts", "dsp/ctcss.test.ts", "dsp/cw-zerobeat.test.ts",
   "h8sx1653-registers.test.ts",
   "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",
   "check-public-files.test.ts", "ci-sim-scope.test.ts", "study-dispatch.test.ts", "study-map.test.ts",

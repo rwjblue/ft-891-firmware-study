@@ -13,10 +13,17 @@ for (const k of [1, 2, 3, 4, 5, 6, 35, 65, 127, 233]) {
   for (const delta of [-1, 0, 1]) magnitudes.push(value(bits(k * Math.PI / 4) + delta));
 }
 
+// Additional positive arguments reached from APF update, not a range.
+export const apfAngles: ReadonlyMap<number, number> = new Map(
+  [1, 2, 11, 12, 299, 300, 301, 899, 900, 901, 1199, 1200, 1201, 0xfff].map(word =>
+    [word, f(f(10 * word * f(Math.PI)) * f(1 / 12000))]),
+);
+const apfInputs = new Set(apfAngles.values());
+
 type Coefficients = readonly [a: number, b: number, c: number];
 
 export function rtsTangent(x: number, [a, b, c]: Coefficients) {
-  if (!magnitudes.includes(Math.abs(x))) throw new Error("outside finite RTS tangent controls");
+  if (!magnitudes.includes(Math.abs(x)) && !apfInputs.has(x)) throw new Error("outside finite RTS tangent controls");
   const turns = f(x * f(2 / Math.PI));
   // Round the signed bias addition before truncation, even just below a half tie.
   const fold = Math.trunc(f(turns + (turns < 0 ? -0.5 : 0.5))) || 0;
@@ -82,42 +89,53 @@ function division(events: Buffer[], frame: number, saved: Slot[], a: number, b: 
   for (const slot of saved.toReversed()) events.push(access(...slot));
 }
 
+export function tangentEvents(
+  events: Buffer[], x: number, table: Buffer, seed: number, sp: number, caller: number, registers: readonly number[],
+): number {
+  const [a10, a11, a12, a13, a14, a15, b10, b11, b12, b13] = registers;
+  const coefficients: Coefficients = [table.readFloatLE(), table.readFloatLE(4), table.readFloatLE(8)];
+  const frame = sp - 48, slot = sp - 52;
+  const saved: Slot[] = [
+    [sp, a11], [sp - 8, b12, b13], [sp - 16, b10, b11], [sp - 24, a12, a13], [sp - 32, a10],
+  ];
+  const t = rtsTangent(x, coefficients);
+  const word = bits(x), [fraction, whole] = roundingWords(word);
+  const link = t.fold & 1 ? ODD : EVEN;
+  events.push(boundary(TAN, caller, sp, word));
+  for (const [at, ...data] of saved) events.push(access(STORE | at, ...data));
+  events.push(
+    boundary(TRUNCF, RESUME, frame, word, bits(t.turns)), access(STORE | frame, RESUME),
+    boundary(MODFF, TRUNC_LINK, frame - 8, word, slot, seed ^ slot), access(STORE | slot, whole),
+    boundary(TRUNC_LINK, TRUNC_LINK, frame - 8, fraction), access(slot, whole), access(frame, RESUME),
+    boundary(RESUME, RESUME, frame, whole), access(0x11833408, table.readUInt32LE(4), table.readUInt32LE(8)),
+    boundary(REDUCED, RESUME, frame, whole, t.fold, bits(t.raw)), access(0x11833400, table.readUInt32LE()),
+    boundary(CLAMPED, RESUME, frame, table.readUInt32LE(), bits(t.residue)),
+    boundary(DIVF, link, frame, bits(t.dividend), bits(t.divisor)),
+  );
+  division(events, frame, [
+    [frame, word], [frame - 8, t.fold & 1 ? 0x80000000 : bits(0.5)], [frame - 16, 0, caller],
+    [frame - 24, 0, bits(0.5)], [frame - 32, a14, a15],
+    [frame - 40, bits(t.fold), Number(x < 0)], [frame - 48, link],
+  ], bits(t.dividend), bits(t.divisor), table.subarray(12));
+  events.push(
+    boundary(link, link, frame, bits(t.ratio)), access(...saved[4]), access(...saved[3]), access(...saved[2]),
+    boundary(TAIL, caller, sp - 8, bits(t.result), a10, word), access(...saved[1]), access(...saved[0]),
+    boundary(caller, caller, sp, bits(t.result)),
+  );
+  return t.result;
+}
+
 export function* tangentTrials(table: Buffer): Generator<Buffer> {
   if (table.length !== 20) throw new Error("expected three RTS tangent coefficients and eight division seeds");
-  const coefficients: Coefficients = [table.readFloatLE(), table.readFloatLE(4), table.readFloatLE(8)];
   for (const seed of [0, 0x5a5a5a5a]) {
-    const sp = seed ? STACK - 256 : STACK, frame = sp - 48, slot = sp - 52;
-    const saved: Slot[] = [
-      [sp, seed ^ 2], [sp - 8, seed ^ 9, seed ^ 10], [sp - 16, seed ^ 7, seed ^ 8],
-      [sp - 24, seed ^ 3, seed ^ 4], [sp - 32, seed ^ 1],
-    ];
+    const sp = seed ? STACK - 256 : STACK;
+    const registers = Array.from({ length: 10 }, (_, i) => seed ^ (i + 1));
     const guards = words(...[sp - 124, sp + 4, ERRNO - 4, ERRNO, ERRNO + 4].map(a => seed ^ a));
     for (const magnitude of magnitudes) {
       for (const x of [magnitude, -magnitude]) {
-        const t = rtsTangent(x, coefficients);
-        const word = bits(x), [fraction, whole] = roundingWords(word);
-        const link = t.fold & 1 ? ODD : EVEN;
-        const events = [boundary(TAN, RETURN, sp, word)];
-        for (const [at, ...data] of saved) events.push(access(STORE | at, ...data));
-        events.push(
-          boundary(TRUNCF, RESUME, frame, word, bits(t.turns)), access(STORE | frame, RESUME),
-          boundary(MODFF, TRUNC_LINK, frame - 8, word, slot, seed ^ slot), access(STORE | slot, whole),
-          boundary(TRUNC_LINK, TRUNC_LINK, frame - 8, fraction), access(slot, whole), access(frame, RESUME),
-          boundary(RESUME, RESUME, frame, whole), access(0x11833408, table.readUInt32LE(4), table.readUInt32LE(8)),
-          boundary(REDUCED, RESUME, frame, whole, t.fold, bits(t.raw)), access(0x11833400, table.readUInt32LE()),
-          boundary(CLAMPED, RESUME, frame, table.readUInt32LE(), bits(t.residue)),
-          boundary(DIVF, link, frame, bits(t.dividend), bits(t.divisor)),
-        );
-        division(events, frame, [
-          [frame, word], [frame - 8, t.fold & 1 ? 0x80000000 : bits(0.5)], [frame - 16, 0, RETURN],
-          [frame - 24, 0, bits(0.5)], [frame - 32, seed ^ 5, seed ^ 6],
-          [frame - 40, bits(t.fold), Number(x < 0)], [frame - 48, link],
-        ], bits(t.dividend), bits(t.divisor), table.subarray(12));
-        events.push(
-          boundary(link, link, frame, bits(t.ratio)), access(...saved[4]), access(...saved[3]), access(...saved[2]),
-          boundary(TAIL, RETURN, sp - 8, bits(t.result), seed ^ 1, word), access(...saved[1]), access(...saved[0]),
-          boundary(RETURN, RETURN, sp, bits(t.result)), guards,
-        );
+        const events: Buffer[] = [];
+        tangentEvents(events, x, table, seed, sp, RETURN, registers);
+        events.push(guards);
         yield Buffer.concat(events);
       }
     }
@@ -131,12 +149,17 @@ const synthetic = Buffer.concat([
 ]);
 const STOCK_SHA256 = "05eefe17734d9a07be20b709a63e02099f1c82d3a1f9a416bede7c777b84a05a";
 
-export function checkRtsTangent(bytes: Uint8Array) {
+export function tangentTable(bytes: Uint8Array) {
   const table = Buffer.from(bytes.subarray(0, 20));
   const offline = table.equals(synthetic);
   if (!offline && createHash("sha256").update(table).digest("hex") !== STOCK_SHA256) {
     throw new Error("unexpected RTS tangent tables");
   }
+  return { table, offline };
+}
+
+export function checkRtsTangent(bytes: Uint8Array) {
+  const { table, offline } = tangentTable(bytes);
   let offset = table.length, trial = 0;
   for (const expected of tangentTrials(table)) {
     const end = offset + expected.length;

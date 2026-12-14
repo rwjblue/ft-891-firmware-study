@@ -26,6 +26,11 @@ def divide(numerator, divisor):
     numerator, divisor = f32(numerator), f32(divisor)
     if not (0.1 <= abs(numerator) <= 7 and 0.125 <= abs(divisor) <= 7):
         raise ValueError("outside TX division trials")
+    return refined_division(numerator, divisor)
+
+
+def refined_division(numerator, divisor):
+    """0x11816fe0 on the finite binary32 pairs reached by TX and APF."""
     # Keep eight fraction bits in the initial reciprocal. Each refinement
     # rounds both products and the subtraction independently.
     reciprocal = value(bits(1 / divisor) & ~0x7FFF)

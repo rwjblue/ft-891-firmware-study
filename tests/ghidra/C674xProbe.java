@@ -208,16 +208,19 @@ public class C674xProbe extends GhidraScript {
             var agc = new ByteArrayOutputStream();
             executeAgc(agc);
             Files.write(Path.of(args[33]), agc.toByteArray());
-            var apf = new ByteArrayOutputStream();
-            executeApf(restore, apf);
-            Files.write(Path.of(args[39]), apf.toByteArray());
+            var apf = new ApfRuns(compileApf(APF_INIT), compileApf(APF_UPDATE), compileApf(APF_PROCESS),
+                compileApf(APF_RUN), compileRoutine(TX_DIV, 0x11817034, false), restore);
+            Files.write(Path.of(args[39]), executeApf(apf));
             Files.write(Path.of(args[39]).resolveSibling("apf-sample"), apfSamples(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var softDivision = new ByteArrayOutputStream();
             var division = compileSoftDivision();
             executeSoftDivision(division, softDivision);
             Files.write(Path.of(args[40]), softDivision.toByteArray());
-            Files.write(Path.of(args[40]).resolveSibling("rts-tangent"), rtsTangent(division),
+            var tangent = compileTangent(division);
+            Files.write(Path.of(args[40]).resolveSibling("rts-tangent"), rtsTangent(tangent),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[39]).resolveSibling("apf-linked"), apfLinked(apf, tangent),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
         }
 
@@ -3986,7 +3989,8 @@ public class C674xProbe extends GhidraScript {
     private static final int TAN_REDUCED = 0x118140f0, TAN_CLAMPED = 0x11814108;
     private static final int TAN_ODD = 0x11814184, TAN_EVEN = 0x118141cc, TAN_TAIL = 0x118141e0;
 
-    private byte[] rtsTangent(Map<Integer, C6000PipelineCompiler.Result> division) throws Exception {
+    private Map<Integer, C6000PipelineCompiler.Result> compileTangent(
+            Map<Integer, C6000PipelineCompiler.Result> division) throws Exception {
         // Keep the signed truncation and split in the first schedule. The other
         // rounding path is reachable in the graph but outside these controls.
         var first = new AddressSet(toAddr(TAN), toAddr(TAN_RESUME - 1));
@@ -4002,10 +4006,13 @@ public class C674xProbe extends GhidraScript {
         second.add(division.get(DIVF).covered());
         var odd = new AddressSet(toAddr(TAN_ODD), toAddr(0x1181419f));
         odd.add(toAddr(0x118141da), toAddr(TAN_TAIL + 7));
-        var runs = Map.of(TAN, compileRoutine(TAN, first), TAN_RESUME, compileLeaf(TAN_RESUME, second),
+        return Map.of(TAN, compileRoutine(TAN, first), TAN_RESUME, compileLeaf(TAN_RESUME, second),
             DIV_PREPARE, division.get(DIV_PREPARE), DIV_REFINE, division.get(DIV_REFINE),
             DIV_ROUND, division.get(DIV_ROUND), DIV_FINISH, division.get(DIV_FINISH),
             TAN_ODD, compileRoutine(TAN_ODD, odd), TAN_EVEN, compileRoutine(TAN_EVEN, TAN_TAIL + 8, false));
+    }
+
+    private byte[] rtsTangent(Map<Integer, C6000PipelineCompiler.Result> runs) throws Exception {
         var magnitudes = new ArrayList<Float>(List.of(0f, 0x1p-16f, .25f, .5f, 1.25f, 1.5f, 2.84375f,
             8.8828125f, 4096.5f, Math.nextDown(Math.nextDown((float)(Math.PI / 4)))));
         for (int k : new int[]{1, 2, 3, 4, 5, 6, 35, 65, 127, 233}) {
@@ -4021,11 +4028,7 @@ public class C674xProbe extends GhidraScript {
         return result.toByteArray();
     }
 
-    private void tangentCall(Map<Integer, C6000PipelineCompiler.Result> runs, int seed, float angle,
-            ByteArrayOutputStream result) throws Exception {
-        var ram = initialState(seed, new AddressSet());
-        var cpu = new RoundingTrial(ram);
-        initAudioFloat(ram);
+    private void loadTangentTables(BytesPcodeExecutorState ram, ByteArrayOutputStream result) throws Exception {
         loadCoefficients(ram, 0x11833400, 4, 0x1181a8a0);
         loadCoefficients(ram, 0x11833408, 8, 0x1181a8b0);
         loadCoefficients(ram, 0x11833440, 8, 0x1181a9c0);
@@ -4034,6 +4037,14 @@ public class C674xProbe extends GhidraScript {
             result.writeBytes(ram.inspectConcrete(toAddr(0x11833408), 8));
             result.writeBytes(ram.inspectConcrete(toAddr(0x11833440), 8));
         }
+    }
+
+    private void tangentCall(Map<Integer, C6000PipelineCompiler.Result> runs, int seed, float angle,
+            ByteArrayOutputStream result) throws Exception {
+        var ram = initialState(seed, new AddressSet());
+        var cpu = new RoundingTrial(ram);
+        initAudioFloat(ram);
+        loadTangentTables(ram, result);
         int sp = seed == 0 ? SP : SP - 256;
         int tag = 0;
         for (String name : List.of("A10", "A11", "A12", "A13", "A14", "A15", "B10", "B11", "B12", "B13")) {
@@ -4043,11 +4054,24 @@ public class C674xProbe extends GhidraScript {
         ram.setInt(cpu.reg("A4"), Float.floatToRawIntBits(angle));
         for (int a = sp - 124; a <= sp + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
         for (int a = ERRNO - 4; a <= ERRNO + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+        runTangent(runs, cpu, RETURN, sp);
+        cpu.events.writeTo(result);
+        result.writeBytes(ram.inspectConcrete(toAddr(sp - 124), 4));
+        result.writeBytes(ram.inspectConcrete(toAddr(sp + 4), 4));
+        result.writeBytes(ram.inspectConcrete(toAddr(ERRNO - 4), 12));
+    }
+
+    private void runTangent(Map<Integer, C6000PipelineCompiler.Result> runs, RoundingTrial cpu,
+            int link, int sp) throws Exception {
+        var ram = cpu.ram;
+        if (ram.inspectInt(cpu.reg("B3")) != link || ram.inspectInt(cpu.reg("B15")) != sp) {
+            throw new IllegalStateException("Bad RTS tangent entry");
+        }
         var before = savedRegisters(ram);
         var library = PcodeUseropLibrary.<byte[]>nil();
         int target = TAN;
         // At most two through divider entry, eight divider continuations and one epilogue.
-        for (int window = 0; target != RETURN && window < 11; window++) {
+        for (int window = 0; target != link && window < 11; window++) {
             var run = runs.get(target);
             if (run == null) throw new IllegalStateException("Unknown RTS tangent continuation");
             // The division links also label idle cycles before the divider enters.
@@ -4077,15 +4101,11 @@ public class C674xProbe extends GhidraScript {
             }
         }
         var after = savedRegisters(ram);
-        if (target != RETURN || !Arrays.equals(before, 10, 16, after, 10, 16) ||
+        if (target != link || !Arrays.equals(before, 10, 16, after, 10, 16) ||
                 !Arrays.equals(before, 42, 48, after, 42, 48)) {
             throw new IllegalStateException("Bad RTS tangent return or clobbered register");
         }
         cpu.boundary(target);
-        cpu.events.writeTo(result);
-        result.writeBytes(ram.inspectConcrete(toAddr(sp - 124), 4));
-        result.writeBytes(ram.inspectConcrete(toAddr(sp + 4), 4));
-        result.writeBytes(ram.inspectConcrete(toAddr(ERRNO - 4), 12));
     }
 
     private static final int APF_INIT = 0x118061a4, APF_UPDATE = 0x11805c60, APF_PROCESS = 0x11806570;
@@ -4113,14 +4133,12 @@ public class C674xProbe extends GhidraScript {
             C6000PipelineCompiler.Result process, C6000PipelineCompiler.Result caller,
             C6000PipelineCompiler.Result divide, C6000PipelineCompiler.Result restore) {}
 
-    private class ApfTrial extends InputCpu {
-        final BytesPcodeExecutorState ram;
+    private class ApfTrial extends RoundingTrial {
         final ApfRuns runs;
         final int word;
 
         ApfTrial(BytesPcodeExecutorState ram, ApfRuns runs, int word) {
             super(ram);
-            this.ram = ram;
             this.runs = runs;
             this.word = word;
             initAudioFloat(ram);
@@ -4128,14 +4146,22 @@ public class C674xProbe extends GhidraScript {
             ram.setInt(reg("A4"), APF_BLOCK);
         }
 
-        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
-
         void call(int link, int sp, String... args) {
             if (ram.inspectInt(reg("B3")) != link || ram.inspectInt(reg("B15")) != sp) {
                 throw new IllegalStateException("Bad APF call boundary");
             }
             events.writeBytes(ram.inspectConcrete(reg("B3"), 4));
             for (String name : args) events.writeBytes(ram.inspectConcrete(reg(name), 4));
+        }
+
+        void tangent(int link, int sp) throws Exception {
+            call(link, sp, "A4");
+            int angle = Float.floatToRawIntBits((float)(word * 10 * Math.PI / 12000));
+            if (word < 1 || word > 4095 || ram.inspectInt(reg("A4")) != angle) {
+                throw new IllegalStateException("Bad APF tangent input");
+            }
+            // Independent finite test values, not evaluations of tanf.
+            ram.setInt(reg("A4"), Float.floatToRawIntBits(word == 1 ? .125f : .0625f));
         }
 
         // True only for a completed return. A nested sample boundary also stops its caller.
@@ -4171,13 +4197,7 @@ public class C674xProbe extends GhidraScript {
                     call(0x11806938, sp - 56, "A4");
                     if (!executeWindow(APF_PROCESS, sp - 56, 0x11806938)) return false;
                 } else if (pc == TAN) {
-                    call(process ? 0x11806604 : 0x11805ce8, mathSp, "A4");
-                    int angle = Float.floatToRawIntBits((float)(word * 10 * Math.PI / 12000));
-                    if (word < 1 || word > 4095 || ram.inspectInt(reg("A4")) != angle) {
-                        throw new IllegalStateException("Bad APF tangent input");
-                    }
-                    // Independent finite test values, not evaluations of tanf.
-                    ram.setInt(reg("A4"), Float.floatToRawIntBits(word == 1 ? .125f : .0625f));
+                    tangent(process ? 0x11806604 : 0x11805ce8, mathSp);
                 } else if (pc == TX_DIV) {
                     int link = links[divisions++];
                     call(link, mathSp, "A4", "B4");
@@ -4210,9 +4230,8 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private void executeApf(C6000PipelineCompiler.Result restore, ByteArrayOutputStream result) throws Exception {
-        var runs = new ApfRuns(compileApf(APF_INIT), compileApf(APF_UPDATE), compileApf(APF_PROCESS),
-            compileApf(APF_RUN), compileRoutine(TX_DIV, 0x11817034, false), restore);
+    private byte[] executeApf(ApfRuns runs) throws Exception {
+        var result = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             byte[] control = new byte[120], filter = new byte[2856];
             Arrays.fill(control, (byte)(seed == 0 ? 0xa5 : 0x5a));
@@ -4247,6 +4266,43 @@ public class C674xProbe extends GhidraScript {
                 }
             }
         }
+        return result.toByteArray();
+    }
+
+    private byte[] apfLinked(ApfRuns runs, Map<Integer, C6000PipelineCompiler.Result> tangentRuns) throws Exception {
+        var result = new ByteArrayOutputStream();
+        var base = toAddr(APF_CONTROL - 4);
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            byte[] control = new byte[120];
+            Arrays.fill(control, (byte)(seed == 0 ? 0xa5 : 0x5a));
+            for (int word : new int[]{0, 1, 1, 2, 11, 12, 299, 300, 301, 899, 900, 901, 1199, 1200, 1201,
+                    0xfff, 0xfff, 0, 1, 0x1000, 0x1000, 0x8001, 0xffff, 0}) {
+                var state = initialState(seed, new AddressSet());
+                state.setVar(base, control.length, false, control);
+                loadTangentTables(state, result);
+                for (int a = SP - 180; a <= SP + 4; a += 4) state.setInt(toAddr(a), seed ^ a);
+                var trial = new ApfTrial(state, runs, word) {
+                    @Override
+                    void tangent(int link, int sp) throws Exception {
+                        // Keep the caller's live registers and stack, including its angle in A4.
+                        runTangent(tangentRuns, this, link, sp);
+                    }
+                };
+                var before = savedRegisters(state);
+                boolean returned = trial.executeWindow(APF_UPDATE, SP, RETURN);
+                var after = savedRegisters(state);
+                if (!returned || !Arrays.equals(before, 10, 16, after, 10, 16) ||
+                        !Arrays.equals(before, 42, 48, after, 42, 48)) {
+                    throw new IllegalStateException("Bad linked APF return or clobbered register");
+                }
+                trial.events.writeTo(result);
+                control = state.inspectConcrete(base, control.length);
+                result.writeBytes(control);
+                result.writeBytes(state.inspectConcrete(toAddr(SP - 180), 4));
+                result.writeBytes(state.inspectConcrete(toAddr(SP + 4), 4));
+            }
+        }
+        return result.toByteArray();
     }
 
     private static final int APF_SINE = 0x11813dc0, APF_REDUCE = 0x11813e40, APF_POLY = 0x11813f1c;

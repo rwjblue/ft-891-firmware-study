@@ -38,6 +38,12 @@ MAGNITUDES = (
     for delta in (-1, 0, 1)
 )
 
+# Additional positive arguments from the isolated APF update, not a range.
+APF_ANGLES = {
+    word: f32(f32(10 * word * f32(math.pi)) * f32(1 / 12000))
+    for word in (1, 2, 11, 12, 299, 300, 301, 899, 900, 901, 1199, 1200, 1201, 0xFFF)
+}
+
 
 class Tangent(NamedTuple):
     turns: float
@@ -52,7 +58,7 @@ class Tangent(NamedTuple):
 
 def rts_tangent(x, coefficients):
     """Predict binary32 arithmetic only on the finite controls, not host tan()."""
-    if abs(x) not in MAGNITUDES:
+    if abs(x) not in MAGNITUDES and x not in APF_ANGLES.values():
         raise ValueError("outside finite RTS tangent controls")
     turns = f32(x * f32(2 / math.pi))
     # The addition itself rounds. Immediately below pi/4 that changes the fold.
@@ -75,88 +81,94 @@ def rts_tangent(x, coefficients):
     )
 
 
+def tangent_events(events, x, table, seed, sp, return_link, registers):
+    """Append a direct or linked call using the caller's actual save slots."""
+    a10, a11, a12, a13, a14, a15, b10, b11, b12, b13 = registers
+    coefficients = struct.unpack_from("<3f", table)
+    frame, slot = sp - 48, sp - 52
+    saves = (
+        (sp, a11, 4),
+        (sp - 8, b13 << 32 | b12, 8),
+        (sp - 16, b11 << 32 | b10, 8),
+        (sp - 24, a13 << 32 | a12, 8),
+        (sp - 32, a10, 4),
+    )
+    t = rts_tangent(x, coefficients)
+    word = bits(x)
+    fraction, whole, _ = rounding_words(word)
+    events.extend(boundary(TAN, return_link, sp, word))
+    for address, data, size in saves:
+        access(events, STORE | address, data, size)
+    events.extend(boundary(TRUNCF, RESUME, frame, word, bits(t.turns)))
+    access(events, STORE | frame, RESUME)
+    events.extend(boundary(MODFF, TRUNC_LINK, frame - 8, word, slot, seed ^ slot))
+    access(events, STORE | slot, whole)
+    events.extend(boundary(TRUNC_LINK, TRUNC_LINK, frame - 8, fraction))
+    access(events, slot, whole)
+    access(events, frame, RESUME)
+    events.extend(boundary(RESUME, RESUME, frame, whole))
+    access(events, DENOMINATOR, int.from_bytes(table[4:12], "little"), 8)
+    events.extend(
+        boundary(REDUCED, RESUME, frame, whole, t.fold & 0xFFFFFFFF, bits(t.raw))
+    )
+    access(events, NUMERATOR, bits(coefficients[0]))
+    events.extend(
+        boundary(CLAMPED, RESUME, frame, bits(coefficients[0]), bits(t.residue))
+    )
+
+    # The divider reuses the truncation frame with live tangent registers.
+    link = ODD if t.fold & 1 else EVEN
+    events.extend(boundary(DIVF, link, frame, t.dividend, t.divisor))
+    division_saves = (
+        (frame, word, 4),
+        (frame - 8, SIGN if t.fold & 1 else bits(0.5), 4),
+        (frame - 16, return_link << 32, 8),
+        (frame - 24, bits(0.5) << 32, 8),
+        (frame - 32, a15 << 32 | a14, 8),
+        (frame - 40, int(x < 0) << 32 | bits(t.fold), 8),
+        (frame - 48, link, 4),
+    )
+    _, accesses = division_accesses(
+        frame, division_saves, t.dividend, t.divisor, table[12:]
+    )
+    events.extend(accesses)
+    events.extend(boundary(link, link, frame, t.ratio))
+    for saved in reversed(saves[2:]):
+        access(events, *saved)
+    events.extend(boundary(TAIL, return_link, sp - 8, t.result, a10, word))
+    access(events, *saves[1])
+    access(events, *saves[0])
+    events.extend(boundary(return_link, return_link, sp, t.result))
+    return value(t.result)
+
+
 def tangent_trials(table):
     if len(table) != 20:
         raise ValueError(
             "expected three RTS tangent coefficients and eight division seeds"
         )
-    coefficients = struct.unpack_from("<3f", table)
     for seed in (0, 0x5A5A5A5A):
         sp = STACK - (256 if seed else 0)
-        frame, slot = sp - 48, sp - 52
-        # Tags 1..10 identify incoming A10..A15 and B10..B13.
-        saves = (
-            (sp, seed ^ 2, 4),
-            (sp - 8, (seed ^ 10) << 32 | (seed ^ 9), 8),
-            (sp - 16, (seed ^ 8) << 32 | (seed ^ 7), 8),
-            (sp - 24, (seed ^ 4) << 32 | (seed ^ 3), 8),
-            (sp - 32, seed ^ 1, 4),
-        )
+        registers = tuple(seed ^ i for i in range(1, 11))
         guards = struct.pack(
             "<5I", *(seed ^ a for a in (sp - 124, sp + 4, ERRNO - 4, ERRNO, ERRNO + 4))
         )
         for magnitude in MAGNITUDES:
             for x in (magnitude, -magnitude):
-                t = rts_tangent(x, coefficients)
-                word = bits(x)
-                fraction, whole, _ = rounding_words(word)
-                events = bytearray(boundary(TAN, RETURN, sp, word))
-                for address, data, size in saves:
-                    access(events, STORE | address, data, size)
-                events.extend(boundary(TRUNCF, RESUME, frame, word, bits(t.turns)))
-                access(events, STORE | frame, RESUME)
-                events.extend(
-                    boundary(MODFF, TRUNC_LINK, frame - 8, word, slot, seed ^ slot)
-                )
-                access(events, STORE | slot, whole)
-                events.extend(boundary(TRUNC_LINK, TRUNC_LINK, frame - 8, fraction))
-                access(events, slot, whole)
-                access(events, frame, RESUME)
-                events.extend(boundary(RESUME, RESUME, frame, whole))
-                access(events, DENOMINATOR, int.from_bytes(table[4:12], "little"), 8)
-                events.extend(
-                    boundary(
-                        REDUCED, RESUME, frame, whole, t.fold & 0xFFFFFFFF, bits(t.raw)
-                    )
-                )
-                access(events, NUMERATOR, bits(coefficients[0]))
-                events.extend(
-                    boundary(
-                        CLAMPED, RESUME, frame, bits(coefficients[0]), bits(t.residue)
-                    )
-                )
-
-                # The divider reuses the truncation frame with live tangent registers.
-                link = ODD if t.fold & 1 else EVEN
-                events.extend(boundary(DIVF, link, frame, t.dividend, t.divisor))
-                division_saves = (
-                    (frame, word, 4),
-                    (frame - 8, SIGN if t.fold & 1 else bits(0.5), 4),
-                    (frame - 16, RETURN << 32, 8),
-                    (frame - 24, bits(0.5) << 32, 8),
-                    (frame - 32, (seed ^ 6) << 32 | (seed ^ 5), 8),
-                    (frame - 40, int(x < 0) << 32 | bits(t.fold), 8),
-                    (frame - 48, link, 4),
-                )
-                _, accesses = division_accesses(
-                    frame, division_saves, t.dividend, t.divisor, table[12:]
-                )
-                events.extend(accesses)
-                events.extend(boundary(link, link, frame, t.ratio))
-                for saved in reversed(saves[2:]):
-                    access(events, *saved)
-                events.extend(boundary(TAIL, RETURN, sp - 8, t.result, seed ^ 1, word))
-                access(events, *saves[1])
-                access(events, *saves[0])
-                events.extend(boundary(RETURN, RETURN, sp, t.result))
+                events = bytearray()
+                tangent_events(events, x, table, seed, sp, RETURN, registers)
                 yield x, events + guards
 
 
-def check_rts_tangent(actual, tables):
+def tangent_table(tables):
     for address, size in ((NUMERATOR, 4), (DENOMINATOR, 8), (TABLE, 8)):
         if len(tables.get(address, b"")) != size:
             raise ValueError("missing or malformed RTS tangent table")
-    table = tables[NUMERATOR] + tables[DENOMINATOR] + tables[TABLE]
+    return tables[NUMERATOR] + tables[DENOMINATOR] + tables[TABLE]
+
+
+def check_rts_tangent(actual, tables):
+    table = tangent_table(tables)
     offset = len(table)
     if actual[:offset] != table:
         raise ValueError("RTS tangent inputs do not match decoded tables")

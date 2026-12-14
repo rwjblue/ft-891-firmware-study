@@ -56,11 +56,12 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 67)
+        self.assertEqual(len(seen), 68)
         self.assertIn("rts-tangent", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("memory-helpers", probe.GROUP_OUTPUTS["core"])
         self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("cw-zerobeat", probe.GROUP_OUTPUTS["rx"])
+        self.assertIn("apf-linked", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("apf-sample", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
         self.assertIn("istp-vectors", probe.GROUP_OUTPUTS["core"])
@@ -106,6 +107,7 @@ class DspCommandTableTests(unittest.TestCase):
                 ("rx", "rx-if-width"),
                 ("rx", "ctcss"),
                 ("rx", "cw-zerobeat"),
+                ("rx", "apf-linked"),
                 ("rx", "apf-sample"),
                 ("rx", "rts-tangent"),
             ):
