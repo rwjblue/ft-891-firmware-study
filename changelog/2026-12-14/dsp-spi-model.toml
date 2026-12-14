@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Node.js can now generate and check short and continuous synthetic DSP SPI1 reports, including INT7 ring averages and S-meter replies, without Python or firmware."
+mods = []
