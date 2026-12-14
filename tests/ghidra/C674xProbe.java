@@ -163,6 +163,8 @@ public class C674xProbe extends GhidraScript {
             }
             Files.write(Path.of(args[13]).resolveSibling("fft"), fftKernels(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[13]).resolveSibling("memory-helpers"), memoryHelpers(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[13]), ramps.toByteArray());
             Files.write(Path.of(args[6]), samples.toByteArray());
             Files.write(Path.of(args[5]), meters.toByteArray());
@@ -7406,6 +7408,102 @@ public class C674xProbe extends GhidraScript {
             trial.executeAf(af, tap, restore);
             for (var area : AF_WINDOWS) trial.events.writeBytes(trial.ram.inspectConcrete(toAddr(area[0]), area[1]));
             trial.events.writeTo(result);
+        }
+        return result.toByteArray();
+    }
+
+    private static final int MEMCPY = 0x11816c20, COPY_FLOAT_BLOCK = 0x11817180;
+
+    private C6000PipelineCompiler.Result compileFloatCopy() throws Exception {
+        // The packet compiler refuses a B3 landing with a loop still draining.
+        // Delay only the return by two idle cycles in the disposable import.
+        var at = toAddr(0x118171ac);
+        var memory = currentProgram.getMemory();
+        int branch = memory.getInt(at);
+        var jump = new ghidra.app.util.PseudoDisassembler(currentProgram).disassemble(at);
+        if (!jump.getMnemonicString().equals("BNOP.S2") || jump.getLength() != 4 ||
+                !currentProgram.getRegister("B3").equals(jump.getRegister(0)) ||
+                jump.getScalar(1) == null || jump.getScalar(1).getUnsignedValue() != 5 ||
+                (branch & 1) != 0 || memory.getLong(at.add(4)) != 0) {
+            throw new IllegalStateException("Unexpected float copy return or padding");
+        }
+        try {
+            memory.setInt(at, 0);
+            memory.setInt(at.add(8), branch);
+            return compileLeaf(COPY_FLOAT_BLOCK, 0x118171b8);
+        } finally {
+            memory.setInt(at, branch);
+            memory.setInt(at.add(8), 0);
+        }
+    }
+
+    private void memoryCall(C6000PipelineCompiler.Result run, int seed, int dst, int b4, int n,
+            ByteArrayOutputStream result) throws Exception {
+        int entry = (int)run.covered().getMinAddress().getOffset();
+        var ram = initialState(seed, new AddressSet());
+        int size = n + 16;
+        byte[] target = new byte[size], source = new byte[size];
+        for (int i = 0; i < size; i++) {
+            target[i] = (byte)(0x40 | ((i ^ seed) & 63));
+            source[i] = (byte)(0x80 | ((37 * i + seed) & 127));
+        }
+        ram.setVar(toAddr(dst - 8), size, false, target);
+        if (entry != MEMSET) ram.setVar(toAddr(b4 - 8), size, false, source);
+        if (entry == COPY_FLOAT_BLOCK) {
+            ram.setInt(toAddr(b4), 0x80000000);
+            ram.setInt(toAddr(b4 + 4), 0x3f800001);
+            ram.setInt(toAddr(b4 + 8), 0x7fc12345);
+            ram.setInt(toAddr(b4 + 12), 1);
+        }
+        ram.setInt(currentProgram.getRegister("A4").getAddress(), dst);
+        ram.setInt(currentProgram.getRegister("B4").getAddress(), b4);
+        ram.setInt(currentProgram.getRegister("A6").getAddress(), n);
+        for (int i = 0; i < 4; i++) result.write(entry >>> (8 * i));
+        for (String reg : List.of("A4", "B4", "A6")) {
+            result.writeBytes(ram.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+        }
+        var cpu = new InputCpu(ram);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+            if (run.cycleStarts().getOrDefault(frame.index(), -1L) == C6000PipelineCompiler.POST_RETURN_IDLE_PC) {
+                cpu.events.write(0xff); // Before each idle advance, not a data access.
+            }
+            cpu.step(frame, library);
+        }
+        var pc = cpu.getLanguage().getProgramCounter().getAddress();
+        if (!frame.isBranch() || ram.inspectInt(pc) != RETURN) throw new IllegalStateException("Bad memory return");
+        cpu.events.writeTo(result);
+        result.writeBytes(ram.inspectConcrete(pc, 4));
+        for (String reg : List.of("B3", "B15", "A4")) {
+            result.writeBytes(ram.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+        }
+        result.writeBytes(ram.inspectConcrete(toAddr(dst - 8), size));
+        if (entry != MEMSET) result.writeBytes(ram.inspectConcrete(toAddr(b4 - 8), size));
+    }
+
+    private byte[] memoryHelpers() throws Exception {
+        var fill = compileLeaf(MEMSET, 0x11816850);
+        var copy = compileLeaf(MEMCPY, 0x11816cb8);
+        var block = compileFloatCopy();
+        var result = new ByteArrayOutputStream();
+        int dst = 0x11820800, src = 0x11820200;
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int n = 0; n <= 17; n++) memoryCall(fill, seed, dst, 0x123456a5, n, result);
+            for (int gap = 1; gap <= 7; gap++) {
+                for (int n : new int[]{gap - 1, gap, gap + 1, gap + 31}) {
+                    memoryCall(fill, seed, dst + 8 - gap, 0x123456a5, n, result);
+                }
+            }
+            memoryCall(fill, seed, dst, 0, 32, result);
+            memoryCall(fill, seed, dst, -1, 33, result);
+            for (int n = 0; n <= 32; n++) memoryCall(copy, seed, dst + n % 8, src + 3 * n % 8, n, result);
+            for (int i = 0; i < 8; i++) memoryCall(copy, seed, dst + i, src + 7 - i, 48 + i, result);
+            for (int n : new int[]{40, 128}) memoryCall(copy, seed, dst, src, n, result);
+            // The delayed loop preloads four words. No zero or sub-four-word cases.
+            for (int n : new int[]{16, 17, 18, 19, 20, 24, 28, 32, 35, 128}) {
+                memoryCall(block, seed, dst + (n & 4), src + ((n >> 1) & 4), n, result);
+            }
         }
         return result.toByteArray();
     }

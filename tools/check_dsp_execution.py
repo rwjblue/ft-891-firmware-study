@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -31,6 +31,7 @@ from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
 from tools.dsp_istp_model import check_istp_vectors
 from tools.dsp_mcasp_model import check_mcasp
+from tools.dsp_memory_helpers_model import check_memory_helpers
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_nb_model import check_nb
@@ -487,6 +488,7 @@ GROUP_OUTPUTS = {
         "spi",
         "ramps",
         "fft",
+        "memory-helpers",
     ),
     "rx": (
         "rx-frames",
@@ -627,6 +629,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         blocks = work / "blocks"
         ramps = work / "ramps"
         fft = work / "fft"
+        memory_helpers = work / "memory-helpers"
         switches = work / "switches"
         filters = work / "filters"
         af_cut_init = work / "af-cut-init"
@@ -815,6 +818,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 blocks,
                 ramps,
                 fft,
+                memory_helpers,
                 switches,
                 filters,
                 af_cut_init,
@@ -893,6 +897,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_spi(spi.read_bytes(), full=full_spi)
             check_waves(ramps.read_bytes(), curve)
             check_fft(fft.read_bytes(), decoded)
+            check_memory_helpers(memory_helpers.read_bytes())
 
         if "rx" in selected:
             check_rx_frames(rx_frames.read_bytes())
@@ -1096,6 +1101,13 @@ def main():
         print(
             "DSP 02-05 0x11816200/0x11816ac0/0x11817040: 12 radix-2 passes, 13 permutations "
             "and 2 buffer clears match (isolated calls, including 512 and 1024 points)"
+        )
+        print(
+            "DSP 02-05 0x11816780/0x11816c20: 96 fills and 86 byte copies match (isolated calls)"
+        )
+        print(
+            "DSP 02-05 0x11817180: 20 aligned word-copy data paths match "
+            "(return delayed two cycles, counts of at least 16 bytes)"
         )
     if "io" in selected:
         print(

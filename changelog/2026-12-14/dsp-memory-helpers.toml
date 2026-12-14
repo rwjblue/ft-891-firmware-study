@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The DSP study shows how fills handle alignment and why a 19-byte request moves only 16 bytes in the float-block copy test with a delayed return."
+mods = []
