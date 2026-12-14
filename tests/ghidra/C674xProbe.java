@@ -275,6 +275,13 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[8]), control.toByteArray());
         }
 
+        // Priming the CTCSS initializer extends the adjacent stream startup's
+        // terminal call lookahead. Compile it after the I/O group in shared imports.
+        if (groups.contains("rx")) {
+            Files.write(Path.of(args[3]).resolveSibling("ctcss"), ctcss(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+        }
+
         if (groups.contains("tx")) {
             var front = compileBaseband(BASEBAND);
             var baseband = new ByteArrayOutputStream();
@@ -7404,6 +7411,167 @@ public class C674xProbe extends GhidraScript {
     }
 
     private static final int FFT_BUFFER = 0x118288a0, FFT_TEST_ROOTS = FFT_BUFFER + 0x400;
+
+    private static final int CTCSS_BINS = 0x1181e960, CTCSS_AFTER_FFT = 0x1180fcd4;
+    private static final int CTCSS_PEAK = 0x1180fe68, CTCSS_STATE = 0x1182e540;
+    private static final int[][] CTCSS_WINDOWS = {
+        {CTCSS_STATE - 8, 4168}, {0x11832050, 72}, {FFT_BUFFER - 16, 8216}
+    };
+
+    private C6000PipelineCompiler.Result compileCtcssSearch(int first) throws Exception {
+        // Across the search backedge the compiler can't prove the following loop's
+        // fixed count. A spurious short drain collides with its first post-loop ADD.
+        // Drain four cycles here, stop before the graph closer, then start a fresh
+        // schedule at the stock count setup. Leave the fetch packet's first two words intact.
+        var body = new AddressSet(toAddr(first), toAddr(CTCSS_PEAK + 19));
+        if (first == DETECT) {
+            body.add(toAddr(0x11816200), toAddr(0x118162fb));
+            body.add(toAddr(0x11816ac0), toAddr(0x11816b7b));
+        }
+        var memory = currentProgram.getMemory();
+        var at = toAddr(CTCSS_PEAK);
+        var saved = getBytes(at, 24);
+        if ((memory.getInt(at.add(20)) & (7 << 20)) != 0 || (memory.getInt(at.subtract(4)) & 1) != 0) {
+            throw new IllegalStateException("Shared CTCSS search packet");
+        }
+        try {
+            memory.setBytes(at, new byte[24]);
+            memory.setInt(at.add(16), (5 << 13) | 0x120);
+            return compileRoutine(first, body);
+        } finally {
+            memory.setBytes(at, saved);
+        }
+    }
+
+    private record CtcssBin(int bin, float real, float imag) {}
+    private record CtcssWindow(int cache, int gate, int tone, CtcssBin... bins) {}
+
+    private class CtcssTrial extends FrameTrial {
+        CtcssTrial(int seed) {
+            super(ssbState(seed), 0x32);
+            initAudioFloat(ram);
+            for (var area : CTCSS_WINDOWS) {
+                var guard = new byte[area[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | ((area[0] + i) ^ seed));
+                ram.setVar(toAddr(area[0]), guard.length, false, guard);
+            }
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+
+        void prepare(int cache, int gate, int tone) throws Exception {
+            ram.setVar(toAddr(CTCSS_BINS), 100, false, getBytes(toAddr(CTCSS_BINS), 100));
+            ram.setShort(toAddr(CTCSS_STATE + 38), (short)cache);
+            ram.setShort(toAddr(CTCSS_STATE + 40), (short)gate);
+            ram.setShort(toAddr(TONE), (short)tone);
+            ram.setVar(toAddr(FFT_BUFFER), 8192, false, new byte[8192]);
+        }
+
+        void supply(CtcssWindow input) throws Exception {
+            prepare(input.cache(), input.gate(), input.tone());
+            // Enter after the permutation with an artificial saved frame and spectrum.
+            ram.setInt(toAddr(SP), ram.inspectInt(reg("B10")));
+            ram.setInt(toAddr(SP - 4), ram.inspectInt(reg("A11")));
+            ram.setInt(toAddr(SP - 8), ram.inspectInt(reg("A10")));
+            ram.setInt(reg("A10"), FFT_BUFFER);
+            ram.setInt(reg("A11"), RETURN);
+            ram.setInt(reg("B15"), SP - 16);
+            for (var bin : input.bins()) {
+                int at = FFT_BUFFER + bin.bin() * 8;
+                ram.setInt(toAddr(at), Float.floatToRawIntBits(bin.real()));
+                ram.setInt(toAddr(at + 4), Float.floatToRawIntBits(bin.imag()));
+            }
+        }
+
+        void search(C6000PipelineCompiler.Result run, boolean linked) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int radix = 0, reverse = 0, drain = 0;
+            for (int i = 0; !frame.isFinished() && i < (linked ? 40000000 : 100000); i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == 0x1180fcca) radix++;
+                if (pc == CTCSS_AFTER_FFT) reverse++;
+                if (pc == 0x11816200) {
+                    if (radix != 5) throw new IllegalStateException("Bad FFT call delay");
+                    boundary(pc, "B3", "B15", "A4", "B4", "A6");
+                } else if (pc == 0x11816ac0) {
+                    if (reverse != 5) throw new IllegalStateException("Bad permutation call delay");
+                    boundary(pc, "B3", "B15", "A4", "B4");
+                } else if (pc >= CTCSS_PEAK && pc < CTCSS_PEAK + 16) {
+                    drain++;
+                } else if (pc == CTCSS_PEAK + 16) {
+                    if (drain != 4 || radix != (linked ? 6 : 0) || reverse != (linked ? 6 : 1)) {
+                        throw new IllegalStateException("Bad CTCSS search boundary");
+                    }
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing CTCSS search exit");
+        }
+
+        void finish(C6000PipelineCompiler.Result run, ByteArrayOutputStream result) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 200000; i++) {
+                long pc = run.cycleStarts().getOrDefault(frame.index(), -1L);
+                if (pc == CTCSS_PEAK) boundary(CTCSS_PEAK, "B3", "B15", "B27", "B28", "B26", "A8");
+                if (pc == C6000PipelineCompiler.POST_RETURN_IDLE_PC) events.write(0);
+                step(frame, library);
+            }
+            if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN) {
+                throw new IllegalStateException("Bad CTCSS return");
+            }
+            boundary(RETURN, "B3", "B15", "A10", "A11", "B10");
+            events.writeTo(result);
+            for (var area : CTCSS_WINDOWS) result.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+        }
+    }
+
+    private CtcssBin[] ctcssRatio(float first, float last) {
+        return new CtcssBin[]{new CtcssBin(1, 9, 0), new CtcssBin(2, 0, first), new CtcssBin(31, 0, 2),
+            new CtcssBin(32, 1, -2), new CtcssBin(33, 2, 0), new CtcssBin(119, last, 0), new CtcssBin(120, 0, 9)};
+    }
+
+    private byte[] ctcss() throws Exception {
+        var init = compileLeaf(0x1180fc40, DETECT);
+        var linked = compileCtcssSearch(DETECT);
+        var supplied = compileCtcssSearch(CTCSS_AFTER_FFT);
+        var peak = compileLeaf(CTCSS_PEAK, TAP);
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            new CtcssTrial(seed).finish(init, result);
+            var trial = new CtcssTrial(seed);
+            trial.prepare(3, 1, 0);
+            trial.ram.setInt(trial.reg("A4"), FFT_BUFFER + 8192);
+            trial.ram.setVar(toAddr(0x1181d090), 4096, false, getBytes(toAddr(0x1181d090), 4096));
+            if (seed != 0) {
+                for (int i = 0; i < 1024; i++) {
+                    float x = (i % 32 < 16 ? 1 : -1) / 1024f;
+                    trial.ram.setInt(toAddr(FFT_BUFFER + 8 * i), Float.floatToRawIntBits(x));
+                }
+            }
+            trial.search(linked, true);
+            trial.finish(peak, result);
+        }
+        var ratio = ctcssRatio(0, 1);
+        for (var input : List.of(
+                new CtcssWindow(3, 1, 0, ratio), new CtcssWindow(3, 1, 4, ratio),
+                new CtcssWindow(0x103, 1, 4, ratio), new CtcssWindow(3, 0, 4, ratio),
+                new CtcssWindow(3, 0x100, 4, ratio),
+                new CtcssWindow(3, 1, 4, ctcssRatio(0, Math.nextUp(1f))),
+                new CtcssWindow(3, 1, 4, ctcssRatio(-2, 1)),
+                new CtcssWindow(49, 1, 50, new CtcssBin(108, 0.01f, 0)),
+                new CtcssWindow(49, 1, 50, new CtcssBin(108, Math.nextDown(0.01f), 0x1p-18f)),
+                new CtcssWindow(0, 1, 1, new CtcssBin(29, -3, 4), new CtcssBin(30, 5, 0)),
+                new CtcssWindow(3, 1, 4, new CtcssBin(32, 0.1f, 0.2f), new CtcssBin(2, 0.1f, 0)))) {
+            var trial = new CtcssTrial(0x5a5a5a5a);
+            trial.supply(input);
+            trial.search(supplied, false);
+            trial.finish(peak, result);
+        }
+        return result.toByteArray();
+    }
 
     private BytesPcodeExecutorState fftState(int seed, int data, int n) {
         // Reuse the SSB paged temporaries for the long transforms. RAM still starts empty.

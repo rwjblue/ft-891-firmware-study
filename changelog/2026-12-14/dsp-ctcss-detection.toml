@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Stock DSP checks show what the CTCSS reset preserves and when an FFT peak sets the tone-match status. A silent test input also clears eight bytes before the FFT buffer."
+mods = []

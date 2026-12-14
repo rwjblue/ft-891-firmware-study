@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -22,6 +22,7 @@ from tools.dsp_audio_model import check_input, check_switch
 from tools.dsp_baseband_model import check_baseband
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
 from tools.dsp_codec_model import check_codec
+from tools.dsp_ctcss_model import check_ctcss
 from tools.dsp_dma_model import check_dma
 from tools.dsp_epwm_model import check_epwm, check_epwm_output, check_epwm_timebase
 from tools.dsp_fft_model import check_fft
@@ -494,6 +495,7 @@ GROUP_OUTPUTS = {
         "rx-ssb-quadrature",
         "rx-fm-phase",
         "rx-fm-af",
+        "ctcss",
         "rx-resets",
         "notches",
         "nb-setup",
@@ -614,6 +616,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         rx_ssb = work / "rx-ssb-quadrature"
         rx_fm = work / "rx-fm-phase"
         rx_fm_af = work / "rx-fm-af"
+        ctcss = work / "ctcss"
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -801,6 +804,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 rx_ssb,
                 rx_fm,
                 rx_fm_af,
+                ctcss,
                 timers,
                 meters,
                 spi,
@@ -896,6 +900,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_rx_am(rx_am.read_bytes())
             check_rx_fm(rx_fm.read_bytes())
             check_rx_fm_af(rx_fm_af.read_bytes(), tables)
+            check_ctcss(ctcss.read_bytes(), decoded)
             check_rx_ssb(rx_ssb.read_bytes(), tables)
             check_rx_resets(rx_resets.read_bytes())
             check_apf(apf.read_bytes())
@@ -1018,7 +1023,11 @@ def main():
         )
         print(
             "DSP 02-05 0x11810510/0x1180ffa0: 11 FM AF blocks, 87 linked 48-word sections, "
-            "9 returns and 2 CTCSS detector entries match (no detector execution)"
+            "9 returns and 2 stops at CTCSS detector entry match"
+        )
+        print(
+            "DSP 02-05 0x1180fc40/0x1180fca4: 2 CTCSS resets, 2 linked FFTs and 11 supplied spectra "
+            "match (separate peak schedule, no tap caller)"
         )
     if "core" in selected:
         print(

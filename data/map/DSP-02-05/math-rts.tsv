@@ -1,7 +1,7 @@
 address	size	kind	name	evidence	source	note
 0x11802320		code	dsp_rx_if_filter_stage_load	stock-binary	docs/dsp.md	Loads active RX IF filter stage pointer and biquad metadata into the filter descriptor (called by dsp_rx_if_filter_ssb_build and dsp_rx_if_filter_fm_width).
 0x1180cfe0		code	c6xabi_divd	stock-binary	docs/dsp.md	Double-precision IEEE division helper called by c6xabi_math_log_d.
-0x1180fc40		code	dsp_ctcss_init	stock-binary	docs/dsp.md	Zeroes the 1024-sample CTCSS buffer (0x1182e578), biquad history (0x1182e540), and detector state (called by dsp_rx_if_filter_run).
+0x1180fc40		code	dsp_ctcss_init	cpu	tools/check_dsp_execution.py	Isolated reset clears the 1024-float ring, four history pairs, cursor and phase. Seeds the cache to 8 and gate to 0. Leaves the prior index, powers and status intact.
 0x11810660		code	c6xabi_divf_soft	cpu	tools/check_dsp_execution.py	Software single-precision A4/B4 division. Tests include the APF second-cache operands, signed finite pairs and exceptional words. Split schedules retain stock helper results.
 0x11811a70		code	dsp_dc_blocker_step	cpu	tools/check_dsp_execution.py	TX baseband passes one float and an input/output history pair. Adds 0.999 times the previous output to the input before subtracting the previous input, rounding each operation to binary32.
 0x11813960		code	c6xabi_sinf	stock-binary	docs/dsp.md	TI C6000 RTS single-precision sinf() (1/pi range reduction + polynomial) called by Notch, Contour, and TX EQ coefficient builders.

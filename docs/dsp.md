@@ -1203,7 +1203,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the [FM phase discriminator](#executing-the-fm-phase-discriminator) (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
      1. **CW zero-beat FFT** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`, busy flag `dsp_cw_zerobeat_busy` `0x11835e0a`): runs in CW-L (`2`) and CW-U (`7`), comparing peak audio tone against `dsp_reg_cw_pitch` (`0x42`) and updating `dsp_reg_a2_status` (`0x11832050`, polled by MAIN via `0xa2`).
-     2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The bounded checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called, without testing detection or status slot `0x23`.
+     2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The tap checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called. [Separate detector trials](#executing-ctcss-initialization-and-detection) check the FFT calls and status slot `0x23`.
      3. **AM/FM AF manual notch** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): runs in AM (`5`) and FM (`6`) from `dsp_reg_manual_notch` (`0x3b`).
      4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
@@ -2495,6 +2495,75 @@ and guarded RAM. Eleven impulse or asymmetric blocks with clear or
 seeded histories give 87 sections, nine AF returns and two detector
 stops. No filter response, continuous receiver or bench result follows.
 
+### Executing CTCSS initialization and detection
+
+**A peak and a match are different results.** In these DSP 02-05 `cpu`
+windows, a candidate can pass both power tests and still leave status
+slot `0x23` clear. `dsp_ctcss_detect` checks the **cached** zero-based
+selection and gate, not the current `0x44` command. The [tap](#executing-fm-af-and-the-ctcss-tap)
+trials still stop at detector entry. The following calls start independently.
+
+**Reset (`0x1180fc40`).** With two register seeds and nonzero RAM fill,
+`dsp_ctcss_init` clears the 1,024-float ring at `0x1182e578`, then the four
+history pairs at `0x1182e540`. It zeros the cursor and phase in that order.
+The cache and gate stores (8 and 0) retire on the first isolated idle
+advance after return. The previous result index, both powers and slot
+`0x23` survive. The static caller `dsp_rx_if_filter_run` did not run here.
+
+**Two detector trials link both FFT passes.** Starting at `0x1180fca4`
+with A4 just past the FFT buffer, the detector calls [the stock FFT
+helpers](#executing-the-fft-helpers) in order. At `0x11816200`, A4 is `0x118288a0`, B4 is `0x1181d090`, A6 is
+1024 and B3 is `0x1180fcca`. At `0x11816ac0`, A4 again points to the
+buffer, B4 is 1024 and B3 is `0x1180fcd4`. There is no call to the buffer
+clear helper. One input is all zeros. The other alternates 16 real samples of
+`+1/1024` with 16 of `−1/1024`, with zero imaginary parts. Bin 32 wins;
+bin 96 is the strongest remaining competitor.
+
+**Eleven more windows supply ordered FFT pairs** and a saved stack frame
+at `0x1180fcd4`, skipping both transforms. All thirteen searches agree with
+the [independent model](../tools/dsp_ctcss_model.py):
+
+1. Read **50** consecutive unsigned halfwords at `0x1181e960` and the
+   corresponding pairs, not the two trailing halfwords of the mapped span.
+   Power is `real² + imaginary²`, rounding both squares and the sum to
+   binary32. Keep the first maximum above zero. Equal powers of 25 at
+   bins 29 and 30 select index 0, not 1.
+2. Clear the winning pair and its two neighbors. The first word of the
+   preceding pair clears **before** the winning power store at `0x1182e56c`.
+   With **silence**, the center stays at bin 0: the six zero word stores
+   also cover `0x11828898` and `0x1182889c`, the last eight bytes of the
+   mapped TX staging buffer. The eight bytes before those survive. This
+   observation does not establish any interaction with an active transmitter.
+3. Scan bins **2 through 119** after clearing and store the largest power
+   at `0x1182e570`. Reject a winner below binary32 `0.0001` or below five
+   times that remaining power (rounded to binary32). The floor passes;
+   its immediate predecessor fails. Powers 5 and 1 pass; increasing the
+   rival's unit amplitude by one binary32 step fails. Larger values at 1
+   and 120 do not compete. No trial reads `0x1181e958`–`0x1181e95f`;
+   the old threshold label there was misleading.
+4. Store the accepted index or **50** at `0x1182e560`. Only an accepted
+   index causes cache and gate reads (`0x1182e566`, `0x1182e568`). Write
+   zero to `0x11832052`, then one only for a matching cache and nonzero
+   gate. For index 3, cache `0x0103` or gate zero prevents the second
+   store. Gate `0x0100` works. Changing only slot `0x44` from 0 to 4
+   leaves accesses and results unchanged.
+
+**Schedule boundary.** The packet compiler explores a short loop count
+that collides with the first post-loop operation. In the disposable import,
+the [probe](../tests/ghidra/C674xProbe.java) inserts four idle advances
+after candidate selection, stops before a temporary branch and starts a
+separate stock schedule at the fixed-count setup (`0x1180fe68`) on the
+same state. Both reset and detector returns have two isolated idle
+advances, with no caller or interrupt issuing. The checks compare ordered
+data accesses, saved registers, return targets and guarded RAM.
+
+The [Node model](../tools/dsp/ctcss.ts) replays all 15 windows with
+synthetic bin and twiddle tables. Its [tests](../tests/dsp/ctcss.test.ts)
+compare the square wave to a direct DFT and use the [power vectors](../tests/dsp/ctcss.json)
+shared with the [offline Python tests](../tests/test_dsp_ctcss.py). These
+windows do not establish continuous execution from the tap, interrupt
+timing, physical tone frequencies or radio behavior.
+
 ### Executing SSB receive quadrature
 
 **The sample routine reads one stream twice. Only the second product goes
@@ -3021,8 +3090,9 @@ fewer bit** than the data permutation. The geometric check allows `1e−6`
 absolute error per component. The execution check uses the table words
 themselves and requires **exact** access and result bytes. This is not a
 continuation of the [CTCSS tap](#executing-fm-af-and-the-ctcss-tap).
-Neither detector nor CW caller, pipeline initialization, live samples or
-hardware ran.
+The [CTCSS detector](#executing-ctcss-initialization-and-detection) links
+the two passes in a separate check. The isolated helper trials do not
+exercise either caller, pipeline initialization, live samples or hardware.
 
 ### Executing RTS rounding and truncation
 
@@ -3085,4 +3155,4 @@ All genuine module state structs, audio/filter buffers, `.cinit`-initialized fil
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
 - **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 94 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
-- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 14 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: [FFT twiddles](#executing-the-fft-helpers) (`0x1181d090`/`0x1181e090`), CTCSS threshold & 52-entry FFT bin table (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).
+- **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 14 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: [FFT twiddles](#executing-the-fft-helpers) (`0x1181d090`/`0x1181e090`), the span before the [CTCSS bin table](#executing-ctcss-initialization-and-detection) and the table itself (`0x1181e958`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).
