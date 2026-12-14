@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { coverage, decodeUtf8, evidence, loadMaps, loadStockProfile } from "../tools/firmware-map.ts";
+import { progressRowCounts } from "../tools/study-progress-rows.ts";
 import { formatSnapshotToml, loadSnapshots } from "../tools/study-progress-snapshot.ts";
 import { formatProgress } from "../tools/study-progress.ts";
 
@@ -166,6 +167,48 @@ test("checked-in progress snapshots validate against the stock profile and accou
     assert.equal(counts.ok + (counts.truncated ?? 0n), counts.functions, board);
     assert.ok(counts.functions > 0n, `${board} has no functions`);
   }
+});
+
+test("progressRowCounts applies the caller minimum per function but sums all map-named bytes", () => {
+  const functions = [
+    { size: 9007199254740993n, callers: 9n, nameSource: "map" },
+    { size: 2n, callers: 10n, nameSource: "map" },
+    { size: 2n, callers: 10n, nameSource: "map" },
+    { size: 7n, callers: 9007199254740992n, nameSource: "Map" },
+    { size: 8n, callers: 9007199254740993n, nameSource: "auto" },
+  ];
+  assert.deepEqual(progressRowCounts(functions.values(), []), {
+    counts: { top_called_min_callers: 10n, top_called_named: 2n, top_called_total: 4n },
+    bytes: { map_named_functions: 9007199254740997n },
+    references: { io_named: 0n, io_total: 0n, ram_named: 0n, ram_total: 0n, flash_named: 0n, flash_total: 0n },
+  });
+  assert.deepEqual(progressRowCounts(functions, [], 9007199254740993n).counts, {
+    top_called_min_callers: 9007199254740993n, top_called_named: 0n, top_called_total: 1n,
+  });
+});
+
+test("progressRowCounts counts distinct raw addresses per region, named if any row uses the map", () => {
+  const references = [
+    { region: "io", address: "0xA", nameSource: "auto" },
+    { region: "io", address: "0xA", nameSource: "map" },
+    { region: "io", address: "0xA", nameSource: "map" },
+    { region: "io", address: "0xa", nameSource: "Map" },
+    { region: "ram", address: "0xA", nameSource: "auto" },
+    { region: "ram", address: "0xB", nameSource: "map" },
+    { region: "ram", address: "0xb", nameSource: "map" },
+    { region: "ram", address: "0xC", nameSource: "auto" },
+    { region: "flash", address: "0xA", nameSource: "map" },
+    { region: "flash", address: "0xA", nameSource: "auto" },
+    { region: "flash", address: "0x0A", nameSource: "map" },
+    { region: "flash", address: "0xa", nameSource: "map" },
+    { region: "RAM", address: "0xC", nameSource: "map" },
+    { region: "__proto__", address: "0xD", nameSource: "map" },
+  ];
+  assert.deepEqual(progressRowCounts([], references.values()), {
+    counts: { top_called_min_callers: 10n, top_called_named: 0n, top_called_total: 0n },
+    bytes: { map_named_functions: 0n },
+    references: { io_named: 1n, io_total: 2n, ram_named: 2n, ram_total: 4n, flash_named: 3n, flash_total: 3n },
+  });
 });
 
 test("formatSnapshotToml reproduces all three checked-in snapshots byte for byte", () => {
