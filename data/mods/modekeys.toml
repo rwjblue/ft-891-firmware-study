@@ -1,0 +1,47 @@
+# Operator manual & LCD preview specification for Per-Mode Soft Keys (modekeys).
+
+[preview]
+caption = "Keeps separate [A]/[B]/[C] soft-key sets for SSB, CW, DATA/RTTY, and FM/AM. Each starts from your current keys and saves independently."
+
+[preview.stock]
+topLeft = "CW-U  VFO-A"
+topRight = "SHARED"
+freq = "7.032.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Same 3 keys in SSB, CW & DATA"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "CW-U  VFO-A"
+topRight = "CW SET"
+topRightAccent = "cyan"
+freq = "7.032.00"
+meterLabel = "S"
+meterPercent = 35
+subLine = "Example CW set · SSB keeps its own"
+softKeys = ["SPD", "ZIN", "KYR"]
+softKeyAccent = "cyan"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Customizable per mode"
+group = "Controls & Shortcuts"
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "SPD · ZIN · KYR"
+caption = "Each operating mode class keeps its own [A], [B], and [C] soft keys."
+controls = [
+  { id = "a", action = "tap", label = "A" },
+  { id = "b", action = "tap", label = "B" },
+  { id = "c", action = "tap", label = "C" },
+]
+
+[[guide.use]]
+keys = "Tap [A] / [B] / [C]"
+text = "Automatically switches soft-key sets when you move between SSB, CW, DATA/RTTY, and FM/AM."
+
+[[guide.setup]]
+keys = "F-LIST → hold [A]/[B]/[C]"
+text = "Switch to the mode you want to customize, tap [F] to open F-LIST, highlight a function with MULTI, and hold [A], [B], or [C] (~1 s) to save it for that mode."

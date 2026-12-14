@@ -22,7 +22,7 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   assert(statSync(join(repo, spec)).isFile());
   assert(readFileSync(join(repo, "AGENTS.md"), "utf8").includes(`](${spec})`));
   assert(readFileSync(join(repo, "sim/README.md"), "utf8").includes(`](../${spec})`));
-  for (const file of ["ft891sim.wasm", "vendor/891flash/flash.js", "changelog_index.json"]) {
+  for (const file of ["ft891sim.wasm", "vendor/891flash/flash.js", "changelog_index.json", "mod_guides_data.js"]) {
     const path = `sim/web/${file}`;
     execFileSync("git", ["check-ignore", "--no-index", "-q", path], { cwd: repo });
     assert.equal(execFileSync("git", ["ls-files", "--", path], { cwd: repo, encoding: "utf8" }), "");

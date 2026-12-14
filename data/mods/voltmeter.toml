@@ -1,0 +1,41 @@
+# Operator manual & LCD preview specification for Live Supply Voltage (voltmeter).
+
+[preview]
+caption = "Live DC voltage stays in the upper right on RX and TX. CAT RM8; reports tenths of a volt (138 = 13.8 V)."
+
+[preview.stock]
+topLeft = "USB  VFO-A"
+topRight = ""
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  VFO-A"
+topRight = "13.8V"
+topRightAccent = "cyan"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "Always on · No setup"
+group = "Display & Metering"
+
+[guide.panel]
+lcdZone = "top-right"
+lcdLabel = "13.8V"
+caption = "Always visible in the upper-right corner of the display — no buttons to press."
+
+[[guide.use]]
+keys = "Top-right LCD"
+text = "Shows live DC supply voltage continuously on receive and transmit."
+
+[[guide.use]]
+keys = "CAT RM8;"
+text = "Returns supply voltage in tenths of a volt (for example, RM8138; = 13.8 V)."

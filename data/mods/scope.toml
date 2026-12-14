@@ -1,0 +1,37 @@
+# Operator manual & LCD preview specification for Live ±24 kHz Panadapter (DSP-FFT) (scope).
+
+[preview]
+caption = "MAIN + DSP panadapter stream over USB CAT: PC app arms with ZS301;, polls 512-bin (±24 kHz) frames via ZS7; (~5–6 fps at 38400 baud), and disarms with ZS300;."
+patchedLabel = "PC Panadapter Output (not radio LCD)"
+
+[preview.stock]
+topLeft = "USB  CAT"
+topRight = "STOCK"
+freq = "14.074.00"
+meterLabel = "S"
+meterPercent = 50
+subLine = "No USB FFT stream to PC apps"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "PC HOST ±24kHz"
+topRight = "ZS7; POLL"
+topRightAccent = "cyan"
+spectrum = true
+subLine = "PC panadapter (ZS301/ZS7/ZS300)"
+subAccent = "cyan"
+softKeys = ["", "", ""]
+
+[guide]
+mode = "pc-only"
+modeBadge = "PC software over USB CAT"
+group = "CAT & PC"
+
+[guide.panel]
+lcdZone = "usb"
+lcdLabel = "USB ±24kHz"
+caption = "Streams FFT data over the Enhanced USB CAT port to a PC app; front panel is unchanged."
+
+[[guide.use]]
+keys = "CAT ZS301; / ZS7; / ZS300;"
+text = "PC panadapter client arms with ZS301;, polls 512-bin (±24 kHz) binary frames via ZS7;, and disarms with ZS300; on close."

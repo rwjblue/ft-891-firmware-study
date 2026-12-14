@@ -1,0 +1,54 @@
+# Operator manual & LCD preview specification for ATAS-120A tuning (atas-tune).
+
+[preview]
+caption = "Requires Menu 16-15 TUNER SELECT = ATAS. [F]+[V/M] cycles the saved SWR stop target (1.5 / 1.8 / 2.0 / MIN / 1.3:1) with pulsed fine-tuning near resonance."
+
+[preview.stock]
+topLeft = "ATAS-120A  40m"
+topRight = "SIM 3.1"
+topRightAccent = "amber"
+freq = "7.074.00"
+meterLabel = "SWR"
+meterPercent = 78
+meterAccent = "amber"
+subLine = "Motor overshoots narrow 40m dip"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "ATAS SOFT-LAND"
+topRight = "TGT 1.5"
+topRightAccent = "cyan"
+freq = "7.074.00"
+meterLabel = "SWR"
+meterPercent = 20
+meterAccent = "cyan"
+subLine = "[F]+[V/M] target · pulsed landing"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Configurable SWR target · ATAS-120A"
+group = "Controls & Shortcuts"
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "ATAS TGT 1.5"
+caption = "Hold [F] + tap [V/M] (top edge) to pick your saved SWR stop target."
+chord = ["f", "vm"]
+controls = [
+  { id = "f", action = "hold", label = "1. HOLD" },
+  { id = "vm", action = "tap", label = "2. TARGET" },
+]
+
+[[guide.use]]
+keys = "Tune ATAS normally"
+text = "Automatically slows to pulsed fine-tune steps below 2.8:1 SWR and backs up if it passes the minimum on 40 m."
+
+[[guide.setup]]
+keys = "Menu 16-15 TUNER SELECT"
+text = "Set 16-15 to ATAS."
+
+[[guide.setup]]
+keys = "Hold [F] + tap [V/M]"
+text = "Cycles and saves your target SWR: 1.5:1 (default) → 1.8:1 → 2.0:1 → MIN → 1.3:1."

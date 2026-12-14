@@ -1,0 +1,67 @@
+# Operator manual & LCD preview specification for Two-Page [A]/[B]/[C] Soft Keys (softkey-pages).
+
+[preview]
+caption = "[F]+[CLAR] flips between P1 and P2 (shown on the left). Bind F-LIST functions by holding [A]/[B]/[C], or bind Menu rows by double-tapping [A]/[B]/[C] in Menu browse."
+
+[preview.stock]
+topLeft = "USB  VFO-A"
+topRight = "3 KEYS"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  VFO-A"
+pageBadge = "P1"
+topRight = "6 KEYS"
+topRightAccent = "cyan"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 45
+subLine = "VFO-B  7.032.00"
+softKeys = ["HFP", "SCP", "NB"]
+softKeyAccent = "cyan"
+clarTag = "CLA"
+
+[guide]
+mode = "setup-and-use"
+modeBadge = "Customizable · 6 total soft keys"
+group = "Controls & Shortcuts"
+tips = [
+  "With Menu Favorites installed, tapping a plain key bound to 04-01, 11-07, or 16-01–16-06 also opens the live MULTI overlay; long-holding [A]/[B]/[C] in Menu browse still binds Shift favorites.",
+]
+
+[guide.panel]
+lcdZone = "softkeys"
+lcdLabel = "P1 ↔ P2"
+caption = "Hold [F] + tap [CLAR] to flip pages; double-tap [A]/[B]/[C] in Menu browse to assign a menu row."
+chord = ["f", "clar"]
+controls = [
+  { id = "f", action = "hold", label = "1. HOLD" },
+  { id = "clar", action = "tap", label = "2. FLIP" },
+  { id = "a", action = "tap" },
+  { id = "b", action = "tap" },
+  { id = "c", action = "tap" },
+]
+
+[[guide.use]]
+keys = "Hold [F] + tap [CLAR]"
+text = "Flips between Page 1 (P1) and Page 2 (P2). P1/P2 shows the active page on the left; holding [F] previews PG2/PG1 above CLAR."
+
+[[guide.use]]
+keys = "Tap [A] / [B] / [C]"
+text = "Triggers the active page’s assigned F-LIST function or Menu shortcut. Page 2 starts with WDH / DNR / MON."
+
+[[guide.use]]
+keys = "Tap [CLAR] alone"
+text = "Keeps stock Clarifier (RIT/XIT) behavior."
+
+[[guide.setup]]
+keys = "Menu browse → tap [A]/[B]/[C] twice"
+text = "Switch to the page (P1 or P2) you want to edit, open Menu, highlight a row, tap [A]/[B]/[C] once to see P1 A? A=OK, then tap the same key again within 2.5 s until SAVED appears."
+
+[[guide.setup]]
+keys = "F-LIST → hold [A]/[B]/[C] (~1 s)"
+text = "Replaces that key on the active page with an F-LIST function (stock method)."

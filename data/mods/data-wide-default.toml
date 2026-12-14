@@ -1,0 +1,40 @@
+# Operator manual & LCD preview specification for DATA Mode 3000 Hz Default Width (data-wide-default).
+
+[preview]
+caption = "Sets DATA-U and DATA-L default normal IF width to 3000 Hz instead of 500 Hz. NAR stays 300 Hz and manual WDH still covers 50–3000 Hz."
+
+[preview.stock]
+topLeft = "DATA-U  DEFAULT"
+topRight = "500Hz"
+topRightAccent = "amber"
+freq = "14.074.00"
+meterLabel = "S"
+meterPercent = 50
+subLine = "Default WDH: 500Hz"
+subAccent = "amber"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "DATA-U  DEFAULT"
+topRight = "3000Hz"
+topRightAccent = "cyan"
+freq = "14.074.00"
+meterLabel = "S"
+meterPercent = 50
+subLine = "Default WDH: 3000Hz (NAR 300Hz)"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "Always on in DATA-U / DATA-L"
+group = "Tuning & Filters"
+
+[guide.panel]
+lcdZone = "filter"
+lcdLabel = "DATA 3000Hz"
+caption = "DATA-U and DATA-L open at 3000 Hz automatically for a full digital waterfall."
+
+[[guide.use]]
+keys = "Select DATA-U or DATA-L"
+text = "Opens at 3000 Hz by default instead of 500 Hz. NAR stays 300 Hz, and manual WDH still adjusts from 50 to 3000 Hz."

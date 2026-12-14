@@ -1,0 +1,43 @@
+# Operator manual & LCD preview specification for Delayed FC-50 WAIT message (waitdefer).
+
+[preview]
+caption = "With an FC-50 attached, keeps the VFO frequency readable while you turn the dial. WAIT can return once you stop tuning."
+
+[preview.stock]
+topLeft = "CW-U  TUNER"
+topRight = "FC-50"
+banner = "WAIT"
+bannerAccent = "amber"
+subLine = "Frequency hidden while turning VFO"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "CW-U  TUNER"
+topRight = "FC-50"
+freq = "7.032.50"
+freqAccent = "cyan"
+meterLabel = "S"
+meterPercent = 35
+subLine = "WAIT deferred while dial moves"
+subAccent = "cyan"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "always-on"
+modeBadge = "Automatic with FC-50"
+group = "Display & Metering"
+tips = [
+  "Once you stop tuning, WAIT can return if the FC-50 still needs a moment — hiding WAIT does not change tuner behavior.",
+]
+
+[guide.panel]
+lcdZone = "filter"
+lcdLabel = "7.032.50"
+caption = "Turn the Main Dial normally — your frequency stays readable instead of flashing WAIT."
+controls = [
+  { id = "vfo", action = "turn", label = "TUNE" },
+]
+
+[[guide.use]]
+keys = "Turn Main Dial"
+text = "Defers the FC-50 WAIT banner while the VFO is moving so you can see where you’re tuning."

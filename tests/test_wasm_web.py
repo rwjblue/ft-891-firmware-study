@@ -267,6 +267,7 @@ console.log("out-dir guard ok");
         for gen_rel in (
             "sim/web/vendor/891flash/flash.js",
             "sim/web/changelog_index.json",
+            "sim/web/mod_guides_data.js",
         ):
             ign = subprocess.run(
                 ["git", "check-ignore", "--no-index", "-q", gen_rel],

@@ -1,0 +1,49 @@
+# Operator manual & LCD preview specification for One-Press Band Up / Down (bandupdown).
+
+[preview]
+caption = "Tap [BAND] to step up, hold [FAST] + tap [BAND] to step down (disabled during TX), or hold [BAND] alone for MODE SELECT."
+
+[preview.stock]
+topLeft = "BAND SELECT"
+topRight = "POPUP"
+banner = "7MHz  10MHz  14MHz"
+subLine = "Stock band popup (main dial/keys)"
+softKeys = ["", "", ""]
+
+[preview.patched]
+topLeft = "USB  VFO-A"
+topRight = "20m"
+topRightAccent = "cyan"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 40
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "controls"
+modeBadge = "Ready to use · Fixed shortcuts"
+group = "Controls & Shortcuts"
+tips = [
+  "Both one-press band shortcuts are locked out while transmitting.",
+]
+
+[guide.panel]
+caption = "Top-edge controls: tap BAND to step up, hold FAST + tap BAND to step down, or hold BAND alone for MODE SELECT."
+chord = ["fast", "band"]
+controls = [
+  { id = "fast", action = "hold", label = "HOLD" },
+  { id = "band", action = "tap", label = "TAP" },
+]
+
+[[guide.use]]
+keys = "Tap [BAND]"
+text = "Steps up one amateur band immediately (wrapping at the top)."
+
+[[guide.use]]
+keys = "Hold [FAST] + tap [BAND]"
+text = "Steps down one band immediately."
+
+[[guide.use]]
+keys = "Hold [BAND] (~1 s)"
+text = "Opens stock MODE SELECT — release and turn the Main Dial to pick a mode."

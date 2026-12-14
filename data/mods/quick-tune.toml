@@ -1,0 +1,51 @@
+# Operator manual & LCD preview specification for One-Button 5 W CW Quick Tune (quick-tune).
+
+[preview]
+caption = "Do not try on radio — simulator only pending RF peak-power verification (#43). [F]+[A/B] sends a simulated 5 W CW carrier with live SWR and 10 s auto-stop."
+
+[preview.stock]
+topLeft = "USB  100W"
+topRight = "MANUAL"
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 40
+subLine = "Manual mode→CW, drop PWR, key"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "TUNE 5W (SIM)"
+topRight = "10s MAX"
+topRightAccent = "amber"
+freq = "14.230.00"
+meterLabel = "SWR"
+meterPercent = 22
+meterAccent = "cyan"
+subLine = "[F]+[A/B] · PO w/ Dual TX Meters"
+subAccent = "amber"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[guide]
+mode = "controls"
+modeBadge = "Simulator only · Do not install on radio"
+group = "Controls & Shortcuts"
+tips = [
+  "Simulator only — do not install on a radio until peak RF power is verified on a bench (#43).",
+]
+
+[guide.panel]
+lcdZone = "meters"
+lcdLabel = "5W TUNE · SWR"
+caption = "Simulator only: hold [F] + tap [A/B] (top edge) to key a 5 W CW tuning carrier."
+chord = ["f", "ab"]
+controls = [
+  { id = "f", action = "hold", label = "1. HOLD" },
+  { id = "ab", action = "tap", label = "2. TUNE" },
+]
+
+[[guide.use]]
+keys = "Hold [F] + tap [A/B]"
+text = "Starts a simulated 5 W CW carrier with live SWR (and PO if Dual TX Meters is enabled) and a 10 s auto-stop."
+
+[[guide.use]]
+keys = "Any key / turn VFO"
+text = "Stops the tune carrier immediately and restores your previous mode and power."

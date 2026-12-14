@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Extract per-mod LCD preview and operator manual specifications from `sim/web/mod_previews.js` into individual `data/mods/<id>.toml` files compiled at build time into `sim/web/mod_guides_data.js`."
+mods = []
