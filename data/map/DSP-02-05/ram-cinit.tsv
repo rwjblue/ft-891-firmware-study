@@ -11,19 +11,19 @@ address	size	kind	name	evidence	source	note
 0x1182d038	84	ram	dsp_rx_if_usb_center_hz_table	cpu	tools/check_dsp_execution.py	USB selector reads the selected binary32 center twice, for the copy and the scaled step. All 21 entries checked.
 0x1182d090	84	ram	dsp_rx_if_ssb_hi_edge_hz_table	cpu	tools/check_dsp_execution.py	The SSB builder reads the B4-selected word twice for the first value and step, even when the cached width differs. Checked rows 0..20.
 0x1182d0e8	84	ram	dsp_rx_if_ssb_lo_edge_hz_table	cpu	tools/check_dsp_execution.py	The SSB builder saves this address, copies the active cached row to state offsets 2000 and 2004 and adjusts the second step by offset and shift. Checked rows 0..20.
-0x1182d140	68	ram	dsp_rx_if_cw_center_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF center-frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
-0x1182d188	68	ram	dsp_rx_if_cw_hi_edge_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF upper-edge frequency table (Hz) indexed by dsp_rx_if_filter_cw_rtty_data_build.
-0x1182d1d0	68	ram	dsp_rx_if_cw_lo_edge_hz_table	stock-binary	docs/dsp.md	17-entry float CW/RTTY/DATA RX IF lower-edge frequency table (Hz) loaded into dsp_rx_if_filter_desc_ptr.
+0x1182d140	68	ram	dsp_rx_if_cw_center_hz_table	cpu	tools/check_dsp_execution.py	CW/RTTY/DATA RX IF center table. Builder reads the selected row twice, storing the value and its step at state +24 and +28. Checked rows 0..16.
+0x1182d188	68	ram	dsp_rx_if_cw_hi_edge_hz_table	cpu	tools/check_dsp_execution.py	CW/RTTY/DATA RX IF high table. Builder reads the selected row twice, storing the value and its step at state +1012 and +1016. Checked rows 0..16.
+0x1182d1d0	68	ram	dsp_rx_if_cw_lo_edge_hz_table	cpu	tools/check_dsp_execution.py	CW/RTTY/DATA RX IF reference table. Builder copies the indexed value to state +2000 and +2004 and combines it with offset and shift for the step at +2008.
 0x1182d218	84	ram	dsp_rx_if_lsb_center_offset_table	cpu	tools/check_dsp_execution.py	LSB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 0.
 0x1182d270	84	ram	dsp_rx_if_usb_center_offset_table	cpu	tools/check_dsp_execution.py	USB offsets. SSB builds read rows 0..20 via the supplied pointer at 0x11835df8, including crossed controls with mode 1.
-0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	stock-binary	docs/dsp.md	21 floats initialized to zero, loaded via dsp_rx_if_filter_coeff_ptr. Not a list of nominal CW widths; later changes not established.
-0x1182d320	104	ram	dsp_rx_if_cw_proto0_b	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad numerator coefficients (.cinit 104 B).
+0x1182d2c8	84	ram	dsp_rx_if_cw_bw_table	cpu	tools/check_dsp_execution.py	21 zero-initialized floats, not nominal widths. CW/RTTY/DATA builder reads rows 0..16. Supplied nonzero offsets at rows 9 and 10 subtract from the reference for the final step.
+0x1182d320	104	ram	dsp_rx_if_cw_proto0_b	cpu	tools/check_dsp_execution.py	First CW/RTTY/DATA numerator for rows 0..9. The builder expands 26 words to 24 triples unless the bank already holds this pointer at +8.
 0x1182d388	192	ram	dsp_rx_if_cw_proto0_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 0 biquad denominator coefficients (.cinit 192 B).
-0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	cpu	tools/check_dsp_execution.py	SSB builder selects this numerator for the first bank. On a pointer miss the linked loader expands 14 words to 12 triples. CW use remains static evidence.
+0x1182d448	56	ram	dsp_rx_if_ssb_proto0_b	cpu	tools/check_dsp_execution.py	First bank numerator for SSB and for rows 10..16 of CW/RTTY/DATA. On a pointer miss the linked SSB stage loader or the CW/RTTY/DATA builder expands 14 words to 12 triples.
 0x1182d480	96	ram	dsp_rx_if_ssb_proto0_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 0 biquad denominator coefficients (.cinit 96 B).
-0x1182d4e0	104	ram	dsp_rx_if_cw_proto1_b	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad numerator coefficients (.cinit 104 B).
+0x1182d4e0	104	ram	dsp_rx_if_cw_proto1_b	cpu	tools/check_dsp_execution.py	Second CW/RTTY/DATA numerator for rows 0..9. The builder expands 26 words to 24 triples unless the bank already holds this pointer at +8.
 0x1182d548	192	ram	dsp_rx_if_cw_proto1_a	stock-binary	docs/dsp.md	CW/RTTY/DATA RX IF prototype 1 biquad denominator coefficients (.cinit 192 B).
-0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	cpu	tools/check_dsp_execution.py	SSB builder selects this numerator for the second bank. On a pointer miss the linked loader expands 14 words to 12 triples. CW use remains static evidence.
+0x1182d608	56	ram	dsp_rx_if_ssb_proto1_b	cpu	tools/check_dsp_execution.py	Second bank numerator for SSB and for rows 10..16 of CW/RTTY/DATA. On a pointer miss the linked SSB stage loader or the CW/RTTY/DATA builder expands 14 words to 12 triples.
 0x1182d640	96	ram	dsp_rx_if_ssb_proto1_a	stock-binary	docs/dsp.md	SSB/CW RX IF prototype 1 biquad denominator coefficients (.cinit 96 B).
 0x1182d6a0	104	ram	dsp_rx_if_am_filt0_b	cpu	tools/check_dsp_execution.py	AM row 0: each bank with a changed numerator pointer reads all 26 words and expands them into 24 triples.
 0x1182d708	192	ram	dsp_rx_if_am_filt0_a	stock-binary	docs/dsp.md	AM RX IF filter 0 (24-section) biquad denominator coefficients pointed to by dsp_rx_if_am_a_ptrs[0].

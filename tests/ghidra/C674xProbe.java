@@ -200,6 +200,8 @@ public class C674xProbe extends GhidraScript {
             var rxResets = new ByteArrayOutputStream();
             executeRxResets(rxResets);
             Files.write(Path.of(args[25]), rxResets.toByteArray());
+            Files.write(Path.of(args[3]).resolveSibling("rx-if-cw-data"), rxIfCwData(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var notches = new ByteArrayOutputStream();
             executeNotches(notches);
             Files.write(Path.of(args[29]), notches.toByteArray());
@@ -7220,6 +7222,129 @@ public class C674xProbe extends GhidraScript {
             }
             events.writeTo(out);
             for (var window : windows) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+        }
+    }
+
+    private static final int CW_DATA_BUILD = 0x118028a0, IF_APPLY = 0x118032d8;
+
+    private byte[] rxIfCwData() throws Exception {
+        var result = new ByteArrayOutputStream();
+        int[] arms = {0x118038ac, 0x11803880, 0x1180384c};
+        for (int arm = 0; arm < arms.length; arm++) {
+            // Start at a switch target. Keep the real call, builder and return in
+            // one schedule. The sample-entry substitute is never issued.
+            var body = new AddressSet(toAddr(arms[arm]), toAddr(0x118038d5));
+            body.add(toAddr(CW_DATA_BUILD), toAddr(0x11802c67));
+            body.add(toAddr(0x118039d4), toAddr(0x11803a0b));
+            var lookahead = new AddressSet(toAddr(0x118038d6), toAddr(0x118038ef));
+            var run = compileDispatch(arms[arm], body, Set.of(IF_APPLY), lookahead);
+            for (int seed : new int[]{0, 0x5a5a5a5a}) {
+                for (int mode : new int[]{2 + arm, 7 + arm}) {
+                    for (int width = 0; width <= 17; width++) {
+                        new CwDataTrial(seed).select(run, result, mode, mode, width, 999, width - 8, 0, -1);
+                    }
+                    // Compare a high-byte-only change as well as misses whose
+                    // limited row already equals the cached width.
+                    new CwDataTrial(seed).select(run, result, mode, mode, 256, 0, 0, 0, -1);
+                    for (int width : new int[]{999, 32767, 32768, 65535}) {
+                        new CwDataTrial(seed).select(run, result, mode, mode, width, 16, 0, 0, -1);
+                    }
+                    for (int width : new int[]{10, 999, 65535}) {
+                        new CwDataTrial(seed).select(run, result, mode, mode, width, width, 12, 0, -1);
+                    }
+                    new CwDataTrial(seed).select(run, result, mode, mode, 10, 999, 12, 1, -1);
+                    int other = mode < 5 ? mode + 5 : mode - 5;
+                    for (int old : new int[]{16, 17}) {
+                        new CwDataTrial(seed).select(run, result, mode, other, 17, old, -7, 0, -1);
+                    }
+                }
+                if (arm == 0) {
+                    int[] shifts = {-32768, -7, 1, 32767};
+                    for (int width : new int[]{9, 10}) {
+                        for (int mask = 0; mask < 4; mask++) {
+                            new CwDataTrial(seed).select(run, result, 7, 7, width, 999, shifts[mask], 0, mask);
+                        }
+                    }
+                }
+            }
+        }
+        return result.toByteArray();
+    }
+
+    private class CwDataTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final int base;
+        final int[][] windows;
+
+        CwDataTrial(int seed) throws Exception {
+            this(seed, initialState(seed, new AddressSet()));
+        }
+
+        CwDataTrial(int seed, BytesPcodeExecutorState ram) throws Exception {
+            super(ram);
+            this.ram = ram;
+            initAudioFloat(ram);
+            base = IF_STATE + (seed == 0 ? 0 : 4096);
+            windows = new int[][]{{base - 4, 2024}, {0x1182e36c, 392}, {0x1183206c, 40}, {0x11835df0, 28}};
+            for (var window : windows) {
+                var guard = new byte[window[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), guard.length, false, guard);
+            }
+            loadCoefficients(ram, 0x1182d140, 68, 0x11818970);
+            loadCoefficients(ram, 0x1182d188, 68, 0x118189c0);
+            loadCoefficients(ram, 0x1182d1d0, 68, 0x11818a10);
+            loadCoefficients(ram, 0x1182d2c8, 84, 0x11818b20);
+            loadCoefficients(ram, 0x1182d320, 104, 0x11818b80);
+            loadCoefficients(ram, 0x1182d4e0, 104, 0x11818d60);
+            loadCoefficients(ram, 0x1182d448, 56, 0x11818cb8);
+            loadCoefficients(ram, 0x1182d608, 56, 0x11818e98);
+        }
+
+        void select(C6000PipelineCompiler.Result run, ByteArrayOutputStream out, int mode, int slot,
+                int width, int old, int shift, int gate, int mask) throws Exception {
+            ram.setInt(currentProgram.getRegister("A5").getAddress(), 0x1183206e);
+            ram.setInt(currentProgram.getRegister("A10").getAddress(), 0x11830000);
+            ram.setInt(currentProgram.getRegister("B0").getAddress(), gate);
+            ram.setInt(currentProgram.getRegister("B3").getAddress(), slot);
+            ram.setInt(currentProgram.getRegister("B10").getAddress(), base);
+            ram.setShort(toAddr(base), (short)mode);
+            ram.setShort(toAddr(base + 2 + 2 * slot), (short)old);
+            ram.setShort(toAddr(0x1183206e), (short)mode);
+            ram.setShort(toAddr(0x1183208e), (short)shift);
+            for (int i = 0; i < 3; i++) {
+                int word = i == mode % 5 - 2 ? width : width + 1 + i;
+                ram.setShort(toAddr(0x11832074 + 2 * i), (short)word);
+            }
+            if (mask >= 0) {
+                // Separate normally equal rows and the normally zero offset.
+                ram.setInt(toAddr(0x1182d140 + 4 * width), Float.floatToIntBits(200.5f));
+                ram.setInt(toAddr(0x1182d188 + 4 * width), Float.floatToIntBits(800.75f));
+                ram.setInt(toAddr(0x1182d1d0 + 4 * width), Float.floatToIntBits(105.25f));
+                ram.setInt(toAddr(0x1182d2c8 + 4 * width), Float.floatToIntBits(-31f));
+                if ((mask & 1) != 0) ram.setInt(toAddr(base + 44), width == 9 ? 0x1182d320 : 0x1182d448);
+                if ((mask & 2) != 0) ram.setInt(toAddr(base + 1032), width == 9 ? 0x1182d4e0 : 0x1182d608);
+            }
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == CW_DATA_BUILD || pc == IF_APPLY) {
+                    for (int j = 0; j < 4; j++) events.write(pc >>> (8 * j));
+                    events.write(0);
+                    for (String name : List.of("B3", "B15", "A4")) {
+                        events.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+                    }
+                    if (pc == IF_APPLY) {
+                        events.writeTo(out);
+                        for (var window : windows) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+                        return;
+                    }
+                    events.writeBytes(ram.inspectConcrete(currentProgram.getRegister("B4").getAddress(), 4));
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing CW/RTTY/DATA RX IF sample boundary");
         }
     }
 

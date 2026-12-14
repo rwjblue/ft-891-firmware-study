@@ -831,7 +831,7 @@ Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) direct
    - USB (`0x33` → `dsp_rx_if_filter_usb_width` `0x11802698` → `dsp_rx_if_filter_ssb_build` `0x118024d0`)
    - CW (`0x34`), RTTY (`0x35`), DATA (`0x36`) → `dsp_rx_if_filter_cw_rtty_data_build` (`0x118028a0`)
    - AM (`0x37` → `dsp_rx_if_filter_am_width` `0x11802c68`), FM (`0x38` → `dsp_rx_if_filter_fm_width` `0x11802798`)
-5. **Implication for `CW → SSB → CW` (`stock-binary`):** Because `dsp_reg_cw_width` (`0x11832074`) is never cleared on a `0x31` mode change and `dsp_rx_if_filter_mode_change` invalidates `dsp_rx_filter_cached_widths[CW] = 999` upon returning to CW, `dsp_rx_if_filter_run` sees `dsp_reg_cw_width != 999` and **rebuilds the CW filter from the preserved CW width code even when MAIN does not resend opcode `0x34`**. On-radio receive-only verification (`bench`) in [CW WIDTH across mode switches](studies/cw-width.md#receive-only-bench-card--still-open) remains the final check on physical hardware.
+5. **Implication for `CW → SSB → CW` (`stock-binary`):** [Mode change](#executing-the-rx-mode-change) preserves `dsp_reg_cw_width` (`0x11832074`) but invalidates the incoming cached width with 999. In the [separately checked CW arm](#executing-cw-rtty-and-data-rx-if-selection), that cache value and a retained code 0–16 trigger a rebuild when the comparison is enabled, without a new `0x34` write. The complete transition and [physical passband](studies/cw-width.md#receive-only-bench-card--still-open) are separate questions.
 
 ### Executing RX IF and scope initialization
 
@@ -985,6 +985,74 @@ through return with supplied controls and no substitutes. The width
 selectors, dispatcher, sample cascade and UART do not run in these windows.
 They establish no physical bandwidth, menu limits, timing, continuous
 operation or hardware behavior.
+
+### Executing CW, RTTY and DATA RX IF selection
+
+**The switch arm compares the full command. The builder limits the row.**
+A change from cached 0 to command 256 is a miss, as is 17 against cached
+16. Both builds write 16. With 999 in both places, the arm skips the
+build. A different shift alone does not cause a rebuild in these windows.
+
+The [stock probe](#executing-the-command-table-initializer) starts DSP
+`02-05` at three supplied targets **inside** `dsp_rx_if_filter_run`
+(`cpu` for the windows only). The mode pairs come from the switch table
+at `0x1181ebe4` (`stock-binary`). The probe does not execute dispatcher
+entry, the mode-change decision or the switch lookup.
+
+| Supplied arm | Modes | Command halfword | Read first with `B0 = 0` |
+| --- | --- | --- | --- |
+| CW `0x118038ac` | 2, 7 | `0x34` at `0x11832074` | Command |
+| RTTY `0x11803880` | 3, 8 | `0x35` at `0x11832076` | Cache |
+| DATA `0x1180384c` | 4, 9 | `0x36` at `0x11832078` | Cache |
+
+The probe sets three distinct command words and supplies `A5 = 0x1183206e`,
+the state address in `B10`, a comparison slot in `B3` and a gate in `B0`.
+With the gate set to 1, the arms skip both reads. With zero and a miss,
+the arm rereads its command and calls `0x118028a0` with the state in `A4`
+and the unsigned word in `B4` (link `0x118038d4`). The builder writes
+`min(B4, 16)` to `0x11835e04` and to `+2 + 2 × active mode`, using the
+halfword at state `+0`. Supplying the other slot of the pair in `B3`
+separates the comparison slot from the one written.
+
+| Row | Sections per bank | First bank `+36`: numerator / denominator | Second bank `+1024`: numerator / denominator |
+| --- | ---: | --- | --- |
+| 0–9 | 24 | `0x1182d320` / `0x1182d388` | `0x1182d4e0` / `0x1182d548` |
+| 10–16 | 12 | `0x1182d448` / `0x1182d480` | `0x1182d608` / `0x1182d640` |
+
+Rows 10–16 reuse the [SSB numerator and denominator pairs](#executing-the-ssb-builder-and-rx-if-stage-loader).
+The builder sets both counts and pointers without reading denominator
+coefficients. Unlike the SSB builder, it expands the numerators **inline**,
+not through the stage loader. Each bank compares the numerator pointer
+at `+4` with the saved one at `+8`. A match leaves even stale triples intact.
+On a miss it saves the pointer and copies three words to bank `+16`. Each
+later triple is one, the next source word, one.
+
+The selected center (`0x1182d140`) and high value (`0x1182d188`) go to
+state `+24` and `+1012`, with their steps at `+28` and `+1016`. Two reads
+of the updated cache index the reference (`0x1182d1d0`) and offset
+(`0x1182d2c8`). Those table addresses go to `0x11835df4` and `0x11835df8`.
+The reference goes to `+2000` and `+2004` unchanged. Only the step at
+`+2008` uses `reference − offset + 10 × signed shift`. The builder copies
+the raw `0x41` halfword to `0x11835dfc` and stores the scaled value at
+`0x11835e00`. For the tested inputs all three steps match
+`f(f(x × f(1/96000)) × f(2π))`, where `f` rounds to binary32.
+
+Even on two pointer hits the builder clears 384 bytes at each of `+628`,
+`+1616` and fixed `0x1182e370`, clears words `+32`, `+2012` and `+1020`
+and sets ready (`0x11835e06`) to 1. The [Python oracle](../tools/dsp_rx_if_cw_data_model.py)
+checks ordered accesses, call arguments, links and guarded RAM across
+**364 windows: 304 linked builds, 48 cache hits and 12 bypasses**.
+Two seeds place state at `0x1182db8c` or 4096 bytes higher. Width inputs
+cover 0–17, 256, 999, 32767, 32768 and 65535. Sixteen windows supply
+distinct center and reference values and a nonzero offset at rows 9 and 10,
+covering all four pointer hit combinations and signed shift extremes. The [TypeScript model](../tools/dsp/rx-if-cw-data.ts)
+checks final effects on [synthetic RAM](../tests/dsp/rx-if-cw-data.test.ts) separately.
+
+Each window stops at `0x118032d8` (link `0x118039d8`, supplied
+`A10 = 0x11830000` passed in `A4`). The sample entry is a temporary
+return substitute for compilation only. The probe never issues it.
+These checks do not run the sample cascade or a continuous mode transition,
+or establish timing, menu behavior or physical bandwidth.
 
 ### Executing IF noise blanker setup and updates
 
