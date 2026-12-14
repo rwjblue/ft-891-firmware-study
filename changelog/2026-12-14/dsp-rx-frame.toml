@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can check 260 synthetic DSP receive frames in Node.js, from the ready flag through the first demodulator decision."
+mods = []
