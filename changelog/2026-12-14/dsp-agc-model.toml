@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Contributors can generate and check all 48 synthetic DSP RX AGC state and command-cache trials in Node.js without Python."
+mods = []
