@@ -39,9 +39,9 @@ address	size	kind	name	evidence	source	note
 0x11832096	2	ram	dsp_reg_dnr_level	stock-binary	docs/dsp.md	Opcode 0x45 register: DNR level (0..15).
 0x11832098	2	ram	dsp_reg_auto_notch	stock-binary	docs/dsp.md	Opcode 0x46 register: Auto Notch (DNF) enable.
 0x1183209a	2	ram	dsp_reg_dvs_cmd	cpu	tools/check_dsp_execution.py	Slot 0x47. UART accepts low byte then high byte and ACKs before DVS parsing. Header rejection clears this word and the command cache.
-0x118320a0	2	ram	dsp_reg_contour_freq	stock-binary	docs/dsp.md	Opcode 0x4a register: Contour filter center frequency / enable.
-0x118320a2	2	ram	dsp_reg_contour_level	stock-binary	docs/dsp.md	Opcode 0x4b register: Contour filter level.
-0x118320a4	2	ram	dsp_reg_contour_width	stock-binary	docs/dsp.md	Opcode 0x4c register: Contour filter width.
+0x118320a0	2	ram	dsp_reg_contour_freq	cpu	tools/check_dsp_execution.py	Slot 0x4a: Contour compares the low 12 bits. A changed nonzero code stores ten times the code as a float and opens the gate.
+0x118320a2	2	ram	dsp_reg_contour_level	cpu	tools/check_dsp_execution.py	Slot 0x4b: Contour stores a changed level as a signed halfword and its binary32 value before coefficient dispatch.
+0x118320a4	2	ram	dsp_reg_contour_width	cpu	tools/check_dsp_execution.py	Slot 0x4c: Contour converts a changed width to an unsigned value, storing 0.5 for zero. Repeated 0x8000 and 0xffff still miss in update.
 0x118320ae	2	ram	dsp_reg_tx_mode	cpu	tools/check_dsp_execution.py	Opcode 0x51: TX mode. INT5 skips baseband for 2/3/7/8 (0..9 tested). Passband uses it as a cache index. Modulator dispatch compares the full halfword with 0x11835ece.
 0x118320b0	2	ram	dsp_reg_cmd_52	cpu	tools/check_dsp_execution.py	Initialized to 0x0032. Startup write stores both bytes. Probe poll 0xd2 reads it back. Supplying 0xab57 instead did not change TX passband results or RX frame decisions. Neither byte accessed in the tested frame windows. No processing consumer identified.
 0x118320b6	2	ram	dsp_reg_tx_passband	cpu	tools/check_dsp_execution.py	Opcode 0x55: TX passband selector. Setup reads it for all tested modes; the runner reads it only in 0/1/5. Tested words above 6 select filter 3 on lookup.

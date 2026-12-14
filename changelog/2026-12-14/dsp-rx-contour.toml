@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The DSP study shows when RX Contour clears its history, requests new coefficients or bypasses the sample block, including changes made with the gate closed."
+mods = []

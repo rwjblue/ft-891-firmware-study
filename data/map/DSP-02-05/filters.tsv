@@ -21,7 +21,7 @@ address	size	kind	name	evidence	source	note
 0x1180e0d0		code	dsp_scope_gain_update	stock-binary	docs/dsp.md	Updates spectrum scope gain/attenuation from opcode 0x70 (dsp_reg_scope_gain).
 0x11810b00		code	dsp_rx_lcut_update	stock-binary	docs/dsp.md	Updates RX Low-Cut filter from opcodes 0x67 (freq) and 0x68 (slope).
 0x118112c4		code	dsp_tx_eq_run	cpu	tools/check_dsp_execution.py	Updates all three TX EQ bands before reading their gates in order. Enabled sections run in place on the first four-sample block with supplied math in coefficient setup.
-0x11811d60		code	dsp_contour_update	stock-binary	docs/dsp.md	Updates RX Contour filter from opcodes 0x4a (freq), 0x4b (level), and 0x4c (width).
+0x11811d60		code	dsp_contour_update	cpu	tools/check_dsp_execution.py	Caches level, width and the low 12 bits of 0x4a. A change to code zero closes the gate and skips coefficient setup; a level or width change alone can request it even with zero cached.
 0x11813164		code	dsp_tx_passband_update	cpu	tools/check_dsp_execution.py	Reads mode (0x51) and selector (0x55). Clears 128 history bytes, initializes ten slots to 999 and caches the selected filter (0..6, otherwise 3) for the current mode.
 0x1182db8c	2	ram	dsp_rx_filter_active_mode	cpu	tools/check_dsp_execution.py	Init writes 999 here after memset. Mode change instead latches the incoming mode (tested 0..9).
 0x1182db8e	20	ram	dsp_rx_filter_cached_widths	cpu	tools/check_dsp_execution.py	Ten cached halfwords. Init sets all to 999. Mode change invalidates only the incoming slot. Direct USB, LSB, FM and AM selectors write the active slot without reading its old width.

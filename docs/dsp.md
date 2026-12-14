@@ -1056,6 +1056,52 @@ pipeline. Selected runs carry RAM; others seed histories or counters.
 No UART delivery, continuous INT5 path, physical timing or on-radio effect
 was tested.
 
+### Executing RX Contour reset and control
+
+**Changing the Contour code to zero closes the gate and skips coefficient
+setup, even when level and width change too.** Once zero is cached, a
+level-only or width-only change reaches `dsp_contour_coeff_calc`
+(`0x11811c00`) even with the gate closed. The DSP `02-05` [stock probe](#executing-the-command-table-initializer)
+checks the callers (`cpu`), not that calculation.
+
+`dsp_contour_init` (`0x11811e6c`) calls `dsp_contour_update` (`0x11811d60`)
+**before** clearing history. It does not invalidate the cache. On a hit,
+it clears just two doublewords at offsets `+32` then `+24` in the 72-byte
+state at `0x118332b8`. Even if update already cleared both, init repeats
+both stores. The probe runs update on the same state in a separate schedule
+and bridges its return to `0x11811e70`.
+
+`dsp_contour_run` (`0x11811e8c`) checks the three halfwords itself. Both
+paths compare level, width and then code, rereading a command on a miss.
+For level and width, update reads the command first and the runner reads
+the cache first. These are the writes before any coefficient call:
+
+| Slot | Cache offset | On a miss |
+| --- | --- | --- |
+| `0x4b` at `0x118320a2` | `+2` | Store the signed level as binary32 at `+12`. |
+| `0x4c` at `0x118320a4` | `+4` | Store the unsigned width as binary32 at `+16`, substituting 0.5 for zero. Repeating update with `0x8000` or `0xffff` still misses; `0x7fff` hits. |
+| `0x4a` at `0x118320a0` | `+0` | Compare and cache only the low 12 bits. A nonzero new code stores ten times that code as binary32 at `+8` and sets the halfword gate at `+22` to 1. A change to zero leaves `+8` alone. |
+
+For example, `0x8007` hits a cached 7, while `0x1000` changes it to zero.
+On a change to a nonzero code, only a previously closed gate triggers a
+history clear. Update clears `+32` then `+24`, the runner `+24` then `+32`.
+The runner uses the final gate read to decide whether to process the
+block. A hit for code 7 with gate zero returns without touching the block.
+Code zero with gate `0x8000` reaches the same in-place 48-word biquad as
+an enabled hit: the block is both input and output, with pointers to `+40`,
+`+60` and `+24`.
+
+The [Python oracle](../tools/dsp_rx_contour_model.py) checks 12 resets,
+64 direct updates and 32 runner windows across two register seeds. It
+compares ordered accesses, links and guarded state, commands, stack and
+sample blocks. All 46 coefficient calls get a return with no side effects;
+no coefficients are supplied. Twelve runner windows return and 20 stop
+at `0x11811aa8` before the section executes. The [standalone Node model](../tools/dsp/rx-contour.ts)
+uses the same [synthetic controls](../tests/dsp/rx-contour.test.ts).
+These isolated entries do not extend the [startup](#executing-the-startup-interrupt-window)
+or [AF playback](#where-playback-replaces-af-samples) windows or establish
+menu ranges, physical frequencies, timing, continuous audio or hardware behavior.
+
 ### Executing CW APF reset and control
 
 The CW Audio Peak Filter has **two command caches**. Initialization
@@ -1446,7 +1492,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      3. **AM/FM AF manual notch** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): runs in AM (`5`) and FM (`6`) from `dsp_reg_manual_notch` (`0x3b`).
      4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
-     6. **Contour** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
+     6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
      8. **RX High-Cut & Low-Cut** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).
      9. **Output FIR/biquad stages & DVS audio tap** ([stride-two FIR step](#executing-the-shared-fir-steps) `dsp_fir_step` `0x11814b50`, five output biquad sections, and DVS voice-memory hook `dsp_dvs_rx_run` `0x1180ae68`).
