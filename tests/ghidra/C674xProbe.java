@@ -228,7 +228,9 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[39]).resolveSibling("apf-linked"), apfLinked(apf, tangent),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
-            Files.write(Path.of(args[40]).resolveSibling("rx-low-cut"), rxLowCut(restore, division, tangent),
+            Files.write(Path.of(args[40]).resolveSibling("rx-low-cut"), rxCut(LOW_CUT, restore, division, tangent),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[40]).resolveSibling("rx-high-cut"), rxCut(HIGH_CUT, restore, division, tangent),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
         }
 
@@ -4224,41 +4226,57 @@ public class C674xProbe extends GhidraScript {
         return result.toByteArray();
     }
 
-    private static final int LC_UPDATE = 0x11810b00, LC_RUN = 0x11810d38, LC_STATE = 0x118330a8;
-    private static final int LC_FREQ = 0x118320da, LC_X = 0x118270a0, LC_Y = LC_X + 256;
-    private static final int[][] LC_WINDOWS = {{LC_FREQ - 4, 12}, {LC_STATE - 8, 208},
-        {LC_X - 8, 208}, {LC_Y - 8, 208}, {SP - 440, 8}, {SP + 4, 8}};
+    // The two cut filters share a stack layout, buffer geometry and helper ABI.
+    // The final restore link and decode-only lookahead are specific to each runner.
+    private record CutPath(int update, int init, int run, int exit, int decodedEnd, int state, int freq,
+            int[][] boot, int[][] seeded) {}
+    private static final CutPath LOW_CUT = new CutPath(
+        0x11810b00, 0x11810cf8, 0x11810d38, 0x11810f48, 0x11810f73, 0x118330a8, 0x118320da,
+        new int[][]{{0,0}, {1,0}, {1,0}, {2,0}, {2,1}, {2,1}, {0,1}, {0,1}, {0,0}, {3,0}, {3,1}},
+        new int[][]{{19,0}, {19,1}, {20,1}, {21,1}, {21,0}, {21,0}, {0,0}, {0,256}, {5,256}, {5,1}, {5,1}});
+    private static final CutPath HIGH_CUT = new CutPath(
+        0x118113a0, 0x11811588, 0x118115c8, 0x118117dc, 0x118117e3, 0x11833108, 0x118320d6,
+        new int[][]{{999,999}, {13,0}, {13,0}, {14,0}, {15,0}, {15,1}, {15,1}, {0,1},
+            {0,1}, {0,0}, {1,0}, {59,1}, {60,1}, {61,1}, {61,1}},
+        new int[][]{{19,0}, {19,1}, {19,1}, {79,1}, {80,1}, {81,1}, {81,0}, {81,0},
+            {0,0}, {0,256}, {256,256}, {32767,256}, {32768,256}, {65535,256}, {65535,1}, {65535,1}});
+    private static final int CUT_X = 0x118270a0, CUT_Y = CUT_X + 256;
 
-    private record LowCutRuns(C6000PipelineCompiler.Result update, C6000PipelineCompiler.Result samples,
+    private record CutRuns(C6000PipelineCompiler.Result update, C6000PipelineCompiler.Result samples,
             C6000PipelineCompiler.Result restore, Map<Integer, C6000PipelineCompiler.Result> division,
             Map<Integer, C6000PipelineCompiler.Result> tangent) {}
 
-    private class LowCutTrial extends FrameTrial {
+    private class CutTrial extends FrameTrial {
+        final CutPath cut;
+        final int[][] windows;
         final int src, dst;
 
-        LowCutTrial(int seed) throws Exception {
+        CutTrial(CutPath cut, int seed) throws Exception {
             super(ssbState(seed), 0x32);
+            this.cut = cut;
+            windows = new int[][]{{cut.freq() - 4, 12}, {LOW_CUT.state() - 8, 208},
+                {CUT_X - 8, 208}, {CUT_Y - 8, 208}, {SP - 440, 8}, {SP + 4, 8}};
             initAudioFloat(ram);
-            src = seed == 0 ? LC_X : LC_Y;
-            dst = seed == 0 ? LC_Y : LC_X;
+            src = seed == 0 ? CUT_X : CUT_Y;
+            dst = seed == 0 ? CUT_Y : CUT_X;
             loadTangentTables(ram);
-            for (var w : LC_WINDOWS) {
+            for (var w : windows) {
                 var guard = new byte[w[1]];
                 for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (w[0] + i)));
                 ram.setVar(toAddr(w[0]), guard.length, false, guard);
             }
             if (seed == 0) {
                 // Supply the separately checked boot result. Do not run startup here.
-                ram.setVar(toAddr(LC_STATE), 96, false, new byte[96]);
-                ram.setShort(toAddr(LC_STATE), (short)999);
-                ram.setShort(toAddr(LC_STATE + 8), (short)999);
+                ram.setVar(toAddr(cut.state()), 96, false, new byte[96]);
+                ram.setShort(toAddr(cut.state()), (short)999);
+                ram.setShort(toAddr(cut.state() + 8), (short)999);
             } else {
                 // Deliberately inconsistent hit: raw 19/0 but the gate is clear.
-                ram.setShort(toAddr(LC_STATE), (short)19);
-                ram.setInt(toAddr(LC_STATE + 4), Float.floatToRawIntBits(-7.5f));
-                ram.setInt(toAddr(LC_STATE + 8), 0);
+                ram.setShort(toAddr(cut.state()), (short)19);
+                ram.setInt(toAddr(cut.state() + 4), Float.floatToRawIntBits(-7.5f));
+                ram.setInt(toAddr(cut.state() + 8), 0);
                 for (int i = 0; i < 21; i++) {
-                    ram.setInt(toAddr(LC_STATE + 12 + 4 * i), Float.floatToRawIntBits((i - 6) / 32f));
+                    ram.setInt(toAddr(cut.state() + 12 + 4 * i), Float.floatToRawIntBits((i - 6) / 32f));
                 }
             }
         }
@@ -4274,41 +4292,49 @@ public class C674xProbe extends GhidraScript {
                 @Override
                 protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
                     long at = arithmetic.toLong(off, Purpose.STORE);
-                    if (at < sp - 120 || at + size > sp + 4) throw new IllegalStateException("Low-Cut math store");
+                    if (at < sp - 120 || at + size > sp + 4) throw new IllegalStateException("RX cut math store");
                 }
             };
             for (int n = 0; n < 11 && pc != link; n++) {
+                // High-Cut reaches both tangent folds. Record its nested divider as well,
+                // keeping the existing Low-Cut report unchanged.
+                if (cut == HIGH_CUT && (pc == TAN_EVEN || pc == TAN_ODD)) boundary(pc, "B3", "B15", "A4");
                 var run = runs.get(pc);
-                if (run == null) throw new IllegalStateException("Unknown Low-Cut math continuation");
+                if (run == null) throw new IllegalStateException("Unknown RX cut math continuation");
                 var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
-                for (int i = 0; !frame.isFinished() && i < 50000; i++) cpu.step(frame, library);
+                for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+                    if (cut == HIGH_CUT && pc == TAN_RESUME && run.cycleStarts().getOrDefault(frame.index(), -1L) == DIVF) {
+                        boundary(DIVF, "B3", "B15", "A4", "B4");
+                    }
+                    cpu.step(frame, library);
+                }
                 pc = ram.inspectInt(getLanguage().getProgramCounter().getAddress());
                 if (!frame.isBranch() || pc != ram.inspectInt(reg("B3"))) {
-                    throw new IllegalStateException("Bad Low-Cut math link");
+                    throw new IllegalStateException("Bad RX cut math link");
                 }
             }
-            if (pc != link || ram.inspectInt(reg("B15")) != sp) throw new IllegalStateException("Low-Cut math return");
+            if (pc != link || ram.inspectInt(reg("B15")) != sp) throw new IllegalStateException("RX cut math return");
             boundary(pc, "B3", "B15", "A4");
         }
 
-        void execute(LowCutRuns runs, boolean update) throws Exception {
+        void execute(CutRuns runs, boolean update) throws Exception {
             var run = update ? runs.update() : runs.samples();
             var library = PcodeUseropLibrary.<byte[]>nil();
             var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
             int sp = ram.inspectInt(reg("B15")), link = ram.inspectInt(reg("B3"));
-            int end = update ? 0x11810cf8 : 0x11810f48, idle = 0, resume = 0;
+            int end = update ? cut.init() : cut.exit(), idle = 0, resume = 0;
             for (int i = 0; !frame.isFinished() && i < 1500000; i++) {
                 int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
                 if (pc == SAVE) boundary(pc, "A3", "B15", "B3");
                 else if (pc == end) {
-                    if (++idle > 5) throw new IllegalStateException("Past Low-Cut epilogue");
+                    if (++idle > 5) throw new IllegalStateException("Past RX cut epilogue");
                 } else if (pc == RESTORE) {
-                    if (idle != 5 || resume != 0) throw new IllegalStateException("Bad Low-Cut restore boundary");
+                    if (idle != 5 || resume != 0) throw new IllegalStateException("Bad RX cut restore boundary");
                     boundary(pc, "A3", "B15");
                     runRoutine(runs.restore(), ram, this, 0, link, sp);
                     boundary(link, DEMOD_SAVED);
                     return;
-                } else if (pc == LC_UPDATE && !update) {
+                } else if (pc == cut.update() && !update) {
                     boundary(pc, "B3", "B15");
                     execute(runs, true);
                 } else if (pc == DIVF) {
@@ -4326,47 +4352,47 @@ public class C674xProbe extends GhidraScript {
                 }
                 step(frame, library);
             }
-            throw new IllegalStateException("Missing Low-Cut return");
+            throw new IllegalStateException("Missing RX cut return");
         }
 
-        void block(LowCutRuns runs, int index, int freq, int slope) throws Exception {
-            ram.setShort(toAddr(LC_FREQ), (short)freq);
-            ram.setShort(toAddr(LC_FREQ + 2), (short)slope);
+        void block(CutRuns runs, int index, int freq, int slope) throws Exception {
+            ram.setShort(toAddr(cut.freq()), (short)freq);
+            ram.setShort(toAddr(cut.freq() + 2), (short)slope);
             ram.setInt(reg("A4"), src);
             ram.setInt(reg("B4"), dst);
             for (int i = 0; i < 48; i++) {
                 float sample = index == 1 ? (i == 0 ? 1 : 0) : index == 2 ? 0 : ((37 * i + 3 * index) % 89 - 44) / 47f;
                 ram.setInt(toAddr(src + 4 * i), Float.floatToRawIntBits(sample));
             }
-            boundary(LC_RUN, "B3", "B15", "A4", "B4");
+            boundary(cut.run(), "B3", "B15", "A4", "B4");
             execute(runs, false);
-            for (var w : LC_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(w[0]), w[1]));
+            for (var w : windows) events.writeBytes(ram.inspectConcrete(toAddr(w[0]), w[1]));
         }
     }
 
-    private byte[] rxLowCut(C6000PipelineCompiler.Result restore, Map<Integer, C6000PipelineCompiler.Result> division,
+    private byte[] rxCut(CutPath cut, C6000PipelineCompiler.Result restore,
+            Map<Integer, C6000PipelineCompiler.Result> division,
             Map<Integer, C6000PipelineCompiler.Result> tangent) throws Exception {
-        var control = new AddressSet(toAddr(LC_UPDATE), toAddr(0x11810cf7));
+        var control = new AddressSet(toAddr(cut.update()), toAddr(cut.init() - 1));
         control.add(toAddr(SAVE), toAddr(SAVE + 19));
-        var update = compileToRestore(LC_UPDATE, control, Set.of(DIVF, TAN),
-            new AddressSet(toAddr(0x11810cf8), toAddr(0x11810d13)));
-        var body = new AddressSet(toAddr(LC_RUN), toAddr(0x11810f43));
+        var update = compileToRestore(cut.update(), control, Set.of(DIVF, TAN),
+            new AddressSet(toAddr(cut.init()), toAddr(cut.init() + 27)));
+        // The last word before the restore link is already lookahead. Low-Cut's
+        // decode reaches TX EQ; neither runner issues its neighboring code.
+        var body = new AddressSet(toAddr(cut.run()), toAddr(cut.exit() - 5));
         body.add(toAddr(SAVE), toAddr(SAVE + 19));
         body.add(toAddr(SECTION), toAddr(0x11811be3));
-        // Decode into the adjacent EQ packet, but never issue it.
-        var samples = compileToRestore(LC_RUN, body, Set.of(LC_UPDATE),
-            new AddressSet(toAddr(0x11810f44), toAddr(0x11810f73)));
-        var runs = new LowCutRuns(update, samples, restore, division, tangent);
+        var samples = compileToRestore(cut.run(), body, Set.of(cut.update()),
+            new AddressSet(toAddr(cut.exit() - 4), toAddr(cut.decodedEnd())));
+        var runs = new CutRuns(update, samples, restore, division, tangent);
         var result = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
-            var trial = new LowCutTrial(seed);
+            var trial = new CutTrial(cut, seed);
             if (seed == 0) {
                 result.writeBytes(trial.ram.inspectConcrete(toAddr(0x11833400), 4));
                 result.writeBytes(trial.ram.inspectConcrete(toAddr(0x11833408), 8));
             }
-            int[][] commands = seed == 0 ? new int[][]{{0,0}, {1,0}, {1,0}, {2,0}, {2,1}, {2,1},
-                {0,1}, {0,1}, {0,0}, {3,0}, {3,1}} : new int[][]{{19,0}, {19,1}, {20,1}, {21,1},
-                {21,0}, {21,0}, {0,0}, {0,256}, {5,256}, {5,1}, {5,1}};
+            int[][] commands = seed == 0 ? cut.boot() : cut.seeded();
             for (int i = 0; i < commands.length; i++) trial.block(runs, i, commands[i][0], commands[i][1]);
             trial.events.writeTo(result);
         }

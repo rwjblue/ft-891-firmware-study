@@ -18,3 +18,10 @@ route = "check"
 # 16-byte table followed by 4 axes × 3 neighbors × 2 signs × 2 seeds × 499 bytes.
 bytes = 23968
 counts = { syntheticCalls = 0, stockCalls = 48 }
+
+[rx-high-cut]
+group = "rx"
+route = "check"
+# Three tangent terms, then 15 boot-state and 16 seeded blocks with ordered accesses.
+bytes = 186162
+counts = { syntheticBlocks = 0, stockBlocks = 31 }

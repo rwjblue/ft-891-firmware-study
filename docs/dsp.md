@@ -1527,8 +1527,8 @@ They are not a sweep or an accuracy guarantee. The check excludes
 other inputs, including subnormals, large arguments, infinities and NaNs.
 It does not test other floating-point modes, uninterrupted pipeline
 timing, callers or hardware.
-The [isolated APF update](#executing-cw-apf-update-with-linked-tangent)
-and [RX Low-Cut](#executing-rx-low-cut) link this helper.
+The [isolated APF update](#executing-cw-apf-update-with-linked-tangent),
+[RX Low-Cut](#executing-rx-low-cut) and [RX High-Cut](#executing-rx-high-cut) link this helper.
 The [reset and process controls](#executing-cw-apf-reset-and-control)
 retain supplied tangent results.
 
@@ -1624,7 +1624,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
      6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
-     8. **RX High-Cut & [Low-Cut](#executing-rx-low-cut)** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).
+     8. **RX [High-Cut](#executing-rx-high-cut) & [Low-Cut](#executing-rx-low-cut)** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).
      9. **Output FIR/biquad stages & DVS audio tap** ([stride-two FIR step](#executing-the-shared-fir-steps) `dsp_fir_step` `0x11814b50`, five output biquad sections, and DVS voice-memory hook `dsp_dvs_rx_run` `0x1180ae68`).
 
 ## TX audio chain, CW keying, and DVS EMIFA NOR voice memory (`tx-cw-dvs.tsv`)
@@ -2263,6 +2263,69 @@ guards and saved state. The [offline tests](../tests/dsp/rx-low-cut.test.ts)
 use synthetic tangent terms. These calls don't run UART dispatch, the
 surrounding AF chain or continuous audio, or establish menu limits,
 timing, physical filter response or hardware behavior.
+
+### Executing RX High-Cut
+
+**High-Cut and [Low-Cut](#executing-rx-low-cut) assign their direct taps
+in opposite order.** On DSP `02-05` (`cpu`), `dsp_rx_hcut_run`
+(`0x118115c8`) uses `+12` for the **current** input and `+16` for the
+previous one, relative to `0x11833108`. Rebuilding writes the same
+positive gain to both, hiding the distinction. A supplied `19/0` cache
+hit with unequal taps reveals it: the first filtered write matches only
+this order, even though a later bypass copy replaces that sample.
+
+**Raw commands, signed scale.** All 31 blocks call `dsp_rx_hcut_coeff_calc`
+(`0x118113a0`, link `0x118115d8`). It compares slot `0x65` (`0x118320d6`)
+with `+0` first. Only a match leads to comparing `0x66` (`0x118320d8`)
+with `+8`. Either miss reloads and stores both halfwords.
+
+| Result | Blocks | Effect before sample processing |
+| --- | ---: | --- |
+| Hit | 9 | No state writes by the calculator. Even `999/999` matches the supplied [boot sentinels](#executing-boot-af-and-rx-cut-initialization). The seeded `19/0` hit keeps its synthetic scale `−7.5` and clear gate. |
+| Miss at zero frequency | 4 | Store zero scale at `+4` and zero gate at `+10`. Leave coefficients and histories alone, including on a slope-only change. |
+| Miss at nonzero frequency | 18 | Store scale, clear `+24..+47`, rebuild both paths, then set the gate to 1. This includes slope-only changes and changes between codes with equal scales. |
+
+On nonzero misses the tested scales match `50 × clamp(signed16(code), 14, 80)`.
+Codes `13 → 14 → 15` give `700 → 700 → 750`; `79 → 80 → 81` give
+`3950 → 4000 → 4000`. The synthetic `0x7fff → 0x8000` switches from
+4000 to 700, and `0xffff` also gives 700. These are internal floats,
+not measured frequencies or menu bounds.
+
+**Processing precedes bypass.** Ten slope-zero blocks add the two input
+products, then add the previous output times `+20`. The runner rereads
+each result and saves input/output at `+24/+28`. For slopes 1, `0x0100`
+and 999 the other 21 blocks call `dsp_biquad_iir_section` (`0x11811aa8`)
+twice. The two sections use numerator triples at `+48/+60`, denominator
+pairs at `+72/+80` and history pairs at `+24/+32`. The first writes a
+stack buffer that the second reads. Each second history store follows
+its section's return. Both paths carry history from an impulse into a
+silent cache hit. All seven clear-gate blocks copy the input to the
+destination **after** writing 48 filtered samples, without undoing the
+history writes.
+
+**Linked arithmetic.** Round each operation to binary32. With
+`a = scale × π`, the direct gain is `2a × (1 / (24000 + 2a))`. The
+[RTS tangent](#executing-rts-tangent) of `a / 12000` gives `t`. The
+numerator triples are `(u, u, 0)` and `(v, 2v, v)` with `u = t / (1 + t)`
+and `v = 2t² / (2 × ((1 + t) + t²))`. Each rebuild makes seven direct
+[software divisions](#executing-software-division) plus one inside tangent.
+The nested divider returns via `0x118141cc` ten times and `0x11814184`
+eight times. Code 59 uses the former; 60 and 61 swap the operands and
+negate the quotient on the latter path.
+
+**Execution boundary.** The [probe](../tests/ghidra/C674xProbe.java)
+supplies command slots, initial state, two register seeds and separate
+A4 input and B4 output buffers. Their roles reverse for the second seed.
+The calculator and math helpers run stock schedules on shared registers
+and RAM across synthetic return edges; no math result is supplied. Both
+restores run separately after five idle cycles. Decode lookahead into
+the High-Cut initializer does not execute it. The [cataloged Node checker](../tools/dsp/rx-high-cut.ts)
+compares ordered caller and section accesses, links, math operands and
+results, guards and final state, not every math-internal access. It authenticates
+the tangent terms before checking the blocks. The [offline tests](../tests/dsp/rx-high-cut.test.ts)
+use synthetic terms that cannot satisfy the stock counts. No UART
+dispatch, enclosing AF chain, continuous audio, physical response,
+timing or hardware is demonstrated.
 
 ### Executing the shared FIR steps
 

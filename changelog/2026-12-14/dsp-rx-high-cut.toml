@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The DSP study shows how RX High-Cut scales command codes, assigns its input taps differently from Low-Cut and keeps filter history even when bypass replaces the output."
+mods = []
