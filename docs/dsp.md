@@ -1150,7 +1150,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
   - **AM** (`dsp_tx_mod_am_init` `0x11814ae8` / `dsp_tx_mod_am_run` `0x11814980`, mode 5)
   - **FM** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
   - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
-  - **CW carrier** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
+  - **[CW carrier](#executing-the-cw-carrier-loop)** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
 - **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). [`dsp_dvs_tx_run`](#from-four-tx-floats-to-a-dvs-recording) (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and [`dsp_dvs_rx_run`](#following-dvs-playback-through-the-rx-hook) (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`).
 
 ### Numerical checks against startup data
@@ -1305,7 +1305,8 @@ round to binary32, double, then multiply by `f32(π)` and round again.
 Dividing by 96000 instead of multiplying by the rounded reciprocal changes
 the result at an input of 23300. The constants do not establish a physical
 sample rate. The probe allows two idle advances to retire pending stores
-on isolated leaf returns; it does not run the oscillator sample loops.
+on isolated leaf returns. The [CW sample loop](#executing-the-cw-carrier-loop)
+runs separately.
 
 ### Executing the shared NCO steps and fast trigonometry
 
@@ -1404,6 +1405,55 @@ reads 5 from separate AM and FM entries before the DSP mock sees a
 command. [Separate Port D outputs](main-rf-tx.md#am-and-fm-selection-on-port-d)
 distinguish AM from FM on MAIN. The [MAIN deviation control and Yaesu block diagram](main-rf-tx.md#fm-deviation-on-port-a)
 provide separate evidence for an analog FM path, not a DSP code 6 command.
+
+### Executing the CW carrier loop
+
+**A changed shift restarts the oscillator. An unchanged shift resumes from
+the saved phase and step** at `dsp_tx_mod_cw_run` (`0x11816470`,
+DSP `02-05`, `cpu`). The loop writes 32 consecutive binary32 samples at
+incoming A4. Rotating three guarded buffers through A4, B4 and A6 changes
+which one receives the block. Neither of the other two is read or written.
+
+The routine reads the `0x59` halfword at `0x118320be` and then the cache
+at `0x11835e80`. The change from 186 to −70 affects only the high byte,
+yet calls [CW setup](#executing-baseband-reset-and-tx-oscillator-setup).
+Setup rereads the command, clears phase, caches the signed shift and
+stores the carrier offset. Its last store, the increment at `0x11835e88`,
+retires **after** the return to `0x11816492` but before the first increment
+load. A second −70 block starts from the first block's final phase even
+with a different output buffer. On an initial hit with deliberately
+inconsistent state, phase 1 and step 0.25 give 1.25 at the first cosine
+call. There is no carrier read or recalculation.
+
+For each sample the loop reloads the increment and calls
+[`dsp_nco_cos_step`](#executing-the-shared-nco-steps-and-fast-trigonometry)
+with A4 = `0x11835e8c` (phase) and B4 = increment. The return at `0x118164b4`
+supplies the value for `f32(sample × f32(0.03))`. Each output store precedes
+the next increment load; the last precedes register restore. At shift zero,
+the [numeric controls](../tests/dsp/tx-cw.test.ts) distinguish rounding the
+scale first from using double precision 0.03. After 32 steps the phase
+is 2⁻²¹, not the zero predicted by eight exact revolutions.
+
+| Supplied shift | Step after setup | Result over 32 samples |
+| --- | --- | --- |
+| 2399, −7199 | Just inside the lower or upper limit | Phase advances and fast cosine runs each time. |
+| 2400, −7200 | Zero or `f32(2π)` | All samples equal `f32(0.03)` but the final phases differ: zero versus a full turn. |
+| 2401, −7201 | Negative or above one turn | All samples are +0. No step accesses phase or calls fast cosine. |
+
+**Scope.** The [probe](../tests/ghidra/C674xProbe.java) runs 24 blocks
+under two register seeds, including separate cache hits with rejected
+steps and nonzero phase. The [model](../tools/dsp_tx_cw_model.py) checks
+ordered accesses, links and guarded memory for 18 initializations, 768
+steps and 576 fast cosine calls. The [Node checker](../tools/dsp/tx-cw.ts)
+models the same complete report. The stock runner still uses Python.
+
+The compiler cannot resolve the nested return in one schedule. A temporary
+B3 return reconnects the loop only after the stock step, including fast
+cosine for accepted steps, returns on the same state. The stock register
+restore runs separately. No sample is supplied. These finite synthetic
+controls start at the CW entry, not at the dispatcher. They do not
+establish MAIN settings, continuity through keying, physical frequency,
+timing or hardware behavior.
 
 ### Executing TX passband setup and the shared AF resets
 

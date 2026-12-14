@@ -316,7 +316,10 @@ public class C674xProbe extends GhidraScript {
             var txEq = new ByteArrayOutputStream();
             executeTxEq(restore, txEq);
             Files.write(Path.of(args[36]), txEq.toByteArray());
-            Files.write(Path.of(args[37]).resolveSibling("nco-math"), ncoMath(),
+            var cosine = compileNco(COSINE);
+            Files.write(Path.of(args[37]).resolveSibling("nco-math"), ncoMath(cosine),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[37]).resolveSibling("tx-cw"), txCw(cosine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var gainMath = new ByteArrayOutputStream();
             var gain = compileGainMath();
@@ -4743,6 +4746,14 @@ public class C674xProbe extends GhidraScript {
 
     private record Nco(int step, int stepEnd, int link, int math, int mathEnd, int reduced) {}
 
+    private static final Nco COSINE = new Nco(0x118148b0, 0x11814980, 0x11814976, 0x11815dc0, 0x11815ecc, 0x11815eac);
+
+    private C6000PipelineCompiler.Result compileNco(Nco path) throws Exception {
+        var body = new AddressSet(toAddr(path.step()), toAddr(path.stepEnd() - 1));
+        body.add(toAddr(path.math()), toAddr(path.mathEnd() - 1));
+        return compileRoutine(path.step(), body);
+    }
+
     private class NcoTrial extends InputCpu {
         final BytesPcodeExecutorState ram;
 
@@ -4760,7 +4771,7 @@ public class C674xProbe extends GhidraScript {
             }
         }
 
-        void execute(Nco path, C6000PipelineCompiler.Result run, ByteArrayOutputStream result) throws Exception {
+        void execute(Nco path, C6000PipelineCompiler.Result run, int target) throws Exception {
             var library = PcodeUseropLibrary.<byte[]>nil();
             var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
             boolean called = false;
@@ -4776,16 +4787,20 @@ public class C674xProbe extends GhidraScript {
                 if (pc == path.link() && called) boundary(pc, "B3", "B15", "A4");
                 step(frame, library);
             }
-            if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN) {
+            if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != target) {
                 throw new IllegalStateException("Missing NCO return");
             }
-            boundary(RETURN, "B3", "B15", "A4");
+            boundary(target, "B3", "B15", "A4");
+        }
+
+        void execute(Nco path, C6000PipelineCompiler.Result run, ByteArrayOutputStream result) throws Exception {
+            execute(path, run, RETURN);
             events.writeTo(result);
             events.reset();
         }
     }
 
-    private byte[] ncoMath() throws Exception {
+    private byte[] ncoMath(C6000PipelineCompiler.Result cosine) throws Exception {
         var result = new ByteArrayOutputStream();
         var a4 = currentProgram.getRegister("A4").getAddress();
         var b4 = currentProgram.getRegister("B4").getAddress();
@@ -4806,11 +4821,10 @@ public class C674xProbe extends GhidraScript {
             {-0f, -0f}, {.5f, -Float.MIN_NORMAL, -Float.MIN_VALUE, 0f, Float.MIN_VALUE, Float.MIN_NORMAL}
         };
         for (Nco path : List.of(new Nco(0x118147e0, 0x118148b0, 0x118148aa, 0x11815ef4, 0x11815fec, 0x11815fcc),
-                                new Nco(0x118148b0, 0x11814980, 0x11814976, 0x11815dc0, 0x11815ecc, 0x11815eac))) {
+                                COSINE)) {
             var math = new AddressSet(toAddr(path.math()), toAddr(path.mathEnd() - 1));
             var isolated = compileRoutine(path.math(), math);
-            var body = math.union(new AddressSet(toAddr(path.step()), toAddr(path.stepEnd() - 1)));
-            var linked = compileRoutine(path.step(), body);
+            var linked = path == COSINE ? cosine : compileNco(path);
             for (int seed : new int[]{0, 0x5a5a5a5a}) {
                 for (float magnitude : magnitudes) {
                     for (float angle : new float[]{magnitude, -magnitude}) {
@@ -4836,6 +4850,91 @@ public class C674xProbe extends GhidraScript {
                     }
                 }
             }
+        }
+        return result.toByteArray();
+    }
+
+    private static final int CW_RUN = 0x11816470, CW_SETUP = 0x11816400, CW_STEP_LINK = 0x118164b4;
+    private static final int CW_CACHE = 0x11835e80, CW_SHIFT = 0x118320be;
+    private static final int[] CW_BUFFERS = {0x118270a0, 0x118276a0, 0x11827ca0};
+    private static final int[][] CW_WINDOWS = {{CW_SHIFT - 2, 8}, {CW_CACHE - 4, 24}, {SP - 64, 72},
+        {CW_BUFFERS[0] - 4, 136}, {CW_BUFFERS[1] - 4, 136}, {CW_BUFFERS[2] - 4, 136}};
+
+    private class CwCarrierTrial extends NcoTrial {
+        CwCarrierTrial(int seed, boolean rejected) {
+            super(initialState(seed, new AddressSet()));
+            for (var area : CW_WINDOWS) {
+                for (int a = area[0]; a < area[0] + area[1]; a += 4) ram.setInt(toAddr(a), seed ^ a);
+            }
+            // A cache hit with deliberately inconsistent carrier and step words.
+            ram.setShort(toAddr(CW_CACHE), (short)(rejected ? -70 : 186));
+            ram.setInt(toAddr(CW_CACHE + 4), Float.floatToRawIntBits(seed == 0 ? -3.25f : 7.75f));
+            float step = seed == 0 ? .25f : .5f;
+            if (rejected) step = seed == 0 ? -.5f : Math.nextUp((float)(2 * Math.PI));
+            ram.setInt(toAddr(CW_CACHE + 8), Float.floatToRawIntBits(step));
+            ram.setInt(toAddr(CW_CACHE + 12), Float.floatToRawIntBits(seed == 0 ? 1f : 6f));
+        }
+
+        void snapshot() {
+            for (var area : CW_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+        }
+
+        void block(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result cosine,
+                C6000PipelineCompiler.Result restore, int shift, int bank) throws Exception {
+            ram.setShort(toAddr(CW_SHIFT), (short)shift);
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), CW_BUFFERS[bank]);
+            ram.setInt(currentProgram.getRegister("B4").getAddress(), CW_BUFFERS[(bank + 1) % 3]);
+            ram.setInt(currentProgram.getRegister("A6").getAddress(), CW_BUFFERS[(bank + 2) % 3]);
+            snapshot();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            boolean setup = false;
+            int steps = 0;
+            for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == CW_RUN) boundary(pc, "B3", "B15", "A4", "B4", "A6");
+                if (pc == SAVE) boundary(pc, "A3", "B15", "B3");
+                if (pc == CW_SETUP) {
+                    setup = true;
+                    boundary(pc, "B3", "B15");
+                } else if (pc == 0x11816492 && setup) {
+                    boundary(pc, "B3", "B15"); // The increment store is still pending.
+                    setup = false;
+                } else if (pc == COSINE.step()) {
+                    // The compiler cannot follow the nested B3 return. Reconnect
+                    // only after the real step and fast cosine return on this state.
+                    if (++steps > 32) throw new IllegalStateException("Extra CW step");
+                    execute(COSINE, cosine, CW_STEP_LINK);
+                } else if (pc == RESTORE) {
+                    if (steps != 32 || setup) throw new IllegalStateException("Incomplete CW block");
+                    boundary(pc, "A3", "B15", "B3");
+                    runRoutine(restore, ram, this, 0);
+                    boundary(RETURN, DEMOD_SAVED);
+                    snapshot();
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing CW carrier return");
+        }
+    }
+
+    private byte[] txCw(C6000PipelineCompiler.Result cosine, C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(CW_SETUP), toAddr(0x118164cb));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var run = compileToRestore(CW_RUN, body, Set.of(COSINE.step()), new AddressSet());
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            int bank = seed == 0 ? 0 : 1;
+            var trial = new CwCarrierTrial(seed, false);
+            for (int shift : new int[]{186, -70, -70, 70, 0, 2399, 2400, 2401, -7199, -7200, -7201}) {
+                trial.block(run, cosine, restore, shift, bank);
+                bank = (bank + 1) % 3;
+            }
+            trial.events.writeTo(result);
+            var rejected = new CwCarrierTrial(seed, true);
+            rejected.block(run, cosine, restore, -70, bank);
+            rejected.events.writeTo(result);
         }
         return result.toByteArray();
     }
