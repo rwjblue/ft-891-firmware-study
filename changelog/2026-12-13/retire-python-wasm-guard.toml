@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The Node.js suite now checks the WASM output directory guard without repeating the same symlink tests in Python."
+mods = []
