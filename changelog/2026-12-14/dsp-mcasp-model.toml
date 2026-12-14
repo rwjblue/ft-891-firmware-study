@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Node.js can now generate and check synthetic DSP McASP0 reset and INT8 reports for all 256 status pairs without Python or firmware."
+mods = []
