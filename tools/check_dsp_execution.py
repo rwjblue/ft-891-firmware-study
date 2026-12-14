@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, RX Contour reset and control, IF noise blanker setup and samples, RX cache, IF width selection, stage loading and CW/RTTY/DATA builds, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, tangent, rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, RX Contour reset and control, IF noise blanker setup and samples, RX cache, IF width selection, stage loading and CW/RTTY/DATA builds, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, RX Low-Cut control and samples, FIR steps, NCO math, gain math, RTS cosine, tangent, rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -53,6 +53,7 @@ from tools.dsp_rx_frame_model import check_rx_frames
 from tools.dsp_rx_if_cw_data_model import check_rx_if_cw_data
 from tools.dsp_rx_if_stages_model import check_rx_if_stages
 from tools.dsp_rx_if_width_model import check_rx_if_width
+from tools.dsp_rx_low_cut_model import check_rx_low_cut
 from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_rx_ssb_model import check_rx_ssb
 from tools.dsp_soft_division_model import check_soft_division
@@ -509,6 +510,7 @@ GROUP_OUTPUTS = {
         "rx-ssb-quadrature",
         "rx-fm-phase",
         "rx-fm-af",
+        "rx-low-cut",
         "ctcss",
         "cw-zerobeat",
         "rx-if-width",
@@ -642,6 +644,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         rx_ssb = work / "rx-ssb-quadrature"
         rx_fm = work / "rx-fm-phase"
         rx_fm_af = work / "rx-fm-af"
+        rx_low_cut = work / "rx-low-cut"
         ctcss = work / "ctcss"
         cw_zerobeat = work / "cw-zerobeat"
         timers = work / "timers"
@@ -843,6 +846,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 rx_ssb,
                 rx_fm,
                 rx_fm_af,
+                rx_low_cut,
                 ctcss,
                 cw_zerobeat,
                 timers,
@@ -953,6 +957,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_rx_am(rx_am.read_bytes())
             check_rx_fm(rx_fm.read_bytes())
             check_rx_fm_af(rx_fm_af.read_bytes(), tables)
+            check_rx_low_cut(rx_low_cut.read_bytes(), tables)
             check_ctcss(ctcss.read_bytes(), decoded)
             check_cw_zerobeat(cw_zerobeat.read_bytes(), decoded, tables)
             check_rx_ssb(rx_ssb.read_bytes(), tables)
@@ -1092,6 +1097,10 @@ def main():
         print(
             "DSP 02-05 0x11810510/0x1180ffa0: 11 FM AF blocks, 87 linked 48-word sections, "
             "9 returns and 2 stops at CTCSS detector entry match"
+        )
+        print(
+            "DSP 02-05 0x11810b00/0x11810d38: 22 RX Low-Cut blocks, 11 coefficient recalculations, "
+            "24 linked biquads and 7 final bypass copies match (2 seeds)"
         )
         print(
             "DSP 02-05 0x1180fc40/0x1180fca4: 2 CTCSS resets, 2 linked FFTs and 11 supplied spectra "

@@ -62,8 +62,8 @@ address	size	kind	name	evidence	source	note
 0x118320d4	2	ram	dsp_reg_tx_eq3_bw	cpu	tools/check_dsp_execution.py	Opcode 0x64 halfword: TX EQ band 3 width; zero selects 0.5.
 0x118320d6	2	ram	dsp_reg_rx_hcut_freq	stock-binary	docs/dsp.md	Opcode 0x65 register: RX High-Cut frequency code.
 0x118320d8	2	ram	dsp_reg_rx_hcut_slope	stock-binary	docs/dsp.md	Opcode 0x66 register: RX High-Cut slope (0=6 dB/oct, 1=18 dB/oct).
-0x118320da	2	ram	dsp_reg_rx_lcut_freq	stock-binary	docs/dsp.md	Opcode 0x67 register: RX Low-Cut frequency code.
-0x118320dc	2	ram	dsp_reg_rx_lcut_slope	stock-binary	docs/dsp.md	Opcode 0x68 register: RX Low-Cut slope (0=6 dB/oct, 1=18 dB/oct).
+0x118320da	2	ram	dsp_reg_rx_lcut_freq	cpu	tools/check_dsp_execution.py	Supplied slot 0x67: RX Low-Cut frequency code. Changes from 1 to 2 and 20 to 21 rebuild coefficients even though each pair yields the same internal scale.
+0x118320dc	2	ram	dsp_reg_rx_lcut_slope	cpu	tools/check_dsp_execution.py	Supplied slot 0x68: RX Low-Cut slope. Changing only this word at nonzero frequency rebuilds both paths. Zero selects the direct path, 1 and 0x0100 select two sections.
 0x118320de	2	ram	dsp_reg_cw_apf	cpu	tools/check_dsp_execution.py	Opcode 0x69 halfword read by APF update and process, then by the runner after a process bypass. Separate caches at 0x1182b0a0 and 0x1182c4bc.
 0x118320ec	2	ram	dsp_reg_scope_gain	stock-binary	docs/dsp.md	Opcode 0x70 register: spectrum scope gain/attenuation.
 0x118320ee	2	ram	dsp_reg_nb_cfg	cpu	tools/check_dsp_execution.py	Slot 0x71. On a miss, reread and cache all 16 bits. Tested nonzero words select tables with bits 5:4 and 1:0, including 0x0012 without bit 12.

@@ -56,6 +56,16 @@ class Tangent(NamedTuple):
     result: int
 
 
+def tangent_terms(r, coefficients):
+    """Numerator and denominator for an already reduced binary32 argument."""
+    a, b, c = coefficients
+    z = f32(r * r)
+    p = f32(r + f32(r * f32(a * z)))
+    correction = f32(z * f32(c + f32(b * z)))
+    q = f32(0.5 + f32(0.5 + correction))
+    return p, q
+
+
 def rts_tangent(x, coefficients):
     """Predict binary32 arithmetic only on the finite controls, not host tan()."""
     if abs(x) not in MAGNITUDES and x not in APF_ANGLES.values():
@@ -69,11 +79,7 @@ def rts_tangent(x, coefficients):
     head = f32(value(whole) - f32(n * high))
     raw = f32(f32(head + value(fraction)) - f32(n * low))
     r = min(QUARTER, max(-QUARTER, raw))
-    a, b, c = coefficients
-    z = f32(r * r)
-    p = f32(r + f32(r * f32(a * z)))
-    correction = f32(z * f32(c + f32(b * z)))
-    q = f32(0.5 + f32(0.5 + correction))
+    p, q = tangent_terms(r, coefficients)
     dividend, divisor = (bits(q), bits(p)) if n & 1 else (bits(p), bits(q))
     ratio = quotient(dividend, divisor)
     return Tangent(

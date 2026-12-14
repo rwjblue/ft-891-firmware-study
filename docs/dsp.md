@@ -1528,7 +1528,8 @@ other inputs, including subnormals, large arguments, infinities and NaNs.
 It does not test other floating-point modes, uninterrupted pipeline
 timing, callers or hardware.
 The [isolated APF update](#executing-cw-apf-update-with-linked-tangent)
-links this helper. The [reset and process controls](#executing-cw-apf-reset-and-control)
+and [RX Low-Cut](#executing-rx-low-cut) link this helper.
+The [reset and process controls](#executing-cw-apf-reset-and-control)
 retain supplied tangent results.
 
 ### Executing notch initialization and IF bank selection
@@ -1623,7 +1624,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
      6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
-     8. **RX High-Cut & Low-Cut** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).
+     8. **RX High-Cut & [Low-Cut](#executing-rx-low-cut)** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).
      9. **Output FIR/biquad stages & DVS audio tap** ([stride-two FIR step](#executing-the-shared-fir-steps) `dsp_fir_step` `0x11814b50`, five output biquad sections, and DVS voice-memory hook `dsp_dvs_rx_run` `0x1180ae68`).
 
 ## TX audio chain, CW keying, and DVS EMIFA NOR voice memory (`tx-cw-dvs.tsv`)
@@ -2210,6 +2211,58 @@ The four-byte gaps at `0x118312fc` and `0x1183143c`,
 the 144 bytes at `0x11831150` and the 32-byte passband cache retain their
 initial patterns. This does not test general `memset` behavior, coefficient
 calculations, sample processing, continuous startup or hardware.
+
+### Executing RX Low-Cut
+
+**Bypass replaces the output, not the calculation.** In seven of 22
+DSP `02-05` calls (`cpu`), `dsp_rx_lcut_run` (`0x11810d38`) writes 48
+filtered samples and advances the history, then copies the 48 original
+samples over the destination. Both the direct path and the two-section
+path do this. The [probe](../tests/ghidra/C674xProbe.java) supplies
+separate input (A4) and output (B4) buffers, swapping their roles for the
+second register seed. It checks both sets of writes, not just the final
+bytes.
+
+**Two raw cache keys.** Each call enters `dsp_rx_lcut_update`
+(`0x11810b00`, link `0x11810d4c`). Offsets below are from `0x118330a8`.
+The updater compares slot `0x67` (`0x118320da`) with `+0` first. Only on
+equality does it compare `0x68` (`0x118320dc`) with `+8`. Either miss
+reloads and stores **both** halfwords.
+
+| Controls supplied between calls | Observed effect |
+| --- | --- |
+| Same pair (six hits) | No Low-Cut state stores by the updater. An impulse followed by silence carries the direct history forward. Even a supplied hit for `19/0` with scale `−7.5` and gate zero leaves both fields alone and ends in a copy. |
+| Changed nonzero frequency, or slope alone at nonzero frequency (11 misses) | Clear `+24..+47` and rebuild both coefficient sets, then store gate 1 at `+10`. The float at `+4` is 100 for codes 1 and 2, 150 for 3, 250 for 5, 950 for 19 and 1000 for 20 and 21. Both `1 → 2` and `20 → 21` rebuild despite equal scales. |
+| Frequency changes to zero, or slope alone changes at zero (five misses) | Write scale and gate zero without clearing histories or recalculating coefficients. The sample path still uses the cached slope and existing coefficients before testing the gate. |
+
+**Sample paths.** Slope zero selects a direct recurrence (ten blocks).
+Multiply the previous and current inputs by `+12` and `+16`, add the
+products, then add the previous output times `+20`, rounding each step
+to binary32. Each output is reread; the input and filtered output become
+`+24` and `+28`. With slope 1 or the synthetic `0x0100`, two linked calls
+to `dsp_biquad_iir_section` (`0x11811aa8`) use numerator triples at
+`+48/+60`, denominator pairs at `+72/+80` and history pairs at
+`+24/+32`. The first writes a temporary stack buffer, the second writes
+the destination. Each section's second history store follows its return.
+
+**Arithmetic and scope.** The first series supplies the [boot result](#executing-boot-af-and-rx-cut-initialization);
+the second supplies synthetic coefficients and histories for the initial
+hit. Write `f` for binary32 rounding and `a = f(scale × f(π))`. Each
+rebuild computes the direct gain `f(24000 × f(1 / f(24000 + 2a)))`.
+The ratio `f(a / 12000)` gives the [RTS tangent](#executing-rts-tangent)
+argument for the two sections. The updater calls [software division](#executing-software-division)
+seven times and the tangent calls it once more. No helper results are
+supplied. Separate stock schedules share registers and RAM across synthetic
+return edges for the update and math calls. Both restores run separately
+after five idle cycles. Decoding reaches the neighboring initializer and
+TX EQ but executes neither.
+
+The [Python oracle](../tools/dsp_rx_low_cut_model.py) and [standalone Node model](../tools/dsp/rx-low-cut.ts)
+check helper operands and returns, ordered caller and section accesses,
+guards and saved state. The [offline tests](../tests/dsp/rx-low-cut.test.ts)
+use synthetic tangent terms. These calls don't run UART dispatch, the
+surrounding AF chain or continuous audio, or establish menu limits,
+timing, physical filter response or hardware behavior.
 
 ### Executing the shared FIR steps
 
