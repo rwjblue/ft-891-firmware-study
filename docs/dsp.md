@@ -1176,6 +1176,71 @@ Checks cover links, operands, returns, the stack pointer, guards and
 ordered memory accesses. This does not establish uninterrupted pipeline
 timing, later APF setup, sample processing or hardware behavior.
 
+### Executing RTS tangent
+
+**`0x118141e0` is a shared return tail on the tested paths, not a delay
+call.** The DSP `02-05` [packet probe](../tests/ghidra/C674xProbe.java)
+starts at `c6xabi_tanf` (`0x11813fe0`) with an angle in A4. All 160 calls
+reach `0x118141e0` once with the result already in A4 and the original
+link in B3. B15 is still eight bytes below entry. A10 has its incoming
+value but A11 still holds the argument. The last two stack loads read the
+saved B13:B12 pair and A11. The probe checks the original return PC,
+restored stack and preserved registers (`cpu`). The return schedules
+cover only `0x118141e0`–`0x118141e7` of the separate static row. The map
+names this site `c6xabi_tanf_return_tail`. No trial enters it independently.
+
+**The fold uses a rounded addition.** For the signed input `x`, form
+`x × (2/π)`, add a half with the sign of the product and truncate to an
+integer `n`. Round the scale constant and each arithmetic operation here
+and below to binary32. One float below rounded π/4, the product is one
+float below 0.5, but adding 0.5 rounds to 1. Two floats below π/4, the
+fold is zero. The negative controls mirror this change.
+
+The linked [truncation and split](#executing-rts-rounding-and-truncation)
+operate on **the original signed angle**, not the scaled product.
+`c6xabi_modff` stores the whole part and returns the fraction to
+`0x118173cc`. `c6xabi_truncf` returns the whole part to `0x1181404c`. With
+`H = 1.5703125` and `L = f32(π/2 − H)`, the raw residue is
+`((whole − n × H) + fraction) − n × L`. The polynomial argument `r` clips
+that residue to ±`f32(π/4)` **without changing the fold**. At rounded
+`k × π/4` for `k = 35, 65, 127, 233`, the positive controls overshoot the
+lower limit by 4 and 3 float steps or the upper limit by 9 and 2 steps,
+respectively. Neither adjacent float clips in those four triples. Both
+signs and both seeds together give 16 clipped calls.
+
+**The two division paths.** The probe loads checked `.cinit` records.
+Tangent reads `b, c` together at `0x11833408`, then `a` at `0x11833400`.
+With `z = r × r`, form `P = r + r × (a × z)` and
+`Q = (0.5 + z × (c + b × z)) + 0.5`. Replacing the two half additions
+with a single addition of 1 can change Q by a float step.
+
+| Fold | Calls | [Software division](#executing-software-division) A4 / B4 | Return link and result |
+| --- | ---: | --- | --- |
+| Even | 84 | P / Q | `0x118141cc`, keep the quotient. Both input zeros give +0. |
+| Odd | 76 | Q / P | `0x11814184`, negate the quotient. The sign changes across the tested neighbors of π/2 and 3π/2. |
+
+For each nonzero control the divider reads one seed byte from the table
+at `0x11833440`. All eight indices occur. Neither zero needs a seed. No
+helper result is supplied. The schedules resume at checked
+links on the same registers and RAM, with the divider's two idle advances
+at store-tail splits. The [Python oracle](../tools/dsp_rts_tangent_model.py)
+checks exact operands, integer-ratio rounding, ordered accesses, results,
+stack guards and unchanged `errno`. A separate identity check requires
+`atan(result)` to differ from `atan(tan(x))` by less than `2⁻¹⁹` radians.
+This is not a tolerance on the returned word. The
+[standalone Node model](../tools/dsp/rts-tangent.ts) also checks the full
+report. Its [offline controls](../tests/dsp/rts-tangent.test.ts) use a
+synthetic rational approximation and reciprocal seeds.
+
+These trials cover 40 magnitudes with both signs and two register and
+stack seeds. Nonzero controls range from `2⁻¹⁶` to `4096.5` radians.
+They are not a sweep or an accuracy guarantee. The check excludes
+other inputs, including subnormals, large arguments, infinities and NaNs.
+It does not test other floating-point modes, uninterrupted pipeline
+timing, callers or hardware.
+The [APF check](#executing-cw-apf-reset-and-control) still supplies its
+own tangent results.
+
 ### Executing notch initialization and IF bank selection
 
 The three notch resets leave different starting values. The

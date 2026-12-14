@@ -212,8 +212,11 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[39]).resolveSibling("apf-sample"), apfSamples(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var softDivision = new ByteArrayOutputStream();
-            executeSoftDivision(softDivision);
+            var division = compileSoftDivision();
+            executeSoftDivision(division, softDivision);
             Files.write(Path.of(args[40]), softDivision.toByteArray());
+            Files.write(Path.of(args[40]).resolveSibling("rts-tangent"), rtsTangent(division),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         }
 
         if (groups.contains("io")) {
@@ -3662,10 +3665,11 @@ public class C674xProbe extends GhidraScript {
 
         Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
 
-        void boundary(int pc) {
+        void boundary(int pc, String... extra) {
             for (int i = 0; i < 4; i++) events.write(pc >>> (8 * i));
             events.write(0);
             for (String name : List.of("B3", "B15", "A4")) events.writeBytes(ram.inspectConcrete(reg(name), 4));
+            for (String name : extra) events.writeBytes(ram.inspectConcrete(reg(name), 4));
             if (pc == MODFF) {
                 events.writeBytes(ram.inspectConcrete(reg("B4"), 4));
                 // Inspect the previous destination without adding a CPU load.
@@ -3932,8 +3936,8 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private void executeSoftDivision(ByteArrayOutputStream result) throws Exception {
-        var runs = compileSoftDivision();
+    private void executeSoftDivision(Map<Integer, C6000PipelineCompiler.Result> runs,
+            ByteArrayOutputStream result) throws Exception {
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             for (int a : new int[]{0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x807fffff, 0x00800000,
                     0x80800000, 0x3f800000, 0xbf800000, 0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000,
@@ -3968,8 +3972,114 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
+    private static final int TAN = 0x11813fe0, TAN_RESUME = 0x1181404c;
+    private static final int TAN_REDUCED = 0x118140f0, TAN_CLAMPED = 0x11814108;
+    private static final int TAN_ODD = 0x11814184, TAN_EVEN = 0x118141cc, TAN_TAIL = 0x118141e0;
+
+    private byte[] rtsTangent(Map<Integer, C6000PipelineCompiler.Result> division) throws Exception {
+        // Keep the signed truncation and split in the first schedule. The other
+        // rounding path is reachable in the graph but outside these controls.
+        var first = new AddressSet(toAddr(TAN), toAddr(TAN_RESUME - 1));
+        first.add(toAddr(0x11814070), toAddr(0x11814073));
+        first.add(toAddr(MODFF), toAddr(0x11816fd7));
+        first.add(toAddr(ROUNDF), toAddr(0x11816ef3));
+        first.add(toAddr(TRUNCF), toAddr(0x118173db));
+        // Enter the actual divider in this window, including both classifiers.
+        var second = new AddressSet(toAddr(TAN_RESUME), toAddr(0x1181406f));
+        second.add(toAddr(0x11814098), toAddr(TAN_ODD - 1));
+        second.add(toAddr(0x118141a0), toAddr(TAN_EVEN - 1));
+        second.add(toAddr(TAN_TAIL), toAddr(TAN_TAIL + 7));
+        second.add(division.get(DIVF).covered());
+        var odd = new AddressSet(toAddr(TAN_ODD), toAddr(0x1181419f));
+        odd.add(toAddr(0x118141da), toAddr(TAN_TAIL + 7));
+        var runs = Map.of(TAN, compileRoutine(TAN, first), TAN_RESUME, compileLeaf(TAN_RESUME, second),
+            DIV_PREPARE, division.get(DIV_PREPARE), DIV_REFINE, division.get(DIV_REFINE),
+            DIV_ROUND, division.get(DIV_ROUND), DIV_FINISH, division.get(DIV_FINISH),
+            TAN_ODD, compileRoutine(TAN_ODD, odd), TAN_EVEN, compileRoutine(TAN_EVEN, TAN_TAIL + 8, false));
+        var magnitudes = new ArrayList<Float>(List.of(0f, 0x1p-16f, .25f, .5f, 1.25f, 1.5f, 2.84375f,
+            8.8828125f, 4096.5f, Math.nextDown(Math.nextDown((float)(Math.PI / 4)))));
+        for (int k : new int[]{1, 2, 3, 4, 5, 6, 35, 65, 127, 233}) {
+            float center = (float)(k * Math.PI / 4);
+            magnitudes.addAll(List.of(Math.nextDown(center), center, Math.nextUp(center)));
+        }
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (float x : magnitudes) {
+                for (float angle : new float[]{x, -x}) tangentCall(runs, seed, angle, result);
+            }
+        }
+        return result.toByteArray();
+    }
+
+    private void tangentCall(Map<Integer, C6000PipelineCompiler.Result> runs, int seed, float angle,
+            ByteArrayOutputStream result) throws Exception {
+        var ram = initialState(seed, new AddressSet());
+        var cpu = new RoundingTrial(ram);
+        initAudioFloat(ram);
+        loadCoefficients(ram, 0x11833400, 4, 0x1181a8a0);
+        loadCoefficients(ram, 0x11833408, 8, 0x1181a8b0);
+        loadCoefficients(ram, 0x11833440, 8, 0x1181a9c0);
+        if (result.size() == 0) {
+            result.writeBytes(ram.inspectConcrete(toAddr(0x11833400), 4));
+            result.writeBytes(ram.inspectConcrete(toAddr(0x11833408), 8));
+            result.writeBytes(ram.inspectConcrete(toAddr(0x11833440), 8));
+        }
+        int sp = seed == 0 ? SP : SP - 256;
+        int tag = 0;
+        for (String name : List.of("A10", "A11", "A12", "A13", "A14", "A15", "B10", "B11", "B12", "B13")) {
+            ram.setInt(cpu.reg(name), seed ^ ++tag);
+        }
+        ram.setInt(cpu.reg("B15"), sp);
+        ram.setInt(cpu.reg("A4"), Float.floatToRawIntBits(angle));
+        for (int a = sp - 124; a <= sp + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+        for (int a = ERRNO - 4; a <= ERRNO + 4; a += 4) ram.setInt(toAddr(a), seed ^ a);
+        var before = savedRegisters(ram);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        int target = TAN;
+        // At most two through divider entry, eight divider continuations and one epilogue.
+        for (int window = 0; target != RETURN && window < 11; window++) {
+            var run = runs.get(target);
+            if (run == null) throw new IllegalStateException("Unknown RTS tangent continuation");
+            // The division links also label idle cycles before the divider enters.
+            if (target == TAN_EVEN || target == TAN_ODD) cpu.boundary(target);
+            var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+            boolean split = false;
+            for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                switch (pc) {
+                    case TAN, TAN_RESUME -> cpu.boundary(pc);
+                    case ROUNDF -> throw new IllegalStateException("Unexpected RTS tangent rounding call");
+                    case TRUNCF -> cpu.boundary(pc, "A12");
+                    case MODFF -> {
+                        split = true;
+                        cpu.boundary(pc);
+                    }
+                    case 0x118173cc -> { if (split) cpu.boundary(pc); }
+                    case TAN_REDUCED -> cpu.boundary(pc, "A5", "B4");
+                    case TAN_CLAMPED, DIVF -> cpu.boundary(pc, "B4");
+                    case TAN_TAIL -> cpu.boundary(pc, "A10", "A11");
+                }
+                cpu.step(frame, library);
+            }
+            target = ram.inspectInt(cpu.getLanguage().getProgramCounter().getAddress());
+            if (!frame.isBranch() || target != ram.inspectInt(cpu.reg("B3"))) {
+                throw new IllegalStateException("Bad RTS tangent link");
+            }
+        }
+        var after = savedRegisters(ram);
+        if (target != RETURN || !Arrays.equals(before, 10, 16, after, 10, 16) ||
+                !Arrays.equals(before, 42, 48, after, 42, 48)) {
+            throw new IllegalStateException("Bad RTS tangent return or clobbered register");
+        }
+        cpu.boundary(target);
+        cpu.events.writeTo(result);
+        result.writeBytes(ram.inspectConcrete(toAddr(sp - 124), 4));
+        result.writeBytes(ram.inspectConcrete(toAddr(sp + 4), 4));
+        result.writeBytes(ram.inspectConcrete(toAddr(ERRNO - 4), 12));
+    }
+
     private static final int APF_INIT = 0x118061a4, APF_UPDATE = 0x11805c60, APF_PROCESS = 0x11806570;
-    private static final int APF_RUN = 0x1180692c, APF_SAMPLE = 0x118062d4, TAN = 0x11813fe0, FIR = 0x11814b20;
+    private static final int APF_RUN = 0x1180692c, APF_SAMPLE = 0x118062d4, FIR = 0x11814b20;
     private static final int APF_CONTROL = 0x1182b0a0, APF_FILTER = 0x1182c4bc, APF_COMMAND = 0x118320de;
     private static final int APF_BLOCK = SP - 512;
 

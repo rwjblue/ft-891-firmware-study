@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, tangent, rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -43,6 +43,7 @@ from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
 from tools.dsp_rts_cosine_model import check_rts_cosine
 from tools.dsp_rts_rounding_model import check_rts_rounding
+from tools.dsp_rts_tangent_model import check_rts_tangent
 from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_fm_af_model import check_rx_fm_af
@@ -513,6 +514,7 @@ GROUP_OUTPUTS = {
         "apf",
         "apf-sample",
         "soft-division",
+        "rts-tangent",
     ),
     "io": (
         "codec",
@@ -679,6 +681,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         apf = work / "apf"
         apf_sample = work / "apf-sample"
         soft_division = work / "soft-division"
+        rts_tangent = work / "rts-tangent"
         settings = ghidraproject.settings_for("DSP", "02-05")
         headless = ghidraproject.headless()
         script_args = [
@@ -873,6 +876,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 apf,
                 apf_sample,
                 soft_division,
+                rts_tangent,
             )
         }
         all_group_names = {
@@ -933,6 +937,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_apf(apf.read_bytes())
             check_apf_sample(apf_sample.read_bytes(), tables)
             check_soft_division(soft_division.read_bytes(), tables)
+            check_rts_tangent(rts_tangent.read_bytes(), tables)
             check_notches(notches.read_bytes())
             check_nb(nb_setup.read_bytes(), decoded)
             check_nb_samples(nb_samples.read_bytes(), decoded, tables)
@@ -1224,6 +1229,10 @@ def main():
         print(
             "DSP 02-05 0x11810660/0x118170c0/0x11816b80: 78 software divisions, "
             "36 direct NaN checks and 20 direct high products match (2 seeds, split schedules)"
+        )
+        print(
+            "DSP 02-05 0x11813fe0/0x118141e0: 160 finite tangent calls and shared returns match "
+            "(linked truncation, split and software division, 2 seeds)"
         )
     if "tx" in selected:
         print(
