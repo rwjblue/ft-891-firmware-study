@@ -1,0 +1,13 @@
+# Stock DSP 02-05 TypeScript reports. Each key is both the exact checker name
+# and the output basename, written as a sibling of an existing positional
+# output by C674xProbe.java, in the matching probe group. No new Java args.
+# Use route = "check" for a new report and register the same name in
+# tools/dsp/registry.ts. Pin the exact byte length and checker counts here;
+# count keys must be in the order returned by the checker.
+# The legacy gain-math output is only shadowed with --check-ts-shadow.
+
+[gain-math]
+group = "tx"
+route = "shadow"
+bytes = 83456
+counts = {}
