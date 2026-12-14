@@ -1495,8 +1495,9 @@ word for word. Each step saves and reloads B3 at the incoming stack pointer;
 B15 is eight bytes lower at the math call. The fast targets make no data
 accesses. The probe checks ordered accesses and guards around the stack
 slot and synthetic phase word. These bounded controls do not exercise
-nonfinite or very large phases, `c6xabi_sinf` or [APF sine](#executing-one-cw-apf-sample),
-oscillator callers or radio hardware.
+nonfinite or very large phases, the [RTS cosine](#executing-the-rts-cosine)
+or [APF sine](#executing-one-cw-apf-sample), oscillator callers or radio
+hardware.
 
 ### Executing TX modulator dispatch
 
@@ -2011,13 +2012,15 @@ claims about values MAIN sends.
   trials include both ends of the 81-float table, not out-of-range lookup.
 
 **Bounded coefficient setup.** `0x11810f60` runs with two division results
-and one sine result supplied. The [probe](../tests/ghidra/C674xProbe.java)
+and one cosine result supplied. The [probe](../tests/ghidra/C674xProbe.java)
 checks targets, links and binary32 operands **before** each return. The
 first division takes `angle / (2 × width × min(1, gain))`, where `angle`
 is frequency times 2π times 1/12000. The second takes `(1 − r) / (1 + r)`
-for the first supplied result `r`. Sine takes `angle`. Distinct results
-across seeds test the writes at `+40` and `+56` without validating the
-math helpers or predicting a filter response.
+for the first supplied result `r`. The call to `0x11813960` takes `angle`.
+The [isolated cosine check](#executing-the-rts-cosine) identifies this
+helper but does not change the EQ trial: distinct supplied results across
+seeds test the writes at `+40` and `+56` without executing the math
+helpers or predicting a filter response.
 
 **Four samples in place.** The caller reads gates in band order, running
 [the stock biquad](#executing-the-four-sample-tx-passband-cascade) on
@@ -3096,7 +3099,7 @@ is a separate use of the same table.
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
 - **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_clear_channel_events`, `edma3_enable_channel_event`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
-- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_sinf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `c6xabi_frexp_d`, `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
+- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `c6xabi_frexp_d`, `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
 
 ### Executing the memory helpers
 
@@ -3237,6 +3240,56 @@ checks](../tests/dsp/rts-rounding.test.ts) cover the immediate neighbors
 of half ties and both signs of the largest finite float. These trials
 start at the three entries, not their callers. They do not cover
 infinities, NaNs, other floating-point modes or hardware.
+
+### Executing the RTS cosine
+
+**`0x11813960` behaves like cosine, not sine.** In the DSP `02-05`
+[packet probe](../tests/ghidra/C674xProbe.java) (`cpu`), both signed
+zeros give +1 without reading the polynomial table. Both signs of the
+binary32 value nearest π/2 give +0. The immediately smaller magnitude
+gives a positive sample and the immediately larger one a negative sample.
+The former sine label was a static inference. The [APF sine](#executing-one-cw-apf-sample)
+at `0x11813dc0` is a different routine. `c6xabi_cosf` is a behavioral
+name, not proof of a particular library build.
+
+The 128 direct A4 calls use 32 finite magnitudes, both signs and two
+register seeds. They include all four quadrants, the two neighbors of
+six quarter-turn multiples and a multi-turn input of 4096.5 radians.
+Every sign pair returns identical words. Every sample differs from host
+cosine by less than 2⁻²³, but only 68 match host cosine rounded to
+binary32 exactly. The [stock oracle](../tools/dsp_rts_cosine_model.py)
+requires an exact packet match before checking that independent bound.
+
+**Two reductions.** Let `x` be the magnitude and `f` round to binary32.
+For nonzero trials the shifted half-turn count is
+`q = f(f(x + f(π/2)) × f(1/π))`.
+
+- For `0 < x < f(π)`, the signed polynomial argument is `f(f(π/2) − x)`.
+  The predecessor of `f(π)` and `f(π)` itself both give `q = 1.5`, but
+  only the latter takes the longer path.
+- The 84 calls at or above `f(π)` use the nearest integer `n` to `q`.
+  At `f(2π)` the tie 2.5 gives 3, not 2 as in nearest-even rounding.
+  The [truncation wrapper and splitter](#executing-rts-rounding-and-truncation)
+  run on **`x`**, not `q`. No call to `c6xabi_roundf` occurs in these
+  trials. Subtract `(n − 0.5) × 3.140625` from the integral part, add
+  the fractional part, then subtract `(n − 0.5) × f(π − 3.140625)`.
+  Round each operation to binary32 and negate for odd `n`.
+
+For signed argument `r`, the model evaluates four coefficients from
+`0x118333e0` in Horner order on `z = f(r × r)`. It rounds each product
+and sum separately, returning `f(r + f(r × f(z × polynomial)))`.
+The probe runs truncation and its nested split in the entry schedule,
+then resumes at the actual return `0x11813a04` on the same state. It
+supplies no math result. Checks include both helper links, the integral
+store and reload, the reduced argument, ordered table reads, restored
+registers, stack guards and unchanged `errno`. The standalone
+[Node checker](../tools/dsp/rts-cosine.ts) accepts only the fingerprinted
+private coefficient record or a distinct [synthetic polynomial](../tests/dsp/rts-cosine.test.ts).
+
+These are isolated inputs, not a general error bound. They do not cover
+very large arguments, subnormals, nonfinite inputs, other floating-point
+modes, the [fast NCO cosine](#executing-the-shared-nco-steps-and-fast-trigonometry),
+linked EQ, notch or contour calculations, filter response or hardware.
 
 ## Near-data `.bss` layout (`ram-bss.tsv`, `0x11835d28`–`0x11835edf`)
 

@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -40,6 +40,7 @@ from tools.dsp_nb_samples_model import check_nb_samples
 from tools.dsp_nco_model import check_nco_math
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
+from tools.dsp_rts_cosine_model import check_rts_cosine
 from tools.dsp_rts_rounding_model import check_rts_rounding
 from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_demod_model import check_rx_demod_setup
@@ -484,6 +485,7 @@ GROUP_OUTPUTS = {
         "startup-interrupts",
         "istp-vectors",
         "rts-rounding",
+        "rts-cosine",
         "timers",
         "meters",
         "spi",
@@ -614,6 +616,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         startup_interrupts = work / "startup-interrupts"
         istp_vectors = work / "istp-vectors"
         rts_rounding = work / "rts-rounding"
+        rts_cosine = work / "rts-cosine"
         rx_frames = work / "rx-frames"
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
@@ -804,6 +807,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 startup_interrupts,
                 istp_vectors,
                 rts_rounding,
+                rts_cosine,
                 rx_frames,
                 rx_demod_setup,
                 rx_am,
@@ -873,7 +877,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             raise RuntimeError("Ghidra did not complete the isolated DSP schedule")
 
         selected = set(selected_groups)
-        tables = coefficient_tables(decoded) if selected & {"rx", "io", "tx"} else None
+        tables = coefficient_tables(decoded)
         curve = cosine_table(decoded) if selected & {"core", "tx"} else None
         enabled = None
 
@@ -896,6 +900,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_startup_interrupts(startup_interrupts.read_bytes())
             check_istp_vectors(istp_vectors.read_bytes())
             check_rts_rounding(rts_rounding.read_bytes())
+            check_rts_cosine(rts_cosine.read_bytes(), tables)
             check_timers(timers.read_bytes())
             check_meters(meters.read_bytes())
             check_spi(spi.read_bytes(), full=full_spi)
@@ -1009,6 +1014,10 @@ def main():
         print(
             "DSP 02-05 0x11816f80/0x11816e80/0x118173c0: 120 direct splits and 240 linked "
             "rounding and truncation calls match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11813960: 128 finite cosine calls, including 84 linked "
+            "truncations and splits, match (2 seeds)"
         )
     if "rx" in selected:
         print(
@@ -1155,7 +1164,7 @@ def main():
         )
         print(
             "DSP 02-05 0x118111c4/0x118110b0/0x11810f60/0x118112c4: TX EQ reset, cache, "
-            "coefficients and in-place sections match (2 seeds, supplied division and sine)"
+            "coefficients and in-place sections match (2 seeds, supplied division and cosine)"
         )
         print(
             "DSP 02-05 0x118147e0/0x118148b0/0x11815ef4/0x11815dc0: 120 NCO steps, "
