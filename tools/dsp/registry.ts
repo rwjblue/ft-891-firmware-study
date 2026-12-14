@@ -2,6 +2,7 @@ import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
 import { checkNcoMath } from "./nco-math.ts";
 import { checkRtsRounding } from "./rts-rounding.ts";
+import { checkTxCw } from "./tx-cw.ts";
 
 type Checker = (bytes: Buffer) => void | Record<string, number>;
 
@@ -11,4 +12,5 @@ export const registrations: Readonly<Record<string, Checker>> = {
   "istp-vectors": checkIstpVectors,
   "nco-math": checkNcoMath,
   "rts-rounding": checkRtsRounding,
+  "tx-cw": checkTxCw,
 };

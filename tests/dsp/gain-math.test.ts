@@ -9,6 +9,7 @@ import {
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
+import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
 
 // DSP 02-05 model assumptions: only these inputs differ from nearest by one ULP.
 const corrections = new Map([
@@ -203,8 +204,9 @@ const gain = { source: "gain-math", bytes: 83456, data: Buffer.concat([...gainTr
 const istp = { source: "istp-vectors", bytes: 2496, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) };
 const nco = { source: "nco-math", bytes: 30708, data: Buffer.concat([...ncoTrials()]) };
 const rounding = { source: "rts-rounding", bytes: 57720, data: Buffer.concat([...roundingTrials()]) };
+const cw = { source: "tx-cw", bytes: 138276, data: Buffer.concat([...txCwTrials()]) };
 // Pin the wire order independently of the checker registry.
-const reports = [gain, istp, nco, rounding];
+const reports = [gain, istp, nco, rounding, cw];
 type Report = (typeof reports)[number];
 const selections = Array.from({ length: 2 ** reports.length - 1 }, (_, i) =>
   reports.filter((_, slot) => (i + 1) & (1 << slot)));

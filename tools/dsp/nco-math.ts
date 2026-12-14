@@ -91,28 +91,33 @@ function mathCall(events: Buffer[], path: Path, angle: number, link: number, sp:
   return sample;
 }
 
+export function ncoStepEvents(
+  events: Buffer[], path: Path, addr: number, phase: number, step: number, link: number, sp: number,
+): [phase: number, sample: number] {
+  events.push(boundary(paths[path].step, link, sp, addr, bits(step)), access(STORE | sp, link));
+  const stores = phaseStores(phase, step);
+  let sample = 0;
+  if (stores.length) {
+    events.push(access(addr, bits(phase)));
+    for (const write of stores) {
+      phase = write;
+      events.push(access(STORE | addr, bits(phase)));
+    }
+    sample = mathCall(events, path, phase, paths[path].link, sp - 8);
+  }
+  events.push(access(sp, link), boundary(link, link, sp, bits(sample)));
+  return [phase, sample];
+}
+
 export function* ncoSequence(
   seed: number, path: Path, sequence: readonly [number, ...number[]],
 ): Generator<Buffer> {
   const addr = seed ? WORK + 0x600 : WORK;
   let [phase, ...steps] = sequence;
   for (const step of steps) {
-    const events = [
-      boundary(paths[path].step, RETURN, STACK, addr, bits(step)),
-      access(STORE | STACK, RETURN),
-    ];
-    const stores = phaseStores(phase, step);
-    let sample = 0;
-    if (stores.length) {
-      events.push(access(addr, bits(phase)));
-      for (const write of stores) {
-        phase = write;
-        events.push(access(STORE | addr, bits(phase)));
-      }
-      sample = mathCall(events, path, phase, paths[path].link, STACK - 8);
-    }
+    const events: Buffer[] = [];
+    [phase] = ncoStepEvents(events, path, addr, phase, step, RETURN, STACK);
     events.push(
-      access(STACK, RETURN), boundary(RETURN, RETURN, STACK, bits(sample)),
       words(seed ^ (addr - 4), bits(phase), seed ^ (addr + 4)),
       words(seed ^ (STACK - 8), seed ^ (STACK - 4), RETURN, seed ^ (STACK + 4)),
     );
