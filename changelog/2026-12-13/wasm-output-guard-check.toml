@@ -1,0 +1,3 @@
+section = "Fixed"
+summary = "The Node.js WASM output guard test now catches early exits and checks symlink escapes with the MAIN output filename as well as a generic filename."
+mods = []

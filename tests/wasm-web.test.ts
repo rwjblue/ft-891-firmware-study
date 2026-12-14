@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { crc32 } from "node:zlib";
 import { buildChangelogIndex } from "../tools/build-changelog-index.ts";
@@ -29,25 +30,17 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   }
 });
 
-test("verify_stock_wasm output rejects dotdot prefixes, dangling links and symlink/.. escapes", async t => {
-  const { assertSafeOutDir, writeDecodedBinarySafe } = await import(new URL("../sim/tests/verify_stock_wasm.mjs", import.meta.url).href);
-  // Even a regression can only write to the synthetic checkout.
-  const dir = realpathSync(temporaryRoot(t));
-  const checkout = join(dir, "checkout");
-  const out = join(dir, "out");
-  mkdirSync(join(checkout, "sim"), { recursive: true });
-  mkdirSync(out);
-  symlinkSync(checkout, join(dir, "repo-link"));
-  symlinkSync(join(checkout, "missing"), join(dir, "dangling"));
-  symlinkSync(join(checkout, "sim"), join(out, "bridge"));
-  symlinkSync(`${out}/bridge/../leaked.bin`, join(out, "result.bin"));
-  for (const path of [checkout, join(checkout, "..decoded"), join(dir, "repo-link/sub"), join(dir, "dangling/leaf")]) {
-    assert.throws(() => assertSafeOutDir(path, checkout), /Refusing/);
+test("verify_stock_wasm output rejects dotdot prefixes, dangling links and symlink/.. escapes", t => {
+  // Even a broken guard must not write inside a real checkout.
+  for (let dir = realpathSync(tmpdir()); dir !== dirname(dir); dir = dirname(dir)) {
+    assert(!existsSync(join(dir, ".git")) && !existsSync(join(dir, ".jj")), "Use a temporary directory outside checkouts");
   }
-  assert.throws(() => writeDecodedBinarySafe(out, "result.bin", Uint8Array.of(1), checkout), /Refusing/);
-  assert(!existsSync(join(checkout, "leaked.bin")));
-  const safe = join(dir, "decoded");
-  assert.equal(assertSafeOutDir(safe, checkout), safe);
+  const dir = realpathSync(temporaryRoot(t));
+  const helper = join(import.meta.dirname, "wasm-output-guard.ts");
+  const stdout = execFileSync(process.execPath, [helper, dir], { cwd: dir, encoding: "utf8" });
+  // A premature process.exit(0) must not count as a completed test.
+  assert.equal(stdout.trim(), "out-dir guard ok");
+  assert(!existsSync(join(dir, "checkout/leaked.bin")));
 });
 
 test("emitted test_wasm.mjs receives the seven mixed Decoder entries via --changelog-stdin", t => {
