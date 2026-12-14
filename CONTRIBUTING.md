@@ -52,7 +52,7 @@ mise exec -- node tests/website-tests.ts
 mise exec -- node tests/compare-site-inputs.ts
 ```
 
-`test-site` type-checks the site, tests staging and builds `site/.check` before the root type check and [website tests](tests/website-tests.ts). The last command checks all five module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. The comparison uses independent JavaScript and Markdown parsers. The full `test-node` suite still needs Python for the study and public file comparisons.
+`test-site` type-checks the site, tests staging and builds `site/.check` before the root type check and [website tests](tests/website-tests.ts). The last command checks all five module graphs and three guide articles against the inputs to Astro and the emitted output. Run it before another build replaces the staging files. The comparison uses independent JavaScript and Markdown parsers. The full `test-node` suite still needs Python to compare study command results.
 
 ## Mise tasks and environments
 
@@ -143,7 +143,7 @@ Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --
 
 ## Keeping the docs in sync
 
-- `mise run check` validates [documented mise commands](tests/docs-commands.test.ts) and runs [offline docs tests](tests/test_docs.py) for relative Markdown links, heading anchors and the [live evidence table](docs/status.md#evidence-breakdown-across-checked-in-map-rows). Use `mise run study progress` to get the counts. A snapshot is not a live count.
+- `mise run check` validates [documented mise commands](tests/docs-commands.test.ts) and checks relative Markdown links and heading anchors in [Node.js](tests/docs-links.test.ts) and [Python](tests/test_docs.py). The [study progress test](tests/study-progress.test.ts) compares the [evidence table](docs/status.md#evidence-breakdown-across-checked-in-map-rows) with the live maps. Use `mise run study progress` to get the counts. A snapshot is not a live count.
 - When changing the web catalog, follow the [build code registry](docs/build-version-spec.md#4-append-only-bitindex-registry). The Node tests compare its rows to `catalog.js`. To check bundled patch bytes, run `mise run sync-web-patches --check` with the [patch checkout](https://github.com/rwjblue/ft-891-patches) alongside this one and its H8 tools installed. Rebuild without `--check` only for an intentional refresh. [Refresh the patch notes pin with that bundle](docs/build-version-spec.md#publishing-patch-notes-with-a-bundle), not for ordinary notes.
 - The separate [simulator acceptance job](.github/workflows/check.yml) uses a private ZIP when its read-only token is available. It skips without that secret, including on external fork PRs. This is not part of `mise run check`.
 

@@ -2,11 +2,8 @@
 
 import re
 import unittest
-from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
-
-from ft891study import firmware_map
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,14 +32,3 @@ class DocumentationTests(unittest.TestCase):
                     self.assertTrue(target.exists(), "missing local link target")
                     if link.fragment and target.suffix == ".md":
                         self.assertIn(unquote(link.fragment), set(headings(target)))
-
-    def test_evidence_table_tracks_live_maps(self):
-        status = (ROOT / "docs/status.md").read_text().splitlines()
-        for board in firmware_map.load_all():
-            counts = Counter(row.evidence for row in board.rows)
-            label = f"**{board.board} {board.version}**"
-            values = [f"{counts[tag]:,}" for tag in firmware_map.EVIDENCE]
-            row = " | ".join([label, *values, f"{len(board.rows):,}"])
-            self.assertIn(
-                f"| {row} |", status, "Update docs/status.md from study progress"
-            )
