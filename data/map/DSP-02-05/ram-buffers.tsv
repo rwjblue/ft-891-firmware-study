@@ -18,14 +18,14 @@ address	size	kind	name	evidence	source	note
 0x118264a0	3072	ram	dsp_if_rx_stage_buf	cpu	tools/check_dsp_execution.py	Two 1536-byte RX staging buffers at 0x118264a0 and 0x11826aa0. INT5 checked at all twelve 128-byte block offsets in each supplied bank.
 0x118270a0	3072	ram	dsp_af_work_stage_buf	cpu	tools/check_dsp_execution.py	SSB receive work buffers: 384 direct products at 0x118270a0 and 384 outputs of the fourth section at 0x118276a0.
 0x11827ca0	3072	ram	dsp_if_tx_stage_buf	cpu	tools/check_dsp_execution.py	Two 1536-byte staging banks. INT5 normally reads 32 floats per block for the first McASP0 transmit slot. A scope sample can replace this input.
-0x118288a0	8192	ram	dsp_fft_work_buf	stock-binary	docs/dsp.md	2048-float shared radix-2 FFT buffer cleared by dsp_fft_buf_clear and used by dsp_ctcss_detect and dsp_cw_zerobeat_fft_run.
+0x118288a0	8192	ram	dsp_fft_work_buf	cpu	tools/check_dsp_execution.py	On tested CTCSS ring wraps the tap writes 1024 doublewords here, oldest sample first with each upper word zero. No detector execution.
 0x1182a8a0	2048	ram	dsp_af_delay_ring_buf	cpu	tools/check_dsp_execution.py	512-float AF delay ring. dsp_af_delay_ring_reset clears it in 256 doubleword stores.
 0x1182b0a0	112	ram	dsp_apf_control_state	cpu	tools/check_dsp_execution.py	Cache at +0, float at +4, history clear at +44..+107 and gate at +108. Init resets the gate and seeds the cache, not the entire block.
 0x1182c4bc	2848	ram	dsp_apf_filter_state	cpu	tools/check_dsp_execution.py	Init clears 2848 bytes, sets seven FIR descriptors and clears +2844/+2846 again. Runner uses a second cache at +0 and stores the tested selectors at +2846.
 0x1182dba2	1994	ram	dsp_rx_if_filter_state_buf	cpu	tools/check_dsp_execution.py	The 1994 bytes after the active mode and ten width halfwords stay zero after RX IF initialization.
 0x1182e370	384	ram	dsp_rx_if_filter_stage_table	stock-binary	docs/dsp.md	384-byte active RX IF filter stage/history array updated by dsp_rx_if_filter_mode_change, ssb_build, and fm_width.
-0x1182e540	56	ram	dsp_ctcss_state	stock-binary	docs/dsp.md	CTCSS 4-section biquad history (0x1182e540..0x1182e55f) and tone detector state (0x1182e560..0x1182e577).
-0x1182e578	4096	ram	dsp_ctcss_sample_buf	stock-binary	docs/dsp.md	1024-float CTCSS sample accumulation buffer zeroed in dsp_ctcss_init and filled by dsp_ctcss_tap_run.
+0x1182e540	56	ram	dsp_ctcss_state	cpu	tools/check_dsp_execution.py	Four CTCSS history pairs, then halfwords at +34 (phase), +36 (next ring slot), +38 (tone cache) and +40 (detector gate).
+0x1182e578	4096	ram	dsp_ctcss_sample_buf	cpu	tools/check_dsp_execution.py	CTCSS ring of 1024 floats. The tap appends nine or ten filtered samples per tested 48-word block. The wrap copy starts at the final next-write index.
 0x1182f578	96	ram	dsp_dnr_state	stock-binary	docs/dsp.md	96-byte Digital Noise Reduction (DNR) biquad history and parameter state zeroed in dsp_dnr_init.
 0x1182f5d8	1024	ram	dsp_dnr_frame_buf	stock-binary	docs/dsp.md	256-float DNR time-domain frame buffer (0x1182f5d8..0x1182f9d7).
 0x1182f9d8	512	ram	dsp_dnr_noise_est_buf	stock-binary	docs/dsp.md	128-float DNR noise-floor spectrum estimate buffer zeroed in dsp_dnr_init.
@@ -61,7 +61,7 @@ address	size	kind	name	evidence	source	note
 0x11832330	256	ram	dsp_tx_baseband_ring_buf	cpu	tools/check_dsp_execution.py	64-float TX baseband ring. Baseband init clears all 256 bytes in groups of four doublewords in order 1, 2, 0, 3.
 0x11832430	232	ram	dsp_manual_notch_bank0	cpu	tools/check_dsp_execution.py	IF notch bank 0. Both banks cleared in init. Update window caches shift, command, scaled frequency and mode in the newly selected bank.
 0x11832518	232	ram	dsp_manual_notch_bank1	cpu	tools/check_dsp_execution.py	IF notch bank 1. Update window chooses this bank when the incoming selector is 0.
-0x11832600	208	ram	dsp_rx_demod_fm_state_buf	cpu	tools/check_dsp_execution.py	FM init clears all 208 bytes in 26 doubleword stores, including the last at 0x118326c8. The following coefficients are untouched.
+0x11832600	208	ram	dsp_rx_demod_fm_state_buf	cpu	tools/check_dsp_execution.py	FM init clears all 208 bytes in 26 doubleword stores. AF uses history pairs from +144 through +200, skipping +176 in both tested routes.
 0x118329d0	2	ram	dsp_scope_state_hdr	cpu	tools/check_dsp_execution.py	First halfword of the 104 bytes cleared by scope init. The preceding 40 coefficient bytes stay intact.
 0x118329d4	100	ram	dsp_scope_filter_state	cpu	tools/check_dsp_execution.py	Final 100 bytes of the scope clear, including output sample 0x11832a26. The following 108 coefficient bytes stay intact.
 0x11832a26	2	ram	dsp_scope_output_sample	cpu	tools/check_dsp_execution.py	Scope init clears this halfword. With scope active the sample helper copies it; with GP0[9] high INT5 sign-extends, shifts by eight and repeats it in the first slot.

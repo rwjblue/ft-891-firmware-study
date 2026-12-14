@@ -1,4 +1,4 @@
-"""Check isolated C674x startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup, AM envelopes and SSB quadrature, TX processor and compression, EQ, gain math and software division.
+"""Check isolated C674x startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -32,6 +32,7 @@ from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
 from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_demod_model import check_rx_demod_setup
+from tools.dsp_rx_fm_af_model import check_rx_fm_af
 from tools.dsp_rx_fm_model import check_rx_fm
 from tools.dsp_rx_frame_model import check_rx_frames
 from tools.dsp_rx_reset_model import check_rx_resets
@@ -479,6 +480,7 @@ GROUP_OUTPUTS = {
         "rx-am-envelope",
         "rx-ssb-quadrature",
         "rx-fm-phase",
+        "rx-fm-af",
         "rx-resets",
         "notches",
         "agc",
@@ -589,6 +591,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         rx_am = work / "rx-am-envelope"
         rx_ssb = work / "rx-ssb-quadrature"
         rx_fm = work / "rx-fm-phase"
+        rx_fm_af = work / "rx-fm-af"
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -765,6 +768,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 rx_am,
                 rx_ssb,
                 rx_fm,
+                rx_fm_af,
                 timers,
                 meters,
                 spi,
@@ -848,6 +852,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_rx_demod_setup(rx_demod_setup.read_bytes())
             check_rx_am(rx_am.read_bytes())
             check_rx_fm(rx_fm.read_bytes())
+            check_rx_fm_af(rx_fm_af.read_bytes(), tables)
             check_rx_ssb(rx_ssb.read_bytes(), tables)
             check_rx_resets(rx_resets.read_bytes())
             check_apf(apf.read_bytes())
@@ -953,6 +958,10 @@ def main():
         print(
             "DSP 02-05 0x11814620/0x11810488: 120 isolated and 68 linked phase calls match "
             "(24 four-pair FM windows, supplied I/Q, 2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x11810510/0x1180ffa0: 11 FM AF blocks, 87 linked 48-word sections, "
+            "9 returns and 2 CTCSS detector entries match (no detector execution)"
         )
     if "core" in selected:
         print(
