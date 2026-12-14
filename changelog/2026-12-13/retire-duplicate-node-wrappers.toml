@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "The Node.js suite checks superseded mod choices and version reports without repeating those tests in Python."
+mods = []
