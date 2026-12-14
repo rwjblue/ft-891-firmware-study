@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -157,5 +158,77 @@ test("checkGainMath rejects changes to accesses, arguments, results, guards and 
       bad[start + offset] ^= 1;
       assert.throws(() => checkGainMath(bad), { message: `unexpected DSP gain math trial ${trial}` });
     }
+  }
+});
+
+const checkerDir = new URL("../../tools/dsp/", import.meta.url);
+const checkerArgs = [
+  "--experimental-strip-types", "--permission", "--allow-fs-read=.", "--disable-sigusr1", "main.ts",
+];
+const rejected = { status: 1, stdout: "", stderr: "" };
+
+function runChecker(input: Buffer, { cwd = checkerDir, args = checkerArgs, keepOpen = false } = {}) {
+  return new Promise<{ status: number; stdout: string; stderr: string }>((resolve, reject) => {
+    const child = execFile(process.execPath, args, {
+      cwd, env: {}, timeout: 5000, maxBuffer: 2048,
+    }, (error, stdout, stderr) => {
+      if (error && error.code !== 1) reject(error);
+      else resolve({ status: error ? 1 : 0, stdout, stderr });
+    });
+    assert.ok(child.stdin);
+    child.stdin.on("error", reject);
+    if (keepOpen) child.stdin.write(input);
+    else child.stdin.end(input);
+  });
+}
+
+function lengthWord(length: number): Buffer {
+  const word = Buffer.alloc(4);
+  word.writeUInt32LE(length);
+  return word;
+}
+
+test("the restricted DSP checker returns one ordered response for 83,456 synthetic gain bytes", async () => {
+  const data = Buffer.concat([...gainTrials()]);
+  assert.equal(data.length, 83456);
+  const frame = Buffer.concat([lengthWord(data.length), data]);
+  assert.deepEqual(await runChecker(frame), {
+    status: 0,
+    stdout: '{"version":1,"registry":["gain-math"],"checked":[{"source":"gain-math","bytes":83456,"counts":{}}]}\n',
+    stderr: "",
+  });
+});
+
+test("the DSP checker rejects malformed frames and corrupt trials without output", async () => {
+  const data = Buffer.concat([...gainTrials()]);
+  const frame = Buffer.concat([lengthWord(data.length), data]);
+  const corrupt = Buffer.from(frame);
+  corrupt[corrupt.length - 1] ^= 1;
+  for (const [name, input] of [
+    ["missing header", Buffer.alloc(0)],
+    ["short header", frame.subarray(0, 3)],
+    ["no selection", lengthWord(0)],
+    ["short frame", frame.subarray(0, -1)],
+    ["complete frame with a short report", Buffer.concat([lengthWord(data.length - 1), data.subarray(0, -1)])],
+    ["trailing byte", Buffer.concat([frame, Buffer.of(0)])],
+    ["extra frame", Buffer.concat([frame, lengthWord(0)])],
+    ["corrupt final trial", corrupt],
+  ] as const) {
+    assert.deepEqual(await runChecker(input), rejected, name);
+  }
+});
+
+test("the DSP checker rejects oversized lengths and unexpected launches before EOF", async () => {
+  // Keep stdin open so a checker waiting for the declared payload would time out.
+  assert.deepEqual(await runChecker(lengthWord(1024 * 1024 + 1), { keepOpen: true }), rejected);
+  assert.deepEqual(await runChecker(Buffer.alloc(0), {
+    cwd: new URL("../", checkerDir), args: [...checkerArgs.slice(0, -1), "dsp/main.ts"], keepOpen: true,
+  }), rejected);
+  for (const args of [
+    ["main.ts"],
+    ["--allow-fs-read=..", ...checkerArgs],
+    [...checkerArgs, "unexpected"],
+  ]) {
+    assert.deepEqual(await runChecker(Buffer.alloc(0), { args, keepOpen: true }), rejected, args.join(" "));
   }
 });
