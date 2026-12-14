@@ -1,0 +1,3 @@
+section = "Added"
+summary = "The Node.js checks now run the simulator and patcher tests directly from sim/web and check that jj leaves the generated WASM untracked."
+mods = []
