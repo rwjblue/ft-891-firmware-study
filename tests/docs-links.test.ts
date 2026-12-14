@@ -32,11 +32,17 @@ function checkAuthority(authority: string) {
   const normalized = authority.replace(/[@:]/g, "").normalize("NFKC");
   assert.doesNotMatch(normalized, /[/?#@:]/, `Invalid URL authority: ${authority}`);
   if (!/[\[\]]/.test(authority)) return;
+  // urlsplit checks for both delimiters across the whole authority. Even
+  // the only closing bracket can be in userinfo rather than after the host.
+  const invalid = `Invalid bracketed host: ${authority}`;
+  assert.ok(authority.includes("[") && authority.includes("]"), invalid);
   const hostPort = authority.slice(authority.lastIndexOf("@") + 1);
-  const host = /^\[([^\]]+)\](?=:|$)/.exec(hostPort)?.[1] ?? "";
+  const host = hostPort.includes("[")
+    ? /^\[([^\]]+)(?:\](?=:|$)|$)/.exec(hostPort)?.[1] ?? ""
+    : hostPort.split(":", 1)[0];
   const [address, scope, extra] = host.split("%");
   const ipv6 = isIPv6(address) && scope !== "" && extra === undefined;
-  assert.ok(ipv6 || /^v[\da-f]+\..+$/i.test(host), `Invalid bracketed host: ${authority}`);
+  assert.ok(ipv6 || /^v[\da-f]+\..+$/i.test(host), invalid);
 }
 
 function* localLinks(page: string, text: string) {
@@ -88,6 +94,18 @@ test("headings use Unicode 16 word and casing rules without rewriting link text"
 test("a Markdown suffix needs a name before the extension, not just dots", () => {
   for (const name of [".md", "..md", "...md"]) assert.equal(hasMarkdownSuffix(`docs/${name}`), false);
   for (const name of ["a.md", "..a.md", ".md.md"]) assert.equal(hasMarkdownSuffix(`docs/${name}`), true);
+});
+
+test("brackets in userinfo trigger host checks after the last @", () => {
+  for (const authority of ["[acct]@v1.test", "[acct]@other@Vaf.test:bad", "acct]@[::1"]) {
+    assert.deepEqual([...localLinks("page.md", `[](https://${authority}/)`)], []);
+  }
+  for (const authority of [
+    "[acct@v1.test", "acct]@v1.test", "[acct]@example.org", "[acct]@v1.test@other",
+    "[acct]@v1.:bad", "[acct]@v1.test:[port]", "[acct]@[::1]extra:80",
+  ]) {
+    assert.throws(() => [...localLinks("page.md", `[](https://${authority}/)`)], /Invalid bracketed host/, authority);
+  }
 });
 
 test("malformed authorities fail before external links are skipped", () => {
