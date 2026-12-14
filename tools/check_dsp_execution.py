@@ -17,7 +17,7 @@ from pathlib import Path
 from ft891study import ghidraproject, localfiles, stock
 from tools.dsp_af_cut_init_model import check_af_cut_init
 from tools.dsp_agc_model import check_agc
-from tools.dsp_apf_model import check_apf
+from tools.dsp_apf_model import check_apf, check_apf_linked
 from tools.dsp_apf_sample_model import check_apf_sample
 from tools.dsp_audio_model import check_input, check_switch
 from tools.dsp_baseband_model import check_baseband
@@ -515,6 +515,7 @@ GROUP_OUTPUTS = {
         "nb-samples",
         "agc",
         "apf",
+        "apf-linked",
         "apf-sample",
         "soft-division",
         "rts-tangent",
@@ -685,6 +686,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         gain_math = work / "gain-math"
         tx_compression = work / "tx-compression"
         apf = work / "apf"
+        apf_linked = work / "apf-linked"
         apf_sample = work / "apf-sample"
         soft_division = work / "soft-division"
         rts_tangent = work / "rts-tangent"
@@ -882,6 +884,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 gain_math,
                 tx_compression,
                 apf,
+                apf_linked,
                 apf_sample,
                 soft_division,
                 rts_tangent,
@@ -944,6 +947,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_rx_if_width(rx_if_width.read_bytes(), tables)
             check_rx_resets(rx_resets.read_bytes())
             check_apf(apf.read_bytes())
+            check_apf_linked(apf_linked.read_bytes(), tables)
             check_apf_sample(apf_sample.read_bytes(), tables)
             check_soft_division(soft_division.read_bytes(), tables)
             check_rts_tangent(rts_tangent.read_bytes(), tables)
@@ -1234,6 +1238,10 @@ def main():
         print(
             "DSP 02-05 0x118061a4/0x11805c60/0x11806570/0x1180692c: 64 CW APF windows, "
             "70 FIR setups and 72 linked divisions match (2 seeds, supplied tangent)"
+        )
+        print(
+            "DSP 02-05 0x11805c60/0x11813fe0: 48 CW APF updates, 30 linked tangents and "
+            "120 coefficient divisions match (2 seeds, split schedules)"
         )
         print(
             "DSP 02-05 0x118062d4/0x11813dc0: 34 APF sample steps, 32 direct and 102 linked sine calls, "

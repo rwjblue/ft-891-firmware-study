@@ -1109,11 +1109,66 @@ check 64 windows across two register seeds (`cpu`), including ordered
 accesses, call links, operands and guarded state. Only completed windows
 carry RAM forward. Separate schedules run update, process, the register
 restore and 72 stock [divisions](#executing-four-sample-tx-compression)
-on the same executor state. Only `tanf` gets a supplied result: 1/8 for
-word 1 and 1/16 for the other refreshes, after checking its argument
-against π × (10 × word) / 12000 for those inputs. These synthetic commands
-and results do not establish menu ranges, operating coefficients, filter
-response, sample processing or radio behavior.
+on the same executor state. In these 64 windows only `tanf` gets a supplied
+result: 1/8 for word 1 and 1/16 for the other refreshes, after checking its
+argument against π × (10 × word) / 12000 for those inputs. The separate
+update trials below use the stock tangent instead.
+
+### Executing CW APF update with linked tangent
+
+**A cache miss can refresh the coefficients without a supplied math result.**
+The DSP `02-05` `cpu` check starts at `dsp_apf_update` (`0x11805c60`), not
+at init, process or the block runner. It carries the guarded 112-byte
+control block at `0x1182b0a0` across 24 calls per seed. Registers and stack
+start fresh on each call. Across the two seeds:
+
+- Six hits (repeated 1, `0x0fff` and a final zero per seed) leave the block
+  unchanged. Twelve misses for zero, `0x1000`, `0x8001` or `0xffff` store
+  the command and then zero at `+0`, without clearing an old gate or
+  touching the coefficients. Both consecutive `0x1000` calls miss.
+- Thirty misses refresh the block. The synthetic words are 1 (twice per
+  seed), 2, 11, 12, 299–301, 899–901, 1199–1201 and `0x0fff`. Update stores
+  `w = 10 × word` at `+4`, clears the halfword at `+110` and calls
+  [RTS tangent](#executing-rts-tangent) (`0x11813fe0`). The result `t`
+  returns to `0x11805ce8` in A4 and is stored at `+8`.
+
+**Rounding matters before the call.** Write `f` for binary32 rounding.
+The checked A4 argument is `f(f(w × f(π)) × f(1/12000))`. Relative to
+rounding `w × π / 12000` just once, word 12 gives one float step below
+and 301 one above. The tangent folds are 0, 1, 2 and 7. Both paths through
+its [software divider](#executing-software-division) run.
+
+**Four further calls use a different divider.** The following grouping
+matches the operands of `0x11816fe0` on these inputs. Round every operation
+to binary32. Let `s = t × t`, `g = t × f(1000/30)` and `h = t × f(1/30)`.
+The common denominator is `(1 + h) + s`.
+
+| Result | Numerator | Control offset and stored value |
+| --- | --- | --- |
+| A | `(1 + g) + s` | `+12`: A × `f(0.001)` |
+| B | `2 × (s − 1)` | `+16`: B × `f(0.001)` and `+32`: B |
+| C | `1 − (s + g)` | `+20`: C × `f(0.001)` |
+| D | `(1 − h) + s` | `+36`: D |
+
+The C numerator changes sign between 11 and 12. The [refined reciprocal](#executing-four-sample-tx-compression)
+matters: 58 of the 120 quotients differ from a once-rounded exact ratio.
+Update stores D first, then the pair `(1, B)` at `+28`, scaled C and the
+scaled A/B pair. Each pair appears as eight byte stores. It clears bytes
+44–107 before writing 1 to the gate at `+108`.
+
+**Execution boundary.** The [RX probe](../tests/ghidra/C674xProbe.java)
+uses return shims at the tangent and coefficient-divider calls in the
+update schedule. It runs each stock helper separately on the same registers
+and RAM before continuing the caller. The register restore also runs
+separately. Tangent resumes at checked links, with two modeled idle
+advances at software-divider store splits. The [Python oracle](../tools/dsp_apf_model.py)
+and [standalone Node check](../tools/dsp/apf-linked.ts) compare ordered
+accesses, arguments, results and guarded state. Stock runs load the checked
+`.cinit` inputs;
+[offline tests](../tests/dsp/apf-linked.test.ts) use synthetic tables.
+These are isolated updates, not evidence of physical frequencies, menu
+ranges, filter response, continuous scheduling, timing or radio behavior.
+The [sample step](#executing-one-cw-apf-sample) is a separate experiment.
 
 ### Executing one CW APF sample
 
@@ -1297,8 +1352,9 @@ They are not a sweep or an accuracy guarantee. The check excludes
 other inputs, including subnormals, large arguments, infinities and NaNs.
 It does not test other floating-point modes, uninterrupted pipeline
 timing, callers or hardware.
-The [APF check](#executing-cw-apf-reset-and-control) still supplies its
-own tangent results.
+The [isolated APF update](#executing-cw-apf-update-with-linked-tangent)
+links this helper. The [reset and process controls](#executing-cw-apf-reset-and-control)
+retain supplied tangent results.
 
 ### Executing notch initialization and IF bank selection
 

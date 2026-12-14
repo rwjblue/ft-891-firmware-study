@@ -5,7 +5,8 @@ import struct
 
 from tools.dsp_audio_model import STACK, STORE, access, f32
 from tools.dsp_meter_model import bits
-from tools.dsp_tx_compression_model import divide
+from tools.dsp_rts_tangent_model import APF_ANGLES, tangent_events, tangent_table
+from tools.dsp_tx_compression_model import refined_division
 
 CONTROL, FILTER, COMMAND = 0x1182B0A0, 0x1182C4BC, 0x118320DE
 INIT, UPDATE, PROCESS, RUN = 0x118061A4, 0x11805C60, 0x11806570, 0x1180692C
@@ -108,23 +109,28 @@ class Apf:
         for i, byte in enumerate(struct.pack("<ff", first, second)):
             self.store(CONTROL + offset + i, byte, 1)
 
+    def tangent(self, process, width):
+        # Preserve the supplied controls for the reset/process/runner experiment.
+        self.call(0x11806604 if process else 0x11805CE8, bits(width * math.pi / 12000))
+        return 0.125 if self.word == 1 else 0.0625
+
     def refresh(self, process):
         width = 10 * self.word
         self.store(CONTROL + 4, bits(width), 4)
         self.store(CONTROL + 110)
-        self.call(0x11806604 if process else 0x11805CE8, bits(width * math.pi / 12000))
-        t = 0.125 if self.word == 1 else 0.0625
+        t = self.tangent(process, width)
         self.store(CONTROL + 8, bits(t), 4)
-        # Only tanf is supplied. Round the four division inputs and predict
-        # the linked divider's refinements separately from the caller.
-        base = 1 + t * t
-        gain = f32(t * 1000 / 30)
-        denominator = f32(base + t / 30)
+        # The linked controls distinguish these groupings even where the
+        # supplied powers of two cannot. Round before each subsequent sum.
+        square = f32(t * t)
+        gain = f32(t * f32(1000 / 30))
+        loss = f32(t * f32(1 / 30))
+        denominator = f32(f32(1 + loss) + square)
         numerators = (
-            base + gain,
-            2 * (t * t - 1),
-            1 - t * t - gain,
-            f32(1 - t / 30) + t * t,
+            f32(f32(1 + gain) + square),
+            f32(2 * (square - 1)),
+            f32(1 - f32(square + gain)),
+            f32(f32(1 - loss) + square),
         )
         links = (
             (0x1180664C, 0x11806668, 0x11806684, 0x118066A0)
@@ -133,7 +139,7 @@ class Apf:
         )
         results = []
         for link, num in zip(links, numerators, strict=True):
-            result = divide(num, denominator)
+            result = refined_division(num, denominator)
             self.call(link, bits(num), bits(denominator), bits(result))
             results.append(result)
         a, b, c, d = results
@@ -248,3 +254,91 @@ def check_apf(data):
         offset += len(record)
     if offset != len(data):
         raise ValueError("extra APF records")
+
+
+LINKED_WORDS = (
+    0,
+    1,
+    1,
+    2,
+    11,
+    12,
+    299,
+    300,
+    301,
+    899,
+    900,
+    901,
+    1199,
+    1200,
+    1201,
+    0xFFF,
+    0xFFF,
+    0,
+    1,
+    0x1000,
+    0x1000,
+    0x8001,
+    0xFFFF,
+    0,
+)
+
+
+class LinkedApf(Apf):
+    def __init__(self, seed, table):
+        super().__init__(seed)
+        self.table = table
+
+    def tangent(self, process, width):
+        # A10/A13 point into the control block. B13 holds update's return PC.
+        registers = (
+            CONTROL,
+            self.reg(44),
+            self.reg(48),
+            CONTROL + 110,
+            self.reg(56),
+            self.reg(60),
+            self.reg(0x1028),
+            self.reg(0x102C),
+            self.reg(0x1030),
+            RETURN,
+        )
+        return tangent_events(
+            self.events,
+            APF_ANGLES[self.word],
+            self.table,
+            self.seed,
+            STACK - 56,
+            0x11805CE8,
+            registers,
+        )
+
+    def update(self, word):
+        self.word = word
+        self.events = bytearray()
+        self.parameters(False, STACK, RETURN)
+        guards = struct.pack("<2I", self.seed ^ (STACK - 180), self.seed ^ (STACK + 4))
+        return self.events + self.control + guards
+
+
+def apf_linked_trials(table):
+    if len(table) != 20:
+        raise ValueError("expected linked APF tangent inputs")
+    for seed in (0, 0x5A5A5A5A):
+        state = LinkedApf(seed, table)
+        for word in LINKED_WORDS:
+            yield state.update(word)
+
+
+def check_apf_linked(data, tables):
+    table = tangent_table(tables)
+    offset = len(table)
+    if data[:offset] != table:
+        raise ValueError("linked APF inputs do not match decoded tables")
+    for i, record in enumerate(apf_linked_trials(table)):
+        end = offset + len(record)
+        if data[offset:end] != record:
+            raise ValueError(f"unexpected linked APF update {i}")
+        offset = end
+    if offset != len(data):
+        raise ValueError("extra linked APF records")

@@ -23,6 +23,11 @@ export function divide(numerator: number, divisor: number): number {
   if (!(0.1 <= x && x <= 7 && 0.125 <= y && y <= 7)) {
     throw new Error("outside TX division trials");
   }
+  return refinedDivision(numerator, divisor);
+}
+
+// 0x11816fe0 on the finite binary32 pairs reached by TX and APF.
+export function refinedDivision(numerator: number, divisor: number): number {
   // Keep eight fraction bits, then round each product and subtraction independently.
   let reciprocal = value(bits(1 / divisor) & ~0x7fff);
   for (let i = 0; i < 2; i++) {
