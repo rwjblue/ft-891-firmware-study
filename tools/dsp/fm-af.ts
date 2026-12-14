@@ -1,4 +1,5 @@
 // DSP 02-05 supplied 48-sample FM AF blocks, through return or detector entry.
+import { biquad48 } from "./biquad.ts";
 import { bits, words } from "./words.ts";
 
 const STACK = 0x11835d20, AF_SP = STACK - 448, TAP_SP = STACK - 896, STORE = 0x80000000;
@@ -76,51 +77,16 @@ type Pair = [number, number];
 type Triple = [number, number, number];
 
 export function fmAfBiquad(
-  x: readonly number[], [b0, b1, b2]: Triple, [a1, a2]: Pair, [s0, s1]: Pair,
+  x: readonly number[], b: Triple, a: Pair, state: Pair,
 ): [output: number[], saved: Pair] {
-  if (x.length !== 48) throw new Error("expected 48 FM AF samples");
-  const first = f(s0 + f(b0 * x[0]));
-  const second = f(f(s1 + f(b0 * x[1])) + f(b1 * x[0]));
-  const y = [first, f(second - f(a1 * first))];
-  for (let i = 2; i < 48; i++) {
-    const tail = f(f(b2 * x[i - 2]) + f(b1 * x[i - 1]));
-    const sum = f(tail + f(b0 * x[i]));
-    y.push(f(f(sum - f(a2 * y[i - 2])) - f(a1 * y[i - 1])));
-  }
-  // Only the saved state subtracts the newer feedback term first.
-  const tail = f(f(b2 * x[46]) + f(b1 * x[47]));
-  const saved: Pair = [f(f(tail - f(a1 * y[47])) - f(a2 * y[46])), f(f(b2 * x[47]) - f(a2 * y[47]))];
-  if (!y.every(Number.isFinite) || !saved.every(Number.isFinite)) throw new Error("expected finite FM AF results");
-  return [y, saved];
-}
-
-// Unaligned-capable pairs appear as eight individual byte reads.
-function pair(events: Buffer[], address: number, x: number, y: number): void {
-  for (const [i, byte] of words(bits(x), bits(y)).entries()) events.push(access(address + i, Buffer.of(byte)));
+  return biquad48(x, b, a, state);
 }
 
 export function biquad48Access(
   events: Buffer[], src: number, bp: number, ap: number, hp: number, dst: number,
   input: readonly number[], b: Triple, a: Pair, state: Pair,
 ): [number[], Pair] {
-  const [out, saved] = fmAfBiquad(input, b, a, state);
-  pair(events, src, input[0], input[1]);
-  pair(events, bp, b[0], b[1]);
-  events.push(sample(bp, b[0]), sample(src, input[0]));
-  pair(events, hp, ...state);
-  events.push(sample(ap, a[0]));
-  pair(events, src, input[0], input[1]);
-  pair(events, ap, ...a);
-  events.push(sample(STORE | dst, out[0]), sample(STORE | (dst + 4), out[1]));
-  pair(events, dst, out[0], out[1]);
-  pair(events, bp + 4, b[1], b[2]);
-  // Reads lead stores by two samples until the last two outputs drain.
-  for (let i = 2; i < 50; i++) {
-    if (i < 48) events.push(sample(src + 4 * i, input[i]));
-    if (i >= 4) events.push(sample(STORE | (dst + 4 * (i - 2)), out[i - 2]));
-  }
-  events.push(sample(STORE | hp, saved[0]), sample(bp + 8, b[2]), sample(ap + 4, a[1]));
-  return [out, saved];
+  return biquad48(input, b, a, state, { events, src, bp, ap, hp, dst });
 }
 
 type Stage = [link: number, bp: number, ap: number, index: number];
