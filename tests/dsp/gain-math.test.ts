@@ -7,6 +7,7 @@ import {
   checkGainMath, gainTrial, gainTrials, root, rootEvents, scale, split, value,
 } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
+import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 
 // DSP 02-05 model assumptions: only these inputs differ from nearest by one ULP.
 const corrections = new Map([
@@ -193,50 +194,69 @@ function frame(data: Buffer): Buffer {
   return Buffer.concat([lengthWord(data.length), data]);
 }
 
-const gainData = Buffer.concat([...gainTrials()]);
-const istpData = Buffer.concat([...istpTrials()].map(trial => trial.data));
-const gainFrame = frame(gainData);
-const istpFrame = frame(istpData);
+const gain = { source: "gain-math", bytes: 83456, data: Buffer.concat([...gainTrials()]) };
+const istp = { source: "istp-vectors", bytes: 2496, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) };
+const nco = { source: "nco-math", bytes: 30708, data: Buffer.concat([...ncoTrials()]) };
+// Pin the wire order independently of the checker registry.
+const reports = [gain, istp, nco];
+type Report = (typeof reports)[number];
+const selections = [
+  [gain], [istp], [nco],
+  [gain, istp], [gain, nco], [istp, nco],
+  [gain, istp, nco],
+];
 const skip = lengthWord(0);
 
-test("the restricted DSP checker returns one ordered response for either or both synthetic reports", async () => {
-  const gain = { source: "gain-math", bytes: 83456, counts: {} };
-  const istp = { source: "istp-vectors", bytes: 2496, counts: {} };
-  assert.equal(gainData.length, gain.bytes);
-  assert.equal(istpData.length, istp.bytes);
-  for (const [first, second, checked] of [
-    [gainFrame, skip, [gain]],
-    [skip, istpFrame, [istp]],
-    [gainFrame, istpFrame, [gain, istp]],
-  ] as const) {
-    assert.deepEqual(await runChecker(Buffer.concat([first, second])), {
+function batch(selected: Report[], corrupt?: Report): Buffer {
+  return Buffer.concat(reports.map(report => {
+    if (!selected.includes(report)) return skip;
+    const slot = frame(report.data);
+    if (report === corrupt) slot[slot.length - 1] ^= 1;
+    return slot;
+  }));
+}
+
+test("the restricted DSP checker returns one ordered response for every nonempty selection", async () => {
+  const registry = reports.map(report => report.source);
+  for (const { data, bytes } of reports) assert.equal(data.length, bytes);
+  for (const selected of selections) {
+    const checked = selected.map(({ source, bytes }) => ({ source, bytes, counts: {} }));
+    assert.deepEqual(await runChecker(batch(selected)), {
       status: 0,
-      stdout: JSON.stringify({ version: 1, registry: ["gain-math", "istp-vectors"], checked }) + "\n",
+      stdout: JSON.stringify({ version: 1, registry, checked }) + "\n",
       stderr: "",
     });
   }
 });
 
-test("the DSP checker rejects malformed frames and corrupt trials without output", async () => {
-  const corruptGain = Buffer.from(gainFrame);
-  corruptGain[corruptGain.length - 1] ^= 1;
-  const corruptIstp = Buffer.from(istpFrame);
-  corruptIstp[corruptIstp.length - 1] ^= 1;
+test("the DSP checker rejects each corrupt report without a partial response", async () => {
+  for (const selected of selections) {
+    for (const corrupt of selected) {
+      assert.deepEqual(await runChecker(batch(selected, corrupt)), rejected,
+        `corrupt ${corrupt.source} in ${selected.map(report => report.source).join(", ")}`);
+    }
+  }
+});
+
+test("the DSP checker rejects malformed frames without output", async () => {
+  const frames = reports.map(report => frame(report.data));
+  for (const [index, { source, data }] of reports.entries()) {
+    const prefix = frames.slice(0, index);
+    const remainingSkips = frames.slice(index + 1).map(() => skip);
+    for (const [name, ...tail] of [
+      ["missing header"],
+      ["short header", frames[index].subarray(0, 3)],
+      ["short skip header", skip.subarray(0, 3)],
+      ["short frame", frames[index].subarray(0, -1)],
+      ["complete frame with a short report", frame(data.subarray(0, -1)), ...remainingSkips],
+    ] as const) {
+      assert.deepEqual(await runChecker(Buffer.concat([...prefix, ...tail])), rejected, `${source}: ${name}`);
+    }
+  }
   for (const [name, input] of [
-    ["missing first header", Buffer.alloc(0)],
-    ["short first header", gainFrame.subarray(0, 3)],
-    ["missing second header", gainFrame],
-    ["short second header", Buffer.concat([gainFrame, skip.subarray(0, 3)])],
-    ["no selection", Buffer.concat([skip, skip])],
-    ["short first frame", gainFrame.subarray(0, -1)],
-    ["short second frame", Buffer.concat([gainFrame, istpFrame.subarray(0, -1)])],
-    ["complete frame with a short gain report", Buffer.concat([frame(gainData.subarray(0, -1)), skip])],
-    ["complete frame with a short ISTP report", Buffer.concat([gainFrame, frame(istpData.subarray(0, -1))])],
-    ["trailing byte", Buffer.concat([gainFrame, istpFrame, Buffer.of(0)])],
-    ["extra frame", Buffer.concat([gainFrame, istpFrame, skip])],
-    ["corrupt final gain trial", Buffer.concat([corruptGain, skip])],
-    ["corrupt first report", Buffer.concat([corruptGain, istpFrame])],
-    ["corrupt second report", Buffer.concat([gainFrame, corruptIstp])],
+    ["no selection", batch([])],
+    ["trailing byte", Buffer.concat([...frames, Buffer.of(0)])],
+    ["extra frame", Buffer.concat([...frames, skip])],
   ] as const) {
     assert.deepEqual(await runChecker(input), rejected, name);
   }
@@ -244,10 +264,14 @@ test("the DSP checker rejects malformed frames and corrupt trials without output
 
 test("the DSP checker rejects oversized lengths and unexpected launches before EOF", async () => {
   // Keep stdin open so a checker waiting for the declared payload would time out.
-  const limit = 1024 * 1024;
-  assert.deepEqual(await runChecker(lengthWord(limit + 1), { keepOpen: true }), rejected);
-  const oversizedBatch = Buffer.concat([gainFrame, lengthWord(limit - gainData.length + 1)]);
-  assert.deepEqual(await runChecker(oversizedBatch, { keepOpen: true }), rejected);
+  let remaining = 1024 * 1024;
+  const prefix: Buffer[] = [];
+  for (const { source, data } of reports) {
+    const oversized = Buffer.concat([...prefix, lengthWord(remaining + 1)]);
+    assert.deepEqual(await runChecker(oversized, { keepOpen: true }), rejected, source);
+    prefix.push(frame(data));
+    remaining -= data.length;
+  }
   assert.deepEqual(await runChecker(Buffer.alloc(0), {
     cwd: new URL("../", checkerDir), args: [...checkerArgs.slice(0, -1), "dsp/main.ts"], keepOpen: true,
   }), rejected);
