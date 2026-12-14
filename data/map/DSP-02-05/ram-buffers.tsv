@@ -33,8 +33,8 @@ address	size	kind	name	evidence	source	note
 0x1182fdd8	512	ram	dsp_dnr_overlap_buf	stock-binary	docs/dsp.md	128-float DNR overlap-add buffer zeroed in dsp_dnr_init.
 0x1182ffd8	512	ram	dsp_dnr_window_buf	stock-binary	docs/dsp.md	128-float DNR spectral analysis buffer updated in dsp_dnr_update.
 0x118301d8	512	ram	dsp_dnr_scratch_buf	stock-binary	docs/dsp.md	128-float DNR auxiliary spectrum buffer updated in dsp_dnr_update.
-0x118303d8	2864	ram	dsp_nb_state_buf	stock-binary	docs/dsp.md	IF Noise Blanker state struct and working/history buffers (0x118303d8..0x11830f07) initialized in dsp_nb_init.
-0x11830f20	72	ram	dsp_nb_biquad_hist	stock-binary	docs/dsp.md	IF Noise Blanker biquad history tail cleared in dsp_nb_init ahead of dsp_rx_if_post_biquad_b.
+0x118303d8	2864	ram	dsp_nb_state_buf	cpu	tools/check_dsp_execution.py	Config at +0, width and depth indices at +2/+4, level cache at +6. Init leaves 20 bytes untouched including +2. A nonzero config miss sets +2 but does not reset +6.
+0x11830f20	72	ram	dsp_nb_biquad_hist	cpu	tools/check_dsp_execution.py	Init and nonzero config misses clear 0x11830f28..0x11830f67, preserving the first eight bytes and preceding coefficients.
 0x11831020	304	ram	dsp_af_biquad_hist_buf	cpu	tools/check_dsp_execution.py	Resampler reset clears the first 144 bytes. Output biquad reset clears five 32-byte histories. TX baseband uses the first of those five (0x118310b0) for four sections.
 0x118311e0	284	ram	dsp_af_fir_tx_delay_buf	cpu	tools/check_dsp_execution.py	71-word TX FIR delay line cleared twice during AF resampler reset. The following four bytes are untouched.
 0x11831300	284	ram	dsp_af_fir_rx_delay_buf	cpu	tools/check_dsp_execution.py	71-word RX FIR delay line cleared twice during AF resampler reset.
@@ -45,7 +45,7 @@ address	size	kind	name	evidence	source	note
 0x11831562	20	ram	dsp_tx_passband_selectors	cpu	tools/check_dsp_execution.py	Ten halfwords initialized to 999. Setup caches the selected filter index. The runner stores the raw 0x55 word on a mismatch in modes 0/1/5.
 0x11831576	10	ram	dsp_tx_passband_state	cpu	tools/check_dsp_execution.py	Active TX filter: halfword section count followed by numerator and denominator pointers at 0x11831578 and 0x1183157c.
 0x11831580	128	ram	dsp_af_stage_clear_buf	cpu	tools/check_dsp_execution.py	128 bytes cleared by setup, AF resampler reset and mode changes. Two floats per section: selector 4 to 0 leaves three pairs untouched. Returning to 4 in the same mode reuses them.
-0x11831de8	544	ram	dsp_nb_history_buf	stock-binary	docs/dsp.md	544-byte IF Noise Blanker delay/history ring (0x11831de8..0x11832007) zeroed by dsp_nb_history_init.
+0x11831de8	544	ram	dsp_nb_history_buf	cpu	tools/check_dsp_execution.py	History init clears 68 doublewords ending just before the command parser. Neither NB state initialization nor command updates access this region.
 0x1183220e	20	ram	dsp_dvs_uart_notify_state	cpu	tools/check_dsp_execution.py	DVS notifications. Stop from state 4 posts channel plus one here. Empty UART service emits status 0x20 + channel and arms repeats only with TX active.
 0x11832210	2	ram	dsp_dvs_repeat_20_source	cpu	tools/check_dsp_execution.py	Nonzero enables the first repeat counter. UART service sets this to 0x12 in the paired request trial.
 0x11832212	2	ram	dsp_dvs_repeat_20_count	cpu	tools/check_dsp_execution.py	INT5 increments while 0x11832210 is nonzero, resets and posts the source when the stored count exceeds 100.

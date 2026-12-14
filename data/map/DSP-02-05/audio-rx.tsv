@@ -16,8 +16,8 @@ address	size	kind	name	evidence	source	note
 0x11808194		code	dsp_agc_init	cpu	tools/check_dsp_execution.py	Clear 136 bytes at 0x11832fa8 through dsp_memset, then install five halfword sentinels (999) and four nonzero float defaults. Leaves the separate SPI1 mean intact.
 0x11808500		code	dsp_nb_process	stock-binary	docs/dsp.md	Impulse detection and blanking pass for the IF Noise Blanker.
 0x11808860		code	dsp_nb_run	stock-binary	docs/dsp.md	Top-level IF Noise Blanker runner called by dsp_isr_int5.
-0x11808a34		code	dsp_nb_init	stock-binary	docs/dsp.md	Initializes IF Noise Blanker state buffers (0x118303dc..0x11830f28).
-0x11808ba0		code	dsp_nb_history_init	stock-binary	docs/dsp.md	Zeroes IF Noise Blanker delay/history buffers (0x11831de8..0x11832000) and B14 NB state words.
+0x11808a34		code	dsp_nb_init	cpu	tools/check_dsp_execution.py	Initialize 2844 of 2864 state bytes and clear the last 64 of 72 biquad history bytes. Cache config 0 and level 5 but replace the level-table value with binary32 1.1.
+0x11808ba0		code	dsp_nb_history_init	cpu	tools/check_dsp_execution.py	No data reads. Clear all 544 bytes at 0x11831de8 and five words starting at 0x11835e0c, including stores that retire after return in isolation.
 0x11808c20		code	dsp_af_filter_chain_run	cpu	tools/check_dsp_execution.py	AF window at 0x11809340 calls the DVS RX hook 12 times with successive four-float destinations, even after a playback stop. Other AF stages are outside this check.
 0x1180b28c		code	dsp_manual_notch_run	stock-binary	docs/dsp.md	IF-domain Manual Notch runner called by dsp_isr_int5 for SSB/CW/RTTY/DATA modes.
 0x1180b694		code	dsp_manual_notch_init	cpu	tools/check_dsp_execution.py	Clear two IF notch banks, reset the crossfade and select bank 0. Low 12 bits of 0x3b gate update requests. With immediate returns at those calls, bit 15 on an enabled word distinguishes a second request.

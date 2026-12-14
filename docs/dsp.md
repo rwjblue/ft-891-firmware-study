@@ -866,6 +866,59 @@ the near-data fields and stack traffic. The access sizes describe the
 executed model, not bus transactions. These isolated calls do not run
 the boot dispatcher, filter builders, scope tap or hardware.
 
+### Executing IF noise blanker setup and updates
+
+**Changing the configuration can replace the level factor even when the
+level cache still matches.** The [stock probe](#executing-the-command-table-initializer)
+runs three DSP `02-05` routines separately through return (`cpu`). It sets
+[command slots](#executing-the-uart0-command-parser) `0x71` and `0x72`
+directly. State offsets below are from `0x118303d8`.
+
+- **History reset (`0x11808ba0`)** has no data loads. It clears all 544
+  bytes at `0x11831de8` with 68 doubleword stores, interleaving two
+  256-byte spans before the last 32 bytes. The only other stores clear
+  the five words at `0x11835e0c` through `0x11835e1c`. The final
+  doubleword ends immediately before the command parser at `0x11832008`.
+  Neither of the other routines touches this history or those words.
+- **Initialization (`0x11808a34`)** sets configuration `+0` to zero,
+  depth `+4` to 1 and level `+6` to 5. It uses width entry 1 but **does
+  not store the width index** at `+2`. At `+12` it first copies level
+  table entry 5, then overwrites it with binary32 **1.1**. A subsequent
+  update with `(0, 5)` reads four halfwords and makes no stores.
+
+Initialization writes **2,844 of 2,864 bytes** in the state block. It skips
+halfwords at `0x118303da`, `0x118303e2`, `0x11830b6e`, `0x11830b72` and
+`0x11830d36`, four bytes at `0x11830d3c` and six at `0x11830f02`. It also
+clears `0x11830f28..0x11830f67`, **not** the first eight bytes of the mapped
+biquad history or the preceding coefficients. A nonzero configuration
+miss repeats the working-buffer clears and sets `+2`, leaving the other
+holes intact. Reinitialization preserves that index.
+
+**Update (`0x11808308`)** compares each full command word with its own
+cache, configuration first. On a miss it reads the slot again.
+
+| Slot | Observed action on a miss |
+| --- | --- |
+| `0x71` at `0x118320ee` | Cache all 16 bits at `+0`. Zero skips the rebuild. For nonzero inputs, bits 5:4 select a word at `0x1181eb28` and halfwords at `0x1181eb48` and `0x1181eb50`; bits 1:0 independently select a word at `0x1181eb38`. Store the indices at `+2` and `+4` and set `+12` to **1.1** without changing `+6`. |
+| `0x72` at `0x118320f0` | Store the low nibble at `+6`. For 11–15 store **10** there next. Copy the resulting indexed word from `0x1181ead8` to `+12`, even with configuration zero. |
+
+The two selectors cover all 16 pairs. `0x0012`, `0x1012` and `0x10de`
+select the same entries but each change rebuilds the buffers. Repeated
+`0x7fff` hits; `0x8000` and `0xffff` miss again despite identical cached
+bits. An injected level cache of `0x8005` also misses against `0x8005`.
+The [MAIN command format](main-dsp-protocol.md) matters: repeated level
+`0x1005` misses against cached **5** and restores entry 5, whereas **5**
+alone leaves the configuration default in place after a rebuild.
+
+The [model](../tools/dsp_nb_model.py) compares access order, widths and
+values plus guarded RAM for two register and memory seeds, including dirty
+buffers, repeated calls and independent changes to each slot. Calls carry
+RAM but start with fresh registers and a drained pipeline. Two idle
+advances allow pending stores to retire: the last history doubleword and
+`0x11835e14` clear on the second advance. These are executor observations,
+not bus timing. No continuous caller, UART transfer, blanking of samples
+or radio behavior was tested.
+
 ### Executing CW APF reset and control
 
 The CW Audio Peak Filter has **two command caches**. Initialization

@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, NCO math, gain math and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps and APF, IF noise blanker setup, RX cache, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, SSB quadrature, TX processor and compression, EQ, NCO math, gain math and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -29,6 +29,7 @@ from tools.dsp_istp_model import check_istp_vectors
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
+from tools.dsp_nb_model import check_nb
 from tools.dsp_nco_model import check_nco_math
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
@@ -486,6 +487,7 @@ GROUP_OUTPUTS = {
         "rx-fm-af",
         "rx-resets",
         "notches",
+        "nb-setup",
         "agc",
         "apf",
         "soft-division",
@@ -622,6 +624,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         recordings = work / "recordings"
         playback = work / "playback"
         notches = work / "notches"
+        nb_setup = work / "nb-setup"
         epwm = work / "epwm"
         epwm_output = work / "epwm-output"
         epwm_timebase = work / "epwm-timebase"
@@ -801,6 +804,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 recordings,
                 playback,
                 notches,
+                nb_setup,
                 epwm,
                 epwm_output,
                 epwm_timebase,
@@ -867,6 +871,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_apf(apf.read_bytes())
             check_soft_division(soft_division.read_bytes(), tables)
             check_notches(notches.read_bytes())
+            check_nb(nb_setup.read_bytes(), decoded)
             check_agc(agc.read_bytes())
 
         if "io" in selected:
@@ -1003,6 +1008,10 @@ def main():
             "(984 helper calls and 8 startup windows, 2 seeds)"
         )
     if "rx" in selected:
+        print(
+            "DSP 02-05 0x11808ba0/0x11808a34/0x11808308: IF noise blanker setup and command caches match "
+            "(4 history resets, 6 initializations, 104 updates, 2 seeds)"
+        )
         print(
             "DSP 02-05 0x11808194/0x11807884/0x11807a48: RX AGC init, reset and command caches match "
             "(4 initializations, 8 resets, 36 update prefixes, supplied power results, 2 seeds)"

@@ -189,6 +189,8 @@ public class C674xProbe extends GhidraScript {
             var notches = new ByteArrayOutputStream();
             executeNotches(notches);
             Files.write(Path.of(args[29]), notches.toByteArray());
+            Files.write(Path.of(args[3]).resolveSibling("nb-setup"), nbSetup(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var agc = new ByteArrayOutputStream();
             executeAgc(agc);
             Files.write(Path.of(args[33]), agc.toByteArray());
@@ -1516,6 +1518,101 @@ public class C674xProbe extends GhidraScript {
         protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
             access(off, size, data, true);
         }
+    }
+
+    // Half-open, with guards around state + coefficients + biquad history,
+    // the separate history ring, command slots and five near-data words.
+    private static final int[][] NB_WINDOWS = {{0x118303d0, 0x11830f70}, {0x11831de0, 0x11832010},
+        {0x118320e8, 0x118320f8}, {0x11835e04, 0x11835e28}};
+
+    private class NbTrial {
+        final int seed;
+        final BytesPcodeExecutorState state;
+        final ByteArrayOutputStream result;
+
+        NbTrial(int seed, ByteArrayOutputStream result) throws Exception {
+            this.seed = seed;
+            this.result = result;
+            state = initialState(seed, new AddressSet());
+            for (var window : NB_WINDOWS) {
+                byte[] guard = new byte[window[1] - window[0]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                state.setVar(toAddr(window[0]), guard.length, false, guard);
+            }
+            for (var table : new int[][]{{0x1181ead8, 0x1181eb04}, {0x1181eb28, 0x1181eb58}}) {
+                for (int p = table[0]; p < table[1]; p += 4) {
+                    state.setInt(toAddr(p), currentProgram.getMemory().getInt(toAddr(p)));
+                }
+            }
+        }
+
+        void update(C6000PipelineCompiler.Result run, int config, int level) throws Exception {
+            state.setShort(toAddr(BANK + 2 * 0x71), (short)config);
+            state.setShort(toAddr(BANK + 2 * 0x72), (short)level);
+            call(run);
+        }
+
+        void call(C6000PipelineCompiler.Result run) throws Exception {
+            // Keep RAM, not caller registers. The longer clears exceed runRoutine's
+            // bound and the leaves can reuse B3 after saving the incoming link.
+            initializeRegisters(seed, state);
+            var cpu = new InputCpu(state);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+            for (int step = 0; !frame.isFinished() && step < 160000; step++) {
+                if (run.cycleStarts().getOrDefault(frame.index(), -1L) == C6000PipelineCompiler.POST_RETURN_IDLE_PC) {
+                    cpu.events.write(0); // Mark each idle advance before its stores retire.
+                }
+                cpu.step(frame, library);
+            }
+            if (!frame.isBranch() || state.inspectInt(cpu.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                    state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+                throw new IllegalStateException("Incomplete NB leaf or bad return");
+            }
+            cpu.events.writeTo(result);
+            for (var window : NB_WINDOWS) {
+                result.writeBytes(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+            }
+        }
+    }
+
+    private byte[] nbSetup() throws Exception {
+        var history = compileLeaf(0x11808ba0, 0x11808c20);
+        var init = compileLeaf(0x11808a34, 0x11808ba0);
+        var update = compileLeaf(0x11808308, 0x11808500);
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var trial = new NbTrial(seed, result);
+            trial.call(init);
+            trial.call(init);
+            for (var words : new int[][]{{0, 5}, {0, 0x1005}, {0, 0x1005}, {0x1021, 5},
+                    {0x1021, 5}, {0x1021, 0x1005}, {0, 5}, {0, 5}}) {
+                trial.update(update, words[0], words[1]);
+            }
+            for (int level = 0; level < 16; level++) trial.update(update, 0, level);
+            for (int width = 0; width < 4; width++) {
+                for (int depth = 0; depth < 4; depth++) trial.update(update, 0x1000 | width << 4 | depth, 10);
+            }
+            for (int config : new int[]{0x7fff, 0x8000, 0xffff}) {
+                for (int pass = 0; pass < 2; pass++) trial.update(update, config, config == 0xffff ? 0xffff : 10);
+            }
+
+            // Independently dirty working buffers. Force equal raw words even
+            // for a level cache value that ordinary updates cannot leave behind.
+            var dirty = new NbTrial(seed, result);
+            dirty.state.setShort(toAddr(0x118303d8), (short)0x1012);
+            dirty.state.setShort(toAddr(0x118303de), (short)0x8005);
+            dirty.update(update, 0x1012, 0x8005);
+            dirty.update(update, 0x1012, 5);
+            dirty.update(update, 0, 5);
+            dirty.update(update, 0x0012, 0x1005);
+            dirty.update(update, 0x1012, 5);
+            dirty.update(update, 0x10de, 5);
+            dirty.call(history);
+            dirty.call(history);
+            dirty.call(init);
+        }
+        return result.toByteArray();
     }
 
     private static final int AGC = 0x11832fa8, AGC_UPDATE = 0x11807a48, AGC_STOP = 0x11807b58;

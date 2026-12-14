@@ -56,9 +56,10 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 49)
+        self.assertEqual(len(seen), 50)
         self.assertIn("istp-vectors", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rx-fm-af", probe.GROUP_OUTPUTS["rx"])
+        self.assertIn("nb-setup", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("nco-math", probe.GROUP_OUTPUTS["tx"])
 
     def test_parallel_jobs_dispatches_all_groups_with_isolated_dirs(self):

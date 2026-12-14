@@ -66,8 +66,8 @@ address	size	kind	name	evidence	source	note
 0x118320dc	2	ram	dsp_reg_rx_lcut_slope	stock-binary	docs/dsp.md	Opcode 0x68 register: RX Low-Cut slope (0=6 dB/oct, 1=18 dB/oct).
 0x118320de	2	ram	dsp_reg_cw_apf	cpu	tools/check_dsp_execution.py	Opcode 0x69 halfword read by APF update and process, then by the runner after a process bypass. Separate caches at 0x1182b0a0 and 0x1182c4bc.
 0x118320ec	2	ram	dsp_reg_scope_gain	stock-binary	docs/dsp.md	Opcode 0x70 register: spectrum scope gain/attenuation.
-0x118320ee	2	ram	dsp_reg_nb_cfg	stock-binary	docs/dsp.md	Opcode 0x71 register: Noise Blanker enable/width config.
-0x118320f0	2	ram	dsp_reg_nb_level	stock-binary	docs/dsp.md	Opcode 0x72 register: Noise Blanker level.
+0x118320ee	2	ram	dsp_reg_nb_cfg	cpu	tools/check_dsp_execution.py	Slot 0x71. On a miss, reread and cache all 16 bits. Tested nonzero words select tables with bits 5:4 and 1:0, including 0x0012 without bit 12.
+0x118320f0	2	ram	dsp_reg_nb_level	cpu	tools/check_dsp_execution.py	Slot 0x72. Compare the whole word to the level cache. On a miss reread, cache the low nibble capped at 10 and copy the indexed word. Repeated 0x1005 misses again.
 0x1183210c	256	ram	dsp_reg_valid_mask	cpu	tools/check_dsp_execution.py	53 of 128 slots enabled. Reversing permissions on 0x52 and 0x49 reverses stores but not ACKs.
 0x1183220c	2	ram	dsp_link_ready	cpu	tools/check_dsp_execution.py	With the flag clear only 0xf0 opens the link and replies. Independently, tick 10 of INT4 sets this flag. The next poll works without a version exchange.
 0x11833218	2	ram	dsp_uart0_ier_shadow	cpu	tools/check_dsp_execution.py	Starts at 1. The blocked version reply sets 3 (RX and TX); the last interrupt-driven drain restores 1 (RX only).
