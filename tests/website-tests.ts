@@ -23,7 +23,7 @@ import { testPublishedSite } from "./website-output.test.ts";
 // suite or a lost import cannot quietly disappear from the website job.
 const rootOnly = [
   "dsp/spi.test.ts",
-  "dsp/tx-am.test.ts", "dsp/tx-compression.test.ts", "dsp/tx-cw.test.ts", "dsp/tx-fm-subtone.test.ts",
+  "dsp/tx-am.test.ts", "dsp/tx-compression.test.ts", "dsp/tx-cw.test.ts", "dsp/tx-fm-subtone.test.ts", "dsp/tx-fm.test.ts",
   "dsp/af-cut-init.test.ts", "dsp/apf-sample.test.ts", "dsp/ctcss.test.ts",
   "h8sx1653-registers.test.ts",
   "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",

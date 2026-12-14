@@ -21,7 +21,7 @@ address	size	kind	name	evidence	source	note
 0x118110b0		code	dsp_tx_eq_band_update	cpu	tools/check_dsp_execution.py	Compares three halfwords per band. A frequency-only change to zero closes the gate without rebuilding coefficients or clearing history.
 0x118111c4		code	dsp_tx_eq_init	cpu	tools/check_dsp_execution.py	Seeds three TX EQ records with 9999 and closed gates, updates from triplets starting at 0x5c, 0x5f and 0x62, then clears 16 history bytes per band.
 0x11812058		code	dsp_fm_tx_preemph_run	cpu	tools/check_dsp_execution.py	Four floats in place at A4. Run one biquad, call dsp_fm_tx_ctcss_gen on that block, then run a second biquad even with the mixer disabled.
-0x118120cc		code	dsp_tx_mod_fm_run	stock-binary	docs/dsp.md	FM TX phase/frequency modulator NCO reading dsp_reg_fm_tx_dev (opcode 0x58) via dsp_nco_cos_step.
+0x118120cc		code	dsp_tx_mod_fm_run	cpu	tools/check_dsp_execution.py	Mode 6: 32 floats from A4 set the cosine steps. Writes scaled results to B4. A changed 0x58 updates the deviation scale without restarting phase.
 0x1181226c		code	dsp_tx_mod_fm_init	cpu	tools/check_dsp_execution.py	Mode 6 initializer clears the auxiliary word, 16-bit deviation cache, gain, increment, pre-emphasis history and phase.
 0x118123e0		code	dsp_tx_mod_ssb_run	stock-binary	docs/dsp.md	SSB/CW-L/RTTY/DATA quadrature TX modulator using dsp_nco_cos_step, dsp_nco_sin_step, Hilbert biquads, and dsp_reg_tx_if_shift (0x59).
 0x118126c8		code	dsp_tx_mod_ssb_init	cpu	tools/check_dsp_execution.py	Signed 0x59 sets the SSB carrier in tens. Zero substitutes -150 for the shift. A4 selects the sign stored separately from the phase increment.

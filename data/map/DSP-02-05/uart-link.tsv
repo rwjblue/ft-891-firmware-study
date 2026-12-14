@@ -47,7 +47,7 @@ address	size	kind	name	evidence	source	note
 0x118320b6	2	ram	dsp_reg_tx_passband	cpu	tools/check_dsp_execution.py	Opcode 0x55: TX passband selector. Setup reads it for all tested modes; the runner reads it only in 0/1/5. Tested words above 6 select filter 3 on lookup.
 0x118320b8	2	ram	dsp_reg_tx_proc_level	cpu	tools/check_dsp_execution.py	Opcode 0x56: TX processor level. Signed halfword compared with an unsigned cache. A high-bit word misses even on repeat; tested levels use the low 15 bits capped at 100.
 0x118320ba	2	ram	dsp_reg_fm_tx_ctcss	cpu	tools/check_dsp_execution.py	Opcode 0x57 TX CTCSS selector halfword. A miss rereads the slot and caches the new word. Tested changes to 1..50 load one float each; zero closes the gate.
-0x118320bc	2	ram	dsp_reg_fm_tx_dev	stock-binary	docs/dsp.md	Opcode 0x58 register: FM TX deviation scale read by dsp_tx_mod_fm_run (0x118120cc).
+0x118320bc	2	ram	dsp_reg_fm_tx_dev	cpu	tools/check_dsp_execution.py	Opcode 0x58: FM TX deviation. Mode 6 compares this halfword with the cache and rereads it on a miss. The synthetic word 0xfc00 gives a negative gain.
 0x118320be	2	ram	dsp_reg_tx_if_shift	cpu	tools/check_dsp_execution.py	Opcode 0x59: signed TX IF shift. SSB setup substitutes -150 for zero; CW setup uses zero as supplied.
 0x118320c0	2	ram	dsp_reg_cw_wave_shape	cpu	tools/check_dsp_execution.py	CW TX wave shape (opcode 0x5a). Setup and all 16 ordered pairs of values 1 through 4 checked at the first block boundary on both attack and release.
 0x118320c2	2	ram	dsp_reg_tx_tone	stock-binary	docs/dsp.md	Opcode 0x5b register: TX tone parameter.

@@ -111,22 +111,28 @@ def math_call(events, path, angle, link, sp):
     return sample
 
 
+def nco_step(events, path, addr, phase, step, link, sp):
+    events.extend(boundary(path.step, link, sp, addr, bits(step)))
+    access(events, STORE | sp, link)
+    stores = phase_stores(phase, step)
+    sample = 0.0
+    if stores:
+        access(events, addr, bits(phase))
+        for write in stores:
+            access(events, STORE | addr, bits(write))
+        phase = stores[-1]
+        sample = math_call(events, path, phase, path.link, sp - 8)
+    access(events, sp, link)
+    events.extend(boundary(link, link, sp, bits(sample)))
+    return phase, sample
+
+
 def nco_sequence(seed, path, sequence):
     addr = WORK if not seed else WORK + 0x600
     phase, *steps = sequence
     for step in steps:
-        events = bytearray(boundary(path.step, RETURN, STACK, addr, bits(step)))
-        access(events, STORE | STACK, RETURN)
-        stores = phase_stores(phase, step)
-        sample = 0.0
-        if stores:
-            access(events, addr, bits(phase))
-            for write in stores:
-                access(events, STORE | addr, bits(write))
-            phase = stores[-1]
-            sample = math_call(events, path, phase, path.link, STACK - 8)
-        access(events, STACK, RETURN)
-        events.extend(boundary(RETURN, RETURN, STACK, bits(sample)))
+        events = bytearray()
+        phase, _ = nco_step(events, path, addr, phase, step, RETURN, STACK)
         events.extend(
             struct.pack("<3I", seed ^ (addr - 4), bits(phase), seed ^ (addr + 4))
         )

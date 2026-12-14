@@ -344,6 +344,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[37]).resolveSibling("tx-fm-subtone"), txFmSubtone(cosine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[37]).resolveSibling("tx-fm"), txFm(cosine, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var gainMath = new ByteArrayOutputStream();
             var gain = compileGainMath();
             executeGainMath(gain, gainMath);
@@ -5958,6 +5960,89 @@ public class C674xProbe extends GhidraScript {
         var copy = new TxFmTrial(runs, seed, 1, 3);
         copy.block(3, false, TX_FLOATS + 16);
         copy.events.writeTo(result);
+        return result.toByteArray();
+    }
+
+    private static final int TX_FM = 0x118120cc, TX_FM_END = 0x1181226c, TX_FM_LINK = 0x11815c48;
+    private static final int TX_FM_SP = SP - 24, TX_FM_DEV = 0x118320bc, TX_FM_CACHE = 0x11835dcc;
+    private static final int TX_FM_X = 0x11825f20, TX_FM_Z = 0x11826020;
+    private static final int[][] TX_FM_WINDOWS = {{TX_FM_X - 8, 400}, {TX_FM_DEV - 4, 12},
+        {TX_FM_CACHE - 12, 32}, {TX_FM_SP - 64, 8}, {TX_FM_SP + 4, 8}};
+
+    private class TxFmSampleTrial extends NcoTrial {
+        final boolean reverse;
+
+        TxFmSampleTrial(int seed) {
+            super(initialState(seed, new AddressSet()));
+            reverse = seed != 0;
+            for (var window : TX_FM_WINDOWS) {
+                var guard = new byte[window[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), guard.length, false, guard);
+            }
+            ram.setInt(currentProgram.getRegister("B15").getAddress(), TX_FM_SP);
+            ram.setInt(currentProgram.getRegister("B3").getAddress(), TX_FM_LINK);
+            // Start on a cache hit, with deliberately inconsistent gain and increment for the second seed.
+            ram.setShort(toAddr(TX_FM_CACHE), (short)(seed == 0 ? 0 : 220));
+            ram.setInt(toAddr(TX_FM_CACHE + 4), Float.floatToRawIntBits(seed == 0 ? 0 : -7.5f));
+            ram.setInt(toAddr(TX_FM_CACHE + 8), Float.floatToRawIntBits(seed == 0 ? 0 : .25f));
+            ram.setInt(toAddr(TX_FM_CACHE + 12), Float.floatToRawIntBits(seed == 0 ? 0 : .625f));
+        }
+
+        void block(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result cosine,
+                C6000PipelineCompiler.Result restore, int dev, boolean silent) throws Exception {
+            // Dispatcher X/Z with A6 still Z, then a control swapping buffers with A6 pointing at Y.
+            int src = reverse ? TX_FM_Z : TX_FM_X, dst = reverse ? TX_FM_X : TX_FM_Z;
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), src);
+            ram.setInt(currentProgram.getRegister("B4").getAddress(), dst);
+            ram.setInt(currentProgram.getRegister("A6").getAddress(), reverse ? TX_FM_X + 128 : TX_FM_Z);
+            ram.setShort(toAddr(TX_FM_DEV), (short)dev);
+            for (int i = 0; i < 32; i++) {
+                float x = silent ? 0 : ((17 * i + 3) % 67 - 33) / 37f;
+                ram.setInt(toAddr(src + 4 * i), Float.floatToRawIntBits(x));
+            }
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int idle = 0, steps = 0;
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == TX_FM) boundary(pc, "B3", "B15", "A4", "B4", "A6");
+                if (pc == SAVE) {
+                    boundary(pc, "A3", "B15", "B3");
+                } else if (pc == COSINE.step()) {
+                    // Only bridge the return after running the nested stock step on this same state.
+                    if (++steps > 32) throw new IllegalStateException("Extra TX FM step");
+                    execute(COSINE, cosine, 0x1181224c);
+                } else if (pc == TX_FM_END) {
+                    if (++idle > 5) throw new IllegalStateException("Past TX FM epilogue");
+                } else if (pc == RESTORE) {
+                    if (idle != 5 || steps != 32) throw new IllegalStateException("Bad TX FM restore boundary");
+                    boundary(pc, "A3", "B15", "B3");
+                    runRoutine(restore, ram, this, 0, TX_FM_LINK, TX_FM_SP);
+                    boundary(TX_FM_LINK, DEMOD_SAVED);
+                    for (var window : TX_FM_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing TX FM return");
+        }
+    }
+
+    private byte[] txFm(C6000PipelineCompiler.Result cosine, C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(TX_FM), toAddr(TX_FM_END - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var run = compileToRestore(TX_FM, body, Set.of(COSINE.step()), new AddressSet());
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var trial = new TxFmSampleTrial(seed);
+            int changed = seed == 0 ? 220 : 476;
+            trial.block(run, cosine, restore, seed == 0 ? 0 : 220, false);
+            trial.block(run, cosine, restore, changed, false);
+            trial.block(run, cosine, restore, changed, true);
+            trial.block(run, cosine, restore, seed == 0 ? 0 : -1024, false);
+            trial.events.writeTo(result);
+        }
         return result.toByteArray();
     }
 
