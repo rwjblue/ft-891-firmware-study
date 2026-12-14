@@ -39,6 +39,7 @@ const rootOnly = [
   "dsp/agc.test.ts",
   "dsp/mcasp.test.ts",
   "dsp/uart-startup.test.ts",
+  "dsp/epwm-compare.test.ts",
 ];
 await init();
 const [imports] = parse(readFileSync(import.meta.filename, "utf8"));
