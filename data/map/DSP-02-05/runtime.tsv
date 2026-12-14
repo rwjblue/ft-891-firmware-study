@@ -22,7 +22,7 @@ address	size	kind	name	evidence	source	note
 0x11815d84		code	dsp_intc_init	cpu	tools/check_dsp_execution.py	Sets ISTP to 0x11802000, clears IFR bits 15:4 via ICR and sets IER to 2 (NMI enable). Isolated calls preserve both clear and set CSR.GIE inputs.
 0x118164e0		code	dsp_auto_init	stock-binary	docs/dsp.md	TI C6000 C runtime _auto_init: unpacks .cinit initialization records from dsp_boot_sec5 (0x11817400).
 0x118165c0		code	dsp_exit	stock-binary	docs/dsp.md	TI C6000 C runtime exit(): runs cleanup hooks and halts if dsp_main ever returns.
-0x11816780		code	dsp_memset	stock-binary	docs/dsp.md	TI C6000 C runtime memset(dst, byte, len) (14 callers).
+0x11816780		code	dsp_memset	cpu	tools/check_dsp_execution.py	Fills A6 bytes at A4 with the low byte of B4. Aligns to eight only if the count exceeds the gap, then uses pairs of doublewords and a tail. A4 returns the destination.
 0x11816860		code	dsp_pinmux_gpio_init	cpu	tools/check_dsp_execution.py	Writes PINMUX 0, 1, 2, 7, 16, 17 and 4 and sets GPIO directions, including outputs GP0[5:7] and GP0[13] for CS4270 control.
 0x11816e00		code	c6xabi_fixfi	cpu	tools/check_dsp_execution.py	Stock float-to-integer helper in RX meter update. The probe checks its input and the resulting packed level across fractional values and both edges of the byte range.
 0x11816f80		code	c6xabi_modff	cpu	tools/check_dsp_execution.py	Splits finite binary32 A4. Stores the integral float through B4 and returns the fraction in A4. Tested magnitudes below one store +0 and return the input bits, including -0.

@@ -26,7 +26,7 @@ const rootOnly = [
   "dsp/tx-am.test.ts", "dsp/tx-compression.test.ts", "dsp/tx-cw.test.ts",
   "dsp/af-cut-init.test.ts", "dsp/ctcss.test.ts",
   "h8sx1653-registers.test.ts",
-  "dsp/meters.test.ts",
+  "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",
   "check-public-files.test.ts", "ci-sim-scope.test.ts", "study-dispatch.test.ts", "study-map.test.ts",
   "study-progress.test.ts", "dsp/fft.test.ts", "dsp/fir-steps.test.ts", "dsp/fm-af.test.ts", "dsp/fm-phase.test.ts", "dsp/gain-math.test.ts",
   "dsp/istp-vectors.test.ts", "dsp/nb-controls.test.ts", "dsp/nb-samples.test.ts", "dsp/nco-math.test.ts", "dsp/rts-rounding.test.ts",

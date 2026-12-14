@@ -3039,6 +3039,55 @@ is a separate use of the same table.
 - **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_clear_channel_events`, `edma3_enable_channel_event`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
 - **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_sinf`, `c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `c6xabi_frexp_d`, `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
 
+### Executing the memory helpers
+
+**With 19 bytes in A6, the byte copy moves all 19 while the float-block
+copy moves only 16.** The DSP 02-05 `core` [probe](../tests/ghidra/C674xProbe.java)
+checks the two byte helpers unmodified (`cpu`). For the float-block
+helper the evidence covers only the **data path with a delayed return**.
+These are direct entries, separate from the [command-table clear](#executing-the-command-table-initializer),
+[UART ring fills](#executing-the-uart0-ring-initializer) and
+[RX cut initializers](#executing-boot-af-and-rx-cut-initialization).
+
+- **`dsp_memset` (`0x11816780`, 96 calls):** The fill is the low byte
+  of B4 (`0x123456a5`, zero and −1; lengths up to 38 bytes). If the count
+  **exceeds** the gap to the next eight-byte boundary, stores of 1, 2 and
+  4 bytes, as needed in that order, close the gap. At offset 1, a count
+  of 7 gives seven byte events; 8 gives a byte, halfword, word and byte.
+  Each full 16-byte group then uses two doubleword stores. The remainder
+  appears as byte stores. Up to two bytes can still be pending at return.
+- **`dsp_memcpy` (`0x11816c20`, 86 calls):** For byte counts `N` of
+  0–32, 40, 48–55 and 128, reads from B4 and writes to A4 appear as
+  byte events, including unaligned wide transfers. Below 24 bytes all
+  reads precede all writes. The first `N mod 8` bytes land
+  before return and each remaining group of eight on a separate idle
+  advance. At 24 bytes and above the probe sees a read then a write of
+  the first `16 + (N mod 8)` bytes. The loop reads up to three groups of
+  eight ahead, then writes the oldest group before reading the next.
+  Both byte helpers make no data accesses at count zero.
+- **`dsp_copy_float_block` (`0x11817180`, 20 trials, modified return):**
+  The scheduler cannot land the return while the loop drains. The probe
+  moves the B3 return two idle cycles later in the disposable import and
+  restores the original words after compilation. On disjoint, word-aligned
+  buffers this schedule reads up to seven words from B4 before storing
+  the first at A4. It copies only whole words, preserving raw bits such
+  as negative zero and a NaN payload. The tested byte counts are 16–20,
+  24, 28, 32, 35 and 128. The loop accounts for four words up front.
+  **No counts below 16 or stock return timing were tested.**
+
+Each trial starts with a drained pipeline and fresh RAM. On the tested
+schedules A4 still points to the original destination at return through
+B3, and the stack pointer is unchanged. This does not establish a C
+return type. The [Python checker](../tools/dsp_memory_helpers_model.py)
+compares ordered accesses, two idle advances after each return, registers
+and complete buffers (eight guard bytes per end), including the unchanged
+copy source. The [standalone TypeScript checker](../tools/dsp/memory-helpers.ts)
+uses the same report format for [synthetic tests](../tests/dsp/memory-helpers.test.ts).
+Two register seeds exercise all eight destination offsets
+for the byte helpers and all eight source offsets for `dsp_memcpy`.
+These are not bus transactions, overlapping copies, caller runs or
+hardware observations.
+
 ### Executing the FFT helpers
 
 **The first pass leaves the frequency bins in bit-reversed order.** For

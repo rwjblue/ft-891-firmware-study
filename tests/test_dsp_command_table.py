@@ -56,7 +56,8 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 58)
+        self.assertEqual(len(seen), 59)
+        self.assertIn("memory-helpers", probe.GROUP_OUTPUTS["core"])
         self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
         self.assertIn("istp-vectors", probe.GROUP_OUTPUTS["core"])
@@ -86,6 +87,7 @@ class DspCommandTableTests(unittest.TestCase):
             patch.object(probe.subprocess, "run", side_effect=incomplete_group),
         ):
             for group, missing in (
+                ("core", "memory-helpers"),
                 ("tx", "tx-cw"),
                 ("tx", "tx-am"),
                 ("io", "af-cut-init"),
