@@ -166,6 +166,10 @@ public class C674xProbe extends GhidraScript {
 
         if (groups.contains("rx")) {
             var frameTask = compileFrameTask();
+            // Compile the tap before demod setup primes the adjacent FM initializer.
+            // Otherwise the packet compiler extends its lookahead through that whole routine.
+            Files.write(Path.of(args[3]).resolveSibling("rx-fm-af"), rxFmAf(restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-frames"), rxFrames(frameTask, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-demod-setup"), rxDemodSetup(frameTask, restore),
@@ -6258,6 +6262,150 @@ public class C674xProbe extends GhidraScript {
                     trial.execute(linked, false, result);
                 }
             }
+        }
+        return result.toByteArray();
+    }
+
+    private static final int FM_AF = 0x11810510, TAP = 0x1180ffa0, DETECT = 0x1180fca4;
+    private static final int FM_AF_END = 0x11810654, TAP_END = 0x11810198;
+    private static final int TAP_LINK = 0x11810524, TONE = 0x11832094, COLLECT = 0x1182e578;
+    private static final Set<Integer> TAP_LINKS = Set.of(0x1180ffa4, 0x11810024, 0x11810040,
+        0x11810064, 0x1181008c, 0x118101a0);
+    private static final Set<Integer> AF_LINKS = Set.of(0x11810514, TAP_LINK, 0x11810550, 0x1181057c,
+        0x118105c4, 0x11810610, 0x11810630, 0x11810650, 0x11810658);
+    private static final int[][] AF_WINDOWS = {
+        {FM_WORK - 8, 208}, {0x11832688, 80}, {0x1182e540, 4160}, {0x11828898, 8208},
+        {0x11832050, 8}, {SP - 896, 8}, {SP + 4, 8}
+    };
+
+    private C6000PipelineCompiler.Result compileFmAf(boolean tap) throws Exception {
+        // The tap needs its own nested calls. The outer graph has only a return
+        // bridge there. No detector or restore graph closer may execute.
+        int start = tap ? TAP : FM_AF, end = tap ? TAP_END : FM_AF_END;
+        var body = new AddressSet(toAddr(start), toAddr(end - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        var lookahead = new AddressSet(toAddr(end), toAddr(tap ? 0x118101b3 : 0x1181065f));
+        return compileToRestore(start, body, Set.of(tap ? DETECT : TAP), lookahead);
+    }
+
+    private record AfInput(int tone, int cache, int gate, int phase, int cursor, int mode, int slot) {}
+
+    private class AfTrial extends FrameTrial {
+        AfTrial(AfInput input, boolean impulse) throws Exception {
+            super(initialState(impulse ? 0 : 0x5a5a5a5a, new AddressSet()), input.slot());
+            initAudioFloat(ram);
+            for (var area : AF_WINDOWS) {
+                var guard = new byte[area[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | ((area[0] + i) ^ (impulse ? 0 : 0x5a)));
+                ram.setVar(toAddr(area[0]), guard.length, false, guard);
+            }
+            loadCoefficients(ram, 0x1182e4f0, 48, 0x1181a620);
+            loadCoefficients(ram, 0x1182e520, 32, 0x1181a658);
+            loadCoefficients(ram, 0x11832720, 12, 0x1181a148);
+            loadCoefficients(ram, 0x11832730, 8, 0x1181a160);
+            loadCoefficients(ram, 0x11832740, 12, 0x1181a170);
+            loadCoefficients(ram, 0x11832750, 8, 0x1181a188);
+            loadCoefficients(ram, 0x11832760, 12, 0x1181a198);
+            loadCoefficients(ram, 0x11832770, 8, 0x1181a1b0);
+            loadCoefficients(ram, 0x11832780, 36, 0x1181a1c0);
+            loadCoefficients(ram, 0x118327a8, 24, 0x1181a1f0);
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), FM_WORK);
+            ram.setShort(toAddr(0x1183206e), (short)input.mode());
+            ram.setShort(toAddr(TONE), (short)input.tone());
+            ram.setShort(toAddr(0x1182e562), (short)input.phase());
+            ram.setShort(toAddr(0x1182e564), (short)input.cursor());
+            ram.setShort(toAddr(0x1182e566), (short)input.cache());
+            ram.setShort(toAddr(0x1182e568), (short)input.gate());
+            for (int i = 0; i < 48; i++) {
+                float x = impulse ? (i == 0 ? 1 : 0) : ((i * 37 + 3) % 89 - 44) / 47f;
+                ram.setInt(toAddr(FM_WORK + 4 * i), Float.floatToRawIntBits(x));
+            }
+            for (int i = 0; i < 24; i++) {
+                float x = impulse ? 0 : ((i & 1) == 0 ? i + 1 : -i - 1) / 2048f;
+                int address = i < 8 ? 0x1182e540 + 4 * i : 0x11832690 + 4 * (i - 8);
+                ram.setInt(toAddr(address), Float.floatToRawIntBits(x));
+            }
+            for (int i = 0; i < 1024; i++) {
+                ram.setInt(toAddr(COLLECT + 4 * i), Float.floatToRawIntBits((i - 511) / 512f));
+            }
+        }
+
+        // Both schedules share the same RAM and registers. Stop the caller too
+        // if the tap reaches the detector instead of returning.
+        boolean executeAf(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result tap,
+                C6000PipelineCompiler.Result restore) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            boolean inner = tap == null;
+            int delay = 0, resume = 0, detectorLink = 0;
+            boolean section = false;
+            for (int i = 0; !frame.isFinished() && i < 1500000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == resume && resume != 0) {
+                    if (section) boundary(pc, "B15"); // Before the second history store.
+                    resume = 0;
+                } else if (pc == 0x11810194) {
+                    // Five idle labels on detector entry, or one actual restore call.
+                    detectorLink++;
+                } else if ((inner ? TAP_LINKS : AF_LINKS).contains(pc)) {
+                    delay++;
+                } else if (inner ? pc >= TAP_END && pc < FM_RUN : pc >= FM_AF_END && pc < 0x11810660) {
+                    throw new IllegalStateException("Past FM AF or tap epilogue");
+                } else if (pc == SAVE || pc == SECTION || pc == RESTORE || pc == DETECT || (pc == TAP && !inner)) {
+                    int expected = pc == DETECT ? 5 : inner && pc == RESTORE ? 1 : 0;
+                    if (detectorLink != expected || delay != (pc == DETECT ? 0 : 5) || resume != 0) {
+                        throw new IllegalStateException("Bad FM AF call delay");
+                    }
+                    delay = 0;
+                    section = pc == SECTION;
+                    String link = pc == SAVE || pc == RESTORE ? "A3" : "B3";
+                    resume = ram.inspectInt(currentProgram.getRegister(link).getAddress());
+                    if (pc == SAVE) {
+                        boundary(pc, "A3", "B15", "B3");
+                    } else if (pc == TAP) {
+                        boundary(pc, "B3", "B15", "A4");
+                        if (!executeAf(tap, null, restore)) return false;
+                    } else if (pc == RESTORE) {
+                        boundary(pc, "A3", "B15");
+                        int target = inner ? TAP_LINK : RETURN;
+                        runRoutine(restore, ram, this, 0, target, inner ? SP - 448 : SP);
+                        boundary(target, DEMOD_SAVED);
+                        return true;
+                    } else {
+                        boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                        if (pc == DETECT) return false;
+                    }
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing FM AF boundary");
+        }
+    }
+
+    private byte[] rxFmAf(C6000PipelineCompiler.Result restore) throws Exception {
+        var tap = compileFmAf(true);
+        var af = compileFmAf(false);
+        // Impulse pair, then asymmetric samples with distinct histories.
+        // Cases 3-6 change only the cached gate, mode or slot relative to 3.
+        var cases = List.of(
+            new AfInput(0, 50, 1, 0, 41, 6, 0x32),
+            new AfInput(3, 50, 1, 0, 41, 6, 0x32),
+            new AfInput(0, 2, 1, 4, 1014, 6, 0x32),
+            new AfInput(3, 2, 0, 4, 1014, 6, 0x32),
+            new AfInput(3, 2, 1, 4, 1014, 6, 0x32),
+            new AfInput(3, 2, 0, 4, 1014, 5, 0x32),
+            new AfInput(3, 2, 0, 4, 1014, 6, 0xab57),
+            new AfInput(3, 2, 1, 1, 1014, 6, 0x32),
+            new AfInput(3, 1, 0, 0, 1015, 6, 0x32),
+            new AfInput(3, 2, 1, 2, 503, 6, 0x32),
+            new AfInput(3, 2, 1, 3, 0, 6, 0x32));
+        var result = new ByteArrayOutputStream();
+        for (int i = 0; i < cases.size(); i++) {
+            var trial = new AfTrial(cases.get(i), i < 2);
+            trial.executeAf(af, tap, restore);
+            for (var area : AF_WINDOWS) trial.events.writeBytes(trial.ram.inspectConcrete(toAddr(area[0]), area[1]));
+            trial.events.writeTo(result);
         }
         return result.toByteArray();
     }

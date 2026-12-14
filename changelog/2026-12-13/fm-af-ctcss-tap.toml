@@ -1,0 +1,3 @@
+section = "Added"
+summary = "Stock DSP checks show that the CTCSS tap collects samples before the FM audio filters, even with tone zero, and distinguish buffer wrap from detector entry."
+mods = []

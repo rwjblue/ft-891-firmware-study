@@ -3,7 +3,7 @@
 import struct
 
 from tools.dsp_audio_model import STACK, STORE, access, f32
-from tools.dsp_cascade_model import biquad
+from tools.dsp_cascade_model import biquad_access, pair
 from tools.dsp_meter_model import bits
 from tools.dsp_rx_am_model import poison
 from tools.dsp_rx_demod_model import PHASE, SSB, boundary, setup_events
@@ -28,12 +28,6 @@ def coefficients(tables, address, size):
 def cycle(events, pc, sp):
     # At a delay boundary or a biquad continuation only the stack is sampled.
     events.extend(struct.pack("<IBI", pc, 0, sp))
-
-
-def pair(events, address, data):
-    # The executor exposes these unaligned-capable transfers as individual bytes.
-    for offset, byte in enumerate(data):
-        access(events, address + offset, byte, 1)
 
 
 def scale(events, samples, mode):
@@ -103,33 +97,15 @@ def section(events, index, samples, state, tables):
     bp, ap, history = NUM + 12 * index, DEN + 8 * index, SSB + 8 * index
     b = coefficients(tables, NUM, 12)[3 * index : 3 * index + 3]
     a = coefficients(tables, DEN, 8)[2 * index : 2 * index + 2]
-    out, updated = biquad(samples, b, a, state)
+    if len(samples) != 384:
+        raise ValueError("expected 384 SSB section samples")
     link = SECTION_LINKS[index]
     if index:
         cycle(events, link, LOCAL)
     events.extend(boundary(0x11811AA8, link, LOCAL, src, bp, ap, history, dst, 384))
-    # The first two results are reloaded. Thereafter the input reads lead
-    # the stores by two samples until the last two outputs drain.
-    pair(events, src, struct.pack("<2f", *samples[:2]))
-    pair(events, bp, struct.pack("<2f", *b[:2]))
-    access(events, bp, bits(b[0]))
-    access(events, src, bits(samples[0]))
-    pair(events, history, struct.pack("<2f", *state))
-    access(events, ap, bits(a[0]))
-    pair(events, src, struct.pack("<2f", *samples[:2]))
-    pair(events, ap, struct.pack("<2f", *a))
-    for i in range(2):
-        access(events, STORE | (dst + 4 * i), bits(out[i]))
-    pair(events, dst, struct.pack("<2f", *out[:2]))
-    pair(events, bp + 4, struct.pack("<2f", *b[1:]))
-    for i in range(2, 386):
-        if i < 384:
-            access(events, src + 4 * i, bits(samples[i]))
-        if i >= 4:
-            access(events, STORE | (dst + 4 * (i - 2)), bits(out[i - 2]))
-    access(events, STORE | history, bits(updated[0]))
-    access(events, bp + 8, bits(b[2]))
-    access(events, ap + 4, bits(a[1]))
+    out, updated = biquad_access(
+        events, src, bp, ap, history, dst, samples, b, a, state
+    )
     cycle(events, link, LOCAL)
     if index == 3:
         cycle(events, POP_LINK, SP - 56)

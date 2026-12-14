@@ -708,8 +708,9 @@ also runs without reading `0x52`. Changing the stored word in
 change their outputs or history. The [RX frame windows](#executing-the-rx-frame-handoff)
 also check both bytes against a live mode control. [AM sample processing](#executing-the-am-receive-envelope)
 reads neither byte in 20 complete blocks, nor does the [SSB path](#executing-ssb-receive-quadrature)
-in 52 blocks. **No processing consumer
-found** does not mean that the DSP ignores the command.
+in 52 blocks. The [FM AF and CTCSS tap](#executing-fm-af-and-the-ctcss-tap)
+windows also leave the slot untouched, including a paired wrap test.
+**No processing consumer found** does not mean that the DSP ignores the command.
 
 ### Executing the command-table initializer
 
@@ -1036,7 +1037,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the [FM phase discriminator](#executing-the-fm-phase-discriminator) (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
      1. **CW zero-beat FFT** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`, busy flag `dsp_cw_zerobeat_busy` `0x11835e0a`): runs in CW-L (`2`) and CW-U (`7`), comparing peak audio tone against `dsp_reg_cw_pitch` (`0x42`) and updating `dsp_reg_a2_status` (`0x11832050`, polled by MAIN via `0xa2`).
-     2. **FM baseband & CTCSS** (`dsp_fm_af_process` `0x11810510` → `dsp_ctcss_tap_run` `0x1180ffa0` → `dsp_ctcss_detect` `0x1180fca4`): runs in FM (`6`), decimating 1024 sub-audible samples for FFT-based 50-tone EIA CTCSS detection (`dsp_reg_ctcss_tone` `0x44` → `dsp_reg_ctcss_status` `0x11832052`, slot `0x23`) and applying FM de-emphasis / 300 Hz HPF biquads.
+     2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The bounded checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called, without testing detection or status slot `0x23`.
      3. **AM/FM AF manual notch** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): runs in AM (`5`) and FM (`6`) from `dsp_reg_manual_notch` (`0x3b`).
      4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
@@ -2007,6 +2008,78 @@ are signed zeros or binary32 magnitudes from 1/256 to 1. This is not a
 general IEEE or accuracy guarantee. The input filters, outer loop and
 following AF stages do not run here. No continuous receive, deviation,
 audio quality or hardware result follows.
+
+### Executing FM AF and the CTCSS tap
+
+**The tap sees the input before the AF filters. Tone zero does not skip
+collection.** These DSP 02-05 `cpu` windows start at `dsp_fm_af_process`
+(`0x11810510`) with A4 pointing to **48 supplied floats** at `0x118270a0`.
+They do not continue the [discriminator window](#executing-the-fm-phase-discriminator).
+The first sample call, at `0x11810520`, passes that same A4 to
+`dsp_ctcss_tap_run` (`0x1180ffa0`, link `0x11810524`). On return the AF
+cascade still reads the original input. Only its last section writes
+back to that address.
+
+**Three decisions are distinct.** The outer FM mode selection is not
+part of this execution. Changing the supplied mode halfword from 6 to 5,
+or slot `0x52` from `0x0032` to `0xab57`, leaves the matched tone-3,
+gate-clear wrap unchanged. Neither halfword is accessed. Inside the tap:
+
+1. Read the supplied `0x44` tone halfword (`0x11832094`) and the cache at `0x1182e566`.
+   Tone 3 with cache 2 preserves the gate at `0x1182e568`, even if clear.
+   With cache 1 or 50 it writes 2 and sets the gate. Tone zero writes 50
+   and clears the gate **even when the cache already contains 50**.
+2. Run four 48-word sections with numerator triples at `0x1182e4f0`,
+   denominator pairs at `0x1182e520` and history pairs at `0x1182e540`.
+   The first two destinations are `0x118359a8` and `0x11835a68`, then
+   the same two again. From the fourth result take indices `i` where
+   `(phase + i) mod 5 = 0`. The halfword phase at `0x1182e562` advances
+   by 48 modulo 5. Phases 1 and 2 give nine samples; 0, 3 and 4 give ten.
+   Each read precedes the updated 16-bit cursor store at `0x1182e564`
+   and the sample store to the **old** slot in the ring at `0x1182e578`.
+3. Ending at 1023 (1014 + 9) does not copy. Wrapping to 0 or 1 copies
+   all 1024 words **after** collection, starting at the final cursor.
+   Each becomes the low word of a doubleword at `0x118288a0` onward,
+   with zero above it. Only then is the gate read. Gate 0 returns even
+   after copying. For gate 1 the check stops at `0x1180fca4`, B3 =
+   `0x11810194`, B15 = `0x118359a0`. A4 points just past the copy,
+   B4 holds the newest sample, A6/B8 are zero, B6 points to the ring
+   and A8 to the cursor. These register values do not establish a
+   detector signature, FFT behavior, tone match or status update.
+
+**After the tap returns**, the AF routine runs two common sections,
+rereads `0x44`, then takes one of the tested tails. All six call sites
+reach `0x11811aa8`. Below, addresses omit the common `0x118` prefix.
+
+| Tone | Call site | Input → output | Numerator / denominator | History |
+| --- | --- | --- | --- | --- |
+| Both | `10540` | `270a0` → `35b68` | `32720` / `32730` | `32690` |
+| Both | `1056c` | `35b68` → `35c28` | `32740` / `32750` | `32698` |
+| 0 | `105b0` | `35c28` → `35b68` | `32760` / `32770` | `326a0` |
+| 0 | `10648` | `35b68` → `270a0` | `32760` / `32770` | `326a8` |
+| 3 | `10608` | `35c28` → `35b68` | `32780` / `32780` | `326b8` |
+| 3 | `10620` | `35b68` → `35c28` | `3278c` / `32788` | `326c0` |
+| 3 | `10648` | `35c28` → `270a0` | `32798` / `32790` | `326c8` |
+
+Tone zero uses one coefficient set twice with separate histories. Tone 3
+uses overlapping triples and pairs in **one** nine-word record. Neither
+path reads `0x118327a8` or uses the history pair at `0x118326b0`.
+The [synthetic vectors](../tests/dsp/fm-af.json) check all five tap
+phases and the first three AF impulse outputs for each route. The
+[Node test](../tests/dsp/fm-af.test.ts) checks the impulse outputs by
+multiplying polynomials. The [Python tests](../tests/test_dsp_rx_fm_af.py)
+compare the same vectors with the sample and memory model.
+
+The [probe](../tests/ghidra/C674xProbe.java) runs the tap on the caller's
+state in a separate schedule because the packet compiler cannot nest
+`CALLP`. Both schedules include the real save and biquads. Each real
+restore runs separately; a return bridge resumes AF only after the tap
+returns. The [model](../tools/dsp_rx_fm_af_model.py) checks ordered
+accesses and exact binary32 words, including overwritten buffers, both
+history stores (the second follows the continuation), links, arguments
+and guarded RAM. Eleven impulse or asymmetric blocks with clear or
+seeded histories give 87 sections, nine AF returns and two detector
+stops. No filter response, continuous receiver or bench result follows.
 
 ### Executing SSB receive quadrature
 

@@ -1,16 +1,17 @@
-"""DSP 02-05 TX biquads and four-sample passband cascades, with binary32 intermediates."""
+"""DSP 02-05 shared biquads and four-sample passband cascades, with binary32 intermediates."""
 
 import struct
 
 from ft891study import dsp_cinit
-from tools.dsp_audio_model import f32
+from tools.dsp_audio_model import STORE, access, f32
 from tools.dsp_filter_model import FILTERS
+from tools.dsp_meter_model import bits
 
 
 def biquad(x, b, a, state):
-    """One continuous 4-, 32- or 384-sample section with ordinary finite binary32 values."""
-    if len(x) not in (4, 32, 384):
-        raise ValueError("expected four, 32 or 384 biquad samples")
+    """One continuous 4-, 32-, 48- or 384-sample section with ordinary finite binary32 values."""
+    if len(x) not in (4, 32, 48, 384):
+        raise ValueError("expected four, 32, 48 or 384 biquad samples")
     b0, b1, b2 = b
     a1, a2 = a
     s0, s1 = state
@@ -27,6 +28,40 @@ def biquad(x, b, a, state):
     next0 = f32(f32(tail - f32(a1 * y[-1])) - f32(a2 * y[-2]))
     next1 = f32(f32(b2 * x[-1]) - f32(a2 * y[-1]))
     return tuple(y), (next0, next1)
+
+
+def pair(events, address, data):
+    # The executor exposes these unaligned-capable transfers as individual bytes.
+    for offset, byte in enumerate(data):
+        access(events, address + offset, byte, 1)
+
+
+def biquad_access(events, src, bp, ap, history, dst, samples, b, a, state):
+    """RX section accesses up to the return. The caller emits the pending last store."""
+    out, updated = biquad(samples, b, a, state)
+    # The first two results are reloaded. Thereafter the input reads lead
+    # the stores by two samples until the last two outputs drain.
+    pair(events, src, struct.pack("<2f", *samples[:2]))
+    pair(events, bp, struct.pack("<2f", *b[:2]))
+    access(events, bp, bits(b[0]))
+    access(events, src, bits(samples[0]))
+    pair(events, history, struct.pack("<2f", *state))
+    access(events, ap, bits(a[0]))
+    pair(events, src, struct.pack("<2f", *samples[:2]))
+    pair(events, ap, struct.pack("<2f", *a))
+    for i in range(2):
+        access(events, STORE | (dst + 4 * i), bits(out[i]))
+    pair(events, dst, struct.pack("<2f", *out[:2]))
+    pair(events, bp + 4, struct.pack("<2f", *b[1:]))
+    for i in range(2, len(samples) + 2):
+        if i < len(samples):
+            access(events, src + 4 * i, bits(samples[i]))
+        if i >= 4:
+            access(events, STORE | (dst + 4 * (i - 2)), bits(out[i - 2]))
+    access(events, STORE | history, bits(updated[0]))
+    access(events, bp + 8, bits(b[2]))
+    access(events, ap + 4, bits(a[1]))
+    return out, updated
 
 
 def coefficient_tables(decoded):
