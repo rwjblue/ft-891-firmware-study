@@ -24,20 +24,23 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   assert(statSync(join(repo, spec)).isFile());
   assert(readFileSync(join(repo, "AGENTS.md"), "utf8").includes(`](${spec})`));
   assert(readFileSync(join(repo, "sim/README.md"), "utf8").includes(`](../${spec})`));
-  for (const file of ["ft891sim.wasm", "vendor/891flash/flash.js", "changelog_index.json", "mod_guides_data.js"]) {
-    const path = `sim/web/${file}`;
+  const generated = [
+    "sim/web/ft891sim.wasm", "sim/web/vendor/891flash/flash.js",
+    "sim/web/changelog_index.json", "sim/web/mod_guides_data.js",
+  ];
+  for (const path of generated) {
     execFileSync("git", ["check-ignore", "--no-index", "-q", path], { cwd: repo });
     assert.equal(execFileSync("git", ["ls-files", "--", path], { cwd: repo, encoding: "utf8" }), "");
   }
-  // A colocated jj working copy can track the WASM before it reaches Git's index.
+  // A colocated jj working copy can track generated files before they reach Git's index.
   if (statSync(join(repo, ".jj"), { throwIfNoEntry: false })?.isDirectory()) {
-    const tracked = spawnSync("jj", ["--no-pager", "file", "list", "--", "sim/web/ft891sim.wasm"], {
+    const tracked = spawnSync("jj", ["--no-pager", "file", "list", "--", ...generated], {
       cwd: repo, encoding: "utf8",
     });
     if (tracked.error && "code" in tracked.error && tracked.error.code === "ENOENT") return;
     assert.ifError(tracked.error);
     assert.equal(tracked.status, 0, tracked.stderr);
-    assert.equal(tracked.stdout.trim(), "", "sim/web/ft891sim.wasm must not be tracked in jj");
+    assert.equal(tracked.stdout.trim(), "", "generated web assets must not be tracked in jj");
   }
 });
 
@@ -175,10 +178,12 @@ function checkBundle(zip: Buffer) {
   });
   assert.equal(local, start);
   assert.equal(central, end);
+  assert(isUtf8(data[0]), "manifest.json is not valid UTF-8");
   const manifest = JSON.parse(data[0].toString());
   assert.equal(manifest.buildCode, "0CB-000003");
   assert.equal(manifest.commits["ft-891-firmware-study"], "abc12345");
   assert.deepEqual(manifest.bundleFiles, names);
+  assert(isUtf8(data[2]), "CHEAT_SHEET.txt is not valid UTF-8");
   assert.match(data[2].toString(), /RM8;/);
   const manualPdf = data[3].toString("latin1");
   assert.ok(manualPdf.startsWith("%PDF-1.4\n") && manualPdf.endsWith("%%EOF\n"), "valid PDF");
@@ -198,6 +203,7 @@ test("createZipArchive: browser bundle headers, names, CRC-32, payloads and dama
       baud: 38400, radioIdentity: "ID0650;", capturedAt: Date.UTC(2026, 11, 11) },
     shareUrl: "https://ft891.n1rwj.com/flash.html?code=0CB-000003",
   });
+  checkBundle(Buffer.from(createZipArchive(entries)));
   const zip = Buffer.from(createZipArchive(entries, { date: new Date("2026-12-11T00:00:00Z") }));
   checkBundle(zip);
   assert.throws(() => checkBundle(zip.subarray(0, -1)), /end record/);
