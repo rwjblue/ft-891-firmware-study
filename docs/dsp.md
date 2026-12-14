@@ -861,7 +861,7 @@ ordered reads and writes separately from the final bytes.
 For each routine, two register seeds and three RAM patterns each get
 two consecutive calls without reseeding (24 calls total). Even the
 second call repeats the stores. The checks cover the neighboring FM
-pointers and stage table or the scope and Hilbert coefficients, plus
+pointers and stage table or the scope and TX SSB coefficients, plus
 the near-data fields and stack traffic. The access sizes describe the
 executed model, not bus transactions. These isolated calls do not run
 the boot dispatcher, filter builders, scope tap or hardware.
@@ -1351,7 +1351,7 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
 - **TX IF modulator (`dsp_tx_mod_run` `0x11815b94`, reset `dsp_tx_mod_reset` `0x11815b80`, state `dsp_tx_mod_dirty`/`dsp_tx_mod_last_mode` `0x11835ecc`–`0x11835ece`):** [Dispatches on `dsp_reg_tx_mode`](#executing-tx-modulator-dispatch) (`0x51`) to:
   - **[AM](#executing-the-am-transmit-modulator)** (`dsp_tx_mod_am_init` `0x11814ae8` / `dsp_tx_mod_am_run` `0x11814980`, mode 5)
   - **[FM](#executing-the-fm-transmit-modulator)** (`dsp_tx_mod_fm_init` `0x1181226c` / `dsp_tx_mod_fm_run` `0x118120cc`, mode 6, deviation from `dsp_reg_fm_tx_dev` `0x58`)
-  - **SSB/DATA** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature Weaver modulator with Hilbert biquads and `dsp_reg_tx_if_shift` `0x59`)
+  - **[SSB/DATA](#executing-ssb-transmit-quadrature)** (`dsp_tx_mod_ssb_init` `0x118126c8` / `dsp_tx_mod_ssb_run` `0x118123e0`, quadrature mix followed by nine biquads, shift from `dsp_reg_tx_if_shift` `0x59`)
   - **[CW carrier](#executing-the-cw-carrier-loop)** (`dsp_tx_mod_cw_init` `0x11816400` / `dsp_tx_mod_cw_run` `0x11816470`, carrier NCO from `dsp_reg_tx_if_shift` `0x59`)
 - **DVS voice memory on EMIFA CS2 NOR flash (`0x60000000`):** Controlled by `dsp_reg_dvs_cmd` (`0x47`), parsed by `dsp_dvs_cmd_parse` (`0x1180a804`), initialized by `dsp_dvs_init` (`0x1180af44`), and polled via `dsp_dvs_is_active` (`0x1180af30`, `dsp_dvs_state` `0x11833300`). [`dsp_dvs_tx_run`](#from-four-tx-floats-to-a-dvs-recording) (`0x1180ad50` → `dsp_dvs_tx_state_step` `0x1180ad00`) and [`dsp_dvs_rx_run`](#following-dvs-playback-through-the-rx-hook) (`0x1180ae68` → `dsp_dvs_dispatch` `0x1180adb8`) are the mapped TX and RX audio paths. The [erase helper](#from-dvs-erase-requests-to-completion) (`0x1180ac34`) runs separately with supplied reads. The [recording helpers](#staging-and-stopping-a-dvs-recording) append four samples (`0x1180ab28`) and flush the last group (`0x1180aa78`).
 
@@ -1498,9 +1498,11 @@ claims about the range of settings MAIN sends.
 Each cache write is **two bytes**, not four. SSB reads a nonzero command
 twice and zero once. Zero and explicit −150 produce identical final SSB
 state, but the carrier store falls on opposite sides of the first state
-clear. Direct SSB setup stores −1.0 for A4 = 0 and +1.0 for 1, −1 and
-`0x10000`; this sign does not change the phase increment. Both SSB phases
-and 16 bytes of working state are cleared. CW clears its single phase.
+clear. The [SSB sample routine](#executing-ssb-transmit-quadrature) can
+then replace the cached −150 with the raw zero. Direct SSB setup stores
+−1.0 for A4 = 0 and +1.0 for 1, −1 and `0x10000`; this sign does not
+change the phase increment. Both SSB phases and 16 bytes of working
+state are cleared. CW clears its single phase.
 
 For either initializer, multiply the last column by `f32(1 / 96000)`,
 round to binary32, double, then multiply by `f32(π)` and round again.
@@ -1657,6 +1659,71 @@ restore runs separately. No sample is supplied. These finite synthetic
 controls start at the CW entry, not at the dispatcher. They do not
 establish MAIN settings, continuity through keying, physical frequency,
 timing or hardware behavior.
+
+### Executing SSB transmit quadrature
+
+**The SSB routine mixes two channels first, then filters one stream.**
+`dsp_tx_mod_ssb_run` (`0x118123e0`, DSP `02-05`, `cpu`) reads 32 floats
+from each buffer addressed by A4 and B4, leaving both intact. It writes
+32 outputs through A6. The [INT5](#executing-the-int5-tx-input-and-fade)
+and [dispatch](#executing-tx-modulator-dispatch) checks separately establish
+X/Y/Z routing for DSP codes 0, 1, 4 and 9. Here the probe supplies
+X = `0x11825f20`, Y = `0x11825fa0` and Z = `0x11826020` and, as a control,
+rotates them to Z/X/Y. It does not run the callers or establish how they
+generate the two input signals.
+
+**A zero shift does not keep the setup default.** The routine reads the
+signed cache at `0x11835ddc` and command `0x59` at `0x118320be`. On a
+mismatch it rereads the command, caches it unchanged, writes ten times
+that value at `0x11835de0` and updates the step at `0x11835de4` using the
+[setup calculation](#executing-baseband-reset-and-tx-oscillator-setup).
+There is no call to setup or clear of either phase or the filter state.
+
+| Supplied state and successive commands | Result |
+| --- | --- |
+| Cache −150 and cleared phases as after setup for zero; 0, 0, −150 | The first zero replaces −150 with 0 and sets the step to `f32(π/2)`. The next zero is a hit. Explicit −150 restores the offset −1500. |
+| Cache 186 but offset −7.5, step 0.25 and phases 0.625 and 1.125; 186, −70, −70, 0 | The hit uses 0.25, giving first angles 0.875 and 1.375. Changing only the high byte refreshes the step from 23300. Both phases carry through the change, the silent repeat and the return to zero shift. |
+
+For each pair, round constants and every arithmetic operation to binary32:
+
+1. Two calls to `dsp_dc_blocker_step` (`0x11811a70`) compute
+   `d = (input + 0.999 × previous d) − previous input`. The A4 channel
+   uses the pair at `0x118333d0`, the B4 channel the pair at `0x118333d8`.
+2. The loop reloads the same step before each [oscillator call](#executing-the-shared-nco-steps-and-fast-trigonometry).
+   Cosine advances `0x11835de8`, then sine advances `0x11835dec`. Both
+   sample the **updated** phase.
+3. With the supplied sign `s` (+1 or −1) at `0x11835df0`, the mix is
+   `0.281 × ((dA × cosine) + s × (dB × sine))`. Opposite signs with the
+   same asymmetric inputs reverse only the sine term. The [numeric controls](../tests/dsp/tx-ssb.test.ts)
+   distinguish rounding the sum before scaling from scaling each term.
+
+**All nine sections follow that sum.** With entry B15 = `0x11835d08`,
+the first eight calls to `0x11811aa8` alternate between `0x11835bc8`
+(the mixed block) and `0x11835c48`. The ninth reads `0x11835bc8` and
+writes the A6 buffer. Section `j` (0–8) uses a numerator triple at
+`0x11832a38 + 12j`, a denominator pair at `0x11832aa8 + 8j` and a history
+pair at `0x11831068 + 8j`. The first five history addresses also occur
+in [AM](#executing-the-am-transmit-modulator). These calls show one
+post-mix cascade, not a pair of Hilbert filters. They do not establish
+a Hilbert response or the upstream modulation scheme.
+
+After the last history store, an in-place pass clamps all 32 outputs to
+±`f32(0.99)`. It reads six words before the first store. Seeding the ninth
+history with `127/128` and `−1.25` produces two positive clamps and one
+negative clamp in the first seeded block. Two of those three magnitudes
+are below 1 even before the clamp.
+
+**Scope.** The [probe](../tests/ghidra/C674xProbe.java) runs ten supplied
+blocks under two register seeds. The save, 640 DC calls and 90 sections
+run with the caller. The 320 cosine and 320 sine steps run with their
+stock fast math on the same state before return bridges resume the loop.
+The stock restore runs separately through the dispatcher link `0x11815c7a`.
+The [Python model](../tools/dsp_tx_ssb_model.py) predicts ordered accesses,
+links and guarded memory from independently decoded `.cinit` records.
+The [standalone Node checker](../tools/dsp/tx-ssb.ts) verifies a combined
+SHA-256 over the private report’s 108-byte numerator and 72-byte denominator
+records, counting synthetic unit-delay blocks separately. Neither check
+establishes continuous operation, physical frequency, timing or radio behavior.
 
 ### Executing the AM transmit modulator
 
@@ -3571,6 +3638,6 @@ stops before module initialization; it does not model live RAM.
 
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181d090`–`0x11833447`) are mapped:
 
-- **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX Hilbert/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
+- **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX post-mix/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
 - **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 94 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 15 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: [FFT twiddles](#executing-the-fft-helpers) (`0x1181d090`/`0x1181e090`), [TX CTCSS values](#executing-tx-fm-pre-emphasis-and-ctcss) (`0x1181e894`), the four-byte prefix and [RX CTCSS bin table](#executing-ctcss-initialization-and-detection) (`0x1181e95c`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).

@@ -88,8 +88,8 @@ address	size	kind	name	evidence	source	note
 0x11832948	32	ram	dsp_scope_biquad0_a	stock-binary	docs/dsp.md	Scope 4-section biquad 0 denominator coefficients (8 floats) used by dsp_scope_gain_update.
 0x11832968	60	ram	dsp_scope_biquad1_b	stock-binary	docs/dsp.md	Scope 5-section biquad 1 numerator coefficients (15 floats) used by dsp_scope_gain_update.
 0x118329a8	40	ram	dsp_scope_biquad1_a	stock-binary	docs/dsp.md	Scope 5-section biquad 1 denominator coefficients (10 floats) used by dsp_scope_gain_update.
-0x11832a38	108	ram	dsp_tx_mod_ssb_hilbert_b	stock-binary	docs/dsp.md	SSB TX Hilbert 9-section biquad numerator coefficients (27 floats) used by dsp_tx_mod_ssb_run.
-0x11832aa8	72	ram	dsp_tx_mod_ssb_hilbert_a	stock-binary	docs/dsp.md	SSB TX Hilbert 9-section biquad denominator coefficients (18 floats) used by dsp_tx_mod_ssb_run.
+0x11832a38	108	ram	dsp_tx_mod_ssb_biquad_b	cpu	tools/check_dsp_execution.py	TX SSB reads nine numerator triples in order for a single 32-sample cascade after quadrature mixing.
+0x11832aa8	72	ram	dsp_tx_mod_ssb_biquad_a	cpu	tools/check_dsp_execution.py	TX SSB reads nine denominator pairs in order, with separate history pairs starting at 0x11831068.
 0x11832af0	60	ram	dsp_tx_mod_am_biquad_b	cpu	tools/check_dsp_execution.py	TX AM reads five numerator triples in order, one per 32-sample section.
 0x11832b30	40	ram	dsp_tx_mod_am_biquad_a	cpu	tools/check_dsp_execution.py	TX AM reads five denominator pairs in order, with separate history pairs starting at 0x11831068.
 0x11832ba8	202	ram	dsp_tx_proc_gain_table	cpu	tools/check_dsp_execution.py	101 halfwords from .cinit. For tested nonzero levels the processor reads the clipped index and doubles the entry for the second division operand. Division results supplied.

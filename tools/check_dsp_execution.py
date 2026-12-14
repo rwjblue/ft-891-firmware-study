@@ -63,6 +63,7 @@ from tools.dsp_tx_fm_model import check_tx_fm
 from tools.dsp_tx_fm_subtone_model import check_tx_fm_subtone
 from tools.dsp_tx_input_model import check_tx_inputs
 from tools.dsp_tx_processor_model import check_tx_processor
+from tools.dsp_tx_ssb_model import check_tx_ssb
 from tools.dsp_uart_startup_model import check_uart_startup
 from tools.dsp_voice_model import (
     check_erase,
@@ -551,6 +552,7 @@ GROUP_OUTPUTS = {
         "tx-am",
         "tx-fm-subtone",
         "tx-fm",
+        "tx-ssb",
         "gain-math",
         "tx-compression",
     ),
@@ -676,6 +678,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         tx_am = work / "tx-am"
         tx_fm_subtone = work / "tx-fm-subtone"
         tx_fm = work / "tx-fm"
+        tx_ssb = work / "tx-ssb"
         gain_math = work / "gain-math"
         tx_compression = work / "tx-compression"
         apf = work / "apf"
@@ -871,6 +874,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 tx_am,
                 tx_fm_subtone,
                 tx_fm,
+                tx_ssb,
                 gain_math,
                 tx_compression,
                 apf,
@@ -974,6 +978,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_tx_am(tx_am.read_bytes(), tables)
             check_tx_fm_subtone(tx_fm_subtone.read_bytes(), decoded, tables)
             check_tx_fm(tx_fm.read_bytes())
+            check_tx_ssb(tx_ssb.read_bytes(), tables)
             check_gain_math(gain_math.read_bytes())
             check_tx_compression(tx_compression.read_bytes())
             check_playback(playback.read_bytes())
@@ -1208,6 +1213,9 @@ def main():
         print(
             "DSP 02-05 0x118120cc: 8 TX FM blocks, 4 deviation updates, 256 oscillator steps "
             "and 249 fast cosine calls match (2 seeds)"
+        )
+        print(
+            "DSP 02-05 0x118123e0: TX SSB shift, quadrature mix, nine sections and output clamp match (10 blocks)"
         )
         print(
             "DSP 02-05 0x11814cc0/0x118166a0/0x11816100: 88 square roots with linked helpers, "

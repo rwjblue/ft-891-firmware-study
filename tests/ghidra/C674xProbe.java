@@ -341,7 +341,8 @@ public class C674xProbe extends GhidraScript {
             executeTxEq(restore, txEq);
             Files.write(Path.of(args[36]), txEq.toByteArray());
             var cosine = compileNco(COSINE);
-            Files.write(Path.of(args[37]).resolveSibling("nco-math"), ncoMath(cosine),
+            var sine = compileNco(SINE);
+            Files.write(Path.of(args[37]).resolveSibling("nco-math"), ncoMath(cosine, sine),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[37]).resolveSibling("tx-cw"), txCw(cosine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
@@ -350,6 +351,8 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[37]).resolveSibling("tx-fm-subtone"), txFmSubtone(cosine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[37]).resolveSibling("tx-fm"), txFm(cosine, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[37]).resolveSibling("tx-ssb"), txSsb(cosine, sine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var gainMath = new ByteArrayOutputStream();
             var gain = compileGainMath();
@@ -5413,6 +5416,7 @@ public class C674xProbe extends GhidraScript {
 
     private record Nco(int step, int stepEnd, int link, int math, int mathEnd, int reduced) {}
 
+    private static final Nco SINE = new Nco(0x118147e0, 0x118148b0, 0x118148aa, 0x11815ef4, 0x11815fec, 0x11815fcc);
     private static final Nco COSINE = new Nco(0x118148b0, 0x11814980, 0x11814976, 0x11815dc0, 0x11815ecc, 0x11815eac);
 
     private C6000PipelineCompiler.Result compileNco(Nco path) throws Exception {
@@ -5467,7 +5471,7 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private byte[] ncoMath(C6000PipelineCompiler.Result cosine) throws Exception {
+    private byte[] ncoMath(C6000PipelineCompiler.Result cosine, C6000PipelineCompiler.Result sine) throws Exception {
         var result = new ByteArrayOutputStream();
         var a4 = currentProgram.getRegister("A4").getAddress();
         var b4 = currentProgram.getRegister("B4").getAddress();
@@ -5487,11 +5491,10 @@ public class C674xProbe extends GhidraScript {
             {-.5f, Math.nextDown(.5f)}, {-.5f, .5f}, {-.5f, Math.nextUp(.5f)}, {-20, 1}, {20, 1},
             {-0f, -0f}, {.5f, -Float.MIN_NORMAL, -Float.MIN_VALUE, 0f, Float.MIN_VALUE, Float.MIN_NORMAL}
         };
-        for (Nco path : List.of(new Nco(0x118147e0, 0x118148b0, 0x118148aa, 0x11815ef4, 0x11815fec, 0x11815fcc),
-                                COSINE)) {
+        for (Nco path : List.of(SINE, COSINE)) {
             var math = new AddressSet(toAddr(path.math()), toAddr(path.mathEnd() - 1));
             var isolated = compileRoutine(path.math(), math);
-            var linked = path == COSINE ? cosine : compileNco(path);
+            var linked = path == COSINE ? cosine : sine;
             for (int seed : new int[]{0, 0x5a5a5a5a}) {
                 for (float magnitude : magnitudes) {
                     for (float angle : new float[]{magnitude, -magnitude}) {
@@ -6153,6 +6156,130 @@ public class C674xProbe extends GhidraScript {
             trial.block(run, cosine, restore, changed, false);
             trial.block(run, cosine, restore, changed, true);
             trial.block(run, cosine, restore, seed == 0 ? 0 : -1024, false);
+            trial.events.writeTo(result);
+        }
+        return result.toByteArray();
+    }
+
+    private static final int TX_SSB = 0x118123e0, TX_SSB_END = 0x118126c8, TX_SSB_LINK = 0x11815c7a;
+    private static final int TX_SSB_SP = SP - 24, TX_SSB_LOCAL = TX_SSB_SP - 56 - 272;
+    private static final int TX_SSB_CACHE = 0x11835ddc, TX_SSB_SHIFT = 0x118320be, TX_SSB_STATE = 0x118333d0;
+    private static final int TX_SSB_X = 0x11825f20, TX_SSB_Y = 0x11825fa0, TX_SSB_Z = 0x11826020;
+    private static final int TX_SSB_NUM = 0x11832a38, TX_SSB_DEN = 0x11832aa8, TX_SSB_HISTORY = 0x11831068;
+    private static final int[][] TX_SSB_WINDOWS = {{TX_SSB_X - 8, 400}, {TX_SSB_SHIFT - 4, 12},
+        {TX_SSB_CACHE - 4, 32}, {TX_SSB_STATE - 8, 32}, {TX_SSB_HISTORY - 8, 88},
+        {TX_SSB_LOCAL - 8, 8}, {TX_SSB_SP + 4, 8}};
+
+    private class TxSsbTrial extends NcoTrial {
+        final int x, y, z;
+
+        TxSsbTrial(int seed, float sign) throws Exception {
+            super(initialState(seed, new AddressSet()));
+            x = seed == 0 ? TX_SSB_X : TX_SSB_Z;
+            y = seed == 0 ? TX_SSB_Y : TX_SSB_X;
+            z = seed == 0 ? TX_SSB_Z : TX_SSB_Y;
+            for (var window : TX_SSB_WINDOWS) {
+                var guard = new byte[window[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), guard.length, false, guard);
+            }
+            loadCoefficients(ram, TX_SSB_NUM, 108, 0x11819fb8);
+            loadCoefficients(ram, TX_SSB_DEN, 72, 0x1181a030);
+            ram.setInt(currentProgram.getRegister("B15").getAddress(), TX_SSB_SP);
+            ram.setInt(currentProgram.getRegister("B3").getAddress(), TX_SSB_LINK);
+            ram.setShort(toAddr(TX_SSB_CACHE), (short)(seed == 0 ? -150 : 186));
+            // Supply the zero-command setup result, or an inconsistent cache hit with unequal phases.
+            float[] state = seed == 0 ? new float[]{-1500, 22500 * (1f / 96000) * 2 * (float)Math.PI, 0, 0, sign}
+                                      : new float[]{-7.5f, .25f, .625f, 1.125f, sign};
+            for (int i = 0; i < state.length; i++) put(TX_SSB_CACHE + 4 + 4 * i, state[i]);
+            for (int i = 0; i < 4; i++) put(TX_SSB_STATE + 4 * i, seed == 0 ? 0 : (i - 2.5f) / 8);
+            for (int i = 0; i < 16; i++) put(TX_SSB_HISTORY + 4 * i,
+                seed == 0 ? 0 : ((i & 1) == 0 ? i + 1 : -i - 1) / 1024f);
+            // Exercise both limits after section nine without changing any coefficients.
+            put(TX_SSB_HISTORY + 64, seed == 0 ? 0 : 127f / 128);
+            put(TX_SSB_HISTORY + 68, seed == 0 ? 0 : -1.25f);
+        }
+
+        void put(int at, float value) {
+            ram.setInt(toAddr(at), Float.floatToRawIntBits(value));
+        }
+
+        void block(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result cosine,
+                C6000PipelineCompiler.Result sine, C6000PipelineCompiler.Result restore,
+                int shift, boolean silent) throws Exception {
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), x);
+            ram.setInt(currentProgram.getRegister("B4").getAddress(), y);
+            ram.setInt(currentProgram.getRegister("A6").getAddress(), z);
+            ram.setShort(toAddr(TX_SSB_SHIFT), (short)shift);
+            for (int i = 0; i < 32; i++) {
+                put(x + 4 * i, silent ? 0 : ((17 * i + 3) % 67 - 33) / 83f);
+                put(y + 4 * i, silent ? 0 : ((23 * i + 5) % 71 - 35) / 97f);
+            }
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int resume = 0, idle = 0, steps = 0, sections = 0;
+            boolean dc = false;
+            for (int i = 0; !frame.isFinished() && i < 1500000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == TX_SSB) boundary(pc, "B3", "B15", "A4", "B4", "A6");
+                if (pc == resume && resume != 0) {
+                    if (dc) boundary(pc, "B3", "B15", "A4");
+                    else boundary(pc, "B15");
+                    resume = 0;
+                } else if (pc == SAVE) {
+                    boundary(pc, "A3", "B15", "B3");
+                } else if (pc == BLOCK_DC || (pc == SECTION && resume == 0)) {
+                    dc = pc == BLOCK_DC;
+                    if (dc) boundary(pc, "B3", "B15", "A4", "B4");
+                    else {
+                        sections++;
+                        boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    }
+                    resume = ram.inspectInt(currentProgram.getRegister("B3").getAddress());
+                } else if (pc == COSINE.step() || pc == SINE.step()) {
+                    if (++steps > 64) throw new IllegalStateException("Extra TX SSB step");
+                    // Run the nested stock calls on this state before the B3 return bridge.
+                    if (pc == COSINE.step()) execute(COSINE, cosine, 0x118124cc);
+                    else execute(SINE, sine, 0x118124e0);
+                } else if (pc == TX_SSB_END) {
+                    if (++idle > 5) throw new IllegalStateException("Past TX SSB epilogue");
+                } else if (pc == RESTORE) {
+                    if (idle != 5 || resume != 0 || steps != 64 || sections != 9) {
+                        throw new IllegalStateException("Bad TX SSB restore boundary");
+                    }
+                    boundary(pc, "A3", "B15", "B3");
+                    runRoutine(restore, ram, this, 0, TX_SSB_LINK, TX_SSB_SP);
+                    boundary(TX_SSB_LINK, DEMOD_SAVED);
+                    for (var w : TX_SSB_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(w[0]), w[1]));
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing TX SSB return");
+        }
+    }
+
+    private byte[] txSsb(C6000PipelineCompiler.Result cosine, C6000PipelineCompiler.Result sine,
+            C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(TX_SSB), toAddr(TX_SSB_END - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(BLOCK_DC), toAddr(0x11811be3));
+        // The I/O group primes the adjacent SSB initializer. Give a TX-only import
+        // the same lookahead, without issuing setup after the five idle cycles.
+        var lookahead = new AddressSet(toAddr(TX_SSB_END), toAddr(0x1181277b));
+        C6000PacketContext.prime(currentProgram, lookahead, monitor);
+        var run = compileToRestore(TX_SSB, body, Set.of(COSINE.step(), SINE.step()), lookahead);
+        var result = new ByteArrayOutputStream();
+        for (int sequence = 0; sequence < 3; sequence++) {
+            var trial = new TxSsbTrial(sequence == 2 ? 0x5a5a5a5a : 0, sequence == 0 ? 1 : -1);
+            if (sequence == 0) {
+                result.writeBytes(trial.ram.inspectConcrete(toAddr(TX_SSB_NUM), 108));
+                result.writeBytes(trial.ram.inspectConcrete(toAddr(TX_SSB_DEN), 72));
+            }
+            int[] shifts = sequence == 2 ? new int[]{186, -70, -70, 0} : new int[]{0, 0, -150};
+            for (int i = 0; i < shifts.length; i++) {
+                trial.block(run, cosine, sine, restore, shifts[i], i == 2);
+            }
             trial.events.writeTo(result);
         }
         return result.toByteArray();

@@ -37,12 +37,12 @@ address	size	kind	name	evidence	source	note
 0x11835dd0	4	ram	dsp_tx_mod_fm_dev_gain	cpu	tools/check_dsp_execution.py	FM deviation gain. Setup clears it after the cache. The sample loop writes it on a change of 0x58 but does not reload it (B14 + 0xa8).
 0x11835dd4	4	ram	dsp_tx_mod_fm_phase_inc	cpu	tools/check_dsp_execution.py	FM deviation contribution to the phase step. Setup clears it before pre-emphasis history. The sample entry reads it once before the loop and once per input (B14 + 0xac).
 0x11835dd8	4	ram	dsp_tx_mod_fm_nco_phase	cpu	tools/check_dsp_execution.py	FM oscillator phase. Setup clears it last. Accepted cosine steps advance this word across supplied blocks, including deviation changes and silent inputs (B14 + 0xb0).
-0x11835ddc	2	ram	dsp_tx_mod_ssb_cached_shift	cpu	tools/check_dsp_execution.py	SSB cached shift, signed halfword. Setup stores -150 for a zero command. No store to the next halfword (B14 + 0xb4).
-0x11835de0	4	ram	dsp_tx_mod_ssb_carrier_hz	cpu	tools/check_dsp_execution.py	SSB floating-point carrier offset: ten times the signed cached shift. Zero command gives -1500 (B14 + 0xb8).
-0x11835de4	4	ram	dsp_tx_mod_ssb_phase_inc	cpu	tools/check_dsp_execution.py	SSB phase increment. Setup uses 24000 plus carrier offset, independent of sideband sign (B14 + 0xbc).
-0x11835de8	4	ram	dsp_tx_mod_ssb_nco_cos_phase	cpu	tools/check_dsp_execution.py	SSB cosine phase. Cleared after the second working-state doubleword (B14 + 0xc0).
-0x11835dec	4	ram	dsp_tx_mod_ssb_nco_sin_phase	cpu	tools/check_dsp_execution.py	SSB sine phase. Cleared between the two working-state doublewords (B14 + 0xc4).
-0x11835df0	4	ram	dsp_tx_mod_ssb_sideband_sign	cpu	tools/check_dsp_execution.py	SSB sideband sign. Setup stores -1.0 for A4 zero and +1.0 for the nonzero controls (B14 + 0xc8).
+0x11835ddc	2	ram	dsp_tx_mod_ssb_cached_shift	cpu	tools/check_dsp_execution.py	SSB signed shift cache. Setup stores -150 for zero; the sample routine replaces it with zero on a mismatch. Neither writes the next halfword (B14 + 0xb4).
+0x11835de0	4	ram	dsp_tx_mod_ssb_carrier_hz	cpu	tools/check_dsp_execution.py	SSB offset: ten times the signed cached shift. For command zero, setup writes -1500 but a sample refresh writes 0 (B14 + 0xb8).
+0x11835de4	4	ram	dsp_tx_mod_ssb_phase_inc	cpu	tools/check_dsp_execution.py	SSB increment from 24000 plus offset, independent of sign. Reloaded before each cosine and sine call, including on a cache hit (B14 + 0xbc).
+0x11835de8	4	ram	dsp_tx_mod_ssb_nco_cos_phase	cpu	tools/check_dsp_execution.py	SSB cosine phase. Cleared after the second working-state doubleword at setup. Advances independently through sample-time shift changes (B14 + 0xc0).
+0x11835dec	4	ram	dsp_tx_mod_ssb_nco_sin_phase	cpu	tools/check_dsp_execution.py	SSB sine phase. Cleared between the two working-state doublewords at setup. Advances by the same increment as cosine from its own state (B14 + 0xc4).
+0x11835df0	4	ram	dsp_tx_mod_ssb_sideband_sign	cpu	tools/check_dsp_execution.py	SSB sign. Setup stores -1.0 for A4 zero and +1.0 for the nonzero controls. The sample loop reads it for the B4 channel times sine (B14 + 0xc8).
 0x11835df4	4	ram	dsp_rx_if_filter_desc_ptr	stock-binary	docs/dsp.md	Active RX IF filter descriptor pointer (0x1182d0e8 SSB or 0x1182d1d0 CW/RTTY/DATA) read by dsp_rx_if_filter_apply (B14 + 0xcc).
 0x11835df8	4	ram	dsp_rx_if_filter_coeff_ptr	stock-binary	docs/dsp.md	Active RX IF filter coefficient bank pointer (0x1182d218 LSB, 0x1182d270 USB, or 0x1182d2c8 CW/RTTY/DATA; B14 + 0xd0).
 0x11835dfc	2	ram	dsp_rx_if_filter_cached_shift	cpu	tools/check_dsp_execution.py	RX IF init writes the halfword 999 here, not a 32-bit zero. Leaves the following two bytes untouched.
