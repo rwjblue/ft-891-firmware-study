@@ -4,6 +4,7 @@ import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
 import { checkNbSamples } from "./nb-samples.ts";
 import { checkNcoMath } from "./nco-math.ts";
+import { checkRtsCosineFolds } from "./rts-cosine.ts";
 import { checkRtsRounding } from "./rts-rounding.ts";
 import { checkRxFrames } from "./rx-frame.ts";
 import { checkTxAm } from "./tx-am.ts";
@@ -15,6 +16,7 @@ export const registrations: CheckerRegistrations = [
   ["istp-vectors", checkIstpVectors],
   ["nb-samples", checkNbSamples],
   ["nco-math", checkNcoMath],
+  ["rts-cosine-folds", checkRtsCosineFolds],
   ["rts-rounding", checkRtsRounding],
   ["rx-fm-phase", checkRxFm],
   ["rx-frames", checkRxFrames],

@@ -11,3 +11,10 @@ group = "tx"
 route = "shadow"
 bytes = 83456
 counts = {}
+
+[rts-cosine-folds]
+group = "core"
+route = "check"
+# 16-byte table followed by 4 axes × 3 neighbors × 2 signs × 2 seeds × 499 bytes.
+bytes = 23968
+counts = { syntheticCalls = 0, stockCalls = 48 }

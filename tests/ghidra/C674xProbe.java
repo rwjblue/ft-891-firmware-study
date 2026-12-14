@@ -117,8 +117,7 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rts-rounding"), rtsRounding(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
-            Files.write(Path.of(args[3]).resolveSibling("rts-cosine"), rtsCosine(),
-                java.nio.file.StandardOpenOption.CREATE_NEW);
+            writeRtsCosineReports(Path.of(args[3]));
             var timerInit = compileTimerInit();
             var tick = compileTick();
             var timers = new ByteArrayOutputStream();
@@ -3770,7 +3769,7 @@ public class C674xProbe extends GhidraScript {
     private static final int RTS_COSINE = 0x11813960, COS_TABLE = 0x118333e0;
     private static final int COS_RESUME = 0x11813a04, COS_REDUCED = 0x11813ae8;
 
-    private byte[] rtsCosine() throws Exception {
+    private void writeRtsCosineReports(Path output) throws Exception {
         // The first schedule can return directly or exit on truncf's B3 edge.
         // Keep the whole wrapper and splitter, including their return windows.
         var first = new AddressSet(toAddr(RTS_COSINE), toAddr(COS_RESUME - 1));
@@ -3785,10 +3784,25 @@ public class C674xProbe extends GhidraScript {
         var resume = compileRoutine(COS_RESUME, second);
         var magnitudes = new ArrayList<Float>(List.of(0f, .25f, .28125f, .75f, 1.25f, 2f, 2.5f,
             3.75f, 4f, 5.5f, 5.953125f, 32.25f, 127.5f, 4096.5f));
-        for (int k : new int[]{1, 2, 3, 4, 5, 8}) {
+        magnitudes.addAll(cosineAxisNeighbors(1, 2, 3, 4, 5, 8));
+        Files.write(output.resolveSibling("rts-cosine"), cosineControls(entry, resume, magnitudes),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+        Files.write(output.resolveSibling("rts-cosine-folds"),
+            cosineControls(entry, resume, cosineAxisNeighbors(9, 12, 2606, 2607)),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+    }
+
+    private static List<Float> cosineAxisNeighbors(int... quarterTurns) {
+        var magnitudes = new ArrayList<Float>();
+        for (int k : quarterTurns) {
             float axis = (float)(k * Math.PI / 2);
             magnitudes.addAll(List.of(Math.nextDown(axis), axis, Math.nextUp(axis)));
         }
+        return magnitudes;
+    }
+
+    private byte[] cosineControls(C6000PipelineCompiler.Result entry, C6000PipelineCompiler.Result resume,
+            List<Float> magnitudes) throws Exception {
         var result = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             for (float magnitude : magnitudes) {

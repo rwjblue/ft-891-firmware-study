@@ -46,7 +46,7 @@ For a new synthetic numeric regression, start in TypeScript:
 
 The [Python offline transport](tools/dsp_transport.py) takes the trusted expectations for the selected reports and a matching mapping of report bytes. It sends only those named reports to [the restricted Node checker](tools/dsp/main.ts) and splits requests automatically at 1 MiB of report payload or 2048 bytes of expected response. Registry order does not matter.
 
-Registration does **not** connect a checker to the [Python stock runner](tools/check_dsp_execution.py). Keep existing checks until the runner actually uses the replacement and it covers the same cases and failures.
+For a new stock report, write a sibling of the matching probe group's existing output and add a `route = "check"` row to [the report catalog](data/dsp-reports.toml), with the exact stock byte length and counts. See `rts-cosine-folds` for a table-backed example. Registration alone does **not** connect a checker to the [Python stock runner](tools/check_dsp_execution.py). Keep existing checks until a replacement covers the same cases and failures and the runner actually uses it.
 
 After `mise run setup`, run `node --test "tests/dsp/*.test.ts"` without Python. `mise run test-node` type-checks and runs the full root glob after the site build; other suites still need Python.
 

@@ -8,6 +8,7 @@ import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
+import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 
 export interface CheckerReport {
   source: string;
@@ -21,6 +22,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "gain-math", bytes: 83456, counts: {}, data: Buffer.concat([...gainTrials()]) },
   { source: "istp-vectors", bytes: 2496, counts: {}, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) },
   { source: "nco-math", bytes: 30708, counts: {}, data: Buffer.concat([...ncoTrials()]) },
+  { source: "rts-cosine-folds", bytes: 23968, counts: { syntheticCalls: 48, stockCalls: 0 }, data: syntheticCosineFoldsReport() },
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },
   { source: "tx-cw", bytes: 138276, counts: {}, data: Buffer.concat([...txCwTrials()]) },
   { source: "tx-compression", bytes: 66628, counts: {}, data: Buffer.concat([...compressionTrials()]) },
