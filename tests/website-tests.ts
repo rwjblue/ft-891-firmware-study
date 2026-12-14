@@ -34,6 +34,7 @@ const rootOnly = [
   "docs-links.test.ts",
   "dsp/codec.test.ts",
   "dsp/dma.test.ts",
+  "dsp/startup-interrupts.test.ts",
   "study-linkers.test.ts",
   "dsp/agc.test.ts",
   "dsp/mcasp.test.ts",
