@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 import { boardTsv, extract, mapTsv, parseManualPage, readRegisters, registerTsv } from "../tools/h8sx1653-registers.ts";
 
@@ -72,10 +73,14 @@ test("extract requires the pinned revision on all eleven pages, exact count and 
   }
 });
 
-function fixture(t: TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), "h8sx1653-"));
+function tempDir(t: TestContext) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "h8sx1653-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const path = join(dir, "registers.tsv");
+  return dir;
+}
+
+function fixture(t: TestContext) {
+  const path = join(tempDir(t), "registers.tsv");
   return (data: string | Buffer) => {
     writeFileSync(path, data);
     return readRegisters(path);
@@ -152,4 +157,92 @@ test("register reader rejects malformed TSV and partial integers", t => {
   for (const bits of ["8.0", "\u{11de8}"]) {
     assert.throws(() => read(`${header}\n0xffea00\t${bits}\tA\tTEST\tFirst`), /:2: invalid base 10 integer/);
   }
+});
+
+function cli(t: TestContext) {
+  // Never launch the generator from a checkout, even if TMPDIR points inside one.
+  const cwd = tempDir(t);
+  for (let dir = cwd; dirname(dir) !== dir; dir = dirname(dir)) {
+    assert(!existsSync(join(dir, ".git")) && !existsSync(join(dir, ".jj")), `temporary directory inside ${dir}`);
+  }
+  const root = join(cwd, "copy");
+  const script = "tools/h8sx1653-registers.ts";
+  const source = "data/h8sx1653/registers.tsv";
+  for (const file of [script, "tools/firmware-map.ts", "tools/map-source.ts", "tools/toml.ts", "tools/unicode16.ts",
+    "package.json", "node_modules/@ltd/j-toml", source]) {
+    cpSync(resolve(import.meta.dirname, "..", file), join(root, file), { recursive: true });
+  }
+  const maps = join(root, "data/map");
+  mkdirSync(maps);
+  function run(args: string[], status = 0, error?: RegExp) {
+    const result = spawnSync(process.execPath, [join(root, script), ...args], { cwd });
+    assert.ifError(result.error);
+    assert.equal(result.status, status, `${args.join(" ")}: ${result.stderr}`);
+    if (error) assert.match(result.stderr.toString(), error);
+    else assert.equal(result.stderr.length, 0);
+    if (status) assert.equal(result.stdout.length, 0);
+    return result.stdout;
+  }
+  return { run, cwd, maps, source: join(root, source) };
+}
+
+test("register CLI shows help, rejects usage errors and never generates on extra arguments", t => {
+  const { run, maps } = cli(t);
+  assert.match(run(["--help"]).toString(), /^usage: .*extract text.*generate.*-h, --help/s);
+  assert.match(run(["extract", "-h"]).toString(), /^usage: .* extract \[-h\] text/);
+  assert.match(run(["generate", "--help"]).toString(), /^usage: .* generate \[-h\]/);
+  for (const args of [[], ["other"], ["other", "--help"], ["extract"], ["extract", "a", "b"],
+    ["extract", "--bad"], ["generate", "extra"], ["generate", "--"], ["generate", "--bad"]]) {
+    run(args, 2, /^usage: /);
+  }
+  assert(!existsSync(join(maps, "MAIN-01-10")));
+});
+
+test("extract reads a cwd-relative UTF-8 file and writes only the complete TSV to stdout", t => {
+  const { run, cwd } = cli(t);
+  const text = prefix + syntheticPages().join("\f").replace("Sample", "Échantillon");
+  const input = join(cwd, "sample text");
+  writeFileSync(input, text);
+  const expected = Buffer.from(registerTsv(extract(text)));
+  assert.deepEqual(run(["extract", "sample text"]), expected);
+  writeFileSync(join(cwd, "--help"), text);
+  assert.deepEqual(run(["extract", "--", "--help"]), expected);
+  writeFileSync(input, Buffer.concat([Buffer.from(text), Buffer.from([0xff])]));
+  run(["extract", "sample text"], 1, /^register tables: 'utf-8' codec can't decode/);
+  writeFileSync(input, text.replace("R0 8", "R0 16"));
+  run(["extract", "sample text"], 1, /^register tables: invalid, overlapping or unsorted register/);
+  run(["extract", "missing"], 1, /^register tables: .*missing/);
+});
+
+test("generate creates and replaces both module-relative 372-row tables byte for byte", t => {
+  const { run, maps, cwd } = cli(t);
+  const main = join(maps, "MAIN-01-10");
+  mkdirSync(main);
+  writeFileSync(join(main, "registers.tsv"), "stale");
+  assert.equal(run(["generate"]).length, 0);
+  assert(!existsSync(join(cwd, "data")));
+  for (const board of ["MAIN-01-10", "PANEL-01-01"]) {
+    const actual = readFileSync(join(maps, board, "registers.tsv"));
+    assert.equal(actual.toString().trimEnd().split("\n").length, 373);
+    assert.ok(actual.equals(readFileSync(resolve(import.meta.dirname, "../data/map", board, "registers.tsv"))), board);
+  }
+});
+
+test("generate validates the source before writing and reports output failures", t => {
+  const { run, maps, source } = cli(t);
+  const valid = readFileSync(source);
+  const main = join(maps, "MAIN-01-10");
+  mkdirSync(main);
+  const path = join(main, "registers.tsv");
+  writeFileSync(path, "unchanged");
+  writeFileSync(source, Buffer.concat([valid, Buffer.from([0xff])]));
+  run(["generate"], 1, /^register tables: 'utf-8' codec can't decode/);
+  writeFileSync(source, valid.toString().replace("\t8\t", "\t24\t"));
+  run(["generate"], 1, /^register tables: invalid, overlapping or unsorted register/);
+  assert.equal(readFileSync(path, "utf8"), "unchanged");
+  assert(!existsSync(join(maps, "PANEL-01-01")));
+  writeFileSync(source, valid);
+  rmSync(path);
+  mkdirSync(path);
+  run(["generate"], 1, /^register tables: .*registers\.tsv/);
 });

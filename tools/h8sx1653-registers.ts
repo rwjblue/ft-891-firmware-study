@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { columns, decodeUtf8 } from "./firmware-map.ts";
 import { unicode16Boundaries } from "./unicode16.ts";
 
@@ -165,4 +166,51 @@ export function boardTsv(): string {
     { address: 0xffffa6, size: 2, name: "io_wdt_rstcsr_write", page: 589,
       note: "Watchdog timer: word-write address for RSTCSR." },
   ]);
+}
+
+const program = "node tools/h8sx1653-registers.ts";
+const usage = `usage: ${program} [-h] {extract,generate} ...`;
+const extractUsage = `usage: ${program} extract [-h] text`;
+const generateUsage = `usage: ${program} generate [-h]`;
+
+function main(args: string[]): void {
+  const { values, positionals: [action, ...paths] } = parseArgs({
+    args, allowPositionals: true, options: { help: { type: "boolean", short: "h" } },
+  });
+  if (values.help && args[0].startsWith("-")) {
+    console.log(`${usage}
+
+  extract text  print the source TSV from local manual text
+  generate      regenerate both board tables from the source TSV
+  -h, --help    show this help message and exit`);
+  } else if (values.help && (action === "extract" || action === "generate")) {
+    console.log(action === "extract" ? extractUsage : generateUsage);
+    console.log("\n  -h, --help    show this help message and exit");
+  } else if (action === "extract" && paths.length === 1) {
+    const text = decodeUtf8(readFileSync(paths[0]));
+    process.stdout.write(registerTsv(extract(text)));
+  } else if (action === "generate" && args.length === 1) {
+    const tsv = boardTsv();
+    for (const board of ["MAIN-01-10", "PANEL-01-01"]) {
+      const dir = resolve(import.meta.dirname, "../data/map", board);
+      if (!existsSync(dir)) mkdirSync(dir);
+      writeFileSync(resolve(dir, "registers.tsv"), tsv);
+    }
+  } else {
+    if (action === "extract") console.error(`${extractUsage}\nregister tables: expected one text path`);
+    else if (action === "generate") console.error(`${generateUsage}\nregister tables: unexpected arguments`);
+    else console.error(`${usage}\nregister tables: expected extract or generate`);
+    process.exitCode = 2;
+  }
+}
+
+if (import.meta.main) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    const badArgs = error instanceof Error && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS_");
+    if (badArgs) console.error(usage);
+    console.error(`register tables: ${error instanceof Error ? error.message : error}`);
+    process.exitCode = badArgs ? 2 : 1;
+  }
 }
