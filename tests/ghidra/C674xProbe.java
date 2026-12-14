@@ -213,6 +213,8 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[39]), executeApf(apf));
             Files.write(Path.of(args[39]).resolveSibling("apf-sample"), apfSamples(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[39]).resolveSibling("rx-contour"), rxContour(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var softDivision = new ByteArrayOutputStream();
             var division = compileSoftDivision();
             executeSoftDivision(division, softDivision);
@@ -4106,6 +4108,95 @@ public class C674xProbe extends GhidraScript {
             throw new IllegalStateException("Bad RTS tangent return or clobbered register");
         }
         cpu.boundary(target);
+    }
+
+    private static final int CONTOUR_INIT = 0x11811e6c, CONTOUR_UPDATE = 0x11811d60, CONTOUR_RUN = 0x11811e8c;
+    private static final int CONTOUR_COEFF = 0x11811c00, CONTOUR_STATE = 0x118332b8, CONTOUR_CMD = 0x118320a0;
+
+    private class ContourTrial extends FrameTrial {
+        final int block;
+        final int[][] windows;
+
+        ContourTrial(int seed, int[] control) {
+            super(initialState(seed, new AddressSet()), 0);
+            initAudioFloat(ram);
+            block = SP - (seed == 0 ? 512 : 768);
+            windows = new int[][]{{CONTOUR_STATE - 8, 88}, {CONTOUR_CMD - 4, 14}, {SP - 24, 36}, {block - 8, 208}};
+            for (var window : windows) {
+                var data = new byte[window[1]];
+                for (int i = 0; i < data.length; i++) data[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), data.length, false, data);
+            }
+            ram.setShort(toAddr(CONTOUR_STATE), (short)control[0]);
+            ram.setShort(toAddr(CONTOUR_STATE + 2), (short)-2);
+            ram.setShort(toAddr(CONTOUR_STATE + 4), (short)3);
+            ram.setShort(toAddr(CONTOUR_STATE + 22), (short)control[1]);
+            for (int i = 0; i < 3; i++) ram.setShort(toAddr(CONTOUR_CMD + 2 * i), (short)control[2 + i]);
+        }
+
+        void executeContour(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result update,
+                int link) throws Exception {
+            var before = savedRegisters(ram);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == CONTOUR_UPDATE && run != update) {
+                    // Run the nested update on live state; bridge only its return to init.
+                    boundary(pc, "B3", "B15");
+                    executeContour(update, update, 0x11811e70);
+                } else if (pc == CONTOUR_COEFF) {
+                    // Supply an inert B3 return, not calculated coefficients or a gate.
+                    boundary(pc, "B3", "B15");
+                } else if (pc == SECTION) {
+                    boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    return; // Stop before any sample work. Never reuse this frame.
+                }
+                step(frame, library);
+            }
+            var after = savedRegisters(ram);
+            if (!frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != link ||
+                    !Arrays.equals(before, 10, 16, after, 10, 16) || !Arrays.equals(before, 42, 48, after, 42, 48)) {
+                throw new IllegalStateException("Bad RX Contour return");
+            }
+            boundary(link, "B3", "B15");
+        }
+
+        void window(int entry, C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result update,
+                ByteArrayOutputStream out) throws Exception {
+            events.reset();
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), block);
+            boundary(entry, "B3", "B15", "A4");
+            executeContour(run, update, RETURN);
+            events.writeTo(out);
+            for (var window : windows) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+        }
+    }
+
+    private byte[] rxContour() throws Exception {
+        var update = compileDispatch(CONTOUR_UPDATE, new AddressSet(toAddr(CONTOUR_UPDATE), toAddr(CONTOUR_INIT - 1)),
+            Set.of(CONTOUR_COEFF));
+        var init = compileDispatch(CONTOUR_INIT, new AddressSet(toAddr(CONTOUR_INIT), toAddr(CONTOUR_RUN - 1)),
+            Set.of(CONTOUR_UPDATE));
+        var run = compileDispatch(CONTOUR_RUN, new AddressSet(toAddr(CONTOUR_RUN), toAddr(0x11811fef)),
+            Set.of(CONTOUR_COEFF, SECTION));
+        // Cached code, gate, then slots 0x4a..0x4c. Level and width start at -2 and 3.
+        int[][] controls = {{7,1,0x8007,-2,3}, {7,1,0,4,0}, {0,0,1,-2,3}, {0,0,0,-2,3},
+            {0,0,0x1000,-2,0}, {0,0,0,-4,3}, {7,1,0x1000,-2,3}, {7,1,7,-3,3}, {7,1,7,-2,0},
+            {7,1,0xffff,-32768,0x7fff}, {7,0,7,-2,3}, {0,0x8000,0,-2,3}, {7,1,8,-2,3},
+            {7,1,7,2,0x8000}, {7,1,7,-2,0xffff}, {7,0,0x1008,-3,0}};
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int entry : new int[]{CONTOUR_INIT, CONTOUR_UPDATE, CONTOUR_RUN}) {
+                var routine = entry == CONTOUR_INIT ? init : entry == CONTOUR_UPDATE ? update : run;
+                for (int i = 0; i < (entry == CONTOUR_INIT ? 3 : controls.length); i++) {
+                    var trial = new ContourTrial(seed, controls[i]);
+                    trial.window(entry, routine, update, result);
+                    if (entry != CONTOUR_RUN) trial.window(entry, routine, update, result);
+                }
+            }
+        }
+        return result.toByteArray();
     }
 
     private static final int APF_INIT = 0x118061a4, APF_UPDATE = 0x11805c60, APF_PROCESS = 0x11806570;

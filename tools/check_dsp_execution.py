@@ -1,4 +1,4 @@
-"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, IF noise blanker setup and samples, RX cache, IF width selection, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, tangent, rounding and software division.
+"""Check isolated C674x ISTP vectors, startup interrupts, UART, SPI, audio DMA, codec, ePWM1 and timer routines, command mask, CW ramps, APF control and samples, RX Contour reset and control, IF noise blanker setup and samples, RX cache, IF width selection, frame dispatch, demodulator setup, AM envelopes, FM phase and AF, CTCSS reset and detection, CW zero-beat, SSB quadrature, TX processor and compression, EQ, CW carrier, TX AM, TX FM pre-emphasis, CTCSS and modulation, FFT and memory helpers, AF and RX cut initialization, FIR steps, NCO math, gain math, RTS cosine, tangent, rounding and software division.
 
 Optional private check: mise exec -- python -m tools.check_dsp_execution /path/to/AH065_V0205.bin
 """
@@ -45,6 +45,7 @@ from tools.dsp_rts_cosine_model import check_rts_cosine
 from tools.dsp_rts_rounding_model import check_rts_rounding
 from tools.dsp_rts_tangent_model import check_rts_tangent
 from tools.dsp_rx_am_model import check_rx_am
+from tools.dsp_rx_contour_model import check_rx_contour
 from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_fm_af_model import check_rx_fm_af
 from tools.dsp_rx_fm_model import check_rx_fm
@@ -517,6 +518,7 @@ GROUP_OUTPUTS = {
         "apf",
         "apf-linked",
         "apf-sample",
+        "rx-contour",
         "soft-division",
         "rts-tangent",
     ),
@@ -688,6 +690,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
         apf = work / "apf"
         apf_linked = work / "apf-linked"
         apf_sample = work / "apf-sample"
+        rx_contour = work / "rx-contour"
         soft_division = work / "soft-division"
         rts_tangent = work / "rts-tangent"
         settings = ghidraproject.settings_for("DSP", "02-05")
@@ -886,6 +889,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
                 apf,
                 apf_linked,
                 apf_sample,
+                rx_contour,
                 soft_division,
                 rts_tangent,
             )
@@ -949,6 +953,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all"):
             check_apf(apf.read_bytes())
             check_apf_linked(apf_linked.read_bytes(), tables)
             check_apf_sample(apf_sample.read_bytes(), tables)
+            check_rx_contour(rx_contour.read_bytes())
             check_soft_division(soft_division.read_bytes(), tables)
             check_rts_tangent(rts_tangent.read_bytes(), tables)
             check_notches(notches.read_bytes())
@@ -1113,6 +1118,10 @@ def main():
             "(984 helper calls and 8 startup windows, 2 seeds)"
         )
     if "rx" in selected:
+        print(
+            "DSP 02-05 0x11811e6c/0x11811d60/0x11811e8c: 12 RX Contour resets, 64 updates and 32 runner "
+            "windows match (46 inert coefficient returns, 12 bypasses and 20 stops before the biquad)"
+        )
         print(
             "DSP 02-05 0x11808ba0/0x11808a34/0x11808308: IF noise blanker setup and command caches match "
             "(4 history resets, 6 initializations, 104 updates, 2 seeds)"

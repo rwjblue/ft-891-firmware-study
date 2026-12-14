@@ -75,7 +75,7 @@ address	size	kind	name	evidence	source	note
 0x11833108	96	ram	dsp_rx_hcut_state	cpu	tools/check_dsp_execution.py	RX High-Cut init leaves halfwords +8 and +0 at 999 and the other 92 bytes zero. The adjacent Low-Cut block is untouched.
 0x11833168	64	ram	dsp_rx_demod_ssb_state	cpu	tools/check_dsp_execution.py	SSB init clears seven doublewords and a word at +56. Four sections use the first 32 bytes. Neither setup nor the tested sample paths touch +60.
 0x11833208	16	ram	dsp_fm_tx_preemph_hist	cpu	tools/check_dsp_execution.py	Mode 6 setup clears two doublewords before clearing the modulator phase. Separate history pairs at +0 and +8 update before and after the TX CTCSS call.
-0x118332b8	72	ram	dsp_contour_state	stock-binary	docs/dsp.md	72-byte RX Contour cached parameters, coefficients, and biquad history initialized in dsp_contour_init.
+0x118332b8	72	ram	dsp_contour_state	cpu	tools/check_dsp_execution.py	Contour caches at +0/+2/+4, gate at +22 and 16 history bytes at +24. Init clears history after update. Coefficient calculation not executed.
 0x11833302	2	ram	dsp_dvs_operation	cpu	tools/check_dsp_execution.py	Bits 15..12 of the decoded command, still in the high nibble. Not cleared by init.
 0x11833304	4	ram	dsp_dvs_level	cpu	tools/check_dsp_execution.py	Command low byte times binary32 0.01, then capped at 1 with a second store. Operation 0 can clear it.
 0x11833308	2	ram	dsp_dvs_channel	cpu	tools/check_dsp_execution.py	Requested channel nibble, then overwritten with 4 for 5..14. Channel 15 survives. Stop status uses this channel.

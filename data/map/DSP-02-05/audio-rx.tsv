@@ -45,8 +45,8 @@ address	size	kind	name	evidence	source	note
 0x11811958		code	dsp_af_delay_ring_reset	cpu	tools/check_dsp_execution.py	Clears all 2048 delay-ring bytes and the four halfwords at 0x11835e98..0x11835e9f.
 0x118119a0		code	dsp_af_chain_init	cpu	tools/check_dsp_execution.py	Clear five output histories then the preceding 144 bytes. Call dsp_af_fir_resampler_reset, which repeats the 144-byte clear. Clear the 2048-byte delay ring, then mode, read index, count and write index.
 0x11811c00		code	dsp_contour_coeff_calc	stock-binary	docs/dsp.md	Computes RX Contour peaking/dipping biquad coefficients from frequency, level, and width (0x4a..0x4c).
-0x11811e6c		code	dsp_contour_init	stock-binary	docs/dsp.md	Initializes RX Contour filter state.
-0x11811e8c		code	dsp_contour_run	stock-binary	docs/dsp.md	Top-level RX Contour runner called by dsp_af_filter_chain_run.
+0x11811e6c		code	dsp_contour_init	cpu	tools/check_dsp_execution.py	Calls dsp_contour_update on the existing cache, then clears 16 history bytes even on a hit. Coefficient calls get a return with no side effects.
+0x11811e8c		code	dsp_contour_run	cpu	tools/check_dsp_execution.py	Checks slots 0x4b, 0x4c and 0x4a itself. With coefficient returns supplied, gate zero bypasses the block; nonzero reaches the in-place 48-word section entry.
 0x11813140		code	dsp_af_stage_buf_clear	cpu	tools/check_dsp_execution.py	Clears the full 128-byte TX passband history at 0x11831580 in ascending byte order during AF resampler reset.
 0x11813440		code	dsp_rx_demod_init	cpu	tools/check_dsp_execution.py	Writes 1 to the dirty halfword, then 0x00ff to the cached mode and returns. Tested separately from startup.
 0x11813450		code	dsp_rx_demod_mark_dirty	cpu	tools/check_dsp_execution.py	The RX switch target writes the 16-bit value 1 at 0x11835eca with no other data accesses.
