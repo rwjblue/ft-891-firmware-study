@@ -20,6 +20,7 @@ import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { filterTrial, runTrial } from "../../tools/dsp/passband.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
+import { afNotchBlocks, afNotchRoutes } from "../../tools/dsp/rx-af-manual-notch.ts";
 import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
@@ -140,6 +141,9 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat([0, 0x5a5a5a5a].flatMap(() => [...outputs(false), ...outputs(true)])) },
   { source: "tx-input", bytes: 181556, counts: { syntheticBlocks: 108, stockBlocks: 0 }, data: syntheticTxInputReport() },
   { source: "nb-samples", bytes: 409819, counts: { syntheticRecords: 37, stockRecords: 0 }, data: syntheticNbSamplesReport() },
+  { source: "rx-af-manual-notch", bytes: 17556,
+    counts: { routes: 10, blocks: 10, sections: 54, bypassed: 4, held: 1, blended: 2 },
+    data: Buffer.concat([...afNotchRoutes(), ...Array.from(afNotchBlocks(), row => row.data)]) },
   { source: "rx-frames", bytes: 69304, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
     const windows = [...frameWindows(seed)].map(([, data]) => data);
     return [...windows, ...windows]; // Both slot 0x52 values produce the same frame windows.
