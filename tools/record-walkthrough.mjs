@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * Re-record site/web/demo-walkthrough.{mp4,webm} from the live browser simulator.
+ * Re-record site/web/demo-walkthrough.{mp4,webm} and demo-walkthrough-poster.jpg
+ * from the live browser simulator.
  *
- * Keeps Chapter 0 (0..9.56s, frames 0..238: SWR Sweep close-up matching
- * demo-walkthrough-poster.jpg) and freshly records Chapters 1..3 against the
- * current FT-891 simulator UI using a local user-supplied December 2022 Yaesu
- * firmware ZIP (never copied into the repository).
+ * Freshly records all four chapters (0: SWR Sweep via [F] -> MODS -> SWEEP -> MULTI,
+ * 1: Hold [F] -> CLAR key page flip, 2: Dual TX PO + SWR meters, 3: Synced dual-faceplate
+ * Compare vs. Stock) against the current FT-891 simulator UI using a local user-supplied
+ * December 2022 Yaesu firmware ZIP (never copied into the repository).
  *
  * Requires: built site (`mise run build-site` or `mise run test-site`),
  * `agent-browser`, `ffmpeg`, and `ffprobe` on PATH.
@@ -63,8 +64,7 @@ function usage(code = 0) {
 Options:
   --zip <path>       Path to official December 2022 Yaesu FT-891 firmware ZIP (required)
   --root <dir>       Built site directory to serve (default: site/dist)
-  --out-dir <dir>    Output directory for demo-walkthrough.{mp4,webm} (default: site/web)
-  --chapter0 <file>  Source video for Chapter 0 SWR Sweep (default: site/web/demo-walkthrough.mp4)
+  --out-dir <dir>    Output directory for demo-walkthrough.{mp4,webm} and poster (default: site/web)
   --help             Show this help message`
   );
   process.exit(code);
@@ -75,7 +75,6 @@ function parseArgs(argv) {
     zip: "",
     root: join(REPO_ROOT, "site", "dist"),
     outDir: join(REPO_ROOT, "site", "web"),
-    chapter0: join(REPO_ROOT, "site", "web", "demo-walkthrough.mp4"),
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -83,7 +82,6 @@ function parseArgs(argv) {
     else if (a === "--zip") opts.zip = resolve(argv[++i] || "");
     else if (a === "--root") opts.root = resolve(argv[++i] || "");
     else if (a === "--out-dir") opts.outDir = resolve(argv[++i] || "");
-    else if (a === "--chapter0") opts.chapter0 = resolve(argv[++i] || "");
     else {
       console.error(`Unknown argument: ${a}`);
       usage(2);
@@ -95,10 +93,6 @@ function parseArgs(argv) {
   }
   if (!existsSync(join(opts.root, "simulator.html"))) {
     console.error(`Error: ${opts.root} does not contain simulator.html (run mise run build-site first).`);
-    process.exit(2);
-  }
-  if (!existsSync(opts.chapter0)) {
-    console.error(`Error: Chapter 0 source not found at ${opts.chapter0}.`);
     process.exit(2);
   }
   return opts;
@@ -372,6 +366,58 @@ const STAGE_CSS = `
   }
 `;
 
+async function bootSimulator({ ab, abEval, url, zip, uploadZip }) {
+  console.log(`Opening ${url} ...`);
+  await ab("set", "viewport", "1120", "640");
+  await ab("set", "media", "dark");
+  await ab("open", url);
+  if (uploadZip) {
+    await ab("wait", "--text", "WebAssembly simulator ready");
+    console.log("Uploading local firmware ZIP into in-memory simulator...");
+    await ab("upload", "#file-yaesu-zip", zip);
+  }
+
+  // Wait for virtual radio(s) to finish booting past the Yaesu splash
+  for (let i = 0; i < 160; i++) {
+    const raw = await abEval(`(() => {
+      const wb = document.getElementById("live-workbench");
+      const pause = document.getElementById("btn-pause");
+      const t1 = document.getElementById("meta-time-1")?.textContent || "0.00s";
+      const st = document.getElementById("status-global")?.textContent || "";
+      return JSON.stringify({
+        ready: Boolean(wb && !wb.classList.contains("hidden") && pause && !pause.disabled && parseFloat(t1) >= 6.0),
+        t1,
+        st,
+      });
+    })()`);
+    const info = JSON.parse(JSON.parse(raw));
+    if (info.ready) {
+      console.log(`Virtual FT-891 booted (t=${info.t1})`);
+      break;
+    }
+    if (i === 159) {
+      throw new Error(`Timed out waiting for virtual FT-891 to finish booting (t=${info.t1}, status=${info.st})`);
+    }
+    await sleep(250);
+  }
+
+  // Apply clean stage CSS so the FT-891 faceplate fills the 960x510 recording cleanly
+  await abEval(`(() => {
+    let style = document.getElementById("walkthrough-stage-css");
+    if (!style) {
+      style = document.createElement("style");
+      style.id = "walkthrough-stage-css";
+      document.head.appendChild(style);
+    }
+    style.textContent = ${JSON.stringify(STAGE_CSS)};
+    window.scrollTo(0, 0);
+  })()`);
+  // Keep viewport wide enough (>= 1120px) for the full 3-column desktop FT-891 faceplate
+  // at the exact 960:510 aspect ratio (1120 / 595 = 960 / 510).
+  await ab("set", "viewport", "1120", "595");
+  await sleep(400);
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const work = mkdtempSync(join(tmpdir(), "ft891-walkthrough-"));
@@ -380,57 +426,77 @@ async function main() {
   const { ab, abEval, abBatch } = makeAb(session);
 
   try {
-    // 1. Extract exact Chapter 0 (frames 0..238: SWR Sweep close-up)
-    const ch0Clip = join(work, "ch0.mp4");
-    console.log("Extracting Chapter 0 (SWR Sweep, 239 frames)...");
-    await normalizeClip(opts.chapter0, ch0Clip, CHAPTER_FRAMES.swrSweep);
+    // 1. Boot SWR Sweep mode and record Chapter 0 live:
+    //    Tap [F] x4 through F-LIST to MODS -> press MULTI PUSH to run SWEEP ->
+    //    watch trace complete -> turn MULTI counter-clockwise to step the cursor toward the dip.
+    await bootSimulator({
+      ab,
+      abEval,
+      url: `http://127.0.0.1:${port}/simulator.html?mods=swr-sweep`,
+      zip: opts.zip,
+      uploadZip: true,
+    });
+    const swrF = await getElementCenter(abEval, '#controls-1 .fp-btn[data-control-id="f"]');
+    const swrPush = await getElementCenter(abEval, "#controls-1 .rotary-push-btn");
+    const swrDec = await getElementCenter(abEval, '#controls-1 [aria-label="Turn MULTI counter-clockwise"]');
+    await ab("mouse", "move", "560", "565");
+    await sleep(200);
 
-    // 2. Boot live simulator on Recommended pack with supplied December 2022 ZIP
-    console.log(`Opening http://127.0.0.1:${port}/simulator.html ...`);
-    await ab("set", "viewport", "1120", "640");
-    await ab("set", "media", "dark");
-    await ab("open", `http://127.0.0.1:${port}/simulator.html`);
-    await ab("wait", "--text", "WebAssembly simulator ready");
-
-    console.log("Uploading local firmware ZIP into in-memory simulator...");
-    await ab("upload", "#file-yaesu-zip", opts.zip);
-
-    // Wait for both virtual radios to finish booting past the Yaesu splash
-    for (let i = 0; i < 160; i++) {
-      const raw = await abEval(`(() => {
-        const wb = document.getElementById("live-workbench");
-        const pause = document.getElementById("btn-pause");
-        const t1 = document.getElementById("meta-time-1")?.textContent || "0.00s";
-        const st = document.getElementById("status-global")?.textContent || "";
-        return JSON.stringify({
-          ready: Boolean(wb && !wb.classList.contains("hidden") && pause && !pause.disabled && parseFloat(t1) >= 6.0),
-          t1,
-          st,
-        });
-      })()`);
-      const info = JSON.parse(JSON.parse(raw));
-      if (info.ready) {
-        console.log(`Virtual FT-891 booted (t=${info.t1})`);
-        break;
-      }
-      if (i === 159) {
-        throw new Error(`Timed out waiting for virtual FT-891 to finish booting (t=${info.t1}, status=${info.st})`);
-      }
-      await sleep(250);
+    console.log("Recording Chapter 0 (SWR Sweep: [F] -> MODS -> SWEEP -> MULTI)...");
+    const ch0Raw = join(work, "ch0_raw.mp4");
+    const multiSteps = [];
+    for (let k = 0; k < 8; k++) {
+      multiSteps.push(["mouse", "down", "left"], ["wait", "45"], ["mouse", "up", "left"], ["wait", "175"]);
     }
+    await abBatch([
+      ["record", "start", ch0Raw, "--fps", String(FPS), "--cursor"],
+      ["wait", "400"],
+      // Glide to [F] and tap 4 times: FUNCTION-1 -> FUNCTION-2 -> CW SETTING -> MODS (SWEEP)
+      ...batchClickAt(swrF, { duration: 300, steps: 12, seed: 1, holdMs: 55 }),
+      ["wait", "240"],
+      ["mouse", "down", "left"],
+      ["wait", "55"],
+      ["mouse", "up", "left"],
+      ["wait", "240"],
+      ["mouse", "down", "left"],
+      ["wait", "55"],
+      ["mouse", "up", "left"],
+      ["wait", "240"],
+      ["mouse", "down", "left"],
+      ["wait", "55"],
+      ["mouse", "up", "left"],
+      ["wait", "550"],
+      // Press MULTI PUSH to launch SWEEP and wait for the simulated trace + cursor to finish
+      ...batchClickAt(swrPush, { duration: 320, steps: 12, seed: 2, holdMs: 70 }),
+      ["wait", "4250"],
+      // Glide to MULTI counter-clockwise and step the cursor left toward the minimum dip
+      // (stays safely inside the ~8s replay timeout window)
+      [
+        "mouse",
+        "move",
+        String(swrDec.x),
+        String(swrDec.y),
+        "--duration",
+        "240",
+        "--steps",
+        "10",
+        "--human",
+        "--seed",
+        "3",
+      ],
+      ...multiSteps,
+      ["wait", "400"],
+      ["record", "stop"],
+    ]);
 
-    // Apply clean stage CSS so the FT-891 faceplate fills the 960x510 recording cleanly
-    await abEval(`(() => {
-      const style = document.createElement("style");
-      style.id = "walkthrough-stage-css";
-      style.textContent = ${JSON.stringify(STAGE_CSS)};
-      document.head.appendChild(style);
-      window.scrollTo(0, 0);
-    })()`);
-    // Keep viewport wide enough (>= 1120px) for the full 3-column desktop FT-891 faceplate
-    // at the exact 960:510 aspect ratio (1120 / 595 = 960 / 510).
-    await ab("set", "viewport", "1120", "595");
-    await sleep(400);
+    // 2. Reload default simulator (Recommended + Two Pages, auto-boots from cached ZIP) for Chapters 1..3
+    await bootSimulator({
+      ab,
+      abEval,
+      url: `http://127.0.0.1:${port}/simulator.html`,
+      zip: opts.zip,
+      uploadZip: false,
+    });
     const singleBox = await abEval(`(() => {
       const st = document.querySelector(".radio-stage")?.getBoundingClientRect();
       const wb = document.querySelector(".workbench-bar")?.getBoundingClientRect();
@@ -523,19 +589,44 @@ async function main() {
     await ab("close");
 
     // 6. Normalize chapters to exact frame counts matching WALKTHROUGH_CHAPTERS
-    const [d1, d2, d3] = await Promise.all([probeDuration(ch1Raw), probeDuration(ch2Raw), probeDuration(ch3Raw)]);
+    const [d0, d1, d2, d3] = await Promise.all([
+      probeDuration(ch0Raw),
+      probeDuration(ch1Raw),
+      probeDuration(ch2Raw),
+      probeDuration(ch3Raw),
+    ]);
     console.log(
-      `Raw clip durations: ch1=${d1.toFixed(2)}s (target ${(CHAPTER_FRAMES.shiftPg2 / FPS).toFixed(2)}s), ` +
+      `Raw clip durations: ch0=${d0.toFixed(2)}s (target ${(CHAPTER_FRAMES.swrSweep / FPS).toFixed(2)}s), ` +
+        `ch1=${d1.toFixed(2)}s (target ${(CHAPTER_FRAMES.shiftPg2 / FPS).toFixed(2)}s), ` +
         `ch2=${d2.toFixed(2)}s (target ${(CHAPTER_FRAMES.dualTx / FPS).toFixed(2)}s), ` +
         `ch3=${d3.toFixed(2)}s (target ${(CHAPTER_FRAMES.compareStock / FPS).toFixed(2)}s)`
     );
     console.log("Normalizing chapters to exact 25fps frame counts...");
+    const ch0Clip = join(work, "ch0.mp4");
     const ch1Clip = join(work, "ch1.mp4");
     const ch2Clip = join(work, "ch2.mp4");
     const ch3Clip = join(work, "ch3.mp4");
+    await normalizeClip(ch0Raw, ch0Clip, CHAPTER_FRAMES.swrSweep, { fitDuration: true });
     await normalizeClip(ch1Raw, ch1Clip, CHAPTER_FRAMES.shiftPg2, { fitDuration: true });
     await normalizeClip(ch2Raw, ch2Clip, CHAPTER_FRAMES.dualTx, { fitDuration: true });
     await normalizeClip(ch3Raw, ch3Clip, CHAPTER_FRAMES.compareStock, { fitDuration: true });
+
+    // Extract poster JPEG from the completed SWR Sweep cursor frame near the end of Chapter 0
+    const posterTmp = join(work, "demo-walkthrough-poster.jpg");
+    await run("ffmpeg", [
+      "-y",
+      "-v",
+      "error",
+      "-i",
+      ch0Clip,
+      "-vf",
+      "select=eq(n\\,230)",
+      "-frames:v",
+      "1",
+      "-q:v",
+      "3",
+      posterTmp,
+    ]);
 
     // 7. Concatenate + encode H.264 MP4 and VP9 WebM with exact chapter keyframes
     const keyframeExpr = `expr:${KEYFRAMES.map((n) => `eq(n,${n})`).join("+")}`;
@@ -618,10 +709,14 @@ async function main() {
 
     const mp4Dst = join(opts.outDir, "demo-walkthrough.mp4");
     const webmDst = join(opts.outDir, "demo-walkthrough.webm");
+    const posterDst = join(opts.outDir, "demo-walkthrough-poster.jpg");
     publishFile(mp4Tmp, mp4Dst);
     publishFile(webmTmp, webmDst);
+    publishFile(posterTmp, posterDst);
     console.log(
-      `Wrote ${mp4Dst} (${(statSync(mp4Dst).size / 1024).toFixed(1)} KiB) and ${webmDst} (${(statSync(webmDst).size / 1024).toFixed(1)} KiB)`
+      `Wrote ${mp4Dst} (${(statSync(mp4Dst).size / 1024).toFixed(1)} KiB), ` +
+        `${webmDst} (${(statSync(webmDst).size / 1024).toFixed(1)} KiB), and ` +
+        `${posterDst} (${(statSync(posterDst).size / 1024).toFixed(1)} KiB)`
     );
   } finally {
     try {

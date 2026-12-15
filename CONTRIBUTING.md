@@ -175,8 +175,8 @@ node tools/record-walkthrough.mjs --zip /path/to/FT-891_Firmware_Update_2022_12.
 ```
 
 - **Prerequisites:** built site (`site/dist`), `agent-browser`, `ffmpeg`, and `ffprobe` on `PATH`, plus a local official December 2022 Yaesu FT-891 firmware ZIP kept **outside** the checkout.
-- **Chapter contract:** [`tools/record-walkthrough.mjs`](tools/record-walkthrough.mjs) preserves Chapter 0 (`0.00s–9.56s`, SWR Sweep close-up matching `demo-walkthrough-poster.jpg`), freshly records Chapters 1–3 (`shift-pg2`, `dual-tx`, and `compare-stock`) against the live WebAssembly simulator, and encodes `960×510` 25 fps H.264 `.mp4` + VP9 `.webm` with forced keyframes at frames `[0, 239, 333, 423]` (626 frames total = `25.04s`). Those chapter boundaries are pinned in [`site/web/walkthrough.js`](site/web/walkthrough.js) and [`site/web/test_wasm.mjs`](site/web/test_wasm.mjs).
-- **If Chapter 0 or chapter timings change:** also refresh `site/web/demo-walkthrough-poster.jpg`, update `WALKTHROUGH_CHAPTERS` in `site/web/walkthrough.js`, and update the matching assertions in `site/web/test_wasm.mjs`.
+- **Chapter contract:** [`tools/record-walkthrough.mjs`](tools/record-walkthrough.mjs) freshly records all four chapters (`swr-sweep`, `shift-pg2`, `dual-tx`, and `compare-stock`) against the live WebAssembly simulator, exports `site/web/demo-walkthrough-poster.jpg` from the completed SWR Sweep frame, and encodes `960×510` 25 fps H.264 `.mp4` + VP9 `.webm` with forced keyframes at frames `[0, 239, 333, 423]` (626 frames total = `25.04s`). Those chapter boundaries are pinned in [`site/web/walkthrough.js`](site/web/walkthrough.js) and [`site/web/test_wasm.mjs`](site/web/test_wasm.mjs).
+- **If chapter timings change:** update `WALKTHROUGH_CHAPTERS` in `site/web/walkthrough.js` and the matching assertions in `site/web/test_wasm.mjs`.
 - **Verification:** visually inspect extracted frames from every chapter, then run `mise run check`, `mise run build-site`, and the browser pass in [`tests/site.md`](tests/site.md).
 
 ## Adding a finding or PR
