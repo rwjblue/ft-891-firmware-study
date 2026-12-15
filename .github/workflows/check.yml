@@ -262,6 +262,7 @@ jobs:
                       "--patch", "site/web/patches/key-bus.patch.json",
                       "--patch", "site/web/patches/lifecycle-bus.patch.json",
                       "--patch", "site/web/patches/function-pages.patch.json",
+                      "--patch", "site/web/patches/display-bus.patch.json",
                       "--patch", "site/web/patches/menu-favorites.patch.json",
                       "--patch", "site/web/patches/softkey-pages.patch.json",
                       "--patch", "site/web/patches/idle-multi.patch.json",

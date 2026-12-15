@@ -115,13 +115,22 @@ export function bootAndVerifySlot(w, mem, slot, label, mainBytes, panelBytes, bo
   const litPixels = countLitPixels(mem.subarray(lcdPtr, lcdPtr + lcdSize));
   assert.ok(litPixels > 100, `${label}: expected >100 lit LCD pixels, got ${litPixels}`);
 
+  // Match the browser: set up the virtual load immediately after boot.
+  // Probing ID and FA first shifts the CAT writes by two simulator steps
+  // and can leave the mixed stack at the stock 7 MHz starting point.
+  if (sweepBench) {
+    tuneSweepBench(w, slot);
+    assert.equal(w.wasm_step_ms(slot, 350), 0, `${label}: Sweep setup faulted`);
+    assert.equal(catQuery(w, slot, "MD0;"), "MD02;", `${label}: expected USB`);
+  }
+
   const idReply = catQuery(w, slot, "ID;");
   assert.equal(idReply, "ID0650;", `${label}: unexpected CAT ID; reply ${JSON.stringify(idReply)}`);
 
   const faReply = catQuery(w, slot, "FA;");
   assert.equal(
     faReply,
-    "FA007000000;",
+    sweepBench ? "FA014200000;" : "FA007000000;",
     `${label}: unexpected CAT FA; reply ${JSON.stringify(faReply)}`
   );
 
@@ -245,11 +254,6 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
     if (!names.includes("SWEEP")) assert.deepEqual(image.panelBytes, panelBytes);
     const sweep = names.includes("SWEEP");
     bootAndVerifySlot(w, mem, 1, names.join(" + "), image.mainBytes, image.panelBytes, 6200, sweep);
-    if (sweep) {
-      tuneSweepBench(w, 1);
-      step(350);
-      assert.equal(catQuery(w, 1, "FA;"), "FA014200000;");
-    }
     for (let i = 0; i < 8 && !selectedModsTool(w); i++) tap(KEY_IDS.F);
     for (const name of names) {
       assert.equal(selectedModsTool(w), name);
@@ -286,9 +290,13 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
     } else {
       tap(KEY_IDS.MULTI_PUSH);
       if (names[0] === "QTUNE") {
+        const notice = () => String.fromCharCode(...Array.from({ length: 10 },
+          (_, i) => w.wasm_read_panel_ram(1, 0xff29f3 + i))).trim();
         assert.equal(w.wasm_read_main_ram(1, 0xff9034), 3);
+        assert.equal(notice(), "TUNE 10s");
         tap(KEY_IDS.MULTI_PUSH);
         assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0);
+        assert.equal(notice(), "CANCEL");
       } else {
         assert.equal(w.wasm_read_main_ram(1, 0xff9050), 2);
         tap(KEY_IDS.F);

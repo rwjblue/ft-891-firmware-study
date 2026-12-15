@@ -527,7 +527,7 @@ function initModsPage() {
         : "Stock Yaesu firmware";
     const boards = summarizeSelectedBoards(ordered).join(" + ");
     $("pack-dock-boards").textContent = state.selectedIds.has("swr-sweep")
-      ? `${boards} · SWR Sweep transmits automatically. Bench only.`
+      ? `${boards} · SWR Sweep transmits automatically when started. Bench only.`
       : ordered.length ? `Updates ${boards}` : "Original unmodified firmware";
     updatePdfLinks();
   }

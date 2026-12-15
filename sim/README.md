@@ -19,13 +19,14 @@ mise run sim-script --main "$MAIN" --panel "$PANEL" \
   --script sim/script/examples/stock_smoke.sim.toml
 ```
 
-Start with stock. To try a shortcut, use the bundled public JSON for both
-the shared key handler and its plugin. The optional FRAM file keeps virtual
-settings across runs; choose a new private path, never a real backup.
+Start with stock. To try a shortcut, load Menu Favorites with both of its
+shared handlers, Key Bus and Display Bus. The optional FRAM file keeps
+virtual settings across runs; choose a new private path, never a real backup.
 
 ```sh
 mise run sim-tui --main "$MAIN" --panel "$PANEL" \
   --patch site/web/patches/key-bus.patch.json \
+  --patch site/web/patches/display-bus.patch.json \
   --patch site/web/patches/menu-favorites.patch.json \
   --fram "$HOME/ft891-private/virtual-fram.bin"
 ```
@@ -37,8 +38,11 @@ select **SWR Sweep** on [Mods](https://ft891.n1rwj.com/mods.html?mod=swr-sweep)
 and choose **Try in simulator**. With the stock ZIP, the browser boots
 both virtual radios at 14.200 MHz USB. Only the patched radio has SWEEP.
 Press **F** through to **MODS**, select **SWEEP** and press **MULTI** for
-one pass, or hold for about one second and release for three. Press MULTI
-during a pass to pause. Turn while stopped to inspect. Tap F to exit.
+one pass. To repeat until stopped, hold MULTI for about a second and release.
+Between passes, SWEEP returns to the starting frequency for a receive break.
+Press MULTI during a pass or break to freeze the graph. Turn to inspect,
+press to start a new pass or tap F to exit. A warning or interruption stops
+repeat mode. It won't restart on its own.
 
 The simulator loads the same MAIN and PANEL patches as the builder. On a
 fresh boot with Sweep selected, it seeds virtual detector calibration and
@@ -52,7 +56,10 @@ The same grid also serves
 and [Quick Tune](https://ft891.n1rwj.com/simulator.html?mods=quick-tune).
 Turn to **PROFL**, press and release, then turn to a slot. Tap to load or
 hold about a second to save. **QTUNE starts the simulated carrier on the
-first press**; press again to stop.
+first press**. Watch the SWR bar and the countdown. Press again to stop.
+When the display is clear, a brief message explains why the request ended.
+Both the simulator and the firmware builder include Display Bus automatically
+with Quick Tune or Menu Favorites.
 
 ## Architecture
 

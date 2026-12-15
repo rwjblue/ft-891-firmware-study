@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Changed"
-summary = "Mods, Simulator, Install and the operator manual now share one optional SWR Sweep selection. The simulator starts with a virtual load at 14.200 MHz USB. On a radio, SWEEP transmits automatically. Simulator tested only, not for on-air use. Recommended does not include it."
+summary = "SWR Sweep stays optional in Customize, Simulator and Install. Hold MULTI and release to repeat until stopped instead of stopping after three passes. Each pass transmits automatically on 41 frequencies. Simulator tested only, not for on-air or unattended use."
 mods = ["swr-sweep"]
-links = ["https://github.com/rwjblue/ft-891-patches/pull/136"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/136", "https://github.com/rwjblue/ft-891-patches/pull/137"]

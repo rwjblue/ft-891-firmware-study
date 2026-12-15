@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "The firmware builder and simulator include Display Bus automatically with Menu Favorites or Quick Tune. It needs no separate selection and adds no build-code bit."
+mods = ["menu-favorites", "quick-tune"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/138", "https://github.com/rwjblue/ft-891-patches/pull/139"]

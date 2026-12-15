@@ -173,10 +173,11 @@ When adding a new mod:
 
 Pages checks out only the reviewed patch notes, outside the published
 directory. Keep their revision identical to the source revision for the
-bundled JSONs. Lifecycle Bus and Function Pages are loaded automatically
-for grid tools, not new selectable mods or new bits. SWR Sweep has one
-bit for both boards. Its PANEL renderer, meter and TX Bus are shared
-providers. See [publishing a mod](publishing-mods.md).
+bundled JSONs. The simulator and firmware builder load Lifecycle Bus and
+Function Pages for grid tools. Menu Favorites and Quick Tune share one MAIN
+Display Bus, included automatically if either mod is selected. SWR Sweep has
+one bit for both boards. Its PANEL renderer, meter and TX Bus are shared
+providers. Providers don't get selection bits. See [publishing a mod](publishing-mods.md).
 
 Refresh both pins **with a bundle update**, not for each note:
 

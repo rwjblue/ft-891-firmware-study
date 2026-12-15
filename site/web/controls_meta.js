@@ -409,11 +409,11 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
             const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }
-          if (hasSweep) notes.push("MODS → SWEEP: press for one automatic pass, hold for three. Press to pause, turn to inspect. Tap F to exit. On hardware this transmits.");
+          if (hasSweep) notes.push("MODS → SWEEP: press for one pass. Hold about a second and release to repeat until stopped. Press to pause, turn to inspect. Tap F to exit. On hardware this transmits.");
           if (hasProfiles) {
             notes.push("MODS → PROFL: push and release, turn to a slot, tap to load or hold ~1 s to save.");
           }
-          if (hasQuickTune) notes.push("MODS → QTUNE: one push immediately requests a carrier (up to 5 W, 10 s). Push again to stop.");
+          if (hasQuickTune) notes.push("MODS → QTUNE: one push immediately requests a carrier (up to 5 W, 10 s). Watch SWR and the countdown. Push again to stop.");
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",

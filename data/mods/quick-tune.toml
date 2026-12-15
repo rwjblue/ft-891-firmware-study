@@ -20,7 +20,7 @@ softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
 mode = "controls"
-modeBadge = "5 W request limit · 10 s · v2.0"
+modeBadge = "5 W request limit · 10 s · v2.2"
 group = "Controls & Shortcuts"
 tips = [
   "Check the transmit frequency first, especially in split. Use a matched antenna or rated 50 Ω dummy load.",
@@ -37,8 +37,12 @@ controls = [
 
 [[guide.use]]
 keys = "F → MODS → QTUNE"
-text = "Tap F to MODS. Turn to QTUNE. Press MULTI once to transmit immediately, without confirmation. Watch SWR. Quick Tune requests at most 5 W for up to 10 s. Output has not been verified on a radio with this version."
+text = "Tap F to MODS. Turn to QTUNE. Press MULTI once to transmit immediately, without confirmation. Watch SWR and the countdown (TUNE 7s means seven seconds remain). Quick Tune requests at most 5 W for up to 10 s. Output has not been verified on a radio with this version."
 
 [[guide.use]]
 keys = "Press MULTI again"
 text = "Stop early with a fresh press or turn the VFO dial. Releasing the first press does not stop the carrier. Mode and power settings stay unchanged."
+
+[[guide.use]]
+keys = "Stop message"
+text = "TIMEOUT means time ran out, CANCEL means a control stopped the request, INTERRUPT means another transmit source took priority, and STOPPED covers other stops. Warnings take priority. These messages do not confirm the radio is receiving."
