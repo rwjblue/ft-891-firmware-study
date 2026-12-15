@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Explore the front panel in the simulator, look up controls in the inspector and try guided missions. The walkthrough at 0.65× speed makes dial and LCD changes easier to follow on small screens."
+mods = []
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/120", "https://github.com/rwjblue/ft-891-firmware-study/pull/86"]

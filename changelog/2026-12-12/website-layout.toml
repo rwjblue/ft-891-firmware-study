@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Signal labels and sliders now fit on phones. The site credits the authors in the navigation and footer. Before the standalone decoder, Web Flasher combined flashing and backup in one tab."
+mods = []

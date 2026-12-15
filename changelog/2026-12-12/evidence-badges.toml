@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Check the exact files behind the badges. The first MAIN trial only partially checked Shift, favorites, soft keys and filters. MULTI was inconclusive and BAND stepped on release. A paired build report is not proof for every patch version."
+mods = ["key-bus", "menu-favorites", "softkey-pages", "band-filters", "idle-multi", "bandupdown"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-2026-12-12.md"]

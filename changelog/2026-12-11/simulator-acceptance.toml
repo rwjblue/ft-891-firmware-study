@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Document the simulator tasks and run stock firmware acceptance in CI when private fixtures are available."

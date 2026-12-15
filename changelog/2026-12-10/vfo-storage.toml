@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Trace the 90-byte VFO buffer, six per-mode filter blocks, band and memory recall, the scan state machine and the 32 KiB FRAM layout."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/28"]

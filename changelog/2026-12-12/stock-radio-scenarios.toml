@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Test quick split, transmit watch, noise reduction and memory recall after a simulated restart. Distinguish requested CAT mode, BFO selection and DSP codes at AUTO boundaries and with fixed settings."

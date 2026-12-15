@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Recover C674x control flow in Ghidra for the DSP project and private export."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/37"]

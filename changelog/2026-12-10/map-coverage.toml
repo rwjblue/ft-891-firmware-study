@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Record the milestones for MAIN function names, all 930 RAM references and the ROM tables alongside DSP and PANEL coverage. Separate measured progress from unverified labels."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/66", "https://github.com/rwjblue/ft-891-firmware-study/pull/60", "https://github.com/rwjblue/ft-891-firmware-study/pull/56", "https://github.com/rwjblue/ft-891-firmware-study/pull/52", "https://github.com/rwjblue/ft-891-firmware-study/pull/49", "https://github.com/rwjblue/ft-891-firmware-study/pull/40"]

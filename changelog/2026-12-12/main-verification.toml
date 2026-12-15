@@ -1,4 +1,4 @@
 audience = "developer"
 section = "Added"
 summary = "Compare the updater checksum against independent MAIN readback. A failed checksum exchange alone cannot establish what was written."
-links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/190"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/190", "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/main-sum.md"]

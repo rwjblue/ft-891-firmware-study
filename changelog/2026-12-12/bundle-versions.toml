@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Track Menu Favorites 0.3, Programmable MULTI 0.2 and Two-Page Soft Keys 0.2–0.3 in the web bundle. The stock PANEL simulation distinguishes saved values, active pages and assignment prompts."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/82", "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-2026-12-12.md", "https://github.com/rwjblue/ft-891-patches/pull/78", "https://github.com/rwjblue/ft-891-firmware-study/blob/2025914878547529bffbe3a0b2edd5bd11d5ea62/sim/web/patches/idle-multi.patch.json", "https://github.com/rwjblue/ft-891-patches/issues/70", "https://github.com/rwjblue/ft-891-patches/issues/71", "https://github.com/rwjblue/ft-891-patches/pull/80"]

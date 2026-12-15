@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Compile the simulator with Zig instead of checking in WebAssembly. Split the Pages build from deployment so only a completed build can go live."

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Catalog all 54 MAIN-to-DSP commands across 60 queue call sites. Compare mode changes with band recall to explain when CW settings return."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/30"]

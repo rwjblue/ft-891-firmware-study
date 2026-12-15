@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "Save both matching FRAM backups from your radio before flashing. Reinstalling stock firmware won’t restore settings, memories or calibration. Compare the backups offline with mise run study fram-verify."
+summary = "Save both matching FRAM backups from your radio before flashing. The browser checks cached backups before reuse. Reinstalling stock firmware won’t restore settings, memories or calibration. Compare the backups offline with mise run study fram-verify."
 mods = ["*"]
 links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/bench-playbook.md"]

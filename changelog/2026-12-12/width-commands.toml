@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Compare 210 CAT width requests and all 34 normal and narrow CW cases. Trace the CW–LSB–CW detour and all 90 ordered mode transitions. The DSP invalidates the incoming width cache without clearing the CW command."

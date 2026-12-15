@@ -171,6 +171,8 @@ Each page maps its direct and indirect imports to `?v=` plus the first 16 hex di
 
 ## Changelog
 
+See the [reconciliation report](docs/changelog-reconciliation.md) to trace an older entry to its dated note.
+
 The [dated TOML notes](changelog/) are the source of truth. Don’t edit
 [CHANGELOG.md](CHANGELOG.md) or [CHANGELOG.development.md](CHANGELOG.development.md)
 by hand. Both are public. The project ships from `main` without versioned releases.

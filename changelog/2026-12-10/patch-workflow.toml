@@ -1,4 +1,4 @@
 audience = "developer"
 section = "Added"
-summary = "Follow the patch workflow from an address-map finding to a candidate for offline verification."
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/45"]
+summary = "Follow a map finding through patch development, offline verification and handoff to 891flash."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/45", "https://github.com/rwjblue/ft-891-firmware-study/pull/54"]

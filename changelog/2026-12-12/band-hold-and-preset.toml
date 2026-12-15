@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Fixed"
-summary = "With Band Up/Down 1.1, hold BAND to open MODE SELECT. Releasing BAND no longer steps up a band as it did in 1.0."
+summary = "With Band Up/Down 1.1, hold BAND to open MODE SELECT. Release no longer steps up a band as in 1.0. A radio trial confirmed the menu opened but did not identify the file, so the individually tested preset still excludes it."
 mods = ["bandupdown"]
 links = ["https://github.com/rwjblue/891flash/pull/1"]

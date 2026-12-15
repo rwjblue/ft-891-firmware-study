@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Trace all 16 DSP interrupt vectors and check B0 and stack restoration with synthetic transfers and stack guards in Node."

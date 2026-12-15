@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Reconstruct DSP startup data in memory and check all 152 initializers against the mapped RAM."

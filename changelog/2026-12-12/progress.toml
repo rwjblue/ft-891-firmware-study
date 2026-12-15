@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Record the study revision and decoder build alongside MAIN and DSP progress. Track the UART, audio, TX, voice and notch findings and remove four false DSP references."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/236", "https://github.com/rwjblue/ft-891-firmware-study/pull/199", "https://github.com/rwjblue/ft-891-firmware-study/pull/194", "https://github.com/rwjblue/ft-891-firmware-study/pull/187", "https://github.com/rwjblue/ft-891-firmware-study/pull/300", "https://github.com/rwjblue/ft-891-firmware-study/pull/281", "https://github.com/rwjblue/ft-891-firmware-study/pull/320"]

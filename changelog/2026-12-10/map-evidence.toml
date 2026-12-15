@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Fixed"
+summary = "Promote 66 MAIN and two PANEL symbols after independent stock checks. Keep seven inherited names marked upstream where behavior differs. Correct the QMB field names and CAT buffer sizes."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/65", "https://github.com/rwjblue/ft-891-firmware-study/pull/67", "https://github.com/rwjblue/ft-891-firmware-study/pull/62"]

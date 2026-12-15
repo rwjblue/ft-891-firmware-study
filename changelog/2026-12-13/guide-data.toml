@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Generate LCD previews and manual sections from individual mod specifications. Check the rendered guides against the source data."

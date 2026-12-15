@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Check the version next to each test badge. Radio evidence follows the major and minor version, not every future release. Quick Tune 1.0.0 replaced the earlier simulator-only warning after a wattmeter check."
+mods = ["key-bus", "menu-favorites", "softkey-pages", "band-filters", "dual-tx-meter", "quick-tune", "bandupdown", "idle-multi"]
+links = ["https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-13.md"]

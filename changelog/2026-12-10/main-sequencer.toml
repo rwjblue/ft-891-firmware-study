@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Map transmit and receive sequencing, the FM tone codec and the RF control bus. Identify all 47 MAIN functions with the most incoming calls."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/32"]

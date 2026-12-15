@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Check the rear connectors, PGM positions and board-specific power sequence before a dry run. Web Flasher links directly to the recovery guide and distinguishes private backups from firmware downloads."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/188", "https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md"]

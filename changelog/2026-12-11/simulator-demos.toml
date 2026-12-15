@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "Load the December 2022 Yaesu ZIP in the simulator and choose Compare vs. Stock. Guided demos 7–10 cover Profiles, FC-50 WAIT, Quick Tune and ATAS tuning without connecting a radio."
-mods = ["*"]
+summary = "Load the December 2022 Yaesu ZIP and choose Compare vs. Stock. Try Profiles in demo 7, the virtual FC-50 with WAIT Defer in 8, Quick Tune in 9 or ATAS tuning in 10. These are simulator exercises, not radio tests."
+mods = ["profiles", "waitdefer", "quick-tune", "atas-tune"]
 links = ["https://ft891.n1rwj.com/simulator.html"]

@@ -1,3 +1,4 @@
 audience = "developer"
 section = "Added"
-summary = "Build the site and check the pinned WebSerial writer, catalog and guide outputs with Node. The decoder consumes dated notes from both repositories."
+summary = "Check the pinned WebSerial writer, guide output, asset hashes, module URLs and import maps offline with Node. Update the writer checksums used by Pages."
+links = ["https://github.com/rwjblue/891flash/commit/59158fdf1bbafe323f3150a094f584b6360e1ecc"]

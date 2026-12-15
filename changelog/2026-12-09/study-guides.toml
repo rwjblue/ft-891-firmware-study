@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Separate the architecture, firmware map and development guides so readers can follow a subsystem without setting up the whole study."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/21"]

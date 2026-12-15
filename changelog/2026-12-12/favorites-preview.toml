@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Use the simulator to try KEYER TYPE, global SSB BFO and power favorites with MULTI. The cheat sheet identifies which power setting you are editing."
+mods = ["menu-favorites"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/96", "https://github.com/rwjblue/ft-891-patches/pull/93"]
