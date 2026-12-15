@@ -199,7 +199,11 @@ public class C674xProbe extends GhidraScript {
             var rxResets = new ByteArrayOutputStream();
             executeRxResets(rxResets);
             Files.write(Path.of(args[25]), rxResets.toByteArray());
-            Files.write(Path.of(args[3]).resolveSibling("rx-if-cascade"), rxIfCascade(restore),
+            var ifCosine = compileNco(COSINE);
+            var ifCascade = compileIfCascade();
+            Files.write(Path.of(args[3]).resolveSibling("rx-if-cascade"), rxIfCascade(ifCascade, ifCosine, restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-if-apply"), rxIfApply(ifCascade, ifCosine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-if-cw-data"), rxIfCwData(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
@@ -7428,14 +7432,17 @@ public class C674xProbe extends GhidraScript {
     private static final int IF_INPUT = 0x11830000, IF_OUTPUT = 0x11830100;
     private static final int[] IF_DEN = {0x11830400, 0x11830500};
 
-    private byte[] rxIfCascade(C6000PipelineCompiler.Result restore) throws Exception {
-        var cosine = compileNco(COSINE);
+    private C6000PipelineCompiler.Result compileIfCascade() throws Exception {
         var body = new AddressSet(toAddr(IF_CASCADE), toAddr(IF_APPLY - 1));
         body.add(toAddr(SAVE), toAddr(SAVE + 19));
         body.add(toAddr(SECTION), toAddr(0x11811be3));
         // Only decode the adjacent caller for the final CALLP delay, never enter it.
         var lookahead = new AddressSet(toAddr(IF_APPLY), toAddr(0x118032f7));
-        var run = compileToRestore(IF_CASCADE, body, Set.of(COSINE.step()), lookahead);
+        return compileToRestore(IF_CASCADE, body, Set.of(COSINE.step()), lookahead);
+    }
+
+    private byte[] rxIfCascade(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result cosine,
+            C6000PipelineCompiler.Result restore) throws Exception {
         var out = new ByteArrayOutputStream();
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             for (var counts : new int[][]{{0, 0}, {1, 0}, {0, 1}, {1, 2}, {2, 1},
@@ -7543,6 +7550,217 @@ public class C674xProbe extends GhidraScript {
                 step(frame, library);
             }
             throw new IllegalStateException("Incomplete RX IF cascade");
+        }
+    }
+
+    private static final int IF_APPLY_END = 0x118036e4;
+    private static final int IF_POST_B = 0x11830f68, IF_POST_A = 0x11830fd8, IF_POST_HISTORY = 0x11831020;
+    private static final int IF_REF = 0x1182d040, IF_OFFSET = 0x1182d060, IF_SHIFT_COMMAND = 0x1183208e;
+    private static final int IF_APPLY_LOW = SP - 696;
+    private static final int[][] IF_APPLY_WINDOWS = {{IF_STATE - 4, 2024}, {IF_POST_B - 4, 332},
+        {IF_DEN[0] - 8, 208}, {IF_DEN[1] - 8, 208}, {IF_REF - 4, 72}, {IF_SHIFT_COMMAND - 4, 10},
+        {0x11835df0, 28}, {IF_APPLY_LOW - 8, 8}, {SP + 4, 8}};
+
+    private byte[] rxIfApply(C6000PipelineCompiler.Result cascade, C6000PipelineCompiler.Result cosine,
+            C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(IF_APPLY), toAddr(IF_APPLY_END - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        var lookahead = new AddressSet(toAddr(IF_APPLY_END), toAddr(0x1180376b));
+        var run = compileToRestore(IF_APPLY, body, Set.of(IF_CASCADE), lookahead);
+        var out = new ByteArrayOutputStream();
+        // seed, first/second bank counts, mode, width, ready word, initial shift cache; then one command per block.
+        for (int[] trial : new int[][]{{0, 1, 2, 0, 3, 0, 0, 0}, {0, 1, 2, 7, 4, 0, 0, -32768, -32768},
+                {0, 0, 0, 1, 0, 1, 0, 0}, {1, 2, 1, 9, 6, 0, -1, 32767},
+                {1, 1, 2, 2, 3, 0x100, 0, 0, 5, 5}, {1, 12, 24, 4, 6, 0xffff, 249, -7, -7}}) {
+            var block = new IfApplyTrial(trial);
+            for (int i = 7; i < trial.length; i++) {
+                block.block(run, cascade, cosine, restore, trial[i], i - 7);
+            }
+            block.events.writeTo(out);
+        }
+        return out.toByteArray();
+    }
+
+    private class IfApplyTrial extends NcoTrial {
+        final int seed, input, ready, sections;
+        final AddressSet writes = new AddressSet();
+        boolean refresh, traceNco;
+
+        IfApplyTrial(int[] trial) {
+            super(initialState(trial[0] == 0 ? 0 : 0x5a5a5a5a, new AddressSet()));
+            seed = trial[0] == 0 ? 0 : 0x5a5a5a5a;
+            input = seed == 0 ? IF_INPUT : IF_OUTPUT;
+            sections = trial[1] + trial[2];
+            ready = trial[5];
+            for (var area : IF_APPLY_WINDOWS) guard(area[0], area[1]);
+            guard(input - 8, 144);
+            ram.setShort(toAddr(IF_STATE), (short)trial[3]);
+            // Populate every width slot, not only the one indexed by active mode.
+            for (int i = 0; i < 10; i++) {
+                ram.setShort(toAddr(IF_STATE + 2 + 2 * i), (short)(i == trial[3] ? trial[4] : (i + 1) % 8));
+            }
+            for (int i = 0; i < 8; i++) {
+                put(IF_REF + 4 * i, 1600.25f + 13.125f * i);
+                put(IF_OFFSET + 4 * i, 12.625f - 1.375f * i);
+            }
+            ram.setInt(toAddr(0x11835df4), IF_REF);
+            ram.setInt(toAddr(0x11835df8), IF_OFFSET);
+            ram.setShort(toAddr(0x11835dfc), (short)trial[6]);
+            put(0x11835e00, 42.125f);
+            ram.setShort(toAddr(0x11835e06), (short)ready);
+            put(IF_STATE + 2000, 1111.25f);
+            put(IF_STATE + 2004, 2222.5f);
+            for (int i = 0; i < 9; i++) {
+                put(IF_POST_B + 12 * i, 1 - i / 64f);
+                put(IF_POST_B + 12 * i + 4, (i + 1) / 128f);
+                put(IF_POST_B + 12 * i + 8, -(i + 2) / 256f);
+                put(IF_POST_A + 8 * i, -(i + 1) / 128f);
+                put(IF_POST_A + 8 * i + 4, (9 - i) / 256f);
+            }
+            for (int i = 0; i < 36; i++) put(IF_POST_HISTORY + 4 * i, seed == 0 ? 0 : (i - 17) / 1024f);
+            for (int i = 0; i < 3; i++) {
+                int at = IF_STATE + new int[]{28, 1016, 2008}[i];
+                put(at, seed == 0 ? 0 : (i + 1) / 16f);
+                put(at + 4, seed == 0 ? 0 : new float[]{6, .625f, 1.125f}[i]);
+            }
+            for (int i = 0; i < 2; i++) {
+                int bank = IF_STATE + 36 + i * 988, den = IF_DEN[seed == 0 ? i : 1 - i];
+                ram.setShort(toAddr(bank), (short)trial[1 + i]);
+                ram.setInt(toAddr(bank + 12), den);
+                for (int j = 0; j < trial[1 + i]; j++) {
+                    int k = 24 * i + j + 1;
+                    put(bank + 16 + 12 * j, 1 - k / 256f);
+                    put(bank + 20 + 12 * j, k / 512f);
+                    put(bank + 24 + 12 * j, -k / 1024f);
+                    put(den + 8 * j, -(k + 1) / 256f);
+                    put(den + 8 * j + 4, (49 - k) / 512f);
+                    put(bank + 592 + 8 * j, seed == 0 ? 0 : k / 512f);
+                    put(bank + 596 + 8 * j, seed == 0 ? 0 : -(k + 1) / 1024f);
+                }
+            }
+        }
+
+        void put(int at, float v) { ram.setInt(toAddr(at), Float.floatToRawIntBits(v)); }
+        int get(String name) { return ram.inspectInt(currentProgram.getRegister(name).getAddress()); }
+
+        void guard(int at, int size) {
+            var bytes = new byte[size];
+            for (int i = 0; i < size; i++) bytes[i] = (byte)(0x80 | (seed ^ (at + i)));
+            ram.setVar(toAddr(at), size, false, bytes);
+        }
+
+        boolean trace(byte[] address) {
+            int at = (int)arithmetic.toLong(address, Purpose.LOAD);
+            return traceNco || (refresh && (at < IF_APPLY_LOW || at > SP));
+        }
+
+        @Override
+        protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            if (trace(off)) super.afterLoad(op, space, off, size, data);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            var at = toAddr(arithmetic.toLong(off, Purpose.STORE));
+            writes.add(at, at.add(size - 1));
+            if (trace(off)) super.afterStore(op, space, off, size, data);
+        }
+
+        void section() {
+            boundary(SECTION, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+            events.writeBytes(ram.inspectConcrete(toAddr(get("A4")), 128));
+        }
+
+        void cascade(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result cosine,
+                C6000PipelineCompiler.Result restore) throws Exception {
+            int link = get("B3"), sp = get("B15");
+            boundary(IF_CASCADE, "B3", "B15", "A4", "B4", "A6");
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int steps = 0, calls = 0, resume = 0, idle = 0;
+            for (int i = 0; !frame.isFinished() && i < 6500000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == resume && resume != 0) {
+                    resume = 0;
+                } else if (pc == SECTION && resume == 0) {
+                    if (++calls > sections) throw new IllegalStateException("Extra linked RX IF section");
+                    section();
+                    resume = get("B3");
+                } else if (pc == COSINE.step()) {
+                    if (++steps > 96) throw new IllegalStateException("Extra linked RX IF cosine step");
+                    traceNco = true;
+                    execute(COSINE, cosine, steps <= 32 ? 0x11802fd4 : steps <= 64 ? 0x118030d8 : 0x118032a0);
+                    traceNco = false;
+                } else if (pc >= IF_APPLY && pc <= 0x118032f7) {
+                    if (pc != IF_APPLY || ++idle > 5) throw new IllegalStateException("Past linked RX IF epilogue");
+                } else if (pc == RESTORE) {
+                    if (idle != 5 || steps != 96 || calls != sections || resume != 0) {
+                        throw new IllegalStateException("Bad linked RX IF cascade return");
+                    }
+                    runRoutine(restore, ram, this, 0, link, sp);
+                    boundary(link, "B3", "B15");
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Incomplete linked RX IF cascade");
+        }
+
+        void block(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result cascade,
+                C6000PipelineCompiler.Result cosine, C6000PipelineCompiler.Result restore, int command, int block)
+                throws Exception {
+            initAudioFloat(initializeRegisters(seed, ram));
+            ram.setInt(currentProgram.getRegister("A4").getAddress(), input);
+            ram.setShort(toAddr(IF_SHIFT_COMMAND), (short)command);
+            for (int i = 0; i < 32; i++) {
+                put(input + 4 * i, block == 0 ? ((17 * i + 3) % 67 - 33) / 83f : block == 1 ? 0 : (31 - i) / 128f);
+            }
+            writes.clear();
+            boundary(IF_APPLY, "B3", "B15", "A4");
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int calls = 0, nested = 0, resume = 0;
+            for (int i = 0; !frame.isFinished() && i < 6500000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc >= 0) refresh = pc >= 0x11803458 && pc < 0x118035b4;
+                if (pc == resume && resume != 0) {
+                    resume = 0;
+                } else if (pc == SECTION && resume == 0) {
+                    if (++calls > 18) throw new IllegalStateException("Extra RX IF application section");
+                    section();
+                    resume = get("B3");
+                } else if (pc == IF_CASCADE) {
+                    if (++nested != 1 || calls != 9) throw new IllegalStateException("Misplaced RX IF cascade");
+                    cascade(cascade, cosine, restore);
+                } else if (pc == RESTORE) {
+                    if (calls != 18 || nested != (ready == 0 ? 0 : 1) || resume != 0) {
+                        throw new IllegalStateException("Bad RX IF application return");
+                    }
+                    runRoutine(restore, ram, this, 0);
+                    boundary(RETURN, DEMOD_SAVED);
+                    checkWrites();
+                    events.writeBytes(ram.inspectConcrete(toAddr(input - 8), 144));
+                    for (var area : IF_APPLY_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Incomplete RX IF application");
+        }
+
+        void checkWrites() {
+            var allowed = new AddressSet(toAddr(IF_APPLY_LOW), toAddr(SP + 3));
+            allowed.add(toAddr(input), toAddr(input + 127));
+            allowed.add(toAddr(IF_POST_HISTORY), toAddr(IF_POST_HISTORY + 143));
+            allowed.add(toAddr(0x11835dfc), toAddr(0x11835dfd));
+            allowed.add(toAddr(0x11835e00), toAddr(0x11835e03));
+            allowed.add(toAddr(IF_STATE + 2000), toAddr(IF_STATE + 2015));
+            for (int bank : new int[]{36, 1024}) {
+                allowed.add(toAddr(IF_STATE + bank - 4), toAddr(IF_STATE + bank - 1));
+                allowed.add(toAddr(IF_STATE + bank + 592), toAddr(IF_STATE + bank + 783));
+            }
+            if (!allowed.contains(writes)) throw new IllegalStateException("RX IF application wrote outside its windows");
         }
     }
 
