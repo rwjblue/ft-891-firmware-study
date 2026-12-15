@@ -35,6 +35,7 @@ const rootOnly = [
   "dsp/rx-if-width.test.ts", "dsp/rx-if-stages.test.ts",
   "dsp/rx-if-cw-data.test.ts", "dsp/rx-if-cascade.test.ts", "dsp/rx-if-apply.test.ts", "dsp/rx-if-am-fm-apply.test.ts",
   "dsp/rx-if-dispatch.test.ts",
+  "dsp/rx-manual-notch.test.ts",
   "docs-commands.test.ts",
   "docs-links.test.ts",
   "dsp/codec.test.ts",

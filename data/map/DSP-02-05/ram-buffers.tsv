@@ -59,8 +59,8 @@ address	size	kind	name	evidence	source	note
 0x11832228	8	ram	dsp_tx_baseband_dc_state	cpu	tools/check_dsp_execution.py	Previous input then output of the TX DC blocker. The AF resampler reset clears both words between staging index stores.
 0x11832230	256	ram	dsp_tx_baseband_buf_a	cpu	tools/check_dsp_execution.py	64-float TX baseband working buffer A. Baseband init interleaves its 32 doubleword clears with those of the following ring.
 0x11832330	256	ram	dsp_tx_baseband_ring_buf	cpu	tools/check_dsp_execution.py	64-float TX baseband ring. Baseband init clears all 256 bytes in groups of four doublewords in order 1, 2, 0, 3.
-0x11832430	232	ram	dsp_manual_notch_bank0	cpu	tools/check_dsp_execution.py	IF notch bank 0. Both banks cleared in init. Update window caches shift, command, scaled frequency and mode in the newly selected bank.
-0x11832518	232	ram	dsp_manual_notch_bank1	cpu	tools/check_dsp_execution.py	IF notch bank 1. Update window chooses this bank when the incoming selector is 0.
+0x11832430	232	ram	dsp_manual_notch_bank0	cpu	tools/check_dsp_execution.py	IF notch bank 0. Init clears both banks. Update caches shift, command, scaled frequency and mode in the newly selected bank. The prepared sample path reads coefficients at +0x24 and +0x48, a ready halfword at +0xe4, and six distinct history pairs.
+0x11832518	232	ram	dsp_manual_notch_bank1	cpu	tools/check_dsp_execution.py	IF notch bank 1. Update chooses it when the incoming selector is 0. The sample runner uses the same prepared layout in both banks.
 0x11832600	208	ram	dsp_rx_demod_fm_state_buf	cpu	tools/check_dsp_execution.py	FM init clears all 208 bytes in 26 doubleword stores. AF uses history pairs from +144 through +200, skipping +176 in both tested routes.
 0x118329d0	2	ram	dsp_scope_state_hdr	cpu	tools/check_dsp_execution.py	First halfword of the 104 bytes cleared by scope init. The preceding 40 coefficient bytes stay intact.
 0x118329d4	100	ram	dsp_scope_filter_state	cpu	tools/check_dsp_execution.py	Final 100 bytes of the scope clear, including output sample 0x11832a26. The following 108 coefficient bytes stay intact.

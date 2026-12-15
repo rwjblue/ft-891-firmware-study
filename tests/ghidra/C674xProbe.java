@@ -178,6 +178,8 @@ public class C674xProbe extends GhidraScript {
         if (groups.contains("rx")) {
             Files.write(Path.of(args[3]).resolveSibling("rx-if-dispatch"), rxIfDispatch(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[29]).resolveSibling("rx-manual-notch"), rxManualNotch(restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var frameTask = compileFrameTask();
             // Compile the tap before demod setup primes the adjacent FM initializer.
             // Otherwise the packet compiler extends its lookahead through that whole routine.
@@ -7198,6 +7200,221 @@ public class C674xProbe extends GhidraScript {
                     }
                 }
             }
+        }
+    }
+
+    private static final int IF_NOTCH_RUN = 0x1180b28c, IF_NOTCH_END = 0x1180b694;
+    private static final int IF_NOTCH_MPY = 0x1180b2ac, IF_NOTCH_DECODE_END = 0x1180b6a4;
+    private static final int IF_NOTCH_FRAME = SP - 56 - 520, IF_NOTCH_BANK_BYTES = 232;
+    private static final int IF_NOTCH_COUNT = IF_INDEX + 4, IF_NOTCH_GAIN = IF_INDEX + 8;
+    private static final int IF_NOTCH_SAMPLES = 128;
+    private static final int[] IF_NOTCH_HISTORY = {0x64, 0x6c, 0x74, 0xa4, 0xac, 0xb4};
+
+    private record IfNotchCase(int mode, int command, int bank, boolean currentReady, boolean previousReady,
+            int count, float gain, int seed, int blocks) {}
+
+    private record IfNotchRun(C6000PipelineCompiler.Result schedule, PcodeOp[] bankOffset) {}
+
+    private IfNotchRun compileIfNotchRun() throws Exception {
+        var body = new AddressSet(toAddr(IF_NOTCH_RUN), toAddr(IF_NOTCH_END - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        var lookahead = new AddressSet(toAddr(IF_NOTCH_END), toAddr(IF_NOTCH_DECODE_END - 1));
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var at = toAddr(IF_NOTCH_MPY);
+        var op = new ghidra.app.util.PseudoDisassembler(currentProgram).disassemble(at);
+        var memory = currentProgram.getMemory();
+        int saved = memory.getInt(at);
+        if (op.getLength() != 4 || (saved & 1) != 0 || !op.toString().equals("MPY32.M2 B0,B1,B0")) {
+            throw new IllegalStateException("Unexpected IF notch bank multiply");
+        }
+        var arithmetic = op.getPcode();
+        try {
+            // As in the stream probe, issue the original SLEIGH arithmetic separately:
+            // the packet compiler does not schedule MPY32. No latency claim.
+            memory.setInt(at, 0);
+            // The update substitute must never issue. Keep the sections inline so their
+            // delayed stores retire into the caller schedule.
+            return new IfNotchRun(compileToRestore(IF_NOTCH_RUN, body, Set.of(NOTCH_UPDATE), lookahead), arithmetic);
+        } finally {
+            memory.setInt(at, saved);
+        }
+    }
+
+    private byte[] rxManualNotch(C6000PipelineCompiler.Result restore) throws Exception {
+        var run = compileIfNotchRun();
+        var out = new ByteArrayOutputStream();
+        int seeded = 0x5a5a5a5a;
+        for (var controls : List.of(
+                new IfNotchCase(5, 0x1003, 1, true, true, 2879, .5f, seeded, 1),
+                new IfNotchCase(0, 0, 0, true, true, 0, 0, 0, 1),
+                new IfNotchCase(9, 0x8000, 1, true, true, 2880, .5f, seeded, 1),
+                new IfNotchCase(4, 5, 0, false, false, 2880, .5f, seeded, 1),
+                new IfNotchCase(2, 7, 0, true, true, 2880, 1, 0, 2),
+                new IfNotchCase(8, 9, 1, false, true, 2880, .25f, seeded, 1),
+                new IfNotchCase(9, 0x1003, 1, true, true, 2848, .25f, seeded, 2),
+                new IfNotchCase(6, 3, 0, true, true, 2880, 0x1.ffep-1f, seeded, 2))) {
+            var trial = new IfNotchTrial(controls, new AddressSet(), out);
+            for (int block = 0; block < controls.blocks(); block++) trial.block(run, restore, block != 0);
+        }
+        return out.toByteArray();
+    }
+
+    private class IfNotchTrial extends PcodeExecutor<byte[]> {
+        final BytesPcodeExecutorState ram;
+        final AddressSet writes;
+        final ByteArrayOutputStream out;
+        final IfNotchCase controls;
+        final int samples;
+        final int[][] snapshots;
+
+        IfNotchTrial(IfNotchCase controls, AddressSet writes, ByteArrayOutputStream out) {
+            this(controls, writes, out, initialState(controls.seed(), writes));
+        }
+
+        private IfNotchTrial(IfNotchCase controls, AddressSet writes, ByteArrayOutputStream out,
+                BytesPcodeExecutorState ram) {
+            super(ram, Reason.EXECUTE_READ);
+            this.ram = ram;
+            this.writes = writes;
+            this.out = out;
+            this.controls = controls;
+            samples = controls.seed() == 0 ? 0x118264a0 : 0x11826aa0;
+            snapshots = new int[][]{{samples - 8, 144}, {IF_NOTCH - 8, 480}, {IF_INDEX - 4, 24},
+                {0x1183206c, 40}, {IF_NOTCH_FRAME - 8, 8}, {SP + 4, 8}};
+            for (var area : snapshots) {
+                var guard = new byte[area[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (controls.seed() ^ (area[0] + i)));
+                ram.setVar(toAddr(area[0]), area[1], false, guard);
+            }
+            int shift = controls.seed() == 0 ? 0 : -17;
+            notchRegisters(ram, controls.mode(), controls.command(), shift);
+            half(IF_INDEX, controls.bank());
+            ram.setInt(toAddr(IF_NOTCH_COUNT), controls.count());
+            put(IF_NOTCH_GAIN, controls.gain());
+            for (int bank = 0; bank < 2; bank++) {
+                int base = IF_NOTCH + IF_NOTCH_BANK_BYTES * bank;
+                boolean current = bank == controls.bank();
+                boolean prepared = (controls.command() & 0xfff) != 0 && controls.mode() != 5;
+                boolean ready = current ? controls.currentReady() : controls.previousReady();
+                int readyFlag = bank == 0 ? 2 : 0x8001;
+                half(base, current ? shift : 27);
+                half(base + 2, current ? (prepared ? controls.command() : 0x123) : 0);
+                half(base + 8, current ? controls.mode() : 1);
+                half(base + 0xe4, ready ? readyFlag : 0);
+                put(base + 0x24, bank == 0 ? .5f : .75f);
+                put(base + 0x28, bank == 0 ? .125f : -.0625f);
+                put(base + 0x2c, bank == 0 ? -.0625f : .03125f);
+                put(base + 0x48, bank == 0 ? -.125f : .0625f);
+                put(base + 0x4c, bank == 0 ? .0625f : -.03125f);
+                for (int j = 0; j < IF_NOTCH_HISTORY.length; j++) {
+                    int at = base + IF_NOTCH_HISTORY[j];
+                    put(at, controls.seed() == 0 ? 0 : (1 + j + 8 * bank) / 512f);
+                    put(at + 4, controls.seed() == 0 ? 0 : -(3 + j + 8 * bank) / 1024f);
+                }
+            }
+        }
+
+        void half(int at, int value) { ram.setShort(toAddr(at), (short)value); }
+        void put(int at, float value) { ram.setInt(toAddr(at), Float.floatToRawIntBits(value)); }
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+        int get(String name) { return ram.inspectInt(reg(name)); }
+
+        void word(int value) { for (int i = 0; i < 4; i++) out.write(value >>> (8 * i)); }
+
+        void boundary(int pc, String... registers) {
+            word(pc);
+            out.write(0);
+            for (String name : registers) word(get(name));
+        }
+
+        int recordWrites(int at, int size, AddressSet accounted, int bit) {
+            var start = toAddr(at);
+            var end = start.add(size - 1);
+            if (!writes.intersects(start, end)) return 0;
+            if (!writes.contains(start, end)) throw new IllegalStateException("Partial IF notch write window");
+            accounted.add(start, end);
+            return 1 << bit;
+        }
+
+        void finish() throws Exception {
+            boundary(RETURN, DEMOD_SAVED);
+            word(get("B15"));
+            var accounted = new AddressSet(toAddr(IF_NOTCH_FRAME), toAddr(SP + 3));
+            int mask = recordWrites(samples, IF_NOTCH_SAMPLES, accounted, 0);
+            for (int b = 0; b < 2; b++) {
+                int base = IF_NOTCH + b * IF_NOTCH_BANK_BYTES;
+                mask |= recordWrites(base + 2, 2, accounted, 1 + b);
+                for (int j = 0; j < IF_NOTCH_HISTORY.length; j++) {
+                    mask |= recordWrites(base + IF_NOTCH_HISTORY[j], 8, accounted, 3 + 6 * b + j);
+                }
+            }
+            mask |= recordWrites(IF_NOTCH_COUNT, 4, accounted, 15);
+            mask |= recordWrites(IF_NOTCH_GAIN, 4, accounted, 16);
+            if (!accounted.contains(writes)) throw new IllegalStateException("Unexpected IF notch write");
+            word(mask);
+            for (var area : snapshots) out.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+            for (int b = 0; b < 2; b++) {
+                if ((mask & (0x3f << (3 + 6 * b))) != 0) {
+                    int result = IF_NOTCH_FRAME + (b == controls.bank() ? 0x108 : 0x188);
+                    out.writeBytes(ram.inspectConcrete(toAddr(result), IF_NOTCH_SAMPLES));
+                }
+            }
+        }
+
+        void block(IfNotchRun run, C6000PipelineCompiler.Result restore, boolean silent) throws Exception {
+            initAudioFloat(initializeRegisters(controls.seed(), ram));
+            ram.setInt(reg("A4"), samples);
+            int[] raw = {0x80000000, 0x7fc12345, 1, 0x3f800001};
+            for (int i = 0; i < 32; i++) {
+                if (controls.mode() == 5 || (controls.command() & 0xfff) == 0 ||
+                    (!controls.currentReady() && !controls.previousReady())) {
+                    ram.setInt(toAddr(samples + 4 * i), raw[i % raw.length]);
+                } else {
+                    float x = controls.seed() != 0 ? ((17 * i + 3) % 67 - 33) / 83f :
+                        i == 0 ? 1 : i == 30 ? -.5f : i == 31 ? .25f : 0;
+                    put(samples + 4 * i, silent ? 0 : x);
+                }
+            }
+            writes.clear();
+            boundary(IF_NOTCH_RUN, "B3", "B15", "A4");
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var schedule = run.schedule();
+            var frame = begin(Arrays.asList(schedule.code()), library.getSymbols(getLanguage()));
+            int calls = 0, resume = 0, idle = 0, products = 0;
+            for (int i = 0; !frame.isFinished() && i < 4000000; i++) {
+                int pc = schedule.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == NOTCH_UPDATE) throw new IllegalStateException("IF notch trial requested coefficient generation");
+                if (pc == IF_NOTCH_MPY) {
+                    if (++products != 1 || get("B0") != IF_NOTCH_BANK_BYTES || get("B1") != controls.bank()) {
+                        throw new IllegalStateException("Unexpected IF notch multiply inputs");
+                    }
+                    var multiply = begin(Arrays.asList(run.bankOffset()), library.getSymbols(getLanguage()));
+                    for (int j = 0; !multiply.isFinished() && j < 100; j++) step(multiply, library);
+                    if (!multiply.isFinished() || multiply.isBranch() || get("B0") != IF_NOTCH_BANK_BYTES * controls.bank()) {
+                        throw new IllegalStateException("Bad IF notch bank offset");
+                    }
+                }
+                if (resume != 0 && pc == resume) {
+                    resume = 0;
+                } else if (pc == SECTION && resume == 0) {
+                    if (++calls > 12 || get("B8") != 32) throw new IllegalStateException("Unexpected IF notch section");
+                    boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    out.writeBytes(ram.inspectConcrete(toAddr(get("A4")), IF_NOTCH_SAMPLES));
+                    resume = get("B3");
+                } else if (pc >= IF_NOTCH_END && pc < IF_NOTCH_DECODE_END) {
+                    if (pc != IF_NOTCH_END || ++idle > 5) throw new IllegalStateException("Past IF notch epilogue");
+                } else if (pc == RESTORE) {
+                    if (products != 1 || resume != 0 || idle != 5 || get("A3") != IF_NOTCH_END || get("B15") != SP - 56) {
+                        throw new IllegalStateException("Incomplete IF notch epilogue");
+                    }
+                    runRoutine(restore, ram, this, 0);
+                    finish();
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing IF notch return");
         }
     }
 

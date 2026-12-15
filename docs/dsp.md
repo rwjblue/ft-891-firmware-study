@@ -1752,6 +1752,53 @@ ten notch words under two seeds: **1,200 windows**.
 This checks neither the later coefficient calculation nor the filter
 response. The Q inputs do not establish the radio’s actual Q settings.
 
+### Executing the IF manual notch sample path
+
+The sole static caller of `dsp_manual_notch_run` (`0x1180b28c`) in
+[DSP 02-05](../data/stock-2022-12.toml) is INT5 at `0x118040d4`.
+On the RX branch where the scope-gain call returns zero, it passes the
+IF staging write pointer after AGC PWM output and before the IF noise
+blanker, RX IF filter and AGC update. The [RX stock report](../data/dsp-reports.toml)
+starts at the notch entry instead: it does **not** execute INT5 or its
+neighbors. The probe supplies the command words, matching active-bank
+cache for enabled trials, bank selector, readiness flags, synthetic
+coefficients and input/history samples, and initial crossfade state.
+An attempt to enter the coefficient update fails this probe.
+
+- **Bypass:** Raw mode 5 (AM) leaves the samples and banks unchanged.
+  Outside AM, zero in the low 12 bits of `0x3b` clears the selected
+  bank's cached command halfword at `+2` and bypasses the block, even
+  for `0x8000`. A nonzero low field can still leave the samples alone
+  when neither bank is ready. Mode 6 (FM) was also exercised at this
+  direct IF entry with prepared state; that is not a test of FM routing.
+- **Bank application:** The selected bank's cached command gates the
+  sample path. A nonzero halfword at bank `+0xe4` marks a ready bank.
+  The selected bank runs if ready; the other bank runs if ready and
+  the starting gain is below 1, even with a zero command cached in
+  that other bank. Each uses six linked `0x11811aa8` calls of 32 floats:
+  the bank reuses its three numerator words at `+0x24` and two
+  denominator words at `+0x48`, with history pairs at `+0x64`, `+0x6c`,
+  `+0x74`, `+0xa4`, `+0xac`, and `+0xb4`. Both branches start from the
+  unchanged input. Each filters through stack work buffers, leaving a
+  separate result block before the in-place output write.
+- **Output:** If only one bank runs, it supplies the result directly.
+  When both run, a count below 2,880 copies the previous bank's result
+  and adds 32 to the count. At the checked boundary of 2,880 the count stays
+  fixed and each sample blends the results using the incoming gain and
+  its complement. The binary32 gain advances after each sample while
+  it is below 1; the tested near-unity gain can cross 1 without clamping.
+
+The [TypeScript checker](../tools/dsp/rx-manual-notch.ts) compares 11 blocks
+and 60 ordered section boundaries, both banks' results and updated
+histories, sample and state guards, and the return ABI. Repeated blocks
+carry live history into zero input. The packet compiler cannot schedule
+`MPY32`: as in the [stream check](#executing-mcasp0-stream-startup), the
+probe runs that bank-offset instruction's original SLEIGH arithmetic at
+issue and checks its operands and result. This is bounded `cpu` evidence
+for the prepared IF path, not for coefficient generation or a radio's
+notch response. AF and automatic notch, interrupt execution and timing,
+and hardware behavior are outside this check.
+
 ### Executing the RX mode change
 
 The [packet probe](#executing-the-command-table-initializer) executes the
@@ -1782,7 +1829,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - `dsp_tx_rx_switch_check` (`0x11803a80`): [checks the previous level and mode latch](#executing-the-txrx-switch-check) before dispatching the RX or TX reset calls.
    - `dsp_scope_gain_update` (`0x1180e0d0`): spectrum scope IF tap and gain control (polled via `dsp_scope_is_active` `0x1180e08c` / `dsp_scope_sample_read` `0x1180e0a0`; initialized by `dsp_scope_state_init` `0x1180e500`).
    - `dsp_agc_pwm_output` (`0x118077a0`): its [post-conversion tail](#executing-the-epwm1-compare-path) passes bits 15:8 of the limited word to the ePWM1 compare B wrapper (`dsp_epwm1_set_duty` `0x11814e60`); [AGC state](#executing-rx-agc-initialization-reset-and-command-caches) (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
-   - `dsp_manual_notch_run` (`0x1180b28c`, [init and bank selection](#executing-notch-initialization-and-if-bank-selection) at `0x1180b694` and `0x1180afc0`): IF-domain manual notch filter for SSB/CW/RTTY/DATA modes.
+   - `dsp_manual_notch_run` (`0x1180b28c`, [IF sample path](#executing-the-if-manual-notch-sample-path)): processes the IF staging block in place. See also [initialization and bank selection](#executing-notch-initialization-and-if-bank-selection) at `0x1180b694` and `0x1180afc0`.
    - [IF noise blanker](#executing-if-noise-blanker-samples) (`dsp_nb_run` `0x11808860`): [update](#executing-if-noise-blanker-setup-and-updates) first, then one biquad and `dsp_nb_process` (`0x11808500`) when enabled.
    - `dsp_rx_if_filter_run` (`0x118037ec` → [`dsp_rx_if_filter_apply`](#executing-rx-if-sample-application) `0x118032d8` → [`dsp_rx_if_filter_biquad_cascade`](#executing-the-rx-if-sample-cascade) `0x11802fa8`, plus [`dsp_rx_if_filter_am_fm_apply`](#executing-amfm-rx-if-sample-application) `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
