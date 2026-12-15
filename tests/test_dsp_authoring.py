@@ -21,7 +21,7 @@ LEGACY_MODELS = {
         meter mod nb nb_samples nco notch output rts_cosine rts_rounding
         rts_tangent rx_am rx_contour rx_demod rx_fm_af rx_frame rx_if_cw_data
         rx_if_stages rx_if_width rx_low_cut rx_reset rx_ssb soft_division spi
-        startup_interrupts stream tx_am tx_compression tx_cw tx_eq tx_fm tx_fm_subtone
+        startup_interrupts stream tx_am tx_compression tx_eq tx_fm tx_fm_subtone
         tx_input tx_processor tx_ssb uart_startup voice wave
     """.split()
 }
@@ -35,7 +35,7 @@ LEGACY_REPORTS = set(
     rts-tangent codec mcasp dma startup blocks switches filters af-cut-init fir-steps
     runs cascades live mod-resets mod-dispatch baseband tx-input audio-out voice erases
     recordings playback epwm epwm-output epwm-timebase tx-voice tx-processor tx-eq
-    nco-math tx-cw tx-am tx-fm-subtone tx-fm tx-ssb gain-math tx-compression
+    nco-math tx-am tx-fm-subtone tx-fm tx-ssb gain-math tx-compression
     """.split()
 )
 # Only exact model paths / report names. Values explain why and when to remove it.

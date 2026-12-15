@@ -60,9 +60,10 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 70)
+        self.assertEqual(len(seen), 69)
         self.assertNotIn("istp-vectors", seen)
         self.assertNotIn("rx-fm-phase", seen)
+        self.assertNotIn("tx-cw", seen)
         self.assertIn("rts-tangent", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("memory-helpers", probe.GROUP_OUTPUTS["core"])
         self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
@@ -83,7 +84,6 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("af-cut-init", probe.GROUP_OUTPUTS["io"])
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
         self.assertIn("nco-math", probe.GROUP_OUTPUTS["tx"])
-        self.assertIn("tx-cw", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-am", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-fm-subtone", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-fm", probe.GROUP_OUTPUTS["tx"])
@@ -107,7 +107,6 @@ class DspCommandTableTests(unittest.TestCase):
             for group, missing in (
                 ("core", "memory-helpers"),
                 ("core", "rts-cosine"),
-                ("tx", "tx-cw"),
                 ("tx", "tx-am"),
                 ("tx", "tx-fm-subtone"),
                 ("tx", "tx-fm"),

@@ -37,3 +37,9 @@ route = "check"
 # Three tangent terms, then 15 boot-state and 16 seeded blocks with ordered accesses.
 bytes = 186162
 counts = { syntheticBlocks = 0, stockBlocks = 31 }
+
+[tx-cw]
+group = "tx"
+route = "check"
+bytes = 138276
+counts = {}

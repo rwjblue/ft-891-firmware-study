@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Validate the stock DSP TX CW carrier report with TypeScript and retire the legacy Python validator."
+mods = []
