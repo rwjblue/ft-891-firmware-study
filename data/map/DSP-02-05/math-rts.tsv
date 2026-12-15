@@ -18,7 +18,7 @@ address	size	kind	name	evidence	source	note
 0x118151ac		code	c6xabi_pow10f	stock-binary	docs/dsp.md	Single-precision 10^x (16/log10(2) scaling) dB-to-linear helper called by AGC and TX speech processor.
 0x11815360		code	c6xabi_expf	stock-binary	docs/dsp.md	Single-precision expf() (16/ln(2) scaling) called by dsp_agc_update.
 0x118154a0		code	c6xabi_log10f	stock-binary	docs/dsp.md	Single-precision log10f() (log10(e) scaling) called by AGC, TX COMP meter, and scope gain.
-0x118158c0		code	c6xabi_ldexp_d	stock-binary	docs/dsp.md	TI C6000 RTS double-precision ldexp() exponent scaler called by c6xabi_math_log_d.
+0x118158c0		code	c6xabi_ldexp_d	cpu	tools/dsp/rts-ldexp-d.ts	TI C6000 RTS double-precision exponent scaler called by c6xabi_math_log_d. Direct stock calls checked exact normal binary64 scaling by signed B4, preserved registers, and no data accesses on 14 ordered cases under two scratch seeds.
 0x11815dc0		code	dsp_math_cosf	cpu	tools/check_dsp_execution.py	Fast cosine for dsp_nco_cos_step. Adds binary32 pi/2 to the magnitude before nearest-even pi reduction. Both signs give the same sample on the tested angles.
 0x11815ef4		code	dsp_math_sinf	cpu	tools/check_dsp_execution.py	Fast sine for dsp_nco_sin_step. Reduces magnitude with split pi, selects the residue alone below magnitude 2^-12 and applies input sign and fold parity.
 0x11816100		code	c6xabi_ldexpf	cpu	tools/check_dsp_execution.py	Single-precision scaler. Adds the signed B4 power to the A4 exponent for normal inputs; tested overflow saturates at signed maximum finite and writes 2 to errno.

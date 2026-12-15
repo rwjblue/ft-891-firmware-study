@@ -60,6 +60,7 @@ import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticAudioPipelineInitReport } from "./audio-pipeline-init-fixtures.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticDivuReport } from "./rts-divu-fixtures.ts";
+import { syntheticRtsLdexpDReport } from "./rts-ldexp-d-fixtures.ts";
 import { syntheticRxAutoNotchFilterReport } from "./rx-auto-notch-filter-fixtures.ts";
 import { syntheticRxDnrInitReport } from "./rx-dnr-init-fixtures.ts";
 import { syntheticDnrUpdateReport } from "./rx-dnr-update-fixtures.ts";
@@ -114,6 +115,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "nco-math", bytes: 30708, counts: {}, data: Buffer.concat([...ncoTrials()]) },
   { source: "rts-cosine-folds", bytes: 23968, counts: { syntheticCalls: 48, stockCalls: 0 }, data: syntheticCosineFoldsReport() },
   { source: "rts-divu", bytes: 2160, counts: { calls: 60 }, data: syntheticDivuReport(), fullTx: true },
+  { source: "rts-ldexp-d", bytes: 2800, counts: { calls: 28 }, data: syntheticRtsLdexpDReport(), fullTx: true },
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },
   { source: "uart-startup", bytes: 1354, counts: {}, data: Buffer.concat(Array.from(uartStartupTrials(), ([, record]) => record)) },
   { source: "startup-interrupts", bytes: 15352, counts: {}, data: Buffer.concat(Array.from(startupInterruptTrials(), ([, record]) => record)) },

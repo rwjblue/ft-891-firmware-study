@@ -414,6 +414,7 @@ public class C674xProbe extends GhidraScript {
             var compression = new ByteArrayOutputStream();
             executeCompression(gain, restore, compression);
             Files.write(Path.of(args[38]), compression.toByteArray());
+            writeRtsLdexpD(Path.of(args[38]));
         }
     }
 
@@ -6408,6 +6409,83 @@ public class C674xProbe extends GhidraScript {
         result.writeBytes(state.inspectConcrete(a4, 4));
         result.writeBytes(state.inspectConcrete(toAddr(SP - 36), 44));
         result.writeBytes(state.inspectConcrete(toAddr(ERRNO - 4), 12));
+    }
+
+    private static final int LDEXP_D = 0x118158c0;
+
+    private void writeRtsLdexpD(Path output) throws Exception {
+        // The window includes the late return across the compact-header seam.
+        // RX SSB's existing lookahead is primed first in the combined run.
+        var run = compileRoutine(LDEXP_D, 0x11815a0c, false);
+        long[] inputs = {0x3ff0000000000000L, 0xbff0000000000000L, 0x3fe0000000000000L,
+            0xc000000000000000L, 0x3ff123456789abcdL, 0xbff123456789abcdL, 0x3ff0000000000001L,
+            0x3fefffffffffffffL, 0x3ff0000000000000L, 0x3ff0000000000000L, 0x0010000000000000L,
+            0x7fefffffffffffffL, 0x0010000000000000L, 0x7fefffffffffffffL};
+        int[] scales = {0, 1, 1, -1, 11, -11, -1, 1, -1022, 1023, 1022, -1023, 0, 0};
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int i = 0; i < inputs.length; i++) {
+                rtsLdexpDCall(run, seed, i, inputs[i], scales[i], result);
+            }
+        }
+        Files.write(output.resolveSibling("rts-ldexp-d"), result.toByteArray(),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+    }
+
+    private void rtsLdexpDCall(C6000PipelineCompiler.Result run, int seed, int index,
+            long input, int scale, ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        initAudioFloat(state);
+        int sp = seed == 0 ? SP : SP - 256;
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        var a5 = currentProgram.getRegister("A5").getAddress();
+        var b4 = currentProgram.getRegister("B4").getAddress();
+        var link = currentProgram.getRegister("B3").getAddress();
+        var stack = currentProgram.getRegister("B15").getAddress();
+        var pc = currentProgram.getLanguage().getProgramCounter().getAddress();
+        state.setInt(pc, LDEXP_D);
+        state.setInt(stack, sp);
+        state.setInt(a4, (int)input);
+        state.setInt(a5, (int)(input >>> 32));
+        state.setInt(b4, scale);
+        // B14 is initialized by initialState; B5 and other scratch registers remain seeded.
+        var saved = new java.util.HashMap<Address, Integer>();
+        for (String side : List.of("A", "B")) {
+            for (int i = 10; i <= (side.equals("A") ? 15 : 14); i++) {
+                var reg = currentProgram.getRegister(side + i).getAddress();
+                saved.put(reg, state.inspectInt(reg));
+            }
+        }
+        int[][] guards = {{sp - 32, sp + 8}, {ERRNO - 4, ERRNO + 8}};
+        for (var window : guards) {
+            for (int a = window[0]; a < window[1]; a += 4) state.setInt(toAddr(a), seed ^ a);
+        }
+        writes.clear();
+        rtsLdexpDWords(result, LDEXP_D, seed, index, state.inspectInt(a4), state.inspectInt(a5), state.inspectInt(b4));
+        var cpu = new InputCpu(state);
+        runRoutine(run, state, cpu, 0, RETURN, sp);
+        for (var reg : saved.entrySet()) {
+            if (state.inspectInt(reg.getKey()) != reg.getValue()) {
+                throw new IllegalStateException("Clobbered RTS double scaler caller register");
+            }
+        }
+        if (!writes.isEmpty()) throw new IllegalStateException("Unexpected RTS double scaler write");
+        rtsLdexpDWords(result, state.inspectInt(pc), state.inspectInt(link), state.inspectInt(stack),
+            state.inspectInt(a4), state.inspectInt(a5), cpu.events.size());
+        cpu.events.writeTo(result);
+        for (var window : guards) {
+            for (int a = window[0]; a < window[1]; a += 4) {
+                if (state.inspectInt(toAddr(a)) != (seed ^ a)) {
+                    throw new IllegalStateException("Clobbered RTS double scaler guard");
+                }
+            }
+            result.writeBytes(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+        }
+    }
+
+    private static void rtsLdexpDWords(ByteArrayOutputStream out, int... words) {
+        for (int value : words) for (int i = 0; i < 4; i++) out.write(value >>> (8 * i));
     }
 
     private void runRoot(GainRuns runs, BytesPcodeExecutorState state, InputCpu cpu,

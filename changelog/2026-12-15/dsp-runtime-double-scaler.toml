@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check 28 direct calls to the stock DSP double-precision exponent scaler, including exact normal results and unchanged stack and errno guards."
