@@ -1,4 +1,5 @@
 // DSP 02-05 TX speech processor setup and dispatch, stopping before compression.
+import { bindCinitReport } from "./cinit-report.ts";
 import { bits, words } from "./words.ts";
 
 export const GAIN = 0x11832ba8;
@@ -178,7 +179,7 @@ export function* processorTrials(gainTable: Uint8Array): Generator<Buffer> {
   }
 }
 
-export function checkTxProcessor(bytes: Uint8Array, gainTable: Uint8Array): void {
+function checkProcessorRecords(bytes: Uint8Array, gainTable: Uint8Array): number {
   let offset = 0, trial = 0;
   for (const expected of processorTrials(gainTable)) {
     const end = offset + expected.length;
@@ -187,4 +188,26 @@ export function checkTxProcessor(bytes: Uint8Array, gainTable: Uint8Array): void
     trial++;
   }
   if (offset !== bytes.length) throw new Error("extra TX processor records");
+  return trial;
+}
+
+export function checkTxProcessor(bytes: Uint8Array, gainTable: Uint8Array): void {
+  checkProcessorRecords(bytes, gainTable);
+}
+
+// DSP 02-05 (data/stock-2022-12.toml), .cinit at GAIN: #521 head 96af38f7,
+// Sim Acceptance DSP run 49577945767, tx job 152661204641.
+const processorReport = {
+  name: "TX processor",
+  tableBytes: 202,
+  reportBytes: 51_556,
+  stockSha256: "e91969083e95c9612588790bd92142d70ffca775ff74307610af2a7a382ffebc",
+  syntheticTable: syntheticTxProcessorGainTable(),
+};
+
+/** Check the raw u16le gain table followed by the unchanged TX processor report. */
+export function checkTxProcessorReport(bytes: Uint8Array): { syntheticRecords: number; stockRecords: number } {
+  const { table, report, synthetic } = bindCinitReport(bytes, processorReport);
+  const records = checkProcessorRecords(report, table);
+  return { syntheticRecords: synthetic ? records : 0, stockRecords: synthetic ? 0 : records };
 }

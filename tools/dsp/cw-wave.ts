@@ -1,4 +1,7 @@
 // DSP 02-05 CW keying envelope, not the pre-modulation INT5 fade.
+import { bindCinitReport } from "./cinit-report.ts";
+import { bits, words } from "./words.ts";
+
 const BLOCK_SAMPLES = 32, INTERVALS = 96, CURVE_ENTRIES = INTERVALS + 3;
 const SAMPLE_BYTES = 4 * BLOCK_SAMPLES, BLOCK_BYTES = SAMPLE_BYTES + 2;
 const LINEAR_BLOCKS = 14, LINEAR_STEP = 1 / 432; // Round the gain, not the step.
@@ -92,8 +95,7 @@ export function* waveBlocks(
   }
 }
 
-/** Check the ramps report against an explicit 99-entry binary32 curve. */
-export function checkCwWaves(bytes: Uint8Array, table: ArrayLike<number>): void {
+function checkCwWaveBlocks(bytes: Uint8Array, table: ArrayLike<number>): number {
   if (table?.length !== CURVE_ENTRIES) throw new Error("Expected 99 CW curve entries");
   let offset = 0;
   for (const varied of [false, true]) {
@@ -117,4 +119,29 @@ export function checkCwWaves(bytes: Uint8Array, table: ArrayLike<number>): void 
     }
   }
   if (offset !== bytes.length) throw new Error("Unexpected trailing CW ramp data");
+  return offset / BLOCK_BYTES;
+}
+
+/** Check the ramps report against an explicit 99-entry binary32 curve. */
+export function checkCwWaves(bytes: Uint8Array, table: ArrayLike<number>): void {
+  checkCwWaveBlocks(bytes, table);
+}
+
+// DSP 02-05 (data/stock-2022-12.toml), .cinit at 0x11831aa0: #521 head 96af38f7,
+// Sim Acceptance DSP run 49577945767, core job 152661204716.
+const cwWavesReport = {
+  name: "CW ramps",
+  tableBytes: 396,
+  reportBytes: 40_560,
+  stockSha256: "7166abff05a9257fd50175ec9c79c72c05f0f96c2ba8d0b0d64cf0a29d4433b7",
+  syntheticTable: words(...raisedCosineTable().map(bits)),
+};
+
+/** Check the raw binary32le curve followed by the unchanged ramps report. */
+export function checkCwWavesReport(bytes: Uint8Array): { syntheticBlocks: number; stockBlocks: number } {
+  const { table, report, synthetic } = bindCinitReport(bytes, cwWavesReport);
+  const view = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  const curve = Array.from({ length: CURVE_ENTRIES }, (_, i) => view.getFloat32(4 * i, true));
+  const blocks = checkCwWaveBlocks(report, curve);
+  return { syntheticBlocks: synthetic ? blocks : 0, stockBlocks: synthetic ? 0 : blocks };
 }

@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { changeSamples, checkCwWaves, gainSamples, raisedCosineTable, waveBlocks } from "../../tools/dsp/cw-wave.ts";
+import {
+  changeSamples, checkCwWaves, checkCwWavesReport, gainSamples, raisedCosineTable, waveBlocks,
+} from "../../tools/dsp/cw-wave.ts";
 
 const curve = raisedCosineTable();
 const exact = Float32Array.from(curve.with(1, 1 / 4096)); // Same synthetic alteration as test_dsp_wave.py.
@@ -21,7 +23,14 @@ function rampReport(table: ArrayLike<number>): Buffer {
   return Buffer.concat(blocks);
 }
 
+function curvePayload(table: ArrayLike<number>): Buffer {
+  const bytes = Buffer.alloc(4 * table.length);
+  for (let i = 0; i < table.length; i++) bytes.writeFloatLE(table[i], 4 * i);
+  return bytes;
+}
+
 const report = rampReport(curve);
+const payload = curvePayload(curve);
 
 test("gainSamples uses the explicit curve, but shape 1 never reads it", () => {
   assert.equal(curve.length, 99);
@@ -128,6 +137,40 @@ test("checkCwWaves rejects damaged samples, both flag bytes, reordered blocks, w
   for (const invalid of [undefined, curve.slice(1), [...curve, 1]]) {
     assert.throws(() => Reflect.apply(checkCwWaves, undefined, [report, invalid]), /Expected 99 CW curve entries/);
   }
+});
+
+test("checkCwWavesReport accepts the offset binary32le curve and reports only synthetic blocks", () => {
+  const bytes = Buffer.concat([payload, report]);
+  assert.equal(payload.length, 396);
+  assert.equal(report.length, 40_560);
+  assert.equal(bytes.length, 40_956);
+  const padded = new Uint8Array(bytes.length + 2).fill(0xff);
+  padded.set(bytes, 1);
+  assert.deepEqual(Object.entries(checkCwWavesReport(padded.subarray(1, -1))),
+    [["syntheticBlocks", 312], ["stockBlocks", 0]]);
+});
+
+test("checkCwWavesReport binds all curve bytes even when the explicit report agrees", () => {
+  const unused = curve.with(98, 0); // The last unity guard is never read by these ramps.
+  checkCwWaves(report, unused);
+  for (const table of [Buffer.alloc(396), curvePayload(unused)]) {
+    assert.throws(() => checkCwWavesReport(Buffer.concat([table, report])), /unexpected CW ramps \.cinit table/);
+  }
+  const changedReport = rampReport(exact);
+  assert.throws(() => checkCwWavesReport(Buffer.concat([curvePayload(exact), changedReport])), /unexpected CW ramps \.cinit table/);
+  assert.throws(() => checkCwWavesReport(Buffer.concat([payload, changedReport])),
+    /CW ramp mismatch: shape=1 next_shape=2 down=True varied=False block 1$/);
+});
+
+test("checkCwWavesReport requires exact lengths and checks through the final block", () => {
+  const bytes = Buffer.concat([payload, report]);
+  const truncatedTable = payload.subarray(0, 395);
+  for (const malformed of [report, truncatedTable, Buffer.concat([truncatedTable, report]),
+    bytes.subarray(0, -1), Buffer.concat([bytes, Buffer.of(0)])]) {
+    assert.throws(() => checkCwWavesReport(malformed), /report size \(expected 40956 bytes\)/);
+  }
+  bytes[bytes.length - 1] ^= 1;
+  assert.throws(() => checkCwWavesReport(bytes), /CW ramp mismatch: shape=4 next_shape=4 down=False varied=True block 18$/);
 });
 
 test("CW predictions reject non-wire shapes and non-boolean direction", () => {

@@ -2812,13 +2812,15 @@ compression or the restore helper; only processor RAM carries between
 entries. This does not run the math helpers, compression, EQ or a continuous
 audio path, or measure sound or RF output.
 
-The [standalone TypeScript checker](../tools/dsp/tx-processor.ts) checks the
-51,556-byte trace against a separately supplied 202-byte gain table. Its
-[offline tests](../tests/dsp/tx-processor.test.ts) use a synthetic table and
-public Python reference digests. The stock TX run still uses Python and
-extracts the exact table at `.cinit` destination `0x11832ba8` from the
-[verified DSP 02-05 image](../data/stock-2022-12.toml). Stock TypeScript
-qualification requires that table's SHA-256 before adding a catalog entry.
+The [runner](../tools/check_dsp_execution.py) requires both Python and the
+[restricted TypeScript checker](../tools/dsp/tx-processor.ts) in the TX shard.
+It reads the 51,556-byte `tx-processor` file once for Python and prefixes the
+exact 202-byte gain table at `.cinit` destination `0x11832ba8` from the
+[verified DSP 02-05 image](../data/stock-2022-12.toml) to the same bytes for
+TypeScript. The [catalog](../data/dsp-reports.toml) requires 186 stock records
+in the 51,758-byte frame. TypeScript checks the table's pinned SHA-256 and
+reports records checked with the [public synthetic table](../tests/dsp/tx-processor.test.ts)
+separately, so they cannot satisfy the stock counts.
 
 ### Executing four-sample TX compression
 
@@ -2997,12 +2999,13 @@ Two seeds cover 8 initializations and 24 block calls: 96 band updates,
 restore use separate stock schedules on shared state with checked returns.
 This is not a continuous audio path or a hardware test.
 
-The [standalone TypeScript checker](../tools/dsp/tx-eq.ts) checks the
-53,758-byte trace against a separately supplied 324-byte gain table. The
-[offline tests](../tests/dsp/tx-eq.test.ts) compare synthetic tables with the
-public Python model. Stock TX still uses Python with the verified image's
-`.cinit` table at `0x118327d0`; its exact SHA-256 is needed before the
-TypeScript checker can join the stock catalog.
+The TX shard requires both Python and the [restricted TypeScript checker](../tools/dsp/tx-eq.ts).
+The runner reads the 53,758-byte `tx-eq` file once, checks it in Python and
+prefixes the exact 324-byte gain table from the verified image's `.cinit`
+record at `0x118327d0` for TypeScript. The [catalog](../data/dsp-reports.toml)
+requires 32 stock records in the 54,082-byte frame. TypeScript verifies the
+stock table by its pinned SHA-256; the [public synthetic table](../tests/dsp/tx-eq.test.ts)
+can only satisfy synthetic counts.
 
 ### Executing TX passband selection per block
 
@@ -4163,13 +4166,14 @@ seeds all 9,984 output floats and 312 active flags match. The comparison
 covers a change at sample 33 only, not arbitrary switching or an observed
 MAIN command sequence.
 
-The [standalone TypeScript checker](../tools/dsp/cw-wave.ts) checks the
-40,560-byte `ramps` trace with an explicit curve. Its
-[offline tests](../tests/dsp/cw-wave.test.ts) use only synthetic curves.
-Stock `core` still uses Python and extracts the 396-byte curve from `.cinit`
-destination `0x11831aa0` in the verified image. The analytical half-cosine
-is not a stock substitute; the exact table's SHA-256 is needed before
-cataloging the TypeScript check.
+The `core` shard requires both Python and the [restricted TypeScript checker](../tools/dsp/cw-wave.ts).
+The runner reads the 40,560-byte `ramps` file once and checks it in Python
+using the exact 396-byte curve from `.cinit` destination `0x11831aa0` in
+the verified image. It prefixes those raw curve bytes to the unchanged
+report for TypeScript. The [catalog](../data/dsp-reports.toml) requires 312
+stock blocks in the 40,956-byte frame. TypeScript checks the pinned stock
+SHA-256; the [synthetic half-cosine](../tests/dsp/cw-wave.test.ts) cannot
+satisfy the stock counts.
 
 **Division is a controlled boundary.** The CW shape probe does not follow
 the [software divider](#executing-software-division). At each expected call

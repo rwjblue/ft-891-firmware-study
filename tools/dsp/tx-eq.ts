@@ -1,5 +1,6 @@
 // DSP 02-05 TX EQ: ordered accesses around supplied math and four-sample in-place sections.
 import { biquadEvents } from "./biquad.ts";
+import { bindCinitReport } from "./cinit-report.ts";
 import { bits, value, words } from "./words.ts";
 
 export const TX_EQ_GAIN_ADDRESS = 0x118327d0;
@@ -183,7 +184,7 @@ export function* txEqTrials(gainTable: Uint8Array): Generator<Buffer> {
   }
 }
 
-export function checkTxEq(data: Uint8Array, gainTable: Uint8Array): void {
+function checkTxEqRecords(data: Uint8Array, gainTable: Uint8Array): number {
   let offset = 0, index = 0;
   for (const expected of txEqTrials(gainTable)) {
     const end = offset + expected.length;
@@ -192,4 +193,26 @@ export function checkTxEq(data: Uint8Array, gainTable: Uint8Array): void {
     index++;
   }
   if (offset !== data.length) throw new Error("extra TX EQ records");
+  return index;
+}
+
+export function checkTxEq(data: Uint8Array, gainTable: Uint8Array): void {
+  checkTxEqRecords(data, gainTable);
+}
+
+// DSP 02-05 (data/stock-2022-12.toml), .cinit at TX_EQ_GAIN_ADDRESS: #521 head 96af38f7,
+// Sim Acceptance DSP run 49577945767, tx job 152661204641.
+const txEqReport = {
+  name: "TX EQ",
+  tableBytes: 324,
+  reportBytes: 53_758,
+  stockSha256: "07614bbf615196a35a3088d4a161259c2101457192f7515a13d1d27a3e6d8366",
+  syntheticTable: syntheticTxEqGainTable(),
+};
+
+/** Check the raw binary32le gain table followed by the unchanged TX EQ report. */
+export function checkTxEqReport(bytes: Uint8Array): { syntheticRecords: number; stockRecords: number } {
+  const { table, report, synthetic } = bindCinitReport(bytes, txEqReport);
+  const records = checkTxEqRecords(report, table);
+  return { syntheticRecords: synthetic ? records : 0, stockRecords: synthetic ? 0 : records };
 }

@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Require restricted TypeScript checks alongside Python for DSP 02-05 CW ramps, TX processor and TX EQ reports; bind each check to the exact decoded .cinit table and reject synthetic fixtures as stock evidence."

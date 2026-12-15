@@ -1,4 +1,5 @@
 import { codecTrial } from "../../tools/dsp/codec.ts";
+import { raisedCosineTable, waveBlocks } from "../../tools/dsp/cw-wave.ts";
 import { epwmCompareTrials } from "../../tools/dsp/epwm-compare.ts";
 import { epwmOutputTrials } from "../../tools/dsp/epwm-output.ts";
 import { epwmTimebaseTrials } from "../../tools/dsp/epwm-timebase.ts";
@@ -23,12 +24,15 @@ import { timerTrial } from "../../tools/dsp/timer.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
+import { syntheticTxEqGainTable, txEqTrials } from "../../tools/dsp/tx-eq.ts";
 import { syntheticTxFmSubtoneReport } from "../../tools/dsp/tx-fm-subtone.ts";
 import { txFmTrials } from "../../tools/dsp/tx-fm.ts";
+import { processorTrials, syntheticTxProcessorGainTable } from "../../tools/dsp/tx-processor.ts";
 import { syntheticTxSsbReport } from "../../tools/dsp/tx-ssb.ts";
 import { uartStartupTrials } from "../../tools/dsp/uart-startup.ts";
 import { eraseTrials } from "../../tools/dsp/voice-erase.ts";
 import { voiceTrials } from "../../tools/dsp/voice.ts";
+import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
 
@@ -38,6 +42,25 @@ export interface CheckerReport {
   counts: Record<string, number>;
   data: Buffer;
 }
+
+function syntheticRampsReport(): Buffer {
+  const curve = raisedCosineTable();
+  const records = [words(...curve.map(bits))];
+  const shapes = [1, 2, 3, 4];
+  for (const varied of [false, true]) {
+    for (const shape of shapes) {
+      for (const nextShape of shapes) {
+        for (const down of [true, false]) {
+          records.push(...waveBlocks(curve, shape, down, { varied, nextShape }));
+        }
+      }
+    }
+  }
+  return Buffer.concat(records);
+}
+
+const processorGainTable = syntheticTxProcessorGainTable();
+const eqGainTable = syntheticTxEqGainTable();
 
 // Pin names, sizes and counts independently of the checker registry and response.
 export const reports: readonly CheckerReport[] = [
@@ -52,6 +75,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },
   { source: "uart-startup", bytes: 1354, counts: {}, data: Buffer.concat(Array.from(uartStartupTrials(), ([, record]) => record)) },
   { source: "startup-interrupts", bytes: 15352, counts: {}, data: Buffer.concat(Array.from(startupInterruptTrials(), ([, record]) => record)) },
+  { source: "ramps", bytes: 40956, counts: { syntheticBlocks: 312, stockBlocks: 0 }, data: syntheticRampsReport() },
   { source: "epwm", bytes: 94664, counts: {}, data: Buffer.concat([...epwmCompareTrials()]) },
   { source: "epwm-output", bytes: 23512, counts: {}, data: Buffer.concat([...epwmOutputTrials()]) },
   { source: "epwm-timebase", bytes: 62128, counts: {}, data: Buffer.concat([...epwmTimebaseTrials()]) },
@@ -62,6 +86,10 @@ export const reports: readonly CheckerReport[] = [
   { source: "tx-fm-subtone", bytes: 136565, counts: { syntheticBlocks: 62, stockBlocks: 0 }, data: syntheticTxFmSubtoneReport() },
   { source: "tx-ssb", bytes: 311982, counts: { syntheticBlocks: 10, stockBlocks: 0 }, data: syntheticTxSsbReport() },
   { source: "erases", bytes: 201048, counts: { records: 2688 }, data: Buffer.concat([...eraseTrials(), ...eraseTrials()]) },
+  { source: "tx-processor", bytes: 51758, counts: { syntheticRecords: 186, stockRecords: 0 },
+    data: Buffer.concat([processorGainTable, ...processorTrials(processorGainTable)]) },
+  { source: "tx-eq", bytes: 54082, counts: { syntheticRecords: 32, stockRecords: 0 },
+    data: Buffer.concat([eqGainTable, ...txEqTrials(eqGainTable)]) },
   { source: "timers", bytes: 11560, counts: { records: 108 }, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed =>
     [...timerTrial(seed, false), ...timerTrial(seed, true)])) },
   { source: "filters", bytes: 285646, counts: { records: 282 }, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed =>
