@@ -12,6 +12,7 @@ import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
 import {
   PATCH_CATALOG,
+  SWR_SWEEP,
   ACTIVE_PRESETS,
   catalogChoices,
   togglePatchSelection,
@@ -85,7 +86,7 @@ const state = {
   prebuiltPanel: null,
   hasPatched: false,
   bootedPatchIds: new Set(),
-  sweep: null, // Active simulator-only trace, never part of the configured pack.
+  sweep: null, // Booted trace, separate from edits pending in Setup.
   viewMode: "patched", // "patched" | "both" | "stock"
   pendingAutoReboot: false,
   pendingDemo: null,
@@ -231,8 +232,8 @@ function updateSetupSummary() {
         : "Firmware: ready"
       : "Firmware: waiting";
   let packText;
-  if (state.sweep) {
-    packText = `SWR replay: ${SWEEP_TRACES.get(state.sweep)}`;
+  if (state.selectedPatchIds.has(SWR_SWEEP.id)) {
+    packText = `SWR Sweep + ${state.selectedPatchIds.size - 1} other mod(s) · simulator only`;
   } else if (state.prebuiltMain || state.prebuiltPanel) {
     packText = "Custom .bin/.SFL";
   } else {
@@ -252,7 +253,7 @@ function updateSetupSummary() {
   }
   const flasherLink = $("link-sim-to-flasher");
   if (flasherLink) {
-    flasherLink.classList.toggle("hidden", Boolean(state.sweep));
+    flasherLink.classList.toggle("hidden", Boolean(state.sweep) || state.selectedPatchIds.has(SWR_SWEEP.id));
     const ordered = canonicalOrderPatchIds(Array.from(state.selectedPatchIds));
     flasherLink.href =
       ordered.length > 0
@@ -659,7 +660,7 @@ function recordUserInteraction(event) {
 
 function showInspector(controlId) {
   state.inspectedControlId = controlId;
-  const info = getControlInfo(controlId, state.sweep ? new Set(["key-bus"]) : state.selectedPatchIds);
+  const info = getControlInfo(controlId, state.selectedPatchIds);
   const nameEl = $("inspector-name");
   const keycapEl = $("inspector-keycap");
   const gestureEl = $("inspector-gesture");
@@ -682,8 +683,7 @@ function showInspector(controlId) {
 }
 
 function updateFaceplateLegends() {
-  const patchSet = state.viewMode === "stock" ? new Set()
-    : state.sweep ? new Set(["key-bus"]) : state.selectedPatchIds;
+  const patchSet = state.viewMode === "stock" ? new Set() : state.selectedPatchIds;
   for (const deck of document.querySelectorAll(".front-panel")) {
     const scope = deck.dataset.scope;
     const activePatches = scope === "0" ? new Set() : patchSet;
@@ -710,7 +710,7 @@ function updateFaceplateLegends() {
 /* ── Distribution Presets, Quick Pack Selector & Checklist ─────────────── */
 
 function matchActivePresetId() {
-  const ordered = canonicalOrderPatchIds(state.selectedPatchIds).join(",");
+  const ordered = canonicalOrderPatchIds(state.selectedPatchIds, { includePreviews: true }).join(",");
   for (const preset of ACTIVE_PRESETS) {
     const pOrd = canonicalOrderPatchIds(preset.patchIds).join(",");
     if (pOrd === ordered) return preset.id;
@@ -733,13 +733,6 @@ function syncQuickPackSelect() {
   stockOpt.textContent = "Stock Only (0 mods)";
   sel.appendChild(stockOpt);
 
-  const previews = document.createElement("optgroup");
-  previews.label = "SWR replay · simulator only (restarts from stock)";
-  for (const [id, name] of SWEEP_TRACES) {
-    previews.appendChild(new Option(`SWR: ${name}`, id));
-  }
-  sel.appendChild(previews);
-
   if (state.selectedPresetId === "custom" || state.extraPatchJsonFiles.length > 0 || state.prebuiltMain || state.prebuiltPanel) {
     const custOpt = document.createElement("option");
     custOpt.value = "custom";
@@ -749,7 +742,7 @@ function syncQuickPackSelect() {
   } else {
     sel.value = state.selectedPresetId;
   }
-  if (state.sweep) sel.value = state.sweep;
+  $("select-sweep-trace").disabled = state.booting || !state.selectedPatchIds.has(SWR_SWEEP.id);
 }
 
 function renderPresetAndChecklist(noteMsg = "") {
@@ -787,7 +780,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   list.innerHTML = "";
   const notices = $("sim-supersessions");
   notices.replaceChildren();
-  for (const p of catalogChoices(state.selectedPatchIds)) {
+  for (const p of catalogChoices(state.selectedPatchIds, { includePreviews: true })) {
     if (!p.simulatable) continue;
     appendSupersession(notices, p, state.selectedPatchIds);
     const checked = state.selectedPatchIds.has(p.id);
@@ -802,7 +795,7 @@ function renderPresetAndChecklist(noteMsg = "") {
     cb.checked = checked;
     cb.dataset.modId = p.id;
     cb.addEventListener("change", () => {
-      const res = togglePatchSelection(state.selectedPatchIds, p.id, cb.checked);
+      const res = togglePatchSelection(state.selectedPatchIds, p.id, cb.checked, { includePreviews: true });
       state.selectedPatchIds = res.nextIds;
       renderPresetAndChecklist(res.notes.join(" · "));
       const next = list.querySelector(`input[data-mod-id="${p.id}"]`);
@@ -1665,6 +1658,7 @@ function syncControlButtons() {
   $("btn-fram-copy").disabled = !interactive;
   $("btn-fw-forget").disabled = Boolean(state.booting);
   $("select-quick-pack").disabled = Boolean(state.booting);
+  $("select-sweep-trace").disabled = state.booting || !state.selectedPatchIds.has(SWR_SWEEP.id);
   for (const id of ["btn-cw-dot", "btn-cw-dash", "btn-rfsql-down", "btn-rfsql-up"]) {
     if ($(id)) $(id).disabled = !interactive;
   }
@@ -1697,13 +1691,14 @@ async function stepBootAnimated(slots, totalMs = 6200) {
   }
 }
 
-function setSweepMode(sweep) {
+function setSweepMode(sweep, withProfiles = false) {
   state.sweep = sweep;
   if (sweep) {
     state.pendingDemo = null;
     setViewMode("patched");
   }
   $("sweep-instructions").classList.toggle("hidden", !sweep);
+  $("sweep-profiles").classList.toggle("hidden", !withProfiles);
   $("guided-bar").classList.toggle("hidden", Boolean(sweep));
   updateFaceplateLegends();
   syncQuickPackSelect();
@@ -1723,7 +1718,7 @@ function loadSlotFlash(slot, mainBytes, panelBytes) {
   clearSlotInputs(slot);
 }
 
-async function bootRadios({ sweep = null } = {}) {
+async function bootRadios() {
   if (state.booting || !state.wasm || !state.stockMain || !state.stockPanel) return;
 
   cancelPendingAutoDemo();
@@ -1737,6 +1732,8 @@ async function bootRadios({ sweep = null } = {}) {
   const prebuiltMain = state.prebuiltMain ? new Uint8Array(state.prebuiltMain) : null;
   const prebuiltPanel = state.prebuiltPanel ? new Uint8Array(state.prebuiltPanel) : null;
   const orderedIds = canonicalOrderPatchIds(state.selectedPatchIds);
+  const sweep = state.selectedPatchIds.has(SWR_SWEEP.id) ? $("select-sweep-trace").value : null;
+  const gridProfiles = Boolean(sweep && orderedIds.includes("profiles"));
   const snapshotPresetId = state.selectedPresetId;
   const extraPatches = state.extraPatchJsonFiles.slice();
 
@@ -1747,11 +1744,10 @@ async function bootRadios({ sweep = null } = {}) {
   let appliedPatches = [];
 
   try {
-    if (sweep) {
-      await prepareSweep(patchedMain, patchedPanel, sweep);
-      patchedBadge = "SWR REPLAY · SIM";
-      hasPatched = true;
-    } else if (prebuiltMain || prebuiltPanel) {
+    if (sweep && (prebuiltMain || prebuiltPanel || extraPatches.length)) {
+      throw new Error("SWR Sweep requires stock firmware and catalog mods. Clear custom files or deselect SWR Sweep.");
+    }
+    if (prebuiltMain || prebuiltPanel) {
       if (prebuiltMain) {
         if (prebuiltMain.length !== FLASH_SIZE) {
           throw new Error(`Pre-patched MAIN must decode to ${FLASH_SIZE} bytes`);
@@ -1771,6 +1767,7 @@ async function bootRadios({ sweep = null } = {}) {
       if (orderedIds.length > 0) {
         setGlobalStatus(`Loading ${orderedIds.length} patch definition(s)…`);
         for (const id of orderedIds) {
+          if (gridProfiles && id === "profiles") continue;
           const raw = await fetchCatalogPatchJson(id);
           patchObjects.push({ ...raw, id });
         }
@@ -1778,15 +1775,17 @@ async function bootRadios({ sweep = null } = {}) {
       // The patcher identifies legacy uploads before checking the combined stack.
       patchObjects.push(...extraPatches);
 
-      if (patchObjects.length > 0) {
-        setGlobalStatus(`Applying & verifying ${patchObjects.length} patch(es) in memory…`);
-        const res = await applyPatchJsonStack(stockMain, stockPanel, patchObjects);
+      if (sweep || patchObjects.length > 0) {
+        setGlobalStatus("Applying & verifying selected mods in memory…");
+        const res = sweep
+          ? await prepareSweep(stockMain, stockPanel, sweep, patchObjects, gridProfiles)
+          : await applyPatchJsonStack(stockMain, stockPanel, patchObjects);
         patchedMain = res.mainBytes;
         patchedPanel = res.panelBytes;
         appliedPatches = res.appliedPatches;
         hasPatched = true;
         const activePreset = ACTIVE_PRESETS.find((p) => p.id === snapshotPresetId);
-        patchedBadge =
+        patchedBadge = sweep ? "SWR REPLAY · SIM" :
           activePreset && extraPatches.length === 0
             ? `${activePreset.shortLabel.replace(/^★\s*/, "").toUpperCase()}`
             : `PATCHED (${res.appliedPatches.length} MODS)`;
@@ -1800,6 +1799,7 @@ async function bootRadios({ sweep = null } = {}) {
       setSetupOpen(true);
     }
     syncControlButtons();
+    if (state.sweep) $("select-sweep-trace").value = state.sweep;
     syncQuickPackSelect();
     setGlobalStatus(
       sweep || err instanceof PatchIntegrityError ? err.message :
@@ -1822,7 +1822,7 @@ async function bootRadios({ sweep = null } = {}) {
   state.cwDot = false;
   state.cwDash = false;
   state.hasPatched = hasPatched;
-  setSweepMode(sweep);
+  setSweepMode(sweep, gridProfiles);
   state.fc50Booted = Boolean($("chk-fc50")?.checked);
   $("badge-1").textContent = patchedBadge;
   applyMetersToActiveSlots();
@@ -1838,7 +1838,7 @@ async function bootRadios({ sweep = null } = {}) {
   }
 
   state.booting = false;
-  state.bootedPatchIds = sweep ? new Set() : bootedMainPatchIds(prebuiltMain, appliedPatches);
+  state.bootedPatchIds = bootedMainPatchIds(prebuiltMain, appliedPatches);
   state.running = true;
   state.paused = false;
   state.lastFrameTs = performance.now();
@@ -2873,7 +2873,9 @@ function setupWholePageDrop() {
 /* ── Initialization ────────────────────────────────────────────────────── */
 
 async function init() {
-  const initialQuery = resolveSelectionFromQuery(window.location.search);
+  const initialQuery = resolveSelectionFromQuery(window.location.search, { includePreviews: true });
+  for (const [id, name] of SWEEP_TRACES) $("select-sweep-trace").add(new Option(name, id));
+  $("select-sweep-trace").addEventListener("change", bootRadios);
   state.selectedPatchIds = initialQuery.patchIds;
   state.viewMode = initialQuery.view || "patched";
   state.pendingDemo = initialQuery.demo || null;
@@ -2967,10 +2969,6 @@ async function init() {
   });
   $("select-quick-pack").addEventListener("change", (ev) => {
     const val = ev.target.value;
-    if (SWEEP_TRACES.has(val)) {
-      bootRadios({ sweep: val });
-      return;
-    }
     if (val === "custom") {
       setSetupOpen(true);
       return;
@@ -3094,9 +3092,9 @@ async function init() {
   });
 
   // Runtime toolbar & onboarding/setup boot recovery buttons
-  $("btn-boot").addEventListener("click", () => bootRadios({ sweep: state.sweep }));
-  $("btn-onboarding-boot")?.addEventListener("click", () => bootRadios());
-  $("btn-setup-boot")?.addEventListener("click", () => bootRadios());
+  $("btn-boot").addEventListener("click", bootRadios);
+  $("btn-onboarding-boot")?.addEventListener("click", bootRadios);
+  $("btn-setup-boot")?.addEventListener("click", bootRadios);
   $("btn-pause").addEventListener("click", () => {
     if (!state.running || state.booting) return;
     cancelPendingAutoDemo();

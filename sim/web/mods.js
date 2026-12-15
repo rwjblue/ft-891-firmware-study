@@ -7,8 +7,9 @@
  */
 
 import {
-  PATCH_BY_ID,
-  PATCH_CATALOG,
+  EXPLORER_BY_ID as PATCH_BY_ID,
+  EXPLORER_CATALOG as PATCH_CATALOG,
+  SWR_SWEEP,
   canonicalOrderPatchIds,
   catalogChoices,
   groupCatalogByCategory,
@@ -31,6 +32,8 @@ import {
 import { computeWhatsNew, decodeBuildCode, encodeBuildCode } from "./build_id.js";
 import { groupUpdates, noteText } from "./decoder_changes.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
+
+const explorer = { includeNonSimulatable: true, includePreviews: true };
 
 function needsEvidenceBadge(mod) {
   return Boolean(mod && mod.status !== "bench");
@@ -221,7 +224,7 @@ export function parseModsPageQuery(search = "", hash = "") {
     }
   }
 
-  const resolved = parseCatalogSelection(search);
+  const resolved = parseCatalogSelection(search, explorer);
   if (resolved?.error) {
     return {
       modalModId,
@@ -259,7 +262,7 @@ export function buildModsUrl(
   if (code) {
     url.searchParams.set("code", code);
   } else if (selectedIds !== null) {
-    url.search = catalogSelectionQuery(selectedIds);
+    url.search = catalogSelectionQuery(selectedIds, explorer);
   }
   if (modId) {
     url.searchParams.set("mod", modId);
@@ -399,14 +402,11 @@ function initModsPage() {
   }
 
   function updateSelectionLinksAndDock() {
-    const ordered = canonicalOrderPatchIds(Array.from(state.selectedIds), {
-      includeNonSimulatable: true,
-    });
-    const simOrdered = canonicalOrderPatchIds(Array.from(state.selectedIds), {
-      includeNonSimulatable: false,
-    });
-    const flashHref = `./flash.html?${catalogSelectionQuery(ordered)}`;
-    const simHref = `./simulator.html?${catalogSelectionQuery(simOrdered)}`;
+    const ordered = canonicalOrderPatchIds(state.selectedIds, explorer);
+    const simOrdered = canonicalOrderPatchIds(ordered, { includePreviews: true });
+    const preview = state.selectedIds.has(SWR_SWEEP.id);
+    const flashHref = preview ? "./flash.html" : `./flash.html?${catalogSelectionQuery(ordered)}`;
+    const simHref = `./simulator.html?${catalogSelectionQuery(simOrdered, explorer)}`;
     const notices = $("mods-supersessions");
     notices.replaceChildren();
     for (const id of ordered) appendSupersession(notices, PATCH_BY_ID[id], ordered, openModModal);
@@ -416,6 +416,7 @@ function initModsPage() {
       if (link.pathname.endsWith("/flash.html")) link.href = flashHref;
       if (link.pathname.endsWith("/simulator.html")) link.href = simHref;
     }
+    $("pack-dock-flash").classList.toggle("hidden", preview);
     $("pack-dock-flash").href = flashHref;
     $("pack-dock-flash").textContent = count ? `Review ${label} in Web Flasher →` : "Review stock firmware →";
     const sim = $("pack-dock-sim");
@@ -432,18 +433,17 @@ function initModsPage() {
     $("btn-mods-clear").hidden = !count;
     $("btn-pack-copy").hidden = !count;
     $("filter-selected").textContent = `Selected (${count})`;
-    $("cheat-scope-selected").textContent = `Selected (${count})`;
-    $("btn-view-manual").textContent = count ? `Operator Manual (${count})` : "Operator Manual";
-    $("btn-dock-manual").textContent = count ? `Manual (${count})` : "Manual";
+    const manualCount = preview ? count - 1 : count;
+    $("cheat-scope-selected").textContent = `Selected (${manualCount})`;
+    $("btn-view-manual").textContent = manualCount ? `Operator Manual (${manualCount})` : "Operator Manual";
+    $("btn-dock-manual").textContent = manualCount ? `Manual (${manualCount})` : "Manual";
     $("pack-dock-count").textContent = count ? `${label} selected` : "No mods selected";
-    $("pack-dock-boards").textContent = count ? `Affects ${summarizeSelectedBoards(ordered).join(" + ")}` : "";
+    $("pack-dock-boards").textContent = preview ? "SWR Sweep is simulator only and excluded from the radio manual." : count ? `Affects ${summarizeSelectedBoards(ordered).join(" + ")}` : "";
     updatePdfLinks();
   }
 
   function toggleMod(modId, enable) {
-    const res = togglePatchSelection(state.selectedIds, modId, enable, {
-      includeNonSimulatable: true,
-    });
+    const res = togglePatchSelection(state.selectedIds, modId, enable, explorer);
     state.selectedIds = res.nextIds;
     state.fromCode = null;
     state.buildChanges = null;
@@ -590,7 +590,7 @@ function initModsPage() {
     host.replaceChildren();
 
     const filter = state.activeFilter;
-    const items = catalogChoices(state.selectedIds).filter((p) => {
+    const items = catalogChoices(state.selectedIds, explorer).filter((p) => {
       if (filter === "all") return true;
       if (filter === "selected") return state.selectedIds.has(p.id);
       return p.category === filter;
@@ -1103,12 +1103,16 @@ function initModsPage() {
       warn.textContent = p.hardwareWarning;
       previewHost.appendChild(warn);
     }
-    previewHost.appendChild(renderModLcdPreviewDom(p.id, document));
-
     const guideHost = $("modal-mod-guide");
-    guideHost.replaceChildren(
-      renderModOperatingGuideDom(p.id, document, { showPanel: true, compact: false })
-    );
+    if (p === SWR_SWEEP) {
+      previewHost.textContent = p.solution;
+      guideHost.textContent = p.gesture;
+    } else {
+      previewHost.appendChild(renderModLcdPreviewDom(p.id, document));
+      guideHost.replaceChildren(
+        renderModOperatingGuideDom(p.id, document, { showPanel: true, compact: false })
+      );
+    }
 
     const compatParts = [p.footprint];
     if (p.requires?.length) {
@@ -1135,10 +1139,7 @@ function initModsPage() {
     toggleBtn.className = inPack ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm";
 
     const singleWithDeps = canonicalOrderPatchIds(
-      Array.from(
-        togglePatchSelection(new Set(), p.id, true, { includeNonSimulatable: true }).nextIds
-      ),
-      { includeNonSimulatable: true }
+      togglePatchSelection(new Set(), p.id, true, explorer).nextIds, explorer
     );
     const simLink = $("link-modal-sim");
     if (p.simulatable) {

@@ -52,9 +52,9 @@
       const badges = $("#modal-mod-badges").textContent;
       check(badges.includes("In Recommended") === (id !== "profiles"), "badge: " + id);
       check(Boolean($("#modal-mod-guide .fp-svg")), "front-panel diagram: " + id);
-      if (id === "quickdial_fine") check(!badges.includes("Radio report") && !badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("500 kHz"), "menu only");
+      if (id === "quickdial_fine") check(!badges.includes("Radio report") && badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("500 kHz"), "Quick Dial simulator evidence and menu");
       if (id === "idle-multi") {
-        check(badges.includes("Simulator tested"), "MULTI evidence");
+        check(badges.includes("Known issue"), "MULTI evidence");
         check($("#modal-mod-guide").textContent.includes("CW SPEED"), "programmable speed");
       }
       $("#btn-modal-close").click();
@@ -142,6 +142,20 @@
     selection(edited);
     $("#btn-mods-clear").click();
     selection([]);
+    $('input[data-mod-id="profiles"]').click();
+    $('input[data-mod-id="swr-sweep"]').click();
+    check($("#pack-dock-flash").classList.contains("hidden") && !$("#pack-dock-flash").search,
+      "no firmware handoff for a simulator-only selection");
+    await load(frame.contentWindow.location.href);
+    check($('input[data-mod-id="swr-sweep"]').checked && $("#filter-selected").textContent === "Selected (3)",
+      "shared SWR selection includes Key Bus and Profiles");
+    await load($("#pack-dock-sim").href, "#patch-checklist input:checked");
+    for (const id of ["swr-sweep", "key-bus", "profiles"]) {
+      check($(`#patch-checklist input[data-mod-id="${id}"]`).checked, "simulator selection: " + id);
+    }
+    check($("#link-sim-to-flasher").classList.contains("hidden"), "simulator hides firmware handoff");
+    $('#patch-checklist input[data-mod-id="key-bus"]').click();
+    check(!$("#patch-checklist input:checked"), "removing Key Bus clears SWEEP and PROFL");
     return "Recommended, edits, share, simulator → flasher → Mods and Clear passed";
   } finally {
     frame.remove();

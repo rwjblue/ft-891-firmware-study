@@ -32,12 +32,17 @@ mise run sim-tui --main "$MAIN" --panel "$PANEL" \
 
 ### Replay an SWR trace in the browser
 
-After boot, choose an **SWR** example in **Pack**. This restarts the simulator
-from verified stock MAIN 01-10 and PANEL 01-01, without your selected mods.
+[Try SWR Sweep](https://ft891.n1rwj.com/simulator.html?mods=swr-sweep) or
+select **SWR Sweep** on [Mods](https://ft891.n1rwj.com/mods.html?mod=swr-sweep)
+and choose **Try in simulator**. You can also select it in **Configure Setup
+& Mods** and restart with the selected mods. Use the stock ZIP, not custom
+images or patch files.
+
 In Patched Radio, tap **F** until **MODS** appears. Press **MULTI** on
-**SWEEP**. When the trace finishes, turn MULTI to inspect the readings without
-moving the minimum marker or tuning the VFO. Tap F to return to MODS. Choose
-another pack to leave the preview.
+**SWEEP**. When the trace finishes, turn MULTI to inspect readings without
+moving the minimum marker or tuning the VFO. Tap F to return to MODS. With
+Operating Profiles selected, turn MULTI to **PROFL** there instead of using
+F + QMB. Changing **SWR trace** restarts the simulator with the selected mods.
 
 The readings are synthetic, not a measurement. There’s no install option.
 To refresh [the simulator fixture](web/sweep_fixture.js), run
@@ -46,7 +51,7 @@ To refresh [the simulator fixture](web/sweep_fixture.js), run
 mise -E h8 exec -- python -m tools.sweep_fixture
 ```
 
-in [ft-891-patches at #119](https://github.com/rwjblue/ft-891-patches/tree/3675be537842976cdced58f0043a18a3c8f868d6) and
+in [ft-891-patches at #123](https://github.com/rwjblue/ft-891-patches/tree/fca337ebab966e0925c45f98739988b82bf416ad) and
 compare its output with the checked-in file. It links the same original code
 as the dual-processor acceptance test without reading any vendor firmware.
 

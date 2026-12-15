@@ -332,6 +332,16 @@ async function testWasmDualSlot() {
 }
 
 async function testSweepPreview() {
+  const query = "?mods=profiles,swr-sweep";
+  const selected = new Set(["profiles", "key-bus", "swr-sweep"]);
+  assert.deepEqual(parseModsPageQuery(query).selectedIds, selected);
+  assert.deepEqual(resolveSelectionFromQuery(query, { includePreviews: true }).patchIds, selected);
+  const shared = buildModsUrl("https://example.org/mods.html", { selectedIds: selected });
+  assert.deepEqual(parseModsPageQuery(new URL(shared).search).selectedIds, selected);
+  assert.equal(togglePatchSelection(selected, "key-bus", false, { includePreviews: true }).nextIds.size, 0);
+  assert.ok(parseFlashPageQuery(query).queryError);
+  assert.ok(!PATCH_CATALOG.some((mod) => mod.id === "swr-sweep"));
+  assert.ok(!catalogSelectionQuery(selected).includes("swr-sweep"));
   const main = new Uint8Array(FLASH_SIZE).fill(0xff);
   const panel = new Uint8Array(FLASH_SIZE).fill(0xaa);
   await assert.rejects(prepareSweep(main, panel, "sweep-dip"), /verified stock/);
@@ -342,12 +352,27 @@ async function testSweepPreview() {
     m.sha256 = await sha256Hex(main);
     await assert.rejects(prepareSweep(main, panel, "sweep-high"), /verified stock/);
     p.sha256 = await sha256Hex(panel);
+    const bundled = PATCH_CATALOG.filter((mod) => mod.source?.type === "local" && mod.id !== "profiles")
+      .map(mod => JSON.parse(fs.readFileSync(path.join(__dirname, mod.source.url), "utf8")));
+    for (const patch of bundled) {
+      for (const [board, target] of Object.entries(patch.targets)) {
+        target.base_sha256 = STOCK_FINGERPRINTS[board].sha256;
+      }
+    }
+    const keyBus = bundled.find(mod => mod.id === "key-bus");
+    await assert.rejects(prepareSweep(main, panel, "sweep-dip", []), /missing patch/);
+    const overlap = { id: "other", targets: { main: { regions: [{ offset: 0x49000, hex: "00" }] } } };
+    await assert.rejects(prepareSweep(main, panel, "sweep-dip", [keyBus, overlap]), /collision/);
+    const combined = await prepareSweep(main, panel, "sweep-dip", bundled, true);
+    assert.notDeepEqual(combined.mainBytes.slice(0x4900c, 0x49010), main.slice(0x4900c, 0x49010));
+    assert.equal(combined.appliedPatches.filter(p => p.id === "profiles").length, 1);
+    assert.equal(combined.appliedPatches.filter(p => p.id === "key-bus").length, 1);
     const traces = new Map();
     let reference;
     for (const id of SWEEP_TRACES.keys()) {
       assert.ok(!PATCH_CATALOG.some((mod) => mod.id === id));
-      const a = main.slice(), b = panel.slice();
-      await prepareSweep(a, b, id);
+      const { mainBytes: a, panelBytes: b } = await prepareSweep(main, panel, id, [keyBus]);
+      assert.deepEqual(a.slice(0x4900c, 0x49010), main.slice(0x4900c, 0x49010));
       assert.notDeepEqual(a.slice(0x49000, 0x49004), main.slice(0x49000, 0x49004));
       assert.notDeepEqual(b.slice(0x28f0, 0x28f4), panel.slice(0x28f0, 0x28f4));
       traces.set(id, a.slice(sampleAddress, sampleAddress + 41));
