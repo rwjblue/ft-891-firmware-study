@@ -61,7 +61,6 @@ from tools.dsp_spi_model import check_spi
 from tools.dsp_startup_interrupts_model import check_startup_interrupts
 from tools.dsp_stream_model import check_stream
 from tools.dsp_transport import ExpectedReport, check_reports
-from tools.dsp_tx_compression_model import check_tx_compression
 from tools.dsp_tx_eq_model import check_tx_eq
 from tools.dsp_tx_fm_model import check_tx_fm
 from tools.dsp_tx_fm_subtone_model import check_tx_fm_subtone
@@ -559,7 +558,6 @@ GROUP_OUTPUTS = {
         "tx-fm",
         "tx-ssb",
         "gain-math",
-        "tx-compression",
     ),
 }
 
@@ -768,6 +766,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         tx_fm = work / "tx-fm"
         tx_ssb = work / "tx-ssb"
         gain_math = work / "gain-math"
+        # The catalog validates this report; Java still writes it via args[38].
         tx_compression = work / "tx-compression"
         apf = work / "apf"
         apf_linked = work / "apf-linked"
@@ -964,7 +963,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 tx_fm,
                 tx_ssb,
                 gain_math,
-                tx_compression,
                 apf,
                 apf_linked,
                 apf_sample,
@@ -1072,7 +1070,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_gain_math(gain_data)
             if check_ts_shadow:
                 reports[gain_math.name] = gain_data
-            check_tx_compression(tx_compression.read_bytes())
             check_playback(playback.read_bytes())
             check_epwm(epwm.read_bytes())
             check_epwm_output(epwm_output.read_bytes())

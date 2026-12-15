@@ -1,7 +1,9 @@
 """Stock-runner inventory and shadow checks with synthetic probe outputs only."""
 
+import base64
 import contextlib
 import io
+import json
 import shutil
 import subprocess
 import tempfile
@@ -20,6 +22,7 @@ NB_SAMPLES_REPORT = dsp_transport.ExpectedReport(
 TX_AM_REPORT = dsp_transport.ExpectedReport(
     "tx-am", 61824, {"syntheticBlocks": 0, "stockBlocks": 4}
 )
+TX_COMPRESSION_REPORT = dsp_transport.ExpectedReport("tx-compression", 66628, {})
 SHADOW_ROW = """
 [gain-math]
 group = "tx"
@@ -50,6 +53,12 @@ class StockDspReportCatalogTests(unittest.TestCase):
             probe.load_report_catalog(),
         )
 
+    def test_stock_catalog_requires_tx_compression_in_the_tx_shard(self):
+        self.assertIn(
+            probe.CatalogReport("tx", "check", TX_COMPRESSION_REPORT),
+            probe.load_report_catalog(),
+        )
+
     def test_stock_catalog_requires_nb_samples_in_the_rx_shard(self):
         (row,) = (
             report
@@ -63,12 +72,21 @@ class StockDspReportCatalogTests(unittest.TestCase):
 
 
 class DspReportCatalogTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Read the public synthetic fixture before setUp replaces subprocess.run.
+        fixture = probe.ROOT / "tests/dsp/checker-reports.ts"
+        rows = json.loads(subprocess.check_output(["node", fixture], timeout=10))
+        (row,) = (row for row in rows if row["source"] == TX_COMPRESSION_REPORT.source)
+        cls.compression_fixture = base64.b64decode(row["data"], validate=True)
+
     def setUp(self):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.stock_catalog = probe.REPORT_CATALOG
         self.catalog = self.temp / "catalog.toml"
         self.write_catalog(SHADOW_ROW)
         self.gain = b"".join(gain_trials())
+        self.compression = None  # Most fixture catalogs omit this positional output.
         self.extra = {}
         self.omit = set()
         self.enterContext(patch.object(probe, "REPORT_CATALOG", self.catalog))
@@ -110,19 +128,33 @@ class DspReportCatalogTests(unittest.TestCase):
         self.catalog.write_text(text, encoding="utf-8")
 
     def produce(self, cmd, **kwargs):
+        self.assertEqual(cmd[-1], "-deleteProject")
         args = cmd[cmd.index("C674xProbe.java") + 1 : -1]
         self.assertEqual(len(args), 42)
         work = args[1].parent
+        neighbors = ("tx-eq", "gain-math", "tx-compression", "apf", "soft-division")
+        self.assertEqual(args[36:41], [work / name for name in neighbors])
         groups = probe.PROBE_GROUPS if args[41] == "all" else args[41].split(",")
         for group in groups:
             for name in probe.GROUP_OUTPUTS[group]:
                 if name not in self.omit and name != "gain-math":
                     (work / name).touch()
-        if "tx" in groups and "gain-math" not in self.omit:
-            self.assertEqual(args[37], work / "gain-math")
-            args[37].write_bytes(self.gain)
+        if "tx" in groups:
+            if "gain-math" not in self.omit:
+                args[37].write_bytes(self.gain)
+            if self.compression is not None and "tx-compression" not in self.omit:
+                args[38].write_bytes(self.compression)
         for name, produce in self.extra.items():
             produce(work / name)
+
+    def use_tx_compression_catalog(self):
+        with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
+            rows = [
+                row
+                for row in probe.load_report_catalog()
+                if row.expected.source in ("gain-math", "tx-compression")
+            ]
+        self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
 
     def test_gain_math_shadow_reads_once_and_passes_same_bytes_to_both_checkers(self):
         reads = []
@@ -197,6 +229,47 @@ class DspReportCatalogTests(unittest.TestCase):
             probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
         self.ts.assert_called_once_with(
             [GAIN_MATH_REPORT, TX_AM_REPORT], {"gain-math": self.gain, "tx-am": data}
+        )
+
+    def test_tx_compression_checks_positional_output_with_or_without_shadow(self):
+        self.use_tx_compression_catalog()
+        self.compression = self.compression_fixture
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+        probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with(
+            [TX_COMPRESSION_REPORT], {"tx-compression": self.compression}
+        )
+        self.python.assert_called_once_with(self.gain)
+
+        self.ts.reset_mock()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
+        self.ts.assert_called_once_with(
+            [GAIN_MATH_REPORT, TX_COMPRESSION_REPORT],
+            {"gain-math": self.gain, "tx-compression": self.compression},
+        )
+        self.assertIn("gain-math shadow: same report passed", out.getvalue())
+
+    def test_tx_compression_rejects_unlisted_wrong_size_and_corrupt_output(self):
+        data = self.compression_fixture
+        self.compression = data
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
+            probe.check(Path(__file__), groups="tx")
+
+        self.use_tx_compression_catalog()
+        for wrong_size in (data[:-1], data + b"\0"):
+            self.compression = wrong_size
+            with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+                probe.check(Path(__file__), groups="tx")
+        self.ts.assert_not_called()
+
+        self.compression = data[:-1] + bytes([data[-1] ^ 1])
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with(
+            [TX_COMPRESSION_REPORT], {"tx-compression": self.compression}
         )
 
     def test_nb_samples_is_selected_with_other_rx_checks_without_shadowing(self):
@@ -304,7 +377,11 @@ class DspReportCatalogTests(unittest.TestCase):
             }
             for missing in sorted(sources):
                 with self.subTest(group=group, missing=missing):
-                    self.extra = dict.fromkeys(sources - {missing}, Path.touch)
+                    self.omit = {missing}
+                    self.compression = b""
+                    self.extra = dict.fromkeys(
+                        sources - {missing, "tx-compression"}, Path.touch
+                    )
                     with self.assertRaisesRegex(RuntimeError, "missing report"):
                         probe.check(Path(__file__), groups=group)
         self.ts.assert_not_called()

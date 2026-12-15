@@ -9,6 +9,9 @@ const quiet = [0, 0, 0, 0];
 const main = 0x11835ca8;
 const state = 0x11832b58;
 const store = 0x80000000;
+const rootLink = word(0x1180a234), divLink = word(0x1180a284);
+// After the link and operand, a positive normal root logs saves, split/scale and restores.
+const normalRootResult = 8 + 31 + 51 + 31;
 
 function word(n: number): Buffer {
   const bytes = Buffer.alloc(4);
@@ -69,7 +72,7 @@ test("only the lower threshold divides; copy resets gain but carries the held mi
       const first = compressor.window(constant);
       assert.equal(ram(first).readFloatLE(20), f(0.6));
       assert.equal(ram(first).readUInt32LE(36), bits(0.6) + edge);
-      assert.equal(positions(first, word(0x1180a284)).length, edge < 0 ? 4 : 0);
+      assert.equal(positions(first, divLink).length, edge < 0 ? 4 : 0);
       if (edge === 0) {
         const expected = copy ? [1 / 32, 2 / 32, 3 / 32, 4 / 32] : [0.25, 0.25, 0.25, 0.25];
         const second = compressor.window(constant);
@@ -145,10 +148,9 @@ test("TX root calls preserve the two one-ULP corrections and save the unclamped 
   for (const input of [0x3f1db6dc, 0x3b3b3ee7]) {
     const expected = bits(Math.sqrt(word(input).readFloatLE())) - 1;
     assert.deepEqual(root(input), [expected, null]);
-    const call = data.indexOf(Buffer.concat([word(0x1180a234), word(input)]));
+    const call = data.indexOf(Buffer.concat([rootLink, word(input)]));
     assert.ok(call >= 0);
-    // Link and argument, three saves, split/scale, three restores, then the result.
-    assert.equal(data.readUInt32LE(call + 8 + 31 + 51 + 31), expected);
+    assert.equal(data.readUInt32LE(call + normalRootResult), expected);
   }
   const first = records[48];
   const saves = positions(first, tag(store + 0x11835b20, 8));
@@ -156,25 +158,54 @@ test("TX root calls preserve the two one-ULP corrections and save the unclamped 
   assert.equal(ram(first).readFloatLE(24), 1);
 });
 
-test("checkTxCompression rejects changes to calls, accesses, carry, guards, record order and length", () => {
+test("compressionTrials matches the former Python report and preserves each seed's division schedule", () => {
   const records = [...compressionTrials()];
   assert.equal(records.length, 136);
   const data = Buffer.concat(records);
-  // Synthetic compression_trials() at 1061caf7, not probe output.
   assert.equal(data.length, 66_628);
+  // Pin the former Python model's synthetic report at 1061caf7, not probe output.
   assert.equal(createHash("sha256").update(data).digest("hex"),
     "60b29012409c1be43b0442a3694fc08bc68724f173547cabd844729f82c5ad82");
+  // At 1ded297e the same Python records prefixed with their u32le lengths pin the boundaries.
+  const framed = createHash("sha256");
+  for (const record of records) framed.update(word(record.length)).update(record);
+  assert.equal(framed.digest("hex"), "6a41d99272bcd7d2a5cd01e4554e2849d59678ec81a0b7380eff3f55e0e433d7");
+
+  assert.deepEqual(records.slice(0, 48), records.slice(68, 116));
+  let trial = 0;
+  // The first seed's 48 direct results, in the Java producer's operand order.
+  const ulps = [];
+  for (const x of [1, -1, 0.106, 0.5, 3, -7]) {
+    for (const y of [0.125, -0.5, 0.75, 1, 1.1, 2.4, 3, 7]) {
+      const record = records[trial++];
+      assert.equal(record.length, 4);
+      const result = record.readUInt32LE();
+      const host = bits(f(x) / f(y));
+      assert.equal(result >>> 31, host >>> 31);
+      ulps.push(result - host);
+    }
+  }
+  assert.deepEqual(ulps.toSorted(), [...Array(5).fill(-1), ...Array(32).fill(0), ...Array(11).fill(1)]);
+  for (const start of [48, 58, 116, 126]) {
+    const windows = records.slice(start, start + 10);
+    assert.deepEqual(windows.map(record => positions(record, rootLink).length), Array(10).fill(4));
+    assert.deepEqual(windows.map(record => positions(record, divLink).length), [0, 4, 4, 4, 4, 1, 0, 4, 0, 0]);
+  }
+});
+
+test("checkTxCompression rejects changes to calls, accesses, carry, guards, record order and length", () => {
+  const records = [...compressionTrials()];
+  const data = Buffer.concat(records);
   checkTxCompression(Uint8Array.from(data));
-  const roots = positions(data, word(0x1180a234));
-  const divisions = positions(data, word(0x1180a284));
-  assert.equal(roots.length, 160);
-  assert.equal(divisions.length, 84);
+  const roots = positions(data, rootLink);
+  const divisions = positions(data, divLink);
   const history = data.indexOf(tag(store + state + 48));
   const index = data.indexOf(tag(store + state + 46, 2));
   assert.ok(history >= 0 && index >= 0);
   for (const [trial, start, offsets] of [
     [0, 0, [0]], [48, roots[0], [0, 4, 70]], [48, history, [0, 4, 5]], [48, index, [5]],
-    [49, divisions[0], [0, 4, 8, 12]], [135, data.length, [-128, -100, -50, -40, -20, -1]],
+    [49, roots[4], [normalRootResult]], [49, divisions[0], [0, 4, 8, 12]],
+    [68, 33_314, [0]], [135, data.length, [-128, -100, -50, -40, -20, -1]],
   ] as const) {
     for (const offset of offsets) {
       const bad = Uint8Array.from(data);
