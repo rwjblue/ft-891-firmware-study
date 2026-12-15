@@ -1,6 +1,7 @@
 import { fmTrials } from "../../tools/dsp/fm-phase.ts";
 import { gainTrials } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
+import { memoryTrials } from "../../tools/dsp/memory-helpers.ts";
 import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
@@ -25,6 +26,7 @@ export interface CheckerReport {
 export const reports: readonly CheckerReport[] = [
   { source: "gain-math", bytes: 83456, counts: {}, data: Buffer.concat([...gainTrials()]) },
   { source: "istp-vectors", bytes: 2496, counts: {}, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) },
+  { source: "memory-helpers", bytes: 52638, counts: {}, data: Buffer.concat([...memoryTrials()]) },
   { source: "nco-math", bytes: 30708, counts: {}, data: Buffer.concat([...ncoTrials()]) },
   { source: "rts-cosine-folds", bytes: 23968, counts: { syntheticCalls: 48, stockCalls: 0 }, data: syntheticCosineFoldsReport() },
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },

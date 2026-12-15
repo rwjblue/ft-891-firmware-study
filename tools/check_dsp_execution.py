@@ -36,7 +36,6 @@ from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
 from tools.dsp_mcasp_model import check_mcasp
-from tools.dsp_memory_helpers_model import check_memory_helpers
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_nb_model import check_nb
@@ -496,7 +495,6 @@ GROUP_OUTPUTS = {
         "spi",
         "ramps",
         "fft",
-        "memory-helpers",
     ),
     "rx": (
         "rx-demod-setup",
@@ -726,7 +724,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         blocks = work / "blocks"
         ramps = work / "ramps"
         fft = work / "fft"
-        memory_helpers = work / "memory-helpers"
         switches = work / "switches"
         filters = work / "filters"
         af_cut_init = work / "af-cut-init"
@@ -921,7 +918,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 blocks,
                 ramps,
                 fft,
-                memory_helpers,
                 switches,
                 filters,
                 af_cut_init,
@@ -1003,7 +999,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_spi(spi.read_bytes(), full=full_spi)
             check_waves(ramps.read_bytes(), curve)
             check_fft(fft.read_bytes(), decoded)
-            check_memory_helpers(memory_helpers.read_bytes())
 
         if "rx" in selected:
             check_rx_demod_setup(rx_demod_setup.read_bytes())

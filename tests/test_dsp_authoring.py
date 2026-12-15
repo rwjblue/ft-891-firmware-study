@@ -17,7 +17,7 @@ LEGACY_MODELS = {
     f"tools/dsp_{name}_model.py"
     for name in """
         af_cut_init agc apf apf_sample audio baseband cascade codec ctcss
-        cw_zerobeat dma epwm fft filter fir gain_math mcasp memory_helpers
+        cw_zerobeat dma epwm fft filter fir gain_math mcasp
         meter mod nb nco notch output rts_cosine rts_rounding
         rts_tangent rx_am rx_contour rx_demod rx_fm_af rx_frame rx_if_cw_data
         rx_if_stages rx_if_width rx_low_cut rx_reset rx_ssb soft_division spi
@@ -28,7 +28,7 @@ LEGACY_MODELS = {
 LEGACY_REPORTS = set(
     """
     result commands interrupts uart-startup startup-interrupts
-    rts-cosine timers meters spi ramps fft memory-helpers
+    rts-cosine timers meters spi ramps fft
     rx-demod-setup rx-am-envelope rx-ssb-quadrature rx-fm-af
     rx-low-cut ctcss cw-zerobeat rx-if-width rx-if-stages rx-if-cw-data rx-resets
     notches nb-setup agc apf apf-linked apf-sample rx-contour soft-division

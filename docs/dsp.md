@@ -4028,11 +4028,15 @@ These are direct entries, separate from the [command-table clear](#executing-the
 Each trial starts with a drained pipeline and fresh RAM. On the tested
 schedules A4 still points to the original destination at return through
 B3, and the stack pointer is unchanged. This does not establish a C
-return type. The [Python checker](../tools/dsp_memory_helpers_model.py)
-compares ordered accesses, two idle advances after each return, registers
-and complete buffers (eight guard bytes per end), including the unchanged
-copy source. The [standalone TypeScript checker](../tools/dsp/memory-helpers.ts)
-uses the same report format for [synthetic tests](../tests/dsp/memory-helpers.test.ts).
+return type. The [stock report catalog](../data/dsp-reports.toml) routes
+all 52,638 bytes of the `core` shard's `memory-helpers` report to the
+[TypeScript checker](../tools/dsp/memory-helpers.ts). It checks ordered
+accesses, two idle advances after each return, registers and complete
+buffers (eight guard bytes per end), including the unchanged copy source.
+The [Node tests](../tests/dsp/memory-helpers.test.ts) pin the bytes and
+boundaries of all 202 records from the former Python synthetic schedule.
+They also reject early stores, corrupted idle markers, returns and buffer
+guards, and missing or extra data.
 Two register seeds exercise all eight destination offsets
 for the byte helpers and all eight source offsets for `dsp_memcpy`.
 These are not bus transactions, overlapping copies, caller runs or

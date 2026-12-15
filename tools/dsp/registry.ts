@@ -2,6 +2,7 @@ import type { CheckerRegistrations } from "./checker-batch.ts";
 import { checkRxFm } from "./fm-phase.ts";
 import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
+import { checkMemoryHelpers } from "./memory-helpers.ts";
 import { checkNbSamples } from "./nb-samples.ts";
 import { checkNcoMath } from "./nco-math.ts";
 import { checkRtsCosineFolds } from "./rts-cosine.ts";
@@ -18,6 +19,7 @@ import { checkTxCw } from "./tx-cw.ts";
 export const registrations: CheckerRegistrations = [
   ["gain-math", checkGainMath],
   ["istp-vectors", checkIstpVectors],
+  ["memory-helpers", checkMemoryHelpers],
   ["nb-samples", checkNbSamples],
   ["nco-math", checkNcoMath],
   ["rts-cosine-folds", checkRtsCosineFolds],

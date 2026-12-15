@@ -67,8 +67,9 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 63)
+        self.assertEqual(len(seen), 62)
         self.assertNotIn("istp-vectors", seen)
+        self.assertNotIn("memory-helpers", seen)
         self.assertNotIn("rts-rounding", seen)
         self.assertNotIn("nb-samples", seen)
         self.assertNotIn("rx-fm-phase", seen)
@@ -78,7 +79,6 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertNotIn("tx-compression", seen)
         self.assertNotIn("nco-math", seen)
         self.assertIn("rts-tangent", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("memory-helpers", probe.GROUP_OUTPUTS["core"])
         self.assertIn("ctcss", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("cw-zerobeat", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("apf-linked", probe.GROUP_OUTPUTS["rx"])
@@ -114,7 +114,6 @@ class DspCommandTableTests(unittest.TestCase):
             patch.object(probe.subprocess, "run", side_effect=incomplete_group),
         ):
             for group, missing in (
-                ("core", "memory-helpers"),
                 ("core", "rts-cosine"),
                 ("tx", "tx-fm-subtone"),
                 ("tx", "tx-fm"),
