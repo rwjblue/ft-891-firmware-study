@@ -21,13 +21,13 @@ LEGACY_MODELS = {
         meter mod nb nco notch output rts_cosine rts_rounding
         rts_tangent rx_am rx_contour rx_demod rx_fm_af rx_frame rx_if_cw_data
         rx_if_stages rx_if_width rx_low_cut rx_reset rx_ssb soft_division spi
-        startup_interrupts stream tx_am tx_compression tx_eq tx_fm tx_fm_subtone
-        tx_input tx_processor tx_ssb uart_startup voice wave
+        stream tx_am tx_compression tx_eq tx_fm tx_fm_subtone
+        tx_input tx_processor tx_ssb voice wave
     """.split()
 }
 LEGACY_REPORTS = set(
     """
-    result commands interrupts uart-startup startup-interrupts
+    result commands interrupts
     rts-cosine timers meters spi ramps fft
     rx-demod-setup rx-am-envelope rx-ssb-quadrature rx-fm-af
     rx-low-cut ctcss cw-zerobeat rx-if-width rx-if-stages rx-if-cw-data rx-resets

@@ -55,7 +55,6 @@ from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_rx_ssb_model import check_rx_ssb
 from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
-from tools.dsp_startup_interrupts_model import check_startup_interrupts
 from tools.dsp_stream_model import check_stream
 from tools.dsp_transport import ExpectedReport, check_reports
 from tools.dsp_tx_eq_model import check_tx_eq
@@ -64,7 +63,6 @@ from tools.dsp_tx_fm_subtone_model import check_tx_fm_subtone
 from tools.dsp_tx_input_model import check_tx_inputs
 from tools.dsp_tx_processor_model import check_tx_processor
 from tools.dsp_tx_ssb_model import check_tx_ssb
-from tools.dsp_uart_startup_model import check_uart_startup
 from tools.dsp_voice_model import (
     check_erase,
     check_playback,
@@ -487,8 +485,6 @@ GROUP_OUTPUTS = {
         "result",
         "commands",
         "interrupts",
-        "uart-startup",
-        "startup-interrupts",
         "rts-cosine",
         "timers",
         "meters",
@@ -704,8 +700,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         result = work / "result"
         commands = work / "commands"
         interrupts = work / "interrupts"
-        uart_startup = work / "uart-startup"
-        startup_interrupts = work / "startup-interrupts"
         rts_cosine = work / "rts-cosine"
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
@@ -898,8 +892,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 result,
                 commands,
                 interrupts,
-                uart_startup,
-                startup_interrupts,
                 rts_cosine,
                 rx_demod_setup,
                 rx_am,
@@ -991,8 +983,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             enabled = compare_masks(data[:128], model_mask(workspace))
             check_commands(commands.read_bytes(), data[:128])
             check_interrupts(interrupts.read_bytes())
-            check_uart_startup(uart_startup.read_bytes())
-            check_startup_interrupts(startup_interrupts.read_bytes())
             check_rts_cosine(rts_cosine.read_bytes(), tables)
             check_timers(timers.read_bytes())
             check_meters(meters.read_bytes())

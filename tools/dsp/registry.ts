@@ -13,9 +13,11 @@ import { checkRxIfAmFmApply } from "./rx-if-am-fm-apply.ts";
 import { checkRxIfApply } from "./rx-if-apply.ts";
 import { checkRxIfCascade } from "./rx-if-cascade.ts";
 import { checkRxIfDispatch } from "./rx-if-dispatch.ts";
+import { checkStartupInterrupts } from "./startup-interrupts.ts";
 import { checkTxAm } from "./tx-am.ts";
 import { checkTxCompression } from "./tx-compression.ts";
 import { checkTxCw } from "./tx-cw.ts";
+import { checkUartStartup } from "./uart-startup.ts";
 
 export const registrations: CheckerRegistrations = [
   ["gain-math", checkGainMath],
@@ -32,7 +34,9 @@ export const registrations: CheckerRegistrations = [
   ["rx-if-apply", checkRxIfApply],
   ["rx-if-am-fm-apply", checkRxIfAmFmApply],
   ["rx-if-dispatch", checkRxIfDispatch],
+  ["startup-interrupts", checkStartupInterrupts],
   ["tx-am", checkTxAm],
   ["tx-compression", checkTxCompression],
   ["tx-cw", checkTxCw],
+  ["uart-startup", checkUartStartup],
 ];

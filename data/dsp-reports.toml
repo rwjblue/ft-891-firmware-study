@@ -33,6 +33,20 @@ route = "check"
 bytes = 57720
 counts = {}
 
+[uart-startup]
+group = "core"
+route = "check"
+# Global, immediate and delayed setup records for each of two seeds.
+bytes = 1354
+counts = {}
+
+[startup-interrupts]
+group = "core"
+route = "check"
+# Eight seed/CSR combinations, two changed callbacks and one isolated PLL run.
+bytes = 15352
+counts = {}
+
 [rx-fm-phase]
 group = "rx"
 route = "check"

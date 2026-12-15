@@ -17,9 +17,14 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
 forces it on before the command loop.** The second write does not restore
 an earlier value. The [stock probe](#executing-the-command-table-initializer)
 runs the caller from `0x11815000` to the second command dispatch (`cpu`).
-The [independent model](../tools/dsp_startup_interrupts_model.py) checks
-links, control writes and memory accesses with two scratch-register seeds
-and all four combinations of CSR.GIE (bit 0) and CSR.PGIE (bit 1).
+The [stock report catalog](../data/dsp-reports.toml) sends the `core`
+shard's 15,352-byte `startup-interrupts` report to the
+[TypeScript checker](../tools/dsp/startup-interrupts.ts). It checks links,
+control writes and memory accesses with two scratch-register seeds and all
+four combinations of CSR.GIE (bit 0) and CSR.PGIE (bit 1). The
+[synthetic tests](../tests/dsp/startup-interrupts.test.ts) pin the order,
+boundaries and bytes of all 11 records and reject changes to control
+state, dispatch links and PLL events.
 
 | Caller site | Observation |
 | --- | --- |
@@ -571,15 +576,19 @@ The [caller window](#executing-the-startup-interrupt-window) checks where
   Setup writes a zero byte to THR, then reads **RBR at that same address**.
   The supplied `0x7f` or `0x83` is in A4 at return; both queues remain empty.
 
-The [independent model](../tools/dsp_uart_startup_model.py) checks ordered
+The [stock report catalog](../data/dsp-reports.toml) sends the `core`
+shard's 1,354-byte `uart-startup` report to the
+[TypeScript checker](../tools/dsp/uart-startup.ts). It checks ordered
 peripheral accesses, arguments, links and control state for both scratch
-seeds. The packet compiler cannot nest `CALLP`, so setup runs the hardware
-and ring initializers as separate stock schedules on the same state. Only
-those two return edges in the outer schedule are supplied. The probe checks
-five idle cycles before each call target, the actual continuations, stack
-and returns. It does not run the whole boot sequence, simulate a PSC timeout,
-determine the UART clock or baud rate, or show interrupt delivery or serial
-traffic on hardware.
+seeds. The [synthetic tests](../tests/dsp/uart-startup.test.ts) pin the order,
+boundaries and bytes of all six records and reject changes to register
+accesses, return state and ring data. The packet compiler cannot nest
+`CALLP`, so setup runs the hardware and ring initializers as separate stock
+schedules on the same state. Only those two return edges in the outer
+schedule are supplied. The probe checks five idle cycles before each call
+target, the actual continuations, stack and returns. It does not run the
+whole boot sequence, simulate a PSC timeout, determine the UART clock or
+baud rate, or show interrupt delivery or serial traffic on hardware.
 
 ### Executing the UART0 command parser
 
