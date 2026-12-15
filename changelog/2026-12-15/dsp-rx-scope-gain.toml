@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check stock DSP 02-05 scope gain command transitions and output arithmetic with supplied section samples and log results, without running INT5 or the scope filter sections."

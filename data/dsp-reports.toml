@@ -192,6 +192,13 @@ route = "check"
 bytes = 17556
 counts = { routes = 10, blocks = 10, sections = 54, bypassed = 4, held = 1, blended = 2 }
 
+[rx-scope-gain]
+group = "rx"
+route = "check"
+# Two 12-call command sequences, with linked square root and supplied sections and logs.
+bytes = 14991
+counts = { calls = 24, updates = 12, activeCalls = 14, sections = 65 }
+
 [rx-auto-notch-adapt]
 group = "rx"
 route = "check"
