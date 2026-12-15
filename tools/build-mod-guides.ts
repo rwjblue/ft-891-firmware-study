@@ -33,7 +33,7 @@ const SCENE_STRING_KEYS = new Set([
   "pageBadge", "clarTag",
 ]);
 const SCENE_KEYS = new Set([
-  ...SCENE_STRING_KEYS, "meterPercent", "secondMeterPercent", "softKeys", "spectrum", "menuRows",
+  ...SCENE_STRING_KEYS, "meterPercent", "secondMeterPercent", "softKeys", "spectrum", "swrSweep", "menuRows",
 ]);
 const MENU_ROW_KEYS = new Set(["num", "label", "val", "selected", "accent"]);
 const PREVIEW_KEYS = new Set(["caption", "patchedLabel", "stock", "patched"]);
@@ -91,9 +91,9 @@ function compileScene(raw: unknown, label: string): RecordObj {
       out.meterFrac = asPercent(val, `${label}.meterPercent`);
     } else if (key === "secondMeterPercent") {
       out.secondMeterFrac = asPercent(val, `${label}.secondMeterPercent`);
-    } else if (key === "spectrum") {
-      if (typeof val !== "boolean") throw new Error(`${label}.spectrum: expected boolean`);
-      out.spectrum = val;
+    } else if (key === "spectrum" || key === "swrSweep") {
+      if (typeof val !== "boolean") throw new Error(`${label}.${key}: expected boolean`);
+      out[key] = val;
     } else if (key === "softKeys") {
       if (!Array.isArray(val) || val.length !== 3 || !val.every(item => typeof item === "string")) {
         throw new Error(`${label}.softKeys: expected array of 3 strings`);
@@ -229,7 +229,9 @@ export function loadModGuides(modsDir = defaultModsDir, catalogJs = defaultCatal
   if (!lstatSync(modsDir).isDirectory()) {
     throw new Error(`${modsDir}: expected a directory`);
   }
+  // The explorer also shows SWR Sweep, which has no radio build identity.
   const catalogIds = loadCatalogModIds(catalogJs);
+  catalogIds.add("swr-sweep");
   const found = new Map<string, string>();
   for (const entry of readdirSync(modsDir, { withFileTypes: true })) {
     const filePath = join(modsDir, entry.name);

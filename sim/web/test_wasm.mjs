@@ -32,6 +32,7 @@ import {
 } from "./sfl_zip.js";
 import {
   DISTRIBUTION_PRESETS,
+  EXPLORER_CATALOG,
   FLASH_891_REF,
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
@@ -3189,7 +3190,13 @@ function testModsRecommendation() {
     "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
     "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
   ];
-  assert.deepEqual(MODS_RECOMMENDED_IDS, expected);
+  const explorer = [...expected, "swr-sweep"];
+  assert.deepEqual(MODS_RECOMMENDED_IDS, explorer);
+  const simQuery = catalogSelectionQuery(MODS_RECOMMENDED_IDS, { includePreviews: true });
+  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(explorer));
+  assert.deepEqual(resolveSelectionFromQuery(simQuery, { includePreviews: true }).patchIds, new Set(explorer));
+  assert.ok(parseFlashPageQuery(simQuery).queryError);
+  assert.deepEqual(buildOperatorCheatSheet(explorer).modIds, expected);
   assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
   const legacy = parseModsPageQuery("?preset=recommended");
   assert.deepEqual(legacy.selectedIds, new Set([...expected, "profiles", "quick-tune", "atas-tune"]));
@@ -3214,7 +3221,7 @@ function testModsRecommendation() {
 
 function testModsPackBuilderAndPreviews() {
   // Every catalog mod must have a clean-room LCD preview spec, unified operating guide, and cheat-sheet entry
-  for (const mod of PATCH_CATALOG) {
+  for (const mod of EXPLORER_CATALOG) {
     assert.ok(MOD_PREVIEW_SPECS[mod.id], `missing MOD_PREVIEW_SPECS for ${mod.id}`);
     assert.ok(MOD_PREVIEW_SPECS[mod.id].stock, `missing stock LCD spec for ${mod.id}`);
     assert.ok(MOD_PREVIEW_SPECS[mod.id].patched, `missing patched LCD spec for ${mod.id}`);
@@ -3231,12 +3238,12 @@ function testModsPackBuilderAndPreviews() {
   assert.ok(masterPanel.controls.some((c) => c.id === "f" && c.action === "hold"));
   assert.ok(masterPanel.controls.some((c) => c.id === "clar"));
 
-  for (const mod of PATCH_CATALOG) {
+  for (const mod of EXPLORER_CATALOG) {
     assert.ok(mod.summary && mod.summary.length <= 110, `Check card summary: ${mod.id}`);
     assert.ok(mod.stock && mod.solution && mod.gesture, `Missing detail: ${mod.id}`);
   }
 
-  // Mods defaults to the Recommended 10-mod set when no explicit query param is supplied.
+  // Mods defaults to Recommended, including the preview. Firmware identities never include it.
   assert.deepEqual(parseModsPageQuery("").selectedIds, new Set(MODS_RECOMMENDED_IDS));
   assert.deepEqual(parseModsPageQuery("?mod=voltmeter").selectedIds, new Set(MODS_RECOMMENDED_IDS));
   assert.deepEqual(parseFlashPageQuery("").selectedIds, new Set(["voltmeter", "modekeys"]));
@@ -3277,9 +3284,10 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(q3.selectedIds.size, 0);
 
   // Direct Operator Manual, PDF, and build-code deep links on mods.html
+  const radioIds = canonicalOrderPatchIds(MODS_RECOMMENDED_IDS, { includeNonSimulatable: true });
   const recCode = encodeBuildCode({
     date: "2026-12-13",
-    modIds: MODS_RECOMMENDED_IDS,
+    modIds: radioIds,
     custom: false,
   }).code;
   const qManual = parseModsPageQuery("?mods=voltmeter,dual-tx-meter&view=manual", "");
@@ -3305,12 +3313,12 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(qCodeManual.error, "");
   assert.equal(qCodeManual.fromCode?.canonicalCode, recCode);
   assert.equal(qCodeManual.fromCode?.date, "2026-12-13");
-  assert.deepEqual(qCodeManual.selectedIds, new Set(MODS_RECOMMENDED_IDS));
+  assert.deepEqual(qCodeManual.selectedIds, new Set(radioIds));
 
   const qCodePdf = parseModsPageQuery(`?code=${recCode} abcd&view=pdf`, "");
   assert.equal(qCodePdf.view, "pdf");
   assert.equal(qCodePdf.fromCode?.commitSuffix, "ABCD");
-  assert.deepEqual(qCodePdf.selectedIds, new Set(MODS_RECOMMENDED_IDS));
+  assert.deepEqual(qCodePdf.selectedIds, new Set(radioIds));
 
   for (const badCodeQuery of [
     "?code=not-a-code&view=pdf",
