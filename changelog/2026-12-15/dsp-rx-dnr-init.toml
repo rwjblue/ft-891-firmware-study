@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check the stock DSP 02-05 Digital Noise Reduction initializer, including partial buffer clears, untouched state, ordered store widths and return."

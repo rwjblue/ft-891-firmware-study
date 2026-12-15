@@ -2012,6 +2012,38 @@ bounded `cpu` evidence for the runner with prepared filter outputs, not
 for the adaptive math, the complete AF chain, interrupt or timing
 behavior, or a physical notch response.
 
+### Executing digital noise reduction initialization
+
+The only direct call found in the DSP 02-05 stock call index is in
+`dsp_main` at `0x11815114`. The [startup interrupt window](#executing-the-startup-interrupt-window)
+checks that call boundary with a substitute return, not the initializer's
+RAM effects. The [RX stock report](../data/dsp-reports.toml) runs
+`dsp_dnr_init` directly from `0x1180d800`, including its return delay
+window and isolated store drain. The code boundary ends at `0x1180d900`,
+before the spectral step. There is no linked clear helper.
+
+| DNR storage | Result in the two isolated calls (ranges are half-open) |
+| --- | --- |
+| State at `0x1182f578` | First 92 bytes cleared except for the halfword at `+0x4c`, which becomes 999. The final four bytes stay untouched. |
+| Frame at `0x1182f5d8` | Clears `0x1182f5d8`–`0x1182f658` and `0x1182f7d8`–`0x1182f9d8`; leaves the 384-byte gap unchanged. |
+| Noise estimate and gain at `0x1182f9d8` and `0x1182fbd8` | Clears the first 192 bytes of each, interleaving the doubleword stores; leaves 320 bytes of each unchanged. |
+| Overlap and window at `0x1182fdd8` and `0x1182ffd8` | One contiguous clear ending before `0x11830098`: all 512 overlap bytes and the first 192 window bytes. The remaining window bytes and all scratch bytes stay untouched. |
+| Alpha at `0x11835eb8` | Stores binary32 `0x3f7fbe77` (about 0.999); the adjacent gain floor stays unchanged. |
+
+The [TypeScript checker](../tools/dsp/rx-dnr-init.ts) compares before and
+after snapshots from two distinct nonzero RAM and register seeds, including
+stack and neighboring guards, opcode `0x45`, and the return PC, link, stack
+and near-data registers. Per call it requires 224 aligned doubleword events,
+six word events and four halfword events in order, including the stores
+issued in the return delay window. There are no memory reads or byte events.
+An unaligned-capable doubleword store can appear as eight byte events in
+the executor; the checker does not accept that serialization in place of
+an observed aligned doubleword, even if the final bytes match.
+
+This is `cpu` evidence for DNR initialization only. It does not execute
+`dsp_dnr_update`, spectral processing, [automatic notch](#executing-notch-initialization-and-if-bank-selection),
+or the full RX chain, and does not establish timing or on-radio response.
+
 ### Executing the RX mode change
 
 The [packet probe](#executing-the-command-table-initializer) executes the
@@ -2052,7 +2084,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The tap checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called. [Separate detector trials](#executing-ctcss-initialization-and-detection) check the FFT calls and status slot `0x23`.
      3. **[AM/FM AF manual notch](#executing-prepared-af-manual-notch-samples)** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): the mode window calls it in AM (`5`) and FM (`6`); the prepared runner checks `dsp_reg_manual_notch` (`0x3b`) and applies eligible banks in place.
      4. **[Auto Notch / DNF](#executing-the-automatic-notch-runner-with-prepared-filter-returns)** (`dsp_auto_notch_run` `0x118072c0`, [command update](#executing-the-automatic-notch-command-update) `0x11806ccc`, [adaptation reset](#executing-the-automatic-notch-adaptation-reset) `dsp_auto_notch_adapt` `0x11806b74`, [sample filter](#executing-the-automatic-notch-sample-filter) `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
-     5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
+     5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, [init](#executing-digital-noise-reduction-initialization) `dsp_dnr_init` `0x1180d800`).
      6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
      8. **RX [High-Cut](#executing-rx-high-cut) & [Low-Cut](#executing-rx-low-cut)** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).

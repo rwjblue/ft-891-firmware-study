@@ -75,6 +75,12 @@ route = "check"
 bytes = 4568
 counts = { blocks = 8, bypassBlocks = 2, linkedResets = 2, linkedSections = 48 }
 
+[rx-dnr-init]
+group = "rx"
+route = "check"
+bytes = 21044
+counts = { calls = 2, alignedDoublewordStores = 448 }
+
 [rx-fm-phase]
 group = "rx"
 route = "check"
