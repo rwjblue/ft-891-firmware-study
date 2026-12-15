@@ -140,12 +140,13 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
   </div>
 
   <div id="flash-safety" class="flash-safety-box">
-    <label class="flash-check-label">
+    <label id="dry-run-control" class="flash-check-label">
       <input type="checkbox" id="chk-dry-run" autocomplete="off" checked disabled />
       <span>
-        <strong>Dry Run (no write)</strong> — tests the bootloader handshake and erase map without erasing or writing flash. Uncheck when you’re ready to flash.
+        <strong>Dry Run (MAIN only, no write)</strong> — tests the MAIN bootloader handshake and erase map without erasing or writing flash, and holds the connection open so you can uncheck Dry Run and flash directly.
       </span>
     </label>
+    <p class="small muted hidden" id="dry-run-unavailable-note">Dry Run is available for MAIN only; PANEL and DSP flash directly from a fresh programming-mode entry.</p>
     <p class="small muted hidden" id="panel-verification" data-ref={writerRef}>MAIN verifies every byte via readback; PANEL verifies via checksum. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
   </div>
 
@@ -159,7 +160,7 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <div class="small" id="skip-cat-help"></div>
   </div>
   <div id="live-write-danger" class="flash-alert flash-alert-danger hidden">
-    <strong>Dry Run is OFF — ready to erase and flash the selected board.</strong>
+    <strong id="live-write-heading">Ready to erase and flash the selected board.</strong>
     <div class="small mono">Target image: <code id="live-write-confirm-digest">—</code></div>
     <label class="flash-check-label flash-confirm-check">
       <input type="checkbox" id="chk-confirm-erase" autocomplete="off" disabled />
@@ -207,11 +208,12 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
       </div>
     </div>
   </section>
-  <div id="dry-next" class="flash-alert flash-alert-info hidden" role="status">
-    <strong>Dry run passed (no firmware written).</strong>
+  <div id="dry-next" class="flash-alert flash-alert-info hidden" role="status" tabindex="-1">
+    <strong id="dry-next-title">Dry run passed (no firmware written).</strong>
     <span id="dry-next-message"></span>
     <div class="flash-dry-actions">
       <button type="button" id="dry-focus-toggle" class="btn btn-primary btn-sm">Go to Dry Run toggle ↑</button>
+      <button type="button" id="dry-disconnect" class="btn btn-secondary btn-sm hidden">Disconnect</button>
       <button type="button" id="dry-show-setup" class="btn btn-secondary btn-sm">Review setup ↑</button>
     </div>
   </div>

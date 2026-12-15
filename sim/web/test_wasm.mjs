@@ -103,7 +103,10 @@ import {
   computeFlashingPlan,
   computeJourneyStages,
   boardSetup,
+  canReuseHeldSession,
   setupCatState,
+  supportsDryRun,
+  MAIN_SESSION_IDLE_MS,
   describeBoardTransition,
   describeTransitionSteps,
   dryRunContinuation,
@@ -1631,6 +1634,9 @@ async function testFlashUiGateAndHelpers() {
   const dryOk = resolveFlashButtonState({ hasPort: true });
   assert.equal(dryOk.disabled, false);
   assert.equal(dryOk.isLiveWrite, false);
+  assert.equal(supportsDryRun("main"), true);
+  assert.equal(supportsDryRun("panel"), false);
+  assert.equal(supportsDryRun("dsp"), false);
 
   for (const target of ["main", "panel", "dsp"]) {
     const ready = {
@@ -1641,7 +1647,9 @@ async function testFlashUiGateAndHelpers() {
       liveConfirm: true,
       verifiedPort: true,
     };
-    assert.equal(resolveFlashButtonState({ ...ready, dryRun: true }).disabled, false);
+    const dryState = resolveFlashButtonState({ ...ready, dryRun: true });
+    assert.equal(dryState.disabled, target !== "main");
+    if (target !== "main") assert.match(dryState.reason, /MAIN only/);
     assert.equal(resolveFlashButtonState(ready).disabled, false);
     const unverified = resolveFlashButtonState({ ...ready, verifiedPort: false });
     assert.equal(unverified.disabled, true);
@@ -1653,6 +1661,41 @@ async function testFlashUiGateAndHelpers() {
         assert.equal(resolveFlashButtonState({ ...choice, ...blocked }).disabled, true);
       }
     }
+  }
+  const heldDryBtn = resolveFlashButtonState({ target: "main", hasPort: true, dryRun: true, heldSessionActive: true });
+  assert.equal(heldDryBtn.disabled, false);
+  assert.equal(heldDryBtn.label, "Recheck Connection (MAIN)");
+  const heldLiveBtn = resolveFlashButtonState({
+    target: "main", hasPort: true, hasPreparedBoard: true, dryRun: false,
+    liveConfirm: true, verifiedPort: true, heldSessionActive: true,
+  });
+  assert.equal(heldLiveBtn.disabled, false);
+  assert.equal(heldLiveBtn.label, "Erase & Flash MAIN (Open Session)");
+
+  // Held MAIN session reuse checks every binding invariant (target, port, image, CAT, baud, expiry).
+  {
+    const portA = { connected: true };
+    const now = 1_000_000;
+    const baseHeld = {
+      target: "main",
+      session: { active: true },
+      port: portA,
+      sha256: "abc123",
+      verifiedPort: true,
+      baud: 38400,
+      expiresAt: now + MAIN_SESSION_IDLE_MS,
+    };
+    const baseCur = { target: "main", port: portA, sha256: "abc123", verifiedPort: true, baud: 38400 };
+    assert.equal(canReuseHeldSession(baseHeld, baseCur, now), true);
+    assert.equal(canReuseHeldSession(baseHeld, baseCur, now + MAIN_SESSION_IDLE_MS - 1), true);
+    assert.equal(canReuseHeldSession(baseHeld, baseCur, now + MAIN_SESSION_IDLE_MS), false);
+    assert.equal(canReuseHeldSession({ ...baseHeld, session: { active: false } }, baseCur, now), false);
+    assert.equal(canReuseHeldSession(baseHeld, { ...baseCur, target: "panel" }, now), false);
+    assert.equal(canReuseHeldSession(baseHeld, { ...baseCur, port: { connected: true } }, now), false);
+    assert.equal(canReuseHeldSession(baseHeld, { ...baseCur, port: { connected: false } }, now), false);
+    assert.equal(canReuseHeldSession(baseHeld, { ...baseCur, sha256: "other" }, now), false);
+    assert.equal(canReuseHeldSession(baseHeld, { ...baseCur, verifiedPort: false }, now), false);
+    assert.equal(canReuseHeldSession(baseHeld, { ...baseCur, baud: 9600 }, now), false);
   }
 
   // Reopen a paired recipe on PANEL. Neither the recipe nor the reported
@@ -1674,18 +1717,17 @@ async function testFlashUiGateAndHelpers() {
   assert.doesNotMatch(partial, /ranges matched/);
   assert.match(panelMapSummary({}, true), /14 ranges matched.*No selection.*fresh physical entry/);
   const operation = { target: resume.target, requiredBoards: pairedPlan.requiredBoards, dryRun: false };
-  for (const dryRun of [true, false]) {
-    const op = { ...operation, dryRun };
-    assert.equal(selectFlashWriter(engine, op, loaded), dryRun ? engine.flashPanelChecksum : engine.flashPanelVerified);
-    for (const stale of [{ meta: { ...loaded.meta, files_sha256: { "flash.js": PANEL_ENGINE_SHA256 } } },
-      { pageRef: "old" }, { moduleRef: "old" }, { meta: null },
-      { meta: { ...loaded.meta, files_sha256: {} } }, { meta: { ...loaded.meta, ref: "old" } }, { meta: { ...loaded.meta, unpinned: true } }]) {
-      assert.throws(() => selectFlashWriter(engine, op, { ...loaded, ...stale }), /out of date/);
-    }
-    for (const stale of [{ flashPanelVerified: undefined }, { WebSerialTransport: class { assertNoInput() {} } },
-      { inspectPanelMap: undefined }, { flashPanelChecksum: undefined }, { WebSerialTransport: class {} }]) {
-      assert.throws(() => selectFlashWriter({ ...engine, ...stale }, op, loaded), /out of date/);
-    }
+  assert.throws(() => selectFlashWriter(engine, { ...operation, dryRun: true }, loaded), /MAIN only/);
+  assert.throws(() => selectFlashWriter(engine, { target: "dsp", requiredBoards: ["dsp"], dryRun: true }, loaded), /MAIN only/);
+  assert.equal(selectFlashWriter(engine, operation, loaded), engine.flashPanelVerified);
+  for (const stale of [{ meta: { ...loaded.meta, files_sha256: { "flash.js": PANEL_ENGINE_SHA256 } } },
+    { pageRef: "old" }, { moduleRef: "old" }, { meta: null },
+    { meta: { ...loaded.meta, files_sha256: {} } }, { meta: { ...loaded.meta, ref: "old" } }, { meta: { ...loaded.meta, unpinned: true } }]) {
+    assert.throws(() => selectFlashWriter(engine, operation, { ...loaded, ...stale }), /out of date/);
+  }
+  for (const stale of [{ flashPanelVerified: undefined }, { WebSerialTransport: class { assertNoInput() {} } },
+    { inspectPanelMap: undefined }, { flashPanelChecksum: undefined }, { WebSerialTransport: class {} }]) {
+    assert.throws(() => selectFlashWriter({ ...engine, ...stale }, operation, loaded), /out of date/);
   }
   // Stock, paired continuation after an automatically modified MAIN and a
   // separate PANEL job all ask for the same current-session decision.
@@ -2154,6 +2196,40 @@ async function testFlashUiGateAndHelpers() {
     throw new Error("invalid geometry");
   }, fakeStorage), /before selection.*invalid geometry/);
   assert.equal(readUncertainWrite(fakeStorage), null);
+  // Resumed MAIN session skips Step 0: stops before selection clear the recovery
+  // warning, while failures at/after Step 3 selection keep it armed.
+  const resumedAttempt = { ...attempt, resumedSession: true };
+  assert.match(await runGuardedFlash(port, resumedAttempt, async () => {
+    throw new Error("unexpected extra input");
+  }, fakeStorage), /Open MAIN session stopped before selection.*unexpected extra input/);
+  assert.equal(readUncertainWrite(fakeStorage), null);
+  assert.match(await runGuardedFlash(port, resumedAttempt, async t => {
+    await t.send([0x20]);
+    await t.readExactly(18, 500);
+    throw new Error("model ID query: timeout");
+  }, fakeStorage), /before selection.*model ID query: timeout/);
+  assert.equal(readUncertainWrite(fakeStorage), null);
+  await assert.rejects(runGuardedFlash(port, resumedAttempt, async t => {
+    for (const cmd of [0x20, 0x27, 0x25, 0x26]) {
+      await t.send([cmd]);
+      await t.readExactly(2, 500);
+    }
+    await t.send([0x10, 4]);
+    await t.readExactly(1, 500);
+    throw new Error("selection failed");
+  }, fakeStorage), /selection failed/);
+  assert.deepEqual(readUncertainWrite(fakeStorage), resumedAttempt);
+  clearUncertainWrite(fakeStorage);
+  assert.equal(await runGuardedFlash(port, resumedAttempt, async t => {
+    for (const cmd of [0x20, 0x27, 0x25, 0x26]) {
+      await t.send([cmd]);
+      await t.readExactly(2, 500);
+    }
+    await t.send([0x10, 4]);
+    replies.push([6]);
+    await t.readExactly(1, 500);
+  }, fakeStorage), "");
+  assert.equal(readUncertainWrite(fakeStorage), null);
   for (const phase of ["unknown", "selection", "erase", "write"]) {
     await assert.rejects(runGuardedFlash(port, attempt, async t => {
       if (phase !== "unknown") {
@@ -2322,7 +2398,11 @@ async function testFlashUiGateAndHelpers() {
 
   // Transition guidance reminds operator to slide PGM switch back RIGHT after MAIN
   assert.match(dryRunContinuation("main"), /PGM still LEFT.*supply off and on again/);
-  for (const board of ["panel", "dsp"]) assert.doesNotMatch(dryRunContinuation(board), /MAIN|LEFT/);
+  assert.match(dryRunContinuation("main", { sessionActive: true }), /connected and ready.*without power-cycling.*Disconnect/);
+  assert.match(dryRunContinuation("main", { sessionActive: false, sessionReason: "expired" }), /timed out.*supply off and on again/);
+  assert.match(dryRunContinuation("main", { sessionActive: false, sessionReason: "disconnect" }), /USB disconnected.*supply off and on again/);
+  assert.match(dryRunContinuation("main", { sessionActive: false, sessionReason: "unexpected-input" }), /Unexpected serial input.*supply off and on again/);
+  for (const board of ["panel", "dsp"]) assert.equal(dryRunContinuation(board), "");
   // A stock restore disappears from the remaining plan once its version
   // snapshot is refreshed, but still counts in this install's result.
   const install = {
@@ -2406,8 +2486,14 @@ async function testFlashUiGateAndHelpers() {
     assert.equal(boardSetup(board, { activeOp: {} }), null);
     assert.equal(boardSetup(board, { uncertain: {}, returnFromMain: true }), null);
   }
+  for (const board of ["panel", "dsp"]) {
+    const nonDry = setupCatState({ dryRun: true, verified: false, target: board });
+    assert.equal(nonDry.showGuide, false);
+    assert.equal(nonDry.showPrerequisite, true);
+    assert.doesNotMatch(nonDry.message, /Dry Run/);
+  }
   assert.match(describeBoardTransition("main", "panel", false), /PGM switch back RIGHT.*Select PANEL/i);
-  assert.match(dryRunContinuation("panel"), /fresh PANEL entry.*power off.*orange/);
+  assert.equal(dryRunContinuation("panel"), "");
   const panelDone = describeBoardTransition("panel", "main", false);
   assert.match(panelDone, /MAIN wasn’t verified/);
   assert.doesNotMatch(panelDone, /Select MAIN|plan complete/i);

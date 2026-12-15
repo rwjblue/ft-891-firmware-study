@@ -11,7 +11,7 @@
 import { patchEvidence } from "./patch_evidence.js";
 import { sha256Hex } from "./sha256.js";
 
-export const FLASH_891_REF = "76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a";
+export const FLASH_891_REF = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
