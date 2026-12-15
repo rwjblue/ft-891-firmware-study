@@ -122,6 +122,12 @@ route = "check"
 bytes = 186162
 counts = { syntheticBlocks = 0, stockBlocks = 31 }
 
+[rx-dnr-spectral]
+group = "rx"
+route = "check"
+bytes = 233441
+counts = { calls = 10, rows = 63, tapUpdates = 6156 }
+
 [rx-if-cascade]
 group = "rx"
 route = "check"

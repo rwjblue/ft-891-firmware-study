@@ -178,6 +178,8 @@ public class C674xProbe extends GhidraScript {
         if (groups.contains("rx")) {
             Files.write(Path.of(args[3]).resolveSibling("rx-dnr-init"), rxDnrInit(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-dnr-spectral"), rxDnrSpectral(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-if-dispatch"), rxIfDispatch(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[29]).resolveSibling("rx-manual-notch"), rxManualNotch(restore),
@@ -10564,6 +10566,114 @@ public class C674xProbe extends GhidraScript {
             }
             throw new IllegalStateException("Missing AF notch return");
         }
+    }
+
+    private static final int DNR_SPECTRAL = 0x1180d900, DNR_ALPHA = 0x11835eb8;
+
+    private record DnrSpectralCase(int variant, int rows, int taps, float alpha, float multiplier,
+            float feedback, float previous, float[] source, float[] history, float[] reference) {}
+
+    private byte[] rxDnrSpectral() throws Exception {
+        var run = compileLeaf(DNR_SPECTRAL, 0x1180da0c);
+        var out = new ByteArrayOutputStream();
+        out.writeBytes(new byte[]{1, 0, 0, 0}); // Stock trials with synthetic RAM inputs, not the offline fixture.
+        float[] source = new float[128 + 48 - 1], history = new float[128], reference = new float[48];
+        for (int i = 0; i < source.length; i++) source[i] = (i * 17 % 31 - 15) / 13f;
+        for (int i = 0; i < history.length; i++) history[i] = (i * 11 % 29 - 14) / 17f;
+        for (int i = 0; i < reference.length; i++) reference[i] = (i * 7 % 43 - 21) / 3f;
+        for (var trial : List.of(
+                new DnrSpectralCase(0, 0, 2, .75f, .5f, .5f, .75f,
+                    new float[]{1, -2}, new float[]{.25f, -.5f}, new float[]{3}),
+                new DnrSpectralCase(1, -1, 2, .75f, .5f, .5f, -.75f,
+                    new float[]{1, -2}, new float[]{.25f, -.5f}, new float[]{3}),
+                new DnrSpectralCase(0, 2, 0, .75f, .5f, .5f, .75f,
+                    new float[]{1}, new float[]{.25f}, new float[]{12, -12}),
+                new DnrSpectralCase(1, 3, -1, .75f, .5f, .5f, -.75f,
+                    new float[]{-1}, new float[]{-.25f}, new float[]{-10, 0, 10}),
+                new DnrSpectralCase(0, 1, 1, .75f, .5f, .375f, -.5f,
+                    new float[]{-.5f}, new float[]{.125f}, new float[]{.75f}),
+                new DnrSpectralCase(1, 2, 2, 1, .5f, 1, 0,
+                    new float[]{1, 1, -2}, new float[]{1, 0x1p-24f}, new float[]{3, -12}),
+                new DnrSpectralCase(0, 3, 1, 1, 0, .5f, 3,
+                    new float[]{1, 1, 1}, new float[]{10}, new float[]{20, -20, 1}),
+                new DnrSpectralCase(1, 3, 1, 1, 0, .5f, 3,
+                    new float[]{-2, -2, -2}, new float[]{6}, new float[]{-20, 20, -9}),
+                new DnrSpectralCase(0, 1, 1, 1, 1, 1 + 0x1p-23f, 1,
+                    new float[]{1 - 0x1p-23f}, new float[]{-1}, new float[]{1}),
+                new DnrSpectralCase(1, 48, 128, .91f, .125f, .35f, -.4f, source, history, reference))) {
+            rxDnrSpectralCall(run, trial, out);
+        }
+        return out.toByteArray();
+    }
+
+    private void rxDnrSpectralCall(C6000PipelineCompiler.Result run, DnrSpectralCase trial,
+            ByteArrayOutputStream out) throws Exception {
+        int variant = trial.variant();
+        int seed = variant == 0 ? 0x5a5a5a5a : 0xa5a5a5a5;
+        int source = 0x118264a0 + 0x1000 * variant, history = source + 0x400;
+        int reference = source + 0x800, residual = source + 0xa00, estimate = source + 0xc00;
+        int sp = SP - 0x100 * variant, link = RETURN + 32 * variant;
+        var writes = new AddressSet();
+        var ram = initialState(seed, writes);
+        initAudioFloat(ram);
+        int[][] windows = {{source - 4, trial.source().length + 2}, {history - 4, trial.history().length + 2},
+            {reference - 4, trial.reference().length + 2}, {residual - 4, trial.reference().length + 2},
+            {estimate - 4, trial.reference().length + 2}, {DNR_ALPHA - 4, 4}, {sp - 8, 4}, {0x1182f570, 28}};
+        for (var window : windows) {
+            for (int i = 0; i < window[1]; i++) {
+                int at = window[0] + 4 * i;
+                ram.setInt(toAddr(at), 0x5aa5c33c ^ seed ^ at);
+            }
+        }
+        int[] inputs = {source, history, reference};
+        float[][] values = {trial.source(), trial.history(), trial.reference()};
+        for (int k = 0; k < inputs.length; k++) {
+            for (int i = 0; i < values[k].length; i++) {
+                ram.setInt(toAddr(inputs[k] + 4 * i), Float.floatToRawIntBits(values[k][i]));
+            }
+        }
+        ram.setInt(toAddr(DNR_ALPHA), Float.floatToRawIntBits(trial.alpha()));
+        ram.setInt(toAddr(DNR_ALPHA + 4), Float.floatToRawIntBits(trial.multiplier()));
+
+        var names = List.of("A4", "B4", "A6", "B6", "A8", "B8", "A10", "A12", "B10", "B14", "B15", "B3",
+            "AMR", "FADCR", "FMCR");
+        int[] arguments = {source, history, reference, residual, estimate, Float.floatToRawIntBits(trial.feedback()),
+            Float.floatToRawIntBits(trial.previous()), trial.rows(), trial.taps()};
+        for (int i = 0; i < arguments.length; i++) {
+            ram.setInt(currentProgram.getRegister(names.get(i)).getAddress(), arguments[i]);
+        }
+        ram.setInt(currentProgram.getRegister("B15").getAddress(), sp);
+        ram.setInt(currentProgram.getRegister("B3").getAddress(), link);
+        for (var name : names) out.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+        for (var window : windows) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), 4 * window[1]));
+        writes.clear();
+        var cpu = new InputCpu(ram);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        int maxSteps = 100_000 + 5_000 * Math.max(0, trial.rows()) * Math.max(0, trial.taps());
+        for (int step = 0; !frame.isFinished() && step < maxSteps; step++) cpu.step(frame, library);
+        if (!frame.isFinished()) throw new IllegalStateException("DNR spectral p-code budget exhausted");
+        var pc = cpu.getLanguage().getProgramCounter().getAddress();
+        var footprint = new AddressSet(toAddr(sp), toAddr(sp + 3));
+        if (trial.rows() > 0) {
+            footprint.add(toAddr(residual), toAddr(residual + 4 * trial.rows() - 1));
+            footprint.add(toAddr(estimate), toAddr(estimate + 4 * trial.rows() - 1));
+            if (trial.taps() > 0) footprint.add(toAddr(history), toAddr(history + 4 * trial.taps() - 1));
+        }
+        if (!frame.isBranch() || ram.inspectInt(pc) != link) {
+            throw new IllegalStateException("Unexpected DNR spectral return for " + trial.rows() + " × " + trial.taps());
+        }
+        if (!writes.hasSameAddresses(footprint)) {
+            throw new IllegalStateException("Unexpected DNR spectral writes for " + trial.rows() + " × " + trial.taps()
+                + ": " + writes + " (expected " + footprint + ")");
+        }
+        for (int i = 0; i < 4; i++) out.write(cpu.events.size() >>> (8 * i));
+        cpu.events.writeTo(out);
+        out.writeBytes(ram.inspectConcrete(pc, 4));
+        for (var name : List.of("A1", "A4", "B3", "A10", "A12", "B10", "B14", "B15")) {
+            out.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+        }
+        for (var window : windows) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), 4 * window[1]));
     }
 
     private static final int MEMCPY = 0x11816c20, COPY_FLOAT_BLOCK = 0x11817180;

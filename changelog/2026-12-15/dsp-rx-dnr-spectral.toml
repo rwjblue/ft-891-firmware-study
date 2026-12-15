@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check DSP 02-05's DNR spectral helper against stock execution for sliding history, rounded dot products, and separate estimate and residual clamps."
