@@ -273,6 +273,10 @@ function* nbSampleTrials(tables: Buffer): Generator<Buffer> {
   }
 }
 
+export function syntheticNbSamplesTrial(): Pick<NbSamples, "block"> {
+  return new NbSamples(SYNTHETIC, 0);
+}
+
 export function syntheticNbSamplesReport(): Buffer {
   return Buffer.concat([SYNTHETIC, ...nbSampleTrials(SYNTHETIC)]);
 }

@@ -3,15 +3,22 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 from tools import check_dsp_execution as probe
 
 
 class DspCommandTableTests(unittest.TestCase):
     def setUp(self):
-        # These fake producers exercise the legacy schedule, not catalog reports.
-        self.enterContext(patch.object(probe, "load_report_catalog", return_value=[]))
+        # Most fake producers exercise only the legacy schedule.
+        self.catalog = self.enterContext(
+            patch.object(
+                probe,
+                "load_report_catalog",
+                wraps=probe.load_report_catalog,
+                return_value=[],
+            )
+        )
 
     def test_wrong_digest_stops_before_ghidra(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -60,8 +67,9 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 68)
+        self.assertEqual(len(seen), 67)
         self.assertNotIn("istp-vectors", seen)
+        self.assertNotIn("nb-samples", seen)
         self.assertNotIn("rx-fm-phase", seen)
         self.assertNotIn("tx-cw", seen)
         self.assertNotIn("tx-am", seen)
@@ -81,7 +89,6 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("rx-fm-af", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("rx-low-cut", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("nb-setup", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("nb-samples", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("af-cut-init", probe.GROUP_OUTPUTS["io"])
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
         self.assertIn("nco-math", probe.GROUP_OUTPUTS["tx"])
@@ -165,14 +172,22 @@ class DspCommandTableTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     probe.parse_groups(bad)
 
+    def test_missing_nb_samples_fails_rx_with_all_other_reports_present(self):
+        self.catalog.return_value = DEFAULT
+        rx_reports = {
+            row.expected.source
+            for row in probe.load_report_catalog()
+            if row.group == "rx" and row.route == "check"
+        }
+        self.assertIn("nb-samples", rx_reports)
+        other_reports = (rx_reports | set(probe.GROUP_OUTPUTS["rx"])) - {"nb-samples"}
         calls = []
 
         def omit_nb_samples(cmd, **kwargs):
             calls.append(cmd)
             result = Path(cmd[cmd.index("C674xProbe.java") + 2])
-            for name in probe.GROUP_OUTPUTS["rx"]:
-                if name != "nb-samples":
-                    result.with_name(name).touch()
+            for name in other_reports:
+                result.with_name(name).touch()
 
         with tempfile.TemporaryDirectory() as tmp:
             with (

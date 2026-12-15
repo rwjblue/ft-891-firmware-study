@@ -24,6 +24,13 @@ route = "check"
 bytes = 28468
 counts = {}
 
+[nb-samples]
+group = "rx"
+route = "check"
+# 68-byte table prefix, 22 runner records, and 15 update digests.
+bytes = 425474
+counts = { syntheticRecords = 0, stockRecords = 37 }
+
 [rts-cosine-folds]
 group = "core"
 route = "check"

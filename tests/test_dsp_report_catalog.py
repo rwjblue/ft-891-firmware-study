@@ -14,6 +14,9 @@ from tools import dsp_transport
 from tools.dsp_gain_math_model import gain_trials
 
 GAIN_MATH_REPORT = dsp_transport.ExpectedReport("gain-math", 83456, {})
+NB_SAMPLES_REPORT = dsp_transport.ExpectedReport(
+    "nb-samples", 425474, {"syntheticRecords": 0, "stockRecords": 37}
+)
 TX_AM_REPORT = dsp_transport.ExpectedReport(
     "tx-am", 61824, {"syntheticBlocks": 0, "stockBlocks": 4}
 )
@@ -45,6 +48,17 @@ class StockDspReportCatalogTests(unittest.TestCase):
         self.assertIn(
             probe.CatalogReport("tx", "check", TX_AM_REPORT),
             probe.load_report_catalog(),
+        )
+
+    def test_stock_catalog_requires_nb_samples_in_the_rx_shard(self):
+        (row,) = (
+            report
+            for report in probe.load_report_catalog()
+            if report.expected.source == "nb-samples"
+        )
+        self.assertEqual(row, probe.CatalogReport("rx", "check", NB_SAMPLES_REPORT))
+        self.assertEqual(
+            list(row.expected.counts.items()), list(NB_SAMPLES_REPORT.counts.items())
         )
 
 
@@ -184,6 +198,26 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_called_once_with(
             [GAIN_MATH_REPORT, TX_AM_REPORT], {"gain-math": self.gain, "tx-am": data}
         )
+
+    def test_nb_samples_is_selected_with_other_rx_checks_without_shadowing(self):
+        with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
+            rows = [row for row in probe.load_report_catalog() if row.group == "rx"]
+        self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
+        self.ts.return_value = None  # Test catalog routing, not stock report contents.
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+        expected = [row.expected for row in rows]
+        self.assertIn(NB_SAMPLES_REPORT, expected)
+        data = {report.source: bytes(report.size) for report in expected}
+        self.assertLessEqual({"rx-fm-phase", "rx-high-cut"}, data.keys())
+        self.extra = {
+            name: lambda path, payload=payload: path.write_bytes(payload)
+            for name, payload in data.items()
+        }
+        probe.check(Path(__file__), groups="rx")
+        self.ts.assert_called_once_with(expected, data)
+        probe.check_nb.assert_called_once_with(b"", b"synthetic")
 
     def test_future_report_is_discovered_in_its_group_and_checked_by_name(self):
         self.write_catalog(SHADOW_ROW + FUTURE_ROW)
