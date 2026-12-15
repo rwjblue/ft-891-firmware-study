@@ -2804,6 +2804,14 @@ compression or the restore helper; only processor RAM carries between
 entries. This does not run the math helpers, compression, EQ or a continuous
 audio path, or measure sound or RF output.
 
+The [standalone TypeScript checker](../tools/dsp/tx-processor.ts) checks the
+51,556-byte trace against a separately supplied 202-byte gain table. Its
+[offline tests](../tests/dsp/tx-processor.test.ts) use a synthetic table and
+public Python reference digests. The stock TX run still uses Python and
+extracts the exact table at `.cinit` destination `0x11832ba8` from the
+[verified DSP 02-05 image](../data/stock-2022-12.toml). Stock TypeScript
+qualification requires that table's SHA-256 before adding a catalog entry.
+
 ### Executing four-sample TX compression
 
 **The compressor changes only the block in A4, and the output lags the
@@ -2980,6 +2988,13 @@ Two seeds cover 8 initializations and 24 block calls: 96 band updates,
 36 coefficient setups and 52 sections. Nested updates, setup and register
 restore use separate stock schedules on shared state with checked returns.
 This is not a continuous audio path or a hardware test.
+
+The [standalone TypeScript checker](../tools/dsp/tx-eq.ts) checks the
+53,758-byte trace against a separately supplied 324-byte gain table. The
+[offline tests](../tests/dsp/tx-eq.test.ts) compare synthetic tables with the
+public Python model. Stock TX still uses Python with the verified image's
+`.cinit` table at `0x118327d0`; its exact SHA-256 is needed before the
+TypeScript checker can join the stock catalog.
 
 ### Executing TX passband selection per block
 
@@ -3856,6 +3871,12 @@ and 1,920 polls. It supplies the same two non-ready values and one ready
 value per address, not a device model or measured poll count. The probe
 invokes the helper directly, not through the RX or TX audio dispatchers.
 
+The TX shard requires the 201,048-byte `erases` report in the
+[stock catalog](../data/dsp-reports.toml). The runner reads it once and passes
+the same bytes to the Python model and the [restricted TypeScript checker](../tools/dsp/voice-erase.ts).
+They check the entire two-seed schedule: 2,560 erase steps and 128 start and
+drain records. This is required even without gain-math shadow checking.
+
 ### Staging and stopping a DVS recording
 
 **The helper at `0x1180aa78` finishes a recording. It does not read one
@@ -4113,6 +4134,14 @@ The change trials add 48 blocks per seed to the stable runs. Across both
 seeds all 9,984 output floats and 312 active flags match. The comparison
 covers a change at sample 33 only, not arbitrary switching or an observed
 MAIN command sequence.
+
+The [standalone TypeScript checker](../tools/dsp/cw-wave.ts) checks the
+40,560-byte `ramps` trace with an explicit curve. Its
+[offline tests](../tests/dsp/cw-wave.test.ts) use only synthetic curves.
+Stock `core` still uses Python and extracts the 396-byte curve from `.cinit`
+destination `0x11831aa0` in the verified image. The analytical half-cosine
+is not a stock substitute; the exact table's SHA-256 is needed before
+cataloging the TypeScript check.
 
 **Division is a controlled boundary.** The CW shape probe does not follow
 the [software divider](#executing-software-division). At each expected call

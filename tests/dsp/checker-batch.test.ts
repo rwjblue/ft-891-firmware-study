@@ -89,15 +89,19 @@ test("the restricted checker dispatches both startup reports with ISTP, memory h
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
-test("the restricted checker requires a split for all TX reports with gain shadow", async () => {
+test("the restricted checker requires two batches for all TX reports, with or without gain shadow", async () => {
   const selected = ["epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture);
   const subtone = fixture("tx-fm-subtone");
-  const withoutShadow = [...selected, subtone];
-  const firstWithShadow = [gain, ...selected];
-  assert.deepEqual(await runChecker(batch(...withoutShadow)), accepted(withoutShadow));
-  assert.deepEqual(await runChecker(batch(...selected, corrupt(subtone)), { keepOpen: true }), rejected);
-  assert.deepEqual(await runChecker(batch(...firstWithShadow)), accepted(firstWithShadow));
-  assert.deepEqual(await runChecker(batch(...firstWithShadow, subtone)), rejected);
+  const erases = fixture("erases");
+  for (const [first, second] of [
+    [[...selected, subtone], [erases]],
+    [[gain, ...selected], [subtone, erases]],
+  ]) {
+    assert.deepEqual(await runChecker(batch(...first)), accepted(first));
+    assert.deepEqual(await runChecker(batch(...second)), accepted(second));
+    assert.deepEqual(await runChecker(batch(...first, ...second)), rejected);
+  }
+  assert.deepEqual(await runChecker(batch(subtone, corrupt(erases)), { keepOpen: true }), rejected);
 });
 
 test("swapped reports and late corruption fail without partial output or EOF", async () => {

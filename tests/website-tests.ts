@@ -24,7 +24,8 @@ import { testPublishedSite } from "./website-output.test.ts";
 const rootOnly = [
   "dsp/rx-contour.test.ts", "dsp/spi.test.ts",
   "dsp/tx-am.test.ts", "dsp/tx-compression.test.ts", "dsp/tx-cw.test.ts", "dsp/tx-fm-subtone.test.ts", "dsp/tx-fm.test.ts",
-  "dsp/tx-ssb.test.ts",
+  "dsp/tx-eq.test.ts", "dsp/tx-processor.test.ts", "dsp/tx-ssb.test.ts",
+  "dsp/cw-wave.test.ts", "dsp/voice-erase.test.ts",
   "dsp/af-cut-init.test.ts", "dsp/apf-linked.test.ts", "dsp/apf-sample.test.ts", "dsp/checker-batch.test.ts", "dsp/ctcss.test.ts", "dsp/cw-zerobeat.test.ts",
   "h8sx1653-registers.test.ts",
   "dsp/memory-helpers.test.ts", "dsp/meters.test.ts",
