@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Validate the stock DSP memory-helper report in TypeScript and retire the Python model after matching its synthetic schedule and failure controls."

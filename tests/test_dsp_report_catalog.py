@@ -17,6 +17,7 @@ from tools.dsp_gain_math_model import gain_trials
 
 GAIN_MATH_REPORT = dsp_transport.ExpectedReport("gain-math", 83456, {})
 ISTP_VECTORS_REPORT = dsp_transport.ExpectedReport("istp-vectors", 2496, {})
+MEMORY_HELPERS_REPORT = dsp_transport.ExpectedReport("memory-helpers", 52638, {})
 RTS_ROUNDING_REPORT = dsp_transport.ExpectedReport("rts-rounding", 57720, {})
 NB_SAMPLES_REPORT = dsp_transport.ExpectedReport(
     "nb-samples", 425474, {"syntheticRecords": 0, "stockRecords": 37}
@@ -47,6 +48,12 @@ class StockDspReportCatalogTests(unittest.TestCase):
     def test_stock_catalog_is_valid_and_declares_gain_math_shadow(self):
         self.assertIn(
             probe.CatalogReport("tx", "shadow", GAIN_MATH_REPORT),
+            probe.load_report_catalog(),
+        )
+
+    def test_stock_catalog_requires_memory_helpers_in_the_core_shard(self):
+        self.assertIn(
+            probe.CatalogReport("core", "check", MEMORY_HELPERS_REPORT),
             probe.load_report_catalog(),
         )
 
@@ -98,12 +105,14 @@ class DspReportCatalogTests(unittest.TestCase):
             if row["source"]
             in (
                 ISTP_VECTORS_REPORT.source,
+                MEMORY_HELPERS_REPORT.source,
                 RTS_ROUNDING_REPORT.source,
                 TX_COMPRESSION_REPORT.source,
                 NCO_MATH_REPORT.source,
             )
         }
         cls.istp_fixture = fixtures[ISTP_VECTORS_REPORT.source]
+        cls.memory_fixture = fixtures[MEMORY_HELPERS_REPORT.source]
         cls.compression_fixture = fixtures[TX_COMPRESSION_REPORT.source]
         cls.nco_fixture = fixtures[NCO_MATH_REPORT.source]
         cls.rounding_fixture = fixtures[RTS_ROUNDING_REPORT.source]
@@ -116,6 +125,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.gain = b"".join(gain_trials())
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
+        self.memory = None
         self.rounding = None
         self.extra = {}
         self.omit = set()
@@ -168,6 +178,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertEqual(len(args), 42)
         work = args[1].parent
         self.assertEqual(args[3], work / "interrupts")
+        self.assertEqual(args[13], work / "ramps")
         neighbors = ("tx-eq", "gain-math", "tx-compression", "apf", "soft-division")
         self.assertEqual(args[36:41], [work / name for name in neighbors])
         groups = probe.PROBE_GROUPS if args[41] == "all" else args[41].split(",")
@@ -175,12 +186,11 @@ class DspReportCatalogTests(unittest.TestCase):
             for name in probe.GROUP_OUTPUTS[group]:
                 if name not in self.omit and name != "gain-math":
                     (work / name).touch()
-        if (
-            "core" in groups
-            and self.rounding is not None
-            and "rts-rounding" not in self.omit
-        ):
-            args[3].with_name("rts-rounding").write_bytes(self.rounding)
+        if "core" in groups:
+            if self.memory is not None and "memory-helpers" not in self.omit:
+                args[13].with_name("memory-helpers").write_bytes(self.memory)
+            if self.rounding is not None and "rts-rounding" not in self.omit:
+                args[3].with_name("rts-rounding").write_bytes(self.rounding)
         if "tx" in groups:
             if self.nco is not None and "nco-math" not in self.omit:
                 args[37].with_name("nco-math").write_bytes(self.nco)
@@ -365,6 +375,57 @@ class DspReportCatalogTests(unittest.TestCase):
                 "tx-compression": self.compression,
                 "nco-math": self.nco,
             },
+        )
+
+    def test_memory_helpers_checks_core_sibling_with_other_core_reports(self):
+        expected = [ISTP_VECTORS_REPORT, MEMORY_HELPERS_REPORT, RTS_ROUNDING_REPORT]
+        self.use_stock_catalog_rows(*expected)
+        self.memory = self.memory_fixture
+        self.rounding = self.rounding_fixture
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+        self.extra["istp-vectors"] = lambda path: path.write_bytes(self.istp_fixture)
+        probe.check(Path(__file__), groups="core,io")
+        self.ts.assert_called_once_with(
+            expected,
+            {
+                "istp-vectors": self.istp_fixture,
+                "memory-helpers": self.memory,
+                "rts-rounding": self.rounding,
+            },
+        )
+
+    def test_missing_memory_helpers_fails_core_with_all_other_reports_present(self):
+        self.rounding = self.rounding_fixture
+        self.extra["istp-vectors"] = lambda path: path.write_bytes(self.istp_fixture)
+        # Inventory must reject the missing sibling before any report is read.
+        self.extra["rts-cosine-folds"] = Path.touch
+        with (
+            patch.object(probe, "REPORT_CATALOG", self.stock_catalog),
+            self.assertRaisesRegex(RuntimeError, "missing report"),
+        ):
+            probe.check(Path(__file__), groups="core")
+        self.ts.assert_not_called()
+
+    def test_memory_helpers_rejects_unlisted_wrong_size_and_corrupt_sibling(self):
+        data = self.memory_fixture
+        self.memory = data
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
+            probe.check(Path(__file__), groups="core")
+
+        self.use_stock_catalog_rows(MEMORY_HELPERS_REPORT)
+        for wrong_size in (data[:-1], data + b"\0"):
+            self.memory = wrong_size
+            with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+                probe.check(Path(__file__), groups="core")
+        self.ts.assert_not_called()
+
+        self.memory = data[:-1] + bytes([data[-1] ^ 1])
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="core")
+        self.ts.assert_called_once_with(
+            [MEMORY_HELPERS_REPORT], {"memory-helpers": self.memory}
         )
 
     def test_rts_rounding_checks_core_sibling_with_istp_vectors(self):

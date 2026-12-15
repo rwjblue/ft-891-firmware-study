@@ -19,6 +19,13 @@ route = "check"
 bytes = 2496
 counts = {}
 
+[memory-helpers]
+group = "core"
+route = "check"
+# 96 byte fills, 86 byte copies, and 20 float-block copies.
+bytes = 52638
+counts = {}
+
 [rts-rounding]
 group = "core"
 route = "check"
