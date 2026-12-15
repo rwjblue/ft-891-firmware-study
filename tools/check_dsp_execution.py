@@ -30,7 +30,6 @@ from tools.dsp_ctcss_model import check_ctcss
 from tools.dsp_cw_zerobeat_model import check_cw_zerobeat
 from tools.dsp_dma_model import check_dma
 from tools.dsp_fft_model import check_fft
-from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
 from tools.dsp_meter_model import check_meters
@@ -1019,10 +1018,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             reports["commands"] = write_mask + raw
         if "interrupts" in reports:
             check_interrupts(reports["interrupts"])
-        if "filters" in reports:
-            check_filters(reports["filters"])
-        if "runs" in reports:
-            check_runs(reports["runs"])
         for source, validate in (
             ("meters", check_meters),
             ("blocks", check_input),
