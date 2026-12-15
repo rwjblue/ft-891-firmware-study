@@ -28,7 +28,7 @@ LEGACY_MODELS = {
 LEGACY_REPORTS = set(
     """
     result commands interrupts uart-startup startup-interrupts
-    rts-rounding rts-cosine timers meters spi ramps fft memory-helpers
+    rts-cosine timers meters spi ramps fft memory-helpers
     rx-demod-setup rx-am-envelope rx-ssb-quadrature rx-fm-af
     rx-low-cut ctcss cw-zerobeat rx-if-width rx-if-stages rx-if-cw-data rx-resets
     notches nb-setup agc apf apf-linked apf-sample rx-contour soft-division

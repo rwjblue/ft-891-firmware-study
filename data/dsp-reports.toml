@@ -19,6 +19,13 @@ route = "check"
 bytes = 2496
 counts = {}
 
+[rts-rounding]
+group = "core"
+route = "check"
+# 120 trials each for the splitter (111 bytes), round (198), and truncation (172).
+bytes = 57720
+counts = {}
+
 [rx-fm-phase]
 group = "rx"
 route = "check"
