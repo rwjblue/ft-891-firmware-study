@@ -135,6 +135,13 @@ route = "check"
 bytes = 17556
 counts = { routes = 10, blocks = 10, sections = 54, bypassed = 4, held = 1, blended = 2 }
 
+[rx-auto-notch-adapt]
+group = "rx"
+route = "check"
+# Four calls, each with 29,361 bytes of ordered stores and a 32-byte state digest.
+bytes = 117572
+counts = { calls = 4, stores = 19524 }
+
 [rx-auto-notch-update]
 group = "rx"
 route = "check"

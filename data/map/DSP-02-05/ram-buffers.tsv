@@ -1,5 +1,5 @@
 address	size	kind	name	evidence	source	note
-0x11820000	8192	ram	dsp_auto_notch_work_buf	stock-binary	docs/dsp.md	2048-float Auto Notch (DNF) working buffer (0x11820000..0x11821fff; +0x1c used by dsp_auto_notch_adapt).
+0x11820000	8192	ram	dsp_auto_notch_work_buf	stock-binary	docs/dsp.md	2048-float Auto Notch (DNF) working buffer, separate from the bank state cleared by dsp_auto_notch_adapt.
 0x11822000	3612	ram	dsp_auto_notch_bank0	cpu	tools/check_dsp_execution.py	First DNF bank. Init clears 3612 bytes and writes zero again at +0xe14.
 0x11822006	2	ram	dsp_auto_notch_cached_command	cpu	tools/dsp/rx-auto-notch-update.ts	Unsigned comparison halfword in bank 0. A miss copies the full 0x46 bits even if a high-bit command will miss again.
 0x11822e1c	3612	ram	dsp_auto_notch_bank1	cpu	tools/check_dsp_execution.py	Second DNF bank. Init clears 3612 bytes then writes binary32 one at +0xe14.

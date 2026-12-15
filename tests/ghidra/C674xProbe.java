@@ -220,6 +220,8 @@ public class C674xProbe extends GhidraScript {
             var notches = new ByteArrayOutputStream();
             executeNotches(notches);
             Files.write(Path.of(args[29]), notches.toByteArray());
+            Files.write(Path.of(args[29]).resolveSibling("rx-auto-notch-adapt"), rxAutoNotchAdapt(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var nbUpdate = compileLeaf(0x11808308, 0x11808500);
             Files.write(Path.of(args[3]).resolveSibling("nb-setup"), nbSetup(nbUpdate),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
@@ -7176,6 +7178,56 @@ public class C674xProbe extends GhidraScript {
             cpu.step(frame, library);
         }
         throw new IllegalStateException("Missing IF notch update boundary");
+    }
+
+    private static final int DNF_ADAPT = 0x11806b74, DNF_ADAPT_END = 0x11806ccc;
+    // Guard the work buffer, both banks, adaptation header, delay ring, command and near data.
+    private static final int[][] DNF_ADAPT_WINDOWS = {
+        {0x1181fff8, 0x11825c80}, {0x11832090, 0x118320a8}, {0x11835e68, 0x11835e84}
+    };
+
+    private byte[] rxAutoNotchAdapt() throws Exception {
+        var adapt = compileLeaf(DNF_ADAPT, DNF_ADAPT_END);
+        var out = new ByteArrayOutputStream();
+        var sha = MessageDigest.getInstance("SHA-256");
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var state = initialState(seed, new AddressSet());
+            for (var window : DNF_ADAPT_WINDOWS) {
+                for (int p = window[0]; p < window[1]; p += 4) {
+                    state.setInt(toAddr(p), p ^ seed ^ 0x53535353);
+                }
+            }
+            boolean dirty = seed != 0;
+            state.setShort(toAddr(0x11832098), (short)(dirty ? 0x8001 : 0));
+            state.setShort(toAddr(DNF + 6), (short)(dirty ? 0x1234 : 0xabcd));
+            state.setShort(toAddr(0x11835e74), (short)(dirty ? 0xffff : 0));
+            state.setShort(toAddr(0x11835e76), (short)(dirty ? 0x8001 : 0));
+            state.setInt(toAddr(0x11835e78), dirty ? 0x80000000 : 0x7f800001);
+            state.setInt(toAddr(DNF + 0x40c), dirty ? 0x80000000 : 0x7fc12345);
+            state.setInt(toAddr(DNF + 0x1228), dirty ? 0x7fc12345 : 0x80000000);
+            // Repeat with the returned state, including its scratch registers. The call
+            // must still perform all stores, even when the destinations already match.
+            for (int pass = 0; pass < 2; pass++) {
+                var cpu = new InputCpu(state);
+                var library = PcodeUseropLibrary.<byte[]>nil();
+                var frame = cpu.begin(Arrays.asList(adapt.code()), library.getSymbols(cpu.getLanguage()));
+                int step = 0;
+                while (!frame.isFinished() && step++ < 1500000) cpu.step(frame, library);
+                if (!frame.isFinished() || !frame.isBranch() ||
+                    state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                    state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
+                    state.inspectInt(currentProgram.getRegister("B14").getAddress()) != 0x11835d28 ||
+                    state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+                    throw new IllegalStateException("Incomplete DNF adaptation reset or bad return");
+                }
+                cpu.events.writeTo(out);
+                for (var window : DNF_ADAPT_WINDOWS) {
+                    sha.update(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+                }
+                out.writeBytes(sha.digest());
+            }
+        }
+        return out.toByteArray();
     }
 
     private void executeNotches(ByteArrayOutputStream result) throws Exception {

@@ -1783,6 +1783,48 @@ ten notch words under two seeds: **1,200 windows**.
 This checks neither the later coefficient calculation nor the filter
 response. The Q inputs do not establish the radio’s actual Q settings.
 
+### Executing the automatic notch adaptation reset
+
+In [DSP 02-05](../data/stock-2022-12.toml), the only direct call found to
+`dsp_auto_notch_adapt` (`0x11806b74`) is at `0x118074d4` in
+`dsp_auto_notch_run` (`0x118072c0`). The runner selects this call when its
+frame counter is zero and sets the counter to one after the return.
+The bank-scale comparison belongs to a different counter case. This is
+static caller evidence: the [RX probe](../tests/ghidra/C674xProbe.java)
+enters the leaf directly through its return at `0x11806cca`. The separate
+command updater (`0x11806ccc`) and sample filter (`0x11806f20`) are outside
+this window, as is the full runner.
+
+The leaf reads no data memory and unconditionally resets both banks. In
+bank order (`0x11822000`, then `0x11822e1c`), each gets the following
+zeroed spans, in this order:
+
+| Bank offset | Extent | State (filter use identified statically) |
+| --- | ---: | --- |
+| `+0x40c` | 512 bytes | 128 binary32 adaptive weights |
+| `+0x90c` | 896 bytes | Working state, including the sample staging area at `+0xb0c` |
+| `+0x00c` | 1,024 bytes | 256-word in-bank sample history ring |
+
+Each bank also gets zero at word `+0` and halfword `+8`. At `+0xe14`,
+bank 0 gets zero and bank 1 gets binary32 one. The leakage word at
+`0x11835e70` receives `0x3f7ffff8` (`1 − 2⁻²¹`); the one word is formed
+by adding **eight to those integer bits**, not by floating-point
+arithmetic. There is no sample math or floating-point rounding in this
+leaf. It also clears the frame counter, adaptation flag, and 64-byte
+header at `0x11823c38`. The work buffer (including `0x1182001c`), separate
+2,048-word delay ring, ring index, step word, command and cache, and
+untouched bank gaps keep their supplied bits.
+
+The [TypeScript checker](../tools/dsp/rx-auto-notch-adapt.ts) compares
+four complete leaf calls: two initial register/RAM seeds with contrasting
+command, flag and counter values, each followed by a repeat on the
+returned state. It checks the order, widths and values of 4,881 stores
+per call as represented in the probe (eight byte accesses per nonaligned
+doubleword instruction, eight aligned doublewords for the header), and
+compares a digest over the guarded RAM after each call. This is `cpu`
+evidence for the adaptation **reset** only, not for weights evolving
+under input samples, continuous scheduling, or a physical notch response.
+
 ### Executing the IF manual notch sample path
 
 The sole static caller of `dsp_manual_notch_run` (`0x1180b28c`) in

@@ -13,6 +13,7 @@ import { filterTrial, runTrial } from "../../tools/dsp/passband.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
 import { afNotchBlocks, afNotchRoutes } from "../../tools/dsp/rx-af-manual-notch.ts";
 import { rxAutoNotchUpdateTrials } from "../../tools/dsp/rx-auto-notch-update.ts";
+import { rxAutoNotchAdaptTrials } from "../../tools/dsp/rx-auto-notch-adapt.ts";
 import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
@@ -91,6 +92,8 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat(Array.from(rxIfDispatchTrials(), row => row.data)) },
   { source: "rx-manual-notch", bytes: 19826, counts: { blocks: 11, sections: 60, bypassBlocks: 4, holdBlocks: 1, blendBlocks: 2 },
     data: Buffer.concat(Array.from(rxManualNotchBlocks(), row => row.data)) },
+  { source: "rx-auto-notch-adapt", bytes: 117572, counts: { calls: 4, stores: 19524 },
+    data: Buffer.concat(Array.from(rxAutoNotchAdaptTrials(), ({ events, digest }) => Buffer.concat([...events, digest]))) },
   { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) },
 ];
 
