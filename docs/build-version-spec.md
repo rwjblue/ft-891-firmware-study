@@ -166,7 +166,11 @@ When adding a new mod:
 
 ### Publishing patch notes with a bundle
 
-Pages checks out just `changelog/` at the [reviewed patches revision](../data/patches-web.toml), outside the published directory. The pinned revision must include explicit audiences. The initial migration uses two merged revisions: rebuild from `bundle_revision` (Profiles 0.2, F + QMB), but read notes from `revision` (explicit audiences). Profiles 0.3 needs Function Pages, which the web builder does not ship. Its note has `mods = []` until the builder supports the new controls.
+Pages checks out only the reviewed patch notes, outside the published
+directory. Keep their revision identical to the source revision for the
+bundled JSONs. Lifecycle Bus and Function Pages are loaded automatically
+for grid tools, not new selectable mods or new bits. The SWEEP replay is
+simulator-only. See [publishing a mod](publishing-mods.md).
 
 Refresh both pins **with a bundle update**, not for each note:
 

@@ -34,6 +34,7 @@ const SCENE_STRING_KEYS = new Set([
 ]);
 const SCENE_KEYS = new Set([
   ...SCENE_STRING_KEYS, "meterPercent", "secondMeterPercent", "softKeys", "spectrum", "swrSweep", "menuRows",
+  "grid", "selectedCell",
 ]);
 const MENU_ROW_KEYS = new Set(["num", "label", "val", "selected", "accent"]);
 const PREVIEW_KEYS = new Set(["caption", "patchedLabel", "stock", "patched"]);
@@ -99,6 +100,14 @@ function compileScene(raw: unknown, label: string): RecordObj {
         throw new Error(`${label}.softKeys: expected array of 3 strings`);
       }
       out.softKeys = val;
+    } else if (key === "grid" || key === "selectedCell") {
+      const cells = src.grid;
+      if (!Array.isArray(cells) || cells.length < 1 || cells.length > 4 ||
+          !cells.every(cell => typeof cell === "string" && /^[A-Z0-9]{1,5}$/.test(cell)) ||
+          new Set(cells).size !== cells.length || !cells.includes(src.selectedCell)) {
+        throw new Error(`${label}.grid: expected 1–4 distinct labels and a matching selectedCell`);
+      }
+      out[key] = val;
     } else if (key === "menuRows") {
       if (!Array.isArray(val) || !val.length) {
         throw new Error(`${label}.menuRows: expected non-empty array of tables`);

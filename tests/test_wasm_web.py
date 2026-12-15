@@ -13,6 +13,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 WEB_DIR = REPO_ROOT / "sim" / "web"
 BUNDLED_PATCHES = (
     "key-bus.patch.json",
+    "lifecycle-bus.patch.json",
+    "function-pages.patch.json",
+    "scratch-bus.patch.json",
     "menu-favorites.patch.json",
     "panel-relay.patch.json",
     "softkey-pages.patch.json",

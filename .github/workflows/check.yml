@@ -260,6 +260,8 @@ jobs:
                       "--main", main_bin,
                       "--panel", panel_bin,
                       "--patch", "sim/web/patches/key-bus.patch.json",
+                      "--patch", "sim/web/patches/lifecycle-bus.patch.json",
+                      "--patch", "sim/web/patches/function-pages.patch.json",
                       "--patch", "sim/web/patches/menu-favorites.patch.json",
                       "--patch", "sim/web/patches/softkey-pages.patch.json",
                       "--patch", "sim/web/patches/idle-multi.patch.json",

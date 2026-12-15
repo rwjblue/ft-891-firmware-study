@@ -10,7 +10,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
-import { prepareSweep, SWEEP_TRACES } from "./sweep_preview.js";
+import { sweepReplay, SWEEP_TRACES } from "./sweep_preview.js";
 import { sampleAddress } from "./sweep_fixture.js";
 import {
   FLASH_SIZE,
@@ -36,6 +36,8 @@ import {
   FLASH_891_REF,
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
+  GRID_PROVIDERS,
+  loadSimulatorStack,
   canonicalOrderPatchIds,
   catalogSelectionQuery,
   fetchCatalogPatchEntry,
@@ -345,26 +347,36 @@ async function testSweepPreview() {
   assert.ok(!catalogSelectionQuery(selected).includes("swr-sweep"));
   const main = new Uint8Array(FLASH_SIZE).fill(0xff);
   const panel = new Uint8Array(FLASH_SIZE).fill(0xaa);
-  await assert.rejects(prepareSweep(main, panel, "sweep-dip"), /verified stock/);
-  await assert.rejects(prepareSweep(main, panel, "profiles"), /Unknown/);
+  await assert.rejects(sweepReplay(main, panel, "sweep-dip"), /verified stock/);
+  await assert.rejects(sweepReplay(main, panel, "profiles"), /Unknown/);
   const { main: m, panel: p } = STOCK_FINGERPRINTS;
   const saved = [m.sha256, p.sha256];
   try {
     m.sha256 = await sha256Hex(main);
-    await assert.rejects(prepareSweep(main, panel, "sweep-high"), /verified stock/);
+    await assert.rejects(sweepReplay(main, panel, "sweep-high"), /verified stock/);
     p.sha256 = await sha256Hex(panel);
-    const bundled = PATCH_CATALOG.filter((mod) => mod.source?.type === "local" && mod.id !== "profiles")
+    const bundled = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((mod) => mod.source?.type === "local")
       .map(mod => JSON.parse(fs.readFileSync(path.join(__dirname, mod.source.url), "utf8")));
     for (const patch of bundled) {
       for (const [board, target] of Object.entries(patch.targets)) {
         target.base_sha256 = STOCK_FINGERPRINTS[board].sha256;
       }
     }
-    const keyBus = bundled.find(mod => mod.id === "key-bus");
-    await assert.rejects(prepareSweep(main, panel, "sweep-dip", []), /missing patch/);
-    const overlap = { id: "other", targets: { main: { regions: [{ offset: 0x49000, hex: "00" }] } } };
-    await assert.rejects(prepareSweep(main, panel, "sweep-dip", [keyBus, overlap]), /collision/);
-    const combined = await prepareSweep(main, panel, "sweep-dip", bundled, true);
+    const load = id => bundled.find(mod => mod.id === id);
+    const apply = async (trace, mods) => {
+      const stack = await loadSimulatorStack([...mods.map(p => p.id), "swr-sweep"], {
+        "swr-sweep": () => sweepReplay(main, panel, trace),
+      }, id => mods.find(p => p.id === id) ?? load(id));
+      for (const id of ["lifecycle-bus", "function-pages", "scratch-bus"]) {
+        assert.equal(stack.filter(p => p.id === id).length, 1);
+      }
+      return applyPatchJsonStack(main, panel, stack);
+    };
+    const grid = [load("key-bus")];
+    await assert.rejects(apply("sweep-dip", []), /missing patch/);
+    const overlap = { id: "idle-multi", targets: { main: { regions: [{ offset: 0x49000, hex: "00" }] } } };
+    await assert.rejects(apply("sweep-dip", [...grid, overlap]), /collision/);
+    const combined = await apply("sweep-dip", [...grid, load("profiles"), load("quick-tune")]);
     assert.notDeepEqual(combined.mainBytes.slice(0x4900c, 0x49010), main.slice(0x4900c, 0x49010));
     assert.equal(combined.appliedPatches.filter(p => p.id === "profiles").length, 1);
     assert.equal(combined.appliedPatches.filter(p => p.id === "key-bus").length, 1);
@@ -372,7 +384,7 @@ async function testSweepPreview() {
     let reference;
     for (const id of SWEEP_TRACES.keys()) {
       assert.ok(!PATCH_CATALOG.some((mod) => mod.id === id));
-      const { mainBytes: a, panelBytes: b } = await prepareSweep(main, panel, id, [keyBus]);
+      const { mainBytes: a, panelBytes: b } = await apply(id, grid);
       assert.deepEqual(a.slice(0x4900c, 0x49010), main.slice(0x4900c, 0x49010));
       assert.notDeepEqual(a.slice(0x49000, 0x49004), main.slice(0x49000, 0x49004));
       assert.notDeepEqual(b.slice(0x28f0, 0x28f4), panel.slice(0x28f0, 0x28f4));
@@ -683,8 +695,15 @@ async function testCatalogAndBundledPatches() {
   assert.equal(r3.nextIds.has("voltmeter"), true);
 
   // All local bundled patches must be valid JSON with zero stock expect fields
-  const localPatches = PATCH_CATALOG.filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 10);
+  const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
+  assert.equal(localPatches.length, 13);
+  const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
+  for (const tools of [[], ["profiles"], ["quick-tune"], ["profiles", "quick-tune"]]) {
+    const ids = ["key-bus", ...tools];
+    const stack = await loadSimulatorStack(ids, {}, readPatch);
+    assert.deepEqual(stack.map(p => p.id), tools.length ? ["lifecycle-bus", "function-pages", ...ids] : ids);
+    assert.doesNotMatch(catalogSelectionQuery(ids), /function-pages|lifecycle-bus/);
+  }
   const seenOffsets = { main: new Set(), panel: new Set() };
   const localPatchObjs = [];
   for (const p of localPatches) {
@@ -949,7 +968,9 @@ function testControlsMetaAndKeyboard() {
   assert.match(multiPatched.patched, /IF Width when enabled.*MLT:.*saves HF SSB power/);
 
   const qmbPatched = getControlInfo("qmb", rec);
-  assert.equal(qmbPatched.shiftSublabel, "PROF");
+  assert.equal(qmbPatched.shiftSublabel, "");
+  assert.equal(getControlInfo("ab", rec).shiftSublabel, "");
+  assert.match(multiPatched.patched, /PROFL.*QTUNE/);
   const clarPatched = getControlInfo("clar", rec);
   assert.equal(clarPatched.shiftSublabel, "PAGE");
   assert.match(clarPatched.patched, /P1\/P2.*current page.*PG2\/PG1/);
@@ -980,7 +1001,8 @@ function testControlsMetaAndKeyboard() {
 
   // One-shot chord target sets
   assert.equal(ONE_SHOT_F_TARGETS.has(KEY_IDS.A), true);
-  assert.equal(ONE_SHOT_F_TARGETS.has(KEY_IDS.QMB), true);
+  assert.equal(ONE_SHOT_F_TARGETS.has(KEY_IDS.QMB), false);
+  assert.equal(ONE_SHOT_F_TARGETS.has(KEY_IDS.AB), false);
   assert.equal(ONE_SHOT_FAST_TARGETS.has(KEY_IDS.BAND), true);
 
   // Keyboard mapping: normal radio keys, dials, PTT, and input guards
@@ -1117,8 +1139,11 @@ function testSimHelpersMissionsAndSignals() {
   assert.deepEqual(matchMissionsForInteraction({ type: "ptt-on" }, rec, completed), ["dual-tx"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 11, fHeld: false }, rec, completed), ["band-hop"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 4, fHeld: true }, rec, completed), ["flip-softkeys"]);
-  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 6, fHeld: true }, rec, completed), ["open-profiles"]);
-  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 10, fHeld: true }, rec, completed), ["quick-tune"]);
+  for (const keyId of [6, 10]) {
+    assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId, fHeld: true }, rec, completed), []);
+  }
+  assert.deepEqual(matchMissionsForInteraction({ type: "mods-open", tool: "PROFL" }, rec, completed), ["open-profiles"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "mods-open", tool: "QTUNE" }, rec, completed), ["quick-tune"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 9, fHeld: true }, rec, completed), ["atas-tune"]);
 }
 
@@ -1845,7 +1870,7 @@ async function testFlashUiGateAndHelpers() {
   const cpuGroup = evidenceGroups.find((g) => g.id === "cpu");
   const untestedGroup = evidenceGroups.find((g) => g.id === "untested");
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
-  assert.ok(benchGroup.items.some((m) => m.id === "quick-tune"));
+  assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   assert.ok(benchGroup.items.some((m) => m.id === "menu-favorites"));
   assert.ok(issueGroup && issueGroup.items.some((m) => m.id === "idle-multi"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
@@ -1868,12 +1893,12 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(voltmeter.radioNote, undefined);
   assert.equal(patchEvidence(voltmeter.id, voltmeter.version).status, "bench");
 
-  const quickTune = benchGroup.items.find((m) => m.id === "quick-tune");
-  assert.equal(quickTune.version, "1.0.0");
-  assert.equal(quickTune.status, "bench");
-  assert.equal(quickTune.statusLabel, "Radio tested");
-  assert.equal(quickTune.hardwareWarning, undefined);
-  assert.match(quickTune.radioNote, /<= 5 W/);
+  const quickTune = cpuGroup.items.find((m) => m.id === "quick-tune");
+  assert.equal(quickTune.version, "2.0.0");
+  assert.equal(quickTune.statusLabel, "Simulator tested");
+  assert.equal(quickTune.radioNote, undefined);
+  assert.match(patchEvidence("quick-tune", "1.0").radioNote, /<= 5 W/);
+  assert.equal(patchEvidence("profiles", "0.2").status, "cpu");
 
   // Known issues stay flagged on matching versions and historical regressions
   const idleMulti = patchEvidence("idle-multi", "0.2.0");
@@ -2779,6 +2804,15 @@ async function testPreparedBuildIdentity(syntheticMain) {
   const stock = { stockMain: syntheticMain, stockPanel, stockDsp };
   const date = "2026-12-12";
   const dec = new TextDecoder();
+  for (const tools of [["profiles"], ["quick-tune"], ["profiles", "quick-tune"]]) {
+    const modIds = ["key-bus", ...tools];
+    const docs = modIds.map(id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json"))));
+    const buildVersion = { ...encodeBuildCode({ date, modIds }), templateBytes };
+    const { boards: { main, panel } } = await prepareFlashingImages(stock, docs, { buildVersion, relayBytes });
+    assert.deepEqual(main.appliedPatches, ["lifecycle-bus", "function-pages", ...modIds, "build-version", "panel-relay"]);
+    assert.deepEqual(parseVsReply(main.embeddedBuildVersion.vsReply).modIds, modIds);
+    assert.equal(panel.modified, false);
+  }
   for (const suffix of ["", "&embed=0", "&embed=false"]) {
     const selection = parseFlashPageQuery("?code=0CC-000QW3&target=panel" + suffix);
     const modIds = canonicalOrderPatchIds(selection.selectedIds, { includeNonSimulatable: true });
@@ -3157,7 +3191,7 @@ async function testZipWriterAndBundle() {
     }
     bytes = new Uint8Array([0xff]);
     await assert.rejects(fetchCatalogPatchEntry("menu-favorites"), /Menu Favorites: patch SHA-256 mismatch/);
-    for (const { id, source } of PATCH_CATALOG.filter(p => p.source.type === "local")) {
+    for (const { id, source } of [...PATCH_CATALOG, ...GRID_PROVIDERS].filter(p => p.source.type === "local")) {
       assert.equal(source.url, `./patches/${id}.patch.json`);
       bytes = fs.readFileSync(path.join(__dirname, source.url));
       const fetched = await fetchCatalogPatchEntry(id);
@@ -3372,18 +3406,18 @@ function testModsPackBuilderAndPreviews() {
     buildDate: "2026-12-12",
   });
   assert.match(text, /Build Code : 0CB-000003/);
-  assert.match(text, /\[F\] \+ \[QMB\]/);
+  assert.match(text, /MODS.*PROFL/);
   assert.match(text, /RM8;/);
 
   const stockText = formatCheatSheetText([]);
   assert.match(stockText, /100% stock/i);
 
-  // Radio-tested quick-tune should have no simulator-only block warnings
-  const tune = PATCH_CATALOG.find((mod) => mod.id === "quick-tune");
-  assert.equal(tune.status, "bench");
-  assert.equal(tune.hardwareWarning, undefined);
-  assert.doesNotMatch(MOD_PREVIEW_SPECS["quick-tune"].caption, /do not try on radio/i);
-  assert.doesNotMatch(MOD_CHEAT_SHEET_ENTRIES["quick-tune"][0].desc, /do not install on a radio/i);
+  const combined = formatCheatSheetText(["profiles", "quick-tune"]);
+  assert.match(combined, /QTUNE/);
+  assert.match(combined, /without\s+confirmation/);
+  assert.doesNotMatch(combined, /QMB|A\/B/);
+  assert.equal(MOD_PREVIEW_SPECS["quick-tune"].patched.selectedCell, "QTUNE");
+  assert.deepEqual(MOD_PREVIEW_SPECS.profiles.patched.grid, ["SSB", "CW", "FT8", "USR"]);
 
   // Power defaults are 16-01 HF SSB PWR (not 16-03), band-filters includes XIT & alignment warning,
   // and scope uses ZS301;/ZS7;/ZS300; PC-host polling (not bare ZS;).
@@ -3433,8 +3467,8 @@ testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
 await testDspPatchingAndFramBackup();
 await testFlashUiGateAndHelpers();
-await testBuildVersionDynamicEmbedding();
 await testZipWriterAndBundle();
+await testBuildVersionDynamicEmbedding();
 testModsRecommendation();
 testModsPackBuilderAndPreviews();
 console.log("WASM web simulator: dual-slot ft891sim.wasm, patcher, SFL/ZIP, catalog, fw_cache, controls_meta, sim_helpers, walkthrough, build_id, DSP, FRAM backup, flash_ui, build-version embedding, bundle ZIP, and mods pack/previews tests passed");

@@ -30,12 +30,15 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "build-version",
     "data-wide-default",
     "dual-tx-meter",
+    "function-pages",
     "idle-multi",
     "key-bus",
+    "lifecycle-bus",
     "menu-favorites",
     "panel-relay",
     "profiles",
     "quick-tune",
+    "scratch-bus",
     "softkey-pages",
 )
 
@@ -191,7 +194,7 @@ def sync_catalog_metadata(
         sha256 = hashlib.sha256(rendered_jsons[patch_id].encode("utf-8")).hexdigest()
         # Update version and sha256 inside the matching local catalog block.
         pattern = re.compile(
-            rf'(id:\s*"{re.escape(patch_id)}",\n\s*bitIndex:.*?\n\s*version:\s*")[^"]*(".*?url:\s*"\./patches/{re.escape(patch_id)}\.patch\.json",\n\s*sha256:\s*")[0-9a-f]{{64}}(")',
+            rf'(id:\s*"{re.escape(patch_id)}",\n(?:\s*bitIndex:.*?\n)?\s*version:\s*")[^"]*(".*?url:\s*"\./patches/{re.escape(patch_id)}\.patch\.json",\n\s*sha256:\s*")[0-9a-f]{{64}}(")',
             re.DOTALL,
         )
         updated, count = pattern.subn(

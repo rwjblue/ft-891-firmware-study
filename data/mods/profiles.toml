@@ -1,9 +1,7 @@
-# Operator manual & LCD preview specification for Operating Profiles (profiles).
-
+# Operating Profiles · the four labels identify slots, not factory presets.
 [preview]
-caption = "[F]+[QMB] opens 4 user-recorded slots (P1:SSB, P2:CW, P3:FT8, P4:USR — all start empty). Turn MULTI to choose, hold MULTI ~1 s to save, tap MULTI to load."
-
-[preview.stock]
+caption = "Tap F through to MODS. Select PROFL with MULTI and release. The highlighted CW slot here contains a saved setup. Opening the picker never loads or saves."
+patchedLabel = "MODS → PROFL"
 
 [[preview.stock.menuRows]]
 num = "08-09"
@@ -17,46 +15,37 @@ label = "DATA PTT SEL"
 val = "RTS"
 
 [preview.patched]
-topLeft = "DATA-U  PROFILES"
-topRight = "[F]+QMB"
-topRightAccent = "cyan"
-freq = "14.074.00"
-banner = "P3:FT8   LD/SV"
-bannerAccent = "cyan"
-subLine = "Hold MULTI ~1s: Save · Tap: Load"
-softKeys = ["WDH", "SFT", "DNR"]
+topLeft = "PROFILE 2: SAVED"
+grid = ["SSB", "CW", "FT8", "USR"]
+selectedCell = "CW"
+softKeys = ["SFT", "SCP", "NB"]
 
 [guide]
 mode = "setup-and-use"
-modeBadge = "User-recorded · 4 slots"
+modeBadge = "Four saved setups · v0.3"
 group = "Controls & Shortcuts"
 tips = [
-  "All four slots start EMPTY — the SSB, CW, FT8, and USR labels are just naming hints until you record your own setups.",
+  "SSB, CW, FT8 and USR are labels, not presets. New slots start EMPTY. Existing version 2 records still work.",
+  "Check power and audio routing after loading. Frequency, active VFO and split stay as they were.",
 ]
 
 [guide.panel]
 lcdZone = "banner"
-lcdLabel = "P3:FT8  LD/SV"
-caption = "Hold [F] + tap [QMB] (top-left), turn MULTI to pick P1–P4, hold MULTI to save or tap MULTI to load."
-chord = ["f", "qmb"]
+lcdLabel = "MODS > PROFL"
+caption = "Tap F until MODS appears. Turn MULTI to PROFL, push and release, then turn to a slot."
 controls = [
-  { id = "f", action = "hold", label = "1. HOLD" },
-  { id = "qmb", action = "tap", label = "2. OPEN" },
-  { id = "multi", action = "turn", label = "3. PICK/PUSH" },
+  { id = "f", action = "tap", label = "1. PAGES" },
+  { id = "multi", action = "push-turn", label = "2. PICK" },
 ]
 
 [[guide.use]]
-keys = "[F] + [QMB] → turn MULTI → tap MULTI"
-text = "Pick any saved slot (LD/SV) and short-tap MULTI to load all stored settings at once (LOADED)."
+keys = "F → MODS → PROFL"
+text = "Tap F to MODS. Turn MULTI to PROFL, push and release. Turn to a slot and tap MULTI again to load. EMPTY changes nothing."
 
 [[guide.use]]
-keys = "Tap [F] / [QMB] / wait 6 s"
-text = "Cancels the profile picker without changing settings."
+keys = "Tap F / hold F"
+text = "Tap to return to MODS or hold to exit. The picker also closes after about 6 s of inactivity."
 
 [[guide.setup]]
-keys = "Configure radio first"
-text = "Dial in your mode, TX power, audio/PTT routing, VOX, keyer, EQ, and meter settings."
-
-[[guide.setup]]
-keys = "[F] + [QMB] → turn MULTI → hold MULTI (~1 s)"
-text = "Open the profile bar, pick P1:SSB, P2:CW, P3:FT8, or P4:USR, and hold MULTI ~1 s until SAVED appears."
+keys = "Hold MULTI ~1 s"
+text = "Set mode, power and audio first. Open PROFL and release MULTI. Choose a slot, then hold MULTI until SAVED. This replaces that slot."

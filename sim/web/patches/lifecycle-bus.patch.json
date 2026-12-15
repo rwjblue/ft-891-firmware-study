@@ -1,0 +1,44 @@
+{
+  "id": "lifecycle-bus",
+  "name": "FT-891 MAIN Lifecycle Bus",
+  "version": "0.1.0",
+  "note": "Opt-in normal-loop initialization, slow tick and deferred cancellation notifications. No key, TX or panel hooks.",
+  "testing": {
+    "status": "cpu"
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748688,
+        "end": 16748690,
+        "note": "Initialized flag and pending cancellation reason."
+      }
+    ],
+    "fram": [],
+    "main_slots": [
+      {
+        "start": 295424,
+        "end": 295456,
+        "note": "Eight ABI 1 foreground event handlers; slot zero is for scratch-bus."
+      }
+    ],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x15ba",
+          "hex": "5e048230"
+        },
+        {
+          "offset": "0x48220",
+          "hex": "6a2000ff909146066aa800ff909154705e02a86c01306df002086df001206df46a2600ff909118886aa800ff90916a2800ff9090460ef8016aa800ff909019445c00002e0c64470cfc025c000024fc035c00001e6a3000ff200d730047060f145c00000e01206d766d70030801306d7354707a050004820001006d517a210004000045107a21000600004408730946040d405d107a250004822046dc5470"
+        }
+      ]
+    }
+  }
+}

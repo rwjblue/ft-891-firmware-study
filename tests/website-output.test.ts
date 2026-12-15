@@ -20,8 +20,8 @@ const sha256 = (path: string) => hash("sha256", readFileSync(join(source, path))
 const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
 
 const patches = [
-  "atas-tune", "band-filters", "build-version", "data-wide-default", "dual-tx-meter", "idle-multi",
-  "key-bus", "menu-favorites", "panel-relay", "profiles", "quick-tune", "softkey-pages",
+  "atas-tune", "band-filters", "build-version", "data-wide-default", "dual-tx-meter", "function-pages",
+  "idle-multi", "key-bus", "lifecycle-bus", "menu-favorites", "panel-relay", "profiles", "quick-tune", "scratch-bus", "softkey-pages",
 ];
 
 function checkModules(root: string) {
@@ -269,7 +269,7 @@ function checkIndex(root: string, notes?: string) {
 function testOutput(root: string, notes?: string) {
   test(`${root}: eight routes and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 56 : 60);
+    assert.equal(manifest.size, notes === undefined ? 59 : 63);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

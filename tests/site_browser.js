@@ -65,10 +65,10 @@
     return import(urls[0].href);
   };
   const checkLocalPatches = async () => {
-    const { PATCH_CATALOG, fetchCatalogPatchEntry } = await loaded("catalog.js");
+    const { PATCH_CATALOG, GRID_PROVIDERS, fetchCatalogPatchEntry } = await loaded("catalog.js");
     const { automaticMainPatchUrl } = await loaded("patcher.js");
     const { bundledPatches } = await (await fetch("./changelog_index.json", { cache: "no-cache" })).json();
-    const local = PATCH_CATALOG.filter(p => p.source.type === "local");
+    const local = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter(p => p.source.type === "local");
     check(local.length, "empty local catalog");
     for (const { id, source } of local) {
       const url = new URL(source.url, location.href);

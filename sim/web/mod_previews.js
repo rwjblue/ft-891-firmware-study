@@ -491,6 +491,30 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     })
   );
 
+  if (scene.grid) {
+    const label = scene.topLeft + ": " + scene.grid.map(cell =>
+      cell === scene.selectedCell ? cell + " (selected)" : cell).join(", ");
+    svg.setAttribute("aria-label", titleLabel + " — " + label);
+    const font = { "font-family": "JetBrains Mono, monospace", "font-weight": 700 };
+    svg.appendChild(svgEl(doc, "text", { ...font, x: 20, y: 30, fill: "#bae6fd", "font-size": 13 }, scene.topLeft));
+    const step = 288 / scene.grid.length;
+    scene.grid.forEach((cell, i) => {
+      const x = 16 + step * i;
+      const selected = cell === scene.selectedCell;
+      const ink = selected ? "#67e8f9" : "#5785a3";
+      svg.appendChild(svgEl(doc, "rect", { x: x + 3, y: 42, width: step - 6, height: 28,
+        rx: 3, stroke: ink, fill: selected ? ink : "#091e30" }));
+      svg.appendChild(svgEl(doc, "text", { ...font, x: x + step / 2, y: 61, "text-anchor": "middle",
+        "font-size": 14, fill: selected ? "#04131e" : "#bae6fd" }, cell));
+    });
+    scene.softKeys?.forEach((key, i) => {
+      const x = 76 + i * 57;
+      svg.appendChild(svgEl(doc, "rect", { x, y: 81, width: 50, height: 16, rx: 2, fill: "#10324e", stroke: "#24557a" }));
+      svg.appendChild(svgEl(doc, "text", { ...font, x: x + 25, y: 93, "text-anchor": "middle", "font-size": 10, fill: "#93c5fd" }, key));
+    });
+    return svg;
+  }
+
   if (Array.isArray(scene.menuRows)) {
     scene.menuRows.forEach((row, idx) => {
       const y = 18 + idx * 30;

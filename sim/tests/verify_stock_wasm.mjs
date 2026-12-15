@@ -17,7 +17,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { PATCH_CATALOG, canonicalOrderPatchIds } from "../web/catalog.js";
+import { PATCH_CATALOG, GRID_PROVIDERS, loadSimulatorStack } from "../web/catalog.js";
+import { KEY_IDS } from "../web/controls_meta.js";
+import { selectedModsTool } from "../web/sim_helpers.js";
+import { sweepReplay } from "../web/sweep_preview.js";
 import { applyPatchJsonStack } from "../web/patcher.js";
 import { extractYaesuFirmwareZip } from "../web/sfl_zip.js";
 
@@ -224,6 +227,49 @@ export function writeDecodedBinarySafe(outDir, filename, bytes, repoRoot = REPO_
   }
 }
 
+// Drive the same controls and read the same grid as the guided demos.
+// No fixed cursor, hand-built provider stack or forced MAIN/PANEL state.
+async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
+  const step = ms => assert.equal(w.wasm_step_ms(1, ms), 0);
+  const tap = key => {
+    w.wasm_set_key(1, key, 1);
+    step(110);
+    w.wasm_set_key(1, key, 0);
+    step(260);
+  };
+  const tools = { SWEEP: "swr-sweep", QTUNE: "quick-tune", PROFL: "profiles" };
+  for (const names of [["SWEEP"], ["QTUNE"], ["PROFL"], Object.keys(tools)]) {
+    const ids = ["key-bus", ...names.map(name => tools[name])];
+    const stack = await loadSimulatorStack(ids, {
+      "swr-sweep": () => sweepReplay(mainBytes, panelBytes, "sweep-dip"),
+    }, read);
+    const image = await applyPatchJsonStack(mainBytes, panelBytes, stack);
+    if (!names.includes("SWEEP")) assert.deepEqual(image.panelBytes, panelBytes);
+    bootAndVerifySlot(w, mem, 1, names.join(" + "), image.mainBytes, image.panelBytes);
+    for (let i = 0; i < 8 && !selectedModsTool(w); i++) tap(KEY_IDS.F);
+    for (const name of names) {
+      assert.equal(selectedModsTool(w), name);
+      w.wasm_turn_multi(1, 1);
+      step(330);
+    }
+    assert.equal(selectedModsTool(w), names[0]);
+    tap(KEY_IDS.MULTI_PUSH);
+    if (names[0] === "SWEEP") {
+      assert.equal(w.wasm_read_panel_ram(1, 0xff2a1c), "S".charCodeAt(0));
+      tap(KEY_IDS.F);
+      assert.equal(selectedModsTool(w), "SWEEP");
+    } else if (names[0] === "QTUNE") {
+      assert.equal(w.wasm_read_main_ram(1, 0xff9034), 3);
+      tap(KEY_IDS.MULTI_PUSH);
+      assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0);
+    } else {
+      assert.equal(w.wasm_read_main_ram(1, 0xff9050), 2);
+      tap(KEY_IDS.F);
+      assert.equal(selectedModsTool(w), "PROFL");
+    }
+  }
+}
+
 async function main() {
   const { zipPath, outDir } = parseArgs(process.argv.slice(2));
   const zipBytes = new Uint8Array(fs.readFileSync(zipPath));
@@ -242,13 +288,9 @@ async function main() {
   }
 
   const localCatalog = PATCH_CATALOG.filter((p) => p.source?.type === "local");
-  const orderedIds = canonicalOrderPatchIds(localCatalog.map((p) => p.id));
-  const byId = new Map(localCatalog.map((p) => [p.id, p]));
-  const bundledDocs = orderedIds.map((id) => {
-    const entry = byId.get(id);
-    const patchPath = path.resolve(WEB_DIR, entry.source.url);
-    return JSON.parse(fs.readFileSync(patchPath, "utf8"));
-  });
+  const byId = new Map([...localCatalog, ...GRID_PROVIDERS].map((p) => [p.id, p]));
+  const read = id => JSON.parse(fs.readFileSync(path.resolve(WEB_DIR, byId.get(id).source.url), "utf8"));
+  const bundledDocs = await loadSimulatorStack(localCatalog.map(p => p.id), {}, read);
 
   const patched = await applyPatchJsonStack(
     extracted.mainBytes,
@@ -266,10 +308,11 @@ async function main() {
     w,
     mem,
     1,
-    `Bundled ${orderedIds.length}-patch stack`,
+    `Bundled ${bundledDocs.length}-patch stack`,
     patched.mainBytes,
     patched.panelBytes
   );
+  await verifyMods(w, mem, extracted, read);
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : null;

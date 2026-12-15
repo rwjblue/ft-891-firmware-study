@@ -6,7 +6,7 @@
  */
 
 import { appendSupersession } from "./supersession.js";
-import { SWEEP_TRACES, prepareSweep } from "./sweep_preview.js";
+import { SWEEP_TRACES, sweepReplay } from "./sweep_preview.js";
 import { FLASH_SIZE, inspectFirmwareImage, applyPatchJsonStack } from "./patcher.js";
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
@@ -18,7 +18,7 @@ import {
   togglePatchSelection,
   canonicalOrderPatchIds,
   resolveSelectionFromQuery,
-  fetchCatalogPatchJson,
+  loadSimulatorStack,
   PatchIntegrityError,
 } from "./catalog.js";
 import {
@@ -37,6 +37,7 @@ import {
   getActiveMissions,
   bootedMainPatchIds,
   matchMissionsForInteraction,
+  selectedModsTool,
   computeLiveRxSignal,
   computeRxAudioParams,
 } from "./sim_helpers.js";
@@ -575,7 +576,7 @@ function renderMissions(justCompletedTitle = "") {
   const statusEl = $("missions-status");
   if (!grid || !badge || !statusEl) return;
 
-  const active = getActiveMissions(state.selectedPatchIds);
+  const active = getActiveMissions(displayedPatchIds());
   const doneCount = active.filter((m) => state.completedMissions.has(m.id)).length;
   badge.textContent = `${doneCount}/${active.length}`;
   badge.classList.toggle("all-done", active.length > 0 && doneCount === active.length);
@@ -645,22 +646,36 @@ function renderMissions(justCompletedTitle = "") {
 }
 
 function recordUserInteraction(event) {
-  if (!state.running || state.booting || state.sweep || state.viewMode === "stock") return;
-  const newly = matchMissionsForInteraction(event, state.selectedPatchIds, state.completedMissions);
+  if (!state.running || state.booting || state.viewMode === "stock") return;
+  // Count a user push only after the requested tool actually opens.
+  if (event.type === "key-press" && event.keyId === KEY_IDS.MULTI_PUSH && !event.fHeld) {
+    const tool = selectedModsTool(state.wasm);
+    if (tool) state.slots[1].scheduledActions.push({
+      atMs: state.wasm.wasm_get_sim_ms(1) + 180,
+      run: () => {
+        if (modIsOpen(tool)) recordUserInteraction({ type: "mods-open", tool });
+      },
+    });
+  }
+  const newly = matchMissionsForInteraction(event, state.bootedPatchIds ?? new Set(), state.completedMissions);
   if (newly.length === 0) return;
   for (const id of newly) {
     state.completedMissions.add(id);
   }
-  const active = getActiveMissions(state.selectedPatchIds);
+  const active = getActiveMissions(displayedPatchIds());
   const lastTitle = active.find((m) => m.id === newly[newly.length - 1])?.title || "";
   renderMissions(lastTitle);
 }
 
 /* ── Control Inspector Strip & Dynamic Silkscreen Labels ───────────────── */
 
+function displayedPatchIds() {
+  return state.running ? state.bootedPatchIds ?? new Set() : state.selectedPatchIds;
+}
+
 function showInspector(controlId) {
   state.inspectedControlId = controlId;
-  const info = getControlInfo(controlId, state.selectedPatchIds);
+  const info = getControlInfo(controlId, displayedPatchIds());
   const nameEl = $("inspector-name");
   const keycapEl = $("inspector-keycap");
   const gestureEl = $("inspector-gesture");
@@ -677,13 +692,11 @@ function showInspector(controlId) {
   }
   gestureEl.textContent = info.gesture || "";
   stockEl.textContent = info.stock;
-  patchedEl.textContent = state.sweep && (info.id === "f" || info.id === "multi")
-    ? "Tap F through the grids to MODS. Press MULTI on SWEEP, then turn after the trace finishes. Tap F to return."
-    : info.patched;
+  patchedEl.textContent = info.patched;
 }
 
 function updateFaceplateLegends() {
-  const patchSet = state.viewMode === "stock" ? new Set() : state.selectedPatchIds;
+  const patchSet = state.viewMode === "stock" ? new Set() : displayedPatchIds();
   for (const deck of document.querySelectorAll(".front-panel")) {
     const scope = deck.dataset.scope;
     const activePatches = scope === "0" ? new Set() : patchSet;
@@ -1352,7 +1365,7 @@ function refreshChordBanner(multiTurned = false) {
     banner.classList.remove("hidden");
     text.textContent = multiTurned
       ? "[F]-Shift held — keep turning MULTI for live RF Power, or click Release / press Esc when done."
-      : "[F]-Shift held — tap [A] KEY, [B] PWR, [C] BFO, [CLAR] PAGE, [QMB] PROF, [A/B] TUNE 5W, [V/M] ATAS (auto-releases) or spin MULTI for RF Power.";
+      : "[F]-Shift held — tap [A] KEY, [B] PWR, [C] BFO, [CLAR] PAGE, [V/M] ATAS (auto-releases) or spin MULTI for RF Power.";
   } else if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.FAST || state.slots[s].latched.has(KEY_IDS.FAST))) {
     banner.classList.remove("hidden");
     text.textContent = "[FAST] held — tap [BAND] to step one band down (auto-releases), or press Esc to cancel.";
@@ -1663,7 +1676,14 @@ function syncControlButtons() {
     if ($(id)) $(id).disabled = !interactive;
   }
   for (const b of document.querySelectorAll(".cat-preset")) b.disabled = !interactive;
-  for (const b of document.querySelectorAll(".btn-demo")) b.disabled = !interactive;
+  const installed = displayedPatchIds();
+  for (const row of document.querySelectorAll("[data-requires-mod]")) {
+    row.classList.toggle("hidden", !installed.has(row.dataset.requiresMod));
+  }
+  for (const b of document.querySelectorAll(".btn-demo")) {
+    const available = PATCH_CATALOG.some(mod => mod.demoId === b.dataset.demo && installed.has(mod.id));
+    b.disabled = !interactive || (state.bootedPatchIds !== null && !available);
+  }
 }
 
 /* ── Boot & Execution Loop ─────────────────────────────────────────────── */
@@ -1691,15 +1711,9 @@ async function stepBootAnimated(slots, totalMs = 6200) {
   }
 }
 
-function setSweepMode(sweep, withProfiles = false) {
+function setSweepMode(sweep) {
   state.sweep = sweep;
-  if (sweep) {
-    state.pendingDemo = null;
-    setViewMode("patched");
-  }
   $("sweep-instructions").classList.toggle("hidden", !sweep);
-  $("sweep-profiles").classList.toggle("hidden", !withProfiles);
-  $("guided-bar").classList.toggle("hidden", Boolean(sweep));
   updateFaceplateLegends();
   syncQuickPackSelect();
   updateSetupSummary();
@@ -1731,9 +1745,8 @@ async function bootRadios() {
   const stockPanel = new Uint8Array(state.stockPanel);
   const prebuiltMain = state.prebuiltMain ? new Uint8Array(state.prebuiltMain) : null;
   const prebuiltPanel = state.prebuiltPanel ? new Uint8Array(state.prebuiltPanel) : null;
-  const orderedIds = canonicalOrderPatchIds(state.selectedPatchIds);
+  const orderedIds = canonicalOrderPatchIds(state.selectedPatchIds, { includePreviews: true });
   const sweep = state.selectedPatchIds.has(SWR_SWEEP.id) ? $("select-sweep-trace").value : null;
-  const gridProfiles = Boolean(sweep && orderedIds.includes("profiles"));
   const snapshotPresetId = state.selectedPresetId;
   const extraPatches = state.extraPatchJsonFiles.slice();
 
@@ -1763,23 +1776,15 @@ async function bootRadios() {
       patchedBadge = "CUSTOM .BIN/.SFL";
       hasPatched = true;
     } else {
-      const patchObjects = [];
-      if (orderedIds.length > 0) {
-        setGlobalStatus(`Loading ${orderedIds.length} patch definition(s)…`);
-        for (const id of orderedIds) {
-          if (gridProfiles && id === "profiles") continue;
-          const raw = await fetchCatalogPatchJson(id);
-          patchObjects.push({ ...raw, id });
-        }
-      }
-      // The patcher identifies legacy uploads before checking the combined stack.
-      patchObjects.push(...extraPatches);
+      if (orderedIds.length) setGlobalStatus("Loading selected mods…");
+      const stack = await loadSimulatorStack(orderedIds, {
+        [SWR_SWEEP.id]: () => sweepReplay(stockMain, stockPanel, sweep),
+      });
+      stack.push(...extraPatches);
 
-      if (sweep || patchObjects.length > 0) {
+      if (stack.length > 0) {
         setGlobalStatus("Applying & verifying selected mods in memory…");
-        const res = sweep
-          ? await prepareSweep(stockMain, stockPanel, sweep, patchObjects, gridProfiles)
-          : await applyPatchJsonStack(stockMain, stockPanel, patchObjects);
+        const res = await applyPatchJsonStack(stockMain, stockPanel, stack);
         patchedMain = res.mainBytes;
         patchedPanel = res.panelBytes;
         appliedPatches = res.appliedPatches;
@@ -1788,7 +1793,7 @@ async function bootRadios() {
         patchedBadge = sweep ? "SWR REPLAY · SIM" :
           activePreset && extraPatches.length === 0
             ? `${activePreset.shortLabel.replace(/^★\s*/, "").toUpperCase()}`
-            : `PATCHED (${res.appliedPatches.length} MODS)`;
+            : `PATCHED (${orderedIds.length + extraPatches.length} MODS)`;
       }
     }
   } catch (err) {
@@ -1822,7 +1827,6 @@ async function bootRadios() {
   state.cwDot = false;
   state.cwDash = false;
   state.hasPatched = hasPatched;
-  setSweepMode(sweep, gridProfiles);
   state.fc50Booted = Boolean($("chk-fc50")?.checked);
   $("badge-1").textContent = patchedBadge;
   applyMetersToActiveSlots();
@@ -1840,6 +1844,7 @@ async function bootRadios() {
   state.booting = false;
   state.bootedPatchIds = bootedMainPatchIds(prebuiltMain, appliedPatches);
   state.running = true;
+  setSweepMode(sweep);
   state.paused = false;
   state.lastFrameTs = performance.now();
   state.pendingSimMs = 0;
@@ -1869,7 +1874,7 @@ async function bootRadios() {
     bootRadios();
     return;
   }
-  if (state.pendingDemo && !sweep) {
+  if (state.pendingDemo) {
     const demoToRun = state.pendingDemo;
     state.pendingDemo = null;
     state.pendingDemoTimer = setTimeout(() => {
@@ -2250,11 +2255,57 @@ async function powerCycleRadios(
   return ok;
 }
 
+function modIsOpen(tool) {
+  const read = addr => state.wasm.wasm_read_main_ram(1, addr);
+  if (tool === "QTUNE") return read(0xff9034) === 3;
+  return tool === "PROFL" && read(0xff9050) === 2;
+}
+
+// Drive only the simulated patched radio. Never assume the starting
+// F-LIST page, the installed tools, or the remembered highlight.
+function demoGridTool(tool, press) {
+  const wasm = state.wasm;
+  const slot = state.slots[1];
+  const later = (ms, run) => slot.scheduledActions.push({ atMs: wasm.wasm_get_sim_ms(1) + ms, run });
+  let pages = 0;
+  let turns = 0;
+  const stop = () => setGuidedNote("Return to receive and try again. The demo stopped without selecting another tool.", "err");
+  const seek = () => {
+    if (modIsOpen(tool)) return describe();
+    const current = selectedModsTool(wasm);
+    if (current === tool) {
+      press(1, KEY_IDS.MULTI_PUSH, 0, 110);
+      later(340, describe);
+    } else if (current && turns++ < 6) {
+      wasm.wasm_turn_multi(1, 1);
+      rotateKnobVisual("shared", "multi", 1);
+      later(330, seek);
+    } else if (!current && !turns && pages++ < 8 && !wasm.wasm_read_main_ram(1, 0xff9050)) {
+      press(1, KEY_IDS.F, 0, 100);
+      later(370, seek);
+    } else stop();
+  };
+  const describe = () => {
+    if (!modIsOpen(tool)) return stop();
+    setGuidedNote(tool === "PROFL"
+      ? "PROFL is open. Turn MULTI to choose a slot. Tap to load, hold about a second to save or tap F to go back."
+      : "QTUNE started on one press. Watch SWR. Press MULTI again to stop or wait for the 10 s cutoff.", "ok");
+  };
+  setGuidedNote("Tapping F to MODS and selecting " + tool + " with MULTI…", "ok");
+  seek();
+}
+
 async function runGuidedDemo(demoId) {
   if (!state.running || state.booting) return;
   cancelPendingAutoDemo();
   let overrideNote;
-  if (demoId === "quick-tune" || demoId === "atas-tune") {
+  const gridDemo = demoId === "quick-tune" || demoId === "profiles";
+  if (gridDemo && !state.bootedPatchIds?.has(demoId)) {
+    setGuidedTab("demos");
+    setGuidedNote("Select this mod and restart with the catalog patches to use its MODS demo.", "err");
+    return;
+  }
+  if (demoId === "atas-tune") {
     const mod = PATCH_CATALOG.find((p) => p.id === demoId);
     if (state.bootedPatchIds === null) {
       overrideNote = `Trying ${mod.shortName}. The custom MAIN image has no mod list, so this shortcut may not respond.`;
@@ -2373,32 +2424,10 @@ async function runGuidedDemo(demoId) {
       `Set battery voltage to ${(next / 10).toFixed(1)} V and sent RM8; over CAT — watch the top-right voltmeter update (check Bench Tools for the CAT reply RM8${next};).`,
       "ok"
     );
-  } else if (demoId === "profiles") {
-    showInspector("qmb");
-    for (const s of activeSlots) {
-      scheduleHold(s, KEY_IDS.F, 0, 750);
-      scheduleHold(s, KEY_IDS.QMB, 320, 150);
-    }
-    setGuidedNote(
-      "Pressed [F] + [QMB]: opens the Operating Profiles bar (P1:SSB / P2:CW / P3:FT8 / P4:USR) — spin MULTI to pick a slot, hold PUSH ~1s to save, or tap PUSH to load!",
-      "ok"
-    );
-  } else if (demoId === "quick-tune") {
-    showInspector("ab");
-    if (state.hasPatched && state.viewMode !== "both") {
-      setViewMode("both");
-    }
-    const demoSlots = targetSlots("shared");
-    for (const s of demoSlots) {
-      scheduleHold(s, KEY_IDS.F, 0, 750);
-      scheduleHold(s, KEY_IDS.AB, 320, 150);
-      // Tap [A/B] after ~2.8 s to stop cleanly after showing the live 5 W SWR + PO carrier
-      scheduleHold(s, KEY_IDS.AB, 3200, 120);
-    }
-    setGuidedNote(
-      overrideNote ?? "Quick Tune keys a 5 W CW tuning carrier for up to 10 seconds with live SWR. Tap any key or turn VFO to stop. Stock ignores this shortcut.",
-      "ok"
-    );
+  } else if (gridDemo) {
+    if (state.viewMode !== "patched") setViewMode("patched");
+    showInspector("multi");
+    demoGridTool(demoId === "profiles" ? "PROFL" : "QTUNE", scheduleHold);
   } else if (demoId === "atas-tune") {
     showInspector("vm");
     if (state.hasPatched && state.viewMode !== "both") {
@@ -2893,9 +2922,9 @@ async function init() {
       "multi-power": "Live RF Power ([F] + MULTI)",
       "softkey-flip": "Flip Soft-Key Page",
       "volt-sag": "Battery Sag + RM8;",
-      profiles: "Operating Profiles ([F] + QMB)",
+      profiles: "Operating Profiles (MODS → PROFL)",
       "fc50-waitdefer": "FC-50 WAIT Defer",
-      "quick-tune": "5 W Quick Tune ([F] + A/B)",
+      "quick-tune": "Quick Tune (MODS → QTUNE)",
       "atas-tune": "ATAS SWR Target ([F] + V/M)",
     };
     const parts = [];

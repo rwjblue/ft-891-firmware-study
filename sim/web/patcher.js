@@ -6,7 +6,7 @@
 
 import { encodeBuildCode, spliceBuildVersionSlots } from "./build_id.js";
 import { sha256Hex } from "./sha256.js";
-import { PatchIntegrityError } from "./catalog.js";
+import { GRID_PROVIDERS, PatchIntegrityError, sharedProvidersFor } from "./catalog.js";
 
 export { sha256Hex };
 
@@ -516,7 +516,8 @@ export function automaticMainPatchUrl(id) {
 }
 
 export function isAutomaticMainPatch(id) {
-  return automaticPins.has(idKey(String(id)).toLowerCase());
+  const key = idKey(String(id)).toLowerCase();
+  return automaticPins.has(key) || GRID_PROVIDERS.some(p => p.id === key);
 }
 
 async function verifiedBuildTemplate(build, patches) {
@@ -556,8 +557,10 @@ export async function prepareFlashingImages(
 ) {
   // Keep target detection, validation and slot filling on the same snapshot
   // across async hashing, even if the caller has moved on to another stack.
-  const validatedPatches = validatePatchStackMetadata(structuredClone(patchObjects));
-  for (const [i, patch] of validatedPatches.entries()) {
+  const selected = structuredClone(patchObjects);
+  buildVersion = structuredClone(buildVersion);
+  relayBytes = relayBytes instanceof Uint8Array ? new Uint8Array(relayBytes) : null;
+  for (const [i, patch] of selected.entries()) {
     if (!patch.targets) {
       throw new Error(`${patch.id || `patch-${i + 1}`}: missing or empty "targets" object`);
     }
@@ -566,6 +569,11 @@ export async function prepareFlashingImages(
     }
   }
 
+  // Include only pinned dependencies of catalog selections. Custom files
+  // cannot impersonate providers or turn a dependency into a build-code bit.
+  const catalog = selected.filter(p => buildVersion?.modIds?.includes(p.id));
+  const shared = await sharedProvidersFor(catalog);
+  const validatedPatches = validatePatchStackMetadata([...shared, ...selected]);
   const patchIdsFor = board => validatedPatches
     .filter(p => patchTargetsBoard(p, board))
     .map(p => String(p.id || p.name || `${board}-patch`));
@@ -594,9 +602,7 @@ export async function prepareFlashingImages(
   let template = null;
   let panelRelay = null;
   if (mainPatches.length) {
-    buildVersion = structuredClone(buildVersion);
-    relayBytes = relayBytes instanceof Uint8Array ? new Uint8Array(relayBytes) : null;
-    template = await verifiedBuildTemplate(buildVersion, validatedPatches);
+    template = await verifiedBuildTemplate(buildVersion, selected);
     if (!relayBytes || await sha256Hex(relayBytes) !== PANEL_RELAY_SHA256) {
       throw new PatchIntegrityError("Patched MAIN requires the verified panel-relay patch (missing or SHA-256 mismatch)");
     }
