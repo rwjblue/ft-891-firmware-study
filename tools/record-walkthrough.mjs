@@ -335,7 +335,7 @@ async function verifyEncodedVideo(path) {
 const STAGE_CSS = `
   .site-nav, .sim-header, #sim-supersessions, #sim-cheat-drawer, #setup-workbench,
   .workbench-bar .select-wrap, .workbench-bar .toolbar-spacer, .workbench-bar .runtime-actions,
-  .workbench-bar .workbench-status-row, #sweep-instructions,
+  .workbench-bar .workbench-status-row,
   #chord-banner, #control-inspector, .kbd-hint-strip, .activities-section, #guided-bar,
   .signals-panel, #bench-tools-drawer, .site-footer {
     display: none !important;
@@ -468,9 +468,8 @@ async function main() {
       ["wait", "550"],
       // Press MULTI PUSH to launch SWEEP and wait for the simulated trace + cursor to finish
       ...batchClickAt(swrPush, { duration: 320, steps: 12, seed: 2, holdMs: 70 }),
-      ["wait", "4250"],
-      // Glide to MULTI counter-clockwise and step the cursor left toward the minimum dip
-      // (stays safely inside the ~8s replay timeout window)
+      ["wait", "10500"],
+      // Once the VFO is restored the graph stays frozen for inspection.
       [
         "mouse",
         "move",

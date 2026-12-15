@@ -238,9 +238,7 @@ export function loadModGuides(modsDir = defaultModsDir, catalogJs = defaultCatal
   if (!lstatSync(modsDir).isDirectory()) {
     throw new Error(`${modsDir}: expected a directory`);
   }
-  // The explorer also shows SWR Sweep, which has no radio build identity.
   const catalogIds = loadCatalogModIds(catalogJs);
-  catalogIds.add("swr-sweep");
   const found = new Map<string, string>();
   for (const entry of readdirSync(modsDir, { withFileTypes: true })) {
     const filePath = join(modsDir, entry.name);

@@ -30,36 +30,29 @@ mise run sim-tui --main "$MAIN" --panel "$PANEL" \
   --fram "$HOME/ft891-private/virtual-fram.bin"
 ```
 
-### Replay an SWR trace in the browser
+### Automatic SWR Sweep
 
 [Try SWR Sweep](https://ft891.n1rwj.com/simulator.html?mods=swr-sweep) or
 select **SWR Sweep** on [Mods](https://ft891.n1rwj.com/mods.html?mod=swr-sweep)
-and choose **Try in simulator**. You can also select it in **Configure Setup
-& Mods** and restart with the selected mods. Use the stock ZIP, not custom
-images or patch files.
+and choose **Try in simulator**. With the stock ZIP, the browser boots
+both virtual radios at 14.200 MHz USB. Only the patched radio has SWEEP.
+Press **F** through to **MODS**, select **SWEEP** and press **MULTI** for
+one pass, or hold for about one second and release for three. Press MULTI
+during a pass to pause. Turn while stopped to inspect. Tap F to exit.
 
-In Patched Radio, tap **F** until **MODS** appears. Press **MULTI** on
-**SWEEP**. When the trace finishes, turn MULTI to inspect readings without
-moving the minimum marker or tuning the VFO. Tap F to return to MODS. The same grid also serves
+The simulator loads the same MAIN and PANEL patches as the builder. On a
+fresh boot with Sweep selected, it seeds virtual detector calibration and
+models a frequency-dependent load using the reflected slider as a ceiling.
+The firmware steps the VFO, requests each transmission, computes the graph
+and restores the starting frequency. This tests the controls, not actual RF.
+**On hardware, Sweep transmits automatically.** Bench evaluation only.
+
+The same grid also serves
 [Operating Profiles](https://ft891.n1rwj.com/simulator.html?mods=profiles)
 and [Quick Tune](https://ft891.n1rwj.com/simulator.html?mods=quick-tune).
 Turn to **PROFL**, press and release, then turn to a slot. Tap to load or
 hold about a second to save. **QTUNE starts the simulated carrier on the
-first press**; press again to stop. Changing **SWR trace** restarts the
-simulator with the same installed mods, not pending Setup edits. Highlight
-SWEEP before pressing. Turning before the cursor appears cancels replay;
-the trace expires about eight simulated seconds after it starts.
-
-SWEEP’s readings are synthetic, not a measurement. There’s no install option.
-To refresh [the simulator fixture](../site/web/sweep_fixture.js), run
-
-```sh
-mise -E h8 exec -- python -m tools.sweep_fixture
-```
-
-in [ft-891-patches](https://github.com/rwjblue/ft-891-patches) at the [bundle revision](../data/patches-web.toml) and
-compare its output with the checked-in file. It links the same original code
-as the dual-processor acceptance test without reading any vendor firmware.
+first press**; press again to stop.
 
 ## Architecture
 

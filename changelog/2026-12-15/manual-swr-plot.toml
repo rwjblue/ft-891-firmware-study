@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Changed"
-summary = "Manual SWR Plot was briefly available and is now retired from new builds. My Firmware still recognizes old build codes. The synthetic SWEEP preview remains simulator-only."
+summary = "Manual SWR Plot was briefly available and is now retired from new builds. My Firmware still recognizes old build codes."
 mods = ["swr-plot"]
 links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/533"]

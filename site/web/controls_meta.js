@@ -409,7 +409,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
             const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }
-          if (hasSweep) notes.push("MODS → SWEEP: turn to SWEEP, then press. Wait for the trace before turning again. Tap F to return.");
+          if (hasSweep) notes.push("MODS → SWEEP: press for one automatic pass, hold for three. Press to pause, turn to inspect. Tap F to exit. On hardware this transmits.");
           if (hasProfiles) {
             notes.push("MODS → PROFL: push and release, turn to a slot, tap to load or hold ~1 s to save.");
           }

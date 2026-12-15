@@ -153,6 +153,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `15` | `quick-tune` | `2026-12-11` |
 | `16` | `atas-tune` | `2026-12-11` |
 | `17` | `swr-plot` (retired) | `2026-12-15` |
+| `18` | `swr-sweep` | `2026-12-15` |
 
 The retired registry keeps old codes legible in the decoder. A recipe containing
 any retired mod cannot be rebuilt from its code.
@@ -173,8 +174,9 @@ When adding a new mod:
 Pages checks out only the reviewed patch notes, outside the published
 directory. Keep their revision identical to the source revision for the
 bundled JSONs. Lifecycle Bus and Function Pages are loaded automatically
-for grid tools, not new selectable mods or new bits. The SWEEP replay is
-simulator-only. See [publishing a mod](publishing-mods.md).
+for grid tools, not new selectable mods or new bits. SWR Sweep has one
+bit for both boards. Its PANEL renderer, meter and TX Bus are shared
+providers. See [publishing a mod](publishing-mods.md).
 
 Refresh both pins **with a bundle update**, not for each note:
 

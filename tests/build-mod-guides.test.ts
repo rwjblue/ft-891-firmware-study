@@ -21,8 +21,8 @@ function copyModsFixture(t: test.TestContext): string {
   return dir;
 }
 
-test("data/mods/*.toml covers the radio catalog and simulator preview and matches emitted JS", () => {
-  const catalogIds = [...loadCatalogModIds(catalogJs), "swr-sweep"];
+test("data/mods/*.toml covers the radio catalog and matches emitted JS", () => {
+  const catalogIds = [...loadCatalogModIds(catalogJs)];
   const compiled = loadModGuides(modsDir, catalogJs);
   assert.deepEqual(Object.keys(compiled.previews), catalogIds);
   assert.deepEqual(Object.keys(compiled.guides), catalogIds);

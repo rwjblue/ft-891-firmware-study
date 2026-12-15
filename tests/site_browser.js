@@ -34,7 +34,7 @@
   const routes = {
     "index.html": ["home.js", "walkthrough.js", "swr-sweep.svg", ...catalog],
     "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build],
-    "simulator.html": ["app.js", "sim_helpers.js", "sweep_fixture.js", "sweep_preview.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
+    "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "vendor/891flash/meta.json", ...files, ...report],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
     "recovery.html": [], "how-the-radio-works.html": [], "how-we-studied-it.html": [],
@@ -87,11 +87,11 @@
     }
   };
   const checkOverview = async () => {
-    const { EXPLORER_BY_ID } = await loaded("catalog.js");
+    const { PATCH_BY_ID } = await loaded("catalog.js");
     const sweep = $(".bento-sweep");
     check(sweep.naturalWidth && sweep.closest("article").querySelector("a").search === "?mod=swr-sweep", "Overview SWR trace and details");
     for (const id of ["dual-tx-meter", "voltmeter", "softkey-pages", "swr-sweep", "band-filters", "data-wide-default"]) {
-      const mod = EXPLORER_BY_ID[id];
+      const mod = PATCH_BY_ID[id];
       const badge = $(`[data-evidence="${id}"]`);
       const showBadge = mod.status !== "bench" && mod.status !== "reported";
       check(badge.hidden === !showBadge, `Overview evidence visibility: ${id}`);
@@ -99,7 +99,7 @@
     }
     const video = $("#hero-video");
     check($('#hero-preview-tabs [role="tab"]').dataset.chapterId === "swr-sweep" &&
-      video.getAttribute("aria-label").includes("simulator-only SWR Sweep"), "Overview SWR opening chapter");
+      video.getAttribute("aria-label").includes("automatic SWR Sweep"), "Overview SWR opening chapter");
     if (win().matchMedia("(prefers-reduced-motion: reduce)").matches) {
       check(video.paused && !video.autoplay, "Overview reduced motion");
     }
@@ -129,9 +129,8 @@
     check($("#onboarding-cue").textContent.includes("Auto-demo"), "pending demo");
     check($("#link-sim-to-flasher").search === "?mods=dual-tx-meter", "simulator handoff");
     const pack = $("#select-quick-pack");
-    check(!pack.querySelector('option[value^="sweep-"]') && $("#select-sweep-trace").options.length === 4 &&
-      !$('#patch-checklist input[data-mod-id="swr-sweep"]').checked && $("#sweep-instructions").classList.contains("hidden"),
-      "SWR Sweep is an opt-in mod, not four firmware packs");
+    check(!pack.querySelector('option[value^="sweep-"]') && !$("#select-sweep-trace") &&
+      !$('#patch-checklist input[data-mod-id="swr-sweep"]').checked, "Sweep is optional with no trace picker");
     for (const name of ["setup", "cheat"]) {
       const toggle = $(`#btn-toggle-${name}`);
       const drawer = $(`#${toggle.getAttribute("aria-controls")}`);
@@ -374,11 +373,14 @@
       check(selected.length === ids.length && selected.every(el => ids.includes(el.dataset.modId)), `Flash selection: ${query}`);
       check(Boolean($(".supersession a")) === ids.includes("ifshift_preserve"), `legacy notice: ${query}`);
     }
+    await open("flash.html?code=0CF-008040");
+    check($('input[data-mod-id="swr-sweep"]').checked && $("#selection-summary").textContent.includes("transmits automatically") &&
+      $("#btn-run-flash").disabled, "Sweep code shows automatic TX warning without write intent");
     await open("flash.html?code=0CF-004040");
     check(!$(".flash-mod-checkbox:checked, [data-mod-id=swr-plot]") &&
       $("#build-code-display").textContent === "Invalid selection" &&
       $("#btn-download-bin").disabled && $("#btn-run-flash").disabled, "retired code does not build or write");
-    for (const path of ["swr-plot.svg", "patches/swr-plot.patch.json", "patches/swr-meter.patch.json"]) {
+    for (const path of ["swr-plot.svg", "patches/swr-plot.patch.json", "sweep_fixture.js", "sweep_preview.js"]) {
       check((await fetch(`./${path}`, { method: "HEAD" })).status === 404, `removed asset ${path}`);
     }
     await open("flash.html?code=0CC-000QW3&embed=0&enable-experimental-flashing&target=panel");
