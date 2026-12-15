@@ -34,7 +34,7 @@
   const routes = {
     "index.html": ["home.js", "walkthrough.js", ...catalog],
     "mods.html": ["mods.js", "decoder_changes.js", ...build],
-    "simulator.html": ["app.js", "sim_helpers.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
+    "simulator.html": ["app.js", "sim_helpers.js", "sweep_fixture.js", "sweep_preview.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "vendor/891flash/meta.json", ...files, ...report],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
     "recovery.html": [], "how-the-radio-works.html": [], "how-we-studied-it.html": [],
@@ -113,6 +113,10 @@
     check($("#select-theme").value === "amber" && $('[data-view="both"]').getAttribute("aria-pressed") === "true", "simulator view");
     check($("#onboarding-cue").textContent.includes("Auto-demo"), "pending demo");
     check($("#link-sim-to-flasher").search === "?mods=dual-tx-meter", "simulator handoff");
+    const pack = $("#select-quick-pack");
+    check(pack.querySelectorAll('option[value^="sweep-"]').length === 4 &&
+      !pack.value.startsWith("sweep-") && $("#sweep-instructions").classList.contains("hidden"),
+      "SWR replays are opt-in, not part of the selected pack");
     for (const name of ["setup", "cheat"]) {
       const toggle = $(`#btn-toggle-${name}`);
       const drawer = $(`#${toggle.getAttribute("aria-controls")}`);

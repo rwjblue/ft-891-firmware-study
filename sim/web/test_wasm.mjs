@@ -10,6 +10,8 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
+import { prepareSweep, SWEEP_TRACES } from "./sweep_preview.js";
+import { sampleAddress } from "./sweep_fixture.js";
 import {
   FLASH_SIZE,
   STOCK_FINGERPRINTS,
@@ -324,6 +326,39 @@ async function testWasmDualSlot() {
   assert.equal(w.wasm_get_board_field(0, 15), 0);
   w.wasm_set_rf_scope(0, 1);
   assert.equal(w.wasm_get_board_field(0, 15), 1);
+}
+
+async function testSweepPreview() {
+  const main = new Uint8Array(FLASH_SIZE).fill(0xff);
+  const panel = new Uint8Array(FLASH_SIZE).fill(0xaa);
+  await assert.rejects(prepareSweep(main, panel, "sweep-dip"), /verified stock/);
+  await assert.rejects(prepareSweep(main, panel, "profiles"), /Unknown/);
+  const { main: m, panel: p } = STOCK_FINGERPRINTS;
+  const saved = [m.sha256, p.sha256];
+  try {
+    m.sha256 = await sha256Hex(main);
+    await assert.rejects(prepareSweep(main, panel, "sweep-high"), /verified stock/);
+    p.sha256 = await sha256Hex(panel);
+    const traces = new Map();
+    let reference;
+    for (const id of SWEEP_TRACES.keys()) {
+      assert.ok(!PATCH_CATALOG.some((mod) => mod.id === id));
+      const a = main.slice(), b = panel.slice();
+      await prepareSweep(a, b, id);
+      assert.notDeepEqual(a.slice(0x49000, 0x49004), main.slice(0x49000, 0x49004));
+      assert.notDeepEqual(b.slice(0x28f0, 0x28f4), panel.slice(0x28f0, 0x28f4));
+      traces.set(id, a.slice(sampleAddress, sampleAddress + 41));
+      a.fill(0, sampleAddress, sampleAddress + 41);
+      reference ??= a;
+      assert.deepEqual(a, reference);
+    }
+    assert.equal(traces.get("sweep-dip")[16], 12);
+    assert.equal(traces.get("sweep-tie").filter((v) => v === 13).length, 2);
+    assert.equal(traces.get("sweep-gaps")[30], 0);
+    assert.equal(Math.min(...traces.get("sweep-high")), 55);
+  } finally {
+    [m.sha256, p.sha256] = saved;
+  }
 }
 
 async function testPatcher() {
@@ -3269,6 +3304,7 @@ function testModsPackBuilderAndPreviews() {
 
 await testWasmDualSlot();
 await testPatcher();
+await testSweepPreview();
 await testSflAndZip();
 await testCatalogAndBundledPatches();
 await testFwCache();

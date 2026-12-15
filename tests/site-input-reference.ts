@@ -67,7 +67,7 @@ export const apps = [
   ["index", "home", ["walkthrough"]],
   ["mods", "mods", ["build_id", "decoder_changes", "manual_pdf", "mod_guides_data", "mod_previews", "supersession"]],
   ["simulator", "app", ["build_id", "controls_meta", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher",
-    "sfl_zip", "sim_helpers", "supersession", "walkthrough"]],
+    "sfl_zip", "sim_helpers", "supersession", "sweep_fixture", "sweep_preview", "walkthrough"]],
   ["flash", "flash_ui", ["build_id", "fram_backup", "fw_cache", "manual_pdf", "mod_guides_data", "mod_previews", "patcher", "radio_lock",
     "sfl_zip", "supersession", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
   ["decoder", "decoder", ["build_id", "decoder_changes", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "radio_lock",

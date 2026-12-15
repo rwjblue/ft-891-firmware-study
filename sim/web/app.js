@@ -6,6 +6,7 @@
  */
 
 import { appendSupersession } from "./supersession.js";
+import { SWEEP_TRACES, prepareSweep } from "./sweep_preview.js";
 import { FLASH_SIZE, inspectFirmwareImage, applyPatchJsonStack } from "./patcher.js";
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
@@ -84,6 +85,7 @@ const state = {
   prebuiltPanel: null,
   hasPatched: false,
   bootedPatchIds: new Set(),
+  sweep: null, // Active simulator-only trace, never part of the configured pack.
   viewMode: "patched", // "patched" | "both" | "stock"
   pendingAutoReboot: false,
   pendingDemo: null,
@@ -229,7 +231,9 @@ function updateSetupSummary() {
         : "Firmware: ready"
       : "Firmware: waiting";
   let packText;
-  if (state.prebuiltMain || state.prebuiltPanel) {
+  if (state.sweep) {
+    packText = `SWR replay: ${SWEEP_TRACES.get(state.sweep)}`;
+  } else if (state.prebuiltMain || state.prebuiltPanel) {
     packText = "Custom .bin/.SFL";
   } else {
     const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
@@ -248,6 +252,7 @@ function updateSetupSummary() {
   }
   const flasherLink = $("link-sim-to-flasher");
   if (flasherLink) {
+    flasherLink.classList.toggle("hidden", Boolean(state.sweep));
     const ordered = canonicalOrderPatchIds(Array.from(state.selectedPatchIds));
     flasherLink.href =
       ordered.length > 0
@@ -639,7 +644,7 @@ function renderMissions(justCompletedTitle = "") {
 }
 
 function recordUserInteraction(event) {
-  if (!state.running || state.booting || state.viewMode === "stock") return;
+  if (!state.running || state.booting || state.sweep || state.viewMode === "stock") return;
   const newly = matchMissionsForInteraction(event, state.selectedPatchIds, state.completedMissions);
   if (newly.length === 0) return;
   for (const id of newly) {
@@ -654,7 +659,7 @@ function recordUserInteraction(event) {
 
 function showInspector(controlId) {
   state.inspectedControlId = controlId;
-  const info = getControlInfo(controlId, state.selectedPatchIds);
+  const info = getControlInfo(controlId, state.sweep ? new Set(["key-bus"]) : state.selectedPatchIds);
   const nameEl = $("inspector-name");
   const keycapEl = $("inspector-keycap");
   const gestureEl = $("inspector-gesture");
@@ -671,11 +676,14 @@ function showInspector(controlId) {
   }
   gestureEl.textContent = info.gesture || "";
   stockEl.textContent = info.stock;
-  patchedEl.textContent = info.patched;
+  patchedEl.textContent = state.sweep && (info.id === "f" || info.id === "multi")
+    ? "Tap F through the grids to MODS. Press MULTI on SWEEP, then turn after the trace finishes. Tap F to return."
+    : info.patched;
 }
 
 function updateFaceplateLegends() {
-  const patchSet = state.viewMode === "stock" ? new Set() : state.selectedPatchIds;
+  const patchSet = state.viewMode === "stock" ? new Set()
+    : state.sweep ? new Set(["key-bus"]) : state.selectedPatchIds;
   for (const deck of document.querySelectorAll(".front-panel")) {
     const scope = deck.dataset.scope;
     const activePatches = scope === "0" ? new Set() : patchSet;
@@ -725,6 +733,13 @@ function syncQuickPackSelect() {
   stockOpt.textContent = "Stock Only (0 mods)";
   sel.appendChild(stockOpt);
 
+  const previews = document.createElement("optgroup");
+  previews.label = "SWR replay · simulator only (restarts from stock)";
+  for (const [id, name] of SWEEP_TRACES) {
+    previews.appendChild(new Option(`SWR: ${name}`, id));
+  }
+  sel.appendChild(previews);
+
   if (state.selectedPresetId === "custom" || state.extraPatchJsonFiles.length > 0 || state.prebuiltMain || state.prebuiltPanel) {
     const custOpt = document.createElement("option");
     custOpt.value = "custom";
@@ -734,6 +749,7 @@ function syncQuickPackSelect() {
   } else {
     sel.value = state.selectedPresetId;
   }
+  if (state.sweep) sel.value = state.sweep;
 }
 
 function renderPresetAndChecklist(noteMsg = "") {
@@ -1681,6 +1697,19 @@ async function stepBootAnimated(slots, totalMs = 6200) {
   }
 }
 
+function setSweepMode(sweep) {
+  state.sweep = sweep;
+  if (sweep) {
+    state.pendingDemo = null;
+    setViewMode("patched");
+  }
+  $("sweep-instructions").classList.toggle("hidden", !sweep);
+  $("guided-bar").classList.toggle("hidden", Boolean(sweep));
+  updateFaceplateLegends();
+  syncQuickPackSelect();
+  updateSetupSummary();
+}
+
 function loadSlotFlash(slot, mainBytes, panelBytes) {
   const w = state.wasm;
   w.wasm_init(slot);
@@ -1694,7 +1723,7 @@ function loadSlotFlash(slot, mainBytes, panelBytes) {
   clearSlotInputs(slot);
 }
 
-async function bootRadios() {
+async function bootRadios({ sweep = null } = {}) {
   if (state.booting || !state.wasm || !state.stockMain || !state.stockPanel) return;
 
   cancelPendingAutoDemo();
@@ -1718,7 +1747,11 @@ async function bootRadios() {
   let appliedPatches = [];
 
   try {
-    if (prebuiltMain || prebuiltPanel) {
+    if (sweep) {
+      await prepareSweep(patchedMain, patchedPanel, sweep);
+      patchedBadge = "SWR REPLAY · SIM";
+      hasPatched = true;
+    } else if (prebuiltMain || prebuiltPanel) {
       if (prebuiltMain) {
         if (prebuiltMain.length !== FLASH_SIZE) {
           throw new Error(`Pre-patched MAIN must decode to ${FLASH_SIZE} bytes`);
@@ -1767,8 +1800,9 @@ async function bootRadios() {
       setSetupOpen(true);
     }
     syncControlButtons();
+    syncQuickPackSelect();
     setGlobalStatus(
-      err instanceof PatchIntegrityError ? err.message :
+      sweep || err instanceof PatchIntegrityError ? err.message :
         `Patch load/apply error: ${err.message} (Tip: if offline, select "Simulator: bundled mods" below and start with the selected mods.)`,
       "err"
     );
@@ -1788,6 +1822,7 @@ async function bootRadios() {
   state.cwDot = false;
   state.cwDash = false;
   state.hasPatched = hasPatched;
+  setSweepMode(sweep);
   state.fc50Booted = Boolean($("chk-fc50")?.checked);
   $("badge-1").textContent = patchedBadge;
   applyMetersToActiveSlots();
@@ -1803,7 +1838,7 @@ async function bootRadios() {
   }
 
   state.booting = false;
-  state.bootedPatchIds = bootedMainPatchIds(prebuiltMain, appliedPatches);
+  state.bootedPatchIds = sweep ? new Set() : bootedMainPatchIds(prebuiltMain, appliedPatches);
   state.running = true;
   state.paused = false;
   state.lastFrameTs = performance.now();
@@ -1815,7 +1850,7 @@ async function bootRadios() {
   renderVisibleNow();
 
   setGlobalStatus(
-    state.hasPatched
+    sweep ? "Replay ready. Use F to open MODS → SWEEP. No installation or radio connection." : state.hasPatched
       ? "Running live in WebAssembly! Poke the controls, try Hold [F], or flip into Compare vs. Stock anytime."
       : "Running Stock firmware live — pick a Pack above to try community mods.",
     "ok"
@@ -1834,7 +1869,7 @@ async function bootRadios() {
     bootRadios();
     return;
   }
-  if (state.pendingDemo) {
+  if (state.pendingDemo && !sweep) {
     const demoToRun = state.pendingDemo;
     state.pendingDemo = null;
     state.pendingDemoTimer = setTimeout(() => {
@@ -2932,6 +2967,10 @@ async function init() {
   });
   $("select-quick-pack").addEventListener("change", (ev) => {
     const val = ev.target.value;
+    if (SWEEP_TRACES.has(val)) {
+      bootRadios({ sweep: val });
+      return;
+    }
     if (val === "custom") {
       setSetupOpen(true);
       return;
@@ -2988,6 +3027,7 @@ async function init() {
       state.slots[s].active = false;
     }
     state.completedMissions.clear();
+    setSweepMode(null);
     state.stockMain = null;
     state.stockPanel = null;
     state.stockMainIsVerified = false;
@@ -3054,9 +3094,9 @@ async function init() {
   });
 
   // Runtime toolbar & onboarding/setup boot recovery buttons
-  $("btn-boot").addEventListener("click", bootRadios);
-  $("btn-onboarding-boot")?.addEventListener("click", bootRadios);
-  $("btn-setup-boot")?.addEventListener("click", bootRadios);
+  $("btn-boot").addEventListener("click", () => bootRadios({ sweep: state.sweep }));
+  $("btn-onboarding-boot")?.addEventListener("click", () => bootRadios());
+  $("btn-setup-boot")?.addEventListener("click", () => bootRadios());
   $("btn-pause").addEventListener("click", () => {
     if (!state.running || state.booting) return;
     cancelPendingAutoDemo();
