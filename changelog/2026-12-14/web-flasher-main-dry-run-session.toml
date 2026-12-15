@@ -1,0 +1,8 @@
+audience = "operator"
+section = "Changed"
+summary = "Web Flasher now keeps an open MAIN dry-run session so you can uncheck Dry Run and flash directly without power-cycling, and limits Dry Run to MAIN only."
+mods = []
+links = [
+  "https://github.com/rwjblue/ft-891-firmware-study/issues/209",
+  "https://github.com/rwjblue/891flash/commit/b5eda5fdc936c93536bcb19adc9f81133ad2a7c2",
+]

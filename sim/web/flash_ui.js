@@ -27,7 +27,11 @@ import { appendSupersession } from "./supersession.js";
 import { renderFrontPanelSvg } from "./mod_previews.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 import { catReport, codeFromQuery, decoderHref } from "./version_report.js";
-import { UNCERTAIN_WRITE_STORAGE_KEY, withRadioLock as withWriteLock } from "./radio_lock.js";
+import {
+  UNCERTAIN_WRITE_STORAGE_KEY,
+  acquireRadioLock,
+  withRadioLock as withWriteLock,
+} from "./radio_lock.js";
 import {
   STOCK_FINGERPRINTS,
   automaticMainPatchUrl,
@@ -100,8 +104,28 @@ export function boardSetup(target, { activeOp, uncertain, returnFromMain } = {})
   };
 }
 
-export function setupCatState({ verified, skipCat = false, dryRun, blocked, returning }) {
-  const needsCat = !dryRun && !verified && !returning;
+export function supportsDryRun(target) {
+  return target === "main";
+}
+
+export const MAIN_SESSION_IDLE_MS = 5 * 60 * 1000;
+
+export function canReuseHeldSession(held, current, now = Date.now()) {
+  if (!held || !current) return false;
+  return held.target === "main" &&
+    current.target === "main" &&
+    Boolean(held.session?.active) &&
+    Boolean(current.port && current.port.connected !== false && held.port === current.port) &&
+    held.sha256 === (current.sha256 || "") &&
+    held.verifiedPort === Boolean(current.verifiedPort) &&
+    held.baud === current.baud &&
+    now < held.expiresAt;
+}
+
+export function setupCatState({ verified, skipCat = false, dryRun, target = "main", blocked, returning }) {
+  const allowDry = supportsDryRun(target);
+  const effectiveDry = allowDry && Boolean(dryRun);
+  const needsCat = !effectiveDry && !verified && !returning;
   return {
     showGuide: !blocked && (!needsCat || skipCat),
     showStatus: !blocked && !returning,
@@ -110,7 +134,9 @@ export function setupCatState({ verified, skipCat = false, dryRun, blocked, retu
       ? "CAT verified on this port. Keep this tab open and USB connected."
       : skipCat
         ? "CAT not verified — skipping the CAT check for this attempt."
-        : "CAT not verified yet — Connect & Verify in normal mode first (optional for Dry Run).",
+        : allowDry
+          ? "CAT not verified yet — Connect & Verify in normal mode first (optional for MAIN Dry Run)."
+          : "CAT not verified yet — Connect & Verify in normal mode before flashing.",
   };
 }
 
@@ -631,14 +657,21 @@ export function computeJourneyStages({
   return { stages, summary, allStockLoaded, allBoardsFlashed, firstPendingBoard };
 }
 
-export function dryRunContinuation(target) {
-  if (target === "panel") {
-    return "To flash PANEL next, start a fresh PANEL entry from power off (hold BAND + FAST + PWR/LOCK until the orange light appears), then uncheck Dry Run.";
+export function dryRunContinuation(target, { sessionActive = false, sessionReason = "" } = {}) {
+  if (!supportsDryRun(target)) return "";
+  if (sessionActive) {
+    return "MAIN is connected and ready in programming mode. Uncheck Dry Run and confirm below to flash directly without power-cycling, or click Disconnect if you’re finished.";
   }
-  if (target !== "main") {
-    return "To flash next, re-enter programming mode cleanly and uncheck Dry Run.";
-  }
-  return "To flash MAIN next: keep USB connected with PGM still LEFT, cycle your external power supply off and on again (don’t press PWR/LOCK), then uncheck Dry Run.";
+  const reasonNote = sessionReason === "expired"
+    ? "The open MAIN connection timed out. "
+    : sessionReason === "disconnect"
+      ? "USB disconnected and closed the MAIN connection. "
+      : sessionReason === "unexpected-input"
+        ? "Unexpected serial input closed the MAIN connection. "
+        : sessionReason === "user-disconnected"
+          ? "Disconnected from MAIN. "
+          : "";
+  return reasonNote + "To flash MAIN next: keep USB connected with PGM still LEFT, cycle your external power supply off and on again (don’t press PWR/LOCK), then uncheck Dry Run.";
 }
 
 /**
@@ -732,8 +765,11 @@ export function buildSafeFlashUi(logFn, progressFn, diagnosticsFn) {
 // Observe actual outgoing bytes, not error text or a report. The only safe
 // MCU prefix after sync is the inquiry sequence. Any other send permanently
 // retires the no-write classification, even if the send itself throws.
-function observeInitialSync(port, target, progress) {
-  let phase = target === "dsp" ? "dsp" : target === "main" || target === "panel" ? "probe" : "unknown";
+function observeInitialSync(port, target, progress, { resumedSession = false } = {}) {
+  const resumedMain = Boolean(resumedSession && target === "main");
+  let phase = resumedMain
+    ? "inquiries"
+    : target === "dsp" ? "dsp" : target === "main" || target === "panel" ? "probe" : "unknown";
   let attempts = 0;
   let failure = "";
   const expected = { probe: 0x00, confirm: 0x55, dsp: 0x07 };
@@ -780,14 +816,15 @@ function observeInitialSync(port, target, progress) {
       return reply;
     },
   };
-  return { transport, failure: err => !sent && target === "panel" ? "PANEL preflight stopped. " + (err?.message || "Check setup.")
+  return { transport, failure: err => !sent && (target === "panel" || resumedMain)
+    ? (resumedMain ? "Open MAIN session stopped before selection. " : "PANEL preflight stopped. ") + (err?.message || "Check setup.")
     : phase === "inquiries" && inquiry > 0
     ? "Bootloader inspection stopped before selection. " + (err?.message || "Check the reply and setup.")
     : failure };
 }
 
 export async function runGuardedFlash(port, record, writer, storage = null, progress = null) {
-  const sync = observeInitialSync(port, record.target, progress);
+  const sync = observeInitialSync(port, record.target, progress, { resumedSession: Boolean(record?.resumedSession) });
   if (readUncertainWrite(storage)) throw new Error("Unresolved write in another session.");
   if (!record.dryRun) {
     // A denied or malformed storage read is not evidence that the slot is empty.
@@ -870,8 +907,8 @@ export function panelMapSummary(report, passed) {
     "Stop here. Save diagnostics before leaving. Any later attempt requires a new page and fresh physical entry.";
 }
 
-export const PANEL_ENGINE_SHA256 = "7a3e526b5ba80501843b921a549fe421298425b977071a9a0114a79c9889038e";
-export const PANEL_TRANSPORT_SHA256 = "7a5d50236a3d35671b48c074073324a707bcfea0ddd53118f0b2b04db697f775";
+export const PANEL_ENGINE_SHA256 = "003911d6f32b95eb72a7fba9c79cb7ce8c333743373c5dee9cd85d93b71c09a2";
+export const PANEL_TRANSPORT_SHA256 = "bae0d6208e89d52342cd09937b29c32d2fb4b624905d8d87f7c21449fcae44d2";
 
 // All ordinary PANEL jobs have the same contract, including after a MAIN
 // update. Only the engine can recognize a qualified relay on this connection.
@@ -919,8 +956,9 @@ function requirePanelEngine(engine, { pageRef, moduleRef, meta }) {
 // A stale generic writer must never interpret a PANEL request. Also check
 // capability before starting another board in a plan that needs PANEL.
 export function selectFlashWriter(engine, { target, dryRun, requiredBoards }, assets) {
+  if (dryRun && !supportsDryRun(target)) throw new Error("Dry Run is supported for MAIN only.");
   if (target === "panel" || (!dryRun && requiredBoards.includes("panel"))) requirePanelEngine(engine, assets);
-  if (target === "panel") return dryRun ? engine.flashPanelChecksum : engine.flashPanelVerified;
+  if (target === "panel") return engine.flashPanelVerified;
   if (target === "main") return engine.flashFirmware;
   if (target === "dsp") return engine.flashDsp;
   throw new Error("Unknown target");
@@ -942,6 +980,7 @@ export function resolveFlashButtonState({
   serialBusy = false,
   hasUncertainWrite = false,
   returningToNormal = false,
+  heldSessionActive = false,
 }) {
   if (activeOp) {
     const activeLabel = String(activeOp.target || target || "main").toUpperCase();
@@ -974,10 +1013,18 @@ export function resolveFlashButtonState({
     return { disabled: true, isLiveWrite: false, label: "Board complete · select a board above", reason: "Select a board to see its entry steps first." };
   }
   if (dryRun) {
+    if (!supportsDryRun(target)) {
+      return {
+        disabled: true,
+        isLiveWrite: false,
+        label: `Dry Run unavailable (${boardLabel})`,
+        reason: "Dry Run is supported for MAIN only",
+      };
+    }
     return {
       disabled: !hasPort,
       isLiveWrite: false,
-      label: `Connect & Dry Run (${boardLabel})`,
+      label: heldSessionActive ? `Recheck Connection (${boardLabel})` : `Connect & Dry Run (${boardLabel})`,
       reason: hasPort ? "" : "Select a CAT serial port first",
     };
   }
@@ -993,7 +1040,7 @@ export function resolveFlashButtonState({
   return {
     disabled: !canLive,
     isLiveWrite: true,
-    label: `Erase & Flash ${boardLabel}`,
+    label: heldSessionActive && target === "main" ? `Erase & Flash ${boardLabel} (Open Session)` : `Erase & Flash ${boardLabel}`,
     reason: !hasPort
       ? "Select a CAT serial port first"
       : !hasPreparedBoard
@@ -1251,6 +1298,8 @@ function initFlashUi() {
     changelogIndex: null,
     vendorMeta: null,
     lastDiagnostics: null,
+    heldSession: null, // bounded live MAIN dry-run session + held radio lock
+    lastSessionClosedReason: "",
   };
 
   function decoderBlocked() {
@@ -1279,6 +1328,7 @@ function initFlashUi() {
         .then(([transportMod, flashMod]) => ({
           WebSerialTransport: transportMod.WebSerialTransport,
           flashFirmware: flashMod.flashFirmware,
+          openMainSession: flashMod.openMainSession,
           flashPanelChecksum: flashMod.flashPanelChecksum,
           flashPanelVerified: flashMod.flashPanelVerified,
           inspectPanelMap: flashMod.inspectPanelMap,
@@ -2226,6 +2276,7 @@ function initFlashUi() {
     state.writeIntent = null;
     state.prepared = null;
     state.preparedError = "";
+    if (state.heldSession) void releaseHeldSession("image-changed");
     updateActionControls();
     if (state.lastCompletedKind === "flashed") {
       state.lastCompletedKind = "";
@@ -2321,6 +2372,75 @@ function initFlashUi() {
     recomputePreparedImages();
   }
 
+  function heldSessionStatusLabel(reason) {
+    return reason === "expired" ? "timed out after 5 minutes"
+      : reason === "disconnect" ? "USB disconnected"
+      : reason === "unexpected-input" ? "unexpected serial input"
+      : reason === "user-disconnected" ? "disconnected"
+      : reason === "image-changed" ? "target image changed"
+      : reason === "target-changed" ? "board changed"
+      : reason === "port-changed" ? "serial port changed"
+      : reason === "cat-reset" || reason === "cat-verify" || reason === "fram-backup" ? "CAT / backup activity"
+      : reason || "closed";
+  }
+
+  async function releaseHeldSession(reason = "closed", { silent = false } = {}) {
+    const held = state.heldSession;
+    if (!held) return;
+    state.heldSession = null;
+    if (held.timerId) clearTimeout(held.timerId);
+    try { held.unsub?.(); } catch { /* ignore */ }
+    if (reason !== "completed" && reason !== "replaced") {
+      state.lastSessionClosedReason = reason;
+    }
+    try {
+      await held.session.close(reason);
+    } catch {
+      /* ignore */
+    } finally {
+      try { held.releaseLock?.(); } catch { /* ignore */ }
+    }
+    if (!silent) {
+      appendLog(`Closed open MAIN session (${heldSessionStatusLabel(reason)}).`, "dim");
+    }
+    updateActionControls();
+  }
+
+  function installHeldSession({ session, transport, port, sha256, verifiedPort, baud, releaseLock }) {
+    const openedAt = Date.now();
+    const expiresAt = openedAt + MAIN_SESSION_IDLE_MS;
+    const timerId = setTimeout(() => {
+      if (!state.activeOp && state.heldSession?.session === session) void releaseHeldSession("expired");
+    }, MAIN_SESSION_IDLE_MS);
+    const unsub = session.onInvalidate((reason) => {
+      if (state.heldSession?.session === session) void releaseHeldSession(reason || "closed");
+    });
+    state.lastSessionClosedReason = "";
+    state.heldSession = {
+      session,
+      transport,
+      target: "main",
+      port,
+      sha256: sha256 || "",
+      verifiedPort: Boolean(verifiedPort),
+      baud,
+      openedAt,
+      expiresAt,
+      timerId,
+      unsub,
+      releaseLock,
+    };
+  }
+
+  function refreshHeldSessionTimer(held) {
+    if (!held || state.heldSession !== held) return;
+    if (held.timerId) clearTimeout(held.timerId);
+    held.expiresAt = Date.now() + MAIN_SESSION_IDLE_MS;
+    held.timerId = setTimeout(() => {
+      if (!state.activeOp && state.heldSession === held) void releaseHeldSession("expired");
+    }, MAIN_SESSION_IDLE_MS);
+  }
+
   function writeTarget() {
     const image = state.prepared?.boards?.[state.target];
     return {
@@ -2332,7 +2452,8 @@ function initFlashUi() {
   // The controls and the click handler must apply exactly the same policy.
   function flashInputs() {
     const current = writeTarget();
-    const dryRun = $("chk-dry-run").checked;
+    const dryRun = supportsDryRun(current.target) && $("chk-dry-run").checked;
+    const heldSessionActive = canReuseHeldSession(state.heldSession, current);
     const hasUncertainWrite = Boolean(readUncertainWrite());
     if (dryRun || hasUncertainWrite || state.returningToNormal || !matchesWriteIntent(state.writeIntent, current)) {
       state.writeIntent = null;
@@ -2345,6 +2466,7 @@ function initFlashUi() {
       skipCat: Boolean(intent?.skipCat), liveConfirm: Boolean(intent?.confirmed),
       busy: state.busy, activeOp: state.activeOp, serialBusy: state.serialBusy,
       hasUncertainWrite, returningToNormal: state.returningToNormal,
+      heldSessionActive,
     };
   }
 
@@ -2352,14 +2474,15 @@ function initFlashUi() {
     const panelRelevant = state.target === "panel" || state.lastPlan?.requiredBoards.includes("panel");
     $("panel-verification")?.classList.toggle("hidden", !panelRelevant);
     const inputs = flashInputs();
-    const { dryRun, verifiedPort: verified, skipCat, hasPort, hasPreparedBoard, hasUncertainWrite } = inputs;
+    const { dryRun, verifiedPort: verified, skipCat, hasPort, hasPreparedBoard, hasUncertainWrite, heldSessionActive } = inputs;
+    const allowDry = supportsDryRun(state.target);
     const locked = Boolean(state.activeOp || state.mapStopped);
-    const canInspect = state.target === "panel" && dryRun && !state.bootAttempted && !state.returningToNormal;
+    const canInspect = state.target === "panel" && !state.bootAttempted && !state.returningToNormal;
     $("panel-map")?.classList.toggle("hidden", !canInspect);
     if ($("btn-panel-map")) $("btn-panel-map").disabled = !canInspect || locked || !hasPort ||
       state.busy || state.serialBusy || hasUncertainWrite || !navigator.locks;
 
-    const cat = setupCatState({ verified, skipCat, dryRun,
+    const cat = setupCatState({ verified, skipCat, dryRun, target: state.target,
       blocked: locked || hasUncertainWrite, returning: state.returningToNormal });
     $("setup-cat").classList.toggle("hidden", !cat.showStatus);
     $("setup-cat-state").textContent = cat.message;
@@ -2374,15 +2497,41 @@ function initFlashUi() {
     $("board-setup").classList.toggle("hidden", !cat.showGuide || (state.returningToNormal && state.target !== "main"));
     $("btn-run-flash").classList.toggle("hidden", state.returningToNormal);
     $("flash-safety").classList.toggle("hidden", state.returningToNormal);
-    const dryResult = cat.showGuide && state.lastCompletedKind === "dry-run" &&
-      state.lastCompletedBoard === state.target && resolveBoardRunStatus(
-        state.boardDryRunStatus[state.target], state.prepared?.boards?.[state.target]?.sha256
-      ) === "dry-run";
+    $("dry-run-control")?.classList.toggle("hidden", !allowDry);
+    $("dry-run-unavailable-note")?.classList.toggle("hidden", allowDry);
+    const dryResult = allowDry && !locked && !hasUncertainWrite && !state.returningToNormal && (
+      heldSessionActive || (
+        cat.showGuide && state.lastCompletedKind === "dry-run" &&
+        state.lastCompletedBoard === state.target && resolveBoardRunStatus(
+          state.boardDryRunStatus[state.target], state.prepared?.boards?.[state.target]?.sha256
+        ) === "dry-run"
+      )
+    );
     $("dry-next").classList.toggle("hidden", !dryResult);
-    $("dry-next-message").textContent = dryResult ? dryRunContinuation(state.target) : "";
+    if ($("dry-next-title")) {
+      $("dry-next-title").textContent = heldSessionActive
+        ? "Dry run passed — MAIN connection held open (no firmware written)."
+        : "Dry run passed (no firmware written).";
+    }
+    $("dry-next-message").textContent = dryResult
+      ? dryRunContinuation(state.target, {
+          sessionActive: heldSessionActive,
+          sessionReason: state.lastSessionClosedReason,
+        })
+      : "";
+    $("dry-focus-toggle")?.classList.toggle("hidden", !dryRun);
+    $("dry-disconnect")?.classList.toggle("hidden", !heldSessionActive);
+    $("dry-show-setup")?.classList.toggle("hidden", heldSessionActive);
     const showConfirmation = !dryRun && cat.showStatus && (verified || skipCat);
     $("live-write-danger").classList.toggle("hidden", !showConfirmation);
-    $("chk-dry-run").disabled = locked;
+    if ($("live-write-heading")) {
+      $("live-write-heading").textContent = heldSessionActive && state.target === "main"
+        ? "Open MAIN session ready — ready to erase and flash MAIN without power-cycling."
+        : allowDry
+          ? "Dry Run is OFF — ready to erase and flash the selected board."
+          : `Ready to erase and flash ${state.target.toUpperCase()}.`;
+    }
+    $("chk-dry-run").disabled = locked || !allowDry;
     $("chk-confirm-erase").checked = inputs.liveConfirm;
     $("chk-confirm-erase").disabled = state.serialBusy || !showConfirmation || !hasPreparedBoard;
     $("btn-diagnostics").disabled = Boolean(state.activeOp) || !state.lastDiagnostics;
@@ -2648,6 +2797,7 @@ function initFlashUi() {
   function resetCat(message = "Check the selected port and CAT rate before starting a backup.") {
     state.verifiedCat = null;
     state.writeIntent = null;
+    if (state.heldSession) void releaseHeldSession("cat-reset");
     $("btn-fram-verify").textContent = "Connect & Verify";
     $("cat-verification").textContent = message;
     updateActionControls();
@@ -2656,6 +2806,7 @@ function initFlashUi() {
 
   async function verifyBackupPort() {
     if (!hasWebSerial || state.activeOp || state.serialBusy) return;
+    await releaseHeldSession("cat-verify");
     state.serialBusy = true;
     const baud = Number($("fram-baud").value);
     resetCat("Select the Enhanced USB CAT port…");
@@ -2687,6 +2838,7 @@ function initFlashUi() {
 
   function setSelectedPort(nextPort) {
     if (nextPort !== state.port) {
+      if (state.heldSession) void releaseHeldSession("port-changed");
       state.port = nextPort;
       resetCat();
       state.selectedBackupId = "";
@@ -2726,6 +2878,7 @@ function initFlashUi() {
       return;
     }
     if (state.activeOp || state.serialBusy || !catVerified()) return;
+    await releaseHeldSession("fram-backup");
     const { port, baud } = state.verifiedCat;
     beginBackupCapture(state);
     $("fram-backup-list").classList.add("hidden");
@@ -2875,8 +3028,9 @@ function initFlashUi() {
   // Separate from executeFlash: no image, confirmation, completion badge or next board.
   async function executePanelMap() {
     const port = state.port;
-    if (!port || state.target !== "panel" || !$("chk-dry-run").checked || state.bootAttempted ||
+    if (!port || state.target !== "panel" || state.bootAttempted ||
         state.activeOp || state.busy || state.serialBusy || state.returningToNormal || readUncertainWrite()) return;
+    await releaseHeldSession("panel-map");
     state.bootAttempted = true;
     state.activeOp = Object.freeze({ target: "panel", dryRun: true, mapOnly: true });
     state.serialBusy = true;
@@ -2925,11 +3079,18 @@ function initFlashUi() {
     const inputs = flashInputs();
     if (resolveFlashButtonState(inputs).disabled) return;
     const { target, dryRun, verifiedPort, skipCat } = inputs;
+    if (dryRun && !supportsDryRun(target)) return;
+    const currentTarget = writeTarget();
     const intent = state.writeIntent;
     let readback = !dryRun && target === "main";
     const livePanel = target === "panel" && !dryRun;
     const board = state.prepared?.boards?.[target] || null;
     const requiredBoards = currentFlashingPlan().requiredBoards;
+
+    const reusableHeld = canReuseHeldSession(state.heldSession, currentTarget) ? state.heldSession : null;
+    if (!reusableHeld && state.heldSession) {
+      await releaseHeldSession("replaced", { silent: true });
+    }
 
     state.bootAttempted = true;
     // Snapshot immutable transfer payload AND port before any async work begins.
@@ -2967,12 +3128,17 @@ function initFlashUi() {
       appendLog(verifiedPort ? "Normal-mode CAT verified." : "Normal-mode CAT explicitly skipped for this attempt.");
     }
     let transport = null;
+    let heldLockRelease = null;
+    let claimedSession = null;
     try {
       const engine = await loadFlasherEngine();
       const writeBoard = selectFlashWriter(engine, { target, dryRun, requiredBoards }, engineAssets());
-      transport = new engine.WebSerialTransport(activeOp.port);
+      const useHeldRecheck = Boolean(reusableHeld && target === "main" && dryRun);
+      const useHeldContinue = Boolean(reusableHeld && target === "main" && !dryRun);
+      const useOpenMainSession = Boolean(!reusableHeld && target === "main" && dryRun && typeof engine.openMainSession === "function");
+
       appendLog(
-        `=== ${target.toUpperCase()} ${dryRun ? "DRY RUN" : "ERASE & FLASH"}${readback ? " + READBACK" : ""} ===`
+        `=== ${target.toUpperCase()} ${dryRun ? (useHeldRecheck ? "DRY RUN (RECHECK)" : "DRY RUN") : (useHeldContinue ? "ERASE & FLASH (OPEN SESSION)" : "ERASE & FLASH")}${readback ? " + READBACK" : ""} ===`
       );
       if (expected) {
         appendLog(`Expected digest: ${expected}`, "dim");
@@ -2990,49 +3156,142 @@ function initFlashUi() {
           catalogRef: FLASH_891_REF,
           engineSha256: /^[a-f0-9]{64}$/.test(digest) ? digest : undefined };
       });
-      const record = { target, dryRun, sha256: activeOp.sha256, startedAt: activeOp.startedAt, id: crypto.randomUUID() };
-      const writer = async connection => {
-        if (!dryRun) {
-          state.boardWriteStatus[target] = null;
-          state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
-          renderRadioSnapshotBar();
-        }
-        state.boardDryRunStatus[target] = null;
-        renderFlashingPlan();
-        const options = { target, firmware: boardSnapshot?.bytes, expected, dryRun, ui };
-        if (!livePanel) return writeBoard(connection, { ...options, readback });
-        const current = () => checkPanelSession(state, activeOp, record, readUncertainWrite());
-        const guarded = {
-          ...connection,
-          open(baud) { current(); return connection.open(baud); },
-          reopen(baud) { current(); return connection.reopen(baud); },
-          send(bytes) { current(); return connection.send(bytes); },
-        };
-        const panelOptions = panelWriteOptions(options);
-        const report = await writeBoard(guarded, panelOptions);
-        try {
-          readback = panelWriteResult(report, panelOptions.verification, boardSnapshot);
-          await transport.closeChecked();
-          transport = null;
-          current();
-        } catch (err) {
-          if (state.lastDiagnostics) Object.assign(state.lastDiagnostics, { outcome: "stopped", phase: "settlement" });
-          throw err;
-        }
+      const record = {
+        target,
+        dryRun,
+        resumedSession: useHeldRecheck || useHeldContinue,
+        sha256: activeOp.sha256,
+        startedAt: activeOp.startedAt,
+        id: crypto.randomUUID(),
       };
-      const run = () => {
+      const assertAuthorized = () => {
         // Recheck after both module loading and lock acquisition. An event
         // can invalidate the choice even if the same inputs are restored.
         const authorized = dryRun || (intent?.confirmed && intent === state.writeIntent &&
           matchesWriteIntent(intent, writeTarget()));
+        const currentDry = supportsDryRun(target) && $("chk-dry-run").checked;
         if (!authorized || state.port !== portSnapshot || portSnapshot.connected === false ||
-            $("chk-dry-run").checked !== dryRun || state.target !== target) {
+            currentDry !== dryRun || state.target !== target) {
           throw new Error("Port, CAT check or image changed. No commands sent.");
         }
         state.writeIntent = null;
-        return runGuardedFlash(transport, record, writer, null, progress);
       };
-      const syncFailure = await (dryRun && !navigator.locks ? run() : withWriteLock(run));
+
+      let syncFailure = "";
+      if (useHeldRecheck) {
+        // Suspend the idle timeout while the recheck is in flight; refresh it on success.
+        if (reusableHeld.timerId) {
+          clearTimeout(reusableHeld.timerId);
+          reusableHeld.timerId = null;
+        }
+        assertAuthorized();
+        syncFailure = await runGuardedFlash(reusableHeld.transport, record, async connection => {
+          state.boardDryRunStatus[target] = null;
+          renderFlashingPlan();
+          await reusableHeld.session.recheck({
+            target: "main",
+            firmware: boardSnapshot?.bytes,
+            expected,
+            ui,
+            wrapTransport: () => connection,
+          });
+        }, null, progress);
+        if (syncFailure || !reusableHeld.session.active) {
+          await releaseHeldSession("recheck-failed", { silent: true });
+        } else {
+          refreshHeldSessionTimer(reusableHeld);
+        }
+      } else if (useHeldContinue) {
+        // Claim ownership of the held session and its radio lock before starting.
+        state.heldSession = null;
+        if (reusableHeld.timerId) clearTimeout(reusableHeld.timerId);
+        try { reusableHeld.unsub?.(); } catch { /* ignore */ }
+        claimedSession = reusableHeld.session;
+        heldLockRelease = reusableHeld.releaseLock;
+        assertAuthorized();
+        syncFailure = await runGuardedFlash(reusableHeld.transport, record, async connection => {
+          state.boardWriteStatus[target] = null;
+          state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
+          renderRadioSnapshotBar();
+          state.boardDryRunStatus[target] = null;
+          renderFlashingPlan();
+          await claimedSession.continueWrite({
+            target: "main",
+            firmware: boardSnapshot?.bytes,
+            expected,
+            readback: true,
+            ui,
+            wrapTransport: () => connection,
+          });
+        }, null, progress);
+      } else if (useOpenMainSession) {
+        heldLockRelease = navigator.locks ? await acquireRadioLock() : () => {};
+        assertAuthorized();
+        transport = new engine.WebSerialTransport(activeOp.port);
+        let openedSession = null;
+        syncFailure = await runGuardedFlash(transport, record, async connection => {
+          state.boardDryRunStatus[target] = null;
+          renderFlashingPlan();
+          openedSession = await engine.openMainSession(transport, {
+            target: "main",
+            firmware: boardSnapshot?.bytes,
+            expected,
+            dryRun: true,
+            ui,
+            wrapTransport: () => connection,
+          });
+        }, null, progress);
+        if (!syncFailure && openedSession?.active) {
+          installHeldSession({
+            session: openedSession,
+            transport,
+            port: portSnapshot,
+            sha256: activeOp.sha256,
+            verifiedPort,
+            baud: currentTarget.baud,
+            releaseLock: heldLockRelease,
+          });
+          transport = null;
+          heldLockRelease = null;
+        }
+      } else {
+        transport = new engine.WebSerialTransport(activeOp.port);
+        const writer = async connection => {
+          if (!dryRun) {
+            state.boardWriteStatus[target] = null;
+            state.radioVersions = invalidateRadioVersionsForBoard(state.radioVersions, target);
+            renderRadioSnapshotBar();
+          }
+          state.boardDryRunStatus[target] = null;
+          renderFlashingPlan();
+          const options = { target, firmware: boardSnapshot?.bytes, expected, dryRun, ui };
+          if (!livePanel) return writeBoard(connection, { ...options, readback });
+          const current = () => checkPanelSession(state, activeOp, record, readUncertainWrite());
+          const guarded = {
+            ...connection,
+            open(baud) { current(); return connection.open(baud); },
+            reopen(baud) { current(); return connection.reopen(baud); },
+            send(bytes) { current(); return connection.send(bytes); },
+          };
+          const panelOptions = panelWriteOptions(options);
+          const report = await writeBoard(guarded, panelOptions);
+          try {
+            readback = panelWriteResult(report, panelOptions.verification, boardSnapshot);
+            await transport.closeChecked();
+            transport = null;
+            current();
+          } catch (err) {
+            if (state.lastDiagnostics) Object.assign(state.lastDiagnostics, { outcome: "stopped", phase: "settlement" });
+            throw err;
+          }
+        };
+        const run = () => {
+          assertAuthorized();
+          return runGuardedFlash(transport, record, writer, null, progress);
+        };
+        syncFailure = await (dryRun && !navigator.locks ? run() : withWriteLock(run));
+      }
+
       if (syncFailure) {
         $("chk-dry-run").checked = true;
         state.failedSyncTarget = state.lastDiagnostics?.phase === "relay-policy" ? "" : target;
@@ -3059,23 +3318,35 @@ function initFlashUi() {
       }
       state.lastCompletedBoard = target;
       state.lastCompletedKind = dryRun ? "dry-run" : "flashed";
-      setProgress(dryRun ? 0 : 1, dryRun ? "Dry run passed · no write" :
-        target === "panel" ? (readback ? "PANEL checksum and readback matched" : "PANEL programmed · checksum matched") : "Complete");
+      setProgress(dryRun ? 0 : 1, dryRun
+        ? (state.heldSession ? "Dry run passed · connection held open" : "Dry run passed · no write")
+        : target === "panel" ? (readback ? "PANEL checksum and readback matched" : "PANEL programmed · checksum matched") : "Complete");
       if (livePanel) appendLog(readback ? "PANEL map, checksum and all 393,216 bytes matched."
         : "PANEL checksum matched. No erase map or byte readback.", "ok");
-      appendLog(dryRun ? "DRY RUN HANDSHAKE PASSED (no firmware written)." : "DONE.", "ok");
+      appendLog(dryRun
+        ? (state.heldSession ? "DRY RUN HANDSHAKE PASSED — MAIN connection held open (no firmware written)." : "DRY RUN HANDSHAKE PASSED (no firmware written).")
+        : "DONE.", "ok");
     } catch (err) {
+      if (state.heldSession && target === "main" && dryRun) {
+        await releaseHeldSession("recheck-failed", { silent: true });
+      }
       $("chk-dry-run").checked = true;
       const uncertain = Boolean(readUncertainWrite());
       setProgress(0, uncertain ? "Stopped · write uncertain" : "Connection failed");
       appendLog(`ERROR — ${err.message || err}`, "err");
     } finally {
+      if (claimedSession) {
+        try { await claimedSession.close("completed"); } catch { /* ignore */ }
+      }
       if (transport) {
         try {
           await transport.close();
         } catch {
           /* ignore */
         }
+      }
+      if (heldLockRelease) {
+        try { heldLockRelease(); } catch { /* ignore */ }
       }
       state.writeIntent = null;
       state.activeOp = null;
@@ -3089,6 +3360,9 @@ function initFlashUi() {
       } else if (state.failedSyncTarget) {
         $("sync-failure").focus({ preventScroll: true });
         $("sync-failure").scrollIntoView({ block: "start" });
+      } else if (!$("dry-next").classList.contains("hidden") && dryRun) {
+        $("dry-next").focus({ preventScroll: true });
+        $("dry-next").scrollIntoView({ block: "center", behavior: "smooth" });
       }
     }
   }
@@ -3120,12 +3394,15 @@ function initFlashUi() {
   }
   $("fram-baud").addEventListener("change", () => resetCat());
   globalThis.addEventListener?.("pagehide", () => {
-    // Cancel a pending dispatch, never interrupt an already running writer.
+    // Cancel a pending dispatch and close any idle MAIN dry-run session,
+    // never interrupting an already running writer.
     state.writeIntent = null;
+    if (!state.activeOp && state.heldSession) void releaseHeldSession("pagehide", { silent: true });
   });
   globalThis.addEventListener?.("pageshow", (event) => {
     // Back/forward cache can revive the entire document, including JS state.
     if (!event.persisted || state.activeOp) return;
+    if (state.heldSession) void releaseHeldSession("pageshow", { silent: true });
     $("chk-dry-run").checked = true;
     setSelectedPort(null);
     renderUncertainWriteBanner();
@@ -3134,6 +3411,7 @@ function initFlashUi() {
   globalThis.addEventListener?.("storage", (event) => {
     if (event.key !== UNCERTAIN_WRITE_STORAGE_KEY && event.key !== null) return;
     state.writeIntent = null;
+    if (!state.activeOp && state.heldSession) void releaseHeldSession("storage-lock", { silent: true });
     renderUncertainWriteBanner();
     renderFlashingPlan();
   });
@@ -3261,6 +3539,7 @@ function initFlashUi() {
   for (const t of ["main", "panel", "dsp"]) {
     const selectTarget = () => {
       if (state.activeOp) return;
+      if (state.target !== t && state.heldSession) void releaseHeldSession("target-changed");
       state.writeIntent = null;
       if (state.lastCompletedBoard === t && state.lastCompletedKind === "flashed") {
         // Explicitly reselecting a completed board restores its entry steps.
@@ -3279,6 +3558,7 @@ function initFlashUi() {
     const result = flashResult(state, currentFlashingPlan().requiredBoards, readUncertainWrite());
     if (!result || result.next !== next) return;
     if (BOARD_ORDER.includes(next)) {
+      if (state.heldSession) void releaseHeldSession("target-changed");
       state.writeIntent = null;
       $("chk-dry-run").checked = true;
       state.target = next;
@@ -3481,6 +3761,10 @@ function initFlashUi() {
     guide.scrollIntoView({ block: "start", behavior: "instant" });
   }
   $("dry-show-setup").addEventListener("click", showSetup);
+  $("dry-disconnect")?.addEventListener("click", () => {
+    if (state.activeOp || !state.heldSession) return;
+    void releaseHeldSession("user-disconnected");
+  });
   $("dry-focus-toggle").addEventListener("click", () => {
     if (state.activeOp || readUncertainWrite()) return;
     const toggle = $("chk-dry-run");
