@@ -201,3 +201,10 @@ route = "check"
 # Four .cinit payloads (40 bytes), 200 lookup bytes, then 62 blocks.
 bytes = 136565
 counts = { syntheticBlocks = 0, stockBlocks = 62 }
+
+[erases]
+group = "tx"
+route = "check"
+# Two seeds, each with 1,280 erase steps and 64 start and drain records.
+bytes = 201048
+counts = { records = 2688 }

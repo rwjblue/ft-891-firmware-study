@@ -28,9 +28,11 @@ import { checkTxFmSubtone } from "./tx-fm-subtone.ts";
 import { checkTxFm } from "./tx-fm.ts";
 import { checkTxSsb } from "./tx-ssb.ts";
 import { checkUartStartup } from "./uart-startup.ts";
+import { checkErase } from "./voice-erase.ts";
 
 export const registrations: CheckerRegistrations = [
   ["codec", checkCodec],
+  ["erases", checkErase],
   ["gain-math", checkGainMath],
   ["istp-vectors", checkIstpVectors],
   ["mcasp", checkMcasp],

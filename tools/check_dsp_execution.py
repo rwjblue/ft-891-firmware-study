@@ -525,7 +525,6 @@ GROUP_OUTPUTS = {
         "tx-input",
         "audio-out",
         "voice",
-        "erases",
         "recordings",
         "playback",
         "tx-voice",
@@ -642,6 +641,27 @@ def check_tx_fm_subtone_tables(report, decoded, tables):
         raise ValueError("TX FM subtone tables do not match the decoded image")
 
 
+def print_qualification_table_fingerprints(tables, selected):
+    """Emit only the .cinit digests needed to qualify the standalone TS checkers."""
+    evidence = []
+    for group, source, address, size in (
+        ("core", "ramps", 0x11831AA0, 396),
+        ("tx", "tx-processor", 0x11832BA8, 202),
+        ("tx", "tx-eq", 0x118327D0, 324),
+    ):
+        if group not in selected:
+            continue
+        payload = tables.get(address, b"")
+        if len(payload) != size:
+            raise ValueError(f"missing or malformed {source} .cinit table")
+        evidence.append(
+            f"DSP 02-05 .cinit {source} {address:#010x} ({size} bytes) "
+            f"SHA-256: {hashlib.sha256(payload).hexdigest()}"
+        )
+    for line in evidence:
+        print(line)
+
+
 def parse_jobs(raw):
     """Parse ``--jobs`` (positive integer or ``auto``; default 1)."""
     if raw is None:
@@ -750,6 +770,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         rx_if_stages = work / "rx-if-stages"
         rx_if_cw_data = work / "rx-if-cw-data"
         rx_resets = work / "rx-resets"
+        # Both validators use the catalog's bounded read; Java still writes args[26].
         erases = work / "erases"
         recordings = work / "recordings"
         playback = work / "playback"
@@ -938,7 +959,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 rx_if_stages,
                 rx_if_cw_data,
                 rx_resets,
-                erases,
                 recordings,
                 playback,
                 notches,
@@ -1035,7 +1055,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_tx_inputs(tx_input.read_bytes(), curve)
             check_audio_out(audio_out.read_bytes())
             check_voice(voice.read_bytes())
-            check_erase(erases.read_bytes())
             check_recordings(recordings.read_bytes())
             check_tx_voice(tx_voice.read_bytes())
             check_tx_processor(tx_processor.read_bytes(), tables)
@@ -1050,6 +1069,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             source, size, _ = report.expected
             if report.route == "check":
                 reports[source] = read_catalog_report(work / source, size)
+        if "erases" in reports:
+            check_erase(reports["erases"])
         if "tx-ssb" in reports:
             check_tx_ssb_coefficients(reports["tx-ssb"], tables)
         if "tx-fm-subtone" in reports:
@@ -1058,6 +1079,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         # disappear silently: the transport requires identical name inventories.
         if catalog or reports:
             check_reports([report.expected for report in catalog], reports)
+        print_qualification_table_fingerprints(tables, selected)
         if check_ts_shadow and "tx" in selected:
             print(
                 "DSP gain-math shadow: same report passed legacy Python and restricted TypeScript"
