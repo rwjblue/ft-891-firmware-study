@@ -1959,6 +1959,59 @@ filter samples, or run the full DNF block. The result is bounded `cpu`
 evidence for the command update, not hardware behavior or a notch
 response measurement.
 
+### Executing the automatic notch runner with prepared filter returns
+
+The [RX stock report](../data/dsp-reports.toml) enters DSP 02-05 at
+`0x118072c0` with 48 finite synthetic words at incoming A4. The static
+AF-chain call at `0x1180928c` does not run. The runner calls the stock
+command updater before checking its frame counter. A zero-command miss
+clears the cache but leaves the preexisting counter and flag for the
+runner to use. The tested nonzero miss resets those fields and takes the
+counter-zero arm on the same call.
+
+| Counter after update | Checked transition before the sample path |
+| --- | --- |
+| 0 | Call the stock adaptation reset at `0x11806b74`, then set the counter to 1. This helper is a reset, not the per-sample adaptation. |
+| 1 | The stock table points at `0x118073ac`. That arm did not execute. |
+| 2 | Add binary32 0.0008 to the step word. The tested sum below one leaves the counter at 2; the sum above one sets it to 3 and writes opposite gain increments. Flipping the flag swaps the signs of those increments. |
+| 3 | Compare gain at bank offset `+0xe14` with one, in bank 1 for flag zero or bank 0 for flag one. The tested gain below one holds 3; a gain of one sets the counter to 1. |
+| Above 3 | Skip the table and write zero to the counter, without an adaptation reset on that call. |
+
+Both bypass and enabled trials reach the common sample path. The runner
+clips input to the interval from binary32 −0.9 to +0.9, then selects the
+leakage word based on whether it clipped any word. Each input word is
+clipped, doubled and followed by a zero in the 96-word work block.
+Six linked stock biquads alternate between two stack buffers. They use
+synthetic coefficients, not the radio's table. A linked stock `memcpy`
+saves the result in a third buffer;
+the runner also writes the result to the 2,048-word ring and advances its
+index by 96 modulo 2,048, including tested wraps.
+
+Both bypass and enabled trials request two `dsp_auto_notch_filter`
+calls. Relative to the runner's local stack pointer, their arguments are:
+
+| Call site | A4: bank | B4: source | A6: destination |
+| --- | --- | --- | --- |
+| `0x118076f0` | `0x11822000` | `+0x008` | `+0x188` |
+| `0x11807704` | `0x11822e1c` | `+0x308` | `+0x488` |
+
+The filter bodies do **not** execute in these trials. The probe records
+their arguments and input digests, supplies two different blocks, and
+lets the caller continue through prepared returns. A zero cached
+halfword bypasses the final mix (any input clipping has already happened).
+A nonzero halfword, including `0x0100`, replaces all 48 input words with
+the sum of the even elements of the two filter outputs.
+
+The [TypeScript checker](../tools/dsp/rx-auto-notch-run.ts) checks eight
+guarded calls, including two bypasses, two linked resets and 48 linked
+biquads. The packet schedule specializes the indirect counter branch;
+at issue the probe checks that the original branch using live B1 selects
+that target. The graph-only restore placeholder is not issued; the stock
+restore runs separately. This is
+bounded `cpu` evidence for the runner with prepared filter outputs, not
+for the adaptive math, the complete AF chain, interrupt or timing
+behavior, or a physical notch response.
+
 ### Executing the RX mode change
 
 The [packet probe](#executing-the-command-table-initializer) executes the
@@ -1998,7 +2051,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      1. **[CW zero-beat FFT](#executing-cw-zero-beat)** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`): CW-L (`2`) and CW-U (`7`) routing is static evidence. The isolated checks follow the pitch cache and busy flag through collection and the signed `0xa2` status write.
      2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The tap checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called. [Separate detector trials](#executing-ctcss-initialization-and-detection) check the FFT calls and status slot `0x23`.
      3. **[AM/FM AF manual notch](#executing-prepared-af-manual-notch-samples)** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): the mode window calls it in AM (`5`) and FM (`6`); the prepared runner checks `dsp_reg_manual_notch` (`0x3b`) and applies eligible banks in place.
-     4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, [command update](#executing-the-automatic-notch-command-update) `0x11806ccc`, [adaptation reset](#executing-the-automatic-notch-adaptation-reset) `dsp_auto_notch_adapt` `0x11806b74`, [sample filter](#executing-the-automatic-notch-sample-filter) `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
+     4. **[Auto Notch / DNF](#executing-the-automatic-notch-runner-with-prepared-filter-returns)** (`dsp_auto_notch_run` `0x118072c0`, [command update](#executing-the-automatic-notch-command-update) `0x11806ccc`, [adaptation reset](#executing-the-automatic-notch-adaptation-reset) `dsp_auto_notch_adapt` `0x11806b74`, [sample filter](#executing-the-automatic-notch-sample-filter) `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
      6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).

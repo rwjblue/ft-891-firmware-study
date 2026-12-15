@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check how the stock DSP 02-05 automatic notch runner updates state, stages samples and selects output, with linked prefilter calls and prepared adaptive-filter returns."

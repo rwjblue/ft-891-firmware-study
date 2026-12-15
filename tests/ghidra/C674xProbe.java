@@ -180,6 +180,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[29]).resolveSibling("rx-manual-notch"), rxManualNotch(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[29]).resolveSibling("rx-auto-notch-run"), rxAutoNotchRun(restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var frameTask = compileFrameTask();
             Files.write(Path.of(args[29]).resolveSibling("rx-af-manual-notch"), rxAfManualNotch(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
@@ -7287,6 +7289,277 @@ public class C674xProbe extends GhidraScript {
             out.writeBytes(sha.digest());
         }
         return out.toByteArray();
+    }
+
+    private static final int DNF_RUN = 0x118072c0, DNF_SWITCH = 0x118072f4, DNF_UPDATE_RETURN = 0x118072d0;
+    private static final int DNF_FILTER = 0x11806f20;
+    private static final int DNF_TABLE = 0x1181ec34;
+    private static final int DNF_COUNTER = 0x11835e74, DNF_FLAG = DNF_COUNTER + 2, DNF_STEP = DNF_COUNTER + 4;
+    private static final int DNF_LEAK = DNF_COUNTER - 4, DNF_INDEX = DNF_COUNTER + 8;
+    private static final int DNF_BANK_BYTES = 0xe1c, DNF_HEAD = 0x11823c38, DNF_RING = 0x11823c78;
+    private static final int DNF_B = 0x11833030, DNF_A = 0x11833078;
+    private static final int DNF_STACK = SP - 56 - 0x608, DNF_INPUT = 0x118264a0;
+    private static final int DNF_FILTER_BYTES = 96 * 4;
+
+    private record DnfRun(C6000PipelineCompiler.Result schedule, PcodeOp[] branch, int target) {}
+
+    private DnfRun compileDnfRun(int target) throws Exception {
+        var body = new AddressSet(toAddr(DNF_RUN), toAddr(0x1180779f));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(DNF_ADAPT), toAddr(DNF_UPDATE_END - 1)); // Reset and update are separate linked leaves.
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        body.add(toAddr(MEMCPY), toAddr(0x11816cb7));
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        var jump = toAddr(DNF_SWITCH);
+        var memory = currentProgram.getMemory();
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var original = decoder.disassemble(jump);
+        int switchWord = memory.getInt(jump);
+        if (original.getLength() != 4 || (switchWord & 1) != 0 || !original.toString().equals("BNOP.S2 B1,0x5")) {
+            throw new IllegalStateException("Unexpected DNF counter branch");
+        }
+        var branch = original.getPcode();
+        var saved = new java.util.HashMap<Address, Integer>();
+        try {
+            // Specialize only the indirect edge for scheduling. Check the original
+            // branch against live B1 at issue, then observe the chosen landing.
+            int displacement = (target - (DNF_SWITCH & ~31)) / 4;
+            saved.put(jump, switchWord);
+            memory.setInt(jump, (displacement << 16) | (5 << 13) | 0x122);
+            var specialized = decoder.disassemble(jump);
+            if (!specialized.getMnemonicString().equals("BNOP.S2") || !toAddr(target).equals(specialized.getAddress(0)) ||
+                    specialized.getScalar(1).getUnsignedValue() != 5 || specialized.getLength() != original.getLength()) {
+                throw new IllegalStateException("Bad DNF counter branch specialization at " + specialized);
+            }
+            for (int callee : new int[]{DNF_FILTER, RESTORE}) {
+                var at = toAddr(callee);
+                var header = at.add(28);
+                saved.put(at, memory.getInt(at));
+                saved.put(header, memory.getInt(header));
+                memory.setInt(header, 0);
+                // Execute the stock restore separately. Each filter gets supplied
+                // output and a B3 return with no bank or scratch-register effects.
+                memory.setInt(at, callee == RESTORE ? (5 << 13) | 0x120 :
+                    (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+                body.add(at, at.add(3));
+            }
+            C6000PacketContext.prime(currentProgram, body, monitor);
+            var functions = currentProgram.getFunctionManager();
+            var owner = functions.createFunction("probe_dnf_run", toAddr(DNF_RUN), body, SourceType.USER_DEFINED);
+            try {
+                // Other counter arms are outside the specialized graph; stock
+                // callees that do run must stay inside this bounded body.
+                var run = new C6000PipelineCompiler(currentProgram, owner, Set.of()).compile(monitor);
+                var decoded = new AddressSet(body);
+                decoded.add(toAddr(0x118077a0), toAddr(0x118077ab)); // Epilogue lookahead, not executed.
+                if (!decoded.contains(run.covered())) {
+                    throw new IllegalStateException("Unexpected DNF runner scope: " + run.covered().subtract(decoded));
+                }
+                return new DnfRun(run, branch, target);
+            } finally {
+                functions.removeFunction(toAddr(DNF_RUN));
+            }
+        } finally {
+            for (var word : saved.entrySet()) memory.setInt(word.getKey(), word.getValue());
+        }
+    }
+
+    private record DnfCase(int command, int cache, int counter, int flag, float step,
+            float gain0, float gain1, int index, boolean clipped) {}
+
+    private byte[] rxAutoNotchRun(C6000PipelineCompiler.Result restore) throws Exception {
+        var reset = compileDnfRun(0x118074d4);
+        var ramp = compileDnfRun(0x11807344);
+        var gain = compileDnfRun(0x118072f8);
+        var out = new ByteArrayOutputStream();
+        var cases = List.of(
+            new DnfCase(0, 1, 4, 1, .25f, .25f, .75f, 2047, false),
+            new DnfCase(0, 0, 2, 0, .25f, .25f, .75f, 17, true),
+            new DnfCase(1, 0, 3, 1, .25f, .25f, .75f, 2000, false),
+            new DnfCase(0x100, 0x100, 3, 0, .25f, 1f, .75f, 0, false),
+            new DnfCase(0x100, 0x100, 3, 1, .25f, 1f, .75f, 111, true),
+            new DnfCase(1, 1, 2, 0, 1f, .25f, .75f, 2046, false),
+            new DnfCase(1, 1, 2, 1, 1f, .25f, .75f, 952, false),
+            new DnfCase(1, 1, 0, 1, .5f, .25f, .75f, 1960, false));
+        for (int i = 0; i < cases.size(); i++) {
+            var controls = cases.get(i);
+            var run = controls.counter() == 2 ? ramp : controls.counter() == 3 && controls.command() == controls.cache() ? gain : reset;
+            new DnfTrial(i, controls, out, new AddressSet()).block(run, restore);
+        }
+        return out.toByteArray();
+    }
+
+    private class DnfTrial extends PcodeExecutor<byte[]> {
+        final BytesPcodeExecutorState ram;
+        final AddressSet writes;
+        final ByteArrayOutputStream out;
+        final MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        final int input, guard;
+
+        DnfTrial(int trial, DnfCase controls, ByteArrayOutputStream out, AddressSet writes) throws Exception {
+            this(trial, controls, out, writes, initialState((trial & 1) == 0 ? 0 : 0x5a5a5a5a, writes));
+        }
+
+        private DnfTrial(int trial, DnfCase c, ByteArrayOutputStream out, AddressSet writes,
+                BytesPcodeExecutorState ram) throws Exception {
+            super(ram, Reason.EXECUTE_READ);
+            this.ram = ram;
+            this.out = out;
+            this.writes = writes;
+            input = DNF_INPUT + (trial & 1) * 0x600;
+            guard = (trial & 1) == 0 ? 0x53535353 : 0x27272727;
+            initAudioFloat(ram);
+            fill(input - 8, 208, guard);
+            fill(DNF - 8, DNF_RING + 8192 + 8 - (DNF - 8), guard);
+            fill(DNF_COMMAND - 4, 12, guard);
+            fill(DNF_LEAK - 4, 24, guard);
+            fill(DNF_B - 4, 128, guard);
+            fill(DNF_HEAD, 64, c.counter() == 0 || (c.command() != 0 && c.command() != c.cache()) ? guard : 0);
+            fill(DNF_B, 120, 0);
+            for (int i = 0; i < 6; i++) put(DNF_B + 12 * i, (i & 1) == 0 ? .5f : .25f);
+            for (int i = 0; i < 48; i++) {
+                float x = ((11 * i + trial) & 15) / 32f;
+                if (c.clipped() && (i & 7) == 3) x = trial == 1 ? -1.25f : -0.25f;
+                if (c.clipped() && (i & 7) == 6) x = 1.25f;
+                put(input + 4 * i, x);
+            }
+            ram.setShort(toAddr(DNF_COMMAND), (short)c.command());
+            ram.setShort(toAddr(DNF_COMPARE), (short)c.cache());
+            ram.setShort(toAddr(DNF_COUNTER), (short)c.counter());
+            ram.setShort(toAddr(DNF_FLAG), (short)c.flag());
+            put(DNF_STEP, c.step());
+            put(DNF + 0xe14, c.gain0());
+            put(DNF + DNF_BANK_BYTES + 0xe14, c.gain1());
+            ram.setInt(toAddr(DNF_INDEX), c.index());
+            for (int i = 0; i < 4; i++) {
+                var slot = toAddr(DNF_TABLE + 4 * i);
+                int value = currentProgram.getMemory().getInt(slot);
+                if (value != new int[]{0x118074d4, 0x118073ac, 0x11807344, 0x118072f8}[i]) {
+                    throw new IllegalStateException("Unexpected DNF counter table");
+                }
+                ram.setInt(slot, value);
+            }
+            ram.setInt(reg("A4"), input);
+            writes.clear();
+        }
+
+        void fill(int at, int bytes, int word) {
+            for (int p = at; p < at + bytes; p += 4) ram.setInt(toAddr(p), word);
+        }
+        void put(int at, float value) { ram.setInt(toAddr(at), Float.floatToRawIntBits(value)); }
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+        int get(String name) { return ram.inspectInt(reg(name)); }
+        int half(int at) { return Short.toUnsignedInt(ram.inspectShort(toAddr(at))); }
+        int data(int at) { return ram.inspectInt(toAddr(at)); }
+        void words(int... words) {
+            for (int word : words) for (int i = 0; i < 4; i++) out.write(word >>> (8 * i));
+        }
+        void snapshot(int at, int size) { sha.update(ram.inspectConcrete(toAddr(at), size)); }
+        void digest() { out.writeBytes(sha.digest()); }
+
+        void block(DnfRun run, C6000PipelineCompiler.Result restore) throws Exception {
+            var schedule = run.schedule();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var symbols = library.getSymbols(getLanguage());
+            var frame = begin(Arrays.asList(schedule.code()), symbols);
+            int switchCycles = 0, target = 0, sections = 0, filters = 0, copies = 0, resetDelay = 0;
+            boolean updaterEntered = false, updaterReturned = false, resetEntered = false;
+            int a13 = get("A13"), b10 = get("B10"), b14 = get("B14");
+            words(DNF_RUN, get("A4"), get("B3"), get("B15"));
+            for (int i = 0; !frame.isFinished() && i < 4_000_000; i++) {
+                int pc = schedule.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == SAVE) {
+                    words(pc, get("A3"), get("B3"), get("B15"));
+                } else if (pc == DNF_UPDATE) {
+                    // The adjacent reset's final branch has five delay cycles
+                    // labeled with the updater's entry PC; none issues it.
+                    if (!updaterEntered) {
+                        updaterEntered = true;
+                        words(pc, get("B3"), get("B15"));
+                    } else if (!resetEntered || ++resetDelay > 5) {
+                        throw new IllegalStateException("Repeated DNF updater");
+                    }
+                } else if (pc == DNF_ADAPT) {
+                    if (target != 0x118074d4 || resetEntered) throw new IllegalStateException("Unexpected DNF reset");
+                    resetEntered = true;
+                    words(pc, get("B3"), get("B15"));
+                } else if (pc == DNF_UPDATE_RETURN && updaterEntered && !updaterReturned) {
+                    // The CALLP delay cycles have this PC too, before entry.
+                    updaterReturned = true;
+                    words(pc, half(DNF_COMPARE), half(DNF_COUNTER), half(DNF_FLAG), data(DNF_STEP));
+                } else if (pc == DNF_SWITCH && ++switchCycles == 6) {
+                    var transfer = begin(Arrays.asList(run.branch()), symbols);
+                    for (int j = 0; !transfer.isFinished() && j < 10; j++) step(transfer, library);
+                    target = ram.inspectInt(getLanguage().getProgramCounter().getAddress());
+                    if (!transfer.isBranch() || target != run.target()) throw new IllegalStateException("Unexpected DNF switch target");
+                    words(pc, target);
+                } else if (pc == 0x118074d0 && target == 0) {
+                    target = pc;
+                    words(pc, target);
+                } else if (pc == SECTION) {
+                    if (++sections == 1) words(half(DNF_COUNTER), half(DNF_FLAG), data(DNF_STEP), data(DNF_LEAK));
+                    words(pc, get("B3"), get("B15"), get("A4"), get("B4"), get("A6"), get("B6"), get("A8"), get("B8"));
+                } else if (pc == MEMCPY) {
+                    copies++;
+                    words(pc, get("B3"), get("B15"), get("A4"), get("B4"), get("A6"));
+                } else if (pc == DNF_FILTER) {
+                    int src = get("B4"), dst = get("A6");
+                    words(pc, get("B3"), get("B15"), get("A4"), src, dst);
+                    int block = DNF_STACK + 8;
+                    if (filters > 1 || src != block + 2 * filters * DNF_FILTER_BYTES ||
+                            dst != block + (1 + 2 * filters) * DNF_FILTER_BYTES) {
+                        throw new IllegalStateException("Unexpected DNF filter buffers");
+                    }
+                    snapshot(src, DNF_FILTER_BYTES);
+                    digest();
+                    for (int j = 0; j < 96; j++) put(dst + 4 * j, filters == 0 ? (j + 1) / 128f : (j - 33) / 256f);
+                    filters++;
+                } else if (pc >= 0x118077a0 && pc <= 0x118077ab) {
+                    throw new IllegalStateException("DNF runner issued past epilogue");
+                } else if (pc == RESTORE) {
+                    if (!updaterReturned || (resetEntered && resetDelay != 5) || target == 0 ||
+                            sections != 6 || copies != 1 || filters != 2 || get("B15") != SP - 56) {
+                        throw new IllegalStateException("Incomplete DNF runner");
+                    }
+                    words(pc, get("A3"), get("B15"));
+                    runRoutine(restore, ram, this, 0);
+                    if (get("A13") != a13 || get("B10") != b10 || get("B14") != b14) {
+                        throw new IllegalStateException("DNF restore changed saved registers");
+                    }
+                    words(ram.inspectInt(getLanguage().getProgramCounter().getAddress()), get("B3"), get("B15"));
+                    finish();
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing DNF runner return");
+        }
+
+        void finish() {
+            var allowed = new AddressSet(toAddr(DNF_STACK), toAddr(SP + 3));
+            allowed.add(toAddr(DNF), toAddr(DNF_RING + 8191));
+            allowed.add(toAddr(DNF_LEAK), toAddr(DNF_INDEX + 3));
+            allowed.add(toAddr(input), toAddr(input + 191));
+            if (!allowed.contains(writes)) throw new IllegalStateException("Unexpected DNF runner write");
+            long written = 0;
+            for (int i = 0; i < 48; i++) {
+                var lo = toAddr(input + 4 * i);
+                var hi = lo.add(3);
+                if (writes.intersects(lo, hi)) {
+                    if (!writes.contains(lo, hi)) throw new IllegalStateException("Partial DNF sample write");
+                    written |= 1L << i;
+                }
+            }
+            words((int)written, (int)(written >>> 32));
+            snapshot(input - 8, 208);
+            digest();
+            snapshot(DNF - 8, DNF_RING + 8192 + 8 - (DNF - 8));
+            digest();
+            snapshot(DNF_COMMAND - 4, 12);
+            snapshot(DNF_LEAK - 4, 24);
+            snapshot(DNF_B - 4, 128);
+            digest();
+        }
     }
 
     private void executeNotches(ByteArrayOutputStream result) throws Exception {

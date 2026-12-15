@@ -14,6 +14,7 @@ import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
 import { afNotchBlocks, afNotchRoutes } from "../../tools/dsp/rx-af-manual-notch.ts";
 import { rxAutoNotchUpdateTrials } from "../../tools/dsp/rx-auto-notch-update.ts";
 import { rxAutoNotchAdaptTrials } from "../../tools/dsp/rx-auto-notch-adapt.ts";
+import { rxAutoNotchRunTrials } from "../../tools/dsp/rx-auto-notch-run.ts";
 import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
@@ -84,6 +85,8 @@ export const reports: readonly CheckerReport[] = [
   })) },
   { source: "rx-auto-notch-filter", bytes: 136, counts: { blocks: 2, samples: 192, weightUpdates: 24576 },
     data: syntheticRxAutoNotchFilterReport() },
+  { source: "rx-auto-notch-run", bytes: 4568, counts: { blocks: 8, bypassBlocks: 2, linkedResets: 2, linkedSections: 48 },
+    data: Buffer.concat(Array.from(rxAutoNotchRunTrials(), row => row.data)) },
   { source: "rx-high-cut", bytes: 186162, counts: { syntheticBlocks: 31, stockBlocks: 0 }, data: syntheticRxHighCutReport() },
   { source: "rx-if-cascade", bytes: 771028, counts: { blocks: 22, sections: 350, cosineSteps: 2112 },
     data: Buffer.concat(Array.from(rxIfCascadeBlocks(), row => row.data)) },

@@ -72,11 +72,11 @@ address	size	kind	name	evidence	source	note
 0x11835e68	4	ram	dsp_spi1_agc_level_float	cpu	tools/check_dsp_execution.py	Float mean of all 16 ring entries, including the newest. SPI1 setup and the in-use AGC reset clear it. INT7 holds it when phase bit 1 is clear or scope is active.
 0x11835e6c	2	ram	dsp_spi1_sample_ready	cpu	tools/check_dsp_execution.py	Set with each mean. Held when averaging stops, cleared by SPI1 setup or an active-scope receive. Zero forces the S-meter low byte to 0xff on update.
 0x11835e6e	2	ram	dsp_rx_demod_am_delay_idx	cpu	tools/check_dsp_execution.py	AM init clears this halfword (B14 + 0x146) before the last history store. Neighboring halfwords retain their inputs.
-0x11835e70	4	ram	dsp_auto_notch_leak_factor	cpu	docs/dsp.md	Binary32 multiplier on old weights (B14 + 0x148). Update stores 0x3f7ffff8 on nonzero misses only; the adaptation reset also seeds 0x3f7ffff8. The sample filter reads it once per block without changing it.
+0x11835e70	4	ram	dsp_auto_notch_leak_factor	cpu	docs/dsp.md	Binary32 multiplier on old weights (B14 + 0x148). Update stores 0x3f7ffff8 on nonzero misses only; the adaptation reset also seeds 0x3f7ffff8. The sample filter reads it once per block without changing it. Before both prepared filter returns, the runner stores 0x3dcccccd if input clipped, otherwise 0x3f7ffff8.
 0x11835e74	2	ram	dsp_auto_notch_frame_cnt	cpu	tools/check_dsp_execution.py	Auto Notch frame counter. Init clears this halfword after the flag and step word.
 0x11835e76	2	ram	dsp_auto_notch_adapt_flag	cpu	tools/check_dsp_execution.py	Auto Notch adaptation flag. Init clears this halfword before the step word.
 0x11835e78	4	ram	dsp_auto_notch_step_mu	cpu	tools/check_dsp_execution.py	Auto Notch step accumulator. Init clears this word between the two halfword stores.
-0x11835e7c	4	ram	dsp_auto_notch_ring_idx	stock-binary	docs/dsp.md	2048-sample Auto Notch (DNF) circular delay-line index (& 0x7ff) into 0x11823c78 in dsp_auto_notch_run (B14 + 0x154).
+0x11835e7c	4	ram	dsp_auto_notch_ring_idx	cpu	tools/dsp/rx-auto-notch-run.ts	Runner writes 96 prefiltered words starting at this index in the 2048-word ring at 0x11823c78, then saves the advanced index modulo 2048.
 0x11835e80	2	ram	dsp_tx_mod_cw_cached_shift	cpu	tools/check_dsp_execution.py	CW cached shift, signed halfword copied from the supplied command even for zero. No store to the next halfword (B14 + 0x158).
 0x11835e84	4	ram	dsp_tx_mod_cw_carrier_hz	cpu	tools/check_dsp_execution.py	CW floating-point carrier offset: ten times the signed shift, without the SSB fallback (B14 + 0x15c).
 0x11835e88	4	ram	dsp_tx_mod_cw_phase_inc	cpu	tools/check_dsp_execution.py	CW phase increment. Setup uses 24000 minus carrier offset. Reloaded before each of 32 cosine steps (B14 + 0x160).
