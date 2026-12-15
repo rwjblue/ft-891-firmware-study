@@ -58,6 +58,12 @@ route = "check"
 bytes = 771028
 counts = { blocks = 22, sections = 350, cosineSteps = 2112 }
 
+[rx-if-apply]
+group = "rx"
+route = "check"
+bytes = 154193
+counts = { blocks = 10, refreshes = 4, cascades = 6, bankSections = 81 }
+
 [tx-cw]
 group = "tx"
 route = "check"

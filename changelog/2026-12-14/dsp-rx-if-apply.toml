@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Stock DSP execution shows that RX IF sample application always runs two fixed filter passes, refreshes a changed shift, and runs the active cascade in between only when ready."

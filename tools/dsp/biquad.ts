@@ -72,6 +72,12 @@ export function biquadEvents(events: Buffer[], call: Call, x: number[], b: numbe
   return { output, next0, next1 };
 }
 
+// RX IF application snapshots linked arguments and samples instead of recording each access.
+export function biquad32(x: readonly number[], b: number[], a: number[], state: number[]) {
+  if (x.length !== 32) throw new Error("expected 32 RX IF samples");
+  return section(x, b, a, state);
+}
+
 // FM AF and CW emit their own boundaries and the second history store after return.
 export function biquad48(x: readonly number[], b: [number, number, number], a: Pair, state: Pair, io?: Accesses) {
   if (x.length !== 48) throw new Error("expected 48 FM AF samples");
