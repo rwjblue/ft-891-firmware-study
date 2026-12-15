@@ -42,7 +42,10 @@ the deployed site works. A website change is not approval to test on a radio.
 2. Edit the matching file in [data/mods](../data/mods). Run `mise run build-mod-guides`.
    Check the card, dialog, panel gestures, stock/patched LCDs, printable and text
    cheat sheets and downloaded PDF. Look for stale shortcuts in the simulator’s
-   inspector, demos, missions, button guide and bench instructions too.
+   inspector, demos, missions, button guide and bench instructions too. If
+   featured Recommended behaviors or simulator controls changed, refresh
+   `sim/web/demo-walkthrough.{mp4,webm}` and `sim/web/walkthrough.js` (see
+   [Recording the walkthrough video](../CONTRIBUTING.md#recording-the-walkthrough-video)).
 3. Add a [site changelog entry](../CONTRIBUTING.md#changelog). Avoid duplicating
    operator notes already coming from the patches checkout in the decoder.
 4. Run `mise run check`, then the [full build and browser pass](../tests/site.md).

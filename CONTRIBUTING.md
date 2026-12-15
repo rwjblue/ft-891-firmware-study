@@ -161,6 +161,22 @@ After reviewing the public patch bytes, SHA-256 pins, evidence and notes, run `m
 
 Each page maps its direct and indirect imports to `?v=` plus the first 16 hex digits of that module’s SHA-256. The entry script needs its own keyed `src` because import maps don’t rewrite script tags. Keep the same contract for generated pages: serve the map before the entry, preserve the writer’s separate `ref` and check the URLs against the actual files. A bundled patch request uses its **full reviewed digest** as a cache key; verification still hashes the response. Canonical source paths and immutable upstream URLs stay unchanged.
 
+### Recording the walkthrough video
+
+Both the landing page hero ([`site/src/pages/index.astro`](site/src/pages/index.astro)) and the simulator onboarding preview ([`site/src/components/simulator/Onboarding.astro`](site/src/components/simulator/Onboarding.astro)) play `sim/web/demo-walkthrough.mp4` and `sim/web/demo-walkthrough.webm` (with poster `sim/web/demo-walkthrough-poster.jpg` and chapter metadata in [`sim/web/walkthrough.js`](sim/web/walkthrough.js)).
+
+Re-record the walkthrough whenever the browser simulator’s front-panel layout, controls, Compare vs. Stock view, theme styling, or featured walkthrough interactions change:
+
+```sh
+mise run build-site
+node tools/record-walkthrough.mjs --zip /path/to/FT-891_Firmware_Update_2022_12.zip
+```
+
+- **Prerequisites:** built site (`site/dist`), `agent-browser`, `ffmpeg`, and `ffprobe` on `PATH`, plus a local official December 2022 Yaesu FT-891 firmware ZIP kept **outside** the checkout.
+- **Chapter contract:** [`tools/record-walkthrough.mjs`](tools/record-walkthrough.mjs) preserves Chapter 0 (`0.00s–9.56s`, SWR Sweep close-up matching `demo-walkthrough-poster.jpg`), freshly records Chapters 1–3 (`shift-pg2`, `dual-tx`, and `compare-stock`) against the live WebAssembly simulator, and encodes `960×510` 25 fps H.264 `.mp4` + VP9 `.webm` with forced keyframes at frames `[0, 239, 333, 423]` (626 frames total = `25.04s`). Those chapter boundaries are pinned in [`sim/web/walkthrough.js`](sim/web/walkthrough.js) and [`sim/web/test_wasm.mjs`](sim/web/test_wasm.mjs).
+- **If Chapter 0 or chapter timings change:** also refresh `sim/web/demo-walkthrough-poster.jpg`, update `WALKTHROUGH_CHAPTERS` in `sim/web/walkthrough.js`, and update the matching assertions in `sim/web/test_wasm.mjs`.
+- **Verification:** visually inspect extracted frames from every chapter, then run `mise run check`, `mise run build-site`, and the browser pass in [`tests/site.md`](tests/site.md).
+
 ## Adding a finding or PR
 
 - For an address, function, register, or RAM symbol, follow [Contributing analyzed symbols](docs/firmware-map.md#contributing-analyzed-symbols).

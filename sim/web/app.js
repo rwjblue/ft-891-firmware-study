@@ -1318,6 +1318,8 @@ function bindSyncPeerHover(rootEl, scope) {
   rootEl.addEventListener("pointerleave", clearSyncPeerHover);
 }
 
+// IF-CHANGED: Front-panel layout or control changes affect sim/web/demo-walkthrough.{mp4,webm}.
+// Re-record via `node tools/record-walkthrough.mjs --zip ...` (see CONTRIBUTING.md#recording-the-walkthrough-video).
 function buildControlsForScope(scope, rootEl) {
   rootEl.replaceChildren();
   rootEl.dataset.scope = String(scope);

@@ -1,4 +1,4 @@
 audience = "operator"
 section = "Changed"
-summary = "The browser simulator front panel now matches the physical FT-891 layout: top-edge keys centered over the display with PWR/LOCK above MAIN DIAL, AF/SQL and MULTI on the left, the TX/BUSY LED, display, and F/A/B/C/CLAR keys in the center, and the larger dimpled MAIN DIAL on the right. Compare vs. Stock shows both complete faceplates synced together (operating either radio drives both), and non-panel helpers (Hold [F], Hold [FAST], Menu, Mode, and PTT TX) sit in a separate Simulator & Mic bar below."
+summary = "The browser simulator front panel now matches the physical FT-891 layout: top-edge keys centered over the display with PWR/LOCK above MAIN DIAL, AF/SQL and MULTI on the left, the TX/BUSY LED, display, and F/A/B/C/CLAR keys in the center, and the larger dimpled MAIN DIAL on the right. Compare vs. Stock shows both complete faceplates synced together (operating either radio drives both), non-panel helpers (Hold [F], Hold [FAST], Menu, Mode, and PTT TX) sit in a separate Simulator & Mic bar below, and the landing/onboarding walkthrough video has been re-recorded to match."
 mods = []

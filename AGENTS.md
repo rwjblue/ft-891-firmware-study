@@ -8,6 +8,21 @@ For new or changed mods, follow [Publishing a mod](docs/publishing-mods.md)
 from the patch source through the live site. A patch merge does not update the
 builder, simulator, manual, cheat sheet or decoder. Check each one that applies.
 
+## Simulator UI and walkthrough media
+
+When changing the browser simulator’s layout, controls, styling, Compare vs.
+Stock view, or featured walkthrough interactions (`sim/web/app.js`,
+`sim/web/style.css`, `sim/web/controls_meta.js`,
+`site/src/components/simulator/`, `site/src/pages/simulator.astro`, or featured
+Recommended mods), re-record `sim/web/demo-walkthrough.mp4` and
+`sim/web/demo-walkthrough.webm` so the landing-page hero and simulator
+onboarding preview stay in sync with the live UI. Follow
+[Recording the walkthrough video](CONTRIBUTING.md#recording-the-walkthrough-video)
+(`node tools/record-walkthrough.mjs --zip ...`), update
+`sim/web/walkthrough.js` and `sim/web/demo-walkthrough-poster.jpg` if Chapter 0
+or chapter timings change, and keep Yaesu firmware strictly outside this
+checkout.
+
 ## Verification and CI
 
 - Run `mise run check` before committing or opening a PR. CI and default tests must pass offline without Yaesu firmware, Ghidra projects, or a radio.
