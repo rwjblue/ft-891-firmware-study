@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { checkStartupInterrupts, startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
 import { words } from "../../tools/dsp/words.ts";
+import { framedRecordSha256 } from "./record-hash.ts";
 
 const trials = [...startupInterruptTrials()];
 const records = trials.map(([, record]) => record);
@@ -18,9 +19,10 @@ test("startupInterruptTrials matches the ordered synthetic records and complete 
   assert.deepEqual(trials.map(([label]) => label), labels);
   assert.deepEqual(records.map(record => record.length / 4), [472, 346, 346, 346, 346, 346, 346, 472, 346, 346, 126]);
   assert.equal(report.length, 15_352);
-  // Synthetic startup_interrupt_trials() at ae12e394, not probe output.
+  // Fingerprints of the former Python synthetic records, not stock output.
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "6754cd5604cc2cc73945425b7bf1a204a6633986f2ec087eb304eff35dce00f6");
+  assert.equal(framedRecordSha256(records), "06bfe3616b1abb9ff03fbdfe38c8944fc0b1538fcc60d4b0b86c2dcc66078c0a");
   checkStartupInterrupts(report);
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
@@ -65,9 +67,11 @@ test("all 37 dispatches keep their links and only the command loop sees GIE forc
     assert.deepEqual(row.slice(start - 27, start - 18), [
       0x11815040, 5, 0x11816860, 0x11815044, masked, tsr, ier, 0x11815044, 5,
     ]);
-    for (let j = 0; j < 29; j++) {
-      const offset = start + 7 * j, link = 0x118150c4 + 4 * j;
-      assert.deepEqual(row.slice(offset + 1, offset + 7), [link, masked, tsr, ier, link, 5]);
+    const initializers = row.slice(start, row.indexOf(0x81e26094, start)); // Ends at the first late GPIO store.
+    assert.equal(initializers.length, 29 * 7, labels[i]); // Five earlier calls and three loop calls make 37.
+    for (let j = 0; j < initializers.length / 7; j++) {
+      const offset = 7 * j, link = 0x118150c4 + 4 * j;
+      assert.deepEqual(initializers.slice(offset + 1, offset + 7), [link, masked, tsr, ier, link, 5]);
     }
     for (const [target, link] of [[0x11817200, 0x118150d4], [0x1180f9c0, 0x11815128], [0x1180b840, 0x11815134]]) {
       const index = row.indexOf(target);

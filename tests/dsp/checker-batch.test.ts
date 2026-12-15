@@ -84,6 +84,11 @@ test("the DSP checker returns only selected reports in request order", async () 
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
+test("the restricted checker dispatches both startup reports with ISTP, memory helpers and rounding", async () => {
+  const selected = ["startup-interrupts", "istp-vectors", "memory-helpers", "rts-rounding", "uart-startup"].map(fixture);
+  assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
+});
+
 test("swapped reports and late corruption fail without partial output or EOF", async () => {
   const options = { keepOpen: true };
   assert.deepEqual(await runChecker(batch({ ...gain, data: rxFm.data }, { ...rxFm, data: gain.data }), options), rejected);

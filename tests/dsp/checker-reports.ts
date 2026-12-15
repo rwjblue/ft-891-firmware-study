@@ -10,9 +10,11 @@ import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
 import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
 import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
+import { startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
+import { uartStartupTrials } from "../../tools/dsp/uart-startup.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
 
@@ -31,6 +33,8 @@ export const reports: readonly CheckerReport[] = [
   { source: "nco-math", bytes: 30708, counts: {}, data: Buffer.concat([...ncoTrials()]) },
   { source: "rts-cosine-folds", bytes: 23968, counts: { syntheticCalls: 48, stockCalls: 0 }, data: syntheticCosineFoldsReport() },
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },
+  { source: "uart-startup", bytes: 1354, counts: {}, data: Buffer.concat(Array.from(uartStartupTrials(), ([, record]) => record)) },
+  { source: "startup-interrupts", bytes: 15352, counts: {}, data: Buffer.concat(Array.from(startupInterruptTrials(), ([, record]) => record)) },
   { source: "tx-cw", bytes: 138276, counts: {}, data: Buffer.concat([...txCwTrials()]) },
   { source: "tx-compression", bytes: 66628, counts: {}, data: Buffer.concat([...compressionTrials()]) },
   { source: "tx-am", bytes: 61824, counts: { syntheticBlocks: 4, stockBlocks: 0 }, data: syntheticTxAmReport() },

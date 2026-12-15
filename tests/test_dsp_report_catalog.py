@@ -19,6 +19,10 @@ GAIN_MATH_REPORT = dsp_transport.ExpectedReport("gain-math", 83456, {})
 ISTP_VECTORS_REPORT = dsp_transport.ExpectedReport("istp-vectors", 2496, {})
 MEMORY_HELPERS_REPORT = dsp_transport.ExpectedReport("memory-helpers", 52638, {})
 RTS_ROUNDING_REPORT = dsp_transport.ExpectedReport("rts-rounding", 57720, {})
+STARTUP_REPORTS = (
+    dsp_transport.ExpectedReport("uart-startup", 1354, {}),
+    dsp_transport.ExpectedReport("startup-interrupts", 15352, {}),
+)
 NB_SAMPLES_REPORT = dsp_transport.ExpectedReport(
     "nb-samples", 425474, {"syntheticRecords": 0, "stockRecords": 37}
 )
@@ -63,6 +67,11 @@ class StockDspReportCatalogTests(unittest.TestCase):
             probe.load_report_catalog(),
         )
 
+    def test_stock_catalog_requires_uart_startup_and_startup_interrupts_in_core(self):
+        catalog = probe.load_report_catalog()
+        for report in STARTUP_REPORTS:
+            self.assertIn(probe.CatalogReport("core", "check", report), catalog)
+
     def test_stock_catalog_requires_tx_am_in_the_tx_shard(self):
         self.assertIn(
             probe.CatalogReport("tx", "check", TX_AM_REPORT),
@@ -99,17 +108,24 @@ class DspReportCatalogTests(unittest.TestCase):
         # Read the public synthetic fixture before setUp replaces subprocess.run.
         fixture = probe.ROOT / "tests/dsp/checker-reports.ts"
         rows = json.loads(subprocess.check_output(["node", fixture], timeout=10))
+        sources = {
+            report.source
+            for report in (
+                ISTP_VECTORS_REPORT,
+                MEMORY_HELPERS_REPORT,
+                RTS_ROUNDING_REPORT,
+                TX_COMPRESSION_REPORT,
+                NCO_MATH_REPORT,
+                *STARTUP_REPORTS,
+            )
+        }
         fixtures = {
             row["source"]: base64.b64decode(row["data"], validate=True)
             for row in rows
-            if row["source"]
-            in (
-                ISTP_VECTORS_REPORT.source,
-                MEMORY_HELPERS_REPORT.source,
-                RTS_ROUNDING_REPORT.source,
-                TX_COMPRESSION_REPORT.source,
-                NCO_MATH_REPORT.source,
-            )
+            if row["source"] in sources
+        }
+        cls.startup_fixtures = {
+            report.source: fixtures[report.source] for report in STARTUP_REPORTS
         }
         cls.istp_fixture = fixtures[ISTP_VECTORS_REPORT.source]
         cls.memory_fixture = fixtures[MEMORY_HELPERS_REPORT.source]
@@ -127,6 +143,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.nco = None
         self.memory = None
         self.rounding = None
+        self.startup_reports = {}
         self.extra = {}
         self.omit = set()
         self.enterContext(patch.object(probe, "REPORT_CATALOG", self.catalog))
@@ -191,6 +208,9 @@ class DspReportCatalogTests(unittest.TestCase):
                 args[13].with_name("memory-helpers").write_bytes(self.memory)
             if self.rounding is not None and "rts-rounding" not in self.omit:
                 args[3].with_name("rts-rounding").write_bytes(self.rounding)
+            for source, data in self.startup_reports.items():
+                if source not in self.omit:
+                    args[3].with_name(source).write_bytes(data)
         if "tx" in groups:
             if self.nco is not None and "nco-math" not in self.omit:
                 args[37].with_name("nco-math").write_bytes(self.nco)
@@ -427,6 +447,67 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_called_once_with(
             [MEMORY_HELPERS_REPORT], {"memory-helpers": self.memory}
         )
+
+    def test_startup_reports_check_core_siblings_with_other_core_reports(self):
+        expected = [
+            ISTP_VECTORS_REPORT,
+            MEMORY_HELPERS_REPORT,
+            RTS_ROUNDING_REPORT,
+            *STARTUP_REPORTS,
+        ]
+        self.use_stock_catalog_rows(*expected)
+        self.startup_reports = self.startup_fixtures.copy()
+        self.memory = self.memory_fixture
+        self.rounding = self.rounding_fixture
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+        self.extra["istp-vectors"] = lambda path: path.write_bytes(self.istp_fixture)
+        probe.check(Path(__file__), groups="core,io")
+        self.ts.assert_called_once_with(
+            expected,
+            {
+                "istp-vectors": self.istp_fixture,
+                "memory-helpers": self.memory,
+                "rts-rounding": self.rounding,
+                **self.startup_reports,
+            },
+        )
+
+    def test_unlisted_startup_reports_fail_inventory_before_dispatch(self):
+        for source, data in self.startup_fixtures.items():
+            with self.subTest(source=source):
+                self.startup_reports = {source: data}
+                with self.assertRaisesRegex(
+                    RuntimeError, "Unexpected DSP report output"
+                ):
+                    probe.check(Path(__file__), groups="core")
+        self.ts.assert_not_called()
+
+    def test_startup_reports_reject_wrong_sizes_before_dispatch(self):
+        self.use_stock_catalog_rows(*STARTUP_REPORTS)
+        for source, data in self.startup_fixtures.items():
+            for wrong_size in (data[:-1], data + b"\0"):
+                with self.subTest(source=source, size=len(wrong_size)):
+                    self.startup_reports = {**self.startup_fixtures, source: wrong_size}
+                    with self.assertRaisesRegex(
+                        RuntimeError, "Unexpected DSP report size"
+                    ):
+                        probe.check(Path(__file__), groups="core")
+        self.ts.assert_not_called()
+
+    def test_startup_reports_reject_same_size_corruption_in_restricted_dispatch(self):
+        self.use_stock_catalog_rows(*STARTUP_REPORTS)
+        for source, data in self.startup_fixtures.items():
+            with self.subTest(source=source):
+                corrupt = data[:-1] + bytes([data[-1] ^ 1])
+                self.startup_reports = {**self.startup_fixtures, source: corrupt}
+                self.ts.reset_mock()
+                with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+                    probe.check(Path(__file__), groups="core")
+                self.ts.assert_called_once_with(
+                    list(STARTUP_REPORTS), self.startup_reports
+                )
 
     def test_rts_rounding_checks_core_sibling_with_istp_vectors(self):
         self.use_stock_catalog_rows(ISTP_VECTORS_REPORT, RTS_ROUNDING_REPORT)

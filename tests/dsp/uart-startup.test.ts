@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { checkUartStartup, uartStartupTrials } from "../../tools/dsp/uart-startup.ts";
+import { framedRecordSha256 } from "./record-hash.ts";
 
 const trials = [...uartStartupTrials()];
 const rows = trials.map(([, record]) => record), report = Buffer.concat(rows);
@@ -77,10 +78,11 @@ for (const { name, data, ier, enabled, pending, cleared, csr, mux, mapped, recei
 }
 
 test("checkUartStartup accepts the complete report, including an offset Uint8Array view", () => {
-  // Synthetic uart_startup_trials() at 295429ba, not probe output.
+  // Fingerprints of the former Python synthetic records, not stock output.
   assert.equal(report.length, 1354);
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "679cb0a1d563c6d45d38b5789875eb3a11955bd49a49ae3915d1ed3db4b3ee69");
+  assert.equal(framedRecordSha256(rows), "6ea8008f30dce464f3f6879d70de852d91a26bf3a4126b72185bcaceb9993272");
   checkUartStartup(report);
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
@@ -90,7 +92,8 @@ test("checkUartStartup accepts the complete report, including an offset Uint8Arr
 test("checkUartStartup rejects altered boundaries, accesses, return values and ring state", () => {
   for (const [index, offset, mask] of [
     [0, 12, 1], [1, 4, 4], [1, 12, 1], [2, 74, 0x20], // GIE, PSC link, module, intermediate poll.
-    [2, 109, 3], [2, 188, 0x80], [1, 171, 0x40], // Halfword width, mux high bit, pending at enable.
+    [1, 82, 3], [2, 109, 3], // Halfword width after immediate and delayed PSC setup.
+    [2, 188, 0x80], [1, 171, 0x40], // Mux high bit, pending at enable.
     [3, 10, 1], [4, 187, 0x40], [4, 195, 1], // Preserved IFR, CPU IER and CSR.
     [5, -118, 4], [5, -103, 0x80], [5, -84, 0x83], // UART IER address, RBR read tag, A4.
     [5, -80, 1], [5, -70, 1], [5, -38, 1], [5, -1, 1], // Both ring headers and payloads.
