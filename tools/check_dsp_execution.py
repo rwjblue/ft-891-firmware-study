@@ -479,7 +479,6 @@ GROUP_OUTPUTS = {
         "commands",
         "interrupts",
         "rts-cosine",
-        "timers",
         "meters",
         "spi",
         "ramps",
@@ -511,10 +510,8 @@ GROUP_OUTPUTS = {
         "dma",
         "blocks",
         "switches",
-        "filters",
         "af-cut-init",
         "fir-steps",
-        "runs",
         "cascades",
         "live",
         "mod-resets",
@@ -524,7 +521,6 @@ GROUP_OUTPUTS = {
         "baseband",
         "tx-input",
         "audio-out",
-        "voice",
         "recordings",
         "playback",
         "tx-voice",
@@ -648,6 +644,10 @@ def print_qualification_table_fingerprints(tables, selected):
         ("core", "ramps", 0x11831AA0, 396),
         ("tx", "tx-processor", 0x11832BA8, 202),
         ("tx", "tx-eq", 0x118327D0, 324),
+        ("rx", "rx-ssb-quadrature", 0x118331A8, 16),
+        ("rx", "rx-ssb-quadrature", 0x118331B8, 16),
+        ("rx", "rx-ssb-quadrature", 0x11833268, 48),
+        ("rx", "rx-ssb-quadrature", 0x11833298, 32),
     ):
         if group not in selected:
             continue
@@ -935,7 +935,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 rx_low_cut,
                 ctcss,
                 cw_zerobeat,
-                timers,
                 meters,
                 spi,
                 dma,
@@ -943,10 +942,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 ramps,
                 fft,
                 switches,
-                filters,
                 af_cut_init,
                 fir_steps,
-                runs,
                 cascades,
                 live,
                 mod_resets,
@@ -954,7 +951,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 baseband,
                 tx_input,
                 audio_out,
-                voice,
                 rx_if_width,
                 rx_if_stages,
                 rx_if_cw_data,
@@ -1009,7 +1005,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_commands(commands.read_bytes(), data[:128])
             check_interrupts(interrupts.read_bytes())
             check_rts_cosine(rts_cosine.read_bytes(), tables)
-            check_timers(timers.read_bytes())
             check_meters(meters.read_bytes())
             check_spi(spi.read_bytes(), full=full_spi)
             check_waves(ramps.read_bytes(), curve)
@@ -1041,10 +1036,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_dma(dma.read_bytes())
             check_input(blocks.read_bytes())
             check_switch(switches.read_bytes())
-            check_filters(filters.read_bytes())
             check_af_cut_init(af_cut_init.read_bytes())
             check_fir_steps(fir_steps.read_bytes(), tables)
-            check_runs(runs.read_bytes())
             check_cascades(cascades.read_bytes(), tables)
             check_live_band(live.read_bytes(), tables)
             check_mod_resets(mod_resets.read_bytes())
@@ -1054,7 +1047,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_baseband(baseband.read_bytes(), tables)
             check_tx_inputs(tx_input.read_bytes(), curve)
             check_audio_out(audio_out.read_bytes())
-            check_voice(voice.read_bytes())
             check_recordings(recordings.read_bytes())
             check_tx_voice(tx_voice.read_bytes())
             check_tx_processor(tx_processor.read_bytes(), tables)
@@ -1071,6 +1063,14 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 reports[source] = read_catalog_report(work / source, size)
         if "erases" in reports:
             check_erase(reports["erases"])
+        if "timers" in reports:
+            check_timers(reports["timers"])
+        if "filters" in reports:
+            check_filters(reports["filters"])
+        if "runs" in reports:
+            check_runs(reports["runs"])
+        if "voice" in reports:
+            check_voice(reports["voice"])
         if "tx-ssb" in reports:
             check_tx_ssb_coefficients(reports["tx-ssb"], tables)
         if "tx-fm-subtone" in reports:

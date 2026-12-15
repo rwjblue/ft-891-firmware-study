@@ -151,6 +151,10 @@ check](#executing-the-uart0-interrupt-handler), this uses substitute return
 branches for scheduling, not real interrupt delivery. Tick counts do not
 establish elapsed time or the order of events on a radio.
 
+The `core` shard requires the [cataloged](../data/dsp-reports.toml) `timers`
+report (11,560 bytes, 108 records). The Python model and the [restricted
+TypeScript checker](../tools/dsp/timer.ts) validate the same bounded read.
+
 ### Executing ePWM1 time-base setup
 
 **Startup writes a period of 255 before loading compares 0 and 200.**
@@ -2436,6 +2440,10 @@ cycles, then runs the stock register restore separately. The temporary
 loop at the restore entry never executes. These checks cover setup and
 reset writes, not filter response, a continuous ISR or radio timing.
 
+The `io` shard requires the [cataloged](../data/dsp-reports.toml) `filters`
+report (285,646 bytes, 282 records). The Python model and the [restricted
+TypeScript checker](../tools/dsp/passband.ts) validate the same bounded read.
+
 ### Executing boot AF and RX cut initialization
 
 **Boot clears the AF delay ring last, not first.** The DSP `02-05`
@@ -3032,6 +3040,11 @@ both coefficient pointers, history address and matching input/output
 pointers, plus the caller's ordered memory accesses and return. The
 mode table describes this routine when called, not whether the full TX
 chain calls it for every block or how the radio sounds.
+
+The `io` shard separately requires the [cataloged](../data/dsp-reports.toml)
+`runs` report (441,758 bytes, 840 records). The Python model and the
+[restricted TypeScript checker](../tools/dsp/passband.ts) validate the same
+bounded read, including the setup records.
 
 ### Executing the four-sample TX passband cascade
 
@@ -3740,6 +3753,15 @@ history, impulses and a CW control) matched every event and snapshot byte.
 The probe also checks overlapping and cross-page transfers, holes and
 reset for the 1-, 2-, 4- and 8-byte temporary widths.
 
+The `rx-ssb-quadrature` report is 4,592,236 bytes, above the restricted
+checker’s 1 MiB per-request payload limit. The `rx` shard retains the
+Python stock check; the [standalone TypeScript checker](../tools/dsp/rx-ssb.ts)
+is tested only with [synthetic tables](../tests/dsp/rx-ssb.test.ts), not
+registered for stock dispatch. After the selected checks succeed, the
+runner prints only SHA-256 fingerprints (no table bytes) for the four
+verified DSP 02-05 `.cinit` extents: `0x118331a8` (16 bytes), `0x118331b8`
+(16), `0x11833268` (48) and `0x11833298` (32).
+
 ### Following DVS repeats from INT5 to UART0
 
 Two periodic notifications now have a checked producer. With the link
@@ -3833,6 +3855,12 @@ a fresh link for the query. As in other isolated routines, two idle
 advances allow pending stores to finish. The probe checks accesses, not task
 timing. These are synthetic channel headers and supplied post-envelope
 samples, not NOR operation, recorded audio, MAIN traffic or radio tests.
+
+The `tx` shard requires the [cataloged](../data/dsp-reports.toml) `voice`
+report (1,009,410 bytes, 3,588 records) independently of gain-math shadow
+checking. The Python model and the [restricted TypeScript checker](../tools/dsp/voice.ts)
+validate the same bounded read. The existing payload limit puts `voice`
+in its own request when checking the full TX shard.
 
 ### From DVS erase requests to completion
 

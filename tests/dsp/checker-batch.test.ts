@@ -89,7 +89,7 @@ test("the restricted checker dispatches both startup reports with ISTP, memory h
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
-test("the restricted checker requires two batches for all TX reports, with or without gain shadow", async () => {
+test("the restricted checker splits TX reports through erases, with or without gain shadow", async () => {
   const selected = ["epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture);
   const subtone = fixture("tx-fm-subtone");
   const erases = fixture("erases");
@@ -102,6 +102,15 @@ test("the restricted checker requires two batches for all TX reports, with or wi
     assert.deepEqual(await runChecker(batch(...first, ...second)), rejected);
   }
   assert.deepEqual(await runChecker(batch(subtone, corrupt(erases)), { keepOpen: true }), rejected);
+});
+
+test("the restricted checker accepts mixed erase, timers and passband reports separately from voice", async () => {
+  const mixed = ["erases", "timers", "filters", "runs"].map(fixture);
+  const voice = fixture("voice");
+  assert.deepEqual(await runChecker(batch(...mixed)), accepted(mixed));
+  assert.deepEqual(await runChecker(batch(voice)), accepted([voice]));
+  assert.deepEqual(await runChecker(batch(...mixed, voice)), rejected);
+  assert.deepEqual(await runChecker(batch(...mixed.slice(0, -1), corrupt(mixed[3])), { keepOpen: true }), rejected);
 });
 
 test("swapped reports and late corruption fail without partial output or EOF", async () => {
