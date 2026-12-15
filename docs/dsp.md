@@ -1817,6 +1817,23 @@ division, the ordered inputs and the recorded return and access guards.
 This checks only the sampled nonzero divisors, not division by zero or
 on-radio timing.
 
+### Executing RTS double-precision scaling
+
+The `tx` shard calls `c6xabi_ldexp_d` (`0x118158c0`) directly on DSP `02-05`
+[stock](../data/stock-2022-12.toml) (`cpu`). The routine takes a binary64
+operand in A5:A4 and a signed power of two in B4. For the tested normal
+inputs and results it changes only the biased exponent and returns the
+result in A5:A4. The 14 ordered cases cover both signs, nontrivial
+significands, positive, zero and negative scales, and exponent boundaries.
+Each case runs under two distinct scratch seeds and stack placements.
+
+The bounded probe includes the return delay window and checks the sentinel
+return, B3, B15, the callee-saved registers, and unchanged stack and `errno`
+guards. The [TypeScript checker](../tools/dsp/rts-ldexp-d.ts) checks all 28
+records in the 2,800-byte report for exact operands, results and return state,
+no data-access events and unchanged guards. This does not establish behavior
+for zeros, subnormals, infinities, NaNs, overflow, underflow, or on-radio timing.
+
 ### Executing RTS tangent
 
 **`0x118141e0` is a shared return tail on the tested paths, not a delay

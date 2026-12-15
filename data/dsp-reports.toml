@@ -504,3 +504,9 @@ route = "check"
 # The 396-byte CW curve from .cinit, then the unchanged 181,160-byte file.
 bytes = 181556
 counts = { syntheticBlocks = 0, stockBlocks = 108 }
+
+[rts-ldexp-d]
+group = "tx"
+route = "check"
+bytes = 2800
+counts = { calls = 28 }
