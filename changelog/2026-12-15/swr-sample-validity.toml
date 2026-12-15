@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Exercise the stock SWR calculation in RadioSim. Weak forward input, overflow in the simulated correction and zero reflection can all produce the same meter reading."

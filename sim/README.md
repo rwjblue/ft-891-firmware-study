@@ -89,6 +89,12 @@ paths, not survey results, physical timing tests or measurements of RF/audio.
 | [SSB tuning and filtering](script/examples/stock_ssb_filters.sim.toml) | Compare FAST and normal dial steps, NAR and MULTI DNR changes with CAT and DSP traffic. |
 | [DATA memory](script/examples/stock_data_memory.sim.toml) | Save a channel, power-cycle on USB, recall the data channel and return to the voice VFO. |
 
+### SWR detector inputs vs meter readings
+
+Run `python -m sim.tests.verify_swr_samples /path/to/decoded` with verified
+stock MAIN and PANEL. The [meter study](../docs/studies/tx-meters.md#when-a-zero-is-not-a-match)
+shows why neither CAT nor the LCD bar can validate a sweep sample.
+
 ### Requested mode vs DSP mode
 
 Run `python -m sim.tests.verify_mode_selection /path/to/decoded` with verified

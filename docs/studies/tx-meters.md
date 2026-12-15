@@ -14,6 +14,42 @@ This study documents and differentially verifies both ends of the FT-891's opera
 - **Exact scaling & SWR floor:** raw `0..255` (`op_meter_value` `0xff2968`) maps to `0..98` columns via `round(val * 98 / 256)` (`(val * 0x62 + 0x80) >> 8`, derived in stock by `divxu.w #0xff, #0x6200` → `98`). When `(op_meter_mode & 7) == 2` (SWR) and `cols == 0`, PANEL forces a 1-column minimum bar.
 - **Damping & peak hold:** upward jumps are immediate (`meter_decay_timer = 0`); downward steps decrement `meter_current_cols` by 1 every 2 base ticks (`tick_meter_decay` `0x007f28`). Peak hold decodes `op_meter_mode` bits `7..6` (`0→0`, `1→1`, `2→2`, `3→4` × 50 slow ticks), draws a 2-column `0x7c` marker at `pk-1` and `pk-2`, and resets whenever TX/RX mode or scale changes.
 
+## When a zero is not a match
+
+The [H8SX differential tests](../../tests/h8/tx_meters/README.md) stub the SWR calculation. The separate
+[RadioSim check](../../sim/tests/verify_swr_samples.py) runs stock MAIN
+01-10 and PANEL 01-01 with synthetic detector inputs. No physical RF or
+radio calibration data is involved. See the [image fingerprints](../../data/stock-2022-12.toml).
+
+MAIN samples reflected AN1 then forward AN2 during TX (0x02b24a), scales
+reflection by band (0x02ba44) and periodically runs the SWR calculation
+(0x02b904). The [meter task](../main-controls.md)
+checks the RF gate. Read the meter bytes before asking for RM6 because
+that query can itself run the calculation.
+
+| Forward | Reflected | Corrected reflection | RM6 value | SWR bar | Observation |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 100 | 0 | 0 | 0 | 0 | No reflected input |
+| 10 | 8 | 15 | 255 | 255 | High at the forward threshold |
+| 9 | 8 | 15 | 0 | 0 | Below threshold, same reflected input |
+| 100 | 129 | 0 | 0 | 0 | Corrected result overflows one byte |
+| 255 | 10 | 19 | 13 | 51 | Full-scale forward input still gives a low reading |
+| 100 | 10 | 19 | 52 | 204 | Nonzero control |
+
+The simulator starts with an erased group-2 scale (255), **not** a measured
+calibration. At 129 counts, integer scaling gives floor(129 × 255 / 128) =
+256, which narrows to zero. This illustrates the loss of information,
+not how often a calibrated unit would encounter it. After returning to RX
+and setting both inputs to zero, the control's raw pair and meter byte
+remain in RAM while RM6 reports zero.
+
+For [SWR Sweep](https://github.com/rwjblue/ft-891-patches/issues/101), a
+sample needs its own point and conversion identity. Check calibration,
+headroom and forward level **before** narrowing or computing the ratio.
+A missing or invalid pair is a gap, never a candidate minimum. Neither
+these synthetic steps nor the meter refresh period establish detector
+settling time, a foldback threshold or accuracy at low power.
+
 ## Verification
 
 - **Host C model:** [`c/tx_meters.h`](../../c/tx_meters.h), [`c/tx_meters.c`](../../c/tx_meters.c), [`tests/tx_meters_test.c`](../../tests/tx_meters_test.c) (`mise run test-c`).
