@@ -10,6 +10,7 @@ import { checkMcasp } from "./mcasp.ts";
 import { checkMemoryHelpers } from "./memory-helpers.ts";
 import { checkNbSamples } from "./nb-samples.ts";
 import { checkNcoMath } from "./nco-math.ts";
+import { checkFilters, checkRuns } from "./passband.ts";
 import { checkRtsCosineFolds } from "./rts-cosine.ts";
 import { checkRtsRounding } from "./rts-rounding.ts";
 import { checkRxFrames } from "./rx-frame.ts";
@@ -21,6 +22,7 @@ import { checkRxIfDispatch } from "./rx-if-dispatch.ts";
 import { checkRxManualNotch } from "./rx-manual-notch.ts";
 import { checkStartupInterrupts } from "./startup-interrupts.ts";
 import { checkStream } from "./stream.ts";
+import { checkTimers } from "./timer.ts";
 import { checkTxAm } from "./tx-am.ts";
 import { checkTxCompression } from "./tx-compression.ts";
 import { checkTxCw } from "./tx-cw.ts";
@@ -29,10 +31,12 @@ import { checkTxFm } from "./tx-fm.ts";
 import { checkTxSsb } from "./tx-ssb.ts";
 import { checkUartStartup } from "./uart-startup.ts";
 import { checkErase } from "./voice-erase.ts";
+import { checkVoice } from "./voice.ts";
 
 export const registrations: CheckerRegistrations = [
   ["codec", checkCodec],
   ["erases", checkErase],
+  ["filters", checkFilters],
   ["gain-math", checkGainMath],
   ["istp-vectors", checkIstpVectors],
   ["mcasp", checkMcasp],
@@ -41,6 +45,7 @@ export const registrations: CheckerRegistrations = [
   ["nco-math", checkNcoMath],
   ["rts-cosine-folds", checkRtsCosineFolds],
   ["rts-rounding", checkRtsRounding],
+  ["runs", checkRuns],
   ["rx-fm-phase", checkRxFm],
   ["rx-frames", checkRxFrames],
   ["rx-high-cut", checkRxHighCut],
@@ -54,6 +59,7 @@ export const registrations: CheckerRegistrations = [
   ["epwm", checkEpwmCompare],
   ["epwm-output", checkEpwmOutput],
   ["epwm-timebase", checkEpwmTimebase],
+  ["timers", checkTimers],
   ["tx-am", checkTxAm],
   ["tx-compression", checkTxCompression],
   ["tx-cw", checkTxCw],
@@ -61,4 +67,5 @@ export const registrations: CheckerRegistrations = [
   ["tx-fm-subtone", checkTxFmSubtone],
   ["tx-ssb", checkTxSsb],
   ["uart-startup", checkUartStartup],
+  ["voice", checkVoice],
 ];

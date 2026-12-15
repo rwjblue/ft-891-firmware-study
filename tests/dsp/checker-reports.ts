@@ -9,6 +9,7 @@ import { mcaspTrial } from "../../tools/dsp/mcasp.ts";
 import { memoryTrials } from "../../tools/dsp/memory-helpers.ts";
 import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
+import { filterTrial, runTrial } from "../../tools/dsp/passband.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
 import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
@@ -18,6 +19,7 @@ import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
 import { rxManualNotchBlocks } from "../../tools/dsp/rx-manual-notch.ts";
 import { startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
 import { streamTrials } from "../../tools/dsp/stream.ts";
+import { timerTrial } from "../../tools/dsp/timer.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
@@ -26,6 +28,7 @@ import { txFmTrials } from "../../tools/dsp/tx-fm.ts";
 import { syntheticTxSsbReport } from "../../tools/dsp/tx-ssb.ts";
 import { uartStartupTrials } from "../../tools/dsp/uart-startup.ts";
 import { eraseTrials } from "../../tools/dsp/voice-erase.ts";
+import { voiceTrials } from "../../tools/dsp/voice.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
 
@@ -59,6 +62,12 @@ export const reports: readonly CheckerReport[] = [
   { source: "tx-fm-subtone", bytes: 136565, counts: { syntheticBlocks: 62, stockBlocks: 0 }, data: syntheticTxFmSubtoneReport() },
   { source: "tx-ssb", bytes: 311982, counts: { syntheticBlocks: 10, stockBlocks: 0 }, data: syntheticTxSsbReport() },
   { source: "erases", bytes: 201048, counts: { records: 2688 }, data: Buffer.concat([...eraseTrials(), ...eraseTrials()]) },
+  { source: "timers", bytes: 11560, counts: { records: 108 }, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed =>
+    [...timerTrial(seed, false), ...timerTrial(seed, true)])) },
+  { source: "filters", bytes: 285646, counts: { records: 282 }, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed =>
+    Array.from(filterTrial(seed), ([, record]) => record))) },
+  { source: "runs", bytes: 441758, counts: { records: 840 }, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => [...runTrial(seed)])) },
+  { source: "voice", bytes: 1009410, counts: { records: 3588 }, data: Buffer.concat([...voiceTrials(), ...voiceTrials()]) },
   { source: "nb-samples", bytes: 409819, counts: { syntheticRecords: 37, stockRecords: 0 }, data: syntheticNbSamplesReport() },
   { source: "rx-frames", bytes: 69304, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
     const windows = [...frameWindows(seed)].map(([, data]) => data);

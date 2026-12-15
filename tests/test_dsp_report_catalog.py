@@ -17,6 +17,20 @@ from tools import dsp_transport
 from tools.dsp_gain_math_model import gain_trials
 
 ERASES_REPORT = dsp_transport.ExpectedReport("erases", 201048, {"records": 2688})
+DUAL_CHECK_REPORTS = (
+    probe.CatalogReport(
+        "core", "check", dsp_transport.ExpectedReport("timers", 11560, {"records": 108})
+    ),
+    probe.CatalogReport(
+        "io", "check", dsp_transport.ExpectedReport("filters", 285646, {"records": 282})
+    ),
+    probe.CatalogReport(
+        "io", "check", dsp_transport.ExpectedReport("runs", 441758, {"records": 840})
+    ),
+    probe.CatalogReport(
+        "tx", "check", dsp_transport.ExpectedReport("voice", 1009410, {"records": 3588})
+    ),
+)
 GAIN_MATH_REPORT = dsp_transport.ExpectedReport("gain-math", 83456, {})
 ISTP_VECTORS_REPORT = dsp_transport.ExpectedReport("istp-vectors", 2496, {})
 MEMORY_HELPERS_REPORT = dsp_transport.ExpectedReport("memory-helpers", 52638, {})
@@ -128,13 +142,27 @@ class StockDspReportCatalogTests(unittest.TestCase):
             probe.load_report_catalog(),
         )
 
-    def test_stock_tx_catalog_splits_erase_batch_with_or_without_gain_shadow(self):
+    def test_stock_catalog_requires_timers_filters_runs_and_voice(self):
+        catalog = probe.load_report_catalog()
+        for row in DUAL_CHECK_REPORTS:
+            with self.subTest(source=row.expected.source):
+                self.assertIn(row, catalog)
+        self.assertIn("rx-ssb-quadrature", probe.GROUP_OUTPUTS["rx"])
+        self.assertNotIn("rx-ssb-quadrature", {row.expected.source for row in catalog})
+
+    def test_stock_tx_catalog_splits_erase_and_voice_batches_with_or_without_shadow(
+        self,
+    ):
         catalog = [row for row in probe.load_report_catalog() if row.group == "tx"]
-        for shadow, sizes, last_names in (
-            (False, [(10, 974583, 620), (1, 201048, 87)], [b"erases"]),
+        for shadow, sizes, erase_batch_names in (
+            (
+                False,
+                [(10, 974583, 620), (1, 201048, 87), (1, 1009410, 87)],
+                [b"erases"],
+            ),
             (
                 True,
-                [(10, 921474, 579), (2, 337613, 177)],
+                [(10, 921474, 579), (2, 337613, 177), (1, 1009410, 87)],
                 [b"tx-fm-subtone", b"erases"],
             ),
         ):
@@ -155,7 +183,37 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     ],
                     sizes,
                 )
-                self.assertEqual([name for name, _ in batches[-1].frames], last_names)
+                self.assertEqual(
+                    [name for name, _ in batches[-2].frames], erase_batch_names
+                )
+                self.assertEqual([name for name, _ in batches[-1].frames], [b"voice"])
+
+    def test_stock_catalog_batches_core_io_and_tx_reports_by_payload_not_shard(self):
+        expected = [
+            row.expected
+            for row in probe.load_report_catalog()
+            if row.group in {"core", "io", "tx"} and row.route == "check"
+        ]
+        batches = dsp_transport._prepare_batches(
+            expected, {report.source: bytes(report.size) for report in expected}
+        )
+        self.assertEqual(
+            [
+                (len(b.frames), sum(len(data) for _, data in b.frames), len(b.response))
+                for b in batches
+            ],
+            [
+                (5, 129560, 292),
+                (4, 1033162, 254),
+                (10, 974583, 620),
+                (4, 940012, 265),
+                (1, 1009410, 87),
+            ],
+        )
+        self.assertEqual(
+            [[name for name, _ in b.frames] for b in batches[-2:]],
+            [[b"erases", b"timers", b"filters", b"runs"], [b"voice"]],
+        )
 
     def test_stock_catalog_requires_tx_am_in_the_tx_shard(self):
         self.assertIn(
@@ -221,10 +279,27 @@ class QualificationTableFingerprintTests(unittest.TestCase):
             0x11831AA0: b"R" * 396,
             0x11832BA8: b"P" * 202,
             0x118327D0: b"E" * 324,
+            0x118331A8: b"A" * 16,
+            0x118331B8: b"B" * 16,
+            0x11833268: b"N" * 48,
+            0x11833298: b"D" * 32,
             0x11830000: b"not a qualification table",
         }
         for selected, expected in (
-            ({"io", "rx"}, []),
+            ({"io"}, []),
+            (
+                {"io", "rx"},
+                [
+                    "DSP 02-05 .cinit rx-ssb-quadrature 0x118331a8 (16 bytes) SHA-256: "
+                    "991204fba2b6216d476282d375ab88d20e6108d109aecded97ef424ddd114706",
+                    "DSP 02-05 .cinit rx-ssb-quadrature 0x118331b8 (16 bytes) SHA-256: "
+                    "900dfeb7f1b5e344209e2abce56c333dafe606fb3bf59f68ab2b0e2ef8a0662b",
+                    "DSP 02-05 .cinit rx-ssb-quadrature 0x11833268 (48 bytes) SHA-256: "
+                    "500059245c6e6c3ed0a7533594f54d3e2bf0e87bff580f0147b02ef0d35bdffd",
+                    "DSP 02-05 .cinit rx-ssb-quadrature 0x11833298 (32 bytes) SHA-256: "
+                    "bb391415c05e39d77ca17381d3be3f7d0cd5e5332e5a579311adaa0aa62106e9",
+                ],
+            ),
             (
                 {"core"},
                 [
@@ -264,6 +339,24 @@ class QualificationTableFingerprintTests(unittest.TestCase):
                 probe.print_qualification_table_fingerprints(tables, {"tx"})
             self.assertEqual(out.getvalue(), "")
 
+    def test_rx_ssb_requires_all_four_exact_table_extents_before_printing(self):
+        exact = {0x118331A8: 16, 0x118331B8: 16, 0x11833268: 48, 0x11833298: 32}
+        for address, size in exact.items():
+            for bad_size in (None, size - 1, size + 1):
+                tables = {a: bytes(n) for a, n in exact.items() if a != address}
+                if bad_size is not None:
+                    tables[address] = bytes(bad_size)
+                with (
+                    self.subTest(address=hex(address), bad_size=bad_size),
+                    contextlib.redirect_stdout(io.StringIO()) as out,
+                    self.assertRaisesRegex(
+                        ValueError,
+                        "missing or malformed rx-ssb-quadrature .cinit table",
+                    ),
+                ):
+                    probe.print_qualification_table_fingerprints(tables, {"rx"})
+                self.assertEqual(out.getvalue(), "")
+
 
 class DspReportCatalogTests(unittest.TestCase):
     @classmethod
@@ -276,6 +369,7 @@ class DspReportCatalogTests(unittest.TestCase):
             for report in (
                 *POSITIONAL_IO_REPORTS,
                 *POSITIONAL_EPWM_REPORTS,
+                *(row.expected for row in DUAL_CHECK_REPORTS),
                 ERASES_REPORT,
                 ISTP_VECTORS_REPORT,
                 MEMORY_HELPERS_REPORT,
@@ -304,6 +398,10 @@ class DspReportCatalogTests(unittest.TestCase):
         cls.epwm_fixtures = {
             report.source: fixtures[report.source] for report in POSITIONAL_EPWM_REPORTS
         }
+        cls.dual_check_fixtures = {
+            row.expected.source: fixtures[row.expected.source]
+            for row in DUAL_CHECK_REPORTS
+        }
         cls.erases_fixture = fixtures[ERASES_REPORT.source]
         cls.istp_fixture = fixtures[ISTP_VECTORS_REPORT.source]
         cls.memory_fixture = fixtures[MEMORY_HELPERS_REPORT.source]
@@ -325,6 +423,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.io_reports = {}
         self.epwm_reports = {}
         self.erases = None
+        self.dual_check_reports = {}
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
         self.tx_fm = None
@@ -366,6 +465,10 @@ class DspReportCatalogTests(unittest.TestCase):
                     not in (
                         "check_erase",
                         "check_gain_math",
+                        "check_timers",
+                        "check_filters",
+                        "check_runs",
+                        "check_voice",
                         "check_tx_fm_subtone_tables",
                         "check_tx_ssb_coefficients",
                     )
@@ -385,6 +488,13 @@ class DspReportCatalogTests(unittest.TestCase):
         self.python_erase = self.enterContext(
             patch.object(probe, "check_erase", wraps=probe.check_erase)
         )
+        self.dual_checks = {}
+        for row in DUAL_CHECK_REPORTS:
+            source = row.expected.source
+            name = f"check_{source}"
+            self.dual_checks[source] = self.enterContext(
+                patch.object(probe, name, wraps=getattr(probe, name))
+            )
         self.tx_fm_subtone_tables = self.enterContext(
             patch.object(
                 probe,
@@ -417,7 +527,10 @@ class DspReportCatalogTests(unittest.TestCase):
             args[8:13],
             [work / name for name in ("codec", "mcasp", "dma", "startup", "blocks")],
         )
+        self.assertEqual(args[4], work / "timers")
         self.assertEqual(args[13], work / "ramps")
+        self.assertEqual(args[15:17], [work / "filters", work / "runs"])
+        self.assertEqual(args[24], work / "voice")
         self.assertEqual(args[26], work / "erases")
         self.assertEqual(
             args[29:34],
@@ -433,6 +546,14 @@ class DspReportCatalogTests(unittest.TestCase):
             for name in probe.GROUP_OUTPUTS[group]:
                 if name not in self.omit and name != "gain-math":
                     (work / name).touch()
+        for group, index in (("core", 4), ("io", 15), ("io", 16), ("tx", 24)):
+            output = args[index]
+            if (
+                group in groups
+                and output.name in self.dual_check_reports
+                and output.name not in self.omit
+            ):
+                output.write_bytes(self.dual_check_reports[output.name])
         if "core" in groups:
             if self.memory is not None and "memory-helpers" not in self.omit:
                 args[13].with_name("memory-helpers").write_bytes(self.memory)
@@ -526,6 +647,147 @@ class DspReportCatalogTests(unittest.TestCase):
         self.python_erase.assert_called_once_with(self.erases)
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
+
+    def test_positional_dual_checks_follow_shards_and_share_bounded_bytes(self):
+        self.use_stock_catalog_rows(*(row.expected for row in DUAL_CHECK_REPORTS))
+        self.dual_check_reports = self.dual_check_fixtures.copy()
+        with patch.object(
+            probe, "read_catalog_report", wraps=probe.read_catalog_report
+        ) as read:
+            for group in probe.PROBE_GROUPS:
+                with self.subTest(group=group):
+                    expected = [
+                        row.expected for row in DUAL_CHECK_REPORTS if row.group == group
+                    ]
+                    probe.check(Path(__file__), groups=group)
+                    if expected:
+                        self.ts.assert_called_once()
+                        actual, reports = self.ts.call_args.args
+                        self.assertEqual(actual, expected)
+                        self.assertEqual(
+                            reports,
+                            {
+                                report.source: self.dual_check_fixtures[report.source]
+                                for report in expected
+                            },
+                        )
+                        for source, data in reports.items():
+                            self.dual_checks[source].assert_called_once_with(data)
+                            self.assertIs(
+                                self.dual_checks[source].call_args.args[0], data
+                            )
+                    else:
+                        self.ts.assert_not_called()
+                    self.assertEqual(
+                        [
+                            (call.args[0].name, call.args[1])
+                            for call in read.call_args_list
+                        ],
+                        [(report.source, report.size) for report in expected],
+                    )
+                    for source, check in self.dual_checks.items():
+                        self.assertEqual(
+                            check.call_count,
+                            int(source in {r.source for r in expected}),
+                        )
+                        check.reset_mock()
+                    self.ts.reset_mock()
+                    read.reset_mock()
+
+    def test_mixed_dual_checks_and_erases_use_two_real_restricted_batches(self):
+        self.use_stock_catalog_rows(
+            ERASES_REPORT, *(row.expected for row in DUAL_CHECK_REPORTS)
+        )
+        self.erases = self.erases_fixture
+        self.dual_check_reports = self.dual_check_fixtures.copy()
+        with patch.object(
+            dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+        ) as check_batch:
+            probe.check(Path(__file__), groups="tx,core,io")
+        expected = [ERASES_REPORT, *(row.expected for row in DUAL_CHECK_REPORTS)]
+        self.ts.assert_called_once_with(
+            expected, {"erases": self.erases, **self.dual_check_reports}
+        )
+        self.assertEqual(
+            [
+                [name for name, _ in call.args[0].frames]
+                for call in check_batch.call_args_list
+            ],
+            [[b"erases", b"timers", b"filters", b"runs"], [b"voice"]],
+        )
+        self.assertEqual(self.run_probe.call_args.args[0][-2], "core,io,tx")
+
+    def test_unlisted_dual_checked_reports_fail_inventory(self):
+        for group, _, report in DUAL_CHECK_REPORTS:
+            with self.subTest(source=report.source):
+                self.dual_check_reports = {
+                    report.source: self.dual_check_fixtures[report.source]
+                }
+                with self.assertRaisesRegex(
+                    RuntimeError, "Unexpected DSP report output"
+                ):
+                    probe.check(Path(__file__), groups=group)
+                self.dual_checks[report.source].assert_not_called()
+        self.ts.assert_not_called()
+
+    def test_dual_checked_reports_reject_missing_truncated_trailing_and_corrupt_data(
+        self,
+    ):
+        self.use_stock_catalog_rows(*(row.expected for row in DUAL_CHECK_REPORTS))
+        for group, _, report in DUAL_CHECK_REPORTS:
+            source = report.source
+            with self.subTest(source=source):
+                self.dual_check_reports = self.dual_check_fixtures.copy()
+                self.omit = {source}
+                with self.assertRaisesRegex(RuntimeError, "missing report"):
+                    probe.check(Path(__file__), groups=group)
+                self.omit.clear()
+                data = self.dual_check_fixtures[source]
+                for wrong_size in (data[:-1], data + b"\0"):
+                    self.dual_check_reports[source] = wrong_size
+                    with self.assertRaisesRegex(
+                        RuntimeError, "Unexpected DSP report size"
+                    ):
+                        probe.check(Path(__file__), groups=group)
+                self.dual_checks[source].assert_not_called()
+                corrupted = data[:-1] + bytes([data[-1] ^ 1])
+                self.dual_check_reports[source] = corrupted
+                with self.assertRaisesRegex(ValueError, "unexpected"):
+                    probe.check(Path(__file__), groups=group)
+                self.dual_checks[source].assert_called_once_with(corrupted)
+                for check in self.dual_checks.values():
+                    check.reset_mock()
+        self.ts.assert_not_called()
+        self.fingerprints.assert_not_called()
+
+    def test_dual_checked_report_requires_matching_typescript_count(self):
+        timers = self.dual_check_fixtures["timers"]
+        self.dual_check_reports = {"timers": timers}
+        self.write_catalog(
+            '[timers]\ngroup = "core"\nroute = "check"\nbytes = 11560\ncounts = { records = 109 }\n'
+        )
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="core")
+        self.dual_checks["timers"].assert_called_once_with(timers)
+        self.fingerprints.assert_not_called()
+
+    def test_rx_ssb_fingerprints_follow_successful_python_and_typescript_checks(self):
+        probe.check_rx_ssb.side_effect = ValueError("synthetic RX SSB failure")
+        with self.assertRaisesRegex(ValueError, "synthetic RX SSB failure"):
+            probe.check(Path(__file__), groups="rx")
+        self.fingerprints.assert_not_called()
+        probe.check_rx_ssb.side_effect = None
+        self.write_catalog(FUTURE_ROW.replace('"io"', '"rx"'))
+        self.extra[FUTURE] = lambda path: path.write_bytes(b"\x03")
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="rx")
+        self.fingerprints.assert_not_called()
+        self.write_catalog("")
+        self.extra.clear()
+        probe.check(Path(__file__), groups="rx")
+        self.fingerprints.assert_called_once_with(
+            self.coefficient_tables.return_value, {"rx"}
+        )
 
     def test_default_tx_and_opt_in_non_tx_do_not_run_gain_math_shadow(self):
         probe.check(Path(__file__), groups="tx")
@@ -935,7 +1197,7 @@ class DspReportCatalogTests(unittest.TestCase):
             [TX_SSB_SYNTHETIC_REPORT], {"tx-ssb": self.tx_ssb}
         )
 
-    def test_full_tx_report_batches_share_erase_bytes_and_keep_optional_gain_shadow(
+    def test_full_tx_report_batches_share_erase_and_voice_bytes_with_optional_shadow(
         self,
     ):
         with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
@@ -963,6 +1225,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.tx_ssb = self.tx_ssb_fixture
         self.tx_fm_subtone = self.tx_fm_subtone_fixture
         self.erases = self.erases_fixture
+        self.dual_check_reports = {"voice": self.dual_check_fixtures["voice"]}
         self.read_decoded.return_value = TX_FM_SUBTONE_IMAGE
         tables = {**TX_SSB_UNIT_DELAYS, **TX_FM_SUBTONE_TABLES}
         self.coefficient_tables.return_value = tables
@@ -980,11 +1243,11 @@ class DspReportCatalogTests(unittest.TestCase):
             path_open = Path.open
 
             def track_read(path, mode, *args, **kwargs):
-                if path.name in {"tx-fm-subtone", "erases"} and mode == "rb":
+                if path.name in {"tx-fm-subtone", "erases", "voice"} and mode == "rb":
                     reads.append(path.name)
                 return path_open(path, mode, *args, **kwargs)
 
-            for shadow, batch_sizes in ((False, [10, 1]), (True, [10, 2])):
+            for shadow, batch_sizes in ((False, [10, 1, 1]), (True, [10, 2, 1])):
                 with (
                     self.subTest(shadow=shadow),
                     patch.object(Path, "open", track_read),
@@ -994,7 +1257,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     contextlib.redirect_stdout(io.StringIO()) as out,
                 ):
                     probe.check(Path(__file__), groups="tx", check_ts_shadow=shadow)
-                    self.assertEqual(reads, ["tx-fm-subtone", "erases"])
+                    self.assertEqual(reads, ["tx-fm-subtone", "erases", "voice"])
                     self.tx_fm_subtone_tables.assert_called_once_with(
                         self.tx_fm_subtone, TX_FM_SUBTONE_IMAGE, tables
                     )
@@ -1009,7 +1272,16 @@ class DspReportCatalogTests(unittest.TestCase):
                         self.python_erase.call_args.args[0], reports["erases"]
                     )
                     self.assertIs(
-                        check_batch.call_args.args[0].frames[-1][1], reports["erases"]
+                        check_batch.call_args_list[-2].args[0].frames[-1][1],
+                        reports["erases"],
+                    )
+                    self.dual_checks["voice"].assert_called_once_with(reports["voice"])
+                    self.assertIs(
+                        self.dual_checks["voice"].call_args.args[0], reports["voice"]
+                    )
+                    self.assertEqual(
+                        check_batch.call_args.args[0].frames,
+                        [(b"voice", reports["voice"])],
                     )
                     self.read_decoded.assert_called_with(
                         Path(__file__).resolve(), "DSP"
@@ -1037,6 +1309,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     reads.clear()
                     self.tx_fm_subtone_tables.reset_mock()
                     self.python_erase.reset_mock()
+                    self.dual_checks["voice"].reset_mock()
                     self.ts.reset_mock()
 
             # The first batch can succeed, but the second must reject the same

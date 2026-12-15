@@ -208,3 +208,31 @@ route = "check"
 # Two seeds, each with 1,280 erase steps and 64 start and drain records.
 bytes = 201048
 counts = { records = 2688 }
+
+[timers]
+group = "core"
+route = "check"
+# 27 INT4 records for each of two seeds and two version-reply timings.
+bytes = 11560
+counts = { records = 108 }
+
+[filters]
+group = "io"
+route = "check"
+# 140 setup records and one AF-reset record per seed, for two seeds.
+bytes = 285646
+counts = { records = 282 }
+
+[runs]
+group = "io"
+route = "check"
+# 10 setups and 410 linked dispatch records per seed, for two seeds.
+bytes = 441758
+counts = { records = 840 }
+
+[voice]
+group = "tx"
+route = "check"
+# 1,794 DVS command, query, service and repeat records per seed, for two seeds.
+bytes = 1009410
+counts = { records = 3588 }
