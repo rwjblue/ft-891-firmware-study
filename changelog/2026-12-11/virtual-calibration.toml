@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Seed erased virtual FRAM with alignment, transmit readiness and receive meter calibration data so new simulated boards show carrier and meter activity."

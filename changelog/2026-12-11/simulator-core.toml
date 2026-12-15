@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Correct H8SX decoding, signed division flags, RAM limits, watchdog timing and FRAM protection. Add 32-bit memory operations and optional checks for ELF writes and stack use."

@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Pin the WebSerial writer, validate uploaded firmware and handle DSP files alongside MAIN and PANEL. Keep UI errors separate from transfer failures and include a manifest and offline instructions in exported ZIPs."

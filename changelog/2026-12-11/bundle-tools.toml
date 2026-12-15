@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Rebuild public patch files from source and validate allocations in the browser. The simulator catalog gained Profiles, wide DATA defaults, Quick Tune and ATAS Tune 0.2."
+links = ["https://github.com/rwjblue/ft-891-patches/pull/64", "https://github.com/rwjblue/ft-891-patches/commit/55779280bc0df8db1654308ad6372b095325ec5b", "https://github.com/rwjblue/891flash/tree/rwjblue/combined-fixes"]

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Recover the MAIN word selector and flag truncated Ghidra output. Refresh MAIN and PANEL progress after correcting fixture and calibration descriptions."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/80"]

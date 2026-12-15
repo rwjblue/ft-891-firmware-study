@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Keep a local copy of stock firmware in this browser to avoid selecting the ZIP every time you open the simulator."
+mods = []

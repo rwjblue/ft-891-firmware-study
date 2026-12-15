@@ -1,4 +1,4 @@
 audience = "operator"
 section = "Changed"
-summary = "Web Flasher now shows a checklist when you move from MAIN to PANEL and a final checklist before you disconnect."
+summary = "Follow the Web Flasher step bar from board selection through the MAIN-to-PANEL handoff. Check the completion list before disconnecting."
 mods = ["*"]

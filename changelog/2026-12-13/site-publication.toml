@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Build and preview the site with Node and retire the old page copies. Independent readers check the published assets, mod selections and version reports without Python."

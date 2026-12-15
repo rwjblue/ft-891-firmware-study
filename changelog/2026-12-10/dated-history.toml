@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Changed"
+summary = "Group changes by calendar date rather than a single Unreleased section."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/61"]

@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Compare all eight Astro pages against the earlier static site. Use the same verified build for Pages and local previews."

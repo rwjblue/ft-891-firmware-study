@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Trace DSP command 0x52 from the MAIN request flag through all 100 queue positions. Check its argument on cold boot and after a simulated power cycle."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/182"]

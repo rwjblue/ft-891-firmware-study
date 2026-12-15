@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Follow a CW width change from the controls to the DSP in the radio and study guides, then try the receive-only test."
+mods = []
+links = ["https://ft891.n1rwj.com/how-the-radio-works.html"]

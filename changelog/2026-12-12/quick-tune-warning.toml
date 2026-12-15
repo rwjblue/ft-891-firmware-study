@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Changed"
+summary = "Web Flasher repeated the simulator-only warning at download for Quick Tune before 1.0.0. Those builds lacked a peak power measurement."
+mods = ["quick-tune"]

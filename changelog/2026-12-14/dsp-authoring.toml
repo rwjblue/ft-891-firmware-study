@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Write new DSP checkers in TypeScript. Test each report separately and use representative batches to check routing. Offline checks catch new per-report Python wiring."
