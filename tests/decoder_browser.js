@@ -126,6 +126,9 @@
     await new Promise(resolve => win().requestAnimationFrame(resolve));
     check(!updates().childElementCount && !query(), "late response after clear");
     frame.remove();
+    await fresh("?code=0CF-004040");
+    check($("decode-summary").textContent.includes("Manual SWR Plot (retired)") &&
+      !$("decode-actions").querySelector("a"), "historical code decodes without any recipe-transfer links");
     await fresh(example);
     check($("decode-input").value === "0CC-000QW3" && $("decode-summary").innerText.includes("9 catalog mods"), "preload");
     manual(" ocb000003+f3ca ");

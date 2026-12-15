@@ -112,16 +112,14 @@
     await until(() => video.paused && $("#btn-hero-play").textContent === "Play", "Overview pause");
   };
   const checkSimulator = async () => {
-    await open("simulator.html?mods=swr-sweep&demo=dual-tx");
+    await open("simulator.html?mods=swr-plot,swr-sweep&demo=dual-tx");
     await until(() => $("#status-global").textContent.includes("ready"), "SWEEP setup");
     const shown = id => !$(`#sim-cheat-drawer [data-requires-mod="${id}"]`).classList.contains("hidden");
     check(!$("#onboarding-cue").textContent.includes("Auto-demo") && $("#guided-bar").classList.contains("hidden"),
       "no uninstalled demos from a URL or Key Bus alone");
     check(shown("swr-sweep") && !shown("quick-tune") && !shown("softkey-pages") && !shown("idle-multi"), "SWEEP only");
-    check(!shown("swr-plot"), "PLOT not installed with SWEEP");
-    $('#patch-checklist input[data-mod-id="swr-plot"]').click();
-    check(shown("swr-plot") && shown("swr-sweep"), "PLOT and SWEEP have independent controls");
-    $('#patch-checklist input[data-mod-id="swr-plot"]').click();
+    check(!$("[data-mod-id=swr-plot], [data-requires-mod=swr-plot]") &&
+      $("#onboarding-cue").textContent.includes("Skipped Manual SWR Plot (retired)"), "stale simulator URL retains only SWEEP");
     $('#patch-checklist input[data-mod-id="quick-tune"]').click();
     check(shown("quick-tune") && !shown("profiles") && !$('.btn-demo[data-demo="quick-tune"]').classList.contains("hidden"),
       "pre-boot checkbox updates shortcuts and demos");
@@ -366,6 +364,13 @@
       const selected = [...frame.contentDocument.querySelectorAll(".flash-mod-checkbox:checked")];
       check(selected.length === ids.length && selected.every(el => ids.includes(el.dataset.modId)), `Flash selection: ${query}`);
       check(Boolean($(".supersession a")) === ids.includes("ifshift_preserve"), `legacy notice: ${query}`);
+    }
+    await open("flash.html?code=0CF-004040");
+    check(!$(".flash-mod-checkbox:checked, [data-mod-id=swr-plot]") &&
+      $("#build-code-display").textContent === "Invalid selection" &&
+      $("#btn-download-bin").disabled && $("#btn-run-flash").disabled, "retired code does not build or write");
+    for (const path of ["swr-plot.svg", "patches/swr-plot.patch.json", "patches/swr-meter.patch.json"]) {
+      check((await fetch(`./${path}`, { method: "HEAD" })).status === 404, `removed asset ${path}`);
     }
     await open("flash.html?code=0CC-000QW3&embed=0&enable-experimental-flashing&target=panel");
     check($("#target-panel").getAttribute("aria-pressed") === "true" && $("#chk-dry-run").checked, "old URL target or mode");

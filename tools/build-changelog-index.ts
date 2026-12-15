@@ -96,7 +96,7 @@ function bundledPatches(webDir: string) {
 }
 
 export function buildChangelogIndex(sources: readonly (readonly [string, string])[], catalogJs = defaultCatalog) {
-  const modIds = loadCatalogModIds(catalogJs);
+  const modIds = loadCatalogModIds(catalogJs, { includeRetired: true });
   const entries: Entry[] = [];
   const repoVersions = new Map<string, { commit: string; short: string }>();
   for (const [source, root] of sources) {
@@ -170,7 +170,7 @@ Index operator updates from dated TOML notes.
   const study = values["study-changelog"] === undefined ? repoRoot : notesRoot(values["study-changelog"]);
   const catalog = values["catalog-js"] ?? defaultCatalog;
   if (values.render) {
-    const notes = readFragments(study, loadCatalogModIds(catalog));
+    const notes = readFragments(study, loadCatalogModIds(catalog, { includeRetired: true }));
     if (values.write) {
       writeFileSync(join(study, "CHANGELOG.md"), render(notes));
       writeFileSync(join(study, "CHANGELOG.development.md"), render(notes, "developer"));

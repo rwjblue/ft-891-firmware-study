@@ -16,8 +16,6 @@ BUNDLED_PATCHES = (
     "lifecycle-bus.patch.json",
     "function-pages.patch.json",
     "scratch-bus.patch.json",
-    "swr-meter.patch.json",
-    "swr-plot.patch.json",
     "swr-replay.patch.json",
     "tx-bus.patch.json",
     "menu-favorites.patch.json",

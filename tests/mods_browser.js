@@ -73,19 +73,12 @@
     check($("[data-filter=all]").getAttribute("aria-selected") === "true", "still browsing customize");
     check($("#pack-dock-count").textContent === "Recommended firmware", "Recommended dock title");
 
-    for (const id of ["quickdial_fine", "idle-multi", "profiles", "swr-plot", "swr-sweep"]) {
+    for (const id of ["quickdial_fine", "idle-multi", "profiles", "swr-sweep"]) {
       $(`#mod-${id} .mod-preview-btn`).click();
       const badges = $("#modal-mod-badges").textContent;
-      check(badges.includes("In Recommended") === !id.startsWith("swr-"), "badge: " + id);
+      check(badges.includes("In Recommended") === (id !== "swr-sweep"), "badge: " + id);
       check(Boolean($("#modal-mod-guide .fp-svg")), "front-panel diagram: " + id);
       if (id === "quickdial_fine") check(badges.includes("Simulator tested") && $("#modal-mod-preview").textContent.includes("500 kHz"), "Quick Dial simulator evidence and menu");
-      if (id === "swr-plot") {
-        const plot = $("#modal-mod-preview img");
-        await plot.decode();
-        check(badges.includes("Simulator tested") && plot.getAttribute("src") === "./swr-plot.svg" &&
-          $("#modal-mod-guide").textContent.includes("exactly") &&
-          $("#link-modal-sim").search === "?mods=key-bus%2Cswr-plot", "Manual PLOT comparison and launch");
-      }
       if (id === "swr-sweep") {
         const plot = $("#modal-mod-preview img");
         await plot.decode();
@@ -102,8 +95,11 @@
       $("#btn-modal-close").click();
     }
 
+    await load("./mods.html?mod=swr-plot&feature=manual-swr-plot", "#features-grid .feature-card");
+    check(!$("#mod-swr-plot, #feature-manual-swr-plot") && !$("#link-modal-sim").search.includes("swr-plot"), "retired details link does not open a feature or mod");
     await load("./mods.html?mods=swr-plot,swr-sweep", "#catalog-grid input");
-    selection(["swr-plot", "swr-sweep"], ["key-bus", "swr-plot", "swr-sweep"]);
+    selection([], []);
+    check($("#mods-selection-note").textContent.includes("retired"), "stale selection is not accepted as a current recipe");
     $("#btn-mods-recommended").click();
 
     // 3. Operator's Manual view toggle + First 5 Minutes card + URL sync + Print cover metadata

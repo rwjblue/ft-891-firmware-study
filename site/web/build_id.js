@@ -7,7 +7,7 @@
  * Clean-room MIT implementation.
  */
 
-import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, isDiscoverable } from "./catalog.js";
+import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, isDiscoverable, retiredBuildMods } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
@@ -244,7 +244,8 @@ export function decodeBuildDate(code3) {
 function catalogIndexMaps(catalog = PATCH_CATALOG) {
   const byId = new Map();
   const byBit = new Map();
-  for (const item of catalog) {
+  for (const item of [...catalog, ...RETIRED_BUILD_MODS]) {
+    if (byId.has(item.id)) throw new Error(`Duplicate catalog mod ID "${item.id}"`);
     if (!Number.isInteger(item.bitIndex) || item.bitIndex < 0 || item.bitIndex > V2_MAX_BIT_INDEX) {
       throw new Error(`Catalog entry "${item.id}" has invalid bitIndex ${item.bitIndex}`);
     }
@@ -295,6 +296,7 @@ export function encodeBuildCode({
     const id = String(rawId || "").trim();
     if (!id || seen.has(id)) continue;
     seen.add(id);
+    if (retiredBuildMods([id]).length) throw new Error(`Catalog mod ID "${id}" is retired`);
     if (!byId.has(id)) {
       throw new Error(`Unknown catalog mod ID "${id}"`);
     }
@@ -610,7 +612,7 @@ export function computeWhatsNew({
   const entries = Array.isArray(changelogIndex?.entries) ? changelogIndex.entries : [];
 
   const installedMods = (decoded.modIds || [])
-    .map((id) => PATCH_BY_ID[id] || catalog.find((c) => c.id === id) || { id, shortName: id })
+    .map((id) => PATCH_BY_ID[id] || catalog.find((c) => c.id === id) || retiredBuildMods([id])[0] || { id, shortName: id })
     .filter(Boolean);
 
   const updatesAfterDate = [];

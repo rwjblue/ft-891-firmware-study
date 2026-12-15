@@ -127,7 +127,7 @@ test("readFragments enforces calendar dates, lowercase slugs and regular paths a
   }
 });
 
-test("loadCatalogModIds only reads the patch catalog, never executes the source", t => {
+test("loadCatalogModIds reads current and retired build IDs without executing source", t => {
   const { root } = fixture(t);
   const catalog = join(root, "catalog.js");
   writeFileSync(catalog, 'export const PATCH_BY_ID = {};\nexport const PATCH_CATALOG = [];');
@@ -137,7 +137,13 @@ export const PATCH_CATALOG = [{
     id: "mod_1",
 }];
 export const PATCH_BY_ID = {};
+export const RETIRED_BUILD_MODS = Object.freeze([
+    Object.freeze({
+      id: "retired-mod",
+    }),
+]);
     id: "recommended",
 `);
   assert.deepEqual(loadCatalogModIds(catalog), new Set(["mod_1"]));
+  assert.deepEqual(loadCatalogModIds(catalog, { includeRetired: true }), new Set(["mod_1", "retired-mod"]));
 });

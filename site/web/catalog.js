@@ -500,42 +500,29 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "bdd6344adbdcdac3c485b8dc29e46c1ebfc1dfaec980541f5680b2e6ee60cd7a",
     },
   },
-  {
-    id: "swr-plot",
-    bitIndex: 17,
-    version: "0.1.0",
-    addedDate: "2026-12-15",
-    name: "Manual SWR Plot",
-    shortName: "Manual SWR Plot",
-    author: "Robert Jackson (N1RWJ)",
-    repo: "rwjblue/ft-891-patches",
-    docUrl: `${PATCHES_REPO_BASE}/patches/swr-plot/README.md`,
-    boards: ["Main", "Panel"],
-    category: "Display & Metering",
-    simulatable: true,
-    inRecommended: false,
-    recommendedNote: "Optional manual SWR history. Requires MAIN and PANEL.",
-    requires: ["key-bus"],
-    conflicts: [],
-    footprint: "MAIN + PANEL · 41 points · 5 kHz spacing · no saved settings",
-    summary: "Plot indicated SWR from your own transmissions. PLOT never keys the radio or changes frequency.",
-    stock: "The stock meter shows one reading at a time.",
-    solution: "Review a 200 kHz span with MULTI. LOW marks the lowest recorded indication. Missing or rejected readings stay blank.",
-    gesture: "Open F → MODS → PLOT. Tap MULTI to leave recording active. Reopen to inspect, or hold MULTI in the graph to clear.",
-    source: {
-      type: "local",
-      url: "./patches/swr-plot.patch.json",
-      sha256: "80ba037357b2736a87965d90821e8cea3c68d341e2dc0d0a54a66e98969546cc",
-    },
-  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
   Object.fromEntries(PATCH_CATALOG.map((p) => [p.id, p]))
 );
 
-// The explorer and simulator opt in to tools with no firmware identity.
-// Never give a replay a build-code bit, patch source or Flash selection.
+// Decode old recipes and identify their affected boards without making these mods selectable.
+export const RETIRED_BUILD_MODS = Object.freeze([
+  Object.freeze({
+    id: "swr-plot",
+    bitIndex: 17,
+    addedDate: "2026-12-15",
+    shortName: "Manual SWR Plot (retired)",
+    boards: Object.freeze(["Main", "Panel"]),
+  }),
+]);
+
+export function retiredBuildMods(ids) {
+  const selected = new Set(ids);
+  return RETIRED_BUILD_MODS.filter(mod => selected.has(mod.id));
+}
+
+// Simulator tools have no build-code bit, patch source or Flash selection.
 export const SWR_SWEEP = Object.freeze({
   id: "swr-sweep",
   name: "SWR Sweep",
@@ -870,18 +857,6 @@ export const FEATURE_CATALOG = Object.freeze([
     keywords: ["atas", "atas-120", "atas-120a", "screwdriver", "mobile", "tuner", "antenna"],
   },
 
-  {
-    id: "manual-swr-plot",
-    title: "Plot SWR Across 200 kHz",
-    taskGroup: "Display & Metering",
-    tier: "optional",
-    modId: "swr-plot",
-    gesture: "Tap [F] → MODS → PLOT",
-    summary: "Record indicated SWR from your own transmissions, one frequency at a time. PLOT never keys or tunes the radio.",
-    howTo: "Open PLOT, then tap MULTI to return to normal operation. Reopen to inspect the 41 slots. Hold MULTI in the graph to stop and clear. Requires MAIN and PANEL. Simulator tested only.",
-    keywords: ["swr", "manual", "plot", "graph", "meter", "dip", "antenna", "trace"],
-  },
-
   // ── Labs & Experimental previews ──────────────────────────────────────────
   {
     id: "swr-sweep-preview",
@@ -891,7 +866,7 @@ export const FEATURE_CATALOG = Object.freeze([
     modId: "swr-sweep",
     gesture: "Tap [F] → MODS → SWEEP (simulator preview)",
     summary: "Coming soon to radios — inspect a synthetic 200 kHz SWR curve in the browser simulator today while the minimum stays marked.",
-    howTo: "Try four synthetic traces in the simulator while live acquisition is in development. SWEEP is not flashed to a radio; for readings from your own transmissions, choose Manual SWR Plot.",
+    howTo: "Try four synthetic traces in the simulator. SWEEP does not use live readings and is never installed on a radio.",
     keywords: ["swr", "sweep", "scan", "analyzer", "graph", "curve", "dip", "preview", "labs", "simulator", "coming soon"],
   },
   {
@@ -1018,6 +993,12 @@ export function parseCatalogSelection(search, { includePreviews = false } = {}) 
   const mods = params.getAll("mods");
   const presets = params.getAll("preset");
   if (!mods.length && !presets.length) return null;
+  if (mods.length === 1 && !presets.length) {
+    const retired = retiredBuildMods(mods[0].split(",").map(id => id.trim()));
+    if (retired.length) {
+      return { patchIds: new Set(), error: `No longer available: ${retired.map(mod => mod.shortName).join(", ")}. Choose mods or a preset to continue.` };
+    }
+  }
   const invalid = mods.length + presets.length !== 1 ||
     (mods.length && mods[0].split(",").some((id) => !Object.hasOwn(byId, id.trim())));
   const resolved = !invalid && resolveSelectionFromQuery(search, { includeNonSimulatable: true, includePreviews });
@@ -1072,7 +1053,8 @@ export function resolveSelectionFromQuery(
       .map((s) => s.trim())
       .filter(Boolean);
     let nextIds = new Set();
-    const notes = [];
+    const retired = retiredBuildMods(requested);
+    const notes = retired.length ? [`Skipped ${retired.map(mod => mod.shortName).join(", ")}.`] : [];
     let matchedCount = 0;
     for (const rawId of requested) {
       const entry = byId[rawId];
@@ -1084,11 +1066,11 @@ export function resolveSelectionFromQuery(
       nextIds = res.nextIds;
       notes.push(...res.notes);
     }
-    if (matchedCount > 0) {
+    if (matchedCount > 0 || retired.length > 0) {
       const names = canonicalOrderPatchIds(nextIds, {
         includeNonSimulatable, includePreviews,
       }).map((id) => byId[id]?.shortName || id);
-      const summary = `Selected ${names.join(" + ")} from link.`;
+      const summary = names.length ? `Selected ${names.join(" + ")} from link.` : "No available mods selected.";
       return {
         patchIds: nextIds,
         view,
@@ -1178,19 +1160,9 @@ export class PatchIntegrityError extends Error {
 // Shared implementation details, not selectable mods or new build-code bits.
 export const GRID_PROVIDERS = [
   {
-    id: "swr-meter",
-    version: "0.1.0",
-    shortName: "SWR Meter",
-    source: {
-      type: "local",
-      url: "./patches/swr-meter.patch.json",
-      sha256: "86468e3aee5cdf50378fd0fcefba1b7e1e9152528232da78ff2cb117c027a04c",
-    },
-  },
-  {
     id: "swr-replay",
     version: "0.2.0",
-    shortName: "SWR Plot Display",
+    shortName: "SWEEP renderer",
     source: {
       type: "local",
       url: "./patches/swr-replay.patch.json",

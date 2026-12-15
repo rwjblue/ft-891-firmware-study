@@ -34,13 +34,16 @@ function lines(text: string): string[] {
   return result;
 }
 
-export function loadCatalogModIds(catalogJs: string): Set<string> {
+export function loadCatalogModIds(catalogJs: string, { includeRetired = false } = {}): Set<string> {
   const text = readText(catalogJs);
   const start = text.indexOf("export const PATCH_CATALOG");
   const end = text.indexOf("export const PATCH_BY_ID");
   if (start < 0 || end <= start) throw new Error(`could not locate PATCH_CATALOG in ${catalogJs}`);
-  // Do not execute the catalog or include preset IDs.
-  const ids = text.slice(start, end).matchAll(/^\s*id:\s*"([a-z0-9_-]+)"\s*,/gm);
+  // Only changelog consumers include retired IDs for historical notes.
+  const retired = includeRetired
+    ? text.match(/^export const RETIRED_BUILD_MODS = Object\.freeze\(\[([\s\S]*?)^\]\);/m)?.[1] ?? ""
+    : "";
+  const ids = (text.slice(start, end) + retired).matchAll(/^\s*id:\s*"([a-z0-9_-]+)"\s*,/gm);
   return new Set(Array.from(ids, match => match[1]));
 }
 
