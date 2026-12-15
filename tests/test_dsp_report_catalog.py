@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -42,6 +43,16 @@ TX_AM_REPORT = dsp_transport.ExpectedReport(
 TX_COMPRESSION_REPORT = dsp_transport.ExpectedReport("tx-compression", 66628, {})
 NCO_MATH_REPORT = dsp_transport.ExpectedReport("nco-math", 30708, {})
 TX_FM_REPORT = dsp_transport.ExpectedReport("tx-fm", 48296, {})
+TX_SSB_REPORT = dsp_transport.ExpectedReport(
+    "tx-ssb", 311982, {"syntheticBlocks": 0, "stockBlocks": 10}
+)
+TX_SSB_SYNTHETIC_REPORT = TX_SSB_REPORT._replace(
+    counts={"syntheticBlocks": 10, "stockBlocks": 0}
+)
+TX_SSB_UNIT_DELAYS = {
+    0x11832A38: struct.pack("<3f", 0, 1, 0) * 9,
+    0x11832AA8: bytes(72),
+}
 SHADOW_ROW = """
 [gain-math]
 group = "tx"
@@ -97,10 +108,12 @@ class StockDspReportCatalogTests(unittest.TestCase):
         expected = [
             row.expected for row in probe.load_report_catalog() if row.group == "tx"
         ]
-        self.assertEqual(len(expected), 9)
+        self.assertEqual(len(expected), 10)
         reports = {report.source: bytes(report.size) for report in expected}
         (batch,) = dsp_transport._prepare_batches(expected, reports)
-        self.assertEqual(len(batch.frames), 9)
+        self.assertEqual(len(batch.frames), 10)
+        self.assertEqual(sum(len(data) for _, data in batch.frames), 921474)
+        self.assertEqual(len(batch.response), 579)
 
     def test_stock_catalog_requires_tx_am_in_the_tx_shard(self):
         self.assertIn(
@@ -124,6 +137,17 @@ class StockDspReportCatalogTests(unittest.TestCase):
         self.assertIn(
             probe.CatalogReport("tx", "check", TX_FM_REPORT),
             probe.load_report_catalog(),
+        )
+
+    def test_stock_catalog_requires_tx_ssb_in_the_tx_shard(self):
+        (row,) = (
+            report
+            for report in probe.load_report_catalog()
+            if report.expected.source == "tx-ssb"
+        )
+        self.assertEqual(row, probe.CatalogReport("tx", "check", TX_SSB_REPORT))
+        self.assertEqual(
+            list(row.expected.counts.items()), list(TX_SSB_REPORT.counts.items())
         )
 
     def test_stock_catalog_requires_nb_samples_in_the_rx_shard(self):
@@ -155,6 +179,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 TX_COMPRESSION_REPORT,
                 NCO_MATH_REPORT,
                 TX_FM_REPORT,
+                TX_SSB_REPORT,
                 *STARTUP_REPORTS,
             )
         }
@@ -177,6 +202,7 @@ class DspReportCatalogTests(unittest.TestCase):
         cls.compression_fixture = fixtures[TX_COMPRESSION_REPORT.source]
         cls.nco_fixture = fixtures[NCO_MATH_REPORT.source]
         cls.tx_fm_fixture = fixtures[TX_FM_REPORT.source]
+        cls.tx_ssb_fixture = fixtures[TX_SSB_REPORT.source]
         cls.rounding_fixture = fixtures[RTS_ROUNDING_REPORT.source]
 
     def setUp(self):
@@ -190,6 +216,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
         self.tx_fm = None
+        self.tx_ssb = None
         self.memory = None
         self.rounding = None
         self.startup_reports = {}
@@ -205,7 +232,9 @@ class DspReportCatalogTests(unittest.TestCase):
         self.enterContext(
             patch.object(probe.ghidraproject, "headless", return_value="unused")
         )
-        self.enterContext(patch.object(probe, "coefficient_tables"))
+        self.coefficient_tables = self.enterContext(
+            patch.object(probe, "coefficient_tables")
+        )
         self.enterContext(patch.object(probe, "cosine_table"))
         # Keep all other legacy model checks out of this synthetic producer test.
         self.enterContext(
@@ -217,7 +246,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     name: DEFAULT
                     for name, check in vars(probe).items()
                     if name.startswith("check_")
-                    and name != "check_gain_math"
+                    and name not in ("check_gain_math", "check_tx_ssb_coefficients")
                     and (
                         check.__module__ == probe.__name__
                         or check.__module__.endswith("_model")
@@ -230,6 +259,13 @@ class DspReportCatalogTests(unittest.TestCase):
         )
         self.python = self.enterContext(
             patch.object(probe, "check_gain_math", wraps=probe.check_gain_math)
+        )
+        self.tx_ssb_coefficients = self.enterContext(
+            patch.object(
+                probe,
+                "check_tx_ssb_coefficients",
+                wraps=probe.check_tx_ssb_coefficients,
+            )
         )
         self.ts = self.enterContext(
             patch.object(probe, "check_reports", wraps=probe.check_reports)
@@ -285,6 +321,8 @@ class DspReportCatalogTests(unittest.TestCase):
                 args[37].with_name("nco-math").write_bytes(self.nco)
             if self.tx_fm is not None and "tx-fm" not in self.omit:
                 args[37].with_name("tx-fm").write_bytes(self.tx_fm)
+            if self.tx_ssb is not None and "tx-ssb" not in self.omit:
+                args[37].with_name("tx-ssb").write_bytes(self.tx_ssb)
             if "gain-math" not in self.omit:
                 args[37].write_bytes(self.gain)
             if self.compression is not None and "tx-compression" not in self.omit:
@@ -619,6 +657,118 @@ class DspReportCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
             probe.check(Path(__file__), groups="tx")
         self.ts.assert_called_once_with([TX_FM_REPORT], {"tx-fm": self.tx_fm})
+
+    def test_tx_ssb_checks_one_read_with_decoded_tables_and_optional_gain_shadow(self):
+        # The coefficient comparison and TypeScript checker use public unit delays.
+        synthetic = TX_SSB_SYNTHETIC_REPORT
+        rows = [
+            probe.CatalogReport("tx", "shadow", GAIN_MATH_REPORT),
+            probe.CatalogReport("tx", "check", TX_FM_REPORT),
+            probe.CatalogReport("tx", "check", synthetic),
+        ]
+        self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
+        self.coefficient_tables.return_value = TX_SSB_UNIT_DELAYS
+        self.tx_fm = self.tx_fm_fixture
+        self.tx_ssb = self.tx_ssb_fixture
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+        self.tx_ssb_coefficients.assert_not_called()
+
+        reads = []
+        path_open = Path.open
+
+        def track_read(path, mode, *args, **kwargs):
+            if path.name == "tx-ssb" and mode == "rb":
+                reads.append(path.name)
+            return path_open(path, mode, *args, **kwargs)
+
+        reports = {"tx-fm": self.tx_fm, "tx-ssb": self.tx_ssb}
+        for shadow in (False, True):
+            with (
+                self.subTest(shadow=shadow),
+                patch.object(Path, "open", track_read),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                probe.check(Path(__file__), groups="tx", check_ts_shadow=shadow)
+                self.assertEqual(reads, ["tx-ssb"])
+                self.coefficient_tables.assert_called_with(b"synthetic")
+                self.tx_ssb_coefficients.assert_called_once_with(
+                    self.tx_ssb, TX_SSB_UNIT_DELAYS
+                )
+                if shadow:
+                    self.ts.assert_called_once_with(
+                        [GAIN_MATH_REPORT, TX_FM_REPORT, synthetic],
+                        {"gain-math": self.gain, **reports},
+                    )
+                else:
+                    self.ts.assert_called_once_with([TX_FM_REPORT, synthetic], reports)
+                self.assertIs(
+                    self.tx_ssb_coefficients.call_args.args[0],
+                    self.ts.call_args.args[1]["tx-ssb"],
+                )
+                reads.clear()
+                self.ts.reset_mock()
+                self.tx_ssb_coefficients.reset_mock()
+
+    def test_tx_ssb_valid_report_rejects_bad_independently_decoded_tables(self):
+        row = probe.CatalogReport("tx", "check", TX_SSB_SYNTHETIC_REPORT)
+        self.enterContext(
+            patch.object(probe, "load_report_catalog", return_value=[row])
+        )
+        self.tx_ssb = self.tx_ssb_fixture
+        for address, data in TX_SSB_UNIT_DELAYS.items():
+            for defect in ("truncated", "missing", "same-length mismatch"):
+                with self.subTest(address=hex(address), defect=defect):
+                    tables = TX_SSB_UNIT_DELAYS.copy()
+                    if defect == "truncated":
+                        tables[address] = data[:-4]
+                    elif defect == "missing":
+                        del tables[address]
+                    else:
+                        tables[address] = data[:-1] + bytes([data[-1] ^ 1])
+                    self.coefficient_tables.return_value = tables
+                    with self.assertRaisesRegex(ValueError, "TX SSB coefficients"):
+                        probe.check(Path(__file__), groups="tx")
+        self.ts.assert_not_called()
+
+    def test_tx_ssb_rejects_unlisted_missing_wrong_size_synthetic_and_corrupt_sibling(
+        self,
+    ):
+        data = self.tx_ssb_fixture
+        self.tx_ssb = data
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
+            probe.check(Path(__file__), groups="tx")
+
+        self.use_stock_catalog_rows(TX_SSB_REPORT)
+        self.omit = {"tx-ssb"}
+        with self.assertRaisesRegex(RuntimeError, "missing report"):
+            probe.check(Path(__file__), groups="tx")
+        self.omit.clear()
+        for wrong_size in (data[:-1], data + b"\0"):
+            self.tx_ssb = wrong_size
+            with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+                probe.check(Path(__file__), groups="tx")
+        self.tx_ssb_coefficients.assert_not_called()
+        self.ts.assert_not_called()
+
+        self.coefficient_tables.return_value = TX_SSB_UNIT_DELAYS
+        self.tx_ssb = data
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="tx")
+        self.tx_ssb_coefficients.assert_called_once()
+        self.ts.assert_called_once_with([TX_SSB_REPORT], {"tx-ssb": data})
+
+        self.ts.reset_mock()
+        self.tx_ssb = data[:-1] + bytes([data[-1] ^ 1])
+        row = probe.CatalogReport("tx", "check", TX_SSB_SYNTHETIC_REPORT)
+        with (
+            patch.object(probe, "load_report_catalog", return_value=[row]),
+            self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"),
+        ):
+            probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with(
+            [TX_SSB_SYNTHETIC_REPORT], {"tx-ssb": self.tx_ssb}
+        )
 
     def test_memory_helpers_checks_core_sibling_with_other_core_reports(self):
         expected = [ISTP_VECTORS_REPORT, MEMORY_HELPERS_REPORT, RTS_ROUNDING_REPORT]
