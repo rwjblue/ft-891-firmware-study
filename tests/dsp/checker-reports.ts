@@ -1,4 +1,7 @@
 import { codecTrial } from "../../tools/dsp/codec.ts";
+import { epwmCompareTrials } from "../../tools/dsp/epwm-compare.ts";
+import { epwmOutputTrials } from "../../tools/dsp/epwm-output.ts";
+import { epwmTimebaseTrials } from "../../tools/dsp/epwm-timebase.ts";
 import { fmTrials } from "../../tools/dsp/fm-phase.ts";
 import { gainTrials } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
@@ -43,6 +46,9 @@ export const reports: readonly CheckerReport[] = [
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },
   { source: "uart-startup", bytes: 1354, counts: {}, data: Buffer.concat(Array.from(uartStartupTrials(), ([, record]) => record)) },
   { source: "startup-interrupts", bytes: 15352, counts: {}, data: Buffer.concat(Array.from(startupInterruptTrials(), ([, record]) => record)) },
+  { source: "epwm", bytes: 94664, counts: {}, data: Buffer.concat([...epwmCompareTrials()]) },
+  { source: "epwm-output", bytes: 23512, counts: {}, data: Buffer.concat([...epwmOutputTrials()]) },
+  { source: "epwm-timebase", bytes: 62128, counts: {}, data: Buffer.concat([...epwmTimebaseTrials()]) },
   { source: "tx-cw", bytes: 138276, counts: {}, data: Buffer.concat([...txCwTrials()]) },
   { source: "tx-compression", bytes: 66628, counts: {}, data: Buffer.concat([...compressionTrials()]) },
   { source: "tx-am", bytes: 61824, counts: { syntheticBlocks: 4, stockBlocks: 0 }, data: syntheticTxAmReport() },

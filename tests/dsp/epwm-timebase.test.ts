@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { checkEpwmTimebase, epwmTimebaseRecord, epwmTimebaseTrials } from "../../tools/dsp/epwm-timebase.ts";
+import { framedRecordSha256 } from "./record-hash.ts";
 
 const rows = [...epwmTimebaseTrials()], report = Buffer.concat(rows);
 // Per control: 37 clock calls, 57 periods, sync disable, 14 sync-out/emulation pairs and startup.
@@ -121,6 +122,7 @@ test("checkEpwmTimebase accepts both seed schedules and respects an offset Uint8
   // Synthetic epwm_timebase_trials() at 00394681, not a hardware trace.
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "d780e38e9adda4db7a0b8de220b8979558be1c64673ec6dffd18d863e7249f4e");
+  assert.equal(framedRecordSha256(rows), "622792c76a58857055b6344b319460bbd55efa58f4ed65e13ccf63f361442083");
   checkEpwmTimebase(report);
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
@@ -129,7 +131,7 @@ test("checkEpwmTimebase accepts both seed schedules and respects an offset Uint8
 
 test("checkEpwmTimebase rejects changes to divisions, accesses, caller boundaries and guards in either seed", () => {
   for (const [index, offset, mask = 1] of [
-    [0, 8], [15, 16], [15, 28], [36, 7, 0x80], // Divisor, second link and result, source high bit.
+    [0, 8], [15, 16], [15, 28], [36, 7], [36, 7, 0x80], // Divisor, second link and result, source high byte.
     [37, 20], [94, 7], [startup, 23], // TBCTL width, sync-disable write, config read.
     [startup, 40], [startup, 44], [startup, 120], [startup, 165], [startup, 177], // Link, base, mode, same-value write, period.
     [991, 235], [991, 239], [991, 265], [991, 269], // Last helper and return link, both config guards.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { checkEpwmOutput, epwmOutputRecord, epwmOutputTrials } from "../../tools/dsp/epwm-output.ts";
+import { framedRecordSha256 } from "./record-hash.ts";
 
 const rows = [...epwmOutputTrials()], report = Buffer.concat(rows);
 // Per control: 30 action calls, seven dead-band modes, chopper, six trip selectors and startup.
@@ -91,6 +92,7 @@ test("checkEpwmOutput accepts both seed schedules and respects an offset Uint8Ar
   // Synthetic epwm_output_trials() at 0214fce5, not a hardware trace.
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "136ec783c4e361d0049cca132fc75dc5a9660609aa6b556b85a15b0d43716307");
+  assert.equal(framedRecordSha256(rows), "475b2db8dbec90eac9d5cb209373d44c5b0e26ce358c862faaf39be5e1293944");
   checkEpwmOutput(report);
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);

@@ -29,7 +29,6 @@ from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient
 from tools.dsp_ctcss_model import check_ctcss
 from tools.dsp_cw_zerobeat_model import check_cw_zerobeat
 from tools.dsp_dma_model import check_dma
-from tools.dsp_epwm_model import check_epwm, check_epwm_output, check_epwm_timebase
 from tools.dsp_fft_model import check_fft
 from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_fir_model import check_fir_steps
@@ -531,9 +530,6 @@ GROUP_OUTPUTS = {
         "erases",
         "recordings",
         "playback",
-        "epwm",
-        "epwm-output",
-        "epwm-timebase",
         "tx-voice",
         "tx-processor",
         "tx-eq",
@@ -734,6 +730,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         playback = work / "playback"
         notches = work / "notches"
         nb_setup = work / "nb-setup"
+        # The catalog validates these three reports; Java still writes them
+        # via args[30], args[31] and args[32], respectively.
         epwm = work / "epwm"
         epwm_output = work / "epwm-output"
         epwm_timebase = work / "epwm-timebase"
@@ -922,9 +920,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 playback,
                 notches,
                 nb_setup,
-                epwm,
-                epwm_output,
-                epwm_timebase,
                 agc,
                 tx_voice,
                 tx_processor,
@@ -1031,9 +1026,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             if check_ts_shadow:
                 reports[gain_math.name] = gain_data
             check_playback(playback.read_bytes())
-            check_epwm(epwm.read_bytes())
-            check_epwm_output(epwm_output.read_bytes())
-            check_epwm_timebase(epwm_timebase.read_bytes())
 
         for report in catalog:
             source, size, _ = report.expected

@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Validate the stock DSP ePWM1 compare, output and time-base reports in TypeScript without changing the probe arguments. Retire the duplicate Python model after stock validation, preserving all 37 rejection cases."
