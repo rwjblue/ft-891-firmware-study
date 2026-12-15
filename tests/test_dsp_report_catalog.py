@@ -14,6 +14,9 @@ from tools import dsp_transport
 from tools.dsp_gain_math_model import gain_trials
 
 GAIN_MATH_REPORT = dsp_transport.ExpectedReport("gain-math", 83456, {})
+TX_AM_REPORT = dsp_transport.ExpectedReport(
+    "tx-am", 61824, {"syntheticBlocks": 0, "stockBlocks": 4}
+)
 SHADOW_ROW = """
 [gain-math]
 group = "tx"
@@ -35,6 +38,12 @@ class StockDspReportCatalogTests(unittest.TestCase):
     def test_stock_catalog_is_valid_and_declares_gain_math_shadow(self):
         self.assertIn(
             probe.CatalogReport("tx", "shadow", GAIN_MATH_REPORT),
+            probe.load_report_catalog(),
+        )
+
+    def test_stock_catalog_requires_tx_am_in_the_tx_shard(self):
+        self.assertIn(
+            probe.CatalogReport("tx", "check", TX_AM_REPORT),
             probe.load_report_catalog(),
         )
 
@@ -151,6 +160,30 @@ class DspReportCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected DSP gain math trial"):
             probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
         self.ts.assert_not_called()
+
+    def test_tx_am_selection_does_not_depend_on_gain_math_shadow(self):
+        with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
+            rows = [
+                report
+                for report in probe.load_report_catalog()
+                if report.expected.source in ("gain-math", "tx-am")
+            ]
+        self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
+        self.ts.return_value = None  # Test routing with a placeholder, not stock bytes.
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+        data = bytes(TX_AM_REPORT.size)
+        self.extra["tx-am"] = lambda path: path.write_bytes(data)
+        probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with([TX_AM_REPORT], {"tx-am": data})
+
+        self.ts.reset_mock()
+        with contextlib.redirect_stdout(io.StringIO()):
+            probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
+        self.ts.assert_called_once_with(
+            [GAIN_MATH_REPORT, TX_AM_REPORT], {"gain-math": self.gain, "tx-am": data}
+        )
 
     def test_future_report_is_discovered_in_its_group_and_checked_by_name(self):
         self.write_catalog(SHADOW_ROW + FUTURE_ROW)

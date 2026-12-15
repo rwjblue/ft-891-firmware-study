@@ -63,7 +63,6 @@ from tools.dsp_spi_model import check_spi
 from tools.dsp_startup_interrupts_model import check_startup_interrupts
 from tools.dsp_stream_model import check_stream
 from tools.dsp_transport import ExpectedReport, check_reports
-from tools.dsp_tx_am_model import check_tx_am
 from tools.dsp_tx_compression_model import check_tx_compression
 from tools.dsp_tx_eq_model import check_tx_eq
 from tools.dsp_tx_fm_model import check_tx_fm
@@ -560,7 +559,6 @@ GROUP_OUTPUTS = {
         "tx-processor",
         "tx-eq",
         "nco-math",
-        "tx-am",
         "tx-fm-subtone",
         "tx-fm",
         "tx-ssb",
@@ -772,7 +770,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         tx_processor = work / "tx-processor"
         tx_eq = work / "tx-eq"
         nco_math = work / "nco-math"
-        tx_am = work / "tx-am"
         tx_fm_subtone = work / "tx-fm-subtone"
         tx_fm = work / "tx-fm"
         tx_ssb = work / "tx-ssb"
@@ -971,7 +968,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 tx_processor,
                 tx_eq,
                 nco_math,
-                tx_am,
                 tx_fm_subtone,
                 tx_fm,
                 tx_ssb,
@@ -1079,7 +1075,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_tx_processor(tx_processor.read_bytes(), tables)
             check_tx_eq(tx_eq.read_bytes(), tables)
             check_nco_math(nco_math.read_bytes())
-            check_tx_am(tx_am.read_bytes(), tables)
             check_tx_fm_subtone(tx_fm_subtone.read_bytes(), decoded, tables)
             check_tx_fm(tx_fm.read_bytes())
             check_tx_ssb(tx_ssb.read_bytes(), tables)

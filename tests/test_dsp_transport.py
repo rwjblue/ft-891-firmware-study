@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools import dsp_transport as transport
+from tools.check_dsp_execution import load_report_catalog
 from tools.dsp_transport import ExpectedReport, check_reports
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -65,6 +66,20 @@ class RestrictedCheckerTests(unittest.TestCase):
                 self.assertEqual(options["env"], {})
                 self.assertEqual(options["cwd"], ROOT / "tools/dsp")
             self.assertEqual(launch.call_count, 3)
+
+    def test_synthetic_tx_am_cannot_satisfy_stock_counts_in_a_mixed_batch(self):
+        gain = self.expected["gain-math"]
+        synthetic = self.expected["tx-am"]
+        (stock,) = (
+            report.expected
+            for report in load_report_catalog()
+            if report.expected.source == "tx-am"
+        )
+        reports = {r.source: self.reports[r.source] for r in (gain, synthetic)}
+        self.assertEqual(len(reports["tx-am"]), stock.size)
+        self.assertIsNone(check_reports([gain, synthetic], reports))
+        with self.assertRaisesRegex(RuntimeError, FAILURE):
+            check_reports([gain, stock], reports)
 
     def test_checker_rejects_corruption_and_host_rejects_metadata_drift(self):
         gain = self.expected["gain-math"]

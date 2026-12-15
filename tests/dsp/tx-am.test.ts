@@ -8,8 +8,20 @@ import { bits, words } from "../../tools/dsp/words.ts";
 const f = Math.fround;
 const report = syntheticTxAmReport();
 const PREFIX = 100, BLOCK = 15431, IMAGE = 508;
+const INPUT = 0x11825f20, OUTPUT = 0x11826020, LOCAL = 0x11835bc8, STORE = 0x80000000;
+const LOW = 0x11835bd0, HIGH = 0x11835c50, DC = 0x11833428, PHASE = 0x11835ed0;
+const DC_LINK = 0x118149d6, NCO_LINK = 0x118149e4;
+
 function block(index: number): Buffer {
   return report.subarray(PREFIX + index * BLOCK, PREFIX + (index + 1) * BLOCK);
+}
+
+function event(address: number, width: number, ...data: number[]): Buffer {
+  return Buffer.concat([words(address), Buffer.of(width), words(...data)]);
+}
+
+function byteReads(address: number, data: Buffer): Buffer {
+  return Buffer.concat(Array.from(data, (byte, i) => Buffer.concat([event(address + i, 1), Buffer.of(byte)])));
 }
 
 function hex(x: number): string {
@@ -36,6 +48,8 @@ test("TX AM advances before mixing and rounds each operation in the signed envel
   assert.ok(Array.isArray(rows) && rows.length === 8);
   const splitPi = 3.140625 + f(Math.PI - 3.140625);
   const trial = block(1), output = trial.subarray(-IMAGE + 264, -IMAGE + 392);
+  const entry = event(0x11814980, 0, 0x11815c60, 0x11835d08, INPUT, OUTPUT);
+  assert.deepEqual(trial.subarray(0, entry.length), entry);
   assert.deepEqual(output.subarray(0, 20), Buffer.alloc(20));
   let phase = 0, lastInput = 0, lastOutput = 0, offset = 0;
   for (const [i, row] of rows.entries()) {
@@ -49,12 +63,16 @@ test("TX AM advances before mixing and rounds each operation in the signed envel
     const carrier = f((-1) ** n * Math.sin(arg - n * splitPi));
     const mixed = f(f(envelope * carrier) * f(.02));
     assert.deepEqual(row, [hex(phase), hex(dc), hex(mixed)]);
-    // Each DC result precedes the updated phase and the unfiltered product.
-    for (const [address, sample] of [[0x1183342c, dc], [0x91835ed0, phase], [0x91835bd0 + 4 * i, mixed]]) {
-      const event = Buffer.concat([words(address), Buffer.of(4), words(bits(sample))]);
-      const at = trial.indexOf(event, offset);
-      assert.ok(at >= offset);
-      offset = at + event.length;
+    // Each X read reaches DC; its return precedes the oscillator call and updated product.
+    for (const expected of [
+      event(INPUT + 4 * i, 4, bits(x)),
+      event(DC + 4, 4, bits(dc)), event(DC_LINK, 0, DC_LINK, LOCAL, bits(dc)),
+      event(0x118148b0, 0, NCO_LINK, LOCAL, PHASE, 0x3fc90fdb),
+      event(STORE | PHASE, 4, bits(phase)), event(STORE | (LOW + 4 * i), 4, bits(mixed)),
+    ]) {
+      const at = trial.indexOf(expected, offset);
+      assert.ok(at >= offset, `missing ordered event ${expected.toString("hex")} for sample ${i}`);
+      offset = at + expected.length;
     }
     // The synthetic cascade is exactly five unit delays.
     assert.equal(output.readFloatLE(4 * (i + 5)), mixed);
@@ -73,16 +91,56 @@ test("TX AM advances before mixing and rounds each operation in the signed envel
   }
 });
 
-test("the five pending samples emerge in reverse section order on the silent follow-on", () => {
-  const seeded = block(2).subarray(-IMAGE), follow = block(3).subarray(-IMAGE);
+test("TX AM routes five sections with separate histories and writes Z before reloading it", () => {
+  const seeded = block(2), image = seeded.subarray(-IMAGE);
+  let offset = 0;
+  for (const [i, link] of [0x11814a58, 0x11814a74, 0x11814a94, 0x11814ab8, 0x11814ae0].entries()) {
+    const [src, dst] = i % 2 ? [HIGH, LOW] : [LOW, HIGH];
+    const hp = 0x11831068 + 8 * i;
+    const call = event(0x11811aa8, 0, link, LOCAL, src, 0x11832af0 + 12 * i, 0x11832b30 + 8 * i,
+      hp, i === 4 ? OUTPUT : dst, 32);
+    const at = seeded.indexOf(call, offset);
+    assert.ok(at >= offset, `missing section ${i} call`);
+    if (i === 4) {
+      // Unit delay: section 5 starts with 9/1024, then adds section 4's first result to -10/1024.
+      const z0 = bits(9 / 1024), z1 = bits(-3 / 1024);
+      const stores = Buffer.concat([event(STORE | OUTPUT, 4, z0), event(STORE | (OUTPUT + 4), 4, z1)]);
+      const wrote = seeded.indexOf(stores, at + call.length);
+      const reloaded = seeded.indexOf(event(OUTPUT, 1));
+      const reads = byteReads(OUTPUT, words(z0, z1));
+      assert.ok(wrote >= at + call.length);
+      assert.equal(reloaded, wrote + stores.length);
+      assert.deepEqual(seeded.subarray(reloaded, reloaded + reads.length), reads);
+    }
+    // The caller stores the second history word just after return. Preserve the sign bit of zero.
+    const returned = Buffer.concat([event(link, 0, LOCAL), event(STORE | (hp + 4), 4, image.readUInt32LE(448 + 8 * i))]);
+    const end = seeded.indexOf(returned, at + call.length);
+    assert.ok(end >= at + call.length, `missing section ${i} return and history store`);
+    offset = end + returned.length;
+  }
+});
+
+test("the silent TX AM follow-on reads the saved DC and phase; pending samples emerge in reverse section order", () => {
+  const seeded = block(2).subarray(-IMAGE), follow = block(3);
+  const dc = byteReads(DC, seeded.subarray(408, 416));
+  const phase = event(PHASE, 4, seeded.readUInt32LE(428));
+  for (const [tag, saved] of [[event(DC, 1), dc], [event(PHASE, 4), phase]]) {
+    const at = follow.indexOf(tag);
+    assert.ok(at >= 0);
+    assert.deepEqual(follow.subarray(at, at + saved.length), saved);
+  }
   const pending = Array.from({ length: 5 }, (_, i) => seeded.readUInt32LE(444 + 8 * i));
   assert.equal(new Set(pending).size, 5);
-  assert.deepEqual(follow.subarray(264, 284), words(...pending.reverse()));
+  assert.deepEqual(follow.subarray(-IMAGE + 264, -IMAGE + 284), words(...pending.reverse()));
+  assert.notDeepEqual(follow.subarray(-IMAGE + 264, -IMAGE + 392), block(0).subarray(-IMAGE + 264, -IMAGE + 392));
 });
 
 test("checkTxAm distinguishes the synthetic report and rejects missing, changed or reordered records", () => {
-  // Independent Python tx_am_blocks with the synthetic unit-delay pair of tables.
+  // The fingerprint was checked byte-for-byte against the retired Python model.
   assert.equal(report.length, PREFIX + 4 * BLOCK);
+  const tables = Buffer.alloc(PREFIX); // Five [0, 1, 0] triples and then five zero pairs.
+  for (let at = 4; at < 60; at += 12) tables.writeFloatLE(1, at);
+  assert.deepEqual(report.subarray(0, PREFIX), tables);
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "18e33582d002ef0b94df96ceb0edff855f3e254ba0575fdca08ce6ad1c51c212");
   assert.deepEqual(checkTxAm(report), { syntheticBlocks: 4, stockBlocks: 0 });
@@ -95,16 +153,38 @@ test("checkTxAm distinguishes the synthetic report and rejects missing, changed 
     Buffer.concat([report.subarray(60, PREFIX), report.subarray(0, 60), report.subarray(PREFIX)])]) {
     assert.throws(() => checkTxAm(bad), /TX AM coefficients/);
   }
+  const denominatorAndBody = report.subarray(60), body = report.subarray(PREFIX);
+  const shortNumerator = Buffer.concat([tables.subarray(0, 52), denominatorAndBody]);
+  const shortDenominator = Buffer.concat([tables.subarray(0, PREFIX - 4), body]);
+  assert.throws(() => checkTxAm(shortNumerator), /TX AM coefficients/);
+  assert.throws(() => checkTxAm(shortDenominator), /TX AM coefficients/);
+  // Zero padding after the numerator can look like part of the zero denominator,
+  // but the probe omits the .cinit alignment gap and the block must start at byte 100.
+  const padded = Buffer.concat([report.subarray(0, 60), Buffer.alloc(4), report.subarray(60)]);
+  assert.throws(() => checkTxAm(padded), /TX AM block 0 mismatch/);
 });
 
-test("checkTxAm rejects changed steps, table reads, histories, output, guards, block order and length", () => {
+test("checkTxAm rejects self-consistent feedback tables and a feedback body with the unit-delay prefix", () => {
+  const alternate = syntheticTxAmReport({ firstSectionFeedback: true });
+  // This 0.5 denominator control matched the retired Python model byte-for-byte.
+  assert.equal(createHash("sha256").update(alternate).digest("hex"),
+    "e2a84ea5f3c3f990164c04cbb8f4fa67e24a56df96f7aba3d2f3730ba0a4e0be");
+  assert.throws(() => checkTxAm(alternate), /TX AM coefficients/);
+  const mismatched = Buffer.concat([report.subarray(0, PREFIX), alternate.subarray(PREFIX)]);
+  assert.throws(() => checkTxAm(mismatched), /TX AM block 0 mismatch/);
+});
+
+test("checkTxAm rejects changed routing, steps, state, tables, output, guards, block order and length", () => {
   for (const [address, width, delta] of [
-    [0x11811a70, 0, 13], [0x118148b0, 0, 17], [0x11815dc0, 0, 13], [0x11811aa8, 0, 25],
-    [0x11832af0, 1, 5], [0x11832b30, 1, 5], [0x9183108c, 4, 5], [0x91826020, 4, 5],
+    [0x11814980, 0, 13], [0x11814980, 0, 17], [INPUT, 4, 5], [PHASE, 4, 5],
+    [0x11811a70, 0, 13], [DC_LINK, 0, 13], [0x118148b0, 0, 17], [0x11815dc0, 0, 13],
+    [NCO_LINK, 0, 13], [0x11811aa8, 0, 25],
+    [0x11832af0, 1, 5], [0x11832b30, 1, 5], [0x9183108c, 4, 5], [STORE | OUTPUT, 4, 5],
   ]) {
     const bad = Uint8Array.from(report);
-    const at = block(0).indexOf(Buffer.concat([words(address), Buffer.of(width)]));
-    assert.ok(at > 0);
+    const tag = event(address, width);
+    const at = block(0).indexOf(tag);
+    assert.ok(at >= 0, `missing event ${tag.toString("hex")}`);
     bad[PREFIX + at + delta] ^= 1;
     assert.throws(() => checkTxAm(bad), /TX AM block 0 mismatch/);
   }
