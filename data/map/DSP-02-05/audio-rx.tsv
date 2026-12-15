@@ -7,7 +7,7 @@ address	size	kind	name	evidence	source	note
 0x118062d4		code	dsp_apf_sample_step	cpu	tools/check_dsp_execution.py	One binary32 sample in and out of A4. Advances three phases and takes their sines before one or three FIR calls. Tested with supplied three-tap filters, not the block runner.
 0x11806570		code	dsp_apf_process	cpu	tools/check_dsp_execution.py	Check the 0x69 cache inline. Zero bypasses a stale gate; a hit for 1 with gate 2 reaches the 48-sample biquad call. Stops before the section; refresh uses a supplied tangent.
 0x1180692c		code	dsp_apf_run	cpu	tools/check_dsp_execution.py	Call process, not update. On bypass check a second 0x69 cache. Tested high nibbles 1, 2 and 3 reach the first software division; stop there or at the earlier biquad boundary.
-0x11806b74		code	dsp_auto_notch_adapt	stock-binary	docs/dsp.md	Adaptive weight update helper for Auto Notch (DNF).
+0x11806b74		code	dsp_auto_notch_adapt	cpu	tools/dsp/rx-auto-notch-adapt.ts	Unconditional DNF adaptation reset: clear both banks' weight, work and history spans, seed their scale words, and clear the adaptation header. No sample processing.
 0x11806f20		code	dsp_auto_notch_filter	stock-binary	docs/dsp.md	Applies adaptive Auto Notch (DNF) filtering across the baseband sample block.
 0x11807240		code	dsp_auto_notch_init	cpu	tools/check_dsp_execution.py	Clear two 3612-byte DNF banks, set the second bank’s word at +0xe14 to binary32 one, and zero the 64-byte adaptation header and three near fields. No delay-ring clear.
 0x118072c0		code	dsp_auto_notch_run	stock-binary	docs/dsp.md	Top-level Auto Notch (DNF) runner called by dsp_af_filter_chain_run.

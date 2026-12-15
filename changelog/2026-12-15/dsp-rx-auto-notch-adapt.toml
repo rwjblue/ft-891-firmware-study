@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check the stock DSP 02-05 automatic notch adaptation reset, including both banks’ weight and history clears, scale words and preserved state. This does not exercise sample filtering."
