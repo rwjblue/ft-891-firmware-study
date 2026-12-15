@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Validate stock DSP ISTP vector reports with the TypeScript checker and retire the legacy Python validator."
+mods = []

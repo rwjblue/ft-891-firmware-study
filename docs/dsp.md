@@ -92,7 +92,7 @@ minus four and a load of that word. At branch issue, B0 holds the target
 and SP is down four. At the start of the fifth delay cycle, SP is back
 but B0 still holds the target. At transfer, all 64 general registers match
 entry and the saved word remains between untouched guards. The
-[independent model](../tools/dsp_istp_model.py) checks these stack accesses,
+[TypeScript checker](../tools/dsp/istp-vectors.ts) checks these stack accesses,
 B0, SP and the resulting PC. The probe also checks the other general
 registers and unchanged IRP, NRP, ISTP, CSR, TSR, IER and IFR.
 

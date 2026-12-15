@@ -35,7 +35,6 @@ from tools.dsp_fft_model import check_fft
 from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
-from tools.dsp_istp_model import check_istp_vectors
 from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_memory_helpers_model import check_memory_helpers
 from tools.dsp_meter_model import check_meters
@@ -499,7 +498,6 @@ GROUP_OUTPUTS = {
         "interrupts",
         "uart-startup",
         "startup-interrupts",
-        "istp-vectors",
         "rts-rounding",
         "rts-cosine",
         "timers",
@@ -726,7 +724,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         interrupts = work / "interrupts"
         uart_startup = work / "uart-startup"
         startup_interrupts = work / "startup-interrupts"
-        istp_vectors = work / "istp-vectors"
         rts_rounding = work / "rts-rounding"
         rts_cosine = work / "rts-cosine"
         rx_frames = work / "rx-frames"
@@ -928,7 +925,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 interrupts,
                 uart_startup,
                 startup_interrupts,
-                istp_vectors,
                 rts_rounding,
                 rts_cosine,
                 rx_frames,
@@ -1031,7 +1027,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_interrupts(interrupts.read_bytes())
             check_uart_startup(uart_startup.read_bytes())
             check_startup_interrupts(startup_interrupts.read_bytes())
-            check_istp_vectors(istp_vectors.read_bytes())
             check_rts_rounding(rts_rounding.read_bytes())
             check_rts_cosine(rts_cosine.read_bytes(), tables)
             check_timers(timers.read_bytes())

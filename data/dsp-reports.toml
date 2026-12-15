@@ -12,6 +12,12 @@ route = "shadow"
 bytes = 83456
 counts = {}
 
+[istp-vectors]
+group = "core"
+route = "check"
+bytes = 2496
+counts = {}
+
 [rts-cosine-folds]
 group = "core"
 route = "check"
