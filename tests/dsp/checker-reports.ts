@@ -53,6 +53,7 @@ import { voiceTrials } from "../../tools/dsp/voice.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticRxAutoNotchFilterReport } from "./rx-auto-notch-filter-fixtures.ts";
+import { syntheticRxDnrInitReport } from "./rx-dnr-init-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
 
 export interface CheckerReport {
@@ -150,6 +151,7 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat([...afNotchRoutes(), ...Array.from(afNotchBlocks(), row => row.data)]) },
   { source: "rx-auto-notch-update", bytes: 412714, counts: { calls: 30, hits: 10, zeroMisses: 6, nonzeroMisses: 14 },
     data: Buffer.concat(Array.from(rxAutoNotchUpdateTrials(), row => row.data)) },
+  { source: "rx-dnr-init", bytes: 21044, counts: { calls: 2, alignedDoublewordStores: 448 }, data: syntheticRxDnrInitReport() },
   { source: "rx-frames", bytes: 69304, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
     const windows = [...frameWindows(seed)].map(([, data]) => data);
     return [...windows, ...windows]; // Both slot 0x52 values produce the same frame windows.

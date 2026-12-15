@@ -176,6 +176,8 @@ public class C674xProbe extends GhidraScript {
         }
 
         if (groups.contains("rx")) {
+            Files.write(Path.of(args[3]).resolveSibling("rx-dnr-init"), rxDnrInit(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-if-dispatch"), rxIfDispatch(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[29]).resolveSibling("rx-manual-notch"), rxManualNotch(restore),
@@ -8863,6 +8865,47 @@ public class C674xProbe extends GhidraScript {
             }
             throw new IllegalStateException("Missing CW/RTTY/DATA RX IF sample boundary");
         }
+    }
+
+    private byte[] rxDnrInit() throws Exception {
+        // Own the complete return delay window, including the last compact packet.
+        var schedule = compileLeaf(0x1180d800, 0x1180d900);
+        var out = new ByteArrayOutputStream();
+        var pc = currentProgram.getLanguage().getProgramCounter().getAddress();
+        int trial = 0;
+        for (int seed : new int[]{0x5a5a5a5a, 0xa5a5a5a5}) {
+            int link = RETURN + 32 * trial, sp = SP - 256 * trial;
+            var ram = initialState(seed, new AddressSet());
+            ram.setInt(currentProgram.getRegister("B3").getAddress(), link);
+            ram.setInt(currentProgram.getRegister("B15").getAddress(), sp);
+            // DNR working RAM with guards, alpha/gain floor and neighbors, opcode
+            // 0x45 and neighbors, and stack guards. No firmware RAM is imported.
+            int[][] windows = {{0x1182f570, 0x118303e0}, {0x11835eb0, 0x11835ec8},
+                {0x11832090, 0x118320a0}, {sp - 8, sp + 8}};
+            for (int i = 0; i < 4; i++) out.write(seed >>> (8 * i));
+            for (var window : windows) {
+                byte[] data = new byte[window[1] - window[0]];
+                for (int i = 0; i < data.length; i++) {
+                    int address = window[0] + i;
+                    data[i] = (byte)(0x80 | ((37 * address + (address >>> 7) + seed) & 0x7f));
+                }
+                ram.setVar(toAddr(window[0]), data.length, false, data);
+                out.writeBytes(ram.inspectConcrete(toAddr(window[0]), data.length));
+            }
+            var cpu = new InputCpu(ram);
+            runRoutine(schedule, ram, cpu, 0, link, sp);
+            for (int i = 0; i < 4; i++) out.write(cpu.events.size() >>> (8 * i));
+            cpu.events.writeTo(out);
+            out.writeBytes(ram.inspectConcrete(pc, 4));
+            for (String name : List.of("B3", "B15", "B14")) {
+                out.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+            }
+            for (var window : windows) {
+                out.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+            }
+            trial++;
+        }
+        return out.toByteArray();
     }
 
     private void executeRxResets(ByteArrayOutputStream result) throws Exception {

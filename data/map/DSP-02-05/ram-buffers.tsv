@@ -27,12 +27,12 @@ address	size	kind	name	evidence	source	note
 0x1182e370	384	ram	dsp_rx_if_filter_stage_table	cpu	tools/check_dsp_execution.py	Mode change, AM and FM width selection and the SSB and CW/RTTY/DATA builders clear all 384 bytes. The address stays fixed with relocated state, even on two numerator pointer hits. Direct stage loads leave this range untouched.
 0x1182e540	56	ram	dsp_ctcss_state	cpu	tools/check_dsp_execution.py	Four history pairs, then halfwords at +32 (result index or 50), +34 (phase), +36 (next ring slot), +38 (tone cache) and +40 (gate). Candidate and remaining peak powers at +44 and +48.
 0x1182e578	4096	ram	dsp_ctcss_sample_buf	cpu	tools/check_dsp_execution.py	CTCSS ring of 1024 floats. Init clears it in 512 doubleword stores. The tap appends nine or ten filtered samples per tested 48-word block. Wrap copy starts at the final next-write index.
-0x1182f578	96	ram	dsp_dnr_state	stock-binary	docs/dsp.md	96-byte Digital Noise Reduction (DNR) biquad history and parameter state zeroed in dsp_dnr_init.
-0x1182f5d8	1024	ram	dsp_dnr_frame_buf	stock-binary	docs/dsp.md	256-float DNR time-domain frame buffer (0x1182f5d8..0x1182f9d7).
-0x1182f9d8	512	ram	dsp_dnr_noise_est_buf	stock-binary	docs/dsp.md	128-float DNR noise-floor spectrum estimate buffer zeroed in dsp_dnr_init.
-0x1182fbd8	512	ram	dsp_dnr_gain_buf	stock-binary	docs/dsp.md	128-float DNR spectral attenuation gain buffer zeroed in dsp_dnr_init.
-0x1182fdd8	512	ram	dsp_dnr_overlap_buf	stock-binary	docs/dsp.md	128-float DNR overlap-add buffer zeroed in dsp_dnr_init.
-0x1182ffd8	512	ram	dsp_dnr_window_buf	stock-binary	docs/dsp.md	128-float DNR spectral analysis buffer updated in dsp_dnr_update.
+0x1182f578	96	ram	dsp_dnr_state	cpu	tools/dsp/rx-dnr-init.ts	DNR biquad history and parameter state. Init clears the first 92 bytes except the halfword at +0x4c, set to 999. The final four bytes are untouched.
+0x1182f5d8	1024	ram	dsp_dnr_frame_buf	cpu	tools/dsp/rx-dnr-init.ts	DNR time-domain frame buffer. Init clears the first 128 and last 512 bytes, skipping the middle 384 bytes.
+0x1182f9d8	512	ram	dsp_dnr_noise_est_buf	cpu	tools/dsp/rx-dnr-init.ts	DNR noise-floor estimate buffer. Init clears the first 192 bytes, interleaved with gain stores. The remaining 320 bytes are untouched.
+0x1182fbd8	512	ram	dsp_dnr_gain_buf	cpu	tools/dsp/rx-dnr-init.ts	DNR attenuation gain buffer. Init clears the first 192 bytes, interleaved with noise estimate stores. The remaining 320 bytes are untouched.
+0x1182fdd8	512	ram	dsp_dnr_overlap_buf	cpu	tools/dsp/rx-dnr-init.ts	DNR overlap-add buffer. Init clears all 512 bytes and continues into the next buffer.
+0x1182ffd8	512	ram	dsp_dnr_window_buf	cpu	tools/dsp/rx-dnr-init.ts	DNR spectral analysis buffer. Init clears the first 192 bytes as part of the overlap-buffer clear. The remaining 320 bytes are untouched. Static: updated in dsp_dnr_update.
 0x118301d8	512	ram	dsp_dnr_scratch_buf	stock-binary	docs/dsp.md	128-float DNR auxiliary spectrum buffer updated in dsp_dnr_update.
 0x118303d8	2864	ram	dsp_nb_state_buf	cpu	tools/check_dsp_execution.py	Config at +0, width and depth indices at +2/+4, level cache at +6. Init skips 20 bytes including +2. A nonzero config miss sets +2 but preserves +6 and previous short power at +0x964. The 480-float ring starts at +20.
 0x11830f20	72	ram	dsp_nb_biquad_hist	cpu	tools/check_dsp_execution.py	Init and nonzero config misses clear 0x11830f28..0x11830f67, preserving the first eight bytes and preceding coefficients. The linked section reads and updates the pair at 0x11830f28.
