@@ -12,6 +12,7 @@ import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { filterTrial, runTrial } from "../../tools/dsp/passband.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
 import { afNotchBlocks, afNotchRoutes } from "../../tools/dsp/rx-af-manual-notch.ts";
+import { rxAutoNotchUpdateTrials } from "../../tools/dsp/rx-auto-notch-update.ts";
 import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
@@ -73,6 +74,8 @@ export const reports: readonly CheckerReport[] = [
   { source: "rx-af-manual-notch", bytes: 17556,
     counts: { routes: 10, blocks: 10, sections: 54, bypassed: 4, held: 1, blended: 2 },
     data: Buffer.concat([...afNotchRoutes(), ...Array.from(afNotchBlocks(), row => row.data)]) },
+  { source: "rx-auto-notch-update", bytes: 412714, counts: { calls: 30, hits: 10, zeroMisses: 6, nonzeroMisses: 14 },
+    data: Buffer.concat(Array.from(rxAutoNotchUpdateTrials(), row => row.data)) },
   { source: "rx-frames", bytes: 69304, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
     const windows = [...frameWindows(seed)].map(([, data]) => data);
     return [...windows, ...windows]; // Both slot 0x52 values produce the same frame windows.

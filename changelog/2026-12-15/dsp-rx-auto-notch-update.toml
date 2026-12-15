@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check the stock DSP automatic notch command comparison and selective state resets without running adaptation or sample filtering."
