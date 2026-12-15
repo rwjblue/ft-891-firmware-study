@@ -34,6 +34,7 @@
     $("#cheat-scope-all").click();
     fresh("main");
     check(!$(`[data-cheat-mod-id=${old}]`) && $("[data-cheat-mod-id=data-wide-default]"), "all guide");
+    $("#btn-view-catalog").click();
     $("#filter-4").click();
     fresh("#catalog-grid");
     $("#mod-band-filters .mod-preview-btn").click();
@@ -42,7 +43,7 @@
 
     await load("./flash.html", ".flash-mod-checkbox:checked");
     fresh("#mods-card");
-    check(selection() === "modekeys,voltmeter", "bare Flash default");
+    check(selection() === "band-filters,bandupdown,data-wide-default,dual-tx-meter,idle-multi,menu-favorites,profiles,quick-tune,quickdial_fine,softkey-pages,voltmeter", "bare Flash default");
     await load("./simulator.html", "#patch-checklist input");
     fresh("#setup-workbench");
     check(!$("#select-quick-pack option[value=franco-proven]") && input(current).checked, "quick packs");

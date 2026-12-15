@@ -9,10 +9,17 @@
 import {
   EXPLORER_BY_ID as PATCH_BY_ID,
   EXPLORER_CATALOG as PATCH_CATALOG,
+  FEATURE_BY_ID,
+  FEATURE_CATALOG,
+  FEATURE_TASK_ORDER,
+  RECOMMENDED_PATCH_IDS,
   SWR_SWEEP,
   canonicalOrderPatchIds,
   catalogChoices,
   groupCatalogByCategory,
+  isPlumbingPatch,
+  isRecommendedSelection,
+  searchFeatures,
   selectionConflict,
   visibleConflicts,
   catalogSelectionQuery,
@@ -47,20 +54,20 @@ function todayIsoLocal() {
   return `${y}-${m}-${day}`;
 }
 
-// A starting selection for Mods, not the historical ?preset=recommended simulator pack.
-export const MODS_RECOMMENDED_IDS = Object.freeze([
-  "voltmeter",
-  "bandupdown",
-  "quickdial_fine",
-  "key-bus",
-  "menu-favorites",
-  "idle-multi",
-  "dual-tx-meter",
-  "band-filters",
-  "softkey-pages",
-  "data-wide-default",
-  SWR_SWEEP.id,
-]);
+// Canonical Recommended firmware shared across Overview, Features, Simulator, and Install.
+export const MODS_RECOMMENDED_IDS = RECOMMENDED_PATCH_IDS;
+
+function pruneOrphanPlumbing(ids) {
+  const next = new Set(ids);
+  for (const mod of PATCH_CATALOG) {
+    if (!isPlumbingPatch(mod) || !next.has(mod.id)) continue;
+    const stillNeeded = PATCH_CATALOG.some(
+      (other) => other.id !== mod.id && next.has(other.id) && other.requires?.includes(mod.id)
+    );
+    if (!stillNeeded) next.delete(mod.id);
+  }
+  return next;
+}
 
 function normalizeCodeParam(raw) {
   return String(raw || "").trim().replace(/ ([a-f\d]{4})$/i, "+$1");
@@ -125,40 +132,57 @@ export function summarizeManualBuildChanges({ decoded, changelogIndex } = {}) {
 }
 
 /**
- * Parse mods.html URL parameters (`?mod=<id>`, `#mod-<id>`, `?mods=...`,
- * `?preset=...`, `?code=<BUILD_CODE>`, `?view=manual|pdf`, `#controls-guide`,
+ * Parse mods.html URL parameters (`?feature=<id>`, `?mod=<id>`, `#mod-<id>`,
+ * `?mods=...`, `?preset=...`, `?code=<BUILD_CODE>`,
+ * `?view=features|customize|catalog|manual|pdf`, `#controls-guide`,
  * `?scope=all`, `?download=1`).
  */
 export function parseModsPageQuery(search = "", hash = "") {
   const params = new URLSearchParams(String(search || ""));
-  const rawMod = (params.get("mod") || "").trim();
+  const rawFeature = (params.get("feature") || "").trim();
   const hashClean = String(hash || "").trim();
+  const hashFeature = hashClean.startsWith("#feature-") ? hashClean.slice(9) : "";
+  const featureId = Object.hasOwn(FEATURE_BY_ID, rawFeature)
+    ? rawFeature
+    : Object.hasOwn(FEATURE_BY_ID, hashFeature)
+      ? hashFeature
+      : "";
+
+  const rawMod = (params.get("mod") || "").trim();
   const hashMod = hashClean.startsWith("#mod-") ? hashClean.slice(5) : "";
   const modalModId = Object.hasOwn(PATCH_BY_ID, rawMod) ? rawMod
     : Object.hasOwn(PATCH_BY_ID, hashMod) ? hashMod : "";
+
+  const codes = params.getAll("code");
+  const modsParams = params.getAll("mods");
+  const presetParams = params.getAll("preset");
+  const hasExplicitSelection = codes.length > 0 || modsParams.length > 0 || presetParams.length > 0;
 
   const rawView = (params.get("view") || "").trim().toLowerCase();
   const requestedView = rawView === "pdf"
     ? "pdf"
     : rawView === "manual" || (!rawView && hashClean === "#controls-guide")
       ? "manual"
-      : "catalog";
+      : rawView === "customize" || rawView === "catalog"
+        ? "customize"
+        : rawView === "features" || featureId
+          ? "features"
+          : hasExplicitSelection
+            ? "customize"
+            : "features";
   const rawScope = (params.get("scope") || "").trim().toLowerCase();
   const scope = rawScope === "all" ? "all" : "selected";
   const rawDownload = (params.get("download") || "").trim().toLowerCase();
   const autoDownload =
     requestedView === "pdf" && (rawDownload === "1" || rawDownload === "true" || rawDownload === "pdf");
 
-  const codes = params.getAll("code");
-  const modsParams = params.getAll("mods");
-  const presetParams = params.getAll("preset");
-
   if (codes.length > 0) {
     if (codes.length > 1 || modsParams.length > 0 || presetParams.length > 0) {
-      const error = "This link has an unknown or ambiguous selection. Choose mods or a preset to continue.";
+      const error = "This link has an unknown or ambiguous selection. Choose features or a preset to continue.";
       return {
+        featureId,
         modalModId,
-        view: "catalog",
+        view: "customize",
         scope,
         autoDownload: false,
         selectedIds: new Set(),
@@ -171,8 +195,9 @@ export function parseModsPageQuery(search = "", hash = "") {
       const decoded = decodeBuildCode(normalizeCodeParam(codes[0]));
       const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
       if (unknownBits.length > 0) {
-        const error = `Build code ${decoded.canonicalCode} sets unrecognized catalog bit(s) [${unknownBits.join(", ")}] from a newer catalog. Showing recognized mods only.`;
+        const error = `Build code ${decoded.canonicalCode} sets unrecognized catalog bit(s) [${unknownBits.join(", ")}] from a newer catalog. Showing recognized features only.`;
         return {
+          featureId,
           modalModId,
           view: requestedView,
           scope,
@@ -185,10 +210,11 @@ export function parseModsPageQuery(search = "", hash = "") {
       }
       const conflict = selectionConflict(decoded.modIds);
       if (conflict) {
-        const error = `Build code ${decoded.canonicalCode} combines incompatible mods: ${conflict} Choose mods explicitly to continue.`;
+        const error = `Build code ${decoded.canonicalCode} combines incompatible patches: ${conflict} Adjust your selection to continue.`;
         return {
+          featureId,
           modalModId,
-          view: "catalog",
+          view: "customize",
           scope,
           autoDownload: false,
           selectedIds: new Set(),
@@ -198,9 +224,10 @@ export function parseModsPageQuery(search = "", hash = "") {
         };
       }
       const note = decoded.custom
-        ? `Loaded catalog mods from build code ${decoded.canonicalCode} (custom patches aren’t included in links).`
+        ? `Loaded catalog features from build code ${decoded.canonicalCode} (custom patches aren’t included in links).`
         : "";
       return {
+        featureId,
         modalModId,
         view: requestedView,
         scope,
@@ -213,8 +240,9 @@ export function parseModsPageQuery(search = "", hash = "") {
     } catch (err) {
       const error = err?.message || "Invalid build code in link.";
       return {
+        featureId,
         modalModId,
-        view: "catalog",
+        view: "customize",
         scope,
         autoDownload: false,
         selectedIds: new Set(),
@@ -228,8 +256,9 @@ export function parseModsPageQuery(search = "", hash = "") {
   const resolved = parseCatalogSelection(search, explorer);
   if (resolved?.error) {
     return {
+      featureId,
       modalModId,
-      view: "catalog",
+      view: "customize",
       scope,
       autoDownload: false,
       selectedIds: new Set(),
@@ -239,6 +268,7 @@ export function parseModsPageQuery(search = "", hash = "") {
     };
   }
   return {
+    featureId,
     modalModId,
     view: requestedView,
     scope,
@@ -251,11 +281,11 @@ export function parseModsPageQuery(search = "", hash = "") {
 }
 
 /**
- * Build a shareable mods.html URL for a mod combo, detail modal, Operator Manual tab, or PDF view.
+ * Build a shareable mods.html URL for a feature, firmware combo, detail modal, Operator Manual tab, or PDF view.
  */
 export function buildModsUrl(
   baseHref,
-  { modId = "", selectedIds = null, code = "", view = "catalog", scope = "selected" } = {}
+  { featureId = "", modId = "", selectedIds = null, code = "", view = "features", scope = "selected" } = {}
 ) {
   const url = new URL(baseHref);
   url.search = "";
@@ -263,7 +293,13 @@ export function buildModsUrl(
   if (code) {
     url.searchParams.set("code", code);
   } else if (selectedIds !== null) {
-    url.search = catalogSelectionQuery(selectedIds, explorer);
+    const isRec = isRecommendedSelection(selectedIds) && !new Set(selectedIds).has(SWR_SWEEP.id);
+    if (!isRec || view === "customize" || view === "catalog") {
+      url.search = catalogSelectionQuery(selectedIds, explorer);
+    }
+  }
+  if (featureId) {
+    url.searchParams.set("feature", featureId);
   }
   if (modId) {
     url.searchParams.set("mod", modId);
@@ -273,6 +309,14 @@ export function buildModsUrl(
     if (scope === "all") {
       url.searchParams.set("scope", "all");
     }
+  } else if (view === "customize") {
+    url.searchParams.set("view", "customize");
+  } else if (
+    view === "features" &&
+    !featureId &&
+    (code || url.searchParams.has("mods") || url.searchParams.has("preset"))
+  ) {
+    url.searchParams.set("view", "features");
   }
   return url.toString();
 }
@@ -309,7 +353,15 @@ function initModsPage() {
     fromCode: initial.fromCode,
     buildChanges: null,
     activeFilter: "all",
-    activeView: initial.view === "manual" ? "manual" : "catalog",
+    activeTaskFilter: "all",
+    featureQuery: "",
+    highlightedFeatureId: initial.featureId,
+    activeView:
+      initial.view === "manual"
+        ? "manual"
+        : initial.view === "customize"
+          ? "customize"
+          : "features",
     cheatScope: initial.scope,
     openModId: "",
     lastFocusEl: null,
@@ -381,11 +433,24 @@ function initModsPage() {
     }
   }
 
+  function showFeatureShareNote(text) {
+    const el = $("feature-share-status");
+    if (!el) return;
+    if (!text) {
+      el.textContent = "";
+      el.classList.add("hidden");
+    } else {
+      el.textContent = text;
+      el.classList.remove("hidden");
+    }
+  }
+
   function syncUrl({ replace = true } = {}) {
     if (!globalThis.history?.replaceState || !globalThis.location) return;
     const code = currentCodeString();
     const nextUrl = new URL(
       buildModsUrl(globalThis.location.href, {
+        featureId: state.activeView === "features" ? state.highlightedFeatureId : "",
         modId: state.openModId,
         selectedIds: code ? null : state.selectedIds,
         code,
@@ -409,23 +474,45 @@ function initModsPage() {
     // Keep the radio handoff useful for mixed selections, without offering
     // Key Bus by itself when it was only pulled in for the simulator.
     const radio = canonicalOrderPatchIds(ordered, { includeNonSimulatable: true });
+    const isRec = isRecommendedSelection(radio) && !preview;
     const previewOnly = preview && radio.every(id => SWR_SWEEP.requires.includes(id));
-    const flashHref = previewOnly ? "./flash.html" : `./flash.html?${catalogSelectionQuery(radio)}`;
-    const simHref = `./simulator.html?${catalogSelectionQuery(simOrdered, explorer)}`;
+    const flashHref = previewOnly || isRec
+      ? "./flash.html"
+      : `./flash.html?${catalogSelectionQuery(radio)}`;
+    const simHref = isRec
+      ? "./simulator.html"
+      : `./simulator.html?${catalogSelectionQuery(simOrdered, explorer)}`;
     const notices = $("mods-supersessions");
     notices.replaceChildren();
     for (const id of ordered) appendSupersession(notices, PATCH_BY_ID[id], ordered, openModModal);
-    const count = ordered.length;
-    const label = `${count} ${count === 1 ? "mod" : "mods"}`;
+    const visibleSelected = ordered.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id]));
+    const visibleRadio = radio.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id]));
+    const count = visibleSelected.length;
+    const label = `${count} ${count === 1 ? "feature" : "features"}`;
     for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
       if (link.pathname.endsWith("/flash.html")) link.href = flashHref;
       if (link.pathname.endsWith("/simulator.html")) link.href = simHref;
     }
+    const featInstall = $("features-cta-install");
+    const featSim = $("features-cta-sim");
+    if (featInstall) {
+      featInstall.href = flashHref;
+      featInstall.textContent = isRec ? "Install Recommended →" : "Install Custom Build →";
+    }
+    if (featSim) {
+      featSim.href = simHref;
+    }
+
     const flash = $("pack-dock-flash");
     flash.classList.toggle("hidden", previewOnly);
     flash.href = flashHref;
-    flash.textContent = preview ? `Review ${radio.length} without SWR Sweep →` :
-      count ? `Review ${label} in Web Flasher →` : "Review stock firmware →";
+    flash.textContent = isRec
+      ? "Install Recommended →"
+      : preview
+        ? `Install ${visibleRadio.length} without SWR Sweep →`
+        : count
+          ? `Install Custom (${visibleRadio.length}) →`
+          : "Restore Stock Firmware →";
     const sim = $("pack-dock-sim");
     const omitted = ordered.filter(id => !PATCH_BY_ID[id].simulatable);
     if (count && !simOrdered.length) {
@@ -435,29 +522,262 @@ function initModsPage() {
     } else {
       sim.href = simHref;
       sim.removeAttribute("aria-disabled");
-      sim.textContent = !count ? "Try stock in simulator" : omitted.length ? "Try without panadapter" : "Try in simulator";
+      sim.textContent = !count ? "Try Stock in Simulator" : omitted.length ? "Try without Panadapter" : "Try in Simulator";
     }
-    $("btn-mods-clear").hidden = !count;
-    $("btn-pack-copy").hidden = !count;
+    $("btn-mods-clear").hidden = !ordered.length;
+    $("btn-pack-copy").hidden = !ordered.length;
     $("filter-selected").textContent = `Selected (${count})`;
-    const manualCount = radio.length;
-    $("cheat-scope-selected").textContent = `Selected (${manualCount})`;
-    $("btn-view-manual").textContent = manualCount ? `Operator Manual (${manualCount})` : "Operator Manual";
-    $("btn-dock-manual").textContent = manualCount ? `Manual (${manualCount})` : "Manual";
-    $("pack-dock-count").textContent = count ? `${label} selected` : "No mods selected";
-    $("pack-dock-boards").textContent = preview ? "SWR Sweep is simulator only. The flasher and manual omit it." : count ? `Affects ${summarizeSelectedBoards(ordered).join(" + ")}` : "";
+    const manualCount = visibleRadio.length;
+    $("cheat-scope-selected").textContent = isRec ? "Recommended Firmware" : `Current Build (${manualCount})`;
+    $("btn-view-manual").textContent = "Operator’s Manual";
+    $("btn-dock-manual").textContent = "Operator’s Manual";
+    $("pack-dock-count").textContent = isRec
+      ? "Recommended firmware"
+      : count
+        ? `Custom build · ${label}`
+        : "Stock Yaesu firmware";
+    $("pack-dock-boards").textContent = preview
+      ? "SWR Sweep is simulator only — omitted from radio flash & manual."
+      : ordered.length
+        ? `Updates ${summarizeSelectedBoards(radio).join(" + ")}`
+        : "Original unmodified firmware";
     updatePdfLinks();
   }
 
   function toggleMod(modId, enable) {
     const res = togglePatchSelection(state.selectedIds, modId, enable, explorer);
-    state.selectedIds = res.nextIds;
+    state.selectedIds = enable ? res.nextIds : pruneOrphanPlumbing(res.nextIds);
     state.fromCode = null;
     state.buildChanges = null;
     buildChangesSeq++;
     showSelectionNote(res.notes.join(" · "));
     syncUrl({ replace: true });
     renderAll();
+  }
+
+  function syncPreferencesUi() {
+    const hasTwoPage = state.selectedIds.has("softkey-pages");
+    const hasPerMode = state.selectedIds.has("modekeys");
+    const btnPages = $("pref-softkey-pages");
+    const btnMode = $("pref-softkey-modekeys");
+    if (btnPages && btnMode) {
+      btnPages.classList.toggle("active", hasTwoPage);
+      btnPages.setAttribute("aria-pressed", String(hasTwoPage));
+      btnMode.classList.toggle("active", hasPerMode);
+      btnMode.setAttribute("aria-pressed", String(hasPerMode));
+    }
+    const addonMap = [
+      ["pref-addon-waitdefer", "waitdefer"],
+      ["pref-addon-atas", "atas-tune"],
+      ["pref-addon-scope", "scope"],
+      ["pref-addon-sweep", SWR_SWEEP.id],
+    ];
+    for (const [elId, patchId] of addonMap) {
+      const box = $(elId);
+      if (box) box.checked = state.selectedIds.has(patchId);
+    }
+  }
+
+  function buildFeatureCard(feat) {
+    const mod = PATCH_BY_ID[feat.modId];
+    const card = document.createElement("article");
+    card.id = `feature-${feat.id}`;
+    const isHighlighted = state.highlightedFeatureId === feat.id;
+    card.className = "feature-card" +
+      (feat.tier === "lab" ? " is-lab" : feat.tier === "optional" ? " is-optional" : "") +
+      (isHighlighted ? " is-highlighted" : "");
+
+    const head = document.createElement("div");
+    head.className = "feature-card-head";
+    const taskPill = document.createElement("span");
+    taskPill.className = "feature-task-pill";
+    taskPill.textContent = feat.taskGroup;
+    head.appendChild(taskPill);
+
+    const statusPill = document.createElement("span");
+    if (feat.tier === "recommended") {
+      statusPill.className = "pill pill-cyan";
+      statusPill.textContent = "Included";
+    } else if (feat.tier === "optional") {
+      const enabled = state.selectedIds.has(feat.modId);
+      statusPill.className = enabled ? "pill pill-cyan" : "status-badge badge-board";
+      statusPill.textContent = enabled ? "Enabled" : "Optional";
+    } else {
+      statusPill.className = "status-badge badge-cpu";
+      statusPill.textContent = feat.modId === SWR_SWEEP.id ? "Simulator preview" : "Experimental";
+    }
+    head.appendChild(statusPill);
+
+    const title = document.createElement("h3");
+    title.className = "feature-card-title";
+    title.textContent = feat.title;
+
+    const gesture = document.createElement("code");
+    gesture.className = "feature-gesture";
+    gesture.textContent = feat.gesture;
+
+    const summary = document.createElement("p");
+    summary.className = "feature-summary";
+    summary.textContent = feat.summary;
+
+    const howTo = document.createElement("p");
+    howTo.className = "feature-howto small muted";
+    howTo.textContent = feat.howTo;
+
+    card.append(head, title, gesture, summary, howTo);
+
+    if (feat.modId === SWR_SWEEP.id) {
+      const img = document.createElement("img");
+      img.className = "feature-sweep-img";
+      img.src = "./swr-sweep.svg";
+      img.width = 320;
+      img.height = 112;
+      img.alt = "Simulated SWR trace: minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz";
+      card.appendChild(img);
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "feature-card-actions";
+
+    const detailsBtn = document.createElement("button");
+    detailsBtn.type = "button";
+    detailsBtn.className = "btn btn-secondary btn-sm";
+    detailsBtn.textContent = "Details & LCD →";
+    detailsBtn.setAttribute("aria-haspopup", "dialog");
+    detailsBtn.addEventListener("click", () => openModModal(feat.modId, detailsBtn));
+    actions.appendChild(detailsBtn);
+
+    if (feat.tier === "optional") {
+      const enabled = state.selectedIds.has(feat.modId);
+      const optBtn = document.createElement("button");
+      optBtn.type = "button";
+      optBtn.className = enabled ? "btn btn-ghost btn-sm" : "btn btn-primary btn-sm";
+      optBtn.textContent = enabled ? "Remove from build" : "Add to build";
+      optBtn.addEventListener("click", () => toggleMod(feat.modId, !enabled));
+      actions.appendChild(optBtn);
+    } else if (mod?.simulatable) {
+      const simIds = feat.modId === SWR_SWEEP.id
+        ? canonicalOrderPatchIds(new Set([...RECOMMENDED_PATCH_IDS, SWR_SWEEP.id]), explorer)
+        : canonicalOrderPatchIds(togglePatchSelection(new Set(), feat.modId, true, explorer).nextIds, explorer);
+      const demoQ = mod.demoId ? `&demo=${encodeURIComponent(mod.demoId)}` : "";
+      const simLink = document.createElement("a");
+      simLink.className = "btn btn-ghost btn-sm";
+      simLink.href = `./simulator.html?mods=${encodeURIComponent(simIds.join(","))}${demoQ}`;
+      simLink.textContent = feat.modId === SWR_SWEEP.id ? "Try preview in Simulator →" : "Try in Simulator →";
+      actions.appendChild(simLink);
+    }
+
+    const shareBtn = document.createElement("button");
+    shareBtn.type = "button";
+    shareBtn.className = "btn btn-ghost btn-sm";
+    shareBtn.textContent = "Copy link";
+    shareBtn.addEventListener("click", async () => {
+      state.highlightedFeatureId = feat.id;
+      const shareUrl = buildModsUrl(globalThis.location.href, {
+        featureId: feat.id,
+        view: "features",
+      });
+      syncUrl({ replace: true });
+      renderFeatures();
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showFeatureShareNote(`Copied link for “${feat.title}”: ${shareUrl}`);
+      } catch {
+        showFeatureShareNote(shareUrl);
+      }
+    });
+    actions.appendChild(shareBtn);
+
+    card.appendChild(actions);
+    return card;
+  }
+
+  function renderFeatures() {
+    const host = $("features-grid");
+    if (!host) return;
+    host.replaceChildren();
+
+    const matches = searchFeatures(state.featureQuery, { taskGroup: state.activeTaskFilter });
+    if (matches.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "panel small muted";
+      empty.textContent = `No capabilities matched “${state.featureQuery}”. Try searching for USB, power, CW, FT8, filters, voltage, or SWR.`;
+      host.appendChild(empty);
+      return;
+    }
+
+    const tiers = [
+      {
+        id: "recommended",
+        title: "Included in Recommended Firmware",
+        sub: "Installed out of the box — no configuration required before flashing.",
+      },
+      {
+        id: "optional",
+        title: "Optional Customizations",
+        sub: "Alternative controls and accessory add-ons you can enable in Customize.",
+      },
+      {
+        id: "lab",
+        title: "Labs & Previews",
+        sub: "Upcoming simulator previews and experimental features kept separate from the recommended build.",
+      },
+    ];
+
+    const isFiltered = Boolean(state.featureQuery.trim()) || state.activeTaskFilter !== "all";
+
+    for (const tier of tiers) {
+      const tierItems = matches.filter((f) => f.tier === tier.id);
+      if (tierItems.length === 0) continue;
+
+      const section = document.createElement("section");
+      section.className = `feature-tier feature-tier-${tier.id}`;
+      section.setAttribute("aria-label", tier.title);
+
+      const head = document.createElement("div");
+      head.className = "feature-tier-head";
+      const h2 = document.createElement("h2");
+      h2.className = "feature-tier-title";
+      h2.textContent = tier.title;
+      const sub = document.createElement("p");
+      sub.className = "small muted";
+      sub.textContent = tier.sub;
+      head.append(h2, sub);
+      section.appendChild(head);
+
+      if (tier.id === "recommended" && !isFiltered) {
+        for (const group of FEATURE_TASK_ORDER) {
+          const groupItems = tierItems.filter((f) => f.taskGroup === group);
+          if (!groupItems.length) continue;
+
+          const subGroup = document.createElement("div");
+          subGroup.className = "catalog-group";
+          const gHead = document.createElement("div");
+          gHead.className = "catalog-group-head";
+          const gTitle = document.createElement("h3");
+          gTitle.className = "catalog-group-title";
+          gTitle.textContent = group;
+          const gRule = document.createElement("span");
+          gRule.className = "catalog-group-rule";
+          gRule.setAttribute("aria-hidden", "true");
+          gHead.append(gTitle, gRule);
+
+          const grid = document.createElement("div");
+          grid.className = "feature-card-grid";
+          for (const feat of groupItems) grid.appendChild(buildFeatureCard(feat));
+
+          subGroup.append(gHead, grid);
+          section.appendChild(subGroup);
+        }
+      } else {
+        const grid = document.createElement("div");
+        grid.className = "feature-card-grid";
+        for (const feat of tierItems) grid.appendChild(buildFeatureCard(feat));
+        section.appendChild(grid);
+      }
+
+      host.appendChild(section);
+    }
   }
 
   function buildModCard(p) {
@@ -483,7 +803,9 @@ function initModsPage() {
 
     const notes = [];
     for (const id of p.requires) {
-      if (!state.selectedIds.has(id)) notes.push(`Also selects ${PATCH_BY_ID[id].shortName}`);
+      if (!state.selectedIds.has(id) && !isPlumbingPatch(PATCH_BY_ID[id])) {
+        notes.push(`Also selects ${PATCH_BY_ID[id].shortName}`);
+      }
     }
     for (const id of visibleConflicts(p, state.selectedIds)) {
       notes.push(`${state.selectedIds.has(id) ? "Replaces" : "Incompatible with"} ${PATCH_BY_ID[id].shortName}`);
@@ -598,6 +920,7 @@ function initModsPage() {
 
     const filter = state.activeFilter;
     const items = catalogChoices(state.selectedIds, explorer).filter((p) => {
+      if (isPlumbingPatch(p)) return false;
       if (filter === "all") return true;
       if (filter === "selected") return state.selectedIds.has(p.id);
       return p.category === filter;
@@ -608,7 +931,7 @@ function initModsPage() {
       const empty = document.createElement("div");
       empty.className = "panel small muted";
       empty.textContent =
-        "Start with Recommended or select mods under All Mods.";
+        "Reset to Recommended or enable individual features under All Features.";
       host.appendChild(empty);
       if (savedCatalogFocus) {
         const fallback = document.querySelector("#catalog-filters .filter-pill.active");
@@ -777,28 +1100,34 @@ function initModsPage() {
           : meta.hasCustom
             ? " + Custom"
             : "";
+    const isRecBuild = state.cheatScope !== "all" && isRecommendedSelection(sheet.modIds) && !meta.isPartial;
+    const visibleSheetMods = sheet.modIds.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id]));
     $("cheat-sheet-heading").textContent =
       state.cheatScope === "all"
-        ? `Complete Mod Manual (${sheet.modIds.length} Catalog Mods)`
-        : sheet.modIds.length > 0
-          ? `Your FT-891 Operator Manual (${sheet.modIds.length} ${sheet.modIds.length === 1 ? "Mod" : "Mods"}${partialTag})`
-          : meta.isPartial
-            ? `FT-891 Operator Manual (${meta.hasUnknown ? "Unrecognized Bits" : "Custom Patches"} · ${meta.buildCode})`
-            : "FT-891 Operator Manual (Stock Firmware)";
+        ? `Complete Feature Reference (${visibleSheetMods.length} Features)`
+        : isRecBuild
+          ? "FT-891 Open Firmware — Operator’s Manual"
+          : sheet.modIds.length > 0
+            ? `Custom Operator’s Manual (${visibleSheetMods.length} ${visibleSheetMods.length === 1 ? "Feature" : "Features"}${partialTag})`
+            : meta.isPartial
+              ? `FT-891 Operator’s Manual (${meta.hasUnknown ? "Unrecognized Bits" : "Custom Patches"} · ${meta.buildCode})`
+              : "FT-891 Operator’s Manual (Stock Firmware)";
 
     const partialReasons = [];
     if (meta.hasCustom) partialReasons.push("custom patches");
     if (meta.hasUnknown) partialReasons.push(`unrecognized catalog bit(s) [${meta.unknownBits.join(", ")}]`);
     $("cheat-sheet-sub").textContent =
       state.cheatScope === "all"
-        ? "Reference guide for every mod in the catalog (includes mutually exclusive alternatives)."
-        : sheet.modIds.length > 0
-          ? `Tailored reference for ${sheet.modIds.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}` +
-            (partialReasons.length ? ` (+ ${partialReasons.join(" and ")} not documented here)` : "") +
-            (boards.length > 0 ? ` · Boards: ${boards.join(" + ")}.` : ".")
-          : meta.isPartial
-            ? `This build code includes ${partialReasons.join(" and ")} with no recognized catalog mods. Controls or menus may differ from stock firmware.`
-            : "No mods selected — unmodified stock Yaesu FT-891 controls, menus, and displays.";
+        ? "Reference guide for every feature in the catalog (includes mutually exclusive alternatives)."
+        : isRecBuild
+          ? `Recommended firmware reference · Expected Menu 18-01 code: ${meta.buildCode || "—"} · Boards: ${boards.join(" + ")}.`
+          : sheet.modIds.length > 0
+            ? `Tailored reference for ${visibleSheetMods.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}` +
+              (partialReasons.length ? ` (+ ${partialReasons.join(" and ")} not documented here)` : "") +
+              (boards.length > 0 ? ` · Boards: ${boards.join(" + ")}.` : ".")
+            : meta.isPartial
+              ? `This build code includes ${partialReasons.join(" and ")} with no recognized catalog features. Controls or menus may differ from stock firmware.`
+              : "Stock Yaesu FT-891 controls, menus, and displays.";
 
     if (sheet.modIds.length === 0) {
       const empty = document.createElement("div");
@@ -942,6 +1271,68 @@ function initModsPage() {
       host.appendChild(warnBox);
     }
 
+    // First 5 Minutes Quick-Start Card (adapts to the active firmware selection)
+    const quickSteps = [];
+    if (sheet.modIds.includes("voltmeter") || meta.buildCode) {
+      quickSteps.push([
+        "Check your install & supply voltage",
+        `Look at the upper right for live DC voltage (e.g. 13.8 V), or hold [F] (${sheet.modIds.includes("key-bus") ? "~2 s" : "~1 s"}) → Menu 18-01 MAIN to confirm your build code.`,
+      ]);
+    }
+    if (sheet.modIds.includes("menu-favorites")) {
+      quickSteps.push([
+        "Switch USB / LSB & TX power without menus",
+        "Hold [F] + tap [C] and turn MULTI to flip USB/LSB/AUTO (SSB BFO). Hold [F] + tap [B] to adjust HF SSB power live, or [F] + [A] for CW Keyer Type.",
+      ]);
+    }
+    if (sheet.modIds.includes("softkey-pages")) {
+      quickSteps.push([
+        "Flip between two pages of soft keys",
+        "Hold [F] + tap [CLAR] to toggle [A]/[B]/[C] between P1 and P2 (six shortcuts total). Plain [CLAR] stays RIT/XIT.",
+      ]);
+    } else if (sheet.modIds.includes("modekeys")) {
+      quickSteps.push([
+        "Set your per-mode soft keys",
+        "Switch between SSB, CW, DATA, and FM — each mode remembers its own [A]/[B]/[C] assignments automatically.",
+      ]);
+    }
+    if (sheet.modIds.includes("bandupdown") || sheet.modIds.includes("idle-multi")) {
+      quickSteps.push([
+        "One-hand band stepping & MULTI shortcuts",
+        "Tap [BAND] up or [FAST]+[BAND] down (hold [BAND] for MODE SELECT). Turn idle MULTI for filter WIDTH, or hold [F] + turn MULTI for TX power.",
+      ]);
+    }
+    if (sheet.modIds.includes("profiles") || sheet.modIds.includes("quick-tune")) {
+      quickSteps.push([
+        "Open MODS for Profiles & 5 W Quick Tune",
+        "Tap [F] to the MODS page, then turn MULTI to PROFL (4 saved setups) or QTUNE (safe ≤5 W CW tuning carrier with 10 s cutoff).",
+      ]);
+    }
+    if (quickSteps.length >= 2) {
+      const f5m = document.createElement("section");
+      f5m.className = "panel manual-first-five";
+      f5m.setAttribute("aria-label", "First five minutes quick start");
+      const f5h = document.createElement("h3");
+      f5h.textContent = "First 5 minutes after installing";
+      const f5p = document.createElement("p");
+      f5p.className = "small muted";
+      f5p.textContent = "Try these right at the front panel — no setup menus required.";
+      const f5ol = document.createElement("ol");
+      f5ol.className = "manual-first-five-list";
+      for (const [headingText, bodyText] of quickSteps) {
+        const li = document.createElement("li");
+        const st = document.createElement("strong");
+        st.textContent = headingText;
+        const desc = document.createElement("span");
+        desc.className = "small muted";
+        desc.textContent = ` — ${bodyText}`;
+        li.append(st, desc);
+        f5ol.appendChild(li);
+      }
+      f5m.append(f5h, f5p, f5ol);
+      host.appendChild(f5m);
+    }
+
     // At-a-glance Master Front-Panel Control Map + Quick-Reference Shortcut Strip
     const overview = document.createElement("section");
     overview.className = "manual-overview";
@@ -995,7 +1386,9 @@ function initModsPage() {
     host.appendChild(overview);
 
     // Full Per-Mod Manual Chapters composed from the exact same operating guide component
-    const selectedMods = sheet.modIds.map((id) => PATCH_BY_ID[id]).filter(Boolean);
+    const selectedMods = sheet.modIds
+      .map((id) => PATCH_BY_ID[id])
+      .filter((mod) => Boolean(mod) && !isPlumbingPatch(mod));
     for (const group of groupCatalogByCategory(selectedMods)) {
       const chapter = document.createElement("section");
       chapter.className = "manual-chapter";
@@ -1243,6 +1636,8 @@ function initModsPage() {
 
   function renderAll() {
     updateSelectionLinksAndDock();
+    syncPreferencesUi();
+    renderFeatures();
     renderCatalog();
     renderCheatSheet();
     if (state.openModId) {
@@ -1252,7 +1647,8 @@ function initModsPage() {
 
   // Wire controls
   const recommended = $("btn-mods-recommended");
-  recommended.textContent = `Recommended · ${MODS_RECOMMENDED_IDS.length} mods`;
+  const visibleRecCount = MODS_RECOMMENDED_IDS.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id])).length;
+  recommended.textContent = `Reset to Recommended (${visibleRecCount} features)`;
   recommended.addEventListener("click", () => {
     state.selectedIds = new Set(MODS_RECOMMENDED_IDS);
     state.fromCode = null;
@@ -1269,9 +1665,57 @@ function initModsPage() {
     state.fromCode = null;
     state.buildChanges = null;
     buildChangesSeq++;
-    showSelectionNote("Selection cleared.");
+    showSelectionNote("Switched to unmodified stock Yaesu firmware.");
     syncUrl({ replace: true });
     renderAll();
+  });
+
+  // Operating Preferences & Optional Hardware controls in Customize
+  $("pref-softkey-pages").addEventListener("click", () => toggleMod("softkey-pages", true));
+  $("pref-softkey-modekeys").addEventListener("click", () => toggleMod("modekeys", true));
+  for (const [elId, patchId] of [
+    ["pref-addon-waitdefer", "waitdefer"],
+    ["pref-addon-atas", "atas-tune"],
+    ["pref-addon-scope", "scope"],
+    ["pref-addon-sweep", SWR_SWEEP.id],
+  ]) {
+    $(elId).addEventListener("change", (ev) => {
+      toggleMod(patchId, Boolean(ev.target.checked));
+    });
+  }
+
+  // Features search & task filters
+  const searchInput = $("feature-search");
+  searchInput.addEventListener("input", () => {
+    state.featureQuery = searchInput.value || "";
+    renderFeatures();
+  });
+
+  const taskFilters = [...document.querySelectorAll("#feature-task-filters .filter-pill")];
+  taskFilters.forEach((pill, index) => {
+    pill.addEventListener("click", () => {
+      for (const other of taskFilters) {
+        other.classList.toggle("active", other === pill);
+        other.setAttribute("aria-selected", String(other === pill));
+        other.tabIndex = other === pill ? 0 : -1;
+      }
+      $("features-grid").setAttribute("aria-labelledby", pill.id);
+      state.activeTaskFilter = pill.dataset.task || "all";
+      renderFeatures();
+    });
+    pill.addEventListener("keydown", (ev) => {
+      const next = {
+        ArrowLeft: index - 1,
+        ArrowRight: index + 1,
+        Home: 0,
+        End: taskFilters.length - 1,
+      }[ev.key];
+      if (next === undefined) return;
+      ev.preventDefault();
+      const target = taskFilters[(next + taskFilters.length) % taskFilters.length];
+      target.focus();
+      target.click();
+    });
   });
 
   const filters = [...document.querySelectorAll("#catalog-filters .filter-pill")];
@@ -1304,34 +1748,56 @@ function initModsPage() {
   for (const sc of ["selected", "all"]) {
     $(`cheat-scope-${sc}`).addEventListener("click", () => {
       state.cheatScope = sc;
-      if (state.activeView !== "catalog") syncUrl({ replace: true });
+      if (state.activeView === "manual") syncUrl({ replace: true });
       updatePdfLinks();
       renderCheatSheet();
     });
   }
 
   function setModsView(view, { scroll = false, sync = true, replace = false } = {}) {
-    const isManual = view === "manual";
-    state.activeView = isManual ? "manual" : "catalog";
-    $("mods-main").classList.toggle("is-manual-view", isManual);
-    $("btn-view-catalog").classList.toggle("active", !isManual);
-    $("btn-view-catalog").setAttribute("aria-pressed", String(!isManual));
-    $("btn-view-manual").classList.toggle("active", isManual);
-    $("btn-view-manual").setAttribute("aria-pressed", String(isManual));
-    $("btn-manual-back").classList.toggle("hidden", !isManual);
+    const normalized = view === "manual"
+      ? "manual"
+      : view === "customize" || view === "catalog"
+        ? "customize"
+        : "features";
+    state.activeView = normalized;
+    const main = $("mods-main");
+    main.classList.toggle("is-features-view", normalized === "features");
+    main.classList.toggle("is-customize-view", normalized === "customize");
+    main.classList.toggle("is-manual-view", normalized === "manual");
+
+    const viewBtns = [
+      ["btn-view-features", normalized === "features"],
+      ["btn-view-manual", normalized === "manual"],
+      ["btn-view-catalog", normalized === "customize"],
+    ];
+    for (const [id, active] of viewBtns) {
+      const btn = $(id);
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+    $("btn-manual-back").classList.toggle("hidden", normalized !== "manual");
     if (sync) {
       syncUrl({ replace });
     }
     if (scroll) {
-      const target = isManual ? $("controls-guide") : $("mods");
+      const target =
+        normalized === "manual"
+          ? $("controls-guide")
+          : normalized === "customize"
+            ? $("mods")
+            : $("features-view");
       target?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     }
   }
 
-  $("btn-view-catalog").addEventListener("click", () => setModsView("catalog", { scroll: true }));
+  $("btn-view-features").addEventListener("click", () => setModsView("features", { scroll: true }));
+  $("btn-view-catalog").addEventListener("click", () => setModsView("customize", { scroll: true }));
   $("btn-view-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
-  $("btn-manual-back").addEventListener("click", () => setModsView("catalog", { scroll: true }));
+  $("btn-manual-back").addEventListener("click", () => setModsView("features", { scroll: true }));
   $("btn-dock-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
+  $("features-cta-manual").addEventListener("click", () => setModsView("manual", { scroll: true }));
+  $("features-cta-customize").addEventListener("click", () => setModsView("customize", { scroll: true }));
 
   $("btn-download-pdf").addEventListener("click", downloadCurrentManualPdf);
 
@@ -1448,6 +1914,7 @@ function initModsPage() {
     }
     state.selectedIds = parsed.selectedIds;
     state.fromCode = parsed.fromCode;
+    state.highlightedFeatureId = parsed.featureId;
     state.buildChanges = null;
     state.cheatScope = parsed.scope;
     showSelectionNote(parsed.note);
@@ -1486,6 +1953,9 @@ function initModsPage() {
   }
   if (initial.modalModId) {
     openModModal(initial.modalModId, null, { sync: false });
+  } else if (initial.featureId && state.activeView === "features") {
+    const targetCard = $(`feature-${initial.featureId}`);
+    targetCard?.scrollIntoView?.({ behavior: "smooth", block: "center" });
   }
 }
 

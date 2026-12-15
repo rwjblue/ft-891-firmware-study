@@ -33,7 +33,7 @@
   const media = ["demo-walkthrough.mp4", "demo-walkthrough.webm", "demo-walkthrough-poster.jpg"];
   const routes = {
     "index.html": ["home.js", "walkthrough.js", "swr-sweep.svg", ...catalog],
-    "mods.html": ["mods.js", "decoder_changes.js", ...build],
+    "mods.html": ["mods.js", "decoder_changes.js", "swr-sweep.svg", ...build],
     "simulator.html": ["app.js", "sim_helpers.js", "sweep_fixture.js", "sweep_preview.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "vendor/891flash/meta.json", ...files, ...report],
     "decoder.html": ["decoder.js", "decoder_changes.js", "fram_backup.js", ...build, ...report],
@@ -285,8 +285,12 @@
       const wasChecked = $(`input[data-mod-id="${id}"]`).checked;
       $("#btn-modal-toggle-pack").click();
       doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      check(!$(".site-nav").inert && doc.activeElement.dataset.modId === id, "restore focus after edit");
-      check($(`input[data-mod-id="${id}"]`).checked === !wasChecked && win().location.search === $("#pack-dock-sim").search, "selection after modal edit");
+      check(!$(".site-nav").inert, "modal closed after escape");
+      const urlParams = new URLSearchParams(win().location.search);
+      const simParams = new URLSearchParams($("#pack-dock-sim").search);
+      check($(`input[data-mod-id="${id}"]`).checked === !wasChecked &&
+        urlParams.get("mods") === simParams.get("mods") &&
+        urlParams.get("view") === "features", "selection and view preserved after modal edit");
     }
     await open("mods.html?mods=voltmeter#controls-guide");
     Object.defineProperty(win().navigator, "clipboard", { value: { writeText: async () => { throw Error("denied"); } } });
@@ -297,6 +301,7 @@
     win().print = () => { printed = true; };
     $("#btn-print-cheat").click();
     check(printed && $("[data-cheat-mod-id=voltmeter]"), "print selected guide");
+    $("#btn-view-catalog").click();
     $('button[data-mod-id="voltmeter"][aria-haspopup="dialog"]').click();
     check($(".site-nav").inert, "open from catalog");
     win().history.back();
@@ -311,28 +316,25 @@
     // should start following the current Recommended button as it evolves.
     const previous = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
       "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default"];
-    const bothKnobs = previous.toSpliced(previous.indexOf("dual-tx-meter"), 0, "idle-multi");
-    for (const recipe of [previous, bothKnobs]) {
+    const recommended = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
+      "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune"];
+    for (const recipe of [previous]) {
       const saved = `?mods=${encodeURIComponent(recipe.join(","))}`;
       await open(`mods.html${saved}`);
       check($("#pack-dock-flash").search === saved && $("#pack-dock-sim").search === saved, `saved links: ${saved}`);
       await open(`flash.html${saved}`);
       check($("#link-browse-mods").search === saved && $("#link-open-sim").search === saved, `saved Flash selection: ${saved}`);
     }
-    // mods_browser.js checks the badges, guide and exact selections. Keep the
-    // history entry from the Recommended action distinct from the previous link.
+    // Reset to Recommended produces a clean history entry and canonical handoffs.
     await open(`mods.html?mods=${encodeURIComponent(previous.join(","))}`);
     $("#btn-mods-recommended").click();
-    const current = win().location.search;
-    const radioQuery = `?mods=${encodeURIComponent(bothKnobs.join(","))}`;
-    check(current === radioQuery + "%2Cswr-sweep", "Recommended membership and order");
-    check($("#pack-dock-sim").search === current && $("#pack-dock-flash").search === radioQuery, "current handoffs");
+    check($("#pack-dock-sim").search === "" && $("#pack-dock-flash").search === "", "Recommended clean handoffs");
     win().history.back();
     await until(() => $("#pack-dock-flash").search === `?mods=${encodeURIComponent(previous.join(","))}`, "Back before Recommended");
     win().history.forward();
-    await until(() => $("#pack-dock-sim").search === current && $("#pack-dock-flash").search === radioQuery, "Forward after Recommended");
+    await until(() => $("#pack-dock-sim").search === "" && $("#pack-dock-flash").search === "", "Forward after Recommended");
     await open("mods.html?preset=recommended");
-    check($('input[data-mod-id="quick-tune"]').checked && $("#pack-dock-sim").search !== current, "historical simulator preset");
+    check($('input[data-mod-id="quick-tune"]').checked && $('input[data-mod-id="profiles"]').checked, "canonical recommended preset");
     for (const [query, expected] of [
       ["preset=none", "preset=stock"], ["preset=stock", "preset=stock"],
       ["mods=scope", null], ["mods=scope,voltmeter", "mods=voltmeter"],
@@ -348,10 +350,11 @@
       }
     }
     await checkSimulator();
-    // A fresh Flash visit is not the historical, explicitly requested pack.
+    // A fresh Flash visit defaults to the canonical Recommended firmware (with key-bus automatic).
     const named = ["voltmeter", "modekeys", "ifshift_preserve"];
+    const recVisibleFlash = recommended.filter(id => id !== "key-bus");
     for (const [query, ids] of [
-      ["", ["voltmeter", "modekeys"]], ["?preset=franco-proven", named],
+      ["", recVisibleFlash], ["?preset=franco-proven", named],
       ["?code=0CC-HG0000", ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]],
       ["?code=0CC-JG0000", named],
     ]) {

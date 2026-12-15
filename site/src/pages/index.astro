@@ -5,10 +5,10 @@ import SiteLayout from "../layouts/SiteLayout.astro";
 
 const page = {
   slug: "index",
-  title: "FT-891 mods and simulator",
-  description: "Compare unofficial FT-891 mods and try the controls with Yaesu’s December 2022 firmware in your browser.",
-  socialTitle: "FT-891 mods and simulator",
-  socialDescription: "Compare unofficial FT-891 mods and try the controls without connecting a radio.",
+  title: "Yaesu FT-891 Upgrade & Simulator",
+  description: "A cohesive, customizable open-source firmware upgrade and browser simulator for the Yaesu FT-891.",
+  socialTitle: "FT-891 Open Firmware",
+  socialDescription: "A cohesive open-source firmware upgrade for the Yaesu FT-891 — try it in your browser before flashing.",
 } as const;
 ---
 <SiteLayout page={page}>
@@ -16,7 +16,7 @@ const page = {
     <div class="hero-glow" aria-hidden="true"></div>
     <div class="container hero-grid">
       <div class="hero-copy">
-        <h1>FT-891 mods<br />and simulator</h1>
+        <h1>FT-891<br />Open Firmware</h1>
         <p class="hero-byline">
           <span class="byline-prefix">By</span>
           <a href="https://github.com/rwjblue" target="_blank" rel="noopener">
@@ -24,12 +24,13 @@ const page = {
             <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
           </a>
         </p>
-        <p class="hero-lead">Explore live battery voltage, dual TX meters, nine programmable shortcuts and per-band filter memory. Try SWR Sweep in the simulator.</p>
+        <p class="hero-lead">One cohesive open-source firmware upgrade for the Yaesu FT-891 — live battery voltage, dual TX meters, quick USB/LSB &amp; power shortcuts, per-band filter memory, operating profiles, and 5 W Quick Tune.</p>
         <div class="hero-cta">
-          <a href="./mods.html" class="btn btn-primary btn-lg">Browse mods →</a>
-          <a href="./simulator.html" class="btn btn-secondary btn-lg">Try the simulator</a>
+          <a href="./simulator.html" class="btn btn-primary btn-lg">Try Live Simulator</a>
+          <a href="./mods.html" class="btn btn-secondary btn-lg">Explore features →</a>
+          <a href="./flash.html" class="btn btn-ghost btn-lg">Install</a>
         </div>
-        <p class="hero-trust">The simulator runs Yaesu’s December 2022 update ZIP locally in your browser — no radio required.</p>
+        <p class="hero-trust">Runs Yaesu’s December 2022 update ZIP locally in your browser — try everything with zero hardware risk, or customize and flash over USB.</p>
       </div>
 
       <!-- Live Simulator Walkthrough Bezel -->
@@ -44,12 +45,12 @@ const page = {
       <div class="container">
         <div class="section-head section-head-row" id="distribution">
           <div>
-            <span class="section-tag">Highlights</span>
-            <h2>What can you try?</h2>
-            <p class="section-sub">Compare these six features with stock firmware. SWR Sweep is a simulator-only preview.</p>
+            <span class="section-tag">What’s Included</span>
+            <h2>Everything your FT-891 should have done out of the box</h2>
+            <p class="section-sub">Install the recommended firmware as a complete upgrade, or customize individual features anytime. SWR Sweep is an interactive simulator preview.</p>
           </div>
           <div class="section-head-cta">
-            <a href="./mods.html" class="btn btn-secondary btn-sm">See all mods →</a>
+            <a href="./mods.html" class="btn btn-secondary btn-sm">All features &amp; manual →</a>
           </div>
         </div>
         <div class="bento-grid">
@@ -126,9 +127,9 @@ const page = {
                 <span class="bv-key-chip">BFO</span>
               </div>
             </div>
-            <h3>Nine shortcuts from three buttons</h3>
-            <p>Flip <code>[A]</code>/<code>[B]</code>/<code>[C]</code> between two pages with <code>[F]+[CLAR]</code>, and add three <code>[F]</code>-Shift favorites for Menu items or F-LIST actions.</p>
-            <a href="./mods.html?mod=softkey-pages">See how the layers work →</a>
+            <h3>Quick USB/LSB, power &amp; six soft keys</h3>
+            <p>Switch USB/LSB with <code>[F]+[C]</code>, adjust TX power with <code>[F]+[B]</code> or <code>[F]+MULTI</code>, flip two pages of <code>[A]/[B]/[C]</code> soft keys, and recall 4 operating profiles.</p>
+            <a href="./mods.html?feature=quick-sideband">See shortcuts &amp; controls →</a>
           </article>
 
           <!-- 4. SWR Sweep -->
@@ -140,9 +141,9 @@ const page = {
               </div>
             </div>
             <img class="bento-sweep" src="./swr-sweep.svg" width="320" height="112" alt="Simulated SWR trace: minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz" />
-            <h3>SWR Sweep</h3>
-            <p>See the dip across 200 kHz. Turn MULTI to inspect the simulated readings while the lowest SWR stays marked.</p>
-            <a href="./mods.html?mod=swr-sweep">See the trace &amp; controls →</a>
+            <h3>SWR Sweep (Simulator Preview)</h3>
+            <p>Preview the upcoming 200 kHz SWR curve in the browser simulator — inspect readings with MULTI while the lowest dip stays marked.</p>
+            <a href="./mods.html?mod=swr-sweep">Preview in simulator →</a>
           </article>
 
           <!-- 5. Per-Band Filter & DSP Memory -->
@@ -238,14 +239,14 @@ const page = {
 
         <div class="tools-callout">
           <div class="tools-callout-copy">
-            <span class="guide-card-tag">Browser Tools</span>
-            <h3>Working with a real radio?</h3>
-            <p class="muted">Back up settings and factory calibration over USB, prepare a ready-to-flash bundle offline, or decode an installed build code.</p>
+            <span class="guide-card-tag">Ready for your radio?</span>
+            <h3>Install or check your FT-891</h3>
+            <p class="muted">Back up factory calibration over USB, install the recommended firmware (or customize it), or decode the build code already on your radio.</p>
           </div>
           <div class="tools-callout-actions">
-            <a href="./flash.html" class="btn btn-primary">Open Web Flasher →</a>
+            <a href="./flash.html" class="btn btn-primary">Install Recommended →</a>
             <a href="./flash.html#backup" class="btn btn-secondary">Back up FRAM</a>
-            <a href="./decoder.html" class="btn btn-ghost">Version Decoder</a>
+            <a href="./decoder.html" class="btn btn-ghost">My Firmware</a>
           </div>
         </div>
       </div>

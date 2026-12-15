@@ -233,6 +233,7 @@ export const PATCH_CATALOG = Object.freeze([
     category: "Front-Panel Controls",
     simulatable: true,
     inRecommended: true,
+    internal: true,
     requires: [],
     conflicts: [],
     footprint: "Main · Base layer for front-panel shortcuts",
@@ -483,7 +484,8 @@ export const PATCH_CATALOG = Object.freeze([
     boards: ["Main"],
     category: "Front-Panel Controls",
     simulatable: true,
-    inRecommended: true,
+    inRecommended: false,
+    recommendedNote: "Optional ATAS-120A motorized antenna control",
     requires: ["key-bus"],
     conflicts: [],
     footprint: "Main · < 2.8:1 capture · pulsed 40 m landing · 2 B FRAM",
@@ -564,52 +566,66 @@ export function visibleConflicts(mod, selectedIds) {
   return mod.conflicts.filter(id => isDiscoverable(PATCH_BY_ID[id]) || selectedIds.has(id));
 }
 
+export const RECOMMENDED_PATCH_IDS = Object.freeze([
+  "voltmeter",
+  "bandupdown",
+  "quickdial_fine",
+  "key-bus",
+  "menu-favorites",
+  "idle-multi",
+  "dual-tx-meter",
+  "band-filters",
+  "softkey-pages",
+  "profiles",
+  "data-wide-default",
+  "quick-tune",
+]);
+
+export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([
+  "voltmeter",
+  "bandupdown",
+  "quickdial_fine",
+  "modekeys",
+  "key-bus",
+  "menu-favorites",
+  "idle-multi",
+  "dual-tx-meter",
+  "band-filters",
+  "profiles",
+  "data-wide-default",
+  "quick-tune",
+]);
+
+// Internal shared plumbing patches (like key-bus) keep their build-code bitIndex
+// and automatic dependency resolution, but stay out of operator feature lists.
+export function isPlumbingPatch(mod) {
+  return Boolean(mod?.internal);
+}
+
+export function isRecommendedSelection(ids) {
+  const ordered = canonicalOrderPatchIds(ids, { includeNonSimulatable: true });
+  return ordered.length === RECOMMENDED_PATCH_IDS.length &&
+    ordered.every((id, i) => id === RECOMMENDED_PATCH_IDS[i]);
+}
+
 export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
-    presetCode: 1,
-    name: "Simulator preset (2-page soft keys)",
-    shortLabel: "Simulator: two pages",
-    badge: "Simulator preset",
-    description: "Switch between two sets of soft keys manually. Includes both radio-tested and simulator-only mods.",
-    patchIds: [
-      "voltmeter",
-      "bandupdown",
-      "quickdial_fine",
-      "key-bus",
-      "menu-favorites",
-      "softkey-pages",
-      "idle-multi",
-      "profiles",
-      "quick-tune",
-      "atas-tune",
-      "dual-tx-meter",
-      "band-filters",
-      "data-wide-default",
-    ],
+    presetCode: 6,
+    name: "FT-891 Open Firmware (Recommended)",
+    shortLabel: "Recommended",
+    badge: "Recommended",
+    description: "The complete everyday upgrade: live voltage, dual TX meters, quick USB/LSB & power shortcuts, 2-page soft keys, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
+    patchIds: [...RECOMMENDED_PATCH_IDS],
   },
   {
     id: "recommended-modekeys",
-    presetCode: 2,
-    name: "Simulator preset (per-mode soft keys)",
-    shortLabel: "Simulator: per mode",
-    badge: "Simulator preset",
-    description: "Change soft keys automatically with the operating mode. Includes both radio-tested and simulator-only mods.",
-    patchIds: [
-      "voltmeter",
-      "bandupdown",
-      "quickdial_fine",
-      "modekeys",
-      "key-bus",
-      "menu-favorites",
-      "idle-multi",
-      "profiles",
-      "quick-tune",
-      "atas-tune",
-      "dual-tx-meter",
-      "band-filters",
-      "data-wide-default",
-    ],
+    presetCode: 7,
+    name: "Recommended (Per-Mode Soft Keys)",
+    shortLabel: "Recommended · Per-Mode",
+    badge: "Alternative",
+    description: "Same recommended firmware, switching [A]/[B]/[C] soft keys automatically by mode instead of two manual pages.",
+    patchIds: [...RECOMMENDED_MODEKEYS_PATCH_IDS],
   },
   {
     id: "franco-proven",
@@ -628,7 +644,7 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
     id: "rwjblue-suite",
     presetCode: 4,
     name: "Bundled simulator mods",
-    shortLabel: "Simulator: bundled mods",
+    shortLabel: "Bundled mods",
     badge: "Bundled patches",
     description: "These patch files come bundled with the site.",
     patchIds: [
@@ -650,6 +666,265 @@ export const DISTRIBUTION_PRESETS = Object.freeze([
 export const ACTIVE_PRESETS = Object.freeze(DISTRIBUTION_PRESETS.filter(preset =>
   preset.patchIds.every(id => isDiscoverable(PATCH_BY_ID[id]))
 ));
+
+export const FEATURE_TASK_ORDER = Object.freeze([
+  "Voice & SSB",
+  "CW",
+  "Digital & FT8",
+  "Display & Metering",
+  "Tuning & Filters",
+  "Shortcuts & Profiles",
+  "Antenna & Tuning",
+]);
+
+/**
+ * Operator-facing capabilities modeled around everyday tasks rather than
+ * underlying patch names. One patch can surface multiple capabilities (e.g.,
+ * menu-favorites surfaces Quick USB/LSB, Live TX Power, and Keyer Type).
+ */
+export const FEATURE_CATALOG = Object.freeze([
+  // ── Recommended firmware capabilities ─────────────────────────────────────
+  {
+    id: "quick-sideband",
+    title: "Quick USB / LSB Switching",
+    taskGroup: "Voice & SSB",
+    tier: "recommended",
+    modId: "menu-favorites",
+    gesture: "Hold [F] + tap [C], then turn MULTI",
+    summary: "Flip between USB, LSB, and AUTO sideband right on the operating screen without digging into Menu 11-07.",
+    howTo: "Hold [F] and tap [C] to open the live SSB BFO overlay, then turn MULTI to pick USB, LSB, or AUTO. Press MULTI or wait 3 s to close.",
+    keywords: ["usb", "lsb", "sideband", "bfo", "11-07", "ssb", "voice", "flip", "toggle", "phone", "jacco"],
+  },
+  {
+    id: "live-tx-power",
+    title: "Adjust TX Power Without Menus",
+    taskGroup: "Shortcuts & Profiles",
+    tier: "recommended",
+    modId: "menu-favorites",
+    extraModIds: ["idle-multi"],
+    gesture: "Hold [F] + tap [B] (or hold [F] + turn MULTI)",
+    summary: "Dial HF SSB transmit power up or down live on the main screen instead of hunting through Menu 16-01.",
+    howTo: "Hold [F] + tap [B] and turn MULTI, or hold [F] while turning MULTI directly. You can also bind any of the six power menus (16-01 to 16-06) to a favorite slot.",
+    keywords: ["power", "watts", "qrp", "tx power", "16-01", "16-03", "rf power", "pota", "multi", "menu"],
+  },
+  {
+    id: "quick-keyer-type",
+    title: "Switch CW Keyer Type Instantly",
+    taskGroup: "CW",
+    tier: "recommended",
+    modId: "menu-favorites",
+    gesture: "Hold [F] + tap [A], then turn MULTI",
+    summary: "Toggle between straight key, bug, and iambic keyer modes (Menu 04-01) from a single live overlay.",
+    howTo: "Hold [F] + tap [A] and turn MULTI to switch Keyer Type (OFF, BUG, ELEKEY-A/B, etc.) on the spot without opening the numbered menu.",
+    keywords: ["cw", "keyer", "straight key", "iambic", "paddle", "bug", "04-01", "morse"],
+  },
+  {
+    id: "dual-tx-meters",
+    title: "Watch Power & SWR Together on TX",
+    taskGroup: "Display & Metering",
+    tier: "recommended",
+    modId: "dual-tx-meter",
+    gesture: "Always on during transmit",
+    summary: "See both output power and SWR (or ALC/COMP/ID) simultaneously while transmitting — VFO-B returns automatically on receive.",
+    howTo: "Always active on TX. Pick your primary meter via F-LIST → MTR (PO+SWR, SWR+PO, ALC+PO, COMP+ALC, or ID+PO).",
+    keywords: ["meter", "swr", "po", "power", "alc", "comp", "tx", "transmit", "dual", "bars"],
+  },
+  {
+    id: "live-voltage",
+    title: "Live DC Supply Voltage",
+    taskGroup: "Display & Metering",
+    tier: "recommended",
+    modId: "voltmeter",
+    gesture: "Always on · RX & TX",
+    summary: "Monitor battery voltage right in the top-right corner during receive and transmit so you spot LiFePO4 sag immediately.",
+    howTo: "Always visible on screen (e.g. 13.4 V) with no setup required. Also adds the RM8; CAT voltage query.",
+    keywords: ["voltage", "voltmeter", "battery", "lifepo4", "sag", "dc", "supply", "pota", "portable", "rm8"],
+  },
+  {
+    id: "two-page-softkeys",
+    title: "Six Front-Panel Soft Keys (Two Pages)",
+    taskGroup: "Shortcuts & Profiles",
+    tier: "recommended",
+    modId: "softkey-pages",
+    gesture: "Hold [F] + tap [CLAR] to flip P1 ↔ P2",
+    summary: "Double [A]/[B]/[C] from three shortcuts to six across two saved pages, and assign numbered menu items directly to plain soft keys.",
+    howTo: "Hold [F] + tap [CLAR] anytime to flip between Page 1 and Page 2. Plain [CLAR] still controls RIT/XIT. Rebind any key from F-LIST or Menu browse.",
+    keywords: ["soft keys", "softkeys", "a b c", "pages", "p1", "p2", "clar", "shortcuts", "buttons", "programmable"],
+  },
+  {
+    id: "custom-menu-favorites",
+    title: "Rebind Any Menu or F-LIST Action to [F]+[A/B/C]",
+    taskGroup: "Shortcuts & Profiles",
+    tier: "recommended",
+    modId: "menu-favorites",
+    gesture: "Hold [A]/[B]/[C] in Menu browse to rebind",
+    summary: "Replace any of the three default [F]-Shift shortcuts with your own most-used menu item or F-LIST action.",
+    howTo: "Hold [F] (~2 s) to open Menu, highlight any item, and hold [A], [B], or [C] until it beeps. In F-LIST, highlight an action and press [F]+[A/B/C].",
+    keywords: ["favorites", "rebind", "shortcuts", "f-shift", "menu", "customize", "key bindings", "f-list"],
+  },
+  {
+    id: "idle-multi-knob",
+    title: "Instant Filter Width & Power on MULTI Knob",
+    taskGroup: "Tuning & Filters",
+    tier: "recommended",
+    modId: "idle-multi",
+    gesture: "Turn MULTI when idle · [F] + turn MULTI",
+    summary: "Put the idle MULTI knob to work: adjust filter WIDTH by turning MULTI directly, or hold [F] + turn MULTI for TX power (both rebindable).",
+    howTo: "Turn MULTI when no other control is focused to adjust WIDTH (or rebind it to CW speed, DNR, RF gain, etc. by holding MULTI ~1 s on any item).",
+    keywords: ["multi", "knob", "width", "wdh", "cw speed", "wpm", "rf gain", "dnr", "dial", "idle"],
+  },
+  {
+    id: "per-band-filters",
+    title: "Keep Filter & DSP Settings Across Band Changes",
+    taskGroup: "Tuning & Filters",
+    tier: "recommended",
+    modId: "band-filters",
+    gesture: "Automatic across bands, VFOs & memories",
+    summary: "Stop losing your narrow CW width, IF shift, DNR, APF, and Clarifier settings every time you hop bands or swap VFOs.",
+    howTo: "Always on — adjust filters per band as usual and they stay put when you return.",
+    keywords: ["filter", "width", "shift", "dnr", "apf", "clarifier", "band", "memory", "preserve", "cw", "ssb"],
+  },
+  {
+    id: "data-wide-default",
+    title: "Full 3 kHz FT8 / Digital Waterfall by Default",
+    taskGroup: "Digital & FT8",
+    tier: "recommended",
+    modId: "data-wide-default",
+    gesture: "Automatic in DATA-U and DATA-L",
+    summary: "DATA-U and DATA-L open at 3000 Hz instead of 500 Hz so your entire FT8, JS8Call, or VarAC waterfall is visible right away.",
+    howTo: "Always active in DATA-U and DATA-L. NAR still switches to 300 Hz and full 50–3000 Hz manual adjustment remains unchanged.",
+    keywords: ["data", "ft8", "ft4", "js8", "js8call", "varac", "winlink", "digital", "waterfall", "3000", "3 khz", "width"],
+  },
+  {
+    id: "operating-profiles",
+    title: "One-Stop Operating Profiles (SSB / CW / FT8 / POTA)",
+    taskGroup: "Shortcuts & Profiles",
+    tier: "recommended",
+    modId: "profiles",
+    gesture: "Tap [F] → MODS → PROFL",
+    summary: "Save up to four complete radio setups (mode, power, audio routing, PTT, EQ) and recall an entire operating style in seconds.",
+    howTo: "Tap [F] to the MODS page, choose PROFL, turn MULTI to a slot, and tap MULTI to load or hold ~1 s to save your current radio setup.",
+    keywords: ["profiles", "presets", "ft8", "pota", "ssb", "cw", "switch", "save", "recall", "setup", "audio", "eq"],
+  },
+  {
+    id: "quick-tune",
+    title: "5 W Quick Tune Carrier for Manual Tuners",
+    taskGroup: "Antenna & Tuning",
+    tier: "recommended",
+    modId: "quick-tune",
+    gesture: "Tap [F] → MODS → QTUNE",
+    summary: "Key a safe ≤5 W CW tuning carrier with a 10-second cutoff directly from any mode while watching live SWR — no mode or power menu juggling.",
+    howTo: "Check your frequency is clear, tap [F] to MODS, turn MULTI to QTUNE and press once to start (press again to stop). Automatically restores your mode and power.",
+    keywords: ["tune", "tuner", "quick tune", "qtune", "carrier", "swr", "5w", "5 w", "cw", "manual tuner", "antenna"],
+  },
+  {
+    id: "band-up-down",
+    title: "One-Press Band Up / Down",
+    taskGroup: "Tuning & Filters",
+    tier: "recommended",
+    modId: "bandupdown",
+    gesture: "Tap [BAND] up · [FAST]+[BAND] down",
+    summary: "Step bands with a single tap instead of spinning the main dial, while keeping long-press [BAND] for MODE SELECT.",
+    howTo: "Tap [BAND] to move up one band, hold [FAST] + tap [BAND] to move down, or hold [BAND] alone for MODE SELECT.",
+    keywords: ["band", "up", "down", "step", "switch band", "mode select", "fast"],
+  },
+  {
+    id: "fine-quick-dial",
+    title: "Fine 1 / 5 / 10 kHz Quick-Dial Steps",
+    taskGroup: "Tuning & Filters",
+    tier: "recommended",
+    modId: "quickdial_fine",
+    gesture: "Set in Menu 14-01 QUICK DIAL",
+    summary: "Adds 1, 5, and 10 kHz increments alongside the coarse 50 / 100 / 500 kHz stock steps (defaults to 10 kHz).",
+    howTo: "Open Menu 14-01 QUICK DIAL to pick 1, 5, or 10 kHz, then use Quick Dial normally.",
+    keywords: ["quick dial", "step", "1 khz", "5 khz", "10 khz", "14-01", "tuning", "channel"],
+  },
+
+  // ── Optional customizations ───────────────────────────────────────────────
+  {
+    id: "per-mode-softkeys",
+    title: "Per-Mode Automatic Soft Keys",
+    taskGroup: "Shortcuts & Profiles",
+    tier: "optional",
+    modId: "modekeys",
+    gesture: "Automatic on SSB / CW / DATA / FM switch",
+    summary: "Optional alternative to Two-Page Soft Keys: keeps separate [A]/[B]/[C] assignments for SSB, CW, DATA/RTTY, and FM/AM.",
+    howTo: "Choose Per-Mode Soft Keys under Customize (replaces Two-Page Soft Keys). Assign [A]/[B]/[C] normally in each mode.",
+    keywords: ["modekeys", "per-mode", "soft keys", "automatic", "ssb", "cw", "data", "fm"],
+  },
+  {
+    id: "fc50-wait-defer",
+    title: "Keep Frequency Visible While Tuning (FC-50)",
+    taskGroup: "Antenna & Tuning",
+    tier: "optional",
+    modId: "waitdefer",
+    gesture: "Automatic when an FC-50 tuner is connected",
+    summary: "Optional for FC-50 owners: defers the WAIT banner while you spin the VFO so the frequency stays readable.",
+    howTo: "Enable under Customize if you use a Yaesu FC-50 external tuner (inert without an FC-50).",
+    keywords: ["fc-50", "fc50", "wait", "tuner", "frequency", "defer", "tuning"],
+  },
+  {
+    id: "atas-tune",
+    title: "Smart ATAS-120A Tuning",
+    taskGroup: "Antenna & Tuning",
+    tier: "optional",
+    modId: "atas-tune",
+    gesture: "Hold [F] + tap [V/M] to pick target SWR",
+    summary: "Optional for ATAS-120A owners: slows motor steps near resonance, backs up on overshoot, and saves your target SWR.",
+    howTo: "Enable under Customize, set Menu 16-15 TUNER SELECT to ATAS, then hold [F] + tap [V/M] to cycle targets.",
+    keywords: ["atas", "atas-120", "atas-120a", "screwdriver", "mobile", "tuner", "antenna"],
+  },
+
+  // ── Labs & Experimental previews ──────────────────────────────────────────
+  {
+    id: "swr-sweep-preview",
+    title: "SWR Sweep (Simulator Preview)",
+    taskGroup: "Antenna & Tuning",
+    tier: "lab",
+    modId: "swr-sweep",
+    gesture: "Tap [F] → MODS → SWEEP (simulator only)",
+    summary: "Preview the upcoming 200 kHz SWR curve graph with minimum marker and inspection cursor in the browser simulator.",
+    howTo: "Runs synthetic readings in the browser simulator today — not yet flashed to a radio. Open the simulator to try all four test traces.",
+    keywords: ["swr", "sweep", "scan", "analyzer", "graph", "curve", "dip", "preview", "labs", "simulator"],
+  },
+  {
+    id: "dsp-panadapter",
+    title: "Live ±24 kHz Panadapter over USB (Experimental)",
+    taskGroup: "Display & Metering",
+    tier: "lab",
+    modId: "scope",
+    gesture: "PC software over USB CAT (MAIN + DSP)",
+    summary: "Experimental MAIN + DSP patch that streams a 512-bin ±24 kHz spectrum over USB CAT to a PC panadapter app.",
+    howTo: "Experimental and not yet verified on hardware. Enable under Customize → Advanced if you want to test it with PC panadapter software.",
+    keywords: ["panadapter", "spectrum", "waterfall", "fft", "dsp", "scope", "pc", "usb", "cat", "experimental"],
+  },
+]);
+
+export const FEATURE_BY_ID = Object.freeze(
+  Object.fromEntries(FEATURE_CATALOG.map((f) => [f.id, f]))
+);
+
+export function searchFeatures(query = "", { tier = "all", taskGroup = "all" } = {}) {
+  const tokens = String(query || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return FEATURE_CATALOG.filter((feat) => {
+    if (tier !== "all" && feat.tier !== tier) return false;
+    if (taskGroup !== "all" && feat.taskGroup !== taskGroup) return false;
+    if (!tokens.length) return true;
+    const mod = EXPLORER_BY_ID[feat.modId];
+    const haystack = [
+      feat.title,
+      feat.taskGroup,
+      feat.summary,
+      feat.howTo,
+      feat.gesture,
+      ...(feat.keywords || []),
+      mod?.name || "",
+      mod?.shortName || "",
+      mod?.id || "",
+    ].join(" ").toLowerCase();
+    return tokens.every((tok) => haystack.includes(tok));
+  });
+}
 
 /**
  * Toggle a patch in a selection Set while enforcing dependencies (`requires`)
