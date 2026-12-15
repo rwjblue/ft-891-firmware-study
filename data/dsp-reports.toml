@@ -99,6 +99,13 @@ route = "check"
 bytes = 11056
 counts = {}
 
+[rx-auto-notch-run]
+group = "rx"
+route = "check"
+# Eight guarded runner blocks, two with a linked reset. Filter returns are prepared.
+bytes = 4568
+counts = { blocks = 8, bypassBlocks = 2, linkedResets = 2, linkedSections = 48 }
+
 [rx-fm-phase]
 group = "rx"
 route = "check"
