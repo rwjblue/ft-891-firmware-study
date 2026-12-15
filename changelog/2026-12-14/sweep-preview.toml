@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Choose one of four synthetic SWR traces in the simulator’s Pack selector. Open MODS → SWEEP and turn MULTI to inspect the completed replay. Simulator only, with no radio install option."
+mods = []

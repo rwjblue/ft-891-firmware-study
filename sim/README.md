@@ -30,6 +30,26 @@ mise run sim-tui --main "$MAIN" --panel "$PANEL" \
   --fram "$HOME/ft891-private/virtual-fram.bin"
 ```
 
+### Replay an SWR trace in the browser
+
+After boot, choose an **SWR** example in **Pack**. This restarts the simulator
+from verified stock MAIN 01-10 and PANEL 01-01, without your selected mods.
+In Patched Radio, tap **F** until **MODS** appears. Press **MULTI** on
+**SWEEP**. When the trace finishes, turn MULTI to inspect the readings without
+moving the minimum marker or tuning the VFO. Tap F to return to MODS. Choose
+another pack to leave the preview.
+
+The readings are synthetic, not a measurement. There’s no install option.
+To refresh [the simulator fixture](web/sweep_fixture.js), run
+
+```sh
+mise -E h8 exec -- python -m tools.sweep_fixture
+```
+
+in [ft-891-patches at #119](https://github.com/rwjblue/ft-891-patches/tree/3675be537842976cdced58f0043a18a3c8f868d6) and
+compare its output with the checked-in file. It links the same original code
+as the dual-processor acceptance test without reading any vendor firmware.
+
 ## Architecture
 
 - [`core/`](core/) — Zero-dependency freestanding C99 (`-std=c99 -Wall -Wextra -Werror -pedantic`) so the exact same engine builds natively for macOS/Linux TUI & scripted tests and compiles cleanly to WebAssembly (`wasm32`) for client-side browser demos.
