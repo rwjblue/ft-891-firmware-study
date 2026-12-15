@@ -51,6 +51,7 @@ import { recordingTrials } from "../../tools/dsp/voice-recording.ts";
 import { voiceTrials } from "../../tools/dsp/voice.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
+import { syntheticRxAutoNotchFilterReport } from "./rx-auto-notch-filter-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
 
 export interface CheckerReport {
@@ -152,6 +153,8 @@ export const reports: readonly CheckerReport[] = [
     const windows = [...frameWindows(seed)].map(([, data]) => data);
     return [...windows, ...windows]; // Both slot 0x52 values produce the same frame windows.
   })) },
+  { source: "rx-auto-notch-filter", bytes: 136, counts: { blocks: 2, samples: 192, weightUpdates: 24576 },
+    data: syntheticRxAutoNotchFilterReport() },
   { source: "rx-high-cut", bytes: 186162, counts: { syntheticBlocks: 31, stockBlocks: 0 }, data: syntheticRxHighCutReport() },
   { source: "rx-if-cascade", bytes: 771028, counts: { blocks: 22, sections: 350, cosineSteps: 2112 },
     data: Buffer.concat(Array.from(rxIfCascadeBlocks(), row => row.data)) },

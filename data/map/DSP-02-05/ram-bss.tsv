@@ -72,7 +72,7 @@ address	size	kind	name	evidence	source	note
 0x11835e68	4	ram	dsp_spi1_agc_level_float	cpu	tools/check_dsp_execution.py	Float mean of all 16 ring entries, including the newest. SPI1 setup and the in-use AGC reset clear it. INT7 holds it when phase bit 1 is clear or scope is active.
 0x11835e6c	2	ram	dsp_spi1_sample_ready	cpu	tools/check_dsp_execution.py	Set with each mean. Held when averaging stops, cleared by SPI1 setup or an active-scope receive. Zero forces the S-meter low byte to 0xff on update.
 0x11835e6e	2	ram	dsp_rx_demod_am_delay_idx	cpu	tools/check_dsp_execution.py	AM init clears this halfword (B14 + 0x146) before the last history store. Neighboring halfwords retain their inputs.
-0x11835e70	4	ram	dsp_auto_notch_leak_factor	cpu	tools/dsp/rx-auto-notch-update.ts	DNF update stores binary32 0x3f7ffff8 on a nonzero miss. A hit or zero miss leaves it untouched. Shared with adapt, filter and run (static).
+0x11835e70	4	ram	dsp_auto_notch_leak_factor	cpu	docs/dsp.md	Binary32 multiplier on old weights (B14 + 0x148). Update stores 0x3f7ffff8 on nonzero misses only; the adaptation reset also seeds 0x3f7ffff8. The sample filter reads it once per block without changing it.
 0x11835e74	2	ram	dsp_auto_notch_frame_cnt	cpu	tools/check_dsp_execution.py	Auto Notch frame counter. Init clears this halfword after the flag and step word.
 0x11835e76	2	ram	dsp_auto_notch_adapt_flag	cpu	tools/check_dsp_execution.py	Auto Notch adaptation flag. Init clears this halfword before the step word.
 0x11835e78	4	ram	dsp_auto_notch_step_mu	cpu	tools/check_dsp_execution.py	Auto Notch step accumulator. Init clears this word between the two halfword stores.
