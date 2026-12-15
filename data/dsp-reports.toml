@@ -99,6 +99,13 @@ route = "check"
 bytes = 11056
 counts = {}
 
+[audio-pipeline-init]
+group = "io"
+route = "check"
+bytes = 696
+# The aligned 40-byte fill has an eight-byte tail and no post-return byte stores.
+counts = { initializations = 2, clearStores = 24, postCallStores = 0 }
+
 [rx-auto-notch-run]
 group = "rx"
 route = "check"
