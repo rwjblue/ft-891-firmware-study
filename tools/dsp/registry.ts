@@ -29,6 +29,7 @@ import { checkRxAutoNotchAdapt } from "./rx-auto-notch-adapt.ts";
 import { checkRxAutoNotchFilter } from "./rx-auto-notch-filter.ts";
 import { checkRxAutoNotchRun } from "./rx-auto-notch-run.ts";
 import { checkRxContour } from "./rx-contour.ts";
+import { checkRxContourCoeff } from "./rx-contour-coeff.ts";
 import { checkRxDemodSetup } from "./rx-demod.ts";
 import { checkRxDnrInit } from "./rx-dnr-init.ts";
 import { checkRxDnrUpdate } from "./rx-dnr-update.ts";
@@ -96,6 +97,7 @@ export const registrations: CheckerRegistrations = [
   ["rx-auto-notch-filter", checkRxAutoNotchFilter],
   ["rx-auto-notch-run", checkRxAutoNotchRun],
   ["rx-contour", checkRxContour],
+  ["rx-contour-coeff", checkRxContourCoeff],
   ["rx-demod-setup", checkRxDemodSetup],
   ["rx-dnr-init", checkRxDnrInit],
   ["rx-dnr-update", checkRxDnrUpdate],

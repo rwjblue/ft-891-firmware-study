@@ -1460,7 +1460,8 @@ path, physical timing or on-radio effect was tested.
 setup, even when level and width change too.** Once zero is cached, a
 level-only or width-only change reaches `dsp_contour_coeff_calc`
 (`0x11811c00`) even with the gate closed. The DSP `02-05` [stock probe](#executing-the-command-table-initializer)
-checks the callers (`cpu`), not that calculation.
+checks the callers (`cpu`), not that calculation. A separate report checks a
+[direct coefficient call](#executing-rx-contour-coefficient-calculation) with prepared inputs.
 
 `dsp_contour_init` (`0x11811e6c`) calls `dsp_contour_update` (`0x11811d60`)
 **before** clearing history. It does not invalidate the cache. On a hit,
@@ -1500,6 +1501,38 @@ at `0x11811aa8` before the section executes.
 These isolated entries do not extend the [startup](#executing-the-startup-interrupt-window)
 or [AF playback](#where-playback-replaces-af-samples) windows or establish
 menu ranges, physical frequencies, timing, continuous audio or hardware behavior.
+
+### Executing RX Contour coefficient calculation
+
+The DSP `02-05` [stock image](../data/stock-2022-12.toml) has two direct
+callers of `dsp_contour_coeff_calc` (`0x11811c00`): `dsp_contour_update`
+and `dsp_contour_run`. Init reaches it through update. The separate
+`rx-contour-coeff` report calls the coefficient entry itself; it does not
+change the reset/control report's supplied coefficient returns.
+
+The gain lookup adds 40 to the signed halfword at `+2`, takes the signed
+low halfword of that sum, then clamps it to `[0, 80]`. The selected word
+from the shared EQ/Contour table (`0x118327d0`) replaces the level float at
+`+12`. The routine uses the frequency float at `+8` and width float at
+`+16`, not the command slots. Its first division takes the frequency scaled
+by binary32 `2π` and `1/12000`, over `2 × width × min(gain, 1)`. Its second
+uses `(1 − q) / (1 + q)`, where `q` is the first result. With the supplied
+cosine it stores four doublewords, in order at `+56`, `+48`, `+40`, and
+`+64`. These include three numerator words at `+40`, two feedback words at
+`+60`, and their neighboring words. Neither gate nor history is modified.
+
+The [TypeScript checker](../tools/dsp/rx-contour-coeff.ts) authenticates the
+gain-table fingerprint before checking all 16 stock records byte for byte.
+Eight prepared states under two register/stack seeds cover both clamps,
+signed-halfword wrap, gains below, at and above unity, zero and nonzero
+frequency, and width `0.5` as already prepared by the caller. Both stock
+`c6xabi_divf` calls execute on the live state at each boundary. The probe
+checks the `c6xabi_cosf` argument and link but supplies `0.5` or `−0.25` in
+place of executing that helper. It checks the ordered accesses, coefficient
+stores, return, preserved registers, and guarded state, command slots, and
+stack. The report does not execute the callers, UART delivery, or the
+48-word biquad; it does not establish physical response, timing or on-radio
+behavior.
 
 ### Executing CW APF reset and control
 

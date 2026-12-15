@@ -83,7 +83,7 @@ address	size	kind	name	evidence	source	note
 0x11832770	8	ram	dsp_fm_af_stage2_a	cpu	tools/check_dsp_execution.py	The tone-zero FM AF path uses this same denominator pair twice, with histories at 0x118326a0 and 0x118326a8.
 0x11832780	36	ram	dsp_fm_af_stage3_b	cpu	tools/check_dsp_execution.py	Tone 3 FM AF tail reads numerator triples at +0/+12/+24 and denominator pairs at +0/+8/+16 in this same nine-word record.
 0x118327a8	24	ram	dsp_fm_af_stage3_a	stock-binary	docs/dsp.md	Six-float .cinit record. Despite the provisional name, neither tested FM AF path reads this record. No denominator role established.
-0x118327d0	324	ram	dsp_eq_contour_db_table	cpu	tools/check_dsp_execution.py	81 binary32 gains. TX EQ reads entry 40 + signed level, including both ends. Contour use remains static.
+0x118327d0	324	ram	dsp_eq_contour_db_table	cpu	tools/check_dsp_execution.py	81 binary32 gains. TX EQ reads entry 40 + signed level. Contour clamps the signed-halfword sum to 0..80 before indexing; direct coefficient controls check both ends and wrap.
 0x11832918	48	ram	dsp_scope_biquad0_b	stock-binary	docs/dsp.md	Scope 4-section biquad 0 numerator coefficients (12 floats) used by dsp_scope_gain_update.
 0x11832948	32	ram	dsp_scope_biquad0_a	stock-binary	docs/dsp.md	Scope 4-section biquad 0 denominator coefficients (8 floats) used by dsp_scope_gain_update.
 0x11832968	60	ram	dsp_scope_biquad1_b	stock-binary	docs/dsp.md	Scope 5-section biquad 1 numerator coefficients (15 floats) used by dsp_scope_gain_update.

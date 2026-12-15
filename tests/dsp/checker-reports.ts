@@ -26,6 +26,7 @@ import { rxAutoNotchUpdateTrials } from "../../tools/dsp/rx-auto-notch-update.ts
 import { rxAutoNotchAdaptTrials } from "../../tools/dsp/rx-auto-notch-adapt.ts";
 import { rxAutoNotchRunTrials } from "../../tools/dsp/rx-auto-notch-run.ts";
 import { rxContourTrials } from "../../tools/dsp/rx-contour.ts";
+import { rxContourCoeffTrials, syntheticContourGainTable } from "../../tools/dsp/rx-contour-coeff.ts";
 import { setupWindows } from "../../tools/dsp/rx-demod.ts";
 import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
@@ -170,6 +171,7 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat(Array.from(rxAutoNotchRunTrials(), row => row.data)) },
   { source: "rx-dnr-update", bytes: 107984, counts: { entries: 60, cacheStores: 46, clampedLevels: 16 }, data: syntheticDnrUpdateReport() },
   { source: "rx-dnr-spectral", bytes: 1961, counts: { calls: 3, rows: 3, tapUpdates: 5 }, data: syntheticRxDnrSpectralReport() },
+  { source: "rx-contour-coeff", bytes: 6724, counts: { syntheticCalls: 16, stockCalls: 0 }, data: syntheticContourCoeffReport() },
   { source: "rx-high-cut", bytes: 186162, counts: { syntheticBlocks: 31, stockBlocks: 0 }, data: syntheticRxHighCutReport() },
   { source: "rx-if-cascade", bytes: 771028, counts: { blocks: 22, sections: 350, cosineSteps: 2112 },
     data: Buffer.concat(Array.from(rxIfCascadeBlocks(), row => row.data)) },
@@ -196,6 +198,11 @@ export const reports: readonly CheckerReport[] = [
       return [...windows, ...windows]; // Both slot 0x52 values produce the same setup windows.
     })) },
 ];
+
+function syntheticContourCoeffReport(): Buffer {
+  const table = syntheticContourGainTable();
+  return Buffer.concat([table, ...rxContourCoeffTrials(table)]);
+}
 
 // Export synthetic inputs only when the host transport tests request them.
 if (import.meta.main) {
