@@ -168,8 +168,9 @@ test("voiceTrials interleaves live service and repeats only after 101 blocks wit
     const left = tx ? 3 : 0, right = tx ? 1 : 0, count = tx ? 100 : 0;
     const before = rows[first + 126], after = rows[first + 128];
     assert.deepEqual(notificationState(before), [0, left, count, 0, count, 0, right, 0, 0, 0]);
-    assert.equal(before.length, 21);
+    assert.deepEqual(before.subarray(20), Buffer.of(0));
     assert.deepEqual(notificationState(after), [0, left, 0, 0, 0, 0, right, 0, 0, 0]);
+    assert.equal(after[20], tx ? 24 : 0);
     assert.equal(after.length, tx ? 45 : 21);
     assert.deepEqual(replies(after), tx ? Buffer.of(0xc7, 0x22, 0xc7, 0x40) : Buffer.alloc(0));
     const repeat = accesses(rows[first + 127]);

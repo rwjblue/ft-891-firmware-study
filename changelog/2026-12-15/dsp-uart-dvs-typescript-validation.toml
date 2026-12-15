@@ -1,3 +1,3 @@
 audience = "developer"
 section = "Added"
-summary = "Require restricted TypeScript validation alongside Python for the DSP core result, UART commands and interrupts, and DVS recording, playback and TX hook reports."
+summary = "Check the DSP core result, UART commands and interrupts in both Python and restricted TypeScript. Use TypeScript alone for DVS recording, playback and TX hook reports."

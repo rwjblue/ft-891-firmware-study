@@ -56,13 +56,6 @@ from tools.dsp_transport import ExpectedReport, check_reports
 from tools.dsp_tx_eq_model import check_tx_eq
 from tools.dsp_tx_input_model import check_tx_inputs
 from tools.dsp_tx_processor_model import check_tx_processor
-from tools.dsp_voice_model import (
-    check_erase,
-    check_playback,
-    check_recordings,
-    check_tx_voice,
-    check_voice,
-)
 from tools.dsp_wave_model import check_waves, cosine_table
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -739,12 +732,12 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         baseband = work / "baseband"
         tx_input = work / "tx-input"
         audio_out = work / "audio-out"
+        # The catalog validates DVS reports; Java still needs their positional paths.
         voice = work / "voice"
         rx_if_width = work / "rx-if-width"
         rx_if_stages = work / "rx-if-stages"
         rx_if_cw_data = work / "rx-if-cw-data"
         rx_resets = work / "rx-resets"
-        # Both validators use the catalog's bounded read; Java still writes args[26].
         erases = work / "erases"
         recordings = work / "recordings"
         playback = work / "playback"
@@ -1026,20 +1019,10 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             reports["commands"] = write_mask + raw
         if "interrupts" in reports:
             check_interrupts(reports["interrupts"])
-        if "recordings" in reports:
-            check_recordings(reports["recordings"])
-        if "playback" in reports:
-            check_playback(reports["playback"])
-        if "tx-voice" in reports:
-            check_tx_voice(reports["tx-voice"])
-        if "erases" in reports:
-            check_erase(reports["erases"])
         if "filters" in reports:
             check_filters(reports["filters"])
         if "runs" in reports:
             check_runs(reports["runs"])
-        if "voice" in reports:
-            check_voice(reports["voice"])
         for source, validate in (
             ("meters", check_meters),
             ("blocks", check_input),

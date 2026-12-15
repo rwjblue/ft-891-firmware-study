@@ -1,3 +1,3 @@
 audience = "developer"
 section = "Added"
-summary = "Require restricted TypeScript validation alongside Python for stock DSP DVS erase reports, and add standalone TypeScript checks for TX processor, TX EQ, and CW ramps with synthetic tables."
+summary = "Use the restricted TypeScript checker instead of Python for stock DSP DVS erase reports. Add standalone TypeScript checks for TX processor, TX EQ, and CW ramps with synthetic tables."
