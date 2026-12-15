@@ -204,6 +204,9 @@ Use `--developer` for development notes, `--all` for both, or `--write` to
 regenerate both Markdown files locally. The [nightly workflow](.github/workflows/changelog.yml)
 opens or updates a PR, waits for Check on that commit, then squash-merges
 only the two generated files. A failed check or changed PR head stops the merge.
+PRs that change the workflow itself run the generator without publishing.
+After merging a workflow change, confirm that [Refresh changelogs](https://github.com/rwjblue/ft-891-firmware-study/actions/workflows/changelog.yml)
+is listed in Actions and can run on `main`.
 Configure `CHANGELOG_PR_TOKEN` with repository Contents and Pull requests
 read/write access so opening the PR triggers CI. The merge uses the built-in
 Actions token and respects branch protection.
