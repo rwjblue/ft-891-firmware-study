@@ -43,12 +43,12 @@ TX_DVS_BATCH = [
 COSINE_FOLDS_REPORT = dsp_transport.ExpectedReport(
     "rts-cosine-folds", 23968, {"syntheticCalls": 0, "stockCalls": 48}
 )
+TIMERS_REPORT = dsp_transport.ExpectedReport("timers", 11560, {"records": 108})
 DUAL_CHECK_REPORTS = tuple(
     probe.CatalogReport(
         group, "check", dsp_transport.ExpectedReport(source, size, {"records": records})
     )
     for group, source, size, records in (
-        ("core", "timers", 11560, 108),
         ("io", "filters", 285646, 282),
         ("io", "runs", 441758, 840),
         ("tx", "voice", 1009410, 3588),
@@ -98,7 +98,6 @@ CINIT_CHECK_REPORTS = (
     probe.CatalogReport("tx", "check", TX_INPUT_REPORT),
 )
 DUAL_CHECKS = {
-    "timers": "check_timers",
     "filters": "check_filters",
     "runs": "check_runs",
     "voice": "check_voice",
@@ -287,6 +286,13 @@ class StockDspReportCatalogTests(unittest.TestCase):
             probe.CatalogReport("tx", "check", ERASES_REPORT),
             probe.load_report_catalog(),
         )
+
+    def test_stock_catalog_requires_timers_in_the_core_shard(self):
+        self.assertIn(
+            probe.CatalogReport("core", "check", TIMERS_REPORT),
+            probe.load_report_catalog(),
+        )
+        self.assertNotIn(TIMERS_REPORT.source, probe.GROUP_OUTPUTS["core"])
 
     def test_stock_catalog_requires_reports_checked_by_both_models(self):
         catalog = probe.load_report_catalog()
@@ -590,6 +596,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 *UART_REPORTS,
                 *DVS_REPORTS,
                 COSINE_FOLDS_REPORT,
+                TIMERS_REPORT,
                 *(row.expected for row in DUAL_CHECK_REPORTS),
                 *(row.expected for row in CINIT_CHECK_REPORTS),
                 ERASES_REPORT,
@@ -634,6 +641,7 @@ class DspReportCatalogTests(unittest.TestCase):
             report.source: fixtures[report.source] for report in DVS_REPORTS
         }
         cls.cosine_folds_fixture = fixtures[COSINE_FOLDS_REPORT.source]
+        cls.timers_fixture = fixtures[TIMERS_REPORT.source]
         with tempfile.TemporaryDirectory() as tmp:
             cls.public_write_mask = probe.model_mask(Path(tmp))
         cls.erases_fixture = fixtures[ERASES_REPORT.source]
@@ -661,6 +669,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.io_reports = {}
         self.epwm_reports = {}
         self.erases = None
+        self.timers_report = None
         self.dual_check_reports = {}
         self.cinit_reports = {}
         self.compression = None  # Most fixture catalogs omit this positional output.
@@ -818,7 +827,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 if name not in self.omit and name != "gain-math":
                     (work / name).touch()
         for group, indices in (
-            ("core", (1, 2, 3, 4, 5)),
+            ("core", (1, 2, 3, 5)),
             ("io", (10, 12, 14, 15, 16, 19, 20)),
             ("rx", (25, 33)),
             ("tx", (23, 24, 27, 28, 34)),
@@ -840,6 +849,8 @@ class DspReportCatalogTests(unittest.TestCase):
             ):
                 output.write_bytes(self.cinit_reports[output.name])
         if "core" in groups:
+            if self.timers_report is not None and TIMERS_REPORT.source not in self.omit:
+                args[4].write_bytes(self.timers_report)
             if self.memory is not None and "memory-helpers" not in self.omit:
                 args[13].with_name("memory-helpers").write_bytes(self.memory)
             if self.rounding is not None and "rts-rounding" not in self.omit:
@@ -1004,20 +1015,24 @@ class DspReportCatalogTests(unittest.TestCase):
                     self.ts.reset_mock()
                     read.reset_mock()
 
-    def test_mixed_dual_checks_and_erases_use_real_restricted_batches(self):
+    def test_timers_and_mixed_dual_checks_use_real_restricted_batches(self):
         # The public ramp exercises framing, not the stock curve fingerprint.
         tx_input = CINIT_SYNTHETIC_REPORTS["tx-input"]
+        dual_rows = [row for row in DUAL_CHECK_REPORTS if row.group != "rx"]
         rows = [
             probe.CatalogReport("tx", "check", ERASES_REPORT),
-            *(row for row in DUAL_CHECK_REPORTS if row.group != "rx"),
+            probe.CatalogReport("core", "check", TIMERS_REPORT),
+            *dual_rows,
             probe.CatalogReport("tx", "check", tx_input),
         ]
         expected = [row.expected for row in rows]
         self.dual_check_reports = {
-            row.source: self.dual_check_fixtures[row.source] for row in expected[1:-1]
+            row.expected.source: self.dual_check_fixtures[row.expected.source]
+            for row in dual_rows
         }
         self.use_cinit_fixtures("tx-input")
         self.erases = self.erases_fixture
+        self.timers_report = self.timers_fixture
         with (
             patch.object(probe, "load_report_catalog", return_value=rows),
             patch.object(
@@ -1029,6 +1044,7 @@ class DspReportCatalogTests(unittest.TestCase):
             expected,
             {
                 "erases": self.erases,
+                TIMERS_REPORT.source: self.timers_report,
                 **self.dual_check_reports,
                 "tx-input": self.cinit_fixtures["tx-input"],
             },
@@ -1095,15 +1111,89 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
-    def test_dual_checked_report_requires_matching_typescript_count(self):
-        timers = self.dual_check_fixtures["timers"]
-        self.dual_check_reports = {"timers": timers}
-        self.write_catalog(
-            '[timers]\ngroup = "core"\nroute = "check"\nbytes = 11560\ncounts = { records = 109 }\n'
-        )
-        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+    def test_timers_check_uses_one_bounded_read_in_the_core_shard(self):
+        self.use_stock_catalog_rows(TIMERS_REPORT)
+        self.timers_report = self.timers_fixture
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+        opens = []
+        path_open = Path.open
+
+        def track_read(path, mode, *args, **kwargs):
+            if mode == "rb" and path.name == TIMERS_REPORT.source:
+                opens.append(path)
+            return path_open(path, mode, *args, **kwargs)
+
+        with (
+            patch.object(Path, "open", track_read),
+            patch.object(
+                probe, "read_catalog_report", wraps=probe.read_catalog_report
+            ) as read,
+            patch.object(
+                dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+            ) as check_batch,
+        ):
             probe.check(Path(__file__), groups="core")
-        self.dual_checks["timers"].assert_called_once_with(timers)
+        self.assertEqual(len(opens), 1)
+        read.assert_called_once_with(opens[0], TIMERS_REPORT.size)
+        self.ts.assert_called_once_with(
+            [TIMERS_REPORT], {TIMERS_REPORT.source: self.timers_fixture}
+        )
+        check_batch.assert_called_once()
+        self.assertEqual(
+            check_batch.call_args.args[0].frames, [(b"timers", self.timers_fixture)]
+        )
+
+    def test_timers_reject_unlisted_missing_and_wrong_size_outputs_before_dispatch(
+        self,
+    ):
+        self.timers_report = data = self.timers_fixture
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
+            probe.check(Path(__file__), groups="core")
+
+        self.use_stock_catalog_rows(TIMERS_REPORT)
+        self.omit = {TIMERS_REPORT.source}
+        with self.assertRaisesRegex(RuntimeError, "missing report"):
+            probe.check(Path(__file__), groups="core")
+        self.omit.clear()
+        for wrong_size in (data[:-1], data + b"\0"):
+            with self.subTest(size=len(wrong_size)):
+                self.timers_report = wrong_size
+                with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+                    probe.check(Path(__file__), groups="core")
+        self.ts.assert_not_called()
+        self.fingerprints.assert_not_called()
+
+    def test_timers_corruption_or_count_mismatch_fails_cli_without_success(self):
+        data = self.timers_fixture
+        for report, timers in (
+            (TIMERS_REPORT, data[:-1] + bytes([data[-1] ^ 1])),
+            (TIMERS_REPORT._replace(counts={"records": 109}), data),
+        ):
+            self.timers_report = timers
+            self.ts.reset_mock()
+            with (
+                self.subTest(counts=report.counts),
+                patch.object(
+                    probe,
+                    "load_report_catalog",
+                    return_value=[probe.CatalogReport("core", "check", report)],
+                ),
+                patch.object(
+                    probe.sys,
+                    "argv",
+                    ["check_dsp_execution", str(Path(__file__)), "--groups", "core"],
+                ),
+                contextlib.redirect_stdout(io.StringIO()) as out,
+                contextlib.redirect_stderr(io.StringIO()) as err,
+                self.assertRaises(SystemExit) as failure,
+            ):
+                probe.main()
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn("error: DSP report check failed", err.getvalue())
+            self.assertEqual(out.getvalue(), "")
+            self.ts.assert_called_once_with([report], {report.source: timers})
         self.fingerprints.assert_not_called()
 
     def use_uart_fixtures(self, mask):
@@ -1149,12 +1239,8 @@ class DspReportCatalogTests(unittest.TestCase):
                 for row in probe.load_report_catalog()
                 if row.group == "core"
             ]
-        self.dual_check_reports.update(
-            {
-                source: self.dual_check_fixtures[source]
-                for source in ("timers", "meters")
-            }
-        )
+        self.timers_report = self.timers_fixture
+        self.dual_check_reports["meters"] = self.dual_check_fixtures["meters"]
         with (
             patch.object(probe, "load_report_catalog", return_value=rows),
             patch.object(

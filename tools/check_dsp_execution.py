@@ -167,104 +167,6 @@ def check_replies(actual):
         )
 
 
-def timer_trial(seed, early):
-    """Setup, ten countdown ticks and all sixteen watchdog input pairs."""
-    timer, watch = 0x01F0C000, 0x11835E48
-    status, mux = timer + 0x44, 0x01800104
-    last_rx, last_tx, countdown, toggle = (watch + i for i in (4, 8, 12, 16))
-    rx = tx = heartbeat = 0
-
-    def read(address, value):
-        return struct.pack("<II", address, value)
-
-    def write(address, value):
-        return struct.pack("<II", address | 1 << 31, value)
-
-    def record(events, step):
-        # Ready before the task is distinct from ready after its version poll.
-        ready = step >= 10 or (early and step > 3)
-        state = struct.pack("<5IH", 0, rx, tx, max(10 - step, 0), heartbeat, ready)
-        if step <= 10:
-            version = early and step == 3
-            reply = (5, 2) if version else (0x32, 0) if ready else ()
-            ports = b"".join(bytes((4, 3, 0, byte, 4, 1)) for byte in reply)
-            state += struct.pack("<HB", ready or version, len(ports)) + ports
-        return bytes([len(events)]) + events + state
-
-    # Timer mode and period, event routing, interrupt and counter setup.
-    tcr, tgcr = timer + 0x20, timer + 0x24
-    reset = seed & ~0xF
-    setup = (
-        write(tcr, 0)
-        + write(timer + 0x10, 0)
-        + write(timer + 0x14, 0)
-        + read(tgcr, seed)
-        + write(tgcr, reset)
-        + read(tgcr, reset)
-        + write(tgcr, reset | 0x13)
-        + write(timer + 0x18, 0x02000000)
-        + write(timer + 0x1C, 0)
-        + read(mux, 0x123456F8)
-        + write(mux, 0x12345699)
-        + read(status, seed)
-        + write(status, seed | 1)
-        + read(tcr, 0)
-        + write(tcr, 0)
-        + read(tcr, 0)
-        + write(tcr, 0x80)
-        + write(countdown, 10)
-        + write(last_tx, 0)
-        + write(toggle, 0)
-        + write(last_rx, 0)
-        + write(watch, 0)
-    )
-    yield record(setup, 0)
-    acknowledge = (
-        write(0x01800040, 1 << 25) + read(status, 0x50703) * 2 + write(status, 0x50703)
-    )
-    for step in range(1, 11):
-        events = acknowledge + write(countdown, 10 - step)
-        if step == 10:
-            events += struct.pack("<IH", 0x1183220C | 1 << 31, 1)  # Ready halfword
-        yield record(events, step)
-
-    for case in range(16):
-        stalled, pending = divmod(case, 4)
-        heartbeat ^= 1
-        gpio = 0x01E26090 if heartbeat else 0x01E26094
-        events = acknowledge + write(toggle, heartbeat) + write(gpio, 1 << 24)
-        errors = 0x40
-        for bit in (2, 1):  # Channel 1 before 0, even if both stalled.
-            if stalled & bit:
-                events += read(0x01C02268, 0x80 | pending)
-                if pending & bit:
-                    events += write(0x01C02270, bit)
-                events += write(0x01C02240, bit) + read(0x01C00308, errors)
-                errors |= bit
-                events += write(0x01C00308, errors)
-            elif bit == 2:
-                tx += 5
-            else:
-                rx += 3
-            events += write(last_tx, tx) if bit == 2 else write(last_rx, rx)
-        yield record(events, 11 + case)
-
-
-def check_timers(actual):
-    offset = 0
-    for seed in (0, 0x5A5A5A5A):
-        for early in (False, True):
-            for step, expected in enumerate(timer_trial(seed, early)):
-                end = offset + len(expected)
-                if actual[offset:end] != expected:
-                    raise ValueError(
-                        f"unexpected INT4 result at step {step} (seed {seed}, early version: {early})"
-                    )
-                offset = end
-    if offset != len(actual):
-        raise ValueError("unexpected trailing INT4 data")
-
-
 def interrupt_trial(change_default):
     """Ring block, slot 0x52, touched slot and ordered I/O at each boundary."""
     tx = bytearray([0x5A]) * 32
@@ -810,6 +712,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         rx_low_cut = work / "rx-low-cut"
         ctcss = work / "ctcss"
         cw_zerobeat = work / "cw-zerobeat"
+        # The catalog validates timers; Java still writes it via args[4].
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
@@ -1131,8 +1034,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_tx_voice(reports["tx-voice"])
         if "erases" in reports:
             check_erase(reports["erases"])
-        if "timers" in reports:
-            check_timers(reports["timers"])
         if "filters" in reports:
             check_filters(reports["filters"])
         if "runs" in reports:
