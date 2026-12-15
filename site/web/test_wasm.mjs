@@ -1,5 +1,5 @@
 /**
- * Offline Node.js verification for sim/web/ft891sim.wasm and sim/web/patcher.js.
+ * Offline Node.js verification for site/web/ft891sim.wasm and site/web/patcher.js.
  * Run `mise run test-site` first for the emitted Flash page and WASM.
  * Uses only synthetic H8SX dual-MCU images (zero Yaesu firmware required).
  */

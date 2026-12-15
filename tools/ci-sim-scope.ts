@@ -26,7 +26,7 @@ const SHARED_DOCS_AND_META = [
 const DSP_EXEMPT_PATTERNS: readonly RegExp[] = [
   ...SHARED_DOCS_AND_META,
   /^site\//,
-  /^sim\/web\//,
+  /^sim\/wasm\//,
   /^data\/mods\//,
   /^data\/(?:891flash|patches)-web\.toml$/,
   /^(?:\.npmrc|package\.json|package-lock\.json|tsconfig\.json)$/,
@@ -35,7 +35,8 @@ const DSP_EXEMPT_PATTERNS: readonly RegExp[] = [
 
 const NATIVE_EXEMPT_PATTERNS: readonly RegExp[] = [
   ...SHARED_DOCS_AND_META,
-  /^site\//,
+  // Stock WASM tests import the browser modules and load their bundled patches.
+  /^site\/(?!web\/)/,
   /^tests\/ghidra\//,
   /^tests\/test_dsp_(?!cinit|image|models)[^/]+\.py$/,
   /^tools\/check_dsp_execution\.py$/,

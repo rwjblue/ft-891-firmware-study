@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Build freestanding sim/web/ft891sim.wasm from sim/core/*.c + sim/web/wasm_api.c.
+# Build freestanding site/web/ft891sim.wasm from sim/core/*.c + sim/wasm/wasm_api.c.
 # Uses `zig cc -target wasm32-freestanding` if available, or `clang --target=wasm32` + `wasm-ld`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT="${1:-$ROOT/sim/web/ft891sim.wasm}"
+OUT="${1:-$ROOT/site/web/ft891sim.wasm}"
 SRCS=(
   "$ROOT/sim/core/h8sx.c"
   "$ROOT/sim/core/fram.c"
   "$ROOT/sim/core/dsp_mock.c"
   "$ROOT/sim/core/ft891_board.c"
-  "$ROOT/sim/web/wasm_api.c"
+  "$ROOT/sim/wasm/wasm_api.c"
 )
 
 if command -v zig >/dev/null 2>&1; then

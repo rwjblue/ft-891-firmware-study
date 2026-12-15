@@ -12,7 +12,7 @@ This guide covers developer setup, the `mise` task matrix, public vs. private ar
 
 ## Setup
 
-Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (website build and browser tests), Python, Ruff, Zig (`0.17.1`, used to compile `sim/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [Node tools](tools/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
+Install [mise](https://mise.jdx.dev/), Git, `make`, and a host C/C++ compiler (Xcode Command Line Tools on macOS; required for host C tests, `libft891sim`, and Ghidra's native decompiler build on macOS/Linux ARM64). `mise install` installs pinned Node.js (website build and browser tests), Python, Ruff, Zig (`0.17.1`, used to compile `site/web/ft891sim.wasm`), JDK 25, and Ghidra 12.2. Python tools use the standard library only. The [Node tools](tools/README.md) and [site build](tests/site.md) share one [npm lockfile](package-lock.json). If upgrading from separate installs, move the old `tools/node/node_modules` aside first.
 
 ```sh
 mise trust
@@ -24,6 +24,8 @@ mise run check
 `mise run setup` runs `npm ci` at the repository root with lifecycle scripts disabled. It needs network access on a cold cache. Repeat setup after a lockfile change. Tests never run setup.
 
 `mise run check` runs the offline CI job on macOS and Linux. It builds WASM and the offline Astro site once before the Python and Node.js tests read them. It also checks types, portable host C and `sim/core/` tests, Ruff lint/format, map validation and the [public file inventory](#public-vs-private-artifacts). No vendor files, radio access or credentials are needed.
+
+Edit page markup in [site/src](site/src/), browser JavaScript, CSS and assets in [site/web](site/web/), and the simulator’s WebAssembly bridge in [sim/wasm](sim/wasm/). The [site build](site/build.ts) compiles the bridge into `site/web/ft891sim.wasm` and stages the approved files alongside the Astro pages.
 
 `mise run sim-web` builds the same verified `site/dist` as Pages, then serves it on loopback with Node.js. The first preview needs network access for the pinned writer and a sparse checkout of public patch notes (Git with `clone --revision`). Further previews reuse verified inputs until their pins change.
 
@@ -85,7 +87,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 
 | Task | Mise env | Firmware needed? | What it does |
 | --- | --- | --- | --- |
-| `mise run build-wasm` | default | No | Compiles `sim/web/ft891sim.wasm` (gitignored) from `sim/core/*.c` + `sim/web/wasm_api.c` via pinned `zig` (`--force` rebuilds unconditionally). |
+| `mise run build-wasm` | default | No | Compiles `site/web/ft891sim.wasm` (gitignored) from `sim/core/*.c` + `sim/wasm/wasm_api.c` via pinned `zig` (`--force` rebuilds unconditionally). |
 | `mise run sim-tui` | default | Decoded MAIN + PANEL | Launches the interactive terminal FT-891 simulator (`sim/tui/ft891_tui.py`) with optional `--patch` stack and persistent `--fram`. |
 | `mise run sim-script` | default | Decoded MAIN + PANEL | Runs declarative `.sim.toml` multi-tick test scripts (`ft891study/scriptsim.py`) against stock or patched images. |
 | `mise run sim-web` | default + setup | Browser-local `.ZIP`/`.bin` | Build and serve `site/dist` on loopback (`http://127.0.0.1:8892/`). `--port` changes the port; `--build` forces WASM and writer refresh. |
@@ -93,7 +95,7 @@ Use `mise tasks` for the current list. The [task files](mise/tasks/) define the 
 | `mise run build-site` | default + setup | No | Build and verify `site/dist` with pinned public notes and writer files. Does not deploy. |
 | `mise run fetch-web-flasher` | default + setup | No | Fetch and verify the [pinned WebSerial files](data/891flash-web.toml) (network on cache miss). |
 | `mise run build-changelog-index` | default + setup | No | Index the study changelog and, when present, the sibling patch changelog for the decoder. |
-| `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `sim/web/patches/` (`--check` verifies no drift). |
+| `mise run sync-web-patches` | default | No (needs `../ft-891-patches`) | Rebuilds clean-room public (zero-`expect`) `.patch.json` files from `ft-891-patches` into `site/web/patches/` (`--check` verifies no drift). |
 
 ### Patch building & H8SX differential simulator tasks
 
@@ -163,7 +165,7 @@ Each page maps its direct and indirect imports to `?v=` plus the first 16 hex di
 
 ### Recording the walkthrough video
 
-Both the landing page hero ([`site/src/pages/index.astro`](site/src/pages/index.astro)) and the simulator onboarding preview ([`site/src/components/simulator/Onboarding.astro`](site/src/components/simulator/Onboarding.astro)) play `sim/web/demo-walkthrough.mp4` and `sim/web/demo-walkthrough.webm` (with poster `sim/web/demo-walkthrough-poster.jpg` and chapter metadata in [`sim/web/walkthrough.js`](sim/web/walkthrough.js)).
+Both the landing page hero ([`site/src/pages/index.astro`](site/src/pages/index.astro)) and the simulator onboarding preview ([`site/src/components/simulator/Onboarding.astro`](site/src/components/simulator/Onboarding.astro)) play `site/web/demo-walkthrough.mp4` and `site/web/demo-walkthrough.webm` (with poster `site/web/demo-walkthrough-poster.jpg` and chapter metadata in [`site/web/walkthrough.js`](site/web/walkthrough.js)).
 
 Re-record the walkthrough whenever the browser simulator’s front-panel layout, controls, Compare vs. Stock view, theme styling, or featured walkthrough interactions change:
 
@@ -173,8 +175,8 @@ node tools/record-walkthrough.mjs --zip /path/to/FT-891_Firmware_Update_2022_12.
 ```
 
 - **Prerequisites:** built site (`site/dist`), `agent-browser`, `ffmpeg`, and `ffprobe` on `PATH`, plus a local official December 2022 Yaesu FT-891 firmware ZIP kept **outside** the checkout.
-- **Chapter contract:** [`tools/record-walkthrough.mjs`](tools/record-walkthrough.mjs) preserves Chapter 0 (`0.00s–9.56s`, SWR Sweep close-up matching `demo-walkthrough-poster.jpg`), freshly records Chapters 1–3 (`shift-pg2`, `dual-tx`, and `compare-stock`) against the live WebAssembly simulator, and encodes `960×510` 25 fps H.264 `.mp4` + VP9 `.webm` with forced keyframes at frames `[0, 239, 333, 423]` (626 frames total = `25.04s`). Those chapter boundaries are pinned in [`sim/web/walkthrough.js`](sim/web/walkthrough.js) and [`sim/web/test_wasm.mjs`](sim/web/test_wasm.mjs).
-- **If Chapter 0 or chapter timings change:** also refresh `sim/web/demo-walkthrough-poster.jpg`, update `WALKTHROUGH_CHAPTERS` in `sim/web/walkthrough.js`, and update the matching assertions in `sim/web/test_wasm.mjs`.
+- **Chapter contract:** [`tools/record-walkthrough.mjs`](tools/record-walkthrough.mjs) preserves Chapter 0 (`0.00s–9.56s`, SWR Sweep close-up matching `demo-walkthrough-poster.jpg`), freshly records Chapters 1–3 (`shift-pg2`, `dual-tx`, and `compare-stock`) against the live WebAssembly simulator, and encodes `960×510` 25 fps H.264 `.mp4` + VP9 `.webm` with forced keyframes at frames `[0, 239, 333, 423]` (626 frames total = `25.04s`). Those chapter boundaries are pinned in [`site/web/walkthrough.js`](site/web/walkthrough.js) and [`site/web/test_wasm.mjs`](site/web/test_wasm.mjs).
+- **If Chapter 0 or chapter timings change:** also refresh `site/web/demo-walkthrough-poster.jpg`, update `WALKTHROUGH_CHAPTERS` in `site/web/walkthrough.js`, and update the matching assertions in `site/web/test_wasm.mjs`.
 - **Verification:** visually inspect extracted frames from every chapter, then run `mise run check`, `mise run build-site`, and the browser pass in [`tests/site.md`](tests/site.md).
 
 ## Adding a finding or PR
@@ -206,7 +208,7 @@ mods = ["softkey-pages"]
 ```
 
 - **operator**: what to choose, install, change or check. Include upgrade steps
-  and simulator-only limits where relevant. Set `mods` to exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/web/catalog.js),
+  and simulator-only limits where relevant. Set `mods` to exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/site/web/catalog.js),
   `["*"]` for everyone, or `[]` for operator advice outside the Version Decoder.
 - **developer**: meaningful findings, tooling or testing milestones, not routine
   housekeeping. `mods` is optional. Even with mod IDs, these notes never enter

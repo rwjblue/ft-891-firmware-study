@@ -26,8 +26,8 @@ Keep the private manifest and compare board SHA-256 hashes before
 [continuing an installation](panel-relay.md#continuing-a-matched-pair).
 Older installations need no update just to display a code.
 
-[Image preparation](../sim/web/patcher.js) verifies the bundled
-[build-version template](../sim/web/patches/build-version.patch.json) by
+[Image preparation](../site/web/patcher.js) verifies the bundled
+[build-version template](../site/web/patches/build-version.patch.json) by
 SHA-256, stacks it once with the same conflict and overlap checks as the
 selected patches, then fills all three slots before hashing MAIN. Missing
 or invalid identity inputs stop preparation. The manifest records the
@@ -78,7 +78,7 @@ breaking previously flashed codes:
 
 #### Format v2 (`bit 29 = 1, bit 28 = 0`)
 Used automatically when any selected mod has `bitIndex` in `28..62` (up to **63 catalog mods**):
-- **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = original `franco-proven` with `bandupdown`, `4` = `rwjblue-suite`, `5` = `franco-proven` without `bandupdown`, `6..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`sim/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`6..15`) when a UI preset changes so older v2 codes always decode identically.
+- **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = original `franco-proven` with `bandupdown`, `4` = `rwjblue-suite`, `5` = `franco-proven` without `bandupdown`, `6..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`site/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`6..15`) when a UI preset changes so older v2 codes always decode identically.
 - v2 cannot encode custom uploads or a selection more than four toggles from every frozen preset. The website cannot prepare patched MAIN for a combination without a short code.
 - **Bits `23..0` (4 × 6-bit slots):** Up to 4 toggled mod codes (`bitIndex + 1`, range `1..63`; `0` = unused), sorted ascending and XOR'd against the base preset.
 
@@ -102,18 +102,18 @@ Stock:    ?;
 ```
 
 The formatter accepts up to seven commit characters and uses `0000000`
-when none is supplied. The [web builder](../sim/web/flash_ui.js) encodes
+when none is supplied. The [web builder](../site/web/flash_ui.js) encodes
 the date and selection without a commit; don't require a `+SSSS` suffix
-or mistake zeros for a revision. See [the formatter and slot writer](../sim/web/build_id.js).
+or mistake zeros for a revision. See [the formatter and slot writer](../site/web/build_id.js).
 
 If non-catalog patches were included, `,custom` is appended to the mod list.
-The [reader](../sim/web/fram_backup.js) asks for `ID;`, `VERAH065H;` and
+The [reader](../site/web/fram_backup.js) asks for `ID;`, `VERAH065H;` and
 `VS;` in that order. The decoder can show the board versions from `VER`
 even without a usable `VS;` reply. Stock and older patched builds can both
 lack `VS;`. A stock-looking response is not proof the firmware is unmodified.
 
 On-radio slot layout in `rwjblue/ft-891-patches` (`patches/build-version`, bundled in
-`sim/web/patches/build-version.patch.json`, 0 B RAM, 0 B FRAM):
+`site/web/patches/build-version.patch.json`, 0 B RAM, 0 B FRAM):
 
 | Address | Size | Pad | Contents |
 | --- | --- | --- | --- |
@@ -129,7 +129,7 @@ uses `DDD-MMMMMM` to recover the catalog IDs. The custom flag conveys presence, 
 
 ## 4. Append-only `bitIndex` registry
 
-Every entry in [`sim/web/catalog.js`](../sim/web/catalog.js) has a permanent `bitIndex`
+Every entry in [`site/web/catalog.js`](../site/web/catalog.js) has a permanent `bitIndex`
 and `addedDate`. **Never renumber or reuse an assigned `bitIndex`** — radios in the wild
 carry codes derived from these bit positions. Retired mods keep their slot reserved.
 
@@ -154,13 +154,13 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `16` | `atas-tune` | `2026-12-11` |
 
 When adding a new mod:
-1. Assign the next unused integer `bitIndex` and today's `addedDate` in `sim/web/catalog.js`.
-2. Add the row to the registry table above and to the golden immutability map in `sim/web/test_wasm.mjs`.
+1. Assign the next unused integer `bitIndex` and today's `addedDate` in `site/web/catalog.js`.
+2. Add the row to the registry table above and to the golden immutability map in `site/web/test_wasm.mjs`.
 3. Add a [dated note](../CONTRIBUTING.md#changelog) with the exact ID in `mods`.
 
 ### Changelog inputs
 
-`mise run build-changelog-index` reads only dated TOML notes from the study and patches. The Markdown changelogs are outputs, never inputs. A note must declare `audience = "operator"` and a nonempty `mods` list to appear in the ignored schema-v1 `sim/web/changelog_index.json`. A list matches any installed ID once; `["*"]` matches everyone. Developer notes and operator notes with `mods = []` do not affect the index or its latest date. Unknown IDs fail the build. Same-day updates remain separate from newer updates; new mod discovery still uses catalog `addedDate`.
+`mise run build-changelog-index` reads only dated TOML notes from the study and patches. The Markdown changelogs are outputs, never inputs. A note must declare `audience = "operator"` and a nonempty `mods` list to appear in the ignored schema-v1 `site/web/changelog_index.json`. A list matches any installed ID once; `["*"]` matches everyone. Developer notes and operator notes with `mods = []` do not affect the index or its latest date. Unknown IDs fail the build. Same-day updates remain separate from newer updates; new mod discovery still uses catalog `addedDate`.
 
 `repoVersions` identifies the changelog checkouts. A local sibling revision alone says nothing about which patch bytes shipped. `bundledPatches` records versions and SHA-256s from the actual web files. The download manifest uses the prepared files’ own hashes and source metadata, not the patch notes checkout as a build commit.
 
@@ -176,12 +176,12 @@ Refresh both pins **with a bundle update**, not for each note:
 
 1. Use a clean sibling checkout at the reviewed, merged patch revision. Confirm its full SHA and the expected operator note. Rebuild the public bundle with `mise run sync-web-patches` only for intended patch updates.
 2. Run `mise run sync-web-patches --check`. It rebuilds and compares every bundled file, including the automatic components. Stop on any difference. The notes checkout alone does not establish this match.
-3. Record that full SHA as both `bundle_revision` and `revision`, and update `PATCHES_REPO_BASE` in `sim/web/catalog.js` to match the bundle. From the study root, run `(export LC_ALL=C; shasum -a 256 sim/web/patches/*.patch.json | shasum -a 256)` and record the digest as `bundle_sha256`. This guards against changing the files independently of the verified pin.
+3. Record that full SHA as both `bundle_revision` and `revision`, and update `PATCHES_REPO_BASE` in `site/web/catalog.js` to match the bundle. From the study root, run `(cd site/web && export LC_ALL=C && shasum -a 256 patches/*.patch.json | shasum -a 256)` and record the digest as `bundle_sha256`. The listing uses published paths relative to the site root so moving source directories does not change the digest.
 4. Run `mise run build-changelog-index --published-patches ../ft-891-patches` and `mise run check`. Check the expected mod ID and text in the generated index, then verify the [served index](https://ft891.n1rwj.com/changelog_index.json) and decoder after Pages deploys.
 
 ## 5. Golden test vectors
 
-Verified by `sim/web/test_wasm.mjs` and `tests/test_wasm_web.py`:
+Verified by `site/web/test_wasm.mjs` and `tests/test_wasm_web.py`:
 
 | Case | Input | Expected output |
 | --- | --- | --- |

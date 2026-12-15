@@ -2683,7 +2683,7 @@ select {
 }
 
 /* Physical Yaesu FT-891 Control Head Chassis
- * IF-CHANGED: Faceplate layout or visual styling changes affect sim/web/demo-walkthrough.{mp4,webm}.
+ * IF-CHANGED: Faceplate layout or visual styling changes affect site/web/demo-walkthrough.{mp4,webm}.
  * Re-record via `node tools/record-walkthrough.mjs --zip ...` (see CONTRIBUTING.md#recording-the-walkthrough-video). */
 .fp-chassis {
   border-radius: 14px;

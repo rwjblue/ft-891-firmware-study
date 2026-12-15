@@ -1,4 +1,4 @@
-# Pin the same combined-fixes commit as sim/web/catalog.js. Verify each
+# Pin the same combined-fixes commit as site/web/catalog.js. Verify each
 # WebSerial engine file separately from the catalog patch digests.
 repo = "rwjblue/891flash"
 ref = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2"

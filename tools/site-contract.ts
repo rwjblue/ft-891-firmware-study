@@ -12,7 +12,14 @@ import { elements, parsePage, semantics, text, words, type SiteElement } from ".
 import { moduleScripts } from "./sync-web-modules.ts";
 
 const repo = resolve(import.meta.dirname, "..");
-export const web = join(repo, "sim/web");
+export const web = join(repo, "site/web");
+const wasmSources = new Set(["build_wasm.sh", "wasm_api.c"]);
+
+// Keep the bridge sources at their original public URLs.
+export function assetRoot(name: string) {
+  return wasmSources.has(name) ? join(repo, "sim/wasm") : web;
+}
+
 const site = new URL("https://ft891.n1rwj.com/");
 const entries = new Map([
   ["index.html", "home"], ["mods.html", "mods"], ["simulator.html", "app"],
@@ -44,7 +51,7 @@ export const assets = new Set([
   ...Array.from(entries.values(), entry => `${entry}.js`),
   ...bundledPatchIds.map(id => `patches/${id}.patch.json`),
   // Compatibility paths published by Pages, not additional runtime dependencies.
-  "build_wasm.sh", "wasm_api.c", "test_wasm.mjs",
+  ...wasmSources, "test_wasm.mjs",
 ]);
 const index = "changelog_index.json";
 const vendor = "vendor/891flash/";
@@ -106,7 +113,7 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
   const hashes = new Map<string, string>();
   for (const name of [...assets].sort()) {
     const digest = sha256(join(root, name));
-    assert(digest === sha256(join(web, name)), `SHA-256 mismatch: ${name}`);
+    assert(digest === sha256(join(assetRoot(name), name)), `SHA-256 mismatch: ${name}`);
     hashes.set(name, digest);
   }
   assert(readFileSync(join(root, "ft891sim.wasm")).subarray(0, 4).equals(Buffer.from("\0asm")), "invalid WASM");

@@ -16,7 +16,7 @@ import { orderedSources } from "./website-fixtures.ts";
 
 const repo = join(import.meta.dirname, "..");
 const cli = join(import.meta.dirname, "../tools/build-changelog-index.ts");
-const web = join(repo, "sim/web");
+const web = join(repo, "site/web");
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "ft891-index-"));

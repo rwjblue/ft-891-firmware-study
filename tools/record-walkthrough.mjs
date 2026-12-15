@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Re-record sim/web/demo-walkthrough.{mp4,webm} from the live browser simulator.
+ * Re-record site/web/demo-walkthrough.{mp4,webm} from the live browser simulator.
  *
  * Keeps Chapter 0 (0..9.56s, frames 0..238: SWR Sweep close-up matching
  * demo-walkthrough-poster.jpg) and freshly records Chapters 1..3 against the
@@ -41,7 +41,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FPS = 25;
 const OUT_W = 960;
 const OUT_H = 510;
-// Must stay locked to sim/web/walkthrough.js and sim/web/test_wasm.mjs.
+// Must stay locked to site/web/walkthrough.js and site/web/test_wasm.mjs.
 const CHAPTER_FRAMES = Object.freeze({
   swrSweep: 239,     // 0.00s .. 9.56s (keyframe 0)
   shiftPg2: 94,      // 9.56s .. 13.32s (keyframe 239)
@@ -63,8 +63,8 @@ function usage(code = 0) {
 Options:
   --zip <path>       Path to official December 2022 Yaesu FT-891 firmware ZIP (required)
   --root <dir>       Built site directory to serve (default: site/dist)
-  --out-dir <dir>    Output directory for demo-walkthrough.{mp4,webm} (default: sim/web)
-  --chapter0 <file>  Source video for Chapter 0 SWR Sweep (default: sim/web/demo-walkthrough.mp4)
+  --out-dir <dir>    Output directory for demo-walkthrough.{mp4,webm} (default: site/web)
+  --chapter0 <file>  Source video for Chapter 0 SWR Sweep (default: site/web/demo-walkthrough.mp4)
   --help             Show this help message`
   );
   process.exit(code);
@@ -74,8 +74,8 @@ function parseArgs(argv) {
   const opts = {
     zip: "",
     root: join(REPO_ROOT, "site", "dist"),
-    outDir: join(REPO_ROOT, "sim", "web"),
-    chapter0: join(REPO_ROOT, "sim", "web", "demo-walkthrough.mp4"),
+    outDir: join(REPO_ROOT, "site", "web"),
+    chapter0: join(REPO_ROOT, "site", "web", "demo-walkthrough.mp4"),
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];

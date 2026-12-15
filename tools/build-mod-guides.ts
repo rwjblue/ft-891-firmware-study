@@ -1,4 +1,4 @@
-// Compile data/mods/<id>.toml files into sim/web/mod_guides_data.js.
+// Compile data/mods/<id>.toml files into site/web/mod_guides_data.js.
 import { lstatSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -7,8 +7,8 @@ import { parseToml } from "./toml.ts";
 
 const repo = resolve(import.meta.dirname, "..");
 const defaultModsDir = join(repo, "data/mods");
-const defaultCatalogJs = join(repo, "sim/web/catalog.js");
-const defaultOut = join(repo, "sim/web/mod_guides_data.js");
+const defaultCatalogJs = join(repo, "site/web/catalog.js");
+const defaultOut = join(repo, "site/web/mod_guides_data.js");
 
 const VALID_ACCENTS = new Set(["cyan", "amber", "emerald"]);
 const VALID_MODES = new Set(["always-on", "controls", "setup-and-use", "pc-only"]);

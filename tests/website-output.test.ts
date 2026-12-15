@@ -14,7 +14,7 @@ import { temporaryRoot } from "./website-fixtures.ts";
 const repo = resolve(import.meta.dirname, "..");
 const study = join(repo, "site/.check");
 const published = join(repo, "site/dist");
-const source = join(repo, "sim/web");
+const source = join(repo, "site/web");
 const read = (root: string, path: string) => readFileSync(join(root, path), "utf8");
 const sha256 = (path: string) => hash("sha256", readFileSync(join(source, path)));
 const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }).trim();
@@ -252,7 +252,7 @@ function checkIndex(root: string, notes?: string) {
   const pin = parse[1.0](read(repo, "data/patches-web.toml"));
   const listing = patches.map(id => {
     const path = `patches/${id}.patch.json`;
-    return `${sha256(path)}  sim/web/${path}\n`;
+    return `${sha256(path)}  ${path}\n`;
   });
   assert.match(String(pin.revision), /^[a-f0-9]{40}$/);
   assert.equal(pin.bundle_sha256, hash("sha256", listing.join("")));

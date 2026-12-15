@@ -4,11 +4,11 @@
  *
  * Exercises the exact client-side browser pipeline in Node.js:
  *  1. Decodes & SHA-256-verifies MAIN 01-10 and PANEL 01-01 from the ZIP via
- *     sim/web/sfl_zip.js (zero external dependencies).
+ *     site/web/sfl_zip.js (zero external dependencies).
  *  2. Optionally writes decoded .bin images to --out-dir (outside the repo,
  *     e.g. $RUNNER_TEMP/decoded) for downstream native sim-script runs.
  *  3. Boots Slot 0 (Stock) and Slot 1 (all bundled clean-room web patches)
- *     in sim/web/ft891sim.wasm and verifies zero faults, DSP link ready,
+ *     in site/web/ft891sim.wasm and verifies zero faults, DSP link ready,
  *     non-blank LCD output, and live CAT responses (ID0650;, FA007000000;).
  */
 
@@ -17,16 +17,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { PATCH_CATALOG, GRID_PROVIDERS, loadSimulatorStack } from "../web/catalog.js";
-import { KEY_IDS } from "../web/controls_meta.js";
-import { selectedModsTool } from "../web/sim_helpers.js";
-import { sweepReplay } from "../web/sweep_preview.js";
-import { applyPatchJsonStack } from "../web/patcher.js";
-import { extractYaesuFirmwareZip } from "../web/sfl_zip.js";
+import { PATCH_CATALOG, GRID_PROVIDERS, loadSimulatorStack } from "../../site/web/catalog.js";
+import { KEY_IDS } from "../../site/web/controls_meta.js";
+import { selectedModsTool } from "../../site/web/sim_helpers.js";
+import { sweepReplay } from "../../site/web/sweep_preview.js";
+import { applyPatchJsonStack } from "../../site/web/patcher.js";
+import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
-const WEB_DIR = path.join(REPO_ROOT, "sim", "web");
+const WEB_DIR = path.join(REPO_ROOT, "site", "web");
 
 function parseArgs(argv) {
   let zipPath = null;

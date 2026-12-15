@@ -8,7 +8,7 @@ import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { moduleGraph, moduleScripts, pages } from "../tools/sync-web-modules.ts";
 
-const web = fileURLToPath(new URL("../sim/web/", import.meta.url));
+const web = fileURLToPath(new URL("../site/web/", import.meta.url));
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "web-modules-"));

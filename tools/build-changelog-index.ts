@@ -7,7 +7,7 @@ import { loadCatalogModIds, readFragments, readText, render, sections } from "./
 import { parseToml } from "./toml.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
-const web = join(repoRoot, "sim/web");
+const web = join(repoRoot, "site/web");
 const defaultCatalog = join(web, "catalog.js");
 const patchesPin = join(repoRoot, "data/patches-web.toml");
 
@@ -38,7 +38,7 @@ function sha256(bytes: Buffer): string {
   return createHash("sha256").update(bytes).digest("hex");
 }
 
-/** Bind the reviewed notes revision to the complete, sorted shasum listing. */
+/** Bind the reviewed notes revision to the sorted shasum listing relative to the site root. */
 export function publishedRevision(pin = patchesPin, webDir = web): string {
   const text = readText(pin);
   let config: Record<string, unknown>;
@@ -54,7 +54,7 @@ export function publishedRevision(pin = patchesPin, webDir = web): string {
   const digest = createHash("sha256");
   for (const name of patchFiles(webDir)) {
     const hash = sha256(readFileSync(join(webDir, "patches", name)));
-    digest.update(`${hash}  sim/web/patches/${name}\n`);
+    digest.update(`${hash}  patches/${name}\n`);
   }
   if (config.bundle_sha256 !== digest.digest("hex")) {
     throw new Error(`${pin}: web bundle changed; verify with mise run sync-web-patches --check ` +
@@ -151,8 +151,8 @@ function main() {
 
 Index operator updates from dated TOML notes.
   --study-changelog PATH    Path to ft-891-firmware-study/changelog/
-  --catalog-js PATH         Path to sim/web/catalog.js
-  --out PATH                Output JSON (default: sim/web/changelog_index.json)
+  --catalog-js PATH         Path to site/web/catalog.js
+  --out PATH                Output JSON (default: site/web/changelog_index.json)
   --render                  Render study operator notes (or --developer, --all, --write for both files)
   --study-only              Ignore the optional sibling
   --patches-changelog PATH  Require this patches changelog/ directory (default: include sibling if present)

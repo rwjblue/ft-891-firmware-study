@@ -16,7 +16,7 @@ mise run test-patch-sim --synthetic
 
 # With private decoded files, exercise both boards. Repeat --patch to stack.
 mise run test-patch-sim --main "$MAIN" --panel "$PANEL" \
-  --patch sim/web/patches/dual-tx-meter.patch.json
+  --patch site/web/patches/dual-tx-meter.patch.json
 ```
 
 The [engine](../../../ft891study/patchsim.py) accepts patch directories and

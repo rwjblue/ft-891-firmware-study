@@ -1,5 +1,5 @@
 /**
- * FT-891 Web Flasher UI controller (sim/web/flash.html).
+ * FT-891 Web Flasher UI controller (flash.html).
  *
  * Wraps Franco Venturi's (K4VZ) 891flash WebSerial engine (fetched at Pages
  * build time into ./vendor/891flash/) with the ft891.n1rwj.com local IndexedDB

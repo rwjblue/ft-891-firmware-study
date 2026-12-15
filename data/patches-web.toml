@@ -1,4 +1,5 @@
 # Refresh sources, operator notes and digest together. See docs/publishing-mods.md.
 bundle_revision = "a555a062eac6bd9ef974a346a42c21409730f7ab"
 revision = "a555a062eac6bd9ef974a346a42c21409730f7ab"
-bundle_sha256 = "18c1671c57e6e1a5edf52396b22d45368cae374c6b242476c9eb9e037fe7a8f1"
+# Sorted shasum listing of patches/*.patch.json relative to the public site root.
+bundle_sha256 = "7ea5055f908d395cda5fe7da82d105793331631f9e9675ee6ed4c57e950c3d9a"

@@ -9,7 +9,7 @@ import { parseToml } from "./toml.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const defaultManifest = join(root, "data/891flash-web.toml");
-const defaultDest = join(root, "sim/web/vendor/891flash");
+const defaultDest = join(root, "site/web/vendor/891flash");
 const sourceDir = "cmd/891flash/web/src";
 const commit = /^[0-9a-f]{40}$/;
 const engineFiles = ["flash.js", "patch.js", "transport.js", "util.js"];
@@ -120,7 +120,7 @@ async function remoteFile({ repo, ref }: Manifest, name: string) {
 
 function checkDestination(dir: string, names: Iterable<string>) {
   if (dir === defaultDest) {
-    for (const path of ["sim", "sim/web", "sim/web/vendor"]) checkDirectory(join(root, path));
+    for (const path of ["site", "site/web", "site/web/vendor"]) checkDirectory(join(root, path));
   }
   checkDirectory(dir);
   for (const name of names) regularFile(join(dir, name));
@@ -184,7 +184,7 @@ export async function fetchWebFlasher({
 const usage = `usage: fetch-web-flasher.ts [-h] [--manifest MANIFEST] [--dest-dir DEST_DIR]
                             [--from-local FROM_LOCAL] [--allow-unpinned] [--force]
 
-Fetch and SHA-256-verify 891flash WebSerial JS files into sim/web/vendor/891flash/.
+Fetch and SHA-256-verify 891flash WebSerial JS files into site/web/vendor/891flash/.
 
   -h, --help               Show this help message and exit
   --manifest MANIFEST      Path to 891flash-web.toml manifest

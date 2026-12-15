@@ -15,7 +15,7 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
   assert(paths);
   assert.doesNotMatch(paths[1], /CHANGELOG/);
   for (const path of [
-    "sim/core/**", "sim/web/**", "site/**", "changelog/**",
+    "sim/core/**", "sim/wasm/**", "site/**", "changelog/**",
     "data/patches-web.toml", "data/891flash-web.toml", "data/mods/**", "tools/sync_web_patches.py",
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
     "mise/require-node-tools.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",

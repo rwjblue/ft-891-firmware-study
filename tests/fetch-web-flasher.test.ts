@@ -29,7 +29,7 @@ test("published pin matches the catalog and both controller digests", () => {
   assert.equal(pin.repo, "rwjblue/891flash");
   assert.match(pin.ref, /^[a-f0-9]{40}$/);
   assert.deepEqual(Object.keys(pin.files_sha256).sort(), ["flash.js", "patch.js", "transport.js", "util.js"]);
-  const web = join(import.meta.dirname, "../sim/web");
+  const web = join(import.meta.dirname, "../site/web");
   const catalog = readFileSync(join(web, "catalog.js"), "utf8");
   const ui = readFileSync(join(web, "flash_ui.js"), "utf8");
   assert.ok(catalog.includes(`export const FLASH_891_REF = "${pin.ref}";`));
