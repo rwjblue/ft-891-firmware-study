@@ -187,3 +187,10 @@ route = "check"
 # Four blocks per seed, with no table prefix.
 bytes = 48296
 counts = {}
+
+[tx-ssb]
+group = "tx"
+route = "check"
+# 108-byte numerator, 72-byte denominator, then ten blocks.
+bytes = 311982
+counts = { syntheticBlocks = 0, stockBlocks = 10 }

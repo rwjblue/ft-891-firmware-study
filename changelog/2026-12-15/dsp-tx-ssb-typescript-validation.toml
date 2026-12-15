@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Validate all ten stock DSP TX SSB blocks in TypeScript and retire the duplicate Python predictor while keeping the independent comparison with decoded coefficients."

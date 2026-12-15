@@ -139,8 +139,10 @@ function* txSsbBlocks(tables: Buffer): Generator<Buffer> {
   }
 }
 
-export function syntheticTxSsbReport(): Buffer {
-  return Buffer.concat([UNIT_DELAYS, ...txSsbBlocks(UNIT_DELAYS)]);
+export function syntheticTxSsbReport({ firstSectionFeedback = false } = {}): Buffer {
+  const tables = Buffer.from(UNIT_DELAYS);
+  if (firstSectionFeedback) tables.writeFloatLE(.125, 108);
+  return Buffer.concat([tables, ...txSsbBlocks(tables)]);
 }
 
 export function checkTxSsb(bytes: Uint8Array): Record<string, number> {

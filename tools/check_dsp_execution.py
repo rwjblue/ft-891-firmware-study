@@ -57,7 +57,6 @@ from tools.dsp_tx_eq_model import check_tx_eq
 from tools.dsp_tx_fm_subtone_model import check_tx_fm_subtone
 from tools.dsp_tx_input_model import check_tx_inputs
 from tools.dsp_tx_processor_model import check_tx_processor
-from tools.dsp_tx_ssb_model import check_tx_ssb
 from tools.dsp_voice_model import (
     check_erase,
     check_playback,
@@ -534,7 +533,6 @@ GROUP_OUTPUTS = {
         "tx-processor",
         "tx-eq",
         "tx-fm-subtone",
-        "tx-ssb",
         "gain-math",
     ),
 }
@@ -615,6 +613,14 @@ def read_catalog_report(path, size):
     if len(data) != size:
         raise RuntimeError("Unexpected DSP report size")
     return data
+
+
+def check_tx_ssb_coefficients(report, tables):
+    """Compare the report prefix with the independently decoded .cinit payloads."""
+    if report[:108] != tables.get(0x11832A38) or report[108:180] != tables.get(
+        0x11832AA8
+    ):
+        raise ValueError("TX SSB coefficients do not match decoded tables")
 
 
 def parse_jobs(raw):
@@ -740,7 +746,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         tx_processor = work / "tx-processor"
         tx_eq = work / "tx-eq"
         tx_fm_subtone = work / "tx-fm-subtone"
-        tx_ssb = work / "tx-ssb"
         gain_math = work / "gain-math"
         # The catalog validates this report; Java still writes it via args[38].
         tx_compression = work / "tx-compression"
@@ -925,7 +930,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 tx_processor,
                 tx_eq,
                 tx_fm_subtone,
-                tx_ssb,
                 gain_math,
                 apf,
                 apf_linked,
@@ -1020,7 +1024,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_tx_processor(tx_processor.read_bytes(), tables)
             check_tx_eq(tx_eq.read_bytes(), tables)
             check_tx_fm_subtone(tx_fm_subtone.read_bytes(), decoded, tables)
-            check_tx_ssb(tx_ssb.read_bytes(), tables)
             gain_data = gain_math.read_bytes()
             check_gain_math(gain_data)
             if check_ts_shadow:
@@ -1031,6 +1034,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             source, size, _ = report.expected
             if report.route == "check":
                 reports[source] = read_catalog_report(work / source, size)
+        if "tx-ssb" in reports:
+            check_tx_ssb_coefficients(reports["tx-ssb"], tables)
         # Even if the pilot's catalog row is lost, its selected bytes must not
         # disappear silently: the transport requires identical name inventories.
         if catalog or reports:

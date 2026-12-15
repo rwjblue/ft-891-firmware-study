@@ -89,9 +89,11 @@ test("the restricted checker dispatches both startup reports with ISTP, memory h
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
-test("the restricted checker dispatches all nine TX reports in one batch", async () => {
-  const selected = ["gain-math", "epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm"].map(fixture);
-  assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
+test("the restricted checker dispatches the TX reports with and without gain shadow in one batch", async () => {
+  const selected = ["epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture);
+  for (const batchReports of [selected, [gain, ...selected]]) {
+    assert.deepEqual(await runChecker(batch(...batchReports)), accepted(batchReports));
+  }
 });
 
 test("swapped reports and late corruption fail without partial output or EOF", async () => {

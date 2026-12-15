@@ -2261,12 +2261,24 @@ blocks under two register seeds. The save, 640 DC calls and 90 sections
 run with the caller. The 320 cosine and 320 sine steps run with their
 stock fast math on the same state before return bridges resume the loop.
 The stock restore runs separately through the dispatcher link `0x11815c7a`.
-The [Python model](../tools/dsp_tx_ssb_model.py) predicts ordered accesses,
-links and guarded memory from independently decoded `.cinit` records.
-The [standalone Node checker](../tools/dsp/tx-ssb.ts) verifies a combined
-SHA-256 over the private report’s 108-byte numerator and 72-byte denominator
-records, counting synthetic unit-delay blocks separately. Neither check
-establishes continuous operation, physical frequency, timing or radio behavior.
+The [stock TX catalog](../data/dsp-reports.toml) requires the 311,982-byte
+`tx-ssb` report, written beside the gain-math output (`args[37]`) without
+adding a probe argument. The [TypeScript checker](../tools/dsp/tx-ssb.ts)
+verifies the combined SHA-256 of the 108-byte numerator and 72-byte
+denominator prefix, then compares ten blocks of ordered accesses, links
+and guarded memory. Block lengths follow the shift-cache and phase paths;
+the cascade coefficients change values, not the access schedule. The
+stock route requires zero synthetic blocks and ten stock blocks.
+
+Before dispatch, the [runner](../tools/check_dsp_execution.py) compares the
+prefix on those same bytes with the independently decoded `.cinit` records.
+TypeScript predicts the sample blocks; Python no longer duplicates that
+prediction. The [offline controls](../tests/dsp/tx-ssb.test.ts) pin the raw
+and length-framed synthetic report and reject all 18 damaged payloads from
+the former Python tests. A valid report with missing, truncated or wrong
+external tables fails the independent prefix comparison, not the sample
+prediction. These checks do not establish continuous operation, physical
+frequency, timing or radio behavior.
 
 ### Executing the AM transmit modulator
 
@@ -2323,9 +2335,7 @@ It also accepts five synthetic unit delays for offline tests, but the stock
 route requires `syntheticBlocks=0` and `stockBlocks=4`. The
 [offline tests](../tests/dsp/tx-am.test.ts) also show that a self-consistent
 report with a different synthetic denominator cannot supply its own
-coefficients. The Python AM checker is retired; only the
-[stack-frame helpers](../tools/dsp_tx_am_model.py) used by TX SSB remain.
-This check starts at the AM sample entry, not at INT5 or setup. It
+coefficients. This check starts at the AM sample entry, not at INT5 or setup. It
 does not establish the physical sample rate or test transmitted audio or RF.
 
 ### Executing the FM transmit modulator

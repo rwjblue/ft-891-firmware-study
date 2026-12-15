@@ -22,6 +22,7 @@ import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
 import { txFmTrials } from "../../tools/dsp/tx-fm.ts";
+import { syntheticTxSsbReport } from "../../tools/dsp/tx-ssb.ts";
 import { uartStartupTrials } from "../../tools/dsp/uart-startup.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
@@ -53,6 +54,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "tx-compression", bytes: 66628, counts: {}, data: Buffer.concat([...compressionTrials()]) },
   { source: "tx-am", bytes: 61824, counts: { syntheticBlocks: 4, stockBlocks: 0 }, data: syntheticTxAmReport() },
   { source: "tx-fm", bytes: 48296, counts: {}, data: Buffer.concat([...txFmTrials()]) },
+  { source: "tx-ssb", bytes: 311982, counts: { syntheticBlocks: 10, stockBlocks: 0 }, data: syntheticTxSsbReport() },
   { source: "nb-samples", bytes: 409819, counts: { syntheticRecords: 37, stockRecords: 0 }, data: syntheticNbSamplesReport() },
   { source: "rx-frames", bytes: 69304, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
     const windows = [...frameWindows(seed)].map(([, data]) => data);
