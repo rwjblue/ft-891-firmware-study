@@ -3091,10 +3091,10 @@ Both calls have `y = 1/256`; `x` goes from +1 to −1, moving the angle
 from near zero to near **+π**. Negating the first pair gives `y = −1/256`
 and reverses the order: near **−π**, then near zero.
 The [synthetic vectors](../tests/dsp/fm-phase.json) check all four
-combinations. The [Node test](../tests/dsp/fm-phase.test.ts) bounds the
-small angle by consecutive alternating sums and reflects it for negative
-x. The [Python tests](../tests/test_dsp_rx_fm.py) check the same words
-against the model, including the call arguments and linked returns.
+combinations. The [Node tests](../tests/dsp/fm-phase.test.ts) bound the
+small angle by consecutive alternating sums and reflect it for negative
+x. They check the same words against the TypeScript model, including the
+call arguments and linked returns.
 
 The caller updates **both** history words on every pair. If both operands
 are zero, it skips the call and stores the held phase unchanged. Otherwise
@@ -3112,12 +3112,14 @@ With zero `x` and nonzero `y`, it returns π/2 with the sign of `y`. Only
 zero `x` writes `errno` (`0x1182cfdc`): 1 at the origin, 0 otherwise.
 The origin reaches the helper only in the isolated tests.
 
-For nonzero inputs the [model](../tools/dsp_rx_fm_model.py) checks the
-signed ratio and branch flag at `0x11814708`. When `|y| > |x|` the ratio
-is based on `x/y`; the helper subtracts an odd polynomial from signed
-π/2. Otherwise it uses `y/x` and adds signed π only for negative `x`.
-The model keeps eight fraction bits in the reciprocal estimate and applies
-two corrections, multiplying by the numerator before the second. For
+The stock `rx-fm-phase` report is checked by the
+[TypeScript model](../tools/dsp/fm-phase.ts) in the RX group. For nonzero
+inputs it checks the signed ratio and branch flag at `0x11814708`.
+When `|y| > |x|` the ratio is based on `x/y`; the helper subtracts an odd
+polynomial from signed π/2. Otherwise it uses `y/x` and adds signed π only
+for negative `x`. The model keeps eight fraction bits in the reciprocal
+estimate and applies two corrections, multiplying by the numerator before
+the second. For
 `(y, x) = (1/256, 9/16)` the ratio is one binary32 word below rounded
 `1/144`. The polynomial uses the helper's eight coefficients and rounded
 partial sums. At `(1/2, 1)` the result is one word **above** correctly

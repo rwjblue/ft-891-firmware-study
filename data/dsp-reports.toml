@@ -18,6 +18,12 @@ route = "check"
 bytes = 2496
 counts = {}
 
+[rx-fm-phase]
+group = "rx"
+route = "check"
+bytes = 28468
+counts = {}
+
 [rts-cosine-folds]
 group = "core"
 route = "check"

@@ -60,8 +60,8 @@ describe("classifySimScope", () => {
     for (const path of [
       "tests/ghidra/C674xProbe.java",
       "tools/check_dsp_execution.py",
-      "tools/dsp_rx_fm_model.py",
-      "tests/test_dsp_rx_fm.py",
+      "tools/dsp_rx_fm_af_model.py",
+      "tests/test_dsp_rx_fm_af.py",
     ]) {
       const res = classifySimScope([path]);
       assert.equal(res.runDsp, true, `expected dsp=true for ${path}`);
