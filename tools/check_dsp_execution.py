@@ -51,7 +51,6 @@ from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_contour_model import check_rx_contour
 from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_fm_af_model import check_rx_fm_af
-from tools.dsp_rx_fm_model import check_rx_fm
 from tools.dsp_rx_frame_model import check_rx_frames
 from tools.dsp_rx_if_cw_data_model import check_rx_if_cw_data
 from tools.dsp_rx_if_stages_model import check_rx_if_stages
@@ -512,7 +511,6 @@ GROUP_OUTPUTS = {
         "rx-demod-setup",
         "rx-am-envelope",
         "rx-ssb-quadrature",
-        "rx-fm-phase",
         "rx-fm-af",
         "rx-low-cut",
         "ctcss",
@@ -730,7 +728,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
         rx_ssb = work / "rx-ssb-quadrature"
-        rx_fm = work / "rx-fm-phase"
         rx_fm_af = work / "rx-fm-af"
         rx_low_cut = work / "rx-low-cut"
         ctcss = work / "ctcss"
@@ -931,7 +928,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 rx_demod_setup,
                 rx_am,
                 rx_ssb,
-                rx_fm,
                 rx_fm_af,
                 rx_low_cut,
                 ctcss,
@@ -1040,7 +1036,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_rx_frames(rx_frames.read_bytes())
             check_rx_demod_setup(rx_demod_setup.read_bytes())
             check_rx_am(rx_am.read_bytes())
-            check_rx_fm(rx_fm.read_bytes())
             check_rx_fm_af(rx_fm_af.read_bytes(), tables)
             check_rx_low_cut(rx_low_cut.read_bytes(), tables)
             check_ctcss(ctcss.read_bytes(), decoded)

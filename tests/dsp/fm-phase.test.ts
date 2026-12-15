@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { checkRxFm, fmTrials, phase } from "../../tools/dsp/fm-phase.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
+import { parseToml } from "../../tools/toml.ts";
 
 test("FM phase straddles the negative x cut and keeps both positive x controls", () => {
   const vectors: unknown = JSON.parse(readFileSync(new URL("./fm-phase.json", import.meta.url), "utf8"));
@@ -158,6 +159,11 @@ test("fmTrials emits the direct controls then the two scales of linked windows f
   assert.equal(data.length, 28468);
   assert.equal(createHash("sha256").update(data).digest("hex"),
     "ed9b189532f95803a2ca24b608c53fd81e76ee972ced0a6de1e064e8385112da");
+});
+
+test("the rx-fm-phase catalog routes the full RX report to TypeScript without shadowing", () => {
+  const catalog = parseToml(readFileSync(new URL("../../data/dsp-reports.toml", import.meta.url), "utf8"));
+  assert.deepEqual(catalog["rx-fm-phase"], { group: "rx", route: "check", bytes: Buffer.concat(trials).length, counts: {} });
 });
 
 test("checkRxFm rejects changed operands, links, ratio, result, errno, accesses, guards, order and length", () => {

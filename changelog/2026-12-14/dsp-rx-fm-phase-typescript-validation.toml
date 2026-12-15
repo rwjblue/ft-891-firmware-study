@@ -1,0 +1,3 @@
+section = "Changed"
+summary = "Validate stock DSP RX FM phase reports with TypeScript and retire the legacy Python validator."
+mods = []
