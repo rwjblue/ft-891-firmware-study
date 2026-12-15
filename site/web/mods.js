@@ -1305,7 +1305,7 @@ function initModsPage() {
     if (sheet.modIds.includes("profiles") || sheet.modIds.includes("quick-tune")) {
       quickSteps.push([
         "Open MODS for Profiles & 5 W Quick Tune",
-        "Tap [F] to the MODS page, then turn MULTI to PROFL (4 saved setups) or QTUNE (safe ≤5 W CW tuning carrier with 10 s cutoff).",
+        "Tap [F] to the MODS page, then turn MULTI to PROFL (4 saved setups) or QTUNE (requests a CW carrier immediately, up to 5 W with a 10 s cutoff).",
       ]);
     }
     if (quickSteps.length >= 2) {

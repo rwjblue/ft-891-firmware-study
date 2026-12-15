@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Find Manual SWR Plot under Antenna & Tuning. Add it to a custom build or compare it with the synthetic SWEEP preview in the simulator. Only PLOT goes into the build."
+mods = ["swr-plot"]

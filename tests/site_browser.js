@@ -118,6 +118,10 @@
     check(!$("#onboarding-cue").textContent.includes("Auto-demo") && $("#guided-bar").classList.contains("hidden"),
       "no uninstalled demos from a URL or Key Bus alone");
     check(shown("swr-sweep") && !shown("quick-tune") && !shown("softkey-pages") && !shown("idle-multi"), "SWEEP only");
+    check(!shown("swr-plot"), "PLOT not installed with SWEEP");
+    $('#patch-checklist input[data-mod-id="swr-plot"]').click();
+    check(shown("swr-plot") && shown("swr-sweep"), "PLOT and SWEEP have independent controls");
+    $('#patch-checklist input[data-mod-id="swr-plot"]').click();
     $('#patch-checklist input[data-mod-id="quick-tune"]').click();
     check(shown("quick-tune") && !shown("profiles") && !$('.btn-demo[data-demo="quick-tune"]').classList.contains("hidden"),
       "pre-boot checkbox updates shortcuts and demos");

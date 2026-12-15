@@ -152,6 +152,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `14` | `data-wide-default` | `2026-12-11` |
 | `15` | `quick-tune` | `2026-12-11` |
 | `16` | `atas-tune` | `2026-12-11` |
+| `17` | `swr-plot` | `2026-12-15` |
 
 When adding a new mod:
 1. Assign the next unused integer `bitIndex` and today's `addedDate` in `site/web/catalog.js`.

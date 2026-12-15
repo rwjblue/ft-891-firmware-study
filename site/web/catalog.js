@@ -15,7 +15,7 @@ export const FLASH_891_REF = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/a555a062eac6bd9ef974a346a42c21409730f7ab";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/04c3e15426983f537be31816e51e157ea56d57db";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -446,7 +446,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "quick-tune",
     bitIndex: 15,
-    version: "2.0.0",
+    version: "2.1.0",
     addedDate: "2026-12-11",
     name: "Quick Tune · 5 W CW carrier",
     shortName: "5 W Quick Tune",
@@ -468,7 +468,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/quick-tune.patch.json",
-      sha256: "365bd98b7acd6fc135159eb38db80d52d9463953877a286fc46159090ca48f85",
+      sha256: "9d089c128b383f27a06da5e8d8336d6825a60766bcc19f1bed0042149e44e00c",
     },
   },
   {
@@ -498,6 +498,34 @@ export const PATCH_CATALOG = Object.freeze([
       type: "local",
       url: "./patches/atas-tune.patch.json",
       sha256: "bdd6344adbdcdac3c485b8dc29e46c1ebfc1dfaec980541f5680b2e6ee60cd7a",
+    },
+  },
+  {
+    id: "swr-plot",
+    bitIndex: 17,
+    version: "0.1.0",
+    addedDate: "2026-12-15",
+    name: "Manual SWR Plot",
+    shortName: "Manual SWR Plot",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/swr-plot/README.md`,
+    boards: ["Main", "Panel"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional manual SWR history. Requires MAIN and PANEL.",
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN + PANEL · 41 points · 5 kHz spacing · no saved settings",
+    summary: "Plot indicated SWR from your own transmissions. PLOT never keys the radio or changes frequency.",
+    stock: "The stock meter shows one reading at a time.",
+    solution: "Review a 200 kHz span with MULTI. LOW marks the lowest recorded indication. Missing or rejected readings stay blank.",
+    gesture: "Open F → MODS → PLOT. Tap MULTI to leave recording active. Reopen to inspect, or hold MULTI in the graph to clear.",
+    source: {
+      type: "local",
+      url: "./patches/swr-plot.patch.json",
+      sha256: "80ba037357b2736a87965d90821e8cea3c68d341e2dc0d0a54a66e98969546cc",
     },
   },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
@@ -813,7 +841,7 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "recommended",
     modId: "quick-tune",
     gesture: "Tap [F] → MODS → QTUNE",
-    summary: "Key a safe ≤5 W CW tuning carrier with a 10-second cutoff directly from any mode while watching live SWR — no mode or power menu juggling.",
+    summary: "Request a CW carrier for up to 10 seconds while watching SWR. Quick Tune requests at most 5 W. Output has not been verified on a radio with this version.",
     howTo: "Check your frequency is clear, tap [F] to MODS, turn MULTI to QTUNE and press once to start (press again to stop). Automatically restores your mode and power.",
     keywords: ["tune", "tuner", "quick tune", "qtune", "carrier", "swr", "5w", "5 w", "cw", "manual tuner", "antenna"],
   },
@@ -875,6 +903,18 @@ export const FEATURE_CATALOG = Object.freeze([
     keywords: ["atas", "atas-120", "atas-120a", "screwdriver", "mobile", "tuner", "antenna"],
   },
 
+  {
+    id: "manual-swr-plot",
+    title: "Plot SWR Across 200 kHz",
+    taskGroup: "Antenna & Tuning",
+    tier: "optional",
+    modId: "swr-plot",
+    gesture: "Tap [F] → MODS → PLOT",
+    summary: "Record indicated SWR from your own transmissions, one frequency at a time. PLOT never keys or tunes the radio.",
+    howTo: "Open PLOT, then tap MULTI to return to normal operation. Reopen to inspect the 41 slots. Hold MULTI in the graph to stop and clear. Requires MAIN and PANEL. Simulator tested only.",
+    keywords: ["swr", "manual", "plot", "graph", "meter", "dip", "antenna", "trace"],
+  },
+
   // ── Labs & Experimental previews ──────────────────────────────────────────
   {
     id: "swr-sweep-preview",
@@ -883,8 +923,8 @@ export const FEATURE_CATALOG = Object.freeze([
     tier: "lab",
     modId: "swr-sweep",
     gesture: "Tap [F] → MODS → SWEEP (simulator only)",
-    summary: "Preview the upcoming 200 kHz SWR curve graph with minimum marker and inspection cursor in the browser simulator.",
-    howTo: "Runs synthetic readings in the browser simulator today — not yet flashed to a radio. Open the simulator to try all four test traces.",
+    summary: "Inspect a synthetic 200 kHz trace with MULTI. The minimum stays marked as the cursor moves.",
+    howTo: "Try four synthetic traces in the simulator. SWEEP is never installed. For readings from your own transmissions, choose Manual SWR Plot.",
     keywords: ["swr", "sweep", "scan", "analyzer", "graph", "curve", "dip", "preview", "labs", "simulator"],
   },
   {
@@ -1152,6 +1192,36 @@ export class PatchIntegrityError extends Error {
 
 // Shared implementation details, not selectable mods or new build-code bits.
 export const GRID_PROVIDERS = [
+  {
+    id: "swr-meter",
+    version: "0.1.0",
+    shortName: "SWR Meter",
+    source: {
+      type: "local",
+      url: "./patches/swr-meter.patch.json",
+      sha256: "86468e3aee5cdf50378fd0fcefba1b7e1e9152528232da78ff2cb117c027a04c",
+    },
+  },
+  {
+    id: "swr-replay",
+    version: "0.2.0",
+    shortName: "SWR Plot Display",
+    source: {
+      type: "local",
+      url: "./patches/swr-replay.patch.json",
+      sha256: "2373ab17ea95cb78199e32afe79fbe3f218e22cde181515da214682e4e35565c",
+    },
+  },
+  {
+    id: "tx-bus",
+    version: "0.1.0",
+    shortName: "TX Bus",
+    source: {
+      type: "local",
+      url: "./patches/tx-bus.patch.json",
+      sha256: "761045b5f7b767be874c4d1b1061c171162cbc337cd0583e14a0608c815b800c",
+    },
+  },
   {
     id: "scratch-bus",
     version: "0.1.0",
