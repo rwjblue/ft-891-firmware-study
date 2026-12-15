@@ -43,7 +43,6 @@ from tools.dsp_nb_model import check_nb
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
 from tools.dsp_rts_cosine_model import check_rts_cosine
-from tools.dsp_rts_rounding_model import check_rts_rounding
 from tools.dsp_rts_tangent_model import check_rts_tangent
 from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_contour_model import check_rx_contour
@@ -491,7 +490,6 @@ GROUP_OUTPUTS = {
         "interrupts",
         "uart-startup",
         "startup-interrupts",
-        "rts-rounding",
         "rts-cosine",
         "timers",
         "meters",
@@ -710,7 +708,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         interrupts = work / "interrupts"
         uart_startup = work / "uart-startup"
         startup_interrupts = work / "startup-interrupts"
-        rts_rounding = work / "rts-rounding"
         rts_cosine = work / "rts-cosine"
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
@@ -906,7 +903,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 interrupts,
                 uart_startup,
                 startup_interrupts,
-                rts_rounding,
                 rts_cosine,
                 rx_demod_setup,
                 rx_am,
@@ -1001,7 +997,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_interrupts(interrupts.read_bytes())
             check_uart_startup(uart_startup.read_bytes())
             check_startup_interrupts(startup_interrupts.read_bytes())
-            check_rts_rounding(rts_rounding.read_bytes())
             check_rts_cosine(rts_cosine.read_bytes(), tables)
             check_timers(timers.read_bytes())
             check_meters(meters.read_bytes())

@@ -16,6 +16,8 @@ from tools import dsp_transport
 from tools.dsp_gain_math_model import gain_trials
 
 GAIN_MATH_REPORT = dsp_transport.ExpectedReport("gain-math", 83456, {})
+ISTP_VECTORS_REPORT = dsp_transport.ExpectedReport("istp-vectors", 2496, {})
+RTS_ROUNDING_REPORT = dsp_transport.ExpectedReport("rts-rounding", 57720, {})
 NB_SAMPLES_REPORT = dsp_transport.ExpectedReport(
     "nb-samples", 425474, {"syntheticRecords": 0, "stockRecords": 37}
 )
@@ -45,6 +47,12 @@ class StockDspReportCatalogTests(unittest.TestCase):
     def test_stock_catalog_is_valid_and_declares_gain_math_shadow(self):
         self.assertIn(
             probe.CatalogReport("tx", "shadow", GAIN_MATH_REPORT),
+            probe.load_report_catalog(),
+        )
+
+    def test_stock_catalog_requires_rts_rounding_in_the_core_shard(self):
+        self.assertIn(
+            probe.CatalogReport("core", "check", RTS_ROUNDING_REPORT),
             probe.load_report_catalog(),
         )
 
@@ -87,10 +95,18 @@ class DspReportCatalogTests(unittest.TestCase):
         fixtures = {
             row["source"]: base64.b64decode(row["data"], validate=True)
             for row in rows
-            if row["source"] in (TX_COMPRESSION_REPORT.source, NCO_MATH_REPORT.source)
+            if row["source"]
+            in (
+                ISTP_VECTORS_REPORT.source,
+                RTS_ROUNDING_REPORT.source,
+                TX_COMPRESSION_REPORT.source,
+                NCO_MATH_REPORT.source,
+            )
         }
+        cls.istp_fixture = fixtures[ISTP_VECTORS_REPORT.source]
         cls.compression_fixture = fixtures[TX_COMPRESSION_REPORT.source]
         cls.nco_fixture = fixtures[NCO_MATH_REPORT.source]
+        cls.rounding_fixture = fixtures[RTS_ROUNDING_REPORT.source]
 
     def setUp(self):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -100,6 +116,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.gain = b"".join(gain_trials())
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
+        self.rounding = None
         self.extra = {}
         self.omit = set()
         self.enterContext(patch.object(probe, "REPORT_CATALOG", self.catalog))
@@ -118,12 +135,17 @@ class DspReportCatalogTests(unittest.TestCase):
         self.enterContext(
             patch.multiple(
                 probe,
+                compare_masks=DEFAULT,
+                model_mask=DEFAULT,
                 **{
                     name: DEFAULT
                     for name, check in vars(probe).items()
                     if name.startswith("check_")
                     and name != "check_gain_math"
-                    and getattr(check, "__module__", "").endswith("_model")
+                    and (
+                        check.__module__ == probe.__name__
+                        or check.__module__.endswith("_model")
+                    )
                 },
             )
         )
@@ -145,6 +167,7 @@ class DspReportCatalogTests(unittest.TestCase):
         args = cmd[cmd.index("C674xProbe.java") + 1 : -1]
         self.assertEqual(len(args), 42)
         work = args[1].parent
+        self.assertEqual(args[3], work / "interrupts")
         neighbors = ("tx-eq", "gain-math", "tx-compression", "apf", "soft-division")
         self.assertEqual(args[36:41], [work / name for name in neighbors])
         groups = probe.PROBE_GROUPS if args[41] == "all" else args[41].split(",")
@@ -152,6 +175,12 @@ class DspReportCatalogTests(unittest.TestCase):
             for name in probe.GROUP_OUTPUTS[group]:
                 if name not in self.omit and name != "gain-math":
                     (work / name).touch()
+        if (
+            "core" in groups
+            and self.rounding is not None
+            and "rts-rounding" not in self.omit
+        ):
+            args[3].with_name("rts-rounding").write_bytes(self.rounding)
         if "tx" in groups:
             if self.nco is not None and "nco-math" not in self.omit:
                 args[37].with_name("nco-math").write_bytes(self.nco)
@@ -336,6 +365,45 @@ class DspReportCatalogTests(unittest.TestCase):
                 "tx-compression": self.compression,
                 "nco-math": self.nco,
             },
+        )
+
+    def test_rts_rounding_checks_core_sibling_with_istp_vectors(self):
+        self.use_stock_catalog_rows(ISTP_VECTORS_REPORT, RTS_ROUNDING_REPORT)
+        self.rounding = self.rounding_fixture
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+        self.extra["istp-vectors"] = lambda path: path.write_bytes(self.istp_fixture)
+        probe.check(Path(__file__), groups="core,io")
+        self.ts.assert_called_once_with(
+            [ISTP_VECTORS_REPORT, RTS_ROUNDING_REPORT],
+            {"istp-vectors": self.istp_fixture, "rts-rounding": self.rounding},
+        )
+
+    def test_rts_rounding_rejects_unlisted_missing_wrong_size_and_corrupt_sibling(self):
+        data = self.rounding_fixture
+        self.rounding = data
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
+            probe.check(Path(__file__), groups="core")
+
+        self.use_stock_catalog_rows(ISTP_VECTORS_REPORT, RTS_ROUNDING_REPORT)
+        self.extra["istp-vectors"] = lambda path: path.write_bytes(self.istp_fixture)
+        self.rounding = None
+        with self.assertRaisesRegex(RuntimeError, "missing report"):
+            probe.check(Path(__file__), groups="core")
+
+        for wrong_size in (data[:-1], data + b"\0"):
+            self.rounding = wrong_size
+            with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+                probe.check(Path(__file__), groups="core")
+        self.ts.assert_not_called()
+
+        self.rounding = data[:-1] + bytes([data[-1] ^ 1])
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="core")
+        self.ts.assert_called_once_with(
+            [ISTP_VECTORS_REPORT, RTS_ROUNDING_REPORT],
+            {"istp-vectors": self.istp_fixture, "rts-rounding": self.rounding},
         )
 
     def test_nb_samples_is_selected_with_other_rx_checks_without_shadowing(self):

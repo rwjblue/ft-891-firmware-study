@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Validate the stock DSP rounding and truncation report in TypeScript and retire its duplicate Python report checker while keeping the shared rounding helper and its vector tests."

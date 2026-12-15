@@ -4122,13 +4122,19 @@ Each pair starts with clear floating-point controls. The second call
 changes the input sign on the same state, so it must overwrite the first
 integral word even when both stores write +0. The second seed reverses
 the sign order and moves the stack and direct output pointer. The
-[stock oracle](../tools/dsp_rts_rounding_model.py) uses exact integer
-ratios. The [Node checker](../tools/dsp/rts-rounding.ts) models the same
-report using the binary32 exponent and fraction. [Independent interval
-checks](../tests/dsp/rts-rounding.test.ts) cover the immediate neighbors
-of half ties and both signs of the largest finite float. These trials
-start at the three entries, not their callers. They do not cover
-infinities, NaNs, other floating-point modes or hardware.
+[stock report catalog](../data/dsp-reports.toml) routes the 57,720-byte
+`rts-rounding` report from the `core` shard to the
+[TypeScript checker](../tools/dsp/rts-rounding.ts), which uses the
+binary32 exponent and fraction. The standalone report schedule lives in
+TypeScript. The [shared Python helper](../tools/dsp_rts_rounding_model.py)
+still uses exact integer ratios for linked cosine and tangent checks and
+retains its [shared-vector tests](../tests/test_dsp_rts_rounding.py).
+The [Node tests](../tests/dsp/rts-rounding.test.ts) pin all 360 synthetic
+records to the former Python schedule and reject a missing repeated +0 store.
+Independent interval checks cover the immediate neighbors of half ties and
+both signs of the largest finite float. The stock trials start at the three
+entries, not their callers. They do not cover infinities, NaNs, other
+floating-point modes or hardware.
 
 ### Executing the RTS cosine
 
