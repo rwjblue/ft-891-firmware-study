@@ -72,6 +72,13 @@ route = "check"
 bytes = 27025
 counts = { blocks = 10, sections = 85, copyOnlyBlocks = 1, inPlaceBlocks = 5 }
 
+[rx-if-dispatch]
+group = "rx"
+route = "check"
+# 54 dispatch windows: 52 switch-table reads and 30 linked mode-change calls.
+bytes = 68616
+counts = { dispatches = 54, modeChanges = 30, tableReads = 52 }
+
 [tx-cw]
 group = "tx"
 route = "check"

@@ -8,6 +8,7 @@ import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
 import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
+import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
@@ -43,6 +44,8 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat(Array.from(rxIfApplyBlocks(), row => row.data)) },
   { source: "rx-if-am-fm-apply", bytes: 27025, counts: { blocks: 10, sections: 85, copyOnlyBlocks: 1, inPlaceBlocks: 5 },
     data: Buffer.concat(Array.from(rxIfAmFmApplyBlocks(), row => row.data)) },
+  { source: "rx-if-dispatch", bytes: 68616, counts: { dispatches: 54, modeChanges: 30, tableReads: 52 },
+    data: Buffer.concat(Array.from(rxIfDispatchTrials(), row => row.data)) },
   { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) },
 ];
 
