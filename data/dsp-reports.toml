@@ -196,6 +196,13 @@ route = "check"
 bytes = 107984
 counts = { entries = 60, cacheStores = 46, clampedLevels = 16 }
 
+[rx-contour-coeff]
+group = "rx"
+route = "check"
+# 324-byte gain table, then 16 direct coefficient calls of 400 bytes each.
+bytes = 6724
+counts = { syntheticCalls = 0, stockCalls = 16 }
+
 [rx-high-cut]
 group = "rx"
 route = "check"

@@ -177,6 +177,9 @@ public class C674xProbe extends GhidraScript {
         }
 
         if (groups.contains("rx")) {
+            var floatDivide = compileRoutine(TX_DIV, 0x11817034, false);
+            Files.write(Path.of(args[39]).resolveSibling("rx-contour-coeff"), rxContourCoefficients(floatDivide),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-dnr-init"), rxDnrInit(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-dnr-spectral"), rxDnrSpectral(),
@@ -239,7 +242,7 @@ public class C674xProbe extends GhidraScript {
             executeAgc(agc);
             Files.write(Path.of(args[33]), agc.toByteArray());
             var apf = new ApfRuns(compileApf(APF_INIT), compileApf(APF_UPDATE), compileApf(APF_PROCESS),
-                compileApf(APF_RUN), compileRoutine(TX_DIV, 0x11817034, false), restore);
+                compileApf(APF_RUN), floatDivide, restore);
             Files.write(Path.of(args[39]), executeApf(apf));
             Files.write(Path.of(args[39]).resolveSibling("apf-sample"), apfSamples(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
@@ -4252,6 +4255,115 @@ public class C674xProbe extends GhidraScript {
                     trial.window(entry, routine, update, result);
                     if (entry != CONTOUR_RUN) trial.window(entry, routine, update, result);
                 }
+            }
+        }
+        return result.toByteArray();
+    }
+
+    private class ContourCoeffTrial extends FrameTrial {
+        final int sp;
+
+        ContourCoeffTrial(int seed, int level, int frequency, int width, int gate) throws Exception {
+            super(initialState(seed, new AddressSet()), 0);
+            initAudioFloat(ram);
+            sp = seed == 0 ? SP : SP - 256;
+            for (var window : new int[][]{{CONTOUR_STATE - 8, 88}, {CONTOUR_CMD - 4, 14}, {sp - 32, 44}}) {
+                var data = new byte[window[1]];
+                for (int i = 0; i < data.length; i++) data[i] = (byte)(0x80 | (seed ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), data.length, false, data);
+            }
+            ram.setInt(reg("B15"), sp);
+            for (int i = 10; i <= 13; i++) ram.setInt(reg("A" + i), seed ^ i);
+            ram.setShort(toAddr(CONTOUR_STATE), (short)(frequency / 10));
+            ram.setShort(toAddr(CONTOUR_STATE + 2), (short)level);
+            ram.setShort(toAddr(CONTOUR_STATE + 4), (short)width);
+            ram.setInt(toAddr(CONTOUR_STATE + 8), Float.floatToRawIntBits(frequency));
+            ram.setInt(toAddr(CONTOUR_STATE + 12), Float.floatToRawIntBits(level));
+            ram.setInt(toAddr(CONTOUR_STATE + 16), Float.floatToRawIntBits(width == 0 ? 0.5f : width));
+            ram.setShort(toAddr(CONTOUR_STATE + 22), (short)gate);
+            loadCoefficients(ram, EQ_GAIN, 324, 0x11819e68);
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+
+        @Override
+        void guard(long at, int size) {
+            if (!(at >= sp - 24 && at + size <= sp + 4 ||
+                  at >= CONTOUR_STATE && at + size <= CONTOUR_STATE + 72 ||
+                  at >= EQ_GAIN && at + size <= EQ_GAIN + 324)) {
+                throw new IllegalStateException("Unexpected RX Contour coefficient access");
+            }
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            long at = arithmetic.toLong(off, Purpose.STORE);
+            if (at >= EQ_GAIN && at < EQ_GAIN + 324) throw new IllegalStateException("RX Contour gain table write");
+            super.afterStore(op, space, off, size, data);
+        }
+
+        void execute(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result divide,
+                float suppliedCosine, ByteArrayOutputStream result) throws Exception {
+            var before = savedRegisters(ram);
+            boundary(CONTOUR_COEFF, "B3", "B15");
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int calls = 0;
+            for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == TX_DIV || pc == RTS_COSINE) {
+                    int link = switch (calls++) {
+                        case 0 -> 0x11811ca0;
+                        case 1 -> 0x11811cb0;
+                        case 2 -> 0x11811cb8;
+                        default -> throw new IllegalStateException("Extra RX Contour math call");
+                    };
+                    if (ram.inspectInt(reg("B3")) != link || ram.inspectInt(reg("B15")) != sp - 24 ||
+                            pc != (calls == 3 ? RTS_COSINE : TX_DIV)) {
+                        throw new IllegalStateException(String.format("Bad RX Contour math call %d at %08x: link %08x, stack delta %d",
+                            calls, pc, ram.inspectInt(reg("B3")), sp - ram.inspectInt(reg("B15"))));
+                    }
+                    if (pc == TX_DIV) {
+                        boundary(pc, "B3", "B15", "A4", "B4");
+                        runRoutine(divide, ram, this, 0, link, sp - 24);
+                    } else {
+                        boundary(pc, "B3", "B15", "A4");
+                        ram.setInt(reg("A4"), Float.floatToRawIntBits(suppliedCosine));
+                    }
+                    events.writeBytes(ram.inspectConcrete(reg("A4"), 4));
+                }
+                step(frame, library);
+            }
+            var after = savedRegisters(ram);
+            if (calls != 3 || !frame.isBranch() || ram.inspectInt(getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                    ram.inspectInt(reg("B3")) != RETURN || ram.inspectInt(reg("B15")) != sp ||
+                    !Arrays.equals(before, 10, 16, after, 10, 16) || !Arrays.equals(before, 42, 48, after, 42, 48)) {
+                throw new IllegalStateException(String.format(
+                    "Bad RX Contour return: %d math calls, branch %b, PC %08x, link %08x, stack delta %d, A10–A15 preserved %b, B10–B15 preserved %b",
+                    calls, frame.isBranch(), ram.inspectInt(getLanguage().getProgramCounter().getAddress()),
+                    ram.inspectInt(reg("B3")), sp - ram.inspectInt(reg("B15")),
+                    Arrays.equals(before, 10, 16, after, 10, 16), Arrays.equals(before, 42, 48, after, 42, 48)));
+            }
+            boundary(RETURN, "B3", "B15");
+            events.writeTo(result);
+            result.writeBytes(ram.inspectConcrete(toAddr(CONTOUR_STATE - 8), 88));
+            result.writeBytes(ram.inspectConcrete(toAddr(CONTOUR_CMD - 4), 14));
+            result.writeBytes(ram.inspectConcrete(toAddr(sp - 32), 44));
+        }
+    }
+
+    private byte[] rxContourCoefficients(C6000PipelineCompiler.Result divide) throws Exception {
+        var run = compileDispatch(CONTOUR_COEFF, new AddressSet(toAddr(CONTOUR_COEFF), toAddr(CONTOUR_UPDATE - 1)),
+            Set.of(TX_DIV, RTS_COSINE));
+        // Prepared cache level, frequency, width (0 has already become 0.5), and gate.
+        int[][] cases = {{-41, 300, 0, 0}, {-40, 300, 0, 1}, {-7, 700, 3, 1}, {0, 0, 1, 0},
+            {7, 700, 3, 1}, {40, 2800, 7, 1}, {41, 2800, 7, 0}, {32767, 40950, 1, 0x8000}};
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int[] test : cases) {
+                var trial = new ContourCoeffTrial(seed, test[0], test[1], test[2], test[3]);
+                if (result.size() == 0) result.writeBytes(trial.ram.inspectConcrete(toAddr(EQ_GAIN), 324));
+                trial.execute(run, divide, seed == 0 ? 0.5f : -0.25f, result);
             }
         }
         return result.toByteArray();

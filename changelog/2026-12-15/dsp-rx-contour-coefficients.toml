@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check stock DSP RX Contour gain selection and coefficient stores with linked divisions and a supplied cosine return."
