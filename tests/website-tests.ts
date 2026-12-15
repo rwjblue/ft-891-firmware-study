@@ -52,6 +52,7 @@ const rootOnly = [
   "dsp/epwm-timebase.test.ts",
   "dsp/agc.test.ts",
   "dsp/rx-reset.test.ts", "dsp/rx-dnr-init.test.ts", "dsp/rx-high-cut.test.ts", "dsp/rx-low-cut.test.ts",
+  "dsp/rx-dnr-update.test.ts",
   "dsp/audio-input.test.ts",
   "dsp/tx-input.test.ts",
   "dsp/audio-output.test.ts",

@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check how stock DSP 02-05 caches the DNR command and caps its separate level index before the first biquad."

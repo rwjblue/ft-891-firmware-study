@@ -256,6 +256,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[40]).resolveSibling("rx-high-cut"), rxCut(HIGH_CUT, restore, division, tangent),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-dnr-update"), rxDnrUpdate(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         }
 
         if (groups.contains("io")) {
@@ -8906,6 +8908,87 @@ public class C674xProbe extends GhidraScript {
             trial++;
         }
         return out.toByteArray();
+    }
+
+    private static final int DNR_UPDATE = 0x1180da0c, DNR_FIRST_SECTION_LINK = 0x1180da98;
+    private static final int DNR_CACHE = 0x1182f5c4, DNR_COMMAND = 0x11832096;
+
+    private C6000PipelineCompiler.Result compileDnrUpdatePrefix() throws Exception {
+        var body = new AddressSet(toAddr(DNR_UPDATE), toAddr(DNR_FIRST_SECTION_LINK - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        var at = toAddr(SECTION);
+        var header = toAddr((SECTION & ~31) + 28);
+        body.add(at, at.add(3));
+        var memory = currentProgram.getMemory();
+        int saved = memory.getInt(at), savedHeader = memory.getInt(header);
+        try {
+            // Close the graph at the first biquad (two words into its fetch packet).
+            // Stop before issuing the temporary loop.
+            memory.setInt(header, 0);
+            memory.setInt(at, (2 << 16) | (5 << 13) | 0x120);
+            return compileRoutine(DNR_UPDATE, body);
+        } finally {
+            memory.setInt(at, saved);
+            memory.setInt(header, savedHeader);
+        }
+    }
+
+    private byte[] rxDnrUpdate() throws Exception {
+        var run = compileDnrUpdatePrefix();
+        var out = new ByteArrayOutputStream();
+        int[] commands = {0, 0, 1, 2, 3, 4, 5, 6, 7, 7, 8, 8, 9, 10, 11, 12, 13, 14, 15, 15, 16, 16,
+            0x7fff, 0x7fff, 0x8000, 0x8000, 0xffff, 0xffff, 0, 0};
+        for (int variant = 0; variant < 2; variant++) {
+            int cache = 999;
+            for (int trial = 0; trial < commands.length; trial++) {
+                cache = rxDnrUpdatePrefix(run, variant, commands[trial], cache, trial, out);
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private int rxDnrUpdatePrefix(C6000PipelineCompiler.Result run, int variant, int command, int cache,
+            int trial, ByteArrayOutputStream out) throws Exception {
+        int seed = variant == 0 ? 0x5a5a5a5a : 0xa5a5a5a5;
+        int sp = SP - 0x200 * variant, samples = 0x118264a0 + 0x600 * variant;
+        int[][] windows = {{0x1182f570, 112}, {0x11832090, 16}, {samples - 8, 208},
+            {sp - 456, 464}, {0x11835eb0, 16}};
+        var ram = initialState(seed, new AddressSet());
+        ram.setInt(currentProgram.getRegister("A4").getAddress(), samples);
+        ram.setInt(currentProgram.getRegister("B15").getAddress(), sp);
+        ram.setInt(currentProgram.getRegister("B3").getAddress(), RETURN + 32 * variant);
+        for (var area : windows) {
+            var bytes = new byte[area[1]];
+            for (int i = 0; i < bytes.length; i++) bytes[i] = (byte)(0x80 | ((13 * (area[0] + i) + seed) & 0x7f));
+            ram.setVar(toAddr(area[0]), bytes.length, false, bytes);
+        }
+        ram.setShort(toAddr(DNR_CACHE), (short)cache);
+        ram.setShort(toAddr(DNR_COMMAND), (short)command);
+        for (int i = 0; i < 48; i++) {
+            float value = (i == 0 ? trial - 16 : i - 24) / 8f;
+            ram.setInt(toAddr(samples + 4 * i), Float.floatToRawIntBits(variant == 0 ? value : -value));
+        }
+        for (int i = 0; i < 4; i++) out.write(seed >>> (8 * i));
+        for (var area : windows) out.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+
+        var cpu = new InputCpu(ram);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        for (int step = 0; !frame.isFinished() && step < 20000; step++) {
+            long pc = run.cycleStarts().getOrDefault(frame.index(), -1L);
+            if (pc == SECTION) {
+                for (int i = 0; i < 4; i++) out.write(cpu.events.size() >>> (8 * i));
+                cpu.events.writeTo(out);
+                for (int i = 0; i < 4; i++) out.write((int)pc >>> (8 * i));
+                for (var name : List.of("A3", "B3", "B15", "B14", "A10", "A4", "B4", "A6", "B6", "A8", "B8")) {
+                    out.writeBytes(ram.inspectConcrete(currentProgram.getRegister(name).getAddress(), 4));
+                }
+                for (var area : windows) out.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+                return Short.toUnsignedInt(ram.inspectShort(toAddr(DNR_CACHE)));
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("DNR update did not reach the first biquad boundary");
     }
 
     private void executeRxResets(ByteArrayOutputStream result) throws Exception {
