@@ -327,9 +327,12 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[8]), control.toByteArray());
         }
 
-        // Priming the CTCSS initializer extends the adjacent stream startup's
-        // terminal call lookahead. Compile it after the I/O group in shared imports.
         if (groups.contains("rx")) {
+            // SQRT priming here can extend adjacent FIR decode lookahead, so let I/O compile first.
+            Files.write(Path.of(args[25]).resolveSibling("rx-scope-gain"), rxScopeGain(restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+            // Priming the CTCSS initializer extends the adjacent stream startup's
+            // terminal call lookahead. Compile it after the I/O group in shared imports.
             Files.write(Path.of(args[3]).resolveSibling("ctcss"), ctcss(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("cw-zerobeat"), cwZeroBeat(restore),
@@ -8991,6 +8994,162 @@ public class C674xProbe extends GhidraScript {
             cpu.step(frame, library);
         }
         throw new IllegalStateException("DNR update did not reach the first biquad boundary");
+    }
+
+    private static final int SCOPE_GAIN = 0x1180e0d0, SCOPE_STATE = 0x118329d0;
+    private static final int SCOPE_COMMAND = 0x118320ec, SCOPE_LOG_DOUBLE = 0x118171c0;
+    private static final int SCOPE_FRAME = SP - 56 - 0x188;
+
+    private byte[] rxScopeGain(C6000PipelineCompiler.Result restore) throws Exception {
+        var body = new AddressSet(toAddr(SCOPE_GAIN), toAddr(0x1180e4ff));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        // The earlier RX reset probe has primed this adjacent routine. Its
+        // packets extend the decode lookahead but are not part of this call.
+        var lookahead = new AddressSet(toAddr(0x1180e500), toAddr(0x1180e517));
+        var run = compileToRestore(SCOPE_GAIN, body, Set.of(SECTION, SCOPE_LOG_DOUBLE, SQRT, LOG10), lookahead);
+        var root = compileGainMath();
+        var out = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var ram = initialState(seed, new AddressSet());
+            for (int a = SCOPE_STATE - 4; a < SCOPE_STATE + 108; a += 4) {
+                ram.setInt(toAddr(a), a ^ seed ^ 0x6e51a20c);
+            }
+            ram.setInt(toAddr(SCOPE_STATE), 0); // supplied idle cache and active flag, not the reset routine
+            ram.setShort(toAddr(SCOPE_STATE + 4), (short)(seed == 0 ? 0x707f : 0x7f80));
+            int on = seed == 0 ? 0x1000 : 0x107f;
+            int signedOn = seed == 0 ? 0x8080 : 0x8f81;
+            int[] commands = {0, 0xff, 0xff, on, on, 0x1100, 0x1100, signedOn, 0, 0, 0x1100, 0x1100};
+            for (int i = 0; i < commands.length; i++) {
+                ram.setShort(toAddr(SCOPE_COMMAND), (short)commands[i]);
+                new ScopeGainCpu(ram, false).call(run, restore, root, seed, i, out);
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private class ScopeGainCpu extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final boolean inRoot;
+
+        ScopeGainCpu(BytesPcodeExecutorState ram, boolean inRoot) {
+            super(ram);
+            this.ram = ram;
+            this.inRoot = inRoot;
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+        int get(String name) { return ram.inspectInt(reg(name)); }
+        void set(String name, int value) { ram.setInt(reg(name), value); }
+
+        boolean reportAccess(byte[] off, int size, Purpose purpose) {
+            int a = (int)arithmetic.toLong(off, purpose);
+            // Include the reads of the supplied final block, not stack housekeeping.
+            if (!inRoot && a >= SCOPE_FRAME + 8 && a + size <= SCOPE_FRAME + 8 + 128) return true;
+            int stackLo = inRoot ? SCOPE_FRAME - 32 : SCOPE_FRAME;
+            int stackHi = inRoot ? SCOPE_FRAME + 4 : SP + 4;
+            if (a >= stackLo && a + size <= stackHi) return false;
+            if (!inRoot && ((a == SCOPE_COMMAND && size == 2 && purpose == Purpose.LOAD) ||
+                (a >= SCOPE_STATE && a + size <= SCOPE_STATE + 104))) return true;
+            throw new IllegalStateException("Unexpected scope-gain access");
+        }
+
+        @Override
+        protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            if (reportAccess(off, size, Purpose.LOAD)) super.afterLoad(op, space, off, size, data);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            if (reportAccess(off, size, Purpose.STORE)) super.afterStore(op, space, off, size, data);
+        }
+
+        void boundary(int pc, String... registers) {
+            scopeWord(events, pc);
+            events.write(0);
+            for (String name : registers) scopeWord(events, get(name));
+        }
+
+        void supplyBlock(int call) {
+            float[] lanes = switch (call) {
+                case 3, 6 -> new float[]{1, -2, 2, -4};
+                case 4, 7, 11 -> new float[]{0, 0, 0, -.5f};
+                case 5 -> new float[4];
+                case 10 -> new float[]{2, 0x1p-11f, 0x1p-11f, 0x1p-11f};
+                default -> throw new IllegalStateException("Unexpected scope filter block");
+            };
+            for (int i = 0; i < 32; i++) {
+                ram.setInt(toAddr(SCOPE_FRAME + 8 + 4 * i), Float.floatToRawIntBits(lanes[i % 4]));
+            }
+        }
+
+        void call(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result restore, GainRuns root,
+                int seed, int call, ByteArrayOutputStream out) throws Exception {
+            initAudioFloat(initializeRegisters(seed, ram));
+            set("A4", seed == 0 ? 0x118264a0 : 0x11826aa0);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 100000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == SCOPE_LOG_DOUBLE) {
+                    boundary(pc, "B3", "A4", "A5");
+                    // Deliberately supplied boundary returns, including a conversion rounding case.
+                    double log = switch (call) {
+                        case 3 -> seed == 0 ? 0x1.8000018p-1 : -1.25;
+                        case 5 -> 1.5;
+                        case 7 -> -2;
+                        case 10 -> 2.5;
+                        default -> throw new IllegalStateException("Unexpected scope setup log");
+                    };
+                    long word = Double.doubleToRawLongBits(log);
+                    set("A4", (int)word);
+                    set("A5", (int)(word >>> 32));
+                } else if (pc == SECTION) {
+                    boundary(pc, "B3", "A4", "B4", "A6", "B6", "A8", "B8");
+                    // Section bodies and coefficient RAM are not executed/read. Only the
+                    // last output is needed by the caller's reduction; supply that block.
+                    if (get("A8") == SCOPE_FRAME + 8) supplyBlock(call);
+                } else if (pc == SQRT) {
+                    boundary(pc, "B3", "A4");
+                    int resume = get("B3");
+                    runRoot(root, ram, new ScopeGainCpu(ram, true), SCOPE_FRAME, resume);
+                    boundary(resume, "A4");
+                } else if (pc == LOG10) {
+                    boundary(pc, "B3", "A4");
+                    float log = switch (call) {
+                        case 3 -> -3.9375f;
+                        case 4 -> 2;
+                        case 5 -> -5;
+                        case 6 -> 0;
+                        case 7 -> -3.96875f;
+                        case 10 -> .171875f;
+                        case 11 -> 4;
+                        default -> throw new IllegalStateException("Unexpected scope output log");
+                    };
+                    set("A4", Float.floatToRawIntBits(log));
+                } else if (pc == RESTORE) {
+                    if (get("A3") != 0x1180e500 || get("B15") != SP - 56) {
+                        throw new IllegalStateException("Bad scope-gain frame");
+                    }
+                    runRoutine(restore, ram, this, 0);
+                    for (String name : List.of("A10", "A11", "A12", "A13", "A14", "A15", "B10", "B11", "B12", "B13")) {
+                        if (get(name) != (seed == 0 ? 0 : seed ^ (int)reg(name).getOffset())) {
+                            throw new IllegalStateException("Scope-gain clobbered a saved register");
+                        }
+                    }
+                    scopeWord(out, events.size());
+                    events.writeTo(out);
+                    scopeWord(out, get("A4"));
+                    out.writeBytes(ram.inspectConcrete(toAddr(SCOPE_STATE - 4), 112));
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing scope-gain return");
+        }
+    }
+
+    private static void scopeWord(ByteArrayOutputStream out, int value) {
+        for (int i = 0; i < 4; i++) out.write(value >>> (8 * i));
     }
 
     private void executeRxResets(ByteArrayOutputStream result) throws Exception {

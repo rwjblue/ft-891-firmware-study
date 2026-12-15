@@ -21,6 +21,7 @@ import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
 import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
 import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
 import { rxManualNotchBlocks } from "../../tools/dsp/rx-manual-notch.ts";
+import { rxScopeGainRecords } from "../../tools/dsp/rx-scope-gain.ts";
 import { startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
 import { streamTrials } from "../../tools/dsp/stream.ts";
 import { timerTrial } from "../../tools/dsp/timer.ts";
@@ -107,6 +108,8 @@ export const reports: readonly CheckerReport[] = [
   { source: "rx-auto-notch-adapt", bytes: 117572, counts: { calls: 4, stores: 19524 },
     data: Buffer.concat(Array.from(rxAutoNotchAdaptTrials(), ({ events, digest }) => Buffer.concat([...events, digest]))) },
   { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) },
+  { source: "rx-scope-gain", bytes: 14991, counts: { calls: 24, updates: 12, activeCalls: 14, sections: 65 },
+    data: Buffer.concat(Array.from(rxScopeGainRecords(), row => row.data)) },
 ];
 
 // Export synthetic inputs only when the host transport tests request them.

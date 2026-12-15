@@ -42,6 +42,7 @@ const rootOnly = [
   "dsp/rx-auto-notch-adapt.test.ts",
   "dsp/rx-auto-notch-filter.test.ts",
   "dsp/rx-auto-notch-run.test.ts",
+  "dsp/rx-scope-gain.test.ts",
   "docs-commands.test.ts",
   "docs-links.test.ts",
   "dsp/codec.test.ts",

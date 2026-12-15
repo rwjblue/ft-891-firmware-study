@@ -936,6 +936,56 @@ the near-data fields and stack traffic. The access sizes describe the
 executed model, not bus transactions. These isolated calls do not run
 the boot dispatcher, filter builders, scope tap or hardware.
 
+### Executing the RX scope gain update
+
+In DSP `02-05` ([decoded stock fingerprint](../data/stock-2022-12.toml)),
+INT5 calls `dsp_scope_gain_update` at `0x118040b0` with the RX IF staging
+pointer. The caller branches on its return before the ordinary RX filter
+calls. This call site is static evidence; the `rx-scope-gain` report in the
+stock `rx` shard calls `0x1180e0d0` in isolation (`cpu`). It starts from
+supplied RAM and runs through return, not through the [scope initializer](#executing-rx-if-and-scope-initialization),
+UART service, INT5 or the downstream scope reader.
+
+- **Command and state.** The unsigned comparison of slot `0x70`
+  (`0x118320ec`) uses the entire cached halfword at `0x118329d0`. On a
+  change it rereads the slot, latches `word & 0xf000` as the active flag,
+  `word & 0x0f00` as the bank selector, and the low eight bits separately.
+  Even a change with the flag still clear writes 23 to `0x11832a34`.
+  A cache hit skips those writes and tests the retained active flag. An
+  inactive call returns 0 without entering the sections or overwriting
+  the previous output sample.
+- **Active setup.** On an active change, a zero bank selector chooses
+  four sections; a nonzero selector chooses five. Setup stores the
+  numerator pointer, RMS scale and denominator pointer, in that order,
+  then clears 48 history bytes at `0x118329e0`. It reads the latched gain
+  as a **signed byte**, multiplies it by binary32 `0.05`, and widens the
+  rounded product for the double log call. The log result is supplied
+  at the call boundary; the caller narrows it to binary32 and saves it
+  as the output correction. An active cache hit retains this setup but
+  still processes a block.
+- **Active output.** The probe checks the section pointers, history
+  pairs and 32-sample call arguments in order, without running the
+  sections or loading their coefficient tables. It supplies the last
+  section's 32 samples. The caller reads them in pairs, forms the
+  binary32 mean square and calls the linked stock square root. It
+  multiplies the root by the bank scale and passes the product to the
+  single-precision log call, even on the tested zero block. With this
+  log result also supplied, the caller computes `20 × log`, adds 80,
+  then multiplies by 1.25 and adds 0.5, rounding each step to binary32.
+  It clips to `0..127` **before** multiplying by the correction and
+  truncating toward zero. The output halfword is the low 16 bits of
+  `0x7ffd − 256 × truncated_level`. The active return is 1, including
+  when the stored active flag is `0x8000`.
+
+The [checker](../tools/dsp/rx-scope-gain.ts) compares all 24 calls across
+two command sequences: cache hits, inactive changes, enable, active
+bank changes, disable and re-enable. It checks ordered state and block
+accesses, including repeated clears and both clip stores, plus final
+state and neighboring guard bytes. The stock save/restore and square
+root paths run; the log and section bodies do not. The supplied inputs
+establish neither a full scope chain nor any interrupt behavior, timing,
+physical response or on-radio result.
+
 ### Executing RX IF width selection
 
 **A matching cached width does not stop a direct selector call.** The
@@ -2163,7 +2213,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
 
 1. **Tier 1 — IF / DMA block ISR (`dsp_isr_int5`, `0x11803b98`, EDMA3CC audio completion):**
    - `dsp_tx_rx_switch_check` (`0x11803a80`): [checks the previous level and mode latch](#executing-the-txrx-switch-check) before dispatching the RX or TX reset calls.
-   - `dsp_scope_gain_update` (`0x1180e0d0`): spectrum scope IF tap and gain control (polled via `dsp_scope_is_active` `0x1180e08c` / `dsp_scope_sample_read` `0x1180e0a0`; initialized by `dsp_scope_state_init` `0x1180e500`).
+   - `dsp_scope_gain_update` (`0x1180e0d0`): [spectrum scope IF tap and gain control](#executing-the-rx-scope-gain-update) (polled via `dsp_scope_is_active` `0x1180e08c` / `dsp_scope_sample_read` `0x1180e0a0`; initialized by `dsp_scope_state_init` `0x1180e500`).
    - `dsp_agc_pwm_output` (`0x118077a0`): its [post-conversion tail](#executing-the-epwm1-compare-path) passes bits 15:8 of the limited word to the ePWM1 compare B wrapper (`dsp_epwm1_set_duty` `0x11814e60`); [AGC state](#executing-rx-agc-initialization-reset-and-command-caches) (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
    - `dsp_manual_notch_run` (`0x1180b28c`, [IF sample path](#executing-the-if-manual-notch-sample-path)): processes the IF staging block in place. See also [initialization and bank selection](#executing-notch-initialization-and-if-bank-selection) at `0x1180b694` and `0x1180afc0`.
    - [IF noise blanker](#executing-if-noise-blanker-samples) (`dsp_nb_run` `0x11808860`): [update](#executing-if-noise-blanker-setup-and-updates) first, then one biquad and `dsp_nb_process` (`0x11808500`) when enabled.
@@ -4761,5 +4811,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181d090`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX post-mix/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 95 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 98 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 15 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: [FFT twiddles](#executing-the-fft-helpers) (`0x1181d090`/`0x1181e090`), [TX CTCSS values](#executing-tx-fm-pre-emphasis-and-ctcss) (`0x1181e894`), the four-byte prefix and [RX CTCSS bin table](#executing-ctcss-initialization-and-detection) (`0x1181e95c`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).
