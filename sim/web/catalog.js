@@ -379,7 +379,7 @@ export const PATCH_CATALOG = Object.freeze([
     summary: "Two independent pages of [A]/[B]/[C] soft keys — switch anytime with [F] + [CLAR].",
     stock: "Only three soft keys ([A], [B], [C]) are available across the whole radio.",
     solution: "Doubles soft keys to six across P1 and P2, and lets you bind numbered Menu rows to plain [A]/[B]/[C] too. Plain [CLAR] stays RIT/XIT.",
-    gesture: "Hold [F] + tap [CLAR] to flip P1 ↔ P2. Double-tap [A]/[B]/[C] in Menu browse to assign a menu item.",
+    gesture: "Hold [F] + tap [CLAR] to flip P1 ↔ P2. In Menu browse tap [A]/[B]/[C], wait at least 0.25 s for the prompt, then tap the same key again.",
     demoId: "softkey-flip",
     source: {
       type: "local",
@@ -431,7 +431,7 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: true,
     requires: [],
     conflicts: [],
-    footprint: "Main · 4 single-byte defaults · 0 B cave/RAM/FRAM",
+    footprint: "Main · 5 single-byte defaults · 0 B cave/RAM/FRAM",
     summary: "Opens DATA-U and DATA-L at 3000 Hz by default instead of 500 Hz.",
     stock: "DATA-U/L starts at 500 Hz, clipping most of an FT8/JS8 waterfall until you manually widen it.",
     solution: "Defaults normal DATA width to 3000 Hz while keeping NAR at 300 Hz and full manual range (50–3000 Hz).",
@@ -458,7 +458,7 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "Main · up to 5 W · 10 s cutoff · simulator tested only",
+    footprint: "Main · up to 5 W requested · 10 s cutoff · simulator tested only",
     summary: "Press MULTI on MODS → QTUNE to start a CW tuning carrier immediately. Watch live SWR without changing modes.",
     stock: "Tuning a manual tuner normally takes several mode and power changes.",
     solution: "Limits the request to the lower of 5 W and your power setting. Stops after 10 seconds or sooner if cancelled.",
@@ -524,7 +524,7 @@ export const SWR_SWEEP = Object.freeze({
   summary: "Plot a synthetic SWR trace and inspect the readings without moving the minimum marker.",
   stock: "The stock meter shows SWR at the current transmit frequency, not across the band.",
   solution: "Compare 41 synthetic readings across 200 kHz. The minimum stays marked as you move the cursor.",
-  gesture: "Tap F until MODS appears. Press MULTI on SWEEP, then turn MULTI when the trace finishes. Tap F to return to MODS.",
+  gesture: "Tap F until MODS appears. Turn MULTI to SWEEP and press. Wait for the cursor before turning again. Tap F to return to MODS.",
 });
 export const EXPLORER_CATALOG = Object.freeze([...PATCH_CATALOG, SWR_SWEEP]);
 export const EXPLORER_BY_ID = Object.freeze({ ...PATCH_BY_ID, [SWR_SWEEP.id]: SWR_SWEEP });

@@ -24,7 +24,7 @@ tips = ["A gap means no valid reading. Equal dips keep the first minimum. High S
 [guide.panel]
 lcdZone = "banner"
 lcdLabel = "MODS  >  SWEEP"
-caption = "Tap F to reach MODS. Press MULTI to start, then turn it to inspect the trace."
+caption = "Tap F to MODS. Turn MULTI to highlight SWEEP, then press to start. Wait for the cursor before turning again."
 controls = [
   { id = "f", action = "tap", label = "MODS / BACK" },
   { id = "multi", action = "push-turn", label = "START / INSPECT" },
@@ -32,15 +32,15 @@ controls = [
 
 [[guide.use]]
 keys = "Tap [F]"
-text = "Step through the pages to MODS on the patched radio."
+text = "Step through the pages to MODS on the patched radio. Turn MULTI until SWEEP is highlighted."
 
 [[guide.use]]
 keys = "Press MULTI"
-text = "Start SWEEP. Wait for the minimum and cursor readings to appear."
+text = "Start SWEEP. Wait for the minimum and cursor readings. Turning early cancels the replay."
 
 [[guide.use]]
 keys = "Turn MULTI"
-text = "Move the cursor in 5 kHz steps. Tap [F] to return to MODS."
+text = "Move the cursor in 5 kHz steps. Tap [F] to return to MODS. The replay expires about 8 simulated seconds after it starts."
 
 [[guide.setup]]
 keys = "Try in simulator"
@@ -48,4 +48,4 @@ text = "Load the stock December 2022 ZIP if prompted. No radio or transmission i
 
 [[guide.setup]]
 keys = "SWR trace"
-text = "Choose a single dip, two equal dips, missing readings or high SWR. Changing the trace restarts the simulator with the same mods."
+text = "Choose a single dip, two equal dips, missing readings or high SWR. Changing the trace restarts the simulator with the same mods. Pending Setup edits are not applied."

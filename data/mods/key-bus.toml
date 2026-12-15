@@ -35,7 +35,7 @@ group = "Controls & Shortcuts"
 [guide.panel]
 lcdZone = "softkeys"
 lcdLabel = "SHIFT PREVIEW"
-caption = "Hold [F] briefly to peek at Shift shortcuts from your companion mods."
+caption = "Hold [F] briefly to preview installed Shift shortcuts. Without a mod that supplies labels, the display stays stock."
 controls = [
   { id = "f", action = "hold", label = "HOLD" },
 ]

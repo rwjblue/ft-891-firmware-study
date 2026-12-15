@@ -185,7 +185,7 @@ export function parseModsPageQuery(search = "", hash = "") {
       }
       const conflict = selectionConflict(decoded.modIds);
       if (conflict) {
-        const error = `Build code ${decoded.canonicalCode} combines incompatible mods (${conflict.join(" + ")}). Choose mods explicitly to continue.`;
+        const error = `Build code ${decoded.canonicalCode} combines incompatible mods: ${conflict} Choose mods explicitly to continue.`;
         return {
           modalModId,
           view: "catalog",
@@ -862,7 +862,7 @@ function initModsPage() {
     const holdTimeCover = sheet.modIds.includes("key-bus") ? "~2 s" : "~1 s";
     coverLegend.textContent =
       `Quick-Start Legend: Tap [F] for F-LIST · Hold [F] (${holdTimeCover}) for numbered Menu · ` +
-      "Diagram colors: Amber = hold modifier, Blue = tap or turn · Check Menu 18-01 MAIN or CAT VS; to verify installed code.";
+      "Diagram colors: Amber = hold modifier, Blue = tap, push or turn · Check Menu 18-01 MAIN or CAT VS; to verify installed code.";
     printCover.append(coverBrand, coverTitle, coverLead, coverMeta, coverTocTitle, coverToc, coverLegend);
     host.appendChild(printCover);
 
@@ -1033,7 +1033,13 @@ function initModsPage() {
         modBtn.className = "cheat-mod-tag";
         modBtn.dataset.cheatModId = mod.id;
         modBtn.dataset.cheatEntryKey = MOD_GUIDES[mod.id]?.use?.[0]?.keys || mod.shortName;
-        modBtn.textContent = needsEvidenceBadge(mod) ? `Details · ${mod.statusLabel}` : "Details";
+        modBtn.textContent = "Details";
+        if (needsEvidenceBadge(mod)) {
+          const evidence = document.createElement("span");
+          evidence.className = "small";
+          evidence.textContent = mod.statusLabel;
+          titleWrap.appendChild(evidence);
+        }
         modBtn.addEventListener("click", () => openModModal(mod.id, modBtn));
         actions.appendChild(modBtn);
 

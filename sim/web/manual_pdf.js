@@ -77,6 +77,7 @@ export function manualPdfFilename({ buildCode = "", buildDate = "", isStock = fa
  */
 export function sanitizePdfText(input) {
   return String(input ?? "")
+    .replace(/[ΩΩ]/g, " ohm")
     .replace(/\u2192/g, "->")
     .replace(/\u2190/g, "<-")
     .replace(/\u2191/g, "^")
@@ -128,17 +129,26 @@ function wrapText(text, maxWidth, size, font = "F1") {
   const words = sanitizePdfText(text).split(" ").filter(Boolean);
   if (!words.length) return [];
   const lines = [];
-  let cur = words[0];
-  for (let i = 1; i < words.length; i++) {
-    const cand = `${cur} ${words[i]}`;
-    if (measureText(cand, size, font) <= maxWidth) {
-      cur = cand;
-    } else {
-      lines.push(cur);
-      cur = words[i];
+  let cur = "";
+  for (const word of words) {
+    const candidate = cur ? cur + " " + word : word;
+    if (measureText(candidate, size, font) <= maxWidth) {
+      cur = candidate;
+      continue;
+    }
+    if (cur) lines.push(cur);
+    cur = "";
+    // Explicit pack URLs can be wider than the entire printable page.
+    // Break the token without adding hyphens or dropping URL characters.
+    for (const ch of word) {
+      if (cur && measureText(cur + ch, size, font) > maxWidth) {
+        lines.push(cur);
+        cur = "";
+      }
+      cur += ch;
     }
   }
-  lines.push(cur);
+  if (cur) lines.push(cur);
   return lines;
 }
 
@@ -772,8 +782,8 @@ export function buildOperatorManualPdf(
   const holdTime = ordered.includes("key-bus") ? "~2 s" : "~1 s";
   const legendItems = [
     `[F] Key Timing: Quick tap opens F-LIST. Hold [F] (${holdTime}) opens the numbered Menu.` +
-      (ordered.includes("key-bus") ? " Hold [F] (0.25-2 s) to preview Shift shortcuts." : ""),
-    "Front-Panel Diagram Key: Amber = hold modifier key; Blue/Cyan = tap or turn control; Green = active display/behavior.",
+      (ordered.includes("key-bus") ? " A short hold previews installed Shift bindings, if any." : ""),
+    "Front-Panel Diagram Key: Amber = hold modifier key; Blue/Cyan = tap, push or turn; Green = active display/behavior.",
     embeddedBuildVersion === false
       ? "Version Check: This build has no patched MAIN build code. Verify board SHA-256 digests in manifest.json."
       : `Version Check: Hold [F] (${holdTime}) -> Menu 18-01 MAIN` +
@@ -812,7 +822,7 @@ export function buildOperatorManualPdf(
       color: C.text,
     });
     doc.text(
-      "Every front-panel key and knob touched by your selected mods. Amber = hold modifier, blue = tap or turn.",
+      "Amber = hold, blue = tap, push or turn. Tap F for F-LIST pages even when F is also a hold modifier.",
       MARGIN,
       doc.y - 34,
       { size: 9, font: "F1", color: C.muted }

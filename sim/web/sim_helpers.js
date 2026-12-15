@@ -6,6 +6,29 @@
  * Clean-room MIT implementation.
  */
 
+import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
+import { shiftPreview } from "./controls_meta.js";
+
+// Freeze Setup at boot. The replay dropdown reuses the last successful
+// recipe, never the live checkboxes, uploads or replacement stock files.
+export function captureBootRecipe(setup) {
+  return {
+    stockMain: new Uint8Array(setup.stockMain),
+    stockPanel: new Uint8Array(setup.stockPanel),
+    prebuiltMain: setup.prebuiltMain && new Uint8Array(setup.prebuiltMain),
+    prebuiltPanel: setup.prebuiltPanel && new Uint8Array(setup.prebuiltPanel),
+    selectedPatchIds: new Set(setup.selectedPatchIds),
+    selectedPresetId: setup.selectedPresetId,
+    extraPatchJsonFiles: setup.extraPatchJsonFiles.slice(),
+  };
+}
+
+export function demoAvailable(demoId, ids) {
+  if (!demoId || !ids) return false;
+  if (demoId === "shift-preview") return ids.has("key-bus") && Boolean(shiftPreview(ids));
+  return PATCH_CATALOG.some(mod => mod.demoId === demoId && ids.has(mod.id));
+}
+
 // The cursor indexes visible tools, not physical slots. On the six-cell
 // layout the second row starts at wire slot 5. Ignore stale PANEL frames
 // while MAIN closes the grid or the cursor is still catching up.
@@ -114,8 +137,7 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   {
     id: "peek-shift",
     title: "Peek the [F]-Shift layer",
-    instruction: "Click Hold [F] (or hold keyboard F) to illuminate KEY / PWR / BFO, PG2 or PG1, and MLT:HF SSB PWR.",
-    requiresPatch: "key-bus",
+    instruction: "Hold [F] briefly to preview",
     spotlightControls: ["hold-f", "f"],
     inspectControl: "hold-f",
     demoId: "shift-preview",
@@ -124,7 +146,6 @@ export const HANDS_ON_MISSIONS = Object.freeze([
     id: "dial-power",
     title: "Dial RF power live on MULTI",
     instruction: "Hold [F] and check MLT:HF SSB PWR. Turn MULTI one click (F + ↑/↓). The new watt setting appears below the name and saves immediately.",
-    requiresPatch: "idle-multi",
     spotlightControls: ["hold-f", "multi"],
     inspectControl: "multi",
     demoId: "multi-power",
@@ -133,7 +154,6 @@ export const HANDS_ON_MISSIONS = Object.freeze([
     id: "dual-tx",
     title: "Key TX for Dual TX Meters",
     instruction: "Click PTT TX (or hold Spacebar) to watch live PO + SWR meters appear together.",
-    requiresPatch: "dual-tx-meter",
     spotlightControls: ["ptt"],
     inspectControl: "ptt",
     demoId: "dual-tx",
@@ -141,8 +161,7 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   {
     id: "band-hop",
     title: "Step up a band in one press",
-    instruction: "Tap BAND (or press keyboard D) to jump directly up one band with filters preserved.",
-    requiresPatch: "bandupdown",
+    instruction: "Tap BAND (or press keyboard D) to jump directly up one band.",
     spotlightControls: ["band"],
     inspectControl: "band",
     demoId: "band-up",
@@ -151,7 +170,6 @@ export const HANDS_ON_MISSIONS = Object.freeze([
     id: "flip-softkeys",
     title: "Switch soft-key pages",
     instruction: "Click Hold [F] to see the destination over CLAR, then click CLAR. Or press F + R. Look for the new P1/P2 badge on the left.",
-    requiresPatch: "softkey-pages",
     spotlightControls: ["hold-f", "clar"],
     inspectControl: "clar",
     demoId: "softkey-flip",
@@ -160,7 +178,6 @@ export const HANDS_ON_MISSIONS = Object.freeze([
     id: "open-profiles",
     title: "Open Operating Profiles",
     instruction: "Tap F through to MODS. Turn MULTI to PROFL and push to see the four slots.",
-    requiresPatch: "profiles",
     spotlightControls: ["f", "multi"],
     inspectControl: "multi",
     demoId: "profiles",
@@ -169,7 +186,6 @@ export const HANDS_ON_MISSIONS = Object.freeze([
     id: "quick-tune",
     title: "Trigger 5 W Quick Tune",
     instruction: "Tap F to MODS. Turn to QTUNE and push MULTI once to start a simulated carrier immediately. Push again to stop.",
-    requiresPatch: "quick-tune",
     spotlightControls: ["f", "multi"],
     inspectControl: "multi",
     demoId: "quick-tune",
@@ -178,7 +194,6 @@ export const HANDS_ON_MISSIONS = Object.freeze([
     id: "atas-tune",
     title: "Cycle ATAS SWR Target",
     instruction: "Click Hold [F] then V/M (or press F + V) to cycle ATAS SWR stop targets (1.5 / 1.8 / 2.0 / MIN DIP / 1.3:1).",
-    requiresPatch: "atas-tune",
     spotlightControls: ["hold-f", "vm"],
     inspectControl: "vm",
     demoId: "atas-tune",
@@ -189,19 +204,19 @@ export const HANDS_ON_MISSIONS = Object.freeze([
 // stock and bypass JSON patches, so an empty set still means known stock.
 export function bootedMainPatchIds(prebuiltMain, appliedPatches) {
   if (prebuiltMain) return null;
-  return new Set(appliedPatches.map(({ id }) => id.trim().replaceAll("_", "-")));
+  return new Set(appliedPatches.map(({ id }) => {
+    const name = id.trim();
+    return PATCH_BY_ID[name]?.id ?? name.replaceAll("_", "-");
+  }));
 }
 
 /**
  * Return the subset of hands-on missions applicable to the currently selected mod pack.
  */
 export function getActiveMissions(selectedPatchIds) {
-  const has = (id) =>
-    selectedPatchIds &&
-    (typeof selectedPatchIds.has === "function"
-      ? selectedPatchIds.has(id)
-      : Array.isArray(selectedPatchIds) && selectedPatchIds.includes(id));
-  return HANDS_ON_MISSIONS.filter((m) => !m.requiresPatch || has(m.requiresPatch));
+  const ids = selectedPatchIds instanceof Set ? selectedPatchIds : new Set(selectedPatchIds);
+  return HANDS_ON_MISSIONS.filter(m => demoAvailable(m.demoId, ids)).map(m =>
+    m.id === "peek-shift" ? { ...m, instruction: m.instruction + " " + shiftPreview(ids) + "." } : m);
 }
 
 /**

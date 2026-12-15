@@ -63,7 +63,8 @@
         await plot.decode();
         check(badges.includes("Simulator only") && $("#modal-mod-preview svg") &&
           plot.getAttribute("src") === "./swr-sweep.svg", "SWR comparison");
-        check($("#modal-mod-guide").textContent.includes("Turn MULTI") &&
+        check($("#modal-mod-guide").textContent.includes("until SWEEP is highlighted") &&
+          $("#modal-mod-guide").textContent.includes("Turning early cancels") &&
           $("#link-modal-sim").search === "?mods=key-bus%2Cswr-sweep", "SWR controls and launch");
       }
       if (id === "idle-multi") {
@@ -87,6 +88,11 @@
     check(!$("#mods-main").classList.contains("is-manual-view"), "returned to catalog");
     check(!new URLSearchParams(frame.contentWindow.location.search).has("view"), "catalog URL clears view");
     // Direct deep links for manual tab, build code, and raw PDF redirect
+    await load("./mods.html?mods=key-bus,profiles,quick-tune&view=manual");
+    const entry = $("[data-cheat-mod-id=quick-tune]").closest(".manual-entry");
+    check(entry.querySelector(".manual-entry-title").parentElement.textContent.includes("Simulator tested"), "printable evidence");
+    check(entry.textContent.includes("50 Ω") && entry.textContent.includes("requests at most 5 W"), "Quick Tune limits");
+    check($("#mods-main").textContent.includes("Tap F: MODS · Push / Turn MULTI"), "mixed F legend");
     await load("./mods.html?mods=voltmeter,dual-tx-meter&view=manual");
     check($("#mods-main").classList.contains("is-manual-view"), "direct manual deep link");
     check([...frame.contentDocument.querySelectorAll("[data-cheat-mod-id]")].length === 2, "manual deep link mods");

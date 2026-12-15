@@ -46,7 +46,9 @@ and [Quick Tune](https://ft891.n1rwj.com/simulator.html?mods=quick-tune).
 Turn to **PROFL**, press and release, then turn to a slot. Tap to load or
 hold about a second to save. **QTUNE starts the simulated carrier on the
 first press**; press again to stop. Changing **SWR trace** restarts the
-simulator with the selected mods.
+simulator with the same installed mods, not pending Setup edits. Highlight
+SWEEP before pressing. Turning before the cursor appears cancels replay;
+the trace expires about eight simulated seconds after it starts.
 
 The readings are synthetic, not a measurement. There’s no install option.
 To refresh [the simulator fixture](web/sweep_fixture.js), run

@@ -11,7 +11,6 @@ import { FLASH_SIZE, inspectFirmwareImage, applyPatchJsonStack } from "./patcher
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
 import {
-  PATCH_CATALOG,
   SWR_SWEEP,
   ACTIVE_PRESETS,
   catalogChoices,
@@ -26,6 +25,8 @@ import {
   ONE_SHOT_F_TARGETS,
   ONE_SHOT_FAST_TARGETS,
   getControlInfo,
+  shiftHint,
+  shiftPreview,
   mapKeyboardEvent,
 } from "./controls_meta.js";
 import {
@@ -35,6 +36,8 @@ import {
   formatSwr,
   formatVoltage,
   getActiveMissions,
+  captureBootRecipe,
+  demoAvailable,
   bootedMainPatchIds,
   matchMissionsForInteraction,
   selectedModsTool,
@@ -87,7 +90,7 @@ const state = {
   prebuiltPanel: null,
   hasPatched: false,
   bootedPatchIds: new Set(),
-  sweep: null, // Booted trace, separate from edits pending in Setup.
+  sweep: null, // Successful { trace, recipe }, separate from pending Setup edits.
   viewMode: "patched", // "patched" | "both" | "stock"
   pendingAutoReboot: false,
   pendingDemo: null,
@@ -670,7 +673,8 @@ function recordUserInteraction(event) {
 /* ── Control Inspector Strip & Dynamic Silkscreen Labels ───────────────── */
 
 function displayedPatchIds() {
-  return state.running ? state.bootedPatchIds ?? new Set() : state.selectedPatchIds;
+  if (state.running) return state.bootedPatchIds ?? new Set();
+  return state.prebuiltMain || state.prebuiltPanel ? new Set() : state.selectedPatchIds;
 }
 
 function showInspector(controlId) {
@@ -755,7 +759,6 @@ function syncQuickPackSelect() {
   } else {
     sel.value = state.selectedPresetId;
   }
-  $("select-sweep-trace").disabled = state.booting || !state.selectedPatchIds.has(SWR_SWEEP.id);
 }
 
 function renderPresetAndChecklist(noteMsg = "") {
@@ -837,6 +840,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   syncQuickPackSelect();
   updateSetupSummary();
   updateFaceplateLegends();
+  syncControlButtons();
   renderMissions();
 }
 
@@ -1363,12 +1367,15 @@ function refreshChordBanner(multiTurned = false) {
 
   if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.F || state.slots[s].latched.has(KEY_IDS.F))) {
     banner.classList.remove("hidden");
-    text.textContent = multiTurned
-      ? "[F]-Shift held — keep turning MULTI for live RF Power, or click Release / press Esc when done."
-      : "[F]-Shift held — tap [A] KEY, [B] PWR, [C] BFO, [CLAR] PAGE, [V/M] ATAS (auto-releases) or spin MULTI for RF Power.";
+    const ids = state.viewMode === "stock" ? new Set() : displayedPatchIds();
+    text.textContent = multiTurned && ids.has("idle-multi")
+      ? "[F] held — turn MULTI to adjust the displayed setting. Press Esc to release."
+      : "[F] held — " + shiftHint(ids) + " Press Esc to release.";
   } else if (activeSlots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.FAST || state.slots[s].latched.has(KEY_IDS.FAST))) {
     banner.classList.remove("hidden");
-    text.textContent = "[FAST] held — tap [BAND] to step one band down (auto-releases), or press Esc to cancel.";
+    text.textContent = state.viewMode !== "stock" && displayedPatchIds().has("bandupdown")
+      ? "[FAST] held — tap [BAND] to step one band down (auto-releases), or press Esc to cancel."
+      : "[FAST] held — press Esc to release.";
   } else if (fHeld || fastHeld) {
     banner.classList.add("hidden");
   } else {
@@ -1671,19 +1678,27 @@ function syncControlButtons() {
   $("btn-fram-copy").disabled = !interactive;
   $("btn-fw-forget").disabled = Boolean(state.booting);
   $("select-quick-pack").disabled = Boolean(state.booting);
-  $("select-sweep-trace").disabled = state.booting || !state.selectedPatchIds.has(SWR_SWEEP.id);
+  $("select-sweep-trace").disabled = state.booting || !state.running || !state.sweep;
   for (const id of ["btn-cw-dot", "btn-cw-dash", "btn-rfsql-down", "btn-rfsql-up"]) {
     if ($(id)) $(id).disabled = !interactive;
   }
   for (const b of document.querySelectorAll(".cat-preset")) b.disabled = !interactive;
   const installed = displayedPatchIds();
+  if (state.pendingDemo && !demoAvailable(state.pendingDemo, installed)) {
+    state.pendingDemo = null;
+    $("onboarding-cue")?.classList.add("hidden");
+  }
   for (const row of document.querySelectorAll("[data-requires-mod]")) {
     row.classList.toggle("hidden", !installed.has(row.dataset.requiresMod));
   }
+  let hasDemos = false;
   for (const b of document.querySelectorAll(".btn-demo")) {
-    const available = PATCH_CATALOG.some(mod => mod.demoId === b.dataset.demo && installed.has(mod.id));
-    b.disabled = !interactive || (state.bootedPatchIds !== null && !available);
+    const available = demoAvailable(b.dataset.demo, installed);
+    b.disabled = !interactive || !available;
+    b.classList.toggle("hidden", !available);
+    hasDemos ||= available;
   }
+  $("guided-bar").classList.toggle("hidden", !hasDemos);
 }
 
 /* ── Boot & Execution Loop ─────────────────────────────────────────────── */
@@ -1732,8 +1747,13 @@ function loadSlotFlash(slot, mainBytes, panelBytes) {
   clearSlotInputs(slot);
 }
 
-async function bootRadios() {
+function bootRadios() {
   if (state.booting || !state.wasm || !state.stockMain || !state.stockPanel) return;
+  return bootRecipe(captureBootRecipe(state));
+}
+
+async function bootRecipe(recipe) {
+  if (state.booting) return;
 
   cancelPendingAutoDemo();
   cancelFHoldMissionTimer();
@@ -1741,14 +1761,10 @@ async function bootRadios() {
   state.pendingAutoReboot = false;
   syncControlButtons();
 
-  const stockMain = new Uint8Array(state.stockMain);
-  const stockPanel = new Uint8Array(state.stockPanel);
-  const prebuiltMain = state.prebuiltMain ? new Uint8Array(state.prebuiltMain) : null;
-  const prebuiltPanel = state.prebuiltPanel ? new Uint8Array(state.prebuiltPanel) : null;
-  const orderedIds = canonicalOrderPatchIds(state.selectedPatchIds, { includePreviews: true });
-  const sweep = state.selectedPatchIds.has(SWR_SWEEP.id) ? $("select-sweep-trace").value : null;
-  const snapshotPresetId = state.selectedPresetId;
-  const extraPatches = state.extraPatchJsonFiles.slice();
+  const { stockMain, stockPanel, prebuiltMain, prebuiltPanel, selectedPatchIds,
+    selectedPresetId: snapshotPresetId, extraPatchJsonFiles: extraPatches } = recipe;
+  const orderedIds = canonicalOrderPatchIds(selectedPatchIds, { includePreviews: true });
+  const sweep = selectedPatchIds.has(SWR_SWEEP.id) ? $("select-sweep-trace").value : null;
 
   let patchedMain = new Uint8Array(stockMain);
   let patchedPanel = new Uint8Array(stockPanel);
@@ -1804,7 +1820,7 @@ async function bootRadios() {
       setSetupOpen(true);
     }
     syncControlButtons();
-    if (state.sweep) $("select-sweep-trace").value = state.sweep;
+    if (state.sweep) $("select-sweep-trace").value = state.sweep.trace;
     syncQuickPackSelect();
     setGlobalStatus(
       sweep || err instanceof PatchIntegrityError ? err.message :
@@ -1844,7 +1860,7 @@ async function bootRadios() {
   state.booting = false;
   state.bootedPatchIds = bootedMainPatchIds(prebuiltMain, appliedPatches);
   state.running = true;
-  setSweepMode(sweep);
+  setSweepMode(sweep ? { trace: sweep, recipe } : null);
   state.paused = false;
   state.lastFrameTs = performance.now();
   state.pendingSimMs = 0;
@@ -1855,8 +1871,8 @@ async function bootRadios() {
   renderVisibleNow();
 
   setGlobalStatus(
-    sweep ? "Replay ready. Use F to open MODS → SWEEP. No installation or radio connection." : state.hasPatched
-      ? "Running live in WebAssembly! Poke the controls, try Hold [F], or flip into Compare vs. Stock anytime."
+    sweep ? "Replay ready. Tap F to MODS, turn MULTI to SWEEP, then press. No radio connection." : state.hasPatched
+      ? "Running in WebAssembly. Try the controls or compare with Stock."
       : "Running Stock firmware live — pick a Pack above to try community mods.",
     "ok"
   );
@@ -2298,23 +2314,12 @@ function demoGridTool(tool, press) {
 async function runGuidedDemo(demoId) {
   if (!state.running || state.booting) return;
   cancelPendingAutoDemo();
-  let overrideNote;
-  const gridDemo = demoId === "quick-tune" || demoId === "profiles";
-  if (gridDemo && !state.bootedPatchIds?.has(demoId)) {
+  if (!demoAvailable(demoId, state.bootedPatchIds)) {
     setGuidedTab("demos");
-    setGuidedNote("Select this mod and restart with the catalog patches to use its MODS demo.", "err");
+    setGuidedNote("Select the required mods and restart with the catalog patches to use this demo.", "err");
     return;
   }
-  if (demoId === "atas-tune") {
-    const mod = PATCH_CATALOG.find((p) => p.id === demoId);
-    if (state.bootedPatchIds === null) {
-      overrideNote = `Trying ${mod.shortName}. The custom MAIN image has no mod list, so this shortcut may not respond.`;
-    } else if (!state.bootedPatchIds.has(demoId)) {
-      setGuidedTab("demos"); // The mission tab also has Watch demo buttons.
-      setGuidedNote(`This demo requires ${mod.shortName}. Clear any image overrides and boot a simulator preset.`, "err");
-      return;
-    }
-  }
+  const gridDemo = demoId === "quick-tune" || demoId === "profiles";
   if (state.paused) {
     state.paused = false;
     state.lastFrameTs = performance.now();
@@ -2349,12 +2354,7 @@ async function runGuidedDemo(demoId) {
     for (const s of activeSlots) {
       scheduleHold(s, KEY_IDS.F, 0, 1050);
     }
-    setGuidedNote(
-      comparing
-        ? "Holding [F] on both radios: Stock stays unchanged, while Patched illuminates KEY / PWR / BFO, PG2 or PG1, and MLT:HF SSB PWR — then cancels cleanly on release."
-        : "Held [F] for 1s: Patched illuminates KEY / PWR / BFO, PG2 or PG1, and MLT:HF SSB PWR — try holding keyboard F or clicking Hold [F] yourself!",
-      "ok"
-    );
+    setGuidedNote("Holding [F] for one second. Look for " + shiftPreview(state.bootedPatchIds) + " on the patched radio.", "ok");
   } else if (demoId === "dual-tx") {
     showInspector("ptt");
     const nextPtt = !activeSlots.every((s) => state.slots[s].pttLatched);
@@ -2374,12 +2374,8 @@ async function runGuidedDemo(demoId) {
     for (const s of activeSlots) {
       scheduleHold(s, KEY_IDS.BAND, 0, 140);
     }
-    setGuidedNote(
-      comparing
-        ? "Tapped [BAND]: Stock opens the band-selector popup, while Patched steps one band up in a single press and keeps your filters intact!"
-        : "Tapped [BAND]: Patched steps one band up in a single press with filters preserved (use Hold [FAST] + BAND or S+D to step down).",
-      "ok"
-    );
+    setGuidedNote((comparing ? "Stock opens the band selector. " : "") +
+      "Patched steps up one band. Hold FAST and tap BAND to step down.", "ok");
   } else if (demoId === "multi-power") {
     showInspector("multi");
     for (const s of activeSlots) {
@@ -2451,7 +2447,7 @@ async function runGuidedDemo(demoId) {
       scheduleHold(s, KEY_IDS.VM, 1520, 150);
     }
     setGuidedNote(
-      overrideNote ?? "Attached Virtual ATAS-120A and pressed [F] + [V/M] twice: Patched cycles persisted ATAS SWR stop targets (ATAS SWR<=1.8 → ATAS SWR<=2.0) live on screen for 40 m soft-landing, while Stock ignores the chord!",
+      "Attached Virtual ATAS-120A and pressed [F] + [V/M] twice: Patched cycles persisted ATAS SWR stop targets (ATAS SWR<=1.8 → ATAS SWR<=2.0) live on screen for 40 m soft-landing, while Stock ignores the chord!",
       "ok"
     );
   } else if (demoId === "fc50-waitdefer") {
@@ -2904,10 +2900,12 @@ function setupWholePageDrop() {
 async function init() {
   const initialQuery = resolveSelectionFromQuery(window.location.search, { includePreviews: true });
   for (const [id, name] of SWEEP_TRACES) $("select-sweep-trace").add(new Option(name, id));
-  $("select-sweep-trace").addEventListener("change", bootRadios);
+  $("select-sweep-trace").addEventListener("change", () => {
+    if (state.running && state.sweep) bootRecipe(state.sweep.recipe);
+  });
   state.selectedPatchIds = initialQuery.patchIds;
   state.viewMode = initialQuery.view || "patched";
-  state.pendingDemo = initialQuery.demo || null;
+  state.pendingDemo = demoAvailable(initialQuery.demo, initialQuery.patchIds) ? initialQuery.demo : null;
   if (initialQuery.theme) {
     $("select-theme").value = initialQuery.theme;
   }
@@ -2929,8 +2927,8 @@ async function init() {
     };
     const parts = [];
     if (initialQuery.note) parts.push(initialQuery.note);
-    if (initialQuery.demo && demoNames[initialQuery.demo]) {
-      parts.push(`Auto-demo queued: ${demoNames[initialQuery.demo]}`);
+    if (state.pendingDemo) {
+      parts.push(`Auto-demo queued: ${demoNames[state.pendingDemo]}`);
     }
     if (parts.length > 0) {
       cueEl.textContent = parts.join(" · ");

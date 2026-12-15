@@ -1,7 +1,7 @@
 # Operator manual & LCD preview specification for Two-Page [A]/[B]/[C] Soft Keys (softkey-pages).
 
 [preview]
-caption = "[F]+[CLAR] flips between P1 and P2 (shown on the left). Bind F-LIST functions by holding [A]/[B]/[C], or bind Menu rows by double-tapping [A]/[B]/[C] in Menu browse."
+caption = "[F]+[CLAR] flips between P1 and P2 (shown on the left). Bind F-LIST functions by holding [A]/[B]/[C], or tap a key in Menu browse, wait at least 0.25 s for the prompt, then tap it again."
 
 [preview.stock]
 topLeft = "USB  VFO-A"
@@ -36,7 +36,7 @@ tips = [
 [guide.panel]
 lcdZone = "softkeys"
 lcdLabel = "P1 ↔ P2"
-caption = "Hold [F] + tap [CLAR] to flip pages; double-tap [A]/[B]/[C] in Menu browse to assign a menu row."
+caption = "Hold [F] + tap [CLAR] to flip pages; in Menu browse tap [A]/[B]/[C], wait at least 0.25 s for the prompt, then tap the same key again."
 chord = ["f", "clar"]
 controls = [
   { id = "f", action = "hold", label = "1. HOLD" },
@@ -59,8 +59,8 @@ keys = "Tap [CLAR] alone"
 text = "Keeps stock Clarifier (RIT/XIT) behavior."
 
 [[guide.setup]]
-keys = "Menu browse → tap [A]/[B]/[C] twice"
-text = "Switch to the page (P1 or P2) you want to edit, open Menu, highlight a row, tap [A]/[B]/[C] once to see P1 A? A=OK, then tap the same key again within 2.5 s until SAVED appears."
+keys = "Menu browse → tap, wait, confirm"
+text = "Switch to the page (P1 or P2) you want to edit, open Menu, highlight a row, tap [A]/[B]/[C] once to see P1 A? A=OK. Wait at least 0.25 s, then tap the same key again within 2.5 s. Look for SAVED."
 
 [[guide.setup]]
 keys = "F-LIST → hold [A]/[B]/[C] (~1 s)"
