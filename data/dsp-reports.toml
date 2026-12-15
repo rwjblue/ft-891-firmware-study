@@ -510,3 +510,10 @@ group = "tx"
 route = "check"
 bytes = 2800
 counts = { calls = 28 }
+
+[rts-modf-d]
+group = "tx"
+route = "check"
+# Two scratch seeds × 25 direct calls × 113 bytes.
+bytes = 5650
+counts = { calls = 50 }
