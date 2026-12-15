@@ -58,6 +58,7 @@ import { syntheticRxDnrInitReport } from "./rx-dnr-init-fixtures.ts";
 import { syntheticDnrUpdateReport } from "./rx-dnr-update-fixtures.ts";
 import { syntheticRxDnrSpectralReport } from "./rx-dnr-spectral-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
+import { rxSsbSchedule, syntheticRxSsbFrame } from "./rx-ssb-fixtures.ts";
 
 export interface CheckerReport {
   source: string;
@@ -181,6 +182,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) },
   { source: "rx-scope-gain", bytes: 14991, counts: { calls: 24, updates: 12, activeCalls: 14, sections: 65 },
     data: Buffer.concat(Array.from(rxScopeGainRecords(), row => row.data)) },
+  ...rxSsbSchedule.map((_, ordinal) => syntheticRxSsbFrame(ordinal)),
 ];
 
 // Export synthetic inputs only when the host transport tests request them.

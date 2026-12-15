@@ -7,6 +7,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -201,8 +202,7 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-am-envelope"), rxAmEnvelope(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
-            Files.write(Path.of(args[3]).resolveSibling("rx-ssb-quadrature"), rxSsbQuadrature(frameTask, restore),
-                java.nio.file.StandardOpenOption.CREATE_NEW);
+            writeRxSsbQuadrature(Path.of(args[3]), frameTask, restore);
             Files.write(Path.of(args[3]).resolveSibling("rx-fm-phase"), rxFmPhase(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             // Compile the real helper bodies before the selector schedules substitute returns.
@@ -10185,8 +10185,8 @@ public class C674xProbe extends GhidraScript {
         }
     }
 
-    private byte[] rxSsbQuadrature(C6000PipelineCompiler.Result frameTask, C6000PipelineCompiler.Result restore)
-            throws Exception {
+    private void writeRxSsbQuadrature(Path output, C6000PipelineCompiler.Result frameTask,
+            C6000PipelineCompiler.Result restore) throws Exception {
         checkSsbTemporaries();
         var runs = new FrameRuns(frameTask, restore, compileDemodSetup());
         var body = new AddressSet(toAddr(SSB_RUN), toAddr(0x118158b7));
@@ -10194,20 +10194,37 @@ public class C674xProbe extends GhidraScript {
         body.add(toAddr(SECTION), toAddr(0x11811be3));
         var lookahead = new AddressSet(toAddr(0x118158b8), toAddr(0x118158c7));
         var run = compileToRestore(SSB_RUN, body, Set.of(), lookahead);
-        var result = new ByteArrayOutputStream();
+        int ordinal = 0;
         for (int seed : new int[]{0, 0x5a5a5a5a}) {
             for (int slot : new int[]{0x32, 0xab57}) {
-                for (int block = 0; block < 13; block++) {
-                    var trial = new SsbTrial(seed, slot, block);
-                    trial.snapshot();
-                    trial.process(runs);
-                    trial.samples(run, restore);
-                    trial.snapshot();
-                    trial.events.writeTo(result);
+                for (var range : new int[][]{{0, 8}, {8, 13}}) {
+                    int firstBlock = range[0], endBlock = range[1];
+                    int expectedSize = firstBlock == 0 ? 706440 : 441851;
+                    var result = new ByteArrayOutputStream(expectedSize);
+                    for (int i = 0; i < 4; i++) result.write(ordinal >>> (8 * i));
+                    for (int block = firstBlock; block < endBlock; block++) {
+                        var trial = new SsbTrial(seed, slot, block);
+                        if (block == firstBlock) {
+                            // Take the coefficient prefix from initialized trial RAM before any DSP execution.
+                            result.writeBytes(trial.ram.inspectConcrete(toAddr(SSB_STATE + 64), 16));
+                            result.writeBytes(trial.ram.inspectConcrete(toAddr(SSB_STATE + 80), 16));
+                            result.writeBytes(trial.ram.inspectConcrete(toAddr(0x11833268), 48));
+                            result.writeBytes(trial.ram.inspectConcrete(toAddr(0x11833298), 32));
+                        }
+                        trial.snapshot();
+                        trial.process(runs);
+                        trial.samples(run, restore);
+                        trial.snapshot();
+                        trial.events.writeTo(result);
+                    }
+                    if (result.size() != expectedSize) throw new IllegalStateException("Unexpected RX SSB frame size");
+                    var name = String.format(Locale.ROOT, "rx-ssb-%08x-%04x-%02d-%02d", seed, slot, firstBlock, endBlock);
+                    Files.write(output.resolveSibling(name), result.toByteArray(),
+                        java.nio.file.StandardOpenOption.CREATE_NEW);
+                    ordinal++;
                 }
             }
         }
-        return result.toByteArray();
     }
 
     private static final int FM_ATAN2 = 0x11814620, FM_REDUCED = 0x11814708, FM_LINK = 0x11810490;
