@@ -59,6 +59,7 @@ import { voiceTrials } from "../../tools/dsp/voice.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticAudioPipelineInitReport } from "./audio-pipeline-init-fixtures.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
+import { syntheticDivuReport } from "./rts-divu-fixtures.ts";
 import { syntheticRxAutoNotchFilterReport } from "./rx-auto-notch-filter-fixtures.ts";
 import { syntheticRxDnrInitReport } from "./rx-dnr-init-fixtures.ts";
 import { syntheticDnrUpdateReport } from "./rx-dnr-update-fixtures.ts";
@@ -71,6 +72,8 @@ export interface CheckerReport {
   bytes: number;
   counts: Record<string, number>;
   data: Buffer;
+  // Opt in only for full-TX catalog test siblings without another mock producer.
+  fullTx?: true;
 }
 
 function syntheticRampsReport(): Buffer {
@@ -110,6 +113,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "memory-helpers", bytes: 52638, counts: {}, data: Buffer.concat([...memoryTrials()]) },
   { source: "nco-math", bytes: 30708, counts: {}, data: Buffer.concat([...ncoTrials()]) },
   { source: "rts-cosine-folds", bytes: 23968, counts: { syntheticCalls: 48, stockCalls: 0 }, data: syntheticCosineFoldsReport() },
+  { source: "rts-divu", bytes: 2160, counts: { calls: 60 }, data: syntheticDivuReport(), fullTx: true },
   { source: "rts-rounding", bytes: 57720, counts: {}, data: Buffer.concat([...roundingTrials()]) },
   { source: "uart-startup", bytes: 1354, counts: {}, data: Buffer.concat(Array.from(uartStartupTrials(), ([, record]) => record)) },
   { source: "startup-interrupts", bytes: 15352, counts: {}, data: Buffer.concat(Array.from(startupInterruptTrials(), ([, record]) => record)) },
@@ -123,9 +127,9 @@ export const reports: readonly CheckerReport[] = [
   { source: "epwm", bytes: 94664, counts: {}, data: Buffer.concat([...epwmCompareTrials()]) },
   { source: "epwm-output", bytes: 23512, counts: {}, data: Buffer.concat([...epwmOutputTrials()]) },
   { source: "epwm-timebase", bytes: 62128, counts: {}, data: Buffer.concat([...epwmTimebaseTrials()]) },
-  { source: "tx-cw", bytes: 138276, counts: {}, data: Buffer.concat([...txCwTrials()]) },
+  { source: "tx-cw", bytes: 138276, counts: {}, data: Buffer.concat([...txCwTrials()]), fullTx: true },
   { source: "tx-compression", bytes: 66628, counts: {}, data: Buffer.concat([...compressionTrials()]) },
-  { source: "tx-am", bytes: 61824, counts: { syntheticBlocks: 4, stockBlocks: 0 }, data: syntheticTxAmReport() },
+  { source: "tx-am", bytes: 61824, counts: { syntheticBlocks: 4, stockBlocks: 0 }, data: syntheticTxAmReport(), fullTx: true },
   { source: "tx-fm", bytes: 48296, counts: {}, data: Buffer.concat([...txFmTrials()]) },
   { source: "tx-fm-subtone", bytes: 136565, counts: { syntheticBlocks: 62, stockBlocks: 0 }, data: syntheticTxFmSubtoneReport() },
   { source: "tx-ssb", bytes: 311982, counts: { syntheticBlocks: 10, stockBlocks: 0 }, data: syntheticTxSsbReport() },
@@ -209,5 +213,6 @@ function syntheticContourCoeffReport(): Buffer {
 
 // Export synthetic inputs only when the host transport tests request them.
 if (import.meta.main) {
-  process.stdout.write(JSON.stringify(reports.map(({ data, ...expected }) => ({ ...expected, data: data.toString("base64") }))));
+  const selected = process.argv[2] === "--full-tx" ? reports.filter(report => report.fullTx === true) : reports;
+  process.stdout.write(JSON.stringify(selected.map(({ source, bytes, counts, data }) => ({ source, bytes, counts, data: data.toString("base64") }))));
 }

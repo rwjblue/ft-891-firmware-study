@@ -336,6 +336,13 @@ route = "check"
 bytes = 62128
 counts = {}
 
+[rts-divu]
+group = "tx"
+route = "check"
+# Two scratch seeds × 30 direct calls × 36 bytes.
+bytes = 2160
+counts = { calls = 60 }
+
 [tx-cw]
 group = "tx"
 route = "check"

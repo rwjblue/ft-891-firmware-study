@@ -95,7 +95,9 @@ test("the DSP checker returns only selected reports in request order", async () 
 const core = ["istp-vectors", "memory-helpers", "rts-rounding", "uart-startup", "startup-interrupts", "ramps",
   "result", "commands", "interrupts"].map(fixture);
 const folds = fixture("rts-cosine-folds"), timers = fixture("timers"), meters = fixture("meters");
-const tx = ["epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture);
+const divu = fixture("rts-divu");
+const tx = [fixture("epwm"), fixture("epwm-output"), fixture("epwm-timebase"), divu,
+  ...["tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture)];
 const subtone = fixture("tx-fm-subtone"), voice = fixture("voice");
 const dvs = ["erases", "tx-processor", "tx-eq", "recordings", "playback", "tx-voice"].map(fixture);
 const txAudio = [fixture("audio-out"), fixture("tx-input")];
@@ -111,6 +113,8 @@ test("the restricted checker accepts the split TX selection with or without gain
     [[gain, ...tx], [subtone, ...dvs]],
   ]) {
     assert.deepEqual(await runChecker(batch(...first)), accepted(first));
+    const damaged = first.with(first.indexOf(divu), corrupt(divu));
+    assert.deepEqual(await runChecker(batch(...damaged), { keepOpen: true }), rejected);
     assert.deepEqual(await runChecker(batch(...second)), accepted(second));
     assert.deepEqual(await runChecker(batch(voice)), accepted([voice]));
     assert.deepEqual(await runChecker(batch(...txAudio)), accepted(txAudio));
