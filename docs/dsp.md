@@ -824,14 +824,44 @@ or establish how the UART handles an overrun.
 Tracing DSP `02-05`'s RX IF filter pipeline (`0x118024d0`–`0x11803a0c`) directly answers the DSP-side static question from [CW WIDTH across mode switches](studies/cw-width.md):
 
 1. `dsp_rx_if_filter_init` (`0x11803a0c`) zeroes the `0x7e0`-byte filter state block at `0x1182db8c` and sets the active mode, cached shift and 10-entry per-mode cached width array `dsp_rx_filter_cached_widths` (`0x1182db8e`) with sentinel `999` (`0x3e7`).
-2. `dsp_rx_if_filter_run` (`0x118037ec`) checks `dsp_reg_rx_mode` (`0x1183206e`, opcode `0x31`) against `dsp_rx_filter_active_mode` (`0x1182db8c`). Whenever the mode changes, it calls **`dsp_rx_if_filter_mode_change` (`0x11802f04`)**.
-3. `dsp_rx_if_filter_mode_change` (`0x11802f04`) latches the new mode into `dsp_rx_filter_active_mode`, **writes `999` (`0x3e7`) into `dsp_rx_filter_cached_widths[new_mode]`** (via a parallel execute packet at `0x11802f60`–`0x11802f66`, which requires reading the parallel packet semantics rather than default sequential C lifting), and zeroes the filter delay lines.
+2. [`dsp_rx_if_filter_run`](#executing-the-rx-if-dispatcher) (`0x118037ec`) compares signed `dsp_reg_rx_mode` (`0x1183206e`, opcode `0x31`) to unsigned `dsp_rx_filter_active_mode` (`0x1182db8c`). On inequality it calls **`dsp_rx_if_filter_mode_change` (`0x11802f04`)** and reloads the latch.
+3. `dsp_rx_if_filter_mode_change` (`0x11802f04`) reads `0x31` unsigned and latches `min(command, 9)`. It **writes `999` (`0x3e7`) into `dsp_rx_filter_cached_widths[new_mode]`** (via a parallel execute packet at `0x11802f60`–`0x11802f66`, which requires reading the parallel packet semantics rather than default sequential C lifting) and zeroes the filter delay lines.
 4. Immediately afterward, `dsp_rx_if_filter_run` dispatches on the active mode (`0x1181ebe4` switch table):
    - LSB (`0x32` → `dsp_rx_if_filter_lsb_width` `0x11802718` → `dsp_rx_if_filter_ssb_build` `0x118024d0`)
    - USB (`0x33` → `dsp_rx_if_filter_usb_width` `0x11802698` → `dsp_rx_if_filter_ssb_build` `0x118024d0`)
    - CW (`0x34`), RTTY (`0x35`), DATA (`0x36`) → `dsp_rx_if_filter_cw_rtty_data_build` (`0x118028a0`)
    - AM (`0x37` → `dsp_rx_if_filter_am_width` `0x11802c68`), FM (`0x38` → `dsp_rx_if_filter_fm_width` `0x11802798`)
 5. **Implication for `CW → SSB → CW` (`stock-binary`):** [Mode change](#executing-the-rx-mode-change) preserves `dsp_reg_cw_width` (`0x11832074`) but invalidates the incoming cached width with 999. In the [separately checked CW arm](#executing-cw-rtty-and-data-rx-if-selection), that cache value and a retained code 0–16 trigger a rebuild when the comparison is enabled, without a new `0x34` write. The complete transition and [physical passband](studies/cw-width.md#receive-only-bench-card--still-open) are separate questions.
+
+### Executing the RX IF dispatcher
+
+The [stock packet probe](#executing-the-command-table-initializer) starts
+DSP `02-05` `dsp_rx_if_filter_run` (`0x118037ec`) with a drained pipeline,
+supplied `0x31` and near-data halfwords, and a sample pointer that is not
+dereferenced. The entry code and linked mode-change helper execute in one
+schedule (`cpu`). Two register seeds run the same 27 commands, retaining
+live active mode and cached widths across calls but supplying fresh
+nonzero history before each call.
+
+The [TypeScript checker](../tools/dsp/rx-if-dispatch.ts) checks **54 dispatches,
+30 linked mode-change calls and 52 switch-table reads**. The cases cover
+CW-U → USB → CW-U, unchanged controls for every valid mode, and four
+out-of-range command words. A miss invalidates only the selected width
+cache and clears history; an unchanged mode skips the helper and preserves
+both. Supplied `0x0105` routes as clamped mode 9, not as AM (5). With both
+the command and the latch supplied as 999, the direct default branch skips
+the switch-table read. The report checks the ordered reads, call link,
+table index and destination, entry saves, and cache and history snapshots;
+the probe also checks the write footprint, including same-value stores.
+
+For the indirect branch, the scheduler uses a B3 stand-in to model the
+branch delay; original B1 branch p-code supplies the captured target and
+the transfer. Neither that destination nor the default graph closer
+executes. This is separate from the direct width-selector, switch-arm and
+sample-application checks. No UART parsing, coefficient selection, sample
+processing or dispatcher epilogue runs in these windows. They establish no
+full RX transition, menu behavior, physical passband, timing or on-radio
+result.
 
 ### Executing RX IF and scope initialization
 
@@ -1729,8 +1759,9 @@ two idle advances at return let pending stores finish without a caller.
   additional ranges are zeroed. The checked footprint is 1,168 bytes,
   including four bytes still pending at return.
 - This verifies the invalidation that a sequential lift can obscure.
-  The probe calls the routine directly: it does not run its dispatcher,
-  calculate new coefficients or measure a filter response.
+  This direct probe does not run the dispatcher, calculate new
+  coefficients or measure a filter response. The [linked dispatcher probe](#executing-the-rx-if-dispatcher)
+  checks when the caller invokes it and which latch value the caller uses next.
 
 Additional opcode-anchored DSP subsystem entry points mapped in `data/map/DSP-02-05/filters.tsv` include `dsp_apf_update` (`0x11805c60`, `0x69`), `dsp_auto_notch_update` (`0x11806ccc`, `0x46`), `dsp_agc_update` (`0x11807a48`, `0x3c`–`0x3e`), `dsp_nb_update` (`0x11808308`, `0x71`–`0x72`), `dsp_tx_proc_update` (`0x11809e00`, `0x56`), `dsp_dvs_dispatch` (`0x1180adb8`, downstream of the [DVS parser](#from-dvs-commands-to-uart-notifications) for `0x47`), `dsp_manual_notch_update` (`0x1180afc0`, `0x3b`), `dsp_cw_tx_wave_shape_update` (`0x1180c240`, `0x5a`), `dsp_dnr_update` (`0x1180da0c`, `0x45`), `dsp_scope_gain_update` (`0x1180e0d0`, `0x70`), `dsp_rx_lcut_update` (`0x11810b00`, `0x67`–`0x68`), `dsp_tx_eq_run` (`0x118112c4`, `0x5c`–`0x64`), `dsp_contour_update` (`0x11811d60`, `0x4a`–`0x4c`), and `dsp_tx_passband_update` (`0x11813164`, `0x51`/`0x55`).
 

@@ -176,6 +176,8 @@ public class C674xProbe extends GhidraScript {
         }
 
         if (groups.contains("rx")) {
+            Files.write(Path.of(args[3]).resolveSibling("rx-if-dispatch"), rxIfDispatch(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var frameTask = compileFrameTask();
             // Compile the tap before demod setup primes the adjacent FM initializer.
             // Otherwise the packet compiler extends its lookahead through that whole routine.
@@ -7918,6 +7920,163 @@ public class C674xProbe extends GhidraScript {
                 step(frame, library);
             }
             throw new IllegalStateException("Missing RX IF AM/FM return after " + sections + " of " + controls.sections() + " sections");
+        }
+    }
+
+    private static final int IF_DISPATCH = 0x118037ec, IF_MODE_CHANGE = 0x11802f04;
+    private static final int IF_SWITCH = 0x1180384a, IF_DEFAULT = 0x118039d8, IF_ROUTES = 0x1181ebe4;
+    private static final int IF_MODE_COMMAND = 0x1183206e, IF_WIDTH_GATE = 0x11835e0a;
+    private static final int[][] IF_MODE_HISTORIES = {{0x1182dbac, 4}, {0x1182de00, 384}, {0x1182df88, 4},
+        {0x1182e1dc, 384}, {0x1182e368, 4}, {0x1182e370, 384}};
+
+    private byte[] rxIfDispatch() throws Exception {
+        var body = new AddressSet(toAddr(IF_DISPATCH), toAddr(IF_SWITCH + 1));
+        body.add(toAddr(IF_MODE_CHANGE), toAddr(IF_CASCADE - 1));
+        body.add(toAddr(IF_DEFAULT), toAddr(IF_DEFAULT + 7)); // Include the compact fetch header.
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var memory = currentProgram.getMemory();
+        var indirect = toAddr(IF_SWITCH);
+        var fallback = toAddr(IF_DEFAULT);
+        var original = new ghidra.app.util.PseudoDisassembler(currentProgram).disassemble(indirect);
+        var transfer = original.getPcode();
+        var b1 = currentProgram.getRegister("B1").getAddress();
+        short switchInsn = memory.getShort(indirect);
+        int defaultInsn = memory.getInt(fallback);
+        if (!original.getMnemonicString().equals("BNOP.S2") || original.getLength() != 2 ||
+                original.getScalar(1).getUnsignedValue() != 5 || (switchInsn >> 7 & 15) != 1 ||
+                c6000.C6000ExecutionPackets.parallelWithNext(currentProgram, original) ||
+                transfer.length != 2 || transfer[0].getOpcode() != PcodeOp.COPY ||
+                !transfer[0].getInput(0).getAddress().equals(b1) ||
+                !transfer[0].getOutput().isUnique() || transfer[1].getOpcode() != PcodeOp.BRANCHIND ||
+                !transfer[1].getInput(0).equals(transfer[0].getOutput())) {
+            throw new IllegalStateException("Unexpected RX IF indirect transfer");
+        }
+        C6000PipelineCompiler.Result run;
+        try {
+            // The scheduler refuses an unresolved B1 jump. Use B3 for graph closure
+            // and the original branch p-code for the captured target and transfer.
+            memory.setShort(indirect, (short)(switchInsn | 2 << 7));
+            // The default branch lands here. No instruction on that path is issued.
+            memory.setInt(fallback, (1 << 23) | (3 << 18) | (5 << 13) | 0x362);
+            run = compileRoutine(IF_DISPATCH, body);
+        } finally {
+            memory.setShort(indirect, switchInsn);
+            memory.setInt(fallback, defaultInsn);
+        }
+
+        var out = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            var trial = new IfDispatchTrial(seed, new AddressSet());
+            for (int command : new int[]{999, 7, 7, 0, 0, 7, 1, 1, 2, 2, 3, 3, 4, 4,
+                    5, 5, 6, 6, 8, 8, 9, 9, 10, 0x0105, 0x8000, 0xffff, 9}) {
+                trial.dispatch(run, transfer, command, out);
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private class IfDispatchTrial extends InputCpu {
+        final int seed;
+        final AddressSet writes;
+        final BytesPcodeExecutorState ram;
+
+        IfDispatchTrial(int seed, AddressSet writes) throws Exception {
+            this(seed, writes, initialState(seed, writes));
+        }
+
+        private IfDispatchTrial(int seed, AddressSet writes, BytesPcodeExecutorState ram) throws Exception {
+            super(ram);
+            this.seed = seed;
+            this.writes = writes;
+            this.ram = ram;
+            ram.setShort(toAddr(IF_STATE), (short)999);
+            for (int mode = 0; mode < 10; mode++) {
+                ram.setShort(toAddr(IF_STATE + 2 + 2 * mode), (short)(10 + mode));
+                int slot = IF_ROUTES + 4 * mode;
+                ram.setInt(toAddr(slot), currentProgram.getMemory().getInt(toAddr(slot)));
+            }
+            ram.setShort(toAddr(IF_WIDTH_GATE), (short)(seed == 0 ? 0 : 0x0100));
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            // The write set includes same-value stores; snapshots check their effects.
+        }
+
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+
+        void word(int value) {
+            for (int i = 0; i < 4; i++) events.write(value >>> (8 * i));
+        }
+
+        void dispatch(C6000PipelineCompiler.Result run, PcodeOp[] transfer, int command,
+                ByteArrayOutputStream out) throws Exception {
+            initializeRegisters(seed, ram);
+            ram.setInt(reg("A4"), seed == 0 ? 0x11830000 : 0x11830100);
+            ram.setShort(toAddr(IF_MODE_COMMAND), (short)command);
+            // Keep live active mode and width caches. Supply fresh nonzero history so
+            // retention on a hit and clearing on a miss are separately observable.
+            for (var region : IF_MODE_HISTORIES) {
+                var poison = new byte[region[1]];
+                Arrays.fill(poison, (byte)(seed == 0 ? 0x5a : 0xa5));
+                ram.setVar(toAddr(region[0]), poison.length, false, poison);
+            }
+            events.reset();
+            writes.clear();
+            var expectedWrites = new AddressSet(toAddr(SP - 16), toAddr(SP - 13));
+            expectedWrites.add(toAddr(SP - 8), toAddr(SP + 3));
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var symbols = library.getSymbols(getLanguage());
+            var frame = begin(Arrays.asList(run.code()), symbols);
+            var branch = begin(Arrays.asList(transfer), symbols);
+            boolean changed = false;
+            int target = 0, switchCycles = 0;
+            for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == IF_MODE_CHANGE) {
+                    if (changed) throw new IllegalStateException("Repeated RX IF mode-change call");
+                    changed = true;
+                    word(pc);
+                    events.write(0); // This is a linked call, not a RAM read.
+                    word(ram.inspectInt(reg("B3")));
+                    word(ram.inspectInt(reg("B15")));
+                } else if (pc == IF_DEFAULT) {
+                    target = pc;
+                    break;
+                } else if (pc == IF_SWITCH && ++switchCycles == 3) {
+                    // The preceding NOP 3 gives this PC two idle advances before issue.
+                    step(branch, library); // Capture original B1 at issue, before its delay.
+                }
+                if (run.code()[frame.index()].getOpcode() == PcodeOp.RETURN) {
+                    if (branch.index() != 1) throw new IllegalStateException("Missing RX IF switch issue");
+                    step(branch, library); // Transfer using the original operand, never the graph closer's B3.
+                    if (!branch.isBranch()) throw new IllegalStateException("Missing RX IF switch transfer");
+                    target = ram.inspectInt(getLanguage().getProgramCounter().getAddress());
+                    break;
+                }
+                step(frame, library);
+            }
+            int active = Short.toUnsignedInt(ram.inspectShort(toAddr(IF_STATE)));
+            if (changed) {
+                int widthSlot = IF_STATE + 2 + 2 * active;
+                expectedWrites.add(toAddr(IF_STATE), toAddr(IF_STATE + 1));
+                expectedWrites.add(toAddr(widthSlot), toAddr(widthSlot + 1));
+                for (var region : IF_MODE_HISTORIES) {
+                    expectedWrites.add(toAddr(region[0]), toAddr(region[0] + region[1] - 1));
+                }
+            }
+            if (target == 0 || !writes.hasSameAddresses(expectedWrites)) {
+                throw new IllegalStateException("Missing RX IF dispatch boundary or unexpected write footprint");
+            }
+            word(target);
+            for (String name : List.of("B15", "A10", "B10", "B11", "B3")) word(ram.inspectInt(reg(name)));
+            events.writeBytes(ram.inspectConcrete(toAddr(SP - 16), 4));
+            events.writeBytes(ram.inspectConcrete(toAddr(SP - 8), 12));
+            events.writeBytes(ram.inspectConcrete(toAddr(IF_STATE), 22));
+            for (var region : IF_MODE_HISTORIES) {
+                events.writeBytes(ram.inspectConcrete(toAddr(region[0]), region[1]));
+            }
+            events.writeTo(out);
         }
     }
 
