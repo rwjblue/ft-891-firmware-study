@@ -152,8 +152,10 @@ branches for scheduling, not real interrupt delivery. Tick counts do not
 establish elapsed time or the order of events on a radio.
 
 The `core` shard requires the [cataloged](../data/dsp-reports.toml) `timers`
-report (11,560 bytes, 108 records). The Python model and the [restricted
-TypeScript checker](../tools/dsp/timer.ts) validate the same bounded read.
+report (11,560 bytes, 108 records). The runner reads it once with a size bound
+and requires the [restricted TypeScript checker](../tools/dsp/timer.ts) to pass.
+The [offline timer tests](../tests/dsp/timer.test.ts) retain the historical
+synthetic records from the retired Python model and its damage controls.
 
 ### Executing ePWM1 time-base setup
 
