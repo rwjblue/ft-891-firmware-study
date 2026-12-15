@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check the stock DSP 02-05 IF manual notch bypass, linked filters and crossfade on prepared banks, without running coefficient generation or the RX interrupt handler."

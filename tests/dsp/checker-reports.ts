@@ -10,6 +10,7 @@ import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
 import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
 import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
+import { rxManualNotchBlocks } from "../../tools/dsp/rx-manual-notch.ts";
 import { startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
@@ -52,6 +53,8 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat(Array.from(rxIfAmFmApplyBlocks(), row => row.data)) },
   { source: "rx-if-dispatch", bytes: 68616, counts: { dispatches: 54, modeChanges: 30, tableReads: 52 },
     data: Buffer.concat(Array.from(rxIfDispatchTrials(), row => row.data)) },
+  { source: "rx-manual-notch", bytes: 19826, counts: { blocks: 11, sections: 60, bypassBlocks: 4, holdBlocks: 1, blendBlocks: 2 },
+    data: Buffer.concat(Array.from(rxManualNotchBlocks(), row => row.data)) },
   { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) },
 ];
 

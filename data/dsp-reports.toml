@@ -107,6 +107,13 @@ route = "check"
 bytes = 68616
 counts = { dispatches = 54, modeChanges = 30, tableReads = 52 }
 
+[rx-manual-notch]
+group = "rx"
+route = "check"
+# Eleven 786-byte blocks, 60 165-byte section entries, and ten 128-byte bank results.
+bytes = 19826
+counts = { blocks = 11, sections = 60, bypassBlocks = 4, holdBlocks = 1, blendBlocks = 2 }
+
 [tx-cw]
 group = "tx"
 route = "check"
