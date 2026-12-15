@@ -7,6 +7,7 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 ### Added
 
 - Verify the DSP 02-05 AM/FM AF manual notch caller and prepared 48-sample runs, including bypass, both banks' histories and the hold-to-blend transition.
+- Check the stock DSP audio initializer’s ABI save and linked 40-byte clear through two resumed caller cycles, before the FFT call.
 - Require restricted TypeScript checks alongside Python for DSP 02-05 CW ramps, TX processor and TX EQ reports; bind each check to the exact decoded .cinit table and reject synthetic fixtures as stock evidence.
 - Use the restricted TypeScript checker instead of Python for stock DSP DVS erase reports. Add standalone TypeScript checks for TX processor, TX EQ, and CW ramps with synthetic tables.
 - Check the stock DSP 02-05 IF manual notch bypass, linked filters and crossfade on prepared banks, without running coefficient generation or the RX interrupt handler.
@@ -34,6 +35,7 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 - Validate the stock DSP rounding and truncation report in TypeScript and retire its duplicate Python report checker while keeping the shared rounding helper and its vector tests.
 - Require restricted TypeScript validation of all 284 DSP RX AGC, Contour, reset and demodulator setup records alongside the existing Python checks, using one bounded read per report.
 - Validate all 52 stock DSP RX SSB windows in eight bounded TypeScript frames, with independent coefficient fingerprints and the unchanged Python regression check.
+- Use paged p-code temporary storage for the stock DSP SPI probe without changing its full INT7 sample schedule or checks.
 - Validate both stock DSP startup reports in TypeScript and retire the duplicate Python models after preserving their synthetic records and rejection tests.
 - Validate all 62 DSP TX FM subtone blocks in restricted TypeScript and retire the duplicate Python predictor while keeping the independent coefficient and image lookup checks.
 - Validate the standalone stock DSP TX FM report in TypeScript and retire its Python model after preserving all eight synthetic records and 18 rejection cases. The table-backed pre-emphasis and CTCSS check stays separate.

@@ -4,15 +4,16 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 
 ## 2026-12-15
 
-### Added
-
-- Find Manual SWR Plot under Antenna & Tuning. Add it to a custom build or compare it with the synthetic SWEEP preview in the simulator. Only PLOT goes into the build.
-
 ### Changed
 
+- Manual SWR Plot was briefly available and is now retired from new builds. My Firmware still recognizes old build codes. The synthetic SWEEP preview remains simulator-only. [#533](https://github.com/rwjblue/ft-891-firmware-study/pull/533)
 - Unified the site, simulator and installer around one canonical Recommended firmware (including Operating Profiles and 5 W Quick Tune, with ATAS-120A tuning optional and SWR Sweep clearly marked as a simulator preview). Added searchable, task-based feature discovery with shareable links, a First 5 Minutes guide in the Operator’s Manual, and simplified customization.
 - The browser simulator front panel now matches the physical FT-891 layout: top-edge keys centered over the display with PWR/LOCK above MAIN DIAL, AF/SQL and MULTI on the left, the TX/BUSY LED, display, and F/A/B/C/CLAR keys in the center, and the larger dimpled MAIN DIAL on the right. Compare vs. Stock shows both complete faceplates synced together (operating either radio drives both), non-panel helpers (Hold [F], Hold [FAST], Menu, Mode, and PTT TX) sit in a separate Simulator & Mic bar below, and the landing/onboarding walkthrough video has been re-recorded to match.
 - Refined Overview visuals, consolidated Features into balanced groups with an Optional & Coming Soon filter, added sticky Install walkthrough steps, live flash ETA, Screen Wake Lock, an active-flash leave guard, completion chime, Complete Archive ZIP with logs and diagnostics, pre-populated build report emails, and automatic My Firmware lookup with an up-to-date status card.
+
+### Fixed
+
+- Aligned the simulator’s clickable LCD soft-key overlays and physical [F]/[A]/[B]/[C]/[CLAR] buttons directly with the FT-891’s 160×48 LCD soft-key boxes so clicking either the on-screen labels or the buttons below activates the matching key.
 
 ## 2026-12-14
 

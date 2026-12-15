@@ -1419,27 +1419,21 @@ function buildControlsForScope(scope, rootEl) {
   centerTop.append(ledCol, lcdSlot);
   centerBay.appendChild(centerTop);
 
-  // Under-LCD key row: [F] under LED column | [A] [B] [C] [CLAR] directly under LCD soft-key slots
+  // Under-LCD key row: aligned directly beneath the LCD canvas ([F] under left P1/B zone, [A] [B] [C] [CLAR] directly under the 4 LCD soft-key boxes)
   const underLcdRow = document.createElement("div");
   underLcdRow.className = "fp-under-lcd-row";
-
-  const fKey = createKeyButton(scope, {
-    id: "f",
-    keyId: KEY_IDS.F,
-    label: "F",
-    extraClass: "fp-key-f",
-  });
 
   const lcdSoftGroup = document.createElement("div");
   lcdSoftGroup.className = "fp-lcd-aligned-keys";
   lcdSoftGroup.append(
+    createKeyButton(scope, { id: "f", keyId: KEY_IDS.F, label: "F", extraClass: "fp-key-f" }),
     createKeyButton(scope, { id: "a", keyId: KEY_IDS.A, label: "A", extraClass: "fp-softkey" }),
     createKeyButton(scope, { id: "b", keyId: KEY_IDS.B, label: "B", extraClass: "fp-softkey" }),
     createKeyButton(scope, { id: "c", keyId: KEY_IDS.C, label: "C", extraClass: "fp-softkey" }),
     createKeyButton(scope, { id: "clar", keyId: KEY_IDS.CLAR, label: "CLAR", extraClass: "fp-softkey" })
   );
 
-  underLcdRow.append(fKey, lcdSoftGroup);
+  underLcdRow.append(lcdSoftGroup);
   centerBay.appendChild(underLcdRow);
 
   const rightWing = document.createElement("div");

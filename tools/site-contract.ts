@@ -300,7 +300,7 @@ function checkScripts(
   const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
   const href = styles.at(-1)?.attrs.href;
   const query: Record<string, string> = {
-    "mods.html": "?ui=278", "flash.html": "?ui=278", "decoder.html": "?ui=278", "simulator.html": "?ui=278",
+    "mods.html": "?ui=279", "flash.html": "?ui=279", "decoder.html": "?ui=279", "simulator.html": "?ui=279",
   };
   assert(href === "./style.css" + (query[page] ?? "")
     && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "expected theme before CSS and exact stylesheet URL");
