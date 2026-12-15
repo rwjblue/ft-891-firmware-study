@@ -25,8 +25,8 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   assert(readFileSync(join(repo, "AGENTS.md"), "utf8").includes(`](${spec})`));
   assert(readFileSync(join(repo, "sim/README.md"), "utf8").includes(`](../${spec})`));
   const generated = [
-    "sim/web/ft891sim.wasm", "sim/web/vendor/891flash/flash.js",
-    "sim/web/changelog_index.json", "sim/web/mod_guides_data.js",
+    "site/web/ft891sim.wasm", "site/web/vendor/891flash/flash.js",
+    "site/web/changelog_index.json", "site/web/mod_guides_data.js",
   ];
   for (const path of generated) {
     execFileSync("git", ["check-ignore", "--no-index", "-q", path], { cwd: repo });
@@ -44,9 +44,9 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   }
 });
 
-test("sim/web/test_wasm.mjs completes the dual-slot and patcher tests without arguments", () => {
+test("site/web/test_wasm.mjs completes the dual-slot and patcher tests without arguments", () => {
   // test-site already built the source WASM and the Flash page this script reads.
-  const result = spawnSync(process.execPath, [join(repo, "sim/web/test_wasm.mjs")], {
+  const result = spawnSync(process.execPath, [join(repo, "site/web/test_wasm.mjs")], {
     cwd: repo, stdio: ["ignore", "pipe", "pipe"],
   });
   assert.ifError(result.error);
@@ -187,8 +187,8 @@ function checkBundle(zip: Buffer) {
 }
 
 test("createZipArchive: browser bundle headers, names, CRC-32, payloads and damage", async () => {
-  const { buildFirmwareBundleFiles } = await import(new URL("../sim/web/build_id.js", import.meta.url).href);
-  const { createZipArchive } = await import(new URL("../sim/web/sfl_zip.js", import.meta.url).href);
+  const { buildFirmwareBundleFiles } = await import(new URL("../site/web/build_id.js", import.meta.url).href);
+  const { createZipArchive } = await import(new URL("../site/web/sfl_zip.js", import.meta.url).href);
   const backup = Uint8Array.of(0xa5, 0x5a, 0, 1);
   const { entries } = buildFirmwareBundleFiles({
     code: "0CB-000003", date: "2026-12-11", commits: { "ft-891-firmware-study": "abc12345" }, modIds: ["voltmeter"],

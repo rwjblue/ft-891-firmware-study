@@ -42,9 +42,12 @@ describe("classifySimScope", () => {
     });
   });
 
-  it("runs only native/WASM for sim/web, mod guides, and shared web TS build inputs", () => {
+  it("runs only native/WASM for browser assets, the WASM bridge, mod guides, and shared web TS build inputs", () => {
     for (const path of [
-      "sim/web/catalog.js",
+      "site/web/catalog.js",
+      "site/web/patches/key-bus.patch.json",
+      "sim/wasm/wasm_api.c",
+      "sim/wasm/build_wasm.sh",
       "data/mods/menu-favorites.toml",
       "tools/build-mod-guides.ts",
       "tools/toml.ts",

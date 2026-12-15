@@ -9,7 +9,7 @@ import { temporaryRoot } from "./website-fixtures.ts";
 
 const repo = resolve(import.meta.dirname, "..");
 const modsDir = join(repo, "data/mods");
-const catalogJs = join(repo, "sim/web/catalog.js");
+const catalogJs = join(repo, "site/web/catalog.js");
 const cli = join(repo, "tools/build-mod-guides.ts");
 
 function copyModsFixture(t: test.TestContext): string {

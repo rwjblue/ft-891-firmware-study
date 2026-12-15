@@ -4,15 +4,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { decodeBuildCode, encodeBuildCode, parseVsReply, spliceBuildVersionSlots } from "../web/build_id.js";
-import { PATCH_BY_ID } from "../web/catalog.js";
-import { computeFlashingPlan } from "../web/flash_ui.js";
-import { applyPatchJsonStack, prepareFlashingImages, sha256Hex } from "../web/patcher.js";
-import { extractYaesuFirmwareZip } from "../web/sfl_zip.js";
+import { decodeBuildCode, encodeBuildCode, parseVsReply, spliceBuildVersionSlots } from "../../site/web/build_id.js";
+import { PATCH_BY_ID } from "../../site/web/catalog.js";
+import { computeFlashingPlan } from "../../site/web/flash_ui.js";
+import { applyPatchJsonStack, prepareFlashingImages, sha256Hex } from "../../site/web/patcher.js";
+import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
 import { bootAndVerifySlot, catQuery } from "./verify_stock_wasm.mjs";
 
 const date = "2026-12-12";
-const web = new URL("../web/", import.meta.url);
+const web = new URL("../../site/web/", import.meta.url);
 const asset = name => fs.readFileSync(new URL(name, web));
 
 async function compare(stock, ids, community, custom = false) {

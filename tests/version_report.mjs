@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { computeWhatsNew } from "../sim/web/build_id.js";
-import { groupUpdates, noteText } from "../sim/web/decoder_changes.js";
-import { parseFlashPageQuery } from "../sim/web/flash_ui.js";
+import { computeWhatsNew } from "../site/web/build_id.js";
+import { groupUpdates, noteText } from "../site/web/decoder_changes.js";
+import { parseFlashPageQuery } from "../site/web/flash_ui.js";
 import {
   catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, recipeLinks,
-} from "../sim/web/version_report.js";
+} from "../site/web/version_report.js";
 
 const example = "./decoder.html?code=0CC-000QW3";
 const decode = url => parseVersionQuery(new URL(url, "https://example.org").search);

@@ -6,7 +6,7 @@ on:
       - main
     paths:
       - "sim/core/**"
-      - "sim/web/**"
+      - "sim/wasm/**"
       - "site/**"
       - ".npmrc"
       - "package.json"

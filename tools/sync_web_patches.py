@@ -1,8 +1,8 @@
-"""Sync public (zero-expect) 891flash patch JSONs from ft-891-patches into sim/web/patches/.
+"""Sync public (zero-expect) 891flash patch JSONs from ft-891-patches into site/web/patches/.
 
 Builds each bundled patch via ft-891-patches' `build-patch` (public mode, no stock
 firmware required), validates zero `expect` bytes and zero flash collisions across the
-entire bundle, and writes deterministic formatted JSON to `sim/web/patches/`.
+entire bundle, and writes deterministic formatted JSON to `site/web/patches/`.
 """
 
 from __future__ import annotations
@@ -18,10 +18,10 @@ import tomllib
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-WEB_PATCHES_DIR = REPO_ROOT / "sim" / "web" / "patches"
-PATCH_EVIDENCE_PATH = REPO_ROOT / "sim" / "web" / "patch_evidence.js"
-CATALOG_PATH = REPO_ROOT / "sim" / "web" / "catalog.js"
-PATCHER_PATH = REPO_ROOT / "sim" / "web" / "patcher.js"
+WEB_PATCHES_DIR = REPO_ROOT / "site" / "web" / "patches"
+PATCH_EVIDENCE_PATH = REPO_ROOT / "site" / "web" / "patch_evidence.js"
+CATALOG_PATH = REPO_ROOT / "site" / "web" / "catalog.js"
+PATCHER_PATH = REPO_ROOT / "site" / "web" / "patcher.js"
 MAJOR_MINOR_RE = re.compile(r"^(\d+\.\d+)(?:\.\d+)?$")
 
 BUNDLED_PATCH_IDS: tuple[str, ...] = (
@@ -278,7 +278,7 @@ def sync_web_patches(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Sync public (zero-expect) patch JSONs from ft-891-patches into sim/web/patches/."
+        description="Sync public (zero-expect) patch JSONs from ft-891-patches into site/web/patches/."
     )
     parser.add_argument(
         "--patches-dir",
@@ -290,7 +290,7 @@ def main(argv: list[str] | None = None) -> int:
         "--dest-dir",
         type=Path,
         default=WEB_PATCHES_DIR,
-        help="Destination directory for bundled public JSONs (default: sim/web/patches)",
+        help="Destination directory for bundled public JSONs (default: site/web/patches)",
     )
     parser.add_argument(
         "--check",

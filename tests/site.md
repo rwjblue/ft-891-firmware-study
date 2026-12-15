@@ -14,7 +14,7 @@ mise run build-site --force                # full, including public downloads
 mise run sim-web --port 8893              # rebuild and serve on loopback
 ```
 
-The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the [contract’s explicit asset list](../tools/site-contract.ts), not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all eight pages into `.stage/output`. No HTML is copied from `sim/web`. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
+The [Node build](../site/build.ts) runs the existing producers once. The [stager](../site/stage.ts) uses the [contract’s explicit asset list](../tools/site-contract.ts), not a directory glob. Only approved assets and generated metadata go into `.stage/public`. Astro renders all eight pages into `.stage/output`. Browser assets come from `site/web/`. The build also publishes `wasm_api.c` and `build_wasm.sh` from `sim/wasm/` at their existing URLs. Only Astro provides HTML. The comparison rejects collisions, links, missing or extra files and changed asset bytes before moving the output to its destination.
 
 `test-site` without arguments writes only the study index, ignores cached writer bytes and builds `site/.check`, **never** a publishable artifact. `build-site` and `sim-web` cache sparse public notes by revision under `site/.patch-notes/` (Git with `clone --revision`). Initial setup and new pins require network access. Each build verifies the checkout and writer. Pages passes `--published-patches patch-notes` to use its own clean checkout at the bundle pin, not a sibling or the preview cache. `--force` rebuilds WASM and refreshes the writer. `npm run build` at the root runs the same verified build. Only the `site` workspace’s build script runs the intermediate Astro step alone.
 
@@ -34,7 +34,7 @@ The `css-what` override in the root [package.json](../package.json) keeps Astro�
 
 ## Offline checks
 
-`mise run check`, `mise run test` and `mise run test-node` build `site/.check` before their HTML readers run. For direct invocations (Python discovery, Node's test runner or `sim/web/test_wasm.mjs`), run `mise run test-site` first. The [Node tools](../tools/README.md) use the same root install. No writer, sibling checkout or stock files are needed.
+`mise run check`, `mise run test` and `mise run test-node` build `site/.check` before their HTML readers run. For direct invocations (Python discovery, Node's test runner or `site/web/test_wasm.mjs`), run `mise run test-site` first. The [Node tools](../tools/README.md) use the same root install. No writer, sibling checkout or stock files are needed.
 
 With `--root`, `mise run test-site --root site/.check` only inspects an existing tree. The [contract](../tools/site-contract.ts) checks exact inventory, metadata, controls, IDs, links, theme order and module URLs. It regenerates guide articles from Markdown, rescans the candidate's modules, compares assets by SHA-256 and recomputes the index by field. [Negative tests](site-contract.test.ts) mutate a temporary copy, not the served files.
 

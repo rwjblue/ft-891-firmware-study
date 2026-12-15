@@ -10,6 +10,11 @@
 /site/.patch-notes/
 /site/.check/
 /site/dist/
+/site/web/ft891sim.wasm
+/site/web/vendor/891flash/
+/site/web/changelog_index.json
+/site/web/mod_guides_data.js
+# Keep generated files from pre-move checkouts out of Git and jj.
 /sim/web/ft891sim.wasm
 /sim/web/vendor/891flash/
 /sim/web/changelog_index.json

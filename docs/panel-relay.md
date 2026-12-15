@@ -121,9 +121,8 @@ checkout with dependencies cached. These use synthetic replies, including
 truncated maps. Neither test qualifies the physical relay.
 
 For the browser regression use a disposable Chromium profile and clean
-loopback origin. Run `mise run fetch-web-flasher` once (or use
-`--from-local ../891flash` at the pin), serve only `sim/web` on
-`127.0.0.1` and open `/flash.html` there. Run
+loopback origin. Run `mise run sim-web` and open
+`http://127.0.0.1:8892/flash.html` there. Run
 `agent-browser --session "$SESSION" eval --stdin < tests/panel_map_browser.js`
 in that session. Fresh frames substitute a synthetic port before any click.
 Check short dry run, complete, partial, invalid range, mixed assets and

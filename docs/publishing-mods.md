@@ -19,7 +19,7 @@ the deployed site works. A website change is not approval to test on a radio.
 
 ## 2. Decide what ships
 
-- **Selectable radio mod:** add or update the entry in `sim/web/catalog.js`. Use
+- **Selectable radio mod:** add or update the entry in `site/web/catalog.js`. Use
   the [build-code rules](build-version-spec.md) for a new bit and date. Never
   reuse a bit or change an old recipe. Review Recommended separately from the
   historical simulator presets. Test links to Mods, Simulator and Flash.
@@ -44,7 +44,7 @@ the deployed site works. A website change is not approval to test on a radio.
    cheat sheets and downloaded PDF. Look for stale shortcuts in the simulator’s
    inspector, demos, missions, button guide and bench instructions too. If
    featured Recommended behaviors or simulator controls changed, refresh
-   `sim/web/demo-walkthrough.{mp4,webm}` and `sim/web/walkthrough.js` (see
+   `site/web/demo-walkthrough.{mp4,webm}` and `site/web/walkthrough.js` (see
    [Recording the walkthrough video](../CONTRIBUTING.md#recording-the-walkthrough-video)).
 3. Add a [site changelog entry](../CONTRIBUTING.md#changelog). Avoid duplicating
    operator notes already coming from the patches checkout in the decoder.

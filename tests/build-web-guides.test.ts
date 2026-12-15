@@ -42,7 +42,7 @@ function visit(localStorage?: Partial<Pick<Storage, "getItem" | "setItem" | "rem
     createElementNS: (_ns: string, tag: string) => new ThemeElement(tag),
     querySelector: (selector: string) => selector === ".nav-inner" ? nav : null,
   });
-  runInNewContext(read("sim/web/site_theme.js"), { document, localStorage });
+  runInNewContext(read("site/web/site_theme.js"), { document, localStorage });
   const beforePaint = style.colorScheme;
   document.listeners.DOMContentLoaded();
   assert.equal(nav.children.length, 1);
@@ -134,7 +134,7 @@ test("feedback email buttons assemble pre-populated mailto URLs without static e
     querySelector: (selector: string) => selector === ".nav-inner" ? nav : null,
     getElementById: (id: string) => byId[id] ?? null,
   });
-  runInNewContext(read("sim/web/site_theme.js"), { document, location });
+  runInNewContext(read("site/web/site_theme.js"), { document, location });
   document.listeners.DOMContentLoaded();
 
   for (const [topic, expectedSubject, expectedBody] of [
@@ -197,7 +197,7 @@ test("recovery links reach the stop instructions and evidence", () => {
   assert.ok(html.includes("<pre>"));
   assert.ok(html.includes("<table>"));
   assert.ok(read("site/.check/flash.html").includes("./recovery.html#if-programming-fails"));
-  assert.ok(read("sim/web/build_id.js").includes("https://ft891.n1rwj.com/recovery.html#if-programming-fails"));
+  assert.ok(read("site/web/build_id.js").includes("https://ft891.n1rwj.com/recovery.html#if-programming-fails"));
 });
 
 test("the radio tour and study link to each other and the simulator locally", () => {

@@ -8,7 +8,7 @@ export function checkDirectory(path: string) {
   if (!lstatSync(path).isDirectory()) throw new Error(`Not a directory: ${path}`);
 }
 
-// Producers write known locations in sim/web. Never follow a link out of it.
+// Producers write known locations in site/web. Never follow a link out of it.
 export function checkInputs(path: string) {
   checkDirectory(path);
   for (const entry of readdirSync(path, { withFileTypes: true })) {

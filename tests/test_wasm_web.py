@@ -1,4 +1,4 @@
-"""Offline tests for the client-side WebAssembly FT-891 simulator & showcase site (sim/web/)."""
+"""Offline tests for the client-side WebAssembly FT-891 simulator & showcase site (site/web/)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-WEB_DIR = REPO_ROOT / "sim" / "web"
+WEB_DIR = REPO_ROOT / "site" / "web"
 BUNDLED_PATCHES = (
     "key-bus.patch.json",
     "lifecycle-bus.patch.json",
@@ -118,9 +118,9 @@ class WasmWebTests(unittest.TestCase):
     def test_generated_web_assets_and_firmware_bundle(self) -> None:
         # Generated vendor/891flash and changelog_index.json must be gitignored and untracked.
         for gen_rel in (
-            "sim/web/vendor/891flash/flash.js",
-            "sim/web/changelog_index.json",
-            "sim/web/mod_guides_data.js",
+            "site/web/vendor/891flash/flash.js",
+            "site/web/changelog_index.json",
+            "site/web/mod_guides_data.js",
         ):
             ign = subprocess.run(
                 ["git", "check-ignore", "--no-index", "-q", gen_rel],

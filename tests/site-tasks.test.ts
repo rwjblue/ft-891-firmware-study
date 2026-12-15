@@ -25,7 +25,7 @@ test("index tasks keep revision stdout machine-readable and forward render and o
   const read = (name: string) => readFileSync(join(cwd, name));
   const pin = parseToml(read("data/patches-web.toml").toString());
   assert.match(String(pin.bundle_revision), /^[0-9a-f]{40}$/);
-  assert.ok(read("sim/web/catalog.js").includes(`ft-891-patches/blob/${pin.bundle_revision}"`));
+  assert.ok(read("site/web/catalog.js").includes(`ft-891-patches/blob/${pin.bundle_revision}"`));
   assert.equal(task("build-changelog-index", "--published-revision").toString(), `${pin.revision}\n`);
   assert.deepEqual(task("changelog"), task("build-changelog-index", "--render"));
   const out = join(root, "study index.json");
@@ -105,7 +105,7 @@ test("build-site forwards force and the pinned notes path, and stops on producer
   const { root, env } = fixture(t);
   // Exercise the real wrapper and build entry without cleaning either emitted
   // root, fetching assets or starting another Astro build in the test suite.
-  for (const dir of ["mise/tasks", "site", "sim/web"]) mkdirSync(join(root, dir), { recursive: true });
+  for (const dir of ["mise/tasks", "site/web", "sim/wasm"]) mkdirSync(join(root, dir), { recursive: true });
   for (const path of ["node_modules", "site/build.ts", "mise/require-node-tools.sh"]) {
     symlinkSync(join(cwd, path), join(root, path));
   }

@@ -23,7 +23,7 @@ filled identity and final image digest. Compare **both board hashes** before
 manifest without this field is not evidence about the running radio.
 
 [Source at 6181e39b](https://github.com/rwjblue/ft-891-patches/tree/6181e39bb35fe8e1921e1c1263e499fb6c731498/patches/panel-relay)
-→ [public patch](../sim/web/patches/panel-relay.patch.json) 0.1, SHA-256
+→ [public patch](../site/web/patches/panel-relay.patch.json) 0.1, SHA-256
 `0494f2401e327fd75b14ab87aa080be7c3f3499f42e469434efc84c8049e611e`.
 The source's opt-in note describes the original experiment, not the web
 builder. The builder checks the entire document and the stock MAIN hash.

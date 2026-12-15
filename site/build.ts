@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { publishedRevision } from "../tools/build-changelog-index.ts";
 import { buildGuides } from "../tools/build-web-guides.ts";
 import { loadManifest } from "../tools/fetch-web-flasher.ts";
-import { assetPaths } from "../tools/site-contract.ts";
+import { assetPaths, assetRoot } from "../tools/site-contract.ts";
 import { moduleGraph, pages } from "../tools/sync-web-modules.ts";
 import { checkAssetPaths, checkDirectory, checkInputs, clean, compareAssets, copyFiles } from "./stage.ts";
 
@@ -17,7 +17,7 @@ const { values } = parseArgs({ options: {
 process.env.ASTRO_TELEMETRY_DISABLED = "1";
 const offline = values["study-only"];
 const force = values.force ? ["--force"] : [];
-const web = "sim/web";
+const web = "site/web";
 const stage = "site/.stage";
 const output = `${stage}/output`;
 const target = offline ? "site/.check" : "site/dist";
@@ -69,11 +69,12 @@ function build(notes?: string) {
 
   const paths = assetPaths(notes ? loadManifest() : undefined);
   checkAssetPaths(paths);
-  copyFiles(web, `${stage}/public`, paths);
+  const groups = Map.groupBy(paths, assetRoot);
+  for (const [root, files] of groups) copyFiles(root, `${stage}/public`, files);
   run("npm", "--offline", "--workspace", "site", "run", "build");
   checkInputs(output);
   run(process.execPath, "tools/site-contract.ts", ...source, "--root", output);
-  compareAssets(web, output, paths);
+  for (const [root, files] of groups) compareAssets(root, output, files);
   renameSync(output, target);
   console.log(`Verified ${target}`);
 }
@@ -84,6 +85,7 @@ if (!existsSync("node_modules/.bin/astro")) {
 }
 checkDirectory("node_modules/astro");
 checkDirectory("sim");
+checkInputs("sim/wasm");
 checkInputs(web);
 clean(stage);
 clean(target);

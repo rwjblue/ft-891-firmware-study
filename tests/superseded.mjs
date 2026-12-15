@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { buildShareUrl, computeWhatsNew, decodeBuildCode, encodeBuildCode } from "../sim/web/build_id.js";
+import { buildShareUrl, computeWhatsNew, decodeBuildCode, encodeBuildCode } from "../site/web/build_id.js";
 import {
   ACTIVE_PRESETS, PATCH_BY_ID, PATCH_CATALOG, catalogChoices, catalogSelectionQuery,
   resolveSelectionFromQuery, togglePatchSelection, visibleConflicts,
-} from "../sim/web/catalog.js";
-import { parseFlashPageQuery } from "../sim/web/flash_ui.js";
-import { formatCheatSheetText, getAllCatalogModIds } from "../sim/web/mod_previews.js";
-import { MODS_RECOMMENDED_IDS, parseModsPageQuery } from "../sim/web/mods.js";
-import { manifestReport, parseVersionInput, recipeLinks } from "../sim/web/version_report.js";
+} from "../site/web/catalog.js";
+import { parseFlashPageQuery } from "../site/web/flash_ui.js";
+import { formatCheatSheetText, getAllCatalogModIds } from "../site/web/mod_previews.js";
+import { MODS_RECOMMENDED_IDS, parseModsPageQuery } from "../site/web/mods.js";
+import { manifestReport, parseVersionInput, recipeLinks } from "../site/web/version_report.js";
 
 const old = "ifshift_preserve";
 const current = "band-filters";

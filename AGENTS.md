@@ -11,15 +11,15 @@ builder, simulator, manual, cheat sheet or decoder. Check each one that applies.
 ## Simulator UI and walkthrough media
 
 When changing the browser simulator’s layout, controls, styling, Compare vs.
-Stock view, or featured walkthrough interactions (`sim/web/app.js`,
-`sim/web/style.css`, `sim/web/controls_meta.js`,
+Stock view, or featured walkthrough interactions (`site/web/app.js`,
+`site/web/style.css`, `site/web/controls_meta.js`,
 `site/src/components/simulator/`, `site/src/pages/simulator.astro`, or featured
-Recommended mods), re-record `sim/web/demo-walkthrough.mp4` and
-`sim/web/demo-walkthrough.webm` so the landing-page hero and simulator
+Recommended mods), re-record `site/web/demo-walkthrough.mp4` and
+`site/web/demo-walkthrough.webm` so the landing-page hero and simulator
 onboarding preview stay in sync with the live UI. Follow
 [Recording the walkthrough video](CONTRIBUTING.md#recording-the-walkthrough-video)
 (`node tools/record-walkthrough.mjs --zip ...`), update
-`sim/web/walkthrough.js` and `sim/web/demo-walkthrough-poster.jpg` if Chapter 0
+`site/web/walkthrough.js` and `site/web/demo-walkthrough-poster.jpg` if Chapter 0
 or chapter timings change, and keep Yaesu firmware strictly outside this
 checkout.
 
@@ -34,7 +34,7 @@ checkout.
 - Publish original notes, code, maps, and aggregate fingerprints/counts only. Never commit Yaesu firmware (`.zip`, `.sfl`, `.dat`, `.bin`), manual PDFs or verbatim manual text, disassembly listings, Ghidra projects (`.gpr`/`.rep`), decompiled C, `strings.tsv`, image-backed `build-patch --image` JSON (contains stock `expect` bytes), private traces, or radio settings.
 - `tools/check-public-files.ts` scans tracked and nonignored untracked paths and rejects top-level `private/`, `work/`, `build/`, **any subdirectory named `decomp/` anywhere in the repo**, `*.rep`, and vendor/binary extensions. Never create a `decomp/` folder inside this checkout.
 - Candidate preparation and CLI/Python study tools are strictly local-only and never contact or update a radio. Keep C models, H8 simulator observations, verified candidate files, and on-radio hardware results clearly distinct.
-- Build-version codes (`sim/web/build_id.js`, specified in [docs/build-version-spec.md](docs/build-version-spec.md)): `bitIndex` values in `sim/web/catalog.js` are **append-only — never renumber or reuse** an existing index. Keep `FLASH_891_REF` in `sim/web/catalog.js` and `data/891flash-web.toml` in lockstep, and keep `sim/web/vendor/891flash/` and `sim/web/changelog_index.json` gitignored (generated at build time via `mise run fetch-web-flasher` and `mise run build-changelog-index`).
+- Build-version codes (`site/web/build_id.js`, specified in [docs/build-version-spec.md](docs/build-version-spec.md)): `bitIndex` values in `site/web/catalog.js` are **append-only — never renumber or reuse** an existing index. Keep `FLASH_891_REF` in `site/web/catalog.js` and `data/891flash-web.toml` in lockstep, and keep `site/web/vendor/891flash/` and `site/web/changelog_index.json` gitignored (generated at build time via `mise run fetch-web-flasher` and `mise run build-changelog-index`).
 
 ## Maps, evidence, and private decomp loop
 

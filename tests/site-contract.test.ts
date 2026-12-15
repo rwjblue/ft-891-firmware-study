@@ -118,8 +118,10 @@ test("check a prepared offline site without touching the served HTML, index or w
     "site_theme.js", "style.css", "supersession.js", "sweep_fixture.js", "sweep_preview.js", "swr-sweep.svg", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
   ].sort());
   assert.equal(copied.length, 59);
+  const source = (name: string) => ["build_wasm.sh", "wasm_api.c"].includes(name)
+    ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
-    const digest = createHash("sha256").update(readFileSync(join(web, name))).digest("hex");
+    const digest = createHash("sha256").update(readFileSync(source(name))).digest("hex");
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
@@ -180,7 +182,7 @@ test("check a prepared offline site without touching the served HTML, index or w
       const path = join(root, name);
       rmSync(path);
       assert.throws(() => checkSite(root), /missing/);
-      copyFileSync(join(web, name), path);
+      copyFileSync(source(name), path);
     }
     for (const name of ["ft891sim.wasm", "demo-walkthrough.webm", "patches/profiles.patch.json"]) {
       const path = join(root, name);
