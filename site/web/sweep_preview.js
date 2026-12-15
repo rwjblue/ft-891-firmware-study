@@ -1,6 +1,6 @@
 // RadioSim only. Not a catalog entry, build code, upload or flasher input.
 import { inspectFirmwareImage } from "./patcher.js";
-import { mainCode, panelCode, requiredPatches, sampleAddress, sweepClaims } from "./sweep_fixture.js";
+import { mainCode, requiredPatches, sampleAddress, sweepClaims } from "./sweep_fixture.js";
 
 export const SWEEP_TRACES = new Map([
   ["sweep-dip", "Single dip"],
@@ -24,7 +24,7 @@ export async function sweepReplay(main, panel, trace) {
     throw new Error("SWR replay requires verified stock MAIN 01-10 and PANEL 01-01.");
   }
   // Change only the 41 synthetic readings, before normal stack validation.
-  const targets = { main: target(mainCode), panel: target(panelCode) };
+  const targets = { main: target(mainCode) };
   const region = targets.main.regions.find(({ offset, hex }) =>
     sampleAddress >= offset && sampleAddress + 41 <= offset + hex.length / 2);
   if (!region) throw new Error("Missing SWR replay sample table");

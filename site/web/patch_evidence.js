@@ -27,6 +27,7 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "quick-tune", version: "2.0", status: "cpu" },
   { id: "profiles", version: "0.2", status: "cpu" },
   {
     id: "quick-tune",
@@ -57,9 +58,23 @@ const LOCAL_TESTED = [
   { id: "menu-favorites", version: "1.0", status: "bench" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
-  { id: "quick-tune", version: "2.0", status: "cpu" },
+  { id: "quick-tune", version: "2.1", status: "cpu" },
   { id: "scratch-bus", version: "0.1", status: "cpu" },
   { id: "softkey-pages", version: "1.0", status: "bench" },
+  {
+    id: "swr-meter",
+    version: "0.1",
+    status: "cpu",
+    note: "CPU and RadioSim tests only. No stock entry point.",
+  },
+  { id: "swr-plot", version: "0.1", status: "cpu" },
+  {
+    id: "swr-replay",
+    version: "0.2",
+    status: "cpu",
+    note: "PANEL CPU and RadioSim only.",
+  },
+  { id: "tx-bus", version: "0.1", status: "cpu" },
 ];
 // local-evidence:end
 

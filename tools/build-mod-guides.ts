@@ -33,7 +33,7 @@ const SCENE_STRING_KEYS = new Set([
   "pageBadge", "clarTag",
 ]);
 const SCENE_KEYS = new Set([
-  ...SCENE_STRING_KEYS, "meterPercent", "secondMeterPercent", "softKeys", "spectrum", "swrSweep", "menuRows",
+  ...SCENE_STRING_KEYS, "meterPercent", "secondMeterPercent", "softKeys", "spectrum", "swrSweep", "swrPlot", "menuRows",
   "grid", "selectedCell",
 ]);
 const MENU_ROW_KEYS = new Set(["num", "label", "val", "selected", "accent"]);
@@ -92,7 +92,7 @@ function compileScene(raw: unknown, label: string): RecordObj {
       out.meterFrac = asPercent(val, `${label}.meterPercent`);
     } else if (key === "secondMeterPercent") {
       out.secondMeterFrac = asPercent(val, `${label}.secondMeterPercent`);
-    } else if (key === "spectrum" || key === "swrSweep") {
+    } else if (key === "spectrum" || key === "swrSweep" || key === "swrPlot") {
       if (typeof val !== "boolean") throw new Error(`${label}.${key}: expected boolean`);
       out[key] = val;
     } else if (key === "softKeys") {

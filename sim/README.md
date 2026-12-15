@@ -50,7 +50,11 @@ simulator with the same installed mods, not pending Setup edits. Highlight
 SWEEP before pressing. Turning before the cursor appears cancels replay;
 the trace expires about eight simulated seconds after it starts.
 
-The readings are synthetic, not a measurement. There’s no install option.
+SWEEP's readings are synthetic, not a measurement. There’s no install option
+for SWEEP. [Manual SWR Plot](https://ft891.n1rwj.com/mods.html?mod=swr-plot)
+is a separate, optional MAIN + PANEL mod. It starts empty, never keys or
+retunes, and may stay empty with erased calibration. Hold MULTI inside PLOT
+to clear it before starting SWEEP. They share a workspace and PANEL renderer.
 To refresh [the simulator fixture](../site/web/sweep_fixture.js), run
 
 ```sh

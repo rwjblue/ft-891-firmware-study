@@ -457,11 +457,11 @@ export function renderModOperatingGuideDom(
 }
 
 function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
-  if (scene.swrSweep) {
+  if (scene.swrSweep || scene.swrPlot) {
     const plot = doc.createElement("img");
     plot.className = "mod-preview-svg";
-    plot.src = "./swr-sweep.svg";
-    plot.alt = `${titleLabel} — simulated 200 kHz trace with a fixed minimum and independent cursor`;
+    plot.src = scene.swrPlot ? "./swr-plot.svg" : "./swr-sweep.svg";
+    plot.alt = scene.swrPlot ? "Manual SWR plot with gaps, LOW 1.2 at 14.190 MHz and cursor 2.1 at 14.245 MHz" : `${titleLabel} — simulated 200 kHz trace with a fixed minimum and independent cursor`;
     plot.width = 320;
     plot.height = 112;
     return plot;
@@ -993,7 +993,7 @@ export const MOD_CHEAT_SHEET_ENTRIES = Object.freeze(
           desc: setupSummary,
         });
       }
-      if (guide.tips?.length && (id === "band-filters" || id === "quick-tune")) {
+      if (guide.tips?.length && (id === "band-filters" || id === "quick-tune" || id === "swr-plot")) {
         rows[0] = { ...rows[0], desc: `${rows[0].desc} ${guide.tips.join(" ")}` };
       }
       return [id, Object.freeze(rows)];

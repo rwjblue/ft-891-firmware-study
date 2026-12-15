@@ -171,6 +171,15 @@ function modTouchesBoard(modEntry, board) {
   return modEntry.boards.some((b) => String(b).toLowerCase() === board);
 }
 
+// Keep the actual providers in the manifest, but describe a shared PANEL
+// renderer by the mod that installed it, not as zero operator patches.
+function preparedUserPatches(prepared, board) {
+  const ids = (prepared.boards[board].appliedPatches || []).filter(userPatch);
+  if (board === "panel" && prepared.boards.panel.appliedPatches?.includes("swr-replay") &&
+      prepared.boards.main?.appliedPatches?.includes("swr-plot")) ids.push("swr-plot");
+  return ids;
+}
+
 function extractBoardRadioState(radioVersions, byId) {
   let parsedVs = null;
   if (radioVersions?.vsReply) {
@@ -356,8 +365,7 @@ export function computeFlashingPlan({
     const preparedBoard = prepared?.boards?.[board] || null;
     if (preparedBoard) {
       modifiedByStack = Boolean(preparedBoard.modified);
-      patchLabels = (preparedBoard.appliedPatches || [])
-        .filter(userPatch)
+      patchLabels = preparedUserPatches(prepared, board)
         .map(id => byId.get(id)?.shortName || id);
     } else if (mode === "patched") {
       const matchingCatalog = activeIds.filter((id) => modTouchesBoard(byId.get(id), board));
@@ -2239,7 +2247,7 @@ function initFlashUi() {
         pill.textContent = `${k.toUpperCase()}: load stock firmware`;
       } else if (b.modified) {
         pill.className = "fw-pill ok";
-        const count = b.appliedPatches.filter(userPatch).length;
+        const count = preparedUserPatches(state.prepared, k).length;
         pill.textContent = `${k.toUpperCase()}: Patched (${count} ${count === 1 ? "patch" : "patches"})`;
       } else {
         pill.className = "fw-pill";
