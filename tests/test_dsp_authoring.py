@@ -35,7 +35,7 @@ LEGACY_REPORTS = set(
     rts-tangent codec mcasp dma startup blocks switches filters af-cut-init fir-steps
     runs cascades live mod-resets mod-dispatch baseband tx-input audio-out voice erases
     recordings playback epwm epwm-output epwm-timebase tx-voice tx-processor tx-eq
-    nco-math tx-fm-subtone tx-fm tx-ssb gain-math tx-compression
+    tx-fm-subtone tx-fm tx-ssb gain-math tx-compression
     """.split()
 )
 # Only exact model paths / report names. Values explain why and when to remove it.

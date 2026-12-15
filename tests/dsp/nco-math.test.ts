@@ -158,15 +158,36 @@ test("ncoSequence calls math on the updated phase and skips phase access on a re
   assert.equal(seeded.subarray(-28).toString("hex"), "c62cd84b0000403ffe2cd84b4207d94b4607d94b000080117e07d94b");
 });
 
-test("checkNcoMath rejects changed accesses, calls, folds, links, samples, guards and lengths", () => {
+test("ncoTrials preserves the Python schedule's bytes and record boundaries", () => {
   const records = [...ncoTrials()];
   assert.equal(records.length, 304);
   const data = Buffer.concat(records);
-  // Synthetic nco_trials() at 29f3922b, not probe output.
+  // From the former Python synthetic schedule, not stock probe output.
   assert.equal(data.length, 30708);
   assert.equal(createHash("sha256").update(data).digest("hex"),
     "ad12ccfd96629183698a66ca4652aee4e0a6f3f42021e1fa05c09ece68ffd2b3");
+
+  const framed = createHash("sha256");
+  const size = Buffer.alloc(4);
+  const offsets = [0];
+  let offset = 0;
+  for (const record of records) {
+    size.writeUInt32LE(record.length);
+    framed.update(size).update(record);
+    offset += record.length;
+    offsets.push(offset);
+  }
+  assert.equal(framed.digest("hex"), "3fbac41d8e19307749310bf581e50cad394ed97c94e5a31315ed01d4fda01ff9");
+  // Each path and seed starts with isolated math, then sequential phase steps.
+  assert.deepEqual([0, 46, 76, 122, 152, 198, 228, 274, 304].map(i => offsets[i]),
+    [0, 2898, 7677, 10575, 15354, 18252, 23031, 25929, 30708]);
+});
+
+test("checkNcoMath rejects changed accesses, calls, folds, links, samples, guards and lengths", () => {
+  const [first, second, ...rest] = ncoTrials();
+  const data = Buffer.concat([first, second, ...rest]);
   checkNcoMath(data);
+  assert.throws(() => checkNcoMath(Buffer.concat([second, first, ...rest])), /NCO math trial 0 mismatch/);
   const call = data.indexOf(Buffer.from("f45e811100aa488111185d83110000403f", "hex"));
   assert.equal(call, 2946);
   for (const [trial, start, offsets] of [

@@ -1,14 +1,12 @@
 """DSP 02-05 oscillator steps and their fast sine and cosine, not the RTS pair."""
 
 import math
-import struct
 from typing import NamedTuple
 
-from tools.dsp_audio_model import STACK, STORE, access, f32
+from tools.dsp_audio_model import STORE, access, f32
 from tools.dsp_gain_math_model import value
 from tools.dsp_meter_model import bits
 from tools.dsp_rx_demod_model import boundary
-from tools.dsp_rx_frame_model import WORK
 
 
 class Nco(NamedTuple):
@@ -28,29 +26,6 @@ MAGNITUDES = (0.0, 0.375, 0.75, 1.25, 2.25) + tuple(
     value(bits(center) + delta)
     for center in (CUTOFF, QUARTER - CUTOFF, QUARTER, math.pi, 3 * math.pi / 2, TURN)
     for delta in (-1, 0, 1)
-)
-# Initial phase, then successive steps. Some initial phases deliberately lie
-# outside one turn to separate step validation from normalization of the sum.
-SEQUENCES = (
-    (0.25, 0.5, -0.5, 0.25),
-    (0.5, 0.25),
-    (0.25, 0.25),
-    (6, 0.5, 0.5),
-    (0, QUARTER, QUARTER, QUARTER, QUARTER),
-    (0, value(bits(TURN) - 1)),
-    (0, TURN, TURN),
-    (0.25, TURN),
-    (0.25, value(bits(TURN) + 1)),
-    (TURN, 2**-23),
-    (TURN, 2**-22),
-    (TURN, 2**-21),
-    (-0.5, value(bits(0.5) - 1)),
-    (-0.5, 0.5),
-    (-0.5, value(bits(0.5) + 1)),
-    (-20, 1),
-    (20, 1),
-    (-0.0, -0.0),
-    (0.5, -(2**-126), -(2**-149), 0.0, 2**-149, 2**-126),
 )
 
 
@@ -125,47 +100,3 @@ def nco_step(events, path, addr, phase, step, link, sp):
     access(events, sp, link)
     events.extend(boundary(link, link, sp, bits(sample)))
     return phase, sample
-
-
-def nco_sequence(seed, path, sequence):
-    addr = WORK if not seed else WORK + 0x600
-    phase, *steps = sequence
-    for step in steps:
-        events = bytearray()
-        phase, _ = nco_step(events, path, addr, phase, step, RETURN, STACK)
-        events.extend(
-            struct.pack("<3I", seed ^ (addr - 4), bits(phase), seed ^ (addr + 4))
-        )
-        events.extend(
-            struct.pack(
-                "<4I",
-                seed ^ (STACK - 8),
-                seed ^ (STACK - 4),
-                RETURN,
-                seed ^ (STACK + 4),
-            )
-        )
-        yield bytes(events)
-
-
-def nco_trials():
-    for path in (SINE, COSINE):
-        for seed in (0, 0x5A5A5A5A):
-            for magnitude in MAGNITUDES:
-                for angle in (magnitude, -magnitude):
-                    events = bytearray()
-                    math_call(events, path, angle, RETURN, STACK)
-                    yield bytes(events)
-            for sequence in SEQUENCES:
-                yield from nco_sequence(seed, path, sequence)
-
-
-def check_nco_math(actual):
-    offset = 0
-    for index, expected in enumerate(nco_trials()):
-        end = offset + len(expected)
-        if actual[offset:end] != expected:
-            raise ValueError(f"NCO math trial {index} mismatch")
-        offset = end
-    if offset != len(actual):
-        raise ValueError("unexpected data after final NCO math trial")
