@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
@@ -66,6 +67,40 @@ class RestrictedCheckerTests(unittest.TestCase):
                 self.assertEqual(options["env"], {})
                 self.assertEqual(options["cwd"], ROOT / "tools/dsp")
             self.assertEqual(launch.call_count, 3)
+
+    def test_rx_frames_match_seed_fingerprints_in_mixed_dispatch(self):
+        phase = self.expected["rx-fm-phase"]
+        (frames,) = (
+            row.expected
+            for row in load_report_catalog()
+            if row.expected.source == "rx-frames"
+        )
+        self.assertEqual(frames, ExpectedReport("rx-frames", 69304, {}))
+        data = self.reports[frames.source]
+        # The former Python schedule at c6631f04 emitted 17,326 bytes per slot run.
+        slot_bytes = 17326
+        offset = 0
+        for seed, digest in (
+            (0, "9fac1f2fe1584b2579847151958fa96cd2b71382fe323b344bfe0e23128d11f0"),
+            (
+                0x5A5A5A5A,
+                "f3da367509ee67130f0d5cd99223fb8798bca6d8338fc52240d05ad82bf29e18",
+            ),
+        ):
+            for slot in (0x32, 0xAB57):
+                with self.subTest(seed=hex(seed), slot=hex(slot)):
+                    self.assertEqual(
+                        sha256(data[offset : offset + slot_bytes]).hexdigest(), digest
+                    )
+                offset += slot_bytes
+        self.assertEqual(offset, len(data))
+        reports = {frames.source: data, phase.source: self.reports[phase.source]}
+        self.assertIsNone(check_reports([phase, frames], reports))
+        with self.assertRaisesRegex(RuntimeError, FAILURE):
+            check_reports(
+                [phase, frames],
+                reports | {frames.source: data[:-1] + bytes([data[-1] ^ 1])},
+            )
 
     def test_synthetic_tx_am_cannot_satisfy_stock_counts_in_a_mixed_batch(self):
         gain = self.expected["gain-math"]

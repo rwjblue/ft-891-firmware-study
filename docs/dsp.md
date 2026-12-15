@@ -3007,15 +3007,22 @@ stops before any later change to dirty.
 | 1, 8, 9 / 2 | SSB init, A4 = 0 | Skips init, reaches `0x1181352e` / `0x11813676` |
 | 10, `0x0105`, `0xffff` (controls) | SSB init, A4 = 0 | Skips init, reaches `0x118134ee` |
 
-The [probe](../tests/ghidra/C674xProbe.java) and [independent model](../tools/dsp_rx_frame_model.py)
-check ordered accesses, widths, links and stack state in 256 task entries
-(two register seeds, paired `0x52` values). At 224 demod entries a separate
-schedule starts on the same state after the five call delay cycles, with
-B3 = `0x11804b16`. On a skipped SSB init that link distinguishes the
-continuation from idle cycles labeled with the same PC. The probe never
-issues a temporary graph-closing branch or dispatch stub. It stops before
-mode-specific bodies, DVS or AF processing. No sample result, peripheral
-response or interrupt timing is inferred.
+The [stock RX catalog](../data/dsp-reports.toml) requires an exact 69,304-byte
+`rx-frames` report from the [probe](../tests/ghidra/C674xProbe.java). The
+[TypeScript checker](../tools/dsp/rx-frame.ts) checks ordered accesses,
+widths, links and stack state in four initializer windows and 256 task
+entries (two register seeds, paired `0x52` values). The
+[offline tests](../tests/dsp/rx-frame.test.ts) pin the synthetic report bytes
+and record boundaries verified against the former standalone Python checker.
+The [Python frame helpers](../tools/dsp_rx_frame_model.py) still support linked
+checks, including demod setup and SSB quadrature. At 224 demod entries a
+separate schedule starts on the same state after the five call delay cycles,
+with B3 = `0x11804b16`.
+On a skipped SSB init that link distinguishes the continuation from idle
+cycles labeled with the same PC. The probe never issues a temporary
+graph-closing branch or dispatch stub. It stops before mode-specific bodies,
+DVS or AF processing. No sample result, peripheral response or interrupt
+timing is inferred.
 
 Changing `0x31` from 5 to `0x0105` with last mode 5 and dirty zero changes
 both the cache decision and target. In contrast, replacing `0x0032` with

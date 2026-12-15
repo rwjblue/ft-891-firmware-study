@@ -219,6 +219,25 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_called_once_with(expected, data)
         probe.check_nb.assert_called_once_with(b"", b"synthetic")
 
+    def test_rx_frames_is_required_only_in_rx_and_checks_size_before_dispatch(self):
+        self.catalog.write_bytes(self.stock_catalog.read_bytes())
+        (row,) = (
+            row
+            for row in probe.load_report_catalog()
+            if row.expected.source == "rx-frames"
+        )
+        self.assertEqual((row.group, row.route), ("rx", "check"))
+        self.enterContext(
+            patch.object(probe, "load_report_catalog", return_value=[row])
+        )
+        probe.check(Path(__file__), groups="io")
+        with self.assertRaisesRegex(RuntimeError, "missing report"):
+            probe.check(Path(__file__), groups="rx")
+        self.extra["rx-frames"] = Path.touch
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+            probe.check(Path(__file__), groups="rx")
+        self.ts.assert_not_called()
+
     def test_future_report_is_discovered_in_its_group_and_checked_by_name(self):
         self.write_catalog(SHADOW_ROW + FUTURE_ROW)
         probe.check(Path(__file__), groups="tx")
