@@ -1147,9 +1147,41 @@ zero, a high-byte-only shift change, repeated commands and silent blocks
 without resetting history. The code, ABI save/restore, biquads,
 oscillators and fast cosine run on the stock instructions; the probe
 supplies all sample, coefficient and reference/offset data, not helper
-results. This does not execute the dispatcher, selectors or AM/FM
-application, and establishes no physical bandwidth, continuous timing
-or on-radio behavior.
+results. This does not execute the dispatcher, selectors or the separate
+[AM/FM application](#executing-amfm-rx-if-sample-application), and
+establishes no physical bandwidth, continuous timing or on-radio behavior.
+
+### Executing AM/FM RX IF sample application
+
+The [stock packet probe](../tests/ghidra/C674xProbe.java) calls DSP `02-05`
+`dsp_rx_if_filter_am_fm_apply` (`0x118036e4`) directly (`cpu`; decoded
+SHA-256 pinned in the [stock profile](../data/stock-2022-12.toml)). It
+supplies the section count in `A4`, pointers to prepared numerator,
+denominator and history arrays in `B4`, `A6` and `B6`, and the input and
+output block pointers in `A8` and `B8`. One block is 32 binary32 words.
+
+The routine copies the input into the first of two stack work blocks.
+Each linked `dsp_biquad_iir_section` (`0x11811aa8`) alternates the work
+blocks, advances the numerator pointer by 12 bytes and each denominator
+and history pointer by eight, and updates that section's history in
+place. Denominator words are `a1, a2`; history words are `s0, s1`, the
+addends for the first two samples in the shared biquad recurrence. The
+final byte copy takes the current work block, including the original
+input when the section count is zero. The zero-section control preserves
+raw payloads, including a NaN, without arithmetic.
+
+The [TypeScript checker](../tools/dsp/rx-if-am-fm-apply.ts) in the `rx`
+shard compares **10 blocks and 85 ordered section calls**, including one
+copy-only block and five in-place blocks. The supplied counts are `0`,
+`1`, `2`, `7`, `9`, `15` and `24`. Checks cover linked call arguments and
+sample words, final output and history, preserved coefficients and guards,
+and ABI restoration. Silent follow-up blocks keep the preceding block's
+history. The stock ABI helpers, biquads and final byte-copy data path run;
+the input [float-block copy](#executing-the-memory-helpers) runs
+with its return delayed by two idle cycles, so only its data path is
+covered. This window neither runs the dispatcher or width selectors nor
+checks which controls they would supply. It establishes no menu behavior,
+physical passband, continuous timing or on-radio behavior.
 
 ### Executing IF noise blanker setup and updates
 
@@ -1712,7 +1744,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - `dsp_agc_pwm_output` (`0x118077a0`): its [post-conversion tail](#executing-the-epwm1-compare-path) passes bits 15:8 of the limited word to the ePWM1 compare B wrapper (`dsp_epwm1_set_duty` `0x11814e60`); [AGC state](#executing-rx-agc-initialization-reset-and-command-caches) (`dsp_agc_state` `0x11832fa8`) is updated by `dsp_agc_update` (`0x11807a48`), reset by `dsp_agc_state_reset` (`0x11807884`), and initialized by `dsp_agc_init` (`0x11808194`).
    - `dsp_manual_notch_run` (`0x1180b28c`, [init and bank selection](#executing-notch-initialization-and-if-bank-selection) at `0x1180b694` and `0x1180afc0`): IF-domain manual notch filter for SSB/CW/RTTY/DATA modes.
    - [IF noise blanker](#executing-if-noise-blanker-samples) (`dsp_nb_run` `0x11808860`): [update](#executing-if-noise-blanker-setup-and-updates) first, then one biquad and `dsp_nb_process` (`0x11808500`) when enabled.
-   - `dsp_rx_if_filter_run` (`0x118037ec` → [`dsp_rx_if_filter_apply`](#executing-rx-if-sample-application) `0x118032d8` → [`dsp_rx_if_filter_biquad_cascade`](#executing-the-rx-if-sample-cascade) `0x11802fa8`, plus `dsp_rx_if_filter_am_fm_apply` `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
+   - `dsp_rx_if_filter_run` (`0x118037ec` → [`dsp_rx_if_filter_apply`](#executing-rx-if-sample-application) `0x118032d8` → [`dsp_rx_if_filter_biquad_cascade`](#executing-the-rx-if-sample-cascade) `0x11802fa8`, plus [`dsp_rx_if_filter_am_fm_apply`](#executing-amfm-rx-if-sample-application) `0x118036e4`): per-mode selectable IF roofing/width filter bank (`0` = USB, `1` = LSB, `2` = CW-L, `3` = RTTY-L, `4` = DATA-L, `5` = AM, `6` = FM, `7` = CW-U, `8` = RTTY-U, `9` = DATA-U via `0x1181ebe4`).
 2. **Tier 2 — Main-loop demodulation & AF baseband chain (`dsp_main_process_task`, `0x11804a84`):**
    - **Demodulator (`dsp_rx_demod_run` `0x11813460`, init `dsp_rx_demod_init` `0x11813440` / `dsp_rx_demod_mark_dirty` `0x11813450`):** Dispatches to the [AM envelope/quadrature demodulator](#executing-the-am-receive-envelope) (`dsp_rx_demod_am_init` `0x11815600` / `dsp_rx_demod_am_run` `0x1181562c`), the [FM phase discriminator](#executing-the-fm-phase-discriminator) (`dsp_rx_demod_fm_init` `0x118101a0` / `dsp_rx_demod_fm_run` `0x11810270`, [storing 2.4 or 4.8 at setup](#executing-rx-demodulator-setup) from `dsp_reg_fm_narrow` `0x43`), or the SSB/CW/RTTY/DATA [4-phase product demodulator](#executing-ssb-receive-quadrature) (`dsp_rx_demod_ssb_init` `0x11815760` / `dsp_rx_demod_ssb_run` `0x11815784`).
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
