@@ -65,6 +65,13 @@ route = "check"
 bytes = 154193
 counts = { blocks = 10, refreshes = 4, cascades = 6, bankSections = 81 }
 
+[rx-if-am-fm-apply]
+group = "rx"
+route = "check"
+# Ten 1,300-byte block records and 85 165-byte section records.
+bytes = 27025
+counts = { blocks = 10, sections = 85, copyOnlyBlocks = 1, inPlaceBlocks = 5 }
+
 [tx-cw]
 group = "tx"
 route = "check"

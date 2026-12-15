@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Direct stock DSP 02-05 tests show how AM/FM RX IF application alternates work buffers and carries per-section history across supplied sample blocks, with a raw copy when no sections are supplied."

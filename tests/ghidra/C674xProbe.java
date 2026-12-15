@@ -205,6 +205,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-if-apply"), rxIfApply(ifCascade, ifCosine, restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[3]).resolveSibling("rx-if-am-fm-apply"), rxIfAmFmApply(restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             Files.write(Path.of(args[3]).resolveSibling("rx-if-cw-data"), rxIfCwData(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var notches = new ByteArrayOutputStream();
@@ -7761,6 +7763,161 @@ public class C674xProbe extends GhidraScript {
                 allowed.add(toAddr(IF_STATE + bank + 592), toAddr(IF_STATE + bank + 783));
             }
             if (!allowed.contains(writes)) throw new IllegalStateException("RX IF application wrote outside its windows");
+        }
+    }
+
+    private static final int IF_AM_FM_APPLY = IF_APPLY_END, IF_AM_FM_END = 0x118037b4, IF_AM_FM_DECODE_END = 0x118037c4;
+    private static final int IF_AM_FM_SP = SP - 320, IF_AM_FM_BYTES = 128;
+    private static final int IF_AM_FM_NUM = 0x11830400, IF_AM_FM_DEN = 0x11830600, IF_AM_FM_HIST = 0x11830800;
+    private static final int[][] IF_AM_FM_WINDOWS = {{IF_INPUT - 8, 144}, {IF_OUTPUT - 8, 144},
+        {IF_AM_FM_NUM - 8, 304}, {IF_AM_FM_DEN - 8, 208}, {IF_AM_FM_HIST - 8, 208},
+        {IF_AM_FM_SP - 8, 8}, {SP + 4, 8}};
+
+    private record IfAmFmCase(int sections, int seed, boolean inPlace, int blocks) {}
+
+    private byte[] rxIfAmFmApply(C6000PipelineCompiler.Result restore) throws Exception {
+        var copy = compileFloatCopy();
+        var memcpy = compileLeaf(MEMCPY, 0x11816cb8);
+        var body = new AddressSet(toAddr(IF_AM_FM_APPLY), toAddr(IF_AM_FM_END - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        // Reconnect the real copy helpers at B3. Keep sections inline so their delayed stores drain normally.
+        // Decode past the final CALLP for its delay slots; allow only its five idle cycles there.
+        var lookahead = new AddressSet(toAddr(IF_AM_FM_END), toAddr(IF_AM_FM_DECODE_END - 1));
+        var run = compileToRestore(IF_AM_FM_APPLY, body, Set.of(COPY_FLOAT_BLOCK, MEMCPY), lookahead);
+        var out = new ByteArrayOutputStream();
+        for (var controls : List.of(new IfAmFmCase(0, 0, false, 1), new IfAmFmCase(1, 0, true, 2),
+                new IfAmFmCase(2, 0x5a5a5a5a, false, 2), new IfAmFmCase(7, 0x5a5a5a5a, true, 1),
+                new IfAmFmCase(9, 0x5a5a5a5a, false, 1), new IfAmFmCase(15, 0, false, 1),
+                new IfAmFmCase(24, 0x5a5a5a5a, true, 2))) {
+            var trial = new IfAmFmTrial(controls, new AddressSet());
+            for (int block = 0; block < controls.blocks(); block++) {
+                trial.block(run, copy, memcpy, restore, block == 1);
+            }
+            trial.events.writeTo(out);
+        }
+        return out.toByteArray();
+    }
+
+    private class IfAmFmTrial extends PcodeExecutor<byte[]> {
+        final BytesPcodeExecutorState ram;
+        final ByteArrayOutputStream events = new ByteArrayOutputStream();
+        final AddressSet writes, allowed;
+        final IfAmFmCase controls;
+        final int input, output;
+
+        IfAmFmTrial(IfAmFmCase controls, AddressSet writes) {
+            this(controls, writes, initialState(controls.seed(), writes));
+        }
+
+        private IfAmFmTrial(IfAmFmCase controls, AddressSet writes, BytesPcodeExecutorState ram) {
+            super(ram, Reason.EXECUTE_READ);
+            this.ram = ram;
+            this.controls = controls;
+            this.writes = writes;
+            input = controls.seed() == 0 ? IF_INPUT : IF_OUTPUT;
+            output = controls.inPlace() ? input : input == IF_INPUT ? IF_OUTPUT : IF_INPUT;
+            allowed = new AddressSet(toAddr(IF_AM_FM_SP), toAddr(SP + 3));
+            allowed.add(toAddr(output), toAddr(output + IF_AM_FM_BYTES - 1));
+            for (var area : IF_AM_FM_WINDOWS) {
+                var guard = new byte[area[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (controls.seed() ^ (area[0] + i)));
+                ram.setVar(toAddr(area[0]), guard.length, false, guard);
+            }
+            for (int j = 0; j < controls.sections(); j++) {
+                put(IF_AM_FM_NUM + 12 * j, (8 + j % 3) / 16f);
+                put(IF_AM_FM_NUM + 12 * j + 4, (j + 1) / 128f);
+                put(IF_AM_FM_NUM + 12 * j + 8, -(j + 3) / 256f);
+                put(IF_AM_FM_DEN + 8 * j, -(j + 2) / 128f);
+                put(IF_AM_FM_DEN + 8 * j + 4, (24 - j) / 256f);
+                put(IF_AM_FM_HIST + 8 * j, controls.seed() == 0 ? 0 : (j + 1) / 512f);
+                put(IF_AM_FM_HIST + 8 * j + 4, controls.seed() == 0 ? 0 : -(j + 3) / 1024f);
+            }
+            if (controls.sections() > 0) {
+                allowed.add(toAddr(IF_AM_FM_HIST), toAddr(IF_AM_FM_HIST + 8 * controls.sections() - 1));
+            }
+        }
+
+        void put(int at, float value) { ram.setInt(toAddr(at), Float.floatToRawIntBits(value)); }
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+        int get(String name) { return ram.inspectInt(reg(name)); }
+
+        void boundary(int pc, String... registers) {
+            for (int i = 0; i < 4; i++) events.write(pc >>> (8 * i));
+            events.write(0);
+            for (String name : registers) events.writeBytes(ram.inspectConcrete(reg(name), 4));
+        }
+
+        void block(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result copy,
+                C6000PipelineCompiler.Result memcpy, C6000PipelineCompiler.Result restore, boolean silent) throws Exception {
+            initAudioFloat(initializeRegisters(controls.seed(), ram));
+            ram.setInt(reg("A4"), controls.sections());
+            ram.setInt(reg("B4"), IF_AM_FM_NUM);
+            ram.setInt(reg("A6"), IF_AM_FM_DEN);
+            ram.setInt(reg("B6"), IF_AM_FM_HIST);
+            ram.setInt(reg("A8"), input);
+            ram.setInt(reg("B8"), output);
+            int[] copyWords = {0x80000000, 0x7fc12345, 1, 0x3f800001};
+            for (int i = 0; i < 32; i++) {
+                if (controls.sections() == 0) {
+                    ram.setInt(toAddr(input + 4 * i), copyWords[i % copyWords.length]);
+                } else {
+                    float sample = controls.seed() != 0 ? ((17 * i + 3) % 67 - 33) / 83f :
+                        i == 0 ? 1 : i == 30 ? -.5f : i == 31 ? .25f : 0;
+                    put(input + 4 * i, silent ? 0 : sample);
+                }
+            }
+            // Keep the supplied coefficients and live history across blocks, but do not count setup writes.
+            writes.clear();
+            boundary(IF_AM_FM_APPLY, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int sections = 0, resume = 0, idle = 0;
+            boolean copiedIn = false, copiedOut = false;
+            // This is a p-code step cap, not a cycle bound. It must cover all 24 linked sections.
+            for (int i = 0; !frame.isFinished() && i < 6500000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (resume != 0 && pc == resume) {
+                    resume = 0;
+                } else if (pc == COPY_FLOAT_BLOCK && resume == 0) {
+                    if (copiedIn || sections != 0) throw new IllegalStateException("Misplaced RX IF input copy");
+                    copiedIn = true;
+                    boundary(pc, "B3", "B15", "A4", "B4", "A6");
+                    resume = get("B3");
+                    runRoutine(copy, ram, this, 0, resume, IF_AM_FM_SP);
+                } else if (pc == SECTION && resume == 0) {
+                    if (!copiedIn || copiedOut || ++sections > controls.sections()) {
+                        throw new IllegalStateException("Misplaced RX IF AM/FM section");
+                    }
+                    boundary(pc, "B3", "B15", "A4", "B4", "A6", "B6", "A8", "B8");
+                    events.writeBytes(ram.inspectConcrete(toAddr(get("A4")), IF_AM_FM_BYTES));
+                    resume = get("B3");
+                } else if (pc == MEMCPY && resume == 0) {
+                    if (!copiedIn || copiedOut || sections != controls.sections()) {
+                        throw new IllegalStateException("Misplaced RX IF output copy");
+                    }
+                    copiedOut = true;
+                    boundary(pc, "B3", "B15", "A4", "B4", "A6");
+                    events.writeBytes(ram.inspectConcrete(toAddr(get("B4")), IF_AM_FM_BYTES));
+                    resume = get("B3");
+                    runRoutine(memcpy, ram, this, 0, resume, IF_AM_FM_SP);
+                } else if (pc >= IF_AM_FM_END && pc < IF_AM_FM_DECODE_END) {
+                    if (pc != IF_AM_FM_END || ++idle > 5) throw new IllegalStateException("Past RX IF AM/FM epilogue");
+                } else if (pc == RESTORE) {
+                    if (!copiedOut || resume != 0 || idle != 5) throw new IllegalStateException("Incomplete RX IF AM/FM block");
+                    runRoutine(restore, ram, this, 0);
+                    boundary(RETURN, DEMOD_SAVED);
+                    events.writeBytes(ram.inspectConcrete(reg("B15"), 4));
+                    if (!allowed.contains(writes) || !writes.contains(toAddr(output), toAddr(output + IF_AM_FM_BYTES - 1)) ||
+                            (sections > 0 && !writes.contains(toAddr(IF_AM_FM_HIST), toAddr(IF_AM_FM_HIST + 8 * sections - 1)))) {
+                        throw new IllegalStateException("Unexpected RX IF AM/FM write coverage");
+                    }
+                    for (var area : IF_AM_FM_WINDOWS) events.writeBytes(ram.inspectConcrete(toAddr(area[0]), area[1]));
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing RX IF AM/FM return after " + sections + " of " + controls.sections() + " sections");
         }
     }
 
