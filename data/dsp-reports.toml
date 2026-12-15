@@ -125,6 +125,56 @@ route = "check"
 bytes = 69304
 counts = {}
 
+# Required producer order: seed, slot 0x52, then half-open block range.
+# Each file starts with its zero-based uint32 LE ordinal and 112 table bytes.
+[rx-ssb-00000000-0032-00-08]
+group = "rx"
+route = "check"
+bytes = 706440
+counts = { syntheticWindows = 0, stockWindows = 8 }
+
+[rx-ssb-00000000-0032-08-13]
+group = "rx"
+route = "check"
+bytes = 441851
+counts = { syntheticWindows = 0, stockWindows = 5 }
+
+[rx-ssb-00000000-ab57-00-08]
+group = "rx"
+route = "check"
+bytes = 706440
+counts = { syntheticWindows = 0, stockWindows = 8 }
+
+[rx-ssb-00000000-ab57-08-13]
+group = "rx"
+route = "check"
+bytes = 441851
+counts = { syntheticWindows = 0, stockWindows = 5 }
+
+[rx-ssb-5a5a5a5a-0032-00-08]
+group = "rx"
+route = "check"
+bytes = 706440
+counts = { syntheticWindows = 0, stockWindows = 8 }
+
+[rx-ssb-5a5a5a5a-0032-08-13]
+group = "rx"
+route = "check"
+bytes = 441851
+counts = { syntheticWindows = 0, stockWindows = 5 }
+
+[rx-ssb-5a5a5a5a-ab57-00-08]
+group = "rx"
+route = "check"
+bytes = 706440
+counts = { syntheticWindows = 0, stockWindows = 8 }
+
+[rx-ssb-5a5a5a5a-ab57-08-13]
+group = "rx"
+route = "check"
+bytes = 441851
+counts = { syntheticWindows = 0, stockWindows = 5 }
+
 [nb-samples]
 group = "rx"
 route = "check"

@@ -483,7 +483,6 @@ GROUP_OUTPUTS = {
     "rx": (
         "rx-demod-setup",
         "rx-am-envelope",
-        "rx-ssb-quadrature",
         "rx-fm-af",
         "rx-low-cut",
         "ctcss",
@@ -534,6 +533,46 @@ class CatalogReport(NamedTuple):
     group: str
     route: str
     expected: ExpectedReport
+
+
+RX_SSB_FRAME_PREFIX = "rx-ssb-"
+RX_SSB_TABLE_LABEL = "rx-ssb-quadrature"
+RX_SSB_CINIT_TABLES = (
+    (0x118331A8, 16),
+    (0x118331B8, 16),
+    (0x11833268, 48),
+    (0x11833298, 32),
+)
+RX_SSB_ORDINAL = struct.Struct("<I")
+# Independent of the catalog and report inventory: the legacy replay needs all
+# 52 windows in producer order, including the byte-identical slot pairs.
+RX_SSB_REPORTS = tuple(
+    CatalogReport(
+        "rx",
+        "check",
+        ExpectedReport(
+            f"{RX_SSB_FRAME_PREFIX}{seed:08x}-{slot:04x}-{start:02d}-{end:02d}",
+            size,
+            {"syntheticWindows": 0, "stockWindows": end - start},
+        ),
+    )
+    for seed in (0, 0x5A5A5A5A)
+    for slot in (0x0032, 0xAB57)
+    for start, end, size in ((0, 8, 706440), (8, 13, 441851))
+)
+
+
+def require_rx_ssb_catalog(catalog, selected_groups):
+    frames = tuple(
+        row for row in catalog if row.expected.source.startswith(RX_SSB_FRAME_PREFIX)
+    )
+    if "rx" not in selected_groups and not frames:
+        return
+    if frames != RX_SSB_REPORTS or any(
+        tuple(row.expected.counts) != ("syntheticWindows", "stockWindows")
+        for row in frames
+    ):
+        raise RuntimeError("Invalid RX SSB report catalog")
 
 
 def load_report_catalog():
@@ -648,6 +687,28 @@ def require_cinit_table(tables, source, address, size):
     return payload
 
 
+def rx_ssb_records(reports, tables):
+    """Strip checked frame prefixes and recover the unchanged Python report."""
+    coefficients = b"".join(
+        require_cinit_table(tables, RX_SSB_TABLE_LABEL, address, size)
+        for address, size in RX_SSB_CINIT_TABLES
+    )
+    offset = RX_SSB_ORDINAL.size
+    prefix_size = offset + len(coefficients)
+    records = []
+    for ordinal, row in enumerate(RX_SSB_REPORTS):
+        source = row.expected.source
+        frame = reports[source]
+        if frame[:offset] != RX_SSB_ORDINAL.pack(ordinal):
+            raise ValueError(f"{source} has an unexpected RX SSB frame ordinal")
+        if frame[offset:prefix_size] != coefficients:
+            raise ValueError(
+                f"{source} RX SSB coefficients do not match decoded tables"
+            )
+        records.append(frame[prefix_size:])
+    return b"".join(records)
+
+
 def print_qualification_table_fingerprints(tables, selected):
     """Emit only the .cinit digests used as TypeScript qualification evidence."""
     evidence = []
@@ -657,10 +718,10 @@ def print_qualification_table_fingerprints(tables, selected):
             (ref.group, source, ref.address, ref.size)
             for source, ref in CINIT_REPORT_TABLES.items()
         ),
-        ("rx", "rx-ssb-quadrature", 0x118331A8, 16),
-        ("rx", "rx-ssb-quadrature", 0x118331B8, 16),
-        ("rx", "rx-ssb-quadrature", 0x11833268, 48),
-        ("rx", "rx-ssb-quadrature", 0x11833298, 32),
+        *(
+            ("rx", RX_SSB_TABLE_LABEL, address, size)
+            for address, size in RX_SSB_CINIT_TABLES
+        ),
     ):
         if group not in selected or (address, size) in seen:
             continue
@@ -727,9 +788,11 @@ def parse_groups(raw):
 def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False):
     jobs = parse_jobs(jobs)
     selected_groups = parse_groups(groups)
+    catalog = load_report_catalog()
+    require_rx_ssb_catalog(catalog, selected_groups)
     catalog = [
         report
-        for report in load_report_catalog()
+        for report in catalog
         if report.group in selected_groups
         and (report.route == "check" or check_ts_shadow)
     ]
@@ -748,7 +811,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         rts_cosine = work / "rts-cosine"
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
-        rx_ssb = work / "rx-ssb-quadrature"
         rx_fm_af = work / "rx-fm-af"
         rx_low_cut = work / "rx-low-cut"
         ctcss = work / "ctcss"
@@ -941,7 +1003,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 rts_cosine,
                 rx_demod_setup,
                 rx_am,
-                rx_ssb,
                 rx_fm_af,
                 rx_low_cut,
                 ctcss,
@@ -996,7 +1057,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_rx_low_cut(rx_low_cut.read_bytes(), tables)
             check_ctcss(ctcss.read_bytes(), decoded)
             check_cw_zerobeat(cw_zerobeat.read_bytes(), decoded, tables)
-            check_rx_ssb(rx_ssb.read_bytes(), tables)
             check_rx_if_width(rx_if_width.read_bytes(), tables)
             check_rx_if_stages(rx_if_stages.read_bytes(), tables)
             check_rx_if_cw_data(rx_if_cw_data.read_bytes(), tables)
@@ -1049,6 +1109,9 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             elif source == "tx-input":
                 check_tx_inputs(raw, cosine_table(decoded))
             reports[source] = table + raw
+
+        if "rx" in selected:
+            check_rx_ssb(rx_ssb_records(reports, tables), tables)
 
         enabled = None
         write_mask = None

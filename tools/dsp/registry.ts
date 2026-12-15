@@ -38,6 +38,7 @@ import { checkRxIfCascade } from "./rx-if-cascade.ts";
 import { checkRxIfDispatch } from "./rx-if-dispatch.ts";
 import { checkRxManualNotch } from "./rx-manual-notch.ts";
 import { checkRxScopeGain } from "./rx-scope-gain.ts";
+import { rxSsbFrameRegistrations } from "./rx-ssb-frames.ts";
 import { checkStartupInterrupts } from "./startup-interrupts.ts";
 import { checkStream } from "./stream.ts";
 import { checkTimers } from "./timer.ts";
@@ -100,6 +101,7 @@ export const registrations: CheckerRegistrations = [
   ["rx-if-am-fm-apply", checkRxIfAmFmApply],
   ["rx-if-dispatch", checkRxIfDispatch],
   ["rx-manual-notch", checkRxManualNotch],
+  ...rxSsbFrameRegistrations,
   ["startup", checkStream],
   ["rx-scope-gain", checkRxScopeGain],
   ["startup-interrupts", checkStartupInterrupts],

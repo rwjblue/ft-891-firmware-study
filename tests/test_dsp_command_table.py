@@ -3,23 +3,12 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import DEFAULT, patch
+from unittest.mock import patch
 
 from tools import check_dsp_execution as probe
 
 
 class DspCommandTableTests(unittest.TestCase):
-    def setUp(self):
-        # Most fake producers exercise only the legacy schedule.
-        self.catalog = self.enterContext(
-            patch.object(
-                probe,
-                "load_report_catalog",
-                wraps=probe.load_report_catalog,
-                return_value=[],
-            )
-        )
-
     def test_wrong_digest_stops_before_ghidra(self):
         with tempfile.TemporaryDirectory() as tmp:
             image = Path(tmp) / "synthetic"
@@ -67,7 +56,8 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 29)
+        self.assertEqual(len(seen), 28)
+        self.assertFalse(any(name.startswith("rx-ssb-") for name in seen))
         for source in (
             "result",
             "commands",
@@ -132,7 +122,6 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
 
     def test_missing_output_fails_its_group(self):
-        self.catalog.return_value = DEFAULT
         catalog = probe.load_report_catalog()
 
         def incomplete_group(cmd, **kwargs):
@@ -213,7 +202,6 @@ class DspCommandTableTests(unittest.TestCase):
                     probe.parse_groups(bad)
 
     def test_missing_nb_samples_fails_rx_with_all_other_reports_present(self):
-        self.catalog.return_value = DEFAULT
         rx_reports = {
             row.expected.source
             for row in probe.load_report_catalog()

@@ -4190,14 +4190,20 @@ history, impulses and a CW control) matched every event and snapshot byte.
 The probe also checks overlapping and cross-page transfers, holes and
 reset for the 1-, 2-, 4- and 8-byte temporary widths.
 
-The `rx-ssb-quadrature` report is 4,592,236 bytes, above the restricted
-checker’s 1 MiB per-request payload limit. The `rx` shard retains the
-Python stock check; the [standalone TypeScript checker](../tools/dsp/rx-ssb.ts)
-is tested only with [synthetic tables](../tests/dsp/rx-ssb.test.ts), not
-registered for stock dispatch. After the selected checks succeed, the
-runner prints only SHA-256 fingerprints (no table bytes) for the four
-verified DSP 02-05 `.cinit` extents: `0x118331a8` (16 bytes), `0x118331b8`
-(16), `0x11833268` (48) and `0x11833298` (32).
+The `rx` shard requires [eight catalog frames](../data/dsp-reports.toml),
+one for each seed (`0` or `0x5a5a5a5a`), slot `0x52` value (`0x0032` or
+`0xab57`), and half-open block range (`[0, 8)` or `[8, 13)`). Each starts
+with its four-byte little-endian ordinal and 112 coefficient bytes read
+from initialized trial RAM. The 706,440- and 441,851-byte frames fit the
+unchanged 1 MiB per-request limit. The runner checks the full sequence
+and compares all four tables with decoded `.cinit` before stripping the
+prefixes for the unchanged 4,592,236-byte Python check. The [restricted
+TypeScript checker](../tools/dsp/rx-ssb-frames.ts) checks each complete
+frame against independent stock table fingerprints; synthetic windows
+cannot meet the stock counts. Only after all selected checks pass does
+the runner print the `rx-ssb-quadrature` SHA-256 fingerprints, not the
+bytes, for the verified DSP 02-05 tables at `0x118331a8` (16 bytes),
+`0x118331b8` (16), `0x11833268` (48) and `0x11833298` (32).
 
 ### Following DVS repeats from INT5 to UART0
 

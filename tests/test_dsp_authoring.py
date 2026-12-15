@@ -28,7 +28,7 @@ LEGACY_REPORTS = set(
     """
     result commands interrupts
     rts-cosine timers meters spi ramps fft
-    rx-demod-setup rx-am-envelope rx-ssb-quadrature rx-fm-af
+    rx-demod-setup rx-am-envelope rx-fm-af
     rx-low-cut ctcss cw-zerobeat rx-if-width rx-if-stages rx-if-cw-data rx-resets
     notches nb-setup agc apf apf-linked apf-sample rx-contour soft-division
     rts-tangent codec mcasp dma startup blocks switches filters af-cut-init fir-steps

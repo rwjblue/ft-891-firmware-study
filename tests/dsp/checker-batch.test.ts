@@ -137,6 +137,18 @@ test("the restricted checker accepts mixed core, IO and TX batches across shard 
   assert.deepEqual(await runChecker(batch(filters, corrupt(runs)), { keepOpen: true }), rejected);
 });
 
+test("mixed RX batches accept SSB frames and reject late corruption or partial input atomically", async () => {
+  const first = fixture("rx-ssb-00000000-0032-00-08");
+  const last = fixture("rx-ssb-5a5a5a5a-ab57-08-13");
+  const otherSlot = fixture("rx-ssb-5a5a5a5a-0032-08-13");
+  const selected = [rxFm, last];
+  assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
+  assert.deepEqual(await runChecker(batch(first, last)), rejected);
+  assert.deepEqual(await runChecker(batch(rxFm, { ...last, data: otherSlot.data })), rejected);
+  assert.deepEqual(await runChecker(batch(rxFm, corrupt(last)), { keepOpen: true }), rejected);
+  assert.deepEqual(await runChecker(batch(...selected).subarray(0, -1)), rejected);
+});
+
 test("swapped reports and late corruption fail without partial output or EOF", async () => {
   const options = { keepOpen: true };
   assert.deepEqual(await runChecker(batch({ ...gain, data: rxFm.data }, { ...rxFm, data: gain.data }), options), rejected);
