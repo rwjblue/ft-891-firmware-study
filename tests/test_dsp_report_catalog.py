@@ -23,6 +23,7 @@ TX_AM_REPORT = dsp_transport.ExpectedReport(
     "tx-am", 61824, {"syntheticBlocks": 0, "stockBlocks": 4}
 )
 TX_COMPRESSION_REPORT = dsp_transport.ExpectedReport("tx-compression", 66628, {})
+NCO_MATH_REPORT = dsp_transport.ExpectedReport("nco-math", 30708, {})
 SHADOW_ROW = """
 [gain-math]
 group = "tx"
@@ -59,6 +60,12 @@ class StockDspReportCatalogTests(unittest.TestCase):
             probe.load_report_catalog(),
         )
 
+    def test_stock_catalog_requires_nco_math_in_the_tx_shard(self):
+        self.assertIn(
+            probe.CatalogReport("tx", "check", NCO_MATH_REPORT),
+            probe.load_report_catalog(),
+        )
+
     def test_stock_catalog_requires_nb_samples_in_the_rx_shard(self):
         (row,) = (
             report
@@ -77,8 +84,13 @@ class DspReportCatalogTests(unittest.TestCase):
         # Read the public synthetic fixture before setUp replaces subprocess.run.
         fixture = probe.ROOT / "tests/dsp/checker-reports.ts"
         rows = json.loads(subprocess.check_output(["node", fixture], timeout=10))
-        (row,) = (row for row in rows if row["source"] == TX_COMPRESSION_REPORT.source)
-        cls.compression_fixture = base64.b64decode(row["data"], validate=True)
+        fixtures = {
+            row["source"]: base64.b64decode(row["data"], validate=True)
+            for row in rows
+            if row["source"] in (TX_COMPRESSION_REPORT.source, NCO_MATH_REPORT.source)
+        }
+        cls.compression_fixture = fixtures[TX_COMPRESSION_REPORT.source]
+        cls.nco_fixture = fixtures[NCO_MATH_REPORT.source]
 
     def setUp(self):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -87,6 +99,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.write_catalog(SHADOW_ROW)
         self.gain = b"".join(gain_trials())
         self.compression = None  # Most fixture catalogs omit this positional output.
+        self.nco = None
         self.extra = {}
         self.omit = set()
         self.enterContext(patch.object(probe, "REPORT_CATALOG", self.catalog))
@@ -140,6 +153,8 @@ class DspReportCatalogTests(unittest.TestCase):
                 if name not in self.omit and name != "gain-math":
                     (work / name).touch()
         if "tx" in groups:
+            if self.nco is not None and "nco-math" not in self.omit:
+                args[37].with_name("nco-math").write_bytes(self.nco)
             if "gain-math" not in self.omit:
                 args[37].write_bytes(self.gain)
             if self.compression is not None and "tx-compression" not in self.omit:
@@ -147,12 +162,10 @@ class DspReportCatalogTests(unittest.TestCase):
         for name, produce in self.extra.items():
             produce(work / name)
 
-    def use_tx_compression_catalog(self):
+    def use_stock_catalog_rows(self, *reports):
         with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
             rows = [
-                row
-                for row in probe.load_report_catalog()
-                if row.expected.source in ("gain-math", "tx-compression")
+                row for row in probe.load_report_catalog() if row.expected in reports
             ]
         self.enterContext(patch.object(probe, "load_report_catalog", return_value=rows))
 
@@ -232,7 +245,7 @@ class DspReportCatalogTests(unittest.TestCase):
         )
 
     def test_tx_compression_checks_positional_output_with_or_without_shadow(self):
-        self.use_tx_compression_catalog()
+        self.use_stock_catalog_rows(GAIN_MATH_REPORT, TX_COMPRESSION_REPORT)
         self.compression = self.compression_fixture
         probe.check(Path(__file__), groups="io", check_ts_shadow=True)
         self.ts.assert_not_called()
@@ -258,7 +271,7 @@ class DspReportCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
             probe.check(Path(__file__), groups="tx")
 
-        self.use_tx_compression_catalog()
+        self.use_stock_catalog_rows(GAIN_MATH_REPORT, TX_COMPRESSION_REPORT)
         for wrong_size in (data[:-1], data + b"\0"):
             self.compression = wrong_size
             with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
@@ -270,6 +283,59 @@ class DspReportCatalogTests(unittest.TestCase):
             probe.check(Path(__file__), groups="tx")
         self.ts.assert_called_once_with(
             [TX_COMPRESSION_REPORT], {"tx-compression": self.compression}
+        )
+
+    def test_nco_math_checks_tx_sibling_with_compression_and_optional_gain_shadow(self):
+        self.use_stock_catalog_rows(
+            GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT
+        )
+        self.nco = self.nco_fixture
+        self.compression = self.compression_fixture
+        reports = {"tx-compression": self.compression, "nco-math": self.nco}
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+
+        probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with(
+            [TX_COMPRESSION_REPORT, NCO_MATH_REPORT], reports
+        )
+        self.python.assert_called_once_with(self.gain)
+
+        self.ts.reset_mock()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
+        self.ts.assert_called_once_with(
+            [GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT],
+            {"gain-math": self.gain, **reports},
+        )
+        self.assertIn("gain-math shadow: same report passed", out.getvalue())
+
+    def test_nco_math_rejects_unlisted_wrong_size_and_corrupt_sibling(self):
+        data = self.nco_fixture
+        self.nco = data
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
+            probe.check(Path(__file__), groups="tx")
+
+        self.use_stock_catalog_rows(
+            GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT
+        )
+        self.compression = self.compression_fixture
+        for wrong_size in (data[:-1], data + b"\0"):
+            self.nco = wrong_size
+            with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+                probe.check(Path(__file__), groups="tx")
+        self.ts.assert_not_called()
+
+        self.nco = data[:-1] + bytes([data[-1] ^ 1])
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
+        self.ts.assert_called_once_with(
+            [GAIN_MATH_REPORT, TX_COMPRESSION_REPORT, NCO_MATH_REPORT],
+            {
+                "gain-math": self.gain,
+                "tx-compression": self.compression,
+                "nco-math": self.nco,
+            },
         )
 
     def test_nb_samples_is_selected_with_other_rx_checks_without_shadowing(self):
@@ -378,9 +444,9 @@ class DspReportCatalogTests(unittest.TestCase):
             for missing in sorted(sources):
                 with self.subTest(group=group, missing=missing):
                     self.omit = {missing}
-                    self.compression = b""
+                    self.compression = self.nco = b""
                     self.extra = dict.fromkeys(
-                        sources - {missing, "tx-compression"}, Path.touch
+                        sources - {missing, "tx-compression", "nco-math"}, Path.touch
                     )
                     with self.assertRaisesRegex(RuntimeError, "missing report"):
                         probe.check(Path(__file__), groups=group)

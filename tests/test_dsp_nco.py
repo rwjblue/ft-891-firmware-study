@@ -1,4 +1,4 @@
-"""Offline controls for the DSP 02-05 NCO schedules and fast math oracle."""
+"""Offline controls for the shared DSP 02-05 NCO step and fast math helpers."""
 
 import json
 import math
@@ -15,10 +15,8 @@ from tools.dsp_nco_model import (
     RETURN,
     SINE,
     TURN,
-    check_nco_math,
     fast_trig,
-    nco_sequence,
-    nco_trials,
+    nco_step,
     phase_stores,
 )
 from tools.dsp_rx_demod_model import boundary
@@ -52,23 +50,34 @@ class NcoTests(unittest.TestCase):
 
     def test_validates_step_before_phase_access_and_keeps_state_across_calls(self):
         for path in (SINE, COSINE):
-            first, rejected, last = nco_sequence(0, path, (0.25, 0.5, -0.5, 0.25))
-            for record, old, new in ((first, 0.25, 0.75), (last, 0.75, 1)):
-                self.assertIn(
-                    struct.pack("<IBfIBf", WORK, 4, old, STORE | WORK, 4, new)
-                    + boundary(path.math, path.link, STACK - 8, bits(new)),
-                    record,
-                )
-                self.assertNotIn(
-                    boundary(path.math, path.link, STACK - 8, bits(old)), record
-                )
-            self.assertEqual(
-                rejected[:-28],
-                boundary(path.step, RETURN, STACK, WORK, bits(-0.5))
-                + struct.pack("<IBIIBI", STORE | STACK, 4, RETURN, STACK, 4, RETURN)
-                + boundary(RETURN, RETURN, STACK, 0),
-            )
-            self.assertEqual(rejected[-28:], first[-28:])
+            phase = 0.25
+            for step, expected_phase in ((0.5, 0.75), (-0.5, 0.75), (0.25, 1.0)):
+                with self.subTest(path=path, step=step):
+                    old = phase
+                    events = bytearray()
+                    phase, sample = nco_step(
+                        events, path, WORK, old, step, RETURN, STACK
+                    )
+                    self.assertEqual(phase, expected_phase)
+                    if step < 0:
+                        self.assertEqual(bits(sample), 0)
+                        self.assertEqual(
+                            events,
+                            boundary(path.step, RETURN, STACK, WORK, bits(step))
+                            + struct.pack(
+                                "<IBIIBI", STORE | STACK, 4, RETURN, STACK, 4, RETURN
+                            )
+                            + boundary(RETURN, RETURN, STACK, 0),
+                        )
+                    else:
+                        self.assertIn(
+                            struct.pack("<IBfIBf", WORK, 4, old, STORE | WORK, 4, phase)
+                            + boundary(path.math, path.link, STACK - 8, bits(phase)),
+                            events,
+                        )
+                        self.assertNotIn(
+                            boundary(path.math, path.link, STACK - 8, bits(old)), events
+                        )
         self.assertEqual(phase_stores(0.25, value(bits(TURN) + 1)), ())
         self.assertEqual(phase_stores(0.5, -(2**-126)), ())
         self.assertEqual(phase_stores(0.5, -(2**-149)), (0.5,))
@@ -87,34 +96,3 @@ class NcoTests(unittest.TestCase):
             self.assertEqual(phase_stores(old, 1), (total, expected))
         with self.assertRaises(ValueError):
             phase_stores(2**30, 1)
-
-    def test_rejects_changed_call_fold_link_access_guard_and_length(self):
-        trials = list(nco_trials())
-        self.assertEqual(len(trials), 304)
-        data = b"".join(trials)
-        check_nco_math(data)
-        call = data.index(boundary(SINE.math, SINE.link, STACK - 8, bits(0.75)))
-        reduced = data.index(boundary(SINE.reduced, SINE.link, STACK - 8), call)
-        link = data.index(boundary(SINE.link, SINE.link, STACK - 8), reduced)
-        for offset in (
-            call - 9,
-            call - 5,
-            call - 1,
-            call,
-            call + 5,
-            call + 13,
-            reduced + 17,
-            reduced + 21,
-            reduced + 25,
-            link,
-            link + 13,
-            -28,
-            -1,
-        ):
-            bad = bytearray(data)
-            bad[offset] ^= 1
-            with self.assertRaisesRegex(ValueError, "NCO math trial"):
-                check_nco_math(bad)
-        for bad in (data[:-1], data + b"\0"):
-            with self.assertRaises(ValueError):
-                check_nco_math(bad)

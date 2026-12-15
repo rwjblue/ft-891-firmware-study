@@ -1937,7 +1937,7 @@ by `f32(1/π)` and round the binary32 product to the nearest integer `n`,
 ties to even. Subtract `n` times 3.140625, then `n` times `f32(π − 3.140625)`,
 rounding products and differences separately. Below magnitude 2⁻¹² the
 signed residue alone supplies the sample before sign correction. Otherwise
-the [model](../tools/dsp_nco_model.py) adds an odd polynomial correction.
+the [TypeScript model](../tools/dsp/nco-math.ts) adds an odd polynomial correction.
 Odd `n` flips the sign, as does a negative input sign for sine, including
 −0. The [Node test](../tests/dsp/nco-math.test.ts) checks the folds and
 samples at each quarter turn and its two neighbors against host sine of
@@ -1946,15 +1946,22 @@ fast cosine is five binary32 steps below rounded cosine.
 
 **Boundary.** The [probe](../tests/ghidra/C674xProbe.java) runs 120 steps
 with 108 real linked calls and 184 isolated fast calls under two register
-seeds, with zero floating-point control registers. It compares the folded
+seeds, with zero floating-point control registers. The
+[report catalog](../data/dsp-reports.toml) routes the 30,708-byte `nco-math`
+report to TypeScript in the TX shard. The checker compares the folded
 argument, integer, residue, small-residue selector, links and results
 word for word. Each step saves and reloads B3 at the incoming stack pointer;
 B15 is eight bytes lower at the math call. The fast targets make no data
-accesses. The probe checks ordered accesses and guards around the stack
+accesses. The checker verifies ordered accesses and guards around the stack
 slot and synthetic phase word. These bounded controls do not exercise
 nonfinite or very large phases, the [RTS cosine](#executing-the-rts-cosine)
 or [APF sine](#executing-one-cw-apf-sample), oscillator callers or radio
 hardware.
+
+The [shared Python oscillator helpers](../tools/dsp_nco_model.py) still
+model TX FM, FM subtone and SSB, but no longer generate or check a separate
+`nco-math` report. The TypeScript test pins the bytes and record boundaries
+of the former Python schedule.
 
 ### Executing TX modulator dispatch
 

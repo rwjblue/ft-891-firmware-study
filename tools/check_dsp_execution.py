@@ -40,7 +40,6 @@ from tools.dsp_memory_helpers_model import check_memory_helpers
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_nb_model import check_nb
-from tools.dsp_nco_model import check_nco_math
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
 from tools.dsp_rts_cosine_model import check_rts_cosine
@@ -553,7 +552,6 @@ GROUP_OUTPUTS = {
         "tx-voice",
         "tx-processor",
         "tx-eq",
-        "nco-math",
         "tx-fm-subtone",
         "tx-fm",
         "tx-ssb",
@@ -761,7 +759,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         tx_voice = work / "tx-voice"
         tx_processor = work / "tx-processor"
         tx_eq = work / "tx-eq"
-        nco_math = work / "nco-math"
         tx_fm_subtone = work / "tx-fm-subtone"
         tx_fm = work / "tx-fm"
         tx_ssb = work / "tx-ssb"
@@ -958,7 +955,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 tx_voice,
                 tx_processor,
                 tx_eq,
-                nco_math,
                 tx_fm_subtone,
                 tx_fm,
                 tx_ssb,
@@ -1062,7 +1058,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_tx_voice(tx_voice.read_bytes())
             check_tx_processor(tx_processor.read_bytes(), tables)
             check_tx_eq(tx_eq.read_bytes(), tables)
-            check_nco_math(nco_math.read_bytes())
             check_tx_fm_subtone(tx_fm_subtone.read_bytes(), decoded, tables)
             check_tx_fm(tx_fm.read_bytes())
             check_tx_ssb(tx_ssb.read_bytes(), tables)
