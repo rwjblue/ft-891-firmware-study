@@ -32,7 +32,7 @@ test("setupWindows matches the Python record boundaries and complete two-seed, t
     "3ace46f059a9011c8620cb5eb4871ae69541301b1c80df260e0a8c6a15d80eda");
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkRxDemodSetup(padded.subarray(1, -1));
+  assert.deepEqual(checkRxDemodSetup(padded.subarray(1, -1)), { records: 104 });
 });
 
 test("only the active history and fields change between poisoned images, including isolated calls", () => {

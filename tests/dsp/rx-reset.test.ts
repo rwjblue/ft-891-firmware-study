@@ -96,7 +96,7 @@ test("checkRxResets catches a redirected zero store on the second scope clear de
 test("checkRxResets checks every trial, clear boundaries, sentinel bytes, cache and guards", () => {
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkRxResets(padded.subarray(1, -1));
+  assert.deepEqual(checkRxResets(padded.subarray(1, -1)), { records: 24 });
   function corrupt(index: number, offset: number): void {
     const bad = Buffer.from(records[index]);
     bad[offset] ^= 1;

@@ -125,13 +125,14 @@ export function* agcTrials(): Generator<Buffer> {
   }
 }
 
-export function checkAgc(bytes: Uint8Array): void {
-  let offset = 0, trial = 0;
+export function checkAgc(bytes: Uint8Array): { records: number } {
+  let offset = 0, records = 0;
   for (const expected of agcTrials()) {
     const end = offset + expected.length;
-    if (!expected.equals(bytes.subarray(offset, end))) throw new Error(`unexpected AGC state record ${trial}`);
+    if (!expected.equals(bytes.subarray(offset, end))) throw new Error(`unexpected AGC state record ${records}`);
     offset = end;
-    trial++;
+    records++;
   }
   if (bytes.length !== offset) throw new Error("extra AGC state records");
+  return { records };
 }

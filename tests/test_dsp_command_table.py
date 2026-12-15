@@ -56,7 +56,7 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 28)
+        self.assertEqual(len(seen), 24)
         self.assertFalse(any(name.startswith("rx-ssb-") for name in seen))
         for source in (
             "result",
@@ -87,6 +87,10 @@ class DspCommandTableTests(unittest.TestCase):
             "dma",
             "audio-out",
             "tx-input",
+            "agc",
+            "rx-contour",
+            "rx-resets",
+            "rx-demod-setup",
         ):
             self.assertNotIn(source, seen)
         self.assertNotIn("uart-startup", seen)
@@ -109,7 +113,6 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("cw-zerobeat", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("apf-linked", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("apf-sample", probe.GROUP_OUTPUTS["rx"])
-        self.assertIn("rx-contour", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("fft", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rts-cosine", probe.GROUP_OUTPUTS["core"])
         self.assertIn("rx-if-width", probe.GROUP_OUTPUTS["rx"])

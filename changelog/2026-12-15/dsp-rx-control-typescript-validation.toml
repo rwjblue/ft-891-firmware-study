@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Require restricted TypeScript validation of all 284 DSP RX AGC, Contour, reset and demodulator setup records alongside the existing Python checks, using one bounded read per report."

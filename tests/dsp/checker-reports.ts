@@ -1,3 +1,4 @@
+import { agcTrials } from "../../tools/dsp/agc.ts";
 import { inputTrial } from "../../tools/dsp/audio-input.ts";
 import { outputs } from "../../tools/dsp/audio-output.ts";
 import { switchTrial } from "../../tools/dsp/audio-switch.ts";
@@ -24,12 +25,15 @@ import { afNotchBlocks, afNotchRoutes } from "../../tools/dsp/rx-af-manual-notch
 import { rxAutoNotchUpdateTrials } from "../../tools/dsp/rx-auto-notch-update.ts";
 import { rxAutoNotchAdaptTrials } from "../../tools/dsp/rx-auto-notch-adapt.ts";
 import { rxAutoNotchRunTrials } from "../../tools/dsp/rx-auto-notch-run.ts";
+import { rxContourTrials } from "../../tools/dsp/rx-contour.ts";
+import { setupWindows } from "../../tools/dsp/rx-demod.ts";
 import { frameWindows } from "../../tools/dsp/rx-frame.ts";
 import { rxIfAmFmApplyBlocks } from "../../tools/dsp/rx-if-am-fm-apply.ts";
 import { rxIfApplyBlocks } from "../../tools/dsp/rx-if-apply.ts";
 import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
 import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
 import { rxManualNotchBlocks } from "../../tools/dsp/rx-manual-notch.ts";
+import { rxResetTrials } from "../../tools/dsp/rx-reset.ts";
 import { rxScopeGainRecords } from "../../tools/dsp/rx-scope-gain.ts";
 import { startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
 import { streamTrials } from "../../tools/dsp/stream.ts";
@@ -183,6 +187,14 @@ export const reports: readonly CheckerReport[] = [
   { source: "rx-scope-gain", bytes: 14991, counts: { calls: 24, updates: 12, activeCalls: 14, sections: 65 },
     data: Buffer.concat(Array.from(rxScopeGainRecords(), row => row.data)) },
   ...rxSsbSchedule.map((_, ordinal) => syntheticRxSsbFrame(ordinal)),
+  { source: "agc", bytes: 17112, counts: { records: 48 }, data: Buffer.concat([...agcTrials()]) },
+  { source: "rx-contour", bytes: 52138, counts: { records: 108 }, data: Buffer.concat([...rxContourTrials()]) },
+  { source: "rx-resets", bytes: 77364, counts: { records: 24 }, data: Buffer.concat([...rxResetTrials()]) },
+  { source: "rx-demod-setup", bytes: 144620, counts: { records: 104 },
+    data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
+      const windows = Array.from(setupWindows(seed), ([, record]) => record);
+      return [...windows, ...windows]; // Both slot 0x52 values produce the same setup windows.
+    })) },
 ];
 
 // Export synthetic inputs only when the host transport tests request them.

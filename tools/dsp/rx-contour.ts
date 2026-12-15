@@ -127,12 +127,13 @@ export function* rxContourTrials(): Generator<Buffer> {
   }
 }
 
-export function checkRxContour(data: Uint8Array): void {
-  let offset = 0, index = 0;
+export function checkRxContour(data: Uint8Array): { records: number } {
+  let offset = 0, records = 0;
   for (const expected of rxContourTrials()) {
-    if (!expected.equals(data.subarray(offset, offset + expected.length))) throw new Error(`RX Contour record ${index} mismatch`);
+    if (!expected.equals(data.subarray(offset, offset + expected.length))) throw new Error(`RX Contour record ${records} mismatch`);
     offset += expected.length;
-    index++;
+    records++;
   }
   if (offset !== data.length) throw new Error("extra RX Contour data");
+  return { records };
 }

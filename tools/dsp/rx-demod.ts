@@ -104,8 +104,8 @@ export function* setupWindows(seed: number): Generator<[label: string, record: B
   }
 }
 
-export function checkRxDemodSetup(bytes: Uint8Array): void {
-  let offset = 0;
+export function checkRxDemodSetup(bytes: Uint8Array): { records: number } {
+  let offset = 0, records = 0;
   for (const seed of [0, 0x5a5a5a5a]) {
     for (const slot of [0x32, 0xab57]) {
       for (const [label, expected] of setupWindows(seed)) {
@@ -114,8 +114,10 @@ export function checkRxDemodSetup(bytes: Uint8Array): void {
           throw new Error(`unexpected RX demod setup: seed=0x${seed.toString(16)} slot 0x52=0x${slot.toString(16)} ${label}`);
         }
         offset = end;
+        records++;
       }
     }
   }
   if (offset !== bytes.length) throw new Error("extra RX demod setup data");
+  return { records };
 }

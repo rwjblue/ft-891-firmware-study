@@ -1,3 +1,4 @@
+import { checkAgc } from "./agc.ts";
 import { checkInput } from "./audio-input.ts";
 import { checkAudioOut } from "./audio-output.ts";
 import { checkSwitch } from "./audio-switch.ts";
@@ -27,6 +28,8 @@ import { checkRxAutoNotchUpdate } from "./rx-auto-notch-update.ts";
 import { checkRxAutoNotchAdapt } from "./rx-auto-notch-adapt.ts";
 import { checkRxAutoNotchFilter } from "./rx-auto-notch-filter.ts";
 import { checkRxAutoNotchRun } from "./rx-auto-notch-run.ts";
+import { checkRxContour } from "./rx-contour.ts";
+import { checkRxDemodSetup } from "./rx-demod.ts";
 import { checkRxDnrInit } from "./rx-dnr-init.ts";
 import { checkRxDnrUpdate } from "./rx-dnr-update.ts";
 import { checkRxDnrSpectral } from "./rx-dnr-spectral.ts";
@@ -37,6 +40,7 @@ import { checkRxIfApply } from "./rx-if-apply.ts";
 import { checkRxIfCascade } from "./rx-if-cascade.ts";
 import { checkRxIfDispatch } from "./rx-if-dispatch.ts";
 import { checkRxManualNotch } from "./rx-manual-notch.ts";
+import { checkRxResets } from "./rx-reset.ts";
 import { checkRxScopeGain } from "./rx-scope-gain.ts";
 import { rxSsbFrameRegistrations } from "./rx-ssb-frames.ts";
 import { checkStartupInterrupts } from "./startup-interrupts.ts";
@@ -61,6 +65,7 @@ import { checkRecordings } from "./voice-recording.ts";
 import { checkVoice } from "./voice.ts";
 
 export const registrations: CheckerRegistrations = [
+  ["agc", checkAgc],
   ["audio-out", checkAudioOut],
   ["blocks", checkInput],
   ["codec", checkCodec],
@@ -90,6 +95,8 @@ export const registrations: CheckerRegistrations = [
   ["rx-auto-notch-adapt", checkRxAutoNotchAdapt],
   ["rx-auto-notch-filter", checkRxAutoNotchFilter],
   ["rx-auto-notch-run", checkRxAutoNotchRun],
+  ["rx-contour", checkRxContour],
+  ["rx-demod-setup", checkRxDemodSetup],
   ["rx-dnr-init", checkRxDnrInit],
   ["rx-dnr-update", checkRxDnrUpdate],
   ["rx-dnr-spectral", checkRxDnrSpectral],
@@ -101,6 +108,7 @@ export const registrations: CheckerRegistrations = [
   ["rx-if-am-fm-apply", checkRxIfAmFmApply],
   ["rx-if-dispatch", checkRxIfDispatch],
   ["rx-manual-notch", checkRxManualNotch],
+  ["rx-resets", checkRxResets],
   ...rxSsbFrameRegistrations,
   ["startup", checkStream],
   ["rx-scope-gain", checkRxScopeGain],

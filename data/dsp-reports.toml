@@ -277,6 +277,30 @@ route = "check"
 bytes = 19826
 counts = { blocks = 11, sections = 60, bypassBlocks = 4, holdBlocks = 1, blendBlocks = 2 }
 
+[agc]
+group = "rx"
+route = "check"
+bytes = 17112
+counts = { records = 48 }
+
+[rx-contour]
+group = "rx"
+route = "check"
+bytes = 52138
+counts = { records = 108 }
+
+[rx-resets]
+group = "rx"
+route = "check"
+bytes = 77364
+counts = { records = 24 }
+
+[rx-demod-setup]
+group = "rx"
+route = "check"
+bytes = 144620
+counts = { records = 104 }
+
 [epwm]
 group = "tx"
 route = "check"

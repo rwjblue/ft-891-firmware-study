@@ -295,15 +295,41 @@ class TransportTests(unittest.TestCase):
         ]
         reports = {row.source: bytes(row.size) for row in expected}
         batches = transport._prepare_batches(expected, reports)
-        self.assertGreater(len(batches), 1)
         self.assertEqual(
             [frame for batch in batches for frame in batch.frames],
             [(row.source.encode("ascii"), reports[row.source]) for row in expected],
         )
-        for batch in batches:
-            self.assertLessEqual(
-                sum(len(data) for _, data in batch.frames), 1024 * 1024
-            )
+        # Stock nb-samples and rx-dnr-spectral are larger than their synthetic inputs.
+        self.assertEqual(
+            [sum(len(data) for _, data in batch.frames) for batch in batches],
+            [
+                829824,
+                441851,
+                706440,
+                441851,
+                706440,
+                441851,
+                706440,
+                975309,
+                419603,
+                1038418,
+                856473,
+            ],
+        )
+        self.assertEqual(
+            [name for name, _ in batches[-1].frames],
+            [
+                b"rx-scope-gain",
+                b"rx-auto-notch-adapt",
+                b"rx-auto-notch-update",
+                b"rx-auto-notch-filter",
+                b"rx-manual-notch",
+                b"agc",
+                b"rx-contour",
+                b"rx-resets",
+                b"rx-demod-setup",
+            ],
+        )
 
     def test_wire_bytes(self):
         (batch,) = transport._prepare_batches([ONE, TWO], DATA)

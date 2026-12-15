@@ -81,17 +81,33 @@ test("Contour runner tests the gate independently of the cached code and stops b
   }
 });
 
-test("checkRxContour rejects changed accesses, calls, guards, order and length", () => {
-  const report = Buffer.concat(records);
-  assert.equal(records.length, 108);
-  assert.equal(report.length, 52138);
+const report = Buffer.concat(records);
+
+test("rxContourTrials matches the synthetic Python report boundaries and checkRxContour counts every record", () => {
+  const sizes = [
+    // Init.
+    506, 506, 573, 506, 582, 506,
+    // Update.
+    436, 436, 503, 436, 512, 436, 436, 436, 472, 436, 472, 436, 457, 436, 472, 436,
+    472, 436, 532, 436, 436, 436, 436, 436, 486, 436, 495, 472, 472, 472, 558, 436,
+    // Run.
+    471, 536, 547, 469, 505, 505, 490, 507, 507, 567, 469, 471, 521, 530, 507, 593,
+  ];
+  assert.deepEqual(records.map(record => record.length), [...sizes, ...sizes]);
+  assert.equal(records.filter(record => events(record).includes(coefficient)).length, 46);
+  assert.equal(records.filter(record => events(record).includes(section)).length, 20);
+  assert.equal(report.length, 52_138);
   // Digest of the independent Python model's synthetic records.
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "75f50904e2a17a5ced643a7fb6c62a922a6a1fd74bc7ab2ebccb309abe9b46aa");
-  checkRxContour(report);
+  assert.deepEqual(checkRxContour(report), { records: 108 });
+});
+
+test("checkRxContour rejects changed accesses, calls, guards, order and length", () => {
   for (const [address, width, offset] of [
-    [0x118320a0, 2, 6], [0x118320a2, 2, 5], [0x118320a4, 2, 5], [0x918332ce, 2, 5],
-    [0x11811c00, 0, 5], [0x11811d60, 0, 9], [0x11811aa8, 0, 29], [0x11811aa8, 0, 33],
+    [0x118320a0, 2, 6], [0x118320a2, 2, 5], [0x118320a4, 2, 5], [0x918332ce, 2, 5], [0x918332d0, 8, 12],
+    [0x11811c00, 0, 5], [0x11811c00, 0, 12], [0x11811d60, 0, 9],
+    [0x11811aa8, 0, 12], [0x11811aa8, 0, 29], [0x11811aa8, 0, 33],
   ]) {
     const at = report.indexOf(tag(address, width));
     assert.ok(at >= 0);
@@ -99,11 +115,18 @@ test("checkRxContour rejects changed accesses, calls, guards, order and length",
     bad[at + offset] ^= 1;
     assert.throws(() => checkRxContour(bad), /RX Contour record/);
   }
-  for (const index of [0, 21, 32, 60, 87, 100, 137, 138, imageSize - 1]) {
+  for (const index of [0, 7, 15, 21, 32, 48, 60, 87, 88, 100, 113, 137, 138, imageSize - 1]) {
     const bad = Buffer.from(report);
     bad[bad.length - imageSize + index] ^= 1;
     assert.throws(() => checkRxContour(bad), /record 107/);
   }
+  const history = Buffer.concat([clear(32), clear(24)]);
+  const at = events(records[0]).indexOf(history);
+  assert.ok(at >= 0);
+  const reordered = Buffer.from(report);
+  Buffer.concat([clear(24), clear(32)]).copy(reordered, at);
+  assert.throws(() => checkRxContour(reordered), { message: "RX Contour record 0 mismatch" });
+  assert.throws(() => checkRxContour(Buffer.concat(records.toReversed())), /record 0/);
   assert.throws(() => checkRxContour(Buffer.concat(records.toSpliced(2, 2, records[3], records[2]))), /record 2/);
   assert.throws(() => checkRxContour(report.subarray(0, -1)), /record 107/);
   assert.throws(() => checkRxContour(Buffer.concat([report, Buffer.of(0)])), /extra RX Contour/);
