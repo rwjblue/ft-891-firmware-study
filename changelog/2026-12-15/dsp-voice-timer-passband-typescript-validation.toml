@@ -1,3 +1,3 @@
 audience = "developer"
 section = "Added"
-summary = "Require restricted TypeScript checks for stock DSP Timer2 in place of the duplicate Python predictor, and alongside Python for DVS commands and TX passband setup and dispatch; add a synthetic RX SSB check and report SHA-256 fingerprints of its four verified stock tables after RX checks pass."
+summary = "Use restricted TypeScript alone for stock DSP Timer2 and DVS commands, and alongside Python for TX passband setup and dispatch. Add a synthetic RX SSB check and report SHA-256 fingerprints of its four verified stock tables after RX checks pass."

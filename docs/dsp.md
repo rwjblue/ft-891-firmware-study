@@ -4255,7 +4255,7 @@ an operator action.
 ### From DVS commands to UART notifications
 
 The [probe](#executing-the-command-table-initializer) and its
-[ordered model](../tools/dsp_voice_model.py) trace the initial requests
+[ordered model](../tools/dsp/voice.ts) trace the initial requests
 from the stock command parser, **without writing the notification words**.
 A write to slot `0x47` is still just a register write. The UART task
 ACKs it before the separately invoked DVS parser decides what to do.
@@ -4314,9 +4314,9 @@ samples, not NOR operation, recorded audio, MAIN traffic or radio tests.
 
 The `tx` shard requires the [cataloged](../data/dsp-reports.toml) `voice`
 report (1,009,410 bytes, 3,588 records) independently of gain-math shadow
-checking. The Python model and the [restricted TypeScript checker](../tools/dsp/voice.ts)
-validate the same bounded read. The existing payload limit puts `voice`
-in its own request when checking the full TX shard.
+checking. The runner passes a single bounded read to the [restricted
+TypeScript checker](../tools/dsp/voice.ts). The existing payload limit puts
+`voice` in its own request when checking the full TX shard.
 
 ### From DVS erase requests to completion
 
@@ -4332,7 +4332,7 @@ boot sequence or evidence of any physical erase.
 The [stock probe](../tests/ghidra/C674xProbe.java) feeds operation 3 through
 UART0, executes the parser and active query, then calls `0x1180ac34`
 while the stage is 1. Each call returns before the next empty UART task
-call. The [model](../tools/dsp_voice_model.py) checks the ordered accesses:
+call. The [model](../tools/dsp/voice-erase.ts) checks the ordered accesses:
 
 - With phase `0x11833318` clear, the helper issues six halfword stores in
   simulated CS2 space. The last targets the current address. It sets phase
@@ -4356,10 +4356,10 @@ value per address, not a device model or measured poll count. The probe
 invokes the helper directly, not through the RX or TX audio dispatchers.
 
 The TX shard requires the 201,048-byte `erases` report in the
-[stock catalog](../data/dsp-reports.toml). The runner reads it once and passes
-the same bytes to the Python model and the [restricted TypeScript checker](../tools/dsp/voice-erase.ts).
-They check the entire two-seed schedule: 2,560 erase steps and 128 start and
-drain records. This is required even without gain-math shadow checking.
+[stock catalog](../data/dsp-reports.toml). The runner passes a single bounded
+read to the [restricted TypeScript checker](../tools/dsp/voice-erase.ts),
+which checks the entire two-seed schedule: 2,560 erase steps and 128 start
+and drain records. This is required even without gain-math shadow checking.
 
 ### Staging and stopping a DVS recording
 
@@ -4393,7 +4393,7 @@ accesses in disposable memory, not the contents of a programmed device.
    clears the stage and advances the pointer, without changing either
    count or posting another status.
 
-The [model](../tools/dsp_voice_model.py) checks 832 four-sample calls and
+The [model](../tools/dsp/voice-recording.ts) checks 832 four-sample calls and
 192 final transfers. Each combination of channels 0, 2, 4 and 15, two TX
 flags and two register seeds gets stops after zero through eight blocks.
 Three extra cases per combination preload **only** the group count with
@@ -4448,7 +4448,7 @@ live A0 on the sixth visit to `0x1180ad28` (the first five are idle).
 It verifies target reach, helper links, stack guards and the return to
 `0x1180ba50`. Across two register seeds, all 66 calls and 264 conversion
 operands are checked, with every memory access compared in order to the
-[model](../tools/dsp_voice_model.py). This window does not run the earlier
+[model](../tools/dsp/tx-voice.ts). This window does not run the earlier
 baseband filters, UART service, a NOR device or a live TX path.
 
 ### Following DVS playback through the RX hook
@@ -4489,7 +4489,7 @@ per target with a direct branch and the same five idle cycles, then
 restores the original instruction. On each call it separately executes
 the original branch’s SLEIGH operations with A0 from the issue cycle.
 The result must agree with the scheduled target, which the hook must
-reach. The [independent model](../tools/dsp_voice_model.py) also checks
+reach. The [independent model](../tools/dsp/voice-playback.ts) also checks
 the address and value of the table load, every sample access and output
 bit, the return value and the notification state after UART service.
 
@@ -4523,8 +4523,8 @@ call and no completion is posted. Those ten windows add 120 calls and
 232 output samples, bringing the total to **712 calls and 1,576 samples**.
 Neither the preceding AF processing nor the later filtering runs here.
 
-The `tx` shard requires the [Python model](../tools/dsp_voice_model.py)
-and restricted TypeScript checkers to validate the same bounded reads of
+The `tx` shard requires restricted TypeScript validation of a single
+bounded read for each of these [cataloged](../data/dsp-reports.toml) reports:
 [`recordings`](../tools/dsp/voice-recording.ts) (1,360 records, 392,256
 bytes), [`playback`](../tools/dsp/voice-playback.ts) (602 records including
 the ten AF windows, 128,066 bytes), and [`tx-voice`](../tools/dsp/tx-voice.ts)

@@ -136,7 +136,7 @@ test("txVoiceTrials dispatches recording, erase, playback idle, rejection and th
 });
 
 test("checkTxVoice matches Python's public synthetic record lengths and raw and framed fingerprints", () => {
-  // Derived from tools.dsp_voice_model.tx_voice_trials, not from the TypeScript model.
+  // Derived from tx_voice_trials in tools/dsp_voice_model.py at 8d1cd6d2.
   const standard = [696, 465, 465, 949, 465, 960, 328];
   const lengths = [...standard, ...standard, ...standard, 705, ...standard.slice(1), 639, 353, 541, 569, 435];
   assert.equal(rows.length, 33);
