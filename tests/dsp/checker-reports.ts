@@ -9,6 +9,7 @@ import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
+import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
 
 export interface CheckerReport {
   source: string;
@@ -32,6 +33,7 @@ export const reports: readonly CheckerReport[] = [
     const windows = [...frameWindows(seed)].map(([, data]) => data);
     return [...windows, ...windows]; // Both slot 0x52 values produce the same frame windows.
   })) },
+  { source: "rx-high-cut", bytes: 186162, counts: { syntheticBlocks: 31, stockBlocks: 0 }, data: syntheticRxHighCutReport() },
   { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) },
 ];
 
