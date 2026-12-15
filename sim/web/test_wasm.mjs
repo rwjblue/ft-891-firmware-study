@@ -1000,6 +1000,8 @@ function testControlsMetaAndKeyboard() {
   assert.equal(getControlInfo("rfsql", rec).sublabel, "ENC3");
   assert.equal(getControlInfo("af", rec).sublabel, "PANEL AN0");
   assert.equal(getControlInfo("audio", rec).sublabel, "BEEP + CW");
+  assert.equal(getControlInfo("power", rec).keyId, KEY_IDS.POWER);
+  assert.equal(getControlInfo("power", rec).sublabel, "LOCK");
 
   // One-shot chord target sets
   assert.equal(ONE_SHOT_F_TARGETS.has(KEY_IDS.A), true);

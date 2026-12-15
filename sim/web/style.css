@@ -80,7 +80,7 @@
 }
 
 /* Keep instrument displays and the simulated control deck on their own palette. */
-.lcd-bezel, .bento-lcd, .shared-deck, .front-panel, .flash-diagram-card {
+.radio-unit, .lcd-bezel, .bento-lcd, .shared-deck, .front-panel, .flash-diagram-card {
   color-scheme: dark;
   color: var(--text);
 }
@@ -2556,8 +2556,25 @@ select {
 }
 
 .radios-grid.single {
-  grid-template-columns: minmax(0, 960px);
+  grid-template-columns: minmax(0, 1080px);
   justify-content: center;
+}
+
+.radio-unit {
+  background: linear-gradient(180deg, #0d121b 0%, #090d14 100%);
+  border-color: var(--border-hi);
+  padding: 12px 14px 14px;
+}
+
+.badge-sync {
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  margin-right: 0;
+}
+
+.radios-grid.synced .radio-unit {
+  border-color: rgba(82, 201, 251, 0.35);
 }
 
 .radios-grid.single .lcd-bezel canvas {
@@ -2632,13 +2649,21 @@ select {
   background: rgba(245, 158, 11, 0.25);
 }
 
-/* Unified Shared FT-891 Control Deck */
+/* Control Inspector, Chord Banner & Keyboard Reference Dock */
 .shared-deck {
-  max-width: 960px;
+  max-width: none;
   margin: 0 auto;
-  padding: 16px 18px 14px;
-  background: linear-gradient(180deg, #111927 0%, #0d1420 100%);
+  padding: 12px 16px;
+  background: linear-gradient(180deg, #0d121b 0%, #090d14 100%);
   border-color: var(--border-hi);
+}
+
+.radios-grid.single + .shared-deck {
+  max-width: 1080px;
+}
+
+.shared-deck .control-inspector {
+  margin-top: 0;
 }
 
 .chord-banner {
@@ -2648,7 +2673,7 @@ select {
   justify-content: space-between;
   gap: 10px;
   padding: 8px 12px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   border-radius: 9px;
   background: rgba(245, 158, 11, 0.16);
   border: 1px solid rgba(245, 158, 11, 0.55);
@@ -2657,26 +2682,337 @@ select {
   font-weight: 600;
 }
 
-.fp-softkey-bar {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12px;
-  align-items: stretch;
-  padding-bottom: 12px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid rgba(34, 49, 73, 0.75);
+/* Physical Yaesu FT-891 Control Head Chassis */
+.fp-chassis {
+  border-radius: 14px;
+  background: linear-gradient(180deg, #1b212c 0%, #12161f 52%, #0c0f16 100%);
+  border: 1px solid #303b4e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    0 12px 28px rgba(0, 0, 0, 0.48);
+  overflow: hidden;
 }
 
-.fp-shift-cluster {
+/* Recessed Top-Edge Button Strip aligned to the 3 faceplate zones:
+   Left: FT-891 mark | Center (over LCD): QMB M→A A→M V/M A/B BAND FAST | Right (over MAIN DIAL): PWR/LOCK */
+.fp-top-edge {
   display: grid;
-  grid-template-columns: repeat(2, minmax(72px, auto));
+  grid-template-columns: 178px minmax(0, 1fr) 200px;
+  gap: 14px;
+  align-items: center;
+  padding: 9px 16px 10px;
+  background: linear-gradient(180deg, #0a0d13 0%, #121722 100%);
+  border-bottom: 1px solid #263042;
+  box-shadow: inset 0 -4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.fp-top-keys {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.fp-top-power {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.fp-top-key {
+  min-width: 0;
+  min-height: 36px;
+  padding: 4px 4px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #252d3b 0%, #171c26 100%);
+  border-color: #3a465c;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 3px rgba(0, 0, 0, 0.45);
+  font-size: 0.7rem;
+  letter-spacing: 0.01em;
+}
+
+.fp-key-power {
+  min-width: 82px;
+  padding: 4px 10px;
+  background: linear-gradient(180deg, #2d2024 0%, #1a1317 100%);
+  border-color: rgba(248, 113, 113, 0.48);
+  color: #fecaca;
+}
+
+.fp-key-power .fp-sub {
+  color: #fca5a5;
+}
+
+.fp-key-power:hover {
+  border-color: var(--danger);
+}
+
+.fp-model-mark {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.08;
+  padding-left: 4px;
+  user-select: none;
+}
+
+.fp-model-name {
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: rgba(203, 213, 225, 0.82);
+}
+
+.fp-model-sub {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+  color: rgba(148, 163, 184, 0.56);
+}
+
+/* Mirrored hover outline on the linked peer radio in Compare + Sync mode */
+.sync-peer-hover {
+  border-color: rgba(82, 201, 251, 0.78) !important;
+  box-shadow:
+    0 0 0 1px rgba(82, 201, 251, 0.48),
+    0 0 10px rgba(82, 201, 251, 0.22);
+}
+
+/* Main 3-Zone FT-891 Front Face: Left (AF/SQL + MULTI) | Center (LED + LCD + F/A/B/C/CLAR) | Right (MAIN DIAL) */
+.fp-chassis-body {
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr) 200px;
+  gap: 14px;
+  align-items: stretch;
+  padding: 14px 16px 16px;
+}
+
+.fp-wing-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fp-center-bay {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fp-wing-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* Upper-Left Concentric AF / RF-SQL Control */
+.fp-af-sql {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #0d121b 0%, #090d14 100%);
+  border: 1px solid #263246;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.fp-af-sql-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fp-mini-label {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.fp-mini-steppers {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.fp-mini-step {
+  min-width: 26px;
+  min-height: 24px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.78rem;
+  background: linear-gradient(180deg, #222b3a 0%, #151b26 100%);
+  border-color: #36455e;
+}
+
+.fp-mini-step:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fp-af-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.fp-af-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fp-af-val {
+  font-size: 0.64rem;
+  color: var(--accent);
+}
+
+.fp-af-range {
+  width: 100%;
+  min-width: 0;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Center Bay: Vertical TX/BUSY LED + LCD + Aligned [F] [A] [B] [C] [CLAR] */
+.fp-center-top,
+.fp-under-lcd-row {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.fp-led-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 2px;
+}
+
+.fp-led-bar {
+  width: 10px;
+  height: 76px;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #1b2230 0%, #121722 100%);
+  border: 1px solid #2d394d;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.7);
+  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+
+.fp-led-bar.rx-on {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%);
+  border-color: #86efac;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.72), inset 0 0 4px rgba(255, 255, 255, 0.45);
+}
+
+.fp-led-bar.tx-on {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+  border-color: #fca5a5;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.8), inset 0 0 4px rgba(255, 255, 255, 0.45);
+}
+
+.fp-led-label {
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(148, 163, 184, 0.65);
+  text-align: center;
+}
+
+.fp-lcd-slot {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.fp-lcd-mount .lcd-bezel {
+  margin-bottom: 0;
+  padding: 8px;
+  border-radius: 9px;
+  border-color: #2c3a50;
+  background: #03060c;
+  box-shadow:
+    inset 0 2px 14px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.fp-lcd-mount .lcd-canvas-wrap,
+.fp-lcd-mount .lcd-bezel canvas {
+  max-width: 100%;
+}
+
+.fp-shared-bridge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #060a11 0%, #0b111c 100%);
+  border: 1px solid #25334a;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65);
+  text-align: center;
+}
+
+.fp-bridge-title {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: rgba(148, 163, 184, 0.8);
+}
+
+.front-panel:not(.has-docked-lcd) .fp-center-bay {
+  justify-content: center;
+  gap: 14px;
+}
+
+.front-panel:not(.has-docked-lcd) .fp-led-bar {
+  height: 30px;
 }
 
 .fp-lcd-aligned-keys {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+}
+
+.fp-key-f {
+  background: linear-gradient(180deg, #2d261a 0%, #1d1811 100%);
+  border-color: rgba(245, 158, 11, 0.5);
+  color: #fde68a;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 2px 4px rgba(0, 0, 0, 0.45);
+}
+
+.fp-softkey {
+  background: linear-gradient(180deg, #242c3b 0%, #161c27 100%);
+  border-color: #39465d;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 2px 4px rgba(0, 0, 0, 0.45);
 }
 
 .fp-btn {
@@ -2686,8 +3022,8 @@ select {
   justify-content: center;
   gap: 2px;
   min-height: 40px;
-  padding: 6px 10px;
-  transition: border-color 0.12s, background 0.12s, color 0.12s, box-shadow 0.12s;
+  padding: 6px 8px;
+  transition: border-color 0.12s, background 0.12s, color 0.12s, box-shadow 0.12s, transform 0.06s;
 }
 
 .fp-main {
@@ -2696,12 +3032,13 @@ select {
 
 .fp-sub {
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--accent);
-  opacity: 0.85;
+  opacity: 0.88;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .fp-sub.empty {
@@ -2709,7 +3046,7 @@ select {
 }
 
 .fp-btn.mod-enhanced {
-  border-color: rgba(56, 189, 248, 0.34);
+  border-color: rgba(56, 189, 248, 0.38);
 }
 
 .fp-btn.mod-enhanced .fp-sub {
@@ -2718,14 +3055,14 @@ select {
 
 .fp-btn-oneshot {
   border-style: dashed;
-  border-color: rgba(245, 158, 11, 0.45);
-  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.48);
+  background: rgba(245, 158, 11, 0.09);
   color: #fde68a;
 }
 
 .fp-btn-oneshot:hover {
   border-color: var(--amber);
-  background: rgba(245, 158, 11, 0.15);
+  background: rgba(245, 158, 11, 0.16);
 }
 
 .fp-btn-quick {
@@ -2735,14 +3072,14 @@ select {
 }
 
 .fp-btn-ptt {
-  border-color: rgba(248, 113, 113, 0.45);
-  background: rgba(127, 29, 29, 0.28);
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(127, 29, 29, 0.32);
   color: #fecaca;
 }
 
 .fp-btn-ptt:hover {
   border-color: var(--danger);
-  background: rgba(127, 29, 29, 0.45);
+  background: rgba(127, 29, 29, 0.48);
 }
 
 .fp-btn.pressed {
@@ -2750,6 +3087,7 @@ select {
   color: #04131e;
   border-color: var(--accent);
   box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  transform: translateY(1px);
 }
 
 .fp-btn.pressed .fp-sub {
@@ -2772,6 +3110,7 @@ select {
 .front-panel.shift-f-active [data-control-id="b"] .fp-sub:not(.empty),
 .front-panel.shift-f-active [data-control-id="c"] .fp-sub:not(.empty),
 .front-panel.shift-f-active [data-control-id="clar"] .fp-sub:not(.empty),
+.front-panel.shift-f-active [data-control-id="vm"] .fp-sub:not(.empty),
 .front-panel.shift-f-active [data-control-id="qmb"] .fp-sub:not(.empty),
 .front-panel.shift-f-active .rotary-multi .fp-sub:not(.empty) {
   background: var(--amber);
@@ -2789,29 +3128,55 @@ select {
   opacity: 1;
 }
 
-/* Main 3-Column FT-891 Deck: VFO | Keys | MULTI */
-.fp-deck-main {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 16px;
+/* Separated Simulator Helpers & Hand-Mic Rail (clearly distinct from radio front panel) */
+.fp-helper-rail {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 10px 16px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(11, 17, 27, 0.82);
+  border: 1px dashed rgba(99, 122, 155, 0.48);
 }
 
-.fp-center-keys {
+.fp-helper-tag {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  padding-right: 10px;
+  border-right: 1px solid rgba(71, 85, 105, 0.45);
+}
+
+.fp-helper-group {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 8px;
 }
 
-.fp-center-keys .key-row {
+.fp-helper-group-label {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(148, 163, 184, 0.72);
+}
+
+.fp-helper-buttons {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 6px;
 }
 
-.fp-center-keys .fp-btn {
-  min-width: 66px;
+.fp-helper-rail .fp-btn {
+  min-height: 36px;
+  padding: 4px 10px;
+  font-size: 0.74rem;
 }
 
 /* Tactile Rotary Knob Widgets */
@@ -2819,13 +3184,20 @@ select {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 8px 8px;
   border-radius: 12px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: linear-gradient(180deg, #0d121b 0%, #090c13 100%);
+  border: 1px solid #263246;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
   user-select: none;
   touch-action: none;
+}
+
+.rotary-vfo {
+  height: 100%;
+  padding: 12px 10px;
 }
 
 .rotary-widget.mod-enhanced {
@@ -2834,46 +3206,66 @@ select {
 
 .rotary-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 4px 6px;
 }
 
 .rotary-label {
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 700;
+  letter-spacing: 0.04em;
   color: var(--text);
 }
 
 .rotary-body {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 6px;
 }
 
 .rotary-step {
-  min-width: 30px;
-  min-height: 32px;
-  padding: 4px 8px;
-  font-size: 0.85rem;
+  min-width: 28px;
+  min-height: 30px;
+  padding: 3px 6px;
+  font-size: 0.82rem;
+  background: linear-gradient(180deg, #222b3a 0%, #151b26 100%);
+  border-color: #36455e;
 }
 
 .rotary-dial {
   position: relative;
-  width: 72px;
-  height: 72px;
+  width: 66px;
+  height: 66px;
   border-radius: 50%;
   background:
-    radial-gradient(circle at 35% 30%, #24334a 0%, #101723 68%, #070b12 100%);
-  border: 2px solid #354c6e;
+    radial-gradient(circle at 34% 28%, #2b3547 0%, #141923 64%, #070a10 100%);
+  border: 2px solid #3c4b64;
   box-shadow:
-    inset 0 2px 5px rgba(255, 255, 255, 0.08),
-    0 4px 12px rgba(0, 0, 0, 0.45);
+    inset 0 2px 5px rgba(255, 255, 255, 0.1),
+    0 5px 14px rgba(0, 0, 0, 0.58);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: grab;
   transition: border-color 0.14s, box-shadow 0.14s;
+  flex-shrink: 0;
+}
+
+/* Authentic oversized FT-891 Main Tuning Dial on the right */
+.rotary-vfo .rotary-dial {
+  width: 102px;
+  height: 102px;
+  background:
+    radial-gradient(circle at 32% 28%, #2d3646 0%, #131720 62%, #07090e 100%);
+  border: 3px solid #3c4a60;
+  box-shadow:
+    inset 0 2px 7px rgba(255, 255, 255, 0.12),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.65),
+    0 8px 20px rgba(0, 0, 0, 0.65);
 }
 
 .rotary-dial:hover,
@@ -2898,8 +3290,8 @@ select {
   inset: 3px;
   border-radius: 50%;
   background: repeating-conic-gradient(
-    rgba(148, 163, 184, 0.16) 0deg 4deg,
-    transparent 4deg 15deg
+    rgba(148, 163, 184, 0.18) 0deg 3deg,
+    transparent 3deg 12deg
   );
   transform: rotate(var(--dial-angle, 0deg));
   transition: transform 0.08s linear;
@@ -2910,12 +3302,37 @@ select {
   position: absolute;
   top: 4px;
   left: 50%;
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 6px var(--accent);
+}
+
+.rotary-vfo .rotary-marker {
+  top: 5px;
+  width: 4px;
+  height: 7px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: rgba(148, 163, 184, 0.72);
+  box-shadow: none;
+}
+
+/* Iconic FT-891 recessed finger dimple rotating on the Main Tuning Dial */
+.rotary-dimple {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 68% 68%, #2e3b50 0%, #0d121b 65%, #04060a 100%);
+  border: 1px solid rgba(148, 163, 184, 0.36);
+  box-shadow:
+    inset 0 3px 6px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 .rotary-cap {
@@ -2936,17 +3353,27 @@ select {
   pointer-events: none;
 }
 
+.rotary-vfo .rotary-cap {
+  width: 34px;
+  height: 34px;
+  background: radial-gradient(circle at 40% 35%, #19202d 0%, #0b0e15 100%);
+  border-color: rgba(71, 85, 105, 0.45);
+  font-size: 0.58rem;
+  letter-spacing: 0.05em;
+  color: rgba(148, 163, 184, 0.62);
+}
+
 .rotary-push-btn {
   position: relative;
   z-index: 2;
-  width: 42px;
-  height: 42px;
+  width: 38px;
+  height: 38px;
   border-radius: 50%;
-  border: 1px solid #354c6e;
-  background: radial-gradient(circle at 40% 35%, #1d2b40 0%, #0d1522 100%);
+  border: 1px solid #3c4d69;
+  background: radial-gradient(circle at 40% 35%, #233046 0%, #0e1420 100%);
   color: #e0f2fe;
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.58rem;
   font-weight: 700;
   cursor: pointer;
   display: flex;
@@ -2974,8 +3401,9 @@ select {
 }
 
 .rotary-cue {
-  font-size: 0.68rem;
+  font-size: 0.65rem;
   color: var(--muted);
+  text-align: center;
 }
 
 /* Instant Control Inspector Strip */
@@ -3169,36 +3597,101 @@ select {
   gap: 18px;
 }
 
-/* Per-Unit Compact Controls (when Separate Controls enabled in Compare mode) */
-.per-unit-controls {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+/* Side-by-Side Compare Mode: both radios keep their complete FT-891 faceplate
+   with top-edge buttons on top, LCD + aligned soft keys in center, and MULTI left / MAIN DIAL right. */
+.radios-grid:not(.single) .fp-model-mark {
+  display: none;
 }
 
-.per-unit-controls .fp-deck-main {
-  grid-template-columns: 1fr;
+.radios-grid:not(.single) .fp-top-edge {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.radios-grid:not(.single) .fp-top-keys {
+  gap: 4px;
+}
+
+.radios-grid:not(.single) .fp-top-key {
+  min-height: 34px;
+  padding: 3px 2px;
+  font-size: 0.66rem;
+}
+
+.radios-grid:not(.single) .fp-top-key .fp-sub {
+  font-size: 0.5rem;
+}
+
+.radios-grid:not(.single) .fp-key-power {
+  min-width: 56px;
+  padding: 3px 7px;
+}
+
+.radios-grid:not(.single) .fp-chassis-body {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  padding: 10px;
 }
 
-.per-unit-controls .rotary-widget {
-  flex-direction: row;
-  justify-content: space-between;
+.radios-grid:not(.single) .fp-center-bay {
+  grid-column: 1 / -1;
+  order: -1;
 }
 
-.per-unit-controls .rotary-dial {
-  width: 56px;
-  height: 56px;
+.radios-grid:not(.single) .fp-center-top,
+.radios-grid:not(.single) .fp-under-lcd-row {
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
 }
 
-.per-unit-controls .rotary-push-btn,
-.per-unit-controls .rotary-cap {
+.radios-grid:not(.single) .fp-led-bar {
+  height: 62px;
+}
+
+.radios-grid:not(.single) .fp-key-f {
+  padding: 5px 4px;
+}
+
+.radios-grid:not(.single) .fp-lcd-aligned-keys {
+  gap: 6px;
+}
+
+.radios-grid:not(.single) .rotary-dial {
+  width: 58px;
+  height: 58px;
+}
+
+.radios-grid:not(.single) .rotary-vfo .rotary-dial {
+  width: 78px;
+  height: 78px;
+}
+
+.radios-grid:not(.single) .rotary-dimple {
+  top: 12px;
+  right: 12px;
+  width: 18px;
+  height: 18px;
+}
+
+.radios-grid:not(.single) .rotary-push-btn,
+.radios-grid:not(.single) .rotary-cap {
   width: 32px;
   height: 32px;
-  font-size: 0.56rem;
+  font-size: 0.54rem;
 }
 
-.per-unit-controls .rotary-cue {
+.radios-grid:not(.single) .rotary-cue {
+  display: none;
+}
+
+.radios-grid:not(.single) .fp-helper-rail {
+  margin-top: 8px;
+  padding: 7px 10px;
+  gap: 6px 10px;
+}
+
+.radios-grid:not(.single) .fp-helper-tag {
   display: none;
 }
 
@@ -3490,11 +3983,21 @@ select {
   .missions-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .fp-deck-main {
-    grid-template-columns: 1fr;
+  .fp-top-edge {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 8px 12px;
   }
-  .fp-softkey-bar {
-    grid-template-columns: 1fr;
+  .fp-chassis-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .fp-center-bay {
+    grid-column: 1 / -1;
+    order: -1;
+  }
+  .fp-model-mark {
+    display: none;
   }
   .inspector-compare,
   .sliders-grid,
@@ -3543,6 +4046,76 @@ select {
 }
 
 @media (max-width: 640px) {
+  .radio-unit,
+  .shared-deck {
+    padding: 10px 10px 12px;
+  }
+  .fp-top-edge,
+  .radios-grid:not(.single) .fp-top-edge {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 8px 10px;
+    gap: 5px;
+  }
+  .fp-top-keys,
+  .fp-top-power {
+    display: contents;
+  }
+  .fp-top-key {
+    min-width: 0;
+    min-height: 34px;
+    padding: 4px 3px;
+    font-size: 0.66rem;
+  }
+  .fp-top-key .fp-sub {
+    font-size: 0.5rem;
+  }
+  .fp-key-power {
+    min-width: 0;
+    padding: 4px 3px;
+  }
+  .fp-chassis-body {
+    padding: 10px;
+    gap: 10px;
+  }
+  .fp-center-top,
+  .fp-under-lcd-row,
+  .radios-grid:not(.single) .fp-center-top,
+  .radios-grid:not(.single) .fp-under-lcd-row {
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 6px;
+  }
+  .fp-led-bar {
+    height: 44px;
+    width: 8px;
+  }
+  .fp-led-label {
+    font-size: 0.46rem;
+  }
+  .fp-lcd-aligned-keys {
+    gap: 4px;
+  }
+  .fp-under-lcd-row .fp-btn {
+    padding: 5px 3px;
+    font-size: 0.7rem;
+  }
+  .fp-under-lcd-row .fp-sub {
+    font-size: 0.52rem;
+  }
+  .fp-helper-rail {
+    padding: 8px 10px;
+    gap: 8px 12px;
+  }
+  .fp-helper-tag {
+    width: 100%;
+    padding-right: 0;
+    padding-bottom: 4px;
+    border-right: none;
+    border-bottom: 1px solid rgba(71, 85, 105, 0.35);
+  }
+  .fp-helper-group {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
   .unit-header {
     flex-wrap: wrap;
   }
@@ -3559,6 +4132,26 @@ select {
   .bento-wide {
     grid-column: span 12;
   }
+}
+
+@media (max-width: 520px) {
+  .fp-chassis-body,
+  .radios-grid:not(.single) .fp-chassis-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rotary-vfo .rotary-dial {
+    width: 86px;
+    height: 86px;
+  }
+  .rotary-vfo .rotary-dimple {
+    top: 14px;
+    right: 14px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+@media (max-width: 640px) {
   .cheat-row,
   .cheat-grid-compact .cheat-row {
     grid-template-columns: 1fr;

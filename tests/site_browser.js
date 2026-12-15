@@ -183,6 +183,43 @@
         check(track.width >= 120 && (width === 1280 || track.height >= 44), `small ${slider.id}: ${width}`);
       }
     }
+
+    // Verify Compare mode keeps complete FT-891 faceplates on both radios with
+    // top-edge keys above the LCD and synced-controls indication.
+    check($("#controls-0 .fp-chassis") && $("#controls-1 .fp-chassis"), "both radios render complete FT-891 faceplates");
+    check(!$("#sync-badge-0").classList.contains("hidden") && !$("#sync-badge-1").classList.contains("hidden"),
+      "Compare mode shows SYNCED badge when Sync controls is checked");
+    for (const unit of [0, 1]) {
+      const topBox = $(`#controls-${unit} .fp-top-edge`).getBoundingClientRect();
+      const uLcdBox = $(`#lcd-${unit}`).getBoundingClientRect();
+      check(topBox.bottom <= uLcdBox.top, `Compare top-edge buttons stay above LCD (${unit})`);
+    }
+
+    // Verify authentic FT-891 faceplate geometry in single-radio mode (MULTI left,
+    // centered top-edge keys over LCD, PWR/LOCK over MAIN DIAL, aligned soft keys, helpers separated).
+    $('[data-view="patched"]').click();
+    check($("#lcd-bezel-1").parentElement.classList.contains("fp-lcd-mount"), "single-mode LCD inside faceplate");
+    check($("#controls-1 .fp-helper-rail") &&
+      !$("#controls-1 .fp-chassis [data-control-id='menu']") &&
+      !$("#controls-1 .fp-chassis [data-control-id='ptt']"),
+      "simulator macros and PTT separated from FT-891 chassis");
+    const multiBox = $("#controls-1 .rotary-multi").getBoundingClientRect();
+    const vfoBox = $("#controls-1 .rotary-vfo").getBoundingClientRect();
+    const lcdBox = $("#lcd-1").getBoundingClientRect();
+    const topKeysBox = $("#controls-1 .fp-top-keys").getBoundingClientRect();
+    const pwrBox = $('#controls-1 [data-control-id="power"]').getBoundingClientRect();
+    const aBox = $('#controls-1 [data-control-id="a"]').getBoundingClientRect();
+    const clarBox = $('#controls-1 [data-control-id="clar"]').getBoundingClientRect();
+    check(multiBox.right < lcdBox.left && lcdBox.right < vfoBox.left, "FT-891 left-to-right order: MULTI | LCD | VFO");
+    check(topKeysBox.left >= multiBox.right && topKeysBox.right <= vfoBox.left && pwrBox.left >= vfoBox.left,
+      "top-edge keys align over center bay and PWR/LOCK over MAIN DIAL");
+    check(Math.abs(aBox.left - lcdBox.left) <= 16 && Math.abs(clarBox.right - lcdBox.right) <= 16,
+      "A/B/C/CLAR aligned with LCD soft keys");
+    for (const width of [390, 320]) {
+      frame.width = String(width);
+      await until(() => win().innerWidth === width, `single-mode viewport: ${width}`);
+      check(frame.contentDocument.documentElement.scrollWidth <= width, `single-mode overflow: ${width}`);
+    }
   };
   const coldVisit = async (page, files) => {
     await open(page);

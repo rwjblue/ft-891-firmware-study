@@ -22,6 +22,7 @@ export const KEY_IDS = Object.freeze({
   AB: 10,
   BAND: 11,
   FAST: 12,
+  POWER: 13,
 });
 
 export const ONE_SHOT_F_TARGETS = Object.freeze(
@@ -299,6 +300,20 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Stores VFO-A into the selected Memory channel (hold to save).",
         patched: "Same as Stock VFO-to-Memory store.",
         gesture: "Click or hold A→M.",
+        modEnhanced: false,
+      };
+
+    case "power":
+      return {
+        id: "power",
+        keyId: KEY_IDS.POWER,
+        label: "PWR / LOCK",
+        keycap: "",
+        sublabel: "LOCK",
+        shiftSublabel: "",
+        stock: "Tap to toggle Main Dial Lock · Hold ~1 s to power off (use Power Cycle in the toolbar to reboot).",
+        patched: "Same as Stock PWR/LOCK key.",
+        gesture: "Click PWR/LOCK to lock or unlock the VFO dial · Hold ~1 s to power off.",
         modEnhanced: false,
       };
 

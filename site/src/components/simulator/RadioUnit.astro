@@ -12,14 +12,15 @@ const stock = unit === 0;
       <strong>{stock ? "Factory Firmware (Dec 2022)" : "Patched FT-891"}</strong>
     </div>
     <div class="unit-meta">
-      <span id={`led-rx-${unit}`} class="led" title="RX / Busy LED">RX</span>
-      <span id={`led-tx-${unit}`} class="led" title="TX LED">TX</span>
+      <span id={`sync-badge-${unit}`} class="badge badge-sync hidden" title="Controls are linked — operating either radio drives both">SYNCED</span>
+      <span id={`led-rx-${unit}`} class="led hidden" title="RX / Busy LED">RX</span>
+      <span id={`led-tx-${unit}`} class="led hidden" title="TX LED">TX</span>
       <span id={`meta-vdd-${unit}`} class="mono">13.8V</span>
       <span id={`meta-time-${unit}`} class="mono">0.00s</span>
     </div>
   </div>
 
-  <div class="lcd-bezel">
+  <div id={`lcd-bezel-${unit}`} class="lcd-bezel">
     <div class="lcd-canvas-wrap">
       <canvas id={`lcd-${unit}`} width="480" height="144" aria-label={stock ? "Stock FT-891 160x48 LCD" : "Patched FT-891 160x48 LCD"}></canvas>
       <div class="lcd-softkey-hotspots" data-slot={unit} aria-label="Clickable LCD soft keys">
@@ -31,5 +32,5 @@ const stock = unit === 0;
     </div>
   </div>
 
-  <div class="front-panel per-unit-controls hidden" id={`controls-${unit}`}></div>
+  <div class="front-panel" id={`controls-${unit}`}></div>
 </article>
