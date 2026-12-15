@@ -10,27 +10,27 @@ export const WALKTHROUGH_PLAYBACK_RATE = 0.65;
 
 export const WALKTHROUGH_CHAPTERS = Object.freeze([
   {
-    id: "shift-pg2",
+    id: "swr-sweep",
     startSec: 0,
-    endSec: 3.76,
-    tabLabel: "1. Switch key pages",
+    endSec: 9.56,
+    tabLabel: "1. SWR Sweep",
+    actionBadge: "MODS → SWEEP",
+    caption:
+      "Turn MULTI to move the amber cursor along the simulated trace. The triangle marks the lowest SWR.",
+  },
+  {
+    id: "shift-pg2",
+    startSec: 9.56,
+    endSec: 13.32,
+    tabLabel: "2. Switch key pages",
     actionBadge: "Hold [F] → CLAR",
     caption:
       "Tap [CLAR] while holding [F]. The same three keys now control width, noise reduction and monitor.",
   },
   {
-    id: "menu-favorite",
-    startSec: 3.76,
-    endSec: 13.29,
-    tabLabel: "2. Set power",
-    actionBadge: "Hold [F] + [B] → MULTI",
-    caption:
-      "[F] + [B] opens Menu 16-01. Press MULTI, then turn it to change the HF SSB power setting.",
-  },
-  {
     id: "dual-tx",
-    startSec: 13.29,
-    endSec: 16.89,
+    startSec: 13.32,
+    endSec: 16.92,
     tabLabel: "3. Read both meters",
     actionBadge: "Key PTT TX",
     caption:
@@ -38,7 +38,7 @@ export const WALKTHROUGH_CHAPTERS = Object.freeze([
   },
   {
     id: "compare-stock",
-    startSec: 16.89,
+    startSec: 16.92,
     endSec: WALKTHROUGH_DURATION_SEC,
     tabLabel: "4. Compare Stock",
     actionBadge: "Compare vs. Stock",
@@ -267,7 +267,6 @@ export function mountWalkthroughPlayer({
   applyPlaybackRate();
   renderAtTime(0);
   if (prefersReducedMotion) {
-    videoEl.removeAttribute("autoplay");
     videoEl.pause();
   } else {
     const p = videoEl.play();

@@ -98,6 +98,8 @@
       if (showBadge) check(badge.textContent === mod.statusLabel, `Overview evidence: ${id}`);
     }
     const video = $("#hero-video");
+    check($('#hero-preview-tabs [role="tab"]').dataset.chapterId === "swr-sweep" &&
+      video.getAttribute("aria-label").includes("simulator-only SWR Sweep"), "Overview SWR opening chapter");
     if (win().matchMedia("(prefers-reduced-motion: reduce)").matches) {
       check(video.paused && !video.autoplay, "Overview reduced motion");
     }
