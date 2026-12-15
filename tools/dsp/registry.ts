@@ -1,4 +1,5 @@
 import type { CheckerRegistrations } from "./checker-batch.ts";
+import { checkCodec } from "./codec.ts";
 import { checkRxFm } from "./fm-phase.ts";
 import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
@@ -22,6 +23,7 @@ import { checkTxFm } from "./tx-fm.ts";
 import { checkUartStartup } from "./uart-startup.ts";
 
 export const registrations: CheckerRegistrations = [
+  ["codec", checkCodec],
   ["gain-math", checkGainMath],
   ["istp-vectors", checkIstpVectors],
   ["memory-helpers", checkMemoryHelpers],

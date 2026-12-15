@@ -26,7 +26,6 @@ from tools.dsp_apf_sample_model import check_apf_sample
 from tools.dsp_audio_model import check_input, check_switch
 from tools.dsp_baseband_model import check_baseband
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
-from tools.dsp_codec_model import check_codec
 from tools.dsp_ctcss_model import check_ctcss
 from tools.dsp_cw_zerobeat_model import check_cw_zerobeat
 from tools.dsp_dma_model import check_dma
@@ -514,7 +513,6 @@ GROUP_OUTPUTS = {
         "rts-tangent",
     ),
     "io": (
-        "codec",
         "mcasp",
         "dma",
         "startup",
@@ -709,6 +707,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
+        # The catalog validates this report; Java still writes it via args[8].
         codec = work / "codec"
         mcasp = work / "mcasp"
         dma = work / "dma"
@@ -900,7 +899,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 timers,
                 meters,
                 spi,
-                codec,
                 mcasp,
                 dma,
                 startup,
@@ -1009,7 +1007,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_agc(agc.read_bytes())
 
         if "io" in selected:
-            check_codec(codec.read_bytes())
             check_mcasp(mcasp.read_bytes())
             check_dma(dma.read_bytes())
             check_stream(startup.read_bytes())

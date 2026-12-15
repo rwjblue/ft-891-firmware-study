@@ -1,3 +1,4 @@
+import { codecTrial } from "../../tools/dsp/codec.ts";
 import { fmTrials } from "../../tools/dsp/fm-phase.ts";
 import { gainTrials } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
@@ -29,6 +30,7 @@ export interface CheckerReport {
 
 // Pin names, sizes and counts independently of the checker registry and response.
 export const reports: readonly CheckerReport[] = [
+  { source: "codec", bytes: 962520, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a, 0xffffffff].map(codecTrial)) },
   { source: "gain-math", bytes: 83456, counts: {}, data: Buffer.concat([...gainTrials()]) },
   { source: "istp-vectors", bytes: 2496, counts: {}, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) },
   { source: "memory-helpers", bytes: 52638, counts: {}, data: Buffer.concat([...memoryTrials()]) },

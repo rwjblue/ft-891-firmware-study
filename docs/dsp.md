@@ -458,11 +458,16 @@ registers 2 through 8 in order. The [datasheet](https://statics.cirrus.com/pubs/
 - ADC and DAC use left-justified data. The two DAC volume controls are
   independent, both at 0 dB. Auto-mute and the ADC/DAC mutes are off.
 
-The [check](../tools/dsp_codec_model.py) compares every table read, GPIO
-write and delay-counter access. There are 190 calls to `dsp_codec_spi_delay`
-plus inlined loops. One delay unit advances `0x11835ed8` by 46. There are
-ten units after reset, then per frame one after select, two per bit, one
-before deselect and ten after it. That makes **19,780 increments**, not
+The [TypeScript checker](../tools/dsp/codec.ts) compares every table read,
+GPIO write and delay-counter access. The [stock report catalog](../data/dsp-reports.toml)
+requires the 962,520-byte `codec` report in the `io` shard at the existing
+positional output. The [offline tests](../tests/dsp/codec.test.ts) pin the
+bytes, order and boundaries of the three 320,840-byte synthetic records
+and preserve all nine rejection cases from the former Python checker.
+
+There are 190 calls to `dsp_codec_spi_delay` plus inlined loops. One delay
+unit advances `0x11835ed8` by 46. There are ten units after reset, then per
+frame one after select, two per bit, one before deselect and ten after it. That makes **19,780 increments**, not
 19,780 CPU cycles. The GPIO routine gets two idle advances to retire its
 last store. The codec routine runs through the stock delay helper and
 returns via its saved link. Neither a codec nor a clock source is emulated.

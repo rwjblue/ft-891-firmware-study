@@ -68,6 +68,28 @@ class RestrictedCheckerTests(unittest.TestCase):
                 self.assertEqual(options["cwd"], ROOT / "tools/dsp")
             self.assertEqual(launch.call_count, 3)
 
+    def test_codec_and_gain_fit_one_restricted_batch_then_rx_fm_phase_splits(self):
+        gain, codec, phase = (
+            self.expected[source] for source in ("gain-math", "codec", "rx-fm-phase")
+        )
+        near_cap = {row.source: self.reports[row.source] for row in (gain, codec)}
+        self.assertEqual(sum(map(len, near_cap.values())), 1045976)
+        with patch.object(
+            transport, "_check_batch", wraps=transport._check_batch
+        ) as check:
+            check_reports([gain, codec], near_cap)
+            check_reports(
+                [gain, codec, phase],
+                near_cap | {phase.source: self.reports[phase.source]},
+            )
+        self.assertEqual(
+            [
+                [name for name, _ in call.args[0].frames]
+                for call in check.call_args_list
+            ],
+            [[b"gain-math", b"codec"], [b"gain-math", b"codec"], [b"rx-fm-phase"]],
+        )
+
     def test_rx_frames_match_seed_fingerprints_in_mixed_dispatch(self):
         phase = self.expected["rx-fm-phase"]
         (frames,) = (
