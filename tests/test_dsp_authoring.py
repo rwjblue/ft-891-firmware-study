@@ -16,7 +16,7 @@ MODEL_MODULE = "dsp_*_model"
 LEGACY_MODELS = {
     f"tools/dsp_{name}_model.py"
     for name in """
-        af_cut_init agc apf apf_sample audio baseband cascade codec ctcss
+        af_cut_init agc apf apf_sample audio baseband cascade ctcss
         cw_zerobeat dma epwm fft filter fir gain_math mcasp
         meter mod nb nco notch output rts_cosine rts_rounding
         rts_tangent rx_am rx_contour rx_demod rx_fm_af rx_frame rx_if_cw_data

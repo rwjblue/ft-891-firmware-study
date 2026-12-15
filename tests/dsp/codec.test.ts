@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { checkCodec, codecTrial } from "../../tools/dsp/codec.ts";
+import { framedRecordSha256 } from "./record-hash.ts";
 
 const seeds = [0, 0x5a5a5a5a, 0xffffffff];
 const trials = seeds.map(codecTrial);
@@ -9,6 +11,13 @@ const report = Buffer.concat(trials);
 const dir01 = 0x81e26010, set = 0x81e26018, clear = 0x81e2601c;
 const clock = 0x20, data = 0x40, select = 0x80, reset = 0x2000;
 const spins = 0x11835ed8, table = 0x1181eb04;
+
+test("codec trial lengths, order and hashes match the former Python model", () => {
+  assert.deepEqual(trials.map(record => record.length), [320_840, 320_840, 320_840]);
+  assert.equal(createHash("sha256").update(report).digest("hex"),
+    "fe0240f9044d51f659e7f43f131da915a957691e35cc917fa36dab7da77a4f39");
+  assert.equal(framedRecordSha256(trials), "5f166d99f0b34a13f26203d892361fd245338b04006f415809d2ac3c3abf1df5");
+});
 
 function timedAccesses(raw: Buffer, seed: number) {
   const events: [ticks: number, tag: number, value: number][] = [];
@@ -56,7 +65,6 @@ test("CS4270 samples 24 bits at clock rises inside each timed select interval", 
   const controls = [0x9e0200, 0x9e0312, 0x9e0400, 0x9e0500, 0x9e0600, 0x9e0700, 0x9e0800];
   const highBytes = [0xa5010203, 0x4a020406, 0xef030609, 0x9404080c, 0x39050a0f, 0xde060c12, 0x83070e15];
   for (const [i, raw] of trials.entries()) {
-    assert.equal(raw.length, 320_840);
     const events = timedAccesses(raw, seeds[i]).slice(19);
     assert.equal(events.filter(([, tag]) => tag === set || tag === clear).length, 519);
     assert.deepEqual(events[0], [0, set, reset]);
@@ -125,4 +133,8 @@ test("checkCodec rejects reordered edges and trials, truncation and extra data",
   assert.throws(() => checkCodec(Buffer.concat([trials[0], trials[2], trials[1]])), /CS4270.*seed 1515870810/);
   assert.throws(() => checkCodec(report.subarray(0, -1)), /CS4270.*seed 4294967295/);
   assert.throws(() => checkCodec(Buffer.concat([report, Buffer.of(0)])), /trailing CS4270/);
+});
+
+test("checkCodec rejects a fully byte-reversed report", () => {
+  assert.throws(() => checkCodec(Buffer.from(report).reverse()), /CS4270.*seed 0\)/);
 });

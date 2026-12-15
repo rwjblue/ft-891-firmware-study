@@ -47,6 +47,13 @@ route = "check"
 bytes = 15352
 counts = {}
 
+[codec]
+group = "io"
+route = "check"
+# Two stock-table trials and one synthetic-table control, each 320840 bytes.
+bytes = 962520
+counts = {}
+
 [rx-fm-phase]
 group = "rx"
 route = "check"
