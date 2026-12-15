@@ -108,6 +108,13 @@ route = "check"
 bytes = 23968
 counts = { syntheticCalls = 0, stockCalls = 48 }
 
+[rx-dnr-update]
+group = "rx"
+route = "check"
+# 14 cache hits and 46 misses, in two 30-entry sequences.
+bytes = 107984
+counts = { entries = 60, cacheStores = 46, clampedLevels = 16 }
+
 [rx-high-cut]
 group = "rx"
 route = "check"

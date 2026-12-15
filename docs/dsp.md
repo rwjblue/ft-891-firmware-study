@@ -2066,6 +2066,43 @@ two idle advances at return let pending stores finish without a caller.
 
 Additional opcode-anchored DSP subsystem entry points mapped in `data/map/DSP-02-05/filters.tsv` include `dsp_apf_update` (`0x11805c60`, `0x69`), `dsp_auto_notch_update` (`0x11806ccc`, `0x46`), `dsp_agc_update` (`0x11807a48`, `0x3c`–`0x3e`), `dsp_nb_update` (`0x11808308`, `0x71`–`0x72`), `dsp_tx_proc_update` (`0x11809e00`, `0x56`), `dsp_dvs_dispatch` (`0x1180adb8`, downstream of the [DVS parser](#from-dvs-commands-to-uart-notifications) for `0x47`), `dsp_manual_notch_update` (`0x1180afc0`, `0x3b`), `dsp_cw_tx_wave_shape_update` (`0x1180c240`, `0x5a`), `dsp_dnr_update` (`0x1180da0c`, `0x45`), `dsp_scope_gain_update` (`0x1180e0d0`, `0x70`), `dsp_rx_lcut_update` (`0x11810b00`, `0x67`–`0x68`), `dsp_tx_eq_run` (`0x118112c4`, `0x5c`–`0x64`), `dsp_contour_update` (`0x11811d60`, `0x4a`–`0x4c`), and `dsp_tx_passband_update` (`0x11813164`, `0x51`/`0x55`).
 
+### Executing the DNR command-cache update
+
+In DSP `02-05`, the sole direct caller found in the stock call index is
+`dsp_af_filter_chain_run` (`0x11808c20`), at `0x11809294` between Auto Notch
+and Contour. The [MAIN sender](main-dsp-protocol.md) uses opcode `0x45` for
+0 (off) or levels 1–15. The [UART0 parser](#executing-the-uart0-command-parser)
+accepts the enabled slot as a raw halfword at `0x11832096`. It does not call
+`dsp_dnr_update`; the AF chain reads that slot later. This caller ordering
+is static evidence. The trials below seed the slot directly and do not
+execute the caller or parser.
+
+The [RX stock report](../data/dsp-reports.toml) runs `dsp_dnr_update`
+from `0x1180da0c` through the linked ABI save helper and stops at the first
+biquad entry (`0x11811aa8`) before its body. The call packet computes
+an index independently of whether the cache was written:
+
+- The routine compares the **signed** slot value with the **unsigned**
+  cached halfword at `0x1182f5c4`. On a miss it rereads the slot unsigned
+  and stores the raw word in the cache. A repeated `0x7fff` hits, but
+  repeated `0x8000` and `0xffff` still store the same word again.
+- The separate index in `A10` is capped at 15; the raw cache is not. A
+  slot value of zero, including a zero cache hit, still reaches this call
+  boundary. The boundary alone does not show what later code does for off.
+- Each trial checks the ordered memory accesses, seven ABI stack stores,
+  both call links, and the first biquad's 48-sample input, coefficient,
+  history and destination arguments. The prepared input and its guards are
+  neither read nor written. Coefficient addresses are passed, but no
+  coefficient data is loaded or supplied.
+
+The [TypeScript checker](../tools/dsp/rx-dnr-update.ts) validates 60 entry
+windows with two register, stack and sample setups. Only the observed
+cache carries between prefixes. Across all levels, repeats and direct-RAM
+out-of-range controls, it checks 46 cache stores and 16 capped indices.
+This is `cpu` evidence for the control prefix, not for DNR initialization,
+biquad output, frame or spectral processing, the rest of the RX chain,
+interrupts, timing or on-radio behavior.
+
 ## Two-tier real-time RX audio pipeline (`audio-rx.tsv`)
 
 DSP `02-05` splits receive signal processing across two execution tiers bridged by `dsp_audio_frame_ready` (`0x11825c9c`), with TX/RX mode switching polled directly from GPIO0/1 bit 28 (active-low TX line) in `dsp_tx_rx_switch_check` (`0x11803a80` → `dsp_tx_active_flag` `0x11825c86`):

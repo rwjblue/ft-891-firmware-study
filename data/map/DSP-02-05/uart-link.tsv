@@ -36,7 +36,7 @@ address	size	kind	name	evidence	source	note
 0x11832090	2	ram	dsp_reg_cw_pitch	cpu	tools/check_dsp_execution.py	Slot 0x42. On tested misses, CW zero-beat reads the halfword twice and caches ten times the code as binary32. A hit for 50 leaves a supplied target of 600 unchanged.
 0x11832092	2	ram	dsp_reg_fm_narrow	cpu	tools/check_dsp_execution.py	Opcode 0x43 register: FM init reads both bytes. Changing 0 to 0x0100 changes the scale at 0x11835e2c from binary32 2.4 to 4.8.
 0x11832094	2	ram	dsp_reg_ctcss_tone	cpu	tools/check_dsp_execution.py	Opcode 0x44 tone halfword. The tap checks its cache even for zero. FM AF rereads this after two common sections (tested 0 and 3). Detector reads the cache and gate instead.
-0x11832096	2	ram	dsp_reg_dnr_level	stock-binary	docs/dsp.md	Opcode 0x45 register: DNR level (0..15).
+0x11832096	2	ram	dsp_reg_dnr_level	stock-binary	docs/dsp.md	Raw opcode 0x45 slot; MAIN sends 0 (off) or 1..15. The AF chain's dsp_dnr_update consumes it separately from the UART parser.
 0x11832098	2	ram	dsp_reg_auto_notch	stock-binary	docs/dsp.md	Opcode 0x46 register: Auto Notch (DNF) enable.
 0x1183209a	2	ram	dsp_reg_dvs_cmd	cpu	tools/check_dsp_execution.py	Slot 0x47. UART accepts low byte then high byte and ACKs before DVS parsing. Header rejection clears this word and the command cache.
 0x118320a0	2	ram	dsp_reg_contour_freq	cpu	tools/check_dsp_execution.py	Slot 0x4a: Contour compares the low 12 bits. A changed nonzero code stores ten times the code as a float and opens the gate.
