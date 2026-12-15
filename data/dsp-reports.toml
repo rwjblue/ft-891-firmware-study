@@ -38,6 +38,12 @@ route = "check"
 bytes = 186162
 counts = { syntheticBlocks = 0, stockBlocks = 31 }
 
+[rx-if-cascade]
+group = "rx"
+route = "check"
+bytes = 771028
+counts = { blocks = 22, sections = 350, cosineSteps = 2112 }
+
 [tx-cw]
 group = "tx"
 route = "check"

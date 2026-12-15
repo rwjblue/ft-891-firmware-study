@@ -8,6 +8,7 @@ import { checkRtsCosineFolds } from "./rts-cosine.ts";
 import { checkRtsRounding } from "./rts-rounding.ts";
 import { checkRxFrames } from "./rx-frame.ts";
 import { checkRxHighCut } from "./rx-high-cut.ts";
+import { checkRxIfCascade } from "./rx-if-cascade.ts";
 import { checkTxAm } from "./tx-am.ts";
 import { checkTxCompression } from "./tx-compression.ts";
 import { checkTxCw } from "./tx-cw.ts";
@@ -22,6 +23,7 @@ export const registrations: CheckerRegistrations = [
   ["rx-fm-phase", checkRxFm],
   ["rx-frames", checkRxFrames],
   ["rx-high-cut", checkRxHighCut],
+  ["rx-if-cascade", checkRxIfCascade],
   ["tx-am", checkTxAm],
   ["tx-compression", checkTxCompression],
   ["tx-cw", checkTxCw],

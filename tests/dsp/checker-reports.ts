@@ -5,6 +5,7 @@ import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { roundingTrials } from "../../tools/dsp/rts-rounding.ts";
 import { frameWindows } from "../../tools/dsp/rx-frame.ts";
+import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
@@ -34,6 +35,8 @@ export const reports: readonly CheckerReport[] = [
     return [...windows, ...windows]; // Both slot 0x52 values produce the same frame windows.
   })) },
   { source: "rx-high-cut", bytes: 186162, counts: { syntheticBlocks: 31, stockBlocks: 0 }, data: syntheticRxHighCutReport() },
+  { source: "rx-if-cascade", bytes: 771028, counts: { blocks: 22, sections: 350, cosineSteps: 2112 },
+    data: Buffer.concat(Array.from(rxIfCascadeBlocks(), row => row.data)) },
   { source: "rx-fm-phase", bytes: 28468, counts: {}, data: Buffer.concat([...fmTrials()]) },
 ];
 
