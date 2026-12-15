@@ -189,7 +189,6 @@ TX_AM_REPORT = dsp_transport.ExpectedReport(
 )
 TX_COMPRESSION_REPORT = dsp_transport.ExpectedReport("tx-compression", 66628, {})
 NCO_MATH_REPORT = dsp_transport.ExpectedReport("nco-math", 30708, {})
-TX_CW_REPORT = dsp_transport.ExpectedReport("tx-cw", 138276, {})
 TX_FM_REPORT = dsp_transport.ExpectedReport("tx-fm", 48296, {})
 TX_FM_SUBTONE_REPORT = dsp_transport.ExpectedReport(
     "tx-fm-subtone", 136565, {"syntheticBlocks": 0, "stockBlocks": 62}
@@ -348,7 +347,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
             (
                 False,
                 [
-                    (10, 974583, 620),
+                    (11, 976743, 677),
                     (6, 866926, 448),
                     (1, 1009410, 87),
                     (2, 804192, 175),
@@ -358,7 +357,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
             (
                 True,
                 [
-                    (10, 921474, 579),
+                    (11, 923634, 636),
                     (7, 1003491, 538),
                     (1, 1009410, 87),
                     (2, 804192, 175),
@@ -417,7 +416,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     [
                         first_batch,
                         (5, 1033858, 366),
-                        (10, 974583, 620),
+                        (11, 976743, 677),
                         (7, 878486, 507),
                         (2, 727404, 145),
                         (2, 1034092, 146),
@@ -580,6 +579,12 @@ class DspReportCatalogTests(unittest.TestCase):
         # Read the public synthetic fixture before setUp replaces subprocess.run.
         fixture = probe.ROOT / "tests/dsp/checker-reports.ts"
         rows = json.loads(subprocess.check_output(["node", fixture], timeout=10))
+        cls.full_tx_fixture_data = {
+            row["source"]: row["data"]
+            for row in json.loads(
+                subprocess.check_output(["node", fixture, "--full-tx"], timeout=10)
+            )
+        }
         sources = {
             report.source
             for report in (
@@ -596,8 +601,6 @@ class DspReportCatalogTests(unittest.TestCase):
                 RTS_ROUNDING_REPORT,
                 TX_COMPRESSION_REPORT,
                 NCO_MATH_REPORT,
-                TX_AM_REPORT,
-                TX_CW_REPORT,
                 TX_FM_REPORT,
                 TX_FM_SUBTONE_REPORT,
                 TX_SSB_REPORT,
@@ -639,8 +642,6 @@ class DspReportCatalogTests(unittest.TestCase):
         cls.memory_fixture = fixtures[MEMORY_HELPERS_REPORT.source]
         cls.compression_fixture = fixtures[TX_COMPRESSION_REPORT.source]
         cls.nco_fixture = fixtures[NCO_MATH_REPORT.source]
-        cls.tx_am_fixture = fixtures[TX_AM_REPORT.source]
-        cls.tx_cw_fixture = fixtures[TX_CW_REPORT.source]
         cls.tx_fm_fixture = fixtures[TX_FM_REPORT.source]
         cls.tx_fm_subtone_fixture = fixtures[TX_FM_SUBTONE_REPORT.source]
         cls.tx_ssb_fixture = fixtures[TX_SSB_REPORT.source]
@@ -2310,14 +2311,25 @@ class DspReportCatalogTests(unittest.TestCase):
         self.read_decoded.return_value = image
         self.coefficient_tables.side_effect = None
         self.coefficient_tables.return_value = tables
+
+        def write_fixture(path, data):
+            # A fixture must not replace another mock producer's output.
+            with path.open("xb") as output:
+                output.write(data)
+
         with patch.object(probe, "load_report_catalog", return_value=rows) as catalog:
             probe.check(Path(__file__), groups="io", check_ts_shadow=True)
             self.tx_fm_subtone_tables.assert_not_called()
             self.ts.assert_not_called()
-            self.extra = {
-                "tx-am": lambda path: path.write_bytes(self.tx_am_fixture),
-                "tx-cw": lambda path: path.write_bytes(self.tx_cw_fixture),
-            }
+            sources = (row.expected.source for row in rows if row.route == "check")
+            for source in sources:
+                if source in self.full_tx_fixture_data:
+                    data = base64.b64decode(
+                        self.full_tx_fixture_data[source], validate=True
+                    )
+                    self.extra[source] = lambda path, data=data: write_fixture(
+                        path, data
+                    )
 
             reads = []
             path_open = Path.open
@@ -2403,7 +2415,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     self.assertEqual(
                         [[name for name, _ in batch] for batch in batches],
                         [
-                            [report.source.encode() for report in expected[:10]],
+                            [report.source.encode() for report in expected[:11]],
                             second_batch,
                             [b"voice"],
                             TX_AUDIO_BATCH,

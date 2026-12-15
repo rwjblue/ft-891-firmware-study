@@ -1799,6 +1799,24 @@ Checks cover links, operands, returns, the stack pointer, guards and
 ordered memory accesses. This does not establish uninterrupted pipeline
 timing, later APF setup, sample processing or hardware behavior.
 
+### Executing RTS unsigned division
+
+The `tx` shard calls `c6xabi_divu` (`0x11816940`) directly on DSP `02-05`
+[stock](../data/stock-2022-12.toml) (`cpu`), separately from the
+[ePWM time-base calls](#executing-epwm1-time-base-setup). The routine takes
+an unsigned 32-bit dividend in A4 and a nonzero divisor in B4, and returns
+the truncated quotient in A4. The probe runs 30 ordered operand pairs under
+each of two scratch seeds, including a zero dividend, high-bit and maximum
+operands, and neighbors of exact quotient boundaries.
+
+The direct calls cover the return delay window and must branch to the
+sentinel with B3, B15 and the callee-saved registers intact. The probe observes
+no data-access events or memory writes. The [TypeScript checker](../tools/dsp/rts-divu.ts)
+checks all 60 records in the 2,160-byte report against exact unsigned integer
+division, the ordered inputs and the recorded return and access guards.
+This checks only the sampled nonzero divisors, not division by zero or
+on-radio timing.
+
 ### Executing RTS tangent
 
 **`0x118141e0` is a shared return tail on the tested paths, not a delay

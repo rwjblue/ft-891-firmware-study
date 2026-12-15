@@ -382,6 +382,8 @@ public class C674xProbe extends GhidraScript {
             var epwmTimebase = new ByteArrayOutputStream();
             executeEpwmTimebase(epwmTimebase);
             Files.write(Path.of(args[32]), epwmTimebase.toByteArray());
+            Files.write(Path.of(args[32]).resolveSibling("rts-divu"), rtsDivu(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var txVoice = new ByteArrayOutputStream();
             executeTxVoice(restore, txVoice);
             Files.write(Path.of(args[34]), txVoice.toByteArray());
@@ -2552,6 +2554,55 @@ public class C674xProbe extends GhidraScript {
                 }
                 timebaseCaller(startup, helpers, seed, control, result);
             }
+        }
+    }
+
+    private byte[] rtsDivu() throws Exception {
+        // Match the time-base divider's half-open span, including the return delay window.
+        var divider = compileLeaf(DIVU, 0x118169e8);
+        var result = new ByteArrayOutputStream();
+        int max = 0xffffffff, high = 0x80000000;
+        int[][] anchors = {{0, 1}, {0, max}, {37, 5}, {5, 37}, {max, 1}, {max, 3}, {max, max}, {max, high},
+            {high, high + 1}, {high + 1, 3}, {high, 1}, {max - 1, max}};
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (var pair : anchors) divuTrial(divider, seed, pair[0], pair[1], result);
+            for (int k : new int[]{2, 7, 15, 16, 30}) {
+                int power = 1 << k;
+                for (int delta : new int[]{-1, 0, 1}) divuTrial(divider, seed, power + delta, power, result);
+            }
+            int divisor = 65537, boundary = (int)(32768L * divisor);
+            for (int delta : new int[]{-1, 0, 1}) divuTrial(divider, seed, boundary + delta, divisor, result);
+        }
+        return result.toByteArray();
+    }
+
+    private void divuTrial(C6000PipelineCompiler.Result divider, int seed, int dividend, int divisor,
+            ByteArrayOutputStream result) throws Exception {
+        if (divisor == 0) throw new IllegalArgumentException("Zero RTS divu divisor");
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        var b4 = currentProgram.getRegister("B4").getAddress();
+        var pc = currentProgram.getLanguage().getProgramCounter().getAddress();
+        var link = currentProgram.getRegister("B3").getAddress();
+        var sp = currentProgram.getRegister("B15").getAddress();
+        var saved = List.of("A10", "A11", "A12", "A13", "A14", "A15", "B10", "B11", "B12", "B13", "B14")
+            .stream().map(name -> currentProgram.getRegister(name).getAddress()).toList();
+        int[] before = saved.stream().mapToInt(state::inspectInt).toArray();
+        state.setInt(a4, dividend);
+        state.setInt(b4, divisor);
+        int entryA4 = state.inspectInt(a4), entryB4 = state.inspectInt(b4);
+        var cpu = new InputCpu(state);
+        runRoutine(divider, state, cpu, 0);
+        if (cpu.events.size() != 0 || !writes.isEmpty()) {
+            throw new IllegalStateException("Unexpected RTS divu data access");
+        }
+        if (!Arrays.equals(before, saved.stream().mapToInt(state::inspectInt).toArray())) {
+            throw new IllegalStateException("Clobbered RTS divu callee-saved register");
+        }
+        for (int word : new int[]{seed, entryA4, entryB4, state.inspectInt(a4), state.inspectInt(pc),
+                state.inspectInt(link), state.inspectInt(sp), cpu.events.size(), (int)writes.getNumAddresses()}) {
+            for (int i = 0; i < 4; i++) result.write(word >>> (8 * i));
         }
     }
 
