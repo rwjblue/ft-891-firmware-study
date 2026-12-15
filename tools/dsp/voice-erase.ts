@@ -1,4 +1,5 @@
 // DSP 02-05 synthetic DVS erase trace: supplied poll results, not NOR behavior.
+import { checkVoiceReport } from "./voice-reports.ts";
 import { words } from "./words.ts";
 
 const STORE = 0x80000000, STATE = 0x11833300, COMMAND = 0x1183209a;
@@ -110,20 +111,5 @@ export function* eraseTrials(): Generator<Buffer> {
 }
 
 export function checkErase(bytes: Uint8Array): { records: number } {
-  let offset = 0;
-  let records = 0;
-  for (const seed of [0, 0x5a5a5a5a]) {
-    let record = 0;
-    for (const expected of eraseTrials()) {
-      const end = offset + expected.length;
-      if (!expected.equals(bytes.subarray(offset, end))) {
-        throw new Error(`unexpected DVS erase record ${record} (seed=0x${seed.toString(16)})`);
-      }
-      offset = end;
-      record++;
-    }
-    records += record;
-  }
-  if (offset !== bytes.length) throw new Error("extra DVS erase records");
-  return { records };
+  return checkVoiceReport(bytes, "DVS erase", eraseTrials);
 }

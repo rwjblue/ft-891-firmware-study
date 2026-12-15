@@ -68,6 +68,7 @@ from tools.dsp_wave_model import check_waves, cosine_table
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
 REPORT_CATALOG = ROOT / "data" / "dsp-reports.toml"
+UART_WRITE_MASK_BYTES = 128
 MODE_RECORD = struct.Struct("<12H")
 MODE_BYTES = 2 * 90 * MODE_RECORD.size
 RX_RECORD = struct.Struct("<i3H")
@@ -95,7 +96,7 @@ def model_mask(work):
 
 def compare_masks(actual, model):
     for mask in (actual, model):
-        if len(mask) != 128 or not set(mask) <= {0, 1}:
+        if len(mask) != UART_WRITE_MASK_BYTES or not set(mask) <= {0, 1}:
             raise ValueError("expected 128 binary write enables")
     differences = sum(a != b for a, b in zip(actual, model, strict=True))
     if differences:
@@ -475,9 +476,6 @@ PROBE_GROUPS = ("core", "rx", "io", "tx")
 
 GROUP_OUTPUTS = {
     "core": (
-        "result",
-        "commands",
-        "interrupts",
         "rts-cosine",
         "meters",
         "spi",
@@ -520,9 +518,6 @@ GROUP_OUTPUTS = {
         "baseband",
         "tx-input",
         "audio-out",
-        "recordings",
-        "playback",
-        "tx-voice",
         "gain-math",
     ),
 }
@@ -567,6 +562,9 @@ def load_report_catalog():
                 row[key] for key in ("group", "route", "bytes", "counts")
             )
             reference = CINIT_REPORT_TABLES.get(source)
+            prefix_size = reference.size if reference else 0
+            if source == "commands":
+                prefix_size = UART_WRITE_MASK_BYTES
             if (
                 group not in PROBE_GROUPS
                 or route not in ("check", "shadow")
@@ -574,7 +572,7 @@ def load_report_catalog():
                 or (route == "shadow" and legacy.get(source) != group)
                 or (reference is not None and group != reference.group)
                 or type(size) is not int
-                or not (reference.size if reference else 0) < size <= 1024 * 1024
+                or not prefix_size < size <= 1024 * 1024
                 or not isinstance(counts, dict)
                 or any(
                     not re.fullmatch(r"[a-z][a-zA-Z0-9]*", key)
@@ -945,9 +943,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         all_outputs = {
             path.name: path
             for path in (
-                result,
-                commands,
-                interrupts,
                 rts_cosine,
                 rx_demod_setup,
                 rx_am,
@@ -975,12 +970,9 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 rx_if_stages,
                 rx_if_cw_data,
                 rx_resets,
-                recordings,
-                playback,
                 notches,
                 nb_setup,
                 agc,
-                tx_voice,
                 gain_math,
                 apf,
                 apf_linked,
@@ -1003,24 +995,9 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
 
         selected = set(selected_groups)
         tables = coefficient_tables(decoded)
-        enabled = None
         reports = {}
 
         if "core" in selected:
-            data = result.read_bytes()
-            # 128 enables, two ring records, eight key records, mode trials, RX and TX.
-            rings_end = 128 + 2 * 81
-            edges_end = rings_end + 8 * 12
-            check_rings(data[128:rings_end])
-            check_edges(data[rings_end:edges_end])
-            modes_end = edges_end + MODE_BYTES
-            check_modes(data[edges_end:modes_end])
-            rx_end = modes_end + RX_BYTES
-            check_receive(data[modes_end:rx_end])
-            check_replies(data[rx_end:])
-            enabled = compare_masks(data[:128], model_mask(workspace))
-            check_commands(commands.read_bytes(), data[:128])
-            check_interrupts(interrupts.read_bytes())
             check_rts_cosine(rts_cosine.read_bytes(), tables)
             check_meters(meters.read_bytes())
             check_spi(spi.read_bytes(), full=full_spi)
@@ -1063,13 +1040,10 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_baseband(baseband.read_bytes(), tables)
             check_tx_inputs(tx_input.read_bytes(), cosine_table(decoded))
             check_audio_out(audio_out.read_bytes())
-            check_recordings(recordings.read_bytes())
-            check_tx_voice(tx_voice.read_bytes())
             gain_data = gain_math.read_bytes()
             check_gain_math(gain_data)
             if check_ts_shadow:
                 reports[gain_math.name] = gain_data
-            check_playback(playback.read_bytes())
 
         for report in catalog:
             if report.route != "check":
@@ -1077,7 +1051,10 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             source, framed_size, _ = report.expected
             reference = CINIT_REPORT_TABLES.get(source)
             if reference is None:
-                reports[source] = read_catalog_report(work / source, framed_size)
+                file_size = framed_size
+                if source == "commands":
+                    file_size -= UART_WRITE_MASK_BYTES
+                reports[source] = read_catalog_report(work / source, file_size)
                 continue
             table = require_cinit_table(
                 tables, source, reference.address, reference.size
@@ -1091,6 +1068,37 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             elif source == "tx-eq":
                 check_tx_eq(raw, tables)
             reports[source] = table + raw
+
+        enabled = None
+        write_mask = None
+        if "result" in reports:
+            data = reports["result"]
+            # Write enables, two ring records, eight key records, mode trials, RX and TX.
+            write_mask = data[:UART_WRITE_MASK_BYTES]
+            rings_end = UART_WRITE_MASK_BYTES + 2 * 81
+            edges_end = rings_end + 8 * 12
+            check_rings(data[UART_WRITE_MASK_BYTES:rings_end])
+            check_edges(data[rings_end:edges_end])
+            modes_end = edges_end + MODE_BYTES
+            check_modes(data[edges_end:modes_end])
+            rx_end = modes_end + RX_BYTES
+            check_receive(data[modes_end:rx_end])
+            check_replies(data[rx_end:])
+            enabled = compare_masks(write_mask, model_mask(workspace))
+        if "commands" in reports:
+            if write_mask is None:
+                raise RuntimeError("UART0 write-enable mask unavailable")
+            raw = reports["commands"]
+            check_commands(raw, write_mask)
+            reports["commands"] = write_mask + raw
+        if "interrupts" in reports:
+            check_interrupts(reports["interrupts"])
+        if "recordings" in reports:
+            check_recordings(reports["recordings"])
+        if "playback" in reports:
+            check_playback(reports["playback"])
+        if "tx-voice" in reports:
+            check_tx_voice(reports["tx-voice"])
         if "erases" in reports:
             check_erase(reports["erases"])
         if "timers" in reports:

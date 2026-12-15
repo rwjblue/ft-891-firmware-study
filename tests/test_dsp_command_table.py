@@ -67,8 +67,14 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 43)
+        self.assertEqual(len(seen), 37)
         for source in (
+            "result",
+            "commands",
+            "interrupts",
+            "recordings",
+            "playback",
+            "tx-voice",
             "ramps",
             "tx-processor",
             "tx-eq",

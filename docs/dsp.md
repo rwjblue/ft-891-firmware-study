@@ -804,6 +804,18 @@ match [the responder's acceptance decisions](../tests/ghidra/dsp_write_model.c):
 The UART receiver, peripheral timing, interrupts and audio path did not run.
 Only the aggregate comparison leaves the temporary project.
 
+The `core` shard requires both Python and restricted TypeScript checks for
+[`result`](../tools/dsp/core-result.ts), [`commands`](../tools/dsp/uart-commands.ts)
+and [`interrupts`](../tools/dsp/uart-interrupts.ts). The runner reads each
+file once, with raw lengths derived from the [catalog](../data/dsp-reports.toml).
+The 43,234-byte `result` starts with a 128-byte write-enable mask, which Python
+compares slot for slot with the public C model. The runner prefixes that
+same mask to the unmodified 455,268-byte `commands` file in memory. Both
+TypeScript checks require the public C model's mask fingerprint and 53
+model enables for stock qualification; the alternating test mask cannot
+satisfy it. The 49,238-byte `interrupts` file needs no prefix and is
+checked through all 532 records.
+
 ### Executing the UART0 ring initializer
 
 The [same probe](#executing-the-command-table-initializer) runs DSP 02-05
@@ -4069,6 +4081,15 @@ marker. Zero rejects the header. With 12 the marker is beyond the last
 call and no completion is posted. Those ten windows add 120 calls and
 232 output samples, bringing the total to **712 calls and 1,576 samples**.
 Neither the preceding AF processing nor the later filtering runs here.
+
+The `tx` shard requires the [Python model](../tools/dsp_voice_model.py)
+and restricted TypeScript checkers to validate the same bounded reads of
+[`recordings`](../tools/dsp/voice-recording.ts) (1,360 records, 392,256
+bytes), [`playback`](../tools/dsp/voice-playback.ts) (602 records including
+the ten AF windows, 128,066 bytes), and [`tx-voice`](../tools/dsp/tx-voice.ts)
+(66 records, 39,716 bytes). These are report checks, independent of optional
+gain-math shadowing. They do not extend the probe schedules or test a NOR
+device or radio.
 
 ### Executing CW key transitions
 
