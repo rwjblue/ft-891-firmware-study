@@ -194,3 +194,10 @@ route = "check"
 # 108-byte numerator, 72-byte denominator, then ten blocks.
 bytes = 311982
 counts = { syntheticBlocks = 0, stockBlocks = 10 }
+
+[tx-fm-subtone]
+group = "tx"
+route = "check"
+# Four .cinit payloads (40 bytes), 200 lookup bytes, then 62 blocks.
+bytes = 136565
+counts = { syntheticBlocks = 0, stockBlocks = 62 }

@@ -54,7 +54,6 @@ from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_transport import ExpectedReport, check_reports
 from tools.dsp_tx_eq_model import check_tx_eq
-from tools.dsp_tx_fm_subtone_model import check_tx_fm_subtone
 from tools.dsp_tx_input_model import check_tx_inputs
 from tools.dsp_tx_processor_model import check_tx_processor
 from tools.dsp_voice_model import (
@@ -532,7 +531,6 @@ GROUP_OUTPUTS = {
         "tx-voice",
         "tx-processor",
         "tx-eq",
-        "tx-fm-subtone",
         "gain-math",
     ),
 }
@@ -621,6 +619,27 @@ def check_tx_ssb_coefficients(report, tables):
         0x11832AA8
     ):
         raise ValueError("TX SSB coefficients do not match decoded tables")
+
+
+def check_tx_fm_subtone_tables(report, decoded, tables):
+    """Check the prefix against the decoded .cinit records and verified image."""
+    coefficients = bytearray()
+    for address, size in (
+        (0x118331C8, 12),
+        (0x118331D8, 8),
+        (0x118331E8, 12),
+        (0x118331F8, 8),
+    ):
+        payload = tables.get(address, b"")
+        if len(payload) != size:
+            raise ValueError("missing or malformed TX FM pre-emphasis coefficients")
+        coefficients.extend(payload)
+    start = 0x1181E894 - 0x11800000
+    lookup = decoded[start : start + 200]
+    if len(lookup) != 200:
+        raise ValueError("short TX FM subtone table")
+    if report[:40] != coefficients or report[40:240] != lookup:
+        raise ValueError("TX FM subtone tables do not match the decoded image")
 
 
 def parse_jobs(raw):
@@ -745,7 +764,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         tx_voice = work / "tx-voice"
         tx_processor = work / "tx-processor"
         tx_eq = work / "tx-eq"
-        tx_fm_subtone = work / "tx-fm-subtone"
         gain_math = work / "gain-math"
         # The catalog validates this report; Java still writes it via args[38].
         tx_compression = work / "tx-compression"
@@ -929,7 +947,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 tx_voice,
                 tx_processor,
                 tx_eq,
-                tx_fm_subtone,
                 gain_math,
                 apf,
                 apf_linked,
@@ -1023,7 +1040,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_tx_voice(tx_voice.read_bytes())
             check_tx_processor(tx_processor.read_bytes(), tables)
             check_tx_eq(tx_eq.read_bytes(), tables)
-            check_tx_fm_subtone(tx_fm_subtone.read_bytes(), decoded, tables)
             gain_data = gain_math.read_bytes()
             check_gain_math(gain_data)
             if check_ts_shadow:
@@ -1036,6 +1052,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 reports[source] = read_catalog_report(work / source, size)
         if "tx-ssb" in reports:
             check_tx_ssb_coefficients(reports["tx-ssb"], tables)
+        if "tx-fm-subtone" in reports:
+            check_tx_fm_subtone_tables(reports["tx-fm-subtone"], decoded, tables)
         # Even if the pilot's catalog row is lost, its selected bytes must not
         # disappear silently: the transport requires identical name inventories.
         if catalog or reports:

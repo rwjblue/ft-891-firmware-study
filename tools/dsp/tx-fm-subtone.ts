@@ -121,8 +121,10 @@ function* blocks(tables: Buffer): Generator<Buffer> {
   yield* sequence(tables, seed, 1, 3, [[3, false]], BLOCK + 16);
 }
 
-export function syntheticTxFmSubtoneReport(): Buffer {
-  return Buffer.concat([SYNTHETIC, ...blocks(SYNTHETIC)]);
+export function syntheticTxFmSubtoneReport(flippedPrefixOffset?: number): Buffer {
+  const tables = Buffer.from(SYNTHETIC);
+  if (flippedPrefixOffset !== undefined) tables[flippedPrefixOffset] ^= 1;
+  return Buffer.concat([tables, ...blocks(tables)]);
 }
 
 export function checkTxFmSubtone(bytes: Uint8Array): Record<string, number> {

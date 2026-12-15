@@ -24,6 +24,7 @@ import { checkStream } from "./stream.ts";
 import { checkTxAm } from "./tx-am.ts";
 import { checkTxCompression } from "./tx-compression.ts";
 import { checkTxCw } from "./tx-cw.ts";
+import { checkTxFmSubtone } from "./tx-fm-subtone.ts";
 import { checkTxFm } from "./tx-fm.ts";
 import { checkTxSsb } from "./tx-ssb.ts";
 import { checkUartStartup } from "./uart-startup.ts";
@@ -55,6 +56,7 @@ export const registrations: CheckerRegistrations = [
   ["tx-compression", checkTxCompression],
   ["tx-cw", checkTxCw],
   ["tx-fm", checkTxFm],
+  ["tx-fm-subtone", checkTxFmSubtone],
   ["tx-ssb", checkTxSsb],
   ["uart-startup", checkUartStartup],
 ];

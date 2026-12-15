@@ -67,7 +67,7 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 52)
+        self.assertEqual(len(seen), 51)
         for source in (
             "codec",
             "mcasp",
@@ -89,6 +89,7 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertNotIn("tx-cw", seen)
         self.assertNotIn("tx-am", seen)
         self.assertNotIn("tx-fm", seen)
+        self.assertNotIn("tx-fm-subtone", seen)
         self.assertNotIn("tx-ssb", seen)
         self.assertNotIn("tx-compression", seen)
         self.assertNotIn("nco-math", seen)
@@ -108,15 +109,22 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("nb-setup", probe.GROUP_OUTPUTS["rx"])
         self.assertIn("af-cut-init", probe.GROUP_OUTPUTS["io"])
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
-        self.assertIn("tx-fm-subtone", probe.GROUP_OUTPUTS["tx"])
 
     def test_missing_output_fails_its_group(self):
+        self.catalog.return_value = DEFAULT
+        catalog = probe.load_report_catalog()
+
         def incomplete_group(cmd, **kwargs):
             self.assertEqual(cmd[-2], group)
             work = cmd[cmd.index("C674xProbe.java") + 2].parent
-            for name in probe.GROUP_OUTPUTS[group]:
-                if name != missing:
-                    (work / name).touch()
+            names = set(probe.GROUP_OUTPUTS[group]) | {
+                row.expected.source
+                for row in catalog
+                if row.group == group and row.route == "check"
+            }
+            self.assertIn(missing, names)
+            for name in names - {missing}:
+                (work / name).touch()
 
         with (
             tempfile.TemporaryDirectory() as tmp,
