@@ -166,6 +166,13 @@ route = "check"
 bytes = 17556
 counts = { routes = 10, blocks = 10, sections = 54, bypassed = 4, held = 1, blended = 2 }
 
+[rx-auto-notch-update]
+group = "rx"
+route = "check"
+# Ten 46-byte hits, six 60-byte zero misses and fourteen 29,421-byte nonzero misses.
+bytes = 412714
+counts = { calls = 30, hits = 10, zeroMisses = 6, nonzeroMisses = 14 }
+
 [rx-manual-notch]
 group = "rx"
 route = "check"

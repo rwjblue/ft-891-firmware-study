@@ -183,6 +183,8 @@ public class C674xProbe extends GhidraScript {
             var frameTask = compileFrameTask();
             Files.write(Path.of(args[29]).resolveSibling("rx-af-manual-notch"), rxAfManualNotch(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[29]).resolveSibling("rx-auto-notch-update"), rxAutoNotchUpdate(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             // Compile the tap before demod setup primes the adjacent FM initializer.
             // Otherwise the packet compiler extends its lookahead through that whole routine.
             Files.write(Path.of(args[3]).resolveSibling("rx-fm-af"), rxFmAf(restore),
@@ -7202,6 +7204,65 @@ public class C674xProbe extends GhidraScript {
                     }
                 }
             }
+        }
+    }
+
+    private static final int DNF_UPDATE = 0x11806ccc, DNF_UPDATE_END = 0x11806e44;
+    private static final int DNF_COMMAND = 0x11832098, DNF_COMPARE = DNF + 6;
+    // Work buffer, both banks, adaptation header and delay ring; command and near-data guards.
+    private static final int[][] DNF_UPDATE_WINDOWS = {
+        {0x1181fff8, 0x11825c80}, {0x11832090, 0x118320a8}, {0x11835e68, 0x11835e84}
+    };
+
+    private byte[] rxAutoNotchUpdate() throws Exception {
+        var update = compileLeaf(DNF_UPDATE, DNF_UPDATE_END);
+        var out = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            autoNotchSequence(update, out, seed, 0,
+                0, 1, 1, 0x0101, 0x240c, 0x8000, 0, 0, 0x240c, 0x240c, 0xffff, 0);
+            autoNotchSequence(update, out, seed, 0x1234, 0x1234, 0);
+            autoNotchSequence(update, out, seed, 0x8000, 0x8000);
+        }
+        return out.toByteArray();
+    }
+
+    private void autoNotchSequence(C6000PipelineCompiler.Result update, ByteArrayOutputStream out,
+            int seed, int initialCompare, int... commands) throws Exception {
+        var state = initialState(seed, new AddressSet());
+        for (var window : DNF_UPDATE_WINDOWS) {
+            for (int p = window[0]; p < window[1]; p += 4) {
+                state.setInt(toAddr(p), p ^ seed ^ 0x53535353);
+            }
+        }
+        state.setShort(toAddr(DNF_COMPARE), (short)initialCompare);
+        var sha = MessageDigest.getInstance("SHA-256");
+        for (int i = 0; i < commands.length; i++) {
+            state.setShort(toAddr(DNF_COMMAND), (short)commands[i]);
+            // Inject live state between calls without executing adaptation or a sample path.
+            int stamp = 0xa5a55010 + i;
+            for (int at : new int[]{DNF + 12, DNF + 0xe28, 0x11823c38, 0x11835e74}) {
+                state.setInt(toAddr(at), stamp);
+            }
+            var cpu = new InputCpu(state);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(Arrays.asList(update.code()), library.getSymbols(cpu.getLanguage()));
+            // The complete software-loop schedule exceeds runRoutine's leaf budget.
+            for (int step = 0; !frame.isFinished() && step < 1500000; step++) cpu.step(frame, library);
+            if (!frame.isFinished()) {
+                throw new IllegalStateException("DNF update operation budget exceeded at sequence index " + i +
+                    " (" + cpu.events.size() + " access bytes)");
+            }
+            if (!frame.isBranch() ||
+                state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                state.inspectInt(currentProgram.getRegister("B3").getAddress()) != RETURN ||
+                state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+                throw new IllegalStateException("Unexpected DNF update return");
+            }
+            cpu.events.writeTo(out);
+            for (var window : DNF_UPDATE_WINDOWS) {
+                sha.update(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+            }
+            out.writeBytes(sha.digest());
         }
     }
 

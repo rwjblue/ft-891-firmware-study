@@ -1846,6 +1846,43 @@ for the prepared IF path, not for coefficient generation or a radio's
 notch response. AF and automatic notch, interrupt execution and timing,
 and hardware behavior are outside this check.
 
+### Executing the automatic notch command update
+
+In [DSP 02-05](../data/stock-2022-12.toml), the sole direct call to
+`dsp_auto_notch_update` (`0x11806ccc`) found in the stock image is at
+`0x118072cc` in `dsp_auto_notch_run`. The AF filter chain calls that runner
+at `0x1180928c`. These call sites are static evidence: the [RX stock
+probe](../data/dsp-reports.toml) enters the updater directly and checks
+its leaf return without executing either caller.
+
+- **Hit:** The updater compares the signed halfword in command slot `0x46`
+  with the unsigned cached halfword at `0x11822006`. On equality it reads
+  each halfword once and does not write RAM. A repeated command `1` hits
+  after the preceding miss, even with altered working state.
+- **Zero miss:** It rereads the command and clears only the cached
+  halfword. The tested transition from nonzero to zero leaves the rest of
+  the state alone, and the next zero is a hit.
+- **Nonzero miss:** It rereads and saves the full command halfword, then
+  resets selected state. A change from `0x0001` to `0x0101` takes this path.
+  A supplied `0x8000` matches the cache's raw bits but still misses because
+  the operands have different signedness.
+
+The nonzero path clears three spans per bank, starting at offsets `+0x40c`,
+`+0x90c` and `+0x00c`, of 512, 896 and 1,024 bytes respectively. It clears
+selected header fields and writes the `+0xe14` word to zero in bank 0 and
+binary32 one in bank 1. It also clears the 64-byte adaptation header, the
+frame counter and the adaptation flag, and sets the leakage word to
+`0x3f7ffff8`. The work buffer, delay ring, ring index, step word and gaps
+between the reset spans retain their supplied values.
+
+The [TypeScript checker](../tools/dsp/rx-auto-notch-update.ts) checks all
+ordered memory accesses and the guarded RAM state after 30 calls across
+two seeds: 10 hits, six zero misses and 14 nonzero misses. The probe
+injects live state between calls; it does not execute adaptation,
+filter samples, or run the full DNF block. The result is bounded `cpu`
+evidence for the command update, not hardware behavior or a notch
+response measurement.
+
 ### Executing the RX mode change
 
 The [packet probe](#executing-the-command-table-initializer) executes the
@@ -1885,7 +1922,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      1. **[CW zero-beat FFT](#executing-cw-zero-beat)** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`): CW-L (`2`) and CW-U (`7`) routing is static evidence. The isolated checks follow the pitch cache and busy flag through collection and the signed `0xa2` status write.
      2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The tap checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called. [Separate detector trials](#executing-ctcss-initialization-and-detection) check the FFT calls and status slot `0x23`.
      3. **[AM/FM AF manual notch](#executing-prepared-af-manual-notch-samples)** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): the mode window calls it in AM (`5`) and FM (`6`); the prepared runner checks `dsp_reg_manual_notch` (`0x3b`) and applies eligible banks in place.
-     4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
+     4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, [command update](#executing-the-automatic-notch-command-update) `0x11806ccc`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
      6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
@@ -4505,5 +4542,5 @@ stops before module initialization; it does not model live RAM.
 All genuine module state structs, audio/filter buffers, `.cinit`-initialized filter/RTS tables, and loaded `.const` tables (`0x1181d090`–`0x11833447`) are mapped:
 
 - **`.cinit` initialized tables (`data/map/DSP-02-05/ram-cinit.tsv`, 123 rows):** Exact compiler-generated addresses and byte sizes unpacked at boot from `dsp_boot_sec5` (`0x11817400`–`0x1181aa08`), covering the 7 APF lookup tables (`0x1182b110`–`0x1182c4bb`), `c6xabi_errno` (`0x1182cfdc`), all 38 RX IF center-frequency/bandwidth/prototype/AM/FM biquad tables (`0x1182cfe0`–`0x1182db8b`), CTCSS/NB/RX-IF-post/AF-FIR/7-mode TX passband/CW TX raised-cosine and linear ramp/AF-chain/FM-demod/FM-AF/shared 81-float EQ-Contour dB (`0x118327d0`)/Scope/SSB-TX post-mix/AM-TX/TX-proc gain (`0x11832ba8`)/CW-zerobeat/DNR/SSB-demod/FM-TX pre-emphasis/shared-AF biquad tables, and TI C6000 RTS math polynomial and `dsp_exit` hook pointers (`0x11833388`–`0x11833447`).
-- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 94 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
+- **Uninitialized `.far`/`.bss` buffers & module state (`data/map/DSP-02-05/ram-buffers.tsv`, 95 rows):** Grounded in `dsp_memset` sizes and module init routines (`0x11820000`–`0x1183342f`), covering Auto Notch (DNF) work/bank0/bank1/2048-float delay ring, TX/RX switch & audio sync state, EDMA RX/TX ping-pong & IF/AF staging buffers, shared 2048-float FFT buffer (`0x118288a0`), 512-float AF delay ring (`0x1182a8a0`), APF/RX-IF/CTCSS/DNR/NB/AF-FIR/TX-baseband/IF & AF Manual Notch/FM-demod/Scope/TX-proc/TX-EQ/CW-zerobeat/LCUT/HCUT/SSB-demod/FM-pre-emphasis/Contour/DVS-command-and-flash-I/O/SPI1-sample-ring/AM-demod/SSB-TX/FM-CTCSS/AM-DC-blocker state blocks.
 - **Loaded `.const` tables (`data/map/DSP-02-05/const-tables.tsv`, 15 rows):** Covers all remaining referenced flash constants inside `dsp_boot_sec2..4`: [FFT twiddles](#executing-the-fft-helpers) (`0x1181d090`/`0x1181e090`), [TX CTCSS values](#executing-tx-fm-pre-emphasis-and-ctcss) (`0x1181e894`), the four-byte prefix and [RX CTCSS bin table](#executing-ctcss-initialization-and-detection) (`0x1181e95c`/`0x1181e960`), DNR smoothing table (`0x1181e9c8`), DVS NOR flash channel addresses & defaults (`0x1181ea58`/`0x1181ea78`), EDMA RX/TX templates (`0x1181ea98`/`0x1181eab8`), audio codec SPI init table (`0x1181eb04`), `c6xabi_pow10f`/`c6xabi_expf` polynomial constants (`0x1181eb98`/`0x1181ebbc`), and the TX/RX DVS switch tables (`0x1181ec0c`/`0x1181ec20`).
