@@ -2722,7 +2722,7 @@ Constants, products and sums round to binary32. A closed gate skips both
 stores and the oscillator. Neither filter history resets on selector
 changes; each section's second history store follows its return.
 
-The [probe](../tests/ghidra/C674xProbe.java) and [Python model](../tools/dsp_tx_fm_subtone_model.py)
+The [probe](../tests/ghidra/C674xProbe.java) and [TypeScript checker](../tools/dsp/tx-fm-subtone.ts)
 check ordered accesses, links, results and guarded memory across 62 blocks,
 124 biquad calls and 224 cosine steps with fast cosine. The trials include
 silence, signed samples, clear and seeded histories, a held quarter-turn
@@ -2732,14 +2732,25 @@ oscillator and register restore share the same state; return bridges
 resume the caller only after the corresponding stock return. No math
 result is supplied.
 
-The private `tx-fm-subtone` report starts with the four `.cinit` payloads
-in address order and the 50 lookup words. Python checks these against the
-verified image. The [standalone Node checker](../tools/dsp/tx-fm-subtone.ts)
-verifies their combined SHA-256 or recognizes a separate [synthetic test](../tests/dsp/tx-fm-subtone.test.ts)
-with feedback, a unit delay and a ramp. It is not registered in the
-restricted transport. Neither check runs the continuous baseband path or
-[FM modulator](#executing-the-fm-transmit-modulator) `0x118120cc`, or
-establishes physical tone frequencies, sample rate or radio behavior.
+The [stock TX catalog](../data/dsp-reports.toml) requires `tx-fm-subtone`
+beside the gain-math output (`args[37]`), with no new probe argument. It
+expects 136,565 bytes and 62 stock blocks, with zero synthetic blocks.
+The [runner](../tools/check_dsp_execution.py) reads the report once. Before
+restricted TypeScript dispatch it matches the four `.cinit` payloads (12,
+8, 12 and 8 bytes in address order) against independently decoded records,
+and the 200 lookup bytes against the verified image. TypeScript checks the
+combined prefix SHA-256 and predicts the full sample trace from those same
+report bytes. Its exact synthetic prefix, with feedback, a unit delay and
+a ramp, is counted separately and cannot satisfy the stock catalog.
+
+The [offline controls](../tests/dsp/tx-fm-subtone.test.ts) pin the raw report
+and its length-framed prefix and blocks. They reproduce and reject all 21
+historical damaged payloads, including six traces regenerated with changed
+tables. Separate [runner tests](../tests/test_dsp_report_catalog.py) use a
+valid report to check rejection of missing, truncated and wrong external
+tables or lookup bytes. These checks do not run the continuous baseband
+path or [FM modulator](#executing-the-fm-transmit-modulator) `0x118120cc`,
+or establish physical tone frequencies, sample rate or radio behavior.
 
 ### Executing TX speech processor setup and dispatch
 

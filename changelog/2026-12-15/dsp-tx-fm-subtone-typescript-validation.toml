@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Validate all 62 DSP TX FM subtone blocks in restricted TypeScript and retire the duplicate Python predictor while keeping the independent coefficient and image lookup checks."
