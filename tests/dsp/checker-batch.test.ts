@@ -80,7 +80,7 @@ for (const report of reports) {
 }
 
 test("the DSP checker returns only selected reports in request order", async () => {
-  const selected = [rxFm, fixture("nb-samples"), gain];
+  const selected = [rxFm, fixture("nb-samples"), fixture("tx-cw"), gain];
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 

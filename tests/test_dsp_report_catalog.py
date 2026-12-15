@@ -42,6 +42,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
 class DspReportCatalogTests(unittest.TestCase):
     def setUp(self):
         self.temp = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.stock_catalog = probe.REPORT_CATALOG
         self.catalog = self.temp / "catalog.toml"
         self.write_catalog(SHADOW_ROW)
         self.gain = b"".join(gain_trials())
@@ -205,6 +206,22 @@ class DspReportCatalogTests(unittest.TestCase):
                 ):
                     probe.check(Path(__file__), groups="tx")
         self.run_probe.assert_not_called()
+
+    def test_missing_stock_catalog_report_fails_its_group(self):
+        self.catalog.write_bytes(self.stock_catalog.read_bytes())
+        reports = probe.load_report_catalog()
+        for group in probe.PROBE_GROUPS:
+            sources = {
+                report.expected.source
+                for report in reports
+                if report.group == group and report.route == "check"
+            }
+            for missing in sorted(sources):
+                with self.subTest(group=group, missing=missing):
+                    self.extra = dict.fromkeys(sources - {missing}, Path.touch)
+                    with self.assertRaisesRegex(RuntimeError, "missing report"):
+                        probe.check(Path(__file__), groups=group)
+        self.ts.assert_not_called()
 
     def test_report_inventory_and_size_fail_before_dispatch(self):
         self.write_catalog(SHADOW_ROW + FUTURE_ROW)

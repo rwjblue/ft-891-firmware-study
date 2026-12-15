@@ -1938,10 +1938,10 @@ is 2⁻²¹, not the zero predicted by eight exact revolutions.
 
 **Scope.** The [probe](../tests/ghidra/C674xProbe.java) runs 24 blocks
 under two register seeds, including separate cache hits with rejected
-steps and nonzero phase. The [model](../tools/dsp_tx_cw_model.py) checks
+steps and nonzero phase. The stock `tx-cw` report is checked by the
+[TypeScript checker](../tools/dsp/tx-cw.ts) in the TX probe group. It checks
 ordered accesses, links and guarded memory for 18 initializations, 768
-steps and 576 fast cosine calls. The [Node checker](../tools/dsp/tx-cw.ts)
-models the same complete report. The stock runner still uses Python.
+steps and 576 fast cosine calls.
 
 The compiler cannot resolve the nested return in one schedule. A temporary
 B3 return reconnects the loop only after the stock step, including fast
