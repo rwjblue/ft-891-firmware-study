@@ -43,3 +43,10 @@ group = "tx"
 route = "check"
 bytes = 138276
 counts = {}
+
+[tx-am]
+group = "tx"
+route = "check"
+# 60-byte numerator and 40-byte denominator, then four 15431-byte blocks.
+bytes = 61824
+counts = { syntheticBlocks = 0, stockBlocks = 4 }

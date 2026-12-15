@@ -13,7 +13,7 @@ const LINKS = [0x11814a58, 0x11814a74, 0x11814a94, 0x11814ab8, 0x11814ae0];
 const f = Math.fround;
 
 // The prefix is the 60-byte numerator record followed by the 40-byte denominator
-// record, without alignment padding. The only offline fixture is five unit delays.
+// record, without alignment padding. The only accepted synthetic prefix is five unit delays.
 const STOCK_SHA256 = "e5e1c8976fa0e0ea23a6eaf7cba0d7c1b825506fc7ce427b70a3103bafcba789";
 const UNIT_DELAYS = Buffer.concat([...Array<Buffer>(5).fill(words(0, bits(1), 0)), Buffer.alloc(40)]);
 
@@ -88,8 +88,10 @@ function* txAmBlocks(tables: Buffer): Generator<Buffer> {
   }
 }
 
-export function syntheticTxAmReport(): Buffer {
-  return Buffer.concat([UNIT_DELAYS, ...txAmBlocks(UNIT_DELAYS)]);
+export function syntheticTxAmReport({ firstSectionFeedback = false } = {}): Buffer {
+  const tables = Buffer.from(UNIT_DELAYS);
+  if (firstSectionFeedback) tables.writeFloatLE(0.5, 60);
+  return Buffer.concat([tables, ...txAmBlocks(tables)]);
 }
 
 export function checkTxAm(bytes: Uint8Array): Record<string, number> {

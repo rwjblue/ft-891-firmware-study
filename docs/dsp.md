@@ -2055,7 +2055,7 @@ The [probe](../tests/ghidra/C674xProbe.java) runs silence and changing
 signed samples with clear state, then the same changing samples with
 nonzero DC and filter histories and phase 5/8. A silent follow-on keeps
 all three kinds of state. The last two blocks end at 5/8 + 2⁻¹⁸ and
-5/8 + 2⁻¹⁷ radians, respectively. The [model](../tools/dsp_tx_am_model.py)
+5/8 + 2⁻¹⁷ radians, respectively. The [TypeScript checker](../tools/dsp/tx-am.ts)
 checks ordered accesses, call arguments and results, guards and the
 return to `0x11815c60` across 128 DC steps, 128 cosine steps with fast
 cosine and 20 sections. The save, DC and biquad calls run with the
@@ -2063,15 +2063,18 @@ sample loop. The nested oscillator and fast cosine run on the same state
 in a separate schedule before a return bridge resumes AM. The stock
 register restore also runs separately. No math result is supplied.
 
-The private `tx-am` report starts with the 60-byte numerator record and
-40-byte denominator record, without padding. The Python stock runner
-compares both with the decoded `.cinit` tables and predicts the blocks
-from those tables. The [Node checker](../tools/dsp/tx-am.ts) verifies one
-SHA-256 over the ordered pair before using stock coefficients. It accepts
-only one other pair, five synthetic unit delays for offline tests, and
-counts those blocks separately. This check starts at the AM sample entry,
-not at INT5 or setup. It does not establish the physical sample rate or
-test transmitted audio or RF.
+The [stock catalog](../data/dsp-reports.toml) requires the TX shard to check
+`tx-am`: 61,824 bytes, with a 60-byte numerator and a 40-byte denominator
+followed by four 15,431-byte blocks. The checker verifies one SHA-256 over
+the ordered `.cinit` payloads without padding before using the coefficients.
+It also accepts five synthetic unit delays for offline tests, but the stock
+route requires `syntheticBlocks=0` and `stockBlocks=4`. The
+[offline tests](../tests/dsp/tx-am.test.ts) also show that a self-consistent
+report with a different synthetic denominator cannot supply its own
+coefficients. The Python AM checker is retired; only the
+[stack-frame helpers](../tools/dsp_tx_am_model.py) used by TX FM and TX SSB
+remain. This check starts at the AM sample entry, not at INT5 or setup. It
+does not establish the physical sample rate or test transmitted audio or RF.
 
 ### Executing the FM transmit modulator
 
