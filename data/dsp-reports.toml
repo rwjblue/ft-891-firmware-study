@@ -54,6 +54,20 @@ route = "check"
 bytes = 962520
 counts = {}
 
+[mcasp]
+group = "io"
+route = "check"
+# One reset and 256 INT8 records per seed, for two seeds.
+bytes = 35618
+counts = {}
+
+[startup]
+group = "io"
+route = "check"
+# Immediate and delayed XSTAT clears per seed, for two seeds.
+bytes = 11056
+counts = {}
+
 [rx-fm-phase]
 group = "rx"
 route = "check"

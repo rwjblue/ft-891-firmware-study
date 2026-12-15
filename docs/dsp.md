@@ -380,10 +380,15 @@ all three. The INT4 watchdog uses only the first of these:
 releases the high-frequency clock dividers, serializers, state machines
 and frame syncs. The probe returns the values just written. Separately,
 startup waits for XSTAT bit 5 to **clear** twice: before the SECR/EESR
-sequence and after serializer release. The [check](../tools/dsp_stream_model.py)
+sequence and after serializer release. The [TypeScript checker](../tools/dsp/stream.ts)
 compares 343 accesses with immediate clear and 348 with repeated set bits
-under each of two register seeds. All other peripheral reads use ordinary
-memory, including reads of clear registers. No hardware response is implied.
+under each of two register seeds. The [stock report catalog](../data/dsp-reports.toml)
+requires all four records (11,056 bytes) as `startup` in the `io` shard at
+its existing positional output. The [offline tests](../tests/dsp/stream.test.ts)
+pin the record boundaries and order and cover all 14 rejection cases from
+the former Python checker, including a missing XSTAT poll. All other
+peripheral reads use ordinary memory, including reads of clear registers.
+No hardware response is implied.
 
 **Scheduling limits:** The compiler cannot nest the descriptor calls or
 schedule `MPY32`. At the nested call the probe runs the DMA schedule with
@@ -416,10 +421,15 @@ The counter at `0x11835db0` does **not** count individual error flags:
 | Set | Either | No read or write |
 
 The final non-stack store clears INTC event `0x3d` (EVTCLR1 bit 29). The
-handler never writes the status registers. The [check](../tools/dsp_mcasp_model.py)
-compares the accesses as well as all three saved words. For each flag pair
-it sets no other bits, all other bits and each other bit individually on
-either side: **256 status pairs per seed**. Some combinations include
+handler never writes the status registers. The [TypeScript checker](../tools/dsp/mcasp.ts)
+compares the accesses as well as all three saved words. The stock catalog
+requires the 35,618-byte `mcasp` report in the `io` shard at its existing
+positional output: one reset record and 256 handler records per seed.
+The [offline tests](../tests/dsp/mcasp.test.ts) pin the record boundaries
+and order and cover all eight rejection cases from the former Python
+checker, including a record swap. For each flag pair the probe sets no
+other bits, all other bits and each other bit individually on either side:
+**256 status pairs per seed**. Some combinations include
 reserved bits. These are supplied words at handler entry, not evidence that
 hardware generates those interrupts. The probe uses the same bounded return
 as INT6, not vector dispatch or real interrupt re-enable.
