@@ -210,13 +210,22 @@
     const lcdBox = $("#lcd-1").getBoundingClientRect();
     const topKeysBox = $("#controls-1 .fp-top-keys").getBoundingClientRect();
     const pwrBox = $('#controls-1 [data-control-id="power"]').getBoundingClientRect();
-    const aBox = $('#controls-1 [data-control-id="a"]').getBoundingClientRect();
-    const clarBox = $('#controls-1 [data-control-id="clar"]').getBoundingClientRect();
+    const fBox = $('#controls-1 .fp-lcd-aligned-keys [data-control-id="f"]').getBoundingClientRect();
+    const aBox = $('#controls-1 .fp-lcd-aligned-keys [data-control-id="a"]').getBoundingClientRect();
+    const clarBox = $('#controls-1 .fp-lcd-aligned-keys [data-control-id="clar"]').getBoundingClientRect();
     check(multiBox.right < lcdBox.left && lcdBox.right < vfoBox.left, "FT-891 left-to-right order: MULTI | LCD | VFO");
     check(topKeysBox.left >= multiBox.right && topKeysBox.right <= vfoBox.left && pwrBox.left >= vfoBox.left,
       "top-edge keys align over center bay and PWR/LOCK over MAIN DIAL");
-    check(Math.abs(aBox.left - lcdBox.left) <= 16 && Math.abs(clarBox.right - lcdBox.right) <= 16,
-      "A/B/C/CLAR aligned with LCD soft keys");
+    check(Math.abs(fBox.left - lcdBox.left) <= 12 && Math.abs(clarBox.right - lcdBox.right) <= 12,
+      "F..CLAR row spans LCD inner width");
+    for (const id of ["a", "b", "c", "clar"]) {
+      const hsBox = $(`#unit-1 .lcd-hotspot[data-control-id="${id}"]`).getBoundingClientRect();
+      const btnBox = $(`#controls-1 .fp-lcd-aligned-keys [data-control-id="${id}"]`).getBoundingClientRect();
+      const hsCenter = hsBox.left + hsBox.width / 2;
+      const btnCenter = btnBox.left + btnBox.width / 2;
+      check(Math.abs(btnCenter - hsCenter) <= 12, `button [${id}] aligned under LCD soft-key hotspot`);
+    }
+    check(aBox.left > lcdBox.left + lcdBox.width * 0.17, "A button sits under SFT box, not left P1/B zone");
     for (const width of [390, 320]) {
       frame.width = String(width);
       await until(() => win().innerWidth === width, `single-mode viewport: ${width}`);

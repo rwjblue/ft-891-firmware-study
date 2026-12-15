@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Fixed"
+summary = "Aligned the simulator’s clickable LCD soft-key overlays and physical [F]/[A]/[B]/[C]/[CLAR] buttons directly with the FT-891’s 160×48 LCD soft-key boxes so clicking either the on-screen labels or the buttons below activates the matching key."
+mods = []

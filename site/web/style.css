@@ -2670,19 +2670,22 @@ select {
   max-width: 672px;
 }
 
+/* Match the exact 160x48 FT-891 LCD soft-key boxes:
+ * [A] x=33..60 (20.625%), [B] x=67..94 (41.875%), [C] x=101..128 (63.125%), [CLAR] x=133..160 (83.125%). */
 .lcd-softkey-hotspots {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 24%;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 2px;
-  padding: 0 2px 2px;
+  height: 22%;
+  pointer-events: none;
 }
 
 .lcd-hotspot {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: auto;
   appearance: none;
   border: 1px solid transparent;
   background: transparent;
@@ -2693,6 +2696,26 @@ select {
   align-items: flex-start;
   justify-content: flex-end;
   transition: border-color 0.12s, background 0.12s;
+}
+
+.lcd-hotspot[data-control-id="a"] {
+  left: 20.625%;
+  width: 17.5%;
+}
+
+.lcd-hotspot[data-control-id="b"] {
+  left: 41.875%;
+  width: 17.5%;
+}
+
+.lcd-hotspot[data-control-id="c"] {
+  left: 63.125%;
+  width: 17.5%;
+}
+
+.lcd-hotspot[data-control-id="clar"] {
+  left: 82.8125%;
+  width: 17.1875%;
 }
 
 .lcd-hotspot span {
@@ -3072,8 +3095,17 @@ select {
 }
 
 .fp-lcd-aligned-keys {
+  grid-column: 2;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: 18% repeat(4, 17.5%);
+  justify-content: space-between;
+  padding-inline: 10px;
+}
+
+#controls-shared .fp-lcd-aligned-keys {
+  grid-column: 1 / -1;
+  padding-inline: 0;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -3733,7 +3765,7 @@ select {
 }
 
 .radios-grid:not(.single) .fp-lcd-aligned-keys {
-  gap: 6px;
+  padding-inline: 10px;
 }
 
 .radios-grid:not(.single) .rotary-dial {
@@ -4171,7 +4203,7 @@ select {
     font-size: 0.46rem;
   }
   .fp-lcd-aligned-keys {
-    gap: 4px;
+    padding-inline: 10px;
   }
   .fp-under-lcd-row .fp-btn {
     padding: 5px 3px;
