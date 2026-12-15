@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { checkVoiceReport } from "../../tools/dsp/voice-reports.ts";
 import { checkVoice, Voice, voiceTrials } from "../../tools/dsp/voice.ts";
 import { framedRecordSha256 } from "./record-hash.ts";
 
@@ -175,6 +176,22 @@ test("voiceTrials interleaves live service and repeats only after 101 blocks wit
     assert.deepEqual(repeat.filter(([address]) => address === 0x91832214 || address === 0x91832218),
       tx ? [[0x91832214, 2, 3], [0x91832218, 2, 1]] : []);
   }
+});
+
+test("checkVoiceReport restarts the trials for each seed and stops at the first mismatch", () => {
+  let seeds = 0, yielded = 0;
+  function* trials(): Generator<Buffer> {
+    seeds++;
+    for (const value of [1, 2]) {
+      yielded++;
+      yield Buffer.of(value);
+    }
+  }
+  assert.throws(() => checkVoiceReport(Buffer.of(1, 2, 0, 2), "DVS", trials), {
+    message: "unexpected DVS record 0 (seed=0x5a5a5a5a)",
+  });
+  assert.equal(seeds, 2);
+  assert.equal(yielded, 3);
 });
 
 test("checkVoice identifies corrupted command, query, UART and repeat data in either seed", () => {

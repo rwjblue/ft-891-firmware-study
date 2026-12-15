@@ -24,8 +24,8 @@ import { testPublishedSite } from "./website-output.test.ts";
 const rootOnly = [
   "dsp/rx-contour.test.ts", "dsp/spi.test.ts",
   "dsp/tx-am.test.ts", "dsp/tx-compression.test.ts", "dsp/tx-cw.test.ts", "dsp/tx-fm-subtone.test.ts", "dsp/tx-fm.test.ts",
-  "dsp/tx-eq.test.ts", "dsp/tx-processor.test.ts", "dsp/tx-ssb.test.ts",
-  "dsp/cw-wave.test.ts", "dsp/voice-erase.test.ts",
+  "dsp/tx-eq.test.ts", "dsp/tx-processor.test.ts", "dsp/tx-ssb.test.ts", "dsp/tx-voice.test.ts",
+  "dsp/cw-wave.test.ts", "dsp/voice-erase.test.ts", "dsp/voice-playback.test.ts", "dsp/voice-recording.test.ts",
   "dsp/passband.test.ts", "dsp/rx-ssb.test.ts", "dsp/timer.test.ts", "dsp/voice.test.ts",
   "dsp/af-cut-init.test.ts", "dsp/apf-linked.test.ts", "dsp/apf-sample.test.ts", "dsp/checker-batch.test.ts", "dsp/ctcss.test.ts", "dsp/cw-zerobeat.test.ts",
   "h8sx1653-registers.test.ts",
@@ -59,7 +59,7 @@ const rootOnly = [
   "dsp/rx-frame.test.ts",
   "dsp/rx-demod.test.ts",
   "dsp/mcasp.test.ts",
-  "dsp/uart-startup.test.ts",
+  "dsp/core-result.test.ts", "dsp/uart-commands.test.ts", "dsp/uart-interrupts.test.ts", "dsp/uart-startup.test.ts",
   "dsp/epwm-compare.test.ts",
   "dsp/rts-tangent.test.ts",
 ];

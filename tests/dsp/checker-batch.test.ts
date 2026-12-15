@@ -92,36 +92,45 @@ test("the DSP checker returns only selected reports in request order", async () 
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
-test("the restricted checker dispatches ramps with startup, ISTP, memory helpers and rounding", async () => {
-  const selected = ["startup-interrupts", "istp-vectors", "memory-helpers", "rts-rounding", "uart-startup", "ramps"].map(fixture);
+const core = ["istp-vectors", "memory-helpers", "rts-rounding", "uart-startup", "startup-interrupts", "ramps",
+  "result", "commands", "interrupts"].map(fixture);
+const folds = fixture("rts-cosine-folds"), timers = fixture("timers");
+const tx = ["epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture);
+const subtone = fixture("tx-fm-subtone"), voice = fixture("voice");
+const dvs = ["erases", "tx-processor", "tx-eq", "recordings", "playback", "tx-voice"].map(fixture);
+
+test("the restricted checker dispatches the complete core selection", async () => {
+  const selected = [...core, folds, timers];
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
-test("the restricted checker accepts split TX batches including processor and EQ, with or without gain shadow", async () => {
-  const selected = ["epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture);
-  const subtone = fixture("tx-fm-subtone");
-  const erases = fixture("erases");
-  const processor = fixture("tx-processor");
-  const eq = fixture("tx-eq");
+test("the restricted checker accepts the split TX selection with or without gain shadow", async () => {
   for (const [first, second] of [
-    [[...selected, subtone], [erases, processor, eq]],
-    [[gain, ...selected], [subtone, erases, processor, eq]],
+    [[...tx, subtone], dvs],
+    [[gain, ...tx], [subtone, ...dvs]],
   ]) {
     assert.deepEqual(await runChecker(batch(...first)), accepted(first));
     assert.deepEqual(await runChecker(batch(...second)), accepted(second));
-    assert.deepEqual(await runChecker(batch(...first, ...second)), rejected);
+    assert.deepEqual(await runChecker(batch(voice)), accepted([voice]));
+    assert.deepEqual(await runChecker(batch(...first, ...second, voice)), rejected);
   }
-  assert.deepEqual(await runChecker(batch(subtone, corrupt(erases)), { keepOpen: true }), rejected);
-  assert.deepEqual(await runChecker(batch(subtone, erases, processor, corrupt(eq)), { keepOpen: true }), rejected);
+  const shadowBatch = [subtone, ...dvs];
+  for (const index of [1, 3, shadowBatch.length - 1]) {
+    const damaged = shadowBatch.with(index, corrupt(shadowBatch[index]));
+    assert.deepEqual(await runChecker(batch(...damaged), { keepOpen: true }), rejected);
+  }
 });
 
-test("the restricted checker accepts mixed erase, timers and passband reports separately from voice", async () => {
-  const mixed = ["erases", "timers", "filters", "runs"].map(fixture);
-  const voice = fixture("voice");
-  assert.deepEqual(await runChecker(batch(...mixed)), accepted(mixed));
-  assert.deepEqual(await runChecker(batch(voice)), accepted([voice]));
-  assert.deepEqual(await runChecker(batch(...mixed, voice)), rejected);
-  assert.deepEqual(await runChecker(batch(...mixed.slice(0, -1), corrupt(mixed[3])), { keepOpen: true }), rejected);
+test("the restricted checker accepts mixed core, IO and TX batches across shard boundaries", async () => {
+  const io = ["codec", "mcasp", "startup"].map(fixture);
+  const filters = fixture("filters"), runs = fixture("runs");
+  // In the mixed selection, gain shadow changes only the first batch.
+  for (const selected of [core, [gain, ...core], [...io, folds], [...tx, subtone],
+    [...dvs, timers], [filters, runs], [voice]]) {
+    assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
+  }
+  assert.deepEqual(await runChecker(batch(filters, runs, voice)), rejected);
+  assert.deepEqual(await runChecker(batch(filters, corrupt(runs)), { keepOpen: true }), rejected);
 });
 
 test("swapped reports and late corruption fail without partial output or EOF", async () => {

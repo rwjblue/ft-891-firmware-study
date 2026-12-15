@@ -6,7 +6,8 @@
 # tools/dsp/registry.ts. Pin the exact framed byte length and checker counts
 # here; count keys must be in the order returned by the checker. For ramps,
 # tx-processor and tx-eq, the runner prefixes the independently decoded table
-# to the raw report file in memory. All other rows specify the file length.
+# to the raw report file in memory. For commands, it prefixes the write-enable
+# mask from result. All other rows specify the file length.
 # The legacy gain-math output is only shadowed with --check-ts-shadow.
 
 [gain-math]
@@ -55,6 +56,27 @@ route = "check"
 # 396 bytes of .cinit curve, then the unchanged 40,560-byte file (312 blocks).
 bytes = 40956
 counts = { syntheticBlocks = 0, stockBlocks = 312 }
+
+[result]
+group = "core"
+route = "check"
+# Starts with 128 binary write enables; the remaining bytes are the legacy core report.
+bytes = 43234
+counts = { syntheticEnabled = 0, stockEnabled = 53 }
+
+[commands]
+group = "core"
+route = "check"
+# The runner prefixes the result mask to the unchanged 455,268-byte file.
+bytes = 455396
+counts = { syntheticEnabled = 0, stockEnabled = 53 }
+
+[interrupts]
+group = "core"
+route = "check"
+# 266 UART0 INT6 and wrapped exchange records per seed, for two seeds.
+bytes = 49238
+counts = { records = 532 }
 
 [codec]
 group = "io"
@@ -231,6 +253,24 @@ route = "check"
 # 324 bytes of .cinit gain table, then the unchanged 53,758-byte file (32 records).
 bytes = 54082
 counts = { syntheticRecords = 0, stockRecords = 32 }
+
+[recordings]
+group = "tx"
+route = "check"
+bytes = 392256
+counts = { records = 1360 }
+
+[playback]
+group = "tx"
+route = "check"
+bytes = 128066
+counts = { records = 602 }
+
+[tx-voice]
+group = "tx"
+route = "check"
+bytes = 39716
+counts = { records = 66 }
 
 [timers]
 group = "core"

@@ -1,4 +1,5 @@
 import { codecTrial } from "../../tools/dsp/codec.ts";
+import { coreResultTrials } from "../../tools/dsp/core-result.ts";
 import { raisedCosineTable, waveBlocks } from "../../tools/dsp/cw-wave.ts";
 import { epwmCompareTrials } from "../../tools/dsp/epwm-compare.ts";
 import { epwmOutputTrials } from "../../tools/dsp/epwm-output.ts";
@@ -29,8 +30,13 @@ import { syntheticTxFmSubtoneReport } from "../../tools/dsp/tx-fm-subtone.ts";
 import { txFmTrials } from "../../tools/dsp/tx-fm.ts";
 import { processorTrials, syntheticTxProcessorGainTable } from "../../tools/dsp/tx-processor.ts";
 import { syntheticTxSsbReport } from "../../tools/dsp/tx-ssb.ts";
+import { txVoiceTrials } from "../../tools/dsp/tx-voice.ts";
+import { commandTrial } from "../../tools/dsp/uart-commands.ts";
+import { uartInterruptTrial } from "../../tools/dsp/uart-interrupts.ts";
 import { uartStartupTrials } from "../../tools/dsp/uart-startup.ts";
 import { eraseTrials } from "../../tools/dsp/voice-erase.ts";
+import { playbackTrials } from "../../tools/dsp/voice-playback.ts";
+import { recordingTrials } from "../../tools/dsp/voice-recording.ts";
 import { voiceTrials } from "../../tools/dsp/voice.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
@@ -61,6 +67,7 @@ function syntheticRampsReport(): Buffer {
 
 const processorGainTable = syntheticTxProcessorGainTable();
 const eqGainTable = syntheticTxEqGainTable();
+const syntheticWriteMask = Buffer.alloc(128).map((_, i) => i % 2);
 
 // Pin names, sizes and counts independently of the checker registry and response.
 export const reports: readonly CheckerReport[] = [
@@ -76,6 +83,12 @@ export const reports: readonly CheckerReport[] = [
   { source: "uart-startup", bytes: 1354, counts: {}, data: Buffer.concat(Array.from(uartStartupTrials(), ([, record]) => record)) },
   { source: "startup-interrupts", bytes: 15352, counts: {}, data: Buffer.concat(Array.from(startupInterruptTrials(), ([, record]) => record)) },
   { source: "ramps", bytes: 40956, counts: { syntheticBlocks: 312, stockBlocks: 0 }, data: syntheticRampsReport() },
+  { source: "result", bytes: 43234, counts: { syntheticEnabled: 64, stockEnabled: 0 },
+    data: Buffer.concat([syntheticWriteMask, ...Array.from(coreResultTrials(), ([, record]) => record)]) },
+  { source: "commands", bytes: 455396, counts: { syntheticEnabled: 64, stockEnabled: 0 },
+    data: Buffer.concat([syntheticWriteMask, ...commandTrial(syntheticWriteMask, false), ...commandTrial(syntheticWriteMask, true)]) },
+  { source: "interrupts", bytes: 49238, counts: { records: 532 },
+    data: Buffer.concat([...uartInterruptTrial(false), ...uartInterruptTrial(true)]) },
   { source: "epwm", bytes: 94664, counts: {}, data: Buffer.concat([...epwmCompareTrials()]) },
   { source: "epwm-output", bytes: 23512, counts: {}, data: Buffer.concat([...epwmOutputTrials()]) },
   { source: "epwm-timebase", bytes: 62128, counts: {}, data: Buffer.concat([...epwmTimebaseTrials()]) },
@@ -90,6 +103,9 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat([processorGainTable, ...processorTrials(processorGainTable)]) },
   { source: "tx-eq", bytes: 54082, counts: { syntheticRecords: 32, stockRecords: 0 },
     data: Buffer.concat([eqGainTable, ...txEqTrials(eqGainTable)]) },
+  { source: "recordings", bytes: 392256, counts: { records: 1360 }, data: Buffer.concat([...recordingTrials(), ...recordingTrials()]) },
+  { source: "playback", bytes: 128066, counts: { records: 602 }, data: Buffer.concat([...playbackTrials(), ...playbackTrials()]) },
+  { source: "tx-voice", bytes: 39716, counts: { records: 66 }, data: Buffer.concat([...txVoiceTrials(), ...txVoiceTrials()]) },
   { source: "timers", bytes: 11560, counts: { records: 108 }, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed =>
     [...timerTrial(seed, false), ...timerTrial(seed, true)])) },
   { source: "filters", bytes: 285646, counts: { records: 282 }, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed =>
