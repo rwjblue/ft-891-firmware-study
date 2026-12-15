@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Contributors no longer need Bun for `mise run check`. Node runs the guide tests and checks the generated articles and module graphs with independent parsers."
-mods = []

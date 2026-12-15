@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Build the site and check the pinned WebSerial writer, catalog and guide outputs with Node. The decoder consumes dated notes from both repositories."

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Identify the CS4270 codec, trace the two McASP audio slots through DMA and distinguish receive and transmit buffers from block selection."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/205", "https://github.com/rwjblue/ft-891-firmware-study/pull/206", "https://github.com/rwjblue/ft-891-firmware-study/pull/211", "https://github.com/rwjblue/ft-891-firmware-study/pull/213", "https://github.com/rwjblue/ft-891-firmware-study/pull/292", "https://github.com/rwjblue/ft-891-firmware-study/pull/290"]

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Distinguish UART interrupt routing from global enable and correct the ePWM clock, period and compare-output descriptions."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/327", "https://github.com/rwjblue/ft-891-firmware-study/pull/329", "https://github.com/rwjblue/ft-891-firmware-study/pull/351", "https://github.com/rwjblue/ft-891-firmware-study/pull/350"]

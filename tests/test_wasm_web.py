@@ -67,6 +67,14 @@ class WasmWebTests(unittest.TestCase):
             docs[name.removesuffix(".patch.json")] = data
         validate_public_bundle(docs)
 
+    def test_sync_rejects_profiles_without_function_pages(self) -> None:
+        from tools.sync_web_patches import validate_public_bundle
+
+        with self.assertRaisesRegex(
+            ValueError, "profiles: missing bundled dependency function-pages"
+        ):
+            validate_public_bundle({"profiles": {"requires": ["function-pages"]}})
+
     def test_sync_web_patches_validator_rejects_expect_and_collision(self) -> None:
         from tools.sync_web_patches import validate_public_bundle
 

@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Sync `data-wide-default` (3000 Hz `DATA-U`/`DATA-L` default IF filter width) from `rwjblue/ft-891-patches` into `sim/web/patches/` via `tools/sync_web_patches.py`."
-mods = []

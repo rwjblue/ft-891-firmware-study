@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "Keep MAIN full readback and report partial diagnostic erase-map replies. [Compare the three update paths and model the MAIN relay](docs/panel-relay.md). One verified MAIN write with `bandupdown` 1.1 was not a functional patch test."
-mods = []

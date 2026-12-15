@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Add `tools/sync_web_patches.py` and `mise run sync-web-patches` to rebuild and validate bundled public (zero-`expect`) `.patch.json` files directly from `rwjblue/ft-891-patches`, syncing `key-bus` v0.3, `softkey-pages`, and the new `profiles` (`[F]+[QMB]` Operating Profiles) mod into `sim/web/patches/`, `sim/web/catalog.js` (14 community mods / 11-mod Recommended Pack / 7-mod Lab Pack), cheat sheets, and the 7th guided demo macro (`sim/web/{index,mods,simulator}.html`, `sim/web/app.js`, `sim/web/test_wasm.mjs`, `tests/test_wasm_web.py`)."
-mods = []

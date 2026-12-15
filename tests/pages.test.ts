@@ -13,8 +13,9 @@ test("Pages can be dispatched and rebuilds when its inputs change", () => {
   assert.match(workflow, /^  workflow_dispatch:$/m);
   const paths = workflow.match(/^  push:\n    branches:\n      - main\n    paths:\n((?:      - "[^"\n]+"\n)+)/m);
   assert(paths);
+  assert.doesNotMatch(paths[1], /CHANGELOG/);
   for (const path of [
-    "sim/core/**", "sim/web/**", "site/**", "CHANGELOG.md", "changelog/**",
+    "sim/core/**", "sim/web/**", "site/**", "changelog/**",
     "data/patches-web.toml", "data/891flash-web.toml", "data/mods/**", "tools/sync_web_patches.py",
     ".npmrc", "package.json", "package-lock.json", "tsconfig.json", "mise.toml", "mise.lock",
     "mise/require-node-tools.sh", "mise/tasks/setup", "mise/tasks/build-site", "mise/tasks/build-wasm",
@@ -67,7 +68,6 @@ test("Pages verifies the pin before sparse checkout, then builds and uploads onl
           path: patch-notes
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /CHANGELOG.md
             /changelog/`),
     "Pages must check out only the pinned patch notes in patch-notes without persisting credentials");
   const build = one(/^run: mise run build-site --force --published-patches patch-notes\n        env:\n          FT891_CF_WEB_ANALYTICS_TOKEN: "[0-9a-f]{32}"$/);

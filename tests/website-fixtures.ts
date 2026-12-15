@@ -13,17 +13,18 @@ export function temporaryRoot(t: TestContext) {
 export function orderedSources(root: string) {
   const sources: [string, string][] = [];
   for (const label of ["study", "patches"]) {
-    const archive = join(root, label, "CHANGELOG.md");
-    const day = join(root, label, "changelog/2026-12-12");
+    const source = join(root, label);
+    const day = join(source, "changelog/2026-12-12");
     mkdirSync(day, { recursive: true });
-    writeFileSync(archive, `## 2026-12-11\n- Recovery.\n## 2026-12-12\n- Legacy flasher.\n### Other\n- Readback.\n`);
-    writeFileSync(join(day, "z.toml"), 'section="Changed"\nsummary="Everyone."\nmods=["*"]');
+    writeFileSync(join(source, "CHANGELOG.md"), "## 2026-12-12\n- Legacy flasher.\n");
+    writeFileSync(join(day, "z.toml"), 'audience="operator"\nsection="Changed"\nsummary="Everyone."\nmods=["*"]');
     writeFileSync(join(day, "a.toml"), `mods = ["softkey-pages", "menu-favorites"]
+audience = "operator"
 links = ["https://host/pr"]
 summary = "A → B, not quick-tune."
 section = "Changed"`);
-    writeFileSync(join(day, "docs.toml"), 'section="Added"\nsummary="Flasher docs."\nmods=[]');
-    sources.push([label, archive]);
+    writeFileSync(join(day, "docs.toml"), 'audience="developer"\nsection="Added"\nsummary="Flasher docs."\nmods=["*"]');
+    sources.push([label, source]);
   }
   return sources;
 }

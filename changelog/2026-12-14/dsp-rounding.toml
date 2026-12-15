@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check how three runtime helpers split, round and truncate finite floats around signed zero and half ties."

@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "The Mods page and controls guide explain how to assign CW speed or another setting to either MULTI dial on receive. HF SSB power is only the shifted default."
-mods = ["idle-multi"]

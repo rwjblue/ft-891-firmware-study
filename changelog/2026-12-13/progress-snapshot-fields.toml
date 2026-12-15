@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Node.js now retains progress snapshot metadata and per-warning counts and can reproduce the checked-in TOML in memory. The progress command remains read-only."
-mods = []

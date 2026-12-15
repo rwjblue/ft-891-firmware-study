@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Try the ATAS SWR target shortcut in simulator demo 10 or the interactive mission. This is a virtual antenna, not a radio test."
-mods = ["atas-tune"]

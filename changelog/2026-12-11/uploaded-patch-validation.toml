@@ -1,3 +1,4 @@
+audience = "operator"
 section = "Fixed"
-summary = "Web Flasher checks uploaded patch identities and allocation conflicts, rejects out-of-flash S-records and labels simulator-only mods."
+summary = "Web Flasher now blocks conflicting or misidentified custom patches and flags mods tested only in the simulator. Review the selection before preparing firmware."
 mods = ["*"]

@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "The Node website tests now check that `sim-web` refuses to serve a failed build and that the simulator actually reads the decoder’s mixed changelog input."
-mods = []

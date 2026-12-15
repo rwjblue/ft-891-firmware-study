@@ -1,4 +1,0 @@
-section = "Added"
-summary = "Follow DSP voice-memory erase requests to the final UART reply with supplied flash reads. Ordinary channels use eight addresses, while the special selector covers all forty."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/305"]

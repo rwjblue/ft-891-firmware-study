@@ -1,3 +1,3 @@
+audience = "developer"
 section = "Added"
-summary = "The DSP study shows how the mode 6 FM transmit loop changes deviation while carrying oscillator phase across 32-sample blocks, including silence."
-mods = []
+summary = "Trace FM deviation and CTCSS mixing across transmit blocks, and follow SSB quadrature mixing through the nine filter sections."

@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "Show the saved Menu value below its name on stock PANEL with [`idle-multi` 0.2](https://github.com/rwjblue/ft-891-patches/pull/78). Simulator only. The [original 0.1 file](https://github.com/rwjblue/ft-891-firmware-study/blob/2025914878547529bffbe3a0b2edd5bd11d5ea62/sim/web/patches/idle-multi.patch.json) retains its inconclusive [hardware report](https://github.com/rwjblue/ft-891-patches/issues/70)."
-mods = []

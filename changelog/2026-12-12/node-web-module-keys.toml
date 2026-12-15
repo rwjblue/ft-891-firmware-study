@@ -1,3 +1,0 @@
-section = "Added"
-summary = "The site comparison now checks that Node reproduces the module URLs and import maps for all five web apps."
-mods = []

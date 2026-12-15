@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Refresh all ten simulator patches from [ft-891-patches](https://github.com/rwjblue/ft-891-patches/commit/55779280bc0df8db1654308ad6372b095325ec5b) with complete allocation metadata and point the remote catalog at [rwjblue/891flash (`rwjblue/combined-fixes`)](https://github.com/rwjblue/891flash/tree/rwjblue/combined-fixes)."
-mods = []

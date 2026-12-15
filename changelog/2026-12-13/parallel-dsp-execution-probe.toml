@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Partition `C674xProbe.java` into four independent probe groups (`core`, `rx`, `io`, `tx`) and shard `Sim Acceptance DSP` across four parallel CI runners via `--groups` (with local `--jobs` support)."
-mods = []

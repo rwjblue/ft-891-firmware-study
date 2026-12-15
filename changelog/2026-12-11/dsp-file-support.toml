@@ -1,3 +1,0 @@
-section = "Added"
-summary = "The browser can extract, cache and patch DSP .dat files alongside the other boards."
-mods = ["*"]

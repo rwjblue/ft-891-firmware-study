@@ -25,8 +25,9 @@ const UPSTREAM_TESTED = [
   { id: "scope", version: "1.1", status: "untested" },
 ];
 
-// Historical known-issue records for older local pre-1.0 versions.
+// Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "key-bus", version: "1.0", status: "bench" },
   {
     id: "idle-multi",
     version: "0.1",
@@ -48,7 +49,7 @@ const LOCAL_TESTED = [
     status: "issue",
     note: "F + turn beeped and dismissed preview; plain MULTI had no visible WDH response (#70).",
   },
-  { id: "key-bus", version: "1.0", status: "bench" },
+  { id: "key-bus", version: "1.1", status: "cpu" },
   { id: "menu-favorites", version: "1.0", status: "bench" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.2", status: "cpu" },

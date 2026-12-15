@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Highlight the `K4VZ × N1RWJ` open-source collaboration across the `sim/web/` site (`sim/web/{index.html,mods.html,simulator.html,catalog.js,mods.js,style.css}`): add a `K4VZ × N1RWJ` navbar lockup and unified collaboration footer across all three pages, add a compact hero byline above the fold, tag bento and catalog cards with author callsigns (`Franco Venturi (K4VZ)` / `Robert Jackson (N1RWJ)`), and order the 4-repo Ecosystem grid with Franco's foundational `ft891-internals` and `891flash` repositories first."
-mods = []

@@ -1,3 +1,4 @@
+audience = "operator"
 section = "Added"
-summary = "Download a ZIP with prepared firmware, custom patches, a manifest and an offline README. Don’t share a bundle that includes a verified radio backup."
+summary = "Prepare MAIN, PANEL and DSP firmware in Web Flasher without connecting a radio. Download the ZIP with the firmware, patches and manifest. Keep it private, especially if it includes a radio backup."
 mods = ["*"]

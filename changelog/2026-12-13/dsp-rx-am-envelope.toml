@@ -1,4 +1,0 @@
-section = "Added"
-summary = "The DSP study checks how AM reception turns 384 input samples into 96 envelope values, including the fast square root and DC blocker."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/357"]

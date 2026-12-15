@@ -1,3 +1,4 @@
+audience = "operator"
 section = "Fixed"
-summary = "WAIT Defer is no longer included in presets."
+summary = "To use WAIT Defer with an FC-50, select it separately. It’s no longer included in presets."
 mods = ["waitdefer"]

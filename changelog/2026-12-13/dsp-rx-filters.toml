@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Check AGC cache behavior, noise blanker resets and the CW Audio Peak Filter setup, including the software divider’s NaN check."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/331", "https://github.com/rwjblue/ft-891-firmware-study/pull/345", "https://github.com/rwjblue/ft-891-firmware-study/pull/349"]

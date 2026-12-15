@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Mapped 77 PANEL ROM tables for LCD layouts, fonts, bitmaps and control labels."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/64"]

@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Offline DSP checks select reports by name and split them by payload and response size, without fixed registry slots or groups."
-mods = []

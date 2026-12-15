@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Separate the read-only erase-map probe from normal PANEL verification. A partial reply does not establish relay identity or full readback support."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/245", "https://github.com/rwjblue/ft-891-firmware-study/issues/215"]

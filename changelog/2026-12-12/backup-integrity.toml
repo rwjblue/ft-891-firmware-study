@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Fixed"
+summary = "Web Flasher now waits for two matching reads before exporting a backup. If you cancel or a read fails, your earlier backups stay in history."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/184"]

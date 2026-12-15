@@ -1755,7 +1755,9 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(majorMinor("bad"), null);
   assert.equal(patchEvidence("key-bus", "1.0.0").status, "bench");
   assert.equal(patchEvidence("key-bus", "1.0.3").status, "bench");
-  assert.equal(patchEvidence("key-bus", "1.1.0").status, "untested");
+  assert.equal(patchEvidence("key-bus", "1.1.0").status, "cpu");
+  assert.ok(cpuGroup.items.some((m) => m.id === "key-bus" && m.version === "1.1.0"));
+  assert.equal(patchEvidence("key-bus", "1.2.0").status, "untested");
   assert.equal(patchEvidence("key-bus", "2.0.0").status, "untested");
 
   const voltmeter = benchGroup.items.find((m) => m.id === "voltmeter");

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "All 1,352 discovered MAIN functions now have names. The map covers key handling, tuning, RF control, metering, the tuner and DSP communication."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/48", "https://github.com/rwjblue/ft-891-firmware-study/pull/47", "https://github.com/rwjblue/ft-891-firmware-study/pull/46", "https://github.com/rwjblue/ft-891-firmware-study/pull/44", "https://github.com/rwjblue/ft-891-firmware-study/pull/43", "https://github.com/rwjblue/ft-891-firmware-study/pull/42", "https://github.com/rwjblue/ft-891-firmware-study/pull/41"]

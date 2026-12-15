@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "AM and FM share a DSP mode code but use different MAIN outputs. Trace FM deviation from the transmit VFO and correct the audio DAC address width."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/296", "https://github.com/rwjblue/ft-891-firmware-study/pull/286", "https://github.com/rwjblue/ft-891-firmware-study/pull/294"]

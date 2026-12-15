@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Model the ATAS-120A motor and FC-50 load and relay delays, with adjustable signal levels, CW sidetone and synthetic receive signals."

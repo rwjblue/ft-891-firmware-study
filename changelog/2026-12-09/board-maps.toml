@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Browse MAIN and PANEL maps by topic, including typed H8SX registers, interrupt vectors and flash coverage."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/19", "https://github.com/rwjblue/ft-891-firmware-study/pull/9"]

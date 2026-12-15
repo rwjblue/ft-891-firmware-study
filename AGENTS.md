@@ -25,4 +25,6 @@ commit-message-default: auto
 
 ## Changelog
 
-- This continuous project has no releases or `[Unreleased]` section. Follow [Contributing](CONTRIBUTING.md#changelog): add one `changelog/YYYY-MM-DD/descriptive-slug.toml` per change, not a [CHANGELOG.md](CHANGELOG.md) edit. Use explicit `mods` (catalog IDs, `["*"]` for everyone, `[]` for human-only). Run `mise run changelog` to validate and read the full log. Leave in-flight Markdown bullets in place.
+- Follow [Contributing](CONTRIBUTING.md#changelog). Edit only `changelog/YYYY-MM-DD/descriptive-slug.toml`. Fold same-day fixes into one note per feature and audience, keeping relevant links. Both Markdown logs are generated.
+- Use `audience = "operator"` for changes to choosing, installing or using firmware and specify `mods` (catalog IDs, `["*"]` for everyone, `[]` outside the decoder). Use `audience = "developer"` for meaningful research or tooling changes. Skip housekeeping. Both logs are public.
+- Run `mise run changelog --all` to validate and review both audiences.

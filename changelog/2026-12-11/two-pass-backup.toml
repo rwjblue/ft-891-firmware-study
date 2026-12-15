@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Add the strictly read-only dual-pass `SPR` FRAM backup and verifier (`sim/web/fram_backup.js`, IndexedDB `fram-backups` store in `sim/web/fw_cache.js`) with offline tests."
-mods = []

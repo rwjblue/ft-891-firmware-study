@@ -1,3 +1,5 @@
+audience = "operator"
 section = "Changed"
-summary = "Recommended now selects ten mods, including Live Power MULTI alongside Fine Quick Dial. Saved selections stay unchanged (#287)."
+summary = "Recommended now includes Programmable MULTI. Hold F and check the preview before turning MULTI: the shifted knob defaults to HF SSB power. Saved selections are unchanged."
 mods = ["idle-multi"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/287"]

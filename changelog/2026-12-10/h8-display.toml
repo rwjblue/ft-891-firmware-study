@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Compare the MAIN operating frame and transmit meters with PANEL rendering in the H8SX simulator."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/77", "https://github.com/rwjblue/ft-891-firmware-study/pull/74"]

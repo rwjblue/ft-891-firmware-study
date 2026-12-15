@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Node.js checks MAIN and PANEL linker addresses against the firmware maps without repeating the checks in Python."
-mods = []

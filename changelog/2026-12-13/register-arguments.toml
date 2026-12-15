@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "The Node.js H8SX/1653 register CLI now accepts abbreviated help and dash-prefixed filenames and reports argument errors for the right command."
-mods = []

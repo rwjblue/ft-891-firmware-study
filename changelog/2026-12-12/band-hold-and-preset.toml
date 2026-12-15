@@ -1,4 +1,5 @@
+audience = "operator"
 section = "Fixed"
-summary = "Band Up/Down 1.1 restores MODE SELECT on a long BAND press without stepping on release. A later radio test confirmed MODE SELECT opened. The exact file was not recorded, so the individually tested preset still excludes it. Existing codes still decode the same way."
+summary = "With Band Up/Down 1.1, hold BAND to open MODE SELECT. Releasing BAND no longer steps up a band as it did in 1.0."
 mods = ["bandupdown"]
 links = ["https://github.com/rwjblue/891flash/pull/1"]

@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Run `node tools/node/study-map.ts` to list and filter the public maps or report coverage without Python. The default `study map` command is unchanged."
-mods = []

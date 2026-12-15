@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Run map, progress and H8SX register commands with Node, including checks against local reference tables."

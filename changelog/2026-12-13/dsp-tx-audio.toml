@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Trace processor bypass, compression delay and equalizer state across four-sample blocks. Disabling an EQ band preserves its history."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/344", "https://github.com/rwjblue/ft-891-firmware-study/pull/339", "https://github.com/rwjblue/ft-891-firmware-study/pull/336"]

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Check reconstructed FRAM access, VFO swaps and band copies against stock execution."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/78", "https://github.com/rwjblue/ft-891-firmware-study/pull/75", "https://github.com/rwjblue/ft-891-firmware-study/pull/71"]

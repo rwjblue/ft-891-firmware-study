@@ -24,6 +24,8 @@ test("index tasks keep revision stdout machine-readable and forward render and o
   const { root, task } = fixture(t);
   const read = (name: string) => readFileSync(join(cwd, name));
   const pin = parseToml(read("data/patches-web.toml").toString());
+  assert.match(String(pin.bundle_revision), /^[0-9a-f]{40}$/);
+  assert.ok(read("sim/web/catalog.js").includes(`ft-891-patches/blob/${pin.bundle_revision}"`));
   assert.equal(task("build-changelog-index", "--published-revision").toString(), `${pin.revision}\n`);
   assert.deepEqual(task("changelog"), task("build-changelog-index", "--render"));
   const out = join(root, "study index.json");
@@ -33,13 +35,14 @@ test("index tasks keep revision stdout machine-readable and forward render and o
 
 test("index task includes explicit patches history and preserves the previous output on errors", t => {
   const { root, task, env } = fixture(t);
-  const study = join(root, "study history.md");
-  const patches = join(root, "patch notes", "CHANGELOG.md");
+  const study = join(root, "study", "changelog");
+  const patches = join(root, "patch notes", "changelog");
   const catalog = join(root, "fixture catalog.js");
   const out = join(root, "previous index.json");
-  mkdirSync(join(root, "patch notes"));
-  writeFileSync(study, "## 2026-12-11\n- Internal changes.\n");
-  writeFileSync(patches, "## 2026-12-12\n### Fixed\n- Fix `quick-tune` and `patches/atas-tune`.\n");
+  const day = join(patches, "2026-12-12");
+  mkdirSync(study, { recursive: true });
+  mkdirSync(day, { recursive: true });
+  writeFileSync(join(day, "tune.toml"), 'audience="operator"\nsection="Fixed"\nmods=["atas-tune", "quick-tune"]\nsummary="Tune fix."');
   writeFileSync(catalog, `export const PATCH_CATALOG = [{
     id: "quick-tune",
   }, {
@@ -53,10 +56,8 @@ export const PATCH_BY_ID = {};`);
     schemaVersion: 1, latestDate: "2026-12-12", sources: ["ft-891-firmware-study", "ft-891-patches"],
     repoVersions: {}, bundledPatches: {},
     entries: [{ source: "ft-891-patches", date: "2026-12-12", section: "Fixed",
-      mods: ["atas-tune", "quick-tune"], summary: "Fix `quick-tune` and `patches/atas-tune`." }],
+      mods: ["atas-tune", "quick-tune"], summary: "Tune fix." }],
   });
-  const day = join(root, "patch notes/changelog/2026-12-12");
-  mkdirSync(day, { recursive: true });
   writeFileSync(join(day, "broken.toml"), "mods = [");
   const failed = spawnSync("mise/tasks/build-changelog-index", args, { cwd, env, encoding: "utf8" });
   assert.equal(failed.status, 2);

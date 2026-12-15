@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Compare reconstructed key dispatch, soft keys, MULTI, menu editing and toast behavior against native H8SX execution."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/76", "https://github.com/rwjblue/ft-891-firmware-study/pull/73", "https://github.com/rwjblue/ft-891-firmware-study/pull/72", "https://github.com/rwjblue/ft-891-firmware-study/pull/70", "https://github.com/rwjblue/ft-891-firmware-study/pull/69", "https://github.com/rwjblue/ft-891-firmware-study/pull/68"]

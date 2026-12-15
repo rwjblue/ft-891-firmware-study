@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "The Node.js linker checks now match Python’s decimal digit limit and Unicode word boundaries."
-mods = []

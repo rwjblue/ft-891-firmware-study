@@ -1,3 +1,0 @@
-section = "Added"
-summary = "DSP authors can register TypeScript checkers in named batches without changing the existing eight-slot checker."
-mods = []

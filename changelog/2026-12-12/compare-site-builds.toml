@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Build and check a second static site with Astro without switching GitHub Pages or local preview."
-mods = []

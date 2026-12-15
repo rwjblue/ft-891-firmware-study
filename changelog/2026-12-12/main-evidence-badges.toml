@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Test badges now identify the exact files checked. Key Bus, Menu Favorites 0.2, 2-Page Soft Keys 0.1 and Band Filters had partial MAIN checks, not full radio tests."
-mods = ["key-bus", "menu-favorites", "softkey-pages", "band-filters"]

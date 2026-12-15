@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Pending timer and serial interrupts now resume after short critical sections instead of stalling PANEL at a slice boundary."

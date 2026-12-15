@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Bundle [`menu-favorites` 0.3](https://github.com/rwjblue/ft-891-patches/pull/82). Recall 16-01 or 16-03 on RX and turn MULTI to adjust the displayed watt setting. Tested in simulation at the time. The [first radio check](docs/bench-2026-12-12.md) was on 0.2."
-mods = []

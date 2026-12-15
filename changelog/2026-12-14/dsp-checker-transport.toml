@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Python tools can now send selected DSP reports to the restricted Node.js checker in one bounded batch. The stock runner is unchanged."
-mods = []

@@ -1,3 +1,0 @@
-section = "Added"
-summary = "`createZipArchive` in `sim/web/sfl_zip.js` and `buildFirmwareBundleFiles` in `sim/web/build_id.js` package `firmware/*`, optional `backup/*`, `README.txt` and `manifest.json` (repo commits, patch versions/SHA-256s, enabled mods, board hashes and share link). `tools/build_changelog_index.py` supplies `repoVersions` and `bundledPatches`. Add per-mod Details (`mods.html#mod-<id>`) and Source links in the flasher (`sim/web/{flash_ui.js,mods.js,style.css,test_wasm.mjs}`)."
-mods = []

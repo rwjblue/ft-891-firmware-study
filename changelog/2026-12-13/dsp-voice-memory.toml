@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Trace conversion of four-sample blocks into voice recordings, including when recording flushes, requests erasure or skips a block."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/334"]

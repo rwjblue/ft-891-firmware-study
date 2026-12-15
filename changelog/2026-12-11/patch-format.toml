@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "The study builder understands shared pointer slots, allocations, dependencies and conflicts, and supports stackable patch output."

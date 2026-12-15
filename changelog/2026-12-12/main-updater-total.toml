@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "MAIN writes require both the updater checksum and full readback. Separate local diagnostics are available."
-mods = ["*"]

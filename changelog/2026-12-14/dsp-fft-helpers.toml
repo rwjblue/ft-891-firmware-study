@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Stock DSP checks show how the FFT leaves bins in bit-reversed order, how a separate pass reorders them and which 8 KiB the buffer clear resets."
-mods = []

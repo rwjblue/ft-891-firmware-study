@@ -1,3 +1,0 @@
-section = "Added"
-summary = "The DSP study shows why the 71-word AF filter uses only 36 products per step and how the other FIR routine wraps and uses every sample."
-mods = []

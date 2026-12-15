@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "TypeScript tools now live in `tools/` and their tests in `tests/`. Use `node tests/website-tests.ts` for the standalone website checks. The mise and npm commands are unchanged."
-mods = []

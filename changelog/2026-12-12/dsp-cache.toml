@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Fixed"
+summary = "Reloading MAIN and PANEL in Web Flasher no longer discards verified DSP firmware."
+mods = ["*"]

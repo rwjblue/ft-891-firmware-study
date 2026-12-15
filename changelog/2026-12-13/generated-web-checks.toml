@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "The Node.js tests now check that jj leaves all four generated web assets untracked and reject invalid UTF-8 in the bundle manifest and cheat sheet with either default or fixed dates."
-mods = []

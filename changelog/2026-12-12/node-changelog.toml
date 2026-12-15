@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Contributors can render the full changelog, verify the published patch notes pin and build the Decoder index with Node.js. Tests compare the Markdown and JSON byte for byte with the current build."
-mods = []

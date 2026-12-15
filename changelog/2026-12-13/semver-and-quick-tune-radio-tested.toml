@@ -1,4 +1,0 @@
-section = "Changed"
-summary = "Sync SemVer (X.Y.Z) patch versions and major.minor-keyed test status from ft-891-patches, promote radio-tested mods (including quick-tune after external <= 5 W wattmeter check and menu-favorites 16-01..16-06 power editing) to Radio tested, and remove the Quick Tune simulator-only block."
-mods = ["key-bus", "menu-favorites", "softkey-pages", "band-filters", "dual-tx-meter", "quick-tune", "bandupdown", "idle-multi"]
-links = ["https://github.com/rwjblue/ft-891-patches/blob/main/docs/bench-2026-12-13.md"]

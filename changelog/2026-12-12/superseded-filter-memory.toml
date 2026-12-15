@@ -1,3 +1,5 @@
+audience = "operator"
 section = "Changed"
-summary = "New selections offer Per-Band Filters for filter memory. Older recipes keep IF-SHIFT Preserve unless you replace it (#274)."
+summary = "New builds offer Per-Band Filters in place of IF-SHIFT / WIDTH Preserve. Older links keep the original mod until you replace it."
 mods = ["ifshift_preserve", "band-filters"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/274"]

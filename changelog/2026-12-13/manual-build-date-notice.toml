@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Show a date-aware notice on the web Operator Manual and generated PDF cover when opened from an older Menu 18-01 `?code=...` link whose mods received later updates, linking directly to Version Decoder and the backup ZIP's frozen PDF."
-mods = []

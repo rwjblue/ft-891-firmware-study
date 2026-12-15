@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Simulator demo 8 compares stock and deferred WAIT behavior when tuning across 7.010 MHz with the virtual FC-50."
-mods = ["waitdefer"]

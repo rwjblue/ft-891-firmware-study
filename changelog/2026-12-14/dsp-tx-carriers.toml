@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Follow AM transmit filtering and CW carrier phase across 32-sample blocks."

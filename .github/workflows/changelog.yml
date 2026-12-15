@@ -1,0 +1,93 @@
+name: Refresh changelogs
+
+on:
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: refresh-changelogs
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      pr: ${{ steps.update.outputs.pull-request-number }}
+      sha: ${{ steps.update.outputs.pull-request-head-sha }}
+    env:
+      MISE_AUTO_INSTALL: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@5228313ee0372e111a38da051671ca30fc5a96db # v3
+        with:
+          version: 2026.12.2
+          install_args: node
+      - run: mise run setup
+      - run: mise run changelog --write
+      - name: Check for changes
+        id: diff
+        run: |
+          if [[ -n "$(git status --porcelain -- CHANGELOG.md CHANGELOG.development.md)" ]]; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      # A PR opened with GITHUB_TOKEN would not trigger the required checks.
+      - name: Open or update the changelog PR
+        id: update
+        if: steps.diff.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          token: ${{ secrets.CHANGELOG_PR_TOKEN }}
+          branch: rwjblue/refresh-changelogs
+          add-paths: |
+            CHANGELOG.md
+            CHANGELOG.development.md
+          title: Refresh the operator and development changelogs
+          commit-message: Refresh the operator and development changelogs
+          body: Generated from dated TOML notes with `mise run changelog --write`.
+
+  merge:
+    needs: refresh
+    if: needs.refresh.outputs.pr != '' && needs.refresh.outputs.sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ needs.refresh.outputs.pr }}
+      SHA: ${{ needs.refresh.outputs.sha }}
+    steps:
+      - name: Wait for Check on the generated commit
+        run: |
+          # The PR can exist before GitHub registers its check runs.
+          for _ in {1..30}; do
+            run=$(gh run list --workflow check.yml --event pull_request --commit "$SHA" \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            if [[ -n "$run" ]]; then
+              gh run watch "$run" --exit-status --interval 30
+              exit 0
+            fi
+            sleep 10
+          done
+          echo '::error::No Check run found for the changelog PR'
+          exit 1
+      - name: Squash only the checked changelog update
+        run: |
+          gh pr view "$PR" --json baseRefName,headRefName,headRefOid,changedFiles,files | \
+            jq -e --arg sha "$SHA" '
+              .baseRefName == "main" and .headRefName == "rwjblue/refresh-changelogs" and
+              .headRefOid == $sha and .changedFiles > 0 and .changedFiles == (.files | length) and
+              all(.files[]; .path == "CHANGELOG.md" or .path == "CHANGELOG.development.md")'
+          gh pr merge "$PR" --squash --match-head-commit "$SHA"

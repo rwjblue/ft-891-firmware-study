@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "The Version Decoder now reads only operator TOML notes. The nightly workflow merges the two generated Markdown logs after CI passes."

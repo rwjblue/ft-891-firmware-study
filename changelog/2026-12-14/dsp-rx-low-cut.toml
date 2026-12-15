@@ -1,3 +1,0 @@
-section = "Added"
-summary = "The DSP study shows when RX Low-Cut rebuilds its filters and why bypass can preserve the input samples while still updating filter history."
-mods = []

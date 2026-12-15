@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Not sure which board to update? Match Menu 18-01, 18-02 and 18-03 to the board names and firmware files."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/hardware.md", "https://github.com/rwjblue/ft-891-firmware-study/pull/230"]

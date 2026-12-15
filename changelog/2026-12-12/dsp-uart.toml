@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Trace UART startup, both rings, interrupt handling and all 128 command slots. An ACK can accompany an ignored write; the simulator now distinguishes attempted and applied writes."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/179", "https://github.com/rwjblue/ft-891-firmware-study/pull/181", "https://github.com/rwjblue/ft-891-firmware-study/pull/185", "https://github.com/rwjblue/ft-891-firmware-study/pull/192", "https://github.com/rwjblue/ft-891-firmware-study/pull/198", "https://github.com/rwjblue/ft-891-firmware-study/pull/202"]

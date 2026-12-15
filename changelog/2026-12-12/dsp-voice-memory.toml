@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Trace recording, playback and erase requests through the DSP and back to MAIN. Correct the role of the recording finalizer and distinguish channel erasure from the all-channel selector."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/305", "https://github.com/rwjblue/ft-891-firmware-study/pull/301", "https://github.com/rwjblue/ft-891-firmware-study/pull/316", "https://github.com/rwjblue/ft-891-firmware-study/pull/309", "https://github.com/rwjblue/ft-891-firmware-study/pull/307", "https://github.com/rwjblue/ft-891-firmware-study/pull/304"]

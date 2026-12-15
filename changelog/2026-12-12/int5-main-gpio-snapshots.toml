@@ -1,4 +1,0 @@
-section = "Changed"
-summary = "Refresh the DSP and MAIN progress snapshots through the INT5 output and AM/FM selection checks."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/300"]

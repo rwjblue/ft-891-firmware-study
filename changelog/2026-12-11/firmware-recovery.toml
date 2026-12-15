@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "The recovery guide explains when MAIN and PANEL can be restored, when to seek service and why reinstalling firmware cannot restore FRAM."
-mods = ["*"]

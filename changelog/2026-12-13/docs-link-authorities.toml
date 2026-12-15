@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "The Node.js Markdown link check now matches Python when an external link has brackets in its user information."
-mods = []

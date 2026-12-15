@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Trace the MAIN scheduler, front-panel dispatch, VFO buffers and meter scaling. The CAT inventory covers 121 commands."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/26", "https://github.com/rwjblue/ft-891-firmware-study/issues/23", "https://github.com/rwjblue/ft-891-firmware-study/issues/17"]

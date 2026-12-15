@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "The DSP study checks signed tangent calculations and identifies a shared return path previously labeled as a delay loop."
-mods = []

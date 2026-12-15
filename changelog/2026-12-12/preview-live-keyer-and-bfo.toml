@@ -1,4 +1,0 @@
-section = "Changed"
-summary = "The simulator shows how to change keyer type and global SSB BFO with MULTI after recalling a favorite."
-mods = ["menu-favorites"]
-links = ["https://github.com/rwjblue/ft-891-patches/pull/93"]

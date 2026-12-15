@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Node.js can now check synthetic DSP FFT reports, including butterfly accesses, raw pair swaps and the guarded 8 KiB buffer clear, without Python or firmware."
-mods = []

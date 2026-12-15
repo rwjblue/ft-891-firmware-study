@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Render the Simulator page in the parallel Astro build, keeping the same WebAssembly engine, controls and local-only file handling."
-mods = []

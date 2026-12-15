@@ -152,7 +152,7 @@ Update [`data/progress/*.toml`](data/progress/) (via `mise run study progress --
 ## Keeping the docs in sync
 
 - `mise run check` validates [documented mise commands](tests/docs-commands.test.ts) and [relative Markdown links and heading anchors](tests/docs-links.test.ts) with Node.js. The [study progress test](tests/study-progress.test.ts) compares the [evidence table](docs/status.md#evidence-breakdown-across-checked-in-map-rows) with the live maps. Use `mise run study progress` to get the counts. A snapshot is not a live count.
-- When changing the web catalog, follow the [build code registry](docs/build-version-spec.md#4-append-only-bitindex-registry). The Node tests compare its rows to `catalog.js`. To check bundled patch bytes, run `mise run sync-web-patches --check` with the [patch checkout](https://github.com/rwjblue/ft-891-patches) alongside this one and its H8 tools installed. Rebuild without `--check` only for an intentional refresh. [Refresh the patch notes pin with that bundle](docs/build-version-spec.md#publishing-patch-notes-with-a-bundle), not for ordinary notes.
+- When changing the web catalog, follow the [build code registry](docs/build-version-spec.md#4-append-only-bitindex-registry). The Node tests compare its rows to `catalog.js`. To check bundled patch bytes, run `mise run sync-web-patches --check` with the [patch checkout](https://github.com/rwjblue/ft-891-patches) at `bundle_revision` from `data/patches-web.toml` alongside this one and its H8 tools installed. Rebuild without `--check` only for an intentional refresh. [Refresh the patch notes pin with that bundle](docs/build-version-spec.md#publishing-patch-notes-with-a-bundle), not for ordinary notes.
 - The separate [simulator acceptance job](.github/workflows/check.yml) uses a private ZIP when its read-only token is available. It skips without that secret, including on external fork PRs. This is not part of `mise run check`.
 
 ### Refreshing the web catalog
@@ -171,18 +171,41 @@ Each page maps its direct and indirect imports to `?v=` plus the first 16 hex di
 
 ## Changelog
 
-This project ships directly from `main`. No releases or `[Unreleased]` section. For each meaningful change add **one file only** under [changelog/](changelog/), for example `changelog/2026-12-12/softkey-page-indicator.toml`:
+The [dated TOML notes](changelog/) are the source of truth. Don’t edit
+[CHANGELOG.md](CHANGELOG.md) or [CHANGELOG.development.md](CHANGELOG.development.md)
+by hand. Both are public. The project ships from `main` without versioned releases.
+
+Keep **one note per feature, audience and day**. Check both repos first.
+If you add a feature and fix it later that day, update the original `Added`
+note with the final behavior and keep the relevant links. Use today’s date and
+a stable lowercase slug, e.g. `changelog/2026-12-12/softkey-pages.toml`:
 
 ```toml
-section = "Changed"
-summary = "The screen now shows which soft-key page is active."
+audience = "operator"
+section = "Added"
+summary = "Check P1 or P2 on receive to see the active soft-key page."
 mods = ["softkey-pages"]
 ```
 
-- Use today’s calendar date and a descriptive lowercase slug with hyphens. No counter or PR number. Choose `Added`, `Changed` or `Fixed`. Describe the outcome on one line. Optional PR links go in a separate `links = ["https://…"]` array. If a same-day follow-up replaces the same note, edit just that file and keep both links.
-- Always specify `mods`: one or more exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/web/catalog.js), `["*"]` alone for all operators, or `[]` for the human log only (including tooling, non-catalog work and automatic `build-version` / `panel-relay` components). The decoder never guesses from new summaries.
-- Give each operator outcome one home across both repos: patches owns patch behavior; the study owns distinct website, eligibility and safety changes. A matching bundle announcement, test report or incidental mention uses `mods = []`. Split independent outcomes; list multiple IDs only for a real interaction. Keep separate improvements even on the same day.
-- After `mise run setup`, run `mise run changelog` offline to validate and print the full log as Markdown: newest day first, then Added / Changed / Fixed, historical entries followed by notes in filename order. Don’t commit the output. `mise run check` also validates notes.
-- **Cutover:** [CHANGELOG.md](CHANGELOG.md) stays as history. Already-open PRs can keep their Markdown bullets, even on a day with fragments. Don’t copy a bullet into a fragment too. New work uses only fragments.
+- **operator**: what to choose, install, change or check. Include upgrade steps
+  and simulator-only limits where relevant. Set `mods` to exact [catalog IDs](https://github.com/rwjblue/ft-891-firmware-study/blob/main/sim/web/catalog.js),
+  `["*"]` for everyone, or `[]` for operator advice outside the Version Decoder.
+- **developer**: meaningful findings, tooling or testing milestones, not routine
+  housekeeping. `mods` is optional. Even with mod IDs, these notes never enter
+  the decoder. Use a separate slug (e.g. `softkey-pages-tests.toml`) if a change
+  has a distinct outcome for each audience.
+- Choose `Added`, `Changed` or `Fixed`. Write a one-line summary. Put optional
+  HTTPS references in `links = ["https://…"]`. Patches owns radio behavior;
+  the study owns the website, simulator and flasher. Don’t repeat a change
+  just because the site bundled it.
 
-Use `mise run build-changelog-index --study-only` to preview just this checkout. Without that flag it also checks an optional `../ft-891-patches` against the shipping catalog. Specify `--patches-changelog PATH/CHANGELOG.md` to require a particular source. See the [decoder contract](docs/build-version-spec.md#changelog-inputs).
+After `mise run setup`, `mise run changelog` validates both audiences and prints operator notes.
+Use `--developer` for development notes, `--all` for both, or `--write` to
+regenerate both Markdown files locally. The [nightly workflow](.github/workflows/changelog.yml)
+opens or updates a PR, waits for Check on that commit, then squash-merges
+only the two generated files. A failed check or changed PR head stops the merge.
+Configure `CHANGELOG_PR_TOKEN` with repository Contents and Pull requests
+read/write access so opening the PR triggers CI. The merge uses the built-in
+Actions token and respects branch protection.
+
+Use `mise run build-changelog-index --study-only` to preview just this checkout. Without that flag it also checks an optional `../ft-891-patches` against the shipping catalog. Specify `--patches-changelog PATH/changelog/` to require a particular source. See the [decoder contract](docs/build-version-spec.md#changelog-inputs).

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Validate and print the complete study changelog offline"
+#MISE description="Render operator notes (--developer, --all) or refresh both Markdown files (--write)"
+#MISE raw_args=true
 set -euo pipefail
-exec mise/tasks/build-changelog-index --render
+exec mise/tasks/build-changelog-index --render "$@"

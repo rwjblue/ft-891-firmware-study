@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Follow PANEL startup, keyboard scanning, display updates and serial traffic with MAIN."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/16"]

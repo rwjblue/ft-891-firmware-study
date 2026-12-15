@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Check a prepared website against the existing pages, links, scripts and pinned assets with `mise run test-site`."
-mods = []

@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Run `node tools/node/study-progress.ts` to see map coverage and snapshot freshness without Python. `mise run study progress` still handles reports and snapshot updates."
-mods = []

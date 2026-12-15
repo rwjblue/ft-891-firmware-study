@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Node.js can now generate and check all three synthetic DSP CS4270 startup trials, including GPIO transitions and delay counts, without Python or firmware."
-mods = []

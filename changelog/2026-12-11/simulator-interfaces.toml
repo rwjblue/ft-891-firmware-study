@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Drive the virtual radio from the terminal, WebAssembly or scripted multi-tick tests. Snapshots restore both processors and their peripherals."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/85", "https://github.com/rwjblue/ft-891-firmware-study/pull/84", "https://github.com/rwjblue/ft-891-firmware-study/pull/86"]

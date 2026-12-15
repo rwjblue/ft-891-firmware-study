@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Changed"
+summary = "Web Flasher now shows a checklist when you move from MAIN to PANEL and a final checklist before you disconnect."
+mods = ["*"]

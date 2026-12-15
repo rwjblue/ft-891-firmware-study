@@ -27,6 +27,7 @@ describe("classifySimScope", () => {
       "docs/studies/operator-map.md",
       "README.md",
       "AGENTS.md",
+      "CHANGELOG.development.md",
       "changelog/2026-12-13/example.toml",
       "tests/docs-commands.test.ts",
       "tests/dsp/fm-phase.test.ts",

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Check IF, scope and notch resets and distinguish cached width and shift values from actual filter updates."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/319", "https://github.com/rwjblue/ft-891-firmware-study/pull/302"]

@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Check fixed MAIN and PANEL linker addresses against the firmware maps directly with Node.js."
-mods = []

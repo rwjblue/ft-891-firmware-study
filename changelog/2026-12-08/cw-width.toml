@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Compare the CW width selector and DSP request decision against stock MAIN with the H8 simulator."

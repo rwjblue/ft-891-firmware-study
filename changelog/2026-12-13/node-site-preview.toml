@@ -1,3 +1,0 @@
-section = "Added"
-summary = "After `mise run build-site`, run `mise exec -- node tools/node/preview-site.ts` to preview the built site on loopback without a Python server."
-mods = []

@@ -1,3 +1,4 @@
+audience = "operator"
 section = "Fixed"
-summary = "Historical v2 presets keep their original selections. Unrecognized mod or preset links now show an error."
+summary = "Older preset links keep their original selections. If a link names an unknown preset or mod, select the mods manually."
 mods = ["*"]
