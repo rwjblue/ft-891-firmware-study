@@ -23,7 +23,11 @@ STARTUP_REPORTS = (
     dsp_transport.ExpectedReport("uart-startup", 1354, {}),
     dsp_transport.ExpectedReport("startup-interrupts", 15352, {}),
 )
-CODEC_REPORT = dsp_transport.ExpectedReport("codec", 962520, {})
+POSITIONAL_IO_REPORTS = (
+    dsp_transport.ExpectedReport("codec", 962520, {}),
+    dsp_transport.ExpectedReport("mcasp", 35618, {}),
+    dsp_transport.ExpectedReport("startup", 11056, {}),
+)
 NB_SAMPLES_REPORT = dsp_transport.ExpectedReport(
     "nb-samples", 425474, {"syntheticRecords": 0, "stockRecords": 37}
 )
@@ -74,11 +78,10 @@ class StockDspReportCatalogTests(unittest.TestCase):
         for report in STARTUP_REPORTS:
             self.assertIn(probe.CatalogReport("core", "check", report), catalog)
 
-    def test_stock_catalog_requires_codec_in_the_io_shard(self):
-        self.assertIn(
-            probe.CatalogReport("io", "check", CODEC_REPORT),
-            probe.load_report_catalog(),
-        )
+    def test_stock_catalog_requires_codec_mcasp_and_startup_in_the_io_shard(self):
+        catalog = probe.load_report_catalog()
+        for report in POSITIONAL_IO_REPORTS:
+            self.assertIn(probe.CatalogReport("io", "check", report), catalog)
 
     def test_stock_catalog_requires_tx_am_in_the_tx_shard(self):
         self.assertIn(
@@ -125,7 +128,7 @@ class DspReportCatalogTests(unittest.TestCase):
         sources = {
             report.source
             for report in (
-                CODEC_REPORT,
+                *POSITIONAL_IO_REPORTS,
                 ISTP_VECTORS_REPORT,
                 MEMORY_HELPERS_REPORT,
                 RTS_ROUNDING_REPORT,
@@ -143,7 +146,9 @@ class DspReportCatalogTests(unittest.TestCase):
         cls.startup_fixtures = {
             report.source: fixtures[report.source] for report in STARTUP_REPORTS
         }
-        cls.codec_fixture = fixtures[CODEC_REPORT.source]
+        cls.io_fixtures = {
+            report.source: fixtures[report.source] for report in POSITIONAL_IO_REPORTS
+        }
         cls.istp_fixture = fixtures[ISTP_VECTORS_REPORT.source]
         cls.memory_fixture = fixtures[MEMORY_HELPERS_REPORT.source]
         cls.compression_fixture = fixtures[TX_COMPRESSION_REPORT.source]
@@ -157,7 +162,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.catalog = self.temp / "catalog.toml"
         self.write_catalog(SHADOW_ROW)
         self.gain = b"".join(gain_trials())
-        self.codec = None
+        self.io_reports = {}
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
         self.tx_fm = None
@@ -215,9 +220,10 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertEqual(len(args), 42)
         work = args[1].parent
         self.assertEqual(args[3], work / "interrupts")
+        self.assertEqual(args[6:8], [work / "spi", "false"])
         self.assertEqual(
-            args[6:11],
-            [work / "spi", "false", work / "codec", work / "mcasp", work / "dma"],
+            args[8:13],
+            [work / name for name in ("codec", "mcasp", "dma", "startup", "blocks")],
         )
         self.assertEqual(args[13], work / "ramps")
         neighbors = ("tx-eq", "gain-math", "tx-compression", "apf", "soft-division")
@@ -235,8 +241,11 @@ class DspReportCatalogTests(unittest.TestCase):
             for source, data in self.startup_reports.items():
                 if source not in self.omit:
                     args[3].with_name(source).write_bytes(data)
-        if "io" in groups and self.codec is not None and "codec" not in self.omit:
-            args[8].write_bytes(self.codec)
+        if "io" in groups:
+            for index in (8, 9, 11):
+                output = args[index]
+                if output.name in self.io_reports and output.name not in self.omit:
+                    output.write_bytes(self.io_reports[output.name])
         if "tx" in groups:
             if self.nco is not None and "nco-math" not in self.omit:
                 args[37].with_name("nco-math").write_bytes(self.nco)
@@ -331,40 +340,53 @@ class DspReportCatalogTests(unittest.TestCase):
             [GAIN_MATH_REPORT, TX_AM_REPORT], {"gain-math": self.gain, "tx-am": data}
         )
 
-    def test_codec_checks_positional_output_only_in_io(self):
-        self.use_stock_catalog_rows(CODEC_REPORT)
-        self.codec = self.codec_fixture
-        probe.check(Path(__file__), groups="tx")
-        self.ts.assert_not_called()
-        probe.check_mcasp.assert_not_called()
-        probe.check_dma.assert_not_called()
+    def test_codec_mcasp_and_startup_check_positional_outputs_together_only_in_io(self):
+        self.use_stock_catalog_rows(*POSITIONAL_IO_REPORTS)
+        self.io_reports = self.io_fixtures.copy()
+        for group in ("core", "rx", "tx"):
+            with self.subTest(group=group):
+                probe.check(Path(__file__), groups=group)
+                self.ts.assert_not_called()
+                probe.check_dma.assert_not_called()
 
         probe.check(Path(__file__), groups="io")
-        self.ts.assert_called_once_with([CODEC_REPORT], {"codec": self.codec})
-        probe.check_mcasp.assert_called_once_with(b"")
+        self.ts.assert_called_once_with(list(POSITIONAL_IO_REPORTS), self.io_reports)
         probe.check_dma.assert_called_once_with(b"")
 
-    def test_codec_rejects_unlisted_missing_wrong_size_and_corrupt_output(self):
-        data = self.codec_fixture
-        self.codec = data
-        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
-            probe.check(Path(__file__), groups="io")
-
-        self.use_stock_catalog_rows(CODEC_REPORT)
-        self.codec = None
-        with self.assertRaisesRegex(RuntimeError, "missing report"):
-            probe.check(Path(__file__), groups="io")
-
-        for wrong_size in (data[:-1], data + b"\0"):
-            self.codec = wrong_size
-            with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
-                probe.check(Path(__file__), groups="io")
+    def test_unlisted_positional_io_reports_fail_before_dispatch(self):
+        for source, data in self.io_fixtures.items():
+            with self.subTest(source=source):
+                self.io_reports = {source: data}
+                with self.assertRaisesRegex(
+                    RuntimeError, "Unexpected DSP report output"
+                ):
+                    probe.check(Path(__file__), groups="io")
         self.ts.assert_not_called()
 
-        self.codec = data[:-1] + bytes([data[-1] ^ 1])
-        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
-            probe.check(Path(__file__), groups="io")
-        self.ts.assert_called_once_with([CODEC_REPORT], {"codec": self.codec})
+    def test_positional_io_reports_reject_missing_wrong_size_and_corrupt_output(self):
+        self.use_stock_catalog_rows(*POSITIONAL_IO_REPORTS)
+        for source, data in self.io_fixtures.items():
+            with self.subTest(source=source):
+                self.io_reports = self.io_fixtures.copy()
+                self.omit = {source}
+                with self.assertRaisesRegex(RuntimeError, "missing report"):
+                    probe.check(Path(__file__), groups="io")
+                self.omit.clear()
+                for wrong_size in (data[:-1], data + b"\0"):
+                    self.io_reports[source] = wrong_size
+                    with self.assertRaisesRegex(
+                        RuntimeError, "Unexpected DSP report size"
+                    ):
+                        probe.check(Path(__file__), groups="io")
+                self.ts.assert_not_called()
+
+                self.io_reports[source] = data[:-1] + bytes([data[-1] ^ 1])
+                with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+                    probe.check(Path(__file__), groups="io")
+                self.ts.assert_called_once_with(
+                    list(POSITIONAL_IO_REPORTS), self.io_reports
+                )
+                self.ts.reset_mock()
 
     def test_tx_compression_checks_positional_output_with_or_without_shadow(self):
         self.use_stock_catalog_rows(GAIN_MATH_REPORT, TX_COMPRESSION_REPORT)
@@ -726,7 +748,7 @@ class DspReportCatalogTests(unittest.TestCase):
         for bad in (
             FUTURE_ROW.replace(FUTURE, '"../escaped"'),
             FUTURE_ROW.replace(FUTURE, '"/escaped"'),
-            FUTURE_ROW.replace(FUTURE, "startup"),
+            FUTURE_ROW.replace(FUTURE, "dma"),
             FUTURE_ROW.replace('"io"', '"not-a-group"'),
             FUTURE_ROW.replace('"check"', '"shadow"'),
             FUTURE_ROW.replace('"check"', '"ignored"'),
@@ -758,9 +780,12 @@ class DspReportCatalogTests(unittest.TestCase):
             for missing in sorted(sources):
                 with self.subTest(group=group, missing=missing):
                     self.omit = {missing}
-                    self.codec = self.compression = self.nco = b""
+                    self.compression = self.nco = b""
+                    self.io_reports = dict.fromkeys(self.io_fixtures, b"")
                     self.extra = dict.fromkeys(
-                        sources - {missing, "codec", "tx-compression", "nco-math"},
+                        sources
+                        - {missing, "tx-compression", "nco-math"}
+                        - self.io_reports.keys(),
                         Path.touch,
                     )
                     with self.assertRaisesRegex(RuntimeError, "missing report"):

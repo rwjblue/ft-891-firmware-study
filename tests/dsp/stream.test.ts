@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { dmaSetup } from "../../tools/dsp/dma.ts";
 import { checkStream, streamTrial, streamTrials } from "../../tools/dsp/stream.ts";
+import { framedRecordSha256 } from "./record-hash.ts";
 
 const records = [...streamTrials()].map(([, record]) => record);
 const report = Buffer.concat(records);
@@ -137,6 +138,7 @@ test("checkStream accepts exactly four synthetic startup records, including a no
   ]);
   assert.equal(report.length, 11_056);
   assert.equal(sha256(report), "b0efad620741f08c359e7a3593d0c6128a9007197371f908b6b9d9e1951feb3d");
+  assert.equal(framedRecordSha256(records), "b0721160c184669aabf05014b98a748d24d381cbbe31adb7259d40a88181cfd7");
   checkStream(report);
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { checkMcasp, mcaspTrial } from "../../tools/dsp/mcasp.ts";
+import { framedRecordSha256 } from "./record-hash.ts";
 
 const seeds = [0, 0x5a5a5a5a];
 const trials = seeds.map(seed => [...mcaspTrial(seed)]);
@@ -81,6 +82,7 @@ test("checkMcasp accepts the complete two-seed report, including an offset Uint8
   assert.equal(report.length, 35_618);
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "18c0440c2919f4fd9306cf62182d5b94d5452658db3f7803bebdd71f63c66c84");
+  assert.equal(framedRecordSha256(rows), "6ad8158b7042f2b6439ce92346bd8884aa4d92f9afdcecd7e96f8ebbf4cf52ac");
   checkMcasp(report);
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);

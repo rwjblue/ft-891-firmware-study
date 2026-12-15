@@ -3,6 +3,7 @@ import { checkCodec } from "./codec.ts";
 import { checkRxFm } from "./fm-phase.ts";
 import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
+import { checkMcasp } from "./mcasp.ts";
 import { checkMemoryHelpers } from "./memory-helpers.ts";
 import { checkNbSamples } from "./nb-samples.ts";
 import { checkNcoMath } from "./nco-math.ts";
@@ -16,6 +17,7 @@ import { checkRxIfCascade } from "./rx-if-cascade.ts";
 import { checkRxIfDispatch } from "./rx-if-dispatch.ts";
 import { checkRxManualNotch } from "./rx-manual-notch.ts";
 import { checkStartupInterrupts } from "./startup-interrupts.ts";
+import { checkStream } from "./stream.ts";
 import { checkTxAm } from "./tx-am.ts";
 import { checkTxCompression } from "./tx-compression.ts";
 import { checkTxCw } from "./tx-cw.ts";
@@ -26,6 +28,7 @@ export const registrations: CheckerRegistrations = [
   ["codec", checkCodec],
   ["gain-math", checkGainMath],
   ["istp-vectors", checkIstpVectors],
+  ["mcasp", checkMcasp],
   ["memory-helpers", checkMemoryHelpers],
   ["nb-samples", checkNbSamples],
   ["nco-math", checkNcoMath],
@@ -39,6 +42,7 @@ export const registrations: CheckerRegistrations = [
   ["rx-if-am-fm-apply", checkRxIfAmFmApply],
   ["rx-if-dispatch", checkRxIfDispatch],
   ["rx-manual-notch", checkRxManualNotch],
+  ["startup", checkStream],
   ["startup-interrupts", checkStartupInterrupts],
   ["tx-am", checkTxAm],
   ["tx-compression", checkTxCompression],

@@ -34,7 +34,6 @@ from tools.dsp_fft_model import check_fft
 from tools.dsp_filter_model import check_filters, check_runs
 from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
-from tools.dsp_mcasp_model import check_mcasp
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_nb_model import check_nb
@@ -54,7 +53,6 @@ from tools.dsp_rx_reset_model import check_rx_resets
 from tools.dsp_rx_ssb_model import check_rx_ssb
 from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
-from tools.dsp_stream_model import check_stream
 from tools.dsp_transport import ExpectedReport, check_reports
 from tools.dsp_tx_eq_model import check_tx_eq
 from tools.dsp_tx_fm_subtone_model import check_tx_fm_subtone
@@ -513,9 +511,7 @@ GROUP_OUTPUTS = {
         "rts-tangent",
     ),
     "io": (
-        "mcasp",
         "dma",
-        "startup",
         "blocks",
         "switches",
         "filters",
@@ -707,7 +703,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         timers = work / "timers"
         meters = work / "meters"
         spi = work / "spi"
-        # The catalog validates this report; Java still writes it via args[8].
+        # The catalog validates codec, mcasp and startup; Java still writes
+        # them via args[8], args[9] and args[11], respectively.
         codec = work / "codec"
         mcasp = work / "mcasp"
         dma = work / "dma"
@@ -899,9 +896,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 timers,
                 meters,
                 spi,
-                mcasp,
                 dma,
-                startup,
                 blocks,
                 ramps,
                 fft,
@@ -1007,9 +1002,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_agc(agc.read_bytes())
 
         if "io" in selected:
-            check_mcasp(mcasp.read_bytes())
             check_dma(dma.read_bytes())
-            check_stream(startup.read_bytes())
             check_input(blocks.read_bytes())
             check_switch(switches.read_bytes())
             check_filters(filters.read_bytes())

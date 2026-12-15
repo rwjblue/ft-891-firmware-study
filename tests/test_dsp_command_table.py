@@ -67,8 +67,10 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 58)
-        self.assertNotIn("codec", seen)
+        self.assertEqual(len(seen), 56)
+        for source in ("codec", "mcasp", "startup"):
+            self.assertNotIn(source, seen)
+        self.assertIn("dma", probe.GROUP_OUTPUTS["io"])
         self.assertNotIn("uart-startup", seen)
         self.assertNotIn("startup-interrupts", seen)
         self.assertNotIn("istp-vectors", seen)

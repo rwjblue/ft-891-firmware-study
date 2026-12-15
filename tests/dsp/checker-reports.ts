@@ -2,6 +2,7 @@ import { codecTrial } from "../../tools/dsp/codec.ts";
 import { fmTrials } from "../../tools/dsp/fm-phase.ts";
 import { gainTrials } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
+import { mcaspTrial } from "../../tools/dsp/mcasp.ts";
 import { memoryTrials } from "../../tools/dsp/memory-helpers.ts";
 import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
@@ -13,6 +14,7 @@ import { rxIfCascadeBlocks } from "../../tools/dsp/rx-if-cascade.ts";
 import { rxIfDispatchTrials } from "../../tools/dsp/rx-if-dispatch.ts";
 import { rxManualNotchBlocks } from "../../tools/dsp/rx-manual-notch.ts";
 import { startupInterruptTrials } from "../../tools/dsp/startup-interrupts.ts";
+import { streamTrials } from "../../tools/dsp/stream.ts";
 import { syntheticTxAmReport } from "../../tools/dsp/tx-am.ts";
 import { compressionTrials } from "../../tools/dsp/tx-compression.ts";
 import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
@@ -31,6 +33,8 @@ export interface CheckerReport {
 // Pin names, sizes and counts independently of the checker registry and response.
 export const reports: readonly CheckerReport[] = [
   { source: "codec", bytes: 962520, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a, 0xffffffff].map(codecTrial)) },
+  { source: "mcasp", bytes: 35618, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => [...mcaspTrial(seed)])) },
+  { source: "startup", bytes: 11056, counts: {}, data: Buffer.concat(Array.from(streamTrials(), ([, record]) => record)) },
   { source: "gain-math", bytes: 83456, counts: {}, data: Buffer.concat([...gainTrials()]) },
   { source: "istp-vectors", bytes: 2496, counts: {}, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) },
   { source: "memory-helpers", bytes: 52638, counts: {}, data: Buffer.concat([...memoryTrials()]) },
