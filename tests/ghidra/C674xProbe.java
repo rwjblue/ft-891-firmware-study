@@ -143,7 +143,7 @@ public class C674xProbe extends GhidraScript {
             var spi = compileSpi();
             var samples = new ByteArrayOutputStream();
             for (int seed : new int[]{0, 0x5a5a5a5a}) {
-                var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream());
+                var trial = new CommandTrial(seed, task, restore, new ByteArrayOutputStream(), true);
                 runUart(init, trial.state, 1);
                 runUart(rings, trial.state, 2);
                 new MeterTrial(trial, smeter, comp, samples);
@@ -693,10 +693,17 @@ public class C674xProbe extends GhidraScript {
 
         CommandTrial(int seed, C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
                 ByteArrayOutputStream result) {
+            this(seed, task, restore, result, false);
+        }
+
+        private CommandTrial(int seed, C6000PipelineCompiler.Result task, C6000PipelineCompiler.Result restore,
+                ByteArrayOutputStream result, boolean spiOwned) {
             this.task = task;
             this.restore = restore;
             this.result = result;
-            state = initialState(seed, writes, ports);
+            state = spiOwned
+                ? initializeRegisters(seed, new SsbState(currentProgram.getLanguage(), stateCallbacks(writes, ports)))
+                : initialState(seed, writes, ports);
             allowed.add(toAddr(TABLE), toAddr(MASK - 1));
             allowed.add(toAddr(READY), toAddr(TABLE + SIZE - 1));
             allowed.add(toAddr(RINGS), toAddr(RX + 1));

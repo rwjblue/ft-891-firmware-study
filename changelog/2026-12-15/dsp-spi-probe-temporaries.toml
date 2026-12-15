@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Use paged p-code temporary storage for the stock DSP SPI probe without changing its full INT7 sample schedule or checks."
