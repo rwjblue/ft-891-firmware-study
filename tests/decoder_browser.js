@@ -163,18 +163,18 @@
     reject(new Error("late cancellation"));
     await until(() => !$("btn-decode-cat").disabled, "cancel");
     check(query() === example && !visible("decode-error"), "stale CAT");
-    const manifest = { schemaVersion: 1, buildCode: "0CB-000001", radioBackup: "private", mods: [{
-      id: "voltmeter", patchSha256: "a00d6ea01db681387289392b431cc6f679bbafa2241b7311e92fbb76ce388929",
-    }] };
+    const manifest = { schemaVersion: 1, buildCode: "0CB-001040", radioBackup: "private-manifest-sentinel", mods: [
+      { id: "key-bus", version: "1.0.0" }, { id: "quick-tune", version: "1.0.0" },
+    ] };
     const file = $("decode-manifest-input");
     Object.defineProperty(file, "files", { value: [{ text: async () => JSON.stringify(manifest) }] });
     file.dispatchEvent(new Event("change"));
-    await until(() => $("decode-whats-new").textContent.includes("Matching patch files"), "manifest evidence");
-    check(!query() && !$("decode-result").textContent.includes("private"), "manifest data");
+    await until(() => $("decode-whats-new").textContent.includes("external wattmeter"), "Quick Tune 1.0 manifest evidence");
+    check(!query() && !$("decode-result").textContent.includes("private-manifest-sentinel"), "manifest data");
     file.dispatchEvent(new Event("change"));
     manual("?code=0CB-000001");
     await until(() => status() && !status().includes("Loading"), "manifest to link");
-    check(query() === "?code=0CB-000001" && !updates().textContent.includes("Matching patch files"), "stale file evidence");
+    check(query() === "?code=0CB-000001" && !$("decode-whats-new").textContent.includes("external wattmeter"), "stale file evidence");
     $("decode-clear").click();
     check(!query() && !visible("decode-result") && !$("decode-input").value, "clear");
     manual("0CC-000QW3");

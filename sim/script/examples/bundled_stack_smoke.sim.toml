@@ -1,6 +1,5 @@
-# End-to-end behavioral smoke test for the bundled 7-patch stack
-# (key-bus, menu-favorites, softkey-pages, idle-multi, profiles, dual-tx-meter, band-filters)
-name = "Bundled 7-patch stack ([F]-Shift, favorites, softkey pages, idle MULTI, profiles, band-filters, dual TX meter)"
+# Real stock archive and the nine public JSONs listed in the acceptance job.
+name = "Bundled MODS stack (Shift, favorites, soft keys, idle MULTI, Profiles, filters, dual meter)"
 
 [[step]]
 label = "cold boot patched dual-MCU radio"
@@ -598,26 +597,80 @@ action = "snapshot_lcd"
 name = "before_profiles"
 
 [[step]]
-label = "press [F]+[QMB] to open Operating Profiles picker on Page 4"
-action = "key_chord"
-held_key = "F"
-second_key = "QMB"
-pre_hold_ms = 350
-chord_ms = 120
-settle_ms = 200
-
-[[step]]
-label = "verify Page 4 changed for Operating Profiles bar"
-action = "assert_lcd_changed"
-against = "before_profiles"
-rect = [0, 32, 160, 40]
-
-[[step]]
-label = "close Operating Profiles picker cleanly with [F] tap"
+label = "tap F to FUNCTION-1"
 action = "key_tap"
 key = "F"
 hold_ms = 80
 settle_ms = 200
+
+[[step]]
+label = "tap F to FUNCTION-2"
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+label = "tap F to CW SETTING"
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+label = "tap F to MODS"
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+label = "the shared grid owns MULTI"
+action = "assert_main_ram"
+addr = 0xff9050
+equals = 1
+
+[[step]]
+label = "open PROFL without loading or saving"
+action = "key_tap"
+key = "MULTI"
+hold_ms = 80
+settle_ms = 250
+
+[[step]]
+label = "PANEL shows the four-cell profile layout"
+action = "assert_panel_ram"
+addr = 0xff2a1a
+equals = 9
+
+[[step]]
+action = "assert_lcd_changed"
+against = "before_profiles"
+rect = [0, 0, 160, 32]
+
+[[step]]
+label = "tap F to return to MODS"
+action = "key_tap"
+key = "F"
+hold_ms = 80
+settle_ms = 200
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff9050
+equals = 1
+
+[[step]]
+label = "hold F to close the grid"
+action = "key_hold"
+key = "F"
+hold_ms = 1300
+settle_ms = 250
+
+[[step]]
+action = "assert_main_ram"
+addr = 0xff9050
+equals = 0
 
 [[step]]
 label = "enable DNR on 40m (BS02), switch to 20m (BS05), and return to verify band-filters"

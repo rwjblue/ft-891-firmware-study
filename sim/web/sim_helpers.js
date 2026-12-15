@@ -6,6 +6,20 @@
  * Clean-room MIT implementation.
  */
 
+// The cursor indexes visible tools, not physical slots. On the six-cell
+// layout the second row starts at wire slot 5. Ignore stale PANEL frames
+// while MAIN closes the grid or the cursor is still catching up.
+export function selectedModsTool(wasm, slot = 1) {
+  const main = addr => wasm.wasm_read_main_ram(slot, addr);
+  const panel = offset => wasm.wasm_read_panel_ram(slot, 0xff2a19 + offset);
+  if (main(0xff9050) !== 1 || !(main(0xff2031) & 0x80)) return null;
+  const cursor = panel(0);
+  if (cursor !== main(0xff9051) || cursor >= 6) return null;
+  const text = (offset, length) => String.fromCharCode(...Array.from({ length }, (_, i) => panel(offset + i)));
+  if (text(3, 4) !== "MODS") return null;
+  return text(20 + 6 * [0, 1, 2, 5, 6, 7][cursor], 5).trim();
+}
+
 export const SIGNAL_PRESETS = Object.freeze([
   {
     id: "shack",
@@ -145,19 +159,19 @@ export const HANDS_ON_MISSIONS = Object.freeze([
   {
     id: "open-profiles",
     title: "Open Operating Profiles",
-    instruction: "Click Hold [F] then QMB (or press F + Q) to open P1:SSB – P4:USR, then spin MULTI.",
+    instruction: "Tap F through to MODS. Turn MULTI to PROFL and push to see the four slots.",
     requiresPatch: "profiles",
-    spotlightControls: ["hold-f", "qmb"],
-    inspectControl: "qmb",
+    spotlightControls: ["f", "multi"],
+    inspectControl: "multi",
     demoId: "profiles",
   },
   {
     id: "quick-tune",
     title: "Trigger 5 W Quick Tune",
-    instruction: "Click Hold [F] then A/B (or press F + X) to key a 5 W CW tune carrier with live SWR + PO, then tap any key to stop.",
+    instruction: "Tap F to MODS. Turn to QTUNE and push MULTI once to start a simulated carrier immediately. Push again to stop.",
     requiresPatch: "quick-tune",
-    spotlightControls: ["hold-f", "ab"],
-    inspectControl: "ab",
+    spotlightControls: ["f", "multi"],
+    inspectControl: "multi",
     demoId: "quick-tune",
   },
   {
@@ -218,9 +232,9 @@ export function matchMissionsForInteraction(event, selectedPatchIds, completedId
       matched = true;
     } else if (m.id === "flip-softkeys" && event.type === "key-press" && event.keyId === 4 && event.fHeld) {
       matched = true;
-    } else if (m.id === "open-profiles" && event.type === "key-press" && event.keyId === 6 && event.fHeld) {
+    } else if (m.id === "open-profiles" && event.type === "mods-open" && event.tool === "PROFL") {
       matched = true;
-    } else if (m.id === "quick-tune" && event.type === "key-press" && event.keyId === 10 && event.fHeld) {
+    } else if (m.id === "quick-tune" && event.type === "mods-open" && event.tool === "QTUNE") {
       matched = true;
     } else if (m.id === "atas-tune" && event.type === "key-press" && event.keyId === 9 && event.fHeld) {
       matched = true;

@@ -1,51 +1,44 @@
-# Operator manual & LCD preview specification for One-Button 5 W CW Quick Tune (quick-tune).
-
+# Quick Tune · highlighting the tool is not a transmit request.
 [preview]
-caption = "[F]+[A/B] sends a 5 W CW tuning carrier with live SWR and a 10 s auto-stop, then restores your previous mode and power."
+caption = "QTUNE is highlighted here, next to optional PROFL. The radio stays in receive until you press MULTI. One press starts tuning immediately, with no confirmation."
+patchedLabel = "MODS · before transmission"
 
 [preview.stock]
-topLeft = "USB  100W"
+topLeft = "USB"
 topRight = "MANUAL"
 freq = "14.230.00"
 meterLabel = "S"
 meterPercent = 40
-subLine = "Manual mode→CW, drop PWR, key"
+subLine = "Select mode and power separately"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [preview.patched]
-topLeft = "TUNE 5W"
-topRight = "10s MAX"
-topRightAccent = "amber"
-freq = "14.230.00"
-meterLabel = "SWR"
-meterPercent = 22
-meterAccent = "cyan"
-subLine = "[F]+[A/B] · PO w/ Dual TX Meters"
-subAccent = "amber"
+topLeft = "MODS"
+grid = ["QTUNE", "PROFL"]
+selectedCell = "QTUNE"
 softKeys = ["WDH", "SFT", "DNR"]
 
 [guide]
 mode = "controls"
-modeBadge = "5 W CW tuning carrier"
+modeBadge = "Up to 5 W · 10 s max · v2.0"
 group = "Controls & Shortcuts"
 tips = [
-  "Always transmit into a matched antenna or rated 50 Ω dummy load.",
+  "Check the transmit frequency first, especially in split. Use a matched antenna or rated 50 Ω dummy load.",
 ]
 
 [guide.panel]
-lcdZone = "meters"
-lcdLabel = "5W TUNE · SWR"
-caption = "Hold [F] + tap [A/B] (top edge) to key a 5 W CW tuning carrier."
-chord = ["f", "ab"]
+lcdZone = "banner"
+lcdLabel = "MODS > QTUNE"
+caption = "Tap F to MODS. Turn MULTI to QTUNE. Press only when ready to transmit."
 controls = [
-  { id = "f", action = "hold", label = "1. HOLD" },
-  { id = "ab", action = "tap", label = "2. TUNE" },
+  { id = "f", action = "tap", label = "1. PAGES" },
+  { id = "multi", action = "push-turn", label = "2. TUNE" },
 ]
 
 [[guide.use]]
-keys = "Hold [F] + tap [A/B]"
-text = "Starts a 5 W CW tuning carrier with live SWR (and PO if Dual TX Meters is enabled) and a 10 s auto-stop."
+keys = "F → MODS → QTUNE"
+text = "Tap F to MODS. Turn to QTUNE. Press MULTI once to transmit immediately, without confirmation. Watch SWR. The CW carrier uses at most 5 W for up to 10 s."
 
 [[guide.use]]
-keys = "Any key / turn VFO"
-text = "Stops the tune carrier immediately and restores your previous mode and power."
+keys = "Press MULTI again"
+text = "Stop early with a fresh press or turn the VFO dial. Releasing the first press does not stop the carrier. Mode and power settings stay unchanged."

@@ -2,6 +2,12 @@
 
 commit-message-default: auto
 
+## Mod changes
+
+For new or changed mods, follow [Publishing a mod](docs/publishing-mods.md)
+from the patch source through the live site. A patch merge does not update the
+builder, simulator, manual, cheat sheet or decoder. Check each one that applies.
+
 ## Verification and CI
 
 - Run `mise run check` before committing or opening a PR. CI and default tests must pass offline without Yaesu firmware, Ghidra projects, or a radio.

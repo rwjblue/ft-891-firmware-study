@@ -25,7 +25,7 @@ export const KEY_IDS = Object.freeze({
 });
 
 export const ONE_SHOT_F_TARGETS = Object.freeze(
-  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.QMB, KEY_IDS.VM, KEY_IDS.AB])
+  new Set([KEY_IDS.A, KEY_IDS.B, KEY_IDS.C, KEY_IDS.CLAR, KEY_IDS.VM])
 );
 
 export const ONE_SHOT_FAST_TARGETS = Object.freeze(new Set([KEY_IDS.BAND]));
@@ -46,8 +46,9 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasSoftPages = hasPatch(selectedPatchIds, "softkey-pages");
   const hasModeKeys = hasPatch(selectedPatchIds, "modekeys");
   const hasIdleMulti = hasPatch(selectedPatchIds, "idle-multi");
-  const hasProfiles = hasPatch(selectedPatchIds, "profiles") && !hasPatch(selectedPatchIds, "swr-sweep");
+  const hasProfiles = hasPatch(selectedPatchIds, "profiles");
   const hasQuickTune = hasPatch(selectedPatchIds, "quick-tune");
+  const hasSweep = hasPatch(selectedPatchIds, "swr-sweep");
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
@@ -68,7 +69,8 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: hasKeyBus ? "HELD" : "",
         stock: "Quick tap opens F-LIST · Hold 1s opens the numbered Menu.",
         patched: hasKeyBus
-          ? "Quick tap still opens F-LIST · Hold 0.25–2s previews Shift shortcuts (release to cancel) · Hold 2s opens Menu."
+          ? "Tap to cycle F-LIST. Hold briefly for Shift or 2 s for Menu." +
+            (hasSweep || hasProfiles || hasQuickTune ? " Tap through to MODS and select a tool with MULTI." : "")
           : "Same as Stock (enable [F]-Shift Layer to unlock Shift chords).",
         gesture: "Click to open F-LIST · Hold keyboard F or click Hold [F] for chords.",
         modEnhanced: hasKeyBus,
@@ -84,7 +86,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "ACTIVE",
         stock: "Holds the [F] button down continuously (opens Menu after ~1s on Stock).",
         patched: hasKeyBus
-          ? "One-shot Shift lock: illuminates [F]-Shift labels on screen, then lets you tap [A]/[B]/[C]/[CLAR]/[QMB]/[A/B]/[V/M] or spin MULTI without Shift+Click."
+          ? "One-shot Shift lock: illuminates [F]-Shift labels on screen, then lets you tap [A]/[B]/[C]/[CLAR]/[V/M] or spin MULTI without Shift+Click."
           : "Holds [F] down so you can test multi-key combos with a single pointer or touchscreen.",
         gesture: "Click once to arm [F]-Shift, tap a key (auto-releases) or spin MULTI, or press Esc.",
         modEnhanced: hasKeyBus,
@@ -208,14 +210,12 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keyId: KEY_IDS.QMB,
         label: "QMB",
         keycap: "Q",
-        sublabel: hasProfiles ? "[F]=PROF" : "MEM",
-        shiftSublabel: hasProfiles ? "PROF" : "",
+        sublabel: "MEM",
+        shiftSublabel: "",
         stock: "Recalls Quick Memory Bank (long hold stores current VFO).",
-        patched: hasProfiles
-          ? "Plain tap still recalls QMB · [F]+[QMB] opens the Operating Profiles bar (P1:SSB / P2:CW / P3:FT8 / P4:USR)."
-          : "Same as Stock QMB (enable Operating Profiles for [F]+[QMB]).",
-        gesture: "Click QMB (or press Q) · Hold [F] + QMB (or F+Q) to open Operating Profiles.",
-        modEnhanced: hasProfiles,
+        patched: "Same as Stock QMB.",
+        gesture: "Click QMB or press Q.",
+        modEnhanced: false,
       };
 
     case "vm":
@@ -241,21 +241,16 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
       if (hasBandFilters) {
         abParts.push("Tap swaps VFO-A and VFO-B while preserving per-band filters, DNR, and Clarifier.");
       }
-      if (hasQuickTune) {
-        abParts.push("[F]+[A/B] toggles a 5 W CW Quick Tune carrier with live SWR (auto-paired SWR+PO with Dual TX Meters), 10 s auto-stop, and instant abort on any key/VFO/PTT.");
-      }
       return {
         id: "ab",
         keyId: KEY_IDS.AB,
         label: "A/B",
         keycap: "X",
-        sublabel: hasQuickTune ? "[F]=TUNE 5W" : hasBandFilters ? "KEEP FLT" : "",
-        shiftSublabel: hasQuickTune ? "TUNE 5W" : "",
+        sublabel: hasBandFilters ? "KEEP FLT" : "",
+        shiftSublabel: "",
         stock: "Swaps VFO-A and VFO-B (resets active filters/DSP on Stock).",
         patched: abParts.length > 0 ? abParts.join(" ") : "Same as Stock VFO A/B swap.",
-        gesture: hasQuickTune
-          ? "Click A/B (or press X) to swap VFOs · Hold [F] + A/B for 5 W Quick Tune."
-          : "Click A/B or press keyboard X.",
+        gesture: "Click A/B or press keyboard X.",
         modEnhanced: abParts.length > 0,
       };
     }
@@ -380,13 +375,15 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
             const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }
+          if (hasSweep) notes.push("MODS → SWEEP: push to replay. Turn after the trace finishes. Tap F to return.");
           if (hasProfiles) {
-            notes.push("Inside [F]+[QMB] Profiles: turn to pick P1–P4, push to load, hold ~1s to save.");
+            notes.push("MODS → PROFL: push and release, turn to a slot, tap to load or hold ~1 s to save.");
           }
+          if (hasQuickTune) notes.push("MODS → QTUNE: one push starts a carrier immediately (up to 5 W, 10 s). Push again to stop.");
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
-        modEnhanced: hasMenuFav || hasIdleMulti || hasProfiles,
+        modEnhanced: hasMenuFav || hasIdleMulti || hasSweep || hasProfiles || hasQuickTune,
       };
 
     case "cw-dot":
@@ -490,7 +487,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "",
         stock: "Hover any button or rotary knob to inspect Stock vs. Patched behavior.",
         patched: "Use Hold [F] (or keyboard F) for combos, drag/scroll knobs, or click LCD soft-key labels directly.",
-        gesture: "Hold F + A/B/C/R/Q/X/V/↑↓ · ←/→ VFO · ↑/↓ MULTI · Enter Push · Space PTT.",
+        gesture: "Hold F + A/B/C/R/V/↑↓ · ←/→ VFO · ↑/↓ MULTI · Enter Push · Space PTT.",
         modEnhanced: false,
       };
   }

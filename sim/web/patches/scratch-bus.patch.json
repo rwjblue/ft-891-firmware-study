@@ -1,0 +1,41 @@
+{
+  "id": "scratch-bus",
+  "name": "FT-891 MAIN Shared Scratch Bus",
+  "version": "0.1.0",
+  "note": "Exclusive 96-byte temporary workspace. No automatic release on cancel or timeout.",
+  "requires": [
+    "lifecycle-bus"
+  ],
+  "testing": {
+    "status": "cpu"
+  },
+  "allocations": {
+    "main_ram": [
+      {
+        "start": 16748692,
+        "end": 16748796,
+        "note": "Boot-local token, TTL, phase, reason and 96 bytes of shared payload."
+      }
+    ],
+    "fram": [],
+    "main_slots": [],
+    "panel_slots": []
+  },
+  "targets": {
+    "main": {
+      "base_name": "AH065_M_V0110.bin",
+      "base_size": 393216,
+      "base_sha256": "ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3",
+      "regions": [
+        {
+          "offset": "0x48200",
+          "hex": "00048410"
+        },
+        {
+          "offset": "0x48400",
+          "hex": "5a0484565a0484ca5a0484f65a04851ca80046161a8001006ba000ff909401006ba000ff90985800010c6a2900ff909aa9024620a8024716a80146186b2100ff90981b516ba100ff90984608f0ff0c09580000b854706a2b00ff909aab0146621f98455e7a2800fe42581f9945547a290060424e1f9a454a7a2affff424401006b2300ff90947a1b010045360c8b01006ba300ff90946ba200ff90981a806aa800ff909b7a0100ff909cfa18010069900b911a0a46f6f8026aa800ff909a0fb054701a801a911aa2547001006b2300ff90941fb046ec1a806a2800ff909aa8024704a80346dc7a0100ff909c1aa26a2a00ff909b547001006b2300ff90941fb046c06a2a00ff909aaa0246b66aa900ff909bf8036aa800ff909a402201006b2300ff90941fb05860ff986a2a00ff909aaa035860ff8cf8016aa800ff909a0f985470"
+        }
+      ]
+    }
+  }
+}

@@ -27,6 +27,13 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "profiles", version: "0.2", status: "cpu" },
+  {
+    id: "quick-tune",
+    version: "1.0",
+    status: "bench",
+    note: "Tested on physical FT-891 (2026-12-13); CW tune carrier stayed <= 5 W on an external wattmeter.",
+  },
   { id: "key-bus", version: "1.0", status: "bench" },
   {
     id: "idle-multi",
@@ -43,6 +50,7 @@ const LOCAL_TESTED = [
   { id: "build-version", version: "1.0", status: "bench" },
   { id: "data-wide-default", version: "0.1", status: "cpu" },
   { id: "dual-tx-meter", version: "1.0", status: "bench" },
+  { id: "function-pages", version: "0.4", status: "cpu" },
   {
     id: "idle-multi",
     version: "0.2",
@@ -50,15 +58,12 @@ const LOCAL_TESTED = [
     note: "F + turn beeped and dismissed preview; plain MULTI had no visible WDH response (#70).",
   },
   { id: "key-bus", version: "1.1", status: "cpu" },
+  { id: "lifecycle-bus", version: "0.1", status: "cpu" },
   { id: "menu-favorites", version: "1.0", status: "bench" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
-  { id: "profiles", version: "0.2", status: "cpu" },
-  {
-    id: "quick-tune",
-    version: "1.0",
-    status: "bench",
-    note: "Tested on physical FT-891 (2026-12-13); CW tune carrier stayed <= 5 W on an external wattmeter.",
-  },
+  { id: "profiles", version: "0.3", status: "cpu" },
+  { id: "quick-tune", version: "2.0", status: "cpu" },
+  { id: "scratch-bus", version: "0.1", status: "cpu" },
   { id: "softkey-pages", version: "1.0", status: "bench" },
 ];
 // local-evidence:end

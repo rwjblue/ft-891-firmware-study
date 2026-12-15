@@ -1,6 +1,4 @@
-# Patch sources and catalog docs: the last build before Profiles required Function Pages.
-bundle_revision = "475bd4b94a3366e8b62026657d64bae56e840504"
-# Published notes include the audience migration. Profiles 0.3 is outside the decoder.
-# Refresh with the bundle, not per note. See docs/build-version-spec.md.
-revision = "697968ad795f53b2e0926e585b400fe914cd58ac"
-bundle_sha256 = "93c003dde046d6de17608cce4dad94f0b9b90024a51739ed06f553d9fd9dc095"
+# Refresh sources, operator notes and digest together. See docs/publishing-mods.md.
+bundle_revision = "a555a062eac6bd9ef974a346a42c21409730f7ab"
+revision = "a555a062eac6bd9ef974a346a42c21409730f7ab"
+bundle_sha256 = "18c1671c57e6e1a5edf52396b22d45368cae374c6b242476c9eb9e037fe7a8f1"

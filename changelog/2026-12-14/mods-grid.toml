@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Profiles and Quick Tune now share MODS with the simulator’s SWR Sweep. Tap F to MODS, turn MULTI to choose, then press. PROFL opens the four slots. QTUNE starts a carrier immediately without confirmation. The simulator, manual and cheat sheet show the new controls. These versions are simulator tested, not radio tested."
+mods = []
+links = ["https://github.com/rwjblue/ft-891-patches/pull/118", "https://github.com/rwjblue/ft-891-patches/pull/120"]

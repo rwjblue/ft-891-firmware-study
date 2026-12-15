@@ -40,9 +40,13 @@ images or patch files.
 
 In Patched Radio, tap **F** until **MODS** appears. Press **MULTI** on
 **SWEEP**. When the trace finishes, turn MULTI to inspect readings without
-moving the minimum marker or tuning the VFO. Tap F to return to MODS. With
-Operating Profiles selected, turn MULTI to **PROFL** there instead of using
-F + QMB. Changing **SWR trace** restarts the simulator with the selected mods.
+moving the minimum marker or tuning the VFO. Tap F to return to MODS. The same grid also serves
+[Operating Profiles](https://ft891.n1rwj.com/simulator.html?mods=profiles)
+and [Quick Tune](https://ft891.n1rwj.com/simulator.html?mods=quick-tune).
+Turn to **PROFL**, press and release, then turn to a slot. Tap to load or
+hold about a second to save. **QTUNE starts the simulated carrier on the
+first press**; press again to stop. Changing **SWR trace** restarts the
+simulator with the selected mods.
 
 The readings are synthetic, not a measurement. There’s no install option.
 To refresh [the simulator fixture](web/sweep_fixture.js), run
@@ -51,7 +55,7 @@ To refresh [the simulator fixture](web/sweep_fixture.js), run
 mise -E h8 exec -- python -m tools.sweep_fixture
 ```
 
-in [ft-891-patches at #123](https://github.com/rwjblue/ft-891-patches/tree/fca337ebab966e0925c45f98739988b82bf416ad) and
+in [ft-891-patches](https://github.com/rwjblue/ft-891-patches) at the [bundle revision](../data/patches-web.toml) and
 compare its output with the checked-in file. It links the same original code
 as the dual-processor acceptance test without reading any vendor firmware.
 

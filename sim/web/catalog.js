@@ -15,7 +15,7 @@ export const FLASH_891_REF = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/475bd4b94a3366e8b62026657d64bae56e840504";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/a555a062eac6bd9ef974a346a42c21409730f7ab";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -390,7 +390,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "profiles",
     bitIndex: 13,
-    version: "0.2.0",
+    version: "0.3.0",
     addedDate: "2026-12-11",
     name: "Operating Profiles",
     shortName: "Operating Profiles",
@@ -404,15 +404,15 @@ export const PATCH_CATALOG = Object.freeze([
     requires: ["key-bus"],
     conflicts: [],
     footprint: "Main · 4 user-recordable slots saved across power-off",
-    summary: "Save four complete radio setups (SSB, CW, FT8, USR) and recall them with [F] + [QMB].",
+    summary: "Save four radio setups and recall them from MODS → PROFL. See all four slots before choosing one.",
     stock: "Switching between SSB, CW, and FT8 means changing mode, power, audio routing, PTT, and EQ one by one.",
     solution: "Stores and recalls all of those settings together across four user-recorded slots (slots start empty until you save them).",
-    gesture: "Hold [F] + tap [QMB], turn MULTI to pick P1–P4, hold MULTI (~1 s) to save, or tap MULTI to load.",
+    gesture: "Tap F to MODS, select PROFL with MULTI and release. Turn to a slot, tap to load or hold ~1 s to save.",
     demoId: "profiles",
     source: {
       type: "local",
       url: "./patches/profiles.patch.json",
-      sha256: "4a87851146781fd57f834c1acc4f24eea149880f86b24152f016b1210fe2ee9c",
+      sha256: "96c0ab377055c4094943df70961f8d86a9873bedd0dfa8ae2ab9bb224a94cd73",
     },
   },
   {
@@ -445,9 +445,9 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "quick-tune",
     bitIndex: 15,
-    version: "1.0.0",
+    version: "2.0.0",
     addedDate: "2026-12-11",
-    name: "One-Button 5 W CW Quick Tune",
+    name: "Quick Tune · 5 W CW carrier",
     shortName: "5 W Quick Tune",
     author: "Robert Jackson (N1RWJ)",
     repo: "rwjblue/ft-891-patches",
@@ -458,16 +458,16 @@ export const PATCH_CATALOG = Object.freeze([
     inRecommended: true,
     requires: ["key-bus"],
     conflicts: [],
-    footprint: "Main · 5 W CW carrier · 10 s auto-stop · 0 V DC coax",
-    summary: "Hold [F] + tap [A/B] to send a 5 W CW tuning carrier with live SWR.",
-    stock: "Tuning a manual tuner requires switching to CW/AM, dropping power, keying, and switching back.",
-    solution: "Keys a 5 W CW carrier with SWR display and 10 s auto-stop, then restores your previous mode and power.",
-    gesture: "Hold [F] + tap [A/B] to start; press any key or turn VFO to stop.",
+    footprint: "Main · up to 5 W · 10 s cutoff · simulator tested only",
+    summary: "Press MULTI on MODS → QTUNE to start a CW tuning carrier immediately. Watch live SWR without changing modes.",
+    stock: "Tuning a manual tuner normally takes several mode and power changes.",
+    solution: "Limits the request to the lower of 5 W and your power setting. Stops after 10 seconds or sooner if cancelled.",
+    gesture: "Check the transmit frequency first. Tap F to MODS, turn to QTUNE and press MULTI once. No confirmation. Press again to stop.",
     demoId: "quick-tune",
     source: {
       type: "local",
       url: "./patches/quick-tune.patch.json",
-      sha256: "a39e8a327cc1ecf64aa91ecc65620fcd364c2d5b499e2a72b6ed097615066da2",
+      sha256: "365bd98b7acd6fc135159eb38db80d52d9463953877a286fc46159090ca48f85",
     },
   },
   {
@@ -875,6 +875,73 @@ export class PatchIntegrityError extends Error {
   }
 }
 
+// Shared implementation details, not selectable mods or new build-code bits.
+export const GRID_PROVIDERS = [
+  {
+    id: "scratch-bus",
+    version: "0.1.0",
+    shortName: "Scratch Bus",
+    source: {
+      type: "local",
+      url: "./patches/scratch-bus.patch.json",
+      sha256: "6bc8d8a07a33591944f8826decd3716839710305ec3e77f48d72b8c0cecd870e",
+    },
+  },
+  {
+    id: "lifecycle-bus",
+    version: "0.1.0",
+    shortName: "lifecycle-bus",
+    source: {
+      type: "local",
+      url: "./patches/lifecycle-bus.patch.json",
+      sha256: "91699acdb453e9b580e04400e79eb606b6414a4966bc70702bf43d05c5d4a4ac",
+    },
+  },
+  {
+    id: "function-pages",
+    version: "0.4.0",
+    shortName: "function-pages",
+    source: {
+      type: "local",
+      url: "./patches/function-pages.patch.json",
+      sha256: "8ebac788c053045dd8bfe7104b41292518feeb685e7936b759dcfa6302812790",
+    },
+  },
+];
+
+// Resolve only internal providers. A missing user-facing mod must still
+// fail validation, not silently change the selection or its build code.
+export async function sharedProvidersFor(patches, load = fetchCatalogPatchJson) {
+  const providers = new Map();
+  const visiting = new Set();
+  async function visit(patch) {
+    if (!Array.isArray(patch.requires)) return; // metadata validation reports malformed input
+    for (const id of patch.requires) {
+      if (!GRID_PROVIDERS.some(p => p.id === id) || providers.has(id)) continue;
+      if (visiting.has(id)) throw new Error("Cyclic provider dependency: " + id);
+      visiting.add(id);
+      const doc = await load(id);
+      if (doc.id !== id) throw new PatchIntegrityError("Wrong shared provider: " + id);
+      await visit(doc);
+      providers.set(id, doc);
+      visiting.delete(id);
+    }
+  }
+  for (const patch of patches) await visit(patch);
+  return [...providers.values()];
+}
+
+// A simulator-only source supplies one selected subscriber, never a stack.
+// Resolve the same pinned dependencies regardless of the source of its data.
+export async function loadSimulatorStack(ids, previews = {}, load = fetchCatalogPatchJson) {
+  const mods = [];
+  for (const id of ids) {
+    const doc = PATCH_BY_ID[id] ? await load(id) : await previews[id]();
+    mods.push({ ...doc, id });
+  }
+  return [...await sharedProvidersFor(mods, load), ...mods];
+}
+
 const patchEntryCache = new Map();
 
 /**
@@ -882,7 +949,7 @@ const patchEntryCache = new Map();
  * response bytes (so provenance manifests hash the original file bytes).
  */
 export async function fetchCatalogPatchEntry(patchId) {
-  const entry = PATCH_BY_ID[patchId];
+  const entry = PATCH_BY_ID[patchId] ?? GRID_PROVIDERS.find(p => p.id === patchId);
   if (!entry || !entry.source) {
     throw new Error(`Unknown catalog patch: ${patchId}`);
   }

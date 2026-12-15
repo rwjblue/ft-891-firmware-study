@@ -54,9 +54,8 @@
       if (mode === "mixed") $("panel-verification").dataset.ref = "old";
       const run = async () => {
         if (mode === "dry") {
-          $("btn-run-flash").click();
-          await until(() => !$("dry-next").classList.contains("hidden"));
-          check($("btn-panel-map").disabled, "offered map after dry run");
+          check($("dry-run-control").classList.contains("hidden"), "offered PANEL dry run");
+          check($("btn-run-flash").disabled, "offered PANEL write without an image");
         } else {
           $("btn-panel-map").click();
           await until(() => !$("panel-map-stop").classList.contains("hidden"));
@@ -69,8 +68,7 @@
       };
       if (mode === "locked") await navigator.locks.request("ft891-flash-uncertain-write", run);
       else await run();
-      const expected = ["locked", "mixed"].includes(mode) ? [] : [0, 85, 32, 39, 37];
-      if (mode !== "dry" && expected.length) expected.push(38);
+      const expected = ["dry", "locked", "mixed"].includes(mode) ? [] : [0, 85, 32, 39, 37, 38];
       check(commands.join() === expected.join(), `${mode}: ${commands}`);
       results.push(mode);
     } finally { frame.remove(); }
