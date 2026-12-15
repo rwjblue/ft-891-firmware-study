@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Changed"
+summary = "Refined Overview visuals, consolidated Features into balanced groups with an Optional & Coming Soon filter, added sticky Install walkthrough steps, live flash ETA, Screen Wake Lock, an active-flash leave guard, completion chime, Complete Archive ZIP with logs and diagnostics, pre-populated build report emails, and automatic My Firmware lookup with an up-to-date status card."
+mods = []

@@ -143,11 +143,15 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <label id="dry-run-control" class="flash-check-label">
       <input type="checkbox" id="chk-dry-run" autocomplete="off" checked disabled />
       <span>
-        <strong>Dry Run (MAIN only, no write)</strong> — tests the MAIN bootloader handshake and erase map without erasing or writing flash, and holds the connection open so you can uncheck Dry Run and flash directly.
+        <strong>Dry Run (MAIN only, no write)</strong> — tests the MAIN bootloader handshake and erase map without erasing or writing flash, keeping MAIN ready so you can switch straight to a live flash.
       </span>
     </label>
     <p class="small muted hidden" id="dry-run-unavailable-note">Dry Run is available for MAIN only; PANEL and DSP flash directly from a fresh programming-mode entry.</p>
     <p class="small muted hidden" id="panel-verification" data-ref={writerRef}>MAIN verifies every byte via readback; PANEL verifies via checksum. <a href="https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/panel-relay.md">Why the difference? ↗</a></p>
+    <label class="flash-check-label flash-chime-control">
+      <input type="checkbox" id="chk-flash-chime" checked />
+      <span class="small muted">Play a gentle chime when flashing completes (silenced automatically if your device is muted)</span>
+    </label>
   </div>
 
   <div id="cat-required" class="flash-alert flash-alert-info hidden">
@@ -182,12 +186,18 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <div class="flash-progress-wrap flash-progress-flex">
       <progress id="flash-progress" value="0" max="1" aria-labelledby="flash-progress-label" aria-describedby="phase-note"></progress>
       <span id="flash-progress-label" class="mono small">Idle</span>
-      <span id="phase-note" class="small muted">Keep power and USB connected until verification finishes.</span>
+      <span id="phase-note" class="small muted">Keep power and USB connected until verification finishes (typical: MAIN ~1–2 min, PANEL ~3–4 min).</span>
     </div>
   </div>
 
   <section id="flash-result" class="flash-alert flash-alert-info hidden" tabindex="-1" role="status" aria-atomic="true" aria-labelledby="result-title">
-    <h3 id="result-title"></h3>
+    <div class="flash-result-head">
+      <svg class="flash-result-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" />
+        <path d="M8 12.5l2.7 2.7L16.5 9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <h3 id="result-title"></h3>
+    </div>
     <div id="result-checks"></div>
     <strong id="result-action"></strong>
     <ol id="result-transition-steps" class="flash-transition-steps hidden"></ol>
@@ -195,15 +205,16 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <div class="flash-result-actions">
       <button type="button" id="btn-next-board" class="btn btn-primary btn-sm hidden"></button>
       <div id="result-complete-links" class="flash-result-links hidden">
-        <button type="button" id="result-btn-manual-pdf" class="btn btn-primary btn-sm">Download Operator Manual (.pdf)</button>
+        <button type="button" id="result-btn-download-bundle" class="btn btn-primary btn-sm">Download Complete Archive (.zip)</button>
+        <button type="button" id="result-btn-manual-pdf" class="btn btn-secondary btn-sm">Download Operator Manual (.pdf)</button>
         <a id="result-link-manual" href="./mods.html#controls-guide" class="btn btn-secondary btn-sm">Open Operator Manual →</a>
-        <a id="result-link-decoder" href="./decoder.html" class="btn btn-ghost btn-sm">Check in Version Decoder →</a>
+        <a id="result-link-decoder" href="./decoder.html" class="btn btn-ghost btn-sm">Open My Firmware →</a>
         <button
           type="button"
           class="btn btn-ghost btn-sm"
           data-feedback-email=""
           data-feedback-topic="build-report"
-          title="Opens your email client with your Menu 18-01 code pre-filled"
+          title="Opens your email client pre-filled with your build code, flashed boards, and diagnostics summary"
         >Share build report (email)</button>
       </div>
     </div>
@@ -212,7 +223,7 @@ const writerRef = new URL(scripts.flash.src, Astro.site).searchParams.get("ref")
     <strong id="dry-next-title">Dry run passed (no firmware written).</strong>
     <span id="dry-next-message"></span>
     <div class="flash-dry-actions">
-      <button type="button" id="dry-focus-toggle" class="btn btn-primary btn-sm">Go to Dry Run toggle ↑</button>
+      <button type="button" id="dry-focus-toggle" class="btn btn-primary btn-sm">Switch to live flash →</button>
       <button type="button" id="dry-disconnect" class="btn btn-secondary btn-sm hidden">Disconnect</button>
       <button type="button" id="dry-show-setup" class="btn btn-secondary btn-sm">Review setup ↑</button>
     </div>

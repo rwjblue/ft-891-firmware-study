@@ -92,12 +92,15 @@
     }
     const loc = typeof location !== "undefined" ? location : { pathname: "", search: "" };
     const page = `${loc.pathname || ""}${loc.search || ""}`;
-    return { code, page };
+    const featuresSummary = String(displayEl?.dataset?.featuresSummary || "").trim();
+    const boardsFlashed = String(displayEl?.dataset?.boardsFlashed || "").trim();
+    const diagnosticsSummary = String(displayEl?.dataset?.diagnosticsSummary || "").trim();
+    return { code, page, featuresSummary, boardsFlashed, diagnosticsSummary };
   }
 
   function buildFeedbackMailto(topic) {
     const addr = ["ft891", ["n1rwj", "com"].join(".")].join("@");
-    const { code, page } = readFeedbackContext();
+    const { code, page, featuresSummary, boardsFlashed, diagnosticsSummary } = readFeedbackContext();
     let subject = "[FT-891] Feedback or suggestion";
     const lines = [];
     if (topic === "mod-idea") {
@@ -115,9 +118,17 @@
     } else if (topic === "build-report") {
       subject = code ? `[FT-891] Radio build report (${code})` : "[FT-891] Radio build report";
       lines.push(
+        "FT-891 Open Firmware — Build Report",
+        "-----------------------------------",
         `Menu 18-01 MAIN code: ${code || "(fill in)"}`,
-        "Boards flashed (MAIN / PANEL / DSP):",
-        "What worked / any issues:",
+        ...(featuresSummary ? [`Configuration: ${featuresSummary}`] : []),
+        `Boards flashed: ${boardsFlashed || "(MAIN / PANEL / DSP)"}`,
+        ...(diagnosticsSummary ? [`Last MCU diagnostics: ${diagnosticsSummary}`] : []),
+        "",
+        "What worked / any observations:",
+        "- ",
+        "",
+        "(If reporting a flashing issue, you can attach MCU_DIAGNOSTICS.json from your archive ZIP.)",
         "",
       );
     } else {

@@ -73,6 +73,26 @@ function period(title, sameDay) {
   return section;
 }
 
+const LAST_FLASHED_STORAGE_KEY = "ft891-last-flashed";
+
+function readLastFlashedReport() {
+  try {
+    const raw = globalThis.localStorage?.getItem?.(LAST_FLASHED_STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    const code = String(saved?.code || "").trim();
+    if (code) return parseVersionInput(code);
+    if (saved?.versions && typeof saved.versions === "object") {
+      const href = decoderHref({ versions: saved.versions });
+      const search = href.includes("?") ? href.slice(href.indexOf("?")) : "";
+      return search ? parseVersionQuery(search) : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function showUpdates(root, status, recipe, index) {
   if (!index) {
     status.textContent = "Changelog unavailable. Reload to try again.";
@@ -82,7 +102,16 @@ function showUpdates(root, status, recipe, index) {
   const later = updatesAfterDate.length;
   const same = sameDayUpdates.length;
   if (!later && !same) {
-    status.textContent = `No matching updates on or after ${recipe.date}.`;
+    status.textContent = "All up to date";
+    const card = element("div", "", "decoder-uptodate");
+    const title = element("h3", "🎉 You’re all up to date!");
+    const body = element(
+      "p",
+      `Your FT-891 build (${recipe.date}) already includes the latest changes for these features. As new improvements and fixes land, they’ll appear here compared against your build date — bookmark this URL or check Menu 18-01 anytime before your next flash.`,
+      "small",
+    );
+    card.append(title, body);
+    root.append(card);
     return;
   }
   status.textContent = later
@@ -241,8 +270,16 @@ function restore() {
   reset({ restore: true });
   try {
     const report = parseVersionQuery(location.search);
-    if (report) showReport(report, "Shared report · No radio connected", true);
-    else restoreUrl(decoderHref());
+    if (report) {
+      showReport(report, "Shared report · No radio connected", true);
+    } else {
+      const recent = readLastFlashedReport();
+      if (recent) {
+        showReport(recent, "Loaded from your last flash in this browser", true);
+      } else {
+        restoreUrl(decoderHref());
+      }
+    }
   } catch (error) {
     restoreUrl(decoderHref());
     showError(error);

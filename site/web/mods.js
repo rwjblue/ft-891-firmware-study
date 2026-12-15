@@ -19,6 +19,7 @@ import {
   groupCatalogByCategory,
   isPlumbingPatch,
   isRecommendedSelection,
+  resolveFeatureId,
   searchFeatures,
   selectionConflict,
   visibleConflicts,
@@ -142,11 +143,7 @@ export function parseModsPageQuery(search = "", hash = "") {
   const rawFeature = (params.get("feature") || "").trim();
   const hashClean = String(hash || "").trim();
   const hashFeature = hashClean.startsWith("#feature-") ? hashClean.slice(9) : "";
-  const featureId = Object.hasOwn(FEATURE_BY_ID, rawFeature)
-    ? rawFeature
-    : Object.hasOwn(FEATURE_BY_ID, hashFeature)
-      ? hashFeature
-      : "";
+  const featureId = resolveFeatureId(rawFeature) || resolveFeatureId(hashFeature);
 
   const rawMod = (params.get("mod") || "").trim();
   const hashMod = hashClean.startsWith("#mod-") ? hashClean.slice(5) : "";
@@ -604,7 +601,7 @@ function initModsPage() {
       statusPill.textContent = enabled ? "Enabled" : "Optional";
     } else {
       statusPill.className = "status-badge badge-cpu";
-      statusPill.textContent = feat.modId === SWR_SWEEP.id ? "Simulator preview" : "Experimental";
+      statusPill.textContent = feat.modId === SWR_SWEEP.id ? "Coming soon" : "Experimental";
     }
     head.appendChild(statusPill);
 
@@ -715,11 +712,11 @@ function initModsPage() {
       {
         id: "optional",
         title: "Optional Customizations",
-        sub: "Alternative controls and accessory add-ons you can enable in Customize.",
+        sub: "Click “Add to build” on any card below, or open Customize to adjust all preferences.",
       },
       {
         id: "lab",
-        title: "Labs & Previews",
+        title: "Coming Soon & Labs",
         sub: "Upcoming simulator previews and experimental features kept separate from the recommended build.",
       },
     ];
