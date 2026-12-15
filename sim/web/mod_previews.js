@@ -260,6 +260,9 @@ export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front 
     }, ctrl.label));
 
     if (hi) {
+      if (hi.alsoTap) svg.appendChild(svgEl(doc, "rect", {
+        x: ctrl.x, y: ctrl.y + ctrl.h - 3, width: ctrl.w, height: 3, fill: "#38bdf8",
+      }));
       const cx = ctrl.x + ctrl.w / 2;
       if (ctrl.kind === "top") {
         appendFingerCue(doc, svg, cx, ctrl.y - 3, "down", color);
@@ -291,7 +294,9 @@ export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front 
 
   // Compact bottom legend strip inside SVG
   const hasHold = controls.some((c) => c.action === "hold" || c.action === "push-hold");
-  const hasTap = controls.some((c) => c.action === "tap" || c.action === "turn");
+  const hasTap = controls.some(c => c.action !== "hold" && c.action !== "push-hold");
+  const hasPushTurn = controls.some(c => c.action === "push-turn");
+  const mixedF = byId.get("f")?.alsoTap;
   if (hasHold || hasTap) {
     let lx = 12;
     if (hasHold) {
@@ -299,15 +304,16 @@ export function renderFrontPanelSvg(doc, spec = {}, { ariaLabel = "FT-891 front 
       svg.appendChild(svgEl(doc, "text", {
         x: lx + 11, y: 175, fill: "var(--muted)",
         "font-family": "Space Grotesk, sans-serif", "font-size": 8.2, "font-weight": 600,
-      }, "Hold"));
-      lx += 48;
+      }, mixedF ? "Hold F: Menu" : "Hold"));
+      lx += mixedF ? 82 : 48;
     }
     if (hasTap) {
       svg.appendChild(svgEl(doc, "circle", { cx: lx + 4, cy: 172, r: 3.5, fill: "#38bdf8" }));
       svg.appendChild(svgEl(doc, "text", {
         x: lx + 11, y: 175, fill: "var(--muted)",
         "font-family": "Space Grotesk, sans-serif", "font-size": 8.2, "font-weight": 600,
-      }, controls.some((c) => c.action === "turn") ? "Tap / Turn" : "Tap"));
+      }, hasPushTurn ? (mixedF ? "Tap F: MODS · Push / Turn MULTI" : "Tap / Push / Turn")
+        : controls.some(c => c.action === "turn") ? "Tap / Turn" : "Tap"));
     }
   } else if (spec.lcdZone) {
     svg.appendChild(svgEl(doc, "circle", { cx: 16, cy: 172, r: 3.5, fill: "#38bdf8" }));
@@ -334,7 +340,9 @@ export function buildMasterPanelSpec(modIds) {
     if (!g?.panel) continue;
     for (const c of g.panel.controls || []) {
       const existing = controlMap.get(c.id);
-      if (!existing || c.action === "hold" || c.action === "turn") {
+      if (c.id === "f" && existing && existing.action !== c.action) {
+        controlMap.set(c.id, { ...(existing.action === "hold" ? existing : c), alsoTap: true });
+      } else if (!existing || (c.action === "hold" && existing.action !== "hold") || (c.action === "push-turn" && existing.action === "turn")) {
         controlMap.set(c.id, c);
       }
     }

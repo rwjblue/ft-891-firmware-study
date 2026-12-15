@@ -145,6 +145,8 @@ import {
   formatVoltage,
   getActiveMissions,
   bootedMainPatchIds,
+  captureBootRecipe,
+  demoAvailable,
   matchMissionsForInteraction,
   morseKeyDownAtMs,
   computeLiveRxSignal,
@@ -1044,6 +1046,34 @@ function testSimHelpersMissionsAndSignals() {
   assert.equal(bootedMainPatchIds(null, []).size, 0);
   const booted = bootedMainPatchIds(null, [{ id: "quick-tune" }, { id: "atas_tune" }]);
   assert.deepEqual(booted, new Set(["quick-tune", "atas-tune"]));
+  const legacy = bootedMainPatchIds(null, [{ id: "quickdial_fine" }, { id: "ifshift_preserve" }]);
+  assert.match(getControlInfo("vfo", legacy).patched, /Fine Quick Dial/);
+  assert.equal(getControlInfo("band", legacy).modEnhanced, true);
+  const setup = {
+    selectedPatchIds: new Set(["key-bus", "swr-sweep"]), extraPatchJsonFiles: [],
+    stockMain: Uint8Array.of(1), stockPanel: Uint8Array.of(2), prebuiltMain: null,
+  };
+  const recipe = captureBootRecipe(setup);
+  setup.selectedPatchIds.add("profiles");
+  setup.extraPatchJsonFiles.push({ id: "custom" });
+  setup.stockMain.fill(0);
+  setup.prebuiltMain = Uint8Array.of(3);
+  assert.deepEqual([...recipe.selectedPatchIds], ["key-bus", "swr-sweep"]);
+  assert.deepEqual(recipe.extraPatchJsonFiles, []);
+  assert.equal(recipe.stockMain[0], 1);
+  assert.equal(recipe.prebuiltMain, null);
+  assert.deepEqual(getActiveMissions(recipe.selectedPatchIds), []);
+  for (const id of ["shift-preview", "dual-tx", "quick-tune", "profiles"]) {
+    assert.equal(demoAvailable(id, recipe.selectedPatchIds), false);
+    assert.equal(demoAvailable(id, null), false);
+  }
+  assert.equal(demoAvailable("profiles", setup.selectedPatchIds), true);
+  assert.doesNotMatch(getControlInfo("hold-f", recipe.selectedPatchIds).patched, /ATAS|MULTI|CLAR/);
+  const pages = new Set(["key-bus", "softkey-pages"]);
+  const peek = getActiveMissions(pages).find(m => m.id === "peek-shift");
+  assert.match(peek.instruction, /PG2/);
+  assert.doesNotMatch(peek.instruction, /MLT|favorite/);
+  assert.doesNotMatch(getActiveMissions(["bandupdown"])[0].instruction, /filter/);
 
   // Ham-unit signal formatters
   assert.equal(formatSMeter(0), "S0 (0%)");
@@ -1956,6 +1986,20 @@ async function testFlashUiGateAndHelpers() {
     "FT-891-Operator-Manual-Stock-2026-12-13.pdf"
   );
   assert.equal(sanitizePdfText("F-LIST → MTR · ±24 kHz"), "F-LIST -> MTR - +/-24 kHz");
+  assert.equal(sanitizePdfText("50 Ω"), "50 ohm");
+  const longLink = "https://ft891.n1rwj.com/mods.html?mods=" + MODS_RECOMMENDED_IDS.map(encodeURIComponent).join("%2C");
+  const gridPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(["key-bus", "quick-tune"], { shareUrl: longLink }));
+  assert.match(gridPdf, /50 ohm/);
+  assert.match(gridPdf, /5 W request limit.*Simulator tested/);
+  const rows = gridPdf.split("(Pack Link:) Tj")[1].split("\n").filter(line => line.startsWith("(") && line.endsWith(") Tj"));
+  let link = "";
+  for (const row of rows) {
+    const chunk = row.slice(1, -4);
+    assert.ok(chunk.length * 7.8 * 0.6 <= 524, "Pack link fits the page");
+    link += chunk;
+    if (link.length >= longLink.length) break;
+  }
+  assert.equal(link, longLink);
   const manualPdf = buildOperatorManualPdf(MODS_RECOMMENDED_IDS, {
     buildCode: "0CD-000QW3",
     buildDate: "2026-12-13",
@@ -3274,6 +3318,9 @@ function testModsPackBuilderAndPreviews() {
       `missing MOD_CHEAT_SHEET_ENTRIES for ${mod.id}`
     );
   }
+  const gridPanel = buildMasterPanelSpec(["key-bus", "profiles", "quick-tune"]);
+  assert.ok(gridPanel.controls.find(c => c.id === "f").alsoTap);
+  assert.equal(gridPanel.controls.find(c => c.id === "multi").action, "push-turn");
   const masterPanel = buildMasterPanelSpec(MODS_RECOMMENDED_IDS);
   assert.ok(masterPanel.controls.some((c) => c.id === "f" && c.action === "hold"));
   assert.ok(masterPanel.controls.some((c) => c.id === "clar"));
@@ -3360,6 +3407,8 @@ function testModsPackBuilderAndPreviews() {
   assert.equal(qCodePdf.fromCode?.commitSuffix, "ABCD");
   assert.deepEqual(qCodePdf.selectedIds, new Set(radioIds));
 
+  assert.match(parseModsPageQuery("?code=0CC-000210&view=pdf", "").error,
+    /IF-SHIFT Preserve conflicts with Per-Band Filters/);
   for (const badCodeQuery of [
     "?code=not-a-code&view=pdf",
     `?code=${recCode}&mods=voltmeter&view=manual`,

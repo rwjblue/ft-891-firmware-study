@@ -112,6 +112,15 @@
     await until(() => video.paused && $("#btn-hero-play").textContent === "Play", "Overview pause");
   };
   const checkSimulator = async () => {
+    await open("simulator.html?mods=swr-sweep&demo=dual-tx");
+    await until(() => $("#status-global").textContent.includes("ready"), "SWEEP setup");
+    const shown = id => !$(`#sim-cheat-drawer [data-requires-mod="${id}"]`).classList.contains("hidden");
+    check(!$("#onboarding-cue").textContent.includes("Auto-demo") && $("#guided-bar").classList.contains("hidden"),
+      "no uninstalled demos from a URL or Key Bus alone");
+    check(shown("swr-sweep") && !shown("quick-tune") && !shown("softkey-pages") && !shown("idle-multi"), "SWEEP only");
+    $('#patch-checklist input[data-mod-id="quick-tune"]').click();
+    check(shown("quick-tune") && !shown("profiles") && !$('.btn-demo[data-demo="quick-tune"]').classList.contains("hidden"),
+      "pre-boot checkbox updates shortcuts and demos");
     await open("simulator.html?mods=dual-tx-meter&view=both&theme=amber&demo=dual-tx");
     await until(() => $("#status-global").textContent.includes("ready"), "WASM startup");
     check($("#select-theme").value === "amber" && $('[data-view="both"]').getAttribute("aria-pressed") === "true", "simulator view");

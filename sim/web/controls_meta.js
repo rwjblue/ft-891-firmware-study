@@ -36,6 +36,25 @@ function hasPatch(selectedPatchIds, id) {
   return Array.isArray(selectedPatchIds) && selectedPatchIds.includes(id);
 }
 
+// Only preview subscribers draw labels. A chord (such as ATAS) can work
+// without providing any preview of its own.
+export function shiftPreview(ids) {
+  const labels = [];
+  if (hasPatch(ids, "menu-favorites")) labels.push("A/B/C favorites");
+  if (hasPatch(ids, "softkey-pages")) labels.push("PG2 or PG1 above CLAR");
+  if (hasPatch(ids, "idle-multi")) labels.push("the MLT setting");
+  return labels.join(", ");
+}
+
+export function shiftHint(ids) {
+  const bindings = [];
+  if (hasPatch(ids, "menu-favorites")) bindings.push("A/B/C for favorites");
+  if (hasPatch(ids, "softkey-pages")) bindings.push("CLAR for pages");
+  if (hasPatch(ids, "atas-tune")) bindings.push("V/M for ATAS");
+  if (hasPatch(ids, "idle-multi")) bindings.push("turn MULTI for the assigned setting");
+  return bindings.length ? "Shift: " + bindings.join(" · ") + "." : "No Shift shortcuts in this selection.";
+}
+
 /**
  * Compute dynamic operator labels and Stock vs. Patched inspector copy
  * for any front-panel key or rotary knob given the currently active mod pack.
@@ -72,7 +91,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           ? "Tap to cycle F-LIST. Hold briefly for Shift or 2 s for Menu." +
             (hasSweep || hasProfiles || hasQuickTune ? " Tap through to MODS and select a tool with MULTI." : "")
           : "Same as Stock (enable [F]-Shift Layer to unlock Shift chords).",
-        gesture: "Click to open F-LIST · Hold keyboard F or click Hold [F] for chords.",
+        gesture: "Click to open F-LIST. Hold for Menu.",
         modEnhanced: hasKeyBus,
       };
 
@@ -86,9 +105,9 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         shiftSublabel: "ACTIVE",
         stock: "Holds the [F] button down continuously (opens Menu after ~1s on Stock).",
         patched: hasKeyBus
-          ? "One-shot Shift lock: illuminates [F]-Shift labels on screen, then lets you tap [A]/[B]/[C]/[CLAR]/[V/M] or spin MULTI without Shift+Click."
+          ? shiftHint(selectedPatchIds)
           : "Holds [F] down so you can test multi-key combos with a single pointer or touchscreen.",
-        gesture: "Click once to arm [F]-Shift, tap a key (auto-releases) or spin MULTI, or press Esc.",
+        gesture: "Click once to hold [F]. Press Esc to release.",
         modEnhanced: hasKeyBus,
       };
 
@@ -112,7 +131,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         if (controlId === "c") parts.push("SSB BFO is global, not per VFO.");
         parts.push("On RX, release F and check the value. Turn MULTI to adjust and save.");
       }
-      if (hasSoftPages) parts.push(`Switch pages with [F]+[CLAR]. In Menu browse, tap [${letter}], check the page and tap [${letter}] again to save. Hold in F-LIST to replace.`);
+      if (hasSoftPages) parts.push(`Switch pages with [F]+[CLAR]. In Menu browse, tap [${letter}], check the page, wait at least 0.25 s for the prompt, then tap [${letter}] again to save. Hold in F-LIST to replace.`);
       if (hasModeKeys) parts.push("Per-Mode Soft Keys keeps separate sets for SSB, CW, DATA, and FM/AM.");
       return {
         id: controlId,
@@ -140,7 +159,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: hasSoftPages
           ? "Plain tap still toggles Clarifier. P1/P2 on the left shows the current page. Hold [F] to preview the other page (PG2/PG1) above [CLAR]."
           : "Same as Stock (enable 2-Page Soft Keys for [F]+[CLAR] page flipping).",
-        gesture: "Click CLAR (or the 4th LCD slot), or press R. Use Hold [F] + CLAR to flip pages.",
+        gesture: "Click CLAR (or the 4th LCD slot), or press R." + (hasSoftPages ? " Use Hold [F] + CLAR to flip pages." : ""),
         modEnhanced: hasSoftPages,
       };
 
@@ -184,7 +203,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: hasBandUp
           ? "Toggles Fast tuning · Also acts as shift modifier with [BAND] for one-press Band Down."
           : "Same as Stock Fast tuning toggle.",
-        gesture: "Tap FAST to toggle fast tuning · Hold keyboard S + D (or click Hold [FAST] + BAND) for Band Down.",
+        gesture: "Tap FAST to toggle fast tuning." + (hasBandUp ? " Hold keyboard S + D for Band Down." : ""),
         modEnhanced: hasBandUp,
       };
 
@@ -200,7 +219,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         patched: hasBandUp
           ? "One-shot helper for Band Down: click Hold [FAST], then tap BAND to step down one band (auto-releases)."
           : "Holds [FAST] down without needing Shift+Click.",
-        gesture: "Click once, then tap BAND to step down a band.",
+        gesture: hasBandUp ? "Click once, then tap BAND to step down a band." : "Click once to hold FAST. Press Esc to release.",
         modEnhanced: hasBandUp,
       };
 
@@ -375,11 +394,11 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
             const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }
-          if (hasSweep) notes.push("MODS → SWEEP: push to replay. Turn after the trace finishes. Tap F to return.");
+          if (hasSweep) notes.push("MODS → SWEEP: turn to SWEEP, then press. Wait for the trace before turning again. Tap F to return.");
           if (hasProfiles) {
             notes.push("MODS → PROFL: push and release, turn to a slot, tap to load or hold ~1 s to save.");
           }
-          if (hasQuickTune) notes.push("MODS → QTUNE: one push starts a carrier immediately (up to 5 W, 10 s). Push again to stop.");
+          if (hasQuickTune) notes.push("MODS → QTUNE: one push immediately requests a carrier (up to 5 W, 10 s). Push again to stop.");
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
@@ -409,7 +428,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keycap: "",
         sublabel: "ENC3",
         shiftSublabel: "",
-        stock: "Adjusts RF Gain or Squelch depending on Menu 16-09 (RF/SQL VR).",
+        stock: "Adjusts RF Gain or Squelch depending on Menu 05-05 (RF/SQL VR).",
         patched: "Same as Stock RF/SQL secondary rotary encoder.",
         gesture: "Click − / + to step the RF/SQL encoder.",
         modEnhanced: false,
@@ -486,8 +505,8 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         sublabel: "",
         shiftSublabel: "",
         stock: "Hover any button or rotary knob to inspect Stock vs. Patched behavior.",
-        patched: "Use Hold [F] (or keyboard F) for combos, drag/scroll knobs, or click LCD soft-key labels directly.",
-        gesture: "Hold F + A/B/C/R/V/↑↓ · ←/→ VFO · ↑/↓ MULTI · Enter Push · Space PTT.",
+        patched: shiftHint(selectedPatchIds),
+        gesture: "F for F-LIST · ←/→ VFO · ↑/↓ MULTI · Enter Push · Space PTT.",
         modEnhanced: false,
       };
   }

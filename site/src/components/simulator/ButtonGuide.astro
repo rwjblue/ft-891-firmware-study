@@ -1,8 +1,8 @@
 <section id="sim-cheat-drawer" class="panel sim-cheat-drawer hidden" aria-label="Button cheat sheet">
   <div class="sim-cheat-head">
     <div>
-      <strong>Simulator preset shortcuts</strong>
-      <span class="muted small">Click <code>Hold [F]</code> (or hold keyboard <code>F</code>) for Shift combos, drag/scroll knobs, or click LCD soft keys directly.</span>
+      <strong>Simulator controls</strong>
+      <span class="muted small">Drag or scroll the knobs, or click LCD soft keys directly. Restart to apply Setup edits.</span>
     </div>
     <a href="./mods.html#controls-guide" class="small">Full Mod &amp; Controls Guide →</a>
   </div>
@@ -11,39 +11,39 @@
       <div class="cheat-key"><code>Quick tap [F]</code></div>
       <div class="cheat-desc">Opens <strong>F-LIST</strong> (stock behavior).</div>
     </div>
-    <div class="cheat-row">
-      <div class="cheat-key"><code>Hold [F] (0.25–2s)</code></div>
-      <div class="cheat-desc">Previews Shift labels (<code>KEY</code>, <code>PWR</code>, <code>BFO</code>, <code>PG2</code> or <code>PG1</code>, <code>MLT</code>). Release to cancel.</div>
+    <div class="cheat-row" data-requires-mod="swr-sweep">
+      <div class="cheat-key"><code>MODS → SWEEP</code></div>
+      <div class="cheat-desc">Tap F to MODS. Turn MULTI to highlight SWEEP and press. Wait for the cursor before turning again. Tap F to return.</div>
     </div>
-    <div class="cheat-row">
+    <div class="cheat-row" data-requires-mod="menu-favorites">
       <div class="cheat-key"><code>[F] + [A]/[B]/[C]</code></div>
       <div class="cheat-desc">Defaults: keyer type, HF SSB power and global SSB BFO. On RX, release F and turn MULTI to adjust and save. Power shortcuts (16-01 through 16-06) edit the named setting.</div>
     </div>
-    <div class="cheat-row">
+    <div class="cheat-row" data-requires-mod="idle-multi">
       <div class="cheat-key"><code>[F] + turn MULTI</code></div>
       <div class="cheat-desc">Dials <strong>HF SSB TX Power</strong> live on screen with auto-save.</div>
     </div>
-    <div class="cheat-row">
+    <div class="cheat-row" data-requires-mod="idle-multi">
       <div class="cheat-key"><code>Turn MULTI (idle)</code></div>
       <div class="cheat-desc">Adjusts <strong>IF Width</strong> whenever MULTI would otherwise do nothing.</div>
     </div>
-    <div class="cheat-row">
+    <div class="cheat-row" data-requires-mod="softkey-pages">
       <div class="cheat-key"><code>[F] + [CLAR]</code></div>
       <div class="cheat-desc">Flips soft-key pages. <code>P1</code>/<code>P2</code> on the left shows the current page; <code>PG2</code>/<code>PG1</code> over CLAR shows the destination.</div>
     </div>
-    <div class="cheat-row">
+    <div class="cheat-row" data-requires-mod="softkey-pages">
       <div class="cheat-key">Menu: tap <code>A/B/C</code></div>
-      <div class="cheat-desc">Browse to a row. Tap a key, check <code>P1 A? A=OK</code> or the matching page and key, then tap it again. Holding the key still assigns Shift with Menu Favorites.</div>
+      <div class="cheat-desc">Browse to a row. Tap a key, check <code>P1 A? A=OK</code> or the matching page and key, wait at least 0.25 s, then tap the same key again.</div>
     </div>
     <div class="cheat-row" data-requires-mod="quick-tune">
       <div class="cheat-key"><code>MODS → QTUNE</code></div>
-      <div class="cheat-desc">Tap F through to MODS. Turn to QTUNE and push MULTI to start immediately (up to 5 W, 10 s). Push again to stop.</div>
+      <div class="cheat-desc">Tap F through to MODS. Turn to QTUNE and push MULTI to request a carrier immediately (up to 5 W, 10 s). Push again to stop.</div>
     </div>
-    <div class="cheat-row">
+    <div class="cheat-row" data-requires-mod="atas-tune">
       <div class="cheat-key"><code>[F] + [V/M]</code> (F + V)</div>
       <div class="cheat-desc">Cycle the Smart ATAS Tune SWR target for the virtual antenna.</div>
     </div>
-    <div class="cheat-row">
+    <div class="cheat-row" data-requires-mod="data-wide-default">
       <div class="cheat-key"><code>DATA-U / DATA-L</code></div>
       <div class="cheat-desc">DATA Wide Default opens the normal filter to 3 kHz. NAR stays narrow.</div>
     </div>
@@ -51,7 +51,7 @@
       <div class="cheat-key"><code>MODS → PROFL</code></div>
       <div class="cheat-desc">Tap F to MODS. Select PROFL and release MULTI. Turn to a slot, tap to load or hold to save. Tap F to go back.</div>
     </div>
-    <div class="cheat-row">
+    <div class="cheat-row" data-requires-mod="bandupdown">
       <div class="cheat-key"><code>[BAND] / [FAST]+[BAND]</code></div>
       <div class="cheat-desc">Tap to step up / down one band. Hold BAND alone for MODE SELECT, release and turn the main dial.</div>
     </div>
