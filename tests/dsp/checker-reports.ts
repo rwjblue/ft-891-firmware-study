@@ -55,6 +55,7 @@ import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticRxAutoNotchFilterReport } from "./rx-auto-notch-filter-fixtures.ts";
 import { syntheticRxDnrInitReport } from "./rx-dnr-init-fixtures.ts";
 import { syntheticDnrUpdateReport } from "./rx-dnr-update-fixtures.ts";
+import { syntheticRxDnrSpectralReport } from "./rx-dnr-spectral-fixtures.ts";
 import { syntheticRxHighCutReport } from "./rx-high-cut-fixtures.ts";
 
 export interface CheckerReport {
@@ -162,6 +163,7 @@ export const reports: readonly CheckerReport[] = [
   { source: "rx-auto-notch-run", bytes: 4568, counts: { blocks: 8, bypassBlocks: 2, linkedResets: 2, linkedSections: 48 },
     data: Buffer.concat(Array.from(rxAutoNotchRunTrials(), row => row.data)) },
   { source: "rx-dnr-update", bytes: 107984, counts: { entries: 60, cacheStores: 46, clampedLevels: 16 }, data: syntheticDnrUpdateReport() },
+  { source: "rx-dnr-spectral", bytes: 1961, counts: { calls: 3, rows: 3, tapUpdates: 5 }, data: syntheticRxDnrSpectralReport() },
   { source: "rx-high-cut", bytes: 186162, counts: { syntheticBlocks: 31, stockBlocks: 0 }, data: syntheticRxHighCutReport() },
   { source: "rx-if-cascade", bytes: 771028, counts: { blocks: 22, sections: 350, cosineSteps: 2112 },
     data: Buffer.concat(Array.from(rxIfCascadeBlocks(), row => row.data)) },

@@ -95,7 +95,7 @@ address	size	kind	name	evidence	source	note
 0x11835eb4	2	ram	dsp_af_fir_ring_wr_idx	cpu	tools/check_dsp_execution.py	Cleared after the staging ring, before scratch. Static: write index into 0x11831440 in dsp_tx_baseband_run (B14 + 0x18c).
 0x11835eb6	2	ram	dsp_af_fir_ring_rd_idx	cpu	tools/check_dsp_execution.py	Cleared after scratch. Static: read index into 0x11831440 in dsp_af_filter_chain_run (B14 + 0x18e).
 0x11835eb8	4	ram	dsp_dnr_alpha_coeff	cpu	tools/dsp/rx-dnr-init.ts	DNR spectral smoothing factor at B14 + 0x190. Init stores binary32 0x3f7fbe77 (~0.999); the next word is untouched. Static: update indexes the table at 0x1181e9c8.
-0x11835ebc	4	ram	dsp_dnr_gain_floor	stock-binary	docs/dsp.md	Float DNR attenuation floor read in dsp_dnr_spectral_step (B14 + 0x194).
+0x11835ebc	4	ram	dsp_dnr_gain_floor	stock-binary	docs/dsp.md	Binary32 source multiplier in the DNR history correction (B14 + 0x194); not a clamp bound for dsp_dnr_spectral_step.
 0x11835ec4	4	ram	dsp_cw_tx_env_table_ptr	cpu	tools/check_dsp_execution.py	CW setup binds 0x11831aa0. Shape 1 reads the pointer but needs no curve data. INT5 uses the same pointer with its own index at 0x11825c92 for a fade before the mode test.
 0x11835ed0	4	ram	dsp_tx_mod_am_nco_phase	cpu	tools/check_dsp_execution.py	TX AM phase in radians (B14 + 0x1a8). Mode 5 setup clears it before the DC blocker state. The cosine step adds a rounded quarter turn before each of 32 samples.
 0x11835ed8	4	ram	dsp_codec_spi_delay_cnt	cpu	tools/check_dsp_execution.py	Volatile 32-bit delay counter. Codec setup increments it 19,780 times across helper calls and inlined loops, including wraparound in the control.

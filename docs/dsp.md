@@ -2119,6 +2119,60 @@ This is `cpu` evidence for the control prefix, not for DNR initialization,
 biquad output, frame or spectral processing, the rest of the RX chain,
 interrupts, timing or on-radio behavior.
 
+### Executing the DNR spectral helper
+
+The only direct call found in the DSP `02-05` stock call index is from
+`dsp_dnr_update` at `0x1180dc90`. Static inspection shows the caller
+supplies 48 outer rows (`A12`) and 128 taps (`B10`), with the source at
+`0x1182fdd8` (`A4`) and mutable tap history at `0x1182f7d8` (`B4`). The
+[RX probe](../tests/ghidra/C674xProbe.java) instead enters the leaf at
+`0x1180d900` with independently seeded, disjoint buffers and coefficients.
+The name `dsp_dnr_spectral_step` does not establish a transform or a
+frequency-bin interpretation: the leaf executes a sliding dot product
+with an update to the shared history on each row.
+
+For a row, `scale = B8 × previous`, starting with the supplied `A10`.
+At tap `j` of row `i`, the leaf uses source word `x[i+j]` and computes:
+
+```text
+correction = scale × (multiplier × x[i+j])
+history[j] = alpha × (history[j] + correction)
+sum = sum + history[j] × x[i+j]
+```
+
+The sum starts at zero for each row. `multiplier` comes from
+`0x11835ebc`: despite the older `dsp_dnr_gain_floor` name, it is not a
+clamp bound. `alpha` comes from `0x11835eb8`. The leaf first clamps `sum`
+to `[-10, 10]` and stores the estimate through `A8`. It subtracts that
+clamped estimate from the reference (`A6`), clamps again, and stores the
+residual through `B6`. That residual becomes `previous` for the next row.
+The [TypeScript checker](../tools/dsp/rx-dnr-spectral.ts) models separate
+binary32 rounding at each multiply, add and subtract for the tested
+finite normal/zero inputs and zero rounding controls. The trials include
+round-to-nearest ties, a product that rounds before cancellation, and
+estimates and residuals on, inside and beyond both clamp bounds.
+
+- A signed outer count of zero or less skips all rows and returns the
+  supplied `A10` value in `A4`. The only RAM accesses are the stack save
+  and reload of `B10`. With positive rows but a nonpositive signed tap
+  count, the leaf stores zero estimates and still computes residuals,
+  without accessing the source, history or either coefficient.
+- In active rows the leaf reads each source tap twice. It rewrites the
+  same tap history across rows, but leaves the source, reference,
+  coefficients, sampled DNR state and seeded guards unchanged. At return
+  `A4` holds the last residual, `B10` and the stack pointer are restored,
+  and the transfer uses the entry link saved in `A1` rather than the
+  clobbered `B3`.
+
+The [`rx-dnr-spectral` stock report](../data/dsp-reports.toml) checks
+ordered accesses within each buffer, complete before/after snapshots,
+and entry and return registers across 10 isolated calls (63 rows and
+6,156 tap updates), including one with the caller's dimensions. This is
+`cpu` evidence for the isolated leaf with supplied inputs. It does not
+run initialization or the caller, establish the caller's buffer contents
+or aliasing, cover other floating-point modes or exceptional values, or
+show full DNR, timing, physical noise reduction or on-radio behavior.
+
 ## Two-tier real-time RX audio pipeline (`audio-rx.tsv`)
 
 DSP `02-05` splits receive signal processing across two execution tiers bridged by `dsp_audio_frame_ready` (`0x11825c9c`), with TX/RX mode switching polled directly from GPIO0/1 bit 28 (active-low TX line) in `dsp_tx_rx_switch_check` (`0x11803a80` → `dsp_tx_active_flag` `0x11825c86`):
@@ -2137,7 +2191,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The tap checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called. [Separate detector trials](#executing-ctcss-initialization-and-detection) check the FFT calls and status slot `0x23`.
      3. **[AM/FM AF manual notch](#executing-prepared-af-manual-notch-samples)** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): the mode window calls it in AM (`5`) and FM (`6`); the prepared runner checks `dsp_reg_manual_notch` (`0x3b`) and applies eligible banks in place.
      4. **[Auto Notch / DNF](#executing-the-automatic-notch-runner-with-prepared-filter-returns)** (`dsp_auto_notch_run` `0x118072c0`, [command update](#executing-the-automatic-notch-command-update) `0x11806ccc`, [adaptation reset](#executing-the-automatic-notch-adaptation-reset) `dsp_auto_notch_adapt` `0x11806b74`, [sample filter](#executing-the-automatic-notch-sample-filter) `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
-     5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, [init](#executing-digital-noise-reduction-initialization) `dsp_dnr_init` `0x1180d800`).
+     5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, [spectral step](#executing-the-dnr-spectral-helper) `dsp_dnr_spectral_step` `0x1180d900`, [init](#executing-digital-noise-reduction-initialization) `dsp_dnr_init` `0x1180d800`).
      6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
      8. **RX [High-Cut](#executing-rx-high-cut) & [Low-Cut](#executing-rx-low-cut)** (`dsp_rx_hcut_run` `0x118115c8` / `dsp_rx_hcut_coeff_calc` `0x118113a0` / `dsp_rx_hcut_init` `0x11811588`, and `dsp_rx_lcut_run` `0x11810d38` / `dsp_rx_lcut_init` `0x11810cf8`).

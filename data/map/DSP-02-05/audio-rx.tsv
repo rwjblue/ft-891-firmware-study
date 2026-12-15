@@ -24,7 +24,7 @@ address	size	kind	name	evidence	source	note
 0x1180ca2c		code	dsp_af_manual_notch_init	cpu	tools/check_dsp_execution.py	Clear two 116-byte AF notch banks, put 999 in each leading halfword, and clear the halfword selector and both crossfade words.
 0x1180ca8c		code	dsp_af_manual_notch_run	cpu	tools/dsp/rx-af-manual-notch.ts	AM/FM AF manual notch: prepared 48-float in-place blocks verify bypass, six linked sections per eligible bank, carried histories, and hold-to-blend. Enabled cache misses and coefficient generation are excluded.
 0x1180d800		code	dsp_dnr_init	cpu	tools/dsp/rx-dnr-init.ts	Boot-time Digital Noise Reduction (DNR) init. Clears bounded spans, sets a halfword to 999 and seeds alpha. Isolated calls perform no memory reads or helper calls.
-0x1180d900		code	dsp_dnr_spectral_step	stock-binary	docs/dsp.md	Per-block spectral noise-estimation and attenuation helper called inside dsp_dnr_update.
+0x1180d900		code	dsp_dnr_spectral_step	cpu	docs/dsp.md	DNR leaf: updates shared tap history over sliding source windows, then independently clamps the dot product and reference-minus-estimate to +/-10. Isolated finite-input RX checks; caller not executed.
 0x1180e08c		code	dsp_scope_is_active	cpu	tools/check_dsp_execution.py	Called by the stock S-meter helper. With scope flag 0x8000 the meter updates only its local level; with 0 it checks the AGC input.
 0x1180e0a0		code	dsp_scope_sample_read	cpu	tools/check_dsp_execution.py	Zero the output halfword and return 0 if scope is inactive. With flag 0x8000, copy 0x11832a26 there and select the INT5 key check.
 0x1180e500		code	dsp_scope_state_init	cpu	tools/check_dsp_execution.py	Call memset once to clear 104 bytes from 0x118329d0 including the active flag and output sample. Repeat even when already clear.
