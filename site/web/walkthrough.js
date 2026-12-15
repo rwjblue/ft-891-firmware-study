@@ -16,7 +16,7 @@ export const WALKTHROUGH_CHAPTERS = Object.freeze([
     tabLabel: "1. SWR Sweep",
     actionBadge: "MODS → SWEEP",
     caption:
-      "Turn MULTI to move the amber cursor along the simulated trace. The triangle marks the lowest SWR.",
+      "Tap [F] to MODS, press MULTI to run SWEEP, then turn MULTI to move the cursor along the trace.",
   },
   {
     id: "shift-pg2",

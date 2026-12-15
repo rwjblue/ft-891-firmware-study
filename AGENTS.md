@@ -18,10 +18,10 @@ Recommended mods), re-record `site/web/demo-walkthrough.mp4` and
 `site/web/demo-walkthrough.webm` so the landing-page hero and simulator
 onboarding preview stay in sync with the live UI. Follow
 [Recording the walkthrough video](CONTRIBUTING.md#recording-the-walkthrough-video)
-(`node tools/record-walkthrough.mjs --zip ...`), update
-`site/web/walkthrough.js` and `site/web/demo-walkthrough-poster.jpg` if Chapter 0
-or chapter timings change, and keep Yaesu firmware strictly outside this
-checkout.
+(`node tools/record-walkthrough.mjs --zip ...`), which refreshes
+`site/web/demo-walkthrough.{mp4,webm}` and `site/web/demo-walkthrough-poster.jpg`
+from scratch, update `site/web/walkthrough.js` if chapter timings or copy
+change, and keep Yaesu firmware strictly outside this checkout.
 
 ## Verification and CI
 
