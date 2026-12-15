@@ -17,6 +17,7 @@ import { checkStartupInterrupts } from "./startup-interrupts.ts";
 import { checkTxAm } from "./tx-am.ts";
 import { checkTxCompression } from "./tx-compression.ts";
 import { checkTxCw } from "./tx-cw.ts";
+import { checkTxFm } from "./tx-fm.ts";
 import { checkUartStartup } from "./uart-startup.ts";
 
 export const registrations: CheckerRegistrations = [
@@ -38,5 +39,6 @@ export const registrations: CheckerRegistrations = [
   ["tx-am", checkTxAm],
   ["tx-compression", checkTxCompression],
   ["tx-cw", checkTxCw],
+  ["tx-fm", checkTxFm],
   ["uart-startup", checkUartStartup],
 ];

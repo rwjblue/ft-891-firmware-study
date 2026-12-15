@@ -67,7 +67,7 @@ class DspCommandTableTests(unittest.TestCase):
             self.assertTrue(names, f"empty group {group}")
             seen.extend(names)
         self.assertEqual(len(seen), len(set(seen)), "duplicate output across groups")
-        self.assertEqual(len(seen), 60)
+        self.assertEqual(len(seen), 59)
         self.assertNotIn("uart-startup", seen)
         self.assertNotIn("startup-interrupts", seen)
         self.assertNotIn("istp-vectors", seen)
@@ -78,6 +78,7 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertNotIn("rx-frames", seen)
         self.assertNotIn("tx-cw", seen)
         self.assertNotIn("tx-am", seen)
+        self.assertNotIn("tx-fm", seen)
         self.assertNotIn("tx-compression", seen)
         self.assertNotIn("nco-math", seen)
         self.assertIn("rts-tangent", probe.GROUP_OUTPUTS["rx"])
@@ -97,7 +98,6 @@ class DspCommandTableTests(unittest.TestCase):
         self.assertIn("af-cut-init", probe.GROUP_OUTPUTS["io"])
         self.assertIn("fir-steps", probe.GROUP_OUTPUTS["io"])
         self.assertIn("tx-fm-subtone", probe.GROUP_OUTPUTS["tx"])
-        self.assertIn("tx-fm", probe.GROUP_OUTPUTS["tx"])
         self.assertIn("tx-ssb", probe.GROUP_OUTPUTS["tx"])
 
     def test_missing_output_fails_its_group(self):
@@ -118,7 +118,6 @@ class DspCommandTableTests(unittest.TestCase):
             for group, missing in (
                 ("core", "rts-cosine"),
                 ("tx", "tx-fm-subtone"),
-                ("tx", "tx-fm"),
                 ("tx", "tx-ssb"),
                 ("io", "af-cut-init"),
                 ("rx", "rx-if-width"),

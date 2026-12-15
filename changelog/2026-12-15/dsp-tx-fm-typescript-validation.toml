@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Validate the standalone stock DSP TX FM report in TypeScript and retire its Python model after preserving all eight synthetic records and 18 rejection cases. The table-backed pre-emphasis and CTCSS check stays separate."

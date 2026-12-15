@@ -89,6 +89,11 @@ test("the restricted checker dispatches both startup reports with ISTP, memory h
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
+test("the restricted checker dispatches tx-fm alongside the other TX reports", async () => {
+  const selected = ["tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "gain-math"].map(fixture);
+  assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
+});
+
 test("swapped reports and late corruption fail without partial output or EOF", async () => {
   const options = { keepOpen: true };
   assert.deepEqual(await runChecker(batch({ ...gain, data: rxFm.data }, { ...rxFm, data: gain.data }), options), rejected);

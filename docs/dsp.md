@@ -2250,8 +2250,8 @@ route requires `syntheticBlocks=0` and `stockBlocks=4`. The
 [offline tests](../tests/dsp/tx-am.test.ts) also show that a self-consistent
 report with a different synthetic denominator cannot supply its own
 coefficients. The Python AM checker is retired; only the
-[stack-frame helpers](../tools/dsp_tx_am_model.py) used by TX FM and TX SSB
-remain. This check starts at the AM sample entry, not at INT5 or setup. It
+[stack-frame helpers](../tools/dsp_tx_am_model.py) used by TX SSB remain.
+This check starts at the AM sample entry, not at INT5 or setup. It
 does not establish the physical sample rate or test transmitted audio or RF.
 
 ### Executing the FM transmit modulator
@@ -2267,7 +2267,7 @@ transfer. The source stays intact and neither trial accesses Y.
 The entry reads the cache halfword at `0x11835dcc`, then command `0x58`
 at `0x118320bc`. On a mismatch it rereads the command and stores the
 halfword, gain (`0x11835dd0`) and increment (`0x11835dd4`), in that order.
-For signed command `d`, the [model](../tools/dsp_tx_fm_model.py) matches
+For signed command `d`, the [TypeScript checker](../tools/dsp/tx-fm.ts) matches
 `gain = d × (500 / 17)` and `increment = (gain × (1 / 96000)) × (2π)`,
 rounding each constant and operation to binary32. At 220, dividing the
 gain by 96000 instead of multiplying by the rounded reciprocal differs.
@@ -2291,12 +2291,16 @@ After one initial increment read, each sample proceeds as follows:
 
 The third block in **each** sequence supplies silence. Both resume at
 the preceding phase and end 2⁻¹⁸ above it after 32 rounded quarter turns.
-The [probe](../tests/ghidra/C674xProbe.java) and [standalone Node checker](../tools/dsp/tx-fm.ts)
-cover eight blocks, four updates, 256 steps and 249 fast cosine calls,
-including ordered accesses, buffer and state guards and the return to
-`0x11815c48`. The Python runner checks the stock report. The nested step
-and fast cosine run on the same state before a return bridge resumes FM;
-the stock register restore runs separately. No cosine result is supplied.
+The [stock report catalog](../data/dsp-reports.toml) requires the TX shard's
+48,296-byte `tx-fm` report to pass the TypeScript checker. The
+[probe](../tests/ghidra/C674xProbe.java) and checker cover eight blocks,
+four updates, 256 steps and 249 fast cosine calls, including ordered
+accesses, buffer and state guards and the return to `0x11815c48`. The
+[synthetic tests](../tests/dsp/tx-fm.test.ts) pin the order, boundaries and
+bytes of all eight blocks and preserve all 18 rejection cases from the
+retired Python FM model. The nested step and fast cosine run on the same
+state before a return bridge resumes FM; the stock register restore runs
+separately. No cosine result is supplied.
 
 These calls use disjoint buffers and supplied samples, not INT5 or the
 four-word [pre-emphasis and CTCSS path](#executing-tx-fm-pre-emphasis-and-ctcss).
