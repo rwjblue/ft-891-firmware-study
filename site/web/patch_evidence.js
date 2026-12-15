@@ -62,13 +62,6 @@ const LOCAL_TESTED = [
   { id: "scratch-bus", version: "0.1", status: "cpu" },
   { id: "softkey-pages", version: "1.0", status: "bench" },
   {
-    id: "swr-meter",
-    version: "0.1",
-    status: "cpu",
-    note: "CPU and RadioSim tests only. No stock entry point.",
-  },
-  { id: "swr-plot", version: "0.1", status: "cpu" },
-  {
     id: "swr-replay",
     version: "0.2",
     status: "cpu",

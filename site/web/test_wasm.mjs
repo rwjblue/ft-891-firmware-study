@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import { sweepReplay, SWEEP_TRACES } from "./sweep_preview.js";
 import { sampleAddress } from "./sweep_fixture.js";
+import { recipeLinks } from "./version_report.js";
 import {
   FLASH_SIZE,
   STOCK_FINGERPRINTS,
@@ -39,6 +40,7 @@ import {
   FLASH_891_REF,
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
+  RETIRED_BUILD_MODS,
   RECOMMENDED_PATCH_IDS,
   GRID_PROVIDERS,
   isPlumbingPatch,
@@ -126,6 +128,7 @@ import {
   formatExpectedDigest,
   groupFlashModsByEvidence,
   invalidateRadioVersionsForBoard,
+  STOCK_BOARD_VERSIONS,
   mergeRadioVersionsSnapshot,
   parseFlashPageQuery,
   runGuardedFlash,
@@ -388,11 +391,11 @@ async function testSweepPreview() {
     await assert.rejects(apply("sweep-dip", []), /missing patch/);
     const overlap = { id: "idle-multi", targets: { main: { regions: [{ offset: 0x49000, hex: "00" }] } } };
     await assert.rejects(apply("sweep-dip", [...grid, overlap]), /collision/);
-    const combined = await apply("sweep-dip", [...grid, load("profiles"), load("quick-tune"), load("swr-plot")]);
+    const combined = await apply("sweep-dip", [...grid, load("profiles"), load("quick-tune")]);
     assert.notDeepEqual(combined.mainBytes.slice(0x4900c, 0x49010), main.slice(0x4900c, 0x49010));
     assert.equal(combined.appliedPatches.filter(p => p.id === "profiles").length, 1);
     assert.equal(combined.appliedPatches.filter(p => p.id === "key-bus").length, 1);
-    assert.notDeepEqual(combined.mainBytes.slice(0x49008, 0x4900c), main.slice(0x49008, 0x4900c));
+    assert.deepEqual(combined.mainBytes.slice(0x49008, 0x4900c), main.slice(0x49008, 0x4900c));
     const traces = new Map();
     let reference;
     for (const id of SWEEP_TRACES.keys()) {
@@ -709,7 +712,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 17);
+  assert.equal(localPatches.length, 15);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const tools of [[], ["profiles"], ["quick-tune"], ["profiles", "quick-tune"]]) {
     const ids = ["key-bus", ...tools];
@@ -1255,8 +1258,9 @@ function testBuildVersionSpecAndDecoder() {
     "atas-tune": 16,
     "swr-plot": 17,
   };
+  const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
-  for (const item of PATCH_CATALOG) {
+  for (const item of buildMods) {
     assert.ok(
       Number.isInteger(item.bitIndex) && item.bitIndex >= 0 && item.bitIndex <= 62,
       `${item.id} must declare integer bitIndex in 0..62 (see docs/build-version-spec.md)`
@@ -1273,16 +1277,15 @@ function testBuildVersionSpecAndDecoder() {
     }
   }
   for (const [id, bit] of Object.entries(GOLDEN_BIT_INDICES)) {
-    const found = PATCH_CATALOG.find((p) => p.id === id);
+    const found = buildMods.find((p) => p.id === id);
     assert.ok(found && found.bitIndex === bit, `missing golden catalog bitIndex ${bit} for ${id}`);
   }
 
   const spec = fs.readFileSync(path.join(__dirname, "../../docs/build-version-spec.md"), "utf8");
   assert.deepEqual(
-    spec.split("\n").filter((line) => /^\| `\d+` \| `[\w-]+` \| `\d{4}-/.test(line)),
-    [...PATCH_CATALOG]
-      .sort((a, b) => a.bitIndex - b.bitIndex)
-      .map(({ bitIndex, id, addedDate }) => `| \`${bitIndex}\` | \`${id}\` | \`${addedDate}\` |`),
+    spec.split("\n").filter((line) => /^\| `\d+` \| `[\w-]+` (?:\(retired\) )?\| `\d{4}-/.test(line)),
+    buildMods.sort((a, b) => a.bitIndex - b.bitIndex)
+      .map(mod => `| \`${mod.bitIndex}\` | \`${mod.id}\`${RETIRED_BUILD_MODS.includes(mod) ? " (retired)" : ""} | \`${mod.addedDate}\` |`),
     "Update the registry in docs/build-version-spec.md when changing the catalog"
   );
 
@@ -1437,6 +1440,57 @@ function testBuildVersionSpecAndDecoder() {
   spliceAsciiSlot(buf, 4, 10, "0CB-000003");
   assert.equal(new TextDecoder().decode(buf.subarray(4, 14)), "0CB-000003");
   assert.throws(() => spliceAsciiSlot(buf, 4, 10, "TOO-LONG-STRING"), /exceeds slot maxLen/);
+}
+
+async function testRetiredSWRPlot() {
+  const id = "swr-plot";
+  const modIds = ["key-bus", id];
+  const date = "2026-12-15";
+  const v1 = "0CF-004040";
+  const v2 = `0CF-${encodeCrockford((1 << 29) | (8 << 18) | (18 << 12), 6)}`;
+  for (const code of [v1, v2]) {
+    const decoded = decodeBuildCode(code);
+    assert.deepEqual(decoded.modIds, modIds);
+    assert.deepEqual(decoded.unknownBits, []);
+    assert.deepEqual(recipeLinks({ decoded }), {});
+    const { installedMods, newMods } = computeWhatsNew({ decoded });
+    assert.equal(installedMods[1].shortName, "Manual SWR Plot (retired)");
+    assert.ok(!newMods.some(mod => mod.id === id));
+    const mods = parseModsPageQuery(`?code=${code}&view=pdf&download=1`);
+    assert.match(mods.note, /Manual SWR Plot \(retired\)/);
+    assert.equal(mods.autoDownload, false);
+    assert.equal(mods.selectedIds.size, 0);
+  }
+  assert.throws(() => encodeBuildCode({ date, modIds }), /is retired/);
+  assert.throws(() => encodeBuildCode({ date, catalog: [...PATCH_CATALOG, { id: "future", bitIndex: 17 }] }), /Duplicate catalog bitIndex 17/);
+  assert.ok(!EXPLORER_CATALOG.some(mod => mod.id === id));
+  await assert.rejects(fetchCatalogPatchEntry(id), /Unknown catalog patch/);
+  const staleUpload = { id, targets: { main: { regions: [{ offset: 0, hex: "00" }] } } };
+  await assert.rejects(prepareFlashingImages({}, [staleUpload]), /Retired patches are not supported: swr-plot/);
+  await assert.rejects(applyPatchJsonStack(new Uint8Array(1), new Uint8Array(1), [staleUpload]),
+    /Retired patches are not supported: swr-plot/);
+  for (const search of [`?code=${v1}`, `?mods=quick-tune,${id}`]) {
+    const flash = parseFlashPageQuery(search);
+    assert.match(flash.queryError, /Manual SWR Plot \(retired\)/);
+    assert.equal(flash.mode, "patched");
+    assert.equal(flash.selectedIds.size, 0);
+  }
+  const views = { includePreviews: true };
+  const onlyRetired = resolveSelectionFromQuery(`?mods=${id}&preset=recommended`, views);
+  assert.ok(onlyRetired.hasExplicitSelection);
+  assert.equal(onlyRetired.patchIds.size, 0);
+  const mixed = resolveSelectionFromQuery(`?mods=${id},swr-sweep`, views);
+  assert.deepEqual(mixed.patchIds, new Set(["key-bus", "swr-sweep"]));
+  assert.match(mixed.note, /Skipped Manual SWR Plot \(retired\)/);
+
+  // An installed historical recipe still identifies the PANEL patch after MAIN changes.
+  for (const suffix of [modIds.join(","), "..."]) {
+    const snapshot = { vsReply: `VS${date},0000000,${v1},${suffix};`, ver: STOCK_BOARD_VERSIONS };
+    const plan = computeFlashingPlan({ selectedIds: ["key-bus", "quick-tune"], radioVersions: snapshot });
+    assert.equal(plan.steps.find(step => step.board === "panel").action, "revert-stock");
+    const afterMain = invalidateRadioVersionsForBoard(snapshot, "main");
+    assert.ok(afterMain.boardStates.panel.hadKnownPatch);
+  }
 }
 
 async function testDspPatchingAndFramBackup() {
@@ -1957,7 +2011,6 @@ async function testFlashUiGateAndHelpers() {
   const quickTune = cpuGroup.items.find((m) => m.id === "quick-tune");
   assert.equal(quickTune.version, "2.1.0");
   assert.equal(patchEvidence("quick-tune", "2.0").status, "cpu");
-  assert.ok(cpuGroup.items.some(m => m.id === "swr-plot" && !m.inRecommended));
   assert.equal(quickTune.statusLabel, "Simulator tested");
   assert.equal(quickTune.radioNote, undefined);
   assert.match(patchEvidence("quick-tune", "1.0").radioNote, /<= 5 W/);
@@ -2018,12 +2071,6 @@ async function testFlashUiGateAndHelpers() {
   assert.equal(sanitizePdfText("F-LIST → MTR · ±24 kHz"), "F-LIST -> MTR - +/-24 kHz");
   assert.equal(sanitizePdfText("50 Ω"), "50 ohm");
   const longLink = "https://ft891.n1rwj.com/mods.html?mods=" + MODS_RECOMMENDED_IDS.map(encodeURIComponent).join("%2C");
-  const plotGuide = formatCheatSheetText(["key-bus", "swr-plot"]);
-  assert.match(plotGuide, /five-minute/);
-  assert.match(plotGuide, /stop and clear/);
-  const plotPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(["key-bus", "swr-plot"]));
-  assert.match(plotPdf, /Manual SWR Plot/);
-  assert.match(plotPdf, /41 slots/);
   const gridPdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(["key-bus", "quick-tune"], { shareUrl: longLink }));
   assert.match(gridPdf, /50 ohm/);
   assert.match(gridPdf, /5 W request limit.*Simulator tested/);
@@ -2859,22 +2906,20 @@ async function testBuildVersionDynamicEmbedding() {
   // Only stand in for the unavailable stock input. The template, populated
   // outputs and bundle entries all go through real SHA-256.
   const syntheticMain = new Uint8Array(FLASH_SIZE).fill(0xff);
-  const syntheticPanel = new Uint8Array(FLASH_SIZE).fill(0xff);
   const digest = crypto.subtle.digest;
   crypto.subtle.digest = function (algorithm, bytes) {
-    if (bytes === syntheticPanel) return Buffer.from(STOCK_FINGERPRINTS.panel.sha256, "hex");
     if (bytes === syntheticMain) return Buffer.from(STOCK_FINGERPRINTS.main.sha256, "hex");
     return digest.call(this, algorithm, bytes);
   };
   try {
-    await testPreparedBuildIdentity(syntheticMain, syntheticPanel);
+    await testPreparedBuildIdentity(syntheticMain);
   } finally {
     crypto.subtle.digest = digest;
   }
 }
 
-async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
-  const stockPanel = syntheticPanel.slice();
+async function testPreparedBuildIdentity(syntheticMain) {
+  const stockPanel = new Uint8Array(FLASH_SIZE).fill(0xff);
   const templateBytes = fs.readFileSync(path.join(__dirname, "patches/build-version.patch.json"));
   const relayBytes = fs.readFileSync(path.join(__dirname, "patches/panel-relay.patch.json"));
   for (const [id, bytes] of [["build-version", templateBytes], ["panel-relay", relayBytes]]) {
@@ -2894,32 +2939,20 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
   const stock = { stockMain: syntheticMain, stockPanel, stockDsp };
   const date = "2026-12-12";
   const dec = new TextDecoder();
-  for (const tools of [["profiles"], ["quick-tune"], ["profiles", "quick-tune"], ["swr-plot"], ["profiles", "quick-tune", "swr-plot"]]) {
+  for (const tools of [["profiles"], ["quick-tune"], ["profiles", "quick-tune"]]) {
     const modIds = ["key-bus", ...tools];
     const docs = modIds.map(id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json"))));
     const buildVersion = { ...encodeBuildCode({ date, modIds }), templateBytes };
-    const plot = tools.includes("swr-plot");
-    const inputs = plot ? { ...stock, stockPanel: syntheticPanel } : stock;
-    const prepared = await prepareFlashingImages(inputs, docs, { buildVersion, relayBytes });
-    const { main, panel, dsp } = prepared.boards;
+    const { boards: { main, panel, dsp } } = await prepareFlashingImages(stock, docs, { buildVersion, relayBytes });
     const providers = ["lifecycle-bus", "function-pages"];
     if (tools.includes("quick-tune")) providers.push("tx-bus");
-    if (plot) providers.push("scratch-bus", "swr-meter");
     assert.deepEqual(main.appliedPatches, [...providers, ...modIds, "build-version", "panel-relay"]);
     assert.deepEqual(parseVsReply(main.embeddedBuildVersion.vsReply).modIds, modIds);
-    assert.deepEqual(panel.appliedPatches, plot ? ["swr-replay"] : []);
-    assert.equal(panel.modified, plot);
+    assert.deepEqual(panel.appliedPatches, []);
+    assert.equal(panel.modified, false);
+    assert.deepEqual(panel.bytes, stockPanel);
     assert.equal(dsp.modified, false);
-    if (plot) {
-      assert.deepEqual(parseFlashPageQuery("?mods=swr-plot").selectedIds, new Set(["key-bus", "swr-plot"]));
-      assert.deepEqual(main.bytes.slice(0x49000, 0x49004), stock.stockMain.slice(0x49000, 0x49004));
-      for (const input of [null, prepared]) {
-        const plan = computeFlashingPlan({ selectedIds: modIds, prepared: input });
-        assert.deepEqual(plan.requiredBoards, ["main", "panel"]);
-        assert.match(plan.steps.find(s => s.board === "panel").reason, /Manual SWR Plot/);
-      }
-      await assert.rejects(prepareFlashingImages({ stockMain: syntheticMain }, docs, { buildVersion, relayBytes }), /PANEL stock/);
-    }
+    assert.deepEqual(dsp.bytes, stockDsp);
   }
   for (const suffix of ["", "&embed=0", "&embed=false"]) {
     const selection = parseFlashPageQuery("?code=0CC-000QW3&target=panel" + suffix);
@@ -3681,6 +3714,7 @@ testControlsMetaAndKeyboard();
 testSimHelpersMissionsAndSignals();
 testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
+await testRetiredSWRPlot();
 await testDspPatchingAndFramBackup();
 await testFlashUiGateAndHelpers();
 await testZipWriterAndBundle();

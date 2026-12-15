@@ -29,8 +29,8 @@ the deployed site works. A website change is not approval to test on a radio.
   requirements such as Key Bus also belong in the catalog selection rules.
 - **Simulator-only tool:** give it no radio build bit or Flash path. For SWEEP,
   [regenerate the fixture](../sim/README.md) at the same revision. It supplies
-  the synthetic MAIN session only. PLOT and SWEEP share the PANEL renderer.
-  The dropdown chooses synthetic readings. Test each tool separately and together;
+  the synthetic MAIN session only; the simulator loads the pinned PANEL renderer.
+  The dropdown chooses synthetic readings. Check SWEEP alone and with grid mods;
   the MODS grid must follow installed registrations, not pending setup changes.
 
 ## 3. Update this study

@@ -20,6 +20,7 @@ import {
   isPlumbingPatch,
   isRecommendedSelection,
   resolveFeatureId,
+  retiredBuildMods,
   searchFeatures,
   selectionConflict,
   visibleConflicts,
@@ -190,6 +191,10 @@ export function parseModsPageQuery(search = "", hash = "") {
     }
     try {
       const decoded = decodeBuildCode(normalizeCodeParam(codes[0]));
+      const retired = retiredBuildMods(decoded.modIds);
+      if (retired.length) {
+        throw new Error(`Build code ${decoded.canonicalCode} includes ${retired.map(mod => mod.shortName).join(", ")}. View the original recipe in My Firmware or choose available features.`);
+      }
       const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
       if (unknownBits.length > 0) {
         const error = `Build code ${decoded.canonicalCode} sets unrecognized catalog bit(s) [${unknownBits.join(", ")}] from a newer catalog. Showing recognized features only.`;

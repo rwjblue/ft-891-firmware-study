@@ -1,4 +1,5 @@
 audience = "operator"
-section = "Added"
-summary = "Find Manual SWR Plot under Antenna & Tuning. Add it to a custom build or compare it with the synthetic SWEEP preview in the simulator. Only PLOT goes into the build."
+section = "Changed"
+summary = "Manual SWR Plot was briefly available and is now retired from new builds. My Firmware still recognizes old build codes. The synthetic SWEEP preview remains simulator-only."
 mods = ["swr-plot"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/533"]

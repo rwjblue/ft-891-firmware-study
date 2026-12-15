@@ -152,16 +152,19 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `14` | `data-wide-default` | `2026-12-11` |
 | `15` | `quick-tune` | `2026-12-11` |
 | `16` | `atas-tune` | `2026-12-11` |
-| `17` | `swr-plot` | `2026-12-15` |
+| `17` | `swr-plot` (retired) | `2026-12-15` |
+
+The retired registry keeps old codes legible in the decoder. A recipe containing
+any retired mod cannot be rebuilt from its code.
 
 When adding a new mod:
-1. Assign the next unused integer `bitIndex` and today's `addedDate` in `site/web/catalog.js`.
+1. Assign `bitIndex` one greater than the highest reserved or active index and set today's `addedDate` in `site/web/catalog.js`.
 2. Add the row to the registry table above and to the golden immutability map in `site/web/test_wasm.mjs`.
 3. Add a [dated note](../CONTRIBUTING.md#changelog) with the exact ID in `mods`.
 
 ### Changelog inputs
 
-`mise run build-changelog-index` reads only dated TOML notes from the study and patches. The Markdown changelogs are outputs, never inputs. A note must declare `audience = "operator"` and a nonempty `mods` list to appear in the ignored schema-v1 `site/web/changelog_index.json`. A list matches any installed ID once; `["*"]` matches everyone. Developer notes and operator notes with `mods = []` do not affect the index or its latest date. Unknown IDs fail the build. Same-day updates remain separate from newer updates; new mod discovery still uses catalog `addedDate`.
+`mise run build-changelog-index` reads only dated TOML notes from the study and patches. The Markdown changelogs are outputs, never inputs. A note must declare `audience = "operator"` and a nonempty `mods` list to appear in the ignored schema-v1 `site/web/changelog_index.json`. A list matches any installed ID once; `["*"]` matches everyone. Developer notes and operator notes with `mods = []` do not affect the index or its latest date. Unknown IDs fail the build; retired IDs remain valid for historical notes. Same-day updates remain separate from newer updates; new mod discovery still uses catalog `addedDate`.
 
 `repoVersions` identifies the changelog checkouts. A local sibling revision alone says nothing about which patch bytes shipped. `bundledPatches` records versions and SHA-256s from the actual web files. The download manifest uses the prepared files’ own hashes and source metadata, not the patch notes checkout as a build commit.
 

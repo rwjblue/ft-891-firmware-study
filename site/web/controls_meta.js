@@ -68,7 +68,6 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasIdleMulti = hasPatch(selectedPatchIds, "idle-multi");
   const hasProfiles = hasPatch(selectedPatchIds, "profiles");
   const hasQuickTune = hasPatch(selectedPatchIds, "quick-tune");
-  const hasPlot = hasPatch(selectedPatchIds, "swr-plot");
   const hasSweep = hasPatch(selectedPatchIds, "swr-sweep");
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
@@ -91,7 +90,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Quick tap opens F-LIST · Hold 1s opens the numbered Menu.",
         patched: hasKeyBus
           ? "Tap to cycle F-LIST. Hold briefly for Shift or 2 s for Menu." +
-            (hasPlot || hasSweep || hasProfiles || hasQuickTune ? " Tap through to MODS and select a tool with MULTI." : "")
+            (hasSweep || hasProfiles || hasQuickTune ? " Tap through to MODS and select a tool with MULTI." : "")
           : "Same as Stock (enable [F]-Shift Layer to unlock Shift chords).",
         gesture: "Click to open F-LIST. Hold for Menu.",
         modEnhanced: hasKeyBus,
@@ -410,7 +409,6 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
             const warning = PATCH_BY_ID["idle-multi"].hardwareWarning;
             if (warning) notes.push(warning);
           }
-          if (hasPlot) notes.push("MODS → PLOT: push to record for five minutes. Tap to leave recording active. Turn in the plot to inspect or hold to clear. No automatic transmission or tuning.");
           if (hasSweep) notes.push("MODS → SWEEP: turn to SWEEP, then press. Wait for the trace before turning again. Tap F to return.");
           if (hasProfiles) {
             notes.push("MODS → PROFL: push and release, turn to a slot, tap to load or hold ~1 s to save.");
@@ -419,7 +417,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
-        modEnhanced: hasMenuFav || hasIdleMulti || hasPlot || hasSweep || hasProfiles || hasQuickTune,
+        modEnhanced: hasMenuFav || hasIdleMulti || hasSweep || hasProfiles || hasQuickTune,
       };
 
     case "cw-dot":

@@ -23,6 +23,7 @@ import {
   canonicalOrderPatchIds,
   fetchCatalogPatchEntry,
   parseCatalogSelection,
+  retiredBuildMods,
   catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
@@ -206,15 +207,6 @@ function modTouchesBoard(modEntry, board) {
   return modEntry.boards.some((b) => String(b).toLowerCase() === board);
 }
 
-// Keep the actual providers in the manifest, but describe a shared PANEL
-// renderer by the mod that installed it, not as zero operator patches.
-function preparedUserPatches(prepared, board) {
-  const ids = (prepared.boards[board].appliedPatches || []).filter(userPatch);
-  if (board === "panel" && prepared.boards.panel.appliedPatches?.includes("swr-replay") &&
-      prepared.boards.main?.appliedPatches?.includes("swr-plot")) ids.push("swr-plot");
-  return ids;
-}
-
 function extractBoardRadioState(radioVersions, byId) {
   let parsedVs = null;
   if (radioVersions?.vsReply) {
@@ -232,9 +224,10 @@ function extractBoardRadioState(radioVersions, byId) {
       result[board] = { ...perBoard[board] };
       continue;
     }
-    const installedBoardMods = parsedVs
-      ? (parsedVs.modIds || []).filter((id) => modTouchesBoard(byId.get(id), board))
-      : [];
+    const installedBoardMods = parsedVs ? [
+      ...parsedVs.modIds.map(id => byId.get(id)),
+      ...retiredBuildMods(parsedVs.modIds),
+    ].filter(mod => modTouchesBoard(mod, board)) : [];
     const installedVersion = radioVersions?.ver?.[board] || null;
     result[board] = {
       installedVersion,
@@ -400,7 +393,7 @@ export function computeFlashingPlan({
     const preparedBoard = prepared?.boards?.[board] || null;
     if (preparedBoard) {
       modifiedByStack = Boolean(preparedBoard.modified);
-      patchLabels = preparedUserPatches(prepared, board)
+      patchLabels = (preparedBoard.appliedPatches || []).filter(userPatch)
         .map(id => byId.get(id)?.shortName || id);
     } else if (mode === "patched") {
       const matchingCatalog = activeIds.filter((id) => modTouchesBoard(byId.get(id), board));
@@ -1169,6 +1162,14 @@ export function parseFlashPageQuery(search = "") {
 
   if (codeParam) {
     const decoded = decodeBuildCode(codeParam);
+    const retired = retiredBuildMods(decoded.modIds);
+    if (retired.length) {
+      return {
+        target, mode: "patched", selectedIds: new Set(), decodedFromUrl: decoded,
+        missingCustomPatch: Boolean(decoded.custom),
+        queryError: `Build code ${decoded.canonicalCode} includes ${retired.map(mod => mod.shortName).join(", ")} and cannot be rebuilt. Select mods or a preset explicitly.`,
+      };
+    }
     const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
     if (unknownBits.length > 0) {
       return {
@@ -2472,7 +2473,7 @@ function initFlashUi() {
         pill.textContent = `${k.toUpperCase()}: load stock firmware`;
       } else if (b.modified) {
         pill.className = "fw-pill ok";
-        const count = preparedUserPatches(state.prepared, k).length;
+        const count = b.appliedPatches.filter(userPatch).length;
         pill.textContent = `${k.toUpperCase()}: Patched (${count} ${count === 1 ? "patch" : "patches"})`;
       } else {
         pill.className = "fw-pill";
