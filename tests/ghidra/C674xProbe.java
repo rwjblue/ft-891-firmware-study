@@ -181,6 +181,8 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[29]).resolveSibling("rx-manual-notch"), rxManualNotch(restore),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             var frameTask = compileFrameTask();
+            Files.write(Path.of(args[29]).resolveSibling("rx-af-manual-notch"), rxAfManualNotch(restore),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             // Compile the tap before demod setup primes the adjacent FM initializer.
             // Otherwise the packet compiler extends its lookahead through that whole routine.
             Files.write(Path.of(args[3]).resolveSibling("rx-fm-af"), rxFmAf(restore),
@@ -9754,6 +9756,243 @@ public class C674xProbe extends GhidraScript {
             trial.events.writeTo(result);
         }
         return result.toByteArray();
+    }
+
+    private static final int AF_NOTCH_ROUTE = 0x11809264, AF_NOTCH_LINK = 0x1180928c;
+    private static final int AF_NOTCH_RUN = 0x1180ca8c, AF_NOTCH_END = 0x1180cfd0;
+    private static final int AF_NOTCH_COMMAND = 0x11832082, AF_NOTCH_SELECTOR = 0x11835ea0;
+    private static final int AF_NOTCH_BANK_BYTES = 116, AF_NOTCH_SAMPLE_BYTES = 192;
+    private static final int AF_NOTCH_CALLER_SP = SP - 0x1000, AF_NOTCH_FRAME = AF_NOTCH_CALLER_SP - 56 - 0x308;
+    private static final int AF_NOTCH_SAMPLES = AF_NOTCH_CALLER_SP + 0xc08;
+    private static final int AF_NOTCH_REFRESH = 0x1180cb00, AF_NOTCH_DISABLE = 0x1180cc72;
+    private static final int[][] AF_NOTCH_WINDOWS = {{AF_NOTCH_SAMPLES - 8, 208}, {AF_NOTCH - 8, 248},
+        {AF_NOTCH_SELECTOR - 4, 20}, {AF_NOTCH_COMMAND - 4, 10}, {AF_NOTCH_FRAME - 8, 8},
+        {AF_NOTCH_CALLER_SP + 4, 8}};
+
+    private record AfNotchCase(int bank, int cache, int command, boolean currentReady, boolean previousReady,
+            int count, float gain, int seed, int blocks) {}
+
+    private C6000PipelineCompiler.Result compileAfNotchRoute() throws Exception {
+        // Run the mode checks and stock caller packets. FM is a return bridge;
+        // the first packet of each possible terminal callee is a stop, never issued.
+        var body = new AddressSet(toAddr(AF_NOTCH_ROUTE), toAddr(AF_NOTCH_LINK - 1));
+        var memory = currentProgram.getMemory();
+        var saved = new java.util.HashMap<Address, Integer>();
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        try {
+            for (int target : new int[]{AF_NOTCH_RUN, AF_NOTCH_LINK, FM_AF}) {
+                var at = toAddr(target);
+                if (decoder.disassemble(at).getLength() != 4) throw new IllegalStateException("Compact AF route target");
+                saved.put(at, memory.getInt(at));
+                // Preserve any compact header. A BNOP displacement is relative to the
+                // fetch packet and counts halfwords only when a header is present.
+                int header = memory.getInt(toAddr((target & ~31) + 28));
+                int displacement = (target & 31) >> (header >>> 28 == 14 ? 1 : 2);
+                int bridge = (1 << 23) | (3 << 18) | (5 << 13) | 0x362;
+                memory.setInt(at, target == FM_AF ? bridge : (displacement << 16) | (5 << 13) | 0x120);
+                body.add(at, at.add(3));
+            }
+            return compileRoutine(AF_NOTCH_ROUTE, body);
+        } finally {
+            for (var entry : saved.entrySet()) memory.setInt(entry.getKey(), entry.getValue());
+        }
+    }
+
+    private C6000PipelineCompiler.Result compileAfNotchRun() throws Exception {
+        var body = new AddressSet(toAddr(AF_NOTCH_RUN), toAddr(AF_NOTCH_REFRESH + 3));
+        body.add(toAddr(AF_NOTCH_DISABLE), toAddr(AF_NOTCH_END - 1));
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(SECTION), toAddr(0x11811be3));
+        var lookahead = new AddressSet(toAddr(AF_NOTCH_REFRESH + 4), toAddr(0x1180cb27));
+        var memory = currentProgram.getMemory();
+        var refresh = toAddr(AF_NOTCH_REFRESH);
+        int instruction = memory.getInt(refresh);
+        try {
+            // Close only the coefficient branch, which is not part of a prepared trial.
+            // The dispatcher rejects reaching this packet before it issues the substitute.
+            memory.setInt(refresh, (5 << 13) | 0x120);
+            return compileToRestore(AF_NOTCH_RUN, body, Set.of(), lookahead);
+        } finally {
+            memory.setInt(refresh, instruction);
+        }
+    }
+
+    private byte[] rxAfManualNotch(C6000PipelineCompiler.Result restore) throws Exception {
+        var caller = compileAfNotchRoute();
+        var run = compileAfNotchRun();
+        var out = new ByteArrayOutputStream();
+        for (int mode = 0; mode < 10; mode++) afNotchRoute(caller, mode, out);
+        int seed = 0x5a5a5a5a;
+        var cases = List.of(
+            new AfNotchCase(0, 0x8000, 0x8000, true, true, 30, .25f, seed, 1),
+            new AfNotchCase(1, 7, 7, false, false, 360, .5f, seed, 1),
+            new AfNotchCase(0, 3, 3, true, false, 17, .5f, 0, 2),
+            new AfNotchCase(1, 0x1003, 0x1003, false, true, 180, .25f, seed, 1),
+            new AfNotchCase(1, 9, 0, true, false, 360, 1, seed, 1),
+            new AfNotchCase(0, 0x1009, 0x8000, true, true, 360, .5f, seed, 1),
+            new AfNotchCase(1, 7, 7, true, true, 359, .25f, seed, 2),
+            new AfNotchCase(0, 5, 5, true, true, 360, 1, seed, 1));
+        for (int i = 0; i < cases.size(); i++) {
+            var trial = new AfNotchTrial(cases.get(i), new AddressSet());
+            for (int block = 0; block < cases.get(i).blocks(); block++) trial.block(run, restore, i, block, out);
+        }
+        return out.toByteArray();
+    }
+
+    private void afNotchRoute(C6000PipelineCompiler.Result caller, int mode, ByteArrayOutputStream out)
+            throws Exception {
+        var writes = new AddressSet();
+        var ram = initialState(0x5a5a5a5a, writes);
+        ram.setInt(currentProgram.getRegister("A10").getAddress(), mode);
+        ram.setInt(currentProgram.getRegister("A13").getAddress(), 0);
+        ram.setInt(currentProgram.getRegister("B15").getAddress(), AF_NOTCH_CALLER_SP);
+        var cpu = new PcodeExecutor<byte[]>(ram, Reason.EXECUTE_READ);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(caller.code()), library.getSymbols(cpu.getLanguage()));
+        int fmLink = 0, fmSamples = 0;
+        for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+            int pc = caller.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+            int link = ram.inspectInt(currentProgram.getRegister("B3").getAddress());
+            int samples = ram.inspectInt(currentProgram.getRegister("A4").getAddress());
+            if (pc == FM_AF) {
+                if (fmLink != 0) throw new IllegalStateException("Repeated FM call in AF notch routing");
+                fmLink = link;
+                fmSamples = samples;
+            } else if (pc == AF_NOTCH_RUN || pc == AF_NOTCH_LINK && link == RETURN) {
+                if (!writes.isEmpty()) throw new IllegalStateException("Unexpected write from AF notch routing");
+                afNotchWords(out, mode, fmLink, fmSamples, pc, link,
+                    ram.inspectInt(currentProgram.getRegister("B15").getAddress()), pc == AF_NOTCH_RUN ? samples : 0);
+                return;
+            }
+            cpu.step(frame, library);
+        }
+        throw new IllegalStateException("Missing AF notch routing stop");
+    }
+
+    private static void afNotchWords(ByteArrayOutputStream out, int... words) {
+        for (int value : words) for (int i = 0; i < 4; i++) out.write(value >>> (8 * i));
+    }
+
+    private class AfNotchTrial extends PcodeExecutor<byte[]> {
+        final BytesPcodeExecutorState ram;
+        final AddressSet writes;
+        final AfNotchCase controls;
+
+        AfNotchTrial(AfNotchCase controls, AddressSet writes) {
+            this(controls, writes, initialState(controls.seed(), writes));
+        }
+
+        private AfNotchTrial(AfNotchCase controls, AddressSet writes, BytesPcodeExecutorState ram) {
+            super(ram, Reason.EXECUTE_READ);
+            this.ram = ram;
+            this.writes = writes;
+            this.controls = controls;
+            for (var window : AF_NOTCH_WINDOWS) {
+                var guard = new byte[window[1]];
+                for (int i = 0; i < guard.length; i++) guard[i] = (byte)(0x80 | (controls.seed() ^ (window[0] + i)));
+                ram.setVar(toAddr(window[0]), window[1], false, guard);
+            }
+            ram.setShort(toAddr(AF_NOTCH_COMMAND), (short)controls.command());
+            ram.setShort(toAddr(AF_NOTCH_SELECTOR), (short)controls.bank());
+            ram.setInt(toAddr(AF_NOTCH_SELECTOR + 4), controls.count());
+            put(AF_NOTCH_SELECTOR + 8, controls.gain());
+            for (int bank = 0; bank < 2; bank++) {
+                int base = AF_NOTCH + bank * AF_NOTCH_BANK_BYTES;
+                boolean current = bank == controls.bank();
+                ram.setShort(toAddr(base), (short)(current ? controls.cache() : 0x8000));
+                ram.setShort(toAddr(base + 112), (short)((current ? controls.currentReady() : controls.previousReady()) ? bank + 1 : 0));
+                put(base + 32, bank == 0 ? .625f : .75f);
+                put(base + 36, bank == 0 ? .125f : -.0625f);
+                put(base + 40, bank == 0 ? -.0625f : .03125f);
+                put(base + 52, bank == 0 ? -.125f : .0625f);
+                put(base + 56, bank == 0 ? .0625f : -.03125f);
+                for (int section = 0; section < 6; section++) {
+                    int history = base + 64 + 8 * section;
+                    put(history, controls.seed() == 0 ? 0 : (1 + section + 8 * bank) / 512f);
+                    put(history + 4, controls.seed() == 0 ? 0 : -(3 + section + 8 * bank) / 1024f);
+                }
+            }
+        }
+
+        void put(int at, float value) { ram.setInt(toAddr(at), Float.floatToRawIntBits(value)); }
+        Address reg(String name) { return currentProgram.getRegister(name).getAddress(); }
+        int get(String name) { return ram.inspectInt(reg(name)); }
+
+        int written(int at, int size, AddressSet allowed, int bit) {
+            var start = toAddr(at);
+            var end = start.add(size - 1);
+            if (!writes.intersects(start, end)) return 0;
+            if (!writes.contains(start, end)) throw new IllegalStateException("Partial AF notch write window");
+            allowed.add(start, end);
+            return 1 << bit;
+        }
+
+        void snapshot(ByteArrayOutputStream out) throws Exception {
+            var allowed = new AddressSet(toAddr(AF_NOTCH_FRAME), toAddr(AF_NOTCH_CALLER_SP + 3));
+            int mask = written(AF_NOTCH_SAMPLES, AF_NOTCH_SAMPLE_BYTES, allowed, 0);
+            for (int bank = 0; bank < 2; bank++) {
+                int base = AF_NOTCH + bank * AF_NOTCH_BANK_BYTES;
+                mask |= written(base, 2, allowed, 1 + bank);
+                for (int section = 0; section < 6; section++) {
+                    mask |= written(base + 64 + 8 * section, 8, allowed, 3 + 6 * bank + section);
+                }
+            }
+            mask |= written(AF_NOTCH_SELECTOR + 4, 4, allowed, 15);
+            mask |= written(AF_NOTCH_SELECTOR + 8, 4, allowed, 16);
+            if (!allowed.contains(writes)) throw new IllegalStateException("Unexpected AF notch write");
+            afNotchWords(out, mask);
+            for (var window : AF_NOTCH_WINDOWS) out.writeBytes(ram.inspectConcrete(toAddr(window[0]), window[1]));
+        }
+
+        void block(C6000PipelineCompiler.Result run, C6000PipelineCompiler.Result restore, int trial, int block,
+                ByteArrayOutputStream out) throws Exception {
+            initAudioFloat(initializeRegisters(controls.seed(), ram));
+            ram.setInt(reg("A4"), AF_NOTCH_SAMPLES);
+            ram.setInt(reg("B3"), AF_NOTCH_LINK);
+            ram.setInt(reg("B15"), AF_NOTCH_CALLER_SP);
+            int[] raw = {0x80000000, 0x7fc12345, 1, 0x3f800001};
+            boolean rawInput = (controls.cache() & 0xfff) == 0 || controls.cache() != controls.command() ||
+                (!controls.currentReady() && !controls.previousReady());
+            for (int i = 0; i < 48; i++) {
+                if (rawInput) ram.setInt(toAddr(AF_NOTCH_SAMPLES + 4 * i), raw[i % raw.length]);
+                else {
+                    float x = controls.seed() != 0 ? ((19 * i + 3) % 71 - 35) / 64f :
+                        i == 0 ? 1 : i == 46 ? -.5f : i == 47 ? .25f : 0;
+                    put(AF_NOTCH_SAMPLES + 4 * i, block == 0 ? x : 0);
+                }
+            }
+            writes.clear();
+            var calls = new ByteArrayOutputStream();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            int sections = 0, resume = 0, idle = 0;
+            for (int i = 0; !frame.isFinished() && i < 5000000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == AF_NOTCH_REFRESH) throw new IllegalStateException("AF notch coefficient path entered");
+                if (resume != 0 && pc == resume) {
+                    resume = 0;
+                } else if (pc == SECTION && resume == 0) {
+                    if (++sections > 12 || get("B8") != 48) throw new IllegalStateException("Unexpected AF notch section");
+                    resume = get("B3");
+                    afNotchWords(calls, resume, get("B15"), get("A4"), get("B4"), get("A6"), get("B6"), get("A8"), get("B8"));
+                    calls.writeBytes(ram.inspectConcrete(toAddr(get("A4")), AF_NOTCH_SAMPLE_BYTES));
+                } else if (pc >= AF_NOTCH_END && pc < 0x1180cfe0) {
+                    if (pc != AF_NOTCH_END || ++idle > 5) throw new IllegalStateException("Past AF notch epilogue");
+                } else if (pc == RESTORE) {
+                    if (resume != 0 || idle != 5 || get("A3") != AF_NOTCH_END || get("B15") != AF_NOTCH_CALLER_SP - 56) {
+                        throw new IllegalStateException("Incomplete AF notch epilogue");
+                    }
+                    runRoutine(restore, ram, this, 0, AF_NOTCH_LINK, AF_NOTCH_CALLER_SP);
+                    afNotchWords(out, trial, block, sections);
+                    calls.writeTo(out);
+                    snapshot(out);
+                    return;
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing AF notch return");
+        }
     }
 
     private static final int MEMCPY = 0x11816c20, COPY_FLOAT_BLOCK = 0x11817180;

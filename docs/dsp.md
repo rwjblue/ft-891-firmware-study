@@ -1868,7 +1868,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
    - **Baseband AF chain (`dsp_af_filter_chain_run` `0x11808c20`, init `dsp_af_chain_init` `0x118119a0` / `dsp_af_fir_resampler_reset` `0x1181180c` / `dsp_af_stage_buf_clear` `0x11813140` / `dsp_af_output_biquad_reset` `0x1181190c` / `dsp_af_delay_ring_reset` `0x11811958`):** Executes in order:
      1. **[CW zero-beat FFT](#executing-cw-zero-beat)** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`): CW-L (`2`) and CW-U (`7`) routing is static evidence. The isolated checks follow the pitch cache and busy flag through collection and the signed `0xa2` status write.
      2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The tap checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called. [Separate detector trials](#executing-ctcss-initialization-and-detection) check the FFT calls and status slot `0x23`.
-     3. **AM/FM AF manual notch** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): runs in AM (`5`) and FM (`6`) from `dsp_reg_manual_notch` (`0x3b`).
+     3. **[AM/FM AF manual notch](#executing-prepared-af-manual-notch-samples)** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): the mode window calls it in AM (`5`) and FM (`6`); the prepared runner checks `dsp_reg_manual_notch` (`0x3b`) and applies eligible banks in place.
      4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
      6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
@@ -3604,6 +3604,52 @@ compare the square wave to a direct DFT and use the [power vectors](../tests/dsp
 shared with the [offline Python tests](../tests/test_dsp_ctcss.py). These
 windows do not establish continuous execution from the tap, interrupt
 timing, physical tone frequencies or radio behavior.
+
+### Executing prepared AF manual notch samples
+
+On the verified [DSP `02-05` image](../data/stock-2022-12.toml), the
+[RX probe](../tests/ghidra/C674xProbe.java) enters `dsp_af_filter_chain_run`
+at `0x11809264` with a prepared mode and stack. Across all ten mode codes,
+only AM (`5`) and FM (`6`) reach the manual notch call at `0x11809284`.
+The FM window first reaches the FM AF call, whose substitute only returns
+so the mode window can continue. The other modes skip to `0x1180928c`,
+before the next stage. In both AM and FM the notch call passes the same
+stack-local block (`B15 + 0xc08`) in `A4` and links to `0x1180928c`.
+
+Separate calls execute `dsp_af_manual_notch_run` (`0x1180ca8c`) with that
+sample and return boundary, ten prepared **48-float blocks**, and two
+scratch-register seeds. The probe supplies command word `0x3b` and the two
+116-byte banks at `0x11832c78` and `0x11832cec`; coefficients and histories
+are synthetic, not the radio's settings.
+
+- The low 12 bits of the selected bank's cached command gate processing.
+  A matching disabled word leaves even an enabled-looking ready flag
+  alone. A changed disabled word clears that bank's cache halfword to zero
+  without switching banks or clearing either ready flag. Both cases bypass
+  the samples; so does an enabled cache hit with neither bank ready. The
+  bypasses preserve raw sample bits without sample stores.
+- Each eligible bank runs six stock calls to `dsp_biquad_iir_section`
+  (`0x11811aa8`) using shared coefficient pointers at bank offsets `+32`
+  and `+52`, and six separate two-word histories starting at `+64`.
+  Nonzero ready halfwords at `+112` allow each bank independently; the
+  previous bank's own cached word is not the gate in these trials. One
+  ready bank supplies the in-place output. A silent follow-on block tests
+  history carry rather than a reset.
+- When both banks run, the word at `0x11835ea4` is an **integer hold
+  count**, not a float. Starting at 359 emits the previous-bank output and
+  advances the count to 407. The next block keeps that count and uses the
+  binary32 current-bank weight at `0x11835ea8` and its complement. It uses
+  the weight before advancing it by binary32 1/360 for each sample while
+  below one. A separate block starts at count 360 and weight one: both
+  banks still run, but the weight is not written.
+
+The [TypeScript checker](../tools/dsp/rx-af-manual-notch.ts) compares all
+54 linked calls, their arguments and input blocks, and the final samples,
+state, write footprints and guards. This is bounded `cpu` evidence. The
+runner is not entered with an enabled cache miss; bank swaps on that path
+and coefficient generation are not verified. The probe does not run the
+IF or automatic notch, the full AF chain, or an ISR, and does not measure
+filter response, physical operation or timing.
 
 ### Executing CW zero-beat
 

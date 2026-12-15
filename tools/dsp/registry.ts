@@ -13,6 +13,7 @@ import { checkNcoMath } from "./nco-math.ts";
 import { checkFilters, checkRuns } from "./passband.ts";
 import { checkRtsCosineFolds } from "./rts-cosine.ts";
 import { checkRtsRounding } from "./rts-rounding.ts";
+import { checkRxAfManualNotch } from "./rx-af-manual-notch.ts";
 import { checkRxFrames } from "./rx-frame.ts";
 import { checkRxHighCut } from "./rx-high-cut.ts";
 import { checkRxIfAmFmApply } from "./rx-if-am-fm-apply.ts";
@@ -46,6 +47,7 @@ export const registrations: CheckerRegistrations = [
   ["rts-cosine-folds", checkRtsCosineFolds],
   ["rts-rounding", checkRtsRounding],
   ["runs", checkRuns],
+  ["rx-af-manual-notch", checkRxAfManualNotch],
   ["rx-fm-phase", checkRxFm],
   ["rx-frames", checkRxFrames],
   ["rx-high-cut", checkRxHighCut],

@@ -128,6 +128,13 @@ route = "check"
 bytes = 68616
 counts = { dispatches = 54, modeChanges = 30, tableReads = 52 }
 
+[rx-af-manual-notch]
+group = "rx"
+route = "check"
+# Ten 28-byte routes, ten 518-byte block records, and 54 224-byte section records.
+bytes = 17556
+counts = { routes = 10, blocks = 10, sections = 54, bypassed = 4, held = 1, blended = 2 }
+
 [rx-manual-notch]
 group = "rx"
 route = "check"

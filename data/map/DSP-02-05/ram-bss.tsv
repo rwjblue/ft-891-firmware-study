@@ -87,9 +87,9 @@ address	size	kind	name	evidence	source	note
 0x11835e9a	2	ram	dsp_af_delay_ring_wr_idx	cpu	tools/check_dsp_execution.py	Last halfword cleared by delay reset. Static: write index into 0x1182a8a0 in dsp_tx_baseband_run (B14 + 0x172).
 0x11835e9c	2	ram	dsp_af_delay_ring_rd_idx	cpu	tools/check_dsp_execution.py	Delay reset clears this after count. Static: read index into 0x1182a8a0 in dsp_af_filter_chain_run (B14 + 0x174).
 0x11835e9e	2	ram	dsp_af_delay_ring_count	cpu	tools/check_dsp_execution.py	First halfword cleared after the 512-word ring by delay reset, third by boot AF init. Static: occupancy shared by TX baseband and RX AF, watermark 0x60 (B14 + 0x176).
-0x11835ea0	2	ram	dsp_af_manual_notch_bank_idx	cpu	tools/check_dsp_execution.py	AF manual notch bank selector. Init writes a zero halfword and leaves the following two bytes alone.
-0x11835ea4	4	ram	dsp_af_manual_notch_xfade_cur	cpu	tools/check_dsp_execution.py	Float current AF notch crossfade gain. Init clears this full word.
-0x11835ea8	4	ram	dsp_af_manual_notch_xfade_prev	cpu	tools/check_dsp_execution.py	Float previous AF notch crossfade gain. Init clears this full word.
+0x11835ea0	2	ram	dsp_af_manual_notch_bank_idx	cpu	tools/check_dsp_execution.py	AF manual notch halfword selector. Init clears it; prepared runs including disable keep it and its two adjacent bytes unchanged.
+0x11835ea4	4	ram	dsp_af_manual_notch_xfade_cur	cpu	tools/dsp/rx-af-manual-notch.ts	Unsigned AF notch hold count, not a float. Init clears it. With both banks ready a starting count below 360 increases by 48 while the output stays on the previous bank.
+0x11835ea8	4	ram	dsp_af_manual_notch_xfade_prev	cpu	tools/dsp/rx-af-manual-notch.ts	AF notch binary32 current-bank blend weight. Init clears it. After hold, tested subunit gains advance by 1/360 per sample; the previous bank uses the complement.
 0x11835eac	4	ram	dsp_af_fir_tx_handle	cpu	tools/check_dsp_execution.py	First 71-tap dsp_fir_init result: TX descriptor 0x1183141c. Static: stepped by dsp_tx_baseband_run (B14 + 0x184).
 0x11835eb0	4	ram	dsp_af_fir_rx_handle	cpu	tools/check_dsp_execution.py	Second 71-tap dsp_fir_init result: RX descriptor 0x1183142c. Static: stepped by dsp_af_filter_chain_run (B14 + 0x188).
 0x11835eb4	2	ram	dsp_af_fir_ring_wr_idx	cpu	tools/check_dsp_execution.py	Cleared after the staging ring, before scratch. Static: write index into 0x11831440 in dsp_tx_baseband_run (B14 + 0x18c).

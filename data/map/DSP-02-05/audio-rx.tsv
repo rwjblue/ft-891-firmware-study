@@ -22,7 +22,7 @@ address	size	kind	name	evidence	source	note
 0x1180b28c		code	dsp_manual_notch_run	cpu	tools/check_dsp_execution.py	Isolated 32-float IF Manual Notch with prepared banks. AM and zero low 12 command bits bypass. Six linked biquads per eligible bank, followed by a copy or crossfade. Coefficient generation and INT5 execution excluded.
 0x1180b694		code	dsp_manual_notch_init	cpu	tools/check_dsp_execution.py	Clear two IF notch banks, reset the crossfade and select bank 0. Low 12 bits of 0x3b gate update requests. With immediate returns at those calls, bit 15 on an enabled word distinguishes a second request.
 0x1180ca2c		code	dsp_af_manual_notch_init	cpu	tools/check_dsp_execution.py	Clear two 116-byte AF notch banks, put 999 in each leading halfword, and clear the halfword selector and both crossfade words.
-0x1180ca8c		code	dsp_af_manual_notch_run	stock-binary	docs/dsp.md	AM/FM baseband Manual Notch filter called by dsp_af_filter_chain_run from dsp_reg_manual_notch (0x3b).
+0x1180ca8c		code	dsp_af_manual_notch_run	cpu	tools/dsp/rx-af-manual-notch.ts	AM/FM AF manual notch: prepared 48-float in-place blocks verify bypass, six linked sections per eligible bank, carried histories, and hold-to-blend. Enabled cache misses and coefficient generation are excluded.
 0x1180d800		code	dsp_dnr_init	stock-binary	docs/dsp.md	Zeroes Digital Noise Reduction (DNR) working buffers (0x1182f578..0x1182fdd8).
 0x1180d900		code	dsp_dnr_spectral_step	stock-binary	docs/dsp.md	Per-block spectral noise-estimation and attenuation helper called inside dsp_dnr_update.
 0x1180e08c		code	dsp_scope_is_active	cpu	tools/check_dsp_execution.py	Called by the stock S-meter helper. With scope flag 0x8000 the meter updates only its local level; with 0 it checks the AGC input.

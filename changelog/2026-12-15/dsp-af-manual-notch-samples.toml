@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Verify the DSP 02-05 AM/FM AF manual notch caller and prepared 48-sample runs, including bypass, both banks' histories and the hold-to-blend transition."
