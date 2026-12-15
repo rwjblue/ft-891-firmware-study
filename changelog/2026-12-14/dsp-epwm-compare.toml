@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Node.js can now check synthetic DSP ePWM1 compare reports for startup, duty updates and AGC without Python or firmware."
-mods = []

@@ -1,4 +1,0 @@
-section = "Added"
-summary = "Follow the DSP TX baseband from 32 inputs to four samples. The DSP keeps outputs 0, 8, 16 and 24 after four full-block filter stages."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/284"]

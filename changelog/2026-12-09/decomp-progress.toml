@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Measure decompilation progress offline using per-function indexes and public aggregate snapshots."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/21", "https://github.com/rwjblue/ft-891-firmware-study/issues/14"]

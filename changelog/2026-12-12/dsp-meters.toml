@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Fixed"
+summary = "Correct the DSP part to TMS320C6746 and trace the SPI sample path, meter readiness and AGC compare outputs."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/203", "https://github.com/rwjblue/ft-891-firmware-study/pull/204", "https://github.com/rwjblue/ft-891-firmware-study/pull/326"]

@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Add [`docs/build-version-spec.md`](docs/build-version-spec.md), `sim/web/build_id.js`, append-only `bitIndex`/`addedDate` metadata in `sim/web/catalog.js`, build-time `891flash` WebSerial fetcher (`data/891flash-web.toml`, `tools/fetch_web_flasher.py`, `mise/tasks/fetch-web-flasher`), and `CHANGELOG.md` indexer (`tools/build_changelog_index.py`, `mise/tasks/build-changelog-index`) wired into `mise/tasks/sim-web` and `.github/workflows/pages.yml` with offline golden tests."
-mods = []

@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "`mise run check` now uses Node to check tracked and nonignored untracked paths for private research inputs."
-mods = []

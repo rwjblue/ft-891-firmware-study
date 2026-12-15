@@ -15,7 +15,7 @@ export const FLASH_891_REF = "76b91eb7dc97c2391c0c1ac120dbb166cedeeb1a";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/main";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/475bd4b94a3366e8b62026657d64bae56e840504";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -222,7 +222,7 @@ export const PATCH_CATALOG = Object.freeze([
   {
     id: "key-bus",
     bitIndex: 7,
-    version: "1.0.0",
+    version: "1.1.0",
     addedDate: "2026-12-10",
     name: "[F]-Shift shortcuts",
     shortName: "[F]-Shift Layer",
@@ -244,7 +244,7 @@ export const PATCH_CATALOG = Object.freeze([
     source: {
       type: "local",
       url: "./patches/key-bus.patch.json",
-      sha256: "38002b1b6c005985aaed766ae78042bd45d09bd233b40a3b7b8ab4b1291fc4eb",
+      sha256: "bdb1abce983833da88bd6f2d364f5b62710d1b0d91511cee6de29cd9219751df",
     },
   },
   {

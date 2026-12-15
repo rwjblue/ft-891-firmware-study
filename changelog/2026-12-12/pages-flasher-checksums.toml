@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "Restore Pages builds by updating the Web Flasher checksums for the reviewed [891flash image validation changes](https://github.com/rwjblue/891flash/commit/59158fdf1bbafe323f3150a094f584b6360e1ecc)."
-mods = []

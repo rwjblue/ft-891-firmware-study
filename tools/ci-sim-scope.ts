@@ -15,7 +15,7 @@ const SHARED_DOCS_AND_META = [
   /^docs\//,
   /^changelog\//,
   /^data\/progress\//,
-  /^(?:(?:CHANGELOG|README|CONTRIBUTING|AGENTS)\.md|LICENSE(?:\.md)?)$/,
+  /^(?:(?:CHANGELOG(?:\.development)?|README|CONTRIBUTING|AGENTS)\.md|LICENSE(?:\.md)?)$/,
   /^\.github\/workflows\/pages\.yml$/,
   /^tests\/(?:website-tests|compare-site-inputs)\.ts$/,
   /^tests\/(?:[^/]+\.test\.ts|dsp\/[^/]+\.test\.ts|node\/.+)$/,

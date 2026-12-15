@@ -1,4 +1,6 @@
-# Public patch notes verified with mise run sync-web-patches --check.
+# Patch sources and catalog docs: the last build before Profiles required Function Pages.
+bundle_revision = "475bd4b94a3366e8b62026657d64bae56e840504"
+# Published notes include the audience migration. Profiles 0.3 is outside the decoder.
 # Refresh with the bundle, not per note. See docs/build-version-spec.md.
-revision = "3f95877923085a8f976072c073ed914b45160d7b"
-bundle_sha256 = "3e3682b108d1f6135ccff6304bf24c6a3adc2f27174e50f66807ec226dd0d67f"
+revision = "697968ad795f53b2e0926e585b400fe914cd58ac"
+bundle_sha256 = "93c003dde046d6de17608cce4dad94f0b9b90024a51739ed06f553d9fd9dc095"

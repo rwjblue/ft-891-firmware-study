@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Check all four CW envelope shapes and distinguish the key-driven 480-sample mute from transmit and receive reset paths."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/214", "https://github.com/rwjblue/ft-891-firmware-study/pull/224", "https://github.com/rwjblue/ft-891-firmware-study/pull/227", "https://github.com/rwjblue/ft-891-firmware-study/pull/233"]

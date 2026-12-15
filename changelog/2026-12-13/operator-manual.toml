@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Open or share your Operator Manual from the Version Decoder. The online manual flags later changes. For the controls that shipped with your build, use OPERATOR_MANUAL.pdf in your Web Flasher ZIP."
+mods = ["*"]

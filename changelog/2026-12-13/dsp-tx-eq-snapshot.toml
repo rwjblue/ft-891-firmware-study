@@ -1,4 +1,0 @@
-section = "Changed"
-summary = "The DSP 02-05 static snapshot now records the map through the TX equalizer and speech compression studies. The static counts are unchanged."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/348"]

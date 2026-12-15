@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "The Node tests now cover documented mise commands and both `study map` CLIs without repeating the checks in Python."
-mods = []

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Mapped all 930 referenced MAIN RAM locations and catalogued the UI, DSP, RF, calibration and default-setting tables in ROM."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/50", "https://github.com/rwjblue/ft-891-firmware-study/pull/51", "https://github.com/rwjblue/ft-891-firmware-study/pull/57", "https://github.com/rwjblue/ft-891-firmware-study/pull/58", "https://github.com/rwjblue/ft-891-firmware-study/pull/59", "https://github.com/rwjblue/ft-891-firmware-study/pull/63"]

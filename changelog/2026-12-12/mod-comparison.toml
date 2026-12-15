@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Compare stock and modified controls in each mod’s Details view. Open your selection in the simulator or Web Flasher without choosing the mods again."
+mods = ["*"]

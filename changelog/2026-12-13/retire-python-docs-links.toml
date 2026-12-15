@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Node.js now checks local Markdown links and heading anchors without repeating the check in Python."
-mods = []

@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Use Connect & Verify in normal mode before backing up. For a write, Web Flasher lets you skip the CAT check once if you’re already in programming mode. You still need to confirm the erase."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/208", "https://github.com/rwjblue/ft-891-firmware-study/issues/239", "https://github.com/rwjblue/ft-891-firmware-study/issues/183"]

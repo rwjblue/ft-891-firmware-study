@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "The DSP FFT leaves bins in bit-reversed order. Check the separate reorder pass and the bounds of the 8 KiB buffer clear."

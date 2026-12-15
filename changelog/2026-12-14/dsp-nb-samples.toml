@@ -1,3 +1,0 @@
-section = "Added"
-summary = "The DSP study now shows when the IF noise blanker leaves a block alone, scales delayed samples or replays older samples."
-mods = []

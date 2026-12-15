@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "The Version Decoder groups changes by mod and separates later updates from notes on your build date. Expand General updates for changes that apply to everyone."
-mods = ["*"]

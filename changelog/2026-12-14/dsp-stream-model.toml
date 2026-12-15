@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Node.js can now generate and check synthetic DSP McASP0 stream startup reports, including EDMA event timing and both status waits, without Python or firmware."
-mods = []

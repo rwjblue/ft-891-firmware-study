@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "Web Flasher shows write and readback progress separately. MAIN verification requires a matching checksum and full readback. The experimental PANEL check uses a checksum only. Check each board’s result before moving on."
+mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/210", "https://github.com/rwjblue/ft-891-firmware-study/issues/212", "https://github.com/rwjblue/ft-891-firmware-study/issues/215"]

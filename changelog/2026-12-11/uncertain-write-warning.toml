@@ -1,3 +1,5 @@
+audience = "operator"
 section = "Fixed"
-summary = "Web Flasher keeps an uncertain-write recovery warning across reloads. A write confirmation applies only to the exact prepared image."
+summary = "If an erase or write may have started, Web Flasher keeps the warning across reloads. Leave power and USB connected and check the recovery guide before doing anything else."
 mods = ["*"]
+links = ["https://github.com/rwjblue/ft-891-firmware-study/blob/main/docs/recovery.md"]

@@ -77,26 +77,20 @@ test("emitted test_wasm.mjs receives the seven mixed Decoder entries via --chang
   const day = join(dir, study, "changelog/2026-12-11");
   mkdirSync(notes, { recursive: true });
   mkdirSync(day, { recursive: true });
-  const archive = (name: string) => join(dir, name, "CHANGELOG.md");
-  writeFileSync(archive(study), "## 2026-12-11\n### Changed\n- Legacy flasher note.\n");
-  writeFileSync(archive(patches), `## 2026-12-12
-### Fixed
-- Legacy [link](docs.md) for \`patches/menu-favorites\`.
-  Keep this continuation.
-
-## 2026-12-10
-### Added
-- Older \`softkey-pages\` note.
-`);
-  writeFileSync(join(day, "page.toml"), 'section="Fixed"\nsummary="Same-day fix."\nmods=["softkey-pages"]');
-  writeFileSync(join(notes, "page.toml"), `section="Changed"
+  const older = join(dir, patches, "changelog/2026-12-10");
+  mkdirSync(older);
+  writeFileSync(join(day, "flasher.toml"), 'audience="operator"\nsection="Changed"\nsummary="Legacy flasher note."\nmods=["*"]');
+  writeFileSync(join(notes, "a.toml"), 'audience="operator"\nsection="Fixed"\nsummary="Favorites fix."\nmods=["menu-favorites"]');
+  writeFileSync(join(older, "original.toml"), 'audience="operator"\nsection="Added"\nsummary="Older soft-key note."\nmods=["softkey-pages"]');
+  writeFileSync(join(day, "page.toml"), 'audience="operator"\nsection="Fixed"\nsummary="Same-day fix."\nmods=["softkey-pages"]');
+  writeFileSync(join(notes, "page.toml"), `audience="operator"\nsection="Changed"
 summary="The screen now shows which soft-key page is active."
 mods=["softkey-pages"]
 links=["https://example.org/pull/1"]`);
-  writeFileSync(join(notes, "both.toml"), 'section="Fixed"\nsummary="Both keys work."\nmods=["menu-favorites","softkey-pages"]');
-  writeFileSync(join(notes, "everyone.toml"), 'section="Added"\nsummary="All operators."\nmods=["*"]');
-  writeFileSync(join(notes, "docs.toml"), 'section="Changed"\nsummary="Flasher docs for `softkey-pages`."\nmods=[]');
-  const sources = [study, patches].map(name => [name, archive(name)] as const);
+  writeFileSync(join(notes, "both.toml"), 'audience="operator"\nsection="Fixed"\nsummary="Both keys work."\nmods=["menu-favorites","softkey-pages"]');
+  writeFileSync(join(notes, "everyone.toml"), 'audience="operator"\nsection="Added"\nsummary="All operators."\nmods=["*"]');
+  writeFileSync(join(notes, "docs.toml"), 'audience="operator"\nsection="Changed"\nsummary="Flasher docs for `softkey-pages`."\nmods=[]');
+  const sources = [study, patches].map(name => [name, join(dir, name)] as const);
   const index = buildChangelogIndex(sources);
   assert.deepEqual(index.sources, [study, patches]);
   assert.deepEqual(index.repoVersions, {});
@@ -106,19 +100,19 @@ links=["https://example.org/pull/1"]`);
     { source: patches, date: "2026-12-12", section: "Changed", mods: ["softkey-pages"],
       summary: "The screen now shows which soft-key page is active." },
     { source: patches, date: "2026-12-12", section: "Fixed", mods: ["menu-favorites"],
-      summary: "Legacy link for `patches/menu-favorites`. Keep this continuation." },
+      summary: "Favorites fix." },
     { source: patches, date: "2026-12-12", section: "Fixed", mods: ["menu-favorites", "softkey-pages"], summary: "Both keys work." },
     { source: study, date: "2026-12-11", section: "Changed", summary: "Legacy flasher note.", mods: ["*"] },
     { source: study, date: "2026-12-11", section: "Fixed", summary: "Same-day fix.", mods: ["softkey-pages"] },
-    { source: patches, date: "2026-12-10", section: "Added", summary: "Older `softkey-pages` note.", mods: ["softkey-pages"] },
+    { source: patches, date: "2026-12-10", section: "Added", summary: "Older soft-key note.", mods: ["softkey-pages"] },
   ]);
   // A newer human-only note must not change the operator index or its latest date.
   const next = join(dir, patches, "changelog/2026-12-13");
   mkdirSync(next);
-  writeFileSync(join(next, "docs.toml"), 'section="Added"\nsummary="New docs."\nmods=[]');
+  writeFileSync(join(next, "docs.toml"), 'audience="developer"\nsection="Added"\nsummary="New docs."\nmods=["*"]');
   assert.deepEqual(buildChangelogIndex(sources), index);
   for (const id of ["no-such-mod", "panel-relay", "build-version", "recommended"]) {
-    writeFileSync(join(notes, "invalid.toml"), `section="Added"\nsummary="Note."\nmods=["${id}"]`);
+    writeFileSync(join(notes, "invalid.toml"), `audience="operator"\nsection="Added"\nsummary="Note."\nmods=["${id}"]`);
     assert.throws(() => buildChangelogIndex(sources), new RegExp(`unknown mod IDs: .*${id}`));
   }
   // Only run the local, byte-verified build's own test script, never a user-supplied root.

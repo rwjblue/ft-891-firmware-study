@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "Contributors can run `node --test tests/check-public-files.test.ts` without Python. The guard tests now compare Node's output directly with the expected bytes."
-mods = []

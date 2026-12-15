@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Load the December 2022 Yaesu ZIP in the simulator and choose Compare vs. Stock. Guided demos 7–10 cover Profiles, FC-50 WAIT, Quick Tune and ATAS tuning without connecting a radio."
+mods = ["*"]
+links = ["https://ft891.n1rwj.com/simulator.html"]

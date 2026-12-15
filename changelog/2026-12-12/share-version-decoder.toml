@@ -1,4 +1,5 @@
+audience = "operator"
 section = "Added"
-summary = "Share a build code or read-only CAT result from the standalone Version Decoder. Open the link without firmware files or a radio."
+summary = "Enter the Menu 18-01 code in the Version Decoder to see updates for your mods. Same-day changes appear separately because the code can’t tell which you have. Copy the address bar to share the result without your manifest."
 mods = ["*"]
 links = ["https://ft891.n1rwj.com/decoder.html?code=0CC-000QW3", "https://github.com/rwjblue/ft-891-firmware-study/issues/254"]

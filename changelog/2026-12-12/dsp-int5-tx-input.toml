@@ -1,4 +1,0 @@
-section = "Added"
-summary = "Trace the DSP’s second audio slot through its own hold and fade. Four CW codes skip TX baseband processing but still call the modulator."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/290"]

@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Check gain rounding and oscillator phase updates. The oscillators sample the updated phase and retain an exact full turn."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/341"]

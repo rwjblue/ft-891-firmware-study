@@ -1,4 +1,0 @@
-section = "Fixed"
-summary = "Correct the reversed DSP ePWM1 compare labels and show which AGC bits reach compare B and the S-meter reply."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/326"]

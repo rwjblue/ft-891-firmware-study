@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Sync `atas-tune` (Smart ATAS-120A Tuning with `< 2.8:1` coarse capture, band-aware pulsed 40 m soft-landing + 1-tap reverse step-back, and `[F]+[V/M]` persisted SWR stop targets) from `rwjblue/ft-891-patches` into `sim/web/patches/` via `tools/sync_web_patches.py`, updating `sim/web/catalog.js` (17 mods / 14-mod Recommended Pack / 10-mod offline Lab Pack), `sim/web/controls_meta.js` (adding `[V/M]` to `ONE_SHOT_F_TARGETS` and `[F]=ATAS` / `SOFT LAND` legends), Guided Demo #10 (`10. ATAS SWR Target ([F] + [V/M])` / `?demo=atas-tune`), the `atas-tune` interactive mission, `sim/web/{simulator.html,app.js,sim_helpers.js,test_wasm.mjs}`, and `tests/test_wasm_web.py`."
-mods = []

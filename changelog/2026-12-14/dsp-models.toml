@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Generate and check synthetic DSP vectors with Node for gain, division, oscillators, AGC, audio filters, metering and codec setup. Biquad models share rounding and memory access order across block sizes."

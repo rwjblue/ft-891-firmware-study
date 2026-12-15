@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Contributors can check all 432 synthetic DSP audio output records in Node.js, including both DMA slots, frame handoffs and DVS replies."
-mods = []

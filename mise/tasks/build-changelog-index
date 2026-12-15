@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Index Markdown history and dated notes for the web version decoder"
+#MISE description="Index operator TOML notes for the web version decoder"
 #MISE raw_args=true
 set -euo pipefail
 source mise/require-node-tools.sh

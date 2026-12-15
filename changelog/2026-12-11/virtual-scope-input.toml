@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Add synthetic HF RF spectrum scope signals on MAIN `AN3` during `scope_sweep_task` (`ft891_board_set_rf_scope()` / `wasm_set_rf_scope()`)."
-mods = []

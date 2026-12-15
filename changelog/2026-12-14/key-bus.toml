@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "New builds with F-Shift shortcuts use Key Bus 1.1.0. It supports MULTI turns on custom pages but adds no MODS page by itself. The radio test covered 1.0, not 1.1. Try 1.1 in the simulator first."
+mods = ["key-bus"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/112"]

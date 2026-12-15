@@ -6,7 +6,8 @@ import { test, type TestContext } from "node:test";
 import { loadCatalogModIds, readFragments, render } from "../tools/changelog.ts";
 
 const modIds = new Set(["softkey-pages", "menu-favorites"]);
-const example = `section = "Changed"
+const example = `audience = "operator"
+section = "Changed"
 summary = "The screen now shows which soft-key page is active."
 mods = ["softkey-pages"]
 `;
@@ -22,25 +23,17 @@ function fixture(t: TestContext) {
   return { root, archive, day, path };
 }
 
-test("render keeps full history, continuations and links, then notes in filename order", t => {
-  const { archive, day } = fixture(t);
-  writeFileSync(archive, `# Old title
-## 2026-12-12
-### Fixed
-- Legacy [link](docs.md) for \`patches/menu-favorites\`.
-  Keep this continuation.
+test("views select by audience, not by mod list or generated Markdown", t => {
+  const { root, archive, day } = fixture(t);
+  writeFileSync(archive, "## 2026-12-12\n- Flasher duplicate.\n");
+  writeFileSync(join(day, "developer.toml"), example.replace("operator", "developer").replace("The screen", "The test"));
+  writeFileSync(join(day, "tools.toml"), 'audience="developer"\nsection="Fixed"\nsummary="Compiler fix."');
+  writeFileSync(join(day, "all.toml"), 'audience="operator"\nsection="Added"\nsummary="All operators."\nmods=["*"]');
+  writeFileSync(join(day, "kit.toml"), 'audience="operator"\nsection="Changed"\nsummary="Kit advice."\nmods=[]');
+  const notes = readFragments(root, modIds);
+  assert.equal(render(notes), `# Changelog
 
-## 2026-12-10
-### Added
-- Older \`softkey-pages\` note.
-`);
-  writeFileSync(join(day, "both.toml"),
-    'section = "Fixed"\nsummary = "Both keys work."\nmods = ["menu-favorites", "softkey-pages"]');
-  writeFileSync(join(day, "everyone.toml"),
-    'section = "Added"\nsummary = "All operators."\nmods = ["*"]');
-  writeFileSync(join(day, "docs.toml"),
-    'section = "Changed"\nsummary = "Flasher docs for `softkey-pages`."\nmods = []');
-  assert.equal(render(archive, modIds), `# Changelog
+Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
 ## 2026-12-12
 
@@ -50,30 +43,16 @@ test("render keeps full history, continuations and links, then notes in filename
 
 ### Changed
 
-- Flasher docs for \`softkey-pages\`.
+- Kit advice.
 - The screen now shows which soft-key page is active. <https://example.org/pull/1>
-
-### Fixed
-
-- Legacy [link](docs.md) for \`patches/menu-favorites\`.
-  Keep this continuation.
-
-- Both keys work.
-
-## 2026-12-10
-
-### Added
-
-- Older \`softkey-pages\` note.
 `);
-});
-
-test("legacy-only render resets the section each day and preserves nonstandard sections", t => {
-  const { root, archive } = fixture(t);
-  rmSync(join(root, "changelog"), { recursive: true });
-  writeFileSync(archive, "## 2020-03-01\r\n### Other Notes\r\nold\r\n## 2020-03-02\r\nnew\r\n");
-  assert.equal(render(archive, modIds),
-    "# Changelog\n\n## 2020-03-02\n\n### Changed\n\nnew\n\n## 2020-03-01\n\n### Other Notes\n\nold\n");
+  const development = render(notes, "developer");
+  assert.match(development, /The test.*\n\n### Fixed\n\n- Compiler fix\./);
+  assert.doesNotMatch(development, /The screen|All operators|Kit advice|duplicate/);
+  const all = render(notes, "all");
+  assert.equal(all.match(/^- /gm)?.length, 5);
+  assert.match(all, /developer:.*Compiler fix/);
+  assert.match(all, /operator:.*Kit advice/);
 });
 
 test("readFragments reports the offending file on syntax, shape and audience errors", t => {
@@ -84,6 +63,9 @@ test("readFragments reports the offending file on syntax, shape and audience err
     [example + "links = [", /page\.toml/],
     [example + 'source = "other"', /unknown fields: .*source/],
     [example.replace("Changed", "Other"), /section must/],
+    [example.replace(/^audience.*$/m, ""), /audience must/],
+    [example.replace("operator", "private"), /audience must/],
+    [example.replace("operator", "developer").replace("softkey-pages", "unknown"), /unknown mod IDs/],
     [example.replace(/^summary.*$/m, ""), /summary must/],
     [example.replace(/^summary.*$/m, "summary = 1"), /summary must/],
     [example.replace(/^summary.*$/m, "summary = 2026-12-12"), /Quote TOML dates/],

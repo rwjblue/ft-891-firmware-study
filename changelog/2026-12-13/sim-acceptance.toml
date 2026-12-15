@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Run independent DSP probes and native simulator acceptance lanes in parallel. Documentation-only changes skip stock acceptance."

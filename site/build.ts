@@ -41,7 +41,7 @@ function localNotes() {
     try {
       run("git", "clone", "--depth=1", "--filter=blob:none", "--no-checkout", `--revision=${rev}`,
         "https://github.com/rwjblue/ft-891-patches.git", dir);
-      run("git", "-C", dir, "sparse-checkout", "set", "--no-cone", "/CHANGELOG.md", "/changelog/");
+      run("git", "-C", dir, "sparse-checkout", "set", "--no-cone", "/changelog/");
       run("git", "-C", dir, "checkout", "--detach", rev);
       renameSync(dir, notes);
     } finally {

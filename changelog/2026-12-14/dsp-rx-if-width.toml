@@ -1,3 +1,3 @@
+audience = "developer"
 section = "Added"
-summary = "Direct DSP 02-05 calls check USB, LSB, FM and AM RX IF width selection. FM code 2 selects row 1, and AM checks each bank’s saved numerator pointer before expanding coefficients."
-mods = []
+summary = "Check RX IF width selection across modes, including when the two filter banks rebuild coefficients or switch between 24 and 12 sections."

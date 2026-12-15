@@ -1,3 +1,4 @@
+audience = "developer"
 section = "Added"
 summary = "The DSP study shows how two RX IF filter banks share sample buffers between three cosine mixes and carry history into the next block."
-mods = []
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/479"]

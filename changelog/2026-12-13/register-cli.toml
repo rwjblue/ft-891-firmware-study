@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Use the Node.js CLI to extract H8SX/1653 register facts to stdout or regenerate both board tables from the shared TSV."
-mods = []

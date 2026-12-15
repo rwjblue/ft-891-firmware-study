@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Implement DSP file handling in `sim/web/{sfl_zip.js,fw_cache.js,patcher.js}` with offline tests."
-mods = []

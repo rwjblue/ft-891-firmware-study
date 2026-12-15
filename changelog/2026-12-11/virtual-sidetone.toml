@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Add WebAudio key-beep & CW sidetone playback (`#btn-audio`, muted by default, driven by MAIN `sidetone_phase_step`/`sidetone_env_state`/`IO_TIER_3` via `ft891_board_sidetone_hz()` and `wasm_get_board_field(slot, 14)`)."
-mods = []

@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Check MAIN and PANEL register tables against the shared H8SX/1653 source with Node.js."
-mods = []

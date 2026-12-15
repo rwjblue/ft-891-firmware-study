@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "The browser reads FRAM twice over read-only CAT, checks repeatability and signatures, and validates cached captures."

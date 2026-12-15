@@ -1,3 +1,4 @@
+audience = "operator"
 section = "Fixed"
-summary = "Loading an updated mod such as Menu Favorites no longer reuses an older catalog from the browser cache. A mismatched patch still stops preparation."
+summary = "Web Flasher no longer reuses an outdated mod catalog. If a patch hash still fails before writing, reload and prepare the same selection again. If it fails again, stop and report the error."
 mods = ["*"]

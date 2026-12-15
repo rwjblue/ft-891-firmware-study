@@ -1,4 +1,5 @@
+audience = "operator"
 section = "Added"
-summary = "A separate read-only PANEL map inquiry reports partial replies and stops before selection. Ordinary dry runs still use short inquiries."
+summary = "Use Check PANEL map only to inspect the erase ranges without writing. A partial reply is reported separately and does not verify the firmware."
 mods = ["*"]
 links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/245"]

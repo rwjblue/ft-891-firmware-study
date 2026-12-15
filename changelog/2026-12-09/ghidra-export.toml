@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Export private MAIN and PANEL decompilations with inline jump tables resolved and non-returning functions restricted to configured addresses."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/12", "https://github.com/rwjblue/ft-891-firmware-study/pull/11", "https://github.com/rwjblue/ft-891-firmware-study/pull/1", "https://github.com/rwjblue/ft-891-firmware-study/issues/4", "https://github.com/rwjblue/ft-891-firmware-study/issues/14"]

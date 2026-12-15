@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Follow menu 11-09 through MAIN and the DSP filter cascade. Shorter filters retain unused history, and two selectors use identical coefficients."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/237", "https://github.com/rwjblue/ft-891-firmware-study/pull/242", "https://github.com/rwjblue/ft-891-firmware-study/pull/256", "https://github.com/rwjblue/ft-891-firmware-study/pull/261", "https://github.com/rwjblue/ft-891-firmware-study/pull/269"]

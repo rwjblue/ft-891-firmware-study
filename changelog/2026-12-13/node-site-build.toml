@@ -1,3 +1,0 @@
-section = "Changed"
-summary = "The website build, changelog and Pages deployment now use Node. Run `mise run setup` before using these tasks."
-mods = []

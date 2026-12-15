@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Stock DSP core CI checks 48 new RTS cosine calls around multi-turn folds and zero crossings. The TypeScript report verifies the coefficient table and exact call traces without replacing the original cosine check."
-mods = []

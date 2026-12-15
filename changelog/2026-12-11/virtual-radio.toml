@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Run MAIN and PANEL together on the MIT H8SX core with a shared serial bus, FRAM, a DSP responder and watchdog telemetry."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/issues/103", "https://github.com/rwjblue/ft-891-firmware-study/pull/83", "https://github.com/rwjblue/ft-891-firmware-study/pull/82"]

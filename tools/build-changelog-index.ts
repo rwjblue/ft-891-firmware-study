@@ -1,20 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import {
-  dateHeading, lines, loadCatalogModIds, readFragments, readText, render, sectionHeading, sections, strip,
-} from "./changelog.ts";
+import { loadCatalogModIds, readFragments, readText, render, sections } from "./changelog.ts";
 import { parseToml } from "./toml.ts";
 
 const repoRoot = join(import.meta.dirname, "..");
 const web = join(repoRoot, "sim/web");
 const defaultCatalog = join(web, "catalog.js");
 const patchesPin = join(repoRoot, "data/patches-web.toml");
-const generalKeywords = [
-  "891flash", "flasher", "fram-verify", "fram backup", "recovery", "reinstall", "readback", "erase",
-];
 
 interface Entry {
   date: string;
@@ -22,75 +17,6 @@ interface Entry {
   source: string;
   mods: string[];
   summary: string;
-}
-
-function detectMods(raw: string, modIds: ReadonlySet<string>): string[] {
-  const found = new Set<string>();
-  const lower = raw.toLowerCase();
-  for (const [, token] of lower.matchAll(/`([^`]+)`/g)) {
-    const id = strip(token);
-    if (modIds.has(id)) {
-      found.add(id);
-    } else if (id.startsWith("ft891_")) {
-      const tail = id.slice("ft891_".length).replace(/\.patch\.json$/, "");
-      if (modIds.has(tail)) found.add(tail);
-    }
-  }
-  // Standalone IDs in prose also cover `patches/<id>/...` paths.
-  for (const [id] of lower.matchAll(/[a-z0-9_-]+/g)) {
-    if (modIds.has(id)) found.add(id);
-  }
-  if (found.size) return [...found].sort();
-  return generalKeywords.some(keyword => lower.includes(keyword)) ? ["*"] : [];
-}
-
-function summarize(raw: string): string {
-  const labels = raw.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
-  const text = strip(labels.replace(/[\p{White_Space}\x1c-\x1f]+/gu, " "));
-  // The historical 240-character limit counts code points, not UTF-16 units.
-  const chars = Array.from(text);
-  if (chars.length <= 240) return text;
-  const head = chars.slice(0, 240);
-  const cut = head.findLastIndex((c, i) => c === "." && head[i + 1] === " ");
-  if (cut >= 60) return head.slice(0, cut + 1).join("");
-  return head.slice(0, -1).join("").replace(/ $/, "") + "…";
-}
-
-/** Only archived Markdown uses heuristics. Fragments always supply their own audience. */
-export function parseChangelogMarkdown(text: string, modIds: ReadonlySet<string>, source: string): Entry[] {
-  const entries: Entry[] = [];
-  let date = "";
-  let section = "Changed";
-  let bullet: string[] = [];
-  function flush() {
-    if (!bullet.length) return;
-    const raw = bullet.map(strip).filter(Boolean).join(" ");
-    bullet = [];
-    const mods = detectMods(raw, modIds);
-    if (mods.length) entries.push({ date, section, source, mods, summary: summarize(raw) });
-  }
-
-  for (const line of lines(text)) {
-    const day = dateHeading.exec(line);
-    const heading = sectionHeading.exec(line);
-    if (day) {
-      flush();
-      date = day[1];
-      section = "Changed";
-    } else if (heading) {
-      flush();
-      section = heading[1];
-    } else if (date && line.startsWith("- ")) {
-      flush();
-      bullet.push(line.slice(2));
-    } else if (bullet.length && (line.startsWith("  ") || line.startsWith("\t"))) {
-      if (!/^[\p{White_Space}\x1c-\x1f]*- /u.test(line)) bullet.push(line);
-    } else if (!strip(line)) {
-      flush();
-    }
-  }
-  flush();
-  return entries;
 }
 
 function gitHeadCommit(root: string): string | undefined {
@@ -137,18 +63,16 @@ export function publishedRevision(pin = patchesPin, webDir = web): string {
   return revision;
 }
 
-export function publishedArchive(root: string, revision: string): string {
+export function publishedNotes(root: string, revision: string): string {
   if (gitHeadCommit(root) !== revision) throw new Error(`${root}: expected patches checkout at ${revision}`);
-  const archive = join(root, "CHANGELOG.md");
-  if (!lstatSync(archive, { throwIfNoEntry: false })?.isFile() ||
-      !lstatSync(join(root, "changelog"), { throwIfNoEntry: false })?.isDirectory()) {
-    throw new Error(`${root}: expected both CHANGELOG.md and changelog/`);
+  if (!lstatSync(join(root, "changelog"), { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`${root}: expected changelog/`);
   }
   const status = spawnSync("git", [
-    "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", "CHANGELOG.md", "changelog",
+    "--no-optional-locks", "status", "--porcelain", "--untracked-files=all", "--", "changelog",
   ], { cwd: root });
   if (status.status !== 0 || status.stdout.length) throw new Error(`${root}: expected clean patches notes`);
-  return archive;
+  return root;
 }
 
 function bundledPatches(webDir: string) {
@@ -175,15 +99,14 @@ export function buildChangelogIndex(sources: readonly (readonly [string, string]
   const modIds = loadCatalogModIds(catalogJs);
   const entries: Entry[] = [];
   const repoVersions = new Map<string, { commit: string; short: string }>();
-  for (const [source, path] of sources) {
-    const commit = gitHeadCommit(dirname(path));
+  for (const [source, root] of sources) {
+    const commit = gitHeadCommit(root);
     if (commit) repoVersions.set(source, { commit, short: commit.slice(0, 8) });
-    entries.push(...parseChangelogMarkdown(readText(path), modIds, source));
-    for (const { links, ...note } of readFragments(dirname(path), modIds)) {
-      if (note.mods.length) entries.push({ source, ...note });
+    for (const { links, audience, ...note } of readFragments(root, modIds)) {
+      if (audience === "operator" && note.mods?.length) entries.push({ source, ...note, mods: note.mods });
     }
   }
-  // Stable ties retain source, then history and filename order.
+  // Stable ties retain source, then filename order.
   const order = new Map(sections.map((name, i) => [name, i]));
   entries.sort((a, b) => {
     if (a.date !== b.date) return a.date > b.date ? -1 : 1;
@@ -200,7 +123,13 @@ export function buildChangelogIndex(sources: readonly (readonly [string, string]
 }
 
 const usage = `usage: build-changelog-index.ts [--study-changelog PATH] [--catalog-js PATH] [--out PATH]
-       [--render | --study-only | --patches-changelog PATH | --published-patches DIR | --published-revision]`;
+       [--render [--developer | --all | --write] | --study-only | --patches-changelog PATH | --published-patches DIR | --published-revision]`;
+
+// Continue accepting the former CHANGELOG.md argument without reading it.
+function notesRoot(path: string): string {
+  if (!["changelog", "CHANGELOG.md"].includes(basename(path))) throw new Error(`${path}: expected a changelog/ path`);
+  return dirname(path);
+}
 
 function main() {
   const { values } = parseArgs({ options: {
@@ -209,6 +138,9 @@ function main() {
     "catalog-js": { type: "string" },
     out: { type: "string" },
     render: { type: "boolean" },
+    developer: { type: "boolean" },
+    all: { type: "boolean" },
+    write: { type: "boolean" },
     "study-only": { type: "boolean" },
     "patches-changelog": { type: "string" },
     "published-patches": { type: "string" },
@@ -217,13 +149,13 @@ function main() {
   if (values.help) {
     console.log(`${usage}
 
-Index operator updates from Markdown history and dated notes.
-  --study-changelog PATH    Path to ft-891-firmware-study CHANGELOG.md
+Index operator updates from dated TOML notes.
+  --study-changelog PATH    Path to ft-891-firmware-study/changelog/
   --catalog-js PATH         Path to sim/web/catalog.js
   --out PATH                Output JSON (default: sim/web/changelog_index.json)
-  --render                  Print the full study log instead of JSON
+  --render                  Render study operator notes (or --developer, --all, --write for both files)
   --study-only              Ignore the optional sibling
-  --patches-changelog PATH  Require this patches CHANGELOG.md (default: include sibling if present)
+  --patches-changelog PATH  Require this patches changelog/ directory (default: include sibling if present)
   --published-patches DIR   Require a clean patches checkout matching the reviewed web bundle pin
   --published-revision      Verify the bundle and print only its pinned patches revision`);
     return;
@@ -231,10 +163,20 @@ Index operator updates from Markdown history and dated notes.
   const modes = ["render", "study-only", "patches-changelog", "published-patches", "published-revision"] as const;
   const selected = modes.filter(mode => values[mode] !== undefined);
   if (selected.length > 1) throw new Error(`argument --${selected[1]}: not allowed with argument --${selected[0]}`);
-  const study = values["study-changelog"] ?? join(repoRoot, "CHANGELOG.md");
+  const views = [values.write, values.all, values.developer].filter(Boolean);
+  if (views.length > 1 || (views.length && !values.render)) {
+    throw new Error("use --render with at most one of --write, --all or --developer");
+  }
+  const study = values["study-changelog"] === undefined ? repoRoot : notesRoot(values["study-changelog"]);
   const catalog = values["catalog-js"] ?? defaultCatalog;
   if (values.render) {
-    process.stdout.write(render(study, loadCatalogModIds(catalog)));
+    const notes = readFragments(study, loadCatalogModIds(catalog));
+    if (values.write) {
+      writeFileSync(join(study, "CHANGELOG.md"), render(notes));
+      writeFileSync(join(study, "CHANGELOG.development.md"), render(notes, "developer"));
+    } else {
+      process.stdout.write(render(notes, values.all ? "all" : values.developer ? "developer" : "operator"));
+    }
     return;
   }
   if (values["published-revision"]) {
@@ -243,15 +185,15 @@ Index operator updates from Markdown history and dated notes.
   }
 
   const sources: [string, string][] = [["ft-891-firmware-study", study]];
-  const sibling = join(repoRoot, "../ft-891-patches/CHANGELOG.md");
+  const sibling = join(repoRoot, "../ft-891-patches/changelog");
   const published = values["published-patches"];
   if (published !== undefined) {
     const revision = publishedRevision(patchesPin, dirname(catalog));
-    sources.push(["ft-891-patches", publishedArchive(published, revision)]);
+    sources.push(["ft-891-patches", publishedNotes(published, revision)]);
   } else if (values["patches-changelog"] !== undefined) {
-    sources.push(["ft-891-patches", values["patches-changelog"]]);
-  } else if (!values["study-only"] && statSync(sibling, { throwIfNoEntry: false })?.isFile()) {
-    sources.push(["ft-891-patches", sibling]);
+    sources.push(["ft-891-patches", notesRoot(values["patches-changelog"])]);
+  } else if (!values["study-only"] && existsSync(sibling)) {
+    sources.push(["ft-891-patches", dirname(sibling)]);
   }
   const index = buildChangelogIndex(sources, catalog);
   if (published !== undefined && index.sources.some(label => !index.repoVersions[label])) {

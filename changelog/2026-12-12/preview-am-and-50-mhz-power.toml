@@ -1,4 +1,0 @@
-section = "Changed"
-summary = "Bundle menu-favorites 0.5 and show how to check the named power setting in the simulator and cheat sheet."
-mods = []
-links = ["https://github.com/rwjblue/ft-891-patches/pull/96"]

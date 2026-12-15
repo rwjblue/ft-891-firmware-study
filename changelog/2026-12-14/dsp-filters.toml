@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Distinguish boot and mode-switch audio resets, check symmetric FIR steps and trace when the noise blanker scales delayed samples or replays older ones."

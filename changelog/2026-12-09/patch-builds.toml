@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Build MAIN and PANEL patches from TOML and verify private display candidates against stock firmware without committing image bytes."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/10", "https://github.com/rwjblue/ft-891-firmware-study/pull/2", "https://github.com/rwjblue/ft-891-firmware-study/pull/1", "https://github.com/rwjblue/ft-891-firmware-study/pull/7"]

@@ -24,7 +24,6 @@ on:
       - "docs/how-the-radio-works.md"
       - "docs/how-we-studied-it.md"
       - "tools/build-web-guides.ts"
-      - "CHANGELOG.md"
       - "changelog/**"
       - "tools/changelog.ts"
       - "data/891flash-web.toml"
@@ -79,7 +78,6 @@ jobs:
           path: patch-notes
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            /CHANGELOG.md
             /changelog/
       - run: mise run build-site --force --published-patches patch-notes
         env:

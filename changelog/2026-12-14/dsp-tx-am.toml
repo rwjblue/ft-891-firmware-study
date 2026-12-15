@@ -1,3 +1,0 @@
-section = "Added"
-summary = "The DSP study follows 32 samples through the AM transmit modulator, from DC removal and the advancing cosine to the output of five filter sections."
-mods = []

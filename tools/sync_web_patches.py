@@ -41,9 +41,12 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
 
 
 def validate_public_bundle(patch_docs: dict[str, dict]) -> None:
-    """Reject any stock `expect` bytes or byte-level flash overlaps across the bundle."""
+    """Reject missing dependencies, stock `expect` bytes and flash overlaps."""
     touched: dict[str, dict[int, str]] = {"main": {}, "panel": {}}
     for patch_id, doc in patch_docs.items():
+        for dependency in doc.get("requires", []):
+            if dependency not in patch_docs:
+                raise ValueError(f"{patch_id}: missing bundled dependency {dependency}")
         targets = doc.get("targets")
         if not isinstance(targets, dict) or not targets:
             raise ValueError(f"{patch_id}: missing or empty 'targets' object")

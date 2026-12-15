@@ -1,3 +1,0 @@
-section = "Added"
-summary = "The DSP study checks how three runtime helpers split, round and truncate finite floats, including signed zeros and values one step from a half tie."
-mods = []

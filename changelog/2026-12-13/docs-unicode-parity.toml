@@ -1,3 +1,0 @@
-section = "Fixed"
-summary = "The Node.js documentation checks now match Python’s Unicode rules for heading anchors and mise commands and skip fragment checks for names like `..md`."
-mods = []

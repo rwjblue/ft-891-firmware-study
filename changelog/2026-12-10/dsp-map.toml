@@ -1,0 +1,4 @@
+audience = "developer"
+section = "Added"
+summary = "Decode DSP boot tables and trace the audio pipeline across all 277 discovered functions. The map distinguishes real RAM references from constant-pairing artifacts."
+links = ["https://github.com/rwjblue/ft-891-firmware-study/pull/55", "https://github.com/rwjblue/ft-891-firmware-study/pull/53", "https://github.com/rwjblue/ft-891-firmware-study/pull/39", "https://github.com/rwjblue/ft-891-firmware-study/pull/38", "https://github.com/rwjblue/ft-891-firmware-study/pull/37", "https://github.com/rwjblue/ft-891-firmware-study/issues/34"]

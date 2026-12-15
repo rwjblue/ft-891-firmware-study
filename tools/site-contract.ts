@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual as equal, parseArgs } from "node:util";
-import { buildChangelogIndex, publishedArchive, publishedRevision } from "./build-changelog-index.ts";
+import { buildChangelogIndex, publishedNotes, publishedRevision } from "./build-changelog-index.ts";
 import { loadModGuides, renderModGuidesModule } from "./build-mod-guides.ts";
 import { guides, renderArticle } from "./build-web-guides.ts";
 import { loadManifest } from "./fetch-web-flasher.ts";
@@ -117,9 +117,9 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
   );
 
   const revision = publishedRevision(undefined, root);
-  const sources: [string, string][] = [["ft-891-firmware-study", join(repo, "CHANGELOG.md")]];
+  const sources: [string, string][] = [["ft-891-firmware-study", repo]];
   if (publishedPatches !== undefined) {
-    sources.push(["ft-891-patches", publishedArchive(publishedPatches, revision)]);
+    sources.push(["ft-891-patches", publishedNotes(publishedPatches, revision)]);
     for (const [name, digest] of checkWriter(root, pin)) hashes.set(name, digest);
   }
   const expectedIndex = buildChangelogIndex(sources);

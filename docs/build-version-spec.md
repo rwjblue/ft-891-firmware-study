@@ -160,17 +160,19 @@ When adding a new mod:
 
 ### Changelog inputs
 
-`mise run build-changelog-index` combines each repository’s Markdown history and dated TOML notes into the ignored schema-v1 `sim/web/changelog_index.json`. Only historical bullets use ID and keyword matching. Explicit lists match any installed ID once, `["*"]` matches every selection and `[]` stays out of the index. Unknown IDs fail the build. Newer updates and same-day updates are separate; discovery of new mods still uses catalog `addedDate`.
+`mise run build-changelog-index` reads only dated TOML notes from the study and patches. The Markdown changelogs are outputs, never inputs. A note must declare `audience = "operator"` and a nonempty `mods` list to appear in the ignored schema-v1 `sim/web/changelog_index.json`. A list matches any installed ID once; `["*"]` matches everyone. Developer notes and operator notes with `mods = []` do not affect the index or its latest date. Unknown IDs fail the build. Same-day updates remain separate from newer updates; new mod discovery still uses catalog `addedDate`.
 
 `repoVersions` identifies the changelog checkouts. A local sibling revision alone says nothing about which patch bytes shipped. `bundledPatches` records versions and SHA-256s from the actual web files. The download manifest uses the prepared files’ own hashes and source metadata, not the patch notes checkout as a build commit.
 
 ### Publishing patch notes with a bundle
 
-Pages checks out just `CHANGELOG.md` and `changelog/` at the [reviewed patches revision](../data/patches-web.toml), outside the published directory. Refresh this pin **with a bundle update**, not for each note:
+Pages checks out just `changelog/` at the [reviewed patches revision](../data/patches-web.toml), outside the published directory. The pinned revision must include explicit audiences. The initial migration uses two merged revisions: rebuild from `bundle_revision` (Profiles 0.2, F + QMB), but read notes from `revision` (explicit audiences). Profiles 0.3 needs Function Pages, which the web builder does not ship. Its note has `mods = []` until the builder supports the new controls.
+
+Refresh both pins **with a bundle update**, not for each note:
 
 1. Use a clean sibling checkout at the reviewed, merged patch revision. Confirm its full SHA and the expected operator note. Rebuild the public bundle with `mise run sync-web-patches` only for intended patch updates.
 2. Run `mise run sync-web-patches --check`. It rebuilds and compares every bundled file, including the automatic components. Stop on any difference. The notes checkout alone does not establish this match.
-3. Record that full SHA as `revision`. From the study root, run `(export LC_ALL=C; shasum -a 256 sim/web/patches/*.patch.json | shasum -a 256)` and record the digest as `bundle_sha256`. This guards against changing the files independently of the verified pin.
+3. Record that full SHA as both `bundle_revision` and `revision`, and update `PATCHES_REPO_BASE` in `sim/web/catalog.js` to match the bundle. From the study root, run `(export LC_ALL=C; shasum -a 256 sim/web/patches/*.patch.json | shasum -a 256)` and record the digest as `bundle_sha256`. This guards against changing the files independently of the verified pin.
 4. Run `mise run build-changelog-index --published-patches ../ft-891-patches` and `mise run check`. Check the expected mod ID and text in the generated index, then verify the [served index](https://ft891.n1rwj.com/changelog_index.json) and decoder after Pages deploys.
 
 ## 5. Golden test vectors

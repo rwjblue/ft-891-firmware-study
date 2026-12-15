@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "The browser encodes a dated mod selection using stable catalog bit positions. The download manifest records exact patch and board hashes."

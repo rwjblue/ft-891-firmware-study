@@ -1,3 +1,0 @@
-section = "Added"
-summary = "Check the evidence counts in `docs/status.md` against live firmware maps with Node.js."
-mods = []

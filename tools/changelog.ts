@@ -1,16 +1,14 @@
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { parseToml } from "./toml.ts";
 
 export const sections = ["Added", "Changed", "Fixed"];
-export const dateHeading = /^##[\p{White_Space}\x1c-\x1f]+(\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2})[\p{White_Space}\x1c-\x1f]*$/u;
-export const sectionHeading = /^###[\p{White_Space}\x1c-\x1f]+([A-Za-z ]+?)[\p{White_Space}\x1c-\x1f]*$/u;
-
 export interface Fragment {
   date: string;
+  audience: "operator" | "developer";
   section: string;
   summary: string;
-  mods: string[];
+  mods?: string[];
   links?: string[];
 }
 
@@ -25,12 +23,12 @@ export function readText(path: string): string {
 }
 
 // Historical whitespace includes the ASCII separators but not the BOM (unlike JS trim).
-export function strip(text: string): string {
+function strip(text: string): string {
   return text.replace(/^[\p{White_Space}\x1c-\x1f]+|[\p{White_Space}\x1c-\x1f]+$/gu, "");
 }
 
 // Match splitlines(): a single final line ending does not add a blank line.
-export function lines(text: string): string[] {
+function lines(text: string): string[] {
   const result = text.split(/\r\n|[\n-\r\x1c-\x1e\x85\u2028\u2029]/);
   if (result.at(-1) === "") result.pop();
   return result;
@@ -72,9 +70,12 @@ function readNote(path: string, date: string, modIds: ReadonlySet<string>): Frag
 function validateNote(
   note: Record<string, unknown>, modIds: ReadonlySet<string>,
 ): asserts note is Omit<Fragment, "date"> {
-  const extra = Object.keys(note).filter(key => !["section", "summary", "mods", "links"].includes(key));
+  const extra = Object.keys(note).filter(key => !["section", "audience", "summary", "mods", "links"].includes(key));
   if (extra.length) throw new Error(`unknown fields: ['${extra.sort().join("', '")}']`);
-  const { section, summary, mods, links = [] } = note;
+  const { audience, section, summary, mods = audience === "developer" ? [] : undefined, links = [] } = note;
+  if (audience !== "operator" && audience !== "developer") {
+    throw new Error('audience must be "operator" or "developer"');
+  }
   if (typeof section !== "string" || !sections.includes(section)) {
     throw new Error(`section must be one of ('${sections.join("', '")}')`);
   }
@@ -95,8 +96,7 @@ function validateNote(
 export function readFragments(root: string, modIds: ReadonlySet<string>): Fragment[] {
   const directory = join(root, "changelog");
   const stat = lstatSync(directory, { throwIfNoEntry: false });
-  if (!stat) return []; // Legacy-only checkout.
-  if (!stat.isDirectory()) throw new Error(`${directory}: expected a real directory`);
+  if (!stat?.isDirectory()) throw new Error(`${directory}: expected a real directory`);
   const notes: Fragment[] = [];
   for (const date of readdirSync(directory).sort().reverse()) {
     const day = join(directory, date);
@@ -114,43 +114,29 @@ export function readFragments(root: string, modIds: ReadonlySet<string>): Fragme
   return notes;
 }
 
-/** Preserve complete historical Markdown, not the Decoder's abridged summaries. */
-export function render(archive: string, modIds: ReadonlySet<string>): string {
-  const groups = new Map<string, Map<string, string[]>>();
-  function append(date: string, section: string, line: string) {
-    const day = groups.get(date) ?? new Map<string, string[]>();
-    groups.set(date, day);
-    const body = day.get(section) ?? [];
-    body.push(line);
-    day.set(section, body);
-  }
+export type View = "operator" | "developer" | "all";
 
-  let date = "";
-  let section = "Changed";
-  for (const line of lines(readText(archive))) {
-    const day = dateHeading.exec(line);
-    const heading = sectionHeading.exec(line);
-    if (day) {
-      date = day[1];
-      section = "Changed";
-    } else if (heading) {
-      section = heading[1];
-    } else if (date) {
-      append(date, section, line);
-    }
-  }
-  for (const note of readFragments(dirname(archive), modIds)) {
-    const links = (note.links ?? []).map(url => ` <${url}>`).join("");
-    append(note.date, note.section, `- ${note.summary}${links}`);
-  }
+function reference(url: string): string {
+  const match = url.match(/^https:\/\/github\.com\/[^/]+\/([^/]+)\/(?:issues|pull)\/(\d+)$/);
+  if (!match) return `<${url}>`;
+  const repo = match[1] === "ft-891-firmware-study" ? "" : match[1];
+  return `[${repo}#${match[2]}](${url})`;
+}
 
-  const blocks = ["# Changelog"];
-  for (const day of [...groups.keys()].sort().reverse()) {
-    const group = groups.get(day)!;
-    blocks.push(`## ${day}`);
-    for (const name of new Set([...sections, ...group.keys()])) {
-      const body = group.get(name)?.join("\n").replace(/^\n+|\n+$/g, "");
-      if (body) blocks.push(`### ${name}`, body);
+export function render(notes: Fragment[], view: View = "operator"): string {
+  const title = view === "developer" ? "Development changelog" : "Changelog";
+  const blocks = [`# ${title}`, "Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog)."];
+  const visible = notes.filter(note => view === "all" || note.audience === view);
+  for (const date of new Set(visible.map(note => note.date))) {
+    blocks.push(`## ${date}`);
+    for (const section of sections) {
+      const group = visible.filter(note => note.date === date && note.section === section);
+      if (!group.length) continue;
+      const bullets = group.map(({ audience, summary, links = [] }) => {
+        const label = view === "all" ? `**${audience}:** ` : "";
+        return [`- ${label}${summary}`, ...links.map(reference)].join(" ");
+      });
+      blocks.push(`### ${section}`, bullets.join("\n"));
     }
   }
   return blocks.join("\n\n") + "\n";
