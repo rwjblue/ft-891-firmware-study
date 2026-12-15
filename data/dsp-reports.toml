@@ -3,8 +3,10 @@
 # group. New reports use siblings of existing positional outputs; migrated
 # reports may keep their existing positional paths. No new Java args.
 # Use route = "check" for a new report and register the same name in
-# tools/dsp/registry.ts. Pin the exact byte length and checker counts here;
-# count keys must be in the order returned by the checker.
+# tools/dsp/registry.ts. Pin the exact framed byte length and checker counts
+# here; count keys must be in the order returned by the checker. For ramps,
+# tx-processor and tx-eq, the runner prefixes the independently decoded table
+# to the raw report file in memory. All other rows specify the file length.
 # The legacy gain-math output is only shadowed with --check-ts-shadow.
 
 [gain-math]
@@ -46,6 +48,13 @@ route = "check"
 # Eight seed/CSR combinations, two changed callbacks and one isolated PLL run.
 bytes = 15352
 counts = {}
+
+[ramps]
+group = "core"
+route = "check"
+# 396 bytes of .cinit curve, then the unchanged 40,560-byte file (312 blocks).
+bytes = 40956
+counts = { syntheticBlocks = 0, stockBlocks = 312 }
 
 [codec]
 group = "io"
@@ -208,6 +217,20 @@ route = "check"
 # Two seeds, each with 1,280 erase steps and 64 start and drain records.
 bytes = 201048
 counts = { records = 2688 }
+
+[tx-processor]
+group = "tx"
+route = "check"
+# 202 bytes of .cinit gain table, then the unchanged 51,556-byte file (186 records).
+bytes = 51758
+counts = { syntheticRecords = 0, stockRecords = 186 }
+
+[tx-eq]
+group = "tx"
+route = "check"
+# 324 bytes of .cinit gain table, then the unchanged 53,758-byte file (32 records).
+bytes = 54082
+counts = { syntheticRecords = 0, stockRecords = 32 }
 
 [timers]
 group = "core"

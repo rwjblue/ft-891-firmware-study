@@ -481,7 +481,6 @@ GROUP_OUTPUTS = {
         "rts-cosine",
         "meters",
         "spi",
-        "ramps",
         "fft",
     ),
     "rx": (
@@ -524,10 +523,22 @@ GROUP_OUTPUTS = {
         "recordings",
         "playback",
         "tx-voice",
-        "tx-processor",
-        "tx-eq",
         "gain-math",
     ),
+}
+
+
+class CinitReportTable(NamedTuple):
+    group: str
+    address: int
+    size: int
+
+
+# These probe files contain only records. Prefix their decoded table in memory.
+CINIT_REPORT_TABLES = {
+    "ramps": CinitReportTable("core", 0x11831AA0, 396),
+    "tx-processor": CinitReportTable("tx", 0x11832BA8, 202),
+    "tx-eq": CinitReportTable("tx", 0x118327D0, 324),
 }
 
 
@@ -555,13 +566,15 @@ def load_report_catalog():
             group, route, size, counts = (
                 row[key] for key in ("group", "route", "bytes", "counts")
             )
+            reference = CINIT_REPORT_TABLES.get(source)
             if (
                 group not in PROBE_GROUPS
                 or route not in ("check", "shadow")
                 or (route == "check" and source in legacy)
                 or (route == "shadow" and legacy.get(source) != group)
+                or (reference is not None and group != reference.group)
                 or type(size) is not int
-                or not 0 < size <= 1024 * 1024
+                or not (reference.size if reference else 0) < size <= 1024 * 1024
                 or not isinstance(counts, dict)
                 or any(
                     not re.fullmatch(r"[a-z][a-zA-Z0-9]*", key)
@@ -637,13 +650,21 @@ def check_tx_fm_subtone_tables(report, decoded, tables):
         raise ValueError("TX FM subtone tables do not match the decoded image")
 
 
+def require_cinit_table(tables, source, address, size):
+    payload = tables.get(address, b"")
+    if len(payload) != size:
+        raise ValueError(f"missing or malformed {source} .cinit table")
+    return payload
+
+
 def print_qualification_table_fingerprints(tables, selected):
-    """Emit only the .cinit digests needed to qualify the standalone TS checkers."""
+    """Emit only the .cinit digests used as TypeScript qualification evidence."""
     evidence = []
     for group, source, address, size in (
-        ("core", "ramps", 0x11831AA0, 396),
-        ("tx", "tx-processor", 0x11832BA8, 202),
-        ("tx", "tx-eq", 0x118327D0, 324),
+        *(
+            (ref.group, source, ref.address, ref.size)
+            for source, ref in CINIT_REPORT_TABLES.items()
+        ),
         ("rx", "rx-ssb-quadrature", 0x118331A8, 16),
         ("rx", "rx-ssb-quadrature", 0x118331B8, 16),
         ("rx", "rx-ssb-quadrature", 0x11833268, 48),
@@ -651,9 +672,7 @@ def print_qualification_table_fingerprints(tables, selected):
     ):
         if group not in selected:
             continue
-        payload = tables.get(address, b"")
-        if len(payload) != size:
-            raise ValueError(f"missing or malformed {source} .cinit table")
+        payload = require_cinit_table(tables, source, address, size)
         evidence.append(
             f"DSP 02-05 .cinit {source} {address:#010x} ({size} bytes) "
             f"SHA-256: {hashlib.sha256(payload).hexdigest()}"
@@ -751,6 +770,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         dma = work / "dma"
         startup = work / "startup"
         blocks = work / "blocks"
+        # Java writes raw records for the table-prefixed reports via args[13],
+        # args[35] and args[36]; the catalog pins their framed sizes.
         ramps = work / "ramps"
         fft = work / "fft"
         switches = work / "switches"
@@ -939,7 +960,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 spi,
                 dma,
                 blocks,
-                ramps,
                 fft,
                 switches,
                 af_cut_init,
@@ -961,8 +981,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 nb_setup,
                 agc,
                 tx_voice,
-                tx_processor,
-                tx_eq,
                 gain_math,
                 apf,
                 apf_linked,
@@ -985,7 +1003,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
 
         selected = set(selected_groups)
         tables = coefficient_tables(decoded)
-        curve = cosine_table(decoded) if selected & {"core", "tx"} else None
         enabled = None
         reports = {}
 
@@ -1007,7 +1024,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_rts_cosine(rts_cosine.read_bytes(), tables)
             check_meters(meters.read_bytes())
             check_spi(spi.read_bytes(), full=full_spi)
-            check_waves(ramps.read_bytes(), curve)
             check_fft(fft.read_bytes(), decoded)
 
         if "rx" in selected:
@@ -1045,12 +1061,10 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
 
         if "tx" in selected:
             check_baseband(baseband.read_bytes(), tables)
-            check_tx_inputs(tx_input.read_bytes(), curve)
+            check_tx_inputs(tx_input.read_bytes(), cosine_table(decoded))
             check_audio_out(audio_out.read_bytes())
             check_recordings(recordings.read_bytes())
             check_tx_voice(tx_voice.read_bytes())
-            check_tx_processor(tx_processor.read_bytes(), tables)
-            check_tx_eq(tx_eq.read_bytes(), tables)
             gain_data = gain_math.read_bytes()
             check_gain_math(gain_data)
             if check_ts_shadow:
@@ -1058,9 +1072,25 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_playback(playback.read_bytes())
 
         for report in catalog:
-            source, size, _ = report.expected
-            if report.route == "check":
-                reports[source] = read_catalog_report(work / source, size)
+            if report.route != "check":
+                continue
+            source, framed_size, _ = report.expected
+            reference = CINIT_REPORT_TABLES.get(source)
+            if reference is None:
+                reports[source] = read_catalog_report(work / source, framed_size)
+                continue
+            table = require_cinit_table(
+                tables, source, reference.address, reference.size
+            )
+            file_size = framed_size - reference.size
+            raw = read_catalog_report(work / source, file_size)
+            if source == "ramps":
+                check_waves(raw, struct.unpack("<99f", table))
+            elif source == "tx-processor":
+                check_tx_processor(raw, tables)
+            elif source == "tx-eq":
+                check_tx_eq(raw, tables)
+            reports[source] = table + raw
         if "erases" in reports:
             check_erase(reports["erases"])
         if "timers" in reports:

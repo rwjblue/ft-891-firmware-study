@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import {
-  checkTxProcessor, COPY, GAIN, INIT, MAIN, Processor, processorTrials, syntheticTxProcessorGainTable, UPDATE,
+  checkTxProcessor, checkTxProcessorReport, COPY, GAIN, INIT, MAIN, Processor, processorTrials, syntheticTxProcessorGainTable, UPDATE,
 } from "../../tools/dsp/tx-processor.ts";
 import { words } from "../../tools/dsp/words.ts";
 import { framedRecordSha256 } from "./record-hash.ts";
@@ -184,4 +184,38 @@ test("checkTxProcessor rejects changed order, widths, math, targets, guards and 
     bad[bad.length + offset] ^= 1;
     assert.throws(() => checkTxProcessor(bad, TABLE), /TX processor record 185$/);
   }
+});
+
+test("checkTxProcessorReport accepts the offset u16le payload and reports only synthetic records", () => {
+  const bytes = Buffer.concat([TABLE, report]);
+  assert.equal(bytes.length, 51_758);
+  const padded = new Uint8Array(bytes.length + 2).fill(0xff);
+  padded.set(bytes, 1);
+  assert.deepEqual(Object.entries(checkTxProcessorReport(padded.subarray(1, -1))),
+    [["syntheticRecords", 186], ["stockRecords", 0]]);
+});
+
+test("checkTxProcessorReport binds all gain bytes even when the explicit report agrees", () => {
+  const unused = Buffer.from(TABLE);
+  unused.writeUInt16LE(0, 0); // Level zero never reads a gain.
+  checkTxProcessor(report, unused);
+  for (const table of [Buffer.alloc(202), unused]) {
+    assert.throws(() => checkTxProcessorReport(Buffer.concat([table, report])), /unexpected TX processor \.cinit table/);
+  }
+  const changed = Buffer.from(TABLE);
+  changed[2 * 37] ^= 1;
+  const changedReport = Buffer.concat([...processorTrials(changed)]);
+  assert.throws(() => checkTxProcessorReport(Buffer.concat([changed, changedReport])), /unexpected TX processor \.cinit table/);
+  assert.throws(() => checkTxProcessorReport(Buffer.concat([TABLE, changedReport])), /TX processor record 1$/);
+});
+
+test("checkTxProcessorReport requires exact lengths and checks through the final record", () => {
+  const bytes = Buffer.concat([TABLE, report]);
+  const truncatedTable = TABLE.subarray(0, 201);
+  for (const malformed of [report, truncatedTable, Buffer.concat([truncatedTable, report]),
+    bytes.subarray(0, -1), Buffer.concat([bytes, Buffer.of(0)])]) {
+    assert.throws(() => checkTxProcessorReport(malformed), /report size \(expected 51758 bytes\)/);
+  }
+  bytes[bytes.length - 1] ^= 1;
+  assert.throws(() => checkTxProcessorReport(bytes), /TX processor record 185$/);
 });

@@ -1,5 +1,6 @@
 import type { CheckerRegistrations } from "./checker-batch.ts";
 import { checkCodec } from "./codec.ts";
+import { checkCwWavesReport } from "./cw-wave.ts";
 import { checkEpwmCompare } from "./epwm-compare.ts";
 import { checkEpwmOutput } from "./epwm-output.ts";
 import { checkEpwmTimebase } from "./epwm-timebase.ts";
@@ -26,8 +27,10 @@ import { checkTimers } from "./timer.ts";
 import { checkTxAm } from "./tx-am.ts";
 import { checkTxCompression } from "./tx-compression.ts";
 import { checkTxCw } from "./tx-cw.ts";
+import { checkTxEqReport } from "./tx-eq.ts";
 import { checkTxFmSubtone } from "./tx-fm-subtone.ts";
 import { checkTxFm } from "./tx-fm.ts";
+import { checkTxProcessorReport } from "./tx-processor.ts";
 import { checkTxSsb } from "./tx-ssb.ts";
 import { checkUartStartup } from "./uart-startup.ts";
 import { checkErase } from "./voice-erase.ts";
@@ -43,6 +46,7 @@ export const registrations: CheckerRegistrations = [
   ["memory-helpers", checkMemoryHelpers],
   ["nb-samples", checkNbSamples],
   ["nco-math", checkNcoMath],
+  ["ramps", checkCwWavesReport],
   ["rts-cosine-folds", checkRtsCosineFolds],
   ["rts-rounding", checkRtsRounding],
   ["runs", checkRuns],
@@ -63,8 +67,10 @@ export const registrations: CheckerRegistrations = [
   ["tx-am", checkTxAm],
   ["tx-compression", checkTxCompression],
   ["tx-cw", checkTxCw],
+  ["tx-eq", checkTxEqReport],
   ["tx-fm", checkTxFm],
   ["tx-fm-subtone", checkTxFmSubtone],
+  ["tx-processor", checkTxProcessorReport],
   ["tx-ssb", checkTxSsb],
   ["uart-startup", checkUartStartup],
   ["voice", checkVoice],

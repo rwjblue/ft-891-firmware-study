@@ -12,8 +12,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import DEFAULT, patch
 
+from ft891study.cw_envelope import raised_cosine_table
 from tools import check_dsp_execution as probe
 from tools import dsp_transport
+from tools.dsp_cascade_model import coefficient_tables
 from tools.dsp_gain_math_model import gain_trials
 
 ERASES_REPORT = dsp_transport.ExpectedReport("erases", 201048, {"records": 2688})
@@ -31,6 +33,47 @@ DUAL_CHECK_REPORTS = (
         "tx", "check", dsp_transport.ExpectedReport("voice", 1009410, {"records": 3588})
     ),
 )
+CINIT_CHECK_REPORTS = (
+    probe.CatalogReport(
+        "core",
+        "check",
+        dsp_transport.ExpectedReport(
+            "ramps", 40956, {"syntheticBlocks": 0, "stockBlocks": 312}
+        ),
+    ),
+    probe.CatalogReport(
+        "tx",
+        "check",
+        dsp_transport.ExpectedReport(
+            "tx-processor", 51758, {"syntheticRecords": 0, "stockRecords": 186}
+        ),
+    ),
+    probe.CatalogReport(
+        "tx",
+        "check",
+        dsp_transport.ExpectedReport(
+            "tx-eq", 54082, {"syntheticRecords": 0, "stockRecords": 32}
+        ),
+    ),
+)
+CINIT_SYNTHETIC_COUNTS = {
+    "ramps": {"syntheticBlocks": 312, "stockBlocks": 0},
+    "tx-processor": {"syntheticRecords": 186, "stockRecords": 0},
+    "tx-eq": {"syntheticRecords": 32, "stockRecords": 0},
+}
+CINIT_SYNTHETIC_REPORTS = {
+    row.expected.source: row.expected._replace(
+        counts=CINIT_SYNTHETIC_COUNTS[row.expected.source]
+    )
+    for row in CINIT_CHECK_REPORTS
+}
+CINIT_FILE_SIZES = {"ramps": 40560, "tx-processor": 51556, "tx-eq": 53758}
+# Construct the public reference tables independently of the TypeScript frames.
+CINIT_TABLES = {
+    "ramps": (0x11831AA0, struct.pack("<99f", *raised_cosine_table())),
+    "tx-processor": (0x11832BA8, struct.pack("<101H", *range(17, 118))),
+    "tx-eq": (0x118327D0, struct.pack("<81f", *(1 + i / 64 for i in range(-40, 41)))),
+}
 GAIN_MATH_REPORT = dsp_transport.ExpectedReport("gain-math", 83456, {})
 ISTP_VECTORS_REPORT = dsp_transport.ExpectedReport("istp-vectors", 2496, {})
 MEMORY_HELPERS_REPORT = dsp_transport.ExpectedReport("memory-helpers", 52638, {})
@@ -102,6 +145,17 @@ counts = {{ trial = 4 }}
 """
 
 
+def synthetic_cinit_image(tables):
+    section = bytearray()
+    for address, table in tables.items():
+        section.extend(struct.pack("<II", len(table), address) + table)
+        section.extend(bytes(-len(section) % 8))
+    # An unrelated record fills the remaining section, followed by the terminator.
+    padding = 0x1AA0C - 0x17400 - len(section) - 12
+    section.extend(struct.pack("<II", padding, 0x11838000) + bytes(padding + 4))
+    return bytes(0x17400) + section
+
+
 class StockDspReportCatalogTests(unittest.TestCase):
     def test_stock_catalog_is_valid_and_declares_gain_math_shadow(self):
         self.assertIn(
@@ -150,20 +204,35 @@ class StockDspReportCatalogTests(unittest.TestCase):
         self.assertIn("rx-ssb-quadrature", probe.GROUP_OUTPUTS["rx"])
         self.assertNotIn("rx-ssb-quadrature", {row.expected.source for row in catalog})
 
-    def test_stock_tx_catalog_splits_erase_and_voice_batches_with_or_without_shadow(
+    def test_stock_catalog_requires_table_prefixed_reports_in_core_and_tx(self):
+        catalog = {row.expected.source: row for row in probe.load_report_catalog()}
+        for row in CINIT_CHECK_REPORTS:
+            source = row.expected.source
+            with self.subTest(source=source):
+                actual = catalog[source]
+                self.assertEqual(actual, row)
+                self.assertEqual(
+                    list(actual.expected.counts), list(row.expected.counts)
+                )
+                self.assertEqual(
+                    actual.expected.size,
+                    CINIT_FILE_SIZES[source] + len(CINIT_TABLES[source][1]),
+                )
+
+    def test_stock_tx_catalog_splits_erase_table_and_voice_batches_with_or_without_shadow(
         self,
     ):
         catalog = [row for row in probe.load_report_catalog() if row.group == "tx"]
         for shadow, sizes, erase_batch_names in (
             (
                 False,
-                [(10, 974583, 620), (1, 201048, 87), (1, 1009410, 87)],
-                [b"erases"],
+                [(10, 974583, 620), (3, 306888, 261), (1, 1009410, 87)],
+                [b"erases", b"tx-processor", b"tx-eq"],
             ),
             (
                 True,
-                [(10, 921474, 579), (2, 337613, 177), (1, 1009410, 87)],
-                [b"tx-fm-subtone", b"erases"],
+                [(10, 921474, 579), (4, 443453, 351), (1, 1009410, 87)],
+                [b"tx-fm-subtone", b"erases", b"tx-processor", b"tx-eq"],
             ),
         ):
             with self.subTest(shadow=shadow):
@@ -203,16 +272,19 @@ class StockDspReportCatalogTests(unittest.TestCase):
                 for b in batches
             ],
             [
-                (5, 129560, 292),
+                (6, 170516, 374),
                 (4, 1033162, 254),
                 (10, 974583, 620),
-                (4, 940012, 265),
+                (6, 1045852, 439),
                 (1, 1009410, 87),
             ],
         )
         self.assertEqual(
             [[name for name, _ in b.frames] for b in batches[-2:]],
-            [[b"erases", b"timers", b"filters", b"runs"], [b"voice"]],
+            [
+                [b"erases", b"tx-processor", b"tx-eq", b"timers", b"filters", b"runs"],
+                [b"voice"],
+            ],
         )
 
     def test_stock_catalog_requires_tx_am_in_the_tx_shard(self):
@@ -370,6 +442,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 *POSITIONAL_IO_REPORTS,
                 *POSITIONAL_EPWM_REPORTS,
                 *(row.expected for row in DUAL_CHECK_REPORTS),
+                *(row.expected for row in CINIT_CHECK_REPORTS),
                 ERASES_REPORT,
                 ISTP_VECTORS_REPORT,
                 MEMORY_HELPERS_REPORT,
@@ -402,6 +475,7 @@ class DspReportCatalogTests(unittest.TestCase):
             row.expected.source: fixtures[row.expected.source]
             for row in DUAL_CHECK_REPORTS
         }
+        cls.cinit_fixtures = {source: fixtures[source] for source in CINIT_TABLES}
         cls.erases_fixture = fixtures[ERASES_REPORT.source]
         cls.istp_fixture = fixtures[ISTP_VECTORS_REPORT.source]
         cls.memory_fixture = fixtures[MEMORY_HELPERS_REPORT.source]
@@ -424,6 +498,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.epwm_reports = {}
         self.erases = None
         self.dual_check_reports = {}
+        self.cinit_reports = {}
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
         self.tx_fm = None
@@ -469,6 +544,9 @@ class DspReportCatalogTests(unittest.TestCase):
                         "check_filters",
                         "check_runs",
                         "check_voice",
+                        "check_waves",
+                        "check_tx_processor",
+                        "check_tx_eq",
                         "check_tx_fm_subtone_tables",
                         "check_tx_ssb_coefficients",
                     )
@@ -495,6 +573,16 @@ class DspReportCatalogTests(unittest.TestCase):
             self.dual_checks[source] = self.enterContext(
                 patch.object(probe, name, wraps=getattr(probe, name))
             )
+        self.cinit_checks = {
+            source: self.enterContext(
+                patch.object(probe, name, wraps=getattr(probe, name))
+            )
+            for source, name in (
+                ("ramps", "check_waves"),
+                ("tx-processor", "check_tx_processor"),
+                ("tx-eq", "check_tx_eq"),
+            )
+        }
         self.tx_fm_subtone_tables = self.enterContext(
             patch.object(
                 probe,
@@ -539,8 +627,15 @@ class DspReportCatalogTests(unittest.TestCase):
                 for name in ("notches", "epwm", "epwm-output", "epwm-timebase", "agc")
             ],
         )
-        neighbors = ("tx-eq", "gain-math", "tx-compression", "apf", "soft-division")
-        self.assertEqual(args[36:41], [work / name for name in neighbors])
+        neighbors = (
+            "tx-processor",
+            "tx-eq",
+            "gain-math",
+            "tx-compression",
+            "apf",
+            "soft-division",
+        )
+        self.assertEqual(args[35:41], [work / name for name in neighbors])
         groups = probe.PROBE_GROUPS if args[41] == "all" else args[41].split(",")
         for group in groups:
             for name in probe.GROUP_OUTPUTS[group]:
@@ -554,6 +649,14 @@ class DspReportCatalogTests(unittest.TestCase):
                 and output.name not in self.omit
             ):
                 output.write_bytes(self.dual_check_reports[output.name])
+        for group, index in (("core", 13), ("tx", 35), ("tx", 36)):
+            output = args[index]
+            if (
+                group in groups
+                and output.name in self.cinit_reports
+                and output.name not in self.omit
+            ):
+                output.write_bytes(self.cinit_reports[output.name])
         if "core" in groups:
             if self.memory is not None and "memory-helpers" not in self.omit:
                 args[13].with_name("memory-helpers").write_bytes(self.memory)
@@ -769,6 +872,187 @@ class DspReportCatalogTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
             probe.check(Path(__file__), groups="core")
         self.dual_checks["timers"].assert_called_once_with(timers)
+        self.fingerprints.assert_not_called()
+
+    def use_cinit_fixtures(self):
+        self.cinit_reports = {
+            source: frame[-CINIT_FILE_SIZES[source] :]
+            for source, frame in self.cinit_fixtures.items()
+        }
+        tables = dict(CINIT_TABLES.values())
+        self.coefficient_tables.side_effect = coefficient_tables
+        self.read_decoded.return_value = synthetic_cinit_image(tables)
+        return tables
+
+    def test_cinit_reports_pass_same_raw_bytes_to_python_and_restricted_node(self):
+        self.use_cinit_fixtures()
+        rows = [
+            row._replace(expected=CINIT_SYNTHETIC_REPORTS[row.expected.source])
+            for row in CINIT_CHECK_REPORTS
+        ]
+        opens = []
+        path_open = Path.open
+
+        def track_read(path, mode, *args, **kwargs):
+            if mode == "rb" and path.name in CINIT_TABLES:
+                opens.append(path.name)
+            return path_open(path, mode, *args, **kwargs)
+
+        with (
+            patch.object(probe, "load_report_catalog", return_value=rows),
+            patch.object(Path, "open", track_read),
+            patch.object(
+                probe, "read_catalog_report", wraps=probe.read_catalog_report
+            ) as read,
+            patch.object(
+                dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+            ) as check_batch,
+        ):
+            for group in probe.PROBE_GROUPS:
+                with self.subTest(group=group):
+                    expected = [row.expected for row in rows if row.group == group]
+                    sources = [report.source for report in expected]
+                    probe.check(Path(__file__), groups=group)
+                    self.assertEqual(self.run_probe.call_args.args[0][-2], group)
+                    self.assertEqual(opens, sources)
+                    self.assertEqual(
+                        [
+                            (call.args[0].name, call.args[1])
+                            for call in read.call_args_list
+                        ],
+                        [(source, CINIT_FILE_SIZES[source]) for source in sources],
+                    )
+                    if expected:
+                        self.ts.assert_called_once_with(
+                            expected, {s: self.cinit_fixtures[s] for s in sources}
+                        )
+                        check_batch.assert_called_once()
+                    else:
+                        self.ts.assert_not_called()
+                        check_batch.assert_not_called()
+                    for source, check in self.cinit_checks.items():
+                        if source in sources:
+                            check.assert_called_once()
+                            raw, reference = check.call_args.args
+                            address, table = CINIT_TABLES[source]
+                            self.assertEqual(raw, self.cinit_reports[source])
+                            self.assertEqual(
+                                self.ts.call_args.args[1][source], table + raw
+                            )
+                            if source == "ramps":
+                                self.assertEqual(struct.pack("<99f", *reference), table)
+                            else:
+                                self.assertEqual(reference[address], table)
+                        else:
+                            check.assert_not_called()
+                        check.reset_mock()
+                    opens.clear()
+                    read.reset_mock()
+                    self.ts.reset_mock()
+                    check_batch.reset_mock()
+
+    def test_cinit_reports_require_catalog_rows_and_complete_unchanged_files(self):
+        self.use_cinit_fixtures()
+        for group, _, report in CINIT_CHECK_REPORTS:
+            source = report.source
+            self.cinit_reports = {
+                source: self.cinit_fixtures[source][-CINIT_FILE_SIZES[source] :]
+            }
+            raw = self.cinit_reports[source]
+            python_check = self.cinit_checks[source]
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(
+                    RuntimeError, "Unexpected DSP report output"
+                ):
+                    probe.check(Path(__file__), groups=group)
+                with patch.object(
+                    probe,
+                    "load_report_catalog",
+                    return_value=[probe.CatalogReport(group, "check", report)],
+                ):
+                    self.omit = {source}
+                    with self.assertRaisesRegex(RuntimeError, "missing report"):
+                        probe.check(Path(__file__), groups=group)
+                    self.omit.clear()
+                    for malformed in (
+                        raw[:-1],
+                        raw + b"\\0",
+                        self.cinit_fixtures[source],
+                    ):
+                        self.cinit_reports[source] = malformed
+                        with self.assertRaisesRegex(
+                            RuntimeError, "Unexpected DSP report size"
+                        ):
+                            probe.check(Path(__file__), groups=group)
+                    python_check.assert_not_called()
+                    corrupted = raw[:-1] + bytes([raw[-1] ^ 1])
+                    self.cinit_reports[source] = corrupted
+                    with self.assertRaisesRegex(ValueError, "mismatch|unexpected"):
+                        probe.check(Path(__file__), groups=group)
+                    python_check.assert_called_once()
+                    self.assertEqual(python_check.call_args.args[0], corrupted)
+        self.ts.assert_not_called()
+        self.fingerprints.assert_not_called()
+
+    def test_cinit_reports_reject_missing_or_wrong_reference_and_synthetic_for_stock(
+        self,
+    ):
+        tables = self.use_cinit_fixtures()
+        raw_reports = self.cinit_reports.copy()
+        # These bytes are outside the observed reads, so Python's report checks
+        # still pass for an exact-sized wrong table. Restricted Node must fail it.
+        unused_offset = {"ramps": 395, "tx-processor": 0, "tx-eq": 4}
+        for row in CINIT_CHECK_REPORTS:
+            source = row.expected.source
+            self.cinit_reports = {source: raw_reports[source]}
+            address, table = CINIT_TABLES[source]
+            python_check = self.cinit_checks[source]
+            synthetic_row = row._replace(expected=CINIT_SYNTHETIC_REPORTS[source])
+            with self.subTest(source=source):
+                with patch.object(
+                    probe, "load_report_catalog", return_value=[synthetic_row]
+                ):
+                    for bad in (None, table[:-1], table + b"\\0"):
+                        reference = tables.copy()
+                        if bad is None:
+                            del reference[address]
+                        else:
+                            reference[address] = bad
+                        self.read_decoded.return_value = synthetic_cinit_image(
+                            reference
+                        )
+                        with self.assertRaisesRegex(
+                            ValueError, f"missing or malformed {source} .cinit table"
+                        ):
+                            probe.check(Path(__file__), groups=row.group)
+                    python_check.assert_not_called()
+                    self.ts.assert_not_called()
+                    bad_table = bytearray(table)
+                    bad_table[unused_offset[source]] ^= 1
+                    reference = tables | {address: bytes(bad_table)}
+                    self.read_decoded.return_value = synthetic_cinit_image(reference)
+                    with self.assertRaisesRegex(
+                        RuntimeError, "^DSP report check failed$"
+                    ):
+                        probe.check(Path(__file__), groups=row.group)
+                    python_check.assert_called_once()
+                    self.ts.assert_called_once_with(
+                        [synthetic_row.expected],
+                        {source: bad_table + raw_reports[source]},
+                    )
+                self.ts.reset_mock()
+                python_check.reset_mock()
+                self.read_decoded.return_value = synthetic_cinit_image(tables)
+                with (
+                    patch.object(probe, "load_report_catalog", return_value=[row]),
+                    self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"),
+                ):
+                    probe.check(Path(__file__), groups=row.group)
+                python_check.assert_called_once()
+                self.ts.assert_called_once_with(
+                    [row.expected], {source: self.cinit_fixtures[source]}
+                )
+                self.ts.reset_mock()
         self.fingerprints.assert_not_called()
 
     def test_rx_ssb_fingerprints_follow_successful_python_and_typescript_checks(self):
@@ -1197,14 +1481,13 @@ class DspReportCatalogTests(unittest.TestCase):
             [TX_SSB_SYNTHETIC_REPORT], {"tx-ssb": self.tx_ssb}
         )
 
-    def test_full_tx_report_batches_share_erase_and_voice_bytes_with_optional_shadow(
-        self,
-    ):
+    def test_full_tx_batches_include_table_reports_with_optional_shadow(self):
         with patch.object(probe, "REPORT_CATALOG", self.stock_catalog):
             stock_rows = [
                 row for row in probe.load_report_catalog() if row.group == "tx"
             ]
         synthetic_reports = {
+            **CINIT_SYNTHETIC_REPORTS,
             "tx-am": TX_AM_REPORT._replace(
                 counts={"syntheticBlocks": 4, "stockBlocks": 0}
             ),
@@ -1226,8 +1509,16 @@ class DspReportCatalogTests(unittest.TestCase):
         self.tx_fm_subtone = self.tx_fm_subtone_fixture
         self.erases = self.erases_fixture
         self.dual_check_reports = {"voice": self.dual_check_fixtures["voice"]}
+        self.cinit_reports = {
+            source: self.cinit_fixtures[source][-CINIT_FILE_SIZES[source] :]
+            for source in ("tx-processor", "tx-eq")
+        }
         self.read_decoded.return_value = TX_FM_SUBTONE_IMAGE
-        tables = {**TX_SSB_UNIT_DELAYS, **TX_FM_SUBTONE_TABLES}
+        tables = {
+            **TX_SSB_UNIT_DELAYS,
+            **TX_FM_SUBTONE_TABLES,
+            **dict(CINIT_TABLES.values()),
+        }
         self.coefficient_tables.return_value = tables
         with patch.object(probe, "load_report_catalog", return_value=rows) as catalog:
             probe.check(Path(__file__), groups="io", check_ts_shadow=True)
@@ -1247,7 +1538,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     reads.append(path.name)
                 return path_open(path, mode, *args, **kwargs)
 
-            for shadow, batch_sizes in ((False, [10, 1, 1]), (True, [10, 2, 1])):
+            for shadow, batch_sizes in ((False, [10, 3, 1]), (True, [10, 4, 1])):
                 with (
                     self.subTest(shadow=shadow),
                     patch.object(Path, "open", track_read),
@@ -1272,8 +1563,15 @@ class DspReportCatalogTests(unittest.TestCase):
                         self.python_erase.call_args.args[0], reports["erases"]
                     )
                     self.assertIs(
-                        check_batch.call_args_list[-2].args[0].frames[-1][1],
+                        dict(check_batch.call_args_list[-2].args[0].frames)[b"erases"],
                         reports["erases"],
+                    )
+                    self.assertEqual(
+                        check_batch.call_args_list[-2].args[0].frames[-2:],
+                        [
+                            (source.encode("ascii"), self.cinit_fixtures[source])
+                            for source in self.cinit_reports
+                        ],
                     )
                     self.dual_checks["voice"].assert_called_once_with(reports["voice"])
                     self.assertIs(
@@ -1312,28 +1610,35 @@ class DspReportCatalogTests(unittest.TestCase):
                     self.dual_checks["voice"].reset_mock()
                     self.ts.reset_mock()
 
-            # The first batch can succeed, but the second must reject the same
-            # valid synthetic report when the catalog requires stock counts.
-            catalog.return_value = [
-                row._replace(expected=TX_FM_SUBTONE_REPORT)
-                if row.expected.source == "tx-fm-subtone"
-                else row
-                for row in rows
-            ]
-            with (
-                patch.object(
-                    dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
-                ) as check_batch,
-                contextlib.redirect_stdout(io.StringIO()) as out,
-                self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"),
-            ):
-                probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
-            self.assertEqual(check_batch.call_count, 2)
-            self.assertEqual(
-                check_batch.call_args.args[0].frames,
-                [(b"tx-fm-subtone", self.tx_fm_subtone), (b"erases", self.erases)],
+            # A successful first batch must not mask a second-batch count
+            # mismatch, including at its final frame. Voice must not dispatch.
+            tx_eq_stock = next(
+                row.expected for row in stock_rows if row.expected.source == "tx-eq"
             )
-            self.assertEqual(out.getvalue(), "")
+            for stock in (TX_FM_SUBTONE_REPORT, tx_eq_stock):
+                catalog.return_value = [
+                    row._replace(expected=stock)
+                    if row.expected.source == stock.source
+                    else row
+                    for row in rows
+                ]
+                self.fingerprints.reset_mock()
+                with (
+                    self.subTest(source=stock.source),
+                    patch.object(
+                        dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+                    ) as check_batch,
+                    contextlib.redirect_stdout(io.StringIO()) as out,
+                    self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"),
+                ):
+                    probe.check(Path(__file__), groups="tx", check_ts_shadow=True)
+                self.assertEqual(check_batch.call_count, 2)
+                self.assertEqual(
+                    [name for name, _ in check_batch.call_args.args[0].frames],
+                    [b"tx-fm-subtone", b"erases", b"tx-processor", b"tx-eq"],
+                )
+                self.assertEqual(out.getvalue(), "")
+                self.fingerprints.assert_not_called()
 
     def test_tx_fm_subtone_rejects_unlisted_missing_wrong_size_and_corrupt_sibling(
         self,
@@ -1631,7 +1936,11 @@ class DspReportCatalogTests(unittest.TestCase):
                 probe.check(Path(__file__), groups="io")
 
     def test_catalog_rejects_bad_names_shards_collisions_routes_sizes_and_counts(self):
+        ramps = '[ramps]\ngroup = "core"\nroute = "check"\nbytes = 40956\ncounts = { syntheticBlocks = 0, stockBlocks = 312 }\n'
         for bad in (
+            ramps.replace('"core"', '"tx"'),
+            ramps.replace('"check"', '"shadow"'),
+            ramps.replace("40956", "396"),
             FUTURE_ROW.replace(FUTURE, '"../escaped"'),
             FUTURE_ROW.replace(FUTURE, '"/escaped"'),
             FUTURE_ROW.replace(FUTURE, "dma"),

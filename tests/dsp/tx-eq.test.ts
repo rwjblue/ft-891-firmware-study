@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { checkTxEq, syntheticTxEqGainTable, TX_EQ_GAIN_ADDRESS, TxEq, txEqTrials } from "../../tools/dsp/tx-eq.ts";
+import { checkTxEq, checkTxEqReport, syntheticTxEqGainTable, TX_EQ_GAIN_ADDRESS, TxEq, txEqTrials } from "../../tools/dsp/tx-eq.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
 import { framedRecordSha256 } from "./record-hash.ts";
 
@@ -185,4 +185,38 @@ test("checkTxEq rejects damaged links, address and width, operands, samples, his
   }
   assert.throws(() => checkTxEq(REPORT.subarray(0, -1), TABLE), /TX EQ record 31$/);
   assert.throws(() => checkTxEq(Buffer.concat([REPORT, Buffer.of(0)]), TABLE), /extra TX EQ records/);
+});
+
+test("checkTxEqReport accepts the offset binary32le payload and reports only synthetic records", () => {
+  const bytes = Buffer.concat([TABLE, REPORT]);
+  assert.equal(bytes.length, 54_082);
+  const padded = new Uint8Array(bytes.length + 2).fill(0xff);
+  padded.set(bytes, 1);
+  assert.deepEqual(Object.entries(checkTxEqReport(padded.subarray(1, -1))),
+    [["syntheticRecords", 32], ["stockRecords", 0]]);
+});
+
+test("checkTxEqReport binds all gain bytes even when the explicit report agrees", () => {
+  const unused = Buffer.from(TABLE);
+  unused.writeFloatLE(0.5, 4); // The trials never select level -39.
+  checkTxEq(REPORT, unused);
+  for (const table of [Buffer.alloc(324), unused]) {
+    assert.throws(() => checkTxEqReport(Buffer.concat([table, REPORT])), /unexpected TX EQ \.cinit table/);
+  }
+  const changed = Buffer.from(TABLE);
+  changed.writeFloatLE(0.7, 4 * (40 - 6));
+  const changedReport = Buffer.concat([...txEqTrials(changed)]);
+  assert.throws(() => checkTxEqReport(Buffer.concat([changed, changedReport])), /unexpected TX EQ \.cinit table/);
+  assert.throws(() => checkTxEqReport(Buffer.concat([TABLE, changedReport])), /TX EQ record 2$/);
+});
+
+test("checkTxEqReport requires exact lengths and checks through the final record", () => {
+  const bytes = Buffer.concat([TABLE, REPORT]);
+  const truncatedTable = TABLE.subarray(0, 323);
+  for (const malformed of [REPORT, truncatedTable, Buffer.concat([truncatedTable, REPORT]),
+    bytes.subarray(0, -1), Buffer.concat([bytes, Buffer.of(0)])]) {
+    assert.throws(() => checkTxEqReport(malformed), /report size \(expected 54082 bytes\)/);
+  }
+  bytes[bytes.length - 1] ^= 1;
+  assert.throws(() => checkTxEqReport(bytes), /TX EQ record 31$/);
 });

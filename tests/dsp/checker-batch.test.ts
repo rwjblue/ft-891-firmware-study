@@ -79,29 +79,40 @@ for (const report of reports) {
   });
 }
 
+test("the restricted checker rejects truncated table-prefixed reports", async () => {
+  for (const source of ["ramps", "tx-processor", "tx-eq"]) {
+    const report = fixture(source);
+    const truncated = { ...report, data: report.data.subarray(0, -1) };
+    assert.deepEqual(await runChecker(batch(truncated), { keepOpen: true }), rejected, source);
+  }
+});
+
 test("the DSP checker returns only selected reports in request order", async () => {
   const selected = [rxFm, fixture("nb-samples"), fixture("tx-cw"), gain];
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
-test("the restricted checker dispatches both startup reports with ISTP, memory helpers and rounding", async () => {
-  const selected = ["startup-interrupts", "istp-vectors", "memory-helpers", "rts-rounding", "uart-startup"].map(fixture);
+test("the restricted checker dispatches ramps with startup, ISTP, memory helpers and rounding", async () => {
+  const selected = ["startup-interrupts", "istp-vectors", "memory-helpers", "rts-rounding", "uart-startup", "ramps"].map(fixture);
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
-test("the restricted checker splits TX reports through erases, with or without gain shadow", async () => {
+test("the restricted checker accepts split TX batches including processor and EQ, with or without gain shadow", async () => {
   const selected = ["epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture);
   const subtone = fixture("tx-fm-subtone");
   const erases = fixture("erases");
+  const processor = fixture("tx-processor");
+  const eq = fixture("tx-eq");
   for (const [first, second] of [
-    [[...selected, subtone], [erases]],
-    [[gain, ...selected], [subtone, erases]],
+    [[...selected, subtone], [erases, processor, eq]],
+    [[gain, ...selected], [subtone, erases, processor, eq]],
   ]) {
     assert.deepEqual(await runChecker(batch(...first)), accepted(first));
     assert.deepEqual(await runChecker(batch(...second)), accepted(second));
     assert.deepEqual(await runChecker(batch(...first, ...second)), rejected);
   }
   assert.deepEqual(await runChecker(batch(subtone, corrupt(erases)), { keepOpen: true }), rejected);
+  assert.deepEqual(await runChecker(batch(subtone, erases, processor, corrupt(eq)), { keepOpen: true }), rejected);
 });
 
 test("the restricted checker accepts mixed erase, timers and passband reports separately from voice", async () => {
