@@ -138,3 +138,10 @@ group = "tx"
 route = "check"
 bytes = 30708
 counts = {}
+
+[tx-fm]
+group = "tx"
+route = "check"
+# Four blocks per seed, with no table prefix.
+bytes = 48296
+counts = {}

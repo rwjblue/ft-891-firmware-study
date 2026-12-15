@@ -58,7 +58,6 @@ from tools.dsp_spi_model import check_spi
 from tools.dsp_stream_model import check_stream
 from tools.dsp_transport import ExpectedReport, check_reports
 from tools.dsp_tx_eq_model import check_tx_eq
-from tools.dsp_tx_fm_model import check_tx_fm
 from tools.dsp_tx_fm_subtone_model import check_tx_fm_subtone
 from tools.dsp_tx_input_model import check_tx_inputs
 from tools.dsp_tx_processor_model import check_tx_processor
@@ -545,7 +544,6 @@ GROUP_OUTPUTS = {
         "tx-processor",
         "tx-eq",
         "tx-fm-subtone",
-        "tx-fm",
         "tx-ssb",
         "gain-math",
     ),
@@ -748,7 +746,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         tx_processor = work / "tx-processor"
         tx_eq = work / "tx-eq"
         tx_fm_subtone = work / "tx-fm-subtone"
-        tx_fm = work / "tx-fm"
         tx_ssb = work / "tx-ssb"
         gain_math = work / "gain-math"
         # The catalog validates this report; Java still writes it via args[38].
@@ -940,7 +937,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 tx_processor,
                 tx_eq,
                 tx_fm_subtone,
-                tx_fm,
                 tx_ssb,
                 gain_math,
                 apf,
@@ -1039,7 +1035,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_tx_processor(tx_processor.read_bytes(), tables)
             check_tx_eq(tx_eq.read_bytes(), tables)
             check_tx_fm_subtone(tx_fm_subtone.read_bytes(), decoded, tables)
-            check_tx_fm(tx_fm.read_bytes())
             check_tx_ssb(tx_ssb.read_bytes(), tables)
             gain_data = gain_math.read_bytes()
             check_gain_math(gain_data)

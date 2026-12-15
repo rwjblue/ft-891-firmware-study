@@ -31,6 +31,7 @@ TX_AM_REPORT = dsp_transport.ExpectedReport(
 )
 TX_COMPRESSION_REPORT = dsp_transport.ExpectedReport("tx-compression", 66628, {})
 NCO_MATH_REPORT = dsp_transport.ExpectedReport("nco-math", 30708, {})
+TX_FM_REPORT = dsp_transport.ExpectedReport("tx-fm", 48296, {})
 SHADOW_ROW = """
 [gain-math]
 group = "tx"
@@ -90,6 +91,12 @@ class StockDspReportCatalogTests(unittest.TestCase):
             probe.load_report_catalog(),
         )
 
+    def test_stock_catalog_requires_tx_fm_in_the_tx_shard(self):
+        self.assertIn(
+            probe.CatalogReport("tx", "check", TX_FM_REPORT),
+            probe.load_report_catalog(),
+        )
+
     def test_stock_catalog_requires_nb_samples_in_the_rx_shard(self):
         (row,) = (
             report
@@ -116,6 +123,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 RTS_ROUNDING_REPORT,
                 TX_COMPRESSION_REPORT,
                 NCO_MATH_REPORT,
+                TX_FM_REPORT,
                 *STARTUP_REPORTS,
             )
         }
@@ -131,6 +139,7 @@ class DspReportCatalogTests(unittest.TestCase):
         cls.memory_fixture = fixtures[MEMORY_HELPERS_REPORT.source]
         cls.compression_fixture = fixtures[TX_COMPRESSION_REPORT.source]
         cls.nco_fixture = fixtures[NCO_MATH_REPORT.source]
+        cls.tx_fm_fixture = fixtures[TX_FM_REPORT.source]
         cls.rounding_fixture = fixtures[RTS_ROUNDING_REPORT.source]
 
     def setUp(self):
@@ -141,6 +150,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.gain = b"".join(gain_trials())
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
+        self.tx_fm = None
         self.memory = None
         self.rounding = None
         self.startup_reports = {}
@@ -214,6 +224,8 @@ class DspReportCatalogTests(unittest.TestCase):
         if "tx" in groups:
             if self.nco is not None and "nco-math" not in self.omit:
                 args[37].with_name("nco-math").write_bytes(self.nco)
+            if self.tx_fm is not None and "tx-fm" not in self.omit:
+                args[37].with_name("tx-fm").write_bytes(self.tx_fm)
             if "gain-math" not in self.omit:
                 args[37].write_bytes(self.gain)
             if self.compression is not None and "tx-compression" not in self.omit:
@@ -396,6 +408,47 @@ class DspReportCatalogTests(unittest.TestCase):
                 "nco-math": self.nco,
             },
         )
+
+    def test_tx_fm_checks_tx_sibling_with_compression_and_nco(self):
+        expected = [TX_COMPRESSION_REPORT, NCO_MATH_REPORT, TX_FM_REPORT]
+        self.use_stock_catalog_rows(*expected)
+        self.compression = self.compression_fixture
+        self.nco = self.nco_fixture
+        self.tx_fm = self.tx_fm_fixture
+        probe.check(Path(__file__), groups="io")
+        self.ts.assert_not_called()
+
+        probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with(
+            expected,
+            {
+                "tx-compression": self.compression,
+                "nco-math": self.nco,
+                "tx-fm": self.tx_fm,
+            },
+        )
+
+    def test_tx_fm_rejects_unlisted_missing_wrong_size_and_corrupt_sibling(self):
+        data = self.tx_fm_fixture
+        self.tx_fm = data
+        with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report output"):
+            probe.check(Path(__file__), groups="tx")
+
+        self.use_stock_catalog_rows(TX_FM_REPORT)
+        self.tx_fm = None
+        with self.assertRaisesRegex(RuntimeError, "missing report"):
+            probe.check(Path(__file__), groups="tx")
+
+        for wrong_size in (data[:-1], data + b"\0"):
+            self.tx_fm = wrong_size
+            with self.assertRaisesRegex(RuntimeError, "Unexpected DSP report size"):
+                probe.check(Path(__file__), groups="tx")
+        self.ts.assert_not_called()
+
+        self.tx_fm = data[:-1] + bytes([data[-1] ^ 1])
+        with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+            probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with([TX_FM_REPORT], {"tx-fm": self.tx_fm})
 
     def test_memory_helpers_checks_core_sibling_with_other_core_reports(self):
         expected = [ISTP_VECTORS_REPORT, MEMORY_HELPERS_REPORT, RTS_ROUNDING_REPORT]
