@@ -118,8 +118,7 @@ test("the five app footers group feedback, mod ideas and coffee without changing
       coffee,
     ], slug);
     assert.deepEqual(topics(help), [slug === "flash" ? "build-report" : "general", "mod-idea"], slug);
-    if (slug === "index") assert.deepEqual(topics(doc), topics(help), "no duplicate homepage prompts");
-    if (slug === "mods") assert(topics(elements(doc, "main")[0]).includes("mod-idea"), "catalog suggestions");
+    if (slug === "index" || slug === "mods") assert.deepEqual(topics(doc), topics(help), `no duplicate ${slug} prompts`);
   }
 });
 

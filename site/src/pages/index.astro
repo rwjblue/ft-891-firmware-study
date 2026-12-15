@@ -19,7 +19,7 @@ const page = {
         <h1>FT-891<br />Open Firmware</h1>
         <p class="hero-byline">
           <span class="byline-prefix">By</span>
-          <a href="https://github.com/rwjblue" target="_blank" rel="noopener">
+          <a href="https://n1rwj.com" target="_blank" rel="noopener">
             <strong>Robert Jackson</strong>
             <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
           </a>
@@ -47,7 +47,7 @@ const page = {
           <div>
             <span class="section-tag">What’s Included</span>
             <h2>Everything your FT-891 should have done out of the box</h2>
-            <p class="section-sub">Install the recommended firmware as a complete upgrade, or customize individual features anytime. SWR Sweep is an interactive simulator preview.</p>
+            <p class="section-sub">Install FT-891 Open Firmware as a complete upgrade, or customize individual features anytime. SWR Sweep is an interactive preview coming soon to radios.</p>
           </div>
           <div class="section-head-cta">
             <a href="./mods.html" class="btn btn-secondary btn-sm">All features &amp; manual →</a>
@@ -129,7 +129,7 @@ const page = {
             </div>
             <h3>Quick USB/LSB, power &amp; six soft keys</h3>
             <p>Switch USB/LSB with <code>[F]+[C]</code>, adjust TX power with <code>[F]+[B]</code> or <code>[F]+MULTI</code>, flip two pages of <code>[A]/[B]/[C]</code> soft keys, and recall 4 operating profiles.</p>
-            <a href="./mods.html?feature=quick-sideband">See shortcuts &amp; controls →</a>
+            <a href="./mods.html?feature=programmable-shortcuts">See shortcuts &amp; controls →</a>
           </article>
 
           <!-- 4. SWR Sweep -->
@@ -141,8 +141,8 @@ const page = {
               </div>
             </div>
             <img class="bento-sweep" src="./swr-sweep.svg" width="320" height="112" alt="Simulated SWR trace: minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz" />
-            <h3>SWR Sweep (Simulator Preview)</h3>
-            <p>Try a synthetic sweep in the simulator, or add Manual SWR Plot to record readings from transmissions you control.</p>
+            <h3>SWR Sweep</h3>
+            <p>Coming soon to radios — try the synthetic 200 kHz sweep in the browser simulator today, or add Manual SWR Plot to record readings from transmissions you control.</p>
             <a href="./mods.html?mod=swr-sweep">Preview in simulator →</a>
             <a href="./mods.html?mod=swr-plot">Manual SWR Plot for the radio →</a>
           </article>
@@ -155,15 +155,22 @@ const page = {
                 <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
               </div>
             </div>
-            <div class="bento-visual bento-lcd bento-filter-scene">
-              <div class="bv-top-row">
-                <span class="bv-cat-line">40m CW → 20m → 40m</span>
-                <span class="bv-pill-cyan">KEPT</span>
-              </div>
-              <div class="bv-filter-tags">
-                <span class="bv-key-chip">WDH 300</span>
-                <span class="bv-key-chip">DNR 3</span>
-                <span class="bv-key-chip">APF ON</span>
+            <div class="bento-visual bento-lcd bento-filter-scene" aria-hidden="true">
+              <div class="bv-filter-compare">
+                <div class="bv-filter-row bv-filter-stock">
+                  <span class="bv-filter-badge">Stock</span>
+                  <span class="bv-filter-hop">40m CW → 20m → 40m</span>
+                  <span class="bv-filter-result bv-filter-lost">Reset · 500Hz</span>
+                </div>
+                <div class="bv-filter-row bv-filter-patched">
+                  <span class="bv-filter-badge">Open FW</span>
+                  <span class="bv-filter-chips">
+                    <span class="bv-key-chip">WDH 300</span>
+                    <span class="bv-key-chip">DNR 3</span>
+                    <span class="bv-key-chip">APF</span>
+                  </span>
+                  <span class="bv-pill-cyan">KEPT</span>
+                </div>
               </div>
             </div>
             <h3>Keep filters across band changes</h3>
@@ -180,16 +187,39 @@ const page = {
               </div>
             </div>
             <div class="bento-visual bento-lcd bento-wf-scene">
-              <div class="bv-wf-row bv-wf-stock">
-                <span class="bv-tag">500Hz</span>
-                <div class="bv-track"><div class="bv-fill" style="width:18%"></div></div>
-                <span class="bv-val">Stock</span>
-              </div>
-              <div class="bv-wf-row bv-wf-wide">
-                <span class="bv-tag">3000Hz</span>
-                <div class="bv-track"><div class="bv-fill" style="width:94%"></div></div>
-                <span class="bv-val">Wide</span>
-              </div>
+              <svg class="bv-wf-svg" viewBox="0 0 320 96" role="img" aria-label="Comparison of 500 Hz stock passband clipping digital signals versus 3000 Hz wide passband showing full FT8 waterfall">
+                <g class="bv-wf-band">
+                  <text x="6" y="13" class="bv-wf-label bv-wf-muted">STOCK · 500 Hz (clips waterfall)</text>
+                  <rect x="6" y="19" width="308" height="24" rx="4" class="bv-wf-bg" />
+                  <!-- Clipped signals outside narrow 500 Hz window -->
+                  <rect x="26" y="22" width="4" height="18" class="bv-wf-sig-dim" />
+                  <rect x="44" y="22" width="6" height="18" class="bv-wf-sig-dim" />
+                  <rect x="78" y="22" width="5" height="18" class="bv-wf-sig-dim" />
+                  <rect x="112" y="22" width="7" height="18" class="bv-wf-sig-dim" />
+                  <rect x="206" y="22" width="6" height="18" class="bv-wf-sig-dim" />
+                  <rect x="238" y="22" width="5" height="18" class="bv-wf-sig-dim" />
+                  <rect x="272" y="22" width="6" height="18" class="bv-wf-sig-dim" />
+                  <rect x="296" y="22" width="4" height="18" class="bv-wf-sig-dim" />
+                  <!-- Narrow 500 Hz passband window -->
+                  <rect x="134" y="19" width="52" height="24" rx="3" class="bv-wf-win-stock" />
+                  <rect x="148" y="22" width="5" height="18" class="bv-wf-sig-amber" />
+                  <rect x="166" y="22" width="6" height="18" class="bv-wf-sig-amber" />
+                </g>
+                <g class="bv-wf-band">
+                  <text x="6" y="60" class="bv-wf-label bv-wf-accent">OPEN FW · 3000 Hz (full FT8 band)</text>
+                  <rect x="6" y="66" width="308" height="24" rx="4" class="bv-wf-win-wide" />
+                  <rect x="26" y="69" width="4" height="18" class="bv-wf-sig-hot" />
+                  <rect x="44" y="69" width="6" height="18" class="bv-wf-sig-cyan" />
+                  <rect x="78" y="69" width="5" height="18" class="bv-wf-sig-hot" />
+                  <rect x="112" y="69" width="7" height="18" class="bv-wf-sig-cyan" />
+                  <rect x="148" y="69" width="5" height="18" class="bv-wf-sig-hot" />
+                  <rect x="166" y="69" width="6" height="18" class="bv-wf-sig-cyan" />
+                  <rect x="206" y="69" width="6" height="18" class="bv-wf-sig-hot" />
+                  <rect x="238" y="69" width="5" height="18" class="bv-wf-sig-cyan" />
+                  <rect x="272" y="69" width="6" height="18" class="bv-wf-sig-hot" />
+                  <rect x="296" y="69" width="4" height="18" class="bv-wf-sig-cyan" />
+                </g>
+              </svg>
             </div>
             <h3>Full 3 kHz FT8 waterfall by default</h3>
             <p>DATA-U and DATA-L open at 3000 Hz instead of 500 Hz so your whole digital waterfall is visible immediately, while NAR stays 300 Hz.</p>

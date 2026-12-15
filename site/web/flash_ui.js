@@ -69,6 +69,41 @@ import {
 } from "./build_id.js";
 
 export { UNCERTAIN_WRITE_STORAGE_KEY };
+export const LAST_FLASHED_STORAGE_KEY = "ft891-last-flashed";
+
+/**
+ * Build the persisted "last flashed" record for My Firmware after a live write.
+ * Only a MAIN write defines the installed Menu 18-01 MAIN build code or base
+ * version; flashing PANEL or DSP alone leaves any previously installed MAIN
+ * record untouched instead of falsely attributing the currently selected recipe.
+ */
+export function buildLastFlashedRecord({
+  target,
+  modified = false,
+  embeddedBuildCode = "",
+  buildInfo = null,
+  buildDate = "",
+  boards = [],
+} = {}) {
+  if (target !== "main") return null;
+  if (!modified) {
+    const versions = { main: STOCK_BOARD_VERSIONS.main };
+    return {
+      versions,
+      href: decoderHref({ versions }),
+      date: buildDate || "",
+      boards: Array.from(boards || []),
+    };
+  }
+  const code = String(embeddedBuildCode || buildInfo?.extendedCode || buildInfo?.code || "").trim();
+  if (!code) return null;
+  return {
+    code,
+    href: decoderHref({ code }),
+    date: buildDate || "",
+    boards: Array.from(boards || []),
+  };
+}
 
 // Rear view and entry sequences: Yaesu FT-891 Operating Manual pp. 17, 24–26;
 // Firmware Upgrade Manual 2212-C pp. 4, 6, 7 and 10. These are visual checks,
@@ -521,8 +556,8 @@ export function describeTransitionSteps(prevBoard, nextBoard, allDone = false, b
   if (allDone) {
     return [
       prevBoard === "main"
-        ? "Turn off the external supply, unplug DC, and move the rear PGM switch back RIGHT (normal)."
-        : "Turn off the radio and external supply, and unplug DC.",
+        ? "Remove DC power from the radio (switch off your power supply or unplug DC) and move the rear PGM switch back RIGHT (normal)."
+        : "Turn the radio off and remove DC power (switch off your power supply or unplug DC).",
       "With power off, confirm rear PGM is RIGHT and reconnect your antenna or dummy load.",
       "Reconnect DC, turn on the supply, and hold PWR/LOCK to boot into normal RX.",
       buildCode
@@ -533,8 +568,8 @@ export function describeTransitionSteps(prevBoard, nextBoard, allDone = false, b
   if (!nextBoard || (prevBoard === "panel" && nextBoard === "main")) return [];
   const steps = [
     prevBoard === "main"
-      ? "Turn off the external power supply and unplug DC."
-      : "Turn off the radio and external power supply, and unplug DC.",
+      ? "Remove DC power from the radio (switch off your power supply or unplug DC)."
+      : "Turn the radio off and remove DC power (switch off your power supply or unplug DC).",
   ];
   if (prevBoard === "main") {
     steps.push("Move the rear PGM switch back RIGHT (normal position).");
@@ -659,7 +694,7 @@ export function computeJourneyStages({
     summary =
       `Ready to flash ${firstPendingBoard.toUpperCase()} (board ${idx} of ${requiredBoards.length})` +
       (firstPendingBoard === "main"
-        ? " — flip rear PGM LEFT, apply DC power, and run Dry Run or Live Flash."
+        ? " — turn radio OFF and remove DC power, flip rear PGM LEFT, reconnect DC, and run Dry Run or Live Flash."
         : firstPendingBoard === "panel"
           ? " — confirm rear PGM is RIGHT, hold BAND + FAST + PWR until the orange LED lights, then flash."
           : " — follow the DSP entry steps below.");
@@ -699,9 +734,18 @@ export function formatExpectedDigest(target, sha256) {
   return `${cleanTarget}:${cleanHash}`;
 }
 
+export function formatEta(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 2) return "";
+  const rounded = Math.max(1, Math.round(seconds));
+  if (rounded < 60) return `~${rounded}s left`;
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
+  return secs >= 5 ? `~${mins}m ${secs}s left` : `~${mins}m left`;
+}
+
 // Progress is presentation only. Never infer write safety or success from it.
 // The pinned engine reports fractions separately for transfer and readback.
-export function flashProgress(target, phase, fraction = 0) {
+export function flashProgress(target, phase, fraction = 0, etaSeconds = null) {
   const board = target.toUpperCase();
   const waits = {
     connect: `Connecting to ${board}…`,
@@ -717,19 +761,39 @@ export function flashProgress(target, phase, fraction = 0) {
   const value = Math.max(0, Math.min(1, fraction));
   const action = phase === "readback" ? "Verifying" : "Writing";
   const amount = target === "dsp" ? "" : ` · ${Math.round(value * 384)} / 384 KiB`;
-  const label = `${action} ${board} · ${Math.floor(value * 100)}%${amount}`;
+  const eta = formatEta(etaSeconds);
+  const label = `${action} ${board} · ${Math.floor(value * 100)}%${amount}${eta ? ` · ${eta}` : ""}`;
   return { value, label };
 }
 
 // Only the transport knows when a wait begins, before the first progress
 // callback. Keep this observer separate from the no-write classification.
-export function trackFlashProgress(target, render) {
+export function trackFlashProgress(target, render, { now = () => Date.now() } = {}) {
   let phase = "connect";
+  let phaseStartedAt = 0;
   function update(next, fraction) {
-    if (next === phase && fraction === undefined) return;
-    phase = next;
+    const phaseChanged = next !== phase;
+    if (!phaseChanged && fraction === undefined) return;
+    if (phaseChanged) {
+      phase = next;
+      phaseStartedAt = next === "write" || next === "readback" ? now() : 0;
+    }
+    let etaSeconds = null;
+    if (
+      (phase === "write" || phase === "readback") &&
+      typeof fraction === "number" &&
+      fraction >= 0.04 &&
+      fraction < 0.99 &&
+      phaseStartedAt > 0
+    ) {
+      const elapsedSec = (now() - phaseStartedAt) / 1000;
+      if (elapsedSec >= 2) {
+        const est = (elapsedSec * (1 - fraction)) / fraction;
+        if (Number.isFinite(est) && est >= 2 && est <= 1200) etaSeconds = est;
+      }
+    }
     try {
-      const { value, label } = flashProgress(target, phase, fraction);
+      const { value, label } = flashProgress(target, phase, fraction, etaSeconds);
       render(value, label);
     } catch { /* a broken display must not interrupt the writer */ }
   }
@@ -1310,7 +1374,165 @@ function initFlashUi() {
     lastDiagnostics: null,
     heldSession: null, // bounded live MAIN dry-run session + held radio lock
     lastSessionClosedReason: "",
+    wakeLock: null,
   };
+
+  async function acquireWakeLock() {
+    if (state.wakeLock || !globalThis.navigator?.wakeLock?.request) return;
+    try {
+      const sentinel = await globalThis.navigator.wakeLock.request("screen");
+      state.wakeLock = sentinel;
+      sentinel.addEventListener?.("release", () => {
+        if (state.wakeLock === sentinel) state.wakeLock = null;
+      });
+    } catch {
+      /* ignore when unsupported, hidden tab, or denied */
+    }
+  }
+
+  async function releaseWakeLock() {
+    const sentinel = state.wakeLock;
+    state.wakeLock = null;
+    if (!sentinel) return;
+    try {
+      await sentinel.release();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && (state.activeOp || state.framBusy)) {
+      void acquireWakeLock();
+    }
+  });
+
+  globalThis.addEventListener?.("beforeunload", (event) => {
+    if (!state.activeOp) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  function playCompletionChime() {
+    if ($("chk-flash-chime")?.checked === false) return;
+    const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      const ctx = new AudioCtx();
+      const start = ctx.currentTime + 0.02;
+      const playTone = (freq, offset, dur) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, start + offset);
+        gain.gain.setValueAtTime(0.0001, start + offset);
+        gain.gain.linearRampToValueAtTime(0.06, start + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start + offset);
+        osc.stop(start + offset + dur + 0.02);
+      };
+      playTone(523.25, 0, 0.18);
+      playTone(659.25, 0.14, 0.28);
+      setTimeout(() => {
+        try { void ctx.close(); } catch { /* ignore */ }
+      }, 750);
+    } catch {
+      /* ignore audio-policy or headless errors */
+    }
+  }
+
+  function collectFlashLogText() {
+    const logEl = $("flash-log");
+    if (!logEl) return "";
+    return Array.from(logEl.children, (el) => el.textContent || "")
+      .filter(Boolean)
+      .join("\n");
+  }
+
+  function summarizeDiagnostics(diag) {
+    if (!diag || typeof diag !== "object") return "";
+    const parts = [];
+    if (diag.target) parts.push(`target=${diag.target}`);
+    if (diag.outcome) parts.push(`outcome=${diag.outcome}`);
+    if (diag.phase) parts.push(`phase=${diag.phase}`);
+    if (typeof diag.blockAcks === "number") parts.push(`blocks=${diag.blockAcks}`);
+    if (typeof diag.checksumMatched === "boolean") parts.push(`checksum=${diag.checksumMatched ? "ok" : "mismatch"}`);
+    if (typeof diag.readbackMatched === "boolean") parts.push(`readback=${diag.readbackMatched ? "ok" : "mismatch"}`);
+    if (diag.normalModeCatVerified) parts.push("cat=verified");
+    else if (diag.normalModeCatSkipped) parts.push("cat=skipped");
+    return parts.join(" · ");
+  }
+
+  function syncBuildReportContext() {
+    const display = $("build-code-display");
+    if (!display) return;
+    const isPatched = state.mode === "patched";
+    const activeIds = isPatched
+      ? canonicalOrderPatchIds(Array.from(state.selectedIds), { includeNonSimulatable: true })
+      : [];
+    const visibleIds = activeIds.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id]));
+    const customNames = isPatched ? state.customPatches.map((cp) => cp.name).filter(Boolean) : [];
+    let featuresSummary = "Stock Yaesu firmware";
+    if (isPatched && (visibleIds.length > 0 || customNames.length > 0)) {
+      if (isRecommendedSelection(activeIds) && customNames.length === 0) {
+        featuresSummary = `Recommended (${visibleIds.length} features)`;
+      } else {
+        const names = visibleIds.map((id) => PATCH_BY_ID[id]?.shortName || id);
+        if (customNames.length > 0) names.push(...customNames.map((n) => `custom:${n}`));
+        featuresSummary = names.join(", ");
+      }
+    }
+    const flashed = [];
+    for (const b of BOARD_ORDER) {
+      const entry = state.boardWriteStatus[b];
+      if (resolveBoardRunStatus(entry, state.prepared?.boards?.[b]?.sha256 || "") === "flashed") {
+        const verifyTag = b === "panel"
+          ? (entry.readback ? "readback verified" : "checksum verified")
+          : entry.readback ? "readback verified" : "transferred";
+        flashed.push(`${b.toUpperCase()} (${verifyTag})`);
+      }
+    }
+    const planned = (state.lastPlan?.requiredBoards || []).map((b) => b.toUpperCase());
+    display.dataset.featuresSummary = featuresSummary;
+    display.dataset.boardsFlashed = flashed.length
+      ? flashed.join(", ")
+      : planned.length
+        ? `Planned: ${planned.join(", ")} (not yet flashed in this tab)`
+        : "";
+    display.dataset.diagnosticsSummary = summarizeDiagnostics(state.lastDiagnostics);
+  }
+
+  function saveLastFlashedState(target, boardSnapshot) {
+    const boards = BOARD_ORDER.filter(
+      (b) => resolveBoardRunStatus(state.boardWriteStatus[b], state.prepared?.boards?.[b]?.sha256 || "") === "flashed"
+    );
+    const embeddedMainCode = state.prepared?.boards?.main?.embeddedBuildVersion?.code || "";
+    const record = buildLastFlashedRecord({
+      target,
+      modified: Boolean(boardSnapshot?.modified),
+      embeddedBuildCode: embeddedMainCode ? (state.buildInfo?.extendedCode || embeddedMainCode) : "",
+      buildInfo: state.buildInfo,
+      buildDate: state.prepared?.buildDate || todayIsoLocal(),
+      boards,
+    });
+    if (!record) return;
+    try {
+      const payload = {
+        ...(record.code ? { code: record.code } : { versions: record.versions }),
+        date: record.date,
+        boards: record.boards,
+        savedAt: new Date().toISOString(),
+      };
+      globalThis.localStorage?.setItem(LAST_FLASHED_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      /* ignore blocked storage */
+    }
+    for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
+      if (link.pathname.endsWith("/decoder.html")) link.href = record.href;
+    }
+  }
 
   function decoderBlocked() {
     return Boolean(state.activeOp || state.busy || state.serialBusy || state.framBusy || state.mapStopped);
@@ -1969,10 +2191,10 @@ function initFlashUi() {
       stageKicker.textContent = `Board ${activePlanStep.stepIndex} of ${totalReq} · ${state.target.toUpperCase()}`;
       stageDesc.textContent =
         state.target === "main"
-          ? "Flip rear PGM switch LEFT, then apply external DC power (no front-panel keys)."
+          ? "Turn radio OFF and remove DC power → flip rear PGM switch LEFT → reconnect DC power (do not press PWR/LOCK). Typical flash: ~1–2 min."
           : state.target === "panel"
-            ? "Confirm rear PGM switch is RIGHT, then hold BAND + FAST + PWR/LOCK until the orange LED lights."
-            : "Confirm rear PGM switch is RIGHT, then hold F + C + PWR/LOCK until the LCD shows DSP WRITE MODE.";
+            ? "Turn radio OFF and confirm rear PGM is RIGHT → reconnect DC → hold BAND + FAST + PWR/LOCK until the orange LED lights. Typical flash: ~3–4 min."
+            : "Turn radio OFF and confirm rear PGM is RIGHT → reconnect DC → hold F + C + PWR/LOCK until LCD shows DSP WRITE MODE.";
     } else {
       stageKicker.textContent = `Optional · ${state.target.toUpperCase()}`;
       stageDesc.textContent = activePlanStep
@@ -2170,6 +2392,7 @@ function initFlashUi() {
       $("build-code-display").dataset.buildCode = "";
     }
     $("link-decode-build").href = decoderHref({ code: state.buildInfo?.extendedCode || state.buildInfo?.code });
+    syncBuildReportContext();
     return { activeIds, hasCustom };
   }
 
@@ -2180,6 +2403,8 @@ function initFlashUi() {
     const { boardsReady, missingReq, hasBackup, hasComplete2Pass, hasAnyBoard } = controls;
     dlBtn.disabled = controls.zipDisabled;
     dlBtn.textContent = controls.label;
+    const resultBundleBtn = $("result-btn-download-bundle");
+    if (resultBundleBtn) resultBundleBtn.disabled = controls.zipDisabled;
     $("btn-copy-link").disabled = controls.copyDisabled;
     $("btn-download-manifest").disabled = controls.manifestDisabled;
     if (state.framBusy) {
@@ -2521,8 +2746,8 @@ function initFlashUi() {
     $("dry-next").classList.toggle("hidden", !dryResult);
     if ($("dry-next-title")) {
       $("dry-next-title").textContent = heldSessionActive
-        ? "Dry run passed — MAIN connection held open (no firmware written)."
-        : "Dry run passed (no firmware written).";
+        ? "✓ Dry run passed — ready to flash MAIN (no firmware written yet)."
+        : "✓ Dry run passed (no firmware written).";
     }
     $("dry-next-message").textContent = dryResult
       ? dryRunContinuation(state.target, {
@@ -2904,6 +3129,7 @@ function initFlashUi() {
     $("fram-progress").value = 0;
     $("fram-progress-label").textContent = "Checking radio identity…";
     $("fram-status-msg").textContent = "Reading the radio on the verified port…";
+    void acquireWakeLock();
 
     try {
       const transport = new WebSerialCatTransport(port, { stopBits: 2 });
@@ -2962,6 +3188,7 @@ function initFlashUi() {
         : `Backup stopped: ${err.message || err}`;
       appendLog(`FRAM backup error: ${err.message || err}`, "err");
     } finally {
+      void releaseWakeLock();
       state.framBusy = false;
       $("fram-backup-list").classList.remove("hidden");
       renderBundleSummaryHint();
@@ -3128,6 +3355,7 @@ function initFlashUi() {
     state.lastCompletedKind = "";
     const required = requiredBoards.includes(target);
     state.lastDiagnostics = null;
+    void acquireWakeLock();
     renderFlashingPlan();
     renderUncertainWriteBanner();
     const progress = trackFlashProgress(target, setProgress);
@@ -3330,13 +3558,22 @@ function initFlashUi() {
       state.lastCompletedBoard = target;
       state.lastCompletedKind = dryRun ? "dry-run" : "flashed";
       setProgress(dryRun ? 0 : 1, dryRun
-        ? (state.heldSession ? "Dry run passed · connection held open" : "Dry run passed · no write")
+        ? (state.heldSession ? "Dry run passed · ready to flash MAIN" : "Dry run passed · no write")
         : target === "panel" ? (readback ? "PANEL checksum and readback matched" : "PANEL programmed · checksum matched") : "Complete");
       if (livePanel) appendLog(readback ? "PANEL map, checksum and all 393,216 bytes matched."
         : "PANEL checksum matched. No erase map or byte readback.", "ok");
       appendLog(dryRun
-        ? (state.heldSession ? "DRY RUN HANDSHAKE PASSED — MAIN connection held open (no firmware written)." : "DRY RUN HANDSHAKE PASSED (no firmware written).")
+        ? (state.heldSession ? "DRY RUN HANDSHAKE PASSED — MAIN ready for live flash (no firmware written)." : "DRY RUN HANDSHAKE PASSED (no firmware written).")
         : "DONE.", "ok");
+      if (!dryRun) {
+        try {
+          saveLastFlashedState(target, boardSnapshot);
+          syncBuildReportContext();
+          playCompletionChime();
+        } catch {
+          /* post-write UI helpers must never override a completed flash */
+        }
+      }
     } catch (err) {
       if (state.heldSession && target === "main" && dryRun) {
         await releaseHeldSession("recheck-failed", { silent: true });
@@ -3363,6 +3600,8 @@ function initFlashUi() {
       state.activeOp = null;
       state.busy = false;
       state.serialBusy = false;
+      void releaseWakeLock();
+      syncBuildReportContext();
       renderUncertainWriteBanner();
       renderPreparedArtifact();
       if (!$("flash-result").classList.contains("hidden")) {
@@ -3633,6 +3872,8 @@ function initFlashUi() {
       flashingPlan: state.lastPlan,
       preparationError: state.preparedError || "",
       shareUrl,
+      flashLogText: collectFlashLogText(),
+      diagnostics: state.lastDiagnostics,
     });
     const zipBytes = createZipArchive(entries);
     const tag = hasBoards ? (bi ? bi.code : "stock") : "fram";
@@ -3692,6 +3933,7 @@ function initFlashUi() {
   }
 
   $("btn-download-bundle").addEventListener("click", downloadBundleZip);
+  $("result-btn-download-bundle").addEventListener("click", downloadBundleZip);
   $("btn-download-manual-pdf").addEventListener("click", downloadOperatorManualPdf);
   $("result-btn-manual-pdf").addEventListener("click", downloadOperatorManualPdf);
 
@@ -3779,8 +4021,21 @@ function initFlashUi() {
   $("dry-focus-toggle").addEventListener("click", () => {
     if (state.activeOp || readUncertainWrite()) return;
     const toggle = $("chk-dry-run");
-    toggle.focus({ preventScroll: true });
-    $("flash-safety").scrollIntoView({ behavior: "smooth", block: "center" });
+    if (toggle.checked && !toggle.disabled) {
+      toggle.checked = false;
+      state.writeIntent = null;
+      state.failedSyncTarget = "";
+      $("sync-failure").classList.add("hidden");
+      renderFlashingPlan();
+    }
+    const danger = $("live-write-danger");
+    if (danger && !danger.classList.contains("hidden")) {
+      $("chk-confirm-erase")?.focus?.({ preventScroll: true });
+      danger.scrollIntoView({ behavior: "smooth", block: "center" });
+    } else {
+      toggle.focus({ preventScroll: true });
+      $("flash-safety").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   });
   $("btn-step1-next").addEventListener("click", () => {
     $("fram-backup-card")?.scrollIntoView?.({ behavior: "smooth", block: "start" });

@@ -104,8 +104,9 @@
     check(titles("h3")[0] === "After 2026-12-11" && titles("h4").join() === "Band Up/Down,Voltmeter", "later first / single match");
     check(updates().innerText.includes("2026-12-12 · Patches") && !updates().innerText.includes("Numbered key."), "stale notes");
     manual("0CD-000QW3");
-    await until(() => status()?.includes("No matching updates"), "empty result");
-    check(!updates().querySelector(".decoder-updates").childElementCount, "empty groups");
+    await until(() => status()?.includes("All up to date"), "up-to-date result");
+    check(Boolean(updates().querySelector(".decoder-updates .decoder-uptodate")), "celebratory up-to-date card rendered");
+    check(!updates().querySelector(".decoder-updates .decoder-period"), "no changelog sections when up to date");
 
     await fixture(async () => index(general, { ...general, date: "2026-12-11", summary: "Another general note." }), "0CB-000003");
     await until(() => updates().querySelector("summary"), "general only");
@@ -204,6 +205,18 @@
     win().scrollTo({ top: 0, behavior: "instant" });
     win().location.hash = "#backup";
     await until(() => win().scrollY > 0 && visible("fram-backup-card"), "#backup");
+    // Auto-populate My Firmware from localStorage when opened without a query string (patched code & stock restore)
+    localStorage.setItem("ft891-last-flashed", JSON.stringify({ code: "0CC-000QW3", date: "2026-12-12" }));
+    try {
+      await open("./decoder.html");
+      await until(() => visible("decode-result") && $("decode-input").value === "0CC-000QW3", "last-flashed auto-populate");
+      check($("decode-status").textContent.includes("last flash"), "last-flashed status note");
+      localStorage.setItem("ft891-last-flashed", JSON.stringify({ versions: { main: "01-10" }, date: "2026-12-15" }));
+      await open("./decoder.html");
+      await until(() => visible("decode-result") && $("decode-input").value === "V01-10", "last-flashed stock auto-populate");
+    } finally {
+      localStorage.removeItem("ft891-last-flashed");
+    }
     return "Decoder browser checks passed";
   } finally { frame.remove(); }
 })();

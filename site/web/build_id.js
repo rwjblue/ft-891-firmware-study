@@ -784,6 +784,8 @@ export function buildFirmwareBundleFiles({
   flashingPlan = null,
   preparationError = "",
   shareUrl = "",
+  flashLogText = "",
+  diagnostics = null,
 }) {
   const files = [];
   const boardsSummary = {};
@@ -849,6 +851,20 @@ export function buildFirmwareBundleFiles({
         data: JSON.stringify(cp.doc, null, 2) + "\n",
       });
     }
+  }
+
+  const trimmedLog = typeof flashLogText === "string" ? flashLogText.trim() : "";
+  if (trimmedLog) {
+    files.push({
+      name: "logs/FLASH_LOG.txt",
+      data: trimmedLog + "\n",
+    });
+  }
+  if (diagnostics && typeof diagnostics === "object") {
+    files.push({
+      name: "logs/MCU_DIAGNOSTICS.json",
+      data: JSON.stringify(diagnostics, null, 2) + "\n",
+    });
   }
 
   const detectedRadioSummary = formatRadioSnapshot(radioVersions);

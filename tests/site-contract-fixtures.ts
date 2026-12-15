@@ -63,7 +63,7 @@ export const driftCases: Changes = [
   ["simulator.html", "./index.html#ecosystem", "./index.html#missing", /bad anchor/],
   ["simulator.html", 'poster="./demo-walkthrough-poster.jpg"', 'poster="./missing.jpg"', /bad local target/],
   ["index.html", "./flash.html#backup", "./flash.html#unknown", /bad anchor/],
-  ["index.html", 'https://github.com/rwjblue"', '#ecosystem"', /N1RWJ nav badge/],
+  ["index.html", 'https://n1rwj.com"', '#ecosystem"', /N1RWJ nav badge/],
   ["index.html", "<strong>Robert Jackson</strong>", "<strong>Other</strong>", /Overview byline/],
   ["flash.html", "Built on <a", "Powered by <a", /Flash engine credit/],
   ["mods.html", 'href="https://github.com/rwjblue/ft-891-firmware-study"', 'href="./"', /footer credit order/],

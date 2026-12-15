@@ -35,6 +35,7 @@ import {
   EXPLORER_CATALOG,
   FEATURE_BY_ID,
   FEATURE_CATALOG,
+  FEATURE_TASK_ORDER,
   FLASH_891_REF,
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
@@ -47,6 +48,7 @@ import {
   catalogSelectionQuery,
   fetchCatalogPatchEntry,
   groupCatalogByCategory,
+  resolveFeatureId,
   resolveSelectionFromQuery,
   searchFeatures,
   togglePatchSelection,
@@ -101,9 +103,11 @@ import {
   spliceBuildVersionSlots,
 } from "./build_id.js";
 import {
+  buildLastFlashedRecord,
   buildSafeFlashUi,
   flashProgress,
   flashResult,
+  formatEta,
   trackFlashProgress,
   verifiedCatPort,
   matchesWriteIntent,
@@ -3346,18 +3350,71 @@ function testModsRecommendation() {
   assert.deepEqual(DISTRIBUTION_PRESETS[0].patchIds, expected);
 
   // Operator-facing feature discovery solves task-oriented search (e.g., USB/LSB sideband switching)
-  assert.ok(FEATURE_CATALOG.length >= 15);
+  // and keeps Recommended groups balanced (no lonely 1-card sections).
+  assert.ok(FEATURE_CATALOG.length >= 14);
+  for (const group of FEATURE_TASK_ORDER) {
+    const recInGroup = FEATURE_CATALOG.filter((f) => f.tier === "recommended" && f.taskGroup === group);
+    assert.ok(recInGroup.length >= 2, `expected >= 2 recommended features in group ${group}, got ${recInGroup.length}`);
+  }
   const sidebandHits = searchFeatures("USB LSB");
-  assert.ok(sidebandHits.some((f) => f.id === "quick-sideband" && f.modId === "menu-favorites"));
+  assert.ok(sidebandHits.some((f) => f.id === "programmable-shortcuts" && f.modId === "menu-favorites"));
+  assert.ok(searchFeatures("keyer straight key").some((f) => f.id === "programmable-shortcuts"));
   assert.ok(searchFeatures("ft8 waterfall").some((f) => f.id === "data-wide-default"));
   assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep-preview" && f.tier === "lab"));
+  const extras = searchFeatures("", { taskGroup: "extras" });
+  assert.ok(extras.length >= 4 && extras.every((f) => f.tier === "optional" || f.tier === "lab"));
   for (const feat of FEATURE_CATALOG) {
     assert.ok(FEATURE_BY_ID[feat.id] === feat);
     assert.ok(EXPLORER_CATALOG.some((m) => m.id === feat.modId), `unknown modId for feature ${feat.id}`);
   }
+  assert.equal(resolveFeatureId("quick-sideband"), "programmable-shortcuts");
+  assert.equal(resolveFeatureId("programmable-shortcuts"), "programmable-shortcuts");
   const qFeature = parseModsPageQuery("?feature=quick-sideband");
-  assert.equal(qFeature.featureId, "quick-sideband");
+  assert.equal(qFeature.featureId, "programmable-shortcuts");
   assert.equal(qFeature.view, "features");
+
+  // Live flash ETA formatting and simulated clock tracking
+  assert.equal(formatEta(0), "");
+  assert.equal(formatEta(42), "~42s left");
+  assert.equal(formatEta(95), "~1m 35s left");
+  assert.equal(formatEta(120), "~2m left");
+  let fakeClock = 1000;
+  let lastProgress = null;
+  const etaTracker = trackFlashProgress("main", (value, label) => { lastProgress = { value, label }; }, { now: () => fakeClock });
+  etaTracker.sent([0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]); // write start at t=1s
+  fakeClock = 21000; // +20s elapsed
+  etaTracker.progress(0.25); // 25% in 20s => ~60s left
+  assert.match(lastProgress.label, /Writing MAIN · 25% · 96 \/ 384 KiB · ~1m left/);
+
+  // Last-flashed My Firmware record handles stock restores separately and only records MAIN writes
+  assert.equal(buildLastFlashedRecord({ target: "panel", modified: true, buildInfo: { code: "0CF-000QW3" } }), null);
+  assert.equal(buildLastFlashedRecord({ target: "dsp", modified: false }), null);
+  const stockLast = buildLastFlashedRecord({ target: "main", modified: false, buildDate: "2026-12-15", boards: ["main"] });
+  assert.deepEqual(stockLast.versions, { main: "01-10" });
+  assert.equal(stockLast.href, "./decoder.html?main=01-10");
+  const patchedLast = buildLastFlashedRecord({
+    target: "main",
+    modified: true,
+    embeddedBuildCode: "0CF-000QW3",
+    buildDate: "2026-12-15",
+    boards: ["main"],
+  });
+  assert.equal(patchedLast.code, "0CF-000QW3");
+  assert.equal(patchedLast.href, "./decoder.html?code=0CF-000QW3");
+
+  // Complete archive ZIP includes flash logs and MCU diagnostics when provided
+  const archiveWithLogs = buildFirmwareBundleFiles({
+    code: "0CC-000QW3",
+    date: "2026-12-15",
+    modIds: ["voltmeter"],
+    boards: { main: { bytes: new Uint8Array([1, 2, 3, 4]), sha256: "a".repeat(64), modified: true, appliedPatches: ["voltmeter"] } },
+    flashLogText: "12:00:00  DONE.\n",
+    diagnostics: { target: "main", outcome: "ok", blockAcks: 384 },
+  });
+  assert.ok(archiveWithLogs.entries.some((e) => e.name === "logs/FLASH_LOG.txt"));
+  assert.ok(archiveWithLogs.entries.some((e) => e.name === "logs/MCU_DIAGNOSTICS.json"));
+  assert.ok(archiveWithLogs.manifest.bundleFiles.includes("logs/FLASH_LOG.txt"));
+  assert.ok(archiveWithLogs.manifest.bundleFiles.includes("logs/MCU_DIAGNOSTICS.json"));
 
   // Simulator-only SWR Sweep preview stays excluded from radio flash & build codes
   const withPreview = [...expected, "swr-sweep"];
@@ -3512,10 +3569,10 @@ function testModsPackBuilderAndPreviews() {
   // buildModsUrl round-trips cleanly across features, customize, manual, PDF, and code links
   assert.equal(
     buildModsUrl("https://ft891.n1rwj.com/mods.html", {
-      featureId: "quick-sideband",
+      featureId: "programmable-shortcuts",
       view: "features",
     }),
-    "https://ft891.n1rwj.com/mods.html?feature=quick-sideband"
+    "https://ft891.n1rwj.com/mods.html?feature=programmable-shortcuts"
   );
   const customFeaturesHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
     selectedIds: ["voltmeter", "dual-tx-meter"],

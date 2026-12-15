@@ -165,11 +165,12 @@ function checkGuide(page: string, body: SiteElement) {
 function checkAttribution(page: string, doc: SiteElement, nav: SiteElement, footer: SiteElement,
   meta: Map<string | undefined, string | undefined>) {
   const owner = "https://github.com/rwjblue";
+  const authorSite = "https://n1rwj.com";
   const upstream = "https://github.com/fventuri";
   const badge = elements(nav, "a").find(el => el.attrs.class === "collab-badge");
   const badges = elements(doc).filter(el => words(el.attrs.class).includes("collab-badge"));
   assert(badge && badges.length === 1 && badges[0] === badge && text(badge) === "N1RWJ"
-    && badge.attrs.href === owner && badge.attrs.title === "Built by Robert Jackson (N1RWJ)"
+    && badge.attrs.href === authorSite && badge.attrs.title === "Built by Robert Jackson (N1RWJ)"
     && badge.attrs.target === "_blank" && words(badge.attrs.rel).includes("noopener"), "single N1RWJ nav badge");
   const credits = [
     owner + "/ft-891-firmware-study", owner + "/ft-891-patches", upstream + "/891flash",
@@ -180,7 +181,7 @@ function checkAttribution(page: string, doc: SiteElement, nav: SiteElement, foot
   if (page === "index.html") {
     const byline = elements(doc, "p").find(el => el.attrs.class === "hero-byline");
     assert(byline && text(byline) === "By Robert Jackson N1RWJ"
-      && byline.children.find(el => el.tag === "a")?.attrs.href === owner, "Overview byline");
+      && byline.children.find(el => el.tag === "a")?.attrs.href === authorSite, "Overview byline");
   }
   if (page === "flash.html") {
     const tag = elements(doc, "span").find(el => el.attrs.class === "section-tag");
@@ -299,7 +300,7 @@ function checkScripts(
   const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
   const href = styles.at(-1)?.attrs.href;
   const query: Record<string, string> = {
-    "mods.html": "?ui=277", "flash.html": "?ui=277", "decoder.html": "?ui=277", "simulator.html": "?ui=277",
+    "mods.html": "?ui=278", "flash.html": "?ui=278", "decoder.html": "?ui=278", "simulator.html": "?ui=278",
   };
   assert(href === "./style.css" + (query[page] ?? "")
     && head.children.indexOf(theme) < head.children.indexOf(styles[0]), "expected theme before CSS and exact stylesheet URL");

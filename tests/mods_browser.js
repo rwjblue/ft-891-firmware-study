@@ -44,7 +44,7 @@
     await load("./mods.html", "#features-grid .feature-card");
     check($("#mods-main").classList.contains("is-features-view"), "features view default on first visit");
     check(!frame.contentWindow.location.search, "clean URL on first visit");
-    check(Boolean($("#feature-quick-sideband")), "Quick USB/LSB capability card visible");
+    check(Boolean($("#feature-programmable-shortcuts")), "Programmable quick shortcuts card visible");
     check(!$("#mod-key-bus"), "internal key-bus plumbing hidden from user cards");
 
     // Search discovers USB/LSB switching directly (Jacco's discoverability case)
@@ -52,12 +52,12 @@
     search.value = "USB LSB";
     search.dispatchEvent(new Event("input", { bubbles: true }));
     const hits = [...frame.contentDocument.querySelectorAll("#features-grid .feature-card")];
-    check(hits.length >= 1 && hits.some(c => c.id === "feature-quick-sideband"), "USB/LSB search finds quick-sideband");
+    check(hits.length >= 1 && hits.some(c => c.id === "feature-programmable-shortcuts"), "USB/LSB search finds programmable-shortcuts");
     search.value = "";
     search.dispatchEvent(new Event("input", { bubbles: true }));
 
-    // Direct ?feature= share link highlights that capability
-    await load("./mods.html?feature=quick-sideband", "#feature-quick-sideband.is-highlighted");
+    // Legacy ?feature=quick-sideband share link resolves and highlights programmable-shortcuts
+    await load("./mods.html?feature=quick-sideband", "#feature-programmable-shortcuts.is-highlighted");
     check($("#mods-main").classList.contains("is-features-view"), "feature link opens features view");
 
     // 2. Customize view with preferences & Reset to Recommended
@@ -89,7 +89,7 @@
       if (id === "swr-sweep") {
         const plot = $("#modal-mod-preview img");
         await plot.decode();
-        check(badges.includes("Simulator only") && $("#modal-mod-preview svg") &&
+        check(badges.includes("Coming soon") && $("#modal-mod-preview svg") &&
           plot.getAttribute("src") === "./swr-sweep.svg", "SWR comparison");
         check($("#modal-mod-guide").textContent.includes("until SWEEP is highlighted") &&
           $("#modal-mod-guide").textContent.includes("Turning early cancels") &&

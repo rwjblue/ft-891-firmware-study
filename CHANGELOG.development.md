@@ -2,6 +2,43 @@
 
 Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#changelog).
 
+## 2026-12-15
+
+### Added
+
+- Verify the DSP 02-05 AM/FM AF manual notch caller and prepared 48-sample runs, including bypass, both banks' histories and the hold-to-blend transition.
+- Require restricted TypeScript checks alongside Python for DSP 02-05 CW ramps, TX processor and TX EQ reports; bind each check to the exact decoded .cinit table and reject synthetic fixtures as stock evidence.
+- Use the restricted TypeScript checker instead of Python for stock DSP DVS erase reports. Add standalone TypeScript checks for TX processor, TX EQ, and CW ramps with synthetic tables.
+- Check the stock DSP 02-05 IF manual notch bypass, linked filters and crossfade on prepared banks, without running coefficient generation or the RX interrupt handler.
+- Require restricted TypeScript checks alongside Python for DSP meter polls, audio DMA, INT5 input and output, TX/RX switching, and modulator reset and dispatch reports.
+- Check the stock DSP 02-05 automatic notch adaptation reset, including both banks’ weight and history clears, scale words and preserved state. This does not exercise sample filtering.
+- Check the stock DSP 02-05 automatic notch sample filter with disjoint buffers, including its weight updates, history, and gain-scaled residuals.
+- Check how the stock DSP 02-05 automatic notch runner updates state, stages samples and selects output, with linked prefilter calls and prepared adaptive-filter returns.
+- Check the stock DSP automatic notch command comparison and selective state resets without running adaptation or sample filtering.
+- Check stock DSP RX Contour gain selection and coefficient stores with linked divisions and a supplied cosine return.
+- Check the stock DSP 02-05 Digital Noise Reduction initializer, including partial buffer clears, untouched state, ordered store widths and return.
+- Check DSP 02-05's DNR spectral helper against stock execution for sliding history, rounded dot products, and separate estimate and residual clamps.
+- Check how stock DSP 02-05 caches the DNR command and caps its separate level index before the first biquad.
+- Check the stock DSP RX IF dispatcher's mode-change decisions and switch targets without running the selected filter arms.
+- Check stock DSP 02-05 scope gain command transitions and output arithmetic with supplied section samples and log results, without running INT5 or the scope filter sections.
+- Check the DSP core result, UART commands and interrupts in both Python and restricted TypeScript. Use TypeScript alone for DVS recording, playback and TX hook reports.
+- Use restricted TypeScript alone for stock DSP Timer2 and DVS commands, and alongside Python for TX passband setup and dispatch. Add a synthetic RX SSB check and report SHA-256 fingerprints of its four verified stock tables after RX checks pass.
+- Exercise the stock SWR calculation in RadioSim. Weak forward input, overflow in the simulated correction and zero reflection can all produce the same meter reading.
+
+### Changed
+
+- Validate the stock DSP CS4270 startup report in TypeScript without changing the probe arguments. Retire the duplicate Python model after stock validation, preserving the three synthetic records and all nine rejection cases.
+- Validate the stock DSP ePWM1 compare, output and time-base reports in TypeScript without changing the probe arguments. Retire the duplicate Python model after stock validation, preserving all 37 rejection cases.
+- Validate the stock DSP McASP0 reset, INT8 and stream startup reports in TypeScript without changing the probe arguments. Retire the duplicate Python models after stock validation, preserving all 22 rejection cases.
+- Validate the stock DSP memory-helper report in TypeScript and retire the Python model after matching its synthetic schedule and failure controls.
+- Validate the stock DSP rounding and truncation report in TypeScript and retire its duplicate Python report checker while keeping the shared rounding helper and its vector tests.
+- Require restricted TypeScript validation of all 284 DSP RX AGC, Contour, reset and demodulator setup records alongside the existing Python checks, using one bounded read per report.
+- Validate all 52 stock DSP RX SSB windows in eight bounded TypeScript frames, with independent coefficient fingerprints and the unchanged Python regression check.
+- Validate both stock DSP startup reports in TypeScript and retire the duplicate Python models after preserving their synthetic records and rejection tests.
+- Validate all 62 DSP TX FM subtone blocks in restricted TypeScript and retire the duplicate Python predictor while keeping the independent coefficient and image lookup checks.
+- Validate the standalone stock DSP TX FM report in TypeScript and retire its Python model after preserving all eight synthetic records and 18 rejection cases. The table-backed pre-emphasis and CTCSS check stays separate.
+- Validate all ten stock DSP TX SSB blocks in TypeScript and retire the duplicate Python predictor while keeping the independent comparison with decoded coefficients.
+
 ## 2026-12-14
 
 ### Added
@@ -21,6 +58,8 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 - Check how three runtime helpers split, round and truncate finite floats around signed zero and half ties.
 - Correct the DSP cosine and tangent labels. Check range reduction, multi-turn folds and zero crossings against stock execution.
 - Trace the Contour, High-Cut and Low-Cut filters. Bypassing the output can still update filter history.
+- Direct stock DSP 02-05 tests show how AM/FM RX IF application alternates work buffers and carries per-section history across supplied sample blocks, with a raw copy when no sections are supplied.
+- Stock DSP execution shows that RX IF sample application always runs two fixed filter passes, refreshes a changed shift, and runs the active cascade in between only when ready.
 - The DSP study shows how two RX IF filter banks share sample buffers between three cosine mixes and carry history into the next block. [#479](https://github.com/rwjblue/ft-891-firmware-study/pull/479)
 - Check RX IF width selection across modes, including when the two filter banks rebuild coefficients or switch between 24 and 12 sections.
 - Follow AM transmit filtering and CW carrier phase across 32-sample blocks.
@@ -30,6 +69,9 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 
 - The Version Decoder now reads only operator TOML notes. The nightly workflow merges the two generated Markdown logs after CI passes.
 - Validate stock DSP noise blanker sample reports in TypeScript and retire the duplicate Python model after verifying parity.
+- Validate the stock DSP TX NCO report in TypeScript and retire the duplicate Python report checker while keeping the existing probe outputs and shared Python oscillator helpers.
+- Validate stock DSP RX frame handoff reports in TypeScript and retire the duplicate standalone Python checker while keeping its shared frame helpers.
+- Validate the existing DSP TX compression report in TypeScript and retire the duplicate Python checker while keeping the probe arguments and shared division helpers.
 
 ## 2026-12-13
 

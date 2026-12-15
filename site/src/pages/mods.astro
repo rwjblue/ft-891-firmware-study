@@ -1,5 +1,4 @@
 ---
-import FeedbackLinks from "../components/FeedbackLinks.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 
@@ -11,7 +10,7 @@ const page = {
   socialTitle: `${title} — FT-891 Open Firmware`,
   socialDescription: "Explore FT-891 Open Firmware capabilities by operating task, generate a personalized Operator’s Manual, and customize your build.",
   bodyClass: "mods-page",
-  stylesheet: "./style.css?ui=277",
+  stylesheet: "./style.css?ui=278",
 } as const;
 const canonical = new URL("/mods.html", Astro.site);
 const image = new URL("/og-mods.png", Astro.site);
@@ -101,26 +100,15 @@ const alt = "FT-891 Open Firmware — capabilities, operator’s manual, and cus
           </label>
           <div id="feature-task-filters" class="filter-bar" role="tablist" aria-label="Filter features by operating task">
             <button type="button" class="filter-pill active" role="tab" id="task-filter-all" aria-controls="features-grid" aria-selected="true" tabindex="0" data-task="all">All Capabilities</button>
-            <button type="button" class="filter-pill" role="tab" id="task-filter-ssb" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Voice & SSB">Voice &amp; SSB</button>
-            <button type="button" class="filter-pill" role="tab" id="task-filter-cw" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="CW">CW</button>
-            <button type="button" class="filter-pill" role="tab" id="task-filter-digital" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Digital & FT8">Digital &amp; FT8</button>
-            <button type="button" class="filter-pill" role="tab" id="task-filter-meter" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Display & Metering">Display &amp; Metering</button>
-            <button type="button" class="filter-pill" role="tab" id="task-filter-tune" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Tuning & Filters">Tuning &amp; Filters</button>
             <button type="button" class="filter-pill" role="tab" id="task-filter-shortcuts" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Shortcuts & Profiles">Shortcuts &amp; Profiles</button>
-            <button type="button" class="filter-pill" role="tab" id="task-filter-antenna" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Antenna & Tuning">Antenna &amp; Tuning</button>
+            <button type="button" class="filter-pill" role="tab" id="task-filter-meter" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Display & Metering">Display &amp; Metering</button>
+            <button type="button" class="filter-pill" role="tab" id="task-filter-tune" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="Tuning, Filters & Digital">Tuning, Filters &amp; Digital</button>
+            <button type="button" class="filter-pill" role="tab" id="task-filter-extras" aria-controls="features-grid" aria-selected="false" tabindex="-1" data-task="extras">Optional &amp; Coming Soon</button>
           </div>
         </div>
         <div id="feature-share-status" class="mods-selection-note small hidden" role="status" aria-live="polite"></div>
 
         <div id="features-grid" class="features-sections" role="tabpanel" aria-labelledby="task-filter-all" tabindex="0"></div>
-
-        <div class="feedback-strip">
-          <div class="feedback-strip-copy">
-            <strong>Missing something on your FT-891?</strong>
-            <span class="small muted">Tell me what slows you down on stock firmware and how you wish it behaved.</span>
-          </div>
-          <FeedbackLinks topic="mod-idea" variant="strip" />
-        </div>
       </div>
     </section>
 
@@ -164,7 +152,7 @@ const alt = "FT-891 Open Firmware — capabilities, operator’s manual, and cus
               </label>
               <label class="customize-addon-toggle">
                 <input type="checkbox" id="pref-addon-sweep" />
-                <span><strong>SWR Sweep</strong> <span class="small muted">Simulator-only preview (not flashed to radio)</span></span>
+                <span><strong>SWR Sweep</strong> <span class="small muted">Coming soon to radios · preview in simulator today</span></span>
               </label>
             </div>
           </div>
