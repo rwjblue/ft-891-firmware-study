@@ -118,10 +118,10 @@ test("AM and FM clear different state on refresh and always pass the output thro
   }
 });
 
-test("checkDispatch accepts bounded views and rejects changed calls, dirty state and saved registers", () => {
+test("checkDispatch counts all trials in a bounded view and rejects changed calls, dirty state and saved registers", () => {
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkDispatch(padded.subarray(1, -1));
+  assert.deepEqual(checkDispatch(padded.subarray(1, -1)), { records: 1568 });
   const call = report.indexOf(Buffer.of(0xe0, 0x23, 0x81, 0x11, 0));
   assert.equal(call, 66);
   for (const offset of [call, call + 4, call + 5, call + 17, call + 21, call + 30]) {
@@ -139,11 +139,15 @@ test("checkDispatch accepts bounded views and rejects changed calls, dirty state
   assert.throws(() => checkDispatch(bad), /unexpected TX dispatch.*\(1515870810, 65535, 65535, 32768\)/);
 });
 
-test("checkDispatch rejects reordered accesses and trials, truncation and extra data", () => {
+test("checkDispatch rejects reordered accesses and trials, a missing seed, truncation and extra data", () => {
   const swapped = Buffer.concat([report.subarray(9, 22), report.subarray(0, 9), report.subarray(22)]);
   assert.throws(() => checkDispatch(swapped), /unexpected TX dispatch.*\(0, 0, 0, 0\)/);
   const reordered = records.with(1, records[2]).with(2, records[1]);
   assert.throws(() => checkDispatch(Buffer.concat(reordered)), /unexpected TX dispatch.*\(0, 0, 0, 1\)/);
+  const oneSeed = Buffer.concat(records.slice(0, records.length / 2));
+  assert.throws(() => checkDispatch(oneSeed), {
+    message: "unexpected TX dispatch at seed, previous, mode, dirty = (1515870810, 0, 0, 0)",
+  });
   assert.throws(() => checkDispatch(report.subarray(0, -1)), /unexpected TX dispatch.*\(1515870810, 65535, 65535, 32768\)/);
   assert.throws(() => checkDispatch(Buffer.concat([report, Buffer.of(0)])), /extra TX dispatch accesses/);
 });

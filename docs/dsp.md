@@ -358,7 +358,9 @@ write-only registers. The scheduler cannot return while the pipelined copy
 is draining, so the probe moves its return five idle cycles later in the
 disposable import. It stops INT5 before `dsp_tx_rx_switch_check`, allowing
 two idle cycles for the last store. No audio processing, vector dispatch,
-interrupt return or cycle timing is inferred.
+interrupt return or cycle timing is inferred. The `io` shard requires both
+Python and [restricted TypeScript](../tools/dsp/dma.ts) to check the same
+64,310-byte `dma` report: one setup and 363 INT5 prefixes per seed.
 
 ### Executing McASP0 stream startup
 
@@ -711,7 +713,9 @@ The packet compiler rejects a possible change between repeated source
 reads inside `c6xabi_log10f` (`0x11815500`). The probe checks the actual
 argument and supplies `StrictMath.log10` rounded to single precision. It
 does **not** execute the stock logarithm or establish its rounding, audio
-input levels or hardware calibration.
+input levels or hardware calibration. The `core` shard checks the same
+24,682-byte `meters` report in Python and [restricted TypeScript](../tools/dsp/meters.ts),
+requiring all 602 polls.
 
 ### Executing the UART0 interrupt handler
 
@@ -2015,6 +2019,8 @@ GP0[9] high throughout, two TX blocks each leave 448 samples muted.
 The first 14 RX blocks consume the remainder and the 15th reads samples.
 This isolates the TX reload from the independent key-level reload below.
 The two schedules share RAM, not a continuous ISR or physical GPIO timing.
+The `io` shard checks all 252 records of the 54,922-byte `switches` report
+in Python and [restricted TypeScript](../tools/dsp/audio-switch.ts).
 
 ### Executing baseband reset and TX oscillator setup
 
@@ -2062,7 +2068,9 @@ Dividing by 96000 instead of multiplying by the rounded reciprocal changes
 the result at an input of 23300. The constants do not establish a physical
 sample rate. The probe allows two idle advances to retire pending stores
 on isolated leaf returns. The [CW sample loop](#executing-the-cw-carrier-loop)
-runs separately.
+runs separately. The `io` shard checks the same 17,506-byte `mod-resets`
+report in Python and [restricted TypeScript](../tools/dsp/mod-reset.ts),
+requiring all 184 records.
 
 ### Executing the shared NCO steps and fast trigonometry
 
@@ -2159,7 +2167,9 @@ in their caller, with shift 0 for the zero seed and 70 for the other.
 Each seed covers all 14 × 14 previous/current pairs and dirty words 0,
 1, 2 and `0x8000`. The four additional codes 10, `0x105`, `0x8000` and
 `0xffff` all take the SSB route with A4 = 0 at initialization. These
-are controls, not additional operating modes.
+are controls, not additional operating modes. The `io` shard requires
+Python and [restricted TypeScript](../tools/dsp/mod-dispatch.ts) to check
+all 1,568 records in the same 347,252-byte `mod-dispatch` report.
 
 **Do not equate the FM target with a front-panel FM selection.** In the
 [paired MAIN/PANEL PTT trials](main-dsp-protocol.md#tx-passband-command-0x55),
@@ -3165,7 +3175,9 @@ of all memory accesses. Alongside the 18-block sequence it checks both
 banks, all 12 block indices, and mute counts 0, 1, 31, 32, 33 and 65535:
 **162 blocks per register seed**. These are non-overlapping buffers with
 synthetic input words. No physical key input, real DMA, automatic bank
-switching or end-to-end CW waveform is implied.
+switching or end-to-end CW waveform is implied. The `io` shard reads the
+216,772-byte `blocks` report once and checks all 324 records in Python
+and [restricted TypeScript](../tools/dsp/audio-input.ts).
 
 ### Executing the INT5 TX input and fade
 
@@ -3213,6 +3225,15 @@ baseband and modulation return immediately in the disposable import. The
 probe stops before the CW envelope call at `0x118042e0`. Neither closing
 branch nor the RX decoder lookahead through `0x11803fd3` runs. This does
 not identify the physical input, measure timing or produce an RF waveform.
+
+The `tx` shard reads the raw 181,160-byte `tx-input` report once. Python
+still decodes the curve independently from the verified image. For
+[restricted TypeScript](../tools/dsp/tx-input.ts), the runner prefixes the
+396 little-endian bytes from `.cinit` destination `0x11831aa0` in memory.
+TypeScript reuses the [CW ramp fingerprint](#executing-the-cw-envelope)
+and the [catalog](../data/dsp-reports.toml) requires all 108 blocks to be
+checked with that curve. The [synthetic linear ramp](../tests/dsp/tx-input.test.ts)
+cannot satisfy the stock counts.
 
 ### Executing INT5 output and the frame handoff
 
@@ -3801,7 +3822,10 @@ sources and pending words. Restoring TX does not replay the messages.
 The [model](../tools/dsp_output_model.py) checks both sequences for two
 register seeds: 102 blocks plus two counter controls each, **416 output
 blocks** total. It compares ordered memory accesses, notification state
-and UART port writes with transmitter readiness supplied.
+and UART port writes with transmitter readiness supplied. The `tx` shard
+reads the 622,636-byte `audio-out` report once for Python and [restricted
+TypeScript](../tools/dsp/audio-output.ts). It requires 432 records: the
+416 output blocks plus 16 task snapshots.
 
 The probe supplies the staging cursor from the current base and index
 each block. It stops before register restore at `0x11804580`, allowing

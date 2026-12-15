@@ -1,10 +1,22 @@
 // DSP 02-05 synthetic INT5 second-slot unpack, pre-modulation fade and TX dispatch.
 import { inputBlock } from "./audio-input.ts";
+import { bindCinitReport } from "./cinit-report.ts";
+import { CW_CURVE_STOCK_SHA256 } from "./cw-wave.ts";
 import { bits, words } from "./words.ts";
 
 const INPUT = 0x11825ea0, FIRST = 0x11825f20, SECOND = 0x11825fa0, OUTPUT = 0x11826020;
 const SYNC = 0x11825c88, CURVE = 0x11831aa0, STORE = 0x80000000;
 const SCALE = Math.fround(1.19203719e-7), LIMIT = Math.fround(0.99);
+const CURVE_ENTRIES = 99;
+const REPORT_SPEC = {
+  name: "INT5 TX input",
+  tableBytes: 4 * CURVE_ENTRIES,
+  // Both curves first reach unity at index 96, so the same fade iterations are recorded.
+  reportBytes: 181160,
+  stockSha256: CW_CURVE_STOCK_SHA256,
+  // Public linear ramp from tests/test_dsp_tx_input.py.
+  syntheticTable: words(...Array.from({ length: CURVE_ENTRIES }, (_, i) => bits(Math.min(1, i / 96)))),
+};
 
 type FadeState = { gain: number; index: number };
 
@@ -107,8 +119,8 @@ export function* txInputs(table: ArrayLike<number>): Generator<Buffer> {
   }
 }
 
-export function checkTxInputs(bytes: Uint8Array, table: ArrayLike<number>): void {
-  let offset = 0;
+function validateTxInputs(bytes: Uint8Array, table: ArrayLike<number>): number {
+  let offset = 0, blocks = 0;
   for (const seed of [0, 0x5a5a5a5a]) {
     let block = 0;
     for (const expected of txInputs(table)) {
@@ -119,6 +131,20 @@ export function checkTxInputs(bytes: Uint8Array, table: ArrayLike<number>): void
       offset = end;
       block++;
     }
+    blocks += block;
   }
   if (offset !== bytes.length) throw new Error("extra INT5 TX input data");
+  return blocks;
+}
+
+export function checkTxInputs(bytes: Uint8Array, table: ArrayLike<number>): void {
+  validateTxInputs(bytes, table);
+}
+
+export function checkTxInputsReport(bytes: Uint8Array): { syntheticBlocks: number; stockBlocks: number } {
+  const { table, report, synthetic } = bindCinitReport(bytes, REPORT_SPEC);
+  const curve = new DataView(table.buffer, table.byteOffset, table.byteLength);
+  const gains = Array.from({ length: CURVE_ENTRIES }, (_, i) => curve.getFloat32(4 * i, true));
+  const blocks = validateTxInputs(report, gains);
+  return synthetic ? { syntheticBlocks: blocks, stockBlocks: 0 } : { syntheticBlocks: 0, stockBlocks: blocks };
 }

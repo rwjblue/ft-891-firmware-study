@@ -5,9 +5,9 @@
 # Use route = "check" for a new report and register the same name in
 # tools/dsp/registry.ts. Pin the exact framed byte length and checker counts
 # here; count keys must be in the order returned by the checker. For ramps,
-# tx-processor and tx-eq, the runner prefixes the independently decoded table
-# to the raw report file in memory. For commands, it prefixes the write-enable
-# mask from result. All other rows specify the file length.
+# tx-processor, tx-eq and tx-input, the runner prefixes the independently
+# decoded table to the raw report file in memory. For commands, it prefixes
+# the write-enable mask from result. All other rows specify the file length.
 # The legacy gain-math output is only shadowed with --check-ts-shadow.
 
 [gain-math]
@@ -299,3 +299,52 @@ route = "check"
 # 1,794 DVS command, query, service and repeat records per seed, for two seeds.
 bytes = 1009410
 counts = { records = 3588 }
+
+[meters]
+group = "core"
+route = "check"
+bytes = 24682
+counts = { records = 602 }
+
+[blocks]
+group = "io"
+route = "check"
+bytes = 216772
+counts = { records = 324 }
+
+[switches]
+group = "io"
+route = "check"
+bytes = 54922
+counts = { records = 252 }
+
+[mod-resets]
+group = "io"
+route = "check"
+bytes = 17506
+counts = { records = 184 }
+
+[mod-dispatch]
+group = "io"
+route = "check"
+bytes = 347252
+counts = { records = 1568 }
+
+[dma]
+group = "io"
+route = "check"
+bytes = 64310
+counts = { records = 728 }
+
+[audio-out]
+group = "tx"
+route = "check"
+bytes = 622636
+counts = { records = 432 }
+
+[tx-input]
+group = "tx"
+route = "check"
+# The 396-byte CW curve from .cinit, then the unchanged 181,160-byte file.
+bytes = 181556
+counts = { syntheticBlocks = 0, stockBlocks = 108 }

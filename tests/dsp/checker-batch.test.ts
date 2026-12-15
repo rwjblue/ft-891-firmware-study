@@ -80,7 +80,7 @@ for (const report of reports) {
 }
 
 test("the restricted checker rejects truncated table-prefixed reports", async () => {
-  for (const source of ["ramps", "tx-processor", "tx-eq"]) {
+  for (const source of ["ramps", "tx-processor", "tx-eq", "tx-input"]) {
     const report = fixture(source);
     const truncated = { ...report, data: report.data.subarray(0, -1) };
     assert.deepEqual(await runChecker(batch(truncated), { keepOpen: true }), rejected, source);
@@ -94,13 +94,14 @@ test("the DSP checker returns only selected reports in request order", async () 
 
 const core = ["istp-vectors", "memory-helpers", "rts-rounding", "uart-startup", "startup-interrupts", "ramps",
   "result", "commands", "interrupts"].map(fixture);
-const folds = fixture("rts-cosine-folds"), timers = fixture("timers");
+const folds = fixture("rts-cosine-folds"), timers = fixture("timers"), meters = fixture("meters");
 const tx = ["epwm", "epwm-output", "epwm-timebase", "tx-cw", "tx-am", "tx-compression", "nco-math", "tx-fm", "tx-ssb"].map(fixture);
 const subtone = fixture("tx-fm-subtone"), voice = fixture("voice");
 const dvs = ["erases", "tx-processor", "tx-eq", "recordings", "playback", "tx-voice"].map(fixture);
+const txAudio = [fixture("audio-out"), fixture("tx-input")];
 
 test("the restricted checker dispatches the complete core selection", async () => {
-  const selected = [...core, folds, timers];
+  const selected = [...core, folds, timers, meters];
   assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
 });
 
@@ -112,8 +113,10 @@ test("the restricted checker accepts the split TX selection with or without gain
     assert.deepEqual(await runChecker(batch(...first)), accepted(first));
     assert.deepEqual(await runChecker(batch(...second)), accepted(second));
     assert.deepEqual(await runChecker(batch(voice)), accepted([voice]));
-    assert.deepEqual(await runChecker(batch(...first, ...second, voice)), rejected);
+    assert.deepEqual(await runChecker(batch(...txAudio)), accepted(txAudio));
+    assert.deepEqual(await runChecker(batch(...first, ...second, voice, ...txAudio)), rejected);
   }
+  assert.deepEqual(await runChecker(batch(txAudio[0], corrupt(txAudio[1])), { keepOpen: true }), rejected);
   const shadowBatch = [subtone, ...dvs];
   for (const index of [1, 3, shadowBatch.length - 1]) {
     const damaged = shadowBatch.with(index, corrupt(shadowBatch[index]));
@@ -124,9 +127,10 @@ test("the restricted checker accepts the split TX selection with or without gain
 test("the restricted checker accepts mixed core, IO and TX batches across shard boundaries", async () => {
   const io = ["codec", "mcasp", "startup"].map(fixture);
   const filters = fixture("filters"), runs = fixture("runs");
+  const int5Io = ["blocks", "switches", "mod-resets", "mod-dispatch", "dma"].map(fixture);
   // In the mixed selection, gain shadow changes only the first batch.
   for (const selected of [core, [gain, ...core], [...io, folds], [...tx, subtone],
-    [...dvs, timers], [filters, runs], [voice]]) {
+    [...dvs, timers], [filters, runs], [voice, meters], int5Io, txAudio]) {
     assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
   }
   assert.deepEqual(await runChecker(batch(filters, runs, voice)), rejected);

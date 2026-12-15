@@ -477,7 +477,6 @@ PROBE_GROUPS = ("core", "rx", "io", "tx")
 GROUP_OUTPUTS = {
     "core": (
         "rts-cosine",
-        "meters",
         "spi",
         "fft",
     ),
@@ -504,20 +503,13 @@ GROUP_OUTPUTS = {
         "rts-tangent",
     ),
     "io": (
-        "dma",
-        "blocks",
-        "switches",
         "af-cut-init",
         "fir-steps",
         "cascades",
         "live",
-        "mod-resets",
-        "mod-dispatch",
     ),
     "tx": (
         "baseband",
-        "tx-input",
-        "audio-out",
         "gain-math",
     ),
 }
@@ -534,6 +526,7 @@ CINIT_REPORT_TABLES = {
     "ramps": CinitReportTable("core", 0x11831AA0, 396),
     "tx-processor": CinitReportTable("tx", 0x11832BA8, 202),
     "tx-eq": CinitReportTable("tx", 0x118327D0, 324),
+    "tx-input": CinitReportTable("tx", 0x11831AA0, 396),
 }
 
 
@@ -658,6 +651,7 @@ def require_cinit_table(tables, source, address, size):
 def print_qualification_table_fingerprints(tables, selected):
     """Emit only the .cinit digests used as TypeScript qualification evidence."""
     evidence = []
+    seen = set()
     for group, source, address, size in (
         *(
             (ref.group, source, ref.address, ref.size)
@@ -668,9 +662,10 @@ def print_qualification_table_fingerprints(tables, selected):
         ("rx", "rx-ssb-quadrature", 0x11833268, 48),
         ("rx", "rx-ssb-quadrature", 0x11833298, 32),
     ):
-        if group not in selected:
+        if group not in selected or (address, size) in seen:
             continue
         payload = require_cinit_table(tables, source, address, size)
+        seen.add((address, size))
         evidence.append(
             f"DSP 02-05 .cinit {source} {address:#010x} ({size} bytes) "
             f"SHA-256: {hashlib.sha256(payload).hexdigest()}"
@@ -768,8 +763,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         dma = work / "dma"
         startup = work / "startup"
         blocks = work / "blocks"
-        # Java writes raw records for the table-prefixed reports via args[13],
-        # args[35] and args[36]; the catalog pins their framed sizes.
+        # Java writes raw records for the table-prefixed reports; the catalog
+        # pins their framed sizes and the runner adds the decoded tables.
         ramps = work / "ramps"
         fft = work / "fft"
         switches = work / "switches"
@@ -951,21 +946,13 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 rx_low_cut,
                 ctcss,
                 cw_zerobeat,
-                meters,
                 spi,
-                dma,
-                blocks,
                 fft,
-                switches,
                 af_cut_init,
                 fir_steps,
                 cascades,
                 live,
-                mod_resets,
-                dispatch,
                 baseband,
-                tx_input,
-                audio_out,
                 rx_if_width,
                 rx_if_stages,
                 rx_if_cw_data,
@@ -999,7 +986,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
 
         if "core" in selected:
             check_rts_cosine(rts_cosine.read_bytes(), tables)
-            check_meters(meters.read_bytes())
             check_spi(spi.read_bytes(), full=full_spi)
             check_fft(fft.read_bytes(), decoded)
 
@@ -1026,20 +1012,13 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_agc(agc.read_bytes())
 
         if "io" in selected:
-            check_dma(dma.read_bytes())
-            check_input(blocks.read_bytes())
-            check_switch(switches.read_bytes())
             check_af_cut_init(af_cut_init.read_bytes())
             check_fir_steps(fir_steps.read_bytes(), tables)
             check_cascades(cascades.read_bytes(), tables)
             check_live_band(live.read_bytes(), tables)
-            check_mod_resets(mod_resets.read_bytes())
-            check_dispatch(dispatch.read_bytes())
 
         if "tx" in selected:
             check_baseband(baseband.read_bytes(), tables)
-            check_tx_inputs(tx_input.read_bytes(), cosine_table(decoded))
-            check_audio_out(audio_out.read_bytes())
             gain_data = gain_math.read_bytes()
             check_gain_math(gain_data)
             if check_ts_shadow:
@@ -1067,6 +1046,8 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 check_tx_processor(raw, tables)
             elif source == "tx-eq":
                 check_tx_eq(raw, tables)
+            elif source == "tx-input":
+                check_tx_inputs(raw, cosine_table(decoded))
             reports[source] = table + raw
 
         enabled = None
@@ -1109,6 +1090,17 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_runs(reports["runs"])
         if "voice" in reports:
             check_voice(reports["voice"])
+        for source, validate in (
+            ("meters", check_meters),
+            ("blocks", check_input),
+            ("switches", check_switch),
+            ("mod-resets", check_mod_resets),
+            ("mod-dispatch", check_dispatch),
+            ("dma", check_dma),
+            ("audio-out", check_audio_out),
+        ):
+            if source in reports:
+                validate(reports[source])
         if "tx-ssb" in reports:
             check_tx_ssb_coefficients(reports["tx-ssb"], tables)
         if "tx-fm-subtone" in reports:

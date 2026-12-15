@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import { checkTxInputs, txInputs } from "../../tools/dsp/tx-input.ts";
+import { checkTxInputs, checkTxInputsReport, txInputs } from "../../tools/dsp/tx-input.ts";
 
 // Synthetic RAMP from tests/test_dsp_tx_input.py: first unity at index 96.
 const RAMP = Array.from({ length: 99 }, (_, i) => Math.fround(Math.min(1, i / 96)));
+const rampBytes = Buffer.alloc(4 * RAMP.length);
+RAMP.forEach((gain, i) => rampBytes.writeFloatLE(gain, 4 * i));
 const blocks = [...txInputs(RAMP)];
 const report = Buffer.concat([...blocks, ...txInputs(RAMP)]);
+const prefixedReport = Buffer.concat([rampBytes, report]);
 
 type Event = [address: number, width: number, ...data: number[]];
 function events(block: Buffer): Event[] {
@@ -152,7 +155,7 @@ test("txInputs dispatches every TX mode after baseband or alternating CW buffer 
 test("checkTxInputs rejects changed samples, widths, calls and fade data in either seed", () => {
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkTxInputs(padded.subarray(1, -1), RAMP);
+  assert.equal(checkTxInputs(padded.subarray(1, -1), RAMP), undefined);
   for (const [seed, offset] of [[0, 0], [0x5a5a5a5a, 90580]]) {
     for (const [block, position] of [
       [0, 0], [0, 694], [0, 830], [0, -42], [0, -21], // GPIO, width, clipped sample, both targets
@@ -175,4 +178,52 @@ test("checkTxInputs rejects reordered blocks, missing data, extra bytes and a tr
   assert.throws(() => checkTxInputs(report.subarray(0, -1), RAMP), /block 53 for seed 0x5a5a5a5a/);
   assert.throws(() => checkTxInputs(Buffer.concat([report, Buffer.of(0)]), RAMP), /extra INT5 TX input data/);
   assert.throws(() => checkTxInputs(report, RAMP.slice(0, 96)), /invalid TX gain at index 96/);
+});
+
+test("checkTxInputsReport counts synthetic blocks in response order from an unaligned bounded view", () => {
+  assert.equal(rampBytes.length, 396);
+  assert.equal(prefixedReport.length, 181556);
+  // Python's <99f prefix followed by both unchanged seed runs.
+  assert.equal(createHash("sha256").update(prefixedReport).digest("hex"),
+    "fb477f674da2eeb9459e5505f1b79da8323c3e47fee6ad96c912a4e9a96d2ec4");
+  const padded = new Uint8Array(prefixedReport.length + 5).fill(0xff);
+  padded.set(prefixedReport, 3);
+  assert.deepEqual(Object.entries(checkTxInputsReport(padded.subarray(3, -2))), [
+    ["syntheticBlocks", 108], ["stockBlocks", 0],
+  ]);
+});
+
+test("checkTxInputsReport rejects missing or truncated prefixes, short reports and trailing data", () => {
+  for (const bad of [report, rampBytes.subarray(0, -1), prefixedReport.subarray(1),
+    prefixedReport.subarray(0, -1), Buffer.concat([prefixedReport, Buffer.of(0)])]) {
+    assert.throws(() => checkTxInputsReport(bad), /table-prefixed report size \(expected 181556 bytes\)/);
+  }
+});
+
+test("checkTxInputsReport rejects noncanonical tables even when the explicit-table check succeeds", () => {
+  const altered = Buffer.from(rampBytes);
+  altered[4 * 31] ^= 1;
+  const gains = RAMP.map((_, i) => altered.readFloatLE(4 * i));
+  const matching = Buffer.concat([...txInputs(gains), ...txInputs(gains)]);
+  checkTxInputs(matching, gains);
+  assert.throws(() => checkTxInputsReport(Buffer.concat([altered, matching])), /unexpected INT5 TX input \.cinit table/);
+  const unused = Buffer.from(prefixedReport);
+  unused[4 * 98] ^= 1; // The final entry is never read by the fade.
+  assert.throws(() => checkTxInputsReport(unused), /unexpected INT5 TX input \.cinit table/);
+  const swappedEndian = Buffer.concat([Buffer.from(rampBytes).swap32(), report]);
+  assert.throws(() => checkTxInputsReport(swappedEndian), /unexpected INT5 TX input \.cinit table/);
+});
+
+test("checkTxInputsReport rejects reordered blocks and report mutations after a valid prefix", () => {
+  const swapped = Buffer.concat([rampBytes, blocks[1], blocks[0], report.subarray(blocks[0].length + blocks[1].length)]);
+  assert.throws(() => checkTxInputsReport(swapped), /block 0 for seed 0x0/);
+  for (const [offset, error] of [
+    [396, /block 0 for seed 0x0/],
+    [396 + 90580, /block 0 for seed 0x5a5a5a5a/],
+    [181556 - 1, /block 53 for seed 0x5a5a5a5a/],
+  ] as const) {
+    const bad = Buffer.from(prefixedReport);
+    bad[offset] ^= 1;
+    assert.throws(() => checkTxInputsReport(bad), error);
+  }
 });

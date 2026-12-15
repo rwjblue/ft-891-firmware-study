@@ -129,11 +129,13 @@ export function checkCwWaves(bytes: Uint8Array, table: ArrayLike<number>): void 
 
 // DSP 02-05 (data/stock-2022-12.toml), .cinit at 0x11831aa0: #521 head 96af38f7,
 // Sim Acceptance DSP run 49577945767, core job 152661204716.
+export const CW_CURVE_STOCK_SHA256 = "7166abff05a9257fd50175ec9c79c72c05f0f96c2ba8d0b0d64cf0a29d4433b7";
+
 const cwWavesReport = {
   name: "CW ramps",
   tableBytes: 396,
   reportBytes: 40_560,
-  stockSha256: "7166abff05a9257fd50175ec9c79c72c05f0f96c2ba8d0b0d64cf0a29d4433b7",
+  stockSha256: CW_CURVE_STOCK_SHA256,
   syntheticTable: words(...raisedCosineTable().map(bits)),
 };
 

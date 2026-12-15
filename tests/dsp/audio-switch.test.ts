@@ -117,10 +117,10 @@ test("switchTrial carries switch state and counts down the held TX mute through 
   }
 });
 
-test("checkSwitch accepts a bounded view and rejects corrupted targets, widths, mute and input in either seed", () => {
+test("checkSwitch counts both seed runs and rejects corrupted targets, widths, mute and input in either seed", () => {
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkSwitch(padded.subarray(1, -1));
+  assert.deepEqual(checkSwitch(padded.subarray(1, -1)), { records: 252 });
   for (const [index, records] of trials.entries()) {
     for (const [call, pattern, byte] of [
       [0, "6431811100", 0], [0, "6431811100", 4], // TX reset target and dispatch width
@@ -140,9 +140,9 @@ test("checkSwitch accepts a bounded view and rejects corrupted targets, widths, 
 test("checkSwitch rejects swapped calls or seeds, missing records, truncation and trailing data", () => {
   const [first, second] = trials;
   const swapped = Buffer.concat([first[1], first[0], ...first.slice(2), ...second]);
-  assert.throws(() => checkSwitch(swapped), /call 0 \(seed 0\)/);
-  assert.throws(() => checkSwitch(Buffer.concat([...second, ...first])), /call 0 \(seed 0\)/);
-  assert.throws(() => checkSwitch(Buffer.concat(first)), /call 0 \(seed 1515870810\)/);
-  assert.throws(() => checkSwitch(report.subarray(0, -1)), /call 125 \(seed 1515870810\)/);
-  assert.throws(() => checkSwitch(Buffer.concat([report, Buffer.of(0)])), /unexpected trailing INT5 switch data/);
+  assert.throws(() => checkSwitch(swapped), { message: "unexpected INT5 switch at call 0 (seed 0)" });
+  assert.throws(() => checkSwitch(Buffer.concat([...second, ...first])), { message: "unexpected INT5 switch at call 0 (seed 0)" });
+  assert.throws(() => checkSwitch(Buffer.concat(first)), { message: "unexpected INT5 switch at call 0 (seed 1515870810)" });
+  assert.throws(() => checkSwitch(report.subarray(0, -1)), { message: "unexpected INT5 switch at call 125 (seed 1515870810)" });
+  assert.throws(() => checkSwitch(Buffer.concat([report, Buffer.of(0)])), { message: "unexpected trailing INT5 switch data" });
 });

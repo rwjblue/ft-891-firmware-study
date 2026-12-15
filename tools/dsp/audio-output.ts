@@ -143,8 +143,8 @@ export function* outputs(dropTx: boolean): Generator<Buffer> {
   }
 }
 
-export function checkAudioOut(bytes: Uint8Array): void {
-  let offset = 0;
+export function checkAudioOut(bytes: Uint8Array): { records: number } {
+  let offset = 0, records = 0;
   for (const seed of [0, 0x5a5a5a5a]) {
     for (const dropTx of [false, true]) {
       let record = 0;
@@ -156,7 +156,9 @@ export function checkAudioOut(bytes: Uint8Array): void {
         offset = end;
         record++;
       }
+      records += record;
     }
   }
   if (offset !== bytes.length) throw new Error("extra INT5 output records");
+  return { records };
 }

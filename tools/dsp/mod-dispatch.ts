@@ -84,8 +84,9 @@ export function* dispatchTrials(): Generator<[seed: number, previous: number, mo
   }
 }
 
-export function checkDispatch(bytes: Uint8Array): void {
+export function checkDispatch(bytes: Uint8Array): { records: number } {
   let offset = 0;
+  let records = 0;
   for (const trial of dispatchTrials()) {
     const expected = modDispatch(...trial);
     const end = offset + expected.length;
@@ -93,6 +94,8 @@ export function checkDispatch(bytes: Uint8Array): void {
       throw new Error(`unexpected TX dispatch at seed, previous, mode, dirty = (${trial.join(", ")})`);
     }
     offset = end;
+    records++;
   }
   if (offset !== bytes.length) throw new Error("extra TX dispatch accesses");
+  return { records };
 }

@@ -111,10 +111,10 @@ test("TX reset saves the stack, sets TX dirty and selects SSB side zero; any non
   }
 });
 
-test("checkModResets checks bounded views and rejects corrupt addresses, widths and values in both seeds", () => {
+test("checkModResets counts both seeds in a bounded view and rejects corrupt addresses, widths and values", () => {
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkModResets(padded.subarray(1, -1));
+  assert.deepEqual(checkModResets(padded.subarray(1, -1)), { records: 184 });
   for (const [start, seed] of [[0, "0x0"], [8753, "0x5a5a5a5a"]] as const) {
     for (const [offset, label] of [
       [0, "baseband"], [4, "baseband"], [12, "baseband"], [records[0].length + 5, "RX dirty"],

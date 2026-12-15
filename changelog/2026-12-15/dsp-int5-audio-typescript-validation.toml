@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Require restricted TypeScript checks alongside Python for DSP meter polls, audio DMA, INT5 input and output, TX/RX switching, and modulator reset and dispatch reports."
