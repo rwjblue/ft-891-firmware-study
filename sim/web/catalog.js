@@ -504,6 +504,30 @@ export const PATCH_BY_ID = Object.freeze(
   Object.fromEntries(PATCH_CATALOG.map((p) => [p.id, p]))
 );
 
+// The explorer and simulator opt in to tools with no firmware identity.
+// Never give a replay a build-code bit, patch source or Flash selection.
+export const SWR_SWEEP = Object.freeze({
+  id: "swr-sweep",
+  name: "SWR Sweep",
+  shortName: "SWR Sweep",
+  author: "Robert Jackson (N1RWJ)",
+  repo: "rwjblue/ft-891-patches",
+  docUrl: "https://github.com/rwjblue/ft-891-patches/tree/main/patches/swr-replay",
+  boards: ["Main", "Panel"],
+  category: "Display & Metering",
+  simulatable: true,
+  status: "cpu",
+  statusLabel: "Simulator only",
+  requires: ["key-bus"],
+  conflicts: [],
+  footprint: "Synthetic readings only. No radio installation or transmission.",
+  summary: "Plot a synthetic SWR trace and inspect the readings without moving the minimum marker.",
+  solution: "Choose a sample trace in the simulator. Replay a single dip, two equal dips, missing readings or high SWR.",
+  gesture: "Tap F until MODS appears. Press MULTI on SWEEP, then turn MULTI when the trace finishes. Tap F to return to MODS.",
+});
+export const EXPLORER_CATALOG = Object.freeze([...PATCH_CATALOG, SWR_SWEEP]);
+export const EXPLORER_BY_ID = Object.freeze({ ...PATCH_BY_ID, [SWR_SWEEP.id]: SWR_SWEEP });
+
 // Discovery is narrower than identity: codes, old links and receipts always
 // resolve against the full catalog, including every original bit and pin.
 export function isDiscoverable(mod) {
@@ -519,8 +543,8 @@ for (const mod of PATCH_CATALOG) {
   }
 }
 
-export function catalogChoices(selectedIds = new Set()) {
-  return PATCH_CATALOG.filter(mod => isDiscoverable(mod) || selectedIds.has(mod.id));
+export function catalogChoices(selectedIds = new Set(), { includePreviews = false } = {}) {
+  return (includePreviews ? EXPLORER_CATALOG : PATCH_CATALOG).filter(mod => isDiscoverable(mod) || selectedIds.has(mod.id));
 }
 
 // A code or manifest describes an exact set, not a sequence of user toggles.
@@ -635,11 +659,11 @@ export function togglePatchSelection(
   currentIds,
   toggleId,
   enable,
-  { includeNonSimulatable = false } = {}
+  { includeNonSimulatable = false, includePreviews = false } = {}
 ) {
   const next = new Set(currentIds);
   const notes = [];
-  const item = PATCH_BY_ID[toggleId];
+  const item = (includePreviews ? EXPLORER_BY_ID : PATCH_BY_ID)[toggleId];
   if (!item || (!includeNonSimulatable && !item.simulatable)) {
     return { nextIds: next, notes };
   }
@@ -660,7 +684,7 @@ export function togglePatchSelection(
     }
   } else {
     next.delete(toggleId);
-    for (const other of PATCH_CATALOG) {
+    for (const other of includePreviews ? EXPLORER_CATALOG : PATCH_CATALOG) {
       if (next.has(other.id) && other.requires.includes(toggleId)) {
         next.delete(other.id);
         notes.push(`Also disabled ${other.shortName} (requires ${item.shortName})`);
@@ -677,32 +701,33 @@ export function togglePatchSelection(
  */
 export function canonicalOrderPatchIds(
   selectedIds,
-  { includeNonSimulatable = false } = {}
+  { includeNonSimulatable = false, includePreviews = false } = {}
 ) {
   const set = new Set(selectedIds);
-  return PATCH_CATALOG.filter(
+  return (includePreviews ? EXPLORER_CATALOG : PATCH_CATALOG).filter(
     (p) => (includeNonSimulatable || p.simulatable) && set.has(p.id)
   ).map((p) => p.id);
 }
 
 // Mods and Flash must agree on a complete selection. The simulator has a
 // separate fallback preset and may intentionally omit unsupported mods.
-export function parseCatalogSelection(search) {
+export function parseCatalogSelection(search, { includePreviews = false } = {}) {
+  const byId = includePreviews ? EXPLORER_BY_ID : PATCH_BY_ID;
   const params = new URLSearchParams(search);
   const mods = params.getAll("mods");
   const presets = params.getAll("preset");
   if (!mods.length && !presets.length) return null;
   const invalid = mods.length + presets.length !== 1 ||
-    (mods.length && mods[0].split(",").some((id) => !Object.hasOwn(PATCH_BY_ID, id.trim())));
-  const resolved = !invalid && resolveSelectionFromQuery(search, { includeNonSimulatable: true });
+    (mods.length && mods[0].split(",").some((id) => !Object.hasOwn(byId, id.trim())));
+  const resolved = !invalid && resolveSelectionFromQuery(search, { includeNonSimulatable: true, includePreviews });
   if (!resolved || !resolved.hasExplicitSelection) {
     return { patchIds: new Set(), error: "This link has an unknown or ambiguous selection. Choose mods or a preset to continue." };
   }
   return { ...resolved, note: mods.length ? resolved.changes : resolved.note };
 }
 
-export function catalogSelectionQuery(ids) {
-  const ordered = canonicalOrderPatchIds(ids, { includeNonSimulatable: true });
+export function catalogSelectionQuery(ids, { includePreviews = false } = {}) {
+  const ordered = canonicalOrderPatchIds(ids, { includeNonSimulatable: true, includePreviews });
   const params = new URLSearchParams(ordered.length ? { mods: ordered.join(",") } : { preset: "stock" });
   return params.toString();
 }
@@ -728,8 +753,9 @@ const VALID_DEMOS = new Set([
  */
 export function resolveSelectionFromQuery(
   search = "",
-  { includeNonSimulatable = false } = {}
+  { includeNonSimulatable = false, includePreviews = false } = {}
 ) {
+  const byId = includePreviews ? EXPLORER_BY_ID : PATCH_BY_ID;
   const params = new URLSearchParams(search || "");
   const viewParam = (params.get("view") || "").trim().toLowerCase();
   const themeParam = (params.get("theme") || "").trim().toLowerCase();
@@ -748,19 +774,19 @@ export function resolveSelectionFromQuery(
     const notes = [];
     let matchedCount = 0;
     for (const rawId of requested) {
-      const entry = PATCH_BY_ID[rawId];
-      if (!Object.hasOwn(PATCH_BY_ID, rawId) || (!includeNonSimulatable && !entry.simulatable)) continue;
+      const entry = byId[rawId];
+      if (!Object.hasOwn(byId, rawId) || (!includeNonSimulatable && !entry.simulatable)) continue;
       matchedCount += 1;
       const res = togglePatchSelection(nextIds, rawId, true, {
-        includeNonSimulatable,
+        includeNonSimulatable, includePreviews,
       });
       nextIds = res.nextIds;
       notes.push(...res.notes);
     }
     if (matchedCount > 0) {
       const names = canonicalOrderPatchIds(nextIds, {
-        includeNonSimulatable,
-      }).map((id) => PATCH_BY_ID[id]?.shortName || id);
+        includeNonSimulatable, includePreviews,
+      }).map((id) => byId[id]?.shortName || id);
       const summary = `Selected ${names.join(" + ")} from link.`;
       return {
         patchIds: nextIds,

@@ -114,9 +114,9 @@
     check($("#onboarding-cue").textContent.includes("Auto-demo"), "pending demo");
     check($("#link-sim-to-flasher").search === "?mods=dual-tx-meter", "simulator handoff");
     const pack = $("#select-quick-pack");
-    check(pack.querySelectorAll('option[value^="sweep-"]').length === 4 &&
-      !pack.value.startsWith("sweep-") && $("#sweep-instructions").classList.contains("hidden"),
-      "SWR replays are opt-in, not part of the selected pack");
+    check(!pack.querySelector('option[value^="sweep-"]') && $("#select-sweep-trace").options.length === 4 &&
+      !$('#patch-checklist input[data-mod-id="swr-sweep"]').checked && $("#sweep-instructions").classList.contains("hidden"),
+      "SWR Sweep is an opt-in mod, not four firmware packs");
     for (const name of ["setup", "cheat"]) {
       const toggle = $(`#btn-toggle-${name}`);
       const drawer = $(`#${toggle.getAttribute("aria-controls")}`);
