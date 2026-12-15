@@ -328,6 +328,8 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[10]), dma.toByteArray());
             Files.write(Path.of(args[9]), mcasp.toByteArray());
             Files.write(Path.of(args[8]), control.toByteArray());
+            Files.write(Path.of(args[11]).resolveSibling("audio-pipeline-init"), audioPipelineInit(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         }
 
         if (groups.contains("rx")) {
@@ -1464,6 +1466,177 @@ public class C674xProbe extends GhidraScript {
 
     private static final int GPIO_INIT = 0x11816860, CODEC_INIT = 0x11812a0c;
     private static final int DELAY = 0x11812780, SPINS = 0x11835ed8, CODEC_TABLE = 0x1181eb04;
+
+    private static final int AUDIO_PIPELINE_INIT = 0x11804800, AUDIO_FFT_CALL = 0x118049e8;
+    private static final int AUDIO_FFT_CLEAR = 0x11817040, AUDIO_CLEAR = 0x11825c78, AUDIO_CLEAR_SIZE = 40;
+    private static final int AUDIO_INIT_GUARD = 8;
+
+    private C6000PipelineCompiler.Result compileAudioPipelineInit() throws Exception {
+        var call = toAddr(AUDIO_FFT_CALL);
+        var companion = call.add(4);
+        var body = new AddressSet(toAddr(AUDIO_PIPELINE_INIT), companion.add(3));
+        C6000PacketContext.prime(currentProgram, body, monitor);
+        var memory = currentProgram.getMemory();
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        var op = decoder.disassemble(call);
+        var parallel = decoder.disassemble(companion);
+        var callerHeader = toAddr((AUDIO_FFT_CALL & ~31) + 28);
+        // In an ordinary fetch packet the low bits delimit the two-word execute packet.
+        if (op == null || op.getLength() != 4 || !op.getMnemonicString().equals("CALLP.S2") ||
+                !toAddr(AUDIO_FFT_CLEAR).equals(op.getAddress(0)) || parallel == null || parallel.getLength() != 4 ||
+                memory.getInt(callerHeader) >>> 28 == 14 || (memory.getInt(call.subtract(4)) & 1) != 0 ||
+                (memory.getInt(call) & 1) != 1 || (memory.getInt(companion) & 1) != 0) {
+            throw new IllegalStateException("Unexpected audio initializer compile boundary");
+        }
+        body.add(toAddr(SAVE), toAddr(SAVE + 19));
+        body.add(toAddr(MEMSET), toAddr(0x1181684f));
+        var end = toAddr(AUDIO_FFT_CLEAR);
+        var header = end.add(28);
+        int saved = memory.getInt(end), savedHeader = memory.getInt(header);
+        // Close the graph in the disposable import, without changing the caller.
+        // Execution stops well before the FFT CALLP or this scheduling-only loop.
+        try {
+            if (savedHeader >>> 28 == 14) memory.setInt(header, 0);
+            memory.setInt(end, (5 << 13) | 0x120);
+            body.add(end, end.add(3));
+            // The loop-counter suffix proof decodes past the FFT CALLP, but the schedule
+            // follows the call into the non-returning loop instead of issuing these packets.
+            var decoded = new AddressSet(body);
+            decoded.add(companion.add(4), toAddr(0x11804a53));
+            return compileRoutine(AUDIO_PIPELINE_INIT, body, decoded);
+        } finally {
+            memory.setInt(end, saved);
+            memory.setInt(header, savedHeader);
+        }
+    }
+
+    private class AudioPipelineInitTrial extends InputCpu {
+        final BytesPcodeExecutorState ram;
+        final ByteArrayOutputStream result;
+        int saveLink, clearLink, stackStores, clearStores, callerCycles;
+        boolean saved, resumed;
+
+        AudioPipelineInitTrial(BytesPcodeExecutorState ram, int seed, ByteArrayOutputStream result) {
+            super(ram);
+            this.ram = ram;
+            this.result = result;
+            poison(AUDIO_CLEAR - AUDIO_INIT_GUARD, AUDIO_CLEAR_SIZE + 2 * AUDIO_INIT_GUARD, seed);
+            poison(SP - 56 - AUDIO_INIT_GUARD, 60 + 2 * AUDIO_INIT_GUARD, seed);
+        }
+
+        void poison(int address, int size, int seed) {
+            byte[] data = new byte[size];
+            for (int i = 0; i < size; i++) data[i] = (byte)(0x80 | ((address + i) ^ seed));
+            ram.setVar(toAddr(address), size, false, data);
+        }
+
+        int get(String name) {
+            return ram.inspectInt(currentProgram.getRegister(name).getAddress());
+        }
+
+        void words(int... values) {
+            for (int value : values) {
+                for (int shift = 0; shift < 32; shift += 8) result.write(value >>> shift);
+            }
+        }
+
+        void snapshot() {
+            result.writeBytes(ram.inspectConcrete(toAddr(AUDIO_CLEAR - AUDIO_INIT_GUARD),
+                AUDIO_CLEAR_SIZE + 2 * AUDIO_INIT_GUARD));
+        }
+
+        @Override
+        protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] off, int size) {
+            throw new IllegalStateException("Unexpected audio initializer read");
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            long address = arithmetic.toLong(off, Purpose.STORE);
+            if (saveLink != 0 && clearLink == 0 && stackStores < 7 &&
+                    address == SP - 8 * stackStores && size == (stackStores == 0 ? 4 : 8)) {
+                stackStores++;
+                return;
+            }
+            if (clearLink == 0 || address < AUDIO_CLEAR || address + size > AUDIO_CLEAR + AUDIO_CLEAR_SIZE) {
+                throw new IllegalStateException("Out-of-window audio initializer store");
+            }
+            clearStores++;
+            super.afterStore(op, space, off, size, data);
+        }
+
+        boolean inCaller(int pc) { return pc >= AUDIO_PIPELINE_INIT && pc < AUDIO_FFT_CALL; }
+
+        void execute(C6000PipelineCompiler.Result run) throws Exception {
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(run.code()), library.getSymbols(getLanguage()));
+            for (int i = 0; !frame.isFinished() && i < 10000; i++) {
+                int pc = run.cycleStarts().getOrDefault(frame.index(), -1L).intValue();
+                if (pc == SAVE) {
+                    if (saveLink != 0) throw new IllegalStateException("Repeated audio initializer save");
+                    saveLink = get("A3");
+                    if (!inCaller(saveLink) || saveLink == AUDIO_PIPELINE_INIT ||
+                            get("B3") != RETURN || get("B15") != SP) {
+                        throw new IllegalStateException("Bad audio initializer save entry");
+                    }
+                    words(pc, saveLink, get("B3"), get("B15"));
+                } else if (saveLink != 0 && !saved && inCaller(pc)) {
+                    if (pc != saveLink || get("B15") != SP - 56) {
+                        throw new IllegalStateException("Bad audio initializer save continuation");
+                    }
+                    saved = true;
+                }
+                if (pc == MEMSET) {
+                    if (clearLink != 0) throw new IllegalStateException("Repeated audio initializer clear");
+                    clearLink = get("B3");
+                    if (!saved || stackStores != 7 || !inCaller(clearLink) || clearLink <= saveLink ||
+                            ram.inspectInt(toAddr(SP - 44)) != RETURN || get("B15") != SP - 56 ||
+                            get("A4") != AUDIO_CLEAR || get("B4") != 0 || get("A6") != AUDIO_CLEAR_SIZE) {
+                        throw new IllegalStateException("Bad audio initializer clear entry");
+                    }
+                    words(pc, clearLink, get("B15"), get("A4"), get("B4"), get("A6"));
+                    snapshot();
+                } else if (clearLink != 0 && inCaller(pc)) {
+                    // Only actual caller cycles after the linked helper ran count here.
+                    // CALLP idles can carry the same address before the helper enters.
+                    if (!resumed) {
+                        if (pc != clearLink || get("B3") != clearLink || get("B15") != SP - 56) {
+                            throw new IllegalStateException("Bad audio initializer clear continuation");
+                        }
+                        resumed = true;
+                        words(pc, get("A4"), clearStores);
+                        snapshot();
+                    }
+                    if (callerCycles++ == 2) {
+                        if (pc <= clearLink || get("B14") != 0x11835d28 || get("B15") != SP - 56) {
+                            throw new IllegalStateException("Bad audio initializer retirement frontier");
+                        }
+                        words(pc, get("B15"), clearStores);
+                        snapshot();
+                        result.writeBytes(ram.inspectConcrete(toAddr(SP - 56 - AUDIO_INIT_GUARD), AUDIO_INIT_GUARD));
+                        result.writeBytes(ram.inspectConcrete(toAddr(SP + 4), AUDIO_INIT_GUARD));
+                        events.writeTo(result);
+                        return;
+                    }
+                }
+                if (pc != -1 && !inCaller(pc) && !(pc >= SAVE && pc < SAVE + 20) &&
+                        !(pc >= MEMSET && pc < 0x11816850)) {
+                    throw new IllegalStateException("Past audio initializer execution window");
+                }
+                step(frame, library);
+            }
+            throw new IllegalStateException("Missing audio initializer post-clear frontier");
+        }
+    }
+
+    private byte[] audioPipelineInit() throws Exception {
+        var run = compileAudioPipelineInit();
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            new AudioPipelineInitTrial(initialState(seed, new AddressSet()), seed, result).execute(run);
+        }
+        return result.toByteArray();
+    }
 
     private static final int AUDIO_SETUP = 0x1180f868, PARAM_RETURN = 0x11804da0;
     private static final int INT5 = 0x11803b98, SWITCH_CALL = 0x11803d20;

@@ -7,7 +7,7 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
 - **Entry & C runtime:** The TI boot-table entry point `dsp_entry_c_int00` (`0x11816f00`) initializes the stack pointer `B15` (`0x11835d20` after 8-byte alignment), the constant near-data pointer **`B14` (`dsp_near_data_base`, `0x11835d28`)**, and floating-point control registers `FADCR`/`FMCR = 0`. It then calls `dsp_auto_init` (`0x118164e0`) to unpack `.cinit` records from `dsp_boot_sec5` (`0x11817400`), invokes `dsp_args_main` (`0x11817100`) → **`dsp_main` (`0x11815000`)**, and falls back to `dsp_exit` (`0x118165c0`).
 - **Compiler & DSP helpers:** The DSP 02-05 `cpkt.3` call index has five routines with at least ten distinct callers (counts are static, not runtime call frequencies): TI CGT `-ms` out-of-line prolog/epilog helpers `c6xabi_push_rts` (`0x11817380`, 45 callers via `CALLP ..., A3`, returns via `B.S2 A3`) and `c6xabi_pop_rts` (`0x11817360`, 44 callers / 44 sites), the shared 2nd-order floating-point biquad kernel `dsp_biquad_iir_section` (`0x11811aa8`, 25 callers / 139 sites), `dsp_memset` (`0x11816780`, 14 callers / 18 sites), and `c6xabi_divf` (`0x11816fe0`, 12 callers / 26 sites) alongside `c6xabi_fixfi` (`0x11816e00`), `c6xabi_modff` (`0x11816f80`), `dsp_memcpy` (`0x11816c20`), and the circular-buffer FIR initializer `dsp_fir_init` (`0x11814b20`) and [two FIR steps](#executing-the-shared-fir-steps).
 - **Linear addressing & constant `DP`:** Zero instructions in `DSP-02-05` write `AMR` (keeping hardware reset `AMR = 0`, linear addressing across `A4..A7`/`B4..B7`), and `dsp_entry_c_int00` is the sole initialization of `B14 = 0x11835d28`.
-- **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP ([`dsp_intc_init`](#executing-uart0-startup-and-int6-routing) `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the [CS4270 audio codec](#executing-the-cs4270-startup-writes) (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules (`dsp_audio_pipeline_init` `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
+- **Main loop (`dsp_main`, `0x11815000`):** Initializes PSC1, INTC/ISTP ([`dsp_intc_init`](#executing-uart0-startup-and-int6-routing) `0x11815d84`), PLLC0 (`dsp_pllc0_init` `0x11814258`, `PLLM = 0x27`), PINMUX/GPIO (`dsp_pinmux_gpio_init` `0x11816860`), EMIFA (`0x68000004`/`0x68000010`), the [CS4270 audio codec](#executing-the-cs4270-startup-writes) (`dsp_codec_spi_init` `0x11812a0c`, bit-banging seven 24-bit words from `0x1181eb08` over GPIO0/1 bits 5..7 with `dsp_codec_spi_delay` `0x11812780`), McASP0/PSC (`dsp_mcasp0_psc_init` `0x1180f810`), Timer64P2 (`dsp_timer2_init` `0x11812d68`), ePWM1 (`dsp_epwm1_init` `0x11814e84`), SPI1 (`dsp_spi1_init` `0x1181306c`), UART0 (`dsp_uart0_setup` `0x11817200`), all DSP signal-processing modules ([`dsp_audio_pipeline_init`](#executing-the-audio-initializer-clear-prefix) `0x11804800`, `dsp_af_chain_init` `0x118119a0`, `dsp_rx_demod_init` `0x11813440`, `dsp_rx_if_filter_init` `0x11803a0c`, etc.), and `dsp_mcasp0_edma_start` (`0x1180f9c0`), then loops forever calling:
   1. `dsp_uart0_cmd_task` (`0x1180eb20`) — MAIN ↔ DSP UART0 command/poll parser and async notification sender.
   2. `dsp_main_process_task` (`0x11804a84`) — [checks the audio frame flag](#executing-the-rx-frame-handoff) before processing.
 
@@ -54,6 +54,35 @@ The probe allows two idle advances for the final store with no observer,
 then supplies B3 only for the caller's return substitute. This is not a
 reset-to-loop run, a clock or delay measurement, or evidence of peripheral
 behavior, interrupt delivery or audio on hardware.
+
+### Executing the audio initializer clear prefix
+
+The `io` shard runs DSP `02-05` [stock](../data/stock-2022-12.toml)
+`dsp_audio_pipeline_init` (`0x11804800`) directly under two prepared seeds
+(`cpu`). It executes the real `c6xabi_push_rts` through its A3 link, checks
+seven ordered stack stores, the saved B3 and the 56-byte frame, then runs the
+linked `dsp_memset` with A4 = `0x11825c78`, B4 = 0 and A6 = 40. This range
+ends immediately before the TX DMA buffer at `0x11825ca0`. The probe checks
+A4 and B3 at caller resumption, executes two caller cycles starting at the
+link, and stops before issuing the next cycle. It rejects unexpected loads
+and stores outside the checked stack-save and clear footprints.
+
+Each stock trial observes four ascending doubleword stores followed by
+eight ascending byte stores, all retired at caller resumption. The
+[TypeScript checker](../tools/dsp/audio-pipeline-init.ts) checks the full
+696-byte report, including pre-clear, resume and final snapshots and
+neighboring RAM and stack guards. The ordered stock counts are two
+initializations, 24 clear stores and zero post-call stores. The
+[synthetic tests](../tests/dsp/audio-pipeline-init.test.ts) separately
+exercise a delayed-retirement report with two pending byte stores per trial;
+it cannot satisfy the stock count check.
+
+Exact compiler coverage includes the two-word FFT call packet and a
+100-byte decode-only suffix used by the loop proof. The FFT target is
+replaced with a non-returning loop only to close the disposable compile
+graph, then restored. Neither the FFT call nor the decode-only suffix
+executes in this probe. It does not check the later buffer loops or staging
+pointers, DMA, boot completion, or physical timing and behavior.
 
 ## Interrupts and peripheral MMRs (`vectors.tsv`, `registers.tsv`)
 

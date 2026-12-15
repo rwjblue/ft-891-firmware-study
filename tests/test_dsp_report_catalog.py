@@ -416,7 +416,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     ],
                     [
                         first_batch,
-                        (4, 1033162, 254),
+                        (5, 1033858, 366),
                         (10, 974583, 620),
                         (7, 878486, 507),
                         (2, 727404, 145),

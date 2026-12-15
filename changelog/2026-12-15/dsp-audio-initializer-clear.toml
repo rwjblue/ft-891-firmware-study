@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check the stock DSP audio initializer’s ABI save and linked 40-byte clear through two resumed caller cycles, before the FFT call."

@@ -57,6 +57,7 @@ import { playbackTrials } from "../../tools/dsp/voice-playback.ts";
 import { recordingTrials } from "../../tools/dsp/voice-recording.ts";
 import { voiceTrials } from "../../tools/dsp/voice.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
+import { syntheticAudioPipelineInitReport } from "./audio-pipeline-init-fixtures.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
 import { syntheticRxAutoNotchFilterReport } from "./rx-auto-notch-filter-fixtures.ts";
 import { syntheticRxDnrInitReport } from "./rx-dnr-init-fixtures.ts";
@@ -102,6 +103,8 @@ export const reports: readonly CheckerReport[] = [
   { source: "codec", bytes: 962520, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a, 0xffffffff].map(codecTrial)) },
   { source: "mcasp", bytes: 35618, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => [...mcaspTrial(seed)])) },
   { source: "startup", bytes: 11056, counts: {}, data: Buffer.concat(Array.from(streamTrials(), ([, record]) => record)) },
+  { source: "audio-pipeline-init", bytes: 696, counts: { initializations: 2, clearStores: 24, postCallStores: 4 },
+    data: syntheticAudioPipelineInitReport() },
   { source: "gain-math", bytes: 83456, counts: {}, data: Buffer.concat([...gainTrials()]) },
   { source: "istp-vectors", bytes: 2496, counts: {}, data: Buffer.concat([...istpTrials()].map(trial => trial.data)) },
   { source: "memory-helpers", bytes: 52638, counts: {}, data: Buffer.concat([...memoryTrials()]) },
