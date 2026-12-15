@@ -74,8 +74,9 @@ export function* modResetTrials(): Generator<[label: string, record: Buffer]> {
   }
 }
 
-export function checkModResets(bytes: Uint8Array): void {
+export function checkModResets(bytes: Uint8Array): { records: number } {
   let offset = 0;
+  let records = 0;
   for (const seed of [0, 0x5a5a5a5a]) {
     for (const [label, expected] of modResetTrials()) {
       const end = offset + expected.length;
@@ -83,7 +84,9 @@ export function checkModResets(bytes: Uint8Array): void {
         throw new Error(`unexpected accesses at ${label} (seed 0x${seed.toString(16)})`);
       }
       offset = end;
+      records++;
     }
   }
   if (offset !== bytes.length) throw new Error("extra TX reset accesses");
+  return { records };
 }

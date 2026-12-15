@@ -1,6 +1,10 @@
+import { inputTrial } from "../../tools/dsp/audio-input.ts";
+import { outputs } from "../../tools/dsp/audio-output.ts";
+import { switchTrial } from "../../tools/dsp/audio-switch.ts";
 import { codecTrial } from "../../tools/dsp/codec.ts";
 import { coreResultTrials } from "../../tools/dsp/core-result.ts";
 import { raisedCosineTable, waveBlocks } from "../../tools/dsp/cw-wave.ts";
+import { dmaTrial } from "../../tools/dsp/dma.ts";
 import { epwmCompareTrials } from "../../tools/dsp/epwm-compare.ts";
 import { epwmOutputTrials } from "../../tools/dsp/epwm-output.ts";
 import { epwmTimebaseTrials } from "../../tools/dsp/epwm-timebase.ts";
@@ -9,6 +13,9 @@ import { gainTrials } from "../../tools/dsp/gain-math.ts";
 import { istpTrials } from "../../tools/dsp/istp-vectors.ts";
 import { mcaspTrial } from "../../tools/dsp/mcasp.ts";
 import { memoryTrials } from "../../tools/dsp/memory-helpers.ts";
+import { meterTrial } from "../../tools/dsp/meters.ts";
+import { dispatchTrials, modDispatch } from "../../tools/dsp/mod-dispatch.ts";
+import { modResetTrials } from "../../tools/dsp/mod-reset.ts";
 import { syntheticNbSamplesReport } from "../../tools/dsp/nb-samples.ts";
 import { ncoTrials } from "../../tools/dsp/nco-math.ts";
 import { filterTrial, runTrial } from "../../tools/dsp/passband.ts";
@@ -28,6 +35,7 @@ import { txCwTrials } from "../../tools/dsp/tx-cw.ts";
 import { syntheticTxEqGainTable, txEqTrials } from "../../tools/dsp/tx-eq.ts";
 import { syntheticTxFmSubtoneReport } from "../../tools/dsp/tx-fm-subtone.ts";
 import { txFmTrials } from "../../tools/dsp/tx-fm.ts";
+import { txInputs } from "../../tools/dsp/tx-input.ts";
 import { processorTrials, syntheticTxProcessorGainTable } from "../../tools/dsp/tx-processor.ts";
 import { syntheticTxSsbReport } from "../../tools/dsp/tx-ssb.ts";
 import { txVoiceTrials } from "../../tools/dsp/tx-voice.ts";
@@ -63,6 +71,11 @@ function syntheticRampsReport(): Buffer {
     }
   }
   return Buffer.concat(records);
+}
+
+function syntheticTxInputReport(): Buffer {
+  const curve = Array.from({ length: 99 }, (_, i) => Math.fround(Math.min(1, i / 96)));
+  return Buffer.concat([words(...curve.map(bits)), ...txInputs(curve), ...txInputs(curve)]);
 }
 
 const processorGainTable = syntheticTxProcessorGainTable();
@@ -112,6 +125,20 @@ export const reports: readonly CheckerReport[] = [
     Array.from(filterTrial(seed), ([, record]) => record))) },
   { source: "runs", bytes: 441758, counts: { records: 840 }, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => [...runTrial(seed)])) },
   { source: "voice", bytes: 1009410, counts: { records: 3588 }, data: Buffer.concat([...voiceTrials(), ...voiceTrials()]) },
+  { source: "meters", bytes: 24682, counts: { records: 602 },
+    data: Buffer.concat([0x34, 0xab].flatMap(high => [...meterTrial(high)])) },
+  { source: "blocks", bytes: 216772, counts: { records: 324 }, data: Buffer.concat([...inputTrial(), ...inputTrial()]) },
+  { source: "switches", bytes: 54922, counts: { records: 252 },
+    data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => [...switchTrial(seed)])) },
+  { source: "mod-resets", bytes: 17506, counts: { records: 184 },
+    data: Buffer.concat([0, 0x5a5a5a5a].flatMap(() => Array.from(modResetTrials(), ([, record]) => record))) },
+  { source: "mod-dispatch", bytes: 347252, counts: { records: 1568 },
+    data: Buffer.concat(Array.from(dispatchTrials(), trial => modDispatch(...trial))) },
+  { source: "dma", bytes: 64310, counts: { records: 728 },
+    data: Buffer.concat([0, 0xa5a5a5a5].flatMap(seed => [...dmaTrial(seed)])) },
+  { source: "audio-out", bytes: 622636, counts: { records: 432 },
+    data: Buffer.concat([0, 0x5a5a5a5a].flatMap(() => [...outputs(false), ...outputs(true)])) },
+  { source: "tx-input", bytes: 181556, counts: { syntheticBlocks: 108, stockBlocks: 0 }, data: syntheticTxInputReport() },
   { source: "nb-samples", bytes: 409819, counts: { syntheticRecords: 37, stockRecords: 0 }, data: syntheticNbSamplesReport() },
   { source: "rx-frames", bytes: 69304, counts: {}, data: Buffer.concat([0, 0x5a5a5a5a].flatMap(seed => {
     const windows = [...frameWindows(seed)].map(([, data]) => data);

@@ -74,15 +74,19 @@ test("meterTrial refreshes COMP on poll five, resets gain and holds the fraction
   }
 });
 
-test("checkMeters rejects altered calls, state, store masks, UART bytes, order and length", () => {
-  const records = highs.flatMap(high => [...meterTrial(high)]);
-  const good = Uint8Array.from(Buffer.concat(records));
+test("checkMeters counts the complete report and rejects altered calls, state, store masks, UART bytes, order and length", () => {
+  const trials = highs.map(high => [...meterTrial(high)]);
+  const records = trials.flat();
+  const report = Buffer.concat(records);
+  const padded = new Uint8Array(report.length + 2);
+  padded.set(report, 1);
+  const good = padded.subarray(1, -1);
   assert.equal(records.length, 602);
   assert.equal(good.length, 24_682);
   // Synthetic meter_trial(0x34) then meter_trial(0xab) at 62b6e304, not probe output.
   assert.equal(createHash("sha256").update(good).digest("hex"),
     "c639ee138212815b5f53d9d9f6a0e3a63651221f13e6acbfd8cb088b2a36b70b");
-  checkMeters(good);
+  assert.deepEqual(checkMeters(good), { records: 602 });
   for (const [index, offsets] of [
     [0, [0, 1, 5, 27]], [3, [1, 9, 11]], [4, [5, 32]], [7, [13]],
     [270, [1, 15, 17, 19, 27]], [271, [23, 27]], [301 + 265, [28, 29, 38]], [601, [40]],
@@ -94,6 +98,10 @@ test("checkMeters rejects altered calls, state, store masks, UART bytes, order a
       assert.throws(() => checkMeters(bad), { message: `unexpected DSP meter poll ${index % 301 + 1} (high byte ${high})` });
     }
   }
+  // The first two polls have no high-byte-dependent stores or replies.
+  assert.throws(() => checkMeters(Buffer.concat([...trials[1], ...trials[0]])), {
+    message: "unexpected DSP meter poll 3 (high byte 52)",
+  });
   [records[269], records[270]] = [records[270], records[269]];
   assert.throws(() => checkMeters(Buffer.concat(records)), /DSP meter poll 270 /);
   assert.throws(() => checkMeters(good.subarray(0, -1)), /DSP meter poll 301 \(high byte 171\)/);

@@ -73,8 +73,9 @@ export function* switchTrial(seed: number): Generator<Buffer> {
   }
 }
 
-export function checkSwitch(bytes: Uint8Array): void {
+export function checkSwitch(bytes: Uint8Array): { records: number } {
   let offset = 0;
+  let records = 0;
   for (const seed of [0, 0x5a5a5a5a]) {
     let call = 0;
     for (const expected of switchTrial(seed)) {
@@ -85,6 +86,8 @@ export function checkSwitch(bytes: Uint8Array): void {
       offset = end;
       call++;
     }
+    records += call;
   }
   if (offset !== bytes.length) throw new Error("unexpected trailing INT5 switch data");
+  return { records };
 }

@@ -116,10 +116,10 @@ test("inputTrial stages only the first 24-bit slot at all 12 offsets in both ban
   }
 });
 
-test("checkInput verifies widths, edges, gate, data and the final TX read in both seed runs", () => {
+test("checkInput counts both seed runs and verifies widths, edges, gate, data and the final TX read", () => {
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkInput(padded.subarray(1, -1));
+  assert.deepEqual(checkInput(padded.subarray(1, -1)), { records: 324 });
   for (const [block, position] of [
     [0, 4], [1, 11], [2, 34], [2, 35], // GPIO width, previous key address, release width and value
     [15, -29], [16, 109], [16, 103], // last mute store, slot address, clipped sample
@@ -135,8 +135,8 @@ test("checkInput verifies widths, edges, gate, data and the final TX read in bot
 
 test("checkInput rejects reordered blocks, missing seeds, truncation and trailing bytes", () => {
   const swapped = Buffer.concat([blocks[1], blocks[0], report.subarray(blocks[0].length + blocks[1].length)]);
-  assert.throws(() => checkInput(swapped), /INT5 input at block 0 \(seed 0\)/);
-  assert.throws(() => checkInput(report.subarray(0, 108386)), /INT5 input at block 0 \(seed 1515870810\)/);
-  assert.throws(() => checkInput(report.subarray(0, -1)), /INT5 input at block 161 \(seed 1515870810\)/);
-  assert.throws(() => checkInput(Buffer.concat([report, Buffer.of(0)])), /unexpected trailing INT5 input data/);
+  assert.throws(() => checkInput(swapped), { message: "unexpected INT5 input at block 0 (seed 0)" });
+  assert.throws(() => checkInput(report.subarray(0, 108386)), { message: "unexpected INT5 input at block 0 (seed 1515870810)" });
+  assert.throws(() => checkInput(report.subarray(0, -1)), { message: "unexpected INT5 input at block 161 (seed 1515870810)" });
+  assert.throws(() => checkInput(Buffer.concat([report, Buffer.of(0)])), { message: "unexpected trailing INT5 input data" });
 });

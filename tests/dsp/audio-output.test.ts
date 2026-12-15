@@ -167,10 +167,10 @@ test("outputs repeats the initial DVS replies unless TX drops and clears both so
   assert.deepEqual(events(dropped[104]).slice(-2), [[0x11832210, 2, 0], [0x1183221a, 2, 0]]);
 });
 
-test("checkAudioOut accepts a bounded view and detects corruption in both runs of either seed", () => {
+test("checkAudioOut counts checked records in a bounded view and detects corruption in either seed", () => {
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkAudioOut(padded.subarray(1, -1));
+  assert.deepEqual(checkAudioOut(padded.subarray(1, -1)), { records: 432 });
   for (const [seed, start] of [[0, 0], [0x5a5a5a5a, 311318]]) {
     for (const [dropTx, run, offset] of [[false, live, start], [true, dropped, start + 155692]] as const) {
       for (const [i, position] of [[0, 0], [1, 44], [12, -64], [103, -3], [104, -1], [107, -1]]) {

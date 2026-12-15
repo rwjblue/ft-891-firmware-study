@@ -77,8 +77,9 @@ export function* dmaTrial(seed: number): Generator<Buffer> {
   }
 }
 
-export function checkDma(bytes: Uint8Array): void {
+export function checkDma(bytes: Uint8Array): { records: number } {
   let offset = 0;
+  let records = 0;
   for (const seed of [0, 0xa5a5a5a5]) {
     let step = 0;
     for (const expected of dmaTrial(seed)) {
@@ -89,6 +90,8 @@ export function checkDma(bytes: Uint8Array): void {
       offset = end;
       step++;
     }
+    records += step;
   }
   if (offset !== bytes.length) throw new Error("unexpected trailing EDMA/INT5 data");
+  return { records };
 }

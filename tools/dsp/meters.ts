@@ -59,8 +59,9 @@ export function* meterTrial(high: number): Generator<Buffer> {
   }
 }
 
-export function checkMeters(bytes: Uint8Array): void {
+export function checkMeters(bytes: Uint8Array): { records: number } {
   let offset = 0;
+  let records = 0;
   for (const high of [0x34, 0xab]) {
     let poll = 0;
     for (const expected of meterTrial(high)) {
@@ -71,6 +72,8 @@ export function checkMeters(bytes: Uint8Array): void {
       }
       offset = end;
     }
+    records += poll;
   }
   if (offset !== bytes.length) throw new Error("unexpected trailing DSP meter data");
+  return { records };
 }

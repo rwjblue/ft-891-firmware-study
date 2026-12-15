@@ -1,7 +1,11 @@
+import { checkInput } from "./audio-input.ts";
+import { checkAudioOut } from "./audio-output.ts";
+import { checkSwitch } from "./audio-switch.ts";
 import type { CheckerRegistrations } from "./checker-batch.ts";
 import { checkCodec } from "./codec.ts";
 import { checkCoreResultReport } from "./core-result.ts";
 import { checkCwWavesReport } from "./cw-wave.ts";
+import { checkDma } from "./dma.ts";
 import { checkEpwmCompare } from "./epwm-compare.ts";
 import { checkEpwmOutput } from "./epwm-output.ts";
 import { checkEpwmTimebase } from "./epwm-timebase.ts";
@@ -10,6 +14,9 @@ import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
 import { checkMcasp } from "./mcasp.ts";
 import { checkMemoryHelpers } from "./memory-helpers.ts";
+import { checkMeters } from "./meters.ts";
+import { checkDispatch } from "./mod-dispatch.ts";
+import { checkModResets } from "./mod-reset.ts";
 import { checkNbSamples } from "./nb-samples.ts";
 import { checkNcoMath } from "./nco-math.ts";
 import { checkFilters, checkRuns } from "./passband.ts";
@@ -31,6 +38,7 @@ import { checkTxCw } from "./tx-cw.ts";
 import { checkTxEqReport } from "./tx-eq.ts";
 import { checkTxFmSubtone } from "./tx-fm-subtone.ts";
 import { checkTxFm } from "./tx-fm.ts";
+import { checkTxInputsReport } from "./tx-input.ts";
 import { checkTxProcessorReport } from "./tx-processor.ts";
 import { checkTxSsb } from "./tx-ssb.ts";
 import { checkTxVoice } from "./tx-voice.ts";
@@ -43,8 +51,11 @@ import { checkRecordings } from "./voice-recording.ts";
 import { checkVoice } from "./voice.ts";
 
 export const registrations: CheckerRegistrations = [
+  ["audio-out", checkAudioOut],
+  ["blocks", checkInput],
   ["codec", checkCodec],
   ["commands", checkUartCommandsReport],
+  ["dma", checkDma],
   ["erases", checkErase],
   ["filters", checkFilters],
   ["gain-math", checkGainMath],
@@ -52,6 +63,9 @@ export const registrations: CheckerRegistrations = [
   ["istp-vectors", checkIstpVectors],
   ["mcasp", checkMcasp],
   ["memory-helpers", checkMemoryHelpers],
+  ["meters", checkMeters],
+  ["mod-dispatch", checkDispatch],
+  ["mod-resets", checkModResets],
   ["nb-samples", checkNbSamples],
   ["nco-math", checkNcoMath],
   ["playback", checkPlayback],
@@ -71,6 +85,7 @@ export const registrations: CheckerRegistrations = [
   ["rx-manual-notch", checkRxManualNotch],
   ["startup", checkStream],
   ["startup-interrupts", checkStartupInterrupts],
+  ["switches", checkSwitch],
   ["epwm", checkEpwmCompare],
   ["epwm-output", checkEpwmOutput],
   ["epwm-timebase", checkEpwmTimebase],
@@ -81,6 +96,7 @@ export const registrations: CheckerRegistrations = [
   ["tx-eq", checkTxEqReport],
   ["tx-fm", checkTxFm],
   ["tx-fm-subtone", checkTxFmSubtone],
+  ["tx-input", checkTxInputsReport],
   ["tx-processor", checkTxProcessorReport],
   ["tx-ssb", checkTxSsb],
   ["tx-voice", checkTxVoice],

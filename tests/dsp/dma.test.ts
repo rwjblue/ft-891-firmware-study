@@ -97,10 +97,10 @@ test("checkDma accepts the complete synthetic report including a nonzero-offset 
   // Synthetic dma_trial() at 604bf092, not probe output.
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "6cae873646e5b0cb1fd8ef86f3ffe510198c8133294ca55b59ebfae0f6fdb931");
-  checkDma(report);
+  assert.deepEqual(checkDma(report), { records: 728 });
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);
-  checkDma(padded.subarray(1, -1));
+  assert.deepEqual(checkDma(padded.subarray(1, -1)), { records: 728 });
 });
 
 test("checkDma rejects bad setup, links, pointers, pending, timing and prefix lengths at the affected step", () => {
