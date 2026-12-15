@@ -1133,12 +1133,18 @@ function testWalkthroughChapters() {
 
   const c0 = findWalkthroughChapter(0);
   assert.equal(c0.index, 0);
-  assert.equal(c0.chapter.id, "shift-pg2");
+  assert.equal(c0.chapter.id, "swr-sweep");
   assert.equal(c0.progress, 0);
 
-  const c1 = findWalkthroughChapter(8.0);
+  // Chapter starts are keyframes in both 25 fps encodings.
+  for (const [i, frame] of [0, 239, 333, 423].entries()) {
+    assert.equal(findWalkthroughChapter(frame / 25).index, i);
+    if (i) assert.equal(findWalkthroughChapter((frame - 1) / 25).index, i - 1);
+  }
+
+  const c1 = findWalkthroughChapter(11.0);
   assert.equal(c1.index, 1);
-  assert.equal(c1.chapter.id, "menu-favorite");
+  assert.equal(c1.chapter.id, "shift-pg2");
   assert.ok(c1.progress > 0 && c1.progress < 1);
 
   const c2 = findWalkthroughChapter(15.0);
