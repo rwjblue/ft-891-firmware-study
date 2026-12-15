@@ -61,14 +61,15 @@ export function* rxResetTrials(): Generator<Buffer> {
   }
 }
 
-export function checkRxResets(bytes: Uint8Array): void {
-  let offset = 0, index = 0;
+export function checkRxResets(bytes: Uint8Array): { records: number } {
+  let offset = 0, records = 0;
   for (const record of rxResetTrials()) {
     if (!record.equals(bytes.subarray(offset, offset + record.length))) {
-      throw new Error(`unexpected RX reset record ${index}`);
+      throw new Error(`unexpected RX reset record ${records}`);
     }
     offset += record.length;
-    index++;
+    records++;
   }
   if (offset !== bytes.length) throw new Error("extra RX reset records");
+  return { records };
 }

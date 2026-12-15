@@ -194,7 +194,7 @@ test("agcTrials repeats dirty reset, init, nine control triples and in-use reset
 
 test("checkAgc rejects reordered accesses or trials, corrupt widths, operands, state, guards and length", () => {
   const padded = Uint8Array.from(Buffer.concat([Buffer.of(0), stream, Buffer.of(0)]));
-  checkAgc(padded.subarray(1, -1));
+  assert.deepEqual(checkAgc(padded.subarray(1, -1)), { records: 48 });
   const reordered = Buffer.concat([stream.subarray(9, 18), stream.subarray(0, 9), stream.subarray(18)]);
   assert.throws(() => checkAgc(reordered), /AGC state record 0$/);
   const power = trials[6].indexOf(powerCall(0x11807ad4, -255 / 40));

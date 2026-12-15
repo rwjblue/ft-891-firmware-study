@@ -481,7 +481,6 @@ GROUP_OUTPUTS = {
         "fft",
     ),
     "rx": (
-        "rx-demod-setup",
         "rx-am-envelope",
         "rx-fm-af",
         "rx-low-cut",
@@ -490,14 +489,11 @@ GROUP_OUTPUTS = {
         "rx-if-width",
         "rx-if-stages",
         "rx-if-cw-data",
-        "rx-resets",
         "notches",
         "nb-setup",
-        "agc",
         "apf",
         "apf-linked",
         "apf-sample",
-        "rx-contour",
         "soft-division",
         "rts-tangent",
     ),
@@ -809,7 +805,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         commands = work / "commands"
         interrupts = work / "interrupts"
         rts_cosine = work / "rts-cosine"
-        rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
         rx_fm_af = work / "rx-fm-af"
         rx_low_cut = work / "rx-low-cut"
@@ -867,7 +862,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         apf = work / "apf"
         apf_linked = work / "apf-linked"
         apf_sample = work / "apf-sample"
-        rx_contour = work / "rx-contour"
         soft_division = work / "soft-division"
         rts_tangent = work / "rts-tangent"
         settings = ghidraproject.settings_for("DSP", "02-05")
@@ -1001,7 +995,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             path.name: path
             for path in (
                 rts_cosine,
-                rx_demod_setup,
                 rx_am,
                 rx_fm_af,
                 rx_low_cut,
@@ -1017,15 +1010,12 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 rx_if_width,
                 rx_if_stages,
                 rx_if_cw_data,
-                rx_resets,
                 notches,
                 nb_setup,
-                agc,
                 gain_math,
                 apf,
                 apf_linked,
                 apf_sample,
-                rx_contour,
                 soft_division,
                 rts_tangent,
             )
@@ -1051,7 +1041,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_fft(fft.read_bytes(), decoded)
 
         if "rx" in selected:
-            check_rx_demod_setup(rx_demod_setup.read_bytes())
             check_rx_am(rx_am.read_bytes())
             check_rx_fm_af(rx_fm_af.read_bytes(), tables)
             check_rx_low_cut(rx_low_cut.read_bytes(), tables)
@@ -1060,16 +1049,13 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_rx_if_width(rx_if_width.read_bytes(), tables)
             check_rx_if_stages(rx_if_stages.read_bytes(), tables)
             check_rx_if_cw_data(rx_if_cw_data.read_bytes(), tables)
-            check_rx_resets(rx_resets.read_bytes())
             check_apf(apf.read_bytes())
             check_apf_linked(apf_linked.read_bytes(), tables)
             check_apf_sample(apf_sample.read_bytes(), tables)
-            check_rx_contour(rx_contour.read_bytes())
             check_soft_division(soft_division.read_bytes(), tables)
             check_rts_tangent(rts_tangent.read_bytes(), tables)
             check_notches(notches.read_bytes())
             check_nb(nb_setup.read_bytes(), decoded)
-            check_agc(agc.read_bytes())
 
         if "io" in selected:
             check_af_cut_init(af_cut_init.read_bytes())
@@ -1161,6 +1147,10 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             ("mod-dispatch", check_dispatch),
             ("dma", check_dma),
             ("audio-out", check_audio_out),
+            ("agc", check_agc),
+            ("rx-contour", check_rx_contour),
+            ("rx-resets", check_rx_resets),
+            ("rx-demod-setup", check_rx_demod_setup),
         ):
             if source in reports:
                 validate(reports[source])

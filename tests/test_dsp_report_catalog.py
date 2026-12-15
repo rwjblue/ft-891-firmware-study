@@ -59,7 +59,14 @@ DUAL_CHECK_REPORTS = tuple(
         ("io", "mod-dispatch", 347252, 1568),
         ("io", "dma", 64310, 728),
         ("tx", "audio-out", 622636, 432),
+        ("rx", "agc", 17112, 48),
+        ("rx", "rx-contour", 52138, 108),
+        ("rx", "rx-resets", 77364, 24),
+        ("rx", "rx-demod-setup", 144620, 104),
     )
+)
+RX_CONTROL_REPORTS = tuple(
+    row.expected for row in DUAL_CHECK_REPORTS if row.group == "rx"
 )
 INT5_IO_BATCH = [b"blocks", b"switches", b"mod-resets", b"mod-dispatch", b"dma"]
 TX_AUDIO_BATCH = [b"audio-out", b"tx-input"]
@@ -90,7 +97,7 @@ CINIT_CHECK_REPORTS = (
     ),
     probe.CatalogReport("tx", "check", TX_INPUT_REPORT),
 )
-POSITIONAL_CHECKS = {
+DUAL_CHECKS = {
     "timers": "check_timers",
     "filters": "check_filters",
     "runs": "check_runs",
@@ -107,6 +114,10 @@ POSITIONAL_CHECKS = {
     "recordings": "check_recordings",
     "playback": "check_playback",
     "tx-voice": "check_tx_voice",
+    "agc": "check_agc",
+    "rx-contour": "check_rx_contour",
+    "rx-resets": "check_rx_resets",
+    "rx-demod-setup": "check_rx_demod_setup",
 }
 CINIT_SYNTHETIC_COUNTS = {
     "ramps": {"syntheticBlocks": 312, "stockBlocks": 0},
@@ -277,7 +288,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
             probe.load_report_catalog(),
         )
 
-    def test_stock_catalog_requires_positional_reports_checked_by_both_models(self):
+    def test_stock_catalog_requires_reports_checked_by_both_models(self):
         catalog = probe.load_report_catalog()
         for row in DUAL_CHECK_REPORTS:
             with self.subTest(source=row.expected.source):
@@ -697,7 +708,7 @@ class DspReportCatalogTests(unittest.TestCase):
                         "check_modes",
                         "check_receive",
                         "check_replies",
-                        *POSITIONAL_CHECKS.values(),
+                        *DUAL_CHECKS.values(),
                         "check_waves",
                         "check_tx_processor",
                         "check_tx_eq",
@@ -726,7 +737,7 @@ class DspReportCatalogTests(unittest.TestCase):
             source: self.enterContext(
                 patch.object(probe, name, wraps=getattr(probe, name))
             )
-            for source, name in POSITIONAL_CHECKS.items()
+            for source, name in DUAL_CHECKS.items()
         }
         probe.model_mask.return_value = self.public_write_mask
         self.cinit_checks = {
@@ -780,7 +791,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertEqual(args[4], work / "timers")
         self.assertEqual(args[13], work / "ramps")
         self.assertEqual(args[15:17], [work / "filters", work / "runs"])
-        self.assertEqual(args[24], work / "voice")
+        self.assertEqual(args[24:26], [work / "voice", work / "rx-resets"])
         self.assertEqual(
             args[26:29], [work / name for name in ("erases", "recordings", "playback")]
         )
@@ -809,6 +820,7 @@ class DspReportCatalogTests(unittest.TestCase):
         for group, indices in (
             ("core", (1, 2, 3, 4, 5)),
             ("io", (10, 12, 14, 15, 16, 19, 20)),
+            ("rx", (25, 33)),
             ("tx", (23, 24, 27, 28, 34)),
         ):
             if group in groups:
@@ -836,6 +848,14 @@ class DspReportCatalogTests(unittest.TestCase):
                 if source not in self.omit:
                     args[3].with_name(source).write_bytes(data)
         if "rx" in groups:
+            for source, sibling in (
+                ("rx-demod-setup", args[3]),
+                ("rx-contour", args[39]),
+            ):
+                if source in self.dual_check_reports and source not in self.omit:
+                    sibling.with_name(source).write_bytes(
+                        self.dual_check_reports[source]
+                    )
             for source, data in self.rx_ssb_reports.items():
                 if source not in self.omit:
                     args[3].with_name(source).write_bytes(data)
@@ -926,9 +946,10 @@ class DspReportCatalogTests(unittest.TestCase):
         self.fingerprints.assert_not_called()
 
     def test_positional_dual_checks_follow_shards_and_share_bounded_bytes(self):
-        self.use_stock_catalog_rows(*(row.expected for row in DUAL_CHECK_REPORTS))
+        rows = [row for row in DUAL_CHECK_REPORTS if row.group != "rx"]
+        self.use_stock_catalog_rows(*(row.expected for row in rows))
         self.dual_check_reports = self.dual_check_fixtures.copy()
-        groups = tuple(dict.fromkeys(row.group for row in DUAL_CHECK_REPORTS))
+        groups = tuple(dict.fromkeys(row.group for row in rows))
         opens = []
         path_open = Path.open
 
@@ -945,9 +966,7 @@ class DspReportCatalogTests(unittest.TestCase):
         ):
             for group in groups:
                 with self.subTest(group=group):
-                    expected = [
-                        row.expected for row in DUAL_CHECK_REPORTS if row.group == group
-                    ]
+                    expected = [row.expected for row in rows if row.group == group]
                     probe.check(Path(__file__), groups=group)
                     if expected:
                         self.ts.assert_called_once()
@@ -986,17 +1005,19 @@ class DspReportCatalogTests(unittest.TestCase):
                     read.reset_mock()
 
     def test_mixed_dual_checks_and_erases_use_real_restricted_batches(self):
-        expected = [ERASES_REPORT, *(row.expected for row in DUAL_CHECK_REPORTS)]
         # The public ramp exercises framing, not the stock curve fingerprint.
         tx_input = CINIT_SYNTHETIC_REPORTS["tx-input"]
         rows = [
             probe.CatalogReport("tx", "check", ERASES_REPORT),
-            *DUAL_CHECK_REPORTS,
+            *(row for row in DUAL_CHECK_REPORTS if row.group != "rx"),
             probe.CatalogReport("tx", "check", tx_input),
         ]
+        expected = [row.expected for row in rows]
+        self.dual_check_reports = {
+            row.source: self.dual_check_fixtures[row.source] for row in expected[1:-1]
+        }
         self.use_cinit_fixtures("tx-input")
         self.erases = self.erases_fixture
-        self.dual_check_reports = self.dual_check_fixtures.copy()
         with (
             patch.object(probe, "load_report_catalog", return_value=rows),
             patch.object(
@@ -1005,7 +1026,7 @@ class DspReportCatalogTests(unittest.TestCase):
         ):
             probe.check(Path(__file__), groups="tx,core,io")
         self.ts.assert_called_once_with(
-            [*expected, tx_input],
+            expected,
             {
                 "erases": self.erases,
                 **self.dual_check_reports,
@@ -1027,6 +1048,8 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertEqual(self.run_probe.call_args.args[0][-2], "core,io,tx")
 
     def test_unlisted_dual_checked_reports_fail_inventory(self):
+        self.use_stock_catalog_rows(*RX_SSB_STOCK_REPORTS)
+        self.use_rx_ssb_fixtures()
         for group, _, report in DUAL_CHECK_REPORTS:
             with self.subTest(source=report.source):
                 self.dual_check_reports = {
@@ -1042,7 +1065,10 @@ class DspReportCatalogTests(unittest.TestCase):
     def test_dual_checked_reports_reject_missing_truncated_trailing_and_corrupt_data(
         self,
     ):
-        self.use_stock_catalog_rows(*(row.expected for row in DUAL_CHECK_REPORTS))
+        self.use_stock_catalog_rows(
+            *(row.expected for row in DUAL_CHECK_REPORTS), *RX_SSB_STOCK_REPORTS
+        )
+        self.use_rx_ssb_fixtures()
         for group, _, report in DUAL_CHECK_REPORTS:
             source = report.source
             with self.subTest(source=source):
@@ -1558,16 +1584,21 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
-    def test_rx_ssb_reuses_bounded_reads_for_legacy_replay_and_real_node_batches(self):
-        self.use_stock_catalog_rows(RX_FM_PHASE_REPORT, *RX_SSB_STOCK_REPORTS)
+    def test_rx_ssb_and_controls_share_bounded_reads_in_real_node_batches(self):
+        expected = [RX_FM_PHASE_REPORT, *RX_SSB_STOCK_REPORTS, *RX_CONTROL_REPORTS]
+        self.use_stock_catalog_rows(*expected)
         self.use_rx_ssb_fixtures()
+        self.dual_check_reports = {
+            row.source: self.dual_check_fixtures[row.source]
+            for row in RX_CONTROL_REPORTS
+        }
         self.extra[RX_FM_PHASE_REPORT.source] = lambda path: path.write_bytes(
             self.rx_fm_phase_fixture
         )
-        expected = [RX_FM_PHASE_REPORT, *RX_SSB_STOCK_REPORTS]
         data = {
             RX_FM_PHASE_REPORT.source: self.rx_fm_phase_fixture,
             **self.rx_ssb_fixtures,
+            **self.dual_check_reports,
         }
         opens = []
         path_open = Path.open
@@ -1598,13 +1629,17 @@ class DspReportCatalogTests(unittest.TestCase):
         self.fingerprints.assert_not_called()
         self.ts.reset_mock()
         self.rx_ssb.reset_mock()
+        for source in self.dual_check_reports:
+            self.dual_checks[source].reset_mock()
 
-        def check_synthetic_then_stock(rows, reports):
+        def check_synthetic_with_wrong_late_count(rows, reports):
+            *earlier, last = synthetic_expected(rows)
+            self.assertEqual(last.source, "rx-demod-setup")
             dsp_transport.check_reports(
-                [*synthetic_expected(rows[:-1]), rows[-1]], reports
+                [*earlier, last._replace(counts={"records": 103})], reports
             )
 
-        self.ts.side_effect = check_synthetic_then_stock
+        self.ts.side_effect = check_synthetic_with_wrong_late_count
         with (
             patch.object(
                 probe.sys,
@@ -1629,13 +1664,19 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertEqual(
             batches,
             [
-                [row.source for row in expected[:2]],
-                *[[row.source] for row in expected[2:]],
+                [RX_FM_PHASE_REPORT.source, RX_SSB_STOCK_REPORTS[0].source],
+                *[[row.source] for row in RX_SSB_STOCK_REPORTS[1:-1]],
+                [
+                    RX_SSB_STOCK_REPORTS[-1].source,
+                    *(row.source for row in RX_CONTROL_REPORTS),
+                ],
             ],
         )
         self.fingerprints.assert_not_called()
         self.ts.reset_mock()
         self.rx_ssb.reset_mock()
+        for source in self.dual_check_reports:
+            self.dual_checks[source].reset_mock()
 
         self.ts.side_effect = lambda rows, reports: dsp_transport.check_reports(
             synthetic_expected(rows), reports
@@ -1663,6 +1704,11 @@ class DspReportCatalogTests(unittest.TestCase):
             {address: tables[address] for address in RX_SSB_TABLES}, RX_SSB_TABLES
         )
         self.ts.assert_called_once_with(expected, data)
+        _, dispatched = self.ts.call_args.args
+        for source in self.dual_check_reports:
+            check = self.dual_checks[source]
+            check.assert_called_once_with(dispatched[source])
+            self.assertIs(check.call_args.args[0], dispatched[source])
         self.fingerprints.assert_called_once_with(tables, {"rx"})
 
     def test_default_tx_and_opt_in_non_tx_do_not_run_gain_math_shadow(self):
@@ -2520,7 +2566,9 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertIn(NB_SAMPLES_REPORT, expected)
         self.use_rx_ssb_fixtures()
         data = {
-            report.source: bytes(report.size)
+            report.source: self.dual_check_fixtures.get(
+                report.source, bytes(report.size)
+            )
             for report in expected
             if report.source not in self.rx_ssb_reports
         }

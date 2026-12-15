@@ -149,6 +149,14 @@ test("mixed RX batches accept SSB frames and reject late corruption or partial i
   assert.deepEqual(await runChecker(batch(...selected).subarray(0, -1)), rejected);
 });
 
+test("RX control reports return exact counts and reject an altered or partial final setup", async () => {
+  const last = fixture("rx-demod-setup");
+  const selected = [rxFm, fixture("agc"), fixture("rx-contour"), fixture("rx-resets"), last];
+  assert.deepEqual(await runChecker(batch(...selected)), accepted(selected));
+  assert.deepEqual(await runChecker(batch(...selected.with(-1, corrupt(last))), { keepOpen: true }), rejected);
+  assert.deepEqual(await runChecker(batch(...selected).subarray(0, -1)), rejected);
+});
+
 test("swapped reports and late corruption fail without partial output or EOF", async () => {
   const options = { keepOpen: true };
   assert.deepEqual(await runChecker(batch({ ...gain, data: rxFm.data }, { ...rxFm, data: gain.data }), options), rejected);
