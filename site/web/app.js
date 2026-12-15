@@ -6,12 +6,10 @@
  */
 
 import { appendSupersession } from "./supersession.js";
-import { SWEEP_TRACES, sweepReplay } from "./sweep_preview.js";
 import { FLASH_SIZE, inspectFirmwareImage, applyPatchJsonStack } from "./patcher.js";
 import { decodeFirmwareFile, extractYaesuFirmwareZip } from "./sfl_zip.js";
 import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./fw_cache.js";
 import {
-  SWR_SWEEP,
   ACTIVE_PRESETS,
   catalogChoices,
   togglePatchSelection,
@@ -36,7 +34,7 @@ import {
   formatSwr,
   formatVoltage,
   getActiveMissions,
-  captureBootRecipe,
+  captureBootRecipe, seedSweepBench, tuneSweepBench, sweepReflectedAdc,
   demoAvailable,
   bootedMainPatchIds,
   matchMissionsForInteraction,
@@ -90,7 +88,6 @@ const state = {
   prebuiltPanel: null,
   hasPatched: false,
   bootedPatchIds: new Set(),
-  sweep: null, // Successful { trace, recipe }, separate from pending Setup edits.
   viewMode: "patched", // "patched" | "both" | "stock"
   pendingAutoReboot: false,
   pendingDemo: null,
@@ -236,9 +233,7 @@ function updateSetupSummary() {
         : "Firmware: ready"
       : "Firmware: waiting";
   let packText;
-  if (state.selectedPatchIds.has(SWR_SWEEP.id)) {
-    packText = `SWR Sweep + ${state.selectedPatchIds.size - 1} other mod(s) · simulator only`;
-  } else if (state.prebuiltMain || state.prebuiltPanel) {
+  if (state.prebuiltMain || state.prebuiltPanel) {
     packText = "Custom .bin/.SFL";
   } else {
     const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
@@ -257,7 +252,6 @@ function updateSetupSummary() {
   }
   const flasherLink = $("link-sim-to-flasher");
   if (flasherLink) {
-    flasherLink.classList.toggle("hidden", Boolean(state.sweep) || state.selectedPatchIds.has(SWR_SWEEP.id));
     const ordered = canonicalOrderPatchIds(Array.from(state.selectedPatchIds));
     flasherLink.href =
       ordered.length > 0
@@ -730,7 +724,7 @@ function updateFaceplateLegends() {
 /* ── Distribution Presets, Quick Pack Selector & Checklist ─────────────── */
 
 function matchActivePresetId() {
-  const ordered = canonicalOrderPatchIds(state.selectedPatchIds, { includePreviews: true }).join(",");
+  const ordered = canonicalOrderPatchIds(state.selectedPatchIds).join(",");
   for (const preset of ACTIVE_PRESETS) {
     const pOrd = canonicalOrderPatchIds(preset.patchIds).join(",");
     if (pOrd === ordered) return preset.id;
@@ -799,7 +793,7 @@ function renderPresetAndChecklist(noteMsg = "") {
   list.innerHTML = "";
   const notices = $("sim-supersessions");
   notices.replaceChildren();
-  for (const p of catalogChoices(state.selectedPatchIds, { includePreviews: true })) {
+  for (const p of catalogChoices(state.selectedPatchIds)) {
     if (!p.simulatable) continue;
     appendSupersession(notices, p, state.selectedPatchIds);
     const checked = state.selectedPatchIds.has(p.id);
@@ -814,7 +808,7 @@ function renderPresetAndChecklist(noteMsg = "") {
     cb.checked = checked;
     cb.dataset.modId = p.id;
     cb.addEventListener("change", () => {
-      const res = togglePatchSelection(state.selectedPatchIds, p.id, cb.checked, { includePreviews: true });
+      const res = togglePatchSelection(state.selectedPatchIds, p.id, cb.checked);
       state.selectedPatchIds = res.nextIds;
       renderPresetAndChecklist(res.notes.join(" · "));
       const next = list.querySelector(`input[data-mod-id="${p.id}"]`);
@@ -1890,7 +1884,6 @@ function syncControlButtons() {
   $("btn-fram-copy").disabled = !interactive;
   $("btn-fw-forget").disabled = Boolean(state.booting);
   $("select-quick-pack").disabled = Boolean(state.booting);
-  $("select-sweep-trace").disabled = state.booting || !state.running || !state.sweep;
   for (const id of ["btn-cw-dot", "btn-cw-dash", "btn-rfsql-down", "btn-rfsql-up"]) {
     if ($(id)) $(id).disabled = !interactive;
   }
@@ -1939,17 +1932,16 @@ async function stepBootAnimated(slots, totalMs = 6200) {
   }
 }
 
-function setSweepMode(sweep) {
-  state.sweep = sweep;
-  $("sweep-instructions").classList.toggle("hidden", !sweep);
+function refreshSetupControls() {
   updateFaceplateLegends();
   syncQuickPackSelect();
   updateSetupSummary();
 }
 
-function loadSlotFlash(slot, mainBytes, panelBytes) {
+function loadSlotFlash(slot, mainBytes, panelBytes, sweepBench) {
   const w = state.wasm;
   w.wasm_init(slot);
+  if (sweepBench) seedSweepBench(w, slot);
   const mPtr = w.wasm_main_flash_ptr(slot);
   const pPtr = w.wasm_panel_flash_ptr(slot);
   const mem = new Uint8Array(state.memory.buffer);
@@ -1976,8 +1968,7 @@ async function bootRecipe(recipe) {
 
   const { stockMain, stockPanel, prebuiltMain, prebuiltPanel, selectedPatchIds,
     selectedPresetId: snapshotPresetId, extraPatchJsonFiles: extraPatches } = recipe;
-  const orderedIds = canonicalOrderPatchIds(selectedPatchIds, { includePreviews: true });
-  const sweep = selectedPatchIds.has(SWR_SWEEP.id) ? $("select-sweep-trace").value : null;
+  const orderedIds = canonicalOrderPatchIds(selectedPatchIds);
 
   let patchedMain = new Uint8Array(stockMain);
   let patchedPanel = new Uint8Array(stockPanel);
@@ -1986,9 +1977,6 @@ async function bootRecipe(recipe) {
   let appliedPatches = [];
 
   try {
-    if (sweep && (prebuiltMain || prebuiltPanel || extraPatches.length)) {
-      throw new Error("SWR Sweep requires stock firmware and catalog mods. Clear custom files or deselect SWR Sweep.");
-    }
     if (prebuiltMain || prebuiltPanel) {
       if (prebuiltMain) {
         if (prebuiltMain.length !== FLASH_SIZE) {
@@ -2006,9 +1994,7 @@ async function bootRecipe(recipe) {
       hasPatched = true;
     } else {
       if (orderedIds.length) setGlobalStatus("Loading selected mods…");
-      const stack = await loadSimulatorStack(orderedIds, {
-        [SWR_SWEEP.id]: () => sweepReplay(stockMain, stockPanel, sweep),
-      });
+      const stack = await loadSimulatorStack(orderedIds);
       stack.push(...extraPatches);
 
       if (stack.length > 0) {
@@ -2019,8 +2005,7 @@ async function bootRecipe(recipe) {
         appliedPatches = res.appliedPatches;
         hasPatched = true;
         const activePreset = ACTIVE_PRESETS.find((p) => p.id === snapshotPresetId);
-        patchedBadge = sweep ? "SWR REPLAY · SIM" :
-          activePreset && extraPatches.length === 0
+        patchedBadge = activePreset && extraPatches.length === 0
             ? `${activePreset.shortLabel.replace(/^★\s*/, "").toUpperCase()}`
             : `PATCHED (${orderedIds.length + extraPatches.length} MODS)`;
       }
@@ -2033,10 +2018,9 @@ async function bootRecipe(recipe) {
       setSetupOpen(true);
     }
     syncControlButtons();
-    if (state.sweep) $("select-sweep-trace").value = state.sweep.trace;
     syncQuickPackSelect();
     setGlobalStatus(
-      sweep || err instanceof PatchIntegrityError ? err.message :
+      err instanceof PatchIntegrityError ? err.message :
         `Patch load/apply error: ${err.message} (Tip: if offline, select "Simulator: bundled mods" below and start with the selected mods.)`,
       "err"
     );
@@ -2051,8 +2035,10 @@ async function bootRecipe(recipe) {
   }
 
   setStageMode(true);
-  loadSlotFlash(0, stockMain, stockPanel);
-  loadSlotFlash(1, patchedMain, patchedPanel);
+  const installed = bootedMainPatchIds(prebuiltMain, appliedPatches);
+  const sweepBench = installed?.has("swr-sweep");
+  loadSlotFlash(0, stockMain, stockPanel, sweepBench);
+  loadSlotFlash(1, patchedMain, patchedPanel, sweepBench);
   state.cwDot = false;
   state.cwDash = false;
   state.hasPatched = hasPatched;
@@ -2063,6 +2049,10 @@ async function bootRecipe(recipe) {
 
   try {
     await stepBootAnimated([0, 1], 6200);
+    if (sweepBench) {
+      for (const s of [0, 1]) tuneSweepBench(state.wasm, s);
+      await stepBootAnimated([0, 1], 350);
+    }
   } catch (err) {
     state.booting = false;
     syncControlButtons();
@@ -2071,9 +2061,9 @@ async function bootRecipe(recipe) {
   }
 
   state.booting = false;
-  state.bootedPatchIds = bootedMainPatchIds(prebuiltMain, appliedPatches);
+  state.bootedPatchIds = installed;
   state.running = true;
-  setSweepMode(sweep ? { trace: sweep, recipe } : null);
+  refreshSetupControls();
   state.paused = false;
   state.lastFrameTs = performance.now();
   state.pendingSimMs = 0;
@@ -2084,7 +2074,7 @@ async function bootRecipe(recipe) {
   renderVisibleNow();
 
   setGlobalStatus(
-    sweep ? "Replay ready. Tap F to MODS, turn MULTI to SWEEP, then press. No radio connection." : state.hasPatched
+    sweepBench ? "Virtual load at 14.200 MHz USB. Tap F to MODS, select SWEEP and press MULTI." : state.hasPatched
       ? "Running in WebAssembly. Try the controls or compare with Stock."
       : "Running Stock firmware live — pick a Pack above to try community mods.",
     "ok"
@@ -2163,7 +2153,8 @@ function updateLiveRxMeters(force = false) {
       txActive,
       cwPitchHz,
     });
-    state.wasm.wasm_set_meters(s, sig.smeter, vddAdc, fwd, rev, 0x40, 0x55, 0x30);
+    const reflected = state.bootedPatchIds?.has("swr-sweep") ? sweepReflectedAdc(freqHz, rev) : rev;
+    state.wasm.wasm_set_meters(s, sig.smeter, vddAdc, fwd, reflected, 0x40, 0x55, 0x30);
     if (s === audioSlot) {
       state.lastLiveRxSignal = sig;
     }
@@ -3111,11 +3102,7 @@ function setupWholePageDrop() {
 /* ── Initialization ────────────────────────────────────────────────────── */
 
 async function init() {
-  const initialQuery = resolveSelectionFromQuery(window.location.search, { includePreviews: true });
-  for (const [id, name] of SWEEP_TRACES) $("select-sweep-trace").add(new Option(name, id));
-  $("select-sweep-trace").addEventListener("change", () => {
-    if (state.running && state.sweep) bootRecipe(state.sweep.recipe);
-  });
+  const initialQuery = resolveSelectionFromQuery(window.location.search);
   state.selectedPatchIds = initialQuery.patchIds;
   state.viewMode = initialQuery.view || "patched";
   state.pendingDemo = demoAvailable(initialQuery.demo, initialQuery.patchIds) ? initialQuery.demo : null;
@@ -3264,7 +3251,7 @@ async function init() {
       state.slots[s].active = false;
     }
     state.completedMissions.clear();
-    setSweepMode(null);
+    refreshSetupControls();
     state.stockMain = null;
     state.stockPanel = null;
     state.stockMainIsVerified = false;

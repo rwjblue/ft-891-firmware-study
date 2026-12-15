@@ -29,15 +29,11 @@
     check(checked.length === visibleIds.length && checked.every(el => visibleIds.includes(el.dataset.modId)), "checkboxes");
     const tags = [...frame.contentDocument.querySelectorAll("[data-cheat-mod-id]")];
     const guide = new Set(tags.map(tag => tag.dataset.cheatModId));
-    const onRadioVisible = visibleIds.filter(id => id !== "swr-sweep");
-    check(guide.size === onRadioVisible.length && onRadioVisible.every(id => guide.has(id)), "selected guide");
+    check(guide.size === visibleIds.length && visibleIds.every(id => guide.has(id)), "selected guide");
     check($("#filter-selected").textContent === `Selected (${visibleIds.length})`, "selected count");
-    const onRadioFull = fullIds.filter(id => id !== "swr-sweep");
-    const isRec = onRadioFull.length === recommendedFull.length &&
-      recommendedFull.every(id => onRadioFull.includes(id)) && !visibleIds.includes("swr-sweep");
-    const simExpected = isRec ? "" : (fullIds.length ? `?mods=${encodeURIComponent(fullIds.join(","))}` : "?preset=stock");
-    const flashExpected = isRec ? "" : (onRadioFull.length ? `?mods=${encodeURIComponent(onRadioFull.join(","))}` : "?preset=stock");
-    check($("#pack-dock-sim").search === simExpected && $("#pack-dock-flash").search === flashExpected, "handoffs");
+    const isRec = fullIds.length === recommendedFull.length && recommendedFull.every(id => fullIds.includes(id));
+    const expected = isRec ? "" : (fullIds.length ? `?mods=${encodeURIComponent(fullIds.join(","))}` : "?preset=stock");
+    check($("#pack-dock-sim").search === expected && $("#pack-dock-flash").search === expected, "handoffs");
   };
   try {
     // 1. Default visit opens the product Features view with Recommended selected and searchable capabilities
@@ -82,10 +78,10 @@
       if (id === "swr-sweep") {
         const plot = $("#modal-mod-preview img");
         await plot.decode();
-        check(badges.includes("Coming soon") && $("#modal-mod-preview svg") &&
+        check(badges.includes("Simulator tested") && $("#modal-mod-preview svg") &&
           plot.getAttribute("src") === "./swr-sweep.svg", "SWR comparison");
         check($("#modal-mod-guide").textContent.includes("until SWEEP is highlighted") &&
-          $("#modal-mod-guide").textContent.includes("Turning early cancels") &&
+          $("#modal-mod-guide").textContent.includes("transmits automatically") &&
           $("#link-modal-sim").search === "?mods=key-bus%2Cswr-sweep", "SWR controls and launch");
       }
       if (id === "idle-multi") {
@@ -142,7 +138,7 @@
     check(!$(".manual-version-notice"), "all-mods scope hides build-date notice");
     $("#cheat-scope-selected").click();
     check(Boolean($(".manual-version-notice")), "selected scope restores build-date notice");
-    await load("./mods.html?code=0CD-008000&view=manual", "#cheat-sheet-heading");
+    await load("./mods.html?code=0CD-00G000&view=manual", "#cheat-sheet-heading");
     check($("#mods-main").classList.contains("is-manual-view") && $("#cheat-sheet-heading").textContent.includes("Unrecognized Bits"), "unknown-bit manual warning");
 
     const checkRawPdfRedirect = async (href) => {
@@ -161,7 +157,7 @@
     };
     await checkRawPdfRedirect("./mods.html?mods=voltmeter,dual-tx-meter&view=pdf");
     await checkRawPdfRedirect("./mods.html?code=0CC-800000&view=pdf");
-    await checkRawPdfRedirect("./mods.html?code=0CD-008000&view=pdf");
+    await checkRawPdfRedirect("./mods.html?code=0CD-00G000&view=pdf");
 
     // 5. Cross-tool Recommended round-trip: Features -> Install -> Simulator -> Install -> Features
     await load("./mods.html", "#features-grid .feature-card");
@@ -173,14 +169,14 @@
     await load($("#link-browse-mods").href, "#catalog-grid input");
     selection(recommendedVisible, recommendedFull);
 
-    // 6. Stock clear & simulator-only SWR Sweep preview handoff
+    // 6. Stock clear and identical SWR Sweep handoffs
     $("#btn-mods-clear").click();
     selection([]);
     $('input[data-mod-id="swr-sweep"]').click();
-    check($("#pack-dock-flash").classList.contains("hidden") && !$("#pack-dock-flash").search,
-      "no firmware handoff for a simulator-only selection");
+    selection(["swr-sweep"], ["key-bus", "swr-sweep"]);
+    check($("#pack-dock-boards").textContent.includes("transmits automatically"), "automatic TX warning");
     $('input[data-mod-id="profiles"]').click();
-    check($("#pack-dock-flash").search === "?mods=key-bus%2Cprofiles", "no SWR in mixed radio handoff");
+    selection(["profiles", "swr-sweep"], ["key-bus", "profiles", "swr-sweep"]);
     await load(frame.contentWindow.location.href, "#catalog-grid input");
     check($('input[data-mod-id="swr-sweep"]').checked && $("#filter-selected").textContent === "Selected (2)",
       "shared SWR selection shows 2 visible items (Profiles + SWR Sweep) with Key Bus automatic");
@@ -188,7 +184,7 @@
     for (const id of ["swr-sweep", "key-bus", "profiles"]) {
       check($(`#patch-checklist input[data-mod-id="${id}"]`).checked, "simulator selection: " + id);
     }
-    check($("#link-sim-to-flasher").classList.contains("hidden"), "simulator hides firmware handoff");
+    check($("#link-sim-to-flasher").search === "?mods=key-bus%2Cprofiles%2Cswr-sweep", "simulator shares complete selection");
     return "Features search, Customize preferences, First 5 Minutes manual, Recommended cross-tool handoff, and Clear passed";
   } finally {
     frame.remove();

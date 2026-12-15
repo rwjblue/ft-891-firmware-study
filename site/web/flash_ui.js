@@ -206,6 +206,15 @@ function modTouchesBoard(modEntry, board) {
   if (!modEntry || !Array.isArray(modEntry.boards)) return false;
   return modEntry.boards.some((b) => String(b).toLowerCase() === board);
 }
+// Count the PANEL renderer under its selecting mod, without changing the
+// provider IDs recorded in the receipt.
+function preparedUserPatches(prepared, board) {
+  const applied = prepared.boards[board].appliedPatches || [];
+  const ids = applied.filter(userPatch);
+  if (board === "panel" && applied.includes("swr-replay") &&
+      prepared.boards.main?.appliedPatches?.includes("swr-sweep")) ids.push("swr-sweep");
+  return ids;
+}
 
 function extractBoardRadioState(radioVersions, byId) {
   let parsedVs = null;
@@ -393,7 +402,7 @@ export function computeFlashingPlan({
     const preparedBoard = prepared?.boards?.[board] || null;
     if (preparedBoard) {
       modifiedByStack = Boolean(preparedBoard.modified);
-      patchLabels = (preparedBoard.appliedPatches || []).filter(userPatch)
+      patchLabels = preparedUserPatches(prepared, board)
         .map(id => byId.get(id)?.shortName || id);
     } else if (mode === "patched") {
       const matchingCatalog = activeIds.filter((id) => modTouchesBoard(byId.get(id), board));
@@ -1747,6 +1756,11 @@ function initFlashUi() {
         : "0 features selected";
       countPill.className = selectedCount > 0 ? "fw-pill ok" : "fw-pill";
     }
+    if (state.selectedIds.has("swr-sweep")) {
+      const warning = document.createElement("strong");
+      warning.textContent = " SWR Sweep transmits automatically on 41 frequencies. Simulator tested only. Not for on-air use.";
+      summary.appendChild(warning);
+    }
     for (const mod of selected) appendSupersession(summary, mod, state.selectedIds);
 
     const visibleChoices = catalogChoices(state.selectedIds).filter(item => !isPlumbingPatch(item));
@@ -2473,7 +2487,7 @@ function initFlashUi() {
         pill.textContent = `${k.toUpperCase()}: load stock firmware`;
       } else if (b.modified) {
         pill.className = "fw-pill ok";
-        const count = b.appliedPatches.filter(userPatch).length;
+        const count = preparedUserPatches(state.prepared, k).length;
         pill.textContent = `${k.toUpperCase()}: Patched (${count} ${count === 1 ? "patch" : "patches"})`;
       } else {
         pill.className = "fw-pill";

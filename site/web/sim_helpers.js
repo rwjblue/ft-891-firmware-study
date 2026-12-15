@@ -9,8 +9,33 @@
 import { PATCH_BY_ID, PATCH_CATALOG } from "./catalog.js";
 import { shiftPreview } from "./controls_meta.js";
 
-// Freeze Setup at boot. The replay dropdown reuses the last successful
-// recipe, never the live checkboxes, uploads or replacement stock files.
+// Only for fresh virtual radios running the automatic Sweep stack. Model
+// detector calibration, not readings. Never modify a saved FRAM or image.
+export function seedSweepBench(wasm, slot) {
+  const fram = new Uint8Array(wasm.memory.buffer, wasm.wasm_fram_ptr(slot), wasm.wasm_fram_size());
+  for (let band = 0; band < 12; band++) {
+    const start = 0x5a + 15 * band;
+    for (const [i, value] of [192, 144, 96, 64, 32].entries()) {
+      fram.fill(value, start + 3 * i, start + 3 * i + 3);
+    }
+  }
+  fram[0xe3] = 128;
+}
+
+// The stock boot frequency (7.000 MHz) is outside the sweep windows.
+// Set up both virtual radios identically via their simulated CAT ports.
+export function tuneSweepBench(wasm, slot) {
+  for (const ch of "FA014200000;MD02;") wasm.wasm_cat_write_byte(slot, ch.charCodeAt(0));
+}
+
+// A virtual load with a dip near 14.17 or 7.14 MHz. The firmware chooses
+// the frequency, samples the ADC and computes SWR. No trace or scan state.
+export function sweepReflectedAdc(hz, reflected) {
+  const delta = Math.min(Math.abs(hz - 14_170_000), Math.abs(hz - 7_140_000));
+  return Math.round(reflected * Math.min(1, 0.25 + delta / 160_000));
+}
+
+// Snapshot Setup before awaiting the selected patch downloads.
 export function captureBootRecipe(setup) {
   return {
     stockMain: new Uint8Array(setup.stockMain),

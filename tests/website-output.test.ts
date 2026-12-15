@@ -22,7 +22,7 @@ const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd
 const patches = [
   "atas-tune", "band-filters", "build-version", "data-wide-default", "dual-tx-meter", "function-pages",
   "idle-multi", "key-bus", "lifecycle-bus", "menu-favorites", "panel-relay", "profiles", "quick-tune", "scratch-bus", "softkey-pages",
-  "swr-replay", "tx-bus",
+  "swr-meter", "swr-replay", "swr-sweep", "tx-bus",
 ];
 
 function checkModules(root: string) {

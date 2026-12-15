@@ -27,11 +27,10 @@ the deployed site works. A website change is not approval to test on a radio.
   providers in `GRID_PROVIDERS`, not as operator choices. The simulator and builder
   resolve their dependencies once from the selected manifests. Selectable
   requirements such as Key Bus also belong in the catalog selection rules.
-- **Simulator-only tool:** give it no radio build bit or Flash path. For SWEEP,
-  [regenerate the fixture](../sim/README.md) at the same revision. It supplies
-  the synthetic MAIN session only; the simulator loads the pinned PANEL renderer.
-  The dropdown chooses synthetic readings. Check SWEEP alone and with grid mods;
-  the MODS grid must follow installed registrations, not pending setup changes.
+- **Simulator inputs:** supply virtual loads and calibration only to the
+  simulated hardware. SWR Sweep uses the same manifests in both tools. Check
+  it alone and with other grid mods. The grid follows installed registrations,
+  not pending Setup changes. Don't ship a separate replay or trace data.
 
 ## 3. Update this study
 

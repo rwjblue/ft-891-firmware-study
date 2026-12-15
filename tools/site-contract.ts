@@ -31,7 +31,7 @@ export const routes = new Set([...entries.keys(), ...guideRoutes]);
 const bundledPatchIds = [
   "atas-tune", "band-filters", "build-version", "data-wide-default", "dual-tx-meter", "function-pages",
   "idle-multi", "key-bus", "lifecycle-bus", "menu-favorites", "panel-relay", "profiles", "quick-tune", "scratch-bus", "softkey-pages",
-  "swr-replay", "tx-bus",
+  "swr-meter", "swr-replay", "swr-sweep", "tx-bus",
 ];
 const ogImages: Readonly<Record<string, string>> = {
   "index.html": "og-card.png",
@@ -48,7 +48,7 @@ export const assets = new Set([
   "demo-walkthrough-poster.jpg", "ft891sim.wasm", "build_id.js", "catalog.js", "controls_meta.js",
   "decoder_changes.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
-  "supersession.js", "sweep_fixture.js", "sweep_preview.js", "version_report.js", "walkthrough.js",
+  "supersession.js", "version_report.js", "walkthrough.js",
   ...Array.from(entries.values(), entry => `${entry}.js`),
   ...bundledPatchIds.map(id => `patches/${id}.patch.json`),
   // Compatibility paths published by Pages, not additional runtime dependencies.

@@ -10,8 +10,6 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
-import { sweepReplay, SWEEP_TRACES } from "./sweep_preview.js";
-import { sampleAddress } from "./sweep_fixture.js";
 import { recipeLinks } from "./version_report.js";
 import {
   FLASH_SIZE,
@@ -33,7 +31,6 @@ import {
 } from "./sfl_zip.js";
 import {
   DISTRIBUTION_PRESETS,
-  EXPLORER_CATALOG,
   FEATURE_BY_ID,
   FEATURE_CATALOG,
   FEATURE_TASK_ORDER,
@@ -349,73 +346,19 @@ async function testWasmDualSlot() {
   assert.equal(w.wasm_get_board_field(0, 15), 1);
 }
 
-async function testSweepPreview() {
+function testSweepSelection() {
   const query = "?mods=profiles,swr-sweep";
   const selected = new Set(["profiles", "key-bus", "swr-sweep"]);
   assert.deepEqual(parseModsPageQuery(query).selectedIds, selected);
-  assert.deepEqual(resolveSelectionFromQuery(query, { includePreviews: true }).patchIds, selected);
+  assert.deepEqual(resolveSelectionFromQuery(query).patchIds, selected);
   const shared = buildModsUrl("https://example.org/mods.html", { selectedIds: selected });
-  assert.deepEqual(parseModsPageQuery(new URL(shared).search).selectedIds, selected);
-  assert.equal(togglePatchSelection(selected, "key-bus", false, { includePreviews: true }).nextIds.size, 0);
-  assert.ok(parseFlashPageQuery(query).queryError);
-  assert.ok(!PATCH_CATALOG.some((mod) => mod.id === "swr-sweep"));
-  assert.ok(!catalogSelectionQuery(selected).includes("swr-sweep"));
-  const main = new Uint8Array(FLASH_SIZE).fill(0xff);
-  const panel = new Uint8Array(FLASH_SIZE).fill(0xaa);
-  await assert.rejects(sweepReplay(main, panel, "sweep-dip"), /verified stock/);
-  await assert.rejects(sweepReplay(main, panel, "profiles"), /Unknown/);
-  const { main: m, panel: p } = STOCK_FINGERPRINTS;
-  const saved = [m.sha256, p.sha256];
-  try {
-    m.sha256 = await sha256Hex(main);
-    await assert.rejects(sweepReplay(main, panel, "sweep-high"), /verified stock/);
-    p.sha256 = await sha256Hex(panel);
-    const bundled = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((mod) => mod.source?.type === "local")
-      .map(mod => JSON.parse(fs.readFileSync(path.join(__dirname, mod.source.url), "utf8")));
-    for (const patch of bundled) {
-      for (const [board, target] of Object.entries(patch.targets)) {
-        target.base_sha256 = STOCK_FINGERPRINTS[board].sha256;
-      }
-    }
-    const load = id => bundled.find(mod => mod.id === id);
-    const apply = async (trace, mods) => {
-      const stack = await loadSimulatorStack([...mods.map(p => p.id), "swr-sweep"], {
-        "swr-sweep": () => sweepReplay(main, panel, trace),
-      }, id => mods.find(p => p.id === id) ?? load(id));
-      for (const id of ["lifecycle-bus", "function-pages", "scratch-bus", "swr-replay"]) {
-        assert.equal(stack.filter(p => p.id === id).length, 1);
-      }
-      return applyPatchJsonStack(main, panel, stack);
-    };
-    const grid = [load("key-bus")];
-    await assert.rejects(apply("sweep-dip", []), /missing patch/);
-    const overlap = { id: "idle-multi", targets: { main: { regions: [{ offset: 0x49000, hex: "00" }] } } };
-    await assert.rejects(apply("sweep-dip", [...grid, overlap]), /collision/);
-    const combined = await apply("sweep-dip", [...grid, load("profiles"), load("quick-tune")]);
-    assert.notDeepEqual(combined.mainBytes.slice(0x4900c, 0x49010), main.slice(0x4900c, 0x49010));
-    assert.equal(combined.appliedPatches.filter(p => p.id === "profiles").length, 1);
-    assert.equal(combined.appliedPatches.filter(p => p.id === "key-bus").length, 1);
-    assert.deepEqual(combined.mainBytes.slice(0x49008, 0x4900c), main.slice(0x49008, 0x4900c));
-    const traces = new Map();
-    let reference;
-    for (const id of SWEEP_TRACES.keys()) {
-      assert.ok(!PATCH_CATALOG.some((mod) => mod.id === id));
-      const { mainBytes: a, panelBytes: b } = await apply(id, grid);
-      assert.deepEqual(a.slice(0x49008, 0x49010), main.slice(0x49008, 0x49010));
-      assert.notDeepEqual(a.slice(0x49000, 0x49004), main.slice(0x49000, 0x49004));
-      assert.notDeepEqual(b.slice(0x28f0, 0x28f4), panel.slice(0x28f0, 0x28f4));
-      traces.set(id, a.slice(sampleAddress, sampleAddress + 41));
-      a.fill(0, sampleAddress, sampleAddress + 41);
-      reference ??= a;
-      assert.deepEqual(a, reference);
-    }
-    assert.equal(traces.get("sweep-dip")[16], 12);
-    assert.equal(traces.get("sweep-tie").filter((v) => v === 13).length, 2);
-    assert.equal(traces.get("sweep-gaps")[30], 0);
-    assert.equal(Math.min(...traces.get("sweep-high")), 55);
-  } finally {
-    [m.sha256, p.sha256] = saved;
-  }
+  assert.deepEqual(parseFlashPageQuery(new URL(shared).search).selectedIds, selected);
+  assert.equal(togglePatchSelection(selected, "key-bus", false).nextIds.size, 0);
+  const ids = ["key-bus", "swr-sweep"];
+  assert.match(formatCheatSheetText(ids), /transmits automatically/);
+  const pdf = new TextDecoder("latin1").decode(buildOperatorManualPdf(ids));
+  assert.match(pdf, /SWR Sweep/);
+  assert.match(pdf, /transmits automatically/);
 }
 
 async function testPatcher() {
@@ -712,13 +655,17 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 15);
+  assert.equal(localPatches.length, 17);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
-  for (const tools of [[], ["profiles"], ["quick-tune"], ["profiles", "quick-tune"]]) {
+  for (const tools of [[], ["profiles"], ["quick-tune"], ["profiles", "quick-tune"], ["swr-sweep"], ["quick-tune", "swr-sweep"]]) {
     const ids = ["key-bus", ...tools];
-    const stack = await loadSimulatorStack(ids, {}, readPatch);
+    const stack = await loadSimulatorStack(ids, readPatch);
     const providers = tools.length ? ["lifecycle-bus", "function-pages"] : [];
     if (tools.includes("quick-tune")) providers.push("tx-bus");
+    if (tools.includes("swr-sweep")) {
+      providers.push("scratch-bus", "swr-meter", "swr-replay");
+      if (!tools.includes("quick-tune")) providers.push("tx-bus");
+    }
     assert.deepEqual(stack.map(p => p.id), [...providers, ...ids]);
     assert.doesNotMatch(catalogSelectionQuery(ids), /function-pages|lifecycle-bus|tx-bus/);
   }
@@ -1257,6 +1204,7 @@ function testBuildVersionSpecAndDecoder() {
     "quick-tune": 15,
     "atas-tune": 16,
     "swr-plot": 17,
+    "swr-sweep": 18,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -1463,7 +1411,7 @@ async function testRetiredSWRPlot() {
   }
   assert.throws(() => encodeBuildCode({ date, modIds }), /is retired/);
   assert.throws(() => encodeBuildCode({ date, catalog: [...PATCH_CATALOG, { id: "future", bitIndex: 17 }] }), /Duplicate catalog bitIndex 17/);
-  assert.ok(!EXPLORER_CATALOG.some(mod => mod.id === id));
+  assert.ok(!PATCH_CATALOG.some(mod => mod.id === id));
   await assert.rejects(fetchCatalogPatchEntry(id), /Unknown catalog patch/);
   const staleUpload = { id, targets: { main: { regions: [{ offset: 0, hex: "00" }] } } };
   await assert.rejects(prepareFlashingImages({}, [staleUpload]), /Retired patches are not supported: swr-plot/);
@@ -1475,11 +1423,10 @@ async function testRetiredSWRPlot() {
     assert.equal(flash.mode, "patched");
     assert.equal(flash.selectedIds.size, 0);
   }
-  const views = { includePreviews: true };
-  const onlyRetired = resolveSelectionFromQuery(`?mods=${id}&preset=recommended`, views);
+  const onlyRetired = resolveSelectionFromQuery(`?mods=${id}&preset=recommended`);
   assert.ok(onlyRetired.hasExplicitSelection);
   assert.equal(onlyRetired.patchIds.size, 0);
-  const mixed = resolveSelectionFromQuery(`?mods=${id},swr-sweep`, views);
+  const mixed = resolveSelectionFromQuery(`?mods=${id},swr-sweep`);
   assert.deepEqual(mixed.patchIds, new Set(["key-bus", "swr-sweep"]));
   assert.match(mixed.note, /Skipped Manual SWR Plot \(retired\)/);
 
@@ -2134,26 +2081,26 @@ async function testFlashUiGateAndHelpers() {
   // Unknown catalog bits must likewise preserve partial-reference warnings and never claim stock
   const unknownBitsOnlyPdfText = new TextDecoder("latin1").decode(
     buildOperatorManualPdf([], {
-      buildCode: "0CD-008000",
+      buildCode: "0CD-00G000",
       buildDate: "2026-12-13",
-      unknownBits: [18],
+      unknownBits: [19],
     })
   );
-  assert.match(unknownBitsOnlyPdfText, /0CD-008000/);
-  assert.match(unknownBitsOnlyPdfText, /unrecognized.*\[18\]/i);
+  assert.match(unknownBitsOnlyPdfText, /0CD-00G000/);
+  assert.match(unknownBitsOnlyPdfText, /unrecognized.*\[19\]/i);
   assert.doesNotMatch(unknownBitsOnlyPdfText, /V01-10 \\\(Stock\\\)/);
   assert.doesNotMatch(unknownBitsOnlyPdfText, /identically to stock/i);
 
   const catalogPlusUnknownPdfText = new TextDecoder("latin1").decode(
     buildOperatorManualPdf(["voltmeter"], {
-      buildCode: "0CD-008001",
+      buildCode: "0CD-00G001",
       buildDate: "2026-12-13",
-      unknownBits: [18],
+      unknownBits: [19],
     })
   );
-  assert.match(catalogPlusUnknownPdfText, /0CD-008001/);
+  assert.match(catalogPlusUnknownPdfText, /0CD-00G001/);
   assert.match(catalogPlusUnknownPdfText, /1 \+ partial/);
-  assert.match(catalogPlusUnknownPdfText, /Unrecognized catalog bit\\\(s\\\) \[18\]/);
+  assert.match(catalogPlusUnknownPdfText, /Unrecognized catalog bit\\\(s\\\) \[19\]/);
 
   // Date-aware build-change notice (Option 2A) filters strictly to mod-specific updates
   const sampleIndex = {
@@ -2216,8 +2163,8 @@ async function testFlashUiGateAndHelpers() {
   const badPreset = parseFlashPageQuery("?preset=unknown_preset");
   assert.ok(badPreset.queryError.length > 0);
 
-  // Unknown catalog bit (bit 18 -> 0CB-008000) must surface queryError instead of silently falling back to stock
-  const unknownBitQuery = parseFlashPageQuery("?code=0CB-008000");
+  // Unknown catalog bit (bit 19 -> 0CB-00G000) must surface queryError instead of silently falling back to stock
+  const unknownBitQuery = parseFlashPageQuery("?code=0CB-00G000");
   assert.ok(unknownBitQuery.queryError.length > 0);
   assert.match(unknownBitQuery.queryError, /unrecognized mod bit/i);
 
@@ -2906,20 +2853,22 @@ async function testBuildVersionDynamicEmbedding() {
   // Only stand in for the unavailable stock input. The template, populated
   // outputs and bundle entries all go through real SHA-256.
   const syntheticMain = new Uint8Array(FLASH_SIZE).fill(0xff);
+  const syntheticPanel = new Uint8Array(FLASH_SIZE).fill(0xff);
   const digest = crypto.subtle.digest;
   crypto.subtle.digest = function (algorithm, bytes) {
     if (bytes === syntheticMain) return Buffer.from(STOCK_FINGERPRINTS.main.sha256, "hex");
+    if (bytes === syntheticPanel) return Buffer.from(STOCK_FINGERPRINTS.panel.sha256, "hex");
     return digest.call(this, algorithm, bytes);
   };
   try {
-    await testPreparedBuildIdentity(syntheticMain);
+    await testPreparedBuildIdentity(syntheticMain, syntheticPanel);
   } finally {
     crypto.subtle.digest = digest;
   }
 }
 
-async function testPreparedBuildIdentity(syntheticMain) {
-  const stockPanel = new Uint8Array(FLASH_SIZE).fill(0xff);
+async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
+  const stockPanel = syntheticPanel.slice();
   const templateBytes = fs.readFileSync(path.join(__dirname, "patches/build-version.patch.json"));
   const relayBytes = fs.readFileSync(path.join(__dirname, "patches/panel-relay.patch.json"));
   for (const [id, bytes] of [["build-version", templateBytes], ["panel-relay", relayBytes]]) {
@@ -2939,18 +2888,31 @@ async function testPreparedBuildIdentity(syntheticMain) {
   const stock = { stockMain: syntheticMain, stockPanel, stockDsp };
   const date = "2026-12-12";
   const dec = new TextDecoder();
-  for (const tools of [["profiles"], ["quick-tune"], ["profiles", "quick-tune"]]) {
+  for (const tools of [["profiles"], ["quick-tune"], ["profiles", "quick-tune"], ["swr-sweep"], ["profiles", "quick-tune", "swr-sweep"]]) {
     const modIds = ["key-bus", ...tools];
     const docs = modIds.map(id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json"))));
-    const buildVersion = { ...encodeBuildCode({ date, modIds }), templateBytes };
-    const { boards: { main, panel, dsp } } = await prepareFlashingImages(stock, docs, { buildVersion, relayBytes });
+    const sweep = tools.includes("swr-sweep");
+    const buildVersion = { ...encodeBuildCode({ date: sweep ? "2026-12-15" : date, modIds }), templateBytes };
+    const inputs = sweep ? { ...stock, stockPanel: syntheticPanel } : stock;
+    const prepared = await prepareFlashingImages(inputs, docs, { buildVersion, relayBytes });
+    const { main, panel, dsp } = prepared.boards;
     const providers = ["lifecycle-bus", "function-pages"];
     if (tools.includes("quick-tune")) providers.push("tx-bus");
+    if (sweep) {
+      providers.push("scratch-bus", "swr-meter");
+      if (!tools.includes("quick-tune")) providers.push("tx-bus");
+      for (const input of [null, prepared]) {
+        const plan = computeFlashingPlan({ selectedIds: modIds, prepared: input });
+        assert.deepEqual(plan.requiredBoards, ["main", "panel"]);
+        assert.match(plan.steps.find(s => s.board === "panel").reason, /SWR Sweep/);
+      }
+      await assert.rejects(prepareFlashingImages({ stockMain: syntheticMain }, docs, { buildVersion, relayBytes }), /PANEL stock/);
+    }
     assert.deepEqual(main.appliedPatches, [...providers, ...modIds, "build-version", "panel-relay"]);
     assert.deepEqual(parseVsReply(main.embeddedBuildVersion.vsReply).modIds, modIds);
-    assert.deepEqual(panel.appliedPatches, []);
-    assert.equal(panel.modified, false);
-    assert.deepEqual(panel.bytes, stockPanel);
+    assert.deepEqual(panel.appliedPatches, sweep ? ["swr-replay"] : []);
+    assert.equal(panel.modified, sweep);
+    if (!sweep) assert.deepEqual(panel.bytes, stockPanel);
     assert.equal(dsp.modified, false);
     assert.deepEqual(dsp.bytes, stockDsp);
   }
@@ -3393,12 +3355,12 @@ function testModsRecommendation() {
   assert.ok(sidebandHits.some((f) => f.id === "programmable-shortcuts" && f.modId === "menu-favorites"));
   assert.ok(searchFeatures("keyer straight key").some((f) => f.id === "programmable-shortcuts"));
   assert.ok(searchFeatures("ft8 waterfall").some((f) => f.id === "data-wide-default"));
-  assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep-preview" && f.tier === "lab"));
+  assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep" && f.tier === "optional"));
   const extras = searchFeatures("", { taskGroup: "extras" });
   assert.ok(extras.length >= 4 && extras.every((f) => f.tier === "optional" || f.tier === "lab"));
   for (const feat of FEATURE_CATALOG) {
     assert.ok(FEATURE_BY_ID[feat.id] === feat);
-    assert.ok(EXPLORER_CATALOG.some((m) => m.id === feat.modId), `unknown modId for feature ${feat.id}`);
+    assert.ok(PATCH_CATALOG.some((m) => m.id === feat.modId), `unknown modId for feature ${feat.id}`);
   }
   assert.equal(resolveFeatureId("quick-sideband"), "programmable-shortcuts");
   assert.equal(resolveFeatureId("programmable-shortcuts"), "programmable-shortcuts");
@@ -3449,13 +3411,12 @@ function testModsRecommendation() {
   assert.ok(archiveWithLogs.manifest.bundleFiles.includes("logs/FLASH_LOG.txt"));
   assert.ok(archiveWithLogs.manifest.bundleFiles.includes("logs/MCU_DIAGNOSTICS.json"));
 
-  // Simulator-only SWR Sweep preview stays excluded from radio flash & build codes
-  const withPreview = [...expected, "swr-sweep"];
-  const simQuery = catalogSelectionQuery(withPreview, { includePreviews: true });
-  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(withPreview));
-  assert.deepEqual(resolveSelectionFromQuery(simQuery, { includePreviews: true }).patchIds, new Set(withPreview));
-  assert.ok(parseFlashPageQuery(simQuery).queryError);
-  assert.deepEqual(buildOperatorCheatSheet(withPreview).modIds, expected);
+  const withSweep = [...expected, "swr-sweep"];
+  const simQuery = catalogSelectionQuery(withSweep);
+  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(withSweep));
+  assert.deepEqual(resolveSelectionFromQuery(simQuery).patchIds, new Set(withSweep));
+  assert.deepEqual(parseFlashPageQuery(simQuery).selectedIds, new Set(withSweep));
+  assert.deepEqual(buildOperatorCheatSheet(withSweep).modIds, withSweep);
   assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
   const presetRec = parseModsPageQuery("?preset=recommended");
   assert.deepEqual(presetRec.selectedIds, new Set(expected));
@@ -3483,7 +3444,7 @@ function testModsRecommendation() {
 
 function testModsPackBuilderAndPreviews() {
   // Every catalog mod must have a clean-room LCD preview spec, unified operating guide, and cheat-sheet entry
-  for (const mod of EXPLORER_CATALOG) {
+  for (const mod of PATCH_CATALOG) {
     assert.ok(MOD_PREVIEW_SPECS[mod.id], `missing MOD_PREVIEW_SPECS for ${mod.id}`);
     assert.ok(MOD_PREVIEW_SPECS[mod.id].stock, `missing stock LCD spec for ${mod.id}`);
     assert.ok(MOD_PREVIEW_SPECS[mod.id].patched, `missing patched LCD spec for ${mod.id}`);
@@ -3503,7 +3464,7 @@ function testModsPackBuilderAndPreviews() {
   assert.ok(masterPanel.controls.some((c) => c.id === "f" && c.action === "hold"));
   assert.ok(masterPanel.controls.some((c) => c.id === "clar"));
 
-  for (const mod of EXPLORER_CATALOG) {
+  for (const mod of PATCH_CATALOG) {
     assert.ok(mod.summary && mod.summary.length <= 110, `Check card summary: ${mod.id}`);
     assert.ok(mod.stock && mod.solution && mod.gesture, `Missing detail: ${mod.id}`);
   }
@@ -3706,7 +3667,7 @@ function testModsPackBuilderAndPreviews() {
 
 await testWasmDualSlot();
 await testPatcher();
-await testSweepPreview();
+testSweepSelection();
 await testSflAndZip();
 await testCatalogAndBundledPatches();
 await testFwCache();

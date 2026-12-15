@@ -40,7 +40,9 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "quick-tune",
     "scratch-bus",
     "softkey-pages",
+    "swr-meter",
     "swr-replay",
+    "swr-sweep",
     "tx-bus",
 )
 

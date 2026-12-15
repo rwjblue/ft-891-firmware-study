@@ -4,11 +4,11 @@
  * Clean-room MIT implementation.
  */
 
-import { EXPLORER_BY_ID } from "./catalog.js";
+import { PATCH_BY_ID } from "./catalog.js";
 import { mountWalkthroughPlayer } from "./walkthrough.js";
 
 for (const badge of document.querySelectorAll("[data-evidence]")) {
-  const mod = EXPLORER_BY_ID[badge.dataset.evidence];
+  const mod = PATCH_BY_ID[badge.dataset.evidence];
   const needsBadge = mod.status !== "bench" && mod.status !== "reported";
   if (!needsBadge) {
     badge.hidden = true;

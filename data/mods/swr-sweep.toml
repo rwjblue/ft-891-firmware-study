@@ -1,7 +1,6 @@
-# Simulator-only tool. No radio patch or build-code bit.
 [preview]
-patchedLabel = "SWR Sweep · simulator"
-caption = "The triangle marks the minimum (1.2 at 14.130 MHz). The dotted cursor reads 1.9 at 14.200 MHz. Moving the cursor doesn't tune the VFO."
+patchedLabel = "SWR Sweep · completed pass"
+caption = "Example: LOW marks 1.2 at 14.130 MHz. The cursor reads 1.9 at 14.200 MHz. Moving it does not tune the VFO."
 
 [preview.stock]
 topLeft = "USB  TX"
@@ -17,35 +16,35 @@ swrSweep = true
 
 [guide]
 mode = "controls"
-modeBadge = "Simulator only · synthetic readings"
+modeBadge = "Automatic TX · simulator tested only"
 group = "Display & Metering"
-tips = ["A gap means no valid reading. Equal dips keep the first minimum. High SWR changes the vertical scale."]
+tips = ["SWEEP transmits automatically on 41 frequencies. Bench only. Use a rated shielded load, not an antenna. Never transmit into an analyzer.", "Gaps mean no valid reading. LOW marks the lowest valid indication, not a calibrated measurement."]
 
 [guide.panel]
 lcdZone = "banner"
 lcdLabel = "MODS  >  SWEEP"
-caption = "Tap F to MODS. Turn MULTI to highlight SWEEP, then press to start. Wait for the cursor before turning again."
+caption = "Press MULTI once for one pass. Hold for about a second and release for three passes."
 controls = [
-  { id = "f", action = "tap", label = "MODS / BACK" },
-  { id = "multi", action = "push-turn", label = "START / INSPECT" },
+  { id = "f", action = "tap", label = "MODS / EXIT" },
+  { id = "multi", action = "push-turn", label = "RUN / PAUSE / INSPECT" },
 ]
 
 [[guide.use]]
 keys = "Tap [F]"
-text = "Step through the pages to MODS on the patched radio. Turn MULTI until SWEEP is highlighted."
+text = "Step through to MODS. Turn MULTI until SWEEP is highlighted."
 
 [[guide.use]]
 keys = "Press MULTI"
-text = "Start SWEEP. Wait for the minimum and cursor readings. Turning early cancels the replay."
+text = "Start one automatic pass. Hold about a second and release for three left-to-right passes. The VFO returns to the starting frequency between passes."
 
 [[guide.use]]
-keys = "Turn MULTI"
-text = "Move the cursor in 5 kHz steps. Tap [F] to return to MODS. The replay expires about 8 simulated seconds after it starts."
+keys = "Pause and inspect"
+text = "Press MULTI during a pass to pause. Turn while stopped to inspect in 5 kHz steps. Press to start over or tap [F] to exit."
 
 [[guide.setup]]
-keys = "Try in simulator"
-text = "Load the stock December 2022 ZIP if prompted. No radio or transmission is involved."
+keys = "Simulator"
+text = "Start with the stock ZIP. The virtual radios start at 14.200 MHz USB with a frequency-dependent load. No radio is connected."
 
 [[guide.setup]]
-keys = "SWR trace"
-text = "Choose a single dip, two equal dips, missing readings or high SWR. Changing the trace restarts the simulator with the same mods. Pending Setup edits are not applied."
+keys = "Bench limits"
+text = "Matched MAIN + PANEL only. VFO A simplex SSB, rounded center 7.101–7.199 or 14.101–14.249 MHz. Not for on-air use. Read the bench card before evaluating."

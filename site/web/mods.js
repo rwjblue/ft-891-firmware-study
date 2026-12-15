@@ -7,13 +7,12 @@
  */
 
 import {
-  EXPLORER_BY_ID as PATCH_BY_ID,
-  EXPLORER_CATALOG as PATCH_CATALOG,
+  PATCH_BY_ID,
+  PATCH_CATALOG,
   FEATURE_BY_ID,
   FEATURE_CATALOG,
   FEATURE_TASK_ORDER,
   RECOMMENDED_PATCH_IDS,
-  SWR_SWEEP,
   canonicalOrderPatchIds,
   catalogChoices,
   groupCatalogByCategory,
@@ -42,7 +41,7 @@ import { computeWhatsNew, decodeBuildCode, encodeBuildCode } from "./build_id.js
 import { groupUpdates, noteText } from "./decoder_changes.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 
-const explorer = { includeNonSimulatable: true, includePreviews: true };
+const explorer = { includeNonSimulatable: true };
 
 function needsEvidenceBadge(mod) {
   return Boolean(mod && mod.status !== "bench");
@@ -255,7 +254,7 @@ export function parseModsPageQuery(search = "", hash = "") {
     }
   }
 
-  const resolved = parseCatalogSelection(search, explorer);
+  const resolved = parseCatalogSelection(search);
   if (resolved?.error) {
     return {
       featureId,
@@ -295,9 +294,9 @@ export function buildModsUrl(
   if (code) {
     url.searchParams.set("code", code);
   } else if (selectedIds !== null) {
-    const isRec = isRecommendedSelection(selectedIds) && !new Set(selectedIds).has(SWR_SWEEP.id);
+    const isRec = isRecommendedSelection(selectedIds);
     if (!isRec || view === "customize" || view === "catalog") {
-      url.search = catalogSelectionQuery(selectedIds, explorer);
+      url.search = catalogSelectionQuery(selectedIds);
     }
   }
   if (featureId) {
@@ -471,24 +470,16 @@ function initModsPage() {
 
   function updateSelectionLinksAndDock() {
     const ordered = canonicalOrderPatchIds(state.selectedIds, explorer);
-    const simOrdered = canonicalOrderPatchIds(ordered, { includePreviews: true });
-    const preview = state.selectedIds.has(SWR_SWEEP.id);
-    // Keep the radio handoff useful for mixed selections, without offering
-    // Key Bus by itself when it was only pulled in for the simulator.
-    const radio = canonicalOrderPatchIds(ordered, { includeNonSimulatable: true });
-    const isRec = isRecommendedSelection(radio) && !preview;
-    const previewOnly = preview && radio.every(id => SWR_SWEEP.requires.includes(id));
-    const flashHref = previewOnly || isRec
-      ? "./flash.html"
-      : `./flash.html?${catalogSelectionQuery(radio)}`;
+    const simOrdered = canonicalOrderPatchIds(ordered);
+    const isRec = isRecommendedSelection(ordered);
+    const flashHref = isRec ? "./flash.html" : `./flash.html?${catalogSelectionQuery(ordered)}`;
     const simHref = isRec
       ? "./simulator.html"
-      : `./simulator.html?${catalogSelectionQuery(simOrdered, explorer)}`;
+      : `./simulator.html?${catalogSelectionQuery(simOrdered)}`;
     const notices = $("mods-supersessions");
     notices.replaceChildren();
     for (const id of ordered) appendSupersession(notices, PATCH_BY_ID[id], ordered, openModModal);
     const visibleSelected = ordered.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id]));
-    const visibleRadio = radio.filter((id) => !isPlumbingPatch(PATCH_BY_ID[id]));
     const count = visibleSelected.length;
     const label = `${count} ${count === 1 ? "feature" : "features"}`;
     for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
@@ -506,15 +497,12 @@ function initModsPage() {
     }
 
     const flash = $("pack-dock-flash");
-    flash.classList.toggle("hidden", previewOnly);
     flash.href = flashHref;
     flash.textContent = isRec
       ? "Install Recommended →"
-      : preview
-        ? `Install ${visibleRadio.length} without SWR Sweep →`
-        : count
-          ? `Install Custom (${visibleRadio.length}) →`
-          : "Restore Stock Firmware →";
+      : count
+        ? `Install Custom (${count}) →`
+        : "Restore Stock Firmware →";
     const sim = $("pack-dock-sim");
     const omitted = ordered.filter(id => !PATCH_BY_ID[id].simulatable);
     if (count && !simOrdered.length) {
@@ -529,8 +517,7 @@ function initModsPage() {
     $("btn-mods-clear").hidden = !ordered.length;
     $("btn-pack-copy").hidden = !ordered.length;
     $("filter-selected").textContent = `Selected (${count})`;
-    const manualCount = visibleRadio.length;
-    $("cheat-scope-selected").textContent = isRec ? "Recommended Firmware" : `Current Build (${manualCount})`;
+    $("cheat-scope-selected").textContent = isRec ? "Recommended Firmware" : `Current Build (${count})`;
     $("btn-view-manual").textContent = "Operator’s Manual";
     $("btn-dock-manual").textContent = "Operator’s Manual";
     $("pack-dock-count").textContent = isRec
@@ -538,11 +525,10 @@ function initModsPage() {
       : count
         ? `Custom build · ${label}`
         : "Stock Yaesu firmware";
-    $("pack-dock-boards").textContent = preview
-      ? "SWR Sweep is simulator only — omitted from radio flash & manual."
-      : ordered.length
-        ? `Updates ${summarizeSelectedBoards(radio).join(" + ")}`
-        : "Original unmodified firmware";
+    const boards = summarizeSelectedBoards(ordered).join(" + ");
+    $("pack-dock-boards").textContent = state.selectedIds.has("swr-sweep")
+      ? `${boards} · SWR Sweep transmits automatically. Bench only.`
+      : ordered.length ? `Updates ${boards}` : "Original unmodified firmware";
     updatePdfLinks();
   }
 
@@ -572,7 +558,7 @@ function initModsPage() {
       ["pref-addon-waitdefer", "waitdefer"],
       ["pref-addon-atas", "atas-tune"],
       ["pref-addon-scope", "scope"],
-      ["pref-addon-sweep", SWR_SWEEP.id],
+      ["pref-addon-sweep", "swr-sweep"],
     ];
     for (const [elId, patchId] of addonMap) {
       const box = $(elId);
@@ -606,7 +592,7 @@ function initModsPage() {
       statusPill.textContent = enabled ? "Enabled" : "Optional";
     } else {
       statusPill.className = "status-badge badge-cpu";
-      statusPill.textContent = feat.modId === SWR_SWEEP.id ? "Coming soon" : "Experimental";
+      statusPill.textContent = "Experimental";
     }
     head.appendChild(statusPill);
 
@@ -628,13 +614,13 @@ function initModsPage() {
 
     card.append(head, title, gesture, summary, howTo);
 
-    if (feat.modId === SWR_SWEEP.id) {
+    if (feat.modId === "swr-sweep") {
       const img = document.createElement("img");
       img.className = "feature-sweep-img";
       img.src = "./swr-sweep.svg";
       img.width = 320;
       img.height = 112;
-      img.alt = "Simulated SWR trace: minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz";
+      img.alt = "Example SWR trace: minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz";
       card.appendChild(img);
     }
 
@@ -658,14 +644,12 @@ function initModsPage() {
       optBtn.addEventListener("click", () => toggleMod(feat.modId, !enabled));
       actions.appendChild(optBtn);
     } else if (mod?.simulatable) {
-      const simIds = feat.modId === SWR_SWEEP.id
-        ? canonicalOrderPatchIds(new Set([...RECOMMENDED_PATCH_IDS, SWR_SWEEP.id]), explorer)
-        : canonicalOrderPatchIds(togglePatchSelection(new Set(), feat.modId, true, explorer).nextIds, explorer);
+      const simIds = canonicalOrderPatchIds(togglePatchSelection(new Set(), feat.modId, true, explorer).nextIds, explorer);
       const demoQ = mod.demoId ? `&demo=${encodeURIComponent(mod.demoId)}` : "";
       const simLink = document.createElement("a");
       simLink.className = "btn btn-ghost btn-sm";
       simLink.href = `./simulator.html?mods=${encodeURIComponent(simIds.join(","))}${demoQ}`;
-      simLink.textContent = feat.modId === SWR_SWEEP.id ? "Try preview in Simulator →" : "Try in Simulator →";
+      simLink.textContent = "Try in Simulator →";
       actions.appendChild(simLink);
     }
 
@@ -722,7 +706,7 @@ function initModsPage() {
       {
         id: "lab",
         title: "Coming Soon & Labs",
-        sub: "Upcoming simulator previews and experimental features kept separate from the recommended build.",
+        sub: "Experimental features are separate from the recommended build.",
       },
     ];
 
@@ -1679,7 +1663,7 @@ function initModsPage() {
     ["pref-addon-waitdefer", "waitdefer"],
     ["pref-addon-atas", "atas-tune"],
     ["pref-addon-scope", "scope"],
-    ["pref-addon-sweep", SWR_SWEEP.id],
+    ["pref-addon-sweep", "swr-sweep"],
   ]) {
     $(elId).addEventListener("change", (ev) => {
       toggleMod(patchId, Boolean(ev.target.checked));

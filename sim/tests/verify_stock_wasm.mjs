@@ -19,8 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { PATCH_CATALOG, GRID_PROVIDERS, loadSimulatorStack } from "../../site/web/catalog.js";
 import { KEY_IDS } from "../../site/web/controls_meta.js";
-import { selectedModsTool } from "../../site/web/sim_helpers.js";
-import { sweepReplay } from "../../site/web/sweep_preview.js";
+import { selectedModsTool, seedSweepBench, tuneSweepBench, sweepReflectedAdc } from "../../site/web/sim_helpers.js";
 import { applyPatchJsonStack } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
 
@@ -86,8 +85,9 @@ export function catQuery(w, slot, cmd, maxWaitMs = 400) {
   return reply;
 }
 
-export function bootAndVerifySlot(w, mem, slot, label, mainBytes, panelBytes, bootMs = 4500) {
+export function bootAndVerifySlot(w, mem, slot, label, mainBytes, panelBytes, bootMs = 4500, sweepBench = false) {
   w.wasm_init(slot);
+  if (sweepBench) seedSweepBench(w, slot);
   mem.set(mainBytes, w.wasm_main_flash_ptr(slot));
   mem.set(panelBytes, w.wasm_panel_flash_ptr(slot));
   w.wasm_reset(slot);
@@ -237,15 +237,19 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
     w.wasm_set_key(1, key, 0);
     step(260);
   };
-  const tools = { SWEEP: "swr-sweep", QTUNE: "quick-tune", PROFL: "profiles" };
+  const tools = { QTUNE: "quick-tune", PROFL: "profiles", SWEEP: "swr-sweep" };
   for (const names of [["SWEEP"], ["QTUNE"], ["PROFL"], Object.keys(tools)]) {
     const ids = ["key-bus", ...names.map(name => tools[name])];
-    const stack = await loadSimulatorStack(ids, {
-      "swr-sweep": () => sweepReplay(mainBytes, panelBytes, "sweep-dip"),
-    }, read);
+    const stack = await loadSimulatorStack(ids, read);
     const image = await applyPatchJsonStack(mainBytes, panelBytes, stack);
     if (!names.includes("SWEEP")) assert.deepEqual(image.panelBytes, panelBytes);
-    bootAndVerifySlot(w, mem, 1, names.join(" + "), image.mainBytes, image.panelBytes);
+    const sweep = names.includes("SWEEP");
+    bootAndVerifySlot(w, mem, 1, names.join(" + "), image.mainBytes, image.panelBytes, 6200, sweep);
+    if (sweep) {
+      tuneSweepBench(w, 1);
+      step(350);
+      assert.equal(catQuery(w, 1, "FA;"), "FA014200000;");
+    }
     for (let i = 0; i < 8 && !selectedModsTool(w); i++) tap(KEY_IDS.F);
     for (const name of names) {
       assert.equal(selectedModsTool(w), name);
@@ -253,19 +257,43 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
       step(330);
     }
     assert.equal(selectedModsTool(w), names[0]);
-    tap(KEY_IDS.MULTI_PUSH);
-    if (names[0] === "SWEEP") {
-      assert.equal(w.wasm_read_panel_ram(1, 0xff2a1c), "S".charCodeAt(0));
+    if (sweep) {
+      if (names.length > 1) {
+        w.wasm_turn_multi(1, -1);
+        step(330);
+      }
+      assert.equal(selectedModsTool(w), "SWEEP");
+      const points = new Set();
+      const ram = addr => w.wasm_read_main_ram(1, addr);
+      w.wasm_set_key(1, KEY_IDS.MULTI_PUSH, 1);
+      step(110);
+      w.wasm_set_key(1, KEY_IDS.MULTI_PUSH, 0);
+      for (let ms = 0; ms < 12000; ms += 10) {
+        const hz = [0, 1, 2, 3].reduce((n, i) => 256 * n + ram(0xff20ba + i), 0);
+        if (ram(0xff9034) === 7) points.add(hz);
+        if (ms % 70 === 0) w.wasm_set_meters(1, 53, 138, 128, sweepReflectedAdc(hz, 32), 64, 85, 48);
+        step(10);
+        if (ram(0xff9092) === 8) break;
+      }
+      assert.deepEqual([...points], Array.from({ length: 41 }, (_, i) => 14_100_000 + 5000 * i));
+      assert.equal(ram(0xff9092), 8, "frozen review");
+      step(350);
+      const trace = Array.from({ length: 41 }, (_, i) => w.wasm_read_panel_ram(1, 0xff2a19 + 65 + i));
+      assert.ok(trace.every(Boolean) && trace[14] < trace[0] && trace[14] < trace[40], trace.join(","));
+      assert.equal(catQuery(w, 1, "FA;"), "FA014200000;");
       tap(KEY_IDS.F);
       assert.equal(selectedModsTool(w), "SWEEP");
-    } else if (names[0] === "QTUNE") {
-      assert.equal(w.wasm_read_main_ram(1, 0xff9034), 3);
-      tap(KEY_IDS.MULTI_PUSH);
-      assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0);
     } else {
-      assert.equal(w.wasm_read_main_ram(1, 0xff9050), 2);
-      tap(KEY_IDS.F);
-      assert.equal(selectedModsTool(w), "PROFL");
+      tap(KEY_IDS.MULTI_PUSH);
+      if (names[0] === "QTUNE") {
+        assert.equal(w.wasm_read_main_ram(1, 0xff9034), 3);
+        tap(KEY_IDS.MULTI_PUSH);
+        assert.equal(w.wasm_read_main_ram(1, 0xff9034), 0);
+      } else {
+        assert.equal(w.wasm_read_main_ram(1, 0xff9050), 2);
+        tap(KEY_IDS.F);
+        assert.equal(selectedModsTool(w), "PROFL");
+      }
     }
   }
 }
@@ -290,7 +318,7 @@ async function main() {
   const localCatalog = PATCH_CATALOG.filter((p) => p.source?.type === "local");
   const byId = new Map([...localCatalog, ...GRID_PROVIDERS].map((p) => [p.id, p]));
   const read = id => JSON.parse(fs.readFileSync(path.resolve(WEB_DIR, byId.get(id).source.url), "utf8"));
-  const bundledDocs = await loadSimulatorStack(localCatalog.map(p => p.id), {}, read);
+  const bundledDocs = await loadSimulatorStack(localCatalog.map(p => p.id), read);
 
   const patched = await applyPatchJsonStack(
     extracted.mainBytes,

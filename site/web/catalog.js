@@ -15,7 +15,7 @@ export const FLASH_891_REF = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/04c3e15426983f537be31816e51e157ea56d57db";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/95ce0c671dda76de2e4d0950cbf1e94f18a089ea";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -500,6 +500,34 @@ export const PATCH_CATALOG = Object.freeze([
       sha256: "bdd6344adbdcdac3c485b8dc29e46c1ebfc1dfaec980541f5680b2e6ee60cd7a",
     },
   },
+  {
+    id: "swr-sweep",
+    bitIndex: 18,
+    version: "0.1.0",
+    addedDate: "2026-12-15",
+    name: "SWR Sweep",
+    shortName: "SWR Sweep",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/swr-sweep/README.md`,
+    boards: ["Main", "Panel"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Experimental. Transmits automatically. Simulator tested only.",
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN + PANEL · 41 points · 5 kHz steps · no saved settings",
+    summary: "Automatically transmits on 41 frequencies across 200 kHz. Bench evaluation only, not for on-air use.",
+    stock: "The stock meter shows SWR at the current transmit frequency.",
+    solution: "Watch the graph fill from left to right. SWEEP returns to the starting frequency and marks the lowest valid reading.",
+    gesture: "F → MODS → SWEEP. Press MULTI for one pass or hold for three. Press to pause, turn to inspect. Tap F to exit.",
+    source: {
+      type: "local",
+      url: "./patches/swr-sweep.patch.json",
+      sha256: "f60331520951611b1362a321dcddf70514596bcba822c0ead6de8eae85013844",
+    },
+  },
 ].map((mod) => ({ ...mod, ...patchEvidence(mod.id, mod.version) })));
 
 export const PATCH_BY_ID = Object.freeze(
@@ -522,30 +550,6 @@ export function retiredBuildMods(ids) {
   return RETIRED_BUILD_MODS.filter(mod => selected.has(mod.id));
 }
 
-// Simulator tools have no build-code bit, patch source or Flash selection.
-export const SWR_SWEEP = Object.freeze({
-  id: "swr-sweep",
-  name: "SWR Sweep",
-  shortName: "SWR Sweep",
-  author: "Robert Jackson (N1RWJ)",
-  repo: "rwjblue/ft-891-patches",
-  docUrl: "https://github.com/rwjblue/ft-891-patches/tree/main/patches/swr-replay",
-  boards: ["Main", "Panel"],
-  category: "Display & Metering",
-  simulatable: true,
-  status: "cpu",
-  statusLabel: "Coming soon",
-  requires: ["key-bus"],
-  conflicts: [],
-  footprint: "Coming soon to radios · synthetic readings in browser simulator today.",
-  summary: "Plot a synthetic SWR trace and inspect the readings without moving the minimum marker.",
-  stock: "The stock meter shows SWR at the current transmit frequency, not across the band.",
-  solution: "Compare 41 synthetic readings across 200 kHz. The minimum stays marked as you move the cursor.",
-  gesture: "Tap F until MODS appears. Turn MULTI to SWEEP and press. Wait for the cursor before turning again. Tap F to return to MODS.",
-});
-export const EXPLORER_CATALOG = Object.freeze([...PATCH_CATALOG, SWR_SWEEP]);
-export const EXPLORER_BY_ID = Object.freeze({ ...PATCH_BY_ID, [SWR_SWEEP.id]: SWR_SWEEP });
-
 // Discovery is narrower than identity: codes, old links and receipts always
 // resolve against the full catalog, including every original bit and pin.
 export function isDiscoverable(mod) {
@@ -561,8 +565,8 @@ for (const mod of PATCH_CATALOG) {
   }
 }
 
-export function catalogChoices(selectedIds = new Set(), { includePreviews = false } = {}) {
-  return (includePreviews ? EXPLORER_CATALOG : PATCH_CATALOG).filter(mod => isDiscoverable(mod) || selectedIds.has(mod.id));
+export function catalogChoices(selectedIds = new Set()) {
+  return PATCH_CATALOG.filter(mod => isDiscoverable(mod) || selectedIds.has(mod.id));
 }
 
 // A code or manifest describes an exact set, not a sequence of user toggles.
@@ -857,17 +861,16 @@ export const FEATURE_CATALOG = Object.freeze([
     keywords: ["atas", "atas-120", "atas-120a", "screwdriver", "mobile", "tuner", "antenna"],
   },
 
-  // ── Labs & Experimental previews ──────────────────────────────────────────
   {
-    id: "swr-sweep-preview",
-    title: "SWR Sweep (Coming Soon)",
+    id: "swr-sweep",
+    title: "Automatic SWR Sweep",
     taskGroup: "Display & Metering",
-    tier: "lab",
+    tier: "optional",
     modId: "swr-sweep",
-    gesture: "Tap [F] → MODS → SWEEP (simulator preview)",
-    summary: "Coming soon to radios — inspect a synthetic 200 kHz SWR curve in the browser simulator today while the minimum stays marked.",
-    howTo: "Try four synthetic traces in the simulator. SWEEP does not use live readings and is never installed on a radio.",
-    keywords: ["swr", "sweep", "scan", "analyzer", "graph", "curve", "dip", "preview", "labs", "simulator", "coming soon"],
+    gesture: "Tap [F] → MODS → SWEEP",
+    summary: "Automatically transmits on 41 frequencies and graphs SWR across 200 kHz. Simulator tested only. Not for on-air use.",
+    howTo: "Press MULTI once or hold for three passes. Press to pause, turn to inspect and tap F to exit.",
+    keywords: ["swr", "sweep", "scan", "graph", "curve", "dip", "bench"],
   },
   {
     id: "dsp-panadapter",
@@ -910,7 +913,7 @@ export function searchFeatures(query = "", { tier = "all", taskGroup = "all" } =
       return false;
     }
     if (!tokens.length) return true;
-    const mod = EXPLORER_BY_ID[feat.modId];
+    const mod = PATCH_BY_ID[feat.modId];
     const haystack = [
       feat.title,
       feat.taskGroup,
@@ -935,11 +938,11 @@ export function togglePatchSelection(
   currentIds,
   toggleId,
   enable,
-  { includeNonSimulatable = false, includePreviews = false } = {}
+  { includeNonSimulatable = false } = {}
 ) {
   const next = new Set(currentIds);
   const notes = [];
-  const item = (includePreviews ? EXPLORER_BY_ID : PATCH_BY_ID)[toggleId];
+  const item = PATCH_BY_ID[toggleId];
   if (!item || (!includeNonSimulatable && !item.simulatable)) {
     return { nextIds: next, notes };
   }
@@ -960,7 +963,7 @@ export function togglePatchSelection(
     }
   } else {
     next.delete(toggleId);
-    for (const other of includePreviews ? EXPLORER_CATALOG : PATCH_CATALOG) {
+    for (const other of PATCH_CATALOG) {
       if (next.has(other.id) && other.requires.includes(toggleId)) {
         next.delete(other.id);
         notes.push(`Also disabled ${other.shortName} (requires ${item.shortName})`);
@@ -977,18 +980,18 @@ export function togglePatchSelection(
  */
 export function canonicalOrderPatchIds(
   selectedIds,
-  { includeNonSimulatable = false, includePreviews = false } = {}
+  { includeNonSimulatable = false } = {}
 ) {
   const set = new Set(selectedIds);
-  return (includePreviews ? EXPLORER_CATALOG : PATCH_CATALOG).filter(
+  return PATCH_CATALOG.filter(
     (p) => (includeNonSimulatable || p.simulatable) && set.has(p.id)
   ).map((p) => p.id);
 }
 
 // Mods and Flash must agree on a complete selection. The simulator has a
 // separate fallback preset and may intentionally omit unsupported mods.
-export function parseCatalogSelection(search, { includePreviews = false } = {}) {
-  const byId = includePreviews ? EXPLORER_BY_ID : PATCH_BY_ID;
+export function parseCatalogSelection(search) {
+  const byId = PATCH_BY_ID;
   const params = new URLSearchParams(search);
   const mods = params.getAll("mods");
   const presets = params.getAll("preset");
@@ -1001,15 +1004,15 @@ export function parseCatalogSelection(search, { includePreviews = false } = {}) 
   }
   const invalid = mods.length + presets.length !== 1 ||
     (mods.length && mods[0].split(",").some((id) => !Object.hasOwn(byId, id.trim())));
-  const resolved = !invalid && resolveSelectionFromQuery(search, { includeNonSimulatable: true, includePreviews });
+  const resolved = !invalid && resolveSelectionFromQuery(search, { includeNonSimulatable: true });
   if (!resolved || !resolved.hasExplicitSelection) {
     return { patchIds: new Set(), error: "This link has an unknown or ambiguous selection. Choose mods or a preset to continue." };
   }
   return { ...resolved, note: mods.length ? resolved.changes : resolved.note };
 }
 
-export function catalogSelectionQuery(ids, { includePreviews = false } = {}) {
-  const ordered = canonicalOrderPatchIds(ids, { includeNonSimulatable: true, includePreviews });
+export function catalogSelectionQuery(ids) {
+  const ordered = canonicalOrderPatchIds(ids, { includeNonSimulatable: true });
   const params = new URLSearchParams(ordered.length ? { mods: ordered.join(",") } : { preset: "stock" });
   return params.toString();
 }
@@ -1035,9 +1038,9 @@ const VALID_DEMOS = new Set([
  */
 export function resolveSelectionFromQuery(
   search = "",
-  { includeNonSimulatable = false, includePreviews = false } = {}
+  { includeNonSimulatable = false } = {}
 ) {
-  const byId = includePreviews ? EXPLORER_BY_ID : PATCH_BY_ID;
+  const byId = PATCH_BY_ID;
   const params = new URLSearchParams(search || "");
   const viewParam = (params.get("view") || "").trim().toLowerCase();
   const themeParam = (params.get("theme") || "").trim().toLowerCase();
@@ -1061,14 +1064,14 @@ export function resolveSelectionFromQuery(
       if (!Object.hasOwn(byId, rawId) || (!includeNonSimulatable && !entry.simulatable)) continue;
       matchedCount += 1;
       const res = togglePatchSelection(nextIds, rawId, true, {
-        includeNonSimulatable, includePreviews,
+        includeNonSimulatable,
       });
       nextIds = res.nextIds;
       notes.push(...res.notes);
     }
     if (matchedCount > 0 || retired.length > 0) {
       const names = canonicalOrderPatchIds(nextIds, {
-        includeNonSimulatable, includePreviews,
+        includeNonSimulatable,
       }).map((id) => byId[id]?.shortName || id);
       const summary = names.length ? `Selected ${names.join(" + ")} from link.` : "No available mods selected.";
       return {
@@ -1160,23 +1163,33 @@ export class PatchIntegrityError extends Error {
 // Shared implementation details, not selectable mods or new build-code bits.
 export const GRID_PROVIDERS = [
   {
+    id: "swr-meter",
+    version: "0.1.0",
+    shortName: "SWR Meter",
+    source: {
+      type: "local",
+      url: "./patches/swr-meter.patch.json",
+      sha256: "86468e3aee5cdf50378fd0fcefba1b7e1e9152528232da78ff2cb117c027a04c",
+    },
+  },
+  {
     id: "swr-replay",
-    version: "0.2.0",
+    version: "0.3.0",
     shortName: "SWEEP renderer",
     source: {
       type: "local",
       url: "./patches/swr-replay.patch.json",
-      sha256: "2373ab17ea95cb78199e32afe79fbe3f218e22cde181515da214682e4e35565c",
+      sha256: "4dfee38fa58527ba054f4e689a20b57f86c8a03f14ef9c4e24cf75c985ac1a33",
     },
   },
   {
     id: "tx-bus",
-    version: "0.1.0",
+    version: "0.2.0",
     shortName: "TX Bus",
     source: {
       type: "local",
       url: "./patches/tx-bus.patch.json",
-      sha256: "761045b5f7b767be874c4d1b1061c171162cbc337cd0583e14a0608c815b800c",
+      sha256: "a33f1081b1a291a57df5216064196c5f38706b56a8e6220881da3b82f78e1929",
     },
   },
   {
@@ -1233,14 +1246,9 @@ export async function sharedProvidersFor(patches, load = fetchCatalogPatchJson) 
   return [...providers.values()];
 }
 
-// A simulator-only source supplies one selected subscriber, never a stack.
-// Resolve the same pinned dependencies regardless of the source of its data.
-export async function loadSimulatorStack(ids, previews = {}, load = fetchCatalogPatchJson) {
+export async function loadSimulatorStack(ids, load = fetchCatalogPatchJson) {
   const mods = [];
-  for (const id of ids) {
-    const doc = PATCH_BY_ID[id] ? await load(id) : await previews[id]();
-    mods.push({ ...doc, id });
-  }
+  for (const id of ids) mods.push({ ...await load(id), id });
   return [...await sharedProvidersFor(mods, load), ...mods];
 }
 
