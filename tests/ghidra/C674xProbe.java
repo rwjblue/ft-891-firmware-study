@@ -222,6 +222,8 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[29]), notches.toByteArray());
             Files.write(Path.of(args[29]).resolveSibling("rx-auto-notch-adapt"), rxAutoNotchAdapt(),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
+            Files.write(Path.of(args[29]).resolveSibling("rx-auto-notch-filter"), rxAutoNotchFilter(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
             var nbUpdate = compileLeaf(0x11808308, 0x11808500);
             Files.write(Path.of(args[3]).resolveSibling("nb-setup"), nbSetup(nbUpdate),
                 java.nio.file.StandardOpenOption.CREATE_NEW);
@@ -7226,6 +7228,63 @@ public class C674xProbe extends GhidraScript {
                 }
                 out.writeBytes(sha.digest());
             }
+        }
+        return out.toByteArray();
+    }
+
+    private byte[] rxAutoNotchFilter() throws Exception {
+        var routine = compileLeaf(0x11806f20, 0x11807240);
+        int src = 0x11826100, dst = 0x11826300, leak = 0x11835e70;
+        var out = new ByteArrayOutputStream();
+        var sha = MessageDigest.getInstance("SHA-256");
+        for (int trial = 0; trial < 2; trial++) {
+            int bank = trial == 0 ? 0x11822000 : 0x11822e1c;
+            int[][] windows = {{bank - 8, bank + 0xe24}, {src - 8, dst + 384 + 8}, {leak - 8, leak + 20}};
+            var writes = new AddressSet();
+            var state = initialState(trial == 0 ? 0 : 0x5a5a5a5a, writes);
+            initAudioFloat(state);
+            for (var window : windows) {
+                for (int p = window[0]; p < window[1]; p += 4) state.setInt(toAddr(p), 0x53535353);
+            }
+            for (int i = 0; i < 0xe1c / 4; i++) {
+                float sample = (((i * 29 + 5 + trial * 11) & 127) - 64) / 128f;
+                state.setInt(toAddr(bank + 4 * i), Float.floatToRawIntBits(sample));
+            }
+            for (int i = 0; i < 96; i++) {
+                float sample = (((i * 43 + 17 + trial * 7) & 63) - 32) / 32f;
+                state.setInt(toAddr(src + 4 * i), Float.floatToRawIntBits(sample));
+            }
+            state.setShort(toAddr(bank + 4), (short)(trial == 0 ? 255 : 128));
+            state.setShort(toAddr(bank + 8), (short)(19999 + trial));
+            if (trial != 0) {
+                state.setInt(toAddr(bank + 0xe14), Float.floatToRawIntBits(0.875f));
+                state.setInt(toAddr(bank + 0xe18), Float.floatToRawIntBits(0.0625f));
+            }
+            state.setInt(toAddr(leak), trial == 0 ? 0x3f7ffff8 : 0x3dcccccd);
+            // Like both runner call sites, supply distinct input, bank and output addresses.
+            state.setInt(currentProgram.getRegister("A4").getAddress(), bank);
+            state.setInt(currentProgram.getRegister("B4").getAddress(), src);
+            state.setInt(currentProgram.getRegister("A6").getAddress(), dst);
+            writes.clear();
+            var cpu = new InputCpu(state);
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(Arrays.asList(routine.code()), library.getSymbols(cpu.getLanguage()));
+            for (int step = 0; !frame.isFinished() && step < 40_000_000; step++) cpu.step(frame, library);
+            var allowed = new AddressSet(toAddr(bank), toAddr(bank + 0xe1b));
+            allowed.add(toAddr(dst), toAddr(dst + 383));
+            if (!frame.isFinished() || !frame.isBranch() || !allowed.contains(writes) ||
+                state.inspectInt(currentProgram.getLanguage().getProgramCounter().getAddress()) != RETURN ||
+                state.inspectInt(currentProgram.getRegister("B14").getAddress()) != 0x11835d28 ||
+                state.inspectInt(currentProgram.getRegister("B15").getAddress()) != SP) {
+                throw new IllegalStateException("Incomplete DNF sample filter, unexpected writes or bad return");
+            }
+            // A raw ordered access stream exceeds the checker transport limit for one call.
+            for (int i = 0; i < 4; i++) out.write(cpu.events.size() >>> (8 * i));
+            out.writeBytes(sha.digest(cpu.events.toByteArray()));
+            for (var window : windows) {
+                sha.update(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+            }
+            out.writeBytes(sha.digest());
         }
         return out.toByteArray();
     }

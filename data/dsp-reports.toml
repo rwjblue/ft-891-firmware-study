@@ -149,6 +149,13 @@ route = "check"
 bytes = 412714
 counts = { calls = 30, hits = 10, zeroMisses = 6, nonzeroMisses = 14 }
 
+[rx-auto-notch-filter]
+group = "rx"
+route = "check"
+# Two blocks, each with an access length and two SHA-256 digests.
+bytes = 136
+counts = { blocks = 2, samples = 192, weightUpdates = 24576 }
+
 [rx-manual-notch]
 group = "rx"
 route = "check"

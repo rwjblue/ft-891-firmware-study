@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check the stock DSP 02-05 automatic notch sample filter with disjoint buffers, including its weight updates, history, and gain-scaled residuals."

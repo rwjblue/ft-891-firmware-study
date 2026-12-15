@@ -16,6 +16,7 @@ import { checkRtsRounding } from "./rts-rounding.ts";
 import { checkRxAfManualNotch } from "./rx-af-manual-notch.ts";
 import { checkRxAutoNotchUpdate } from "./rx-auto-notch-update.ts";
 import { checkRxAutoNotchAdapt } from "./rx-auto-notch-adapt.ts";
+import { checkRxAutoNotchFilter } from "./rx-auto-notch-filter.ts";
 import { checkRxFrames } from "./rx-frame.ts";
 import { checkRxHighCut } from "./rx-high-cut.ts";
 import { checkRxIfAmFmApply } from "./rx-if-am-fm-apply.ts";
@@ -52,6 +53,7 @@ export const registrations: CheckerRegistrations = [
   ["rx-af-manual-notch", checkRxAfManualNotch],
   ["rx-auto-notch-update", checkRxAutoNotchUpdate],
   ["rx-auto-notch-adapt", checkRxAutoNotchAdapt],
+  ["rx-auto-notch-filter", checkRxAutoNotchFilter],
   ["rx-fm-phase", checkRxFm],
   ["rx-frames", checkRxFrames],
   ["rx-high-cut", checkRxHighCut],

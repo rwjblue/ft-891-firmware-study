@@ -1825,6 +1825,56 @@ compares a digest over the guarded RAM after each call. This is `cpu`
 evidence for the adaptation **reset** only, not for weights evolving
 under input samples, continuous scheduling, or a physical notch response.
 
+### Executing the automatic notch sample filter
+
+In [DSP 02-05](../data/stock-2022-12.toml), the two static calls in
+`dsp_auto_notch_run` (`0x118076f0` and `0x11807704`) supply separate
+source, bank and destination addresses to `dsp_auto_notch_filter`
+(`0x11806f20`). The [RX probe](../tests/ghidra/C674xProbe.java) enters
+that filter directly and follows its disjoint-buffer path through the
+return. A4 holds the bank, A6 the destination and **incoming B4 the
+source**: the first packet that changes B4 to the bank also copies its
+pre-write value to the register that walks the input samples.
+
+1. Stage 96 inputs at bank `+0xb0c` and in the 256-word ring at `+0x00c`.
+   The halfword cursor at `+4` advances after each write and wraps to zero
+   after 255. The value at the **new** cursor is staged at `+0xc8c` for
+   that sample's subtraction. If the unsigned halfword at `+8` is below
+   20,000, increment it and store binary32 0.03 at `+0xe0c`; otherwise
+   leave the counter unchanged and store 0.003 there.
+2. The filter itself updates 128 weights at `+0x40c` on each sample.
+   Let `F` mean rounding to binary32 in the tested mode. For history
+   word `h` from the sliding window at `+0x90c`, the new weight is
+   `F(F(leak × oldWeight) + F(F(previousResidual × rate) × F(0.3 × h)))`.
+   `previousResidual` starts at bank `+0`; `leak` is read once from
+   `0x11835e70`. Read the new weights back and add each rounded
+   `weight × h` to the binary32 estimate, low lane before high lane.
+   The new residual is `F(desired − estimate)`; write the 96 estimates
+   at `+0x60c`, the 96 residuals at `+0x78c`, and retain the final
+   residual at `+0`.
+3. Move 128 words from `+0xa8c` back to `+0x90c` for the next block.
+   This history move is separate from the cursor ring. Multiply each
+   residual by the current gain at `+0xe14` for the destination, and
+   advance the gain by the word at `+0xe18`, clamped to [0, 1] for the
+   next sample. The first multiply uses the supplied gain, not the
+   clamped next value.
+
+The [TypeScript checker](../tools/dsp/rx-auto-notch-filter.ts) compares
+both banks in separate calls with finite synthetic samples and state:
+one wraps the cursor and crosses into the 20,000 counter boundary,
+while the other starts at that boundary and does not wrap. They use
+both leakage words and exercise the lower and upper gain limits.
+The [`rx` report](../data/dsp-reports.toml) checks 192 samples and
+24,576 weight updates. Each block reports the byte length and SHA-256
+of the complete ordered access stream (including each byte of a
+nonaligned doubleword) and a digest of the guarded bank, source,
+destination and nearby leakage state. This is bounded `cpu` evidence
+for the disjoint leaf only: the alternate destination branch,
+command update (`0x11806ccc`), adaptation helper (`0x11806b74`),
+initializer (`0x11807240`), and full runner (`0x118072c0`) do not run
+in these trials. There is no interrupt, timing, physical notch response,
+or on-radio result.
+
 ### Executing the IF manual notch sample path
 
 The sole static caller of `dsp_manual_notch_run` (`0x1180b28c`) in
@@ -1948,7 +1998,7 @@ DSP `02-05` splits receive signal processing across two execution tiers bridged 
      1. **[CW zero-beat FFT](#executing-cw-zero-beat)** (`dsp_cw_zerobeat_fft_run` `0x1180e560`, init `dsp_cw_zerobeat_init` `0x1180e520`): CW-L (`2`) and CW-U (`7`) routing is static evidence. The isolated checks follow the pitch cache and busy flag through collection and the signed `0xa2` status write.
      2. **[FM baseband & CTCSS](#executing-fm-af-and-the-ctcss-tap)**: The FM path (mode `6`) calls `dsp_fm_af_process` (`0x11810510`). Its tap (`0x1180ffa0`) collects every fifth filtered sample even for tone zero. The tap checks stop at `dsp_ctcss_detect` (`0x1180fca4`) when called. [Separate detector trials](#executing-ctcss-initialization-and-detection) check the FFT calls and status slot `0x23`.
      3. **[AM/FM AF manual notch](#executing-prepared-af-manual-notch-samples)** (`dsp_af_manual_notch_run` `0x1180ca8c`, init `dsp_af_manual_notch_init` `0x1180ca2c`): the mode window calls it in AM (`5`) and FM (`6`); the prepared runner checks `dsp_reg_manual_notch` (`0x3b`) and applies eligible banks in place.
-     4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, [command update](#executing-the-automatic-notch-command-update) `0x11806ccc`, adapt `dsp_auto_notch_adapt` `0x11806b74`, filter `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
+     4. **Auto Notch / DNF** (`dsp_auto_notch_run` `0x118072c0`, [command update](#executing-the-automatic-notch-command-update) `0x11806ccc`, [adaptation reset](#executing-the-automatic-notch-adaptation-reset) `dsp_auto_notch_adapt` `0x11806b74`, [sample filter](#executing-the-automatic-notch-sample-filter) `dsp_auto_notch_filter` `0x11806f20`, init `dsp_auto_notch_init` `0x11807240`).
      5. **Digital Noise Reduction / DNR** (`dsp_dnr_update` `0x1180da0c`, spectral step `dsp_dnr_spectral_step` `0x1180d900`, init `dsp_dnr_init` `0x1180d800`).
      6. **[Contour](#executing-rx-contour-reset-and-control)** (`dsp_contour_run` `0x11811e8c`, coeff `dsp_contour_coeff_calc` `0x11811c00`, init `dsp_contour_init` `0x11811e6c`).
      7. **[CW Audio Peak Filter / APF](#executing-cw-apf-reset-and-control)** (`dsp_apf_run` `0x1180692c`, [sample step](#executing-one-cw-apf-sample) `dsp_apf_sample_step` `0x118062d4`, process `dsp_apf_process` `0x11806570`, init `dsp_apf_init` `0x118061a4`).
