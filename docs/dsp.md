@@ -191,10 +191,12 @@ counter mode without halving. The sync-out helper ORs in the low
 halfword of B4 without restricting it to bits 5:4; B4 = 3 can set
 both counter mode bits. The emulation helper uses only B4 bits 15:14.
 
-The [model](../tools/dsp_epwm_model.py) checks **984** isolated calls
-and **8** caller windows across two scratch seeds and four control
-patterns. It compares arguments, links, ordered accesses, final words
-and halfwords from `-2` through `+0x0e` (including `CMPCTL`). The clock
+The [TypeScript checker](../tools/dsp/epwm-timebase.ts) checks **984** isolated
+calls and **8** caller windows across two scratch seeds and four control
+patterns. The [stock catalog](../data/dsp-reports.toml) requires the
+62,128-byte `epwm-timebase` report in the TX shard at its existing positional
+output (`args[32]`). The checker compares arguments, links, ordered accesses,
+final words and halfwords from `-2` through `+0x0e` (including `CMPCTL`). The clock
 and period schedules run the stock unsigned divider (`0x11816940`)
 and check operands and quotients against integer division for the tested
 nonzero divisors only. Nested `CALLP` is unsupported, so the caller
@@ -246,11 +248,13 @@ Even unchanged fields get the read/write pair.
   `+0x2c` (`0x11832fd4`) as its reply's high byte. These checks do not
   run the producer and meter together.
 
-The [independent model](../tools/dsp_epwm_model.py) checks ordered
+The [TypeScript checker](../tools/dsp/epwm-compare.ts) checks ordered
 accesses, return values and neighboring halfwords under two register
 seeds and four initial controls (neither, either or both flags): **1,536**
 direct helper calls, **56** wrapper calls, **8** startup windows and **128**
-AGC tails. The startup stop uses an unissued temporary loop. At the AGC
+AGC tails. The [stock catalog](../data/dsp-reports.toml) requires the
+94,664-byte `epwm` report in the TX shard at its existing positional output
+(`args[30]`). The startup stop uses an unissued temporary loop. At the AGC
 call the probe runs the stock wrapper and B helper as a separate schedule
 on the same state and resumes through a substitute return. It checks the
 links and stack. The control register is ordinary memory: flags are supplied,
@@ -284,10 +288,12 @@ The other writes select no A software-force action, bypass dead-band and
 chopping, and deselect `OSHT1` and `CBC1`. `AQSFRC` bit 2 (the one-shot
 trigger) retains its supplied value in the write.
 
-The [model](../tools/dsp_epwm_model.py) checks **8** windows under two
-scratch-register seeds and four initial control patterns. It compares
-helper targets, links, arguments, ordered accesses and the guarded image
-from `+0x14` through `+0x3f`. **352** isolated calls use two idle advances
+The [TypeScript checker](../tools/dsp/epwm-output.ts) checks **8** windows under
+two scratch-register seeds and four initial control patterns. The
+[stock catalog](../data/dsp-reports.toml) requires the 23,512-byte `epwm-output`
+report in the TX shard at its existing positional output (`args[31]`). The
+checker compares helper targets, links, arguments, ordered accesses and the
+guarded image from `+0x14` through `+0x3f`. **352** isolated calls use two idle advances
 after return to retire stores. Only the low two bits of B4, A6, B6, A8,
 B8 and A10 populate `ZRO`, `PRD`, `CAU`, `CAD`, `CBU` and `CBD`; B10
 supplies the two force-action bits. Dead-band also masks B4 to two bits,
@@ -295,6 +301,12 @@ but trip selectors 2, `0x10000`, `0x10001` and `0xffffffff` produce no
 access. Peripheral registers are plain memory. This window does not
 generate counter or trip events, resolve simultaneous matches, or
 establish a waveform or physical output.
+
+The offline [compare](../tests/dsp/epwm-compare.test.ts),
+[output](../tests/dsp/epwm-output.test.ts) and
+[time-base](../tests/dsp/epwm-timebase.test.ts) tests pin the synthetic report
+bytes and record boundaries. They reproduce all 37 rejection inputs from the
+retired Python tests: ten for compare, twelve for output and fifteen for time base.
 
 ### Executing audio DMA setup and the INT5 prefix
 

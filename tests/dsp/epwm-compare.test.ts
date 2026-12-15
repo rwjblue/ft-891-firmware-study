@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { checkEpwmCompare, epwmCompareHelper, epwmCompareTrials } from "../../tools/dsp/epwm-compare.ts";
+import { framedRecordSha256 } from "./record-hash.ts";
 
 const rows = [...epwmCompareTrials()], report = Buffer.concat(rows);
 // Per control: 96 calls per channel, startup, seven duty calls and sixteen AGC calls.
@@ -116,6 +117,7 @@ test("checkEpwmCompare accepts both identical seed schedules in an offset Uint8A
   // Synthetic epwm_trials() at 1c0643ae, not a hardware trace.
   assert.equal(createHash("sha256").update(report).digest("hex"),
     "a94fc30be04249ce710b5657fe215bd6cb7f851d6654622cc72e90449dedb323");
+  assert.equal(framedRecordSha256(rows), "2665015250722adb700de322ea72537b37b6e4d2c2453998c86c7683175e8934");
   checkEpwmCompare(report);
   const padded = new Uint8Array(report.length + 2);
   padded.set(report, 1);

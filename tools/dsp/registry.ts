@@ -1,5 +1,8 @@
 import type { CheckerRegistrations } from "./checker-batch.ts";
 import { checkCodec } from "./codec.ts";
+import { checkEpwmCompare } from "./epwm-compare.ts";
+import { checkEpwmOutput } from "./epwm-output.ts";
+import { checkEpwmTimebase } from "./epwm-timebase.ts";
 import { checkRxFm } from "./fm-phase.ts";
 import { checkGainMath } from "./gain-math.ts";
 import { checkIstpVectors } from "./istp-vectors.ts";
@@ -44,6 +47,9 @@ export const registrations: CheckerRegistrations = [
   ["rx-manual-notch", checkRxManualNotch],
   ["startup", checkStream],
   ["startup-interrupts", checkStartupInterrupts],
+  ["epwm", checkEpwmCompare],
+  ["epwm-output", checkEpwmOutput],
+  ["epwm-timebase", checkEpwmTimebase],
   ["tx-am", checkTxAm],
   ["tx-compression", checkTxCompression],
   ["tx-cw", checkTxCw],

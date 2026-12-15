@@ -31,6 +31,11 @@ POSITIONAL_IO_REPORTS = (
 NB_SAMPLES_REPORT = dsp_transport.ExpectedReport(
     "nb-samples", 425474, {"syntheticRecords": 0, "stockRecords": 37}
 )
+POSITIONAL_EPWM_REPORTS = (
+    dsp_transport.ExpectedReport("epwm", 94664, {}),
+    dsp_transport.ExpectedReport("epwm-output", 23512, {}),
+    dsp_transport.ExpectedReport("epwm-timebase", 62128, {}),
+)
 TX_AM_REPORT = dsp_transport.ExpectedReport(
     "tx-am", 61824, {"syntheticBlocks": 0, "stockBlocks": 4}
 )
@@ -83,6 +88,20 @@ class StockDspReportCatalogTests(unittest.TestCase):
         for report in POSITIONAL_IO_REPORTS:
             self.assertIn(probe.CatalogReport("io", "check", report), catalog)
 
+    def test_stock_catalog_requires_all_three_epwm_reports_in_the_tx_shard(self):
+        catalog = probe.load_report_catalog()
+        for report in POSITIONAL_EPWM_REPORTS:
+            self.assertIn(probe.CatalogReport("tx", "check", report), catalog)
+
+    def test_stock_tx_catalog_including_gain_shadow_fits_one_batch(self):
+        expected = [
+            row.expected for row in probe.load_report_catalog() if row.group == "tx"
+        ]
+        self.assertEqual(len(expected), 9)
+        reports = {report.source: bytes(report.size) for report in expected}
+        (batch,) = dsp_transport._prepare_batches(expected, reports)
+        self.assertEqual(len(batch.frames), 9)
+
     def test_stock_catalog_requires_tx_am_in_the_tx_shard(self):
         self.assertIn(
             probe.CatalogReport("tx", "check", TX_AM_REPORT),
@@ -129,6 +148,7 @@ class DspReportCatalogTests(unittest.TestCase):
             report.source
             for report in (
                 *POSITIONAL_IO_REPORTS,
+                *POSITIONAL_EPWM_REPORTS,
                 ISTP_VECTORS_REPORT,
                 MEMORY_HELPERS_REPORT,
                 RTS_ROUNDING_REPORT,
@@ -149,6 +169,9 @@ class DspReportCatalogTests(unittest.TestCase):
         cls.io_fixtures = {
             report.source: fixtures[report.source] for report in POSITIONAL_IO_REPORTS
         }
+        cls.epwm_fixtures = {
+            report.source: fixtures[report.source] for report in POSITIONAL_EPWM_REPORTS
+        }
         cls.istp_fixture = fixtures[ISTP_VECTORS_REPORT.source]
         cls.memory_fixture = fixtures[MEMORY_HELPERS_REPORT.source]
         cls.compression_fixture = fixtures[TX_COMPRESSION_REPORT.source]
@@ -163,6 +186,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.write_catalog(SHADOW_ROW)
         self.gain = b"".join(gain_trials())
         self.io_reports = {}
+        self.epwm_reports = {}
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
         self.tx_fm = None
@@ -226,6 +250,13 @@ class DspReportCatalogTests(unittest.TestCase):
             [work / name for name in ("codec", "mcasp", "dma", "startup", "blocks")],
         )
         self.assertEqual(args[13], work / "ramps")
+        self.assertEqual(
+            args[29:34],
+            [
+                work / name
+                for name in ("notches", "epwm", "epwm-output", "epwm-timebase", "agc")
+            ],
+        )
         neighbors = ("tx-eq", "gain-math", "tx-compression", "apf", "soft-division")
         self.assertEqual(args[36:41], [work / name for name in neighbors])
         groups = probe.PROBE_GROUPS if args[41] == "all" else args[41].split(",")
@@ -247,6 +278,9 @@ class DspReportCatalogTests(unittest.TestCase):
                 if output.name in self.io_reports and output.name not in self.omit:
                     output.write_bytes(self.io_reports[output.name])
         if "tx" in groups:
+            for output in args[30:33]:
+                if output.name in self.epwm_reports and output.name not in self.omit:
+                    output.write_bytes(self.epwm_reports[output.name])
             if self.nco is not None and "nco-math" not in self.omit:
                 args[37].with_name("nco-math").write_bytes(self.nco)
             if self.tx_fm is not None and "tx-fm" not in self.omit:
@@ -385,6 +419,69 @@ class DspReportCatalogTests(unittest.TestCase):
                     probe.check(Path(__file__), groups="io")
                 self.ts.assert_called_once_with(
                     list(POSITIONAL_IO_REPORTS), self.io_reports
+                )
+                self.ts.reset_mock()
+
+    def test_epwm_checks_positional_tx_outputs_with_compression_and_optional_gain_shadow(
+        self,
+    ):
+        expected = [*POSITIONAL_EPWM_REPORTS, TX_COMPRESSION_REPORT]
+        self.use_stock_catalog_rows(GAIN_MATH_REPORT, *expected)
+        self.epwm_reports = self.epwm_fixtures.copy()
+        self.compression = self.compression_fixture
+        reports = {**self.epwm_reports, "tx-compression": self.compression}
+
+        probe.check(Path(__file__), groups="io", check_ts_shadow=True)
+        self.ts.assert_not_called()
+        self.python.assert_not_called()
+
+        probe.check(Path(__file__), groups="tx")
+        self.ts.assert_called_once_with(expected, reports)
+        self.python.assert_called_once_with(self.gain)
+        probe.check_playback.assert_called_once_with(b"")
+
+        self.ts.reset_mock()
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            probe.check(Path(__file__), groups="io,tx", check_ts_shadow=True)
+        self.ts.assert_called_once_with(
+            [GAIN_MATH_REPORT, *expected], {"gain-math": self.gain, **reports}
+        )
+        self.assertIn("gain-math shadow: same report passed", out.getvalue())
+
+    def test_unlisted_epwm_reports_fail_before_dispatch(self):
+        for source, data in self.epwm_fixtures.items():
+            with self.subTest(source=source):
+                self.epwm_reports = {source: data}
+                with self.assertRaisesRegex(
+                    RuntimeError, "Unexpected DSP report output"
+                ):
+                    probe.check(Path(__file__), groups="tx")
+        self.ts.assert_not_called()
+
+    def test_epwm_reports_reject_missing_wrong_size_and_corrupt_positional_outputs(
+        self,
+    ):
+        self.use_stock_catalog_rows(*POSITIONAL_EPWM_REPORTS)
+        for source, data in self.epwm_fixtures.items():
+            with self.subTest(source=source):
+                self.epwm_reports = self.epwm_fixtures.copy()
+                self.omit = {source}
+                with self.assertRaisesRegex(RuntimeError, "missing report"):
+                    probe.check(Path(__file__), groups="tx")
+                self.omit.clear()
+                for wrong_size in (data[:-1], data + b"\0"):
+                    self.epwm_reports[source] = wrong_size
+                    with self.assertRaisesRegex(
+                        RuntimeError, "Unexpected DSP report size"
+                    ):
+                        probe.check(Path(__file__), groups="tx")
+                self.ts.assert_not_called()
+
+                self.epwm_reports[source] = data[:-1] + bytes([data[-1] ^ 1])
+                with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
+                    probe.check(Path(__file__), groups="tx")
+                self.ts.assert_called_once_with(
+                    list(POSITIONAL_EPWM_REPORTS), self.epwm_reports
                 )
                 self.ts.reset_mock()
 

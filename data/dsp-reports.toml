@@ -135,6 +135,27 @@ route = "check"
 bytes = 19826
 counts = { blocks = 11, sections = 60, bypassBlocks = 4, holdBlocks = 1, blendBlocks = 2 }
 
+[epwm]
+group = "tx"
+route = "check"
+# 1,536 compare helper calls, 56 duty calls, eight startup and 128 AGC tail windows.
+bytes = 94664
+counts = {}
+
+[epwm-output]
+group = "tx"
+route = "check"
+# 352 output helper calls and eight startup windows.
+bytes = 23512
+counts = {}
+
+[epwm-timebase]
+group = "tx"
+route = "check"
+# 984 time-base helper calls and eight startup windows.
+bytes = 62128
+counts = {}
+
 [tx-cw]
 group = "tx"
 route = "check"
