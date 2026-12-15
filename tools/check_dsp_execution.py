@@ -50,7 +50,6 @@ from tools.dsp_rx_am_model import check_rx_am
 from tools.dsp_rx_contour_model import check_rx_contour
 from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_fm_af_model import check_rx_fm_af
-from tools.dsp_rx_frame_model import check_rx_frames
 from tools.dsp_rx_if_cw_data_model import check_rx_if_cw_data
 from tools.dsp_rx_if_stages_model import check_rx_if_stages
 from tools.dsp_rx_if_width_model import check_rx_if_width
@@ -504,7 +503,6 @@ GROUP_OUTPUTS = {
         "memory-helpers",
     ),
     "rx": (
-        "rx-frames",
         "rx-demod-setup",
         "rx-am-envelope",
         "rx-ssb-quadrature",
@@ -718,7 +716,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         startup_interrupts = work / "startup-interrupts"
         rts_rounding = work / "rts-rounding"
         rts_cosine = work / "rts-cosine"
-        rx_frames = work / "rx-frames"
         rx_demod_setup = work / "rx-demod-setup"
         rx_am = work / "rx-am-envelope"
         rx_ssb = work / "rx-ssb-quadrature"
@@ -915,7 +912,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 startup_interrupts,
                 rts_rounding,
                 rts_cosine,
-                rx_frames,
                 rx_demod_setup,
                 rx_am,
                 rx_ssb,
@@ -1021,7 +1017,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_memory_helpers(memory_helpers.read_bytes())
 
         if "rx" in selected:
-            check_rx_frames(rx_frames.read_bytes())
             check_rx_demod_setup(rx_demod_setup.read_bytes())
             check_rx_am(rx_am.read_bytes())
             check_rx_fm_af(rx_fm_af.read_bytes(), tables)

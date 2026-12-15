@@ -24,6 +24,13 @@ route = "check"
 bytes = 28468
 counts = {}
 
+[rx-frames]
+group = "rx"
+route = "check"
+# 65 windows for each of two register seeds and two slot 0x52 values.
+bytes = 69304
+counts = {}
+
 [nb-samples]
 group = "rx"
 route = "check"

@@ -31,7 +31,7 @@ function events(data: Buffer): number[][] {
   return result;
 }
 
-test("frameWindows matches the Python record boundaries and both slot runs for each seed", () => {
+test("frameWindows matches the former Python schedule's record boundaries and paired slot runs", () => {
   for (const group of groups) {
     assert.equal(group.length, 65);
     assert.equal(new Map(group).size, 65);
@@ -42,7 +42,7 @@ test("frameWindows matches the Python record boundaries and both slot runs for e
       [0x11835ec8, 2, 255], [0x11835eca, 2, 1], [0x91835ec8, 2, 5], [0x91835eca, 2, 1],
     ]);
   }
-  // tools/dsp_rx_frame_model.py at c6631f04: LE32 length before each record, then raw check_rx_frames input.
+  // Fingerprints from the standalone Python checker at c6631f04: LE32 length before each record, then the raw report.
   assert.equal(records.length, 260);
   const framed = createHash("sha256");
   for (const record of records) {
