@@ -81,6 +81,34 @@ class RestrictedCheckerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, FAILURE):
             check_reports([gain, stock], reports)
 
+    def test_mixed_rx_rejects_synthetic_nb_samples_as_stock(self):
+        phase = self.expected["rx-fm-phase"]
+        synthetic = self.expected["nb-samples"]
+        (stock,) = (
+            report.expected
+            for report in load_report_catalog()
+            if report.expected.source == "nb-samples"
+        )
+        reports = {r.source: self.reports[r.source] for r in (phase, synthetic)}
+        self.assertNotEqual(synthetic.size, stock.size)
+        self.assertIsNone(check_reports([phase, synthetic], reports))
+        with (
+            patch.object(transport, "_check_batch") as check_batch,
+            self.assertRaisesRegex(RuntimeError, FAILURE),
+        ):
+            check_reports([phase, stock], reports)
+        check_batch.assert_not_called()
+
+        # Even with a matching frame length, the returned counts identify this as synthetic.
+        with (
+            patch.object(
+                transport, "_check_batch", wraps=transport._check_batch
+            ) as check_batch,
+            self.assertRaisesRegex(RuntimeError, FAILURE),
+        ):
+            check_reports([phase, stock._replace(size=synthetic.size)], reports)
+        check_batch.assert_called_once()
+
     def test_checker_rejects_corruption_and_host_rejects_metadata_drift(self):
         gain = self.expected["gain-math"]
         phase = self.expected["rx-fm-phase"]
@@ -202,6 +230,24 @@ class ScalingCheckerTests(unittest.TestCase):
 
 
 class TransportTests(unittest.TestCase):
+    def test_stock_rx_reports_split_in_catalog_order(self):
+        expected = [
+            row.expected
+            for row in load_report_catalog()
+            if row.group == "rx" and row.route == "check"
+        ]
+        reports = {row.source: bytes(row.size) for row in expected}
+        batches = transport._prepare_batches(expected, reports)
+        self.assertGreater(len(batches), 1)
+        self.assertEqual(
+            [frame for batch in batches for frame in batch.frames],
+            [(row.source.encode("ascii"), reports[row.source]) for row in expected],
+        )
+        for batch in batches:
+            self.assertLessEqual(
+                sum(len(data) for _, data in batch.frames), 1024 * 1024
+            )
+
     def test_wire_bytes(self):
         (batch,) = transport._prepare_batches([ONE, TWO], DATA)
         self.assertEqual(

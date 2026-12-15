@@ -18,7 +18,7 @@ LEGACY_MODELS = {
     for name in """
         af_cut_init agc apf apf_sample audio baseband cascade codec ctcss
         cw_zerobeat dma epwm fft filter fir gain_math mcasp memory_helpers
-        meter mod nb nb_samples nco notch output rts_cosine rts_rounding
+        meter mod nb nco notch output rts_cosine rts_rounding
         rts_tangent rx_am rx_contour rx_demod rx_fm_af rx_frame rx_if_cw_data
         rx_if_stages rx_if_width rx_low_cut rx_reset rx_ssb soft_division spi
         startup_interrupts stream tx_am tx_compression tx_eq tx_fm tx_fm_subtone
@@ -31,7 +31,7 @@ LEGACY_REPORTS = set(
     rts-rounding rts-cosine timers meters spi ramps fft memory-helpers
     rx-frames rx-demod-setup rx-am-envelope rx-ssb-quadrature rx-fm-af
     rx-low-cut ctcss cw-zerobeat rx-if-width rx-if-stages rx-if-cw-data rx-resets
-    notches nb-setup nb-samples agc apf apf-linked apf-sample rx-contour soft-division
+    notches nb-setup agc apf apf-linked apf-sample rx-contour soft-division
     rts-tangent codec mcasp dma startup blocks switches filters af-cut-init fir-steps
     runs cascades live mod-resets mod-dispatch baseband tx-input audio-out voice erases
     recordings playback epwm epwm-output epwm-timebase tx-voice tx-processor tx-eq

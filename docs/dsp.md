@@ -1217,23 +1217,25 @@ current write on each trigger. Mode **5** with depth 1 also replays;
 `0x0105` does not. A later impulse at index 24 leaves four held outputs
 for the next block, which reads the newly supplied mode 0 instead of 5.
 
-**Checks and limits.** The private `nb-samples` report starts with the two
-`.cinit` records and selected control entries (68 bytes without padding).
-The [Python oracle](../tools/dsp_nb_samples_model.py) reads them independently
-from the verified image. The [Node checker](../tools/dsp/nb-samples.ts)
-accepts their combined SHA-256 or a distinct [synthetic fixture](../tests/dsp/nb-samples.test.ts)
-with a two-tap filter and no feedback. Only the stock filter leaves
-positive power at the end of the quiet block following the impulse.
+**Checks and limits.** The [stock RX catalog](../data/dsp-reports.toml) requires
+an exact 425,474-byte `nb-samples` report and 37 stock records, with no synthetic
+records. The [TypeScript checker](../tools/dsp/nb-samples.ts) pins the combined
+SHA-256 of the two `.cinit` records and selected control entries (68 bytes
+without padding). Before the Python oracle was retired, both models agreed
+on the same stock report in RX CI, including the prefix independently derived
+from the verified image. A separate [offline fixture](../tests/dsp/nb-samples.test.ts)
+uses a two-tap filter with no feedback and cannot satisfy the stock catalog.
+Only the stock filter leaves positive power at the end of the scheduled quiet
+block following the impulse.
 
-Both models compare all 22 runner records byte for byte, including calls,
-returns, ordered accesses and guarded memory. To keep the full Node batch
-within 1 MiB, the probe replaces each of 15 separate preparatory updates
-with its own SHA-256 over the entire access and guard record. Both models
-regenerate those digests in order. A mismatch identifies the update but
-not the individual access. Calls start with fresh registers and a drained
-pipeline. Selected runs carry RAM; others seed histories or counters.
-No UART delivery, continuous INT5 path, physical timing or on-radio effect
-was tested.
+The checker compares all 22 runner records byte for byte, including calls,
+returns, ordered accesses and guarded memory. To limit the report size, the
+probe replaces each of 15 separate preparatory updates with its own SHA-256
+over the entire access and guard record. The checker regenerates those digests
+in order. A mismatch identifies the update but not the individual access.
+Calls start with fresh registers and a drained pipeline. Selected runs carry
+RAM; others seed histories or counters. No UART delivery, continuous INT5
+path, physical timing or on-radio effect was tested.
 
 ### Executing RX Contour reset and control
 

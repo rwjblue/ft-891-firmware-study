@@ -40,7 +40,6 @@ from tools.dsp_memory_helpers_model import check_memory_helpers
 from tools.dsp_meter_model import check_meters
 from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_nb_model import check_nb
-from tools.dsp_nb_samples_model import check_nb_samples
 from tools.dsp_nco_model import check_nco_math
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
@@ -519,7 +518,6 @@ GROUP_OUTPUTS = {
         "rx-resets",
         "notches",
         "nb-setup",
-        "nb-samples",
         "agc",
         "apf",
         "apf-linked",
@@ -761,7 +759,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
         playback = work / "playback"
         notches = work / "notches"
         nb_setup = work / "nb-setup"
-        nb_samples = work / "nb-samples"
         epwm = work / "epwm"
         epwm_output = work / "epwm-output"
         epwm_timebase = work / "epwm-timebase"
@@ -959,7 +956,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
                 playback,
                 notches,
                 nb_setup,
-                nb_samples,
                 epwm,
                 epwm_output,
                 epwm_timebase,
@@ -1045,7 +1041,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_rts_tangent(rts_tangent.read_bytes(), tables)
             check_notches(notches.read_bytes())
             check_nb(nb_setup.read_bytes(), decoded)
-            check_nb_samples(nb_samples.read_bytes(), decoded, tables)
             check_agc(agc.read_bytes())
 
         if "io" in selected:

@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Validate stock DSP noise blanker sample reports in TypeScript and retire the duplicate Python model after verifying parity."
