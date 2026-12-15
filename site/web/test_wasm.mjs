@@ -33,16 +33,22 @@ import {
 import {
   DISTRIBUTION_PRESETS,
   EXPLORER_CATALOG,
+  FEATURE_BY_ID,
+  FEATURE_CATALOG,
   FLASH_891_REF,
   MOD_CATEGORY_ORDER,
   PATCH_CATALOG,
+  RECOMMENDED_PATCH_IDS,
   GRID_PROVIDERS,
+  isPlumbingPatch,
+  isRecommendedSelection,
   loadSimulatorStack,
   canonicalOrderPatchIds,
   catalogSelectionQuery,
   fetchCatalogPatchEntry,
   groupCatalogByCategory,
   resolveSelectionFromQuery,
+  searchFeatures,
   togglePatchSelection,
 } from "./catalog.js";
 import {
@@ -749,7 +755,7 @@ async function testCatalogAndBundledPatches() {
   for (const preset of DISTRIBUTION_PRESETS) assert.ok(!preset.patchIds.includes("waitdefer"));
   const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 12);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "bench");
   assert.equal(band.statusLabel, "Radio tested");
@@ -758,12 +764,12 @@ async function testCatalogAndBundledPatches() {
   assert.match(FLASH_891_REF, /^[0-9a-f]{40}$/);
   assert.equal(band.source.url, `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches/ft891_bandupdown.patch.json`);
   assert.match(band.source.sha256, /^[0-9a-f]{64}$/);
-  assert.equal(parseFlashPageQuery("").selectedIds.has(band.id), false);
+  assert.equal(parseFlashPageQuery("").selectedIds.has(band.id), true);
 
   // URL query parameter resolution for deep links into simulator.html
   const qDefault = resolveSelectionFromQuery("");
   assert.equal(qDefault.hasExplicitSelection, false);
-  assert.equal(qDefault.patchIds.size, 13);
+  assert.equal(qDefault.patchIds.size, 12);
   assert.equal(qDefault.view, null);
   assert.equal(qDefault.theme, null);
 
@@ -787,7 +793,7 @@ async function testCatalogAndBundledPatches() {
 
   const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus&demo=bogus");
   assert.equal(qUnknown.hasExplicitSelection, false);
-  assert.equal(qUnknown.patchIds.size, 13);
+  assert.equal(qUnknown.patchIds.size, 12);
   assert.equal(qUnknown.view, null);
   assert.equal(qUnknown.theme, null);
   assert.equal(qUnknown.demo, null);
@@ -992,9 +998,11 @@ function testControlsMetaAndKeyboard() {
   assert.equal(fc50Patched.sublabel, "WAIT DEFER");
   assert.match(fc50Patched.patched, /WAIT/);
   assert.equal(getControlInfo("fc50", empty).modEnhanced, false);
-  assert.equal(getControlInfo("atas", rec).sublabel, "SOFT LAND");
+  const recWithAtas = new Set([...rec, "atas-tune"]);
+  assert.equal(getControlInfo("atas", rec).sublabel, "40m–6m WHIP");
+  assert.equal(getControlInfo("atas", recWithAtas).sublabel, "SOFT LAND");
   assert.equal(getControlInfo("atas", empty).sublabel, "40m–6m WHIP");
-  assert.equal(getControlInfo("vm", rec).shiftSublabel, "ATAS");
+  assert.equal(getControlInfo("vm", recWithAtas).shiftSublabel, "ATAS");
   assert.equal(getControlInfo("cw-dot", rec).sublabel, "IO_PORT2");
   assert.equal(getControlInfo("cw-dash", rec).label, "CW Dash Paddle");
   assert.equal(getControlInfo("rfsql", rec).sublabel, "ENC3");
@@ -1089,7 +1097,7 @@ function testSimHelpersMissionsAndSignals() {
 
   // Mission filtering by active mod pack
   const rec = new Set(DISTRIBUTION_PRESETS[0].patchIds);
-  assert.equal(getActiveMissions(rec).length, 8);
+  assert.equal(getActiveMissions(rec).length, 7);
   assert.equal(getActiveMissions(new Set()).length, 0);
   assert.equal(getActiveMissions(new Set(["dual-tx-meter"])).length, 1);
 
@@ -1176,7 +1184,7 @@ function testSimHelpersMissionsAndSignals() {
   }
   assert.deepEqual(matchMissionsForInteraction({ type: "mods-open", tool: "PROFL" }, rec, completed), ["open-profiles"]);
   assert.deepEqual(matchMissionsForInteraction({ type: "mods-open", tool: "QTUNE" }, rec, completed), ["quick-tune"]);
-  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 9, fHeld: true }, rec, completed), ["atas-tune"]);
+  assert.deepEqual(matchMissionsForInteraction({ type: "key-press", keyId: 9, fHeld: true }, new Set([...rec, "atas-tune"]), completed), ["atas-tune"]);
 }
 
 function testWalkthroughChapters() {
@@ -1310,11 +1318,18 @@ function testBuildVersionSpecAndDecoder() {
   assert.equal(dec1b.commitSuffix, "F3CA");
   assert.deepEqual(dec1b.modIds, ["voltmeter", "bandupdown", "key-bus", "menu-favorites"]);
 
-  // Golden v2 Preset + Delta vector (Recommended Pack + waitdefer)
+  // Golden historical v2 Preset 1 + Delta vector remains permanently decodable
+  const legacyRecPlusWait = [...FROZEN_V2_PRESETS[0].patchIds, "waitdefer"];
+  const v2Legacy = encodeBuildCode({ date: "2026-12-11", modIds: legacyRecPlusWait, forceVersion: 2 });
+  assert.equal(v2Legacy.version, 2);
+  assert.equal(v2Legacy.code, "0CB-GH0000");
+  assert.deepEqual(decodeBuildCode("0CB-GH0000").modIds.length, legacyRecPlusWait.length);
+
+  // Current Recommended (presetCode 6) + Delta vector
   const recPlusWait = [...DISTRIBUTION_PRESETS[0].patchIds, "waitdefer"];
   const v2 = encodeBuildCode({ date: "2026-12-11", modIds: recPlusWait, forceVersion: 2 });
   assert.equal(v2.version, 2);
-  assert.equal(v2.code, "0CB-GH0000");
+  assert.equal(v2.code, "0CB-K10000");
   const dec2 = decodeBuildCode(v2.code);
   assert.equal(dec2.version, 2);
   assert.equal(dec2.presetId, "recommended");
@@ -1910,7 +1925,7 @@ async function testFlashUiGateAndHelpers() {
   assert.ok(benchGroup && benchGroup.items.some((m) => m.id === "voltmeter"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quick-tune"));
   assert.ok(benchGroup.items.some((m) => m.id === "menu-favorites"));
-  assert.ok(issueGroup && issueGroup.items.some((m) => m.id === "idle-multi"));
+  assert.ok(cpuGroup.items.some((m) => m.id === "idle-multi"));
   assert.ok(cpuGroup.items.some((m) => m.id === "data-wide-default"));
   assert.ok(cpuGroup.items.some((m) => m.id === "quickdial_fine"));
 
@@ -1938,11 +1953,14 @@ async function testFlashUiGateAndHelpers() {
   assert.match(patchEvidence("quick-tune", "1.0").radioNote, /<= 5 W/);
   assert.equal(patchEvidence("profiles", "0.2").status, "cpu");
 
-  // Known issues stay flagged on matching versions and historical regressions
+  // Known issues stay flagged on historical regressions; idle-multi 0.2 is simulator-tested
   const idleMulti = patchEvidence("idle-multi", "0.2.0");
-  assert.equal(idleMulti.status, "issue");
-  assert.equal(idleMulti.statusLabel, "Known issue");
-  assert.match(idleMulti.hardwareWarning, /#70/);
+  assert.equal(idleMulti.status, "cpu");
+  assert.equal(idleMulti.statusLabel, "Simulator tested");
+  assert.equal(idleMulti.hardwareWarning, undefined);
+  const oldIdle = patchEvidence("idle-multi", "0.1.0");
+  assert.equal(oldIdle.status, "issue");
+  assert.match(oldIdle.hardwareWarning, /#70/);
   const oldBand = patchEvidence("bandupdown", "1.0");
   assert.equal(oldBand.status, "issue");
   assert.equal(oldBand.statusLabel, "Known issue");
@@ -1954,9 +1972,9 @@ async function testFlashUiGateAndHelpers() {
     "menu-favorites": { version: "9.9.0" },
   };
   const receipt = buildArtifactManifest({ modIds: Object.keys(patchMetas), patchMetas });
-  assert.deepEqual(receipt.mods.map((m) => m.status), ["bench", "issue", "untested"]);
+  assert.deepEqual(receipt.mods.map((m) => m.status), ["bench", "cpu", "untested"]);
   const printed = buildOperatorCheatSheet(["key-bus", "idle-multi", "quick-tune"], patchMetas);
-  assert.deepEqual(printed.warnings.map((w) => w.modId), ["idle-multi"]);
+  assert.deepEqual(printed.warnings.map((w) => w.modId), []);
   assert.doesNotMatch(formatCheatSheetText(["bandupdown"]), /Known issue|#73/);
   assert.equal(evidenceGroups.flatMap((g) => g.items).length, PATCH_CATALOG.length);
   assert.equal(groupFlashModsByEvidence([{ id: "new", status: "unknown" }])[0].id, "untested");
@@ -2741,7 +2759,7 @@ async function testFlashUiGateAndHelpers() {
   });
   assert.deepEqual(planAfterPanelStock.requiredBoards, ["main"]);
 
-  // Frozen v2 presets remain immutable even if UI presets evolve
+  // Frozen v2 presets remain immutable even as newer UI presets append codes 6..15
   assert.deepEqual(
     FROZEN_V2_PRESETS.map((p) => [p.presetCode, p.id]),
     [
@@ -2750,6 +2768,8 @@ async function testFlashUiGateAndHelpers() {
       [3, "franco-proven"],
       [4, "rwjblue-suite"],
       [5, "franco-proven"],
+      [6, "recommended"],
+      [7, "recommended-modekeys"],
     ]
   );
   assert.deepEqual(decodeBuildCode("0CC-HG0000").modIds, ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]);
@@ -3120,8 +3140,8 @@ async function testZipWriterAndBundle() {
   assert.match(cheatEntry.data, /RM8;/);
   assert.match(cheatEntry.data, /Hold \[FAST\] \+ tap \[BAND\]/);
 
-  // Hardware restrictions from known issues/untested mods still surface in README.txt
-  const restrictedMods = ["key-bus", "idle-multi"];
+  // Hardware restrictions from untested/experimental mods still surface in README.txt
+  const restrictedMods = ["scope"];
   const restricted = buildFirmwareBundleFiles({
     code: encodeBuildCode({ date: "2026-12-13", modIds: restrictedMods }).code,
     date: "2026-12-13",
@@ -3131,7 +3151,7 @@ async function testZipWriterAndBundle() {
   const restrictedReadme = restricted.entries.find((e) => e.name === "README.txt").data;
   assert.match(restrictedReadme, /STOP after the dry run/);
   assert.match(restrictedReadme, /HARDWARE RESTRICTIONS IN THIS STACK/);
-  assert.match(restrictedReadme, /#70/);
+  assert.match(restrictedReadme, /Untested MAIN \+ DSP relocation/);
   assert.doesNotMatch(restrictedReadme, /ft891flash --\w+ (?!--dry-run )/);
 
   // Backup-only bundle (before stock firmware is loaded) must NOT fabricate a build code or write commands
@@ -3274,21 +3294,55 @@ async function testZipWriterAndBundle() {
 function testModsRecommendation() {
   const expected = [
     "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
-    "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
+    "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
+    "data-wide-default", "quick-tune",
   ];
-  const explorer = [...expected, "swr-sweep"];
-  assert.deepEqual(MODS_RECOMMENDED_IDS, explorer);
-  const simQuery = catalogSelectionQuery(MODS_RECOMMENDED_IDS, { includePreviews: true });
-  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(explorer));
-  assert.deepEqual(resolveSelectionFromQuery(simQuery, { includePreviews: true }).patchIds, new Set(explorer));
-  assert.ok(parseFlashPageQuery(simQuery).queryError);
-  assert.deepEqual(buildOperatorCheatSheet(explorer).modIds, expected);
-  assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
-  const legacy = parseModsPageQuery("?preset=recommended");
-  assert.deepEqual(legacy.selectedIds, new Set([...expected, "profiles", "quick-tune", "atas-tune"]));
+  assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
+  assert.deepEqual(MODS_RECOMMENDED_IDS, RECOMMENDED_PATCH_IDS);
+  assert.deepEqual(
+    PATCH_CATALOG.filter((p) => p.inRecommended).map((p) => p.id),
+    RECOMMENDED_PATCH_IDS
+  );
+  assert.equal(isPlumbingPatch(PATCH_CATALOG.find((p) => p.id === "key-bus")), true);
+  assert.equal(isRecommendedSelection(expected), true);
+  assert.equal(isRecommendedSelection([...expected, "atas-tune"]), false);
 
-  // The original Mods action shared nine explicit IDs, not a named preset.
-  const previous = expected.filter(id => id !== "idle-multi");
+  // Cross-tool consistency contract: Features/Customize, Simulator, and Install all share the exact same Recommended default.
+  assert.deepEqual(parseModsPageQuery("").selectedIds, new Set(RECOMMENDED_PATCH_IDS));
+  assert.deepEqual(parseFlashPageQuery("").selectedIds, new Set(RECOMMENDED_PATCH_IDS));
+  assert.deepEqual(resolveSelectionFromQuery("").patchIds, new Set(RECOMMENDED_PATCH_IDS));
+  assert.deepEqual(DISTRIBUTION_PRESETS[0].patchIds, expected);
+
+  // Operator-facing feature discovery solves task-oriented search (e.g., USB/LSB sideband switching)
+  assert.ok(FEATURE_CATALOG.length >= 15);
+  const sidebandHits = searchFeatures("USB LSB");
+  assert.ok(sidebandHits.some((f) => f.id === "quick-sideband" && f.modId === "menu-favorites"));
+  assert.ok(searchFeatures("ft8 waterfall").some((f) => f.id === "data-wide-default"));
+  assert.ok(searchFeatures("swr sweep").some((f) => f.id === "swr-sweep-preview" && f.tier === "lab"));
+  for (const feat of FEATURE_CATALOG) {
+    assert.ok(FEATURE_BY_ID[feat.id] === feat);
+    assert.ok(EXPLORER_CATALOG.some((m) => m.id === feat.modId), `unknown modId for feature ${feat.id}`);
+  }
+  const qFeature = parseModsPageQuery("?feature=quick-sideband");
+  assert.equal(qFeature.featureId, "quick-sideband");
+  assert.equal(qFeature.view, "features");
+
+  // Simulator-only SWR Sweep preview stays excluded from radio flash & build codes
+  const withPreview = [...expected, "swr-sweep"];
+  const simQuery = catalogSelectionQuery(withPreview, { includePreviews: true });
+  assert.deepEqual(parseModsPageQuery(simQuery).selectedIds, new Set(withPreview));
+  assert.deepEqual(resolveSelectionFromQuery(simQuery, { includePreviews: true }).patchIds, new Set(withPreview));
+  assert.ok(parseFlashPageQuery(simQuery).queryError);
+  assert.deepEqual(buildOperatorCheatSheet(withPreview).modIds, expected);
+  assert.deepEqual(summarizeSelectedBoards(expected), ["MAIN", "PANEL"]);
+  const presetRec = parseModsPageQuery("?preset=recommended");
+  assert.deepEqual(presetRec.selectedIds, new Set(expected));
+
+  // Historical build codes and links keep decoding and round-tripping identically
+  const previous = [
+    "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
+    "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
+  ];
   assert.deepEqual(decodeBuildCode("0CC-000QC7").modIds, previous);
   const oldQuery = catalogSelectionQuery(previous);
   assert.deepEqual(parseModsPageQuery(oldQuery).selectedIds, new Set(previous));
@@ -3332,10 +3386,10 @@ function testModsPackBuilderAndPreviews() {
     assert.ok(mod.stock && mod.solution && mod.gesture, `Missing detail: ${mod.id}`);
   }
 
-  // Mods defaults to Recommended, including the preview. Firmware identities never include it.
+  // Features/Customize, Install, and Simulator all default to the exact same canonical Recommended firmware.
   assert.deepEqual(parseModsPageQuery("").selectedIds, new Set(MODS_RECOMMENDED_IDS));
   assert.deepEqual(parseModsPageQuery("?mod=voltmeter").selectedIds, new Set(MODS_RECOMMENDED_IDS));
-  assert.deepEqual(parseFlashPageQuery("").selectedIds, new Set(["voltmeter", "modekeys"]));
+  assert.deepEqual(parseFlashPageQuery("").selectedIds, new Set(MODS_RECOMMENDED_IDS));
   assert.deepEqual(parseFlashPageQuery("?preset=franco-proven").selectedIds,
     new Set(["voltmeter", "modekeys", "ifshift_preserve"]));
   for (const search of ["?mods=voltmeter,missing", "?mods=constructor", "?preset=bad",
@@ -3419,11 +3473,27 @@ function testModsPackBuilderAndPreviews() {
   ]) {
     const bad = parseModsPageQuery(badCodeQuery, "");
     assert.equal(bad.selectedIds.size, 0, `expected empty selection for ${badCodeQuery}`);
-    assert.equal(bad.view, "catalog", `expected catalog fallback for ${badCodeQuery}`);
+    assert.equal(bad.view, "customize", `expected customize fallback for ${badCodeQuery}`);
     assert.ok(bad.error, `expected error for ${badCodeQuery}`);
   }
 
-  // buildModsUrl round-trips cleanly across catalog, manual, PDF, and code links
+  // buildModsUrl round-trips cleanly across features, customize, manual, PDF, and code links
+  assert.equal(
+    buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+      featureId: "quick-sideband",
+      view: "features",
+    }),
+    "https://ft891.n1rwj.com/mods.html?feature=quick-sideband"
+  );
+  const customFeaturesHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
+    selectedIds: ["voltmeter", "dual-tx-meter"],
+    view: "features",
+  });
+  assert.equal(
+    customFeaturesHref,
+    "https://ft891.n1rwj.com/mods.html?mods=voltmeter%2Cdual-tx-meter&view=features"
+  );
+  assert.equal(parseModsPageQuery(new URL(customFeaturesHref).search).view, "features");
   const manualHref = buildModsUrl("https://ft891.n1rwj.com/mods.html", {
     selectedIds: ["voltmeter", "dual-tx-meter"],
     view: "manual",

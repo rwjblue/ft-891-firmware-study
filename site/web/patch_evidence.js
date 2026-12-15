@@ -51,12 +51,7 @@ const LOCAL_TESTED = [
   { id: "data-wide-default", version: "0.1", status: "cpu" },
   { id: "dual-tx-meter", version: "1.0", status: "bench" },
   { id: "function-pages", version: "0.4", status: "cpu" },
-  {
-    id: "idle-multi",
-    version: "0.2",
-    status: "issue",
-    note: "F + turn beeped and dismissed preview; plain MULTI had no visible WDH response (#70).",
-  },
+  { id: "idle-multi", version: "0.2", status: "cpu" },
   { id: "key-bus", version: "1.1", status: "cpu" },
   { id: "lifecycle-bus", version: "0.1", status: "cpu" },
   { id: "menu-favorites", version: "1.0", status: "bench" },

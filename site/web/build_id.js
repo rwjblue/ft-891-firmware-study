@@ -88,6 +88,42 @@ export const FROZEN_V2_PRESETS = Object.freeze([
     presetCode: 5,
     patchIds: Object.freeze(["voltmeter", "modekeys", "ifshift_preserve"]),
   }),
+  Object.freeze({
+    id: "recommended",
+    presetCode: 6,
+    patchIds: Object.freeze([
+      "voltmeter",
+      "bandupdown",
+      "quickdial_fine",
+      "key-bus",
+      "menu-favorites",
+      "idle-multi",
+      "dual-tx-meter",
+      "band-filters",
+      "softkey-pages",
+      "profiles",
+      "data-wide-default",
+      "quick-tune",
+    ]),
+  }),
+  Object.freeze({
+    id: "recommended-modekeys",
+    presetCode: 7,
+    patchIds: Object.freeze([
+      "voltmeter",
+      "bandupdown",
+      "quickdial_fine",
+      "modekeys",
+      "key-bus",
+      "menu-favorites",
+      "idle-multi",
+      "dual-tx-meter",
+      "band-filters",
+      "profiles",
+      "data-wide-default",
+      "quick-tune",
+    ]),
+  }),
 ]);
 
 export const CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

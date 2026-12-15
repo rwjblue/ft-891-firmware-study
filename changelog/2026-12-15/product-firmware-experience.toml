@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Changed"
+summary = "Unified the site, simulator and installer around one canonical Recommended firmware (including Operating Profiles and 5 W Quick Tune, with ATAS-120A tuning optional and SWR Sweep clearly marked as a simulator preview). Added searchable, task-based feature discovery with shareable links, a First 5 Minutes guide in the Operator’s Manual, and simplified customization."
+mods = []

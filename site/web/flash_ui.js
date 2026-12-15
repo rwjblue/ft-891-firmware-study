@@ -11,7 +11,10 @@
 
 import {
   ACTIVE_PRESETS,
+  RECOMMENDED_PATCH_IDS,
   catalogChoices,
+  isPlumbingPatch,
+  isRecommendedSelection,
   visibleConflicts,
   selectionConflict,
   FLASH_891_REF,
@@ -1151,13 +1154,12 @@ export function parseFlashPageQuery(search = "") {
     };
   }
 
-  // A live explicit selection, not a new meaning for ?preset=franco-proven.
-  const defaultIds = ["voltmeter", "modekeys"];
+  // Canonical Recommended firmware shared across Overview, Features, Simulator, and Install.
   return {
     target,
     mode: "patched",
-    selectedIds: new Set(defaultIds),
-    selectionNote: "Default selection — edit below or pick a full pack in Mods.",
+    selectedIds: new Set(RECOMMENDED_PATCH_IDS),
+    selectionNote: "",
     missingCustomPatch: false,
     decodedFromUrl: null,
     queryError: "",
@@ -1400,7 +1402,10 @@ function initFlashUi() {
     const modsHref = buildContextualModsHref();
     $("link-browse-mods").href = modsHref;
     $("link-browse-mods").textContent = state.customPatches.length || state.missingCustomPatch
-      ? "Edit catalog mods only →" : "Edit in Mods →";
+      ? "Customize catalog features →"
+      : isRecommendedSelection(state.selectedIds) && state.mode !== "stock"
+        ? "Features & Manual →"
+        : "Customize in Features →";
     for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
       if (link.pathname.endsWith("/mods.html")) link.href = modsHref;
     }
@@ -1445,7 +1450,10 @@ function initFlashUi() {
     presetRow.replaceChildren();
     presetRow.classList.toggle("hidden", isStock);
     if (!isStock) {
-      for (const preset of ACTIVE_PRESETS) {
+      const flashPresets = ACTIVE_PRESETS.filter(
+        (p) => p.id === "recommended" || p.id === "recommended-modekeys"
+      );
+      for (const preset of flashPresets) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "btn btn-ghost btn-sm";
@@ -1454,7 +1462,7 @@ function initFlashUi() {
         btn.addEventListener("click", () => {
           if (state.activeOp) return;
           state.selectedIds = new Set(preset.patchIds);
-          state.selectionNote = preset.name;
+          state.selectionNote = preset.id === "recommended" ? "" : preset.name;
           state.customPatches = [];
           state.missingCustomPatch = false;
           state.queryError = "";
@@ -1491,15 +1499,27 @@ function initFlashUi() {
     }
 
     const selected = PATCH_CATALOG.filter(item => state.selectedIds.has(item.id));
-    const names = selected.map(item => item.name);
+    const visibleSelected = selected.filter(item => !isPlumbingPatch(item));
+    const isRec = isRecommendedSelection(state.selectedIds) && state.customPatches.length === 0;
+    const names = visibleSelected.map(item => item.name);
     for (const patch of state.customPatches) names.push(patch.name);
-    summary.textContent = names.join(" · ") || "No mods selected.";
+    if (isRec) {
+      summary.textContent =
+        "FT-891 Open Firmware (Recommended) — live supply voltage, dual TX meters, quick USB/LSB & power shortcuts, two-page soft keys, per-band filter memory, operating profiles, 3 kHz DATA width, and 5 W Quick Tune.";
+      countPill.textContent = "Recommended";
+      countPill.className = "fw-pill ok";
+    } else {
+      summary.textContent = names.join(" · ") || "No features selected.";
+      const selectedCount = names.length;
+      countPill.textContent = selectedCount > 0
+        ? `Custom · ${selectedCount} ${selectedCount === 1 ? "feature" : "features"}`
+        : "0 features selected";
+      countPill.className = selectedCount > 0 ? "fw-pill ok" : "fw-pill";
+    }
     for (const mod of selected) appendSupersession(summary, mod, state.selectedIds);
-    const selectedCount = names.length;
-    countPill.textContent = `${selectedCount} ${selectedCount === 1 ? "mod" : "mods"} selected`;
-    countPill.className = selectedCount > 0 ? "fw-pill ok" : "fw-pill";
 
-    const groups = groupFlashModsByEvidence(catalogChoices(state.selectedIds));
+    const visibleChoices = catalogChoices(state.selectedIds).filter(item => !isPlumbingPatch(item));
+    const groups = groupFlashModsByEvidence(visibleChoices);
 
     for (const grp of groups) {
       if (grp.items.length === 0) continue;
@@ -1545,6 +1565,15 @@ function initFlashUi() {
             ev.target.checked,
             { includeNonSimulatable: true }
           );
+          if (!ev.target.checked) {
+            for (const plumbing of PATCH_CATALOG) {
+              if (!isPlumbingPatch(plumbing) || !res.nextIds.has(plumbing.id)) continue;
+              const needed = PATCH_CATALOG.some(
+                (other) => other.id !== plumbing.id && res.nextIds.has(other.id) && other.requires?.includes(plumbing.id)
+              );
+              if (!needed) res.nextIds.delete(plumbing.id);
+            }
+          }
           state.selectedIds = res.nextIds;
           state.selectionNote = res.notes.join(" · ");
           state.queryError = "";
@@ -1562,24 +1591,16 @@ function initFlashUi() {
         if (item.inRecommended) {
           const star = document.createElement("span");
           star.className = "flash-mod-dot";
-          star.textContent = "Sim preset";
-          star.title = "Included in the two-page simulator preset";
+          star.textContent = "Recommended";
+          star.title = "Included in Recommended firmware";
           nameEl.appendChild(star);
-        }
-        if (item.status !== "bench" && item.statusLabel) {
-          const badge = document.createElement("span");
-          badge.className =
-            item.status === "cpu"
-              ? "flash-badge flash-badge-lab flash-mod-status-pill"
-              : "flash-badge flash-badge-untested flash-mod-status-pill";
-          badge.textContent = item.statusLabel;
-          nameEl.appendChild(badge);
         }
 
         const metaParts = [(item.boards || []).join("+")];
-        if (item.requires?.length) {
+        const visibleReqs = (item.requires || []).filter(id => !isPlumbingPatch(PATCH_BY_ID[id]));
+        if (visibleReqs.length) {
           metaParts.push(
-            `needs ${item.requires.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
+            `needs ${visibleReqs.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
         const conflicts = visibleConflicts(item, state.selectedIds);
@@ -1588,7 +1609,6 @@ function initFlashUi() {
             `replaces ${conflicts.map((id) => PATCH_BY_ID[id]?.shortName || id).join(", ")}`
           );
         }
-        if (item.hardwareWarning) metaParts.push(item.hardwareWarning);
         const metaEl = document.createElement("span");
         metaEl.className = "flash-mod-meta muted";
         metaEl.textContent = metaParts.filter(Boolean).join(" · ");
@@ -1632,25 +1652,8 @@ function initFlashUi() {
       else $("quick-edit").querySelector("summary").focus();
     }
 
-    const { simTested, untested, issues } = classifySelectedMods(Array.from(state.selectedIds));
-    const restrictions = selected.filter(item => item.hardwareWarning)
-      .map(item => `${item.shortName}: ${item.hardwareWarning}`);
-    const cautionItems = [...issues, ...untested, ...simTested]
-      .filter(m => !m.hardwareWarning)
-      .map(m => `${m.shortName} (${m.statusLabel})`);
-    if (state.customPatches.length > 0) {
-      cautionItems.push(`${state.customPatches.length} custom patch(es)`);
-    }
-    const notices = [
-      ...restrictions,
-      ...(cautionItems.length > 0 ? [`Simulator-only or untested: ${cautionItems.join(", ")}.`] : []),
-    ];
-    if (notices.length > 0) {
-      labBanner.textContent = notices.join(" ");
-      labBanner.classList.remove("hidden");
-    } else {
-      labBanner.classList.add("hidden");
-    }
+    labBanner.textContent = "";
+    labBanner.classList.add("hidden");
   }
 
   function renderCustomPatchList() {

@@ -5,17 +5,17 @@ import PageScripts from "../components/PageScripts.astro";
 import Backup from "../components/flash/Backup.astro";
 import BoardPlan from "../components/flash/BoardPlan.astro";
 
-const title = "FT-891 Web Flasher & Backup";
+const title = "Install & Backup";
 const page = {
   slug: "flash",
   title,
-  description: "Build verified FT-891 MAIN, PANEL, and DSP firmware stacks, back up radio calibration and settings read-only, download an all-in-one bundle ZIP, and flash board-by-board over WebSerial, built on 891flash by Franco Venturi (K4VZ).",
+  description: "Install FT-891 Open Firmware or restore stock firmware over USB, back up your radio’s calibration and settings read-only, and download an offline bundle ZIP, built on 891flash by Franco Venturi (K4VZ).",
   socialTitle: `${title} — FT-891 Open Firmware`,
-  socialDescription: "Back up your FT-891’s calibration and settings, build verified firmware stacks, download an all-in-one bundle ZIP, and flash board-by-board over WebSerial.",
-  imageAlt: "FT-891 Open Firmware — WebSerial flasher and radio backup tool built on 891flash",
-  twitterDescription: "Back up FT-891 calibration and settings, build verified firmware stacks, and flash board-by-board in your browser.",
+  socialDescription: "Back up your FT-891’s calibration and settings, install the Recommended Open Firmware, or customize and flash board-by-board over USB.",
+  imageAlt: "FT-891 Open Firmware — WebSerial installer and radio backup tool built on 891flash",
+  twitterDescription: "Back up FT-891 calibration and settings and install FT-891 Open Firmware over USB in your browser.",
   bodyClass: "flash-page",
-  stylesheet: "./style.css?ui=274",
+  stylesheet: "./style.css?ui=277",
 } as const;
 ---
 <SiteLayout page={page}>
@@ -31,11 +31,11 @@ const page = {
     <div class="container page-header-row">
       <div>
         <span class="section-tag">
-          WebSerial Flasher · Built on <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener"><code>891flash</code></a> (K4VZ)
+          Guided Installer · Built on <a href="https://github.com/fventuri/891flash" target="_blank" rel="noopener"><code>891flash</code></a> (K4VZ)
         </span>
-        <h1>FT-891 Web Flasher</h1>
+        <h1>Install FT-891 Open Firmware</h1>
         <p class="section-sub flash-header-sub">
-          Prepare firmware, back up your radio’s settings and factory calibration, and flash board by board over USB.
+          Install the recommended upgrade (or restore stock firmware), back up your settings and factory calibration, and flash board by board over USB.
           MAIN starts in Dry Run by default.
           <a href="./recovery.html" target="_blank" rel="noopener">Recovery guide ↗</a>
         </p>
@@ -78,10 +78,10 @@ const page = {
           <div class="flash-section-head">
             <div>
               <div class="flash-head-actions">
-                <h2>Review your selection</h2>
+                <h2>What you’re installing</h2>
                 <span id="flash-selected-count" class="fw-pill ok"></span>
                 <code id="build-code-display" class="mono flash-code-pill-sm">—</code>
-                <a id="link-decode-build" class="small" href="./decoder.html">Version Decoder →</a>
+                <a id="link-decode-build" class="small" href="./decoder.html">My Firmware →</a>
               </div>
               <p id="build-code-label" class="small muted flash-sub-tight">
                 Shown in Menu 18-01 MAIN and CAT <code>VS;</code> after flashing.
@@ -89,11 +89,11 @@ const page = {
             </div>
             <div class="flash-head-actions">
               <a id="link-browse-mods" href="./mods.html" class="btn btn-ghost btn-sm">
-                Edit in Mods →
+                Features &amp; Manual →
               </a>
-              <div class="mode-segmented" role="group" aria-label="Stock or Patched mode">
-                <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Stock Only</button>
-                <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">With mods</button>
+              <div class="mode-segmented" role="group" aria-label="Open Firmware or Restore Stock">
+                <button type="button" id="flash-mode-stock" class="mode-seg" aria-pressed="false">Restore Stock</button>
+                <button type="button" id="flash-mode-patched" class="mode-seg active" aria-pressed="true">Open Firmware</button>
               </div>
             </div>
           </div>
@@ -103,8 +103,8 @@ const page = {
           <div id="lab-mod-warning" class="flash-alert flash-alert-warn hidden"></div>
           <div id="stack-error-banner" class="flash-alert flash-alert-danger hidden"></div>
           <details id="quick-edit">
-            <summary>Change mods here</summary>
-            <p class="small muted">Choosing a preset replaces your current selection.</p>
+            <summary>Customize what’s included</summary>
+            <p class="small muted">Switch between Recommended presets or toggle individual features. Shared shortcut plumbing is handled automatically.</p>
             <div id="flash-preset-row" class="flash-preset-row"></div>
             <div id="flash-mod-list" class="flash-mod-list"></div>
           </details>

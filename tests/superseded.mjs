@@ -28,7 +28,7 @@ for (const id of ["recommended", "recommended-modekeys"]) {
   assert.ok(ACTIVE_PRESETS.find(p => p.id === id).patchIds.includes(current));
 }
 assert.ok(MODS_RECOMMENDED_IDS.includes(current));
-assert.deepEqual([...parseFlashPageQuery("").selectedIds], ["voltmeter", "modekeys"]);
+assert.deepEqual([...parseFlashPageQuery("").selectedIds], [...MODS_RECOMMENDED_IDS]);
 assert.deepEqual(parseModsPageQuery("?mod=" + old).selectedIds, new Set(MODS_RECOMMENDED_IDS));
 assert.equal(parseModsPageQuery("", "#mod-" + old).modalModId, old);
 

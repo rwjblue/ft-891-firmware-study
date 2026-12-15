@@ -3,14 +3,14 @@ import SiteFooter from "../components/SiteFooter.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 
-const description = "Look up an FT-891 build code, review its mods and see what’s changed. No firmware files or radio required.";
+const description = "Identify what’s installed on your FT-891 from Menu 18-01 or CAT VS;, open its Operator’s Manual, and see what’s changed since you flashed.";
 const page = {
   slug: "decoder",
-  title: "Version Decoder",
+  title: "My Firmware",
   description,
-  socialTitle: "FT-891 Version Decoder",
+  socialTitle: "My Firmware — FT-891 Open Firmware",
   socialDescription: description,
-  stylesheet: "./style.css?ui=274",
+  stylesheet: "./style.css?ui=277",
 } as const;
 const canonical = new URL("/decoder.html", Astro.site);
 const image = new URL("/og-decoder.png", Astro.site);
@@ -49,8 +49,8 @@ const alt = "FT-891 Open Firmware — Version Decoder for Menu 18-01 build codes
   <main class="flash-main">
     <div class="container flash-shell">
       <header>
-        <h1 class="flash-sub-tight">Version Decoder</h1>
-        <p class="section-sub">See what’s changed. No radio or files needed.</p>
+        <h1 class="flash-sub-tight">My Firmware</h1>
+        <p class="section-sub">Identify your installed build, open its tailored Operator’s Manual, and see what’s changed since you flashed.</p>
       </header>
       <section class="panel flash-section" aria-label="Decode a version">
         <form id="decode-form" autocomplete="off">
