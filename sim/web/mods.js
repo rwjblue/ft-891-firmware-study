@@ -59,6 +59,7 @@ export const MODS_RECOMMENDED_IDS = Object.freeze([
   "band-filters",
   "softkey-pages",
   "data-wide-default",
+  SWR_SWEEP.id,
 ]);
 
 function normalizeCodeParam(raw) {
@@ -405,7 +406,11 @@ function initModsPage() {
     const ordered = canonicalOrderPatchIds(state.selectedIds, explorer);
     const simOrdered = canonicalOrderPatchIds(ordered, { includePreviews: true });
     const preview = state.selectedIds.has(SWR_SWEEP.id);
-    const flashHref = preview ? "./flash.html" : `./flash.html?${catalogSelectionQuery(ordered)}`;
+    // Keep the radio handoff useful for mixed selections, without offering
+    // Key Bus by itself when it was only pulled in for the simulator.
+    const radio = canonicalOrderPatchIds(ordered, { includeNonSimulatable: true });
+    const previewOnly = preview && radio.every(id => SWR_SWEEP.requires.includes(id));
+    const flashHref = previewOnly ? "./flash.html" : `./flash.html?${catalogSelectionQuery(radio)}`;
     const simHref = `./simulator.html?${catalogSelectionQuery(simOrdered, explorer)}`;
     const notices = $("mods-supersessions");
     notices.replaceChildren();
@@ -416,9 +421,11 @@ function initModsPage() {
       if (link.pathname.endsWith("/flash.html")) link.href = flashHref;
       if (link.pathname.endsWith("/simulator.html")) link.href = simHref;
     }
-    $("pack-dock-flash").classList.toggle("hidden", preview);
-    $("pack-dock-flash").href = flashHref;
-    $("pack-dock-flash").textContent = count ? `Review ${label} in Web Flasher →` : "Review stock firmware →";
+    const flash = $("pack-dock-flash");
+    flash.classList.toggle("hidden", previewOnly);
+    flash.href = flashHref;
+    flash.textContent = preview ? `Review ${radio.length} without SWR Sweep →` :
+      count ? `Review ${label} in Web Flasher →` : "Review stock firmware →";
     const sim = $("pack-dock-sim");
     const omitted = ordered.filter(id => !PATCH_BY_ID[id].simulatable);
     if (count && !simOrdered.length) {
@@ -433,12 +440,12 @@ function initModsPage() {
     $("btn-mods-clear").hidden = !count;
     $("btn-pack-copy").hidden = !count;
     $("filter-selected").textContent = `Selected (${count})`;
-    const manualCount = preview ? count - 1 : count;
+    const manualCount = radio.length;
     $("cheat-scope-selected").textContent = `Selected (${manualCount})`;
     $("btn-view-manual").textContent = manualCount ? `Operator Manual (${manualCount})` : "Operator Manual";
     $("btn-dock-manual").textContent = manualCount ? `Manual (${manualCount})` : "Manual";
     $("pack-dock-count").textContent = count ? `${label} selected` : "No mods selected";
-    $("pack-dock-boards").textContent = preview ? "SWR Sweep is simulator only and excluded from the radio manual." : count ? `Affects ${summarizeSelectedBoards(ordered).join(" + ")}` : "";
+    $("pack-dock-boards").textContent = preview ? "SWR Sweep is simulator only. The flasher and manual omit it." : count ? `Affects ${summarizeSelectedBoards(ordered).join(" + ")}` : "";
     updatePdfLinks();
   }
 
@@ -1103,16 +1110,10 @@ function initModsPage() {
       warn.textContent = p.hardwareWarning;
       previewHost.appendChild(warn);
     }
-    const guideHost = $("modal-mod-guide");
-    if (p === SWR_SWEEP) {
-      previewHost.textContent = p.solution;
-      guideHost.textContent = p.gesture;
-    } else {
-      previewHost.appendChild(renderModLcdPreviewDom(p.id, document));
-      guideHost.replaceChildren(
-        renderModOperatingGuideDom(p.id, document, { showPanel: true, compact: false })
-      );
-    }
+    previewHost.appendChild(renderModLcdPreviewDom(p.id, document));
+    $("modal-mod-guide").replaceChildren(
+      renderModOperatingGuideDom(p.id, document, { showPanel: true, compact: false })
+    );
 
     const compatParts = [p.footprint];
     if (p.requires?.length) {

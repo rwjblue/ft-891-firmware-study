@@ -36,7 +36,7 @@ const ogImages: Readonly<Record<string, string>> = {
   "how-we-studied-it.html": "og-how-we-studied-it.png",
 };
 export const assets = new Set([
-  "style.css", "favicon.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
+  "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
   "demo-walkthrough-poster.jpg", "ft891sim.wasm", "build_id.js", "catalog.js", "controls_meta.js",
   "decoder_changes.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",

@@ -1973,7 +1973,6 @@ select {
 }
 
 .bento-layers-scene,
-.bento-overlay-scene,
 .bento-filter-scene,
 .bento-wf-scene {
   gap: 6px;
@@ -2029,15 +2028,11 @@ select {
   padding: 1px 7px;
 }
 
-.bv-banner-bar {
-  background: #38bdf8;
-  color: #04131e;
-  border-radius: 5px;
-  padding: 6px 10px;
-  text-align: center;
-  font-size: 0.86rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+.bento-sweep {
+  width: 100%;
+  height: auto;
+  max-height: 128px;
+  object-fit: contain;
 }
 
 .bv-filter-tags {

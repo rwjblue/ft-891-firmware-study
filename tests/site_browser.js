@@ -32,7 +32,7 @@
   const report = ["version_report.js", "radio_lock.js", "changelog_index.json"];
   const media = ["demo-walkthrough.mp4", "demo-walkthrough.webm", "demo-walkthrough-poster.jpg"];
   const routes = {
-    "index.html": ["home.js", "walkthrough.js", ...catalog],
+    "index.html": ["home.js", "walkthrough.js", "swr-sweep.svg", ...catalog],
     "mods.html": ["mods.js", "decoder_changes.js", ...build],
     "simulator.html": ["app.js", "sim_helpers.js", "sweep_fixture.js", "sweep_preview.js", "controls_meta.js", "walkthrough.js", "ft891sim.wasm", ...files],
     "flash.html": ["flash_ui.js", "vendor/891flash/meta.json", ...files, ...report],
@@ -87,9 +87,11 @@
     }
   };
   const checkOverview = async () => {
-    const { PATCH_BY_ID } = await loaded("catalog.js");
-    for (const id of ["dual-tx-meter", "voltmeter", "softkey-pages", "idle-multi", "band-filters", "data-wide-default"]) {
-      const mod = PATCH_BY_ID[id];
+    const { EXPLORER_BY_ID } = await loaded("catalog.js");
+    const sweep = $(".bento-sweep");
+    check(sweep.naturalWidth && sweep.closest("article").querySelector("a").search === "?mod=swr-sweep", "Overview SWR trace and details");
+    for (const id of ["dual-tx-meter", "voltmeter", "softkey-pages", "swr-sweep", "band-filters", "data-wide-default"]) {
+      const mod = EXPLORER_BY_ID[id];
       const badge = $(`[data-evidence="${id}"]`);
       const showBadge = mod.status !== "bench" && mod.status !== "reported";
       check(badge.hidden === !showBadge, `Overview evidence visibility: ${id}`);
@@ -236,7 +238,7 @@
       $("#btn-modal-toggle-pack").click();
       doc.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       check(!$(".site-nav").inert && doc.activeElement.dataset.modId === id, "restore focus after edit");
-      check($(`input[data-mod-id="${id}"]`).checked === !wasChecked && win().location.search === $("#pack-dock-flash").search, "selection after modal edit");
+      check($(`input[data-mod-id="${id}"]`).checked === !wasChecked && win().location.search === $("#pack-dock-sim").search, "selection after modal edit");
     }
     await open("mods.html?mods=voltmeter#controls-guide");
     Object.defineProperty(win().navigator, "clipboard", { value: { writeText: async () => { throw Error("denied"); } } });
@@ -270,16 +272,17 @@
       check($("#link-browse-mods").search === saved && $("#link-open-sim").search === saved, `saved Flash selection: ${saved}`);
     }
     // mods_browser.js checks the badges, guide and exact selections. Keep the
-    // history entry from the ten-mod action distinct from the previous link.
+    // history entry from the Recommended action distinct from the previous link.
     await open(`mods.html?mods=${encodeURIComponent(previous.join(","))}`);
     $("#btn-mods-recommended").click();
     const current = win().location.search;
-    check(current === `?mods=${encodeURIComponent(bothKnobs.join(","))}`, "Recommended membership and order");
-    check($("#pack-dock-sim").search === current && $("#pack-dock-flash").search === current, "current handoffs");
+    const radioQuery = `?mods=${encodeURIComponent(bothKnobs.join(","))}`;
+    check(current === radioQuery + "%2Cswr-sweep", "Recommended membership and order");
+    check($("#pack-dock-sim").search === current && $("#pack-dock-flash").search === radioQuery, "current handoffs");
     win().history.back();
     await until(() => $("#pack-dock-flash").search === `?mods=${encodeURIComponent(previous.join(","))}`, "Back before Recommended");
     win().history.forward();
-    await until(() => $("#pack-dock-flash").search === current, "Forward after Recommended");
+    await until(() => $("#pack-dock-sim").search === current && $("#pack-dock-flash").search === radioQuery, "Forward after Recommended");
     await open("mods.html?preset=recommended");
     check($('input[data-mod-id="quick-tune"]').checked && $("#pack-dock-sim").search !== current, "historical simulator preset");
     for (const [query, expected] of [

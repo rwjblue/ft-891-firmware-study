@@ -21,8 +21,8 @@ function copyModsFixture(t: test.TestContext): string {
   return dir;
 }
 
-test("data/mods/*.toml compiles cleanly for every PATCH_CATALOG mod and matches emitted JS", () => {
-  const catalogIds = [...loadCatalogModIds(catalogJs)];
+test("data/mods/*.toml covers the radio catalog and simulator preview and matches emitted JS", () => {
+  const catalogIds = [...loadCatalogModIds(catalogJs), "swr-sweep"];
   const compiled = loadModGuides(modsDir, catalogJs);
   assert.deepEqual(Object.keys(compiled.previews), catalogIds);
   assert.deepEqual(Object.keys(compiled.guides), catalogIds);
@@ -31,6 +31,7 @@ test("data/mods/*.toml compiles cleanly for every PATCH_CATALOG mod and matches 
   assert.equal(readFileSync(join(repo, "site/.check/mod_guides_data.js"), "utf8"), rendered);
 
   // Spot-check integer meterPercent -> meterFrac conversion and array chords
+  assert.deepEqual(compiled.previews["swr-sweep"].patched, { swrSweep: true });
   const voltPatched = compiled.previews.voltmeter.patched as Record<string, unknown>;
   const dualPatched = compiled.previews["dual-tx-meter"].patched as Record<string, unknown>;
   const favPanel = compiled.guides["menu-favorites"].panel as Record<string, unknown>;

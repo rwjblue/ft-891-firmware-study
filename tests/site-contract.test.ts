@@ -115,15 +115,15 @@ test("check a prepared offline site without touching the served HTML, index or w
     "og-decoder.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-mods.png",
     "og-recovery.png", "og-simulator.png",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js",
-    "site_theme.js", "style.css", "supersession.js", "sweep_fixture.js", "sweep_preview.js", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
+    "site_theme.js", "style.css", "supersession.js", "sweep_fixture.js", "sweep_preview.js", "swr-sweep.svg", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
   ].sort());
-  assert.equal(copied.length, 55);
+  assert.equal(copied.length, 56);
   const lines = copied.map(name => {
     const digest = createHash("sha256").update(readFileSync(join(web, name))).digest("hex");
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "8 routes, 55 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "8 routes, 56 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 

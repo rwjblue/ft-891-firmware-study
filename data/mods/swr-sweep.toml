@@ -1,0 +1,51 @@
+# Simulator-only tool. No radio patch or build-code bit.
+[preview]
+patchedLabel = "SWR Sweep · simulator"
+caption = "The triangle marks the minimum (1.2 at 14.130 MHz). The dotted cursor reads 1.9 at 14.200 MHz. Moving the cursor doesn't tune the VFO."
+
+[preview.stock]
+topLeft = "USB  TX"
+topRight = "VFO-A"
+freq = "14.200.00"
+meterLabel = "SWR"
+meterPercent = 35
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+swrSweep = true
+
+[guide]
+mode = "controls"
+modeBadge = "Simulator only · synthetic readings"
+group = "Display & Metering"
+tips = ["A gap means no valid reading. Equal dips keep the first minimum. High SWR changes the vertical scale."]
+
+[guide.panel]
+lcdZone = "banner"
+lcdLabel = "MODS  >  SWEEP"
+caption = "Tap F to reach MODS. Press MULTI to start, then turn it to inspect the trace."
+controls = [
+  { id = "f", action = "tap", label = "MODS / BACK" },
+  { id = "multi", action = "push-turn", label = "START / INSPECT" },
+]
+
+[[guide.use]]
+keys = "Tap [F]"
+text = "Step through the pages to MODS on the patched radio."
+
+[[guide.use]]
+keys = "Press MULTI"
+text = "Start SWEEP. Wait for the minimum and cursor readings to appear."
+
+[[guide.use]]
+keys = "Turn MULTI"
+text = "Move the cursor in 5 kHz steps. Tap [F] to return to MODS."
+
+[[guide.setup]]
+keys = "Try in simulator"
+text = "Load the stock December 2022 ZIP if prompted. No radio or transmission is involved."
+
+[[guide.setup]]
+keys = "SWR trace"
+text = "Choose a single dip, two equal dips, missing readings or high SWR. Changing the trace restarts the simulator with the same mods."

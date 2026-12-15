@@ -24,7 +24,7 @@ const page = {
             <span class="callsign-tag callsign-n1rwj">N1RWJ</span>
           </a>
         </p>
-        <p class="hero-lead">Fix the FT-891’s biggest everyday annoyances — live battery voltage, dual TX meters, nine programmable shortcuts, direct RF power on MULTI, and per-band filter memory.</p>
+        <p class="hero-lead">Explore live battery voltage, dual TX meters, nine programmable shortcuts and per-band filter memory. Try SWR Sweep in the simulator.</p>
         <div class="hero-cta">
           <a href="./mods.html" class="btn btn-primary btn-lg">Browse mods →</a>
           <a href="./simulator.html" class="btn btn-secondary btn-lg">Try the simulator</a>
@@ -45,11 +45,11 @@ const page = {
         <div class="section-head section-head-row" id="distribution">
           <div>
             <span class="section-tag">Highlights</span>
-            <h2>What changes on the radio?</h2>
-            <p class="section-sub">Six of the most requested FT-891 fixes — ready to combine or preview side by side with stock firmware.</p>
+            <h2>What can you try?</h2>
+            <p class="section-sub">Compare these six features with stock firmware. SWR Sweep is a simulator-only preview.</p>
           </div>
           <div class="section-head-cta">
-            <a href="./mods.html" class="btn btn-secondary btn-sm">See all 16 mods →</a>
+            <a href="./mods.html" class="btn btn-secondary btn-sm">See all mods →</a>
           </div>
         </div>
         <div class="bento-grid">
@@ -131,24 +131,18 @@ const page = {
             <a href="./mods.html?mod=softkey-pages">See how the layers work →</a>
           </article>
 
-          <!-- 4. Direct RF Power & CW Speed on MULTI -->
+          <!-- 4. SWR Sweep -->
           <article class="bento-card bento-wide">
             <div class="bento-top">
               <div class="bento-badges">
-                <span class="status-badge" data-evidence="idle-multi">See test status</span>
+                <span class="status-badge" data-evidence="swr-sweep">See test status</span>
                 <span class="callsign-tag callsign-n1rwj" title="Robert Jackson (N1RWJ) · rwjblue/ft-891-patches">N1RWJ</span>
               </div>
             </div>
-            <div class="bento-visual bento-lcd bento-overlay-scene">
-              <div class="bv-top-row">
-                <span class="bv-cat-line">[F] + TURN MULTI</span>
-                <span class="bv-pill-cyan">16-01</span>
-              </div>
-              <div class="bv-banner-bar">HF SSB PWR &nbsp; <strong>50W</strong></div>
-            </div>
-            <h3>Dial RF power directly with MULTI</h3>
-            <p>Stop diving into Menu 16-01 to turn power down for POTA or digital. Bind idle MULTI and <code>[F]</code>+MULTI to power, CW speed, or width.</p>
-            <a href="./mods.html?mod=idle-multi">See setup &amp; controls →</a>
+            <img class="bento-sweep" src="./swr-sweep.svg" width="320" height="112" alt="Simulated SWR trace: minimum 1.2 at 14.130 MHz, cursor 1.9 at 14.200 MHz" />
+            <h3>SWR Sweep</h3>
+            <p>See the dip across 200 kHz. Turn MULTI to inspect the simulated readings while the lowest SWR stays marked.</p>
+            <a href="./mods.html?mod=swr-sweep">See the trace &amp; controls →</a>
           </article>
 
           <!-- 5. Per-Band Filter & DSP Memory -->

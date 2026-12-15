@@ -522,7 +522,8 @@ export const SWR_SWEEP = Object.freeze({
   conflicts: [],
   footprint: "Synthetic readings only. No radio installation or transmission.",
   summary: "Plot a synthetic SWR trace and inspect the readings without moving the minimum marker.",
-  solution: "Choose a sample trace in the simulator. Replay a single dip, two equal dips, missing readings or high SWR.",
+  stock: "The stock meter shows SWR at the current transmit frequency, not across the band.",
+  solution: "Compare 41 synthetic readings across 200 kHz. The minimum stays marked as you move the cursor.",
   gesture: "Tap F until MODS appears. Press MULTI on SWEEP, then turn MULTI when the trace finishes. Tap F to return to MODS.",
 });
 export const EXPLORER_CATALOG = Object.freeze([...PATCH_CATALOG, SWR_SWEEP]);

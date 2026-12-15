@@ -1,4 +1,4 @@
 audience = "operator"
 section = "Added"
-summary = "Select SWR Sweep on Mods or in simulator setup, then open MODS → SWEEP. Choose one of four synthetic traces and turn MULTI to inspect it. If you also select Operating Profiles, use MODS → PROFL instead of F + QMB. SWR Sweep can’t be installed on a radio."
+summary = "Preview SWR Sweep on Overview and Mods. Recommended now includes it in the simulator, but leaves it out of radio builds. Open MODS → SWEEP. Choose one of four synthetic traces and turn MULTI to inspect it. If you also select Operating Profiles, use MODS → PROFL instead of F + QMB."
 mods = []

@@ -8,7 +8,7 @@
  * Clean-room MIT implementation.
  */
 
-import { PATCH_BY_ID, canonicalOrderPatchIds, catalogChoices } from "./catalog.js";
+import { EXPLORER_BY_ID, PATCH_BY_ID, canonicalOrderPatchIds, catalogChoices } from "./catalog.js";
 import { patchEvidence } from "./patch_evidence.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -361,7 +361,7 @@ export function renderModOperatingGuideDom(
   { showPanel = true, compact = false } = {}
 ) {
   const guide = MOD_GUIDES[modId];
-  const mod = PATCH_BY_ID[modId];
+  const mod = EXPLORER_BY_ID[modId];
   const wrap = doc.createElement("div");
   wrap.className = compact ? "mod-guide mod-guide-compact" : "mod-guide";
   if (!guide) return wrap;
@@ -449,6 +449,16 @@ export function renderModOperatingGuideDom(
 }
 
 function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
+  if (scene.swrSweep) {
+    const plot = doc.createElement("img");
+    plot.className = "mod-preview-svg";
+    plot.src = "./swr-sweep.svg";
+    plot.alt = `${titleLabel} — simulated 200 kHz trace with a fixed minimum and independent cursor`;
+    plot.width = 320;
+    plot.height = 112;
+    return plot;
+  }
+
   const svg = svgEl(doc, "svg", {
     class: "mod-preview-svg",
     viewBox: "0 0 320 112",
@@ -894,7 +904,7 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
  */
 export function renderModLcdPreviewDom(modId, doc = document) {
   const spec = MOD_PREVIEW_SPECS[modId];
-  const mod = PATCH_BY_ID[modId];
+  const mod = EXPLORER_BY_ID[modId];
   const wrap = doc.createElement("div");
   wrap.className = "mod-preview-wrap";
   if (!spec) return wrap;
