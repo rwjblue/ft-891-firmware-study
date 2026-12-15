@@ -278,10 +278,6 @@ function appendCatLog(line) {
   el.scrollTop = el.scrollHeight;
 }
 
-function usingSharedDeck() {
-  return state.viewMode !== "both" || $("chk-sync").checked;
-}
-
 function targetSlots(originSlot) {
   if (originSlot === "shared") {
     if (state.viewMode === "stock") {
@@ -494,6 +490,13 @@ function applyMetersToActiveSlots() {
   if ($("val-af")) {
     $("val-af").textContent = `${Math.round((afPot / 255) * 100)}%`;
   }
+  const afPct = `${Math.round((afPot / 255) * 100)}%`;
+  for (const el of document.querySelectorAll(".fp-af-range")) {
+    if (Number(el.value) !== afPot) el.value = String(afPot);
+  }
+  for (const el of document.querySelectorAll(".fp-af-val")) {
+    el.textContent = afPct;
+  }
 
   if (!state.wasm) return;
   for (let s = 0; s < 2; s++) {
@@ -554,7 +557,7 @@ function spotlightControls(controlIds, inspectControl) {
   for (const el of document.querySelectorAll(".mission-spotlight")) {
     el.classList.remove("mission-spotlight");
   }
-  const deckSelector = usingSharedDeck() ? "#controls-shared" : "#controls-1";
+  const deckSelector = state.viewMode === "stock" ? "#controls-0" : "#controls-1";
   const deck = document.querySelector(deckSelector);
   if (deck) {
     for (const cid of controlIds) {
@@ -866,7 +869,8 @@ function selectPreset(presetId, { autoReboot = false } = {}) {
 /* ── Front-Panel Ergonomic Faceplate & Rotary Knobs ────────────────────── */
 
 function rotateKnobVisual(scope, which, detents) {
-  const scopes = scope === "shared" ? ["shared", 0, 1] : [scope, "shared"];
+  const synced = state.viewMode === "both" && Boolean($("chk-sync")?.checked);
+  const scopes = scope === "shared" || synced ? [0, 1] : [scope];
   for (const sc of scopes) {
     if (!state.dialAngles[sc]) continue;
     const angle = (state.dialAngles[sc][which] + detents * 18) % 360;
@@ -907,6 +911,13 @@ function stepMultiForScope(scope, detent) {
   // If user is turning MULTI while one-shot [F] is active, update banner to confirm live power adjustment
   if (slots.some((s) => state.slots[s].oneShotKeyId === KEY_IDS.F)) {
     refreshChordBanner(true);
+  }
+}
+
+function stepRfSqlForScope(scope, delta) {
+  if (!state.running || state.booting) return;
+  for (const s of targetSlots(scope)) {
+    state.wasm.wasm_turn_enc3(s, delta);
   }
 }
 
@@ -1103,6 +1114,11 @@ function createRotaryKnobWidget(scope, { which, label, controlId, hasPush = fals
   const marker = document.createElement("div");
   marker.className = "rotary-marker";
   ring.appendChild(marker);
+  if (which === "vfo") {
+    const dimple = document.createElement("div");
+    dimple.className = "rotary-dimple";
+    ring.appendChild(dimple);
+  }
   dial.appendChild(ring);
 
   if (hasPush) {
@@ -1200,60 +1216,254 @@ function createRotaryKnobWidget(scope, { which, label, controlId, hasPush = fals
   return wrap;
 }
 
+function createAfSqlWidget(scope) {
+  const wrap = document.createElement("div");
+  wrap.className = "fp-af-sql";
+  wrap.dataset.scope = String(scope);
+
+  // Outer concentric ring: RF/SQL encoder (PANEL ENC3)
+  const sqlRow = document.createElement("div");
+  sqlRow.className = "fp-af-sql-row";
+  sqlRow.dataset.controlId = "rfsql";
+  const inspectSql = () => showInspector("rfsql");
+  sqlRow.addEventListener("pointerenter", inspectSql);
+  sqlRow.addEventListener("focusin", inspectSql);
+
+  const sqlLabel = document.createElement("span");
+  sqlLabel.className = "fp-mini-label";
+  sqlLabel.textContent = "RF/SQL";
+
+  const sqlBtns = document.createElement("div");
+  sqlBtns.className = "fp-mini-steppers";
+
+  const sqlDown = document.createElement("button");
+  sqlDown.type = "button";
+  sqlDown.className = "fp-btn fp-mini-step fp-rfsql-step";
+  sqlDown.textContent = "−";
+  sqlDown.setAttribute("aria-label", "Decrease RF/SQL");
+  attachAutoRepeat(sqlDown, () => {
+    inspectSql();
+    stepRfSqlForScope(scope, -1);
+  });
+
+  const sqlUp = document.createElement("button");
+  sqlUp.type = "button";
+  sqlUp.className = "fp-btn fp-mini-step fp-rfsql-step";
+  sqlUp.textContent = "+";
+  sqlUp.setAttribute("aria-label", "Increase RF/SQL");
+  attachAutoRepeat(sqlUp, () => {
+    inspectSql();
+    stepRfSqlForScope(scope, 1);
+  });
+
+  sqlBtns.append(sqlDown, sqlUp);
+  sqlRow.append(sqlLabel, sqlBtns);
+
+  // Inner concentric knob: AF Gain potentiometer (PANEL AN0)
+  const afRow = document.createElement("label");
+  afRow.className = "fp-af-row";
+  afRow.dataset.controlId = "af";
+  const inspectAf = () => showInspector("af");
+  afRow.addEventListener("pointerenter", inspectAf);
+  afRow.addEventListener("focusin", inspectAf);
+
+  const afTop = document.createElement("span");
+  afTop.className = "fp-af-head";
+  const afLbl = document.createElement("span");
+  afLbl.className = "fp-mini-label";
+  afLbl.textContent = "AF";
+  const afVal = document.createElement("span");
+  afVal.className = "fp-af-val mono";
+  const initialAf = Number($("sl-af")?.value ?? 128) & 0xff;
+  afVal.textContent = `${Math.round((initialAf / 255) * 100)}%`;
+  afTop.append(afLbl, afVal);
+
+  const afSlider = document.createElement("input");
+  afSlider.type = "range";
+  afSlider.className = "fp-af-range";
+  afSlider.min = "0";
+  afSlider.max = "255";
+  afSlider.value = String(initialAf);
+  afSlider.setAttribute("aria-label", "AF Gain potentiometer");
+  afSlider.addEventListener("input", () => {
+    inspectAf();
+    const masterAf = $("sl-af");
+    if (masterAf) masterAf.value = afSlider.value;
+    applyMetersToActiveSlots();
+  });
+
+  afRow.append(afTop, afSlider);
+  wrap.append(sqlRow, afRow);
+  return wrap;
+}
+
+function clearSyncPeerHover() {
+  for (const el of document.querySelectorAll(".sync-peer-hover")) {
+    el.classList.remove("sync-peer-hover");
+  }
+}
+
+function bindSyncPeerHover(rootEl, scope) {
+  if (scope !== 0 && scope !== 1) return;
+  const peerId = scope === 0 ? "controls-1" : "controls-0";
+  rootEl.addEventListener("pointerover", (ev) => {
+    clearSyncPeerHover();
+    if (state.viewMode !== "both" || !$("chk-sync")?.checked) return;
+    const ctrl = ev.target?.closest?.("[data-control-id]");
+    if (!ctrl || !rootEl.contains(ctrl)) return;
+    const cid = ctrl.dataset.controlId;
+    const peer = $(peerId)?.querySelector(`[data-control-id="${cid}"]`);
+    if (peer) peer.classList.add("sync-peer-hover");
+  });
+  rootEl.addEventListener("pointerleave", clearSyncPeerHover);
+}
+
 function buildControlsForScope(scope, rootEl) {
-  rootEl.innerHTML = "";
+  rootEl.replaceChildren();
   rootEl.dataset.scope = String(scope);
 
-  // Row 1: Aligned Soft-Key Bar directly beneath LCD ([F] + Hold [F] | [A] [B] [C] [CLAR])
-  const softRow = document.createElement("div");
-  softRow.className = "fp-softkey-bar";
+  // ── Physical Yaesu FT-891 Front Panel Chassis ─────────────────────────────
+  // Matches the real FT-891 control head geometry:
+  //   Top edge (L→R): FT-891 | [QMB M→A A→M V/M A/B BAND FAST] (over LCD) | [PWR/LOCK] (over MAIN DIAL)
+  //   Left wing:      AF/SQL (upper) + MULTI push-knob (lower)
+  //   Center bay:     TX/BUSY vertical LED + LCD + [F] [A] [B] [C] [CLAR]
+  //   Right wing:     Large MAIN DIAL (VFO) with rotating finger dimple
+  const chassis = document.createElement("div");
+  chassis.className = "fp-chassis";
 
-  const shiftGroup = document.createElement("div");
-  shiftGroup.className = "fp-shift-cluster";
-  shiftGroup.appendChild(
-    createKeyButton(scope, { id: "f", keyId: KEY_IDS.F, label: "[F]", extraClass: "fp-key-f" })
+  // Top-edge recessed key strip aligned with the 3 faceplate zones
+  const topEdge = document.createElement("div");
+  topEdge.className = "fp-top-edge";
+  topEdge.setAttribute("aria-label", "FT-891 top-edge buttons");
+
+  const modelMark = document.createElement("div");
+  modelMark.className = "fp-model-mark";
+  modelMark.setAttribute("aria-hidden", "true");
+  const modelName = document.createElement("span");
+  modelName.className = "fp-model-name";
+  modelName.textContent = "FT-891";
+  const modelSub = document.createElement("span");
+  modelSub.className = "fp-model-sub";
+  modelSub.textContent = "HF / 50MHz";
+  modelMark.append(modelName, modelSub);
+
+  const topKeys = document.createElement("div");
+  topKeys.className = "fp-top-keys";
+  topKeys.append(
+    createKeyButton(scope, { id: "qmb", keyId: KEY_IDS.QMB, label: "QMB", extraClass: "fp-top-key" }),
+    createKeyButton(scope, { id: "ma", keyId: KEY_IDS.MA, label: "M→A", extraClass: "fp-top-key" }),
+    createKeyButton(scope, { id: "am", keyId: KEY_IDS.AM, label: "A→M", extraClass: "fp-top-key" }),
+    createKeyButton(scope, { id: "vm", keyId: KEY_IDS.VM, label: "V/M", extraClass: "fp-top-key" }),
+    createKeyButton(scope, { id: "ab", keyId: KEY_IDS.AB, label: "A/B", extraClass: "fp-top-key" }),
+    createKeyButton(scope, { id: "band", keyId: KEY_IDS.BAND, label: "BAND", extraClass: "fp-top-key fp-top-key-band" }),
+    createKeyButton(scope, { id: "fast", keyId: KEY_IDS.FAST, label: "FAST", extraClass: "fp-top-key" })
   );
 
-  const holdFBtn = createKeyButton(scope, {
-    id: "hold-f",
-    keyId: null,
-    label: "Hold [F]",
-    extraClass: "fp-btn-oneshot",
+  const topPower = document.createElement("div");
+  topPower.className = "fp-top-power";
+  topPower.appendChild(
+    createKeyButton(scope, {
+      id: "power",
+      keyId: KEY_IDS.POWER,
+      label: "PWR",
+      extraClass: "fp-top-key fp-key-power",
+    })
+  );
+
+  topEdge.append(modelMark, topKeys, topPower);
+  chassis.appendChild(topEdge);
+
+  // Main front face: Left Wing (AF/SQL + MULTI) | Center Bay (LED + LCD + F/A/B/C/CLAR) | Right Wing (MAIN DIAL)
+  const chassisBody = document.createElement("div");
+  chassisBody.className = "fp-chassis-body";
+
+  const leftWing = document.createElement("div");
+  leftWing.className = "fp-wing-left";
+  const afSqlWidget = createAfSqlWidget(scope);
+  const multiKnob = createRotaryKnobWidget(scope, {
+    which: "multi",
+    label: "MULTI",
+    controlId: "multi",
+    hasPush: true,
   });
-  holdFBtn.dataset.oneshotKeyId = String(KEY_IDS.F);
-  holdFBtn.addEventListener("pointerenter", () => showInspector("hold-f"));
-  holdFBtn.addEventListener("focus", () => showInspector("hold-f"));
-  holdFBtn.addEventListener("click", () => {
-    showInspector("hold-f");
-    armOneShotShift(scope, KEY_IDS.F);
+  leftWing.append(afSqlWidget, multiKnob);
+
+  const centerBay = document.createElement("div");
+  centerBay.className = "fp-center-bay";
+
+  const centerTop = document.createElement("div");
+  centerTop.className = "fp-center-top";
+
+  const ledCol = document.createElement("div");
+  ledCol.className = "fp-led-col";
+  const ledBar = document.createElement("span");
+  ledBar.className = "fp-led-bar";
+  ledBar.title = "TX (red) / RX Busy (green) front-panel LED";
+  const ledLbl = document.createElement("span");
+  ledLbl.className = "fp-led-label";
+  ledLbl.textContent = "TX/BUSY";
+  ledCol.append(ledBar, ledLbl);
+
+  const lcdSlot = document.createElement("div");
+  lcdSlot.className = "fp-lcd-slot";
+
+  const lcdMount = document.createElement("div");
+  lcdMount.className = "fp-lcd-mount";
+  const unitBezel = $(`lcd-bezel-${scope}`);
+  if (unitBezel) {
+    lcdMount.appendChild(unitBezel);
+  }
+  lcdSlot.appendChild(lcdMount);
+  centerTop.append(ledCol, lcdSlot);
+  centerBay.appendChild(centerTop);
+
+  // Under-LCD key row: [F] under LED column | [A] [B] [C] [CLAR] directly under LCD soft-key slots
+  const underLcdRow = document.createElement("div");
+  underLcdRow.className = "fp-under-lcd-row";
+
+  const fKey = createKeyButton(scope, {
+    id: "f",
+    keyId: KEY_IDS.F,
+    label: "F",
+    extraClass: "fp-key-f",
   });
-  shiftGroup.appendChild(holdFBtn);
 
   const lcdSoftGroup = document.createElement("div");
   lcdSoftGroup.className = "fp-lcd-aligned-keys";
   lcdSoftGroup.append(
-    createKeyButton(scope, { id: "a", keyId: KEY_IDS.A, label: "[A]", extraClass: "fp-softkey" }),
-    createKeyButton(scope, { id: "b", keyId: KEY_IDS.B, label: "[B]", extraClass: "fp-softkey" }),
-    createKeyButton(scope, { id: "c", keyId: KEY_IDS.C, label: "[C]", extraClass: "fp-softkey" }),
+    createKeyButton(scope, { id: "a", keyId: KEY_IDS.A, label: "A", extraClass: "fp-softkey" }),
+    createKeyButton(scope, { id: "b", keyId: KEY_IDS.B, label: "B", extraClass: "fp-softkey" }),
+    createKeyButton(scope, { id: "c", keyId: KEY_IDS.C, label: "C", extraClass: "fp-softkey" }),
     createKeyButton(scope, { id: "clar", keyId: KEY_IDS.CLAR, label: "CLAR", extraClass: "fp-softkey" })
   );
 
-  softRow.append(shiftGroup, lcdSoftGroup);
-  rootEl.appendChild(softRow);
+  underLcdRow.append(fKey, lcdSoftGroup);
+  centerBay.appendChild(underLcdRow);
 
-  // Row 2: Main FT-891 Faceplate Deck (VFO Knob | Operator Keys | MULTI Push-Knob)
-  const deckMain = document.createElement("div");
-  deckMain.className = "fp-deck-main";
-
+  const rightWing = document.createElement("div");
+  rightWing.className = "fp-wing-right";
   const vfoKnob = createRotaryKnobWidget(scope, {
     which: "vfo",
-    label: "VFO Dial",
+    label: "MAIN DIAL",
     controlId: "vfo",
     hasPush: false,
   });
+  rightWing.appendChild(vfoKnob);
 
-  const centerKeys = document.createElement("div");
-  centerKeys.className = "fp-center-keys";
+  chassisBody.append(leftWing, centerBay, rightWing);
+  chassis.appendChild(chassisBody);
+  rootEl.appendChild(chassis);
+
+  // ── Separated Simulator Helpers & Hand-Mic Rail ───────────────────────────
+  // Non-front-panel conveniences: one-shot chord latches, timed hold macros, and mic PTT.
+  const helperRail = document.createElement("div");
+  helperRail.className = "fp-helper-rail";
+  helperRail.setAttribute("role", "group");
+  helperRail.setAttribute("aria-label", "Simulator helpers and microphone controls");
+
+  const railTag = document.createElement("div");
+  railTag.className = "fp-helper-tag";
+  railTag.textContent = "Simulator & Mic";
 
   const makeQuickHold = (id, label, keyId, holdMs, extraClass = "") => {
     const b = createKeyButton(scope, { id, keyId: null, label, extraClass: `fp-btn-quick ${extraClass}` });
@@ -1271,6 +1481,20 @@ function buildControlsForScope(scope, rootEl) {
     });
     return b;
   };
+
+  const holdFBtn = createKeyButton(scope, {
+    id: "hold-f",
+    keyId: null,
+    label: "Hold [F]",
+    extraClass: "fp-btn-oneshot",
+  });
+  holdFBtn.dataset.oneshotKeyId = String(KEY_IDS.F);
+  holdFBtn.addEventListener("pointerenter", () => showInspector("hold-f"));
+  holdFBtn.addEventListener("focus", () => showInspector("hold-f"));
+  holdFBtn.addEventListener("click", () => {
+    showInspector("hold-f");
+    armOneShotShift(scope, KEY_IDS.F);
+  });
 
   const holdFastBtn = createKeyButton(scope, {
     id: "hold-fast",
@@ -1311,38 +1535,31 @@ function buildControlsForScope(scope, rootEl) {
     refreshButtonHighlights();
   });
 
-  const keyRowTop = document.createElement("div");
-  keyRowTop.className = "key-row";
-  keyRowTop.append(
-    createKeyButton(scope, { id: "band", keyId: KEY_IDS.BAND, label: "BAND" }),
-    createKeyButton(scope, { id: "fast", keyId: KEY_IDS.FAST, label: "FAST" }),
-    holdFastBtn,
-    makeQuickHold("mode", "Mode", KEY_IDS.BAND, 1200),
-    makeQuickHold("menu", "Menu", KEY_IDS.F, 2100)
+  const makeHelperGroup = (title, buttons) => {
+    const grp = document.createElement("div");
+    grp.className = "fp-helper-group";
+    const lbl = document.createElement("span");
+    lbl.className = "fp-helper-group-label";
+    lbl.textContent = title;
+    const row = document.createElement("div");
+    row.className = "fp-helper-buttons";
+    row.append(...buttons);
+    grp.append(lbl, row);
+    return grp;
+  };
+
+  helperRail.append(
+    railTag,
+    makeHelperGroup("Chords", [holdFBtn, holdFastBtn]),
+    makeHelperGroup("Macros", [
+      makeQuickHold("menu", "Menu", KEY_IDS.F, 2100),
+      makeQuickHold("mode", "Mode", KEY_IDS.BAND, 1200),
+    ]),
+    makeHelperGroup("Mic", [pttBtn])
   );
 
-  const keyRowBottom = document.createElement("div");
-  keyRowBottom.className = "key-row";
-  keyRowBottom.append(
-    createKeyButton(scope, { id: "vm", keyId: KEY_IDS.VM, label: "V/M" }),
-    createKeyButton(scope, { id: "ab", keyId: KEY_IDS.AB, label: "A/B" }),
-    createKeyButton(scope, { id: "qmb", keyId: KEY_IDS.QMB, label: "QMB" }),
-    createKeyButton(scope, { id: "ma", keyId: KEY_IDS.MA, label: "M→A" }),
-    createKeyButton(scope, { id: "am", keyId: KEY_IDS.AM, label: "A→M" }),
-    pttBtn
-  );
-
-  centerKeys.append(keyRowTop, keyRowBottom);
-
-  const multiKnob = createRotaryKnobWidget(scope, {
-    which: "multi",
-    label: "MULTI Knob",
-    controlId: "multi",
-    hasPush: true,
-  });
-
-  deckMain.append(vfoKnob, centerKeys, multiKnob);
-  rootEl.appendChild(deckMain);
+  rootEl.appendChild(helperRail);
+  bindSyncPeerHover(rootEl, scope);
 }
 
 function wireLcdHotspots() {
@@ -1501,10 +1718,21 @@ function renderSlotTelemetry(slot) {
   const vddDv = w.wasm_get_vdd_dv(slot);
   const txActive = w.wasm_get_dsp_field(slot, 3) !== 0;
 
-  $(`meta-time-${slot}`).textContent = `${(simMs / 1000).toFixed(2)}s`;
-  $(`meta-vdd-${slot}`).textContent = `${(vddDv / 10).toFixed(1)}V`;
-  $(`led-rx-${slot}`).classList.toggle("rx-on", (leds & 0x80) !== 0 && !txActive);
-  $(`led-tx-${slot}`).classList.toggle("tx-on", (leds & 0x40) !== 0 || txActive);
+  const timeText = `${(simMs / 1000).toFixed(2)}s`;
+  const vddText = `${(vddDv / 10).toFixed(1)}V`;
+  const rxOn = (leds & 0x80) !== 0 && !txActive;
+  const txOn = (leds & 0x40) !== 0 || txActive;
+
+  $(`meta-time-${slot}`).textContent = timeText;
+  $(`meta-vdd-${slot}`).textContent = vddText;
+  $(`led-rx-${slot}`).classList.toggle("rx-on", rxOn);
+  $(`led-tx-${slot}`).classList.toggle("tx-on", txOn);
+
+  const unitLedBar = $(`controls-${slot}`)?.querySelector(".fp-led-bar");
+  if (unitLedBar) {
+    unitLedBar.classList.toggle("rx-on", rxOn);
+    unitLedBar.classList.toggle("tx-on", txOn);
+  }
 
   // Only repaint the DSP debug tiles if the Bench Tools drawer is open
   const benchDrawer = $("bench-tools-drawer");
@@ -1610,11 +1838,9 @@ function updateViewLayout() {
   const u0 = $("unit-0");
   const u1 = $("unit-1");
   const compareOpts = $("compare-options");
-  const sharedDeck = $("shared-deck");
-  const c0 = $("controls-0");
-  const c1 = $("controls-1");
   const nudgeBtn = $("btn-nudge-compare");
   const guidedSub = $("guided-subtitle");
+  const synced = mode === "both" && Boolean($("chk-sync")?.checked);
 
   for (const btn of document.querySelectorAll("#mode-segmented .mode-seg")) {
     const active = btn.dataset.view === mode;
@@ -1633,24 +1859,14 @@ function updateViewLayout() {
         : "One-click animated demos — watch the buttons and knobs move as each mod runs:";
   }
 
-  if (mode === "stock") {
-    u0.classList.remove("hidden");
-    u1.classList.add("hidden");
-    grid.classList.add("single");
-  } else if (mode === "patched") {
-    u0.classList.add("hidden");
-    u1.classList.remove("hidden");
-    grid.classList.add("single");
-  } else {
-    u0.classList.remove("hidden");
-    u1.classList.remove("hidden");
-    grid.classList.remove("single");
-  }
-
-  const shared = usingSharedDeck();
-  sharedDeck.classList.toggle("hidden", !shared);
-  c0.classList.toggle("hidden", shared || mode !== "both");
-  c1.classList.toggle("hidden", shared || mode !== "both");
+  grid.classList.remove("hidden");
+  grid.classList.toggle("single", mode !== "both");
+  grid.classList.toggle("synced", synced);
+  u0.classList.toggle("hidden", mode === "patched");
+  u1.classList.toggle("hidden", mode === "stock");
+  $("sync-badge-0")?.classList.toggle("hidden", !synced);
+  $("sync-badge-1")?.classList.toggle("hidden", !synced);
+  clearSyncPeerHover();
   syncControlButtons();
 }
 
@@ -1682,6 +1898,7 @@ function syncControlButtons() {
   for (const id of ["btn-cw-dot", "btn-cw-dash", "btn-rfsql-down", "btn-rfsql-up"]) {
     if ($(id)) $(id).disabled = !interactive;
   }
+  for (const b of document.querySelectorAll(".fp-rfsql-step")) b.disabled = !interactive;
   for (const b of document.querySelectorAll(".cat-preset")) b.disabled = !interactive;
   const installed = displayedPatchIds();
   if (state.pendingDemo && !demoAvailable(state.pendingDemo, installed)) {
@@ -2936,7 +3153,6 @@ async function init() {
     }
   }
 
-  buildControlsForScope("shared", $("controls-shared"));
   buildControlsForScope(0, $("controls-0"));
   buildControlsForScope(1, $("controls-1"));
   wireLcdHotspots();
@@ -3199,14 +3415,8 @@ async function init() {
   bindPeripheralInspector("chk-atas", "atas");
   bindPeripheralInspector("btn-audio", "audio");
 
-  const stepRfSql = (delta) => {
-    if (!state.running || state.booting) return;
-    for (const s of targetSlots("shared")) {
-      state.wasm.wasm_turn_enc3(s, delta);
-    }
-  };
-  $("btn-rfsql-down").addEventListener("click", () => stepRfSql(-1));
-  $("btn-rfsql-up").addEventListener("click", () => stepRfSql(1));
+  $("btn-rfsql-down").addEventListener("click", () => stepRfSqlForScope("shared", -1));
+  $("btn-rfsql-up").addEventListener("click", () => stepRfSqlForScope("shared", 1));
 
   const bindCwPaddle = (btnId, field) => {
     const btn = $(btnId);

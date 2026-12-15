@@ -7,14 +7,12 @@ import RadioUnit from "./RadioUnit.astro";
     <RadioUnit unit={1} />
   </div>
 
-  <!-- Unified Shared FT-891 Faceplate (Single mode + Synced Compare mode) -->
-  <section id="shared-deck" class="panel shared-deck" aria-label="FT-891 front panel controls">
+  <!-- Shared Chord Status, Stock vs. Patched Control Inspector & Keyboard Reference -->
+  <section id="shared-deck" class="panel shared-deck" aria-label="FT-891 control inspector and shortcuts">
     <div id="chord-banner" class="chord-banner hidden" role="status" aria-live="polite">
       <span id="chord-banner-text"></span>
       <button type="button" id="btn-release-chord" class="btn btn-tiny">Release (Esc)</button>
     </div>
-
-    <div id="controls-shared" class="front-panel"></div>
 
     <!-- Instant Stock vs. Patched Control Inspector -->
     <div id="control-inspector" class="control-inspector" aria-live="polite">
