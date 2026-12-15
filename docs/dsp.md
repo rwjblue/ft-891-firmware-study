@@ -2663,9 +2663,9 @@ For each of the four input floats:
 **The copy reset matters.** At the equal threshold, with step 1/8, an
 incoming gain of one leaves all four main outputs at 0.25. Starting the
 copy with `+0x18` cleared instead gives 1/32, 2/32, 3/32 and 4/32. The
-[model](../tools/dsp_tx_compression_model.py) checks binary32 rounding,
-ordered accesses, call operands and results, guarded state and both
-blocks. For each of two register seeds and each block, seven windows
+[TypeScript checker](../tools/dsp/tx-compression.ts) checks binary32
+rounding, ordered accesses, call operands and results, guarded state and
+both blocks. For each of two register seeds and each block, seven windows
 carry state through silence, an impulse, varied inputs and recovery;
 the three threshold windows start independently. Only the copy gain is
 cleared again at each copy boundary.
@@ -2687,6 +2687,15 @@ a once-rounded host quotient, 11 are one float farther from zero and five
 one float nearer. This does not establish exceptional cases or silicon
 rounding. These entries supply synthetic parameters and active cache-hit
 conditions, not the wrappers, meter, EQ, a continuous chain or hardware.
+
+The [TX report catalog](../data/dsp-reports.toml) requires the same
+66,628-byte `tx-compression` report at the existing positional output.
+The checker compares all 136 records and returns no separate counts.
+The [offline TypeScript tests](../tests/dsp/tx-compression.test.ts) pin the
+bytes and record boundaries of the former Python model's synthetic output.
+Only the [shared Python division helpers](../tools/dsp_tx_compression_model.py)
+remain, for linked APF and the software-division comparison tests. The
+offline tests do not run the stock probe or radio hardware.
 
 ### Executing the shared gain square root
 

@@ -1,9 +1,10 @@
 """Offline controls for the DSP 02-05 software divider and its two helpers."""
 
+import math
 import struct
 import unittest
 
-from tools.dsp_audio_model import STACK, STORE
+from tools.dsp_audio_model import STACK, STORE, f32
 from tools.dsp_meter_model import bits
 from tools.dsp_soft_division_model import (
     INF,
@@ -68,6 +69,16 @@ class DspSoftDivisionTests(unittest.TestCase):
         self.assertEqual(bits(divide(3, 7)), 0x3EDB6DB8)
         self.assertEqual(quotient(ONE, bits(2.4)), 0x3ED55555)
         self.assertEqual(bits(divide(1, 2.4)), 0x3ED55554)
+
+    def test_tx_divide_rounding_sign_and_bounds(self):
+        for x, y in ((1, 0.125), (-7, -0.5), (0.5, 1), (3, -0.5)):
+            self.assertEqual(divide(x, y), x / y)
+        for x, y, delta in ((1, 1.1, 1), (1, 2.4, -1), (0.106, 0.75, 1)):
+            host = bits(f32(x) / f32(y))
+            self.assertEqual(bits(divide(x, y)), host + delta)
+        for x, y in ((1, 0), (1, math.inf), (math.nan, 1), (0, 1)):
+            with self.assertRaisesRegex(ValueError, "division"):
+                divide(x, y)
 
     def test_magnitude_boundaries_and_special_words(self):
         for a, b, expected in (

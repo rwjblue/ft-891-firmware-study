@@ -1,6 +1,7 @@
 # Stock DSP 02-05 TypeScript reports. Each key is both the exact checker name
-# and the output basename, written as a sibling of an existing positional
-# output by C674xProbe.java, in the matching probe group. No new Java args.
+# and the output basename written by C674xProbe.java in the matching probe
+# group. New reports use siblings of existing positional outputs; migrated
+# reports may keep their existing positional paths. No new Java args.
 # Use route = "check" for a new report and register the same name in
 # tools/dsp/registry.ts. Pin the exact byte length and checker counts here;
 # count keys must be in the order returned by the checker.
@@ -76,3 +77,9 @@ route = "check"
 # 60-byte numerator and 40-byte denominator, then four 15431-byte blocks.
 bytes = 61824
 counts = { syntheticBlocks = 0, stockBlocks = 4 }
+
+[tx-compression]
+group = "tx"
+route = "check"
+bytes = 66628
+counts = {}
