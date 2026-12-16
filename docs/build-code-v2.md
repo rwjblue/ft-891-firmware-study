@@ -7,9 +7,9 @@ has the same ten characters regardless of build date. Changes published on
 the same day can have different revisions. Keep actual build dates in the
 [manifest and CAT reply](build-version-spec.md), not the code.
 
-**Rollout:** the Web Flasher still emits v1. Keep v1 readable indefinitely.
-Remove the experimental reader and writer before enabling v2. The examples
-below are conformance vectors, not issued distributions.
+**Rollout:** the Web Flasher still emits v1 and rejects the removed
+experimental format. Keep v1 readable indefinitely. The examples below
+are conformance vectors, not issued distributions.
 
 ## Wire format
 

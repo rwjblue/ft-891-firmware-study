@@ -44,6 +44,27 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   }
 });
 
+// Keep warnings in the test runner: successful test_wasm.mjs output is captured below.
+test("v1 build-code capacity counts retired bits and warns with two slots left", async t => {
+  const { PATCH_CATALOG, RETIRED_BUILD_MODS } = await import(new URL("../site/web/catalog.js", import.meta.url).href);
+  const { V1_MAX_BIT_INDEX } = await import(new URL("../site/web/build_id.js", import.meta.url).href);
+  const lastBit = Math.max(...[...PATCH_CATALOG, ...RETIRED_BUILD_MODS].map(mod => mod.bitIndex));
+  const warning = (bit: number) => {
+    const remaining = V1_MAX_BIT_INDEX - bit;
+    return remaining > 2 ? "" : `${Math.max(remaining, 0)} v1 catalog slots left. ` +
+      `Implement the replacement format before assigning bitIndex ${V1_MAX_BIT_INDEX + 1}; never reuse retired bits. ` +
+      "See docs/build-version-spec.md.";
+  };
+  assert.equal(warning(24), "");
+  assert.match(warning(25), /2 v1 catalog slots left.*bitIndex 28.*never reuse retired bits/);
+  assert.match(warning(27), /0 v1 catalog slots left/);
+  assert.match(warning(28), /0 v1 catalog slots left/);
+  t.diagnostic(`Build codes: next v1 catalog bitIndex ${lastBit + 1} (including retired).`);
+  const message = warning(lastBit);
+  if (message) t.diagnostic(`WARNING: ${message}`);
+  assert.ok(lastBit <= V1_MAX_BIT_INDEX, message);
+});
+
 test("site/web/test_wasm.mjs completes the dual-slot and patcher tests without arguments", () => {
   // test-site already built the source WASM and the Flash page this script reads.
   const result = spawnSync(process.execPath, [join(repo, "site/web/test_wasm.mjs")], {

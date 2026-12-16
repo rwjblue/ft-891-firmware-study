@@ -85,7 +85,7 @@ import {
 } from "./controls_meta.js";
 import {
   BUILD_VERSION_SLOTS,
-  FROZEN_V2_PRESETS,
+  V1_MAX_BIT_INDEX,
   buildArtifactManifest,
   buildFirmwareBundleFiles,
   buildShareUrl,
@@ -104,6 +104,7 @@ import {
 import {
   buildLastFlashedRecord,
   buildSafeFlashUi,
+  flashBuildPreview,
   flashProgress,
   flashResult,
   formatEta,
@@ -1259,8 +1260,8 @@ function testBuildVersionSpecAndDecoder() {
   const seenBits = new Set();
   for (const item of buildMods) {
     assert.ok(
-      Number.isInteger(item.bitIndex) && item.bitIndex >= 0 && item.bitIndex <= 62,
-      `${item.id} must declare integer bitIndex in 0..62 (see docs/build-version-spec.md)`
+      Number.isInteger(item.bitIndex) && item.bitIndex >= 0 && item.bitIndex <= V1_MAX_BIT_INDEX,
+      `${item.id} must declare integer bitIndex in 0..${V1_MAX_BIT_INDEX} (see docs/build-version-spec.md)`
     );
     assert.ok(!seenBits.has(item.bitIndex), `duplicate bitIndex ${item.bitIndex} on ${item.id}`);
     seenBits.add(item.bitIndex);
@@ -1326,44 +1327,15 @@ function testBuildVersionSpecAndDecoder() {
   assert.equal(dec1b.commitSuffix, "F3CA");
   assert.deepEqual(dec1b.modIds, ["voltmeter", "bandupdown", "key-bus", "menu-favorites"]);
 
-  // Golden historical v2 Preset 1 + Delta vector remains permanently decodable
-  const legacyRecPlusWait = [...FROZEN_V2_PRESETS[0].patchIds, "waitdefer"];
-  const v2Legacy = encodeBuildCode({ date: "2026-12-11", modIds: legacyRecPlusWait, forceVersion: 2 });
-  assert.equal(v2Legacy.version, 2);
-  assert.equal(v2Legacy.code, "0CB-GH0000");
-  assert.deepEqual(decodeBuildCode("0CB-GH0000").modIds.length, legacyRecPlusWait.length);
-
   // Earlier Recommended recipes don't silently acquire the picker.
-  assert.equal(decodeBuildCode("0CB-K10000").modIds.includes("mode-select"), false);
   assert.equal(decodeBuildCode("0CF-001ZW7").modIds.includes("mode-select"), false);
-  // Current Recommended (presetCode 8) + Delta vector
-  const recPlusWait = [...DISTRIBUTION_PRESETS[0].patchIds, "waitdefer"];
-  const v2 = encodeBuildCode({ date: "2026-12-11", modIds: recPlusWait, forceVersion: 2 });
-  assert.equal(v2.version, 2);
-  assert.equal(v2.code, "0CB-M10000");
-  const dec2 = decodeBuildCode(v2.code);
-  assert.equal(dec2.version, 2);
-  assert.equal(dec2.presetId, "recommended");
-  assert.equal(dec2.modIds.includes("waitdefer"), true);
-  assert.equal(dec2.modIds.length, recPlusWait.length);
 
-  // Automatic v2 selection for a future catalog mod at bitIndex >= 28 (up to 62 = 63 mods)
-  const extendedCatalog = [
-    ...PATCH_CATALOG,
-    { id: "future-mod-50", bitIndex: 49, addedDate: "2027-03-01", conflicts: [] },
-  ];
-  const v2Auto = encodeBuildCode({
-    date: "2027-03-01",
-    modIds: ["voltmeter", "future-mod-50"],
-    catalog: extendedCatalog,
-  });
-  assert.equal(v2Auto.version, 2);
-  assert.equal(v2Auto.code.length, 10);
-  const decV2Auto = decodeBuildCode(v2Auto.code, { catalog: extendedCatalog });
-  assert.deepEqual(decV2Auto.modIds, ["voltmeter", "future-mod-50"]);
-
-  // v3+ (bit 29 = 1, bit 28 = 1 => first char R..Z) cleanly rejected
-  assert.throws(() => decodeBuildCode("0CB-R00000"), /Newer build-code format \(v3\+\)/);
+  // Reject the entire reserved upper half, with or without hyphen or suffix.
+  for (const digit of "GHJKMNPQRSTVWXYZ") {
+    assert.throws(() => decodeBuildCode(`0CB-${digit}00000`), /Unsupported build-code format/);
+    assert.throws(() => decodeBuildCode(`ocb${digit.toLowerCase()}00000+f3ca`), /Unsupported build-code format/);
+  }
+  assert.throws(() => decodeBuildCode("0R2GG0000F"), /Invalid build code/); // Replacement v2 is not enabled yet.
 
   // CAT VS; reply formatting & parsing (including stock ?; fallback)
   const vsLine = formatVsReply({
@@ -1381,6 +1353,9 @@ function testBuildVersionSpecAndDecoder() {
   assert.deepEqual(parsedVs.modIds, ["voltmeter", "bandupdown"]);
   assert.equal(parsedVs.custom, false);
   assert.deepEqual(parseVsReply("?;"), { supported: false, isStockOrUnpatched: true });
+  for (const list of ["voltmeter", "..."]) {
+    assert.throws(() => parseVsReply(`VS2026-12-11,0000000,0CB-GH0000,${list};`), /Unsupported build-code format/);
+  }
 
   // "What's new for me?" changelog diffing (strictly newer + same-day callout + new mods)
   const mockChangelog = {
@@ -1442,25 +1417,62 @@ function testBuildVersionSpecAndDecoder() {
   assert.throws(() => spliceAsciiSlot(buf, 4, 10, "TOO-LONG-STRING"), /exceeds slot maxLen/);
 }
 
+function testBuildCodeCapacity() {
+  const date = "2026-12-11";
+  const catalog = [0, 27, 28, 32].map(bitIndex => ({
+    id: `mod-${bitIndex}`, shortName: `Feature ${bitIndex}`, bitIndex,
+  }));
+  for (const [custom, code] of [[false, "0CB-400001"], [true, "0CB-C00001"]]) {
+    const encoded = encodeBuildCode({ date, modIds: ["mod-27", "mod-0"], custom, catalog });
+    assert.equal(encoded.version, 1);
+    assert.equal(encoded.code, code);
+    const decoded = decodeBuildCode(code.replace("-", ""), { catalog });
+    assert.deepEqual(decoded.modIds, ["mod-0", "mod-27"]);
+    assert.equal(decoded.custom, custom);
+  }
+  assert.throws(() => encodeBuildCode({ date, modIds: ["unknown"], catalog }), /Unknown catalog mod ID/);
+  assert.throws(() => encodeBuildCode({ date, modIds: ["mod-32"], catalog }), /can’t represent these features: Feature 32/);
+
+  // The flasher must preserve the selection and custom files, not offer a partial build.
+  const modIds = Object.freeze(["mod-27", "mod-28", "mod-32"]);
+  const preview = (modIds, custom = false) => flashBuildPreview({ date, catalog, modIds, custom, patchesMain: true });
+  for (const custom of [false, true]) {
+    const blocked = preview(modIds, custom);
+    assert.match(blocked.error, /short build code.*Feature 28, Feature 32.*Customize what’s included.*turn them off/);
+    assert.equal(blocked.buildInfo, null);
+    assert.equal(blocked.code, "");
+    assert.match(blocked.display, /Can’t prepare firmware/);
+    assert.doesNotMatch(blocked.label + blocked.error, /\bCAT\b|manifest|bitIndex|after flashing|Remove the custom/i);
+  }
+  assert.equal(preview(["mod-27"], true).code, "0CB-C00000");
+  assert.equal(preview([]).code, "V01-10");
+  for (const code of ["0CB-400000", "0CB-400001"]) { // unknown v1 bit 27, alone or with Voltmeter
+    const { queryError, selectedIds, decodedFromUrl } = parseFlashPageQuery("?code=" + code);
+    assert.deepEqual(decodedFromUrl.unknownBits, [27]);
+    const invalid = flashBuildPreview({ date, modIds: [...selectedIds], queryError });
+    assert.match(invalid.error, /unrecognized mod bit/i);
+    assert.equal(invalid.code, "");
+    assert.equal(invalid.buildInfo, null);
+    assert.ok(resolveBackupExports({ buildCodeError: invalid.error }).copyDisabled);
+  }
+}
+
 async function testRetiredSWRPlot() {
   const id = "swr-plot";
   const modIds = ["key-bus", id];
   const date = "2026-12-15";
   const v1 = "0CF-004040";
-  const v2 = `0CF-${encodeCrockford((1 << 29) | (8 << 18) | (18 << 12), 6)}`;
-  for (const code of [v1, v2]) {
-    const decoded = decodeBuildCode(code);
-    assert.deepEqual(decoded.modIds, modIds);
-    assert.deepEqual(decoded.unknownBits, []);
-    assert.deepEqual(recipeLinks({ decoded }), {});
-    const { installedMods, newMods } = computeWhatsNew({ decoded });
-    assert.equal(installedMods[1].shortName, "Manual SWR Plot (retired)");
-    assert.ok(!newMods.some(mod => mod.id === id));
-    const mods = parseModsPageQuery(`?code=${code}&view=pdf&download=1`);
-    assert.match(mods.note, /Manual SWR Plot \(retired\)/);
-    assert.equal(mods.autoDownload, false);
-    assert.equal(mods.selectedIds.size, 0);
-  }
+  const decoded = decodeBuildCode(v1);
+  assert.deepEqual(decoded.modIds, modIds);
+  assert.deepEqual(decoded.unknownBits, []);
+  assert.deepEqual(recipeLinks({ decoded }), {});
+  const { installedMods, newMods } = computeWhatsNew({ decoded });
+  assert.equal(installedMods[1].shortName, "Manual SWR Plot (retired)");
+  assert.ok(!newMods.some(mod => mod.id === id));
+  const mods = parseModsPageQuery(`?code=${v1}&view=pdf&download=1`);
+  assert.match(mods.note, /Manual SWR Plot \(retired\)/);
+  assert.equal(mods.autoDownload, false);
+  assert.equal(mods.selectedIds.size, 0);
   assert.throws(() => encodeBuildCode({ date, modIds }), /is retired/);
   assert.throws(() => encodeBuildCode({ date, catalog: [...PATCH_CATALOG, { id: "future", bitIndex: 17 }] }), /Duplicate catalog bitIndex 17/);
   assert.ok(!PATCH_CATALOG.some(mod => mod.id === id));
@@ -2842,32 +2854,13 @@ async function testFlashUiGateAndHelpers() {
   });
   assert.deepEqual(planAfterPanelStock.requiredBoards, ["main"]);
 
-  // Frozen v2 presets remain immutable even as newer UI presets append codes 6..15
-  assert.deepEqual(
-    FROZEN_V2_PRESETS.map((p) => [p.presetCode, p.id]),
-    [
-      [1, "recommended"],
-      [2, "recommended-modekeys"],
-      [3, "franco-proven"],
-      [4, "rwjblue-suite"],
-      [5, "franco-proven"],
-      [6, "recommended"],
-      [7, "recommended-modekeys"],
-      [8, "recommended"],
-      [9, "recommended-modekeys"],
-    ]
-  );
-  assert.deepEqual(decodeBuildCode("0CC-HG0000").modIds, ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]);
-  assert.deepEqual(decodeBuildCode("0CC-JG0000").modIds, francoProven.patchIds);
-  assert.equal(encodeBuildCode({ date: "2026-12-12", modIds: francoProven.patchIds, forceVersion: 2 }).code, "0CC-JG0000");
+  assert.deepEqual(decodeBuildCode("0CC-00001K").modIds, ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]);
+  assert.deepEqual(decodeBuildCode("0CC-00001H").modIds, francoProven.patchIds);
+  assert.equal(encodeBuildCode({ date: "2026-12-12", modIds: francoProven.patchIds }).code, "0CC-00001H");
   assert.deepEqual(decodeBuildCode("0CC-000QW3").modIds, [
     "voltmeter", "bandupdown", "key-bus", "menu-favorites", "idle-multi",
     "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default",
   ]);
-  for (const preset of DISTRIBUTION_PRESETS) {
-    const snapshot = FROZEN_V2_PRESETS.find((p) => p.presetCode === preset.presetCode);
-    assert.deepEqual(preset.patchIds, snapshot.patchIds);
-  }
 
   // Strict target validation rejects unknown boards and malformed formats
   assert.throws(
@@ -2958,7 +2951,7 @@ async function testPreparedBuildIdentity(syntheticMain, syntheticPanel) {
   assert.deepEqual(relay.targets.main.regions.map(r => [Number(r.offset), r.hex.length / 2]), [[0x26330, 4], [0x48000, 258]]);
   assert.ok(!PATCH_CATALOG.some(p => p.id === relay.id));
   assert.ok(parseFlashPageQuery("?mods=panel-relay").queryError);
-  assert.ok(![...DISTRIBUTION_PRESETS, ...FROZEN_V2_PRESETS].some(p => p.patchIds.includes(relay.id)));
+  assert.ok(!DISTRIBUTION_PRESETS.some(p => p.patchIds.includes(relay.id)));
   const stockDsp = new Uint8Array([1, 2, 3]);
   const stock = { stockMain: syntheticMain, stockPanel, stockDsp };
   const date = "2026-12-12";
@@ -3803,6 +3796,7 @@ testControlsMetaAndKeyboard();
 testSimHelpersMissionsAndSignals();
 testWalkthroughChapters();
 testBuildVersionSpecAndDecoder();
+testBuildCodeCapacity();
 await testRetiredSWRPlot();
 await testDspPatchingAndFramBackup();
 await testFlashUiGateAndHelpers();

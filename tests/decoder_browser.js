@@ -132,7 +132,7 @@
     check($("decode-summary").textContent.includes("Manual SWR Plot (retired)") &&
       !$("decode-actions").querySelector("a"), "historical code decodes without any recipe-transfer links");
     check(recommended().includes("Adds: Manual SWR Plot (retired)") && !recommended().includes("[F]-Shift Layer"), "retired mod comparison");
-    await fresh("?code=0CG-MG0000");
+    await fresh("?code=0CG-00HVWQ");
     check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Adds: Per-Mode Soft Keys") &&
       recommended().includes("Omits: 2-Page Soft Keys"), "recipe compared with current Recommended");
     manual("0CG-80HZW7");

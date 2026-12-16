@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Remove the unused four-toggle build-code experiment, keep v1 bit assignments unchanged, and warn when two or fewer v1 catalog slots remain."

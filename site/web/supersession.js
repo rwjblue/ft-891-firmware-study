@@ -22,4 +22,5 @@ export function appendSupersession(host, mod, selection, openDetails) {
   }
   note.append(mod.shortName + " · ", link, ". " + mod.supersessionReason);
   host.append(note);
+  return link;
 }

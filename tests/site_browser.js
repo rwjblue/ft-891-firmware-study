@@ -449,7 +449,11 @@
     check(hasRecipeHref($("#link-open-sim"), "./simulator.html?mods=voltmeter") &&
       $("#link-open-sim").textContent === "Try without panadapter", "labeled simulator Panadapter omission");
     await open("flash.html?code=0CB-800003");
-    checkFlashNav(`?${new URLSearchParams({ code: $("#build-code-display").dataset.buildCode })}`, "custom build code handoff");
+    const customRecipe = new URLSearchParams({ code: $("#build-code-display").dataset.buildCode });
+    checkFlashNav(`?${customRecipe}`, "custom build code handoff");
+    check(hasRecipeHref($("#link-browse-mods"), `./mods.html?${customRecipe}`) &&
+      hasRecipeHref($('#flash-mod-list a[data-preview-mod-id="voltmeter"]'), `./mods.html?${customRecipe}&mod=voltmeter`),
+      "contextual Features and row Preview retain the custom build code");
     check($("#stack-error-banner").textContent.includes("custom local patch(es)") &&
       hasRecipeHref($("#link-open-sim"), "./simulator.html?mods=voltmeter%2Cbandupdown") &&
       $("#link-open-sim").textContent === "Simulate supported catalog mods only", "custom patch is omitted only by labeled action");
@@ -463,8 +467,8 @@
       ["?code=0CF-00HZW7", recVisibleFlash],
       ["?code=0CF-001ZW7", previousFlash],
       ["?code=0CF-009ZW7", [...previousFlash, "swr-sweep"]],
-      ["?code=0CC-HG0000", ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]],
-      ["?code=0CC-JG0000", named],
+      ["?code=0CC-00001K", ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]],
+      ["?code=0CC-00001H", named],
     ]) {
       await open(`flash.html${query}`);
       const selected = [...frame.contentDocument.querySelectorAll(".flash-mod-checkbox:checked")];

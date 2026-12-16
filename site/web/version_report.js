@@ -69,7 +69,7 @@ export function catReport({ vsReply, ver }) {
 export function parseVersionInput(input) {
   const raw = input.trim();
   if (!raw) throw new Error("Enter a build code, link or VS reply.");
-  if (raw.startsWith("VS") || raw === "?;") return catReport({ vsReply: raw });
+  if ((raw.startsWith("VS") && raw.endsWith(";")) || raw === "?;") return catReport({ vsReply: raw });
   if (/^V\d{2}-\d{2}$/i.test(raw)) return { versions: { main: raw.slice(1) } };
   if (!/^https?:\/\//i.test(raw) && !raw.startsWith("?")) return { decoded: decodeBuildCode(raw) };
 

@@ -1190,7 +1190,7 @@ export function parseFlashPageQuery(search = "") {
       return {
         target,
         mode: "patched",
-        selectedIds: new Set(),
+        selectedIds: new Set(decoded.modIds), // retain known choices for an explicit edit, not for handoff
         missingCustomPatch: false,
         decodedFromUrl: decoded,
         queryError: `Build code ${decoded.canonicalCode} sets unrecognized mod bit(s) [${unknownBits.join(", ")}] from a newer catalog. Do not treat as stock; update the site or choose mods explicitly.`,
@@ -1262,6 +1262,39 @@ function todayIsoLocal() {
   return `${y}-${m}-${day}`;
 }
 
+// An unencodable selection is neither a stock build nor a custom build code.
+export function flashBuildPreview({ modIds, custom, patchesMain, prepared, queryError, date = todayIsoLocal(), catalog }) {
+  if (queryError || (!modIds.length && !custom)) {
+    return {
+      buildInfo: null,
+      display: queryError ? "Invalid selection" : "V01-10 (Stock)",
+      code: queryError ? "" : "V01-10",
+      label: queryError ? "Review the selection below." : "Stock firmware · no build code added",
+      error: queryError || "",
+    };
+  }
+  try {
+    const buildInfo = prepared?.buildInfo ?? encodeBuildCode({ date, modIds, custom, catalog });
+    return {
+      buildInfo,
+      display: `${buildInfo.code} (v${buildInfo.version})`,
+      code: buildInfo.extendedCode || buildInfo.code,
+      label: patchesMain
+        ? "Shown in Menu 18-01 MAIN and CAT VS; after flashing."
+        : "Selection code only (no patched MAIN selected).",
+      error: "",
+    };
+  } catch (err) {
+    return {
+      buildInfo: null,
+      display: "Can’t prepare firmware",
+      code: "",
+      label: "Your selection is unchanged. Review the options below.",
+      error: err.message || String(err),
+    };
+  }
+}
+
 // A prior capture remains in history, not in the new export. On cancellation
 // or failure the operator must explicitly reselect it.
 export function beginBackupCapture(state) {
@@ -1285,7 +1318,7 @@ export function resolveBackupExports(state) {
   return {
     boardsReady, missingReq, hasBackup, hasComplete2Pass, hasAnyBoard, label,
     zipDisabled: state.framBusy || !(hasAnyBoard || hasBackup),
-    copyDisabled: state.framBusy,
+    copyDisabled: state.framBusy || Boolean(state.buildCodeError),
     manifestDisabled: state.framBusy || !boardsReady.includes(state.target),
   };
 }
@@ -1361,7 +1394,7 @@ function initFlashUi() {
     selectionNote: initial.selectionNote || "",
     customPatches: [], // Array<{ name: string, doc: object }>
     missingCustomPatch: Boolean(initial.missingCustomPatch),
-    queryError: String(initial.queryError || ""),
+    queryError: String(initial.queryError || ""), // belongs to the patched selection, even in Stock mode
     writeIntent: null, // in-memory only; never part of verification or a bundle
     target: initial.target, // "main" | "panel" | "dsp"
     manualTargetOverride: Boolean(
@@ -1385,6 +1418,7 @@ function initFlashUi() {
     preparedError: "",
     customUploadError: "",
     buildInfo: null, // result of encodeBuildCode()
+    buildCodeError: "",
     port: null,
     busy: false,
     activeOp: null, // immutable snapshot of an in-flight flash/dry-run
@@ -1623,53 +1657,47 @@ function initFlashUi() {
     $("flash-progress-label").textContent = label;
   }
 
-  function buildContextualModsHref(modId = "") {
-    if (state.queryError) return "";
-    const ids = state.mode === "stock" ? [] : state.selectedIds;
-    const params = new URLSearchParams(catalogSelectionQuery(ids));
-    if (modId) params.set("mod", modId);
-    return `./mods.html?${params.toString()}`;
+  function buildRecipeQuery() {
+    if (state.buildCodeError) return "";
+    if (state.buildInfo?.custom) {
+      return new URLSearchParams({ code: state.buildInfo.extendedCode }).toString();
+    }
+    return catalogSelectionQuery(state.mode === "stock" ? [] : state.selectedIds);
   }
 
-  function updatePreparationHandoffLinks() {
-    const allIds = state.mode === "stock" ? new Set() : state.selectedIds;
-    const simIds = simulatorSelection(allIds);
-    const omitted = simIds.size < allIds.size;
-    const hasCustom = state.mode === "patched" && (state.customPatches.length || state.missingCustomPatch);
+  function buildContextualModsHref(recipe, modId = "") {
+    if (!recipe) return "";
+    const params = new URLSearchParams(recipe);
+    if (modId) params.set("mod", modId);
+    return `./mods.html?${params}`;
+  }
+
+  function updatePreparationHandoffLinks({ activeIds, hasCustom }) {
+    const recipe = buildRecipeQuery();
+    const simIds = recipe ? simulatorSelection(activeIds) : new Set();
+    const omitted = simIds.size < activeIds.length;
     const simEl = $("link-open-sim");
-    if (state.queryError || (!simIds.size && (omitted || hasCustom))) {
-      simEl.removeAttribute("href");
-      simEl.setAttribute("aria-disabled", "true");
-      simEl.classList.add("is-disabled");
-      simEl.textContent = state.queryError ? "Simulator selection unavailable" : hasCustom
-        ? "No simulatable catalog mods" : "Panadapter unavailable in simulator";
-    } else {
-      simEl.href = `./simulator.html?${catalogSelectionQuery(simIds)}`;
-      simEl.removeAttribute("aria-disabled");
-      simEl.classList.remove("is-disabled");
-      simEl.textContent = hasCustom ? "Simulate supported catalog mods only" : omitted
-        ? "Try without panadapter" : "Try in simulator";
-    }
-    // Navigation carries the complete recipe. Only the labeled actions may
-    // hand off a supported subset.
-    const code = state.buildInfo?.extendedCode || state.buildInfo?.code;
-    const isRec = !hasCustom && isRecommendedSelection(allIds);
-    const recipe = state.queryError ? "" : hasCustom
-      ? code ? new URLSearchParams({ code }).toString() : ""
-      : catalogSelectionQuery(allIds);
+    const simHref = recipe && (simIds.size || (!omitted && !hasCustom))
+      ? `./simulator.html?${catalogSelectionQuery(simIds)}` : "";
+    setRecipeHref(simEl, simHref);
+    simEl.classList.toggle("is-disabled", !simHref);
+    simEl.textContent = !recipe ? "Simulator selection unavailable" : hasCustom
+      ? simHref ? "Simulate supported catalog mods only" : "No simulatable catalog mods"
+      : !simHref ? "Panadapter unavailable in simulator" : omitted ? "Try without panadapter" : "Try in simulator";
+
+    // Navigation carries the complete recipe. Only the labeled simulator
+    // action may hand off a supported subset.
+    const isRec = !hasCustom && isRecommendedSelection(activeIds);
     for (const [link, page] of navRecipes) {
       setRecipeHref(link, !recipe ? "" : isRec && page !== "./mods.html" ? page : `${page}?${recipe}`);
     }
     const modsLink = $("link-browse-mods");
-    setRecipeHref(modsLink, buildContextualModsHref());
-    for (const link of $("flash-mod-list").querySelectorAll("a[data-preview-mod-id]")) {
-      setRecipeHref(link, buildContextualModsHref(link.dataset.previewModId));
+    setRecipeHref(modsLink, buildContextualModsHref(recipe));
+    for (const link of $("mods-card").querySelectorAll("a[data-preview-mod-id]")) {
+      setRecipeHref(link, buildContextualModsHref(recipe, link.dataset.previewModId));
     }
-    modsLink.textContent = state.queryError ? "Selection unavailable" : hasCustom
-      ? "Customize catalog features →"
-      : isRecommendedSelection(state.selectedIds) && state.mode !== "stock"
-        ? "Features & Manual →"
-        : "Customize in Features →";
+    modsLink.textContent = !recipe ? "Selection unavailable" : hasCustom
+      ? "Customize catalog features →" : isRec ? "Features & Manual →" : "Customize in Features →";
   }
 
   function renderFirmwarePills() {
@@ -1782,7 +1810,10 @@ function initFlashUi() {
       warning.textContent = " When started, SWR Sweep transmits automatically on 41 frequencies per pass. Repeat continues until stopped. Simulator tested only. Not for on-air or unattended use.";
       summary.appendChild(warning);
     }
-    for (const mod of selected) appendSupersession(summary, mod, state.selectedIds);
+    for (const mod of selected) {
+      const link = appendSupersession(summary, mod, null);
+      if (link) link.dataset.previewModId = mod.supersededBy;
+    }
 
     const visibleChoices = catalogChoices(state.selectedIds).filter(item => !isPlumbingPatch(item));
     const groups = groupFlashModsByEvidence(visibleChoices);
@@ -1916,18 +1947,8 @@ function initFlashUi() {
   function renderCustomPatchList() {
     const list = $("custom-patch-list");
     list.replaceChildren();
-    if (state.queryError) {
-      state.preparedError = state.queryError;
-      renderPreparedArtifact();
-      return;
-    }
-    if (state.customUploadError) {
-      state.preparedError = state.customUploadError;
-      renderPreparedArtifact();
-      return;
-    }
-
-    if (state.mode === "patched" && state.missingCustomPatch && state.customPatches.length === 0) {
+    if (state.mode === "patched" && state.missingCustomPatch && !state.queryError &&
+        !state.customUploadError && state.customPatches.length === 0) {
       const chip = document.createElement("span");
       chip.className = "flash-custom-chip";
       chip.textContent = "Missing custom patch from link — upload .patch.json or dismiss ";
@@ -2036,7 +2057,7 @@ function initFlashUi() {
       $("btn-download-bin").disabled = false;
     } else {
       $("prepared-sha256").textContent = state.preparedError
-        ? "Fix stack error above"
+        ? "Review the selection and preparation message above"
         : `Load stock ${state.target.toUpperCase()} firmware to prepare`;
       $("btn-download-bin").disabled = true;
     }
@@ -2276,10 +2297,8 @@ function initFlashUi() {
             : `Continue to ${result.next.toUpperCase()} →`;
         nextBtn.dataset.nextBoard = result.next;
         nextBtn.classList.remove("hidden");
-      } else if (result.allDone && !state.queryError) {
-        const manualUrl = state.buildInfo?.custom
-          ? `./mods.html?${new URLSearchParams({ code: state.buildInfo.extendedCode, view: "manual" })}`
-          : `${buildContextualModsHref()}#controls-guide`;
+      } else if (result.allDone && !state.buildCodeError) {
+        const manualUrl = `${buildContextualModsHref(buildRecipeQuery())}#controls-guide`;
         $("result-link-manual").href = manualUrl;
         $("result-link-decoder").href = decoderHref({
           code: state.buildInfo?.extendedCode || state.buildInfo?.code,
@@ -2393,34 +2412,31 @@ function initFlashUi() {
         })
       : [];
     const hasCustom = isPatched && (state.customPatches.length > 0 || state.missingCustomPatch);
-    const hasModsOrCustom = activeIds.length > 0 || hasCustom;
-    const patchesMain = activeIds.some(id => modTouchesBoard(PATCH_BY_ID[id], "main")) ||
-      (isPatched && state.customPatches.some(cp => patchTargetsBoard(cp.doc, "main")));
-    $("build-code-label").textContent = !hasModsOrCustom
-      ? state.queryError || "Stock firmware · no build code added"
-      : patchesMain
-        ? "Shown in Menu 18-01 MAIN and CAT VS; after flashing."
-        : "Selection code only (no patched MAIN selected).";
-    try {
-      if (activeIds.length === 0 && !hasCustom) {
-        state.buildInfo = null;
-        $("build-code-display").textContent = state.queryError ? "Invalid selection" : "V01-10 (Stock)";
-        $("build-code-display").dataset.buildCode = state.queryError ? "" : "V01-10";
-      } else {
-        state.buildInfo = state.prepared?.buildInfo ?? encodeBuildCode({
-          date: todayIsoLocal(),
-          modIds: activeIds,
-          custom: hasCustom,
-        });
-        $("build-code-display").textContent = `${state.buildInfo.code} (v${state.buildInfo.version})`;
-        $("build-code-display").dataset.buildCode = state.buildInfo.extendedCode || state.buildInfo.code;
-      }
-    } catch (e) {
-      state.buildInfo = null;
-      $("build-code-display").textContent = `Custom (${e.message})`;
-      $("build-code-display").dataset.buildCode = "";
+    const preview = flashBuildPreview({
+      modIds: activeIds,
+      custom: hasCustom,
+      prepared: state.prepared,
+      queryError: isPatched ? state.queryError || selectionRebuildError(state.selectedIds) : "",
+      patchesMain: activeIds.some(id => modTouchesBoard(PATCH_BY_ID[id], "main")) ||
+        (isPatched && state.customPatches.some(cp => patchTargetsBoard(cp.doc, "main"))),
+    });
+    state.buildInfo = preview.buildInfo;
+    state.buildCodeError = preview.error;
+    $("build-code-display").textContent = preview.display;
+    $("build-code-display").dataset.buildCode = preview.code;
+    $("build-code-label").textContent = preview.label;
+    if (preview.error) {
+      $("flash-selected-count").textContent = "Review selection";
+      $("flash-selected-count").className = "fw-pill";
     }
-    $("link-decode-build").href = decoderHref({ code: state.buildInfo?.extendedCode || state.buildInfo?.code });
+    const decoder = $("link-decode-build");
+    decoder.classList.toggle("hidden", Boolean(preview.error));
+    if (preview.error) {
+      decoder.removeAttribute("href");
+      $("copy-link-status").textContent = "";
+    } else {
+      decoder.href = decoderHref({ code: state.buildInfo?.extendedCode || state.buildInfo?.code });
+    }
     syncBuildReportContext();
     return { activeIds, hasCustom };
   }
@@ -2436,6 +2452,9 @@ function initFlashUi() {
     if (resultBundleBtn) resultBundleBtn.disabled = controls.zipDisabled;
     $("btn-copy-link").disabled = controls.copyDisabled;
     $("btn-download-manifest").disabled = controls.manifestDisabled;
+    for (const id of ["btn-download-manual-pdf", "result-btn-manual-pdf"]) {
+      $(id).disabled = Boolean(state.buildCodeError);
+    }
     if (state.framBusy) {
       hintEl.textContent = "Both reads must match before the backup can be included in the ZIP.";
       return;
@@ -2481,16 +2500,14 @@ function initFlashUi() {
   }
 
   function renderPreparedArtifact() {
-    const errEl = $("stack-error-banner");
-    if (state.preparedError) {
-      errEl.textContent = state.preparedError;
-      errEl.classList.remove("hidden");
-    } else {
-      errEl.classList.add("hidden");
-    }
-
     const selection = syncBuildInfo();
-    updatePreparationHandoffLinks();
+    if (state.buildCodeError) {
+      state.preparedError = [state.buildCodeError, state.customUploadError].filter(Boolean).join(" ");
+    }
+    updatePreparationHandoffLinks(selection);
+    const errEl = $("stack-error-banner");
+    errEl.textContent = state.preparedError;
+    errEl.classList.toggle("hidden", !state.preparedError);
 
     const boardSummaryEl = $("build-board-summary");
     boardSummaryEl.replaceChildren();
@@ -2499,7 +2516,7 @@ function initFlashUi() {
       const pill = document.createElement("span");
       if (!b) {
         pill.className = "fw-pill";
-        pill.textContent = `${k.toUpperCase()}: load stock firmware`;
+        pill.textContent = `${k.toUpperCase()}: ${state.preparedError ? "not prepared" : "load stock firmware"}`;
       } else if (b.modified) {
         pill.className = "fw-pill ok";
         const count = preparedUserPatches(state.prepared, k).length;
@@ -2550,11 +2567,6 @@ function initFlashUi() {
       renderFlashingPlan();
     }
 
-    if (state.queryError) {
-      state.preparedError = state.queryError;
-      renderPreparedArtifact();
-      return;
-    }
     if (state.customUploadError) {
       state.preparedError = state.customUploadError;
       renderPreparedArtifact();
@@ -2569,19 +2581,12 @@ function initFlashUi() {
       return;
     }
 
-    if (!state.stockMain && !state.stockPanel && !state.stockDsp) {
-      renderPreparedArtifact();
-      return;
-    }
-
     try {
-      // Clear stale hashes, confirmations and download controls before fetching.
-      const { activeIds, hasCustom } = renderPreparedArtifact();
+      // Preview and preparation share the same build-code check, even before files are loaded.
+      const { activeIds } = renderPreparedArtifact();
+      if (state.preparedError || (!state.stockMain && !state.stockPanel && !state.stockDsp)) return;
       const buildInfoSnapshot = state.buildInfo;
       const buildDate = buildInfoSnapshot?.date ?? todayIsoLocal();
-      if ((activeIds.length || hasCustom) && !buildInfoSnapshot) {
-        throw new Error("Cannot prepare firmware without a valid build code. Change the selection.");
-      }
       const patchDocs = [];
       const patchMetas = {};
       if (state.mode === "patched") {
@@ -3778,16 +3783,14 @@ function initFlashUi() {
   $("flash-mode-stock").addEventListener("click", () => {
     if (state.activeOp) return;
     state.mode = "stock";
-    state.queryError = "";
     state.customUploadError = "";
     state.manualTargetOverride = false;
     renderAllPreparation();
   });
   $("flash-mode-patched").addEventListener("click", () => {
-    if (state.activeOp || state.queryError) return;
+    if (state.activeOp) return;
     state.mode = "patched";
     state.selectionNote = "";
-    state.queryError = "";
     state.customUploadError = "";
     state.manualTargetOverride = false;
     renderAllPreparation();
@@ -3889,7 +3892,7 @@ function initFlashUi() {
     const { activeIds } = syncBuildInfo();
     const bi = state.prepared?.buildInfo || state.buildInfo;
     const buildDate = state.prepared?.buildDate || todayIsoLocal();
-    const shareUrl = state.queryError ? "" : buildShareUrl(globalThis.location.href, {
+    const shareUrl = state.buildCodeError ? "" : buildShareUrl(globalThis.location.href, {
       code: hasBoards ? bi?.code || "" : "",
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
@@ -3899,13 +3902,13 @@ function initFlashUi() {
       extendedCode: hasBoards ? bi?.extendedCode || "V01-10" : null,
       date: buildDate,
       commits: buildCommitsMetadata(),
-      modIds: activeIds,
+      modIds: state.buildCodeError ? [] : activeIds,
       patchMetas: state.prepared?.patchMetas || {},
       customPatches: hasBoards && state.mode === "patched" ? state.customPatches : [],
       boards: hasBoards ? state.prepared.boards : {},
       latestBackup: includedBackup,
       radioVersions: state.radioVersions,
-      flashingPlan: state.lastPlan,
+      flashingPlan: state.buildCodeError ? null : state.lastPlan,
       preparationError: state.preparedError || "",
       shareUrl,
       flashLogText: collectFlashLogText(),
@@ -3933,15 +3936,15 @@ function initFlashUi() {
   }
 
   function downloadOperatorManualPdf() {
-    if (state.queryError) return;
     const { activeIds } = syncBuildInfo();
+    if (state.buildCodeError) return;
     const bi = state.prepared?.buildInfo || state.buildInfo;
     const buildDate = state.prepared?.buildDate || todayIsoLocal();
     const hasBoards = Boolean(
       state.prepared &&
         ["main", "panel", "dsp"].some((k) => Boolean(state.prepared.boards?.[k]))
     );
-    const shareUrl = state.queryError ? "" : buildShareUrl(globalThis.location.href, {
+    const shareUrl = buildShareUrl(globalThis.location.href, {
       code: hasBoards ? bi?.code || "" : "",
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
@@ -4019,8 +4022,9 @@ function initFlashUi() {
   });
 
   $("btn-copy-link").addEventListener("click", async () => {
-    if (state.framBusy || state.queryError) return;
+    if (state.framBusy) return;
     const { activeIds } = syncBuildInfo();
+    if (state.buildCodeError) return;
     const url = buildShareUrl(globalThis.location.href, {
       code: state.buildInfo?.code || "",
       modIds: activeIds,

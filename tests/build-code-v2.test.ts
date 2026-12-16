@@ -99,27 +99,19 @@ test("all 45 pairs of positions detect swaps of unequal symbols", () => {
   }
 });
 
-test("no single deletion or hyphen substitution falls back to v1", async t => {
+test("no single deletion or hyphen substitution is accepted by the v1 reader", async () => {
   const { decodeBuildCode } = await import(new URL("../site/web/build_id.js", import.meta.url).href);
   assert.equal(decodeBuildCode("0CA000000").version, 1); // Unmarked counterexample.
-  function accepted(input: string) {
-    let decoded;
-    try { decoded = decodeBuildCode(input); } catch { return false; }
-    assert.notEqual(decoded.version, 1, input);
-    return true;
-  }
-  let experimental = 0;
   for (const a of alphabet.slice(16)) {
     for (const b of alphabet.slice(16)) {
       const word = checked("0CA" + a + b + "0000");
       for (let i = 0; i < word.length; i++) {
         const short = word.slice(0, i) + word.slice(i + 1);
         assert.ok(alphabet.slice(16).includes(short[3]));
-        if (accepted(short)) experimental++;
+        assert.throws(() => decodeBuildCode(short), /Unsupported build-code format/, short);
       }
       const hyphenated = word.slice(0, 3) + "-" + word.slice(4);
-      accepted(hyphenated);
+      assert.throws(() => decodeBuildCode(hyphenated), /Unsupported build-code format/, hyphenated);
     }
   }
-  t.diagnostic(`Non-v1 deletions accepted by the current reader: ${experimental} of 2560`);
 });
