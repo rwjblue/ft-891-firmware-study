@@ -49,9 +49,7 @@ from tools.dsp_rx_ssb_model import check_rx_ssb
 from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_transport import ExpectedReport, check_reports
-from tools.dsp_tx_eq_model import check_tx_eq
 from tools.dsp_tx_input_model import check_tx_inputs
-from tools.dsp_tx_processor_model import check_tx_processor
 from tools.dsp_wave_model import check_waves, cosine_table
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -980,10 +978,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             raw = read_catalog_report(work / source, file_size)
             if source == "ramps":
                 check_waves(raw, struct.unpack("<99f", table))
-            elif source == "tx-processor":
-                check_tx_processor(raw, tables)
-            elif source == "tx-eq":
-                check_tx_eq(raw, tables)
             elif source == "tx-input":
                 check_tx_inputs(raw, cosine_table(decoded))
             reports[source] = table + raw

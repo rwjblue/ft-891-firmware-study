@@ -21,7 +21,7 @@ LEGACY_MODELS = {
         meter nb nco notch output rts_cosine rts_rounding
         rts_tangent rx_am rx_contour rx_demod rx_fm_af rx_frame rx_if_cw_data
         rx_if_stages rx_if_width rx_low_cut rx_reset rx_ssb soft_division spi
-        tx_compression tx_eq tx_input tx_processor wave
+        tx_compression tx_input wave
     """.split()
 }
 LEGACY_REPORTS = set(

@@ -749,8 +749,6 @@ class DspReportCatalogTests(unittest.TestCase):
                         "check_replies",
                         *DUAL_CHECKS.values(),
                         "check_waves",
-                        "check_tx_processor",
-                        "check_tx_eq",
                         "check_tx_inputs",
                         "check_tx_fm_subtone_tables",
                         "check_tx_ssb_coefficients",
@@ -782,8 +780,6 @@ class DspReportCatalogTests(unittest.TestCase):
             )
             for source, name in (
                 ("ramps", "check_waves"),
-                ("tx-processor", "check_tx_processor"),
-                ("tx-eq", "check_tx_eq"),
                 ("tx-input", "check_tx_inputs"),
             )
         }
@@ -1569,7 +1565,9 @@ class DspReportCatalogTests(unittest.TestCase):
         self.read_decoded.return_value = synthetic_cinit_image(tables)
         return tables
 
-    def test_cinit_reports_pass_same_raw_bytes_to_python_and_restricted_node(self):
+    def test_cinit_reports_pass_decoded_prefix_and_unchanged_raw_to_restricted_node(
+        self,
+    ):
         rows = [
             row._replace(expected=CINIT_SYNTHETIC_REPORTS[row.expected.source])
             for row in CINIT_CHECK_REPORTS
@@ -1608,10 +1606,19 @@ class DspReportCatalogTests(unittest.TestCase):
                         [(source, CINIT_FILE_SIZES[source]) for source in sources],
                     )
                     if expected:
-                        self.ts.assert_called_once_with(
-                            expected, {s: self.cinit_fixtures[s] for s in sources}
-                        )
+                        framed = {
+                            source: CINIT_TABLES[source][1] + self.cinit_reports[source]
+                            for source in sources
+                        }
+                        self.ts.assert_called_once_with(expected, framed)
                         check_batch.assert_called_once()
+                        self.assertEqual(
+                            check_batch.call_args.args[0].frames,
+                            [
+                                (source.encode(), frame)
+                                for source, frame in framed.items()
+                            ],
+                        )
                     else:
                         self.ts.assert_not_called()
                         check_batch.assert_not_called()
@@ -1619,15 +1626,10 @@ class DspReportCatalogTests(unittest.TestCase):
                         if source in sources:
                             check.assert_called_once()
                             raw, reference = check.call_args.args
-                            address, table = CINIT_TABLES[source]
                             self.assertEqual(raw, self.cinit_reports[source])
                             self.assertEqual(
-                                self.ts.call_args.args[1][source], table + raw
+                                struct.pack("<99f", *reference), CINIT_TABLES[source][1]
                             )
-                            if source in {"ramps", "tx-input"}:
-                                self.assertEqual(struct.pack("<99f", *reference), table)
-                            else:
-                                self.assertEqual(reference[address], table)
                         else:
                             check.assert_not_called()
                         check.reset_mock()
@@ -1636,21 +1638,27 @@ class DspReportCatalogTests(unittest.TestCase):
                     self.ts.reset_mock()
                     check_batch.reset_mock()
 
-    def test_cinit_reports_require_catalog_rows_and_complete_unchanged_files(self):
+    def test_cinit_reports_reject_bad_inventory_size_and_same_size_corruption(self):
         for group, _, report in CINIT_CHECK_REPORTS:
             source = report.source
             self.use_cinit_fixtures(source)
             raw = self.cinit_reports[source]
-            python_check = self.cinit_checks[source]
+            python_check = self.cinit_checks.get(source)
+            synthetic = CINIT_SYNTHETIC_REPORTS[source]
             with self.subTest(source=source):
                 with self.assertRaisesRegex(
                     RuntimeError, "Unexpected DSP report output"
                 ):
                     probe.check(Path(__file__), groups=group)
-                with patch.object(
-                    probe,
-                    "load_report_catalog",
-                    return_value=[probe.CatalogReport(group, "check", report)],
+                with (
+                    patch.object(
+                        probe,
+                        "load_report_catalog",
+                        return_value=[probe.CatalogReport(group, "check", synthetic)],
+                    ),
+                    patch.object(
+                        dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+                    ) as check_batch,
                 ):
                     self.omit = {source}
                     with self.assertRaisesRegex(RuntimeError, "missing report"):
@@ -1658,7 +1666,7 @@ class DspReportCatalogTests(unittest.TestCase):
                     self.omit.clear()
                     for malformed in (
                         raw[:-1],
-                        raw + b"\\0",
+                        raw + b"\0",
                         self.cinit_fixtures[source],
                     ):
                         self.cinit_reports[source] = malformed
@@ -1666,34 +1674,51 @@ class DspReportCatalogTests(unittest.TestCase):
                             RuntimeError, "Unexpected DSP report size"
                         ):
                             probe.check(Path(__file__), groups=group)
-                    python_check.assert_not_called()
+                    self.ts.assert_not_called()
+                    check_batch.assert_not_called()
                     corrupted = raw[:-1] + bytes([raw[-1] ^ 1])
                     self.cinit_reports[source] = corrupted
-                    with self.assertRaisesRegex(ValueError, "mismatch|unexpected"):
-                        probe.check(Path(__file__), groups=group)
-                    python_check.assert_called_once()
-                    self.assertEqual(python_check.call_args.args[0], corrupted)
-        self.ts.assert_not_called()
+                    if python_check is not None:
+                        python_check.assert_not_called()
+                        with self.assertRaisesRegex(ValueError, "mismatch|unexpected"):
+                            probe.check(Path(__file__), groups=group)
+                        python_check.assert_called_once()
+                        self.assertEqual(python_check.call_args.args[0], corrupted)
+                        self.ts.assert_not_called()
+                        check_batch.assert_not_called()
+                    else:
+                        with self.assertRaisesRegex(
+                            RuntimeError, "^DSP report check failed$"
+                        ):
+                            probe.check(Path(__file__), groups=group)
+                        framed = CINIT_TABLES[source][1] + corrupted
+                        self.ts.assert_called_once_with([synthetic], {source: framed})
+                        check_batch.assert_called_once()
+                        self.assertEqual(
+                            check_batch.call_args.args[0].frames,
+                            [(source.encode(), framed)],
+                        )
+                    self.ts.reset_mock()
         self.fingerprints.assert_not_called()
 
     def test_cinit_reports_reject_missing_or_wrong_reference_and_synthetic_for_stock(
         self,
     ):
-        # These bytes are outside the observed reads, so Python's report checks
-        # still pass for an exact-sized wrong table. Restricted Node must fail it.
+        # These bytes are outside the observed reads, so replay alone would
+        # accept the report with the wrong table. Restricted Node must reject it.
         unused_offset = {"ramps": 395, "tx-processor": 0, "tx-eq": 4, "tx-input": 395}
         for row in CINIT_CHECK_REPORTS:
             source = row.expected.source
             tables = self.use_cinit_fixtures(source)
             raw = self.cinit_reports[source]
             address, table = CINIT_TABLES[source]
-            python_check = self.cinit_checks[source]
+            python_check = self.cinit_checks.get(source)
             synthetic_row = row._replace(expected=CINIT_SYNTHETIC_REPORTS[source])
             with self.subTest(source=source):
                 with patch.object(
                     probe, "load_report_catalog", return_value=[synthetic_row]
                 ):
-                    for bad in (None, table[:-1], table + b"\\0"):
+                    for bad in (None, table[:-1], table + b"\0"):
                         reference = tables.copy()
                         if bad is None:
                             del reference[address]
@@ -1706,7 +1731,8 @@ class DspReportCatalogTests(unittest.TestCase):
                             ValueError, f"missing or malformed {source} .cinit table"
                         ):
                             probe.check(Path(__file__), groups=row.group)
-                    python_check.assert_not_called()
+                    if python_check is not None:
+                        python_check.assert_not_called()
                     self.ts.assert_not_called()
                     bad_table = bytearray(table)
                     bad_table[unused_offset[source]] ^= 1
@@ -1716,20 +1742,22 @@ class DspReportCatalogTests(unittest.TestCase):
                         RuntimeError, "^DSP report check failed$"
                     ):
                         probe.check(Path(__file__), groups=row.group)
-                    python_check.assert_called_once()
+                    if python_check is not None:
+                        python_check.assert_called_once()
+                        python_check.reset_mock()
                     self.ts.assert_called_once_with(
                         [synthetic_row.expected],
-                        {source: bad_table + raw},
+                        {source: reference[address] + raw},
                     )
                 self.ts.reset_mock()
-                python_check.reset_mock()
                 self.read_decoded.return_value = synthetic_cinit_image(tables)
                 with (
                     patch.object(probe, "load_report_catalog", return_value=[row]),
                     self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"),
                 ):
                     probe.check(Path(__file__), groups=row.group)
-                python_check.assert_called_once()
+                if python_check is not None:
+                    python_check.assert_called_once()
                 self.ts.assert_called_once_with(
                     [row.expected], {source: self.cinit_fixtures[source]}
                 )
@@ -2633,7 +2661,20 @@ class DspReportCatalogTests(unittest.TestCase):
             shadow_dvs_batch = [b"tx-fm-subtone", *TX_DVS_BATCH]
             for mismatched, failed_batch, failed_names in (
                 (TX_FM_SUBTONE_REPORT, 2, shadow_dvs_batch),
-                (stock_reports["tx-eq"], 2, shadow_dvs_batch),
+                (
+                    synthetic_reports["tx-processor"]._replace(
+                        counts={"syntheticRecords": 185, "stockRecords": 0}
+                    ),
+                    2,
+                    shadow_dvs_batch,
+                ),
+                (
+                    synthetic_reports["tx-eq"]._replace(
+                        counts={"syntheticRecords": 31, "stockRecords": 0}
+                    ),
+                    2,
+                    shadow_dvs_batch,
+                ),
                 (
                     stock_reports["tx-voice"]._replace(counts={"records": 65}),
                     2,

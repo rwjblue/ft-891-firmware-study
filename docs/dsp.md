@@ -3351,8 +3351,8 @@ select 100 but changing between them still refreshes the parameters.
   entry value. These are register observations, not evidence the callee
   consumes them.
 
-The [independent model](../tools/dsp_tx_processor_model.py) checks ordered
-accesses, widths, guarded state, call records and both synthetic blocks.
+The [restricted TypeScript checker](../tools/dsp/tx-processor.ts) checks
+ordered accesses, widths, guarded state, call records and both synthetic blocks.
 Two seeds give 6 initializations, 56 standalone updates and 124 wrapper
 windows (92 compression entries, 32 bypasses). The initializer and updater
 use separate schedules with a checked return. Wrappers stop before issuing
@@ -3360,15 +3360,15 @@ compression or the restore helper; only processor RAM carries between
 entries. This does not run the math helpers, compression, EQ or a continuous
 audio path, or measure sound or RF output.
 
-The [runner](../tools/check_dsp_execution.py) requires both Python and the
-[restricted TypeScript checker](../tools/dsp/tx-processor.ts) in the TX shard.
-It reads the 51,556-byte `tx-processor` file once for Python and prefixes the
-exact 202-byte gain table at `.cinit` destination `0x11832ba8` from the
-[verified DSP 02-05 image](../data/stock-2022-12.toml) to the same bytes for
-TypeScript. The [catalog](../data/dsp-reports.toml) requires 186 stock records
-in the 51,758-byte frame. TypeScript checks the table's pinned SHA-256 and
-reports records checked with the [public synthetic table](../tests/dsp/tx-processor.test.ts)
-separately, so they cannot satisfy the stock counts.
+The TX shard [runner](../tools/check_dsp_execution.py) reads the 51,556-byte
+`tx-processor` file once and prefixes the exact 202-byte gain table at
+`.cinit` destination `0x11832ba8` from the
+[verified DSP 02-05 image](../data/stock-2022-12.toml) before mandatory
+TypeScript dispatch. The [catalog](../data/dsp-reports.toml) requires 186
+stock records in the 51,758-byte frame. TypeScript checks the table's pinned
+SHA-256 and reports records checked with the
+[public synthetic table](../tests/dsp/tx-processor.test.ts) separately, so
+they cannot satisfy the stock counts.
 
 ### Executing four-sample TX compression
 
@@ -3540,20 +3540,20 @@ when all nine commands go to zero: band 2 already had frequency zero, so
 the level and width changes rebuild its coefficients without closing the
 gate. The second block stays untouched.
 
-The [model](../tools/dsp_tx_eq_model.py) checks ordered data accesses
-outside the save frames, guards, intermediate outputs and saved words.
+The [restricted TypeScript checker](../tools/dsp/tx-eq.ts) checks ordered
+data accesses outside the save frames, guards, intermediate outputs and saved words.
 Two seeds cover 8 initializations and 24 block calls: 96 band updates,
 36 coefficient setups and 52 sections. Nested updates, setup and register
 restore use separate stock schedules on shared state with checked returns.
 This is not a continuous audio path or a hardware test.
 
-The TX shard requires both Python and the [restricted TypeScript checker](../tools/dsp/tx-eq.ts).
-The runner reads the 53,758-byte `tx-eq` file once, checks it in Python and
-prefixes the exact 324-byte gain table from the verified image's `.cinit`
-record at `0x118327d0` for TypeScript. The [catalog](../data/dsp-reports.toml)
-requires 32 stock records in the 54,082-byte frame. TypeScript verifies the
-stock table by its pinned SHA-256; the [public synthetic table](../tests/dsp/tx-eq.test.ts)
-can only satisfy synthetic counts.
+The TX shard runner reads the 53,758-byte `tx-eq` file once and prefixes
+the exact 324-byte gain table from the verified image's `.cinit` record
+at `0x118327d0` before mandatory TypeScript dispatch. The
+[catalog](../data/dsp-reports.toml) requires 32 stock records in the
+54,082-byte frame. TypeScript verifies the stock table by its pinned
+SHA-256; the [public synthetic table](../tests/dsp/tx-eq.test.ts) can only
+satisfy synthetic counts.
 
 ### Executing TX passband selection per block
 
