@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Prepare one local batch from merged ft-891-patches updates"
+#USAGE flag "--dry-run" help="Validate and report without changing the working tree"
+#USAGE flag "--rev <sha>" help="Stop at a merged patch commit (full or unambiguous short SHA)"
+set -euo pipefail
+source mise/require-node-tools.sh
+exec node tools/update-web-patches.ts "$@"

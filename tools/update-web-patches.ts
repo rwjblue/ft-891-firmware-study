@@ -1,0 +1,272 @@
+import { spawnSync } from "node:child_process";
+import { lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+import { publishedRevision, webBundleSha256 } from "./build-changelog-index.ts";
+import { serializeDistribution } from "./firmware-distribution.ts";
+import { parseToml } from "./toml.ts";
+
+const studyRepo = "rwjblue/ft-891-firmware-study";
+const patchesRepo = "rwjblue/ft-891-patches";
+const studyRoot = join(import.meta.dirname, "..");
+const mainRef = "refs/heads/main";
+const historyPath = "data/firmware-distributions/";
+const pinPath = "data/patches-web.toml";
+const webPath = "site/web";
+const catalogPath = `${webPath}/catalog.js`;
+const patchesPath = `${webPath}/patches`;
+const bundleMetadata = [pinPath, catalogPath, `${webPath}/patch_evidence.js`, `${webPath}/patcher.js`];
+const localEdits = "Study checkout has local edits other than the exact prepared batch; use a clean checkout";
+const commitSha = /^[0-9a-f]{40}$/;
+
+function run(cwd: string, command: string, args: string[], options: {
+  env?: NodeJS.ProcessEnv; input?: string; status?: number;
+} = {}) {
+  const result = spawnSync(command, args, {
+    cwd, encoding: "utf8", env: options.env, input: options.input, maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.error) throw result.error;
+  if (result.status !== (options.status ?? 0)) {
+    throw new Error(`${command} ${args.join(" ")} failed (${result.signal ?? result.status}):\n` +
+      [result.stderr.trim(), result.stdout.trim()].filter(Boolean).join("\n"));
+  }
+  return result.stdout;
+}
+
+const git = (cwd: string, ...args: string[]) => run(cwd, "git", args);
+const text = (cwd: string, path: string) => readFileSync(join(cwd, path), "utf8");
+const node = (cwd: string, ...args: string[]) => run(cwd, process.execPath, args);
+const paths = (nul: string) => nul.split("\0").filter(Boolean);
+const commit = (cwd: string, ref: string) => git(cwd, "rev-parse", "--verify", `${ref}^{commit}`).trim();
+
+function requireAncestor(cwd: string, ancestor: string, descendant: string, error: string) {
+  const result = spawnSync("git", ["merge-base", "--is-ancestor", ancestor, descendant], { cwd, encoding: "utf8" });
+  if (result.error) throw result.error;
+  if (result.status === 1) throw new Error(error);
+  if (result.status !== 0) throw new Error(`git merge-base failed: ${result.stderr.trim()}`);
+}
+
+function selectRevision(source: string, main: string, revision?: string) {
+  if (revision === undefined) return main;
+  const [resolved, ...others] = git(source, "rev-parse", `--disambiguate=${revision.toLowerCase()}`).trim().split("\n");
+  if (!resolved || others.length || git(source, "cat-file", "-t", resolved).trim() !== "commit") {
+    throw new Error(`--rev ${revision} is not an unambiguous commit SHA on ${patchesRepo} main`);
+  }
+  requireAncestor(source, resolved, main, `--rev ${revision} is not merged on ${patchesRepo} main`);
+  return resolved;
+}
+
+function replacePin(input: string, pattern: RegExp, before: string, after: string, label: string) {
+  const matches = [...input.matchAll(pattern)];
+  if (matches.length !== 1 || matches[0][2] !== before) throw new Error(`${label}: expected pin ${before}`);
+  return input.replace(pattern, (_line, prefix: string, _pin: string, suffix: string) => prefix + after + suffix);
+}
+
+function patchVersions(repository: string) {
+  return new Map(readdirSync(join(repository, patchesPath)).filter(file => file.endsWith(".patch.json")).map(file => {
+    const raw = text(repository, `${patchesPath}/${file}`);
+    return [file.slice(0, -".patch.json".length), { raw, version: JSON.parse(raw).version as string }] as const;
+  }));
+}
+
+function workingChanges(repository: string) {
+  return paths(git(repository, "--no-optional-locks", "status", "--porcelain=v1", "-z",
+    "--no-renames", "--untracked-files=all"));
+}
+
+function sameFile(a: string, b: string) {
+  const first = lstatSync(a, { throwIfNoEntry: false });
+  const second = lstatSync(b, { throwIfNoEntry: false });
+  return first?.isFile() && second?.isFile() && (first.mode & 0o111) === (second.mode & 0o111) &&
+    readFileSync(a).equals(readFileSync(b));
+}
+
+export function checkCompetingPublications(cwd: string, api = (endpoint: string) =>
+  JSON.parse(run(cwd, "gh", ["api", "--hostname", "github.com", "--paginate", "--slurp", endpoint])) as object[][]) {
+  const competitors: string[] = [];
+  try {
+    const pulls = api(`repos/${studyRepo}/pulls?state=open&per_page=100`).flat() as { number: number; html_url: string }[];
+    for (const { number, html_url } of pulls) {
+      const files = api(`repos/${studyRepo}/pulls/${number}/files?per_page=100`).flat() as
+        { filename: string; previous_filename?: string }[];
+      if (files.some(f => f.filename.startsWith(historyPath) || f.previous_filename?.startsWith(historyPath))) {
+        competitors.push(html_url);
+      } else if (files.length >= 3000) {
+        throw new Error(`GitHub's file limit prevents checking ${html_url} completely`);
+      }
+    }
+  } catch (error) {
+    throw new Error(`Could not check open study PRs for distribution changes: ${error instanceof Error ? error.message : error}`);
+  }
+  if (competitors.length) {
+    throw new Error(`Coordinate distribution publication order before allocating a revision: ${competitors.join(", ")}`);
+  }
+}
+
+export async function updateWebPatches({
+  repository = studyRoot, dryRun = false, revision,
+  studyRemote = `https://github.com/${studyRepo}.git`, patchesRemote = `https://github.com/${patchesRepo}.git`,
+  checkOpenPullRequests = checkCompetingPublications,
+}: { repository?: string; dryRun?: boolean; revision?: string; studyRemote?: string; patchesRemote?: string;
+  checkOpenPullRequests?: (cwd: string) => void } = {}) {
+  if (revision !== undefined && !/^[0-9a-f]{4,40}$/i.test(revision)) throw new Error("--rev requires a full or short commit SHA");
+  if (workingChanges(repository).some(entry => {
+    const path = entry.slice(3);
+    return !(entry.startsWith(" M ") || entry.startsWith("?? ")) ||
+      !(bundleMetadata.includes(path) || path.startsWith(`${patchesPath}/`) || path.startsWith(historyPath));
+  })) throw new Error(localEdits);
+  const head = commit(repository, "HEAD");
+  const temp = mkdtempSync(join(tmpdir(), "ft891-web-patch-batch-"));
+  const candidate = join(temp, "study");
+  const source = join(temp, "patches");
+  try {
+    // Validate in disposable checkouts. The real index, refs, ignored output and
+    // working files are untouched until a single, checked patch can be applied.
+    git(temp, "clone", "--quiet", "--shared", "--no-checkout", "--", repository, candidate);
+    git(candidate, "fetch", "--quiet", "--no-tags", studyRemote, `+${mainRef}:refs/remotes/origin/main`);
+    const base = commit(candidate, "origin/main");
+    requireAncestor(candidate, base, head, "Study checkout is behind origin/main; update from main before preparing a batch");
+    git(candidate, "checkout", "--quiet", "--detach", head);
+    symlinkSync(join(repository, "node_modules"), join(candidate, "node_modules"), "dir");
+
+    const web = join(candidate, webPath);
+    const pin = text(candidate, pinPath);
+    const current = publishedRevision(join(candidate, pinPath), web);
+    const { bundle_revision: bundleRevision, bundle_sha256: oldBundleDigest } = parseToml(pin);
+    if (bundleRevision !== current) throw new Error(`${pinPath}: source and notes revisions must agree`);
+    const { revision: published } = parseToml(git(candidate, "show", `${base}:${pinPath}`));
+    if (typeof published !== "string" || !commitSha.test(published)) throw new Error(`${pinPath}: invalid origin/main pin`);
+
+    git(temp, "clone", "--quiet", "--single-branch", "--branch", "main", "--no-tags", "--no-checkout", "--", patchesRemote, source);
+    const selected = selectRevision(source, commit(source, "origin/main"), revision);
+    requireAncestor(source, published, current, "The study patch pin does not descend from the published origin/main pin");
+    requireAncestor(source, current, selected, `Selected patch commit ${selected} does not descend from the current pin ${current}`);
+    git(source, "checkout", "--quiet", "--detach", selected);
+
+    console.log(`Patch source and notes: ${current} -> ${selected}`);
+    const range = `${current}..${selected}`;
+    console.log(git(source, "log", "--no-color", "--format=%h %s", range).trim() || "No merged commits since the current pin.");
+    const sync = (...args: string[]) => run(candidate, "python", ["tools/sync_web_patches.py", ...args], {
+      // Only the exact commit already verified on canonical main may run its mise tasks.
+      env: { ...process.env, MISE_TRUSTED_CONFIG_PATHS: source },
+    });
+    const configured = sync("--list").trim().split("\n");
+    const changedSource = paths(git(source, "diff", "--no-renames", "--name-only", "-z", range, "--", "patches/", "changelog/"));
+    const outsideBundle = new Set(changedSource.flatMap(path => {
+      const id = path.match(/^patches\/([^/]+)\//)?.[1];
+      return id && !configured.includes(id) ? [id] : [];
+    }));
+    if (outsideBundle.size) console.log(`Not in the configured bundle; review integration: ${[...outsideBundle].join(", ")}`);
+    const notes = changedSource.filter(path => path.startsWith("changelog/"));
+    if (notes.length) console.log(`Upstream changelog files changed:\n  ${notes.join("\n  ")}`);
+    console.log("Follow-ups: review operator notes and distributionRevision, guides and simulator behavior, " +
+      "Recommended and historical presets, and the preset action registry if [[actions]] changed.");
+
+    const missing = configured.filter(id => !lstatSync(join(source, "patches", id, "patch.toml"), { throwIfNoEntry: false })?.isFile());
+    if (missing.length) {
+      throw new Error(`Missing configured patch manifests: ${missing.join(", ")}; review bundle integration or choose an earlier merged --rev`);
+    }
+    const before = patchVersions(candidate);
+    for (const args of [[], ["--check"]]) {
+      process.stdout.write(sync("--patches-dir", source, ...args));
+      if (workingChanges(source).length) throw new Error("Patch build modified its source checkout");
+    }
+    const after = patchVersions(candidate);
+    if (after.size !== configured.length || configured.some(id => !after.has(id))) {
+      throw new Error("Web patch inventory does not match the configured sync list; review bundle integration");
+    }
+    const changes = [...after].flatMap(([id, next]) => {
+      const previous = before.get(id);
+      return next.raw === previous?.raw ? [] : [`${id}: ${previous?.version ?? "(new)"} -> ${next.version}`];
+    });
+    console.log(changes.length ? `Changed bundled patches:\n  ${changes.join("\n  ")}` : "No bundled patch JSON changes.");
+
+    const bundleDigest = webBundleSha256(web);
+    const updatedPin = [["bundle_revision", current, selected], ["revision", current, selected],
+      ["bundle_sha256", String(oldBundleDigest), bundleDigest]].reduce((content, [key, oldValue, newValue]) =>
+      replacePin(content, new RegExp(`^(${key} = ")([0-9a-f]+)(")$`, "gm"), oldValue, newValue, pinPath), pin);
+    writeFileSync(join(candidate, pinPath), updatedPin);
+    const catalog = text(candidate, catalogPath);
+    writeFileSync(join(candidate, catalogPath), replacePin(catalog,
+      /^(export const PATCHES_REPO_BASE = "https:\/\/github\.com\/rwjblue\/ft-891-patches\/blob\/)([0-9a-f]{40})(";)$/gm,
+      current, selected, catalogPath));
+    console.log(`Bundle SHA-256: ${bundleDigest}${bundleDigest === oldBundleDigest ? " (unchanged)" : ""}`);
+
+    node(candidate, "tools/build-mod-guides.ts");
+    const distribution: typeof import("./firmware-distribution.ts") = await import(
+      pathToFileURL(join(candidate, "tools/firmware-distribution.ts")).href);
+    const previous = distribution.readDistributionHistory(candidate).at(-1)!;
+    const inputs = await distribution.loadDistributionInputs();
+    const next = await distribution.generateDistribution(previous.revision + 1, inputs, previous);
+    const unintegrated = configured.filter(id => !Object.hasOwn(next.firmware.patches, id));
+    if (unintegrated.length) throw new Error(`Missing catalog, provider or automatic patch integration: ${unintegrated.join(", ")}`);
+    const needsRevision = next.firmwareSha256 !== previous.firmwareSha256;
+    let snapshotPath: string | undefined;
+    if (needsRevision) {
+      if (paths(git(candidate, "diff", "--name-only", "-z", base, head, "--", historyPath)).length) {
+        throw new Error("Study HEAD already changes distribution history; discard or finish the unpublished distribution first");
+      }
+      snapshotPath = `${historyPath}${next.revision}.json`;
+      const pending = join(repository, snapshotPath);
+      const existing = lstatSync(pending, { throwIfNoEntry: false });
+      if (existing) {
+        const expected = serializeDistribution(next, 2);
+        if (!existing.isFile() || readFileSync(pending, "utf8") !== expected) {
+          throw new Error(`Local ${snapshotPath} differs from the generated snapshot; refusing to overwrite it`);
+        }
+        writeFileSync(join(candidate, snapshotPath), expected, { flag: "wx" });
+      } else {
+        checkOpenPullRequests(repository);
+        process.stdout.write(node(candidate, "tools/firmware-distribution.ts", "--write"));
+      }
+    }
+    process.stdout.write(node(candidate, "tools/firmware-distribution.ts", "--check-base", "origin/main"));
+    console.log(`Distribution ${needsRevision ? next.revision : previous.revision} ` +
+      `${needsRevision ? "proposed" : "unchanged"}: ${needsRevision ? next.snapshotSha256 : previous.snapshotSha256}`);
+    process.stdout.write(node(candidate, "tools/build-changelog-index.ts", "--published-patches", source));
+
+    const diffOptions = ["--binary", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/"];
+    const outputs = [...bundleMetadata, ...configured.map(id => `${patchesPath}/${id}.patch.json`)];
+    if (snapshotPath) outputs.push(snapshotPath);
+    let patch = git(candidate, "diff", ...diffOptions, head, "--", ...outputs);
+    const expected = paths(git(candidate, "diff", "--name-only", "-z", head, "--", ...outputs)).map(path => ` M ${path}`);
+    for (const path of paths(git(candidate, "ls-files", "--others", "-z", "--", ...outputs))) {
+      patch += run(candidate, "git", ["diff", ...diffOptions, "--no-index", "--", "/dev/null", path], { status: 1 });
+      expected.push(`?? ${path}`);
+    }
+    const live = git(candidate, "ls-remote", "--exit-code", studyRemote, mainRef).trim().split("\t")[0];
+    if (live !== base) throw new Error("Study origin/main advanced during preparation; update from main and retry");
+    if (commit(repository, "HEAD") !== head) throw new Error("Study HEAD changed during preparation; retry from a stable checkout");
+    const local = workingChanges(repository);
+    if (local.length) {
+      if (local.length !== expected.length || local.some(entry => !expected.includes(entry) ||
+          !sameFile(join(repository, entry.slice(3)), join(candidate, entry.slice(3))))) {
+        throw new Error(localEdits);
+      }
+      console.log("The exact batch is already prepared; no files changed.");
+    } else if (!patch) {
+      console.log("Already up to date; no files changed.");
+    } else {
+      run(repository, "git", ["apply", "--check", "--whitespace=nowarn"], { input: patch });
+      if (!dryRun) run(repository, "git", ["apply", "--whitespace=nowarn"], { input: patch });
+      console.log(`${dryRun ? "Dry run; would change" : "Prepared unstaged changes to"}:\n  ${expected.map(entry => entry.slice(3)).join("\n  ")}`);
+    }
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+if (import.meta.main) {
+  try {
+    const { values } = parseArgs({ options: {
+      "dry-run": { type: "boolean" }, rev: { type: "string" }, help: { type: "boolean", short: "h" },
+    } });
+    if (values.help) console.log("Usage: mise run update-web-patches [--dry-run] [--rev SHA]");
+    else await updateWebPatches({ dryRun: values["dry-run"], revision: values.rev });
+  } catch (error) {
+    console.error(`update-web-patches: ${error instanceof Error ? error.message : error}`);
+    process.exitCode = 1;
+  }
+}

@@ -203,12 +203,16 @@ also shares the SWR meter with SWR Sweep. SWR Sweep has
 one bit for both boards. Its PANEL renderer, meter and TX Bus are shared
 providers. Providers don't get selection bits. See [publishing a mod](publishing-mods.md).
 
-Refresh both pins **with a bundle update**, not for each note:
-
-1. Use a clean sibling checkout at the reviewed, merged patch revision. Confirm its full SHA and the expected operator note. Rebuild the public bundle with `mise run sync-web-patches` only for intended patch updates.
-2. Run `mise run sync-web-patches --check`. It rebuilds and compares every bundled file, including the automatic components. Stop on any difference. The notes checkout alone does not establish this match.
-3. Record that full SHA as both `bundle_revision` and `revision`, and update `PATCHES_REPO_BASE` in `site/web/catalog.js` to match the bundle. From the study root, run `(cd site/web && export LC_ALL=C && shasum -a 256 patches/*.patch.json | shasum -a 256)` and record the digest as `bundle_sha256`. The listing uses published paths relative to the site root so moving source directories does not change the digest.
-4. Run `mise run build-changelog-index --published-patches ../ft-891-patches` and `mise run check`. Check the expected mod ID and text in the generated index, then verify the [served index](https://ft891.n1rwj.com/changelog_index.json) and decoder after Pages deploys.
+Refresh both pins **with a requested bundle batch**, not for each note. Use
+[`mise run update-web-patches`](publishing-mods.md#3-update-this-study) to sync and
+check every configured patch (including automatic components), set both
+`bundle_revision` and `revision` and the matching `PATCHES_REPO_BASE`, then
+validate the decoder index with `build-changelog-index --published-patches`.
+The bundle digest is the SHA-256 of the sorted `shasum` listing from the public
+site root (paths relative to `site/web`, not the source checkout). A matching
+notes checkout alone does not establish a matching bundle. Run `mise run check`,
+review the expected note IDs and text, and verify the [served index](https://ft891.n1rwj.com/changelog_index.json)
+and decoder after Pages deploys.
 
 ## 5. Golden test vectors
 

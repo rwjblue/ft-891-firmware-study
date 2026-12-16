@@ -1,0 +1,3 @@
+section = "Added"
+audience = "developer"
+summary = "Use mise run update-web-patches to review or prepare a batch from merged patch sources. It verifies the web bundle and decoder notes, refreshes their pins together and records at most one firmware distribution without publishing it."
