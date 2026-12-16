@@ -23,12 +23,45 @@ exchange in simulation. No radio connection is needed to try the files.
 
 ## Edit a layout in the browser
 
-Open [Button presets](https://ft891.n1rwj.com/presets.html) to try the CW
-example or start a new draft. Choose a set, select a key or dial, then search
-by number, short label or meaning. **In this preset** lists all assignments;
-select one to edit it. To switch incompatible layouts, choose **Leave alone**
-on the conflicting keys first. Save under another name to keep both layouts.
-Export JSON before clearing browser storage. No USB connection is needed.
+Open [Button presets](https://ft891.n1rwj.com/presets.html) with or without a
+radio. The offline grid starts empty with the Recommended two-page layout.
+Choose **Standard** for one set of A/B/C keys or **By operating mode** for
+automatic switching. Hold F shortcuts are shared across pages and modes.
+Turn MULTI and F + turn MULTI are separate assignments.
+
+Select a cell or a button on the illustrated panel. The illustration previews
+your preset, not the live radio. Search by number, abbreviation or meaning
+(try `cw pwr`, `1603` or `bandwidth`), or browse by category. Use the arrow keys
+and Enter to choose, or Escape to cancel. **Leave alone** omits a shortcut
+from an offline file; it never resets a key. Give the preset a name and
+**Save locally** or **Export JSON**. Save under another name to keep both
+layouts. Export before clearing browser storage.
+
+### Edit the assignments on your radio
+
+1. Choose **Connect over USB**, follow the receive-only precautions and
+   **Connect & read**. Only reported assignments appear. With an existing
+   preset, choose to compare it, start from the radio, or cancel. Comparing
+   fills omitted cells from the radio. An unsupported target blocks the
+   comparison rather than silently dropping assignments.
+2. **Export JSON** before editing if you want a copy of the shortcuts. This
+   is not a full FRAM backup. An unfamiliar value is locked and prevents
+   a complete export; you can still edit other keys.
+3. Edit the grid. A changed cell shows its previous value. Open it again
+   to undo, or use **Revert all**. Saving and exporting include all assigned
+   cells, not just changes. Neither writes to the radio.
+4. Review the differences. The editor rereads the radio, refreshes untouched
+   cells and checks only intended changes. If a target changed unexpectedly,
+   stop and **Read again** before editing from the new baseline. A fresh read
+   replaces your edits; export first to keep them.
+5. Confirm the listed changes only if they match your intent. Each write is
+   checked separately. There’s no automatic rollback or retry. On interruption,
+   reconnect and read the actual assignments before doing anything else.
+
+Screenshots with simulated USB: [Recommended layout](presets/grid.webp),
+[search](presets/picker.webp) and [mobile review](presets/mobile.webp).
+
+### What each control accepts
 
 The stock picker follows these panel choices, not a particular installed build:
 
@@ -56,9 +89,10 @@ alignment. They can’t verify a pair of captures or detect all damage.
 Check only the assignments you recognize. Choose at most **one** A/B/C
 source, even if both page 2 and per-mode keys look usable. Add Favorites
 and either dial independently. **Replace draft with selection** opens an
-unsaved preset. Cancel to keep the current draft. Review **In this preset**,
+unsaved preset. Cancel to keep the current draft. Review the grid,
 then name it and save or export as usual. Only those shortcuts and the
-ordinary preset fields go into JSON, not the backup name or radio settings.
+ordinary preset fields go into an offline file, not the backup name or radio
+settings. When connected, the selected shortcuts overlay the last read.
 
 **Saved does not mean live.** A previous build can leave valid-looking
 records. For MAIN 01-10, the editor interprets these sources:
@@ -85,9 +119,8 @@ records. For MAIN 01-10, the editor interprets these sources:
 
 After **Connect & read**, select an available key and choose **Browse MODS**.
 This [read-only check](configuration-protocol.md#discover-a-destination)
-asks about just that key. Choose **page · MODS** to open the grid or a
-**tool** for a direct shortcut. Disabled entries are unavailable for that
-key or unknown to this editor. No USB choices doesn’t mean the panel grid
+asks about just that key. Choose **MODS** to open the grid or a
+**tool** for a direct shortcut. Only recognized, assignable entries appear. No USB choices doesn’t mean the panel grid
 is empty. In the [web bundle](../data/patches-web.toml), choose Menu Favorites
 1.7, Two-Page Soft Keys 1.3 and at least one grid tool for dynamic choices.
 Only P1 and P2 keys offer them. Profiles appears on the grid but can't be
@@ -96,17 +129,12 @@ use their own choices. Check each connection, not the build code.
 
 Choosing a shortcut edits only the draft. Binding it doesn’t run it.
 **Quick Tune and SWR Sweep can transmit when used later.** You don’t have
-to browse to apply a file. Preview still asks for permission for each
-binding. If the list and the answer disagree, reconnect to start over.
+to browse to compare a file. Review checks permission for each change. If
+the list and the answer disagree, reconnect to start over.
 
-A valid file may contain a known action outside the picker. It stays in
-place, including known page and tool IDs. Don't assume a saved layout can
-be restored: **Preview draft** checks each requested binding on the connected
-radio, including unchanged ones. A build may report only Favorites. **Copy
-last read to draft** includes every listed key, never an unrecognized value
-disguised as an omission. If copying is blocked, note the unfamiliar value
-before deciding whether to replace it. Use **Read again** after a panel edit
-and review a new preview. USB behavior is tested with simulated peers only.
+A file can preserve a known shortcut outside the picker. Don’t assume that
+it can be restored on every build. USB writes have been tested with simulated
+peers only.
 
 ## Validate a file
 

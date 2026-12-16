@@ -17,62 +17,77 @@ const page = {
   </Fragment>
   <main class="flash-main" id="presets">
     <div class="container flash-shell">
-      <header>
-        <div class="preset-row">
-          <h1>Button presets</h1>
-          <span class="preset-tag">Works offline</span>
-        </div>
-        <p class="section-sub">Share shortcuts, not setting values. <a href="#preset-files">Open or save</a> a preset or <a href="#preset-backup">import from a backup</a>, then follow the <a href="#panel-steps">front-panel steps</a> or <a href="#preset-radio">connect over USB</a>.</p>
+      <header class="preset-row spread">
+        <h1>Button presets</h1>
+        <span class="preset-tag" id="connection">Offline</span>
       </header>
       <noscript>Enable JavaScript to edit presets in this browser.</noscript>
+      <section class="panel flash-section" id="preset-radio" aria-label="USB connection">
+        <div class="preset-row spread">
+          <p id="connect-intro">Start with your radio’s shortcuts or design a preset offline below.</p>
+          <button class="btn btn-primary" id="radio-setup" aria-expanded="false" aria-controls="usb-options">Connect over USB…</button>
+          <div class="preset-row" id="usb-controls" hidden>
+            <button class="btn btn-secondary" id="radio-read">Read again</button>
+            <button class="btn btn-ghost" id="radio-disconnect">Disconnect</button>
+          </div>
+        </div>
+        <div id="usb-options" hidden>
+          <p>Requires modified firmware. The editor reads shortcuts, not menu values. USB writes tested with simulated radios only.</p>
+          <p class="small">Use normal idle receive (PGM right), TX Watch and Auto Information off. Close other CAT apps, match Menu 05-06 and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected. If you turned Auto Information off, restore it after disconnecting.</p>
+          <div class="preset-row">
+            <label for="radio-baud">CAT baud rate</label>
+            <select id="radio-baud" class="flash-select" disabled>
+              <option selected>38400</option><option>19200</option><option>9600</option><option>4800</option>
+            </select>
+            <button class="btn btn-secondary" id="radio-connect" disabled>Connect &amp; read</button>
+          </div>
+        </div>
+        <p id="radio-status" role="status" tabindex="-1"></p>
+        <p id="radio-error" role="alert" tabindex="-1"></p>
+        <p id="radio-warning" class="small" hidden>Unrecognized shortcuts are locked. This editor can’t save the complete layout. Nothing will replace those shortcuts.</p>
+      </section>
       <section class="panel flash-section" id="preset-editor" aria-labelledby="layout-title">
-        <div class="preset-row">
-          <h2 id="layout-title">Edit layout</h2>
+        <div class="preset-row spread">
+          <h2 id="layout-title">Button assignments</h2>
+          <div class="preset-row" id="layout-options">
+            <label for="layout-group">Offline layout</label>
+            <select id="layout-group" class="flash-select">
+              <option value="pages">Two pages · Recommended</option>
+              <option value="modes">By operating mode</option>
+              <option value="plain">Standard · One set</option>
+            </select>
+          </div>
+        </div>
+        <div id="preset-panel"></div>
+        <p class="small muted" id="layout-help"></p>
+        <div id="layout-keys" tabindex="-1" aria-label="Edit shortcuts" role="group"></div>
+        <p id="layout-required" hidden>Choose at least one shortcut before saving or exporting.</p>
+        <div id="radio-connected" hidden>
+          <div class="preset-row spread">
+            <strong id="diff-count" role="status"></strong>
+            <button class="btn btn-secondary" id="radio-revert">Revert all</button>
+            <button class="btn btn-primary" id="radio-preview" disabled>Review changes</button>
+          </div>
+          <div id="radio-review" hidden>
+            <h3 id="radio-heading" tabindex="-1">Review changes</h3>
+            <ul id="radio-keys" aria-labelledby="radio-heading"></ul>
+            <p class="small">Only these shortcuts will change. Writes are separate, without automatic rollback. Read-back checks the current assignment, not persistence after power loss. Disconnecting may not stop a write in progress.</p>
+            <button class="btn btn-primary" id="radio-apply" disabled>Write to radio…</button>
+          </div>
+        </div>
+        <div class="preset-row spread" id="preset-files">
+          <h2>My preset</h2>
           <span id="draft-title" class="small"></span>
         </div>
-        <p>Choose a set, then a key or dial. <strong>Leave alone</strong> omits it from the preset, never resets it. <a href="#layout-summary">Review all assignments</a>.</p>
         <div class="preset-row">
-          <label for="layout-group">Edit set</label>
-          <select id="layout-group" class="flash-select" aria-describedby="layout-help"></select>
+          <label for="preset-name">Preset name</label>
+          <input id="preset-name" class="flash-text-input" autocomplete="off" aria-describedby="preset-hint preset-error" />
+          <button class="btn btn-primary" id="preset-save">Save locally</button>
+          <button class="btn btn-secondary" id="preset-export">Export JSON</button>
         </div>
-        <div class="preset-deck">
-          <div class="preset-display mono" aria-hidden="true"><span>FT-891</span><span id="layout-gesture"></span></div>
-          <div id="layout-keys" role="group" aria-label="Shortcut to edit"></div>
-          <p id="layout-readout" aria-live="polite"></p>
-        </div>
-        <p id="layout-help" class="small"></p>
-        <p id="layout-warning" role="status" hidden></p>
-        <div class="preset-row">
-          <label for="layout-filter">Find a stock action</label>
-          <input type="search" id="layout-filter" class="flash-text-input" placeholder="16-03, power, WDH…" autocomplete="off" />
-          <span id="layout-count" class="small muted" role="status"></span>
-        </div>
-        <div class="preset-row">
-          <label id="layout-label" for="layout-action">Assign</label>
-          <select id="layout-action" class="flash-select" aria-describedby="layout-help layout-warning layout-required"></select>
-          <button class="btn btn-ghost" id="layout-omit">Leave alone</button>
-        </div>
-        <p id="layout-required" hidden>Choose at least one shortcut before saving or exporting.</p>
-        <div id="layout-mods" hidden>
-          <button class="btn btn-secondary" id="mods-browse">Browse MODS</button>
-          <p id="mods-status" role="status" tabindex="-1"></p>
-          <div id="mods-actions" role="group" aria-labelledby="mods-status"></div>
-        </div>
-        <details>
-          <summary>Which layouts and actions can I use?</summary>
-          <p>Choose global A/B/C, two pages, or separate keys for each mode group. The file format also allows per-mode keys with a shared page 2. That doesn’t mean a radio supports this combination. Don’t install conflicting page and per-mode mods.</p>
-          <p>Global keys can use stock F-LIST functions. <a href="./mods.html?mod=menu-favorites">Menu Favorites</a>, pages, per-mode keys and custom MULTI dials need the corresponding mods. Favorites and the two dials are independent of your A/B/C layout.</p>
-          <p>After connecting, select an available key and choose <strong>Browse MODS</strong> to check for a page or tool shortcut. Some builds can’t list these over USB. Files can keep known shortcuts even when you can’t pick them here.</p>
-          <p>Binding a tool doesn’t run it. Quick Tune and SWR Sweep can transmit when you use them later.</p>
-        </details>
-        <div id="layout-summary">
-          <h3>In this preset</h3>
-          <p class="small muted">Select an assignment to edit it. Everything else stays untouched.</p>
-          <div id="layout-bindings"></div>
-        </div>
-      </section>
-      <section class="panel flash-section" id="preset-files" aria-labelledby="files-title">
-        <h2 id="files-title">Open or save a preset</h2>
+        <p class="small muted" id="preset-hint">Save or <a href="./schemas/ft-891-preset-v1.json">export JSON</a> for all assigned shortcuts, not just changes. Omitted buttons are left alone. This isn’t a radio backup.</p>
+        <p id="preset-status" role="status"></p>
+        <p id="preset-error" role="alert" tabindex="-1"></p>
         <div class="preset-row">
           <label for="preset-saved">Saved here</label>
           <select id="preset-saved" class="flash-select"></select>
@@ -83,18 +98,37 @@ const page = {
           <button class="btn btn-secondary" id="preset-import">Import JSON…</button>
           <input type="file" id="preset-file" accept=".json,application/json" hidden />
         </div>
-        <div class="preset-row">
-          <label for="preset-name">Preset name</label>
-          <input id="preset-name" class="flash-text-input" autocomplete="off" aria-describedby="preset-hint preset-error" />
-          <button class="btn btn-primary" id="preset-save">Save locally</button>
-          <button class="btn btn-secondary" id="preset-export">Export JSON</button>
-        </div>
-        <p class="small muted" id="preset-hint">1–80 characters. Save under a new name to keep both copies. Export a <a href="./schemas/ft-891-preset-v1.json">v1 JSON</a> file before clearing browser data.</p>
-        <div>
-          <p id="preset-status" role="status"></p>
-          <p id="preset-error" role="alert"></p>
-        </div>
+        <div class="preset-row small"><a href="#preset-backup">Import from a backup</a><a href="#panel-steps">Front-panel instructions</a></div>
       </section>
+      <dialog id="shortcut-picker" aria-labelledby="layout-label">
+        <div class="preset-row spread">
+          <h2 id="layout-label"></h2>
+          <button class="btn btn-ghost" id="picker-close">Cancel</button>
+        </div>
+        <p id="layout-readout"></p>
+        <label for="layout-filter" class="small">Find a shortcut</label>
+        <input type="search" id="layout-filter" class="flash-text-input" placeholder="Try cw pwr, bandwidth, 16-03…" autocomplete="off" autofocus />
+        <div class="preset-row">
+          <select id="picker-category" aria-label="Category" class="flash-select"></select>
+          <span id="layout-count" role="status" class="small"></span>
+          <button class="btn btn-secondary" id="mods-browse" hidden>Browse MODS</button>
+        </div>
+        <p id="mods-status" role="status" class="small"></p>
+        <div id="picker-results" role="group" aria-label="Matching shortcuts"></div>
+        <div class="preset-row spread">
+          <span class="small muted">Edits this preset only.</span>
+          <button class="btn btn-ghost" id="layout-omit">Leave alone</button>
+        </div>
+      </dialog>
+      <dialog id="compare-dialog" aria-labelledby="compare-title">
+        <h2 id="compare-title">Your FT-891 is connected</h2>
+        <p id="compare-info"></p>
+        <div class="preset-row">
+          <button id="compare-keep" class="btn btn-primary">Compare with radio</button>
+          <button id="compare-start" class="btn btn-secondary">Start from radio</button>
+          <button id="compare-cancel" class="btn btn-ghost">Cancel &amp; disconnect</button>
+        </div>
+      </dialog>
       <section class="panel flash-section" id="preset-backup" aria-labelledby="backup-title">
         <h2 id="backup-title">Import shortcuts from a backup</h2>
         <p>Choose your own full, raw 32 KiB FT-891 FRAM backup. Keep it private: it contains settings and factory calibration. This browser reads it locally without uploading, storing or changing it. No radio needed.</p>
@@ -111,40 +145,6 @@ const page = {
           <button class="btn btn-primary" id="backup-use" disabled>Replace draft with selection</button>
         </div>
         <p id="backup-status" role="status"></p>
-      </section>
-      <section class="panel flash-section" id="preset-radio" aria-labelledby="radio-title">
-        <div class="preset-row">
-          <h2 id="radio-title">Connect over USB</h2>
-          <span class="preset-tag">Optional · Simulator tested only</span>
-        </div>
-        <p>Stock firmware can’t connect. A modified radio may report only Favorites, or just some keys. Connecting only reads the shortcuts it offers over FK v1. Nothing here flashes firmware, runs a shortcut or changes a menu value.</p>
-        <p class="small">Use normal idle receive (PGM right), TX Watch and Auto Information off. Close other CAT apps, match Menu 05-06 and choose the <strong>Enhanced USB CAT</strong> port. Don’t transmit or use the panel while connected. If you turned Auto Information off, restore it after disconnecting.</p>
-        <div class="preset-row">
-          <label for="radio-baud">CAT baud rate</label>
-          <select id="radio-baud" class="flash-select" disabled>
-            <option selected>38400</option><option>19200</option><option>9600</option><option>4800</option>
-          </select>
-          <button class="btn btn-secondary" id="radio-connect" disabled>Connect &amp; read</button>
-          <button class="btn btn-ghost" id="radio-disconnect" disabled>Disconnect</button>
-        </div>
-        <p id="radio-status" role="status" tabindex="-1">Disconnected</p>
-        <p id="radio-error" role="alert"></p>
-        <div id="radio-connected" hidden>
-          <div class="preset-row">
-            <button class="btn btn-ghost" id="radio-read">Read again</button>
-            <button class="btn btn-secondary" id="radio-copy">Copy last read to draft</button>
-            <button class="btn btn-secondary" id="radio-preview">Preview draft</button>
-          </div>
-          <p class="small">Copy all listed assignments to save or export them. A saved assignment may not be writable on this build. Preview checks the whole draft against a fresh read. One missing or denied shortcut blocks the entire apply.</p>
-          <h3 id="radio-heading">Last read from radio</h3>
-          <ul id="radio-keys" aria-labelledby="radio-heading"></ul>
-          <p id="radio-warning" class="small" hidden>This editor can’t recreate an unfamiliar shortcut. You can replace it, but can’t save the full set as a preset or undo the replacement here.</p>
-          <div class="preset-row">
-            <a href="#preset-editor">Back to layout</a>
-            <button class="btn btn-primary" id="radio-apply" disabled>Apply changes…</button>
-          </div>
-          <p class="small muted">Writes are separate, not all-or-nothing. Each read-back checks the current shortcut, not persistence after power loss. Disconnect to stop; a write in progress may still take effect.</p>
-        </div>
       </section>
       <section class="panel flash-section" id="panel-steps" aria-labelledby="steps-title">
         <h2 id="steps-title">Set shortcuts on the front panel</h2>

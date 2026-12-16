@@ -184,7 +184,9 @@ export class PresetRadio {
     });
   }
 
-  async preview(preset) {
+  // A baseline is the last reviewed wire snapshot, not a preset. In this
+  // mode configuration contains only the operator's intended assignments.
+  async preview(preset, baseline) {
     this.invalidate();
     const revision = this.revision;
     const { configuration } = readPreset(new TextEncoder().encode(JSON.stringify(preset)));
@@ -194,12 +196,28 @@ export class PresetRadio {
       throw new Error(`Not available on this radio: ${missing.map(key => key.label).join(", ")}. ` +
         "Choose Leave alone for those keys or use a different preset. No writes sent.");
     }
+    const desired = Object.fromEntries(requested.map(({ id, bank, slot }) => [id, wire(configuration[bank][slot])]));
+    const before = baseline === undefined ? undefined : { ...baseline };
     const result = await this.run(async () => {
       await idle(this.cat);
-      const desired = {};
-      for (const destination of requested) {
-        const { bank, slot, id, label } = destination;
-        desired[id] = wire(configuration[bank][slot]);
+      let current;
+      let targets = requested;
+      if (before) {
+        current = await this.snapshot();
+        targets = requested.filter(({ id }) => desired[id] !== current[id]);
+        const conflicts = targets.filter(({ id }) => before[id] !== current[id]);
+        if (conflicts.length) {
+          const details = conflicts.map(({ id, label }) => `${label} (${before[id] ?? "not read"} → ${current[id]})`);
+          return { denial: `Radio conflict: ${details.join(", ")} changed since the last read. Read again and review your edits. No writes sent.` };
+        }
+        const unfamiliar = targets.filter(({ id }) => !bindingFor(id, current[id]));
+        if (unfamiliar.length) {
+          const details = unfamiliar.map(({ id, label }) => `${label} (${current[id]})`);
+          return { denial: `Can’t replace unfamiliar shortcuts: ${details.join(", ")}. Choose Leave alone for those keys. No writes sent.` };
+        }
+      }
+      for (const destination of targets) {
+        const { id, label } = destination;
         const query = `Q,${id},${desired[id]}`;
         const reply = await fk(this.cat, query);
         const allowed = reply === `${query},Y`;
@@ -214,7 +232,7 @@ export class PresetRadio {
         // A matching denial invalidates the preview, not the serial session.
         if (!allowed) return { denial: `${label} can’t accept ${desired[id]}. No writes sent.` };
       }
-      const current = await this.snapshot();
+      current ??= await this.snapshot();
       const changed = Object.keys(desired).filter(id => desired[id] !== current[id]).sort();
       return { current, desired, changed };
     });

@@ -105,6 +105,131 @@ test("shared F+B exchange: connect only reads, preflight, write once, fresh veri
   assert(!locked());
 });
 
+const readFavorites = ["AI;", "TX;", "FK01R,FAV,A;", "FK01R,FAV,B;", "FK01R,FAV,C;"];
+const intentWithMatchingC = { ...sample, configuration: { favorites: {
+  ...sample.configuration.favorites, C: { type: "menu", id: "11-07" },
+} } };
+
+test("connected preview doesn't probe or write a matching assignment, even if the panel changed it", async t => {
+  for (const matches of ["at baseline", "since baseline"]) await t.test(matches, async t => {
+    const { radio, keys, commands, writes } = peer(t);
+    if (matches === "at baseline") keys["FAV,B"] = "MENU:1603";
+    const baseline = await radio.connect(4800);
+    keys["FAV,B"] = "MENU:1603";
+    const start = commands.length;
+    const plan = await radio.preview(sample, baseline);
+    assert.deepEqual(commands.slice(start), readFavorites);
+    assert.deepEqual(plan.current, keys);
+    assert.deepEqual(plan.desired, { "FAV,B": "MENU:1603" });
+    assert.deepEqual(plan.changed, []);
+    await radio.apply(plan);
+    assert.deepEqual(writes(), []);
+  });
+});
+
+test("connected preview refuses a panel conflict on any intended destination before probing", async t => {
+  const { radio, keys, state, commands, writes, locked } = peer(t);
+  const baseline = await radio.connect(4800);
+  const previous = await radio.preview(sample, baseline);
+  keys["FAV,C"] = "MENU:1605";
+  const start = commands.length;
+  // Setting C back to the baseline value is explicit intent, not an omission.
+  await assert.rejects(radio.preview(intentWithMatchingC, baseline), /Radio conflict: F\+C \(MENU:1107 → MENU:1605\).*Read again/);
+  assert.deepEqual(commands.slice(start), readFavorites);
+  assert.equal(radio.plan, null);
+  await assert.rejects(radio.apply(previous), /Preview/);
+  assert.deepEqual(writes(), []);
+  assert(locked() && !radio.disconnected);
+  const reread = await radio.read();
+  assert.deepEqual((await radio.preview(intentWithMatchingC, reread)).changed, ["FAV,B", "FAV,C"]);
+  assert.equal(state.choices, 1);
+  assert.deepEqual(writes(), []);
+});
+
+test("connected preview refuses to overwrite shortcuts it can't represent, even after reading them", async t => {
+  for (const unfamiliar of ["TOOL:NEW", "FUNC:18"]) await t.test(unfamiliar, async t => {
+    const { radio, keys, commands, writes, locked } = peer(t);
+    keys["FAV,C"] = unfamiliar;
+    const baseline = await radio.connect(4800);
+    const start = commands.length;
+    await assert.rejects(radio.preview(intentWithMatchingC, baseline), {
+      message: `Can’t replace unfamiliar shortcuts: F+C (${unfamiliar}). Choose Leave alone for those keys. No writes sent.`,
+    });
+    assert.deepEqual(commands.slice(start), readFavorites);
+    assert.equal(radio.plan, null);
+    assert(locked() && !radio.disconnected);
+    assert.deepEqual(writes(), []);
+  });
+});
+
+test("connected preview probes and writes only a changed intended assignment, not an omitted panel edit", async t => {
+  const { radio, keys, commands, writes } = peer(t);
+  const baseline = await radio.connect(4800);
+  keys["FAV,A"] = "TOOL:NEW";
+  const start = commands.length;
+  const plan = await radio.preview(intentWithMatchingC, baseline);
+  assert.deepEqual(commands.slice(start), [...readFavorites, exchange.probe[0]]);
+  assert.deepEqual(plan.current, keys);
+  assert.deepEqual(plan.desired, { "FAV,B": "MENU:1603", "FAV,C": "MENU:1107" });
+  assert.deepEqual(plan.changed, ["FAV,B"]);
+  assert.deepEqual(writes(), []);
+  const applyStart = commands.length;
+  const result = await radio.apply(plan);
+  assert.deepEqual(commands.slice(applyStart), ["AI;", "TX;", "FK01R,FAV,C;", exchange.before[0], exchange.change[0], exchange.verify[0]]);
+  assert.deepEqual(result.current, { ...baseline, "FAV,A": "TOOL:NEW", "FAV,B": "MENU:1603" });
+});
+
+test("connected preview discards a draft invalidated during preflight without ending the session", async t => {
+  const { radio, state, writes, locked } = peer(t);
+  const baseline = await radio.connect(4800);
+  const previous = await radio.preview(sample, baseline);
+  state.reply = (command, normal) => {
+    if (command === exchange.probe[0]) radio.invalidate();
+    return normal;
+  };
+  await assert.rejects(radio.preview(sample, baseline), /Draft changed/);
+  assert.equal(radio.plan, null);
+  await assert.rejects(radio.apply(previous), /Preview/);
+  assert(locked() && !radio.disconnected);
+  assert.deepEqual(writes(), []);
+});
+
+test("connected apply rechecks requested matches before any write", async t => {
+  const { radio, keys, commands, writes } = peer(t);
+  const baseline = await radio.connect(4800);
+  const plan = await radio.preview(intentWithMatchingC, baseline);
+  keys["FAV,C"] = "FUNC:10";
+  const start = commands.length;
+  await assert.rejects(radio.apply(plan), /F\+C changed since preview.*Untouched: F\+A, F\+B, F\+C/);
+  assert.deepEqual(commands.slice(start), ["AI;", "TX;", "FK01R,FAV,C;"]);
+  assert.deepEqual(writes(), []);
+  await assert.rejects(radio.apply(plan), /Preview/);
+});
+
+test("connected apply reports partial progress and stops on a later panel edit or unconfirmed save", async t => {
+  for (const fault of ["panel edit", "save"]) await t.test(fault, async t => {
+    const { radio, state, keys, commands, writes, locked } = peer(t);
+    const baseline = await radio.connect(4800);
+    const plan = await radio.preview(all, baseline);
+    const writeA = bindings[1][4];
+    const writeB = exchange.change[0];
+    const readB = exchange.before[0];
+    state.reply = (command, normal) => {
+      if (fault === "panel edit" && command === writeA) keys["FAV,B"] = "MENU:1605";
+      return fault === "save" && command === writeB ? "FK01E,SAVE;" : normal;
+    };
+    const start = commands.length;
+    await assert.rejects(radio.apply(plan), fault === "panel edit"
+      ? /F\+B changed since preview.*Verified: F\+A.*Untouched: F\+B, F\+C/
+      : /Verified: F\+A.*Unconfirmed: F\+B.*Untouched: F\+C/);
+    assert.deepEqual(commands.slice(start), ["AI;", "TX;", readB, "FK01R,FAV,C;", "FK01R,FAV,A;", writeA, "FK01R,FAV,A;",
+      readB, ...(fault === "save" ? [writeB] : [])]);
+    assert.deepEqual(writes(), fault === "save" ? [writeA, writeB] : [writeA]);
+    assert(radio.disconnected && !locked());
+    await assert.rejects(radio.apply(plan), /Preview/);
+  });
+});
+
 test("whole draft validation, unknown resources and bits, unknown current binding, dynamic eligibility", async t => {
   const { radio, state, commands, writes, keys } = peer(t);
   state.resources = ["FK01C,00,FUTURE,FFF,01;", "FK01C,01,FAV,802,02;", "FK01C,02,END;"];
