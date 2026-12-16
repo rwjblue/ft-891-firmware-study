@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Implement an offline v2 build-code codec and verify every legal distribution 1 selection with and without custom uploads. The Web Flasher and Version Decoder are unchanged."
