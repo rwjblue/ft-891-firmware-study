@@ -39,7 +39,7 @@ const rootOnly = [
   "dsp/rts-cosine.test.ts", "dsp/rts-cosine-folds.test.ts", "dsp/rts-divu.test.ts",
   "dsp/rts-ldexp-d.test.ts", "dsp/rts-modf-d.test.ts", "dsp/rts-isnan-d.test.ts", "dsp/rts-mulhi.test.ts",
   "dsp/expf.test.ts", "dsp/pow10f.test.ts",
-  "dsp/abort-halt.test.ts",
+  "dsp/abort-halt.test.ts", "dsp/args-main.test.ts",
   "dsp/rx-if-width.test.ts", "dsp/rx-if-stages.test.ts",
   "dsp/rx-if-cw-data.test.ts", "dsp/rx-if-cascade.test.ts", "dsp/rx-if-apply.test.ts", "dsp/rx-if-am-fm-apply.test.ts",
   "dsp/rx-if-dispatch.test.ts",

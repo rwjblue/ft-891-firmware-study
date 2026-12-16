@@ -13,13 +13,19 @@ import java.util.Set;
 import c6000.C6000PipelineCompiler;
 import ghidra.app.script.GhidraScript;
 import ghidra.app.util.PseudoDisassembler;
+import ghidra.pcode.exec.BytesPcodeArithmetic;
 import ghidra.pcode.exec.BytesPcodeExecutorState;
+import ghidra.pcode.exec.PcodeArithmetic.Purpose;
 import ghidra.pcode.exec.PcodeExecutor;
+import ghidra.pcode.exec.PcodeExecutorStatePiece;
 import ghidra.pcode.exec.PcodeExecutorStatePiece.Reason;
+import ghidra.pcode.exec.PcodeFrame;
 import ghidra.pcode.exec.PcodeStateCallbacks;
 import ghidra.pcode.exec.PcodeUseropLibrary;
+import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.listing.Function;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.symbol.SourceType;
 
@@ -74,6 +80,7 @@ public class C674xPacketSmoke extends GhidraScript {
         checkIntspDirectReturn();
         checkFreshSubspDirectReturn();
         checkMpy32u();
+        checkTerminalBnop();
         Files.writeString(Path.of(getScriptArgs()[0]), "PASS\n");
     }
 
@@ -506,6 +513,259 @@ public class C674xPacketSmoke extends GhidraScript {
         int actual = state.inspectInt(currentProgram.getRegister(register).getAddress());
         if (actual != expected) throw new IllegalStateException(name + " wrong " + register + ": got "
             + Integer.toHexString(actual) + ", expected " + Integer.toHexString(expected));
+    }
+
+    private static final int TERMINAL_START = 0x7000;
+    private static final int TERMINAL_END = 40;
+    // C64x+ compact register BNOP.S2 B7,0 and its compact MVK.L2 6,B7 peer.
+    private static final int BNOP_B7 = (7 << 7) | 0x6f;
+    private static final int TERMINAL_PAIR = (BNOP_B7 << 16) | (6 << 13) | (7 << 7) | 0x427;
+    private static final int TERMINAL_HEADER = (14 << 28) | (1 << 21) | 1;
+    private static final int TERMINAL_LDW = B1 | NOT | (9 << 23) | (2 << 18) | (1 << 9) | 0x64;
+    private static final int TERMINAL_BASE_LATE = 0x6240, TERMINAL_WORD = 0x718293a4;
+    private static final int TERMINAL_LANDING_MOVE = copyL(1, 2, 12) | CROSS;
+
+    private C6000PipelineCompiler.TerminalBnopPlan terminalPlan(long entry, long end,
+            long branch, String digest) {
+        return new C6000PipelineCompiler.TerminalBnopPlan("C6000:LE:32:default", entry,
+            end, branch, digest, new C6000PipelineCompiler.TraceEntry(true, Set.of()),
+            "synthetic single-owner direct entry without incoming effects");
+    }
+
+    private C6000PipelineCompiler.TerminalBnopPlan terminalPlan(int end) throws Exception {
+        var cover = new byte[4 + ((end + 31) & ~31)];
+        if (currentProgram.getMemory().getBytes(toAddr(TERMINAL_START - 4), cover) != cover.length) {
+            throw new IllegalStateException("short synthetic terminal cover");
+        }
+        String hash = java.util.HexFormat.of().formatHex(
+            java.security.MessageDigest.getInstance("SHA-256").digest(cover));
+        return terminalPlan(TERMINAL_START, TERMINAL_START + end, TERMINAL_START + 2, hash);
+    }
+
+    private void requireTerminalRefusal(Function owner, C6000PipelineCompiler.TerminalBnopPlan plan,
+            String reason) throws Exception {
+        try {
+            C6000PipelineCompiler.compileTerminalBnopTrace(currentProgram, owner, plan, monitor);
+        } catch (IllegalArgumentException refused) {
+            terminalCheck(refused.getMessage().contains(reason), "wrong refusal, expected " + reason + ": " + refused);
+            return;
+        }
+        throw new IllegalStateException("terminal BNOP did not refuse: " + reason);
+    }
+
+    private void refuseTerminalWords(Function owner, String reason, int... offsetAndWord) throws Exception {
+        var memory = currentProgram.getMemory();
+        var old = new int[offsetAndWord.length / 2];
+        for (int i = 0; i < old.length; i++) {
+            var at = toAddr(TERMINAL_START + offsetAndWord[2 * i]);
+            old[i] = memory.getInt(at);
+            memory.setInt(at, offsetAndWord[2 * i + 1]);
+        }
+        try {
+            requireTerminalRefusal(owner, terminalPlan(TERMINAL_END), reason);
+        } finally {
+            for (int i = 0; i < old.length; i++) memory.setInt(toAddr(TERMINAL_START + offsetAndWord[2*i]), old[i]);
+        }
+    }
+
+    private void checkTerminalBnop() throws Exception {
+        var at = toAddr(TERMINAL_START);
+        var memory = currentProgram.getMemory();
+        var block = memory.createInitializedBlock("terminal_bnop", at.subtract(4), 68, (byte)0, monitor, false);
+        block.setExecute(true);
+        // Delay 1 issues LDW and a scalar writer of its destination. Delay 2 changes both load inputs.
+        // Delay 4's full-width NOP leads over the physical header to a real peer; delay 5 writes B12.
+        int[] words = { TERMINAL_PAIR, TERMINAL_LDW | PARALLEL, copyL(0, 10, 9),
+            copyL(1, 11, 1) | PARALLEL, mvkS1(TERMINAL_BASE_LATE, 2), mvkS2(0x5780, 7),
+            PARALLEL, TERMINAL_HEADER, mvkS1(0x17, 11), TERMINAL_LANDING_MOVE, STW };
+        for (int i = 0; i < words.length; i++) memory.setInt(at.add(4*i), words[i]);
+        var body = new AddressSet(at, at.add(27));
+        body.add(at.add(32), at.add(TERMINAL_END-1));
+        var owner = currentProgram.getFunctionManager().createFunction(
+            "terminal_bnop_fixture", at, body, SourceType.USER_DEFINED);
+        var plan = terminalPlan(TERMINAL_END);
+        var trace = C6000PipelineCompiler.compileTerminalBnopTrace(currentProgram, owner, plan, monitor);
+        executeTerminalBnop(trace, 0x8140, 0x6110, true);
+        executeTerminalBnop(trace, 0x8320, 0x6130, false);
+
+        requireTerminalRefusal(owner, terminalPlan(TERMINAL_START, plan.end(), plan.branchSlot(), "0".repeat(64)),
+            "cover digest mismatch");
+        requireTerminalRefusal(owner, terminalPlan(32), "window cuts an execute packet");
+        requireTerminalRefusal(owner, terminalPlan(36), "end is not after exactly five delay packets");
+        try {
+            terminalPlan(plan.branchSlot(), plan.end(), plan.branchSlot(), plan.fetchBytesSha256());
+            throw new IllegalStateException("terminal BNOP allowed direct entry into its branch slot");
+        } catch (IllegalArgumentException refused) {
+            terminalCheck(refused.getMessage().contains("fetch-aligned bounded owner"), "wrong branch-entry refusal");
+        }
+        var partial = new AddressSet(body);
+        partial.deleteRange(at.add(32), at.add(32));
+        owner.setBody(partial);
+        requireTerminalRefusal(owner, plan, "slot lacks exact fixture ownership");
+        var ownsHeader = new AddressSet(body);
+        ownsHeader.add(at.add(28), at.add(31));
+        owner.setBody(ownsHeader);
+        requireTerminalRefusal(owner, plan, "fixture body is not exactly the issued bytes");
+        owner.setBody(body);
+        var listing = currentProgram.getListing();
+        listing.createData(at.add(33), ghidra.program.model.data.ByteDataType.dataType);
+        requireTerminalRefusal(owner, plan, "requires unlisted instruction bytes");
+        listing.clearCodeUnits(at.add(33), at.add(33), false);
+
+        refuseTerminalWords(owner, "predecessor does not prove an empty packet prefix", -4, PARALLEL);
+        requireTerminalRefusal(owner, terminalPlan(TERMINAL_START, plan.end(), TERMINAL_START + 6,
+            plan.fetchBytesSha256()), "invalid physical slot");
+        requireTerminalRefusal(owner, terminalPlan(TERMINAL_START, plan.end(), TERMINAL_START + 28,
+            plan.fetchBytesSha256()), "invalid physical slot");
+        requireTerminalRefusal(owner, terminalPlan(TERMINAL_START, plan.end(), TERMINAL_START + 4,
+            plan.fetchBytesSha256()), "branch slot must be compact");
+        refuseTerminalWords(owner, "unsupported compact header field c_br", 28, TERMINAL_HEADER | (1 << 15));
+        refuseTerminalWords(owner, "original unconditional compact register BNOP.S2 count zero", 0, TERMINAL_PAIR | (1 << 29));
+        refuseTerminalWords(owner, "unsupported slot shape or second control edge", 20, B1 | BRANCH_B3);
+        refuseTerminalWords(owner, "protected load is unsupported", 28, TERMINAL_HEADER | (1 << 20));
+        refuseTerminalWords(owner, "functional-unit collision", 8, (9 << 23) | (10 << 18) | 0x8f0); // OR.D1 0,A10,A9
+        refuseTerminalWords(owner, "landing leaves pending effects", 4, PARALLEL, 16, TERMINAL_LDW);
+        refuseTerminalWords(owner, "possible X-path/AMR stall", 32, mvkS1(0x17, 2));
+        refuseTerminalWords(owner, "final packet requires one unconditional E1 writer", 36, 0);
+
+        // Ordinary decode requires priming; terminal decode above did not use or write this context.
+        c6000.C6000PacketContext.prime(currentProgram, new AddressSet(block.getStart(), block.getEnd()), monitor);
+        try {
+            new C6000PipelineCompiler(currentProgram, owner, Set.of()).compile(monitor);
+        } catch (IllegalArgumentException refused) {
+            terminalCheck(refused.getMessage().contains("unresolved register branch"), "wrong default rejection: " + refused);
+            return;
+        }
+        throw new IllegalStateException("default compiler accepted unresolved terminal BNOP");
+    }
+
+    private static void terminalCheck(boolean condition, String diagnostic) {
+        if (!condition) throw new IllegalStateException("terminal BNOP: " + diagnostic);
+    }
+
+    private record TerminalEvent(int advance, String kind, Address address, int size, int value) {}
+
+    private void executeTerminalBnop(C6000PipelineCompiler.TerminalBnopTrace trace, int target,
+            int oldAddress, boolean enabled) {
+        var language = currentProgram.getLanguage();
+        var pcAddress = language.getProgramCounter().getAddress();
+        var b7 = currentProgram.getRegister("B7").getAddress();
+        var ram = language.getDefaultSpace();
+        var issues = new ArrayList<List<C6000PipelineCompiler.TerminalSlot>>();
+        var events = new ArrayList<TerminalEvent>();
+        var slots = List.of(List.of(0, 2), List.of(4, 8), List.of(12, 16), List.of(20), List.of(24, 32), List.of(36));
+        var expectedIssues = slots.stream().map(packet -> packet.stream().map(off ->
+            new C6000PipelineCompiler.TerminalSlot(TERMINAL_START + off, off < 4 ? 2 : 4)).toList()).toList();
+        var arithmetic = BytesPcodeArithmetic.LITTLE_ENDIAN;
+        var proof = trace.branch();
+        var transfer = trace.code().get(proof.transferIndex());
+        var capture = trace.code().get(proof.target().index());
+        var predicate = trace.loadPredicate().orElseThrow();
+        terminalCheck(proof.slot() == TERMINAL_START + 2 && proof.register().equals("B7")
+            && capture.getOpcode() == PcodeOp.COPY && transfer.getOpcode() == PcodeOp.BRANCHIND
+            && transfer.getSeqnum().getTarget().equals(toAddr(proof.slot())) && transfer.getSeqnum().getTime() == 1
+            && transfer.getOutput() == null
+            && transfer.getInput(0).getSize() == 4 && capture.getOutput().getSize() == 4
+            && capture.getOutput().getAddress().equals(proof.target().value().getAddress())
+            && transfer.getInput(0).getAddress().equals(capture.getOutput().getAddress())
+            && predicate.slot() == TERMINAL_START + 4, "compiled source/capture/consumer identity");
+        var callbacks = new PcodeStateCallbacks() {
+            boolean running;
+
+            @Override
+            public <A,T> void dataWritten(PcodeExecutorStatePiece<A,T> piece, Address where, int size, T value) {
+                if (!running || where.isUniqueAddress()) return;
+                if (issues.isEmpty() && size == 4 && Set.of("C6000_PIPE_ILC", "C6000_PIPE_RILC").stream()
+                    .anyMatch(r -> currentProgram.getRegister(r).getAddress().equals(where))) return;
+                terminalCheck(where.isRegisterAddress(), "unexpected non-register state write");
+                events.add(new TerminalEvent(issues.size(), "write", where, size,
+                    (int)arithmetic.toLong((byte[])value, Purpose.INSPECT)));
+            }
+        };
+        var state = new BytesPcodeExecutorState(language, callbacks);
+        var protectedRegisters = Map.of("B3", 0x9180, "B14", 0xb000, "B15", 0xc000, "ILC", 0, "RILC", 0);
+        protectedRegisters.forEach((r, value) -> state.setInt(currentProgram.getRegister(r).getAddress(), value));
+        var seeded = Map.of("B7", target, "A2", oldAddress, "B1", enabled ? 0 : 1, "B11", enabled ? 1 : 0,
+            "A9", 0x77777777, "A10", 0x3456, "B12", TERMINAL_BASE_LATE);
+        seeded.forEach((r, value) -> state.setInt(currentProgram.getRegister(r).getAddress(), value));
+        state.setInt(pcAddress, 0xa000);
+        state.setInt(ram.getAddress(oldAddress), TERMINAL_WORD);
+        state.setInt(ram.getAddress(TERMINAL_BASE_LATE), 0x5edec0de);
+        var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ) {
+            @Override
+            protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] offset, int size) {
+                terminalCheck(enabled && issues.size() == 4 && size == 4 && space.equals(ram)
+                    && arithmetic.toLong(offset, Purpose.LOAD) == oldAddress, "wrong-phase or unseeded RAM read");
+            }
+
+            @Override
+            protected void afterLoad(PcodeOp op, AddressSpace space, byte[] offset, int size, byte[] value) {
+                events.add(new TerminalEvent(issues.size(), "load", space.getAddress(arithmetic.toLong(offset, Purpose.LOAD)),
+                    size, (int)arithmetic.toLong(value, Purpose.INSPECT)));
+            }
+
+            @Override
+            protected void beforeStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+                throw new IllegalStateException("terminal BNOP executed a store");
+            }
+
+            @Override
+            protected void branchToOffset(PcodeOp op, byte[] offset, PcodeFrame frame) {
+                int value = (int)arithmetic.toLong(offset, Purpose.BRANCH);
+                terminalCheck(op == transfer && issues.size() == 6 && value == target, "wrong consumed terminal operand");
+                events.add(new TerminalEvent(issues.size(), "consumed", ram.getAddress(value), 4, value));
+                super.branchToOffset(op, offset, frame);
+            }
+
+            @Override
+            protected void branchToAddress(PcodeOp op, Address where) {
+                terminalCheck(op == transfer && where.equals(ram.getAddress(target)), "wrong external branch provenance or address");
+                events.add(new TerminalEvent(issues.size(), "redirect", where, 4, state.inspectInt(pcAddress)));
+            }
+        };
+        callbacks.running = true;
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(trace.code(), library.getSymbols(cpu.getLanguage()));
+        int captures = 0, predicates = 0;
+        for (int step = 0; !frame.isFinished() && step < trace.code().size(); step++) {
+            int index = frame.index();
+            cpu.step(frame, library);
+            for (var issue : trace.issues()) if (index == issue.index()) issues.add(issue.slots());
+            if (index == proof.target().index()) {
+                terminalCheck(issues.size() == 1 && state.inspectInt(b7) == target
+                    && state.inspectInt(proof.target().value().getAddress()) == target && events.isEmpty(),
+                    "did not sample target before the same-packet B7 commit");
+                captures++;
+            }
+            if (index == predicate.index()) {
+                terminalCheck(issues.size() == 2 && state.inspectByte(predicate.value().getAddress()) == (enabled ? 1 : 0),
+                    "wrong actual E1 load predicate");
+                predicates++;
+            }
+            if (index == proof.transferIndex()) break;
+        }
+        terminalCheck(issues.equals(expectedIssues) && captures == 1 && predicates == 1, "wrong reached issue/sample sequence: " + issues);
+        terminalCheck(frame.isBranch() && frame.getBranched() == proof.transferIndex() && state.inspectInt(pcAddress) == target,
+            "not a real terminal PC update");
+        var expected = new ArrayList<>(List.of(terminalWrite(1, "B7", 6), terminalWrite(2, "A9", 0x3456),
+            terminalWrite(3, "B1", enabled ? 1 : 0), terminalWrite(3, "A2", TERMINAL_BASE_LATE)));
+        if (enabled) expected.add(new TerminalEvent(4, "load", ram.getAddress(oldAddress), 4, TERMINAL_WORD));
+        expected.addAll(List.of(terminalWrite(4, "B7", 0x5780), terminalWrite(5, "A11", 0x17)));
+        if (enabled) expected.add(terminalWrite(6, "A9", TERMINAL_WORD));
+        expected.addAll(List.of(terminalWrite(6, "B12", TERMINAL_BASE_LATE),
+            new TerminalEvent(6, "consumed", ram.getAddress(target), 4, target),
+            new TerminalEvent(6, "write", pcAddress, 4, target), new TerminalEvent(6, "redirect", ram.getAddress(target), 4, target)));
+        terminalCheck(events.equals(expected), "wrong actual writes/load/redirect: " + events);
+        terminalCheck(trace.outgoingE1Writes().equals(Set.of("B12")), "wrong outgoing E1 hazards");
+        protectedRegisters.forEach((r, value) -> terminalCheck(
+            state.inspectInt(currentProgram.getRegister(r).getAddress()) == value, "changed " + r));
+        terminalCheck(state.inspectInt(b7) == 0x5780
+            && state.inspectInt(currentProgram.getRegister("A9").getAddress()) == (enabled ? TERMINAL_WORD : 0x3456),
+            "wrong final source or data-register state");
+    }
+
+    private TerminalEvent terminalWrite(int advance, String reg, int value) {
+        return new TerminalEvent(advance, "write", currentProgram.getRegister(reg).getAddress(), 4, value);
     }
 
     private void checkFpReturnPath(C6000PipelineCompiler.Result schedule, int start, boolean taken,

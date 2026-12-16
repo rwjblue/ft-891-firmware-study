@@ -27,7 +27,7 @@ address	size	kind	name	evidence	source	note
 0x11816e00		code	c6xabi_fixfi	cpu	tools/check_dsp_execution.py	Stock float-to-integer helper in RX meter update. The probe checks its input and the resulting packed level across fractional values and both edges of the byte range.
 0x11816f80		code	c6xabi_modff	cpu	tools/check_dsp_execution.py	Splits finite binary32 A4. Stores the integral float through B4 and returns the fraction in A4. Tested magnitudes below one store +0 and return the input bits, including -0.
 0x11816fe0		code	c6xabi_divf	cpu	tools/check_dsp_execution.py	TI C6000 single-precision division (12 indexed callers). Finite A4/B4 trials and linked threshold/level divisions in TX compression.
-0x11817100		code	dsp_args_main	stock-binary	docs/dsp.md	TI C6000 C runtime _args_main trampoline invoking dsp_main(0, 0) at 0x11815000.
+0x11817100		code	dsp_args_main	cpu	tools/dsp/args-main.ts	Two drained no-argv direct entries write A4 and B4 to zero and redirect to 0x11815000 after the final delay packet. The guarded load is suppressed and neither successor issues.
 0x11817240		code	dsp_pinmux_mcasp_init	cpu	tools/check_dsp_execution.py	Selects McASP0 functions in PINMUX0 and PINMUX2. Tested after the GPIO setup.
 0x11817280		code	dsp_pinmux_spi1_init	cpu	tools/check_dsp_execution.py	Selects SPI1_SOMI, SPI1_CLK and SPI1_SCS[0] via PINMUX5; checked through dsp_spi1_init.
 0x11817360		code	c6xabi_pop_rts	cpu	tools/check_dsp_execution.py	Restores B2-B3, A10-A15, B10-B14 and B15. Returns via the saved B3 in AM and isolated guarded frames.

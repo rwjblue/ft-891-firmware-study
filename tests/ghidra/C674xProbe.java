@@ -1,12 +1,16 @@
 // Isolated DSP 02-05 routines. Run via tools.check_dsp_execution.
 // @category FT891Study
 import java.io.ByteArrayOutputStream;
+import java.math.BigInteger;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -14,13 +18,17 @@ import java.util.Set;
 
 import c6000.C6000PacketContext;
 import c6000.C6000PipelineCompiler;
+import ghidra.app.plugin.processors.sleigh.SleighLanguage;
 import ghidra.app.script.GhidraScript;
+import ghidra.app.util.PseudoInstruction;
+import ghidra.pcode.exec.BytesPcodeArithmetic;
 import ghidra.pcode.exec.BytesPcodeExecutorState;
 import ghidra.pcode.exec.BytesPcodeExecutorStatePiece;
 import ghidra.pcode.exec.PcodeArithmetic.Purpose;
 import ghidra.pcode.exec.PcodeExecutor;
 import ghidra.pcode.exec.PcodeExecutorStatePiece;
 import ghidra.pcode.exec.PcodeExecutorStatePiece.Reason;
+import ghidra.pcode.exec.PcodeFrame;
 import ghidra.pcode.exec.PcodeStateCallbacks;
 import ghidra.pcode.exec.PcodeUseropLibrary;
 import ghidra.program.model.address.Address;
@@ -28,7 +36,10 @@ import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.lang.Language;
+import ghidra.program.model.lang.ProcessorContextImpl;
 import ghidra.program.model.lang.Register;
+import ghidra.program.model.lang.RegisterValue;
+import ghidra.program.model.mem.ByteMemBufferImpl;
 import ghidra.program.model.pcode.PcodeOp;
 import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.SourceType;
@@ -68,6 +79,11 @@ public class C674xProbe extends GhidraScript {
             throw new IllegalStateException("Expected verified DSP 02-05 L2 import");
         }
         var groups = parseGroups(args);
+        if (groups.contains("core")) {
+            // Use the unlisted import before any other probe primes packet context.
+            Files.write(Path.of(args[1]).resolveSibling("args-main"), argsMain(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
+        }
         var init = compileInitializer(ENTRY, 0x1180f0fc);
         var rings = compileInitializer(RING_INIT, 0x1180f2e0);
         var restore = compileRoutine(RESTORE, RESTORE + 20, false);
@@ -12496,6 +12512,577 @@ public class C674xProbe extends GhidraScript {
 
     private static void writeAbortHaltWords(ByteArrayOutputStream out, int... words) {
         for (int word : words) for (int i = 0; i < 4; i++) out.write(word >>> (8 * i));
+    }
+
+    private static final int ARGS_MAIN_ENTRY = 0x11817100, ARGS_MAIN_END = ARGS_MAIN_ENTRY + 0x34;
+    private static final int ARGS_MAIN_BRANCH = ARGS_MAIN_ENTRY + 0x16, ARGS_MAIN_LOAD = ARGS_MAIN_ENTRY + 0x18;
+    private static final String ARGS_MAIN_COVER = "77e6c11625779dab48b7d642378fd70dd673230fb12f3afe800115eb60bc7651";
+    private static final int[][] ARGS_MAIN_PACKETS = {{0}, {4, 8}, {0xc, 0x10}, {0x12, 0x14, 0x16},
+        {0x18, 0x20}, {0x24}, {0x28}, {0x2c}, {0x30}};
+
+    private static void requireArgsMain(boolean ok, String reason) {
+        if (!ok) throw new IllegalStateException("args-main: " + reason);
+    }
+
+    private byte[] argsMain() throws Exception {
+        var entry = toAddr(ARGS_MAIN_ENTRY);
+        var base = toAddr(0x11800000);
+        var memory = currentProgram.getMemory();
+        var blocks = memory.getBlocks();
+        var language = (SleighLanguage)currentProgram.getLanguage();
+        requireArgsMain(!language.isBigEndian() && blocks.length == 1 && blocks[0].isInitialized() &&
+            blocks[0].getStart().equals(base) && blocks[0].getSize() == 262144 &&
+            "158d8fa0f207fd201089e72b8bdfca383b5acc7690d8af38e1007b2b23ec68ba".equals(
+                currentProgram.getExecutableSHA256()), "expected the DSP 02-05 flat import");
+        var sha = MessageDigest.getInstance("SHA-256");
+        try (var sla = language.getLanguageDescription().getLanguageFile().getSlaFile().getInputStream()) {
+            requireArgsMain(HexFormat.of().formatHex(sha.digest(sla.readAllBytes())).equals(
+                "f71aee11a9938610ca23dcd89ad69755a53a4e258e2095f1d38daf673dc5459f"), "unexpected LE SLA");
+        }
+        var cover = new byte[0x44];
+        requireArgsMain(memory.getBytes(entry.subtract(4), cover) == cover.length &&
+            HexFormat.of().formatHex(sha.digest(cover)).equals(ARGS_MAIN_COVER), "fetch cover mismatch");
+        var words = ByteBuffer.wrap(cover).order(ByteOrder.LITTLE_ENDIAN);
+        int prior = words.getInt(0), header = words.getInt(0x20);
+        requireArgsMain(prior >>> 28 != 14 && (prior & 1) == 0 && header >>> 28 == 14 &&
+            (header >>> 14 & 0x3fff) == (0x30 << 7) && words.getInt(0x40) >>> 28 != 14,
+            "unexpected predecessor or fetch layout");
+        var functions = currentProgram.getFunctionManager();
+        var symbols = currentProgram.getSymbolTable();
+        var listing = currentProgram.getListing();
+        requireArgsMain(symbols.getPrimarySymbol(entry) == null, "fixture entry already has a symbol");
+        for (var at = entry; at.getOffset() < ARGS_MAIN_END; at = at.add(1)) {
+            requireArgsMain(functions.getFunctionContaining(at) == null && listing.getInstructionContaining(at) == null &&
+                listing.getDefinedDataContaining(at) == null, "fixture overlaps an existing owner or listing");
+        }
+        var body = new AddressSet(entry, entry.add(0x1b));
+        body.addRange(entry.add(0x20), toAddr(ARGS_MAIN_END - 1));
+        var rawLoad = argsMainRawLoad(cover, language);
+        var plan = new C6000PipelineCompiler.TerminalBnopPlan(currentProgram.getLanguageID().toString(),
+            ARGS_MAIN_ENTRY, ARGS_MAIN_END, ARGS_MAIN_BRANCH, ARGS_MAIN_COVER,
+            new C6000PipelineCompiler.TraceEntry(true, Set.of()), "DSP 02-05 isolated drained args-main");
+        String name = "probe_args_main";
+        var owner = functions.createFunction(name, entry, body, SourceType.USER_DEFINED);
+        requireArgsMain(owner != null, "cannot create exact fixture owner");
+        C6000PipelineCompiler.TerminalBnopTrace trace;
+        try {
+            requireArgsMain(owner.getBody().hasSameAddresses(body), "fixture body was widened");
+            // Unlike compileRoutine, this API decodes in a private context and requires no listing.
+            trace = C6000PipelineCompiler.compileTerminalBnopTrace(currentProgram, owner, plan, monitor);
+            requireArgsMain(trace.plan().equals(plan) && owner.getBody().hasSameAddresses(body), "changed source scope");
+        } finally {
+            requireArgsMain(functions.removeFunction(entry), "cannot remove fixture owner");
+            // Ghidra restores a label on removal of a USER_DEFINED function.
+            var label = symbols.getPrimarySymbol(entry);
+            requireArgsMain(label != null && label.getName().equals(name) && label.getSource() == SourceType.USER_DEFINED &&
+                label.delete(), "cannot remove fixture label");
+        }
+        var registers = new ArrayList<Register>();
+        for (String bank : List.of("A", "B")) {
+            for (int i = 0; i < 32; i++) registers.add(currentProgram.getRegister(bank + i));
+        }
+        for (String control : ABORT_HALT_CONTROL) registers.add(currentProgram.getRegister(control));
+        requireArgsMain(language.getProgramCounter().equals(currentProgram.getRegister("PC")), "expected separate model PC");
+        registers.add(language.getProgramCounter());
+        requireArgsMain(registers.size() == 95, "unexpected snapshot inventory");
+        for (int i = 0; i < registers.size(); i++) {
+            var reg = registers.get(i);
+            requireArgsMain(reg != null && reg.getMinimumByteSize() == 4 && reg.getAddress().isRegisterAddress() &&
+                registers.subList(0, i).stream().noneMatch(r -> argsMainOverlap(argsMainWord(r), argsMainWord(reg))),
+                "snapshot register alias or width");
+        }
+        var proof = new ArgsMainFrame(trace, rawLoad);
+        int[] seeds = {0x1c2d3e4f, 0xb0c1d2e3};
+        var out = new ByteArrayOutputStream();
+        writeAbortHaltWords(out, 1, 0, seeds.length);
+        for (int i = 0; i < seeds.length; i++) new ArgsMainTrial(proof, registers).observe(i, seeds[i], out);
+        requireArgsMain(out.size() == 2332, "unexpected report size");
+        return out.toByteArray();
+    }
+
+    private PcodeOp[] argsMainRawLoad(byte[] cover, SleighLanguage language) throws Exception {
+        // Decode only the isolated full-width load, not the header, successor or destination.
+        int offset = ARGS_MAIN_LOAD - ARGS_MAIN_ENTRY + 4;
+        int word = ByteBuffer.wrap(cover).order(ByteOrder.LITTLE_ENDIAN).getInt(offset);
+        requireArgsMain((word & 0x1ff) == 0x65 && (word >>> 9 & 15) <= 1 && (word >>> 13 & 31) == 0 &&
+            (word >>> 18 & 31) == 3 && (word >>> 23 & 31) == 4 && word >>> 28 == 3,
+            "expected unprotected !B0 .D1/T1 word load from A3 with zero immediate and no update");
+        var context = new ProcessorContextImpl(language);
+        for (String field : List.of("c_is16", "c_isheader", "c_rs", "c_dsz", "c_prot", "c_br", "c_sat",
+                "c_pfollow", "c_flow_delay", "c_schedule_entry", "c_hdrpkt", "c_branch_terminal")) {
+            context.setRegisterValue(new RegisterValue(currentProgram.getRegister(field),
+                Set.of("c_hdrpkt", "c_branch_terminal").contains(field) ? BigInteger.ONE : BigInteger.ZERO));
+        }
+        var at = toAddr(ARGS_MAIN_LOAD);
+        var bytes = new ByteMemBufferImpl(at, Arrays.copyOfRange(cover, offset, offset + 4), false);
+        var proto = language.parse(bytes, context, false);
+        requireArgsMain(proto.getLength() == 4 && proto.getDelaySlotByteCount() == 0 &&
+            !proto.hasNext2Dependency() && !proto.isInDelaySlot(), "load isolation failed");
+        return new PseudoInstruction(currentProgram.getAddressFactory(), at, proto, bytes, context).getPcode(false);
+    }
+
+    private static Varnode argsMainWord(Register reg) {
+        return new Varnode(reg.getAddress(), 4);
+    }
+
+    private Varnode argsMainWord(String name) {
+        return argsMainWord(currentProgram.getRegister(name));
+    }
+
+    private static boolean argsMainSame(Varnode a, Varnode b) {
+        return a != null && b != null && a.getAddress().equals(b.getAddress()) && a.getSize() == b.getSize();
+    }
+
+    private static boolean argsMainOverlap(Varnode a, Varnode b) {
+        return a != null && b != null && a.getSpace() == b.getSpace() &&
+            a.getOffset() < b.getOffset() + b.getSize() && b.getOffset() < a.getOffset() + a.getSize();
+    }
+
+    private static boolean argsMainConstant(Varnode value, long n) {
+        return value.isConstant() && value.getOffset() == n;
+    }
+
+    private static int argsMainDefinition(List<PcodeOp> code, int before, Varnode value) {
+        requireArgsMain(value.isUnique(), "expected a local value");
+        for (int i = before - 1; i >= 0; i--) {
+            var out = code.get(i).getOutput();
+            if (!argsMainOverlap(out, value)) continue;
+            requireArgsMain(argsMainSame(out, value), "overlapping local definition");
+            return i;
+        }
+        throw new IllegalStateException("args-main: missing local definition");
+    }
+
+    private static Varnode argsMainCopy(PcodeOp op) {
+        requireArgsMain(op.getOpcode() == PcodeOp.COPY && op.getNumInputs() == 1 &&
+            op.getOutput().getSize() == op.getInput(0).getSize(), "expected exact COPY");
+        return op.getInput(0);
+    }
+
+    private record ArgsMainSample(int kind, int slot, Varnode value) {}
+
+    // Check the fixed emission before allowing either seed to reach it. Issue and sample
+    // metadata are locators, not wire observations until the corresponding ops are stepped.
+    private final class ArgsMainFrame {
+        final List<PcodeOp> code;
+        final List<C6000PipelineCompiler.TerminalIssue> issues;
+        final int transfer;
+        final Map<Integer, ArgsMainSample> samples;
+        final List<List<Integer>> writes = new ArrayList<>();
+
+        ArgsMainFrame(C6000PipelineCompiler.TerminalBnopTrace trace, PcodeOp[] rawLoad) {
+            code = trace.code();
+            issues = trace.issues();
+            var branch = trace.branch();
+            var target = branch.target();
+            transfer = branch.transferIndex();
+            requireArgsMain(transfer == code.size() - 1 && issues.size() == ARGS_MAIN_PACKETS.length &&
+                trace.outgoingE1Writes().equals(Set.of("B4")), "frame does not end at the fifth delay with E1 {B4}");
+            for (int i = 0; i < issues.size(); i++) {
+                int[] packet = ARGS_MAIN_PACKETS[i];
+                var expected = Arrays.stream(packet).mapToObj(off -> new C6000PipelineCompiler.TerminalSlot(
+                    ARGS_MAIN_ENTRY + off, off >= 0x10 && off <= 0x16 ? 2 : 4)).toList();
+                requireArgsMain(issues.get(i).slots().equals(expected) && start(i) >= 2 && start(i) < end(i) &&
+                    end(i) <= transfer && abortHaltMarker(code.get(start(i)), 0), "unexpected physical issue ledger");
+                writes.add(new ArrayList<>());
+            }
+            for (int i = 0; i < 2; i++) {
+                String reg = i == 0 ? "ILC" : "RILC";
+                requireArgsMain(argsMainSame(code.get(i).getOutput(), argsMainWord("C6000_PIPE_" + reg)) &&
+                    argsMainSame(argsMainCopy(code.get(i)), argsMainWord(reg)), "unexpected drained prologue");
+            }
+            requireArgsMain(start(0) == 3 && code.get(2).getOutput().isUnique() &&
+                argsMainSame(argsMainCopy(code.get(2)), argsMainWord("C6000_PIPE_ILC")), "unexpected pre-issue activity");
+            int e3Load = -1, targetUses = 0;
+            var ramSpace = currentProgram.getAddressFactory().getDefaultAddressSpace();
+            for (int i = 2, advance = -1; i <= transfer; i++) {
+                if (advance + 1 < issues.size() && i == start(advance + 1)) advance++;
+                var op = code.get(i);
+                int opcode = op.getOpcode();
+                var output = op.getOutput();
+                for (var in : op.getInputs()) {
+                    requireArgsMain(in.isRegister() || in.isUnique() || in.isConstant(), "direct data or other state input");
+                    if (argsMainOverlap(in, target.value())) targetUses++;
+                }
+                requireArgsMain(i == target.index() || !argsMainOverlap(output, target.value()), "target redefinition");
+                if (output != null && !output.isUnique()) {
+                    requireArgsMain(advance >= 0 && output.isRegister() && output.getSize() == 4,
+                        "unexpected addressed output");
+                    writes.get(advance).add(i);
+                }
+                if (opcode == PcodeOp.BRANCH || opcode == PcodeOp.CBRANCH) {
+                    requireArgsMain(advance >= 0 && edge(i) <= end(advance), "edge crosses the next issue");
+                } else if (opcode == PcodeOp.LOAD) {
+                    requireArgsMain(e3Load < 0 && advance == 6 && op.getNumInputs() == 2 && output.getSize() == 4 &&
+                        argsMainConstant(op.getInput(0), ramSpace.getSpaceID()), "expected just one potential E3 word load");
+                    e3Load = i;
+                } else if (i != transfer) {
+                    requireArgsMain(!Set.of(PcodeOp.BRANCHIND, PcodeOp.RETURN, PcodeOp.CALL, PcodeOp.CALLIND,
+                        PcodeOp.CALLOTHER, PcodeOp.STORE, PcodeOp.UNIMPLEMENTED).contains(opcode), "unexpected effect or flow");
+                }
+            }
+            var potential = List.of(List.of("A5"), List.of("A5", "B5"), List.of("B5", "B4"), List.of("B0", "A3"),
+                List.of("A4"), List.of("A3"), List.of("A3"), List.<String>of(), List.of("A4", "B4"));
+            for (int i = 0; i < issues.size(); i++) {
+                requireArgsMain(writes.get(i).size() == potential.get(i).size(), "wrong potential write count");
+                for (int j = 0; j < writes.get(i).size(); j++) {
+                    requireArgsMain(argsMainSame(code.get(writes.get(i).get(j)).getOutput(), argsMainWord(potential.get(i).get(j))),
+                        "wrong potential write destination");
+                }
+            }
+            var jump = code.get(transfer);
+            requireArgsMain(branch.slot() == ARGS_MAIN_BRANCH && target.slot() == branch.slot() &&
+                branch.register().equals("B5") && jump.getOpcode() == PcodeOp.BRANCHIND && jump.getOutput() == null &&
+                jump.getNumInputs() == 1 && jump.getSeqnum().getTime() == 1 &&
+                jump.getSeqnum().getTarget().equals(toAddr(branch.slot())) && targetUses == 1 &&
+                target.index() > start(3) && target.index() < writes.get(3).getFirst() &&
+                argsMainSame(code.get(target.index()).getOutput(), target.value()) && argsMainSame(jump.getInput(0), target.value()) &&
+                target.value().isUnique() && target.value().getSize() == 4, "lost original packet-old B5 transfer");
+            var oldImage = argsMainCopy(code.get(target.index()));
+            int b5 = argsMainDefinition(code, target.index(), oldImage);
+            requireArgsMain(b5 > start(3) && argsMainSame(argsMainCopy(code.get(b5)), argsMainWord("B5")),
+                "target COPY did not read the packet-old B5 image");
+
+            var loadPredicate = trace.loadPredicate().orElseThrow();
+            requireArgsMain(e3Load >= 0 && loadPredicate.slot() == ARGS_MAIN_LOAD && loadPredicate.index() > start(4) &&
+                loadPredicate.index() < writes.get(4).getFirst() && argsMainSame(code.get(loadPredicate.index()).getOutput(),
+                    loadPredicate.value()), "missing E1 load predicate");
+            checkNotB0(loadPredicate.index(), argsMainWord("B0"));
+            int base = checkLoad(rawLoad, e3Load, loadPredicate);
+            int vectorWrite = writes.get(6).getFirst();
+            int vectorGuard = onlySkip(start(6), vectorWrite);
+            var vectorEnable = enableAt(vectorGuard, vectorWrite + 1);
+            int vector = argsMainDefinition(code, vectorGuard, vectorEnable);
+            requireArgsMain(vector > start(6) && vector < e3Load, "expected distinct arithmetic E1 predicate");
+            checkNotB0(vector, argsMainWord("B0"));
+            int b4Write = writes.getLast().getLast();
+            int b4Guard = onlySkip(writes.getLast().getFirst() + 1, b4Write);
+            int b4Enable = argsMainDefinition(code, b4Guard, enableAt(b4Guard, b4Write + 1));
+            requireArgsMain(b4Enable > start(8) && argsMainConstant(argsMainCopy(code.get(b4Enable)), 1),
+                "final B4 writer is not unconditional");
+            samples = Map.of(target.index(), new ArgsMainSample(2, (int)target.slot(), target.value()),
+                base, new ArgsMainSample(3, (int)loadPredicate.slot(), code.get(base).getOutput()),
+                loadPredicate.index(), new ArgsMainSample(4, (int)loadPredicate.slot(), loadPredicate.value()),
+                vector, new ArgsMainSample(4, ARGS_MAIN_ENTRY + 0x28, vectorEnable));
+        }
+
+        int start(int advance) { return issues.get(advance).index(); }
+        int end(int advance) { return advance + 1 == issues.size() ? transfer : start(advance + 1); }
+
+        private int edge(int i) {
+            var target = code.get(i).getInput(0);
+            requireArgsMain(target.isConstant() && target.getOffset() > 0 && target.getOffset() <= transfer - i,
+                "nonlocal or backward frame edge");
+            return i + (int)target.getOffset();
+        }
+
+        private List<Integer> skips(int from, int effect) {
+            var guards = new ArrayList<Integer>();
+            for (int i = from; i < effect; i++) {
+                int op = code.get(i).getOpcode();
+                if ((op == PcodeOp.CBRANCH || op == PcodeOp.BRANCH) && edge(i) > effect) {
+                    requireArgsMain(op == PcodeOp.CBRANCH, "unconditional edge bypasses a proved effect");
+                    guards.add(i);
+                }
+            }
+            return guards;
+        }
+
+        private int onlySkip(int from, int effect) {
+            var guards = skips(from, effect);
+            requireArgsMain(guards.size() == 1, "expected one conditional skip over effect");
+            return guards.getFirst();
+        }
+
+        private Varnode enableAt(int i, int end) {
+            var skip = code.get(i);
+            requireArgsMain(edge(i) == end, "wrong commit skip edge");
+            int def = argsMainDefinition(code, i, skip.getInput(1));
+            var not = code.get(def);
+            requireArgsMain(def == i - 1 && not.getOpcode() == PcodeOp.BOOL_NEGATE && not.getInput(0).getSize() == 1,
+                "commit skip does not negate enable");
+            return not.getInput(0);
+        }
+
+        private Varnode comparedToZero(PcodeOp op) {
+            if (op.getNumInputs() != 2) return null;
+            if (argsMainConstant(op.getInput(1), 0)) return op.getInput(0);
+            return argsMainConstant(op.getInput(0), 0) ? op.getInput(1) : null;
+        }
+
+        private void checkNotB0(int index, Varnode b0) {
+            var op = code.get(index);
+            requireArgsMain(op.getOpcode() == PcodeOp.INT_EQUAL && op.getOutput().isUnique() && op.getOutput().getSize() == 1 &&
+                argsMainSame(comparedToZero(op), b0), "expected a !B0 predicate definition");
+        }
+
+        private record CopySource(int before, Varnode value) {}
+
+        private CopySource phaseCopy(int before, Varnode value, int advance) {
+            int def = argsMainDefinition(code, before, value);
+            requireArgsMain(def > start(advance) && def < end(advance), "aged COPY in wrong advance");
+            return new CopySource(def, argsMainCopy(code.get(def)));
+        }
+
+        private CopySource agedMove(CopySource use, int advance, int size) {
+            // The compiler snapshots the source and then fills the destination in the same post-commit advance.
+            var destination = phaseCopy(use.before(), use.value(), advance);
+            var snapshot = phaseCopy(destination.before(), destination.value(), advance);
+            var commits = writes.get(advance);
+            int after = commits.isEmpty() ? start(advance) : commits.getLast();
+            requireArgsMain(snapshot.before() > after && snapshot.value().isUnique() && snapshot.value().getSize() == size &&
+                !argsMainOverlap(destination.value(), use.value()) && !argsMainOverlap(snapshot.value(), use.value()) &&
+                !argsMainOverlap(snapshot.value(), destination.value()), "invalid aged move snapshot or destination");
+            return snapshot;
+        }
+
+        private int e1Input(int before, Varnode image, int replayStart, int predicate, String name) {
+            var replay = phaseCopy(before, image, 6);
+            var delay1 = agedMove(agedMove(replay, 5, 4), 4, 4);
+            var capture = phaseCopy(delay1.before(), delay1.value(), 4);
+            requireArgsMain(replay.before() < replayStart && capture.before() < predicate &&
+                argsMainSame(capture.value(), argsMainWord(name)), "missing packet-old aged input " + name);
+            return capture.before();
+        }
+
+        // Match the live isolated address expression against its relocated E3 definitions,
+        // then walk its A3 leaf back through both age moves to the executed E1 capture.
+        private void matchLoadAddress(List<PcodeOp> original, int replayStart, int rawBefore, int before,
+                Varnode raw, Varnode replay, int predicate, Set<Integer> bases) {
+            requireArgsMain(raw.getSize() == replay.getSize(), "replayed address operand width");
+            if (raw.isConstant()) {
+                requireArgsMain(argsMainSame(raw, replay), "changed address constant");
+            } else if (argsMainSame(raw, argsMainWord("A3"))) {
+                bases.add(e1Input(before, replay, replayStart, predicate, "A3"));
+            } else {
+                int nativeDef = argsMainDefinition(original, rawBefore, raw);
+                int emittedDef = argsMainDefinition(code, before, replay);
+                var a = original.get(nativeDef);
+                var b = code.get(emittedDef);
+                requireArgsMain(emittedDef == replayStart + nativeDef && b.getOpcode() == a.getOpcode() &&
+                    b.getNumInputs() == a.getNumInputs(), "changed address definition in E3 replay");
+                for (int i = 0; i < a.getNumInputs(); i++) {
+                    matchLoadAddress(original, replayStart, nativeDef, emittedDef, a.getInput(i), b.getInput(i), predicate, bases);
+                }
+            }
+        }
+
+        private int checkLoad(PcodeOp[] raw, int load, C6000PipelineCompiler.TerminalSample predicate) {
+            var memOp = code.get(load);
+            int rawIndex = -1;
+            for (int i = 0; i < raw.length; i++) {
+                if (raw[i].getOpcode() == PcodeOp.LOAD) {
+                    requireArgsMain(rawIndex < 0, "multiple isolated loads");
+                    rawIndex = i;
+                }
+            }
+            int guard = onlySkip(start(6), load);
+            requireArgsMain(rawIndex >= 0 && argsMainSame(raw[rawIndex].getInput(0), memOp.getInput(0)),
+                "no guarded replay of original RAM load");
+            int b0Test = argsMainDefinition(code, guard, code.get(guard).getInput(1));
+            var skip = code.get(b0Test);
+            if (skip.getOpcode() != PcodeOp.INT_NOTEQUAL) {
+                var on = skip.getOpcode() == PcodeOp.BOOL_NEGATE ? skip.getInput(0) : comparedToZero(skip);
+                requireArgsMain(on != null && on.getSize() == 1 &&
+                    (skip.getOpcode() == PcodeOp.BOOL_NEGATE || skip.getOpcode() == PcodeOp.INT_EQUAL), "wrong E3 skip test");
+                b0Test = argsMainDefinition(code, b0Test, on);
+                requireArgsMain(code.get(b0Test).getOpcode() == PcodeOp.INT_EQUAL, "wrong original enable test");
+            }
+            int replayStart = load - rawIndex;
+            requireArgsMain(replayStart > start(6), "isolated LOAD prefix is not within E3");
+            var agedB0 = comparedToZero(code.get(b0Test));
+            requireArgsMain(agedB0 != null && agedB0.getSize() == 4, "missing E3 B0 image");
+            e1Input(b0Test, agedB0, replayStart, predicate.index(), "B0");
+            int aligned = argsMainDefinition(code, load, memOp.getInput(1));
+            var alignment = code.get(aligned);
+            requireArgsMain(aligned > guard && alignment.getOpcode() == PcodeOp.INT_AND && alignment.getOutput().getSize() == 4 &&
+                Arrays.stream(alignment.getInputs()).anyMatch(in -> argsMainConstant(in, 0xfffffffcL)), "missing word alignment");
+            var bases = new java.util.HashSet<Integer>();
+            matchLoadAddress(List.of(raw), replayStart, rawIndex, load, raw[rawIndex].getInput(1),
+                memOp.getInput(1), predicate.index(), bases);
+            requireArgsMain(bases.size() == 1, "missing or ambiguous live A3 ancestry");
+
+            int write = writes.getLast().getFirst();
+            // In E5, the two gates are the E1 sample and the E3 raw-written flag.
+            var gates = skips(start(8), write);
+            requireArgsMain(gates.size() == 2, "expected E5 predicate and raw-written guards");
+            int predicateGate = gates.getFirst();
+            var pred = new CopySource(predicateGate, enableAt(predicateGate, write + 1));
+            for (int advance = 7; advance >= 4; advance--) pred = agedMove(pred, advance, 1);
+            requireArgsMain(argsMainSame(pred.value(), predicate.value()) &&
+                argsMainDefinition(code, pred.before(), pred.value()) == predicate.index(), "E5 does not use the issued load predicate");
+            int flagGate = gates.getLast();
+            var flag = e3Result(flagGate, enableAt(flagGate, write + 1), 1);
+            int set = argsMainDefinition(code, flag.before(), flag.value());
+            int clear = argsMainDefinition(code, set, flag.value());
+            requireArgsMain(set > load && set < edge(guard) && clear > start(6) && clear < guard &&
+                argsMainConstant(argsMainCopy(code.get(set)), 1) && argsMainConstant(argsMainCopy(code.get(clear)), 0),
+                "E5 raw-written flag is not gated by the E3 load arm");
+            var data = e3Result(write, argsMainCopy(code.get(write)), 4);
+            int capture = argsMainDefinition(code, data.before(), data.value());
+            // The isolated LDW writes A4 directly; the compiler then captures the data and sets the flag.
+            requireArgsMain(argsMainSame(raw[rawIndex].getOutput(), argsMainWord("A4")) && capture == load + 1 &&
+                set == capture + 1 && argsMainDefinition(code, capture, argsMainCopy(code.get(capture))) == load,
+                "E5 data is not from the guarded E3 LOAD capture");
+            return bases.iterator().next();
+        }
+
+        private CopySource e3Result(int before, Varnode value, int size) {
+            return agedMove(agedMove(new CopySource(before, value), 7, size), 6, size);
+        }
+    }
+
+    private record ArgsMainEvent(int kind, int subject, int value) {}
+    private record ArgsMainAdvance(List<C6000PipelineCompiler.TerminalSlot> slots, List<ArgsMainEvent> events) {}
+
+    private final class ArgsMainTrial implements PcodeStateCallbacks {
+        final ArgsMainFrame proof;
+        final List<Register> registers;
+        final Map<Address, Integer> ids = new HashMap<>();
+        final List<ArgsMainAdvance> advances = new ArrayList<>();
+        final BytesPcodeExecutorState state;
+        final int pc;
+        int reads, stores, prologue, consumed, redirects;
+        int step = -1;
+        boolean running;
+
+        ArgsMainTrial(ArgsMainFrame proof, List<Register> registers) {
+            this.proof = proof;
+            this.registers = registers;
+            for (int i = 0; i < registers.size(); i++) ids.put(registers.get(i).getAddress(), i);
+            pc = registers.size() - 1;
+            state = new BytesPcodeExecutorState(currentProgram.getLanguage(), this);
+        }
+
+        @Override
+        public <A, T> AddressSetView readUninitialized(PcodeExecutorStatePiece<A, T> piece, AddressSetView missing,
+                Reason reason) {
+            throw new IllegalStateException("args-main: uninitialized state read");
+        }
+
+        @Override
+        public <A, T> void dataWritten(PcodeExecutorStatePiece<A, T> piece, Address at, int size, T value) {
+            if (!running || at.isUniqueAddress()) return;
+            var output = proof.code.get(step).getOutput();
+            if (step < 2) {
+                requireArgsMain(step == prologue && size == 4 && output.getAddress().equals(at) && advances.isEmpty(),
+                    "unexpected prologue write");
+                prologue++;
+                return;
+            }
+            var id = ids.get(at);
+            requireArgsMain(id != null && size == 4 && ((byte[])value).length == size && !advances.isEmpty() &&
+                (step == proof.transfer ? id == pc && consumed == 1 && redirects == 0 :
+                    id != pc && argsMainSame(output, argsMainWord(registers.get(id)))), "unexpected addressed state write");
+            events().add(new ArgsMainEvent(1, id, argsMainValue((byte[])value, Purpose.INSPECT)));
+        }
+
+        private List<ArgsMainEvent> events() { return advances.getLast().events(); }
+
+        private int[] snapshot() {
+            return registers.stream().mapToInt(r -> state.inspectInt(r.getAddress())).toArray();
+        }
+
+        void observe(int trial, int seed, ByteArrayOutputStream out) {
+            int[] initial = new int[registers.size()];
+            for (int i = 0; i < initial.length; i++) initial[i] = seed ^ ((i + 1) * 0x01010101);
+            initial[32] = trial == 0 ? 0 : 7;
+            initial[35] = trial == 0 ? 0x11816f4c : 0x76543210;
+            initial[37] = trial == 0 ? 0x12345010 : 0x56782030;
+            initial[46] = 0x21001800 + 0x100 * trial;
+            initial[47] = 0x22003e00 - 0x100 * trial;
+            initial[65] &= ~1;
+            initial[82] = initial[86] = 0;
+            initial[90] &= ~0x4000;
+            initial[pc] = ARGS_MAIN_ENTRY - 0x100 - 0x20 * trial;
+            for (int i = 0; i < initial.length; i++) state.setInt(registers.get(i).getAddress(), initial[i]);
+            int[] before = snapshot();
+            requireArgsMain(Arrays.equals(before, initial) && before[4] != 0 && before[36] != 0, "bad drained seed readback");
+            var transfer = proof.code.get(proof.transfer);
+            var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ) {
+                @Override
+                protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] off, int size) {
+                    reads++;
+                    throw new IllegalStateException("args-main: unexpected executed data load");
+                }
+
+                @Override
+                protected void beforeStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] value) {
+                    stores++;
+                    throw new IllegalStateException("args-main: unexpected executed data store");
+                }
+
+                @Override
+                protected void branchToOffset(PcodeOp op, byte[] off, PcodeFrame frame) {
+                    requireArgsMain(op == transfer && step == proof.transfer && off.length == 4 &&
+                        advances.size() == proof.issues.size() && consumed == 0 && redirects == 0 &&
+                        !events().isEmpty() && events().getLast().kind() == 1 && events().getLast().subject() == 36,
+                        "terminal operand not consumed after the final B4 write");
+                    consumed++;
+                    events().add(new ArgsMainEvent(5, argsMainSourceSlot(op), argsMainValue(off, Purpose.BRANCH)));
+                    super.branchToOffset(op, off, frame);
+                }
+
+                @Override
+                protected void branchToAddress(PcodeOp op, Address where) {
+                    requireArgsMain(op == transfer && step == proof.transfer && consumed == 1 && redirects == 0 &&
+                        where.getAddressSpace().equals(op.getSeqnum().getTarget().getAddressSpace()) &&
+                        events().getLast().kind() == 1 && events().getLast().subject() == ArgsMainTrial.this.pc &&
+                        events().get(events().size() - 2).kind() == 5, "redirect did not follow an actual model PC write");
+                    redirects++;
+                    events().add(new ArgsMainEvent(6, argsMainSourceSlot(op), (int)where.getOffset()));
+                    super.branchToAddress(op, where);
+                }
+            };
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = cpu.begin(proof.code, library.getSymbols(cpu.getLanguage()));
+            int sampled = 0;
+            running = true;
+            while (!frame.isFinished()) {
+                step = frame.index();
+                int advance = advances.size();
+                var issue = advance == proof.issues.size() ? null : proof.issues.get(advance);
+                requireArgsMain(issue == null || step <= issue.index(), "skipped issue marker");
+                cpu.step(frame, library);
+                if (issue != null && step == issue.index()) advances.add(new ArgsMainAdvance(issue.slots(), new ArrayList<>()));
+                var sample = proof.samples.get(step);
+                if (sample != null) {
+                    var value = sample.value();
+                    int actual = value.getSize() == 4 ? state.inspectInt(value.getAddress()) :
+                        Byte.toUnsignedInt(state.inspectByte(value.getAddress()));
+                    requireArgsMain(sample.kind() != 4 || actual <= 1, "nonboolean enable sample");
+                    events().add(new ArgsMainEvent(sample.kind(), sample.slot(), actual));
+                    sampled++;
+                }
+                if (step == proof.transfer) break;
+                requireArgsMain(!frame.isFinished() && frame.index() > step, "unexpected frame path");
+            }
+            running = false;
+            requireArgsMain(prologue == 2 && advances.size() == proof.issues.size() && sampled == proof.samples.size() &&
+                step == proof.transfer && frame.isBranch() && frame.getBranched() == step && consumed == 1 && redirects == 1 &&
+                reads == 0 && stores == 0, "incomplete observed terminal frame");
+            int[] after = snapshot();
+            var landing = events();
+            int last = landing.size() - 1;
+            requireArgsMain(after[pc] == landing.get(last).value() && after[pc] == landing.get(last - 1).value() &&
+                after[pc] == landing.get(last - 2).value(), "inconsistent consumed offset, PC callback, redirect or PC snapshot");
+            writeAbortHaltWords(out, before);
+            writeAbortHaltWords(out, advances.size());
+            for (var advance : advances) {
+                writeAbortHaltWords(out, advance.slots().size());
+                for (var slot : advance.slots()) writeAbortHaltWords(out, (int)slot.pc(), slot.width());
+                writeAbortHaltWords(out, advance.events().size());
+                for (var event : advance.events()) writeAbortHaltWords(out, event.kind(), event.subject(), event.value());
+            }
+            writeAbortHaltWords(out, reads, stores);
+            writeAbortHaltWords(out, after);
+        }
+    }
+
+    private static int argsMainSourceSlot(PcodeOp op) { return (int)op.getSeqnum().getTarget().getOffset(); }
+
+    private static int argsMainValue(byte[] bytes, Purpose purpose) {
+        return (int)BytesPcodeArithmetic.LITTLE_ENDIAN.toLong(bytes, purpose);
     }
 
     private BytesPcodeExecutorState initialState(int seed, AddressSet writes) {

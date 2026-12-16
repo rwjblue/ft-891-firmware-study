@@ -58,6 +58,7 @@ import { recordingTrials } from "../../tools/dsp/voice-recording.ts";
 import { voiceTrials } from "../../tools/dsp/voice.ts";
 import { bits, words } from "../../tools/dsp/words.ts";
 import { syntheticAbortHaltReport } from "./abort-halt-fixtures.ts";
+import { syntheticArgsMainReport } from "./args-main-fixtures.ts";
 import { syntheticAudioPipelineInitReport } from "./audio-pipeline-init-fixtures.ts";
 import { syntheticExpfReport, syntheticPow10fReport } from "./exponential-fixtures.ts";
 import { syntheticCosineFoldsReport } from "./rts-cosine-fixtures.ts";
@@ -149,6 +150,8 @@ export const reports: readonly CheckerReport[] = [
     data: Buffer.concat([...uartInterruptTrial(false), ...uartInterruptTrial(true)]) },
   { source: "abort-halt", bytes: 3644, counts: { abortEntries: 2, haltEntries: 2, haltRecurrences: 4 },
     data: syntheticAbortHaltReport() },
+  { source: "args-main", bytes: 2332, counts: { syntheticEntries: 2, stockEntries: 0 },
+    data: syntheticArgsMainReport() },
   { source: "epwm", bytes: 94664, counts: {}, data: Buffer.concat([...epwmCompareTrials()]) },
   { source: "epwm-output", bytes: 23512, counts: {}, data: Buffer.concat([...epwmOutputTrials()]) },
   { source: "epwm-timebase", bytes: 62128, counts: {}, data: Buffer.concat([...epwmTimebaseTrials()]) },
