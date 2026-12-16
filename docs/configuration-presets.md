@@ -1,0 +1,217 @@
+# FT-891 button presets, version 1
+
+A preset can be as small as one shortcut. [This file](../data/configuration/v1/cw-power.json)
+asks for **F+B** to open Menu **16-03**. It leaves F+A, F+C, the plain keys
+and the power level alone.
+
+~~~json
+{
+  "protocolVersion": 1,
+  "radio": "FT-891",
+  "name": "Quick access to CW power",
+  "configuration": {
+    "favorites": {"B": {"type": "menu", "id": "16-03"}}
+  }
+}
+~~~
+
+Read it from the outside in: **where** to put the shortcut (`favorites.B`),
+then **what** it should do (`menu`, `16-03`). On the wire that's
+`FK01W,FAV,B,MENU:1603;`. See [the exchange](configuration-protocol.md)
+for the read, write and verification replies. These are proposed formats;
+no radio connection is needed to try the files.
+
+## Validate a file
+
+The [JSON Schema](../site/web/schemas/ft-891-preset-v1.json) uses Draft 2020-12.
+Its permanent URL on the site is
+[https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json](https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json).
+To get editor hints, optionally add `"$schema": "https://ft891.n1rwj.com/schemas/ft-891-preset-v1.json"`
+anywhere in the top-level object. Validate against a bundled copy, never a
+URL supplied by the file.
+
+1. **Parse JSON.** Limit the file to 16,384 bytes before decoding. Accept
+   one UTF-8 JSON object without a BOM. Reject invalid Unicode, including
+   unpaired surrogate escapes in any key or string value, even in nested
+   objects and arrays. Reject comments, trailing data and duplicate decoded
+   keys, including `"id"` and `"\u0069d"` in the same object. The
+   [browser reader](../site/web/preset_json.js) checks for duplicates that
+   `JSON.parse` would otherwise discard.
+2. **Check the version before interpreting any settings.** Member order
+   doesn't matter. The parsed `protocolVersion` must be a number equal to
+   1 (including `1.0` and `1e0`, excluding strings and booleans). Use the
+   same numeric comparison as JavaScript's `=== 1`. Stop here on missing,
+   unsupported or invalid versions. Don't consult `$schema`, validate v1
+   fields or load a catalog to guess what a future version means. Malformed
+   JSON is a parse error even if it starts with a newer version number.
+3. **Validate the object against the schema.** The four fields in the example
+   are required. `name` has 1–80 Unicode scalar values. Each included bank
+   has at least one slot. Omitted means leave alone. No `null`, implicit
+   resets, empty configurations, unknown properties or alternate radio models.
+4. **Resolve the requested IDs** in the selected catalog. The schema checks
+   the shape of `16-03`, not whether that menu exists. Reject the four
+   [prohibited Favorites functions](#actions) at import, even offline.
+   Check each destination on the radio before proposing a write.
+
+The version-independent envelope is a bounded JSON object with a numeric
+`protocolVersion`. Future versions may change the rest. Keep the v1 URL
+serving v1 and give a new version its own schema URL.
+
+## Destinations
+
+Each `configuration` member is an object keyed by slot. Use the exact case
+shown. `favorites` and `multi` are independent of the plain key layout.
+The `C` mask in [discovery](configuration-protocol.md#discover-a-destination)
+uses the following slot order, starting at bit zero. Bit positions are part
+of v1; don't sort the names.
+
+| JSON bank | CAT resource | Slots in bit order | Full mask |
+| --- | --- | --- | --- |
+| `favorites` | `FAV` | `A B C` with F held | `007` |
+| `plain` | `KEYS` | `A B C`, one global set | `007` |
+| `pages` | `PAGES` | `P1A P1B P1C P2A P2B P2C` | `03F` |
+| `modes` | `MODEKEYS` | `SSBA SSBB SSBC CWA CWB CWC DATAA DATAB DATAC FMA FMB FMC` | `FFF` |
+| `multi` | `MULTI` | `NORMAL SHIFT` (turn, F + turn) | `003` |
+
+DATA includes RTTY; FM includes AM. `plain` excludes both `pages` and
+`modes`. A two-page radio can expose `PAGES,03F`. A [hybrid layout](https://github.com/rwjblue/ft-891-patches/issues/133)
+can instead expose `MODEKEYS,FFF` and `PAGES,038`: per-mode keys replace
+page 1 and page 2 stays universal. Accordingly, when `modes` is present,
+`pages` may contain **only** P2 slots. A P2-only preset works on either
+layout. Never translate between banks by guessing the current mode or page.
+These examples don't imply installed support; stock has no `FK` interface.
+
+## Actions
+
+| JSON `type` | Example `id` | CAT value | When the operator uses the binding |
+| --- | --- | --- | --- |
+| `menu` | `16-03` | `MENU:1603` | Open the numbered setting |
+| `function` | `WIDTH` | `FUNC:10` | Select the stock WIDTH function |
+| `function` | `TONEDCS` | `FUNC:36` | Select FM tone/DCS mode (T/D) |
+| `page` | `MODS` | `PAGE:MODS` | Open the grid without selecting the highlighted tool |
+| `tool` | `QTUNE` | `TOOL:QTUNE` | Request Quick Tune |
+| `tool` | `SWEEP` | `TOOL:SWEEP` | Request one sweep |
+
+For menus, remove the hyphen but keep both pairs of digits; reverse by
+splitting four digits in half. [actions.toml](../data/configuration/v1/actions.toml)
+fixes all 159 menu positions (section counts starting at 01) and **all 43
+stock function IDs** for v1. Map the JSON name to the two-digit decimal
+`FUNC` code and back using `stock.functions`. The numbers match the MAIN
+01-10 [F-LIST indices](studies/key-softkey.md), not the order encountered
+when cycling pages. This keeps names readable in files without requiring
+firmware to carry another stock string table. Neither `WDH` nor `FUNC:WIDTH`
+is an alias. CLAR (43) isn't assignable through F-LIST.
+
+`FAV` cannot bind functions 18, 19, 41 or 42 (MOX, TX Watch and the two
+manual ATAS directions). They need a matching release. See the
+[function index and meanings](https://github.com/rwjblue/ft-891-patches/blob/8bde31ba560f4b08faf067cd75bbde1061ae6bb1/patches/menu-favorites/shift-labels.toml#L87-L308).
+This restriction doesn't remove them from the registry for other providers.
+
+Page and tool IDs pass through unchanged. Never use a callback address,
+grid position, translated label or FRAM byte as the identity.
+
+For example, on a build that supports [MODS assignments](https://github.com/rwjblue/ft-891-patches/issues/145),
+this `configuration` would put the grid and two of its tools on page 2:
+
+~~~json
+{
+  "pages": {
+    "P2A": {"type": "page", "id": "MODS"},
+    "P2B": {"type": "tool", "id": "QTUNE"},
+    "P2C": {"type": "tool", "id": "SWEEP"}
+  }
+}
+~~~
+
+**Setting a shortcut never runs it.** Quick Tune and Sweep can transmit.
+A shortcut requires a separate deliberate gesture and the tool's normal
+operating checks. The editor should manage the same bindings the operator
+can set and replace on the panel.
+
+### Where the registry comes from
+
+Each MODS provider owns its entries in `patch.toml`. For example:
+
+~~~toml
+[[actions]]
+type = "tool"
+id = "PROFL"
+label = "PROFL"
+assignable = false
+~~~
+
+Collect declarations from the selected manifests, keyed by (type, ID).
+Reject duplicates. The first label may supply the spelling of the ID;
+changing that label or moving a tool later doesn't rename the ID. Require
+an explicit boolean for new declarations. A legacy tool without one stays
+grid-only. Generate both firmware lookup and editor metadata from these
+entries, not independent lists of assignable tools.
+
+In this example Profiles is visible on MODS but not assignable. The manifest
+is the offline policy for **that build**. For known dynamic actions, a
+connected radio's matching `Q` answer takes precedence over an older local
+flag in either direction. A newer build can opt Profiles in without making
+old presets unreadable. A `Y` doesn't override the four fixed FAV exclusions,
+permit an unknown requested ID or imply the tool can run right now.
+
+## Apply a preset
+
+1. Validate locally. Discover the resource masks and probe each requested
+   (resource, slot, value) with `Q`. No stock action walk is needed. Require
+   every slot bit and every matching `Y` before writing anything. Missing
+   providers, unknown requested IDs and denials block the entire apply.
+2. Read every affected slot. Keep the original values, show the differences
+   and ask for confirmation. Show an unfamiliar but well-formed **current**
+   value verbatim, e.g. `TOOL:NEW`. Allow replacement after confirmation,
+   warning that this client can't recreate that binding. Never offer an
+   automatic undo for it. Missing or malformed reads stop the apply. If
+   nothing changed, send no writes. Refresh the diff and ask again after
+   any observed panel edit. There is no lock against concurrent edits.
+3. Write one changed slot at a time, in ascending ASCII (resource, slot)
+   order. Match the effective reply and read back that slot before continuing.
+   Never enqueue the whole preset on the serial port.
+4. Stop on the first failure. Report verified, rejected, unconfirmed and
+   untouched slots separately. For example, if P2A verified and the cable
+   came out after sending P2B, don't assume P2B failed or try P2C. Reconnect
+   and read before offering another diff. There is no automatic rollback.
+
+The file contains bindings only. Stock menu values, channels and CW messages
+keep their [existing CAT commands](cat.md). No backup or firmware data belongs
+in a preset.
+
+## Shared test cases
+
+From the study root, run the offline [reference validator](../tools/configuration.py):
+
+~~~sh
+python -m tools.configuration preset data/configuration/v1/cw-power.json
+python -m tools.configuration request 'FK01W,FAV,B,MENU:1603;'
+python -m tools.configuration reply 'FK01V,FAV,B,MENU:1603;'
+python -m unittest discover -s tests -p test_configuration.py
+~~~
+
+A CAT line check validates syntax and direction, not support on a particular
+radio. The preset validator uses the stock registry and synthetic MODS
+entries in [actions.toml](../data/configuration/v1/actions.toml). Pass an
+explicit catalog to `preset` and `plan` for a different set of manifests.
+
+Pin one full study commit and take [the v1 directory](../data/configuration/v1/),
+[JSON reader](../site/web/preset_json.js) and [schema](../site/web/schemas/ft-891-preset-v1.json)
+from that commit. Don't fetch `main` during tests. In [vectors.json](../data/configuration/v1/vectors.json):
+
+- `exchange` names the file, ordered resource replies and request/reply
+  pairs. A second apply should propose zero writes.
+- `bindings` rows are `[bank, slot, type, id, write, effectiveReply]`. Each
+  assumes a compatible destination and tests one mapping independently.
+- `presets` gives `[outcome, raw JSON text]`, including sorted keys and
+  duplicates. Run the original strings through the envelope reader before
+  schema validation. `VERSION` means the v1 decoder must not run.
+- `reject` gives `[direction, frame, failure]` for canonical frame parsers.
+  `STOCK` means `?;`, not `VERSION`. `limits` holds the longest legal frames.
+  `badLists` pairs a list selector with replies that must fail as a group.
+- `transport` gives raw serial input and expected responses for a future
+  RadioSim handler with the example's initial F+B. These include stock case
+  folding and the 54/55-byte boundary, **not** canonical sender examples.
+- `blocked` includes both P1 slots, their dynamic lists, probes and reads in
+  A/B order. Neither write is allowed as part of that apply. The direct
+  request/error pair tests a handler that receives the denied write anyway.

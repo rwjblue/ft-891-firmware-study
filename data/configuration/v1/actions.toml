@@ -1,0 +1,85 @@
+# v1 destination names and frozen MAIN 01-10 stock IDs.
+[resources]
+favorites = "FAV"
+plain = "KEYS"
+pages = "PAGES"
+modes = "MODEKEYS"
+multi = "MULTI"
+
+[stock]
+# Counts in section order, starting with 01. Menu numbers are one-based.
+menu_counts = [3, 7, 2, 11, 20, 7, 13, 12, 6, 11, 9, 4, 2, 7, 18, 23, 1, 3]
+
+# JSON action ID -> decimal FUNC code, also the MAIN F-LIST index.
+# Do not infer IDs from the LCD. T/D is TONEDCS; ATAS direction refers to
+# tuned frequency, not whip movement. CLAR (43) is not an F-LIST binding.
+fav_excluded = [18, 19, 41, 42]
+[stock.functions]
+TUNER = 0
+VOX = 1
+PROCESSOR = 2
+MONITOR = 3
+SPLIT = 4
+IPO = 5
+ATTENUATOR = 6
+NARROW = 7
+NOISEBLANKER = 8
+SHIFT = 9
+WIDTH = 10
+NOTCH = 11
+METER = 12
+SCOPE = 13
+AGC = 14
+DNR = 15
+DNF = 16
+CONTOUR = 17
+MOX = 18
+TXW = 19
+MICEQ = 20
+QMB = 21
+SERIALDECREMENT = 22
+PLAYBACKTX = 23
+RECORDMESSAGE = 24
+MESSAGE1 = 25
+MESSAGE2 = 26
+MESSAGE3 = 27
+MESSAGE4 = 28
+MESSAGE5 = 29
+SPEED = 30
+ZEROIN = 31
+APF = 32
+PITCH = 33
+KEYER = 34
+BREAKIN = 35
+TONEDCS = 36
+CTCSS = 37
+DCS = 38
+REPEATERSHIFT = 39
+REVERSE = 40
+ATASUP = 41
+ATASDOWN = 42
+
+# Synthetic examples only. Replace these with the selected patch.toml declarations.
+[[actions]]
+type = "page"
+id = "MODS"
+label = "MODS"
+assignable = true
+
+[[actions]]
+type = "tool"
+id = "QTUNE"
+label = "QTUNE"
+assignable = true
+
+[[actions]]
+type = "tool"
+id = "SWEEP"
+label = "SWEEP"
+assignable = true
+
+[[actions]]
+type = "tool"
+id = "PROFL"
+label = "PROFL"
+assignable = false

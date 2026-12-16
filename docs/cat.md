@@ -2,6 +2,8 @@
 
 MAIN `01-10` implements Yaesu's serial CAT (Computer-Aided Transceiver) protocol on SCI4 using a 121-entry command table (`0x19598`) paired with a 121-entry handler jump table (`0x193b4`) inside `cat_command_dispatch` (`0x193a0`). This page maps every table entry (`stock-binary` verified against decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`, cross-checked against `manual` definitions in Yaesu's [FT-891 CAT Operation Reference Book, 1909-C](sources.md); see [evidence levels](sources.md#evidence-levels)), lists every manual divergence and undocumented command, and names the radio RAM state each handler touches. Page numbers below are printed manual pages, not PDF viewer page numbers; run `mise run study cat "$MAIN"` to validate and list all 121 entries offline.
 
+For the proposed use of the rejected `FK` command, see [Button assignments over CAT](configuration-protocol.md) and [JSON presets](configuration-presets.md). The table below describes stock firmware.
+
 ## Dispatcher and transport
 
 - **UART (`cat_sci4_init`, `0x1d9ee`):** Uses SCI4 in asynchronous 8-bit, no-parity, 2-stop-bit mode (`io_smr_4 = 0x08`, `io_scr_4 = 0x70`, `io_scmr_4 = 0xf2`). Bits 1..0 of `cat_rate_and_emg_flags` (`0xff8d9b`) select `io_brr_4` from `0x8e`, `0x47`, `0x23`, or `0x11` (corresponding to Menu `05-06 CAT RATE` values 4800, 9600, 19200, and 38400 bps).

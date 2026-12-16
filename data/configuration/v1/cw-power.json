@@ -1,0 +1,8 @@
+{
+  "protocolVersion": 1,
+  "radio": "FT-891",
+  "name": "Quick access to CW power",
+  "configuration": {
+    "favorites": {"B": {"type": "menu", "id": "16-03"}}
+  }
+}

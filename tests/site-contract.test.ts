@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { test } from "node:test";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { temporaryRoot } from "./website-fixtures.ts";
 import { copyStudySite, driftCases, lexicalErrors, mutate } from "./site-contract-fixtures.ts";
 import { checkSite, checkWriter, web } from "../tools/site-contract.ts";
@@ -75,6 +76,54 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
   assert.equal(seenImages.size, 8);
 });
 
+test("the browser and published v1 schema agree with the shared preset vectors", async () => {
+  const { parsePreset, VersionError } = await import(new URL("../site/.check/preset_json.js", import.meta.url).href);
+  const path = "schemas/ft-891-preset-v1.json";
+  const schema = JSON.parse(readFileSync(join(import.meta.dirname, "../site/.check", path), "utf8"));
+  assert.equal(schema.$id, `https://ft891.n1rwj.com/${path}`);
+  const validate = new Ajv2020({ strict: true }).compile<Record<string, unknown>>(schema);
+  const fixtures = join(import.meta.dirname, "../data/configuration/v1");
+  const sample = JSON.parse(readFileSync(join(fixtures, "cw-power.json"), "utf8"));
+  const { bindings, presets, blocked } = JSON.parse(readFileSync(join(fixtures, "vectors.json"), "utf8"));
+  for (const [expected, input] of presets) {
+    const bytes = Buffer.from(input);
+    if (expected === "VERSION") {
+      assert.throws(() => parsePreset(bytes), VersionError, input);
+    } else if (expected === "FORMAT") {
+      assert.throws(
+        () => assert(validate(parsePreset(bytes))),
+        (err: unknown) => !(err instanceof VersionError) &&
+          (err instanceof SyntaxError || err instanceof assert.AssertionError),
+        input,
+      );
+    } else {
+      assert.equal(expected, "OK");
+      assert(validate(parsePreset(bytes)), input);
+    }
+  }
+  // Eligibility depends on the radio, not the document structure.
+  assert(validate({ ...sample, configuration: blocked.configuration }));
+  const padded = Buffer.from(JSON.stringify(sample).padStart(16384));
+  assert(validate(parsePreset(padded)));
+  assert.throws(
+    () => parsePreset(Buffer.concat([padded, Buffer.from(" ")])),
+    (err: unknown) => err instanceof RangeError && !(err instanceof VersionError),
+  );
+  assert.throws(() => parsePreset(Buffer.from([0xff])), TypeError);
+  assert(validate(sample));
+  assert(validate({ ...sample, $schema: schema.$id }));
+  for (const [bank, slot, type, id] of bindings) {
+    assert(validate({ ...sample, configuration: { [bank]: { [slot]: { type, id } } } }));
+  }
+  const action = { type: "function", id: "WIDTH" };
+  for (const invalid of [
+    { protocolVersion: 2 }, { radio: "wrong" }, { extra: true }, { $schema: "other" },
+    { configuration: {} }, { configuration: { plain: {} } }, { configuration: { favorites: { A: null } } },
+    { configuration: { plain: { D: action } } }, { configuration: { plain: { A: { ...action, type: "menu" } } } },
+    { configuration: { pages: { P1A: action }, modes: { CWA: action } } },
+  ]) assert(!validate({ ...sample, ...invalid }), JSON.stringify(invalid));
+});
+
 test("writer requires exact remote metadata and matching bytes", t => {
   const root = temporaryRoot(t);
   const writer = join(root, "vendor/891flash");
@@ -114,10 +163,10 @@ test("check a prepared offline site without touching the served HTML, index or w
     "fram_backup.js", "ft891sim.wasm", "fw_cache.js", "home.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
     "og-decoder.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-mods.png",
     "og-recovery.png", "og-simulator.png",
-    "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js",
+    "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "sfl_zip.js", "sha256.js", "sim_helpers.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
   ].sort());
-  assert.equal(copied.length, 63);
+  assert.equal(copied.length, 65);
   const source = (name: string) => ["build_wasm.sh", "wasm_api.c"].includes(name)
     ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
@@ -125,7 +174,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "8 routes, 63 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "8 routes, 65 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
