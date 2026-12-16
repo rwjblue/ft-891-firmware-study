@@ -30,6 +30,7 @@ import { checkRtsDivu } from "./rts-divu.ts";
 import { checkRtsIsnanD } from "./rts-isnan-d.ts";
 import { checkRtsLdexpD } from "./rts-ldexp-d.ts";
 import { checkRtsModfD } from "./rts-modf-d.ts";
+import { checkRtsMulhi } from "./rts-mulhi.ts";
 import { checkRtsRounding } from "./rts-rounding.ts";
 import { checkRxAfManualNotch } from "./rx-af-manual-notch.ts";
 import { checkRxAutoNotchUpdate } from "./rx-auto-notch-update.ts";
@@ -105,6 +106,7 @@ export const registrations: CheckerRegistrations = [
   ["rts-isnan-d", checkRtsIsnanD],
   ["rts-ldexp-d", checkRtsLdexpD],
   ["rts-modf-d", checkRtsModfD],
+  ["rts-mulhi", checkRtsMulhi],
   ["rts-rounding", checkRtsRounding],
   ["runs", checkRuns],
   ["rx-af-manual-notch", checkRxAfManualNotch],

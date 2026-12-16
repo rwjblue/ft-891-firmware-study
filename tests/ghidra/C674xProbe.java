@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,7 +28,9 @@ import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.address.AddressSpace;
 import ghidra.program.model.lang.Language;
+import ghidra.program.model.lang.Register;
 import ghidra.program.model.pcode.PcodeOp;
+import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.SourceType;
 
 public class C674xProbe extends GhidraScript {
@@ -422,6 +425,8 @@ public class C674xProbe extends GhidraScript {
                 java.nio.file.StandardOpenOption.CREATE_NEW);
             writeExpf(Path.of(args[38]));
             writePow10f(Path.of(args[38]));
+            Files.write(Path.of(args[38]).resolveSibling("rts-mulhi"), rtsMulhi(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         }
     }
 
@@ -3931,6 +3936,11 @@ public class C674xProbe extends GhidraScript {
     }
 
     private C6000PipelineCompiler.Result compileLeaf(int first, AddressSet body) throws Exception {
+        return compileStoreTailLeaf(first, body).schedule();
+    }
+
+    private C6000PipelineCompiler.StoreTailResult compileStoreTailLeaf(int first, AddressSet body)
+            throws Exception {
         C6000PacketContext.prime(currentProgram, body, monitor);
         var owner = currentProgram.getFunctionManager().createFunction(
             "probe_" + Integer.toHexString(first), toAddr(first), body, SourceType.USER_DEFINED);
@@ -3940,9 +3950,9 @@ public class C674xProbe extends GhidraScript {
             // The isolated schedule can still have pending stores when the return lands.
             var tail = new C6000PipelineCompiler.StoreTailContract(2,
                 "Isolated schedule: no caller, interrupt or observer issues during two idle advances");
-            var schedule = compiler.compileStoreTail(tail).schedule();
-            if (!schedule.covered().hasSameAddresses(body)) throw new IllegalStateException("Bad scope");
-            return schedule;
+            var result = compiler.compileStoreTail(tail);
+            if (!result.schedule().covered().hasSameAddresses(body)) throw new IllegalStateException("Bad scope");
+            return result;
         } finally {
             // The INT5 input schedule also owns both CW edge helpers.
             currentProgram.getFunctionManager().removeFunction(toAddr(first));
@@ -6348,6 +6358,258 @@ public class C674xProbe extends GhidraScript {
             rejected.events.writeTo(result);
         }
         return result.toByteArray();
+    }
+
+    private static final int MULHI = 0x11814420, MULHI_END = 0x11814608;
+    private static final int MULHI_RECORD_BYTES = 286;
+
+    private byte[] rtsMulhi() throws Exception {
+        var run = compileStoreTailLeaf(MULHI, new AddressSet(toAddr(MULHI), toAddr(MULHI_END - 1)));
+        var boundaries = new HashMap<Integer, C6000PipelineCompiler.StoreTailBoundary>();
+        for (var boundary : run.boundaries()) {
+            if (boundaries.putIfAbsent(boundary.pcodeIndex(), boundary) != null) {
+                throw new IllegalStateException("Ambiguous RTS mulhi transfer marker");
+            }
+        }
+        long[][] inputs = {
+            {0x0000_0002_8000_0001L, 0xc000_0000_8000_0003L},
+            {0, -1L}, {0x1_0000_0000L, 0x1_0000_0000L},
+            {0xffff_ffff_0000_0000L, 0xffff_ffffL}, {0xffff_ffffL, 0xffff_ffff_0000_0000L},
+            {0x1_ffff_ffffL, 0x1_ffff_ffffL},
+            {1, Long.MAX_VALUE}, {1, Long.MIN_VALUE}, {1, Long.MIN_VALUE + 1}, {3, Long.MIN_VALUE},
+            {0x1_ffff_ffffL, -1L}, {0x2_ffff_ffffL, -1L}, {-1L, 0x2_ffff_ffffL}, {Long.MAX_VALUE, -1L},
+        };
+        var out = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            int sp = seed == 0 ? SP : SP - 256, link = seed == 0 ? RETURN : RETURN + 32;
+            for (var pair : inputs) {
+                var ram = initialState(seed, new AddressSet());
+                new MulhiTrial(ram, out).execute(run.schedule(), boundaries, seed, sp, link, pair[0], pair[1]);
+            }
+        }
+        if (out.size() != 8008) throw new IllegalStateException("Bad RTS mulhi report size");
+        return out.toByteArray();
+    }
+
+    private record MulhiAccess(int advance, boolean store, int width, byte[] address, byte[] value) {
+        void writeTo(ByteArrayOutputStream out) {
+            out.write(advance);
+            out.write(store ? 1 : 0);
+            out.write(width);
+            out.writeBytes(address);
+            out.writeBytes(value);
+        }
+    }
+
+    private class MulhiTrial extends PcodeExecutor<byte[]> {
+        private final BytesPcodeExecutorState ram;
+        private final AddressSpace ramSpace = currentProgram.getAddressFactory().getDefaultAddressSpace();
+        private final ByteArrayOutputStream out;
+        private final List<Long> anchors = new ArrayList<>();
+        private final List<MulhiAccess> accesses = new ArrayList<>();
+        private Address scratch;
+        private int transferAdvance = -1, idle1Advance = -1, idle2Advance = -1;
+        private int transferAccessCount, idle1End;
+
+        MulhiTrial(BytesPcodeExecutorState ram, ByteArrayOutputStream out) {
+            super(ram, Reason.EXECUTE_READ);
+            this.ram = ram;
+            this.out = out;
+        }
+
+        @Override
+        protected void afterLoad(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            access(false, space, off, size, data);
+        }
+
+        @Override
+        protected void afterStore(PcodeOp op, AddressSpace space, byte[] off, int size, byte[] data) {
+            access(true, space, off, size, data);
+        }
+
+        private void access(boolean store, AddressSpace space, byte[] off, int size, byte[] data) {
+            int advance = anchors.size() - 1;
+            if (advance < 0 || (transferAdvance >= 0 && idle1Advance < 0) || idle2Advance >= 0 ||
+                accesses.size() >= (idle1Advance < 0 ? 4 : 5) || !ramSpace.equals(space) ||
+                space.getSize() != 32 || space.getAddressableUnitSize() != 1 ||
+                off.length != 4 || size != 8 || data.length != size) {
+                throw new IllegalStateException("Unexpected RTS mulhi executed memory access");
+            }
+            accesses.add(new MulhiAccess(advance, store, size, off.clone(), data.clone()));
+        }
+
+        void execute(C6000PipelineCompiler.Result schedule,
+                Map<Integer, C6000PipelineCompiler.StoreTailBoundary> boundaries,
+                int seed, int sp, int link, long x, long y) throws Exception {
+            int start = out.size();
+            Register pc = currentProgram.getLanguage().getProgramCounter();
+            ram.setInt(pc.getAddress(), MULHI);
+            setWord("A4", (int)x);
+            setWord("A5", (int)(x >>> 32));
+            setWord("B4", (int)y);
+            setWord("B5", (int)(y >>> 32));
+            setWord("B3", link);
+            setWord("B15", sp);
+            for (int address = sp - 32; address < sp + 8; address += 4) {
+                ram.setInt(toAddr(address), seed ^ address);
+            }
+
+            var code = schedule.code();
+            var library = PcodeUseropLibrary.<byte[]>nil();
+            var frame = begin(Arrays.asList(code), library.getSymbols(getLanguage()));
+            for (int n = 0; !frame.isFinished() && n < 50000; n++) {
+                int index = frame.index();
+                var boundary = boundaries.get(index);
+                if (boundary != null) recordTransfer(boundary);
+                Long anchor = schedule.cycleStarts().get(index);
+                if (anchor != null) {
+                    int advance = anchors.size();
+                    if (advance > 255) throw new IllegalStateException("RTS mulhi advance exceeds wire width");
+                    anchors.add(anchor);
+                    if (anchor == C6000PipelineCompiler.POST_RETURN_IDLE_PC) {
+                        recordIdle(advance);
+                    } else if (transferAdvance >= 0 || anchor < MULHI || anchor >= MULHI_END) {
+                        throw new IllegalStateException("Unexpected RTS mulhi in-leaf anchor");
+                    } else if (advance == 0) {
+                        recordEntry(seed, anchor);
+                    }
+                }
+                step(frame, library);
+                if (frame.isBranch() && (code[index].getOpcode() != PcodeOp.RETURN || idle2Advance < 0)) {
+                    throw new IllegalStateException("RTS mulhi did not exit by RETURN after both idles");
+                }
+            }
+            if (!frame.isBranch() || idle2Advance < 0 || accesses.size() != idle1End) {
+                throw new IllegalStateException("Incomplete RTS mulhi store-tail execution");
+            }
+            out.write(idle2Advance);
+            out.write(accesses.size() - idle1End);
+            out.writeBytes(word(pc));
+            recordWords("B3", "B15", "A4", "A5");
+            out.writeBytes(ram.inspectConcrete(scratch, 40));
+            if (out.size() - start != MULHI_RECORD_BYTES) throw new IllegalStateException("Bad RTS mulhi record size");
+        }
+
+        private void recordEntry(int seed, long entry) {
+            mulhiU32(seed);
+            mulhiU32(entry);
+            recordWords("A4", "A5", "B4", "B5", "B3");
+            byte[] stack = word(currentProgram.getRegister("B15"));
+            out.writeBytes(stack);
+            long sp = arithmetic.toLong(stack, Purpose.INSPECT);
+            if (sp < 32 || sp > 0xffff_fff8L || (sp % 8) != 0) {
+                throw new IllegalStateException("Unrepresentable RTS mulhi scratch span");
+            }
+            scratch = ramSpace.getAddress(sp - 32);
+            out.writeBytes(ram.inspectConcrete(scratch, 40));
+        }
+
+        private void recordTransfer(C6000PipelineCompiler.StoreTailBoundary boundary) {
+            if (scratch == null || transferAdvance >= 0 || accesses.size() != 4 || accesses.get(3).store()) {
+                throw new IllegalStateException("Unexpected RTS mulhi transfer or pre-transfer accesses");
+            }
+            transferAdvance = anchors.size() - 1;
+            transferAccessCount = accesses.size();
+            // Only the reached E3 reload and B3 landing identify their physical issue advances.
+            // Other cycle labels can name a future packet while BNOP or PROT is still idling.
+            int reloadIssue = accesses.get(3).advance() - 2;
+            int returnIssue = transferAdvance - 5;
+            if (reloadIssue < 0 || reloadIssue >= returnIssue) {
+                throw new IllegalStateException("Missing RTS mulhi issue history");
+            }
+            long reloadPacket = anchors.get(reloadIssue), returnPacket = anchors.get(returnIssue);
+            long returnSlot = boundary.returnBranchPc();
+            if (!(reloadPacket == 0x118145b4 && returnPacket == 0x118145c4 && returnSlot == 0x118145c4) &&
+                !(reloadPacket == 0x118145d0 && returnPacket == 0x118145e0 && returnSlot == 0x118145e4)) {
+                throw new IllegalStateException("Unexpected RTS mulhi reload/return packet history");
+            }
+            mulhiU32(reloadPacket);
+            mulhiU32(returnPacket);
+            mulhiU32(returnSlot);
+            out.write(reloadIssue);
+            out.write(returnIssue);
+            out.write(transferAdvance);
+            out.write(transferAccessCount);
+            for (var access : accesses) access.writeTo(out);
+            recordAAndAbi();
+            out.writeBytes(ram.inspectConcrete(scratch.add(16), 16));
+
+            var stores = boundary.stores();
+            if (stores.size() != 1 || stores.get(0).writes().size() != 1) {
+                throw new IllegalStateException("Unexpected RTS mulhi pending instruction/write count");
+            }
+            var store = stores.get(0);
+            var write = store.writes().get(0);
+            out.write(stores.size());
+            out.write(store.writes().size());
+            mulhiU8(store.age());
+            mulhiU8(store.remainingAdvances());
+            var predicate = inspectCapture(store.predicate(), 1);
+            var enabled = inspectCapture(write.enabled(), 1);
+            if ((predicate[0] != 0 && predicate[0] != 1) || (enabled[0] != 0 && enabled[0] != 1)) {
+                throw new IllegalStateException("Non-boolean RTS mulhi capture");
+            }
+            out.writeBytes(predicate);
+            out.writeBytes(enabled);
+            byte[] value = inspectCapture(write.value(), 8);
+            out.write(write.value().getSize());
+            mulhiU32(store.pc());
+            out.writeBytes(inspectCapture(write.address(), 4));
+            out.writeBytes(value);
+        }
+
+        private void recordIdle(int advance) {
+            if (transferAdvance < 0 || idle2Advance >= 0) {
+                throw new IllegalStateException("Unexpected RTS mulhi post-return idle");
+            }
+            if (idle1Advance < 0) {
+                idle1Advance = advance;
+                out.write(idle1Advance);
+                // The boundary precedes the copy into the return latch.
+                recordWords("C6000_PIPE_RET");
+            } else {
+                idle2Advance = advance;
+                idle1End = accesses.size();
+                int count = idle1End - transferAccessCount;
+                if (count != 1) throw new IllegalStateException("Unexpected RTS mulhi first-idle access count");
+                out.write(count);
+                accesses.get(transferAccessCount).writeTo(out);
+            }
+        }
+
+        private void setWord(String name, int value) {
+            ram.setInt(currentProgram.getRegister(name).getAddress(), value);
+        }
+
+        private void recordAAndAbi() {
+            recordWords("A4", "A5", "B3", "B15");
+        }
+
+        private void recordWords(String... names) {
+            for (String name : names) out.writeBytes(word(currentProgram.getRegister(name)));
+        }
+
+        private byte[] word(Register reg) {
+            if (reg.getBitLength() != 32) throw new IllegalStateException("Unsupported RTS mulhi register width");
+            return ram.inspectConcrete(reg.getAddress(), 4);
+        }
+
+        private byte[] inspectCapture(Varnode capture, int width) {
+            if (capture.getSize() != width) throw new IllegalStateException("Unexpected RTS mulhi capture width");
+            byte[] value = ram.getVar(capture, Reason.INSPECT);
+            if (value.length != width) throw new IllegalStateException("Unexpected RTS mulhi capture size");
+            return value;
+        }
+
+        private void mulhiU8(int value) {
+            if (value < 0 || value > 255) throw new IllegalStateException("RTS mulhi u8 overflow");
+            out.write(value);
+        }
+
+        private void mulhiU32(long value) {
+            if (value < 0 || value > 0xffff_ffffL) throw new IllegalStateException("RTS mulhi u32 overflow");
+            for (int i = 0; i < 4; i++) out.write((int)(value >>> (8 * i)));
+        }
     }
 
     private static final int MODF_D = 0x11816cc0;

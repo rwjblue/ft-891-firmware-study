@@ -544,3 +544,10 @@ route = "check"
 # 84 window bytes, 148 fixed trial records, and 140 ordered access sequences.
 bytes = 32368
 counts = { syntheticCalls = 0, stockCalls = 148 }
+
+[rts-mulhi]
+group = "tx"
+route = "check"
+# Two scratch layouts × 14 direct calls × 286 bytes.
+bytes = 8008
+counts = { calls = 28, earlyCalls = 22, lateCalls = 6 }
