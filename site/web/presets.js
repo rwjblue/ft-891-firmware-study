@@ -3,26 +3,31 @@ import { backupDraft, inspectBackup } from "./preset_backup.js";
 import { example } from "./preset_data.js";
 import { bindingFor, copyConfiguration, labelFor, PresetRadio } from "./preset_radio.js";
 import { VersionError } from "./preset_json.js";
-import {
-  actions, assigned, describe, destinations, inPicker, keyOf, layoutConflict, offered, panelStep, readPreset, serializePreset, setBinding,
-} from "./preset_model.js";
+import { assigned, keyOf, panelStep, readPreset, serializePreset, setBinding } from "./preset_model.js";
+import { actionText, setupGrid } from "./preset_grid.js";
 
 const $ = id => document.getElementById(id);
 const name = $("preset-name");
 const saved = $("preset-saved");
 const fileInput = $("preset-file");
-const filter = $("layout-filter");
-const picker = $("layout-action");
+const layout = $("layout-group");
 const prefix = "ft891-button-preset-v1:";
-let draft;
-let selected;
-let draftState;
+let draft, draftState, radio, current, plan;
+let busy = false;
+const bindingAt = ({ bank, slot }) => draft.configuration[bank]?.[slot];
+const original = key => current && bindingFor(key.id, current[key.id]);
+function previous(key) {
+  const before = original(key);
+  return before && keyOf(before) !== keyOf(bindingAt(key)) ? actionText(before) : null;
+}
+const changes = () => assigned(draft.configuration).filter(previous);
+const unknown = () => current && Object.entries(current).some(([id, value]) => !bindingFor(id, value));
 
 function status(message, error = "") {
   $("preset-status").textContent = message;
   $("preset-error").textContent = error;
   $("layout-required").hidden = true;
-  picker.removeAttribute("aria-invalid");
+  $("layout-keys").removeAttribute("aria-invalid");
   name.removeAttribute("aria-invalid");
 }
 
@@ -32,202 +37,110 @@ function element(tag, text) {
   return node;
 }
 
-function actionText(binding) {
-  const { type, id, label } = describe(binding);
-  if (type === "menu") return `Menu ${id} · ${label}`;
-  if (type === "function") return `F-LIST · ${label} (${id})`;
-  return `${type} · ${label}`;
-}
-
-const group = $("layout-group");
-const deck = $("layout-keys");
-const groups = Map.groupBy(destinations, key => key.group);
-for (const title of groups.keys()) group.add(new Option(title, title));
-const help = {
-  favorites: "Hold F + tap a key with Menu Favorites. MOX, TX Watch and both manual ATAS directions need a release and can’t be Favorites.",
-  plain: "One set of A/B/C keys across all modes. Stock choices are F-LIST functions.",
-  pages: "With Soft-key pages, each page can have different Menu or F-LIST shortcuts. F + CLAR switches pages.",
-  modes: "Separate F-LIST keys for SSB, CW, DATA (including RTTY) and FM (including AM). These replace page 1, not page 2.",
-  multi: "With Idle MULTI, Normal turns only when the knob is idle. Shift means hold F and turn. Choose adjustable functions or editable menus. Turning can immediately change a setting.",
-};
-const bindingAt = ({ bank, slot }) => draft.configuration[bank]?.[slot];
-const outsidePicker = key => bindingAt(key) && !inPicker(key, describe(bindingAt(key)), radio);
-const browse = $("mods-browse");
-let current, radio;
-let busy = false;
-
-function showMods() {
-  const target = selected;
-  const binding = bindingAt(target);
-  const rows = radio?.choicesFor(target);
-  const list = $("mods-actions");
-  list.replaceChildren();
-  $("layout-mods").hidden = !current?.[target.id] || radio?.disconnected;
-  browse.textContent = `Browse MODS · ${target.label}`;
-  browse.hidden = Boolean(rows);
-  browse.disabled = busy || picker.disabled || browse.hidden || $("layout-mods").hidden;
-  $("mods-status").textContent = !rows ? "" : rows.length
-    ? `MODS for ${target.label} · Choosing a shortcut only edits the draft.`
-    : `No MODS shortcuts offered over USB for ${target.label}. The panel may still have tools.`;
-  for (const { value, action, assignable } of rows ?? []) {
-    const reason = !action ? "Unknown to this editor" : !assignable ? "Not assignable here" : "";
-    const button = element("button", [action ? actionText(action) : value, reason].filter(Boolean).join(" · "));
-    button.value = value;
-    button.disabled = Boolean(reason) || busy || picker.disabled;
-    button.setAttribute("aria-pressed", String(Boolean(action && binding && keyOf(action) === keyOf(binding))));
-    button.addEventListener("click", () => {
-      if (button.disabled || !button.isConnected || target !== selected || radio?.choicesFor(target) !== rows) return;
-      assign(keyOf(action));
-      list.querySelector('[aria-pressed="true"]').focus();
-    });
-    list.append(button);
-  }
-}
-
-function updatePicker() {
-  filter.placeholder = ["plain", "modes"].includes(selected.bank) ? "WDH, speed, notch…" : "16-03, power, WDH…";
-  const words = filter.value.trim().toLowerCase().split(/\s+/);
-  const menu = document.createElement("optgroup");
-  const functions = document.createElement("optgroup");
-  menu.label = "Numbered Menu";
-  functions.label = "F-LIST";
-  let count = 0;
-  for (const action of actions) {
-    const eligible = offered(selected.bank, action);
-    if (!eligible && !(selected.bank === "favorites" && action.excluded)) continue;
-    const text = actionText(action);
-    if (!words.every(word => text.toLowerCase().includes(word))) continue;
-    const option = new Option(text + (!eligible ? " · unavailable" : ""), keyOf(action));
-    option.disabled = !eligible;
-    if (eligible) count++;
-    (action.type === "menu" ? menu : functions).append(option);
-  }
-  const hint = new Option(count ? "Choose a shortcut…" : "No eligible matches", "");
-  hint.disabled = true;
-  picker.replaceChildren(hint);
-  if (menu.childElementCount) picker.append(menu);
-  if (functions.childElementCount) picker.append(functions);
-  $("layout-count").textContent = `${count} ${count === 1 ? "match" : "matches"}`;
-  syncSelection();
-}
-
-function syncSelection() {
-  const binding = bindingAt(selected);
-  for (const key of deck.children) key.setAttribute("aria-pressed", String(key.value === selected.slot));
-  $("layout-label").textContent = `Assign ${selected.label}`;
-  $("layout-omit").disabled = !binding;
-  $("layout-readout").textContent = `${selected.label} → ${binding ? actionText(binding) : "Leave alone"}`;
-  picker.value = binding ? keyOf(binding) : "";
-  if (picker.selectedIndex < 0) picker.value = "";
-  const conflict = layoutConflict([...assigned(draft.configuration), selected]);
-  picker.disabled = filter.disabled = Boolean(conflict);
-  const warning = $("layout-warning");
-  warning.textContent = [
-    conflict && `${conflict} Choose Leave alone for conflicting assignments first, or start a new preset.`,
-    current && !current[selected.id] && `${selected.label} isn’t available over USB on this radio. You can still plan offline.`,
-    outsidePicker(selected) && "Kept in your preset, but outside this picker. Preview checks whether the radio accepts it.",
-  ].filter(Boolean).join(" ");
-  warning.hidden = !warning.textContent;
-  showMods();
-}
-
 function draftTitle() {
   $("draft-title").textContent = `${draftState} · ${draft.name || "Untitled"}`;
 }
 
+const grid = setupGrid({
+  edit(key, value) {
+    if (busy) return;
+    draft = setBinding(draft, key, value, radio);
+    // Undo can restore a known value outside today's picker without reassigning it.
+    if (!value && current) (draft.configuration[key.bank] ??= {})[key.slot] = original(key);
+    draftChanged();
+    draftState = "Unsaved";
+    status("Unsaved changes.");
+    render();
+  },
+  browse: key => run("Checking MODS…", async () => {
+    await radio.browse(key);
+    return "MODS checked. No writes sent.";
+  }),
+});
+
+function layoutOf({ pages, modes, plain }) {
+  if (pages && modes) return "file";
+  return modes ? "modes" : plain ? "plain" : "pages";
+}
+
 function render() {
   draftTitle();
-  for (const option of group.options) {
-    const keys = groups.get(option.value);
-    const available = current ? ` · ${keys.filter(key => current[key.id]).length} on radio` : "";
-    option.textContent = `${option.value} · ${keys.filter(bindingAt).length}/${keys.length} set${available}`;
-  }
-  const { bank } = selected;
-  $("layout-gesture").textContent = bank === "favorites" ? "HOLD F + TAP" : selected.group;
-  $("layout-help").textContent = help[bank];
-  groups.get(selected.group).forEach((key, index) => {
-    const button = deck.children[index];
-    const binding = bindingAt(key);
-    const label = binding ? actionText(binding) : "Leave alone";
-    const title = bank === "multi" ? (key.slot === "SHIFT" ? "Shift" : "Normal")
-      : bank === "favorites" ? key.label : key.slot.at(-1);
-    button.setAttribute("aria-label", `${key.label} · ${label}`);
-    button.replaceChildren(element("strong", title), element("span", label));
-    if (binding) button.append(element("small", binding.type === "function" ? describe(binding).label.split(" · ")[0] : binding.id));
-  });
-  syncSelection();
+  const target = layoutOf(draft.configuration);
+  // Leaving a mixed file must reveal the remaining bank, not the old
+  // selector. With no A/B/C assignments, keep the chosen blank layout.
+  if (target !== "file" && draft.configuration[target]) layout.value = target;
+  $("layout-options").hidden = Boolean(current) || target === "file";
+  grid({ layout: target === "file" ? target : layout.value, current, radio, bindingAt, previous });
   const steps = $("layout-steps");
-  const list = $("layout-bindings");
   steps.replaceChildren();
-  list.replaceChildren();
-  const hybrid = draft.configuration.pages && draft.configuration.modes;
-  $("panel-hybrid").hidden = !hybrid;
+  $("panel-hybrid").hidden = target !== "file";
   for (const key of assigned(draft.configuration)) {
-    const binding = bindingAt(key);
-    const edit = element("button", "");
-    const notes = [outsidePicker(key) && "outside picker", current && !current[key.id] && "not on radio"].filter(Boolean);
-    edit.append(element("strong", key.label), element("span", [actionText(binding), ...notes].join(" · ")));
-    edit.addEventListener("click", () => selectGroup(key, true));
-    list.append(edit);
-    if (hybrid && (key.bank === "pages" || key.bank === "modes")) continue;
-    const step = element("p", panelStep(key, binding));
+    if (target === "file" && ["pages", "modes"].includes(key.bank)) continue;
+    const step = element("p", panelStep(key, bindingAt(key)));
     step.prepend(element("strong", key.label));
     steps.append(step);
   }
-  if (!list.childElementCount) list.textContent = steps.textContent = "No shortcuts selected.";
+  if (!steps.childElementCount) steps.textContent = "No panel steps to show.";
+  refresh();
 }
 
-function selectGroup(key, focus = false) {
-  selected = key;
-  group.value = key.group;
-  deck.replaceChildren();
-  for (const target of groups.get(key.group)) {
-    const button = document.createElement("button");
-    button.value = target.slot;
-    button.addEventListener("click", () => {
-      selected = target;
-      filter.value = "";
-      updatePicker();
-    });
-    deck.append(button);
+layout.addEventListener("change", () => {
+  const existing = layoutOf(draft.configuration);
+  if (assigned(draft.configuration).some(key => key.bank === existing) && layout.value !== existing) {
+    if (!confirm("Remove the current A/B/C assignments from this preset? Hold F and MULTI will stay the same.")) {
+      layout.value = existing;
+      return;
+    }
+    const configuration = { ...draft.configuration };
+    delete configuration[existing];
+    draft = { ...draft, configuration };
+    draftState = "Unsaved";
   }
-  filter.value = "";
-  updatePicker();
+  draftChanged();
   render();
-  if (focus) deck.querySelector('[aria-pressed="true"]').focus();
-}
-group.addEventListener("change", () => {
-  const keys = groups.get(group.value);
-  selectGroup(keys.find(bindingAt) || keys.find(key => current?.[key.id]) || keys[0]);
 });
 
-function load(preset, state, message, focus) {
-  if (draftState === "Unsaved" && !confirm("Discard unsaved changes to this draft?")) return;
-  const initial = !draft;
+// Preserve the full editable layout for export, but never fill missing entries
+// with guesses. A partial preset overlays just its named shortcuts on a read.
+function overlay(preset, snapshot) {
+  const known = Object.entries(snapshot).filter(([id, value]) => bindingFor(id, value));
+  const configuration = copyConfiguration(Object.fromEntries(known));
+  for (const [bank, bindings] of Object.entries(preset.configuration)) {
+    Object.assign(configuration[bank] ??= {}, bindings);
+  }
+  return { ...preset, configuration };
+}
+function incompatible(preset, snapshot) {
+  const missing = assigned(preset.configuration).filter(key => !bindingFor(key.id, snapshot[key.id]));
+  return missing.length ? `Cannot compare ${missing.map(key => key.label).join(", ")}: unavailable or unrecognized. Disconnect to open offline. Your preset is unchanged.` : "";
+}
+
+function showDraft(preset, state, message, focus) {
   draft = preset;
   draftChanged();
   draftState = state;
   name.value = preset.name;
-  selectGroup(assigned(preset.configuration)[0] || destinations.find(key => key.id === "FAV,B"), !initial && !focus);
+  layout.value = preset.configuration.modes ? "modes" : layoutOf(preset.configuration);
   status(message);
+  render();
   focus?.focus();
 }
-
-function assign(key) {
-  draft = setBinding(draft, selected, key, radio);
-  draftChanged();
-  draftState = "Unsaved";
-  render();
-  status(`${selected.label}: ${key ? actionText(bindingAt(selected)) : "left alone"}. Unsaved changes.`);
+function load(preset, state, message, focus = $("layout-keys")) {
+  if (busy) return;
+  if (current) {
+    const problem = incompatible(preset, current);
+    if (problem) {
+      invalidatePreview();
+      status("", problem);
+      $("preset-error").focus();
+      return;
+    }
+  }
+  if (draftState === "Unsaved" && !confirm("Discard unsaved changes to this preset?")) return;
+  if (current) showDraft(overlay(preset, current), "Unsaved", "Compared with the last read. Omitted shortcuts keep their radio assignments.", focus);
+  else showDraft(preset, state, message, focus);
 }
-filter.addEventListener("input", updatePicker);
-picker.addEventListener("change", () => {
-  if (picker.value) assign(picker.value);
-});
-$("layout-omit").addEventListener("click", () => {
-  assign("");
-  picker.focus();
-});
+
 name.addEventListener("input", () => {
   draftChanged();
   draft = { ...draft, name: name.value };
@@ -241,7 +154,7 @@ function draftProblem() {
     return { field: name, message: "Enter a name of 1–80 characters." };
   }
   if (!Object.keys(draft.configuration).length) {
-    return { field: picker, message: "Choose at least one shortcut." };
+    return { field: $("layout-keys"), message: "Choose at least one shortcut." };
   }
 }
 
@@ -250,7 +163,7 @@ function output() {
   if (!problem) return serializePreset(draft);
   status("", problem.message);
   problem.field.setAttribute("aria-invalid", "true");
-  $("layout-required").hidden = problem.field !== picker;
+  $("layout-required").hidden = problem.field !== $("layout-keys");
   problem.field.focus();
 }
 
@@ -419,6 +332,7 @@ fileInput.addEventListener("change", async () => {
   if (!file) return;
   clearImport();
   const revision = importRevision;
+  invalidatePreview();
   try {
     if (file.size > 16384) throw new RangeError();
     const preset = readPreset(await file.arrayBuffer());
@@ -440,155 +354,186 @@ function showExample() {
   load(example, "Example", "Example · Only F+B changes. Menu 16-03 opens HF CW power without changing the watts.");
 }
 $("preset-example").addEventListener("click", showExample);
-const invalidatePreview = setupRadio();
-showExample();
-listSaved();
+const connect = $("radio-connect");
+const disconnect = $("radio-disconnect");
+const preview = $("radio-preview");
+const apply = $("radio-apply");
+const message = $("radio-status");
+const error = $("radio-error");
+const compare = $("compare-dialog");
+const picker = $("shortcut-picker");
+const supported = Boolean(navigator.serial && navigator.locks);
+const blank = name => ({ protocolVersion: 1, radio: "FT-891", name, configuration: {} });
 
-function setupRadio() {
-  const connect = $("radio-connect");
-  const disconnect = $("radio-disconnect");
-  const baud = $("radio-baud");
-  const copy = $("radio-copy");
-  const preview = $("radio-preview");
-  const apply = $("radio-apply");
-  const message = $("radio-status");
-  const error = $("radio-error");
-  if (!navigator.serial || !navigator.locks) {
-    message.textContent = "Connection requires Web Serial and Web Locks over HTTPS or localhost. You can still edit offline and use the front-panel steps.";
-    return () => {};
-  }
-
-  let plan;
-  const label = (id, value) => {
-    const binding = bindingFor(id, value);
-    return binding ? actionText(binding) : value;
-  };
-  function refresh() {
-    $("backup-open").disabled = busy;
-    connect.disabled = baud.disabled = Boolean(radio);
-    disconnect.disabled = !radio || radio.disconnected;
-    $("radio-connected").hidden = !current;
-    $("radio-read").disabled = preview.disabled = busy;
-    apply.disabled = busy || !plan?.changed.length;
-    if (!current) return;
-    const unknown = Object.entries(current).some(([id, value]) => !bindingFor(id, value));
-    $("radio-warning").hidden = !unknown;
-    copy.disabled = busy || unknown;
-    $("radio-heading").textContent = plan ? `Preview · ${draft.name}` : "Last read from radio";
+function refresh() {
+  const connected = Boolean(current);
+  const count = changes().length;
+  $("connection").textContent = connected ? "USB connected" : "Offline";
+  $("connect-intro").textContent = connected
+    ? Object.keys(current).length + " shortcuts read · Stay in idle receive. Don’t use the radio panel."
+    : supported ? "Start with your radio’s shortcuts or design a preset offline below."
+      : "USB requires Web Serial and Web Locks in a supported browser. You can edit offline.";
+  $("preset-new").hidden = connected;
+  $("radio-setup").hidden = connected || !supported;
+  $("radio-setup").disabled = busy;
+  connect.disabled = $("radio-baud").disabled = !supported || connected || busy;
+  $("usb-controls").hidden = $("radio-connected").hidden = !connected;
+  disconnect.disabled = !radio || radio.disconnected;
+  $("radio-read").disabled = busy;
+  $("preset-editor").inert = busy;
+  $("backup-open").disabled = busy;
+  $("radio-warning").hidden = !unknown();
+  $("preset-save").disabled = $("preset-export").disabled = Boolean(unknown());
+  $("diff-count").textContent = count ? `${count} pending ${count === 1 ? "change" : "changes"}` : "No changes from the last read.";
+  $("radio-revert").hidden = !count;
+  preview.disabled = busy || !count;
+  preview.textContent = count ? `Review ${count} ${count === 1 ? "change" : "changes"}` : "Review changes";
+  apply.disabled = busy || !plan?.changed.length;
+  $("radio-review").hidden = apply.disabled;
+  preview.hidden = !apply.disabled;
+  if (!apply.disabled) {
     const list = $("radio-keys");
     list.replaceChildren();
-    for (const [id, value] of Object.entries(current)) {
-      const row = document.createElement("li");
-      const change = plan?.changed.includes(id);
-      if (change) row.className = "radio-change";
-      let state = "Current";
-      if (plan) state = change ? "Change" : plan.desired[id] ? "Already matches" : "Leave alone";
-      row.append(element("strong", `${labelFor(id)} · ${state}`));
-      row.append(element("span", `Radio: ${label(id, value)}`));
-      if (change) row.append(element("span", `Preset: ${label(id, plan.desired[id])}`));
+    for (const id of plan.changed) {
+      const label = value => actionText(bindingFor(id, value));
+      const row = element("li", "");
+      row.append(element("strong", labelFor(id)), element("span", "Radio: " + label(plan.current[id])), element("span", "Preset: " + label(plan.desired[id])));
       list.append(row);
     }
+    apply.textContent = `Write ${count} ${count === 1 ? "shortcut" : "shortcuts"}…`;
   }
-
-  async function run(progress, action, browseTarget) {
-    if (busy) return;
-    if (!$("backup-cancel").hidden) clearImport("Backup preview cleared for USB activity.");
-    busy = true;
-    plan = null;
-    message.textContent = progress;
-    error.textContent = "";
-    refresh();
-    showMods();
-    try {
-      message.textContent = await action();
-    } catch (problem) {
-      error.textContent = problem.name === "NotFoundError" ? "Port selection cancelled." : problem.message;
-      message.textContent = "Preview unavailable.";
-    } finally {
-      if (radio.disconnected) {
-        const warning = await radio.close();
-        if (warning) error.textContent += ` ${warning}`;
-        message.textContent = "Disconnected.";
-        radio = current = plan = null;
-      }
-      busy = false;
-      refresh();
-      render();
-      // On narrow screens the diff and errors can be above the triggering button.
-      if (document.activeElement === document.body || $("preset-radio").contains(document.activeElement)) {
-        if (selected === browseTarget && radio?.choicesFor(selected)) $("mods-status").focus();
-        else message.focus();
-      }
-    }
-  }
-
-  function stop(reason) {
-    if (!radio) return;
-    // An interrupted apply owns the result, including any unconfirmed write.
-    if (busy) return radio.close();
-    return run("Disconnecting…", async () => {
-      await radio.close();
-      if (reason) throw reason;
-    });
-  }
-
-  connect.addEventListener("click", () => {
-    radio = new PresetRadio(stop);
-    run("Select the Enhanced USB CAT port…", async () => {
-      current = await radio.connect(Number(baud.value));
-      return "Connected · Layout read. Your draft is unchanged.";
-    });
-  });
-  browse.addEventListener("click", () => {
-    const target = selected;
-    run(`Checking MODS for ${target.label}…`, async () => {
-      await radio.browse(target);
-      return "MODS checked. No writes sent. Preview before applying.";
-    }, target);
-  });
-  disconnect.addEventListener("click", () => stop());
-  window.addEventListener("pagehide", () => stop());
-  $("radio-read").addEventListener("click", () => run("Reading layout…", async () => {
-    current = await radio.read();
-    return "Layout refreshed. Your draft is unchanged.";
-  }));
-  copy.addEventListener("click", () => {
-    load({ protocolVersion: 1, radio: "FT-891", name: "My FT-891 layout", configuration: copyConfiguration(current) },
-      "Unsaved", "Copied from the radio. Name your draft and save locally or export JSON.", name);
-  });
-  preview.addEventListener("click", () => run("Checking the entire draft and reading the layout…", async () => {
-    const problem = draftProblem();
-    if (problem) throw new Error(problem.message);
-    const source = draft;
-    const result = await radio.preview(source);
-    current = result.current;
-    if (source !== draft) return "Draft changed. Preview again.";
-    plan = result;
-    return plan.changed.length ? `Review changes to ${plan.changed.map(labelFor).join(", ")}. No writes sent.`
-      : "All requested shortcuts already match. No writes needed.";
-  }));
-  apply.addEventListener("click", () => {
-    const confirmed = plan;
-    const changes = plan.changed.map(id => `${labelFor(id)}: ${plan.current[id]} → ${plan.desired[id]}`).join("\n");
-    const warning = plan.changed.some(id => !bindingFor(id, plan.current[id]))
-      ? "This editor can’t recreate the unfamiliar shortcut. " : "";
-    if (!confirm(`${warning}Write these shortcuts to the radio?\n${changes}\nThere is no automatic rollback.`)) {
-      message.textContent = "Cancelled. No writes sent.";
-      return;
-    }
-    run("Checking for panel edits, then writing and verifying each change…", async () => {
-      const result = await radio.apply(confirmed);
-      current = result.current;
-      return result.message;
-    });
-  });
-  refresh();
-  return (reason = "Draft changed. Preview again.") => {
-    radio?.invalidate();
-    if (!plan && !(current && !busy && error.textContent)) return;
-    error.textContent = "";
-    plan = null;
-    message.textContent = reason;
-    refresh();
-  };
 }
+
+function invalidatePreview(reason = "Preset changed. Review again before writing.") {
+  radio?.invalidate();
+  if (plan) message.textContent = reason;
+  plan = null;
+  refresh();
+}
+
+async function run(progress, action) {
+  if (busy) return;
+  clearImport();
+  busy = true;
+  plan = null;
+  message.textContent = progress;
+  error.textContent = "";
+  refresh();
+  try {
+    message.textContent = await action();
+  } catch (problem) {
+    error.textContent = problem.name === "NotFoundError" ? "Port selection cancelled." : problem.message;
+    message.textContent = "";
+  } finally {
+    if (radio.disconnected) {
+      const warning = await radio.close();
+      if (warning) error.textContent += " " + warning;
+      compare.close();
+      picker.close();
+      if (unknown()) error.textContent += " Unrecognized shortcuts weren’t copied. This is a partial preset.";
+      radio = current = plan = null;
+      message.textContent = "Disconnected.";
+    }
+    busy = false;
+    render();
+    if (!picker.open && !compare.open) (plan?.changed.length ? $("radio-heading") : error.textContent ? error : message).focus();
+  }
+}
+
+function stop(reason) {
+  if (!radio) return;
+  if (busy) {
+    compare.close();
+    return radio.close();
+  }
+  return run("Disconnecting…", async () => {
+    await radio.close();
+    if (reason) throw reason;
+  });
+}
+
+function useRadio() {
+  showDraft(overlay(blank("My FT-891 layout"), current), "Last read", "");
+}
+function compareDraft() {
+  showDraft(overlay(draft, current), "Unsaved", "Compared with this radio. Only differences are marked.");
+}
+function setOptions(open) {
+  $("usb-options").hidden = !open;
+  $("radio-setup").setAttribute("aria-expanded", String(open));
+}
+$("radio-setup").addEventListener("click", () => setOptions($("usb-options").hidden));
+connect.addEventListener("click", () => {
+  radio = new PresetRadio(stop);
+  run("Select the Enhanced USB CAT port…", async () => {
+    const snapshot = await radio.connect(Number($("radio-baud").value));
+    setOptions(false);
+    if (draftState !== "Draft") {
+      const problem = incompatible(draft, snapshot);
+      $("compare-info").textContent = `Open preset: ${draft.name || "Untitled"}. ${problem || "Compare to keep your edits and fill omitted shortcuts from the radio."}`;
+      $("compare-keep").disabled = Boolean(problem);
+      compare.showModal();
+      // Keep the original draft independent until the operator chooses.
+      const choice = await new Promise(resolve => compare.addEventListener("close", () => resolve(compare.returnValue), { once: true }));
+      compare.returnValue = "";
+      if (!choice || radio.disconnected) {
+        await radio.close();
+        return "";
+      }
+      current = snapshot;
+      if (choice === "keep") compareDraft();
+      else useRadio();
+    } else {
+      current = snapshot;
+      useRadio();
+    }
+    return "Shortcuts read. No writes sent.";
+  });
+});
+$("compare-start").addEventListener("click", () => {
+  if (draftState !== "Unsaved" || confirm("Discard unsaved edits and start from the radio?")) compare.close("start");
+});
+$("compare-keep").addEventListener("click", () => compare.close("keep"));
+$("compare-cancel").addEventListener("click", () => compare.close());
+disconnect.addEventListener("click", () => stop());
+window.addEventListener("pagehide", () => stop());
+$("radio-revert").addEventListener("click", () => {
+  if (confirm("Revert all pending shortcuts to the last read? No writes will be sent.")) useRadio();
+});
+$("radio-read").addEventListener("click", () => {
+  if ((changes().length || draftState === "Unsaved") && !confirm("Replace your preset with a fresh read? Unsaved edits will be discarded.")) return;
+  run("Reading shortcuts…", async () => {
+    current = await radio.read();
+    useRadio();
+    return "Refreshed from radio. No writes sent.";
+  });
+});
+preview.addEventListener("click", () => run("Checking your changes…", async () => {
+  const source = draft;
+  const intent = blank("Pending changes");
+  for (const key of changes()) (intent.configuration[key.bank] ??= {})[key.slot] = bindingAt(key);
+  const result = await radio.preview(intent, current);
+  if (source !== draft) return "Preset changed. Review again.";
+  // Refresh untouched cells, never include them in the write plan.
+  if (draftState === "Saved" && Object.keys(current).some(id => current[id] !== result.current[id])) draftState = "Unsaved";
+  current = result.current;
+  draft = overlay({ ...draft, configuration: intent.configuration }, current);
+  plan = result;
+  return plan.changed.length ? "Review the differences. No writes sent." : "All shortcuts already match. No writes needed.";
+}));
+apply.addEventListener("click", () => {
+  const confirmed = plan;
+  const summary = confirmed.changed.map(id => `${labelFor(id)}: ${actionText(bindingFor(id, confirmed.current[id]))} → ${actionText(bindingFor(id, confirmed.desired[id]))}`).join("\n");
+  if (!confirm(`Write only these shortcuts to the radio?\n${summary}\nThere is no automatic rollback.`)) {
+    message.textContent = "Cancelled. No writes sent.";
+    return;
+  }
+  run("Checking, writing and verifying each change…", async () => {
+    const result = await radio.apply(confirmed);
+    current = result.current;
+    return result.message;
+  });
+});
+
+showDraft(blank(""), "Draft", "");
+listSaved();

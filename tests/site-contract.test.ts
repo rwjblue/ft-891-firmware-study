@@ -164,11 +164,11 @@ test("check a prepared offline site without touching the served HTML, index or w
     "fram_backup.js", "ft891sim.wasm", "fw_cache.js", "home.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
     "og-decoder.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-mods.png",
     "og-presets.png", "og-recovery.png", "og-simulator.png",
-    "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_radio.js", "preset_model.js", "presets.css", "presets.js",
+    "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_radio.js", "preset_model.js", "preset_grid.js", "preset_panel.js", "preset_search.js", "presets.css", "presets.js",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "sfl_zip.js", "sha256.js", "sim_helpers.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
   ].sort());
-  assert.equal(copied.length, 79);
+  assert.equal(copied.length, 82);
   const source = (name: string) => ["build_wasm.sh", "wasm_api.c"].includes(name)
     ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
@@ -176,7 +176,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "9 routes, 79 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "9 routes, 82 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 

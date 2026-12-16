@@ -17,6 +17,7 @@ import "./site-contract.test.ts";
 import "./preset-backup.test.ts";
 import "./preset-model.test.ts";
 import "./preset-radio.test.ts";
+import "./preset-search.test.ts";
 import "./wasm-web.test.ts";
 import "./test-node.test.ts";
 import "./site-tasks.test.ts";
