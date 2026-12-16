@@ -41,7 +41,7 @@ function fixture(t: TestContext) {
   for (const dir of [join(checkout, "tools"), join(checkout, "data"), join(inputs, "data"), bin]) {
     mkdirSync(dir, { recursive: true });
   }
-  for (const source of ["study-cat", "stock-main", "firmware-map", "map-source", "toml"]) {
+  for (const source of ["study", "study-cat", "stock-main", "firmware-map", "map-source", "toml"]) {
     cpSync(join(root, `tools/${source}.ts`), join(checkout, `tools/${source}.ts`));
   }
   cpSync(join(root, "package.json"), join(checkout, "package.json"));

@@ -1,11 +1,98 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test, type TestContext } from "node:test";
 
-const task = resolve(import.meta.dirname, "../mise/tasks/study");
+const root = resolve(import.meta.dirname, "..");
+const task = join(root, "mise/tasks/study");
+const commands = ["fram-verify", "inventory", "menus", "functions", "cat", "dsp", "cw-width", "map", "progress"];
+const usage = `usage: python -m ft891study [-h]
+                            {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
+`;
+const error = `${usage}python -m ft891study: error: `;
+const help = `${usage}
+Command-line interface for the study; all inputs are opened read-only.
+
+positional arguments:
+  {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress}
+    fram-verify         check one or compare two private 32 KiB FRAM dumps
+                        offline
+    inventory           check the stock update ZIP and its three images
+    menus               list stock MAIN's numbered menu records
+    functions           list stock MAIN's front-panel function records
+    cat                 list stock MAIN's CAT commands and handler addresses
+    dsp                 inspect or decode the stock DSP 02-05 TI C674x boot
+                        table (.dat)
+    cw-width            cross-check the two CW width lookups
+    map                 list the checked-in firmware addresses or report
+                        coverage
+    progress            summarize map coverage and static decompilation
+                        milestones across all boards
+
+options:
+  -h, --help            show this help message and exit
+`;
+const narrowHelp = `usage: python -m ft891study
+       [-h]
+       {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...
+
+Command-line interface
+for the study; all
+inputs are opened
+read-only.
+
+positional arguments:
+  {fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress}
+    fram-verify
+    check one or
+    compare two
+    private 32 KiB
+    FRAM dumps offline
+    inventory
+    check the stock
+    update ZIP and its
+    three images
+    menus
+    list stock MAIN's
+    numbered menu
+    records
+    functions
+    list stock MAIN's
+    front-panel
+    function records
+    cat
+    list stock MAIN's
+    CAT commands and
+    handler addresses
+    dsp
+    inspect or decode
+    the stock DSP
+    02-05 TI C674x
+    boot table (.dat)
+    cw-width
+    cross-check the
+    two CW width
+    lookups
+    map
+    list the checked-
+    in firmware
+    addresses or
+    report coverage
+    progress
+    summarize map
+    coverage and
+    static
+    decompilation
+    milestones across
+    all boards
+
+options:
+  -h, --help
+    show this help
+    message and exit
+`;
 
 function fixture(t: TestContext) {
   const temp = mkdtempSync(join(tmpdir(), "study-dispatch-"));
@@ -17,106 +104,100 @@ function fixture(t: TestContext) {
   function executable(name: string, body: string) {
     writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
   }
-  function nodeDependencies() {
-    const toml = join(cwd, "node_modules/@ltd/j-toml");
-    mkdirSync(toml, { recursive: true });
-    writeFileSync(join(toml, "package.json"), "{}");
+  for (const name of ["python", "python3", "npm"]) executable(name, `echo ${name} >> unexpected\nexit 44`);
+  function useNode(withActions = false) {
+    symlinkSync(process.execPath, join(bin, "node"));
+    if (withActions) {
+      // Use the real actions, but with no private inputs and no interpreters on PATH.
+      symlinkSync(join(root, "tools"), join(cwd, "tools"), "dir");
+    } else {
+      // Root help and setup diagnostics must load without any action modules or packages.
+      mkdirSync(join(cwd, "tools"));
+      writeFileSync(join(cwd, "package.json"), '{"type":"module"}');
+      for (const path of ["tools/study.ts", "tools/map-source.ts"]) copyFileSync(join(root, path), join(cwd, path));
+    }
   }
-  function study(args: string[]) {
-    const result = spawnSync("/bin/bash", [task, ...args], { cwd, env: { ...process.env, PATH: bin } });
+  function study(args: string[], columns = "80") {
+    const result = spawnSync("/bin/bash", [task, ...args], {
+      cwd, env: { PATH: bin, COLUMNS: columns, FORCE_COLOR: "1" }, encoding: "utf8", timeout: 5000,
+    });
     assert.ifError(result.error);
-    return result;
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   }
-  // NUL delimiters preserve spaces and empty arguments. The nonzero exit must come from exec.
-  function record(name: "node" | "python") {
-    executable(name, `printf '%s\\0' "$@"\nexit 17`);
+  function expect(args: string[], status: number, stdout: string, stderr: string, columns?: string) {
+    assert.deepEqual(study(args, columns), { status, stdout, stderr }, JSON.stringify(args));
   }
-  function forwards(args: string[], expected: string[]) {
-    const result = study(args);
-    assert.equal(result.status, 17, `${args.join(" ")}: ${result.stderr}`);
-    assert.deepEqual(result.stdout, Buffer.from([...expected, ""].join("\0")));
-    assert.equal(result.stderr.length, 0);
-  }
-  return { cwd, executable, nodeDependencies, study, record, forwards };
+  return { cwd, useNode, executable, study, expect };
 }
 
-test("study routes inventory, map, panel tables, CAT, CW width, DSP and all progress modes to Node with argv intact", t => {
-  const { nodeDependencies, record, forwards } = fixture(t);
-  nodeDependencies();
-  record("node");
-  for (const [command, ...args] of [
-    ["inventory", "--he"], ["inventory", "two words", ""], ["inventory", "--", "-zip"],
-    ["map", "--help"], ["map", "--board", "PANEL", "--evidence", "cpu"], ["map", "--coverage"],
-    ["map", "--board", "MAIN DSP"], ["progress"], ["progress", "--board", "DSP", "--b=PANEL"],
-    ["progress", "--board", "MAIN DSP"], ["progress", "--", "--help"], ["progress", "--", "--update-from", "a path"],
-    ["progress", "--help"], ["progress", "--he"], ["progress", "-h"],
-    ["progress", "--board", "MAIN", "--update-from", "a path"],
-    ["progress", "--update-from=another path", "--board=DSP"], ["progress", "--update-from"],
-    ["progress", "--u=path"], ["progress", "--update-f", "path"], ["progress", "--update-from", "--help"],
-    ["progress", "--up", ""], ["progress", "--update-from=-dash=equals"],
-    ["menus", "--manual-text", "two words", "--id", "", "--", "-main"],
-    ["functions", "--id=-4", "main path"], ["menus", "--help"], ["functions", "--he"],
-    ["cat", "--code", "", "--", "-main path"], ["cat", "--he"],
-    ["cw-width", "--a", "--", "-main path"], ["cw-width", ""], ["cw-width", "--he"],
-    ["dsp", "--help"], ["dsp", "file"], ["dsp", "--dec=a path", "--", "-input"],
-    ["dsp", "two words", "--check-models", ""], ["dsp", "--audit-cinit", "file"],
-  ]) {
-    const panelTable = command === "menus" || command === "functions";
-    const prefix = command === "progress" ? ["--allow-update"] : panelTable ? [command] : [];
-    forwards([command, ...args], [`tools/study-${panelTable ? "panel-ui" : command}.ts`, ...prefix, ...args]);
-  }
-});
-
-test("study routes fram-verify to Node with argv intact and no Python or Node packages", t => {
-  const { cwd, record, forwards } = fixture(t);
-  record("node");
-  for (const args of [["-h"], ["two words", ""], ["--", "-first", "second"]]) {
-    forwards(["fram-verify", ...args], ["tools/study-fram-verify.ts", ...args]);
+test("the task execs only Node, forwarding root and action argv including spaces and empty arguments", t => {
+  const { cwd, executable, expect } = fixture(t);
+  // NUL delimiters distinguish an empty argument from no arguments and preserve spaces.
+  executable("node", 'printf "%s\\0" "$@"\nexit 43');
+  for (const args of [[], [""], ["--he"], ["--", "map"], ["unknown"], ...commands.map(command => [command, "--", "a path", "", "--option=value"])]) {
+    expect(args, 43, ["tools/study.ts", ...args, ""].join("\0"), "");
   }
   assert.deepEqual(readdirSync(cwd), []);
 });
 
-test("study still routes top-level help and command errors to Python without Node dependencies", t => {
-  const { cwd, record, forwards } = fixture(t);
-  record("python");
-  const cases = [[], ["unknown"], ["--help"]];
-  for (const args of cases) forwards(args, ["-m", "ft891study", ...args]);
-  assert.deepEqual(readdirSync(cwd), []);
+test("study root help and errors are plain argparse-style Node output without npm setup", t => {
+  const { cwd, useNode, expect } = fixture(t);
+  useNode();
+  for (const flag of ["-h", "-hh", "--h", "--help"]) expect([flag, "unknown"], 0, help, "");
+  expect(["--other", "--hel"], 0, help, "");
+  expect(["--help"], 0, narrowHelp, "", "24");
+  expect(["--help"], 0, help, "", "0");
+  expect(["--help"], 0, help.replace(usage, usage.trimEnd().replace(/\n +/, " ") + "\n")
+    .replace(/\n {24}(offline|table \(\.dat\)|coverage|milestones)/g, " $1"), "", "120");
+  for (const args of [[], ["--"], ["--what"], ["--what", "--"]]) {
+    expect(args, 2, "", `${error}the following arguments are required: command\n`);
+  }
+  for (const [args, repr] of [
+    [[""], "''"], [["MAP"], "'MAP'"], [["d"], "'d'"], [["toString"], "'toString'"], [["__proto__"], "'__proto__'"],
+    [["./study-map.ts"], "'./study-map.ts'"], [["../../inventory"], "'../../inventory'"], [["a path"], "'a path'"],
+    [["--unknown", "what's this", "--help"], '"what\'s this"'], [["--", "--help"], "'--help'"], [["-.1"], "'-.1'"],
+  ] as const) {
+    expect([...args], 2, "", `${error}argument command: invalid choice: ${repr} (choose from 'fram-verify', 'inventory', 'menus', 'functions', 'cat', 'dsp', 'cw-width', 'map', 'progress')\n`);
+  }
+  for (const [flag, value] of [["--he=two words", "two words"], ["--=x", "x"], ["-hh=", ""], ["-h-", "-"]]) {
+    expect([flag], 2, "", `${error}argument -h/--help: ignored explicit argument '${value}'\n`);
+  }
+  for (const command of commands.slice(1)) {
+    expect([command, "--help"], 1, "", "Missing Node dependencies. Run mise run setup first.\n");
+  }
+  assert.deepEqual(readdirSync(cwd).sort(), ["package.json", "tools"]);
 });
 
-test("study Node commands never install, retry on Python, or mask the Node exit code", t => {
-  const { cwd, executable, nodeDependencies, study } = fixture(t);
-  for (const name of ["python", "python3", "npm"]) {
-    executable(name, `echo ${name} >> unexpected\nexit 1`);
-  }
-  const commands = ["inventory", "map", "progress", "menus", "functions", "cat", "cw-width", "dsp"];
+test("study dispatches help, usage failures and runtime failures through the real Node actions", t => {
+  const { cwd, useNode, expect, study } = fixture(t);
+  useNode(true);
+  symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "dir");
   for (const command of commands) {
-    const missing = study([command]);
-    assert.equal(missing.status, 1);
-    assert.equal(missing.stdout.length, 0);
-    assert.equal(missing.stderr.toString(), "Missing Node dependencies. Run mise run setup first.\n");
+    const normalHelp = study([command, "--help"]);
+    assert.equal(normalHelp.status, 0, normalHelp.stderr);
+    assert.match(normalHelp.stdout, new RegExp(`^usage: python -m ft891study ${command} `));
+    assert.equal(normalHelp.stderr, "");
+    // Option termination at the root does not stop the subparser from recognizing help.
+    expect(["--root-unknown", "--", command, "--he"], 0, normalHelp.stdout, "");
+    const positional = command === "map" || command === "progress" ? [] : ["--", "synthetic missing path"];
+    if (command === "fram-verify") positional.push("optional second path");
+    expect(["--root-unknown", command, ...positional, ""], 2, "", `${error}unrecognized arguments: --root-unknown \n`);
+  }
+  expect(["--root-unknown", "map", "--bad"], 2, "", `${error}unrecognized arguments: --root-unknown --bad\n`);
+  expect(["--root-unknown", "cat", "--code"], 2, "",
+    "usage: python -m ft891study cat [-h] [--code CODE] main\npython -m ft891study cat: error: argument --code: expected one argument\n");
+  expect(["--", "fram-verify", "--", "-missing path", ""], 1, "", "study: expected a regular FRAM dump file\n");
+  expect(["--", "cat", "--", "-missing path"], 1, "", "study: [Errno 2] No such file or directory: '-missing path'\n");
+  assert.deepEqual(readdirSync(cwd).sort(), ["node_modules", "tools"]);
+});
+
+test("study does not fall back or install when Node is missing", t => {
+  const { cwd, study } = fixture(t);
+  for (const args of [[], ["--help"], ["unknown"], ...commands.map(command => [command])]) {
+    const result = study(args);
+    assert.deepEqual({ ...result, stderr: result.stderr.replace(/: line \d+: /, ": ") }, {
+      status: 127, stdout: "", stderr: `${task}: exec: node: not found\n`,
+    });
   }
   assert.deepEqual(readdirSync(cwd), []);
-  const framWithoutNode = study(["fram-verify", "--help"]);
-  assert.equal(framWithoutNode.status, 127);
-  assert.equal(framWithoutNode.stdout.length, 0);
-  assert.equal(framWithoutNode.stderr.toString().replace(/: line \d+: /, ": "), `${task}: exec: node: not found\n`);
-  nodeDependencies();
-  for (const command of commands) {
-    const noNode = study([command]);
-    assert.equal(noNode.status, 127);
-    assert.equal(noNode.stdout.length, 0);
-    assert.equal(noNode.stderr.toString().replace(/: line \d+: /, ": "), `${task}: exec: node: not found\n`);
-  }
-  executable("node", 'printf "%s\\n" "$1" >> calls\nexit 43');
-  for (const command of [...commands, "fram-verify"]) {
-    const failed = study([command]);
-    assert.equal(failed.status, 43);
-    assert.equal(failed.stdout.length, 0);
-    assert.equal(failed.stderr.length, 0);
-  }
-  assert.deepEqual(readdirSync(cwd).sort(), ["calls", "node_modules"]);
-  assert.equal(readFileSync(join(cwd, "calls"), "utf8"),
-    "tools/study-inventory.ts\ntools/study-map.ts\ntools/study-progress.ts\ntools/study-panel-ui.ts\ntools/study-panel-ui.ts\n" +
-    "tools/study-cat.ts\ntools/study-cw-width.ts\ntools/study-dsp.ts\ntools/study-fram-verify.ts\n");
 });

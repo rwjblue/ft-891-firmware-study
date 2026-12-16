@@ -51,7 +51,7 @@ function fixture(t: TestContext) {
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const bin = join(cwd, "bin");
   for (const dir of ["tools", "data", "bin"]) mkdirSync(join(cwd, dir));
-  for (const source of ["study-cw-width", "stock-main", "firmware-map", "map-source", "toml"]) {
+  for (const source of ["study", "study-cw-width", "stock-main", "firmware-map", "map-source", "toml"]) {
     cpSync(join(root, `tools/${source}.ts`), join(cwd, `tools/${source}.ts`));
   }
   cpSync(join(root, "package.json"), join(cwd, "package.json"));

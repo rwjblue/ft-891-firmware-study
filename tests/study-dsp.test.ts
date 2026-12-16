@@ -115,14 +115,16 @@ function cliFixture(t: TestContext) {
   const pkg = realpathSync.native(mkdtempSync(join(tmpdir(), "study-dsp-cli-")));
   t.after(() => rmSync(pkg, { recursive: true, force: true }));
   const paths = ["package.json", "mise/tasks/study", ...[
-    "study-dsp", "study-dsp-cinit", "study-dsp-image", "study-dsp-models", "study-cw-width", "stock-main",
+    "study", "study-dsp", "study-dsp-cinit", "study-dsp-image", "study-dsp-models", "study-cw-width", "stock-main",
     "private-output", "firmware-map", "map-source", "toml", "dsp/cw-wave", "dsp/cinit-report", "dsp/words",
   ].map(tool => `tools/${tool}.ts`)];
   const shards = "data/map/DSP-02-05";
   for (const path of [...paths, `${shards}/ram-cinit.tsv`]) mkdirSync(dirname(join(pkg, path)), { recursive: true });
   for (const path of paths) copyFileSync(join(root, path), join(pkg, path));
   symlinkSync(join(root, "node_modules"), join(pkg, "node_modules"));
+  // Only Node and the Git worktree probe are available in the DSP task's PATH.
   symlinkSync(process.execPath, join(pkg, "node"));
+  writeFileSync(join(pkg, "git"), '#!/bin/bash\nexec /usr/bin/git "$@"\n', { mode: 0o755 });
 
   const base = 0x11800000;
   const records = [...table, ...Array.from({ length: 140 }, (_, i): [string, Buffer] => [`fixture_${i}`, words(i + 1)])]
@@ -176,7 +178,7 @@ decoded_sha256 = "${decodedHash}"
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
   function cli(...args: string[]) {
     const result = spawnSync("/bin/bash", ["mise/tasks/study", "dsp", ...args], {
-      cwd: pkg, encoding: "utf8", env: { ...env, PATH: `${pkg}:${process.env.PATH}`, COLUMNS: "80" },
+      cwd: pkg, encoding: "utf8", env: { ...env, PATH: pkg, COLUMNS: "80" },
     });
     assert.ifError(result.error);
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };

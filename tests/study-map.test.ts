@@ -61,7 +61,7 @@ image_writable = true
   const tools = join(cwd, "tools");
   mkdirSync(tools, { recursive: true });
   copyFileSync(join(root, "package.json"), join(cwd, "package.json"));
-  for (const file of ["study-map.ts", "firmware-map.ts", "map-source.ts", "toml.ts"]) {
+  for (const file of ["study.ts", "study-map.ts", "firmware-map.ts", "map-source.ts", "toml.ts"]) {
     copyFileSync(join(root, "tools", file), join(tools, file));
   }
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "dir");
@@ -70,6 +70,21 @@ image_writable = true
   }
   return { cwd, maps, table };
 }
+
+test("study map task reads a synthetic map with only Node on PATH", t => {
+  const { cwd, table } = fixture(t);
+  table("MAIN-test.tsv", row());
+  const bin = join(cwd, "bin");
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, "node"));
+  const result = spawnSync("/bin/bash", [join(root, "mise/tasks/study"), "map", "--b=MAIN", "--ev", "cpu"], {
+    cwd, env: { PATH: bin, COLUMNS: "80" }, encoding: "utf8",
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, `board\tversion\t${header}\nMAIN\ttest\t${row()}\n`);
+});
 
 test("study map matches complete public TSVs, filters and coverage byte for byte", () => {
   const maps = publicMaps(root);

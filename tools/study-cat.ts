@@ -1,6 +1,7 @@
 import { getSystemErrorMessage } from "node:util";
 import { quoted } from "./map-source.ts";
 import { readStockMain } from "./stock-main.ts";
+import { checkStudyExtras, reportStudyError, StudyUsageError, studyProgram } from "./study.ts";
 
 const commandCount = 121;
 const errorHandler = 0x19358;
@@ -41,13 +42,9 @@ function readCatCommands(image: Buffer): { index: number; code: string; handler:
   });
 }
 
-const program = "python -m ft891study";
-const command = `${program} cat`;
-const commands = "{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...";
+const command = `${studyProgram} cat`;
 const columns = Number(process.env.COLUMNS);
 const width = (Number.isInteger(columns) && columns > 0 ? columns : process.stdout.columns || 80) - 2;
-
-class UsageError extends Error {}
 
 function usage(prog: string, options: string[], positional: string): string {
   const prefix = `usage: ${prog}`;
@@ -98,14 +95,14 @@ const matches = (key: string) => key.startsWith("--") ? flags.filter(flag => fla
 const isOption = (arg: string) => arg.startsWith("-h") || matches(arg.split("=", 1)[0]).length > 0 ||
   (arg.startsWith("-") && arg.length > 1 && !/^-\.?\p{Nd}/u.test(arg) && !arg.includes(" "));
 
-function parse(args: string[]): { main: string; code?: string } | undefined {
+function parse(args: string[], rootExtras: readonly string[]): { main: string; code?: string } | undefined {
   const extra: string[] = [];
   let main: string | undefined;
   let mainIndex = -1;
   let code: string | undefined;
   let literal = false;
   const invalid = (message: string): never => {
-    throw new UsageError(`${syntax()}\n${command}: error: ${message}`);
+    throw new StudyUsageError(`${syntax()}\n${command}: error: ${message}`);
   };
 
   for (let i = 0; i < args.length; i++) {
@@ -138,9 +135,7 @@ function parse(args: string[]): { main: string; code?: string } | undefined {
   }
 
   if (main === undefined) return invalid("the following arguments are required: main");
-  if (extra.length) {
-    throw new UsageError(`${usage(program, ["[-h]"], commands)}\n${program}: error: unrecognized arguments: ${extra.join(" ")}`);
-  }
+  checkStudyExtras(rootExtras, extra);
   // Match pathlib's lexical spelling without normalizing '..' across symlinks.
   const root = main.startsWith("//") && !main.startsWith("///") ? "//" : main.startsWith("/") ? "/" : "";
   main = (root + main.split("/").filter(part => part && part !== ".").join("/")) || ".";
@@ -163,8 +158,8 @@ function readMain(path: string): Buffer {
   }
 }
 
-function run(args: string[]): void {
-  const options = parse(args);
+function run(args: string[], rootExtras: readonly string[]): void {
+  const options = parse(args, rootExtras);
   if (!options) {
     process.stdout.write(help());
     return;
@@ -177,16 +172,12 @@ function run(args: string[]): void {
   process.stdout.write(lines.join("\n") + "\n");
 }
 
-if (import.meta.main) {
+export function runStudyCat(args: string[], rootExtras: readonly string[] = []): void {
   try {
-    run(process.argv.slice(2));
+    run(args, rootExtras);
   } catch (error) {
-    if (error instanceof UsageError) {
-      console.error(error.message);
-      process.exitCode = 2;
-    } else {
-      console.error(`study: ${error instanceof Error ? error.message : error}`);
-      process.exitCode = 1;
-    }
+    reportStudyError(error);
   }
 }
+
+if (import.meta.main) runStudyCat(process.argv.slice(2));

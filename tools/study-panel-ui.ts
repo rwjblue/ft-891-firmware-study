@@ -4,14 +4,11 @@ import { decodeUtf8 } from "./firmware-map.ts";
 import { quoted } from "./map-source.ts";
 import { checkManual, readFunctions, readMenus } from "./panel-ui.ts";
 import { readStockMain } from "./stock-main.ts";
-
-const program = "python -m ft891study";
-const commands = "{fram-verify,inventory,menus,functions,cat,dsp,cw-width,map,progress} ...";
+import { checkStudyExtras, reportStudyError, StudyUsageError, studyProgram } from "./study.ts";
 const idHelp = "one record; e.g. 18-03 for menus, 10 for functions";
 const manualHelp = "check all menu IDs against a page-preserving text export of the Operating Manual";
 
 type Command = "menus" | "functions";
-class UsageError extends Error {}
 
 function integer(value: string): bigint | undefined {
   const match = /^\p{White_Space}*([+-]?\p{Nd}(?:_?\p{Nd})*)\p{White_Space}*$/u.exec(value);
@@ -56,7 +53,7 @@ function usage(prog: string, options: string[], positional: string): string {
 }
 
 function syntax(command: Command): string {
-  return usage(`${program} ${command}`, command === "menus" ? ["[-h]", "[--id ID]", "[--manual-text MANUAL_TEXT]"] : ["[-h]", "[--id ID]"], "main");
+  return usage(`${studyProgram} ${command}`, command === "menus" ? ["[-h]", "[--id ID]", "[--manual-text MANUAL_TEXT]"] : ["[-h]", "[--id ID]"], "main");
 }
 
 function help(command: Command): string {
@@ -88,7 +85,7 @@ function inputPath(arg: string): string {
   return (root + arg.split("/").filter(part => part && part !== ".").join("/")) || ".";
 }
 
-function parse(command: Command, args: string[]): { main: string; manual?: string; id?: string | bigint } | undefined {
+function parse(command: Command, args: string[], rootExtras: readonly string[]): { main: string; manual?: string; id?: string | bigint } | undefined {
   const flags = command === "menus" ? ["--help", "--id", "--manual-text"] : ["--help", "--id"];
   const extra: string[] = [];
   let main: string | undefined;
@@ -97,7 +94,7 @@ function parse(command: Command, args: string[]): { main: string; manual?: strin
   let id: string | bigint | undefined;
   let literal = false;
   const invalid = (message: string): never => {
-    throw new UsageError(`${syntax(command)}\n${program} ${command}: error: ${message}`);
+    throw new StudyUsageError(`${syntax(command)}\n${studyProgram} ${command}: error: ${message}`);
   };
   const matches = (key: string) => key.startsWith("--") ? flags.filter(flag => flag.startsWith(key)) : [];
   const isOption = (arg: string) => arg.startsWith("-h") || matches(arg.split("=", 1)[0]).length > 0 ||
@@ -143,9 +140,7 @@ function parse(command: Command, args: string[]): { main: string; manual?: strin
   }
 
   if (main === undefined) return invalid("the following arguments are required: main");
-  if (extra.length) {
-    throw new UsageError(`${usage(program, ["[-h]"], commands)}\n${program}: error: unrecognized arguments: ${extra.join(" ")}`);
-  }
+  checkStudyExtras(rootExtras, extra);
   return { main, manual, id };
 }
 
@@ -167,8 +162,8 @@ function readInput<T>(path: string, read: (path: string) => T): T {
 
 const hexOffset = (offset: number) => `0x${offset.toString(16).padStart(5, "0")}`;
 
-function run(command: Command, args: string[]): void {
-  const options = parse(command, args);
+function run(command: Command, args: string[], rootExtras: readonly string[]): void {
+  const options = parse(command, args, rootExtras);
   if (!options) {
     process.stdout.write(help(command));
     return;
@@ -192,18 +187,16 @@ function run(command: Command, args: string[]): void {
   process.stdout.write(lines.join("\n") + "\n");
 }
 
-if (import.meta.main) {
-  const [, , command, ...args] = process.argv;
+export function runStudyPanelUi(command: string | undefined, args: string[], rootExtras: readonly string[] = []): void {
   try {
     if (command !== "menus" && command !== "functions") throw new Error("expected menus or functions");
-    run(command, args);
+    run(command, args, rootExtras);
   } catch (error) {
-    if (error instanceof UsageError) {
-      console.error(error.message);
-      process.exitCode = 2;
-    } else {
-      console.error(`study: ${error instanceof Error ? error.message : error}`);
-      process.exitCode = 1;
-    }
+    reportStudyError(error);
   }
+}
+
+if (import.meta.main) {
+  const [, , command, ...args] = process.argv;
+  runStudyPanelUi(command, args);
 }

@@ -30,7 +30,7 @@ function fixture(t: TestContext) {
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, "node"));
   // Exercise the unmodified entry point with no Python, npm, TOML or installed packages.
-  for (const file of [cli, "tools/map-source.ts", "site/web/fram_backup.js", "site/web/sha256.js"]) {
+  for (const file of [cli, "tools/study.ts", "tools/map-source.ts", "site/web/fram_backup.js", "site/web/sha256.js"]) {
     mkdirSync(join(cwd, dirname(file)), { recursive: true });
     copyFileSync(join(root, file), join(cwd, file));
   }

@@ -59,7 +59,7 @@ class ProgressTests(unittest.TestCase):
                 "NO_COLOR": "1",
             }
             result = subprocess.run(
-                ["/bin/bash", progress.ROOT / "mise/tasks/study", "--help"],
+                ["python", "-m", "ft891study", "--help"],
                 cwd=cwd,
                 env=env,
                 capture_output=True,

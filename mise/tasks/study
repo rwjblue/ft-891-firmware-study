@@ -3,23 +3,4 @@
 #MISE raw_args=true
 set -euo pipefail
 
-case "${1-}" in
-  fram-verify)
-    shift
-    exec node tools/study-fram-verify.ts "$@"
-    ;;
-  inventory|map|progress|menus|functions|cat|cw-width|dsp)
-    if [[ ! -f node_modules/@ltd/j-toml/package.json ]]; then
-      echo 'Missing Node dependencies. Run mise run setup first.' >&2
-      exit 1
-    fi
-    subcommand=$1
-    shift
-    case "$subcommand" in
-      progress) exec node tools/study-progress.ts --allow-update "$@" ;;
-      menus|functions) exec node tools/study-panel-ui.ts "$subcommand" "$@" ;;
-      *) exec node "tools/study-$subcommand.ts" "$@" ;;
-    esac
-    ;;
-  *) exec python -m ft891study "$@" ;;
-esac
+exec node tools/study.ts "$@"
