@@ -20,8 +20,8 @@ function keyed(root: string, path: string, ref = "") {
   return `${path}?${ref}v=${hash("sha256", readFileSync(join(root, path))).slice(0, 16)}`;
 }
 
-test("moduleScripts reproduces all five blocks exactly; every URL keys its own bytes", () => {
-  assert.deepEqual(Object.keys(pages), ["index", "mods", "simulator", "flash", "decoder"]);
+test("moduleScripts reproduces all six blocks exactly; every URL keys its own bytes", () => {
+  assert.deepEqual(Object.keys(pages), ["index", "mods", "simulator", "flash", "decoder", "presets"]);
   const catalog = readFileSync(join(web, "catalog.js"), "utf8");
   const ref = catalog.match(/FLASH_891_REF = "([0-9a-f]{40})"/)![1];
   for (const [page, entry] of Object.entries(pages)) {

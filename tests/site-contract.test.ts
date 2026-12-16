@@ -50,6 +50,7 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
     simulator: `${site}og-simulator.png`,
     flash: `${site}og-flash.png`,
     decoder: `${site}og-decoder.png`,
+    presets: `${site}og-presets.png`,
     recovery: `${site}og-recovery.png`,
     "how-the-radio-works": `${site}og-how-the-radio-works.png`,
     "how-we-studied-it": `${site}og-how-we-studied-it.png`,
@@ -73,7 +74,7 @@ test("each page has one icon and unique, unambiguous social metadata", () => {
     }
     seenImages.add(expectedImage);
   }
-  assert.equal(seenImages.size, 8);
+  assert.equal(seenImages.size, 9);
 });
 
 test("the browser and published v1 schema agree with the shared preset vectors", async () => {
@@ -162,11 +163,12 @@ test("check a prepared offline site without touching the served HTML, index or w
     "demo-walkthrough-poster.jpg", "demo-walkthrough.mp4", "demo-walkthrough.webm", "favicon.svg", "flash_ui.js",
     "fram_backup.js", "ft891sim.wasm", "fw_cache.js", "home.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "mods.js", "og-card.png",
     "og-decoder.png", "og-flash.png", "og-how-the-radio-works.png", "og-how-we-studied-it.png", "og-mods.png",
-    "og-recovery.png", "og-simulator.png",
+    "og-presets.png", "og-recovery.png", "og-simulator.png",
+    "preset_data.js", "preset_model.js", "presets.css", "presets.js",
     "patch_evidence.js", "patcher.js", ...patches, "radio_lock.js", "preset_json.js", "schemas/ft-891-preset-v1.json", "sfl_zip.js", "sha256.js", "sim_helpers.js",
     "site_theme.js", "style.css", "supersession.js", "swr-sweep.svg", "test_wasm.mjs", "version_report.js", "walkthrough.js", "wasm_api.c",
   ].sort());
-  assert.equal(copied.length, 68);
+  assert.equal(copied.length, 73);
   const source = (name: string) => ["build_wasm.sh", "wasm_api.c"].includes(name)
     ? join(import.meta.dirname, "../sim/wasm", name) : join(web, name);
   const lines = copied.map(name => {
@@ -174,7 +176,7 @@ test("check a prepared offline site without touching the served HTML, index or w
     return `${digest}  ${name}\n`;
   });
   const run = (...options: string[]) => execFileSync(process.execPath, [cli, "--root", root, ...options], { encoding: "utf8" });
-  assert.equal(run(), "8 routes, 68 byte-matched assets and generated metadata passed\n");
+  assert.equal(run(), "9 routes, 73 byte-matched assets and generated metadata passed\n");
   const manifest = run("--manifest");
   assert.equal(manifest, lines.join(""));
 
@@ -244,7 +246,7 @@ test("check a prepared offline site without touching the served HTML, index or w
   await t.test("enforce Cloudflare Web Analytics beacon only when configured and reject raw mailto", t => {
     const token = "73c2d79fa2114ea3b06ee88ecd40a86f";
     const beacon = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"${token}"}'></script>`;
-    const pages = ["index.html", "mods.html", "simulator.html", "flash.html", "decoder.html",
+    const pages = ["index.html", "mods.html", "simulator.html", "flash.html", "decoder.html", "presets.html",
       "recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"];
     const originals = new Map(pages.map(name => [name, readFileSync(join(root, name), "utf8")]));
     t.after(() => {

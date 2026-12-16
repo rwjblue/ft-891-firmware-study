@@ -72,6 +72,7 @@ export const apps = [
     "sfl_zip", "supersession", "vendor/891flash/patch", "vendor/891flash/util", "version_report"]],
   ["decoder", "decoder", ["build_id", "decoder_changes", "fram_backup", "manual_pdf", "mod_guides_data", "mod_previews", "radio_lock",
     "supersession", "version_report"]],
+  ["presets", "presets", ["preset_data", "preset_json", "preset_model"]],
 ] as const;
 
 await init();
@@ -108,7 +109,7 @@ export function referenceScripts(root: string): Record<string, ScriptGraph> {
   const ref = `ref=${pin[1]}`;
   return Object.fromEntries(apps.map(([slug, entry, imports]) => {
     const main = `./${entry}.js`;
-    const paths = [...common, ...imports].map(name => `./${name}.js`).sort();
+    const paths = [...(slug === "presets" ? [] : common), ...imports].map(name => `./${name}.js`).sort();
     checkImports(root, main, [main, ...paths.filter(path => !path.startsWith("./vendor/"))]);
     function url(path: string) {
       if (path.startsWith("./vendor/")) return `${path}?${ref}`;

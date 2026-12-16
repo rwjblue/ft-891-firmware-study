@@ -29,6 +29,7 @@ on:
       - "data/891flash-web.toml"
       - "data/patches-web.toml"
       - "data/mods/**"
+      - "data/configuration/v1/**"
       - "tools/fetch-web-flasher.ts"
       - "tools/build-changelog-index.ts"
       - "tools/build-mod-guides.ts"

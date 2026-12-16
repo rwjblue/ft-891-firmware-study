@@ -9,7 +9,7 @@ function read(path: string): string {
 }
 
 test("all pages load the site preference before styles, independently of the LCD", () => {
-  for (const page of ["index", "mods", "simulator", "flash", "decoder"]) {
+  for (const page of ["index", "mods", "simulator", "flash", "decoder", "presets"]) {
     const html = read(`site/.check/${page}.html`);
     const script = html.indexOf('<script src="./site_theme.js"></script>');
     assert.ok(script > 0);
@@ -117,7 +117,7 @@ test("Space on the theme button stays out of the simulator's push-to-talk shortc
 });
 
 test("feedback email buttons assemble pre-populated mailto URLs without static email addresses", () => {
-  for (const page of ["index", "mods", "simulator", "flash", "decoder", "recovery", "how-the-radio-works", "how-we-studied-it"]) {
+  for (const page of ["index", "mods", "simulator", "flash", "decoder", "presets", "recovery", "how-the-radio-works", "how-we-studied-it"]) {
     const html = read(`site/.check/${page}.html`);
     assert.ok(html.includes("data-feedback-email"), `${page}: feedback email trigger`);
     assert.doesNotMatch(html, /mailto:|ft891@n1rwj\.com/i, `${page}: no static mailto or address`);

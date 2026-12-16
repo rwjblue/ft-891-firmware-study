@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual as equal, parseArgs } from "node:util";
+import { renderPresetData } from "../site/preset-data.ts";
 import { buildChangelogIndex, publishedNotes, publishedRevision } from "./build-changelog-index.ts";
 import { loadModGuides, renderModGuidesModule } from "./build-mod-guides.ts";
 import { guides, renderArticle } from "./build-web-guides.ts";
@@ -23,7 +24,7 @@ export function assetRoot(name: string) {
 const site = new URL("https://ft891.n1rwj.com/");
 const entries = new Map([
   ["index.html", "home"], ["mods.html", "mods"], ["simulator.html", "app"],
-  ["flash.html", "flash_ui"], ["decoder.html", "decoder"],
+  ["flash.html", "flash_ui"], ["decoder.html", "decoder"], ["presets.html", "presets"],
 ]);
 const guideRoutes = new Set(["recovery.html", "how-the-radio-works.html", "how-we-studied-it.html"]);
 export const routes = new Set([...entries.keys(), ...guideRoutes]);
@@ -39,6 +40,7 @@ const ogImages: Readonly<Record<string, string>> = {
   "simulator.html": "og-simulator.png",
   "flash.html": "og-flash.png",
   "decoder.html": "og-decoder.png",
+  "presets.html": "og-presets.png",
   "recovery.html": "og-recovery.png",
   "how-the-radio-works.html": "og-how-the-radio-works.png",
   "how-we-studied-it.html": "og-how-we-studied-it.png",
@@ -49,6 +51,7 @@ export const assets = new Set([
   "decoder_changes.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
   "supersession.js", "version_report.js", "walkthrough.js", "preset_json.js", "schemas/ft-891-preset-v1.json",
+  "presets.css", "preset_data.js", "preset_model.js",
   ...Array.from(entries.values(), entry => `${entry}.js`),
   ...bundledPatchIds.map(id => `patches/${id}.patch.json`),
   // Compatibility paths published by Pages, not additional runtime dependencies.
@@ -123,6 +126,8 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
     renderModGuidesModule(loadModGuides()),
     "stale or mismatched mod_guides_data.js",
   );
+
+  assert.equal(readText(join(root, "preset_data.js")), renderPresetData(), "stale or mismatched preset_data.js");
 
   const revision = publishedRevision(undefined, root);
   const sources: [string, string][] = [["ft-891-firmware-study", repo]];
@@ -298,7 +303,8 @@ function checkScripts(
   const theme = headScripts[0];
   assert(theme && equal(theme.attrs, { src: "./site_theme.js" }), "blocking theme script");
   const styles = head.children.filter(el => el.tag === "link" && el.attrs.rel === "stylesheet");
-  const href = styles.at(-1)?.attrs.href;
+  if (page === "presets.html") assert.equal(styles.at(-1)?.attrs.href, "./presets.css");
+  const href = styles.at(page === "presets.html" ? -2 : -1)?.attrs.href;
   const query: Record<string, string> = {
     "mods.html": "?ui=279", "flash.html": "?ui=279", "decoder.html": "?ui=279", "simulator.html": "?ui=279",
   };

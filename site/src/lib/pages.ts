@@ -3,6 +3,7 @@ export const links = [
   { slug: "mods", label: "Features" },
   { slug: "flash", label: "Install" },
   { slug: "decoder", label: "My Firmware" },
+  { slug: "presets", label: "Presets" },
   { slug: "simulator", label: "Live Simulator" },
 ] as const;
 
