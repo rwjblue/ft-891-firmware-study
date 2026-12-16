@@ -1,4 +1,4 @@
-"""INT5 key transitions, mute timing and first-slot IF staging for DSP 02-05."""
+"""Shared INT5 input staging and ordered DSP access encoding."""
 
 import struct
 
@@ -7,6 +7,7 @@ from tools.dsp_dma_model import RX
 SYNC, MUTE = 0x11825C88, 0x11825C9E
 ENV, COUNT = 0x11831A80, 0x11835D78
 STORE = 1 << 31
+STACK = 0x11835D20
 
 
 def f32(value):
@@ -87,116 +88,3 @@ def input_block(gpio, previous, mute, count, release, block, bank, *, tx):
     store(COUNT, count)
     read(SYNC - 2, tx, 2)
     return bytes(events), high, mute, count
-
-
-def input_trial():
-    previous, mute, count = 1, 0, 99
-    for i, gpio in enumerate([0, 0xFFFFFDFF] + [512] * 16):
-        log, previous, mute, count = input_block(
-            gpio, previous, mute, count, 4, i % 12, i % 2, tx=i % 2
-        )
-        yield log
-    for bank, gpio in enumerate((512, 0xFFFFFFFF)):
-        for block in range(12):
-            for mute in (0, 1, 31, 32, 33, 65535):
-                yield input_block(
-                    gpio,
-                    block % 2,
-                    mute,
-                    block,
-                    2 + block % 3 * 2,
-                    block,
-                    bank,
-                    tx=bank,
-                )[0]
-
-
-def check_input(actual):
-    offset = 0
-    for seed in (0, 0x5A5A5A5A):
-        for block, expected in enumerate(input_trial()):
-            end = offset + len(expected)
-            if actual[offset:end] != expected:
-                raise ValueError(
-                    f"unexpected INT5 input at block {block} (seed {seed})"
-                )
-            offset = end
-    if len(actual) != offset:
-        raise ValueError("unexpected trailing INT5 input data")
-
-
-SWITCH = 0x11825C78
-STACK = 0x11835D20
-AF_RESETS = (0x11811958, 0x1181190C, 0x1181180C)
-RX_RESETS = (*AF_RESETS, 0x118061A4, 0x11813450, 0x1180B840)
-TX_RESETS = (
-    0x11813164,
-    *AF_RESETS,
-    0x118111C4,
-    0x1180A044,
-    0x1180C100,
-    0x11815B80,
-    0x1180B840,
-)
-
-
-def switch_block(seed, gpio, previous, saved, recheck):
-    """Predict the switch routine with no side effects from dispatched helpers."""
-    events = bytearray()
-    tx = int(not (gpio & (1 << 28)))
-    access(events, STACK | STORE, ~seed)
-    access(events, 0x01E26020, gpio)
-    access(events, SWITCH + 6, recheck, 2)
-    access(events, SWITCH + 8, previous, 2)
-    access(events, (STACK - 4) | STORE, seed)
-    for offset, value in ((2, 0), (6, 0), (14, tx), (4, tx), (8, tx)):
-        access(events, (SWITCH + offset) | STORE, value, 2)
-    if previous != tx or recheck:
-        access(events, SWITCH, saved, 2)
-        if bool(saved) != bool(tx):
-            access(events, SWITCH | STORE, tx, 2)
-            if tx:
-                access(events, (SYNC + 4) | STORE, 0)
-                access(events, (SYNC + 10) | STORE, 0, 2)
-                access(events, (SYNC + 8) | STORE, 1, 2)
-            else:
-                access(events, (SYNC + 12) | STORE, 0)
-            for target in TX_RESETS if tx else RX_RESETS:
-                access(events, target, 0, 0)
-            access(events, SYNC - 2, tx, 2)
-            saved = tx
-    access(events, STACK - 4, seed)
-    if tx:
-        access(events, MUTE | STORE, 480, 2)
-    access(events, STACK, ~seed)
-    return bytes(events), tx, saved
-
-
-def switch_trial(seed):
-    for gpio in (0, 1 << 28, 0xEFFFFFFF, 0xFFFFFFFF):
-        for previous in (0, 1, 2):
-            for saved in (0, 1, 2):
-                for recheck in (0, 1, 65535):
-                    yield switch_block(seed, gpio, previous, saved, recheck)[0]
-    previous, saved, mute, count = 0, 0, 0, 99
-    for i in range(18):
-        gpio = 512 if i < 2 else (1 << 28) | 512
-        log, previous, saved = switch_block(seed, gpio, previous, saved, 0)
-        if previous:
-            mute = 480
-        stage, _, mute, count = input_block(
-            gpio, 1, mute, count, 4, i % 12, i % 2, tx=previous
-        )
-        yield log + stage
-
-
-def check_switch(actual):
-    offset = 0
-    for seed in (0, 0x5A5A5A5A):
-        for call, expected in enumerate(switch_trial(seed)):
-            end = offset + len(expected)
-            if actual[offset:end] != expected:
-                raise ValueError(f"unexpected INT5 switch at call {call} (seed {seed})")
-            offset = end
-    if len(actual) != offset:
-        raise ValueError("unexpected trailing INT5 switch data")

@@ -149,5 +149,7 @@ test("checkDispatch rejects reordered accesses and trials, a missing seed, trunc
     message: "unexpected TX dispatch at seed, previous, mode, dirty = (1515870810, 0, 0, 0)",
   });
   assert.throws(() => checkDispatch(report.subarray(0, -1)), /unexpected TX dispatch.*\(1515870810, 65535, 65535, 32768\)/);
-  assert.throws(() => checkDispatch(Buffer.concat([report, Buffer.of(0)])), /extra TX dispatch accesses/);
+  for (const trailing of [0, 0x78]) {
+    assert.throws(() => checkDispatch(Buffer.concat([report, Buffer.of(trailing)])), /extra TX dispatch accesses/);
+  }
 });

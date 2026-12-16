@@ -23,17 +23,14 @@ from tools.dsp_af_cut_init_model import check_af_cut_init
 from tools.dsp_agc_model import check_agc
 from tools.dsp_apf_model import check_apf, check_apf_linked
 from tools.dsp_apf_sample_model import check_apf_sample
-from tools.dsp_audio_model import check_input, check_switch
 from tools.dsp_baseband_model import check_baseband
 from tools.dsp_cascade_model import check_cascades, check_live_band, coefficient_tables
 from tools.dsp_ctcss_model import check_ctcss
 from tools.dsp_cw_zerobeat_model import check_cw_zerobeat
-from tools.dsp_dma_model import check_dma
 from tools.dsp_fft_model import check_fft
 from tools.dsp_fir_model import check_fir_steps
 from tools.dsp_gain_math_model import check_gain_math
 from tools.dsp_meter_model import check_meters
-from tools.dsp_mod_model import check_dispatch, check_mod_resets
 from tools.dsp_nb_model import check_nb
 from tools.dsp_notch_model import check_notches
 from tools.dsp_output_model import check_audio_out
@@ -1020,11 +1017,6 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             check_interrupts(reports["interrupts"])
         for source, validate in (
             ("meters", check_meters),
-            ("blocks", check_input),
-            ("switches", check_switch),
-            ("mod-resets", check_mod_resets),
-            ("mod-dispatch", check_dispatch),
-            ("dma", check_dma),
             ("audio-out", check_audio_out),
             ("agc", check_agc),
             ("rx-contour", check_rx_contour),

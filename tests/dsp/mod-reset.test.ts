@@ -134,5 +134,7 @@ test("checkModResets rejects swapped stores or trials, missing seeds, truncation
   assert.throws(() => checkModResets(Buffer.concat([...records, ...reordered])), /CW -32768 \(seed 0x5a5a5a5a\)/);
   assert.throws(() => checkModResets(Buffer.concat(records)), /baseband \(seed 0x5a5a5a5a\)/);
   assert.throws(() => checkModResets(report.subarray(0, -1)), /SSB 32767, A4=65536 \(seed 0x5a5a5a5a\)/);
-  assert.throws(() => checkModResets(Buffer.concat([report, Buffer.of(0)])), /extra TX reset accesses/);
+  for (const trailing of [0, 0x78]) {
+    assert.throws(() => checkModResets(Buffer.concat([report, Buffer.of(trailing)])), /extra TX reset accesses/);
+  }
 });
