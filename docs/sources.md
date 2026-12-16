@@ -27,13 +27,15 @@ Yaesu's December 2022 ZIP contains three firmware members:
 
 An `.SFL` file is Yaesu's encoded update wrapper, not raw flash bytes. Commands that inspect MAIN or PANEL code expect a **decoded 393,216-byte raw flash image (`.bin`)**, stored **outside** this repository.
 
-To check your local ZIP first (without extracting it):
+To check your local ZIP first (without extracting it), run [`mise run setup`](../CONTRIBUTING.md#setup) once for the Node tools, then run offline:
 
 ```sh
 mise run study inventory ~/Downloads/FT-891_Firmware_Update_2022_12.zip
 ```
 
-`inventory` checks the outer ZIP SHA-256 and each of the three firmware members independently, reporting size/hash mismatches, missing members, or duplicates. Measured hashes live in [`data/stock-2022-12.toml`](../data/stock-2022-12.toml); they are local fingerprints, **not** a vendor signature.
+`inventory` checks the outer ZIP SHA-256 and each of the three firmware members independently. It matches case-sensitive POSIX basenames, reports missing or duplicate entries and size/hash mismatches, and checks the CRC of each member it reads. A repacked archive can have all three members match even if the outer ZIP differs. A mismatch prints the complete report and exits with status 1; a malformed ZIP prints only a diagnostic. Measured hashes live in [`data/stock-2022-12.toml`](../data/stock-2022-12.toml); they are local fingerprints, **not** a vendor signature.
+
+The Node command reads regular, single-disk ZIP32 files with a standard central directory ending at the ZIP end record (and optional ZIP comment). It reads only uniquely matched, size-matched member payloads, which must be unencrypted and stored or deflated. ZIP64, split archives, and trailing bytes after the end record/comment are not supported. The Python `ft891study.stock` API is unchanged.
 
 To decode the MAIN and PANEL `.SFL` wrappers offline into a private directory outside this repository (Git/jj), for example `$HOME/ft891-private`:
 
