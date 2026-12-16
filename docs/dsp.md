@@ -3748,8 +3748,8 @@ Only **after** the fade does INT5 read mode `0x51`. The four consecutive
 | 2, 3, 7, 8 | Skip baseband and zero the middle two buffers in alternating doublewords | No baseband call |
 | All ten | Call the [modulator](#executing-tx-modulator-dispatch) | `0x11825f20`, `0x11825fa0`, `0x11826020` |
 
-The [model](../tools/dsp_tx_input_model.py) checks every data access,
-call target, register triple and link. Per seed: 40 TX combinations
+The [restricted TypeScript checker](../tools/dsp/tx-input.ts) checks every
+ordered data access, call target, register triple and link. Per seed: 40 TX combinations
 (ten codes, two hold values, two supplied banks), two RX controls and
 two six-block sequences with shared state (codes 0 and 7). The latter
 start held, take the falling edge, then stay high for four blocks.
@@ -3759,14 +3759,17 @@ probe stops before the CW envelope call at `0x118042e0`. Neither closing
 branch nor the RX decoder lookahead through `0x11803fd3` runs. This does
 not identify the physical input, measure timing or produce an RF waveform.
 
-The `tx` shard reads the raw 181,160-byte `tx-input` report once. Python
-still decodes the curve independently from the verified image. For
-[restricted TypeScript](../tools/dsp/tx-input.ts), the runner prefixes the
-396 little-endian bytes from `.cinit` destination `0x11831aa0` in memory.
-TypeScript reuses the [CW ramp fingerprint](#executing-the-cw-envelope)
-and the [catalog](../data/dsp-reports.toml) requires all 108 blocks to be
-checked with that curve. The [synthetic linear ramp](../tests/dsp/tx-input.test.ts)
-cannot satisfy the stock counts.
+The `tx` shard reads the raw 181,160-byte `tx-input` report once. Before
+TypeScript dispatch, the runner requires the 396-byte `.cinit` prefix to
+match the original bytes from a separate lookup of destination `0x11831aa0`
+in the verified image. It then prefixes those bytes in memory without
+changing the report. TypeScript reuses the
+[CW ramp fingerprint](#executing-the-cw-envelope), and the
+[catalog](../data/dsp-reports.toml) requires all 108 blocks to be checked
+with that stock curve. The runner does not replay stock records in Python.
+An [offline comparison](../tests/test_dsp_tx_audio_parity.py) checks the
+public Python and TypeScript models against each other using a synthetic
+linear ramp that cannot satisfy the stock counts.
 
 ### Executing INT5 output and the frame handoff
 
@@ -4407,13 +4410,14 @@ With RAM shared across calls, empty task calls after blocks **100, 101
 and 102** send nothing, the same four bytes, then nothing. Lowering TX
 only for service after block 101 suppresses the repeat and clears both
 sources and pending words. Restoring TX does not replay the messages.
-The [model](../tools/dsp_output_model.py) checks both sequences for two
-register seeds: 102 blocks plus two counter controls each, **416 output
-blocks** total. It compares ordered memory accesses, notification state
-and UART port writes with transmitter readiness supplied. The `tx` shard
-reads the 622,636-byte `audio-out` report once for Python and [restricted
-TypeScript](../tools/dsp/audio-output.ts). It requires 432 records: the
-416 output blocks plus 16 task snapshots.
+The [restricted TypeScript checker](../tools/dsp/audio-output.ts) checks both
+sequences for two register seeds: 102 blocks plus two counter controls each,
+**416 output blocks** total. It compares ordered memory accesses, notification
+state and UART port writes with transmitter readiness supplied. The `tx` shard
+reads the 622,636-byte `audio-out` report once and requires 432 records: the
+416 output blocks plus 16 task snapshots. The public Python model remains in
+[offline differential tests](../tests/test_dsp_tx_audio_parity.py); it does not
+replay stock records.
 
 The probe supplies the staging cursor from the current base and index
 each block. It stops before register restore at `0x11804580`, allowing

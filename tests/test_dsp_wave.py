@@ -4,12 +4,13 @@ import struct
 import unittest
 
 from ft891study.cw_envelope import change_samples, gain_samples, raised_cosine_table
-from tools.dsp_wave_model import cosine_table
+from tools.dsp_wave_model import cosine_table, cosine_table_bytes
 
 
 class WaveTests(unittest.TestCase):
     def test_destination_and_exact_curve_matter(self):
         curve = list(raised_cosine_table())
+        curve[0] = -0.0
         curve[1] = 1 / 4096
         payload = struct.pack("<99f", *curve)
         # Fill section 5 with an unrelated record and one curve, plus the terminator.
@@ -24,7 +25,9 @@ class WaveTests(unittest.TestCase):
                 + bytes(8)
             )
 
-        table = cosine_table(section(0x11831AA0))
+        decoded = section(0x11831AA0)
+        self.assertEqual(cosine_table_bytes(decoded), payload)
+        table = cosine_table(decoded)
         self.assertEqual(table, tuple(curve))
         self.assertEqual(gain_samples(2, key_down=True, table=table)[1], 1 / 8192)
         self.assertNotEqual(gain_samples(2, key_down=True)[1], 1 / 8192)
