@@ -39,7 +39,6 @@ from tools.dsp_rx_if_cw_data_model import check_rx_if_cw_data
 from tools.dsp_rx_if_stages_model import check_rx_if_stages
 from tools.dsp_rx_if_width_model import check_rx_if_width
 from tools.dsp_rx_low_cut_model import check_rx_low_cut
-from tools.dsp_rx_ssb_model import check_rx_ssb
 from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_transport import ExpectedReport, check_reports
@@ -148,8 +147,8 @@ RX_SSB_CINIT_TABLES = (
     (0x11833298, 32),
 )
 RX_SSB_ORDINAL = struct.Struct("<I")
-# Independent of the catalog and report inventory: the legacy replay needs all
-# 52 windows in producer order, including the byte-identical slot pairs.
+# Require all 52 windows in producer order, including the byte-identical slot
+# pairs, independently of the loaded catalog and file inventory.
 RX_SSB_REPORTS = tuple(
     CatalogReport(
         "rx",
@@ -291,15 +290,14 @@ def require_cinit_table(tables, source, address, size):
     return payload
 
 
-def rx_ssb_records(reports, tables):
-    """Strip checked frame prefixes and recover the unchanged Python report."""
+def require_rx_ssb_prefixes(reports, tables):
+    """Check frame order and compare every coefficient prefix with decoded .cinit."""
     coefficients = b"".join(
         require_cinit_table(tables, RX_SSB_TABLE_LABEL, address, size)
         for address, size in RX_SSB_CINIT_TABLES
     )
     offset = RX_SSB_ORDINAL.size
     prefix_size = offset + len(coefficients)
-    records = []
     for ordinal, row in enumerate(RX_SSB_REPORTS):
         source = row.expected.source
         frame = reports[source]
@@ -309,8 +307,6 @@ def rx_ssb_records(reports, tables):
             raise ValueError(
                 f"{source} RX SSB coefficients do not match decoded tables"
             )
-        records.append(frame[prefix_size:])
-    return b"".join(records)
 
 
 def print_qualification_table_fingerprints(tables, selected):
@@ -702,7 +698,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             reports[source] = table + raw
 
         if "rx" in selected:
-            check_rx_ssb(rx_ssb_records(reports, tables), tables)
+            require_rx_ssb_prefixes(reports, tables)
 
         enabled = None
         write_mask = None

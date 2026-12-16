@@ -5,8 +5,7 @@ import unittest
 
 from tools.dsp_audio_model import STORE, f32
 from tools.dsp_cascade_model import biquad
-from tools.dsp_meter_model import bits
-from tools.dsp_rx_ssb_model import check_rx_ssb, quadrature, scale, section, ssb_window
+from tools.dsp_rx_ssb_model import quadrature, scale, section, ssb_window
 
 
 def tables():
@@ -170,56 +169,3 @@ class RxSsbTests(unittest.TestCase):
                     damaged[address] = bad
                 with self.assertRaisesRegex(ValueError, hex(address)):
                     ssb_window(0, 0, damaged)
-
-    def test_reject_wrong_links_widths_intermediate_history_guards_and_lengths(self):
-        coeff = tables()
-        data = bytearray()
-        for seed in (0, 0x5A5A5A5A):
-            group = b"".join(ssb_window(seed, block, coeff) for block in range(13))
-            data.extend(group * 2)
-        check_rx_ssb(data, coeff)
-        first = struct.pack(
-            "<IB8I",
-            0x11811AA8,
-            0,
-            0x11815850,
-            0x11834A98,
-            0x118356A0,
-            0x11833268,
-            0x11833298,
-            0x11833168,
-            0x11834AA0,
-            384,
-        )
-        call = data.index(first)
-        resume = struct.pack("<IBI", 0x11815850, 0, 0x11834A98)
-        pending = data.index(resume + store(0x1183316C, 0), call)
-        for offset in (
-            0,
-            data.index(struct.pack("<IBI", 0x11815784, 0, 0x118136B0)) + 21,
-            data.index(struct.pack("<IBH", 0x11835EDC, 2, 0)) + 4,
-            data.index(struct.pack("<IBI", 0x118331AC, 4, bits(-2))) + 5,
-            data.index(struct.pack("<IBH", 0x91835EDC, 2, 0)) + 5,
-            call + 5,
-            call + 13,
-            call + 25,
-            call + 33,
-            data.index(struct.pack("<IB", 0x91834AA0, 4), call) + 5,
-            pending + len(resume) + 5,
-            len(group),
-            len(data) - 1,
-        ):
-            data[offset] ^= 1
-            with self.assertRaises(ValueError):
-                check_rx_ssb(data, coeff)
-            data[offset] ^= 1
-        late = data.copy()
-        late[pending : pending + 18] = (
-            late[pending + 9 : pending + 18] + late[pending : pending + 9]
-        )
-        with_slot_read = (
-            data[:call] + struct.pack("<IBB", 0x118320B1, 1, 0) + data[call:]
-        )
-        for damaged in (late, with_slot_read, data[:-1], data + b"\0"):
-            with self.assertRaises(ValueError):
-                check_rx_ssb(damaged, coeff)

@@ -19,9 +19,11 @@ from tools import dsp_transport
 from tools.dsp_agc_model import check_agc
 from tools.dsp_cascade_model import coefficient_tables
 from tools.dsp_gain_math_model import gain_trials
+from tools.dsp_meter_model import bits
 from tools.dsp_rx_contour_model import check_rx_contour
 from tools.dsp_rx_demod_model import check_rx_demod_setup
 from tools.dsp_rx_reset_model import check_rx_resets
+from tools.dsp_rx_ssb_model import check_rx_ssb
 
 ERASES_REPORT = dsp_transport.ExpectedReport("erases", 201048, {"records": 2688})
 STOCK_WRITE_COUNTS = {"syntheticEnabled": 0, "stockEnabled": 53}
@@ -764,7 +766,6 @@ class DspReportCatalogTests(unittest.TestCase):
                         "check_gain_math",
                         "check_tx_fm_subtone_tables",
                         "check_tx_ssb_coefficients",
-                        "check_rx_ssb",
                     )
                     and (
                         check.__module__ == probe.__name__
@@ -802,9 +803,6 @@ class DspReportCatalogTests(unittest.TestCase):
                 "check_tx_ssb_coefficients",
                 wraps=probe.check_tx_ssb_coefficients,
             )
-        )
-        self.rx_ssb = self.enterContext(
-            patch.object(probe, "check_rx_ssb", wraps=probe.check_rx_ssb)
         )
         self.ts = self.enterContext(
             patch.object(probe, "check_reports", wraps=probe.check_reports)
@@ -2051,11 +2049,10 @@ class DspReportCatalogTests(unittest.TestCase):
             self.rx_ssb_reports[late] = payload
             with self.assertRaisesRegex(error, message):
                 probe.check(Path(__file__), groups="rx")
-        self.rx_ssb.assert_not_called()
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
-    def test_rx_ssb_checks_every_decoded_extent_and_table_byte_before_replay(self):
+    def test_rx_ssb_checks_every_decoded_extent_and_table_byte_before_dispatch(self):
         self.use_stock_catalog_rows(*RX_SSB_STOCK_REPORTS)
         self.use_rx_ssb_fixtures()
         bad_extent = "missing or malformed rx-ssb-quadrature .cinit table"
@@ -2093,25 +2090,93 @@ class DspReportCatalogTests(unittest.TestCase):
                     ValueError, "RX SSB coefficients do not match decoded tables"
                 ):
                     probe.check(Path(__file__), groups="rx")
-        self.rx_ssb.assert_not_called()
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
-    def test_rx_ssb_legacy_replay_rejects_late_corruption_before_node_or_fingerprints(
-        self,
-    ):
-        self.use_stock_catalog_rows(*RX_SSB_STOCK_REPORTS)
-        self.use_rx_ssb_fixtures()
-        late = RX_SSB_STOCK_REPORTS[-1].source
-        data = self.rx_ssb_reports[late]
-        self.rx_ssb_reports[late] = data[:-1] + bytes([data[-1] ^ 1])
-        with self.assertRaisesRegex(
-            ValueError, "RX SSB mismatch:.*slot=0xab57 block=12"
+    def test_rx_ssb_typescript_frames_match_python_aggregate_replay(self):
+        data = bytearray()
+        coefficients = b"".join(RX_SSB_TABLES.values())
+        for ordinal, (source, size, _) in enumerate(RX_SSB_STOCK_REPORTS):
+            frame = self.rx_ssb_fixtures[source]
+            with self.subTest(source=source):
+                self.assertEqual(len(frame), size)
+                self.assertEqual(frame[:116], struct.pack("<I", ordinal) + coefficients)
+            data.extend(memoryview(frame)[116:])
+        self.assertEqual(len(data), 4_592_236)
+        self.assertEqual(
+            hashlib.sha256(data).hexdigest(),
+            "73c9697f9e85117d9f562aee20bd298ef3e49e7564dd19bc653d090968eb3c50",
+        )
+        check_rx_ssb(data, RX_SSB_TABLES)
+
+        first = struct.pack(
+            "<IB8I",
+            0x11811AA8,
+            0,
+            0x11815850,
+            0x11834A98,
+            0x118356A0,
+            0x11833268,
+            0x11833298,
+            0x11833168,
+            0x11834AA0,
+            384,
+        )
+        call = data.index(first)
+        resume = struct.pack("<IBI", 0x11815850, 0, 0x11834A98)
+        pending = data.index(resume + struct.pack("<IBf", 0x9183316C, 4, 0), call)
+        slot_size = sum(row.size - 116 for row in RX_SSB_STOCK_REPORTS[:2])
+        for offset in (
+            0,
+            data.index(struct.pack("<IBI", 0x11815784, 0, 0x118136B0)) + 21,
+            data.index(struct.pack("<IBH", 0x11835EDC, 2, 0)) + 4,
+            data.index(struct.pack("<IBI", 0x118331AC, 4, bits(-2))) + 5,
+            data.index(struct.pack("<IBH", 0x91835EDC, 2, 0)) + 5,
+            call + 5,
+            call + 13,
+            call + 25,
+            call + 33,
+            data.index(struct.pack("<IB", 0x91834AA0, 4), call) + 5,
+            pending + len(resume) + 5,
+            slot_size,
+            len(data) - 1,
         ):
-            probe.check(Path(__file__), groups="rx")
-        self.rx_ssb.assert_called_once()
-        self.ts.assert_not_called()
-        self.fingerprints.assert_not_called()
+            data[offset] ^= 1
+            diagnostic = (
+                "RX SSB mismatch:.*slot=0xab57 block=12"
+                if offset == len(data) - 1
+                else "RX SSB mismatch:"
+            )
+            with (
+                self.subTest(offset=offset),
+                self.assertRaisesRegex(ValueError, diagnostic),
+            ):
+                check_rx_ssb(data, RX_SSB_TABLES)
+            data[offset] ^= 1
+
+        # Compare nonidentical windows, not the byte-identical paired slots.
+        window_size = 88_347
+        first_window = data[:window_size]
+        second_window = data[window_size : 2 * window_size]
+        self.assertNotEqual(first_window, second_window)
+        for defect, start, end, replacement in (
+            (
+                "reordered history event",
+                pending,
+                pending + 18,
+                data[pending + 9 : pending + 18] + data[pending : pending + 9],
+            ),
+            ("inserted slot read", call, call, struct.pack("<IBB", 0x118320B1, 1, 0)),
+            ("missing slot", 0, slot_size, b""),
+            ("reordered windows", 0, 2 * window_size, second_window + first_window),
+            ("truncation", len(data) - 1, len(data), b""),
+            ("tail", len(data), len(data), b"\0"),
+        ):
+            original = data[start:end]
+            data[start:end] = replacement
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                check_rx_ssb(data, RX_SSB_TABLES)
+            data[start : start + len(replacement)] = original
 
     def use_mixed_rx_fixtures(self):
         expected = [RX_FM_PHASE_REPORT, *RX_SSB_STOCK_REPORTS, *RX_CONTROL_REPORTS]
@@ -2197,40 +2262,49 @@ class DspReportCatalogTests(unittest.TestCase):
             probe.check(Path(__file__), groups="rx")
         self.assertEqual(opens, [row.source for row in expected])
         self.assertEqual(reads, [(row.source, (row.size + 1,)) for row in expected])
-        self.rx_ssb.assert_called_once()
-        raw, tables = self.rx_ssb.call_args.args
-        self.assertEqual(len(raw), 4592236)
-        self.assertEqual(
-            hashlib.sha256(raw).hexdigest(),
-            "73c9697f9e85117d9f562aee20bd298ef3e49e7564dd19bc653d090968eb3c50",
-        )
+        self.ts.assert_called_once_with(expected, data)
+        self.assert_mixed_rx_batch_frames(check_batch, data)
+        self.fingerprints.assert_called_once()
+        tables, selected = self.fingerprints.call_args.args
+        self.assertEqual(selected, {"rx"})
         self.assertEqual(
             {address: tables[address] for address in RX_SSB_TABLES}, RX_SSB_TABLES
         )
-        self.ts.assert_called_once_with(expected, data)
-        self.assert_mixed_rx_batch_frames(check_batch, data)
-        self.fingerprints.assert_called_once_with(tables, {"rx"})
 
     def test_mixed_rx_final_batch_rejects_wrong_count_or_same_size_corruption(self):
         expected, data = self.use_mixed_rx_fixtures()
+        last_ssb = RX_SSB_STOCK_REPORTS[-1].source
         self.assertEqual(
             (expected[-1].source, expected[-1].counts),
             ("rx-demod-setup", {"records": 104}),
         )
-        for source in (None, *(row.source for row in RX_CONTROL_REPORTS)):
+        real_check_batch = dsp_transport._check_batch
+        for source in (last_ssb, None, *(row.source for row in RX_CONTROL_REPORTS)):
             with self.subTest(defect=source or "wrong rx-demod-setup count"):
+                self.rx_ssb_reports = self.rx_ssb_fixtures.copy()
                 self.rx_control_reports = self.rx_control_fixtures.copy()
                 sent = data.copy()
                 if source is not None:
                     raw = data[source]
                     corrupted = raw[:-1] + bytes([raw[-1] ^ 1])
-                    self.rx_control_reports[source] = sent[source] = corrupted
+                    report_files = (
+                        self.rx_ssb_reports
+                        if source == last_ssb
+                        else self.rx_control_reports
+                    )
+                    report_files[source] = sent[source] = corrupted
 
                 def check_synthetic(rows, reports, *, wrong_count=source is None):
                     replies = self.synthetic_rx_ssb_expected(rows)
                     if wrong_count:
                         replies[-1] = replies[-1]._replace(counts={"records": 103})
                     dsp_transport.check_reports(replies, reports)
+
+                passed = []
+
+                def record_successful_batch(batch):
+                    real_check_batch(batch)
+                    passed.append(batch)
 
                 self.ts.side_effect = check_synthetic
                 with (
@@ -2240,7 +2314,9 @@ class DspReportCatalogTests(unittest.TestCase):
                         ["check_dsp_execution", __file__, "--groups", "rx"],
                     ),
                     patch.object(
-                        dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+                        dsp_transport,
+                        "_check_batch",
+                        side_effect=record_successful_batch,
                     ) as check_batch,
                     contextlib.redirect_stdout(io.StringIO()) as out,
                     contextlib.redirect_stderr(io.StringIO()) as err,
@@ -2248,17 +2324,29 @@ class DspReportCatalogTests(unittest.TestCase):
                 ):
                     probe.main()
                 self.assertEqual(failure.exception.code, 2)
-                self.assertTrue(
-                    err.getvalue().endswith("error: DSP report check failed\n")
+                self.assertEqual(
+                    err.getvalue().splitlines()[-1],
+                    "check_dsp_execution: error: DSP report check failed",
                 )
+                self.assertNotIn(str(self.temp), err.getvalue())
+                self.assertNotIn(source or "rx-demod-setup", err.getvalue())
                 self.assertEqual(out.getvalue(), "")
                 self.ts.assert_called_once_with(expected, sent)
                 self.assert_mixed_rx_batch_frames(check_batch, sent)
-                last_reply = json.loads(check_batch.call_args.args[0].response)[
-                    "checked"
-                ][-1]
                 self.assertEqual(
-                    last_reply["counts"], {"records": 103 if source is None else 104}
+                    passed, [call.args[0] for call in check_batch.call_args_list[:-1]]
+                )
+                checked = json.loads(check_batch.call_args.args[0].response)["checked"]
+                self.assertEqual(
+                    checked[0],
+                    {
+                        "source": last_ssb,
+                        "bytes": 441851,
+                        "counts": {"syntheticWindows": 5, "stockWindows": 0},
+                    },
+                )
+                self.assertEqual(
+                    checked[-1]["counts"], {"records": 103 if source is None else 104}
                 )
                 self.fingerprints.assert_not_called()
                 self.ts.reset_mock()

@@ -4359,7 +4359,7 @@ halfword store, during the first section's call delay, puts back `p`
 after 384 steps. For phase zero and positive inputs, the first product
 is nonzero on even word indices, alternating from positive. The second
 is nonzero on odd indices, alternating from negative.
-There is no decimation here. The [model](../tools/dsp_rx_ssb_model.py)
+There is no decimation here. The [model](../tools/dsp/rx-ssb.ts)
 uses the actual `.cinit` records, not unit sinusoids or fitted gains.
 Each multiplication rounds to binary32, including the sign of zero.
 
@@ -4407,15 +4407,18 @@ one for each seed (`0` or `0x5a5a5a5a`), slot `0x52` value (`0x0032` or
 `0xab57`), and half-open block range (`[0, 8)` or `[8, 13)`). Each starts
 with its four-byte little-endian ordinal and 112 coefficient bytes read
 from initialized trial RAM. The 706,440- and 441,851-byte frames fit the
-unchanged 1 MiB per-request limit. The runner checks the full sequence
-and compares all four tables with decoded `.cinit` before stripping the
-prefixes for the unchanged 4,592,236-byte Python check. The [restricted
-TypeScript checker](../tools/dsp/rx-ssb-frames.ts) checks each complete
-frame against independent stock table fingerprints; synthetic windows
-cannot meet the stock counts. Only after all selected checks pass does
-the runner print the `rx-ssb-quadrature` SHA-256 fingerprints, not the
-bytes, for the verified DSP 02-05 tables at `0x118331a8` (16 bytes),
-`0x118331b8` (16), `0x11833268` (48) and `0x11833298` (32).
+unchanged 1 MiB per-request limit. The runner requires the full catalog
+sequence, checks every ordinal and compares all 112 coefficient bytes in
+each frame with four independently decoded `.cinit` records. The
+[restricted TypeScript checker](../tools/dsp/rx-ssb-frames.ts) replays each
+complete frame and pins the stock table fingerprints; synthetic windows
+cannot meet the stock counts. The [Python model](../tools/dsp_rx_ssb_model.py)
+still replays the joined public TypeScript fixtures in offline tests, but
+no longer replays the aggregate stock report. Only after all selected
+checks pass does the runner print the `rx-ssb-quadrature` SHA-256
+fingerprints, not the bytes, for the verified DSP 02-05 tables at
+`0x118331a8` (16 bytes), `0x118331b8` (16), `0x11833268` (48) and
+`0x11833298` (32).
 
 ### Following DVS repeats from INT5 to UART0
 
