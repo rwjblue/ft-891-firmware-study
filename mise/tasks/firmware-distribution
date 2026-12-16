@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+#MISE description="Verify or record the firmware distribution behind the Web Flasher"
+#MISE depends=["build-mod-guides"]
+#MISE raw_args=true
+set -euo pipefail
+source mise/require-node-tools.sh
+exec node tools/firmware-distribution.ts "$@"
