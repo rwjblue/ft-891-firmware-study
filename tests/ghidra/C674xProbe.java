@@ -174,6 +174,8 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[3]), interrupts.toByteArray());
             Files.write(Path.of(args[2]), commands.toByteArray());
             Files.write(Path.of(args[1]), result.toByteArray());
+            Files.write(Path.of(args[1]).resolveSibling("abort-halt"), abortHalt(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         }
 
         if (groups.contains("rx")) {
@@ -11949,6 +11951,147 @@ public class C674xProbe extends GhidraScript {
         fftTransform(radix, reverse, 0, 512, false, false, result);
         fftTransform(radix, reverse, 0x5a5a5a5a, 1024, false, false, result);
         return result.toByteArray();
+    }
+
+    private static final int ABORT = 0x118173e0, HALT = 0x118173e4, HALT_IDLE_ANCHOR = 0x118173e8;
+    private static final String[] ABORT_HALT_CONTROL = {"AMR", "CSR", "GFPGFR", "ICR", "IER", "IFR", "IRP",
+        "ISR", "ISTP", "NRP", "PCE1", "DIER", "DNUM", "ECR", "EFR", "GPLYA", "GPLYB", "IERR", "ILC", "ITSR",
+        "NTSR", "REP", "RILC", "SSR", "TSCL", "TSCH", "TSR", "FADCR", "FAUCR", "FMCR"};
+
+    private byte[] abortHalt() throws Exception {
+        var abortAt = toAddr(ABORT);
+        var haltAt = toAddr(HALT);
+        var memory = currentProgram.getMemory();
+        var scope = new AddressSet(abortAt, toAddr(HALT_IDLE_ANCHOR - 1));
+        C6000PacketContext.prime(currentProgram, scope, monitor);
+        // Check the incoming p bit too: abort starts a fetch packet, but an
+        // execute packet can cross that boundary (including a compact header).
+        int priorTail = memory.getInt(abortAt.subtract(4));
+        int priorParallel = priorTail >>> 28 != 14 ? priorTail & 1 :
+            ((priorTail >>> 27) & 1) != 0 ? (priorTail >>> 13) & 1 : memory.getInt(abortAt.subtract(8)) & 1;
+        var decoder = new ghidra.app.util.PseudoDisassembler(currentProgram);
+        var nop = decoder.disassemble(abortAt);
+        var branch = decoder.disassemble(haltAt);
+        if (memory.getInt(abortAt.add(28)) >>> 28 == 14 || priorParallel != 0 ||
+            nop == null || nop.getLength() != 4 || !nop.getMnemonicString().equals("NOP") ||
+            nop.getScalar(0) == null || nop.getScalar(0).getUnsignedValue() != 1 || nop.getPcode(false).length != 0 ||
+            branch == null || branch.getLength() != 4 || !Set.of("BNOP.S1", "BNOP.S2").contains(branch.getMnemonicString()) ||
+            !haltAt.equals(branch.getAddress(0)) || branch.getScalar(1) == null || branch.getScalar(1).getUnsignedValue() != 5 ||
+            c6000.C6000ExecutionPackets.parallelWithNext(currentProgram, nop) ||
+            c6000.C6000ExecutionPackets.parallelWithNext(currentProgram, branch)) {
+            throw new IllegalStateException("Unexpected abort/halt stock packet shape");
+        }
+        var raw = branch.getPcode(false);
+        if (raw.length != 1 || raw[0].getOpcode() != PcodeOp.BRANCH || !haltAt.equals(raw[0].getInput(0).getAddress())) {
+            throw new IllegalStateException("Expected a direct halt transfer without other effects");
+        }
+        var abort = compileRoutine(ABORT, scope);
+        var halt = compileRoutine(HALT, HALT_IDLE_ANCHOR, false);
+        var out = new ByteArrayOutputStream();
+        writeAbortHaltWords(out, 1, (int)nop.getScalar(0).getUnsignedValue(), (int)branch.getAddress(0).getOffset(),
+            (int)branch.getScalar(1).getUnsignedValue(), nop.getPcode(false).length);
+        int[] seeds = {0x13579bdf, 0x2468ace0, 0x5a5a5a5a, 0xa5a5a5a5};
+        for (int trial = 0; trial < seeds.length; trial++) {
+            boolean fromAbort = trial < 2;
+            executeAbortHalt(fromAbort ? abort : halt, trial, seeds[trial], fromAbort ? 2 : 13, out);
+        }
+        return out.toByteArray();
+    }
+
+    private void executeAbortHalt(C6000PipelineCompiler.Result run, int trial, int seed, int advances,
+            ByteArrayOutputStream out) throws Exception {
+        var marks = run.cycleStarts().keySet().stream().sorted().toList();
+        if (!run.stallTargets().isEmpty() || marks.size() != run.states()) {
+            throw new IllegalStateException("Unexpected abort/halt schedule markers");
+        }
+        var writes = new AddressSet();
+        var ram = new BytesPcodeExecutorState(currentProgram.getLanguage(), stateCallbacks(writes, null));
+        var snapshot = new ArrayList<Address>();
+        for (String bank : List.of("A", "B")) {
+            for (int i = 0; i < 32; i++) snapshot.add(currentProgram.getRegister(bank + i).getAddress());
+        }
+        for (String name : ABORT_HALT_CONTROL) snapshot.add(currentProgram.getRegister(name).getAddress());
+        int sp = SP - 0x100 * trial;
+        for (int offset = -8; offset < 8; offset += 4) snapshot.add(toAddr(sp + offset));
+        for (int i = 0; i < snapshot.size(); i++) ram.setInt(snapshot.get(i), seed ^ ((i + 1) * 0x01010101));
+        ram.setInt(currentProgram.getRegister("A3").getAddress(), 0x11800200 + 8 * trial);
+        ram.setInt(currentProgram.getRegister("B3").getAddress(), RETURN + 8 * trial);
+        ram.setInt(currentProgram.getRegister("B15").getAddress(), sp);
+        var csr = currentProgram.getRegister("CSR").getAddress();
+        var tsr = currentProgram.getRegister("TSR").getAddress();
+        ram.setInt(csr, ram.inspectInt(csr) & ~1); // No global interrupt enable.
+        ram.setInt(tsr, ram.inspectInt(tsr) & ~0x4000); // No active software loop.
+        writes.clear();
+        int[] before = snapshot.stream().mapToInt(ram::inspectInt).toArray();
+
+        var cpu = new PcodeExecutor<byte[]>(ram, Reason.EXECUTE_READ);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var code = run.code();
+        var frame = cpu.begin(Arrays.asList(code), library.getSymbols(cpu.getLanguage()));
+        // Execute the drained schedule's normal prologue, not a jump to a cycle marker.
+        for (String name : List.of("ILC", "RILC")) {
+            var op = code[frame.index()];
+            if (op.getOpcode() != PcodeOp.COPY || op.getOutput().getSize() != 4 || op.getInput(0).getSize() != 4 ||
+                !currentProgram.getRegister("C6000_PIPE_" + name).getAddress().equals(op.getOutput().getAddress()) ||
+                !currentProgram.getRegister(name).getAddress().equals(op.getInput(0).getAddress())) {
+                throw new IllegalStateException("Unexpected abort/halt prologue");
+            }
+            cpu.step(frame, library);
+        }
+        writeAbortHaltWords(out, seed, (int)run.covered().getMinAddress().getOffset(),
+            (int)run.covered().getMaxAddress().getOffset() + 1, run.states(), run.packets(), advances);
+        writeAbortHaltWords(out, before);
+        var ilc = currentProgram.getRegister("C6000_PIPE_ILC").getAddress();
+        for (int advance = 0; advance < advances; advance++) {
+            int mark = frame.index() + 1;
+            int pc = run.cycleStarts().getOrDefault(mark, -1L).intValue();
+            var counter = code[frame.index()];
+            if (pc < 0 || counter.getOpcode() != PcodeOp.COPY || !counter.getOutput().isUnique() ||
+                counter.getOutput().getSize() != 4 || counter.getInput(0).getSize() != 4 ||
+                !ilc.equals(counter.getInput(0).getAddress())) {
+                throw new IllegalStateException("Expected an abort/halt pipeline advance");
+            }
+            cpu.step(frame, library);
+            if (!abortHaltMarker(code[frame.index()], 0)) throw new IllegalStateException("Missing cycle anchor");
+            cpu.step(frame, library);
+            int issue = 0;
+            // cpkt.3 emits evaluate()'s one-byte true predicate for these
+            // unconditional E1 packets, but emits only the zero anchor for idle.
+            if (abortHaltMarker(code[frame.index()], 1)) {
+                cpu.step(frame, library);
+                issue = pc;
+            }
+            if (issue == HALT) {
+                // The raw direct branch ends its local evaluation. The second
+                // branch below takes the compiler's real pipeline-state edge.
+                var local = code[frame.index()];
+                if (local.getOpcode() != PcodeOp.BRANCH || !local.getInput(0).isConstant() ||
+                    local.getInput(0).getOffset() != 1) throw new IllegalStateException("Missing halt E1 transfer");
+                cpu.step(frame, library);
+            }
+            var edge = code[frame.index()];
+            if (edge.getOpcode() != PcodeOp.BRANCH || !edge.getInput(0).isConstant()) {
+                throw new IllegalStateException("Unexpected abort/halt effect or return");
+            }
+            cpu.step(frame, library);
+            if (frame.isFinished() || !run.cycleStarts().containsKey(frame.index() + 1) || !writes.isEmpty() ||
+                !Arrays.equals(before, snapshot.stream().mapToInt(ram::inspectInt).toArray())) {
+                throw new IllegalStateException("Abort/halt lost its continuation or changed state");
+            }
+            writeAbortHaltWords(out, marks.indexOf(mark), pc, issue);
+        }
+        int next = frame.index() + 1;
+        writeAbortHaltWords(out, marks.indexOf(next), run.cycleStarts().get(next).intValue());
+        writeAbortHaltWords(out, snapshot.stream().mapToInt(ram::inspectInt).toArray());
+    }
+
+    private static boolean abortHaltMarker(PcodeOp op, int value) {
+        return op.getOpcode() == PcodeOp.COPY && op.getOutput().isUnique() && op.getOutput().getSize() == 1 &&
+            op.getInput(0).isConstant() && op.getInput(0).getSize() == 1 && op.getInput(0).getOffset() == value;
+    }
+
+    private static void writeAbortHaltWords(ByteArrayOutputStream out, int... words) {
+        for (int word : words) for (int i = 0; i < 4; i++) out.write(word >>> (8 * i));
     }
 
     private BytesPcodeExecutorState initialState(int seed, AddressSet writes) {
