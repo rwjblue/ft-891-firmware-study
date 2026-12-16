@@ -16,8 +16,12 @@ from unittest.mock import DEFAULT, patch
 from ft891study.cw_envelope import raised_cosine_table
 from tools import check_dsp_execution as probe
 from tools import dsp_transport
+from tools.dsp_agc_model import check_agc
 from tools.dsp_cascade_model import coefficient_tables
 from tools.dsp_gain_math_model import gain_trials
+from tools.dsp_rx_contour_model import check_rx_contour
+from tools.dsp_rx_demod_model import check_rx_demod_setup
+from tools.dsp_rx_reset_model import check_rx_resets
 
 ERASES_REPORT = dsp_transport.ExpectedReport("erases", 201048, {"records": 2688})
 STOCK_WRITE_COUNTS = {"syntheticEnabled": 0, "stockEnabled": 53}
@@ -62,18 +66,15 @@ PASSBAND_AND_INT5_REPORTS = tuple(
         ("dma", 64310, 728),
     )
 )
-DUAL_CHECK_REPORTS = tuple(
-    probe.CatalogReport(
-        group, "check", dsp_transport.ExpectedReport(source, size, {"records": records})
-    )
-    for group, source, size, records in (
-        ("rx", "agc", 17112, 48),
-        ("rx", "rx-contour", 52138, 108),
-        ("rx", "rx-resets", 77364, 24),
-        ("rx", "rx-demod-setup", 144620, 104),
+RX_CONTROL_REPORTS = tuple(
+    dsp_transport.ExpectedReport(source, size, {"records": records})
+    for source, size, records in (
+        ("agc", 17112, 48),
+        ("rx-contour", 52138, 108),
+        ("rx-resets", 77364, 24),
+        ("rx-demod-setup", 144620, 104),
     )
 )
-RX_CONTROL_REPORTS = tuple(row.expected for row in DUAL_CHECK_REPORTS)
 INT5_IO_BATCH = [b"blocks", b"switches", b"mod-resets", b"mod-dispatch", b"dma"]
 FULL_IO_BATCHES = [
     [b"codec", b"mcasp", b"startup", b"audio-pipeline-init"],
@@ -109,12 +110,6 @@ CINIT_CHECK_REPORTS = (
     ),
     probe.CatalogReport("tx", "check", TX_INPUT_REPORT),
 )
-DUAL_CHECKS = {
-    "agc": "check_agc",
-    "rx-contour": "check_rx_contour",
-    "rx-resets": "check_rx_resets",
-    "rx-demod-setup": "check_rx_demod_setup",
-}
 CINIT_SYNTHETIC_COUNTS = {
     "ramps": {"syntheticBlocks": 312, "stockBlocks": 0},
     "tx-processor": {"syntheticRecords": 186, "stockRecords": 0},
@@ -304,12 +299,20 @@ class StockDspReportCatalogTests(unittest.TestCase):
         )
         self.assertTrue(names.isdisjoint(probe.GROUP_OUTPUTS["io"]))
 
-    def test_stock_catalog_requires_reports_checked_by_both_models(self):
-        catalog = probe.load_report_catalog()
-        for row in DUAL_CHECK_REPORTS:
-            with self.subTest(source=row.expected.source):
-                self.assertIn(row, catalog)
-                self.assertNotIn(row.expected.source, probe.GROUP_OUTPUTS[row.group])
+    def test_stock_catalog_requires_rx_control_reports_in_order(self):
+        names = {report.source for report in RX_CONTROL_REPORTS}
+        self.assertEqual(
+            [
+                row
+                for row in probe.load_report_catalog()
+                if row.expected.source in names
+            ],
+            [
+                probe.CatalogReport("rx", "check", report)
+                for report in RX_CONTROL_REPORTS
+            ],
+        )
+        self.assertTrue(names.isdisjoint(probe.GROUP_OUTPUTS["rx"]))
 
     def test_stock_catalog_requires_the_exact_ordered_rx_ssb_frame_set(self):
         rows = [
@@ -643,7 +646,7 @@ class DspReportCatalogTests(unittest.TestCase):
                 TIMERS_REPORT,
                 *PASSBAND_AND_INT5_REPORTS,
                 AUDIO_OUT_REPORT,
-                *(row.expected for row in DUAL_CHECK_REPORTS),
+                *RX_CONTROL_REPORTS,
                 *(row.expected for row in CINIT_CHECK_REPORTS),
                 ISTP_VECTORS_REPORT,
                 MEMORY_HELPERS_REPORT,
@@ -674,9 +677,8 @@ class DspReportCatalogTests(unittest.TestCase):
             report.source: fixtures[report.source] for report in POSITIONAL_EPWM_REPORTS
         }
         cls.audio_out_fixture = fixtures[AUDIO_OUT_REPORT.source]
-        cls.dual_check_fixtures = {
-            row.expected.source: fixtures[row.expected.source]
-            for row in DUAL_CHECK_REPORTS
+        cls.rx_control_fixtures = {
+            report.source: fixtures[report.source] for report in RX_CONTROL_REPORTS
         }
         cls.cinit_fixtures = {source: fixtures[source] for source in CINIT_TABLES}
         cls.core_record_fixtures = {
@@ -720,7 +722,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.core_record_reports = {}
         self.uart_reports = {}
         self.audio_out = None
-        self.dual_check_reports = {}
+        self.rx_control_reports = {}
         self.cinit_reports = {}
         self.compression = None  # Most fixture catalogs omit this positional output.
         self.nco = None
@@ -760,7 +762,6 @@ class DspReportCatalogTests(unittest.TestCase):
                     and name
                     not in (
                         "check_gain_math",
-                        *DUAL_CHECKS.values(),
                         "check_tx_fm_subtone_tables",
                         "check_tx_ssb_coefficients",
                         "check_rx_ssb",
@@ -780,12 +781,6 @@ class DspReportCatalogTests(unittest.TestCase):
         self.python = self.enterContext(
             patch.object(probe, "check_gain_math", wraps=probe.check_gain_math)
         )
-        self.dual_checks = {
-            source: self.enterContext(
-                patch.object(probe, name, wraps=getattr(probe, name))
-            )
-            for source, name in DUAL_CHECKS.items()
-        }
         self.enterContext(
             patch.object(
                 probe,
@@ -864,7 +859,7 @@ class DspReportCatalogTests(unittest.TestCase):
         for group, indices, reports in (
             ("core", (1, 2), self.uart_reports),
             ("core", (3, 5), self.core_record_reports),
-            ("rx", (25, 33), self.dual_check_reports),
+            ("rx", (25, 33), self.rx_control_reports),
             ("tx", (24, 26, 27, 28, 34), self.dvs_reports),
         ):
             if group in groups:
@@ -895,9 +890,9 @@ class DspReportCatalogTests(unittest.TestCase):
                 ("rx-demod-setup", args[3]),
                 ("rx-contour", args[39]),
             ):
-                if source in self.dual_check_reports and source not in self.omit:
+                if source in self.rx_control_reports and source not in self.omit:
                     sibling.with_name(source).write_bytes(
-                        self.dual_check_reports[source]
+                        self.rx_control_reports[source]
                     )
             for source, data in self.rx_ssb_reports.items():
                 if source not in self.omit:
@@ -1206,51 +1201,45 @@ class DspReportCatalogTests(unittest.TestCase):
         )
         self.fingerprints.assert_not_called()
 
-    def test_unlisted_dual_checked_reports_fail_inventory(self):
+    def test_rx_control_typescript_fixtures_match_python_models(self):
+        for source, validate in (
+            ("agc", check_agc),
+            ("rx-contour", check_rx_contour),
+            ("rx-resets", check_rx_resets),
+            ("rx-demod-setup", check_rx_demod_setup),
+        ):
+            with self.subTest(source=source):
+                validate(self.rx_control_fixtures[source])
+
+    def test_unlisted_rx_control_reports_fail_before_dispatch(self):
         self.use_stock_catalog_rows(*RX_SSB_STOCK_REPORTS)
         self.use_rx_ssb_fixtures()
-        for group, _, report in DUAL_CHECK_REPORTS:
-            with self.subTest(source=report.source):
-                self.dual_check_reports = {
-                    report.source: self.dual_check_fixtures[report.source]
-                }
+        for source, data in self.rx_control_fixtures.items():
+            with self.subTest(source=source):
+                self.rx_control_reports = {source: data}
                 with self.assertRaisesRegex(
                     RuntimeError, "Unexpected DSP report output"
                 ):
-                    probe.check(Path(__file__), groups=group)
-                self.dual_checks[report.source].assert_not_called()
+                    probe.check(Path(__file__), groups="rx")
         self.ts.assert_not_called()
+        self.fingerprints.assert_not_called()
 
-    def test_dual_checked_reports_reject_missing_truncated_trailing_and_corrupt_data(
-        self,
-    ):
-        self.use_stock_catalog_rows(
-            *(row.expected for row in DUAL_CHECK_REPORTS), *RX_SSB_STOCK_REPORTS
-        )
+    def test_rx_control_reports_reject_missing_and_wrong_sizes_before_dispatch(self):
+        self.use_stock_catalog_rows(*RX_CONTROL_REPORTS, *RX_SSB_STOCK_REPORTS)
         self.use_rx_ssb_fixtures()
-        for group, _, report in DUAL_CHECK_REPORTS:
-            source = report.source
+        for source, data in self.rx_control_fixtures.items():
             with self.subTest(source=source):
-                self.dual_check_reports = self.dual_check_fixtures.copy()
+                self.rx_control_reports = self.rx_control_fixtures.copy()
                 self.omit = {source}
                 with self.assertRaisesRegex(RuntimeError, "missing report"):
-                    probe.check(Path(__file__), groups=group)
+                    probe.check(Path(__file__), groups="rx")
                 self.omit.clear()
-                data = self.dual_check_fixtures[source]
                 for wrong_size in (data[:-1], data + b"\0"):
-                    self.dual_check_reports[source] = wrong_size
+                    self.rx_control_reports[source] = wrong_size
                     with self.assertRaisesRegex(
                         RuntimeError, "Unexpected DSP report size"
                     ):
-                        probe.check(Path(__file__), groups=group)
-                self.dual_checks[source].assert_not_called()
-                corrupted = data[:-1] + bytes([data[-1] ^ 1])
-                self.dual_check_reports[source] = corrupted
-                with self.assertRaisesRegex(ValueError, "unexpected"):
-                    probe.check(Path(__file__), groups=group)
-                self.dual_checks[source].assert_called_once_with(corrupted)
-                for check in self.dual_checks.values():
-                    check.reset_mock()
+                        probe.check(Path(__file__), groups="rx")
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
@@ -2124,115 +2113,90 @@ class DspReportCatalogTests(unittest.TestCase):
         self.ts.assert_not_called()
         self.fingerprints.assert_not_called()
 
-    def test_rx_ssb_and_controls_share_bounded_reads_in_real_node_batches(self):
+    def use_mixed_rx_fixtures(self):
         expected = [RX_FM_PHASE_REPORT, *RX_SSB_STOCK_REPORTS, *RX_CONTROL_REPORTS]
         self.use_stock_catalog_rows(*expected)
         self.use_rx_ssb_fixtures()
-        self.dual_check_reports = {
-            row.source: self.dual_check_fixtures[row.source]
-            for row in RX_CONTROL_REPORTS
-        }
+        self.rx_control_reports = self.rx_control_fixtures.copy()
         self.extra[RX_FM_PHASE_REPORT.source] = lambda path: path.write_bytes(
             self.rx_fm_phase_fixture
         )
         data = {
             RX_FM_PHASE_REPORT.source: self.rx_fm_phase_fixture,
             **self.rx_ssb_fixtures,
-            **self.dual_check_reports,
+            **self.rx_control_reports,
         }
-        opens = []
-        path_open = Path.open
+        return expected, data
 
-        def track_read(path, mode, *args, **kwargs):
-            if path.name in data and mode == "rb":
-                opens.append(path.name)
-            return path_open(path, mode, *args, **kwargs)
+    def synthetic_rx_ssb_expected(self, rows):
+        # Change only the expected SSB replies so the public tables can pass.
+        return [
+            row._replace(
+                counts={
+                    "syntheticWindows": row.counts["stockWindows"],
+                    "stockWindows": 0,
+                }
+            )
+            if row.source in self.rx_ssb_fixtures
+            else row
+            for row in rows
+        ]
 
-        def synthetic_expected(rows):
-            return [
-                row._replace(
-                    counts={
-                        "syntheticWindows": row.counts["stockWindows"],
-                        "stockWindows": 0,
-                    }
-                )
-                if row.source in self.rx_ssb_fixtures
-                else row
-                for row in rows
-            ]
+    def assert_mixed_rx_batch_frames(self, check_batch, data):
+        batches = [
+            [RX_FM_PHASE_REPORT.source, RX_SSB_STOCK_REPORTS[0].source],
+            *[[row.source] for row in RX_SSB_STOCK_REPORTS[1:-1]],
+            [
+                RX_SSB_STOCK_REPORTS[-1].source,
+                *(row.source for row in RX_CONTROL_REPORTS),
+            ],
+        ]
+        self.assertEqual(
+            [call.args[0].frames for call in check_batch.call_args_list],
+            [
+                [(source.encode("ascii"), data[source]) for source in batch]
+                for batch in batches
+            ],
+        )
 
-        # Stock expectations reject the synthetic tables. For offline success and
-        # a late failure, change only the host's expected replies at dispatch.
+    def test_mixed_rx_synthetic_ssb_fixtures_are_rejected_at_stock_counts(self):
+        expected, data = self.use_mixed_rx_fixtures()
         with self.assertRaisesRegex(RuntimeError, "^DSP report check failed$"):
             probe.check(Path(__file__), groups="rx")
         self.ts.assert_called_once_with(expected, data)
         self.fingerprints.assert_not_called()
-        self.ts.reset_mock()
-        self.rx_ssb.reset_mock()
-        for source in self.dual_check_reports:
-            self.dual_checks[source].reset_mock()
 
-        def check_synthetic_with_wrong_late_count(rows, reports):
-            *earlier, last = synthetic_expected(rows)
-            self.assertEqual(last.source, "rx-demod-setup")
-            dsp_transport.check_reports(
-                [*earlier, last._replace(counts={"records": 103})], reports
-            )
+    def test_rx_ssb_and_controls_share_bounded_reads_in_real_node_batches(self):
+        expected, data = self.use_mixed_rx_fixtures()
+        opens = []
+        reads = []
+        path_open = Path.open
 
-        self.ts.side_effect = check_synthetic_with_wrong_late_count
+        @contextlib.contextmanager
+        def track_reads(stream, source):
+            with stream, patch.object(stream, "read", wraps=stream.read) as read:
+                yield stream
+                reads.extend((source, call.args) for call in read.call_args_list)
+
+        def track_open(path, mode, *args, **kwargs):
+            stream = path_open(path, mode, *args, **kwargs)
+            if path.name in data and mode == "rb":
+                opens.append(path.name)
+                return track_reads(stream, path.name)
+            return stream
+
+        self.ts.side_effect = lambda rows, reports: dsp_transport.check_reports(
+            self.synthetic_rx_ssb_expected(rows), reports
+        )
         with (
-            patch.object(
-                probe.sys,
-                "argv",
-                ["check_dsp_execution", str(Path(__file__)), "--groups", "rx"],
-            ),
+            patch.object(Path, "open", track_open),
             patch.object(
                 dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
             ) as check_batch,
-            contextlib.redirect_stdout(io.StringIO()) as out,
-            contextlib.redirect_stderr(io.StringIO()) as err,
-            self.assertRaises(SystemExit) as failure,
-        ):
-            probe.main()
-        self.assertEqual(failure.exception.code, 2)
-        self.assertIn("error: DSP report check failed", err.getvalue())
-        self.assertEqual(out.getvalue(), "")
-        batches = [
-            [name.decode("ascii") for name, _ in call.args[0].frames]
-            for call in check_batch.call_args_list
-        ]
-        self.assertEqual(
-            batches,
-            [
-                [RX_FM_PHASE_REPORT.source, RX_SSB_STOCK_REPORTS[0].source],
-                *[[row.source] for row in RX_SSB_STOCK_REPORTS[1:-1]],
-                [
-                    RX_SSB_STOCK_REPORTS[-1].source,
-                    *(row.source for row in RX_CONTROL_REPORTS),
-                ],
-            ],
-        )
-        self.fingerprints.assert_not_called()
-        self.ts.reset_mock()
-        self.rx_ssb.reset_mock()
-        for source in self.dual_check_reports:
-            self.dual_checks[source].reset_mock()
-
-        self.ts.side_effect = lambda rows, reports: dsp_transport.check_reports(
-            synthetic_expected(rows), reports
-        )
-        with (
-            patch.object(Path, "open", track_read),
-            patch.object(
-                probe, "read_catalog_report", wraps=probe.read_catalog_report
-            ) as read,
         ):
             probe.check(Path(__file__), groups="rx")
         self.assertEqual(opens, [row.source for row in expected])
-        self.assertEqual(
-            [(call.args[0].name, call.args[1]) for call in read.call_args_list],
-            [(row.source, row.size) for row in expected],
-        )
+        self.assertEqual(reads, [(row.source, (row.size + 1,)) for row in expected])
         self.rx_ssb.assert_called_once()
         raw, tables = self.rx_ssb.call_args.args
         self.assertEqual(len(raw), 4592236)
@@ -2244,12 +2208,60 @@ class DspReportCatalogTests(unittest.TestCase):
             {address: tables[address] for address in RX_SSB_TABLES}, RX_SSB_TABLES
         )
         self.ts.assert_called_once_with(expected, data)
-        _, dispatched = self.ts.call_args.args
-        for source in self.dual_check_reports:
-            check = self.dual_checks[source]
-            check.assert_called_once_with(dispatched[source])
-            self.assertIs(check.call_args.args[0], dispatched[source])
+        self.assert_mixed_rx_batch_frames(check_batch, data)
         self.fingerprints.assert_called_once_with(tables, {"rx"})
+
+    def test_mixed_rx_final_batch_rejects_wrong_count_or_same_size_corruption(self):
+        expected, data = self.use_mixed_rx_fixtures()
+        self.assertEqual(
+            (expected[-1].source, expected[-1].counts),
+            ("rx-demod-setup", {"records": 104}),
+        )
+        for source in (None, *(row.source for row in RX_CONTROL_REPORTS)):
+            with self.subTest(defect=source or "wrong rx-demod-setup count"):
+                self.rx_control_reports = self.rx_control_fixtures.copy()
+                sent = data.copy()
+                if source is not None:
+                    raw = data[source]
+                    corrupted = raw[:-1] + bytes([raw[-1] ^ 1])
+                    self.rx_control_reports[source] = sent[source] = corrupted
+
+                def check_synthetic(rows, reports, *, wrong_count=source is None):
+                    replies = self.synthetic_rx_ssb_expected(rows)
+                    if wrong_count:
+                        replies[-1] = replies[-1]._replace(counts={"records": 103})
+                    dsp_transport.check_reports(replies, reports)
+
+                self.ts.side_effect = check_synthetic
+                with (
+                    patch.object(
+                        probe.sys,
+                        "argv",
+                        ["check_dsp_execution", __file__, "--groups", "rx"],
+                    ),
+                    patch.object(
+                        dsp_transport, "_check_batch", wraps=dsp_transport._check_batch
+                    ) as check_batch,
+                    contextlib.redirect_stdout(io.StringIO()) as out,
+                    contextlib.redirect_stderr(io.StringIO()) as err,
+                    self.assertRaises(SystemExit) as failure,
+                ):
+                    probe.main()
+                self.assertEqual(failure.exception.code, 2)
+                self.assertTrue(
+                    err.getvalue().endswith("error: DSP report check failed\n")
+                )
+                self.assertEqual(out.getvalue(), "")
+                self.ts.assert_called_once_with(expected, sent)
+                self.assert_mixed_rx_batch_frames(check_batch, sent)
+                last_reply = json.loads(check_batch.call_args.args[0].response)[
+                    "checked"
+                ][-1]
+                self.assertEqual(
+                    last_reply["counts"], {"records": 103 if source is None else 104}
+                )
+                self.fingerprints.assert_not_called()
+                self.ts.reset_mock()
 
     def test_default_tx_and_opt_in_non_tx_do_not_run_gain_math_shadow(self):
         probe.check(Path(__file__), groups="tx")
@@ -3194,7 +3206,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertIn(NB_SAMPLES_REPORT, expected)
         self.use_rx_ssb_fixtures()
         data = {
-            report.source: self.dual_check_fixtures.get(
+            report.source: self.rx_control_fixtures.get(
                 report.source, bytes(report.size)
             )
             for report in expected

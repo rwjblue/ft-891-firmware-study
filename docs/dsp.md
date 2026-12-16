@@ -981,10 +981,10 @@ result.
 
 The [stock probe](#executing-the-command-table-initializer) executes two
 startup routines through return, including one call each to the real
-`dsp_memset`. The `rx` shard requires both the [Python model](../tools/dsp_rx_reset_model.py)
-and the [restricted TypeScript checker](../tools/dsp/rx-reset.ts) to validate
-all 24 records from the same bounded read of the 77,364-byte `rx-resets`
-report. Both compare ordered reads and writes separately from the final bytes.
+`dsp_memset`. The `rx` shard requires the [restricted TypeScript checker](../tools/dsp/rx-reset.ts)
+to validate all 24 records from one bounded read of the 77,364-byte `rx-resets`
+report. It compares ordered reads and writes separately from the final bytes.
+Offline tests check the TypeScript-generated fixtures against the [Python model](../tools/dsp_rx_reset_model.py).
 
 - **RX IF** (`0x11803a0c` up to `0x11803a74`, exclusive): clear 2,016
   bytes from `0x1182db8c`. The helper writes a word to reach eight-byte
@@ -1548,12 +1548,13 @@ Code zero with gate `0x8000` reaches the same in-place 48-word biquad as
 an enabled hit: the block is both input and output, with pointers to `+40`,
 `+60` and `+24`.
 
-The [Python oracle](../tools/dsp_rx_contour_model.py) and the
-[restricted TypeScript checker](../tools/dsp/rx-contour.ts) validate the same
-bounded read of the 52,138-byte `rx-contour` report in the `rx` shard. Both check
-12 resets, 64 direct updates and 32 runner windows across two register seeds,
-comparing ordered accesses, links and guarded state, commands, stack and
-sample blocks. All 46 coefficient calls get a return with no side effects;
+The `rx` shard requires the [restricted TypeScript checker](../tools/dsp/rx-contour.ts)
+to validate the 52,138-byte `rx-contour` report from one bounded read. It
+checks 12 resets, 64 direct updates and 32 runner windows across two register
+seeds, comparing ordered accesses, links and guarded state, commands, stack
+and sample blocks. Offline tests check the TypeScript-generated fixtures
+against the [Python model](../tools/dsp_rx_contour_model.py).
+All 46 coefficient calls get a return with no side effects;
 no coefficients are supplied. Twelve runner windows return and 20 stop
 at `0x11811aa8` before the section executes.
 These isolated entries do not extend the [startup](#executing-the-startup-interrupt-window)
@@ -2507,10 +2508,10 @@ for `0x3d` and **4** for `0x3e`. The caller stores **2** at `+0x08` and
 **0.04** at `+0x10`. It stops before `0x11807b58`, without issuing the
 temporary loop used to close the graph in the disposable import.
 
-The `rx` shard requires both the [Python model](../tools/dsp_agc_model.py)
-and the [restricted TypeScript checker](../tools/dsp/agc.ts) to validate
-all 48 records from the same bounded read of the 17,112-byte `agc` report.
-Both check ordered accesses, extended operands and guarded RAM for two seeds.
+The `rx` shard requires the [restricted TypeScript checker](../tools/dsp/agc.ts)
+to validate all 48 records from one bounded read of the 17,112-byte `agc` report.
+It checks ordered accesses, extended operands and guarded RAM for two seeds.
+Offline tests check the TypeScript-generated fixtures against the [Python model](../tools/dsp_agc_model.py).
 Each seed repeats initialization, reset on dirty and populated state, and
 nine command triples. Only the guarded RAM carries across prefix calls, not
 partial stack frames. This window does not execute the power function, later
@@ -3931,12 +3932,13 @@ The [stock probe](../tests/ghidra/C674xProbe.java) keeps the dispatcher
 and initializers in one schedule. Five FM and three SSB return-delay
 cycles carry the adjacent sample PC, not a sample call. No graph-closing
 stub issues. AM and FM reach their sample entries with A4 = `0x11826aa0`
-and B4 = `0x118270a0`. The `rx` shard requires both the
-[Python model](../tools/dsp_rx_demod_model.py) and the
+and B4 = `0x118270a0`. The `rx` shard requires the
 [restricted TypeScript checker](../tools/dsp/rx-demod.ts) to validate the
-same bounded read of the 144,620-byte `rx-demod-setup` report. Both check
+144,620-byte `rx-demod-setup` report from one bounded read. It checks
 ordered accesses, links and guarded RAM before and after all 64 linked
-and 40 isolated calls. Both register seeds start with nonzero histories.
+and 40 isolated calls. Offline tests check the TypeScript-generated fixtures
+against the [Python model](../tools/dsp_rx_demod_model.py).
+Both register seeds start with nonzero histories.
 Unlike `0x43`, changing [slot `0x52`](#what-reads-slot-0x52) from `0x0032`
 to `0xab57` changes nothing checked; neither byte is accessed in these
 windows. Setup alone does not test samples, timing or hardware behavior.
