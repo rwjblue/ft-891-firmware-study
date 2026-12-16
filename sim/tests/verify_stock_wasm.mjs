@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { PATCH_CATALOG, GRID_PROVIDERS, loadSimulatorStack } from "../../site/web/catalog.js";
 import { KEY_IDS } from "../../site/web/controls_meta.js";
-import { selectedModsTool, seedSweepBench, tuneSweepBench, sweepReflectedAdc } from "../../site/web/sim_helpers.js";
+import { selectedModsTool, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz } from "../../site/web/sim_helpers.js";
 import { applyPatchJsonStack } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
 
@@ -254,6 +254,18 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
     if (!names.includes("SWEEP")) assert.deepEqual(image.panelBytes, panelBytes);
     const sweep = names.includes("SWEEP");
     bootAndVerifySlot(w, mem, 1, names.join(" + "), image.mainBytes, image.panelBytes, 6200, sweep);
+    // Keep the stock USB demo, but use the mixed stack to exercise a real
+    // dial step. A CAT frequency set alone skips the deferred VFO save.
+    const tuned = sweep && names.length > 1;
+    if (tuned) {
+      assert.equal(catQuery(w, 1, "MD03;"), "");
+      assert.equal(catQuery(w, 1, "FA007158995;"), "");
+      assert.equal(catQuery(w, 1, "MD0;"), "MD03;");
+      assert.equal(catQuery(w, 1, "FA;"), "FA007158995;");
+      w.wasm_turn_main_dial(1, 1);
+      step(350);
+      assert.equal(w.wasm_read_main_ram(1, 0xff200d) & 0xc0, 0x40, "dial step");
+    }
     for (let i = 0; i < 8 && !selectedModsTool(w); i++) tap(KEY_IDS.F);
     for (const name of names) {
       assert.equal(selectedModsTool(w), name);
@@ -269,22 +281,25 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
       assert.equal(selectedModsTool(w), "SWEEP");
       const points = new Set();
       const ram = addr => w.wasm_read_main_ram(1, addr);
+      if (tuned) assert.equal(ram(0xff200d) & 0xc0, 0x40, "dial save pending");
       w.wasm_set_key(1, KEY_IDS.MULTI_PUSH, 1);
       step(110);
       w.wasm_set_key(1, KEY_IDS.MULTI_PUSH, 0);
       for (let ms = 0; ms < 12000; ms += 10) {
-        const hz = [0, 1, 2, 3].reduce((n, i) => 256 * n + ram(0xff20ba + i), 0);
+        const hz = sweepTxHz(w, 1);
         if (ram(0xff9034) === 7) points.add(hz);
         if (ms % 70 === 0) w.wasm_set_meters(1, 53, 138, 128, sweepReflectedAdc(hz, 32), 64, 85, 48);
         step(10);
         if (ram(0xff9092) === 8) break;
       }
-      assert.deepEqual([...points], Array.from({ length: 41 }, (_, i) => 14_100_000 + 5000 * i));
+      const start = tuned ? 7_059_000 : 14_100_000;
+      assert.deepEqual([...points], Array.from({ length: 41 }, (_, i) => start + 5000 * i));
       assert.equal(ram(0xff9092), 8, "frozen review");
       step(350);
       const trace = Array.from({ length: 41 }, (_, i) => w.wasm_read_panel_ram(1, 0xff2a19 + 65 + i));
-      assert.ok(trace.every(Boolean) && trace[14] < trace[0] && trace[14] < trace[40], trace.join(","));
-      assert.equal(catQuery(w, 1, "FA;"), "FA014200000;");
+      const dip = tuned ? 16 : 14;
+      assert.ok(trace.every(Boolean) && trace[dip] < trace[0] && trace[dip] < trace[40], trace.join(","));
+      assert.equal(catQuery(w, 1, "FA;"), tuned ? "FA007159000;" : "FA014200000;");
       tap(KEY_IDS.F);
       assert.equal(selectedModsTool(w), "SWEEP");
     } else {

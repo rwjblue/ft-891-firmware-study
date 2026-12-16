@@ -28,6 +28,14 @@ export function tuneSweepBench(wasm, slot) {
   for (const ch of "FA014200000;MD02;") wasm.wasm_cat_write_byte(slot, ch.charCodeAt(0));
 }
 
+// MAIN 01-10 synth_tx_effective_hz. The CAT work record at 0xff20ba
+// can briefly hold the other VFO while the transmitter stays put.
+export function sweepTxHz(wasm, slot) {
+  let hz = 0;
+  for (let i = 0; i < 4; i++) hz = hz * 256 + wasm.wasm_read_main_ram(slot, 0xff23a6 + i);
+  return hz;
+}
+
 // A virtual load with a dip near 14.17 or 7.14 MHz. The firmware chooses
 // the frequency, samples the ADC and computes SWR. No trace or scan state.
 export function sweepReflectedAdc(hz, reflected) {

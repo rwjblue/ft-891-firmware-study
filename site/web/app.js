@@ -34,7 +34,7 @@ import {
   formatSwr,
   formatVoltage,
   getActiveMissions,
-  captureBootRecipe, seedSweepBench, tuneSweepBench, sweepReflectedAdc,
+  captureBootRecipe, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz,
   demoAvailable,
   bootedMainPatchIds,
   matchMissionsForInteraction,
@@ -2153,7 +2153,8 @@ function updateLiveRxMeters(force = false) {
       txActive,
       cwPitchHz,
     });
-    const reflected = state.bootedPatchIds?.has("swr-sweep") ? sweepReflectedAdc(freqHz, rev) : rev;
+    const reflected = state.bootedPatchIds?.has("swr-sweep")
+      ? sweepReflectedAdc(sweepTxHz(state.wasm, s), rev) : rev;
     state.wasm.wasm_set_meters(s, sig.smeter, vddAdc, fwd, reflected, 0x40, 0x55, 0x30);
     if (s === audioSlot) {
       state.lastLiveRxSignal = sig;

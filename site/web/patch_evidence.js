@@ -30,6 +30,7 @@ const LOCAL_HISTORICAL = [
   { id: "menu-favorites", version: "1.0", status: "bench" },
   { id: "quick-tune", version: "2.1", status: "cpu" },
   { id: "swr-sweep", version: "0.1", status: "cpu" },
+  { id: "swr-sweep", version: "0.2", status: "cpu" },
   { id: "tx-bus", version: "0.2", status: "cpu" },
   { id: "quick-tune", version: "2.0", status: "cpu" },
   { id: "profiles", version: "0.2", status: "cpu" },
@@ -78,7 +79,7 @@ const LOCAL_TESTED = [
     status: "cpu",
     note: "PANEL CPU and RadioSim only.",
   },
-  { id: "swr-sweep", version: "0.2", status: "cpu" },
+  { id: "swr-sweep", version: "0.3", status: "cpu" },
   { id: "tx-bus", version: "0.3", status: "cpu" },
 ];
 // local-evidence:end

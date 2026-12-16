@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Changed"
-summary = "SWR Sweep stays optional in Customize, Simulator and Install. Hold MULTI and release to repeat until stopped instead of stopping after three passes. Each pass transmits automatically on 41 frequencies. Simulator tested only, not for on-air or unattended use."
+summary = "SWR Sweep stays optional in Customize, Simulator and Install. The guide now covers starting after tuning either simplex VFO, including CW. Hold MULTI and release to repeat until stopped instead of stopping after three passes. Each pass transmits automatically on 41 frequencies. Simulator tested only, not for on-air or unattended use."
 mods = ["swr-sweep"]
-links = ["https://github.com/rwjblue/ft-891-patches/pull/136", "https://github.com/rwjblue/ft-891-patches/pull/137"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/136", "https://github.com/rwjblue/ft-891-patches/pull/137", "https://github.com/rwjblue/ft-891-patches/pull/140"]
