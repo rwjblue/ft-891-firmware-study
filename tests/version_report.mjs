@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { buildArtifactManifest, buildShareUrl, computeWhatsNew, decodeBuildCode, encodeBuildCode } from "../site/web/build_id.js";
-import { RECOMMENDED_PATCH_IDS } from "../site/web/catalog.js";
+import { buildArtifactManifest, buildShareUrl, computeWhatsNew, decodeBuildCode, encodeBuildCode, formatVsReply } from "../site/web/build_id.js";
+import { encodeBuildCodeV2 } from "../site/web/build_code_v2.js";
+import { RECOMMENDED_PATCH_IDS, resolveSelectionFromQuery } from "../site/web/catalog.js";
+import { lookupFirmwareDistribution } from "../site/web/firmware_distribution.js";
 import { compareRecommended, groupUpdates, noteText } from "../site/web/decoder_changes.js";
-import { parseFlashPageQuery } from "../site/web/flash_ui.js";
+import { flashBuildPreview, parseFlashPageQuery } from "../site/web/flash_ui.js";
+import { parseModsPageQuery, summarizeManualBuildChanges } from "../site/web/mods.js";
 import {
-  catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, recipeLinks,
+  catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, parseVersionVsReply, recipeLinks,
 } from "../site/web/version_report.js";
 
 const example = "./decoder.html?code=0CC-000QW3";
@@ -158,3 +161,134 @@ assert.deepEqual([...future.updatesAfterDate, ...future.sameDayUpdates], []);
 assert.deepEqual(groupUpdates(future.installedMods, []), { groups: [], general: [] });
 assert.deepEqual(noteText(keys), { summary: "Show P1 and P2.", source: "Patches" });
 assert.equal(noteText(assign).summary, "Assign a numbered item.");
+
+// Published snapshot 1 as a read-only fixture; no radio build issued this code.
+const first = lookupFirmwareDistribution(1);
+const v2 = "000GG0008V";
+const v2custom = "008GG001GV";
+const sameRevision = { currentRevision: first.revision };
+const v2recipe = parseVersionInput(`${v2.toLowerCase().replaceAll("0", "o")}+f3ca`);
+assert.equal(v2recipe.decoded.version, 2);
+assert.equal(v2recipe.decoded.revision, first.revision);
+assert.equal(v2recipe.decoded.date, undefined);
+assert.deepEqual(v2recipe.decoded.choiceIds, ["menu-favorites"]);
+assert.deepEqual(v2recipe.decoded.modIds, ["key-bus", "menu-favorites"]);
+assert.deepEqual(v2recipe.decoded.patchIds, ["display-bus", "key-bus", "menu-favorites", "build-version", "panel-relay"]);
+assert.equal(decoderHref(v2recipe), `./decoder.html?code=${v2}%2BF3CA`);
+for (const plus of ["+", "%2B"]) {
+  const query = `?code=${v2}${plus}f3ca&target=panel`;
+  assert.equal(decoderHref(parseVersionInput(query)), decoderHref(v2recipe));
+  assert.equal(parseFlashPageQuery(query, sameRevision).target, "panel");
+  assert.deepEqual([...parseModsPageQuery(query, "", sameRevision).selectedIds], v2recipe.decoded.modIds);
+}
+const v2links = recipeLinks(v2recipe, sameRevision);
+assert.equal(v2links.flash, `./flash.html?code=${v2}%2BF3CA`);
+assert.equal(v2links.manual, `./mods.html?code=${v2}%2BF3CA&view=manual`);
+assert.equal(v2links.simulator, "./simulator.html?mods=menu-favorites");
+assert.equal(v2links.partial, false);
+const preview = flashBuildPreview({ modIds: v2recipe.decoded.modIds, patchesMain: true, date: "2026-12-11" });
+assert.equal(preview.code, "0CB-0000C0");
+assert.equal(preview.buildInfo.version, 1);
+
+const scopeReport = parseVersionInput(v2custom);
+assert.equal(recipeLinks(scopeReport, sameRevision).simulator, v2links.simulator);
+assert.equal(recipeLinks(scopeReport, sameRevision).partial, true);
+assert.equal(parseFlashPageQuery(`?code=${v2custom}`, sameRevision).missingCustomPatch, true);
+for (const query of [`?code=${v2}`, `?code=${v2}&mods=menu-favorites`, `?code=${v2}&preset=stock`]) {
+  const result = resolveSelectionFromQuery(query);
+  assert.match(result.error, /Build-code links are not supported/);
+  assert.equal(result.patchIds.size, 0);
+}
+
+const buildDate = "2090-02-28"; // v2 CAT/manifest dates do not use the v1 wire epoch.
+const fullV2 = `VS${buildDate},f3ca8bd,${v2},key-bus,menu-favorites;`;
+const catV2 = catReport({ vsReply: fullV2, ver });
+assert.equal(catV2.date, buildDate);
+assert.equal(catV2.decoded.date, undefined);
+assert.equal(decoderHref(catV2), `./decoder.html?code=${v2}%2BF3CA&${base}`);
+assert.equal(parseVersionQuery(new URL(decoderHref(catV2), "https://example.org").search).date, undefined);
+assert.equal(parseVersionInput("VS2026-12-16,0000000,000GG0000B,;").decoded.modIds.length, 0);
+const recV2 = "00AGG0000Q";
+const recV2Mods = parseVersionInput(recV2).decoded.modIds;
+const truncV2 = formatVsReply({ date: "2026-12-16", code: recV2, modIds: recV2Mods, custom: true, maxLen: 127 });
+assert.ok(truncV2.length <= 127 && truncV2.endsWith(",...,custom;"));
+assert.deepEqual(parseVersionVsReply(truncV2).modIds, recV2Mods);
+assert.deepEqual(catReport({ vsReply: truncV2 }).decoded.modIds, recV2Mods);
+assert.equal(parseVersionVsReply(truncV2).custom, true);
+for (const reply of [fullV2.replace("2090-02-28", "2090-02-29"), fullV2.replace(v2, `${v2}+BEEF`),
+  fullV2.replace("f3ca8bd", "not-hex"), fullV2.replace("key-bus,", ""), fullV2.replace("key-bus", "menu-favorites"),
+  fullV2.replace("key-bus", "unknown"), fullV2.replace("menu-favorites;", "menu-favorites,custom;"), `${fullV2}${fullV2}`,
+  truncV2.replace("...,custom;", "...;"), truncV2.replace("...,custom;", "custom,...;"), truncV2.replace("voltmeter", "unknown")]) {
+  assert.throws(() => parseVersionInput(reply), /VS;/, reply);
+}
+
+const receiptV2 = {
+  schemaVersion: 1, buildCode: v2custom, extendedBuildCode: `${v2custom}+F3CA`, buildDate,
+  distribution: { revision: first.revision, snapshotSha256: first.snapshotSha256 },
+  mods: scopeReport.decoded.modIds, customPatchesIncluded: true,
+};
+const localV2 = manifestReport(receiptV2);
+assert.equal(localV2.date, buildDate);
+assert.equal(localV2.decoded.commitSuffix, "F3CA");
+assert.equal(decoderHref(localV2), "./decoder.html");
+assert.equal(recipeLinks(localV2, sameRevision).flash, `./flash.html?code=${v2custom}%2BF3CA`);
+for (const change of [
+  { distribution: undefined }, { distribution: { ...receiptV2.distribution, revision: 2 } },
+  { distribution: { ...receiptV2.distribution, snapshotSha256: "a".repeat(64) } },
+  { extendedBuildCode: v2 }, { mods: ["menu-favorites", "scope"] },
+  { customPatchesIncluded: false }, { customPatchesIncluded: "true" }, { buildDate: undefined }, { schemaVersion: 2 },
+]) {
+  assert.throws(() => manifestReport({ ...receiptV2, ...change }), /manifest|build date/);
+}
+
+// Synthetic history advances and changes order/preset. Reading the first
+// recipe must neither use the new preset nor lose historical dependencies.
+const second = { ...first, revision: 2, firmware: { ...first.firmware,
+  choices: [...first.firmware.choices].reverse(), presets: { ...first.firmware.presets, recommended: ["voltmeter"] },
+} };
+const advanced = { currentRevision: second.revision, lookupDistribution: rev => [first, second][rev - 1] };
+const old = parseVersionInput("002GG00006", advanced);
+assert.deepEqual(old.decoded.choiceIds, first.firmware.presets.recommended);
+assert.ok(old.decoded.modIds.includes("key-bus"));
+assert.deepEqual(compareRecommended(old.decoded), match);
+assert.deepEqual(recipeLinks(old, advanced), {});
+for (const parse of [q => parseFlashPageQuery(q, advanced), q => parseModsPageQuery(q, "", advanced)]) {
+  const stale = parse("?code=002GG00006");
+  assert.match(stale.error || stale.queryError, /readable, but automatic transfer is unavailable/);
+  assert.equal(stale.selectedIds.size, 0);
+  const current = parse(`?code=${encodeBuildCodeV2(second, ["voltmeter"])}`);
+  assert.equal(current.error || current.queryError || "", "");
+  assert.deepEqual([...current.selectedIds], ["voltmeter"]);
+  for (const [input, error] of [
+    ["?code=0R2GG0000F", /Missing firmware distribution 49/], ["?code=000GG0008W", /checksum/],
+    [`?code=${v2}&preset=recommended`, /ambiguous/], [`?code=${v2}&code=${v2}`, /ambiguous/],
+  ]) {
+    const blocked = parse(input);
+    assert.match(blocked.error || blocked.queryError, error);
+    assert.equal(blocked.selectedIds.size, 0);
+  }
+}
+const unknownVs = `VS${buildDate},0000000,0R2GG0000F,;`;
+assert.throws(() => parseVersionInput(unknownVs, advanced), /Missing firmware distribution 49/);
+const unknownCat = catReport({ vsReply: unknownVs, ver }, advanced);
+assert.equal(unknownCat.decoded, null);
+assert.match(unknownCat.vsError, /Missing firmware distribution 49/);
+assert.deepEqual(recipeLinks(unknownCat, advanced), {});
+assert.throws(() => parseVersionInput("000GG0008W", advanced), /checksum/);
+assert.throws(() => parseVersionInput("000GG0008", advanced), /Unsupported build-code format|Invalid calendar date/);
+
+const v2Note = (summary, distributionRevision, ...mods) => ({ ...note(summary, ...mods), distributionRevision });
+const included = v2Note("Included", 1, "menu-favorites");
+const later = v2Note("Same date, later publication", 2, "menu-favorites");
+const laterGeneral = v2Note("All operators, later publication", 2, "*");
+const dateOnly = { ...note("Date alone does not establish inclusion", "menu-favorites"), date: "2026-12-17" };
+const v2Index = { entries: [dateOnly, included, later, laterGeneral, v2Note("Not installed", 2, "waitdefer")] };
+const v2Updates = computeWhatsNew({ decoded: v2recipe.decoded, changelogIndex: v2Index });
+assert.deepEqual(v2Updates.updatesAfterRevision, [later, laterGeneral]);
+assert.deepEqual(v2Updates.updatesAfterDate, []);
+assert.deepEqual(v2Updates.sameDayUpdates, []);
+assert.ok(!v2Updates.newMods.some(mod => mod.id === "voltmeter"), "present in the distribution, though not selected");
+assert.equal(summarizeManualBuildChanges({ decoded: v2recipe.decoded, changelogIndex: v2Index }).later[0].summary, later.summary);
+const v1Updates = computeWhatsNew({ decoded: decodeBuildCode("0CC-0000C0"), changelogIndex: v2Index });
+assert.deepEqual(v1Updates.updatesAfterDate, [dateOnly]);
+assert.deepEqual(v1Updates.sameDayUpdates, [included, later, laterGeneral]);

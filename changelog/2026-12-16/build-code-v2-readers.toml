@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "My Firmware can now read v2 build codes and show the original recipe from its published firmware distribution. Older v2 distributions can be viewed but not transferred automatically. Existing v1 codes still work, and Web Flasher still writes v1."
+mods = []

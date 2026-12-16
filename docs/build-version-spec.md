@@ -20,11 +20,12 @@ Load a manifest locally to compare exact patch evidence; the link doesn’t
 include it. Review the recipe in Web Flasher to choose files separately.
 
 **Format status:** The flasher currently emits v1, which identifies a build
-date and catalog selection. [v2](build-code-v2.md) identifies a distribution
-and selection instead. It replaces the unused four-toggle experiment; it is
-specified here but not yet enabled. Neither code identifies uploaded file
+date and catalog selection. Readers also accept [v2](build-code-v2.md), which
+identifies a published distribution and selection instead. The unused
+four-toggle experiment is rejected. Neither code identifies uploaded file
 contents, installed bytes or PANEL capabilities. Rebuilding a link uses
-today's files and date. Old `embed` parameters have no effect.
+today's files and date; a v2 recipe from an older distribution can be read
+but cannot transfer automatically. Old `embed` parameters have no effect.
 Keep the private manifest and compare board SHA-256 hashes before
 [continuing an installation](panel-relay.md#continuing-a-matched-pair).
 Older installations need no update just to display a code.
@@ -84,6 +85,11 @@ Packs the exact `YYYY-MM-DD` build date directly (matching `CHANGELOG.md` headin
 The [v2 specification](build-code-v2.md) defines the wire layout, distribution
 registry, selection ranking, canonical encoding and required error checks.
 A recipe is relative to its immutable distribution, never to today's presets.
+A code alone has no build date. For v2 reports, only notes with a first
+inclusion revision greater than the code's revision count as later firmware
+changes. Date-only notes are not comparable, even if CAT or a local manifest
+provides the actual build date. V1 reports continue to compare note dates.
+
 Retain v1 decoding after switching writers. Until then, fail before preparing
 an unrepresentable v1 recipe rather than emitting an experimental code.
 
@@ -133,7 +139,10 @@ On-radio slot layout in `rwjblue/ft-891-patches` (`patches/build-version`, bundl
 For stacks whose full comma-separated mod list would exceed the 127-byte `VS;` slot,
 `formatVsReply(..., { maxLen: 127 })` truncates the trailing mod names with `,...`
 (preserving `,custom` when present) while keeping the menu code intact. Decode that code to recover the full
-selection, using the matching distribution for v2. The custom flag conveys presence, not names or contents.
+selection, using the matching distribution for v2. A full v2 list must match
+that recipe, including required internal catalog IDs; a truncated list must
+be a valid subset and mark custom uploads if present. The custom flag conveys
+presence, not names or contents.
 
 ## 4. Append-only `bitIndex` registry
 

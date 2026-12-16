@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BuildCodeV2Error, decodeBuildCodeV2, encodeBuildCodeV2 } from "../tools/build-code-v2.ts";
+import { BuildCodeV2Error, decodeBuildCodeV2, encodeBuildCodeV2 } from "../site/web/build_code_v2.js";
 import { readDistribution } from "../tools/firmware-distribution.ts";
 
 const distribution1 = readDistribution(new URL("../data/firmware-distributions/1.json", import.meta.url));

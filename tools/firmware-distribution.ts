@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { recoverDistributionRecipe } from "../site/web/distribution_recipe.js";
 
 const root = join(import.meta.dirname, "..");
 const web = join(root, "site/web");
@@ -271,59 +272,6 @@ function sameMembers(a: readonly string[], b: readonly string[]) {
   return a.length === b.length && [...a].sort().every((item, i) => item === sorted[i]);
 }
 
-/** Recover the exact catalog recipe, from the frozen schema only, without loading patch files. */
-export function recoverDistributionRecipe(firmware: FirmwareInputs, selection: Iterable<string>) {
-  const requested = new Set(selection);
-  const choiceIds = firmware.choices.filter(id => requested.has(id));
-  if (choiceIds.length !== requested.size) throw new Error("Not an independent choice in this distribution");
-  const byId = new Map(firmware.catalog.map(mod => [mod.id, mod]));
-  function checkCatalogConflicts(selected: Set<string>) {
-    for (const id of selected) {
-      const conflict = byId.get(id)!.conflicts.find(other => selected.has(other));
-      if (conflict) throw new Error(`${id} conflicts with ${conflict}`);
-    }
-  }
-  checkCatalogConflicts(requested);
-  const installed = new Set(requested);
-  function expand(id: string) {
-    for (const req of byId.get(id)!.requires) {
-      if (installed.has(req)) continue;
-      if (!byId.get(req)?.internal) throw new Error(`${id} requires the independent choice ${req}`);
-      installed.add(req);
-      expand(req);
-    }
-  }
-  choiceIds.forEach(expand);
-  checkCatalogConflicts(installed);
-  const catalogIds = firmware.catalog.filter(mod => installed.has(mod.id)).map(mod => mod.id);
-  const providers = new Set<string>();
-  const visiting = new Set<string>();
-  function visitProviders(id: string) {
-    for (const req of firmware.patches[id].requires) {
-      if (!firmware.providers.includes(req) || providers.has(req)) continue;
-      if (visiting.has(req)) throw new Error(`Cyclic shared provider: ${req}`);
-      visiting.add(req);
-      visitProviders(req);
-      visiting.delete(req);
-      providers.add(req);
-    }
-  }
-  catalogIds.forEach(visitProviders);
-  const patchIds = [...providers, ...catalogIds];
-  if (patchIds.some(id => firmware.patches[id].targets.includes("main"))) patchIds.push(...firmware.automaticMain);
-  const patchKey = (id: string) => id.trim().replaceAll("_", "-");
-  const stack = new Set(patchIds.map(patchKey));
-  for (const id of patchIds) {
-    const { requires, conflicts } = firmware.patches[id];
-    const missing = requires.find(req => !stack.has(patchKey(req)));
-    if (missing) throw new Error(`${id} requires missing patch ${missing}`);
-    const conflict = conflicts.find(other => stack.has(patchKey(other)));
-    if (conflict) throw new Error(`${id} conflicts with ${conflict}`);
-  }
-  return { choiceIds, catalogIds, patchIds, targets: boards.filter(board =>
-    patchIds.some(id => firmware.patches[id].targets.includes(board))) };
-}
-
 function latestRevision(names: string[]): number {
   const revisions = names.map(name => {
     const revision = Number(name.slice(0, -5));
@@ -352,8 +300,15 @@ export function readDistributionHistory(repository = root) {
 }
 
 export function renderFirmwareDistributionModule(repository = root) {
-  const { revision, snapshotSha256 } = readDistributionHistory(repository).at(-1)!;
-  return `export const FIRMWARE_DISTRIBUTION = Object.freeze(${JSON.stringify({ revision, snapshotSha256 })});\n`;
+  const history = readDistributionHistory(repository);
+  const { revision, snapshotSha256 } = history.at(-1)!;
+  const recipes = history.map(({ revision, snapshotSha256, firmware }) => {
+    const { choices, catalog, presets, providers, automaticMain, patches } = firmware;
+    return { revision, snapshotSha256, firmware: { choices, catalog, presets, providers, automaticMain, patches } };
+  });
+  return `export const FIRMWARE_DISTRIBUTION = Object.freeze(${JSON.stringify({ revision, snapshotSha256 })});\n` +
+    `const history = ${JSON.stringify(recipes)};\n` +
+    `export function lookupFirmwareDistribution(revision) { return history[revision - 1]; }\n`;
 }
 
 export function writeFirmwareDistributionModule() {

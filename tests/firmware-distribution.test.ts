@@ -5,10 +5,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { recoverDistributionRecipe } from "../site/web/distribution_recipe.js";
 import { buildChangelogIndex } from "../tools/build-changelog-index.ts";
 import {
   checkDistributionPublication, checkV2DistributionCapacity, generateDistribution, readDistribution,
-  recoverDistributionRecipe, renderFirmwareDistributionModule, serializeDistribution,
+  renderFirmwareDistributionModule, serializeDistribution,
 } from "../tools/firmware-distribution.ts";
 
 type Inputs = Parameters<typeof generateDistribution>[1];
@@ -231,22 +232,33 @@ test("same-day firmware notes keep the first including revision and their v1 dat
 test("firmware-distribution --emit-module builds and refreshes the browser module from history alone", async t => {
   const { first, record, recordPath, repository, write } = await publicationFixture(t);
   const tool = "tools/firmware-distribution.ts";
-  write(tool, readFileSync(new URL(`../${tool}`, import.meta.url), "utf8"));
-  mkdirSync(join(repository, "site/web"), { recursive: true });
+  for (const path of [tool, "site/web/distribution_recipe.js"]) {
+    write(path, readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
+  }
   const out = join(repository, "site/web/firmware_distribution.js");
   const emit = () => spawnSync(process.execPath, [tool, "--emit-module"], { cwd: repository, encoding: "utf8" });
-  const assertEmitted = ({ revision, snapshotSha256 }: typeof first) => {
+  const assertEmitted = (...snapshots: (typeof first)[]) => {
     const result = emit();
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(readFileSync(out, "utf8"),
-      `export const FIRMWARE_DISTRIBUTION = Object.freeze(${JSON.stringify({ revision, snapshotSha256 })});\n`);
+    const script = `import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./site/web/firmware_distribution.js";
+      console.log(JSON.stringify({latest: FIRMWARE_DISTRIBUTION, history: [1, 2, 3].map(lookupFirmwareDistribution)}));`;
+    const { latest, history } = JSON.parse(execFileSync(process.execPath,
+      ["--input-type=module", "-e", script], { cwd: repository, encoding: "utf8" }));
+    const { revision, snapshotSha256 } = snapshots.at(-1)!;
+    assert.deepEqual(latest, { revision, snapshotSha256 });
+    for (const { revision, snapshotSha256, firmware } of snapshots) {
+      assert.equal(history[revision - 1].snapshotSha256, snapshotSha256);
+      assert.deepEqual(recoverDistributionRecipe(history[revision - 1].firmware, ["a"]), recoverDistributionRecipe(firmware, ["a"]));
+      assert.deepEqual(history[revision - 1].firmware.choices, firmware.choices);
+    }
+    assert.equal(history[revision], null);
   };
   assert.ok(!existsSync(out));
   assertEmitted(first);
 
   const second = await generate(2, fixture({ byte: "cd" }));
   record(second);
-  assertEmitted(second);
+  assertEmitted(first, second);
 
   rmSync(out);
   write(recordPath(2), serializeDistribution({ ...second, snapshotSha256: "" }));

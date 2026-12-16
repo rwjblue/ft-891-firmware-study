@@ -1335,7 +1335,7 @@ function testBuildVersionSpecAndDecoder() {
     assert.throws(() => decodeBuildCode(`0CB-${digit}00000`), /Unsupported build-code format/);
     assert.throws(() => decodeBuildCode(`ocb${digit.toLowerCase()}00000+f3ca`), /Unsupported build-code format/);
   }
-  assert.throws(() => decodeBuildCode("0R2GG0000F"), /Invalid build code/); // Replacement v2 is not enabled yet.
+  assert.throws(() => decodeBuildCode("0R2GG0000F"), /Missing firmware distribution 49/);
 
   // CAT VS; reply formatting & parsing (including stock ?; fallback)
   const vsLine = formatVsReply({

@@ -1,52 +1,54 @@
-import { recoverDistributionRecipe } from "./firmware-distribution.ts";
+// @ts-check
+import { recoverDistributionRecipe } from "./distribution_recipe.js";
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const WORD_SHAPE = /^([0-9A-TV-Z]{10})(?:\+([0-9A-F]{4}))?$/i;
 const DATA_WIDTHS = [5, 5, 5, 4, 4, 5, 5, 5, 5];
 const RANK_LIMIT = 2 ** 29;
 const MAX_REVISION = 2 ** 11;
-const BASE_PRESETS = ["stock", "recommended", "recommended-modekeys"] as const;
+const BASE_PRESETS = ["stock", "recommended", "recommended-modekeys"];
 
-type FirmwareInputs = Parameters<typeof recoverDistributionRecipe>[0];
-type Distribution = { readonly revision: number; readonly firmware: FirmwareInputs };
-type Base = 0 | 1 | 2;
-
-type DecodeErrorCode = "invalid-word" | "unsupported-format" | "missing-history";
+/** @typedef {Parameters<typeof recoverDistributionRecipe>[0]} FirmwareInputs */
+/** @typedef {{readonly revision: number, readonly firmware: FirmwareInputs}} Distribution */
+/** @typedef {0 | 1 | 2} Base */
+/** @typedef {"invalid-word" | "unsupported-format" | "missing-history"} DecodeErrorCode */
 
 export class BuildCodeV2Error extends Error {
-  readonly code: DecodeErrorCode;
-
-  constructor(code: DecodeErrorCode, message: string, options?: ErrorOptions) {
+  /**
+   * @param {DecodeErrorCode} code
+   * @param {string} message
+   * @param {ErrorOptions} [options]
+   */
+  constructor(code, message, options) {
     super(message, options);
     this.name = "BuildCodeV2Error";
     this.code = code;
   }
 }
 
-interface RankClass {
-  start: number;
-  end: number;
-  coefficients: number[];
-}
+/** @typedef {{start: number, end: number, coefficients: number[]}} RankClass */
 
 // Cache only the combinatorics, keyed by the snapshot's immutable choice list.
-const rankTables = new WeakMap<readonly string[], RankClass[]>();
+/** @type {WeakMap<readonly string[], RankClass[]>} */
+const rankTables = new WeakMap();
 
-function rankClasses(choices: readonly string[]): RankClass[] {
+/** @param {readonly string[]} choices */
+function rankClasses(choices) {
   const cached = rankTables.get(choices);
   if (cached) return cached;
   // Pascal's recurrence, column by column. 2^29 is a sentinel for values that
   // cannot fit in a rank. Even before capping, every addition is exact (<= 2^30).
-  const classes: RankClass[] = [];
+  /** @type {RankClass[]} */
+  const classes = [];
   const n = choices.length;
   let start = 0;
-  let coefficients = new Array<number>(n + 1).fill(1); // C(p, 0)
+  let coefficients = new Array(n + 1).fill(1); // C(p, 0)
   for (let size = 0; size <= n; size++) {
     const end = Math.min(RANK_LIMIT, start + coefficients[n]);
     classes.push({ start, end, coefficients });
     if (end === RANK_LIMIT || size === n) break;
     const previous = coefficients;
-    coefficients = new Array<number>(n + 1).fill(0);
+    coefficients = new Array(n + 1).fill(0);
     for (let p = size + 1; p <= n; p++) {
       coefficients[p] = Math.min(RANK_LIMIT, coefficients[p - 1] + previous[p - 1]);
     }
@@ -56,19 +58,23 @@ function rankClasses(choices: readonly string[]): RankClass[] {
   return classes;
 }
 
-function baseChoices(firmware: FirmwareInputs, base: Base): readonly string[] | undefined {
+/** @param {FirmwareInputs} firmware @param {Base} base @returns {readonly string[] | undefined} */
+function baseChoices(firmware, base) {
   return base === 0 ? [] : firmware.presets[BASE_PRESETS[base]];
 }
 
-function canonicalRank(firmware: FirmwareInputs, choiceIds: readonly string[]) {
+/** @param {FirmwareInputs} firmware @param {readonly string[]} choiceIds */
+function canonicalRank(firmware, choiceIds) {
   const classes = rankClasses(firmware.choices);
   const selection = new Set(choiceIds);
-  let best: { base: Base; rank: number; distance: number } | undefined;
-  for (const base of [0, 1, 2] as const) {
+  /** @type {{base: Base, rank: number, distance: number} | undefined} */
+  let best;
+  for (const base of /** @type {const} */ ([0, 1, 2])) {
     const preset = baseChoices(firmware, base);
     if (preset === undefined) continue;
     const members = new Set(preset);
-    const delta: number[] = [];
+    /** @type {number[]} */
+    const delta = [];
     firmware.choices.forEach((id, p) => {
       if (selection.has(id) !== members.has(id)) delta.push(p);
     });
@@ -83,7 +89,8 @@ function canonicalRank(firmware: FirmwareInputs, choiceIds: readonly string[]) {
   return best;
 }
 
-function unrank(firmware: FirmwareInputs, preset: readonly string[], rank: number) {
+/** @param {FirmwareInputs} firmware @param {readonly string[]} preset @param {number} rank */
+function unrank(firmware, preset, rank) {
   const classes = rankClasses(firmware.choices);
   const size = classes.findIndex(({ end }) => rank < end);
   if (size === -1) throw new BuildCodeV2Error("invalid-word", "Impossible v2 rank for this distribution");
@@ -100,20 +107,23 @@ function unrank(firmware: FirmwareInputs, preset: readonly string[], rank: numbe
   return selection;
 }
 
-function timesX(value: number) {
+/** @param {number} value */
+function timesX(value) {
   const doubled = value * 2;
   return doubled >= 32 ? doubled ^ 37 : doubled;
 }
 
-function checksum(digits: readonly number[]) {
+/** @param {readonly number[]} digits */
+function checksum(digits) {
   return digits.reduce((remainder, digit) => timesX(remainder) ^ digit, 0);
 }
 
-function pack(revision: number, custom: boolean, base: Base, rank: number) {
+/** @param {number} revision @param {boolean} custom @param {Base} base @param {number} rank */
+function pack(revision, custom, base, rank) {
   // The packed integer has only 43 bits. Division by powers of two avoids
   // JavaScript's 32-bit coercion and preserves the packed value exactly.
   let data = (((revision - 1) * 2 + Number(custom)) * 4 + base) * RANK_LIMIT + rank;
-  const digits = new Array<number>(DATA_WIDTHS.length);
+  const digits = new Array(DATA_WIDTHS.length);
   for (let i = digits.length - 1; i >= 0; i--) {
     const radix = 2 ** DATA_WIDTHS[i];
     digits[i] = data % radix + (radix === 16 ? 16 : 0);
@@ -123,8 +133,12 @@ function pack(revision: number, custom: boolean, base: Base, rank: number) {
   return digits.map(digit => ALPHABET[digit]).join("");
 }
 
-/** Encode an exact independent selection as a bare v2 word. Does not prepare firmware. */
-export function encodeBuildCodeV2(distribution: Distribution, selection: Iterable<string>, custom = false): string {
+/**
+ * Encode an exact independent selection as a bare v2 word. Does not prepare firmware.
+ * @param {Distribution} distribution
+ * @param {Iterable<string>} selection
+ */
+export function encodeBuildCodeV2(distribution, selection, custom = false) {
   const { revision, firmware } = distribution;
   if (!Number.isInteger(revision) || revision < 1 || revision > MAX_REVISION) {
     throw new Error(`Expected a v2 distribution revision in 1..${MAX_REVISION}`);
@@ -134,8 +148,12 @@ export function encodeBuildCodeV2(distribution: Distribution, selection: Iterabl
   return pack(revision, custom, base, rank);
 }
 
-/** Decode only v2. The caller supplies validated historical snapshots keyed by revision. */
-export function decodeBuildCodeV2(input: string, lookupDistribution: (revision: number) => Distribution | undefined) {
+/**
+ * Decode only v2. The caller supplies validated historical snapshots keyed by revision.
+ * @param {string} input
+ * @param {(revision: number) => Distribution | undefined} lookupDistribution
+ */
+export function decodeBuildCodeV2(input, lookupDistribution) {
   const match = WORD_SHAPE.exec(input);
   if (!match || match[0] !== input) throw new BuildCodeV2Error("invalid-word", "Expected a ten-character v2 word with an optional +SSSS suffix");
   const word = match[1].toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0");
@@ -161,7 +179,7 @@ export function decodeBuildCodeV2(input: string, lookupDistribution: (revision: 
   const preset = baseChoices(firmware, base);
   if (preset === undefined) throw new BuildCodeV2Error("invalid-word", "Unavailable v2 base in this distribution");
   const selection = unrank(firmware, preset, rank);
-  let recipe: ReturnType<typeof recoverDistributionRecipe>;
+  let recipe;
   try {
     recipe = recoverDistributionRecipe(firmware, selection);
   } catch (cause) {

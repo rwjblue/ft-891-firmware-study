@@ -21,7 +21,6 @@ import {
   resolveFeatureId,
   retiredBuildMods,
   searchFeatures,
-  selectionRebuildError,
   simulatorSelection,
   visibleConflicts,
   catalogSelectionQuery,
@@ -38,7 +37,8 @@ import {
   renderModLcdPreviewDom,
   renderModOperatingGuideDom,
 } from "./mod_previews.js";
-import { computeWhatsNew, decodeBuildCode, encodeBuildCode } from "./build_id.js";
+import { computeWhatsNew, encodeBuildCode } from "./build_id.js";
+import { codeFromQuery, decodeVersionCode, recipeTransferError, versionCode } from "./version_report.js";
 import { groupUpdates, noteText } from "./decoder_changes.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
 
@@ -59,15 +59,6 @@ function todayIsoLocal() {
 // Canonical Recommended firmware shared across Overview, Features, Simulator, and Install.
 export const MODS_RECOMMENDED_IDS = RECOMMENDED_PATCH_IDS;
 
-function normalizeCodeParam(raw) {
-  return String(raw || "").trim().replace(/ ([a-f\d]{4})$/i, "+$1");
-}
-
-function formatDecodedCode(decoded) {
-  if (!decoded?.canonicalCode) return "";
-  return decoded.canonicalCode + (decoded.commitSuffix ? `+${decoded.commitSuffix}` : "");
-}
-
 function isValidChangelogIndex(index) {
   return (
     Array.isArray(index?.entries) &&
@@ -82,13 +73,13 @@ function isValidChangelogIndex(index) {
 }
 
 /**
- * Summarize mod-specific changelog updates that landed on or after a dated build
- * code. Ignores "*" general site entries so unrelated web/tooling tweaks never
+ * Summarize mod-specific changelog updates by build date (v1) or distribution (v2).
+ * Ignores "*" general site entries so unrelated web/tooling tweaks never
  * trigger a false manual-drift warning.
  */
 export function summarizeManualBuildChanges({ decoded, changelogIndex } = {}) {
-  if (!decoded?.date || !isValidChangelogIndex(changelogIndex)) return null;
-  const { installedMods, updatesAfterDate, sameDayUpdates } = computeWhatsNew({
+  if ((!decoded?.date && decoded?.version !== 2) || !isValidChangelogIndex(changelogIndex)) return null;
+  const { installedMods, updatesAfterDate, sameDayUpdates, updatesAfterRevision } = computeWhatsNew({
     decoded,
     changelogIndex,
   });
@@ -108,13 +99,14 @@ export function summarizeManualBuildChanges({ decoded, changelogIndex } = {}) {
     }
     return items;
   };
-  const later = flatten(updatesAfterDate);
+  const later = flatten(decoded.version === 2 ? updatesAfterRevision : updatesAfterDate);
   const sameDay = flatten(sameDayUpdates);
   if (later.length === 0 && sameDay.length === 0) return null;
-  const buildCode = formatDecodedCode(decoded);
+  const buildCode = versionCode(decoded);
   return {
     buildCode,
     buildDate: decoded.date,
+    ...(decoded.version === 2 ? { revision: decoded.revision } : {}),
     later,
     sameDay,
     decoderHref: `./decoder.html?code=${encodeURIComponent(buildCode)}`,
@@ -127,7 +119,7 @@ export function summarizeManualBuildChanges({ decoded, changelogIndex } = {}) {
  * `?view=features|customize|catalog|manual|pdf`, `#controls-guide`,
  * `?scope=all`, `?download=1`).
  */
-export function parseModsPageQuery(search = "", hash = "") {
+export function parseModsPageQuery(search = "", hash = "", options) {
   const params = new URLSearchParams(String(search || ""));
   const rawFeature = (params.get("feature") || "").trim();
   const hashClean = String(hash || "").trim();
@@ -178,9 +170,9 @@ export function parseModsPageQuery(search = "", hash = "") {
       };
     }
     try {
-      const decoded = decodeBuildCode(normalizeCodeParam(codes[0]));
+      const decoded = decodeVersionCode(codeFromQuery(params), options);
       const retired = retiredBuildMods(decoded.modIds);
-      if (retired.length) {
+      if (decoded.version === 1 && retired.length) {
         throw new Error(`Build code ${decoded.canonicalCode} includes ${retired.map(mod => mod.shortName).join(", ")}. View the original recipe in My Firmware or choose available features.`);
       }
       const unknownBits = Array.isArray(decoded.unknownBits) ? decoded.unknownBits : [];
@@ -198,9 +190,10 @@ export function parseModsPageQuery(search = "", hash = "") {
           note: error,
         };
       }
-      const rebuildError = selectionRebuildError(decoded.modIds);
+      const rebuildError = recipeTransferError(decoded, options);
       if (rebuildError) {
-        const error = `Build code ${decoded.canonicalCode} cannot be rebuilt: ${rebuildError} View the original recipe in My Firmware or choose available features.`;
+        const error = decoded.version === 2 ? rebuildError
+          : `Build code ${decoded.canonicalCode} cannot be rebuilt: ${rebuildError} View the original recipe in My Firmware or choose available features.`;
         return {
           featureId,
           modalModId,
@@ -384,7 +377,7 @@ function initModsPage() {
   function refreshBuildChanges() {
     const seq = ++buildChangesSeq;
     const decoded = state.fromCode;
-    if (!decoded?.date) {
+    if (!decoded?.date && decoded?.version !== 2) {
       state.buildChanges = null;
       return Promise.resolve(null);
     }
@@ -397,7 +390,7 @@ function initModsPage() {
   }
 
   function currentCodeString() {
-    return formatDecodedCode(state.fromCode);
+    return versionCode(state.fromCode);
   }
 
   function currentPdfHref() {
@@ -474,13 +467,14 @@ function initModsPage() {
     const blocked = Boolean(state.selectionError);
     const hasCustom = Boolean(state.fromCode?.custom);
     const isRec = !blocked && !hasCustom && isRecommendedSelection(ordered);
-    const query = blocked ? "" : hasCustom ? new URLSearchParams({ code: currentCodeString() }) : catalogSelectionQuery(ordered);
-    const flashHref = blocked ? "" : isRec ? "./flash.html" : `./flash.html?${query}`;
+    const usingCode = hasCustom || state.fromCode?.version === 2;
+    const query = blocked ? "" : usingCode ? new URLSearchParams({ code: currentCodeString() }) : catalogSelectionQuery(ordered);
+    const flashHref = blocked ? "" : isRec && !usingCode ? "./flash.html" : `./flash.html?${query}`;
     const simIds = simulatorSelection(ordered);
     const omitted = simIds.size < ordered.length;
     const partial = omitted || hasCustom;
     const simHref = blocked || (partial && !simIds.size)
-      ? "" : isRec ? "./simulator.html" : `./simulator.html?${catalogSelectionQuery(simIds)}`;
+      ? "" : isRec && !usingCode ? "./simulator.html" : `./simulator.html?${catalogSelectionQuery(simIds)}`;
     const notices = $("mods-supersessions");
     notices.replaceChildren();
     for (const id of ordered) appendSupersession(notices, PATCH_BY_ID[id], blocked || hasCustom ? null : ordered, openModModal);
@@ -982,7 +976,7 @@ function initModsPage() {
       usingCode && Array.isArray(state.fromCode?.unknownBits) ? state.fromCode.unknownBits : [];
     const hasUnknown = unknownBits.length > 0;
     const isPartial = hasCustom || hasUnknown;
-    const date = (usingCode && state.fromCode.date) || todayIsoLocal();
+    const date = usingCode ? state.fromCode.date || "" : todayIsoLocal();
     const boards = summarizeSelectedBoards(ordered);
     let buildCode = "";
     if (usingCode && state.fromCode.canonicalCode) {
@@ -1044,7 +1038,7 @@ function initModsPage() {
 
   async function downloadCurrentManualPdf() {
     let changes = state.cheatScope === "all" ? null : state.buildChanges;
-    if (state.cheatScope !== "all" && state.fromCode?.date && !changes) {
+    if (state.cheatScope !== "all" && state.fromCode && !changes) {
       const index = await loadChangelogIndexOnce();
       changes = summarizeManualBuildChanges({ decoded: state.fromCode, changelogIndex: index });
     }
@@ -1145,7 +1139,7 @@ function initModsPage() {
     const coverMeta = document.createElement("dl");
     coverMeta.className = "manual-cover-meta";
     for (const [k, v] of [
-      ["Date", meta.date],
+      ["Date", meta.date || "Unspecified"],
       ["Expected Menu 18-01 Code", meta.buildCode || (state.cheatScope === "all" ? "Catalog reference" : "Stock V01-10")],
       ["Included Mods", `${sheet.modIds.length} ${sheet.modIds.length === 1 ? "mod" : "mods"}`],
       ["Boards Touched", boards.length ? boards.join(" + ") : "Stock"],
@@ -1184,18 +1178,19 @@ function initModsPage() {
     printCover.append(coverBrand, coverTitle, coverLead, coverMeta, coverTocTitle, coverToc, coverLegend);
     host.appendChild(printCover);
 
-    // Build-date notice when viewing an older dated build code with later mod updates
+    // Current instructions may differ from the build identified by the code.
     if (state.cheatScope !== "all" && state.buildChanges) {
       const bc = state.buildChanges;
       const notice = document.createElement("section");
       notice.className = "manual-version-notice";
-      notice.setAttribute("aria-label", "Build-date notice");
+      notice.setAttribute("aria-label", bc.revision ? "Build distribution notice" : "Build-date notice");
+      const buildPoint = bc.revision ? `distribution ${bc.revision}` : bc.buildDate;
 
       const heading = document.createElement("strong");
       heading.className = "manual-version-notice-title";
       heading.textContent =
         bc.later.length > 0
-          ? `Current manual · ${bc.later.length} ${bc.later.length === 1 ? "update" : "updates"} to these mods since ${bc.buildDate}` +
+          ? `Current manual · ${bc.later.length} ${bc.later.length === 1 ? "update" : "updates"} to these mods since ${buildPoint}` +
             (bc.sameDay.length > 0 ? ` (+ ${bc.sameDay.length} on ${bc.buildDate})` : "")
           : `Current manual · ${bc.sameDay.length} ${bc.sameDay.length === 1 ? "update" : "updates"} to these mods on ${bc.buildDate}`;
 
@@ -1204,7 +1199,7 @@ function initModsPage() {
       lead.append(
         document.createTextNode(
           bc.later.length > 0
-            ? `This manual reflects current firmware. Your build (${bc.buildCode}, ${bc.buildDate}) may differ — check OPERATOR_MANUAL.pdf in your backup ZIP for exact build-time instructions, or `
+            ? `This manual reflects current firmware. Your build (${bc.buildCode}, ${buildPoint}) may differ — check OPERATOR_MANUAL.pdf in your backup ZIP for exact build-time instructions, or `
             : `This manual reflects current firmware. Build code ${bc.buildCode} (${bc.buildDate}) doesn’t indicate whether same-day changes were included — check OPERATOR_MANUAL.pdf in your backup ZIP or `
         )
       );
@@ -1223,7 +1218,7 @@ function initModsPage() {
       summary.className = "small";
       summary.textContent =
         bc.later.length > 0
-          ? `Changes after ${bc.buildDate} (${bc.later.length})`
+          ? `Changes after ${buildPoint} (${bc.later.length})`
           : `Changes on ${bc.buildDate} (${bc.sameDay.length})`;
       const list = document.createElement("ul");
       list.className = "manual-version-list small";
@@ -1928,7 +1923,7 @@ function initModsPage() {
       const blob = new Blob([pdfBytes], { type: "application/pdf" });
       globalThis.location.replace(URL.createObjectURL(blob));
     };
-    if (state.fromCode?.date && state.cheatScope !== "all") {
+    if (state.fromCode && state.cheatScope !== "all") {
       loadChangelogIndexOnce().then((index) => {
         emitRawPdf(summarizeManualBuildChanges({ decoded: state.fromCode, changelogIndex: index }));
       });
@@ -1941,7 +1936,7 @@ function initModsPage() {
   if (initial.note) showSelectionNote(initial.note);
   renderAll();
   setModsView(initial.view === "pdf" ? "manual" : initial.view, { sync: false });
-  if (state.fromCode?.date) {
+  if (state.fromCode) {
     refreshBuildChanges();
   }
   if (initial.autoDownload) {

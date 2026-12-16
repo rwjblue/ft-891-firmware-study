@@ -3,14 +3,18 @@ import { PATCH_CATALOG, RECOMMENDED_PATCH_IDS, RETIRED_BUILD_MODS, isPlumbingPat
 // Compare the decoded set, not the historical preset used to encode it.
 export function compareRecommended(decoded) {
   if (!decoded || decoded.unknownBits.length) return null;
-  const recipe = new Set(decoded.modIds);
-  const recommended = new Set(RECOMMENDED_PATCH_IDS);
-  const mods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS].filter(mod => !isPlumbingPatch(mod));
-  const onlyIn = (a, b) => mods.filter(mod => a.has(mod.id) && !b.has(mod.id)).map(mod => mod.shortName);
+  const mods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
+  const choices = mods.filter(mod => !isPlumbingPatch(mod)).map(mod => mod.id);
+  // For v2 the snapshot says which IDs were independent, even if they no longer exist here.
+  const recipe = new Set(decoded.version === 2 ? decoded.choiceIds : choices.filter(id => decoded.modIds.includes(id)));
+  const recommended = new Set(choices.filter(id => RECOMMENDED_PATCH_IDS.includes(id)));
+  const ordered = [...new Set([...choices, ...recipe])];
+  const onlyIn = (a, b) => ordered.filter(id => a.has(id) && !b.has(id))
+    .map(id => mods.find(mod => mod.id === id)?.shortName ?? id);
   return { added: onlyIn(recipe, recommended), omitted: onlyIn(recommended, recipe) };
 }
 
-// computeWhatsNew has already selected these entries for one date range.
+// computeWhatsNew has already selected these entries for one date or revision range.
 // Seed single-mod groups in recipe order, then append shared groups. The
 // audience determines the heading, never whether to drop a second note.
 export function groupUpdates(installedMods, entries) {

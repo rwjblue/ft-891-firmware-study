@@ -32,7 +32,9 @@ import { FIRMWARE_DISTRIBUTION } from "./firmware_distribution.js";
 import { appendSupersession } from "./supersession.js";
 import { renderFrontPanelSvg } from "./mod_previews.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
-import { catReport, codeFromQuery, decoderHref } from "./version_report.js";
+import {
+  catReport, codeFromQuery, decoderHref, decodeVersionCode, parseVersionVsReply, recipeTransferError, versionCode,
+} from "./version_report.js";
 import {
   UNCERTAIN_WRITE_STORAGE_KEY,
   acquireRadioLock,
@@ -66,9 +68,7 @@ import {
   boardManifestEntry,
   buildFirmwareBundleFiles,
   buildShareUrl,
-  decodeBuildCode,
   encodeBuildCode,
-  parseVsReply,
 } from "./build_id.js";
 
 export { UNCERTAIN_WRITE_STORAGE_KEY };
@@ -222,7 +222,7 @@ function extractBoardRadioState(radioVersions, byId) {
   let parsedVs = null;
   if (radioVersions?.vsReply) {
     try {
-      const p = parseVsReply(radioVersions.vsReply);
+      const p = parseVersionVsReply(radioVersions.vsReply);
       if (p?.supported) parsedVs = p;
     } catch {
       /* ignore malformed VS reply */
@@ -235,7 +235,8 @@ function extractBoardRadioState(radioVersions, byId) {
       result[board] = { ...perBoard[board] };
       continue;
     }
-    const installedBoardMods = parsedVs ? [
+    const historicalTargets = parsedVs?.decoded.version === 2 ? parsedVs.decoded.targets : null;
+    const installedBoardMods = parsedVs && !historicalTargets ? [
       ...parsedVs.modIds.map(id => byId.get(id)),
       ...retiredBuildMods(parsedVs.modIds),
     ].filter(mod => modTouchesBoard(mod, board)) : [];
@@ -243,7 +244,7 @@ function extractBoardRadioState(radioVersions, byId) {
     result[board] = {
       installedVersion,
       inspected: Boolean(installedVersion || parsedVs),
-      hadKnownPatch: installedBoardMods.length > 0 || Boolean(board === "main" && parsedVs),
+      hadKnownPatch: Boolean(historicalTargets?.includes(board) || installedBoardMods.length || (board === "main" && parsedVs)),
       hadUnknownCustomPatch: Boolean(parsedVs?.custom && board !== "main"),
       writtenThisSession: false,
     };
@@ -1165,7 +1166,7 @@ export function groupFlashModsByEvidence(catalog = PATCH_CATALOG) {
 /**
  * Parse the build selection and target. Links never select a write mode.
  */
-export function parseFlashPageQuery(search = "") {
+export function parseFlashPageQuery(search = "", options) {
   const params = new URLSearchParams(String(search || ""));
   const targetRaw = (params.get("target") || "").trim().toLowerCase();
   const target = targetRaw === "main" || targetRaw === "panel" || targetRaw === "dsp" ? targetRaw : "main";
@@ -1176,10 +1177,17 @@ export function parseFlashPageQuery(search = "") {
     };
   }
   if (params.has("code")) {
-    const codeParam = codeFromQuery(params);
-    const decoded = decodeBuildCode(codeParam);
+    let decoded;
+    try {
+      decoded = decodeVersionCode(codeFromQuery(params), options);
+    } catch (err) {
+      return {
+        target, mode: "patched", selectedIds: new Set(), decodedFromUrl: null, missingCustomPatch: false,
+        queryError: `Invalid URL build code: ${err.message}. Select a preset or mods explicitly below.`,
+      };
+    }
     const retired = retiredBuildMods(decoded.modIds);
-    if (retired.length) {
+    if (decoded.version === 1 && retired.length) {
       return {
         target, mode: "patched", selectedIds: new Set(), decodedFromUrl: decoded,
         missingCustomPatch: false,
@@ -1197,12 +1205,13 @@ export function parseFlashPageQuery(search = "") {
         queryError: `Build code ${decoded.canonicalCode} sets unrecognized mod bit(s) [${unknownBits.join(", ")}] from a newer catalog. Do not treat as stock; update the site or choose mods explicitly.`,
       };
     }
-    const rebuildError = selectionRebuildError(decoded.modIds);
+    const rebuildError = recipeTransferError(decoded, options);
     if (rebuildError) {
       return {
         target, mode: "patched", selectedIds: new Set(), decodedFromUrl: decoded,
         missingCustomPatch: false,
-        queryError: `Build code ${decoded.canonicalCode} cannot be rebuilt: ${rebuildError} Select a valid combination below.`,
+        queryError: decoded.version === 2 ? rebuildError
+          : `Build code ${decoded.canonicalCode} cannot be rebuilt: ${rebuildError} Select a valid combination below.`,
       };
     }
     const hasModsOrCustom = decoded.modIds.length > 0 || Boolean(decoded.custom);
@@ -1372,17 +1381,7 @@ function initFlashUi() {
     }
   };
 
-  let initial;
-  try {
-    initial = parseFlashPageQuery(globalThis.location?.search || "");
-  } catch (err) {
-    initial = {
-      ...parseFlashPageQuery(""),
-      selectionNote: "",
-      selectedIds: new Set(),
-      queryError: `Invalid URL build code: ${err.message || err}. Select a preset or mods explicitly below.`,
-    };
-  }
+  const initial = parseFlashPageQuery(globalThis.location?.search || "");
 
   // Don't inherit browser-restored form state on navigation.
   $("chk-dry-run").checked = true;
@@ -1660,10 +1659,16 @@ function initFlashUi() {
 
   function buildRecipeQuery() {
     if (state.buildCodeError) return "";
+    const ids = state.mode === "stock" ? new Set() : state.selectedIds;
+    const source = initial.decodedFromUrl;
+    if (source?.version === 2 && source.custom === Boolean(state.buildInfo?.custom) &&
+        ids.size === source.modIds.length && source.modIds.every(id => ids.has(id))) {
+      return new URLSearchParams({ code: versionCode(source) }).toString();
+    }
     if (state.buildInfo?.custom) {
       return new URLSearchParams({ code: state.buildInfo.extendedCode }).toString();
     }
-    return catalogSelectionQuery(state.mode === "stock" ? [] : state.selectedIds);
+    return catalogSelectionQuery(ids);
   }
 
   function buildContextualModsHref(recipe, modId = "") {
@@ -1689,8 +1694,12 @@ function initFlashUi() {
     // Navigation carries the complete recipe. Only the labeled simulator
     // action may hand off a supported subset.
     const isRec = !hasCustom && isRecommendedSelection(activeIds);
+    const isCode = recipe.startsWith("code=");
     for (const [link, page] of navRecipes) {
-      setRecipeHref(link, !recipe ? "" : isRec && page !== "./mods.html" ? page : `${page}?${recipe}`);
+      let href = recipe ? `${page}?${recipe}` : "";
+      if (recipe && page === "./simulator.html" && isCode && !omitted && !hasCustom) href = simHref;
+      else if (recipe && isRec && !isCode && page !== "./mods.html") href = page;
+      setRecipeHref(link, href);
     }
     const modsLink = $("link-browse-mods");
     setRecipeHref(modsLink, buildContextualModsHref(recipe));
@@ -2007,7 +2016,7 @@ function initFlashUi() {
         : "MAIN: detected";
     if (rv.vsReply) {
       try {
-        const vs = parseVsReply(rv.vsReply);
+        const vs = parseVersionVsReply(rv.vsReply);
         if (vs.supported) {
           mainText = `MAIN: ${vs.code} (${vs.modIds.length} ${vs.modIds.length === 1 ? "mod" : "mods"})`;
         }

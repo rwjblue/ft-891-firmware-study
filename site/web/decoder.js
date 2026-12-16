@@ -5,7 +5,7 @@ import { WebSerialCatTransport, queryRadioVersionsOverCat } from "./fram_backup.
 import { patchEvidence } from "./patch_evidence.js";
 import { withRadioLock } from "./radio_lock.js";
 import {
-  catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, recipeLinks, versionCode,
+  catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, recipeLinks, recipeTransferError, versionCode,
 } from "./version_report.js";
 
 const $ = id => document.getElementById(id);
@@ -53,12 +53,13 @@ function showError(error) {
   $("decode-error").classList.remove("hidden");
 }
 
-function noteList(entries, sameDay) {
+function noteList(entries, sameDay, byRevision) {
   const list = element("ul", "", "decoder-notes");
   for (const entry of entries) {
     const { summary, source } = noteText(entry);
     const item = element("li", summary);
-    item.append(" ", element("span", sameDay ? source : `${entry.date} · ${source}`, "small muted"));
+    const when = byRevision ? `Distribution ${entry.distributionRevision}` : entry.date;
+    item.append(" ", element("span", sameDay ? source : `${when} · ${source}`, "small muted"));
     list.append(item);
   }
   return list;
@@ -98,9 +99,18 @@ function showUpdates(root, status, recipe, index) {
     status.textContent = "Changelog unavailable. Reload to try again.";
     return;
   }
-  const { installedMods, updatesAfterDate, sameDayUpdates } = computeWhatsNew({ decoded: recipe, changelogIndex: index });
-  const later = updatesAfterDate.length;
+  const { installedMods, updatesAfterDate, sameDayUpdates, updatesAfterRevision } = computeWhatsNew({ decoded: recipe, changelogIndex: index });
+  const byRevision = recipe.version === 2;
+  const laterUpdates = byRevision ? updatesAfterRevision : updatesAfterDate;
+  const later = laterUpdates.length;
   const same = sameDayUpdates.length;
+  if (byRevision) {
+    root.append(element("p", "Only notes that record their first firmware distribution can be compared to a v2 code.", "small muted"));
+    if (!later) {
+      status.textContent = "No later revision-tagged updates";
+      return;
+    }
+  }
   if (!later && !same) {
     status.textContent = "All up to date";
     const card = element("div", "", "decoder-uptodate");
@@ -119,19 +129,19 @@ function showUpdates(root, status, recipe, index) {
     : `${same} update${same === 1 ? "" : "s"} on the build date. None later.`;
   const general = element("details", "", "decoder-general");
   let generalCount = 0;
-  for (const [entries, sameDay] of [[updatesAfterDate, false], [sameDayUpdates, true]]) {
-    const title = sameDay ? `On the build date · ${recipe.date}` : `After ${recipe.date}`;
+  for (const [entries, sameDay] of [[laterUpdates, false], [sameDayUpdates, true]]) {
+    const title = byRevision ? `After distribution ${recipe.revision}` : sameDay ? `On the build date · ${recipe.date}` : `After ${recipe.date}`;
     const { groups, general: universal } = groupUpdates(installedMods, entries);
     if (groups.length) {
       const section = period(title, sameDay);
       for (const group of groups) {
-        section.append(element("h4", group.title), noteList(group.entries, sameDay));
+        section.append(element("h4", group.title), noteList(group.entries, sameDay, byRevision));
       }
       root.append(section);
     }
     if (universal.length) {
       const section = period(title, sameDay);
-      section.append(noteList(universal, sameDay));
+      section.append(noteList(universal, sameDay, byRevision));
       general.append(section);
       generalCount += universal.length;
     }
@@ -178,7 +188,7 @@ function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
     box.append(element("h3", "Patch test notes", "flash-sub-tight"), list);
     root.append(box);
   }
-  if (!recipe.date) return;
+  if (!recipe.date && recipe.version !== 2) return;
   const heading = element("div", "", "flash-section-head decoder-heading");
   const status = element("span", "Loading updates…", "small muted");
   status.setAttribute("role", "status");
@@ -193,13 +203,15 @@ function showChanges(recipe, { installedMods, newMods }, manifestMods = []) {
   if (newMods.length) {
     const section = element("section", "", "decoder-period");
     const list = element("ul", "", "decoder-notes");
-    section.append(element("h3", "Other catalog additions"), list);
+    section.append(element("h3", recipe.version === 2 ? "Other choices not in this distribution" : "Other catalog additions"), list);
     for (const mod of newMods) {
       const item = element("li", mod.shortName);
       const conflicts = installedMods.filter(m => mod.conflictsWith.includes(m.id));
       if (conflicts.length) item.append(` — conflicts with ${conflicts.map(m => m.shortName).join(", ")}`);
-      const sameDay = mod.addedDate === recipe.date ? " (build date)" : "";
-      item.append(" ", element("span", `Added ${mod.addedDate}${sameDay}`, "small muted"));
+      if (recipe.version !== 2) {
+        const sameDay = mod.addedDate === recipe.date ? " (build date)" : "";
+        item.append(" ", element("span", `Added ${mod.addedDate}${sameDay}`, "small muted"));
+      }
       list.append(item);
     }
     root.append(section);
@@ -234,6 +246,7 @@ function showReport(report, source, restoring = false) {
   }
   if (!decoded && !selection) {
     summary.append(element("p", "Base versions only. No usable build code. Older patched builds can show the same labels as stock."));
+    if (report.vsError) summary.append(element("p", report.vsError));
     return;
   }
 
@@ -243,10 +256,10 @@ function showReport(report, source, restoring = false) {
   const count = installedMods.length;
   const heading = element("div", "", "flash-section-head");
   heading.append(element("h2", `${count} catalog mod${count === 1 ? "" : "s"}`));
-  if (recipe.date) {
-    const commit = decoded?.commitSuffix ? ` · Commit +${decoded.commitSuffix}` : "";
-    heading.append(element("span", `Built ${recipe.date}${commit}`, "small muted"));
-  }
+  const date = recipe.date || report.date;
+  const identity = [recipe.version === 2 ? `Distribution ${recipe.revision}` : "",
+    date ? `Built ${date}` : "", decoded?.commitSuffix ? `Commit +${decoded.commitSuffix}` : ""].filter(Boolean);
+  if (identity.length) heading.append(element("span", identity.join(" · "), "small muted"));
   summary.append(heading);
   const chips = element("div", "", "flash-decode-chips");
   for (const mod of installedMods) chips.append(element("span", mod.shortName || mod.id, "fw-pill"));
@@ -283,7 +296,8 @@ function showReport(report, source, restoring = false) {
       actions.append(pdf);
     }
   } else {
-    actions.append(element("span", "Can’t rebuild this recipe from the current catalog. Review the original files.", "small muted"));
+    const transferError = decoded?.version === 2 && recipeTransferError(decoded);
+    actions.append(element("span", transferError || "Can’t rebuild this recipe from the current catalog. Review the original files.", "small muted"));
   }
   showChanges(recipe, comparison, manifestMods);
 }
