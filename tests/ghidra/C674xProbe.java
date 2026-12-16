@@ -416,6 +416,8 @@ public class C674xProbe extends GhidraScript {
             Files.write(Path.of(args[38]), compression.toByteArray());
             writeRtsLdexpD(Path.of(args[38]));
             writeRtsModfD(Path.of(args[38]));
+            Files.write(Path.of(args[38]).resolveSibling("rts-isnan-d"), rtsIsnanD(),
+                java.nio.file.StandardOpenOption.CREATE_NEW);
         }
     }
 
@@ -6488,6 +6490,87 @@ public class C674xProbe extends GhidraScript {
         result.writeBytes(state.inspectConcrete(a4, 4));
         result.writeBytes(state.inspectConcrete(toAddr(SP - 36), 44));
         result.writeBytes(state.inspectConcrete(toAddr(ERRNO - 4), 12));
+    }
+
+    private static final int ISNAN_D = 0x11817080, ISNAN_D_BRANCH = 0x11817096;
+
+    private byte[] rtsIsnanD() throws Exception {
+        var run = compileRoutine(ISNAN_D, 0x118170a8, false);
+        // Raw low/high words; neither NaN kind nor its payload goes through Java doubles.
+        int[][] inputs = {
+            {0x00000000, 0x00000000}, {0x00000000, 0x80000000},
+            {0x6789abcd, 0x3ff12345}, {0x6789abcd, 0xbff12345},
+            {0x00000000, 0x00100000}, {0x00000000, 0x80100000},
+            {0x00000001, 0x00000000}, {0x00000001, 0x80000000},
+            {0x00000000, 0x00000001}, {0x00000000, 0x80000001},
+            {0xffffffff, 0x000fffff}, {0xffffffff, 0x800fffff},
+            {0x00000000, 0x7ff00000}, {0x00000000, 0xfff00000},
+            {0x11112222, 0x7ff80000}, {0x33334444, 0xfff80001},
+            {0x00000000, 0x7ff00001}, {0x00000000, 0xfff00002},
+            {0x00000001, 0x7ff00000}, {0x89abcdef, 0xfff00000},
+        };
+        int[][] bControls = {{0x54442d18, 0x400921fb}, {0x89abcdef, 0xfff81234}};
+        var out = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            for (int i = 0; i < inputs.length; i++) {
+                for (int b = 0; b < bControls.length; b++) {
+                    rtsIsnanDCall(run, seed, i, b, inputs[i], bControls[b], out);
+                }
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private void rtsIsnanDCall(C6000PipelineCompiler.Result run, int seed, int index, int control,
+            int[] input, int[] bInput, ByteArrayOutputStream out) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        int sp = seed == 0 ? SP : SP - 256;
+        int target = seed == 0 ? RETURN : RETURN + 4;
+        var pc = currentProgram.getLanguage().getProgramCounter().getAddress();
+        state.setInt(pc, ISNAN_D);
+        String[] entries = {"A4", "A5", "B4", "B5", "FAUCR"};
+        int[] values = {input[0], input[1], bInput[0], bInput[1], seed == 0 ? 0 : 0x00040201};
+        for (int i = 0; i < entries.length; i++) {
+            state.setInt(currentProgram.getRegister(entries[i]).getAddress(), values[i]);
+        }
+        state.setInt(currentProgram.getRegister("B3").getAddress(), target);
+        state.setInt(currentProgram.getRegister("B15").getAddress(), sp);
+        for (int a = sp - 24; a < sp + 8; a += 4) state.setInt(toAddr(a), seed ^ a);
+        writes.clear();
+        isnanDWords(out, state.inspectInt(pc), seed, index, control);
+        for (String reg : entries) out.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+
+        var cpu = new InputCpu(state);
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(Arrays.asList(run.code()), library.getSymbols(cpu.getLanguage()));
+        var returnCycles = new ArrayList<Integer>();
+        for (int i = 0; !frame.isFinished() && i < 50000; i++) {
+            var cycle = run.cycleStarts().get(frame.index());
+            if (cycle != null && (cycle == ISNAN_D_BRANCH || !returnCycles.isEmpty())) {
+                returnCycles.add(cycle.intValue());
+            }
+            cpu.step(frame, library);
+        }
+        if (!frame.isBranch() || state.inspectInt(pc) != target) {
+            throw new IllegalStateException("RTS double NaN predicate did not complete its return");
+        }
+        if (!writes.hasSameAddresses(new AddressSet(toAddr(sp - 8), toAddr(sp - 1)))) {
+            throw new IllegalStateException("Unexpected RTS double NaN predicate write footprint");
+        }
+        isnanDWords(out, state.inspectInt(pc));
+        for (String reg : List.of("B3", "B15", "A4", "A5", "B4", "B5", "B6", "B7", "FAUCR")) {
+            out.writeBytes(state.inspectConcrete(currentProgram.getRegister(reg).getAddress(), 4));
+        }
+        isnanDWords(out, returnCycles.size());
+        for (int cycle : returnCycles) isnanDWords(out, cycle);
+        isnanDWords(out, cpu.events.size());
+        cpu.events.writeTo(out);
+        out.writeBytes(state.inspectConcrete(toAddr(sp - 24), 32));
+    }
+
+    private static void isnanDWords(ByteArrayOutputStream out, int... words) {
+        for (int value : words) for (int i = 0; i < 4; i++) out.write(value >>> (8 * i));
     }
 
     private static final int LDEXP_D = 0x118158c0;

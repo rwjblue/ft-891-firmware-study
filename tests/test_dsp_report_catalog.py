@@ -350,7 +350,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     (11, 976743, 677),
                     (6, 866926, 448),
                     (1, 1009410, 87),
-                    (4, 812642, 294),
+                    (5, 826962, 355),
                 ],
                 TX_DVS_BATCH,
             ),
@@ -360,7 +360,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     (11, 923634, 636),
                     (7, 1003491, 538),
                     (1, 1009410, 87),
-                    (4, 812642, 294),
+                    (5, 826962, 355),
                 ],
                 [b"tx-fm-subtone", *TX_DVS_BATCH],
             ),
@@ -389,7 +389,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         [b"voice"],
                         [
                             *TX_AUDIO_BATCH,
-                            *(report.source.encode() for report in expected[-2:]),
+                            *(report.source.encode() for report in expected[-3:]),
                         ],
                     ],
                 )
@@ -428,7 +428,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         (2, 727404, 145),
                         (2, 1034092, 146),
                         (5, 700762, 333),
-                        (4, 812642, 294),
+                        (5, 826962, 355),
                     ],
                 )
                 self.assertEqual(
@@ -440,7 +440,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         INT5_IO_BATCH,
                         [
                             *TX_AUDIO_BATCH,
-                            *(report.source.encode() for report in expected[-2:]),
+                            *(report.source.encode() for report in expected[-3:]),
                         ],
                     ],
                 )
@@ -2358,7 +2358,7 @@ class DspReportCatalogTests(unittest.TestCase):
 
             final_batch = [
                 *TX_AUDIO_BATCH,
-                *(row.expected.source.encode() for row in rows[-2:]),
+                *(row.expected.source.encode() for row in rows[-3:]),
             ]
             for shadow, second_batch in (
                 (False, TX_DVS_BATCH),

@@ -517,3 +517,10 @@ route = "check"
 # Two scratch seeds × 25 direct calls × 113 bytes.
 bytes = 5650
 counts = { calls = 50 }
+
+[rts-isnan-d]
+group = "tx"
+route = "check"
+# Two stack frames × 20 binary64 inputs × two B controls × 179 bytes.
+bytes = 14320
+counts = { calls = 80 }
