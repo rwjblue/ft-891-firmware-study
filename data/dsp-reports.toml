@@ -84,6 +84,12 @@ route = "check"
 bytes = 3644
 counts = { abortEntries = 2, haltEntries = 2, haltRecurrences = 4 }
 
+[args-main]
+group = "core"
+route = "check"
+bytes = 2332
+counts = { syntheticEntries = 0, stockEntries = 2 }
+
 [codec]
 group = "io"
 route = "check"

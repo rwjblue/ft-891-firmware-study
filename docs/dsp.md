@@ -11,6 +11,28 @@ The FT-891's **DSP `02-05`** image (`AH065_V0205.dat`, decoded 256 KiB L2 RAM im
   1. `dsp_uart0_cmd_task` (`0x1180eb20`) — MAIN ↔ DSP UART0 command/poll parser and async notification sender.
   2. `dsp_main_process_task` (`0x11804a84`) — [checks the audio frame flag](#executing-the-rx-frame-handoff) before processing.
 
+### Executing the no-argv runtime handoff
+
+The `core` shard enters `dsp_args_main` (`0x11817100`) directly on
+[authenticated DSP `02-05` stock](../data/stock-2022-12.toml) with the
+[`cpkt.8` model](ghidra-decomp.md#pinned-ghidra-toolchain) (`cpu`). Both
+no-argv entries start drained, with different register seeds and a
+fixture-owned instruction window. The branch samples the original `B5`
+value; the five original delay packets still issue. The probe checks
+that the load uses the captured `A3` and `!B0` predicate: its guarded read
+and delayed result write are suppressed in both trials. Neither trial
+performs a data read or write.
+
+The [checker](../tools/dsp/args-main.ts) verifies all nine advances and
+ordered effects. `A4` and `B4` finish at zero, and the last delay packet
+must actually write `B4` before the executor consumes the branch operand
+and redirects to `dsp_main` (`0x11815000`). The frame stops at that
+redirect, before either the target or the sequential successor issues.
+The [stock catalog](../data/dsp-reports.toml) requires a 2,332-byte
+`args-main` report with zero synthetic entries and two stock entries.
+This covers only the modeled direct-entry window, not boot, a caller,
+argv processing, target execution, continuation or radio hardware.
+
 ### Executing the startup interrupt window
 
 **`dsp_main` clears global interrupt enable after the controller call and

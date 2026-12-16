@@ -37,6 +37,14 @@ def replace_zip_members(archive, staged, replacements):
                 entry,
                 replacements[name] if name in replacements else original.read(entry),
             )
+        for name in sorted(replacements.keys() - set(original.namelist())):
+            output.writestr(
+                name,
+                replacements[name],
+                compress_type=original.getinfo(
+                    "c6000/C6000PipelineCompiler.class"
+                ).compress_type,
+            )
     staged.chmod(archive.stat().st_mode & 0o777)
 
 
@@ -291,6 +299,396 @@ def patch_mpy32u(source):
     return source
 
 
+def patch_terminal_bnop(source):
+    # FD-82: the terminal frame is not a callable/activatable schedule.
+    anchor = b"    public record ReturnContinuation("
+    source = patch_once(
+        source,
+        anchor,
+        b"""
+    /** Fixture-owned, immutable source window. The digest is over [entry-4, roundUp32(end)). */
+    public record TerminalBnopPlan(String languageId,long ownerEntry,long end,long branchSlot,
+            String fetchBytesSha256,TraceEntry entry,String evidence) {
+        public TerminalBnopPlan {
+            if(!"C6000:LE:32:default".equals(languageId)||ownerEntry<4||(ownerEntry&31)!=0||
+                end<=ownerEntry||end>0xffffffe0L||end-ownerEntry>64||branchSlot<ownerEntry||branchSlot>=end||
+                fetchBytesSha256==null||!fetchBytesSha256.matches("[0-9a-f]{64}")||
+                entry==null||!entry.drained()||!entry.previousE1Writes().isEmpty()||evidence==null||evidence.isBlank())
+                throw new IllegalArgumentException("terminal BNOP requires a fetch-aligned bounded owner and drained entry with empty previous E1");
+        }
+    }
+    public record TerminalSlot(long pc,int width) {}
+    public record TerminalIssue(int index,List<TerminalSlot> slots) {}
+    public record TerminalSample(int index,long slot,Varnode value) {}
+    /** The isolated source COPY and BRANCHIND are raw ops zero and one respectively. */
+    public record TerminalBranchProof(long slot,String register,TerminalSample target,int transferIndex) {}
+    /** Executor-only single frame. Neither the resulting PC nor its hazards authorize resumption. */
+    public record TerminalBnopTrace(List<PcodeOp> code,TerminalBnopPlan plan,List<TerminalIssue> issues,
+            TerminalBranchProof branch,Optional<TerminalSample> loadPredicate,Set<String> outgoingE1Writes) {}
+
+    private TerminalBnopPlan terminalPlan;
+    private byte[] terminalCover;
+    private final List<TerminalIssue> terminalIssues=new ArrayList<>();
+    private final Map<Long,List<Insn>> terminalPackets=new LinkedHashMap<>();
+    private TerminalSample terminalTarget,terminalLoadPredicate;
+    private TerminalBranchProof terminalBranch;
+    private Set<String> terminalWrites;
+
+    /** Read-only. The caller must keep the program stable, including its fixture owner, during compilation. */
+    public static TerminalBnopTrace compileTerminalBnopTrace(Program program,Function owner,
+            TerminalBnopPlan plan,TaskMonitor monitor)throws Exception {
+        var compiler=new C6000PipelineCompiler(program,owner,Set.of());
+        compiler.terminalPlan=Objects.requireNonNull(plan);
+        compiler.monitor=Objects.requireNonNull(monitor);
+        compiler.prepareTerminalBnop();
+        compiler.emitSchedule();
+        return compiler.finishTerminalBnop();
+    }
+
+    private byte[] terminalBytes()throws Exception {
+        var first=entry.subtract(4);
+        long end=(terminalPlan.end()+31)&~31L;
+        var bytes=new byte[(int)(end-first.getOffset())];
+        if(!program.getMemory().getAllInitializedAddressSet().contains(first,first.add(bytes.length-1))||
+            program.getMemory().getBytes(first,bytes)!=bytes.length)throw fail("terminal BNOP cover is not initialized and readable");
+        return bytes;
+    }
+
+    private void prepareTerminalBnop()throws Exception {
+        monitor.checkCancelled();
+        var plan=terminalPlan;
+        if(!plan.languageId().equals(program.getLanguageID().getIdAsString())||function.getProgram()!=program||
+            !entry.getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())||
+            entry.getOffset()!=plan.ownerEntry()||!function.equals(program.getFunctionManager().getFunctionAt(entry))||
+            function.getSymbol().getSource()!=ghidra.program.model.symbol.SourceType.USER_DEFINED)
+            throw fail("terminal BNOP requires the declared live fixture owner and language");
+        terminalCover=terminalBytes();
+        var hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(terminalCover));
+        if(!hash.equals(plan.fetchBytesSha256()))throw fail("terminal BNOP cover digest mismatch");
+        int predecessor=java.nio.ByteBuffer.wrap(terminalCover).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt();
+        if((predecessor>>>28)==14||(predecessor&1)!=0)throw fail("terminal BNOP predecessor does not prove an empty packet prefix");
+        if(terminalPhysicalLength(entry.getNewAddress(plan.branchSlot()))!=2)
+            throw fail("terminal BNOP branch slot must be compact");
+        long pc=plan.ownerEntry();int branchPacket=-1,loads=0;
+        var body=new AddressSet();
+        while(pc<plan.end()){
+            if(branchPacket>=0&&terminalPackets.size()-branchPacket==6)throw fail("terminal BNOP end is not after exactly five delay packets");
+            var pack=packet(pc);
+            if(pack.size()==8)for(var i:pack)if(C6000PacketContext.physicalDecodeFields(program,
+                i.instruction().getAddress()).get("c_hdrpkt")==1)throw fail("terminal BNOP oversized header-based execute packet");
+            var last=pack.getLast();
+            long close=last.instruction().getAddress().getOffset();
+            var e1=new HashSet<Long>();
+            int[] crossUsers=new int[2];long[] crossWords={-1,-1};
+            for(var i:pack){
+                long slot=i.instruction().getAddress().getOffset();
+                if(slot==plan.branchSlot()){
+                    if(slot!=close||branchPacket>=0)throw fail("terminal BNOP branch must close its original packet");
+                    branchPacket=terminalPackets.size();
+                }
+                if(i.load()&&(branchPacket<0||++loads>1))throw fail("terminal BNOP permits only one load in its delay window");
+                for(long word:e1Outputs(i))if(!e1.add(word))throw fail("terminal BNOP overlapping packet E1 writes");
+                for(long word:crossStallReads(List.of(i))){
+                    int side=word<0x1000?0:1;
+                    if(++crossUsers[side]>2||crossWords[side]>=0&&crossWords[side]!=word)
+                        throw fail("terminal BNOP cross-path port conflict");
+                    crossWords[side]=word;
+                }
+                body.add(i.instruction().getMinAddress(),i.instruction().getMaxAddress());
+            }
+            terminalPackets.put(pc,List.copyOf(pack));
+            pc=after(last);
+        }
+        if(pc!=plan.end()||branchPacket<0||terminalPackets.size()-branchPacket!=6)throw fail("terminal BNOP end is not after exactly five delay packets");
+        if(!function.getBody().hasSameAddresses(body))throw fail("terminal BNOP fixture body is not exactly the issued bytes");
+        if(!Arrays.equals(terminalCover,terminalBytes()))throw fail("terminal BNOP cover changed after decode");
+    }
+
+    private int terminalPhysicalLength(Address at){
+        try{return C6000ExecutionPackets.instructionLengthAt(program,at);}
+        catch(ghidra.program.model.mem.MemoryAccessException invalid){throw fail("terminal BNOP invalid physical slot: "+invalid.getMessage());}
+    }
+
+    private PseudoInstruction terminalInstruction(Address at)throws Exception {
+        long pc=at.getOffset();
+        if(pc<terminalPlan.ownerEntry()||pc>=terminalPlan.end())throw fail("terminal BNOP window cuts an execute packet");
+        int length=terminalPhysicalLength(at);
+        if(pc+length>terminalPlan.end())throw fail("terminal BNOP window cuts an instruction");
+        for(int k=0;k<length;k++){
+            var here=at.add(k);
+            if(!function.equals(program.getFunctionManager().getFunctionContaining(here)))throw fail("terminal BNOP slot lacks exact fixture ownership");
+            if(program.getListing().getDefinedDataContaining(here)!=null||program.getListing().getInstructionContaining(here)!=null)
+                throw fail("terminal BNOP requires unlisted instruction bytes");
+        }
+        var context=new ProcessorContextImpl(program.getLanguage());
+        var fields=C6000PacketContext.physicalDecodeFields(program,at);
+        for(String field:List.of("c_rs","c_dsz","c_br","c_sat"))if(fields.get(field)!=0)
+            throw fail("terminal BNOP unsupported compact header field "+field);
+        for(var field:fields.entrySet())context.setRegisterValue(new RegisterValue(program.getRegister(field.getKey()),BigInteger.valueOf(field.getValue())));
+        for(String field:List.of("c_flow_delay","c_schedule_entry","c_branch_terminal"))
+            context.setRegisterValue(new RegisterValue(program.getRegister(field),field.equals("c_branch_terminal")?BigInteger.ONE:BigInteger.ZERO));
+        int offset=(int)(pc-terminalPlan.ownerEntry())+4;
+        var memory=new ghidra.program.model.mem.ByteMemBufferImpl(at,Arrays.copyOfRange(terminalCover,offset,offset+length),false);
+        var prototype=program.getLanguage().parse(memory,context,false);
+        if(prototype.getLength()!=length||prototype.getDelaySlotByteCount()!=0||prototype.hasNext2Dependency()||prototype.isInDelaySlot())
+            throw fail("terminal BNOP slot requires isolated original width and zero native delay bytes");
+        var ins=new PseudoInstruction(program.getAddressFactory(),at,prototype,memory,context);
+        String name=base(ins);
+        if(pc==terminalPlan.branchSlot()?!name.equals("BNOP")||length!=2:
+            !Set.of("ADD","CMPEQ","MV","MVK","MVKH","OR","NOP","LDW").contains(name))
+            throw fail("terminal BNOP unsupported slot shape or second control edge");
+        return ins;
+    }
+
+    private static boolean terminalSame(Varnode a,Varnode b){
+        return a!=null&&b!=null&&a.getSize()==b.getSize()&&a.getAddress().equals(b.getAddress());
+    }
+    private static boolean terminalConstant(Varnode v,long n){return v.isConstant()&&v.getOffset()==n;}
+    private static boolean terminalOverlaps(Varnode a,Varnode b){
+        return a!=null&&b!=null&&a.getSpace()==b.getSpace()&&a.getOffset()<b.getOffset()+b.getSize()&&b.getOffset()<a.getOffset()+a.getSize();
+    }
+    private static PcodeOp terminalDefinition(PcodeOp[] ops,int before,Varnode v){
+        if(v.isUnique())for(int k=before-1;k>=0;k--)if(terminalOverlaps(ops[k].getOutput(),v))
+            return terminalSame(ops[k].getOutput(),v)?ops[k]:null;
+        return null;
+    }
+    private static Varnode terminalComparedWithZero(PcodeOp op,int opcode){
+        if(op==null||op.getOpcode()!=opcode||op.getNumInputs()!=2)return null;
+        if(terminalConstant(op.getInput(0),0))return op.getInput(1);
+        return terminalConstant(op.getInput(1),0)?op.getInput(0):null;
+    }
+    private boolean terminalGuard(Insn i,int index){
+        var raw=i.raw();var op=raw[index];var end=op.getInput(0);var skip=op.getInput(1);
+        if(op.getOutput()!=null||skip.getSize()!=1||!(terminalConstant(end,raw.length-index)||
+            end.isAddress()&&end.getAddress().equals(i.instruction().getMaxAddress().add(1))))return false;
+        var def=terminalDefinition(raw,index,skip);
+        if(i.predicate()==null){
+            var nonzero=terminalComparedWithZero(def,PcodeOp.INT_EQUAL);
+            return terminalConstant(skip,0)||nonzero!=null&&terminalConstant(nonzero,1);
+        }
+        var predicate=new Varnode(i.predicate().getAddress(),4);
+        int inverted=i.inverted()?PcodeOp.INT_NOTEQUAL:PcodeOp.INT_EQUAL;
+        if(terminalSame(terminalComparedWithZero(def,inverted),predicate))return true;
+        if(def==null)return false;
+        var enabled=def.getOpcode()==PcodeOp.BOOL_NEGATE?def.getInput(0):terminalComparedWithZero(def,PcodeOp.INT_EQUAL);
+        return enabled!=null&&enabled.getSize()==1&&terminalSame(predicate,terminalComparedWithZero(
+            terminalDefinition(raw,Arrays.asList(raw).indexOf(def),enabled),i.inverted()?PcodeOp.INT_EQUAL:PcodeOp.INT_NOTEQUAL));
+    }
+
+    private Register terminalGpr(Varnode v){
+        var reg=v!=null&&v.isRegister()&&v.getSize()==4?program.getRegister(v.getAddress(),4):null;
+        return reg!=null&&reg.getAddress().equals(v.getAddress())&&reg.getMinimumByteSize()==4&&
+            reg.getName().matches("[AB]([0-9]|[12][0-9]|3[01])")?reg:null;
+    }
+    private void validateTerminalSlot(Insn i)throws Exception {
+        var ins=i.instruction();var raw=i.raw();long pc=ins.getAddress().getOffset();
+        for(int n=0;n<raw.length;n++)if(!raw[n].getSeqnum().getTarget().equals(ins.getAddress())||raw[n].getSeqnum().getTime()!=n)
+            throw fail("terminal BNOP lost isolated raw sequence provenance");
+        if(pc==terminalPlan.branchSlot()){
+            int encoded=ins.getLength()==2?C6000PacketContext.halfword(program,ins.getAddress()):0;
+            var reg=program.getRegister("B"+((encoded>>>7)&15));
+            if((encoded&0x187f)!=0x006f||(encoded>>>13)!=0||!ins.getMnemonicString().equals("BNOP.S2")||
+                i.predicate()!=null||ins.getNumOperands()!=2||!reg.equals(ins.getRegister(0))||
+                ins.getScalar(1)==null||ins.getScalar(1).getUnsignedValue()!=0||raw.length!=2||
+                raw[0].getOpcode()!=PcodeOp.COPY||raw[0].getNumInputs()!=1||!reg.equals(terminalGpr(raw[0].getInput(0)))||
+                raw[0].getOutput()==null||!raw[0].getOutput().isUnique()||raw[0].getOutput().getSize()!=4||
+                raw[1].getOpcode()!=PcodeOp.BRANCHIND||raw[1].getNumInputs()!=1||raw[1].getOutput()!=null||
+                !terminalSame(raw[0].getOutput(),raw[1].getInput(0)))
+                throw fail("terminal BNOP requires original unconditional compact register BNOP.S2 count zero and exact COPY/BRANCHIND");
+            return;
+        }
+        if(i.name().equals("NOP")&&i.predicate()==null&&i.span()==1&&raw.length==0)return;
+        if(i.load()&&i.span()>1)throw fail("terminal BNOP protected load is unsupported");
+        boolean load=i.load();
+        if(i.ready()!=1||i.span()!=1||i.outputs().size()!=1||i.latency()!=(load?5:1)||unit(i)==0||
+            !(load?i.name().equals("LDW")&&ins.getLength()==4&&i.predicate()!=null&&!usesAmr(i):SINGLE.contains(i.name())))
+            throw fail("terminal BNOP unsupported peer or second control edge");
+        var dest=i.outputs().getFirst();
+        if(dest.size()!=4||dest.flags()||dest.mask()!=-1||dest.phase()!=(load?5:1)||load!=(dest.sourceWrite()>=0))
+            throw fail("terminal BNOP requires one exact scalar destination in its original phase");
+        int guard=-1,loads=0,writes=0;
+        for(int n=0;n<raw.length;n++){
+            var op=raw[n];var out=op.getOutput();
+            if(op.getOpcode()==PcodeOp.CBRANCH){
+                if(guard>=0||writes!=0||loads!=0||!terminalGuard(i,n))throw fail("terminal BNOP unproved raw guard");
+                guard=n;continue;
+            }
+            if(load&&op.getOpcode()==PcodeOp.LOAD){
+                if(guard<0||++loads!=1||out==null||out.getSize()!=4||op.getInput(1).getSize()!=4||
+                    !terminalConstant(op.getInput(0),entry.getAddressSpace().getSpaceID()))throw fail("terminal BNOP requires one guarded word RAM load");
+            }else if(!switch(op.getOpcode()){
+                case PcodeOp.COPY,PcodeOp.INT_EQUAL,PcodeOp.INT_NOTEQUAL,PcodeOp.INT_ZEXT,PcodeOp.INT_SEXT,
+                    PcodeOp.BOOL_NEGATE,PcodeOp.INT_LEFT,PcodeOp.INT_SRIGHT,PcodeOp.INT_AND,PcodeOp.INT_OR,
+                    PcodeOp.INT_NEGATE,PcodeOp.INT_ADD,PcodeOp.INT_SUB -> true;
+                default -> false;
+            })throw fail("terminal BNOP unsupported raw peer effect");
+            if(out==null||!out.isUnique()){
+                var reg=terminalGpr(out);
+                if(reg==null||Set.of("A15","B3","B14","B15").contains(reg.getName())||out.getOffset()!=dest.offset()||
+                    ++writes!=1||i.predicate()!=null&&guard<0)throw fail("terminal BNOP unsupported raw architectural write");
+            }
+            for(var in:op.getInputs())if(!in.isConstant()&&terminalGpr(in)==null&&terminalDefinition(raw,n,in)==null)
+                throw fail("terminal BNOP unsupported raw operand");
+        }
+        if(writes!=1||load&&loads!=1||i.predicate()!=null&&guard<0)throw fail("terminal BNOP incomplete scalar peer shape");
+    }
+
+    private TerminalBnopTrace finishTerminalBnop()throws Exception {
+        if(terminalBranch==null||terminalIssues.size()!=terminalPackets.size()||states.size()!=terminalPackets.size()||
+            !stallLabels.isEmpty()||!Arrays.equals(terminalCover,terminalBytes()))throw fail("terminal BNOP did not close the immutable single path");
+        var code=b.finish();int transfer=terminalBranch.transferIndex();var sample=terminalBranch.target();
+        if(transfer!=code.length-1||code[sample.index()].getOpcode()!=PcodeOp.COPY||
+            !terminalSame(code[sample.index()].getOutput(),sample.value())||!terminalSame(code[transfer].getInput(0),sample.value()))
+            throw fail("terminal BNOP lost emitted target def/use");
+        for(int n=0;n<transfer;n++){
+            var op=code[n];int opcode=op.getOpcode();
+            if(n!=sample.index()&&terminalOverlaps(op.getOutput(),sample.value()))throw fail("terminal BNOP target unique is overwritten");
+            if(opcode==PcodeOp.BRANCH||opcode==PcodeOp.CBRANCH){
+                var delta=op.getInput(0);
+                if(!delta.isConstant()||delta.getOffset()<=0||delta.getOffset()>transfer-n)throw fail("terminal BNOP nonlocal or backward frame edge");
+            }else if(Set.of(PcodeOp.BRANCHIND,PcodeOp.RETURN,PcodeOp.CALL,PcodeOp.CALLIND,PcodeOp.CALLOTHER).contains(opcode))
+                throw fail("terminal BNOP unexpected external frame edge");
+        }
+        return new TerminalBnopTrace(List.of(code),terminalPlan,List.copyOf(terminalIssues),terminalBranch,
+            Optional.ofNullable(terminalLoadPredicate),terminalWrites);
+    }
+
+"""
+        + anchor,
+    )
+    source = patch_once(
+        source,
+        b"    private record Branch(long pc,int age,long target,boolean returns){\n",
+        b"""    private record Branch(long pc,int age,Long target,boolean returns,boolean terminal){
+        Branch(long pc,int age,long target,boolean returns){this(pc,age,target,returns,false);}
+""",
+    )
+    source = patch_once(
+        source,
+        b"new Branch(branch.pc(),branch.age()+1,branch.target(),branch.returns())",
+        b"new Branch(branch.pc(),branch.age()+1,branch.target(),branch.returns(),branch.terminal())",
+    )
+    normal_decode = (
+        b"        int physicalLength=!strictScope()?0:closedPhysicalLength(at);\n"
+    )
+    source = patch_once(
+        source,
+        normal_decode,
+        b"""        PseudoInstruction ins;
+        if(terminalPlan!=null)ins=terminalInstruction(at);
+        else{
+"""
+        + normal_decode,
+    )
+    source = patch_once(
+        source,
+        b"        var ins=new PseudoInstruction(program,at,prototype,memory,context);\n        if(strictScope())",
+        b"        ins=new PseudoInstruction(program,at,prototype,memory,context);\n        if(strictScope())",
+    )
+    source = patch_once(
+        source,
+        b"validateClosedInstruction(ins);}\n        String name=base(ins);",
+        b"validateClosedInstruction(ins);}\n        }\n        String name=base(ins);",
+    )
+    source = patch_once(
+        source,
+        b"        instructions.put(pc,desc);",
+        b"        if(terminalPlan!=null)validateTerminalSlot(desc);\n        instructions.put(pc,desc);",
+    )
+    source = patch_once(
+        source,
+        b"        // SPRUFE8B BDEC/BPOS pp.159-160/170-171:",
+        b"""        if(terminalPlan!=null&&age==null&&i.load())
+            terminalLoadPredicate=new TerminalSample(b.code.size()-1,pc,predicate);
+        // SPRUFE8B BDEC/BPOS pp.159-160/170-171:""",
+    )
+    source = patch_once(
+        source,
+        b"            if(opcode==PcodeOp.BRANCHIND||opcode==PcodeOp.RETURN||opcode==PcodeOp.CALL||opcode==PcodeOp.CALLIND)continue;",
+        b"""            if(terminalPlan!=null&&pc==terminalPlan.branchSlot()&&opcode==PcodeOp.BRANCHIND){
+                if(age!=null||n!=1||terminalTarget!=null)throw fail("terminal BNOP unexpected capture site");
+                // The proved original COPY was just emitted from this packet's old image.
+                terminalTarget=new TerminalSample(b.code.size()-1,pc,mapper.apply(op.getInput(0)));
+            }
+            if(opcode==PcodeOp.BRANCHIND||opcode==PcodeOp.RETURN||opcode==PcodeOp.CALL||opcode==PcodeOp.CALLIND)continue;""",
+    )
+    start = b"    private Result compileInternal()throws Exception{\n"
+    tail = b"""        b.label("exit");
+        b.op(PcodeOp.RETURN,null,new Varnode(program.getRegister("C6000_PIPE_RET").getAddress(),4));
+        var code=b.finish();
+        Map<Integer,Integer> stalls=new LinkedHashMap<>();
+        for(var e:stallLabels.entrySet())stalls.put(e.getKey(),b.labels.get(e.getValue()));
+        return new Result(code,states.size(),packets,covered,Map.copyOf(cycleStarts),Map.copyOf(stalls));
+"""
+    source = patch_once(source, tail, b"")
+    source = patch_once(
+        source,
+        start,
+        start
+        + b"        emitSchedule();\n"
+        + tail
+        + b"    }\n\n    private void emitSchedule()throws Exception{\n",
+    )
+    source = patch_once(
+        source,
+        b"            List<Insn> fetched=!fetch||s.idle()>0?List.of():sourceFetch?loop.cells().get(s.loop().time()).source():packet(s.pc());",
+        b"""            List<Insn> fetched;
+            if(terminalPlan!=null){
+                fetched=terminalPackets.get(s.pc());
+                if(fetched==null||s.idle()!=0||s.loop()!=null)throw fail("terminal BNOP entered an unproved advance");
+            }else fetched=!fetch||s.idle()>0?List.of():sourceFetch?loop.cells().get(s.loop().time()).source():packet(s.pc());""",
+    )
+    source = patch_once(
+        source,
+        b"            if(stall!=null){\n                if(mpy32uInFlight)",
+        b'            if(stall!=null){\n                if(terminalPlan!=null)throw fail("terminal BNOP possible X-path/AMR stall");\n                if(mpy32uInFlight)',
+    )
+    source = patch_once(
+        source,
+        b"            cycleStarts.put(b.code.size(),s.pc());",
+        b"""            if(terminalPlan!=null)terminalIssues.add(new TerminalIssue(b.code.size(),pack.stream().map(i->
+                new TerminalSlot(i.instruction().getAddress().getOffset(),i.instruction().getLength())).toList()));
+            cycleStarts.put(b.code.size(),s.pc());""",
+    )
+    source = patch_once(
+        source,
+        b"            if(landing!=null){\n                idle=0;",
+        b"""            if(landing!=null&&landing.terminal()){
+                if(!nextFlights.isEmpty()||!nextBranches.isEmpty()||issueBranch!=null)
+                    throw fail("terminal BNOP landing leaves pending effects");
+                if(terminalTarget==null||nextPc!=terminalPlan.end()||idle!=0||loop!=null||loopStart!=null||
+                    landing.pc()!=terminalPlan.branchSlot()||terminalBranch!=null)throw fail("terminal BNOP invalid landing");
+                if(hazards.size()!=1||hazards.getFirst().registers().size()!=1||decodeKnown(hazards.getFirst().pc()).predicate()!=null)
+                    throw fail("terminal BNOP final packet requires one unconditional E1 writer");
+                terminalWrites=closedHazards(hazards);
+                var sourceBranch=decodeKnown(landing.pc());
+                var raw=sourceBranch.raw()[1];
+                terminalBranch=new TerminalBranchProof(landing.pc(),sourceBranch.instruction().getRegister(0).getName(),terminalTarget,b.code.size());
+                // Preserve the native source address space for normal indirect execution.
+                b.code.add(new PcodeOp(raw.getSeqnum().getTarget(),raw.getSeqnum().getTime(),raw.getOpcode(),
+                    new Varnode[]{terminalTarget.value()},null));
+                continue;
+            }
+            if(landing!=null){
+                idle=0;""",
+    )
+    issue = b"        var instruction=issueBranch.instruction();long at=instruction.getAddress().getOffset();"
+    source = patch_once(
+        source,
+        issue,
+        b"""        if(terminalPlan!=null){
+            if(terminalTarget==null||issueBranch.instruction().getAddress().getOffset()!=terminalPlan.branchSlot()||
+                !branches.isEmpty()||idle!=0||loop!=null)throw fail("terminal BNOP invalid branch issue");
+            emitFactTransfer(source,returnFlow,pack,pc,idle,flights,
+                List.of(new Branch(terminalPlan.branchSlot(),1,null,false,true)),hazards,loop,source.facts());
+            return;
+        }
+"""
+        + issue,
+    )
+    return source
+
+
 def patch_packet_compiler(ghidra, extension):
     lib = extension / "lib"
     sources = lib / "C6000-src.zip"
@@ -333,7 +731,7 @@ def patch_packet_compiler(ghidra, extension):
         + guard.replace(b"!nextFlights.isEmpty()", b"pendingFlight"),
     )
 
-    patched = patch_mpy32u(patched)
+    patched = patch_terminal_bnop(patch_mpy32u(patched))
 
     javac = Path(os.environ["JAVA_HOME"]) / "bin/javac"
     classpath = [module]
@@ -374,7 +772,22 @@ def patch_packet_compiler(ghidra, extension):
             path.relative_to(classes).as_posix(): path.read_bytes()
             for path in classes.rglob("*.class")
         }
-        if f"c6000/{compiler}.class" not in expected or rebuilt.keys() != expected:
+        additions = {
+            f"c6000/{compiler}${name}.class"
+            for name in (
+                "TerminalBnopPlan",
+                "TerminalSlot",
+                "TerminalIssue",
+                "TerminalSample",
+                "TerminalBranchProof",
+                "TerminalBnopTrace",
+            )
+        }
+        if (
+            f"c6000/{compiler}.class" not in expected
+            or additions & expected
+            or rebuilt.keys() != expected | additions
+        ):
             raise ValueError(
                 "rebuilt C6000 pipeline compiler class set does not match the module"
             )

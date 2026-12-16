@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Check two drained no-argv direct entries to DSP 02-05 dsp_args_main with the cpkt.8 model. The check follows the original delay packets, suppressed guarded load and final B4 write to the redirect, without executing its target."
