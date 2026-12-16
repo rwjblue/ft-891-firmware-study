@@ -98,6 +98,9 @@ rm "$init"
 ```
 
 The [layout fixture](presets_browser.js) exercises all sets at each width.
+It creates synthetic backups in memory only. Check that selection, cancelled
+and overlapping reads, editing and exporting never send a request or touch
+storage. Never load an actual backup.
 Run it both with the chooser blocked (it installs simulated Web Streams)
 and with Web Serial absent. Check Tab focus from the set selector to the
 keys, Space/Enter to select a key, and the jump from the assignment summary

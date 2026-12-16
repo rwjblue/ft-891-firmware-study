@@ -119,3 +119,8 @@
   #radio-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #presets #radio-keys li { margin: 0; }
 }
+#backup-review { display: grid; gap: 12px; }
+#backup-status { color: var(--accent); font-weight: 600; }
+#backup-notes:empty, #backup-status:empty { display: none; }
+#backup-choices label { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+#presets #backup-choices input { flex: 0 0 20px; margin: 0; accent-color: var(--accent); }

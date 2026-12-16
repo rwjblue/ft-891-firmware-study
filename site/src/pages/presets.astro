@@ -22,7 +22,7 @@ const page = {
           <h1>Button presets</h1>
           <span class="preset-tag">Works offline</span>
         </div>
-        <p class="section-sub">Share shortcuts, not setting values. <a href="#preset-files">Open or save</a> a preset, then follow the <a href="#panel-steps">front-panel steps</a> or <a href="#preset-radio">connect over USB</a>.</p>
+        <p class="section-sub">Share shortcuts, not setting values. <a href="#preset-files">Open or save</a> a preset or <a href="#preset-backup">import from a backup</a>, then follow the <a href="#panel-steps">front-panel steps</a> or <a href="#preset-radio">connect over USB</a>.</p>
       </header>
       <noscript>Enable JavaScript to edit presets in this browser.</noscript>
       <section class="panel flash-section" id="preset-editor" aria-labelledby="layout-title">
@@ -94,6 +94,23 @@ const page = {
           <p id="preset-status" role="status"></p>
           <p id="preset-error" role="alert"></p>
         </div>
+      </section>
+      <section class="panel flash-section" id="preset-backup" aria-labelledby="backup-title">
+        <h2 id="backup-title">Import shortcuts from a backup</h2>
+        <p>Choose your own full, raw 32 KiB FT-891 FRAM backup. Keep it private: it contains settings and factory calibration. This browser reads it locally without uploading, storing or changing it. No radio needed.</p>
+        <div class="preset-row">
+          <button class="btn btn-secondary" id="backup-open">Choose backup…</button>
+          <input type="file" id="backup-file" autocomplete="off" hidden />
+          <button class="btn btn-ghost" id="backup-cancel" hidden>Cancel</button>
+        </div>
+        <div id="backup-review" hidden>
+          <p><strong>Saved, not live.</strong> Old mods can leave records behind. Shared stock keys may reflect a page or mode, and snapshots can miss later panel edits. These checks can’t detect every error or tell what’s installed.</p>
+          <ul id="backup-notes"></ul>
+          <p id="backup-instructions">Choose one A/B/C source at most, plus any Favorites and dials. Check build support for MODS shortcuts. Nothing runs or saves here.</p>
+          <div id="backup-choices" role="group" aria-labelledby="backup-instructions"></div>
+          <button class="btn btn-primary" id="backup-use" disabled>Replace draft with selection</button>
+        </div>
+        <p id="backup-status" role="status"></p>
       </section>
       <section class="panel flash-section" id="preset-radio" aria-labelledby="radio-title">
         <div class="preset-row">
