@@ -16,9 +16,12 @@ The [root package](../package.json) owns the tools and the `site` workspace. `se
 [`study-dsp-image.ts`](study-dsp-image.ts) stages the Node helpers for the offline
 DSP boot-table summary and private L2 decode. The action checks the raw `.dat`
 against the checked-in stock profile, reports metadata only, and writes the flat
-256 KiB image only when given a new path outside Git/jj worktrees. Its tests use
-fictional images. `mise run study dsp` still uses Python for every action;
-`.cinit` audit and model checks are not part of these helpers.
+256 KiB image only when given a new path outside Git/jj worktrees.
+[`study-dsp-cinit.ts`](study-dsp-cinit.ts) stages the `.cinit` audit: it also
+checks the decoded L2 fingerprint, matches exact initialized RAM extents and
+reports counts and hashes without writing or returning the runtime image.
+Both suites use fictional images. `mise run study dsp` still uses Python for
+every action, and the TypeScript helpers do not run the model checks.
 
 For the [website build](../tests/site.md) and [its tests](../CONTRIBUTING.md#node-tooling-comparison) alone, install `node zig` with mise and run the same `mise run setup`. Node generates the changelog, module graphs and guide articles, verifies the pinned writer and checks the emitted site. The build, `mise run test-site` and the `mise run sim-web` loopback preview do not need Python.
 

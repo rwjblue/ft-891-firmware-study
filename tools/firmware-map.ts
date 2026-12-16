@@ -32,7 +32,7 @@ export interface FirmwareMap extends Image {
   rows: Row[];
 }
 
-function decodedImage(path: string, components: unknown): Image {
+function decodedImage(path: string, components: unknown): Image & { decodedSha256: string } {
   if (Array.isArray(components)) {
     for (const entry of components as unknown[]) {
       if (!entry || typeof entry !== "object" || !("board" in entry) || !("version" in entry)
@@ -44,7 +44,7 @@ function decodedImage(path: string, components: unknown): Image {
           && typeof digest === "string" && /^[0-9a-f]{64}$/.test(digest)
           && typeof bytes === "number" && Number.isSafeInteger(bytes) && bytes > 0
           && typeof base === "number" && Number.isSafeInteger(base) && base >= 0 && typeof writable === "boolean") {
-        return { board, version, base: BigInt(base), end: BigInt(base) + BigInt(bytes), writable };
+        return { board, version, base: BigInt(base), end: BigInt(base) + BigInt(bytes), writable, decodedSha256: digest };
       }
     }
   }
@@ -169,31 +169,37 @@ export function loadStockProfile(root: string) {
   return parseToml(decodeUtf8(readFileSync(join(root, "data/stock-2022-12.toml"))));
 }
 
-export function loadMaps(root: string, profile = loadStockProfile(root)): FirmwareMap[] {
+export function loadMap(root: string, path: string, profile = loadStockProfile(root)) {
   const directory = join(root, "data/map");
-  return tables(directory).map(path => {
-    const image = decodedImage(path, profile.component);
-    const paths = [path];
-    const shards = path.slice(0, -4);
-    if (statSync(shards, { throwIfNoEntry: false })?.isDirectory()) {
-      paths.push(...tables(shards).filter(file => statSync(file, { throwIfNoEntry: false })?.isFile()));
+  const { decodedSha256, ...image } = decodedImage(path, profile.component);
+  const paths = [path];
+  const shards = path.slice(0, -4);
+  if (statSync(shards, { throwIfNoEntry: false })?.isDirectory()) {
+    paths.push(...tables(shards).filter(file => statSync(file, { throwIfNoEntry: false })?.isFile()));
+  }
+  // The base '.tsv' sorts before the '/' of its UTF-8-sorted shards.
+  // Hash the same bytes we validate, before decoding or normalizing lines.
+  const digest = createHash("sha256");
+  const length = Buffer.alloc(8);
+  const rowsByPath = new Map<string, Row[]>();
+  const rows = paths.flatMap(file => {
+    const name = Buffer.from(relative(directory, file).split(sep).join("/"));
+    const data = readFileSync(file);
+    for (const field of [name, data]) {
+      length.writeBigUInt64BE(BigInt(field.length));
+      digest.update(length).update(field);
     }
-    // The base '.tsv' sorts before the '/' of its UTF-8-sorted shards.
-    // Hash the same bytes we validate, before decoding or normalizing lines.
-    const digest = createHash("sha256");
-    const length = Buffer.alloc(8);
-    const rows = paths.flatMap(file => {
-      const name = Buffer.from(relative(directory, file).split(sep).join("/"));
-      const data = readFileSync(file);
-      for (const field of [name, data]) {
-        length.writeBigUInt64BE(BigInt(field.length));
-        digest.update(length).update(field);
-      }
-      return readRows(root, file, image, data);
-    }).sort(rowOrder);
-    checkMerged(rows, image);
-    return { ...image, mapSha256: digest.digest("hex"), rows };
-  });
+    const rows = readRows(root, file, image, data);
+    rowsByPath.set(file, rows);
+    return rows;
+  }).sort(rowOrder);
+  checkMerged(rows, image);
+  const map: FirmwareMap = { ...image, mapSha256: digest.digest("hex"), rows };
+  return { map, decodedSha256, rowsByPath };
+}
+
+export function loadMaps(root: string, profile = loadStockProfile(root)): FirmwareMap[] {
+  return tables(join(root, "data/map")).map(path => loadMap(root, path, profile).map);
 }
 
 export function coverage(table: FirmwareMap) {
