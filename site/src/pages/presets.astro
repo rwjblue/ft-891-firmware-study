@@ -1,0 +1,97 @@
+---
+import PageHead from "../components/PageHead.astro";
+import PageScripts from "../components/PageScripts.astro";
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+const description = "Plan FT-891 Menu Favorites, save named button presets locally and share shortcuts as v1 JSON. No radio connection needed.";
+const page = {
+  slug: "presets", title: "Button presets", description,
+  socialTitle: "Button presets — FT-891 Open Firmware", socialDescription: description,
+  imageAlt: "FT-891 button presets: F+B opens Menu 16-03, leaving F+A and F+C alone",
+} as const;
+---
+<SiteLayout page={page}>
+  <Fragment slot="head">
+    <PageHead page={page} />
+    <link rel="stylesheet" href="./presets.css" />
+  </Fragment>
+  <main class="flash-main" id="presets">
+    <div class="container flash-shell">
+      <header>
+        <div class="preset-row">
+          <h1>Button presets</h1>
+          <span class="preset-tag">Offline</span>
+        </div>
+        <p class="section-sub">Share shortcuts, not setting values. No radio connection. <a href="#preset-files">Open or save</a> a preset, then follow the <a href="#panel-steps">front-panel steps</a>.</p>
+      </header>
+      <noscript>Enable JavaScript to edit presets in this browser.</noscript>
+      <section class="panel flash-section" aria-labelledby="favorites-title">
+        <div class="preset-row">
+          <h2 id="favorites-title">Menu Favorites</h2>
+          <a href="./mods.html?mod=menu-favorites" class="preset-tag">Requires a mod ↗</a>
+        </div>
+        <p>Pick a key to edit. <strong>Leave alone</strong> omits it from the file, never resets it. Plain A/B/C are separate.</p>
+        <p id="draft-title" class="small"></p>
+        <div class="preset-deck">
+          <div class="preset-display mono" aria-hidden="true"><span>FT-891</span><span>HOLD F + TAP</span></div>
+          <div id="favorite-keys" role="group" aria-label="Favorite to edit"></div>
+          <p id="favorite-readout" aria-live="polite"></p>
+        </div>
+        <div class="preset-row">
+          <label for="favorite-filter">Find a stock action</label>
+          <input type="search" id="favorite-filter" class="flash-text-input" placeholder="16-03, power, WDH…" autocomplete="off" />
+          <span id="favorite-count" class="small muted" role="status"></span>
+        </div>
+        <div class="preset-row">
+          <label id="favorite-label" for="favorite-action">Assign</label>
+          <select id="favorite-action" class="flash-select" aria-describedby="favorite-help"></select>
+          <button class="btn btn-ghost" id="favorite-omit">Leave alone</button>
+        </div>
+        <p id="favorite-help" class="small muted">Menu items open a setting. F-LIST shortcuts run a function. MOX, TX Watch and both manual ATAS directions need a key release and can’t be Favorites.</p>
+        <details>
+          <summary>What depends on the build?</summary>
+          <p>Stock has plain F-LIST keys, not F+ shortcuts. This editor changes Favorites only. Other banks and build-specific actions are shown and kept on import, not offered as compatible choices.</p>
+          <p>These are examples from the v1 registry, not installed features. Even an assignable example needs support on that exact key. Binding a tool doesn’t run it.</p>
+          <ul id="preset-examples"></ul>
+        </details>
+      </section>
+      <section class="panel flash-section" id="preset-other" aria-labelledby="other-title" hidden>
+        <h2 id="other-title">Also in this file</h2>
+        <p>Read only · These bindings stay in your preset. Check the layout and actions on your own build before using it. No compatibility check has run.</p>
+        <ul id="other-bindings"></ul>
+      </section>
+      <section class="panel flash-section" id="preset-files" aria-labelledby="files-title">
+        <h2 id="files-title">Open or save a preset</h2>
+        <div class="preset-row">
+          <label for="preset-saved">Saved here</label>
+          <select id="preset-saved" class="flash-select"></select>
+          <button class="btn btn-secondary" id="preset-open" disabled>Open</button>
+          <button class="btn btn-ghost" id="preset-delete" disabled>Delete</button>
+          <button class="btn btn-ghost" id="preset-new">New</button>
+          <button class="btn btn-ghost" id="preset-example">CW example</button>
+          <button class="btn btn-secondary" id="preset-import">Import JSON…</button>
+          <input type="file" id="preset-file" accept=".json,application/json" hidden />
+        </div>
+        <div class="preset-row">
+          <label for="preset-name">Preset name</label>
+          <input id="preset-name" class="flash-text-input" autocomplete="off" aria-describedby="preset-hint" />
+          <button class="btn btn-primary" id="preset-save">Save locally</button>
+          <button class="btn btn-secondary" id="preset-export">Export JSON</button>
+        </div>
+        <p class="small muted" id="preset-hint">1–80 characters. Save under a new name to keep both copies. Export a <a href="./schemas/ft-891-preset-v1.json">v1 JSON</a> file before clearing browser data.</p>
+        <div>
+          <p id="preset-status" role="status"></p>
+          <p id="preset-error" role="alert"></p>
+        </div>
+      </section>
+      <section class="panel flash-section" id="panel-steps" aria-labelledby="steps-title">
+        <h2 id="steps-title">Set Favorites on the front panel</h2>
+        <p>Start on the normal receive screen. These steps are for MAIN 01-10 with <a href="https://github.com/rwjblue/ft-891-patches/blob/1e077cb16b2efcecef02a60be3f0f15545d4a69b/patches/menu-favorites/README.md">Menu Favorites 1.1</a>, Key Bus and Display Bus 0.1. This version has simulator evidence only. Note the old shortcuts first.</p>
+        <div id="favorite-steps"></div>
+        <p class="small muted">Missing an F-LIST page? Switch to CW for keyer functions or FM for tone and repeater controls. Check Menu 05-10 (FM SETTING) for FM options and 05-11 (REC SETTING) for voice recording and playback.</p>
+        <p class="small muted">Back on receive, hold F briefly (¼ second) to preview. Release F alone to cancel. To recall, tap the assigned key while holding F, before 2 seconds, then release F. Some functions can transmit.</p>
+      </section>
+    </div>
+  </main>
+  <PageScripts slot="scripts" page={page.slug} />
+</SiteLayout>

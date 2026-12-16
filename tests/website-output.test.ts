@@ -96,7 +96,7 @@ test("repository links must name files on main in both literal and parsed hrefs"
 const guideLinks = ["./how-the-radio-works.html", "./how-we-studied-it.html", "./recovery.html"];
 const riskNotice = "Flashing firmware carries risk; keep verified radio backups and unmodified stock firmware on hand.";
 
-test("the five app footers group feedback, mod ideas and coffee without changing guide footers", () => {
+test("the six app footers group feedback, mod ideas and coffee without changing guide footers", () => {
   const coffee = "https://buymeacoffee.com/n1rwj";
   const topics = (node: SiteElement) => elements(node, "button")
     .filter(el => "data-feedback-email" in el.attrs).map(el => el.attrs["data-feedback-topic"]);
@@ -267,9 +267,9 @@ function checkIndex(root: string, notes?: string) {
 }
 
 function testOutput(root: string, notes?: string) {
-  test(`${root}: eight routes and exact asset inventory`, () => {
+  test(`${root}: nine routes and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 68 : 72);
+    assert.equal(manifest.size, notes === undefined ? 73 : 77);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

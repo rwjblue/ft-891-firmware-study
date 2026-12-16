@@ -7,6 +7,7 @@ import { buildGuides } from "../tools/build-web-guides.ts";
 import { loadManifest } from "../tools/fetch-web-flasher.ts";
 import { assetPaths, assetRoot } from "../tools/site-contract.ts";
 import { moduleGraph, pages } from "../tools/sync-web-modules.ts";
+import { renderPresetData } from "./preset-data.ts";
 import { checkAssetPaths, checkDirectory, checkInputs, clean, compareAssets, copyFiles } from "./stage.ts";
 
 const { values } = parseArgs({ options: {
@@ -58,6 +59,8 @@ function build(notes?: string) {
   run("mise/tasks/build-mod-guides");
   if (notes) run("mise/tasks/fetch-web-flasher", ...force);
   run("mise/tasks/build-changelog-index", ...(notes ? source : ["--study-only"]));
+
+  writeFileSync(`${web}/preset_data.js`, renderPresetData());
 
   // Astro reads data, never the browser controllers or the tool modules.
   const scripts = Object.fromEntries(Object.entries(pages).map(([page, entry]) =>

@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Plan Menu Favorites offline, save named presets in your browser and share just the shortcuts you choose as JSON. Follow the front-panel steps to set them on a compatible build."
+mods = []
+links = ["https://ft891.n1rwj.com/presets.html"]
