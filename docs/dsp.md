@@ -4753,11 +4753,11 @@ It checks one extra 32-sample call after each ramp. The last ramp block
 clears the active flag. With the key still down the next call **does not
 write the sample buffer**. After release it **writes zeros** to the buffer.
 
-The [stable comparison](../tools/dsp_wave_model.py) covers 108 blocks per seed:
+The [stable comparison](../tools/dsp/cw-wave.ts) covers 108 blocks per seed:
 100 ramp blocks and eight holds. One seed uses unit samples, the other
 varies the amplitude within and between blocks. With the private `.cinit`
 curve, all **6,912 output floats** and 216 block-end flags match bit for
-bit. The probe copies the curve from its image offset, while the model
+bit. The probe copies the curve from its image offset, while the runner
 finds it by initialization destination. The linear table is absent from
 executor RAM. Shape 1 reads the pointer but runs with both tables absent.
 
@@ -4799,14 +4799,14 @@ seeds all 9,984 output floats and 312 active flags match. The comparison
 covers a change at sample 33 only, not arbitrary switching or an observed
 MAIN command sequence.
 
-The `core` shard requires both Python and the [restricted TypeScript checker](../tools/dsp/cw-wave.ts).
-The runner reads the 40,560-byte `ramps` file once and checks it in Python
-using the exact 396-byte curve from `.cinit` destination `0x11831aa0` in
-the verified image. It prefixes those raw curve bytes to the unchanged
-report for TypeScript. The [catalog](../data/dsp-reports.toml) requires 312
-stock blocks in the 40,956-byte frame. TypeScript checks the pinned stock
-SHA-256; the [synthetic half-cosine](../tests/dsp/cw-wave.test.ts) cannot
-satisfy the stock counts.
+The `core` shard uses the [restricted TypeScript checker](../tools/dsp/cw-wave.ts)
+to replay `ramps`. The runner reads the 40,560-byte file once and prefixes
+the exact 396-byte curve from `.cinit` destination `0x11831aa0` in the
+verified image to the unchanged report. The [catalog](../data/dsp-reports.toml)
+requires 312 stock blocks in the 40,956-byte frame. TypeScript checks the
+curve against the pinned stock SHA-256; the
+[synthetic half-cosine](../tests/dsp/cw-wave.test.ts) cannot satisfy the
+stock counts.
 
 **Division is a controlled boundary.** The CW shape probe does not follow
 the [software divider](#executing-software-division). At each expected call

@@ -4,7 +4,7 @@ import struct
 import unittest
 
 from ft891study.cw_envelope import change_samples, gain_samples, raised_cosine_table
-from tools.dsp_wave_model import check_waves, cosine_table, wave_blocks
+from tools.dsp_wave_model import cosine_table
 
 
 class WaveTests(unittest.TestCase):
@@ -35,24 +35,6 @@ class WaveTests(unittest.TestCase):
             gain_samples(2, key_down=True, table=table[:-1])
         with self.assertRaisesRegex(ValueError, "Missing CW"):
             cosine_table(section(0x11831C30))
-
-    def test_active_clears_in_final_ramp_block_then_passes_or_zeros(self):
-        for shape, count in enumerate((14, 6, 12, 18), start=1):
-            for down in (True, False):
-                blocks = [
-                    struct.unpack("<32fH", b)
-                    for b in wave_blocks(
-                        raised_cosine_table(), shape, down, varied=True
-                    )
-                ]
-                self.assertEqual([b[-1] for b in blocks], [1] * (count - 1) + [0, 0])
-                if down:
-                    self.assertEqual(
-                        blocks[-1][:-1],
-                        tuple((1 + (11 * count + i) % 31) / 32 for i in range(32)),
-                    )
-                else:
-                    self.assertEqual(blocks[-1][:-1], (0.0,) * 32)
 
     def test_changing_shape_keeps_the_old_substep_before_rollover(self):
         # The attack ends block one at index 8, substep 3. At N=2 the
@@ -91,28 +73,3 @@ class WaveTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "shape"):
             change_samples(2, 999, key_down=True)
-
-    def test_reject_sample_flag_curve_and_length_errors(self):
-        table = raised_cosine_table()
-        good = bytearray().join(
-            block
-            for varied in (False, True)
-            for shape in range(1, 5)
-            for next_shape in range(1, 5)
-            for down in (True, False)
-            for block in wave_blocks(
-                table, shape, down, varied=varied, next_shape=next_shape
-            )
-        )
-        self.assertEqual(len(good), 312 * 130)
-        check_waves(good, table)
-        for offset in (0, 128, 14 * 130, 31 * 130, 156 * 130, -1):
-            bad = good.copy()
-            bad[offset] ^= 1
-            with self.assertRaisesRegex(ValueError, "CW ramp"):
-                check_waves(bad, table)
-        for bad in (good[:-1], good + b"\x00"):
-            with self.assertRaisesRegex(ValueError, "CW ramp"):
-                check_waves(bad, table)
-        with self.assertRaisesRegex(ValueError, "shape=1 next_shape=2"):
-            check_waves(good, (0.0, 0.0) + table[2:])

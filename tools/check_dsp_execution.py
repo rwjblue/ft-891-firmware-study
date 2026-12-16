@@ -49,7 +49,7 @@ from tools.dsp_soft_division_model import check_soft_division
 from tools.dsp_spi_model import check_spi
 from tools.dsp_transport import ExpectedReport, check_reports
 from tools.dsp_tx_input_model import check_tx_inputs
-from tools.dsp_wave_model import check_waves, cosine_table
+from tools.dsp_wave_model import cosine_table
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tests" / "ghidra"
@@ -701,9 +701,7 @@ def check(image, *, full_spi=False, jobs=1, groups="all", check_ts_shadow=False)
             )
             file_size = framed_size - reference.size
             raw = read_catalog_report(work / source, file_size)
-            if source == "ramps":
-                check_waves(raw, struct.unpack("<99f", table))
-            elif source == "tx-input":
+            if source == "tx-input":
                 check_tx_inputs(raw, cosine_table(decoded))
             reports[source] = table + raw
 

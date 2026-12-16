@@ -759,7 +759,6 @@ class DspReportCatalogTests(unittest.TestCase):
                     not in (
                         "check_gain_math",
                         *DUAL_CHECKS.values(),
-                        "check_waves",
                         "check_tx_inputs",
                         "check_tx_fm_subtone_tables",
                         "check_tx_ssb_coefficients",
@@ -795,12 +794,8 @@ class DspReportCatalogTests(unittest.TestCase):
             )
         )
         self.cinit_checks = {
-            source: self.enterContext(
-                patch.object(probe, name, wraps=getattr(probe, name))
-            )
-            for source, name in (
-                ("ramps", "check_waves"),
-                ("tx-input", "check_tx_inputs"),
+            "tx-input": self.enterContext(
+                patch.object(probe, "check_tx_inputs", wraps=probe.check_tx_inputs)
             )
         }
         self.tx_fm_subtone_tables = self.enterContext(
@@ -1473,7 +1468,11 @@ class DspReportCatalogTests(unittest.TestCase):
         opens = []
         reads = []
         path_open = Path.open
-        positional_sources = self.uart_reports.keys() | self.core_record_reports.keys()
+        tracked_sources = (
+            self.cinit_reports.keys()
+            | self.uart_reports.keys()
+            | self.core_record_reports.keys()
+        )
 
         @contextlib.contextmanager
         def track_reads(stream, source):
@@ -1483,7 +1482,7 @@ class DspReportCatalogTests(unittest.TestCase):
 
         def track_open(path, mode, *args, **kwargs):
             stream = path_open(path, mode, *args, **kwargs)
-            if mode == "rb" and path.name in positional_sources:
+            if mode == "rb" and path.name in tracked_sources:
                 opens.append(path)
                 return track_reads(stream, path.name)
             return stream
@@ -1512,6 +1511,7 @@ class DspReportCatalogTests(unittest.TestCase):
         self.assertEqual(
             reads,
             [
+                ("ramps", (40561,)),
                 ("result", (43235,)),
                 ("commands", (455269,)),
                 ("interrupts", (49239,)),
@@ -1873,10 +1873,22 @@ class DspReportCatalogTests(unittest.TestCase):
                         self.ts.assert_not_called()
                         check_batch.assert_not_called()
                     else:
-                        with self.assertRaisesRegex(
-                            RuntimeError, "^DSP report check failed$"
+                        with (
+                            patch.object(
+                                probe.sys,
+                                "argv",
+                                ["check_dsp_execution", __file__, "--groups", group],
+                            ),
+                            contextlib.redirect_stdout(io.StringIO()) as out,
+                            contextlib.redirect_stderr(io.StringIO()) as err,
+                            self.assertRaises(SystemExit) as failure,
                         ):
-                            probe.check(Path(__file__), groups=group)
+                            probe.main()
+                        self.assertEqual(failure.exception.code, 2)
+                        self.assertTrue(
+                            err.getvalue().endswith("error: DSP report check failed\n")
+                        )
+                        self.assertEqual(out.getvalue(), "")
                         framed = CINIT_TABLES[source][1] + corrupted
                         self.ts.assert_called_once_with([synthetic], {source: framed})
                         check_batch.assert_called_once()
