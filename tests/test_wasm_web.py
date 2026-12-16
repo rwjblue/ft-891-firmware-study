@@ -22,6 +22,7 @@ BUNDLED_PATCHES = (
     "swr-sweep.patch.json",
     "tx-bus.patch.json",
     "menu-favorites.patch.json",
+    "mode-select.patch.json",
     "panel-relay.patch.json",
     "softkey-pages.patch.json",
     "idle-multi.patch.json",

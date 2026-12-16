@@ -71,6 +71,8 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
   const hasSweep = hasPatch(selectedPatchIds, "swr-sweep");
   const hasAtasTune = hasPatch(selectedPatchIds, "atas-tune");
   const hasBandUp = hasPatch(selectedPatchIds, "bandupdown");
+  const hasPicker = hasPatch(selectedPatchIds, "mode-select");
+  const pickerHelp = "Choose SSB for LSB / AUTO / USB. Turn either knob, then click MULTI or wait. AUTO starts selected. This sets both VFOs on all bands.";
   const hasBandFilters = hasPatch(selectedPatchIds, "band-filters");
   const hasIfShift = hasPatch(selectedPatchIds, "ifshift_preserve");
   const hasQuickDial = hasPatch(selectedPatchIds, "quickdial_fine");
@@ -179,6 +181,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           if (hasBandUp) {
             notes.push("Tap for Band Up · [FAST]+[BAND] for Band Down (both blocked during TX) · Hold [BAND] alone for MODE SELECT.");
           }
+          if (hasPicker) notes.push(pickerHelp);
           if (hasBandFilters) {
             notes.push("Per-Band Filters keeps IF Width, Shift, DNR, Notch, APF & Clarifier intact across band hops.");
           } else if (hasIfShift) {
@@ -186,10 +189,11 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           }
           return notes.length > 0 ? notes.join(" ") : "Same as Stock.";
         })(),
-        gesture: hasBandUp
-          ? "Tap BAND (D) for Band Up · FAST + BAND (S+D) for Band Down · Hold BAND for MODE SELECT, then turn the main dial."
-          : "Tap BAND to choose a band or hold it to choose a mode, then turn the main dial.",
-        modEnhanced: hasBandUp || hasBandFilters || hasIfShift,
+        gesture: (hasBandUp
+          ? "Tap BAND (D) for Band Up · FAST + BAND (S+D) for Band Down · Hold BAND for MODE SELECT"
+          : "Tap BAND to choose a band or hold it to choose a mode") +
+          (hasPicker ? ", then turn the VFO dial or MULTI." : ", then turn the main dial."),
+        modEnhanced: hasBandUp || hasBandFilters || hasIfShift || hasPicker,
       };
 
     case "fast":
@@ -341,12 +345,11 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         keycap: "",
         sublabel: "HOLD BAND",
         shiftSublabel: "",
-        stock: "Convenience shortcut: holds [BAND/MODE] for 1.2s to open the Mode picker (USB/LSB/CW/DATA/AM/FM).",
-        patched: hasModeKeys
-          ? "Opens the Mode picker — Per-Mode Soft Keys automatically swaps your [A]/[B]/[C] labels for the new mode."
-          : "Holds [BAND/MODE] for 1.2s to open the Mode picker.",
-        gesture: "Click Mode, then turn the main dial to select a mode.",
-        modEnhanced: hasModeKeys,
+        stock: "Convenience shortcut: holds [BAND/MODE] for 1.2s to open the Mode picker (SSB/CW/RTTY/DATA/AM/FM).",
+        patched: (hasPicker ? pickerHelp : "Holds [BAND/MODE] for 1.2s to open the Mode picker.") +
+          (hasModeKeys ? " Per-Mode Soft Keys swaps your [A]/[B]/[C] labels for the new mode." : ""),
+        gesture: hasPicker ? "Click Mode, then use the VFO dial or MULTI. Click MULTI or wait to accept." : "Click Mode, then turn the main dial to select a mode.",
+        modEnhanced: hasPicker || hasModeKeys,
       };
 
     case "ptt":
@@ -383,12 +386,13 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Tunes operating frequency (Quick Dial uses coarse 50/100/500 kHz steps).",
         patched: (() => {
           const notes = [];
+          if (hasPicker) notes.push("Turn to choose a mode, sideband or band in an open picker. Click MULTI or wait to accept.");
           if (hasQuickDial) notes.push("Fine Quick Dial adds 1 / 5 / 10 kHz steps in Menu 14-01.");
           if (hasWaitDefer) notes.push("WAIT Defer uses the simulator-only encoder fix.");
           return notes.length > 0 ? notes.join(" ") : "Same as Stock VFO tuning.";
         })(),
         gesture: "Drag the dial, scroll mouse wheel, hold ◄ / ►, or press ← / → (Shift+arrows for fast).",
-        modEnhanced: hasQuickDial || hasWaitDefer,
+        modEnhanced: hasQuickDial || hasWaitDefer || hasPicker,
       };
 
     case "multi":
@@ -403,6 +407,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
         stock: "Adjusts active F-LIST/Menu item · Does nothing when idle on the main screen · Push center to confirm.",
         patched: (() => {
           const notes = [];
+          if (hasPicker) notes.push("In MODE or BAND SELECT turn to move, click to accept. " + pickerHelp);
           if (hasMenuFav) notes.push("With a power favorite open on RX, turn to save each change. Push to dismiss, or wait about 3 seconds.");
           if (hasIdleMulti) {
             notes.push("Both RX dials are programmable, including CW SPEED (SPD). An idle turn defaults to IF Width when enabled. Stock focus wins. Check MLT: before turning: [F]+turn saves HF SSB power by default, even before the preview appears. Look for the value below the Menu name.");
@@ -417,7 +422,7 @@ export function getControlInfo(controlId, selectedPatchIds = new Set()) {
           return notes.length > 0 ? notes.join(" ") : "Same as Stock MULTI rotary encoder.";
         })(),
         gesture: "Drag or scroll the knob, hold − / +, press ↑ / ↓, or click the center / press Enter to push.",
-        modEnhanced: hasMenuFav || hasIdleMulti || hasSweep || hasProfiles || hasQuickTune,
+        modEnhanced: hasPicker || hasMenuFav || hasIdleMulti || hasSweep || hasProfiles || hasQuickTune,
       };
 
     case "cw-dot":

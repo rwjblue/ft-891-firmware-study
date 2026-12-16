@@ -36,6 +36,7 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "key-bus",
     "lifecycle-bus",
     "menu-favorites",
+    "mode-select",
     "panel-relay",
     "profiles",
     "quick-tune",

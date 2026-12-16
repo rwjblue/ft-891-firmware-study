@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Added"
+summary = "Both Recommended builds now include Mode & Sideband Select. Search for USB/LSB on Features or open the operator’s manual and cheat sheet for the BAND → SSB steps. Existing build codes keep their original selection."
+mods = ["mode-select"]
+links = ["https://github.com/rwjblue/ft-891-patches/pull/142"]

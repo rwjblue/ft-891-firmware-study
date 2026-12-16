@@ -21,7 +21,7 @@ const commit = (cwd: string) => execFileSync("git", ["rev-parse", "HEAD"], { cwd
 
 const patches = [
   "atas-tune", "band-filters", "build-version", "data-wide-default", "display-bus", "dual-tx-meter", "function-pages",
-  "idle-multi", "key-bus", "lifecycle-bus", "menu-favorites", "panel-relay", "profiles", "quick-tune", "scratch-bus", "softkey-pages",
+  "idle-multi", "key-bus", "lifecycle-bus", "menu-favorites", "mode-select", "panel-relay", "profiles", "quick-tune", "scratch-bus", "softkey-pages",
   "swr-meter", "swr-replay", "swr-sweep", "tx-bus",
 ];
 
@@ -269,7 +269,7 @@ function checkIndex(root: string, notes?: string) {
 function testOutput(root: string, notes?: string) {
   test(`${root}: eight routes and exact asset inventory`, () => {
     const manifest = checkSite(root, notes);
-    assert.equal(manifest.size, notes === undefined ? 62 : 66);
+    assert.equal(manifest.size, notes === undefined ? 63 : 67);
     const wasm = readFileSync(join(root, "ft891sim.wasm"));
     assert(wasm.length > 4096);
     assert.deepEqual(wasm.subarray(0, 4), Buffer.from("\0asm"));

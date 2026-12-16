@@ -1,0 +1,46 @@
+[preview]
+caption = "Hold BAND and choose SSB. The sideband picker always opens on AUTO. One step left forces LSB, one right forces USB."
+
+[preview.stock]
+[[preview.stock.menuRows]]
+num = "11-07"
+label = "SSB BFO"
+val = "AUTO"
+selected = true
+
+[preview.patched]
+topLeft = "SSB BFO   GLOBAL"
+grid = ["LSB", "AUTO", "USB"]
+selectedCell = "AUTO"
+
+[guide]
+mode = "controls"
+modeBadge = "Ready to use · No favorite needed"
+group = "Controls & Shortcuts"
+tips = [
+  "If you use Menu Favorites, the default F+C shortcut edits the same setting. Reassigning it does not affect this picker.",
+]
+
+[guide.panel]
+caption = "Hold BAND and release. Turn the VFO dial or MULTI, then click MULTI or wait. Use the same controls on both screens."
+controls = [
+  { id = "band", action = "hold", label = "1. HOLD" },
+  { id = "vfo", action = "turn", label = "2. TURN" },
+  { id = "multi", action = "push-turn", label = "TURN / SET" },
+]
+
+[[guide.use]]
+keys = "Hold [BAND] → MODE SELECT"
+text = "Release BAND. Turn the VFO dial or MULTI. Click MULTI or pause 0.5 s to choose. Only SSB opens a second screen."
+
+[[guide.use]]
+keys = "SSB → LSB / AUTO / USB"
+text = "Starts on AUTO every time. Turn one step left for LSB or right for USB. Click MULTI or wait (1.5 s on entry, 0.5 s after turning). This sets Menu 11-07 for both VFOs on all bands, even after power-off."
+
+[[guide.use]]
+keys = "Already in SSB"
+text = "Hold BAND, release and click MULTI twice to restore AUTO. If you only open MODE SELECT and do nothing for three seconds, the saved sideband stays put."
+
+[[guide.use]]
+keys = "BAND SELECT"
+text = "When the band picker is open, use either knob and click MULTI or wait. With Band Up/Down installed, tapping BAND still steps up instead."

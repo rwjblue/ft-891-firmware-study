@@ -1265,10 +1265,16 @@ function initModsPage() {
         `Look at the upper right for live DC voltage (e.g. 13.8 V), or hold [F] (${sheet.modIds.includes("key-bus") ? "~2 s" : "~1 s"}) → Menu 18-01 MAIN to confirm your build code.`,
       ]);
     }
+    if (sheet.modIds.includes("mode-select")) {
+      quickSteps.push([
+        "Choose USB or LSB in MODE SELECT",
+        "Hold BAND and choose SSB. Use the VFO dial or MULTI. From AUTO turn left for LSB or right for USB. Click MULTI or wait at each step. This sets the sideband for both VFOs on all bands.",
+      ]);
+    }
     if (sheet.modIds.includes("menu-favorites")) {
       quickSteps.push([
-        "Switch USB / LSB & TX power without menus",
-        "Hold [F] + tap [C] and turn MULTI to flip USB/LSB/AUTO (SSB BFO). Hold [F] + tap [B] to adjust HF SSB power live, or [F] + [A] for CW Keyer Type.",
+        "Use the default favorites for sideband and power",
+        "Hold [F] + tap [C] and turn MULTI to edit global SSB BFO (USB/LSB/AUTO). Hold [F] + tap [B] to adjust HF SSB power live, or [F] + [A] for CW Keyer Type.",
       ]);
     }
     if (sheet.modIds.includes("softkey-pages")) {

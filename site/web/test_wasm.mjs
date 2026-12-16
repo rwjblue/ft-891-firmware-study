@@ -680,7 +680,7 @@ async function testCatalogAndBundledPatches() {
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
-  assert.equal(localPatches.length, 18);
+  assert.equal(localPatches.length, 19);
   const readPatch = id => JSON.parse(fs.readFileSync(path.join(__dirname, "patches", id + ".patch.json")));
   for (const [tools, providers] of providerCases) {
     const ids = ["key-bus", ...tools];
@@ -731,7 +731,7 @@ async function testCatalogAndBundledPatches() {
   for (const preset of DISTRIBUTION_PRESETS) assert.ok(!preset.patchIds.includes("waitdefer"));
   const proven = DISTRIBUTION_PRESETS.find((p) => p.id === "franco-proven");
   assert.ok(proven.patchIds.every((id) => PATCH_CATALOG.find((p) => p.id === id).status === "bench"));
-  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 12);
+  assert.equal(canonicalOrderPatchIds(DISTRIBUTION_PRESETS[0].patchIds).length, 13);
   const band = PATCH_CATALOG.find((p) => p.id === "bandupdown");
   assert.equal(band.status, "bench");
   assert.equal(band.statusLabel, "Radio tested");
@@ -944,6 +944,12 @@ function testControlsMetaAndKeyboard() {
   assert.equal(bandPatched.fastSublabel, "BAND ↓");
   assert.match(bandPatched.patched, /Band Up/);
   assert.match(bandPatched.patched, /MODE SELECT/);
+  for (const control of ["band", "mode", "multi", "vfo"]) {
+    const picker = getControlInfo(control, new Set(["mode-select"]));
+    assert.equal(picker.modEnhanced, true);
+    assert.match(picker.patched, /click MULTI or wait/i);
+    assert.doesNotMatch(getControlInfo(control, empty).patched, /LSB \/ AUTO/);
+  }
 
   const bandStock = getControlInfo("band", empty);
   assert.equal(bandStock.modEnhanced, false);
@@ -1226,6 +1232,7 @@ function testBuildVersionSpecAndDecoder() {
     "atas-tune": 16,
     "swr-plot": 17,
     "swr-sweep": 18,
+    "mode-select": 19,
   };
   const buildMods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS];
   const seenBits = new Set();
@@ -1305,11 +1312,14 @@ function testBuildVersionSpecAndDecoder() {
   assert.equal(v2Legacy.code, "0CB-GH0000");
   assert.deepEqual(decodeBuildCode("0CB-GH0000").modIds.length, legacyRecPlusWait.length);
 
-  // Current Recommended (presetCode 6) + Delta vector
+  // Earlier Recommended recipes don't silently acquire the picker.
+  assert.equal(decodeBuildCode("0CB-K10000").modIds.includes("mode-select"), false);
+  assert.equal(decodeBuildCode("0CF-001ZW7").modIds.includes("mode-select"), false);
+  // Current Recommended (presetCode 8) + Delta vector
   const recPlusWait = [...DISTRIBUTION_PRESETS[0].patchIds, "waitdefer"];
   const v2 = encodeBuildCode({ date: "2026-12-11", modIds: recPlusWait, forceVersion: 2 });
   assert.equal(v2.version, 2);
-  assert.equal(v2.code, "0CB-K10000");
+  assert.equal(v2.code, "0CB-M10000");
   const dec2 = decodeBuildCode(v2.code);
   assert.equal(dec2.version, 2);
   assert.equal(dec2.presetId, "recommended");
@@ -2070,6 +2080,8 @@ async function testFlashUiGateAndHelpers() {
   assert.match(pdfText, /2026-12-13/);
   assert.match(pdfText, /MAIN \+ PANEL/);
   assert.match(pdfText, /Front-Panel Control Map/);
+  assert.match(pdfText, /Mode & Sideband Select/);
+  assert.match(pdfText, /LSB \/ AUTO \/ USB/);
   const stockPdf = buildOperatorManualPdf([], { buildDate: "2026-12-13", bundleKind: "prepared" });
   assert.match(new TextDecoder("latin1").decode(stockPdf), /V01-10 \\\(Stock\\\)/);
   // Unknown prepared version must show Untested in the PDF instead of inheriting catalog bench status
@@ -2107,26 +2119,26 @@ async function testFlashUiGateAndHelpers() {
   // Unknown catalog bits must likewise preserve partial-reference warnings and never claim stock
   const unknownBitsOnlyPdfText = new TextDecoder("latin1").decode(
     buildOperatorManualPdf([], {
-      buildCode: "0CD-00G000",
+      buildCode: "0CD-010000",
       buildDate: "2026-12-13",
-      unknownBits: [19],
+      unknownBits: [20],
     })
   );
-  assert.match(unknownBitsOnlyPdfText, /0CD-00G000/);
-  assert.match(unknownBitsOnlyPdfText, /unrecognized.*\[19\]/i);
+  assert.match(unknownBitsOnlyPdfText, /0CD-010000/);
+  assert.match(unknownBitsOnlyPdfText, /unrecognized.*\[20\]/i);
   assert.doesNotMatch(unknownBitsOnlyPdfText, /V01-10 \\\(Stock\\\)/);
   assert.doesNotMatch(unknownBitsOnlyPdfText, /identically to stock/i);
 
   const catalogPlusUnknownPdfText = new TextDecoder("latin1").decode(
     buildOperatorManualPdf(["voltmeter"], {
-      buildCode: "0CD-00G001",
+      buildCode: "0CD-010001",
       buildDate: "2026-12-13",
-      unknownBits: [19],
+      unknownBits: [20],
     })
   );
-  assert.match(catalogPlusUnknownPdfText, /0CD-00G001/);
+  assert.match(catalogPlusUnknownPdfText, /0CD-010001/);
   assert.match(catalogPlusUnknownPdfText, /1 \+ partial/);
-  assert.match(catalogPlusUnknownPdfText, /Unrecognized catalog bit\\\(s\\\) \[19\]/);
+  assert.match(catalogPlusUnknownPdfText, /Unrecognized catalog bit\\\(s\\\) \[20\]/);
 
   // Date-aware build-change notice (Option 2A) filters strictly to mod-specific updates
   const sampleIndex = {
@@ -2189,8 +2201,8 @@ async function testFlashUiGateAndHelpers() {
   const badPreset = parseFlashPageQuery("?preset=unknown_preset");
   assert.ok(badPreset.queryError.length > 0);
 
-  // Unknown catalog bit (bit 19 -> 0CB-00G000) must surface queryError instead of silently falling back to stock
-  const unknownBitQuery = parseFlashPageQuery("?code=0CB-00G000");
+  // Unknown catalog bit (bit 20 -> 0CB-010000) must surface queryError instead of silently falling back to stock
+  const unknownBitQuery = parseFlashPageQuery("?code=0CB-010000");
   assert.ok(unknownBitQuery.queryError.length > 0);
   assert.match(unknownBitQuery.queryError, /unrecognized mod bit/i);
 
@@ -2806,6 +2818,8 @@ async function testFlashUiGateAndHelpers() {
       [5, "franco-proven"],
       [6, "recommended"],
       [7, "recommended-modekeys"],
+      [8, "recommended"],
+      [9, "recommended-modekeys"],
     ]
   );
   assert.deepEqual(decodeBuildCode("0CC-HG0000").modIds, ["voltmeter", "bandupdown", "modekeys", "ifshift_preserve"]);
@@ -3357,7 +3371,7 @@ function testModsRecommendation() {
   const expected = [
     "voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
     "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles",
-    "data-wide-default", "quick-tune",
+    "data-wide-default", "quick-tune", "mode-select",
   ];
   assert.deepEqual(RECOMMENDED_PATCH_IDS, expected);
   assert.deepEqual(MODS_RECOMMENDED_IDS, RECOMMENDED_PATCH_IDS);
@@ -3383,6 +3397,10 @@ function testModsRecommendation() {
     assert.ok(recInGroup.length >= 2, `expected >= 2 recommended features in group ${group}, got ${recInGroup.length}`);
   }
   const sidebandHits = searchFeatures("USB LSB");
+  assert.equal(sidebandHits[0].modId, "mode-select");
+  assert.equal(searchFeatures("USB/LSB")[0].modId, "mode-select");
+  assert.deepEqual(parseFlashPageQuery("?mods=mode-select").selectedIds, new Set(["key-bus", "mode-select"]));
+  assert.equal(resolveSelectionFromQuery("?preset=recommended-modekeys").patchIds.has("mode-select"), true);
   assert.ok(sidebandHits.some((f) => f.id === "programmable-shortcuts" && f.modId === "menu-favorites"));
   assert.ok(searchFeatures("keyer straight key").some((f) => f.id === "programmable-shortcuts"));
   assert.ok(searchFeatures("ft8 waterfall").some((f) => f.id === "data-wide-default"));
@@ -3664,6 +3682,12 @@ function testModsPackBuilderAndPreviews() {
 
   // Power defaults are 16-01 HF SSB PWR (not 16-03), band-filters includes XIT & alignment warning,
   // and scope uses ZS301;/ZS7;/ZS300; PC-host polling (not bare ZS;).
+  const sideband = MOD_PREVIEW_SPECS["mode-select"].patched;
+  assert.deepEqual(sideband.grid, ["LSB", "AUTO", "USB"]);
+  assert.equal(sideband.selectedCell, "AUTO");
+  const pickerGuide = formatCheatSheetText(["mode-select"]).replace(/\s+/g, " ");
+  assert.match(pickerGuide, /MODE SELECT.*LSB.*AUTO.*USB.*11-07.*both VFOs/);
+  assert.doesNotMatch(pickerGuide, /\[F\]\s*\+\s*\[C\]/);
   const favorite = MOD_PREVIEW_SPECS["menu-favorites"];
   assert.match(favorite.caption, /04-01.*16-01.*11-07/);
   assert.match(formatCheatSheetText(["key-bus", "menu-favorites"]).replace(/\s+/g, " "), /Keyer Type.*16-01.*11-07/);
