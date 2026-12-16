@@ -6,9 +6,11 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 
 ### Changed
 
-- Manual SWR Plot was briefly available and is now retired from new builds. My Firmware still recognizes old build codes. The synthetic SWEEP preview remains simulator-only. [#533](https://github.com/rwjblue/ft-891-firmware-study/pull/533)
-- Unified the site, simulator and installer around one canonical Recommended firmware (including Operating Profiles and 5 W Quick Tune, with ATAS-120A tuning optional and SWR Sweep clearly marked as a simulator preview). Added searchable, task-based feature discovery with shareable links, a First 5 Minutes guide in the Operator’s Manual, and simplified customization.
+- The firmware builder and simulator include Display Bus automatically with Menu Favorites or Quick Tune. It needs no separate selection and adds no build-code bit. [ft-891-patches#138](https://github.com/rwjblue/ft-891-patches/pull/138) [ft-891-patches#139](https://github.com/rwjblue/ft-891-patches/pull/139)
+- Manual SWR Plot was briefly available and is now retired from new builds. My Firmware still recognizes old build codes. [#533](https://github.com/rwjblue/ft-891-firmware-study/pull/533)
+- Unified the site, simulator and installer around one canonical Recommended firmware (including Operating Profiles and 5 W Quick Tune, with ATAS-120A tuning optional). Added searchable, task-based feature discovery with shareable links, a First 5 Minutes guide in the Operator’s Manual, and simplified customization.
 - The browser simulator front panel now matches the physical FT-891 layout: top-edge keys centered over the display with PWR/LOCK above MAIN DIAL, AF/SQL and MULTI on the left, the TX/BUSY LED, display, and F/A/B/C/CLAR keys in the center, and the larger dimpled MAIN DIAL on the right. Compare vs. Stock shows both complete faceplates synced together (operating either radio drives both), non-panel helpers (Hold [F], Hold [FAST], Menu, Mode, and PTT TX) sit in a separate Simulator & Mic bar below, and the landing/onboarding walkthrough video has been re-recorded to match.
+- SWR Sweep stays optional in Customize, Simulator and Install. Hold MULTI and release to repeat until stopped instead of stopping after three passes. Each pass transmits automatically on 41 frequencies. Simulator tested only, not for on-air or unattended use. [ft-891-patches#136](https://github.com/rwjblue/ft-891-patches/pull/136) [ft-891-patches#137](https://github.com/rwjblue/ft-891-patches/pull/137)
 - Refined Overview visuals, consolidated Features into balanced groups with an Optional & Coming Soon filter, added sticky Install walkthrough steps, live flash ETA, Screen Wake Lock, an active-flash leave guard, completion chime, Complete Archive ZIP with logs and diagnostics, pre-populated build report emails, and automatic My Firmware lookup with an up-to-date status card.
 
 ### Fixed
@@ -20,12 +22,12 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 ### Added
 
 - Find feedback, mod suggestions and the optional support link together under How can I help?
-- The walkthrough on Overview and in the simulator now opens with SWR Sweep. Find the controls on Mods. Recommended now includes it in the simulator, but leaves it out of radio builds. Open MODS → SWEEP. Choose one of four synthetic traces and turn MULTI to inspect it. If you also select Operating Profiles, use MODS → PROFL instead of F + QMB.
+- The walkthrough on Overview and in the simulator now opens with SWR Sweep. Find the controls on Mods. Operating Profiles now opens from MODS → PROFL instead of F + QMB.
 
 ### Changed
 
 - New builds with F-Shift shortcuts use Key Bus 1.1.0. It supports MULTI turns on custom pages but adds no MODS page by itself. The radio test covered 1.0, not 1.1. Try 1.1 in the simulator first. [ft-891-patches#112](https://github.com/rwjblue/ft-891-patches/pull/112)
-- Profiles and Quick Tune now share MODS with the simulator’s SWR Sweep. Tap F to MODS, turn MULTI to choose, then press. PROFL opens the four slots. QTUNE starts a carrier immediately without confirmation. Changing the SWR trace keeps the installed mods and leaves pending setup edits alone. The simulator, manual and cheat sheet show the new controls. These versions are simulator tested, not radio tested. [ft-891-patches#118](https://github.com/rwjblue/ft-891-patches/pull/118) [ft-891-patches#120](https://github.com/rwjblue/ft-891-patches/pull/120)
+- Profiles and Quick Tune now share MODS with SWR Sweep. Tap F to MODS, turn MULTI to choose, then press. PROFL opens the four slots. QTUNE starts a carrier immediately without confirmation. The simulator, manual and cheat sheet show the new controls. These versions are simulator tested, not radio tested. [ft-891-patches#118](https://github.com/rwjblue/ft-891-patches/pull/118) [ft-891-patches#120](https://github.com/rwjblue/ft-891-patches/pull/120)
 - Web Flasher now keeps an open MAIN dry-run session so you can uncheck Dry Run and flash directly without power-cycling, and limits Dry Run to MAIN only. [#209](https://github.com/rwjblue/ft-891-firmware-study/issues/209) <https://github.com/rwjblue/891flash/commit/b5eda5fdc936c93536bcb19adc9f81133ad2a7c2>
 
 ## 2026-12-13

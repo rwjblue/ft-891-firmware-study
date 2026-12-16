@@ -12,6 +12,8 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 - Use the restricted TypeScript checker instead of Python for stock DSP DVS erase reports. Add standalone TypeScript checks for TX processor, TX EQ, and CW ramps with synthetic tables.
 - Check the stock DSP 02-05 IF manual notch bypass, linked filters and crossfade on prepared banks, without running coefficient generation or the RX interrupt handler.
 - Require restricted TypeScript checks alongside Python for DSP meter polls, audio DMA, INT5 input and output, TX/RX switching, and modulator reset and dispatch reports.
+- Check 28 direct calls to the stock DSP double-precision exponent scaler, including exact normal results and unchanged stack and errno guards.
+- Check 60 direct calls to the stock DSP unsigned integer divider, including quotient boundaries and return guards for sampled nonzero divisors.
 - Check the stock DSP 02-05 automatic notch adaptation reset, including both banks’ weight and history clears, scale words and preserved state. This does not exercise sample filtering.
 - Check the stock DSP 02-05 automatic notch sample filter with disjoint buffers, including its weight updates, history, and gain-scaled residuals.
 - Check how the stock DSP 02-05 automatic notch runner updates state, stages samples and selects output, with linked prefilter calls and prepared adaptive-filter returns.
@@ -40,6 +42,10 @@ Generated from [dated notes](changelog/). [How to contribute](CONTRIBUTING.md#ch
 - Validate all 62 DSP TX FM subtone blocks in restricted TypeScript and retire the duplicate Python predictor while keeping the independent coefficient and image lookup checks.
 - Validate the standalone stock DSP TX FM report in TypeScript and retire its Python model after preserving all eight synthetic records and 18 rejection cases. The table-backed pre-emphasis and CTCSS check stays separate.
 - Validate all ten stock DSP TX SSB blocks in TypeScript and retire the duplicate Python predictor while keeping the independent comparison with decoded coefficients.
+
+### Fixed
+
+- Correct the stock DSP double splitter’s old exponent-split attribution and check 50 direct calls for exact fractional results and guarded integral-part stores.
 
 ## 2026-12-14
 
