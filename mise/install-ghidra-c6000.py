@@ -689,6 +689,489 @@ def patch_terminal_bnop(source):
     return source
 
 
+def patch_first_transfer(source):
+    # FD-93: separate full-width, synthetic-only first transfer; no continuation.
+    anchor = b"    public record ReturnContinuation("
+    source = patch_once(
+        source,
+        anchor,
+        b"""
+    /** Prepared direct entry. Evidence declares valid FP controls, linear AMR,
+     * drained effects, empty previous E1, and no loop or interrupt intervention. */
+    public record FirstTransferPlan(long ownerEntry,long end,String fetchBytesSha256,
+            TraceEntry entry,String preparedEntryEvidence) {
+        public FirstTransferPlan {
+            int bodyBytes=switch((int)ownerEntry){case 0x7400 -> 56;case 0x7500,0x7600 -> 44;default -> 0;};
+            if(ownerEntry<0||ownerEntry>0xffff||bodyBytes==0||end!=ownerEntry+bodyBytes||
+                fetchBytesSha256==null||!fetchBytesSha256.matches("[0-9a-f]{64}")||entry==null||
+                !entry.drained()||!entry.previousE1Writes().isEmpty()||preparedEntryEvidence==null||preparedEntryEvidence.isBlank())
+                throw new IllegalArgumentException("first transfer requires a reviewed synthetic extent and prepared entry");
+        }
+    }
+    /** A stepped marker denotes one advance, including an empty advance with no issued slot. */
+    public record FirstTransferAdvance(int marker,long nextIssue,Optional<TerminalSlot> issue,
+            int delay,int idleDebt,Set<String> incomingE1,Set<String> outgoingE1) {}
+    /** Executor-only; no continuation or activatable schedule. */
+    public record FirstTransferTrace(List<PcodeOp> code,List<FirstTransferAdvance> advances,
+            TerminalSample capture,int transferIndex) {}
+
+    private record FirstTransferSlot(String mnemonic,String destination) {}
+    private static final List<FirstTransferSlot> FIRST_TRANSFER_PREFIX=List.of(
+        new FirstTransferSlot("MVK.S2","B15"),new FirstTransferSlot("MVKH.S2","B15"),
+        new FirstTransferSlot("AND.D2","B15"),new FirstTransferSlot("MVK.S2","B14"),
+        new FirstTransferSlot("MVKH.S2","B14"));
+    private static final List<FirstTransferSlot> FIRST_TRANSFER_TARGET=List.of(
+        new FirstTransferSlot("MVK.L2","B4"),new FirstTransferSlot("MVC.S2","FADCR"),
+        new FirstTransferSlot("MVC.S2","FMCR"),new FirstTransferSlot("MVK.S2","B4"),
+        new FirstTransferSlot("MVKH.S2","B4"));
+    private FirstTransferPlan firstTransfer;
+    private List<FirstTransferSlot> firstTransferSlots;
+    private byte[] firstTransferCover;
+    private List<RegisterValue> firstTransferContext;
+    private final List<FirstTransferAdvance> firstTransferAdvances=new ArrayList<>();
+    private final List<Integer> firstTransferNodes=new ArrayList<>(),firstTransferCommits=new ArrayList<>();
+    private TerminalSample firstTransferCapture;
+    private PcodeOp firstTransferSource;
+    private long firstTransferNext;
+    private int firstTransferConsume=-1;
+
+    /** Read-only. The caller must keep the disposable Program and owner stable during this call. */
+    public static FirstTransferTrace compileFirstTransferTrace(Program program,Function owner,
+            FirstTransferPlan plan,TaskMonitor monitor)throws Exception {
+        var compiler=new C6000PipelineCompiler(program,owner,Set.of());
+        compiler.firstTransfer=Objects.requireNonNull(plan);
+        compiler.monitor=Objects.requireNonNull(monitor);
+        compiler.prepareFirstTransfer();
+        compiler.emitSchedule();
+        return compiler.finishFirstTransfer();
+    }
+
+    private byte[] firstTransferBytes()throws Exception {
+        var bytes=new byte[68];var start=entry.subtract(4);
+        if(!program.getMemory().getAllInitializedAddressSet().contains(start,start.add(67))||
+            program.getMemory().getBytes(start,bytes)!=bytes.length)throw fail("first transfer cover is not initialized and readable");
+        return bytes;
+    }
+
+    private List<RegisterValue> firstTransferContextSnapshot(){
+        var context=new ArrayList<RegisterValue>(68);
+        var base=program.getLanguage().getContextBaseRegister();
+        for(int k=-4;k<64;k++)context.add(program.getProgramContext().getRegisterValue(base,entry.add(k)));
+        return context;
+    }
+
+    private void verifyFirstTransferOwner(){
+        if(!mpy32uSupported||function.getProgram()!=program||
+            !entry.getAddressSpace().equals(program.getAddressFactory().getDefaultAddressSpace())||
+            entry.getOffset()!=firstTransfer.ownerEntry()||!function.equals(program.getFunctionManager().getFunctionAt(entry))||
+            function.getSymbol().getSource()!=ghidra.program.model.symbol.SourceType.USER_DEFINED)
+            throw fail("first transfer requires the declared live fixture owner and language");
+        if(!function.getBody().hasSameAddresses(new AddressSet(entry,entry.getNewAddress(firstTransfer.end()-1))))
+            throw fail("first transfer owner body is not exactly the issued bytes");
+        for(int k=-4;k<64;k++){
+            var at=entry.add(k);var owner=program.getFunctionManager().getFunctionContaining(at);
+            if(k>=0&&entry.getOffset()+k<firstTransfer.end()?!function.equals(owner):owner!=null)
+                throw fail("first transfer cover has conflicting byte ownership");
+            if(program.getListing().getInstructionContaining(at)!=null||program.getListing().getDefinedDataContaining(at)!=null)
+                throw fail("first transfer requires an unlisted cover");
+        }
+    }
+
+    private int firstTransferWord(long slot){
+        return java.nio.ByteBuffer.wrap(firstTransferCover).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .getInt((int)(slot-firstTransfer.ownerEntry())+4);
+    }
+
+    private void prepareFirstTransfer()throws Exception {
+        monitor.checkCancelled();verifyFirstTransferOwner();
+        firstTransferCover=firstTransferBytes();
+        var hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(firstTransferCover));
+        if(!hash.equals(firstTransfer.fetchBytesSha256()))throw fail("first transfer cover digest mismatch");
+        int predecessor=firstTransferWord(firstTransfer.ownerEntry()-4);
+        if((predecessor>>>28)==14||(predecessor&1)!=0)throw fail("first transfer predecessor is not closed");
+        for(int offset:List.of(28,60))if((firstTransferWord(firstTransfer.ownerEntry()+offset)>>>28)==14)
+            throw fail("first transfer compact fetch header");
+        boolean longer=firstTransfer.end()-firstTransfer.ownerEntry()==56;
+        var slots=new ArrayList<FirstTransferSlot>(longer?FIRST_TRANSFER_PREFIX:List.of(FIRST_TRANSFER_PREFIX.getFirst()));
+        slots.addAll(FIRST_TRANSFER_TARGET);
+        var a4Low=new FirstTransferSlot("MVK.S1","A4");
+        if(!longer)slots.add(a4Low);
+        slots.add(new FirstTransferSlot("B.S2",null));
+        slots.add(longer?a4Low:new FirstTransferSlot("MVK.S2","B4"));
+        slots.add(new FirstTransferSlot("ADDKPC.S2","B3"));
+        slots.add(new FirstTransferSlot("MVKH.S1","A4"));
+        firstTransferSlots=List.copyOf(slots);
+        firstTransferContext=firstTransferContextSnapshot();
+        firstTransferNext=firstTransfer.ownerEntry();
+        for(long pc=firstTransferNext;pc<firstTransfer.end();pc+=4){
+            monitor.checkCancelled();
+            if((firstTransferWord(pc)&1)!=0)throw fail("first transfer requires singleton p=0 slots");
+            if(C6000ExecutionPackets.instructionLengthAt(program,entry.getNewAddress(pc))!=4)
+                throw fail("first transfer requires full-width physical slots");
+            decode(pc);
+        }
+    }
+
+    private PseudoInstruction firstTransferInstruction(Address at)throws Exception {
+        long pc=at.getOffset();
+        if(pc<firstTransfer.ownerEntry()||pc>=firstTransfer.end()||(pc&3)!=0)throw fail("first transfer decode outside the source slots");
+        if((firstTransferWord(pc)>>>28)!=0)throw fail("first transfer requires an unpredicated slot");
+        var context=new ProcessorContextImpl(program.getLanguage());
+        for(var field:C6000PacketContext.physicalDecodeFields(program,at).entrySet())
+            context.setRegisterValue(new RegisterValue(program.getRegister(field.getKey()),BigInteger.valueOf(field.getValue())));
+        for(String field:List.of("c_flow_delay","c_schedule_entry","c_branch_terminal"))
+            context.setRegisterValue(new RegisterValue(program.getRegister(field),field.equals("c_branch_terminal")?BigInteger.ONE:BigInteger.ZERO));
+        int offset=(int)(pc-firstTransfer.ownerEntry())+4;
+        var memory=new ghidra.program.model.mem.ByteMemBufferImpl(at,Arrays.copyOfRange(firstTransferCover,offset,offset+4),false);
+        var prototype=program.getLanguage().parse(memory,context,false);
+        if(prototype.getLength()!=4||prototype.getDelaySlotByteCount()!=0||prototype.hasNext2Dependency()||prototype.isInDelaySlot())
+            throw fail("first transfer slot did not lift in original isolated scheduled context");
+        var ins=new PseudoInstruction(program.getAddressFactory(),at,prototype,memory,context);
+        var expected=firstTransferSlots.get(offset/4-1);
+        if(!ins.getMnemonicString().equals(expected.mnemonic()))throw fail("first transfer unexpected slot effect or second control edge at "+at);
+        return ins;
+    }
+
+    private static boolean firstConstant(Varnode v,int size,long value){
+        return v.getSize()==size&&terminalConstant(v,value);
+    }
+    private static boolean firstOp(PcodeOp op,int opcode,Varnode out,Varnode... inputs){
+        if(op.getOpcode()!=opcode||op.getNumInputs()!=inputs.length||
+            (out==null?op.getOutput()!=null:!terminalSame(out,op.getOutput())))return false;
+        for(int k=0;k<inputs.length;k++)if(!terminalSame(inputs[k],op.getInput(k)))return false;
+        return true;
+    }
+    private static boolean firstUnique(Varnode node,int size){return node!=null&&node.isUnique()&&node.getSize()==size;}
+    private Varnode firstRegister(String name){return new Varnode(program.getRegister(name).getAddress(),4);}
+
+    private int firstTransferBody(Insn ins){
+        var ops=ins.raw();int skip=0;Varnode test=null;
+        if(ops.length>1&&ops[0].getOpcode()==PcodeOp.INT_EQUAL){
+            test=ops[0].getOutput();
+            if(!firstUnique(test,1)||!firstOp(ops[0],PcodeOp.INT_EQUAL,test,c(1,1),c(0,1)))
+                throw fail("first transfer non-inert predicate producer");
+            skip=1;
+        }
+        if(skip<ops.length&&ops[skip].getOpcode()==PcodeOp.CBRANCH){
+            var op=ops[skip];var end=op.getInput(0);
+            if(op.getNumInputs()!=2||op.getOutput()!=null||
+                !(test==null?firstConstant(op.getInput(1),1,0):terminalSame(test,op.getInput(1)))||
+                !terminalConstant(end,ops.length-skip))throw fail("first transfer non-inert predicate skip");
+            return skip+1;
+        }
+        if(test!=null)throw fail("first transfer unexpected predicate producer");
+        return 0;
+    }
+
+    private void validateFirstTransferSlot(Insn i){
+        var ins=i.instruction();var at=ins.getAddress();long pc=at.getOffset();int word=firstTransferWord(pc);
+        var slot=firstTransferSlots.get((int)(pc-firstTransfer.ownerEntry())/4);
+        var ops=i.raw();
+        for(int n=0;n<ops.length;n++)if(!ops[n].getSeqnum().getTarget().equals(at)||ops[n].getSeqnum().getTime()!=n)
+            throw fail("first transfer raw sequence provenance mismatch");
+        if(i.predicate()!=null||i.ready()!=1||i.latency()!=1||i.load()||i.store()||!i.reads().isEmpty()||
+            unit(i)==0||usesAmr(i)||!crossStallReads(List.of(i)).isEmpty())throw fail("first transfer unsupported resources or phase");
+        int body=firstTransferBody(i);
+        var raw=Arrays.copyOfRange(ops,body,ops.length);
+        if(slot.destination()==null){
+            var target=raw.length==2?raw[0].getOutput():null;
+            if(word!=((4<<18)|0x362)||ins.getNumOperands()!=1||!program.getRegister("B4").equals(ins.getRegister(0))||
+                !i.outputs().isEmpty()||i.span()!=1||body!=0||!firstUnique(target,4)||
+                !firstOp(raw[0],PcodeOp.COPY,target,firstRegister("B4"))||!firstOp(raw[1],PcodeOp.BRANCHIND,null,target))
+                throw fail("first transfer requires the original local B4 COPY/BRANCHIND");
+            firstTransferSource=raw[1];return;
+        }
+        var dest=firstRegister(slot.destination());
+        if(!i.outputs().equals(List.of(new Dest(dest.getOffset(),4,false,1,dest.getOffset(),-1,-1))))
+            throw fail("first transfer wrong addressed E1 destination at "+at);
+        for(int n=body;n<ops.length;n++)if(body==2&&terminalOverlaps(ops[0].getOutput(),ops[n].getOutput()))
+            throw fail("first transfer semantic temporary aliases its predicate");
+        boolean valid=switch(i.name()){
+            case "ADDKPC" -> {
+                int disp=word<<9>>25,count=(word>>>13)&7;
+                long relocated=((pc&0xffffffe0L)+4L*disp)&0xffffffffL;
+                var basis=raw.length==3?raw[0].getOutput():null;
+                var scaled=raw.length==3?raw[1].getOutput():null;
+                if(ins.getNumOperands()!=3||ins.getScalar(0)==null||
+                    (ins.getScalar(0).getUnsignedValue()&0xffffffffL)!=relocated||
+                    !program.getRegister("B3").equals(ins.getRegister(1))||ins.getScalar(2)==null||
+                    ins.getScalar(2).getUnsignedValue()!=count||i.span()!=1+count||
+                    !firstUnique(basis,4)||!firstUnique(scaled,4)||terminalOverlaps(basis,scaled)||
+                    !firstOp(raw[0],PcodeOp.INT_AND,basis,c(pc,4),c(0xffffffe0L,4))||
+                    !firstOp(raw[1],PcodeOp.INT_LEFT,scaled,c(Integer.toUnsignedLong(disp),4),c(2,4))||
+                    !firstOp(raw[2],PcodeOp.INT_ADD,dest,basis,scaled))
+                    throw fail("first transfer ADDKPC requires exact typed B3 link def/use and encoded count");
+                yield true;
+            }
+            case "MVC" -> {
+                int selector=slot.destination().equals("FADCR")?18:20;
+                yield word==((selector<<23)|(4<<18)|0x3a2)&&ins.getNumOperands()==2&&
+                    program.getRegister("B4").equals(ins.getRegister(0))&&program.getRegister(slot.destination()).equals(ins.getRegister(1))&&
+                    raw.length==1&&firstOp(raw[0],PcodeOp.COPY,dest,firstRegister("B4"));
+            }
+            case "MVK" -> {
+                boolean clear=slot.mnemonic().equals("MVK.L2");int shift=clear?27:16;
+                int field=clear?((word>>>18)&31):((word>>>7)&0xffff);
+                int value=field<<shift>>shift;
+                var upper=raw.length==2?raw[0].getOutput():null;
+                yield (!clear||field==0)&&(raw.length==1&&firstOp(raw[0],PcodeOp.COPY,dest,c(Integer.toUnsignedLong(value),4))||
+                    firstUnique(upper,4)&&firstOp(raw[0],PcodeOp.INT_LEFT,upper,c(clear?Integer.toUnsignedLong(value):field,4),c(shift,4))&&
+                    firstOp(raw[1],PcodeOp.INT_SRIGHT,dest,upper,c(shift,4)));
+            }
+            case "MVKH" -> {
+                int field=(word>>>7)&0xffff;
+                var low=raw.length==2||raw.length==3?raw[0].getOutput():null;
+                var high=raw.length==3?raw[1].getOutput():c((long)field<<16,4);
+                yield firstUnique(low,4)&&firstOp(raw[0],PcodeOp.INT_AND,low,dest,c(0xffff,4))&&
+                    (raw.length==2||firstUnique(high,4)&&!terminalOverlaps(low,high)&&
+                        firstOp(raw[1],PcodeOp.INT_LEFT,high,c(field,4),c(16,4)))&&
+                    firstOp(raw[raw.length-1],PcodeOp.INT_OR,dest,low,high);
+            }
+            case "AND" -> word==((15<<23)|(15<<18)|(24<<13)|0x9f2)&&raw.length==1&&
+                firstOp(raw[0],PcodeOp.INT_AND,dest,c(0xfffffff8L,4),dest);
+            default -> false;
+        };
+        if(!valid||!i.name().equals("ADDKPC")&&i.span()!=1)throw fail("first transfer wrong original "+i.name()+" effect at "+at);
+    }
+
+    private List<Insn> firstTransferFetch(State s){
+        if(s.pc()!=firstTransferNext||!s.flights().isEmpty()||s.loop()!=null||s.returns().activeCall()!=NO_CALL||
+            s.branches().size()>1||s.branches().stream().anyMatch(branch->!branch.terminal()||branch.returns()||branch.target()!=null))
+            throw fail("first transfer entered an unproved advance");
+        if(s.idle()>0){
+            if(s.branches().isEmpty())throw fail("first transfer idle outside branch delay");
+            return List.of();
+        }
+        if(s.pc()==firstTransfer.end())throw fail("first transfer ended before five delay advances");
+        return List.of(decodeKnown(s.pc()));
+    }
+
+    private void recordFirstTransferAdvance(State s,List<Insn> pack,List<Hazard> hazards,int node,int marker,int commit)throws Exception {
+        var slot=pack.isEmpty()?Optional.<TerminalSlot>empty():Optional.of(new TerminalSlot(s.pc(),4));
+        int delay=s.branches().isEmpty()?0:s.branches().getFirst().age();
+        var incoming=closedHazards(s.hazards());var outgoing=closedHazards(hazards);
+        firstTransferAdvances.add(new FirstTransferAdvance(marker,s.pc(),slot,delay,s.idle(),incoming,outgoing));
+        firstTransferNodes.add(node);firstTransferCommits.add(commit);
+        if(slot.isPresent())firstTransferNext+=4;
+    }
+
+    private void landFirstTransfer(Branch landing,long nextPc,int idle,List<Flight> flights,List<Branch> branches,
+            Insn issued,LoopPlan loop,Insn loopStart,List<Hazard> hazards)throws Exception {
+        if(!flights.isEmpty()||!branches.isEmpty()||issued!=null||loop!=null||loopStart!=null)
+            throw fail("first transfer landing leaves pending effects");
+        var last=firstTransferAdvances.getLast();
+        if(nextPc!=firstTransfer.end()||firstTransferNext!=nextPc||idle!=0||last.issue().isEmpty()||last.delay()!=5)
+            throw fail("first transfer fifth delay did not issue final A4");
+        if(firstTransferCapture==null||firstTransferSource==null||firstTransferConsume>=0||
+            landing.pc()!=firstTransferCapture.slot()||!closedHazards(hazards).equals(Set.of("A4")))
+            throw fail("first transfer landing lost capture or final A4 hazard");
+        firstTransferConsume=b.code.size();
+        var seq=firstTransferSource.getSeqnum();
+        b.code.add(new PcodeOp(seq.getTarget(),seq.getTime(),firstTransferSource.getOpcode(),
+            new Varnode[]{firstTransferCapture.value()},null));
+    }
+
+    private void verifyFirstTransferLedger(PcodeOp[] code)throws Exception {
+        int issues=0,branch=-1;
+        Set<String> history=Set.of();
+        for(int k=0;k<firstTransferAdvances.size();k++){
+            var advance=firstTransferAdvances.get(k);int delay=branch<0?0:k-branch;
+            boolean idle=delay==3||delay==4;
+            if(advance.delay()!=delay||advance.issue().isEmpty()!=idle||advance.idleDebt()!=(idle?5-delay:0)||
+                advance.nextIssue()!=firstTransfer.ownerEntry()+4L*issues||!advance.incomingE1().equals(history))
+                throw fail("first transfer delay/issue ledger mismatch");
+            var slot=idle?null:firstTransferSlots.get(issues++);
+            var dest=slot==null?null:slot.destination();
+            history=dest!=null&&dest.matches("[AB][0-9]+")?Set.of(dest):Set.of();
+            if(!advance.outgoingE1().equals(history))throw fail("first transfer hazard aging mismatch");
+            if(slot!=null&&dest==null){
+                if(branch>=0||firstTransferCapture.slot()!=advance.nextIssue())throw fail("first transfer capture issue mismatch");
+                branch=k;
+            }
+            int node=firstTransferNodes.get(k),mark=advance.marker(),commit=firstTransferCommits.get(k);
+            boolean last=k==firstTransferAdvances.size()-1;
+            int end=last?firstTransferConsume:firstTransferNodes.get(k+1);
+            if(node>mark||mark>=end||!firstUnique(code[mark].getOutput(),1)||
+                !firstOp(code[mark],PcodeOp.COPY,code[mark].getOutput(),c(0,1))||
+                (dest==null?commit!=-1:commit<=mark||commit>=end))throw fail("first transfer missing advance marker or E1 commit");
+            if(slot!=null&&dest==null&&(firstTransferCapture.index()<=mark||firstTransferCapture.index()>=end))
+                throw fail("first transfer E1 sample outside the branch advance");
+            for(int n=node;n<end;n++){
+                var op=code[n];var output=op.getOutput();
+                if(n==commit){
+                    if(!terminalSame(firstRegister(dest),output)||op.getOpcode()!=PcodeOp.COPY||
+                        !firstUnique(op.getInput(0),4))throw fail("first transfer wrong addressed commit");
+                }else if(output!=null&&!output.isUnique())throw fail("first transfer unexpected addressed write");
+                if(op.getOpcode()==PcodeOp.BRANCH){
+                    if(last||n!=end-1||!firstConstant(op.getInput(0),4,1))throw fail("first transfer skips an advance");
+                }else if(op.getOpcode()==PcodeOp.CBRANCH){
+                    var target=op.getInput(0);var condition=op.getInput(1);
+                    if(!target.isConstant()||target.getOffset()<=0||target.getOffset()>=end-n||
+                        !firstTransferFalseGuard(code,n,condition))throw fail("first transfer edge may skip a required effect");
+                }else if(Set.of(PcodeOp.BRANCHIND,PcodeOp.RETURN,PcodeOp.CALL,PcodeOp.CALLIND,PcodeOp.CALLOTHER,
+                    PcodeOp.LOAD,PcodeOp.STORE,PcodeOp.UNIMPLEMENTED).contains(op.getOpcode()))throw fail("first transfer unexpected frame effect");
+            }
+        }
+        if(branch<0||firstTransferAdvances.size()!=branch+6||issues!=firstTransferSlots.size()||
+            !history.equals(Set.of("A4")))throw fail("first transfer incomplete five-delay ledger");
+    }
+
+    private boolean firstTransferFalseGuard(PcodeOp[] code,int before,Varnode value){
+        if(firstConstant(value,1,0))return true;
+        var def=terminalDefinition(code,before,value);
+        if(def==null||value.getSize()!=1)return false;
+        if(firstOp(def,PcodeOp.INT_EQUAL,value,c(1,1),c(0,1)))return true;
+        if(def.getOpcode()!=PcodeOp.BOOL_NEGATE||def.getNumInputs()!=1)return false;
+        var input=def.getInput(0);
+        var source=terminalDefinition(code,Arrays.asList(code).indexOf(def),input);
+        return source!=null&&input.getSize()==1&&firstOp(source,PcodeOp.COPY,input,c(1,1));
+    }
+
+    private FirstTransferTrace finishFirstTransfer()throws Exception {
+        verifyFirstTransferOwner();
+        if(!Arrays.equals(firstTransferCover,firstTransferBytes())||!firstTransferContext.equals(firstTransferContextSnapshot())||
+            !stallLabels.isEmpty()||states.size()!=firstTransferAdvances.size()||instructions.size()!=firstTransferSlots.size())
+            throw fail("first transfer immutable closure mismatch");
+        if(firstTransferConsume<0||firstTransferCapture==null)throw fail("first transfer did not land");
+        var code=b.finish();var sample=firstTransferCapture;int transfer=firstTransferConsume;
+        if(transfer!=code.length-1||!firstOp(code[transfer],PcodeOp.BRANCHIND,null,sample.value())||
+            !code[transfer].getSeqnum().equals(firstTransferSource.getSeqnum())||
+            code[sample.index()].getOpcode()!=PcodeOp.COPY||!terminalSame(code[sample.index()].getOutput(),sample.value())||
+            terminalDefinition(code,transfer,sample.value())!=code[sample.index()])throw fail("first transfer lost emitted target def/use");
+        for(int n=0;n<transfer;n++){
+            if(n!=sample.index()&&terminalOverlaps(code[n].getOutput(),sample.value()))throw fail("first transfer capture was overwritten");
+            for(var in:code[n].getInputs())if(terminalOverlaps(in,sample.value()))throw fail("first transfer has an extra capture consumer");
+        }
+        if(firstTransferNodes.getFirst()!=2)throw fail("first transfer unexpected model prologue");
+        for(int n=0;n<2;n++){
+            String counter=n==0?"ILC":"RILC";
+            if(!firstOp(code[n],PcodeOp.COPY,firstRegister("C6000_PIPE_"+counter),firstRegister(counter)))
+                throw fail("first transfer unexpected model counter shadow");
+        }
+        verifyFirstTransferLedger(code);
+        // Only the three independently authored packet-smoke covers can return a frame.
+        // Mutable synthetic negative controls still reach the physical/semantic guards above.
+        String approved=switch((int)firstTransfer.ownerEntry()){
+            case 0x7400 -> "4141499e8a34f856f8963eb1886440875188bf477ebdde4be79b3416c9e76e13";
+            case 0x7500 -> "36dac7f19c1ad9a675fa5e5bb2ffc1bbc9efa9f84d49177b0b27ea3ee80643e3";
+            case 0x7600 -> "4fa6d0a726249eddbb1205c1a8950ff51ebb4a79987dbcaeb424357c2bb9e111";
+            default -> throw fail("first transfer unreviewed synthetic entry");
+        };
+        if(!approved.equals(firstTransfer.fetchBytesSha256()))throw fail("first transfer unreviewed synthetic cover");
+        return new FirstTransferTrace(List.of(code),List.copyOf(firstTransferAdvances),sample,transfer);
+    }
+
+"""
+        + anchor,
+    )
+    source = patch_once(
+        source,
+        b"        if(terminalPlan!=null)ins=terminalInstruction(at);",
+        b"""        if(firstTransfer!=null)ins=firstTransferInstruction(at);
+        else if(terminalPlan!=null)ins=terminalInstruction(at);""",
+    )
+    source = patch_once(
+        source,
+        b"        if(terminalPlan!=null)validateTerminalSlot(desc);",
+        b"""        if(firstTransfer!=null)validateFirstTransferSlot(desc);
+        if(terminalPlan!=null)validateTerminalSlot(desc);""",
+    )
+    anchor = b"        for(int n=0;n<raw.length;n++){\n            b.label(prefix+n);"
+    source = patch_once(
+        source,
+        anchor,
+        b"        int firstCopy=-1;\n" + anchor,
+    )
+    anchor = b"            if(terminalPlan!=null&&pc==terminalPlan.branchSlot()&&opcode==PcodeOp.BRANCHIND){"
+    source = patch_once(
+        source,
+        anchor,
+        b"""            if(firstTransfer!=null&&op==firstTransferSource){
+                var value=mapper.apply(op.getInput(0));
+                if(age!=null||firstCopy<0||!firstUnique(value,4)||firstTransferCapture!=null||
+                    !firstOp(b.code.get(firstCopy),PcodeOp.COPY,value,im(img,firstRegister("B4").getOffset(),4)))
+                    throw fail("first transfer did not retain original E1 B4 capture");
+                firstTransferCapture=new TerminalSample(firstCopy,pc,value);
+            }
+"""
+        + anchor,
+    )
+    anchor = b"            b.op(opcode,output,inputs);\n            captureWrite(i,n,img,writes,written);"
+    source = patch_once(
+        source,
+        anchor,
+        b"""            if(firstTransfer!=null&&i.name().equals("B")&&n==0)firstCopy=b.code.size();
+"""
+        + anchor,
+    )
+    anchor = b"            if(terminalPlan!=null){\n                fetched=terminalPackets.get(s.pc());"
+    source = patch_once(
+        source,
+        anchor,
+        b"""            if(firstTransfer!=null)fetched=firstTransferFetch(s);
+            else if(terminalPlan!=null){
+                fetched=terminalPackets.get(s.pc());""",
+    )
+    anchor = b"            long fetchNext=fetched.isEmpty()?s.pc():"
+    source = patch_once(
+        source,
+        anchor,
+        b"            long fetchNext=firstTransfer!=null?s.pc()+4*fetched.size():fetched.isEmpty()?s.pc():",
+    )
+    anchor = b"            if(stall!=null){\n                if(terminalPlan!=null)"
+    source = patch_once(
+        source,
+        anchor,
+        b"""            if(stall!=null){
+                if(firstTransfer!=null)throw fail("first transfer possible X-path/AMR stall");
+                if(terminalPlan!=null)""",
+    )
+    anchor = b"            cycleStarts.put(b.code.size(),s.pc());"
+    source = patch_once(
+        source, anchor, b"            int firstMarker=b.code.size();\n" + anchor
+    )
+    anchor = b"            for(var i:pack)if(i.outputs().stream().anyMatch(d->d.phase()==1))commit(i,issued.get(i.instruction().getAddress().getOffset()),1);"
+    source = patch_once(
+        source,
+        anchor,
+        b"""            int firstCommit=-1;
+            for(var i:pack)if(i.outputs().stream().anyMatch(d->d.phase()==1)){
+                commit(i,issued.get(i.instruction().getAddress().getOffset()),1);
+                if(firstTransfer!=null){
+                    if(firstCommit>=0)throw fail("first transfer has a second commit in one advance");
+                    firstCommit=b.code.size()-1;
+                }
+            }""",
+    )
+    anchor = b"            if(landing!=null&&landing.terminal()){"
+    source = patch_once(
+        source,
+        anchor,
+        b"""            if(firstTransfer!=null){
+                recordFirstTransferAdvance(s,pack,hazards,b.labels.get("node"+id),firstMarker,firstCommit);
+                if(landing!=null){landFirstTransfer(landing,nextPc,idle,nextFlights,nextBranches,issueBranch,loop,loopStart,hazards);continue;}
+            }
+"""
+        + anchor,
+    )
+    anchor = b"        if(terminalPlan!=null){\n            if(terminalTarget==null||issueBranch"
+    source = patch_once(
+        source,
+        anchor,
+        b"""        if(firstTransfer!=null){
+            if(firstTransferCapture==null||issueBranch.instruction().getAddress().getOffset()!=firstTransferCapture.slot()||
+                !branches.isEmpty()||!flights.isEmpty()||idle!=0||loop!=null)
+                throw fail("first transfer invalid E1 branch issue");
+            emitFactTransfer(source,returnFlow,pack,pc,idle,flights,
+                List.of(new Branch(firstTransferCapture.slot(),1,null,false,true)),hazards,loop,source.facts());
+            return;
+        }
+"""
+        + anchor,
+    )
+    return source
+
+
 def patch_packet_compiler(ghidra, extension):
     lib = extension / "lib"
     sources = lib / "C6000-src.zip"
@@ -731,7 +1214,7 @@ def patch_packet_compiler(ghidra, extension):
         + guard.replace(b"!nextFlights.isEmpty()", b"pendingFlight"),
     )
 
-    patched = patch_terminal_bnop(patch_mpy32u(patched))
+    patched = patch_first_transfer(patch_terminal_bnop(patch_mpy32u(patched)))
 
     javac = Path(os.environ["JAVA_HOME"]) / "bin/javac"
     classpath = [module]
@@ -781,6 +1264,10 @@ def patch_packet_compiler(ghidra, extension):
                 "TerminalSample",
                 "TerminalBranchProof",
                 "TerminalBnopTrace",
+                "FirstTransferPlan",
+                "FirstTransferAdvance",
+                "FirstTransferTrace",
+                "FirstTransferSlot",
             )
         }
         if (

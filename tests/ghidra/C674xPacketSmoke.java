@@ -25,8 +25,10 @@ import ghidra.pcode.exec.PcodeUseropLibrary;
 import ghidra.program.model.address.Address;
 import ghidra.program.model.address.AddressSet;
 import ghidra.program.model.address.AddressSpace;
+import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.Function;
 import ghidra.program.model.pcode.PcodeOp;
+import ghidra.program.model.pcode.Varnode;
 import ghidra.program.model.symbol.SourceType;
 
 public class C674xPacketSmoke extends GhidraScript {
@@ -81,6 +83,7 @@ public class C674xPacketSmoke extends GhidraScript {
         checkFreshSubspDirectReturn();
         checkMpy32u();
         checkTerminalBnop();
+        checkFirstTransfer();
         Files.writeString(Path.of(getScriptArgs()[0]), "PASS\n");
     }
 
@@ -766,6 +769,389 @@ public class C674xPacketSmoke extends GhidraScript {
 
     private TerminalEvent terminalWrite(int advance, String reg, int value) {
         return new TerminalEvent(advance, "write", currentProgram.getRegister(reg).getAddress(), 4, value);
+    }
+
+    private record StartupWrite(String register, int value) {}
+
+    private record StartupCase(int entry, int branch, int link, int displacement, int target,
+            List<StartupWrite> writes) {
+        int end() { return branch + 16; }
+        int linkSlot() { return branch + 8; }
+    }
+
+    private static final StartupCase STARTUP_LONG = new StartupCase(0x7400, 40, 0x7438, 6, 0x13572c40,
+        Arrays.asList(new StartupWrite("B15", 0x6247), new StartupWrite("B15", 0x34566247),
+            new StartupWrite("B15", 0x34566240), new StartupWrite("B14", 0x2190),
+            new StartupWrite("B14", 0x23452190), new StartupWrite("B4", 0), new StartupWrite("FADCR", 0),
+            new StartupWrite("FMCR", 0), new StartupWrite("B4", 0x2c40), new StartupWrite("B4", 0x13572c40),
+            null, new StartupWrite("A4", 0xffffa180), new StartupWrite("B3", 0x7438), null, null,
+            new StartupWrite("A4", 0x4567a180)));
+
+    private static StartupCase startupClobber(int entry, int target, int link) {
+        return new StartupCase(entry, 28, link, -10, target,
+            Arrays.asList(new StartupWrite("B15", 0x1420), new StartupWrite("B4", 0), new StartupWrite("FADCR", 0),
+                new StartupWrite("FMCR", 0), new StartupWrite("B4", 0x18c0), new StartupWrite("B4", target),
+                new StartupWrite("A4", 0xffffac20), null, new StartupWrite("B4", 0x5720), new StartupWrite("B3", link),
+                null, null, new StartupWrite("A4", 0x5931ac20)));
+    }
+
+    private static final int STARTUP_B4 = (4 << 18) | 0x362; // B.S2 B4, local
+    private static final int STARTUP_CLEAR = (4 << 23) | 0xa35a; // MVK.L2 0,B4
+
+    private static int startupMvc(int selector) {
+        return (selector << 23) | (4 << 18) | 0x3a2; // MVC.S2 B4,ctl
+    }
+
+    private static int startupAddkpc(int displacement, int count) {
+        return (3 << 23) | ((displacement & 127) << 16) | (count << 13) | 0x162;
+    }
+
+    private static int[] startupCover(int... issues) {
+        var cover = new int[17]; // predecessor, two ordinary fetch packets, zero padding past cut
+        System.arraycopy(issues, 0, cover, 1, issues.length);
+        return cover;
+    }
+
+    private C6000PipelineCompiler.FirstTransferPlan startupPlan(StartupCase fixture, int[] cover) throws Exception {
+        var bytes = java.nio.ByteBuffer.allocate(68).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        for (int word : cover) bytes.putInt(word);
+        var digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes.array()));
+        return new C6000PipelineCompiler.FirstTransferPlan(fixture.entry(), fixture.entry() + fixture.end(), digest,
+            new C6000PipelineCompiler.TraceEntry(true, Set.of()),
+            "synthetic direct entry; linear AMR, valid FP controls, drained and no loop or interrupt intervention");
+    }
+
+    private void putStartupCover(StartupCase fixture, int[] cover) throws Exception {
+        var at = toAddr(fixture.entry() - 4);
+        for (int i = 0; i < cover.length; i++) currentProgram.getMemory().setInt(at.add(4 * i), cover[i]);
+    }
+
+    private Function makeStartupOwner(StartupCase fixture, int[] cover) throws Exception {
+        var at = toAddr(fixture.entry());
+        var block = currentProgram.getMemory().createInitializedBlock("startup_" + at, at.subtract(4), 68,
+            (byte)0, monitor, false);
+        block.setExecute(true);
+        putStartupCover(fixture, cover);
+        return currentProgram.getFunctionManager().createFunction("first_transfer_" + at, at,
+            new AddressSet(at, at.add(fixture.end() - 1)), SourceType.USER_DEFINED);
+    }
+
+    private void refuseStartup(Function owner, C6000PipelineCompiler.FirstTransferPlan plan, String reason) throws Exception {
+        try {
+            C6000PipelineCompiler.compileFirstTransferTrace(currentProgram, owner, plan, monitor);
+        } catch (IllegalArgumentException refused) {
+            startupCheck(refused.getMessage().contains(reason), "wrong refusal, expected " + reason + ": " + refused);
+            return;
+        }
+        throw new IllegalStateException("first transfer accepted negative: " + reason);
+    }
+
+    private void refuseStartupWord(StartupCase fixture, Function owner, int[] cover, int offset, int word,
+            String reason) throws Exception {
+        var change = cover.clone();
+        change[1 + offset / 4] = word;
+        putStartupCover(fixture, change);
+        try {
+            refuseStartup(owner, startupPlan(fixture, change), reason);
+        } finally {
+            putStartupCover(fixture, cover);
+        }
+    }
+
+    private void checkFirstTransfer() throws Exception {
+        var longer = STARTUP_LONG;
+        int[] longCover = startupCover(mvkS2(0x6247, 15), mvkS2(0x3456, 15) | 0x40,
+            (15 << 23) | (15 << 18) | (24 << 13) | 0x9f2, // AND.D2 -8,B15,B15
+            mvkS2(0x2190, 14), mvkS2(0x2345, 14) | 0x40, STARTUP_CLEAR, startupMvc(18), startupMvc(20),
+            mvkS2(0x2c40, 4), mvkS2(0x1357, 4) | 0x40, STARTUP_B4, mvkS1(0xa180, 4),
+            startupAddkpc(6, 2), mvkS1(0x4567, 4) | 0x40);
+        var longOwner = makeStartupOwner(longer, longCover);
+        var longPlan = startupPlan(longer, longCover);
+        var longTrace = C6000PipelineCompiler.compileFirstTransferTrace(currentProgram, longOwner, longPlan, monitor);
+        executeFirstTransfer(longer, longTrace, false);
+
+        for (var fixture : List.of(startupClobber(0x7500, 0x876518c0, 0x74f8), startupClobber(0x7600, 0x263418c0, 0x75f8))) {
+            int high = fixture.entry() == 0x7500 ? 0x8765 : 0x2634;
+            int[] cover = startupCover(mvkS2(0x1420, 15), STARTUP_CLEAR, startupMvc(18), startupMvc(20),
+                mvkS2(0x18c0, 4), mvkS2(high, 4) | 0x40, mvkS1(0xac20, 4), STARTUP_B4,
+                mvkS2(0x5720, 4), startupAddkpc(-10, 2), mvkS1(0x5931, 4) | 0x40);
+            var owner = makeStartupOwner(fixture, cover);
+            var trace = C6000PipelineCompiler.compileFirstTransferTrace(currentProgram, owner, startupPlan(fixture, cover), monitor);
+            executeFirstTransfer(fixture, trace, false);
+            executeFirstTransfer(fixture, trace, true);
+            if (fixture.entry() == 0x7500) checkStartupObserverRefusals(fixture, trace);
+        }
+
+        var wrongDigest = longCover.clone();
+        wrongDigest[16] = 2;
+        refuseStartup(longOwner, startupPlan(longer, wrongDigest), "cover digest mismatch");
+        refuseStartupWord(longer, longOwner, longCover, -4, PARALLEL, "predecessor is not closed");
+        refuseStartupWord(longer, longOwner, longCover, 60, 0xe0000000, "compact fetch header");
+        refuseStartupWord(longer, longOwner, longCover, 32, longCover[9] | PARALLEL, "singleton p=0");
+        refuseStartupWord(longer, longOwner, longCover, 40, STARTUP_B4 ^ (1 << 18), "local B4 COPY/BRANCHIND");
+        refuseStartupWord(longer, longOwner, longCover, 40, STARTUP_B4 | B0, "unpredicated slot");
+        refuseStartupWord(longer, longOwner, longCover, 44, STARTUP_B4, "second control edge");
+        refuseStartupWord(longer, longOwner, longCover, 28, startupMvc(19), "wrong addressed E1 destination");
+        refuseStartupWord(longer, longOwner, longCover, 48, startupAddkpc(6, 1), "ended before five delay advances");
+        refuseStartupWord(longer, longOwner, longCover, 48, startupAddkpc(6, 3), "fifth delay did not issue final A4");
+        refuseStartupWord(longer, longOwner, longCover, 52, INTSP, "unexpected slot effect");
+        refuseStartupWord(longer, longOwner, longCover, 0, mvkS2(0x7357, 15), "unreviewed synthetic cover");
+
+        var at = toAddr(longer.entry());
+        var body = new AddressSet(longOwner.getBody());
+        longOwner.setBody(new AddressSet(at, at.add(longer.end())));
+        refuseStartup(longOwner, longPlan, "owner body is not exactly the issued bytes");
+        longOwner.setBody(body);
+        var listing = currentProgram.getListing();
+        var interior = at.add(33);
+        listing.createData(interior, ghidra.program.model.data.ByteDataType.dataType);
+        refuseStartup(longOwner, longPlan, "requires an unlisted cover");
+        listing.clearCodeUnits(interior, interior, false);
+
+        // Prime ordinary context and list only the normal source, not a target or the cut.
+        c6000.C6000PacketContext.prime(currentProgram, new AddressSet(at.subtract(4), at.add(63)), monitor);
+        var disassemble = new ghidra.app.cmd.disassemble.DisassembleCommand(at, body, true);
+        startupCheck(disassemble.applyTo(currentProgram, monitor), "ordinary source disassembly");
+        var listedBranch = listing.getInstructionAt(at.add(longer.branch()));
+        startupCheck(listedBranch != null && currentProgram.getRegister("B4").equals(listedBranch.getRegister(0)),
+            "ordinary listed branch operand");
+        refuseStartup(longOwner, longPlan, "requires an unlisted cover");
+        try {
+            new C6000PipelineCompiler(currentProgram, longOwner, Set.of()).compile(monitor);
+        } catch (IllegalArgumentException refused) {
+            startupCheck(refused.getMessage().contains("unresolved register branch"), "wrong ordinary refusal: " + refused);
+            return;
+        }
+        throw new IllegalStateException("ordinary compiler accepted unresolved B4 transfer");
+    }
+
+    private static void startupCheck(boolean condition, String detail) {
+        if (!condition) throw new IllegalStateException("first transfer: " + detail);
+    }
+
+    private static boolean sameStartupValue(Varnode a, Varnode b) {
+        return a != null && b != null && a.getAddress().equals(b.getAddress()) && a.getSize() == b.getSize();
+    }
+
+    private static boolean startupConstant(Varnode node, long value) {
+        return node.isConstant() && node.getSize() == 4 && node.getOffset() == (value & 0xffffffffL);
+    }
+
+    private static PcodeOp reachedStartupDefinition(List<PcodeOp> code, List<Integer> stepped,
+            Varnode value, int marker) {
+        if (!value.isUnique() || value.getSize() != 4) return null;
+        for (int k = stepped.size() - 1; k >= 0; k--) {
+            int index = stepped.get(k);
+            if (index <= marker) break;
+            var op = code.get(index);
+            var out = op.getOutput();
+            if (out != null && out.isUnique() && out.getOffset() < value.getOffset() + 4
+                && value.getOffset() < out.getOffset() + out.getSize()) return sameStartupValue(out, value) ? op : null;
+        }
+        return null;
+    }
+
+    private static void checkReachedStartupLink(StartupCase fixture, List<PcodeOp> code, List<Integer> stepped,
+            PcodeOp commit, int marker, PcodeExecutorStatePiece<?, byte[]> state) {
+        var add = reachedStartupDefinition(code, stepped, commit.getInput(0), marker);
+        startupCheck(add != null && add.getOpcode() == PcodeOp.INT_ADD && add.getNumInputs() == 2, "typed link add did not reach B3");
+        var basis = reachedStartupDefinition(code, stepped, add.getInput(0), marker);
+        var scaled = reachedStartupDefinition(code, stepped, add.getInput(1), marker);
+        int slot = fixture.entry() + fixture.linkSlot();
+        startupCheck(basis != null && scaled != null && basis != scaled && basis.getOpcode() == PcodeOp.INT_AND
+            && scaled.getOpcode() == PcodeOp.INT_LEFT && startupConstant(basis.getInput(0), slot)
+            && startupConstant(basis.getInput(1), 0xffffffe0L) && startupConstant(scaled.getInput(0), fixture.displacement())
+            && startupConstant(scaled.getInput(1), 2) && state.inspectInt(basis.getOutput().getAddress()) == (slot & ~31)
+            && state.inspectInt(scaled.getOutput().getAddress()) == 4 * fixture.displacement(), "typed link basis or signed displacement");
+    }
+
+    private void executeFirstTransfer(StartupCase fixture, C6000PipelineCompiler.FirstTransferTrace trace,
+            boolean zeroControls) {
+        var code = trace.code();
+        var language = currentProgram.getLanguage();
+        var ram = language.getDefaultSpace();
+        var pcAddress = language.getProgramCounter().getAddress();
+        var b4 = currentProgram.getRegister("B4").getAddress();
+        var b3 = currentProgram.getRegister("B3").getAddress();
+        int branchAdvance = fixture.branch() / 4 + 1;
+        var expected = new ArrayList<TerminalEvent>();
+        var reached = new ArrayList<C6000PipelineCompiler.FirstTransferAdvance>();
+        var stepped = new ArrayList<Integer>();
+        var events = new ArrayList<TerminalEvent>();
+        var proof = trace.capture();
+        var transfer = code.get(trace.transferIndex());
+        var arithmetic = BytesPcodeArithmetic.LITTLE_ENDIAN;
+        var callbacks = new PcodeStateCallbacks() {
+            boolean running;
+
+            @Override
+            public <A,T> AddressSetView readUninitialized(PcodeExecutorStatePiece<A,T> piece,
+                    AddressSetView uninitialized, Reason reason) {
+                throw new IllegalStateException("first transfer uninitialized executor read: " + uninitialized);
+            }
+
+            @Override
+            public <A,T> void dataWritten(PcodeExecutorStatePiece<A,T> piece, Address where, int size, T value) {
+                if (!running || where.isUniqueAddress()) return;
+                startupCheck(where.isRegisterAddress(), "unexpected non-register state write");
+                events.add(new TerminalEvent(reached.size(), "write", where, size,
+                    (int)arithmetic.toLong((byte[])value, Purpose.INSPECT)));
+            }
+        };
+        var state = new BytesPcodeExecutorState(language, callbacks);
+        var protectedRegisters = Map.of("PCE1", 0x56000140, "ILC", 5, "RILC", 7, "AMR", 0, "B2", 0xfedcbabc);
+        var initial = Map.of("B3", 0x34000080, "B4", 0x45000240, "A4", 0x648abdab, "B14", 0x82990840,
+            "B15", 0xb456b014, "FADCR", zeroControls ? 0 : 0x02000400, "FMCR", zeroControls ? 0 : 0x04000600);
+        protectedRegisters.forEach((r, value) -> state.setInt(currentProgram.getRegister(r).getAddress(), value));
+        initial.forEach((r, value) -> state.setInt(currentProgram.getRegister(r).getAddress(), value));
+        state.setInt(pcAddress, 0x78234540);
+        var target = ram.getAddress(Integer.toUnsignedLong(fixture.target()));
+        var cpu = new PcodeExecutor<byte[]>(state, Reason.EXECUTE_READ) {
+            @Override
+            protected void beforeLoad(PcodeOp op, AddressSpace space, byte[] offset, int size) {
+                throw new IllegalStateException("first transfer attempted a load");
+            }
+
+            @Override
+            protected void beforeStore(PcodeOp op, AddressSpace space, byte[] offset, int size, byte[] value) {
+                throw new IllegalStateException("first transfer attempted a store");
+            }
+
+            @Override
+            protected void branchToOffset(PcodeOp op, byte[] offset, PcodeFrame frame) {
+                int consumed = (int)arithmetic.toLong(offset, Purpose.BRANCH);
+                startupCheck(reached.size() == fixture.writes().size() && events.equals(expected),
+                    "transfer before final A4 commit or missing addressed writes");
+                startupCheck(consumed == fixture.target(), "wrong consumed issue-time B4");
+                startupCheck(op == transfer && frame.index() == trace.transferIndex() + 1 && op.getOpcode() == PcodeOp.BRANCHIND
+                    && op.getOutput() == null && op.getNumInputs() == 1 && sameStartupValue(op.getInput(0), proof.value())
+                    && op.getSeqnum().getTarget().equals(toAddr(fixture.entry() + fixture.branch()))
+                    && op.getSeqnum().getTime() == 1, "terminal transfer is not the original sole capture consumer");
+                events.add(new TerminalEvent(reached.size(), "consumed", target, 4, consumed));
+                super.branchToOffset(op, offset, frame);
+            }
+
+            @Override
+            protected void branchToAddress(PcodeOp op, Address where) {
+                startupCheck(op == transfer && where.equals(target), "wrong default-space branch callback");
+                events.add(new TerminalEvent(reached.size(), "redirect", where, 4, state.inspectInt(pcAddress)));
+            }
+        };
+        expected.add(terminalWrite(0, "C6000_PIPE_ILC", 5));
+        expected.add(terminalWrite(0, "C6000_PIPE_RILC", 7));
+        for (int k = 0; k < fixture.writes().size(); k++) {
+            var write = fixture.writes().get(k);
+            if (write != null) expected.add(terminalWrite(k + 1, write.register(), write.value()));
+        }
+        var library = PcodeUseropLibrary.<byte[]>nil();
+        var frame = cpu.begin(code, library.getSymbols(cpu.getLanguage()));
+        callbacks.running = true;
+        int slots = 0, captures = 0, links = 0;
+        Set<String> previousE1 = Set.of();
+        for (int step = 0; !frame.isFinished() && step < code.size(); step++) {
+            int index = frame.index();
+            var op = code.get(index);
+            var marker = trace.advances().stream().filter(a -> a.marker() == index).findFirst().orElse(null);
+            if (marker != null) {
+                int advance = reached.size() + 1;
+                int delay = Math.max(0, advance - branchAdvance);
+                boolean idle = delay == 3 || delay == 4;
+                long slot = fixture.entry() + 4L * slots;
+                startupCheck(advance <= fixture.writes().size() && marker.nextIssue() == slot
+                    && marker.delay() == delay && marker.idleDebt() == (idle ? 5-delay : 0)
+                    && marker.incomingE1().equals(previousE1), "wrong reached advance ordering/history");
+                startupCheck(idle ? marker.issue().isEmpty() : marker.issue().orElseThrow().equals(
+                    new C6000PipelineCompiler.TerminalSlot(slot, 4)), "wrong reached original issue or idle");
+                startupCheck(op.getOpcode() == PcodeOp.COPY && op.getOutput() != null && op.getOutput().isUnique()
+                    && op.getOutput().getSize() == 1 && op.getInput(0).isConstant() && op.getInput(0).getOffset() == 0,
+                    idle ? "not an executed idle marker" : "not an executed issue marker");
+                var write = fixture.writes().get(advance-1);
+                previousE1 = write != null && write.register().matches("[AB][0-9]+") ? Set.of(write.register()) : Set.of();
+                startupCheck(marker.outgoingE1().equals(previousE1), "wrong outgoing E1 history");
+                // Actual architecture writes from all earlier advances, including same-value MVCs.
+                startupCheck(events.equals(expected.stream().filter(e -> e.advance() < advance).toList()),
+                    "wrong previous advance addressed writes");
+                if (!idle) slots++;
+            }
+            boolean writesB3 = op.getOutput() != null && op.getOutput().getAddress().equals(b3);
+            if (writesB3) {
+                startupCheck(reached.size() == branchAdvance + 2 && op.getOpcode() == PcodeOp.COPY,
+                    "wrong B3 commit phase");
+                checkReachedStartupLink(fixture, code, stepped, op, reached.getLast().marker(), state);
+            }
+            cpu.step(frame, library);
+            stepped.add(index);
+            if (writesB3) {
+                startupCheck(state.inspectInt(b3) == fixture.link(), "actual link commit value");
+                links++;
+            }
+            if (marker != null) {
+                startupCheck(state.inspectByte(op.getOutput().getAddress()) == 0, "advance marker did not execute");
+                reached.add(marker);
+            }
+            if (index == proof.index()) {
+                var image = reachedStartupDefinition(code, stepped.subList(0, stepped.size()-1), op.getInput(0), reached.getLast().marker());
+                startupCheck(reached.size() == branchAdvance && proof.slot() == fixture.entry() + fixture.branch()
+                    && op.getOpcode() == PcodeOp.COPY && sameStartupValue(op.getOutput(), proof.value())
+                    && image != null && image.getOpcode() == PcodeOp.COPY && image.getInput(0).getAddress().equals(b4)
+                    && image.getInput(0).getSize() == 4 && state.inspectInt(b4) == fixture.target()
+                    && state.inspectInt(proof.value().getAddress()) == fixture.target(), "actual E1 B4 image capture");
+                captures++;
+            }
+        }
+        int last = fixture.writes().size();
+        expected.addAll(List.of(new TerminalEvent(last, "consumed", target, 4, fixture.target()),
+            new TerminalEvent(last, "write", pcAddress, 4, fixture.target()), new TerminalEvent(last, "redirect", target, 4, fixture.target())));
+        startupCheck(slots == fixture.end() / 4 && reached.size() == last && captures == 1 && links == 1
+            && previousE1.equals(Set.of("A4")) && events.equals(expected), "actual advance/write/callback ledger mismatch: " + events);
+        startupCheck(frame.isBranch() && frame.getBranched() == trace.transferIndex() && state.inspectInt(pcAddress) == fixture.target(),
+            "not a real final branch with model PC update");
+        protectedRegisters.forEach((r, value) -> startupCheck(state.inspectInt(currentProgram.getRegister(r).getAddress()) == value,
+            "unexpected change to " + r));
+        startupCheck(state.inspectInt(b4) == (fixture.branch() == 28 ? 0x5720 : fixture.target()), "wrong final live B4");
+    }
+
+    private void checkStartupObserverRefusals(StartupCase fixture, C6000PipelineCompiler.FirstTransferTrace trace) {
+        var code = trace.code();
+        var b3 = currentProgram.getRegister("B3").getAddress();
+        var b4 = currentProgram.getRegister("B4").getAddress();
+        var fadcr = currentProgram.getRegister("FADCR").getAddress();
+        var constant = currentProgram.getAddressFactory().getConstantSpace();
+        int linkCommit = java.util.stream.IntStream.range(0, code.size()).filter(n -> code.get(n).getOutput() != null
+            && code.get(n).getOutput().getAddress().equals(b3)).findFirst().orElseThrow();
+        int controlCommit = java.util.stream.IntStream.range(0, code.size()).filter(n -> code.get(n).getOutput() != null
+            && code.get(n).getOutput().getAddress().equals(fadcr)).findFirst().orElseThrow();
+        int idle = trace.advances().get(fixture.branch() / 4 + 3).marker();
+        var link = code.get(linkCommit);
+        var control = code.get(controlCommit);
+        var transfer = code.get(trace.transferIndex());
+        var marker = code.get(idle);
+        refuseStartupFrame(fixture, trace, linkCommit, new PcodeOp(link.getSeqnum(), link.getOpcode(),
+            new Varnode[]{new Varnode(constant.getAddress(fixture.link()), 4)},
+            link.getOutput()), "typed link add did not reach B3");
+        refuseStartupFrame(fixture, trace, trace.transferIndex(), new PcodeOp(transfer.getSeqnum(), PcodeOp.BRANCHIND,
+            new Varnode[]{new Varnode(b4, 4)}, null), "wrong consumed issue-time B4");
+        refuseStartupFrame(fixture, trace, controlCommit, new PcodeOp(control.getSeqnum(), PcodeOp.COPY,
+            control.getInputs(), control.getInput(0)), "wrong previous advance addressed writes");
+        refuseStartupFrame(fixture, trace, idle, new PcodeOp(marker.getSeqnum(), PcodeOp.BRANCH,
+            new Varnode[]{new Varnode(constant.getAddress(1), 4)}, null),
+            "not an executed idle marker");
+        refuseStartupFrame(fixture, trace, idle + 1, transfer, "transfer before final A4 commit");
+    }
+
+    private void refuseStartupFrame(StartupCase fixture, C6000PipelineCompiler.FirstTransferTrace original,
+            int index, PcodeOp replacement, String diagnostic) {
+        var altered = new ArrayList<>(original.code());
+        altered.set(index, replacement);
+        try {
+            executeFirstTransfer(fixture, new C6000PipelineCompiler.FirstTransferTrace(List.copyOf(altered),
+                original.advances(), original.capture(), original.transferIndex()), true);
+        } catch (RuntimeException refused) {
+            for (Throwable failure = refused; failure != null; failure = failure.getCause())
+                if (failure.getMessage() != null && failure.getMessage().contains(diagnostic)) return;
+            throw new IllegalStateException("wrong first transfer observer refusal for " + diagnostic, refused);
+        }
+        throw new IllegalStateException("first transfer observer accepted: " + diagnostic);
     }
 
     private void checkFpReturnPath(C6000PipelineCompiler.Result schedule, int start, boolean taken,
