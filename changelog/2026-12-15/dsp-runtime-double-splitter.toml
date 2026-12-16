@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Fixed"
+summary = "Correct the stock DSP double splitter’s old exponent-split attribution and check 50 direct calls for exact fractional results and guarded integral-part stores."

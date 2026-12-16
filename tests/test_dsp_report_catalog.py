@@ -350,7 +350,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     (11, 976743, 677),
                     (6, 866926, 448),
                     (1, 1009410, 87),
-                    (3, 806992, 235),
+                    (4, 812642, 294),
                 ],
                 TX_DVS_BATCH,
             ),
@@ -360,7 +360,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     (11, 923634, 636),
                     (7, 1003491, 538),
                     (1, 1009410, 87),
-                    (3, 806992, 235),
+                    (4, 812642, 294),
                 ],
                 [b"tx-fm-subtone", *TX_DVS_BATCH],
             ),
@@ -387,7 +387,10 @@ class StockDspReportCatalogTests(unittest.TestCase):
                     [
                         erase_batch_names,
                         [b"voice"],
-                        [*TX_AUDIO_BATCH, expected[-1].source.encode()],
+                        [
+                            *TX_AUDIO_BATCH,
+                            *(report.source.encode() for report in expected[-2:]),
+                        ],
                     ],
                 )
 
@@ -425,7 +428,7 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         (2, 727404, 145),
                         (2, 1034092, 146),
                         (5, 700762, 333),
-                        (3, 806992, 235),
+                        (4, 812642, 294),
                     ],
                 )
                 self.assertEqual(
@@ -435,7 +438,10 @@ class StockDspReportCatalogTests(unittest.TestCase):
                         [b"filters", b"runs"],
                         [b"voice", b"meters"],
                         INT5_IO_BATCH,
-                        [*TX_AUDIO_BATCH, expected[-1].source.encode()],
+                        [
+                            *TX_AUDIO_BATCH,
+                            *(report.source.encode() for report in expected[-2:]),
+                        ],
                     ],
                 )
 
@@ -2350,7 +2356,10 @@ class DspReportCatalogTests(unittest.TestCase):
                     reads.append(path.name)
                 return path_open(path, mode, *args, **kwargs)
 
-            final_batch = [*TX_AUDIO_BATCH, rows[-1].expected.source.encode()]
+            final_batch = [
+                *TX_AUDIO_BATCH,
+                *(row.expected.source.encode() for row in rows[-2:]),
+            ]
             for shadow, second_batch in (
                 (False, TX_DVS_BATCH),
                 (True, [b"tx-fm-subtone", *TX_DVS_BATCH]),

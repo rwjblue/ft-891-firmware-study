@@ -1834,6 +1834,33 @@ records in the 2,800-byte report for exact operands, results and return state,
 no data-access events and unchanged guards. This does not establish behavior
 for zeros, subnormals, infinities, NaNs, overflow, underflow, or on-radio timing.
 
+### Executing the double-precision splitter
+
+On DSP `02-05` [stock](../data/stock-2022-12.toml), `0x11816cc0` is a
+`modf`-like splitter on the tested finite normal binary64 inputs, not a
+`frexp`-style mantissa/exponent splitter. `dsp_split_double` is a descriptive
+map name, not a recovered library symbol. The direct `tx` probe passes the
+input in A5:A4 (A4 low) and an aligned eight-byte cell in B4. The routine
+stores the integral part (truncated toward zero) in the cell and returns the
+fractional part in A5:A4.
+
+The [TypeScript checker](../tools/dsp/rts-modf-d.ts) checks all 50 calls in the
+5,650-byte report (`cpu`): 25 ordered cases in each of two scratch frames,
+including both signs and cases around one and 2^52. It checks the result
+words after the return delay, exactly one eight-byte store with the expected
+payload and no other recorded accesses, the cell readback, the sentinel return,
+and stack and `errno` guards. With the probe's zeroed floating-point controls,
+the tested negative inputs below unit magnitude stored positive integral
+zero, and the sampled exact-cancellation and large negative integral cases
+returned positive fractional zero. This does not establish a general zero-sign
+rule, behavior for zero, subnormal or nonfinite inputs, or other FP modes or
+flags.
+
+In the static call path from the mapped log helper, the wrapper at
+`0x118173a0` reloads the integral part and discards the fraction. The probe
+calls the split routine directly; it does not execute that wrapper or verify
+general C6000 ABI, pipeline or on-radio behavior.
+
 ### Executing RTS tangent
 
 **`0x118141e0` is a shared return tail on the tested paths, not a delay
@@ -4746,7 +4773,7 @@ is a separate use of the same table.
 ## Peripheral driver layer and math/RTS library (`drivers.tsv`, `math-rts.tsv`)
 
 - **TI C674x StarterWare drivers (`data/map/DSP-02-05/drivers.tsv`, 58 functions):** All low-level peripheral register wrappers are mapped: **EDMA3CC** (`edma3_init`, `edma3_request_channel`, `edma3_set_param`, `edma3_clear_channel_events`, `edma3_enable_channel_event`, `dsp_edma3_audio_setup`), **McASP0 + AFIFO** (33 `mcasp_*` wrappers covering TX/RX reset, format, TDM slots, frame sync, clock/polarity/check, serializers, AFIFO, and pin direction), **ePWM1** (12 `epwm_*` wrappers covering timebase, compare A/B shadow load, action qualifier, dead-band, trip-zone, and chopper), **Timer64P2** (`timer_configure`, `timer_period_set`, `timer_enable`, `timer_int_enable`, `timer_int_status_clear`), and `dsp_pllc0_delay` (`0x11814200`).
-- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `c6xabi_frexp_d`, `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
+- **Math, FFT, and TI C6000 RTS library (`data/map/DSP-02-05/math-rts.tsv`, 41 functions):** Maps the shared radix-2 FFT (`dsp_fft_radix2` `0x11816200`, `dsp_fft_bitrev` `0x11816ac0`, `dsp_fft_buf_clear` `0x11817040`), NCO/DC-blocker/FIR helpers (`dsp_nco_cos_step`, `dsp_nco_sin_step`, `dsp_math_cosf`, `dsp_math_sinf`, `dsp_apf_sine`, `dsp_dc_blocker_step`, `dsp_fir_step_mod`, `dsp_fast_sqrtf`), and TI C6000 RTS float/double/integer helpers (`c6xabi_cosf`, `c6xabi_tanf`, `c6xabi_atan2f`, `c6xabi_atanf_poly`, `c6xabi_sqrtf`, `c6xabi_expf`, `c6xabi_pow10f`, `c6xabi_log10f`, `c6xabi_log10_d`, `c6xabi_math_log_d`, `c6xabi_divf_soft`, `c6xabi_divd`, `c6xabi_divu`, `c6xabi_remi`, `c6xabi_frexpf`, `c6xabi_ldexpf`, `dsp_split_double` (the [modf-like splitter](#executing-the-double-precision-splitter)), `c6xabi_ldexp_d`, `c6xabi_roundf`, `c6xabi_truncf`, `dsp_memcpy`, `c6xabi_abort`, `c6xabi_halt`), reaching **100% (277/277) function-name coverage across DSP `02-05`**.
 
 ### Executing the memory helpers
 

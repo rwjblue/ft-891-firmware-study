@@ -415,6 +415,7 @@ public class C674xProbe extends GhidraScript {
             executeCompression(gain, restore, compression);
             Files.write(Path.of(args[38]), compression.toByteArray());
             writeRtsLdexpD(Path.of(args[38]));
+            writeRtsModfD(Path.of(args[38]));
         }
     }
 
@@ -6341,6 +6342,84 @@ public class C674xProbe extends GhidraScript {
             rejected.events.writeTo(result);
         }
         return result.toByteArray();
+    }
+
+    private static final int MODF_D = 0x11816cc0;
+
+    private void writeRtsModfD(Path output) throws Exception {
+        // Include the final return delay packet but not the neighboring fast-root entry.
+        var run = compileRoutine(MODF_D, 0x11816d48, false);
+        long[] inputs = {
+            0x3ff0_0000_0000_0000L, 0xbff0_0000_0000_0000L, 0x3fe0_0000_0000_0000L, 0xbfe0_0000_0000_0000L,
+            0x3fef_ffff_ffff_ffffL, 0x3ff0_0000_0000_0001L, 0x3ff1_2345_6789_abcdL, 0xbfcf_edcb_a987_6543L,
+            0x0010_0000_0000_0000L, 0x8010_0000_0000_0001L, 0x7fef_ffff_ffff_ffffL, 0xffef_ffff_ffff_ffffL,
+            0x3ffc_0000_0000_0000L, 0xbffc_0000_0000_0000L, 0x3fc0_0000_0000_0000L,
+            0x432f_ffff_ffff_ffffL, 0x4330_0000_0000_0000L, 0x4330_0000_0000_0001L,
+            0xc32f_ffff_ffff_ffffL, 0xc330_0000_0000_0000L, 0xc330_0000_0000_0001L,
+            0x412a_bcdf_8000_0000L, 0xc13a_bcdf_4000_0000L, 0x414a_bcdf_a000_0000L, 0xc1ba_bcde_96ab_cd01L,
+        };
+        var result = new ByteArrayOutputStream();
+        for (int seed : new int[]{0, 0x5a5a5a5a}) {
+            int sp = seed == 0 ? SP : SP - 256;
+            int cell = sp - (seed == 0 ? 24 : 16);
+            for (int i = 0; i < inputs.length; i++) {
+                rtsModfDTrial(run, seed, sp, cell, i, inputs[i], result);
+            }
+        }
+        Files.write(output.resolveSibling("rts-modf-d"), result.toByteArray(),
+            java.nio.file.StandardOpenOption.CREATE_NEW);
+    }
+
+    private void rtsModfDTrial(C6000PipelineCompiler.Result run, int seed, int sp, int cell, int index,
+            long input, ByteArrayOutputStream result) throws Exception {
+        var writes = new AddressSet();
+        var state = initialState(seed, writes);
+        initAudioFloat(state);
+        var a4 = currentProgram.getRegister("A4").getAddress();
+        var a5 = currentProgram.getRegister("A5").getAddress();
+        var b4 = currentProgram.getRegister("B4").getAddress();
+        var link = currentProgram.getRegister("B3").getAddress();
+        var stack = currentProgram.getRegister("B15").getAddress();
+        var pc = currentProgram.getLanguage().getProgramCounter().getAddress();
+        state.setInt(pc, MODF_D);
+        state.setInt(stack, sp);
+        state.setInt(a4, (int)input);
+        state.setInt(a5, (int)(input >>> 32));
+        state.setInt(b4, cell);
+        var saved = List.of("A10", "A11", "A12", "A13", "A14", "A15", "B10", "B11", "B12", "B13", "B14")
+            .stream().map(name -> currentProgram.getRegister(name).getAddress()).toList();
+        int[] before = saved.stream().mapToInt(state::inspectInt).toArray();
+        int[][] guards = {{sp - 32, sp + 8}, {ERRNO - 4, ERRNO + 8}};
+        for (var window : guards) {
+            for (int a = window[0]; a < window[1]; a += 4) state.setInt(toAddr(a), seed ^ a);
+        }
+        state.setInt(toAddr(cell), seed ^ 0x13579bdf);
+        state.setInt(toAddr(cell + 4), seed ^ 0x2468ace0);
+        writes.clear();
+        writeRtsModfDWords(result, state.inspectInt(pc), seed, index, state.inspectInt(a4), state.inspectInt(a5),
+            state.inspectInt(b4));
+        var cpu = new InputCpu(state);
+        runRoutine(run, state, cpu, 0, RETURN, sp);
+        if (!Arrays.equals(before, saved.stream().mapToInt(state::inspectInt).toArray())) {
+            throw new IllegalStateException("Clobbered RTS modf callee-saved register");
+        }
+        var expectedWrites = new AddressSet(toAddr(cell), toAddr(cell + 7));
+        if (!writes.hasSameAddresses(expectedWrites)) throw new IllegalStateException("Unexpected RTS modf writes");
+        writeRtsModfDWords(result, state.inspectInt(pc), state.inspectInt(link), state.inspectInt(stack),
+            state.inspectInt(a4), state.inspectInt(a5), cpu.events.size());
+        cpu.events.writeTo(result);
+        for (var window : guards) {
+            for (int a = window[0]; a < window[1]; a += 4) {
+                if ((a < cell || a >= cell + 8) && state.inspectInt(toAddr(a)) != (seed ^ a)) {
+                    throw new IllegalStateException("Clobbered RTS modf guard");
+                }
+            }
+            result.writeBytes(state.inspectConcrete(toAddr(window[0]), window[1] - window[0]));
+        }
+    }
+
+    private static void writeRtsModfDWords(ByteArrayOutputStream out, int... words) {
+        for (int word : words) for (int i = 0; i < 4; i++) out.write(word >>> (8 * i));
     }
 
     private static final int SQRT = 0x11814cc0, FREXP = 0x118166a0, LDEXP = 0x11816100;
