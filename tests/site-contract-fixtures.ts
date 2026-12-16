@@ -91,6 +91,7 @@ export const driftCases: Changes = [
   ["flash.html", 'id="chk-skip-cat"', 'id="chk-skip-cat" checked', /chk-skip-cat/],
   ["flash.html", 'id="chk-dry-run" autocomplete="off" checked', 'id="chk-dry-run" autocomplete="off"', /chk-dry-run/],
   ["flash.html", 'id="chk-confirm-erase" autocomplete="off" disabled', 'id="chk-confirm-erase"', /chk-confirm-erase/],
+  ["firmware_distribution.js", '"revision":', '"stale":', /SHA-256 mismatch: firmware_distribution\.js/],
   ["changelog_index.json", '"repoVersions":', '"stale":', /repoVersions/],
   ["changelog_index.json", '"sources":', '"unexpected":false,"sources":', /unexpected fields/],
   ["catalog.js", "FLASH_891_REF", "stale", /SHA-256/],

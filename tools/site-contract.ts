@@ -9,6 +9,7 @@ import { buildChangelogIndex, publishedNotes, publishedRevision } from "./build-
 import { loadModGuides, renderModGuidesModule } from "./build-mod-guides.ts";
 import { guides, renderArticle } from "./build-web-guides.ts";
 import { loadManifest } from "./fetch-web-flasher.ts";
+import { renderFirmwareDistributionModule } from "./firmware-distribution.ts";
 import { elements, parsePage, semantics, text, words, type SiteElement } from "./site-html.ts";
 import { moduleScripts } from "./sync-web-modules.ts";
 
@@ -48,7 +49,7 @@ const ogImages: Readonly<Record<string, string>> = {
 export const assets = new Set([
   "style.css", "favicon.svg", "swr-sweep.svg", ...Object.values(ogImages), "demo-walkthrough.mp4", "demo-walkthrough.webm",
   "demo-walkthrough-poster.jpg", "ft891sim.wasm", "build_id.js", "catalog.js", "controls_meta.js",
-  "decoder_changes.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
+  "decoder_changes.js", "firmware_distribution.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
   "supersession.js", "version_report.js", "walkthrough.js", "preset_json.js", "schemas/ft-891-preset-v1.json",
   "presets.css", "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_radio.js", "preset_model.js",
@@ -128,6 +129,8 @@ function checkAssets(root: string, pin: Pin, publishedPatches?: string) {
   );
 
   assert.equal(readText(join(root, "preset_data.js")), renderPresetData(), "stale or mismatched preset_data.js");
+  assert.equal(readText(join(root, "firmware_distribution.js")), renderFirmwareDistributionModule(),
+    "stale or mismatched firmware_distribution.js");
 
   const revision = publishedRevision(undefined, root);
   const sources: [string, string][] = [["ft-891-firmware-study", repo]];

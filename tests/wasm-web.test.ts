@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { isUtf8 } from "node:buffer";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -26,7 +26,7 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   assert(readFileSync(join(repo, "sim/README.md"), "utf8").includes(`](../${spec})`));
   const generated = [
     "site/web/ft891sim.wasm", "site/web/vendor/891flash/flash.js",
-    "site/web/changelog_index.json", "site/web/mod_guides_data.js",
+    "site/web/changelog_index.json", "site/web/firmware_distribution.js", "site/web/mod_guides_data.js",
   ];
   for (const path of generated) {
     execFileSync("git", ["check-ignore", "--no-index", "-q", path], { cwd: repo });
@@ -42,6 +42,52 @@ test("generated web assets stay ignored and the build-version spec stays linked"
     assert.equal(tracked.status, 0, tracked.stderr);
     assert.equal(tracked.stdout.trim(), "", "generated web assets must not be tracked in jj");
   }
+});
+
+test("served Flash manifests identify the same published snapshot without changing v1", async () => {
+  const history = join(repo, "data/firmware-distributions");
+  const revisions = readdirSync(history).map(name => Number(name.replace(/\.json$/, "")));
+  const { revision, snapshotSha256 } = JSON.parse(readFileSync(join(history, `${Math.max(...revisions)}.json`), "utf8"));
+  const { FIRMWARE_DISTRIBUTION: distribution } = await import(new URL("../site/.check/firmware_distribution.js", import.meta.url).href);
+  assert.deepEqual(distribution, { revision, snapshotSha256 });
+  assert(revision > 0);
+  assert.match(snapshotSha256, /^[a-f0-9]{64}$/);
+  assert.match(readFileSync(join(root, "flash.html"), "utf8"), /\.\/firmware_distribution\.js\?v=[a-f0-9]{16}/);
+
+  const { boardManifestEntry, buildArtifactManifest, buildFirmwareBundleFiles, encodeBuildCode } =
+    await import(new URL("../site/.check/build_id.js", import.meta.url).href);
+  const { manifestReport } = await import(new URL("../site/.check/version_report.js", import.meta.url).href);
+  const date = "2026-12-11";
+  const modIds = ["voltmeter"];
+  const { code } = encodeBuildCode({ date, modIds });
+  assert.equal(code, "0CB-000001");
+  const commits = { "891flash": { repo: "rwjblue/891flash", ref: "a".repeat(40) } };
+  const patchMetas = { voltmeter: { version: "1.0", sha256: "b".repeat(64) } };
+  const panel = { bytes: new Uint8Array([1]), baseSha256: "c".repeat(64), sha256: "d".repeat(64), modified: true };
+  const options = { code, date, distribution, modIds, commits, patchMetas };
+  const standalone = buildArtifactManifest({ ...options, boards: { panel: boardManifestEntry(panel) } });
+  const { entries, manifest } = buildFirmwareBundleFiles({ ...options, boards: { panel } });
+  assert.deepEqual(JSON.parse(entries.find((entry: { name: string }) => entry.name === "manifest.json").data), manifest);
+  for (const receipt of [standalone, manifest]) {
+    assert.deepEqual(receipt.distribution, distribution);
+    assert.equal(receipt.buildCode, code);
+    assert.equal(receipt.buildDate, date);
+    assert.deepEqual(receipt.commits, commits);
+    assert.equal(receipt.mods[0].patchSha256, patchMetas.voltmeter.sha256);
+    assert.equal(receipt.boards.panel.baseSha256, panel.baseSha256);
+    assert.equal(receipt.boards.panel.resultSha256, panel.sha256);
+  }
+  const { distribution: _newField, ...historical } = standalone;
+  assert.deepEqual(manifestReport(historical), manifestReport(standalone));
+  const stock = { ...panel, modified: false, sha256: panel.baseSha256 };
+  assert(!Object.hasOwn(buildArtifactManifest({ date, distribution, code: "V01-10", boards: { panel: boardManifestEntry(stock) } }), "distribution"));
+  assert(!Object.hasOwn(buildFirmwareBundleFiles({ date, distribution, boards: { panel: stock } }).manifest, "distribution"));
+  assert(!Object.hasOwn(buildFirmwareBundleFiles(options).manifest, "distribution"));
+  const custom = buildFirmwareBundleFiles({ date, distribution, code: "0CB-800000", boards: { panel },
+    customPatches: [{ name: "synthetic.patch.json", doc: {} }] }).manifest;
+  assert.deepEqual(custom.distribution, distribution);
+  assert.deepEqual(custom.mods, []);
+  assert.equal(custom.customPatchesIncluded, true);
 });
 
 // Keep warnings in the test runner: successful test_wasm.mjs output is captured below.

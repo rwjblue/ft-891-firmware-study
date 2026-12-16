@@ -1361,8 +1361,8 @@ function testBuildVersionSpecAndDecoder() {
   const mockChangelog = {
     entries: [
       { date: "2026-12-12", section: "Fixed", source: "ft-891-patches", mods: ["voltmeter"], summary: "Voltmeter update" },
-      { date: "2026-12-11", section: "Fixed", source: "ft-891-patches", mods: ["bandupdown"], summary: "Same-day band fix" },
-      { date: "2026-12-11", section: "Fixed", source: "ft-891-firmware-study", mods: ["*"], summary: "General flasher safety" },
+      { date: "2026-12-11", section: "Fixed", source: "ft-891-firmware-study", mods: ["bandupdown"], summary: "Same-day band fix", distributionRevision: 1 },
+      { date: "2026-12-11", section: "Fixed", source: "ft-891-firmware-study", mods: ["*"], summary: "Second same-day firmware update", distributionRevision: 2 },
       { date: "2026-12-10", section: "Fixed", source: "ft-891-patches", mods: ["voltmeter"], summary: "Older fix" },
       { date: "2026-12-12", section: "Fixed", source: "ft-891-patches", mods: ["profiles"], summary: "Unrelated mod fix" },
     ],

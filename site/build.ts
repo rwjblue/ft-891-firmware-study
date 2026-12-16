@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { publishedRevision } from "../tools/build-changelog-index.ts";
 import { buildGuides } from "../tools/build-web-guides.ts";
 import { loadManifest } from "../tools/fetch-web-flasher.ts";
+import { writeFirmwareDistributionModule } from "../tools/firmware-distribution.ts";
 import { assetPaths, assetRoot } from "../tools/site-contract.ts";
 import { moduleGraph, pages } from "../tools/sync-web-modules.ts";
 import { renderPresetData } from "./preset-data.ts";
@@ -61,6 +62,7 @@ function build(notes?: string) {
   run("mise/tasks/build-changelog-index", ...(notes ? source : ["--study-only"]));
 
   writeFileSync(`${web}/preset_data.js`, renderPresetData());
+  writeFirmwareDistributionModule();
 
   // Astro reads data, never the browser controllers or the tool modules.
   const scripts = Object.fromEntries(Object.entries(pages).map(([page, entry]) =>

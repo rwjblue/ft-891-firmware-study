@@ -249,7 +249,7 @@ jobs:
           print(f"Verified stock archive SHA-256 ({got[:12]}...)")
           PY
           mise run build-wasm --force
-          mise run build-mod-guides
+          mise run firmware-distribution --emit-module
           node sim/tests/verify_stock_wasm.mjs \
             "$RUNNER_TEMP/ft891-stock.zip" \
             --out-dir "$RUNNER_TEMP/decoded"

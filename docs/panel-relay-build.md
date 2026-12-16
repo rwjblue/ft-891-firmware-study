@@ -39,9 +39,12 @@ next door. `ZIP` is the private [December 2022 archive](../data/stock-2022-12.to
 `COMMUNITY` is a local directory with `ft891_voltmeter.patch.json` and
 `ft891_bandupdown.patch.json` from [the pinned tree](https://github.com/rwjblue/891flash/tree/ba55fc0d837a58267461cd355916c31a8c6f0bba/patches).
 
+From a checkout with Node tools set up (`mise run setup`):
+
 ```sh
 mise run sync-web-patches --check
 mise run build-wasm
+mise run firmware-distribution --emit-module
 node sim/tests/verify_relay_build.mjs "$ZIP" "$COMMUNITY"
 ```
 

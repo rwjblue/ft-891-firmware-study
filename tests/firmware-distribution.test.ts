@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { buildChangelogIndex } from "../tools/build-changelog-index.ts";
 import {
   checkDistributionPublication, checkV2DistributionCapacity, generateDistribution, readDistribution,
-  recoverDistributionRecipe, serializeDistribution,
+  recoverDistributionRecipe, renderFirmwareDistributionModule, serializeDistribution,
 } from "../tools/firmware-distribution.ts";
 
 type Inputs = Parameters<typeof generateDistribution>[1];
@@ -193,6 +194,86 @@ test("publication check requires exactly one matching revision for a firmware ba
   record(third);
   assert.deepEqual(await check(thirdInputs, advanced), third);
   await assert.rejects(check(thirdInputs), /Append at most one distribution/);
+});
+
+test("same-day firmware notes keep the first including revision and their v1 date", async t => {
+  const { check, commit, first, record, repository, write } = await publicationFixture(t);
+  const date = "2026-12-16";
+  const sources = [["study", repository]] as const;
+  const note = (slug: string, summary: string, revision?: number) => write(`changelog/${date}/${slug}.toml`,
+    `audience = "operator"\nsection = "Changed"\nsummary = "${summary}"\nmods = ["*"]\n` +
+      (revision === undefined ? "" : `distributionRevision = ${revision}\n`));
+  note("first", "First publication.", 1);
+  assert.deepEqual(buildChangelogIndex(sources).entries.map(e => e.distributionRevision), [1]);
+  const firstModule = renderFirmwareDistributionModule(repository);
+  assert.match(firstModule, new RegExp(`"revision":1,"snapshotSha256":"${first.snapshotSha256}"`));
+  const prior = commit("Note the first publication");
+
+  const changed = fixture({ byte: "cd" });
+  const second = await generate(2, changed);
+  record(second);
+  note("second", "Second publication.", 2);
+  note("legacy", "Date-only note.");
+  assert.deepEqual(await check(changed, prior), second);
+  const index = buildChangelogIndex(sources);
+  assert.equal(index.schemaVersion, 1);
+  assert.equal(index.latestDate, date);
+  assert.deepEqual(index.entries.map(({ date, distributionRevision, summary }) => [date, distributionRevision, summary]), [
+    [date, 1, "First publication."], [date, undefined, "Date-only note."], [date, 2, "Second publication."],
+  ]);
+  assert.ok(!Object.hasOwn(index.entries[1], "distributionRevision"));
+  assert.match(renderFirmwareDistributionModule(repository),
+    new RegExp(`"revision":2,"snapshotSha256":"${second.snapshotSha256}"`));
+  note("unpublished", "Unpublished revision.", 3);
+  assert.throws(() => buildChangelogIndex(sources), /unpublished\.toml: unknown firmware distribution revision 3/);
+});
+
+test("firmware-distribution --emit-module builds and refreshes the browser module from history alone", async t => {
+  const { first, record, recordPath, repository, write } = await publicationFixture(t);
+  const tool = "tools/firmware-distribution.ts";
+  write(tool, readFileSync(new URL(`../${tool}`, import.meta.url), "utf8"));
+  mkdirSync(join(repository, "site/web"), { recursive: true });
+  const out = join(repository, "site/web/firmware_distribution.js");
+  const emit = () => spawnSync(process.execPath, [tool, "--emit-module"], { cwd: repository, encoding: "utf8" });
+  const assertEmitted = ({ revision, snapshotSha256 }: typeof first) => {
+    const result = emit();
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(out, "utf8"),
+      `export const FIRMWARE_DISTRIBUTION = Object.freeze(${JSON.stringify({ revision, snapshotSha256 })});\n`);
+  };
+  assert.ok(!existsSync(out));
+  assertEmitted(first);
+
+  const second = await generate(2, fixture({ byte: "cd" }));
+  record(second);
+  assertEmitted(second);
+
+  rmSync(out);
+  write(recordPath(2), serializeDistribution({ ...second, snapshotSha256: "" }));
+  const failed = emit();
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /invalid distribution snapshot/);
+  assert.ok(!existsSync(out));
+});
+
+test("distribution metadata and tagged notes reject missing or invalid snapshot history", async t => {
+  const { first, recordPath, repository, write } = await publicationFixture(t);
+  const sources = [["study", repository]] as const;
+  write("changelog/2026-12-16/firmware.toml",
+    'audience = "operator"\nsection = "Changed"\nsummary = "Firmware update."\nmods = ["*"]\ndistributionRevision = 1\n');
+  const rejects = (diagnostic: RegExp) => {
+    assert.throws(() => renderFirmwareDistributionModule(repository), diagnostic);
+    assert.throws(() => buildChangelogIndex(sources), diagnostic);
+  };
+  rmSync(join(repository, recordPath(1)));
+  rejects(/missing published firmware distribution history/);
+  write(recordPath(1), serializeDistribution({ ...first, snapshotSha256: "" }));
+  rejects(/invalid distribution snapshot/);
+  write(recordPath(1), serializeDistribution({ ...first, revision: 0 }));
+  rejects(/invalid distribution snapshot/);
+  rmSync(join(repository, recordPath(1)));
+  write(recordPath(2), "{}");
+  rejects(/Expected distribution 1, found 2/);
 });
 
 test("publication check independently detects provider requirement and automatic component order", async t => {

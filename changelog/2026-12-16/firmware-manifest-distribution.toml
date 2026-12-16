@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Added"
+summary = "Check distribution.revision in a downloaded patched firmware manifest to identify the published catalog used for your build. The build date and the code shown on the radio are unchanged."
+mods = []

@@ -28,6 +28,7 @@ import {
   catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
+import { FIRMWARE_DISTRIBUTION } from "./firmware_distribution.js";
 import { appendSupersession } from "./supersession.js";
 import { renderFrontPanelSvg } from "./mod_previews.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
@@ -3901,6 +3902,7 @@ function initFlashUi() {
       code: hasBoards ? bi?.code || "V01-10" : null,
       extendedCode: hasBoards ? bi?.extendedCode || "V01-10" : null,
       date: buildDate,
+      distribution: FIRMWARE_DISTRIBUTION,
       commits: buildCommitsMetadata(),
       modIds: state.buildCodeError ? [] : activeIds,
       patchMetas: state.prepared?.patchMetas || {},
@@ -4005,6 +4007,7 @@ function initFlashUi() {
       code: bi?.code || "V01-10",
       extendedCode: bi?.extendedCode || "V01-10",
       date: buildDate,
+      distribution: FIRMWARE_DISTRIBUTION,
       commits: buildCommitsMetadata(),
       modIds: activeIds,
       patchMetas: state.prepared.patchMetas || {},

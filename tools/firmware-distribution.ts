@@ -344,6 +344,22 @@ function readNumberedDistribution(directory: string, revision: number) {
   return snapshot;
 }
 
+export function readDistributionHistory(repository = root) {
+  const directory = join(repository, historyPath);
+  const latest = latestRevision(distributionFiles(directory));
+  if (!latest) throw new Error(`${directory}: missing published firmware distribution history`);
+  return Array.from({ length: latest }, (_, i) => readNumberedDistribution(directory, i + 1));
+}
+
+export function renderFirmwareDistributionModule(repository = root) {
+  const { revision, snapshotSha256 } = readDistributionHistory(repository).at(-1)!;
+  return `export const FIRMWARE_DISTRIBUTION = Object.freeze(${JSON.stringify({ revision, snapshotSha256 })});\n`;
+}
+
+export function writeFirmwareDistributionModule() {
+  writeFileSync(join(web, "firmware_distribution.js"), renderFirmwareDistributionModule());
+}
+
 // This is a publication limit for v2 words, not a limit on registry records.
 export function checkV2DistributionCapacity(revision: number): string | undefined {
   const capacity = 2 ** 11;
@@ -413,16 +429,24 @@ function reportCapacity(revision: number) {
 async function main() {
   const { values } = parseArgs({ options: {
     write: { type: "boolean" }, "check-base": { type: "string" }, "pr-head": { type: "string" },
-    help: { type: "boolean", short: "h" },
+    "emit-module": { type: "boolean" }, help: { type: "boolean", short: "h" },
   } });
   if (values.help) {
-    console.log("Usage: mise run firmware-distribution [--write | --check-base REF [--pr-head REF]]\n" +
+    console.log("Usage: mise run firmware-distribution [--write | --check-base REF [--pr-head REF] | --emit-module]\n" +
       "Compare current firmware inputs with the latest snapshot; --write appends a revision only for changed inputs.\n" +
-      "--check-base verifies the current tree against a target commit. Provide --pr-head for a PR test merge.");
+      "--check-base verifies the current tree against a target commit. Provide --pr-head for a PR test merge.\n" +
+      "--emit-module writes site/web/firmware_distribution.js from validated published history without checking live inputs.");
     return;
   }
   const base = values["check-base"];
   const prHead = values["pr-head"];
+  if (values["emit-module"]) {
+    if (values.write || base !== undefined || prHead !== undefined) {
+      throw new Error("--emit-module cannot be combined with --write, --check-base or --pr-head");
+    }
+    writeFirmwareDistributionModule();
+    return;
+  }
   if (base !== undefined) {
     if (values.write) throw new Error("--check-base cannot be combined with --write");
     const verified = await checkDistributionPublication({ repository: root, base, prHead }, await loadDistributionInputs());

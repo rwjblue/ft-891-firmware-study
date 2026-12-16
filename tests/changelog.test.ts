@@ -76,6 +76,12 @@ test("readFragments reports the offending file on syntax, shape and audience err
     ["\ufeff" + example, /page\.toml/],
     [example.replace("screen", "screen\u2028"), /summary must/],
     [example.replace(/^mods.*$/m, ""), /mods must/],
+    ...["0", "-1", '"1"'].map<[string, RegExp]>(value =>
+      [example + `distributionRevision = ${value}\n`, /distributionRevision must be a positive integer/]),
+    [example + "distributionRevision = 1.5\n", /Unsupported TOML float/],
+    [example + "distributionRevision = 9007199254740992\n", /Unsafe TOML integer/],
+    [example.replace("operator", "developer") + "distributionRevision = 1\n", /only for operator notes/],
+    [example.replace('["softkey-pages"]', "[]") + "distributionRevision = 1\n", /with affected mods/],
   ];
   for (const value of ['"*"', '[1]', '["*", "softkey-pages"]', '["softkey-pages", "softkey-pages"]']) {
     invalid.push([example.replace('["softkey-pages"]', value), /mods must/]);

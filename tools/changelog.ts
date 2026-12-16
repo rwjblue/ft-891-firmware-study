@@ -1,5 +1,6 @@
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { readDistributionHistory } from "./firmware-distribution.ts";
 import { parseToml } from "./toml.ts";
 
 export const sections = ["Added", "Changed", "Fixed"];
@@ -10,6 +11,7 @@ export interface Fragment {
   summary: string;
   mods?: string[];
   links?: string[];
+  distributionRevision?: number;
 }
 
 export function readText(path: string): string {
@@ -55,7 +57,8 @@ function httpsLink(url: string): boolean {
   return /^https:\/\/[^/<>]+\/[^<>]+$/.test(url) && !/[\p{White_Space}\x1c-\x1f]/u.test(url);
 }
 
-function readNote(path: string, date: string, modIds: ReadonlySet<string>): Fragment {
+function readNote(path: string, date: string, modIds: ReadonlySet<string>,
+  hasDistribution: (revision: number) => boolean): Fragment {
   if (!lstatSync(path).isFile() || !/^[a-z0-9]+(?:-[a-z0-9]+)*\.toml$/.test(basename(path))) {
     throw new Error(`${path}: expected a lowercase descriptive-slug.toml file`);
   }
@@ -63,6 +66,9 @@ function readNote(path: string, date: string, modIds: ReadonlySet<string>): Frag
   try {
     const note = parseToml(text);
     validateNote(note, modIds);
+    if (note.distributionRevision !== undefined && !hasDistribution(note.distributionRevision)) {
+      throw new Error(`unknown firmware distribution revision ${note.distributionRevision}`);
+    }
     // Preserve TOML field order in the Decoder's serialized index.
     return { date, ...note };
   } catch (error) {
@@ -73,9 +79,10 @@ function readNote(path: string, date: string, modIds: ReadonlySet<string>): Frag
 function validateNote(
   note: Record<string, unknown>, modIds: ReadonlySet<string>,
 ): asserts note is Omit<Fragment, "date"> {
-  const extra = Object.keys(note).filter(key => !["section", "audience", "summary", "mods", "links"].includes(key));
+  const extra = Object.keys(note).filter(key =>
+    !["section", "audience", "summary", "mods", "links", "distributionRevision"].includes(key));
   if (extra.length) throw new Error(`unknown fields: ['${extra.sort().join("', '")}']`);
-  const { audience, section, summary, mods = audience === "developer" ? [] : undefined, links = [] } = note;
+  const { audience, section, summary, mods = audience === "developer" ? [] : undefined, links = [], distributionRevision } = note;
   if (audience !== "operator" && audience !== "developer") {
     throw new Error('audience must be "operator" or "developer"');
   }
@@ -91,6 +98,14 @@ function validateNote(
   }
   const unknown = mods.filter(id => id !== "*" && !modIds.has(id));
   if (unknown.length) throw new Error(`unknown mod IDs: ['${unknown.sort().join("', '")}']`);
+  if (distributionRevision !== undefined) {
+    if (audience !== "operator" || mods.length === 0) {
+      throw new Error("distributionRevision is only for operator notes with affected mods");
+    }
+    if (typeof distributionRevision !== "number" || !Number.isSafeInteger(distributionRevision) || distributionRevision < 1) {
+      throw new Error("distributionRevision must be a positive integer");
+    }
+  }
   if (!strings(links) || !links.every(httpsLink)) {
     throw new Error("links must be an array of HTTPS links");
   }
@@ -100,6 +115,12 @@ export function readFragments(root: string, modIds: ReadonlySet<string>): Fragme
   const directory = join(root, "changelog");
   const stat = lstatSync(directory, { throwIfNoEntry: false });
   if (!stat?.isDirectory()) throw new Error(`${directory}: expected a real directory`);
+  // Only revision-tagged notes require this repository's publication history.
+  let revisions: Set<number> | undefined;
+  const hasDistribution = (revision: number) => {
+    revisions ??= new Set(readDistributionHistory(root).map(snapshot => snapshot.revision));
+    return revisions.has(revision);
+  };
   const notes: Fragment[] = [];
   for (const date of readdirSync(directory).sort().reverse()) {
     const day = join(directory, date);
@@ -111,7 +132,7 @@ export function readFragments(root: string, modIds: ReadonlySet<string>): Fragme
       throw new Error(`${day}: invalid calendar date`);
     }
     for (const filename of readdirSync(day).sort()) {
-      notes.push(readNote(join(day, filename), date, modIds));
+      notes.push(readNote(join(day, filename), date, modIds, hasDistribution));
     }
   }
   return notes;
