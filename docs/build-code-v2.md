@@ -188,7 +188,29 @@ current firmware inputs with the latest snapshot. For an intentional firmware
 change, run `mise run firmware-distribution --write` and review the new numbered
 JSON alongside the inputs. `--write` only appends; an unchanged firmware digest
 does not create a revision, and an existing snapshot is never rewritten. Keep
-old snapshots even if a patch can no longer be downloaded or rebuilt.
+old snapshots byte-for-byte, even if a patch can no longer be downloaded or
+rebuilt. JSON reformatting of a source patch does not consume a revision, but
+reformatting a published snapshot is still an edit to immutable history.
+
+The required **Check** jobs verify the PR test merge against its current
+GitHub target and also check pushes to `main` against their previous tip. A
+firmware-affecting batch must append exactly the next revision and no other
+batch may append one. Locally, update to the latest target first and run
+`mise run firmware-distribution --check-base origin/main` to verify a candidate
+against it. If another PR has already used your number, update your branch,
+discard only your unpublished snapshot, and regenerate it against the new
+history. CI rejects concurrent reuse even if Git merged identical snapshots
+without a conflict.
+
+A green check against one tip does not guarantee freshness after the target
+advances. To enforce freshness at merge time, require the Check jobs and
+up-to-date branches (strict checks), or use a merge queue that runs this
+publication check against the queued combined tree. The post-push check can
+report a bad publication but cannot prevent the merge.
+
+Publication warns from revision 1,536 and stops above 2,048 under the current
+v2 wire format. This guard is not a schema limit: the registry stores positive
+integer revisions without using the on-radio bit field.
 
 `firmwareSha256` identifies the normalized `firmware` object: ordered independent
 choices, exact preset membership, expansion and stacking rules, stock targets,
@@ -196,8 +218,10 @@ automatic MAIN patches, v1 slot layout and normalized patch identities. Those
 patch identities include writes, expected bytes, base checks, DSP result
 constraints, allocations and stack metadata. Provider requirement order matters
 because it controls expansion order. Patch prose, labels, version metadata and
-JSON formatting don't affect the firmware digest. Review changes to preparation
-semantics along with the frozen rules; source files aren't hashed wholesale.
+JSON formatting don't affect the firmware digest. If preparation semantics
+change, update the affected frozen rules in
+[`tools/firmware-distribution.ts`](../tools/firmware-distribution.ts) as part of
+the same batch; CI compares those rules, not hashes of whole source files.
 
 `provenance` separately records the exact original patch SHA-256, source and
 version for each ID. `snapshotSha256` identifies the record including the
@@ -213,7 +237,9 @@ load stock firmware, connect to a radio or change the Web Flasher's v1 output.
 From a set-up checkout, run `mise run build-mod-guides`, then
 `mise exec -- node --test tests/build-code-v2.test.ts`. The
 [reference tests](../tests/build-code-v2.test.ts) check the capacity
-boundaries, example words, substitutions, swaps and legacy parsing.
+boundaries, example words, substitutions, swaps and legacy parsing. Run
+`mise exec -- node --test tests/firmware-distribution.test.ts` for the offline
+publication fixtures, including an advanced target and concurrent revision reuse.
 
 Ship readers before writers. Separate the optional `+SSSS` first. Distinguish
 hyphenated v1, nine-digit v1 shorthand and ten-digit v2 before normalizing

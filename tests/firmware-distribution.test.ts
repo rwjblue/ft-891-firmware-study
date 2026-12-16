@@ -1,16 +1,20 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test, type TestContext } from "node:test";
 import {
-  generateDistribution, readDistribution, recoverDistributionRecipe, serializeDistribution,
+  checkDistributionPublication, checkV2DistributionCapacity, generateDistribution, readDistribution,
+  recoverDistributionRecipe, serializeDistribution,
 } from "../tools/firmware-distribution.ts";
 
 type Inputs = Parameters<typeof generateDistribution>[1];
 type Source = Inputs["catalog"][number]["source"];
 const snapshot1 = new URL("../data/firmware-distributions/1.json", import.meta.url);
 
-function fixture({ formatOnly = false, byte = "ab", target = "main" } = {}) {
+function fixture({ formatOnly = false, byte = "ab", target = "main", providers = ["provider", "other-provider"] } = {}) {
   const files = new Map<string, Buffer>();
   function patch(id: string, requires: string[] = [], board = "main") {
     const fields = { id, version: "1.0", requires };
@@ -26,13 +30,13 @@ function fixture({ formatOnly = false, byte = "ab", target = "main" } = {}) {
   }
   const catalog: Inputs["catalog"][number][] = [
     { ...patch("key-bus"), bitIndex: 0, internal: true, requires: [], conflicts: [] },
-    { ...patch("a", ["key-bus", "provider"], target), bitIndex: 5, requires: ["key-bus"], conflicts: [] },
+    { ...patch("a", ["key-bus", ...providers], target), bitIndex: 5, requires: ["key-bus"], conflicts: [] },
     { ...patch("b", [], "panel"), bitIndex: 1, requires: [], conflicts: [] },
   ];
   const inputs = {
     catalog,
     presets: [{ id: "recommended", patchIds: ["key-bus", "a"] }],
-    providers: [patch("provider")],
+    providers: [patch("provider"), patch("other-provider")],
     automaticMain: [patch("build-version"), patch("panel-relay")],
     stock: {
       main: { size: 32, sha256: createHash("sha256").update("main").digest("hex"), version: "01" },
@@ -136,4 +140,140 @@ test("frozen distribution 1 recovers historical recipes without today's catalog 
   });
   assert.deepEqual(recoverDistributionRecipe(firmware, ["scope"]).targets, ["main", "dsp"]);
   assert.deepEqual(recoverDistributionRecipe(today.firmware, ["b"]).patchIds, ["b"], "no MAIN components on PANEL alone");
+});
+
+async function publicationFixture(t: TestContext) {
+  const repository = mkdtempSync(join(tmpdir(), "firmware-publication-"));
+  t.after(() => rmSync(repository, { recursive: true, force: true }));
+  const git = (...args: string[]) => execFileSync("git", [
+    "-c", "user.name=Publication fixture", "-c", "user.email=fixture@example.invalid",
+    "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args,
+  ], { cwd: repository, encoding: "utf8", stdio: "pipe" }).trim();
+  git("init", "--initial-branch=main");
+  const commit = (message: string) => {
+    git("add", "-A");
+    git("commit", "-m", message);
+    return git("rev-parse", "HEAD");
+  };
+  const write = (name: string, contents: string) => {
+    const path = join(repository, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, contents);
+  };
+  const recordPath = (n: number) => `data/firmware-distributions/${n}.json`;
+  const record = (snapshot: Awaited<ReturnType<typeof generate>>, n = snapshot.revision) => {
+    write(recordPath(n), serializeDistribution(snapshot, 2));
+  };
+  const first = await generate(1);
+  record(first);
+  const base = commit("Publish distribution 1");
+  const check = ({ inputs, load } = fixture(), target = base, prHead?: string) =>
+    checkDistributionPublication({ repository, base: target, prHead }, inputs, load);
+  return { recordPath, record, write, base, first, commit, git, check, repository };
+}
+
+test("publication check requires exactly one matching revision for a firmware batch", async t => {
+  const { record, check, commit, first } = await publicationFixture(t);
+  const changed = fixture({ byte: "cd", providers: ["other-provider", "provider"] });
+  changed.inputs.automaticMain.reverse();
+  const next = await generate(2, changed);
+  assert.deepEqual(recoverDistributionRecipe(first.firmware, ["a"]).patchIds,
+    ["provider", "other-provider", "key-bus", "a", "build-version", "panel-relay"]);
+  assert.deepEqual(recoverDistributionRecipe(next.firmware, ["a"]).patchIds,
+    ["other-provider", "provider", "key-bus", "a", "panel-relay", "build-version"]);
+
+  await assert.rejects(check(changed), /record distribution 2 with --write/);
+  record(next);
+  const advanced = commit("Publish changed firmware inputs");
+  assert.deepEqual(await check(changed), next);
+  assert.deepEqual(await check(changed, advanced), next);
+  const thirdInputs = fixture({ byte: "ef" });
+  await assert.rejects(check(thirdInputs, advanced), /record distribution 3 with --write/);
+  const third = await generate(3, thirdInputs);
+  record(third);
+  assert.deepEqual(await check(thirdInputs, advanced), third);
+  await assert.rejects(check(thirdInputs), /Append at most one distribution/);
+});
+
+test("publication check independently detects provider requirement and automatic component order", async t => {
+  const { check, record } = await publicationFixture(t);
+  const providerOrder = fixture({ providers: ["other-provider", "provider"] });
+  const automaticOrder = fixture();
+  automaticOrder.inputs.automaticMain.reverse();
+  for (const changed of [providerOrder, automaticOrder]) {
+    await assert.rejects(check(changed), /record distribution 2 with --write/);
+  }
+  record(await generate(2, providerOrder));
+  assert.equal((await check(providerOrder)).revision, 2);
+  await assert.rejects(check(automaticOrder), /does not match the current firmware inputs/);
+});
+
+test("publication check spends no revision on docs, Astro, simulator changes or patch reformatting", async t => {
+  const { check, write, record, first, commit } = await publicationFixture(t);
+  write("docs/operator-guide.md", "A new sentence.\n");
+  write("package-lock.json", '{"packages":{"node_modules/astro":{"version":"2.0.0"}}}\n');
+  write("site/web/app.js", "// simulator-only change\n");
+  commit("Update docs, Astro and simulator");
+  assert.deepEqual(await check(), first);
+  const reformatted = fixture({ formatOnly: true });
+  assert.deepEqual(await check(reformatted), first);
+  record(await generate(2, reformatted));
+  await assert.rejects(check(reformatted), /Unnecessary distribution 2/);
+});
+
+test("publication check rejects edits, deletion, gaps, duplicate numbers and stale records", async t => {
+  const changed = fixture({ byte: "cd" });
+  const record2 = await generate(2, changed);
+  const cases = [
+    ["reformat published history", (r: RepoFixture) => r.write(r.recordPath(1), serializeDistribution(r.first)), /immutable/],
+    ["replace published history", (r: RepoFixture) => r.record(record2, 1), /immutable/],
+    ["delete published history", (r: RepoFixture) => rmSync(join(r.repository, r.recordPath(1))), /immutable/],
+    ["skip a revision", (r: RepoFixture) => r.record(record2, 3), /Expected distribution 2, found 3/],
+    ["use a noncanonical filename", (r: RepoFixture) => r.write(r.recordPath(1).replace("1.json", "01.json"), "{}"), /Invalid distribution filename/],
+    ["repeat the previous revision in a new file", (r: RepoFixture) => r.record(r.first, 2), /revision does not match filename/],
+    ["use a stale snapshot", async (r: RepoFixture) => r.record(await generate(2, fixture({ byte: "ef" }))), /does not match the current firmware inputs/],
+    ["use stale provenance", async (r: RepoFixture) => r.record(await generate(2, fixture({ byte: "cd", formatOnly: true }))), /does not match the current firmware inputs and provenance/],
+  ] as const;
+  for (const [name, change, diagnostic] of cases) await t.test(name, async subtest => {
+    const repo = await publicationFixture(subtest);
+    await change(repo);
+    repo.commit(name);
+    await assert.rejects(repo.check(changed), diagnostic);
+  });
+});
+
+type RepoFixture = Awaited<ReturnType<typeof publicationFixture>>;
+
+test("publication check rejects concurrent reuse even when the test merge keeps identical snapshot bytes", async t => {
+  const { base, check, commit, git, record, write } = await publicationFixture(t);
+  const changed = fixture({ byte: "cd" });
+  const next = await generate(2, changed);
+  record(next);
+  const advanced = commit("Publish distribution 2 on main");
+  git("checkout", "--detach", base);
+  record(next);
+  const concurrent = commit("Also propose distribution 2");
+  git("checkout", "main");
+  git("merge", "--no-commit", "--no-ff", concurrent);
+  assert.deepEqual(await check(changed, advanced), next, "the combined tree alone hides the reuse");
+  await assert.rejects(check(changed, advanced, concurrent), /revision already published/);
+  git("merge", "--abort");
+
+  git("checkout", "--detach", base);
+  write("docs/operator-guide.md", "A new sentence.\n");
+  const docs = commit("Propose docs from the old base");
+  git("checkout", "main");
+  git("merge", "--no-commit", "--no-ff", docs);
+  assert.deepEqual(await check(changed, advanced, docs), next);
+});
+
+test("v2 warns at 75% and rejects wire overflow without limiting registry records", async t => {
+  assert.equal(checkV2DistributionCapacity(1535), undefined);
+  assert.match(checkV2DistributionCapacity(1536) ?? "", /75%.*2048/);
+  assert.match(checkV2DistributionCapacity(2048) ?? "", /75%.*2048/);
+  assert.throws(() => checkV2DistributionCapacity(2049), /exceeds the v2 wire capacity/);
+  const { record, recordPath, repository } = await publicationFixture(t);
+  const larger = await generate(2049);
+  record(larger);
+  assert.deepEqual(readDistribution(join(repository, recordPath(2049))), larger);
 });
