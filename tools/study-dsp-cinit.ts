@@ -73,8 +73,8 @@ function matchRamRows(records: readonly CinitRecord[], rows: readonly MapRow[]):
   return initialized;
 }
 
-/** Offline .cinit audit for the future dispatcher. Returns counts and hashes, never image or table bytes. */
-export function auditStockDspCinit(dat: string): string {
+/** Verify both DSP pins and reconstruct initialized L2 in memory, before module initialization. */
+export function readStockDspCinit(dat: string): { summary: string; table: (name: string) => Buffer | undefined } {
   const { table, image } = decodeL2Image(readStockDspDat(dat));
   const { map, decodedSha256, rowsByPath } = loadMap(root, mapPath);
   if (map.base !== BigInt(L2_RAM_BASE) || BigInt(image.length) !== map.end - map.base || sha256(image) !== decodedSha256) {
@@ -114,10 +114,25 @@ export function auditStockDspCinit(dat: string): string {
     data.copy(image, address - L2_RAM_BASE);
     bytes += data.length;
   }
-  return [
+  const summary = [
     `DSP 02-05 .cinit: ${initialized.size} exact RAM extents (${bytes.toLocaleString("en-US")} B)`,
     `Verified ${shards.join(", ")}, other RAM rows: ${other}`,
     `Decoded L2 RAM SHA-256: ${decodedSha256}`,
     `Post-.cinit L2 RAM SHA-256: ${sha256(image)}`,
   ].join("\n");
+  const byName = new Map([...initialized].map(row => [row.name, row]));
+  return {
+    summary,
+    table: name => {
+      const row = byName.get(name);
+      if (!row) return;
+      const start = Number(row.address) - L2_RAM_BASE;
+      return image.subarray(start, start + Number(row.size));
+    },
+  };
+}
+
+/** Offline audit reports counts and hashes, never image or table bytes. */
+export function auditStockDspCinit(dat: string): string {
+  return readStockDspCinit(dat).summary;
 }

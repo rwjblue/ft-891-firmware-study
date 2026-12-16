@@ -2468,10 +2468,12 @@ During transmit (`dsp_tx_active_flag != 0`), `dsp_isr_int5` (`0x11803b98`) handl
 
 ### Numerical checks against startup data
 
-Run `mise run study dsp /path/to/AH065_V0205.dat --check-models /path/to/AH065_M_V0110.bin`.
-This includes the initializer audit. The [numerical checks](../ft891study/dsp_models.py)
-compare stock DSP 02-05 with MAIN 01-10 and independently generated curves
-in memory (`stock-binary`, not audio measurements).
+After [Node setup](../CONTRIBUTING.md#setup), run
+`mise run study dsp /path/to/AH065_V0205.dat --check-models /path/to/AH065_M_V0110.bin`.
+The command prints the initializer audit before validating MAIN. The
+[numerical checks](../tools/study-dsp-models.ts) compare stock DSP 02-05 with
+MAIN 01-10 and independently generated curves in memory (`stock-binary`,
+not audio measurements).
 
 - At all 17 CW codes, the table at `0x1182d188` equals 32,000 plus the
   nominal MAIN width. Both `0x1182d140` and `0x1182d1d0` hold half that
@@ -5115,7 +5117,8 @@ All 115 genuine `B14`-relative (`DP = 0x11835d28`) near-data `.bss` scalars are 
 
 ## L2 `.far`/`.bss` buffers, `.cinit` tables, and `.const` data (`ram-buffers.tsv`, `ram-cinit.tsv`, `const-tables.tsv`)
 
-Run `mise run study dsp /path/to/AH065_V0205.dat --audit-cinit` to reconstruct
+After [Node setup](../CONTRIBUTING.md#setup), run
+`mise run study dsp /path/to/AH065_V0205.dat --audit-cinit` to reconstruct
 the initialized data in memory. The boot loader copies section 5, not its
 individual tables, into L2. The C runtime then copies 152 records (12,266
 bytes) to separate destinations: the 123 tables below and 29 near-data

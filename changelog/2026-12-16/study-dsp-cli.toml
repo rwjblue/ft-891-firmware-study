@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run all study dsp actions offline in Node: boot-table summary, private L2 decode, .cinit audit and cross-board model checks."

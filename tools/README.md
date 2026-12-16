@@ -13,15 +13,15 @@ The [root package](../package.json) owns the tools and the `site` workspace. `se
 
 `test-node` first runs `test-site` to type-check the site, test staging and emit `site/.check` with WASM. It then type-checks and runs `tests/**/*.test.ts` directly on Node 24. Study command tests check public inputs and synthetic fixtures, and record argv for routes that still use Python. The [site input checks](../tests/site-input-reference.ts) use separate parsers from the build. The complete `test-node` task needs no Python interpreter. The full [offline check](../CONTRIBUTING.md#setup) still runs the separate Python suite. None of these tests installs packages.
 
-[`study-dsp-image.ts`](study-dsp-image.ts) stages the Node helpers for the offline
-DSP boot-table summary and private L2 decode. The action checks the raw `.dat`
-against the checked-in stock profile, reports metadata only, and writes the flat
-256 KiB image only when given a new path outside Git/jj worktrees.
-[`study-dsp-cinit.ts`](study-dsp-cinit.ts) stages the `.cinit` audit: it also
-checks the decoded L2 fingerprint, matches exact initialized RAM extents and
-reports counts and hashes without writing or returning the runtime image.
-Both suites use fictional images. `mise run study dsp` still uses Python for
-every action, and the TypeScript helpers do not run the model checks.
+All [`mise run study dsp`](study-dsp.ts) actions run offline in Node after `setup`,
+with no Python fallback. The [boot-table reader](study-dsp-image.ts) checks the raw
+`.dat` fingerprint and reports metadata. Only `--decode` writes the flat 256 KiB
+L2 image to a new `0600` path outside Git/jj. The [`.cinit` audit](study-dsp-cinit.ts)
+also checks the decoded L2 fingerprint and exact initialized RAM extents.
+[`--check-models`](study-dsp-models.ts) prints that audit before checking the
+verified MAIN width lookups and comparing binary32 gains in memory. Both report
+aggregates only. Public tests use fictional images; direct Python APIs and their
+tests are unchanged.
 
 For the [website build](../tests/site.md) and [its tests](../CONTRIBUTING.md#node-tooling-comparison) alone, install `node zig` with mise and run the same `mise run setup`. Node generates the changelog, module graphs and guide articles, verifies the pinned writer and checks the emitted site. The build, `mise run test-site` and the `mise run sim-web` loopback preview do not need Python.
 

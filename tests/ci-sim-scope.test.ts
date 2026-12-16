@@ -42,7 +42,7 @@ describe("classifySimScope", () => {
     });
   });
 
-  it("runs only native/WASM for browser assets, the WASM bridge, mod guides, and shared web TS build inputs", () => {
+  it("runs only native/WASM for browser, build, and DSP model-only CLI inputs", () => {
     for (const path of [
       "site/web/catalog.js",
       "site/web/patches/key-bus.patch.json",
@@ -50,8 +50,10 @@ describe("classifySimScope", () => {
       "sim/wasm/build_wasm.sh",
       "data/mods/menu-favorites.toml",
       "tools/build-mod-guides.ts",
-      "tools/toml.ts",
-      "package-lock.json",
+      "tools/study-dsp-cinit.ts",
+      "tools/study-dsp-models.ts",
+      "tools/stock-main.ts",
+      "tools/study-cw-width.ts",
     ]) {
       const res = classifySimScope([path]);
       assert.equal(res.runDsp, false, `expected dsp=false for ${path}`);
@@ -78,6 +80,18 @@ describe("classifySimScope", () => {
     for (const path of [
       "data/map/DSP-02-05/rx.tsv",
       "data/stock-2022-12.toml",
+      "tools/study-dsp.ts",
+      "tools/study-dsp-image.ts",
+      "tools/private-output.ts",
+      "tools/firmware-map.ts",
+      "tools/map-source.ts",
+      "tools/toml.ts",
+      "tools/dsp/cw-wave.ts",
+      "tools/dsp/cinit-report.ts",
+      "tools/dsp/words.ts",
+      ".npmrc",
+      "package.json",
+      "package-lock.json",
       "sim/core/dsp_mock.c",
       "ft891study/dsp_models.py",
       "tests/test_dsp_models.py",

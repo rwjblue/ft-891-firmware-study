@@ -130,6 +130,11 @@ jobs:
         with:
           version: 2026.12.2
 
+      - name: Set up Node tools for the offline DSP decoder
+        run: mise run setup
+        env:
+          MISE_AUTO_INSTALL: "false"
+
       - name: Download private stock firmware archive into RUNNER_TEMP
         env:
           GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
@@ -192,6 +197,11 @@ jobs:
           version: 2026.12.2
           install_args: node python zig
 
+      - name: Set up Node tools for WASM and the DSP model check
+        run: mise run setup
+        env:
+          MISE_AUTO_INSTALL: "false"
+
       - name: Download private stock firmware archive into RUNNER_TEMP
         env:
           GH_TOKEN: ${{ secrets.FT891_STOCK_TOKEN }}
@@ -217,7 +227,6 @@ jobs:
               raise SystemExit(f"stock archive SHA-256 mismatch: got {got}, expected {want}")
           print(f"Verified stock archive SHA-256 ({got[:12]}...)")
           PY
-          mise run setup
           mise run build-wasm --force
           mise run build-mod-guides
           node sim/tests/verify_stock_wasm.mjs \

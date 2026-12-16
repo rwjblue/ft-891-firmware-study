@@ -151,7 +151,7 @@ Stock `AH065_V0205.dat` (`124,260 B`) is an unencrypted little-endian TI C674x b
   - Slot 1 (`0x11802020`, `dsp_vec_nmi_stub`) → `0x11802020` (self-branch loop); unused slots 2–3 (`0x11802040`–`0x11802060`) and 9–14 (`0x11802120`–`0x118021c0`) all branch to `0x11802020`.
   - Active ISRs: slot 4 (`0x11802080`) → `dsp_isr_int4` (`0x11812ae0`), slot 5 (`0x118020a0`) → `dsp_isr_int5` (`0x11803b98`), slot 6 (`0x118020c0`) → `dsp_isr_int6` (`0x1180f454`), slot 7 (`0x118020e0`) → `dsp_isr_int7` (`0x11812e20`), slot 8 (`0x11802100`) → `dsp_isr_int8` (`0x1180f6c0`).
   - Slot 15 (`0x118021e0`, `dsp_vec_int15`) → `dsp_entry_c_int00` (`0x11816f00`).
-- Inspect or decode locally (writing the flat 256 KiB L2 RAM image outside any checkout) with:
+- After [Node setup](../CONTRIBUTING.md#setup), inspect or decode offline (writing the flat 256 KiB L2 RAM image outside any checkout) with:
 
   ```sh
   mise run study dsp /path/to/AH065_V0205.dat

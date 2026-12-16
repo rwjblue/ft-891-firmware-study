@@ -72,7 +72,7 @@ MAIN and PANEL have the same length. Use the decoded SHA-256 values in [the prof
 | `mise run study inventory <zip>` | Factory ZIP | Read-only hash and member verification. |
 | `mise run study menus`, `functions`, `cat` | Decoded `MAIN` `.bin` | Offline Node after `setup`; verifies exact size and decoded SHA-256 before reading table records. |
 | `mise run study cw-width` | Decoded `MAIN` `.bin` | Offline Node after `setup`; verifies exact size and decoded SHA-256 before comparing both width tables. Only `--assembly` needs the optional H8 disassembler. |
-| `mise run study dsp <dat>` | Stock `DSP` `.dat` | Verifies size, SHA-256, boot-table checksum, and 8 sections; optional `--decode <bin>` writes flat 256 KiB L2 RAM outside any checkout. |
+| `mise run study dsp <dat>` | Stock `DSP` `.dat`; decoded `MAIN` `.bin` for `--check-models` | Offline Node after `setup`. The default reports boot-table metadata; `--decode <bin>` writes a new private 256 KiB L2 image outside Git/jj. `--audit-cinit` also verifies the decoded DSP fingerprint and initialized RAM extents. `--check-models <main>` prints that audit before verifying MAIN and comparing widths and gains. Choose at most one flag. |
 | `mise run ghidra-project`, `decomp-export` | Decoded `MAIN`, `PANEL`, or `DSP` `.bin` | Outputs stay strictly outside the study repo. |
 | `mise run build-patch` | None (default) or `--image` decoded `.bin` | Both `--image` and `--stackable` add `expect` bytes; keep them outside all Git/jj checkouts. |
 | `mise run test-h8` | None (self-tests) or optional `--main` decoded `.bin` | Stock CW differential checks require `--main`. |
