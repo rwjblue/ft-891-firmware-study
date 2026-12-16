@@ -322,6 +322,42 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
   }
 }
 
+function verifyMenuFavorites(w) {
+  const { exchange, transport } = JSON.parse(fs.readFileSync(
+    path.join(REPO_ROOT, "data/configuration/v1/vectors.json"), "utf8"));
+  const check = (cmd, reply) => assert.equal(catQuery(w, 1, cmd), reply, cmd);
+  const step = ms => assert.equal(w.wasm_step_ms(1, ms), 0);
+  check("AI;", "AI0;");
+  check("FK01C,00;", exchange.resources[0]);
+  check("FK01C,01;", exchange.resources[1]);
+  check("FK01A,FAV,B,000;", "FK01A,FAV,B,000,END;");
+  for (const pair of transport) check(...pair);
+  check("FK01Q,FAV,B,FUNC:18;", "FK01Q,FAV,B,FUNC:18,N;");
+  check("FK01W,FAV,B,FUNC:18;", "FK01E,VALUE;");
+  check(...exchange.probe);
+  check(...exchange.before);
+  check(...exchange.change);
+  check(...exchange.verify);
+  assert.equal(w.wasm_read_main_ram(1, 0xff9060), 0, "assignment must not open the editor");
+  check("EX1601;", "EX1601050;");
+  check("EX1603;", "EX1603050;");
+
+  w.wasm_set_key(1, KEY_IDS.F, 1);
+  step(500);
+  // PANEL operating frame: three inverted Shift labels, six bytes per key.
+  const labels = [0, 1, 2].map(key => String.fromCharCode(...Array.from({ length: 4 },
+    (_, i) => w.wasm_read_panel_ram(1, 0xff29bf + key * 6 + i))));
+  assert.deepEqual(labels, ["\x83KEY", "\x83HFP", "\x83BFO"]);
+  check("FK01W,FAV,B,MENU:1601;", "FK01E,BUSY;");
+  w.wasm_set_key(1, KEY_IDS.F, 0);
+  step(250);
+  check(...exchange.verify);
+  w.wasm_power_cycle(1);
+  step(4500);
+  check(...exchange.verify);
+  console.log("PASS WASM Menu Favorites: FK v1, Shift preview, busy rejection and restart");
+}
+
 async function verifyHolds(w, mem, { mainBytes, panelBytes }, read) {
   const step = ms => assert.equal(w.wasm_step_ms(1, ms), 0);
   const labels = () => String.fromCharCode(...Array.from({ length: 8 },
@@ -388,6 +424,13 @@ async function main() {
     patched.mainBytes,
     patched.panelBytes
   );
+  assert.equal(catQuery(w, 0, "FK01C,00;"), "?;");
+  verifyMenuFavorites(w);
+  const favorites = await loadSimulatorStack(["key-bus", "menu-favorites"], read);
+  const image = await applyPatchJsonStack(extracted.mainBytes, extracted.panelBytes, favorites);
+  assert.deepEqual(image.panelBytes, extracted.panelBytes);
+  bootAndVerifySlot(w, mem, 1, "Menu Favorites", image.mainBytes, image.panelBytes);
+  verifyMenuFavorites(w);
   await verifyMods(w, mem, extracted, read);
   await verifyHolds(w, mem, extracted, read);
 }

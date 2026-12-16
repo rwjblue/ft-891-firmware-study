@@ -18,8 +18,8 @@ and the power level alone.
 Read it from the outside in: **where** to put the shortcut (`favorites.B`),
 then **what** it should do (`menu`, `16-03`). On the wire that's
 `FK01W,FAV,B,MENU:1603;`. See [the exchange](configuration-protocol.md)
-for the read, write and verification replies. These are proposed formats;
-no radio connection is needed to try the files.
+for the read, write and verification replies. Menu Favorites 1.2 supports this
+exchange in simulation. No radio connection is needed to try the files.
 
 ## Validate a file
 
@@ -209,8 +209,8 @@ from that commit. Don't fetch `main` during tests. In [vectors.json](../data/con
 - `reject` gives `[direction, frame, failure]` for canonical frame parsers.
   `STOCK` means `?;`, not `VERSION`. `limits` holds the longest legal frames.
   `badLists` pairs a list selector with replies that must fail as a group.
-- `transport` gives raw serial input and expected responses for a future
-  RadioSim handler with the example's initial F+B. These include stock case
+- `transport` gives raw serial input and expected responses for
+  RadioSim with the example's initial F+B. These include stock case
   folding and the 54/55-byte boundary, **not** canonical sender examples.
 - `blocked` includes both P1 slots, their dynamic lists, probes and reads in
   A/B order. Neither write is allowed as part of that apply. The direct

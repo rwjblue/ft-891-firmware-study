@@ -65,4 +65,8 @@ text = "Hold [F] (~2 s) to open Menu, scroll to any item (in browse mode, not ed
 
 [[guide.setup]]
 keys = "F-LIST → [F] + [A]/[B]/[C]"
-text = "Tap [F] to open F-LIST, highlight an action with MULTI, and press [F] + [A], [B], or [C] to bind it."
+text = "Tap [F] to open F-LIST, highlight a supported action with MULTI, and press [F] + [A], [B], or [C] to bind it."
+
+[[guide.setup]]
+keys = "CAT FK v1 · simulator only"
+text = "Menu Favorites 1.2 can read or replace one shortcut without running it. On idle receive with TX Watch off, check AI; returns AI0; in the simulator’s CAT console. Send FK01C,00; to discover FAV. Assigning 16-03 to [F]+[B] changes its label to HFP, not the power level."

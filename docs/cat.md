@@ -2,7 +2,7 @@
 
 MAIN `01-10` implements Yaesu's serial CAT (Computer-Aided Transceiver) protocol on SCI4 using a 121-entry command table (`0x19598`) paired with a 121-entry handler jump table (`0x193b4`) inside `cat_command_dispatch` (`0x193a0`). This page maps every table entry (`stock-binary` verified against decoded `AH065_M_V0110.bin`, SHA-256 `ce63d753f453a4de60cde100afaa1da607779b22af7dbd037187277e506272a3`, cross-checked against `manual` definitions in Yaesu's [FT-891 CAT Operation Reference Book, 1909-C](sources.md); see [evidence levels](sources.md#evidence-levels)), lists every manual divergence and undocumented command, and names the radio RAM state each handler touches. Page numbers below are printed manual pages, not PDF viewer page numbers; run `mise run study cat "$MAIN"` to validate and list all 121 entries offline.
 
-For the proposed use of the rejected `FK` command, see [Button assignments over CAT](configuration-protocol.md) and [JSON presets](configuration-presets.md). The table below describes stock firmware.
+For Menu Favorites 1.2’s simulator-tested use of `FK`, see [Button assignments over CAT](configuration-protocol.md) and [JSON presets](configuration-presets.md). The table below describes stock firmware.
 
 ## Dispatcher and transport
 

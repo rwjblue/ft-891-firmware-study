@@ -27,6 +27,7 @@ const UPSTREAM_TESTED = [
 
 // Keep evidence for earlier versions when the bundled minor version changes.
 const LOCAL_HISTORICAL = [
+  { id: "menu-favorites", version: "1.1", status: "cpu" },
   { id: "menu-favorites", version: "1.0", status: "bench" },
   { id: "quick-tune", version: "2.1", status: "cpu" },
   { id: "swr-sweep", version: "0.1", status: "cpu" },
@@ -62,7 +63,7 @@ const LOCAL_TESTED = [
   { id: "idle-multi", version: "0.2", status: "cpu" },
   { id: "key-bus", version: "1.1", status: "cpu" },
   { id: "lifecycle-bus", version: "0.1", status: "cpu" },
-  { id: "menu-favorites", version: "1.1", status: "cpu" },
+  { id: "menu-favorites", version: "1.2", status: "cpu" },
   { id: "mode-select", version: "0.1", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
