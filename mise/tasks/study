@@ -8,7 +8,7 @@ case "${1-}" in
     shift
     exec node tools/study-fram-verify.ts "$@"
     ;;
-  inventory|map|progress|menus|functions|cat)
+  inventory|map|progress|menus|functions|cat|cw-width)
     if [[ ! -f node_modules/@ltd/j-toml/package.json ]]; then
       echo 'Missing Node dependencies. Run mise run setup first.' >&2
       exit 1

@@ -6,7 +6,7 @@
 
 ## What can be reproduced from stock MAIN `01-10` (`stock-binary`)
 
-With your [decoded MAIN `01-10` image](../sources.md#decoding-local-main-panel-and-dsp-images) (`MAIN=/path/to/AH065_M_V0110.bin`), run `mise run study cw-width "$MAIN"`. The command reads two independent lookup tables directly from the image instead of guessing a formula:
+After [Node setup](../../CONTRIBUTING.md#setup), run `mise run study cw-width "$MAIN"` with your [decoded MAIN `01-10` image](../sources.md#decoding-local-main-panel-and-dsp-images) (`MAIN=/path/to/AH065_M_V0110.bin`). The command runs offline without Python and reads two independent lookup tables directly from the image instead of guessing a formula:
 
 | Question | Static observation (`stock-binary`) |
 | --- | --- |

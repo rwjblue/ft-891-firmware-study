@@ -71,7 +71,7 @@ MAIN and PANEL have the same length. Use the decoded SHA-256 values in [the prof
 | `mise run check`, `test`, `test-c`, `test-ghidra`, `test-patch`, `test-panel-splash`, `study map`, `study progress` | **None** | Fully offline using checked-in tables and synthetic fixtures. |
 | `mise run study inventory <zip>` | Factory ZIP | Read-only hash and member verification. |
 | `mise run study menus`, `functions`, `cat` | Decoded `MAIN` `.bin` | Offline Node after `setup`; verifies exact size and decoded SHA-256 before reading table records. |
-| `mise run study cw-width` | Decoded `MAIN` `.bin` | Verified by decoded SHA-256; read-only. |
+| `mise run study cw-width` | Decoded `MAIN` `.bin` | Offline Node after `setup`; verifies exact size and decoded SHA-256 before comparing both width tables. Only `--assembly` needs the optional H8 disassembler. |
 | `mise run study dsp <dat>` | Stock `DSP` `.dat` | Verifies size, SHA-256, boot-table checksum, and 8 sections; optional `--decode <bin>` writes flat 256 KiB L2 RAM outside any checkout. |
 | `mise run ghidra-project`, `decomp-export` | Decoded `MAIN`, `PANEL`, or `DSP` `.bin` | Outputs stay strictly outside the study repo. |
 | `mise run build-patch` | None (default) or `--image` decoded `.bin` | Both `--image` and `--stackable` add `expect` bytes; keep them outside all Git/jj checkouts. |
