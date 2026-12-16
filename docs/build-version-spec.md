@@ -78,7 +78,7 @@ breaking previously flashed codes:
 
 #### Format v2 (`bit 29 = 1, bit 28 = 0`)
 Used automatically when any selected mod has `bitIndex` in `28..62` (up to **63 catalog mods**):
-- **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = original `franco-proven` with `bandupdown`, `4` = `rwjblue-suite`, `5` = `franco-proven` without `bandupdown`, `6..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`site/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`6..15`) when a UI preset changes so older v2 codes always decode identically.
+- **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = original `franco-proven` with `bandupdown`, `4` = `rwjblue-suite`, `5` = `franco-proven` without `bandupdown`, `6`/`7` = Recommended pair before Mode & Sideband Select, `8`/`9` = Recommended pair with it, `10..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`site/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`10..15`) when a UI preset changes so older v2 codes always decode identically.
 - v2 cannot encode custom uploads or a selection more than four toggles from every frozen preset. The website cannot prepare patched MAIN for a combination without a short code.
 - **Bits `23..0` (4 × 6-bit slots):** Up to 4 toggled mod codes (`bitIndex + 1`, range `1..63`; `0` = unused), sorted ascending and XOR'd against the base preset.
 
@@ -154,6 +154,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `16` | `atas-tune` | `2026-12-11` |
 | `17` | `swr-plot` (retired) | `2026-12-15` |
 | `18` | `swr-sweep` | `2026-12-15` |
+| `19` | `mode-select` | `2026-12-15` |
 
 The retired registry keeps old codes legible in the decoder. A recipe containing
 any retired mod cannot be rebuilt from its code.
@@ -197,6 +198,6 @@ Verified by `site/web/test_wasm.mjs` and `tests/test_wasm_web.py`:
 | Date max | `2089-12-31` | `ZWZ` |
 | v1 two mods | `2026-12-11`, `["voltmeter", "bandupdown"]` | `0CB-000003` |
 | v1 + custom + commit | `2026-12-11`, `["voltmeter", "bandupdown", "key-bus", "menu-favorites"]`, `custom=true`, `commit="f3ca8bde"` | `0CB-8000C3` / `0CB-8000C3+F3CA` |
-| v2 Preset + 1 delta | `2026-12-11`, Recommended Pack + `waitdefer` (`forceVersion=2`) | `0CB-GH0000` (`preset=recommended`, toggle bit 3 → slot 4) |
+| v2 Preset + 1 delta | `2026-12-11`, Original Recommended Pack + `waitdefer` (`forceVersion=2`) | `0CB-GH0000` (`preset=recommended`, toggle bit 3 → slot 4) |
 | v3+ rejected | `0CB-R00000` | Throws `Newer build-code format (v3+)` |
 | CAT `VS;` | `2026-12-11`, `f3ca8bde`, `0CB-000003`, `["voltmeter", "bandupdown"]` | `VS2026-12-11,f3ca8bd,0CB-000003,voltmeter,bandupdown;` |

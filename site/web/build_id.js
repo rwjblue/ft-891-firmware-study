@@ -16,7 +16,7 @@ import { patchEvidence } from "./patch_evidence.js";
  * Immutable append-only registry of historical v2 preset snapshots (codes 1..15).
  * NEVER mutate an assigned presetCode's patchIds — previously flashed v2 build
  * codes decode against these exact historical snapshots. When a UI preset
- * changes in catalog.js, append a new presetCode (8..15) here instead.
+ * changes in catalog.js, append a new presetCode (10..15) here instead.
  */
 export const FROZEN_V2_PRESETS = Object.freeze([
   Object.freeze({
@@ -122,6 +122,44 @@ export const FROZEN_V2_PRESETS = Object.freeze([
       "profiles",
       "data-wide-default",
       "quick-tune",
+    ]),
+  }),
+  Object.freeze({
+    id: "recommended",
+    presetCode: 8,
+    patchIds: Object.freeze([
+      "voltmeter",
+      "bandupdown",
+      "quickdial_fine",
+      "key-bus",
+      "menu-favorites",
+      "idle-multi",
+      "dual-tx-meter",
+      "band-filters",
+      "softkey-pages",
+      "profiles",
+      "data-wide-default",
+      "quick-tune",
+      "mode-select",
+    ]),
+  }),
+  Object.freeze({
+    id: "recommended-modekeys",
+    presetCode: 9,
+    patchIds: Object.freeze([
+      "voltmeter",
+      "bandupdown",
+      "quickdial_fine",
+      "modekeys",
+      "key-bus",
+      "menu-favorites",
+      "idle-multi",
+      "dual-tx-meter",
+      "band-filters",
+      "profiles",
+      "data-wide-default",
+      "quick-tune",
+      "mode-select",
     ]),
   }),
 ]);

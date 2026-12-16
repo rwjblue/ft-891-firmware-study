@@ -15,7 +15,7 @@ export const FLASH_891_REF = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/8bde31ba560f4b08faf067cd75bbde1061ae6bb1";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/1e077cb16b2efcecef02a60be3f0f15545d4a69b";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -501,6 +501,33 @@ export const PATCH_CATALOG = Object.freeze([
     },
   },
   {
+    id: "mode-select",
+    bitIndex: 19,
+    version: "0.1.0",
+    addedDate: "2026-12-15",
+    name: "Mode & Sideband Select",
+    shortName: "Mode & Sideband Select",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/mode-select/README.md`,
+    boards: ["Main"],
+    category: "Front-Panel Controls",
+    simulatable: true,
+    inRecommended: true,
+    requires: ["key-bus"],
+    conflicts: [],
+    footprint: "MAIN · One scratch byte · Uses existing Menu 11-07",
+    summary: "Choose LSB, AUTO or USB right from MODE SELECT. Turn the VFO dial or MULTI, then click MULTI or wait.",
+    stock: "MODE SELECT offers SSB. For a specific sideband you have to find Menu 11-07, SSB BFO.",
+    solution: "Selecting SSB opens a second picker centered on AUTO. Accepting changes the global sideband for both VFOs on all bands. Both knobs also work in BAND SELECT.",
+    gesture: "Hold BAND, choose SSB, then turn left for LSB or right for USB. Click MULTI or wait at each step.",
+    source: {
+      type: "local",
+      url: "./patches/mode-select.patch.json",
+      sha256: "352900c53e535a92369a16ba605e29849cf2852f054f79f08d8ce915e3c6f07d",
+    },
+  },
+  {
     id: "swr-sweep",
     bitIndex: 18,
     version: "0.3.0",
@@ -598,6 +625,7 @@ export const RECOMMENDED_PATCH_IDS = Object.freeze([
   "profiles",
   "data-wide-default",
   "quick-tune",
+  "mode-select",
 ]);
 
 export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([
@@ -613,6 +641,7 @@ export const RECOMMENDED_MODEKEYS_PATCH_IDS = Object.freeze([
   "profiles",
   "data-wide-default",
   "quick-tune",
+  "mode-select",
 ]);
 
 // Internal shared plumbing patches (like key-bus) keep their build-code bitIndex
@@ -630,16 +659,16 @@ export function isRecommendedSelection(ids) {
 export const DISTRIBUTION_PRESETS = Object.freeze([
   {
     id: "recommended",
-    presetCode: 6,
+    presetCode: 8,
     name: "FT-891 Open Firmware (Recommended)",
     shortLabel: "Recommended",
     badge: "Recommended",
-    description: "The complete everyday upgrade: live voltage, dual TX meters, quick USB/LSB & power shortcuts, 2-page soft keys, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
+    description: "The complete everyday upgrade: live voltage, dual TX meters, USB/LSB in MODE SELECT, power shortcuts, 2-page soft keys, per-band filters, profiles, 3 kHz DATA width, and 5 W Quick Tune.",
     patchIds: [...RECOMMENDED_PATCH_IDS],
   },
   {
     id: "recommended-modekeys",
-    presetCode: 7,
+    presetCode: 9,
     name: "Recommended (Per-Mode Soft Keys)",
     shortLabel: "Recommended · Per-Mode",
     badge: "Alternative",
@@ -698,6 +727,17 @@ export const FEATURE_TASK_ORDER = Object.freeze([
  */
 export const FEATURE_CATALOG = Object.freeze([
   // ── Recommended firmware capabilities ─────────────────────────────────────
+  {
+    id: "mode-select",
+    title: "Switch USB/LSB in MODE SELECT",
+    taskGroup: "Shortcuts & Profiles",
+    tier: "recommended",
+    modId: "mode-select",
+    gesture: "Hold [BAND] → SSB → LSB / AUTO / USB",
+    summary: "Pick a sideband without assigning a favorite. Use the VFO dial or MULTI for both steps. Click MULTI or wait to accept.",
+    howTo: "Hold BAND and release. Choose SSB. From AUTO, turn one step left for LSB or right for USB. Accepting changes Menu 11-07 for both VFOs on all bands. Already in SSB? Hold BAND, release and click MULTI twice to restore AUTO.",
+    keywords: ["ssb", "usb", "lsb", "usb/lsb", "sideband", "switch", "bfo", "11-07", "mode", "dial", "band select", "multi", "auto"],
+  },
   {
     id: "programmable-shortcuts",
     title: "Programmable Quick Shortcuts ([F] + [A/B/C])",

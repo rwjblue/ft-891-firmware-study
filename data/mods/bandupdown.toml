@@ -46,4 +46,4 @@ text = "Steps down one band immediately."
 
 [[guide.use]]
 keys = "Hold [BAND] (~1 s)"
-text = "Opens stock MODE SELECT — release and turn the Main Dial to pick a mode."
+text = "Opens MODE SELECT. Release and turn the main dial. With Mode & Sideband Select you can also turn MULTI and choose LSB, AUTO or USB under SSB."

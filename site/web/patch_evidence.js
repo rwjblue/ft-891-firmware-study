@@ -62,6 +62,7 @@ const LOCAL_TESTED = [
   { id: "key-bus", version: "1.1", status: "cpu" },
   { id: "lifecycle-bus", version: "0.1", status: "cpu" },
   { id: "menu-favorites", version: "1.1", status: "cpu" },
+  { id: "mode-select", version: "0.1", status: "cpu" },
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
   { id: "quick-tune", version: "2.2", status: "cpu" },
