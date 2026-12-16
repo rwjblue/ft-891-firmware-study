@@ -1,3 +1,5 @@
+import { FRAM_SIZE } from "./fram_backup.js";
+import { backupDraft, inspectBackup } from "./preset_backup.js";
 import { example } from "./preset_data.js";
 import { bindingFor, copyConfiguration, labelFor, PresetRadio } from "./preset_radio.js";
 import { VersionError } from "./preset_json.js";
@@ -203,7 +205,7 @@ function load(preset, state, message, focus) {
   if (draftState === "Unsaved" && !confirm("Discard unsaved changes to this draft?")) return;
   const initial = !draft;
   draft = preset;
-  invalidatePreview();
+  draftChanged();
   draftState = state;
   name.value = preset.name;
   selectGroup(assigned(preset.configuration)[0] || destinations.find(key => key.id === "FAV,B"), !initial && !focus);
@@ -213,7 +215,7 @@ function load(preset, state, message, focus) {
 
 function assign(key) {
   draft = setBinding(draft, selected, key, radio);
-  invalidatePreview();
+  draftChanged();
   draftState = "Unsaved";
   render();
   status(`${selected.label}: ${key ? actionText(bindingAt(selected)) : "left alone"}. Unsaved changes.`);
@@ -227,7 +229,7 @@ $("layout-omit").addEventListener("click", () => {
   picker.focus();
 });
 name.addEventListener("input", () => {
-  invalidatePreview();
+  draftChanged();
   draft = { ...draft, name: name.value };
   draftState = "Unsaved";
   draftTitle();
@@ -324,16 +326,106 @@ $("preset-export").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   status("Exported v1 JSON. Saved presets were not changed.");
 });
+// File reads may finish after cancellation, a newer import or an edit. Drop
+// both pending reads and visible backup choices whenever the draft changes.
+const backupFile = $("backup-file");
+const backupStatus = $("backup-status");
+const backupUse = $("backup-use");
+const choices = $("backup-choices");
+let importRevision = 0;
+const backupRows = new Map();
+function clearImport(message = "") {
+  importRevision++;
+  backupRows.clear();
+  choices.replaceChildren();
+  $("backup-notes").replaceChildren();
+  $("backup-review").hidden = $("backup-cancel").hidden = backupUse.disabled = true;
+  backupStatus.textContent = message;
+}
+function draftChanged() {
+  clearImport($("backup-cancel").hidden ? "" : "Backup preview cleared.");
+  invalidatePreview();
+}
+function reviewBackup() {
+  backupUse.disabled = true;
+  const rows = [];
+  for (const [box, row] of backupRows) if (box.checked) rows.push(row);
+  if (!rows.length) {
+    backupStatus.textContent = backupRows.size ? "Check the shortcuts to keep." : "No supported shortcuts found.";
+    return;
+  }
+  try {
+    const preset = backupDraft(rows);
+    backupStatus.textContent = `${rows.length} selected. Only checked shortcuts will go into the new draft.`;
+    backupUse.disabled = false;
+    return preset;
+  } catch (error) {
+    backupStatus.textContent = error.message;
+  }
+}
+choices.addEventListener("change", reviewBackup);
+backupUse.addEventListener("click", () => {
+  const preset = reviewBackup();
+  if (preset) load(preset, "Unsaved", "Copied selected shortcuts. Review the draft before saving or exporting.", name);
+});
+$("backup-open").addEventListener("click", () => {
+  clearImport();
+  backupFile.click();
+});
+function cancelBackup() {
+  clearImport("Cancelled. Your draft is unchanged.");
+  $("backup-open").focus();
+}
+$("backup-cancel").addEventListener("click", cancelBackup);
+backupFile.addEventListener("cancel", cancelBackup);
+window.addEventListener("pagehide", () => clearImport());
+backupFile.addEventListener("change", async () => {
+  const file = backupFile.files[0];
+  backupFile.value = "";
+  if (!file) return cancelBackup();
+  clearImport("Reading locally…");
+  const revision = importRevision;
+  invalidatePreview("USB preview cleared. Preview the draft again before applying.");
+  if (file.size !== FRAM_SIZE) return clearImport("Choose one raw 32 KiB backup (32,768 bytes). Your draft is unchanged.");
+  $("backup-cancel").hidden = false;
+  try {
+    const buffer = await file.arrayBuffer();
+    if (revision !== importRevision) return;
+    const { rows, notes } = await inspectBackup(new Uint8Array(buffer));
+    if (revision !== importRevision) return;
+    for (const note of notes) $("backup-notes").append(element("li", note));
+    for (const row of rows) {
+      const { key, binding, source } = row;
+      const label = element("label", "");
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.autocomplete = "off";
+      box.value = key.id;
+      backupRows.set(box, row);
+      label.append(box, element("span", `${source} · ${key.label} → ${actionText(binding)}`));
+      choices.append(label);
+    }
+    $("backup-review").hidden = false;
+    reviewBackup();
+  } catch {
+    if (revision === importRevision) clearImport("Couldn’t read a valid full FT-891 backup. Your draft is unchanged.");
+  }
+});
+
 $("preset-import").addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", async () => {
   const file = fileInput.files[0];
   fileInput.value = "";
   if (!file) return;
+  clearImport();
+  const revision = importRevision;
   try {
     if (file.size > 16384) throw new RangeError();
     const preset = readPreset(await file.arrayBuffer());
+    if (revision !== importRevision) return;
     load(preset, "Unsaved", "Imported as a draft. Save locally to keep a copy here.");
   } catch (error) {
+    if (revision !== importRevision) return;
     let reason = error.message;
     if (error instanceof VersionError) reason = "Expected protocolVersion 1.";
     else if (error instanceof RangeError) reason = "Maximum file size is 16,384 bytes.";
@@ -372,6 +464,7 @@ function setupRadio() {
     return binding ? actionText(binding) : value;
   };
   function refresh() {
+    $("backup-open").disabled = busy;
     connect.disabled = baud.disabled = Boolean(radio);
     disconnect.disabled = !radio || radio.disconnected;
     $("radio-connected").hidden = !current;
@@ -399,6 +492,7 @@ function setupRadio() {
 
   async function run(progress, action, browseTarget) {
     if (busy) return;
+    if (!$("backup-cancel").hidden) clearImport("Backup preview cleared for USB activity.");
     busy = true;
     plan = null;
     message.textContent = progress;
@@ -489,12 +583,12 @@ function setupRadio() {
     });
   });
   refresh();
-  return () => {
+  return (reason = "Draft changed. Preview again.") => {
     radio?.invalidate();
     if (!plan && !(current && !busy && error.textContent)) return;
     error.textContent = "";
     plan = null;
-    message.textContent = "Draft changed. Preview again.";
+    message.textContent = reason;
     refresh();
   };
 }

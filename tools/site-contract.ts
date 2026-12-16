@@ -51,7 +51,7 @@ export const assets = new Set([
   "decoder_changes.js", "fram_backup.js", "fw_cache.js", "manual_pdf.js", "mod_guides_data.js", "mod_previews.js", "patch_evidence.js",
   "patcher.js", "radio_lock.js", "sfl_zip.js", "sha256.js", "sim_helpers.js", "site_theme.js",
   "supersession.js", "version_report.js", "walkthrough.js", "preset_json.js", "schemas/ft-891-preset-v1.json",
-  "presets.css", "preset_cat.js", "preset_data.js", "preset_radio.js", "preset_model.js",
+  "presets.css", "preset_backup.js", "preset_cat.js", "preset_data.js", "preset_radio.js", "preset_model.js",
   ...Array.from(entries.values(), entry => `${entry}.js`),
   ...bundledPatchIds.map(id => `patches/${id}.patch.json`),
   // Compatibility paths published by Pages, not additional runtime dependencies.
@@ -277,10 +277,11 @@ function checkLinks(page: string, doc: SiteElement, pages: Map<string, SiteEleme
 function checkControls(page: string, body: SiteElement, ref: string) {
   if (page === "presets.html") {
     const byId = new Map(elements(body).map(el => [el.attrs.id, el]));
-    for (const id of ["radio-connect", "radio-apply"]) {
+    for (const id of ["radio-connect", "radio-apply", "backup-use"]) {
       const button = byId.get(id);
       assert(button?.tag === "button" && "disabled" in button.attrs, `disabled ${id}`);
     }
+    assert("hidden" in (byId.get("backup-review")?.attrs ?? {}), "hidden backup review");
     assert("hidden" in (byId.get("radio-connected")?.attrs ?? {}), "hidden radio controls");
   }
   if (page === "flash.html") {

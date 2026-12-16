@@ -57,6 +57,93 @@
   };
   const favorite = { type: "menu", id: "16-03" };
   const cw = { protocolVersion: 1, radio: "FT-891", name: "Quick access to CW power", configuration: { favorites: { B: favorite } } };
+  const synthetic = () => {
+    const bytes = new Uint8Array(32768).fill(255);
+    bytes.set([165, 90, 165, 90], 2);
+    bytes[10] = 1;
+    bytes.set([10, 3, 36, 254], 0x16e);
+    bytes.set([77, 255, 10, 3, 36, 1, 2, 3, 4, 5, 6, 7, 8, 9], 0x5600);
+    bytes.set([70, 0, 134, 202, 77, 202, 154, 80, 1, 1, 2, 3, 4, 5, 6], 0x5800);
+    bytes.set([77, 5, 161, 94], 0x5b94);
+    bytes.set(new TextEncoder().encode("private-canary"), 0x200);
+    return bytes;
+  };
+  const choose = (content, read) => {
+    const files = new DataTransfer();
+    files.items.add(new File([content], "private-canary.bin"));
+    const input = $("backup-file");
+    input.files = files.files;
+    if (read) input.files[0].arrayBuffer = read;
+    input.dispatchEvent(new Event("change"));
+    check(!input.files.length, "release selected file");
+  };
+  const option = id => $("backup-choices").querySelector(`[value="${id}"]`);
+  const inspect = async () => {
+    choose(synthetic());
+    for (let n = 0; n < 100; n++) {
+      if (!$("backup-review").hidden) return;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    throw new Error("No backup preview");
+  };
+  const backup = async width => {
+    await open(width);
+    let calls = 0;
+    const blocked = () => { calls++; throw new Error("Unexpected I/O"); };
+    win().fetch = win().XMLHttpRequest = win().WebSocket = win().navigator.sendBeacon = blocked;
+    if ("serial" in win().navigator) Object.defineProperty(win().navigator, "serial", { value: { requestPort: blocked } });
+    const before = JSON.stringify(localStorage);
+    const resources = () => win().performance.getEntriesByType("resource").length;
+    const count = resources();
+    set("preset-name", "Do not discard");
+    await inspect();
+    check($("backup-use").disabled && $("backup-choices").children.length === 26, "all recovered, none selected");
+    check($("backup-review").innerText.includes("can transmit") && !frame.contentDocument.body.innerText.includes("private-canary"), "safe labels");
+    check(frame.contentDocument.documentElement.scrollWidth <= width, "backup preview fits");
+    option("PAGES,P2C").click();
+    for (const other of ["MODEKEYS,CWA", "KEYS,A"]) {
+      option(other).click();
+      check($("backup-use").disabled && $("backup-status").textContent.includes("only one"), "no mixed sources");
+      option(other).click();
+    }
+    option("FAV,B").click();
+    click("backup-use"); // Decline discard.
+    check($("preset-name").value === "Do not discard" && option("FAV,B").checked, "protect unsaved edits");
+    win().confirm = () => true;
+    click("backup-use");
+    check($("backup-review").hidden && $("draft-title").textContent.startsWith("Unsaved") &&
+      frame.contentDocument.activeElement === $("preset-name"), "unsaved draft with name focus");
+    const expected = { ...cw, name: "My button layout", configuration: { ...cw.configuration, pages: { P2C: { type: "tool", id: "QTUNE" } } } };
+    check(JSON.stringify(await exported()) === JSON.stringify(expected), "only selected portable shortcuts");
+    await upload(JSON.stringify(expected));
+    check($("layout-bindings").children.length === 2 && $("layout-bindings").innerText.includes("Quick Tune"), "ordinary JSON round trip");
+    let release;
+    const delayed = () => choose(synthetic(), () => new Promise(resolve => { release = resolve; }));
+    delayed();
+    set("preset-name", "New edit");
+    release(synthetic().buffer);
+    await Promise.resolve();
+    check($("backup-review").hidden && $("preset-name").value === "New edit", "edit cancels pending read");
+    delayed();
+    click("backup-cancel");
+    release(synthetic().buffer);
+    await Promise.resolve();
+    check($("backup-review").hidden && $("backup-status").textContent.includes("Cancelled"), "cancel during read");
+    delayed();
+    choose(new Uint8Array(32769), blocked);
+    release(synthetic().buffer);
+    await Promise.resolve();
+    check($("backup-review").hidden && $("backup-status").textContent.includes("32 KiB"), "reject size before reading, ignore older result");
+    await inspect();
+    choose(synthetic(), async () => { throw new Error("private-canary"); });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    check($("backup-review").hidden && $("backup-status").textContent.includes("unchanged") &&
+      !$("backup-status").textContent.includes("private-canary"), "generic read error clears prior preview");
+    await inspect();
+    $("backup-file").dispatchEvent(new Event("cancel"));
+    check($("backup-review").hidden && $("backup-use").disabled, "chooser cancel clears choices");
+    check(!calls && count === resources() && JSON.stringify(localStorage) === before, "no backup requests, connections or storage");
+  };
   const connected = async width => {
     await open(width);
     if (!("serial" in win().navigator)) {
@@ -137,6 +224,13 @@
     layout(width);
     click("radio-apply");
     check(!writes().length && $("radio-status").textContent.includes("Cancelled"), "decline confirmation");
+    const beforeBackup = commands.length;
+    await inspect();
+    check($("radio-apply").disabled, "opening a backup invalidates USB preview");
+    option("FAV,B").click();
+    win().confirm = () => true;
+    click("backup-use");
+    check($("radio-apply").disabled && commands.length === beforeBackup && requests === 1, "adoption does not contact connected peer");
     set("preset-name", "My CW preset");
     check($("radio-apply").disabled, "editing invalidates preview");
     click("radio-preview");
@@ -273,6 +367,7 @@
   };
   try {
     for (const width of [1280, 390, 320]) {
+      await backup(width);
       await connected(width);
       await open(width);
       check(JSON.stringify(await exported()) === JSON.stringify(cw), "F+B only");
@@ -387,7 +482,7 @@
     check($("preset-error").textContent.includes("blocked"), "storage unavailable");
     check(JSON.stringify(await exported()) === JSON.stringify({ ...hybrid,
       configuration: { ...hybrid.configuration, favorites: { B: favorite } } }), "lossless export with blocked storage");
-    return `Presets: 1280/390/320, all sets, conflicts, hybrid, reload, invalid files, overwrite, blocked storage and ${"serial" in win().navigator ? "FAV + sparse simulated USB with MODS" : "no USB"} passed`;
+    return `Presets: 1280/390/320, private backup, all sets, conflicts, hybrid, reload, invalid files, overwrite, blocked storage and ${"serial" in win().navigator ? "FAV + sparse simulated USB with MODS" : "no USB"} passed`;
   } finally {
     frame.remove();
     for (const name of [cw.name, "Workshop 📻", "Radio snapshot"]) localStorage.removeItem(prefix + name);

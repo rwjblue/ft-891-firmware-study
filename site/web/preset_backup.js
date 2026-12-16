@@ -1,0 +1,100 @@
+import { verifyFramDump } from "./fram_backup.js";
+import { registry } from "./preset_data.js";
+import { actions, destinations, keyOf, offered, serializePreset } from "./preset_model.js";
+
+// MAIN 01-10: ft-891-patches ea7e5314 (menu-favorites, idle-multi,
+// softkey-pages/fk-pages.s) and 891flash 977e5398 (patch-src/modekeys).
+// Menu indices follow numbered rows. F-LIST IDs are NOT menu indices.
+const menus = actions.filter(action => action.type === "menu");
+const functions = new Map(actions.filter(action => action.type === "function")
+  .map(action => [registry.stock.functions[action.id], action]));
+const tagged = code => code >= 0xc0 ? functions.get(code - 0xc0) : menus[code];
+const mods = new Map([
+  [0xa0, "page:MODS"], [0xa1, "tool:QTUNE"], [0xa2, "tool:SWEEP"], [0xa3, "tool:PROFL"], [0xa4, "tool:PLOT"],
+]);
+const blank = record => record.every(byte => byte === 0) || record.every(byte => byte === 0xff);
+const keys = bank => destinations.filter(key => key.bank === bank);
+
+// Return only independent candidates and operator notes, never the verifier's
+// metadata or a view of the input. No marker identifies the installed layout.
+export async function inspectBackup(bytes) {
+  await verifyFramDump(bytes);
+  const rows = [], notes = [];
+  function add(key, action, source) {
+    rows.push({ key, binding: { type: action.type, id: action.id }, source });
+  }
+  function marked(label, record, magic) {
+    if (record[0] === magic) return true;
+    notes.push(`${label} omitted: ${blank(record) ? "no saved record" : "damaged or unsupported record"}.`);
+    return false;
+  }
+
+  // The owner validates each entire record, not just the requested slot.
+  for (const [bank, offset, magic] of [["favorites", 0x5800, 0x46], ["multi", 0x5804, 0x4d]]) {
+    const group = keys(bank);
+    const label = group[0].group;
+    if (!marked(label, bytes.subarray(offset, offset + 1 + group.length), magic)) continue;
+    const values = group.map(key => tagged(bytes[offset + 1 + key.bit]));
+    if (values.every(action => action && offered(bank, action))) {
+      group.forEach((key, i) => add(key, values[i], label));
+    } else notes.push(`${label} omitted: invalid or prohibited shortcut in the set.`);
+  }
+
+  // C shares a word with the F-LIST cursor. Only the first three bytes
+  // are assignments; they may also be a copy from another layout.
+  if (bytes.subarray(0x16e, 0x171).every(code => code === 0)) {
+    notes.push("Three TUNER keys are indistinguishable from empty stock bytes. Check before selecting them.");
+  }
+  for (const key of keys("plain")) {
+    const action = functions.get(bytes[0x16e + key.bit]);
+    if (action) add(key, action, "Shared stock keys");
+    else notes.push(`${key.label} omitted: invalid F-LIST ID.`);
+  }
+
+  const pages = bytes.subarray(0x5807, 0x580f);
+  const saved = marked("Page snapshots", pages, 0x50);
+  const valid = saved && pages[1] <= 1 && pages.subarray(2).every(code => functions.has(code));
+  if (saved && !valid) notes.push("Page snapshots omitted: invalid selector or F-LIST ID. Overrides are separate.");
+  if (valid && keys("plain").some(key => pages[2 + 3 * pages[1] + key.bit] !== bytes[0x16e + key.bit])) {
+    notes.push("The last selected page snapshot differs from the shared stock keys. Neither proves the live layout.");
+  }
+  for (const key of keys("pages")) {
+    const offset = 0x5b80 + 4 * key.bit;
+    const record = bytes.subarray(offset, offset + 4);
+    if (blank(record)) {
+      if (valid) add(key, functions.get(pages[2 + key.bit]), "Page snapshot");
+      continue;
+    }
+    // Never expose the hidden function under a suspect override. K and M
+    // records can be saved even before the first page switch.
+    const [tag, slot, code, complement] = record;
+    let action;
+    if (slot === key.bit && (code ^ complement) === 0xff) {
+      if (tag === 0x4b) action = menus[code];
+      if (tag === 0x4d) action = actions.find(item => keyOf(item) === mods.get(code));
+    }
+    if (action) add(key, action, "Page override");
+    else notes.push(`${key.label} omitted: damaged or unknown override.`);
+  }
+
+  if (marked("Per-mode keys", bytes.subarray(0x5600, 0x560e), 0x4d)) {
+    for (const [label, group] of Map.groupBy(keys("modes"), key => key.group)) {
+      const values = group.map(key => functions.get(bytes[0x5602 + key.bit]));
+      if (values.every(Boolean)) group.forEach((key, i) => add(key, values[i], "Mode snapshot"));
+      else notes.push(`${label} snapshot omitted: invalid F-LIST ID in the set.`);
+    }
+  }
+  return { rows, notes };
+}
+
+export function backupDraft(rows) {
+  // Even P2 + per-mode (legal in a portable file) would mix two different
+  // snapshot owners. Only an explicit editor change may create that hybrid.
+  const layouts = new Set(rows.map(row => row.key.bank).filter(bank => ["plain", "pages", "modes"].includes(bank)));
+  if (layouts.size > 1) throw new Error("Choose only one A/B/C source: stock, pages or per-mode.");
+  const configuration = {};
+  for (const { key: { bank, slot }, binding } of rows) (configuration[bank] ??= {})[slot] = binding;
+  const draft = { protocolVersion: 1, radio: "FT-891", name: "My button layout", configuration };
+  serializePreset(draft); // Same whole-document validation as Save and Export.
+  return draft;
+}

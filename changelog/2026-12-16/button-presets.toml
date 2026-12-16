@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "Plan Favorites, global, two-page or per-mode A/B/C keys and both MULTI dials offline. Save presets locally and share just the shortcuts you choose as JSON. Follow the panel steps or connect over USB to copy, preview and apply assignments supported by your radio. After connecting, select a key and choose Browse MODS to check for page or tool shortcuts. Some builds report only Favorites. Tested with simulated serial only."
+summary = "Plan Favorites, global, two-page or per-mode A/B/C keys and both MULTI dials offline. Preview saved shortcuts from your own 32 KiB FRAM backup and choose which to keep in a draft. The backup stays private, and snapshots may lag panel edits. Save presets locally and share just the shortcuts you choose as JSON. Follow the panel steps or connect over USB to copy, preview and apply assignments supported by your radio. After connecting, select a key and choose Browse MODS to check for page or tool shortcuts. Some builds report only Favorites. Tested with simulated serial only."
 mods = []
 links = ["https://ft891.n1rwj.com/presets.html"]

@@ -43,6 +43,44 @@ The stock picker follows these panel choices, not a particular installed build:
   or an editable Menu row (01-01 through 16-23). Binding doesn't turn the
   dial. A later turn can change and save a setting immediately.
 
+### Start from a saved backup
+
+In [Import shortcuts from a backup](https://ft891.n1rwj.com/presets.html#preset-backup),
+choose **one raw 32 KiB FRAM file** from your own FT-891. Not a ZIP, firmware
+image or JSON file. Keep the original private: it includes settings and
+factory alignment. The editor reads it locally, without saving or uploading
+it, requesting USB access or restoring anything. The same single-file checks
+as [fram-verify](bench-playbook.md) check size, signatures and nonblank
+alignment. They can’t verify a pair of captures or detect all damage.
+
+Check only the assignments you recognize. Choose at most **one** A/B/C
+source, even if both page 2 and per-mode keys look usable. Add Favorites
+and either dial independently. **Replace draft with selection** opens an
+unsaved preset. Cancel to keep the current draft. Review **In this preset**,
+then name it and save or export as usual. Only those shortcuts and the
+ordinary preset fields go into JSON, not the backup name or radio settings.
+
+**Saved does not mean live.** A previous build can leave valid-looking
+records. For MAIN 01-10, the editor interprets these sources:
+
+- [Shared stock keys](studies/key-softkey.md) are A/B/C function IDs only.
+  C’s neighboring byte isn’t a key. These may reflect a page or mode, not a
+  separate global layout. They’re never spliced into another set.
+- [Page snapshots and overrides](https://github.com/rwjblue/ft-891-patches/blob/ea7e5314df7758d93a2ef568225a059e664f3b69/patches/softkey-pages/README.md)
+  stay distinct. A page switch saves F-LIST keys, so subsequent edits may
+  be missing. An invalid selector or function invalidates the snapshot bank.
+  Separate Menu and MODS overrides can survive without it. A suspect override
+  omits that slot rather than exposing a hidden function. A known tool ID
+  doesn’t prove the tool is present or assignable. Quick Tune and SWR Sweep
+  can transmit when used later.
+- [Per-mode snapshots](https://github.com/rwjblue/891flash/blob/977e5398ef8e97736430d80d1122eb4036328c5a/patch-src/modekeys/README.md)
+  can lag panel changes until you leave the mode group. A bad triple omits
+  that group. No current mode or installed mod is inferred.
+- [Favorites](https://github.com/rwjblue/ft-891-patches/blob/ea7e5314df7758d93a2ef568225a059e664f3b69/patches/menu-favorites/README.md)
+  and [Idle MULTI](https://github.com/rwjblue/ft-891-patches/blob/ea7e5314df7758d93a2ef568225a059e664f3b69/patches/idle-multi/README.md)
+  each need a complete, valid set. Missing or damaged records don’t supply
+  defaults. A damaged value that still names a legal shortcut can’t be detected.
+
 ### Choose a MODS shortcut
 
 After **Connect & read**, select an available key and choose **Browse MODS**.
