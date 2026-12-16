@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import standalone from "ajv/dist/standalone/index.js";
+import { presetActions } from "../tools/preset-actions.ts";
 import { parseToml } from "../tools/toml.ts";
 
 // Compile only the checked-in schema. The reader gates the version before the
@@ -10,7 +11,8 @@ export function renderPresetData() {
   const schema = JSON.parse(read("web/schemas/ft-891-preset-v1.json"));
   const banks = schema.properties.configuration.properties;
   const slots = Object.fromEntries(Object.keys(banks).map(bank => [bank, banks[bank].propertyNames.enum]));
-  const registry = parseToml(read("../data/configuration/v1/actions.toml"));
+  const { stock, resources } = parseToml(read("../data/configuration/v1/actions.toml"));
+  const registry = { stock, resources, ...presetActions(JSON.parse(read("../data/configuration/mods-actions.json"))) };
   const example = JSON.parse(read("../data/configuration/v1/cw-power.json"));
   const ajv = new Ajv2020({ strict: true, ownProperties: true, code: { source: true, esm: true } });
   // Ajv emits a CommonJS length helper even for ESM. Count Unicode code points

@@ -30,7 +30,7 @@ select one to edit it. To switch incompatible layouts, choose **Leave alone**
 on the conflicting keys first. Save under another name to keep both layouts.
 Export JSON before clearing browser storage. No USB connection is needed.
 
-The picker follows these panel choices, not a particular installed build:
+The stock picker follows these panel choices, not a particular installed build:
 
 - [Favorites and global or per-mode keys](https://github.com/rwjblue/ft-891-patches/blob/fb092942d76a5a899b2f7d1986802759510d4e0c/patches/menu-favorites/README.md):
   Favorites take any Menu row or one of 39 functions. Global and per-mode
@@ -43,7 +43,22 @@ The picker follows these panel choices, not a particular installed build:
   or an editable Menu row (01-01 through 16-23). Binding doesn't turn the
   dial. A later turn can change and save a setting immediately.
 
-A valid file may contain a known action outside that picker. It stays in
+### Choose a MODS shortcut
+
+After **Connect & read**, select an available key and choose **Browse MODS**.
+This [read-only check](configuration-protocol.md#discover-a-destination)
+asks about just that key. Choose **page · MODS** to open the grid or a
+**tool** for a direct shortcut. Disabled entries are unavailable for that
+key or unknown to this editor. No USB choices doesn’t mean the panel grid
+is empty. The current [web bundle](../data/patches-web.toml) only exposes
+Favorites over FK, without MODS choices.
+
+Choosing a shortcut edits only the draft. Binding it doesn’t run it.
+**Quick Tune and SWR Sweep can transmit when used later.** You don’t have
+to browse to apply a file. Preview still asks for permission for each
+binding. If the list and the answer disagree, reconnect to start over.
+
+A valid file may contain a known action outside the picker. It stays in
 place, including known page and tool IDs. Don't assume a saved layout can
 be restored: **Preview draft** checks each requested binding on the connected
 radio, including unchanged ones. A build may report only Favorites. **Copy
@@ -184,6 +199,13 @@ connected radio's matching `Q` answer takes precedence over an older local
 flag in either direction. A newer build can opt Profiles in without making
 old presets unreadable. A `Y` doesn't override the four fixed FAV exclusions,
 permit an unknown requested ID or imply the tool can run right now.
+
+The editor recognizes IDs from a [public manifest snapshot](../data/configuration/mods-actions.json),
+not the synthetic examples in `actions.toml`. This snapshot is independent of
+the shipping bundle. Its labels describe the source revision; neither the
+presence of an ID nor its source `assignable` flag enables an offline choice.
+See [publishing a mod](publishing-mods.md#refresh-the-preset-action-registry)
+to update it.
 
 ## Apply a preset
 

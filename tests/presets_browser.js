@@ -74,7 +74,9 @@
     const keys = { "FAV,A": "FUNC:10", "FAV,B": "MENU:1601", "FAV,C": "FUNC:36",
       "MODEKEYS,DATAA": "FUNC:00", "MODEKEYS,FMC": "FUNC:19", "PAGES,P2C": "PAGE:MODS", "MULTI,SHIFT": "MENU:1601" };
     const sparse = ["FK01C,00,PAGES,020,01;", "FK01C,01,MODEKEYS,840,02;", "FK01C,02,MULTI,002,03;", "FK01C,03,END;"];
-    let mixed = false, deny = false, edit = false;
+    let mixed = false, deny = false, edit = false, switchKey = false, interrupt = false;
+    const mods = ["PAGE:MODS,Y,001", "TOOL:QTUNE,Y,002", "TOOL:SWEEP,Y,003", "TOOL:PROFL,N,004", "TOOL:PLOT,N,005", "TOOL:NEW,Y,006", "END"];
+    const choice = value => $("mods-actions").querySelector(`[value="${value}"]`);
     const writes = () => commands.filter(cmd => cmd.startsWith("FK01W"));
     let closed = false, requests = 0, supported = true, uncertain = false;
     const requestPort = async () => {
@@ -91,6 +93,14 @@
           let reply = { "AI;": "AI0;", "TX;": "TX0;", "ID;": "ID0650;",
             "FK01C,00;": supported ? "FK01C,00,FAV,007,01;" : "?;", "FK01C,01;": "FK01C,01,END;" }[cmd];
           if (mixed && op === "FK01C") reply = sparse[Number(resource)];
+          if (op === "FK01A") {
+            if (interrupt) return click("radio-disconnect");
+            if (switchKey) {
+              switchKey = false;
+              $("layout-keys").firstElementChild.click();
+            }
+            reply = `${cmd.slice(0, -1)},${key === "PAGES,P2C" ? mods[Number(value)] : "END"};`;
+          }
           if (op === "FK01Q") {
             reply = cmd.slice(0, -1) + (deny && resource === "MULTI" ? ",N;" : ",Y;");
             if (edit) set("preset-name", "Edited during preview");
@@ -111,6 +121,10 @@
     click("radio-connect");
     await until(() => !$("radio-connected").hidden, "connect");
     check(!writes().length && requests === 1 && $("radio-apply").disabled, "read-only discovery");
+    check(!commands.some(cmd => cmd.startsWith("FK01A")), "no eager walks");
+    click("mods-browse");
+    await until(() => $("mods-status").textContent.includes("panel may still have tools"), "empty Favorites list");
+    check(commands.at(-1) === "FK01A,FAV,B,000;" && !$("mods-actions").children.length, "empty at zero");
     const lock = "ft891-flash-uncertain-write";
     await navigator.locks.request(lock, { ifAvailable: true }, held => check(!held, "lock held through preview"));
     click("radio-copy");
@@ -220,8 +234,42 @@
     click("radio-apply");
     await until(() => $("radio-status").textContent.includes("Verified: DATA"), "mixed applied");
     check(writes().slice(2).join("") === "FK01W,MODEKEYS,DATAA,FUNC:09;FK01W,MULTI,SHIFT,FUNC:10;", "only confirmed changes");
+    set("layout-group", "Page 2");
+    check(!$("layout-mods").hidden && !$("mods-browse").hidden, "available, unbrowsed P2C");
+    const start = commands.length;
+    switchKey = true;
+    click("mods-browse");
+    await until(() => $("radio-status").textContent.includes("MODS checked"), "finished MODS walk");
+    check($("layout-mods").hidden && !$("mods-actions").children.length && $("layout-readout").textContent.includes("Page 2 · A"),
+      "no choices for unavailable P2A after selection changes mid-walk");
+    $("layout-keys").lastElementChild.click();
+    check(choice("TOOL:NEW").disabled && choice("TOOL:PLOT").disabled && choice("TOOL:PROFL").disabled, "unknown and grid-only disabled");
+    check(choice("PAGE:MODS").textContent.includes("grid") && choice("PAGE:MODS").getAttribute("aria-pressed") === "true", "page shortcut");
+    for (const code of ["QTUNE", "SWEEP"]) check(choice(`TOOL:${code}`).textContent.includes("can transmit"), "later TX warning");
+    layout(width, "P2AP2BP2C");
+    choice("TOOL:QTUNE").click();
+    check(frame.contentDocument.activeElement === choice("TOOL:QTUNE") && (await exported()).configuration.pages.P2C.id === "QTUNE",
+      "select in draft and restore focus");
+    check(commands.slice(start).join() === ["AI;", "TX;", ...mods.map((_, i) => `FK01A,PAGES,P2C,00${i};`)].join(), "browse and pick only read");
+    click("radio-preview");
+    await until(() => !$("radio-apply").disabled, "tool preview");
+    check(commands.includes("FK01Q,PAGES,P2C,TOOL:QTUNE;") && writes().length === 4, "probe, no writes");
+    win().confirm = text => text.includes("PAGE:MODS → TOOL:QTUNE");
+    click("radio-apply");
+    await until(() => $("radio-status").textContent.includes("Verified: Page 2"), "tool apply");
+    check(commands.slice(-2).join() === "FK01W,PAGES,P2C,TOOL:QTUNE;,FK01R,PAGES,P2C;", "write and verify");
+    const oldChoice = choice("PAGE:MODS");
     click("radio-disconnect");
     await until(() => !$("radio-connect").disabled, "mixed disconnect");
+    check($("layout-mods").hidden && !choice("TOOL:QTUNE"), "discard on disconnect");
+    click("radio-connect");
+    await until(() => !$("radio-connected").hidden, "new session");
+    oldChoice.click();
+    check(!choice("TOOL:QTUNE") && !$("mods-browse").hidden && $("layout-readout").textContent.includes("QTUNE"), "no stale options or edits");
+    interrupt = true;
+    click("mods-browse");
+    await until(() => !$("radio-connect").disabled, "interrupted browse");
+    check($("layout-mods").hidden && !choice("TOOL:QTUNE") && writes().length === 5, "interrupted browse clears choices");
   };
   try {
     for (const width of [1280, 390, 320]) {
@@ -321,7 +369,7 @@
         JSON.stringify(await exported()) === JSON.stringify(hybrid), `protect imported draft: ${id}`);
     }
     check(prompts === 3, "ask before discarding an unsaved import");
-    check($("layout-bindings").textContent.includes("grid only") && $("layout-bindings").children.length === 2, "preserved bank visibility");
+    check($("layout-bindings").textContent.includes("Operating profiles") && $("layout-bindings").children.length === 2, "preserved bank visibility");
     $("layout-bindings").firstElementChild.click();
     check($("layout-warning").textContent.includes("outside") && $("layout-readout").textContent.includes("PROFL"), "outside picker");
     set("layout-group", "Menu Favorites");
@@ -339,7 +387,7 @@
     check($("preset-error").textContent.includes("blocked"), "storage unavailable");
     check(JSON.stringify(await exported()) === JSON.stringify({ ...hybrid,
       configuration: { ...hybrid.configuration, favorites: { B: favorite } } }), "lossless export with blocked storage");
-    return `Presets: 1280/390/320, all sets, conflicts, hybrid, reload, invalid files, overwrite, blocked storage and ${"serial" in win().navigator ? "FAV + sparse simulated USB" : "no USB"} passed`;
+    return `Presets: 1280/390/320, all sets, conflicts, hybrid, reload, invalid files, overwrite, blocked storage and ${"serial" in win().navigator ? "FAV + sparse simulated USB with MODS" : "no USB"} passed`;
   } finally {
     frame.remove();
     for (const name of [cw.name, "Workshop 📻", "Radio snapshot"]) localStorage.removeItem(prefix + name);

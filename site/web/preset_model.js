@@ -45,11 +45,16 @@ const functions = [
   "PTC · CW pitch", "KYR · CW keyer", "BKI · Break-in", "T/D · FM tone / DCS", "TNE · CTCSS tone", "DCS · DCS code",
   "RPT · Repeater shift", "REV · Reverse", "ATAS · Frequency up", "ATAS · Frequency down",
 ];
+// Operator copy only. The manifest projection defines the recognized IDs.
 const dynamic = {
-  MODS: "Open the grid without running a tool", QTUNE: "Quick Tune (can transmit)",
-  SWEEP: "One sweep (can transmit)", PROFL: "Profiles",
+  "page:MODS": "Open the grid without running a tool",
+  "tool:QTUNE": "Quick Tune (can transmit when used)",
+  "tool:SWEEP": "One SWR sweep (can transmit when used)",
+  "tool:PROFL": "Operating profiles",
+  "tool:PLOT": "Manual SWR plot",
 };
 
+export const keyOf = action => `${action.type}:${action.id}`;
 const two = number => String(number).padStart(2, "0");
 const { stock } = registry;
 export const actions = [
@@ -59,12 +64,12 @@ export const actions = [
   ...Object.entries(stock.functions).map(([id, code]) => ({
     type: "function", id, label: functions[code], excluded: stock.fav_excluded.includes(code),
   })),
-  ...registry.actions.map(({ type, id, label, assignable }) => ({
-    type, id, label: `${label} · ${dynamic[id]} · ${assignable ? "assignable in example only" : "grid only in example"}`, buildSpecific: true,
+  ...registry.actions.map(action => ({
+    type: action.type, id: action.id, buildSpecific: true,
+    label: `${action.label} · ${dynamic[keyOf(action)] ?? action.id}`,
   })),
 ];
 
-export const keyOf = action => `${action.type}:${action.id}`;
 const byKey = new Map(actions.map(action => [keyOf(action), action]));
 export function describe(action) {
   const match = byKey.get(keyOf(action));
@@ -131,11 +136,16 @@ export function offered(bank, action) {
   }
 }
 
+export function inPicker(destination, action, radio) {
+  if (!action.buildSpecific) return offered(destination.bank, action);
+  return Boolean(radio?.choicesFor(destination)?.some(row => row.action === action && row.assignable));
+}
+
 export const assigned = configuration => destinations.filter(({ bank, slot }) => configuration[bank]?.[slot]);
 
 // A draft can be empty. Never substitute a default or rebuild other banks
 // from what the picker happens to display.
-export function setBinding(preset, destination, key) {
+export function setBinding(preset, destination, key, radio) {
   if (!destinations.includes(destination)) throw new Error("Unknown destination.");
   const { bank, slot } = destination;
   const configuration = { ...preset.configuration };
@@ -144,7 +154,7 @@ export function setBinding(preset, destination, key) {
     const conflict = layoutConflict([...assigned(configuration), destination]);
     if (conflict) throw new Error(conflict);
     const action = byKey.get(key);
-    if (!action || !offered(bank, action)) throw new Error(`Unavailable for ${destination.label}.`);
+    if (!action || !inPicker(destination, action, radio)) throw new Error(`Unavailable for ${destination.label}.`);
     bindings[slot] = { type: action.type, id: action.id };
   } else {
     delete bindings[slot];

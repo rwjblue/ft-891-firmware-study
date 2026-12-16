@@ -63,6 +63,28 @@ async function discover(cat) {
   throw invalid();
 }
 
+async function listActions(cat, id) {
+  const rows = new Map();
+  for (let index = 0; index <= 999; index++) {
+    const query = `A,${id},${String(index).padStart(3, "0")}`;
+    const reply = await fk(cat, query);
+    if (reply === `${query},END`) return Object.freeze([...rows.values()]);
+    if (!reply.startsWith(`${query},`)) throw invalid();
+    const row = /^((?:PAGE|TOOL):[A-Z][A-Z0-9]{0,17}),([YN]),(\d{3})$/.exec(reply.slice(query.length + 1));
+    if (!row || Number(row[3]) !== index + 1 || rows.has(row[1])) throw invalid();
+    const [, value, flag] = row;
+    rows.set(value, Object.freeze({ value, action: known.get(value), assignable: flag === "Y" }));
+  }
+  throw invalid();
+}
+
+// A complete walk that omits a value (even END at 000) cannot agree with Q/Y.
+function checkListing(rows, value, allowed) {
+  if (rows.some(row => row.value === value && row.assignable) !== allowed) {
+    throw new Error("MODS list and shortcut check disagree. Reconnect to rediscover the layout.");
+  }
+}
+
 async function idle(cat) {
   // FK v1 requires AI off. Never toggle it, even temporarily.
   if (await cat.request("AI;") !== "AI0;") throw new Error("Expected AI0. Turn off Auto Information and close other CAT clients first.");
@@ -85,6 +107,9 @@ function report(results) {
 }
 
 export class PresetRadio {
+  #listings = new Map();
+  #probes = new Map();
+
   constructor(onFailure, timeoutMs) {
     this.cat = new PresetCat(onFailure, timeoutMs);
     this.revision = 0;
@@ -117,6 +142,8 @@ export class PresetRadio {
 
   close() {
     this.invalidate();
+    this.#listings.clear();
+    this.#probes.clear();
     return this.cat.close();
   }
 
@@ -143,6 +170,20 @@ export class PresetRadio {
     });
   }
 
+  choicesFor(destination) {
+    if (!this.disconnected) return this.#listings.get(destination);
+  }
+
+  async browse(destination) {
+    if (!this.available?.includes(destination)) throw new Error("Unavailable destination.");
+    await this.run(async () => {
+      await idle(this.cat);
+      const rows = await listActions(this.cat, destination.id);
+      for (const [value, allowed] of this.#probes.get(destination) ?? []) checkListing(rows, value, allowed);
+      this.#listings.set(destination, rows);
+    });
+  }
+
   async preview(preset) {
     this.invalidate();
     const revision = this.revision;
@@ -156,13 +197,22 @@ export class PresetRadio {
     const result = await this.run(async () => {
       await idle(this.cat);
       const desired = {};
-      for (const { bank, slot, id, label } of requested) {
+      for (const destination of requested) {
+        const { bank, slot, id, label } = destination;
         desired[id] = wire(configuration[bank][slot]);
         const query = `Q,${id},${desired[id]}`;
         const reply = await fk(this.cat, query);
+        const allowed = reply === `${query},Y`;
+        if (!allowed && reply !== `${query},N`) throw invalid();
+        if (known.get(desired[id]).buildSpecific) {
+          const rows = this.choicesFor(destination);
+          if (rows) checkListing(rows, desired[id], allowed);
+          // Imported presets may have been probed before the operator browses.
+          if (!this.#probes.has(destination)) this.#probes.set(destination, new Map());
+          this.#probes.get(destination).set(desired[id], allowed);
+        }
         // A matching denial invalidates the preview, not the serial session.
-        if (reply === `${query},N`) return { denial: `${label} can’t accept ${desired[id]}. No writes sent.` };
-        if (reply !== `${query},Y`) throw invalid();
+        if (!allowed) return { denial: `${label} can’t accept ${desired[id]}. No writes sent.` };
       }
       const current = await this.snapshot();
       const changed = Object.keys(desired).filter(id => desired[id] !== current[id]).sort();

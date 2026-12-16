@@ -64,10 +64,14 @@
 #layout-readout { padding: 12px 4px 2px; color: #d5f5ff; font-size: .9rem; }
 #layout-summary { scroll-margin-top: 160px; }
 #layout-summary h3 { margin: 0; font-size: 1.1rem; }
+#mods-actions { display: grid; gap: 6px; }
+#mods-status { scroll-margin-top: 160px; }
+#presets #mods-status:not(:empty) { margin-bottom: 8px; }
+#mods-actions button[aria-pressed="true"] { border-color: var(--accent); }
+#mods-actions button:disabled { cursor: not-allowed; color: var(--muted); }
 #layout-bindings { display: grid; gap: 6px; margin-top: 8px; }
-#layout-bindings button {
-  display: grid;
-  grid-template-columns: 11rem 1fr;
+#layout-bindings button { display: grid; grid-template-columns: 11rem 1fr; }
+#mods-actions button, #layout-bindings button {
   gap: 10px;
   padding: 10px;
   background: var(--panel-2);
@@ -78,7 +82,7 @@
   font: inherit;
   cursor: pointer;
 }
-#layout-bindings button:hover { border-color: var(--accent); }
+#mods-actions button:enabled:hover, #layout-bindings button:hover { border-color: var(--accent); }
 #layout-bindings strong { color: var(--accent); }
 #layout-required, #layout-warning, #panel-hybrid { color: var(--danger); }
 #layout-steps { display: grid; gap: 12px; }

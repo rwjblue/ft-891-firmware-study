@@ -1,0 +1,40 @@
+{
+  "revision": "fb092942d76a5a899b2f7d1986802759510d4e0c",
+  "actions": [
+    {
+      "path": "patches/function-pages/patch.toml",
+      "type": "page",
+      "id": "MODS",
+      "label": "MODS",
+      "assignable": true
+    },
+    {
+      "path": "patches/profiles/patch.toml",
+      "type": "tool",
+      "id": "PROFL",
+      "label": "PROFL",
+      "assignable": false
+    },
+    {
+      "path": "patches/quick-tune/patch.toml",
+      "type": "tool",
+      "id": "QTUNE",
+      "label": "QTUNE",
+      "assignable": true
+    },
+    {
+      "path": "patches/swr-plot/patch.toml",
+      "type": "tool",
+      "id": "PLOT",
+      "label": "PLOT",
+      "assignable": false
+    },
+    {
+      "path": "patches/swr-sweep/patch.toml",
+      "type": "tool",
+      "id": "SWEEP",
+      "label": "SWEEP",
+      "assignable": true
+    }
+  ]
+}

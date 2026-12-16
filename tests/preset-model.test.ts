@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { hash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { presetActions } from "../tools/preset-actions.ts";
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url));
 const fixtures = "data/configuration/v1";
@@ -67,7 +68,7 @@ test("F+B is only a shortcut, and omitting it never wipes a different bank or sc
   assert.match(panelStep(destination("FAV,A"), { type: "menu", id: "01-01" }), /highlights the row/);
 });
 
-test("the picker resolves all stock IDs, rejects four Favorites and never offers synthetic actions", () => {
+test("the picker resolves all stock IDs, rejects four Favorites and never offers MODS offline", () => {
   assert.equal(describe({ type: "menu", id: "16-14" }).label, "Data rear input gain");
   let eligible = 0;
   const cw = readPreset(sample);
@@ -91,10 +92,27 @@ test("the picker resolves all stock IDs, rejects four Favorites and never offers
       eligible++;
     }
   }
-  assert.equal(seen.size, 159 + 43 + 4);
+  assert.equal(seen.size, 159 + 43 + 5);
   assert.equal(eligible, 159 + 39);
-  assert.match(describe({ type: "tool", id: "PROFL" }).label, /grid only/);
-  assert.match(describe({ type: "tool", id: "QTUNE" }).label, /can transmit.*example only/);
+  for (const id of ["QTUNE", "SWEEP"]) assert.match(describe({ type: "tool", id }).label, /can transmit/);
+  const plot = { ...cw, configuration: { pages: { P1B: { type: "tool", id: "PLOT" } } } };
+  assert.deepEqual(roundTrip(plot), plot);
+});
+
+test("the browser ships only the reviewed manifest projection, not the synthetic list", async () => {
+  const snapshot = read("data/configuration/mods-actions.json");
+  assert.equal(hash("sha256", snapshot), "c87ed667171cc084c0283c1bfbb5411d5662c3e282504363ecb4388457c30e2f");
+  const { revision, actions } = JSON.parse(snapshot.toString());
+  const { registry } = await import(new URL("../site/.check/preset_data.js", import.meta.url).href);
+  assert.deepEqual(registry.actions, actions);
+  assert.equal(registry.revision, revision);
+  const entry = { ...actions[0], label: "GRID", callback: "unused" };
+  const result = presetActions({ revision, actions: [entry, { ...entry, type: "tool" }] });
+  assert.deepEqual(result.actions[0], { ...actions[0], label: "GRID" });
+  for (const change of [{}, { id: "lower" }, { id: "A".repeat(19) }, { type: "menu" },
+    { id: "SECOND", assignable: undefined }, { id: "SECOND", assignable: "yes" }]) {
+    assert.throws(() => presetActions({ revision, actions: [entry, { ...entry, ...change }] }));
+  }
 });
 
 test("an invalid second bank, action or field rejects the entire document", () => {

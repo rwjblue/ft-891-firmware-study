@@ -53,12 +53,17 @@ const page = {
           <button class="btn btn-ghost" id="layout-omit">Leave alone</button>
         </div>
         <p id="layout-required" hidden>Choose at least one shortcut before saving or exporting.</p>
+        <div id="layout-mods" hidden>
+          <button class="btn btn-secondary" id="mods-browse">Browse MODS</button>
+          <p id="mods-status" role="status" tabindex="-1"></p>
+          <div id="mods-actions" role="group" aria-labelledby="mods-status"></div>
+        </div>
         <details>
           <summary>Which layouts and actions can I use?</summary>
           <p>Choose global A/B/C, two pages, or separate keys for each mode group. The file format also allows per-mode keys with a shared page 2. That doesn’t mean a radio supports this combination. Don’t install conflicting page and per-mode mods.</p>
           <p>Global keys can use stock F-LIST functions. <a href="./mods.html?mod=menu-favorites">Menu Favorites</a>, pages, per-mode keys and custom MULTI dials need the corresponding mods. Favorites and the two dials are independent of your A/B/C layout.</p>
-          <p>Only the connected radio can confirm USB support for each assignment. Files can include choices outside the picker, including these examples. Binding a tool doesn’t run it.</p>
-          <ul id="preset-examples"></ul>
+          <p>After connecting, select an available key and choose <strong>Browse MODS</strong> to check for a page or tool shortcut. Some builds can’t list these over USB. Files can keep known shortcuts even when you can’t pick them here.</p>
+          <p>Binding a tool doesn’t run it. Quick Tune and SWR Sweep can transmit when you use them later.</p>
         </details>
         <div id="layout-summary">
           <h3>In this preset</h3>
