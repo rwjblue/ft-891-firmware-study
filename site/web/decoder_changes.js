@@ -1,3 +1,15 @@
+import { PATCH_CATALOG, RECOMMENDED_PATCH_IDS, RETIRED_BUILD_MODS, isPlumbingPatch } from "./catalog.js";
+
+// Compare the decoded set, not the historical preset used to encode it.
+export function compareRecommended(decoded) {
+  if (!decoded || decoded.unknownBits.length) return null;
+  const recipe = new Set(decoded.modIds);
+  const recommended = new Set(RECOMMENDED_PATCH_IDS);
+  const mods = [...PATCH_CATALOG, ...RETIRED_BUILD_MODS].filter(mod => !isPlumbingPatch(mod));
+  const onlyIn = (a, b) => mods.filter(mod => a.has(mod.id) && !b.has(mod.id)).map(mod => mod.shortName);
+  return { added: onlyIn(recipe, recommended), omitted: onlyIn(recommended, recipe) };
+}
+
 // computeWhatsNew has already selected these entries for one date range.
 // Seed single-mod groups in recipe order, then append shared groups. The
 // audience determines the heading, never whether to drop a second note.

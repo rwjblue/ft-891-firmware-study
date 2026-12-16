@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { computeWhatsNew } from "../site/web/build_id.js";
-import { groupUpdates, noteText } from "../site/web/decoder_changes.js";
+import { computeWhatsNew, encodeBuildCode } from "../site/web/build_id.js";
+import { RECOMMENDED_PATCH_IDS } from "../site/web/catalog.js";
+import { compareRecommended, groupUpdates, noteText } from "../site/web/decoder_changes.js";
 import { parseFlashPageQuery } from "../site/web/flash_ui.js";
 import {
   catReport, decoderHref, manifestReport, parseVersionInput, parseVersionQuery, recipeLinks,
@@ -72,6 +73,30 @@ assert.throws(() => manifestReport({ ...manifest, bundleKind: "backup-only" }));
 assert.throws(() => manifestReport({ ...manifest, mods: [] }));
 assert.deepEqual(recipeLinks(manifestReport({ ...manifest, buildCode: "0CB-400000" })), {});
 assert.equal(flash(manifestReport({ schemaVersion: 1, mods: [], buildCode: "V01-10" })).mode, "stock");
+
+// Compare the actual mod set with today's preset across code formats. A
+// historical "recommended" preset name by itself does not imply a match.
+const compare = input => compareRecommended(parseVersionInput(input).decoded);
+const match = { added: [], omitted: [] };
+for (const forceVersion of [1, 2]) {
+  const { code } = encodeBuildCode({ date: "2026-12-16", modIds: RECOMMENDED_PATCH_IDS, forceVersion });
+  assert.deepEqual(compare(code), match);
+}
+assert.deepEqual(compare("0CG-M20000"), match); // Recommended without internal key-bus
+assert.deepEqual(compare("0CG-80HZW7"), match); // custom files aren't catalog mods
+assert.deepEqual(compare("0CG-MG0000"), { added: ["Per-Mode Soft Keys"], omitted: ["2-Page Soft Keys"] });
+assert.deepEqual(compare("0CB-GH0000+F3CA"), {
+  added: ["WAIT Defer (opt-in)", "Smart ATAS Tune"], omitted: ["Mode & Sideband Select"],
+});
+const empty = compare("0CG-000000");
+assert.deepEqual(empty.added, []);
+assert.equal(empty.omitted.length, 12);
+assert.ok(empty.omitted.includes("Voltmeter") && !empty.omitted.includes("[F]-Shift Layer"));
+assert.deepEqual(compare("0CF-004040"), { added: ["Manual SWR Plot (retired)"], omitted: empty.omitted });
+assert.deepEqual(compare("0CB-000010"), { added: ["IF-SHIFT Preserve"], omitted: empty.omitted });
+assert.equal(compare("0CG-40HZW7"), null); // otherwise a match, but bit 27 is unknown
+assert.equal(compare("?preset=recommended"), null);
+assert.equal(compare("V01-10"), null);
 
 // The same published entry can be shared in one recipe and specific to just
 // one mod in another. No dependence on the current index or its size.

@@ -60,6 +60,7 @@
   // Start the real page with a controlled index fetch. Only the loopback
   // page markup goes through document.write, never a report or a note.
   const page = await (await fetch("./decoder.html")).text();
+  const recommended = () => $("decode-recommended")?.innerText;
   const updates = () => $("decode-whats-new");
   const status = () => updates().querySelector('[role="status"]')?.textContent;
   const fixture = async (fetchIndex, code = "0CC-000QW3") => {
@@ -82,6 +83,7 @@
     let finish;
     await fixture(() => new Promise(resolve => { finish = resolve; }));
     check(status().includes("Loading") && !updates().innerText.includes("unavailable"), "premature failure");
+    check(recommended().includes("Omits: Fine Quick Dial") && !recommended().includes("Adds:"), "comparison while loading");
     manual("0CB-000003");
     check(updates().innerText.includes("Added 2026-12-11 (build date)"), "loading hid discovery");
     win().history.back();
@@ -124,11 +126,22 @@
     $("decode-clear").click();
     finish(index(general));
     await new Promise(resolve => win().requestAnimationFrame(resolve));
-    check(!updates().childElementCount && !query(), "late response after clear");
+    check(!updates().childElementCount && !query() && !recommended(), "late response after clear");
     frame.remove();
     await fresh("?code=0CF-004040");
     check($("decode-summary").textContent.includes("Manual SWR Plot (retired)") &&
       !$("decode-actions").querySelector("a"), "historical code decodes without any recipe-transfer links");
+    check(recommended().includes("Adds: Manual SWR Plot (retired)") && !recommended().includes("[F]-Shift Layer"), "retired mod comparison");
+    await fresh("?code=0CG-MG0000");
+    check(recommended().includes("This recipe vs. today’s Recommended") && recommended().includes("Adds: Per-Mode Soft Keys") &&
+      recommended().includes("Omits: 2-Page Soft Keys"), "recipe compared with current Recommended");
+    manual("0CG-80HZW7");
+    check(recommended().includes("Same operator-facing catalog mods") && recommended().includes("Custom patches aren’t compared") &&
+      !/Adds:|Omits:/.test(recommended()), "custom catalog match only");
+    manual("0CG-40HZW7");
+    check(!recommended() && $("decode-summary").innerText.includes("Comparison with today’s Recommended is unavailable"), "unknown bits");
+    manual("?preset=recommended");
+    check(!recommended() && visible("decode-result"), "selection without a code");
     await fresh(example);
     check($("decode-input").value === "0CC-000QW3" && $("decode-summary").innerText.includes("9 catalog mods"), "preload");
     manual(" ocb000003+f3ca ");
@@ -137,16 +150,19 @@
     const ver = "VER MV01-10 DSP02-05 LCD01-01;";
     await read(ver, "VS2026-12-11,f3ca8bd,0CB-000003,voltmeter,bandupdown;");
     check(query() === full && boardLabels() && $("decode-status").innerText.includes("Read via CAT"), "live report");
+    check(recommended().includes("Menu Favorites") && !recommended().includes("Voltmeter"), "CAT comparison");
     await fresh(full);
     check(boardLabels() && $("decode-summary").innerText.includes("MAIN V01-10"), "restored base labels");
     manual("0cc000qw3");
     check(query() === example && !boardLabels(), "stale labels");
     win().history.back();
     await until(() => query() === full && boardLabels(), "back");
+    check(recommended().includes("Menu Favorites"), "back restores comparison");
     win().history.forward();
     await until(() => query() === example && !boardLabels(), "forward");
+    check(!recommended().includes("Menu Favorites"), "forward replaces comparison");
     await read(ver, "?;");
-    check(query() === `?${base}`, "VER-only URL");
+    check(query() === `?${base}` && !recommended(), "VER-only URL");
     await fresh(query());
     check(boardLabels() && $("decode-summary").innerText.includes("Base versions only") && !$("decode-actions").children.length, "inferred recipe");
     await read("?;", "?;");
@@ -175,6 +191,7 @@
     file.dispatchEvent(new Event("change"));
     await until(() => $("decode-whats-new").textContent.includes("external wattmeter"), "Quick Tune 1.0 manifest evidence");
     check(!query() && !$("decode-result").textContent.includes("private-manifest-sentinel"), "manifest data");
+    check(recommended().includes("Omits: Voltmeter") && !recommended().includes("Quick Tune"), "manifest code comparison");
     file.dispatchEvent(new Event("change"));
     manual("?code=0CB-000001");
     await until(() => status() && !status().includes("Loading"), "manifest to link");
@@ -183,7 +200,7 @@
     check(!query() && !visible("decode-result") && !$("decode-input").value, "clear");
     manual("0CC-000QW3");
     manual("<img src=x>");
-    check(!query() && visible("decode-error") && !$("decode-error").querySelector("img") && !visible("decode-result"), "invalid input");
+    check(!query() && visible("decode-error") && !$("decode-error").querySelector("img") && !visible("decode-result") && !recommended(), "invalid input");
     for (const hash of ["#decode", "#decoder"]) {
       await open(`./flash.html${example}&target=panel&private=1${hash}`);
       await until(() => visible("decode-result"), hash);
