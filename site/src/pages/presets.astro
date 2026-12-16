@@ -3,7 +3,7 @@ import PageHead from "../components/PageHead.astro";
 import PageScripts from "../components/PageScripts.astro";
 import SiteLayout from "../layouts/SiteLayout.astro";
 
-const description = "Plan FT-891 Favorites, A/B/C keys and MULTI dials, save layouts locally and share shortcuts as v1 JSON. No radio connection needed.";
+const description = "Plan FT-891 Favorites, A/B/C keys and F + turn MULTI, save layouts locally and share shortcuts as v1 JSON. No radio connection needed.";
 const page = {
   slug: "presets", title: "Button presets", description,
   socialTitle: "Button presets — FT-891 Open Firmware", socialDescription: description,
@@ -86,6 +86,7 @@ const page = {
           <button class="btn btn-secondary" id="preset-export">Export JSON</button>
         </div>
         <p class="small muted" id="preset-hint">Save or <a href="./schemas/ft-891-preset-v1.json">export JSON</a> for all assigned shortcuts, not just changes. Omitted buttons are left alone. This isn’t a radio backup.</p>
+        <p id="legacy-multi" class="small" hidden>This preset’s plain MULTI shortcut stays in the file. The editor won’t change it on the radio.</p>
         <p id="preset-status" role="status"></p>
         <p id="preset-error" role="alert" tabindex="-1"></p>
         <div class="preset-row">
@@ -111,7 +112,6 @@ const page = {
         <div class="preset-row">
           <select id="picker-category" aria-label="Category" class="flash-select"></select>
           <span id="layout-count" role="status" class="small"></span>
-          <button class="btn btn-secondary" id="mods-browse" hidden>Browse MODS</button>
         </div>
         <p id="mods-status" role="status" class="small"></p>
         <div id="picker-results" role="group" aria-label="Matching shortcuts"></div>
@@ -140,7 +140,7 @@ const page = {
         <div id="backup-review" hidden>
           <p><strong>Saved, not live.</strong> Old mods can leave records behind. Shared stock keys may reflect a page or mode, and snapshots can miss later panel edits. These checks can’t detect every error or tell what’s installed.</p>
           <ul id="backup-notes"></ul>
-          <p id="backup-instructions">Choose one A/B/C source at most, plus any Favorites and dials. Check build support for MODS shortcuts. Nothing runs or saves here.</p>
+          <p id="backup-instructions">Choose one A/B/C source at most, plus Favorites and F + turn MULTI. Check build support for MODS shortcuts. Nothing runs or saves here.</p>
           <div id="backup-choices" role="group" aria-labelledby="backup-instructions"></div>
           <button class="btn btn-primary" id="backup-use" disabled>Replace draft with selection</button>
         </div>

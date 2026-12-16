@@ -105,7 +105,7 @@ storage. Never load an actual backup.
 Run it both with the chooser blocked (it installs simulated Web Streams)
 and with Web Serial absent. Check that the panel and keyboard lead to the
 same grid cells, that typing narrows the list and Escape cancels the picker.
-The simulated peer checks a full eleven-shortcut export and one confirmed
+The simulated peer checks a full ten-shortcut export and one confirmed
 write, conflict handling, cancellation, unfamiliar assignments, denied and
 interrupted writes, MODS discovery and disconnects during browsing.
 Run the fixture in both light and dark modes for each API state.

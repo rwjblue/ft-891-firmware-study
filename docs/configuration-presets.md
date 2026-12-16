@@ -27,15 +27,21 @@ Open [Button presets](https://ft891.n1rwj.com/presets.html) with or without a
 radio. The offline grid starts empty with the Recommended two-page layout.
 Choose **Standard** for one set of A/B/C keys or **By operating mode** for
 automatic switching. Hold F shortcuts are shared across pages and modes.
-Turn MULTI and F + turn MULTI are separate assignments.
+For the dial, the editor offers **F + turn MULTI** only. Plain MULTI depends
+on having no other function selected, a state that’s hard to reach. If an
+older preset includes `multi.NORMAL`, it stays in the JSON but the editor
+won’t read or change that shortcut on the radio.
 
-Select a cell or a button on the illustrated panel. The illustration previews
-your preset, not the live radio. Search by number, abbreviation or meaning
+Hover over a cell to see its button on the illustrated panel, or hover over
+a panel button to highlight its cell on the current page or mode. Select
+either to edit the preset, not the live radio. Search by number, abbreviation or meaning
 (try `cw pwr`, `1603` or `bandwidth`), or browse by category. Use the arrow keys
 and Enter to choose, or Escape to cancel. **Leave alone** omits a shortcut
 from an offline file; it never resets a key. Give the preset a name and
 **Save locally** or **Export JSON**. Save under another name to keep both
-layouts. Export before clearing browser storage.
+layouts. Downloads use the local date and preset name, for example
+`2026-12-16-quick-access-to-cw-power.json`. The name inside the file stays
+as entered. Export before clearing browser storage.
 
 ### Edit the assignments on your radio
 
@@ -72,7 +78,7 @@ The stock picker follows these panel choices, not a particular installed build:
   each key can take any Menu row or F-LIST function. Don't combine conflicting
   page and per-mode mods to try to make a hybrid.
 - [Idle MULTI](https://github.com/rwjblue/ft-891-patches/blob/fb092942d76a5a899b2f7d1986802759510d4e0c/patches/idle-multi/idle_multi.h):
-  the normal fallback and F + turn each take one of 17 adjustable functions
+  F + turn takes one of 17 adjustable functions
   or an editable Menu row (01-01 through 16-23). Binding doesn't turn the
   dial. A later turn can change and save a setting immediately.
 
@@ -88,7 +94,7 @@ alignment. They can’t verify a pair of captures or detect all damage.
 
 Check only the assignments you recognize. Choose at most **one** A/B/C
 source, even if both page 2 and per-mode keys look usable. Add Favorites
-and either dial independently. **Replace draft with selection** opens an
+and F + turn MULTI independently. **Replace draft with selection** opens an
 unsaved preset. Cancel to keep the current draft. Review the grid,
 then name it and save or export as usual. Only those shortcuts and the
 ordinary preset fields go into an offline file, not the backup name or radio
@@ -117,7 +123,8 @@ records. For MAIN 01-10, the editor interprets these sources:
 
 ### Choose a MODS shortcut
 
-After **Connect & read**, select an available key and choose **Browse MODS**.
+After **Connect & read**, select an available key and choose **Browse MODS…**
+from **All categories**. Once loaded, the shortcuts appear under **MODS**.
 This [read-only check](configuration-protocol.md#discover-a-destination)
 asks about just that key. Choose **MODS** to open the grid or a
 **tool** for a direct shortcut. Only recognized, assignable entries appear. No USB choices doesn’t mean the panel grid

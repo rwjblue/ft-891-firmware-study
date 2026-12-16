@@ -1,11 +1,11 @@
-import { actions, describe, destinations, inPicker, keyOf } from "./preset_model.js";
+import { actions, describe, editorKeys, inPicker, keyOf } from "./preset_model.js";
 import { actionInfo, searchActions } from "./preset_search.js";
 import { setupPanel } from "./preset_panel.js";
 
 const $ = id => document.getElementById(id);
 const letter = key => key.bank === "multi" ? "MULTI" : key.slot.at(-1);
 const shifted = key => key.bank === "favorites" || key.slot === "SHIFT";
-const titles = { favorites: "Hold F", plain: "Tap", multi: "MULTI" };
+const titles = { favorites: "Hold F", plain: "Tap" };
 const title = key => titles[key.bank] ?? key.group;
 const letters = ["A", "B", "C"];
 
@@ -33,16 +33,25 @@ export function setupGrid({ edit, browse }) {
   const results = $("picker-results");
   const cells = new Map();
   let selected, active, session, choices;
-  const panel = setupPanel($("preset-panel"), control => {
+  // Hovering the panel must not change which page or mode the next key edits.
+  function panelKey(control) {
     const keys = [...cells.keys()].filter(key => !cells.get(key).disabled && (control === "F" ? shifted(key) : letter(key) === control));
-    const key = keys.find(k => k.group === active?.group) ?? keys[0];
-    const button = cells.get(key);
+    if (control === "F") return keys.find(k => active && letter(k) === letter(active)) ?? keys[0];
+    return keys.find(k => k.group === active?.group) ?? keys[0];
+  }
+  const panel = setupPanel($("preset-panel"), control => {
+    const button = cells.get(panelKey(control));
     if (control === "F") button?.focus();
     else button?.click();
-  });
+  }, control => preview(control ? panelKey(control) : active));
 
   function highlight(key) {
     active = key;
+    preview(key);
+  }
+
+  function preview(key) {
+    for (const [target, button] of cells) button.toggleAttribute("data-preview", target === key);
     const keys = [...cells.keys()];
     const editable = keys.filter(k => !cells.get(k).disabled);
     const available = [...new Set(editable.map(letter))];
@@ -70,34 +79,32 @@ export function setupGrid({ edit, browse }) {
     }
   }
 
-  function populate() {
+  function populate(browsed = false) {
     choices = actions.filter(action => inPicker(selected, action, session));
     const groups = [...new Set(choices.map(action => actionInfo(action).category))].sort();
     category.replaceChildren(new Option("All categories", ""), ...groups.map(value => new Option(value, value)));
-    const rows = session?.choicesFor(selected);
-    $("mods-browse").hidden = !session || Boolean(rows);
-    $("mods-status").textContent = !rows ? "" : rows.length ? "Only supported MODS shortcuts are selectable." : "No MODS shortcuts offered for this button.";
-    input.value = "";
+    if (session && !session.choicesFor(selected)) category.add(new Option("Browse MODS…", "browse"));
+    const hasMods = groups.includes("MODS");
+    $("mods-status").textContent = browsed && !hasMods ? "No MODS shortcuts offered for this button." : "";
+    if (browsed && hasMods) category.value = "MODS";
+    if (!browsed) input.value = "";
     list();
   }
 
-  $("mods-browse").addEventListener("click", async () => {
+  input.addEventListener("input", list);
+  category.addEventListener("change", async () => {
+    $("mods-status").textContent = "";
+    if (category.value !== "browse") return list();
     const target = selected;
     $("mods-status").textContent = "Reading available MODS shortcuts…";
-    $("mods-browse").disabled = true;
+    category.disabled = true;
+    results.replaceChildren();
     await browse(target);
-    $("mods-browse").disabled = false;
+    category.disabled = false;
     if (!dialog.open || target !== selected) return;
-    populate();
-    const first = choices.find(action => action.buildSpecific);
-    if (first) {
-      category.value = actionInfo(first).category;
-      list();
-    }
+    populate(true);
     input.focus();
   });
-  input.addEventListener("input", list);
-  category.addEventListener("change", list);
   dialog.addEventListener("keydown", event => {
     if (event.isComposing) return;
     const fromInput = event.target === input;
@@ -136,7 +143,6 @@ export function setupGrid({ edit, browse }) {
     const text = binding ? actionText(binding) : label;
     const target = key.bank === "plain" ? "Button " + letter(key) : key.label;
     button.setAttribute("aria-label", `${target}: ${text}${previous ? `, changed from ${previous}` : ""}`);
-    if (key.bank === "multi") button.append(node("small", key.label));
     button.append(node("strong", code), node("span", label));
     if (previous) button.append(node("small", `Was: ${previous}`));
     button.classList.toggle("pending", Boolean(previous));
@@ -165,7 +171,7 @@ export function setupGrid({ edit, browse }) {
     }
     deck.replaceChildren();
     cells.clear();
-    const keys = destinations.filter(key => current ? key.id in current :
+    const keys = editorKeys.filter(key => current ? key.id in current :
       ["favorites", "multi", layout].includes(key.bank) || (layout === "file" && (key.bank === "modes" || key.slot.startsWith("P2"))));
     const rows = Map.groupBy(keys, key => key.group);
     const order = [...rows.values()].sort(([a], [b]) => {
@@ -187,11 +193,11 @@ export function setupGrid({ edit, browse }) {
       const row = node("div", "");
       const multi = first.bank === "multi";
       row.className = multi ? "dial-row" : "key-row";
-      const heading = node("strong", title(first));
+      const heading = node("strong", multi ? first.label : title(first));
       if (pages && first.bank === "favorites") heading.append(node("small", "Both pages"));
       row.append(heading);
-      for (const slot of multi ? ["NORMAL", "SHIFT"] : letters) {
-        const key = group.find(k => (multi ? k.slot : letter(k)) === slot);
+      const slots = multi ? group : letters.map(c => group.find(key => letter(key) === c));
+      for (const key of slots) {
         row.append(key ? cell(key, bindingAt(key), previous(key), bindingAt(key) ? null : current?.[key.id]) : node("span", ""));
       }
       deck.append(row);
