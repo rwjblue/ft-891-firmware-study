@@ -1,7 +1,7 @@
 // Public version fields are the only state shared by decoder links. In
 // particular, a recipe is not a verified radio or a set of exact patch files.
 import { decodeBuildCode, parseVsReply } from "./build_id.js";
-import { canonicalOrderPatchIds, catalogSelectionQuery, parseCatalogSelection, selectionConflict } from "./catalog.js";
+import { catalogSelectionQuery, parseCatalogSelection, selectionRebuildError, simulatorSelection } from "./catalog.js";
 
 const BOARDS = ["main", "panel", "dsp"];
 
@@ -76,10 +76,12 @@ export function parseVersionInput(input) {
   const params = new URLSearchParams(raw.startsWith("?") ? raw : new URL(raw).search);
   const requested = (params.get("target") || "").trim().toLowerCase();
   const target = BOARDS.includes(requested) ? requested : "";
+  const hasSelection = params.has("mods") || params.has("preset");
+  if (hasSelection && params.has("code")) throw new Error("This link has an ambiguous selection.");
   const report = parseVersionQuery(params);
   // A pasted flasher link can carry a target for the explicit return trip,
   // but neither it nor a selection-only link belongs in the address bar.
-  if (report) return { ...report, target };
+  if (report && !hasSelection) return { ...report, target };
   const selection = parseCatalogSelection(params);
   if (!selection?.hasExplicitSelection) throw new Error(selection?.error || "No version or selection in this link.");
   return { selection: [...selection.patchIds], target };
@@ -105,20 +107,20 @@ export function manifestReport(manifest) {
 
 export function recipeLinks({ decoded, selection, custom, target }) {
   const ids = selection ?? decoded?.modIds;
-  if (!ids || decoded?.unknownBits.length || (custom && !decoded) || selectionConflict(ids) ||
-      canonicalOrderPatchIds(ids, { includeNonSimulatable: true }).length !== ids.length) return {};
+  if (!ids || decoded?.unknownBits.length || (custom && !decoded) ||
+      new Set(ids).size !== ids.length || selectionRebuildError(ids)) return {};
   const query = decoded ? new URLSearchParams({ code: versionCode(decoded) }) : new URLSearchParams(catalogSelectionQuery(ids));
   const manualQuery = new URLSearchParams(query);
   manualQuery.set("view", "manual");
   const pdfQuery = new URLSearchParams(query);
   pdfQuery.set("view", "pdf");
   if (target) query.set("target", target);
-  const sim = canonicalOrderPatchIds(ids);
+  const sim = simulatorSelection(ids);
   return {
     flash: `./flash.html?${query}`,
     manual: `./mods.html?${manualQuery}`,
     manualPdf: `./mods.html?${pdfQuery}`,
-    simulator: sim.length || (!ids.length && !decoded?.custom) ? `./simulator.html?${catalogSelectionQuery(sim)}` : "",
-    partial: Boolean(decoded?.custom || sim.length < ids.length),
+    simulator: sim.size || (!ids.length && !decoded?.custom) ? `./simulator.html?${catalogSelectionQuery(sim)}` : "",
+    partial: Boolean(decoded?.custom || sim.size < ids.length),
   };
 }

@@ -113,14 +113,50 @@
     await until(() => video.paused && $("#btn-hero-play").textContent === "Play", "Overview pause");
   };
   const checkSimulator = async () => {
-    await open("simulator.html?mods=swr-plot,swr-sweep&demo=dual-tx");
+    for (const query of ["mods=swr-plot,swr-sweep", "mods=scope,voltmeter", "mods=key-bus",
+      "mods=voltmeter,key-bus", "mods=key-bus,softkey-pages,modekeys", "mods=voltmeter,missing", "mods=voltmeter&preset=stock"]) {
+      await open(`simulator.html?${query}&demo=dual-tx`);
+      check($("#onboarding-cue").textContent.includes("Choose mods or a preset") &&
+        !$("#onboarding-cue").textContent.includes("Auto-demo") && $("#btn-boot").disabled &&
+        !$("#patch-checklist input:checked") && !$("#link-sim-to-flasher").hasAttribute("href"), `invalid simulator recipe: ${query}`);
+    }
+    await open("simulator.html?preset=recommended");
+    await until(() => $("#status-global").textContent.includes("ready"), "prebuilt override setup");
+    const install = $("#link-sim-to-flasher");
+    const installHref = install.href;
+    const quickPack = $("#select-quick-pack");
+    const prebuilt = $("#status-prebuilt");
+    const uploadOverride = (board, bytes) => {
+      const { DataTransfer, Event, File } = win();
+      const files = new DataTransfer();
+      files.items.add(new File([bytes], `synthetic-${board}.bin`));
+      const input = $(`#file-patched-${board}`);
+      input.files = files.files;
+      input.dispatchEvent(new Event("change"));
+    };
+    const synthetic = new Uint8Array(384 * 1024);
+    uploadOverride("main", synthetic);
+    await until(() => prebuilt.textContent.includes("PANEL: stock") && prebuilt.classList.contains("ok"), "synthetic MAIN override");
+    uploadOverride("panel", synthetic);
+    await until(() => prebuilt.textContent.includes("PANEL: 393216 B"), "synthetic PANEL override");
+    const checkOverrideActive = () => check(!install.hasAttribute("href") && install.getAttribute("aria-disabled") === "true" &&
+      quickPack.value === "custom" && $("#setup-summary").textContent.includes("Custom .bin/.SFL"), "remaining override blocks Install");
+    checkOverrideActive();
+    uploadOverride("main", "too short");
+    await until(() => prebuilt.classList.contains("err") && prebuilt.textContent.startsWith("Pre-patched MAIN error:"), "reject MAIN replacement");
+    checkOverrideActive();
+    uploadOverride("panel", "too short");
+    await until(() => prebuilt.classList.contains("err") && prebuilt.textContent.startsWith("Pre-patched PANEL error:"), "reject PANEL replacement");
+    check(installHref && install.href === installHref && !install.hasAttribute("aria-disabled") && quickPack.value === "recommended" &&
+      $("#setup-summary").textContent.endsWith("Pack: Recommended") && $("#onboarding-pack-summary").textContent === "Selected pack: Recommended",
+      "rejecting the last override restores the selected pack and Install link without clearing the error");
+
+    await open("simulator.html?mods=key-bus,swr-sweep&demo=dual-tx");
     await until(() => $("#status-global").textContent.includes("ready"), "SWEEP setup");
     const shown = id => !$(`#sim-cheat-drawer [data-requires-mod="${id}"]`).classList.contains("hidden");
-    check(!$("#onboarding-cue").textContent.includes("Auto-demo") && $("#guided-bar").classList.contains("hidden"),
-      "no uninstalled demos from a URL or Key Bus alone");
+    check(!$("#onboarding-cue").textContent.includes("Auto-demo") && $("#guided-bar").classList.contains("hidden"), "no uninstalled demos");
     check(shown("swr-sweep") && !shown("quick-tune") && !shown("softkey-pages") && !shown("idle-multi"), "SWEEP only");
-    check(!$("[data-mod-id=swr-plot], [data-requires-mod=swr-plot]") &&
-      $("#onboarding-cue").textContent.includes("Skipped Manual SWR Plot (retired)"), "stale simulator URL retains only SWEEP");
+    check($("#link-sim-to-flasher").search === "?mods=swr-sweep", "old required Key Bus normalized");
     $('#patch-checklist input[data-mod-id="quick-tune"]').click();
     check(shown("quick-tune") && !shown("profiles") && !$('.btn-demo[data-demo="quick-tune"]').classList.contains("hidden"),
       "pre-boot checkbox updates shortcuts and demos");
@@ -319,9 +355,10 @@
     await until(() => !$(".site-nav").inert, "Back closes modal");
     win().history.forward();
     await until(() => $(".site-nav").inert, "Forward restores modal");
-    for (const query of ["mods=voltmeter&mods=scope", "mods=voltmeter&preset=stock", "mods=voltmeter,missing"]) {
+    for (const query of ["mods=voltmeter&mods=scope", "mods=voltmeter&preset=stock", "mods=voltmeter,missing", "mods=key-bus", "mods=voltmeter,key-bus"]) {
       await open(`mods.html?${query}`);
-      check($("#mods-selection-note").offsetHeight && !$("input[data-mod-id]:checked"), `ambiguous: ${query}`);
+      check($("#mods-selection-note").offsetHeight && !$("input[data-mod-id]:checked") &&
+        !$("#pack-dock-flash").hasAttribute("href") && !$("#pack-dock-sim").hasAttribute("href"), `invalid: ${query}`);
     }
     // Explicit old links and build codes describe different recipes. Neither
     // should start following the current Recommended button as it evolves.
@@ -329,19 +366,18 @@
       "dual-tx-meter", "band-filters", "softkey-pages", "data-wide-default"];
     const recommended = ["voltmeter", "bandupdown", "quickdial_fine", "key-bus", "menu-favorites",
       "idle-multi", "dual-tx-meter", "band-filters", "softkey-pages", "profiles", "data-wide-default", "quick-tune", "mode-select"];
-    for (const recipe of [previous]) {
-      const saved = `?mods=${encodeURIComponent(recipe.join(","))}`;
-      await open(`mods.html${saved}`);
-      check($("#pack-dock-flash").search === saved && $("#pack-dock-sim").search === saved, `saved links: ${saved}`);
-      await open(`flash.html${saved}`);
-      check($("#link-browse-mods").search === saved && $("#link-open-sim").search === saved, `saved Flash selection: ${saved}`);
-    }
+    const saved = `?mods=${encodeURIComponent(previous.join(","))}`;
+    const normalized = `?mods=${encodeURIComponent(previous.filter(id => id !== "key-bus").join(","))}`;
+    await open(`mods.html${saved}`);
+    check($("#pack-dock-flash").search === normalized && $("#pack-dock-sim").search === normalized, `saved links: ${saved}`);
+    await open(`flash.html${saved}`);
+    check($("#link-browse-mods").search === normalized && $("#link-open-sim").search === normalized, `saved Flash selection: ${saved}`);
     // Reset to Recommended produces a clean history entry and canonical handoffs.
     await open(`mods.html?mods=${encodeURIComponent(previous.join(","))}`);
     $("#btn-mods-recommended").click();
     check($("#pack-dock-sim").search === "" && $("#pack-dock-flash").search === "", "Recommended clean handoffs");
     win().history.back();
-    await until(() => $("#pack-dock-flash").search === `?mods=${encodeURIComponent(previous.join(","))}`, "Back before Recommended");
+    await until(() => $("#pack-dock-flash").search === normalized, "Back before Recommended");
     win().history.forward();
     await until(() => $("#pack-dock-sim").search === "" && $("#pack-dock-flash").search === "", "Forward after Recommended");
     await open("mods.html?preset=recommended");
@@ -349,17 +385,74 @@
     for (const [query, expected] of [
       ["preset=none", "preset=stock"], ["preset=stock", "preset=stock"],
       ["mods=scope", null], ["mods=scope,voltmeter", "mods=voltmeter"],
-      ["mods=softkey-pages,modekeys", "mods=modekeys%2Ckey-bus"],
-      ["mods=modekeys,softkey-pages", "mods=key-bus%2Csoftkey-pages"],
+      ["mods=softkey-pages,modekeys", "mods=modekeys"],
+      ["mods=modekeys,softkey-pages", "mods=softkey-pages"],
     ]) {
       await open(`mods.html?${query}`);
       const action = $("#pack-dock-sim");
       check(expected ? action.search === `?${expected}` : !action.hasAttribute("href") && action.getAttribute("aria-disabled") === "true", `simulator projection: ${query}`);
       for (const section of [".site-nav", ".site-footer"]) {
         check($(`${section} a[href^='./flash.html']`).href === $("#pack-dock-flash").href, `${section}: ${query}`);
-        check($(`${section} a[href^='./simulator.html']`).search === `?${expected || "preset=stock"}`, `${section}: ${query}`);
+        check($(`${section} a[href^='./simulator.html']`).search === (query.includes("scope") ? $("#pack-dock-flash").search : `?${expected}`), `${section}: ${query}`);
       }
     }
+    const isDisabled = link => !link.hasAttribute("href") && link.getAttribute("aria-disabled") === "true";
+    const hasRecipeHref = (link, href) => link.getAttribute("href") === href && !link.hasAttribute("aria-disabled");
+    const checkFlashNav = (query, context, recommended = false) => {
+      for (const section of [".site-nav", ".site-footer"]) {
+        const links = [...frame.contentDocument.querySelectorAll(`${section} a`)];
+        for (const [label, page] of [["Features", "mods"], ["Live Simulator", "simulator"], ["Install", "flash"]]) {
+          const link = links.find(link => link.textContent.trim() === label);
+          const href = `./${page}.html${recommended && page !== "mods" ? "" : query}`;
+          check(link && (query === null ? isDisabled(link) : hasRecipeHref(link, href)), `${context}: ${section} ${label}`);
+        }
+        for (const page of ["index", "presets", "decoder"]) {
+          const href = `./${page}.html`;
+          check(links.some(link => hasRecipeHref(link, href)), `${context}: ${section} keeps ${page} navigation`);
+        }
+      }
+    };
+    await open("flash.html?mods=softkey-pages");
+    $('.flash-mod-checkbox[data-mod-id="modekeys"]').click();
+    check($("#link-browse-mods").search === "?mods=modekeys", "Flash conflict swap drops orphan provider");
+    for (const query of ["mods=key-bus", "mods=voltmeter,key-bus", "code=0CB-000040", "code=0CB-000080"]) {
+      await open(`flash.html?${query}`);
+      checkFlashNav(null, `blocked rebuild: ${query}`);
+      check($("#stack-error-banner").textContent && isDisabled($("#link-open-sim")) && isDisabled($("#link-browse-mods")),
+        `blocked preparation handoffs: ${query}`);
+      $("#quick-edit summary").click();
+      const previews = [...frame.contentDocument.querySelectorAll("#flash-mod-list .flash-mod-link")]
+        .filter(link => link.textContent === "Preview");
+      check(previews.length && previews.every(isDisabled), `blocked row previews: ${query}`);
+      if (query === "mods=key-bus") {
+        const voltmeterChoice = () => $('.flash-mod-checkbox[data-mod-id="voltmeter"]');
+        const voltmeterPreview = () => voltmeterChoice().closest(".flash-mod-item").querySelector(".flash-mod-link");
+        voltmeterChoice().click();
+        checkFlashNav("?mods=voltmeter", "explicit valid Voltmeter selection");
+        check(hasRecipeHref($("#link-browse-mods"), "./mods.html?mods=voltmeter"),
+          "explicit valid selection restores the contextual Mods link");
+        const preview = voltmeterPreview();
+        const hasExplicitPreview = () => hasRecipeHref(preview, "./mods.html?mods=voltmeter&mod=voltmeter");
+        check(hasExplicitPreview(), "explicit valid selection restores the Voltmeter Preview");
+        $("#target-panel").click();
+        checkFlashNav("?mods=voltmeter", "preparation update preserves the explicit recipe");
+        check($("#target-panel").getAttribute("aria-pressed") === "true" && voltmeterPreview() === preview && hasExplicitPreview(),
+          "preparation updates preserve the explicit Preview without rebuilding rows");
+        $("#flash-mode-stock").click();
+        checkFlashNav("?preset=stock", "explicit Stock choice");
+        $("#flash-mode-patched").click();
+        checkFlashNav("?mods=voltmeter", "switching back to the Voltmeter recipe");
+      }
+    }
+    await open("flash.html?mods=scope,voltmeter");
+    checkFlashNav("?mods=voltmeter%2Cscope", "Panadapter recipe is not silently reduced");
+    check(hasRecipeHref($("#link-open-sim"), "./simulator.html?mods=voltmeter") &&
+      $("#link-open-sim").textContent === "Try without panadapter", "labeled simulator Panadapter omission");
+    await open("flash.html?code=0CB-800003");
+    checkFlashNav(`?${new URLSearchParams({ code: $("#build-code-display").dataset.buildCode })}`, "custom build code handoff");
+    check($("#stack-error-banner").textContent.includes("custom local patch(es)") &&
+      hasRecipeHref($("#link-open-sim"), "./simulator.html?mods=voltmeter%2Cbandupdown") &&
+      $("#link-open-sim").textContent === "Simulate supported catalog mods only", "custom patch is omitted only by labeled action");
     await checkSimulator();
     // A fresh Flash visit defaults to the canonical Recommended firmware (with key-bus automatic).
     const named = ["voltmeter", "modekeys", "ifshift_preserve"];
@@ -376,6 +469,7 @@
       await open(`flash.html${query}`);
       const selected = [...frame.contentDocument.querySelectorAll(".flash-mod-checkbox:checked")];
       check(selected.length === ids.length && selected.every(el => ids.includes(el.dataset.modId)), `Flash selection: ${query}`);
+      if (!query) checkFlashNav(`?mods=${encodeURIComponent(recVisibleFlash.join(","))}`, "canonical Recommended", true);
       check(Boolean($(".supersession a")) === ids.includes("ifshift_preserve"), `legacy notice: ${query}`);
       check($("#selection-summary").textContent.includes("transmits automatically") === ids.includes("swr-sweep"),
         `Sweep warning: ${query}`);

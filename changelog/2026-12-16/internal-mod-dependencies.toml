@@ -1,0 +1,4 @@
+audience = "operator"
+section = "Fixed"
+summary = "Share only the mods you choose. Key Bus is included automatically while at least one selected mod needs it. Older links that list a required Key Bus still work. Invalid links no longer open Stock, Recommended, or a partial selection; historical build codes still report their original mods even if they can’t be rebuilt."
+mods = ["*"]

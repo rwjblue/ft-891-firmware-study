@@ -7,7 +7,7 @@
  * Clean-room MIT implementation.
  */
 
-import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, isDiscoverable, retiredBuildMods } from "./catalog.js";
+import { FLASH_891_TREE_BASE, PATCH_BY_ID, PATCH_CATALOG, RETIRED_BUILD_MODS, catalogSelectionQuery, isDiscoverable, retiredBuildMods } from "./catalog.js";
 import { buildOperatorCheatSheet, formatCheatSheetText } from "./mod_previews.js";
 import { buildOperatorManualPdf } from "./manual_pdf.js";
 import { patchEvidence } from "./patch_evidence.js";
@@ -701,10 +701,8 @@ export function buildShareUrl(
   url.hash = "";
   if (code) {
     url.searchParams.set("code", code);
-  } else if (modIds.length > 0) {
-    url.searchParams.set("mods", modIds.join(","));
   } else {
-    url.searchParams.set("preset", "stock");
+    url.search = catalogSelectionQuery(modIds);
   }
   if (target) {
     url.searchParams.set("target", target);

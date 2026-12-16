@@ -283,7 +283,7 @@ function showReport(report, source, restoring = false) {
       actions.append(pdf);
     }
   } else {
-    actions.append(element("span", "Can’t transfer this recipe completely. Review the original files.", "small muted"));
+    actions.append(element("span", "Can’t rebuild this recipe from the current catalog. Review the original files.", "small muted"));
   }
   showChanges(recipe, comparison, manifestMods);
 }

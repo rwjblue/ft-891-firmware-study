@@ -12,6 +12,9 @@ import { saveCachedFirmware, loadCachedFirmware, clearCachedFirmware } from "./f
 import {
   ACTIVE_PRESETS,
   catalogChoices,
+  catalogChoiceIds,
+  catalogSelectionQuery,
+  isPlumbingPatch,
   togglePatchSelection,
   canonicalOrderPatchIds,
   resolveSelectionFromQuery,
@@ -83,6 +86,7 @@ const state = {
   cacheSeq: 0,
   selectedPresetId: "recommended",
   selectedPatchIds: new Set(ACTIVE_PRESETS[0].patchIds),
+  selectionError: "",
   extraPatchJsonFiles: [],
   prebuiltMain: null,
   prebuiltPanel: null,
@@ -233,7 +237,9 @@ function updateSetupSummary() {
         : "Firmware: ready"
       : "Firmware: waiting";
   let packText;
-  if (state.prebuiltMain || state.prebuiltPanel) {
+  if (state.selectionError) {
+    packText = "Invalid selection";
+  } else if (state.prebuiltMain || state.prebuiltPanel) {
     packText = "Custom .bin/.SFL";
   } else {
     const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
@@ -242,7 +248,7 @@ function updateSetupSummary() {
     } else if (state.selectedPatchIds.size + state.extraPatchJsonFiles.length === 0) {
       packText = "Stock Only";
     } else {
-      packText = `Custom (${state.selectedPatchIds.size + state.extraPatchJsonFiles.length} mods)`;
+      packText = `Custom (${catalogChoiceIds(state.selectedPatchIds).length + state.extraPatchJsonFiles.length} mods)`;
     }
   }
   el.textContent = `${fwText} · Pack: ${packText}`;
@@ -252,11 +258,17 @@ function updateSetupSummary() {
   }
   const flasherLink = $("link-sim-to-flasher");
   if (flasherLink) {
-    const ordered = canonicalOrderPatchIds(Array.from(state.selectedPatchIds));
-    flasherLink.href =
-      ordered.length > 0
-        ? `./flash.html?mods=${encodeURIComponent(ordered.join(","))}`
-        : "./flash.html?preset=stock";
+    const hasCustom = state.extraPatchJsonFiles.length > 0;
+    const blocked = state.selectionError || state.prebuiltMain || state.prebuiltPanel ||
+      (hasCustom && !state.selectedPatchIds.size);
+    if (blocked) {
+      flasherLink.removeAttribute("href");
+      flasherLink.setAttribute("aria-disabled", "true");
+    } else {
+      flasherLink.href = `./flash.html?${catalogSelectionQuery(state.selectedPatchIds)}`;
+      flasherLink.removeAttribute("aria-disabled");
+    }
+    flasherLink.textContent = hasCustom ? "Review catalog mods only →" : "Install Firmware →";
   }
 }
 
@@ -724,6 +736,7 @@ function updateFaceplateLegends() {
 /* ── Distribution Presets, Quick Pack Selector & Checklist ─────────────── */
 
 function matchActivePresetId() {
+  if (state.selectionError) return "invalid";
   const ordered = canonicalOrderPatchIds(state.selectedPatchIds).join(",");
   for (const preset of ACTIVE_PRESETS) {
     const pOrd = canonicalOrderPatchIds(preset.patchIds).join(",");
@@ -747,10 +760,17 @@ function syncQuickPackSelect() {
   stockOpt.textContent = "Stock Only (0 mods)";
   sel.appendChild(stockOpt);
 
-  if (state.selectedPresetId === "custom" || state.extraPatchJsonFiles.length > 0 || state.prebuiltMain || state.prebuiltPanel) {
+  if (state.selectionError) {
+    const invalid = document.createElement("option");
+    invalid.value = "invalid";
+    invalid.textContent = "Invalid selection";
+    invalid.disabled = true;
+    sel.appendChild(invalid);
+    sel.value = invalid.value;
+  } else if (state.selectedPresetId === "custom" || state.extraPatchJsonFiles.length > 0 || state.prebuiltMain || state.prebuiltPanel) {
     const custOpt = document.createElement("option");
     custOpt.value = "custom";
-    custOpt.textContent = `Custom (${state.selectedPatchIds.size + state.extraPatchJsonFiles.length} mods)`;
+    custOpt.textContent = `Custom (${catalogChoiceIds(state.selectedPatchIds).length + state.extraPatchJsonFiles.length} mods)`;
     sel.appendChild(custOpt);
     sel.value = "custom";
   } else {
@@ -774,27 +794,26 @@ function renderPresetAndChecklist(noteMsg = "") {
   }
   const clearBtn = document.createElement("button");
   clearBtn.type = "button";
-  clearBtn.className = "preset-btn" + (state.selectedPatchIds.size === 0 ? " active" : "");
+  clearBtn.className = "preset-btn" + (state.selectedPresetId === "stock" ? " active" : "");
   clearBtn.textContent = "Stock Only";
   clearBtn.addEventListener("click", () => {
-    state.selectedPatchIds.clear();
-    renderPresetAndChecklist("Cleared mod pack (Patched slot will mirror stock unless custom files are loaded).");
+    selectPreset("stock");
   });
   bar.appendChild(clearBtn);
 
   const activePreset = ACTIVE_PRESETS.find((p) => p.id === state.selectedPresetId);
-  $("preset-desc").textContent = activePreset
+  $("preset-desc").textContent = state.selectionError || (activePreset
     ? activePreset.description
     : state.selectedPatchIds.size > 0
-      ? `Custom stack: ${state.selectedPatchIds.size} mod(s) selected.`
-      : "No preset mods selected — drop custom .patch.json files or pick a preset above.";
+      ? `Custom stack: ${catalogChoiceIds(state.selectedPatchIds).length} mod(s) selected.`
+      : "No preset mods selected — drop custom .patch.json files or pick a preset above.");
 
   const list = $("patch-checklist");
   list.innerHTML = "";
   const notices = $("sim-supersessions");
   notices.replaceChildren();
   for (const p of catalogChoices(state.selectedPatchIds)) {
-    if (!p.simulatable) continue;
+    if (!p.simulatable || isPlumbingPatch(p)) continue;
     appendSupersession(notices, p, state.selectedPatchIds);
     const checked = state.selectedPatchIds.has(p.id);
     const lbl = document.createElement("label");
@@ -810,6 +829,7 @@ function renderPresetAndChecklist(noteMsg = "") {
     cb.addEventListener("change", () => {
       const res = togglePatchSelection(state.selectedPatchIds, p.id, cb.checked);
       state.selectedPatchIds = res.nextIds;
+      clearSelectionError();
       renderPresetAndChecklist(res.notes.join(" · "));
       const next = list.querySelector(`input[data-mod-id="${p.id}"]`);
       (next || $("preset-bar").querySelector("button")).focus();
@@ -832,8 +852,8 @@ function renderPresetAndChecklist(noteMsg = "") {
 
   notices.classList.toggle("hidden", !notices.childElementCount);
   $("patch-selection-note").textContent =
-    noteMsg || (state.running ? "Restart the simulator to apply changes. This resets virtual settings." : "");
-  $("patch-selection-note").className = "status-line" + (noteMsg || state.running ? " ok" : "");
+    state.selectionError || noteMsg || (state.running ? "Restart the simulator to apply changes. This resets virtual settings." : "");
+  $("patch-selection-note").className = "status-line" + (state.selectionError ? " err" : noteMsg || state.running ? " ok" : "");
   syncQuickPackSelect();
   updateSetupSummary();
   updateFaceplateLegends();
@@ -841,13 +861,21 @@ function renderPresetAndChecklist(noteMsg = "") {
   renderMissions();
 }
 
+function clearSelectionError() {
+  if (!state.selectionError) return;
+  state.selectionError = "";
+  $("onboarding-cue")?.classList.add("hidden");
+}
+
 function selectPreset(presetId, { autoReboot = false } = {}) {
   if (presetId === "stock") {
+    clearSelectionError();
     state.selectedPatchIds.clear();
     renderPresetAndChecklist("Selected Stock Only.");
   } else {
     const preset = ACTIVE_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    clearSelectionError();
     state.selectedPatchIds = new Set(preset.patchIds);
     renderPresetAndChecklist(`Selected ${preset.name}.`);
   }
@@ -1861,7 +1889,7 @@ function updateViewLayout() {
 }
 
 function syncControlButtons() {
-  const readyToBoot = Boolean(!state.booting && state.wasm && state.stockMain && state.stockPanel);
+  const readyToBoot = Boolean(!state.selectionError && !state.booting && state.wasm && state.stockMain && state.stockPanel);
   const interactive = Boolean(state.running && !state.booting);
   const bootBtn = $("btn-boot");
   bootBtn.disabled = !readyToBoot;
@@ -1954,6 +1982,10 @@ function loadSlotFlash(slot, mainBytes, panelBytes, installed) {
 }
 
 function bootRadios() {
+  if (state.selectionError) {
+    setGlobalStatus(state.selectionError, "err");
+    return;
+  }
   if (state.booting || !state.wasm || !state.stockMain || !state.stockPanel) return;
   return bootRecipe(captureBootRecipe(state));
 }
@@ -3020,6 +3052,8 @@ async function handlePrebuiltImageFile(file, board) {
       else state.prebuiltPanel = null;
       $("status-prebuilt").textContent = `Pre-patched ${board.toUpperCase()} error: ${err.message}`;
       $("status-prebuilt").className = "status-line err";
+      syncQuickPackSelect();
+      updateSetupSummary();
       return;
     }
   }
@@ -3106,6 +3140,7 @@ function setupWholePageDrop() {
 async function init() {
   const initialQuery = resolveSelectionFromQuery(window.location.search);
   state.selectedPatchIds = initialQuery.patchIds;
+  state.selectionError = initialQuery.error || "";
   state.viewMode = initialQuery.view || "patched";
   state.pendingDemo = demoAvailable(initialQuery.demo, initialQuery.patchIds) ? initialQuery.demo : null;
   if (initialQuery.theme) {
@@ -3114,7 +3149,7 @@ async function init() {
 
   // Show a deep-link cue on the onboarding launchpad if user clicked a specific mod/demo
   const cueEl = $("onboarding-cue");
-  if (cueEl && (initialQuery.demo || initialQuery.hasExplicitSelection)) {
+  if (cueEl && (initialQuery.error || initialQuery.demo || initialQuery.hasExplicitSelection)) {
     const demoNames = {
       "shift-preview": "Hold [F] Shift Preview",
       "dual-tx": "Dual TX Meters (PO + SWR)",
@@ -3128,7 +3163,7 @@ async function init() {
       "atas-tune": "ATAS SWR Target ([F] + V/M)",
     };
     const parts = [];
-    if (initialQuery.note) parts.push(initialQuery.note);
+    if (initialQuery.error || initialQuery.note) parts.push(initialQuery.error || initialQuery.note);
     if (state.pendingDemo) {
       parts.push(`Auto-demo queued: ${demoNames[state.pendingDemo]}`);
     }
@@ -3509,8 +3544,8 @@ async function init() {
     state.memory = instance.exports.memory;
     if (!state.userTouchedFirmware) {
       setGlobalStatus(
-        "WebAssembly simulator ready. Drop Yaesu’s official FT-891 .ZIP above to auto-boot!",
-        "ok"
+        state.selectionError || "WebAssembly simulator ready. Drop Yaesu’s official FT-891 .ZIP above to auto-boot!",
+        state.selectionError ? "err" : "ok"
       );
     }
     syncControlButtons();

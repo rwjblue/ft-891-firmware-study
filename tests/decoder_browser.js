@@ -206,6 +206,12 @@
       await until(() => visible("decode-result"), hash);
       check(query() === example && !win().location.hash, "legacy query");
     }
+    manual("0CB-000040");
+    check($("decode-summary").textContent.includes("[F]-Shift Layer") &&
+      !$("decode-actions").querySelector("a") && $("decode-actions").textContent.includes("Can’t rebuild"), "historical Key Bus identity without rebuild");
+    manual("?mods=key-bus,menu-favorites");
+    check($("decode-summary").textContent.includes("[F]-Shift Layer") &&
+      $("decode-actions").querySelector('a[href^="./simulator.html"]').search === "?mods=menu-favorites", "legacy selection normalizes transfer");
     manual("?code=0CB-800003&target=panel&verified=1");
     const [flash, simulator] = $("decode-actions").children;
     check(simulator.search === "?mods=voltmeter%2Cbandupdown" && simulator.textContent.includes("only"), "simulator subset");

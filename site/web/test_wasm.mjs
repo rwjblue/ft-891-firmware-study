@@ -360,7 +360,7 @@ function testSweepSelection() {
   assert.deepEqual(resolveSelectionFromQuery(query).patchIds, selected);
   const shared = buildModsUrl("https://example.org/mods.html", { selectedIds: selected });
   assert.deepEqual(parseFlashPageQuery(new URL(shared).search).selectedIds, selected);
-  assert.equal(togglePatchSelection(selected, "key-bus", false).nextIds.size, 0);
+  assert.deepEqual(togglePatchSelection(selected, "key-bus", false).nextIds, selected);
   const ids = ["key-bus", "swr-sweep"];
   assert.match(formatCheatSheetText(ids), /transmits automatically/);
   assert.match(formatCheatSheetText(ids), /repeat\s+until\s+stopped/);
@@ -676,12 +676,12 @@ async function testCatalogAndBundledPatches() {
   assert.equal(r2.nextIds.has("modekeys"), true);
   assert.equal(r2.nextIds.has("softkey-pages"), false);
 
-  // Disabling key-bus must cascade-disable dependents
-  const r3 = togglePatchSelection(new Set(["key-bus", "menu-favorites", "idle-multi", "voltmeter"]), "key-bus", false);
-  assert.equal(r3.nextIds.has("key-bus"), false);
-  assert.equal(r3.nextIds.has("menu-favorites"), false);
-  assert.equal(r3.nextIds.has("idle-multi"), false);
-  assert.equal(r3.nextIds.has("voltmeter"), true);
+  assert.equal(r2.nextIds.has("key-bus"), false);
+
+  // The provider remains until the last dependent is removed.
+  const r3 = togglePatchSelection(new Set(["key-bus", "menu-favorites", "idle-multi", "voltmeter"]), "menu-favorites", false);
+  assert.deepEqual(r3.nextIds, new Set(["key-bus", "idle-multi", "voltmeter"]));
+  assert.deepEqual(togglePatchSelection(r3.nextIds, "idle-multi", false).nextIds, new Set(["voltmeter"]));
 
   // All local bundled patches must be valid JSON with zero stock expect fields
   const localPatches = [...PATCH_CATALOG, ...GRID_PROVIDERS].filter((p) => p.source?.type === "local");
@@ -691,7 +691,7 @@ async function testCatalogAndBundledPatches() {
     const ids = ["key-bus", ...tools];
     const stack = await loadSimulatorStack(ids, readPatch);
     assert.deepEqual(stack.map(p => p.id), [...providers, ...ids]);
-    assert.doesNotMatch(catalogSelectionQuery(ids), /function-pages|lifecycle-bus|tx-bus|display-bus|badge-bus|swr-meter/);
+    assert.doesNotMatch(catalogSelectionQuery(tools), /key-bus|function-pages|lifecycle-bus|tx-bus|display-bus|badge-bus|swr-meter/);
   }
   const seenOffsets = { main: new Set(), panel: new Set() };
   const localPatchObjs = [];
@@ -783,8 +783,8 @@ async function testCatalogAndBundledPatches() {
   assert.equal(qMods.patchIds.size, 3);
 
   const qUnknown = resolveSelectionFromQuery("?mods=nonexistent&view=bogus&theme=bogus&demo=bogus");
-  assert.equal(qUnknown.hasExplicitSelection, false);
-  assert.deepEqual(qUnknown.patchIds, qDefault.patchIds);
+  assert.match(qUnknown.error, /unknown or ambiguous/);
+  assert.equal(qUnknown.patchIds.size, 0);
   assert.equal(qUnknown.view, null);
   assert.equal(qUnknown.theme, null);
   assert.equal(qUnknown.demo, null);
@@ -1476,11 +1476,11 @@ async function testRetiredSWRPlot() {
     assert.equal(flash.selectedIds.size, 0);
   }
   const onlyRetired = resolveSelectionFromQuery(`?mods=${id}&preset=recommended`);
-  assert.ok(onlyRetired.hasExplicitSelection);
+  assert.ok(onlyRetired.error);
   assert.equal(onlyRetired.patchIds.size, 0);
   const mixed = resolveSelectionFromQuery(`?mods=${id},swr-sweep`);
-  assert.deepEqual(mixed.patchIds, new Set(["key-bus", "swr-sweep"]));
-  assert.match(mixed.note, /Skipped Manual SWR Plot \(retired\)/);
+  assert.equal(mixed.patchIds.size, 0);
+  assert.match(mixed.error, /Manual SWR Plot \(retired\)/);
 
   // An installed historical recipe still identifies the PANEL patch after MAIN changes.
   for (const suffix of [modIds.join(","), "..."]) {
@@ -3529,7 +3529,7 @@ function testModsRecommendation() {
   assert.deepEqual(resolveSelectionFromQuery(oldQuery).patchIds, new Set(previous));
 
   const query = catalogSelectionQuery(MODS_RECOMMENDED_IDS);
-  assert.equal(query, "mods=" + encodeURIComponent(expected.join(",")));
+  assert.equal(query, "mods=" + encodeURIComponent(expected.filter(id => id !== "key-bus").join(",")));
   const mods = parseModsPageQuery(query);
   assert.equal(mods.note, ""); // No missing dependencies or conflicts to resolve.
   assert.deepEqual(mods.selectedIds, new Set(expected));
@@ -3572,10 +3572,12 @@ function testModsPackBuilderAndPreviews() {
   assert.deepEqual(parseFlashPageQuery("?preset=franco-proven").selectedIds,
     new Set(["voltmeter", "modekeys", "ifshift_preserve"]));
   for (const search of ["?mods=voltmeter,missing", "?mods=constructor", "?preset=bad",
-    "?mods=", "?mods=voltmeter&preset=stock", "?mods=scope&mods=voltmeter"]) {
+    "?mods=", "?mods=voltmeter&preset=stock", "?mods=scope&mods=voltmeter",
+    "?mods=key-bus", "?mods=voltmeter,key-bus", "?mods=key-bus,softkey-pages,modekeys"]) {
     assert.equal(parseModsPageQuery(search).selectedIds.size, 0);
     assert.ok(parseModsPageQuery(search).note);
     assert.ok(parseFlashPageQuery(search).queryError);
+    assert.ok(resolveSelectionFromQuery(search).error);
   }
   for (const search of ["?preset=stock", "?mods=scope", "?mods=modekeys,softkey-pages",
     "?mods=menu-favorites,voltmeter&embed=0", ...DISTRIBUTION_PRESETS.map(p => `?preset=${p.id}`)]) {
@@ -3589,6 +3591,15 @@ function testModsPackBuilderAndPreviews() {
     const back = parseModsPageQuery(catalogSelectionQuery(flash.selectedIds));
     assert.deepEqual(back.selectedIds, mods.selectedIds);
   }
+  for (const search of ["?mods=menu-favorites", "?mods=key-bus,menu-favorites", "?mods=menu-favorites,key-bus"]) {
+    const expanded = new Set(["key-bus", "menu-favorites"]);
+    assert.deepEqual(parseModsPageQuery(search).selectedIds, expanded);
+    assert.deepEqual(parseFlashPageQuery(search).selectedIds, expanded);
+    assert.deepEqual(resolveSelectionFromQuery(search).patchIds, expanded);
+    assert.equal(catalogSelectionQuery(expanded), "mods=menu-favorites");
+  }
+  assert.throws(() => catalogSelectionQuery(["key-bus"]), /Cannot share/);
+  assert.deepEqual(parseModsPageQuery("?mods=softkey-pages,modekeys").selectedIds, new Set(["modekeys"]));
   const swap = parseModsPageQuery("?mods=modekeys,softkey-pages");
   assert.deepEqual(swap.selectedIds, new Set(["key-bus", "softkey-pages"]));
   assert.match(swap.note, /Swapped out/);

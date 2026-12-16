@@ -16,7 +16,8 @@ import {
   isPlumbingPatch,
   isRecommendedSelection,
   visibleConflicts,
-  selectionConflict,
+  selectionRebuildError,
+  simulatorSelection,
   FLASH_891_REF,
   PATCH_BY_ID,
   PATCH_CATALOG,
@@ -1167,15 +1168,20 @@ export function parseFlashPageQuery(search = "") {
   const params = new URLSearchParams(String(search || ""));
   const targetRaw = (params.get("target") || "").trim().toLowerCase();
   const target = targetRaw === "main" || targetRaw === "panel" || targetRaw === "dsp" ? targetRaw : "main";
-  const codeParam = codeFromQuery(params);
-
-  if (codeParam) {
+  if (params.has("code") && (params.getAll("code").length !== 1 || params.has("mods") || params.has("preset"))) {
+    return {
+      target, mode: "patched", selectedIds: new Set(), decodedFromUrl: null, missingCustomPatch: false,
+      queryError: "This link has an unknown or ambiguous selection. Choose mods or a preset to continue.",
+    };
+  }
+  if (params.has("code")) {
+    const codeParam = codeFromQuery(params);
     const decoded = decodeBuildCode(codeParam);
     const retired = retiredBuildMods(decoded.modIds);
     if (retired.length) {
       return {
         target, mode: "patched", selectedIds: new Set(), decodedFromUrl: decoded,
-        missingCustomPatch: Boolean(decoded.custom),
+        missingCustomPatch: false,
         queryError: `Build code ${decoded.canonicalCode} includes ${retired.map(mod => mod.shortName).join(", ")} and cannot be rebuilt. Select mods or a preset explicitly.`,
       };
     }
@@ -1184,18 +1190,18 @@ export function parseFlashPageQuery(search = "") {
       return {
         target,
         mode: "patched",
-        selectedIds: new Set(decoded.modIds),
-        missingCustomPatch: Boolean(decoded.custom),
+        selectedIds: new Set(),
+        missingCustomPatch: false,
         decodedFromUrl: decoded,
         queryError: `Build code ${decoded.canonicalCode} sets unrecognized mod bit(s) [${unknownBits.join(", ")}] from a newer catalog. Do not treat as stock; update the site or choose mods explicitly.`,
       };
     }
-    const conflict = selectionConflict(decoded.modIds);
-    if (conflict) {
+    const rebuildError = selectionRebuildError(decoded.modIds);
+    if (rebuildError) {
       return {
         target, mode: "patched", selectedIds: new Set(), decodedFromUrl: decoded,
-        missingCustomPatch: Boolean(decoded.custom),
-        queryError: `Build code ${decoded.canonicalCode}: ${conflict} Select a valid combination below.`,
+        missingCustomPatch: false,
+        queryError: `Build code ${decoded.canonicalCode} cannot be rebuilt: ${rebuildError} Select a valid combination below.`,
       };
     }
     const hasModsOrCustom = decoded.modIds.length > 0 || Boolean(decoded.custom);
@@ -1319,6 +1325,18 @@ function initFlashUi() {
   }
   const $ = (id) => document.getElementById(id);
   const hasWebSerial = typeof navigator !== "undefined" && "serial" in navigator;
+  const navRecipes = [...document.querySelectorAll(".site-nav a, .site-footer a")]
+    .map(link => [link, link.getAttribute("href")])
+    .filter(([, page]) => ["./mods.html", "./simulator.html", "./flash.html"].includes(page));
+  const setRecipeHref = (link, href) => {
+    if (href) {
+      link.setAttribute("href", href);
+      link.removeAttribute("aria-disabled");
+    } else {
+      link.removeAttribute("href");
+      link.setAttribute("aria-disabled", "true");
+    }
+  };
 
   let initial;
   try {
@@ -1606,49 +1624,52 @@ function initFlashUi() {
   }
 
   function buildContextualModsHref(modId = "") {
+    if (state.queryError) return "";
     const ids = state.mode === "stock" ? [] : state.selectedIds;
     const params = new URLSearchParams(catalogSelectionQuery(ids));
     if (modId) params.set("mod", modId);
     return `./mods.html?${params.toString()}`;
   }
 
-  function updateSimulatorHandoffLink() {
-    const simIds =
-      state.mode === "stock" ? [] : canonicalOrderPatchIds(Array.from(state.selectedIds));
-    const allIds =
-      state.mode === "stock"
-        ? []
-        : canonicalOrderPatchIds(Array.from(state.selectedIds), {
-            includeNonSimulatable: true,
-          });
+  function updatePreparationHandoffLinks() {
+    const allIds = state.mode === "stock" ? new Set() : state.selectedIds;
+    const simIds = simulatorSelection(allIds);
+    const omitted = simIds.size < allIds.size;
+    const hasCustom = state.mode === "patched" && (state.customPatches.length || state.missingCustomPatch);
     const simEl = $("link-open-sim");
-    if (allIds.length > 0 && simIds.length === 0) {
+    if (state.queryError || (!simIds.size && (omitted || hasCustom))) {
       simEl.removeAttribute("href");
       simEl.setAttribute("aria-disabled", "true");
       simEl.classList.add("is-disabled");
-      simEl.textContent = "Panadapter unavailable in simulator";
+      simEl.textContent = state.queryError ? "Simulator selection unavailable" : hasCustom
+        ? "No simulatable catalog mods" : "Panadapter unavailable in simulator";
     } else {
-      simEl.href =
-        simIds.length > 0
-          ? `./simulator.html?mods=${encodeURIComponent(simIds.join(","))}`
-          : "./simulator.html?preset=stock";
+      simEl.href = `./simulator.html?${catalogSelectionQuery(simIds)}`;
       simEl.removeAttribute("aria-disabled");
       simEl.classList.remove("is-disabled");
-      simEl.textContent =
-        simIds.length < allIds.length
-          ? "Try without panadapter"
-          : "Try in simulator";
+      simEl.textContent = hasCustom ? "Simulate supported catalog mods only" : omitted
+        ? "Try without panadapter" : "Try in simulator";
     }
-    const modsHref = buildContextualModsHref();
-    $("link-browse-mods").href = modsHref;
-    $("link-browse-mods").textContent = state.customPatches.length || state.missingCustomPatch
+    // Navigation carries the complete recipe. Only the labeled actions may
+    // hand off a supported subset.
+    const code = state.buildInfo?.extendedCode || state.buildInfo?.code;
+    const isRec = !hasCustom && isRecommendedSelection(allIds);
+    const recipe = state.queryError ? "" : hasCustom
+      ? code ? new URLSearchParams({ code }).toString() : ""
+      : catalogSelectionQuery(allIds);
+    for (const [link, page] of navRecipes) {
+      setRecipeHref(link, !recipe ? "" : isRec && page !== "./mods.html" ? page : `${page}?${recipe}`);
+    }
+    const modsLink = $("link-browse-mods");
+    setRecipeHref(modsLink, buildContextualModsHref());
+    for (const link of $("flash-mod-list").querySelectorAll("a[data-preview-mod-id]")) {
+      setRecipeHref(link, buildContextualModsHref(link.dataset.previewModId));
+    }
+    modsLink.textContent = state.queryError ? "Selection unavailable" : hasCustom
       ? "Customize catalog features →"
       : isRecommendedSelection(state.selectedIds) && state.mode !== "stock"
         ? "Features & Manual →"
         : "Customize in Features →";
-    for (const link of document.querySelectorAll(".site-nav a, .site-footer a")) {
-      if (link.pathname.endsWith("/mods.html")) link.href = modsHref;
-    }
   }
 
   function renderFirmwarePills() {
@@ -1810,15 +1831,6 @@ function initFlashUi() {
             ev.target.checked,
             { includeNonSimulatable: true }
           );
-          if (!ev.target.checked) {
-            for (const plumbing of PATCH_CATALOG) {
-              if (!isPlumbingPatch(plumbing) || !res.nextIds.has(plumbing.id)) continue;
-              const needed = PATCH_CATALOG.some(
-                (other) => other.id !== plumbing.id && res.nextIds.has(other.id) && other.requires?.includes(plumbing.id)
-              );
-              if (!needed) res.nextIds.delete(plumbing.id);
-            }
-          }
           state.selectedIds = res.nextIds;
           state.selectionNote = res.notes.join(" · ");
           state.queryError = "";
@@ -1866,7 +1878,7 @@ function initFlashUi() {
 
         const previewLink = document.createElement("a");
         previewLink.className = "flash-mod-link";
-        previewLink.href = buildContextualModsHref(item.id);
+        previewLink.dataset.previewModId = item.id;
         previewLink.target = "_blank";
         previewLink.rel = "noopener";
         previewLink.title = `Open LCD preview & details for ${item.name}`;
@@ -2264,8 +2276,10 @@ function initFlashUi() {
             : `Continue to ${result.next.toUpperCase()} →`;
         nextBtn.dataset.nextBoard = result.next;
         nextBtn.classList.remove("hidden");
-      } else if (result.allDone) {
-        const manualUrl = `${buildContextualModsHref()}#controls-guide`;
+      } else if (result.allDone && !state.queryError) {
+        const manualUrl = state.buildInfo?.custom
+          ? `./mods.html?${new URLSearchParams({ code: state.buildInfo.extendedCode, view: "manual" })}`
+          : `${buildContextualModsHref()}#controls-guide`;
         $("result-link-manual").href = manualUrl;
         $("result-link-decoder").href = decoderHref({
           code: state.buildInfo?.extendedCode || state.buildInfo?.code,
@@ -2476,6 +2490,7 @@ function initFlashUi() {
     }
 
     const selection = syncBuildInfo();
+    updatePreparationHandoffLinks();
 
     const boardSummaryEl = $("build-board-summary");
     boardSummaryEl.replaceChildren();
@@ -2619,7 +2634,6 @@ function initFlashUi() {
     renderModeAndPresets();
     renderModList();
     renderCustomPatchList();
-    updateSimulatorHandoffLink();
     recomputePreparedImages();
   }
 
@@ -3770,7 +3784,7 @@ function initFlashUi() {
     renderAllPreparation();
   });
   $("flash-mode-patched").addEventListener("click", () => {
-    if (state.activeOp) return;
+    if (state.activeOp || state.queryError) return;
     state.mode = "patched";
     state.selectionNote = "";
     state.queryError = "";
@@ -3875,7 +3889,7 @@ function initFlashUi() {
     const { activeIds } = syncBuildInfo();
     const bi = state.prepared?.buildInfo || state.buildInfo;
     const buildDate = state.prepared?.buildDate || todayIsoLocal();
-    const shareUrl = buildShareUrl(globalThis.location.href, {
+    const shareUrl = state.queryError ? "" : buildShareUrl(globalThis.location.href, {
       code: hasBoards ? bi?.code || "" : "",
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
@@ -3919,6 +3933,7 @@ function initFlashUi() {
   }
 
   function downloadOperatorManualPdf() {
+    if (state.queryError) return;
     const { activeIds } = syncBuildInfo();
     const bi = state.prepared?.buildInfo || state.buildInfo;
     const buildDate = state.prepared?.buildDate || todayIsoLocal();
@@ -3926,7 +3941,7 @@ function initFlashUi() {
       state.prepared &&
         ["main", "panel", "dsp"].some((k) => Boolean(state.prepared.boards?.[k]))
     );
-    const shareUrl = buildShareUrl(globalThis.location.href, {
+    const shareUrl = state.queryError ? "" : buildShareUrl(globalThis.location.href, {
       code: hasBoards ? bi?.code || "" : "",
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
@@ -4004,7 +4019,7 @@ function initFlashUi() {
   });
 
   $("btn-copy-link").addEventListener("click", async () => {
-    if (state.framBusy) return;
+    if (state.framBusy || state.queryError) return;
     const { activeIds } = syncBuildInfo();
     const url = buildShareUrl(globalThis.location.href, {
       code: state.buildInfo?.code || "",
