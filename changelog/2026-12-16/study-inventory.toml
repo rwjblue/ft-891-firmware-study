@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Changed"
+summary = "Run study inventory offline in Node, reporting archive and member fingerprints independently and checking selected ZIP members without extracting them."
