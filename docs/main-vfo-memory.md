@@ -40,6 +40,25 @@ MAIN `01-10` represents every VFO, band-stack slot, QMB entry, HOME channel, and
 - **Memory channels & occupancy bitmaps:** `fram_addr_memory_channel` (`0x002f54`) computes `0x275c + channel * 0x5a`. Channel occupancy and skip/mask status live in two 16-byte bitmaps at FRAM `0x273c`–`0x275b` (tested via `memory_active_occupied_bit` `0x00309a`, `memory_slot_occupied_bit` `0x0030a0`, `memory_active_skip_bit` `0x003088`, `memory_slot_skip_bit` `0x00308e`; toggled by `memory_toggle_channel_skip` `0x003000`). `fram_save_memory_and_mark` (`0x002f28`) writes the 90-byte record and sets both bitmap bits; `fram_load_memory_by_index` (`0x0035fa`) and `fram_load_active_memory` (`0x0035ee`) read records back. `memory_to_vfo_a_action` (`0x006224`, CAT `MA`), `vfo_a_to_memory_action` (`0x0063e2`, CAT `AM`), `vfo_mem_toggle_action` (`0x0064ee`, CAT `VM`), and `memory_channel_step` (`0x00b9f0`, CAT `CH`) handle front-panel and CAT transitions.
 - **QMB, QMB-MT, Memory Tune & HOME:** Five 90-byte QMB slots live at FRAM `0x24c5`–`0x2686`, tracked by 7 metadata bytes at `0x24be`–`0x24c4` (`qmb_occupied_mask` `0xff8e2e`, `qmb_slot_count` `0xff8e2f`, `qmb_slot_ring` `0xff8e30`–`0xff8e34`; loaded by `fram_load_qmb_slot` `0x00371c`, stored/recalled by `qmb_store_action` `0x005dbc` and `qmb_recall_action` `0x005dc4`). QMB-MT uses `0x2687` (`0x2f66`), Memory Tune / PMS-MT uses `0x26e1` (`fram_save_mt_record` `0x002ee0` / `fram_load_mt_record` `0x0035e4`), and HOME uses `0x240a` (`fram_addr_home_record` `0x002f1c` / `fram_load_home_record` `0x0035bc`).
 
+### QMB recall state vs. deferred VFO saves
+
+[Stock dual-MCU regression](../sim/tests/verify_qmb_fram.py) (`cpu`,
+MAIN 01-10 + PANEL 01-01, not a hardware observation):
+
+- FRAM `0x0164` mirrors `0xff8ce4`. Bit 0 marks active QMB recall. The next
+  byte (`0x0165` / `0xff8ce5`) packs the slot counter in the high nibble and
+  the **current** browse index in the low nibble. With four fresh stores,
+  successive recalls save `40 31 22 13` (hex). The live index at `0xff8e36`
+  already points to the *next* entry: 1, 2, 3, 0. Tuning away clears the
+  active bit but keeps the packed byte.
+- Even in plain VFO mode, each tested tuning step runs the QMB exit path
+  (`0x0039aa` → `0x005f66` → `0x0026f0`) and rewrites the pair, even when
+  already inactive. This is not a save of the tuned frequency. In a clean
+  40 m VFO-A record a step sets `0xff200d` bit 6, which stays set even after
+  dialing back. The saved frequency stays unchanged until a persistence
+  event such as a [VFO swap](studies/vfo-swap.md). The tested CAT `FA` set
+  instead completes with the frequency saved and no pending dirty bits.
+
 ## 8-state frequency and memory scan (`scan_task`, `0x029b86`, `scan.tsv`)
 
 Started by `scan_start_up` (`0x007448`) or `scan_start_down` (`0x00766a`) and stopped by `scan_stop` (`0x029ee6`), `scan_task` runs whenever `scan_status_flags` bit 7 is set and alignment mode (`radio_mode_flags` bit 7) is clear, switching on `scan_state_id` (`0xff2406`):

@@ -129,8 +129,8 @@ address	size	kind	name	evidence	source	note
 0xff8cc5	1	ram	cal_alc_ref_adc	stock-binary	docs/main-controls.md	ALC reference ADC reading latched in Service Alignment Mode
 0xff8cc6	1	ram	cal_id_ref_adc	stock-binary	docs/main-controls.md	PA ID current reference ADC reading latched in Service Alignment Mode
 0xff8cd1	1	ram	vfo_home_and_mt_flags	stock-binary	docs/main-vfo-memory.md	Persisted HOME/MT/memory auxiliary flags paired with vfo_memory_mode_flags
-0xff8ce4	1	ram	qmb_mode_active_flags	stock-binary	docs/main-vfo-memory.md	Persisted QMB active/recall flags (bit 0 = QMB active)
-0xff8ce5	1	ram	qmb_active_slot_packed	stock-binary	docs/main-vfo-memory.md	Persisted high-nibble packed qmb_active_slot byte
+0xff8ce4	1	ram	qmb_mode_active_flags	cpu	sim/tests/verify_qmb_fram.py	FRAM 0x0164 bit 0 indicates QMB recall; dial steps clear it and rewrite both bytes even when inactive.
+0xff8ce5	1	ram	qmb_active_slot_packed	cpu	sim/tests/verify_qmb_fram.py	FRAM 0x0165: high nibble slot counter, low nibble browse index before advance.
 0xff8ce6	1	ram	monitor_level_voice	stock-binary	docs/main-controls.md	Persisted voice/non-CW audio monitor level (0..100)
 0xff8ce7	1	ram	monitor_level_cw	stock-binary	docs/main-controls.md	Persisted CW audio monitor level (0..100)
 0xff8cec	1	ram	func_selected_row_id	stock-binary	docs/main-controls.md	Selected front-panel function ID / active row in function grid
