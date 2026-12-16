@@ -14,7 +14,7 @@ import "./site-input-reference.test.ts";
 import "./preview-site.test.ts";
 import "./site-contract.test.ts";
 import "./preset-model.test.ts";
-import "./preset-favorites.test.ts";
+import "./preset-radio.test.ts";
 import "./wasm-web.test.ts";
 import "./test-node.test.ts";
 import "./site-tasks.test.ts";

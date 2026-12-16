@@ -84,6 +84,8 @@ export const driftCases: Changes = [
   ["flash.html", 'id="panel-verification" data-ref="', 'id="panel-verification" data-ref="old', /engine ref/],
   ["flash.html", "Flashing firmware carries risk;", "", /Flash risk notice/],
   ["flash.html", 'id="btn-run-flash" class="btn btn-primary btn-lg" disabled', 'id="btn-run-flash"', /disabled Flash action/],
+  ["presets.html", 'id="radio-apply" disabled', 'id="radio-apply"', /disabled radio-apply/],
+  ["presets.html", 'id="radio-connected" hidden', 'id="radio-connected"', /hidden radio controls/],
   ["flash.html", 'id="chk-skip-cat"', 'id="chk-skip-cat" checked', /chk-skip-cat/],
   ["flash.html", 'id="chk-dry-run" autocomplete="off" checked', 'id="chk-dry-run" autocomplete="off"', /chk-dry-run/],
   ["flash.html", 'id="chk-confirm-erase" autocomplete="off" disabled', 'id="chk-confirm-erase"', /chk-confirm-erase/],

@@ -89,11 +89,19 @@ ab --init-script "$init" open "$base/flash.html"
 ab set media dark reduced-motion  # exercise the paused Overview walkthrough
 ab eval '"serial" in navigator'  # must be false
 ab eval --stdin < tests/site_browser.js
+ab open "$base/presets.html"
+ab eval --stdin < tests/presets_browser.js
 ab errors
 ab console
 ab close
 rm "$init"
 ```
+
+The [layout fixture](presets_browser.js) exercises all sets at each width.
+Run it both with the chooser blocked (it installs simulated Web Streams)
+and with Web Serial absent. Check Tab focus from the set selector to the
+keys, Space/Enter to select a key, and the jump from the assignment summary
+back to the selected key. A denied shortcut must leave Apply disabled.
 
 The [route fixture](site_browser.js) checks layout at 1280, 390 and 320 px, compares requests to the document’s entry and import map, and tests local catalog reads against the index and served patches. MIME probes use HEAD, separately from the page’s own requests. Check the explicit nine- and ten-mod links independently from the Recommended button and the historical Simulator preset. `0CC-000QW3` includes Live Power MULTI, not Fine Quick Dial.
 

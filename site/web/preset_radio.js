@@ -1,6 +1,6 @@
 import { PresetCat } from "./preset_cat.js";
-import { registry, slots } from "./preset_data.js";
-import { actions, readPreset } from "./preset_model.js";
+import { registry } from "./preset_data.js";
+import { actions, assigned, destinations, layoutConflict, readPreset } from "./preset_model.js";
 
 function wire({ type, id }) {
   if (type === "menu") return `MENU:${id.replace("-", "")}`;
@@ -8,10 +8,28 @@ function wire({ type, id }) {
   return `${type.toUpperCase()}:${id}`;
 }
 
-const known = new Map(actions.filter(action => !action.excluded).map(({ type, id }) => [wire({ type, id }), { type, id }]));
-export const bindingFor = value => known.get(value);
+const known = new Map(actions.map(action => [wire(action), action]));
+const byId = new Map(destinations.map(key => [key.id, key]));
+export const labelFor = id => byId.get(id).label;
+export function bindingFor(id, value) {
+  const action = known.get(value);
+  if (!action || (byId.get(id).bank === "favorites" && action.excluded)) return;
+  return { type: action.type, id: action.id };
+}
 
-const unsupported = "No usable FK v1 Favorites interface right now. Check idle receive and TX Watch. Stock and older builds can’t connect; you can still edit offline.";
+// Don't turn an unrepresentable assignment into an omission in a backup.
+export function copyConfiguration(current) {
+  const configuration = {};
+  for (const [id, value] of Object.entries(current)) {
+    const binding = bindingFor(id, value);
+    if (!binding) throw new Error(`Can’t copy ${labelFor(id)}: ${value}.`);
+    const { bank, slot } = byId.get(id);
+    (configuration[bank] ??= {})[slot] = binding;
+  }
+  return configuration;
+}
+
+const unsupported = "No usable FK v1 button layout right now. Check idle receive and TX Watch. Stock and older builds can’t connect; you can still edit offline.";
 const invalid = () => new Error("Unexpected or malformed FK reply.");
 class Rejected extends Error {}
 
@@ -32,7 +50,9 @@ async function discover(cat) {
     const cursor = String(index).padStart(2, "0");
     const reply = await fk(cat, `C,${cursor}`);
     if (reply === `C,${cursor},END`) {
-      const available = slots.filter((_, bit) => masks.get("FAV") & (1 << bit));
+      const available = destinations.filter(({ resource, bit }) => masks.get(resource) & (1 << bit));
+      const conflict = layoutConflict(available);
+      if (conflict) throw new Error(`Conflicting layout reported by radio. ${conflict} Check the installed firmware.`);
       if (!available.length) throw new Error(unsupported);
       return available;
     }
@@ -49,23 +69,30 @@ async function idle(cat) {
   if (await cat.request("TX;") !== "TX0;") throw new Error("Return to idle receive with TX Watch off.");
 }
 
-async function readSlot(cat, slot) {
-  const reply = await fk(cat, `R,FAV,${slot}`);
-  const row = /^V,FAV,([ABC]),(MENU:\d{4}|FUNC:\d{2}|(?:PAGE|TOOL):[A-Z][A-Z0-9]{0,17})$/.exec(reply);
-  if (!row || row[1] !== slot) throw invalid();
-  return row[2];
+async function readSlot(cat, id) {
+  const reply = await fk(cat, `R,${id}`);
+  const prefix = `V,${id},`;
+  const value = reply.slice(prefix.length);
+  if (!reply.startsWith(prefix) || !/^(MENU:\d{4}|FUNC:\d{2}|(?:PAGE|TOOL):[A-Z][A-Z0-9]{0,17})$/.test(value)) throw invalid();
+  return value;
 }
 
 function report(results) {
   return ["Verified", "Rejected", "Unconfirmed", "Untouched"].map(state => {
-    const keys = slots.filter(slot => results[slot] === state).map(slot => `F+${slot}`);
+    const keys = Object.keys(results).filter(id => results[id] === state).map(labelFor);
     return `${state}: ${keys.join(", ") || "none"}.`;
   }).join(" ");
 }
 
-export class FavoritesRadio {
+export class PresetRadio {
   constructor(onFailure, timeoutMs) {
     this.cat = new PresetCat(onFailure, timeoutMs);
+    this.revision = 0;
+  }
+
+  invalidate() {
+    this.plan = null;
+    this.revision++;
   }
 
   get disconnected() {
@@ -89,13 +116,13 @@ export class FavoritesRadio {
   }
 
   close() {
-    this.plan = null;
+    this.invalidate();
     return this.cat.close();
   }
 
   async snapshot() {
     const current = {};
-    for (const slot of this.available) current[slot] = await readSlot(this.cat, slot);
+    for (const { id } of this.available) current[id] = await readSlot(this.cat, id);
     return current;
   }
 
@@ -117,62 +144,66 @@ export class FavoritesRadio {
   }
 
   async preview(preset) {
-    this.plan = null;
+    this.invalidate();
+    const revision = this.revision;
     const { configuration } = readPreset(new TextEncoder().encode(JSON.stringify(preset)));
-    const { favorites, ...others } = configuration;
-    if (Object.keys(others).length) throw new Error("Only Favorites can be applied. This preset also requests other banks; nothing will be written.");
-    const requested = slots.filter(slot => favorites[slot]);
-    for (const slot of requested) {
-      if (!this.available.includes(slot)) throw new Error(`F+${slot} isn’t available. Nothing will be written.`);
+    const requested = assigned(configuration);
+    const missing = requested.filter(key => !this.available.includes(key));
+    if (missing.length) {
+      throw new Error(`Not available on this radio: ${missing.map(key => key.label).join(", ")}. ` +
+        "Choose Leave alone for those keys or use a different preset. No writes sent.");
     }
     const result = await this.run(async () => {
       await idle(this.cat);
       const desired = {};
-      for (const slot of requested) {
-        desired[slot] = wire(favorites[slot]);
-        const query = `Q,FAV,${slot},${desired[slot]}`;
+      for (const { bank, slot, id, label } of requested) {
+        desired[id] = wire(configuration[bank][slot]);
+        const query = `Q,${id},${desired[id]}`;
         const reply = await fk(this.cat, query);
         // A matching denial invalidates the preview, not the serial session.
-        if (reply === `${query},N`) return { denial: `F+${slot} can’t accept ${desired[slot]}. No writes sent.` };
+        if (reply === `${query},N`) return { denial: `${label} can’t accept ${desired[id]}. No writes sent.` };
         if (reply !== `${query},Y`) throw invalid();
       }
       const current = await this.snapshot();
-      const changed = requested.filter(slot => desired[slot] !== current[slot]);
-      this.plan = Object.freeze({
-        current: Object.freeze(current), desired: Object.freeze(desired), changed: Object.freeze(changed),
-      });
-      return { plan: this.plan };
+      const changed = Object.keys(desired).filter(id => desired[id] !== current[id]).sort();
+      return { current, desired, changed };
     });
     if (result.denial) throw new Error(result.denial);
-    return result.plan;
+    if (revision !== this.revision) throw new Error("Draft changed. Preview again.");
+    this.plan = Object.freeze({
+      current: Object.freeze(result.current), desired: Object.freeze(result.desired), changed: Object.freeze(result.changed),
+    });
+    return this.plan;
   }
 
   async apply(plan) {
     if (!plan || plan !== this.plan) throw new Error("Preview the preset again before applying.");
-    const results = Object.fromEntries(slots.map(slot => [slot, "Untouched"]));
+    const revision = this.revision;
+    const results = Object.fromEntries(this.available.map(({ id }) => [id, "Untouched"]));
     const current = { ...plan.current };
     try {
       await this.run(async () => {
         await idle(this.cat);
-        // The panel can still edit a key while the preview is open. Check all
-        // requested keys before starting and each later change again in turn.
-        const check = async slot => {
-          if (await readSlot(this.cat, slot) !== current[slot]) throw new Error(`F+${slot} changed since preview.`);
+        // Check every requested key before the first write. Check its target
+        // last, then recheck each subsequent target immediately before saving.
+        const check = async id => {
+          if (await readSlot(this.cat, id) !== current[id]) throw new Error(`${labelFor(id)} changed since preview.`);
         };
-        for (const slot of Object.keys(plan.desired)) await check(slot);
-        for (const [index, slot] of plan.changed.entries()) {
-          if (index) await check(slot);
-          const target = `FAV,${slot},${plan.desired[slot]}`;
-          results[slot] = "Unconfirmed";
+        for (const id of Object.keys(plan.desired)) if (id !== plan.changed[0]) await check(id);
+        for (const id of plan.changed) {
+          await check(id);
+          if (revision !== this.revision) throw new Error("Draft changed since preview.");
+          const target = `${id},${plan.desired[id]}`;
+          results[id] = "Unconfirmed";
           try {
             if (await fk(this.cat, `W,${target}`) !== `V,${target}`) throw invalid();
           } catch (error) {
-            if (error instanceof Rejected) results[slot] = "Rejected";
+            if (error instanceof Rejected) results[id] = "Rejected";
             throw error;
           }
-          current[slot] = await readSlot(this.cat, slot);
-          if (current[slot] !== plan.desired[slot]) throw new Error(`Verification failed for F+${slot}.`);
-          results[slot] = "Verified";
+          current[id] = await readSlot(this.cat, id);
+          if (current[id] !== plan.desired[id]) throw new Error(`Verification failed for ${labelFor(id)}.`);
+          results[id] = "Verified";
         }
       });
     } catch (error) {

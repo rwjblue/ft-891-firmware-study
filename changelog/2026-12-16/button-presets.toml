@@ -1,5 +1,5 @@
 audience = "operator"
 section = "Added"
-summary = "Plan Menu Favorites offline, save named presets in your browser and share just the shortcuts you choose as JSON. Use the front panel or optionally connect over USB to save your radio’s Favorites, preview changes and apply them on a build that reports FK v1 Favorites support. Tested with simulated serial only."
+summary = "Plan Favorites, global, two-page or per-mode A/B/C keys and both MULTI dials offline. Save presets locally and share just the shortcuts you choose as JSON. Follow the panel steps or connect over USB to copy, preview and apply assignments supported by your radio. Some builds report only Favorites. Tested with simulated serial only."
 mods = []
 links = ["https://ft891.n1rwj.com/presets.html"]

@@ -7,12 +7,15 @@ const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.ur
 const fixtures = "data/configuration/v1";
 const vectors = JSON.parse(read(`${fixtures}/vectors.json`).toString());
 const sample = read(`${fixtures}/${vectors.exchange.preset}`);
-const { actions, describe, readPreset, serializePreset, setFavorite, panelStep } = await import(
+const { actions, describe, readPreset, serializePreset, setBinding, destinations, offered, panelStep } = await import(
   new URL("../site/.check/preset_model.js", import.meta.url).href
 );
 const { VersionError } = await import(new URL("../site/.check/preset_json.js", import.meta.url).href);
 const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 const roundTrip = (preset: unknown) => readPreset(Buffer.from(serializePreset(preset)));
+
+const destination = (id: string) => destinations.find((key: { id: string }) => key.id === id);
+const setFavorite = (preset: unknown, slot: string, key: string) => setBinding(preset, destination(`FAV,${slot}`), key);
 
 test("offline v1 conformance inputs are pinned to #552 (74e7f6ae43f3d5d3b197432273822bd266babcce)", () => {
   for (const [path, digest] of [
@@ -59,9 +62,9 @@ test("F+B is only a shortcut, and omitting it never wipes a different bank or sc
   const changed = setFavorite(readPreset(bytes(extra)), "C", "function:TONEDCS");
   assert.deepEqual(roundTrip(setFavorite(changed, "C", "")), extra);
   assert.throws(() => serializePreset({ ...extra, name: extra.name + "x" }));
-  assert.match(panelStep("B", cw.configuration.favorites.B), /16-03 .*browse, not edit.*Hold B alone.*each click saves/);
-  assert.match(panelStep("C", changed.configuration.favorites.C), /F-LIST.*T\/D.*hold F and tap C/);
-  assert.match(panelStep("A", { type: "menu", id: "01-01" }), /highlights the row/);
+  assert.match(panelStep(destination("FAV,B"), cw.configuration.favorites.B), /16-03 .*browse, not edit.*Hold B alone.*each click saves/);
+  assert.match(panelStep(destination("FAV,C"), changed.configuration.favorites.C), /F-LIST.*T\/D.*hold F and tap C/);
+  assert.match(panelStep(destination("FAV,A"), { type: "menu", id: "01-01" }), /highlights the row/);
 });
 
 test("the picker resolves all stock IDs, rejects four Favorites and never offers synthetic actions", () => {
@@ -108,4 +111,52 @@ test("an invalid second bank, action or field rejects the entire document", () =
       }),
     ].map(other => ({ configuration: { ...cw.configuration, ...other } })),
   ]) assert.throws(() => readPreset(bytes({ ...cw, ...extra })), JSON.stringify(extra));
+});
+
+test("schema slot order is the v1 mask order, not alphabetic write order", () => {
+  const expected = {
+    FAV: "A B C", KEYS: "A B C", PAGES: "P1A P1B P1C P2A P2B P2C",
+    MODEKEYS: "SSBA SSBB SSBC CWA CWB CWC DATAA DATAB DATAC FMA FMB FMC", MULTI: "NORMAL SHIFT",
+  };
+  assert.equal(destinations.length, 26);
+  for (const [resource, slots] of Object.entries(expected)) {
+    slots.split(" ").forEach((slot, bit) => assert.equal(destination(`${resource},${slot}`).bit, bit));
+  }
+});
+
+test("panel choices are narrower than the files we preserve", () => {
+  const empty = { ...readPreset(sample), configuration: {} };
+  const adjustable = "PROCESSOR MONITOR NOISEBLANKER SHIFT WIDTH NOTCH METER AGC DNR CONTOUR SPEED APF PITCH TONEDCS CTCSS DCS REPEATERSHIFT".split(" ");
+  for (const action of actions) {
+    const { type, id } = action;
+    const fn = type === "function";
+    assert.equal(offered("plain", action), fn);
+    assert.equal(offered("modes", action), fn);
+    assert.equal(offered("pages", action), fn || type === "menu");
+    assert.equal(offered("multi", action), fn ? adjustable.includes(id) : type === "menu" && !/^(17|18)-/.test(id), id);
+  }
+  for (const [target, type, id] of [["KEYS,A", "menu", "16-03"], ["MODEKEYS,CWC", "menu", "11-07"],
+    ["MULTI,NORMAL", "function", "TUNER"], ["MULTI,SHIFT", "menu", "17-01"], ["PAGES,P1A", "tool", "QTUNE"]]) {
+    const key = destination(target);
+    const imported = { ...empty, configuration: { [key.bank]: { [key.slot]: { type, id } } } };
+    assert.deepEqual(roundTrip(imported), imported);
+    assert.throws(() => setBinding(empty, key, `${type}:${id}`), /Unavailable/);
+    assert.match(panelStep(key, { type, id }), /Outside/);
+    assert.deepEqual(setBinding(imported, key, ""), empty);
+  }
+});
+
+test("only P2 shares a preset with modes; conflicts never remove or translate another binding", () => {
+  const cw = readPreset(sample);
+  const multi = setBinding(setBinding(cw, destination("MULTI,NORMAL"), "function:WIDTH"), destination("MULTI,SHIFT"), "menu:16-01");
+  const p2 = setBinding(multi, destination("PAGES,P2C"), "menu:18-03");
+  const hybrid = setBinding(p2, destination("MODEKEYS,DATAA"), "function:ATASUP");
+  assert.equal(roundTrip(hybrid).configuration.modes.DATAA.id, "ATASUP");
+  for (const id of ["PAGES,P1B", "KEYS,B"]) assert.throws(() => setBinding(hybrid, destination(id), "function:WIDTH"));
+  assert.deepEqual(setBinding(hybrid, destination("MODEKEYS,DATAA"), ""), p2);
+  const plain = setBinding(multi, destination("KEYS,C"), "function:MOX");
+  for (const id of ["PAGES,P2A", "MODEKEYS,FMC"]) assert.throws(() => setBinding(plain, destination(id), "function:WIDTH"));
+  assert.deepEqual(setBinding(plain, destination("KEYS,C"), ""), multi);
+  assert.match(panelStep(destination("PAGES,P2C"), p2.configuration.pages.P2C), /P2.*Tap C briefly.*tap C again/);
+  assert.match(panelStep(destination("MULTI,SHIFT"), multi.configuration.multi.SHIFT), /push MULTI/);
 });

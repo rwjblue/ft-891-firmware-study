@@ -8,6 +8,8 @@ import { parseToml } from "../tools/toml.ts";
 export function renderPresetData() {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   const schema = JSON.parse(read("web/schemas/ft-891-preset-v1.json"));
+  const banks = schema.properties.configuration.properties;
+  const slots = Object.fromEntries(Object.keys(banks).map(bank => [bank, banks[bank].propertyNames.enum]));
   const registry = parseToml(read("../data/configuration/v1/actions.toml"));
   const example = JSON.parse(read("../data/configuration/v1/cw-power.json"));
   const ajv = new Ajv2020({ strict: true, ownProperties: true, code: { source: true, esm: true } });
@@ -18,5 +20,5 @@ export function renderPresetData() {
   if (source.includes("require(")) throw new Error("Unexpected Ajv runtime dependency");
   return `${source}\nexport const registry = ${JSON.stringify(registry)};\n` +
     `export const example = ${JSON.stringify(example)};\n` +
-    `export const slots = ${JSON.stringify(schema.properties.configuration.properties.favorites.propertyNames.enum)};\n`;
+    `export const slots = ${JSON.stringify(slots)};\n`;
 }
