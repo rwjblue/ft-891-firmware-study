@@ -44,71 +44,83 @@ test("generated web assets stay ignored and the build-version spec stays linked"
   }
 });
 
-test("served Flash manifests identify the same published snapshot without changing v1", async () => {
+test("served Flash prepares v2 receipt metadata from the current published distribution", async () => {
   const history = join(repo, "data/firmware-distributions");
   const revisions = readdirSync(history).map(name => Number(name.replace(/\.json$/, "")));
   const { revision, snapshotSha256 } = JSON.parse(readFileSync(join(history, `${Math.max(...revisions)}.json`), "utf8"));
-  const { FIRMWARE_DISTRIBUTION: distribution } = await import(new URL("../site/.check/firmware_distribution.js", import.meta.url).href);
+  const { FIRMWARE_DISTRIBUTION: distribution, lookupFirmwareDistribution } =
+    await import(new URL("../site/.check/firmware_distribution.js", import.meta.url).href);
   assert.deepEqual(distribution, { revision, snapshotSha256 });
-  assert(revision > 0);
+  assert.equal(lookupFirmwareDistribution(revision).firmware.rules.embeddedBuildCode, "v2");
+  assert.equal(lookupFirmwareDistribution(1).firmware.rules.embeddedBuildCode, "v1");
   assert.match(snapshotSha256, /^[a-f0-9]{64}$/);
   assert.match(readFileSync(join(root, "flash.html"), "utf8"), /\.\/firmware_distribution\.js\?v=[a-f0-9]{16}/);
 
-  const { boardManifestEntry, buildArtifactManifest, buildFirmwareBundleFiles, encodeBuildCode } =
+  const { boardManifestEntry, buildArtifactManifest, buildFirmwareBundleFiles, buildShareUrl, encodeBuildCode } =
     await import(new URL("../site/.check/build_id.js", import.meta.url).href);
-  const { manifestReport } = await import(new URL("../site/.check/version_report.js", import.meta.url).href);
-  const date = "2026-12-11";
+  const { flashBuildPreview, parseFlashPageQuery } = await import(new URL("../site/.check/flash_ui.js", import.meta.url).href);
+  const { manifestReport, parseVersionInput, recipeLinks } = await import(new URL("../site/.check/version_report.js", import.meta.url).href);
+  const date = "2090-02-28";
   const modIds = ["voltmeter"];
-  const { code } = encodeBuildCode({ date, modIds });
-  assert.equal(code, "0CB-000001");
+  const { buildInfo, error } = flashBuildPreview({ date, modIds, patchesMain: true });
+  assert.equal(error, "");
+  assert.equal(buildInfo.version, 2);
+  assert.deepEqual(buildInfo.distribution, distribution);
+  const shareUrl = buildShareUrl("https://example.org/flash.html", { code: buildInfo.extendedCode, target: "panel" });
+  assert.equal(new URL(shareUrl).searchParams.has("date"), false);
+  assert.deepEqual([...parseFlashPageQuery(new URL(shareUrl).search).selectedIds], modIds);
+  assert.deepEqual(recipeLinks(parseVersionInput("000GG0008V")), {});
+  assert.match(parseFlashPageQuery("?code=000GG0008V").queryError, /readable, but automatic transfer is unavailable/);
+  for (const [input, reason] of [
+    [{ lookupDistribution: () => undefined }, /Missing current firmware distribution/],
+    [{ lookupDistribution: () => lookupFirmwareDistribution(1) }, /Stale firmware distribution/],
+    [{ lookupDistribution: () => ({ ...lookupFirmwareDistribution(revision), snapshotSha256: "f".repeat(64) }) }, /Stale firmware distribution/],
+    [{ date: "2090-02-29" }, /Invalid build date/],
+    [{ modIds: ["menu-favorites"] }, /does not exactly match/],
+    [{ modIds: ["voltmeter", "key-bus"] }, /does not exactly match/],
+    [{ modIds: ["voltmeter", "not-published"] }, /does not exactly match/],
+    [{ modIds: ["voltmeter", "voltmeter"] }, /does not exactly match/],
+    [{ modIds: ["ifshift_preserve", "band-filters"] }, /conflicts/],
+  ] as const) {
+    const blocked = flashBuildPreview({ date, modIds, patchesMain: true, ...input });
+    assert.match(blocked.error, reason);
+    assert.equal(blocked.code, "");
+    assert.equal(blocked.buildInfo, null);
+  }
   const commits = { "891flash": { repo: "rwjblue/891flash", ref: "a".repeat(40) } };
   const patchMetas = { voltmeter: { version: "1.0", sha256: "b".repeat(64) } };
   const panel = { bytes: new Uint8Array([1]), baseSha256: "c".repeat(64), sha256: "d".repeat(64), modified: true };
-  const options = { code, date, distribution, modIds, commits, patchMetas };
+  const options = { ...buildInfo, commits, patchMetas, shareUrl };
   const standalone = buildArtifactManifest({ ...options, boards: { panel: boardManifestEntry(panel) } });
   const { entries, manifest } = buildFirmwareBundleFiles({ ...options, boards: { panel } });
   assert.deepEqual(JSON.parse(entries.find((entry: { name: string }) => entry.name === "manifest.json").data), manifest);
   for (const receipt of [standalone, manifest]) {
     assert.deepEqual(receipt.distribution, distribution);
-    assert.equal(receipt.buildCode, code);
+    assert.equal(receipt.buildCode, buildInfo.code);
     assert.equal(receipt.buildDate, date);
     assert.deepEqual(receipt.commits, commits);
+    assert.equal(receipt.shareUrl, shareUrl);
     assert.equal(receipt.mods[0].patchSha256, patchMetas.voltmeter.sha256);
     assert.equal(receipt.boards.panel.baseSha256, panel.baseSha256);
     assert.equal(receipt.boards.panel.resultSha256, panel.sha256);
+    assert.equal(manifestReport(receipt).decoded.revision, revision);
+    assert.equal(manifestReport(receipt).date, date);
   }
-  const { distribution: _newField, ...historical } = standalone;
-  assert.deepEqual(manifestReport(historical), manifestReport(standalone));
+  const legacy = encodeBuildCode({ date: "2026-12-11", modIds });
+  assert.equal(legacy.code, "0CB-000001");
+  const oldReceipt = buildArtifactManifest({ ...legacy, boards: { panel: boardManifestEntry(panel) } });
+  assert.equal(manifestReport(oldReceipt).decoded.version, 1);
   const stock = { ...panel, modified: false, sha256: panel.baseSha256 };
   assert(!Object.hasOwn(buildArtifactManifest({ date, distribution, code: "V01-10", boards: { panel: boardManifestEntry(stock) } }), "distribution"));
   assert(!Object.hasOwn(buildFirmwareBundleFiles({ date, distribution, boards: { panel: stock } }).manifest, "distribution"));
   assert(!Object.hasOwn(buildFirmwareBundleFiles(options).manifest, "distribution"));
-  const custom = buildFirmwareBundleFiles({ date, distribution, code: "0CB-800000", boards: { panel },
+  const local = flashBuildPreview({ date, modIds: [], custom: true }).buildInfo;
+  const custom = buildFirmwareBundleFiles({ ...local, boards: { panel },
     customPatches: [{ name: "synthetic.patch.json", doc: {} }] }).manifest;
   assert.deepEqual(custom.distribution, distribution);
   assert.deepEqual(custom.mods, []);
-  assert.equal(custom.customPatchesIncluded, true);
-});
-
-// Keep warnings in the test runner: successful test_wasm.mjs output is captured below.
-test("v1 build-code capacity counts retired bits and warns with two slots left", async t => {
-  const { PATCH_CATALOG, RETIRED_BUILD_MODS } = await import(new URL("../site/web/catalog.js", import.meta.url).href);
-  const { V1_MAX_BIT_INDEX } = await import(new URL("../site/web/build_id.js", import.meta.url).href);
-  const lastBit = Math.max(...[...PATCH_CATALOG, ...RETIRED_BUILD_MODS].map(mod => mod.bitIndex));
-  const warning = (bit: number) => {
-    const remaining = V1_MAX_BIT_INDEX - bit;
-    return remaining > 2 ? "" : `${Math.max(remaining, 0)} v1 catalog slots left. ` +
-      `Implement the replacement format before assigning bitIndex ${V1_MAX_BIT_INDEX + 1}; never reuse retired bits. ` +
-      "See docs/build-version-spec.md.";
-  };
-  assert.equal(warning(24), "");
-  assert.match(warning(25), /2 v1 catalog slots left.*bitIndex 28.*never reuse retired bits/);
-  assert.match(warning(27), /0 v1 catalog slots left/);
-  assert.match(warning(28), /0 v1 catalog slots left/);
-  t.diagnostic(`Build codes: next v1 catalog bitIndex ${lastBit + 1} (including retired).`);
-  const message = warning(lastBit);
-  if (message) t.diagnostic(`WARNING: ${message}`);
-  assert.ok(lastBit <= V1_MAX_BIT_INDEX, message);
+  assert.equal(manifestReport(custom).custom, true);
+  assert.equal(parseFlashPageQuery(`?code=${local.code}`).missingCustomPatch, true);
 });
 
 test("site/web/test_wasm.mjs completes the dual-slot and patcher tests without arguments", () => {

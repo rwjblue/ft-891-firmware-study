@@ -60,16 +60,21 @@
   const customFile = [customName, '{"targets":{"main":{"regions":[{"offset":0,"hex":"00"}]}}}'];
   const removeCustom = () => $("custom-patch-list").querySelector(`[aria-label="Remove ${customName}"]`);
   const customVisible = () => removeCustom()?.getClientRects().length && $("custom-patch-list").innerText.includes(customName);
-  const stageSyntheticMain = async ({ overflow = false } = {}) => {
+  const stageSyntheticMain = async ({ prepare = false } = {}) => {
     const script = frame.contentDocument.createElement("script");
     script.type = "module";
     script.textContent = `
-      import { PATCH_BY_ID } from './catalog.js';
       import { STOCK_FINGERPRINTS, FLASH_SIZE, sha256Hex } from './patcher.js';
-      // Stand in for a future feature outside the flat mask.
-      if (${overflow}) PATCH_BY_ID['s-meter-hold'].bitIndex = 28;
       const data = new Uint8Array(FLASH_SIZE);
-      STOCK_FINGERPRINTS.main.sha256 = await sha256Hex(data);
+      if (${prepare}) {
+        // Stand in for the stock input only; template and result hashes are real.
+        const digest = crypto.subtle.digest.bind(crypto.subtle);
+        const hash = Uint8Array.from(STOCK_FINGERPRINTS.main.sha256.match(/../g), hex => parseInt(hex, 16));
+        crypto.subtle.digest = (algorithm, bytes) => bytes instanceof Uint8Array &&
+          bytes.length === FLASH_SIZE && bytes.every(n => n === 0) ? Promise.resolve(hash.buffer) : digest(algorithm, bytes);
+      } else {
+        STOCK_FINGERPRINTS.main.sha256 = await sha256Hex(data);
+      }
       const files = new DataTransfer();
       files.items.add(new File([data], 'synthetic.bin'));
       document.getElementById('fw-file-input').files = files.files;
@@ -144,7 +149,8 @@
     toggle("band-filters");
     recovered();
 
-    for (const [code, reason] of [["0R2GG0000F", "Missing firmware distribution 49"], ["000GG0008W", "checksum"]]) {
+    for (const [code, reason] of [["0R2GG0000F", "Missing firmware distribution 49"], ["000GG0008W", "checksum"],
+      ["000GG0008V", "readable, but automatic transfer is unavailable"]]) {
       await open(`?code=${code}&target=panel`);
       blocked();
       check(!selection().length && $("target-panel").getAttribute("aria-pressed") === "true" &&
@@ -156,33 +162,94 @@
     $("flash-preset-row").firstElementChild.click();
     check($("build-code-display").dataset.buildCode && !$("stack-error-banner").textContent &&
       !$("btn-copy-link").disabled, "preset replacement did not recover");
+    const served = async name => {
+      const resource = frame.contentWindow.performance.getEntriesByType("resource").find(r => new URL(r.name).pathname === `/${name}`);
+      check(resource, `missing served module ${name}`);
+      // Import in the frame's realm so the fixture can exercise its loaded registry.
+      return frame.contentWindow.Function("url", "return import(url)")(resource.name);
+    };
     await open("?preset=recommended");
-    await stageSyntheticMain({ overflow: true });
-    const win = frame.contentWindow;
+    const { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } = await served("firmware_distribution.js");
+    const current = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
+    const digest = current.snapshotSha256;
+    await stageSyntheticMain();
     upload(customFile);
     await until(customVisible, "synthetic custom upload");
     toggle("waitdefer");
-    const before = selection();
-    const beforeCode = $("build-code-display").dataset.buildCode;
+    const codeBefore = $("build-code-display").dataset.buildCode;
+    const { PATCH_BY_ID } = await served("catalog.js");
+    PATCH_BY_ID["s-meter-hold"].bitIndex = 28; // The writer must not use the flat v1 mask.
     toggle("s-meter-hold");
-    const reason = $("stack-error-banner").innerText;
-    check(reason.includes("S-Meter Hold") && reason.includes("Customize what’s included") && reason.includes("turn them off"), "missing recovery steps");
-    check(selection().includes("s-meter-hold") && before.every(id => selection().includes(id)) &&
-      customVisible(), "blocking dropped a choice or custom file");
-    blocked();
-    toggle("s-meter-hold");
-    check($("build-code-display").dataset.buildCode === beforeCode && $("build-code-display").innerText.includes("(v1)") &&
-      !$("btn-copy-link").disabled && $("link-decode-build").search.includes("code=") &&
-      !$("stack-error-banner").textContent && selection().join() === before.join() &&
-      customVisible(), "remove only the unsupported feature to recover");
-    toggle("s-meter-hold");
+    const choices = selection();
+    const code = $("build-code-display").dataset.buildCode;
+    check(code && code !== codeBefore && $("build-code-display").innerText.includes("(v2)"), "v1 mask blocked the v2 writer");
+    current.snapshotSha256 = "f".repeat(64);
     let requests = 0;
+    const win = frame.contentWindow;
     win.fetch = async () => { requests++; throw new Error("unexpected patch request"); };
     await loadSyntheticMain();
-    check(!requests && $("stack-error-banner").innerText === reason &&
-      $("build-board-summary").textContent.includes("MAIN: not prepared"), "preparation ignored code error");
+    check(!requests && $("stack-error-banner").innerText.includes("Stale firmware distribution") &&
+      $("build-board-summary").textContent.includes("MAIN: not prepared") && choices.join() === selection().join() &&
+      customVisible(), "stale v2 input changed the recipe or started preparation");
     blocked();
-    return "Unknown bit, Stock round trip, custom upload removal, conflict recovery, supersession, experimental shorthand, v1 overflow and preparation gates passed";
+    current.snapshotSha256 = digest;
+
+    await open("?mods=data-wide-default");
+    await stageSyntheticMain({ prepare: true });
+    const ordinary = $("build-code-display").dataset.buildCode;
+    await loadSyntheticMain();
+    await until(() => !$("btn-download-manifest").disabled, "synthetic ordinary prepared MAIN");
+    check($("build-code-display").dataset.buildCode === ordinary, "preparation changed the preview word");
+    upload(customFile);
+    await until(() => customVisible() && !$("btn-download-manifest").disabled, "synthetic custom prepared MAIN");
+    const customCode = $("build-code-display").dataset.buildCode;
+    check(customCode && customCode !== ordinary, "actual custom upload did not change the word");
+    const preparedWin = frame.contentWindow;
+    const downloads = new Map();
+    const blobs = new Map();
+    preparedWin.URL.createObjectURL = blob => {
+      const url = `blob:fixture-${blobs.size}`;
+      blobs.set(url, blob);
+      return url;
+    };
+    preparedWin.HTMLAnchorElement.prototype.click = function () { downloads.set(this.download, blobs.get(this.href)); };
+    $("btn-download-bin").click();
+    $("btn-download-manifest").click();
+    $("btn-download-bundle").click();
+    const binary = await downloads.get(`ft891-main-${customCode}.bin`).arrayBuffer();
+    const manifest = JSON.parse(await downloads.get(`ft891-build-${customCode}.manifest.json`).text());
+    const { extractZipEntries } = await served("sfl_zip.js");
+    const zip = [...downloads].find(([name]) => name.endsWith(".zip"));
+    const zipBytes = new preparedWin.Uint8Array(await zip[1].arrayBuffer());
+    const entries = await extractZipEntries(zipBytes);
+    // The bundle writes manifest.json first and uses ZIP method 0 (Stored).
+    const header = new DataView(zipBytes.buffer);
+    const decoder = new TextDecoder();
+    const nameEnd = 30 + header.getUint16(26, true);
+    const dataStart = nameEnd + header.getUint16(28, true);
+    check(header.getUint32(0, true) === 0x04034b50 && header.getUint16(8, true) === 0 &&
+      decoder.decode(zipBytes.subarray(30, nameEnd)) === "manifest.json", "unexpected bundle header");
+    const inside = JSON.parse(decoder.decode(zipBytes.subarray(dataStart, dataStart + header.getUint32(18, true))));
+    const { manifestReport, parseVersionVsReply } = await served("version_report.js");
+    const { sha256Hex } = await served("patcher.js");
+    const report = manifestReport(manifest);
+    const reply = decoder.decode(new Uint8Array(binary, 0x43020, 128)).split("\0")[0];
+    const cat = parseVersionVsReply(reply);
+    const share = new URL(manifest.shareUrl);
+    const shareCode = share.searchParams.get("code");
+    check(report.decoded.revision === current.revision && report.custom && report.date === cat.date && cat.custom &&
+      cat.modIds.join() === "data-wide-default" && cat.code === customCode &&
+      decoder.decode(new Uint8Array(binary, 0x43000, 10)) === customCode &&
+      decoder.decode(new Uint8Array(binary, 0x43011, 15)) === customCode.padEnd(15) &&
+      inside.buildCode === customCode && inside.distribution.snapshotSha256 === digest &&
+      manifest.boards.main.resultSha256 === await sha256Hex(new preparedWin.Uint8Array(binary)) &&
+      inside.boards.main.resultSha256 === await sha256Hex(entries.get(inside.boards.main.file)) &&
+      shareCode === customCode && !share.searchParams.has("date"), "v2 prepared image, CAT, receipt or share link differs");
+    await open(share.search);
+    check($("build-code-display").dataset.buildCode === customCode && $("stack-error-banner").textContent.includes("custom local patch(es)") &&
+      $("btn-download-manifest").disabled && $("btn-download-manual-pdf").disabled && !customVisible(),
+      "a shared source link pretended to include the uploaded patch");
+    return "v1 compatibility, v2 stale and invalid guards, stock, links, and synthetic MAIN/manifest/ZIP passed";
   } finally {
     frame.remove();
   }

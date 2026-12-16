@@ -1,0 +1,5 @@
+audience = "operator"
+section = "Changed"
+summary = "New Web Flasher builds use a ten-character v2 code that identifies the published firmware distribution and selected mods. The same selection gets the same code on different days; the actual build date remains in the manifest and CAT VS reply. Older v1 codes still decode, and existing installations do not need to be updated just for the new code."
+mods = ["*"]
+distributionRevision = 2

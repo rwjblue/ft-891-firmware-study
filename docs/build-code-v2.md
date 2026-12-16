@@ -7,9 +7,10 @@ has the same ten characters regardless of build date. Changes published on
 the same day can have different revisions. Keep actual build dates in the
 [manifest and CAT reply](build-version-spec.md), not the code.
 
-**Rollout:** the site reads v1 and v2; the Web Flasher still emits v1 and
-rejects the removed experimental format. Keep v1 readable indefinitely.
-The examples below are conformance vectors, not issued distributions.
+**Rollout:** the Web Flasher writes v2 starting with distribution 2. The
+site reads v1 and v2, and rejects the removed experimental format. Keep
+v1 readable indefinitely. The examples below are conformance vectors, not
+issued distributions.
 
 ## Wire format
 
@@ -226,7 +227,7 @@ integer revisions without using the on-radio bit field.
 
 `firmwareSha256` identifies the normalized `firmware` object: ordered independent
 choices, exact preset membership, expansion and stacking rules, stock targets,
-automatic MAIN patches, v1 slot layout and normalized patch identities. Those
+automatic MAIN patches, build-code format and slot layout, and normalized patch identities. Those
 patch identities include writes, expected bytes, base checks, DSP result
 constraints, allocations and stack metadata. Provider requirement order matters
 because it controls expansion order. Patch prose, labels, version metadata and
@@ -241,11 +242,13 @@ revision and those receipts, excluding only the `snapshotSha256` field itself.
 Both digests use compact UTF-8 JSON with sorted object keys, preserved array
 order and a final newline. New or changed remote pins are fetched from the
 catalog and verified; unchanged ones reuse their previously published identity
-by raw hash. Patch bytes are not copied into the registry. This task does not
-load stock firmware, connect to a radio or change the Web Flasher's v1 output.
+by raw hash. Patch bytes are not copied into the registry.
 
 The site build derives the Web Flasher's distribution metadata from the latest
-validated snapshot, with no fallback if publication history is missing. The
+validated snapshot. It stops if history is missing or the current firmware
+inputs do not match the snapshot. Before preparing images, the flasher
+validates the exact selection and encodes it using that snapshot and the
+presence of actual uploaded patches. It never falls back to v1. The
 standalone and ZIP firmware manifests record it as `distribution.revision` and
 `distribution.snapshotSha256` alongside `buildDate`, source pins and artifact
 hashes. The digest identifies the published inputs, not the uploaded custom

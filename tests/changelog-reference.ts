@@ -20,7 +20,7 @@ export function history(studyRoot = repo, notes?: string) {
   for (const [source, root] of sources) {
     for (const file of globSync("changelog/*/*.toml", { cwd: root }).sort()) {
       const date = file.split("/")[1];
-      const { links = [], audience, ...note } = parse[1.0](text(join(root, file)), { joiner: "\n" });
+      const { links = [], audience, ...note } = parse[1.0](text(join(root, file)), { joiner: "\n", bigint: false });
       if (audience === "developer") continue;
       assert.equal(audience, "operator");
       assert(Array.isArray(links) && Array.isArray(note.mods) && typeof note.section === "string");

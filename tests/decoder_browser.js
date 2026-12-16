@@ -266,19 +266,22 @@
     check(summary().includes(`Built ${realV2Date}`) && query().includes(`code=${v2}%2BF3CA`) && !query().includes(realV2Date), "v2 CAT/share dates");
     manual(`VS${realV2Date},0000000,${v2custom},key-bus,...,custom;`);
     check(summary().includes("Panadapter") && summary().includes("Includes custom patches"), "v2 truncated CAT selection");
-    if (FIRMWARE_DISTRIBUTION.revision === 1) {
-      const action = decoderActions().querySelector('a[href^="./simulator.html"]');
-      check(action.search === "?mods=menu-favorites" && action.textContent.includes("only"), "v2 simulator subset");
-      const handoff = decoderActions().querySelector('a[href^="./flash.html"]').href;
-      await open(handoff);
-      check($("build-code-display").textContent.includes("(v1)") && $("stack-error-banner").textContent.includes("custom") &&
-        $("btn-download-bin").disabled, "v2 handoff changes the writer or custom upload guard");
-      await open(`./mods.html?code=${v2}%2BF3CA&view=manual`);
-      check($("pack-dock-flash").search === `?code=${v2}%2BF3CA` && $("pack-dock-sim").search === "?mods=menu-favorites",
-        "v2 Features loses the recipe or its simulator handoff");
-    } else {
-      check(!decoderActions().querySelector("a") && decoderActions().textContent.includes("readable, but automatic transfer is unavailable"), "old v2 still transfers");
-    }
+    check(!decoderActions().querySelector("a") && decoderActions().textContent.includes("readable, but automatic transfer is unavailable"), "old v2 still transfers");
+    const codecUrl = win().performance.getEntriesByType("resource").find(r => /\/build_code_v2\.js\?v=[a-f\d]{16}$/.test(r.name));
+    const { encodeBuildCodeV2 } = await import(codecUrl.name);
+    const current = lookupFirmwareDistribution(FIRMWARE_DISTRIBUTION.revision);
+    const currentCode = encodeBuildCodeV2(current, ["menu-favorites", "scope"], true);
+    manual(`VS${realV2Date},f3ca8bd,${currentCode},key-bus,...,custom;`);
+    const action = decoderActions().querySelector('a[href^="./simulator.html"]');
+    check(action.search === "?mods=menu-favorites" && action.textContent.includes("only"), "v2 simulator subset");
+    const handoff = decoderActions().querySelector('a[href^="./flash.html"]').href;
+    await open(handoff);
+    check($("build-code-display").dataset.buildCode === `${currentCode}+F3CA` &&
+      $("stack-error-banner").textContent.includes("custom") && $("btn-download-bin").disabled,
+      "v2 handoff failed to keep the source suffix or custom upload guard");
+    await open(`./mods.html?code=${currentCode}%2BF3CA&view=manual`);
+    check($("pack-dock-flash").search === `?code=${currentCode}%2BF3CA` && $("pack-dock-sim").search === "?mods=menu-favorites",
+      "v2 Features loses the recipe or its simulator handoff");
     await open("./decoder.html");
     const distribution = { revision: 1, snapshotSha256: lookupFirmwareDistribution(1).snapshotSha256 };
     const receipt = { schemaVersion: 1, buildCode: v2, buildDate: realV2Date, distribution,

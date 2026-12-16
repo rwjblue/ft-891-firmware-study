@@ -232,7 +232,7 @@ test("same-day firmware notes keep the first including revision and their v1 dat
 test("firmware-distribution --emit-module builds and refreshes the browser module from history alone", async t => {
   const { first, record, recordPath, repository, write } = await publicationFixture(t);
   const tool = "tools/firmware-distribution.ts";
-  for (const path of [tool, "site/web/distribution_recipe.js"]) {
+  for (const path of [tool, "site/web/distribution_recipe.js", "site/web/build_code_v2.js"]) {
     write(path, readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
   }
   const out = join(repository, "site/web/firmware_distribution.js");
@@ -250,6 +250,7 @@ test("firmware-distribution --emit-module builds and refreshes the browser modul
       assert.equal(history[revision - 1].snapshotSha256, snapshotSha256);
       assert.deepEqual(recoverDistributionRecipe(history[revision - 1].firmware, ["a"]), recoverDistributionRecipe(firmware, ["a"]));
       assert.deepEqual(history[revision - 1].firmware.choices, firmware.choices);
+      assert.equal(history[revision - 1].firmware.rules.embeddedBuildCode, firmware.rules.embeddedBuildCode);
     }
     assert.equal(history[revision], null);
   };

@@ -28,7 +28,7 @@ import {
   catalogSelectionQuery,
   togglePatchSelection,
 } from "./catalog.js";
-import { FIRMWARE_DISTRIBUTION } from "./firmware_distribution.js";
+import { FIRMWARE_DISTRIBUTION, lookupFirmwareDistribution } from "./firmware_distribution.js";
 import { appendSupersession } from "./supersession.js";
 import { renderFrontPanelSvg } from "./mod_previews.js";
 import { buildOperatorManualPdf, manualPdfFilename } from "./manual_pdf.js";
@@ -68,7 +68,7 @@ import {
   boardManifestEntry,
   buildFirmwareBundleFiles,
   buildShareUrl,
-  encodeBuildCode,
+  encodeFirmwareBuildCode,
 } from "./build_id.js";
 
 export { UNCERTAIN_WRITE_STORAGE_KEY };
@@ -1273,7 +1273,8 @@ function todayIsoLocal() {
 }
 
 // An unencodable selection is neither a stock build nor a custom build code.
-export function flashBuildPreview({ modIds, custom, patchesMain, prepared, queryError, date = todayIsoLocal(), catalog }) {
+export function flashBuildPreview({ modIds, custom, patchesMain, prepared, queryError, date = todayIsoLocal(),
+  lookupDistribution = lookupFirmwareDistribution }) {
   if (queryError || (!modIds.length && !custom)) {
     return {
       buildInfo: null,
@@ -1284,7 +1285,13 @@ export function flashBuildPreview({ modIds, custom, patchesMain, prepared, query
     };
   }
   try {
-    const buildInfo = prepared?.buildInfo ?? encodeBuildCode({ date, modIds, custom, catalog });
+    const { revision, snapshotSha256 } = FIRMWARE_DISTRIBUTION;
+    const distributionSnapshot = lookupDistribution(revision);
+    if (!distributionSnapshot) throw new Error("Missing current firmware distribution. Reload the site before preparing firmware.");
+    if (distributionSnapshot.revision !== revision || distributionSnapshot.snapshotSha256 !== snapshotSha256) {
+      throw new Error("Stale firmware distribution. Reload the site before preparing firmware.");
+    }
+    const buildInfo = encodeFirmwareBuildCode({ date: prepared?.buildInfo?.date ?? date, modIds, custom, distributionSnapshot });
     return {
       buildInfo,
       display: `${buildInfo.code} (v${buildInfo.version})`,
@@ -1417,7 +1424,7 @@ function initFlashUi() {
     prepared: null, // result of prepareFlashingImages()
     preparedError: "",
     customUploadError: "",
-    buildInfo: null, // result of encodeBuildCode()
+    buildInfo: null, // validated v2 recipe and its distribution receipt
     buildCodeError: "",
     port: null,
     busy: false,
@@ -1570,13 +1577,11 @@ function initFlashUi() {
     const boards = BOARD_ORDER.filter(
       (b) => resolveBoardRunStatus(state.boardWriteStatus[b], state.prepared?.boards?.[b]?.sha256 || "") === "flashed"
     );
-    const embeddedMainCode = state.prepared?.boards?.main?.embeddedBuildVersion?.code || "";
     const record = buildLastFlashedRecord({
       target,
       modified: Boolean(boardSnapshot?.modified),
-      embeddedBuildCode: embeddedMainCode ? (state.buildInfo?.extendedCode || embeddedMainCode) : "",
-      buildInfo: state.buildInfo,
-      buildDate: state.prepared?.buildDate || todayIsoLocal(),
+      embeddedBuildCode: boardSnapshot?.buildVersionCode,
+      buildDate: boardSnapshot?.buildDate,
       boards,
     });
     if (!record) return;
@@ -1657,12 +1662,23 @@ function initFlashUi() {
     $("flash-progress-label").textContent = label;
   }
 
+  function matchingSourceCode() {
+    const source = initial.decodedFromUrl;
+    const ids = state.selectedIds;
+    return source && ids.size === source.modIds.length && source.modIds.every(id => ids.has(id))
+      ? versionCode(source) : "";
+  }
+
   function buildRecipeQuery() {
     if (state.buildCodeError) return "";
-    const ids = state.mode === "stock" ? new Set() : state.selectedIds;
+    if (state.mode === "stock") return catalogSelectionQuery([]);
+    if (state.missingCustomPatch) {
+      const sourceCode = matchingSourceCode();
+      return sourceCode ? new URLSearchParams({ code: sourceCode }).toString() : "";
+    }
+    const ids = state.selectedIds;
     const source = initial.decodedFromUrl;
-    if (source?.version === 2 && source.custom === Boolean(state.buildInfo?.custom) &&
-        ids.size === source.modIds.length && source.modIds.every(id => ids.has(id))) {
+    if (source?.version === 2 && !source.custom && !state.buildInfo?.custom && matchingSourceCode()) {
       return new URLSearchParams({ code: versionCode(source) }).toString();
     }
     if (state.buildInfo?.custom) {
@@ -2421,17 +2437,29 @@ function initFlashUi() {
           includeNonSimulatable: true,
         })
       : [];
-    const hasCustom = isPatched && (state.customPatches.length > 0 || state.missingCustomPatch);
-    const preview = flashBuildPreview({
+    const custom = isPatched && state.customPatches.length > 0;
+    const awaitingCustom = isPatched && state.missingCustomPatch;
+    const queryError = isPatched ? state.queryError || selectionRebuildError(state.selectedIds) || state.customUploadError : "";
+    // A report can identify a recipe with uploads, but it is not a new build
+    // until the files are supplied. Keep an unchanged source link readable.
+    const sourceCode = awaitingCustom && !queryError ? matchingSourceCode() : "";
+    const preview = awaitingCustom && !queryError ? {
+      buildInfo: null,
+      display: sourceCode || "Custom patches required",
+      code: sourceCode,
+      label: "Source recipe only · upload the original custom patches before preparing firmware.",
+      error: "",
+    } : flashBuildPreview({
       modIds: activeIds,
-      custom: hasCustom,
+      custom,
       prepared: state.prepared,
-      queryError: isPatched ? state.queryError || selectionRebuildError(state.selectedIds) : "",
+      queryError,
       patchesMain: activeIds.some(id => modTouchesBoard(PATCH_BY_ID[id], "main")) ||
         (isPatched && state.customPatches.some(cp => patchTargetsBoard(cp.doc, "main"))),
     });
     state.buildInfo = preview.buildInfo;
     state.buildCodeError = preview.error;
+    if (preview.error) state.prepared = null;
     $("build-code-display").textContent = preview.display;
     $("build-code-display").dataset.buildCode = preview.code;
     $("build-code-label").textContent = preview.label;
@@ -2440,15 +2468,15 @@ function initFlashUi() {
       $("flash-selected-count").className = "fw-pill";
     }
     const decoder = $("link-decode-build");
-    decoder.classList.toggle("hidden", Boolean(preview.error));
-    if (preview.error) {
+    decoder.classList.toggle("hidden", !preview.code);
+    if (!preview.code) {
       decoder.removeAttribute("href");
       $("copy-link-status").textContent = "";
     } else {
-      decoder.href = decoderHref({ code: state.buildInfo?.extendedCode || state.buildInfo?.code });
+      decoder.href = decoderHref({ code: preview.code === "V01-10" ? "" : preview.code });
     }
     syncBuildReportContext();
-    return { activeIds, hasCustom };
+    return { activeIds, hasCustom: custom || awaitingCustom };
   }
 
   function renderBundleSummaryHint() {
@@ -2460,10 +2488,11 @@ function initFlashUi() {
     dlBtn.textContent = controls.label;
     const resultBundleBtn = $("result-btn-download-bundle");
     if (resultBundleBtn) resultBundleBtn.disabled = controls.zipDisabled;
-    $("btn-copy-link").disabled = controls.copyDisabled;
+    const awaitingCustom = state.mode === "patched" && state.missingCustomPatch;
+    $("btn-copy-link").disabled = controls.copyDisabled || (awaitingCustom && !matchingSourceCode());
     $("btn-download-manifest").disabled = controls.manifestDisabled;
     for (const id of ["btn-download-manual-pdf", "result-btn-manual-pdf"]) {
-      $(id).disabled = Boolean(state.buildCodeError);
+      $(id).disabled = Boolean(state.buildCodeError || awaitingCustom);
     }
     if (state.framBusy) {
       hintEl.textContent = "Both reads must match before the backup can be included in the ZIP.";
@@ -2512,7 +2541,7 @@ function initFlashUi() {
   function renderPreparedArtifact() {
     const selection = syncBuildInfo();
     if (state.buildCodeError) {
-      state.preparedError = [state.buildCodeError, state.customUploadError].filter(Boolean).join(" ");
+      state.preparedError = [...new Set([state.buildCodeError, state.customUploadError].filter(Boolean))].join(" ");
     }
     updatePreparationHandoffLinks(selection);
     const errEl = $("stack-error-banner");
@@ -2598,6 +2627,7 @@ function initFlashUi() {
       const buildInfoSnapshot = state.buildInfo;
       const buildDate = buildInfoSnapshot?.date ?? todayIsoLocal();
       const patchDocs = [];
+      const customDocs = state.mode === "patched" ? state.customPatches.map(cp => cp.doc) : [];
       const patchMetas = {};
       if (state.mode === "patched") {
         for (const id of activeIds) {
@@ -2610,17 +2640,20 @@ function initFlashUi() {
             sha256: await sha256Hex(rawBytes),
           };
         }
-        for (const cp of state.customPatches) {
-          patchDocs.push(cp.doc);
-        }
+        patchDocs.push(...customDocs);
       }
-      let mainOptions;
+      if (seq !== prepareSeq) return;
+      const buildOptions = buildInfoSnapshot ? {
+        buildVersion: buildInfoSnapshot,
+        distributionSnapshot: lookupFirmwareDistribution(buildInfoSnapshot.distribution.revision),
+      } : {};
       if (state.stockMain && patchDocs.some(doc => patchTargetsBoard(doc, "main"))) {
         const [templateBytes, relayBytes] = await Promise.all([
           fetchMainPatch("build-version"), fetchMainPatch("panel-relay"),
         ]);
         if (seq !== prepareSeq) return;
-        mainOptions = { buildVersion: { ...buildInfoSnapshot, modIds: activeIds, templateBytes }, relayBytes };
+        buildOptions.buildVersion = { ...buildInfoSnapshot, templateBytes };
+        buildOptions.relayBytes = relayBytes;
       }
       const res = await prepareFlashingImages(
         {
@@ -2629,9 +2662,12 @@ function initFlashUi() {
           stockDsp: state.stockDsp,
         },
         patchDocs,
-        mainOptions
+        buildOptions
       );
       if (seq !== prepareSeq) return;
+      if (buildInfoSnapshot && !Object.values(res.boards).some(board => board?.modified)) {
+        throw new Error("The selected patches did not modify any prepared board. Choose Stock Only to export stock firmware.");
+      }
       state.prepared = {
         ...res,
         buildDate,
@@ -3385,7 +3421,8 @@ function initFlashUi() {
     // Snapshot immutable transfer payload AND port before any async work begins.
     const portSnapshot = state.port;
     const boardSnapshot = board
-      ? { bytes: new Uint8Array(board.bytes), sha256: board.sha256, modified: Boolean(board.modified) }
+      ? { bytes: new Uint8Array(board.bytes), sha256: board.sha256, modified: Boolean(board.modified),
+        buildVersionCode: board.embeddedBuildVersion?.verCodeText, buildDate: state.prepared?.buildDate }
       : null;
     const expected = boardSnapshot ? formatExpectedDigest(target, boardSnapshot.sha256) : "";
     const activeOp = Object.freeze({
@@ -3893,17 +3930,19 @@ function initFlashUi() {
 
   async function downloadBundleZip() {
     if (state.framBusy) return;
+    const { activeIds } = syncBuildInfo();
     const hasBoards = Boolean(
       state.prepared &&
         ["main", "panel", "dsp"].some((k) => Boolean(state.prepared.boards?.[k]))
     );
     const includedBackup = state.selectedBackup;
     if (!hasBoards && !includedBackup) return;
-    const { activeIds } = syncBuildInfo();
-    const bi = state.prepared?.buildInfo || state.buildInfo;
+    const bi = state.prepared?.buildInfo;
     const buildDate = state.prepared?.buildDate || todayIsoLocal();
-    const shareUrl = state.buildCodeError ? "" : buildShareUrl(globalThis.location.href, {
-      code: hasBoards ? bi?.code || "" : "",
+    const awaitingCustom = state.mode === "patched" && state.missingCustomPatch;
+    const sourceCode = awaitingCustom ? matchingSourceCode() : "";
+    const shareUrl = state.buildCodeError || (awaitingCustom && !sourceCode) ? "" : buildShareUrl(globalThis.location.href, {
+      code: bi?.extendedCode || (state.buildInfo?.custom ? state.buildInfo.extendedCode : sourceCode),
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
     });
@@ -3911,7 +3950,7 @@ function initFlashUi() {
       code: hasBoards ? bi?.code || "V01-10" : null,
       extendedCode: hasBoards ? bi?.extendedCode || "V01-10" : null,
       date: buildDate,
-      distribution: FIRMWARE_DISTRIBUTION,
+      distribution: bi?.distribution,
       commits: buildCommitsMetadata(),
       modIds: state.buildCodeError ? [] : activeIds,
       patchMetas: state.prepared?.patchMetas || {},
@@ -3948,7 +3987,7 @@ function initFlashUi() {
 
   function downloadOperatorManualPdf() {
     const { activeIds } = syncBuildInfo();
-    if (state.buildCodeError) return;
+    if (state.buildCodeError || (state.mode === "patched" && state.missingCustomPatch)) return;
     const bi = state.prepared?.buildInfo || state.buildInfo;
     const buildDate = state.prepared?.buildDate || todayIsoLocal();
     const hasBoards = Boolean(
@@ -3956,7 +3995,7 @@ function initFlashUi() {
         ["main", "panel", "dsp"].some((k) => Boolean(state.prepared.boards?.[k]))
     );
     const shareUrl = buildShareUrl(globalThis.location.href, {
-      code: hasBoards ? bi?.code || "" : "",
+      code: hasBoards || bi?.custom ? bi?.extendedCode || "" : "",
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
     });
@@ -3978,7 +4017,7 @@ function initFlashUi() {
     const filename = manualPdfFilename({
       buildCode,
       buildDate,
-      isStock: state.mode === "stock" || activeIds.length === 0,
+      isStock: !bi,
     });
     downloadBlob(pdfBytes, filename, "application/pdf");
   }
@@ -3992,18 +4031,19 @@ function initFlashUi() {
     const board = state.prepared?.boards?.[state.target];
     if (!board) return;
     const ext = state.target === "dsp" ? "dat" : "bin";
-    const bi = state.prepared?.buildInfo || state.buildInfo;
+    const bi = state.prepared.buildInfo;
     const tag = bi ? bi.code : "stock";
     downloadBlob(board.bytes, `ft891-${state.target}-${tag}.${ext}`);
   });
 
   $("btn-download-manifest").addEventListener("click", () => {
     if (state.framBusy || !state.prepared) return;
-    const { activeIds, hasCustom } = syncBuildInfo();
-    const bi = state.prepared.buildInfo || state.buildInfo;
-    const buildDate = state.prepared.buildDate || todayIsoLocal();
+    const { activeIds } = syncBuildInfo();
+    if (state.buildCodeError) return;
+    const bi = state.prepared.buildInfo;
+    const buildDate = state.prepared.buildDate;
     const shareUrl = buildShareUrl(globalThis.location.href, {
-      code: bi?.code || "",
+      code: bi?.extendedCode || "",
       modIds: activeIds,
       target: state.target,
     });
@@ -4016,11 +4056,11 @@ function initFlashUi() {
       code: bi?.code || "V01-10",
       extendedCode: bi?.extendedCode || "V01-10",
       date: buildDate,
-      distribution: FIRMWARE_DISTRIBUTION,
+      distribution: bi?.distribution,
       commits: buildCommitsMetadata(),
       modIds: activeIds,
       patchMetas: state.prepared.patchMetas || {},
-      custom: hasCustom,
+      custom: Boolean(bi?.custom),
       customPatchNames: state.mode === "patched" ? state.customPatches.map((cp) => cp.name) : [],
       boards: boardsSummary,
       shareUrl,
@@ -4037,8 +4077,11 @@ function initFlashUi() {
     if (state.framBusy) return;
     const { activeIds } = syncBuildInfo();
     if (state.buildCodeError) return;
+    const awaitingCustom = state.mode === "patched" && state.missingCustomPatch;
+    const code = awaitingCustom ? matchingSourceCode() : state.buildInfo?.extendedCode || "";
+    if (awaitingCustom && !code) return;
     const url = buildShareUrl(globalThis.location.href, {
-      code: state.buildInfo?.code || "",
+      code,
       modIds: activeIds,
       target: state.manualTargetOverride ? state.target : "",
     });
