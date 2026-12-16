@@ -47,7 +47,10 @@ the deployed site works. A website change is not approval to test on a radio.
    [Recording the walkthrough video](../CONTRIBUTING.md#recording-the-walkthrough-video)).
 3. Add a [site changelog entry](../CONTRIBUTING.md#changelog). Avoid duplicating
    operator notes already coming from the patches checkout in the decoder.
-4. Run `mise run check`, then the [full build and browser pass](../tests/site.md).
+4. Record and review any [firmware distribution change](build-code-v2.md#record-a-firmware-distribution)
+   with `mise run firmware-distribution --write`. A docs-only change does not
+   consume a revision.
+5. Run `mise run check`, then the [full build and browser pass](../tests/site.md).
    Exercise the real WASM path with private fixtures locally, never on the public
    site. Check menu selection, exits, mixed stacks and absence of unselected tools.
    Prepare images in memory only. Verify the code round trip, unchanged stock boards,

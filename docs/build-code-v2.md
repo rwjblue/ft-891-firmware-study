@@ -179,6 +179,35 @@ publication time. Never drop a choice to squeeze a recipe into a code.
   needs newer history, not a fallback. Comparing with today's Recommended is
   separate from reproducing an old build, especially with custom uploads.
 
+### Record a firmware distribution
+
+[Distribution 1](../data/firmware-distributions/1.json) freezes the first
+published selection and patch identities. It does not issue any v2 codes.
+After `mise run setup`, use `mise run firmware-distribution` to compare the
+current firmware inputs with the latest snapshot. For an intentional firmware
+change, run `mise run firmware-distribution --write` and review the new numbered
+JSON alongside the inputs. `--write` only appends; an unchanged firmware digest
+does not create a revision, and an existing snapshot is never rewritten. Keep
+old snapshots even if a patch can no longer be downloaded or rebuilt.
+
+`firmwareSha256` identifies the normalized `firmware` object: ordered independent
+choices, exact preset membership, expansion and stacking rules, stock targets,
+automatic MAIN patches, v1 slot layout and normalized patch identities. Those
+patch identities include writes, expected bytes, base checks, DSP result
+constraints, allocations and stack metadata. Provider requirement order matters
+because it controls expansion order. Patch prose, labels, version metadata and
+JSON formatting don't affect the firmware digest. Review changes to preparation
+semantics along with the frozen rules; source files aren't hashed wholesale.
+
+`provenance` separately records the exact original patch SHA-256, source and
+version for each ID. `snapshotSha256` identifies the record including the
+revision and those receipts, excluding only the `snapshotSha256` field itself.
+Both digests use compact UTF-8 JSON with sorted object keys, preserved array
+order and a final newline. New or changed remote pins are fetched from the
+catalog and verified; unchanged ones reuse their previously published identity
+by raw hash. Patch bytes are not copied into the registry. This task does not
+load stock firmware, connect to a radio or change the Web Flasher's v1 output.
+
 ## Conformance checks and rollout
 
 From a set-up checkout, run `mise run build-mod-guides`, then
