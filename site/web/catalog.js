@@ -15,7 +15,7 @@ export const FLASH_891_REF = "b5eda5fdc936c93536bcb19adc9f81133ad2a7c2";
 export const FLASH_891_COMMIT = FLASH_891_REF;
 export const FLASH_891_RAW_BASE = `https://raw.githubusercontent.com/rwjblue/891flash/${FLASH_891_REF}/patches`;
 export const FLASH_891_TREE_BASE = `https://github.com/rwjblue/891flash/tree/${FLASH_891_REF}`;
-export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/1e077cb16b2efcecef02a60be3f0f15545d4a69b";
+export const PATCHES_REPO_BASE = "https://github.com/rwjblue/ft-891-patches/blob/35d680eec3166f89f4bec22ff257c6e37e37177d";
 
 export const PATCH_CATALOG = Object.freeze([
   // ── fventuri/891flash (including simulator-only fork fixes) ───────────────────────
@@ -528,6 +528,62 @@ export const PATCH_CATALOG = Object.freeze([
     },
   },
   {
+    id: "swr-hold",
+    bitIndex: 20,
+    version: "0.1.0",
+    addedDate: "2026-12-16",
+    name: "SWR Hold",
+    shortName: "SWR Hold",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/swr-hold/README.md`,
+    boards: ["Main"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional. Simulator tested only.",
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN · 10 bytes of private RAM · no saved settings",
+    summary: "After you unkey, see the highest valid SWR from the transmission you just finished.",
+    stock: "The SWR indication disappears when you return to receive. The last reading may not have been the highest.",
+    solution: "SWR over 1.5 means the peak was 1.5. With one free row you see just 1.5. No valid reading means no badge.",
+    gesture: "Unkey and check either side of the display. You can leave the live meter on PO or ALC.",
+    source: {
+      type: "local",
+      url: "./patches/swr-hold.patch.json",
+      sha256: "f03051dc9bbc32889d44bcbb829291f31d0e664d5f3a970f015fa7f878fd9bf8",
+    },
+  },
+  {
+    id: "s-meter-hold",
+    bitIndex: 21,
+    version: "0.1.0",
+    addedDate: "2026-12-16",
+    name: "S-Meter Hold",
+    shortName: "S-Meter Hold",
+    author: "Robert Jackson (N1RWJ)",
+    repo: "rwjblue/ft-891-patches",
+    docUrl: `${PATCHES_REPO_BASE}/patches/s-meter-hold/README.md`,
+    boards: ["Main"],
+    category: "Display & Metering",
+    simulatable: true,
+    inRecommended: false,
+    recommendedNote: "Optional. Simulator tested only.",
+    requires: [],
+    conflicts: [],
+    footprint: "MAIN · 64 bytes of private RAM · no saved settings",
+    summary: "When you key up to reply, see the peak signal from your last five seconds of listening.",
+    stock: "The transmit meter replaces the S-meter just as you start your reply.",
+    solution: "PK over S7 means a peak of S7. S9 over +10 means 10 dB over S9. With one free row you see S7 or +10.",
+    gesture: "Look for the frozen reading during the first five seconds of TX. Unkeying clears it.",
+    source: {
+      type: "local",
+      url: "./patches/s-meter-hold.patch.json",
+      sha256: "71909ede4755fe8a6bbd3c9e7a00cfb6293018313377f853ddb68ed7ccb5a648",
+    },
+  },
+  {
     id: "swr-sweep",
     bitIndex: 18,
     version: "0.3.0",
@@ -902,6 +958,28 @@ export const FEATURE_CATALOG = Object.freeze([
   },
 
   {
+    id: "swr-hold",
+    title: "Check peak SWR after unkeying",
+    taskGroup: "Display & Metering",
+    tier: "optional",
+    modId: "swr-hold",
+    gesture: "First 10 seconds of RX",
+    summary: "After you unkey, see the highest valid SWR from the transmission you just finished.",
+    howTo: "Unkey and check either side of the display. You can leave the live meter on PO or ALC. SWR over 1.5 means the peak was 1.5. With one free row you see just 1.5. No valid reading means no badge.",
+    keywords: ["swr", "hold", "peak", "unkey", "receive", "reflected", "meter"],
+  },
+  {
+    id: "s-meter-hold",
+    title: "Remember the caller’s signal strength",
+    taskGroup: "Display & Metering",
+    tier: "optional",
+    modId: "s-meter-hold",
+    gesture: "First 5 seconds of TX",
+    summary: "When you key up to reply, see the peak signal from your last five seconds of listening.",
+    howTo: "Look for the frozen reading during the first five seconds of TX. Unkeying clears it. PK over S7 means a peak of S7. S9 over +10 means 10 dB over S9. With one free row you see S7 or +10.",
+    keywords: ["s-meter", "smeter", "hold", "peak", "rx", "signal", "report", "s9"],
+  },
+  {
     id: "swr-sweep",
     title: "Automatic SWR Sweep",
     taskGroup: "Display & Metering",
@@ -1203,13 +1281,23 @@ export class PatchIntegrityError extends Error {
 // Shared implementation details, not selectable mods or new build-code bits.
 export const GRID_PROVIDERS = [
   {
-    id: "display-bus",
+    id: "badge-bus",
     version: "0.1.0",
+    shortName: "Badge Bus",
+    source: {
+      type: "local",
+      url: "./patches/badge-bus.patch.json",
+      sha256: "2f35527680f3d20fba8aad1b92777be57dfc88ed82d9d639cc43b6998fe58edd",
+    },
+  },
+  {
+    id: "display-bus",
+    version: "0.2.0",
     shortName: "Display Bus",
     source: {
       type: "local",
       url: "./patches/display-bus.patch.json",
-      sha256: "a00900f09e54ddbd1e6d723a3767d28c38f9c860600431dcff0a055772035c2b",
+      sha256: "685c6839baaca7f31e2d7a2d7cebe7f2c51285583d3a40588366affa2b67f5c3",
     },
   },
   {

@@ -155,6 +155,8 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 | `17` | `swr-plot` (retired) | `2026-12-15` |
 | `18` | `swr-sweep` | `2026-12-15` |
 | `19` | `mode-select` | `2026-12-15` |
+| `20` | `swr-hold` | `2026-12-16` |
+| `21` | `s-meter-hold` | `2026-12-16` |
 
 The retired registry keeps old codes legible in the decoder. A recipe containing
 any retired mod cannot be rebuilt from its code.
@@ -176,7 +178,9 @@ Pages checks out only the reviewed patch notes, outside the published
 directory. Keep their revision identical to the source revision for the
 bundled JSONs. The simulator and firmware builder load Lifecycle Bus and
 Function Pages for grid tools. Menu Favorites and Quick Tune share one MAIN
-Display Bus, included automatically if either mod is selected. SWR Sweep has
+Display Bus. SWR Hold and S-Meter Hold use it through Badge Bus. Each
+hold has its own selection bit and works without the other. SWR Hold
+also shares the SWR meter with SWR Sweep. SWR Sweep has
 one bit for both boards. Its PANEL renderer, meter and TX Bus are shared
 providers. Providers don't get selection bits. See [publishing a mod](publishing-mods.md).
 

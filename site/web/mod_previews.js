@@ -702,6 +702,18 @@ function renderSingleLcdSvg(doc, scene, titleLabel, isPatched) {
     );
   }
 
+  if (scene.sideBadge) {
+    svg.setAttribute("aria-label", titleLabel + " FT-891 LCD preview: " + scene.sideBadge.join(" over "));
+    scene.sideBadge.forEach((row, i) => {
+      const y = 29 + i * 13;
+      svg.appendChild(svgEl(doc, "rect", { x: 17, y, width: 28, height: 12, rx: 2, fill: "#fbbf24" }));
+      svg.appendChild(svgEl(doc, "text", {
+        x: 31, y: y + 9.5, "text-anchor": "middle", fill: "#07131e",
+        "font-family": "JetBrains Mono, monospace", "font-size": 10, "font-weight": 700,
+      }, row));
+    });
+  }
+
   if (scene.meterLabel) {
     const acc = scene.meterAccent ? ACCENT_COLORS[scene.meterAccent] : null;
     const barColor = acc ? acc.fg : "#7dd3fc";

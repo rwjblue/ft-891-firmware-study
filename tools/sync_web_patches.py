@@ -26,6 +26,7 @@ MAJOR_MINOR_RE = re.compile(r"^(\d+\.\d+)(?:\.\d+)?$")
 
 BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "atas-tune",
+    "badge-bus",
     "band-filters",
     "build-version",
     "data-wide-default",
@@ -40,8 +41,10 @@ BUNDLED_PATCH_IDS: tuple[str, ...] = (
     "panel-relay",
     "profiles",
     "quick-tune",
+    "s-meter-hold",
     "scratch-bus",
     "softkey-pages",
+    "swr-hold",
     "swr-meter",
     "swr-replay",
     "swr-sweep",

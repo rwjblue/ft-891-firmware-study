@@ -14,6 +14,9 @@ WEB_DIR = REPO_ROOT / "site" / "web"
 BUNDLED_PATCHES = (
     "key-bus.patch.json",
     "display-bus.patch.json",
+    "badge-bus.patch.json",
+    "s-meter-hold.patch.json",
+    "swr-hold.patch.json",
     "lifecycle-bus.patch.json",
     "function-pages.patch.json",
     "scratch-bus.patch.json",

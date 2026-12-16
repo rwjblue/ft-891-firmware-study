@@ -1,0 +1,39 @@
+[preview]
+caption = "After you unkey, see the highest valid SWR from the transmission you just finished. The example shows two free slots on the left."
+
+[preview.stock]
+topLeft = "USB  RX"
+topRight = ""
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 55
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+
+[preview.patched]
+topLeft = "USB  RX"
+topRight = ""
+freq = "14.230.00"
+meterLabel = "S"
+meterPercent = 55
+subLine = "VFO-B  7.032.00"
+softKeys = ["WDH", "SFT", "DNR"]
+sideBadge = ["SWR", "1.5"]
+
+[guide]
+mode = "always-on"
+modeBadge = "First 10 seconds of RX"
+group = "Display & Metering"
+tips = [
+  "Keying again, retuning or changing mode or VFO clears the reading. This is an indication, not a calibrated measurement.",
+  "Stock labels and warnings take priority. If there’s no room, the reading stays hidden and the timer keeps running.",
+]
+
+[guide.panel]
+lcdZone = "meters"
+lcdLabel = "SWR / 1.5"
+caption = "Unkey and check either side of the display. You can leave the live meter on PO or ALC."
+
+[[guide.use]]
+keys = "Return to RX"
+text = "For 10 seconds after you unkey, look for the highest valid SWR from that transmission. SWR over 1.5 means the peak was 1.5. With one free row you see just 1.5. No valid reading means no badge."

@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { PATCH_CATALOG, GRID_PROVIDERS, loadSimulatorStack } from "../../site/web/catalog.js";
 import { KEY_IDS } from "../../site/web/controls_meta.js";
-import { selectedModsTool, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz } from "../../site/web/sim_helpers.js";
+import { selectedModsTool, seedHoldBench, seedSweepBench, tuneSweepBench, sweepReflectedAdc, sweepTxHz } from "../../site/web/sim_helpers.js";
 import { applyPatchJsonStack } from "../../site/web/patcher.js";
 import { extractYaesuFirmwareZip } from "../../site/web/sfl_zip.js";
 
@@ -85,8 +85,9 @@ export function catQuery(w, slot, cmd, maxWaitMs = 400) {
   return reply;
 }
 
-export function bootAndVerifySlot(w, mem, slot, label, mainBytes, panelBytes, bootMs = 4500, sweepBench = false) {
+export function bootAndVerifySlot(w, mem, slot, label, mainBytes, panelBytes, bootMs = 4500, sweepBench = false, holdBench = false) {
   w.wasm_init(slot);
+  if (holdBench) seedHoldBench(w, slot);
   if (sweepBench) seedSweepBench(w, slot);
   mem.set(mainBytes, w.wasm_main_flash_ptr(slot));
   mem.set(panelBytes, w.wasm_panel_flash_ptr(slot));
@@ -321,6 +322,30 @@ async function verifyMods(w, mem, { mainBytes, panelBytes }, read) {
   }
 }
 
+async function verifyHolds(w, mem, { mainBytes, panelBytes }, read) {
+  const step = ms => assert.equal(w.wasm_step_ms(1, ms), 0);
+  const labels = () => String.fromCharCode(...Array.from({ length: 8 },
+    (_, i) => w.wasm_read_panel_ram(1, 0xff295b + 60 + i)));
+  for (const ids of [["swr-hold"], ["s-meter-hold"], ["swr-hold", "s-meter-hold"]]) {
+    const stack = await loadSimulatorStack(ids, read);
+    const image = await applyPatchJsonStack(mainBytes, panelBytes, stack);
+    assert.deepEqual(image.panelBytes, panelBytes);
+    const swr = ids.includes("swr-hold");
+    const signal = ids.includes("s-meter-hold");
+    bootAndVerifySlot(w, mem, 1, ids.join(" + "), image.mainBytes, panelBytes, 6200, false, swr);
+    w.wasm_set_meters(1, 32, 138, 128, 27, 64, 85, 48);
+    step(500);
+    w.wasm_set_ptt(1, 1, 0);
+    step(350);
+    assert.equal(labels(), signal ? "\xe0S9 \xc0+60" : "\0".repeat(8));
+    w.wasm_set_meters(1, 32, 138, 128, 13, 64, 85, 48);
+    step(250);
+    w.wasm_set_ptt(1, 0, 0);
+    step(350);
+    assert.equal(labels(), swr ? "\xc0SWR\xc01.5" : "\0".repeat(8));
+  }
+}
+
 async function main() {
   const { zipPath, outDir } = parseArgs(process.argv.slice(2));
   const zipBytes = new Uint8Array(fs.readFileSync(zipPath));
@@ -364,6 +389,7 @@ async function main() {
     patched.panelBytes
   );
   await verifyMods(w, mem, extracted, read);
+  await verifyHolds(w, mem, extracted, read);
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : null;

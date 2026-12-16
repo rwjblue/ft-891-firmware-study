@@ -52,10 +52,11 @@ const LOCAL_HISTORICAL = [
 // local-evidence:start
 const LOCAL_TESTED = [
   { id: "atas-tune", version: "0.2", status: "cpu" },
+  { id: "badge-bus", version: "0.1", status: "cpu" },
   { id: "band-filters", version: "1.0", status: "bench" },
   { id: "build-version", version: "1.0", status: "bench" },
   { id: "data-wide-default", version: "0.1", status: "cpu" },
-  { id: "display-bus", version: "0.1", status: "cpu" },
+  { id: "display-bus", version: "0.2", status: "cpu" },
   { id: "dual-tx-meter", version: "1.0", status: "bench" },
   { id: "function-pages", version: "0.4", status: "cpu" },
   { id: "idle-multi", version: "0.2", status: "cpu" },
@@ -66,8 +67,10 @@ const LOCAL_TESTED = [
   { id: "panel-relay", version: "0.1", status: "cpu" },
   { id: "profiles", version: "0.3", status: "cpu" },
   { id: "quick-tune", version: "2.2", status: "cpu" },
+  { id: "s-meter-hold", version: "0.1", status: "cpu" },
   { id: "scratch-bus", version: "0.1", status: "cpu" },
   { id: "softkey-pages", version: "1.0", status: "bench" },
+  { id: "swr-hold", version: "0.1", status: "cpu" },
   {
     id: "swr-meter",
     version: "0.1",
