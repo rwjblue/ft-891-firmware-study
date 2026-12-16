@@ -1,0 +1,3 @@
+audience = "developer"
+section = "Added"
+summary = "Define v2 build codes using an immutable firmware distribution, ranked preset differences and a check character. The Web Flasher still emits v1."

@@ -6,6 +6,7 @@ import { init, parse } from "es-module-lexer";
 import "./toml.test.ts";
 import "./changelog.test.ts";
 import "./build-changelog-index.test.ts";
+import "./build-code-v2.test.ts";
 import "./build-mod-guides.test.ts";
 import "./fetch-web-flasher.test.ts";
 import "./build-web-guides.test.ts";

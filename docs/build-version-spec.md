@@ -19,9 +19,12 @@ don’t establish stock firmware. Opening a report never connects to a radio.
 Load a manifest locally to compare exact patch evidence; the link doesn’t
 include it. Review the recipe in Web Flasher to choose files separately.
 
-The code identifies a date and catalog selection, not patch revisions,
-custom file contents, installed bytes or PANEL capabilities. Rebuilding a
-link uses today's files and date. Old `embed` parameters have no effect.
+**Format status:** The flasher currently emits v1, which identifies a build
+date and catalog selection. [v2](build-code-v2.md) identifies a distribution
+and selection instead. It replaces the unused four-toggle experiment; it is
+specified here but not yet enabled. Neither code identifies uploaded file
+contents, installed bytes or PANEL capabilities. Rebuilding a link uses
+today's files and date. Old `embed` parameters have no effect.
 Keep the private manifest and compare board SHA-256 hashes before
 [continuing an installation](panel-relay.md#continuing-a-matched-pair).
 Older installations need no update just to display a code.
@@ -45,13 +48,20 @@ character) so they render crisply in PANEL `01-01`'s 6 px monochrome LCD font wi
 ambiguous `I`, `L`, `O`, or `U` characters. Decoders normalize lowercase to uppercase
 and map `I`/`L` → `1` and `O` → `0`.
 
-## 1. Menu `18-01 MAIN` 10-character code (`DDD-MMMMMM`)
+## 1. Menu `18-01 MAIN` 10-character code
 
 Menu `18-01 MAIN` (`menu_item_format_value` at `0x0129fe`) writes a 15-byte value
 field of which PANEL renders the first **10 ASCII characters** (`docs/main-controls.md`).
-Stock firmware displays `V01-10`; builds with identity embedded display `DDD-MMMMMM`:
+Stock firmware displays `V01-10`. After separating any commit suffix, dispatch
+by shape without inserting or removing separators:
 
-### Date prefix `DDD` (3 chars = 15 bits)
+| Input | Interpretation |
+| --- | --- |
+| `DDD-MMMMMM` or `DDDMMMMMM` | v1 date and mask. Emit the hyphen; accept shorthand on input only. |
+| Ten Base32 digits, no hyphen | [v2 distribution and ranked selection](build-code-v2.md). Never retry a failed check as v1. |
+| Anything else | Reject as a build code. Do not interpret a stock label as a recipe. |
+
+### v1 date prefix `DDD` (3 chars = 15 bits)
 
 Packs the exact `YYYY-MM-DD` build date directly (matching `CHANGELOG.md` headings):
 
@@ -61,32 +71,28 @@ Packs the exact `YYYY-MM-DD` build date directly (matching `CHANGELOG.md` headin
 | `8..5` | 4 | `month` | `1..12` |
 | `4..0` | 5 | `day` | `1..31` (validated against the calendar month) |
 
-### Self-versioning mod payload `MMMMMM` (6 chars = 30 bits)
+### v1 payload `MMMMMM` (6 chars = 30 bits)
 
-The top two bits (`29..28`) version the payload so the format can evolve without
-breaking previously flashed codes:
+- **Bit 29 must be zero.** Reject the entire upper half of the payload
+  range, including the abandoned four-toggle format. It is not v2.
+- **Bit 28** records the presence of an uploaded non-catalog patch.
+- **Bits 0–27** select catalog mods by permanent `bitIndex`, including
+  historical internal and retired IDs. Never renumber a v1 bit.
 
-| First char of `MMMMMM` | Bit 29 | Bit 28 | Format |
-| --- | --- | --- | --- |
-| `0..F` (values `0..15`) | `0` | `custom` | **v1 — Flat 28-mod bitmask** |
-| `G..Q` (values `16..23`) | `1` | `0` | **v2 — Preset + Delta (up to 63 mods)** |
-| `R..Z` (values `24..31`) | `1` | `1` | **v3+ — Reserved** (older decoders reject with an upgrade notice) |
+### v2 distribution code
 
-#### Format v1 (`bit 29 = 0`)
-- **Bit `28` (`custom`):** `1` if any uploaded `.patch.json` outside `PATCH_CATALOG` was included.
-- **Bits `0..27`:** 1 bit per catalog mod using its permanent `bitIndex` (`0..27`, up to 28 mods).
+The [v2 specification](build-code-v2.md) defines the wire layout, distribution
+registry, selection ranking, canonical encoding and required error checks.
+A recipe is relative to its immutable distribution, never to today's presets.
+Retain v1 decoding after switching writers. Until then, fail before preparing
+an unrepresentable v1 recipe rather than emitting an experimental code.
 
-#### Format v2 (`bit 29 = 1, bit 28 = 0`)
-Used automatically when any selected mod has `bitIndex` in `28..62` (up to **63 catalog mods**):
-- **Bits `27..24` (4 bits):** Base preset code (`0` = Stock, `1` = `recommended`, `2` = `recommended-modekeys`, `3` = original `franco-proven` with `bandupdown`, `4` = `rwjblue-suite`, `5` = `franco-proven` without `bandupdown`, `6`/`7` = Recommended pair before Mode & Sideband Select, `8`/`9` = Recommended pair with it, `10..15` = reserved). Historical preset definitions are frozen in `FROZEN_V2_PRESETS` (`site/web/build_id.js`) — **never mutate an existing `presetCode`'s `patchIds`**; allocate the next free `presetCode` (`10..15`) when a UI preset changes so older v2 codes always decode identically.
-- v2 cannot encode custom uploads or a selection more than four toggles from every frozen preset. The website cannot prepare patched MAIN for a combination without a short code.
-- **Bits `23..0` (4 × 6-bit slots):** Up to 4 toggled mod codes (`bitIndex + 1`, range `1..63`; `0` = unused), sorted ascending and XOR'd against the base preset.
-
-## 2. Extended `0x71` Version Info code (`DDD-MMMMMM+SSSS`)
+## 2. Extended `0x71` Version Info code
 
 On the 4-line power-on Version Info screen (`0x71`, 17-char header + three 20-char lines;
 `docs/panel.md`), an optional `+SSSS` suffix (4 uppercase hex chars of the build commit)
-disambiguates multiple builds produced on the same `YYYY-MM-DD` date.
+may follow either ten-character code. It is neither a distribution number
+nor part of the v2 check.
 
 ## 3. CAT `VS;` reply wire format
 
@@ -97,13 +103,15 @@ and leaving the stock handlers for `ID;`, `ID0891;` and `VERAH065H;` in place:
 
 ```text
 Request:  VS;
-Reply:    VS<YYYY-MM-DD>,<commit>,<DDD-MMMMMM>,<mod1,mod2,...>;
+Reply:    VS<YYYY-MM-DD>,<commit>,<code>,<mod1,mod2,...>;
 Stock:    ?;
 ```
 
+Use the ten-character menu code without a suffix. The date is always the
+actual build date, not the publication date of a v2 distribution.
 The formatter accepts up to seven commit characters and uses `0000000`
-when none is supplied. The [web builder](../site/web/flash_ui.js) encodes
-the date and selection without a commit; don't require a `+SSSS` suffix
+when none is supplied. The [web builder](../site/web/flash_ui.js) currently
+emits v1 without a commit; don't require a `+SSSS` suffix
 or mistake zeros for a revision. See [the formatter and slot writer](../site/web/build_id.js).
 
 If non-catalog patches were included, `,custom` is appended to the mod list.
@@ -117,15 +125,15 @@ On-radio slot layout in `rwjblue/ft-891-patches` (`patches/build-version`, bundl
 
 | Address | Size | Pad | Contents |
 | --- | --- | --- | --- |
-| `0x43000` | `10 B` | `0x20` | Menu `18-01 MAIN` (`DDD-MMMMMM`) |
+| `0x43000` | `10 B` | `0x20` | Menu `18-01 MAIN` (v1 or v2) |
 | `0x4300C` | `5 B` | — | Fixed `"MAIN:"` prefix for `0x71` Line 1 |
-| `0x43011` | `15 B` | `0x20` | `0x71` Version Info code (`DDD-MMMMMM+SSSS`) |
+| `0x43011` | `15 B` | `0x20` | `0x71` Version Info code with optional `+SSSS` |
 | `0x43020` | `128 B` | `0x00` | NUL-terminated CAT `VS;` reply (max 127 ASCII bytes + NUL) |
 
 For stacks whose full comma-separated mod list would exceed the 127-byte `VS;` slot,
 `formatVsReply(..., { maxLen: 127 })` truncates the trailing mod names with `,...`
-(preserving `,custom` when present) while keeping `DDD-MMMMMM` intact; `parseVsReply()`
-uses `DDD-MMMMMM` to recover the catalog IDs. The custom flag conveys presence, not names or contents.
+(preserving `,custom` when present) while keeping the menu code intact. Decode that code to recover the full
+selection, using the matching distribution for v2. The custom flag conveys presence, not names or contents.
 
 ## 4. Append-only `bitIndex` registry
 
@@ -161,7 +169,7 @@ carry codes derived from these bit positions. Retired mods keep their slot reser
 The retired registry keeps old codes legible in the decoder. A recipe containing
 any retired mod cannot be rebuilt from its code.
 
-When adding a new mod:
+While emitting v1, stop before assigning bit 28. For a new v1 mod:
 1. Assign `bitIndex` one greater than the highest reserved or active index and set today's `addedDate` in `site/web/catalog.js`.
 2. Add the row to the registry table above and to the golden immutability map in `site/web/test_wasm.mjs`.
 3. Add a [dated note](../CONTRIBUTING.md#changelog) with the exact ID in `mods`.
@@ -193,7 +201,9 @@ Refresh both pins **with a bundle update**, not for each note:
 
 ## 5. Golden test vectors
 
-Verified by `site/web/test_wasm.mjs` and `tests/test_wasm_web.py`:
+See [v2 conformance vectors](build-code-v2.md#conformance-vectors) for the
+replacement format. The following v1 examples are verified by
+`site/web/test_wasm.mjs` and `tests/test_wasm_web.py`:
 
 | Case | Input | Expected output |
 | --- | --- | --- |
@@ -202,6 +212,4 @@ Verified by `site/web/test_wasm.mjs` and `tests/test_wasm_web.py`:
 | Date max | `2089-12-31` | `ZWZ` |
 | v1 two mods | `2026-12-11`, `["voltmeter", "bandupdown"]` | `0CB-000003` |
 | v1 + custom + commit | `2026-12-11`, `["voltmeter", "bandupdown", "key-bus", "menu-favorites"]`, `custom=true`, `commit="f3ca8bde"` | `0CB-8000C3` / `0CB-8000C3+F3CA` |
-| v2 Preset + 1 delta | `2026-12-11`, Original Recommended Pack + `waitdefer` (`forceVersion=2`) | `0CB-GH0000` (`preset=recommended`, toggle bit 3 → slot 4) |
-| v3+ rejected | `0CB-R00000` | Throws `Newer build-code format (v3+)` |
 | CAT `VS;` | `2026-12-11`, `f3ca8bde`, `0CB-000003`, `["voltmeter", "bandupdown"]` | `VS2026-12-11,f3ca8bd,0CB-000003,voltmeter,bandupdown;` |
