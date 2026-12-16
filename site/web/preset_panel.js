@@ -65,7 +65,7 @@ function drawFace(doc) {
   return svg;
 }
 
-export function setupPanel(container, onSelect) {
+export function setupPanel(container, onSelect, onPreview) {
   const doc = container.ownerDocument;
   function element(tag, className, text = "") {
     const node = doc.createElement(tag);
@@ -112,6 +112,13 @@ export function setupPanel(container, onSelect) {
     if (name !== "F") button.setAttribute("aria-pressed", "false");
     button.append(element("span", "preset-panel-face", isMulti ? "" : name));
     if (isMulti) button.append(element("span", "preset-panel-multi-label", name));
+    const preview = () => {
+      if (button.getAttribute("aria-disabled") === "false") onPreview(name);
+    };
+    button.addEventListener("pointerenter", preview);
+    button.addEventListener("focus", preview);
+    button.addEventListener("pointerleave", () => onPreview());
+    button.addEventListener("blur", () => onPreview());
     button.addEventListener("click", () => {
       if (button.getAttribute("aria-disabled") === "false") onSelect(name);
     });

@@ -53,7 +53,6 @@ async function discover(cat) {
       const available = destinations.filter(({ resource, bit }) => masks.get(resource) & (1 << bit));
       const conflict = layoutConflict(available);
       if (conflict) throw new Error(`Conflicting layout reported by radio. ${conflict} Check the installed firmware.`);
-      if (!available.length) throw new Error(unsupported);
       return available;
     }
     const row = /^C,(\d{2}),([A-Z][A-Z0-9]{0,7}),([0-9A-F]{3}),(\d{2})$/.exec(reply);
@@ -153,12 +152,13 @@ export class PresetRadio {
     return current;
   }
 
-  connect(baudRate) {
+  connect(baudRate, keys = destinations) {
     return this.run(async () => {
       await this.cat.open(baudRate);
       await idle(this.cat);
       if (await this.cat.request("ID;") !== "ID0650;") throw new Error("Expected an FT-891 on the Enhanced USB CAT port.");
-      this.available = await discover(this.cat);
+      this.available = (await discover(this.cat)).filter(key => keys.includes(key));
+      if (!this.available.length) throw new Error(unsupported);
       return this.snapshot();
     });
   }

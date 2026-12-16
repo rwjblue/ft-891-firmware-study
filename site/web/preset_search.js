@@ -233,10 +233,10 @@ named("function", "FM & repeaters", {
   REPEATERSHIFT: ["Chooses the direction of the transmit offset for a repeater.", "rpt shift", "rptr offset", "duplex"],
   REVERSE: ["Swaps the FM repeater input and output so you can listen on the input.", "repeater reverse", "repeater input"],
 });
-named("page", "Build tools", {
+named("page", "MODS", {
   MODS: ["Opens the MODS grid without starting any tool.", "mods grid", "mod tools"],
 });
-named("tool", "Build tools", {
+named("tool", "MODS", {
   QTUNE: ["Requests a low-power tuning carrier. Using the shortcut can transmit immediately.", "quick tune", "tune carrier", "manual tuner"],
   SWEEP: ["Runs one sweep to measure SWR across frequencies. Using the shortcut can transmit.", "swr sweep", "antenna sweep", "swr scan"],
   PROFL: ["Opens the controls for saving or recalling operating profiles.", "profile", "profile recall", "operation settings"],

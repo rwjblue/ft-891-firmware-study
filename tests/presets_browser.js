@@ -29,6 +29,9 @@
   const cells = () => [...$("layout-keys").querySelectorAll("button")];
   const cell = id => cells().find(button => button.value === id);
   const choice = value => $("picker-results").querySelector(`[value="${value}"]`);
+  const panel = name => $("preset-panel").querySelector('[value="' + name + '"]');
+  const previewed = () => cells().filter(button => button.hasAttribute("data-preview")).map(button => button.value).join();
+  const canBrowse = () => Boolean($("picker-category").querySelector('[value="browse"]'));
   const assign = (id, value) => {
     cell(id).click();
     check($("shortcut-picker").open && choice(value), "available: " + value);
@@ -54,11 +57,15 @@
     }
     throw new Error("Import did not finish");
   };
-  const exported = async () => {
-    let url;
-    win().HTMLAnchorElement.prototype.click = function () { url = this.href; };
+  const exported = async slug => {
+    let url, filename;
+    win().HTMLAnchorElement.prototype.click = function () { url = this.href; filename = this.download; };
     click("preset-export");
     check(url?.startsWith("blob:"), "local JSON download");
+    if (slug) {
+      const today = new Date().toLocaleDateString("sv-SE");
+      check(filename === today + "-" + slug + ".json", "dated download: " + filename);
+    }
     return (await fetch(url)).json();
   };
   const favorite = { type: "menu", id: "16-03" };
@@ -103,7 +110,7 @@
     const count = resources();
     set("preset-name", "Do not discard");
     await inspect();
-    check($("backup-use").disabled && $("backup-choices").children.length === 26, "all recovered, none selected");
+    check($("backup-use").disabled && $("backup-choices").children.length === 25 && !option("MULTI,NORMAL") && option("MULTI,SHIFT"), "editable backup choices only");
     check($("backup-review").innerText.includes("can transmit") && !frame.contentDocument.body.innerText.includes("private-canary"), "safe labels");
     check(frame.contentDocument.documentElement.scrollWidth <= width, "backup preview fits");
     option("PAGES,P2C").click();
@@ -211,6 +218,7 @@
     set("radio-baud", "4800");
     const connect = async (button = "compare-start") => {
       if ($("usb-options").hidden) click("radio-setup");
+      check($("radio-baud").offsetWidth <= 140 && $("radio-baud").offsetHeight >= 44, "compact baud selector");
       click("radio-connect");
       await until(() => $("compare-dialog").open || !$("radio-connected").hidden, "connect");
       if ($("compare-dialog").open) click(button);
@@ -233,7 +241,7 @@
     check(snapshot.configuration.favorites.A.id === "WIDTH" && snapshot.configuration.favorites.B.id === "16-01" &&
       snapshot.configuration.favorites.C.id === "TONEDCS", "automatic full snapshot");
     cell("FAV,B").click();
-    click("mods-browse");
+    set("picker-category", "browse");
     await until(() => $("mods-status").textContent.includes("No MODS"), "empty Favorites list");
     check(commands.at(-1) === "FK01A,FAV,B,000;", "empty at zero");
     click("picker-close");
@@ -335,8 +343,9 @@
     check(writes().slice(2).join("") === "FK01W,MODEKEYS,DATAA,FUNC:09;FK01W,MULTI,SHIFT,FUNC:10;", "only confirmed changes");
     cell("PAGES,P2C").click();
     const start = commands.length;
-    click("mods-browse");
+    set("picker-category", "browse");
     await until(() => choice("tool:QTUNE"), "finished MODS walk");
+    check($("picker-category").value === "MODS" && !$("mods-status").textContent && !canBrowse(), "MODS joins the categories without extra copy");
     check(!choice("tool:NEW") && !choice("tool:PLOT") && !choice("tool:PROFL"), "unknown and grid-only excluded");
     for (const code of ["QTUNE", "SWEEP"]) check(choice("tool:" + code).textContent.includes("can transmit"), "later TX warning");
     const oldChoice = choice("page:MODS");
@@ -352,9 +361,9 @@
     await connect();
     cell("PAGES,P2C").click();
     oldChoice?.click();
-    check(!choice("tool:QTUNE") && !$("mods-browse").hidden && $("layout-readout").textContent.includes("Quick Tune"), "no stale options or edits");
+    check(!choice("tool:QTUNE") && canBrowse() && $("layout-readout").textContent.includes("Quick Tune"), "no stale options or edits");
     interrupt = true;
-    click("mods-browse");
+    set("picker-category", "browse");
     await until(() => !$("radio-connect").disabled, "interrupted browse");
     check(!$("shortcut-picker").open && writes().length === 5, "interrupted browse clears choices");
 
@@ -363,17 +372,22 @@
     keys["FAV,B"] = "MENU:1601";
     keys["PAGES,P2C"] = "FUNC:03";
     await connect();
-    layout(width, 11);
+    layout(width, 10);
     check(!cell("KEYS,A") && !cell("MODEKEYS,CWA") && $("radio-preview").disabled, "Recommended shows only applicable rows");
     assign("PAGES,P2B", "function:APF");
     const all = (await exported()).configuration;
-    check(Object.values(all).flatMap(Object.values).length === 11 && all.pages.P2B.id === "APF", "export all eleven including the edit");
+    check(Object.values(all).flatMap(Object.values).length === 10 && all.pages.P2B.id === "APF" && !all.multi.NORMAL, "export all ten editable assignments");
     const beforeReview = commands.length;
     await review();
     check(commands.slice(beforeReview).filter(cmd => cmd.startsWith("FK01Q")).join() === "FK01Q,PAGES,P2B,FUNC:32;", "only probe the edited cell");
     click("radio-apply");
-    await until(() => $("radio-status").textContent.includes("Verified: Page 2"), "one of eleven");
+    await until(() => $("radio-status").textContent.includes("Verified: Page 2"), "one of ten");
     check(writes().length === 6 && writes().at(-1) === "FK01W,PAGES,P2B,FUNC:32;", "only one write for full preset");
+    await upload(JSON.stringify({ ...cw, configuration: { ...cw.configuration, multi: { NORMAL: favorite } } }));
+    check(!$("legacy-multi").hidden && !cell("MULTI,NORMAL") && !$("layout-steps").textContent.includes("Turn MULTI"), "legacy slot is file-only");
+    await review();
+    check($("radio-keys").children.length === 1 && (await exported()).configuration.multi.NORMAL.id === favorite.id, "review preserves legacy JSON");
+    check(!commands.some(cmd => cmd.includes("MULTI,NORMAL")), "never read, probe or write plain MULTI");
     await disconnect();
   };
   try {
@@ -381,11 +395,22 @@
       await backup(width);
       await connected(width);
       await open(width);
-      layout(width, 11);
+      layout(width, 10);
       check(!$("layout-steps").children.length && $("layout-group").value === "pages", "blank Recommended by default");
-      $("preset-panel").querySelector('[value="F"]').click();
+      cell("PAGES,P2A").focus();
+      for (const [control, target] of [["C", "PAGES,P2C"], ["F", "FAV,A"], ["MULTI", "MULTI,SHIFT"]]) {
+        panel(control).dispatchEvent(new PointerEvent("pointerenter"));
+        check(previewed() === target && !$("shortcut-picker").open && frame.contentDocument.activeElement === cell("PAGES,P2A"), "preview only: " + target);
+        panel(control).dispatchEvent(new PointerEvent("pointerleave"));
+        check(previewed() === "PAGES,P2A", "restore active page");
+      }
+      panel("B").focus();
+      check(previewed() === "PAGES,P2B", "panel focus previews the active page");
+      panel("F").click();
       check(frame.contentDocument.activeElement === cell("FAV,A"), "panel jumps to shared F row");
-      $("preset-panel").querySelector('[value="B"]').click();
+      panel("B").dispatchEvent(new PointerEvent("pointerenter"));
+      check(previewed() === "FAV,B", "shifted preview");
+      panel("B").click();
       check($("shortcut-picker").open && $("layout-label").textContent.includes("F+B"), "mapped button opens the active row");
       click("picker-close");
       click("preset-example");
@@ -393,7 +418,9 @@
       check($("layout-steps").textContent.includes("Hold B alone"), "Menu binding steps");
       cell("FAV,A").click();
       check(["MOX", "TXW", "ATASUP", "ATASDOWN"].every(id => !choice("function:" + id)), "excluded actions");
-      check(!choice("tool:QTUNE") && $("mods-browse").hidden, "no simulated build choices");
+      check(!choice("tool:QTUNE") && !canBrowse(), "no simulated build choices");
+      const rows = [...$("picker-results").children];
+      check(rows.slice(1).every((row, i) => row.getBoundingClientRect().top > rows[i].getBoundingClientRect().bottom), "wrapped results never overlap");
       set("layout-filter", "fil wid");
       check($("picker-results").firstElementChild.value === "function:WIDTH", "fuzzy F-LIST search");
       check($("shortcut-picker").scrollWidth <= $("shortcut-picker").clientWidth, "dialog fits");
@@ -403,7 +430,7 @@
       click("layout-omit");
       check(JSON.stringify(await exported()) === JSON.stringify(cw), "omission");
       set("layout-group", "plain");
-      layout(width, 8);
+      layout(width, 7);
       cell("KEYS,A").click();
       check($("layout-count").textContent === "43 matches" && !choice("menu:16-01"), "standard F-LIST only");
       choice("function:MOX").click();
@@ -414,15 +441,15 @@
       assign("PAGES,P1A", "menu:16-03");
       check($("layout-steps").textContent.includes("Tap A briefly"), "page-specific prompt");
       set("layout-group", "modes");
-      layout(width, 17);
+      layout(width, 16);
       for (const slot of ["SSBA", "CWA", "DATAA", "FMA"]) assign("MODEKEYS," + slot, "function:WIDTH");
-      cell("MULTI,NORMAL").click();
+      check(!cell("MULTI,NORMAL"), "no unshifted dial");
+      panel("MULTI").click();
       check($("layout-count").textContent === "172 matches" && !choice("menu:17-01") && !choice("function:MOX"), "dial choices");
-      choice("function:DNR").click();
-      assign("MULTI,SHIFT", "menu:16-01");
+      choice("menu:16-01").click();
       const config = (await exported()).configuration;
-      check(config.multi.SHIFT.id === "16-01" && config.multi.NORMAL.id === "DNR" && !config.pages &&
-        config.favorites.B.id === "16-03" && Object.keys(config.modes).join() === "SSBA,CWA,DATAA,FMA" && !config.plain, "independent Favorites and dials");
+      check(config.multi.SHIFT.id === "16-01" && !config.multi.NORMAL && !config.pages &&
+        config.favorites.B.id === "16-03" && Object.keys(config.modes).join() === "SSBA,CWA,DATAA,FMA" && !config.plain, "independent Favorites and shifted dial");
     }
     await open(320);
     check($("preset-delete").disabled, "cannot delete with no saves");
@@ -439,6 +466,11 @@
     check($("preset-error").textContent.includes("at least one") && !$("layout-required").hidden &&
       frame.contentDocument.activeElement === $("layout-keys"), "empty save focuses action with inline guidance");
     assign("FAV,B", "menu:04-01");
+    set("preset-name", "  Field / Day: CW & SSB!  ");
+    check((await exported("field-day-cw-ssb")).name === $("preset-name").value, "only sanitize the filename");
+    set("preset-name", "📻");
+    await exported("ft-891-preset");
+    set("preset-name", "Workshop 📻");
     click("preset-save");
     await open(320);
     check($("preset-saved").length === 2, "two presets after reload");
@@ -475,7 +507,7 @@
     check(prompts === 3, "ask before discarding an unsaved import");
     check(cell("PAGES,P2C").textContent.includes("Operating profiles") && !$("panel-hybrid").hidden && $("layout-options").hidden, "preserved file-only bank visibility");
     assign("FAV,B", "menu:16-03");
-    layout(320, 20);
+    layout(320, 19);
     click("preset-save"); // confirm() declines replacement of the first named preset.
     check(localStorage.getItem(prefix + cw.name) === original, "no implicit overwrite");
     win().confirm = () => true;

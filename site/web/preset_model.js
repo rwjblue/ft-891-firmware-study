@@ -114,6 +114,10 @@ export const destinations = Object.entries(registry.resources).flatMap(([bank, r
     return { bank, resource, slot, bit, id: `${resource},${slot}`, group, label };
   }));
 
+// Keep the v1 slot and bit order intact for files and backup validation.
+// Plain MULTI rarely has no active function, so only offer F + turn.
+export const editorKeys = destinations.filter(key => key.id !== "MULTI,NORMAL");
+
 export function layoutConflict(keys) {
   const has = bank => keys.some(key => key.bank === bank);
   if (has("plain") && (has("pages") || has("modes"))) return "Global keys can’t share a layout with pages or per-mode keys.";

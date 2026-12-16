@@ -3,7 +3,7 @@ import { backupDraft, inspectBackup } from "./preset_backup.js";
 import { example } from "./preset_data.js";
 import { bindingFor, copyConfiguration, labelFor, PresetRadio } from "./preset_radio.js";
 import { VersionError } from "./preset_json.js";
-import { assigned, keyOf, panelStep, readPreset, serializePreset, setBinding } from "./preset_model.js";
+import { assigned, editorKeys, keyOf, panelStep, readPreset, serializePreset, setBinding } from "./preset_model.js";
 import { actionText, setupGrid } from "./preset_grid.js";
 
 const $ = id => document.getElementById(id);
@@ -20,7 +20,8 @@ function previous(key) {
   const before = original(key);
   return before && keyOf(before) !== keyOf(bindingAt(key)) ? actionText(before) : null;
 }
-const changes = () => assigned(draft.configuration).filter(previous);
+const editable = preset => assigned(preset.configuration).filter(key => editorKeys.includes(key));
+const changes = () => editable(draft).filter(previous);
 const unknown = () => current && Object.entries(current).some(([id, value]) => !bindingFor(id, value));
 
 function status(message, error = "") {
@@ -74,7 +75,8 @@ function render() {
   const steps = $("layout-steps");
   steps.replaceChildren();
   $("panel-hybrid").hidden = target !== "file";
-  for (const key of assigned(draft.configuration)) {
+  $("legacy-multi").hidden = !draft.configuration.multi?.NORMAL;
+  for (const key of editable(draft)) {
     if (target === "file" && ["pages", "modes"].includes(key.bank)) continue;
     const step = element("p", panelStep(key, bindingAt(key)));
     step.prepend(element("strong", key.label));
@@ -111,7 +113,7 @@ function overlay(preset, snapshot) {
   return { ...preset, configuration };
 }
 function incompatible(preset, snapshot) {
-  const missing = assigned(preset.configuration).filter(key => !bindingFor(key.id, snapshot[key.id]));
+  const missing = editable(preset).filter(key => !bindingFor(key.id, snapshot[key.id]));
   return missing.length ? `Cannot compare ${missing.map(key => key.label).join(", ")}: unavailable or unrecognized. Disconnect to open offline. Your preset is unchanged.` : "";
 }
 
@@ -234,7 +236,10 @@ $("preset-export").addEventListener("click", () => {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "ft-891-preset.json";
+  const today = new Date();
+  const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+  const slug = draft.name.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu)?.join("-");
+  link.download = `${date}-${slug || "ft-891-preset"}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   status("Exported v1 JSON. Saved presets were not changed.");
@@ -309,6 +314,7 @@ backupFile.addEventListener("change", async () => {
     for (const note of notes) $("backup-notes").append(element("li", note));
     for (const row of rows) {
       const { key, binding, source } = row;
+      if (!editorKeys.includes(key)) continue;
       const label = element("label", "");
       const box = document.createElement("input");
       box.type = "checkbox";
@@ -466,7 +472,7 @@ $("radio-setup").addEventListener("click", () => setOptions($("usb-options").hid
 connect.addEventListener("click", () => {
   radio = new PresetRadio(stop);
   run("Select the Enhanced USB CAT port…", async () => {
-    const snapshot = await radio.connect(Number($("radio-baud").value));
+    const snapshot = await radio.connect(Number($("radio-baud").value), editorKeys);
     setOptions(false);
     if (draftState !== "Draft") {
       const problem = incompatible(draft, snapshot);
@@ -517,7 +523,9 @@ preview.addEventListener("click", () => run("Checking your changes…", async ()
   // Refresh untouched cells, never include them in the write plan.
   if (draftState === "Saved" && Object.keys(current).some(id => current[id] !== result.current[id])) draftState = "Unsaved";
   current = result.current;
-  draft = overlay({ ...draft, configuration: intent.configuration }, current);
+  draft = overlay({ ...source, configuration: intent.configuration }, current);
+  // A legacy file can carry plain MULTI, but it never enters the write plan.
+  if (source.configuration.multi?.NORMAL) (draft.configuration.multi ??= {}).NORMAL = source.configuration.multi.NORMAL;
   plan = result;
   return plan.changed.length ? "Review the differences. No writes sent." : "All shortcuts already match. No writes needed.";
 }));
